@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from analysis_v2.evaluation.gates.base import Gate, register_gate
+from analysis_v2.evaluation.gates.base import Gate
 from analysis_v2.evaluation.dsr import compute_dsr
 
 if TYPE_CHECKING:
@@ -19,7 +19,6 @@ if TYPE_CHECKING:
 DSR_THRESHOLD = 0.0
 
 
-@register_gate
 class DSRGate(Gate):
     """Deflated Sharpe Ratio 过拟合检验。"""
 

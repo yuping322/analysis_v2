@@ -25,7 +25,7 @@ import pathlib
 import warnings
 from typing import TYPE_CHECKING, Any
 
-from .panel_utils import build_factor_panel, build_returns_panel
+from .panel_utils import build_factor_panel
 from .unified_types import (
     EvaluationResult,
     RollingMonitorResult,
@@ -156,27 +156,35 @@ class Evaluator:
         factor_data: Any,
         close_data: pd.DataFrame,
         factor_name: str = "factor",
-    ) -> dict[str, str | float]:
-        """快速评分（委托 QualityGate）。
+    ) -> dict[str, Any]:
+        """快速评分（委托 UnifiedEvaluator quality_gate）。
         
-        直接从传入数据算 IC + 分组收益，不做完整管道评估（无 Gate 检测）。
+        通过 UnifiedEvaluator 的 quality_gate 进行快速评估。
         """
         fp = build_factor_panel(factor_data, factor_name)
-        rp = build_returns_panel(close_data, periods=[1])
-        from .quality_gate import QualityGate
-        from .scoring import FactorScorer
-        qg = QualityGate()
-        qg_result = qg.validate_factor(fp, rp, factor_name=factor_name)
-        scorer = FactorScorer()
-        score = scorer.score(qg_result, period=1, factor_name=factor_name)
+        from .unified_types import FactorSpec
+
+        spec = FactorSpec(name=factor_name, panel=fp, horizon=1)
+
+        old_gates = self._unified._gates
+        try:
+            self._unified._gates = [g for g in old_gates if g.name == "quality_gate"]
+            cert = self._unified.evaluate(spec, close_data=close_data)
+        finally:
+            self._unified._gates = old_gates
+
+        qg = cert.quality_gate_result
+        if qg is None:
+            return {"factor_name": factor_name, "error": "no quality gate result"}
+
         return {
             "factor_name": factor_name,
-            "ic_mean": qg_result.ic_analysis.ic_mean,
-            "ic_ir": qg_result.ic_analysis.ic_ir,
-            "spread_return": qg_result.group_analysis.spread_return,
-            "annualized_spread": qg_result.group_analysis.annualized_spread,
-            "total_score": score.total_score,
-            "grade": score.grade,
+            "ic_mean": qg.ic_analysis.ic_mean,
+            "ic_ir": qg.ic_analysis.ic_ir,
+            "spread_return": qg.group_analysis.spread_return,
+            "annualized_spread": qg.group_analysis.annualized_spread,
+            "total_score": cert.score,
+            "grade": cert.grade,
         }
 
     def apply_fdr(

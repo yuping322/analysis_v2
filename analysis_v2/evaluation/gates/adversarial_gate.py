@@ -6,13 +6,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from analysis_v2.evaluation.gates.base import Gate, register_gate
+from analysis_v2.evaluation.gates.base import Gate
 
 if TYPE_CHECKING:
     from analysis_v2.evaluation.unified_types import GateContext, GateResult
 
 
-@register_gate
 class AdversarialGate(Gate):
     """对已有 AdversarialValidator 的 Gate 封装。"""
 

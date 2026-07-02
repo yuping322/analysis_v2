@@ -142,10 +142,10 @@ class BetaFactor(FactorBase):
             self.min_history,
             **kwargs,
         )
-        from ..indicators.kernels.group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             pct_change as _rpct,
         )
-        from ..indicators.kernels.group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             rolling_ewm_alpha as _rewm,
         )
 
@@ -236,10 +236,10 @@ class RawBetaFactor(FactorBase):
         index_code: str = "000300.SH",
         **kwargs,
     ) -> pd.DataFrame:
-        from ..indicators.kernels.group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             pct_change as _rpct,
         )
-        from ..indicators.kernels.group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             rolling_cov,
             rolling_var,
         )
@@ -497,16 +497,16 @@ class ResidualVolatilityFactor(FactorBase):
             include_broadcast=True,
             **kwargs,
         )
-        from ..indicators.kernels.group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             pct_change as _rpct,
         )
-        from ..indicators.kernels.group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             rolling_mean as _rmean,
         )
-        from ..indicators.kernels.group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             rolling_std as _rstd,
         )
-        from ..indicators.kernels.group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             shift as _rshift,
         )
 
@@ -834,7 +834,7 @@ class LiquidityBarraFactor(FactorBase):
         quarterly = ctx.ma(63)
         annual = ctx.ma(252)
         # Use turnover_rate rolling mean via rolling_mean
-        from ..indicators.kernels.group_rolling import rolling_mean as _rm
+        from analysis_v2.indicators.kernels.group_rolling import rolling_mean as _rm
 
         tr_monthly = _rm(ctx.turnover_rate, ctx.gl, 21, 1).to_numpy()
         tr_quarterly = _rm(ctx.turnover_rate, ctx.gl, 63, 1).to_numpy()

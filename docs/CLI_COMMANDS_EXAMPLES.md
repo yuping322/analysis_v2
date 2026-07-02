@@ -11,7 +11,7 @@
 
 - **入口**：`analysis-v2`；开发时等价于 `python -m analysis_v2.cli`。
 - **根帮助**：`analysis-v2 --help`
-- **8 域**：`data` · `factor` · `signal` · `backtest` · `timing` · `research` · `viz` · `audit`
+- **域列表（截至 2026-05-11）**：`data` · `factor` · `signal` · `backtest` · `timing` · `research` · `viz` · `audit`（当前版本通过 `analysis-v2 --help` 获取完整列表）
 
 ## 推荐全流程（数据 → 因子 → 评测 → 信号 → 回测 → 研究/可视化）
 

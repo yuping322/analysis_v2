@@ -35,7 +35,7 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
             # Quality — 质量
             "ACCRUAL",
             "retained_earnings",
-            "PEG",
+            "peg_ratio",
             # Value — 估值便宜
             "pb_ratio",
             "pe_ratio",
@@ -463,60 +463,80 @@ def _load_factor_panels(
                        len(flat), flat[0], flat[-1])
         raw = raw[~raw["date"].isin(pd.to_datetime(flat))]
 
-    # Build panels for each factor column (skip raw_*)
-    panels: dict[str, pd.DataFrame] = {}
-    factor_cols = [c for c in raw.columns
-                   if c not in ("date", "symbol")]
+    # 2. 检测并移除全零日期（从原始数据逐日检查所有数值列）
+    zero = _detect_zero_dates_v2(raw)
+    if zero:
+        logger.warning("Removing %d zero dates: %s", len(zero), zero)
+        raw = raw[~raw["date"].isin(pd.to_datetime(zero))]
 
-    for col in factor_cols:
-        try:
-            panel = raw.pivot_table(
-                index="date", columns="symbol", values=col, aggfunc="first"
-            )
-            panel = panel.apply(pd.to_numeric, errors="coerce")
-            panel.index = pd.to_datetime(panel.index)
-            panel = panel.sort_index()
-            panels[col] = panel
-        except Exception:
-            continue
-
-    logger.info("Built %d factor panels (%.1fs)", len(panels), time.time() - t0)
+    # 3. Rebuild panels and check for clone dates (panel-level duplicate detection)
+    panels = _build_factor_panels(raw)
+    clone_dates = _find_clone_dates_in_panels(panels)
+    if clone_dates:
+        logger.warning("Removing %d clone dates from panels", len(clone_dates))
+        for key in list(panels.keys()):
+            panels[key] = panels[key][~panels[key].index.isin(pd.to_datetime(clone_dates))]
+        logger.info("After clone removal: %d dates remaining", len(panels[next(iter(panels))]) if panels else 0)
     return panels
+
+    panels = _build_factor_panels(raw)
+    logger.info("Built %d factor panels (%.1fs)", len(panels), time.time() - t0)
+    
+    # 3b. Check for clone dates in the built panels
+    clone_dates_after = _find_clone_dates_in_panels(panels)
+    if clone_dates_after:
+        logger.warning("Clone dates detected in final panels: %s", clone_dates_after)
 
 
 def _detect_flat_dates_raw(
     raw: pd.DataFrame,
-    n_consecutive: int = 4,
-    threshold: float = 0.6,
+    n_consecutive: int = 3,
+    threshold: float = 0.99,
     sample_cols: int = 200,
 ) -> list[str]:
     """
-    检测原始数据中的平板日期（连续多天 >60% 因子值完全相同）。
+    检测原始数据中的平板日期（重复因子值）。
 
-    原理：对每个日期，计算与前一日相比有多少比例的因子列的截面均值完全相同。
-    如果连续 n_consecutive+ 天该比例 > threshold，判定为平板日期。
+    增强版本 — 两种检测方法：
+      1. 序列检测：连续 n 天 >threshold% 的因子截面均值与前一天完全一致
+      2. 成对克隆检测：某一天的因子均值向量与更早的某天 >threshold% 一致
 
     典型场景: data pipeline 中因子计算未运行，同一组因子重复写入了多个日期
-    （如 2026-05-25 → 05-29 共 5 天 >64% 列完全相同）。
+    （如 2026-05-22 到 05-29 共 6 天存在克隆数据）。
     """
     cols = [c for c in raw.columns if c not in ("date", "symbol")]
     if len(cols) < 5:
         return []
 
     # Sample columns for efficiency
-    step = max(1, len(cols) // sample_cols)
-    sampled = cols[::step][:sample_cols]
+    sampled = cols[:min(sample_cols, len(cols))]
 
     # Daily cross-sectional mean for each sampled column
     daily_means = raw.groupby("date")[sampled].mean(numeric_only=True)
 
-    # Fraction of columns with identical mean vs previous date
-    diff = daily_means.diff().abs()
-    same_frac = (diff < 1e-10).mean(axis=1)
+    # ── Method 1: Sequential streak detection ──
+    diff_seq = daily_means.diff().abs()
+    same_frac_seq = (diff_seq < 1e-10).mean(axis=1)
 
-    # Find streaks where same_frac > threshold for n_consecutive+ dates
-    is_suspect = (same_frac > threshold).astype(int)
+    # ── Method 2: Pairwise exact-match (clone) detection ──
+    is_clone = pd.Series(False, index=daily_means.index)
+    dates_list = list(daily_means.index)
+    for i in range(1, len(dates_list)):
+        dt_i = dates_list[i]
+        for j in range(0, i):
+            dt_j = dates_list[j]
+            same_cols = (abs(daily_means.loc[dt_i] - daily_means.loc[dt_j]) < 1e-10).sum()
+            pct = same_cols / len(sampled)
+            if pct > threshold:
+                is_clone.loc[dt_i] = True
+                break
+
+    # Combine both methods
+    flagged = (same_frac_seq > threshold) | is_clone
+
+    # Sequential streak detection (require n_consecutive+)
     result: list[str] = []
+    is_suspect = flagged.astype(int)
     in_streak = False
     streak_dates: list[str] = []
 
@@ -533,7 +553,92 @@ def _detect_flat_dates_raw(
     if in_streak and len(streak_dates) >= n_consecutive:
         result.extend(streak_dates)
 
-    return sorted(set(result))
+    # Always include pairwise clone dates (even if < n_consecutive)
+    for dt, is_cl in is_clone.items():
+        if is_cl and str(dt.date()) not in result:
+            result.append(str(dt.date()))
+
+    result = sorted(set(result))
+
+    if result:
+        logger.warning("Flat date detection: %d dates flagged: %s .. %s",
+                       len(result), result[0], result[-1])
+
+    return result
+
+def _detect_zero_dates_v2(
+    raw: pd.DataFrame,
+    zero_eps: float = 1e-12,
+) -> list[str]:
+    """
+    从原始数据检测全零日期（某天所有数值列对所有股票都约等于 0）。
+
+    对每个日期，检查所有数值列的截面均值。如果超过 90% 的列的
+    截面平均值绝对值 < zero_eps，判定为全零日期。
+
+    Typical case: 数据 pipeline 中某天数据写入失败，所有因子值为 0
+    （如 2026-05-19 全零）。
+
+    Returns:
+        [date_str, ...] 如 ["2026-05-19"]
+    """
+    cols = [c for c in raw.columns if c not in ("date", "symbol")]
+    if len(cols) < 5:
+        return []
+
+    # Daily cross-sectional mean for each column
+    daily_means = raw.groupby("date")[cols].mean(numeric_only=True)
+    max_abs_daily = daily_means.abs().max(axis=1)
+
+    zero_dates = list(max_abs_daily[max_abs_daily < zero_eps].index.astype(str))
+
+    if zero_dates:
+        logger.warning("Zero date detection (raw): %d zero dates: %s", len(zero_dates), zero_dates)
+
+    return zero_dates
+
+
+def _detect_zero_dates(
+    panels: dict[str, pd.DataFrame],
+    zero_eps: float = 1e-12,
+) -> list[str]:
+    """
+    从因子面板检测全零日期（某天所有因子面板的值都约等于 0）。
+
+    Returns:
+        [date_str, ...]
+    """
+    if not panels:
+        return []
+
+    all_dates = pd.DatetimeIndex([])
+    for fname, panel in panels.items():
+        all_dates = all_dates.union(panel.index)
+    all_dates = all_dates.sort_values()
+
+    zero_dates: list[str] = []
+    for dt in all_dates:
+        is_zero = True
+        n_checked = 0
+        for fname, panel in panels.items():
+            if dt not in panel.index:
+                continue
+            vals = panel.loc[dt].dropna().values
+            if len(vals) == 0:
+                continue
+            max_abs = float(np.nanmax(np.abs(vals.astype(float))))
+            if max_abs > zero_eps:
+                is_zero = False
+                break
+            n_checked += 1
+        if is_zero and n_checked >= 3:
+            zero_dates.append(str(dt.date()))
+
+    if zero_dates:
+        logger.warning("Zero date detection (panel): %d zero dates: %s", len(zero_dates), zero_dates)
+
+    return zero_dates
+
 
 
 def match_available_factors(
@@ -713,3 +818,76 @@ def _load_factor_panels_cached(
     panels = _load_factor_panels(cache_dir, start_date, end_date)
     _FACTOR_PANELS_CACHE[key] = panels
     return panels
+
+def _build_factor_panels(raw: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """从合并后的原始数据构建因子面板字典 {因子名: DataFrame(date × symbol)}。"""
+    panels: dict[str, pd.DataFrame] = {}
+    factor_cols = [c for c in raw.columns if c not in ("date", "symbol")]
+
+    for col in factor_cols:
+        try:
+            panel = raw.pivot_table(
+                index="date", columns="symbol", values=col, aggfunc="first"
+            )
+            panel = panel.apply(pd.to_numeric, errors="coerce")
+            panel.index = pd.to_datetime(panel.index)
+            panel = panel.sort_index()
+            panels[col] = panel
+        except Exception:
+            continue
+    return panels
+
+
+def _find_clone_dates_in_panels(
+    panels: dict[str, pd.DataFrame],
+    match_frac: float = 0.6,
+) -> list[str]:
+    """
+    在已构建的因子面板中检测克隆日期（两个不同日期的因子截面均值完全一致）。
+
+    对每对相邻日期，检查所有因子面板的截面均值。如果 >match_frac 比例的因子面板
+    在两个日期上的均值完全相同（abs diff < 1e-10），判定为克隆。
+
+    Returns:
+        [date_str, ...] 应被移除的日期（较晚的克隆日期）
+    """
+    if not panels:
+        return []
+
+    # Collect all dates from the first panel
+    first_key = next(iter(panels))
+    all_dates = panels[first_key].index.sort_values()
+    if len(all_dates) < 2:
+        return []
+
+    clone_dates: list[str] = []
+    n_panels = len(panels)
+
+    # Compare each pair of consecutive dates
+    for i in range(len(all_dates)):
+        dt_curr = all_dates[i]
+        for j in range(i + 1, len(all_dates)):
+            dt_next = all_dates[j]
+            n_matched = 0
+            n_checked = 0
+
+            for fname, panel in panels.items():
+                if dt_curr not in panel.index or dt_next not in panel.index:
+                    continue
+                curr_mean = float(panel.loc[dt_curr].dropna().mean())
+                next_mean = float(panel.loc[dt_next].dropna().mean())
+                n_checked += 1
+                if abs(curr_mean - next_mean) < 1e-10:
+                    n_matched += 1
+
+            if n_checked >= 5 and (n_matched / max(n_checked, 1)) >= match_frac:
+                # dt_next is a clone of dt_curr
+                clone_dates.append(str(dt_next.date()))
+                break  # No need to check more dates for this dt_next
+
+    result = sorted(set(clone_dates))
+    if result:
+        logger.warning("Panel-level clone detection: %d clone dates: %s",
+                       len(result), result)
+    return result
+

@@ -132,12 +132,12 @@ def assess_market(
     if verbose:
         logger.info("  Dim panel: %d dates × %d dims", *dim_alpha.shape)
         for d in dim_alpha.columns:
-            mean_bp = dim_alpha[d].mean() * 10000
-            logger.info("    %-12s  mean=%.4f z", d, mean_bp)
+            mean_sigma = dim_alpha[d].mean()
+            logger.info("    %-12s  mean=%.4fσ", d, mean_sigma)
         logger.info("  done in %.1fs", time.time() - t0)
 
     results["dim_alpha_shape"] = list(dim_alpha.shape)
-    results["dim_alpha_mean_bp"] = {
+    results["dim_alpha_mean_sigma"] = {
         d: round(float(dim_alpha[d].mean() * 10000), 2)
         for d in dim_alpha.columns
     }
@@ -153,11 +153,11 @@ def assess_market(
         if verbose:
             for _, r in sig_df.iterrows():
                 sig_mark = "✅" if r.get("fdr_sig") else "❌"
-                logger.info("  %-12s  mean=%+.2fbp  t=%+.3f  %s",
-                            r["dim"], r["mean"] * 10000, r["t"], sig_mark)
+                logger.info("  %-12s  mean=%+.4fσ  t=%+.3f  %s",
+                            r["dim"], r["mean"], r["t"], sig_mark)
         results["significance"] = {
             r["dim"]: {
-                "mean_bp": round(float(r["mean"]) * 10000, 2),
+                "mean_sigma": round(float(r["mean"]), 4),
                 "t": round(float(r["t"]), 3),
                 "p": round(float(r["p"]), 4),
                 "fdr_sig": bool(r.get("fdr_sig", False)),
@@ -264,6 +264,24 @@ def _build_markdown_report(
             f"| {dim} | {info['matched']}/{info['wanted']} | {missing_str or '—'} |"
         )
 
+    # 2b. 因子覆盖质量
+    n_dates = len(dim_alpha)
+    lines.extend([
+        "",
+        "## 2b. 因子覆盖质量",
+        "",
+        f"总交易日数: {n_dates}",
+        "",
+        "| 维度 | 有效天数 | 覆盖度 | 最新可用因子数 |",
+        "|------|:-------:|:-----:|:------------:|",
+    ])
+    for d in dim_alpha.columns:
+        valid_dates = int(dim_alpha[d].notna().sum())
+        coverage = valid_dates / max(n_dates, 1) * 100 if n_dates > 0 else 0
+        lines.append(
+            f"| {d} | {valid_dates}/{n_dates} | {coverage:.0f}% | — |"
+        )
+
     # 3. 每日维度收益时间序列 (最近20天)
     if len(dim_alpha) >= 20:
         lines.extend([
@@ -310,13 +328,13 @@ def _build_markdown_report(
         for d in dim_alpha.columns:
             val_z = latest[d]
             pct = percentiles[d]
-            if val_z > 3 and pct > 0.75:
+            if val_z > 1.5 and pct > 0.75:
                 status = "强势 🔥"
-            elif val_z < -3 and pct < 0.25:
+            elif val_z < -1.5 and pct < 0.25:
                 status = "弱势 ❄️"
             else:
                 status = "中性"
-            lines.append(f"| {d} | {val_z:+.4f} | {pct:.0%} | {status} |")
+            lines.append(f"| {d} | {val_z:+.4f}σ | {pct:.0%} | {status} |")
 
     # 6. 市场状态判断
     smb_val = latest.get("SMB", 0) if "SMB" in dim_alpha.columns else 0
@@ -330,16 +348,42 @@ def _build_markdown_report(
         "",
     ])
 
-    if def_val > 0.5 and smb_val < 1.0:
-        lines.append("- **防御模式**: 大盘低波占优，小盘承压")
-    elif theme_val > 1.5 and alpha_val > 2.0:
-        lines.append("- **进攻模式**: 题材活跃 + 动量有效")
-    elif smb_val > 2.0:
-        lines.append("- **小盘行情**: SMB 显著为正")
-    elif def_val < 0.5 and alpha_val < 0.5:
-        lines.append("- **全面承压**: 防御和进攻维度均走弱")
+    # Determine dimension dominance
+    dims_ranked = sorted(
+        dim_alpha.columns,
+        key=lambda d: float(latest.get(d, 0)),
+        reverse=True,
+    )
+    top_dim = dims_ranked[0] if dims_ranked else None
+    second_dim = dims_ranked[1] if len(dims_ranked) > 1 else None
+    top_val = float(latest.get(top_dim, 0)) if top_dim else 0
+    second_val = float(latest.get(second_dim, 0)) if second_dim else 0
+    spread = top_val - second_val
+
+    # Get percentile info
+    dims_pct = {d: float(percentiles[d]) for d in dim_alpha.columns}
+
+    # Judgment logic using both value AND percentile
+    if spread > 1.0 and top_dim:
+        lines.append(f"- **单维主导**: {top_dim} 领先 (Δ={spread:+.2f}σ vs {second_dim})")
+        if top_dim == "Alpha" and dims_pct.get("Alpha", 0.5) > 0.7:
+            lines.append("  → **进攻行情**: 趋势动量占优，仓位积极")
+        elif top_dim == "Defense" and dims_pct.get("Defense", 0.5) > 0.65:
+            lines.append("  → **防御行情**: 资金寻求低波/高质资产")
+        elif top_dim == "SMB" and dims_pct.get("SMB", 0.5) > 0.65:
+            lines.append("  → **小盘行情**: 小盘因子显著为正")
+        elif top_dim == "Theme" and dims_pct.get("Theme", 0.5) > 0.65:
+            lines.append("  → **题材行情**: 短线情绪活跃")
+    elif all(dims_pct.get(d, 0.5) > 0.6 for d in dim_alpha.columns):
+        lines.append("- **全面强势**: 所有维度均处于高位 (>60% percentile)")
+    elif all(dims_pct.get(d, 0.5) < 0.4 for d in dim_alpha.columns):
+        lines.append("- **全面承压**: 所有维度均走弱 (<40% percentile)")
     elif def_val > 1.0 and alpha_val < 0.5:
-        lines.append("- **防御切换**: 资金从进攻转向防御")
+        lines.append("- **防御切换**: 资金从进攻转向防御 (Defense>{:.2f}, Alpha<{:.2f})".format(def_val, alpha_val))
+    elif def_val > 0.5 and smb_val < 0.5:
+        lines.append("- **大盘防御**: 大盘低波占优，小盘承压")
+    elif theme_val > 1.5:
+        lines.append("- **题材偏好**: 短线情绪活跃，题材因子为正")
     else:
         lines.append("- **震荡格局**: 各维度无明显倾向")
 

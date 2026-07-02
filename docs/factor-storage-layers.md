@@ -373,7 +373,7 @@ FACTOR_CATEGORY_FILE_MAP: dict[str, str] = {
 
 ### P4 — 可观测性
 
-- `FACTOR_READ_ORDER` 优先级顺序的可观测性（已修复重复 bug）
+- `FACTOR_READ_ORDER` 优先级顺序的可观测性
 - `list_categories(date)` 返回所有 `.parquet` 文件（不含 `_` 前缀），已实现
 - 增加 `list_files(date)` 方法返回各文件的行数/列数/大小，便于调优
 

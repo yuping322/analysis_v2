@@ -407,7 +407,7 @@ Pipeline 结构（3 Stage）：
 - `analysis-v2 data backfill --dry-run` — 回填因子 parquet 的缺失列（--dry-run 预览）
 
 ### Factor（Layer 1）
-- `analysis-v2 factor list --categories` — 按分类列出所有因子（34类，800+ 因子）
+- `analysis-v2 factor list --categories` — 按分类列出所有因子（34类，800+ 因子（截至 2026-05-11））
 - `analysis-v2 factor list --status` — 缓存状态概览
 - `analysis-v2 factor list --cache` — 查看缓存因子
 - `analysis-v2 factor list --audit` — 审计注册/别名/parquet 状态

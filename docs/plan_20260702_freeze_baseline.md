@@ -67,7 +67,7 @@
 analysis-v2 evaluation submit --factor X --pool ZZ800 --start 2015-01-01
 analysis-v2 evaluation ledger --tail 20
 analysis-v2 evaluation baseline
-analysis-v2 eval scan      # 粗筛，明确标注"不具证据效力"，不写账本
+analysis-v2 evaluation scan      # 粗筛，明确标注"不具证据效力"，不写账本
 ```
 
 ### 评估器收敛（做减法）
@@ -76,7 +76,7 @@ analysis-v2 eval scan      # 粗筛，明确标注"不具证据效力"，不写�
 - 标记废弃: `evaluation/core.Evaluator`、`fast_batch_evaluator`、`full_evaluator` 独立入口 → `@deprecated`
 
 ### 快速迭代豁免
-研究期可用 `eval scan` 粗筛，结果不写账本、不产生 certificate；一旦要写报告/上组合，必须走 `submit`。
+研究期可用 `evaluation scan` 粗筛，结果不写账本、不产生 certificate；一旦要写报告/上组合，必须走 `submit`。
 
 ## A4. 诚实基线 BASELINE-1（尺子）
 

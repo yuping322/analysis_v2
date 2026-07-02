@@ -138,7 +138,7 @@ Certificate 必须包含：protocol 版本、代码 git hash、配置 hash、
      `numerical_audit_*.py` 等约 15 个脚本变体（一次性脚本，按 CLAUDE.md 规范本就不应提交）
    - 标记废弃并限期移除：`evaluation/core.Evaluator`（已有 deprecation warning）、
      `fast_batch_evaluator` 与 `full_evaluator` 的独立入口（降级为 UnifiedEvaluator 内部实现）
-4. **快速迭代豁免**：研究期允许用 `analysis-v2 eval scan`（现 `quick_scan`）
+4. **快速迭代豁免**：研究期允许用 `analysis-v2 evaluation scan`（现 `quick_scan`）
    做粗筛，明确标注"结果不具证据效力"，且 scan 结果不写账本、不产生 certificate——
    但**一旦要写报告/上组合，必须走 submit**。
 

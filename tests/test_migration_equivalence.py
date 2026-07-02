@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.factor_batch._panel_context import PanelContext
+from analysis_v2.factors._panel_ctx import PanelContext
 
 
 @pytest.fixture

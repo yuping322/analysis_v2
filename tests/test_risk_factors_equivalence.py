@@ -19,7 +19,7 @@ from analysis_v2.factors.risk import (
     Kurtosis20RiskFactor,
     Kurtosis60RiskFactor,
 )
-from analysis_v2.factor_batch._panel_context import PanelContext
+from analysis_v2.factors._panel_ctx import PanelContext
 import analysis_v2.factors.risk
 
 

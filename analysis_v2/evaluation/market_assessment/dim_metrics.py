@@ -50,15 +50,16 @@ def _compute_factor_return(
     从单因子面板（date × symbol）计算因子日收益。
     
     方法:
-      1. 每日截面计算 raw 多空分位差（前 top_frac% - 后 top_frac% 的原始值均值差）
-      2. 用该因子的全局标准差（pooled over all dates）做标准化
-         → normalized_spread = raw_spread / global_std
-      3. 结果相当于"效应量"（Cohen's d），单位统一，跨因子可比
+      1. 每日截面计算 z-score（按日去均值除标准差）
+      2. 按 z-score 排序，取前 top_frac% 做多、后 bottom_frac% 做空
+      3. 多空价差 = mean(top_frac z-scores) - mean(bottom_frac z-scores)
+      4. 结果单位为标准差（σ），跨因子可比，窗口无关
     
-    全局标准差从面板全量数据计算，确保时间维度上每个因子有稳定的标准化基准。
+    注意：这是截面效应量（Cohen's d 风格），不是真正的多空组合收益率。
+    如需真正的投资组合收益，使用 compute_factor_long_short_return()。
     
     Returns:
-        Series(index=date, values=normalized long-short spread)
+        Series(index=date, values=z-score spread in σ units)
     """
     if panel.empty or len(panel.columns) < _MIN_SYMBOLS:
         return pd.Series(dtype=float)
@@ -101,8 +102,9 @@ def _compute_factor_return_inverted(
 ) -> pd.Series:
     """
     反向因子的日收益计算（值越高越差，如波动率）。
-    
-    方法：先 z-score，然后取负，再按正常分位计算多空差。
+
+    方法：先 z-score，取负值（反向），再按正常分位计算多空差。
+    结果单位为 σ（标准差），窗口无关。
     """
     if panel.empty or len(panel.columns) < _MIN_SYMBOLS:
         return pd.Series(dtype=float)
@@ -111,26 +113,94 @@ def _compute_factor_return_inverted(
 
     for date_idx in panel.index:
         row = panel.loc[date_idx].dropna()
-        # Step 1: 截面 z-score
         vals = row.values.astype(float)
-        mean = np.nanmean(vals)
-        std = np.nanstd(vals)
+        n = len(vals)
+        if n < _MIN_SYMBOLS:
+            continue
+
+        mean = float(np.nanmean(vals))
+        std = float(np.nanstd(vals))
         if std == 0 or np.isnan(std):
             continue
         z = (vals - mean) / std
-        z = -np.clip(z, -3, 3)  # 取负 = 反向因子
-        
-        # Step 2: 按 z-score 排序
-        sorted_idx = np.argsort(z)
-        sorted_z = z[sorted_idx]
-        n = len(sorted_z)
+        z = -np.clip(z, -_CLIP_STD, _CLIP_STD)  # 取负 = 反向因子
+
         n_top = max(1, int(n * top_frac))
         n_bot = max(1, int(n * bottom_frac))
 
+        sorted_idx = np.argsort(z)
+        sorted_z = z[sorted_idx]
+
         top_vals = sorted_z[-n_top:]
         bot_vals = sorted_z[:n_bot]
-        
+
         returns[date_idx] = float(np.mean(top_vals)) - float(np.mean(bot_vals))
+
+    return returns
+
+
+def compute_factor_long_short_return(
+    panel: pd.DataFrame,
+    ret_panel: pd.Series | None = None,
+    top_frac: float = _TOP_FRAC,
+    bottom_frac: float = _BOTTOM_FRAC,
+) -> pd.Series:
+    """
+    从单因子面板计算真正的多空组合收益率。
+
+    方法（与 _compute_factor_return 的区别）：
+      1. 每日按因子值排名 → 取前 top_frac% 做多、后 bottom_frac% 做空
+      2. 计算多空组合的下一日收益率均值差
+         return_t = avg_return(top_portfolio at t) - avg_return(bottom_portfolio at t)
+      3. 结果单位为实际收益率（如 0.01 = 1%），非 σ
+
+    注意：
+      - ret_panel 必须是同一天收率的 Panel（与 panel 同 DateIndex）
+      - 如果 ret_panel 为 None，使用 _compute_factor_return（z-score）作为回退
+
+    Returns:
+        Series(index=date_of_factor, values=long-short return)
+    """
+    if panel.empty or len(panel.columns) < _MIN_SYMBOLS:
+        return pd.Series(dtype=float)
+
+    returns = pd.Series(index=panel.index, dtype=float)
+
+    for date_idx in panel.index:
+        row = panel.loc[date_idx].dropna()
+        vals = row.values.astype(float)
+        n = len(vals)
+        if n < _MIN_SYMBOLS:
+            continue
+
+        sorted_idx = np.argsort(vals)
+        n_top = max(1, int(n * top_frac))
+        n_bot = max(1, int(n * bottom_frac))
+
+        top_symbols = row.index[sorted_idx[-n_top:]]
+        bot_symbols = row.index[sorted_idx[:n_bot]]
+
+        # 如果 ret_panel 可用，计算真实多空收益率
+        if ret_panel is not None and date_idx in ret_panel.index:
+            ret_row = ret_panel.loc[date_idx].dropna()
+            top_rets = ret_row.reindex(top_symbols).dropna().values.astype(float)
+            bot_rets = ret_row.reindex(bot_symbols).dropna().values.astype(float)
+            if len(top_rets) >= 3 and len(bot_rets) >= 3:
+                returns[date_idx] = float(np.nanmean(top_rets)) - float(np.nanmean(bot_rets))
+                continue
+
+        # Fallback: use z-score spread
+        mean = float(np.nanmean(vals))
+        std = float(np.nanstd(vals))
+        if std == 0 or np.isnan(std):
+            continue
+        z_vals = (vals - mean) / std
+        z_vals = np.clip(z_vals, -_CLIP_STD, _CLIP_STD)
+
+        top_z = z_vals[sorted_idx[-n_top:]]
+        bot_z = z_vals[sorted_idx[:n_bot]]
+
+        returns[date_idx] = float(np.mean(top_z)) - float(np.mean(bot_z))
 
     return returns
 
@@ -138,19 +208,23 @@ def _compute_factor_return_inverted(
 def compute_dim_daily_alpha(
     dim_factors: dict[str, dict[str, pd.DataFrame]],
     dim_config: dict[str, dict] | None = None,
+    ret_panels: dict[str, pd.DataFrame] | None = None,
 ) -> pd.DataFrame:
     """
     从维度因子面板计算维度日收益。
     
-    对每个维度的每个因子算多空分位价差 → 因子内等权聚合到维度。
-    
+    对每个维度的每个因子算 z-score 多空分位价差 → 等权聚合到维度。
+    结果单位为 σ（标准差），跨维度可比。
+
     Args:
         dim_factors: {维度名: {因子名: DataFrame(date × symbol)}}
                     来自 factor_loader.load_dimensions()
         dim_config: 维度配置（含 invert 列表）
+        ret_panels: {因子名: DataFrame(date × symbol)} 同收率面板
+                    用于计算真正的多空组合收益率（可选）
     
     Returns:
-        DataFrame(index=date, columns=dim_names, values=日收益bp)
+        DataFrame(index=date, columns=dim_names, values=z-score spread in σ)
     """
     from .factor_loader import DIMENSION_FACTOR_MAP
     if dim_config is None:
@@ -320,25 +394,25 @@ def dim_daily_view(
         pct = float(percentiles.get(d, 0.5))
         tr5 = float(trend_5.get(d, 0))
         dims_view[d] = {
-            "value_bp": round(val * 10000, 2),
+            "value_sigma": round(val, 3),
             "percentile_60d": round(pct, 3),
-            "trend_5d": round(tr5 * 10000, 2),
+            "trend_5d": round(tr5, 3),
             "regime": _regime_label(val, pct, tr5),
         }
 
     # 综合市场状态
-    smb_val = dims_view.get("SMB", {}).get("value_bp", 0)
-    defense_val = dims_view.get("Defense", {}).get("value_bp", 0)
-    theme_val = dims_view.get("Theme", {}).get("value_bp", 0)
-    alpha_val = dims_view.get("Alpha", {}).get("value_bp", 0)
+    smb_val = dims_view.get("SMB", {}).get("value_sigma", 0)
+    defense_val = dims_view.get("Defense", {}).get("value_sigma", 0)
+    theme_val = dims_view.get("Theme", {}).get("value_sigma", 0)
+    alpha_val = dims_view.get("Alpha", {}).get("value_sigma", 0)
 
-    if smb_val > 5 and defense_val > 2:
+    if smb_val > 2.0 and defense_val > 0.5:
         market_regime = "cluster_upside"
-    elif theme_val > 8 and smb_val < -3:
+    elif theme_val > 2.5 and smb_val < -1.0:
         market_regime = "rotation_speculative"
-    elif defense_val > 5 and alpha_val < -5:
+    elif defense_val > 2.0 and alpha_val < -1.5:
         market_regime = "risk_off_defensive"
-    elif smb_val < -5 and defense_val < -3:
+    elif smb_val < -1.5 and defense_val < -1.0:
         market_regime = "broad_decline"
     else:
         market_regime = "calm"
@@ -350,15 +424,15 @@ def dim_daily_view(
     }
 
 
-def _regime_label(val_bp: float, pct: float, trend: float) -> str:
+def _regime_label(val_sigma: float, pct: float, trend: float) -> str:
     """单维度状态标签。"""
-    if val_bp > 3 and pct > 0.8:
+    if val_sigma > 3 and pct > 0.8:
         return "强势"
-    elif val_bp > 1.5 and trend > 0.1:
+    elif val_sigma > 1.5 and trend > 0.1:
         return "偏强+"
-    elif val_bp < -3 and pct < 0.2:
+    elif val_sigma < -3 and pct < 0.2:
         return "弱势"
-    elif val_bp < -1.5 and trend < -0.1:
+    elif val_sigma < -1.5 and trend < -0.1:
         return "偏弱-"
     return "中性"
 

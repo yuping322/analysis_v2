@@ -180,7 +180,7 @@ class IndicatorFactor(FactorBase):
         利用共享 PanelContext 的数据逐组计算因子值。
         talib 单输出因子走纯 numpy 路径（快）；多输出/非 talib 回退到逐只 compute。
         """
-        from analysis_v2.factor_batch.panel_utils import _get_group_labels
+        from analysis_v2.factors._panel_ctx import get_group_labels as _get_group_labels
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         # 只透传 get_or_create_ctx 实际需要的 kwarg，避免内部参数

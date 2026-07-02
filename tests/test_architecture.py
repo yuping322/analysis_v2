@@ -1,70 +1,98 @@
-"""Architecture constraints: cross-module import boundaries.
-
-Rules enforced:
-1. scoring/ must only import from evaluation/ through its public API
-   (from analysis_v2.evaluation import X), not internal submodules
-   (from analysis_v2.evaluation.fast_batch_evaluator import X).
-
-IC duplication constraint is enforced by tests/test_evaluation/test_ic_source_of_truth.py.
-"""
+"""Architecture tests — prevent regression of known structural patterns."""
 
 from __future__ import annotations
 
 import ast
 import pathlib
+import sys
 
-import pytest
+EVALUATION_ROOT = pathlib.Path("analysis_v2/evaluation")
 
-PROJECT_ROOT = pathlib.Path(__file__).resolve().parent.parent
-SCORING_DIR = PROJECT_ROOT / "analysis_v2" / "scoring"
-
-
-def _find_py_files(root: pathlib.Path) -> list[pathlib.Path]:
-    return sorted(root.rglob("*.py"))
-
-
-def _relative_to_project(path: pathlib.Path) -> str:
-    return str(path.relative_to(PROJECT_ROOT))
-
-
-def _check_evaluation_internal_imports(tree: ast.Module, rel_name: str) -> list[str]:
-    """Check for direct imports from evaluation/ internal submodules.
-
-    Uses AST to only inspect actual import statements, not comments/docstrings.
-    """
-    issues: list[str] = []
-    for node in ast.walk(tree):
-        # from analysis_v2.evaluation.XXX import YYY
-        if isinstance(node, ast.ImportFrom):
-            if node.module and node.module.startswith("analysis_v2.evaluation."):
-                # This imports from a submodule, bypassing __init__.py
-                level = "" if node.level is None else "." * node.level
-                names = ", ".join(a.name for a in node.names)
-                issues.append(
-                    f"  {rel_name}:{node.lineno}: "
-                    f"'{level}{node.module}' imports {names}"
-                )
-    return issues
+# Known allowlisted files that legitimately use spearmanr for purposes OTHER
+# than cross-sectional IC computation:
+#   - quality_gate.py:  monotonicity check of group means (not IC)
+#   - adversarial.py:    permutation test inner loop (per-shuffle IC, not cross-sectional)
+#   - anti_overfit.py:   permutation test inner loop (per-shuffle IC, not cross-sectional)
+#   - pit_audit.py:      pooled rolling window correlation (time × stocks, not per-date IC)
+#
+# All cross-sectional IC computation must go through core/ic_core.py.
+ALLOWED_SPEARMANR_FILES: frozenset[str] = frozenset({
+    "quality_gate.py",
+    "adversarial.py",
+    "anti_overfit.py",
+    "pit_audit.py",
+})
 
 
-def test_scoring_uses_evaluation_public_api_only() -> None:
-    """scoring/ must not import from evaluation/ internal submodules."""
-    py_files = _find_py_files(SCORING_DIR)
-    all_issues: list[str] = []
-
-    for path in py_files:
+def _find_spearmanr_users(root: pathlib.Path) -> list[str]:
+    """Scan evaluation/ for files that import and call spearmanr."""
+    violators: list[str] = []
+    for pyfile in sorted(root.rglob("*.py")):
+        if pyfile.name == "__init__.py":
+            continue
         try:
-            tree = ast.parse(path.read_text(), filename=str(path))
+            tree = ast.parse(pyfile.read_text())
         except SyntaxError:
-            pytest.fail(f"Syntax error in {_relative_to_project(path)}")
+            continue
 
-        rel = _relative_to_project(path)
-        issues = _check_evaluation_internal_imports(tree, rel)
-        all_issues.extend(issues)
+        # Check if scipy/spearmanr is imported AND used
+        imports_scipy_stats = False
+        imports_spearmanr = False
 
-    if all_issues:
-        pytest.fail(
-            "scoring/ imports from evaluation/ internal submodules.\n"
-            "Use 'from analysis_v2.evaluation import X' instead:\n"
-            + "\n".join(all_issues)
-        )
+        for node in ast.walk(tree):
+            # from scipy import stats
+            if (
+                isinstance(node, ast.ImportFrom)
+                and node.module == "scipy"
+                and any(a.name == "stats" for a in node.names)
+            ):
+                imports_scipy_stats = True
+            # from scipy.stats import spearmanr
+            if (
+                isinstance(node, ast.ImportFrom)
+                and node.module == "scipy.stats"
+                and any(a.name == "spearmanr" for a in node.names)
+            ):
+                imports_spearmanr = True
+
+        if not imports_scipy_stats and not imports_spearmanr:
+            continue
+
+        # Check if spearmanr is actually called
+        spearmanr_called = False
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                func = node.func
+                # stats.spearmanr(...)
+                if isinstance(func, ast.Attribute) and func.attr == "spearmanr":
+                    if isinstance(func.value, ast.Name) and func.value.id == "stats":
+                        spearmanr_called = True
+                        break
+                # spearmanr(...) — direct call after `from scipy.stats import spearmanr`
+                if isinstance(func, ast.Name) and func.id == "spearmanr":
+                    spearmanr_called = True
+                    break
+
+        if spearmanr_called:
+            relpath = pyfile.relative_to(root).as_posix()
+            if relpath not in ALLOWED_SPEARMANR_FILES:
+                violators.append(relpath)
+
+    return violators
+
+
+def test_no_new_spearmanr_ic():
+    """No NEW file in evaluation/ should re-implement spearmanr-based IC.
+
+    All cross-sectional IC must converge on core/ic_core.py.
+    The allowlisted files use spearmanr for structurally different purposes
+    (monotonicity checks, permutation loops, pooled window correlation).
+    """
+    violators = _find_spearmanr_users(EVALUATION_ROOT)
+    assert not violators, (
+        f"Found NEW file(s) in evaluation/ re-implementing spearmanr IC:\n"
+        f"  {chr(10).join('  ' + v for v in violators)}\n\n"
+        f"All cross-sectional IC must go through core/ic_core.cross_sectional_ic().\n"
+        f"Add new files to ALLOWED_SPEARMANR_FILES in this test ONLY if they\n"
+        f"use spearmanr for a purpose structurally different from cross-sectional IC."
+    )

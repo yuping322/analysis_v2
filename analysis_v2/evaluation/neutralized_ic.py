@@ -49,13 +49,13 @@ def compute_neutralized_ic(
         )
 
     factor, returns, industry, mcap = aligned
-    raw_ic = cross_sectional_ic(factor, returns, method="rank", min_stocks=10)
+    raw_ic = ic_core.cross_sectional_ic(factor, returns, method="rank", min_stocks=10)
     if industry is not None:
         factor = _neutralize_industry(factor, industry)
     if mcap is not None:
         factor = _neutralize_market_cap(factor, mcap)
 
-    neutral_ic = cross_sectional_ic(factor, returns, method="rank", min_stocks=10)
+    neutral_ic = ic_core.cross_sectional_ic(factor, returns, method="rank", min_stocks=10)
 
     if raw_ic.empty or neutral_ic.empty:
         return NeutralizedICResult(
