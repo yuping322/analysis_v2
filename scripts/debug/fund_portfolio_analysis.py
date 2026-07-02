@@ -133,7 +133,7 @@ def main():
     sys.path.insert(0, ".")
 
     from analysis_v2.evaluation.enhanced_metrics import compute_enhanced_metrics
-    from analysis_v2.evaluation import Evaluator
+    from analysis_v2.evaluation.unified import UnifiedEvaluator, FactorSpec, UnifiedConfig
 
     logger.info("Running enhanced metrics scan...")
     scan_df = compute_enhanced_metrics(
@@ -162,12 +162,20 @@ def main():
     top_names = scan_df.head(top_n)["factor"].tolist()
     if top_names:
         logger.info("Deep evaluating top %d: %s", top_n, top_names)
-        evaluator = Evaluator()
-        deep_results = evaluator.evaluate_batch(
-            factors_data={name: aligned[name] for name in top_names},
-            close_data=nav,
-            periods=(1, 5, 10),
+        evaluator = UnifiedEvaluator(
+            config=UnifiedConfig(do_backtest=False, export_json=False, export_html=False)
         )
+        deep_results = {}
+        for name in top_names:
+            try:
+                cert = evaluator.evaluate(
+                    FactorSpec(name=name, panel=aligned[name]),
+                    close_data=nav,
+                )
+                deep_results[name] = cert
+            except Exception as exc:
+                logger.warning('Factor "%s" evaluation failed: %s', name, exc)
+                deep_results[name] = None
         rows = []
         for name, er in deep_results.items():
             qg = er.quality_gate
@@ -187,8 +195,8 @@ def main():
                             if qg.group_analysis
                             else None
                         ),
-                        "grade": er.score.grade if er.score else None,
-                        "total_score": er.score.total_score if er.score else None,
+                        "grade": er.score_result.grade if er.score_result else None,
+                        "total_score": er.score_result.total_score if er.score_result else None,
                     }
                 )
         deep_df = pd.DataFrame(rows).sort_values("total_score", ascending=False)

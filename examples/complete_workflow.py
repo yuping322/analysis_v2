@@ -45,7 +45,7 @@ from analysis_v2.core.schemas import TABLES
 # For persistent caching
 from analysis_v2.core.store import StoreManager
 from analysis_v2.data.router import AutoDataSource
-from analysis_v2.evaluation import Evaluator
+from analysis_v2.evaluation.unified import UnifiedEvaluator, FactorSpec, UnifiedConfig
 from analysis_v2.factors import FactorAPI
 from analysis_v2.visualization import MarkdownReportGenerator, plot_equity_curve
 
@@ -271,7 +271,7 @@ def stage_3_factor_evaluation(factor_result, close_wide: pd.DataFrame):
     logger.info("阶段 3: 因子评估 — Evaluator")
     logger.info("=" * 60)
 
-    evaluator = Evaluator(output_dir=str(OUTPUT_DIR / "evaluation"))
+    evaluator = UnifiedEvaluator(config=UnifiedConfig(report_dir=str(OUTPUT_DIR / "evaluation"), do_backtest=False, export_json=False, export_html=False))
     results = []
 
     for factor_name in factor_result.factors:
@@ -280,11 +280,12 @@ def stage_3_factor_evaluation(factor_result, close_wide: pd.DataFrame):
             continue
         try:
             eval_result = evaluator.evaluate(
-                factor_panel, close_wide, factor_name=factor_name
+                FactorSpec(name=factor_name, panel=factor_panel),
+                close_data=close_wide,
             )
             results.append(eval_result)
-            if eval_result.quality_gate and eval_result.quality_gate.ic_analysis:
-                ic = eval_result.quality_gate.ic_analysis
+            if eval_result.quality_gate_result and eval_result.quality_gate_result.ic_analysis:
+                ic = eval_result.quality_gate_result.ic_analysis
                 logger.info(
                     "  %s: IC=%.4f, IC_IR=%.4f, 正IC占比=%.1f%%",
                     factor_name,

@@ -1,3 +1,12 @@
+"""Deprecated — use FactorCertificate / BatchReport from unified_types instead.
+
+These types are kept for backward compatibility with existing imports.
+New code must import FactorCertificate from unified_types:
+
+    from analysis_v2.evaluation.unified_types import FactorCertificate
+
+This module will be removed in v2.0.
+"""
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
