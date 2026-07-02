@@ -17,11 +17,11 @@ EVALUATION_ROOT = pathlib.Path("analysis_v2/evaluation")
 #
 # All cross-sectional IC computation must go through core/ic_core.py.
 ALLOWED_SPEARMANR_FILES: frozenset[str] = frozenset({
-    "quality_gate.py",       # monotonicity check of group means (not IC)
-    "adversarial.py",        # permutation test inner loop
-    "anti_overfit.py",       # permutation test inner loop
-    "pit_audit.py",          # pooled rolling window correlation
-    "factor_quality/comprehensive.py",  # two-factor IC comparison (equiv test)
+    "statistics/quality_gate.py",       # monotonicity check of group means (not IC)
+    "statistics/adversarial.py",        # permutation test inner loop
+    "statistics/anti_overfit.py",       # permutation test inner loop
+    "statistics/pit_audit.py",          # pooled rolling window correlation
+    "statistics/factor_quality/comprehensive.py",  # two-factor IC comparison (equiv test)
 })
 
 
