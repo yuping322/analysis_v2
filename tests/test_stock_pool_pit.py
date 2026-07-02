@@ -20,8 +20,8 @@ import pytest
 from analysis_v2.core.symbols import get_stock_pool, STOCK_POOL_CONFIG
 
 # 已知有数据的快照日期
-PIT_DATE_2018 = "2018-12-28"  # 取 2018-12 前后
-PIT_DATE_2021 = "2023-12-29"
+PIT_DATE_2018 = "2018-12-31"  # 取 2018-12 前后
+PIT_DATE_2021 = "2023-12-31"
 
 # 中证官网 2018-12 末 HS300 调整后成分股数量参考范围
 # 按历史调整公告：HS300 在 2018-12-11 生效调整，末期成分股 ~300
@@ -49,14 +49,14 @@ class TestPITSnapshot:
 
     def test_snapshot_exists_2018(self):
         """2018-12 快照存在且非空。"""
-        snap = _read_index_snapshot("2018-12-28")
-        assert snap, "2018-12-28 快照为空"
+        snap = _read_index_snapshot("2018-12-31")
+        assert snap, "2018-12-31 快照为空"
         assert "000300.SH" in snap, "缺少 HS300"
 
     def test_snapshot_exists_2021(self):
         """2021-12 快照存在且非空。"""
-        snap = _read_index_snapshot("2023-12-29")
-        assert snap, "2023-12-29 快照为空"
+        snap = _read_index_snapshot("2023-12-31")
+        assert snap, "2023-12-31 快照为空"
         assert "000300.SH" in snap, "缺少 HS300"
 
 
@@ -64,57 +64,57 @@ class TestGetStockPoolPIT:
     """验证 get_stock_pool 返回的是当期成分股（PIT）。"""
 
     @pytest.mark.skipif(
-        not (__import__("pathlib").Path("data_cache/market_data/snapshot/index_components/date=2017-12-29/data.parquet").exists()),
+        not (__import__("pathlib").Path("data_cache/market_data/snapshot/index_components/date=2017-12-31/data.parquet").exists()),
         reason="2018-12 快照不存在，跳过",
     )
     def test_pit_hs300_2018(self):
-        """get_stock_pool("HS300", "2018-12-28") 返回 2018-12 当期 HS300。"""
-        syms = get_stock_pool("HS300", "2018-12-28")
+        """get_stock_pool("HS300", "2018-12-31") 返回 2018-12 当期 HS300。"""
+        syms = get_stock_pool("HS300", "2018-12-31")
         assert EXPECTED_HS300_MIN <= len(syms) <= EXPECTED_HS300_MAX, (
             f"HS300(2018) 数量 {len(syms)} 不在预期范围 "
             f"[{EXPECTED_HS300_MIN}, {EXPECTED_HS300_MAX}]"
         )
 
     @pytest.mark.skipif(
-        not (__import__("pathlib").Path("data_cache/market_data/snapshot/index_components/date=2023-12-29/data.parquet").exists()),
+        not (__import__("pathlib").Path("data_cache/market_data/snapshot/index_components/date=2023-12-31/data.parquet").exists()),
         reason="2021-12 快照不存在，跳过",
     )
     def test_pit_hs300_2021(self):
-        """get_stock_pool("HS300", "2023-12-29") 返回 2023-12 当期 HS300。"""
-        syms = get_stock_pool("HS300", "2023-12-29")
+        """get_stock_pool("HS300", "2023-12-31") 返回 2023-12 当期 HS300。"""
+        syms = get_stock_pool("HS300", "2023-12-31")
         assert EXPECTED_HS300_MIN <= len(syms) <= EXPECTED_HS300_MAX, (
             f"HS300(2021) 数量 {len(syms)} 不在预期范围"
         )
 
     @pytest.mark.skipif(
-        not (__import__("pathlib").Path("data_cache/market_data/snapshot/index_components/date=2017-12-29/data.parquet").exists()),
+        not (__import__("pathlib").Path("data_cache/market_data/snapshot/index_components/date=2017-12-31/data.parquet").exists()),
         reason="2018-12 快照不存在，跳过",
     )
     def test_pit_zz500_2018(self):
-        """get_stock_pool("ZZ500", "2018-12-28") 返回 2018-12 当期 ZZ500。"""
-        syms = get_stock_pool("ZZ500", "2018-12-28")
+        """get_stock_pool("ZZ500", "2018-12-31") 返回 2018-12 当期 ZZ500。"""
+        syms = get_stock_pool("ZZ500", "2018-12-31")
         assert EXPECTED_ZZ500_MIN <= len(syms) <= EXPECTED_ZZ500_MAX, (
             f"ZZ500(2018) 数量 {len(syms)} 不在预期范围"
         )
 
     @pytest.mark.skipif(
-        not (__import__("pathlib").Path("data_cache/market_data/snapshot/index_components/date=2023-12-29/data.parquet").exists()),
+        not (__import__("pathlib").Path("data_cache/market_data/snapshot/index_components/date=2023-12-31/data.parquet").exists()),
         reason="2021-12 快照不存在，跳过",
     )
     def test_pit_zz500_2021(self):
-        """get_stock_pool("ZZ500", "2023-12-29") 返回 2023-12 当期 ZZ500。"""
-        syms = get_stock_pool("ZZ500", "2023-12-29")
+        """get_stock_pool("ZZ500", "2023-12-31") 返回 2023-12 当期 ZZ500。"""
+        syms = get_stock_pool("ZZ500", "2023-12-31")
         assert EXPECTED_ZZ500_MIN <= len(syms) <= EXPECTED_ZZ500_MAX
 
     @pytest.mark.skipif(
-        not (__import__("pathlib").Path("data_cache/market_data/snapshot/index_components/date=2023-12-29/data.parquet").exists()),
+        not (__import__("pathlib").Path("data_cache/market_data/snapshot/index_components/date=2023-12-31/data.parquet").exists()),
         reason="2021-12 快照不存在，跳过",
     )
     def test_pit_zz800_equals_hs300_plus_zz500(self):
-        """get_stock_pool("ZZ800", "2023-12-29") 应约等于 HS300 + ZZ500。"""
-        hs300 = set(get_stock_pool("HS300", "2023-12-29"))
-        zz500 = set(get_stock_pool("ZZ500", "2023-12-29"))
-        zz800 = set(get_stock_pool("ZZ800", "2023-12-29"))
+        """get_stock_pool("ZZ800", "2023-12-31") 应约等于 HS300 + ZZ500。"""
+        hs300 = set(get_stock_pool("HS300", "2023-12-31"))
+        zz500 = set(get_stock_pool("ZZ500", "2023-12-31"))
+        zz800 = set(get_stock_pool("ZZ800", "2023-12-31"))
         union = hs300 | zz500
         # ZZ800 理论上 = HS300 + ZZ500，允许少量差异（index_components 快照可能含临时停牌退出）
         overlap = len(zz800 & union)
@@ -125,13 +125,13 @@ class TestGetStockPoolPIT:
     def test_pit_changes_between_2018_and_2021(self):
         """跨快照成分股不同（验证真实 PIT 而不是最新快照）。"""
         try:
-            s2018 = set(get_stock_pool("HS300", "2018-12-28"))
+            s2018 = set(get_stock_pool("HS300", "2018-12-31"))
         except Exception:
-            pytest.skip("2018-12-28 快照不可用")
+            pytest.skip("2018-12-31 快照不可用")
         try:
-            s2021 = set(get_stock_pool("HS300", "2023-12-29"))
+            s2021 = set(get_stock_pool("HS300", "2023-12-31"))
         except Exception:
-            pytest.skip("2023-12-29 快照不可用")
+            pytest.skip("2023-12-31 快照不可用")
         # 两个快照跨越 6 年，成分股至少 20% 不同
         jaccard = len(s2018 & s2021) / len(s2018 | s2021)
         assert jaccard < 0.90, (
@@ -142,7 +142,7 @@ class TestGetStockPoolPIT:
     def test_pit_zz1000(self):
         """get_stock_pool("ZZ1000", date) 返回当期 ZZ1000。"""
         try:
-            syms = get_stock_pool("ZZ1000", "2023-12-29")
+            syms = get_stock_pool("ZZ1000", "2023-12-31")
         except Exception as e:
             pytest.skip(f"ZZ1000 异常: {e}")
         # ZZ1000 约 1000 只
@@ -157,7 +157,7 @@ class TestStockPoolEdgeCases:
     def test_unknown_pool(self):
         """不存在的池应抛出 ValueError。"""
         with pytest.raises(ValueError, match="Unknown stock pool"):
-            get_stock_pool("NONEXISTENT", "2023-12-29")
+            get_stock_pool("NONEXISTENT", "2023-12-31")
 
     def test_get_known_pools(self):
         """get_known_pools 返回非空列表。"""
@@ -170,7 +170,7 @@ class TestStockPoolEdgeCases:
 
     def test_symbol_market_suffix(self):
         """验证股票符号带正确市场后缀（SH/SZ）。"""
-        syms = get_stock_pool("HS300", "2023-12-29")
+        syms = get_stock_pool("HS300", "2023-12-31")
         assert len(syms) > 0
         for s in syms:
             assert s.endswith(".SH") or s.endswith(".SZ"), f"符号 {s} 缺少市场后缀"
@@ -181,7 +181,7 @@ class TestStockPoolFilters:
 
     def test_exchange_prefix_filter(self):
         """AA 池应排除 3/68/4/8 前缀（创业板/科创板/三板/北交所）。"""
-        syms = get_stock_pool("AA", "2023-12-29")
+        syms = get_stock_pool("AA", "2023-12-31")
         # AA = 中证全指 000985.SH 剔除 3/68/4/8
         for s in syms:
             prefix = s.split(".")[0][0]

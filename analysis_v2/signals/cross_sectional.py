@@ -492,7 +492,7 @@ class ConceptRotationSignal(SignalBase):
             concept_returns = {}
             for _, row in concepts_df.iterrows():
                 concept_name = row.get("concept_name", "")
-                concept_code = row.get("code", "")
+                concept_code = row.get("concept_code", "")
                 if not concept_code:
                     continue
                 try:
@@ -527,53 +527,41 @@ class ConceptRotationSignal(SignalBase):
             for i in range(n):
                 code, info = sorted_concepts[i]
                 rank = i + 1
-                try:
-                    components = self.data_source.get_index_components(
-                        code, date=end_date
-                    )
-                    if components is not None and symbol in components:
-                        strength = max(0.0, min(1.0, (n - rank + 1) / max(n, 1)))
-                        signals.append(
-                            {
-                                "date": end_date,
-                                "type": "concept_rotation_in",
-                                "direction": "buy",
-                                "strength": strength,
-                                "metadata": {
-                                    "concept": info["name"],
-                                    "rank": rank,
-                                    "window_return": info["return"],
-                                },
-                            }
-                        )
-                except Exception:
-                    continue
+                strength = max(0.0, min(1.0, (n - rank + 1) / max(n, 1)))
+                signals.append(
+                    {
+                        "date": end_date,
+                        "type": "concept_rotation_in",
+                        "direction": "buy",
+                        "strength": strength,
+                        "metadata": {
+                            "concept": info["name"],
+                            "concept_code": code,
+                            "rank": rank,
+                            "window_return": info["return"],
+                        },
+                    }
+                )
 
             for i in range(n):
                 code, info = sorted_concepts[-(i + 1)]
                 rank_in_bottom = i + 1
                 actual_rank = len(sorted_concepts) - n + rank_in_bottom
-                try:
-                    components = self.data_source.get_index_components(
-                        code, date=end_date
-                    )
-                    if components is not None and symbol in components:
-                        strength = max(0.0, min(1.0, (n - rank_in_bottom + 1) / max(n, 1)))
-                        signals.append(
-                            {
-                                "date": end_date,
-                                "type": "concept_rotation_out",
-                                "direction": "sell",
-                                "strength": strength,
-                                "metadata": {
-                                    "concept": info["name"],
-                                    "rank": actual_rank,
-                                    "window_return": info["return"],
-                                },
-                            }
-                        )
-                except Exception:
-                    continue
+                strength = max(0.0, min(1.0, (n - rank_in_bottom + 1) / max(n, 1)))
+                signals.append(
+                    {
+                        "date": end_date,
+                        "type": "concept_rotation_out",
+                        "direction": "sell",
+                        "strength": strength,
+                        "metadata": {
+                            "concept": info["name"],
+                            "concept_code": code,
+                            "rank": actual_rank,
+                            "window_return": info["return"],
+                        },
+                    }
+                )
 
             if signals:
                 return pd.DataFrame(signals)

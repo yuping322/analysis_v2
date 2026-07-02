@@ -1,5 +1,5 @@
 """
-可视化报告模块 (Tear Sheet)
+可视化报告模块 (Tear Sheet) — 已废弃
 
 基于 alphalens-reloaded plotting.py 的关键图表函数 (matplotlib)。
 
@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import warnings
 import logging
 
 import matplotlib
@@ -17,6 +18,13 @@ import pandas as pd
 from scipy import stats
 
 from .types import EvaluationResult, QualityGateResult
+
+warnings.warn(
+    "reporting.py is deprecated — use FactorReport from factor_report.py "
+    "or ReportBuilder from report_builder.py instead. "
+    "This will be removed in v2.0.",
+    DeprecationWarning, stacklevel=2,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -66,6 +74,11 @@ def plot_ic_timeseries(
     title: str = "IC Time Series",
 ) -> plt.Axes:
     """IC 时序图 + 滚动均线 (alphalens plot_ic_ts)"""
+    warnings.warn(
+        "plot_ic_timeseries is deprecated — use FactorReport from factor_report.py instead. "
+        "This will be removed in v2.0.",
+        DeprecationWarning, stacklevel=2,
+    )
     if ax is None:
         _, ax = plt.subplots(1, 1, figsize=(14, 4))
 
@@ -289,8 +302,9 @@ def create_tear_sheet(
     figsize: tuple[int, int] = (16, 14),
     save_path: str | None = None,
 ) -> plt.Figure:
-    """
-    生成综合 Tear Sheet (matplotlib 多面板报告)。
+    """生成综合 Tear Sheet (matplotlib 多面板报告).
+
+    # deprecated: use FactorReport from factor_report.py
 
     布局:
     Row 1: IC 时序图 | IC 分布直方图
@@ -298,6 +312,11 @@ def create_tear_sheet(
     Row 3: IC 衰减图 | IC 热力图 (optional)
     Row 4: 信息表 (text)
     """
+    warnings.warn(
+        "create_tear_sheet is deprecated — use FactorReport from factor_report.py instead. "
+        "This will be removed in v2.0.",
+        DeprecationWarning, stacklevel=2,
+    )
     ic = qg_result.ic_analysis
     grp = qg_result.group_analysis
 
@@ -310,19 +329,11 @@ def create_tear_sheet(
         plot_ic_distribution(ic.rolling_ic, ax=axes[0, 1], title="IC Distribution")
     else:
         axes[0, 0].text(
-            0.5,
-            0.5,
-            "No IC data",
-            ha="center",
-            va="center",
+            0.5, 0.5, "No IC data", ha="center", va="center",
             transform=axes[0, 0].transAxes,
         )
         axes[0, 1].text(
-            0.5,
-            0.5,
-            "No IC data",
-            ha="center",
-            va="center",
+            0.5, 0.5, "No IC data", ha="center", va="center",
             transform=axes[0, 1].transAxes,
         )
 
@@ -333,27 +344,18 @@ def create_tear_sheet(
         )
     else:
         axes[1, 0].text(
-            0.5,
-            0.5,
-            "No group return data",
-            ha="center",
-            va="center",
+            0.5, 0.5, "No group return data", ha="center", va="center",
             transform=axes[1, 0].transAxes,
         )
 
     if grp.cumulative_returns is not None:
         plot_cumulative_returns(
-            grp.cumulative_returns,
-            ax=axes[1, 1],
+            grp.cumulative_returns, ax=axes[1, 1],
             title="Cumulative Spread (Long-Short)",
         )
     else:
         axes[1, 1].text(
-            0.5,
-            0.5,
-            "No cumulative data",
-            ha="center",
-            va="center",
+            0.5, 0.5, "No cumulative data", ha="center", va="center",
             transform=axes[1, 1].transAxes,
         )
 
@@ -362,11 +364,7 @@ def create_tear_sheet(
         plot_decay_curve(ic.ic_by_period, ax=axes[2, 0], title="IC Decay by Period")
     else:
         axes[2, 0].text(
-            0.5,
-            0.5,
-            "No decay data",
-            ha="center",
-            va="center",
+            0.5, 0.5, "No decay data", ha="center", va="center",
             transform=axes[2, 0].transAxes,
         )
 
@@ -376,11 +374,7 @@ def create_tear_sheet(
         )
     else:
         axes[2, 1].text(
-            0.5,
-            0.5,
-            "No monthly IC data",
-            ha="center",
-            va="center",
+            0.5, 0.5, "No monthly IC data", ha="center", va="center",
             transform=axes[2, 1].transAxes,
         )
 
@@ -392,11 +386,15 @@ def create_tear_sheet(
 
     return fig
 
-
 def create_summary_table(
     result: EvaluationResult | QualityGateResult,
     factor_name: str = "factor",
 ) -> pd.DataFrame:
+    warnings.warn(
+        "create_summary_table is deprecated — use FactorReport from factor_report.py instead. "
+        "This will be removed in v2.0.",
+        DeprecationWarning, stacklevel=2,
+    )
     # Forward to EvaluationResult.summary() to eliminate duplicate extraction code
     if isinstance(result, QualityGateResult):
         # Wrap in minimal EvaluationResult for uniformity

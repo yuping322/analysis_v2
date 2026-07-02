@@ -1,20 +1,17 @@
 """
 analysis_v2.evaluation — 因子评估与分析模块
 
-核心 API:
-    Evaluator             - 因子评估统一入口（已废弃，使用 UnifiedEvaluator）
-    EvaluationResult      - 评估结果
-    FactorScorer          - 综合评分器
-    FactorSelector        - 因子筛选器
-    QualityGate           - 质量检验门（无 vectorbt 依赖）
-    FactorRegistry        - 因子库管理
-    FactorMonitor         - 生产监控
-    FDRController         - FDR校正
-    OverfittingDetector   - 过拟合检测
-    create_tear_sheet     - 可视化报告
-    build_factor_panel    - 构建因子面板
-    align_panels          - 对齐数据面板
-    UnifiedEvaluator    - 统一评估入口
+统一评估入口:
+    UnifiedEvaluator    - 唯一评估主干 (FactorSpec → FactorCertificate)
+    FactorSpec          - 统一输入描述
+    FactorCertificate   - 统一输出证书
+    Gate / GateRegistry - 可插拔 Gate 注册表
+    见 evaluation.gates 子模块
+
+已废弃（v2.0 删除）:
+    Evaluator             - 使用 UnifiedEvaluator
+    FullFactorEvaluator   - 使用 UnifiedEvaluator
+    create_tear_sheet     - 使用 FactorReport / report_builder
     FactorSpec          - 统一输入描述
     FactorCertificate   - 统一输出证书
 
@@ -23,6 +20,10 @@ analysis_v2.evaluation — 因子评估与分析模块
     evaluation.composite     - 复合因子构建
     evaluation.cli           - CLI 工具
     evaluation.family_map    - 因子家族映射与自动分类
+    evaluation.etf/          - ETF 产品评分（领域边界：非因子评估）
+    evaluation.fund/         - 基金产品评分（领域边界：非因子评估）
+    evaluation.portfolio/    - 组合评分（领域边界：非因子评估）
+    evaluation.crowding/     - 拥挤度分析（领域边界：非因子评估）
 """
 
 from __future__ import annotations
@@ -291,22 +292,37 @@ __all__ = [
 # ── Lazy imports (vectorbt-dependent, may fail in some environments) ──
 
 def __getattr__(name: str):
-    """Lazy-load heavy/optional submodules to avoid vectorbt/numba import crash."""
+    """Lazy-load heavy/optional submodules to avoid vectorbt/numba import crash.
+
+    Deprecated entries emit DeprecationWarning.
+    """
+    import warnings
     _lazy = {
-        "Evaluator": ".core",
-        "FullEvaluationConfig": ".full_evaluator",
-        "FullFactorEvaluator": ".full_evaluator",
+        "Evaluator": ".core",               # deprecated
+        "FullEvaluationConfig": ".full_evaluator",  # deprecated
+        "FullFactorEvaluator": ".full_evaluator",   # deprecated
         "TraceResult": ".trace",
         "trace_snapshot": ".trace",
-        "BatchState": ".eval_directory",
-        "EvalDirectory": ".eval_directory",
+        "BatchState": ".eval_directory",    # deprecated
+        "EvalDirectory": ".eval_directory", # deprecated
         "CandidatePackage": ".package_protocol",
         "CandidatePackageManifest": ".package_protocol",
         "CertificatePackage": ".package_protocol",
         "PackageIO": ".package_protocol",
     }
+    _deprecated = frozenset({
+        "Evaluator", "FullEvaluationConfig", "FullFactorEvaluator",
+        "BatchState", "EvalDirectory",
+    })
     if name in _lazy:
         import importlib
+        if name in _deprecated:
+            warnings.warn(
+                f"{name} is deprecated — use UnifiedEvaluator from "
+                "analysis_v2.evaluation.unified instead. "
+                "This will be removed in v2.0.",
+                DeprecationWarning, stacklevel=2,
+            )
         mod = importlib.import_module(_lazy[name], __package__)
         return getattr(mod, name)
     msg = f"module {__name__!r} has no attribute {name!r}"

@@ -2761,9 +2761,9 @@ def _default_session_factory_impl() -> tuple[AbstractDataSource, list[str], str]
     """默认懒加载工厂：使用 commercial symbols + 今日日期."""
     from analysis_v2.core.symbols import get_commercial_symbols
 
-    from .storage import StorageDataSource
+    from .router import AutoDataSource
 
-    base_ds = StorageDataSource()
+    base_ds = AutoDataSource()
     symbols = get_commercial_symbols()
     end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
     return base_ds, symbols, end_date

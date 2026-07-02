@@ -1,10 +1,10 @@
 """
 MarketState — v0 rule-based market state classifier.
 
-States (4, frozen after Phase 0):
-  1. CLUSTER_UPSIDE (抱团上行): low dispersion + SMB 20d positive
-  2. ROTATION_SPECULATIVE (轮动/妖股): high dispersion + Theme 20d flipped positive
-  3. RISK_OFF_DEFENSIVE (普跌避险): high volatility + Defense 20d flipped positive
+States (4, v0 pure-2D, frozen after Phase 0):
+  1. CLUSTER_UPSIDE (抱团上行): low dispersion + SMB 20d strong positive
+  2. ROTATION_SPECULATIVE (轮动/妖股): high dispersion + SMB 20d near-zero/negative
+  3. RISK_OFF_DEFENSIVE (普跌避险): high dispersion (moderate) + SMB 20d negative
   4. CALM (平静): default
 
 Validation protocol (Phase 3):
@@ -36,9 +36,9 @@ log = logging.getLogger("market_state")
 
 ROOT = Path(__file__).resolve().parents[3]
 STATE_PANEL = (
-    ROOT / "data_cache" / "temp" / "research" / "market_state" / "state_panel.parquet"
+    ROOT / "data_cache" / "temp" / "evaluation" / "market_analysis" / "state_panel.parquet"
 )
-OUT_DIR = ROOT / "data_cache" / "temp" / "research" / "market_state"
+OUT_DIR = ROOT / "data_cache" / "temp" / "evaluation" / "market_analysis"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 HISTORY_FILE = OUT_DIR / "state_history.parquet"
 OOS_RESULT_FILE = OUT_DIR / "oos_validation.parquet"
@@ -79,112 +79,72 @@ class MarketState(Enum):
 
 @dataclass
 class StateConfig:
-    industry_dispersion_z_low: float = -0.5
-    industry_dispersion_z_high: float = 1.0
-    smb_20d_positive: float = 0.0003
-    theme_20d_positive: float = 0.0
-    defense_20d_positive: float = 0.0
-    volatility_high: float = 0.80
+    z_low_quantile: float = 0.20
+    z_high_quantile: float = 0.80
+    smb_relative_shift: float = 0.0
     min_state_days: int = 1
-    # Hysteresis: exit threshold is stricter than entry
-    z_escape_low: float = 0.0  # must cross 0 to exit cluster_upside
-    z_escape_high: float = 0.5  # must drop below 0.5 to exit rotation
-    vol_escape: float = 0.70  # must drop below 0.70 to exit risk_off
-    smooth_window: int = 30  # rolling mode window for state smoothing
+    lookback_window: int = 252
+    smooth_window: int = 30
+
+
+def compute_dynamic_thresholds(df: pd.DataFrame, cfg: StateConfig) -> pd.DataFrame:
+    """Add rolling quantile columns for dynamic state classification (v0 pure-2D)."""
+    df = df.sort_values("date").copy()
+    w = cfg.lookback_window
+    z_col = "industry_dispersion_z"
+    smb_col = "SMB_20d"
+
+    if z_col in df.columns:
+        df[f"{z_col}_low"] = df[z_col].rolling(w, min_periods=w // 2).quantile(cfg.z_low_quantile)
+        df[f"{z_col}_high"] = df[z_col].rolling(w, min_periods=w // 2).quantile(cfg.z_high_quantile)
+
+    if smb_col in df.columns:
+        df[f"{smb_col}_med"] = df[smb_col].rolling(w, min_periods=w // 2).median()
+        df[f"{smb_col}_thresh"] = df[f"{smb_col}_med"] + cfg.smb_relative_shift
+
+    return df
 
 
 def classify_market_state(
     panel: pd.DataFrame,
     config: StateConfig | None = None,
 ) -> pd.DataFrame:
+    """Classify market state using v0 pure-2D rule (dispersion + SMB only)."""
     cfg = config or StateConfig()
-    df = panel.sort_values("date").copy()
+    df = compute_dynamic_thresholds(panel.sort_values("date").copy(), cfg)
     states: list[dict] = []
     prev_state = MarketState.CALM
 
     for _, row in df.iterrows():
         z = pd.to_numeric(row.get("industry_dispersion_z", np.nan), errors="coerce")
         smb = pd.to_numeric(row.get("SMB_20d", np.nan), errors="coerce")
-        theme = pd.to_numeric(row.get("Theme_20d", np.nan), errors="coerce")
-        defense = pd.to_numeric(row.get("Defense_20d", np.nan), errors="coerce")
-        vol = pd.to_numeric(row.get("volatility_percentile", np.nan), errors="coerce")
+
+        z_low = pd.to_numeric(row.get("industry_dispersion_z_low", np.nan), errors="coerce")
+        z_high = pd.to_numeric(row.get("industry_dispersion_z_high", np.nan), errors="coerce")
+        smb_thresh = pd.to_numeric(row.get("SMB_20d_thresh", np.nan), errors="coerce")
 
         state = MarketState.CALM
-        reason = "default"
+        reason = "default (calm)"
 
-        has_z = not np.isnan(z)
-        has_smb = not np.isnan(smb)
-        has_theme = not np.isnan(theme)
-        has_defense = not np.isnan(defense)
-        has_vol = not np.isnan(vol)
+        has_z = not np.isnan(z) and not np.isnan(z_low) and not np.isnan(z_high)
+        has_smb = not np.isnan(smb) and not np.isnan(smb_thresh)
 
-        # Hysteresis: if already in a non-calm state, use escape thresholds
-        if prev_state == MarketState.CLUSTER_UPSIDE and has_z and has_smb:
-            if z < cfg.z_escape_low and smb > cfg.smb_20d_positive:
-                state = MarketState.CLUSTER_UPSIDE
-                reason = f"hysteresis: z={z:.2f}<{cfg.z_escape_low}, SMB_20d={smb * 10000:.0f}bp>{cfg.smb_20d_positive * 10000:.0f}bp"
-
-        if prev_state == MarketState.ROTATION_SPECULATIVE and has_z and has_theme:
-            if z > cfg.z_escape_high and theme > cfg.theme_20d_positive:
-                state = MarketState.ROTATION_SPECULATIVE
-                reason = f"hysteresis: z={z:.2f}>{cfg.z_escape_high}, Theme_20d={theme * 10000:.0f}bp>{cfg.theme_20d_positive * 10000:.0f}bp"
-
-        if prev_state == MarketState.RISK_OFF_DEFENSIVE and has_vol and has_defense:
-            if vol > cfg.vol_escape and defense > cfg.defense_20d_positive:
-                state = MarketState.RISK_OFF_DEFENSIVE
-                reason = f"hysteresis: vol_pctile={vol:.0%}>{cfg.vol_escape:.0%}, Defense_20d={defense * 10000:.0f}bp>{cfg.defense_20d_positive * 10000:.0f}bp"
-
-        if state == MarketState.CALM and has_z and has_smb:
-            if z < cfg.industry_dispersion_z_low and smb > cfg.smb_20d_positive:
-                state = MarketState.CLUSTER_UPSIDE
-                reason = f"z={z:.2f}<{cfg.industry_dispersion_z_low}, SMB_20d={smb * 10000:.0f}bp>{cfg.smb_20d_positive * 10000:.0f}bp"
-
-        if state == MarketState.CALM and has_z and has_theme:
-            if z > cfg.industry_dispersion_z_high and theme > cfg.theme_20d_positive:
-                state = MarketState.ROTATION_SPECULATIVE
-                reason = f"z={z:.2f}>{cfg.industry_dispersion_z_high}, Theme_20d={theme * 10000:.0f}bp>{cfg.theme_20d_positive * 10000:.0f}bp"
-
-        if state == MarketState.CALM and has_vol and has_defense:
-            if vol > cfg.volatility_high and defense > cfg.defense_20d_positive:
-                state = MarketState.RISK_OFF_DEFENSIVE
-                reason = f"vol_pctile={vol:.0%}>{cfg.volatility_high:.0%}, Defense_20d={defense * 10000:.0f}bp>{cfg.defense_20d_positive * 10000:.0f}bp"
+        if has_z and has_smb and z <= z_low and smb > smb_thresh:
+            state = MarketState.CLUSTER_UPSIDE
+            reason = f"z={z:.2f}<={z_low:.2f}(q{cfg.z_low_quantile:.0%}), SMB_20d={smb*10000:.0f}bp>{smb_thresh*10000:.0f}bp"
+        elif has_z and has_smb and z >= z_high and smb < smb_thresh * 0.5:
+            state = MarketState.ROTATION_SPECULATIVE
+            reason = f"z={z:.2f}>={z_high:.2f}(q{cfg.z_high_quantile:.0%}), SMB_20d={smb*10000:.0f}bp<{smb_thresh*0.5*10000:.0f}bp"
+        elif has_z and has_smb and z >= z_high * 0.7 and smb < smb_thresh:
+            state = MarketState.RISK_OFF_DEFENSIVE
+            reason = f"z={z:.2f}>={z_high*0.7:.2f}(mod-high-disp), SMB_20d={smb*10000:.0f}bp<{smb_thresh*10000:.0f}bp"
+        else:
+            state = MarketState.CALM
+            if has_z and has_smb:
+                reason = f"z={z:.2f}, SMB_20d={smb*10000:.0f}bp (no regime triggered)"
 
         states.append({"date": row["date"], "state": state.value, "reason": reason})
         prev_state = state
-
-    result = pd.DataFrame(states)
-
-    result["state_prev"] = result["state"].shift(1)
-    result["state_changed"] = result["state"] != result["state_prev"]
-    result["run_id"] = result["state_changed"].cumsum()
-    run_lengths = result.groupby("run_id")["date"].transform("count")
-    short_run = run_lengths < cfg.min_state_days
-    result.loc[short_run, "state"] = MarketState.CALM.value
-    result.loc[short_run, "reason"] = f"suppressed (<{cfg.min_state_days}d persistence)"
-
-    result = result.drop(columns=["state_prev", "state_changed", "run_id"])
-
-    # Apply rolling mode smoothing to suppress short excursions
-    state_codes = {s.value: i for i, s in enumerate(MarketState)}
-    code_to_state = {i: s for s, i in state_codes.items()}
-    result["state_raw"] = result["state"]
-
-# Encode to int, apply rolling mode, decode back
-    encoded = result["state_raw"].map(state_codes)
-    state_roll = encoded.rolling(cfg.smooth_window, min_periods=1, center=False).apply(
-        lambda x: scipy_stats.mode(x, keepdims=False).mode if len(x) > 0 else x[-1],
-        raw=True,
-    )
-    result["state"] = state_roll.map(code_to_state)
-    result["reason"] = result.apply(
-        lambda r: f"smoothed (raw={r['state_raw']})"
-        if r["state"] != r["state_raw"]
-        else r["reason"],
-        axis=1,
-    )
-    result = result.drop(columns=["state_raw"])
-    return result
-
 
 def compute_state_conditional_alpha(
     states: pd.DataFrame,
@@ -495,13 +455,12 @@ def run_full_validation(config: StateConfig | None = None) -> dict:
 
     result = {
         "config": {
-            "industry_dispersion_z_low": cfg.industry_dispersion_z_low,
-            "industry_dispersion_z_high": cfg.industry_dispersion_z_high,
-            "smb_20d_positive": cfg.smb_20d_positive,
-            "theme_20d_positive": cfg.theme_20d_positive,
-            "defense_20d_positive": cfg.defense_20d_positive,
-            "volatility_high": cfg.volatility_high,
+            "z_low_quantile": cfg.z_low_quantile,
+            "z_high_quantile": cfg.z_high_quantile,
+            "smb_relative_shift": cfg.smb_relative_shift,
             "min_state_days": cfg.min_state_days,
+            "lookback_window": cfg.lookback_window,
+            "smooth_window": cfg.smooth_window,
         },
         "train": {**dur_train, **chk_train},
         "oos": {**dur_oos, **chk_oos},

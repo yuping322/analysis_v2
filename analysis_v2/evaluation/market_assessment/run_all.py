@@ -30,6 +30,8 @@ def run(out_dir: Path | None = None) -> dict:
         out_dir: 输出目录，None 则自动创建 data_cache/evaluation/market_analysis/<run_id>/。
     """
     from . import dim_significance, dim_framework, factor_audit, blind_spot, analyst_supplement
+    from analysis_v2.evaluation.regime.market_state import run_full_validation, save_state_history
+    from analysis_v2.evaluation.regime.market_state import StateConfig as MarketStateConfig
 
     if out_dir is None:
         out_dir = create_output_dir("market_analysis")
@@ -44,33 +46,44 @@ def run(out_dir: Path | None = None) -> dict:
 
     # 1. Significance
     t0 = time.time()
-    logger.info("\n[1/5] Dimension Significance...")
+    logger.info("\n[1/6] Dimension Significance...")
     results["significance"] = dim_significance.run_all(out_dir)
     logger.info("  done in %.1fs", time.time() - t0)
 
     # 2. Framework validation
     t0 = time.time()
-    logger.info("\n[2/5] Dimension Framework Validation...")
+    logger.info("\n[2/6] Dimension Framework Validation...")
     results["framework"] = dim_framework.validate()
     logger.info("  done in %.1fs", time.time() - t0)
 
     # 3. Factor audit
     t0 = time.time()
-    logger.info("\n[3/5] Factor Audit...")
+    logger.info("\n[3/6] Factor Audit...")
     results["audit"] = factor_audit.audit()
     logger.info("  done in %.1fs", time.time() - t0)
 
     # 4. Blind spots
     t0 = time.time()
-    logger.info("\n[4/5] Blind Spot Validation...")
+    logger.info("\n[4/6] Blind Spot Validation...")
     results["blind_spot"] = blind_spot.validate()
     logger.info("  done in %.1fs", time.time() - t0)
 
     # 5. Analyst supplement
     t0 = time.time()
-    logger.info("\n[5/5] Analyst Supplement Status...")
+    logger.info("\n[5/6] Analyst Supplement Status...")
     results["analyst"] = analyst_supplement.status()
     logger.info("  done in %.1fs", time.time() - t0)
+
+    # 6. Market state (v0 pure-2D classification)
+    t0 = time.time()
+    logger.info("\n[6/6] Market State Classification (v0 pure-2D)...")
+    try:
+        mscfg = MarketStateConfig(min_state_days=1)
+        results["market_state"] = run_full_validation(mscfg)
+        logger.info("  done in %.1fs", time.time() - t0)
+    except Exception as e:
+        logger.error("  market_state failed: %s", e)
+        results["market_state"] = {"error": str(e)}
 
     elapsed = time.time() - start
     logger.info("%s", "=" * 70)

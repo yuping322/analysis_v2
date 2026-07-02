@@ -5,14 +5,30 @@ import json
 import logging
 import pathlib
 import tempfile
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
+from analysis_v2.backtesting.factor_strategy import (
+    FactorStrategyConfig,
+    run_factor_strategy_backtest,
+)
 from analysis_v2.evaluation.candidate import FactorCandidate
+from analysis_v2.evaluation.certificate import (
+    BatchEvaluationReport,
+    FactorEvaluationCertificate,
+)
 from analysis_v2.evaluation.eval_directory import EvalDirectory
-from analysis_v2.evaluation.full_evaluator import FullEvaluationConfig, FullFactorEvaluator
+from analysis_v2.evaluation.oos_certificate import (
+    OOSGateConfig,
+    OOSValidationConfig,
+    generate_oos_certificate,
+)
 from analysis_v2.evaluation.package_protocol import CertificatePackage, PackageIO
+from analysis_v2.evaluation.panel_utils import build_factor_panel
+from analysis_v2.evaluation.unified import UnifiedEvaluator
+from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +54,11 @@ def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
 
     try:
         if not package_dir:
-            package_dir = eval_dir.processing_path(batch_id) if eval_dir and eval_dir.has_batch(batch_id) else pathlib.Path(batch_id)
+            package_dir = (
+                eval_dir.processing_path(batch_id)
+                if eval_dir and eval_dir.has_batch(batch_id)
+                else pathlib.Path(batch_id)
+            )
         candidate_pkg = PackageIO.read_candidate_package(package_dir)
     except Exception as e:
         logger.exception("Failed to read candidate package from %s", package_dir)
@@ -46,30 +66,105 @@ def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
 
     logger.info(
         "Loaded candidate package: batch_id=%s, n_candidates=%d",
-        candidate_pkg.manifest.batch_id, len(candidate_pkg.candidates),
+        candidate_pkg.manifest.batch_id,
+        len(candidate_pkg.candidates),
     )
 
     try:
-        evaluator = FullFactorEvaluator(
-            FullEvaluationConfig(
-                top_k=args.top_k,
-                rebalance=args.rebalance,
-                commission=args.commission,
-                slippage=args.slippage,
-                stamp_tax=args.stamp_tax,
-                min_oos_sharpe=args.min_oos_sharpe,
-                min_coverage=args.min_coverage,
-            )
+        evaluator = UnifiedEvaluator(
+            config=UnifiedConfig(
+                periods=(1, 5, 10, 20),
+                do_backtest=False,
+                enabled_gates=["quality_gate"],
+            ),
         )
 
         candidates = [FactorCandidate.from_dict(c) for c in candidate_pkg.candidates]
         close_data = _load_close_data(args)
         factors_data = _load_factors_data(args, candidate_pkg, candidates)
 
-        report = evaluator.evaluate_batch(candidates, factors_data, close_data)
+        # ── Per-candidate evaluation ──
+        certificates: list[FactorEvaluationCertificate] = []
+        for cand in candidates:
+            if cand.name not in factors_data:
+                certificates.append(
+                    FactorEvaluationCertificate(
+                        factor_id=cand.factor_id,
+                        factor_name=cand.name,
+                        status="fail",
+                        grade="F",
+                        qsearch_metrics=cand.qsearch_metrics,
+                        failure_reasons=[f"factor data not found: {cand.name}"],
+                        metadata=cand.metadata,
+                    )
+                )
+                continue
+
+            try:
+                factor_panel = build_factor_panel(factors_data, cand.name)
+                factor_panel = factor_panel * cand.direction
+
+                spec = FactorSpec(
+                    name=cand.name,
+                    panel=factor_panel,
+                    horizon=int(cand.horizon or 1),
+                )
+                unified_cert = evaluator.evaluate(spec, close_data=close_data)
+
+                # Strategy backtest
+                strategy_config = FactorStrategyConfig(
+                    top_k=args.top_k,
+                    rebalance=args.rebalance,
+                    direction="long",
+                    commission=args.commission,
+                    slippage=args.slippage,
+                    stamp_tax=args.stamp_tax,
+                )
+                strategy_bt = run_factor_strategy_backtest(
+                    close_data,
+                    factor_panel,
+                    config=strategy_config,
+                )
+
+                # OOS certificate
+                oos = generate_oos_certificate(
+                    factor_panel,
+                    close_data,
+                    config=OOSValidationConfig(
+                        horizon=int(cand.horizon or 1),
+                        gate_config=OOSGateConfig(
+                            min_oos_sharpe=args.min_oos_sharpe,
+                        ),
+                    ),
+                    backtest_fn=None,
+                )
+
+                cert = _build_evaluation_certificate(
+                    cand,
+                    unified_cert,
+                    strategy_bt,
+                    oos,
+                    min_coverage=args.min_coverage,
+                )
+                certificates.append(cert)
+            except Exception as exc:
+                logger.debug("Evaluation failed for %s: %s", cand.name, exc)
+                certificates.append(
+                    FactorEvaluationCertificate(
+                        factor_id=cand.factor_id,
+                        factor_name=cand.name,
+                        status="fail",
+                        grade="F",
+                        qsearch_metrics=cand.qsearch_metrics,
+                        failure_reasons=[str(exc)],
+                        metadata=cand.metadata,
+                    )
+                )
+
+        report = BatchEvaluationReport.from_certificates(certificates)
         cp = CertificatePackage(
             batch_id=candidate_pkg.manifest.batch_id,
-            certificates=[c.to_dict() for c in report.certificates],
+            certificates=[c.to_dict() for c in certificates],
             batch_report={
                 "n_candidates": report.n_candidates,
                 "n_pass": report.n_pass,
@@ -91,14 +186,19 @@ def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
             PackageIO.write_certificate_package(cp, dst)
             logger.info("Certificate package written to %s", dst)
 
-        print(json.dumps({
-            "batch_id": candidate_pkg.manifest.batch_id,
-            "n_candidates": report.n_candidates,
-            "n_pass": report.n_pass,
-            "n_watch": report.n_watch,
-            "n_fail": report.n_fail,
-            "output_dir": str(dst),
-        }, indent=2))
+        print(
+            json.dumps(
+                {
+                    "batch_id": candidate_pkg.manifest.batch_id,
+                    "n_candidates": report.n_candidates,
+                    "n_pass": report.n_pass,
+                    "n_watch": report.n_watch,
+                    "n_fail": report.n_fail,
+                    "output_dir": str(dst),
+                },
+                indent=2,
+            )
+        )
         return 0
     except Exception as e:
         logger.exception("Batch evaluation failed")
@@ -110,6 +210,7 @@ def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
 
 def _cmd_preview(args: argparse.Namespace) -> int:
     from analysis_v2.evaluation.eval_directory import EvalDirectory
+
     eval_dir = EvalDirectory(args.eval_root)
     batches = eval_dir.list_batches()
     if not batches:
@@ -130,6 +231,7 @@ def _load_close_data(args: argparse.Namespace) -> pd.DataFrame:
         return pd.read_csv(path, index_col=0, parse_dates=True)
     try:
         from analysis_v2.core.config import MARKET_DATA_DIR
+
         stock_dir = pathlib.Path(str(MARKET_DATA_DIR)) / "daily" / "stock_daily"
         if stock_dir.exists():
             files = sorted(stock_dir.glob("*.parquet"))[:100]
@@ -150,7 +252,9 @@ def _load_close_data(args: argparse.Namespace) -> pd.DataFrame:
     rng = np.random.default_rng(42)
     idx = pd.bdate_range("2023-01-01", periods=504)
     cols = [f"s{i:03d}" for i in range(100)]
-    data = 100 * (1 + rng.normal(scale=0.015, size=(len(idx), len(cols)))).cumprod(axis=0)
+    data = 100 * (1 + rng.normal(scale=0.015, size=(len(idx), len(cols)))).cumprod(
+        axis=0
+    )
     return pd.DataFrame(data, index=idx, columns=cols)
 
 
@@ -158,7 +262,12 @@ def _load_factors_data(args: argparse.Namespace, pkg, candidates: list) -> dict:
     if pkg.factors_data:
         result: dict = {}
         for name, raw in pkg.factors_data.items():
-            if isinstance(raw, dict) and "index" in raw and "columns" in raw and "values" in raw:
+            if (
+                isinstance(raw, dict)
+                and "index" in raw
+                and "columns" in raw
+                and "values" in raw
+            ):
                 idx = pd.to_datetime(raw["index"])
                 cols = raw["columns"]
                 data = np.array(raw["values"])
@@ -170,13 +279,164 @@ def _load_factors_data(args: argparse.Namespace, pkg, candidates: list) -> dict:
     close = _load_close_data(args)
     result: dict = {}
     for c in candidates:
-        name = c.name if hasattr(c, "name") else c.get("name", c.get("factor_id", "factor"))
+        name = (
+            c.name
+            if hasattr(c, "name")
+            else c.get("name", c.get("factor_id", "factor"))
+        )
         if name not in result:
             result[name] = pd.DataFrame(
                 rng.normal(size=(len(close), len(close.columns))),
-                index=close.index, columns=close.columns,
+                index=close.index,
+                columns=close.columns,
             )
     return result
+
+
+def _clip_score(value: float, low: float, high: float) -> float:
+    if not np.isfinite(value) or high <= low:
+        return 0.0
+    return float(np.clip((value - low) / (high - low), 0.0, 1.0))
+
+
+def _grade(score: float) -> str:
+    if score >= 85:
+        return "A"
+    if score >= 70:
+        return "B"
+    if score >= 55:
+        return "C"
+    return "D"
+
+
+def _failure_reasons(
+    unified_cert: Any,
+    bt: Any,
+    oos: Any,
+    diagnostics: dict[str, Any],
+    *,
+    min_coverage: float = 0.3,
+) -> list[str]:
+    qg = unified_cert.quality_gate_result
+    coverage = qg.capacity_analysis.coverage_ratio if qg else 0.0
+    failures = []
+    if qg and qg.status.lower() in {"failed", "fail"}:
+        failures.append("quality gate failed")
+    if coverage < min_coverage:
+        failures.append(f"coverage {coverage:.1%} < {min_coverage:.0%}")
+    if not oos.pass_gate:
+        failures.extend(oos.failure_reasons)
+    if bt.max_drawdown is not None and bt.max_drawdown < -0.5:
+        failures.append(f"max drawdown {bt.max_drawdown:.1%}")
+    if bt.sharpe_ratio is not None and bt.sharpe_ratio <= 0.0:
+        failures.append(f"cost-adjusted Sharpe {bt.sharpe_ratio:.2f}")
+    if diagnostics.get("avg_names", 0.0) < 10:
+        failures.append("avg holdings < 10")
+    return failures
+
+
+def _recommendations(oos: Any, diagnostics: dict[str, Any]) -> list[str]:
+    recommendations = []
+    if oos.oos_data_insufficient:
+        recommendations.append("extend evaluation history before production use")
+    if diagnostics.get("avg_turnover", 0.0) > 1.0:
+        recommendations.append("turnover high; test lower rebalance frequency")
+    return recommendations
+
+
+def _final_score(
+    unified_cert: Any, bt: Any, oos: Any, diagnostics: dict[str, Any]
+) -> float:
+    qg = unified_cert.quality_gate_result
+    ic_score = _clip_score(abs(qg.ic_analysis.ic_ir if qg else 0.0), 0.0, 1.0)
+    oos_score = _clip_score(oos.oos_sharpe, 0.0, 1.5)
+    dd_score = _clip_score(1.0 + (bt.max_drawdown or 0.0), 0.5, 1.0)
+    consistency_score = _clip_score(oos.direction_consistency, 0.5, 1.0)
+    coverage_score = _clip_score(
+        qg.capacity_analysis.coverage_ratio if qg else 0.0, 0.0, 1.0
+    )
+    turnover = diagnostics.get("avg_turnover", 0.0)
+    turnover_score = _clip_score(1.0 - min(turnover, 1.0), 0.0, 1.0)
+    return float(
+        100.0
+        * (
+            0.25 * ic_score
+            + 0.25 * oos_score
+            + 0.15 * dd_score
+            + 0.15 * consistency_score
+            + 0.1 * coverage_score
+            + 0.1 * turnover_score
+        )
+    )
+
+
+def _build_evaluation_certificate(
+    candidate: FactorCandidate,
+    unified_cert: Any,
+    strategy_bt: Any,
+    oos: Any,
+    *,
+    min_coverage: float = 0.3,
+) -> FactorEvaluationCertificate:
+    qg = unified_cert.quality_gate_result
+    bt = strategy_bt.result
+    coverage = qg.capacity_analysis.coverage_ratio if qg else 0.0
+    failure_reasons = _failure_reasons(
+        unified_cert, bt, oos, strategy_bt.diagnostics, min_coverage=min_coverage
+    )
+    recommendations = _recommendations(oos, strategy_bt.diagnostics)
+    score = _final_score(unified_cert, bt, oos, strategy_bt.diagnostics)
+    if failure_reasons:
+        status = "fail"
+    elif score >= 70 and oos.pass_gate:
+        status = "pass"
+    else:
+        status = "watch"
+    grade = _grade(score) if status != "fail" else "F"
+
+    ic_data: dict[str, Any] = {}
+    if qg:
+        ic = qg.ic_analysis
+        grp = qg.group_analysis
+        ic_data = {
+            "ic_mean": ic.ic_mean,
+            "ic_ir": ic.ic_ir,
+            "ic_positive_ratio": ic.ic_positive_ratio,
+            "ic_decay": ic.ic_decay,
+            "ic_half_life": ic.ic_half_life,
+            "spread_return": grp.spread_return,
+            "annualized_spread": grp.annualized_spread,
+            "monotonicity": grp.monotonicity,
+            "quality_status": qg.status,
+        }
+
+    return FactorEvaluationCertificate(
+        factor_id=candidate.factor_id,
+        factor_name=candidate.name,
+        status=status,
+        grade=grade,
+        ic=ic_data,
+        oos=oos.to_dict(),
+        backtest={
+            "total_return": bt.total_return,
+            "annual_return": bt.annual_return,
+            "sharpe_ratio": bt.sharpe_ratio,
+            "max_drawdown": bt.max_drawdown,
+            "win_rate": bt.win_rate,
+            "trades": bt.trades,
+        },
+        qsearch_metrics=candidate.qsearch_metrics,
+        final_score=score,
+        failure_reasons=failure_reasons,
+        recommendations=recommendations,
+        metadata=candidate.metadata
+        | {
+            "source": candidate.source,
+            "expr": candidate.expr,
+            "universe": candidate.universe,
+            "horizon": candidate.horizon,
+        },
+    )
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
@@ -184,13 +444,32 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     sub = p.add_subparsers(dest="action", required=True)
 
     eb = sub.add_parser("evaluate-batch", help="批量评估候选因子并生成证书")
-    eb.add_argument("--batch-id", type=str, default="", help="批次ID（默认从candidate package读取）")
-    eb.add_argument("--package-dir", type=str, default="", help="candidate package目录路径")
+    eb.add_argument(
+        "--batch-id", type=str, default="", help="批次ID（默认从candidate package读取）"
+    )
+    eb.add_argument(
+        "--package-dir", type=str, default="", help="candidate package目录路径"
+    )
     eb.add_argument("--eval-root", type=str, default="", help="共享评估目录根路径")
-    eb.add_argument("--output-dir", type=str, default="", help="证书输出目录（不指定则使用eval-root）")
-    eb.add_argument("--close-data-path", type=str, default="", help="close价格数据路径（parquet/csv）")
+    eb.add_argument(
+        "--output-dir",
+        type=str,
+        default="",
+        help="证书输出目录（不指定则使用eval-root）",
+    )
+    eb.add_argument(
+        "--close-data-path",
+        type=str,
+        default="",
+        help="close价格数据路径（parquet/csv）",
+    )
     eb.add_argument("--top-k", type=int, default=30, help="topK持仓数")
-    eb.add_argument("--rebalance", type=str, default="weekly", choices=["daily", "weekly", "monthly"])
+    eb.add_argument(
+        "--rebalance",
+        type=str,
+        default="weekly",
+        choices=["daily", "weekly", "monthly"],
+    )
     eb.add_argument("--commission", type=float, default=0.0003)
     eb.add_argument("--slippage", type=float, default=0.0005)
     eb.add_argument("--stamp-tax", type=float, default=0.001)
