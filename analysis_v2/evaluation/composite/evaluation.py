@@ -1,5 +1,5 @@
 """
-Composite Factor Module — 因子去重聚类 + 复合因子枚举 + 复合研究流程
+Internal — composite factor enumeration. Use UnifiedEvaluator from evaluation.unified instead.
 
 Input: pre-computed factor panels and IC evaluation results
 (not raw OHLCV — factor computation is done by analysis_v2.factors)

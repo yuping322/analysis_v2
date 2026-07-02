@@ -1,3 +1,5 @@
+"""Internal — legacy full evaluator. Use UnifiedEvaluator from evaluation.unified instead."""
+
 from __future__ import annotations
 
 import logging
