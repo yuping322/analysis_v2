@@ -31,16 +31,40 @@ class Rule:
 
 
 @dataclass
+class GateCondition:
+    """策略激活门控条件。
+
+    所有条件同时成立 (AND) 时策略才激活。
+    如果策略在 v3/rules/ 层面有对应的 rule, 也可直接把 rule_id 映射到这里。
+
+    op: str — 门控类型
+        rsrs            RSRS 择时
+                        (params: symbol, lookback, threshold_buy, threshold_sell)
+        regime_match    市场状态匹配 (params: regime_label)
+        symbol_in_pool  标的在固定池中 (params: pool_name)
+    params: dict — op 对应的参数
+    name: str — 可读标签
+    """
+
+    op: str
+    params: dict[str, Any] = field(default_factory=dict)
+    name: str = ""
+
+
+@dataclass
 class Strategy:
     """
     完整策略定义。
-      hard_filters — 硬约束（排雷层），不通过即淘汰。
-      soft_filters — 软筛选层（质量/估值/事件等）。
-      sort_by      — 排序键（Rule，op 必须是 'sort'）。
-      n_stocks     — 持仓数。
+      hard_filters  — 硬约束（排雷层），不通过即淘汰。
+      soft_filters  — 软筛选层（质量/估值/事件等）。
+      sort_by       — 排序键（Rule，op 必须是 'sort'）。
+      n_stocks      — 持仓数。
       rebalance_weeks — 调仓周期（周）。
       stage1_top_pct  — 两阶段选股时的第一阶段比例；None 表示单阶段。
       stage1_sort     — 第一阶段排序键（默认按 prediction，若无则按第一个 soft_filter）。
+      universe       — 选股池类型: stock (默认), etf, limit_up_board。
+      gates          — 策略激活门控条件 (AND)。
+      asset_pool     — 固定可选标的列表 (None 表示动态筛选)。
     """
 
     name: str
@@ -51,6 +75,9 @@ class Strategy:
     rebalance_weeks: int = 1
     stage1_top_pct: float | None = None
     stage1_sort: Rule | None = None
+    universe: str = "stock"
+    gates: list[GateCondition] = field(default_factory=list)
+    asset_pool: list[str] | None = None
     meta: dict[str, Any] = field(default_factory=dict)
 
     def n_filters(self) -> int:
@@ -67,6 +94,12 @@ class Strategy:
         parts.append(f"N={self.n_stocks}")
         if self.stage1_top_pct:
             parts.append(f"STAGE1={self.stage1_top_pct}")
+        if self.universe != "stock":
+            parts.append(f"UNI={self.universe}")
+        for g in self.gates:
+            parts.append(f"GATE:{g.op}({g.name or str(g.params)})")
+        if self.asset_pool:
+            parts.append(f"POOL=({len(self.asset_pool)} items)")
         return " | ".join(parts)
 
 

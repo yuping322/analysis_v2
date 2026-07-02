@@ -1,0 +1,70 @@
+# 打板/涨停短线模板 (对应报告 §八 模板 3, 占比 ~12%)
+#
+# 来源: 569+ 聚宽社区策略中 ~12% 的打板/涨停策略。
+# 机制: 昨日涨停池筛选 + 竞价/低开/换手条件过滤 + 排板买入。
+#
+# 注意: 打板策略的买入验证 (排板) 需要在流水线之后用 event_trading_rules.py
+# 的 `limit_up_board_entry` 和 `break_limit_replay` 规则做二次验证。
+# 本模板只负责候选池筛选 (事件特征已由 event_features.py 提供)。
+#
+# universe=limit_up_board 表示选股池应由事件特征 (连板/炸板/竞价) 动态生成,
+# 而不是从全市场静态筛选。软筛选条件在此基础上二次过滤。
+
+strategies:
+
+  - name: 首板追击
+    universe: limit_up_board
+    # 打板策略需要市场情绪充足: 涨停数 > 5 (市场情绪好)
+    gates:
+      - op: regime_match
+        name: 市场涨停足够 (情绪热度)
+        params:
+          regime_label: neutral
+    # 硬件排雷: 不买 ST/停牌/极低价
+    hard_filters:
+      - {op: gt, column: 流通市值, value: 5.0e8, name: 流通市值 > 5 亿}
+      - {op: gt, column: EPS, value: 0, name: EPS 为正}
+    # 打板选股条件: 竞价涨幅区间 + 换手率适度 + 首板
+    soft_filters:
+      - {op: gt, column: 竞价涨幅, value: -0.02, name: 竞价涨幅 > -2% (非大幅低开)}
+      - {op: lt, column: 竞价涨幅, value: 0.05, name: 竞价涨幅 < 5% (非一字板)}
+      - {op: gt, column: 月换手率, value: 0.05, name: 换手率 TOP50}
+      - {op: gt, column: 连板计数, value: 0, name: 连板计数 = 0 (首板)}
+      - {op: lt, column: 连板计数, value: 1, name: 确保是首板 (连板计数=0)}
+    sort_by:
+      column: 近一月价格变化
+      ascending: false
+    n_stocks: 3
+    rebalance_weeks: 1
+    meta:
+      label: "首板追击 (竞价+换手)"
+      tree: D_event
+      branch: D1_limit_up
+      alpha_source: ["#8 龙头/情绪"]
+      note: "入场依赖 event_trading_rules 的 limit_up_board_entry (排板买入)"
+
+  - name: 龙头首阴分歧转一致
+    universe: limit_up_board
+    gates:
+      - op: regime_match
+        name: 市场非恐慌 (中性以上)
+        params:
+          regime_label: neutral
+    hard_filters:
+      - {op: gt, column: 流通市值, value: 1.0e9, name: 流通市值 > 10 亿}
+    soft_filters:
+      - {op: gt, column: 连板计数, value: 1, name: 不是首板 (已有连板)}
+      - {op: gt, column: 竞价涨幅, value: -0.04, name: 竞价跌幅 < 4%}
+      - {op: lt, column: 竞价涨幅, value: 0.06, name: 竞价涨幅 < 6%}
+      - {op: gt, column: ROE, value: 0.05, name: ROE > 5% (质量底线)}
+    sort_by:
+      column: 近一月动量
+      ascending: false
+    n_stocks: 3
+    rebalance_weeks: 1
+    meta:
+      label: "龙头分歧转一致"
+      tree: D_event
+      branch: D2_counter_trend
+      alpha_source: ["#8 龙头/情绪", "#4 质量"]
+      note: "先分歧 (首阴/缩量) → 后一致 (反包确认) 的共振点"

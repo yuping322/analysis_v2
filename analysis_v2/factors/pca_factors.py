@@ -17,11 +17,11 @@ DEFAULT_PCA_FACTORS = [
     "boll_pct_b",
     "bias_20",
     "roc_12",
-    "turnover_20",
     "volatility_60",
     "bbic",
     "reversal_1y",
     "sue",
+    "bab",
 ]
 
 

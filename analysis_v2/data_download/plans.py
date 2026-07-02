@@ -63,7 +63,13 @@ DAILY_PLAN = DownloadPlan(
         ),
         # Stage 2: 指数数据（含成分股、权重、估值）
         DownloadStage(
-            tables=["index_daily", "index_spot", "index_valuation", "index_components", "index_weight"],
+            tables=[
+                "index_daily",
+                "index_spot",
+                "index_valuation",
+                "index_components",
+                "index_weight",
+            ],
             symbols="indices",
             start_date="2020-01-01",
             workers=2,
@@ -147,14 +153,21 @@ BULK_PLAN = DownloadPlan(
             start_date="2018-01-01",
             workers=1,
         ),
-        # Stage 3: 股东结构
+        # Stage 3: 商品期货日线
+        DownloadStage(
+            tables=["commodity_futures_daily"],
+            symbols="commodity_futures",
+            start_date="2018-01-01",
+            workers=2,
+        ),
+        # Stage 4: 股东结构
         DownloadStage(
             tables=["top10_float_shareholders", "top_shareholders"],
             symbols="all",
             start_date="2024-01-01",
             workers=2,
         ),
-        # Stage 4: 股权变动相关
+        # Stage 5: 股权变动相关
         DownloadStage(
             tables=[
                 "equity_pledge",
@@ -166,7 +179,7 @@ BULK_PLAN = DownloadPlan(
             start_date="2024-01-01",
             workers=2,
         ),
-        # Stage 5: 公司事件
+        # Stage 6: 公司事件
         DownloadStage(
             tables=[
                 "audit_opinion",

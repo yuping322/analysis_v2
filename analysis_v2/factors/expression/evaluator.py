@@ -14,17 +14,37 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .functions import EXPRESSION_FUNCS
+from .functions import (
+    EXPRESSION_FUNCS,
+    BARSLAST,
+    BARSLASTCOUNT,
+    COUNT,
+    CROSS,
+    DOWN,
+    EVERY,
+    EXIST,
+    SLOPE,
+    UP,
+    ts_argmax,
+    ts_argmin,
+    ts_rank,
+)
 from .panel_phase2 import (
     panel_apply_per_column,
     panel_bucket,
     panel_group_neutralize,
     panel_group_rank,
+    panel_group_vector_neut,
     panel_group_zscore,
     panel_normalize,
     panel_pasteurize,
     panel_trade_when,
     panel_ts_regression,
+    panel_vec_avg,
+    panel_vec_max,
+    panel_vec_min,
+    panel_vec_sum,
+    panel_vector_neut,
 )
 from .phase2_ops import (
     days_from_last_change,
@@ -377,6 +397,9 @@ _PANEL_ALLOWED_NODES: set[type] = {
     ast.Load,
     ast.Call,
     ast.Attribute,
+    ast.BitAnd,
+    ast.BitOr,
+
     ast.Subscript,
     ast.Slice,
     ast.keyword,
@@ -478,6 +501,17 @@ def evaluate_panel_expression(
         false_val = false_val.reindex(index=cond.index, columns=cond.columns)
         return true_val.where(cond.astype(bool), false_val)
 
+    def _panel_cross(
+        x: pd.DataFrame, y: pd.DataFrame
+    ) -> pd.DataFrame:
+        """Panel cross signal: true when x crosses above y."""
+        y = y.reindex(index=x.index, columns=x.columns)
+        out = pd.DataFrame(index=x.index, columns=x.columns, dtype=float)
+        for col in x.columns:
+            if col in y.columns:
+                out[col] = CROSS(x[col], y[col])
+        return out
+
     safe_dict.update(
         {
             "abs": np.abs,
@@ -532,6 +566,12 @@ def evaluate_panel_expression(
             "ts_ir": lambda x, w: panel_apply_per_column(ts_ir, x, w),
             "ts_backfill": lambda x, w: panel_apply_per_column(ts_backfill, x, w),
             "ts_regression": panel_ts_regression,
+            "vector_neut": panel_vector_neut,
+            "vec_avg": panel_vec_avg,
+            "vec_sum": panel_vec_sum,
+            "vec_min": panel_vec_min,
+            "vec_max": panel_vec_max,
+            "group_vector_neut": panel_group_vector_neut,
             "normalize": panel_normalize,
             "pasteurize": panel_pasteurize,
             "bucket": panel_bucket,
@@ -557,6 +597,27 @@ def evaluate_panel_expression(
             "ts_quantile": lambda x, w, q: x.rolling(
                 window=int(w), min_periods=1
             ).quantile(float(q)),
+            # ═══ Categories 12-14: new DSL functions (2026-07-02) ═══
+            # 12. Crossover & breakout detection
+            "cross": _panel_cross,
+            "ts_argmax": lambda x, w: panel_apply_per_column(ts_argmax, x, w),
+            "ts_argmin": lambda x, w: panel_apply_per_column(ts_argmin, x, w),
+            "ts_rank": lambda x, w: panel_apply_per_column(ts_rank, x, w),
+
+            # 13. Signal persistence & state duration
+            "barslast": lambda x: panel_apply_per_column(BARSLAST, x),
+            "barslastcount": lambda x: panel_apply_per_column(BARSLASTCOUNT, x),
+            "every": lambda x, n: panel_apply_per_column(EVERY, x, n),
+            "exist": lambda x, n: panel_apply_per_column(EXIST, x, n),
+            "count": lambda x, n: panel_apply_per_column(COUNT, x, n),
+            "up": lambda x, n: panel_apply_per_column(UP, x, n),
+            "down": lambda x, n: panel_apply_per_column(DOWN, x, n),
+            # 14. Trend slope & dynamic weighting
+            "slope": lambda x, n: panel_apply_per_column(SLOPE, x, n),
+            "between": lambda x, lo, hi: (x >= lo) & (x <= hi),
+            # Binary helpers
+            "max": lambda x, y: np.maximum(x, y),
+            "min": lambda x, y: np.minimum(x, y),
         }
     )
 
@@ -568,6 +629,24 @@ def evaluate_panel_expression(
         return result.unstack()
 
     safe_dict["group_mean"] = _panel_group_mean
+    def _panel_cs_std(x: pd.DataFrame) -> pd.DataFrame:
+        """Cross-sectional std across stocks, broadcast same value on each date (C1)."""
+        cs = x.std(axis=1)
+        return pd.DataFrame({col: cs for col in x.columns}, index=x.index)
+
+    def _panel_cs_skew(x: pd.DataFrame) -> pd.DataFrame:
+        """Cross-sectional skewness across stocks, broadcast same value on each date (C2)."""
+        cs = x.skew(axis=1)
+        return pd.DataFrame({col: cs for col in x.columns}, index=x.index)
+
+    def _panel_cs_quantile(x: pd.DataFrame, q: float) -> pd.DataFrame:
+        """Cross-sectional q-quantile across stocks, broadcast same value on each date (C3)."""
+        cs = x.quantile(float(q), axis=1)
+        return pd.DataFrame({col: cs for col in x.columns}, index=x.index)
+
+    safe_dict["cs_std"] = _panel_cs_std
+    safe_dict["cs_skew"] = _panel_cs_skew
+    safe_dict["cs_quantile"] = _panel_cs_quantile
 
     try:
         result = eval(expression, {"__builtins__": {}}, safe_dict)

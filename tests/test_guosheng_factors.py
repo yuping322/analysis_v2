@@ -1,8 +1,7 @@
 """
-Tests for the Guosheng Factor Library (guosheng.py)
+Tests for Guosheng-style factors.
 
-Verifies:
-1. All 59 factors are registered in the guosheng category
+1. All 64 factors are registered in the guosheng category
 2. Proxy aliases point to existing, valid target factors
 3. Expression factors compile and compute correctly
 4. Each factor's compute() returns expected return type
@@ -18,18 +17,15 @@ from typing import ClassVar
 import pandas as pd
 import pytest
 
+import importlib
+
+import analysis_v2.factors.guosheng as _gs
+import analysis_v2.factors.cross_sectional as _cs  # noqa: F401 - ensure CS factors registered
+
 from analysis_v2.data.abstract_data_source import DataSourceContext
 from analysis_v2.data.mock_adapter import MockDataSource
 from analysis_v2.factors.base import FactorRegistry
 from analysis_v2.factors.guosheng import _ProxyFactor
-
-import importlib
-import analysis_v2.factors.guosheng as _gs
-
-
-# ─────────────────────────────────────────────────────────────────
-# Test Fixtures
-# ─────────────────────────────────────────────────────────────────
 
 
 @pytest.fixture(autouse=True)
@@ -44,12 +40,12 @@ def fresh_registry() -> None:
     """Guard against registry clear by restoring guosheng factors.
 
     Some contract tests call FactorRegistry.clear() then re-register specific
-    factors. If a prior test cleared the registry, guosheng categories will be
-    missing. Reload guosheng.py before each test to ensure all 59 factors are
-    present.
+    factors.  Reload guosheng.py + cross_sectional.py before each test.
     """
-    if "guosheng" not in FactorRegistry.list_categories():
+    cats = FactorRegistry.list_categories()
+    if "guosheng" not in cats or "guosheng_cross_sectional" not in cats:
         importlib.reload(_gs)
+        importlib.reload(_cs)
 
 
 # ─────────────────────────────────────────────────────────────────
@@ -90,7 +86,7 @@ CATEGORIES: ClassVar[dict[str, list[str]]] = {
         "reverse_1m",
     ],
     "guosheng_leverage": [
-        "current_ratio",
+        "current_ratio_gs",
         "debt_asset_ratio",
         "current_liab_ratio",
     ],
@@ -134,6 +130,13 @@ CATEGORIES: ClassVar[dict[str, list[str]]] = {
         "networkcap_assets",
         "moneycap_assets",
     ],
+    "guosheng_cross_sectional": [
+        "cs_gs_ivol_60",
+        "cs_gs_ivr_60",
+        "cs_rank_1m",
+        "cs_relative_strength",
+        "cs_value_residual",
+    ],
 }
 
 ALL_EXPECTED = [name for names in CATEGORIES.values() for name in names]
@@ -165,13 +168,13 @@ PROXY_TARGETS: ClassVar[dict[str, str]] = {
 
 
 class TestGuoshengRegistration:
-    """Verify all 59 factors are registered in the guosheng category."""
+    """Verify all 64 factors are registered in the guosheng category."""
 
     def test_total_factor_count(self) -> None:
-        """Exactly 59 factors should be registered under guosheng."""
+        """Exactly 64 factors should be registered under guosheng."""
         guosheng_factors = FactorRegistry.list_factors(category="guosheng")
-        assert len(guosheng_factors) == 59, (
-            f"Expected 59 factors in guosheng, got {len(guosheng_factors)}"
+        assert len(guosheng_factors) == 64, (
+            f"Expected 64 factors in guosheng, got {len(guosheng_factors)}"
         )
 
     def test_all_expected_factors_registered(self) -> None:
@@ -207,7 +210,13 @@ class TestGuoshengProxyTargets:
 
     def test_all_proxy_targets_exist(self) -> None:
         """Every proxy target_name must resolve to a registered factor."""
-        failures: list[tuple[str, str, str]] = []  # (alias, target, error)
+        # Ensure intraday factors are loaded (amihud_illiquidity)
+        try:
+            FactorRegistry.get("amihud_illiquidity")
+        except ValueError:
+            pass
+
+        failures: list[tuple[str, str, str]] = []
 
         for alias, expected_target in PROXY_TARGETS.items():
             try:

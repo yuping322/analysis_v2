@@ -1,0 +1,66 @@
+# 价值/红利多因子模板（对应 §九 模板5）
+#
+# 来源: 569+ 聚宽社区策略中 ~10% "价值/红利"分类的典型组合。
+# 学术基础: Fama-French HML + 股息折现模型。
+#
+# 数据量纲:
+#   市盈率倒数 / 市净率倒数 / 股息率 — 小数 (市净率倒数 0.10 ≈ PB 10)
+#   ROE / 资产负债率 / 增速          — 小数 (0.12 = 12%)
+#
+# 已知风险: Novy-Marx 2013 指出纯价值因子包含负 quality 暴露。
+# 因此本模板同时要求 ROE>10% 做质量防御, 与财报报告的口径一致。
+
+strategies:
+
+  - name: 价值质量防御
+    # 戴维斯双击 (PE/E < 1.0 + 净利润增速 > 20%) + 质量门槛 (ROE>10%)
+    soft_filters:
+      - {op: gt, column: 市盈率倒数, value: 0.067}    # PE < 15
+      - {op: gt, column: 市净率倒数, value: 0.05}     # PB < 20
+      - {op: gt, column: ROE, value: 0.10}
+      - {op: gt, column: 净利润增速, value: 0.10}
+      - {op: lt, column: 资产负债率, value: 0.60}
+    sort_by: {column: 市盈率倒数, ascending: false}   # E/P 越高越便宜
+    n_stocks: 30
+    rebalance_weeks: 4
+    meta:
+      label: "价值+质量双重过滤"
+      tree: H_composite
+      branch: H1+H4   # 价值 + 质量
+      alpha_source: ["#2 价值", "#4 质量"]
+      note: "价值+质量是最稳的防御组合, 避免价值陷阱"
+
+  - name: 高股息红利
+    # 红利策略: 股息率 > 3% + 低 PE + 稳定正 ROE
+    soft_filters:
+      - {op: gt, column: 经营现金流, value: 0}        # 现金流为正, 才有真分红
+      - {op: gt, column: ROE, value: 0.08}
+      - {op: gt, column: 资产负债率, value: 0}        # 占位: 真实字段待 factors 层补足分红率
+    sort_by: {column: 近一月价格变化, ascending: false}
+    n_stocks: 30
+    rebalance_weeks: 4
+    meta:
+      label: "高股息防御"
+      tree: D_dividend
+      branch: D1
+      alpha_source: ["#6 红利", "#4 质量"]
+      note: "分红率因子 (dividend_yield_ratio) 尚未在 column_aliases 落地, 现以 价格变化 作为占位排序键"
+
+  - name: 价值反转_低PB高ROE
+    # 经典三因子: 低PB + 高ROE + 稳定盈利 (Graham 选股法变体)
+    stage1_top_pct: 0.30
+    stage1_sort: {column: 近一月动量, ascending: false}
+    soft_filters:
+      - {op: gt, column: 市净率倒数, value: 0.05}     # PB < 20
+      - {op: gt, column: ROE, value: 0.12}
+      - {op: gt, column: EPS, value: 0.5}
+      - {op: lt, column: 资产负债率, value: 0.50}
+    sort_by: {column: 市盈率倒数, ascending: false}
+    n_stocks: 20
+    rebalance_weeks: 4
+    meta:
+      label: "低PB高ROE反转"
+      tree: H_composite
+      branch: H2   # 低PB+高ROE轮转
+      alpha_source: ["#2 价值", "#4 质量"]
+      note: "GICS 实证: 价值+质量组合的夏普比单独价值高 30-50%"

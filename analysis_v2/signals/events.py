@@ -483,6 +483,305 @@ class CorpActionSignal(SignalBase):
         return pd.DataFrame(signals)
 
 
+class ManagementHoldingsChangeSignal(SignalBase):
+    name = "management_holdings_change"
+    signal_type = "event"
+    description = "管理层增持集群信号"
+
+    def __init__(self, threshold_pct=0.001, data_source=None):
+        super().__init__(data_source)
+        self.threshold_pct = threshold_pct
+
+    def detect(self, symbol: str, end_date=None) -> pd.DataFrame:
+        signals = []
+        try:
+            holdings = self.data_source.get_management_holdings(symbol)
+            if holdings is None or holdings.empty:
+                return _EMPTY
+
+            holdings = holdings.sort_index()
+            if "change_type" not in holdings.columns and "shares" not in holdings.columns:
+                return _EMPTY
+
+            if "change_type" in holdings.columns:
+                filtered = holdings[holdings["change_type"] == "增持"]
+            else:
+                filtered = holdings[holdings["shares"] > 0]
+
+            if filtered.empty:
+                return _EMPTY
+
+            if "total_shares" in filtered.columns:
+                total_shares = float(filtered["total_shares"].iloc[0])
+            else:
+                total_shares = 1.0
+
+            daily_map = {}
+            for idx in filtered.index:
+                d = str(idx)[:10]
+                shares_val = float(filtered.loc[idx].get("shares", 0) or 0)
+                daily_map[d] = daily_map.get(d, 0) + shares_val
+
+            for d, net_shares in daily_map.items():
+                ratio = net_shares / total_shares if total_shares > 0 else 0
+                if ratio > self.threshold_pct:
+                    num_tx = int((filtered.index.astype(str).str[:10] == d).sum())
+                    signals.append(
+                        {
+                            "date": d,
+                            "type": "management_accumulation",
+                            "direction": "buy",
+                            "strength": min(1.0, ratio / 0.01),
+                            "metadata": {
+                                "total_net_shares": float(net_shares),
+                                "ratio": float(ratio),
+                                "num_transactions": int(num_tx),
+                            },
+                        }
+                    )
+
+        except Exception as e:
+            logger.warning(
+                "ManagementHoldingsChangeSignal detect failed for %s: %s", symbol, e
+            )
+            return _EMPTY
+
+        return pd.DataFrame(signals)
+
+
+class DividendPlanHighRatioSignal(SignalBase):
+    name = "dividend_plan_high_ratio"
+    signal_type = "event"
+    description = "高分红预案信号"
+
+    def __init__(self, min_dividend_ratio=0.05, data_source=None):
+        super().__init__(data_source)
+        self.min_dividend_ratio = min_dividend_ratio
+
+    def detect(self, symbol: str, end_date=None) -> pd.DataFrame:
+        signals = []
+        try:
+            plans = self.data_source.get_dividend_plan(symbol)
+            if plans is None or plans.empty:
+                return _EMPTY
+
+            plans = plans.sort_index()
+            required = {"announce_date", "dividend_ratio", "plan_type"}
+            if not required.intersection(plans.columns):
+                return _EMPTY
+
+            for idx in reversed(plans.index):
+                ratio_val = float(plans.loc[idx].get("dividend_ratio", 0) or 0)
+                plan_type = str(plans.loc[idx].get("plan_type", "") or "")
+                announce = str(plans.loc[idx].get("announce_date", ""))[:10]
+
+                if "预案" in plan_type and ratio_val > self.min_dividend_ratio:
+                    signals.append(
+                        {
+                            "date": announce,
+                            "type": "high_dividend_plan",
+                            "direction": "buy",
+                            "strength": min(1.0, ratio_val / 0.10),
+                            "metadata": {
+                                "dividend_ratio": float(ratio_val),
+                                "announce_date": announce,
+                            },
+                        }
+                    )
+                    break
+
+        except Exception as e:
+            logger.warning(
+                "DividendPlanHighRatioSignal detect failed for %s: %s", symbol, e
+            )
+            return _EMPTY
+
+        return pd.DataFrame(signals)
+
+
+class PerformanceExpressSurpriseSignal(SignalBase):
+    name = "performance_express_surprise"
+    signal_type = "event"
+    description = "业绩快报超预期信号"
+
+    def __init__(self, growth_threshold=0.20, data_source=None):
+        super().__init__(data_source)
+        self.growth_threshold = growth_threshold
+
+    def detect(self, symbol: str, end_date=None) -> pd.DataFrame:
+        signals = []
+        try:
+            expresses = self.data_source.get_performance_express(symbol)
+            if expresses is None or expresses.empty:
+                return _EMPTY
+
+            expresses = expresses.sort_index()
+            required = {"end_date", "net_profit_yoy"}
+            if not required.intersection(expresses.columns):
+                return _EMPTY
+
+            current = expresses.iloc[-1]
+            current_yoy = float(current.get("net_profit_yoy", 0) or 0)
+            current_end = str(current.get("end_date", ""))[:10]
+            current_pub = str(current.get("publish_date", ""))[:10]
+
+            if current_yoy > self.growth_threshold:
+                accelerating = False
+                if len(expresses) >= 2:
+                    prev = expresses.iloc[-2]
+                    prev_yoy = float(prev.get("net_profit_yoy", 0) or 0)
+                    accelerating = current_yoy > prev_yoy
+                else:
+                    accelerating = True
+
+                if accelerating:
+                    signals.append(
+                        {
+                            "date": current_pub or current_end,
+                            "type": "profit_surprise",
+                            "direction": "buy",
+                            "strength": min(1.0, current_yoy / 0.50),
+                            "metadata": {
+                                "net_profit_yoy": float(current_yoy),
+                                "end_date": current_end,
+                                "publish_date": current_pub,
+                            },
+                        }
+                    )
+
+        except Exception as e:
+            logger.warning(
+                "PerformanceExpressSurpriseSignal detect failed for %s: %s", symbol, e
+            )
+            return _EMPTY
+
+        return pd.DataFrame(signals)
+
+
+class ShareholderConcentrationChangeSignal(SignalBase):
+    name = "shareholder_concentration_change"
+    signal_type = "event"
+    description = "股东集中度突变信号"
+
+    def __init__(self, threshold_delta=0.05, data_source=None):
+        super().__init__(data_source)
+        self.threshold_delta = threshold_delta
+
+    def detect(self, symbol: str, end_date=None) -> pd.DataFrame:
+        signals = []
+        try:
+            changes = self.data_source.get_shareholder_changes(symbol)
+            if changes is None or changes.empty:
+                return _EMPTY
+
+            changes = changes.sort_index()
+            if "top10_hold_pct" not in changes.columns:
+                return _EMPTY
+
+            top10 = changes["top10_hold_pct"].astype(float)
+            if len(top10) < 2:
+                return _EMPTY
+
+            delta = top10.iloc[-1] - top10.iloc[-2]
+            latest_pct = top10.iloc[-1]
+            latest_end = str(changes.index[-1])[:10] if hasattr(changes.index[-1], "strftime") else str(changes.index[-1])[:10]
+
+            if abs(delta) > self.threshold_delta:
+                direction = "buy" if delta > 0 else "sell"
+                signal_type = "concentration_increase" if delta > 0 else "concentration_decrease"
+                signals.append(
+                    {
+                        "date": latest_end,
+                        "type": signal_type,
+                        "direction": direction,
+                        "strength": min(1.0, abs(delta) / 0.10),
+                        "metadata": {
+                            "delta_pct": float(delta),
+                            "top10_hold_pct": float(latest_pct),
+                            "end_date": latest_end,
+                        },
+                    }
+                )
+
+        except Exception as e:
+            logger.warning(
+                "ShareholderConcentrationChangeSignal detect failed for %s: %s", symbol, e
+            )
+            return _EMPTY
+
+        return pd.DataFrame(signals)
+
+
+class MarketAnomalySignal(SignalBase):
+    name = "market_anomaly"
+    signal_type = "event"
+    description = "市场异动信号"
+
+    def __init__(self, window: int = 5, data_source=None):
+        super().__init__(data_source)
+        self.window = window
+
+    def detect(self, symbol: str, end_date=None) -> pd.DataFrame:
+        signals = []
+        try:
+            anomalies = self.data_source.get_market_anomalies()
+            if anomalies is None or anomalies.empty:
+                return _EMPTY
+
+            code_col = "code" if "code" in anomalies.columns else ("symbol" if "symbol" in anomalies.columns else None)
+            if code_col is None:
+                return _EMPTY
+            symbol_anomalies = anomalies[anomalies[code_col] == symbol]
+            if symbol_anomalies.empty:
+                return _EMPTY
+
+            for _, row in symbol_anomalies.iterrows():
+                change_pct = float(row.get("change_pct", 0) or 0)
+                volume_ratio = float(row.get("volume_ratio", 0) or 0)
+                turnover_rate = float(row.get("turnover_rate", 0) or 0)
+
+                if abs(change_pct) > 9.8:
+                    anomaly_type = "price_anomaly"
+                elif volume_ratio > 3:
+                    anomaly_type = "volume_anomaly"
+                else:
+                    anomaly_type = "general_anomaly"
+
+                if change_pct > 0 and volume_ratio > 1:
+                    direction = "buy"
+                elif change_pct < 0:
+                    direction = "sell"
+                else:
+                    direction = "hold"
+
+                strength = max(0.0, min(abs(change_pct) / 10.0, 1.0))
+
+                date_val = str(row.get("date", ""))[:10] if "date" in row.index else ""
+                if not date_val:
+                    continue
+
+                signals.append(
+                    {
+                        "date": date_val,
+                        "type": anomaly_type,
+                        "direction": direction,
+                        "strength": float(strength),
+                        "metadata": {
+                            "change_pct": float(change_pct),
+                            "volume_ratio": float(volume_ratio),
+                            "turnover_rate": float(turnover_rate),
+                            "anomaly_type": anomaly_type,
+                        },
+                    }
+                )
+
+        except Exception as e:
+            logger.warning("MarketAnomalySignal detect failed for %s: %s", symbol, e)
+            return _EMPTY
+
+        return pd.DataFrame(signals)
+
+
 __all__ = [
     "CorpActionSignal",
     "DividendExDateSignal",
@@ -490,4 +789,8 @@ __all__ = [
     "EquityPledgeSignal",
     "RestrictedUnlockSignal",
     "ShareRepurchaseSignal",
+    "ManagementHoldingsChangeSignal",
+    "DividendPlanHighRatioSignal",
+    "PerformanceExpressSurpriseSignal",
+    "ShareholderConcentrationChangeSignal",
 ]

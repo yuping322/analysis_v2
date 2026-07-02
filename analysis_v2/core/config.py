@@ -252,6 +252,62 @@ INDEX_NAME_MAP = {
     "399303": "国证2000",
 }
 
+# 商品期货连续合约配置
+# AKShare: futures_hist_em(symbol=aks_code), Tushare: pro.futures_daily(ts_code)
+COMMODITY_FUTURES_SYMBOLS: dict[str, dict[str, str]] = {
+    # SHFE 上海期货交易所
+    "CU": {"aks_code": "沪铜主连", "name": "沪铜", "exchange": "SHFE", "ts_code": "CU9999.XSGE"},
+    "AL": {"aks_code": "沪铝主连", "name": "沪铝", "exchange": "SHFE", "ts_code": "AL9999.XSGE"},
+    "ZN": {"aks_code": "沪锌主连", "name": "沪锌", "exchange": "SHFE", "ts_code": "ZN9999.XSGE"},
+    "PB": {"aks_code": "沪铅主连", "name": "沪铅", "exchange": "SHFE", "ts_code": "PB9999.XSGE"},
+    "NI": {"aks_code": "沪镍主连", "name": "沪镍", "exchange": "SHFE", "ts_code": "NI9999.XSGE"},
+    "SN": {"aks_code": "沪锡主连", "name": "沪锡", "exchange": "SHFE", "ts_code": "SN9999.XSGE"},
+    "AU": {"aks_code": "沪金主连", "name": "沪金", "exchange": "SHFE", "ts_code": "AU9999.XSGE"},
+    "AG": {"aks_code": "沪银主连", "name": "沪银", "exchange": "SHFE", "ts_code": "AG9999.XSGE"},
+    "RB": {"aks_code": "螺纹钢主连", "name": "螺纹钢", "exchange": "SHFE", "ts_code": "RB9999.XSGE"},
+    "HC": {"aks_code": "热轧卷板主连", "name": "热轧卷板", "exchange": "SHFE", "ts_code": "HC9999.XSGE"},
+    "SS": {"aks_code": "不锈钢主连", "name": "不锈钢", "exchange": "SHFE", "ts_code": "SS9999.XSGE"},
+    "BU": {"aks_code": "石油沥青主连", "name": "沥青", "exchange": "SHFE", "ts_code": "BU9999.XSGE"},
+    "RU": {"aks_code": "天然橡胶主连", "name": "天然橡胶", "exchange": "SHFE", "ts_code": "RU9999.XSGE"},
+    # DCE 大连商品交易所
+    "I":  {"aks_code": "铁矿石主连", "name": "铁矿石", "exchange": "DCE", "ts_code": "I9999.XDCE"},
+    "J":  {"aks_code": "焦炭主连", "name": "焦炭", "exchange": "DCE", "ts_code": "J9999.XDCE"},
+    "JM": {"aks_code": "焦煤主连", "name": "焦煤", "exchange": "DCE", "ts_code": "JM9999.XDCE"},
+    "M":  {"aks_code": "豆粕主连", "name": "豆粕", "exchange": "DCE", "ts_code": "M9999.XDCE"},
+    "Y":  {"aks_code": "豆油主连", "name": "豆油", "exchange": "DCE", "ts_code": "Y9999.XDCE"},
+    "A":  {"aks_code": "豆一主连", "name": "豆一", "exchange": "DCE", "ts_code": "A9999.XDCE"},
+    "C":  {"aks_code": "玉米主连", "name": "玉米", "exchange": "DCE", "ts_code": "C9999.XDCE"},
+    "P":  {"aks_code": "棕榈油主连", "name": "棕榈油", "exchange": "DCE", "ts_code": "P9999.XDCE"},
+    "L":  {"aks_code": "塑料主连", "name": "聚乙烯", "exchange": "DCE", "ts_code": "L9999.XDCE"},
+    "PP": {"aks_code": "聚丙烯主连", "name": "聚丙烯", "exchange": "DCE", "ts_code": "PP9999.XDCE"},
+    "V":  {"aks_code": "PVC主连", "name": "PVC", "exchange": "DCE", "ts_code": "V9999.XDCE"},
+    "LH": {"aks_code": "生猪主连", "name": "生猪", "exchange": "DCE", "ts_code": "LH9999.XDCE"},
+    # CZCE 郑州商品交易所
+    "CF": {"aks_code": "棉花主连", "name": "棉花", "exchange": "CZCE", "ts_code": "CF9999.XZCE"},
+    "SR": {"aks_code": "白糖主连", "name": "白糖", "exchange": "CZCE", "ts_code": "SR9999.XZCE"},
+    "OI": {"aks_code": "菜籽油主连", "name": "菜籽油", "exchange": "CZCE", "ts_code": "OI9999.XZCE"},
+    "RM": {"aks_code": "菜籽粕主连", "name": "菜籽粕", "exchange": "CZCE", "ts_code": "RM9999.XZCE"},
+    "TA": {"aks_code": "PTA主连", "name": "PTA", "exchange": "CZCE", "ts_code": "TA9999.XZCE"},
+    "MA": {"aks_code": "甲醇主连", "name": "甲醇", "exchange": "CZCE", "ts_code": "MA9999.XZCE"},
+    "FG": {"aks_code": "玻璃主连", "name": "玻璃", "exchange": "CZCE", "ts_code": "FG9999.XZCE"},
+    "SA": {"aks_code": "纯碱主连", "name": "纯碱", "exchange": "CZCE", "ts_code": "SA9999.XZCE"},
+    "UR": {"aks_code": "尿素主连", "name": "尿素", "exchange": "CZCE", "ts_code": "UR9999.XZCE"},
+    "AP": {"aks_code": "苹果主连", "name": "苹果", "exchange": "CZCE", "ts_code": "AP9999.XZCE"},
+    "PF": {"aks_code": "短纤主连", "name": "短纤", "exchange": "CZCE", "ts_code": "PF9999.XZCE"},
+    "PK": {"aks_code": "花生主连", "name": "花生", "exchange": "CZCE", "ts_code": "PK9999.XZCE"},
+    # INE 上海国际能源交易中心
+    "SC": {"aks_code": "原油主连", "name": "原油", "exchange": "INE", "ts_code": "SC9999.XINE"},
+    "LU": {"aks_code": "低硫燃油主连", "name": "低硫燃油", "exchange": "INE", "ts_code": "LU9999.XINE"},
+    "NR": {"aks_code": "20号胶主连", "name": "20号胶", "exchange": "INE", "ts_code": "NR9999.XINE"},
+    "BC": {"aks_code": "国际铜主连", "name": "国际铜", "exchange": "INE", "ts_code": "BC9999.XINE"},
+}
+
+# AKShare 可用的商品期货代码列表（futures_hist_em symbol 参数）
+COMMODITY_FUTURES_AKS_CODES: list[str] = [v["aks_code"] for v in COMMODITY_FUTURES_SYMBOLS.values()]
+
+# Tushare 可用的商品期货 ts_code 列表
+COMMODITY_FUTURES_TS_CODES: list[str] = [v["ts_code"] for v in COMMODITY_FUTURES_SYMBOLS.values()]
+
 # =====================================================================
 # 4. 数据源
 # =====================================================================
@@ -853,6 +909,9 @@ __all__ = [
     "TRADING_DAYS_PER_QUARTER",
     "TIMEZONE",
     # 指数与标的
+    "COMMODITY_FUTURES_AKS_CODES",
+    "COMMODITY_FUTURES_SYMBOLS",
+    "COMMODITY_FUTURES_TS_CODES",
     "DEFAULT_BENCHMARK_INDEX",
     "INDICES",
     "INDEX_MAP",

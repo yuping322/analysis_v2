@@ -567,12 +567,335 @@ class FinancialHealthSignal(SignalBase):
             )
 
 
+class PerformanceForecastSurpriseSignal(SignalBase):
+    name = "performance_forecast_surprise"
+    signal_type = "fundamental"
+    description = "业绩预告超预期信号"
+
+    def __init__(self, threshold=0.5, data_source=None):
+        super().__init__(data_source)
+        self.threshold = threshold
+
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
+        try:
+            df = self.data_source.get_performance_forecast(symbol)
+            if df.empty:
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+
+            latest = df.iloc[-1]
+            date = (
+                latest.get("publish_date", latest.get("end_date"))
+                if "publish_date" in df.columns or "end_date" in df.columns
+                else df.index[-1]
+            )
+            yoy = latest.get("net_profit_yoy", None)
+            if yoy is None or pd.isna(yoy):
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+
+            ftype = str(latest.get("forecast_type", ""))
+
+            if "预增" in ftype and yoy > self.threshold:
+                direction = "buy"
+            elif "预减" in ftype and yoy < -self.threshold:
+                direction = "sell"
+            else:
+                direction = "hold"
+
+            strength = min(abs(yoy) / 1.0, 1.0)
+            signals = [
+                {
+                    "date": date,
+                    "type": "performance_forecast_surprise",
+                    "direction": direction,
+                    "strength": strength,
+                    "metadata": {
+                        "net_profit_yoy": float(yoy),
+                        "forecast_type": ftype,
+                        "end_date": str(latest.get("end_date", "")),
+                    },
+                }
+            ]
+            return pd.DataFrame(signals)
+        except Exception:
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
+
+
+class AnalystUpgradeClusterSignal(SignalBase):
+    name = "analyst_upgrade_cluster"
+    signal_type = "fundamental"
+    description = "分析师评级上调集群信号"
+
+    def __init__(self, window=30, min_upgrades=3, data_source=None):
+        super().__init__(data_source)
+        self.window = window
+        self.min_upgrades = min_upgrades
+
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
+        try:
+            df = self.data_source.get_analyst_forecast(symbol, end_date=end_date)
+            if df.empty:
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+
+            if "publish_date" in df.columns:
+                date_col = "publish_date"
+            elif "date" in df.columns:
+                date_col = "date"
+            else:
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+
+            df_filtered = df.copy()
+            df_filtered[date_col] = pd.to_datetime(df_filtered[date_col])
+            if end_date is not None:
+                cutoff = pd.Timestamp(end_date) - pd.Timedelta(days=self.window)
+                df_filtered = df_filtered[df_filtered[date_col] >= cutoff]
+            else:
+                latest_date = df_filtered[date_col].max()
+                cutoff = latest_date - pd.Timedelta(days=self.window)
+                df_filtered = df_filtered[df_filtered[date_col] >= cutoff]
+
+            if df_filtered.empty:
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+
+            if "rating_change" in df.columns:
+                numeric_rc = pd.to_numeric(
+                    df_filtered["rating_change"], errors="coerce"
+                )
+                upgrade_mask = numeric_rc.notna() & (numeric_rc > 0)
+            else:
+                upgrade_mask = pd.Series(False, index=df_filtered.index)
+
+            upgrade_count = int(upgrade_mask.sum())
+            latest_date_str = str(df_filtered[date_col].max().date())
+
+            if upgrade_count >= self.min_upgrades:
+                direction = "buy"
+            else:
+                direction = "hold"
+
+            strength = min(upgrade_count / 10.0, 1.0)
+            signals = [
+                {
+                    "date": latest_date_str,
+                    "type": "analyst_upgrade_cluster",
+                    "direction": direction,
+                    "strength": strength,
+                    "metadata": {
+                        "upgrade_count": upgrade_count,
+                        "window": self.window,
+                        "latest_date": latest_date_str,
+                    },
+                }
+            ]
+            return pd.DataFrame(signals)
+        except Exception:
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
+
+
+class AuditOpinionWarningSignal(SignalBase):
+    name = "audit_opinion_warning"
+    signal_type = "fundamental"
+    description = "审计意见非标警告信号"
+
+    def __init__(self, data_source=None):
+        super().__init__(data_source)
+
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
+        try:
+            df = self.data_source.get_audit_opinion(symbol)
+            if df.empty:
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+
+            signals = []
+            for i in range(len(df)):
+                date = (
+                    df.index[i]
+                    if "date" not in df.columns
+                    else df["date"].iloc[i]
+                )
+                opinion = (
+                    str(df["opinion_type"].iloc[i])
+                    if "opinion_type" in df.columns
+                    else ""
+                )
+                auditor = (
+                    str(df["auditor"].iloc[i])
+                    if "auditor" in df.columns
+                    else ""
+                )
+
+                if "无法表示意见" in opinion:
+                    strength = 1.0
+                elif "否定意见" in opinion:
+                    strength = 0.9
+                elif "保留意见" in opinion:
+                    strength = 0.7
+                elif "带强调事项段" in opinion:
+                    strength = 0.5
+                else:
+                    continue
+
+                signals.append(
+                    {
+                        "date": date,
+                        "type": "audit_opinion_warning",
+                        "direction": "sell",
+                        "strength": strength,
+                        "metadata": {
+                            "opinion_type": opinion,
+                            "report_date": str(date),
+                            "auditor": auditor,
+                        },
+                    }
+                )
+
+            if signals:
+                return pd.DataFrame(signals)
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
+        except Exception:
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
+
+
 __all__ = [
+    "AnalystUpgradeClusterSignal",
+    "AuditOpinionWarningSignal",
     "CashFlowQualitySignal",
     "EarningsSurpriseSignal",
     "FinancialHealthSignal",
     "PBRatioSignal",
     "PEGSignal",
     "PERatioSignal",
+    "PerformanceForecastSurpriseSignal",
     "ROEExtremeSignal",
+    "RevenueCompositionChangeSignal",
 ]
+
+
+_EMPTY = pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+
+
+class RevenueCompositionChangeSignal(SignalBase):
+    name = "revenue_composition_change"
+    signal_type = "fundamental"
+    description = "收入构成突变信号"
+    timeframe = "daily"
+
+    def __init__(self, threshold_pct: float = 0.1, window: int = 4, data_source=None):
+        super().__init__(data_source)
+        self.threshold_pct = threshold_pct
+        self.window = window
+
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
+        try:
+            df = self.data_source.get_revenue_composition(symbol)
+            if df.empty:
+                return _EMPTY
+
+            rev_col = (
+                "segment_revenue"
+                if "segment_revenue" in df.columns
+                else "revenue" if "revenue" in df.columns else None
+            )
+            if (
+                rev_col is None
+                or "segment_name" not in df.columns
+                or "date" not in df.columns
+                or "total_revenue" not in df.columns
+            ):
+                return _EMPTY
+
+            df = df.copy()
+            df["date"] = pd.to_datetime(df["date"])
+            df = df.sort_values("date")
+
+            dates = pd.Series(df["date"].unique())
+            if len(dates) < 2:
+                return _EMPTY
+
+            if self.window and len(dates) > self.window:
+                dates = dates.iloc[-self.window:]
+
+            signals = []
+            for i in range(1, len(dates)):
+                signals.extend(
+                    self._compare_periods(df, dates.iloc[i - 1], dates.iloc[i], rev_col)
+                )
+
+            if not signals:
+                return _EMPTY
+            return pd.DataFrame(signals)
+        except Exception:
+            return _EMPTY
+
+    def _compare_periods(self, df, prev_date, cur_date, rev_col):
+        prev_data = df[df["date"] == prev_date]
+        cur_data = df[df["date"] == cur_date]
+
+        prev_segments = {}
+        for _, row in prev_data.iterrows():
+            rev = row[rev_col]
+            total = row["total_revenue"]
+            if not pd.isna(rev) and not pd.isna(total) and total != 0:
+                prev_segments[row["segment_name"]] = rev / total
+
+        cur_segments = {}
+        for _, row in cur_data.iterrows():
+            rev = row[rev_col]
+            total = row["total_revenue"]
+            if not pd.isna(rev) and not pd.isna(total) and total != 0:
+                cur_segments[row["segment_name"]] = rev / total
+
+        signals = []
+        all_segments = set(prev_segments.keys()) | set(cur_segments.keys())
+        for seg in all_segments:
+            old_pct = prev_segments.get(seg, 0.0)
+            new_pct = cur_segments.get(seg, 0.0)
+            change_pct = new_pct - old_pct
+
+            if abs(change_pct) <= self.threshold_pct:
+                continue
+
+            if seg not in prev_segments and new_pct > 0.2:
+                direction = "buy"
+            elif change_pct > self.threshold_pct and new_pct > 0.2:
+                direction = "buy"
+            elif change_pct < -self.threshold_pct and old_pct > 0.15:
+                direction = "sell"
+            else:
+                continue
+
+            strength = min(abs(change_pct) / (2 * self.threshold_pct), 1.0)
+            signals.append(
+                {
+                    "date": cur_date,
+                    "type": self.name,
+                    "direction": direction,
+                    "strength": strength,
+                    "metadata": {
+                        "segment": seg,
+                        "old_ratio": float(old_pct),
+                        "new_ratio": float(new_pct),
+                        "change": float(change_pct),
+                    },
+                }
+            )
+        return signals

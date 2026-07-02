@@ -2405,7 +2405,7 @@ class MockDataSource(AbstractDataSource):
 
     def get_ah_premium(
         self,
-        symbol: str,
+        symbol: str | None = None,
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
@@ -3115,7 +3115,9 @@ class MockDataSource(AbstractDataSource):
                 {
                     "基金代码": code,
                     "基金简称": name,
-                    "基金类型": rng.choice(["股票型", "混合型", "债券型", "货币型", "指数型"]),
+                    "基金类型": rng.choice(
+                        ["股票型", "混合型", "债券型", "货币型", "指数型"]
+                    ),
                     "成立日期": f"20{rng.randint(10, 24)}-{rng.randint(1, 12):02d}-{rng.randint(1, 28):02d}",
                 }
             )

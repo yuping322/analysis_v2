@@ -208,3 +208,5 @@ ruff_errors.txt
 issues_report.md
 *.bak
 backtest_results/
+
+.playwright-mcp/

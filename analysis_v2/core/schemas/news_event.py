@@ -254,6 +254,27 @@ CONCEPT_SENTIMENT = CacheTable(
     provider_method=None,
 )
 
+STOCK_HOT_RANK = CacheTable(
+    name="stock_hot_rank",
+    partition_by="date",
+    ttl_hours=0,
+    schema={
+        "date": "date",
+        "hot_rank": "int64",
+        "symbol": "string",
+        "stock_name": "string",
+        "price": "float64",
+        "change": "float64",
+        "change_pct": "float64",
+    },
+    primary_key=["symbol", "date"],
+    priority="P2",
+    storage_layer="daily",
+    frequency="daily",
+    provider_method="get_stock_hot_rank",
+    concurrent_fetch=False,
+)
+
 TABLES.register(STOCK_NEWS)
 TABLES.register(NEWS_FLASH)
 TABLES.register(ANALYST_REPORT)
@@ -266,3 +287,4 @@ TABLES.register(POLICY_NEWS)
 TABLES.register(NEWS_SENTIMENT_DAILY)
 TABLES.register(INDUSTRY_NEWS_SENTIMENT)
 TABLES.register(CONCEPT_SENTIMENT)
+TABLES.register(STOCK_HOT_RANK)

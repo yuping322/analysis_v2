@@ -652,4 +652,144 @@ __all__ = [
     "NewHighLowRatioSignal",
     "StocksAboveMASignal",
     "TRINSignal",
+    "IndustryNewHighLowSignal",
 ]
+
+
+class IndustryNewHighLowSignal(SignalBase):
+    name = "industry_new_high_low"
+    signal_type = "market_breadth"
+    description = "行业新高新低统计信号"
+    timeframe = "daily"
+
+    def __init__(self, window: int = 20, data_source=None):
+        super().__init__(data_source)
+        self.window = window
+
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
+        try:
+            stat = self.data_source.get_new_high_low_stat()
+            if stat is None or stat.empty:
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+
+            signals = []
+            for _, row in stat.iterrows():
+                high_count = int(row.get("high_count", 0))
+                low_count = int(row.get("low_count", 0))
+                total_stocks = int(row.get("total_stocks", 0))
+                if total_stocks == 0:
+                    continue
+
+                net_ratio = float((high_count - low_count) / total_stocks)
+                strength = min(abs(net_ratio) * 5.0, 1.0)
+                date_str = str(row.get("date", ""))
+
+                if net_ratio > 0.1:
+                    signals.append(
+                        {
+                            "date": date_str,
+                            "type": "broad_market_high",
+                            "direction": "buy",
+                            "strength": strength,
+                            "metadata": {
+                                "high_count": high_count,
+                                "low_count": low_count,
+                                "total": total_stocks,
+                                "net_ratio": net_ratio,
+                            },
+                        }
+                    )
+                elif net_ratio < -0.1:
+                    signals.append(
+                        {
+                            "date": date_str,
+                            "type": "broad_market_low",
+                            "direction": "sell",
+                            "strength": strength,
+                            "metadata": {
+                                "high_count": high_count,
+                                "low_count": low_count,
+                                "total": total_stocks,
+                                "net_ratio": net_ratio,
+                            },
+                        }
+                    )
+
+            if symbol and (
+                symbol.endswith(".SH")
+                or symbol.endswith(".SZ")
+                or symbol.endswith(".BJ")
+            ):
+                try:
+                    components = self.data_source.get_index_components(
+                        symbol, date=end_date
+                    )
+                    if components:
+                        comp_high = 0
+                        comp_low = 0
+                        comp_total = 0
+                        for comp in components:
+                            try:
+                                df = self.data_source.get_stock_daily(
+                                    comp, end_date=end_date, count=self.window + 5
+                                )
+                            except Exception:
+                                continue
+                            if df is None or df.empty or len(df) < self.window:
+                                continue
+                            close = df["close"]
+                            comp_total += 1
+                            max_except_last = close.iloc[:-1].max()
+                            min_except_last = close.iloc[:-1].min()
+                            if close.iloc[-1] >= max_except_last:
+                                comp_high += 1
+                            if close.iloc[-1] <= min_except_last:
+                                comp_low += 1
+
+                        if comp_total > 0:
+                            comp_net_ratio = float(
+                                (comp_high - comp_low) / comp_total
+                            )
+                            comp_strength = min(abs(comp_net_ratio) * 5.0, 1.0)
+                            date_str = str(end_date) if end_date else ""
+
+                            if comp_net_ratio > 0.1:
+                                signals.append(
+                                    {
+                                        "date": date_str,
+                                        "type": "industry_new_high",
+                                        "direction": "buy",
+                                        "strength": comp_strength,
+                                        "metadata": {
+                                            "high_count": comp_high,
+                                            "low_count": comp_low,
+                                            "total": comp_total,
+                                            "net_ratio": comp_net_ratio,
+                                        },
+                                    }
+                                )
+                            elif comp_net_ratio < -0.1:
+                                signals.append(
+                                    {
+                                        "date": date_str,
+                                        "type": "industry_new_low",
+                                        "direction": "sell",
+                                        "strength": comp_strength,
+                                        "metadata": {
+                                            "high_count": comp_high,
+                                            "low_count": comp_low,
+                                            "total": comp_total,
+                                            "net_ratio": comp_net_ratio,
+                                        },
+                                    }
+                                )
+                except Exception:
+                    pass
+
+            return pd.DataFrame(signals)
+        except Exception:
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )

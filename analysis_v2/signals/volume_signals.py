@@ -615,8 +615,8 @@ class VolumeClimaxSignal(SignalBase):
                             "strength": strength,
                             "metadata": {
                                 "vol_ratio": ratio,
-                                "volume": volume.iloc[i],
-                                "avg_volume": avg_volume.iloc[i],
+                                "volume": int(volume.iloc[i]),
+                                "avg_volume": float(avg_volume.iloc[i]),
                             },
                         }
                     )
@@ -629,8 +629,8 @@ class VolumeClimaxSignal(SignalBase):
                             "strength": strength,
                             "metadata": {
                                 "vol_ratio": ratio,
-                                "volume": volume.iloc[i],
-                                "avg_volume": avg_volume.iloc[i],
+                                "volume": int(volume.iloc[i]),
+                                "avg_volume": float(avg_volume.iloc[i]),
                             },
                         }
                     )
@@ -695,9 +695,9 @@ class VolumeRatioSignal(SignalBase):
                         "direction": "sell",
                         "strength": min((ratio_val - self.upper) / self.upper, 1.0),
                         "metadata": {
-                            "ratio": ratio_val,
-                            "volume": volume.iloc[i],
-                            "vol_ma": vol_ma.iloc[i],
+                            "ratio": float(ratio_val),
+                            "volume": int(volume.iloc[i]),
+                            "vol_ma": float(vol_ma.iloc[i]),
                         },
                     }
                 )
@@ -709,9 +709,9 @@ class VolumeRatioSignal(SignalBase):
                         "direction": "buy",
                         "strength": min((self.lower - ratio_val) / self.lower, 1.0),
                         "metadata": {
-                            "ratio": ratio_val,
-                            "volume": volume.iloc[i],
-                            "vol_ma": vol_ma.iloc[i],
+                            "ratio": float(ratio_val),
+                            "volume": int(volume.iloc[i]),
+                            "vol_ma": float(vol_ma.iloc[i]),
                         },
                     }
                 )

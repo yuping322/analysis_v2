@@ -16,7 +16,7 @@ from pathlib import Path
 
 import yaml
 
-from .schema import FilterChoice, Rule, SearchSpace, Strategy
+from .schema import FilterChoice, GateCondition, Rule, SearchSpace, Strategy
 
 
 def _load_yaml(path: str | Path) -> dict:
@@ -104,6 +104,15 @@ def load_strategy(
             params={"ascending": stage1_sort_node.get("ascending", False)},
         )
 
+    gates_raw = node.get("gates", [])
+    gates: list[GateCondition] = []
+    for g in gates_raw:
+        gates.append(GateCondition(
+            op=g.get("op", ""),
+            params=g.get("params", {}),
+            name=g.get("name", ""),
+        ))
+
     return Strategy(
         name=node.get("name", "unnamed"),
         hard_filters=hard,
@@ -113,6 +122,9 @@ def load_strategy(
         rebalance_weeks=int(node.get("rebalance_weeks", 1)),
         stage1_top_pct=node.get("stage1_top_pct"),
         stage1_sort=stage1_sort,
+        universe=str(node.get("universe", "stock")),
+        gates=gates,
+        asset_pool=node.get("asset_pool"),
         meta=node.get("meta", {}),
     )
 

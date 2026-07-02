@@ -1158,10 +1158,18 @@ class TushareDataSource(AbstractDataSource):
             return {}
 
     def get_ah_premium(
-        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+        self,
+        symbol: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame:
         try:
             self._ensure_pro()
+            if symbol is None:
+                logger.warning(
+                    "get_ah_premium: Tushare does not support market-wide AH premium"
+                )
+                return pd.DataFrame()
             ts_symbol = self._normalize_symbol(symbol)
             df = self._pro.ah_daily(
                 ts_code=ts_symbol,
@@ -1925,6 +1933,50 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_crude_oil: {e}")
             return pd.DataFrame()
 
+    def get_commodity_futures_daily(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """国内商品期货日线数据
+
+        Tushare: pro.futures_daily
+        symbol 格式: ts_code 如 "RB9999.XDCE", "CU9999.XSGE"
+        """
+        try:
+            self._ensure_pro()
+            df = self._pro.futures_daily(
+                ts_code=symbol,
+                start_date=self._normalize_date(start_date),
+                end_date=self._normalize_date(end_date),
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
+            df = df.rename(
+                columns={
+                    "trade_date": "date",
+                    "vol": "volume",
+                    "oi": "open_interest",
+                }
+            )
+            df["date"] = pd.to_datetime(df["date"], errors="coerce")
+            df = df.dropna(subset=["date"])
+            df = df.set_index("date").sort_index()
+            df.index = pd.DatetimeIndex(df.index)
+            schema_cols = ["open", "high", "low", "close", "volume", "open_interest"]
+            existing = [c for c in schema_cols if c in df.columns]
+            df = self._to_numeric_cols(df, existing)
+            result = df[existing]
+            if start_date:
+                result = result[result.index >= pd.Timestamp(start_date)]
+            if end_date:
+                result = result[result.index <= pd.Timestamp(end_date)]
+            return result
+        except Exception as e:
+            logger.error(f"get_commodity_futures_daily({symbol}): {e}")
+            return pd.DataFrame()
+
     def get_shibor_rate(
         self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
@@ -2356,7 +2408,9 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_adj_factor for {symbol}: {e}", exc_info=True)
             return pd.DataFrame()
 
-    def get_index_weight(self, index_symbol: str, date: str | None = None) -> pd.DataFrame:
+    def get_index_weight(
+        self, index_symbol: str, date: str | None = None
+    ) -> pd.DataFrame:
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(index_symbol)
@@ -2558,9 +2612,7 @@ class TushareDataSource(AbstractDataSource):
         logger.warning("get_stock_comment not available in Tushare Pro")
         return pd.DataFrame()
 
-    def get_technical_ranking(
-        self, ranking_type: str = "cxg"
-    ) -> pd.DataFrame:
+    def get_technical_ranking(self, ranking_type: str = "cxg") -> pd.DataFrame:
         logger.warning("get_technical_ranking not available in Tushare Pro")
         return pd.DataFrame()
 
@@ -2570,7 +2622,9 @@ class TushareDataSource(AbstractDataSource):
         logger.warning("get_peer_comparison not available in Tushare Pro")
         return pd.DataFrame()
 
-    def get_esg_rating(self, source: str = "sina", symbol: str | None = None) -> pd.DataFrame:
+    def get_esg_rating(
+        self, source: str = "sina", symbol: str | None = None
+    ) -> pd.DataFrame:
         logger.warning("get_esg_rating not available in Tushare Pro")
         return pd.DataFrame()
 
@@ -2594,7 +2648,10 @@ class TushareDataSource(AbstractDataSource):
     def get_index_spot(self, symbol: str | None = None) -> pd.DataFrame:
         try:
             self._ensure_pro()
-            df = self._pro.index_daily()
+            if symbol:
+                df = self._pro.index_daily(ts_code=self._normalize_symbol(symbol))
+            else:
+                df = self._pro.index_daily()
             if df is None or df.empty:
                 return pd.DataFrame()
             df = df.rename(columns={"trade_date": "date", "pct_change": "change_pct"})

@@ -1,34 +1,9 @@
-TOTAL_FACTORS=782
-CATEGORIES:
-  alpha101: 292
-  barra: 15
-  custom: 5
-  events: 7
-  financial: 95
-  growth: 3
-  gs_quant: 2
-  guosheng: 57
-  intraday: 28
-  macro: 6
-  momentum: 25
-  news: 14
-  northbound: 4
-  quality: 69
-  return_derived: 7
-  risk_factors: 12
-  sentiment: 18
-  technical: 72
-  valuation: 11
-  volatility: 9
-  volume: 31
+TOTAL_FACTORS=871
+
+# CATEGORIES 分布由因子计算管线的 category 字段定义，此处不再维护静态副本
+# 如需查看实时分类: analysis-v2 factor list --json | jq "group_by(.category) | map({category: .[0].category, count: length})"
 
 FACTOR_LIST:
-realized_variance
-bipower_variation
-jump_indicator
-jump_ratio
-quantile_volatility
-intermittency
 log_return_1
 log_return_5
 price_change_1
@@ -47,19 +22,9 @@ capitalization
 circulating_cap
 natural_log_of_market_cap
 cube_of_size
-intraday_kurtosis
-return_range_ratio
-up_down_ratio
-tail_ratio
 efficiency_ratio_20
 kama_ratio_20
 ma_multi_align
-return_autocorr
-abs_return_autocorr
-volatility_clustering
-half_life
-intraday_high_low_ratio
-open_to_high_low
 current_ratio
 amt_1m_3m
 ln_volume_mean_1m
@@ -123,7 +88,6 @@ score
 combined_factor
 factor_momentum
 ar
-a_arbr
 average_turnover_120d
 average_turnover_20d
 average_turnover_60d
@@ -138,12 +102,6 @@ vdea
 vmacd
 news_sentiment_score
 news_sentiment_raw
-vwap_deviation
-price_impact
-amihud_illiquidity
-intraday_turnover
-volume_skewness
-volume_kurtosis
 OperateNetIncome
 PEG
 account_receivable_turnover
@@ -240,7 +198,6 @@ ma_10
 ma_20
 ma_60
 ma_120
-a_ema_5
 ema_12
 ema_10
 ema_20
@@ -609,9 +566,6 @@ vol_240
 davol_5
 davol_10
 davol_20
-a_vstd_10
-a_vstd_20
-a_vroc_6
 vroc_12
 vema_5
 vema_10
@@ -625,6 +579,7 @@ tvstd_20
 money_flow_20
 beta
 beta_raw
+raw_beta
 momentum
 residual_volatility
 cumulative_range
@@ -632,14 +587,13 @@ historical_sigma
 liquidity_barra
 earnings_yield
 book_to_price
+book_to_price_ratio
 size
 non_linear_size
 profitability
 growth
 leverage
 relative_strength
-realized_volatility
-intraday_skewness
 volume_zscore_20
 volume_ma_ratio
 body_ratio
@@ -743,10 +697,6 @@ quality_roic_ttm
 sale_expense_to_operating_revenue
 total_asset_turnover_rate
 total_profit_to_cost_ratio
-opening_return
-closing_return
-intraday_reversal
-midday_return
 np_parent_growth
 revenue_growth
 earnings_growth
@@ -775,7 +725,6 @@ single_day_vpt_12
 volume_1m
 trix_5
 trix_10
-my_factor
 growth_regime
 inflation_regime
 liquidity_regime
@@ -805,3 +754,124 @@ super_quick_ratio
 cash_earnings_to_price_ratio
 net_operating_cash_flow_coverage
 asset_turnover_ttm
+ATR14
+ATR6
+BIAS10
+BIAS20
+BIAS5
+BIAS60
+CCI10
+CCI15
+CCI20
+CCI88
+CR20
+DAVOL10
+DAVOL20
+DAVOL5
+EMAC10
+EMAC12
+EMAC120
+EMAC20
+EMAC26
+Kurtosis120
+Kurtosis20
+Kurtosis60
+PLRC12
+PLRC24
+PLRC6
+Price1M
+Price1Y
+Price3M
+ROC12
+ROC120
+ROC20
+ROC6
+ROC60
+Rank1M
+Skewness120
+Skewness20
+Skewness60
+TRIX10
+TRIX5
+TVMA20
+TVMA6
+TVSTD20
+TVSTD6
+VEMA10
+VEMA12
+VEMA26
+VEMA5
+VOL10
+VOL120
+VOL20
+VOL240
+VOL5
+VOL60
+VROC12
+Variance120
+Variance20
+Variance60
+Volume1M
+arron_down_25
+arron_up_25
+debt_to_assets
+arbr
+EMA5
+MFI14
+VROC6
+VSTD10
+VSTD20
+account_receivable_turnover_rate
+book_leverage
+equity_to_asset_ratio
+net_profit_growth_rate
+np_parent_company_owners_growth_rate
+operating_revenue_growth_rate
+daily_standard_deviation
+earnings_to_price_ratio
+future_return_1d
+BIAS12
+BIAS24
+BIAS6
+EMAC60
+ROC10
+VSTD6
+amount_ma_10
+amount_ma_20
+amount_ma_5
+ema_5
+gs_autocorrelation
+gs_average_drawdown
+gs_average_recovery_time
+gs_cagr
+gs_calmar_ratio
+gs_cumulative_returns
+gs_downside_deviation
+gs_drawdown_duration
+gs_drawdown_series
+gs_es_historical
+gs_excess_kurtosis
+gs_kurtosis
+gs_mar_ratio
+gs_max_drawdown
+gs_omega_ratio
+gs_partial_autocorrelation
+gs_rolling_returns
+gs_rolling_volatility
+gs_sharpe_ratio
+gs_skewness
+gs_sortino_ratio
+gs_var_historical
+gs_volatility
+momentum_20
+rogers_satchell_vol
+sortino_ratio_120
+sortino_ratio_20
+sortino_ratio_60
+vol_ma_10
+vol_ma_20
+vol_ma_5
+vroc_6
+vstd_10
+vstd_20
+vstd_6

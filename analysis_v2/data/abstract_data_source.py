@@ -480,6 +480,15 @@ class MacroMixin(ABC):
         self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame: ...
 
+    def get_commodity_futures_daily(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """获取国内商品期货日线数据（可选实现）"""
+        raise NotImplementedError
+
     # -- 汇率 --
     @abstractmethod
     def get_currency_exchange_rate(
@@ -677,7 +686,10 @@ class AuxiliaryMixin(ABC):
     def get_stock_info(self, symbol: str) -> dict: ...
     @abstractmethod
     def get_ah_premium(
-        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+        self,
+        symbol: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
     ) -> pd.DataFrame: ...
     @abstractmethod
     def get_margin_trading(
@@ -1718,6 +1730,15 @@ class AbstractDataSource(
         """获取原油价格数据"""
         ...
 
+    def get_commodity_futures_daily(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """获取国内商品期货日线数据（可选实现）"""
+        raise NotImplementedError
+
     # -- 汇率 --
 
     @abstractmethod
@@ -1878,7 +1899,7 @@ class AbstractDataSource(
     @abstractmethod
     def get_ah_premium(
         self,
-        symbol: str,
+        symbol: str | None = None,
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
@@ -2230,7 +2251,7 @@ class AbstractDataSource(
         - invest_type: 投资类型
         - fetch_date: 获取日期
         """
-        return self._delegate().get_fund_list()
+        raise NotImplementedError("get_fund_list must be implemented by subclass")
 
     # =========================================================================
     # 第十二类：股东深度 (5个)
@@ -2507,7 +2528,13 @@ class AbstractDataSource(
         return pd.DataFrame()
 
     def _safe_call(
-        self, action: str, fn, *args, default_ret=None, level: Literal["error", "warning"] = "error", **kwargs
+        self,
+        action: str,
+        fn,
+        *args,
+        default_ret=None,
+        level: Literal["error", "warning"] = "error",
+        **kwargs,
     ):
         """执行 API 调用并用统一方式处理错误。
 
@@ -2537,6 +2564,7 @@ class AbstractDataSource(
         if not self.is_available():
             msg = f"{type(self).__name__} 数据源未初始化。"
             from analysis_v2.core.exceptions import DataSourceUnavailableError
+
             raise DataSourceUnavailableError(msg)
 
     def get_supported_markets(self) -> list[str]:
@@ -2698,11 +2726,13 @@ class DataSourceContext:
             ds = MootdxDataSource(**kwargs)
         else:
             from analysis_v2.core.exceptions import DataSourceUnavailableError
+
             msg = f"数据源 '{source}' 不存在或不支持实时行情。当前仅 'mootdx' 可用"
             raise DataSourceUnavailableError(msg)
 
         if not isinstance(ds, RealTimeMixin):
             from analysis_v2.core.exceptions import DataSourceUnavailableError
+
             msg = f"数据源 '{source}' 未实现 RealTimeMixin，无法提供实时行情"
             raise DataSourceUnavailableError(msg)
         return ds

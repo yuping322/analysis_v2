@@ -12,10 +12,13 @@
 from __future__ import annotations
 
 import logging
+import threading
 
 import pandas as pd
 
 logger = logging.getLogger(__name__)
+
+_dict_lock = threading.Lock()
 
 # ── 硬编码股票词典 (名称/别名 → 标准代码) ──────────────────────
 # 覆盖沪深 300 主要成分股 + 常见中证 500 成分股，共 300+ 只
@@ -594,14 +597,28 @@ STOCK_DICT: dict[str, str] = {
     "小米集团": "01810.HK",
 }
 
-# ── 动态词典加载 (从本地 stock_info parquet 读取) ──────────────
+# ── 高频别名（市场俗称，非正式名称）─────────────────────────────
+_ALIAS_DICT: dict[str, str] = {
+    "宁王": "300750.XSHE",
+    "迪王": "002594.XSHE",
+    "券茅": "300059.XSHE",
+    "猪茅": "002714.XSHE",
+    "眼茅": "300015.XSHE",
+    "药茅": "600276.XSHG",
+    "械茅": "300760.XSHE",
+    "锂王": "002460.XSHE",
+    "钴爷": "600516.XSHG",
+    "油茅": "300999.XSHE",
+}
+
+# ── 动态词典加载 ───────────────────────────────────────────────
 _DYNAMIC_DICT: dict[str, str] | None = None
 
 
 def load_stock_dict_from_cache(
     cache_dir: str | None = None,
 ) -> dict[str, str]:
-    """从本地 stock_info 表加载股票名称→代码映射
+    """从本地 stock_info parquet 加载股票名称→代码映射
 
     Args:
         cache_dir: Parquet 缓存根目录, None 表示默认
@@ -612,10 +629,12 @@ def load_stock_dict_from_cache(
     try:
         if cache_dir is None:
             from ...core.config import CACHE_DIR
+
             cache_dir = str(CACHE_DIR / "market_data")
         from pathlib import Path
 
         import pyarrow.parquet as pq
+
         base = Path(cache_dir)
         candidates = list(base.rglob("stock_info/*.parquet"))
         if not candidates:
@@ -638,38 +657,130 @@ def load_stock_dict_from_cache(
         return {}
 
 
+def load_stock_dict_from_api() -> dict[str, str]:
+    """通过 AKShare 获取全市场 A 股列表，生成名称→代码映射。
+
+    使用 ak.stock_info_a_code_name()，返回所有 A 股的简称。
+    作为 Parquet 缓存为空时的回退方案。
+
+    Returns:
+        {股票名称: 标准代码} dict，约 5000+ 条
+    """
+    try:
+        import akshare as ak
+
+        df = ak.stock_info_a_code_name()
+        if (
+            df is None
+            or df.empty
+            or "code" not in df.columns
+            or "name" not in df.columns
+        ):
+            return {}
+        result: dict[str, str] = {}
+        for _, row in df.iterrows():
+            code = str(row["code"]).zfill(6)
+            name = str(row["name"]).strip()
+            if not name or not code:
+                continue
+            if code.startswith("6"):
+                sym = f"{code}.XSHG"
+            elif code.startswith(("0", "3")):
+                sym = f"{code}.XSHE"
+            else:
+                continue
+            result[name] = sym
+        return result
+    except Exception:
+        return {}
+
+
+_SUFFIX_FILTERS = (
+    "股份",
+    "科技",
+    "集团",
+    "电子",
+    "医药",
+    "生物",
+    "能源",
+    "材料",
+    "化工",
+    "机械",
+    "控股",
+    "实业",
+    "国际",
+    "发展",
+    "投资",
+    "有限",
+)
+
+
+def _generate_short_aliases(full_dict: dict[str, str]) -> dict[str, str]:
+    """从全名生成简称别名。
+
+    对以《SUFFIX_FILTERS》结尾的名称，尝试去掉后两个字作为别名。
+    例如 "金地集团" → "金地"。
+
+    Returns:
+        {简称: 代码} dict
+    """
+    aliases: dict[str, str] = {}
+    for name, code in full_dict.items():
+        if len(name) >= 4:
+            for sfx in _SUFFIX_FILTERS:
+                if name.endswith(sfx) and len(name) > len(sfx):
+                    short = name[: -len(sfx)]
+                    if len(short) >= 2 and short not in aliases:
+                        aliases[short] = code
+    return aliases
+
+
 def _get_combined_dict() -> dict[str, str]:
-    """合并硬编码词典 + 动态词典, 动态优先"""
+    """合并硬编码词典 + 动态词典 + API 回退 + 别名, 按优先级覆盖"""
     global _DYNAMIC_DICT
     if _DYNAMIC_DICT is not None:
         return _DYNAMIC_DICT
-    combined = dict(STOCK_DICT)
+    combined: dict[str, str] = {}
+
+    # 优先级从低到高: API → 别名 → Parquet → 硬编码 → 高频别名
+    api_dict = load_stock_dict_from_api()
+    combined.update(api_dict)
+
+    short_aliases = _generate_short_aliases(api_dict)
+    combined.update(short_aliases)
+
     try:
-        dynamic = load_stock_dict_from_cache()
-        combined.update(dynamic)
+        parquet_dict = load_stock_dict_from_cache()
+        combined.update(parquet_dict)
     except Exception:
         pass
+
+    combined.update(STOCK_DICT)
+    combined.update(_ALIAS_DICT)
+
     _DYNAMIC_DICT = combined
     return combined
 
 
 # ── 按名称长度降序排列（长匹配优先）──────────────────────────────
-_COMBINED_DICT = _get_combined_dict()
-_NAMES_SORTED: list[str] = sorted(
-    _COMBINED_DICT.keys(), key=len, reverse=True
-)
+_COMBINED_DICT: dict[str, str] = {}
+_NAMES_SORTED: list[str] = []
+
+
+def _ensure_loaded() -> None:
+    """确保词典已加载。延迟加载避免 import 时调用 API。"""
+    global _COMBINED_DICT, _NAMES_SORTED
+    with _dict_lock:
+        if not _COMBINED_DICT:
+            combined = _get_combined_dict()
+            _COMBINED_DICT.clear()
+            _COMBINED_DICT.update(combined)
+            _NAMES_SORTED.clear()
+            _NAMES_SORTED.extend(sorted(combined.keys(), key=len, reverse=True))
+
 
 # 部分不太可能出现在财经新闻中作为股票指代的高频词前缀排除
-_EXCLUDE_PREFIXES: list[str] = [
-    "中国银行",  # 银行名很常见，但也是股票
-    "工商银行",
-    "建设银行",
-    "农业银行",
-    "交通银行",
-    "招商银行",
-    "兴业银行",
-    "平安银行",
-]
+# 注：当前子串匹配逻辑未使用此列表；保留注释说明意图，避免误删后重新引入。
 
 # ── 公开函数 ─────────────────────────────────────────────────────
 
@@ -686,6 +797,7 @@ def stock_name_to_code(title: str) -> list[str]:
     if not title or not isinstance(title, str):
         return []
 
+    _ensure_loaded()
     matched: list[str] = []
     seen_codes: set = set()
 
@@ -711,9 +823,8 @@ def name_to_code_direct(stock_name: str) -> str | None:
     Returns:
         股票代码，未找到返回 None
     """
-    if stock_name in _COMBINED_DICT:
-        return _COMBINED_DICT[stock_name]
-    return None
+    _ensure_loaded()
+    return _COMBINED_DICT.get(stock_name)
 
 
 def link_news_to_stocks(
@@ -768,8 +879,9 @@ def link_news_to_stocks(
 
 # ── 直接运行测试 ─────────────────────────────────────────────────
 if __name__ == "__main__":
-    unique_codes = set(STOCK_DICT.values())
-    print(f"词典条目总数（含别名）: {len(STOCK_DICT)}")
+    _ensure_loaded()
+    unique_codes = set(_COMBINED_DICT.values())
+    print(f"词典条目总数（含别名+API+Parquet）: {len(_COMBINED_DICT)}")
     print(f"唯一股票代码数: {len(unique_codes)}")
     print()
 

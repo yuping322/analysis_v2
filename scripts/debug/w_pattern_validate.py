@@ -1383,7 +1383,7 @@ def cmd_factor_filter(args: argparse.Namespace) -> int:
     train_months = args.train_months
     step_months = args.step_months
     top_k = args.top_k
-    
+
     symbols = resolve_pool(pool, end)
     t0 = time.time()
 
@@ -1393,7 +1393,7 @@ def cmd_factor_filter(args: argparse.Namespace) -> int:
     # 训练 = start ~ test_start-1; 测试 = test_start ~ test_start+step_months-1
     all_months = list(pd.period_range(start=start, end=end, freq="M"))
     min_bars = train_months * 21  # 约 N 个月交易日
-    
+
     windows = []
     for i in range(train_months, len(all_months), step_months):
         test_start_m = all_months[i]
@@ -1542,7 +1542,7 @@ def cmd_factor_filter(args: argparse.Namespace) -> int:
             match = sigs[sigs["date"] == target]
             if match.empty:
                 continue
-            
+
             trade = compute_trade(df2, match.iloc[0], params)
             if trade is None:
                 continue

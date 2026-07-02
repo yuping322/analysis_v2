@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta
 
+import numpy as np
 import pandas as pd
 
 from ..core.utils import normalize_date_str, safe_divide
@@ -462,7 +463,130 @@ class InstitutionalFlowSignal(SignalBase):
             return _EMPTY_SIGNAL
 
 
+class ConceptRotationSignal(SignalBase):
+    name = "concept_rotation"
+    signal_type = "cross_sectional"
+    description = "概念板块轮动信号"
+    timeframe = "daily"
+
+    def __init__(
+        self,
+        window: int = 5,
+        top_n: int = 5,
+        data_source=None,
+    ):
+        super().__init__(data_source)
+        self.window = window
+        self.top_n = top_n
+
+    def detect(
+        self,
+        symbol: str,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        end_date = normalize_date_str(end_date) or datetime.now().strftime("%Y-%m-%d")
+        try:
+            concepts_df = self.data_source.get_concept_list()
+            if concepts_df is None or concepts_df.empty:
+                return _EMPTY_SIGNAL
+
+            concept_returns = {}
+            for _, row in concepts_df.iterrows():
+                concept_name = row.get("concept_name", "")
+                concept_code = row.get("code", "")
+                if not concept_code:
+                    continue
+                try:
+                    df = self.data_source.get_stock_daily(
+                        concept_code,
+                        end_date=end_date,
+                        count=self.window + 1,
+                    )
+                    if df is not None and len(df) >= self.window + 1:
+                        ret = (
+                            df["close"].iloc[-1] / df["close"].iloc[0] - 1
+                        )
+                        concept_returns[concept_code] = {
+                            "name": concept_name,
+                            "return": ret,
+                        }
+                except Exception:
+                    continue
+
+            if len(concept_returns) < 2:
+                return _EMPTY_SIGNAL
+
+            sorted_concepts = sorted(
+                concept_returns.items(),
+                key=lambda x: x[1]["return"],
+                reverse=True,
+            )
+
+            n = min(self.top_n, len(sorted_concepts))
+            signals = []
+
+            for i in range(n):
+                code, info = sorted_concepts[i]
+                rank = i + 1
+                try:
+                    components = self.data_source.get_index_components(
+                        code, date=end_date
+                    )
+                    if components is not None and symbol in components:
+                        strength = max(0.0, min(1.0, (n - rank + 1) / max(n, 1)))
+                        signals.append(
+                            {
+                                "date": end_date,
+                                "type": "concept_rotation_in",
+                                "direction": "buy",
+                                "strength": strength,
+                                "metadata": {
+                                    "concept": info["name"],
+                                    "rank": rank,
+                                    "window_return": info["return"],
+                                },
+                            }
+                        )
+                except Exception:
+                    continue
+
+            for i in range(n):
+                code, info = sorted_concepts[-(i + 1)]
+                rank_in_bottom = i + 1
+                actual_rank = len(sorted_concepts) - n + rank_in_bottom
+                try:
+                    components = self.data_source.get_index_components(
+                        code, date=end_date
+                    )
+                    if components is not None and symbol in components:
+                        strength = max(0.0, min(1.0, (n - rank_in_bottom + 1) / max(n, 1)))
+                        signals.append(
+                            {
+                                "date": end_date,
+                                "type": "concept_rotation_out",
+                                "direction": "sell",
+                                "strength": strength,
+                                "metadata": {
+                                    "concept": info["name"],
+                                    "rank": actual_rank,
+                                    "window_return": info["return"],
+                                },
+                            }
+                        )
+                except Exception:
+                    continue
+
+            if signals:
+                return pd.DataFrame(signals)
+            return _EMPTY_SIGNAL
+
+        except Exception as e:
+            logger.debug("ConceptRotationSignal failed: %s", e)
+            return _EMPTY_SIGNAL
+
+
 __all__ = [
+    "ConceptRotationSignal",
     "IndustryMomentumSignal",
     "InstitutionalFlowSignal",
     "LimitUpDownSignal",

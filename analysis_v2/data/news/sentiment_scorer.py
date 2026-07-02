@@ -9,8 +9,54 @@ from __future__ import annotations
 
 import math
 import re
+from abc import ABC, abstractmethod
 
 import pandas as pd
+
+
+class SentimentScorer(ABC):
+    """情感评分抽象接口。
+
+    所有情感评分实现都应继承此类，实现 score() 和 batch_score()。
+    Pipeline 只依赖此接口，不依赖具体实现。
+    """
+
+    @abstractmethod
+    def score(self, text: str) -> float:
+        """对单条文本进行情感评分。
+
+        Args:
+            text: 中文文本（标题或正文）
+
+        Returns:
+            float: -1.0 ~ 1.0 之间的连续情感分数
+        """
+
+    @abstractmethod
+    def score_batch(self, texts: list[str]) -> list[float]:
+        """批量评分。
+
+        Args:
+            texts: 文本列表
+
+        Returns:
+            list[float]: 对应情感分数列表
+        """
+
+
+class RuleSentimentScorer(SentimentScorer):
+    """基于词典规则的金融情感评分实现。
+
+    使用预定义的正面/负面情感词典，配合否定词和程度副词处理。
+    纯算法实现，不依赖外部 API 或 ML 模型。
+    """
+
+    def score(self, text: str) -> float:
+        return score_sentiment(text)
+
+    def score_batch(self, texts: list[str]) -> list[float]:
+        return [self.score(t) for t in texts]
+
 
 # ── 正面情感词典（金融领域，含复合词）────────────────────────────
 
@@ -656,6 +702,11 @@ def _tokenize(text: str) -> list[str]:
 # ── 评分核心函数 ──────────────────────────────────────────────────
 
 
+# 否定词作用域结束标记：句末标点或明确转折词
+_NEGATION_END_TOKENS: set[str] = set("。！？；，,!?;:. ")
+_NEGATION_TURN_WORDS: set[str] = {"但", "但是", "不过", "然而"}
+
+
 def score_sentiment(text: str) -> float:
     """对单条中文文本进行情感评分
 
@@ -702,7 +753,7 @@ def score_sentiment(text: str) -> float:
             word_count += 1
             degree_multiplier = 1.0
         elif negation_active and (
-            len(tok) >= 2 or re.match(r"[\u3000-\u303f\uff00-\uffef.,!?;:\s]", tok)
+            tok in _NEGATION_TURN_WORDS or all(c in _NEGATION_END_TOKENS for c in tok)
         ):
             negation_active = False
 

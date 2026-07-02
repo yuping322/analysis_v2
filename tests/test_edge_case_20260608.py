@@ -83,7 +83,7 @@ class TestVisualizationChartEdgeCases:
         dates = pd.date_range("2024-01-01", periods=60, freq="D")
         ic = pd.Series(np.full(60, np.nan), index=dates, name="ic")
 
-        fig = plot_ic_timeseries(ic)
+        fig = plot_ic_timeseries(ic, engine="matplotlib")
         assert fig is not None
         assert fig.axes is not None
 
@@ -104,7 +104,7 @@ class TestVisualizationChartEdgeCases:
         ic_vals[50] = np.inf  # spike
         ic = pd.Series(ic_vals, index=dates)
 
-        fig = plot_ic_timeseries(ic)
+        fig = plot_ic_timeseries(ic, engine="matplotlib")
         assert fig is not None
         ylim = fig.axes[0].get_ylim()
         assert math.isfinite(ylim[0]) or math.isinf(ylim[0])
@@ -139,7 +139,7 @@ class TestVisualizationChartEdgeCases:
         ic = pd.Series(np.zeros(50), index=pd.date_range("2024-01-01", periods=50))
 
         try:
-            fig = plot_ic_distribution(ic)
+            fig = plot_ic_distribution(ic, engine="matplotlib")
             assert len(fig.axes) >= 1
         except (ZeroDivisionError, ValueError, RuntimeWarning, FloatingPointError):
             pass
@@ -154,7 +154,7 @@ class TestVisualizationChartEdgeCases:
         from analysis_v2.visualization.charts import plot_correlation_heatmap
 
         corr = pd.DataFrame([[1.0]], columns=["f1"], index=["f1"])
-        fig = plot_correlation_heatmap(corr)
+        fig = plot_correlation_heatmap(corr, engine="matplotlib")
         assert fig is not None
         # The heatmap has the main axes + colorbar axes
         assert len(fig.axes) >= 1
@@ -476,7 +476,7 @@ class TestMarkdownReportGeneratorEdgeCases:
         import importlib.util
         spec = importlib.util.spec_from_file_location(
             "markdown_report_mod",
-            "/sessions/adoring-vigilant-davinci/mnt/analysis_v2/analysis_v2/visualization/markdown_report.py",
+            os.path.join(os.path.dirname(__file__), "..", "analysis_v2", "visualization", "markdown_report.py"),
         )
         md_mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(md_mod)

@@ -166,7 +166,11 @@ _RETRY_CONFIG = {
     "get_stock_announcement": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_eco_calendar": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_policy_news": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_news_sentiment_daily": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
+    "get_news_sentiment_daily": {
+        "max_retries": 1,
+        "backoff": 0.5,
+        "backoff_factor": 1.5,
+    },
     "get_realtime_news": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
     "get_realtime_hot": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
     "get_margin_trading": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
@@ -261,6 +265,7 @@ _METHOD_PRIORITY = {
     "get_news_sentiment_daily": [],
     "get_realtime_news": ["newsnow"],
     "get_realtime_hot": ["akshare"],
+    "get_commodity_futures_daily": ["akshare", "tushare"],
 }
 
 # Explicit primary/backup strategy for each method.
@@ -451,6 +456,7 @@ _ROUTER_CATEGORY: dict[str, tuple] = {
     "get_gdp": ("macro", {}),
     "get_gold_price": ("macro", {}),
     "get_crude_oil": ("macro", {}),
+    "get_commodity_futures_daily": ("macro", {}),
     "get_shibor_rate": ("macro", {}),
     "get_social_financing": ("macro", {}),
     "get_foreign_trade": ("macro", {}),
@@ -483,8 +489,14 @@ _ROUTER_CATEGORY: dict[str, tuple] = {
     "get_eco_calendar": ("news_event", {"_result_type": pd.DataFrame}),
     "get_policy_news": ("news_event", {"_result_type": pd.DataFrame}),
     "get_news_sentiment_daily": ("news_event", {"_result_type": pd.DataFrame}),
-    "get_realtime_news": ("news_event", {"_result_type": pd.DataFrame, "_skip_cache": True}),
-    "get_realtime_hot": ("news_event", {"_result_type": pd.DataFrame, "_skip_cache": True}),
+    "get_realtime_news": (
+        "news_event",
+        {"_result_type": pd.DataFrame, "_skip_cache": True},
+    ),
+    "get_realtime_hot": (
+        "news_event",
+        {"_result_type": pd.DataFrame, "_skip_cache": True},
+    ),
 }
 
 # Track primary source failure rates for monitoring
@@ -805,9 +817,13 @@ class AutoDataSource(AbstractDataSource):
                     if cache_key is not None:
                         self._cache.put(
                             cache_key,
-                            result.copy() if isinstance(result, pd.DataFrame) else result,
+                            result.copy()
+                            if isinstance(result, pd.DataFrame)
+                            else result,
                         )
-                        self._populate_individual_caches(func_name, result, args, kwargs)
+                        self._populate_individual_caches(
+                            func_name, result, args, kwargs
+                        )
                     elapsed = time.time() - t_start
                     if elapsed > 0.5:
                         logger.info(f"{func_name}: storage hit (%.1fs)", elapsed)
@@ -873,9 +889,13 @@ class AutoDataSource(AbstractDataSource):
                     if cache_key is not None:
                         self._cache.put(
                             cache_key,
-                            result.copy() if isinstance(result, pd.DataFrame) else result,
+                            result.copy()
+                            if isinstance(result, pd.DataFrame)
+                            else result,
                         )
-                        self._populate_individual_caches(func_name, result, args, kwargs)
+                        self._populate_individual_caches(
+                            func_name, result, args, kwargs
+                        )
                     elapsed = time.time() - t_start
                     logger.info(f"{func_name}: {source_name} hit (%.1fs)", elapsed)
                     return result
@@ -944,7 +964,10 @@ class AutoDataSource(AbstractDataSource):
                         if isinstance(r, dict):
                             dfs_with_symbol = []
                             for sym, sym_df in r.items():
-                                if isinstance(sym_df, pd.DataFrame) and not sym_df.empty:
+                                if (
+                                    isinstance(sym_df, pd.DataFrame)
+                                    and not sym_df.empty
+                                ):
                                     # Each symbol's DF has DatetimeIndex; keep symbol info
                                     sym_copy = sym_df.copy()
                                     sym_copy["_merge_symbol"] = sym
@@ -1120,7 +1143,7 @@ class AutoDataSource(AbstractDataSource):
             if existing is not None:
                 _event, _thread_id = existing
                 if _thread_id == threading.get_ident():
-                    return None
+                    return _event
                 return None
             event = threading.Event()
             self._in_flight[cache_key] = (event, threading.get_ident())

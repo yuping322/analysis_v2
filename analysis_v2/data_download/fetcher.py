@@ -149,6 +149,7 @@ class DataFetcher:
         if not result:
             try:
                 from datetime import datetime as _dt
+
                 today = _dt.now().strftime("%Y-%m-%d")
                 st_df = self._manager.read(
                     "st_history", where={"date": today}, columns=["symbol", "is_st"]
@@ -167,6 +168,7 @@ class DataFetcher:
     def _upsert_write(self, table_name: str, data: pd.DataFrame) -> None:
         if data is None or data.empty:
             return
+        data = data.copy()
         schema_def = get_table_schema(table_name)
         partition_col = schema_def.partition_by
 
@@ -181,7 +183,9 @@ class DataFetcher:
         for pv in data[partition_col].unique():
             if pd.isna(pv):
                 continue
-            str_pv = pv.strftime("%Y-%m-%d") if isinstance(pv, pd.Timestamp) else str(pv)
+            str_pv = (
+                pv.strftime("%Y-%m-%d") if isinstance(pv, pd.Timestamp) else str(pv)
+            )
             new_part = data[data[partition_col] == pv]
             self._manager.upsert_write(table_name, new_part, partition_value=str_pv)
 
@@ -202,7 +206,10 @@ class DataFetcher:
         if ctx.start_date is None:
             return False
         existing = set(self._manager.list_partitions(table_name))
-        expected = pd.date_range(ctx.start_date, ctx.end_date, freq="D")
+        if table_name == "commodity_futures_daily":
+            expected = pd.bdate_range(ctx.start_date, ctx.end_date)
+        else:
+            expected = pd.date_range(ctx.start_date, ctx.end_date, freq="D")
         expected_str = {d.strftime("%Y-%m-%d") for d in expected}
         if expected_str.issubset(existing):
             return True
@@ -1184,7 +1191,9 @@ class DataFetcher:
             logger.debug("  limit_data %s failed: %s", date_str, e)
         n = self._compute_limit_data_single(date_str)
         if n:
-            logger.debug("  limit_data %s: computed from stock_daily (%d rows)", date_str, n)
+            logger.debug(
+                "  limit_data %s: computed from stock_daily (%d rows)", date_str, n
+            )
         return n
 
     @staticmethod
@@ -1226,11 +1235,23 @@ class DataFetcher:
             daily_df = self._manager.read("stock_daily", where={"date": date_str})
             if daily_df is None or daily_df.empty:
                 return 0
-            daily_df = daily_df[daily_df["adjust"] == "none"] if "adjust" in daily_df.columns else daily_df
+            daily_df = (
+                daily_df[daily_df["adjust"] == "none"]
+                if "adjust" in daily_df.columns
+                else daily_df
+            )
             if daily_df.empty:
                 return 0
-            daily_df = daily_df.drop_duplicates("symbol", keep="last") if "symbol" in daily_df.columns else daily_df
-            daily_df = daily_df.set_index("symbol") if "symbol" in daily_df.columns else daily_df
+            daily_df = (
+                daily_df.drop_duplicates("symbol", keep="last")
+                if "symbol" in daily_df.columns
+                else daily_df
+            )
+            daily_df = (
+                daily_df.set_index("symbol")
+                if "symbol" in daily_df.columns
+                else daily_df
+            )
             if daily_df.empty:
                 return 0
 
@@ -1610,7 +1631,9 @@ class DataFetcher:
         """基金净值"""
         return self._fetch_and_store(
             "fund_nav",
-            lambda s, sd, ed: self._ds.get_fund_nav(symbol=s, start_date=sd, end_date=ed),
+            lambda s, sd, ed: self._ds.get_fund_nav(
+                symbol=s, start_date=sd, end_date=ed
+            ),
             ctx.symbols,
             context_key="fund_code",
             start_date=ctx.start_date_str,
@@ -1622,7 +1645,9 @@ class DataFetcher:
         """ETF日线行情"""
         return self._fetch_and_store(
             "etf_hist",
-            lambda s, sd, ed: self._ds.get_etf_hist(symbol=s, start_date=sd, end_date=ed),
+            lambda s, sd, ed: self._ds.get_etf_hist(
+                symbol=s, start_date=sd, end_date=ed
+            ),
             ctx.symbols,
             context_key="etf_code",
             start_date=ctx.start_date_str,
@@ -2396,6 +2421,20 @@ class DataFetcher:
             logger.warning("  news_sentiment_daily: %s", e)
         return 0
 
+    @register_handler("commodity_futures_daily")
+    def _fetch_commodity_futures_daily(self, ctx: FetchContext) -> int:
+        if self._should_skip("commodity_futures_daily", ctx):
+            return 0
+        return self._fetch_and_store(
+            "commodity_futures_daily",
+            lambda s, sd, ed: self._ds.get_commodity_futures_daily(
+                symbol=s, start_date=sd, end_date=ed
+            ),
+            ctx.symbols,
+            start_date=ctx.start_date_str,
+            end_date=ctx.end_date_str,
+        )
+
     def _auto_handler(self, table_name: str) -> TableHandler | None:
         """根据 schema 的 provider_method 自动创建 handler。
 
@@ -2647,11 +2686,10 @@ class DataFetcher:
             and get_table_schema(t).frequency == "daily"
         ]
 
-        # daily_only 模式跳过 event 表（ttl_hours>0 需 per-symbol 迭代）
+        # daily_only 模式跳过 event 表（需 per-symbol 迭代）以及有 TTL 的日频表
         if daily_only:
             daily_partitioned = [
-                t for t in daily_partitioned
-                if get_table_schema(t).ttl_hours == 0
+                t for t in daily_partitioned if get_table_schema(t).ttl_hours == 0
             ]
 
         for table in daily_partitioned:
@@ -2680,9 +2718,16 @@ class DataFetcher:
                 missing_dates[0],
                 missing_dates[-1],
             )
+            # commodity_futures_daily 使用期货代码而非 A 股代码
+            table_symbols = symbols
+            if table == "commodity_futures_daily":
+                from ..core.config import COMMODITY_FUTURES_AKS_CODES
+
+                table_symbols = COMMODITY_FUTURES_AKS_CODES
+
             for dt_str in missing_dates:
                 ok = self.fetch(
-                    symbols=symbols,
+                    symbols=table_symbols,
                     start_date=dt_str,
                     end_date=dt_str,
                     tables=[table],
@@ -2695,7 +2740,9 @@ class DataFetcher:
 
         # ─── Pass 1.5: 日频分区表 → stock 完整性校验 + 补漏 ────
         stock_tables = [
-            t for t in daily_partitioned if "symbol" in get_table_schema(t).schema
+            t
+            for t in daily_partitioned
+            if "symbol" in get_table_schema(t).schema and t != "commodity_futures_daily"
         ]
         if stock_tables:
             if symbols is None:

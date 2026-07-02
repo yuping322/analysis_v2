@@ -746,6 +746,28 @@ CRUDE_OIL = CacheTable(
     custom_storage=True,
 )
 
+COMMODITY_FUTURES_DAILY = CacheTable(
+    name="commodity_futures_daily",
+    partition_by="date",
+    ttl_hours=24,
+    schema={
+        "symbol": "string",
+        "date": "date",
+        "open": "float64",
+        "high": "float64",
+        "low": "float64",
+        "close": "float64",
+        "volume": "float64",
+        "open_interest": "float64",
+    },
+    primary_key=["symbol", "date"],
+    priority="P2",
+    storage_layer="daily",
+    frequency="daily",
+    provider_method="get_commodity_futures_daily",
+    custom_storage=True,
+)
+
 CURRENCY_EXCHANGE_RATE = CacheTable(
     name="currency_exchange_rate",
     partition_by="date",
@@ -883,6 +905,7 @@ TABLES.register(SOCIAL_FINANCING)
 TABLES.register(SHIBOR_RATE)
 TABLES.register(GOLD_PRICE)
 TABLES.register(CRUDE_OIL)
+TABLES.register(COMMODITY_FUTURES_DAILY)
 TABLES.register(CURRENCY_EXCHANGE_RATE)
 TABLES.register(MACRO_SERIES)
 TABLES.register(LIMIT_UP_POOL)

@@ -253,8 +253,8 @@ def _ensure_initialized() -> None:
                 from .router import AutoDataSource
 
                 _init_and_register("auto", AutoDataSource())
-            except TypeError:
-                pass
+            except Exception as e:
+                logger.debug("AutoDataSource not available: %s", e)
 
         _initialized = True
 
@@ -321,6 +321,7 @@ _API_METHODS = [
     "get_gdp",
     "get_gold_price",
     "get_crude_oil",
+    "get_commodity_futures_daily",
     "get_shibor_rate",
     "get_social_financing",
     "get_foreign_trade",

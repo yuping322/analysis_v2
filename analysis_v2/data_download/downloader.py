@@ -8,7 +8,12 @@ from typing import Any
 
 import pandas as pd
 
-from analysis_v2.core.config import ALL_SYMBOLS_FILE, INDICES, MARKET_DATA_DIR
+from analysis_v2.core.config import (
+    ALL_SYMBOLS_FILE,
+    COMMODITY_FUTURES_AKS_CODES,
+    INDICES,
+    MARKET_DATA_DIR,
+)
 from analysis_v2.data_download.compute_index_valuation import (
     run as compute_index_valuation,
 )
@@ -65,6 +70,8 @@ class DataDownloader:
             return self._symbols
         if symbol_filter == "fund_only":
             return self._get_fund_codes()
+        if symbol_filter == "commodity_futures":
+            return COMMODITY_FUTURES_AKS_CODES
         return self._symbols
 
     def _stage_to_fetch_kwargs(
@@ -121,6 +128,7 @@ class DataDownloader:
             "indices": INDICES,
             "etf_only": all_syms,
             "fund_only": self._get_fund_codes(),
+            "commodity_futures": COMMODITY_FUTURES_AKS_CODES,
         }
 
         logger.info("=" * 60)

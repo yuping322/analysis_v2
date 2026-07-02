@@ -207,13 +207,13 @@ class TestBollPctBFactor:
 
 
 # ===========================================================================
-# Reversal3YFactor
+# Reversal1YFactor (原 Reversal3YFactor, shift 250)
 # ===========================================================================
 
 
 class TestReversal3YFactor:
     def test_factor_registered(self):
-        f = FactorRegistry.get("reversal_3y")
+        f = FactorRegistry.get("reversal_1y")
         assert f is not None
 
     def test_compute_empty(self):
@@ -233,25 +233,25 @@ class TestReversal3YFactor:
             assert result.empty
 
     def test_compute_normal(self):
-        dates = pd.date_range("2020-01-01", periods=800, freq="D")
-        close = pd.Series(np.linspace(10, 20, 800), index=dates)
+        dates = pd.date_range("2020-01-01", periods=300, freq="D")
+        close = pd.Series(np.linspace(10, 20, 300), index=dates)
         ds = MagicMock()
         ds.get_stock_daily.return_value = pd.DataFrame({"close": close})
         with patch.object(DataSourceContext, "get_data_source", return_value=ds):
             f = Reversal3YFactor()
             result = f.compute("X")
             assert not result.empty
-            assert result.iloc[-1] == pytest.approx(20.0 / close.iloc[-757] - 1)
+            assert result.iloc[-1] == pytest.approx(20.0 / close.iloc[-251] - 1)
 
 
 # ===========================================================================
-# Reversal5YFactor
+# Reversal2YFactor (原 Reversal5YFactor, shift 400)
 # ===========================================================================
 
 
 class TestReversal5YFactor:
     def test_factor_registered(self):
-        f = FactorRegistry.get("reversal_5y")
+        f = FactorRegistry.get("reversal_2y")
         assert f is not None
 
     def test_compute_empty(self):
@@ -271,15 +271,15 @@ class TestReversal5YFactor:
             assert result.empty
 
     def test_compute_normal(self):
-        dates = pd.date_range("2020-01-01", periods=1300, freq="D")
-        close = pd.Series(np.linspace(10, 20, 1300), index=dates)
+        dates = pd.date_range("2020-01-01", periods=500, freq="D")
+        close = pd.Series(np.linspace(10, 20, 500), index=dates)
         ds = MagicMock()
         ds.get_stock_daily.return_value = pd.DataFrame({"close": close})
         with patch.object(DataSourceContext, "get_data_source", return_value=ds):
             f = Reversal5YFactor()
             result = f.compute("X")
             assert not result.empty
-            assert result.iloc[-1] == pytest.approx(20.0 / close.iloc[-1261] - 1)
+            assert result.iloc[-1] == pytest.approx(20.0 / close.iloc[-401] - 1)
 
 
 # ===========================================================================

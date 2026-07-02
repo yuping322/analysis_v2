@@ -120,6 +120,11 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "portfolio_theme": ".portfolio_theme",
     # Block 6 - 复合因子
     "portfolio_composite": ".portfolio_composite",
+    # Block 7 - 独立 alpha 因子（跨资产动量/波动率/统计套利）
+    "cross_asset_momentum": ".cross_asset_momentum",
+    "cross_asset_volatility": ".cross_asset_volatility",
+    "statistical_arbitrage": ".statistical_arbitrage",
+    "independent_alpha_eval": ".independent_alpha_eval",
 }
 
 _loaded_modules: set[str] = set()

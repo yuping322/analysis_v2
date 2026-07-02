@@ -6,11 +6,15 @@ K线形态信号
 
 from __future__ import annotations
 
+import logging
+
 import numpy as np
 import pandas as pd
 
 from ..indicators import cross_down, cross_up, ema, ma
 from .base import SignalBase
+
+logger = logging.getLogger(__name__)
 
 
 class GoldenCrossSignal(SignalBase):
@@ -490,3 +494,398 @@ class BullishCandleSignal(SignalBase):
                 )
 
         return pd.DataFrame(signals)
+
+
+class HeadShouldersTopSignal(SignalBase):
+    name = "head_shoulders_top"
+    signal_type = "pattern"
+    description = "头肩顶形态反转信号"
+
+    def __init__(self, lookback: int = 60, data_source=None):
+        super().__init__(data_source)
+        self.lookback = lookback
+
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
+        try:
+            df = self.data_source.get_stock_daily(
+                symbol, end_date=end_date, count=self.lookback + 10
+            )
+            if df.empty or len(df) < self.lookback:
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+            needed = ["close", "high", "low"]
+            if any(c not in df.columns for c in needed):
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+
+            high = df["high"].values
+            low = df["low"].values
+            close = df["close"].values
+
+            peaks = []
+            for i in range(2, len(high) - 2):
+                if (high[i] > high[i - 2] and high[i] > high[i - 1]
+                        and high[i] > high[i + 1] and high[i] > high[i + 2]):
+                    peaks.append((i, high[i]))
+
+            if len(peaks) < 3:
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+
+            n = len(high)
+            region_size = n // 3
+            left_region = [(idx, val) for idx, val in peaks if idx < region_size]
+            center_region = [(idx, val) for idx, val in peaks if region_size <= idx < 2 * region_size]
+            right_region = [(idx, val) for idx, val in peaks if idx >= 2 * region_size]
+
+            if not (left_region and center_region and right_region):
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+
+            left_peak = max(left_region, key=lambda x: x[1])
+            head_peak = max(center_region, key=lambda x: x[1])
+            right_peak = max(right_region, key=lambda x: x[1])
+
+            if not (left_peak[1] < head_peak[1] and right_peak[1] < head_peak[1]):
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+
+            low_lh = np.min(low[left_peak[0]:head_peak[0] + 1])
+            low_hr = np.min(low[head_peak[0]:right_peak[0] + 1])
+            neckline = min(low_lh, low_hr)
+
+            last_close = close[-1]
+            if last_close >= neckline:
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+
+            strength = min((neckline - last_close) / last_close * 10, 1.0)
+            date = df.index[-1] if "date" not in df.columns else df["date"].iloc[-1]
+
+            signals = [
+                {
+                    "date": date,
+                    "type": "head_shoulders_top",
+                    "direction": "sell",
+                    "strength": strength,
+                    "metadata": {
+                        "head_price": float(head_peak[1]),
+                        "neckline": float(neckline),
+                        "left_shoulder": float(left_peak[1]),
+                        "right_shoulder": float(right_peak[1]),
+                    },
+                }
+            ]
+            return pd.DataFrame(signals)
+        except Exception as e:
+            logger.warning(
+                "HeadShouldersTopSignal detection failed for %s: %s", symbol, e
+            )
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
+
+
+class HeadShouldersBottomSignal(SignalBase):
+    name = "head_shoulders_bottom"
+    signal_type = "pattern"
+    description = "头肩底形态反转信号"
+
+    def __init__(self, lookback: int = 60, data_source=None):
+        super().__init__(data_source)
+        self.lookback = lookback
+
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
+        try:
+            df = self.data_source.get_stock_daily(
+                symbol, end_date=end_date, count=self.lookback + 10
+            )
+            if df.empty or len(df) < self.lookback:
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+            needed = ["close", "high", "low"]
+            if any(c not in df.columns for c in needed):
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+
+            high = df["high"].values
+            low = df["low"].values
+            close = df["close"].values
+
+            troughs = []
+            for i in range(2, len(low) - 2):
+                if (low[i] < low[i - 2] and low[i] < low[i - 1]
+                        and low[i] < low[i + 1] and low[i] < low[i + 2]):
+                    troughs.append((i, low[i]))
+
+            if len(troughs) < 3:
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+
+            n = len(low)
+            region_size = n // 3
+            left_region = [(idx, val) for idx, val in troughs if idx < region_size]
+            center_region = [(idx, val) for idx, val in troughs if region_size <= idx < 2 * region_size]
+            right_region = [(idx, val) for idx, val in troughs if idx >= 2 * region_size]
+
+            if not (left_region and center_region and right_region):
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+
+            left_trough = min(left_region, key=lambda x: x[1])
+            head_trough = min(center_region, key=lambda x: x[1])
+            right_trough = min(right_region, key=lambda x: x[1])
+
+            if not (left_trough[1] > head_trough[1] and right_trough[1] > head_trough[1]):
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+
+            high_lh = np.max(high[left_trough[0]:head_trough[0] + 1])
+            high_hr = np.max(high[head_trough[0]:right_trough[0] + 1])
+            neckline = max(high_lh, high_hr)
+
+            last_close = close[-1]
+            if last_close <= neckline:
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+
+            strength = min((last_close - neckline) / neckline * 10, 1.0)
+            date = df.index[-1] if "date" not in df.columns else df["date"].iloc[-1]
+
+            signals = [
+                {
+                    "date": date,
+                    "type": "head_shoulders_bottom",
+                    "direction": "buy",
+                    "strength": strength,
+                    "metadata": {
+                        "head_price": float(head_trough[1]),
+                        "neckline": float(neckline),
+                        "left_shoulder": float(left_trough[1]),
+                        "right_shoulder": float(right_trough[1]),
+                    },
+                }
+            ]
+            return pd.DataFrame(signals)
+        except Exception as e:
+            logger.warning(
+                "HeadShouldersBottomSignal detection failed for %s: %s", symbol, e
+            )
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
+
+
+class TriangleBreakoutSignal(SignalBase):
+    name = "triangle_breakout"
+    signal_type = "pattern"
+    description = "收敛三角形突破信号"
+
+    def __init__(self, lookback: int = 30, min_touch: int = 2, data_source=None):
+        super().__init__(data_source)
+        self.lookback = lookback
+        self.min_touch = min_touch
+
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
+        try:
+            df = self.data_source.get_stock_daily(
+                symbol, end_date=end_date, count=self.lookback + 10
+            )
+            if df.empty or len(df) < self.lookback:
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+            needed = ["close", "high", "low"]
+            if any(c not in df.columns for c in needed):
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+
+            high = df["high"].values
+            low = df["low"].values
+            close = df["close"].values
+
+            peaks_idx = []
+            for i in range(2, len(high) - 2):
+                if (high[i] > high[i - 2] and high[i] > high[i - 1]
+                        and high[i] > high[i + 1] and high[i] > high[i + 2]):
+                    peaks_idx.append(i)
+
+            troughs_idx = []
+            for i in range(2, len(low) - 2):
+                if (low[i] < low[i - 2] and low[i] < low[i - 1]
+                        and low[i] < low[i + 1] and low[i] < low[i + 2]):
+                    troughs_idx.append(i)
+
+            if len(peaks_idx) < self.min_touch or len(troughs_idx) < self.min_touch:
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+
+            peak_vals = high[peaks_idx]
+            trough_vals = low[troughs_idx]
+
+            if len(peaks_idx) >= 2:
+                high_slope = np.polyfit(peaks_idx, peak_vals, 1)[0]
+            else:
+                high_slope = 0.0
+
+            if len(troughs_idx) >= 2:
+                low_slope = np.polyfit(troughs_idx, trough_vals, 1)[0]
+            else:
+                low_slope = 0.0
+
+            is_converging = high_slope < 0 and low_slope > 0
+
+            if not is_converging:
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+
+            last_high = high[peaks_idx[-1]]
+            last_low = low[troughs_idx[-1]]
+            last_close = close[-1]
+
+            if last_close > last_high:
+                breakout_pct = (last_close - last_high) / last_high
+                direction = "buy"
+            elif last_close < last_low:
+                breakout_pct = (last_low - last_close) / last_low
+                direction = "sell"
+            else:
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+
+            strength = min(breakout_pct / 0.03, 1.0)
+            date = df.index[-1] if "date" not in df.columns else df["date"].iloc[-1]
+
+            signals = [
+                {
+                    "date": date,
+                    "type": "triangle_breakout",
+                    "direction": direction,
+                    "strength": strength,
+                    "metadata": {
+                        "high_line_slope": float(high_slope),
+                        "low_line_slope": float(low_slope),
+                        "breakout_price": float(last_close),
+                        "breakout_pct": float(breakout_pct),
+                    },
+                }
+            ]
+            return pd.DataFrame(signals)
+        except Exception as e:
+            logger.warning(
+                "TriangleBreakoutSignal detection failed for %s: %s", symbol, e
+            )
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
+
+
+class IslandReversalSignal(SignalBase):
+    name = "island_reversal"
+    signal_type = "pattern"
+    description = "岛形反转信号"
+
+    def __init__(self, gap_window: int = 2, data_source=None):
+        super().__init__(data_source)
+        self.gap_window = gap_window
+
+    def detect(self, symbol: str, end_date: str | None = None) -> pd.DataFrame:
+        try:
+            df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
+            if df.empty or len(df) < 3:
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+            needed = ["close", "high", "low", "open"]
+            if any(c not in df.columns for c in needed):
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+
+            high = df["high"].values
+            low = df["low"].values
+
+            gaps = []
+            for i in range(1, len(df)):
+                if low[i] > high[i - 1]:
+                    gap_pct = (low[i] - high[i - 1]) / high[i - 1]
+                    gaps.append((i, "up", gap_pct))
+                elif high[i] < low[i - 1]:
+                    gap_pct = (low[i - 1] - high[i]) / low[i - 1]
+                    gaps.append((i, "down", gap_pct))
+
+            if len(gaps) < 2:
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+
+            for g1_idx, g1_type, g1_pct in gaps:
+                for g2_idx, g2_type, g2_pct in gaps:
+                    if g2_idx <= g1_idx:
+                        continue
+                    island_days = g2_idx - g1_idx - 1
+                    if island_days > self.gap_window:
+                        continue
+
+                    if g1_type == "up" and g2_type == "down":
+                        direction = "sell"
+                        metadata = {
+                            "gap1_type": "up", "gap1_pct": float(g1_pct),
+                            "gap2_type": "down", "gap2_pct": float(g2_pct),
+                            "island_days": island_days,
+                        }
+                    elif g1_type == "down" and g2_type == "up":
+                        direction = "buy"
+                        metadata = {
+                            "gap1_type": "down", "gap1_pct": float(g1_pct),
+                            "gap2_type": "up", "gap2_pct": float(g2_pct),
+                            "island_days": island_days,
+                        }
+                    else:
+                        continue
+
+                    gap_size_avg = (abs(g1_pct) + abs(g2_pct)) / 2
+                    strength = min(gap_size_avg / 0.02, 1.0)
+                    date = (
+                        df.index[g2_idx]
+                        if "date" not in df.columns
+                        else df["date"].iloc[g2_idx]
+                    )
+
+                    signals = [
+                        {
+                            "date": date,
+                            "type": "island_reversal",
+                            "direction": direction,
+                            "strength": strength,
+                            "metadata": metadata,
+                        }
+                    ]
+                    return pd.DataFrame(signals)
+
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
+        except Exception as e:
+            logger.warning(
+                "IslandReversalSignal detection failed for %s: %s", symbol, e
+            )
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )

@@ -59,19 +59,26 @@ from .divergence import MACDDivergenceSignal, RSIDivergenceSignal
 from .events import (
     CorpActionSignal,
     DividendExDateSignal,
+    DividendPlanHighRatioSignal,
     EarningsCalendarSignal,
     EquityPledgeSignal,
+    ManagementHoldingsChangeSignal,
+    PerformanceExpressSurpriseSignal,
     RestrictedUnlockSignal,
     ShareRepurchaseSignal,
+    ShareholderConcentrationChangeSignal,
 )
 from .extreme import BIASExtremeSignal, CCISignal, KDJSignal, WRSignal
 from .fundamental import (
+    AnalystUpgradeClusterSignal,
+    AuditOpinionWarningSignal,
     CashFlowQualitySignal,
     EarningsSurpriseSignal,
     FinancialHealthSignal,
     PBRatioSignal,
     PEGSignal,
     PERatioSignal,
+    PerformanceForecastSurpriseSignal,
     ROEExtremeSignal,
 )
 from .hedging import (
@@ -142,10 +149,15 @@ from .patterns import (
     GapDownSignal,
     GapUpSignal,
     GoldenCrossSignal,
+    HeadShouldersBottomSignal,
+    HeadShouldersTopSignal,
+    IslandReversalSignal,
     ThreeFallingCandlesSignal,
     ThreeRisingCandlesSignal,
+    TriangleBreakoutSignal,
 )
 from .w_pattern import WPatternSignal
+from .market_event_density import MarketEventDensitySignal
 from .regime import RegimeTrendSignal, RegimeVolatilitySignal
 from .rsrs import RSSRSIndexSignal, RSSRSSignal
 from .sentiment import (
@@ -255,7 +267,12 @@ __all__ = [
     "ThreeRisingCandlesSignal",
     "ThreeFallingCandlesSignal",
     "BullishCandleSignal",
+    "HeadShouldersTopSignal",
+    "HeadShouldersBottomSignal",
+    "TriangleBreakoutSignal",
+    "IslandReversalSignal",
     "WPatternSignal",
+    "MarketEventDensitySignal",
     # Regime 信号
     "RegimeVolatilitySignal",
     "RegimeTrendSignal",
@@ -272,6 +289,7 @@ __all__ = [
     "PiercingLineSignal",
     "DarkCloudCoverSignal",
     "ThreeWhiteBlackSignal",
+
     # 趋势信号
     "ADXTrendSignal",
     "DMICrossSignal",
@@ -309,13 +327,20 @@ __all__ = [
     "EarningsSurpriseSignal",
     "CashFlowQualitySignal",
     "FinancialHealthSignal",
+    "PerformanceForecastSurpriseSignal",
+    "AnalystUpgradeClusterSignal",
+    "AuditOpinionWarningSignal",
     # 事件信号
     "EarningsCalendarSignal",
     "DividendExDateSignal",
+    "DividendPlanHighRatioSignal",
     "RestrictedUnlockSignal",
     "ShareRepurchaseSignal",
     "EquityPledgeSignal",
     "CorpActionSignal",
+    "ManagementHoldingsChangeSignal",
+    "PerformanceExpressSurpriseSignal",
+    "ShareholderConcentrationChangeSignal",
     # 新闻/事件信号
     "AnalystCoverInitSignal",
     "AnalystDowngradeSignal",

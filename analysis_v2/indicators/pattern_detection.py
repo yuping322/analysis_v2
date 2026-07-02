@@ -121,6 +121,7 @@ def detect_w_pattern(df: pd.DataFrame, p: WPatternParams) -> pd.DataFrame:
     last_emitted_high_dt: pd.Timestamp | None = None
     lookback_window = p.wave2_to_entry_max + lb * 2 + 5
     start_i = win + (0 if p.no_vol_expand else p.vol_long)
+    high_60_max = high.rolling(60).max()
 
     for i in range(start_i, n):
         if not consolidation.iat[i]:
@@ -246,7 +247,7 @@ def detect_w_pattern(df: pd.DataFrame, p: WPatternParams) -> pd.DataFrame:
 
         # 辅助过滤器: 距60日高点距离
         if p.max_distance_to_high_60 < 1.0:
-            hh_60 = high.rolling(60).max().iat[i]
+            hh_60 = high_60_max.iat[i]
             if pd.notna(hh_60) and hh_60 > 0:
                 dist = (hh_60 - c_now) / hh_60
                 if dist > p.max_distance_to_high_60:

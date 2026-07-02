@@ -73,8 +73,8 @@ class DragonTigerSignal(SignalBase):
                 return _EMPTY_SIGNAL
 
             row = row.iloc[0]
-            net_amount = row.get("net_amount", 0)
-            seat_type = row.get("seat_type", "unknown")
+            net_amount = int(row.get("net_amount", 0))
+            seat_type = str(row.get("seat_type", "unknown"))
 
             signals = []
             if net_amount > 0 and seat_type == "institutional":
