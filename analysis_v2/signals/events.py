@@ -728,7 +728,7 @@ class MarketAnomalySignal(SignalBase):
             if anomalies is None or anomalies.empty:
                 return _EMPTY
 
-            code_col = "code" if "code" in anomalies.columns else ("symbol" if "symbol" in anomalies.columns else None)
+            code_col = next((c for c in ["code", "代码", "symbol", "ts_code", "stock_code"] if c in anomalies.columns), None)
             if code_col is None:
                 return _EMPTY
             anomalies[code_col] = anomalies[code_col].astype(str)
@@ -738,9 +738,9 @@ class MarketAnomalySignal(SignalBase):
                 return _EMPTY
 
             for _, row in symbol_anomalies.iterrows():
-                change_pct = float(row.get("change_pct", 0) or 0)
-                volume_ratio = float(row.get("volume_ratio", 0) or 0)
-                turnover_rate = float(row.get("turnover_rate", 0) or 0)
+                change_pct = float(row.get("change_pct") or row.get("涨跌幅") or 0)
+                volume_ratio = float(row.get("volume_ratio") or row.get("量比") or 0)
+                turnover_rate = float(row.get("turnover_rate") or row.get("换手率") or 0)
 
                 if abs(change_pct) > 9.8:
                     anomaly_type = "price_anomaly"

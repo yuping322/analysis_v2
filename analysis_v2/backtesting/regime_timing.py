@@ -177,7 +177,6 @@ def build_backtest_result(
         },
         benchmark=BenchmarkMetrics(
             benchmark_returns=bt["market_ret"].tolist(),
-            benchmark_total_return=metrics["benchmark_total_return_pct"] / 100,
         ),
     )
 
