@@ -1,0 +1,12 @@
+# S3 回购事件
+# 使用 repurchase_intensity 因子
+name: "REPO_S3"
+universe: "ZZ800"
+factors: ["repurchase_intensity"]
+neutralize: ["log_market_cap", "sw_industry_l1"]
+combine: "equal-weight rank sum"
+rebalance: "monthly"
+portfolio: "Top 20 equal-weight (long only, no short)"
+cost: "protocol v1.0"
+benchmark: "中证800全收益"
+data_source: "repurchase data table"

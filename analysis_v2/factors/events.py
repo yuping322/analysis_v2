@@ -536,6 +536,9 @@ class SUEFactor(FactorBase):
         "符号处理/解读：正值表示正向意外（超预期），负值表示负向意外（不及预期）\n"
         "缺失处理：EPS 数据不足 12 个季度时返回空 float Series\n"
         "使用场景/局限：经典盈余公告后漂移(PEAD)因子，A股市场 3-6 个月有效\n"
+        "PIT 说明：EPS 按财报日(report_date)对齐而非公告日(ann_date)，\n"
+        "       存在平均约 30 天的前视窗口。如需严格 PIT，需接入 ann_date 重新对齐。\n"
+        "       当前实现按 report_date 对齐，在月频调仓场景下影响可控。\n"
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:

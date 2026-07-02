@@ -13,10 +13,12 @@ analysis_v2.evaluation — 因子评估与分析模块
     evaluation.composite     - 复合因子构建
     evaluation.cli           - CLI 工具
     evaluation.family_map    - 因子家族映射与自动分类
-    evaluation.etf/          - ETF 产品评分（领域边界：非因子评估）
-    evaluation.fund/         - 基金产品评分（领域边界：非因子评估）
-    evaluation.portfolio/    - 组合评分（领域边界：非因子评估）
-    evaluation.crowding/     - 拥挤度分析（领域边界：非因子评估）
+
+顶层模块(analysis_v2.scoring):
+    scoring.etf/             - ETF 产品评分
+    scoring.fund/            - 基金产品评分
+    scoring.portfolio/       - 组合评分
+    scoring.crowding/        - 拥挤度分析
 """
 
 from __future__ import annotations
@@ -127,7 +129,6 @@ from .panel_utils import (
 )
 from .pit_audit import PITAuditResult, run_pit_audit
 from .quality_gate import QualityGate, quantize_factor
-from .registry import FactorRegistry
 from .reporting import create_summary_table, create_tear_sheet, plot_ic_timeseries
 from .scoring import FactorScorer, FactorSelector, compute_ic_weight, rank_factors
 from .types import (
@@ -196,7 +197,6 @@ __all__ = [
     "FactorEvaluationCertificate",
     "FactorMetadata",
     "FactorMonitor",
-    "FactorRegistry",
     "FactorScore",
     "FactorScorer",
     "FactorSelector",

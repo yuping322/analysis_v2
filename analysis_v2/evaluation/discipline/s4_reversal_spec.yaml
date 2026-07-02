@@ -1,0 +1,14 @@
+# S4 散户反转（预期 FAIL — 反证设计）
+# 简单反转因子：负的 1 日收益
+# 散户追涨杀跌的反面：做空过去 1 日涨幅最大的股票
+# 已知 A 股反转效果弱/负，跑 certificate 留证关闭方向
+name: "RETAIL_REVERSAL_S4"
+universe: "ZZ800"
+factors: ["-ret_1d"]
+neutralize: ["log_market_cap", "sw_industry_l1"]
+combine: "equal-weight rank sum"
+rebalance: "weekly"           # 反转需要更高频
+portfolio: "Top 20 equal-weight (long only, no short)"
+cost: "protocol v1.0"
+benchmark: "中证800全收益"
+expected: "FAIL (design intent — closes this direction)"

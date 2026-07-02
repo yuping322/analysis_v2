@@ -1,0 +1,11 @@
+"""analysis_v2.scoring — 资产评分模块
+
+领域边界：ETF/基金/组合/拥挤度的评分逻辑。
+与 analysis_v2.evaluation（因子/信号统计评估）完全独立。
+
+子包:
+    scoring.etf/         - ETF 产品评分（8 维度）
+    scoring.fund/        - 主动基金评价
+    scoring.portfolio/   - 四维度组合评估
+    scoring.crowding/    - 拥挤度分析与警报
+"""

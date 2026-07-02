@@ -1,5 +1,5 @@
 """
-analysis_v2.evaluation.crowding — 策略拥挤度分析
+analysis_v2.scoring.crowding — 策略拥挤度分析
 
 检测多策略组合在权重集中度、风格暴露、相关性、波动率、流动性
 五个维度的拥挤程度，提供三级警报和专项分析。

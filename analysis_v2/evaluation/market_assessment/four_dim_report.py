@@ -97,7 +97,7 @@ def assess_market(
     for dim in scores.columns:
         last_val = float(latest[dim].iloc[-1]) if dim in latest.columns else 0.0
         last_pct = float(percentiles[dim].iloc[-1]) if dim in percentiles.columns else 0.5
-        trend_5d = float(trends[5].get(dim, 0)) if 5 in trends.index else 0.0
+        trend_5d = float(trends.loc[5, dim]) if 5 in trends.index and dim in trends.columns else 0.0
         interpretations[dim] = get_dim_interpretation(
             last_val, last_pct, trend_5d, dim
         )

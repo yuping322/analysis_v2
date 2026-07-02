@@ -1,0 +1,28 @@
+# 纪律条款 — 核心策略事前写下，盘中不许改
+# 版本: v1 | 生效: 2026-07-02
+
+discipline_v1:
+  hold_through:
+    # 以下情况必须继续执行，禁止停策略
+    - condition: "max_excess_drawdown <= 0.15"
+      label: "超额回撤 ≤ 15%"
+      note: "溢价的代价，事前已定价"
+    - condition: "consecutive_underperform_months <= 12"
+      label: "连续跑输基准 ≤ 12 个月"
+      note: "价值/低波的正常周期"
+
+  kill_if:
+    # 只有结构性证据才能停
+    - condition: "any_component_3y_ic_nw_t < 0 for 2 consecutive quarters"
+      label: "任一配料 rolling 3y IC 的 NW t-stat < 0（连续 2 季度）"
+    - condition: "realized_turnover_cost > 2.0 * backtest_cost"
+      label: "换手成本实测 > 回测 2 倍"
+      note: "成本模型失效，需排查市场结构变化"
+
+  amend:
+    # 任何参数修改必须重新评审
+    condition: "新旧版本并行 paper 3 个月"
+    procedure:
+      - 新版本走 eval submit 正常流程
+      - 旧版本不停止，继续 paper 3 个月
+      - 3 个月后对比证书，决定是否切换

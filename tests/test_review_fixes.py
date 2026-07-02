@@ -302,7 +302,7 @@ class TestIssue7HardcodedPath:
 
     def test_evaluate_uses_market_data_dir(self):
         """_load_returns_panel 应使用 MARKET_DATA_DIR"""
-        from analysis_v2.evaluation.portfolio.evaluate import _load_returns_panel
+        from analysis_v2.scoring.portfolio.evaluate import _load_returns_panel
 
         source = inspect.getsource(_load_returns_panel)
         assert "MARKET_DATA_DIR" in source, (

@@ -20,6 +20,8 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
+_MIN_SYMBOLS_CROSS_SECTIONAL = 5
+
 
 def _winsorize_series(s: pd.Series, limits: float = 5.0) -> pd.Series:
     """对序列进行缩尾处理（百分比）。"""
@@ -28,15 +30,42 @@ def _winsorize_series(s: pd.Series, limits: float = 5.0) -> pd.Series:
     return s.clip(lower, upper)
 
 
+
+def _time_series_zscore(panel: pd.DataFrame, winsorize: float = 5.0) -> pd.DataFrame:
+    """
+    Time-series z-score: normalize each symbol against its own history.
+    Fallback when cross-sectional is not feasible (n_symbols < _MIN_SYMBOLS_CROSS_SECTIONAL).
+    """
+    mean = panel.mean(axis=0)
+    std = panel.std(axis=0).replace(0, np.nan)
+    z = panel.sub(mean, axis=1).div(std, axis=1)
+    z = z.clip(-3, 3)
+    return z
+
+
+def _time_series_rank(panel: pd.DataFrame) -> pd.DataFrame:
+    """Time-series percentile rank: each symbol ranked against its own history."""
+    return panel.rank(axis=0, pct=True)
+
+
 def _cross_sectional_zscore(
     panel: pd.DataFrame,
     winsorize: float = 5.0,
+    n_symbols: int = 0,
 ) -> pd.DataFrame:
     """
-    对 panel（date × symbol）的每个截面做 z-score 标准化。
+    Normalize panel (date x symbol).
     
-    z = (x - mean) / std, 然后 clip 到 [-3, 3]。
+    - If n_symbols >= _MIN_SYMBOLS_CROSS_SECTIONAL: cross-sectional z-score per date
+    - If n_symbols < _MIN_SYMBOLS_CROSS_SECTIONAL: time-series z-score per symbol
+    
+    z = (x - mean) / std, clip to [-3, 3].
     """
+    if n_symbols < _MIN_SYMBOLS_CROSS_SECTIONAL:
+        logger.debug("  Fallback to time-series z-score (n_symbols=%d < min=%d)",
+                     n_symbols, _MIN_SYMBOLS_CROSS_SECTIONAL)
+        return _time_series_zscore(panel, winsorize)
+
     mean = panel.mean(axis=1)
     std = panel.std(axis=1).replace(0, np.nan)
     z = panel.sub(mean, axis=0).div(std, axis=0)
@@ -46,11 +75,19 @@ def _cross_sectional_zscore(
 
 def _cross_sectional_rank(
     panel: pd.DataFrame,
+    n_symbols: int = 0,
 ) -> pd.DataFrame:
     """
-    对 panel（date × symbol）的每个截面做百分位排名 [0, 1]。
+    Rank panel (date x symbol).
+    
+    - If n_symbols >= _MIN_SYMBOLS_CROSS_SECTIONAL: cross-sectional rank per date
+    - If n_symbols < _MIN_SYMBOLS_CROSS_SECTIONAL: time-series rank per symbol
     """
-    # rank axis=1 gives rank per row (date), then normalize
+    if n_symbols < _MIN_SYMBOLS_CROSS_SECTIONAL:
+        logger.debug("  Fallback to time-series rank (n_symbols=%d < min=%d)",
+                     n_symbols, _MIN_SYMBOLS_CROSS_SECTIONAL)
+        return _time_series_rank(panel)
+
     ranks = panel.rank(axis=1, pct=True)
     return ranks
 
@@ -112,16 +149,21 @@ def compute_dim_scores(
         z_factors: list[pd.DataFrame] = []
         valid_factor_names: list[str] = []
 
+        n_symbols = 0
+
         for fname, panel in factors_in_dim.items():
             # Skip if all NaN
             if panel.isna().all().all():
                 continue
 
+            if n_symbols == 0:
+                n_symbols = panel.shape[1]
+
             # Cross-sectional normalization
             if use_rank:
-                normed = _cross_sectional_rank(panel)
+                normed = _cross_sectional_rank(panel, n_symbols=n_symbols)
             else:
-                normed = _cross_sectional_zscore(panel, winsorize_pct)
+                normed = _cross_sectional_zscore(panel, winsorize_pct, n_symbols=n_symbols)
 
             # Invert if needed
             if fname in invert_set:

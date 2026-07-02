@@ -1,0 +1,13 @@
+# S1 PEAD — 盈余公告后漂移
+# 使用 SUE 因子做多高 SUE（正向意外）股票
+name: "PEAD_S1"
+universe: "ZZ800"
+factors: ["sue"]
+neutralize: ["log_market_cap", "sw_industry_l1"]
+combine: "equal-weight rank sum"
+rebalance: "monthly"
+portfolio: "Top 20 equal-weight (long only, no short)"
+cost: "protocol v1.0"
+benchmark: "中证800全收益"
+expected_window: "3-6 months (classical PEAD hold period)"
+pit_warning: "EPS report_date alignment (≈30d forward window)"

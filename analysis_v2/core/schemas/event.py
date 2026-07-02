@@ -157,6 +157,7 @@ REVENUE_COMPOSITION = CacheTable(
     name="revenue_composition",
     partition_by="report_date",
     ttl_hours=720,
+    custom_storage=True,
     schema={
         "symbol": "string",
         "report_date": "date",

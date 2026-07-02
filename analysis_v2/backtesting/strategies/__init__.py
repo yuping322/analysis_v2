@@ -12,6 +12,7 @@ from .templates import (
     MomentumStrategy,
     MultiFactorLayeredStrategy,
     RegimeAwareStrategy,
+    RegimeTimingStrategy,
     SignalTimingStrategy,
     TopKRankStrategy,
 )
@@ -24,6 +25,7 @@ strategy_registry.register(MeanReversionStrategy)
 strategy_registry.register(RegimeAwareStrategy)
 strategy_registry.register(MultiFactorLayeredStrategy)
 strategy_registry.register(TopKRankStrategy)
+strategy_registry.register(RegimeTimingStrategy)
 strategy_registry.register(SignalTimingStrategy)
 
 __all__ = [
@@ -36,6 +38,7 @@ __all__ = [
     "MultiFactorLayeredStrategy",
     "ProfileManager",
     "RegimeAwareStrategy",
+    "RegimeTimingStrategy",
     "SignalTimingStrategy",
     "StrategyMetadata",
     "StrategyRegistry",

@@ -1,0 +1,12 @@
+# S2 内部人增持
+# 使用 insider_net_ratio + insinder_buy_intensity 复合
+name: "INSIDER_S2"
+universe: "ZZ800"
+factors: ["insider_net_ratio", "insider_buy_intensity"]
+neutralize: ["log_market_cap", "sw_industry_l1"]
+combine: "equal-weight rank sum"
+rebalance: "monthly"
+portfolio: "Top 20 equal-weight (long only, no short)"
+cost: "protocol v1.0"
+benchmark: "中证800全收益"
+data_source: "insider_trade table"

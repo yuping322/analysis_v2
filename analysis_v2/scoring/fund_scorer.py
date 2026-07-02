@@ -10,8 +10,8 @@
   - 雪球业绩: achievement_xq (多周期收益/回撤/排名)
 
 用法:
-  uv run python -m analysis_v2.evaluation.fund_scorer --all
-  uv run python -m analysis_v2.evaluation.fund_scorer --category 主动股混基金
+  uv run python -m analysis_v2.scoring.fund_scorer --all
+  uv run python -m analysis_v2.scoring.fund_scorer --category 主动股混基金
 """
 
 from __future__ import annotations

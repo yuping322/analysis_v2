@@ -38,7 +38,7 @@ try:
         extract_yearly_data,
     )
 except ImportError:
-    from analysis_v2.evaluation.etf.achievement import (
+    from analysis_v2.scoring.etf.achievement import (
         load_cached as load_ach_cached,
         build_achievement_map,
         fetch_batch,

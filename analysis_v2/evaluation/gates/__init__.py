@@ -13,6 +13,7 @@
   - cross_asset     ← 跨资产验证
   - wq              ← WQ Brain 桥接
   - calibration     ← Local→Cloud 校准
+  - dsr             ← Deflated Sharpe Ratio 过拟合检验
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ from .cross_pool_gate import CrossPoolGate as _CPOOL
 from .cross_asset_gate import CrossAssetGate as _CASSET
 from .wq_gate import WQGate as _WQ
 from .calibration_gate import CalibrationGate as _CALIB
+from .dsr_gate import DSRGate as _DSR
 
 # 全部注册
 register_gate(_QGW)
@@ -42,6 +44,7 @@ register_gate(_CPOOL)
 register_gate(_CASSET)
 register_gate(_WQ)
 register_gate(_CALIB)
+register_gate(_DSR)
 
 __all__ = [
     "Gate",

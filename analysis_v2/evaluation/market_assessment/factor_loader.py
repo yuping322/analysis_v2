@@ -359,82 +359,80 @@ def _load_factor_panels(
 ) -> dict[str, pd.DataFrame]:
     """
     加载所有因子面板，返回 {factor_name: DataFrame(date × symbol)}。
-    复用 fast_batch_evaluator 的 Parquet 扫描逻辑。
+    
+    按日期目录合并各 factors_*.parquet，避免跨文件 concat 导致的 NaN 问题。
     """
     t0 = time.time()
-    files = _find_factor_files(cache_dir, start_date, end_date)
-    if not files:
-        logger.warning("No factor files found")
+    base = Path(cache_dir) / "factors"
+    if not base.exists():
+        logger.warning("Factor cache not found at %s", base)
         return {}
 
-    logger.info("Loading %d factor files...", len(files))
-    fdfs: list[pd.DataFrame] = []
-    for f in files:
-        try:
-            df = pd.read_parquet(f)
-            if len(df) == 0:
-                continue
-            fdfs.append(df)
-        except Exception as e:
-            logger.debug("Skipping %s: %s", f.name, e)
+    # Collect date directories
+    all_dirs = sorted(base.glob("*/20*/"))
+    if start_date and end_date:
+        s_dt = pd.to_datetime(start_date)
+        e_dt = pd.to_datetime(end_date)
+        filtered = []
+        for d in all_dirs:
+            try:
+                dt = pd.to_datetime(d.parent.name) if d.parent.name[:4].isdigit() else None
+                dt = pd.to_datetime(d.name.split("/")[-1])
+                if s_dt <= dt <= e_dt:
+                    filtered.append(d)
+            except:
+                pass
+        all_dirs = filtered
 
-    if not fdfs:
+    if not all_dirs:
+        logger.warning("No factor date dirs found")
+        return {}
+
+    logger.info("Loading %d date directories...", len(all_dirs))
+    
+    merged_dfs = []
+    for d in all_dirs:
+        date_str = d.name
+        parquets = sorted(d.glob("factors_*.parquet"))
+        if not parquets:
+            continue
+        try:
+            # Start with first file
+            merged = pd.read_parquet(parquets[0])
+            # Merge with remaining files on (date, symbol)
+            for fp in parquets[1:]:
+                df = pd.read_parquet(fp)
+                # Outer merge to keep all columns
+                merged = merged.merge(df, on=["date", "symbol"], how="outer")
+            merged_dfs.append(merged)
+        except Exception as e:
+            logger.debug("Skipping %s: %s", date_str, e)
+            continue
+
+    if not merged_dfs:
         logger.warning("No readable factor data loaded")
         return {}
 
-    raw = pd.concat(fdfs, ignore_index=True)
+    raw = pd.concat(merged_dfs, ignore_index=True)
     raw["symbol"] = raw["symbol"].str.lower()
-    if start_date and end_date:
-        raw["date"] = pd.to_datetime(raw["date"])
-        raw = raw[
-            (raw["date"] >= pd.to_datetime(start_date))
-            & (raw["date"] <= pd.to_datetime(end_date))
-        ]
-    # Aggregate by (date, symbol): coalesce values from all rows per group
-    # Each factor file contributes different columns; concat creates NaN
-    # for columns not present in that file. We need to take the first non-NaN
-    # value per column within each (date, symbol) group.
-    num_cols = [c for c in raw.columns if c not in ("date", "symbol")]
-    fdf = raw.groupby(["date", "symbol"], as_index=False).first()
-    # The above keeps first row per group, which may have NaN for some columns.
-    # Let's also use groupby with a coalesce approach when columns span files.
-    # Actually, we need to coalesce: for each column, take first non-NaN value.
-    # Using 'first' on a group where values are spread across rows won't help.
-    # Instead, sort so non-NaN comes first, then take first.
-    raw_sorted = raw.sort_values(["date", "symbol"])
-    fdf = raw_sorted.groupby(["date", "symbol"], as_index=False).first()
+    raw["date"] = pd.to_datetime(raw["date"])
+    raw = raw.sort_values(["date", "symbol"])
 
     logger.info(
         "Loaded %d rows, %d symbols, %d dates (%.1fs)",
-        len(fdf), fdf["symbol"].nunique(), fdf["date"].nunique(),
+        len(raw), raw["symbol"].nunique(), raw["date"].nunique(),
         time.time() - t0,
     )
 
-    # Exclude raw_* and industry columns (industries kept only for Sector dim)
-    exclude_cols = {c for c in fdf.columns if c.startswith("raw_")}
-    
-    industry_set = {
-        "agriculture_forestry_fishery", "mining", "chemical", "steel",
-        "nonferrous_metals", "electronics", "automobile", "household_appliances",
-        "food_beverage", "textile_apparel", "light_manufacturing",
-        "defense_industry", "electrical_equipment", "environmental_protection",
-        "healthcare", "leisure_services", "materials", "media",
-        "medical_biology", "non_bank_financial", "oil_petrochemical", "other",
-        "public_utilities", "real_estate", "retail_trade", "transportation",
-        "banking", "building_decoration", "building_materials", "communications",
-        "computer",
-    }
-
-    # Build panels for each factor column
+    # Build panels for each factor column (skip raw_*)
     panels: dict[str, pd.DataFrame] = {}
-    numeric_cols = [c for c in fdf.columns
-                    if c not in exclude_cols
-                    and c not in ("date", "symbol")
-                    and not c.startswith("raw_")]
+    factor_cols = [c for c in raw.columns 
+                   if c not in ("date", "symbol") 
+                   and not c.startswith("raw_")]
 
-    for col in numeric_cols:
+    for col in factor_cols:
         try:
-            panel = fdf.pivot_table(
+            panel = raw.pivot_table(
                 index="date", columns="symbol", values=col, aggfunc="first"
             )
             panel = panel.apply(pd.to_numeric, errors="coerce")
@@ -444,10 +442,8 @@ def _load_factor_panels(
         except Exception:
             continue
 
-    logger.info("Built %d factor panels", len(panels))
+    logger.info("Built %d factor panels (%.1fs)", len(panels), time.time() - t0)
     return panels
-
-
 def match_available_factors(
     panels: dict[str, pd.DataFrame],
     dim_config: dict[str, dict] | None = None,

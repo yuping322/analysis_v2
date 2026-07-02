@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from collections.abc import Callable
 
 import pandas as pd
 
+from analysis_v2.core.types import BacktestResult
 from .base import BaseStrategy
 
 
@@ -289,3 +291,57 @@ class SignalTimingStrategy(BaseStrategy):
         weights = pd.Series(0.0, index=signals.index)
         weights[selected.index] = 1.0 / len(selected)
         return weights
+
+
+class RegimeTimingStrategy(BaseStrategy):
+    """Market timing strategy using premium rate regimes on CSI 500.
+
+    Reads pre-computed premium+regime data cached by a data pipeline
+    and runs a regime-based market timing backtest:
+
+    - **High regime** → 100% invested in CSI 500
+    - **Mid regime** → 50% invested
+    - **Low regime** → 0% invested (cash)
+
+    Trading costs (commission 3bp + stamp tax 10bp on sell) are applied
+    on regime transitions.
+
+    Data source
+    -----------
+    The premium+regime parquet is created by running:
+      ``python data_cache/temp/research/.../experiment_final.py``
+
+    It is cached at ``data_cache/market_data/daily/premium/premium_regime.parquet``.
+    """
+
+    name = "RegimeTimingStrategy"
+    version = "1.0.0"
+    description = "Premium rate regime market timing on CSI 500"
+    tags = ["market-timing", "regime", "sentiment-cycle"]
+
+    def __init__(self, cache_path: str | None = None):
+        self.cache_path = cache_path
+        self._config: dict = {}
+
+    def on_init(self, config: dict) -> None:
+        self._config = config
+        if not self.cache_path:
+            base = Path(__file__).resolve().parent.parent.parent.parent
+            self.cache_path = str(
+                base / "data_cache/market_data/daily/premium/premium_regime.parquet"
+            )
+
+    def run(self) -> dict | BacktestResult:
+        from analysis_v2.backtesting.regime_timing import run_regime_backtest
+
+        start = self._config.get("start", None)
+        end = self._config.get("end", None)
+        result = run_regime_backtest(
+            self.cache_path, start_date=start, end_date=end
+        )
+        if result is None:
+            return {
+                "error": "No premium regime data available. "
+                "Run experiment_final.py to generate cached data."
+            }
+        return result

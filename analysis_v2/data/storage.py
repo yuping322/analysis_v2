@@ -1257,12 +1257,11 @@ class StorageDataSource(AbstractDataSource):
             where["report_date"] = report_date
         try:
             df = self._manager.read("revenue_composition", where=where)
-            if df.empty:
-                return df
-            return self._norm_rev_comp(df)
         except Exception:
-            pass
-        return pd.DataFrame()
+            df = pd.DataFrame()
+        if df.empty:
+            return df
+        return self._norm_rev_comp(df)
 
     @staticmethod
     def _norm_rev_comp(df: pd.DataFrame) -> pd.DataFrame:

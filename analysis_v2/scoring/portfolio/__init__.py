@@ -1,7 +1,7 @@
 """四维度组合评估模块
 
 使用:
-    from analysis_v2.evaluation.portfolio import (
+    from analysis_v2.scoring.portfolio import (
         DEFENSE, ALPHA, SIZE, THEME,
         build_dimension_panel, evaluate_dimension, render_report,
     )
