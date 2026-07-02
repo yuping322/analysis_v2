@@ -12,12 +12,11 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy import stats
 
 logger = logging.getLogger("factor_pool")
 
 
-from analysis_v2.core.ic_core import cross_sectional_ic
+from analysis_v2.core import ic_core
 def load_raw_data(cache_dir, start, end):
     t0 = time.time()
     base = Path(cache_dir) / "market_data" / "daily"
@@ -415,17 +414,17 @@ def fast_ic_eval(panels, rets, min_dates=20, min_stocks=50):
             ], index=f_daily.index[win - 1:])
             rank_ic = rank_ic.dropna()
         else:
-            rank_ic = cross_sectional_ic(f, r, method="rank", min_stocks=10).dropna()
+            rank_ic = ic_core.cross_sectional_ic(f, r, method="rank", min_stocks=10).dropna()
 
         if len(rank_ic) < min_dates:
             continue
 
-        ic_mean = float(rank_ic.mean())
-        ic_std = float(rank_ic.std(ddof=1))
-        ic_ir = ic_mean / ic_std if ic_std > 1e-10 else 0.0
-        ic_pos = float((rank_ic > 0).mean())
-        _, ic_pval = stats.ttest_1samp(rank_ic, 0)
-        ic_decay = float(rank_ic.autocorr()) if len(rank_ic) > 5 else 0.0
+        ic_mean = ic_core.ic_mean(rank_ic)
+        ic_std = ic_core.ic_std(rank_ic)
+        ic_ir = ic_core.ic_ir(rank_ic)
+        ic_pos = ic_core.ic_positive_ratio(rank_ic)
+        ic_pval = ic_core.ic_significance(rank_ic)
+        ic_decay = ic_core.ic_decay(rank_ic)
 
         try:
             q = f.rank(axis=1, pct=True)
@@ -622,7 +621,7 @@ def run_factor_pool(
     os.makedirs(out_dir, exist_ok=True)
 
     logger.info("Loading raw data...")
-    c, o, h, l, v, a, rets, pe, mc = load_raw_data(cache_dir, start_date, end_date)
+    c, o, h, l, v, a, rets, _, pe, mc = load_raw_data(cache_dir, start_date, end_date)
 
     logger.info("Building factors...")
     panels = make_factors(c, o, h, l, v, a, pe, mc)

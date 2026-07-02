@@ -124,12 +124,13 @@ def add_defense_quality(panels: dict, c: pd.DataFrame, o: pd.DataFrame,
                         rets: pd.DataFrame) -> dict:
     """补充防御底仓 — 质量 + 估值 + 分红因子"""
     _N = "defense"
+    _rets_clean = c.pct_change()  # concurrent returns (no look-ahead) for factor construction
     log_ret = np.log(c / c.shift(1))
 
     # ── 1. 盈利质量因子 ──
     # ROA proxy: profit margin × turnover = (return_vol) / (price_level)
     # 用 volatility-adjusted return 作为质量代理
-    vol_60 = rets.rolling(60, min_periods=20).std()
+    vol_60 = _rets_clean.rolling(60, min_periods=20).std()
     panels[f"{_N}_quality_raw"] = (
         log_ret.rolling(60, min_periods=20).mean() /
         vol_60.replace(0, np.nan)
@@ -144,7 +145,7 @@ def add_defense_quality(panels: dict, c: pd.DataFrame, o: pd.DataFrame,
     )
 
     # Profitability: 过去20天正收益占比
-    pos_ratio = rets.rolling(20).apply(
+    pos_ratio = _rets_clean.rolling(20).apply(
         lambda x: (x > 0).mean() if len(x) == 20 else np.nan, raw=True)
     panels[f"{_N}_profitability"] = (pos_ratio - 0.5)  # centered
 
@@ -698,6 +699,7 @@ def add_liquidity_factors(panels: dict,
                            turnover_ratio: pd.DataFrame | None = None,
                            total_shares: pd.DataFrame | None = None) -> dict:
     """流动性因子 — 换手率 + Amihud 非流动性 + 成交额波动"""
+    _rets_clean = c.pct_change()  # concurrent (no look-ahead) for factor construction
     _N = "liquidity"
     n_added = 0
 
@@ -719,9 +721,9 @@ def add_liquidity_factors(panels: dict,
         panels[f"{_N}_turnover_price_corr"] = corr
         n_added += 1
 
-    # B. Amihud 非流动性（|ret| / amount）— 越小越容易成交
+    # B. Amihud 非流动性（|ret| / amount）— 越小越容易成交（使用 concurrent rets）
     if a is not None and not a.empty and rets is not None and not rets.empty:
-        amihud = (rets.abs() / a.replace(0, np.nan))
+        amihud = (_rets_clean.abs() / a.replace(0, np.nan))
         panels[f"{_N}_amihud"] = amihud
         n_added += 1
         # Amihud 滚动均值（更稳健）
@@ -1526,7 +1528,7 @@ def evaluate_new_factors(
 
     # ── Step 1: Load raw data ──
     logger.info("[1/4] Loading raw market + valuation data...")
-    c, o, h, l, v, a_amt, rets, pe, mc = load_raw_data(
+    c, o, h, l, v, a_amt, rets, _, pe, mc = load_raw_data(
         cache_dir, load_start, end_date)
 
     # Drop known bad/corrupted dates from raw data

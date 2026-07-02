@@ -20,6 +20,8 @@ from .result import FactorResult
 
 
 class FactorAPI:
+    def __init__(self, data_source=None):
+        pass
     """
     因子统一对外输出层
 

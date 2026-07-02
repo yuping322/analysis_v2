@@ -45,8 +45,10 @@ def validate() -> dict:
             nt = len(s)
             nfdr = 0
             if nt > 0 and s["p"].notna().any():
-                _, q, _, _ = multipletests(s["p"].fillna(1.0), method="fdr_bh")
-                nfdr = int((q < 0.05).sum())
+                pvals = s["p"].dropna().values
+                if len(pvals) > 0:
+                    _, q, _, _ = multipletests(pvals, method="fdr_bh")
+                    nfdr = int((q < 0.05).sum())
             v = "✅ 有效(FDR)" if nfdr >= 1 else ("⚠️ 弱(Nom)" if nf >= 1 else "❌ 无效")
             best = ""
             if len(s) and s["t"].notna().any():
@@ -67,6 +69,8 @@ def validate() -> dict:
     alpha = pd.read_csv(alpha_file, parse_dates=["date"], nrows=0)
     logger.info("  merged_daily_alpha.csv: %d dims available", len(alpha.columns) - 1)
 
+    if not result:
+        logger.warning("  blind_spot: empty result (input data may not exist)")
     return result
 
 

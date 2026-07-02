@@ -73,14 +73,33 @@ def main() -> int:
     from analysis_v2.cli_commands.research import _cmd_strategy_a
     ret = _cmd_strategy_a(ns)
     
-    # Save to CSV if requested
+    # Save to CSV if requested — re-invoke with JSON to get structured output
     if args.output and ret == 0:
         out_path = Path(args.output)
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        # The CLI handler printed the picks; for saving we re-extract from CLI output
-        # Better: write in the handler. For now it prints to stdout, which is fine.
-        # We can add CSV saving in a future iteration.
-        pass
+        ns_json = Namespace(
+            action="picks", date=date_str, start="2026-01-01", end=date_str,
+            top_k=args.top_k, rebalance="weekly", direction="long", json=True,
+        )
+        import io, json
+        old_stdout = sys.stdout
+        sys.stdout = io.StringIO()
+        _cmd_strategy_a(ns_json)
+        stdout_str = sys.stdout.getvalue()
+        sys.stdout = old_stdout
+        try:
+            data = json.loads(stdout_str.strip())
+            import csv
+            with open(out_path, "w", newline="") as f:
+                w = csv.writer(f)
+                w.writerow(["rank", "symbol", "score"])
+                for pick in data.get("picks", []):
+                    w.writerow([pick["rank"], pick["symbol"], pick["score"]])
+            print(f"[DailyPicks] Saved to {out_path}")
+        except Exception:
+            # Fallback: save raw output
+            with open(out_path.with_suffix(".txt"), "w") as f:
+                f.write(stdout_str)
     
     return ret
 

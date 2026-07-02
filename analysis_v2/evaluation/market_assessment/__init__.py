@@ -18,6 +18,45 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).parent.parent.parent.parent
 
+
+# ── 数据发现 ──
+# 统一数据发现：子模块不再各自 guess 路径
+_INPUT_PATTERNS: dict[str, str] = {
+    "alpha": "merged_daily_alpha.csv",
+    "dim_alpha": "dim_daily_alpha.csv",
+    "dim_scores": "dim_daily_scores.csv",
+    "summary": "market_analysis_summary.csv",
+    "state_vars": "state_variables_v1.csv",
+    "state_panel": "state_panel.parquet",
+    "state_preds": "state_v0_predictions.csv",
+}
+
+
+def discover_inputs(input_dir: Path | None = None) -> dict[str, Path]:
+    """扫描 INPUT_DIR 返回可用数据文件映射。
+    
+    子模块调用此函数，不各自硬编码路径。
+    """
+    d = input_dir or INPUT_DIR
+    found: dict[str, Path] = {}
+    for key, pattern in _INPUT_PATTERNS.items():
+        p = d / pattern
+        if p.exists():
+            found[key] = p
+    return found
+
+
+def verify_run_output(out_dir: Path) -> dict:
+    """验证运行输出目录中是否有预期的产出文件。返回检查结果。"""
+    expected = [
+        "significance_summary.csv",
+    ]
+    results = {}
+    for fname in expected:
+        p = out_dir / fname
+        results[fname] = {"exists": p.exists(), "size_kb": round(p.stat().st_size / 1024, 1) if p.exists() else 0}
+    return results
+
 # ── 13 维全量 (含 Analyst 但标记不可用) ──
 DIMENSION_13: list[str] = ["Defense", "Alpha", "SMB", "Theme", "Activity", "Oscillator",
                            "Growth", "Leverage", "Accounting", "Liquidity",
@@ -75,4 +114,5 @@ __all__ = [
     "DIMENSION_DEPRECATED_REASONS",
     "INPUT_DIR", "STABLE_EVALUATION_DIR",
     "create_output_dir", "get_latest_output_dir",
+    "discover_inputs", "verify_run_output",
 ]

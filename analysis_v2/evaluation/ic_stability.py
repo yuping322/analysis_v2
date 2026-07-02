@@ -15,6 +15,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from analysis_v2.core import ic_core
 
 from analysis_v2.mining.factor_panel import build_factor_panel as bfp
 

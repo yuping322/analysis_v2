@@ -72,6 +72,8 @@ def audit() -> dict:
                 logger.info("  %-45s  IC=%+.2f%%  t=%+.2f", r["因子"], r.get("IC均值", 0), r["t统计量"])
             result["top_ic"] = top_ic[["因子", "IC均值", "t统计量"]].head(10).to_dict(orient="records") if len(top_ic) else []
 
+    if not result:
+        logger.warning("  factor_audit: empty result (input data may not exist)")
     return result
 
 

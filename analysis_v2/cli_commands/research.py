@@ -3199,7 +3199,7 @@ def _cmd_strategy_a(args: argparse.Namespace) -> int:
     # Step 1: Load raw data
     print("  Loading market data...", end=" ", flush=True)
     t0 = time.time()
-    c, o, h, l, v, a_amt, rets, pe, mc = load_raw_data("data_cache", warmup_start, end_date)
+    c, o, h, l, v, a_amt, rets, _, pe, mc = load_raw_data("data_cache", warmup_start, end_date)
     c, o, h, l, v, a_amt, rets, pe, mc = drop_bad_dates(KNOWN_BAD_DATES, c, o, h, l, v, a_amt, rets, pe, mc)
     print(f"{c.shape}, {time.time()-t0:.0f}s")
     
@@ -3237,9 +3237,15 @@ def _cmd_strategy_a(args: argparse.Namespace) -> int:
     if new_dv is not None and not new_dv.empty:
         dv_ttm = new_dv.reindex(index=rets.index, columns=rets.columns)
         dv_ratio = dv_ttm
-    for p in [pb, ps, pcf, dv_ratio, dv_ttm, turnover_ratio]:
-        if isinstance(p, pd.DataFrame) and not p.empty:
-            p = p.reindex(index=rets.index, columns=rets.columns).ffill()
+    for _var, _name in [(pb, 'pb'), (ps, 'ps'), (pcf, 'pcf'), (dv_ratio, 'dv_ratio'), (dv_ttm, 'dv_ttm'), (turnover_ratio, 'turnover_ratio')]:
+        if isinstance(_var, pd.DataFrame) and not _var.empty:
+            _var = _var.reindex(index=rets.index, columns=rets.columns).ffill()
+            if _name == 'pb': pb = _var
+            elif _name == 'ps': ps = _var
+            elif _name == 'pcf': pcf = _var
+            elif _name == 'dv_ratio': dv_ratio = _var
+            elif _name == 'dv_ttm': dv_ttm = _var
+            elif _name == 'turnover_ratio': turnover_ratio = _var
     
     # Step 3: Build factor panels
     print("  Building factor panels...", end=" ", flush=True)

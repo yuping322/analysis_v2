@@ -5,7 +5,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from scipy import stats
+from analysis_v2.core import ic_core
 
 
 @dataclass
@@ -65,8 +65,8 @@ def compute_neutralized_ic(
             failure_reasons=["IC computation failed"],
         )
 
-    raw_ic_mean = float(raw_ic.mean())
-    neutral_ic_mean = float(neutral_ic.mean())
+    raw_ic_mean = ic_core.ic_mean(raw_ic)
+    neutral_ic_mean = ic_core.ic_mean(neutral_ic)
     raw_ic_std = float(raw_ic.std()) if len(raw_ic) > 1 else 1.0
     neutral_ic_std = float(neutral_ic.std()) if len(neutral_ic) > 1 else 1.0
     raw_ic_ir = raw_ic_mean / raw_ic_std if raw_ic_std > 1e-12 else 0.0

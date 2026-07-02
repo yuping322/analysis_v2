@@ -36,9 +36,16 @@ FULL_13 = CORE_4 + [
 
 
 def _load_data() -> pd.DataFrame:
-    df4 = pd.read_csv(F4)
-    df8 = pd.read_csv(F8)
-    merged = pd.concat([df4, df8]).drop_duplicates(subset=["date"]).sort_values("date").reset_index(drop=True)
+    dfs = []
+    for path, name in [(F4, "20d"), (F8, "8w")]:
+        if path.exists():
+            dfs.append(pd.read_csv(path))
+        else:
+            logger.warning("  %s not found: %s", name, path)
+    if not dfs:
+        logger.error("  No input files found for framework validation")
+        return pd.DataFrame()
+    merged = pd.concat(dfs).drop_duplicates(subset=["date"]).sort_values("date").reset_index(drop=True)
     logger.info("merged: %d days (%s → %s)", len(merged), merged["date"].iloc[0], merged["date"].iloc[-1])
     return merged
 

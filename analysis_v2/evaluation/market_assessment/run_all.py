@@ -13,7 +13,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import create_output_dir
+from . import create_output_dir, verify_run_output
 
 logging.basicConfig(
     level=logging.INFO,
@@ -90,6 +90,12 @@ def run(out_dir: Path | None = None) -> dict:
     logger.info("Market Assessment Complete. %.1f seconds", elapsed)
     logger.info("Output: %s", out_dir)
     logger.info("%s", "=" * 70)
+
+    # ── 运行后自检 ──
+    results["_output_check"] = verify_run_output(out_dir)
+    n_created = sum(1 for v in results["_output_check"].values() if v["exists"])
+    total = len(results["_output_check"])
+    logger.info("Output files: %d/%d created", n_created, total)
 
     return results
 

@@ -54,7 +54,7 @@ def status() -> dict:
 
     # 3. Analyst daily alpha in merged
     merged_file = INPUT_DIR / "merged_daily_alpha.csv"
-    if merged_file.exists():
+    if merged_file.exists() and merged_file.stat().st_size > 80:
         merged = pd.read_csv(merged_file, parse_dates=["date"])
         analyst = merged["Analyst"].dropna()
         logger.info("Analyst 维度: %d 天有效 (%.1f%% 覆盖率), 均值 %+.2fbp",
@@ -63,6 +63,9 @@ def status() -> dict:
         result["analyst_coverage_pct"] = len(analyst) / len(merged) * 100
         result["analyst_mean"] = analyst.mean() * 10000
 
+    if not result:
+        logger.warning("  No analyst data available")
+        result["error"] = "all data missing"
     return result
 
 

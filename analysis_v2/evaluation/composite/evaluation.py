@@ -11,7 +11,7 @@ Provides:
 - run_enumeration: parallel composite factor enumeration
 - build_composite: weighted composite panel construction
 - load_panels: load factor panels from cache
-from analysis_v2.core.ic_core import cross_sectional_ic
+from analysis_v2.core import ic_core
 
 - run_composite_research: end-to-end composite factor research workflow
 """
@@ -28,7 +28,6 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from scipy import stats
 
 logger = logging.getLogger(__name__)
 
@@ -75,12 +74,12 @@ def fast_ic_eval_single(
     if len(rank_ic) < min_dates:
         return None
 
-    ic_mean = float(rank_ic.mean())
-    ic_std = float(rank_ic.std(ddof=1))
-    ic_ir = ic_mean / ic_std if ic_std > 1e-10 else 0.0
-    ic_pos = float((rank_ic > 0).mean())
-    ic_sig = float(stats.ttest_1samp(rank_ic, 0)[1])
-    ic_decay = float(rank_ic.autocorr()) if len(rank_ic) > 5 else 0.0
+    ic_mean = ic_core.ic_mean(rank_ic)
+    ic_std = ic_core.ic_std(rank_ic)
+    ic_ir = ic_core.ic_ir(rank_ic)
+    ic_pos = ic_core.ic_positive_ratio(rank_ic)
+    ic_sig = ic_core.ic_significance(rank_ic)
+    ic_decay = ic_core.ic_decay(rank_ic)
 
     try:
         q = f.rank(axis=1, pct=True)

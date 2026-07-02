@@ -7,9 +7,8 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from scipy import stats as sp_stats
 
-from analysis_v2.core.ic_core import cross_sectional_ic, ic_decay, ic_half_life
+from analysis_v2.core import ic_core
 from analysis_v2.data._error import API_EXCEPTIONS
 
 logger = logging.getLogger(__name__)
@@ -112,24 +111,24 @@ def _evaluate_single(
     returns = returns.dropna(how="all")
 
     # ── IC analysis ──
-    rank_ic = cross_sectional_ic(fp_aligned, returns)
+    rank_ic = ic_core.cross_sectional_ic(fp_aligned, returns)
     valid_ic = rank_ic.dropna()
     if len(valid_ic) < 5:
         return None
 
-    ic_mean_val = float(valid_ic.mean())
-    ic_std_val = float(valid_ic.std())
-    ic_ir_val = ic_mean_val / ic_std_val if ic_std_val > 0 else 0.0
-    ic_pos_ratio = float((valid_ic > 0).mean())
-    ic_decay_val = float(ic_decay(valid_ic))
-    ic_half_life_val = float(ic_half_life(valid_ic))
-    _t_stat, p_val = sp_stats.ttest_1samp(valid_ic, 0)
+    ic_mean_val = ic_core.ic_mean(valid_ic)
+    ic_std_val = ic_core.ic_std(valid_ic)
+    ic_ir_val = ic_core.ic_ir(valid_ic)
+    ic_pos_ratio = ic_core.ic_positive_ratio(valid_ic)
+    ic_decay_val = ic_core.ic_decay(valid_ic)
+    ic_half_life_val = ic_core.ic_half_life(valid_ic)
+    p_val = ic_core.ic_significance(valid_ic)
 
     # ── IC decay multi-lag ──
     ic_decay_lags: dict[int, float] = {}
     for lag in [1, 5, 10, 20]:
         lag_returns = cp_aligned.pct_change(fill_method=None).shift(-lag)
-        lag_ic = cross_sectional_ic(fp_aligned, lag_returns)
+        lag_ic = ic_core.cross_sectional_ic(fp_aligned, lag_returns)
         valid_lag = lag_ic.dropna()
         ic_decay_lags[lag] = float(valid_lag.mean()) if len(valid_lag) >= 5 else 0.0
 

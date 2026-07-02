@@ -16,14 +16,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from ..core.ic_core import (
-    align_datetime_index,
-    cross_sectional_ic,
-    ic_confidence_interval,
-    ic_decay,
-    ic_half_life,
-    ic_newey_west_tstat,
-)
+from ..core import ic_core
 from .types import (
     CapacityResult,
     GroupReturnResult,
@@ -259,7 +252,7 @@ class QualityGate:
         returns_by_period: dict[int, pd.DataFrame] | None = None,
     ) -> ICResult:
         """多维度IC分析（支持多周期）"""
-        fp_index, rp_index = align_datetime_index(
+        fp_index, rp_index = ic_core.align_datetime_index(
             factor_panel.index, primary_returns.index
         )
         common_dates = fp_index.intersection(rp_index)
@@ -268,30 +261,32 @@ class QualityGate:
         if len(common_dates) < self.config["min_periods"]:
             return ICResult(0, 0, 0, 0, 1.0, pd.Series(), 0)
 
-        rank_ic_series = cross_sectional_ic(factor_panel, primary_returns)
+        rank_ic_series = ic_core.cross_sectional_ic(factor_panel, primary_returns)
         valid_ic = rank_ic_series.dropna()
 
         if len(valid_ic) == 0:
             return ICResult(0, 0, 0, 0, 1.0, pd.Series(), 0)
 
-        ic_mean = valid_ic.mean()
-        ic_std = valid_ic.std()
-        ic_ir = ic_mean / ic_std if ic_std > 0 else 0
-        ic_positive_ratio = (valid_ic > 0).mean()
-        t_stat, ic_significance = stats.ttest_1samp(valid_ic, 0)
+        ic_mean = ic_core.ic_mean(valid_ic)
+        ic_std = ic_core.ic_std(valid_ic)
+        ic_ir = ic_core.ic_ir(valid_ic)
+        ic_positive_ratio = ic_core.ic_positive_ratio(valid_ic)
+        ic_significance = ic_core.ic_significance(valid_ic)
+        n_valid = len(valid_ic)
+        t_stat = ic_mean / (ic_std / max(np.sqrt(n_valid), 1e-15)) if ic_std > 0 and n_valid > 0 else 0.0
 
-        ic_decay_val = ic_decay(valid_ic)
-        hl = ic_half_life(valid_ic)
+        ic_decay_val = ic_core.ic_decay(valid_ic)
+        hl = ic_core.ic_half_life(valid_ic)
 
-        ci_lower, ci_upper = ic_confidence_interval(valid_ic)
-        nw_t_stat, nw_p_value = ic_newey_west_tstat(valid_ic)
+        ci_lower, ci_upper = ic_core.ic_confidence_interval(valid_ic)
+        nw_t_stat, nw_p_value = ic_core.ic_newey_west_tstat(valid_ic)
 
         ic_by_period = {self.config["periods"][0]: ic_mean}
         monthly_ic = None
         if returns_by_period is not None and isinstance(returns_by_period, dict):
             ic_by_period = {}
             for period, rp in returns_by_period.items():
-                ic_series = cross_sectional_ic(factor_panel, rp)
+                ic_series = ic_core.cross_sectional_ic(factor_panel, rp)
                 v = ic_series.dropna()
                 if len(v) >= self.config["min_periods"]:
                     ic_by_period[period] = float(v.mean())
@@ -329,7 +324,7 @@ class QualityGate:
         self, factor_panel: pd.DataFrame, returns_panel: pd.DataFrame
     ) -> GroupReturnResult:
         """分组收益分析（含 Q1-Q5、单调性、多空累积，向量化实现）"""
-        fp_index, rp_index = align_datetime_index(
+        fp_index, rp_index = ic_core.align_datetime_index(
             factor_panel.index, returns_panel.index
         )
         common_dates = fp_index.intersection(rp_index)
