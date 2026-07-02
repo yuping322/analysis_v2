@@ -477,6 +477,36 @@ def _load_factor_panels(
         for key in list(panels.keys()):
             panels[key] = panels[key][~panels[key].index.isin(pd.to_datetime(clone_dates))]
         logger.info("After clone removal: %d dates remaining", len(panels[next(iter(panels))]) if panels else 0)
+    # ── Data quality tracking ──
+    _DATA_QUALITY_CACHE.clear()
+    _DATA_QUALITY_CACHE["n_total_dates"] = len(panels[next(iter(panels))]) if panels else 0
+    _DATA_QUALITY_CACHE["n_total_factors"] = len(panels)
+    _DATA_QUALITY_CACHE["n_symbols_cross_section"] = len(panels[next(iter(panels))].columns) if panels else 0
+    
+    # NaN ratios for key factors used in 4D evaluation
+    _dq_factors = [
+        "size", "natural_log_of_market_cap", "non_linear_size", "cube_of_size", "non_linear_size_cs",
+        "momentum", "price_1m", "price_3m", "vpin_20",
+        "volatility_20", "volatility_60", "volatility_120", "downside_risk", "beta_raw_extra",
+        "dividend_yield_ratio", "dividend_consistency_3y",
+        "ar", "br", "psy", "vr", "cmf_20", "force_index", "obv_slope", "money_flow_20",
+        "ACCRUAL", "retained_earnings", "pb_ratio", "pe_ratio",
+        "close_max_div_min_1m", "max_drawdown_20", "var_95_20",
+    ]
+    nan_ratios = {}
+    for f in _dq_factors:
+        if f in panels:
+            valid = panels[f].notna().mean().mean()
+            nan_ratios[f] = float(1.0 - valid)
+    _DATA_QUALITY_CACHE["nan_ratios"] = nan_ratios
+    
+    # Number of factors with NaN > 50%
+    high_nan = [k for k, v in nan_ratios.items() if v > 0.5]
+    _DATA_QUALITY_CACHE["high_nan_factors"] = high_nan
+    if high_nan:
+        logger.warning("Data quality: %d/%d key factors have >50%% NaN: %s",
+                       len(high_nan), len(nan_ratios), high_nan[:10])
+
     return panels
 
 
@@ -752,6 +782,13 @@ def summarize_availability(
     return summary
 
 
+
+def get_data_quality_report() -> dict:
+    """返回最近一次因子加载的数据质量报告。"""
+    return dict(_DATA_QUALITY_CACHE)
+
+
+
 if __name__ == "__main__":
     import sys
     logging.basicConfig(
@@ -786,6 +823,7 @@ if __name__ == "__main__":
 
 # ── Module-level cache to avoid double-loading ──
 _FACTOR_PANELS_CACHE: dict[str, dict[str, pd.DataFrame]] = {}
+_DATA_QUALITY_CACHE: dict[str, any] = {}
 
 
 def _clear_cache() -> None:

@@ -34,17 +34,14 @@ from analysis_v2.evaluation.data_validation import (
     print_validation_report,
     validate_factor_data,
 )
-from analysis_v2.evaluation.fdr import FDRController
-from analysis_v2.evaluation.overfitting import OverfittingDetector
-from analysis_v2.evaluation.quality_gate import QualityGate
-from analysis_v2.evaluation.scoring import FactorScorer
+from analysis_v2.evaluation.unified import UnifiedEvaluator
 from analysis_v2.evaluation.trace import TraceResult, trace_snapshot
 from analysis_v2.evaluation.unified_types import (
     EvaluationResult,
-    FDRResult,
     FactorScore,
-    OverfittingResult,
+    FactorSpec,
     QualityGateResult,
+    UnifiedConfig,
 )
 
 if TYPE_CHECKING:
@@ -243,17 +240,8 @@ class FactorReport:
             except Exception as e:
                 warnings.warn(f"Trace phase failed: {e}", stacklevel=2)
 
-        # Score
-        score = None
-        if evaluation and evaluation.quality_gate:
-            try:
-                scorer = FactorScorer()
-                score = scorer.score(
-                    qg_result=evaluation.quality_gate,
-                    factor_name=self.factor_name,
-                )
-            except Exception:  # noqa: S110
-                pass
+        # Score (already computed by UnifiedEvaluator in _eval_phase)
+        score = evaluation.score if evaluation else None
 
         self._result = FactorReportResult(
             factor_name=self.factor_name,

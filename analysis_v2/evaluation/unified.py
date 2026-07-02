@@ -69,7 +69,11 @@ class UnifiedEvaluator:
             self._gates = gates
         else:
             from analysis_v2.evaluation.gates import GateRegistry
-            self._gates = GateRegistry.instantiate_all()
+            # Forward quality_gate_cfg to GateRegistry so QualityGateWrapper receives config
+            gate_config = {}
+            if self.config.quality_gate_cfg:
+                gate_config["quality_gate"] = self.config.quality_gate_cfg
+            self._gates = GateRegistry.instantiate_all(gate_config)
 
         # 按 enabled_gates 过滤
         if self.config.enabled_gates is not None and len(self.config.enabled_gates) > 0:
