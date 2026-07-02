@@ -2,13 +2,11 @@
 盲点验证 (blind_spot.py)
 
 复用: scripts/validate_blind_spots.py 中的验证逻辑。
+从 INPUT_DIR (= data_cache/temp/evaluation/market_analysis/) 读取已有的盲点验证结果。
 
 使用方法:
     from analysis_v2.evaluation.market_assessment.blind_spot import validate
     result = validate()
-
-迁移来源:
-    scripts/validate_blind_spots.py (353 行)
 """
 from __future__ import annotations
 
@@ -22,13 +20,11 @@ from statsmodels.stats.multitest import multipletests
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
 
-from . import DIMENSION_8, DIMENSION_13
+from . import DIMENSION_8, DIMENSION_13, INPUT_DIR
 
 logger = logging.getLogger(__name__)
 
-PROJECT_ROOT = Path(__file__).parent.parent.parent.parent
-BLIND_DIR = PROJECT_ROOT / "data_cache" / "temp" / "evaluation" / "market_analysis" / "blind_spot_validation"
-ALPHA_FILE = PROJECT_ROOT / "data_cache" / "temp" / "evaluation" / "market_analysis" / "merged_daily_alpha.csv"
+BLIND_DIR = INPUT_DIR / "blind_spot_validation"
 
 
 def validate() -> dict:
@@ -67,7 +63,8 @@ def validate() -> dict:
 
     # Market regime distribution check
     logger.info("\n市场状态分布 (regime):")
-    alpha = pd.read_csv(ALPHA_FILE, parse_dates=["date"], nrows=0)
+    alpha_file = INPUT_DIR / "merged_daily_alpha.csv"
+    alpha = pd.read_csv(alpha_file, parse_dates=["date"], nrows=0)
     logger.info("  merged_daily_alpha.csv: %d dims available", len(alpha.columns) - 1)
 
     return result

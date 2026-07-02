@@ -2,14 +2,11 @@
 因子审计 (factor_audit.py)
 
 复用: scripts/factor_dimension_audit.py 中的因子盘点/冗余/IC 逻辑。
+从 INPUT_DIR (= data_cache/temp/evaluation/market_analysis/) 读取已有的审计结果。
 
 使用方法:
     from analysis_v2.evaluation.market_assessment.factor_audit import audit
     result = audit()
-
-迁移来源:
-    scripts/factor_dimension_audit.py (593 行, 完整审计)
-    data_cache/temp/evaluation/market_analysis/factor_audit/factor_audit_report.md
 """
 from __future__ import annotations
 
@@ -18,12 +15,11 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import DIMENSION_8, DIMENSION_13
+from . import DIMENSION_8, DIMENSION_13, INPUT_DIR
 
 logger = logging.getLogger(__name__)
 
-PROJECT_ROOT = Path(__file__).parent.parent.parent.parent
-AUDIT_DIR = PROJECT_ROOT / "data_cache" / "temp" / "evaluation" / "market_analysis" / "factor_audit"
+AUDIT_DIR = INPUT_DIR / "factor_audit"
 
 
 def audit() -> dict:

@@ -269,7 +269,7 @@ class EvaluationEngine:
             factor_names, start_date=start, end_date=end
         )
 
-        evaluator = Evaluator(config=self.config.get_evaluator_config())
+        qg = QualityGate({"periods": list(self.config.evaluation.periods)})
 
         rows = []
         for fname in tqdm(factor_names, desc="Evaluating", unit="factor"):
@@ -289,7 +289,7 @@ class EvaluationEngine:
 
             try:
                 rp = build_returns_panel(cp_a, periods=[1])
-                qg = evaluator._quality_gate.validate_factor(
+                qg_result = qg.validate_factor(
                     fp_a,
                     rp,
                     factor_name=fname,
@@ -297,11 +297,11 @@ class EvaluationEngine:
                 rows.append(
                     {
                         "factor": fname,
-                        "ic_mean": qg.ic_analysis.ic_mean,
-                        "ic_ir": qg.ic_analysis.ic_ir,
-                        "spread_ret": qg.group_analysis.spread_return,
-                        "ann_spread": qg.group_analysis.annualized_spread,
-                        "monotonicity": qg.group_analysis.monotonicity,
+                        "ic_mean": qg_result.ic_analysis.ic_mean,
+                        "ic_ir": qg_result.ic_analysis.ic_ir,
+                        "spread_ret": qg_result.group_analysis.spread_return,
+                        "ann_spread": qg_result.group_analysis.annualized_spread,
+                        "monotonicity": qg_result.group_analysis.monotonicity,
                         "n_dates": len(fp_a),
                     }
                 )

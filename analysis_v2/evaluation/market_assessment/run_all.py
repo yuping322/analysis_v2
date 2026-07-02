@@ -3,6 +3,8 @@
 
 使用方法:
     python3 -c "from analysis_v2.evaluation.market_assessment.run_all import run; run()"
+
+输出目录: data_cache/evaluation/market_analysis/YYYYMMDD_RANDOM6/
 """
 from __future__ import annotations
 
@@ -11,6 +13,8 @@ import sys
 import time
 from pathlib import Path
 
+from . import create_output_dir
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
@@ -18,25 +22,30 @@ logging.basicConfig(
 )
 logger = logging.getLogger("market_assessment")
 
-PROJECT_ROOT = Path(__file__).parent.parent.parent.parent
-sys.path.insert(0, str(PROJECT_ROOT))
 
+def run(out_dir: Path | None = None) -> dict:
+    """Run all market assessment modules.
 
-def run() -> dict:
-    """Run all market assessment modules."""
+    Args:
+        out_dir: 输出目录，None 则自动创建 data_cache/evaluation/market_analysis/<run_id>/。
+    """
     from . import dim_significance, dim_framework, factor_audit, blind_spot, analyst_supplement
 
-    results = {}
+    if out_dir is None:
+        out_dir = create_output_dir("market_analysis")
+
+    results: dict = {}
     start = time.time()
 
     logger.info("%s", "=" * 70)
     logger.info("Market Assessment — Full Run")
+    logger.info("  Output: %s", out_dir)
     logger.info("%s", "=" * 70)
 
     # 1. Significance
     t0 = time.time()
     logger.info("\n[1/5] Dimension Significance...")
-    results["significance"] = dim_significance.run_all()
+    results["significance"] = dim_significance.run_all(out_dir)
     logger.info("  done in %.1fs", time.time() - t0)
 
     # 2. Framework validation
@@ -66,6 +75,7 @@ def run() -> dict:
     elapsed = time.time() - start
     logger.info("%s", "=" * 70)
     logger.info("Market Assessment Complete. %.1f seconds", elapsed)
+    logger.info("Output: %s", out_dir)
     logger.info("%s", "=" * 70)
 
     return results

@@ -17,6 +17,7 @@ from scipy import stats
 logger = logging.getLogger("factor_pool")
 
 
+from analysis_v2.core.ic_core import cross_sectional_ic
 def load_raw_data(cache_dir, start, end):
     t0 = time.time()
     base = Path(cache_dir) / "market_data" / "daily"
@@ -413,7 +414,7 @@ def fast_ic_eval(panels, rets, min_dates=20, min_stocks=50):
             ], index=f_daily.index[win - 1:])
             rank_ic = rank_ic.dropna()
         else:
-            rank_ic = f.rank(axis=1).corrwith(r.rank(axis=1), axis=1).dropna()
+            rank_ic = cross_sectional_ic(f, r, method="rank", min_stocks=10).dropna()
 
         if len(rank_ic) < min_dates:
             continue

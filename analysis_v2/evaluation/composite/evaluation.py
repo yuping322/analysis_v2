@@ -73,7 +73,7 @@ def fast_ic_eval_single(
         rr = ranked_rets.loc[common_d, common_s]
         rank_ic = f.rank(axis=1).corrwith(rr, axis=1).dropna()
     else:
-        rank_ic = f.rank(axis=1).corrwith(r.rank(axis=1), axis=1).dropna()
+        rank_ic = cross_sectional_ic(f, r, method="rank", min_stocks=10).dropna()
 
     if len(rank_ic) < min_dates:
         return None

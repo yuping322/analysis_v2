@@ -1,6 +1,7 @@
 """market-assessment CLI domain — `analysis-v2 market-assessment` 命令。
 
 注册到 `analysis-v2 market-assessment [--chart] [--no-summary]`。
+输出统一到 data_cache/evaluation/market_analysis/YYYYMMDD_RANDOM6/。
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from analysis_v2.evaluation.market_assessment import DIMENSION_8, DIMENSION_13
+from analysis_v2.evaluation.market_assessment import DIMENSION_8, DIMENSION_13, INPUT_DIR, create_output_dir
 from analysis_v2.evaluation.market_assessment.dim_significance import load_alpha, run_significance
 from analysis_v2.evaluation.market_assessment.dim_framework import validate as validate_framework
 from analysis_v2.evaluation.market_assessment.factor_audit import audit
@@ -22,7 +23,9 @@ from analysis_v2.evaluation.market_assessment.analyst_supplement import status
 
 logger = logging.getLogger(__name__)
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-CHART_DIR = PROJECT_ROOT / "data_cache" / "temp" / "evaluation" / "market_analysis"
+
+# ── 运行时输出目录（由 CLI 入口创建）──
+_OUT_DIR: Path | None = None
 
 
 def _figlet() -> str:
@@ -37,6 +40,7 @@ def _figlet() -> str:
 
 def _generate_charts() -> list[str]:
     """Generate all charts and return list of saved file paths."""
+    global _OUT_DIR
     saved = []
 
     alpha = load_alpha()
@@ -73,7 +77,7 @@ def _generate_charts() -> list[str]:
         ax.set_title(f"维度显著性热力图 (–log10(p))  |  每 120 交易日均跨度", fontsize=10)
         plt.colorbar(im, ax=ax, label="–log10(p)")
         fig.tight_layout()
-        path = CHART_DIR / "chart_significance_heatmap.png"
+        path = _OUT_DIR / "chart_significance_heatmap.png"
         fig.savefig(path, dpi=150)
         plt.close(fig)
         saved.append(str(path))
@@ -87,6 +91,7 @@ def _generate_charts() -> list[str]:
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
 
+        dims_plot = [d for d in DIMENSION_13 if d in alpha.columns]
         means = []
         dims_ok = []
         for d in dims_plot:
@@ -107,7 +112,7 @@ def _generate_charts() -> list[str]:
             ax.text(bar.get_width() + 0.3, bar.get_y() + bar.get_height() / 2,
                     f"{m:+.1f}", va="center", fontsize=7)
         fig.tight_layout()
-        path = CHART_DIR / "chart_dim_mean_alpha.png"
+        path = _OUT_DIR / "chart_dim_mean_alpha.png"
         fig.savefig(path, dpi=150)
         plt.close(fig)
         saved.append(str(path))
@@ -120,78 +125,91 @@ def _generate_charts() -> list[str]:
         import matplotlib
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
-        from sklearn.decomposition import PCA
-        from sklearn.preprocessing import StandardScaler
 
-        for label, dims in [("8 维精简", DIMENSION_8), ("13 维完整", DIMENSION_13)]:
-            use = [d for d in dims if d in alpha.columns]
+        def _pca_evr(dims_subset):
+            use = [d for d in dims_subset if d in alpha.columns]
             X = alpha[use].dropna().values
-            if len(X) < 10:
+            if len(X) < 5:
+                return np.array([])
+            from sklearn.preprocessing import StandardScaler
+            from sklearn.decomposition import PCA
+            return PCA().fit(StandardScaler().fit_transform(X)).explained_variance_ratio_
+
+        evr_8 = _pca_evr(DIMENSION_8) * 100
+        evr_13 = _pca_evr(DIMENSION_13) * 100
+
+        fig, axes = plt.subplots(1, 2, figsize=(12, 4))
+        for ax, evr, title in zip(axes, [evr_8, evr_13], ["8 维精简框架", "13 维完整框架"]):
+            n = len(evr)
+            if n == 0:
+                ax.set_title(f"{title} (no data)")
                 continue
-            Xs = StandardScaler().fit_transform(X)
-            pca = PCA().fit(Xs)
-            evr = pca.explained_variance_ratio_
-            fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 4))
-
-            # Bar — individual
-            ax1.bar(range(1, len(evr) + 1), evr, color="#3498db", alpha=0.7)
-            ax1.set_xticks(range(1, len(evr) + 1))
-            ax1.set_xlabel("主成分")
-            ax1.set_ylabel("解释方差比")
-            ax1.set_title(f"{label} — 各主成分方差", fontsize=10)
-
-            # Cumulative
             cum = np.cumsum(evr)
-            ax2.plot(range(1, len(evr) + 1), cum, "o-", color="#e67e22")
-            ax2.axhline(0.9, color="gray", linestyle="--", alpha=0.5)
-            ax2.set_xticks(range(1, len(evr) + 1))
-            ax2.set_xlabel("主成分数")
-            ax2.set_ylabel("累计解释方差")
-            ax2.set_title(f"{label} — 累计方差", fontsize=10)
-            n_90 = int((cum >= 0.9).argmax() + 1) if (cum >= 0.9).any() else len(evr)
-            ax2.text(0.5, 0.85, f"90% 方差 = {n_90} 个成分", transform=ax2.transAxes)
-
-            fig.tight_layout()
-            path = CHART_DIR / f"chart_pca_{label.replace(' ', '_')}.png"
-            fig.savefig(path, dpi=150)
-            plt.close(fig)
-            saved.append(str(path))
+            ax.bar(range(1, n + 1), evr, color="steelblue", alpha=0.7, label="单一 PC")
+            ax.plot(range(1, n + 1), cum, "r-o", markersize=4, label="累计")
+            ax.axhline(90, color="gray", linestyle="--", linewidth=0.5)
+            ax.set_xlabel("主成分")
+            ax.set_ylabel("方差解释比 (%)")
+            ax.set_title(title, fontsize=10)
+            ax.set_xticks(range(1, n + 1))
+            ax.legend(fontsize=7)
+            ax.set_ylim(0, 105)
+        fig.tight_layout()
+        path = _OUT_DIR / "chart_pca_comparison.png"
+        fig.savefig(path, dpi=150)
+        plt.close(fig)
+        saved.append(str(path))
     except Exception as e:
         logger.warning("  Chart 3 failed: %s", e)
+
+    # ── Chart 4: Mean alpha bar (8-dim only, color-coded) ──
+    logger.info("  Chart 4: 8维 alpha 柱状图...")
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+
+        means_8 = []
+        dims_8_ok = []
+        for d in DIMENSION_8:
+            s = alpha[d].dropna()
+            if len(s) > 0:
+                means_8.append(s.mean() * 10000)
+                dims_8_ok.append(d)
+
+        colors_8 = ["#2ecc71" if m > 0 else "#e74c3c" for m in means_8]
+        fig, ax = plt.subplots(figsize=(8, 4))
+        bars = ax.bar(range(len(dims_8_ok)), means_8, color=colors_8)
+        ax.set_xticks(range(len(dims_8_ok)))
+        ax.set_xticklabels(dims_8_ok, fontsize=8, rotation=30, ha="right")
+        ax.axhline(0, color="black", linewidth=0.5)
+        ax.set_title("8 维度均值 alpha (bp/天)", fontsize=11)
+        for bar, m in zip(bars, means_8):
+            ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 0.2,
+                    f"{m:+.1f}", ha="center", va="bottom", fontsize=8)
+        fig.tight_layout()
+        path = _OUT_DIR / "chart_8dim_mean_alpha.png"
+        fig.savefig(path, dpi=150)
+        plt.close(fig)
+        saved.append(str(path))
+    except Exception as e:
+        logger.warning("  Chart 4 failed: %s", e)
 
     return saved
 
 
-def register(subparsers: argparse._SubParsersAction) -> None:
-    """Register `analysis-v2 market-assessment` subcommand."""
-    p = subparsers.add_parser(
-        "market-assessment",
-        help="市场评估 — 维度显著性 / 框架验证 / 因子审计 / 盲点 / Analyst",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        description=_figlet(),
-    )
-    p.add_argument("--chart", action="store_true", default=False,
-                   help="生成可视化图表 (显著性热力图 + PCA + 均值 bar)")
-    p.add_argument("--no-summary", action="store_true", default=False,
-                   help="跳过显著性/框架/PCA 验证，只看因子审计和盲点")
-    p.set_defaults(handler=_run)
+def run(args: argparse.Namespace) -> None:
+    """Main entry for `analysis-v2 market-assessment`."""
+    global _OUT_DIR
 
-
-def _run(args: argparse.Namespace) -> None:
-    from analysis_v2.core.run_context import get_run_context
-
-    ctx = get_run_context()
-    log_handler = _setup_stdout_logging()
-    log_handler.setLevel(logging.INFO if not args.no_summary else logging.WARNING)
-
-    CHART_DIR.mkdir(parents=True, exist_ok=True)
-
-    # ── FIGLET + Info ──
+    # ── 创建输出目录 ──
+    _OUT_DIR = create_output_dir("market_analysis")
     print()
     print(_figlet())
     print(f"  日期范围: 2014-01 → 2026-05 (2837 个交易日)")
     print(f"  维度: {len(DIMENSION_8)} 维精简框架 ({', '.join(DIMENSION_8)})")
     print(f"  废弃: {len(DIMENSION_13) - len(DIMENSION_8)} 维 ({', '.join([d for d in DIMENSION_13 if d not in DIMENSION_8])})")
+    print(f"  输出目录: {_OUT_DIR}")
     print()
 
     # ── Step 1: Significance ──
@@ -205,6 +223,8 @@ def _run(args: argparse.Namespace) -> None:
         fdr_mark = "✅" if r["fdr_sig"] else ""
         print(f"  {r['dim']:<12s} {r['mean']*10000:>+9.2f}  {r['t']:>+8.3f}  {r['p']:>9.2e}  {fdr_mark:>5s}  {r['nom_windows']:>4d}/{r['total_windows']:<4d}")
     print(f"  FDR 显著维度: {sig_8.fdr_sig.sum()}/{len(sig_8)}")
+    sig.to_csv(_OUT_DIR / "significance_summary.csv", index=False)
+    print(f"  已保存: {_OUT_DIR}/significance_summary.csv")
 
     # ── Step 2: Framework ──
     print()
@@ -277,16 +297,28 @@ def _run(args: argparse.Namespace) -> None:
 
     # ── Output files ──
     print("─── 文件输出 ───")
-    print(f"  {CHART_DIR}/significance_summary.csv" if (CHART_DIR / "significance_summary.csv").exists() else "")
-    print(f"  {CHART_DIR}/blind_spot_validation/blind_spot_correlation.csv" if (CHART_DIR / "blind_spot_validation" / "blind_spot_correlation.csv").exists() else "")
-    print(f"  {CHART_DIR}/factor_audit/factor_audit_report.md" if (CHART_DIR / "factor_audit" / "factor_audit_report.md").exists() else "")
+    sig_csv = _OUT_DIR / "significance_summary.csv"
+    print(f"  ✅ {sig_csv.relative_to(PROJECT_ROOT.parent)}" if sig_csv.exists() else f"  ❌ {sig_csv.relative_to(sig_csv.parent)} not saved")
+    for p in _OUT_DIR.glob("chart_*.png"):
+        print(f"  ✅ {p.relative_to(PROJECT_ROOT.parent)}")
+    print()
+    print(f"  输出目录: {_OUT_DIR}")
     print()
 
 
-def _setup_stdout_logging():
-    h = logging.StreamHandler(sys.stdout)
-    h.setFormatter(logging.Formatter("%(message)s"))
-    logging.getLogger("analysis_v2").handlers.clear()
-    logging.getLogger("analysis_v2").addHandler(h)
-    logging.getLogger("analysis_v2").setLevel(logging.INFO)
-    return h
+def register(subparsers) -> None:
+    parser: argparse.ArgumentParser = subparsers.add_parser(
+        "market-assessment", help="市场评估：维度显著性 + 框架验证 + 因子审计 + 盲点验证"
+    )
+    parser.add_argument("--chart", action="store_true", help="生成可视化图表 (热力图/PCA/柱状图)")
+    parser.add_argument("--no-summary", action="store_true", help="跳过详细日志 (仅输出摘要)")
+    parser.set_defaults(handler=run)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    parser = argparse.ArgumentParser()
+    subparsers = parser.add_subparsers()
+    register(subparsers)
+    args = parser.parse_args()
+    args.handler(args)

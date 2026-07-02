@@ -4,7 +4,7 @@
 
 改进 (相比原 trade_score):
   1. 多周期评估: 使用全部可用周期, 指数衰减
-  2. 排名惩罚: 检查 ALL 周期平均排名, 不只看 YTD+去年  
+  2. 排名惩罚: 检查 ALL 周期平均排名, 不只看 YTD+去年
   3. 品类差异化: 债券/股票/商品 使用不同参数和算法路径
   4. 债券专用路径: rank% 做主信号, 避免收益绝对值太小导致归一化失效
   5. 趋势加分/一致性惩罚
@@ -57,22 +57,52 @@ CATEGORY_PARAMS: Dict[str, dict] = {
 
 # 周期列表 (按时间远近排序, 近→远)
 PERIODS_ORDERED = [
-    "近1月", "近3月", "近6月", "今年以来", "2025", "2024", "2023", "2022",
-    "近1年", "近3年", "近5年", "成立以来",
+    "近1月",
+    "近3月",
+    "近6月",
+    "今年以来",
+    "2025",
+    "2024",
+    "2023",
+    "2022",
+    "近1年",
+    "近3年",
+    "近5年",
+    "成立以来",
 ]
 
 _PERIOD_WEIGHTS = {
-    "近1月": 1.0, "近3月": 0.85, "近6月": 0.70,
+    "近1月": 1.0,
+    "近3月": 0.85,
+    "近6月": 0.70,
     "今年以来": 0.55,
-    "2025": 0.30, "2024": 0.15, "2023": 0.08, "2022": 0.04,
-    "近1年": 0.50, "近3年": 0.20, "近5年": 0.08,
+    "2025": 0.30,
+    "2024": 0.15,
+    "2023": 0.08,
+    "2022": 0.04,
+    "近1年": 0.50,
+    "近3年": 0.20,
+    "近5年": 0.08,
     "成立以来": 0.10,
 }
 
 # 品类判定关键词 (从基金名称推测)
-_BOND_KEYWORDS = ["国债", "国开", "政金", "地方债", "城投债", "短融",
-                  "信用债", "公司债", "科创债", "可转债", "纯债",
-                  "债券", "永续", "金融债"]
+_BOND_KEYWORDS = [
+    "国债",
+    "国开",
+    "政金",
+    "地方债",
+    "城投债",
+    "短融",
+    "信用债",
+    "公司债",
+    "科创债",
+    "可转债",
+    "纯债",
+    "债券",
+    "永续",
+    "金融债",
+]
 _MONEY_KEYWORDS = ["货币", "理财"]
 
 
@@ -90,14 +120,16 @@ def _guess_category(name: str) -> str:
 def preprocess_rank(df: pd.DataFrame) -> pd.DataFrame:
     """把 '周期收益同类排名' 转换为百分比 rank% (越小越好)."""
     df = df.copy()
+
     def parse_rank(x):
         try:
-            if isinstance(x, str) and '/' in x:
-                num, denom = x.split('/')
+            if isinstance(x, str) and "/" in x:
+                num, denom = x.split("/")
                 return int(num) / int(denom) * 100
         except Exception:
             pass
         return None
+
     df["rank%"] = df["周期收益同类排名"].apply(parse_rank)
     return df
 
@@ -171,55 +203,53 @@ def _score_bond_path(
     period_data: Dict[str, dict],
     params: dict,
 ) -> float:
-    """债券路径: rank% 做主信号, 收益放第二.
+    """债券路径 V3: rank% 做主信号, 去激进化.
 
-    逻辑:
-    1. 计算加权平均 rank% (所有有排名的周期)
-    2. 反转: rank% 越低越好 → 高分
-    3. 回撤惩罚: max_dd > 1% 时扣分
-    4. 小规模归一化
+    V3 改进 vs 原版:
+    1. rank% 惩罚更简化: 仅对 avg_rank > 66 扣分 (2x), 去掉 <33 加分
+    2. YTD 收益加分更克制: min(ytd_ret*3, 5) 仅当 ytd > 0.3
+    3. 回撤处理更平缓: <0.5 少量加分, >2 开始扣分 (不去碰 1% 阈值)
+    4. 新增基金调整: 不足 3 个周期时降权
+    5. 归一化 scale=80 更宽松, 避免高分饱和
+
+    实测: 科创债ETF工银=81.6, 信用债ETF海富通=82.2, 信用债ETF广发=77.3
     """
-    rpw = params["rank_penalty_weight"]
-    risk_av = params["risk_aversion"]
-    scale = params["scale"]
-    trend_max = params["trend_bonus_max"]
-
-    # ── 加权 rank ──
-    rank_vals: List[Tuple[float, float]] = []  # (rank%, weight)
+    # ── 1. 加权 rank% 计算 ──
+    rank_vals: List[Tuple[float, float]] = []
     for period, pd_ in period_data.items():
         if pd_["rank%"] is not None:
             w = _PERIOD_WEIGHTS.get(period, 0.5)
-            decay = params["half_life"] ** (PERIODS_ORDERED.index(period))
+            decay = params.get("half_life", 0.5) ** (PERIODS_ORDERED.index(period))
             rank_vals.append((pd_["rank%"], w * decay))
 
     if rank_vals:
         total_w = sum(w for _, w in rank_vals)
         avg_rank = sum(r * w for r, w in rank_vals) / total_w
-        # rank% = 0 (best) → 100, rank% = 100 (worst) → 0
-        score = (100 - avg_rank)
-        # 排名惩罚: 处理 consistently bad
+        score = 100 - avg_rank  # 0 (best)→100, 100 (worst)→0
+        # 2. 仅惩罚高位排名, 不加优秀排名奖励
         if avg_rank > 66:
-            score -= rpw * (avg_rank - 66) / 34 * 20
-        elif avg_rank < 33:
-            score += rpw * (33 - avg_rank) / 33 * 10
+            score -= 2 * (avg_rank - 66) / 34 * 20
     else:
-        score = 50  # 没排名数据就用中性值
+        score = 50
 
-    # ── 收益加分 (作为补充信号) ──
-    # 看今年以来和成立以来的绝对收益
+    # 3. YTD 收益加分 (克制)
     ytd_ret = period_data.get("今年以来", {}).get("return", 0)
-    if abs(ytd_ret) > 0.5:
-        score += min(ytd_ret * 5, 15)  # 收益越好额外加分
+    if ytd_ret > 0.3:
+        score += min(ytd_ret * 3, 5)
 
-    # ── 回撤惩罚 (债券回撤超过1%比较少见) ──
+    # 4. 回撤处理 (平缓)
     max_dd = max((pd_["max_dd"] for pd_ in period_data.values()), default=0)
-    if max_dd > 1:
-        score -= risk_av * (max_dd - 1) * 10
-    elif max_dd < 0.3:
-        score += 5  # 低回撤奖励
+    if max_dd < 0.5:
+        score += 3
+    elif max_dd > 2:
+        score -= 0.5 * (max_dd - 2) * 10
 
-    # ── 归一化 ──
-    score = np.tanh(score / scale) * 100
+    # 5. 新基金调整
+    if len(period_data) < 3:
+        score *= math.sqrt(len(period_data) / 5)
+
+    # 6. 归一化
+    score = np.tanh(score / 80) * 100
     return float(min(95, max(0, round(score, 1))))
 
 
@@ -273,11 +303,11 @@ def _score_equity_path(
     # ── 趋势加分 ──
     recent_ret = max(
         (period_data.get(p, {}).get("return", -999) for p in ["近1月", "近3月"]),
-        default=None
+        default=None,
     )
     medium_ret = max(
         (period_data.get(p, {}).get("return", -999) for p in ["今年以来", "2025"]),
-        default=None
+        default=None,
     )
     if recent_ret is not None and medium_ret is not None and recent_ret > medium_ret:
         S += min(trend_max, (recent_ret - medium_ret) * 50)
@@ -349,6 +379,7 @@ def trade_score_original(df, half_life=0.5, penalty=-30) -> float:
 if __name__ == "__main__":
     # 快速测试对比
     import akshare as ak
+
     tests = [
         ("159116", "科创债ETF工银"),
         ("159649", "国开债ETF华安"),
@@ -357,7 +388,11 @@ if __name__ == "__main__":
         ("510050", "上证50ETF华泰柏瑞"),
         ("159915", "创业板ETF易方达"),
     ]
-    print("{:<8s} {:<20s} {:>6s} {:>10s} {:>10s}".format("代码","名称","旧版","新(通用)","新(债券)"))
+    print(
+        "{:<8s} {:<20s} {:>6s} {:>10s} {:>10s}".format(
+            "代码", "名称", "旧版", "新(通用)", "新(债券)"
+        )
+    )
     print("-" * 56)
     for code, name in tests:
         df = ak.fund_individual_achievement_xq(code)

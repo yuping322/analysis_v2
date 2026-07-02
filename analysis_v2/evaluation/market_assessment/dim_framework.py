@@ -7,11 +7,6 @@
 使用方法:
     from analysis_v2.evaluation.market_assessment.dim_framework import validate
     result = validate()
-
-迁移来源:
-    scripts/validate_8factor_framework.py     (主验证逻辑)
-    scripts/compare_4d_vs_13d.py             (框架对比)
-    analysis_v2/evaluation/eight_dimensions.py (正交性/IC)
 """
 from __future__ import annotations
 
@@ -23,15 +18,13 @@ import pandas as pd
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
 
-from . import DIMENSION_8, DIMENSION_13
+from . import DIMENSION_8, DIMENSION_13, INPUT_DIR
 
 logger = logging.getLogger(__name__)
 
-PROJECT_ROOT = Path(__file__).parent.parent.parent.parent
-
-# 输入文件
-F4 = PROJECT_ROOT / "data_cache" / "temp" / "evaluation" / "market_analysis" / "market_analysis_summary.csv"
-F8 = PROJECT_ROOT / "data_cache" / "temp" / "evaluation" / "market_analysis_8w" / "market_analysis_summary.csv"
+# 输入文件 (仍在 temp/ 层)
+F4 = INPUT_DIR / "market_analysis_summary.csv"
+F8 = INPUT_DIR.parent / "market_analysis_8w" / "market_analysis_summary.csv"
 
 CORE_4 = ["防御底仓(Defense)", "进攻Alpha(Alpha)", "小盘SMB(SMB)", "短线题材(Theme)"]
 FULL_8 = CORE_4 + ["现金流质量(CashFlow)", "杠杆风险(Leverage)", "运营效率(Efficiency)", "流动性偿债(Liquidity)"]
@@ -77,7 +70,7 @@ def _pca_summary(df: pd.DataFrame, dims: list[str]) -> dict | None:
 
 
 def _orthogonality_score(df: pd.DataFrame, dims: list[str]) -> dict:
-    """对于 dims 中非核心 4 维，计算与核心 4 维的最大 |r|"""
+    """For dims outside the core 4, compute max |r| with core 4."""
     cat_cols = {d: _cat_col(d) for d in dims if _cat_col(d) in df.columns}
     corr_df = pd.DataFrame({k: df[v].dropna() for k, v in cat_cols.items()}).corr()
     core_in_corr = [d for d in CORE_4 if d in corr_df.columns]

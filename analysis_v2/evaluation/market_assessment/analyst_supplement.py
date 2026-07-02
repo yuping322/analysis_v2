@@ -2,15 +2,11 @@
 分析师数据补充 (analyst_supplement.py)
 
 复用: scripts/data/backfill_analyst_data.py / build_analyst_panel.py / recompute_analyst_dim.py
+从 INPUT_DIR (= data_cache/temp/evaluation/market_analysis/) 读取已有数据状态。
 
 使用方法:
-    from analysis_v2.evaluation.market_assessment.analyst_supplement import supplement
-    result = supplement()
-
-迁移来源:
-    scripts/data/backfill_analyst_data.py   (232 行) — 下载业绩预告
-    scripts/data/build_analyst_panel.py     (126 行) — 构建 5486x2837 面板
-    scripts/data/recompute_analyst_dim.py   (131 行) — 计算 Analyst 日 alpha
+    from analysis_v2.evaluation.market_assessment.analyst_supplement import status
+    result = status()
 """
 from __future__ import annotations
 
@@ -19,10 +15,9 @@ from pathlib import Path
 
 import pandas as pd
 
-logger = logging.getLogger(__name__)
+from . import INPUT_DIR
 
-PROJECT_ROOT = Path(__file__).parent.parent.parent.parent
-OUT_DIR = PROJECT_ROOT / "data_cache" / "temp" / "evaluation" / "market_analysis"
+logger = logging.getLogger(__name__)
 
 
 def status() -> dict:
@@ -34,7 +29,7 @@ def status() -> dict:
     result = {}
 
     # 1. Performance forecasts (akshare)
-    pf_dir = PROJECT_ROOT / "data_cache" / "market_data" / "event" / "performance_forecast"
+    pf_dir = INPUT_DIR.parent.parent.parent / "market_data" / "event" / "performance_forecast"
     if pf_dir.exists():
         n_dates = len(list(pf_dir.glob("announce_date=*")))
         logger.info("业绩预告 (akshare): %d 个分区日期", n_dates)
@@ -44,7 +39,7 @@ def status() -> dict:
         result["forecast_dates"] = 0
 
     # 2. Analyst panel
-    panel_file = OUT_DIR / "analyst_panel.csv"
+    panel_file = INPUT_DIR / "analyst_panel.csv"
     if panel_file.exists():
         df = pd.read_csv(panel_file, nrows=1)
         total_lines = sum(1 for _ in open(panel_file)) - 1
@@ -58,7 +53,7 @@ def status() -> dict:
         result["panel_rows"] = 0
 
     # 3. Analyst daily alpha in merged
-    merged_file = OUT_DIR / "merged_daily_alpha.csv"
+    merged_file = INPUT_DIR / "merged_daily_alpha.csv"
     if merged_file.exists():
         merged = pd.read_csv(merged_file, parse_dates=["date"])
         analyst = merged["Analyst"].dropna()

@@ -4,16 +4,11 @@
 复用: scripts/merged_dim_alpha_analysis.py 中的显著性检验逻辑。
 从 merged_daily_alpha.csv 中读取 13 维日 alpha，运行全期 t-test + FDR + 滚动显著性。
 
-输出: data_cache/temp/evaluation/market_analysis/significance_summary.csv
+输出: data_cache/evaluation/market_analysis/<run_id>/significance_summary.csv
 
 使用方法:
     from analysis_v2.evaluation.market_assessment.dim_significance import run_all
     result = run_all()
-
-迁移来源:
-    scripts/merged_dim_alpha_analysis.py      (数据合并)
-    scripts/historical_alpha_significance.py  (t-test + FDR)
-    scripts/deeper_dim_pattern_analysis.py    (PCA + 聚类 + 季节性)
 """
 from __future__ import annotations
 
@@ -25,13 +20,11 @@ import pandas as pd
 from scipy import stats
 from statsmodels.stats.multitest import multipletests
 
-from . import DIMENSION_8, DIMENSION_13, DIMENSION_DEPRECATED
+from . import DIMENSION_8, DIMENSION_13, DIMENSION_DEPRECATED, INPUT_DIR, create_output_dir
 
 logger = logging.getLogger(__name__)
 
-PROJECT_ROOT = Path(__file__).parent.parent.parent.parent
-ALPHA_FILE = PROJECT_ROOT / "data_cache" / "temp" / "evaluation" / "market_analysis" / "merged_daily_alpha.csv"
-OUT_DIR = PROJECT_ROOT / "data_cache" / "temp" / "evaluation" / "market_analysis"
+ALPHA_FILE = INPUT_DIR / "merged_daily_alpha.csv"
 TECH = ["Defense", "Alpha", "Theme", "Activity", "Oscillator"]
 
 
@@ -98,10 +91,18 @@ def run_significance(dims: list[str] | None = None, alpha: pd.DataFrame | None =
     return df
 
 
-def run_all() -> dict:
-    """Run full market assessment: significance + framework + PCA + clusters."""
+def run_all(out_dir: Path | None = None) -> dict:
+    """Run full market assessment: significance + framework + PCA + clusters.
+
+    Args:
+        out_dir: 输出目录，None 则自动创建新目录。
+    """
+    if out_dir is None:
+        out_dir = create_output_dir("market_analysis")
+
     logger.info("=" * 60)
     logger.info("Market Assessment — Dimension Significance")
+    logger.info("  Output: %s", out_dir)
     logger.info("=" * 60)
 
     alpha = load_alpha()
@@ -136,8 +137,8 @@ def run_all() -> dict:
                     evr[0] * 100, evr[1] * 100, evr[2] * 100, evr[:3].sum() * 100)
         logger.info("  有效维度(90%%): %d", int((np.cumsum(evr) >= 0.9).argmax() + 1))
 
-    sig_all.to_csv(OUT_DIR / "significance_summary.csv", index=False)
-    logger.info(f"Saved significance_summary.csv ({len(sig_all)} rows)")
+    sig_all.to_csv(out_dir / "significance_summary.csv", index=False)
+    logger.info("Saved %s/significance_summary.csv (%d rows)", out_dir, len(sig_all))
     return {"sig_all": sig_all, "sig_8": sig_8, "sig_dep": sig_dep}
 
 
