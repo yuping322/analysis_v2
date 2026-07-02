@@ -236,7 +236,7 @@ class UnifiedConfig(BaseModel):
     enabled_gates: list[str] | None = None  # None = 全部启用
 
     # QualityGate 配置覆盖
-    quality_gate_cfg: dict[str, Any] = Field(default_factory=dict)
+    quality_gate: QualityGateConfig = Field(default_factory=QualityGateConfig)
     # OOS 配置覆盖
     oos_cfg: dict[str, Any] = Field(default_factory=dict)
     # 回测配置覆盖

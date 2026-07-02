@@ -94,9 +94,9 @@ def load_concept_sentiment() -> pd.DataFrame:
         logger.warning("Concept sentiment not found")
         return pd.DataFrame()
     df = con.execute(f"""
-        SELECT concept::VARCHAR, date::DATE as date, 
-               mention_count::INT, heat_ratio::DOUBLE,
-               stock_count::INT, sentiment_mean::DOUBLE
+        SELECT concept::VARCHAR AS concept, date::DATE AS date, 
+               mention_count::INT AS mention_count, heat_ratio::DOUBLE AS heat_ratio,
+               stock_count::INT AS stock_count, sentiment_mean::DOUBLE AS sentiment_mean
         FROM read_parquet('{p}', union_by_name=True)
         ORDER BY date, concept
     """).fetchdf()
