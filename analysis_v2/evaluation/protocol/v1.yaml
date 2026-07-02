@@ -1,0 +1,71 @@
+# EvalProtocol v1.0 — 冻结评估协议
+# 改任何数值 = 挂测试 = 强制 bump 版本号并留痕
+# 版本: v1
+# 生效日期: 2026-07-02
+
+pool:
+  name: ZZ800               # 中证 800 = HS300 + ZZ500
+  pit_history: true          # 历史成分股 PIT（非最新快照）
+  source: index_components   # 数据表 tushare index_weight → snapshot
+  filters:
+    min_trading_days: 120    # 上市 > 120 交易日
+    exclude_st: true         # 非 ST/*ST
+    exclude_suspension: true # 非停牌
+    exclude_limit: true      # 调仓日非一字板（复用 check_price_limit）
+
+window:
+  total_start: "2015-01-01"
+  total_end: null            # null = 至今
+  validation: walk_forward   # walk_forward / fixed_split 二选一
+  walk_forward:
+    train_months: 36         # ≥ 36 个月训练
+    test_months: 6           # 6 个月测试
+    step_months: 6           # 6 个月步长
+    embargo_months: 1        # 避免前视的隔离期
+  segment_report: true       # 强制分年度 IC/收益报告
+  single_year_alpha_threshold: 0.5  # 单年贡献 > 50% 自动 WEAK
+
+cost:
+  commission: 0.00025        # 双边佣金 0.025%
+  stamp_tax: 0.0005          # 卖出印花税 0.05%
+  slippage_tiers:            # 滑点+冲击按流动性分桶
+    - max_tier: null         # 不设上限
+      condition: "avg_daily_volume >= 500000000"
+      rate: 0.0010           # >5亿: 单边 0.10%
+    - condition: "avg_daily_volume >= 100000000"
+      rate: 0.0020           # 1-5亿: 单边 0.20%
+    - condition: null        # 兜底
+      rate: 0.0035           # <1亿: 单边 0.35%
+  reference_annual: "3-4%"  # 月频调仓、换手 50%/月 → 年化参考
+
+benchmark:
+  index: "H00906"            # 中证 800 全收益指数
+  excess_return: "post_fee_return - benchmark_return" # 费后超额
+  prohibitions:
+    - equal_weight_component  # 禁止等权成分股基准
+    - custom_benchmark        # 禁止自选基准
+
+statistical_tests:
+  rank_ic:
+    method: "spearman"
+    newey_west_lags: "auto"
+    min_abs_t: 3.0           # |t| ≥ 3.0（Harvey-Liu-Zhu 标准）
+  neutralized_ic:
+    factors: [log_market_cap, sw_industry_l1]
+    min_ic: 0.015            # 中性化后 IC 仍 > 0.015
+  fdr:
+    method: BHY
+    max_q: 0.05              # FDR 校正后 q < 0.05
+  overfitting:
+    dsr_threshold: 0.5       # DSR > 0.5
+    dsr_n_source: ledger     # N 来自账本真实提交次数
+  long_only: true            # A 股无融券，不接受 long-short spread
+  capacity:
+    enabled: true            # 强制声明容量下限
+
+certificate:
+  levels:
+    PASS: "全部 gate 通过"
+    WEAK: "IC 显著但单年贡献＞50% 或 DSR 边缘"
+    FAIL: "未通过"
+  show_baseline: true        # 证书自动并排显示 vs BASELINE-1
