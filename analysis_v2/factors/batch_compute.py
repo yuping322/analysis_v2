@@ -16,25 +16,25 @@ import concurrent.futures
 import numpy as np
 import pandas as pd
 
-from ..factor_batch._group_rolling import (
+from ..indicators.kernels.group_rolling import (
     rolling_ewm as _rewm,
 )
-from ..factor_batch._group_rolling import (
+from ..indicators.kernels.group_rolling import (
     rolling_max as _rmax,
 )
-from ..factor_batch._group_rolling import (
+from ..indicators.kernels.group_rolling import (
     rolling_mean as _rm,
 )
-from ..factor_batch._group_rolling import (
+from ..indicators.kernels.group_rolling import (
     rolling_min as _rmin,
 )
-from ..factor_batch._group_rolling import (
+from ..indicators.kernels.group_rolling import (
     rolling_std as _rs,
 )
-from ..factor_batch._group_rolling import (
+from ..indicators.kernels.group_rolling import (
     rolling_sum as _rsum,
 )
-from ..factor_batch._group_rolling import (
+from ..indicators.kernels.group_rolling import (
     shift as _rshift,
 )
 

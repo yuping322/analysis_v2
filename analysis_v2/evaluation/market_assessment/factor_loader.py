@@ -359,7 +359,7 @@ def _load_factor_panels(
 ) -> dict[str, pd.DataFrame]:
     """
     加载所有因子面板，返回 {factor_name: DataFrame(date × symbol)}。
-    
+
     按日期目录合并各 factors_*.parquet，避免跨文件 concat 导致的 NaN 问题。
     自动处理多源文件混合场景：
       - 5500-stock 文件 (factors_financial, factors_risk_factors, factors_sentiment,
@@ -424,9 +424,6 @@ def _load_factor_panels(
             logger.debug("  Skipping %s: no readable files", date_str)
             continue
 
-        # NOTE: all files merged together — batch files (5779 rows of real data)
-        #         + production files (220+ cols). Overlapping cols deduped below.
-
         # 3. Merge all files for this date
         try:
             merged = date_dfs[0]
@@ -458,9 +455,17 @@ def _load_factor_panels(
         time.time() - t0,
     )
 
+    # ── 数据质量过滤 ──
+    # 1. 检测并移除平板日期（连续 N 天因子值完全相同）
+    flat = _detect_flat_dates_raw(raw)
+    if flat:
+        logger.warning("Removing %d flat dates: %s .. %s",
+                       len(flat), flat[0], flat[-1])
+        raw = raw[~raw["date"].isin(pd.to_datetime(flat))]
+
     # Build panels for each factor column (skip raw_*)
     panels: dict[str, pd.DataFrame] = {}
-    factor_cols = [c for c in raw.columns 
+    factor_cols = [c for c in raw.columns
                    if c not in ("date", "symbol")]
 
     for col in factor_cols:
@@ -477,13 +482,67 @@ def _load_factor_panels(
 
     logger.info("Built %d factor panels (%.1fs)", len(panels), time.time() - t0)
     return panels
+
+
+def _detect_flat_dates_raw(
+    raw: pd.DataFrame,
+    n_consecutive: int = 4,
+    threshold: float = 0.6,
+    sample_cols: int = 200,
+) -> list[str]:
+    """
+    检测原始数据中的平板日期（连续多天 >60% 因子值完全相同）。
+
+    原理：对每个日期，计算与前一日相比有多少比例的因子列的截面均值完全相同。
+    如果连续 n_consecutive+ 天该比例 > threshold，判定为平板日期。
+
+    典型场景: data pipeline 中因子计算未运行，同一组因子重复写入了多个日期
+    （如 2026-05-25 → 05-29 共 5 天 >64% 列完全相同）。
+    """
+    cols = [c for c in raw.columns if c not in ("date", "symbol")]
+    if len(cols) < 5:
+        return []
+
+    # Sample columns for efficiency
+    step = max(1, len(cols) // sample_cols)
+    sampled = cols[::step][:sample_cols]
+
+    # Daily cross-sectional mean for each sampled column
+    daily_means = raw.groupby("date")[sampled].mean(numeric_only=True)
+
+    # Fraction of columns with identical mean vs previous date
+    diff = daily_means.diff().abs()
+    same_frac = (diff < 1e-10).mean(axis=1)
+
+    # Find streaks where same_frac > threshold for n_consecutive+ dates
+    is_suspect = (same_frac > threshold).astype(int)
+    result: list[str] = []
+    in_streak = False
+    streak_dates: list[str] = []
+
+    for dt, flag in is_suspect.items():
+        if flag:
+            streak_dates.append(str(dt.date()))
+            in_streak = True
+        else:
+            if in_streak and len(streak_dates) >= n_consecutive:
+                result.extend(streak_dates)
+            streak_dates = []
+            in_streak = False
+
+    if in_streak and len(streak_dates) >= n_consecutive:
+        result.extend(streak_dates)
+
+    return sorted(set(result))
+
+
 def match_available_factors(
     panels: dict[str, pd.DataFrame],
     dim_config: dict[str, dict] | None = None,
 ) -> dict[str, dict[str, list[str]]]:
     """
     将面板中的因子与维度映射匹配，返回实际可用的因子。
-    
+
     Returns:
         {dim_name: {"matched": [factor_names], "missing": [factor_names]}}
     """
@@ -509,18 +568,18 @@ def load_dimensions(
     dims: list[str],
     cache_dir: str = "data_cache",
     start_date: str = "2026-01-01",
-    end_date: str = "2026-07-01",  # 注意: 硬编码默认值，实盘请覆盖
+    end_date: str = "2026-07-01",
     dim_config: dict[str, dict] | None = None,
 ) -> dict[str, dict[str, pd.DataFrame]]:
     """
     加载指定维度的因子面板。
-    
+
     Args:
         dims: 维度名称列表
         cache_dir: 数据缓存根目录
         start_date, end_date: 日期范围
         dim_config: 维度配置，默认 DIMENSION_FACTOR_MAP
-    
+
     Returns:
         {维度名: {因子名: DataFrame(date × symbol)}}
     """
@@ -604,12 +663,12 @@ if __name__ == "__main__":
     )
 
     print("=" * 60)
-    print("因子可用性总结 (4D)")
+    print("因子可用性总结 (4D) — 2026-01-01 → 2026-07-01")
     print("=" * 60)
     summary = summarize_availability(
         ["Defense", "Alpha", "SMB", "Theme"],
-        start_date="2026-05-01",
-        end_date="2026-05-30",
+        start_date="2026-01-01",
+        end_date="2026-07-01",
     )
     for dim, info in summary.items():
         print(f"\n{dim}: {info['matched']}/{info['wanted']} factors matched")
@@ -618,21 +677,14 @@ if __name__ == "__main__":
         print(f"  Invert:  {info['invert']}")
 
     print("\n\n" + "=" * 60)
-    print("加载 4D 维度 (May 2026)")
+    print("因子平板日期检测")
     print("=" * 60)
-    dims = get_preset("4d")
-    result = load_dimensions(
-        dims,
-        start_date="2026-05-01",
-        end_date="2026-05-30",
-    )
-    for dim, panels in result.items():
-        if panels:
-            sample_name = next(iter(panels))
-            print(f"{dim}: {len(panels)} factors, "
-                  f"shape={panels[sample_name].shape}")
-        else:
-            print(f"{dim}: EMPTY")
+    panels = _load_factor_panels_cached(start_date="2026-01-01", end_date="2026-07-01")
+    print(f"  Total factor panels: {len(panels)}")
+    if panels:
+        first_key = next(iter(panels))
+        print(f"  Panel dates: {len(panels[first_key])}")
+        print(f"  Date range: {panels[first_key].index[0].date()} → {panels[first_key].index[-1].date()}")
 
 # ── Module-level cache to avoid double-loading ──
 _FACTOR_PANELS_CACHE: dict[str, dict[str, pd.DataFrame]] = {}

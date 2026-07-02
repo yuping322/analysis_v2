@@ -243,7 +243,6 @@ __all__ = [
     "effective_number_of_bets",
     "estimate_strategy_capacity",
     "estimate_trade_capacity_from_factor",
-    "fast_ic_eval",
     "generate_oos_certificate",
     "get_all_symbols",
     "get_factor_family",
@@ -258,7 +257,6 @@ __all__ = [
     "ic_std",
     "ic_summary",
     "load_market_cap_from_cache",
-    "load_raw_data",
     "merge_family_maps",
     "multiindex_to_panel",
     "panel_to_multiindex",
@@ -274,7 +272,6 @@ __all__ = [
     "run_compute_and_compare",
     "run_correlation_report",
     "run_factor_cleaning_verification",
-    "run_factor_pool",
     "run_multi_date_comparison",
     "run_pit_audit",
     "run_stability_audit",
@@ -304,16 +301,12 @@ def __getattr__(name: str):
         "create_tear_sheet": ".reporting",   # deprecated
         "create_summary_table": ".reporting", # deprecated
         "Evaluator": ".core",   # deprecated
-        "FullFactorEvaluator": ".full_evaluator",   # deprecated
-        "FullEvaluationConfig": ".full_evaluator",  # deprecated
     }
     _deprecated = frozenset({
         "BatchState", "EvalDirectory",
         "create_tear_sheet",
         "create_summary_table",
         "Evaluator",
-        "FullFactorEvaluator",
-        "FullEvaluationConfig",
     })
     if name in _lazy:
         import importlib

@@ -124,7 +124,7 @@ def ttm_ndarray(
     """
     if values is None or len(values) == 0 or np.all(np.isnan(values)):
         return values
-    from ._group_rolling import (  # noqa: PLC0415
+    from .group_rolling import (  # noqa: PLC0415
         _decumulate_quarterly,
         group_rolling_sum_n,
     )
@@ -146,7 +146,7 @@ def yoy_ndarray(
     """
     if values is None or len(values) == 0 or np.all(np.isnan(values)):
         return values
-    from ._group_rolling import (  # noqa: PLC0415
+    from .group_rolling import (  # noqa: PLC0415
         _decumulate_quarterly,
         group_ratio_change,
         group_shift_n,
@@ -170,7 +170,7 @@ def qoq_ndarray(
     """
     if values is None or len(values) == 0 or np.all(np.isnan(values)):
         return values
-    from ._group_rolling import (  # noqa: PLC0415
+    from .group_rolling import (  # noqa: PLC0415
         _decumulate_quarterly,
         group_ratio_change,
         group_shift_n,
@@ -196,7 +196,7 @@ def lag_ndarray(
     """
     if values is None or len(values) == 0 or np.all(np.isnan(values)):
         return values
-    from ._group_rolling import _decumulate_quarterly, group_shift_n  # noqa: PLC0415
+    from .group_rolling import _decumulate_quarterly, group_shift_n  # noqa: PLC0415
 
     ng = int(gl.max()) + 1 if len(gl) > 0 else 0
     decum = _decumulate_quarterly(values, gl, ng, report_months, fill_na)

@@ -252,7 +252,7 @@ discipline:
     - 任一配料 rolling 3y IC 的 NW t-stat < 0（连续 2 个季度）
     - 成分股成交结构变化导致成本模型失效（换手成本实测 > 回测 2 倍）
   # 修改条款：
-  amend: 任何参数修改走 eval submit 重新评审，新旧版本并行 paper 3 个月
+  amend: 任何参数修改走 evaluation submit 重新评审，新旧版本并行 paper 3 个月
 ```
 
 ## B3. Sleeve-S 卫星：小容量策略
@@ -297,7 +297,7 @@ discipline:
 ## B4. 生命周期治理（复用 `evaluation/strategy_lifecycle/`）
 
 ```
-research ──eval submit PASS──▶ candidate ──paper 3-6个月──▶ live ──监控──▶ retired
+research ──evaluation submit PASS──▶ candidate ──paper 3-6个月──▶ live ──监控──▶ retired
    │                              │        （模拟盘费后跟踪         │
    └──FAIL: 账本留痕，180天冷却    │         误差 vs 回测 < 2pp）    └─ kill_if 触发
                                   └──stuck > 90天: funnel 报告标红
@@ -362,7 +362,7 @@ research ──eval submit PASS──▶ candidate ──paper 3-6个月──�
 ## M5（第 8-12 周）：卫星第一批
 
 1. SUE 因子 + 公告日 PIT 对齐（唯一的新因子开发）
-2. S1 PEAD、S2 内部人分别 eval submit
+2. S1 PEAD、S2 内部人分别 evaluation submit
 3. PASS 者进 paper；S4 反转做一次评审，预期 FAIL 则关闭该方向
    - 验收：每个卫星有 certificate（无论 PASS/FAIL），账本完整
 

@@ -50,43 +50,19 @@ from analysis_v2.indicators.indicators import (
     var_95 as _ind_var_95,
 )
 
-from ._group_rolling import (
+from analysis_v2.indicators.kernels.group_rolling import (
     pct_change as _rpct,
-)
-from ._group_rolling import (
     rolling_dot as _rdot,
-)
-from ._group_rolling import (
     rolling_ewm_alpha as _rewm,
-)
-from ._group_rolling import (
     rolling_kurt as _rkurt,
-)
-from ._group_rolling import (
     rolling_max as _rmax,
-)
-from ._group_rolling import (
     rolling_mean as _rm,
-)
-from ._group_rolling import (
     rolling_min as _rmin,
-)
-from ._group_rolling import (
     rolling_rank as _rrank,
-)
-from ._group_rolling import (
     rolling_skew as _rskew,
-)
-from ._group_rolling import (
     rolling_std as _rs,
-)
-from ._group_rolling import (
     rolling_sum as _rsum,
-)
-from ._group_rolling import (
     rolling_var as _rvar,
-)
-from ._group_rolling import (
     shift as _rshift,
 )
 

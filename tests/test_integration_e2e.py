@@ -7,25 +7,17 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.backtesting.factor_strategy import FactorStrategyConfig, run_factor_strategy_backtest
 from analysis_v2.evaluation.batch_audit import run_batch_audit
-from analysis_v2.evaluation.candidate import FactorCandidate
-from analysis_v2.evaluation.certificate import BatchEvaluationReport, FactorEvaluationCertificate
+from analysis_v2.evaluation.certificate import FactorEvaluationCertificate
 from analysis_v2.evaluation.eval_directory import EvalDirectory
-from analysis_v2.evaluation.full_evaluator import FullEvaluationConfig, FullFactorEvaluator
 from analysis_v2.evaluation.neutralized_ic import compute_neutralized_ic
-from analysis_v2.evaluation.oos_certificate import OOSGateConfig, OOSValidationConfig, generate_oos_certificate
 from analysis_v2.evaluation.orthogonality import compute_orthogonality
-from analysis_v2.evaluation.package_protocol import (
-    CandidatePackage,
-    CandidatePackageManifest,
-    CertificatePackage,
-    PackageIO,
-)
+from analysis_v2.evaluation.package_protocol import CandidatePackage, CandidatePackageManifest, CertificatePackage, PackageIO
 from analysis_v2.evaluation.panel_utils import build_factor_panel, build_returns_panel
 from analysis_v2.evaluation.pit_audit import run_pit_audit
-
-
+from analysis_v2.evaluation.unified import UnifiedEvaluator
+from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
+ 
 def _sample_panels(n_days: int = 420, n_names: int = 50) -> tuple[pd.DataFrame, pd.DataFrame]:
     rng = np.random.default_rng(7)
     idx = pd.bdate_range("2024-01-01", periods=n_days)
@@ -79,47 +71,6 @@ def test_e2e_eval_directory_lifecycle() -> None:
         assert (ed.root / "completed" / batch_id).exists()
         batches = ed.list_batches("completed")
         assert any(b.batch_id == batch_id for b in batches)
-
-
-def test_e2e_full_evaluator_with_random_factors() -> None:
-    """End-to-end: create factors -> evaluate -> get certificates."""
-    factor1, close = _sample_panels()
-    factor2 = pd.DataFrame(
-        np.random.default_rng(8).normal(size=factor1.shape),
-        index=factor1.index, columns=factor1.columns,
-    )
-    evaluator = FullFactorEvaluator(
-        FullEvaluationConfig(
-            periods=(1, 5),
-            top_k=15,
-            min_coverage=0.1,
-            min_oos_windows=1,
-            min_oos_sharpe=-10.0,
-            max_decay=1.0,
-            min_direction_consistency=0.0,
-            do_pit_audit=True,
-            do_orthogonality=True,
-            do_batch_audit=True,
-        )
-    )
-    candidates = [
-        FactorCandidate(factor_id="f1", name="factor_a", horizon=1),
-        FactorCandidate(factor_id="f2", name="factor_b", horizon=1),
-    ]
-    factors_data = {"factor_a": factor1, "factor_b": factor2}
-    report = evaluator.evaluate_batch(candidates, factors_data, close)
-    assert isinstance(report, BatchEvaluationReport)
-    assert report.n_candidates == 2
-    for cert in report.certificates:
-        assert isinstance(cert, FactorEvaluationCertificate)
-        assert cert.factor_id in {"f1", "f2"}
-        assert cert.status in {"pass", "watch", "fail"}
-    assert report.metadata is not None
-    if "batch_audit" in (report.metadata or {}):
-        ba = report.metadata["batch_audit"]
-        assert "n_total" in ba
-        assert "n_fdr_passed" in ba
-
 
 def test_e2e_certificate_package_roundtrip() -> None:
     """Test certificate package write/read."""
@@ -216,44 +167,41 @@ def test_e2e_cli_evaluate_batch_with_package(tmp_path) -> None:
     assert picked == batch_id
     processing_dir = ed.processing_path(batch_id)
     assert processing_dir.exists()
-
-    evaluator = FullFactorEvaluator(
-        FullEvaluationConfig(
+    evaluator = UnifiedEvaluator(
+        UnifiedConfig(
             periods=(1, 5),
-            top_k=15,
-            min_coverage=0.1,
-            min_oos_windows=1,
-            min_oos_sharpe=-10.0,
-            max_decay=1.0,
-            min_direction_consistency=0.0,
-            do_pit_audit=True,
-            do_orthogonality=True,
-            do_batch_audit=True,
+            enabled_gates=["quality_gate"],
         )
     )
-    candidates_loaded = [FactorCandidate.from_dict(c) for c in candidates]
-    report = evaluator.evaluate_batch(candidates_loaded, factors_data, close)
-    assert report.n_candidates == 2
+    specs = [
+        FactorSpec(
+            name=c["factor_id"],
+            panel=factors_data[c["name"]],
+            horizon=c["horizon"],
+        )
+        for c in candidates
+    ]
+    certs = evaluator.evaluate_batch(specs, close_data=close)
+    assert len(certs) == 2
+    batch_report = {
+        "n_candidates": len(certs),
+        "n_pass": sum(1 for c in certs if c.status == "PASS"),
+        "n_watch": sum(1 for c in certs if c.status == "WATCH"),
+        "n_fail": sum(1 for c in certs if c.status == "FAIL"),
+    }
 
     cp = CertificatePackage(
         batch_id=batch_id,
-        certificates=[c.to_dict() for c in report.certificates],
-        batch_report={
-            "n_candidates": report.n_candidates,
-            "n_pass": report.n_pass,
-            "n_watch": report.n_watch,
-            "n_fail": report.n_fail,
-        },
+        certificates=[c.to_dict() for c in certs],
+        batch_report=batch_report,
         manifest=manifest,
     )
     PackageIO.write_certificate_package(cp, str(ed.completed_path(batch_id)))
     ed.complete_batch(batch_id)
-
     completed_pkg = PackageIO.read_certificate_package(str(ed.completed_path(batch_id)))
     assert completed_pkg.batch_id == batch_id
     assert len(completed_pkg.certificates) == 2
     for c in completed_pkg.certificates:
-        assert c["status"] in {"pass", "watch", "fail"}
-
+        assert c["status"] in {"PASS", "WATCH", "FAIL"}
     batches = ed.list_batches("completed")
     assert any(b.batch_id == batch_id for b in batches)

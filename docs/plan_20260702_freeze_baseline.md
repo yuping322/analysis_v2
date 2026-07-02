@@ -156,7 +156,7 @@ discipline:
   kill_if:
     - 任一配料 rolling 3y IC 的 NW t-stat < 0（连续 2 个季度）
     - 成分股成交结构变化导致成本模型失效（换手成本实测 > 回测 2 倍）
-  amend: 任何参数修改走 eval submit 重新评审，新旧版本并行 paper 3 个月
+  amend: 任何参数修改走 evaluation submit 重新评审，新旧版本并行 paper 3 个月
 ```
 
 ## B3. Sleeve-S 卫星
@@ -203,7 +203,7 @@ discipline:
 ## M3（第 4-6 周）：BASELINE-1
 - M3.1 三配料在 factor_batch 跑通 2015-2026
 - M3.2 中性化 + 月频 Top50 + 费后回测 + 三级证书
-- M3.3 第一份分年度基线报告 + `eval baseline` 端到端 < 30 分钟
+- M3.3 第一份分年度基线报告 + `evaluation baseline` 端到端 < 30 分钟
 
 ## M4（第 6-8 周）：核心策略实盘化
 - M4.1 `regime_overlay.py` 重写为 ≤5 条规则的二维状态机（加法测试：不能改善则删）
@@ -212,8 +212,8 @@ discipline:
 
 ## M5（第 8-12 周）：卫星第一批
 - M5.1 SUE 因子 + 公告日 PIT 对齐
-- M5.2 S1 PEAD、S2 内部人增持各自 eval submit
-- M5.3 S4 散户反转 eval submit（预期 FAIL → 关闭并留痕）
+- M5.2 S1 PEAD、S2 内部人增持各自 evaluation submit
+- M5.3 S4 散户反转 evaluation submit（预期 FAIL → 关闭并留痕）
 - M5.4 PASS 卫星进 paper；最终 funnel 报告
 
 ## 明确不做清单

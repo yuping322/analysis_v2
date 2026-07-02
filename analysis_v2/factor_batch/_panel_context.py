@@ -28,47 +28,20 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-
-from ._group_rolling import (
+from analysis_v2.indicators.kernels.group_rolling import (
     pct_change as _rpct,
-)
-from ._group_rolling import (
     rolling_argmax as _rargmax,
-)
-from ._group_rolling import (
     rolling_argmin as _rargmin,
-)
-from ._group_rolling import (
     rolling_ewm_alpha as _rewm,
-)
-from ._group_rolling import (
     rolling_kurt as _rkurt,
-)
-from ._group_rolling import (
     rolling_max as _rmax,
-)
-from ._group_rolling import (
     rolling_mean as _rm,
-)
-from ._group_rolling import (
     rolling_min as _rmin,
-)
-from ._group_rolling import (
     rolling_skew as _rskew,
-)
-from ._group_rolling import (
     rolling_slope as _rslope,
-)
-from ._group_rolling import (
     rolling_std as _rstd,
-)
-from ._group_rolling import (
     rolling_sum as _rsum,
-)
-from ._group_rolling import (
     rolling_var as _rvar,
-)
-from ._group_rolling import (
     shift as _rshift,
 )
 
@@ -386,7 +359,9 @@ class PanelContext:
             loss = np.where(ret < 0, -ret, 0.0)
             avg_gain = _rewm(gain, self.gl, 1.0 / window, 1)
             avg_loss = _rewm(loss, self.gl, 1.0 / window, 1)
-            rs = np.where(avg_loss == 0, np.where(avg_gain == 0, 1.0, np.inf), avg_gain / avg_loss)
+            rs = np.where(
+                avg_loss == 0, np.where(avg_gain == 0, 1.0, np.inf), avg_gain / avg_loss
+            )
             return 100.0 - 100.0 / (1.0 + rs)
 
         return self._lazy(f"rsi_{window}", _compute)
@@ -743,7 +718,7 @@ class PanelContext:
         val = self.fin(name)
         if not hasattr(self, "_report_months"):
             return np.full(len(self.daily), np.nan, dtype=float)
-        from ._financial_ops import ttm_ndarray  # noqa: PLC0415
+        from analysis_v2.indicators.kernels.financial_ops import ttm_ndarray  # noqa: PLC0415
 
         return ttm_ndarray(val, self.gl, self._report_months)
 
@@ -759,7 +734,7 @@ class PanelContext:
         val = self.fin(name)
         if not hasattr(self, "_report_months"):
             return np.full(len(self.daily), np.nan, dtype=float)
-        from ._financial_ops import yoy_ndarray  # noqa: PLC0415
+        from analysis_v2.indicators.kernels.financial_ops import yoy_ndarray  # noqa: PLC0415
 
         return yoy_ndarray(val, self.gl, self._report_months)
 
@@ -775,7 +750,7 @@ class PanelContext:
         val = self.fin(name)
         if not hasattr(self, "_report_months"):
             return np.full(len(self.daily), np.nan, dtype=float)
-        from ._financial_ops import qoq_ndarray  # noqa: PLC0415
+        from analysis_v2.indicators.kernels.financial_ops import qoq_ndarray  # noqa: PLC0415
 
         return qoq_ndarray(val, self.gl, self._report_months)
 
@@ -784,12 +759,13 @@ class PanelContext:
         val = self.fin(name)
         if val is None or len(val) == 0 or np.all(np.isnan(val)):
             return val
-        from ._group_rolling import group_rolling_sum_n  # noqa: PLC0415
+        from analysis_v2.indicators.kernels.group_rolling import group_rolling_sum_n  # noqa: PLC0415
 
         ng = int(self.gl.max()) + 1 if len(self.gl) > 0 else 0
-        return group_rolling_sum_n(val, self.gl, ng, window, window).to_numpy(
-            dtype=float
-        ) / window
+        return (
+            group_rolling_sum_n(val, self.gl, ng, window, window).to_numpy(dtype=float)
+            / window
+        )
 
     def fin_lag(self, name: str, n: int = 1) -> np.ndarray:
         return self._lazy(
@@ -803,7 +779,7 @@ class PanelContext:
         val = self.fin(name)
         if not hasattr(self, "_report_months"):
             return np.full(len(self.daily), np.nan, dtype=float)
-        from ._financial_ops import lag_ndarray  # noqa: PLC0415
+        from analysis_v2.indicators.kernels.financial_ops import lag_ndarray  # noqa: PLC0415
 
         return lag_ndarray(val, self.gl, self._report_months, n)
 

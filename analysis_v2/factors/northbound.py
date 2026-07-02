@@ -91,7 +91,7 @@ class NorthNetInflowFactor(FactorBase):
             include_broadcast=True,
             **kwargs,
         )
-        from ..factor_batch._group_rolling import shift as _rshift
+        from ..indicators.kernels.group_rolling import shift as _rshift
 
         hold_shares = ctx.bcast("north_hold_shares")
         result = hold_shares - _rshift(hold_shares, ctx.gl, 1)
@@ -169,7 +169,7 @@ class NorthFlowRatioFactor(FactorBase):
             include_broadcast=True,
             **kwargs,
         )
-        from ..factor_batch._group_rolling import shift as _rshift
+        from ..indicators.kernels.group_rolling import shift as _rshift
 
         hold_shares = ctx.bcast("north_hold_shares")
         hold_amount = ctx.bcast("north_hold_amount")
@@ -230,7 +230,7 @@ class NorthMomentumFactor(FactorBase):
             include_broadcast=True,
             **kwargs,
         )
-        from ..factor_batch._group_rolling import shift as _rshift
+        from ..indicators.kernels.group_rolling import shift as _rshift
 
         hold_shares = ctx.bcast("north_hold_shares")
         prev_hold = _rshift(hold_shares, ctx.gl, 20)
@@ -286,7 +286,7 @@ class NorthStockFlowFactor(FactorBase):
             include_broadcast=True,
             **kwargs,
         )
-        from ..factor_batch._group_rolling import shift as _rshift
+        from ..indicators.kernels.group_rolling import shift as _rshift
 
         hold_amount = ctx.bcast("north_hold_amount")
         result = hold_amount - _rshift(hold_amount, ctx.gl, 1)
