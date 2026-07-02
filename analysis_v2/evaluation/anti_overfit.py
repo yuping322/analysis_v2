@@ -25,7 +25,7 @@ from scipy import stats
 from scipy.optimize import curve_fit
 
 from ..core.ic_core import cross_sectional_ic
-from .types import AntiOverfitStatsResult, AntiOverfitTestResult
+from .unified_types import AntiOverfitStatsResult, AntiOverfitTestResult
 
 
 class AntiOverfitDetector:

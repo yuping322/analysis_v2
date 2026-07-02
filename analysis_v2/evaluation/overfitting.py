@@ -18,7 +18,7 @@ from scipy import stats
 
 from ..core.ic_core import compute_mean_ic
 from ._utils import split_is_oos
-from .types import (
+from .unified_types import (
     EconomicRobustness,
     FeatureStability,
     OverfittingResult,

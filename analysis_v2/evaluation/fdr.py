@@ -17,7 +17,7 @@ from statsmodels.stats.multitest import multipletests
 
 from ..core.ic_core import compute_mean_ic
 from ._utils import split_is_oos
-from .types import DataMiningResult, FDRResult, OutOfSampleResult
+from .unified_types import DataMiningResult, FDRResult, OutOfSampleResult
 
 if TYPE_CHECKING:
     import pandas as pd

@@ -161,7 +161,7 @@ class TestGroupRollingEdgeCases:
 
     def test_empty_group_in_dataframe(self):
         """DataFrame with empty groups (symbol with no data)."""
-        from analysis_v2.factor_batch._group_rolling import group_rolling_mean
+        from analysis_v2.indicators.kernels.group_rolling import group_rolling_mean
 
         dates = pd.date_range("2024-01-01", periods=5, freq="D")
 
@@ -183,7 +183,7 @@ class TestGroupRollingEdgeCases:
 
     def test_group_rolling_with_all_nan_values(self):
         """Group with all NaN values - should not crash."""
-        from analysis_v2.factor_batch._group_rolling import group_rolling_mean
+        from analysis_v2.indicators.kernels.group_rolling import group_rolling_mean
 
         dates = pd.date_range("2024-01-01", periods=5, freq="D")
 
@@ -206,7 +206,7 @@ class TestGroupRollingEdgeCases:
 
     def test_group_rolling_mixed_group_lengths(self):
         """DataFrame with varying group sizes (1, 2, 5, 10 rows per group)."""
-        from analysis_v2.factor_batch._group_rolling import group_rolling_mean, group_rolling_std
+        from analysis_v2.indicators.kernels.group_rolling import group_rolling_mean, group_rolling_std
 
         dates = pd.date_range("2024-01-01", periods=20, freq="D")
 
@@ -228,7 +228,7 @@ class TestGroupRollingEdgeCases:
 
     def test_group_rolling_with_single_element_group(self):
         """Single element group - should return NaN for most operations."""
-        from analysis_v2.factor_batch._group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             group_rolling_mean, group_rolling_std, group_rolling_sum
         )
 

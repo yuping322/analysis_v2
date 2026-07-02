@@ -17,7 +17,7 @@ import pandas as pd
 from scipy import stats
 
 from ..core import ic_core
-from .types import (
+from .unified_types import (
     CapacityResult,
     GroupReturnResult,
     ICResult,

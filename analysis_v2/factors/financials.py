@@ -536,7 +536,7 @@ class PEGFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
@@ -665,7 +665,7 @@ class AccountReceivableTurnoverFactor(_SerialComputeBatchMixin, FactorBase):
         ar = ctx.fin("accounts_receivable")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         ar_lag1 = group_shift_n(ar, gl, ng, 1).to_numpy(dtype=float)
         avg_ar = np.where(np.isnan(ar_lag1), ar, (ar + ar_lag1) / 2)
@@ -759,7 +759,7 @@ class AccountsPayableTurnoverDaysFactor(_SerialComputeBatchMixin, FactorBase):
         ap = ctx.fin("accounts_payable")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         ap_lag1 = group_shift_n(ap, gl, ng, 1).to_numpy(dtype=float)
         avg_ap = np.where(np.isnan(ap_lag1), ap, (ap + ap_lag1) / 2)
@@ -2577,7 +2577,7 @@ class IncReturnFactor(FactorBase):
         te = ctx.fin("total_equity")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             _decumulate_quarterly,
             group_shift_n,
         )
@@ -2723,7 +2723,7 @@ class IncTotalRevenueYOYFactor(FactorBase):
             revenue = ctx.fin("operating_revenue")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             _decumulate_quarterly,
             group_shift_n,
         )
@@ -2999,7 +2999,7 @@ class InventoryTurnoverFactor(FactorBase):
         inventory = ctx.fin("inventory")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         inv_lag1 = group_shift_n(inventory, gl, ng, 1).to_numpy(dtype=float)
         avg_inv = np.where(np.isnan(inv_lag1), inventory, (inventory + inv_lag1) / 2)
@@ -3090,7 +3090,7 @@ class InventoryTurnoverDaysFactor(FactorBase):
         inventory = ctx.fin("inventory")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         inv_lag1 = group_shift_n(inventory, gl, ng, 1).to_numpy(dtype=float)
         avg_inv = np.where(np.isnan(inv_lag1), inventory, (inventory + inv_lag1) / 2)
@@ -4084,7 +4084,7 @@ class NetOperateCashflowGrowthRateFactor(FactorBase):
         ocf_ttm = ctx.fin_ttm("operating_cash_flow")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         ocf_lag4 = group_shift_n(ocf_ttm, gl, ng, 4).to_numpy(dtype=float)
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -4487,10 +4487,10 @@ class NonOperatingNetProfitTTMFactor(FactorBase):
         non_op_combined = np.where(np.isnan(non_op), non_op_calc, non_op)
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             _decumulate_quarterly,
         )
-        from analysis_v2.factor_batch._group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             rolling_sum as _rsum,
         )
 
@@ -5082,7 +5082,7 @@ class OperatingCycleFactor(FactorBase):
         ar = ctx.fin("accounts_receivable")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         inv_lag1 = group_shift_n(inventory, gl, ng, 1).to_numpy(dtype=float)
         ar_lag1 = group_shift_n(ar, gl, ng, 1).to_numpy(dtype=float)
@@ -5993,7 +5993,7 @@ class RNOATTMFactor(FactorBase):
         net_operating_assets = total_assets - current_liabilities
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             group_shift_n,
         )
 
@@ -6092,7 +6092,7 @@ class ROAEBITTTMFactor(FactorBase):
         total_assets = ctx.fin("total_assets")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         ttm_ebit = ctx.fin_ttm("total_profit")
         assets_lag4 = group_shift_n(total_assets, gl, ng, 4).to_numpy(dtype=float)
@@ -6188,7 +6188,7 @@ class ROAPctFactor(FactorBase):
         total_assets = ctx.fin("total_assets")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         assets_lag1 = group_shift_n(total_assets, gl, ng, 1).to_numpy(dtype=float)
         avg_assets = np.where(
@@ -6285,7 +6285,7 @@ class ROATTMFactor(FactorBase):
         total_assets = ctx.fin("total_assets")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         ttm_profit = ctx.fin_ttm("net_profit")
         assets_lag4 = group_shift_n(total_assets, gl, ng, 4).to_numpy(dtype=float)
@@ -6384,7 +6384,7 @@ class ROEFactor(FactorBase):
         equity = ctx.fin("total_equity")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         equity_lag1 = group_shift_n(equity, gl, ng, 1).to_numpy(dtype=float)
         avg_equity = np.where(np.isnan(equity_lag1), equity, (equity + equity_lag1) / 2)
@@ -6479,7 +6479,7 @@ class ROEPctFactor(FactorBase):
         equity = ctx.fin("total_equity")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         equity_lag1 = group_shift_n(equity, gl, ng, 1).to_numpy(dtype=float)
         avg_equity = np.where(np.isnan(equity_lag1), equity, (equity + equity_lag1) / 2)
@@ -6589,7 +6589,7 @@ class ROEQFactor(FactorBase):
         te = ctx.fin("total_equity")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             _decumulate_quarterly,
             group_shift_n,
         )
@@ -6691,7 +6691,7 @@ class ROAQFactor(FactorBase):
         ta = ctx.fin("total_assets")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             _decumulate_quarterly,
             group_shift_n,
         )
@@ -6803,7 +6803,7 @@ class ROICTTMFactor(FactorBase):
         invested_capital = equity + liabilities - accounts_payable
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         ttm_ebit = ctx.fin_ttm("total_profit")
         ic_lag4 = group_shift_n(invested_capital, gl, ng, 4).to_numpy(dtype=float)
@@ -7107,7 +7107,7 @@ class TotalAssetTurnoverFactor(FactorBase):
         total_assets = ctx.fin("total_assets")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         assets_lag1 = group_shift_n(total_assets, gl, ng, 1).to_numpy(dtype=float)
         avg_assets = np.where(
@@ -7319,7 +7319,7 @@ class TotalProfitGrowthRateFactor(FactorBase):
         tp_ttm = ctx.fin_ttm("total_profit")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         tp_ttm_lag4 = group_shift_n(tp_ttm, gl, ng, 4).to_numpy(dtype=float)
         with np.errstate(divide="ignore", invalid="ignore"):

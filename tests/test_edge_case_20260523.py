@@ -92,7 +92,7 @@ class TestCrossSectionalKernelDegenerateInputs:
         With n=1 valid value, percentile = 1.0 always, no variance to measure.
         The kernel should return all NaN (cnt < 2 guard), not crash.
         """
-        from analysis_v2.factor_batch._cross_sectional_kernels import cs_rank
+        from analysis_v2.indicators.kernels.cross_sectional import cs_rank
 
         rng = np.random.default_rng(99)
         dates = pd.bdate_range("2024-01-01", periods=30)
@@ -110,7 +110,7 @@ class TestCrossSectionalKernelDegenerateInputs:
 
         Should return all NaN, not inf from sqrt(negative variance).
         """
-        from analysis_v2.factor_batch._cross_sectional_kernels import cs_zscore
+        from analysis_v2.indicators.kernels.cross_sectional import cs_zscore
 
         dates = pd.bdate_range("2024-01-01", periods=20)
         symbols = [f"S{i:03d}" for i in range(5)]
@@ -128,7 +128,7 @@ class TestCrossSectionalKernelDegenerateInputs:
         This is a common data-prep bug that leads to silent data loss.
         We verify the function does not crash.
         """
-        from analysis_v2.factor_batch._cross_sectional_kernels import panel_to_matrix
+        from analysis_v2.indicators.kernels.cross_sectional import panel_to_matrix
 
         dates = pd.bdate_range("2024-01-01", periods=5)
         idx = pd.MultiIndex.from_tuples(
@@ -147,7 +147,7 @@ class TestCrossSectionalKernelDegenerateInputs:
 
     def test_matrix_to_panel_single_element(self):
         """matrix_to_panel on a 1x1 matrix — must not crash."""
-        from analysis_v2.factor_batch._cross_sectional_kernels import matrix_to_panel
+        from analysis_v2.indicators.kernels.cross_sectional import matrix_to_panel
 
         matrix = np.array([[42.0]])
         syms = pd.Index(["S001"], name="symbol")
@@ -159,7 +159,7 @@ class TestCrossSectionalKernelDegenerateInputs:
 
     def test_matrix_to_panel_empty_matrix(self):
         """matrix_to_panel on a (0, N) matrix — should produce empty Series."""
-        from analysis_v2.factor_batch._cross_sectional_kernels import matrix_to_panel
+        from analysis_v2.indicators.kernels.cross_sectional import matrix_to_panel
 
         matrix = np.empty((0, 5))
         syms = pd.Index([], name="symbol")
@@ -170,7 +170,7 @@ class TestCrossSectionalKernelDegenerateInputs:
 
     def test_cs_winsorize_single_valid_value_per_date(self):
         """cs_winsorize with only 1 valid value per date — MAD undefined, kernel skips."""
-        from analysis_v2.factor_batch._cross_sectional_kernels import cs_winsorize
+        from analysis_v2.indicators.kernels.cross_sectional import cs_winsorize
 
         dates = pd.bdate_range("2024-01-01", periods=10)
         symbols = [f"S{i:03d}" for i in range(3)]
@@ -185,7 +185,7 @@ class TestCrossSectionalKernelDegenerateInputs:
 
     def test_panel_to_matrix_single_date_panel(self):
         """panel_to_matrix on a panel with only 1 date — matrix shape (N, 1)."""
-        from analysis_v2.factor_batch._cross_sectional_kernels import (
+        from analysis_v2.indicators.kernels.cross_sectional import (
             cs_rank,
             panel_to_matrix,
         )
@@ -406,7 +406,7 @@ class TestSmoke:
 
     def test_imports_work(self):
         """Verify all modules under test are callable."""
-        from analysis_v2.factor_batch._cross_sectional_kernels import (
+        from analysis_v2.indicators.kernels.cross_sectional import (
             cs_rank,
             cs_zscore,
             cs_winsorize,

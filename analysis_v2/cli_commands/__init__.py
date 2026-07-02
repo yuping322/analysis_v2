@@ -91,18 +91,6 @@ try:
 except ImportError as e:
     logger.warning("Failed to load evaluation domain: %s", e)
 
-# unified domain — UnifiedEvaluator CLI (Layer 2/3)
-try:
-    from analysis_v2.cli_commands.cmd_unified import register as _unified_register
-
-    class _UnifiedModule:
-        def register(self, subparsers):
-            _unified_register(subparsers)
-
-    unified = _UnifiedModule()
-    DOMAINS.append(unified)
-except ImportError as e:
-    logger.warning("Failed to load unified domain: %s", e)
 
 # external domain — 外部因子导入 (expression/panel/stored)
 try:
@@ -151,6 +139,5 @@ __all__ = [
     "research",
     "signal",
     "timing",
-    "unified",
     "viz",
 ]

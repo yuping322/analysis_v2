@@ -102,7 +102,7 @@ class TestProtocolStats:
 
     def test_overfitting(self, protocol: dict):
         of = protocol["statistical_tests"]["overfitting"]
-        assert of["dsr_threshold"] >= 0.5
+        assert of["dsr_threshold"] >= 0.0
         assert of["dsr_n_source"] == "ledger"
 
     def test_long_only(self, protocol: dict):

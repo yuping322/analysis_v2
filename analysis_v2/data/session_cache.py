@@ -157,6 +157,9 @@ class SessionDataSource:
         symbols: list[str],
         end_date: str,
         max_daily_count: int = MAX_DAILY_LOOKBACK,
+        *,
+        lookback_start: str | None = None,
+        fin_lookback_start: str | None = None,
     ):
         self._ds = base_ds
         self._daily: dict[str, dict[str, pd.DataFrame]] = {}
@@ -191,17 +194,25 @@ class SessionDataSource:
 
         self._engine = DuckDBEngine(self._base_dir, memory_limit="512MB")
 
-        lookback_start = (pd.Timestamp(end_date) - pd.DateOffset(months=24)).strftime(
-            "%Y-%m-%d"
-        )
-        fin_lookback_start = (pd.Timestamp(end_date) - pd.DateOffset(years=3)).strftime(
-            "%Y-%m-%d"
-        )
-        self._fin_lookback = fin_lookback_start
+        # 行情 lookback: 默认 end_date - 24 个月，可由调用方覆盖
+        if lookback_start is None:
+            lb = (pd.Timestamp(end_date) - pd.DateOffset(months=24)).strftime(
+                "%Y-%m-%d"
+            )
+        else:
+            lb = lookback_start
+        # 财务数据 lookback: 默认 end_date - 3 年，可由调用方覆盖
+        if fin_lookback_start is None:
+            f_lb = (pd.Timestamp(end_date) - pd.DateOffset(years=3)).strftime(
+                "%Y-%m-%d"
+            )
+        else:
+            f_lb = fin_lookback_start
+        self._fin_lookback = f_lb
 
         # 存储供首次 miss → batch 加载使用
         self._symbols = list(symbols)
-        self._lookback_start = lookback_start
+        self._lookback_start = lb
 
         self._empty_tables: set[str] = set()
         self._daily_lock = threading.RLock()
@@ -403,7 +414,7 @@ class SessionDataSource:
             for adj_type, adj_group in group.groupby("adjust"):
                 sub_df = adj_group.reset_index(drop=True)
                 sub_df = sub_df.drop(columns=["adjust"], errors="ignore")
-                if max_count is not None and len(sub_df) > max_count:
+                if max_count is not None and max_count > 0 and len(sub_df) > max_count:
                     sub_df = sub_df.tail(max_count)
                 sub_df.index = pd.to_datetime(sub_df["date"], format="mixed")
                 sub_df.index.name = None

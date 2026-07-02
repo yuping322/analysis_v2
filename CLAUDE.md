@@ -50,26 +50,23 @@ analysis_v2/
 
 ```
 data_cache/
-├── [稳定数据层]           # 正式数据，长期保留，可复用
-│   ├── market_data/       # 行情数据（原始）
-│   ├── factors/          # 因子计算结果
-│   ├── ml_data/          # ML 训练数据
-│   ├── ml_models/        # 已训练的模型
-│   └── calibration/      # 校准结果
-│
-├── [临时数据层]           # 实验性/临时输出
-│   ├── backtest/         # 回测输出
-│   ├── evaluation/       # 评估结果
-│   ├── reports/          # 报告输出
-│   ├── mining/           # 挖掘结果
-│   │   ├── ga_batch/     # GA 批次输出
-│   │   └── champions/    # 冠军因子
-│   ├── audit/            # 审计日志
-│   └── ml/               # ML 实验
-│       ├── v2/          # v2 版本实验
-│       └── v3/          # v3 版本实验
-│
-└── tmp/                  # 极短期临时文件（进程内用完即删）
+├── market_data/       # 行情数据（原始）
+├── factors/          # 因子计算结果
+├── ml_data/          # ML 训练数据
+├── ml_models/        # 已训练的模型
+├── calibration/      # 校准结果
+├── temp/             # 实验性/临时输出
+│   ├── backtest/     # 回测输出
+│   ├── evaluation/   # 评估结果
+│   ├── reports/      # 报告输出
+│   ├── mining/       # 挖掘结果
+│   │   ├── ga_batch/ # GA 批次输出
+│   │   └── champions/# 冠军因子
+│   ├── audit/        # 审计日志
+│   └── ml/           # ML 实验
+│       ├── v2/       # v2 版本实验
+│       └── v3/       # v3 版本实验
+└── tmp/              # 极短期临时文件（进程内用完即删）
 ```
 
 ### 目录分类原则
@@ -77,12 +74,12 @@ data_cache/
 | 类别 | 目录 | 说明 |
 |------|------|------|
 | 稳定数据 | `market_data/`, `factors/`, `ml_data/`, `ml_models/`, `calibration/` | 正式数据，长期保留 |
-| 回测 | `backtest/` | 策略回测结果 |
-| 评估 | `evaluation/` | 因子/信号评估结果 |
-| 报告 | `reports/` | 分析报告输出 |
-| ML 实验 | `ml/v2/`, `ml/v3/` | 机器学习版本实验 |
-| 挖掘 | `mining/` | 遗传算法挖掘结果 |
-| 审计 | `audit/` | 流水线审计日志 |
+| 回测 | `temp/backtest/` | 策略回测结果 |
+| 评估 | `temp/evaluation/` | 因子/信号评估结果 |
+| 报告 | `temp/reports/` | 分析报告输出 |
+| ML 实验 | `temp/ml/v2/`, `temp/ml/v3/` | 机器学习版本实验 |
+| 挖掘 | `temp/mining/` | 遗传算法挖掘结果 |
+| 审计 | `temp/audit/` | 流水线审计日志 |
 
 ### 路径常量
 

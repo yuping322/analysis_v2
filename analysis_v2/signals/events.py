@@ -728,7 +728,7 @@ class MarketAnomalySignal(SignalBase):
             if anomalies is None or anomalies.empty:
                 return _EMPTY
 
-            code_col = "code" if "code" in anomalies.columns else ("symbol" if "symbol" in anomalies.columns else None)
+            code_col = next((c for c in ["code", "代码", "symbol", "ts_code", "stock_code"] if c in anomalies.columns), None)
             if code_col is None:
                 return _EMPTY
             anomalies[code_col] = anomalies[code_col].astype(str)
@@ -737,30 +737,28 @@ class MarketAnomalySignal(SignalBase):
             if symbol_anomalies.empty:
                 return _EMPTY
 
+            info_col = "相关信息" if "相关信息" in anomalies.columns else None
+            board_col = "板块" if "板块" in anomalies.columns else None
+
             for _, row in symbol_anomalies.iterrows():
-                change_pct = float(row.get("change_pct", 0) or 0)
-                volume_ratio = float(row.get("volume_ratio", 0) or 0)
-                turnover_rate = float(row.get("turnover_rate", 0) or 0)
+                change_pct = 0.0
+                volume_ratio = 0.0
+                if info_col:
+                    info_str = str(row.get(info_col, ""))
+                    parts = info_str.split(",")
+                    if len(parts) >= 3:
+                        try:
+                            change_pct = float(parts[2])
+                        except (ValueError, TypeError):
+                            change_pct = 0.0
 
-                if abs(change_pct) > 9.8:
-                    anomaly_type = "price_anomaly"
-                elif volume_ratio > 3:
-                    anomaly_type = "volume_anomaly"
-                else:
-                    anomaly_type = "general_anomaly"
+                anomaly_type = str(row.get(board_col, "general_anomaly")) if board_col else "general_anomaly"
 
-                if change_pct > 0 and volume_ratio > 1:
-                    direction = "buy"
-                elif change_pct < 0:
-                    direction = "sell"
-                else:
-                    direction = "hold"
+                direction = "buy" if change_pct > 0 else ("sell" if change_pct < 0 else "hold")
 
                 strength = max(0.0, min(abs(change_pct) / 10.0, 1.0))
 
-                date_val = str(row.get("date", ""))[:10] if "date" in row.index else ""
-                if not date_val:
-                    continue
+                date_val = str(end_date or "")[:10]
 
                 signals.append(
                     {
@@ -770,8 +768,6 @@ class MarketAnomalySignal(SignalBase):
                         "strength": float(strength),
                         "metadata": {
                             "change_pct": float(change_pct),
-                            "volume_ratio": float(volume_ratio),
-                            "turnover_rate": float(turnover_rate),
                             "anomaly_type": anomaly_type,
                         },
                     }

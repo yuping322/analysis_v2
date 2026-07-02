@@ -88,6 +88,7 @@ def _load_symbols_from_source(
     elif _INDEX_CODE_RE.match(source):
         try:
             from analysis_v2.data import get_index_components
+
             raw = get_index_components(source, date or "")  # type: ignore[name-defined]
             if raw:
                 symbols = [normalize_symbol(sym) for sym in raw]
@@ -1404,7 +1405,6 @@ def _cmd_strategy(args: argparse.Namespace) -> int:
         return 1
 
 
-
 def _cmd_regime_timing(args: argparse.Namespace) -> int:
     """Run the premium-rate regime timing backtest on CSI 500.
 
@@ -1428,7 +1428,21 @@ def _cmd_regime_timing(args: argparse.Namespace) -> int:
     (data_cache/market_data/daily/premium/premium_regime.parquet)
     or be provided via --cache-path.
     """
-    from analysis_v2.backtesting.regime_timing import run_regime_backtest
+    # Import regime_timing directly via importlib to bypass
+    # backtesting/__init__.py, which triggers DuckDB initialization
+    # with a corrupted temp file (TProtocolException: Invalid data).
+    import importlib.util
+
+    _regime_mod_path = (
+        Path(__file__).resolve().parent.parent / "backtesting" / "regime_timing.py"
+    )
+    _spec = importlib.util.spec_from_file_location(
+        "analysis_v2.backtesting.regime_timing",
+        str(_regime_mod_path),
+    )
+    _mod = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(_mod)
+    run_regime_backtest = _mod.run_regime_backtest
 
     proj_root = Path(__file__).resolve().parent.parent.parent
     run_id = (
@@ -1455,17 +1469,18 @@ def _cmd_regime_timing(args: argparse.Namespace) -> int:
 
     logger.info(
         "regime timing backtest start | start=%s end=%s",
-        args.start, args.end,
+        args.start,
+        args.end,
     )
     logger.info("output dir: %s", out_dir)
 
     try:
-        cache_path = getattr(args, "cache_path", None)
-        result = run_regime_backtest(
-            cache_path=cache_path,
-            start_date=getattr(args, "start", None),
-            end_date=getattr(args, "end", None),
-        )
+        kwargs = {}
+        if cache_path := getattr(args, "cache_path", None):
+            kwargs["cache_path"] = cache_path
+        kwargs["start_date"] = getattr(args, "start", None)
+        kwargs["end_date"] = getattr(args, "end", None)
+        result = run_regime_backtest(**kwargs)
 
         if result is None:
             msg = (
@@ -1511,11 +1526,15 @@ def _cmd_regime_timing(args: argparse.Namespace) -> int:
         try:
             import subprocess
 
-            git_sha = subprocess.check_output(
-                ["git", "rev-parse", "HEAD"],
-                cwd=proj_root,
-                stderr=subprocess.DEVNULL,
-            ).decode().strip()
+            git_sha = (
+                subprocess.check_output(
+                    ["git", "rev-parse", "HEAD"],
+                    cwd=proj_root,
+                    stderr=subprocess.DEVNULL,
+                )
+                .decode()
+                .strip()
+            )
         except Exception:
             git_sha = "unknown"
         manifest = {
@@ -1549,11 +1568,15 @@ def _cmd_regime_timing(args: argparse.Namespace) -> int:
             print(json.dumps(result.to_dict(), indent=2))
         else:
             print(f"\n=== Regime Timing Backtest ===")
-            print(f"  Return: {metrics['total_return_pct']:.2f}%  "
-                  f"Sharpe: {metrics['sharpe_ratio']:.2f}  "
-                  f"DD: {metrics['max_drawdown_pct']:.2f}%")
-            print(f"  Volatility: {metrics['volatility_pct']:.2f}%  "
-                  f"BH Sharpe: {metrics['benchmark_sharpe']:.2f}")
+            print(
+                f"  Return: {metrics['total_return_pct']:.2f}%  "
+                f"Sharpe: {metrics['sharpe_ratio']:.2f}  "
+                f"DD: {metrics['max_drawdown_pct']:.2f}%"
+            )
+            print(
+                f"  Volatility: {metrics['volatility_pct']:.2f}%  "
+                f"BH Sharpe: {metrics['benchmark_sharpe']:.2f}"
+            )
             print(f"  Total Cost: {metrics['total_cost_bps']:.0f} bps")
             print(f"  Regime dist: {metrics.get('regime_distribution', {})}")
             print(f"  Output: {out_dir}/")
@@ -1685,7 +1708,14 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pr = sub.add_parser("run", help="回测运行（单因子/批量/对比/步进/策略）")
     pr.add_argument(
         "--mode",
-        choices=["single", "batch", "compare", "walkforward", "strategy", "regime-timing"],
+        choices=[
+            "single",
+            "batch",
+            "compare",
+            "walkforward",
+            "strategy",
+            "regime-timing",
+        ],
         default="single",
     )
 
@@ -1739,7 +1769,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pr.add_argument("--strategy-name", type=str)
 
     # Mode: regime-timing
-    pr.add_argument("--cache-path", type=str, default=None, help="Path to premium+regime parquet file")
+    pr.add_argument(
+        "--cache-path",
+        type=str,
+        default=None,
+        help="Path to premium+regime parquet file",
+    )
 
     pr.set_defaults(handler=_cmd_run)
 

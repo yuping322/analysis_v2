@@ -35,7 +35,7 @@ analysis-v2 research ga-explore run \
 
 ```bash
 # 查后台任务
-analysis-v2 task status <task_id>
+# 注意: task 域不存在，矿挖进度查看 data_cache/temp/mining/
 
 # 列已有探索结果
 analysis-v2 research ga-explore list
@@ -69,7 +69,7 @@ analysis-v2 research mine \
 ### 场景 F：周度管道（GA + 评估 + 注册一条龙）
 
 ```bash
-analysis-v2 research weekly-pipeline \
+analysis-v2 research weekly \
     --pool <股票池> \
     --end <YYYY-MM-DD>
 ```
@@ -108,7 +108,7 @@ analysis-v2 research ga-explore clear --run-id <ga_run_id>
 ## 失败处理（按错误类型）
 
 ### 数据未同步
-- 跑 `analysis-v2 data sync daily --date <end_date>`
+- 跑 `analysis-v2 data sync daily --end-date <end_date>`
 - 或 `analysis-v2 data meta list-sources` 看哪些源可用
 
 ### GA 表达式评估 OOM
@@ -138,7 +138,7 @@ analysis-v2 research ga-explore clear --run-id <ga_run_id>
 ## 权限要求
 
 - `Bash(analysis-v2 research *)`（v2 settings patch 已加 broad）
-- `Bash(analysis-v2 task status *)`
+- `# 查看矿挖最新日志: ls -lt data_cache/temp/mining/`
 - 读取 `data_cache/temp/mining/`
 
 ## 参考

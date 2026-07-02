@@ -1,4 +1,8 @@
 # Analysis V2 命令大全（全流程）
+> ⚠️ **本文档已过时** — 记录的是 2026-05-11 之前的 CLI 结构.  
+> 当前实际命令行在 7 月已有较大变更，请以 `analysis-v2 --help` 和各子命令的 `--help` 输出为准。  
+> 如需浏览最新完整命令树，请运行 `analysis-v2 --help` 或查阅 `docs/CLI_COMMANDS_BACKTEST.md`（基本准确）。
+
 
 > 基于当前仓库 CLI 结构整理，并补充 **2026-05-11** 在本机一次 **10 线程并发** 抽样跑通记录。
 > 完整命令参考见 [`CLI_COMMANDS_FULL.md`](CLI_COMMANDS_FULL.md)（部分子命令层级已迁移，以本文与 `analysis-v2 <域> --help` 为准）。

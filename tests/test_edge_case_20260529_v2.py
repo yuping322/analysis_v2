@@ -453,7 +453,7 @@ class TestFactorScorerEdgeCases:
         BUG POTENTIAL: May crash on NaN/None attributes.
         """
         from analysis_v2.evaluation.scoring import FactorScorer
-        from analysis_v2.evaluation.types import QualityGateResult
+        from analysis_v2.evaluation.unified_types import QualityGateResult
 
         scorer = FactorScorer()
 
@@ -478,7 +478,7 @@ class TestFactorScorerEdgeCases:
         Edge case: _ensure_thresholds() may fail if config file is missing.
         """
         from analysis_v2.evaluation.scoring import FactorScorer
-        from analysis_v2.evaluation.types import QualityGateResult
+        from analysis_v2.evaluation.unified_types import QualityGateResult
 
         # Provide explicit thresholds
         empty_thresholds = {}
@@ -506,7 +506,7 @@ class TestFactorScorerEdgeCases:
         Edge case: Extreme values may produce overflow or strange scores.
         """
         from analysis_v2.evaluation.scoring import FactorScorer
-        from analysis_v2.evaluation.types import QualityGateResult
+        from analysis_v2.evaluation.unified_types import QualityGateResult
 
         scorer = FactorScorer()
 
@@ -547,7 +547,7 @@ class TestFactorScorerEdgeCases:
         Edge case: Non-normalized weights may produce unexpected scores.
         """
         from analysis_v2.evaluation.scoring import FactorScorer
-        from analysis_v2.evaluation.types import QualityGateResult
+        from analysis_v2.evaluation.unified_types import QualityGateResult
 
         # Non-normalized weights (sum != 1.0)
         custom_weights = {

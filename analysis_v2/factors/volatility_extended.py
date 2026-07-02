@@ -232,7 +232,7 @@ class VaR95_20Factor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factor_batch._group_rolling import rolling_quantile, shift
+        from analysis_v2.indicators.kernels.group_rolling import rolling_quantile, shift
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(

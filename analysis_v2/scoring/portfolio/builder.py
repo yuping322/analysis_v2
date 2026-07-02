@@ -21,7 +21,7 @@ import time
 import numpy as np
 import pandas as pd
 
-from analysis_v2.factor_batch._cross_sectional_kernels import _cross_sectional_zscore
+from analysis_v2.indicators.kernels.cross_sectional import _cross_sectional_zscore
 
 from .types import BuildResult, Dimension
 

@@ -39,7 +39,7 @@ from analysis_v2.evaluation.overfitting import OverfittingDetector
 from analysis_v2.evaluation.quality_gate import QualityGate
 from analysis_v2.evaluation.scoring import FactorScorer
 from analysis_v2.evaluation.trace import TraceResult, trace_snapshot
-from analysis_v2.evaluation.types import (
+from analysis_v2.evaluation.unified_types import (
     EvaluationResult,
     FDRResult,
     FactorScore,

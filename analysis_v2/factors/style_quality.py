@@ -595,7 +595,7 @@ class DSRIFactor(FactorBase):
         revenue = ctx.fin("total_revenue")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         with np.errstate(divide="ignore", invalid="ignore"):
             ratio = np.where(revenue != 0, ar / revenue, np.nan)
@@ -678,7 +678,7 @@ class GMIFactor(FactorBase):
         cost = ctx.fin("operating_cost")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         with np.errstate(divide="ignore", invalid="ignore"):
             gm = np.where(revenue != 0, (revenue - cost) / revenue, np.nan)
@@ -755,7 +755,7 @@ class LVGIFactor(FactorBase):
         total_assets = ctx.fin("total_assets")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         with np.errstate(divide="ignore", invalid="ignore"):
             dar = np.where(total_assets != 0, total_liab / total_assets, np.nan)
@@ -1105,7 +1105,7 @@ class SGAIFactor(FactorBase):
         revenue = ctx.fin("total_revenue")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         with np.errstate(divide="ignore", invalid="ignore"):
             sga = sale_exp + admin_exp
@@ -1177,7 +1177,7 @@ class SGIFactor(FactorBase):
         revenue = ctx.fin("total_revenue")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         revenue_lag = group_shift_n(revenue, gl, ng, 4)
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -1381,7 +1381,7 @@ class AccountsPayableTurnoverRateFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factor_batch._group_rolling import (
+        from analysis_v2.indicators.kernels.group_rolling import (
             rolling_mean,
         )
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
@@ -6192,7 +6192,7 @@ class DeltaLeverFactor(FactorBase):
         total_assets = ctx.fin("total_assets")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         with np.errstate(divide="ignore", invalid="ignore"):
             dar = np.where(total_assets != 0, total_liab / total_assets, np.nan)
@@ -6273,7 +6273,7 @@ class DeltaLiquidFactor(FactorBase):
         cl = ctx.fin("current_liabilities")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         with np.errstate(divide="ignore", invalid="ignore"):
             cr = np.where(cl != 0, ca / cl, np.nan)
@@ -6345,7 +6345,7 @@ class DeltaROEFactor(FactorBase):
         )
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         vals = df.values.astype(float)
         vals_lag = group_shift_n(vals, gl, ng, 4)
@@ -6419,7 +6419,7 @@ class DeltaROA1Factor(FactorBase):
         )
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         vals = df.values.astype(float)
         vals_lag = group_shift_n(vals, gl, ng, 4)
@@ -6495,7 +6495,7 @@ class DeltaROA2Factor(FactorBase):
         )
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.factor_batch._group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         vals = df.values.astype(float)
         vals_lag = group_shift_n(vals, gl, ng, 4)

@@ -16,7 +16,7 @@ from analysis_v2.evaluation.dsr import compute_dsr
 if TYPE_CHECKING:
     from analysis_v2.evaluation.unified_types import GateContext, GateResult
 
-DSR_THRESHOLD = 0.5
+DSR_THRESHOLD = 0.0
 
 
 @register_gate

@@ -379,8 +379,8 @@ uv run pytest tests/test_signals_direction_consistency.py -v
 
 | 状态 | 信号 | 类 | 关键参数 | 触发条件 |
 |---|---|---|---|---|
-| ✅ | `rsrs` | `RSSRSSignal` | `window=18, upper=0.7, lower=-0.7` | RSRS 标准化 β |
-| ✅ | `rsrs_index` | `RSSRSIndexSignal` | `window=18, upper=0.7, lower=-0.7` | 同上，在指数上计算 |
+| ✅ | `rsrs` | `RSRSSignal` | `window=18, upper=0.7, lower=-0.7` | RSRS 标准化 β |
+| ✅ | `rsrs_index` | `RSRSIndexSignal` | `window=18, upper=0.7, lower=-0.7` | 同上，在指数上计算 |
 
 ### 3.11 日级 截面（6 ✅）
 

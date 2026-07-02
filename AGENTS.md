@@ -11,7 +11,7 @@
 ## 架构
 
 ```
-Layer 3  应用层    cli_commands, ml, mining, visualization
+Layer 3  应用层    cli_commands, ml, mining, visualization, scoring
 Layer 2  执行层    backtesting, timing_engine, signals, factor_batch
 Layer 1  计算层    factors, evaluation, indicators
 Layer 0  基础层    core, data, data_download

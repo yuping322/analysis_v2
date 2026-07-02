@@ -64,9 +64,9 @@
 
 ### CLI 子命令（挂在 `cli_commands/evaluation.py`）
 ```
-analysis-v2 eval submit --factor X --pool ZZ800 --start 2015-01-01
-analysis-v2 eval ledger --tail 20
-analysis-v2 eval baseline
+analysis-v2 evaluation submit --factor X --pool ZZ800 --start 2015-01-01
+analysis-v2 evaluation ledger --tail 20
+analysis-v2 evaluation baseline
 analysis-v2 eval scan      # 粗筛，明确标注"不具证据效力"，不写账本
 ```
 
@@ -104,7 +104,7 @@ benchmark: 中证800全收益
 - 基线每季度用最新数据重跑一次留档（自身也是被持续审判的对象）
 
 ### A4.3 验收
-1. `analysis-v2 eval baseline` 一条命令端到端跑通 < 30 分钟
+1. `analysis-v2 evaluation baseline` 一条命令端到端跑通 < 30 分钟
 2. 分年度报告覆盖 2015-2026，无任何年份数据缺失
 3. 阴性对照: `low_vol` 换随机数因子 → 超额≈0 且 FDR 不通过
    阳性对照: 调仓日成交价改收盘（引入前视）→ 收益显著虚高

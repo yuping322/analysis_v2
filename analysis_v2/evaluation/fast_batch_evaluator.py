@@ -1,5 +1,5 @@
 """
-Fast factor pool evaluation — vectorised computation & rank-IC assessment.
+Internal — fast IC evaluation helper. Use UnifiedEvaluator instead.
 """
 
 from __future__ import annotations

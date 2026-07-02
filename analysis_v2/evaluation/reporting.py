@@ -18,7 +18,7 @@ import pandas as pd
 from scipy import stats as scipy_stats
 from ..core import ic_core
 
-from .types import EvaluationResult, QualityGateResult
+from .unified_types import EvaluationResult, QualityGateResult
 
 warnings.warn(
     "reporting.py is deprecated — use FactorReport from factor_report.py "
