@@ -9,7 +9,7 @@ import numpy as np
 from scipy import stats
 
 from analysis_v2.core.ic_core import cross_sectional_ic
-from analysis_v2.evaluation.fdr import FDRController
+from analysis_v2.evaluation.statistics.fdr import FDRController
 from analysis_v2.evaluation.gates.base import Gate
 
 if TYPE_CHECKING:

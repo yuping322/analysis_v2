@@ -14,8 +14,8 @@ import numpy as np
 import pandas as pd
 from pathlib import Path
 
-from analysis_v2.evaluation.fast_batch_evaluator import load_raw_data, make_factors, _load_cached_factors
-from analysis_v2.evaluation.evaluate_defense_alpha_theme import (
+from analysis_v2.evaluation.statistics.fast_batch_evaluator import load_raw_data, make_factors, _load_cached_factors
+from analysis_v2.evaluation.statistics.evaluate_defense_alpha_theme import (
     add_defense_quality, add_vpin_factors, add_sentiment_composite,
     add_blocktrade_factors, add_dragontiger_factors, add_limitup_factors,
     add_liquidity_factors, add_macro_factors, add_sector_rotation_factors,

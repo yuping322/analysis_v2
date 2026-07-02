@@ -1,10 +1,13 @@
 """
-EvaluationConfig — pydantic 配置模型
+EvaluationConfig — 因子评估 CLI 配置（Pydantic 树根节点）
 
-支持:
-- YAML 文件加载
-- CLI argparse 覆盖
-- 默认配置生成
+配置有三层来源，优先级 CLI > YAML > 默认：
+  1. EvaluationConfig.defaults() — 程序内默认
+  2. EvaluationConfig.from_yaml() — YAML 文件加载
+  3. EvaluationConfig.merge_cli() — CLI argparse 覆盖
+
+评估参数（IC/分组/稳定性/容量/回测）统一通过 quality_gate 子节点配置，
+QualityGateConfig (core/eval_config) 是评估参数的单一真相源。
 """
 
 from __future__ import annotations
@@ -17,6 +20,7 @@ import yaml
 from pydantic import BaseModel, Field
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+from analysis_v2.core.eval_config import QualityGateConfig
 
 
 # ---------------------------------------------------------------------------
@@ -36,11 +40,13 @@ class DataConfig(BaseModel):
 
 
 class EvalConfig(BaseModel):
-    """评估参数"""
+    """评估参数（仅 CLI 运行时字段）
 
-    periods: list[int] = Field(default_factory=lambda: [1, 5, 10, 20])
-    min_dates: int = 30
-    min_stocks: int = 10
+    评估方法参数（periods / min_stocks / min_dates）已合并到
+    EvaluationConfig.quality_gate (QualityGateConfig) 中。
+    此模型仅保留 CLI 独有的运行时配置项。
+    """
+
     factors: list[str] | None = None
     quick: bool = False
     top_n: int | None = None
@@ -99,6 +105,7 @@ class EvaluationConfig(BaseModel):
     data: DataConfig = Field(default_factory=DataConfig)
     evaluation: EvalConfig = Field(default_factory=EvalConfig)
     scoring: ScoringConfig = Field(default_factory=ScoringConfig)
+    quality_gate: QualityGateConfig = Field(default_factory=QualityGateConfig)
     output: OutputConfig = Field(default_factory=OutputConfig)
     parallel: ParallelConfig = Field(default_factory=ParallelConfig)
 
@@ -148,10 +155,10 @@ class EvaluationConfig(BaseModel):
         d = self.model_dump()
         overrides: dict[str, Any] = {}
 
+        if getattr(args, "periods", None):
+            overrides.setdefault("quality_gate", {}).setdefault("ic", {})["return_horizons"] = tuple(args.periods)
         if getattr(args, "factors", None):
             overrides.setdefault("evaluation", {})["factors"] = args.factors
-        if getattr(args, "periods", None):
-            overrides.setdefault("evaluation", {})["periods"] = args.periods
         if getattr(args, "workers", None):
             overrides.setdefault("parallel", {})["workers"] = args.workers
         if getattr(args, "output_dir", None):
@@ -195,11 +202,12 @@ class EvaluationConfig(BaseModel):
         from analysis_v2.evaluation.unified_types import UnifiedConfig
 
         return UnifiedConfig(
-            periods=tuple(self.evaluation.periods),
+            periods=tuple(self.quality_gate.ic.return_horizons),
             do_backtest=False,
             report_dir=str(self.output.directory),
             export_json="json" in self.output.formats,
             export_html=False,
+            quality_gate=self.quality_gate,
             enabled_gates=["quality_gate"],
         )
 

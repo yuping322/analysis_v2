@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.core import ic_core
+from analysis_v2.core.metrics import annualized_vol, max_drawdown, sharpe_ratio
 from analysis_v2.data._error import API_EXCEPTIONS
 
 logger = logging.getLogger(__name__)
@@ -168,18 +169,12 @@ def _evaluate_single(
     spread_daily = q5_daily - q1_daily
     valid_spread = spread_daily[~np.isnan(spread_daily)]
     if len(valid_spread) > 5:
-        ls_sharpe = float(
-            np.mean(valid_spread) * 252 / (np.std(valid_spread) * np.sqrt(252))
-            if np.std(valid_spread) > 0
-            else 0.0
-        )
-        cum_spread = np.cumsum(valid_spread)
-        peak = np.maximum.accumulate(cum_spread)
-        ls_max_dd = float(np.min(cum_spread - peak))
+        ls_sharpe = sharpe_ratio(pd.Series(valid_spread), 252)
+        ls_max_dd = max_drawdown(pd.Series(valid_spread), method="arithmetic")
         q1_valid = q1_daily[~np.isnan(q1_daily)]
         q5_valid = q5_daily[~np.isnan(q5_daily)]
-        q1_vol = float(np.std(q1_valid) * np.sqrt(252)) if len(q1_valid) > 5 else 0.0
-        q5_vol = float(np.std(q5_valid) * np.sqrt(252)) if len(q5_valid) > 5 else 0.0
+        q1_vol = annualized_vol(pd.Series(q1_valid), 252) if len(q1_valid) > 5 else 0.0
+        q5_vol = annualized_vol(pd.Series(q5_valid), 252) if len(q5_valid) > 5 else 0.0
     else:
         ls_sharpe = ls_max_dd = q1_vol = q5_vol = 0.0
 

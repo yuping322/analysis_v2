@@ -576,3 +576,151 @@ __all__ = [
     "MarginBalanceSignal",
     "NorthFlowStockSignal",
 ]
+
+
+class DragonTigerAlphaSignal(SignalBase):
+    """龙虎榜 alpha 截面因子信号.
+
+    基于 dragon_tiger 每日 net_amount 进行截面排序：
+    - Top decile net_amount → buy（主力净买入最强）
+    - Bottom decile net_amount → sell（主力净卖出最凶）
+    
+    用法:
+        signal = DragonTigerAlphaSignal(top_pct=0.1)
+        result = signal.detect(end_date="2026-07-01")
+    """
+
+    name = "dragon_tiger_alpha"
+    signal_type = "cross_sectional"
+    timeframe = "daily"
+    description = "龙虎榜 Alpha 截面因子 — 基于 net_amount 排序"
+    tags = ["smart_money", "dragon_tiger", "cross_sectional", "alpha"]
+
+    def __init__(
+        self,
+        top_pct: float = 0.1,
+        min_dt_stocks: int = 10,
+        data_source=None,
+    ):
+        super().__init__(data_source)
+        if not 0 < top_pct <= 0.5:
+            raise ValueError(f"top_pct must be in (0, 0.5], got {top_pct}")
+        self.top_pct = top_pct
+        self.min_dt_stocks = min_dt_stocks
+
+    def detect(
+        self,
+        symbol: str = "",
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """Detect dragon-tiger alpha signals.
+
+        If symbol is given, returns signal for that symbol.
+        If symbol is empty, returns all signals for the latest date.
+        """
+        end_date = normalize_date_str(end_date) or datetime.now().strftime("%Y-%m-%d")
+        try:
+            # Try to get dragon_tiger data from data_source or read parquet directly
+            dt_df = self._get_dt_data(end_date)
+            if dt_df is None or dt_df.empty:
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+            if len(dt_df) < self.min_dt_stocks:
+                logger.debug(
+                    "DragonTigerAlphaSignal: only %d stocks (need %d)",
+                    len(dt_df), self.min_dt_stocks,
+                )
+                return pd.DataFrame(
+                    columns=["date", "type", "direction", "strength", "metadata"]
+                )
+
+            # Cross-sectional rank by net_amount
+            dt_df = dt_df.sort_values("net_amount", ascending=False).reset_index(drop=True)
+            dt_df["rank"] = dt_df["net_amount"].rank(ascending=False, pct=True)
+
+            top_threshold = self.top_pct
+            bottom_threshold = 1.0 - self.top_pct
+
+            signals = []
+            code_col = "symbol" if "symbol" in dt_df.columns else "code"
+
+            for _, row in dt_df.iterrows():
+                sym = str(row.get(code_col, ""))
+                if not sym:
+                    continue
+
+                rank_pct = row["rank"]
+                net_amount = float(row.get("net_amount", 0))
+
+                if rank_pct <= top_threshold:
+                    # Top decile — strong buy signal
+                    strength = min(1.0, (1.0 - rank_pct / top_threshold) * 0.5 + 0.5)
+                    signals.append({
+                        "date": str(row.get("date", end_date))[:10],
+                        "type": self.name,
+                        "direction": "buy",
+                        "strength": round(strength, 4),
+                        "metadata": {
+                            "net_amount": net_amount,
+                            "rank_pct": round(rank_pct, 4),
+                            "decile": "top",
+                        },
+                    })
+                elif rank_pct >= bottom_threshold:
+                    # Bottom decile — sell signal
+                    strength = min(1.0, (rank_pct - bottom_threshold) / self.top_pct * 0.5 + 0.5)
+                    signals.append({
+                        "date": str(row.get("date", end_date))[:10],
+                        "type": self.name,
+                        "direction": "sell",
+                        "strength": round(strength, 4),
+                        "metadata": {
+                            "net_amount": net_amount,
+                            "rank_pct": round(rank_pct, 4),
+                            "decile": "bottom",
+                        },
+                    })
+
+            # If a specific symbol was requested, filter
+            if symbol:
+                signals = [s for s in signals if s.get("metadata", {}).get("symbol") == symbol
+                          or s.get("symbol") == symbol]
+
+            return pd.DataFrame(signals)
+
+        except Exception as e:
+            logger.debug("DragonTigerAlphaSignal failed: %s", e)
+            return pd.DataFrame(
+                columns=["date", "type", "direction", "strength", "metadata"]
+            )
+
+    def _get_dt_data(self, end_date: str) -> pd.DataFrame | None:
+        """Read dragon_tiger data for cross-sectional ranking."""
+        try:
+            if self.data_source is not None:
+                dt_df = self.data_source.get_dragon_tiger_list(end_date)
+                if dt_df is not None and not dt_df.empty:
+                    return dt_df
+        except Exception:
+            pass
+
+        # Fallback: read parquet directly
+        try:
+            import duckdb
+            con = duckdb.connect()
+            dt_df = con.execute(f"""
+                SELECT symbol, date, SUM(net_amount) as net_amount
+                FROM read_parquet('data_cache/market_data/daily/dragon_tiger/*/data.parquet',
+                                  union_by_name=true)
+                WHERE date = '{end_date}'::DATE
+                GROUP BY symbol, date
+                ORDER BY net_amount DESC
+            """).fetchdf()
+            if not dt_df.empty:
+                return dt_df
+        except Exception as e:
+            logger.debug("DragonTigerAlphaSignal: parquet fallback failed: %s", e)
+
+        return None
+

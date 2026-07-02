@@ -15,8 +15,8 @@ from analysis_v2.mining.genetic import GeneticMiner
 from analysis_v2.mining.pipeline import mine_and_evaluate, mine_with_fdr
 
 try:
-    from analysis_v2.evaluation.fdr import FDRController
-    from analysis_v2.evaluation.quality_gate import QualityGateResult
+    from analysis_v2.evaluation.statistics.fdr import FDRController
+    from analysis_v2.evaluation.statistics.quality_gate import QualityGateResult
 
     EVALUATION_AVAILABLE = True
 except ImportError:
@@ -271,7 +271,7 @@ def _run_quality_gate(expression: str, data: pd.DataFrame) -> dict[str, Any]:
         return {"expression": expression, "passed": True, "note": "evaluation disabled"}
 
     try:
-        from analysis_v2.evaluation.quality_gate import QualityGate
+        from analysis_v2.evaluation.statistics.quality_gate import QualityGate
 
         gate = QualityGate(config={"min_ic": 0.02, "min_ic_ir": 0.3})
         result = gate.evaluate(expression, data)

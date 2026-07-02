@@ -82,7 +82,6 @@ _ATTR_MAP: dict[str, tuple[str, bool]] = {
     "SignalDetector": (".signals", False),
     "SignalRegistry": (".signals", False),
     # ── evaluation ──
-    "Evaluator": (".evaluation", False),
     "EvaluationResult": (".evaluation", False),
     "UnifiedEvaluator": (".evaluation", False),
     "FactorSpec": (".evaluation", False),

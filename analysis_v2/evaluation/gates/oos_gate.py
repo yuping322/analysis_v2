@@ -1,15 +1,14 @@
 """
-OOSGate — 封装已有的 OOS walk-forward。
+OOSGate — OOS walk-forward 门控。
+
+注意：reporting/oos_certificate 放 evaluate() 内部延迟加载，
+避免 Layer 1 强制引入 Layer 2 的回测依赖。
 """
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
 from analysis_v2.evaluation.gates.base import Gate
-from analysis_v2.evaluation.oos_certificate import (
-    OOSValidationConfig,
-    generate_oos_certificate,
-)
 
 if TYPE_CHECKING:
     from analysis_v2.evaluation.unified_types import GateContext, GateResult
@@ -28,6 +27,10 @@ class OOSGateWrapper(Gate):
     def evaluate(self, ctx: GateContext) -> GateResult:
         try:
             from analysis_v2.evaluation.unified_types import GateResult as GR
+            from analysis_v2.evaluation.reporting.oos_certificate import (
+                OOSValidationConfig,
+                generate_oos_certificate,
+            )
 
             horizon = ctx.config.get("horizon", 1)
             oos_config = OOSValidationConfig(

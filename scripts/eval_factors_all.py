@@ -30,9 +30,9 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from analysis_v2.evaluation.enhanced_metrics import compute_enhanced_metrics
-from analysis_v2.evaluation.factor_returns import compute_factor_returns, print_returns_report
-from analysis_v2.evaluation.factor_correlation import compute_factor_correlation
+from analysis_v2.evaluation.statistics.enhanced_metrics import compute_enhanced_metrics
+from analysis_v2.evaluation.statistics.factor_returns import compute_factor_returns, print_returns_report
+from analysis_v2.evaluation.statistics.factor_correlation import compute_factor_correlation
 
 logger = logging.getLogger(__name__)
 
@@ -231,7 +231,7 @@ def phase4_deep_eval(
     else:
         top_factors = list(factor_panels.keys())[:top_n]
 
-    from analysis_v2.evaluation.unified import UnifiedEvaluator
+    from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
     from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
 
     evaluator = UnifiedEvaluator(config=UnifiedConfig(do_backtest=False, export_json=False, export_html=False))
@@ -361,7 +361,7 @@ def generate_report(
     lines.append("\n---")
     lines.append("\n## 6. 因子分类统计")
     try:
-        from analysis_v2.evaluation.family_map import build_auto_family_map
+        from analysis_v2.evaluation.statistics.family_map import build_auto_family_map
         all_factors = scan_df["factor"].tolist() if not scan_df.empty else []
         family_map = build_auto_family_map(all_factors)
         for fam, count in sorted(

@@ -104,24 +104,17 @@ def select_factors_via_redundancy(
 
 
 def _compute_cross_sectional_ic(df: pd.DataFrame, factor: str, label: str = "pchg") -> float:
-    """计算因子的截面 rank IC（简单平均）。"""
-    ic_list = []
-    for date, group in df.groupby("date"):
-        valid = group[[factor, label]].dropna()
-        if len(valid) < 10:
-            continue
-        from scipy import stats
-        try:
-            corr, _ = stats.spearmanr(valid[factor], valid[label])
-            if not np.isnan(corr):
-                ic_list.append(corr)
-        except Exception:
-            continue
-    return float(np.mean(ic_list)) if ic_list else 0.0
+    """计算因子的截面 rank IC（简单平均），委托给 core/ic_core。"""
+    from analysis_v2.core.ic_core import cross_sectional_ic, ic_mean
+    factor_panel = df.pivot_table(index='date', columns='stock_id', values=factor)
+    label_panel = df.pivot_table(index='date', columns='stock_id', values=label)
+    ic_series = cross_sectional_ic(factor_panel, label_panel, method='rank', min_stocks=10)
+    return float(ic_mean(ic_series))
 
 
 def compute_oof_rank_ic(alpha: pd.Series, label: pd.Series) -> tuple[float, list[float], list]:
-    from scipy import stats
+    """计算 OOF rank IC，委托给 core/ic_core.cross_sectional_ic。"""
+    from analysis_v2.core.ic_core import cross_sectional_ic, ic_mean
     common_idx = alpha.index.intersection(label.index)
     if len(common_idx) < 10:
         return float("nan"), [], []
@@ -130,22 +123,14 @@ def compute_oof_rank_ic(alpha: pd.Series, label: pd.Series) -> tuple[float, list
     common = a.index.intersection(l.index)
     if len(common) < 10:
         return float("nan"), [], []
-    dates = common.get_level_values("date").unique()
-    ic_list, date_list = [], []
-    for date in dates:
-        try:
-            a_d = a.xs(date, level="date")
-            l_d = l.xs(date, level="date")
-            both = a_d.index.intersection(l_d.index)
-            if len(both) < 5:
-                continue
-            corr, _ = stats.spearmanr(a_d.loc[both], l_d.loc[both])
-            if not np.isnan(corr):
-                ic_list.append(corr)
-                date_list.append(date)
-        except Exception:
-            continue
-    return (float(np.mean(ic_list)), ic_list, date_list) if ic_list else (float("nan"), [], [])
+    # Convert MultiIndex series to panel and delegate to core/ic_core
+    alpha_panel = a.unstack()
+    label_panel = l.unstack()
+    ic_series = cross_sectional_ic(alpha_panel, label_panel, method='rank', min_stocks=5)
+    ic_clean = ic_series.dropna()
+    if ic_clean.empty:
+        return float("nan"), [], []
+    return (float(ic_mean(ic_series)), ic_clean.tolist(), ic_clean.index.tolist())
 
 
 def compute_quintile_returns(alpha: pd.Series, label: pd.Series) -> pd.DataFrame:

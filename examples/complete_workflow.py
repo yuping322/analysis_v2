@@ -45,7 +45,7 @@ from analysis_v2.core.schemas import TABLES
 # For persistent caching
 from analysis_v2.core.store import StoreManager
 from analysis_v2.data.router import AutoDataSource
-from analysis_v2.evaluation.unified import UnifiedEvaluator, FactorSpec, UnifiedConfig
+from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator, FactorSpec, UnifiedConfig
 from analysis_v2.factors import FactorAPI
 from analysis_v2.visualization import MarkdownReportGenerator, plot_equity_curve
 

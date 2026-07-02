@@ -20,7 +20,7 @@ import pandas as pd
 if TYPE_CHECKING:
     from analysis_v2.core.types import BacktestResult
 
-    from .unified_types import EvaluationResult
+    from ..unified_types import EvaluationResult
 
 logger = logging.getLogger(__name__)
 

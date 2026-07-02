@@ -148,7 +148,7 @@ class CalibrationGate(Gate):
 
     def _load_calibrator(self) -> dict | None:
         try:
-            from analysis_v2.evaluation.calibration import calibrate_ic, cloud_pass_predicted
+            from analysis_v2.evaluation.statistics.calibration import calibrate_ic, cloud_pass_predicted
 
             return {"calibrator_found": True}
         except Exception:
@@ -161,7 +161,7 @@ class CalibrationGate(Gate):
 
     def _check_drift(self, calibrator: dict) -> dict:
         try:
-            from analysis_v2.evaluation.calibration_drift import check_calibration_health
+            from analysis_v2.evaluation.statistics.calibration_drift import check_calibration_health
 
             return check_calibration_health(calibrator)
         except Exception:

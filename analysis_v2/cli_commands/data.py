@@ -392,7 +392,7 @@ def _cmd_test_common(args: argparse.Namespace) -> int:
 def _run_quality_impl(**kwargs) -> int:
     """Run quality report from kwargs (for --background support)."""
     try:
-        from analysis_v2.evaluation.data_quality.scoring_core import (
+        from analysis_v2.evaluation.statistics.data_quality.scoring_core import (
             generate_quality_report,
         )
 
@@ -445,7 +445,7 @@ def _cmd_quality(args: argparse.Namespace) -> int:
 def _run_validation_impl(**kwargs) -> int:
     """Run validation from kwargs (for --background support)."""
     try:
-        from analysis_v2.evaluation.data_quality.validation import run_validation
+        from analysis_v2.evaluation.statistics.data_quality.validation import run_validation
 
         result = run_validation(
             mode=kwargs.get("mode", "daily"),
@@ -494,7 +494,7 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 def _run_compare_impl(**kwargs) -> int:
     """Run multi-source comparison from kwargs (for --background support)."""
     try:
-        from analysis_v2.evaluation.data_quality.compare import compare_sources_cli
+        from analysis_v2.evaluation.statistics.data_quality.compare import compare_sources_cli
 
         summaries = compare_sources_cli(
             method=kwargs.get("method", "stock_daily"),
@@ -561,7 +561,7 @@ def _cmd_compare(args: argparse.Namespace) -> int:
 def _run_spot_check_impl(**kwargs) -> int:
     """Run spot check from kwargs (for --background support)."""
     try:
-        from analysis_v2.evaluation.data_quality.spot_check import run_spot_check
+        from analysis_v2.evaluation.statistics.data_quality.spot_check import run_spot_check
 
         report = run_spot_check(
             mode=kwargs.get("mode", "quick"),
@@ -618,7 +618,7 @@ def _cmd_scan_internal(args: argparse.Namespace) -> int:
     try:
         import sys
 
-        from analysis_v2.evaluation.data_quality.scan import main as scan_main
+        from analysis_v2.evaluation.statistics.data_quality.scan import main as scan_main
 
         sys.argv = ["scan"]
         if args.table:
@@ -669,7 +669,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
 
 def _cmd_inventory(args: argparse.Namespace) -> int:
     """Cache inventory & health check."""
-    from analysis_v2.evaluation.data_quality.inventory import run_inventory
+    from analysis_v2.evaluation.statistics.data_quality.inventory import run_inventory
 
     fmt = "json" if getattr(args, "json", False) else "md"
     output = run_inventory(output_format=fmt)
@@ -685,7 +685,7 @@ def _cmd_inventory(args: argparse.Namespace) -> int:
 
 def _run_availability_impl(**kwargs) -> int:
     """Run availability check from kwargs."""
-    from analysis_v2.evaluation.data_quality.source_check import (
+    from analysis_v2.evaluation.statistics.data_quality.source_check import (
         check_availability,
         to_table,
     )
@@ -697,7 +697,7 @@ def _run_availability_impl(**kwargs) -> int:
 
 def _cmd_availability(args: argparse.Namespace) -> int:
     """Check all data source availability."""
-    from analysis_v2.evaluation.data_quality.source_check import (
+    from analysis_v2.evaluation.statistics.data_quality.source_check import (
         check_availability,
         to_table,
     )

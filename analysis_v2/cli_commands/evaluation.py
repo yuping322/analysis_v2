@@ -14,20 +14,20 @@ from analysis_v2.backtesting.factor_strategy import (
     FactorStrategyConfig,
     run_factor_strategy_backtest,
 )
-from analysis_v2.evaluation.candidate import FactorCandidate
-from analysis_v2.evaluation.certificate import (
+from analysis_v2.evaluation.statistics.candidate import FactorCandidate
+from analysis_v2.evaluation.reporting.certificate import (
     BatchEvaluationReport,
     FactorEvaluationCertificate,
 )
-from analysis_v2.evaluation.eval_directory import EvalDirectory
-from analysis_v2.evaluation.oos_certificate import (
+from analysis_v2.evaluation.statistics.eval_directory import EvalDirectory
+from analysis_v2.evaluation.reporting.oos_certificate import (
     OOSGateConfig,
     OOSValidationConfig,
     generate_oos_certificate,
 )
-from analysis_v2.evaluation.package_protocol import CertificatePackage, PackageIO
+from analysis_v2.evaluation.reporting.package_protocol import CertificatePackage, PackageIO
 from analysis_v2.evaluation.panel_utils import build_factor_panel
-from analysis_v2.evaluation.unified import UnifiedEvaluator
+from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
 from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
 
 logger = logging.getLogger(__name__)
@@ -209,7 +209,7 @@ def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
 
 
 def _cmd_preview(args: argparse.Namespace) -> int:
-    from analysis_v2.evaluation.eval_directory import EvalDirectory
+    from analysis_v2.evaluation.statistics.eval_directory import EvalDirectory
 
     eval_dir = EvalDirectory(args.eval_root)
     batches = eval_dir.list_batches()
@@ -446,9 +446,9 @@ def _build_evaluation_certificate(
 
 def _cmd_submit(args: argparse.Namespace) -> int:
     """正式提交因子评估——跑 UnifiedEvaluator + 写账本 + 出证书。"""
-    from analysis_v2.evaluation.unified import UnifiedEvaluator
+    from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
     from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
-    from analysis_v2.evaluation.ledger import Ledger
+    from analysis_v2.evaluation.statistics.ledger import Ledger
 
     spec = FactorSpec(
         name=args.factor,
@@ -489,7 +489,7 @@ def _cmd_submit(args: argparse.Namespace) -> int:
 
 def _cmd_ledger(args: argparse.Namespace) -> int:
     """查看评估账本。"""
-    from analysis_v2.evaluation.ledger import Ledger
+    from analysis_v2.evaluation.statistics.ledger import Ledger
     ledger = Ledger()
 
     if getattr(args, 'verify', None):
@@ -520,7 +520,7 @@ def _cmd_ledger(args: argparse.Namespace) -> int:
 
 def _cmd_baseline(args: argparse.Namespace) -> int:
     """运行 BASELINE-1 端到端评估，输出报告。"""
-    from analysis_v2.evaluation.unified import UnifiedEvaluator
+    from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
     from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
 
     print("Running BASELINE-1: low_vol + quality + ind_mom (equal-weight rank sum)")
@@ -555,7 +555,7 @@ def _cmd_baseline(args: argparse.Namespace) -> int:
 
 def _cmd_scan(args: argparse.Namespace) -> int:
     """快速粗筛因子——不写账本，结果不具证据效力。"""
-    from analysis_v2.evaluation.unified import UnifiedEvaluator
+    from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
     from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
 
     spec = FactorSpec(

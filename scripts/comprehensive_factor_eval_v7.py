@@ -757,7 +757,7 @@ def main() -> pd.DataFrame:
 
     # Evaluator batch
     print("\n[Evaluator] 批量评估 Top 24 因子...", flush=True)
-    from analysis_v2.evaluation.unified import UnifiedEvaluator
+    from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
         from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
     ev = UnifiedEvaluator(config=UnifiedConfig(
             report_dir=str(OUTPUT_DIR / "evaluator_v7"),

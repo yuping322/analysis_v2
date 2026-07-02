@@ -255,28 +255,21 @@ def walk_forward_with_strategy(
 
 
 def compute_oof_rank_ic(alpha: pd.Series, label: pd.Series):
+    """计算 OOF rank IC，委托给 core/ic_core。"""
+    from analysis_v2.core.ic_core import cross_sectional_ic, ic_mean
     common = alpha.index.intersection(label.index)
     a = alpha.loc[common].dropna()
     l = label.loc[common].dropna()
     common = a.index.intersection(l.index)
     if len(common) < 10:
         return float("nan"), [], []
-    dates = common.get_level_values("date").unique()
-    ic_list, date_list = [], []
-    for date in dates:
-        try:
-            a_d = a.xs(date, level="date")
-            l_d = l.xs(date, level="date")
-            both = a_d.index.intersection(l_d.index)
-            if len(both) < 5:
-                continue
-            corr, _ = stats.spearmanr(a_d.loc[both], l_d.loc[both])
-            if not np.isnan(corr):
-                ic_list.append(corr)
-                date_list.append(date)
-        except Exception:
-            continue
-    return (float(np.mean(ic_list)), ic_list, date_list) if ic_list else (float("nan"), [], [])
+    alpha_panel = a.unstack()
+    label_panel = l.unstack()
+    ic_series = cross_sectional_ic(alpha_panel, label_panel, method='rank', min_stocks=5)
+    ic_clean = ic_series.dropna()
+    if ic_clean.empty:
+        return float("nan"), [], []
+    return (float(ic_mean(ic_series)), ic_clean.tolist(), ic_clean.index.tolist())
 
 
 def compute_quintile_returns(alpha, label):

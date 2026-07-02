@@ -7,9 +7,9 @@ import os
 
 import pandas as pd
 
-from ..core.cache import FactorStore
-from ..core.config import CACHE_DIR
-from ..factors.base import FactorRegistry
+from ...core.cache import FactorStore
+from ...core.config import CACHE_DIR
+from analysis_v2.factors.base import FactorRegistry
 
 logger = logging.getLogger(__name__)
 

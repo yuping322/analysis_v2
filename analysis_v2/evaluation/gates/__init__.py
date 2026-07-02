@@ -38,6 +38,8 @@ from .dsr_gate import DSRGate as _DSR
 register_gate(_QGW)
 register_gate(_OOSW)
 register_gate(_FDR)
+register_gate(_ADV)
+register_gate(_ANTIOF)
 register_gate(_REGIME)
 register_gate(_CAL)
 register_gate(_CPOOL)
@@ -50,4 +52,30 @@ __all__ = [
     "Gate",
     "GateRegistry",
     "register_gate",
+    "OOSGateWrapper",
+    "QualityGateWrapper",
+    "FDRGate",
+    "AdversarialGate",
+    "AntiOverfitGate",
+    "RegimeGate",
+    "CalendarGate",
+    "CrossPoolGate",
+    "CrossAssetGate",
+    "WQGate",
+    "CalibrationGate",
+    "DSRGate",
 ]
+
+# ── 公开别名（可通过 gates 子包直接导入） ──
+OOSGateWrapper = _OOSW
+QualityGateWrapper = _QGW
+FDRGate = _FDR
+AdversarialGate = _ADV
+AntiOverfitGate = _ANTIOF
+RegimeGate = _REGIME
+CalendarGate = _CAL
+CrossPoolGate = _CPOOL
+CrossAssetGate = _CASSET
+WQGate = _WQ
+CalibrationGate = _CALIB
+DSRGate = _DSR

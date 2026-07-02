@@ -19,9 +19,9 @@ import pandas as pd
 from tqdm import tqdm
 
 from analysis_v2.evaluation.panel_utils import build_returns_panel
-from analysis_v2.evaluation.quality_gate import QualityGate
-from analysis_v2.evaluation.scoring import FactorScorer
-from analysis_v2.evaluation.unified import UnifiedEvaluator
+from analysis_v2.evaluation.statistics.quality_gate import QualityGate
+from analysis_v2.evaluation.statistics.scoring import FactorScorer
+from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
 from analysis_v2.evaluation.unified_types import FactorSpec
 
 from .config import EvaluationConfig

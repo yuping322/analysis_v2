@@ -18,8 +18,8 @@ from scipy import stats
 
 from analysis_v2.core.eval_config import QualityGateConfig
 
-from ..core import ic_core
-from .unified_types import (
+from analysis_v2.core import ic_core
+from ..statistics import (
     CapacityResult,
     GroupReturnResult,
     ICResult,

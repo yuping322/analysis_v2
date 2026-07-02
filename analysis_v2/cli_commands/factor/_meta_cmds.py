@@ -171,7 +171,7 @@ def _cmd_api(args: argparse.Namespace) -> int:
 
 def _cmd_audit(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.evaluation.audit import run_audit
+        from analysis_v2.evaluation.statistics.audit import run_audit
     except ImportError:
         print("Error: audit module not available")
         return 1

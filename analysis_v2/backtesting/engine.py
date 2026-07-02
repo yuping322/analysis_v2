@@ -37,7 +37,7 @@ from analysis_v2.core.types import BacktestResult
 from .risk_benchmark import calculate_benchmark_comparison
 
 try:
-    from analysis_v2.evaluation.monitoring import FactorMonitor
+    from analysis_v2.evaluation.statistics.monitoring import FactorMonitor
 
     _MONITORING_AVAILABLE = True
 except ImportError:

@@ -5,7 +5,7 @@ UnifiedEvaluator — 因子评估统一入口
 为一个统一管道，从 FactorSpec → FactorCertificate。
 
 使用示例:
-    from analysis_v2.evaluation.unified import UnifiedEvaluator
+    from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
     from analysis_v2.evaluation.unified_types import FactorSpec
 
     evaluator = UnifiedEvaluator()
@@ -92,7 +92,7 @@ class UnifiedEvaluator:
 
     def _get_scorer(self) -> Any:
         if self._scorer is None:
-            from analysis_v2.evaluation.scoring import FactorScorer
+            from analysis_v2.evaluation.statistics.scoring import FactorScorer
             self._scorer = FactorScorer()
         return self._scorer
 
@@ -258,8 +258,8 @@ class UnifiedEvaluator:
         name: str = "quick_factor",
     ) -> dict[str, Any]:
         """快速扫描：只跑 IC + 分组收益，适合探索阶段。"""
-        from analysis_v2.evaluation.quality_gate import QualityGate
-        from analysis_v2.evaluation.scoring import FactorScorer
+        from analysis_v2.evaluation.statistics.quality_gate import QualityGate
+        from analysis_v2.evaluation.statistics.scoring import FactorScorer
 
         spec = FactorSpec(name=name, expression=expression, universe=universe)
         close_data = self._load_close(universe)

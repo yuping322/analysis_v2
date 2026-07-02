@@ -14,8 +14,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from analysis_v2.evaluation.composite import run_composite_research
-from analysis_v2.evaluation.fast_batch_evaluator import run_factor_pool
+from analysis_v2.evaluation.statistics.composite import run_composite_research
+from analysis_v2.evaluation.statistics.fast_batch_evaluator import run_factor_pool
 
 logger = logging.getLogger("pipeline_weekly")
 

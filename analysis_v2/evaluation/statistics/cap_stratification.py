@@ -8,7 +8,7 @@
 用于检测因子收益是否来自市值暴露（避免选到纯市值效应因子）。
 
 用法：
-    from analysis_v2.evaluation.cap_stratification import analyze_cap_stratification
+    from analysis_v2.evaluation.statistics.cap_stratification import analyze_cap_stratification
 
     results = analyze_cap_stratification(expr, panel_2026, close_wide)
 """
@@ -327,13 +327,12 @@ def main():
     )
     args = parser.parse_args()
 
-    from analysis_v2.mining.explore.panel import build_explore_panel
+    from analysis_v2.data.panel_loader import build_factor_panel
 
     # 构建面板
-    panel_2026 = build_explore_panel(
+    panel_2026 = build_factor_panel(
         start_date=args.start,
         end_date=args.end,
-        factors=None,
         max_symbols=500,
         return_horizon=1,
         winsorize=True,

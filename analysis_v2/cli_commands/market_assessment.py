@@ -14,13 +14,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from analysis_v2.evaluation.market_assessment import DIMENSION_8, DIMENSION_13, INPUT_DIR, create_output_dir
-from analysis_v2.evaluation.market_assessment.charts import generate_all_charts
-from analysis_v2.evaluation.market_assessment.dim_significance import load_alpha, run_significance
-from analysis_v2.evaluation.market_assessment.dim_framework import validate as validate_framework
-from analysis_v2.evaluation.market_assessment.factor_audit import audit
-from analysis_v2.evaluation.market_assessment.blind_spot import validate as validate_blind
-from analysis_v2.evaluation.market_assessment.analyst_supplement import status
+from analysis_v2.evaluation.reporting.market_assessment import DIMENSION_8, DIMENSION_13, INPUT_DIR, create_output_dir
+from analysis_v2.evaluation.reporting.market_assessment.charts import generate_all_charts
+from analysis_v2.evaluation.reporting.market_assessment.dim_significance import load_alpha, run_significance
+from analysis_v2.evaluation.reporting.market_assessment.dim_framework import validate as validate_framework
+from analysis_v2.evaluation.reporting.market_assessment.factor_audit import audit
+from analysis_v2.evaluation.reporting.market_assessment.blind_spot import validate as validate_blind
+from analysis_v2.evaluation.reporting.market_assessment.analyst_supplement import status
 
 logger = logging.getLogger(__name__)
 PROJECT_ROOT = Path(__file__).resolve().parent.parent

@@ -18,8 +18,8 @@ logger = logging.getLogger(__name__)
 
 def run(args: argparse.Namespace) -> None:
     """Main entry for `analysis-v2 market-4d`."""
-    from analysis_v2.evaluation.market_assessment.four_dim_report import assess_market
-    from analysis_v2.evaluation.market_assessment.factor_loader import list_available_presets
+    from analysis_v2.evaluation.reporting.market_assessment.four_dim_report import assess_market
+    from analysis_v2.evaluation.reporting.market_assessment.factor_loader import list_available_presets
 
     start = args.start or "2026-06-01"
     end = args.end or "2026-07-01"

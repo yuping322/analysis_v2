@@ -31,7 +31,7 @@ from analysis_v2.visualization.plotly_charts import (
 if TYPE_CHECKING:
     import plotly.graph_objects as go
 
-    from analysis_v2.evaluation.factor_report import FactorReportResult
+    from analysis_v2.evaluation.reporting.factor_report import FactorReportResult
 
 CSS_STYLE = """
 <style>

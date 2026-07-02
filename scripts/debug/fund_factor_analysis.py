@@ -128,8 +128,8 @@ def evaluate_factors(
     """用评估框架跑所有因子，返回排名结果"""
     sys.path.insert(0, ".")
 
-    from analysis_v2.evaluation.enhanced_metrics import compute_enhanced_metrics
-    from analysis_v2.evaluation.unified import UnifiedEvaluator, FactorSpec, UnifiedConfig
+    from analysis_v2.evaluation.statistics.enhanced_metrics import compute_enhanced_metrics
+    from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator, FactorSpec, UnifiedConfig
 
     # 1. 快速扫描所有因子
     logger.info("Running enhanced metrics scan on %d factors...", len(factors))

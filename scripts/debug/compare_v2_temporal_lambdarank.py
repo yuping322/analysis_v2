@@ -35,7 +35,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from analysis_v2.ml.v2.data.pit_panel import build_pit_panel
-from analysis_v2.evaluation.family_map import ALL_FACTORS, FAMILY_MAP
+from analysis_v2.evaluation.statistics.family_map import ALL_FACTORS, FAMILY_MAP
 from analysis_v2.ml.v2.portfolio.optimizer import TopNEqualWeightOptimizer
 from analysis_v2.ml.v2.preprocessing.factor_preprocessor import (
     add_temporal_features,

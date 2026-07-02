@@ -702,7 +702,7 @@ def main() -> pd.DataFrame:
     # Evaluator 模块
     print("\n[Evaluator] 评估模块综合评分...", flush=True)
     try:
-        from analysis_v2.evaluation.unified import UnifiedEvaluator
+        from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
         from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
         from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
         ev = UnifiedEvaluator(config=UnifiedConfig(

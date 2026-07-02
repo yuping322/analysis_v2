@@ -14,7 +14,7 @@ from typing import Any
 
 import pandas as pd
 
-from .unified_types import FactorMetadata
+from ..statistics import FactorMetadata
 
 logger = logging.getLogger(__name__)
 

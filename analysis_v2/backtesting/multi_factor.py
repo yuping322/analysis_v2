@@ -12,7 +12,7 @@ try:
         build_factor_panel,
         build_returns_panel,
     )
-    from analysis_v2.evaluation.quality_gate import QualityGate
+    from analysis_v2.evaluation.statistics.quality_gate import QualityGate
 
     EVAL_AVAILABLE = True
 except ImportError:

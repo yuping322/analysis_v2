@@ -21,8 +21,8 @@ import pandas as pd
 from numpy.random import default_rng
 from scipy import stats
 
-from ..core.ic_core import cross_sectional_ic
-from .unified_types import AdversarialResult, AdvTestResult
+from ...core.ic_core import cross_sectional_ic
+from ..statistics import AdversarialResult, AdvTestResult
 
 
 class AdversarialValidator:

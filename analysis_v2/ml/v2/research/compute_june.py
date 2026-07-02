@@ -26,6 +26,7 @@ from analysis_v2.ml.v2.preprocessing.factor_preprocessor import (
 )
 from analysis_v2.ml.v2.synthesis.cross_family import CrossFamilyModel
 from scipy import stats
+from analysis_v2.core.ic_core import cross_sectional_ic, ic_mean
 
 FACTOR_NAMES = [
     "资金流_2000_20d", "换手质量_300_20d", "量价_300_5d", "均价信号_500_60d",
@@ -161,22 +162,12 @@ def run():
 
     y = df_r.set_index(["date", "stock_id"])["pchg"].groupby(level="stock_id", group_keys=False).shift(-1)
 
-    # IC
-    common = oof.index.intersection(y.index)
-    ic_list = []
-    ic_dates = []
-    for date in sorted(common.get_level_values("date").unique()):
-        a = oof.xs(date, level="date")
-        l = y.xs(date, level="date")
-        both = a.index.intersection(l.index)
-        if len(both) < 5:
-            continue
-        corr, _ = stats.spearmanr(a.loc[both], l.loc[both])
-        if not np.isnan(corr):
-            ic_list.append(corr)
-            ic_dates.append(date)
-    mean_ic = float(np.mean(ic_list)) if ic_list else 0
-    logger.info("OOF IC: %.4f (%d 周)", mean_ic, len(ic_list))
+    IC_CACHE = cross_sectional_ic(oof.unstack(), y.unstack(), method='rank', min_stocks=5)
+    ic_clean = IC_CACHE.dropna()
+    ic_list = ic_clean.tolist()
+    ic_dates = ic_clean.index.tolist()
+    mean_ic = float(ic_mean(IC_CACHE)) if not ic_clean.empty else 0.0
+    logger.info("OOF IC: %.4f (%d 周), 最后日期: %s", mean_ic, len(ic_list), max(ic_dates) if ic_dates else "无")
 
     # Top N returns
     def top_n(oof, y, n):

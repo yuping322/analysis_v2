@@ -6,7 +6,7 @@ from itertools import combinations
 
 sys.path.insert(0, '/Users/fengzhi/Downloads/git2/QuantGPT')
 from quantgpt.strategy._grading import grade_aplus
-from analysis_v2.evaluation.enhanced_metrics import compute_enhanced_metrics
+from analysis_v2.evaluation.statistics.enhanced_metrics import compute_enhanced_metrics
 from analysis_v2.core.ic_core import cross_sectional_ic
 
 DATA = Path('/Users/fengzhi/Downloads/git2/analysis_v2/data_cache/ml_data/factors_all')

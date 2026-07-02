@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """
-Strategy A — 每日选股脚本 (轻量版)
+Strategy A — 每日选股脚本 (自包含版)
+
+直接从 factors_cache/ 加载数据, 无需 analysis_v2 包初始化.
+支持 S8_GrowthDefense (推荐) 和 S16_QualityGrowth 等多种策略.
 
 用法:
-  python scripts/strategy_a/daily_picks.py                        # 最新交易日
-  python scripts/strategy_a/daily_picks.py --date 2026-06-30      # 指定日期
-  python scripts/strategy_a/daily_picks.py --top-k 10 --json      # JSON 输出
-  python scripts/strategy_a/daily_picks.py --output picks.csv     # 保存到文件
+  uv run python scripts/strategy_a/scripts/daily_picks.py                          # 最新交易日
+  uv run python scripts/strategy_a/scripts/daily_picks.py --date 2026-06-30        # 指定日期
+  uv run python scripts/strategy_a/scripts/daily_picks.py --top-k 10 --json        # JSON 输出
+  uv run python scripts/strategy_a/scripts/daily_picks.py --strategy S16_QualityGrowth --top-k 30
+  uv run python scripts/strategy_a/scripts/daily_picks.py --output picks.csv       # 保存到文件
 """
 from __future__ import annotations
 
@@ -14,66 +18,127 @@ import argparse
 import csv
 import json
 import sys
+import warnings
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-project_root = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(project_root))
+warnings.filterwarnings("ignore")
+
+project_root = Path(__file__).resolve().parent.parent.parent.parent
+FACTOR_DIR = project_root / "scripts/strategy_a/factors_cache"
+
+
+def load_factors():
+    """Load factors from cache (self-contained, no analysis_v2 imports)."""
+    close = pd.read_parquet(FACTOR_DIR / "close.parquet").sort_index()
+    factors = {
+        "yoy_eps_q": pd.read_parquet(FACTOR_DIR / "yoy_eps_q.parquet").sort_index(),
+        "defense_profitability": pd.read_parquet(FACTOR_DIR / "defense_profitability.parquet").sort_index(),
+        "dim_quality": pd.read_parquet(FACTOR_DIR / "dim_quality.parquet").sort_index(),
+        "liquidity_amihud": pd.read_parquet(FACTOR_DIR / "liquidity_amihud.parquet").sort_index(),
+        "flow_net_mom_20": pd.read_parquet(FACTOR_DIR / "flow_net_mom_20.parquet").sort_index(),
+    }
+    return close, factors
+
+
+def safe_rank(fp: pd.DataFrame) -> pd.DataFrame:
+    """Cross-sectional rank (pct) clipped to [0.01, 0.99]."""
+    return fp.rank(axis=1, pct=True).clip(0.01, 0.99)
+
+
+STRATEGIES = {
+    "S8_GrowthDefense": {"yoy_eps_q": 0.6, "defense_profitability": 0.4},
+    "S16_QualityGrowth": {"dim_quality": 0.6, "yoy_eps_q": 0.4},
+    "S1_YoyOnly": {"yoy_eps_q": 1.0},
+    "S2_GrowthFlow": {"yoy_eps_q": 0.5, "flow_net_mom_20": 0.5},
+    "S3_LiqOnly": {"liquidity_amihud": 1.0},
+    "S12_StrategyA": {"defense_profitability": 0.4, "dim_quality": 0.3,
+                       "liquidity_amihud": 0.15, "flow_net_mom_20": 0.15},
+}
+STRATEGY_NAMES = sorted(STRATEGIES.keys())
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Strategy A 每日选股 — S2_GrowthFlow")
+    parser = argparse.ArgumentParser(description="Strategy A 每日选股")
     parser.add_argument("--date", type=str, default=None, help="选股日期 (默认最新)")
     parser.add_argument("--top-k", type=int, default=30, help="选股数量")
+    parser.add_argument("--strategy", type=str, default="S8_GrowthDefense",
+                        choices=STRATEGY_NAMES, help="策略名称 (默认 S8_GrowthDefense)")
     parser.add_argument("--json", action="store_true", help="JSON 输出")
     parser.add_argument("--output", type=str, default=None, help="CSV 保存路径")
+    parser.add_argument("--min-price", type=float, default=1.0, help="最低股价 (default 1.0, 过滤垃圾股)")
+    parser.add_argument("--list-strategies", action="store_true", help="列出所有可用策略")
     args = parser.parse_args()
 
-    # Latest date
-    sd_dir = project_root / "data_cache/market_data/daily/stock_daily"
-    dates = sorted([d.name.split("=")[1] for d in sd_dir.glob("date=20*") if d.is_dir()])
-    if not dates:
-        print("ERROR: No market data found", file=sys.stderr)
+    if args.list_strategies:
+        print("Available strategies:")
+        for name, weights in sorted(STRATEGIES.items()):
+            wstr = ", ".join(f"{k}: {v*100:.0f}%" for k, v in weights.items())
+            print(f"  {name:30s} {wstr}")
+        return 0
+
+    # Load factors from cache
+    if not FACTOR_DIR.exists():
+        print(f"ERROR: Factor cache not found at {FACTOR_DIR}", file=sys.stderr)
+        print("Run the pipeline first: analysis-v2 research strategy-a --action evaluate", file=sys.stderr)
         return 1
-    date_str = args.date or dates[-1]
+    close, factors = load_factors()
 
-    # Load data
-    from analysis_v2.evaluation.fast_batch_evaluator import load_raw_data
-    c, o, h, l, v, a_amt, rets, concurrent_rets, pe, mc = load_raw_data("data_cache", "2025-09-01", date_str)
+    # Determine latest available date
+    available_dates = close.index.sort_values()
+    date_str = args.date
+    if date_str is None:
+        date_str = str(available_dates[-1].date())
 
-    # Build S2 composite (no look-ahead)
-    def safe_rank(fp):
-        return fp.rank(axis=1, pct=True).clip(0.01, 0.99)
+    # Build composite score for the selected strategy
+    weights = STRATEGIES[args.strategy]
+    ref = next(iter(factors.values()))
+    comp = pd.DataFrame(0.5, index=ref.index, columns=ref.columns)
+    for name, w in weights.items():
+        rk = safe_rank(factors[name])
+        comp += (rk.reindex(index=comp.index, columns=comp.columns).fillna(0.5) - 0.5) * w
+    comp = comp.reindex(index=close.index)
 
-    pe_inv = 1.0 / pe.replace(0, np.nan)
-    yoy = (pe_inv - pe_inv.shift(63)) / pe_inv.shift(63).replace(0, np.nan)
-    yoy = yoy.replace([np.inf, -np.inf], np.nan)
-    f_yoy = safe_rank(yoy)
-    flow = (concurrent_rets * v).rolling(20, min_periods=10).sum()
-    flow_amt = a_amt.rolling(20, min_periods=10).mean().replace(0, np.nan)
-    f_flow = safe_rank(flow / flow_amt)
-    comp = (0.5 * f_yoy + 0.5 * f_flow).loc["2025-10-01":date_str]
-
+    # Find the latest date <= date_str
     pick_date = pd.Timestamp(date_str)
     if pick_date not in comp.index:
-        valid = [d for d in comp.index if d <= pick_date]
+        valid = [d for d in comp.index if str(d.date()) <= date_str]
         if not valid:
             print(f"ERROR: No data for {date_str}", file=sys.stderr)
             return 1
         pick_date = valid[-1]
 
-    scores = comp.loc[pick_date].dropna().sort_values(ascending=False)
+    # ── Tradability filter ──────────────────────────────────────────────
+    # 1) Remove stocks with NaN close or close < min_price (penny stocks)
+    # 2) Remove stocks with NaN scores
+    scores = comp.loc[pick_date].dropna()
+    
+    # Apply price filter
+    if pick_date in close.index:
+        px = close.loc[pick_date]
+        scores = scores[px.reindex(scores.index).notna()]
+        scores = scores[px.reindex(scores.index) >= args.min_price]
+    
+    scores = scores.sort_values(ascending=False)
     picks = scores.head(args.top_k)
 
     # Output
-    result = [{"rank": i+1, "symbol": sym, "score": round(float(sc), 4)} for i, (sym, sc) in enumerate(picks.items())]
+    result = [
+        {"rank": i+1, "symbol": sym, "score": round(float(sc), 4)}
+        for i, (sym, sc) in enumerate(picks.items())
+    ]
 
     if args.json:
-        print(json.dumps({"date": str(pick_date.date()), "top_k": args.top_k, "picks": result}))
+        print(json.dumps({
+            "strategy": args.strategy,
+            "date": str(pick_date.date()),
+            "top_k": args.top_k,
+            "picks": result,
+        }))
     else:
-        print(f"\n=== Strategy A Picks — {pick_date.date()} ===\n")
+        print(f"\n=== {args.strategy} Picks — {pick_date.date()} ===\n")
         print(f"{'Rank':<6} {'Symbol':<12} {'Score':<8}")
         print("-" * 26)
         for p in result:

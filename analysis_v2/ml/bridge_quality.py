@@ -20,7 +20,7 @@ from typing import Any
 import pandas as pd
 
 from analysis_v2.core.config import TEMP_ML_V3_DIR
-from analysis_v2.evaluation.quality_gate import QualityGate
+from analysis_v2.evaluation.statistics.quality_gate import QualityGate
 
 logger = logging.getLogger(__name__)
 

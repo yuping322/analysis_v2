@@ -10,4 +10,4 @@ warnings.warn(
     DeprecationWarning, stacklevel=2,
 )
 
-from analysis_v2.evaluation.thresholds import *  # noqa: F403
+from analysis_v2.evaluation.statistics.thresholds import *  # noqa: F403

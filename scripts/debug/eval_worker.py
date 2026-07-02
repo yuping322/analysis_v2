@@ -96,8 +96,8 @@ def evaluate_factor(factor_panel, close_panel, factor_name, config):
 
     try:
         from analysis_v2.evaluation.panel_utils import build_returns_panel
-        from analysis_v2.evaluation.quality_gate import QualityGate
-        from analysis_v2.evaluation.scoring import FactorScorer
+        from analysis_v2.evaluation.statistics.quality_gate import QualityGate
+        from analysis_v2.evaluation.statistics.scoring import FactorScorer
 
         cfg = config.evaluation
         rp_dict = build_returns_panel(cp_aligned, periods=list(cfg.periods))

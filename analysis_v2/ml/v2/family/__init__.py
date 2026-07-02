@@ -1,6 +1,6 @@
 """L2 Factor Family — family_map moved to analysis_v2.evaluation.family_map."""
 
-from analysis_v2.evaluation.family_map import (
+from analysis_v2.evaluation.statistics.family_map import (
     ALL_FACTORS,
     FACTOR_TO_FAMILY,
     FAMILY_DECAY_SPEED,

@@ -31,7 +31,7 @@ class SourceRegistry:
     """数据源注册中心。
 
     用法：
-        from analysis_v2.evaluation.data_quality.source_registry import registry
+        from analysis_v2.evaluation.statistics.data_quality.source_registry import registry
         sources = registry.get_qa_sources("stock_daily")
     """
 

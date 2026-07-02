@@ -71,13 +71,11 @@ def compute_factor_returns(
 
             spr_mean = float(spread.mean())
             spr_std = float(spread.std(ddof=1))
-            spr_ann = spr_mean * 252
+            spr_ann = annualized_return(spread, 252)
             spr_sharpe = (
                 (spr_mean / spr_std) * np.sqrt(252) if spr_std > 1e-10 else 0.0
             )
-            cum_prod = (1 + spread).cumprod()
-            cum_max = cum_prod.cummax()
-            max_dd = float((cum_prod / cum_max - 1).min())
+            max_dd = max_drawdown(spread)
             win_rate = float((spread > 0).mean())
             spr_t = (
                 spr_mean / (spr_std / np.sqrt(len(spread)))

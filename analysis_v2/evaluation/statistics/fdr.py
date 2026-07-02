@@ -15,9 +15,9 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from statsmodels.stats.multitest import multipletests
 
-from ..core.ic_core import compute_mean_ic
-from ._utils import split_is_oos
-from .unified_types import DataMiningResult, FDRResult, OutOfSampleResult
+from ...core.ic_core import compute_mean_ic
+from .._utils import split_is_oos
+from ..statistics import DataMiningResult, FDRResult, OutOfSampleResult
 
 if TYPE_CHECKING:
     import pandas as pd

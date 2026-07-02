@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.evaluation.factor_report import FactorReport
+from analysis_v2.evaluation.reporting.factor_report import FactorReport
 
 
 @pytest.fixture(scope="module")
@@ -187,7 +187,7 @@ class TestFullPipeline:
     def test_data_validation(self, synthetic_factor_data):
         """Data validation should pass for good data."""
         factor, price = synthetic_factor_data
-        from analysis_v2.evaluation.data_validation import validate_factor_data
+        from analysis_v2.evaluation.statistics.data_validation import validate_factor_data
         result = validate_factor_data(factor, factor_name="test")
         assert result.passed
         assert result.n_dates == 252
@@ -196,7 +196,7 @@ class TestFullPipeline:
 
     def test_data_validation_fails_on_empty(self):
         """Data validation should fail on empty data."""
-        from analysis_v2.evaluation.data_validation import validate_factor_data
+        from analysis_v2.evaluation.statistics.data_validation import validate_factor_data
         empty = pd.DataFrame()
         result = validate_factor_data(empty, factor_name="empty")
         assert not result.passed
@@ -204,7 +204,7 @@ class TestFullPipeline:
 
     def test_data_validation_fails_on_constant(self):
         """Data validation should warn on constant columns."""
-        from analysis_v2.evaluation.data_validation import validate_factor_data
+        from analysis_v2.evaluation.statistics.data_validation import validate_factor_data
         np.random.seed(42)
         dates = pd.date_range("2024-01-01", periods=100, freq="D")
         symbols = [f"S{i:04d}" for i in range(20)]
@@ -219,12 +219,15 @@ class TestFullPipeline:
     def test_config_propagation(self, synthetic_factor_data):
         """Config should be properly propagated to QualityGate."""
         from analysis_v2.core.eval_config import QualityGateConfig
-        from analysis_v2.evaluation.factor_report import FactorReport
+        from analysis_v2.evaluation.reporting.factor_report import FactorReport
+        from analysis_v2.evaluation.unified_types import UnifiedConfig
 
         factor, price = synthetic_factor_data
-        config = QualityGateConfig()
-        config.ic.min_periods = 50
-        config.ic.return_horizons = (1, 5, 20)
+        config = UnifiedConfig(
+            quality_gate=QualityGateConfig(
+                ic={"min_periods": 50, "return_horizons": (1, 5, 20)}
+            )
+        )
 
         report = FactorReport(factor, price, "config_test", config=config)
         result = report.run(run_backtest=False, run_trace=False)
@@ -264,5 +267,5 @@ class TestFullPipeline:
             date=str(factor.index[len(factor) // 2])[:10],
             n_quantiles=3,
         )
-        from analysis_v2.evaluation.trace import TraceResult
+        from analysis_v2.evaluation.statistics.trace import TraceResult
         assert isinstance(trace_result, TraceResult)

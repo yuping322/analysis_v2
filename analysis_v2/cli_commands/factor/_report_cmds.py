@@ -28,7 +28,7 @@ from analysis_v2.core.run_context import get_run_context, has_run_context
 from analysis_v2.core.symbols import get_known_pools, get_stock_pool
 from analysis_v2.evaluation.cli.discovery import FactorDiscovery
 from analysis_v2.evaluation.cli.loader import DataLoader
-from analysis_v2.evaluation.factor_report import FactorReport
+from analysis_v2.evaluation.reporting.factor_report import FactorReport
 from analysis_v2.evaluation.unified_types import UnifiedConfig
 from analysis_v2.factors.expression.evaluator import (
     evaluate_panel_expression,

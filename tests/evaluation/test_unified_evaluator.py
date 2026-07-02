@@ -10,7 +10,7 @@ import pandas as pd
 import pytest
 
 try:
-    from analysis_v2.evaluation.unified import UnifiedEvaluator
+    from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
     from analysis_v2.evaluation.unified_types import (
         FactorSpec,
         FactorCertificate,

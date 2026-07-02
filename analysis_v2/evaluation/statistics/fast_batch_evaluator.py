@@ -1,7 +1,12 @@
 """
-Internal — fast IC evaluation helper. Use UnifiedEvaluator instead.
-"""
+Fast pre-screen / sampling path for the main evaluation pipeline.
 
+Role: quickly compute IC across a large factor pool to surface candidates,
+then route promising factors to UnifiedEvaluator for full Gate-based evaluation.
+
+IC implementation sourced from analysis_v2.core.ic_core (single source of truth).
+Full evaluation entry: analysis_v2.evaluation.reporting.unified.UnifiedEvaluator
+"""
 from __future__ import annotations
 
 import glob
@@ -17,6 +22,7 @@ logger = logging.getLogger("factor_pool")
 
 
 from analysis_v2.core import ic_core
+from analysis_v2.core.metrics import annualized_return, max_drawdown
 def load_raw_data(cache_dir, start, end):
     t0 = time.time()
     base = Path(cache_dir) / "market_data" / "daily"
@@ -440,15 +446,13 @@ def fast_ic_eval(panels, rets, min_dates=20, min_stocks=50):
                 max_dd = 0.0
                 raise ValueError("empty spread")
             spr_mean = float(spread.mean())
-            spr_ann = spr_mean * 252
+            spr_ann = annualized_return(spread, 252)
             spr_t = (
                 float(spread.mean() / (spread.std(ddof=1) / np.sqrt(len(spread))))
                 if len(spread) > 1 and spread.std() > 1e-10
                 else 0.0
             )
-            max_dd = float(
-                (1 + spread).cumprod().div((1 + spread).cumprod().cummax()).sub(1).min()
-            )
+            max_dd = max_drawdown(spread)
         except Exception:
             spr_mean = spr_ann = spr_t = max_dd = 0.0
 
@@ -508,6 +512,57 @@ def fast_ic_eval(panels, rets, min_dates=20, min_stocks=50):
         df = df.sort_values("score", ascending=False).reset_index(drop=True)
     logger.info(f"Evaluated {len(df)} factors ({time.time() - t0:.1f}s total)")
     return df
+
+
+
+
+def candidates_to_unified(
+    result: pd.DataFrame,
+    panels: dict[str, pd.DataFrame],
+    rets: pd.DataFrame,
+    top_n: int = 20,
+    **ue_kwargs,
+):
+    """Route top candidates from fast_ic_eval to UnifiedEvaluator for full Gate evaluation.
+
+    Returns a list of (row_dict, FactorCertificate) tuples for the top-N candidates.
+
+    Args:
+        result: DataFrame returned by fast_ic_eval(), sorted by score descending.
+        panels: {name: panel} dict from make_factors() or _load_cached_factors().
+        rets: Forward returns panel aligned with factor panels.
+        top_n: Number of top candidates to route.
+        **ue_kwargs: Passed to UnifiedEvaluator.evaluate().
+    """
+    from analysis_v2.evaluation.unified_types import FactorCertificate, FactorSpec
+    from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
+
+    candidates = result.head(top_n)
+    ue = UnifiedEvaluator()
+    certificates: list[tuple[dict, FactorCertificate]] = []
+
+    for _, row in candidates.iterrows():
+        name = row.get("factor", "")
+        panel = panels.get(name)
+        if panel is None:
+            logger.warning("candidates_to_unified: panel for %r not found, skipping", name)
+            continue
+        try:
+            spec = FactorSpec(
+                name=name,
+                panel=panel,
+                meta={"ic_mean": row.get("ic_mean", 0.0), "ic_ir": row.get("ic_ir", 0.0)},
+            )
+            cert = ue.evaluate(spec, returns=rets, **ue_kwargs)
+            certificates.append((row.to_dict(), cert))
+            logger.info(
+                "Route %s: status=%s score=%.2f gates=%d",
+                name, cert.status, cert.score, len(cert.gates),
+            )
+        except Exception:
+            logger.warning("candidates_to_unified: UnifiedEvaluator failed for %r", name, exc_info=True)
+
+    return certificates
 
 
 def _load_cached_factors(cache_dir, c, panels, start_date=None, end_date=None):
@@ -611,6 +666,9 @@ def run_factor_pool(
     min_dates: int = 20,
     min_stocks: int = 50,
     output_dir: str | None = None,
+    route_candidates: bool = False,
+    top_n: int = 20,
+    **ue_kwargs,
 ) -> pd.DataFrame:
     if output_dir:
         out_dir = Path(output_dir)
@@ -638,5 +696,24 @@ def run_factor_pool(
 
     candidates = result[result.ic_ir.abs() > 0.05].copy()
     candidates.to_csv(f"{out_dir}/candidates_icir_0.05.csv", index=False)
+
+    if route_candidates and len(result) > 0:
+        logger.info("Routing top %d candidates to UnifiedEvaluator...", top_n)
+        try:
+            certs = candidates_to_unified(result, panels, rets, top_n=top_n, **ue_kwargs)
+            cert_output = out_dir / "unified_certificates"
+            cert_output.mkdir(parents=True, exist_ok=True)
+            import json
+            for i, (row_data, cert) in enumerate(certs):
+                summary = cert.summary()
+                summary["rank"] = i + 1
+                summary["ic_mean"] = row_data.get("ic_mean", 0.0)
+                summary["ic_ir"] = row_data.get("ic_ir", 0.0)
+                cert_path = cert_output / f"{cert.factor_name}_certificate.json"
+                with open(cert_path, "w") as f:
+                    json.dump(summary, f, ensure_ascii=False, indent=2)
+            logger.info("Certificates saved to %s (%d factors)", cert_output, len(certs))
+        except Exception:
+            logger.warning("UnifiedEvaluator routing failed", exc_info=True)
 
     return result

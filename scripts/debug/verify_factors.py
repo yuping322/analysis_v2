@@ -113,7 +113,7 @@ FACTORS = [
 
 def evaluate_factor(version, pool, name, claimed_ic, claimed_sharpe, expression):
     """Evaluate a single factor using UnifiedEvaluator.quick_scan."""
-    from analysis_v2.evaluation.unified import UnifiedEvaluator
+    from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
     from analysis_v2.evaluation.unified_types import UnifiedConfig
 
     config = UnifiedConfig(

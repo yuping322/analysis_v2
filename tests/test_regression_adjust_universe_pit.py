@@ -150,7 +150,7 @@ class TestICStabilityFixes:
 
     def test_compute_transform_dispatch_abs(self):
         """compute_transform should handle abs() without eval."""
-        from analysis_v2.evaluation.ic_stability import compute_transform
+        from analysis_v2.evaluation.statistics.ic_stability import compute_transform
         panel = pd.DataFrame({"x": [-3, -1, 0, 1, 3], "y": [1, 2, 3, 4, 5]})
         result = compute_transform("abs(x)", panel)
         expected = pd.Series([3, 1, 0, 1, 3], index=panel.index)
@@ -158,7 +158,7 @@ class TestICStabilityFixes:
 
     def test_compute_transform_dispatch_rank(self):
         """compute_transform should handle rank() without eval."""
-        from analysis_v2.evaluation.ic_stability import compute_transform
+        from analysis_v2.evaluation.statistics.ic_stability import compute_transform
         panel = pd.DataFrame({"x": [10, 20, 30], "y": [1, 2, 3]})
         result = compute_transform("rank(x)", panel)
         expected = pd.Series([1/3, 2/3, 1.0], index=panel.index)
@@ -167,7 +167,7 @@ class TestICStabilityFixes:
 
     def test_compute_transform_unknown_returns_nan(self):
         """Unknown transform should return NaN series."""
-        from analysis_v2.evaluation.ic_stability import compute_transform
+        from analysis_v2.evaluation.statistics.ic_stability import compute_transform
         panel = pd.DataFrame({"x": [1, 2, 3]})
         result = compute_transform("unknown(x)", panel)
         assert result.isna().all()

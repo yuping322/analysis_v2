@@ -18,7 +18,7 @@ Usage:
   python -m analysis_v2.evaluation.regime.market_state
 
   # Programmatic
-  from analysis_v2.evaluation.regime.market_state import classify_market_state, MarketState
+  from analysis_v2.evaluation.statistics.regime.market_state import classify_market_state, MarketState
 """
 
 from __future__ import annotations

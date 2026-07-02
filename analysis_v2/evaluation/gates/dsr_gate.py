@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from analysis_v2.evaluation.gates.base import Gate
-from analysis_v2.evaluation.dsr import compute_dsr
+from analysis_v2.evaluation.statistics.dsr import compute_dsr
 
 if TYPE_CHECKING:
     from analysis_v2.evaluation.unified_types import GateContext, GateResult
@@ -32,7 +32,7 @@ class DSRGate(Gate):
 
     def evaluate(self, ctx: GateContext) -> GateResult:
         from analysis_v2.evaluation.unified_types import GateResult as GR
-        from analysis_v2.evaluation.ledger import Ledger
+        from analysis_v2.evaluation.statistics.ledger import Ledger
 
         # 获取 IC 序列
         ic_series = self._extract_ic(ctx)

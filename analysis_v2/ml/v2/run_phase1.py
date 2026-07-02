@@ -23,7 +23,6 @@ import sys
 
 import numpy as np
 import pandas as pd
-from scipy import stats
 
 from analysis_v2.core.config import PROJECT_ROOT
 
@@ -40,8 +39,8 @@ OUTPUT_DIR = PROJECT_ROOT / "output" / "phase1"
 
 
 def compute_oof_rank_ic(alpha: pd.Series, label: pd.Series) -> float:
-    """计算 OOF rank IC（Spearman 相关系数）。"""
-    # Align on common index
+    """计算 OOF rank IC，委托给 core/ic_core。"""
+    from analysis_v2.core.ic_core import cross_sectional_ic, ic_mean
     common_idx = alpha.index.intersection(label.index)
     if len(common_idx) < 10:
         return float("nan")
@@ -50,24 +49,8 @@ def compute_oof_rank_ic(alpha: pd.Series, label: pd.Series) -> float:
     common = a.index.intersection(l.index)
     if len(common) < 10:
         return float("nan")
-    # Compute cross-sectional IC per date, then average
-    dates = common.get_level_values("date").unique()
-    ic_list = []
-    for date in dates:
-        try:
-            a_d = a.xs(date, level="date")
-            l_d = l.xs(date, level="date")
-            both = a_d.index.intersection(l_d.index)
-            if len(both) < 5:
-                continue
-            corr, _ = stats.spearmanr(a_d.loc[both], l_d.loc[both])
-            if not np.isnan(corr):
-                ic_list.append(corr)
-        except Exception:
-            continue
-    if not ic_list:
-        return float("nan")
-    return float(np.mean(ic_list))
+    ic_series = cross_sectional_ic(a.unstack(), l.unstack(), method='rank', min_stocks=5)
+    return float(ic_mean(ic_series))
 
 
 def run_phase1_validation() -> dict:

@@ -33,9 +33,7 @@ class OOSValidationConfig:
     def __post_init__(self):
         if self.walk_forward_config is None:
             from analysis_v2.backtesting.walk_forward import PurgedWalkForwardConfig
-            self.walk_forward_config = PurgedWalkForwardConfig(
-                n_splits=5, n_test=63, n_train=252, embargo=5, purge=5
-            )
+            self.walk_forward_config = PurgedWalkForwardConfig(purge=5)
 
 
 @dataclass

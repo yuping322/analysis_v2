@@ -13,15 +13,15 @@ import pandas as pd
 
 from analysis_v2.core.ic_core import cross_sectional_ic, ic_half_life, ic_ir, ic_mean
 from analysis_v2.core.config import TEMP_ALPHA_LAB_CHAMPIONS_DIR
-from analysis_v2.ml.alpha_lab.config import AlphaLabConfig, APlusCriteria
-from analysis_v2.ml.alpha_lab.data import load_factor_panel
-from analysis_v2.ml.alpha_lab.grading.a_plus_grader import _build_wide, _safe_half_life, _compute_total_score
-from analysis_v2.ml.alpha_lab.grading.multi_period import compute_period_stats
-from analysis_v2.ml.alpha_lab.grading.pool_grader import evaluate_pools
-from analysis_v2.ml.alpha_lab.grading.anti_overfit_wrap import run_anti_overfit
-from analysis_v2.ml.alpha_lab.grading.grade_thresholds import get_grade
-from analysis_v2.ml.alpha_lab.mining.complexity import count_expression_complexity
-from analysis_v2.ml.alpha_lab.registry import ALChampionRegistry
+from analysis_v2.ml.platform.evaluators.config import AlphaLabConfig, APlusCriteria
+from analysis_v2.ml.platform.data import load_factor_panel
+from analysis_v2.ml.platform.evaluators.a_plus_grader import _build_wide, _safe_half_life, _compute_total_score
+from analysis_v2.ml.platform.evaluators.multi_period import compute_period_stats
+from analysis_v2.ml.platform.evaluators.pool_grader import evaluate_pools
+from analysis_v2.ml.platform.evaluators.anti_overfit_wrap import run_anti_overfit
+from analysis_v2.ml.platform.evaluators.grade_thresholds import get_grade
+from analysis_v2.ml.platform.primitives.expression_utils import count_expression_complexity
+from analysis_v2.ml.platform.registry.a_plus_registry import ALChampionRegistry
 
 logging.basicConfig(level=logging.WARNING, format='%(levelname)s %(message)s')
 logger = logging.getLogger(__name__)

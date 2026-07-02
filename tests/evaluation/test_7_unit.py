@@ -22,7 +22,7 @@ from analysis_v2.evaluation import (
     multiindex_to_panel,
     panel_to_multiindex,
 )
-from analysis_v2.evaluation.monitoring import (
+from analysis_v2.evaluation.statistics.monitoring import (
     analyze_seasonality,
     calculate_transition_matrix,
     detect_structural_breaks,

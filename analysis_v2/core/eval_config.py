@@ -58,13 +58,3 @@ class QualityGateConfig(BaseModel):
             "seasonality_max": 0.5,
             "turnover_max": 1.0,
         }
-
-
-class BacktestConfig(BaseModel):
-    initial_capital: float = 1_000_000.0
-    commission: float = 0.0003
-    slippage: float = 0.0003
-    stamp_tax: float = 0.001
-    stamp_tax_direction: str = "sell"
-    t_plus_1: bool = True
-    rebalance_freq: str = "M"

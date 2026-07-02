@@ -1,133 +1,116 @@
-# 因子引擎合并与 factors/ 重组方案
+# 因子引擎合并方案
 
----
+## 1. 现状分析
 
-## 1. 现状
+当前"表达式求值"分散在三处，职能不明、边界模糊：
 
-### 1.1 引擎重复
+| 文件 | 层 | 行数 | 职能 | 问题 |
+|---|---|---|---|---|
+| `core/expr_eval.py` | L0 | 98 | 安全 AST 求值，提供 `safe_eval()` | L0 本不该知表达式引擎。除 `cap_stratification.py` 外无其他消费者，纯胶水代码 |
+| `factors/expression/evaluator.py` | L1 | 5475 | 统一表达式求值器 | 真正的表达式前端。Python 语法 + MyLanguage 语法 + Panel |
+| `factor_batch/expr_evaluator.py` | L1/L2 | 11882 | numba 内核表达式求值 | 完全独立实现，OPERATOR_MAP 与 factors/expression 高度重叠 |
 
-表达式求值在三处重复实现：
-
-| 文件 | 层 | 职能 |
-|---|---|---|
-| `core/expr_eval.py` | L0 | `safe_eval()`，纯胶水，委託到 factors/expression |
-| `factors/expression/evaluator.py` | L1 | 统一前端：`evaluate_expression` / `evaluate_formula` / `evaluate_panel_expression` |
-| `factor_batch/expr_evaluator.py` | L1/L2 | 独立 ExprEvaluator 类，自己有 AST 遍历 + OPERATOR_MAP |
-
-### 1.2 factors/ 目录扁平
-
-`factors/*.py` 75 个文件平铺在顶层，引擎基础设施（base, factory, pipeline…）与因子定义（momentum, volume, style…）混在一起。
-
----
-
-## 2. 目标
+### 调用关系
 
 ```
-factors/
-├── __init__.py              # 公开 API（代理导入保证向后兼容）
-├── core/                    # 引擎基建（16 文件从平铺移入）
-│   ├── base.py              # FactorBase, FactorMeta
-│   ├── factory.py           # FactorRegistry
-│   ├── pipeline.py          # ComputePipeline
-│   ├── preprocess.py        # winsorize_panel, standardize_panel
-│   ├── batch_compute.py
-│   ├── compound.py / consolidation.py / custom.py / events.py
-│   ├── data_loaders.py / panel_ctx.py / vectorize.py
-│   └── …
-├── expression/              # 表达式引擎（不变）
-├── api/                     # 因子查询 API（不变）
-├── library/                 # 因子定义（按家族分组）
-│   ├── momentum/
-│   ├── volume/
-│   ├── volatility/
-│   ├── style/
-│   ├── intraday/
-│   ├── technical/
-│   ├── fundamental/
-│   ├── quantitative/
-│   ├── alternative/
-│   └── cross_sectional/
-├── external/                # 外部因子适配器（不动）
-└── commercial/              # 商业因子（不动）
+core/expr_eval.py::safe_eval()
+  └─ 委托 factors/expression/evaluator.py::evaluate_panel_expression()
+      └─ 自建 safe_dict，pandas-based 滚动运算
+
+factor_batch/expr_evaluator.py::ExprEvaluator.evaluate()
+  └─ 自建 OPERATOR_MAP → numba kernels（indicators/kernels/）
+  └─ 只在 factor_batch/ 内部使用，__init__.py 已声明移除公开导出
 ```
 
 ---
 
-## 3. 引擎合并
+## 2. 目标架构
 
-### 3.1 删除 `core/expr_eval.py`
+```
+factors/expression/                  ← 唯一的表达式前端
+  ├─ evaluator.py                    ← 公开 API：evaluate_panel_expression()
+  ├─ evaluate_expression()           ← Python 语法
+  ├─ evaluate_formula()              ← MyLanguage 语法
+  └─ compute.py                      ← 计算调度
+       └→ [可选] numba backend       ← 通过 factor_batch/ 路由
 
-- `evaluation/cap_stratification.py` 改为直接使用 `factors/expression/evaluator.evaluate_panel_expression()`
+factor_batch/                        ← 计算后端（numba 路线）
+  ├─ expr_evaluator.py               ← 仅保留 OPERATOR_MAP + numba kernel 路由
+  ├─ pipeline.py                     ← 批量计算管线
+  ├─ batch_engine.py                 ← 批量计算引擎
+  └─ panel_utils.py                  ← 面板工具（含 ts-reorder / cs-group 工具）
+
+core/                                ← 删除 expr_eval.py，不再提供求值能力
+```
+
+---
+
+## 3. 合并方案
+
+### Step 1: 删除 `core/expr_eval.py`
+
+- 将 `safe_eval()` 的使用者 `evaluation/cap_stratification.py` 改为直接调用 `factors.expression.evaluator.evaluate_panel_expression()`
 - 删除 `core/expr_eval.py`
+- 清理 `core/__init__.py` 中相关导出
 
-### 3.2 裁剪 `factor_batch/expr_evaluator.py`
+### Step 2: 裁剪 `factor_batch/expr_evaluator.py`
 
-| 留 | 删 |
+当前文件包含五部分：
+
+| 部分 | 操作 |
 |---|---|
-| OPERATOR_MAP（numba kernel 路由表） | `_ALLOWED_NODES`, `_validate()` |
-| `_apply_elementwise / _apply_timeseries / _apply_cross_sectional` | `ExprEvaluator` 类的 AST 遍历 + 分发 |
-| `_ELEMENTWISE_BINARY / _ELEMENTWISE_UNARY` | `evaluate()`, `evaluate_batch()` |
+| AST 验证 `_ALLOWED_NODES`, `_validate()` | **删除** — 与 `factors/expression/evaluator.py::_validate_ast()` 重复 |
+| `OPERATOR_MAP` 注册表 | **保留** — numba kernel 的路由表 |
+| `ExprEvaluator` 类：`_eval_node`, `_eval_name`, `_eval_unary`, `_eval_binary`, `_eval_call`, `evaluate`, `evaluate_batch` | **删除** — 与 factors/expression 的 AST 遍历前端重复 |
+| 算子分派 `_apply_elementwise`, `_apply_timeseries`, `_cross_sectional` | **保留** — numba 内核的调用入口 |
+| 内置算子 `_ELEMENTWISE_BINARY`, `_ELEMENTWISE_UNARY` | **保留并合并** 到 `factors/expression/functions.py` |
 
-保留后约剩 200 行（路由表 + 调度 + 工具函数），不复有前端求值功能。
+### Step 3: 提取公共工具函数到 `core/panel.py`
 
-### 3.3 提取公共工具到 `core/panel.py`
+`ExprEvaluator` 类中构建时间序列索引映射的逻辑（`_ts_sorted`, `_ts_to_orig`, `_orig_to_ts`）是纯数据准备工具，应从 `expr_evaluator.py` 抽出到 `core/panel.py`，供 factor_batch、factors/expression、mining 等模块共用。
 
-`ExprEvaluator` 中的 ts-reorder / cs-group 逻辑抽出为纯函数，供 `factor_batch` 和 `factors/expression` 共用。
+### Step 4: 远期 — numba 后端桥接
 
-### 3.4 远期桥接
-
-`factors/expression/compute.py` 可加 `enable_numba_backend()` 开关，将密集运算路由到 factor_batch 的 numba kernel。默认关闭。
-
----
-
-## 4. factors/library/ 迁移
-
-### 4.1 引擎基础设施 → `factors/core/`
-
-| 原文件 | 目标 |
-|---|---|
-| `base.py`, `factory.py`, `context.py`, `pipeline.py` | `core/` |
-| `panel_base.py`, `preprocess.py`, `processors.py` | `core/` |
-| `batch_compute.py`, `compound.py`, `consolidation.py`, `custom.py`, `events.py`, `run_validation.py` | `core/` |
-| `_data_loaders.py`, `_panel_ctx.py`, `_vectorize.py` | `core/`（去下划线前缀） |
-
-### 4.2 因子定义 → `factors/library/<family>/`
-
-| 家族 | 文件 |
-|---|---|
-| momentum | `momentum.py`, `cross_asset_momentum.py`, `trend_efficiency.py`, `return_derived.py`, `portfolio_industry_momentum.py` |
-| volume | `volume.py`, `volume_extended.py`, `money_flow.py` |
-| volatility | `volatility_extended.py`, `risk.py`, `cross_asset_volatility.py`, `statistical_arbitrage.py` |
-| style | `style_growth.py`, `style_quality.py`, `style_value.py`, `barra.py`, `size_derived.py`, `industry.py`, `portfolio_composite.py`, `portfolio_theme.py` |
-| intraday | `intraday.py` + `intraday_utils.py` → `core.py`, `intraday_autocorr.py`, `intraday_distribution.py`, `intraday_pattern.py`, `intraday_price_volume.py`, `intraday_volatility.py` |
-| technical | `technical.py` + `technical_talib.py` → `core.py`, `candlestick.py`, `signal_factors.py`, `stat_factors.py` |
-| fundamental | `financials.py`, `analyst.py`, `macro.py`, `macro_base.py`, `macro_beta.py`, `portfolio_dividend.py` |
-| quantitative | `qlib_alpha.py`, `qlib_factors.py`, `gs_quant_factors.py`, `guosheng.py`, `pca_factors.py`, `independent_alpha_eval.py` |
-| alternative | `sentiment.py`, `news_factors.py` + `news_sentiment_factor.py` + `sector_news_factors.py` → `news.py`, `northbound.py`, `price_position.py`, `ai_gen_factors.py`, `portfolio_info_asymmetry.py`, `champion_factors.py`, `task_plan.py` |
-| cross_sectional | `cross_sectional.py`, `cross_sectional_transforms.py` |
-
-### 4.3 向后兼容
-
-在 `factors/__init__.py` 中为每个家族添加代理导入：
+在 `factors/expression/compute.py` 中新增一个路由开关：
 
 ```python
-from analysis_v2.factors.library.momentum import momentum
-from analysis_v2.factors.library.volume import volume
-# ...
+# factors/expression/compute.py（新增）
+_NUMBA_BACKEND_AVAILABLE = False
+
+def enable_numba_backend():
+    global _NUMBA_BACKEND_AVAILABLE
+    _NUMBA_BACKEND_AVAILABLE = True
 ```
 
-所有现有 `from analysis_v2.factors import momentum` 继续可用。
+表达式编译为可执行计划后，可选择性分派到 numba 后端。默认关闭，不改变现有行为。
 
 ---
 
-## 5. 执行顺序
+## 4. 执行计划
 
-| Phase | 操作 | 可逆？ |
+### Phase 1: 引擎瘦身（安全，可回滚）
+
+| # | 步骤 | 文件 | 验证 |
+|---|---|---|---|
+| 1 | `cap_stratification.py` 导入从 `core.expr_eval.safe_eval` 改为 `factors.expression.evaluator.evaluate_panel_expression` | `evaluation/cap_stratification.py` | pytest |
+| 2 | **删除** `core/expr_eval.py` | — | `rg "from.*expr_eval"` 零命中 |
+| 3 | **裁剪** `factor_batch/expr_evaluator.py`：删 AST 前端，留 OPERATOR_MAP + _apply_* + _ELEMENTWISE_* | `factor_batch/expr_evaluator.py` | ruff, mypy |
+| 4 | 提取 ts-reorder / cs-group 工具函数到 `core/panel.py` | 新建 `core/panel.py` | pytest |
+
+### Phase 2: numba 后端路由（远期优化）
+
+| # | 步骤 |
+|---|---|
+| 5 | `factors/expression/compute.py` 新增 `enable_numba_backend()` 开关 |
+| 6 | 编写 benchmark 对比 pandas-rolling vs numba-kernel |
+| 7 | 默认关闭，仅在显式调用时启用 |
+
+---
+
+## 5. 风险与缓解
+
+| 风险 | 影响 | 缓解 |
 |---|---|---|
-| 1 | 删 `core/expr_eval.py` + 改 `cap_stratification.py` 调用 | 是 |
-| 2 | 裁剪 `factor_batch/expr_evaluator.py` | 是 |
-| 3 | 提取公共工具到 `core/panel.py` | 是 |
-| 4 | 新建 `factors/core/`，移动 16 个引擎文件 | 否（需更新所有导入） |
-| 5 | 新建 `factors/library/` 家族目录，移动 ~50 个因子定义 | 否（需更新所有导入） |
-| 6 | 更新 `factors/__init__.py` 代理导入 | — |
-| 7 | 更新 `tests/` 导入 | — |
+| `core/expr_eval.py` 有其他隐式消费者 | 运行时 import error | 合并前 `rg "from.*expr_eval"`、`rg "safe_eval"` 确认零命中 |
+| `factor_batch/expr_evaluator.py` 有外部使用者 | build 失败 | 当前 `__init__.py` 已移除公开导出；再 `rg "from.*factor_batch.*expr_evaluator"` 确认 |
+| 提取 ts-reorder 工具时破坏 ExprEvaluator 内部 call chain | 裁剪后的 expr_evaluator 无法工作 | 提取步骤放在裁剪之前做，提取后让 ExprEvaluator 委托到 core/panel.py |

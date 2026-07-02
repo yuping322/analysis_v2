@@ -1194,7 +1194,7 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
     from pathlib import Path
 
     from analysis_v2.backtesting.engine import single_factor_backtest
-    from analysis_v2.evaluation.unified import UnifiedEvaluator
+    from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
     from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
 
     PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -3169,8 +3169,8 @@ def _cmd_strategy_a(args: argparse.Namespace) -> int:
     import warnings
     from pathlib import Path as _Path
     
-    from analysis_v2.evaluation.fast_batch_evaluator import load_raw_data
-    from analysis_v2.evaluation.evaluate_defense_alpha_theme import (
+    from analysis_v2.evaluation.statistics.fast_batch_evaluator import load_raw_data
+    from analysis_v2.evaluation.reporting.evaluate_defense_alpha_theme import (
         drop_bad_dates, KNOWN_BAD_DATES, make_factors, _load_cached_factors,
         add_defense_quality, add_liquidity_factors, add_fund_flow_factors,
         add_defense_composite, add_dividend_factors, add_vpin_factors,
@@ -3178,7 +3178,7 @@ def _cmd_strategy_a(args: argparse.Namespace) -> int:
         add_limitup_factors, add_macro_factors, add_sector_rotation_factors,
         add_sector_industry_factors, add_growth_composite, build_dividend_ttm_panel,
     )
-    from analysis_v2.evaluation.eight_dimensions import add_eight_dim_composites
+    from analysis_v2.evaluation.reporting.eight_dimensions import add_eight_dim_composites
     from analysis_v2.backtesting.factor_strategy import run_factor_strategy_backtest, FactorStrategyConfig
     
     warnings.filterwarnings("ignore")
@@ -3365,7 +3365,7 @@ def _cmd_strategy_a(args: argparse.Namespace) -> int:
     
     elif action == "evaluate":
         print(f"\n  Evaluating factor IC {start_date}~{end_date}...")
-        from analysis_v2.evaluation.fast_batch_evaluator import fast_ic_eval
+        from analysis_v2.evaluation.statistics.fast_batch_evaluator import fast_ic_eval
         rets_eval = rets.loc[start_date:end_date]
         panels_eval = {k: v.loc[start_date:end_date] for k, v in panels.items() 
                       if isinstance(v, pd.DataFrame) and len(v.loc[start_date:end_date]) > 20}

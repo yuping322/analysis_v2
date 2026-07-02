@@ -21,8 +21,8 @@ logger = logging.getLogger("satellites")
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_DIR))
 
-from analysis_v2.evaluation.ledger import Ledger
-from analysis_v2.evaluation.dsr import compute_dsr, dsr_pass
+from analysis_v2.evaluation.statistics.ledger import Ledger
+from analysis_v2.evaluation.statistics.dsr import compute_dsr, dsr_pass
 
 # 卫星策略因子注册名
 SATELLITES = [
@@ -190,7 +190,7 @@ def main() -> int:
 
     # Step 4: Funnel 报告
     logger.info("\n=== Step 4: Funnel 报告 ===")
-    from analysis_v2.evaluation.strategy_lifecycle.funnel_report_generator import generate_funnel_markdown
+    from analysis_v2.evaluation.reporting.strategy_lifecycle.funnel_report_generator import generate_funnel_markdown
     md = generate_funnel_markdown()
     output_dir = Path("data_cache") / "temp" / "research"
     output_dir.mkdir(parents=True, exist_ok=True)

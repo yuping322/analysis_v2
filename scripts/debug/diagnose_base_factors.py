@@ -13,13 +13,13 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.core.ic_core import cross_sectional_ic, ic_half_life, ic_ir, ic_mean
-from analysis_v2.ml.alpha_lab.config import APlusCriteria
-from analysis_v2.ml.alpha_lab.data import load_factor_panel
-from analysis_v2.ml.alpha_lab.grading.anti_overfit_wrap import run_anti_overfit
-from analysis_v2.ml.alpha_lab.grading.multi_period import compute_period_stats
-from analysis_v2.ml.alpha_lab.grading.pool_grader import evaluate_pools
-from analysis_v2.ml.alpha_lab.grading.grade_thresholds import get_grade
-from analysis_v2.ml.alpha_lab.mining.complexity import count_expression_complexity
+from analysis_v2.ml.platform.evaluators.config import APlusCriteria
+from analysis_v2.ml.platform.data import load_factor_panel
+from analysis_v2.ml.platform.evaluators.anti_overfit_wrap import run_anti_overfit
+from analysis_v2.ml.platform.evaluators.multi_period import compute_period_stats
+from analysis_v2.ml.platform.evaluators.pool_grader import evaluate_pools
+from analysis_v2.ml.platform.evaluators.grade_thresholds import get_grade
+from analysis_v2.ml.platform.primitives.expression_utils import count_expression_complexity
 
 
 def _build_wide(panel_df, factor_col=None):

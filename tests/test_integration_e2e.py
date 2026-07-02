@@ -7,15 +7,15 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.evaluation.batch_audit import run_batch_audit
-from analysis_v2.evaluation.certificate import FactorEvaluationCertificate
-from analysis_v2.evaluation.eval_directory import EvalDirectory
-from analysis_v2.evaluation.neutralized_ic import compute_neutralized_ic
-from analysis_v2.evaluation.orthogonality import compute_orthogonality
-from analysis_v2.evaluation.package_protocol import CandidatePackage, CandidatePackageManifest, CertificatePackage, PackageIO
+from analysis_v2.evaluation.statistics.batch_audit import run_batch_audit
+from analysis_v2.evaluation.reporting.certificate import FactorEvaluationCertificate
+from analysis_v2.evaluation.statistics.eval_directory import EvalDirectory
+from analysis_v2.evaluation.statistics.neutralized_ic import compute_neutralized_ic
+from analysis_v2.evaluation.statistics.orthogonality import compute_orthogonality
+from analysis_v2.evaluation.reporting.package_protocol import CandidatePackage, CandidatePackageManifest, CertificatePackage, PackageIO
 from analysis_v2.evaluation.panel_utils import build_factor_panel, build_returns_panel
-from analysis_v2.evaluation.pit_audit import run_pit_audit
-from analysis_v2.evaluation.unified import UnifiedEvaluator
+from analysis_v2.evaluation.statistics.pit_audit import run_pit_audit
+from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
 from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
  
 def _sample_panels(n_days: int = 420, n_names: int = 50) -> tuple[pd.DataFrame, pd.DataFrame]:

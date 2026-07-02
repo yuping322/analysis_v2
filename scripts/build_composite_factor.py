@@ -30,8 +30,8 @@ from scipy.spatial.distance import squareform
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from analysis_v2.evaluation.enhanced_metrics import compute_enhanced_metrics
-from analysis_v2.evaluation.factor_returns import compute_factor_returns
+from analysis_v2.evaluation.statistics.enhanced_metrics import compute_enhanced_metrics
+from analysis_v2.evaluation.statistics.factor_returns import compute_factor_returns
 
 logger = logging.getLogger(__name__)
 
@@ -195,8 +195,8 @@ def evaluate_composite(
     name: str = "composite",
 ) -> dict:
     """Evaluate a composite factor panel."""
-    from analysis_v2.evaluation.enhanced_metrics import compute_enhanced_metrics
-    from analysis_v2.evaluation.factor_returns import compute_factor_returns
+    from analysis_v2.evaluation.statistics.enhanced_metrics import compute_enhanced_metrics
+    from analysis_v2.evaluation.statistics.factor_returns import compute_factor_returns
 
     metrics = compute_enhanced_metrics(
         {name: composite_panel}, close_panel, min_dates=10, min_stocks=30,

@@ -26,7 +26,7 @@ def _run_pool_impl(
 ) -> int:
     """Run factor pool evaluation (extracted for --background support)."""
     try:
-        from analysis_v2.evaluation.fast_batch_evaluator import run_factor_pool
+        from analysis_v2.evaluation.statistics.fast_batch_evaluator import run_factor_pool
     except ImportError as e:
         print(f"Error: evaluation.pool module not available: {e}")
         return 1
@@ -94,7 +94,7 @@ def _run_composite_impl(
 ) -> int:
     """Run composite research (extracted for --background support)."""
     try:
-        from analysis_v2.evaluation.composite import run_composite_research
+        from analysis_v2.evaluation.statistics.composite import run_composite_research
     except ImportError as e:
         print(f"Error: evaluation.composite module not available: {e}")
         return 1

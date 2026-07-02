@@ -10,4 +10,4 @@ warnings.warn(
     DeprecationWarning, stacklevel=2,
 )
 
-from analysis_v2.evaluation.calibration import *  # noqa: F403
+from analysis_v2.evaluation.statistics.calibration import *  # noqa: F403

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from analysis_v2.evaluation.regime.market_state import (
+from analysis_v2.evaluation.statistics.regime.market_state import (
     MarketState,
     compute_state_conditional_alpha,
 )
@@ -95,7 +95,7 @@ def _cmd_report(args: argparse.Namespace) -> int:
 
 def _cmd_run(args: argparse.Namespace) -> int:
     """Run full market state validation."""
-    from analysis_v2.evaluation.regime.market_state import run_full_validation, StateConfig
+    from analysis_v2.evaluation.statistics.regime.market_state import run_full_validation, StateConfig
     config = StateConfig()
     result = run_full_validation(config)
     oos = result.get("oos", {})

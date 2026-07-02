@@ -36,6 +36,7 @@ def get_shared_connection() -> duckdb.DuckDBPyConnection:
                 _shared_conn = duckdb.connect(":memory:")
                 _shared_conn.execute(f"SET threads={_SHARED_THREADS}")
                 _shared_conn.execute(f"SET memory_limit='{_SHARED_MEMORY}'")
+                _shared_conn.execute("SET temp_directory='/tmp/duckdb_factor_batch'")
     return _shared_conn
 
 

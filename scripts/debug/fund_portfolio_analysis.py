@@ -132,8 +132,8 @@ def main():
     # 评估
     sys.path.insert(0, ".")
 
-    from analysis_v2.evaluation.enhanced_metrics import compute_enhanced_metrics
-    from analysis_v2.evaluation.unified import UnifiedEvaluator, FactorSpec, UnifiedConfig
+    from analysis_v2.evaluation.statistics.enhanced_metrics import compute_enhanced_metrics
+    from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator, FactorSpec, UnifiedConfig
 
     logger.info("Running enhanced metrics scan...")
     scan_df = compute_enhanced_metrics(

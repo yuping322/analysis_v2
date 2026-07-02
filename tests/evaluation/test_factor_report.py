@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 import pytest
-from analysis_v2.evaluation.factor_report import FactorReport
+from analysis_v2.evaluation.reporting.factor_report import FactorReport
 
 
 class TestFactorReport:
@@ -62,6 +62,6 @@ class TestFactorReport:
         report = FactorReport(factor, price, "test_factor")
         report.run(run_backtest=False)  # ensure _result exists
         trace_result = report.trace(date="2024-01-10", n_quantiles=3)
-        from analysis_v2.evaluation.trace import TraceResult
+        from analysis_v2.evaluation.statistics.trace import TraceResult
 
         assert isinstance(trace_result, TraceResult)

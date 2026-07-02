@@ -19,7 +19,7 @@ import pandas as pd
 from scipy.fft import fft, fftfreq
 from scipy.signal import find_peaks
 
-from .unified_types import AlertSeverity, MonitoringAlert
+from ..statistics import AlertSeverity, MonitoringAlert
 
 logger = logging.getLogger(__name__)
 

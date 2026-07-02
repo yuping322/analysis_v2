@@ -272,12 +272,19 @@ class SentimentCycleRegimeSignal(SignalBase):
         import duckdb
         con = duckdb.connect()
         df = con.execute("""
-            WITH deduped AS (
+            WITH _ranked AS (
+                SELECT *, ROW_NUMBER() OVER (
+                    PARTITION BY symbol, date
+                    ORDER BY CASE adjust WHEN 'qfq' THEN 1 WHEN 'none' THEN 2 WHEN 'hfq' THEN 3 ELSE 4 END
+                ) AS _rn
+                FROM read_parquet('data_cache/market_data/daily/stock_daily/*/data.parquet',
+                                  union_by_name=true)
+            ),
+            deduped AS (
                 SELECT symbol, date,
                        LEAST(GREATEST(change_pct, -11.0), 11.0) as change_pct
-                FROM read_parquet('data_cache/market_data/daily/stock_daily/*/data.parquet',
-                                  union_by_name=True)
-                WHERE change_pct IS NOT NULL
+                FROM _ranked
+                WHERE _rn = 1 AND change_pct IS NOT NULL
                   AND date <= COALESCE(?::DATE, CURRENT_DATE)
             ),
             premium AS (

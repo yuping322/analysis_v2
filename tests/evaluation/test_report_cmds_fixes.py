@@ -155,7 +155,7 @@ class TestRunFactorsFailCount:
         """让 FactorReport.run 抛异常 → 1 failed."""
         caplog.set_level(logging.ERROR)
 
-        import analysis_v2.evaluation.factor_report as fr_mod
+        import analysis_v2.evaluation.reporting.factor_report as fr_mod
 
         def failing_run(self, **kw):
             msg = "mock failure"

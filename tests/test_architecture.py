@@ -1,4 +1,8 @@
-"""Architecture tests — prevent regression of known structural patterns."""
+"""Architecture tests — prevent regression of known structural patterns.
+
+All cross-sectional IC computation must converge on core/ic_core.py.
+Files allowed to use spearmanr directly are documented below by reason.
+"""
 
 from __future__ import annotations
 
@@ -6,30 +10,62 @@ import ast
 import pathlib
 import sys
 
-EVALUATION_ROOT = pathlib.Path("analysis_v2/evaluation")
+SCAN_ROOTS: list[pathlib.Path] = [
+    pathlib.Path("analysis_v2/evaluation"),
+    pathlib.Path("analysis_v2/ml"),
+    pathlib.Path("analysis_v2/scoring"),
+]
 
-# Known allowlisted files that legitimately use spearmanr for purposes OTHER
-# than cross-sectional IC computation:
-#   - quality_gate.py:  monotonicity check of group means (not IC)
-#   - adversarial.py:    permutation test inner loop (per-shuffle IC, not cross-sectional)
-#   - anti_overfit.py:   permutation test inner loop (per-shuffle IC, not cross-sectional)
-#   - pit_audit.py:      pooled rolling window correlation (time × stocks, not per-date IC)
+# Allowlist: paths are relative to analysis_v2/.
+# Each entry documents WHY the file uses spearmanr for a purpose OTHER than
+# cross-sectional IC (the single source of truth is core/ic_core.py).
 #
-# All cross-sectional IC computation must go through core/ic_core.py.
+# Domains:
+#   evaluation/ — factor / signal statistical evaluation
+#   ml/         — model training (pooled spearmanr), factor selection (per-date IC via flat DF)
+#   scoring/    — asset scoring (no spearmanr usage yet)
 ALLOWED_SPEARMANR_FILES: frozenset[str] = frozenset({
-    "statistics/quality_gate.py",       # monotonicity check of group means (not IC)
-    "statistics/adversarial.py",        # permutation test inner loop
-    "statistics/anti_overfit.py",       # permutation test inner loop
-    "statistics/pit_audit.py",          # pooled rolling window correlation
-    "statistics/factor_quality/comprehensive.py",  # two-factor IC comparison (equiv test)
+    # ── evaluation/ ──────────────────────────────────────────────
+    "evaluation/statistics/quality_gate.py",                     # monotonicity check of group means (not IC)
+    "evaluation/statistics/adversarial.py",                      # permutation test inner loop (per-shuffle IC)
+    "evaluation/statistics/anti_overfit.py",                     # permutation test inner loop (per-shuffle IC)
+    "evaluation/statistics/pit_audit.py",                        # pooled rolling window correlation (time × stocks)
+    "evaluation/statistics/factor_quality/comprehensive.py",     # two-factor IC comparison (equiv test)
+    # ── ml/v2/research/ (select_significant — flat-DF per-date IC for factor preselection) ──
+    "ml/v2/research/compute_dynamic.py",
+    "ml/v2/research/compute_final.py",
+    "ml/v2/research/compute_june.py",
+    "ml/v2/research/compute_june_v2.py",
+    "ml/v2/research/compute_multi_period.py",
+    "ml/v2/research/compute_real.py",
+    # ── ml/ (pooled spearmanr for model training / evaluation; NOT cross-sectional IC) ──
+    "ml/train_commercial_factors.py",
+    "ml/utils.py",
+    "ml/v2/optimization/utils.py",
+    "ml/v2/evaluation/metrics.py",
+    "ml/v2/tests/test_pbt_p1_pit_consistency.py",
+    "ml/v3/rules/rule_diagnostics.py",
+    "ml/v3/ml/model_training.py",
+    "ml/v3/pipelines/train_composite_22.py",
+    "ml/v3/tests/test_bug_conditions.py",
+    "ml/v3/tests/test_ic_calculation_consistency.py",
 })
+
+IC_CORE_SPEARMANR = pathlib.Path("analysis_v2/core/ic_core.py")
+IC_KERNELS_NUMBA = pathlib.Path("analysis_v2/core/_ic_kernels.py")
 
 
 def _find_spearmanr_users(root: pathlib.Path) -> list[str]:
-    """Scan evaluation/ for files that import and call spearmanr."""
-    violators: list[str] = []
+    """Scan root/ for files that import and call spearmanr.
+
+    Returns paths relative to *root* (not analysis_v2/).
+    """
+    users: list[str] = []
     for pyfile in sorted(root.rglob("*.py")):
         if pyfile.name == "__init__.py":
+            continue
+        # Exclude the single-source-of-truth and its Numba-accelerated extension
+        if pyfile.resolve() in (IC_CORE_SPEARMANR.resolve(), IC_KERNELS_NUMBA.resolve()):
             continue
         try:
             tree = ast.parse(pyfile.read_text())
@@ -75,25 +111,30 @@ def _find_spearmanr_users(root: pathlib.Path) -> list[str]:
                     break
 
         if spearmanr_called:
-            relpath = pyfile.relative_to(root).as_posix()
-            if relpath not in ALLOWED_SPEARMANR_FILES:
-                violators.append(relpath)
+            users.append(pyfile.relative_to(root).as_posix())
 
-    return violators
+    return users
 
 
 def test_no_new_spearmanr_ic():
-    """No NEW file in evaluation/ should re-implement spearmanr-based IC.
+    """No NEW file should re-implement spearmanr-based IC.
 
-    All cross-sectional IC must converge on core/ic_core.py.
-    The allowlisted files use spearmanr for structurally different purposes
-    (monotonicity checks, permutation loops, pooled window correlation).
+    Scans evaluation/, ml/, and scoring/ for any spearmanr call not in the
+    allowlist.  The single source of truth for cross-sectional IC is
+    core/ic_core.py — all new IC code must go through that module.
     """
-    violators = _find_spearmanr_users(EVALUATION_ROOT)
+    violators: list[str] = []
+    for root in SCAN_ROOTS:
+        prefix = f"{root.name}/"
+        for relpath in _find_spearmanr_users(root):
+            fullpath = prefix + relpath
+            if fullpath not in ALLOWED_SPEARMANR_FILES:
+                violators.append(fullpath)
+
     assert not violators, (
-        f"Found NEW file(s) in evaluation/ re-implementing spearmanr IC:\n"
+        f"Found NEW file(s) re-implementing spearmanr IC:\n"
         f"  {chr(10).join('  ' + v for v in violators)}\n\n"
-        f"All cross-sectional IC must go through core/ic_core.cross_sectional_ic().\n"
-        f"Add new files to ALLOWED_SPEARMANR_FILES in this test ONLY if they\n"
-        f"use spearmanr for a purpose structurally different from cross-sectional IC."
+        f"All cross-sectional IC must go through core/ic_core.cross_sectional_ic().\n\n"
+        f"To allowlist a file, add it to ALLOWED_SPEARMANR_FILES with a comment\n"
+        f"explaining why its spearmanr usage is structurally different from IC."
     )

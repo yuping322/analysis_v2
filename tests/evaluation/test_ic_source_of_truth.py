@@ -28,16 +28,16 @@ EVALUATION_DIR = (
 
 # Files that legitimately call stats.spearmanr for non-IC purposes
 SPEARMANR_WHITELIST: frozenset[str] = frozenset({
-    "pit_audit.py",
-    "adversarial.py",
-    "anti_overfit.py",
-    "quality_gate.py",
-    "comprehensive.py",  # in factor_quality/comprehensive.py
+    "statistics/pit_audit.py",          # PIT audit: per-stock spearmanr (not cross-sectional IC)
+    "statistics/adversarial.py",        # shuffled single-series comparison
+    "statistics/anti_overfit.py",       # shuffled single-series comparison
+    "statistics/quality_gate.py",       # quintile monotonicity test
+    "statistics/factor_quality/comprehensive.py",  # compares two factor versions
 })
 
 # Files that legitimately use .rank().corrwith() for non-IC purposes
 RANK_CORRWITH_WHITELIST: frozenset[str] = frozenset({
-    "scoring.py",  # FactorScorer uses QualityGateResult, not raw IC
+    "statistics/scoring.py",  # FactorScorer uses QualityGateResult, not raw IC
 })
 
 

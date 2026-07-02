@@ -288,7 +288,7 @@ def _cmd_evaluate_expr(
 
 def _run_stability_impl() -> int:
     try:
-        from analysis_v2.evaluation.ic_stability import run_ic_stability_analysis
+        from analysis_v2.evaluation.statistics.ic_stability import run_ic_stability_analysis
     except ImportError:
         return 1
 
@@ -309,7 +309,7 @@ def _run_compare_impl(
 ) -> int:
     """Batch compute factors then compare with commercial data."""
     try:
-        from analysis_v2.evaluation.factor_comparison.commercial_compare import (
+        from analysis_v2.evaluation.statistics.factor_comparison.commercial_compare import (
             run_compute_and_compare,
         )
     except ImportError:
@@ -350,7 +350,7 @@ def _run_factor_diff_impl(
 ) -> int:
     """Multi-date factor quality comparison (A/B grading)."""
     try:
-        from analysis_v2.evaluation.factor_quality import (
+        from analysis_v2.evaluation.statistics.factor_quality import (
             run_multi_date_comparison,
         )
     except ImportError:
@@ -378,7 +378,7 @@ def _run_full_compare_impl(
 ) -> int:
     """Single-date categorized factor comparison with Markdown report."""
     try:
-        from analysis_v2.evaluation.factor_comparison.full_compare import (
+        from analysis_v2.evaluation.statistics.factor_comparison.full_compare import (
             run_full_compare,
         )
     except ImportError:
@@ -590,7 +590,7 @@ def _run_eval_impl(
 
         # Phase 1: Validate
         try:
-            from analysis_v2.evaluation.factor_quality import run_basic_validation
+            from analysis_v2.evaluation.statistics.factor_quality import run_basic_validation
 
             run_basic_validation(random_count=20, date_count=3, date=eval_date)
         except ImportError:
@@ -628,7 +628,7 @@ def _run_eval_impl(
                     if not v.empty and not v.isna().all().all()
                 }
             if factor_panels and returns_panel is not None:
-                from analysis_v2.evaluation.factor_returns import (
+                from analysis_v2.evaluation.statistics.factor_returns import (
                     compute_factor_returns,
                     print_returns_report,
                 )
@@ -676,7 +676,7 @@ def _run_eval_impl(
                         if not v.empty and not v.isna().all().all()
                     }
             if factor_panels and len(factor_panels) >= 2:
-                from analysis_v2.evaluation.factor_correlation import (
+                from analysis_v2.evaluation.statistics.factor_correlation import (
                     run_correlation_report,
                 )
 

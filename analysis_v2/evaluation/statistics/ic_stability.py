@@ -15,9 +15,8 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from analysis_v2.core import ic_core
 
-from analysis_v2.mining.factor_panel import build_factor_panel as bfp
+from analysis_v2.data.panel_loader import build_factor_panel as bfp
 
 logger = logging.getLogger(__name__)
 
@@ -100,6 +99,7 @@ def compute_transform(expr: str, panel: pd.DataFrame) -> pd.Series:
 
 def compute_daily_ic(factor_vals: pd.Series, returns: pd.Series) -> pd.Series:
     from analysis_v2.core.ic_core import cross_sectional_ic
+
     # Convert multiindexed Series (date, symbol) to date×symbol DataFrames
     f_panel = factor_vals.unstack("symbol")
     r_panel = returns.unstack("symbol")

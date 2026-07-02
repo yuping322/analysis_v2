@@ -12,6 +12,7 @@ Provides:
 - build_composite: weighted composite panel construction
 - load_panels: load factor panels from cache
 from analysis_v2.core import ic_core
+from analysis_v2.core.metrics import annualized_return, max_drawdown
 
 - run_composite_research: end-to-end composite factor research workflow
 """
@@ -89,12 +90,10 @@ def fast_ic_eval_single(
         q5r = (r * q5m).sum(axis=1) / q5m.sum(axis=1)
         spread = (q5r - q1r).dropna()
         spr_mean = float(spread.mean())
-        spr_ann = spr_mean * 252
+        spr_ann = annualized_return(spread, 252)
         spr_se = spread.std(ddof=1) / np.sqrt(len(spread))
         spr_t = float(spr_mean / spr_se) if spr_se > 1e-10 else 0.0
-        max_dd = float(
-            (1 + spread).cumprod().div((1 + spread).cumprod().cummax()).sub(1).min()
-        )
+        max_dd = max_drawdown(spread)
     except Exception:
         spr_mean = spr_ann = spr_t = max_dd = 0.0
 

@@ -28,6 +28,7 @@ from analysis_v2.ml.v2.preprocessing.factor_preprocessor import (
 )
 from analysis_v2.ml.v2.synthesis.cross_family import CrossFamilyModel
 from scipy import stats
+from analysis_v2.core.ic_core import cross_sectional_ic, ic_mean
 
 FACTOR_NAMES = [
     "资金流质量_h20", "跨资产信号_h20", "量价换手_h5", "RSI反转_h60",
@@ -186,20 +187,11 @@ def run():
     idx = pd.MultiIndex.from_tuples(keys, names=["date", "stock_id"])
     oof = pd.Series(vals, index=idx, name="oof")
 
-    # IC
-    common = oof.index.intersection(y_true.index)
-    ic_list, ic_dates = [], []
-    for date in sorted(common.get_level_values("date").unique()):
-        a = oof.xs(date, level="date")
-        l = y_true.xs(date, level="date")
-        both = a.index.intersection(l.index)
-        if len(both) < 5:
-            continue
-        corr, _ = stats.spearmanr(a.loc[both], l.loc[both])
-        if not np.isnan(corr):
-            ic_list.append(corr)
-            ic_dates.append(date)
-    mean_ic = float(np.mean(ic_list)) if ic_list else 0
+    IC_CACHE = cross_sectional_ic(oof.unstack(), y_true.unstack(), method='rank', min_stocks=5)
+    ic_clean = IC_CACHE.dropna()
+    ic_list = ic_clean.tolist()
+    ic_dates = ic_clean.index.tolist()
+    mean_ic = float(ic_mean(IC_CACHE)) if not ic_clean.empty else 0.0
     logger.info("OOF IC: %.4f (%d 周), 最后日期: %s", mean_ic, len(ic_list), max(ic_dates) if ic_dates else "无")
 
     logger.info("IC 最后5周:")

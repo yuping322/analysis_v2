@@ -186,8 +186,8 @@ def build_composite(components, factor_panels, close_panel, gate_factor=None, ga
 
 def evaluate_composite(composite, close_panel, factor_name, config):
     from analysis_v2.evaluation.panel_utils import build_returns_panel
-    from analysis_v2.evaluation.quality_gate import QualityGate
-    from analysis_v2.evaluation.scoring import FactorScorer
+    from analysis_v2.evaluation.statistics.quality_gate import QualityGate
+    from analysis_v2.evaluation.statistics.scoring import FactorScorer
 
     common_dates = composite.index.intersection(close_panel.index)
     common_stocks = composite.columns.intersection(close_panel.columns)

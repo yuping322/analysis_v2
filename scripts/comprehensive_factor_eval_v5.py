@@ -844,7 +844,7 @@ def main() -> pd.DataFrame:
     # ---- Evaluator 综合评分 (Top-3 per dim) ----
     print("\n[Evaluator] Top-3 per dim → 综合评分 (periods=1,5,10,20)...", flush=True)
     try:
-        from analysis_v2.evaluation.unified import UnifiedEvaluator
+        from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
         from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
         ev = UnifiedEvaluator(config=UnifiedConfig(
             report_dir=str(OUTPUT_DIR / "evaluator_v5"),
