@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.factor_batch._panel_context import PanelContext
+from analysis_v2.factors._panel_ctx import PanelContext
 
 
 @pytest.fixture
@@ -60,7 +60,7 @@ def mock_data_source():
 def test_panel_context_with_financial_flag(two_stock_panel, mock_data_source):
     """PanelContext with include_financial=True should not crash
     and should expose fin() accessor returning NaN arrays."""
-    from analysis_v2.factor_batch._panel_context import PanelContext
+    from analysis_v2.factors._panel_ctx import PanelContext
 
     ctx = PanelContext(
         two_stock_panel,
@@ -81,7 +81,7 @@ def test_panel_context_with_financial_flag(two_stock_panel, mock_data_source):
 
 def test_panel_context_with_valuation_flag(two_stock_panel, mock_data_source):
     """PanelContext with include_valuation=True -> val() returns NaN."""
-    from analysis_v2.factor_batch._panel_context import PanelContext
+    from analysis_v2.factors._panel_ctx import PanelContext
 
     ctx = PanelContext(
         two_stock_panel,
@@ -102,7 +102,7 @@ def test_panel_context_with_valuation_flag(two_stock_panel, mock_data_source):
 
 def test_vec_to_wide_with_nan_fin_data(two_stock_panel):
     """vec_to_wide should handle all-NaN fin data gracefully."""
-    from analysis_v2.factor_batch._panel_context import PanelContext
+    from analysis_v2.factors._panel_ctx import PanelContext
     from analysis_v2.factors._vectorize import vec_to_wide
 
     ctx = PanelContext(two_stock_panel, count=10)
@@ -125,7 +125,7 @@ def test_vec_to_wide_with_nan_fin_data(two_stock_panel):
 
 def test_vec_to_wide_with_fin_data(two_stock_panel):
     """vec_to_wide should correctly distribute per-symbol arrays."""
-    from analysis_v2.factor_batch._panel_context import PanelContext
+    from analysis_v2.factors._panel_ctx import PanelContext
     from analysis_v2.factors._vectorize import vec_to_wide
 
     ctx = PanelContext(two_stock_panel, count=10)
@@ -159,7 +159,7 @@ def test_load_financial_columns_with_mock(two_stock_panel):
 
     Note: _merge_financial_tables prefixes income columns with ``income_``.
     """
-    from analysis_v2.factor_batch._data_loaders import load_financial_columns
+    from analysis_v2.factors._data_loaders import load_financial_columns
 
     mock_ds = MagicMock()
     mock_income = pd.DataFrame(
@@ -214,7 +214,7 @@ def test_financial_ops_ttm_ndarray():
 
 def test_panel_context_fin_with_mocked_cache(two_stock_panel):
     """PanelContext.fin() returns cached data or NaN fallback."""
-    from analysis_v2.factor_batch._panel_context import PanelContext
+    from analysis_v2.factors._panel_ctx import PanelContext
 
     ctx = PanelContext(two_stock_panel, count=10)
     result = ctx.fin("net_profit")

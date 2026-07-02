@@ -12,6 +12,24 @@ Layer 1: 工具/原语层   →  data_prep, weights, validation, export, types
 Layer 0: 数据类层      →  BacktestResult, TradeRecord, dataclasses
 ```
 
+## 因子 → 策略 标准路径
+
+本模块是"基于因子构建策略"的唯一入口，标准流程：
+
+```
+factors / factor_batch   产出因子面板 (date × symbol)
+        ↓
+evaluation               UnifiedEvaluator 评估出证书 (IC / FDR / gates)
+        ↓
+backtesting              factor_strategy.FactorStrategyBacktest 构建策略
+        ↓
+backtesting              runner.BacktestRunner / engine.single_factor_backtest 执行
+```
+
+桥接层说明：`evaluation/evaluation_backtest_bridge.py`、`ml/bridge_backtest.py`
+只做参数/结果的转换适配，**不得复制回测逻辑**；任何新的回测需求应扩展本模块，
+而不是在其他模块另起炉灶。
+
 ## Submodules
 
 ### Core Engine

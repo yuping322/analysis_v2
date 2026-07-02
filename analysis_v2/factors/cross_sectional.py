@@ -1,6 +1,6 @@
 """横截面变换因子注册
 
-将 factor_batch/cross_sectional.py 中的变换函数注册为
+将 factors/cross_sectional_transforms.py 中的变换函数注册为
 CrossSectionalFactor 子类，使其在 FactorRegistry 中可发现。
 """
 
@@ -10,7 +10,7 @@ import logging
 
 import pandas as pd
 
-from ..factor_batch.cross_sectional import CROSS_SECTIONAL_REGISTRY
+from .cross_sectional_transforms import CROSS_SECTIONAL_REGISTRY
 from .base import CrossSectionalFactor, FactorRegistry
 
 logger = logging.getLogger(__name__)

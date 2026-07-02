@@ -1,4 +1,4 @@
-"""Tests for factor_batch._data_loaders.
+"""Tests for factors._data_loaders.
 
 Each loader returns ``dict[str, np.ndarray]`` aligned to ``daily_ref``.
 Data source is mocked via ``MagicMock`` — no real network access.
@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.factor_batch._data_loaders import (
+from analysis_v2.factors._data_loaders import (
     load_broadcast_columns,
     load_financial_columns,
     load_industry_columns,

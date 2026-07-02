@@ -53,7 +53,7 @@ class TestDataLoaderCrossSectionalAlignment:
         Actual: Return aligned data with NaN for missing periods
         """
         try:
-            from analysis_v2.factor_batch._data_loaders import load_financial_columns
+            from analysis_v2.factors._data_loaders import load_financial_columns
         except ImportError:
             pytest.skip("pydantic or _data_loaders not available")
 
@@ -89,7 +89,7 @@ class TestDataLoaderCrossSectionalAlignment:
         Expected: Should handle gracefully
         """
         try:
-            from analysis_v2.factor_batch._data_loaders import load_valuation_columns
+            from analysis_v2.factors._data_loaders import load_valuation_columns
         except ImportError:
             pytest.skip("pydantic or _data_loaders not available")
 
@@ -124,7 +124,7 @@ class TestDataLoaderCrossSectionalAlignment:
         Expected: Should handle with empty intersection
         """
         try:
-            from analysis_v2.factor_batch._data_loaders import load_financial_columns
+            from analysis_v2.factors._data_loaders import load_financial_columns
         except ImportError:
             pytest.skip("pydantic or _data_loaders not available")
 
@@ -159,7 +159,7 @@ class TestDataLoaderCrossSectionalAlignment:
         Expected: Should return empty dict, not crash
         """
         try:
-            from analysis_v2.factor_batch._data_loaders import load_financial_columns
+            from analysis_v2.factors._data_loaders import load_financial_columns
         except ImportError:
             pytest.skip("pydantic or _data_loaders not available")
 

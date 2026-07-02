@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.factor_batch._data_loaders import load_industry_columns
+from analysis_v2.factors._data_loaders import load_industry_columns
 
 
 # ═══════════════════════════════════════════════════════════════════

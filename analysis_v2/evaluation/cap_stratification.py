@@ -240,7 +240,7 @@ def analyze_cap_stratification(
     list[dict]
         每个表达式在每个市值分层的回测结果
     """
-    from analysis_v2.mining.backtest import safe_eval
+    from analysis_v2.core.expr_eval import safe_eval
 
     if cap_df is None:
         cap_df = load_market_cap_from_cache(start_date, end_date)
