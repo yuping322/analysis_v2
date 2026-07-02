@@ -6,24 +6,21 @@
 
 ---
 
-**评审状态：已调研完毕，详见 `docs/fusion_produces_new_factors_review.md`（[查看完整评审](docs/fusion_produces_new_factors_review.md)）**
+---
 
-核心结论：
-- 融合方向 ✅ 正确 — 能产生新因子
-- 但引用的组件（`WeakFactorPortfolio`, `run_iteration` 等）在当前代码库中不存在
-- 实际因子库规模 **1202 个 >20% coverage 的因子**（非 200+），去冗余后 **340 个独立因子**
-- 基础因子平均相关 0.094（高度正交）→ 融合增量 IC 会小于预期
-- 集成方案和修正后的预期见评审文档
+**有效方案：见 [`docs/factor_synthesis_plan.md`](docs/factor_synthesis_plan.md)**
+
+- 只用现有表达式 DSL（`factors/expression/`）+ 现有 composite 枚举
+- 不新加基础设施，只列了 7 类有价值的合成模式
+- 评估/聚类/并行全部复用
+
+> 历史评审文档（310 行，包含错误的方向）：`docs/fusion_produces_new_factors_review.md` — 已弃用，不要再参考。
 
 ---
 
 # 调研报告：动态融合 → 持续产生新因子
 
-> 范围：/Users/fengzhi/Downloads/git/webcli
-> 目标：回答"动态融合已知 alpha 源能否产生新因子"，并给出可并行的简单实现方案
-> 时间：2026-07-01
-
----
+> 原始报告（webcli 仓库产物），保留作为历史参考
 
 ## 0. 核心结论
 
