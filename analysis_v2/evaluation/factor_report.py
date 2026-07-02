@@ -26,9 +26,6 @@ from typing import Any
 import pandas as pd
 
 from typing import TYPE_CHECKING
-from analysis_v2.core.eval_config import (
-    QualityGateConfig,
-)
 from analysis_v2.evaluation.data_validation import (
     DataValidationResult,
     print_validation_report,
@@ -113,7 +110,7 @@ class FactorReport:
         price_data: pd.DataFrame,
         factor_name: str = "factor",
         factor_id: str | None = None,
-        config: QualityGateConfig | None = None,
+        config: UnifiedConfig | None = None,
         backtest_config: BacktestConfig | None = None,
         run_id: str | None = None,
     ):
@@ -121,7 +118,7 @@ class FactorReport:
         self.price_data = price_data
         self.factor_name = factor_name
         self.factor_id = factor_id or factor_name
-        self.config = config or QualityGateConfig()
+        self.config = config or UnifiedConfig()
         if backtest_config is None:
             from analysis_v2.backtesting.types import BacktestConfig
             backtest_config = BacktestConfig()
@@ -144,7 +141,7 @@ class FactorReport:
         data_hash = hashlib.md5(
             pd.util.hash_pandas_object(self.factor_data).values.tobytes()
         ).hexdigest()[:12]
-        config_str = json.dumps(self.config.to_quality_gate_dict(), sort_keys=True)
+        config_str = json.dumps(self.config.quality_gate.to_quality_gate_dict(), sort_keys=True)
         return f"{self.factor_name}_{data_hash}_{hashlib.md5(config_str.encode()).hexdigest()[:8]}"
 
     def _load_from_cache(self) -> FactorReportResult | None:
@@ -200,8 +197,8 @@ class FactorReport:
                 factor_panel=self.factor_data,
                 returns_panel=returns_panel,
                 factor_name=self.factor_name,
-                min_dates=self.config.ic.min_periods,
-                min_stocks=self.config.ic.min_stocks,
+                min_dates=self.config.quality_gate.ic.min_periods,
+                min_stocks=self.config.quality_gate.ic.min_stocks,
             )
             if not val_result.passed:
                 warnings.warn(
@@ -235,7 +232,7 @@ class FactorReport:
                     factor_panel=self.factor_data,
                     price_panel=self.price_data,
                     date=trace_date,
-                    n_quantiles=self.config.group.n_quantiles,
+                    n_quantiles=self.config.quality_gate.group.n_quantiles,
                 )
             except Exception as e:
                 warnings.warn(f"Trace phase failed: {e}", stacklevel=2)
@@ -262,7 +259,7 @@ class FactorReport:
         try:
             uconfig = UnifiedConfig(
                 do_backtest=False,
-                quality_gate_cfg=self.config.to_quality_gate_dict(),
+                quality_gate=self.config.quality_gate,
             )
             evaluator = UnifiedEvaluator(config=uconfig)
 
@@ -302,7 +299,7 @@ class FactorReport:
             ohlcv=self._build_ohlcv(),
             factor=self.factor_data,
             config=self.backtest_config,
-            n_quantiles=self.config.group.n_quantiles,
+            n_quantiles=self.config.quality_gate.group.n_quantiles,
             factor_name=self.factor_name,
         )
 

@@ -69,10 +69,11 @@ class UnifiedEvaluator:
             self._gates = gates
         else:
             from analysis_v2.evaluation.gates import GateRegistry
-            # Forward quality_gate_cfg to GateRegistry so QualityGateWrapper receives config
+            # Forward quality_gate to GateRegistry so QualityGateWrapper receives config
             gate_config = {}
-            if self.config.quality_gate_cfg:
-                gate_config["quality_gate"] = self.config.quality_gate_cfg
+            qg_dict = self.config.quality_gate.to_quality_gate_dict()
+            if qg_dict:
+                gate_config["quality_gate"] = qg_dict
             self._gates = GateRegistry.instantiate_all(gate_config)
 
         # 按 enabled_gates 过滤

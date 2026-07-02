@@ -24,6 +24,8 @@ from analysis_v2.cli_commands.factor._eval_cmds import (
 )
 from analysis_v2.core.config import FACTOR_CACHE_DIR, MARKET_DATA_DIR, TEMP_REPORTS_DIR
 from analysis_v2.core.eval_config import QualityGateConfig
+from analysis_v2.evaluation.unified_types import UnifiedConfig
+
 from analysis_v2.core.run_context import get_run_context, has_run_context
 from analysis_v2.core.symbols import get_known_pools, get_stock_pool
 from analysis_v2.evaluation.cli.discovery import FactorDiscovery
@@ -345,7 +347,10 @@ def _run_factors(
     failed_count = 0
 
     qg_config = QualityGateConfig()
+
     qg_config.group.n_quantiles = n_quantiles  # type: ignore[attr-defined]
+    config = UnifiedConfig(quality_gate=qg_config)
+
     bt_config = BacktestConfig()
 
     for factor_name, factor_df in all_factor_data.items():
@@ -399,7 +404,7 @@ def _run_factors(
                 factor_data=aligned_factor,
                 price_data=aligned_close,
                 factor_name=factor_name,
-                config=qg_config,
+                config=config,
                 backtest_config=bt_config,
             )
             result = report.run(

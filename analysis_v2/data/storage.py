@@ -814,17 +814,230 @@ class StorageDataSource(AbstractDataSource):
         }
 
     def get_dragon_tiger_list(self, date: str) -> pd.DataFrame:
-        return self._manager.read("dragon_tiger", where={"date": date})
+        df = self._manager.read("dragon_tiger", where={"date": date})
+        if df.empty:
+            return df
+        df = df.copy()
+        if "symbol" in df.columns:
+            df["symbol"] = df["symbol"].apply(_infer_exchange_suffix)
+        return df
 
     def get_limit_up_pool(self, date: str, pool_type: str = "today") -> pd.DataFrame:
-        return self._manager.read(
-            "limit_data", where={"date": date, "limit_type": "up"}
-        )
+        try:
+            df = self._manager.read("limit_up_pool", where={"date": date})
+            if not df.empty:
+                return df
+        except Exception:
+            pass
+        df = self._manager.read("limit_data", where={"date": date})
+        if df.empty:
+            return df
+        return df[df["limit_type"].fillna("").str.lower().isin(["up", "涨停", ""])]
 
     def get_limit_down_pool(self, date: str) -> pd.DataFrame:
-        return self._manager.read(
-            "limit_data", where={"date": date, "limit_type": "down"}
-        )
+        try:
+            df = self._manager.read("limit_down_pool", where={"date": date})
+            if not df.empty:
+                return df
+        except Exception:
+            pass
+        df = self._manager.read("limit_data", where={"date": date})
+        if df.empty:
+            return df
+        return df[df["limit_type"].fillna("").str.lower().isin(["down", "跌停", ""])]
+
+    def get_analyst_report(
+        self, symbol=None, end_date=None, start_date=None, **kwargs
+    ) -> pd.DataFrame:
+        """
+        Load analyst report data with rating string fix.
+        Fills empty ratings with '中性' for signal code compatibility.
+        """
+        where = {}
+        if symbol is not None:
+            _add_symbol_where(where, symbol)
+        if end_date:
+            where["pub_date"] = (None, end_date)
+        if start_date:
+            where["pub_date"] = (start_date, end_date) if end_date else (start_date, None)
+        try:
+            df = self._manager.read("analyst_report", where=where, order_by=["pub_date DESC"])
+        except Exception:
+            return pd.DataFrame()
+        if df.empty:
+            return df
+        if "rating" in df.columns:
+            df["rating"] = df["rating"].fillna("").astype(str)
+            df["rating"] = df["rating"].apply(lambda x: x if x else "中性")
+        if "symbol" in df.columns:
+            df["symbol"] = df["symbol"].apply(_infer_exchange_suffix)
+        if "pub_date" in df.columns:
+            return _set_date_index(df, "pub_date")
+        return df
+
+    def get_insider_trade(
+        self, symbol=None, date=None, end_date=None, start_date=None, **kwargs
+    ) -> pd.DataFrame:
+        """
+        Load insider trade data with change_type mapping and symbol suffix fix.
+        """
+        where = {}
+        if symbol is not None:
+            _add_symbol_where(where, symbol)
+        dt_col = "trade_date"
+        if end_date:
+            where[dt_col] = (None, end_date)
+        if start_date:
+            where[dt_col] = (start_date, end_date) if end_date else (start_date, None)
+        if date:
+            where[dt_col] = (date, date)
+        try:
+            df = self._manager.read("insider_trade", where=where, order_by=[f"{dt_col} DESC"])
+        except Exception:
+            return pd.DataFrame()
+        if df.empty:
+            return df
+        if "change_type" in df.columns:
+            df["change_type"] = df["change_type"].apply(
+                lambda x: "increase" if isinstance(x, str) and "增" in x
+                else ("decrease" if isinstance(x, str) and "减" in x
+                      else str(x) if pd.notna(x) else "")
+            )
+        if "symbol" in df.columns:
+            df["symbol"] = df["symbol"].apply(_infer_exchange_suffix)
+        if dt_col in df.columns:
+            return _set_date_index(df, dt_col)
+        return df
+
+    def get_equity_pledge(self, symbol=None, end_date=None, **kwargs) -> pd.DataFrame:
+        """
+        Load equity pledge data, using pandas-parquet fallback for corrupted files.
+        """
+        where = {}
+        if symbol is not None:
+            _add_symbol_where(where, symbol)
+        if end_date:
+            where["announce_date"] = (None, end_date)
+        df = _pd_read("equity_pledge", "announce_date", where)
+        if df.empty:
+            return df
+        if "symbol" in df.columns:
+            df["symbol"] = df["symbol"].apply(_infer_exchange_suffix)
+        if "announce_date" in df.columns:
+            return _set_date_index(df, "announce_date")
+        return df
+
+    def get_restricted_release(
+        self, symbol=None, end_date=None, start_date=None, **kwargs
+    ) -> pd.DataFrame:
+        """Load restricted release data with symbol suffix fix."""
+        where = {}
+        if symbol is not None:
+            _add_symbol_where(where, symbol)
+        dt_col = "release_date"
+        if end_date:
+            where[dt_col] = (None, end_date)
+        if start_date:
+            where[dt_col] = (start_date, end_date) if end_date else (start_date, None)
+        try:
+            df = self._manager.read("restricted_release", where=where, order_by=[f"{dt_col} DESC"])
+        except Exception:
+            return pd.DataFrame()
+        if df.empty:
+            return df
+        if "symbol" in df.columns:
+            df["symbol"] = df["symbol"].apply(_infer_exchange_suffix)
+        if dt_col in df.columns:
+            return _set_date_index(df, dt_col)
+        return df
+
+    def get_repurchase_data(self, symbol=None, end_date=None, **kwargs) -> pd.DataFrame:
+        """Load repurchase data with symbol suffix fix."""
+        where = {}
+        if symbol is not None:
+            _add_symbol_where(where, symbol)
+        dt_col = "announce_date"
+        if end_date:
+            where[dt_col] = (None, end_date)
+        try:
+            df = self._manager.read("repurchase", where=where, order_by=[f"{dt_col} DESC"])
+        except Exception:
+            return pd.DataFrame()
+        if df.empty:
+            return df
+        if "symbol" in df.columns:
+            df["symbol"] = df["symbol"].apply(_infer_exchange_suffix)
+        if dt_col in df.columns:
+            return _set_date_index(df, dt_col)
+        return df
+
+    def get_institutional_research(
+        self, symbol=None, end_date=None, start_date=None, **kwargs
+    ) -> pd.DataFrame:
+        """Load institutional research data with symbol suffix fix."""
+        where = {}
+        if symbol is not None:
+            _add_symbol_where(where, symbol)
+        dt_col = "survey_date"
+        if end_date:
+            where[dt_col] = (None, end_date)
+        if start_date:
+            where[dt_col] = (start_date, end_date) if end_date else (start_date, None)
+        try:
+            df = self._manager.read("institutional_research", where=where, order_by=[f"{dt_col} DESC"])
+        except Exception:
+            return pd.DataFrame()
+        if df.empty:
+            return df
+        if "symbol" in df.columns:
+            df["symbol"] = df["symbol"].apply(_infer_exchange_suffix)
+        if dt_col in df.columns:
+            return _set_date_index(df, dt_col)
+        return df
+
+    def get_stock_announcement(self, symbol=None, end_date=None, start_date=None, **kwargs) -> pd.DataFrame:
+        """Load stock announcement data with symbol suffix fix."""
+        where = {}
+        if symbol is not None:
+            _add_symbol_where(where, symbol)
+        dt_col = "announce_date"
+        if end_date:
+            where[dt_col] = (None, end_date)
+        if start_date:
+            where[dt_col] = (start_date, end_date) if end_date else (start_date, None)
+        try:
+            df = self._manager.read("stock_announcement", where=where, order_by=[f"{dt_col} DESC"])
+        except Exception:
+            return pd.DataFrame()
+        if df.empty:
+            return df
+        if "symbol" in df.columns:
+            df["symbol"] = df["symbol"].apply(_infer_exchange_suffix)
+        if dt_col in df.columns:
+            return _set_date_index(df, dt_col)
+        return df
+
+    def get_news_sentiment_daily(self, symbol=None, end_date=None, start_date=None, **kwargs) -> pd.DataFrame:
+        """Load news sentiment daily data with symbol suffix fix."""
+        where = {}
+        if symbol is not None:
+            _add_symbol_where(where, symbol)
+        dt_col = "date"
+        if end_date:
+            where[dt_col] = (None, end_date)
+        if start_date:
+            where[dt_col] = (start_date, end_date) if end_date else (start_date, None)
+        try:
+            df = self._manager.read("news_sentiment_daily", where=where, order_by=[f"{dt_col} DESC"])
+        except Exception:
+            return pd.DataFrame()
+        if df.empty:
+            return df
+        if "symbol" in df.columns:
+            df["symbol"] = df["symbol"].apply(_infer_exchange_suffix)
+        if dt_col in df.columns:
+            return _set_date_index(df, dt_col)
+        return df
 
     def get_limit_stats(
         self,
@@ -848,6 +1061,42 @@ class StorageDataSource(AbstractDataSource):
 
     def get_block_deal_summary(self, date: str) -> pd.DataFrame:
         return self._manager.read("block_trade", where={"date": date})
+
+    def get_block_deal(self, symbol=None, start_date=None, end_date=None, **kwargs) -> pd.DataFrame:
+        """Load block trade data with symbol suffix fix."""
+        where = {}
+        if symbol is not None:
+            _add_symbol_where(where, symbol)
+        dt_col = "date"
+        if end_date:
+            where[dt_col] = (None, end_date)
+        if start_date:
+            where[dt_col] = (start_date, end_date) if end_date else (start_date, None)
+        try:
+            df = self._manager.read("block_trade", where=where, order_by=[f"{dt_col} DESC"])
+        except Exception:
+            return pd.DataFrame()
+        if df.empty:
+            return df
+        df = df.copy()
+        if "symbol" in df.columns:
+            df["symbol"] = df["symbol"].apply(_infer_exchange_suffix)
+        return df
+
+    def get_margin_trading(self, symbol=None, start_date=None, end_date=None, **kwargs) -> pd.DataFrame:
+        """Load margin trading data with date index fix."""
+        where = {}
+        if symbol is not None:
+            _add_symbol_where(where, symbol)
+        dt_col = "date"
+        if end_date:
+            where[dt_col] = (None, end_date)
+        if start_date:
+            where[dt_col] = (start_date, end_date) if end_date else (start_date, None)
+        try:
+            return _set_date_index(self._manager.read("margin_trading", where=where, order_by=[f"{dt_col} DESC"]), dt_col)
+        except Exception:
+            return pd.DataFrame()
 
     def get_concept_list(self) -> pd.DataFrame:
         return self._manager.read("concept_list")
@@ -1297,6 +1546,94 @@ class StorageDataSource(AbstractDataSource):
         return pd.DataFrame()
 
 
+def _infer_exchange_suffix(code: str) -> str:
+    """Infer exchange suffix (.SZ/.SH/.BJ) from a 6-digit stock code."""
+    code = str(code).strip().upper()
+    if "." in code:
+        return code
+    if code.startswith("8") or code.startswith("4") or code.startswith("92"):
+        return f"{code}.BJ"
+    if code.startswith(("6", "9")):
+        return f"{code}.SH"
+    if code.startswith(("0", "3")):
+        return f"{code}.SZ"
+    return code
+
+
+def _norm_filter_value(col: pd.Series, value: Any) -> Any:
+    """Normalize a filter value to match the column"s dtype."""
+    import datetime
+    if not isinstance(value, str):
+        return value
+    if col.dtype.name in ("date", "datetime64[ns]"):
+        return pd.Timestamp(value)
+    sample = col.dropna().iloc[0] if not col.dropna().empty else None
+    if isinstance(sample, (pd.Timestamp, datetime.datetime, datetime.date)):
+        return pd.Timestamp(value).to_pydatetime().date()
+    if isinstance(sample, str) and len(sample) == 10:
+        return value
+    return value
+
+
+def _pd_read(table_name: str, date_col: str, where: dict) -> pd.DataFrame:
+    """Fallback pandas-based parquet read when DuckDB fails on corrupted files."""
+    import datetime
+    import glob
+    import os
+
+    from analysis_v2.core.config import CACHE_DIR
+    from analysis_v2.core.schemas import TABLES
+
+    t = TABLES.get(table_name)
+    if t is None:
+        return pd.DataFrame()
+    base = CACHE_DIR / "market_data" / t.storage_layer / table_name
+    if not base.exists():
+        return pd.DataFrame()
+    parts = []
+    for d in sorted(os.listdir(str(base))):
+        part_dir = os.path.join(str(base), d)
+        if not os.path.isdir(part_dir):
+            continue
+        parq = sorted(glob.glob(os.path.join(part_dir, "*.parquet")))
+        for pf in parq:
+            try:
+                df = pd.read_parquet(pf)
+                parts.append(df)
+            except Exception:
+                continue
+    if not parts:
+        return pd.DataFrame()
+    df = pd.concat(parts, ignore_index=True)
+    for key, value in where.items():
+        if value is None:
+            continue
+        col = df[key]
+        # Normalize column to a single type for comparisons
+        if col.dtype.name == "object" and not col.dropna().empty:
+            _sample = col.dropna().iloc[0]
+            if isinstance(_sample, (pd.Timestamp, datetime.date)):
+                col = pd.to_datetime(col, errors="coerce")
+        # Normalize filter values to match column dtype
+        if isinstance(value, (list, tuple)):
+            value = tuple(
+                _norm_filter_value(col, v) for v in value
+            )
+        elif isinstance(value, str):
+            value = _norm_filter_value(col, value)
+        if isinstance(value, list):
+            df = df[col.isin(value)]
+        elif isinstance(value, tuple) and len(value) == 2:
+            lo, hi = value
+            if lo is not None:
+                df = df[col >= lo]
+            if hi is not None:
+                df = df[col <= hi]
+        else:
+            df = df[col == value]
+    return df
+
+
 def _make_storage_reader(table):
     date_col = table.partition_by
     table_name = table.name
@@ -1328,8 +1665,21 @@ def _auto_generate_storage_readers():
     from analysis_v2.core.schemas import news_event  # noqa: F401
 
     auto_methods = set()
+    # Methods manually defined in StorageDataSource take precedence
+    # over auto-generated readers. Check if a method is already defined
+    # and was not dynamically added by a previous auto-gen pass.
+    _manual_methods = {
+        "get_analyst_report", "get_insider_trade", "get_equity_pledge",
+        "get_restricted_release", "get_repurchase_data",
+        "get_institutional_research", "get_stock_announcement",
+        "get_news_sentiment_daily", "get_block_deal", "get_margin_trading",
+        "get_dragon_tiger_list", "get_dragon_tiger_summary",
+        "get_limit_up_pool", "get_limit_down_pool",
+    }
     for _table in _T.list_all().values():
         if _table.provider_method and not _table.custom_storage:
+            if _table.provider_method in _manual_methods:
+                continue
             setattr(
                 StorageDataSource, _table.provider_method, _make_storage_reader(_table)
             )

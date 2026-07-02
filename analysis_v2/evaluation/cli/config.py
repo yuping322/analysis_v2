@@ -194,10 +194,6 @@ class EvaluationConfig(BaseModel):
         """
         from analysis_v2.evaluation.unified_types import UnifiedConfig
 
-        period = self.evaluation.periods[0] if self.evaluation.periods else 5
-        thresholds = self.scoring.thresholds.get(
-            period, self.scoring.thresholds[5]
-        )
         return UnifiedConfig(
             periods=tuple(self.evaluation.periods),
             do_backtest=False,
@@ -205,10 +201,6 @@ class EvaluationConfig(BaseModel):
             export_json="json" in self.output.formats,
             export_html=False,
             enabled_gates=["quality_gate"],
-            quality_gate_cfg={
-                "periods": self.evaluation.periods,
-                **thresholds,
-            },
         )
 
 

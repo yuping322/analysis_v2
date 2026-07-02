@@ -17,6 +17,7 @@ import pandas as pd
 from scipy import stats
 
 from ..core import ic_core
+from analysis_v2.core.eval_config import QualityGateConfig
 from .unified_types import (
     CapacityResult,
     GroupReturnResult,
@@ -167,10 +168,13 @@ class QualityGate:
     提供全面的因子质量评估，包括IC分析、分组收益、稳定性和容量估算。
     """
 
-    def __init__(self, config: dict[str, Any] | None = None):
-        defaults = self._get_default_config()
-        defaults.update(config or {})
-        self.config = defaults
+    def __init__(self, config: QualityGateConfig | dict[str, Any] | None = None):
+        if isinstance(config, QualityGateConfig):
+            self.config = config.to_quality_gate_dict()
+        else:
+            defaults = self._get_default_config()
+            defaults.update(config or {})
+            self.config = defaults
 
     def _get_default_config(self) -> dict[str, Any]:
         return {

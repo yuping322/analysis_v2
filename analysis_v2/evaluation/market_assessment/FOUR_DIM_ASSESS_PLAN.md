@@ -356,3 +356,76 @@ data_cache/evaluation/market_analysis/<run_id>/
 - `run_all.py` 执行后检查输出目录完整性
 - 4d 模式 vs 15d 模式的核心 4 维得分一致
 - 与 `eight_dimensions.py` 的评分结果做交叉验证
+
+
+## 7. 因子可用性审核 (2026-07-02)
+
+### 7.1 数据源审计
+
+#### 生产级文件（5500+ stocks，全日期覆盖）
+
+| 文件 | 关键因子 | 覆盖度 | 说明 |
+|------|---------|-------|------|
+| `factors_financial.parquet` | 19 列：price_1m, price_3m, pb/pe/ps_ratio, plrc_*, bbic, bull_power, dividend_yield_ratio, natural_log_of_mcap, non_linear_size, cube_of_size, close_max_div_min_1m | ✅ 4000-5600 stocks (68-99%) | momentum/mom_1y 列名存在但 0 notna |
+| `factors_risk_factors.parquet` | 7 列：volatility_20/60, downside_risk, var_95_20, max_drawdown_20 | ✅ 4300-5287 stocks (77-95%) | volatility_120 不存在; beta_raw_extra 仅 5 notna |
+| `factors_sentiment.parquet` | 7 列：ar, br, psy, force_index, vr, obv_slope, vmacd | ⚠️ 4352 stocks (ar/br/psy/force_index), 1169 (vr), 109 (obv_slope), 7 (vmacd) | obv_slope 和 vmacd 覆盖过低 |
+| `factors_technical.parquet` | 6 列：body_ratio, upper/lower_shadow_ratio, close_location_value, close_open_ratio, high_low_ratio | ✅ 5491-5520 stocks (99%) | 高覆盖 |
+| `factors_volume.parquet` | 5 列：cmf_20, mawvad, money_flow_20, volume_ratio_20, wvad | ✅ 5491-5513 stocks (99%) | 高覆盖 |
+
+#### 批处理文件（42-46 stocks，2026-06-23 之后）
+
+| 文件 | 关键因子 | 覆盖度 | 说明 |
+|------|---------|-------|------|
+| `factors_momentum.parquet` | 26 列：trix_5/10, cr_20, factor_momentum, cci_*, aroon_*, mass, price_1y, reversal_* | ⚠️ 45/46 stocks | 仅在后期日期可用 |
+| `factors_barra.parquet` | non_linear_size_cs | ⚠️ 42/42 stocks | Barra 风格 |
+| `factors_volatility.parquet` | volatility_120, variance_*, kurtosis_*, skewness_*, garman_klass, parkinson | ⚠️ 45/46 stocks | 波动率拓展 |
+| `factors_return_derived.parquet` | price_momentum_strength, momentum_acceleration, log_return_*, reversal_10 | ⚠️ 45/46 stocks | 收益衍生 |
+| `factors_gs_quant.parquet` | GS 量化因子 | ⚠️ 45/46 stocks | GS |
+
+### 7.2 完全不可用的因子
+
+| 因子 | 原分配维度 | 原因 |
+|------|-----------|------|
+| ACCRUAL | Defense | 不存在于任何文件 |
+| retained_earnings | Defense | 不存在 |
+| peg_ratio | Defense | 不存在 |
+| dividend_consistency_3y | Defense, Dividend | 不存在 |
+| momentum | Alpha | 列名存在，0 notna |
+| mom_1y | Alpha | 列名存在，0 notna |
+| vpin_20 | Alpha | 不存在 |
+| obv_slope | Theme | 仅 109 notna |
+| vmacd | Theme | 仅 7 notna |
+| size | SMB | 不存在（使用 natural_log_of_market_cap 替代） |
+| 所有 8D/15D 扩展因子 | CashFlow/Leverage/Efficiency/Liquidity/VolumePrice/Trend/Growth/Macro | 均不存在 |
+
+### 7.3 修复内容
+
+**Defense** 维度:
+- 移除: ACCRUAL, retained_earnings, peg_ratio → 质量因子完全缺失
+- 移除: volatility_120 → 仅批处理文件存在
+- 移除: beta_raw_extra → 仅 5 notna
+- 移除: dividend_consistency_3y → 不存在
+- 保留: 10 个生产级因子 (pb/pe/ps_ratio, dividend_yield_ratio, close_max_div_min_1m, volatility_20/60, downside_risk, var_95_20, max_drawdown_20)
+
+**Alpha** 维度:
+- 移除: momentum, mom_1y → 0 notna
+- 移除: price_1y, factor_momentum, trix_5/10, cr_20 → 仅批处理存在
+- 移除: price_momentum_strength, momentum_acceleration → 仅批处理存在
+- 移除: vpin_20 → 不存在
+- 保留: 7 个生产级因子 (price_1m, price_3m, plrc_6/12/24, bbic, bull_power)
+- 注意: 当前 Alpha 为纯价格动量维度，机构行为/聪明钱因子尚未接入
+
+**SMB** 维度:
+- 移除: size → 不存在
+- 移除: non_linear_size_cs → 仅批处理存在
+- 保留: 3 个生产级因子 (natural_log_of_market_cap, non_linear_size, cube_of_size)
+
+**Theme** 维度:
+- 移除: obv_slope → 仅 109/5534 notna
+- 移除: vmacd → 仅 7/5534 notna
+- 保留: 14 个生产级因子
+
+**8D/15D 扩展维度**:
+- 空维度 (保留框架): Leverage, Efficiency, Liquidity, VolumePrice, Trend, Growth, Macro
+- 半空维度: CashFlow(1), VolatilityRisk(6), Pattern(3), Dividend(1), Flow(6)
+- 完整维度: Sector(31 行业)

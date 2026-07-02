@@ -74,7 +74,7 @@ class Evaluator:
             export_json=self.config.get("export_json", False),
             export_html=False,
             enabled_gates=self.config.get("enabled_gates", None),
-            quality_gate_cfg=qg_cfg,
+            quality_gate=qg_cfg,
             oos_cfg=self.config.get("overfitting", {}),
         )
         self._unified = UnifiedEvaluator(config=unified_cfg)

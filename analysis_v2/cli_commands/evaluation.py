@@ -455,7 +455,7 @@ def _cmd_submit(args: argparse.Namespace) -> int:
         universe=args.pool,
         expression=args.factor,  # 按因子名传递给表达式引擎
     )
-    config = UnifiedConfig(start_date=args.start, end_date=args.end)
+    config = UnifiedConfig()
     evaluator = UnifiedEvaluator(config=config)
     cert = evaluator.evaluate(spec)
 
@@ -535,7 +535,7 @@ def _cmd_baseline(args: argparse.Namespace) -> int:
         universe="ZZ800",
         expression="rank_sum(-rank(volatility_60), rank(roe_ttm) + rank(-ACCA), rank(industry_momentum_3m))",
     )
-    config = UnifiedConfig(start_date="2015-01-01")
+    config = UnifiedConfig()
     evaluator = UnifiedEvaluator(config=config)
     cert = evaluator.evaluate(baseline_spec)
 
@@ -563,7 +563,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         universe=args.pool,
         expression=args.factor,
     )
-    config = UnifiedConfig(start_date=args.start, end_date=args.end)
+    config = UnifiedConfig()
     evaluator = UnifiedEvaluator(config=config)
     cert = evaluator.evaluate(spec)
 

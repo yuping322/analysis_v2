@@ -47,64 +47,16 @@ def _compute_factor_return(
     bottom_frac: float = _BOTTOM_FRAC,
 ) -> pd.Series:
     """
-    从单因子面板（date × symbol）计算因子日收益。
+    从单因子面板计算因子日收益（z-score 多空分位价差）。
     
     方法:
-      1. 每日截面计算 z-score（按日去均值除标准差）
-      2. 按 z-score 排序，取前 top_frac% 做多、后 bottom_frac% 做空
-      3. 多空价差 = mean(top_frac z-scores) - mean(bottom_frac z-scores)
-      4. 结果单位为标准差（σ），跨因子可比，窗口无关
-    
-    注意：这是截面效应量（Cohen's d 风格），不是真正的多空组合收益率。
-    如需真正的投资组合收益，使用 compute_factor_long_short_return()。
+      1. 每日截面计算 z-score（按日去均值除标准差），clip 到 ±3σ
+      2. 按 clipped z-score 排序，取前 top_frac% 做多、后 bottom_frac% 做空
+      3. 多空价差 = mean(top) - mean(bottom)
+      4. 结果单位为 σ（标准差），跨因子可比
     
     Returns:
         Series(index=date, values=z-score spread in σ units)
-    """
-    if panel.empty or len(panel.columns) < _MIN_SYMBOLS:
-        return pd.Series(dtype=float)
-
-    # Compute global std for this factor (across all dates + symbols)
-    all_vals = panel.values.flatten()
-    all_vals = all_vals[~np.isnan(all_vals)]
-    global_std = float(np.nanstd(all_vals))
-    if global_std == 0 or np.isnan(global_std):
-        return pd.Series(dtype=float)
-    global_mean = float(np.nanmean(all_vals))
-
-    returns = pd.Series(index=panel.index, dtype=float)
-
-    for date_idx in panel.index:
-        row = panel.loc[date_idx].dropna()
-        vals = row.values.astype(float)
-        n = len(vals)
-        n_top = max(1, int(n * top_frac))
-        n_bot = max(1, int(n * bottom_frac))
-
-        sorted_idx = np.argsort(vals)
-        sorted_vals = vals[sorted_idx]
-
-        top_vals = sorted_vals[-n_top:]
-        bot_vals = sorted_vals[:n_bot]
-        
-        # Raw spread
-        raw_spread = float(np.mean(top_vals)) - float(np.mean(bot_vals))
-        # Normalize by global std
-        returns[date_idx] = raw_spread / global_std
-
-    return returns
-
-
-def _compute_factor_return_inverted(
-    panel: pd.DataFrame,
-    top_frac: float = _TOP_FRAC,
-    bottom_frac: float = _BOTTOM_FRAC,
-) -> pd.Series:
-    """
-    反向因子的日收益计算（值越高越差，如波动率）。
-
-    方法：先 z-score，取负值（反向），再按正常分位计算多空差。
-    结果单位为 σ（标准差），窗口无关。
     """
     if panel.empty or len(panel.columns) < _MIN_SYMBOLS:
         return pd.Series(dtype=float)
@@ -122,8 +74,9 @@ def _compute_factor_return_inverted(
         std = float(np.nanstd(vals))
         if std == 0 or np.isnan(std):
             continue
+
         z = (vals - mean) / std
-        z = -np.clip(z, -_CLIP_STD, _CLIP_STD)  # 取负 = 反向因子
+        z = np.clip(z, -_CLIP_STD, _CLIP_STD)
 
         n_top = max(1, int(n * top_frac))
         n_bot = max(1, int(n * bottom_frac))
@@ -131,10 +84,51 @@ def _compute_factor_return_inverted(
         sorted_idx = np.argsort(z)
         sorted_z = z[sorted_idx]
 
-        top_vals = sorted_z[-n_top:]
-        bot_vals = sorted_z[:n_bot]
+        returns[date_idx] = float(np.mean(sorted_z[-n_top:])) - float(np.mean(sorted_z[:n_bot]))
 
-        returns[date_idx] = float(np.mean(top_vals)) - float(np.mean(bot_vals))
+    return returns
+
+
+def _compute_factor_return_inverted(
+    panel: pd.DataFrame,
+    top_frac: float = _TOP_FRAC,
+    bottom_frac: float = _BOTTOM_FRAC,
+) -> pd.Series:
+    """
+    反向因子的日收益计算（值越高越差，如波动率、风险指标）。
+    
+    方法：先 z-score，取负值（反向），clip 到 ±3σ，再按正常分位计算多空差。
+    与 _compute_factor_return 唯一区别是 z = -(vals - mean) / std。
+    结果单位为 σ（标准差）。
+    """
+    if panel.empty or len(panel.columns) < _MIN_SYMBOLS:
+        return pd.Series(dtype=float)
+
+    returns = pd.Series(index=panel.index, dtype=float)
+
+    for date_idx in panel.index:
+        row = panel.loc[date_idx].dropna()
+        vals = row.values.astype(float)
+        n = len(vals)
+        if n < _MIN_SYMBOLS:
+            continue
+
+        mean = float(np.nanmean(vals))
+        std = float(np.nanstd(vals))
+        if std == 0 or np.isnan(std):
+            continue
+
+        # 取负 = 反向因子：高波动率 → 低 z-score → 多空价差为负
+        z = -(vals - mean) / std
+        z = np.clip(z, -_CLIP_STD, _CLIP_STD)
+
+        n_top = max(1, int(n * top_frac))
+        n_bot = max(1, int(n * bottom_frac))
+
+        sorted_idx = np.argsort(z)
+        sorted_z = z[sorted_idx]
+
+        returns[date_idx] = float(np.mean(sorted_z[-n_top:])) - float(np.mean(sorted_z[:n_bot]))
 
     return returns
 
@@ -194,7 +188,8 @@ def compute_factor_long_short_return(
         std = float(np.nanstd(vals))
         if std == 0 or np.isnan(std):
             continue
-        z_vals = (vals - mean) / std
+        # Also winsorize for fallback path
+        z_vals = np.clip((vals - mean) / std, -_CLIP_STD, _CLIP_STD)
         z_vals = np.clip(z_vals, -_CLIP_STD, _CLIP_STD)
 
         top_z = z_vals[sorted_idx[-n_top:]]
@@ -208,7 +203,7 @@ def compute_factor_long_short_return(
 def compute_dim_daily_alpha(
     dim_factors: dict[str, dict[str, pd.DataFrame]],
     dim_config: dict[str, dict] | None = None,
-    ret_panels: dict[str, pd.DataFrame] | None = None,
+    ret_panel: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """
     从维度因子面板计算维度日收益。
@@ -220,8 +215,10 @@ def compute_dim_daily_alpha(
         dim_factors: {维度名: {因子名: DataFrame(date × symbol)}}
                     来自 factor_loader.load_dimensions()
         dim_config: 维度配置（含 invert 列表）
-        ret_panels: {因子名: DataFrame(date × symbol)} 同收率面板
-                    用于计算真正的多空组合收益率（可选）
+        ret_panel: pd.DataFrame | None — DataFrame(date × symbol) 
+                    当日收益率（change_pct, 如 0.01 = 1%）
+                    可供所有因子使用 compute_factor_long_short_return 计算真实多空收益
+                    不传则使用 z-score spread
     
     Returns:
         DataFrame(index=date, columns=dim_names, values=z-score spread in σ)
@@ -244,6 +241,15 @@ def compute_dim_daily_alpha(
         factor_returns: list[pd.Series] = []
         for fname, panel in panels.items():
             if panel.isna().all().all():
+                continue
+
+            # If ret_panel available, use long-short portfolio return
+            if ret_panel is not None:
+                fr = compute_factor_long_short_return(
+                    panel, ret_panel,
+                )
+                if not fr.empty:
+                    factor_returns.append(fr)
                 continue
 
             if fname in invert_set:

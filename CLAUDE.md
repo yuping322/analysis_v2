@@ -36,7 +36,12 @@ analysis_v2/
 ├── mining/        # 遗传算法因子挖掘
 ├── ml/            # 机器学习（LightGBM、XGBoost）
 ├── cli_commands/  # CLI 子命令
-└── docs/          # 设计文档
+└── docs/          # 文档
+    ├── reference/ # 知识/参考（系统全景、信号架构、数据字典等）
+    ├── design/    # 设计文档（仍有后续工作）
+    ├── plans/     # 路线图 & 执行计划
+    ├── tasks/     # Claude agent playbooks（7 个任务模板）
+    └── adr/       # 架构决策记录
 
 根目录
 ├── data_cache/    # Parquet 数据缓存

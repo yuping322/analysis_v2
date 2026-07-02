@@ -31,86 +31,73 @@ logger = logging.getLogger(__name__)
 DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
     # ═══ 4 核心维度 ═══
     "Defense": {
+        # Quality 因子（ACCRUAL, retained_earnings, peg_ratio）不在缓存中
+        # Dividend 稳定性（dividend_consistency_3y）不在缓存中
+        # volatility_120 仅批处理（46 stocks），beta_raw_extra 仅 5 notna
         "factors": [
-            # Quality — 质量
-            "ACCRUAL",
-            "retained_earnings",
-            "peg_ratio",
-            # Value — 估值便宜
+            # Value — 估值便宜（生产级 5500+ stocks）
             "pb_ratio",
             "pe_ratio",
             "ps_ratio",
             "dividend_yield_ratio",
             "close_max_div_min_1m",
-            # LowVol — 低波动
+            # LowVol — 低波动（生产级 5500+ stocks）
             "volatility_20",
             "volatility_60",
-            "volatility_120",
             "downside_risk",
             "var_95_20",
-            "beta_raw_extra",
             "max_drawdown_20",
-            # Dividend — 分红
-            "dividend_consistency_3y",
         ],
         "invert": [
-            "volatility_20", "volatility_60", "volatility_120",
+            "volatility_20", "volatility_60",
             "downside_risk", "var_95_20",
-            "beta_raw_extra", "max_drawdown_20",
+            "max_drawdown_20",
         ],
         "min_factors": 3,
     },
     "Alpha": {
+        # momentum / mom_1y 在生产文件中有列名但 0 notna（数据流水线未填充）
+        # price_1y / vpin_20 不可用。机构行为/分析师预期/聪明钱因子未接入。
+        # 当前 Alpha 为纯价格动量维度
         "factors": [
-            # Momentum — 价格动量
-            "momentum",
+            # 价格动量（生产级 4300+ stocks）
             "price_1m",
             "price_3m",
-            "price_1y",
-            "factor_momentum",
             "plrc_6",
             "plrc_12",
             "plrc_24",
-            "trix_5",
-            "trix_10",
             "bbic",
             "bull_power",
-            "cr_20",
-            "mom_1y",
-            # Return derived
-            "price_momentum_strength",
-            "momentum_acceleration",
-            # SmartMoney
-            "vpin_20",
         ],
         "invert": [],
         "min_factors": 3,
     },
     "SMB": {
+        # size / non_linear_size_cs 在生产层不可用；
+        # 使用 natural_log_of_market_cap / non_linear_size / cube_of_size
+        # 作为市值代理（5500+ stocks，全覆盖）
         "factors": [
-            "size",
             "natural_log_of_market_cap",
             "non_linear_size",
             "cube_of_size",
-            "non_linear_size_cs",
         ],
-        "invert": ["size", "natural_log_of_market_cap", "non_linear_size", "cube_of_size", "non_linear_size_cs"],
+        "invert": ["natural_log_of_market_cap", "non_linear_size", "cube_of_size"],
         "min_factors": 1,
     },
     "Theme": {
+        # obv_slope（109 notna）和 vmacd（7 notna）覆盖过低，移除
         "factors": [
-            # Sentiment
+            # 情绪指标（生产级 4300+ stocks）
             "ar", "br",
             "psy", "vr",
-            # Volume/Flow
+            # 资金博弈（生产级 5500+ stocks）
             "cmf_20",
             "force_index",
-            "obv_slope",
             "money_flow_20",
-            "wvad", "vmacd",
-            "volume_ratio_20",
+            "wvad",
             "mawvad",
-            # Pattern
+            "volume_ratio_20",
+            # K线形态（生产级 5500+ stocks）
             "body_ratio",
             "upper_shadow_ratio",
             "lower_shadow_ratio",
@@ -122,55 +109,28 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
     # ═══ 扩展维度（8D/15D 补充） ═══
     "CashFlow": {
         "factors": [
-            "ACCRUAL",
             "close_open_ratio",
-            "liquidity",
-            "liquidity_barra",
         ],
         "invert": [],
         "min_factors": 1,
     },
     "Leverage": {
-        "factors": [
-            "DELTA_LEVER",
-            "DLTA_LIQUID",
-            "financial_assets",
-            "capitalization",
-        ],
-        "invert": ["DELTA_LEVER", "DLTA_LIQUID"],
+        "factors": [],
+        "invert": [],
         "min_factors": 1,
     },
     "Efficiency": {
-        "factors": [
-            "efficiency_ratio_20",
-            "breakout_strength_20",
-            "kama_ratio_20",
-            "relative_strength",
-        ],
+        "factors": [],
         "invert": [],
         "min_factors": 1,
     },
     "Liquidity": {
-        "factors": [
-            "circulating_market_cap",
-            "turnover_ratio",
-            "turnover_mean_1m",
-            "average_share_turnover_quarterly",
-            "amt_1m_3m",
-            "ln_volume_mean_1m",
-        ],
+        "factors": [],
         "invert": [],
         "min_factors": 2,
     },
     "VolumePrice": {
-        "factors": [
-            "price_vwma_ratio",
-            "tvma_20",
-            "vwma_20",
-            "volume_ma_ratio",
-            "volume_zscore_20",
-            "amount_ratio",
-        ],
+        "factors": [],
         "invert": [],
         "min_factors": 2,
     },
@@ -178,43 +138,23 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
         "factors": [
             "variance_20", "variance_60", "variance_120",
             "kurtosis_20", "kurtosis_60", "kurtosis_120",
-            "skewness_20", "skewness_60", "skewness_120",
-            "garman_klass_vol_20",
-            "parkinson_vol_20",
-            "vol_expand_ratio",
-            "atr_norm",
-            "consolidation_60",
         ],
         "invert": [
             "variance_20", "variance_60", "variance_120",
             "kurtosis_20", "kurtosis_60", "kurtosis_120",
-            "garman_klass_vol_20", "parkinson_vol_20",
-            "vol_expand_ratio", "atr_norm",
-            "consolidation_60",
         ],
         "min_factors": 3,
     },
     "Trend": {
-        "factors": [
-            "ma_5", "ma_10", "ma_20", "ma_60", "ma_120",
-            "ema_10", "ema_12", "ema_20", "ema_26",
-            "emac_5", "emac_10", "emac_12", "emac_20", "emac_60", "emac_120",
-            "a_ema_5",
-            "ma_multi_align",
-            "boll_pct_b",
-            "boll_width",
-        ],
+        "factors": [],
         "invert": [],
         "min_factors": 3,
     },
     "Pattern": {
         "factors": [
-            "body_ratio",
-            "upper_shadow_ratio",
-            "lower_shadow_ratio",
-            "close_location_value",
             "close_open_ratio",
             "high_low_ratio",
+            "close_location_value",
         ],
         "invert": [],
         "min_factors": 2,
@@ -222,32 +162,18 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
     "Dividend": {
         "factors": [
             "dividend_yield_ratio",
-            "dividend_consistency_3y",
         ],
         "invert": [],
         "min_factors": 1,
     },
     "Growth": {
-        "factors": [
-            "PEG",
-            "retained_earnings",
-            "mom_1y",
-            "relative_strength",
-        ],
+        "factors": [],
         "invert": [],
         "min_factors": 1,
     },
     "Macro": {
-        "factors": [
-            "fx_beta",
-            "fx_vol",
-            "gold_beta",
-            "gold_change_pct",
-            "gold_ts_momentum",
-            "liquidity_beta",
-            "shibor_ts_momentum",
-        ],
-        "invert": ["fx_beta", "fx_vol", "gold_beta"],
+        "factors": [],
+        "invert": [],
         "min_factors": 1,
     },
     "Sector": {
@@ -269,13 +195,11 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
     "Flow": {
         "factors": [
             "force_index",
-            "obv_slope",
             "money_flow_20",
             "cmf_20",
             "mawvad",
             "wvad",
             "volume_ratio_20",
-            "volume_zscore_20",
         ],
         "invert": [],
         "min_factors": 2,
@@ -492,13 +416,14 @@ def _load_factor_panels(
     
     # NaN ratios for key factors used in 4D evaluation
     _dq_factors = [
-        "size", "natural_log_of_market_cap", "non_linear_size", "cube_of_size", "non_linear_size_cs",
-        "momentum", "price_1m", "price_3m", "vpin_20",
-        "volatility_20", "volatility_60", "volatility_120", "downside_risk", "beta_raw_extra",
-        "dividend_yield_ratio", "dividend_consistency_3y",
-        "ar", "br", "psy", "vr", "cmf_20", "force_index", "obv_slope", "money_flow_20",
-        "ACCRUAL", "retained_earnings", "pb_ratio", "pe_ratio",
-        "close_max_div_min_1m", "max_drawdown_20", "var_95_20",
+        "natural_log_of_market_cap", "non_linear_size", "cube_of_size",
+        "price_1m", "price_3m", "plrc_6", "plrc_12", "plrc_24", "bbic", "bull_power",
+        "volatility_20", "volatility_60", "downside_risk", "var_95_20", "max_drawdown_20",
+        "dividend_yield_ratio",
+        "pe_ratio", "pb_ratio", "ps_ratio", "close_max_div_min_1m",
+        "ar", "br", "psy", "vr", "cmf_20", "force_index", "money_flow_20",
+        "wvad", "mawvad", "volume_ratio_20",
+        "body_ratio", "upper_shadow_ratio", "lower_shadow_ratio", "close_location_value",
     ]
     nan_ratios = {}
     for f in _dq_factors:
@@ -929,3 +854,78 @@ def _find_clone_dates_in_panels(
                        len(result), result)
     return result
 
+
+def load_daily_returns(
+    cache_dir: str = "data_cache",
+    start_date: str | None = None,
+    end_date: str | None = None,
+) -> dict[str, pd.DataFrame]:
+    """
+    加载每日收益率（change_pct），返回 {factor_name: DataFrame(date × symbol)} 格式。
+    
+    从 market_data/daily/stock_daily/ 分区读取 change_pct 列。
+    输出格式与_load_factor_panels 相同，可直接用于 compute_factor_long_short_return。
+    
+    Returns:
+        DataFrame(index=date, columns=symbol, values=daily return in %)
+        或空 DataFrame（无数据时）
+    """
+    t0 = time.time()
+    base = Path(cache_dir) / "market_data" / "daily" / "stock_daily"
+    if not base.exists():
+        logger.warning("Market data not found at %s", base)
+        return {}
+
+    s_dt = pd.to_datetime(start_date) if start_date else pd.Timestamp("2000-01-01")
+    e_dt = pd.to_datetime(end_date) if end_date else pd.Timestamp("2030-12-31")
+
+    # Scan partition dirs: format date=YYYY-MM-DD/
+    partition_dirs = sorted(base.glob("date=*"))
+    if not partition_dirs:
+        logger.warning("No partition dirs found in %s", base)
+        return {}
+
+    records = []
+    n_read = 0
+    for pdir in partition_dirs:
+        try:
+            dt_str = pdir.name.replace("date=", "")
+            dt = pd.to_datetime(dt_str)
+        except Exception:
+            continue
+        if dt < s_dt or dt > e_dt:
+            continue
+
+        parquets = list(pdir.glob("*.parquet"))
+        for fp in parquets:
+            try:
+                df = pd.read_parquet(fp, columns=["symbol", "change_pct"])
+                df["date"] = dt
+                df["symbol"] = df["symbol"].str.lower()
+                records.append(df[["date", "symbol", "change_pct"]])
+                n_read += 1
+                break  # Only one parquet per partition
+            except Exception:
+                continue
+
+    if not records:
+        logger.warning("No return data loaded from %s (%s → %s)",
+                       base, start_date, end_date)
+        return {}
+
+    raw = pd.concat(records, ignore_index=True)
+    raw["date"] = pd.to_datetime(raw["date"])
+
+    # Build panel (date × symbol)
+    ret_panel = raw.pivot_table(
+        index="date", columns="symbol", values="change_pct", aggfunc="first",
+    )
+    ret_panel = ret_panel.apply(pd.to_numeric, errors="coerce")
+    ret_panel = ret_panel.sort_index()
+
+    logger.info(
+        "Loaded daily returns: %d dates, %d symbols (%.1fs)",
+        len(ret_panel), len(ret_panel.columns), time.time() - t0,
+    )
+
+    return ret_panel

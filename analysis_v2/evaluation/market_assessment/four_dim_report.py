@@ -119,11 +119,22 @@ def assess_market(
             logger.info("  %s: %d factor panels loaded", dim, len(panels))
         logger.info("  done in %.1fs", time.time() - t0)
 
+    # ── Step 2.5: 加载每日收益率（用于长-短组合收益） ──
+    from .factor_loader import load_daily_returns
+    ret_panel_raw = load_daily_returns(
+        start_date=start_date, end_date=end_date,
+    )
+    ret_panel = ret_panel_raw if ret_panel_raw is not None and not ret_panel_raw.empty else None
+    if ret_panel is not None:
+        logger.info("  Daily returns loaded: %d dates", len(ret_panel))
+    else:
+        logger.info("  No daily returns available, using z-score spread")
+
     # ── Step 3: 计算维度日收益 ──
     t0 = time.time()
     if verbose:
         logger.info("\n[Step 3/4] Computing Dimension Daily Alpha...")
-    dim_alpha = compute_dim_daily_alpha(dim_factors)
+    dim_alpha = compute_dim_daily_alpha(dim_factors, ret_panel=ret_panel)
     if dim_alpha.empty:
         logger.error("No dimension returns computed — check factor availability")
         results["error"] = "empty dim_alpha"
@@ -142,7 +153,7 @@ def assess_market(
         for d in dim_alpha.columns
     }
 
-    # ── Step 4: 显著性检验 ──
+    # ── Step 5: 显著性检验 ──
     t0 = time.time()
     if verbose:
         logger.info("\n[Step 4/4] Significance Testing...")
