@@ -69,7 +69,7 @@ class FactorEvaluatorComponent(ComponentBase):
     """对候选因子计算 IC/IR/过拟合等评估指标并去重。"""
 
     meta = ComponentMeta(
-        name="factor_evaluator",
+        name="evaluation",
         category="evaluation",
         lifecycle=Lifecycle.EXPERIMENTAL,
         depends_on=("factor_panel", "returns_panel", "ga_candidates"),

@@ -17,6 +17,9 @@ from analysis_v2.ml.platform.components.strategy.config import (
     V4Config,
 )
 
+import warnings
+warnings.filterwarnings("ignore", message=r".*analysis_v2\.ml\.v[23].*", category=DeprecationWarning)
+
 # ── Import from v2/v3 live predictors (legacy deps, still functional) ──
 
 from analysis_v2.ml.v2.live.predictor import (

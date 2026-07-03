@@ -26,7 +26,7 @@ class APlusGraderComponent(ComponentBase):
     """对 factor_evaluator 产出的候选因子做 A+ 多池评级。"""
 
     meta = ComponentMeta(
-        name="a_plus_grader",
+        name="a_plus_scores",
         category="evaluation",
         lifecycle=Lifecycle.EXPERIMENTAL,
         depends_on=("factor_panel", "returns_panel", "evaluation"),

@@ -165,11 +165,11 @@ class AlphaLabPipeline:
 
         builder = PipelineBuilder()
         builder.add("ga_miner", depends_on=[])
-        builder.add("factor_evaluator", depends_on=["ga_miner"])
-        builder.add("a_plus_grader", depends_on=["factor_evaluator"])
-        builder.add("champion_registrar", depends_on=["a_plus_grader"])
-        builder.add("factor_backtest", depends_on=["a_plus_grader"])
-        builder.add("report_generator", depends_on=["a_plus_grader", "factor_backtest"])
+        builder.add("evaluation", depends_on=["ga_miner"])
+        builder.add("a_plus_scores", depends_on=["evaluation"])
+        builder.add("champion_registrar", depends_on=["a_plus_scores"])
+        builder.add("factor_backtest", depends_on=["a_plus_scores"])
+        builder.add("report_generator", depends_on=["a_plus_scores", "factor_backtest"])
 
         logger.info("Pipeline order: %s", builder.order)
 

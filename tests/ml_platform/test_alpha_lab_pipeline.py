@@ -128,11 +128,11 @@ class TestAlphaLabPipelineE2E:
 
         builder = PipelineBuilder()
         builder.add("ga_candidates", depends_on=[])
-        builder.add("factor_evaluator", depends_on=["ga_candidates"])
-        builder.add("a_plus_grader", depends_on=["factor_evaluator"])
-        builder.add("champion_registrar", depends_on=["a_plus_grader"])
-        builder.add("factor_backtest", depends_on=["a_plus_grader"])
-        builder.add("report_generator", depends_on=["a_plus_grader", "factor_backtest"])
+        builder.add("evaluation", depends_on=["ga_candidates"])
+        builder.add("a_plus_scores", depends_on=["evaluation"])
+        builder.add("champion_registrar", depends_on=["a_plus_scores"])
+        builder.add("factor_backtest", depends_on=["a_plus_scores"])
+        builder.add("report_generator", depends_on=["a_plus_scores", "factor_backtest"])
 
         ctx = builder.run(
             pipeline_context,
@@ -208,10 +208,10 @@ class TestAlphaLabPipelineE2E:
 
         builder = PipelineBuilder()
         builder.add("ga_candidates", depends_on=[])
-        builder.add("factor_evaluator", depends_on=["ga_candidates"])
-        builder.add("a_plus_grader", depends_on=["factor_evaluator"])
-        builder.add("champion_registrar", depends_on=["a_plus_grader"])
-        builder.add("report_generator", depends_on=["a_plus_grader"])
+        builder.add("evaluation", depends_on=["ga_candidates"])
+        builder.add("a_plus_scores", depends_on=["evaluation"])
+        builder.add("champion_registrar", depends_on=["a_plus_scores"])
+        builder.add("report_generator", depends_on=["a_plus_scores"])
 
         ctx = builder.run(
             pipeline_context,
