@@ -827,10 +827,11 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
     # =====================================================================
 
     def is_available(self) -> bool:
-        """检查 mootdx 是否可用并连通达信服务器"""
+        """Check if mootdx package is available (import-level)."""
         try:
-            return self._client_mgr.available
-        except Exception:
+            import mootdx  # noqa: F401
+            return True
+        except ImportError:
             return False
 
     # =====================================================================

@@ -99,7 +99,7 @@ class TestStandardizeComponent:
         # Build chain: winsorize → impute
         fp = pipeline_context.panel("factor_panel")
         winsor = winsorize_cross_section(
-            fp.reset_index(),
+            fp.reset_index().rename(columns={"symbol": "stock_id"}),
             ["factor_col_1", "factor_col_2", "factor_col_3"],
         )
         imputed, _ = impute_factors(
@@ -134,7 +134,7 @@ class TestNeutralizeComponent:
         """NeutralizeComponent reads standardized_factors panel."""
         # Build chain: winsorize → impute → standardize
         fp = pipeline_context.panel("factor_panel")
-        df = fp.reset_index()
+        df = fp.reset_index().rename(columns={"symbol": "stock_id"})
         winsor = winsorize_cross_section(
             df, ["factor_col_1", "factor_col_2", "factor_col_3"],
         )
@@ -196,8 +196,8 @@ class TestPreprocessorComponent:
 
 
 class TestWinsorizeCrossSection:
-    def test_basic(self, mock_factor_panel: pd.DataFrame) -> None:
-        df = mock_factor_panel.reset_index()
+    def test_basic(self, flat_factor_panel: pd.DataFrame) -> None:
+        df = flat_factor_panel
         result = winsorize_cross_section(
             df, ["factor_col_1", "factor_col_2", "factor_col_3"],
         )
@@ -206,7 +206,7 @@ class TestWinsorizeCrossSection:
 
     def test_missing_column_raises(self) -> None:
         df = pd.DataFrame({"date": ["2024-01-01"], "stock_id": ["A"]})
-        with pytest.raises(ValueError, match="缺少"):
+        with pytest.raises(ValueError, match="指定的因子列不存在"):
             winsorize_cross_section(df, ["nonexistent"])
 
     def test_single_date(self) -> None:
@@ -221,8 +221,8 @@ class TestWinsorizeCrossSection:
 
 
 class TestImputeFactors:
-    def test_basic(self, mock_factor_panel: pd.DataFrame) -> None:
-        df = mock_factor_panel.reset_index()
+    def test_basic(self, flat_factor_panel: pd.DataFrame) -> None:
+        df = flat_factor_panel
         result, weights = impute_factors(
             df, ["factor_col_1", "factor_col_2", "factor_col_3"],
         )
@@ -241,8 +241,8 @@ class TestImputeFactors:
 
 
 class TestStandardizeFactors:
-    def test_basic(self, mock_factor_panel: pd.DataFrame) -> None:
-        df = mock_factor_panel.reset_index()
+    def test_basic(self, flat_factor_panel: pd.DataFrame) -> None:
+        df = flat_factor_panel
         df_rank, df_zscore = standardize_factors(
             df, ["factor_col_1", "factor_col_2", "factor_col_3"],
         )
@@ -257,8 +257,8 @@ class TestStandardizeFactors:
 
 
 class TestNeutralizeFactors:
-    def test_basic(self, mock_factor_panel: pd.DataFrame) -> None:
-        df = mock_factor_panel.reset_index()
+    def test_basic(self, flat_factor_panel: pd.DataFrame) -> None:
+        df = flat_factor_panel
         # First standardize
         df_rank, _ = standardize_factors(
             df, ["factor_col_1", "factor_col_2", "factor_col_3"],
@@ -269,8 +269,8 @@ class TestNeutralizeFactors:
 
 
 class TestAddTemporalFeatures:
-    def test_basic(self, mock_factor_panel: pd.DataFrame) -> None:
-        df = mock_factor_panel.reset_index()
+    def test_basic(self, flat_factor_panel: pd.DataFrame) -> None:
+        df = flat_factor_panel
         result, new_cols = add_temporal_features(
             df, ["factor_col_1", "factor_col_2"],
         )

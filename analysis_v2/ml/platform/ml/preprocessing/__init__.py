@@ -37,6 +37,15 @@ from analysis_v2.ml.platform.ml.preprocessing.factor_preprocessor import (
 )
 
 logger = logging.getLogger(__name__)
+def _normalize_panel(fp: pd.DataFrame) -> pd.DataFrame:
+    """Flatten MultiIndex panel so it has date and stock_id as columns."""
+    if isinstance(fp.index, pd.MultiIndex):
+        flat = fp.reset_index()
+        if "symbol" in flat.columns and "stock_id" not in flat.columns:
+            flat = flat.rename(columns={"symbol": "stock_id"})
+        return flat
+    return fp
+
 
 __all__ = [
     # Functions
@@ -111,7 +120,7 @@ class PreprocessorComponent(ComponentBase):
         self.output_panel_name = output_panel_name
 
     def __call__(self, ctx: Context) -> pd.DataFrame:
-        fp = ctx.panel("factor_panel")
+        fp = _normalize_panel(ctx.panel("factor_panel"))
 
         # Detect factor columns if not specified
         factor_cols = self.factor_cols
@@ -128,6 +137,7 @@ class PreprocessorComponent(ComponentBase):
                     "date",
                     "symbol",
                     "stock_id",
+                    "pool",
                 }
             ]
 
@@ -224,9 +234,9 @@ class WinsorizeComponent(ComponentBase):
         self.output_panel_name = output_panel_name
 
     def __call__(self, ctx: Context) -> pd.DataFrame:
-        fp = ctx.panel("factor_panel")
+        fp = _normalize_panel(ctx.panel("factor_panel"))
         factor_cols = self.factor_cols or [
-            c for c in fp.columns if c not in {"future_return_1d", "returns", "market_cap", "close", "date", "symbol", "stock_id"}
+            c for c in fp.columns if c not in {"future_return_1d", "returns", "market_cap", "close", "date", "symbol", "stock_id", "pool"}
         ]
         return winsorize_cross_section(
             fp, factor_cols, mad_multiplier=self.mad_multiplier, batch_size=self.batch_size,
@@ -257,9 +267,9 @@ class ImputeComponent(ComponentBase):
         self.output_panel_name = output_panel_name
 
     def __call__(self, ctx: Context) -> pd.DataFrame:
-        fp = ctx.panel("winsorized_factors")
+        fp = _normalize_panel(ctx.panel("winsorized_factors"))
         factor_cols = self.factor_cols or [
-            c for c in fp.columns if c not in {"future_return_1d", "returns", "market_cap", "close", "date", "symbol", "stock_id"}
+            c for c in fp.columns if c not in {"future_return_1d", "returns", "market_cap", "close", "date", "symbol", "stock_id", "pool"}
         ]
         result, _ = impute_factors(
             fp, factor_cols, missing_rate_threshold=self.missing_rate_threshold, batch_size=self.batch_size,
@@ -293,9 +303,9 @@ class StandardizeComponent(ComponentBase):
         self.output_panel_name = output_panel_name
 
     def __call__(self, ctx: Context) -> pd.DataFrame:
-        fp = ctx.panel("imputed_factors")
+        fp = _normalize_panel(ctx.panel("imputed_factors"))
         factor_cols = self.factor_cols or [
-            c for c in fp.columns if c not in {"future_return_1d", "returns", "market_cap", "close", "date", "symbol", "stock_id"}
+            c for c in fp.columns if c not in {"future_return_1d", "returns", "market_cap", "close", "date", "symbol", "stock_id", "pool"}
         ]
         df_rank, df_zscore = standardize_factors(
             fp, factor_cols, eps=self.eps, batch_size=self.batch_size,
@@ -333,9 +343,9 @@ class NeutralizeComponent(ComponentBase):
         self.output_panel_name = output_panel_name
 
     def __call__(self, ctx: Context) -> pd.DataFrame:
-        fp = ctx.panel("standardized_factors")
+        fp = _normalize_panel(ctx.panel("standardized_factors"))
         factor_cols = self.factor_cols or [
-            c for c in fp.columns if c not in {"future_return_1d", "returns", "market_cap", "close", "date", "symbol", "stock_id"}
+            c for c in fp.columns if c not in {"future_return_1d", "returns", "market_cap", "close", "date", "symbol", "stock_id", "pool"}
         ]
         return neutralize_factors(
             fp,

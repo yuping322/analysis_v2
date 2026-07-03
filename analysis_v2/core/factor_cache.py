@@ -1,0 +1,570 @@
+"""FactorCache — 因子缓存的统一读取入口。
+
+所有分析层（评估/挖掘/ML/脚本）统一从这里获取因子面板。
+返回格式固定为 DataFrame(date × symbol)。
+
+用法:
+    from analysis_v2.data.factor_cache import FactorCache
+
+    cache = FactorCache()
+    ma5 = cache.get("close_max_div_min_1m", "2026-01-01", "2026-07-01")
+    factors = cache.get_many(["pb_ratio", "pe_ratio"], "2026-01-01", "2026-07-01")
+    factors, returns = cache.with_returns(
+        ["pb_ratio", "pe_ratio"], "2026-01-01", "2026-07-01",
+    )
+    cache.list_available("2026-01-01", "2026-07-01")
+"""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+import time
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+logger = logging.getLogger(__name__)
+
+
+class FactorCache:
+    """统一因子缓存读取入口，从 data_cache/factors/ 读取 Parquet 因子面板。
+
+    所有分析层（评估/挖掘/ML/脚本）统一走这个入口。
+    返回格式：DataFrame(date × symbol)。
+    """
+
+    def __init__(self, cache_dir: str = "data_cache"):
+        self._cache_dir = Path(cache_dir)
+        self._panels_cache: dict[str, dict[str, pd.DataFrame]] = {}
+        self._returns_cache: dict[str, pd.DataFrame] = {}
+
+    # ── Public API ─────────────────────────────────────────────────
+
+    def get(
+        self,
+        name: str,
+        start: str,
+        end: str,
+        ffill_days: int = 5,
+        ohlcv_fallback: bool = True,
+    ) -> pd.DataFrame:
+        """获取单个因子，返回 date × symbol 面板。
+
+        Args:
+            name: 因子名（如 ``pb_ratio``, ``close_max_div_min_1m``）
+            start, end: 日期范围，格式 YYYY-MM-DD
+            ffill_days: 前向填充最大天数（0 = 不填充）
+            ohlcv_fallback: 缓存缺失时是否从行情数据回退计算
+
+        Returns:
+            DataFrame(index=date, columns=symbol)
+        """
+        panels = self._load_panels(start, end)
+        panel = panels.get(name)
+
+        if panel is None or panel.empty:
+            if ohlcv_fallback:
+                panel = self._ohlcv_fallback(name, start, end)
+            if panel is None or panel.empty:
+                logger.warning("Factor '%s' has no data in %s → %s", name, start, end)
+                return pd.DataFrame()
+
+        if ffill_days > 0:
+            panel = self._forward_fill(panel, start, end, max_gap=ffill_days)
+
+        return panel
+
+    def get_many(
+        self,
+        names: list[str],
+        start: str,
+        end: str,
+        ffill_days: int = 5,
+        ohlcv_fallback: bool = True,
+        return_format: str = "dict",
+    ) -> dict[str, pd.DataFrame] | pd.DataFrame:
+        """获取多个因子。
+
+        Args:
+            names: 因子名列表
+            start, end: 日期范围，格式 YYYY-MM-DD
+            ffill_days: 前向填充最大天数（0 = 不填充）
+            ohlcv_fallback: 缓存缺失时是否从行情数据回退计算
+            return_format:
+                ``"dict"`` → {name: DataFrame(date×symbol)}
+                ``"multipanel"`` → DataFrame(MultiIndex(date,symbol), columns=factors)
+
+        Returns:
+            dict 或 MultiIndex DataFrame（依 return_format 而定）
+        """
+        panels = self._load_panels(start, end)
+        result: dict[str, pd.DataFrame] = {}
+
+        for name in names:
+            panel = panels.get(name)
+            if panel is None or panel.empty:
+                if ohlcv_fallback:
+                    panel = self._ohlcv_fallback(name, start, end)
+                if panel is None or panel.empty:
+                    logger.debug("Factor '%s' not available in %s → %s", name, start, end)
+                    continue
+            if ffill_days > 0:
+                panel = self._forward_fill(panel, start, end, max_gap=ffill_days)
+            result[name] = panel
+
+        if return_format == "multipanel":
+            return self._to_multipanel(result)
+        return result
+
+    def with_returns(
+        self,
+        names: list[str],
+        start: str,
+        end: str,
+        ffill_days: int = 5,
+        ohlcv_fallback: bool = True,
+    ) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
+        """获取因子面板 + 日收益率，日期自动对齐后返回。
+
+        Returns:
+            (factors_dict, returns_panel) 日期索引已对齐
+        """
+        factors = self.get_many(
+            names, start, end,
+            ffill_days=ffill_days, ohlcv_fallback=ohlcv_fallback,
+            return_format="dict",
+        )
+        returns = self.daily_returns(start, end)
+
+        if not returns.empty and factors:
+            date_sets = [set(f.index) for f in factors.values()]
+            date_sets.append(set(returns.index))
+            common_dates = sorted(set.intersection(*date_sets))
+            if common_dates:
+                returns = returns.loc[common_dates]
+                for name in factors:
+                    factors[name] = factors[name].loc[common_dates]
+
+        return factors, returns
+
+    def daily_returns(self, start: str, end: str) -> pd.DataFrame:
+        """获取日收益率（change_pct），返回 date × symbol 面板。
+
+        内部缓存结果，多次调用不重复扫描 parquet。
+        """
+        cache_key = f"returns|{start}|{end}"
+        if cache_key in self._returns_cache:
+            return self._returns_cache[cache_key]
+
+        base = self._cache_dir / "market_data" / "daily" / "stock_daily"
+        if not base.exists():
+            logger.warning("Market data not found at %s", base)
+            return pd.DataFrame()
+
+        s_dt, e_dt = pd.to_datetime(start), pd.to_datetime(end)
+        records = []
+
+        for pdir in sorted(base.glob("date=*")):
+            try:
+                dt = pd.to_datetime(pdir.name.replace("date=", ""))
+            except Exception:
+                continue
+            if dt < s_dt or dt > e_dt:
+                continue
+            for fp in pdir.glob("*.parquet"):
+                try:
+                    df = pd.read_parquet(fp, columns=["symbol", "change_pct"])
+                    df["date"] = dt
+                    df["symbol"] = df["symbol"].str.lower()
+                    records.append(df[["date", "symbol", "change_pct"]])
+                    break  # 每个分区一个 parquet
+                except Exception:
+                    continue
+
+        if not records:
+            logger.warning("No return data loaded from %s (%s → %s)", base, start, end)
+            return pd.DataFrame()
+
+        raw = pd.concat(records, ignore_index=True)
+        raw["date"] = pd.to_datetime(raw["date"])
+        panel = raw.pivot_table(
+            index="date", columns="symbol", values="change_pct", aggfunc="first",
+        )
+        panel = panel.apply(pd.to_numeric, errors="coerce")
+        panel = panel.sort_index()
+
+        # 过滤低质量日期
+        MIN_SYMBOLS, MIN_UNIQUE = 500, 50
+        bad_dates = []
+        for dt in panel.index:
+            row = panel.loc[dt].dropna()
+            if len(row) < MIN_SYMBOLS or row.nunique() < MIN_UNIQUE:
+                bad_dates.append(dt)
+        if bad_dates:
+            logger.warning(
+                "Returns: removing %d/%d low-coverage dates", len(bad_dates), len(panel),
+            )
+            panel = panel.drop(index=bad_dates)
+
+        logger.info(
+            "Loaded daily returns: %d dates, %d symbols",
+            len(panel), len(panel.columns),
+        )
+        self._returns_cache[cache_key] = panel
+        return panel
+
+    def list_available(
+        self, start: str, end: str, min_pct: float = 0.1,
+    ) -> list[str]:
+        """列出日期范围内至少 *min_pct* 比例的日期有数据的因子。"""
+        panels = self._load_panels(start, end)
+        if not panels:
+            return []
+        total_dates = max(len(p) for p in panels.values())
+        if total_dates == 0:
+            return []
+        available = []
+        for name, panel in panels.items():
+            n_dates = panel.dropna(how="all").shape[0]
+            if n_dates >= max(total_dates * min_pct, 1):
+                available.append(name)
+        return sorted(available)
+
+    def availability(
+        self, names: list[str], start: str, end: str,
+    ) -> dict[str, dict]:
+        """检查每个因子的数据可用性详情。
+
+        Returns:
+            {name: {matched, total, coverage, missing_dates, nan_ratio}}
+        """
+        panels = self._load_panels(start, end)
+        s_dt, e_dt = pd.to_datetime(start), pd.to_datetime(end)
+        all_dates = pd.bdate_range(s_dt, e_dt)
+        total = len(all_dates)
+
+        result = {}
+        for name in names:
+            panel = panels.get(name, pd.DataFrame())
+            if panel.empty:
+                result[name] = {
+                    "matched": 0,
+                    "total": total,
+                    "coverage": 0.0,
+                    "missing_dates": [str(d.date()) for d in all_dates],
+                    "nan_ratio": 1.0,
+                }
+                continue
+            nan_ratio = float(panel.isna().mean().mean())
+            non_empty = panel.dropna(how="all")
+            matched_dates = set(non_empty.index.strftime("%Y-%m-%d"))
+            missing = sorted(set(all_dates.strftime("%Y-%m-%d")) - matched_dates)
+            result[name] = {
+                "matched": len(matched_dates),
+                "total": total,
+                "coverage": len(matched_dates) / total if total > 0 else 0.0,
+                "missing_dates": missing,
+                "nan_ratio": round(nan_ratio, 4),
+            }
+        return result
+
+    # ── Internal: 因子面板加载 ─────────────────────────────────────
+
+    def _load_panels(self, start: str, end: str) -> dict[str, pd.DataFrame]:
+        """加载并缓存因子面板（质量检查自动执行）。"""
+        cache_key = f"panels|{start}|{end}"
+        if cache_key in self._panels_cache:
+            return self._panels_cache[cache_key]
+
+        t0 = time.time()
+        s_dt, e_dt = pd.to_datetime(start), pd.to_datetime(end)
+
+        date_dirs = self._scan_date_dirs(s_dt, e_dt)
+        if not date_dirs:
+            logger.warning("No factor directories for %s → %s", start, end)
+            return {}
+
+        all_merged = []
+        for d in date_dirs:
+            merged = self._load_date_parquet(d)
+            if merged is not None:
+                all_merged.append(merged)
+
+        if not all_merged:
+            return {}
+
+        raw = pd.concat(all_merged, ignore_index=True)
+        raw["symbol"] = raw["symbol"].str.lower()
+        raw["date"] = pd.to_datetime(raw["date"])
+        raw = raw.sort_values(["date", "symbol"])
+
+        # 质量检查：平板日期
+        flat = self._detect_flat_dates(date_dirs)
+        if flat:
+            logger.warning("Flat dates removed: %s .. %s", flat[0], flat[-1])
+            raw = raw[~raw["date"].isin(pd.to_datetime(flat))]
+
+        # 质量检查：零值日期
+        zero = self._detect_zero_dates(raw)
+        if zero:
+            logger.warning("Zero dates removed: %s", zero)
+            raw = raw[~raw["date"].isin(pd.to_datetime(zero))]
+
+        # 构建面板
+        panels = self._build_panels(raw)
+
+        # 质量检查：克隆日期（面板级）
+        clones = self._find_clone_dates(panels)
+        if clones:
+            logger.warning("Clone dates removed: %d dates", len(clones))
+            for key in list(panels.keys()):
+                panels[key] = panels[key][~panels[key].index.isin(pd.to_datetime(clones))]
+
+        logger.info(
+            "Loaded %d factor panels, %d dates, %d symbols (%.1fs)",
+            len(panels), raw["date"].nunique(), raw["symbol"].nunique(),
+            time.time() - t0,
+        )
+
+        self._panels_cache[cache_key] = panels
+        return panels
+
+    def _scan_date_dirs(
+        self, s_dt: pd.Timestamp, e_dt: pd.Timestamp,
+    ) -> list[Path]:
+        """扫描日期范围内的因子缓存目录。"""
+        base = self._cache_dir / "factors"
+        if not base.exists():
+            logger.warning("Factor cache not found at %s", base)
+            return []
+        dirs = []
+        for yr in range(s_dt.year, e_dt.year + 1):
+            yr_dir = base / str(yr)
+            if not yr_dir.is_dir():
+                continue
+            for subdir in sorted(yr_dir.iterdir()):
+                if not subdir.is_dir():
+                    continue
+                try:
+                    dt = pd.to_datetime(subdir.name)
+                    if s_dt <= dt <= e_dt:
+                        dirs.append(subdir)
+                except Exception:
+                    continue
+        return dirs
+
+    def _load_date_parquet(self, d: Path) -> pd.DataFrame | None:
+        """加载一个日期目录下的所有 parquet 文件并合并。"""
+        parquets = sorted(d.glob("factors_*.parquet"))
+        if not parquets:
+            return None
+
+        dfs = []
+        for fp in parquets:
+            try:
+                df = pd.read_parquet(fp)
+                if "date" in df.columns:
+                    df["date"] = pd.to_datetime(df["date"])
+                if "symbol" in df.columns:
+                    df["symbol"] = df["symbol"].astype(str).str.lower()
+                dfs.append(df)
+            except Exception as e:
+                logger.debug("  skip %s: %s", fp.name, e)
+
+        if not dfs:
+            return None
+
+        merged = dfs[0]
+        for df in dfs[1:]:
+            existing = set(merged.columns) - {"date", "symbol"}
+            overlap = existing & (set(df.columns) - {"date", "symbol"})
+            if overlap:
+                df = df.drop(columns=list(overlap))
+            merged = merged.merge(df, on=["date", "symbol"], how="outer")
+        return merged
+
+    @staticmethod
+    def _build_panels(raw: pd.DataFrame) -> dict[str, pd.DataFrame]:
+        """从合并后数据构建 {name: DataFrame(date×symbol)} 字典。"""
+        panels: dict[str, pd.DataFrame] = {}
+        factor_cols = [c for c in raw.columns if c not in ("date", "symbol")]
+        for col in factor_cols:
+            try:
+                panel = raw.pivot_table(
+                    index="date", columns="symbol", values=col, aggfunc="first",
+                )
+                panel = panel.apply(pd.to_numeric, errors="coerce")
+                panel.index = pd.to_datetime(panel.index)
+                panel = panel.sort_index()
+                panels[col] = panel
+            except Exception:
+                continue
+        return panels
+
+    # ── 质量检查 ──────────────────────────────────────────────────
+
+    def _detect_flat_dates(
+        self, date_dirs: list[Path], n_consecutive: int = 3,
+    ) -> list[str]:
+        """检测平板日期：连续 *n_consecutive* 天截面均值完全一致。
+
+        仅当 ≥2 个核心源同时平板才标记。
+        """
+        sources = [
+            "factors_financial.parquet", "factors_risk_factors.parquet",
+            "factors_sentiment.parquet", "factors_volume.parquet",
+            "factors_technical.parquet",
+        ]
+
+        source_hashes: dict[str, dict[str, str]] = {s: {} for s in sources}
+
+        for d in date_dirs:
+            ds = d.name
+            for src in sources:
+                fp = d / src
+                if not fp.exists():
+                    continue
+                try:
+                    df = pd.read_parquet(fp)
+                    num_cols = [
+                        c for c in df.columns
+                        if df[c].dtype in ("float64", "float32", "int64", "int32")
+                        and c not in ("symbol", "date")
+                    ]
+                    if not num_cols:
+                        continue
+                    means = tuple(round(float(df[c].dropna().mean()), 8) for c in num_cols)
+                    source_hashes[src][ds] = hashlib.md5(str(means).encode()).hexdigest()
+                except Exception:
+                    continue
+
+        source_flat: dict[str, set[str]] = {s: set() for s in sources}
+        for src in sources:
+            daily = source_hashes[src]
+            sorted_dates = sorted(daily.keys())
+            cur: list[str] = []
+            prev_h = None
+            for ds in sorted_dates:
+                h = daily[ds]
+                if h == prev_h and prev_h is not None:
+                    cur.append(ds)
+                else:
+                    if len(cur) >= n_consecutive:
+                        source_flat[src].update(cur)
+                    cur = [ds]
+                prev_h = h
+            if len(cur) >= n_consecutive:
+                source_flat[src].update(cur)
+
+        # 仅当 ≥2 个核心源同时平板
+        core = ["factors_financial.parquet", "factors_sentiment.parquet", "factors_volume.parquet"]
+        flat_dates = set()
+        for ds in set().union(*source_flat.values()):
+            n_core_flat = sum(1 for s in core if ds in source_flat[s])
+            if n_core_flat >= 2:
+                flat_dates.add(ds)
+
+        return sorted(flat_dates)
+
+    @staticmethod
+    def _detect_zero_dates(raw: pd.DataFrame) -> list[str]:
+        """检测全零值日期。"""
+        if raw.empty or "date" not in raw.columns:
+            return []
+        num_cols = [
+            c for c in raw.columns
+            if c not in ("date", "symbol")
+            and raw[c].dtype in ("float64", "float32", "int64", "int32")
+        ]
+        if not num_cols:
+            return []
+        grouped = raw.groupby("date")[num_cols].sum()
+        all_zero = grouped[(grouped.abs() < 1e-10).all(axis=1)]
+        return [str(dt.date()) for dt in all_zero.index]
+
+    def _find_clone_dates(
+        self, panels: dict[str, pd.DataFrame], match_frac: float = 0.95,
+    ) -> list[str]:
+        """检测连续克隆日期：相邻日期 ≥95% 的因子截面均值一致。"""
+        if not panels:
+            return []
+        first = next(iter(panels))
+        all_dates = panels[first].index.sort_values()
+        if len(all_dates) < 2:
+            return []
+        clones = []
+        for i in range(len(all_dates) - 1):
+            curr_dt, next_dt = all_dates[i], all_dates[i + 1]
+            n_match = n_check = 0
+            for fname, panel in panels.items():
+                if curr_dt not in panel.index or next_dt not in panel.index:
+                    continue
+                n_check += 1
+                c_mean = float(panel.loc[curr_dt].dropna().mean())
+                n_mean = float(panel.loc[next_dt].dropna().mean())
+                if abs(c_mean - n_mean) < 1e-10:
+                    n_match += 1
+            if n_check >= 5 and (n_match / n_check) >= match_frac:
+                clones.append(str(next_dt.date()))
+        return sorted(set(clones))
+
+    # ── Forward-fill with gap guard ────────────────────────────────
+
+    @staticmethod
+    def _forward_fill(
+        panel: pd.DataFrame, start: str, end: str, max_gap: int = 5,
+    ) -> pd.DataFrame:
+        """前向填充，超出 *max_gap* 天的填充值置为 NaN。"""
+        target = pd.date_range(start=start, end=end, freq="D")
+        target = target[target.dayofweek < 5]
+        if panel.empty:
+            return panel.reindex(target)
+
+        all_dates = panel.index.union(target)
+        filled = panel.reindex(all_dates)
+        valid = filled.notna()
+        filled = filled.ffill()
+
+        all_series = pd.Series(index=all_dates, data=all_dates)
+        for col in filled.columns:
+            col_valid = valid[col]
+            if not col_valid.any():
+                continue
+            last_valid = all_series.where(col_valid).ffill()
+            gap_days = (all_series - last_valid).dt.days.fillna(max_gap + 1)
+            gap_days[col_valid] = 0
+            over_limit = gap_days > max_gap
+            if over_limit.any():
+                filled.loc[over_limit, col] = np.nan
+
+        return filled.reindex(target)
+
+    # ── OHLCV fallback ────────────────────────────────────────────
+
+    def _ohlcv_fallback(
+        self, name: str, start: str, end: str,
+    ) -> pd.DataFrame | None:
+        """从行情数据计算缺失因子的简化回退。"""
+        logger.info("OHLCV fallback: %s (%s → %s) — 暂未实现", name, start, end)
+        return None
+
+    # ── 工具 ──────────────────────────────────────────────────────
+
+    @staticmethod
+    def _to_multipanel(panels: dict[str, pd.DataFrame]) -> pd.DataFrame:
+        """将 {name: DataFrame(date×symbol)} 转为 MultiIndex(date,symbol) × columns。"""
+        if not panels:
+            return pd.DataFrame()
+        aligned = []
+        for name, panel in panels.items():
+            if panel.empty:
+                continue
+            stacked = panel.stack().to_frame(name)
+            aligned.append(stacked)
+        if not aligned:
+            return pd.DataFrame()
+        result = pd.concat(aligned, axis=1)
+        result.index.names = ["date", "symbol"]
+        return result

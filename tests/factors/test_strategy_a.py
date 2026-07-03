@@ -10,6 +10,7 @@ Key validation:
 
 from __future__ import annotations
 
+from unittest.mock import MagicMock, patch
 import numpy as np
 import pandas as pd
 import pytest
@@ -218,9 +219,14 @@ class TestMoneyFlow:
 
 class TestEdgeCases:
     def test_empty_dataframe(self):
-        f = DefenseProfitabilityFactor()
-        result = f.compute("NONEXISTENT.XSHE", end_date="2026-06-30", count=10)
-        assert isinstance(result, pd.Series)
+        """When data source returns empty, compute should return empty Series."""
+        mock_ds = MagicMock()
+        mock_ds.get_stock_daily.return_value = pd.DataFrame()
+        with patch.object(DefenseProfitabilityFactor, "data_source", mock_ds):
+            f = DefenseProfitabilityFactor()
+            result = f.compute("NONEXISTENT.XSHE", end_date="2026-06-30", count=10)
+            assert isinstance(result, pd.Series)
+            assert result.empty
 
     def test_single_row_data(self):
         close = pd.Series([100.0])

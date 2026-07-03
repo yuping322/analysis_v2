@@ -1,0 +1,325 @@
+"""FactorEval — 统一因子评估入口。
+
+包装 evaluation/statistics/ 下的现有实现，提供一致的调用签名。
+所有方法接受统一的 DataFrame(date×symbol) 格式输入。
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from analysis_v2.core.ic_core import cross_sectional_ic
+
+logger = logging.getLogger(__name__)
+
+
+class FactorEval:
+    """统一因子评估入口。
+
+    用法:
+        eval = FactorEval()
+        ic_series = eval.ic(factor_panel, returns_panel)
+        ic_ir = eval.ir(ic_series, window=60)
+        stats = eval.quality(factor_panel)
+        ls_returns = eval.long_short(factor_panel, returns_panel)
+        sig = eval.significance(ls_returns)
+    """
+
+    # ── IC / IR ──────────────────────────────────────────────────
+
+    @staticmethod
+    def ic(
+        factor: pd.DataFrame,
+        returns: pd.DataFrame,
+        method: str = "rank",
+        min_stocks: int = 30,
+    ) -> pd.Series:
+        """计算每日截面 IC。
+
+        Args:
+            factor: date×symbol 因子面板
+            returns: date×symbol 日收益率面板
+            method: "rank" → Spearman, "pearson" → Pearson
+            min_stocks: 每日最少股票数，低于此返回 NaN
+
+        Returns:
+            Series(index=date, values=day IC)
+        """
+        return cross_sectional_ic(factor, returns, method=method, min_stocks=min_stocks)
+
+    @staticmethod
+    def ir(ic_series: pd.Series, window: int = 60) -> pd.Series:
+        """滚动 IR = rolling_mean(IC) / rolling_std(IC) * sqrt(window)。"""
+        if window < 2:
+            raise ValueError(f"window must be >= 2, got {window}")
+        rm = ic_series.rolling(window, min_periods=window // 2).mean()
+        rs = ic_series.rolling(window, min_periods=window // 2).std()
+        ir_series = rm / rs.replace(0, np.nan) * np.sqrt(window)
+        return ir_series.clip(lower=-1e6, upper=1e6)
+
+    @staticmethod
+    def ic_summary(ic_series: pd.Series) -> dict[str, float]:
+        """IC 统计摘要。
+
+        Returns:
+            {mean_ic, std_ic, ir, t_stat, p_value, pos_pct, n_days}
+        """
+        ic_clean = ic_series.dropna()
+        if len(ic_clean) < 5:
+            return {"mean_ic": np.nan, "std_ic": np.nan, "ir": np.nan,
+                    "t_stat": np.nan, "p_value": np.nan,
+                    "pos_pct": np.nan, "n_days": 0}
+        mean_ic = float(ic_clean.mean())
+        std_ic = float(ic_clean.std())
+        ir_val = float(mean_ic / std_ic * np.sqrt(len(ic_clean))) if std_ic > 0 else 0.0
+        from scipy import stats as sp_stats
+        t_stat, p_val = sp_stats.ttest_1samp(ic_clean, 0)
+        pos_pct = float((ic_clean > 0).mean())
+        return {
+            "mean_ic": round(mean_ic, 6),
+            "std_ic": round(std_ic, 6),
+            "ir": round(ir_val, 4),
+            "t_stat": round(float(t_stat), 4),
+            "p_value": round(float(p_val), 6),
+            "pos_pct": round(pos_pct, 4),
+            "n_days": len(ic_clean),
+        }
+
+    # ── 因子质量 ──────────────────────────────────────────────────
+
+    @staticmethod
+    def quality(factor: pd.DataFrame) -> dict[str, Any]:
+        """因子质量检查。
+
+        Returns:
+            {coverage, nan_ratio, n_symbols, n_dates,
+             has_inf, pct_outlier, min, max, mean, std}
+        """
+        if factor.empty:
+            return {"coverage": 0.0, "nan_ratio": 1.0, "n_symbols": 0, "n_dates": 0,
+                    "has_inf": False, "pct_outlier": 0.0, "min": None, "max": None,
+                    "mean": None, "std": None}
+
+        total = factor.size
+        n_valid = int(factor.notna().sum().sum())
+        cov = n_valid / max(total, 1)
+        nan_ratio = 1.0 - cov
+
+        values = factor.values.flatten()
+        values = values[~np.isnan(values)]
+
+        if len(values) == 0:
+            return {"coverage": 0.0, "nan_ratio": 1.0, "n_symbols": 0, "n_dates": 0,
+                    "has_inf": False, "pct_outlier": 0.0, "min": None, "max": None,
+                    "mean": None, "std": None}
+
+        has_inf = bool(np.isinf(values).any())
+        finite = values[np.isfinite(values)]
+        if len(finite) == 0:
+            return {"coverage": round(cov, 4), "nan_ratio": round(nan_ratio, 4),
+                    "n_symbols": factor.shape[1], "n_dates": factor.shape[0],
+                    "has_inf": True, "pct_outlier": 0.0, "min": None, "max": None,
+                    "mean": None, "std": None}
+
+        q1, q3 = np.percentile(finite, [25, 75])
+        iqr = q3 - q1
+        lower, upper = q1 - 3 * iqr, q3 + 3 * iqr
+        n_outlier = int(((finite < lower) | (finite > upper)).sum())
+        pct_out = n_outlier / max(len(finite), 1)
+
+        return {
+            "coverage": round(cov, 4),
+            "nan_ratio": round(nan_ratio, 4),
+            "n_symbols": factor.shape[1],
+            "n_dates": factor.shape[0],
+            "has_inf": has_inf,
+            "pct_outlier": round(pct_out, 4),
+            "min": round(float(finite.min()), 6),
+            "max": round(float(finite.max()), 6),
+            "mean": round(float(finite.mean()), 6),
+            "std": round(float(finite.std()), 6),
+        }
+
+    # ── Long-Short 组合收益 ──────────────────────────────────────
+
+    @staticmethod
+    def long_short(
+        factor: pd.DataFrame,
+        returns: pd.DataFrame,
+        n_groups: int = 10,
+    ) -> pd.Series:
+        """Long-Short 组合日收益（多 - 空）。
+
+        Args:
+            factor: date×symbol 因子面板
+            returns: date×symbol 日收益率面板
+            n_groups: 分组数（默认 10 = 十分位）
+
+        Returns:
+            Series(index=date, values=long_short_daily_return)
+        """
+        common_dates = factor.index.intersection(returns.index)
+        common_symbols = factor.columns.intersection(returns.columns)
+        factor = factor.loc[common_dates, common_symbols]
+        returns = returns.loc[common_dates, common_symbols]
+
+        ls_returns = []
+        for dt in common_dates:
+            f = factor.loc[dt].dropna().sort_values()
+            r = returns.loc[dt]
+            if len(f) < n_groups * 2:
+                ls_returns.append(np.nan)
+                continue
+            n_per_group = len(f) // n_groups
+            long_idx = f.index[-n_per_group:]
+            short_idx = f.index[:n_per_group]
+            ls_returns.append(float(r[long_idx].mean() - r[short_idx].mean()))
+
+        return pd.Series(index=common_dates, data=ls_returns, name="long_short")
+
+    # ── 显著性检验 ────────────────────────────────────────────────
+
+    @staticmethod
+    def significance(
+        daily_returns: pd.DataFrame | pd.Series,
+        method: str = "ttest",
+    ) -> pd.DataFrame:
+        """对维度/因子日收益序列做显著性检验。
+
+        Args:
+            daily_returns: DataFrame(date × dimension) 或 Series(index=date)
+            method: "ttest" — t 检验, "fdr" — + FDR 校正
+
+        Returns:
+            DataFrame(index=dimension, columns=[mean, t, p, fdr_sig, nom_sig, ...])
+        """
+        from scipy import stats as sp_stats
+
+        if isinstance(daily_returns, pd.Series):
+            daily_returns = daily_returns.to_frame("factor")
+
+        results = []
+        for col in daily_returns.columns:
+            s = daily_returns[col].dropna()
+            if len(s) < 5:
+                results.append({"dim": col, "mean": np.nan, "t": np.nan,
+                                "p": np.nan, "n": 0})
+                continue
+            t_stat, p_val = sp_stats.ttest_1samp(s, 0)
+            results.append({
+                "dim": col,
+                "mean": float(s.mean()),
+                "t": float(t_stat),
+                "p": float(p_val),
+                "n": len(s),
+            })
+
+        sig_df = pd.DataFrame(results)
+
+        if method == "fdr" and not sig_df.empty:
+            sig_df = self._apply_fdr(sig_df)
+
+        return sig_df
+
+    @staticmethod
+    def _apply_fdr(df: pd.DataFrame) -> pd.DataFrame:
+        """Benjamini-Hochberg FDR 校正。"""
+        df = df.copy()
+        df["nom_sig"] = df["p"] < 0.05
+        valid = df["p"].notna()
+        n_valid = valid.sum()
+        if n_valid < 2:
+            df["fdr_sig"] = df["nom_sig"]
+            return df
+
+        p_vals = df.loc[valid, "p"].values
+        sorted_idx = np.argsort(p_vals)
+        ranks = np.arange(1, n_valid + 1)
+        thresholds = ranks / n_valid * 0.05
+        significant = p_vals[sorted_idx] <= thresholds
+
+        # Find last significant
+        last_sig = -1
+        for i in range(n_valid):
+            if significant[i]:
+                last_sig = i
+            else:
+                break
+
+        fdr_sig = np.full(n_valid, False)
+        if last_sig >= 0:
+            fdr_sig[:last_sig + 1] = True
+
+        fdr_result = np.full(len(df), False)
+        fdr_result[valid] = fdr_sig[np.argsort(sorted_idx)]
+        df["fdr_sig"] = fdr_result
+        return df
+
+    # ── 分组收益 ──────────────────────────────────────────────────
+
+    @staticmethod
+    def group_returns(
+        factor: pd.DataFrame,
+        returns: pd.DataFrame,
+        n_groups: int = 5,
+    ) -> pd.DataFrame:
+        """分组收益分析（五分位/十分位）。
+
+        Args:
+            factor: date×symbol 因子面板
+            returns: date×symbol 日收益率面板
+            n_groups: 分组数
+
+        Returns:
+            DataFrame(index=group, columns=[mean, std, sharpe, n_dates, ...])
+        """
+        common_dates = factor.index.intersection(returns.index)
+        common_symbols = factor.columns.intersection(returns.columns)
+        factor = factor.loc[common_dates, common_symbols]
+        returns = returns.loc[common_dates, common_symbols]
+
+        group_labels = range(n_groups)
+        group_returns: dict[int, list[float]] = {g: [] for g in group_labels}
+
+        for dt in common_dates:
+            f = factor.loc[dt].dropna()
+            r = returns.loc[dt]
+            common = f.index.intersection(r.index)
+            if len(common) < n_groups * 2:
+                continue
+            f = f[common]
+            r = r[common]
+            # Rank into groups
+            ranks = f.rank(method="first")
+            bins = pd.qcut(ranks, n_groups, labels=group_labels) if len(f) >= n_groups else None
+            if bins is None:
+                continue
+            for g in group_labels:
+                mask = bins == g
+                g_ret = float(r[mask].mean())
+                group_returns[g].append(g_ret)
+
+        rows = []
+        for g in group_labels:
+            vals = np.array(group_returns[g])
+            if len(vals) < 3:
+                continue
+            rows.append({
+                "group": g,
+                "mean": float(vals.mean()),
+                "std": float(vals.std()),
+                "sharpe": float(vals.mean() / vals.std() * np.sqrt(252)) if vals.std() > 0 else 0.0,
+                "n_dates": len(vals),
+                "cum_return": float(np.cumprod(1 + vals / 100).prod() - 1),
+            })
+
+        result = pd.DataFrame(rows)
+        if not result.empty:
+            result["monotonicity"] = result["mean"].is_monotonic_increasing if len(
+                result
+            ) > 1 else True
+        return result

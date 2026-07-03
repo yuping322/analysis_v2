@@ -288,24 +288,52 @@ class UnifiedEvaluator:
 
     def _load_close(self, universe: str) -> Any:
         """从数据源加载指定池的收盘价，返回 date×symbol 宽表。"""
+        import logging
+        from pathlib import Path
+        
         import pandas as pd
-        from quantgpt.data.provider import DataProvider
+        
+        # Determine project root to find stock_daily cache
+        stock_daily = Path(__file__).resolve().parent.parent.parent.parent.parent / "data_cache" / "market_data" / "daily" / "stock_daily"
+        if not stock_daily.exists() or not stock_daily.is_dir():
+            logger.warning("_load_close failed for universe=%s: stock_daily cache not found at %s", universe, stock_daily)
+            logger.warning("Cannot load close data for universe=%s, using empty DataFrame", universe)
+            return pd.DataFrame()
+        
         try:
-            dp = DataProvider()
-            df = dp.load_price_data(universe, "2018-01-01", "2026-06-11")
-            # Pivot from long format (trade_date, stock_code, ...) to wide (date × symbol)
-            if "trade_date" in df.columns and "stock_code" in df.columns:
-                close_wide = df.pivot_table(
-                    index="trade_date", columns="stock_code", values="close", aggfunc="first"
-                )
-                close_wide.index = pd.DatetimeIndex(close_wide.index)
-                close_wide.index.name = "date"
-                return close_wide
-            return df
+            # Scan stock_daily/date=YYYY-MM-DD/data.parquet for close prices
+            date_dirs = sorted(
+                d for d in stock_daily.iterdir()
+                if d.is_dir() and d.name.startswith("date=")
+            )
+            close_series = {}
+            for ddir in date_dirs:
+                date_str = ddir.name.replace("date=", "")
+                parquet_file = ddir / "data.parquet"
+                if not parquet_file.exists():
+                    continue
+                try:
+                    df = pd.read_parquet(parquet_file)
+                    if "close" in df.columns:
+                        s = df.set_index("symbol")["close"]
+                        s = s[~s.index.duplicated(keep="last")]
+                        close_series[date_str] = s.astype(float)
+                except Exception:
+                    pass
+            
+            if not close_series:
+                logger.warning("No close data found for universe=%s", universe)
+                return pd.DataFrame()
+            
+            close_wide = pd.DataFrame(close_series).T.sort_index()
+            close_wide.index = pd.DatetimeIndex(close_wide.index)
+            close_wide.index.name = "date"
+            logger.info("Loaded close data for universe=%s: %d dates x %d symbols", universe, close_wide.shape[0], close_wide.shape[1])
+            return close_wide
         except Exception as e:
             logger.warning("_load_close failed for universe=%s: %s", universe, e)
-        logger.warning("Cannot load close data for universe=%s, using empty DataFrame", universe)
-        return pd.DataFrame()
+            logger.warning("Cannot load close data for universe=%s, using empty DataFrame", universe)
+            return pd.DataFrame()
 
     def _run_backtest(
         self,

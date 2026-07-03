@@ -53,20 +53,8 @@ class EFinanceDataSource(AbstractDataSource):
             raise RuntimeError("efinance 未安装。运行: pip install efinance")
 
     def is_available(self) -> bool:
-        """检查 eFinance 是否可用"""
-        if not self._available:
-            return False
-        now = time.time()
-        if self._probe_ok is not None and (now - self._probe_last_time) < self._probe_ttl:
-            return self._probe_ok
-        try:
-            import efinance as ef
-            df = ef.stock.get_realtime_quotes(["000001"])
-            self._probe_ok = df is not None and not df.empty
-        except Exception:
-            self._probe_ok = False
-        self._probe_last_time = now
-        return self._probe_ok
+        """Check if efinance package is available (import-level)."""
+        return self._available
 
     # ==================== 1. 行情数据 ====================
 

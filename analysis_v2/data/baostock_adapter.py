@@ -41,9 +41,19 @@ class BaoStockDataSource(AbstractDataSource):
         self._bs = None
         self._connected = False
         self._login_attempted = False
+        self._import_available = self._check_import()
+
+    @staticmethod
+    def _check_import() -> bool:
+        """Check if baostock package can be imported without connecting."""
+        try:
+            import baostock  # noqa: F401
+            return True
+        except ImportError:
+            return False
 
     def is_available(self) -> bool:
-        return self._connected
+        return self._import_available
 
     def _ensure_connected(self):
         if self._connected:

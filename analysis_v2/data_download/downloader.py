@@ -29,6 +29,9 @@ class DataDownloader:
     def __init__(self):
         self._fetcher = DataFetcher()
         self._symbols: list[str] | None = None
+        self._user_symbols: set[str] | None = None
+        self._user_start_date: str | None = None
+        self._user_end_date: str | None = None
 
     def _get_fund_codes(self) -> list[str]:
         fund_list_dir = MARKET_DATA_DIR / "meta" / "fund_list"
@@ -81,11 +84,18 @@ class DataDownloader:
         stage_symbols = stage.symbols
         if isinstance(stage_symbols, str):
             stage_symbols = symbols_map.get(stage_symbols, self._symbols)
+        # Apply user-specified override symbols
+        if self._user_symbols is not None:
+            filtered = [s for s in stage_symbols if s in self._user_symbols]
+            stage_symbols = filtered if filtered else stage_symbols
+
+        start_date = self._user_start_date or stage.start_date
+        end_date = self._user_end_date or stage.end_date or today
 
         return {
             "symbols": stage_symbols,
-            "start_date": stage.start_date,
-            "end_date": stage.end_date or today,
+            "start_date": start_date,
+            "end_date": end_date,
             "tables": stage.tables,
             "force": stage.force,
             "max_workers": stage.workers,
@@ -95,6 +105,9 @@ class DataDownloader:
         self,
         plan_name: str = "all",
         dry_run: bool = False,
+        symbols: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
         workers: int | None = None,
     ) -> dict[str, Any]:
         """执行下载计划
@@ -102,11 +115,19 @@ class DataDownloader:
         Args:
             plan_name: 计划名称 (daily/bulk/all)
             dry_run: 是否仅预览
+            symbols: 逗号分隔的股票代码，如 "000001.SZ,600519.SH"
+            start_date: 开始日期 YYYY-MM-DD
+            end_date: 结束日期 YYYY-MM-DD
             workers: 覆盖默认 workers 数量
 
         Returns:
             下载结果统计
         """
+        # Store user-specified overrides for use in _stage_to_fetch_kwargs
+        self._user_symbols = set(symbols.split(",")) if symbols else None
+        self._user_start_date = start_date
+        self._user_end_date = end_date
+
         today = datetime.now().strftime("%Y-%m-%d")
 
         # 获取计划
@@ -199,6 +220,9 @@ class DataDownloader:
 def sync(
     plan: str = "all",
     dry_run: bool = False,
+    symbols: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
     workers: int | None = None,
 ) -> dict[str, Any]:
     """快捷函数：同步数据
@@ -209,4 +233,4 @@ def sync(
         result = sync("bulk", workers=4)  # 下载批量数据，4并发
     """
     downloader = DataDownloader()
-    return downloader.download(plan, dry_run=dry_run, workers=workers)
+    return downloader.download(plan, dry_run=dry_run, symbols=symbols, start_date=start_date, end_date=end_date, workers=workers)
