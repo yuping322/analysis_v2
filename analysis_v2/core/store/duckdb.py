@@ -506,7 +506,7 @@ class DuckDBEngine:
         date_end: str | None = None,
         columns: list[str] | None = None,
         extra_where: str = "",
-        hive_partitioning: bool = False,
+        hive_partitioning: bool = True,
         union_by_name: bool = True,
         skip_recent_seconds: float = 30.0,
         max_retries: int = 1,
@@ -589,7 +589,20 @@ class DuckDBEngine:
             f"hive_partitioning={hp}, union_by_name={ub})"
         )
         conditions = []
-        if date_start and date_end:
+        # ── Partition-filtered paths: skip redundant date_col WHERE ──
+        # When all parquet files live under hive partition directories
+        # (date_col=YYYY-MM-DD/), the date_col is a partition column
+        # and adding it to WHERE will fail if hive_partitioning=False.
+        # Partition filtering already narrows the paths, so the WHERE
+        # clause is unnecessary (and would crash) — skip it.
+        _paths_from_partition = (
+            date_col
+            and len(paths) > 0
+            and all(p.parent.name.startswith(f"{date_col}=") for p in paths)
+        )
+        if _paths_from_partition:
+            pass
+        elif date_start and date_end:
             conditions.append(
                 f"{date_col} >= {self._fmt(date_start)} AND {date_col} <= {self._fmt(date_end)}"
             )

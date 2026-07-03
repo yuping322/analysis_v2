@@ -13,41 +13,27 @@ import pandas as pd
 
 from ..core.schemas import get_table_schema
 from ..core.store.normalize import normalize_for_storage
+from ..core.field_mapping import normalize_symbol
 
 logger = logging.getLogger(__name__)
 
 
 def _to_storage_symbol(sym: str) -> str:
-    """标准化 symbol 为存储格式: sz000001, sh600000, bj920002"""
-    if sym is None or pd.isna(sym):
+    """标准化 symbol 为存储格式: sz000001, sh600000, bj920002
+
+    使用 normalize_symbol 统一为 000001.SZ 格式后，再转为存储格式。
+    输入支持: 000001, 600000.SH, SZ000001, sz000001, 000001.SZ, 000001.XSHE 等。
+    """
+    if sym is None or (isinstance(sym, float) and pd.isna(sym)):
         return sym
-    sym = str(sym).strip()
-    # BaoStock 格式: sz.000001, sh.600000（需在 sz 前缀前检测）
-    if sym.startswith(("sz.", "sh.")):
-        return sym.replace(".", "")
-    # 已有 sz/sh/bj 前缀（小写）
-    if sym.startswith(("sz", "sh", "bj")):
-        return sym[:2] + sym[2:].zfill(6)
-    # 大写前缀: SZ000001, SH600000
-    if sym.startswith(("SZ", "SH", "BJ")):
-        return sym[:2].lower() + sym[2:].zfill(6)
-    # 后缀格式: 000001.SZ, 600000.SH
-    if "." in sym:
-        code, suffix = sym.split(".", 1)
-        suffix = suffix.upper()
-        if suffix in ("SZ", "SH", "BJ"):
-            return f"{suffix.lower()}{code.zfill(6)}"
-        return sym
-    # 纯数字: 000001
-    if sym.isdigit():
-        code = sym.zfill(6)
-        if code.startswith(("0", "3")):
-            return f"sz{code}"
-        if code.startswith("6"):
-            return f"sh{code}"
-        if code.startswith(("8", "9", "4")):
-            return f"bj{code}"
-    return sym
+    sym_str = str(sym).strip()
+    try:
+        normalized = normalize_symbol(sym_str)
+    except (ValueError, Exception):
+        return sym_str
+    parts = normalized.split('.')
+    exchange_lower = parts[1].lower()
+    return exchange_lower + parts[0]
 
 
 class DataNormalizer:
@@ -618,12 +604,19 @@ class DataNormalizer:
         if table_name.startswith("financial_") and "report_type" in result.columns:
             result["report_type"] = result["report_type"].fillna("quarterly")
 
-        # 4. 只保留 schema 中定义的列
-        valid_cols = list(schema_def.schema.keys())
-        result = result[[c for c in valid_cols if c in result.columns]]
+        # 4. 检测 extra 列，告警并保留（不再静默丢弃）
+        extra_cols = [c for c in result.columns if c not in schema_def.schema]
+        if extra_cols:
+            logger.warning(
+                "Table %s: data has %d extra column(s) not in schema: %s — preserving for diagnostics",
+                table_name, len(extra_cols), extra_cols[:10],
+            )
 
-        # 5. 日期列类型转换
+        # 5. 日期列类型转换（只处理 schema 列，extra 列保留原始类型）
+        schema_col_set = set(schema_def.schema.keys())
         for col in result.columns:
+            if col not in schema_col_set:
+                continue
             target = schema_def.schema[col]
             if target in ("date", "timestamp", "datetime"):
                 try:
@@ -643,12 +636,14 @@ class DataNormalizer:
             elif target == "string":
                 # 先保留原始 NA 再转换为字符串，避免把 NA 变成 "nan"
                 result[col] = (
-                    result[col].where(result[col].notna(), pd.NA).astype("string")
+                    result[col].where(result[col].notna(), pd.NA).astype(object)
                 )
 
-        # 6. 标准化 symbol 格式
+        # 6. 标准化 symbol 格式（直接转 000001.SZ，委托 normalize_for_storage 的 schema 对齐）
         if "symbol" in result.columns:
-            result["symbol"] = result["symbol"].apply(_to_storage_symbol)
+            result["symbol"] = result["symbol"].astype(str).map(
+                lambda x: normalize_symbol(x) if x.strip() and x not in ("<NA>", "nan", "None", "") else x
+            )
 
         # 7. 去重
         pk_cols = [c for c in schema_def.primary_key if c in result.columns]
@@ -660,4 +655,5 @@ class DataNormalizer:
             result,
             schema=schema_def.schema,
             primary_key=schema_def.primary_key,
+            preserve_extra=True,
         )

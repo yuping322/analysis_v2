@@ -26,7 +26,7 @@ class StoreManager:
         self.base_dir = Path(base_dir)
         self._table_registry = table_registry
         self._partition = PartitionManager(self.base_dir)
-        self._writer = AtomicWriter(self.base_dir, strict_level="warn")
+        self._writer = AtomicWriter(self.base_dir, strict_level="error")
         self._engine = DuckDBEngine(self.base_dir)
         self._cache = DataCache(max_items=200, ttl_seconds=300)
 
@@ -56,6 +56,7 @@ class StoreManager:
                 primary_key=schema_def.primary_key,
             )
 
+            # Clean up stale part_*.parquet files from previous dual-write bug
             if schema_def.partition_by and partition_value:
                 partition_path = self._partition.raw_partition_path(
                     table,
@@ -64,22 +65,30 @@ class StoreManager:
                     partition_value,
                 )
                 if partition_path.exists():
-                    target_name = self._partition.generate_filename(partition_value)
                     for old_file in partition_path.glob("part_*.parquet"):
-                        if old_file.name == target_name:
-                            continue
                         try:
                             old_file.unlink()
                         except OSError:
                             logger.warning("清理旧文件失败: %s", old_file)
-                self._partition.write_partition_parquet(
-                    table,
-                    schema_def.storage_layer,
-                    schema_def.partition_by,
-                    partition_value,
-                    df=data,
-                    schema=schema_def.schema,
-                )
+
+        # Post-write validation
+        if file_path:
+            if not file_path.exists():
+                raise RuntimeError(f"Write failed: file {file_path} does not exist")
+            if file_path.stat().st_size == 0:
+                raise RuntimeError(f"Write failed: file {file_path} is empty (0 bytes)")
+            # Validate PK columns have no nulls
+            pk = schema_def.primary_key
+            if pk is not None:
+                pk_cols = [pk] if isinstance(pk, str) else list(pk)
+                present_pk = [c for c in pk_cols if c in data.columns]
+                for col in present_pk:
+                    null_count = data[col].isna().sum()
+                    if null_count > 0:
+                        logger.error(
+                            "Post-write: PK column '%s' has %d nulls in table=%s partition=%s",
+                            col, null_count, table, partition_value,
+                        )
 
         self._invalidate_cache(table)
         logger.info(
@@ -144,10 +153,21 @@ class StoreManager:
                             partition_value,
                         )
 
-            # 裁剪到 schema 列（与 _upsert_write_meta 对齐）
-            keep_cols = list(schema_def.schema.keys())
-            existing = existing[[c for c in keep_cols if c in existing.columns]]
-            data = data[[c for c in keep_cols if c in data.columns]]
+            # 检测额外列：schema 外列不再静默丢弃，保留后写入
+            schema_cols = set(schema_def.schema.keys())
+            extra_cols_new = [c for c in data.columns if c not in schema_cols]
+            if extra_cols_new:
+                logger.warning(
+                    "Table %s partition %s: data has %d extra column(s) not in schema: %s",
+                    table, partition_value, len(extra_cols_new), extra_cols_new[:10],
+                )
+            extra_cols_existing = [c for c in existing.columns if c not in schema_cols]
+            if extra_cols_existing:
+                logger.info(
+                    "Table %s partition %s: existing data has %d extra column(s) not in schema: %s",
+                    table, partition_value, len(extra_cols_existing), extra_cols_existing[:10],
+                )
+            # 不裁剪到 schema 列，保留所有列进行 merge，由 normalize_for_storage(preserve_extra=True) 处理
 
             merged = pd.concat([existing, data], ignore_index=True)
 
@@ -169,6 +189,7 @@ class StoreManager:
                 partition_value=partition_value,
                 schema=schema_def.schema,
                 primary_key=schema_def.primary_key,
+                preserve_extra=True,
             )
             total = len(merged)
 
@@ -188,6 +209,18 @@ class StoreManager:
                     except OSError:
                         logger.debug("Failed to clean old part file: %s", old_file)
 
+        # Post-write validation for upsert
+        if total > 0:
+            schema_def2 = self._get_table_meta(table)
+            pk2 = schema_def2.primary_key
+            if pk2 is not None:
+                pk_cols2 = [pk2] if isinstance(pk2, str) else list(pk2)
+                for col in pk_cols2:
+                    if col in merged.columns and merged[col].isna().sum() > 0:
+                        logger.error(
+                            "Post-upsert: PK column '%s' has %d nulls in table=%s partition=%s",
+                            col, merged[col].isna().sum(), table, partition_value,
+                        )
         self._invalidate_cache(table)
         logger.info(
             "Upsert %d rows to table=%s partition=%s", total, table, partition_value
@@ -217,9 +250,21 @@ class StoreManager:
                 if col not in existing.columns:
                     existing[col] = None
 
-            keep_cols = list(schema_def.schema.keys())
-            existing = existing[[c for c in keep_cols if c in existing.columns]]
-            data = data[[c for c in keep_cols if c in data.columns]]
+            # 检测额外列并保留
+            schema_cols = set(schema_def.schema.keys())
+            extra_cols_new = [c for c in data.columns if c not in schema_cols]
+            if extra_cols_new:
+                logger.warning(
+                    "Table %s: data has %d extra column(s) not in schema: %s",
+                    table, len(extra_cols_new), extra_cols_new[:10],
+                )
+            extra_cols_existing = [c for c in existing.columns if c not in schema_cols]
+            if extra_cols_existing:
+                logger.info(
+                    "Table %s: existing data has %d extra column(s) not in schema: %s",
+                    table, len(extra_cols_existing), extra_cols_existing[:10],
+                )
+            # 不裁剪到 schema 列，保留所有列进行 merge
 
             # 丢弃新数据中 PK 列为空的行（无效数据）
             pk = schema_def.primary_key
@@ -408,6 +453,85 @@ class StoreManager:
         return self._partition.list_all_partitions(
             table, schema_def.storage_layer, schema_def.partition_by
         )
+
+    def ensure_schema(self, table: str, dry_run: bool = False) -> dict:
+        """Ensure all partitions of a table have the full schema.
+
+        Scans each partition, detects missing schema columns,
+        and adds them (as NA) to normalize the data.
+
+        Args:
+            table: Table name registered in the schema registry.
+            dry_run: If True, only reports what would be fixed.
+
+        Returns:
+            dict with keys: table, total_partitions, fixed_partitions,
+            skipped_partitions, details, dry_run
+        """
+        import pyarrow.parquet as pq
+
+        schema_def = self._get_table_meta(table)
+        partition_by = schema_def.partition_by
+
+        if partition_by is None:
+            return {
+                "table": table,
+                "total_partitions": 0,
+                "fixed_partitions": 0,
+                "skipped_partitions": 0,
+                "error": "non-partitioned table; use upsert_write_meta to normalize",
+                "dry_run": dry_run,
+            }
+
+        partition_values = self._partition.list_all_partitions(
+            table, schema_def.storage_layer, partition_by
+        )
+
+        fixed = []
+        skipped = 0
+
+        for pv in partition_values:
+            files = self._partition.list_partition_files(
+                table, schema_def.storage_layer, partition_by, pv
+            )
+            if not files:
+                continue
+
+            pf = pq.ParquetFile(files[0])
+            col_set = set(pf.schema_arrow.names)
+
+            missing = [c for c in schema_def.schema if c not in col_set]
+            if not missing:
+                skipped += 1
+                continue
+
+            fixed.append({"partition": pv, "missing_columns": missing})
+
+            if not dry_run:
+                df = self.read(table, where={partition_by: pv})
+                for col in missing:
+                    df[col] = pd.NA
+                self._writer.write(
+                    table=table,
+                    storage_layer=schema_def.storage_layer,
+                    data=df,
+                    partition_by=partition_by,
+                    partition_value=pv,
+                    schema=schema_def.schema,
+                    primary_key=schema_def.primary_key,
+                    skip_validation=True,
+                    preserve_extra=True,
+                )
+                self._invalidate_cache(table)
+
+        return {
+            "table": table,
+            "total_partitions": len(partition_values),
+            "fixed_partitions": len(fixed),
+            "skipped_partitions": skipped,
+            "details": fixed,
+            "dry_run": dry_run,
+        }
 
     def list_tables(self) -> list[str]:
         if self._table_registry:

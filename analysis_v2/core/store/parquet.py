@@ -245,6 +245,7 @@ class AtomicWriter:
         primary_key: list[str] | None = None,
         skip_validation: bool = False,
         strict_level: Literal["none", "warn", "error"] | None = None,
+        preserve_extra: bool = False,
     ) -> Path:
         partition_path = self.partition_manager.raw_partition_path(
             table, storage_layer, partition_by, partition_value
@@ -262,11 +263,12 @@ class AtomicWriter:
             storage_layer=storage_layer,
             skip_validation=skip_validation,
             strict_level=effective_strict,
+            preserve_extra=preserve_extra,
         )
 
         filename = self.partition_manager.generate_filename(partition_value)
         target_path = partition_path / filename
-        return self._write_atomic(prepared_data, target_path)
+        return self._write_atomic(prepared_data, target_path, schema=schema)
 
     def write_meta(
         self,
@@ -288,7 +290,7 @@ class AtomicWriter:
             strict_level=self.strict_level,
         )
         target_path = out_dir / "data.parquet"
-        return self._write_atomic(prepared_data, target_path)
+        return self._write_atomic(prepared_data, target_path, schema=schema)
 
     def _validate_and_prepare(
         self,
@@ -299,12 +301,20 @@ class AtomicWriter:
         storage_layer: str = "raw",
         skip_validation: bool = False,
         strict_level: str = "error",
+        preserve_extra: bool = False,
     ) -> pd.DataFrame:
         prepared = normalize_for_storage(
-            data, schema=schema, primary_key=primary_key
+            data, schema=schema, primary_key=primary_key,
+            preserve_extra=preserve_extra
         )
         if prepared.empty:
             return prepared
+
+        # Normalize all datetime64 variants to datetime64[us] for consistent Parquet storage
+        for col in prepared.columns:
+            dtype = prepared[col].dtype
+            if str(dtype).startswith('datetime64') and dtype != 'datetime64[us]':
+                prepared[col] = prepared[col].astype('datetime64[us]')
 
         if skip_validation or schema is None:
             return prepared
@@ -325,10 +335,49 @@ class AtomicWriter:
 
         return prepared
 
-    def _write_atomic(self, data: pd.DataFrame, target_path: Path) -> Path:
+    def _write_atomic(
+        self,
+        data: pd.DataFrame,
+        target_path: Path,
+        schema: dict[str, str] | None = None,
+    ) -> Path:
         tmp_path = target_path.with_suffix(target_path.suffix + ".tmp")
         try:
             table = pa.Table.from_pandas(data, preserve_index=False)
+
+            # Normalize large_string → string for cross-partition schema consistency.
+            # pa.Table.from_pandas() with pandas StringDtype produces large_string,
+            # while df.to_parquet() with object dtype produces string.  Mixing these
+            # breaks strict schema merging across partitions.
+            cols_changed = 0
+            for col_idx in range(table.num_columns):
+                col_type = table.field(col_idx).type
+                if pa.types.is_large_string(col_type):
+                    table = table.set_column(
+                        col_idx,
+                        pa.field(table.field(col_idx).name, pa.string()),
+                        table.column(col_idx).cast(pa.string()),
+                    )
+                    cols_changed += 1
+
+            # Schema-aware type conversion: convert timestamp[*] to date32 for "date" columns
+            if schema:
+                for col_idx in range(table.num_columns):
+                    col_name = table.field(col_idx).name
+                    expected_type = schema.get(col_name)
+                    if expected_type in ("date",):
+                        col_type = table.field(col_idx).type
+                        if pa.types.is_timestamp(col_type):
+                            logger.debug(
+                                "Converting date column '%s' from %s to date32",
+                                col_name, col_type,
+                            )
+                            table = table.set_column(
+                                col_idx,
+                                pa.field(col_name, pa.date32()),
+                                table.column(col_idx).cast(pa.date32()),
+                            )
+
             pq.write_table(
                 table,
                 str(tmp_path),
