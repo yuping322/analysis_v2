@@ -1,18 +1,20 @@
 """
-analysis_v2.ml — ML 模型层 + 平台框架
+analysis_v2.ml — (DEPRECATED) ML 模型层
 
-整合自 autoresearch_ml_joinquant_factor_v2
-- V2: 周度因子组合策略（因子家族、合成、规则、实时预测）
-- V3: 日度 ML 策略（模型训练、滚动回测、组合优化）
-- platform: 组合式策略组件框架
+主干已迁移到 analysis_v2.ml.platform。
+所有新开发应使用 analysis_v2.ml.platform 组件框架。
 
-入口点:
-    bridge.export_factors_to_csv()       — FactorAPI → ML 数据格式
-    bridge_quality.screen_factors_with_quality_gate() — QualityGate 因子筛选
-    bridge_backtest.compute_advanced_analytics() — 回测高级分析
-    ml_config.MLConfig                   — 统一配置
-    factor_combo.*                       — LightGBM factor combination
-    platform.*                           — 组合式策略组件框架
+子包状态:
+- platform/ — 新主干: 组合式策略组件框架
+- v2/ — DEPRECATED 周度因子组合策略
+- v3/ — DEPRECATED 日度 ML 策略
+- v4/ — DEPRECATED 策略整合
+- shared/ — v2/v3 共用工具(待迁移到 platform 即删除)
+
+以下入口点保留以供现有脚本引用, 但不再开发:
+    bridge.*                           — 集成对接
+    factor_combo.*                     — LightGBM factor combination
+    ml_config.MLConfig                 — 统一配置
 """
 
 from __future__ import annotations

@@ -173,17 +173,3 @@ class TestPhase2Panel:
         assert not r.isna().all()
 
 
-class TestExprEvalBridge:
-    def test_safe_eval_phase2(self) -> None:
-        from analysis_v2.core.expr_eval import safe_eval
-
-        dates = pd.date_range("2026-01-01", periods=20, freq="D")
-        panel = pd.DataFrame(
-            np.arange(40, dtype=float).reshape(20, 2),
-            index=dates,
-            columns=["A", "B"],
-        )
-        raw = {"close": panel, "volume": panel * 10}
-        r = safe_eval("ts_skewness(close, 5)", panel, raw_columns=raw)
-        assert r is not None
-        assert not r.isna().all()

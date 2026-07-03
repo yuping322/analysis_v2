@@ -335,7 +335,7 @@ def load_factors_file_group(
                     else:
                         # merge on common keys
                         common = set(all_dfs[-1].columns) & set(df.columns)
-                        key_cols = [c for c in ("instrument", "date", "symbol")
+                        key_cols = [c for c in ("instrument", "date", "trade_date", "symbol")
                                     if c in common]
                         if key_cols:
                             all_dfs[-1] = all_dfs[-1].merge(

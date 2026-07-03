@@ -89,6 +89,8 @@ if os.path.isfile(_legacy_path):
         "plot_metrics_comparison_bar",
         "plot_equity_curve",
         "plot_rolling_metrics",
+        "plot_holdings_count",
+        "plot_monthly_distribution",
     ]
     for _name in _LEGACY_NAMES:
         if hasattr(_mod, _name):

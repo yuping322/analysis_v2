@@ -1,5 +1,6 @@
 """Component Library — reusable strategy components."""
 
+from analysis_v2.ml.platform.components.factor_eval import FactorEvalComponent
 from analysis_v2.ml.platform.components.factor_wrappers import (
     Alpha158MA5,
     Alpha158MA10,
@@ -43,6 +44,7 @@ __all__ = [
     "CMFSignal",
     "DeathCrossSignal",
     "EMACrossSignal",
+    "FactorEvalComponent",
     "GoldenCrossSignal",
     "MACrossSignal",
     "MomentumFactor",

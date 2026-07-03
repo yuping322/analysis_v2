@@ -1663,6 +1663,13 @@ def _write_regime_timing_report(
 
 
 def _cmd_run(args: argparse.Namespace) -> int:
+    # --list is for strategy mode listing; handle it before mode
+    # dispatch so it doesn't fall through to _cmd_backtest_single
+    # with --mode=single default.
+    if getattr(args, "list", False):
+        args.mode = "strategy"
+        return _cmd_strategy(args)
+
     mode = args.mode
     if mode == "single":
         return _cmd_backtest_single(args)
@@ -1677,9 +1684,6 @@ def _cmd_run(args: argparse.Namespace) -> int:
     if mode == "regime-timing":
         return _cmd_regime_timing(args)
     return 1
-
-
-# ═══ Register ═══════════════════════════════════════════════
 
 
 def _cmd_risk_size(args: argparse.Namespace) -> int:

@@ -394,6 +394,7 @@ class DataNormalizer:
             # 通用
             "ts_code": "symbol",
             "trade_date": "date",
+            "end_date": "report_date",           # 财务数据（tushare）
             "sec_code": "symbol",
             "con_code": "symbol",
             # 量价

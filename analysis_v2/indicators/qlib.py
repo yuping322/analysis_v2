@@ -58,6 +58,8 @@ else:
     init_instance_by_config = None
     QLIB_AVAILABLE = False
 
+_QLIB_IMPORT_WARNED = False
+
 if QLIB_AVAILABLE:
     # Monkey-patch Corr._load_internal to handle empty feature series.
     # qlib's Corr masks NaN where rolling stddev ≈ 0, but crashes when
@@ -284,7 +286,12 @@ class QlibFactorExtractor:
             因子值 Series，索引为日期
         """
         if not QLIB_AVAILABLE:
-            raise ImportError("pyqlib 未安装，请执行: pip install pyqlib")
+            global _QLIB_IMPORT_WARNED
+            if not _QLIB_IMPORT_WARNED:
+                import logging
+                logging.getLogger(__name__).warning("pyqlib 未安装，因子计算跳过 (仅首次警告)")
+                _QLIB_IMPORT_WARNED = True
+            return pd.Series(dtype=float)
 
         if factor_set not in cls.SUPPORTED_SETS:
             raise ValueError(
@@ -345,7 +352,12 @@ class QlibFactorExtractor:
             因子 DataFrame，列名为 qlib_{factor_set}_{factor_name}
         """
         if not QLIB_AVAILABLE:
-            raise ImportError("pyqlib 未安装，请执行: pip install pyqlib")
+            global _QLIB_IMPORT_WARNED
+            if not _QLIB_IMPORT_WARNED:
+                import logging
+                logging.getLogger(__name__).warning("pyqlib 未安装，因子计算跳过 (仅首次警告)")
+                _QLIB_IMPORT_WARNED = True
+            return pd.DataFrame()
 
         if factor_set not in cls.SUPPORTED_SETS:
             raise ValueError(

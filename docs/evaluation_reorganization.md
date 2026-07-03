@@ -145,3 +145,29 @@ from analysis_v2.evaluation.statistics.quality_gate import QualityGate
 print('All imports OK')
 "
 ```
+
+## 最终验证结果 (2026-07-03)
+
+```bash
+# 旧 statistics.xxx 路径：0 引用 ✅
+rg "statistics\.(certificate|package|eight_dimensions|evaluate_defense)" analysis_v2/ -g '*.py'
+
+# mining 模块导入：0 引用 ✅
+rg "^from.*mining" analysis_v2/evaluation/ -g '*.py'
+
+# backtesting 导入 statistics/gates：0 引用 ✅
+rg "^from.*backtesting" analysis_v2/evaluation/statistics/ -g '*.py'
+rg "^from.*backtesting" analysis_v2/evaluation/gates/ -g '*.py'
+
+# Python import 全部 OK ✅
+python3 -c "
+from analysis_v2.evaluation.statistics.fast_batch_evaluator import fast_ic_eval
+from analysis_v2.evaluation.statistics.factor_correlation import compute_factor_correlation
+from analysis_v2.evaluation.reporting.certificate import FactorEvaluationCertificate
+from analysis_v2.evaluation.reporting.package_protocol import CandidatePackage
+from analysis_v2.evaluation.reporting.oos_certificate import OOSCertificate
+from analysis_v2.evaluation.statistics.quality_gate import QualityGate
+from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
+print('All imports OK')
+"
+```

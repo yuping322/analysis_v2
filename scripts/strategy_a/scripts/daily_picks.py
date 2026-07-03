@@ -56,6 +56,9 @@ STRATEGIES = {
     "S3_LiqOnly": {"liquidity_amihud": 1.0},
     "S12_StrategyA": {"defense_profitability": 0.4, "dim_quality": 0.3,
                        "liquidity_amihud": 0.15, "flow_net_mom_20": 0.15},
+    "S4_DefOnly": {"defense_profitability": 1.0},
+    "S5_DimOnly": {"dim_quality": 1.0},
+    "S6_FlowOnly": {"flow_net_mom_20": 1.0},
 }
 STRATEGY_NAMES = sorted(STRATEGIES.keys())
 

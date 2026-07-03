@@ -651,7 +651,7 @@ def _phase2_individual(
     # 快组并行
     if fast_items:
         max_workers = min(len(fast_items), max(1, (config.workers or 4)))
-        _file_group_timeout = 3600
+        _file_group_timeout = 7200  # increased from 3600 for slow factor groups (alpha101/191)
 
         ex = ThreadPoolExecutor(max_workers=max_workers)
         try:

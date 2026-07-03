@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from analysis_v2.ml.platform import Context
 
 from analysis_v2.ml.platform import ComponentBase, ComponentMeta
-from analysis_v2.ml.v3.factors.price_volume_factors import (
+from analysis_v2.ml.platform.ml.v3_ml.factors.price_volume_factors import (
     compute_mom_1m,
     compute_mom_3m,
     compute_turnover_rate,

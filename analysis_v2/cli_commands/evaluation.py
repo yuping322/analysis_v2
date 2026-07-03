@@ -15,10 +15,7 @@ from analysis_v2.backtesting.factor_strategy import (
     run_factor_strategy_backtest,
 )
 from analysis_v2.evaluation.statistics.candidate import FactorCandidate
-from analysis_v2.evaluation.reporting.certificate import (
-    BatchEvaluationReport,
-    FactorEvaluationCertificate,
-)
+
 from analysis_v2.evaluation.statistics.eval_directory import EvalDirectory
 from analysis_v2.evaluation.reporting.oos_certificate import (
     OOSGateConfig,
@@ -29,6 +26,73 @@ from analysis_v2.evaluation.reporting.package_protocol import CertificatePackage
 from analysis_v2.evaluation.panel_utils import build_factor_panel
 from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
 from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
+from dataclasses import asdict, dataclass, field
+from typing import Any, Literal
+
+# ── 评估输出证书类型 ─────────────────────────────────────
+CertificateStatus = Literal["pass", "watch", "fail"]
+
+
+@dataclass
+class FactorEvaluationCertificate:
+    factor_id: str
+    factor_name: str
+    status: CertificateStatus
+    grade: str
+    ic: dict[str, Any] = field(default_factory=dict)
+    oos: dict[str, Any] = field(default_factory=dict)
+    backtest: dict[str, Any] = field(default_factory=dict)
+    cost_capacity: dict[str, Any] = field(default_factory=dict)
+    robustness: dict[str, Any] = field(default_factory=dict)
+    orthogonality: dict[str, Any] = field(default_factory=dict)
+    pit_audit: dict[str, Any] = field(default_factory=dict)
+    neutralized_ic: dict[str, Any] = field(default_factory=dict)
+    qsearch_metrics: dict[str, Any] = field(default_factory=dict)
+    final_score: float = 0.0
+    failure_reasons: list[str] = field(default_factory=list)
+    recommendations: list[str] = field(default_factory=list)
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def pass_gate(self) -> bool:
+        return self.status == "pass"
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
+class BatchEvaluationReport:
+    certificates: list[FactorEvaluationCertificate]
+    n_candidates: int
+    n_pass: int
+    n_watch: int
+    n_fail: int
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+    @classmethod
+    def from_certificates(
+        cls,
+        certificates: list[FactorEvaluationCertificate],
+        metadata: dict[str, Any] | None = None,
+    ) -> "BatchEvaluationReport":
+        return cls(
+            certificates=certificates,
+            n_candidates=len(certificates),
+            n_pass=sum(c.status == "pass" for c in certificates),
+            n_watch=sum(c.status == "watch" for c in certificates),
+            n_fail=sum(c.status == "fail" for c in certificates),
+            metadata=metadata or {},
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        data = asdict(self)
+        data["certificates"] = [c.to_dict() for c in self.certificates]
+        return data
+
+
+# ── CLI 入口 ──────────────────────────────────────────────────
+
 
 logger = logging.getLogger(__name__)
 

@@ -190,7 +190,7 @@ KEYWORD_DIMENSION_MAP: list[tuple[re.Pattern, str]] = [
     (re.compile(r"growth|revenue_growth|earnings_growth|sales_growth|yoy", re.I), "成长性(Growth)"),
     (re.compile(r"leverage|debt|liability|solvency|debt_to_asset|debt_to_equity", re.I), "杠杆风险(Leverage)"),
     (re.compile(r"current_ratio|quick_ratio|cash_ratio|liquid|coverage", re.I), "流动性偿债(Liquidity)"),
-    (re.compile(r"turnover|efficiency|asset_turnover| receivable |payable|inventory", re.I), "运营效率(Efficiency)"),
+    (re.compile(r"efficiency|asset_turnover| receivable |payable|inventory", re.I), "运营效率(Efficiency)"),
     (re.compile(r"cash_flow|operate_cash|free_cash|ocf|ncf", re.I), "现金流质量(CashFlow)"),
     (re.compile(r"analyst|predicted_earnings|rating|recommend|target_price", re.I), "分析师预期(Analyst)"),
     (re.compile(r"size|market_cap|ln_cap|cube_of_size|smb|small_cap", re.I), "小盘SMB(SMB)"),
@@ -265,7 +265,8 @@ def assign_dimensions(factor_name: str, category: str | None) -> list[str]:
 
     # 3. qlib: use suffix-based map
     if category == "qlib":
-        for suffix, q_dims in QLIB_SUFFIX_MAP.items():
+        # Sort by suffix length descending so VMA matches before MA, VSTD before STD
+        for suffix, q_dims in sorted(QLIB_SUFFIX_MAP.items(), key=lambda x: -len(x[0])):
             if factor_name.upper().endswith(suffix):
                 return q_dims
         return ["防御底仓(Defense)"]

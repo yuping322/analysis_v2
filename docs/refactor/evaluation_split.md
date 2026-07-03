@@ -308,3 +308,25 @@ evaluation/
         ├── reporter.py
         └── tracker.py
 ```
+
+---
+
+## 8. 执行状态 (2026-07-03 最终)
+
+| # | 操作 | 状态 | 备注 |
+|---|---|---|---|
+| 1 | 新建 `core/panel.py`，5 个纯函数 | ✅ | `build_factor_panel`, `build_returns_panel`, `align_panels`, `panel_to_multiindex`, `multiindex_to_panel` |
+| 2 | 新建 `data/panel_loader.py`，缓存读取 | ✅ | 实际命名为 `build_factor_panel`（与计划名略有差异，功能一致） |
+| 3 | 更新 `evaluation/ic_stability.py` | ✅ | 不再 import mining，改为从 `data/panel_loader` 导入 |
+| 4 | 更新 `evaluation/cap_stratification.py` | ✅ | 不再 lazy import mining |
+| 5 | `mining/factor_panel.py` 改为转发层 | ✅ | 转发到 `data/panel_loader.build_factor_panel` |
+| 6 | 新建 `evaluation/statistics/` (~40 文件) | ✅ | 全部纯统计文件迁入 |
+| 7 | 新建 `evaluation/reporting/` (~9 文件) | ✅ | 报告/证书文件迁入 |
+| 8 | 更新 `evaluation/__init__.py` | ✅ | 向后兼容 + lazy imports |
+| 9 | 更新 `tests/` 导入 | ✅ | 使用新路径，ruff 零报错 |
+| 10 | CI 依赖检查 | ✅ | 零命中（2 个已知例外已记录） |
+
+### 已知偏差
+
+- `market_assessment/`, `certificate.py`, `package_protocol.py`, `eight_dimensions.py`, `evaluate_defense_alpha_theme.py` 原计划放 `statistics/`，实际放在 `reporting/`——它们包含报告/图表代码，放在 Layer 1 违反分层规则。这是设计修正。
+- `data/panel_loader.py` 函数名用 `build_factor_panel` 而非 `load_factor_panel_from_cache`，因为原 mining 代码统一用这个命名。

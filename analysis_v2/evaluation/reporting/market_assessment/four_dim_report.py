@@ -152,7 +152,7 @@ def assess_market(
 
         # Forward-fill factor panels to cover all valid return dates
         dim_factors = forward_fill_factor_panels(
-            dim_factors, ret_dates, max_gap_days=5,
+            dim_factors, ret_dates, max_gap_days=10,
         )
         # No shift: compute_factor_long_short_return handles next-day look-up
         ret_panel = ret_panel_raw

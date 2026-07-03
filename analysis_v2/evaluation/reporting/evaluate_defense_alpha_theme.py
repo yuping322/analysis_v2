@@ -976,8 +976,8 @@ def add_growth_composite(panels: dict) -> dict:
         for f in fin_fp:
             try:
                 dt = pd.to_datetime(Path(f).parent.name)
-                # Load all financial files that are recent enough
-                if dt >= pd.to_datetime("2025-01-01"):
+                # Load financial files with yoy_* columns (present in 2024 cache)
+                if dt >= pd.to_datetime("2024-01-01"):
                     df = pd.read_parquet(f)
                     if not df.empty and df["date"].dtype == "object":
                         df["date"] = pd.to_datetime(df["date"])

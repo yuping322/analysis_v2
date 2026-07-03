@@ -1460,7 +1460,7 @@ class FactorRegistry:
                 from concurrent.futures import FIRST_COMPLETED
                 from concurrent.futures import wait as fut_wait
 
-                _factor_timeout = 300
+                _factor_timeout = max(120, len(names) * 120)  # 120s per factor for slow factors like alpha101/191
                 if factor_workers is not None and factor_workers > 0:
                     nw = min(n, factor_workers)
                 else:

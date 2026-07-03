@@ -124,25 +124,16 @@ __all__ = [
 # so ``__getattr__`` below is only called for names NOT in ``globals()``.
 
 _LAZY: dict[str, tuple[str, str, bool]] = {
-    # ── 废弃（使用 FactorCertificate / UnifiedEvaluator） ──
-    "FactorEvaluationCertificate": (".reporting.certificate", "FactorEvaluationCertificate", True),
-    "BatchEvaluationReport": (".reporting.certificate", "BatchEvaluationReport", True),
-    "BatchState": (".statistics.eval_directory", "BatchState", True),
-    "EvalDirectory": (".statistics.eval_directory", "EvalDirectory", True),
-    "create_tear_sheet": (".reporting.reporting", "create_tear_sheet", True),
-    "create_summary_table": (".reporting.reporting", "create_summary_table", True),
-    # ── 内部 fast-path（废弃） ──
-    "fast_ic_eval": (".statistics.fast_batch_evaluator", "fast_ic_eval", True),
-    "load_raw_data": (".statistics.fast_batch_evaluator", "load_raw_data", True),
-    "run_factor_pool": (".statistics.fast_batch_evaluator", "run_factor_pool", True),
     # ── 重型/可选依赖（不直接导入以避免引入重型依赖到模块加载路径） ──
     "TraceResult": (".statistics.trace", "TraceResult", False),
     "trace_snapshot": (".statistics.trace", "trace_snapshot", False),
+    # fast_batch_evaluator — 批量 IC 预筛快路径（路由到 UnifiedEvaluator）
+    "fast_ic_eval": (".statistics.fast_batch_evaluator", "fast_ic_eval", False),
+    "run_factor_pool": (".statistics.fast_batch_evaluator", "run_factor_pool", False),
     "CandidatePackage": (".reporting.package_protocol", "CandidatePackage", False),
     "CandidatePackageManifest": (".reporting.package_protocol", "CandidatePackageManifest", False),
     "CertificatePackage": (".reporting.package_protocol", "CertificatePackage", False),
     "PackageIO": (".reporting.package_protocol", "PackageIO", False),
-    # ── 旧式别名（未直接导入但仍有消费者） ──
     "compute_factor_correlation": (".statistics.factor_correlation", "compute_factor_correlation", False),
     "compute_factor_orthogonality": (".statistics.factor_correlation", "compute_factor_orthogonality", False),
 }
@@ -150,17 +141,9 @@ _LAZY: dict[str, tuple[str, str, bool]] = {
 
 def __getattr__(name: str):
     import importlib
-    import warnings as _w  # inline: only needed when lazy-loading deprecated names
 
     if name in _LAZY:
-        mod_path, attr_name, is_deprecated = _LAZY[name]
-        if is_deprecated:
-            _w.warn(
-                f"{name} is deprecated — use the equivalent from "
-                "analysis_v2.evaluation.reporting / statistics instead. "
-                "This will be removed in v2.0.",
-                DeprecationWarning, stacklevel=2,
-            )
+        mod_path, attr_name, _ = _LAZY[name]
         mod = importlib.import_module(mod_path, __package__)
         return getattr(mod, attr_name)
 

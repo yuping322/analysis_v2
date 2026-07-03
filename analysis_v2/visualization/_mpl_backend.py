@@ -427,10 +427,10 @@ def plot_holdings_count(
         if len(holdings) > 0:
             ax.plot(dates, holdings, label=label, color=color, linewidth=1.2, alpha=0.7)
 
-    ax.set_title(title, fontsize=14)
-    ax.set_xlabel("Date")
-    ax.set_ylabel("# Stocks Held")
-    ax.legend(loc="upper left", fontsize=9)
+    ax.set_title(title, fontsize=15)
+    ax.set_xlabel("Date", fontsize=12)
+    ax.set_ylabel("# Stocks Held", fontsize=12)
+    ax.legend(loc="upper left", fontsize=11)
     ax.grid(True, alpha=0.3)
     fig.tight_layout()
     return fig
@@ -456,10 +456,10 @@ def plot_monthly_distribution(
             edgecolor="black",
         )
 
-    ax.set_title(title, fontsize=14)
-    ax.set_xlabel("Monthly Return (%)")
-    ax.set_ylabel("Frequency")
-    ax.legend(loc="upper right", fontsize=9)
+    ax.set_title(title, fontsize=15)
+    ax.set_xlabel("Monthly Return (%)", fontsize=12)
+    ax.set_ylabel("Frequency", fontsize=12)
+    ax.legend(loc="upper right", fontsize=11)
     ax.grid(True, alpha=0.3, axis="y")
     fig.tight_layout()
     return fig
@@ -470,7 +470,11 @@ def plot_metrics_comparison_bar(
     title: str = "Metrics Comparison",
     figsize: tuple = (16, 10),
 ) -> plt.Figure:
-    """Bar chart grid comparing key metrics across strategies."""
+    """Bar chart grid comparing key metrics across strategies.
+
+    figsize is dynamically adjusted based on number of strategies
+    for better readability.
+    """
     metric_names = [
         ("annual_return", "Annual Return", lambda x: f"{x:.1%}"),
         ("sharpe", "Sharpe Ratio", lambda x: f"{x:.2f}"),
@@ -483,25 +487,27 @@ def plot_metrics_comparison_bar(
     n_metrics = len(metric_names)
     n_cols = 3
     n_rows = (n_metrics + n_cols - 1) // n_cols
+    labels = list(metrics.keys())
+    n_strategies = len(labels)
+    figsize = (figsize[0], max(figsize[1], n_rows * 5))
     fig, axes = plt.subplots(n_rows, n_cols, figsize=figsize)
     axes = axes.flatten()
 
-    labels = list(metrics.keys())
-    colors = plt.cm.tab10(np.linspace(0, 1, len(labels)))
+    colors = plt.cm.tab10(np.linspace(0, 1, n_strategies))
 
     for idx, (key, name, fmt) in enumerate(metric_names):
         ax = axes[idx]
         values = [metrics[label].get(key, 0) for label in labels]
         bars = ax.bar(
-            range(len(labels)),
+            range(n_strategies),
             values,
-            color=colors[: len(labels)],
+            color=colors[:n_strategies],
             alpha=0.7,
             edgecolor="black",
         )
-        ax.set_title(name, fontsize=12)
-        ax.set_xticks(range(len(labels)))
-        ax.set_xticklabels(labels, rotation=45, ha="right", fontsize=8)
+        ax.set_title(name, fontsize=14)
+        ax.set_xticks(range(n_strategies))
+        ax.set_xticklabels(labels, rotation=30, ha="right", fontsize=11)
         ax.grid(True, alpha=0.3, axis="y")
 
         for bar, val in zip(bars, values):
@@ -511,13 +517,13 @@ def plot_metrics_comparison_bar(
                 fmt(val),
                 ha="center",
                 va="bottom",
-                fontsize=8,
+                fontsize=11,
             )
 
     for idx in range(n_metrics, len(axes)):
         axes[idx].set_visible(False)
 
-    fig.suptitle(title, fontsize=14, y=1.01)
+    fig.suptitle(title, fontsize=16, y=1.02)
     fig.tight_layout()
     return fig
 

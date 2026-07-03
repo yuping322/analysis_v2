@@ -10,16 +10,16 @@ if TYPE_CHECKING:
     from analysis_v2.ml.platform.protocols.context import Context
 
 from analysis_v2.ml.platform.protocols.component import ComponentBase, ComponentMeta
-from analysis_v2.ml.v3.ml.model_inference import (
+from analysis_v2.ml.platform.ml.v3_ml.model_inference import (
     score_cross_section as _score_cross_section,
 )
-from analysis_v2.ml.v3.ml.model_training import (
+from analysis_v2.ml.platform.ml.v3_ml.model_training import (
     TrainingConfig,
 )
-from analysis_v2.ml.v3.ml.model_training import (
+from analysis_v2.ml.platform.ml.v3_ml.model_training import (
     load_model as _load_model,
 )
-from analysis_v2.ml.v3.ml.model_training import (
+from analysis_v2.ml.platform.ml.v3_ml.model_training import (
     train_model as _train_model,
 )
 

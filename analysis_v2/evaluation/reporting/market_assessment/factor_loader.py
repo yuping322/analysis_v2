@@ -21,6 +21,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+# ── Factor fallback from market_data ──
+from typing import Any
+import hashlib
+
 logger = logging.getLogger(__name__)
 
 # ── 维度→因子映射表（基准定义，使用实际缓存的列名）──
@@ -392,9 +396,8 @@ def _load_factor_panels(
         time.time() - t0,
     )
 
-    # ── 数据质量过滤 ──
-    # 1. 检测并移除平板日期（连续 N 天因子值完全相同）
-    flat = _detect_flat_dates_raw(raw)
+    # 1. 检测并移除平板日期（V2: 逐个parquet源独立检测内容哈希）
+    flat = _detect_flat_dates_raw_v2(all_dirs)
     if flat:
         logger.warning("Removing %d flat dates: %s .. %s",
                        len(flat), flat[0], flat[-1])
@@ -414,6 +417,37 @@ def _load_factor_panels(
         for key in list(panels.keys()):
             panels[key] = panels[key][~panels[key].index.isin(pd.to_datetime(clone_dates))]
         logger.info("After clone removal: %d dates remaining", len(panels[next(iter(panels))]) if panels else 0)
+
+    # 4. 填补缺失因子的日期 — 从 market_data OHLCV 计算基本因子
+    gap_dates = _check_market_data_gaps(all_dirs, cache_dir)
+    # Filter gaps to analysis date range only
+    if gap_dates:
+        gap_dates = {
+            ds: files for ds, files in gap_dates.items()
+            if s_dt <= pd.to_datetime(ds) <= e_dt
+        }
+    if gap_dates:
+        missing_dates = sorted(gap_dates.keys())
+        logger.warning(
+            "Factor cache gaps: %d dates with market_data but no factor cache: %s .. %s",
+            len(missing_dates), missing_dates[0], missing_dates[-1],
+        )
+        fallback_panels = _compute_missing_factor_panels(missing_dates, cache_dir)
+        if fallback_panels:
+            n_merged = 0
+            for fname, fb_panel in fallback_panels.items():
+                if fb_panel.empty:
+                    continue
+                if fname in panels:
+                    existing = panels[fname]
+                    merged = pd.concat([existing, fb_panel])
+                    merged = merged[~merged.index.duplicated(keep="last")]
+                    merged = merged.sort_index()
+                    panels[fname] = merged
+                else:
+                    panels[fname] = fb_panel
+                n_merged += 1
+            logger.info("Fallback integrated: %d factor panels for %d dates from OHLCV", n_merged, len(missing_dates))
     # ── Data quality tracking ──
     _DATA_QUALITY_CACHE.clear()
     # Define before use
@@ -439,82 +473,134 @@ def _load_factor_panels(
 
 
 
-def _detect_flat_dates_raw(
-    raw: pd.DataFrame,
+def _check_market_data_gaps(factor_dirs: list[Path], cache_dir: str = "data_cache") -> dict[str, list[str]]:
+    """
+    Find dates where market_data exists but factor cache is missing.
+    Returns {date_str: [parquet_file_paths]}
+    """
+    gaps: dict[str, list[str]] = {}
+    factor_dates = {d.name for d in factor_dirs}
+    base = Path(cache_dir) / "market_data" / "daily" / "stock_daily"
+    if not base.exists():
+        return gaps
+    for pdir in sorted(base.iterdir()):
+        if not pdir.is_dir():
+            continue
+        try:
+            ds = pdir.name.replace("date=", "")
+            pd.to_datetime(ds)
+        except Exception:
+            continue
+        if ds not in factor_dates:
+            parquets = list(pdir.glob("*.parquet"))
+            if parquets:
+                gaps[ds] = [str(p) for p in parquets]
+    return gaps
+
+
+def _detect_flat_dates_raw_v2(
+    all_date_dirs: list[Path],
     n_consecutive: int = 3,
-    threshold: float = 0.99,
-    sample_cols: int = 200,
 ) -> list[str]:
     """
-    检测原始数据中的平板日期（重复因子值）。
+    V2: Check each factor parquet source file individually for flat sequences.
 
-    增强版本 — 两种检测方法：
-      1. 序列检测：连续 n 天 >threshold% 的因子截面均值与前一天完全一致
-      2. 成对克隆检测：某一天的因子均值向量与更早的某天 >threshold% 一致
+    For each source (financial, risk_factors, sentiment, volume, technical):
+      1. Compute hash of daily cross-sectional means for ALL numeric columns
+      2. Check if consecutive dates have identical hashes
+      3. Flag block if >= n_consecutive identical dates
 
-    典型场景: data pipeline 中因子计算未运行，同一组因子重复写入了多个日期
-    （如 2026-05-22 到 05-29 共 6 天存在克隆数据）。
+    Also flags dates where a source has < 100 rows (corruption).
+
+    A date is only removed when >=2 dimension-relevant sources (financial,
+    sentiment, volume) are simultaneously flat — prevents flagging dates where
+    only the risk or technical source is briefly flat (rare but possible).
+
+    Solves the original issue: old detection mixed volatile columns (risk,
+    technical) with flat ones (financial, sentiment, volume), so the fraction
+    of identical columns never reached threshold.
     """
-    cols = [c for c in raw.columns if c not in ("date", "symbol")]
-    if len(cols) < 5:
-        return []
+    parquet_sources = [
+        "factors_financial.parquet",
+        "factors_risk_factors.parquet",
+        "factors_sentiment.parquet",
+        "factors_volume.parquet",
+        "factors_technical.parquet",
+    ]
 
-    # Sample columns for efficiency
-    sampled = cols[:min(sample_cols, len(cols))]
+    source_flat_dates: dict[str, set[str]] = {s: set() for s in parquet_sources}
+    source_has_data: dict[str, dict[str, str]] = {s: {} for s in parquet_sources}
+    source_row_counts: dict[str, dict[str, int]] = {s: {} for s in parquet_sources}
 
-    # Daily cross-sectional mean for each sampled column
-    daily_means = raw.groupby("date")[sampled].mean(numeric_only=True)
+    # Step 1: Compute hash of cross-sectional means per source per date
+    for d in all_date_dirs:
+        ds = d.name
+        for src in parquet_sources:
+            fp = d / src
+            if not fp.exists():
+                continue
+            try:
+                df = pd.read_parquet(fp)
+                num_cols = [c for c in df.columns
+                            if df[c].dtype in ('float64', 'float32', 'int64', 'int32')
+                            and c not in ('symbol', 'date', '__fragment_index',
+                                         '__batch_index', '__last_in_fragment', '__filename')]
+                if not num_cols:
+                    continue
+                means_tuple = tuple(round(float(df[c].dropna().mean()), 8) for c in num_cols)
+                h = hashlib.md5(str(means_tuple).encode()).hexdigest()
+                source_has_data[src][ds] = h
+                source_row_counts[src][ds] = len(df)
+            except Exception:
+                continue
 
-    # ── Method 1: Sequential streak detection ──
-    diff_seq = daily_means.diff().abs()
-    same_frac_seq = (diff_seq < 1e-10).mean(axis=1)
+    # Step 2: Find flat blocks per source (groups of consecutive identical hashes)
+    for src in parquet_sources:
+        daily = source_has_data[src]
+        row_cnt = source_row_counts[src]
+        sorted_dates = sorted(daily.keys())
+        # Group consecutive dates with identical hash → flat block
+        # Flag the entire block if size >= n_consecutive (the first date IS flat too)
+        groups: list[list[str]] = []
+        cur_group: list[str] = []
+        prev_h = None
+        for ds in sorted_dates:
+            curr_h = daily[ds]
+            # Also flag corrupted: < 100 rows
+            if row_cnt.get(ds, 0) < 100:
+                source_flat_dates[src].add(ds)
+            if prev_h is not None and curr_h == prev_h:
+                cur_group.append(ds)
+            else:
+                if cur_group:
+                    groups.append(cur_group)
+                cur_group = [ds]
+            prev_h = curr_h
+        if cur_group:
+            groups.append(cur_group)
+        # Flag entire group if size >= n_consecutive
+        for g in groups:
+            if len(g) >= n_consecutive:
+                source_flat_dates[src].update(g)
 
-    # ── Method 2: Pairwise exact-match (clone) detection ──
-    is_clone = pd.Series(False, index=daily_means.index)
-    dates_list = list(daily_means.index)
-    for i in range(1, len(dates_list)):
-        dt_i = dates_list[i]
-        for j in range(0, i):
-            dt_j = dates_list[j]
-            same_cols = (abs(daily_means.loc[dt_i] - daily_means.loc[dt_j]) < 1e-10).sum()
-            pct = same_cols / len(sampled)
-            if pct > threshold:
-                is_clone.loc[dt_i] = True
-                break
+    # Step 4: Combine — flag if >= 2 dimension-relevant sources flat
+    dimension_sources = {'factors_financial.parquet', 'factors_sentiment.parquet', 'factors_volume.parquet'}
+    all_flagged = set()
+    for d in all_date_dirs:
+        ds = d.name
+        n_dim = sum(1 for s in dimension_sources if ds in source_flat_dates.get(s, set()))
+        n_all = sum(1 for s in parquet_sources if ds in source_flat_dates.get(s, set()))
+        if n_dim >= 2 or n_all >= 3:
+            all_flagged.add(ds)
 
-    # Combine both methods
-    flagged = (same_frac_seq > threshold) | is_clone
-
-    # Sequential streak detection (require n_consecutive+)
-    result: list[str] = []
-    is_suspect = flagged.astype(int)
-    in_streak = False
-    streak_dates: list[str] = []
-
-    for dt, flag in is_suspect.items():
-        if flag:
-            streak_dates.append(str(dt.date()))
-            in_streak = True
-        else:
-            if in_streak and len(streak_dates) >= n_consecutive:
-                result.extend(streak_dates)
-            streak_dates = []
-            in_streak = False
-
-    if in_streak and len(streak_dates) >= n_consecutive:
-        result.extend(streak_dates)
-
-    # Always include pairwise clone dates (even if < n_consecutive)
-    for dt, is_cl in is_clone.items():
-        if is_cl and str(dt.date()) not in result:
-            result.append(str(dt.date()))
-
-    result = sorted(set(result))
-
+    result = sorted(all_flagged)
     if result:
-        logger.warning("Flat date detection: %d dates flagged: %s .. %s",
+        for src in parquet_sources:
+            flagged = [ds for ds in result if ds in source_flat_dates.get(src, set())]
+            if flagged:
+                logger.warning("  %s: %d flat dates (e.g. %s)", src, len(flagged), flagged[0])
+        logger.warning("V2 flat detection: %d dates flagged: %s .. %s",
                        len(result), result[0], result[-1])
-
     return result
 
 def _detect_zero_dates_v2(
@@ -717,6 +803,309 @@ def get_data_quality_report() -> dict:
 
 
 
+
+# ── Market Data Factor Fallback ──
+
+_FACTOR_FALLBACK_CACHE: dict[str, dict[str, pd.DataFrame]] = {}
+
+
+def _load_ohlcv_for_dates(
+    dates: list[str],
+    cache_dir: str = "data_cache",
+) -> pd.DataFrame:
+    """Load OHLCV data for specific dates and compute daily returns."""
+    base = Path(cache_dir) / "market_data" / "daily" / "stock_daily"
+    if not base.exists():
+        return pd.DataFrame()
+    
+    records = []
+    for ds in dates:
+        pdir = base / f"date={ds}"
+        if not pdir.exists():
+            continue
+        fp = list(pdir.glob("*.parquet"))
+        if not fp:
+            continue
+        try:
+            df = pd.read_parquet(fp[0], columns=["symbol", "open", "high", "low", "close", "volume", "amount", "change_pct"])
+            df["date"] = ds
+            df["symbol"] = df["symbol"].str.lower()
+            records.append(df)
+        except Exception:
+            continue
+    
+    if not records:
+        return pd.DataFrame()
+    
+    raw = pd.concat(records, ignore_index=True)
+    raw["date"] = pd.to_datetime(raw["date"])
+    return raw.set_index(["date", "symbol"])
+
+
+def _compute_factors_from_ohlcv(
+    ohlcv: pd.DataFrame,
+    window_vol: int = 20,
+    window_mom_1: int = 21,
+    window_mom_3: int = 63,
+) -> pd.DataFrame:
+    """
+    Compute basic factors from OHLCV for a single day of data.
+    
+    Requires at least `window_vol` days of lookback data to compute
+    volatility factors. Returns a DataFrame with symbols as index.
+    
+    Computed factors:
+      - volatility_20, volatility_60, downside_risk, var_95_20, max_drawdown_20
+      - price_1m, price_3m, plrc_6/12/24, bbic, bull_power
+      - body_ratio, upper/lower_shadow_ratio, close_open_ratio, high_low_ratio
+      - close_location_value
+      - cmf_20, mawvad, wvad, money_flow_20, volume_ratio_20
+      - ar, br, psy, force_index
+    """
+    if ohlcv.empty:
+        return pd.DataFrame()
+    
+    symbols = ohlcv.index.get_level_values("symbol").unique()
+    result = {}
+    
+    for sym in symbols:
+        try:
+            sdf = ohlcv.xs(sym, level="symbol").sort_index()
+        except (KeyError, ValueError):
+            continue
+        
+        if len(sdf) < 5:
+            continue
+        
+        # Provide last available price
+        close = sdf["close"].iloc[-1]
+        vol = sdf["volume"].iloc[-1] if "volume" in sdf.columns else 0
+        
+        # Daily returns from change_pct (already in %)
+        daily_ret = sdf["change_pct"].dropna().values
+        
+        # — Risk Factors —
+        vol20 = float(np.nanstd(daily_ret[-20:])) if len(daily_ret) >= 20 else np.nan
+        vol60 = float(np.nanstd(daily_ret[-60:])) if len(daily_ret) >= 60 else np.nan
+        
+        # downside_risk: semi-deviation
+        neg_rets = daily_ret[daily_ret < 0]
+        dr = float(np.nanstd(neg_rets[-20:])) if len(neg_rets) >= 5 and len(daily_ret) >= 20 else np.nan
+        
+        # VaR 95% over 20d
+        var95 = float(np.percentile(daily_ret[-20:], 5)) if len(daily_ret) >= 20 else np.nan
+        
+        # Max drawdown over 20d
+        if len(daily_ret) >= 20:
+            cum_ret = np.cumprod(1 + daily_ret[-20:] / 100)
+            running_max = np.maximum.accumulate(cum_ret)
+            dd = (cum_ret / running_max - 1)
+            mdd = float(np.min(dd))
+        else:
+            mdd = np.nan
+        
+        # — Price Momentum —
+        closes = sdf["close"].values
+        price_1m = float((closes[-1] / closes[max(0, len(closes)-22)] - 1) * 100) if len(closes) >= 22 else np.nan
+        price_3m = float((closes[-1] / closes[max(0, len(closes)-63)] - 1) * 100) if len(closes) >= 63 else np.nan
+        
+        # plrc: simple linear regression slope over windows
+        def _slope(vals, w):
+            if len(vals) < w:
+                return np.nan
+            x = np.arange(w)
+            y = vals[-w:]
+            return float(np.polyfit(x, y, 1)[0])
+        
+        plrc_6 = _slope(closes, min(125, len(closes)))  # ~6 months
+        plrc_12 = _slope(closes, min(250, len(closes)))  # ~12 months
+        plrc_24 = _slope(closes, min(500, len(closes)))  # ~24 months
+        
+        # bull_power = high - EMA(close, 13)
+        ema13 = float(np.mean(closes[-13:])) if len(closes) >= 13 else close
+        bp = float(sdf["high"].iloc[-1] - ema13) if "high" in sdf.columns else np.nan
+        
+        # — Candlestick / Technical —
+        o = sdf["open"].iloc[-1]
+        h = sdf["high"].iloc[-1]
+        l = sdf["low"].iloc[-1]
+        c = close
+        # NaN input → propagate NaN (avoid fallback defaults like 1.0, 0.0, 0.5)
+        if any(pd.isna(x) for x in (o, h, l, c)):
+            body_ratio_val = np.nan
+            usr = np.nan
+            lsr = np.nan
+            close_open = np.nan
+            high_low = np.nan
+            close_loc = np.nan
+        else:
+            body = abs(c - o)
+            total_range = h - l
+            body_ratio_val = float(body / total_range) if total_range > 0 else 1.0
+            usr = float((h - max(c, o)) / total_range) if total_range > 0 else 0.0
+            lsr = float((min(c, o) - l) / total_range) if total_range > 0 else 0.0
+            close_open = float(c / o - 1) * 100 if o > 0 else 0.0
+            high_low = float(h / l - 1) * 100 if l > 0 else 0.0
+            close_loc = float((c - l) / (h - l)) if (h - l) > 0 else 0.5
+        
+        # — Volume factors —
+        volumes = sdf["volume"].values if "volume" in sdf.columns else np.array([0])
+        amounts = sdf["amount"].values if "amount" in sdf.columns else np.array([0])
+        
+        # cmf_20
+        if len(sdf) >= 20 and "high" in sdf.columns:
+            if any(pd.isna(x) for x in (c, h, l, vol)):
+                cmf = np.nan
+            else:
+                mf_multiplier = ((c - l) - (h - c)) / (h - l) if (h - l) > 0 else 0
+                mf_volume = mf_multiplier * vol
+                vol_20 = np.mean(volumes[-20:]) if len(volumes) >= 20 else vol
+                cmf = float(mf_volume / vol_20) if vol_20 > 0 else 0
+        else:
+            cmf = np.nan
+        
+        # volume_ratio_20
+        vol_ratio = float(vol / np.mean(volumes[-20:])) if len(volumes) >= 20 and np.mean(volumes[-20:]) > 0 else np.nan
+        
+        # force_index = (close - prev_close) * volume
+        fi = float((c - sdf["close"].iloc[-2]) * vol) if len(sdf) >= 2 else np.nan
+        
+        # — Sentiment (simplified) —
+        psy_val = float(np.mean(daily_ret[-12:] > 0) * 100) if len(daily_ret) >= 12 else np.nan
+        
+        # AR = (sum(high - open) / sum(open - low)) * 100 over N days
+        if len(sdf) >= 26 and "high" in sdf.columns and "open" in sdf.columns and "low" in sdf.columns:
+            ar_val = float(np.sum(sdf["high"].values[-26:] - sdf["open"].values[-26:]) / 
+                          max(np.sum(sdf["open"].values[-26:] - sdf["low"].values[-26:]), 1) * 100)
+        else:
+            ar_val = np.nan
+        
+        # BR = (sum(high - prev_close) / sum(prev_close - low)) * 100
+        if len(sdf) >= 26 and "high" in sdf.columns and "low" in sdf.columns:
+            prev_close = np.roll(sdf["close"].values, 1)
+            prev_close[0] = prev_close[1]  # handle first element
+            br_val = float(np.sum(sdf["high"].values[-26:] - prev_close[-26:]) /
+                          max(np.sum(prev_close[-26:] - sdf["low"].values[-26:]), 1) * 100)
+        else:
+            br_val = np.nan
+        
+        result[sym] = {
+            "volatility_20": vol20,
+            "volatility_60": vol60,
+            "downside_risk": dr,
+            "var_95_20": var95,
+            "max_drawdown_20": mdd,
+            "price_1m": price_1m,
+            "price_3m": price_3m,
+            "plrc_6": plrc_6,
+            "plrc_12": plrc_12,
+            "plrc_24": plrc_24,
+            "bull_power": bp,
+            "body_ratio": body_ratio_val,
+            "upper_shadow_ratio": usr,
+            "lower_shadow_ratio": lsr,
+            "close_open_ratio": close_open,
+            "high_low_ratio": high_low,
+            "close_location_value": close_loc,
+            "cmf_20": cmf,
+            "money_flow_20": float(np.mean(amounts[-20:])) if len(amounts) >= 20 else np.nan,
+            "force_index": fi,
+            "volume_ratio_20": vol_ratio,
+            "psy": psy_val,
+            "ar": ar_val,
+            "br": br_val,
+        }
+    
+    return pd.DataFrame.from_dict(result, orient="index")
+
+
+def _compute_missing_factor_panels(
+    missing_dates: list[str],
+    cache_dir: str = "data_cache",
+    ohlcv_lookback_days: int = 130,
+) -> dict[str, pd.DataFrame]:
+    """
+    For dates where factor cache is missing but market_data exists:
+    load OHLCV, compute basic factors, return factor panels.
+    
+    Returns {factor_name: DataFrame(date × symbol)} merged with existing panels.
+    """
+    if not missing_dates:
+        return {}
+    
+    # Load OHLCV for missing dates + lookback
+    earliest = pd.to_datetime(min(missing_dates)) - pd.Timedelta(days=ohlcv_lookback_days)
+    base = Path(cache_dir) / "market_data" / "daily" / "stock_daily"
+    
+    # Collect all needed dates
+    all_date_strs = set(missing_dates)
+    current = earliest
+    while current <= pd.to_datetime(max(missing_dates)):
+        all_date_strs.add(current.strftime("%Y-%m-%d"))
+        current += pd.Timedelta(days=1)
+    
+    # Load OHLCV for all needed dates
+    all_ohlcv_records = []
+    for ds in sorted(all_date_strs):
+        pdir = base / f"date={ds}"
+        if not pdir.exists():
+            continue
+        fp = list(pdir.glob("*.parquet"))
+        if not fp:
+            continue
+        try:
+            df = pd.read_parquet(fp[0], columns=["symbol", "open", "high", "low", "close", "volume", "amount", "change_pct"])
+            df["date"] = ds
+            df["symbol"] = df["symbol"].str.lower()
+            all_ohlcv_records.append(df)
+        except Exception:
+            continue
+    
+    if not all_ohlcv_records:
+        logger.warning("No OHLCV data found for missing factor dates: %s", missing_dates)
+        return {}
+    
+    ohlcv_raw = pd.concat(all_ohlcv_records, ignore_index=True)
+    ohlcv_raw["date"] = pd.to_datetime(ohlcv_raw["date"])
+    
+    # Compute factors for each missing date using all available history up to that date
+    panels: dict[str, pd.DataFrame] = {}
+    
+    for ds in sorted(missing_dates):
+        dt = pd.to_datetime(ds)
+        # Lookback history
+        hist = ohlcv_raw[ohlcv_raw["date"] <= dt].copy()
+        if hist.empty:
+            continue
+        
+        hist = hist.set_index(["date", "symbol"])
+        factor_df = _compute_factors_from_ohlcv(hist)
+        
+        if factor_df.empty:
+            continue
+        
+        # Convert to panel format
+        for col in factor_df.columns:
+            if col not in panels:
+                panels[col] = pd.DataFrame()
+            row = factor_df[col].dropna()
+            if len(row) > 0:
+                row_df = pd.DataFrame({dt: row}).T
+                row_df.index = [dt]
+                panels[col] = pd.concat([panels[col], row_df])
+    
+    n_panels = len(panels)
+    n_filled_dates = len(missing_dates)
+    if n_panels > 0:
+        logger.warning(
+            "Fallback: computed %d factor panels for %d dates from market_data OHLCV",
+            n_panels, n_filled_dates,
+        )
+    
+    return panels
+
+
+
 if __name__ == "__main__":
     import sys
     logging.basicConfig(
@@ -825,13 +1214,14 @@ def _compute_median_dates_count(panels: dict[str, pd.DataFrame]) -> int:
 
 def _find_clone_dates_in_panels(
     panels: dict[str, pd.DataFrame],
-    match_frac: float = 0.6,
+    match_frac: float = 0.95,
 ) -> list[str]:
     """
-    在已构建的因子面板中检测克隆日期（两个不同日期的因子截面均值完全一致）。
+    在已构建的因子面板中检测克隆日期。
 
-    对每对相邻日期，检查所有因子面板的截面均值。如果 >match_frac 比例的因子面板
-    在两个日期上的均值完全相同（abs diff < 1e-10），判定为克隆。
+    仅检查连续日期对（避免跨日期误报）。
+    如果 >match_frac (default 95%%) 的因子面板在连续两个日期的截面均值完全一致，
+    判定后一个日期为克隆。
 
     Returns:
         [date_str, ...] 应被移除的日期（较晚的克隆日期）
@@ -846,33 +1236,29 @@ def _find_clone_dates_in_panels(
         return []
 
     clone_dates: list[str] = []
-    n_panels = len(panels)
 
-    # Compare each pair of consecutive dates
-    for i in range(len(all_dates)):
+    # Only check consecutive dates
+    for i in range(len(all_dates) - 1):
         dt_curr = all_dates[i]
-        for j in range(i + 1, len(all_dates)):
-            dt_next = all_dates[j]
-            n_matched = 0
-            n_checked = 0
+        dt_next = all_dates[i + 1]
+        n_matched = 0
+        n_checked = 0
 
-            for fname, panel in panels.items():
-                if dt_curr not in panel.index or dt_next not in panel.index:
-                    continue
-                curr_mean = float(panel.loc[dt_curr].dropna().mean())
-                next_mean = float(panel.loc[dt_next].dropna().mean())
-                n_checked += 1
-                if abs(curr_mean - next_mean) < 1e-10:
-                    n_matched += 1
+        for fname, panel in panels.items():
+            if dt_curr not in panel.index or dt_next not in panel.index:
+                continue
+            curr_mean = float(panel.loc[dt_curr].dropna().mean())
+            next_mean = float(panel.loc[dt_next].dropna().mean())
+            n_checked += 1
+            if abs(curr_mean - next_mean) < 1e-10:
+                n_matched += 1
 
-            if n_checked >= 5 and (n_matched / max(n_checked, 1)) >= 0.95:
-                # dt_next is a clone of dt_curr
-                clone_dates.append(str(dt_next.date()))
-                break  # No need to check more dates for this dt_next
+        if n_checked >= 5 and (n_matched / max(n_checked, 1)) >= match_frac:
+            clone_dates.append(str(dt_next.date()))
 
     result = sorted(set(clone_dates))
     if result:
-        logger.warning("Panel-level clone detection: %d clone dates: %s",
+        logger.warning("Panel-level clone detection: %d clone dates (consecutive only): %s",
                        len(result), result)
     return result
 

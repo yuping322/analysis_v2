@@ -1,0 +1,45 @@
+{
+  "defense_profitability": {
+    "pearson_r": 0.603464,
+    "spearman_r": 0.82039,
+    "mean_abs_diff": 0.05340681,
+    "max_abs_diff": 0.8,
+    "same_values": 102517,
+    "total_comparable": 125388,
+    "match_pct": 81.76,
+    "n_stocks": 200,
+    "n_dates": 630
+  },
+  "liquidity_amihud": {
+    "pearson_r": -0.035197,
+    "spearman_r": -0.66522,
+    "mean_abs_diff": 0.0,
+    "max_abs_diff": 4.3e-07,
+    "same_values": 110323,
+    "total_comparable": 123431,
+    "match_pct": 89.38,
+    "n_stocks": 200,
+    "n_dates": 630
+  },
+  "yoy_eps_q": {
+    "pearson_r": -0.02321,
+    "spearman_r": 0.103099,
+    "mean_abs_diff": 1.4328053,
+    "max_abs_diff": 46.49949673,
+    "same_values": 37483,
+    "total_comparable": 91317,
+    "match_pct": 41.05,
+    "n_stocks": 200,
+    "n_dates": 644
+  },
+  "dim_quality": {
+    "pearson_r": 0.790268,
+    "spearman_r": 0.802554,
+    "mean_abs_diff": 0.51121243,
+    "same_values": 3322,
+    "total_comparable": 122678,
+    "match_pct": 2.71,
+    "n_stocks": 200,
+    "n_dates": 630
+  }
+}

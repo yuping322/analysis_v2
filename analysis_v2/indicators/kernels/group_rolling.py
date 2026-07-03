@@ -825,7 +825,11 @@ def _get_group_ids(group_labels) -> tuple[np.ndarray, int]:
 def _to_float64(v):
     if isinstance(v, pd.Series):
         v = v.values
-    return np.asarray(v, dtype=np.float64)
+    arr = np.asarray(v, dtype=np.float64)
+    # ravel 2D arrays to avoid Numba TypingError (setitem on 2D input)
+    if arr.ndim > 1:
+        arr = arr.ravel()
+    return arr
 
 
 if _NUMBA_AVAILABLE:

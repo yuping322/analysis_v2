@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from analysis_v2.ml.platform.protocols.context import Context
 
 from analysis_v2.ml.platform.protocols.component import ComponentBase, ComponentMeta
-from analysis_v2.ml.v3.ml.label_builder import build_labels as _build_labels
+from analysis_v2.ml.platform.ml.v3_ml.label_builder import build_labels as _build_labels
 
 
 class LabelBuilder(ComponentBase):

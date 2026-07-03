@@ -334,6 +334,7 @@ def plot_factor_radar_multi(
 def plot_metrics_comparison(
     metrics: dict[str, dict],
     engine: str = "plotly",
+    figsize: tuple = (16, 10),
 ) -> go.Figure | object:
     """Grid of bar charts comparing key metrics across strategies.
 
@@ -407,7 +408,7 @@ def plot_metrics_comparison(
 
     n_cols = 3
     n_rows = (n_metrics + n_cols - 1) // n_cols
-    fig, axes = plt.subplots(n_rows, n_cols, figsize=(16, 10))
+    fig, axes = plt.subplots(n_rows, n_cols, figsize=figsize)
     axes = axes.flatten()
 
     mpl_colors = plt.cm.tab10(np.linspace(0, 1, len(labels)))
@@ -528,6 +529,7 @@ def plot_holdings_count(
     holdings_dict: dict[str, list],
     dates_dict: dict[str, list],
     engine: str = "plotly",
+    figsize: tuple = (12, 5),
 ) -> go.Figure | object:
     """Line chart of holdings count over time for each strategy.
 
@@ -582,7 +584,7 @@ def plot_holdings_count(
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    fig, ax = plt.subplots(figsize=(12, 5))
+    fig, ax = plt.subplots(figsize=figsize)
     mpl_colors = plt.cm.tab10(np.linspace(0, 1, len(holdings_dict)))
 
     for idx, (label, holdings) in enumerate(holdings_dict.items()):
@@ -602,6 +604,7 @@ def plot_holdings_count(
 def plot_monthly_distribution(
     daily_rets_dict: dict[str, pd.Series],
     engine: str = "plotly",
+    figsize: tuple = (10, 6),
 ) -> go.Figure | object:
     """Overlapping histograms of monthly returns for multiple strategies.
 
@@ -656,7 +659,7 @@ def plot_monthly_distribution(
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    fig, ax = plt.subplots(figsize=(10, 6))
+    fig, ax = plt.subplots(figsize=figsize)
     mpl_colors = plt.cm.tab10(np.linspace(0, 1, len(daily_rets_dict)))
 
     for idx, (label, daily) in enumerate(daily_rets_dict.items()):

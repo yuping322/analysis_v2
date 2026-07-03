@@ -124,33 +124,53 @@ def align_panels(
     if isinstance(returns_panel, dict):
         if periods is None:
             periods = sorted(returns_panel.keys())
+        if not periods:
+            return None, None
+
+        # Step 1: Find common dates and symbols across ALL periods
+        common_dates: pd.Index = factor_panel.index
+        common_cols: pd.Index = factor_panel.columns
+        for p in periods:
+            rp = returns_panel[p]
+            fp_i, rp_i = align_datetime_index(factor_panel.index, rp.index)
+            cd = fp_i.intersection(rp_i)
+            cs = factor_panel.columns.intersection(rp.columns).unique()
+            common_dates = common_dates.intersection(cd)
+            common_cols = common_cols.intersection(cs)
+
+        if len(common_cols) < 1 or len(common_dates) < min_dates:
+            return None, None
+
+        # Step 2: Build aligned panels from common dates/symbols
         aligned_returns = {}
         for p in periods:
             rp = returns_panel[p]
-            fp_index, rp_index = align_datetime_index(factor_panel.index, rp.index)
-            cd = fp_index.intersection(rp_index)
-            cs = factor_panel.columns.intersection(rp.columns).unique()
-            fp = factor_panel.loc[cd, cs].copy()
-            rp_aligned = rp.loc[cd, cs].copy()
-            valid_dates = (fp.notna().sum(axis=1) >= min_stocks) & (
+            fp_aligned = factor_panel.loc[common_dates, common_cols].copy()
+            rp_aligned = rp.loc[common_dates, common_cols].copy()
+            valid = (fp_aligned.notna().sum(axis=1) >= min_stocks) & (
                 rp_aligned.notna().sum(axis=1) >= min_stocks
             )
-            fp = fp.loc[valid_dates]
-            rp_aligned = rp_aligned.loc[valid_dates]
+            fp_aligned = fp_aligned.loc[valid]
+            rp_aligned = rp_aligned.loc[valid]
             aligned_returns[p] = rp_aligned
-        if not aligned_returns or not periods:
+
+        if not aligned_returns:
             return None, None
-        first_rp = aligned_returns[periods[0]]
-        if first_rp.empty or first_rp.columns.empty:
-            return pd.DataFrame(columns=factor_panel.columns), aligned_returns
-        fp_index, first_rp_index = align_datetime_index(fp.index, first_rp.index)
-        cd = fp_index.intersection(first_rp_index)
-        if len(cd) < min_dates:
-            return pd.DataFrame(columns=factor_panel.columns, index=cd), aligned_returns
-        aligned_factor = fp.loc[cd, first_rp.columns].copy()
-        if aligned_factor.notna().sum(axis=1).ge(min_stocks).sum() < min_dates:
+
+        # Factor uses intersection of all periods' valid dates
+        first_period = periods[0]
+        valid_dates = aligned_returns[first_period].index
+        for p in periods[1:]:
+            valid_dates = valid_dates.intersection(aligned_returns[p].index)
+
+        if len(valid_dates) < min_dates:
             return None, None
-        return aligned_factor, aligned_returns
+
+        factor_aligned = factor_panel.loc[valid_dates, common_cols].copy()
+        for p in periods:
+            aligned_returns[p] = aligned_returns[p].loc[valid_dates]
+
+        return factor_aligned, aligned_returns
 
     fp_index, rp_index = align_datetime_index(factor_panel.index, returns_panel.index)
     cd = fp_index.intersection(rp_index)
@@ -164,6 +184,8 @@ def align_panels(
     )
     fp = fp.loc[valid_dates]
     rp = rp.loc[valid_dates]
+    if len(fp.columns) > 0 and len(fp) < min_dates:
+        return None, None
     return fp, rp
 
 
@@ -182,7 +204,7 @@ def panel_to_multiindex(
         pd.Series: MultiIndex (date, asset), name=factor_name
     """
     stacked = factor_panel.stack()
-    stacked.index.names = ["date", "asset"]
+    stacked.index.names = ["date", "symbol"]
     stacked.name = factor_name
     return stacked.dropna()
 
@@ -191,6 +213,9 @@ def multiindex_to_panel(
     factor_series: pd.Series,
 ) -> pd.DataFrame:
     """
-    将 MultiIndex Series (date, asset) 转换为 DataFrame(date x symbol)。
+    将 MultiIndex Series (date, symbol) 转换为 DataFrame(date x symbol)。
     """
-    return factor_series.unstack(level="asset")
+    if isinstance(factor_series.index, pd.MultiIndex):
+        return factor_series.unstack(level="symbol")
+    # 非 MultiIndex 输入返回空 DataFrame
+    return pd.DataFrame()

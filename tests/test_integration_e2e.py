@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 from analysis_v2.evaluation.statistics.batch_audit import run_batch_audit
-from analysis_v2.evaluation.reporting.certificate import FactorEvaluationCertificate
+from analysis_v2.cli_commands.evaluation import FactorEvaluationCertificate
 from analysis_v2.evaluation.statistics.eval_directory import EvalDirectory
 from analysis_v2.evaluation.statistics.neutralized_ic import compute_neutralized_ic
 from analysis_v2.evaluation.statistics.orthogonality import compute_orthogonality

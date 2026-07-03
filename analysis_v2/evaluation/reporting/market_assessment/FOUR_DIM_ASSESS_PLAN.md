@@ -429,3 +429,76 @@ data_cache/evaluation/market_analysis/<run_id>/
 - 空维度 (保留框架): Leverage, Efficiency, Liquidity, VolumePrice, Trend, Growth, Macro
 - 半空维度: CashFlow(1), VolatilityRisk(6), Pattern(3), Dividend(1), Flow(6)
 - 完整维度: Sector(31 行业)
+## 8. 数据质量修复记录 (2026-07-03)
+
+### 8.1 核心 Bug 修复
+
+#### Bug 1: `_detect_flat_dates_raw()` 调用不存在函数
+
+**问题**: `_load_factor_panels()` 调用 `_detect_flat_dates_raw(raw)`，但该函数在重构中被替换为了 `_detect_flat_dates_raw_v2()`。运行时直接 NameError。
+
+**修复**: 改为调用 `_detect_flat_dates_raw_v2(all_dirs)`，传入日期目录列表而非原始DataFrame。
+
+**鉴证**: 修复后成功移除 14 个平板日期（2026-05-06 ~ 2026-05-29），这些日期的因素缓存被批处理管道损坏。
+
+#### Bug 2: `_check_market_data_gaps()` 扫描全部市场数据
+
+**问题**: 该函数比较 factor_dirs 与 ALL market_data 分区（2013年起），导致数千个"假空缺"日期被检测到。
+
+**修复**: 在 gap-filling 代码中加入 s_dt / e_dt 日期范围过滤，只检测分析时间窗口内的空缺。
+
+**鉴证**: 过滤后实际空缺日为 8 个（2026-06-01~06-05, 06-18, 06-22, 07-02），而非数千个。
+
+#### Bug 3: OHLCV 回退计算未集成
+
+**问题**: `_compute_missing_factor_panels()`、`_load_ohlcv_for_dates()`、`_compute_factors_from_ohlcv()` 函数已编写但从未被调用。
+
+**修复**: 在 `_load_factor_panels()` 中集成 gap-filling 逻辑。
+
+**鉴证**: 成功计算了 8 个空缺日期的 24 个因子面板。
+
+### 8.2 当前限制
+
+#### OHLCV 回退无法计算的因素
+
+| 维度 | 不可回退的因素 | 原因 |
+|------|---------------|------|
+| Defense | pb_ratio, pe_ratio, ps_ratio, dividend_yield_ratio, close_max_div_min_1m | 需财务数据和估值 |
+| SMB | natural_log_of_market_cap, non_linear_size, cube_of_size | 需市值数据 |
+| Alpha | —（全部可从价格计算） | ✅ |
+| Theme | —（全部可从量价计算） | ✅ |
+
+### 8.3 市场评估结果（2026-05-01 → 2026-07-03）
+
+| 指标 | 修复前 | 修复后 |
+|------|-------|-------|
+| 有效交易日 | 19（含损坏数据） | 41 个交易日 |
+| 因子覆盖率 | 维度缺失 | Defense 10/10, Alpha 7/7, SMB 3/3, Theme 14/14 |
+| 高 NaN 因子 | 多个 | 仅 1/69（vr） |
+| 维度覆盖 | 部分可用 | 4/4 全部 100% |
+
+#### 核心维度收益
+
+| 维度 | 均值(%/d) | t值 | p值 | Nominal显著 |
+|------|:--------:|:---:|:---:|:----------:|
+| Defense | -0.02 | -0.21 | 0.833 | |
+| Alpha | +0.76 | +2.32 | 0.027 | ● |
+| SMB | -0.60 | -1.14 | 0.266 | |
+| Theme | +0.27 | +1.67 | 0.106 | |
+
+#### 近期趋势（最后 5 天 vs 前 5 天）
+
+| 维度 | 趋势 (%/d) | 方向 |
+|------|:---------:|:----:|
+| Defense | +0.21 | ↑ 转防御强势 |
+| Alpha | -2.16 | ↓ 动能衰竭 |
+| SMB | +2.37 | ↑ 小盘猛烈反转 |
+| Theme | +0.14 | → 中性 |
+
+### 8.4 下一步计划
+
+| # | 任务 | 优先级 | 说明 |
+|---|------|-------|------|
+| 1 | SMB 因子回退增强 | P2 | 从 market_data 估算市值 |
+| 2 | 8D 空维度填充 | P3 | CashFlow/Leverage/Efficiency/Liquidity 需要财务数据 |
+| 3 | 因子计算管道扩展 | P2 | 为 gap dates 自动触发批处理而非 OHLCV 回退 |

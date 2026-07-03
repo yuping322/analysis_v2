@@ -93,8 +93,6 @@ _ATTR_MAP: dict[str, tuple[str, bool]] = {
     "FactorMonitor": (".evaluation", False),
     "FactorScorer": (".evaluation", False),
     "FactorSelector": (".evaluation", False),
-    "create_tear_sheet": (".evaluation", False),
-    "create_summary_table": (".evaluation", False),
     "ic_half_life": (".evaluation", False),
     "quantize_factor": (".evaluation", False),
     "align_panels": (".evaluation", False),

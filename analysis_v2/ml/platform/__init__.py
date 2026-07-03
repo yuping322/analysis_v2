@@ -112,6 +112,11 @@ from analysis_v2.ml.platform.reporting import (
     generate_alpha_lab_report,
 )
 from analysis_v2.ml.platform.scenarios import ScenarioError, ScenarioLoader, loader
+from analysis_v2.ml.platform.bridge import PipelineBacktest
+
+#: Singleton backtest instance, usable as ``from analysis_v2.ml.platform import backtest``.
+backtest: PipelineBacktest = PipelineBacktest()
+
 
 __all__ = [
     "ALChampionRegistry",
@@ -142,6 +147,7 @@ __all__ = [
     "PeriodICStats",
     "PipelineBuildError",
     "PipelineBuilder",
+    "PipelineBacktest",
     "PipelineRunError",
     "PoolScore",
     "RegimeState",

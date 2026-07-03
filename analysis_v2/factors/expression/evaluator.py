@@ -492,12 +492,14 @@ def evaluate_panel_expression(
         true_val: pd.DataFrame,
         false_val: pd.DataFrame | float = 0.0,
     ) -> pd.DataFrame:
+        if isinstance(cond, pd.Series):
+            return true_val.where(cond.astype(bool), false_val)
         if isinstance(false_val, (int, float)):
             false_val = pd.DataFrame(false_val, index=cond.index, columns=cond.columns)
-        true_val = true_val.reindex(index=cond.index, columns=cond.columns)
-        false_val = false_val.reindex(index=cond.index, columns=cond.columns)
+        if isinstance(true_val, pd.DataFrame):
+            true_val = true_val.reindex(index=cond.index, columns=cond.columns)
+            false_val = false_val.reindex(index=cond.index, columns=cond.columns)
         return true_val.where(cond.astype(bool), false_val)
-
     def _panel_cross(
         x: pd.DataFrame, y: pd.DataFrame
     ) -> pd.DataFrame:
@@ -513,7 +515,7 @@ def evaluate_panel_expression(
         {
             "abs": np.abs,
             "log": lambda x: np.log(np.abs(x).clip(lower=1e-12)),
-            "sqrt": lambda x: np.sqrt(np.clip(x, lower=0)),
+            "sqrt": lambda x: np.sqrt(x.clip(lower=0)),
             "rank": lambda x: _sanitize_panel(x).rank(axis=0, pct=True),
             "zscore": _panel_zscore,
             "sma": lambda x, w: x.rolling(w, min_periods=_panel_roll_min(w)).mean(),
@@ -569,12 +571,12 @@ def evaluate_panel_expression(
             "vec_min": panel_vec_min,
             "vec_max": panel_vec_max,
             "group_vector_neut": panel_group_vector_neut,
-            "normalize": panel_normalize,
-            "pasteurize": panel_pasteurize,
-            "bucket": panel_bucket,
+            "normalize": lambda x: panel_normalize(panel),
+            "pasteurize": lambda x: panel_pasteurize(panel),
+            "bucket": lambda x, n: panel_bucket(panel, n),
             "days_from_last_change": lambda x: panel_apply_per_column(
                 days_from_last_change, x
-            ),
+            ) if isinstance(x, pd.DataFrame) else days_from_last_change(x),
             "last_diff_value": lambda x, w: panel_apply_per_column(
                 last_diff_value, x, w
             ),
@@ -615,6 +617,15 @@ def evaluate_panel_expression(
             # Binary helpers
             "max": lambda x, y: np.maximum(x, y),
             "min": lambda x, y: np.minimum(x, y),
+            # Uppercase aliases for compatibility with MyLanguage syntax
+            "SMA": lambda x, w: x.rolling(w, min_periods=_panel_roll_min(w)).mean(),
+            "EMA": lambda x, w: x.ewm(span=w, min_periods=_panel_roll_min(w)).mean(),
+            "SUM": lambda x, w: x.rolling(w, min_periods=_panel_roll_min(w)).sum(),
+            "STD": lambda x, w: x.rolling(w, min_periods=_panel_roll_min(w)).std(),
+            "HHV": lambda x, w: x.rolling(w, min_periods=_panel_roll_min(w)).max(),
+            "LLV": lambda x, w: x.rolling(w, min_periods=_panel_roll_min(w)).min(),
+            "AVE": lambda x, w: x.rolling(w, min_periods=_panel_roll_min(w)).mean(),
+            "WHERE": _panel_where,
         }
     )
 
@@ -626,20 +637,20 @@ def evaluate_panel_expression(
         return result.unstack()
 
     safe_dict["group_mean"] = _panel_group_mean
-    def _panel_cs_std(x: pd.DataFrame) -> pd.DataFrame:
+    def _panel_cs_std(x: pd.DataFrame) -> pd.Series:
         """Cross-sectional std across stocks, broadcast same value on each date (C1)."""
-        cs = x.std(axis=1)
-        return pd.DataFrame({col: cs for col in x.columns}, index=x.index)
+        cs = panel.std(axis=1)
+        return pd.DataFrame({col: cs for col in panel.columns}, index=panel.index)
 
-    def _panel_cs_skew(x: pd.DataFrame) -> pd.DataFrame:
+    def _panel_cs_skew(x: pd.DataFrame) -> pd.Series:
         """Cross-sectional skewness across stocks, broadcast same value on each date (C2)."""
-        cs = x.skew(axis=1)
-        return pd.DataFrame({col: cs for col in x.columns}, index=x.index)
+        cs = panel.skew(axis=1)
+        return pd.DataFrame({col: cs for col in panel.columns}, index=panel.index)
 
-    def _panel_cs_quantile(x: pd.DataFrame, q: float) -> pd.DataFrame:
+    def _panel_cs_quantile(x: pd.DataFrame, q: float) -> pd.Series:
         """Cross-sectional q-quantile across stocks, broadcast same value on each date (C3)."""
-        cs = x.quantile(float(q), axis=1)
-        return pd.DataFrame({col: cs for col in x.columns}, index=x.index)
+        cs = panel.quantile(float(q), axis=1)
+        return pd.DataFrame({col: cs for col in panel.columns}, index=panel.index)
 
     safe_dict["cs_std"] = _panel_cs_std
     safe_dict["cs_skew"] = _panel_cs_skew

@@ -45,10 +45,17 @@ ALLOWED_SPEARMANR_FILES: frozenset[str] = frozenset({
     "ml/v2/evaluation/metrics.py",
     "ml/v2/tests/test_pbt_p1_pit_consistency.py",
     "ml/v3/rules/rule_diagnostics.py",
+    "ml/platform/evaluators/v2_metrics.py",  # factor-model rank correlation (not CS IC)
     "ml/v3/ml/model_training.py",
+    "ml/platform/ml/v3_ml/model_training.py",  # pooled spearmanr for model training (not CS IC)
+    "ml/platform/components/rules/rule_diagnostics.py",  # per-date IC for rule diagnostics (flat DF, not panel-based)
     "ml/v3/pipelines/train_composite_22.py",
     "ml/v3/tests/test_bug_conditions.py",
     "ml/v3/tests/test_ic_calculation_consistency.py",
+    # ── ml/platform/evaluators/ (batch vector correlation, delegates panel IC to core/ic_core) ──
+    "ml/platform/evaluators/v2_metrics.py",  # compute_rank_ic: pairwise Spearman, NOT cross-sectional IC
+    # ── ml/platform/components/optimization/ (parameter optimization, uses rank correlation, not CS IC) ──
+    "ml/platform/components/optimization/utils.py",
 })
 
 IC_CORE_SPEARMANR = pathlib.Path("analysis_v2/core/ic_core.py")
@@ -137,4 +144,41 @@ def test_no_new_spearmanr_ic():
         f"All cross-sectional IC must go through core/ic_core.cross_sectional_ic().\n\n"
         f"To allowlist a file, add it to ALLOWED_SPEARMANR_FILES with a comment\n"
         f"explaining why its spearmanr usage is structurally different from IC."
+    )
+
+
+SCORING_ROOT = pathlib.Path("analysis_v2/scoring")
+
+
+def _has_evaluation_internal_import(pyfile: pathlib.Path) -> bool:
+    """Check if scoring file imports from evaluation internal submodules."""
+    try:
+        tree = ast.parse(pyfile.read_text())
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            mod = node.module or ""
+            if mod.startswith("analysis_v2.evaluation."):
+                return True
+    return False
+
+
+def test_scoring_no_evaluation_internals():
+    """scoring/ must not import from evaluation internal submodules.
+
+    Only the public API (from analysis_v2.evaluation import X) is permitted.
+    Internal submodules like evaluation.statistics.*, evaluation.reporting.*
+    are off-limits.
+    """
+    violators: list[str] = []
+    for pyfile in sorted(SCORING_ROOT.rglob("*.py")):
+        if pyfile.name == "__init__.py":
+            continue
+        if _has_evaluation_internal_import(pyfile):
+            violators.append(pyfile.relative_to(SCORING_ROOT.parent).as_posix())
+    assert not violators, (
+        f"scoring/ imports from evaluation internal submodules:\n"
+        f"  {chr(10).join(chr(32) * 4 + v for v in violators)}\n\n"
+        f"Use the public API: from analysis_v2.evaluation import X"
     )
