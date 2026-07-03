@@ -34,6 +34,18 @@ def get_or_create_ctx(
 
     from ._panel_ctx import PanelContext, get_batch_ctx
 
+    # Guard: if no data_source, return empty context immediately
+    if data_source is None:
+        logger.warning("get_or_create_ctx: no data_source, returning empty context")
+        return PanelContext(
+            pd.DataFrame({
+                "date": pd.Series(dtype="datetime64[ns]"),
+                "symbol": pd.Series(dtype=str),
+            }),
+            count=0,
+            symbols=symbols,
+        )
+
     batch_ctx = get_batch_ctx()
     if batch_ctx is not None:
         return batch_ctx
@@ -122,6 +134,9 @@ def vec_to_wide(
         return pd.DataFrame()
 
     arr = np.asarray(result_vec, dtype=float)
+    if arr.size == 0:
+        return pd.DataFrame(columns=["date", "symbol", name]) if name else pd.DataFrame()
+
     dates_arr = pd.to_datetime(daily["date"].values)
     syms = daily["symbol"].to_numpy()
 

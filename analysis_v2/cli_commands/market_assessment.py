@@ -330,7 +330,7 @@ def run(args: argparse.Namespace) -> None:
 
 def register(subparsers) -> None:
     parser: argparse.ArgumentParser = subparsers.add_parser(
-        "market-assessment", help="市场评估：维度显著性 + 框架验证 + 因子审计 + 盲点验证"
+        "assess", help="市场评估：维度显著性 + 框架验证 + 因子审计 + 盲点验证"
     )
     parser.add_argument("--chart", action="store_true", help="生成可视化图表 (热力图/PCA/柱状图)")
     parser.add_argument("--no-summary", action="store_true", help="跳过详细日志 (仅输出摘要)")

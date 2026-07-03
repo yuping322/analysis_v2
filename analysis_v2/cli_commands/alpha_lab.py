@@ -310,12 +310,15 @@ def cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
-def register(subparsers: Any) -> None:
-    parser = subparsers.add_parser(
-        "alpha-lab",
-        help="非 ML A+ 因子挖掘与评估",
-        description="alpha_lab — 从 factors_all 数据挖掘并评估 A+ 级非 ML 因子",
-    )
+def register_into(sub: argparse.ArgumentParser | argparse._SubParsersAction) -> None:
+    if isinstance(sub, argparse.ArgumentParser):
+        parser = sub
+    else:
+        parser = sub.add_parser(
+            "alpha-lab",
+            help="非 ML A+ 因子挖掘与评估",
+            description="alpha_lab — 从 factors_all 数据挖掘并评估 A+ 级非 ML 因子",
+        )
     sub = parser.add_subparsers(dest="alpha_lab_cmd", required=True)
 
     # run
@@ -414,4 +417,4 @@ def register(subparsers: Any) -> None:
     rpt_p.set_defaults(handler=cmd_report)
 
 
-__all__ = ["register"]
+__all__ = ["register_into"]

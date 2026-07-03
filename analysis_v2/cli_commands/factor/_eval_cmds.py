@@ -812,7 +812,6 @@ def register(sub: argparse._SubParsersAction) -> None:
     pe.set_defaults(handler=_cmd_eval)
 
     register_eval_by_index(sub)
-    register_eval_cluster(sub)
 
 
 # ═══ eval-by-index ════════════════════════════════════════════

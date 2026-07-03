@@ -1,0 +1,25 @@
+{
+  "windows": [
+    5,
+    20
+  ],
+  "use_acceleration": false,
+  "vol_penalty": true,
+  "downside_penalty": false,
+  "trend_filter": false,
+  "market_timing": true,
+  "top_n": 2,
+  "rebalance_freq": "W-FRI",
+  "total_return": 1.3737145904667694,
+  "annualized_return": 0.15128955977844472,
+  "annualized_volatility": 0.2553132542324039,
+  "sharpe_ratio": 0.5925644566839856,
+  "sortino_ratio": 0.644422227753262,
+  "max_drawdown": -0.2573336677703107,
+  "calmar_ratio": 0.58791203300099,
+  "win_rate": 0.2561929595827901,
+  "monthly_win_rate": 0.40789473684210525,
+  "benchmark_annualized_return": 0.03449872009633159,
+  "excess_annualized_return": 0.12208419833153271,
+  "information_ratio": 0.5128077619173077
+}

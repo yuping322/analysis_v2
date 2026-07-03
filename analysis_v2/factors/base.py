@@ -730,7 +730,7 @@ class FactorRegistry:
     # PanelContext 跨调用缓存（避免重复加载/对齐财务/估值/分析师数据）
     _panel_ctx_cache: dict = {}
     _panel_ctx_cache_lock = threading.RLock()
-    _MAX_PANEL_CTX_CACHE_SIZE = 2
+    _MAX_PANEL_CTX_CACHE_SIZE = 4
 
     @classmethod
     def register(
@@ -1226,18 +1226,7 @@ class FactorRegistry:
         include_analyst: bool = False,
     ):
         """_build_shared_panel_ctx 的缓存版本。"""
-        cache_key = (
-            tuple(sorted(symbols)),
-            start_date,
-            end_date,
-            count,
-            include_financial,
-            include_valuation,
-            include_broadcast,
-            include_events,
-            include_industry,
-            include_analyst,
-        )
+        cache_key = tuple(sorted(symbols))
         with cls._panel_ctx_cache_lock:
             if cache_key in cls._panel_ctx_cache:
                 return cls._panel_ctx_cache[cache_key]

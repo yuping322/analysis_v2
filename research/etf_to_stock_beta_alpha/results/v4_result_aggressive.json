@@ -1,0 +1,25 @@
+{
+  "pool": "core",
+  "windows": [
+    20
+  ],
+  "vol_penalty": true,
+  "trend_filter": false,
+  "market_timing": false,
+  "top_n": 3,
+  "rebalance_freq": "ME",
+  "total_return": 1.9237034772140964,
+  "annualized_return": 0.19106201611381168,
+  "annualized_volatility": 0.2962841729001992,
+  "sharpe_ratio": 0.6448606898019129,
+  "sortino_ratio": 0.892251006323553,
+  "max_drawdown": -0.4464940830753356,
+  "calmar_ratio": 0.42791612107785615,
+  "win_rate": 0.5169491525423728,
+  "monthly_win_rate": 0.5526315789473685,
+  "benchmark_annualized_return": 0.03449872009633159,
+  "excess_annualized_return": 0.16789525679495693,
+  "information_ratio": 0.7718076364573169,
+  "vol_target": null,
+  "max_dd_cut": null
+}

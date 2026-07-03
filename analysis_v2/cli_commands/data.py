@@ -10,6 +10,7 @@ import logging
 import os
 import signal
 import time
+from datetime import date
 from pathlib import Path
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -1314,6 +1315,29 @@ def _cmd_auto_update(args: argparse.Namespace) -> int:
     return _cmd_auto_update_internal(args)
 
 
+# ── pool (moved from cli_commands/pool.py) ──────────────────────────
+
+def _cmd_pool(args: argparse.Namespace) -> int:
+    from analysis_v2.core.symbols import get_known_pools, get_stock_pool
+
+    pool = args.pool_name.upper()
+    if pool not in get_known_pools():
+        known = ", ".join(get_known_pools())
+        print(f"Unknown pool '{args.pool_name}'. Known pools: {known}")
+        return 1
+
+    date_str = args.date or date.today().isoformat()
+    symbols = get_stock_pool(pool, date=date_str)
+    from analysis_v2.core import cli_output
+    cli_output.header(f"Stock Pool: {pool}")
+    cli_output.summary({"pool": pool, "date": date_str, "symbols": len(symbols)})
+    print()
+    for i in range(0, len(symbols), 8):
+        print("  " + "  ".join(symbols[i:i+8]))
+    print(f"\n  Total: {len(symbols)} symbols")
+    return 0
+
+
 def register(subparsers: argparse._SubParsersAction) -> None:
     p = subparsers.add_parser(
         "data",
@@ -1792,3 +1816,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
     )
     pa.set_defaults(handler=_cmd_auto_update)
+
+    # ── pool (reparented from standalone pool domain) ──────────────
+    pp = sub.add_parser("pool", help="查看股票池：按名称列出成分股代码")
+    pp.add_argument("pool_name", type=str, help="股票池名称（如 HS300, ZZ500, SMALL 等）")
+    pp.add_argument("--date", type=str, default=None, help="日期 YYYY-MM-DD（默认今天）")
+    pp.set_defaults(handler=_cmd_pool)

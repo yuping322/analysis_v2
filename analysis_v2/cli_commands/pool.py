@@ -36,8 +36,12 @@ def _cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
-def register(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
-    p = subparsers.add_parser("pool", help="查看股票池：按名称列出成分股代码")
+def register_into(sub: argparse._SubParsersAction) -> None:
+    p = sub.add_parser("pool", help="查看股票池：按名称列出成分股代码")
     p.add_argument("pool", type=str, help="股票池名称（如 HS300, ZZ500, SMALL 等）")
     p.add_argument("--date", type=str, default=None, help="日期 YYYY-MM-DD（默认今天）")
     p.set_defaults(handler=_cmd_list)
+
+
+# Keep register() for backward compatibility with domain registration in __init__.py
+register = register_into

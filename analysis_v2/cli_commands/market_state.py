@@ -109,7 +109,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
-    p = subparsers.add_parser("market-state", help="市场状态报告：查看当前状态/运行验证")
+    p = subparsers.add_parser("state", help="市场状态报告：查看当前状态/运行验证")
     sub = p.add_subparsers(dest="action", required=True)
 
     p1 = sub.add_parser("report", help="输出当前市场状态报告")

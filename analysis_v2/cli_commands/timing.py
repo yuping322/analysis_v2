@@ -509,3 +509,10 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pr.add_argument("--background", action="store_true", help="作为后台任务提交（返回 task_id）")
     pr.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）")
     pr.set_defaults(handler=_cmd_replay)
+
+    # ── signal (reparented from standalone signal domain) ─────────
+    from . import signal as _signal_mod
+    _signal_mod.register(sub)
+
+
+

@@ -1843,3 +1843,30 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     prisk.add_argument("--avg-win", type=float)
     prisk.add_argument("--avg-loss", type=float)
     prisk.set_defaults(handler=_cmd_risk_size)
+
+    # ── report (moved from research) ──────────────────────────────
+    from .research import _cmd_report_markdown, _cmd_strategy_a
+
+    prm = sub.add_parser("report", help="生成回测 Markdown 报告")
+    prm.add_argument("--input", type=str, required=True)
+    prm.add_argument("--output", type=str, default="report.md")
+    section = prm.add_mutually_exclusive_group()
+    section.add_argument("--all", action="store_true", help="生成所有章节")
+    section.add_argument("--overview", action="store_true", help="生成概览章节")
+    section.add_argument("--benchmark", action="store_true", help="生成基准对比章节")
+    section.add_argument("--period", action="store_true", help="生成分阶段收益章节")
+    section.add_argument("--risk", action="store_true", help="生成风险指标章节")
+    prm.set_defaults(handler=_cmd_report_markdown)
+
+    # ── strategy-a (moved from research) ─────────────────────────
+    psa = sub.add_parser(
+        "strategy-a", help="Strategy A: 质量多因子组合 — 每日选股/回测",
+    )
+    psa.add_argument("--action", choices=["picks", "backtest", "evaluate"], default="picks")
+    psa.add_argument("--date", type=str, default=None, help="选股日期")
+    psa.add_argument("--start", type=str, default="2026-01-01")
+    psa.add_argument("--end", type=str, default="2026-06-30")
+    psa.add_argument("--top-k", type=int, default=30, help="选股数量")
+    psa.add_argument("--rebalance", choices=["daily", "weekly", "monthly"], default="weekly")
+    psa.add_argument("--direction", choices=["long", "short", "long_short"], default="long")
+    psa.set_defaults(handler=_cmd_strategy_a)

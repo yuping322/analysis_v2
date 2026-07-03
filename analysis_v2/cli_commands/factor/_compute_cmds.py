@@ -208,15 +208,11 @@ def _cmd_expr(args: argparse.Namespace) -> int:
 
 
 def register(sub: argparse._SubParsersAction) -> None:
-    """Register 'compute' subparser with nested subcommands."""
+    """Register compute subcommands directly (flattened, no 'compute' wrapper)."""
     from analysis_v2.core.config import DEFAULT_COUNT
 
-    # ── compute (with nested subparsers) ─────────────────────
-    pc = sub.add_parser("compute", help="计算因子（pool/composite/api/series/expr）")
-    sub_c = pc.add_subparsers(dest="compute_action", required=True)
-
     # ── pool ─────────────────────────────────────────────────
-    pcp = sub_c.add_parser("pool", help="因子池：向量化算90+因子+IC评估")
+    pcp = sub.add_parser("pool", help="因子池：向量化算90+因子+IC评估")
     pcp.add_argument("--cache-dir", default="data_cache")
     pcp.add_argument("--start", default="2025-05-01")
     pcp.add_argument("--end", default="2026-04-30")
@@ -236,7 +232,7 @@ def register(sub: argparse._SubParsersAction) -> None:
     pcp.set_defaults(handler=_cmd_pool)
 
     # ── composite ────────────────────────────────────────────
-    pcc = sub_c.add_parser("composite", help="因子组合：聚类去重+枚举寻优")
+    pcc = sub.add_parser("composite", help="因子组合：聚类去重+枚举寻优")
     pcc.add_argument("--cache-dir", default="data_cache")
     pcc.add_argument("--start", default="2025-05-01")
     pcc.add_argument("--end", default="2026-04-30")
@@ -252,7 +248,7 @@ def register(sub: argparse._SubParsersAction) -> None:
     pcc.set_defaults(handler=_cmd_composite)
 
     # ── api ──────────────────────────────────────────────────
-    pca = sub_c.add_parser("api", help="FactorAPI实时查询")
+    pca = sub.add_parser("api", help="FactorAPI实时查询")
     pca.add_argument("--symbols", type=str, required=True)
     pca.add_argument("--factors", type=str, required=True)
     pca.add_argument("--start", type=str)
@@ -265,7 +261,7 @@ def register(sub: argparse._SubParsersAction) -> None:
     pca.set_defaults(handler=_cmd_api)
 
     # ── series ──────────────────────────────────────────────
-    pcs = sub_c.add_parser("series", help="单因子时序")
+    pcs = sub.add_parser("series", help="单因子时序")
     pcs.add_argument("--name", type=str, required=True)
     pcs.add_argument("--symbol", type=str, required=True)
     pcs.add_argument("--end", type=str)
@@ -276,7 +272,7 @@ def register(sub: argparse._SubParsersAction) -> None:
     pcs.set_defaults(handler=_cmd_series)
 
     # ── expr ─────────────────────────────────────────────────
-    pce = sub_c.add_parser("expr", help="表达式引擎 (compile/compute/functions)")
+    pce = sub.add_parser("expr", help="表达式引擎 (compile/compute/functions)")
     pce.add_argument("expr_action", choices=["compile", "compute", "functions"])
     pce.add_argument("formula", type=str, nargs="?", default=None, help="公式表达式")
     pce.add_argument("--symbol", type=str)

@@ -196,7 +196,7 @@ class SessionDataSource:
 
         # 行情 lookback: 默认 end_date - 24 个月，可由调用方覆盖
         if lookback_start is None:
-            lb = (pd.Timestamp(end_date) - pd.DateOffset(months=24)).strftime(
+            lb = (pd.Timestamp(end_date) - pd.DateOffset(days=int(max_daily_count * 1.5))).strftime(
                 "%Y-%m-%d"
             )
         else:
@@ -375,7 +375,7 @@ class SessionDataSource:
         df = df.rename(columns={"index_code": "symbol"})
         for sym, grp in df.groupby("symbol", sort=False):
             processed = grp.reset_index(drop=True).set_index(
-                pd.to_datetime(grp["date"], format="mixed")
+                pd.to_datetime(grp["date"], )
             )
             processed.index.name = None
             self._index_daily[str(sym).lower()] = processed
@@ -402,9 +402,14 @@ class SessionDataSource:
 
         # 强制规范化 adjust 列：非标准值全部映射为 qfq
         if "adjust" in df.columns:
-            df["adjust"] = df["adjust"].apply(
-                lambda x: x if x in ("qfq", "hfq", "none") else "qfq"
-            )
+            known = {"qfq", "hfq", "none"}
+            bad = df["adjust"].dropna().unique()
+            unknown = set(bad) - known
+            if unknown:
+                logger.warning(
+                    "Unknown adjust values %s in stock_daily — keeping raw values",
+                    unknown,
+                )
 
         df = df.drop_duplicates(subset=["symbol", "date", "adjust"], keep="last")
 
@@ -416,7 +421,7 @@ class SessionDataSource:
                 sub_df = sub_df.drop(columns=["adjust"], errors="ignore")
                 if max_count is not None and max_count > 0 and len(sub_df) > max_count:
                     sub_df = sub_df.tail(max_count)
-                sub_df.index = pd.to_datetime(sub_df["date"], format="mixed")
+                sub_df.index = pd.to_datetime(sub_df["date"], )
                 sub_df.index.name = None
                 self._daily[sym_str][str(adj_type).lower()] = sub_df
 
@@ -547,7 +552,7 @@ class SessionDataSource:
                     if not df.empty and "date" not in df.columns:
                         df = df.reset_index()
                     if not df.empty and "date" in df.columns:
-                        df["date"] = pd.to_datetime(df["date"], format="mixed")
+                        df["date"] = pd.to_datetime(df["date"], )
                 # Only mark partition scan as failed when full scan also fails.
                 # If full scan succeeds, let future calls retry partition scan.
                 if df.empty:
@@ -668,11 +673,11 @@ class SessionDataSource:
                 for sym, g in df.groupby("symbol"):
                     if sort_val:
                         processed = g.sort_values(date_col).set_index(
-                            pd.to_datetime(g[date_col], format="mixed")
+                            pd.to_datetime(g[date_col], )
                         )
                     else:
                         processed = g.set_index(
-                            pd.to_datetime(g[date_col], format="mixed")
+                            pd.to_datetime(g[date_col], )
                         )
                     if name.startswith("financial_"):
                         processed = processed.sort_index()
@@ -844,7 +849,7 @@ class SessionDataSource:
                 )
                 for sym, g in df.groupby("symbol"):
                     processed = g.set_index(
-                        pd.to_datetime(g[table_info["date_col"]], format="mixed")
+                        pd.to_datetime(g[table_info["date_col"]], )
                     )
                     if _should_lazy_cache(processed):
                         all_processed[str(sym).lower()] = processed
@@ -1051,9 +1056,14 @@ class SessionDataSource:
                 if "ts_code" in df.columns and "symbol" not in df.columns:
                     df = df.rename(columns={"ts_code": "symbol"})
                 if "adjust" in df.columns:
-                    df["adjust"] = df["adjust"].apply(
-                        lambda x: x if x in ("qfq", "hfq", "none") else "qfq"
-                    )
+                    known = {"qfq", "hfq", "none"}
+                    bad = df["adjust"].dropna().unique()
+                    unknown = set(bad) - known
+                    if unknown:
+                        logger.warning(
+                            "Unknown adjust values %s in stock_daily — keeping raw values",
+                            unknown,
+                        )
                 df = df.drop_duplicates(
                     subset=["symbol", "date", "adjust"], keep="last"
                 )
@@ -1064,7 +1074,7 @@ class SessionDataSource:
                     for adj_type, adj_group in group.groupby("adjust"):
                         sub_df = adj_group.reset_index(drop=True)
                         sub_df = sub_df.drop(columns=["adjust"], errors="ignore")
-                        sub_df.index = pd.to_datetime(sub_df["date"], format="mixed")
+                        sub_df.index = pd.to_datetime(sub_df["date"], )
                         sub_df.index.name = None
                         self._daily[sym_key][str(adj_type).lower()] = sub_df
                     if not self._daily[sym_key]:
@@ -1225,7 +1235,7 @@ class SessionDataSource:
             df = df.rename(columns={"index_code": "symbol"})
             for sym, grp in df.groupby("symbol", sort=False):
                 processed = grp.reset_index(drop=True).set_index(
-                    pd.to_datetime(grp["date"], format="mixed")
+                    pd.to_datetime(grp["date"], )
                 )
                 processed.index.name = None
                 self._index_daily[str(sym).lower()] = processed
@@ -1351,6 +1361,57 @@ class SessionDataSource:
                 return reloaded.loc[reloaded.index >= pd.Timestamp(start_date)].copy()
             return reloaded.copy()
         return pd.DataFrame()
+
+    def get_valuation_batch(
+        self,
+        symbols: list[str],
+        end_date: str,
+        lookback_months: int = 24,
+    ) -> dict[str, pd.DataFrame]:
+        """Load valuation data for multiple symbols in a single batch query.
+
+        Returns dict[symbol_lower -> DataFrame with DatetimeIndex].
+        """
+        sym_lower = [str(s).lower() for s in symbols]
+        missing = [s for s in sym_lower if s not in self._valuation]
+        if not missing:
+            return {s: self._valuation.get(s, pd.DataFrame()) for s in sym_lower}
+
+        lookback_start = (
+            pd.Timestamp(end_date) - pd.DateOffset(months=lookback_months)
+        ).strftime("%Y-%m-%d")
+
+        try:
+            df = self._engine.batch_load(
+                "stock_valuation",
+                symbols=missing,
+                start_date=lookback_start,
+                end_date=end_date,
+            )
+        except Exception:
+            logger.warning("batch_load stock_valuation failed, falling back")
+            return {}
+
+        if df is None or df.empty:
+            for s in missing:
+                self._valuation[s] = pd.DataFrame()
+            return {s: pd.DataFrame() for s in sym_lower}
+
+        if "ts_code" in df.columns and "symbol" not in df.columns:
+            df = df.rename(columns={"ts_code": "symbol"})
+
+        for sym, group in df.groupby("symbol", sort=False):
+            sym_key = str(sym).lower()
+            processed = group.sort_values("date").set_index(
+                pd.to_datetime(group["date"])
+            )
+            processed.index.name = None
+            self._valuation[sym_key] = processed
+
+        for s in missing:
+            self._valuation.setdefault(s, pd.DataFrame())
+
+        return {s: self._valuation.get(s, pd.DataFrame()) for s in sym_lower}
 
     def _ensure_datetime_index(self, df: pd.DataFrame) -> pd.DataFrame:
         """确保 DataFrame 索引是 DatetimeIndex（防御性处理）。"""
@@ -1548,7 +1609,7 @@ class SessionDataSource:
             )
             for sym, g in df.groupby("symbol"):
                 processed = g.set_index(
-                    pd.to_datetime(g[table_info["date_col"]], format="mixed")
+                    pd.to_datetime(g[table_info["date_col"]], )
                 ).sort_index()
                 numeric_cols = processed.select_dtypes(include="number").columns
                 if len(numeric_cols) > 0:

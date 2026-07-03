@@ -1,0 +1,74 @@
+"""Eval domain — factor evaluation, certification, audit, tear-sheets, dedup.
+
+Aggregates commands from:
+  - factor/_eval_cmds.py (_cmd_eval, _cmd_eval_by_index)
+  - factor/_report_cmds.py (report)
+  - research.py (tear-sheet, dedup)
+  - evaluation.py (certify, submit, ledger, batches, scan, baseline)
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+def register(subparsers: argparse._SubParsersAction) -> None:
+    from .research import _cmd_report_tear_sheet, _cmd_dedup
+    from .factor._eval_cmds import _cmd_eval, _cmd_eval_by_index, register_eval_by_index
+    from .factor._report_cmds import register as _register_report
+    from .evaluation import register as _register_evaluation
+
+    p = subparsers.add_parser("eval", help="因子评估：IC/IR / 报告 / Tear Sheet / 认证 / 去重")
+    p.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    sub = p.add_subparsers(dest="action", required=True)
+
+    # ── run (was factor eval) ──
+    prun = sub.add_parser("run", help="因子全面评估：校验 + IC + 多空收益 + 稳定性 + 商业对比 + 相关性")
+    prun.add_argument("--date", type=str, default=None, help="评估日期 YYYY-MM-DD")
+    prun.add_argument("--start", type=str, default=None, help="日期范围起始")
+    prun.add_argument("--end", type=str, default=None, help="日期范围结束")
+    prun.add_argument("--full", action="store_true", help="完整评估")
+    prun.add_argument("--stability", action="store_true", help="多年滚动IC_IR稳定性分析")
+    prun.add_argument("--compare", action="store_true", help="商业数据对比")
+    prun.add_argument("--correlation", action="store_true", help="因子间相关性分析")
+    prun.add_argument("--skip-returns", action="store_true", help="跳过多空收益分析")
+    prun.add_argument("--expr-file", type=str, default=None, help="表达式文件路径")
+    prun.add_argument("--expr", type=str, default=None, help="逗号分隔的表达式列表")
+    prun.add_argument("--quick", action="store_true", help="快速评估模式")
+    prun.add_argument("--factor-dir", type=str, default=None, help="因子数据目录")
+    prun.add_argument("--factors", type=str, help="逗号分隔因子名")
+    prun.add_argument("--periods", type=str, default="1,5,10,20", help="远期收益周期")
+    prun.add_argument("--workers", type=int, default=4, help="并行 worker 数")
+    prun.add_argument("--chunk-days", type=int, default=0, help="按日期分块评估")
+    prun.add_argument("--tolerance", type=float, default=0.01, help="商业数据比对容差")
+    prun.add_argument("--output", type=str, help="输出目录")
+    prun.add_argument("--background", action="store_true", help="作为后台任务提交")
+    prun.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数")
+    prun.set_defaults(handler=_cmd_eval)
+
+    # ── by-index ──
+    register_eval_by_index(sub)
+
+    _register_report(sub)
+
+    # ── tear-sheet (from research) ──
+    pts = sub.add_parser("tear-sheet", help="生成因子 Tear Sheet")
+    pts.add_argument("--factor", type=str, required=True)
+    pts.add_argument("--start", type=str)
+    pts.add_argument("--end", type=str)
+    pts.add_argument("--output", type=str)
+    pts.set_defaults(handler=_cmd_report_tear_sheet)
+
+    # ── dedup (from research) ──
+    pd2 = sub.add_parser("dedup", help="因子去重 (IC相关性)")
+    pd2.add_argument("--threshold", type=float, default=0.7, help="相关性阈值 (默认0.7)")
+    pd2.add_argument("--date", type=str, help="去重参考日期")
+    pd2.add_argument("--full", action="store_true", help="全量: 构建面板+IC去重 (较慢)")
+    pd2.add_argument("--background", action="store_true", help="作为后台任务提交")
+    pd2.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数")
+    pd2.set_defaults(handler=_cmd_dedup)
+
+    _register_evaluation(sub)
