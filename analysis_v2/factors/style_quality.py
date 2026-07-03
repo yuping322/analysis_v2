@@ -6655,12 +6655,12 @@ class FScoreCompositeFactor(FactorBase):
         if not df_list:
             return pd.DataFrame()
 
-            result = pd.concat(df_list).groupby(level=0).sum(min_count=1)
+        result = pd.concat(df_list).groupby(level=0).sum(min_count=1)
         if start_date:
             result = result.loc[result.index >= pd.Timestamp(start_date)]
         return result
 
-
+        
 @FactorRegistry.register(
     "AQI",
     aliases=["AQI", "资产质量指数"],

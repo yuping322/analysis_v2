@@ -89,6 +89,7 @@ def compute_correlation(
 
     corr = corr_sum / n_dates
     np.fill_diagonal(corr, 1.0)
+    corr = (corr + corr.T) / 2  # enforce exact symmetry for scipy.squareform
 
     logger.info(f"Correlation matrix computed ({time.time() - t0:.1f}s)")
     return names, corr
@@ -117,6 +118,8 @@ def cluster_factors(
     """
     dist = 1 - np.abs(corr)
     dist = np.clip(dist, 0, 2)
+    dist = np.nan_to_num(dist, nan=0.0)
+    dist = (dist + dist.T) / 2  # enforce exact symmetry
     np.fill_diagonal(dist, 0)
     condensed = squareform(dist)
     linkage = cluster.hierarchy.average(condensed)

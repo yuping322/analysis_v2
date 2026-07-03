@@ -1236,103 +1236,68 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
 
     # ── 2. 构建因子面板 ───────────────────────────────────────────
     print("  Building factor panel...", end=" ", flush=True)
-    factor_dfs, col_cov = [], {}
-    for yr in range(int(args.start[:4]), int(args.end[:4]) + 1):
-        yr_dir = FACTOR_CACHE / str(yr)
-        if not yr_dir.exists():
-            continue
-        for ddir in sorted(yr_dir.iterdir()):
-            if not ddir.is_dir():
-                continue
-            d = ddir.name
-            if d < args.start or d > args.end:
-                continue
-            pf = ddir / "factors.parquet"
-            if not pf.exists():
-                continue
-            try:
-                df = pd.read_parquet(pf)
-                if not df.empty:
-                    factor_dfs.append(df)
-                    for c in set(df.columns):
-                        col_cov[c] = col_cov.get(c, 0) + 1
-            except Exception:
-                continue
 
-    if not factor_dfs:
-        print("Error: No factor data found")
+    import duckdb
+    import numpy as np
+
+    extra_end = pd.Timestamp(args.end) + pd.Timedelta(days=60)
+    yr_dirs = sorted(MARKET_DATA.iterdir())
+    filtered = [
+        d
+        for d in yr_dirs
+        if d.is_dir() and args.start <= d.name.replace("date=", "") <= extra_end.strftime("%Y-%m-%d")
+    ]
+    paths = [str(p) for d in filtered for p in d.iterdir() if p.suffix == ".parquet"]
+
+    if not paths:
+        print(f"Error: No market data found in {MARKET_DATA}")
         return 1
 
-    n_dates = len(factor_dfs)
-    thresh = max(0.8 * n_dates, 2)
-    sel = {c for c, cnt in col_cov.items() if cnt >= thresh} - {"date", "symbol"}
-    frames = [
-        df[["date", "symbol"] + [c for c in sorted(sel) if c in df.columns]].copy()
-        for df in factor_dfs
-        if len([c for c in sel if c in df.columns]) > 0
-    ]
-    panel = pd.concat(frames, ignore_index=True)
-    panel["date"] = pd.to_datetime(panel["date"])
-    panel = panel.set_index(["date", "symbol"]).sort_index()
-    panel = panel[~panel.index.duplicated(keep="last")]
-
-    # 加载 close 价格用于评估
     try:
-        import duckdb
+        conn = duckdb.connect()
+        pl = ", ".join(f"'{p.replace(chr(39), chr(39) + chr(39))}'" for p in paths)
 
-        extra_end = pd.Timestamp(args.end) + pd.Timedelta(days=60)
-        yr_dirs = sorted(MARKET_DATA.iterdir())
-        filtered = [
-            d
-            for d in yr_dirs
-            if d.is_dir() and args.start <= d.name.replace("date=", "") <= extra_end.strftime("%Y-%m-%d")
-        ]
-        paths = [str(p) for d in filtered for p in d.iterdir() if p.suffix == ".parquet"]
-        if paths:
-            conn = duckdb.connect()
-            pl = ", ".join(f"'{p.replace(chr(39), chr(39) + chr(39))}'" for p in paths)
-            ohlcv_df = conn.execute(
-                f"SELECT symbol, date, close FROM read_parquet([{pl}], union_by_name=true) "
-                f"WHERE date >= '{args.start}' AND date <= '{args.end}' ORDER BY symbol, date"
-            ).fetchdf()
-            conn.close()
-            ohlcv_df["date"] = pd.to_datetime(ohlcv_df["date"])
-            ohlcv = ohlcv_df.set_index(["date", "symbol"]).sort_index()
-            ohlcv = ohlcv[~ohlcv.index.duplicated(keep="last")]
-            panel = panel.join(ohlcv[["close"]], how="left")
+        # Step 1: Sample symbols first (so we load OHLCV only for selected symbols)
+        sym_df = conn.execute(
+            f"SELECT DISTINCT symbol FROM read_parquet([{pl}], union_by_name=true) "
+            f"WHERE date >= '{args.start}' AND date <= '{args.end}'"
+        ).fetchdf()
+        all_symbols = sorted(sym_df["symbol"].tolist())
+
+        syms_limit = getattr(args, "syms", 300)
+        if len(all_symbols) <= syms_limit:
+            selected_symbols = all_symbols
+        else:
+            rng = np.random.default_rng(42)
+            selected_symbols = sorted(rng.choice(all_symbols, syms_limit, replace=False))
+
+        sym_list = ", ".join(f"'{s}'" for s in selected_symbols)
+
+        # Step 2: Load full OHLCV only for selected symbols
+        raw_df = conn.execute(
+            f"SELECT symbol, date, open, high, low, close, volume, amount "
+            f"FROM read_parquet([{pl}], union_by_name=true) "
+            f"WHERE date >= '{args.start}' AND date <= '{args.end}' "
+            f"AND symbol IN ({sym_list}) "
+            f"ORDER BY symbol, date"
+        ).fetchdf()
+        conn.close()
     except Exception as e:
-        print(f"OHLCV load warning: {e}")
+        print(f"Error: failed to load market data: {e}")
+        return 1
 
+    raw_df["date"] = pd.to_datetime(raw_df["date"])
+    panel = raw_df.set_index(["date", "symbol"]).sort_index()
     panel = panel[~panel.index.duplicated(keep="last")]
 
     n_sym = panel.index.get_level_values("symbol").nunique()
     n_dt = panel.index.get_level_values("date").nunique()
     print(f"Panel: {panel.shape}, {n_sym} syms, {n_dt} dates")
 
-    # 限制股票数
-    syms_limit = getattr(args, "syms", 300)
-    if syms_limit < n_sym:
-        if "market_cap" in panel.columns:
-            mc = (
-                panel["market_cap"]
-                .groupby(level="symbol")
-                .median()
-                .sort_values(ascending=False)
-            )
-            panel = panel.loc[
-                panel.index.get_level_values("symbol").isin(
-                    set(mc.head(syms_limit).index)
-                )
-            ]
-        else:
-            syms = panel.index.get_level_values("symbol").unique()
-            panel = panel.loc[
-                panel.index.get_level_values("symbol").isin(
-                    set(np.random.choice(syms, min(syms_limit, len(syms)), replace=False))
-                )
-            ]
+    # 限制股票数 is now done at load time above.
 
-    # ── 3. 安全表达式计算 ─────────────────────────────────────────
+
+# ── 3. 安全表达式计算 ─────────────────────────────────────────
     _ALLOWED = {
         ast.Expression,
         ast.BinOp,
@@ -1379,9 +1344,12 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
         if ic_series.empty:
             return 0.0, 0.0, 0.0, pd.Series(dtype=float)
         arr = ic_series.values
+        valid = arr[~np.isnan(arr)]
+        if len(valid) == 0:
+            return 0.0, 0.0, 0.0, ic_series
         return (
-            float(arr.mean()),
-            float(arr.mean() / (arr.std() + 1e-12)),
+            float(valid.mean()),
+            float(valid.mean() / (valid.std() + 1e-12)),
             float((arr > 0).mean()),
             ic_series,
         )
@@ -2685,9 +2653,12 @@ def _cmd_ga_explore_backtest_internal(args: argparse.Namespace) -> int:
         if ic_series.empty:
             return 0.0, 0.0, 0.0
         arr = ic_series.values
+        valid = arr[~np.isnan(arr)]
+        if len(valid) == 0:
+            return 0.0, 0.0, 0.0, ic_series
         return (
-            float(arr.mean()),
-            float(arr.mean() / (arr.std() + 1e-12)),
+            float(valid.mean()),
+            float(valid.mean() / (valid.std() + 1e-12)),
             float((arr > 0).mean()),
         )
 

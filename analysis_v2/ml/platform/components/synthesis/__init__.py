@@ -62,6 +62,31 @@ __all__ = [
     "ResidualGBDTOverlay",
 ]
 
+# ── Data format helper ─────────────────────────────────────────────────
+
+
+def _to_flat_v2(df: pd.DataFrame) -> pd.DataFrame:
+    """MultiIndex(date, symbol) → flat(date, stock_id) with RangeIndex.
+
+    Vendored intra_family functions need date and stock_id as columns
+    so they can groupby('date') and create a fresh MultiIndex output.
+    """
+    if isinstance(df.index, pd.MultiIndex):
+        df = df.reset_index().rename(columns={"symbol": "stock_id"})
+    elif "stock_id" not in df.columns and "symbol" in df.columns:
+        df = df.rename(columns={"symbol": "stock_id"})
+    return df
+
+
+def _ensure_stock_id_col(df: pd.DataFrame) -> pd.DataFrame:
+    """Rename 'symbol' to 'stock_id' in columns only; preserve index structure."""
+    if "stock_id" not in df.columns:
+        if "symbol" in df.columns:
+            df = df.rename(columns={"symbol": "stock_id"})
+        elif isinstance(df.index, pd.MultiIndex) and "symbol" in df.index.names:
+            pass  # MultiIndex has symbol level — vendored model code uses stock_id
+    return df
+
 
 # ---------------------------------------------------------------------------
 # L3: Intra‐family synthesis Component
@@ -106,9 +131,10 @@ class IntraFamilyComponent(ComponentBase):
         self.output_panel_name = output_panel_name
 
     def __call__(self, ctx: Context) -> pd.DataFrame:
-        fp = ctx.panel("factor_panel")
+        fp = _to_flat_v2(ctx.panel("factor_panel"))
 
         family_scores: dict[str, pd.Series] = {}
+        # Preserve original MultiIndex from each score for alignment
         label_series = fp[self.label_col] if self.label_col in fp.columns else None
 
         for family_name, family_factors in self.family_map.items():
@@ -148,8 +174,11 @@ class IntraFamilyComponent(ComponentBase):
 
             family_scores[family_name] = score
 
-        result = pd.DataFrame(family_scores)
-        result.index.name = "family_score_index"
+        if not family_scores:
+            return pd.DataFrame()
+
+        result = pd.concat(family_scores, axis=1)
+        # result inherits the MultiIndex(date, stock_id) from each score Series
         logger.info("IntraFamily: %d families, shape=%s", len(family_scores), result.shape)
         return result
 
@@ -193,12 +222,14 @@ class CrossFamilyComponent(ComponentBase):
         self.output_panel_name = output_panel_name
 
     def __call__(self, ctx: Context) -> pd.DataFrame:
-        fp = ctx.panel("factor_panel")
         S = ctx.panel("intra_family_synthesis")  # family scores
+        # fp stays as MultiIndex(date, symbol) — don't flatten.
+        # CrossFamilyModel needs MultiIndex for level-based alignment.
+        fp = ctx.panel("factor_panel")
 
         y = fp[self.label_col] if self.label_col in fp.columns else None
         if y is None:
-            logger.warning("CrossFamily: label column '%s' not found", self.label_col)
+            logger.warning("CrossFamily: label column '%s' not found in factor_panel", self.label_col)
             return pd.DataFrame()
 
         y = y.loc[S.index.intersection(y.index)]
@@ -222,7 +253,7 @@ class CrossFamilyComponent(ComponentBase):
             best_alpha, best_l1, alpha.shape,
         )
         result = alpha.to_frame("alpha_linear")
-        result.attrs["cross_family_beta"] = model.current_beta.to_dict() if model.current_beta else {}
+        result.attrs["cross_family_beta"] = model.current_beta.to_dict() if model.current_beta is not None else {}
         return result
 
 
@@ -273,11 +304,11 @@ class RegimeOverlayComponent(ComponentBase):
         description="Discrete 2D regime overlay — volatility × trend",
     )
 
-    def __init__(self, cfg_path: str | None = None):
-        self.cfg_path = cfg_path
+    def __init__(self, cfg: dict[str, Any] | None = None):
+        self.cfg = cfg
 
     def __call__(self, ctx: Context) -> pd.DataFrame:
-        overlay = DiscreteRegimeOverlay(cfg_path=self.cfg_path)
+        overlay = DiscreteRegimeOverlay(cfg=self.cfg)
         return pd.DataFrame({"regime_overlay": [str(type(overlay).__name__)]})
 
 

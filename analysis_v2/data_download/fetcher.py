@@ -2567,6 +2567,8 @@ class DataFetcher:
 
         total_tables = len(target_tables)
         completed = 0
+        if total_tables == 0:
+            return True
         failed_core = []
 
         with ThreadPoolExecutor(max_workers=min(max_workers, total_tables)) as ex:

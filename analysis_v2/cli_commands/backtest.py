@@ -1354,7 +1354,7 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
 def _cmd_strategy(args: argparse.Namespace) -> int:
     try:
         from analysis_v2.backtesting.strategies import strategy_registry
-        from analysis_v2.data import _ensure_initialized
+        from analysis_v2.backtesting.strategies.strategy_a import StrategyA_Base, STRATEGY_A_CONFIGS
 
         if args.list:
             strategies = strategy_registry.list()
@@ -1371,30 +1371,64 @@ def _cmd_strategy(args: argparse.Namespace) -> int:
             else:
                 print(f"\nStrategies ({len(strategies)}):")
                 for s in strategies:
-                    print(f"  - {s.name if hasattr(s, 'name') else s}")
+                    desc = getattr(s, "description", "")
+                    tags = getattr(s, "tags", [])
+                    tag_str = f" [{', '.join(tags)}]" if tags else ""
+                    print(f"  - {s.name}{tag_str}: {desc}" if desc else f"  - {s.name}{tag_str}")
             return 0
+
         strategy_name = getattr(args, "strategy_name", None)
-        if strategy_name:
-            _ensure_initialized()
+        if not strategy_name:
+            print("Error: --strategy-name required (use --list to see available)")
+            return 1
+
+        strategy = strategy_registry.get(strategy_name)
+
+        # Check if this is a Strategy A family strategy — load factor panels if so
+        if isinstance(strategy, StrategyA_Base) or strategy_name in STRATEGY_A_CONFIGS:
+            # Load factors from cache
+            proj_root = Path(__file__).resolve().parent.parent.parent
+            FACTOR_DIR = proj_root / "scripts" / "strategy_a" / "factors_cache"
+            if not FACTOR_DIR.exists():
+                print(f"Error: factor cache not found at {FACTOR_DIR}")
+                print("Run the pipeline first to generate factor cache.")
+                return 1
+            close = pd.read_parquet(FACTOR_DIR / "close.parquet").sort_index()
+            factors = {}
+            for fname in ["yoy_eps_q", "defense_profitability", "dim_quality", "liquidity_amihud", "flow_net_mom_20"]:
+                fp = FACTOR_DIR / f"{fname}.parquet"
+                if fp.exists():
+                    factors[fname] = pd.read_parquet(fp).sort_index()
+            if not factors:
+                print("Error: no factor data found in cache")
+                return 1
+            config = {
+                "symbols": [],
+                "start": args.start,
+                "end": args.end,
+                "factor_panels": factors,
+                "close": close,
+            }
+        else:
             symbols = (
                 [s.strip() for s in args.symbols.split(",")] if args.symbols else None
             )
-            strategy = strategy_registry.get(strategy_name)
-            strategy.on_init({"symbols": symbols, "start": args.start, "end": args.end})
-            result = strategy.run()
-            if args.json:
-                print(
-                    json.dumps(
-                        result.to_dict() if hasattr(result, "to_dict") else result,
-                        indent=2,
-                    )
+            config = {"symbols": symbols, "start": args.start, "end": args.end}
+
+        strategy.on_init(config)
+        result = strategy.run()
+        if args.json:
+            print(
+                json.dumps(
+                    result.to_dict() if hasattr(result, "to_dict") else result,
+                    indent=2,
                 )
-            elif hasattr(result, "metrics"):
-                for k, v in result.metrics.items():
-                    print(f"  {k}: {v}")
-            else:
-                print(result)
-            return 0
+            )
+        elif hasattr(result, "metrics"):
+            for k, v in result.metrics.items():
+                print(f"  {k}: {v}")
+        else:
+            print(result)
         return 0
     except ImportError as e:
         print(f"Error: strategy module not available: {e}")

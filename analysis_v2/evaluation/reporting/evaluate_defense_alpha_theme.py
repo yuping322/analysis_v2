@@ -1528,12 +1528,12 @@ def evaluate_new_factors(
 
     # ── Step 1: Load raw data ──
     logger.info("[1/4] Loading raw market + valuation data...")
-    c, o, h, l, v, a_amt, rets, _, pe, mc = load_raw_data(
+    c, o, h, l, v, a_amt, rets, concurrent_rets, pe, mc = load_raw_data(
         cache_dir, load_start, end_date)
 
     # Drop known bad/corrupted dates from raw data
-    c, o, h, l, v, a_amt, rets, pe, mc = drop_bad_dates(
-        KNOWN_BAD_DATES, c, o, h, l, v, a_amt, rets, pe, mc)
+    c, o, h, l, v, a_amt, rets, concurrent_rets, pe, mc = drop_bad_dates(
+        KNOWN_BAD_DATES, c, o, h, l, v, a_amt, rets, concurrent_rets, pe, mc)
 
     # Also load valuation data
     base = Path(cache_dir) / "market_data" / "daily" / "stock_valuation"
@@ -1697,20 +1697,20 @@ def evaluate_new_factors(
     # 3a: Defense quality + value + dividend
     panels = add_defense_quality(
         panels, c, o, h, l, v, a_amt, pe, mc,
-        pb, ps, pcf, dv_ratio, dv_ttm, turnover_ratio, total_shares, rets)
+        pb, ps, pcf, dv_ratio, dv_ttm, turnover_ratio, total_shares, concurrent_rets)
 
     # 3aa: Dividend stability + growth + quality
-    panels = add_dividend_factors(panels, dv_ttm, dv_ratio, rets)
+    panels = add_dividend_factors(panels, dv_ttm, dv_ratio, concurrent_rets)
 
     # 3ab: Defense composite score
     panels = add_defense_composite(panels)
 
     # 3b: PIN/VPIN factors
-    panels = add_vpin_factors(panels, c, o, h, l, v, a_amt, rets)
+    panels = add_vpin_factors(panels, c, o, h, l, v, a_amt, concurrent_rets)
 
     # 3c: Baker-Wurgler sentiment composite
     panels = add_sentiment_composite(
-        panels, c, o, h, l, v, a_amt, rets, turnover_ratio, mc)
+        panels, c, o, h, l, v, a_amt, concurrent_rets, turnover_ratio, mc)
 
     # 3d: BlockTrade factors (zero additional download)
     panels = add_blocktrade_factors(panels, cache_dir, load_start, end_date, c, v)
@@ -1719,21 +1719,21 @@ def evaluate_new_factors(
     panels = add_dragontiger_factors(panels, cache_dir, load_start, end_date, c)
 
     # 3f: LimitUp factors (zero additional download)
-    panels = add_limitup_factors(panels, cache_dir, load_start, end_date, c, rets)
+    panels = add_limitup_factors(panels, cache_dir, load_start, end_date, c, concurrent_rets)
 
     # 3f-L: Liquidity factors (turnover + Amihud + share-adjusted)
     panels = add_liquidity_factors(
-        panels, c, v, a_amt, rets, turnover_ratio, total_shares)
+        panels, c, v, a_amt, concurrent_rets, turnover_ratio, total_shares)
 
     # 3g: Macro Sensitivity factors (P0)
-    panels = add_macro_factors(panels, cache_dir, load_start, end_date, rets)
+    panels = add_macro_factors(panels, cache_dir, load_start, end_date, concurrent_rets)
 
     # 3h: Sector Rotation factors (P0)
-    panels = add_sector_rotation_factors(panels, cache_dir, load_start, end_date, rets)
-    panels = add_sector_industry_factors(panels, cache_dir, c, rets, start_date)
+    panels = add_sector_rotation_factors(panels, cache_dir, load_start, end_date, concurrent_rets)
+    panels = add_sector_industry_factors(panels, cache_dir, c, concurrent_rets, start_date)
 
     # 3i: Fund Flow factors (P0)
-    panels = add_fund_flow_factors(panels, cache_dir, load_start, end_date, rets, v, c)
+    panels = add_fund_flow_factors(panels, cache_dir, load_start, end_date, concurrent_rets, v, c)
 
     # 3i-G: Growth composite from yoy_* cached factors
     panels = add_growth_composite(panels)

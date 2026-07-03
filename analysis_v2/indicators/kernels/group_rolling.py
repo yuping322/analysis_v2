@@ -342,7 +342,7 @@ if _NUMBA_AVAILABLE:
             for i in range(g_start, g_end):
                 j = i - periods
                 if j >= g_start:
-                    result[i] = values[j]
+                    result[i] = float(values[j])
             g_start = g_end
         return result
 
@@ -926,6 +926,7 @@ if _NUMBA_AVAILABLE:
 
     def shift(values, group_labels, periods=1) -> pd.Series:
         v = _to_float64(values)
+        v = np.ascontiguousarray(v)
         g, ng = _get_group_ids(group_labels)
         return pd.Series(
             _shift(v, g, ng, periods),
@@ -1477,7 +1478,7 @@ if _NUMBA_AVAILABLE:
             for i in range(g_start, g_end):
                 j = i - n
                 if j >= g_start:
-                    result[i] = values[j]
+                    result[i] = float(values[j])
             g_start = g_end
         return result
 
@@ -1504,6 +1505,7 @@ if _NUMBA_AVAILABLE:
         v = _to_float64(values)
         if v.ndim == 2 and v.shape[1] == 1:
             v = v.ravel()
+        v = np.ascontiguousarray(v)
         return pd.Series(
             _shift_n_kernel(v, gids, ng, n),
             index=values.index if isinstance(values, pd.Series) else None,

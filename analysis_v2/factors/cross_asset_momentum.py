@@ -193,7 +193,13 @@ class CrossAssetMomentumFactor(MacroFactorBase):
                 logger.debug("cross_asset_momentum: skipping %s", name)
         if not signals:
             return pd.Series(dtype=float)
-        aligned = pd.concat(signals, axis=1).dropna()
+        # deduplicate index before concat to avoid "cannot reindex on an axis with duplicate labels"
+        cleaned = []
+        for s in signals:
+            if s.index.duplicated().any():
+                s = s[~s.index.duplicated(keep="last")]
+            cleaned.append(s)
+        aligned = pd.concat(cleaned, axis=1).dropna()
         if aligned.empty or aligned.shape[1] < 3:
             return pd.Series(dtype=float)
         return aligned.mean(axis=1, skipna=True)

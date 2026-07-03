@@ -470,11 +470,7 @@ def plot_metrics_comparison_bar(
     title: str = "Metrics Comparison",
     figsize: tuple = (16, 10),
 ) -> plt.Figure:
-    """Bar chart grid comparing key metrics across strategies.
-
-    figsize is dynamically adjusted based on number of strategies
-    for better readability.
-    """
+    """Bar chart grid comparing key metrics across strategies."""
     metric_names = [
         ("annual_return", "Annual Return", lambda x: f"{x:.1%}"),
         ("sharpe", "Sharpe Ratio", lambda x: f"{x:.2f}"),
@@ -489,12 +485,15 @@ def plot_metrics_comparison_bar(
     n_rows = (n_metrics + n_cols - 1) // n_cols
     labels = list(metrics.keys())
     n_strategies = len(labels)
-    figsize = (figsize[0], max(figsize[1], n_rows * 5))
-    fig, axes = plt.subplots(n_rows, n_cols, figsize=figsize)
+    fig_width = max(figsize[0], n_strategies * 4 + 4)
+    fig_height = max(figsize[1], n_rows * 5 + 2)
+    fig, axes = plt.subplots(n_rows, n_cols, figsize=(fig_width, fig_height))
     axes = axes.flatten()
 
     colors = plt.cm.tab10(np.linspace(0, 1, n_strategies))
 
+    tick_font = 12 if n_strategies <= 12 else 10
+    label_font = 11 if n_strategies <= 12 else 9
     for idx, (key, name, fmt) in enumerate(metric_names):
         ax = axes[idx]
         values = [metrics[label].get(key, 0) for label in labels]
@@ -505,9 +504,9 @@ def plot_metrics_comparison_bar(
             alpha=0.7,
             edgecolor="black",
         )
-        ax.set_title(name, fontsize=14)
+        ax.set_title(name, fontsize=18)
         ax.set_xticks(range(n_strategies))
-        ax.set_xticklabels(labels, rotation=30, ha="right", fontsize=11)
+        ax.set_xticklabels(labels, rotation=35, ha="right", fontsize=tick_font)
         ax.grid(True, alpha=0.3, axis="y")
 
         for bar, val in zip(bars, values):
@@ -516,14 +515,14 @@ def plot_metrics_comparison_bar(
                 bar.get_height(),
                 fmt(val),
                 ha="center",
-                va="bottom",
-                fontsize=11,
+                va="bottom" if val >= 0 else "top",
+                fontsize=label_font,
             )
 
     for idx in range(n_metrics, len(axes)):
         axes[idx].set_visible(False)
 
-    fig.suptitle(title, fontsize=16, y=1.02)
+    fig.suptitle(title, fontsize=20, y=1.02, fontweight="bold")
     fig.tight_layout()
     return fig
 

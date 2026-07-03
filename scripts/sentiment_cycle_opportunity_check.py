@@ -79,7 +79,7 @@ def compute_premium_series(con: duckdb.DuckDBPyConnection, threshold: float = 9.
     df = con.execute(f"""
         SELECT symbol, date::VARCHAR as d, change_pct
         FROM read_parquet('{SD_DIR}/*/data.parquet', union_by_name=True)
-        WHERE date >= {start_year}0101
+        WHERE date >= DATE '{start_year}-01-01'
           AND change_pct IS NOT NULL
           AND change_pct > -20 AND change_pct < 30
         ORDER BY symbol, date
@@ -336,7 +336,7 @@ def test_s2_seal_quality(daily_series: pd.DataFrame) -> dict:
         sd_df = con.execute(f"""
             SELECT symbol, date::VARCHAR as d, change_pct as next_pct
             FROM read_parquet('{SD_DIR}/*/data.parquet', union_by_name=True)
-            WHERE date >= 20260101 AND change_pct IS NOT NULL
+            WHERE date >= DATE '2026-01-01' AND change_pct IS NOT NULL
               AND change_pct > -20 AND change_pct < 30
             ORDER BY symbol, date
         """).fetchdf()

@@ -128,7 +128,14 @@ BULK_PLAN = DownloadPlan(
     stages=[
         # Stage 1: 财务数据 + 行业分类
         DownloadStage(
-            tables=["financial", "dividend", "valuation", "industry"],
+            tables=[
+                "financial_income",
+                "financial_balance",
+                "financial_cashflow",
+                "dividend",
+                "stock_valuation",
+                "industry",
+            ],
             symbols="all",
             start_date="2018-01-01",
             workers=2,
