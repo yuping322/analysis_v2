@@ -667,7 +667,7 @@ class DragonTigerAlphaSignal(SignalBase):
                             "decile": "top",
                         },
                     })
-                elif rank_pct >= bottom_threshold:
+                elif rank_pct > bottom_threshold:
                     # Bottom decile — sell signal
                     strength = min(1.0, (rank_pct - bottom_threshold) / self.top_pct * 0.5 + 0.5)
                     signals.append({

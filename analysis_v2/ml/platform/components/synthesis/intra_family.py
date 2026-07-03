@@ -8,8 +8,6 @@ from __future__ import annotations
 
 
 
-"""L3 Intra-family synthesis — tasks 5.1-5.4"""
-
 
 import numpy as np
 import pandas as pd

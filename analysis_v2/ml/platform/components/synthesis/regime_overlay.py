@@ -1,16 +1,5 @@
-"""
-DiscreteRegimeOverlay — vendored from v2/synthesis/regime_overlay.py.
-
-2D state machine (volatility × trend) with YAML config.
-"""
-
 from __future__ import annotations
 
-"""
-DiscreteRegimeOverlay — vendored from v2/synthesis/regime_overlay.py.
-
-2D state machine (volatility × trend) with YAML config.
-"""
 
 
 """DiscreteRegimeOverlay — 透明二维状态机（替代 SoftRegimeOverlay）。

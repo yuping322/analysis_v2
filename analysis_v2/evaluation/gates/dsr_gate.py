@@ -82,6 +82,12 @@ class DSRGate(Gate):
         if factor is None or returns is None:
             return None
 
+        # returns_panel is dict[int, DataFrame]; pick the first period
+        if isinstance(returns, dict):
+            if not returns:
+                return None
+            returns = next(iter(returns.values()))
+
         try:
             ic = cross_sectional_ic(factor, returns)
             return ic.dropna().values

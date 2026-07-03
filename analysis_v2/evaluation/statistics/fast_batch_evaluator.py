@@ -68,18 +68,19 @@ def load_raw_data(cache_dir, start, end):
     ohlcv = pd.concat(dfs, ignore_index=True) if dfs else None
     if ohlcv is not None:
         ohlcv["symbol"] = ohlcv["symbol"].str.lower()
-        # Filter to one adjust type (hfq for correct return computation)
+        # Filter to one adjust type — prefer qfq, fall back to none.
+        # Both qfq and none produce identical pct_change() returns.
         if "adjust" in ohlcv.columns:
-            before = len(ohlcv)
-            # Use ONLY qfq (forward-adjusted) consistently across all dates.
-            # Previously we mixed hfq+qfq preferring hfq, but hfq is only
-            # available for some symbols on some dates (e.g. 000001.sz on
-            # 2026-06-22 has hfq close=2131 vs qfq close=10 on 6/30),
-            # causing price-level jumps that break pct_change() and all
-            # downstream factor computations. Both hfq and qfq produce
-            # identical daily percentage returns, so qfq alone suffices.
-            ohlcv = ohlcv[ohlcv["adjust"] == "qfq"]
-            logger.info(f"Filtered stock_daily to qfq: {len(ohlcv)}/{before} rows")
+           before = len(ohlcv)
+           adj_counts = ohlcv["adjust"].value_counts()
+           if adj_counts.get("qfq", 0) > 0:
+               ohlcv = ohlcv[ohlcv["adjust"] == "qfq"]
+               logger.info(f"Filtered stock_daily to qfq: {len(ohlcv)}/{before} rows")
+           elif adj_counts.get("none", 0) > 0:
+               ohlcv = ohlcv[ohlcv["adjust"] == "none"]
+               logger.info(f"Using adjust=none (qfq unavailable): {len(ohlcv)}/{before} rows")
+           else:
+               logger.warning(f"Unexpected adjust types in stock_daily: {dict(adj_counts)}")
         # Drop any residual duplicates before pivot
         dedup = ohlcv.duplicated(subset=["date", "symbol"]).sum()
         if dedup:
@@ -117,6 +118,8 @@ def load_raw_data(cache_dir, start, end):
                 vdfs.append(df)
                 break
     val = pd.concat(vdfs, ignore_index=True) if vdfs else None
+    if val is not None and not val.empty:
+        val["symbol"] = val["symbol"].str.lower()
     logger.info(f"Valuation: {len(val) if val is not None else 0} rows")
 
     def pivot(df, col):

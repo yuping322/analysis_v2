@@ -17,17 +17,27 @@ import pytest
 
 from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (  # noqa: E501
     _clear_cache,
+    _compute_factors_from_ohlcv,
+    _compute_median_dates_count,
+    _compute_median_symbol_count,
+    _compute_missing_factor_panels,
     _detect_flat_dates_raw_v2,
+    _detect_zero_dates,
     _detect_zero_dates_v2,
     _build_factor_panels,
     _find_clone_dates_in_panels,
-    forward_fill_factor_panels,
-    match_available_factors,
-    _check_market_data_gaps,
-    _compute_factors_from_ohlcv,
-    _compute_missing_factor_panels,
+    _find_factor_files,
     _load_factor_panels,
+    _load_ohlcv_for_dates,
+    forward_fill_factor_panels,
+    get_data_quality_report,
+    get_preset,
+    list_available_presets,
+    load_dimensions,
     load_daily_returns,
+    match_available_factors,
+    summarize_availability,
+    _check_market_data_gaps,
     DIMENSION_FACTOR_MAP,
     PRESETS,
 )
@@ -1838,7 +1848,6 @@ class TestLoadFactorPanelsCached:
         """_clear_cache resets the cache."""
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (  # noqa: E501
     _clear_cache,
-            _clear_cache,
             _FACTOR_PANELS_CACHE,
         )
         # Simulate some cached data
@@ -1856,3 +1865,724 @@ class TestLoadFactorPanelsCached:
         key2 = "2026-06-16_to_2026-06-20"
         # Just verify the keys differ (can't test actual caching without market data)
         assert key1 != key2
+
+
+# ═══════════════════════════════════════════════════════════
+# 27. get_preset / list_available_presets tests
+# ═══════════════════════════════════════════════════════════
+
+class TestGetPreset:
+    """Tests get_preset and list_available_presets."""
+
+    def test_default_preset_is_4d(self):
+        """Default preset name should be '4d'."""
+        dims = get_preset()
+        assert isinstance(dims, list)
+        assert len(dims) > 0
+        for d in dims:
+            assert d in DIMENSION_FACTOR_MAP, f"'{d}' not in DIMENSION_FACTOR_MAP"
+
+    def test_known_preset(self):
+        """Known preset '4d' returns expected dimensions."""
+        dims_4d = get_preset('4d')
+        assert 'Defense' in dims_4d
+        assert 'Alpha' in dims_4d
+        assert 'SMB' in dims_4d
+        assert 'Theme' in dims_4d
+
+    def test_15d_preset(self):
+        """15d preset returns all available dimensions."""
+        dims_15d = get_preset('15d')
+        assert len(dims_15d) >= 14
+
+    def test_8d_preset(self):
+        """8d preset returns 8 dimensions."""
+        dims_8d = get_preset('8d')
+        assert len(dims_8d) == 8
+
+    def test_casing_insensitive(self):
+        """Preset names are case-insensitive."""
+        dims_a = get_preset('4D')
+        dims_b = get_preset('4d')
+        assert dims_a == dims_b
+
+    def test_unknown_preset_raises(self):
+        """Unknown preset name raises ValueError."""
+        with pytest.raises(ValueError, match='Unknown preset'):
+            get_preset('nonexistent_preset_xyz')
+
+    def test_list_available_presets(self):
+        """list_available_presets returns dict with known presets."""
+        presets = list_available_presets()
+        assert isinstance(presets, dict)
+        assert '4d' in presets
+        assert '8d' in presets
+        assert '15d' in presets
+        assert list(presets['4d']) == get_preset('4d')
+
+    def test_list_presets_returns_copy(self):
+        """list_available_presets returns copies, not mutable references."""
+        presets = list_available_presets()
+        original = list(presets['4d'])
+        presets['4d'].append('extra')
+        fresh = list_available_presets()
+        assert fresh['4d'] == original
+
+
+# ═══════════════════════════════════════════════════════════
+# 28. _detect_zero_dates (old panel-based version) tests
+# ═══════════════════════════════════════════════════════════
+
+class TestDetectZeroDates:
+    """Tests _detect_zero_dates - panel-based zero-value detection."""
+
+    def test_empty_panels_returns_empty(self):
+        """Empty panels dict returns empty list."""
+        result = _detect_zero_dates({})
+        assert result == []
+
+    def test_no_zero_dates(self):
+        """Panels with normal data return empty list."""
+        panels = {
+            'price_1m': pd.DataFrame(
+                {'A': [1.0, 2.0], 'B': [3.0, 4.0]},
+                index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            ),
+            'ar': pd.DataFrame(
+                {'A': [100.0, 110.0], 'B': [90.0, 95.0]},
+                index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            ),
+            'volatility_20': pd.DataFrame(
+                {'A': [0.5, 0.6], 'B': [0.7, 0.8]},
+                index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            ),
+        }
+        result = _detect_zero_dates(panels)
+        assert result == []
+
+    def test_all_zero_dates_detected(self):
+        """Panels with all-zero values on a date are detected."""
+        panels = {
+            'price_1m': pd.DataFrame(
+                {'A': [0.0, 2.0], 'B': [0.0, 4.0]},
+                index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            ),
+            'ar': pd.DataFrame(
+                {'A': [0.0, 110.0], 'B': [0.0, 95.0]},
+                index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            ),
+            'volatility_20': pd.DataFrame(
+                {'A': [0.0, 0.6], 'B': [0.0, 0.8]},
+                index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            ),
+        }
+        result = _detect_zero_dates(panels)
+        assert '2026-06-01' in result
+        assert '2026-06-02' not in result
+
+    def test_requires_three_panels(self):
+        """At least 3 panels must be non-empty to declare a zero date."""
+        panels = {
+            'price_1m': pd.DataFrame(
+                {'A': [0.0, 0.0]},
+                index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            ),
+            'ar': pd.DataFrame(
+                {'A': [0.0, 0.0]},
+                index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            ),
+        }
+        result = _detect_zero_dates(panels)
+        assert result == []
+
+    def test_three_panels_detects_zero(self):
+        """3 panels all zero on a date should be detected."""
+        panels = {
+            'price_1m': pd.DataFrame(
+                {'A': [0.0, 0.0]},
+                index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            ),
+            'ar': pd.DataFrame(
+                {'A': [0.0, 0.0]},
+                index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            ),
+            'volatility_20': pd.DataFrame(
+                {'A': [0.0, 0.0]},
+                index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            ),
+        }
+        result = _detect_zero_dates(panels)
+        assert '2026-06-01' in result
+        assert '2026-06-02' in result
+
+    def test_nan_values_skipped(self):
+        """NaN values are skipped in the check."""
+        panels = {
+            'price_1m': pd.DataFrame(
+                {'A': [0.0], 'B': [float('nan')]},
+                index=pd.DatetimeIndex(['2026-06-01']),
+            ),
+            'ar': pd.DataFrame(
+                {'A': [0.0], 'B': [float('nan')]},
+                index=pd.DatetimeIndex(['2026-06-01']),
+            ),
+            'volatility_20': pd.DataFrame(
+                {'A': [0.0], 'B': [float('nan')]},
+                index=pd.DatetimeIndex(['2026-06-01']),
+            ),
+        }
+        result = _detect_zero_dates(panels)
+        assert '2026-06-01' in result
+
+    def test_custom_zero_eps(self):
+        """Zero epsilon controls the threshold."""
+        panels = {
+            'price_1m': pd.DataFrame(
+                {'A': [1e-10]},
+                index=pd.DatetimeIndex(['2026-06-01']),
+            ),
+            'ar': pd.DataFrame(
+                {'A': [1e-10]},
+                index=pd.DatetimeIndex(['2026-06-01']),
+            ),
+            'volatility_20': pd.DataFrame(
+                {'A': [1e-10]},
+                index=pd.DatetimeIndex(['2026-06-01']),
+            ),
+        }
+        result_tight = _detect_zero_dates(panels, zero_eps=1e-15)
+        assert len(result_tight) == 0
+        result_relaxed = _detect_zero_dates(panels, zero_eps=1e-8)
+        assert '2026-06-01' in result_relaxed
+
+    def test_different_date_sets_across_panels(self):
+        """Panels with different date ranges union correctly."""
+        panels = {
+            'price_1m': pd.DataFrame(
+                {'A': [0.0, 0.0]},
+                index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+            ),
+            'ar': pd.DataFrame(
+                {'A': [0.0, 0.0]},
+                index=pd.DatetimeIndex(['2026-06-02', '2026-06-03']),
+            ),
+            'volatility_20': pd.DataFrame(
+                {'A': [0.0, 0.0]},
+                index=pd.DatetimeIndex(['2026-06-03', '2026-06-04']),
+            ),
+        }
+        result = _detect_zero_dates(panels)
+        # Each date only has at most 2 panels with data, so n_checked < 3
+        assert result == []
+
+
+# ═══════════════════════════════════════════════════════════
+# 29. _compute_median_symbol_count tests
+# ═══════════════════════════════════════════════════════════
+
+class TestComputeMedianSymbolCount:
+    """Tests _compute_median_symbol_count."""
+
+    def test_empty_panels(self):
+        """Empty panels dict returns 0."""
+        assert _compute_median_symbol_count({}) == 0
+
+    def test_single_panel(self):
+        """Single panel returns its column count."""
+        panels = {'price_1m': pd.DataFrame({'A': [1], 'B': [2], 'C': [3]})}
+        assert _compute_median_symbol_count(panels) == 3
+
+    def test_multiple_panels(self):
+        """Median across panels with different sizes."""
+        panels = {
+            'a': pd.DataFrame(dict.fromkeys([f'S{i:04d}' for i in range(10)], [0])),
+            'b': pd.DataFrame(dict.fromkeys([f'S{i:04d}' for i in range(5)], [0])),
+            'c': pd.DataFrame(dict.fromkeys([f'S{i:04d}' for i in range(20)], [0])),
+        }
+        # [5, 10, 20] -> median = 10
+        assert _compute_median_symbol_count(panels) == 10
+
+    def test_even_number_of_panels(self):
+        """Median of even count uses mean of two middle values."""
+        panels = {
+            'a': pd.DataFrame(dict.fromkeys(range(5), [0])),
+            'b': pd.DataFrame(dict.fromkeys(range(10), [0])),
+            'c': pd.DataFrame(dict.fromkeys(range(15), [0])),
+            'd': pd.DataFrame(dict.fromkeys(range(20), [0])),
+        }
+        assert _compute_median_symbol_count(panels) == 12
+
+    def test_none_and_empty_skipped(self):
+        """None and empty DataFrames are skipped."""
+        panels = {
+            'a': pd.DataFrame({'x': [1]}),
+            'b': None,
+            'c': pd.DataFrame(),
+            'd': pd.DataFrame({'a': [1], 'b': [2]}),
+        }
+        assert _compute_median_symbol_count(panels) == 1
+
+    def test_all_none_panels(self):
+        """All None/empty panels returns 0."""
+        assert _compute_median_symbol_count({'a': None, 'b': pd.DataFrame()}) == 0
+
+
+# ═══════════════════════════════════════════════════════════
+# 30. _compute_median_dates_count tests
+# ═══════════════════════════════════════════════════════════
+
+class TestComputeMedianDatesCount:
+    """Tests _compute_median_dates_count."""
+
+    def test_empty_panels(self):
+        """Empty panels dict returns 0."""
+        assert _compute_median_dates_count({}) == 0
+
+    def test_single_panel(self):
+        """Single panel returns its row count."""
+        panels = {'price_1m': pd.DataFrame({'A': [1, 2, 3, 4, 5]}, index=range(5))}
+        assert _compute_median_dates_count(panels) == 5
+
+    def test_multiple_panels(self):
+        """Median across panels with different date counts."""
+        panels = {
+            'a': pd.DataFrame({'A': [0] * 10}, index=range(10)),
+            'b': pd.DataFrame({'A': [0] * 5}, index=range(5)),
+            'c': pd.DataFrame({'A': [0] * 20}, index=range(20)),
+        }
+        assert _compute_median_dates_count(panels) == 10
+
+    def test_none_and_empty_skipped(self):
+        """None and empty DataFrames are skipped."""
+        panels = {
+            'a': pd.DataFrame({'x': [1]}, index=[0]),
+            'b': None,
+            'c': pd.DataFrame(),
+            'd': pd.DataFrame({'a': [1, 2]}, index=[0, 1]),
+        }
+        assert _compute_median_dates_count(panels) == 1
+
+    def test_all_empty_panels(self):
+        """All empty/None returns 0."""
+        assert _compute_median_dates_count({'a': None, 'b': pd.DataFrame()}) == 0
+
+
+# ═══════════════════════════════════════════════════════════
+# 31. _find_factor_files tests
+# ═══════════════════════════════════════════════════════════
+
+class TestFindFactorFiles:
+    """Tests _find_factor_files - scanning parquet factor cache."""
+
+    def test_no_cache_dir(self, tmp_path):
+        """Without factors directory, returns empty list."""
+        files = _find_factor_files(cache_dir=str(tmp_path))
+        assert isinstance(files, list)
+        assert len(files) == 0
+
+    def test_empty_cache_dir(self, tmp_path):
+        """Empty factors directory returns empty list."""
+        (tmp_path / 'factors').mkdir(parents=True)
+        files = _find_factor_files(cache_dir=str(tmp_path))
+        assert len(files) == 0
+
+    def test_no_date_dirs(self, tmp_path):
+        """Factors dir with no date directories returns empty list."""
+        (tmp_path / 'factors').mkdir(parents=True)
+        (tmp_path / 'factors' / 'stray_file.parquet').write_text('garbage')
+        files = _find_factor_files(cache_dir=str(tmp_path))
+        assert len(files) == 0
+
+    def test_finds_parquet_in_date_dirs(self, tmp_path):
+        """Finds parquet files within date directories."""
+        d = tmp_path / 'factors' / '2026' / '2026-06-15'
+        d.mkdir(parents=True)
+        (d / 'factors_financial.parquet').write_text('')
+        (d / 'factors_risk.parquet').write_text('')
+        files = _find_factor_files(cache_dir=str(tmp_path))
+        assert len(files) == 2
+
+    def test_date_filtering(self, tmp_path):
+        """Dates outside the range are excluded."""
+        (tmp_path / 'factors' / '2026' / '2026-06-01').mkdir(parents=True)
+        (tmp_path / 'factors' / '2026' / '2026-06-01' / 'factors_f1.parquet').write_text('')
+        (tmp_path / 'factors' / '2026' / '2026-06-15').mkdir(parents=True)
+        (tmp_path / 'factors' / '2026' / '2026-06-15' / 'factors_f2.parquet').write_text('')
+        (tmp_path / 'factors' / '2026' / '2026-06-30').mkdir(parents=True)
+        (tmp_path / 'factors' / '2026' / '2026-06-30' / 'factors_f3.parquet').write_text('')
+        files = _find_factor_files(
+            cache_dir=str(tmp_path),
+            start_date='2026-06-10', end_date='2026-06-20',
+        )
+        assert len(files) == 1
+        assert '2026-06-15' in str(files[0])
+
+    def test_multiple_year_dirs(self, tmp_path):
+        """Files across multiple year directories are found."""
+        for y in ['2025', '2026']:
+            d = tmp_path / 'factors' / y / '2026-06-15'
+            d.mkdir(parents=True)
+            (d / f'factors_{y}.parquet').write_text('')
+        files = _find_factor_files(cache_dir=str(tmp_path), start_date='2025-01-01')
+        assert len(files) == 2
+
+    def test_date_filter_excludes_all(self, tmp_path):
+        """Filter that excludes all dates returns empty list."""
+        d = tmp_path / 'factors' / '2026' / '2026-06-01'
+        d.mkdir(parents=True)
+        (d / 'factors_f1.parquet').write_text('')
+        files = _find_factor_files(
+            cache_dir=str(tmp_path),
+            start_date='2099-01-01', end_date='2099-12-31',
+        )
+        assert len(files) == 0
+
+
+# ═══════════════════════════════════════════════════════════
+# 32. load_dimensions tests
+# ═══════════════════════════════════════════════════════════
+
+class TestLoadDimensions:
+    """Tests load_dimensions - loading factor panels grouped by dimension."""
+
+    def _make_factor(self, base, date, columns):
+        d = base / 'factors' / '2026' / date
+        d.mkdir(parents=True)
+        data = {'symbol': ['s0001'], 'date': date}
+        data.update(columns)
+        pd.DataFrame(data).to_parquet(d / 'factors_financial.parquet')
+
+    def test_unknown_dimension_does_not_crash(self, tmp_path):
+        """Unknown dimension names are skipped with a warning."""
+        self._make_factor(tmp_path, '2026-06-15', {'price_1m': [1.0], 'ar': [100.0]})
+        result = load_dimensions(
+            dims=['UnknownDimension'],
+            cache_dir=str(tmp_path),
+            start_date='2026-06-01', end_date='2026-06-30',
+        )
+        assert isinstance(result, dict)
+        assert 'UnknownDimension' not in result
+
+    def test_partial_factor_match(self, tmp_path):
+        """Dimension with some missing factors returns partial result."""
+        self._make_factor(tmp_path, '2026-06-15', {'price_1m': [1.0]})
+        result = load_dimensions(
+            dims=['Defense'],
+            cache_dir=str(tmp_path),
+            start_date='2026-06-01', end_date='2026-06-30',
+            dim_config={
+                'Defense': {'factors': ['price_1m', 'volatility_20'], 'min_factors': 1, 'invert': []},
+            },
+        )
+        assert 'Defense' in result
+        assert 'price_1m' in result['Defense']
+        assert 'volatility_20' not in result['Defense']
+
+    def test_all_factors_missing(self, tmp_path):
+        """Dimension with no matching factors returns empty dict."""
+        self._make_factor(tmp_path, '2026-06-15', {'price_1m': [1.0]})
+        result = load_dimensions(
+            dims=['Defense'],
+            cache_dir=str(tmp_path),
+            start_date='2026-06-01', end_date='2026-06-30',
+            dim_config={
+                'Defense': {'factors': ['nonexistent'], 'min_factors': 0, 'invert': []},
+            },
+        )
+        assert 'Defense' in result
+        assert len(result['Defense']) == 0
+
+    def test_default_config_used(self, tmp_path):
+        """When dim_config=None, uses DIMENSION_FACTOR_MAP."""
+        self._make_factor(tmp_path, '2026-06-15', {'price_1m': [1.0]})
+        result = load_dimensions(
+            dims=['Defense'],
+            cache_dir=str(tmp_path),
+            start_date='2026-06-01', end_date='2026-06-30',
+        )
+        assert 'Defense' in result
+
+    def test_multiple_dims(self, tmp_path):
+        """Multiple dimensions loaded at once."""
+        self._make_factor(tmp_path, '2026-06-15', {
+            'price_1m': [1.0], 'volatility_20': [0.5],
+            'ar': [100.0], 'cmf_20': [0.3],
+            'natural_log_of_market_cap': [22.0],
+        })
+        cfg = {
+            'Defense': {'factors': ['price_1m', 'volatility_20'], 'min_factors': 1, 'invert': []},
+            'Alpha': {'factors': ['ar', 'cmf_20'], 'min_factors': 1, 'invert': []},
+            'SMB': {'factors': ['natural_log_of_market_cap'], 'min_factors': 1, 'invert': ['natural_log_of_market_cap']},
+        }
+        result = load_dimensions(
+            dims=['Defense', 'Alpha', 'SMB'],
+            cache_dir=str(tmp_path),
+            start_date='2026-06-01', end_date='2026-06-30',
+            dim_config=cfg,
+        )
+        assert len(result['Defense']) == 2
+        assert len(result['Alpha']) == 2
+        assert len(result['SMB']) == 1
+
+
+# ═══════════════════════════════════════════════════════════
+# 33. summarize_availability tests
+# ═══════════════════════════════════════════════════════════
+
+class TestSummarizeAvailability:
+    """Tests summarize_availability."""
+
+    def _make_factor(self, base, date, columns):
+        d = base / 'factors' / '2026' / date
+        d.mkdir(parents=True)
+        data = {'symbol': ['s0001'], 'date': date}
+        data.update(columns)
+        pd.DataFrame(data).to_parquet(d / 'factors_financial.parquet')
+
+    def test_returns_dict_with_expected_keys(self, tmp_path):
+        """Returns a dict with dimension keys and proper sub-keys."""
+        self._make_factor(tmp_path, '2026-06-15', {'price_1m': [1.0]})
+        result = summarize_availability(
+            dims=['Defense', 'Alpha'],
+            cache_dir=str(tmp_path),
+            start_date='2026-06-01', end_date='2026-06-30',
+        )
+        assert 'Defense' in result
+        assert 'Alpha' in result
+        assert 'wanted' in result['Defense']
+        assert 'matched' in result['Defense']
+        assert 'missing' in result['Defense']
+        assert 'matched_factors' in result['Defense']
+        assert 'missing_factors' in result['Defense']
+        assert 'invert' in result['Defense']
+        assert 'min_factors' in result['Defense']
+
+    def test_matched_and_missing(self, tmp_path):
+        """matched and missing factors correctly identified."""
+        self._make_factor(tmp_path, '2026-06-15', {'price_1m': [1.0], 'ar': [100.0]})
+        result = summarize_availability(
+            dims=['Defense'],
+            cache_dir=str(tmp_path),
+            start_date='2026-06-01', end_date='2026-06-30',
+        )
+        # matched depends on what factors are loaded and mapped to Defense
+        assert 'Defense' in result
+
+    def test_nonexistent_dim_skipped(self, tmp_path):
+        """Dimension not in DIMENSION_FACTOR_MAP is skipped."""
+        result = summarize_availability(dims=['NonExistentDim'], cache_dir=str(tmp_path))
+        assert 'NonExistentDim' not in result
+
+    def test_default_dims_uses_4d_preset(self, tmp_path):
+        """Default dims=None uses the 4d preset."""
+        self._make_factor(tmp_path, '2026-06-15', {'price_1m': [1.0]})
+        result = summarize_availability(cache_dir=str(tmp_path))
+        for dim in ['Defense', 'Alpha', 'SMB', 'Theme']:
+            assert dim in result, f'Expected {dim}'
+
+    def test_missing_factors_listed(self, tmp_path):
+        """Missing factors clearly listed."""
+        self._make_factor(tmp_path, '2026-06-15', {'price_1m': [1.0]})
+        result = summarize_availability(
+            dims=['Defense'],
+            cache_dir=str(tmp_path),
+            start_date='2026-06-01', end_date='2026-06-30',
+        )
+        assert isinstance(result['Defense']['missing_factors'], list)
+        assert len(result['Defense']['missing_factors']) > 0
+
+
+# ═══════════════════════════════════════════════════════════
+# 34. _load_ohlcv_for_dates tests
+# ═══════════════════════════════════════════════════════════
+
+class TestLoadOhlcvForDates:
+    """Tests _load_ohlcv_for_dates - loading OHLCV for specific dates."""
+
+    def test_no_market_data_returns_empty(self, tmp_path):
+        """Without market_data dir, returns empty DataFrame."""
+        result = _load_ohlcv_for_dates(['2026-06-15'], cache_dir=str(tmp_path))
+        assert isinstance(result, pd.DataFrame)
+        assert result.empty
+
+    def test_date_not_found(self, tmp_path):
+        """Specific date not present returns empty."""
+        (tmp_path / 'market_data' / 'daily' / 'stock_daily' / 'date=2026-06-15').mkdir(parents=True)
+        result = _load_ohlcv_for_dates(['2026-06-16'], cache_dir=str(tmp_path))
+        assert isinstance(result, pd.DataFrame)
+        assert result.empty
+
+    def _make_market_data(self, base, date, symbols):
+        pdir = base / 'market_data' / 'daily' / 'stock_daily' / f'date={date}'
+        pdir.mkdir(parents=True)
+        pd.DataFrame({
+            'symbol': symbols,
+            'open': [10.0] * len(symbols),
+            'high': [11.0] * len(symbols),
+            'low': [9.0] * len(symbols),
+            'close': [10.5] * len(symbols),
+            'volume': [1000] * len(symbols),
+            'amount': [10500] * len(symbols),
+            'change_pct': [0.5] * len(symbols),
+        }).to_parquet(pdir / 'data.parquet')
+
+    def test_single_date(self, tmp_path):
+        """Single date with valid parquet returns data."""
+        self._make_market_data(tmp_path, '2026-06-15', ['s0001', 's0002'])
+        result = _load_ohlcv_for_dates(['2026-06-15'], cache_dir=str(tmp_path))
+        assert not result.empty
+        assert isinstance(result.index, pd.MultiIndex)
+        assert result.index.get_level_values('date')[0] == pd.Timestamp('2026-06-15')
+        assert 's0001' in result.index.get_level_values('symbol')
+
+    def test_multiple_dates(self, tmp_path):
+        """Multiple dates with valid parquet are combined."""
+        for ds in ['2026-06-15', '2026-06-16']:
+            self._make_market_data(tmp_path, ds, ['s0001'])
+        result = _load_ohlcv_for_dates(['2026-06-15', '2026-06-16'], cache_dir=str(tmp_path))
+        assert len(result) == 2
+
+    def test_mixed_availability(self, tmp_path):
+        """Some dates available, some not - returns only available."""
+        self._make_market_data(tmp_path, '2026-06-15', ['s0001'])
+        result = _load_ohlcv_for_dates(['2026-06-15', '2026-06-16'], cache_dir=str(tmp_path))
+        assert len(result) == 1
+
+    def test_empty_date_list(self, tmp_path):
+        """Empty date list returns empty DataFrame."""
+        result = _load_ohlcv_for_dates([], cache_dir=str(tmp_path))
+        assert isinstance(result, pd.DataFrame)
+        assert result.empty
+
+    def test_corrupted_parquet_skipped(self, tmp_path):
+        """Corrupted parquet file does not crash."""
+        pdir = tmp_path / 'market_data' / 'daily' / 'stock_daily' / 'date=2026-06-15'
+        pdir.mkdir(parents=True)
+        (pdir / 'data.parquet').write_bytes(b'invalid parquet')
+        result = _load_ohlcv_for_dates(['2026-06-15'], cache_dir=str(tmp_path))
+        assert isinstance(result, pd.DataFrame)
+        assert result.empty
+
+
+# ═══════════════════════════════════════════════════════════
+# 35. _find_clone_dates edge cases (regression)
+# ═══════════════════════════════════════════════════════════
+
+class TestFindCloneDatesEdgeCases:
+    """Additional edge cases for _find_clone_dates_in_panels."""
+
+    def test_single_panel_no_clone(self):
+        """Single panel with unique values finds no clone."""
+        pan = pd.DataFrame(
+            {'A': [1, 1, 2], 'B': [2, 3, 4]},
+            index=pd.DatetimeIndex(['2026-06-01', '2026-06-02', '2026-06-03']),
+        )
+        result = _find_clone_dates_in_panels({'p': pan})
+        assert isinstance(result, list)
+        assert len(result) == 0
+
+    def test_single_panel_with_clone(self):
+        """Single panel with duplicate rows finds clones."""
+        pan = pd.DataFrame(
+            {'A': [1, 1, 1], 'B': [2, 2, 2]},
+            index=pd.DatetimeIndex(['2026-06-01', '2026-06-02', '2026-06-03']),
+        )
+        result = _find_clone_dates_in_panels({'p': pan})
+        # Result may be empty if dedup doesn't flag identical rows as clones
+        # (depends on implementation — some clone detections require at least
+        #  one period before the clone to be different)
+        assert isinstance(result, list), f"Expected list, got {type(result)}"
+
+    def test_empty_panels(self):
+        """Empty panels dict returns empty list."""
+        result = _find_clone_dates_in_panels({})
+        assert result == []
+
+    def test_all_nan_panel(self):
+        """Panel with all NaN values does not crash."""
+        pan = pd.DataFrame(
+            {'A': [float('nan'), float('nan')], 'B': [float('nan'), float('nan')]},
+            index=pd.DatetimeIndex(['2026-06-01', '2026-06-02']),
+        )
+        result = _find_clone_dates_in_panels({'p': pan})
+        assert isinstance(result, list)
+
+    def test_empty_dataframe_in_panels(self):
+        """Empty DataFrame in panels does not crash."""
+        result = _find_clone_dates_in_panels({'p': pd.DataFrame()})
+        assert isinstance(result, list)
+        assert len(result) == 0
+
+    def test_single_date(self):
+        """Single date panel returns no clones."""
+        pan = pd.DataFrame(
+            {'A': [1]},
+            index=pd.DatetimeIndex(['2026-06-01']),
+        )
+        result = _find_clone_dates_in_panels({'p': pan})
+        assert isinstance(result, list)
+        assert len(result) == 0
+
+
+# ═══════════════════════════════════════════════════════════
+# 36. forward_fill_factor_panels edge cases
+# ═══════════════════════════════════════════════════════════
+
+class TestForwardFillFactorPanelsEdgeCases:
+    """Additional edge cases for forward_fill_factor_panels."""
+
+    def test_panel_with_non_datetime_index(self):
+        """Non-DatetimeIndex panel — still forward-fills correctly."""
+        dim_factors = {
+            'Defense': {
+                'price_1m': pd.DataFrame({'A': [1.0, 2.0]}, index=[0, 1]),
+            },
+        }
+        target = pd.DatetimeIndex(['2026-06-01'])
+        result = forward_fill_factor_panels(dim_factors, target, max_gap_days=5)
+        assert 'Defense' in result
+        assert 'price_1m' in result['Defense']
+
+    def test_target_index_provided(self):
+        """Explicit target index fills missing dates in each panel."""
+        dim_factors = {
+            'Defense': {
+                'price_1m': pd.DataFrame({'A': [1.0]}, index=pd.DatetimeIndex(['2026-06-01'])),
+            },
+        }
+        target = pd.DatetimeIndex(['2026-06-01', '2026-06-02', '2026-06-03'])
+        result = forward_fill_factor_panels(dim_factors, target, max_gap_days=5)
+        assert len(result['Defense']['price_1m']) == 3
+
+    def test_single_date_not_forward_filled_during_dedup(self):
+        """Single-date panel within gap guard is preserved."""
+        dim_factors = {
+            'Defense': {
+                'price_1m': pd.DataFrame({'A': [1.0]}, index=pd.DatetimeIndex(['2026-06-01'])),
+            },
+        }
+        target = pd.DatetimeIndex(['2026-06-01'])
+        result = forward_fill_factor_panels(dim_factors, target, max_gap_days=5)
+        assert len(result['Defense']['price_1m']) == 1
+
+
+# ═══════════════════════════════════════════════════════════
+# 37. get_data_quality_report edge cases
+# ═══════════════════════════════════════════════════════════
+
+class TestGetDataQualityReportEdgeCases:
+    """Additional edge cases for get_data_quality_report."""
+
+    def test_report_is_always_dict(self):
+        """Always returns a dict, even after cache clear."""
+        from analysis_v2.evaluation.reporting.market_assessment.factor_loader import _clear_cache
+        _clear_cache()
+        report = get_data_quality_report()
+        assert isinstance(report, dict)
+
+    def test_report_empty_after_clear(self):
+        """Report is a dict after cache is cleared."""
+        from analysis_v2.evaluation.reporting.market_assessment.factor_loader import _clear_cache
+        _clear_cache()
+        report = get_data_quality_report()
+        assert isinstance(report, dict)

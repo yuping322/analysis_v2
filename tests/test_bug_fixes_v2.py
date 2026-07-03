@@ -27,8 +27,8 @@ TRIGGER_FACTORS = ["CCI5"]
 # 以下信号类定义在 analysis_v2/signals/signal_factors.py 中，
 # 它们不注册到 FactorRegistry，只能通过直接导入访问。
 SIGNAL_CLASS_NAMES = [
-    "SignalMACrossFactor", "SignalCrossFactor",
     "ADXTrendSignal", "BollingerBreakoutSignal",
+    "MACrossSignal", "RSISignal",
 ]
 
 
@@ -138,14 +138,14 @@ class TestFactorRegistryLazyLoading:
 
     def test_signal_class_import_via_signal_factors(self):
         """信号类可以通过直接导入 signal_factors 访问（不经过 FactorRegistry）"""
-        from analysis_v2.signals.signal_factors import (
-            SignalMACrossFactor, SignalCrossFactor,
+        from analysis_v2.factors.signal_factors import (
             ADXTrendSignal, BollingerBreakoutSignal,
+            MACrossSignal, RSISignal,
         )
-        assert SignalMACrossFactor.name == "signal_ma_cross"
-        assert SignalCrossFactor.name == "signal_cross"
         assert ADXTrendSignal.name == "adx_trend"
-        assert BollingerBreakoutSignal.name == "bollinger_breakout"
+        assert BollingerBreakoutSignal.name == "boll_breakout"
+        assert MACrossSignal.name == "ma_cross"
+        assert RSISignal.name == "rsi_signal"
 
     def test_commercial_bridge_import_full(self):
         """验证 commercial_bridge 导入不触发任意错误"""
@@ -290,17 +290,17 @@ print(f'OK: {factor_name}')
 
 
     @pytest.mark.parametrize("signal_name,klass_attr", [
-        ("SignalMACrossFactor", "SignalMACrossFactor"),
-        ("SignalCrossFactor", "SignalCrossFactor"),
         ("ADXTrendSignal", "ADXTrendSignal"),
         ("BollingerBreakoutSignal", "BollingerBreakoutSignal"),
+        ("MACrossSignal", "MACrossSignal"),
+        ("RSISignal", "RSISignal"),
     ])
     def test_signal_class_import_subprocess(self, signal_name, klass_attr):
         """子进程中验证信号类可以直接导入（不经 FactorRegistry）"""
         code = f"""
 import sys
 sys.path.insert(0, '.')
-from analysis_v2.signals.signal_factors import {klass_attr}
+from analysis_v2.factors.signal_factors import {klass_attr}
 print(f'OK: {signal_name}')
 """
         proc = self._run_subprocess_check(code)

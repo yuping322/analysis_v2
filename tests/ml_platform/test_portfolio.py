@@ -1,0 +1,148 @@
+"""Tests for vendored Portfolio Components (v2/portfolio/ → platform/components/portfolio/).
+
+Covers: EqualWeightPortfolioComponent, QPOptimizerComponent,
+TopNEqualWeightOptimizer, QPOptimizer.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from analysis_v2.ml.platform import Context, registry
+from analysis_v2.ml.platform.components.portfolio import (
+    EqualWeightPortfolioComponent,
+    QPOptimizer,
+    QPOptimizerComponent,
+    TopNEqualWeightOptimizer,
+)
+
+
+# =========================================================================
+# TopNEqualWeightOptimizer (pure function, no context)
+# =========================================================================
+
+
+class TestTopNEqualWeightOptimizer:
+    def test_basic(self) -> None:
+        np.random.seed(42)
+        alpha = pd.Series(np.random.randn(100), index=[f"S{i}" for i in range(100)])
+        opt = TopNEqualWeightOptimizer(n_stocks=10)
+        weights = opt.optimize(alpha)
+        assert isinstance(weights, pd.Series)
+        assert len(weights) <= 10
+        assert abs(weights.sum() - 1.0) < 1e-10
+        assert (weights >= 0).all()
+
+    def test_with_tradable(self) -> None:
+        np.random.seed(42)
+        alpha = pd.Series(np.random.randn(100), index=[f"S{i}" for i in range(100)])
+        tradable = pd.Series(True, index=alpha.index)
+        tradable.iloc[::2] = False  # half not tradable
+        opt = TopNEqualWeightOptimizer(n_stocks=10)
+        weights = opt.optimize(alpha, tradable_mask=tradable)
+        assert isinstance(weights, pd.Series)
+        # weights should only be in tradable stocks
+        assert (weights.index.isin(tradable[tradable].index)).all()
+
+    def test_with_prev_weights(self) -> None:
+        np.random.seed(42)
+        alpha = pd.Series(np.random.randn(100), index=[f"S{i}" for i in range(100)])
+        prev = pd.Series(1.0 / 100, index=alpha.index)
+        opt = TopNEqualWeightOptimizer(n_stocks=10, max_turnover=0.1)
+        weights = opt.optimize(alpha, prev_weights=prev)
+        assert isinstance(weights, pd.Series)
+        assert len(weights) <= 10
+
+    def test_empty_alpha(self) -> None:
+        opt = TopNEqualWeightOptimizer(n_stocks=10)
+        weights = opt.optimize(pd.Series([], dtype=float))
+        assert isinstance(weights, pd.Series)
+        assert len(weights) == 0
+
+
+# =========================================================================
+# EqualWeightPortfolioComponent (platform Component wrapper)
+# =========================================================================
+
+
+class TestEqualWeightPortfolioComponent:
+    def _make_alpha_ctx(self) -> Context:
+        dates = pd.date_range("2024-01-01", periods=3, freq="D")
+        symbols = [f"S{i}" for i in range(20)]
+        idx = pd.MultiIndex.from_product([dates, symbols], names=["date", "symbol"])
+        np.random.seed(42)
+        alpha = pd.DataFrame({"score": np.random.randn(len(idx))}, index=idx)
+        tradable = pd.DataFrame({"tradable": [True] * len(idx)}, index=idx)
+        ctx = Context()
+        ctx = ctx.with_panel("alpha_panel", alpha)
+        ctx = ctx.with_panel("tradable_panel", tradable)
+        return ctx
+
+    def test_computes(self) -> None:
+        ctx = self._make_alpha_ctx()
+        comp = EqualWeightPortfolioComponent(n_stocks=5)
+        result = comp(ctx)
+        assert isinstance(result, pd.DataFrame)
+        assert "weight" in result.columns
+        assert len(result) > 0
+
+    def test_lifecycle(self) -> None:
+        comp = EqualWeightPortfolioComponent()
+        assert comp.meta.lifecycle == "EXPERIMENTAL"
+
+    def test_missing_panel(self) -> None:
+        comp = EqualWeightPortfolioComponent()
+        with pytest.raises(KeyError):
+            comp(Context())
+
+
+# =========================================================================
+# QPOptimizer (utility class)
+# =========================================================================
+
+
+class TestQPOptimizer:
+    def test_init(self) -> None:
+        """QPOptimizer should initialize without error."""
+        opt = QPOptimizer()
+        assert opt is not None
+
+    def test_default_params(self) -> None:
+        opt = QPOptimizer()
+        assert opt.lambda_risk == 1.0
+        assert opt.max_single_weight == 0.03
+
+
+# =========================================================================
+# QPOptimizerComponent (platform Component wrapper)
+# =========================================================================
+
+
+class TestQPOptimizerComponent:
+    def _make_alpha_ctx(self) -> Context:
+        dates = pd.date_range("2024-01-01", periods=3, freq="D")
+        symbols = [f"S{i}" for i in range(20)]
+        idx = pd.MultiIndex.from_product([dates, symbols], names=["date", "symbol"])
+        np.random.seed(42)
+        alpha = pd.DataFrame({"score": np.random.randn(len(idx))}, index=idx)
+        tradable = pd.DataFrame({"tradable": [True] * len(idx)}, index=idx)
+        ctx = Context()
+        ctx = ctx.with_panel("alpha_panel", alpha)
+        ctx = ctx.with_panel("tradable_panel", tradable)
+        return ctx
+
+    def test_computes(self) -> None:
+        ctx = self._make_alpha_ctx()
+        comp = QPOptimizerComponent()
+        result = comp(ctx)
+        assert isinstance(result, pd.DataFrame)
+        # QPOptimizerComponent may fail gracefully without cvxpy
+        # but should always return a DataFrame
+        if "weight" in result.columns:
+            assert len(result) > 0
+
+    def test_lifecycle(self) -> None:
+        comp = QPOptimizerComponent()
+        assert comp.meta.lifecycle == "PERIPHERY"

@@ -5,6 +5,10 @@ from __future__ import annotations
 from .base import BaseStrategy
 from .profiles import FactorProfile, ProfileManager, profile_to_strategy
 from .registry import StrategyMetadata, StrategyRegistry
+from .strategy_a import (
+    STRATEGY_A_CONFIGS,
+    StrategyA_Base,
+)
 from .templates import (
     EqualWeightStrategy,
     MarketCapWeightStrategy,
@@ -27,6 +31,12 @@ strategy_registry.register(MultiFactorLayeredStrategy)
 strategy_registry.register(TopKRankStrategy)
 strategy_registry.register(RegimeTimingStrategy)
 strategy_registry.register(SignalTimingStrategy)
+
+# Register all Strategy A family strategies
+for _sname in sorted(STRATEGY_A_CONFIGS.keys()):
+    _scls = globals().get(_sname)
+    if _scls:
+        strategy_registry.register(_scls)
 
 __all__ = [
     "BaseStrategy",

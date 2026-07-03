@@ -216,6 +216,9 @@ def multiindex_to_panel(
     将 MultiIndex Series (date, symbol) 转换为 DataFrame(date x symbol)。
     """
     if isinstance(factor_series.index, pd.MultiIndex):
-        return factor_series.unstack(level="symbol")
+        result = factor_series.unstack(level="symbol")
+        result.index.name = None
+        result.columns.name = None
+        return result
     # 非 MultiIndex 输入返回空 DataFrame
     return pd.DataFrame()

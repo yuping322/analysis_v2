@@ -1502,6 +1502,8 @@ if _NUMBA_AVAILABLE:
 
     def group_shift_n(values, gids, ng, n) -> pd.Series:
         v = _to_float64(values)
+        if v.ndim == 2 and v.shape[1] == 1:
+            v = v.ravel()
         return pd.Series(
             _shift_n_kernel(v, gids, ng, n),
             index=values.index if isinstance(values, pd.Series) else None,
@@ -1557,6 +1559,8 @@ else:
 
     def group_shift_n(values, gids, _ng, n) -> pd.Series:
         v = _to_float64(values)
+        if v.ndim == 2 and v.shape[1] == 1:
+            v = v.ravel()
         g = np.asarray(gids)
         df = pd.DataFrame({"_v": v, "_g": g})
         result = df.groupby("_g", sort=False)["_v"].transform(lambda x: x.shift(n))

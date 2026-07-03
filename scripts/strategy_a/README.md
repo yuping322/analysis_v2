@@ -95,3 +95,54 @@ uv run pytest scripts/strategy_a/tests/ -v -o "addopts="
 - 单票止损 -7%, 组合 -15% 半仓, -25% 清仓
 - 因子连续 20 天失效 → 暂停策略
 - 实盘前建议 paper trading 3 个月
+
+## 全链路运行（使用 backtesting/ + evaluation/ 模块）
+
+以下脚本使用 `analysis_v2.backtesting` 和 `analysis_v2.evaluation` 模块执行正式评估：
+
+```bash
+# 全链路：所有策略回测 + 因子IC评估
+uv run python scripts/strategy_a/scripts/run_full_pipeline.py
+
+# 跳过回测，只做IC评估
+uv run python scripts/strategy_a/scripts/run_full_pipeline.py --skip-backtest
+
+# 跳过IC评估，只做回测
+uv run python scripts/strategy_a/scripts/run_full_pipeline.py --skip-eval
+
+# 全部任务（官方CLI + 全链路）
+bash scripts/strategy_a/scripts/run_all.sh
+```
+
+### 输出说明
+
+```
+scripts/strategy_a/results/
+├── backtest_all_strategies.json   # 9 策略 × 4 期间回测结果
+├── factor_ic_full_period.json     # 全期因子IC评估
+├── ic_evaluation_*.json           # 分时段IC评估
+├── backtest_result.txt            # S12_StrategyA(Top-30)回测结果
+└── full_pipeline.log              # 全链路日志
+```
+
+### 注册到 CLI 的策略
+
+所有 9 个 Strategy A 变体已注册到 `analysis-v2 backtest run --mode strategy`：
+
+```bash
+# 列出所有可用策略
+analysis-v2 backtest run --mode strategy --list
+
+# 运行指定策略
+analysis-v2 backtest run --mode strategy --strategy-name S8_GrowthDefense \
+  --start 2024-01-01 --end 2026-06-30
+```
+
+### 官方命令
+
+```bash
+# 使用官方 research strategy-a 子命令（底层同样调用 backtesting/ + evaluation/）
+analysis-v2 research strategy-a --action evaluate   # IC评估
+analysis-v2 research strategy-a --action backtest   # 回测
+analysis-v2 research strategy-a --action picks      # 每日选股
+```
