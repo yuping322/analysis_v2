@@ -197,6 +197,23 @@ class DuckDBEngine:
         if not paths:
             return pd.DataFrame()
 
+        # Validate parquet files: skip corrupted ones to avoid single-file
+        # corruption crashing the entire batch query.
+        valid_paths = []
+        conn = self._get_connection()
+        for p in paths:
+            try:
+                resolved = self._resolve_cached(p)
+                conn.execute(f"SELECT 1 FROM read_parquet('{resolved.replace(chr(39), chr(39) + chr(39))}') LIMIT 1")
+                valid_paths.append(p)
+            except (duckdb.IOException, duckdb.InvalidInputException):
+                logger.warning("Corrupted parquet file, skipping: %s", p)
+            except Exception:
+                logger.warning("Failed to read parquet file, skipping: %s", p)
+        paths = valid_paths
+        if not paths:
+            return pd.DataFrame()
+
         where_clause = self._build_where_clause(where) if where else ""
         paths_str = ", ".join(
             f"'{self._resolve_cached(p).replace(chr(39), chr(39) + chr(39))}'"
@@ -417,6 +434,21 @@ class DuckDBEngine:
                         except OSError:
                             pass
                     parts.append(f)
+        if not parts:
+            # Fallback when Hive partitions not found
+            flat = table_path / "data.parquet"
+            if flat.exists():
+                parts.append(flat)
+                logger.info("_discover_files fallback: flat %s", flat)
+            else:
+                fallback = sorted(table_path.rglob("*.parquet"))
+                if fallback:
+                    logger.warning(
+                        "_discover_files found 0 Hive partitions, "
+                        "falling back to rglob: %%d files in %%s",
+                        len(fallback), table_path,
+                    )
+                    parts = fallback
         return parts
 
     def _execute_with_retry(

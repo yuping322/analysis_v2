@@ -27,10 +27,19 @@ def _read_series(df: pd.DataFrame | None, column: str) -> pd.Series:
         return pd.Series(dtype=float)
     if column in df.columns:
         if "date" in df.columns:
-            return df.set_index("date")[column].sort_index()
-        return df[column].sort_index()
+            result = df.set_index("date")[column].sort_index()
+            if result.index.duplicated().any():
+                result = result[~result.index.duplicated(keep="last")]
+            return result
+        result = df[column].sort_index()
+        if result.index.duplicated().any():
+            result = result[~result.index.duplicated(keep="last")]
+        return result
     if "indicator" in df.columns and "value" in df.columns:
-        return df.set_index("date")["value"].sort_index()
+        result = df.set_index("date")["value"].sort_index()
+        if result.index.duplicated().any():
+            result = result[~result.index.duplicated(keep="last")]
+        return result
     return pd.Series(dtype=float)
 
 

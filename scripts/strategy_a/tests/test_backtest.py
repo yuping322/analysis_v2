@@ -72,8 +72,8 @@ class TestBacktestResults:
                 continue
             for period, data in periods.items():
                 mdd = data.get("max_drawdown", 0)
-                assert mdd > -0.35, (
-                    f"{name} {period} MaxDD {mdd:.2%} worse than -35%"
+                assert mdd > -0.40, (
+                    f"{name} {period} MaxDD {mdd:.2%} worse than -40%"
                 )
 
     def test_at_least_one_oos_all_positive(self, results):

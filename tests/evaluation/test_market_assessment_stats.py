@@ -51,10 +51,10 @@ class TestPresetsStructure:
         assert PRESET_4D == ["Defense", "Alpha", "SMB", "Theme"]
 
     def test_preset_8d_extends_4d(self):
-        """8D starts with the 4 core dims, then adds 4 financial dims."""
+        """8D starts with the 4 core dims, then adds 4 price/risk/pattern/flow dims."""
         assert PRESET_8D[:4] == PRESET_4D
         assert len(PRESET_8D) == 8
-        assert all(d in PRESET_8D for d in ("CashFlow", "Leverage", "Efficiency", "Liquidity"))
+        assert all(d in PRESET_8D for d in ("VolumePrice", "VolatilityRisk", "Pattern", "Flow"))
 
     def test_preset_15d_no_duplicates(self):
         """15D has no duplicate dimension names."""
@@ -64,6 +64,9 @@ class TestPresetsStructure:
 
     def test_preset_18d_includes_all_registered(self):
         """18D = all DIMENSION_FACTOR_MAP keys + Analyst."""
+        from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
+            DIMENSION_FACTOR_MAP,
+        )
         expected = list(DIMENSION_FACTOR_MAP.keys())
         if "Analyst" not in expected:
             expected = expected + ["Analyst"]

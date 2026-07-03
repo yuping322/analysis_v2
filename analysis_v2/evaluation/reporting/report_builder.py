@@ -6,27 +6,22 @@ into a single self-contained HTML page with CSS grid layout.
 
 from __future__ import annotations
 
+import importlib
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
 
-from analysis_v2.visualization.plotly_charts import (
-    plot_cumulative_returns,
-    plot_daily_returns,
-    plot_equity_drawdown,
-    plot_ic_decay,
-    plot_ic_distribution,
-    plot_ic_heatmap,
-    plot_ic_timeseries,
-    plot_monthly_returns_heatmap,
-    plot_quantile_returns_bar,
-    plot_regime_ic_bar,
-    plot_rolling_ic_stability,
-    plot_rolling_sharpe,
-    plot_spread_timeseries,
-)
+# 懒加载 visualization 模块，避免 evaluation → visualization 反向依赖
+_VIZ_MOD = None
+
+
+def _viz():
+    global _VIZ_MOD
+    if _VIZ_MOD is None:
+        _VIZ_MOD = importlib.import_module("analysis_v2.visualization.plotly_charts")
+    return _VIZ_MOD
 
 if TYPE_CHECKING:
     import plotly.graph_objects as go
@@ -89,6 +84,9 @@ CSS_STYLE = """
   .alert-warning { background: #fff3cd; border-color: #ffc107; }
   .alert-critical { background: #f8d7da; border-color: #dc3545; }
   .alert-info { background: #d1ecf1; border-color: #17a2b8; }
+  .section-guide { background: #f0f7ff; border-left: 4px solid #4a90d9; padding: 10px 14px; margin: 8px 12px; border-radius: 4px; font-size: 13px; line-height: 1.7; color: #333; }
+  .chart-guide { background: #fafff6; border-left: 4px solid #52c41a; padding: 8px 12px; margin: 0 0 8px 0; border-radius: 4px; font-size: 12px; line-height: 1.6; color: #444; }
+  .chart-guide b { color: #222; }
   @@media (max-width: 900px) {
     .section-content { grid-template-columns: 1fr; }
     .metrics-panel { border-right: none; border-bottom: 1px solid #e0e0e0; }
@@ -165,6 +163,40 @@ def _empty_chart(msg: str = "Insufficient data") -> str:
     return f'<div class="chart-box" style="text-align:center;padding:40px;color:#999;font-size:14px;">{msg}</div>'
 
 
+def _build_section_guide(text: str) -> str:
+    """Build a compact explanation block shown below the section title."""
+    return f'<div class="section-guide">{text}</div>'
+
+
+def _build_chart_guide(text: str) -> str:
+    """Build a per-chart explanation block shown above each chart."""
+    return f'<div class="chart-guide">{text}</div>'
+
+
+# ── Section-level explanations (guides) ─────────────────────────────
+
+_IC_GUIDE = "📊 <b>IC</b>（信息系数，Information Coefficient）衡量因子值对收益的预测能力。IC > 0 说明因子值与未来收益正相关，越大越好。<b>IC IR</b> > 0.5 说明信号稳定可靠。下方的月度热力图红色越多越稳定，连续绿色说明因子阶段性失效。"
+_GROUP_GUIDE = "📈 <b>分组收益</b>：把股票按因子值从低到高分成 5 组（Q1 最低，Q5 最高）。好因子的分组收益应该 <b>单调递增</b>（Q1 < Q2 < ... < Q5），多空收益（Q5 - Q1）显著为正。如果倒序，考虑取反。"
+_BACKTEST_GUIDE = "💰 <b>回测</b>模拟真实交易效果。重点关注：<b>夏普比率</b>（Sharpe > 1 算好）、<b>最大回撤</b>（MaxDD < 20% 较健康）、<b>收益曲线</b>（应平稳向上而非大起大落）。"
+_QUALITY_GUIDE = "🔍 <b>Quality Gates</b> 从多个维度检查因子质量：IC 显著性、稳定性、过拟合风险、换手率等。每个 Gate 标记 <span style='color:#006b3e'>通过</span> / <span style='color:#e6b800'>警告</span> / <span style='color:#b32424'>失败</span>。失败 Gate 越少越好。"
+_TRADE_GUIDE = "📋 <b>交易分析</b>展示实际买卖的统计结果。胜率（Win Rate）不一定越高越好，关键是 <b>盈亏比</b>（Payoff Ratio）——赚的时候赚得多，亏的时候亏得少。"
+
+# ── Per-chart explanations (shown above individual charts) ────────
+
+_CHART_IC_TS = "📈 <b>IC 时序图</b>：每日 IC 的走向。红线 = 0 轴，<b>IC > 0（上方）越多越好</b>，说明因子持续有效。若长期处于下方说明因子反向有效（取反后用）。"
+_CHART_IC_DIST = "📊 <b>IC 分布直方图</b>：IC 值的分布形态。<b>分布中心越靠右</b>（正值方向）且越集中，因子越稳定有效。宽分布说明 IC 波动大、可靠性低。"
+_CHART_IC_DECAY = "📉 <b>IC 衰减图</b>：因子对未来第 1、2、3…天的预测力衰减速度。<b>曲线越平缓</b>，因子有效期越长（信号持续性好）。骤降说明只有短期预测力。"
+_CHART_IC_HEATMAP = "🗓️ <b>月度 IC 热力图</b>：按年×月展示平均 IC。红色 = 正 IC（因子有效），蓝色 = 负 IC（反向有效）。<b>连续红色填满</b>说明因子稳定有效；红绿交替说明不稳定。"
+_CHART_GROUP_BAR = "📊 <b>分组收益柱状图</b>：Q1（低因子值）→ Q5（高因子值）的分组收益。<b>应单调递增</b>（从左到右逐组走高），否则说明分组能力弱或需取反。"
+_CHART_GROUP_CUM = "📈 <b>分组累积收益</b>：各组的净值曲线。理想状态是 Q5 > Q4 > ... > Q1 全年保持分离。<b>差距越大</b>，因子选股能力越强。"
+_CHART_GROUP_SPREAD = "📉 <b>多空收益时序</b>：Q5 − Q1 的累积收益。<b>平稳向上</b>说明多空策略稳定赚钱；大起大落说明因子在不同时段表现不稳定。"
+_CHART_BT_EQUITY = "💰 <b>净值与回撤</b>：蓝线 = 净值曲线，橙色区域 = 回撤深度。<b>回撤小、恢复快</b>说明风险控制好。下方回撤曲线的尖峰越少越健康。"
+_CHART_BT_DAILY = "📊 <b>日收益率分布</b>：集中在 0 附近、<b>极端值少</b>说明风险可控。若出现大尾巴（极端值多），说明策略可能偶尔重亏。"
+_CHART_BT_ROLLING = "📈 <b>滚动夏普</b>：60 天滚动计算的夏普比率。<b>持续 > 1</b> 说明策略在各时段都稳健；若经常翻负，策略不稳定。"
+_CHART_BT_MONTHLY = "🗓️ <b>月度收益热力图</b>：绿色 = 盈利月，红色 = 亏损月。<b>绿多红少</b>是好事。连续红色几个月说明策略有系统性风险期。"
+_CHART_QG_STABILITY = "📈 <b>滚动 IC 稳定性</b>：看 IC 随时间是否稳定。<b>波动小、IC 在零轴上方稳定</b> = 质量可靠。波动大说明因子参数敏感、普适性差。"
+_CHART_QG_REGIME = "📊 <b>分市场状态 IC</b>：不同市场环境（牛市、熊市、震荡市）下的 IC 表现。看因子是否<b>全面发展</b>——在各类市场都有效。"
+
 # ── Section builders ──────────────────────────────────────────────
 
 
@@ -233,17 +265,17 @@ def _build_ic_section(result: FactorReportResult) -> str:
         and not ic.rolling_ic.empty
         and ic.rolling_ic.dropna().nunique() > 1
     ):
-        charts += f'<div class="chart-box">{_figure_to_html(plot_ic_timeseries(ic.rolling_ic.to_frame(name="IC")))}</div>'
+        charts += f'<div class="chart-box">{_build_chart_guide(_CHART_IC_TS)}{_figure_to_html(_viz().plot_ic_timeseries(ic.rolling_ic.to_frame(name="IC")))}</div>'
         has_any = True
     if (
         ic.rolling_ic is not None
         and not ic.rolling_ic.empty
         and ic.rolling_ic.dropna().nunique() > 1
     ):
-        charts += f'<div class="chart-box">{_figure_to_html(plot_ic_distribution(ic.rolling_ic))}</div>'
+        charts += f'<div class="chart-box">{_build_chart_guide(_CHART_IC_DIST)}{_figure_to_html(_viz().plot_ic_distribution(ic.rolling_ic))}</div>'
         has_any = True
     if ic.ic_by_period:
-        charts += f'<div class="chart-box">{_figure_to_html(plot_ic_decay(ic.ic_by_period))}</div>'
+        charts += f'<div class="chart-box">{_build_chart_guide(_CHART_IC_DECAY)}{_figure_to_html(_viz().plot_ic_decay(ic.ic_by_period))}</div>'
         has_any = True
     if ic.rolling_ic is not None and len(ic.rolling_ic.dropna()) > 40:
         df = pd.DataFrame({"ic": ic.rolling_ic.dropna()})
@@ -252,17 +284,17 @@ def _build_ic_section(result: FactorReportResult) -> str:
         piv = df.pivot_table(values="ic", index="year", columns="month", aggfunc="mean")
         if not piv.empty:
             charts += (
-                f'<div class="chart-box">{_figure_to_html(plot_ic_heatmap(piv))}</div>'
+                f'<div class="chart-box">{_build_chart_guide(_CHART_IC_HEATMAP)}{_figure_to_html(_viz().plot_ic_heatmap(piv))}</div>'
             )
             has_any = True
-        has_any = True
     if not has_any:
         charts = _empty_chart(
             "IC data is constant or insufficient — no charts to display"
         )
 
     return f"""<div class="section">
-    <div class="section-title">§1 IC Analysis</div>
+    <div class="section-title">§1 IC Analysis — 信息系数分析</div>
+    {_build_section_guide(_IC_GUIDE)}
     <div class="section-content">
         <div class="metrics-panel">{metrics}</div>
         <div class="charts-panel">{charts}</div>
@@ -310,14 +342,15 @@ def _build_group_section(result: FactorReportResult) -> str:
     metrics = _build_metrics_table(rows)
     charts = ""
     if gr.q_returns:
-        charts += f'<div class="chart-box">{_figure_to_html(plot_quantile_returns_bar(gr.q_returns))}</div>'
+        charts += f'<div class="chart-box">{_build_chart_guide(_CHART_GROUP_BAR)}{_figure_to_html(_viz().plot_quantile_returns_bar(gr.q_returns))}</div>'
     if gr.cumulative_returns is not None and not gr.cumulative_returns.empty:
-        charts += f'<div class="chart-box">{_figure_to_html(plot_cumulative_returns(gr.cumulative_returns))}</div>'
+        charts += f'<div class="chart-box">{_build_chart_guide(_CHART_GROUP_CUM)}{_figure_to_html(_viz().plot_cumulative_returns(gr.cumulative_returns))}</div>'
     if gr.cumulative_returns is not None and not gr.cumulative_returns.empty:
-        charts += f'<div class="chart-box">{_figure_to_html(plot_spread_timeseries(gr.cumulative_returns))}</div>'
+        charts += f'<div class="chart-box">{_build_chart_guide(_CHART_GROUP_SPREAD)}{_figure_to_html(_viz().plot_spread_timeseries(gr.cumulative_returns))}</div>'
 
     return f"""<div class="section">
-    <div class="section-title">§2 Group Returns Analysis</div>
+    <div class="section-title">§2 Group Returns Analysis — 分组收益分析</div>
+    {_build_section_guide(_GROUP_GUIDE)}
     <div class="section-content">
         <div class="metrics-panel">{metrics}</div>
         <div class="charts-panel">{charts}</div>
@@ -426,7 +459,7 @@ def _build_backtest_section(result: FactorReportResult) -> str:
         )
     if bt.rolling:
         rm = bt.rolling
-        rows.append(("── Rolling (window={rm.window}) ──", "", None, ""))
+        rows.append((f"── Rolling (window={rm.window}) ──", "", None, ""))
     if bt.period_breakdown:
         pb = bt.period_breakdown
         rows.extend(
@@ -446,22 +479,23 @@ def _build_backtest_section(result: FactorReportResult) -> str:
 
     charts = ""
     if bt.equity_curve is not None and not bt.equity_curve.empty:
-        charts += f'<div class="chart-box">{_figure_to_html(plot_equity_drawdown(bt.equity_curve))}</div>'
+        charts += f'<div class="chart-box">{_build_chart_guide(_CHART_BT_EQUITY)}{_figure_to_html(_viz().plot_equity_drawdown(bt.equity_curve))}</div>'
     if bt.daily_returns is not None and not bt.daily_returns.empty:
-        charts += f'<div class="chart-box">{_figure_to_html(plot_daily_returns(bt.daily_returns))}</div>'
+        charts += f'<div class="chart-box">{_build_chart_guide(_CHART_BT_DAILY)}{_figure_to_html(_viz().plot_daily_returns(bt.daily_returns))}</div>'
     if (
         bt.rolling
         and bt.rolling.rolling_sharpe is not None
         and not bt.rolling.rolling_sharpe.empty
     ):
-        charts += f'<div class="chart-box">{_figure_to_html(plot_rolling_sharpe(bt.rolling.rolling_sharpe))}</div>'
+        charts += f'<div class="chart-box">{_build_chart_guide(_CHART_BT_ROLLING)}{_figure_to_html(_viz().plot_rolling_sharpe(bt.rolling.rolling_sharpe))}</div>'
     if bt.period_breakdown and bt.period_breakdown.monthly_returns is not None:
         mr = bt.period_breakdown.monthly_returns
         if not mr.empty:
-            charts += f'<div class="chart-box">{_figure_to_html(plot_monthly_returns_heatmap(mr))}</div>'
+            charts += f'<div class="chart-box">{_build_chart_guide(_CHART_BT_MONTHLY)}{_figure_to_html(_viz().plot_monthly_returns_heatmap(mr))}</div>'
 
     return f"""<div class="section">
-    <div class="section-title">§3 Backtest Performance</div>
+    <div class="section-title">§3 Backtest Performance — 回测表现</div>
+    {_build_section_guide(_BACKTEST_GUIDE)}
     <div class="section-content">
         <div class="metrics-panel">{metrics}</div>
         <div class="charts-panel">{charts}</div>
@@ -549,15 +583,16 @@ def _build_quality_section(result: FactorReportResult) -> str:
     if qg.stability_analysis and qg.stability_analysis.rolling_ic_ts is not None:
         ts = qg.stability_analysis.rolling_ic_ts
         if not ts.empty:
-            charts += f'<div class="chart-box">{_figure_to_html(plot_rolling_ic_stability(ts))}</div>'
+            charts += f'<div class="chart-box">{_build_chart_guide(_CHART_QG_STABILITY)}{_figure_to_html(_viz().plot_rolling_ic_stability(ts))}</div>'
     if qg.stability_analysis and qg.stability_analysis.market_regime_ic:
-        charts += f'<div class="chart-box">{_figure_to_html(plot_regime_ic_bar(qg.stability_analysis.market_regime_ic))}</div>'
+        charts += f'<div class="chart-box">{_build_chart_guide(_CHART_QG_REGIME)}{_figure_to_html(_viz().plot_regime_ic_bar(qg.stability_analysis.market_regime_ic))}</div>'
 
     if not rows and not charts:
         return ""
 
     return f"""<div class="section">
     <div class="section-title">§4 Factor Quality &amp; Stability</div>
+    {_build_section_guide(_QUALITY_GUIDE)}
     <div class="section-content">
         <div class="metrics-panel">{metrics or "<p>No stability data available.</p>"}</div>
         <div class="charts-panel">{charts}</div>
@@ -615,9 +650,9 @@ def _build_trade_section(result: FactorReportResult) -> str:
     ]
     metrics = _build_metrics_table(rows)
     return f"""<div class="section">
-    <div class="section-title">§5 Trade Analysis</div>
+    <div class="section-title">§5 Trade Analysis — 交易分析</div>
     <div class="section-content single-col">
-        <div class="metrics-panel">{metrics}</div>
+        <div class="metrics-panel">{_build_section_guide(_TRADE_GUIDE)}{metrics}</div>
     </div></div>"""
 
 

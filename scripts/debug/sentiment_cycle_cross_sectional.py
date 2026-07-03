@@ -25,6 +25,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+import argparse
 
 import duckdb
 import numpy as np
@@ -36,7 +37,7 @@ logger = logging.getLogger("sentiment_cross_sectional")
 # ─── Config ────────────────────────────────────────────────────────────
 PROJ = Path(__file__).resolve().parent.parent.parent
 START_DATE = "2024-01-01"
-END_DATE = "2026-06-30"
+END_DATE = "2026-07-01"
 
 # Limit-up thresholds (change_pct)
 UP10_THRESHOLD = 9.5  # 主板 10% limit
@@ -48,9 +49,85 @@ STAR_PREFIXES = ("68",)
 
 # Regime thresholds (based on daily limit-up count percentiles)
 REGIME_PERCENTILES = [0.10, 0.30, 0.70, 0.90]
+
+# Synthetic data config
+SYNTHETIC_N_DATES: int = 120
+SYNTHETIC_N_STOCKS: int = 200
+SYNTHETIC_SEED: int = 42
+ES_WINDOW: int = 5
+BETA_BY_REGIME: dict[int, float] = {0: -0.05, 1: -0.02, 2: 0.00, 3: 0.02, 4: 0.05}
 REGIME_LABELS = {0: "冰点", 1: "偏低", 2: "常态", 3: "偏高", 4: "高潮"}
 
 
+
+def generate_synthetic_data() -> pd.DataFrame:
+    """Generate synthetic stock data with known regime-conditioned alpha.
+
+    Embeds BETA_BY_REGIME structure so the IC analysis should detect
+    that regime-conditioned IC differs from unconditional IC.
+
+    Unlike the original: ret_next is computed from change_pct (via rolling
+    momentum), not from an independent random draw, so compute_factors()
+    recovers the same factor structure and the embedded alpha is preserved.
+    """
+    rng = np.random.default_rng(SYNTHETIC_SEED)
+    dates = pd.bdate_range("2024-01-01", "2025-06-30")[:SYNTHETIC_N_DATES]
+    stocks = [f"SYNTHETIC_{i:04d}" for i in range(SYNTHETIC_N_STOCKS)]
+
+    # Assign a regime to each date (market-level, all stocks share it)
+    regime_weights = np.array([0.15, 0.25, 0.30, 0.20, 0.10])
+    date_regimes = {d: int(rng.choice(5, p=regime_weights)) for d in dates}
+
+    # Phase 1: generate raw stock data (change_pct etc.) per stock-date
+    rows: list[dict] = []
+    for date in dates:
+        for stock in stocks:
+            change_pct = round(float(rng.uniform(-5, 10)), 2)
+            is_limit_up = int(change_pct > 9.4 or (stock.startswith(("30", "68")) and change_pct > 19.4))
+            is_limit_down = int(change_pct < -9.4)
+            premium = round(float(rng.normal(0, 2)), 2)
+            amplitude = round(float(abs(rng.normal(4, 2))) + 0.5, 2)
+            turnover_rate = round(float(abs(rng.normal(5, 5))) + 0.1, 4)
+            amount = round(float(abs(rng.normal(5e8, 5e8))) + 1e7, 2)
+
+            rows.append({
+                "symbol": stock,
+                "date": date,
+                "change_pct": change_pct,
+                "is_limit_up": is_limit_up,
+                "is_limit_down": is_limit_down,
+                "premium": premium,
+                "amplitude": amplitude,
+                "turnover_rate": turnover_rate,
+                "amount": amount,
+                "_synthetic_regime": date_regimes[date],
+            })
+
+    df = pd.DataFrame(rows)
+    df = df.sort_values(["symbol", "date"]).reset_index(drop=True)
+
+    # Phase 2: compute rolling momentum from change_pct, then embed regime-conditioned alpha
+    # This aligns with compute_factors() which recalculates ret_5d from change_pct
+    regime_arr = np.array([date_regimes[d] for d in df["date"]])
+
+    df["_ret_5d"] = df.groupby("symbol")["change_pct"].transform(
+        lambda x: x.rolling(5, min_periods=5).sum()
+    )
+
+    # Embed known regime-conditioned alpha: ret_next = beta[regime] * ret_5d + noise
+    for reg in range(5):
+        mask = regime_arr == reg
+        beta = BETA_BY_REGIME[reg]
+        n = int(mask.sum())
+        noise = rng.normal(0, 0.02, n)
+        df.loc[mask, "ret_next"] = df.loc[mask, "_ret_5d"].values * beta + noise
+
+    df["ret_next"] = df["ret_next"].round(6)
+    df = df.drop(columns=["_ret_5d"])
+
+    logger.info("Generated synthetic data: %d dates x %d stocks = %d rows",
+                 len(dates), SYNTHETIC_N_STOCKS, len(df))
+    return df
 def load_data() -> pd.DataFrame:
     """Load stock_daily data for the experiment period."""
     con = duckdb.connect()
@@ -99,7 +176,8 @@ def compute_market_metrics(df: pd.DataFrame) -> pd.DataFrame:
     logger.info("Computing daily market metrics...")
 
     # Per-stock: compute next-day return
-    df["ret_next"] = df.groupby("symbol")["change_pct"].shift(-1)
+    if "ret_next" not in df.columns:
+        df["ret_next"] = df.groupby("symbol")["change_pct"].shift(-1)
 
     # Compute daily market metrics
     daily = df.groupby("date").agg(
@@ -221,6 +299,9 @@ def compute_cross_sectional_ic(
         for factor in factor_cols:
             valid = day_data[[factor, ret_col]].dropna()
             if len(valid) < min_stocks:
+                continue
+            # Skip if factor values are constant (e.g. market-level factors)
+            if valid[factor].nunique() < 2:
                 continue
             ic, p_val = stats.spearmanr(valid[factor], valid[ret_col])
             records.append({
@@ -354,13 +435,134 @@ def compute_regime_portfolio_backtest(ic_df: pd.DataFrame, daily: pd.DataFrame) 
     return results
 
 
-def gen_report(ic_results: dict, market_stats: dict) -> str:
+
+def _detect_regime_transitions(regime_series: pd.Series) -> pd.DataFrame:
+    """Detect dates when the regime label changes.
+
+    Returns a DataFrame with columns: date, from_regime, to_regime
+    """
+    shifted = regime_series.shift(1)
+    # Drop NaN from shifted to avoid regime_series[NaN != ...] edge case
+    transitions = regime_series[regime_series != shifted].dropna()
+    from_vals = shifted.loc[transitions.index].dropna()
+    transitions = transitions.loc[from_vals.index]
+    result = pd.DataFrame({
+        "date": transitions.index,
+        "from_regime": from_vals.values.astype(int),
+        "to_regime": transitions.values.astype(int),
+    })
+    return result.reset_index(drop=True)
+
+
+def compute_event_study_analysis(
+    ic_df: pd.DataFrame,
+    regime_series: pd.Series,
+    window: int = 5,
+    min_events: int = 3,
+) -> dict:
+    """Event-study analysis around regime transitions.
+
+    For each regime transition date, compute the cumulative IC for
+    the [-window, +window] trading-day window.
+    """
+    logger.info("Computing event-study analysis...")
+    transitions = _detect_regime_transitions(regime_series)
+    if len(transitions) < min_events:
+        logger.info("Not enough regime transitions (%d < %d), skipping event study",
+                     len(transitions), min_events)
+        return {"transitions_found": len(transitions), "events": {}}
+
+    # REGIME_LABELS is module-level (line ~59), no import needed
+
+    daily_ic = ic_df.groupby("date")["ic"].mean().sort_index()
+
+    results: dict[str, Any] = {}
+    for _, t in transitions.iterrows():
+        ev_date = t["date"]
+        from_label = REGIME_LABELS.get(t['from_regime'], str(t['from_regime']))
+        to_label = REGIME_LABELS.get(t['to_regime'], str(t['to_regime']))
+        key = f"{from_label}→{to_label}"
+
+        if ev_date not in daily_ic.index:
+            continue
+        pos = daily_ic.index.get_loc(ev_date)
+
+        start = max(0, pos - window)
+        end = min(len(daily_ic), pos + window + 1)
+        window_vals = daily_ic.iloc[start:end]
+        event_idx = pos - start
+
+        if len(window_vals) < 3:
+            continue
+
+        before = window_vals.iloc[:event_idx]
+        after = window_vals.iloc[event_idx + 1:]
+
+        cum_before = float(before.cumsum().iloc[-1]) if len(before) > 0 else 0.0
+        cum_after = float(after.cumsum().iloc[-1]) if len(after) > 0 else 0.0
+
+        if len(before) >= 2 and len(after) >= 2:
+            t_stat, p_val = stats.ttest_ind(before.values, after.values)
+        else:
+            t_stat, p_val = 0.0, 1.0
+
+        results.setdefault(key, {
+            "instances": [], "avg_cum_before": 0.0, "avg_cum_after": 0.0,
+            "avg_diff": 0.0, "t_stat": 0.0, "p_value": 1.0,
+        })
+        results[key]["instances"].append({
+            "date": str(ev_date.date()),
+            "cum_before": round(cum_before, 4),
+            "cum_after": round(cum_after, 4),
+            "diff": round(cum_after - cum_before, 4),
+        })
+
+    for key, ev_data in results.items():
+        if isinstance(ev_data, dict) and "instances" in ev_data and ev_data["instances"]:
+            insts = ev_data["instances"]
+            ev_data["n_instances"] = len(insts)
+            ev_data["avg_cum_before"] = round(
+                float(np.mean([i["cum_before"] for i in insts])), 4)
+            ev_data["avg_cum_after"] = round(
+                float(np.mean([i["cum_after"] for i in insts])), 4)
+            ev_data["avg_diff"] = round(
+                ev_data["avg_cum_after"] - ev_data["avg_cum_before"], 4)
+            before_vals = [i["cum_before"] for i in insts]
+            after_vals = [i["cum_after"] for i in insts]
+            if len(before_vals) >= 2 and len(after_vals) >= 2:
+                _t, _p = stats.ttest_ind(before_vals, after_vals)
+                ev_data["t_stat"] = round(float(_t), 4)
+                ev_data["p_value"] = round(float(_p), 4)
+
+    return {"transitions_found": len(transitions), "events": results}
+
+
+def compute_premium_momentum_factors(df: pd.DataFrame, daily: pd.DataFrame) -> pd.DataFrame:
+    """Compute premium-rate momentum factors (S1 from the proposal).
+
+    Adds to df:
+      - premium_trend: market-level premium_mean over the past 5 days
+      - premium_accel: acceleration (second diff) of premium_mean
+      - limit_up_count_trend: 5-day change in limit_up_count
+      - blast_rate_trend: 3-day change in blast_rate
+    """
+    logger.info("Computing premium momentum factors...")
+    daily = daily.copy()
+    daily["premium_trend"] = daily["premium_mean"].rolling(5, min_periods=3).mean()
+    daily["premium_accel"] = daily["premium_mean"].diff().diff()
+    daily["limit_up_count_trend"] = daily["limit_up_count"].diff(3)
+    daily["blast_rate_trend"] = daily["blast_rate"].diff(3)
+    merge_cols = ["date", "premium_trend", "premium_accel",
+                  "limit_up_count_trend", "blast_rate_trend"]
+    df = df.merge(daily[merge_cols].dropna(), on="date", how="left")
+    return df
+def gen_report(ic_results: dict, market_stats: dict, event_study: dict | None = None, date_range: str | None = None) -> str:
     """Generate a human-readable report."""
     lines = [
         '# \u60c5\u7eea\u5468\u671f\u622a\u9762\u9a8c\u8bc1\u5b9e\u9a8c \u2014\u2014 Regime-Conditioned Cross-Sectional IC',
         '',
         f"\u751f\u6210\u65f6\u95f4: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
-        f'\u6570\u636e\u8303\u56f4: {START_DATE} ~ {END_DATE}',
+        f'\u6570\u636e\u8303\u56f4: {date_range or f"{START_DATE} ~ {END_DATE}"}',
         '',
         '## \u6838\u5fc3\u95ee\u9898',
         '',
@@ -401,7 +603,7 @@ def gen_report(ic_results: dict, market_stats: dict) -> str:
     lines.append("| \u56e0\u5b50 | IC\u5747\u503c | IC_IR | \u663e\u8457\u6027 | \u6837\u672c\u6570 |")
     lines.append("|------|--------|-------|--------|--------|")
     overall = ic_results.get("overall", {})
-    for factor_name in ["ret_5d", "ret_20d", "vol_20d", "turn_5d_chg", "amount_5d_chg"]:
+    for factor_name in ["ret_5d", "ret_20d", "vol_20d", "turn_5d_chg", "amount_5d_chg", "premium_trend", "premium_accel", "limit_up_count_trend", "blast_rate_trend"]:
         if factor_name not in overall:
             continue
         v = overall[factor_name]
@@ -410,6 +612,8 @@ def gen_report(ic_results: dict, market_stats: dict) -> str:
             "ret_5d": "5\u65e5\u52a8\u91cf", "ret_20d": "20\u65e5\u52a8\u91cf",
             "vol_20d": "20\u65e5\u6ce2\u52a8\u7387", "turn_5d_chg": "\u6362\u624b\u7387\u53d8\u5316",
             "amount_5d_chg": "\u6210\u4ea4\u989d\u53d8\u5316",
+            "premium_trend": "\u6ea2\u4ef7\u7387\u8d8b\u52bf(5\u65e5)", "premium_accel": "\u6ea2\u4ef7\u7387\u52a0\u901f\u5ea6",
+            "limit_up_count_trend": "\u6da8\u505c\u5bb6\u6570\u8d8b\u52bf(3\u65e5)", "blast_rate_trend": "\u70b8\u677f\u7387\u8d8b\u52bf(3\u65e5)",
         }.get(factor_name, factor_name)
         lines.append(f"| {label} | {v['ic_mean']:.4f} | {v['ic_ir'] or 'N/A'} | {sig} | {v['n_days']} |")
     lines.append("")
@@ -426,7 +630,7 @@ def gen_report(ic_results: dict, market_stats: dict) -> str:
         lines.append("")
         lines.append("| \u56e0\u5b50 | IC\u5747\u503c | IC_IR | N | \u4e0e\u5168\u6837\u672c\u5dee\u5f02 |")
         lines.append("|------|--------|-------|---|------------|")
-        for factor_name in ["ret_5d", "ret_20d", "vol_20d", "turn_5d_chg", "amount_5d_chg"]:
+        for factor_name in ["ret_5d", "ret_20d", "vol_20d", "turn_5d_chg", "amount_5d_chg", "premium_trend", "premium_accel", "limit_up_count_trend", "blast_rate_trend"]:
             if factor_name not in factors:
                 continue
             v = factors[factor_name]
@@ -437,6 +641,8 @@ def gen_report(ic_results: dict, market_stats: dict) -> str:
                 "ret_5d": "5\u65e5\u52a8\u91cf", "ret_20d": "20\u65e5\u52a8\u91cf",
                 "vol_20d": "20\u65e5\u6ce2\u52a8\u7387", "turn_5d_chg": "\u6362\u624b\u7387\u53d8\u5316",
                 "amount_5d_chg": "\u6210\u4ea4\u989d\u53d8\u5316",
+                "premium_trend": "\u6ea2\u4ef7\u7387\u8d8b\u52bf(5\u65e5)", "premium_accel": "\u6ea2\u4ef7\u7387\u52a0\u901f\u5ea6",
+                "limit_up_count_trend": "\u6da8\u505c\u5bb6\u6570\u8d8b\u52bf(3\u65e5)", "blast_rate_trend": "\u70b8\u677f\u7387\u8d8b\u52bf(3\u65e5)",
             }.get(factor_name, factor_name)
             lines.append(f"| {label} | {v['ic_mean']:.4f} | {v['ic_ir'] or 'N/A'} | {v['n_days']} | {diff_str} |")
         lines.append("")
@@ -450,7 +656,7 @@ def gen_report(ic_results: dict, market_stats: dict) -> str:
     if diff_test:
         lines.append("| \u56e0\u5b50 | Kruskal H | p\u503c | \u663e\u8457(p<0.05) |")
         lines.append("|------|-----------|-----|-------------|")
-        for factor_name in ["ret_5d", "ret_20d", "vol_20d", "turn_5d_chg", "amount_5d_chg"]:
+        for factor_name in ["ret_5d", "ret_20d", "vol_20d", "turn_5d_chg", "amount_5d_chg", "premium_trend", "premium_accel", "limit_up_count_trend", "blast_rate_trend"]:
             if factor_name not in diff_test:
                 continue
             v = diff_test[factor_name]
@@ -458,10 +664,40 @@ def gen_report(ic_results: dict, market_stats: dict) -> str:
         lines.append("")
 
     # Regime-transition event study
-    lines.append("## 6. Regime\u5207\u6362\u4e8b\u4ef6\u7814\u7a76")
+    lines.append("## 6. Regime切换事件研究")
     lines.append("")
-    lines.append("\u5206\u6790\uff1a\u5f53\u5e02\u573a\u4eceA\u72b6\u6001\u5207\u6362\u5230B\u72b6\u6001\u65f6\uff0c\u622a\u9762\u56e0\u5b50IC\u5982\u4f55\u53d8\u5316\u3002")
+    lines.append("分析：当市场从A状态切换到B状态时，截面因子IC如何变化。")
     lines.append("")
+
+    if event_study and event_study.get("events"):
+        for transition_key, ev_data in event_study["events"].items():
+            if not isinstance(ev_data, dict) or "instances" not in ev_data:
+                continue
+            lines.append(f"### {transition_key}")
+            lines.append("")
+            lines.append(f"共 {ev_data.get('n_instances', 0)} 次切换")
+            lines.append("")
+            lines.append("| 日期 | 切换前累计IC | 切换后累计IC | 变化 |")
+            lines.append("|------|------------|------------|------|")
+            for inst in ev_data.get("instances", []):
+                cum_before = inst.get("cum_before", 0)
+                cum_after = inst.get("cum_after", 0)
+                diff = inst.get("diff", cum_after - cum_before)
+                lines.append(f"| {inst['date']} | {cum_before:.4f} | {cum_after:.4f} | {diff:+.4f} |")
+            lines.append("")
+            avg_before = ev_data.get("avg_cum_before", 0)
+            avg_after = ev_data.get("avg_cum_after", 0)
+            avg_diff = ev_data.get("avg_diff", 0)
+            lines.append(f"平均：切换前 {avg_before:.4f} → 切换后 {avg_after:.4f} "
+                         f"（变化 {avg_diff:+.4f}）")
+            if "p_value" in ev_data and ev_data["p_value"] is not None:
+                line_sig = "（显著）" if ev_data["p_value"] < 0.05 else "（不显著）"
+                lines.append(f"t检验 p值={ev_data['p_value']:.4f} {line_sig}")
+            lines.append("")
+    else:
+        lines.append("无足够的regime切换事件。")
+        lines.append("")
+
 
     # Conclusion
     lines.append("---")
@@ -538,9 +774,31 @@ def gen_report(ic_results: dict, market_stats: dict) -> str:
 
 
 def main() -> int:
+    """Main entry point. Supports --synthetic for test data."""
     t0 = time.time()
     logging.basicConfig(level=logging.INFO,
                          format="%(asctime)s [%(levelname)s] %(message)s")
+
+    # --- Parse args -----------------------------------------------
+    parser = argparse.ArgumentParser(
+        description="Regime-conditioned cross-sectional factor IC experiment"
+    )
+    parser.add_argument(
+        "--synthetic", action="store_true",
+        help="Use synthetic data with known alpha instead of live data",
+    )
+    parser.add_argument(
+        "--no-event-study", action="store_true",
+        help="Skip event-study analysis (faster)",
+    )
+    args = parser.parse_args()
+
+    if args.synthetic:
+        START_DATE_LOCAL = "2024-01-01"
+        END_DATE_LOCAL = "2025-06-30"
+    else:
+        START_DATE_LOCAL = START_DATE
+        END_DATE_LOCAL = END_DATE
 
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
     run_id = f"sentiment_cross_sectional_{ts}_{uuid.uuid4().hex[:6]}"
@@ -551,20 +809,27 @@ def main() -> int:
     logger.info("Run ID: %s", run_id)
     logger.info("Output: %s", output_dir)
 
-    # ─── Phase 1: Load & prepare data ──────────────────────────────
+    # --- Phase 1: Load & prepare data -----------------------------
     logger.info("=" * 50)
     logger.info("Phase 1: Loading data")
-    df = load_data()
-    df = detect_limit_up(df)
+    if args.synthetic:
+        df = generate_synthetic_data()
+    else:
+        df = load_data()
+        df = detect_limit_up(df)
 
-    # ─── Phase 2: Market metrics + regime ──────────────────────────
+    # --- Phase 2: Market metrics + regime -------------------------
     logger.info("=" * 50)
     logger.info("Phase 2: Computing market metrics and regime")
     daily = compute_market_metrics(df)
-    daily["regime"] = classify_regime(daily)
+    if args.synthetic:
+        # Use the regimes that were embedded when generating synthetic data
+        _synth_regime = df.groupby("date")["_synthetic_regime"].first()
+        daily["regime"] = daily["date"].map(_synth_regime)
+    else:
+        daily["regime"] = classify_regime(daily)
     daily_regime = daily.set_index("date")["regime"]
 
-    # Market stats for report
     market_stats = {
         "涨停家数": {
             "mean": round(float(daily["limit_up_count"].mean()), 1),
@@ -583,47 +848,60 @@ def main() -> int:
         },
     }
 
-    # ─── Phase 3: Per-stock factors ───────────────────────────────
+    # --- Phase 3: Per-stock factors + premium momentum ------------
     logger.info("=" * 50)
     logger.info("Phase 3: Computing per-stock factors")
     df = compute_factors(df)
+    df = compute_premium_momentum_factors(df, daily)
 
-    # ─── Phase 4: Cross-sectional IC ──────────────────────────────
+    # --- Phase 4: Cross-sectional IC ------------------------------
     logger.info("=" * 50)
     logger.info("Phase 4: Computing cross-sectional IC by regime")
-
-    factor_cols = ["ret_5d", "ret_20d", "vol_20d", "turn_5d_chg", "amount_5d_chg"]
-
+    factor_cols = [
+        "ret_5d", "ret_20d", "vol_20d", "turn_5d_chg", "amount_5d_chg",
+        "premium_trend", "premium_accel", "limit_up_count_trend", "blast_rate_trend",
+    ]
     ic_df = compute_cross_sectional_ic(
         df, daily_regime, factor_cols, ret_col="ret_next"
     )
-
-    # Save intermediate data
     ic_df.to_parquet(output_dir / "ic_by_regime.parquet")
 
-    # ─── Phase 5: Analyze ──────────────────────────────────────────
+    # --- Phase 5: Analyze IC + backtest ---------------------------
     logger.info("=" * 50)
     logger.info("Phase 5: Analyzing results")
     ic_results = analyze_ic_by_regime(ic_df)
     backtest = compute_regime_portfolio_backtest(ic_df, daily)
 
-    # ─── Build final results ──────────────────────────────────────
+    # --- Phase 6: Event-study (skip with --no-event-study) --------
+    logger.info("=" * 50)
+    event_study_results: dict = {}
+    if not args.no_event_study:
+        logger.info("Phase 6: Computing event-study analysis")
+        event_study_results = compute_event_study_analysis(
+            ic_df, daily_regime, window=ES_WINDOW
+        )
+    else:
+        logger.info("Phase 6: Skipped (--no-event-study)")
+
+    # --- Build final results --------------------------------------
     results: dict[str, Any] = {
         "run_id": run_id,
-        "date_range": f"{START_DATE} to {END_DATE}",
+        "mode": "synthetic" if args.synthetic else "live",
+        "date_range": f"{START_DATE_LOCAL} to {END_DATE_LOCAL}",
         "n_trading_days": len(daily),
         "n_stocks": df["symbol"].nunique(),
         "market_stats": market_stats,
         "regime_percentiles": REGIME_PERCENTILES,
         **ic_results,
         "regime_portfolio": backtest,
+        "event_study": event_study_results,
         "timetaken_s": round(time.time() - t0, 1),
     }
 
-    # ─── Generate report ──────────────────────────────────────────
-    report_md = gen_report(ic_results, market_stats)
+    # --- Generate report ------------------------------------------
+    report_md = gen_report(ic_results, market_stats, event_study_results, f"{START_DATE_LOCAL} to {END_DATE_LOCAL}")
 
-    # ─── Save outputs ─────────────────────────────────────────────
+    # --- Save outputs ---------------------------------------------
     (output_dir / "report.md").write_text(report_md)
     (output_dir / "result.json").write_text(
         json.dumps(results, indent=2, default=str, ensure_ascii=False)
@@ -636,10 +914,9 @@ def main() -> int:
             "exit_code": 0,
             "timetaken_s": results["timetaken_s"],
             "timestamp": datetime.now().isoformat(),
+            "mode": "synthetic" if args.synthetic else "live",
         }, indent=2)
     )
-
-    # Save intermediate data for further analysis
     daily.to_parquet(output_dir / "market_metrics.parquet")
 
     elapsed = time.time() - t0
@@ -650,7 +927,5 @@ def main() -> int:
     print(report_md[:3000])
     print(f"\n... (full report saved to {output_dir}/report.md)")
     return 0
-
-
 if __name__ == "__main__":
     sys.exit(main())

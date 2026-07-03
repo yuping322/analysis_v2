@@ -1,4 +1,4 @@
-"""Tests for _dedup_by_ic — IC-based candidate deduplication.
+"""Tests for dedup_by_ic — IC-based candidate deduplication.
 
 Tests the private dedup function directly with synthetic IC series.
 """
@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.ml.platform.pipeline.alpha_lab.evaluator import _dedup_by_ic
+from analysis_v2.ml.platform.evaluators.dedup import dedup_by_ic
 
 
 def _ic_series(name: str, rng: np.random.RandomState, n: int = 100) -> pd.Series:
@@ -35,7 +35,7 @@ class TestDedupByIc:
             "expr_b": base + 0.001 * pd.Series(rng.randn(len(base)), index=base.index),
         }
 
-        result = _dedup_by_ic(candidates, ic_dict, threshold=0.9)
+        result = dedup_by_ic(candidates, ic_dict, threshold=0.9)
         assert len(result) == 1
         assert result[0]["expression"] == "expr_a"  # higher fitness kept
 
@@ -54,12 +54,12 @@ class TestDedupByIc:
         ]
         ic_dict = {"expr_a": series_a, "expr_b": series_b}
 
-        result = _dedup_by_ic(candidates, ic_dict, threshold=0.7)
+        result = dedup_by_ic(candidates, ic_dict, threshold=0.7)
         assert len(result) == 2
 
     def test_empty_candidates(self) -> None:
         """Empty candidate list → empty list."""
-        result = _dedup_by_ic([], {}, threshold=0.7)
+        result = dedup_by_ic([], {}, threshold=0.7)
         assert result == []
 
     def test_single_candidate(self) -> None:
@@ -69,7 +69,7 @@ class TestDedupByIc:
             {"expression": "expr_a", "fitness": 0.8},
         ]
         ic_dict = {"expr_a": _ic_series("a", rng)}
-        result = _dedup_by_ic(candidates, ic_dict, threshold=0.7)
+        result = dedup_by_ic(candidates, ic_dict, threshold=0.7)
         assert len(result) == 1
         assert result[0]["expression"] == "expr_a"
 
@@ -80,7 +80,7 @@ class TestDedupByIc:
             {"expression": "expr_b", "fitness": 0.6},
         ]
         ic_dict = {}
-        result = _dedup_by_ic(candidates, ic_dict, threshold=0.7)
+        result = dedup_by_ic(candidates, ic_dict, threshold=0.7)
         # The code: `if not expr or expr not in ic_series_dict: if expr: selected.append(f)`
         # Since expr_a/expr_b are truthy, both get selected
         assert len(result) == 2
@@ -91,7 +91,7 @@ class TestDedupByIc:
             {"expression": "", "fitness": 0.8},
             {"expression": "expr_b", "fitness": 0.6},
         ]
-        result = _dedup_by_ic(candidates, {}, threshold=0.7)
+        result = dedup_by_ic(candidates, {}, threshold=0.7)
         # Empty expression → `if not expr` → True → continue (skipped)
         # expr_b → not in ic_dict → added
         assert len(result) == 1
@@ -108,7 +108,7 @@ class TestDedupByIc:
         ]
         ic_dict = {"expr_a": short, "expr_b": short.copy()}
 
-        result = _dedup_by_ic(candidates, ic_dict, threshold=0.9)
+        result = dedup_by_ic(candidates, ic_dict, threshold=0.9)
         assert len(result) == 2
 
     def test_negatively_correlated_also_deduped(self) -> None:
@@ -128,6 +128,6 @@ class TestDedupByIc:
         corr = ic_dict["expr_a"].corr(ic_dict["expr_b"])
         assert corr < -0.99, f"Expected strong negative corr, got {corr}"
 
-        result = _dedup_by_ic(candidates, ic_dict, threshold=0.9)
+        result = dedup_by_ic(candidates, ic_dict, threshold=0.9)
         assert len(result) == 1
         assert result[0]["expression"] == "expr_a"

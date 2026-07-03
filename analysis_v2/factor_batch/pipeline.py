@@ -432,14 +432,31 @@ def _validate_config(config: BatchConfig) -> None:
     # Symbol 校验：过滤掉 market_data 中不存在的 symbol
     data_dir = str(config.data_dir or _cfg.DEFAULT_DATA_DIR)
     valid = filter_valid_symbols(config.symbols, data_dir)
+    total_requested = len(config.symbols)
     if not valid:
         raise ValueError("No valid symbols found in market data cache")
-    if len(valid) < len(config.symbols):
-        logger.info(
-            "Filtered %d invalid symbols: %d remain",
-            len(config.symbols) - len(valid),
-            len(valid),
-        )
+    if len(valid) < total_requested:
+        filter_ratio = 1.0 - len(valid) / total_requested
+        if filter_ratio >= 0.90:
+            logger.critical(
+                "Filtered %d/%d invalid symbols (%.0f%%): %d remain "
+                "- possible data format issue "
+                "(e.g. stock_daily not in Hive-partitioned format)",
+                total_requested - len(valid), total_requested,
+                filter_ratio * 100, len(valid),
+            )
+        elif filter_ratio >= 0.50:
+            logger.warning(
+                "Filtered %d/%d invalid symbols (%.0f%%): %d remain",
+                total_requested - len(valid), total_requested,
+                filter_ratio * 100, len(valid),
+            )
+        else:
+            logger.info(
+                "Filtered %d invalid symbols: %d remain",
+                total_requested - len(valid),
+                len(valid),
+            )
         config.symbols = list(valid)
 
 
@@ -651,7 +668,7 @@ def _phase2_individual(
     # 快组并行
     if fast_items:
         max_workers = min(len(fast_items), max(1, (config.workers or 4)))
-        _file_group_timeout = 7200  # increased from 3600 for slow factor groups (alpha101/191)
+        _file_group_timeout = 3600  # Bug A fixed, no longer needs 7200s band-aid
 
         ex = ThreadPoolExecutor(max_workers=max_workers)
         try:
@@ -1155,7 +1172,7 @@ def _phase_raw(
 
             result.factors_raw += len(raw_df.columns) - 2
             t = time.time()
-            _write_factors(
+            _write_factors_merge(
                 raw_df,
                 date,
                 "raw",
@@ -1767,8 +1784,11 @@ def _get_existing_cols(
                         "error": str(e),
                     },
                 )
-            except Exception:
-                pass
+            except Exception as e:
+                logger.error(
+                    "[%s] Merge failed for %s: %s. Falling back to new data only.",
+                    date, category, e,
+                )
             seen_corrupted = True
             continue
 
@@ -1877,6 +1897,11 @@ def _write_factors_merge(
                     existing = pd.read_parquet(file_path)
                     if "date" in existing.columns:
                         existing["date"] = existing["date"].astype(str)
+                    # Normalize symbol case to avoid duplicate rows from case mismatch
+                    if "symbol" in existing.columns:
+                        existing["symbol"] = existing["symbol"].astype(str).str.lower()
+                    if "symbol" in df.columns:
+                        df["symbol"] = df["symbol"].astype(str).str.lower()
                     merged = existing.merge(
                         df,
                         on=["date", "symbol"],
@@ -1901,8 +1926,11 @@ def _write_factors_merge(
                                 mask = mask.reindex(write_df.index, fill_value=False)
                                 write_df.loc[mask, col] = write_df.loc[mask, new_col]
                                 write_df = write_df.drop(columns=[new_col])
-            except Exception:
-                pass
+            except Exception as e:
+                logger.error(
+                    "[%s] Merge failed for %s: %s. Falling back to new data only.",
+                    date, category, e,
+                )
 
         _write_factor_result(write_df, file_path)
         if result:

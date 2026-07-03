@@ -16,7 +16,6 @@ import glob
 import logging
 import time
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -218,20 +217,15 @@ PRESETS: dict[str, list[str]] = {
     "4d": ["Defense", "Alpha", "SMB", "Theme"],
     "8d": [
         "Defense", "Alpha", "SMB", "Theme",
-        "CashFlow", "Leverage", "Efficiency", "Liquidity",
+        "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
     ],
     "15d": [
         "Defense", "Alpha", "SMB", "Theme",
-        "VolumePrice", "VolatilityRisk", "Pattern", "Trend",
-        "Dividend", "Growth", "Macro", "Sector", "Flow", "Liquidity",
+        "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
+        "Dividend", "Sector",
+        "CashFlow", "Leverage", "Efficiency", "Trend", "Growth",
     ],
 }
-
-# 已废弃的维度
-# 废弃维度 — 因子仅在批处理文件中有数据，每日覆盖不足
-# CashFlow/Leverage/Efficiency/Liquidity/Trend/Growth/Macro/Sector
-# 的因子仅对8-46只股票有值，无法用于日频截面分析
-DEPRECATED_DIMS = {"CashFlow", "Leverage", "Efficiency", "Liquidity", "Trend", "Growth", "Macro", "Sector"}
 
 
 def get_preset(name: str = "4d") -> list[str]:
@@ -1131,7 +1125,7 @@ if __name__ == "__main__":
     print("\n\n" + "=" * 60)
     print("因子平板日期检测")
     print("=" * 60)
-    panels = _load_factor_panels_cached(start_date="2026-01-01", end_date="2026-07-01")
+    panels = _load_factor_panels_cached(start_date="2026-01-01", end_date="2026-07-01")  # noqa: F821
     print(f"  Total factor panels: {len(panels)}")
     if panels:
         first_key = next(iter(panels))
@@ -1288,7 +1282,7 @@ def forward_fill_factor_panels(
     import numpy as np
 
     target = pd.DatetimeIndex(sorted(target_dates))
-    total_before = sum(len(p) for dim in dim_factors.values() for p in dim.values())
+    _ = sum(len(p) for dim in dim_factors.values() for p in dim.values())
     total_filled = 0
     total_masked = 0
 

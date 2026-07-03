@@ -23,15 +23,10 @@ from . import config, config_base, eval_config
 # IC计算核心模块 — 懒加载（scipy.stats 导入慢，按需加载）
 _LAZY_MODULES = {"ic_core"}
 
-# 接口与类型 (从 data.abstract_data_source 模块导入)
+# 接口与类型 (AbstractDataSource/DataSourceContext 定义在 data 层，保留从 data 导入)
 from ..data.abstract_data_source import (
     AbstractDataSource,
-    AdjustType,
     DataSourceContext,
-    FinancialTable,
-    IndustryLevel,
-    MinuteFreq,
-    ReportPeriod,
 )
 from ..data.abstract_data_source import (
     AbstractDataSource as DataSource,
@@ -58,6 +53,13 @@ from .strategy_config import StrategyConfig
 
 # 数据结构
 from .types import (
+    # 类型别名（原在 data.abstract_data_source）
+    AdjustType,
+    FinancialTable,
+    IndustryLevel,
+    MinuteFreq,
+    ReportPeriod,
+    # 原 types 导出
     OHLCV,
     BacktestEngine,
     # Integration types (formerly types_integration)
@@ -95,9 +97,6 @@ from .types import (
     VoteSummary,
     VoteThresholds,
 )
-
-# cache_manager 兼容别名
-from .cache.manager import FactorCacheManager as CacheManager
 
 # 工具函数
 from .utils import (

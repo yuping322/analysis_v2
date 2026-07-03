@@ -132,11 +132,17 @@ def LLV(series: pd.Series, n: int = 5) -> pd.Series:
 
 def REF(series: pd.Series, n: int = 1) -> pd.Series:
     n = int(_to_scalar(n))
+    if n < 0:
+        msg = f"REF: n must be >= 0, got {n}"
+        raise ValueError(msg)
     return series.shift(n)
 
 
 def DIFF(series: pd.Series, n: int = 1) -> pd.Series:
     n = int(_to_scalar(n))
+    if n < 0:
+        msg = f"DIFF: n must be >= 0, got {n}"
+        raise ValueError(msg)
     series = _ensure_series(series)
     return series.diff(n)
 
@@ -166,7 +172,8 @@ def EVERY(condition, n: int = 5):
     n = int(_to_scalar(n))
     condition = _ensure_series(condition)
     return condition.rolling(window=n, min_periods=1).apply(
-        lambda x: np.nan if np.isnan(x).any() else np.all(x), raw=True
+        lambda x: float(np.all(x[~np.isnan(x)])) if np.any(~np.isnan(x)) else np.nan,
+        raw=True,
     )
 
 
@@ -174,7 +181,8 @@ def EXIST(condition, n: int = 5):
     n = int(_to_scalar(n))
     condition = _ensure_series(condition)
     return condition.rolling(window=n, min_periods=1).apply(
-        lambda x: np.nan if np.isnan(x).any() else np.any(x), raw=True
+        lambda x: float(np.any(x[~np.isnan(x)])) if np.any(~np.isnan(x)) else np.nan,
+        raw=True,
     )
 
 
@@ -209,9 +217,11 @@ def BARSLASTCOUNT(condition):
 
 def CROSS(x, y):
     x, y = _ensure_series(x), _ensure_series(y)
-    result = (x > y) & (x.shift(1) <= y.shift(1))
-    result[(x.shift(1).isna() | y.shift(1).isna())] = np.nan
-    return result
+    x_prev = x.shift(1)
+    y_prev = y.shift(1)
+    return ((x > y) & (x_prev <= y_prev)).where(
+        x_prev.notna() & y_prev.notna(), other=False
+    )
 
 
 def UP(series, n: int = 1):
@@ -610,9 +620,7 @@ def trade_when(condition, alpha, hold_value: float = 0.0) -> pd.Series:
     return result
 
 
-def boll_upper(
-    series: pd.Series, window: int = 20, num_std: float = 2.0
-) -> pd.Series:
+def boll_upper(series: pd.Series, window: int = 20, num_std: float = 2.0) -> pd.Series:
     window = int(_to_scalar(window))
     num_std = float(_to_scalar(num_std))
     m = series.rolling(window, min_periods=1).mean()
@@ -620,9 +628,7 @@ def boll_upper(
     return m + num_std * s
 
 
-def boll_lower(
-    series: pd.Series, window: int = 20, num_std: float = 2.0
-) -> pd.Series:
+def boll_lower(series: pd.Series, window: int = 20, num_std: float = 2.0) -> pd.Series:
     window = int(_to_scalar(window))
     num_std = float(_to_scalar(num_std))
     m = series.rolling(window, min_periods=1).mean()
@@ -778,19 +784,21 @@ EXPRESSION_FUNCS.update(PHASE2_FUNCS)
 # Import phase2 functions by name for QuantGPT aliases
 from .phase2_ops import ts_skewness as _ts_skewness  # noqa: E402, F811
 
-EXPRESSION_FUNCS.update({
-    "skew": _ts_skewness,
-    "autocorr": lambda series, w: series.rolling(
-        window=int(_to_scalar(w)), min_periods=max(3, int(_to_scalar(w)) // 2)
-    ).apply(lambda x: pd.Series(x).autocorr(), raw=False),
-    "ts_autocorr": lambda series, w: series.rolling(
-        window=int(_to_scalar(w)), min_periods=max(3, int(_to_scalar(w)) // 2)
-    ).apply(lambda x: pd.Series(x).autocorr(), raw=False),
-    # ts_quantile: QuantGPT 参数顺序 (series, window, q) vs analysis_v2 的 (series, q, window)
-    "ts_quantile": lambda series, w, q: series.rolling(
-        window=int(_to_scalar(w)), min_periods=1
-    ).quantile(float(_to_scalar(q))),
-})
+EXPRESSION_FUNCS.update(
+    {
+        "skew": _ts_skewness,
+        "autocorr": lambda series, w: series.rolling(
+            window=int(_to_scalar(w)), min_periods=max(3, int(_to_scalar(w)) // 2)
+        ).apply(lambda x: pd.Series(x).autocorr(), raw=False),
+        "ts_autocorr": lambda series, w: series.rolling(
+            window=int(_to_scalar(w)), min_periods=max(3, int(_to_scalar(w)) // 2)
+        ).apply(lambda x: pd.Series(x).autocorr(), raw=False),
+        # ts_quantile: QuantGPT 参数顺序 (series, window, q) vs analysis_v2 的 (series, q, window)
+        "ts_quantile": lambda series, w, q: series.rolling(
+            window=int(_to_scalar(w)), min_periods=1
+        ).quantile(float(_to_scalar(q))),
+    }
+)
 
 
 # ── 公开 API 列表 ──────────────────────────────────────────────

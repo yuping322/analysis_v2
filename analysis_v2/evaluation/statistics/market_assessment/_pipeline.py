@@ -153,7 +153,7 @@ def run_assessment(
     ret_panel_raw = load_daily_returns(
         start_date=start_date, end_date=end_date,
     )
-    if ret_panel_raw is not None and not ret_panel_raw.empty:
+    if isinstance(ret_panel_raw, pd.DataFrame) and not ret_panel_raw.empty:
         ret_dates = pd.DatetimeIndex(sorted(ret_panel_raw.index))
         logger.info("  收益率数据: %d 个交易日 (%s → %s)",
                     len(ret_dates), ret_dates[0].date(), ret_dates[-1].date())
@@ -178,6 +178,7 @@ def run_assessment(
     if dim_alpha.empty:
         logger.error("维度日收益为空——检查因子可用性")
         results["error"] = "empty dim_alpha"
+        results["output_dir"] = str(out_dir)
         results["elapsed_seconds"] = time.time() - t_start
         return results
 

@@ -82,14 +82,14 @@ def generate_attribution_report(
     # 二、假阳性归因
     lines.append("## 二、假阳性归因\n\n")
     try:
-        fail_df = log._conn.execute(
+        fail_df = log.query_df(
             """
             SELECT j.*, o.forward_return, o.excess_return, o.max_drawdown
             FROM judgments j
             INNER JOIN outcomes o ON j.id = o.judgment_id
             WHERE o.horizon_days = 60 AND o.confirmed = 0 AND j.action = 'buy'
             """
-        ).fetchdf()
+        )
         if not fail_df.empty:
             failure_counts: dict[str, int] = {}
             for _, row in fail_df.iterrows():
@@ -120,9 +120,9 @@ def generate_attribution_report(
     # 三、收益分解
     lines.append("## 三、收益分解\n\n")
     try:
-        port_returns = log._conn.execute(
+        port_returns = log.query_df(
             "SELECT excess_return FROM outcomes WHERE horizon_days = 60"
-        ).fetchdf()["excess_return"]
+        )["excess_return"]
         if not port_returns.empty and len(port_returns) > 5:
             decomposer = ReturnDecomposer()
             bench_returns = pd.Series(
@@ -146,7 +146,7 @@ def generate_attribution_report(
     # 四、按主题汇总
     lines.append("## 四、按主题汇总\n\n")
     try:
-        theme_summary = log._conn.execute(
+        theme_summary = log.query_df(
             """
             SELECT
                 j.theme,
@@ -160,7 +160,7 @@ def generate_attribution_report(
             GROUP BY j.theme
             ORDER BY n_judgments DESC
             """
-        ).fetchdf()
+        )
         if not theme_summary.empty:
             lines.append(theme_summary.to_markdown(index=False))
         else:

@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import logging
 from datetime import datetime
+import numpy as np
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -365,6 +366,32 @@ class UnifiedEvaluator:
                     warnings.extend(gr.warnings)
                 if gr.recommendations:
                     recs.extend(gr.recommendations)
+
+        # ── 月度 IC 时序一致性检查 ──
+        if qg is not None and qg.ic_analysis is not None and qg.ic_analysis.monthly_ic is not None:
+            monthly = qg.ic_analysis.monthly_ic
+            all_vals = monthly.values.flatten()
+            all_vals = all_vals[~np.isnan(all_vals)]
+            if len(all_vals) > 0:
+                month_pass_rate = float((all_vals > 0.02).mean())
+                if month_pass_rate < 0.4:
+                    cert.failure_reasons.append(
+                        f"月度 IC 仅在 {month_pass_rate:.0%} 的月份超过 0.02，时序不稳定"
+                    )
+                    if cert.status == "PENDING":
+                        cert.status = "WATCH"
+                elif month_pass_rate < 0.6:
+                    recs.append(
+                        f"月度 IC 有效月份占比 {month_pass_rate:.0%}，建议关注时序稳定性"
+                    )
+                # 连续失效月份检测
+                pos_mask = all_vals > 0.02
+                neg_streaks = np.diff(np.concatenate(([False], ~pos_mask, [False])))
+                starts = np.where(neg_streaks == 1)[0]
+                ends = np.where(neg_streaks == -1)[0]
+                longest_neg = int((ends - starts).max()) if len(starts) > 0 and len(ends) > 0 else 0
+                if longest_neg >= 3:
+                    recs.append(f"存在连续 {longest_neg} 个月 IC 低于 0.02")
 
         # 4. 综合判定
         if cert.status == "PENDING":

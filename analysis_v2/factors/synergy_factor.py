@@ -29,10 +29,14 @@ logger = logging.getLogger(__name__)
 
 def _get_basket(symbol: str) -> list[str] | None:
     """获取 symbol 所属主题篮子"""
-    themes = ThemeRegistry().resolve_theme(symbol)
+    registry = ThemeRegistry()
+    # 先检查反向索引，避免触发规则引擎的数据源初始化
+    if not registry.has_symbol(symbol):
+        return None
+    themes = registry.resolve_theme(symbol)
     if not themes:
         return None
-    return ThemeRegistry().get_basket(themes[0])
+    return registry.get_basket(themes[0])
 
 
 def _count_breakouts_in_basket(

@@ -826,9 +826,9 @@ def _to_float64(v):
     if isinstance(v, pd.Series):
         v = v.values
     arr = np.asarray(v, dtype=np.float64)
-    # ravel 2D arrays to avoid Numba TypingError (setitem on 2D input)
+    # Fortran (column-major) order matches panel data layout
     if arr.ndim > 1:
-        arr = arr.ravel()
+        arr = arr.ravel('F')
     return arr
 
 
@@ -1425,6 +1425,8 @@ if _NUMBA_AVAILABLE:
     @njit(cache=True)
     def _decumulate_quarterly(values, gids, ng, report_months, fill_na=np.nan):
         n = len(values)
+        if n == 0 or values.ndim > 1:
+            return np.array([], dtype=np.float64)
         result = np.full(n, fill_na)
         g_start = 0
         for g in range(ng):
@@ -1524,6 +1526,8 @@ else:
     def _decumulate_quarterly_pandas(values, gids, _ng, report_months, fill_na=np.nan):
         """Pandas fallback for quarterly decumulation."""
         arr = np.asarray(values)
+        if len(arr) == 0 or arr.ndim > 1:
+            return np.array([], dtype=np.float64)
         rm = np.asarray(report_months)
         df = pd.DataFrame({"_v": arr, "_g": gids, "_rm": rm})
 

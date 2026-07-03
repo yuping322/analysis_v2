@@ -266,9 +266,13 @@ def rsi(close: pd.Series, window: int = 14) -> pd.Series:
     gain = delta.clip(lower=0).rolling(window=window).mean()
     loss = (-delta.clip(upper=0)).rolling(window=window).mean()
     with np.errstate(divide="ignore", invalid="ignore"):
-        rs = np.where(loss == 0, np.where(gain == 0, 1.0, np.inf), gain / loss)
-        rsi_value = 100 - (100 / (1 + rs))
-        rsi_value = rsi_value.clip(0, 100)
+        # Avoid clamping RSI to 0/100 in extreme trends when loss or gain is zero.
+        # Standard RSI is only defined when both gain and loss are non-zero.
+        rsi_value = np.where(
+            loss == 0,
+            np.where(gain == 0, np.nan, np.nan),
+            100 - (100 / (1 + gain / loss)),
+        )
     return pd.Series(rsi_value, index=close.index)
 
 
@@ -772,7 +776,9 @@ def garman_klass_volatility(
         Garman-Klass波动率序列
     """
     if (high < low).any():
-        raise ValueError("garman_klass_volatility: high < low detected, invalid OHLC data")
+        raise ValueError(
+            "garman_klass_volatility: high < low detected, invalid OHLC data"
+        )
     hl_ratio = high / low.replace(0, np.nan)
     hl_ratio = hl_ratio.clip(lower=1e-10)
     co_ratio = close / open_.replace(0, np.nan)
@@ -811,7 +817,9 @@ def rogers_satchell_volatility(
         Rogers-Satchell波动率序列
     """
     if (high < low).any():
-        raise ValueError("rogers_satchell_volatility: high < low detected, invalid OHLC data")
+        raise ValueError(
+            "rogers_satchell_volatility: high < low detected, invalid OHLC data"
+        )
     safe = 1e-12
     h_div_c = (high / close.replace(0, np.nan)).clip(lower=safe)
     h_div_o = (high / open_.replace(0, np.nan)).clip(lower=safe)

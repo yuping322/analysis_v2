@@ -176,12 +176,11 @@ def build_factor_panel(
     # ── Step 7: Winsorize + standardize ───────────────────────────────
     factor_only = [c for c in factor_names if c in panel.columns]
     if winsorize:
-        from analysis_v2.factors.preprocess import winsorize_panel as _pan_ws
-
+        from analysis_v2.core.preprocess import winsorize_panel as _pan_ws
         _pan_ws(panel, factor_only)
-    if standardize:
-        from analysis_v2.factors.preprocess import standardize_panel as _pan_zs
 
+    if standardize:
+        from analysis_v2.core.preprocess import standardize_panel as _pan_zs
         _pan_zs(panel, factor_only)
 
     # ── Step 8: Drop fully-null rows, fill sparse nulls ──────────────
@@ -218,7 +217,7 @@ def _add_forward_returns(
         panel["returns"] = np.nan
         return panel
 
-    dates_in_panel = sorted(panel["date"].unique())
+    _ = sorted(panel["date"].unique())
     extra_end = pd.Timestamp(end_date) + pd.Timedelta(days=horizon * 5 + 10)
     fetch_end = extra_end.strftime("%Y-%m-%d")
 

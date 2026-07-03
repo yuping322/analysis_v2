@@ -108,7 +108,7 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "sector_news_factors": ".sector_news_factors",
     "qlib_factors": ".qlib_factors",
     "return_derived": ".return_derived",
-    "signal_factors": ".signal_factors",
+    "signal_factors": ".signal_factors",  # 向后兼容存根，实际实现在 signals/signal_factors.py
     # Block 3 - 有顺序依赖的因子（guosheng 必须在 commercial.register_all() 之后）
     "guosheng": ".guosheng",
     "size_derived": ".size_derived",
@@ -128,7 +128,32 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "cross_asset_volatility": ".cross_asset_volatility",
     "statistical_arbitrage": ".statistical_arbitrage",
     "independent_alpha_eval": ".independent_alpha_eval",
-}
+    # Block 8b - New defense factors (from evaluate_defense_alpha_theme.py)
+    # value factors — 估值因子 (EP, BP, SP, CFP 等)
+    "defense_value": ".defense_value",
+    # dividend factors — 分红因子 (股息率、稳定性、增长)
+    "defense_dividend": ".defense_dividend",
+    # sentiment extension — sent_* 前缀桥接
+    "defense_sentiment_ext": ".defense_sentiment_ext",
+    # composite scores — defense/growth/macro 复合
+    "defense_composite": ".defense_composite",
+    # liquidity extension — 流动性扩展因子
+    "defense_liquidity_ext": ".defense_liquidity_ext",
+    # event factors — 大宗交易/龙虎榜/涨跌停
+    "defense_event": ".defense_event",
+    # sector rotation + industry factors
+    "defense_sector": ".defense_sector",
+   # strategy_a — 防御底仓因子（含 defense_profitability, dim_quality, 等）
+    "strategy_a": ".strategy_a",
+    # strategy_a_novel — 新型因子（corr, val, v34a 等）
+    "strategy_a_novel": ".strategy_a_novel",
+    # VPIN 因子（按日频面板计算）
+   "defense_vpin": ".defense_vpin",
+    # Sentiment 因子（量价情绪、连板、Amihud 等）
+   "defense_sentiment": ".defense_sentiment",
+    # Fund Flow 因子（资金流净流入/大小单动量）
+    "defense_fund_flow": ".defense_fund_flow",
+   }
 
 _loaded_modules: set[str] = set()
 _pending_loads: list[str] = list(_LAZY_FACTOR_MODULES)

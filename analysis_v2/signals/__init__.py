@@ -72,7 +72,6 @@ from .events import (
 )
 from .extreme import BIASExtremeSignal, CCISignal, KDJSignal, WRSignal
 from .synergy import ThemeResonanceSignal
-from .synergy import ThemeResonanceSignal
 from .fundamental import (
     AnalystUpgradeClusterSignal,
     AuditOpinionWarningSignal,

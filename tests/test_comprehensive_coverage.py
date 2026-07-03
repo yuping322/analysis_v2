@@ -630,3 +630,47 @@ class TestMiscEdgeCases:
         import os
         raw = os.path.join("..", "..", "..", "..", "data_cache", "temp", "evaluation")
         assert raw.startswith("../../../..")
+
+# ============================================================================
+# Regression: composite/evaluation.py docstring imports (2026-07-03 bug fix)
+# ============================================================================
+
+class TestCompositeEvaluationImports:
+    """Verify real imports exist in composite/evaluation.py (not just docstring text).
+
+    Bug: from analysis_v2.core import ic_core was inside the module docstring
+    (literally treated as text) instead of being a real import above the code.
+    Added real import statements and cleaned up docstring.
+    """
+
+    def test_fast_ic_eval_single_importable(self):
+        from analysis_v2.evaluation.statistics.composite.evaluation import fast_ic_eval_single
+        assert callable(fast_ic_eval_single)
+
+    def test_run_enumeration_importable(self):
+        from analysis_v2.evaluation.statistics.composite.evaluation import run_enumeration
+        assert callable(run_enumeration)
+
+    def test_cross_sectional_ic_available_in_module(self):
+        from analysis_v2.evaluation.statistics.composite import evaluation as m
+        assert hasattr(m, "cross_sectional_ic")
+
+    def test_ic_core_importable_from_module(self):
+        from analysis_v2.evaluation.statistics.composite import evaluation as m
+        assert hasattr(m, "ic_core")
+
+    def test_annualized_return_importable_from_module(self):
+        from analysis_v2.evaluation.statistics.composite import evaluation as m
+        assert hasattr(m, "annualized_return")
+
+    def test_max_drawdown_importable_from_module(self):
+        from analysis_v2.evaluation.statistics.composite import evaluation as m
+        assert hasattr(m, "max_drawdown")
+
+    def test_module_is_real_python_module(self):
+        # Verify the module passes basic introspection
+        from analysis_v2.evaluation.statistics.composite import evaluation as m
+        assert m.__doc__
+        assert "Cross_sectional_ic" not in m.__doc__ or                "analysis_v2.core" not in m.__doc__.split("from")[0]
+        # No import statements should be in the docstring
+        assert "from analysis_v2.core import ic_core" not in m.__doc__

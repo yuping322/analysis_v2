@@ -231,25 +231,7 @@ class TestPanelEquivalence:
 
 
 class TestFallback:
-    """多输出 / 非 talib 因子走 super().compute_batch。"""
-
-    def test_multi_output_macd(self, panel, symbols, ctx):
-        f = FactorRegistry.get("talib_MACD")
-        assert len(f._output_names) > 1
-        result = f._compute_batch_from_panel(ctx, symbols, None, None)
-        assert isinstance(result, pd.DataFrame)
-
-    def test_multi_output_bbands(self, panel, symbols, ctx):
-        f = FactorRegistry.get("talib_BBANDS_20")
-        assert len(f._output_names) > 1
-        result = f._compute_batch_from_panel(ctx, symbols, None, None)
-        assert isinstance(result, pd.DataFrame)
-
-    def test_multi_output_stoch(self, panel, symbols, ctx):
-        f = FactorRegistry.get("talib_STOCH")
-        assert len(f._output_names) > 1
-        result = f._compute_batch_from_panel(ctx, symbols, None, None)
-        assert isinstance(result, pd.DataFrame)
+    """非 talib 因子走 super().compute_batch。"""
 
     def test_non_talib_factor(self, panel, symbols, ctx):
         def twice(close, mult=2.0):
@@ -266,6 +248,139 @@ class TestFallback:
                     * 2
                 )
                 np.testing.assert_allclose(result[sym].values, ref, atol=1e-8)
+
+
+def _reference_multi(panel, raw_fn, input_cols, params, symbols, output_names):
+    refs: dict[str, dict[str, pd.Series]] = {name: {} for name in output_names}
+    for sym, group in panel.groupby("symbol"):
+        arrs = [group[c].values for c in input_cols]
+        gr = raw_fn(*arrs, **params)
+        if not isinstance(gr, tuple):
+            gr = (gr,)
+        for name, arr in zip(output_names, gr, strict=False):
+            refs[name][sym] = pd.Series(
+                arr, index=pd.DatetimeIndex(group["date"]), name=sym
+            )
+    frames = []
+    for name in output_names:
+        df = pd.concat(list(refs[name].values()), axis=1).sort_index()
+        present = [s for s in symbols if s in df.columns]
+        df = df[present]
+        df.columns = [f"{name}_{c}" for c in df.columns]
+        frames.append(df)
+    return pd.concat(frames, axis=1)
+
+
+class TestMultiOutputEquivalence:
+    """多输出 talib 因子现在走向量化 fast path，结果需与逐组参考一致。"""
+
+    def test_mock_single_output_still_works(self, panel, symbols, ctx):
+        """Mock 单输出 talib 包装器：fast path 与逐组参考一致。"""
+
+        def _mock_sma(close):
+            return pd.Series(close).rolling(5, min_periods=1).mean().to_numpy()
+
+        sma_fn = _make_talib_wrapper("test_sma", _mock_sma)
+
+        class _NoDSIndicatorFactor(IndicatorFactor):
+            @property
+            def data_source(self):
+                return None
+
+        f = _NoDSIndicatorFactor(
+            "test_sma",
+            sma_fn,
+            inputs=["close"],
+            params={},
+            output_names=["sma"],
+        )
+        raw_fn = getattr(f._func, "__wrapped__", None)
+        assert raw_fn is not None
+
+        fast = f._compute_batch_from_panel(ctx, symbols, None, None)
+        refs: dict[str, pd.Series] = {}
+        for sym, group in panel.groupby("symbol"):
+            gr = raw_fn(group["close"].values)
+            refs[sym] = pd.Series(gr, index=pd.DatetimeIndex(group["date"]), name=sym)
+        ref = pd.concat(list(refs.values()), axis=1).sort_index()
+        present = [s for s in symbols if s in ref.columns]
+        ref = ref[present]
+
+        common = fast.index.intersection(ref.index)
+        np.testing.assert_allclose(
+            fast.loc[common].values.astype(float),
+            ref.loc[common].values.astype(float),
+            atol=1e-8,
+        )
+
+    def test_mock_multi_output(self, panel, symbols, ctx):
+        """Mock 多输出 talib 包装器：fast path 与逐组参考一致。"""
+
+        def _mock_multi(close):
+            sma = pd.Series(close).rolling(5, min_periods=1).mean().to_numpy()
+            std = pd.Series(close).rolling(5, min_periods=1).std().to_numpy()
+            return (sma, std)
+
+        multi_fn = _make_talib_wrapper("test_multi", _mock_multi)
+
+        class _NoDSIndicatorFactor(IndicatorFactor):
+            @property
+            def data_source(self):
+                return None
+
+        f = _NoDSIndicatorFactor(
+            "test_multi",
+            multi_fn,
+            inputs=["close"],
+            params={},
+            output_names=["sma", "std"],
+        )
+        raw_fn = getattr(f._func, "__wrapped__", None)
+        assert raw_fn is not None
+
+        fast = f._compute_batch_from_panel(ctx, symbols, None, None)
+        ref = _reference_multi(panel, raw_fn, ["close"], {}, symbols, ["sma", "std"])
+
+        common = fast.index.intersection(ref.index)
+        cols = sorted(set(fast.columns) & set(ref.columns))
+        np.testing.assert_allclose(
+            fast.loc[common, cols].values.astype(float),
+            ref.loc[common, cols].values.astype(float),
+            atol=1e-8,
+        )
+
+    def test_real_macd_if_available(self, panel, symbols, ctx):
+        """若 talib 可用，验证 MACD 多输出 fast path 正确性。"""
+        pytest.importorskip("talib")
+        from analysis_v2.indicators.talib_wrapper import talib_MACD
+
+        class _NoDSIndicatorFactor(IndicatorFactor):
+            @property
+            def data_source(self):
+                return None
+
+        f = _NoDSIndicatorFactor(
+            "test_MACD",
+            talib_MACD,
+            inputs=["close"],
+            params={},
+            output_names=["macd", "signal", "hist"],
+        )
+        raw_fn = getattr(f._func, "__wrapped__", None)
+        assert raw_fn is not None
+
+        fast = f._compute_batch_from_panel(ctx, symbols, None, None)
+        ref = _reference_multi(
+            panel, raw_fn, ["close"], {}, symbols, ["macd", "signal", "hist"]
+        )
+
+        common = fast.index.intersection(ref.index)
+        cols = sorted(set(fast.columns) & set(ref.columns))
+        np.testing.assert_allclose(
+            fast.loc[common, cols].values.astype(float),
+            ref.loc[common, cols].values.astype(float),
+            atol=1e-8,
+        )
 
 
 class TestEndToEnd:
@@ -360,7 +475,9 @@ class TestAmountInput:
     def amount_ctx(self, amount_panel, amount_symbols):
         return PanelContext(amount_panel, count=20, symbols=amount_symbols)
 
-    def test_amount_column_used_not_close(self, amount_panel, amount_symbols, amount_ctx):
+    def test_amount_column_used_not_close(
+        self, amount_panel, amount_symbols, amount_ctx
+    ):
         """amount 输入因子：fast 路径用 amount 列而非回退到 close。"""
         amount_factor = _make_talib_wrapper(
             "test_amount_scale",
@@ -375,11 +492,18 @@ class TestAmountInput:
         result = f._compute_batch_from_panel(amount_ctx, amount_symbols, None, None)
         assert not result.empty
         for sym in amount_symbols:
-            expected = amount_panel.loc[
-                amount_panel["symbol"] == sym, "amount"
-            ].values[-len(result):] / 1_000_000.0
-            np.testing.assert_allclose(result[sym].values, expected, atol=1e-8,
-                                       err_msg=f"amount input mismatch for {sym}")
+            expected = (
+                amount_panel.loc[amount_panel["symbol"] == sym, "amount"].values[
+                    -len(result) :
+                ]
+                / 1_000_000.0
+            )
+            np.testing.assert_allclose(
+                result[sym].values,
+                expected,
+                atol=1e-8,
+                err_msg=f"amount input mismatch for {sym}",
+            )
 
     def test_amount_in_col_map(self, amount_panel, amount_symbols, amount_ctx):
         """col_map 包含 amount 后 input_cols 不会回退到 ['close']。"""
@@ -477,10 +601,12 @@ class TestDefaultWorkers:
 
     def test_minimum_value(self):
         from analysis_v2.factor_batch.config import DEFAULT_WORKERS
+
         assert DEFAULT_WORKERS >= 2, f"DEFAULT_WORKERS={DEFAULT_WORKERS} < 2"
 
     def test_maximum_value(self):
         from analysis_v2.factor_batch.config import DEFAULT_WORKERS
+
         assert DEFAULT_WORKERS <= 8, f"DEFAULT_WORKERS={DEFAULT_WORKERS} > 8"
 
     def test_workbook_cpu_formula(self, monkeypatch):
@@ -488,6 +614,7 @@ class TestDefaultWorkers:
 
         # Default computed value should be max(2, min(8, cpu_count//2))
         import os
+
         cores = os.cpu_count() or 8
         expected = max(2, min(8, cores // 2))
         assert DEFAULT_WORKERS == expected, (

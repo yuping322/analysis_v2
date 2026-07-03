@@ -10,6 +10,7 @@ from pathlib import Path
 from analysis_v2.attribution.judgment_log import JudgmentLog, JudgmentRecord
 from analysis_v2.attribution.matrix import AttributionMatrix
 from analysis_v2.attribution.reporting import generate_attribution_report
+from analysis_v2.core.run_context import has_run_context, get_run_context
 
 logger = logging.getLogger(__name__)
 
@@ -48,12 +49,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     prp.set_defaults(handler=_cmd_report)
 
 
-def _cmd_record(args: argparse.Namespace) -> None:
+def _cmd_record(args: argparse.Namespace) -> int:
     """从 JSON 导入判断记录"""
     input_path = Path(args.input)
     if not input_path.exists():
         logger.error("File not found: %s", input_path)
-        return
+        return 1
 
     with open(input_path) as f:
         data = json.load(f)
@@ -63,26 +64,34 @@ def _cmd_record(args: argparse.Namespace) -> None:
         ids = log.record(records)
 
     logger.info("Imported %d / %d judgments (skipped duplicates)", len(ids), len(records))
+    return 0
 
 
-def _cmd_verify(args: argparse.Namespace) -> None:
+def _cmd_verify(args: argparse.Namespace) -> int:
     """计算事后验证"""
     with JudgmentLog(args.db) as log:
         outcomes = log.compute_outcomes(horizon_days=args.horizon)
     logger.info("Computed outcomes for %d judgments", len(outcomes))
+    return 0
 
 
-def _cmd_report(args: argparse.Namespace) -> None:
+def _cmd_report(args: argparse.Namespace) -> int:
     """生成归因报告"""
     date_range = None
     if args.start and args.end:
         date_range = (args.start, args.end)
 
+    output_dir = args.output
+    if output_dir is None and has_run_context():
+        from analysis_v2.core.config import TEMP_EVALUATION_DIR
+        output_dir = str(get_run_context().output_dir(TEMP_EVALUATION_DIR))
+
     log = JudgmentLog(args.db)
     report_path = generate_attribution_report(
         log=log,
         date_range=date_range,
-        output_dir=args.output,
+        output_dir=output_dir,
     )
     logger.info("Report generated: %s", report_path)
     print(report_path)
+    return 0

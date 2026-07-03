@@ -25,14 +25,15 @@ PRESET_4D: list[str] = ["Defense", "Alpha", "SMB", "Theme"]
 # 8D：中粒度精简
 PRESET_8D: list[str] = [
     "Defense", "Alpha", "SMB", "Theme",
-    "CashFlow", "Leverage", "Efficiency", "Liquidity",
+    "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
 ]
 
 # 15D：细粒度（目前14个，保留拓展空间到15）
 PRESET_15D: list[str] = [
     "Defense", "Alpha", "SMB", "Theme",
-    "VolumePrice", "VolatilityRisk", "Pattern", "Trend",
-    "Dividend", "Growth", "Macro", "Sector", "Flow", "Liquidity",
+    "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
+    "Dividend", "Sector",
+    "CashFlow", "Leverage", "Efficiency", "Trend", "Growth",
 ]
 
 # 18D：全量注册维度（17 来自 DIMENSION_FACTOR_MAP + Analyst）
@@ -70,8 +71,8 @@ PRESETS: dict[str, list[str]] = {
 # ── 预设说明 ──
 PRESET_DESCRIPTIONS: dict[str, str] = {
     "4d": "四维度核心（Defense/Alpha/SMB/Theme）",
-    "8d": "八维度精简（含财务面扩展）",
-    "15d": "十五维度全量（全部有因子的维度）",
+    "8d": "八维度精简（4D + 量价/风险/形态/资金流）",
+    "15d": "十五维度全量（含财务面占位维度，部分因子数据为空）",
     "18d": "十八维度全量（所有注册维度，含空因子）",
     "all": "十八维度全量（同18d）",
     "active": f"自动检测（{len(PRESETS['active'])}个维度有因子）",

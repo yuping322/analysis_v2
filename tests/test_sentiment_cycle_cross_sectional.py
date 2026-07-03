@@ -597,8 +597,8 @@ class TestComputeCrossSectionalIC:
             df, daily_regime[daily_regime.index.isin(dates)],
             ["ret_5d"], ret_col="ret_next", min_stocks=10
         )
-        # Should not crash; IC should be 0 for constant input
-        assert len(ic_df) > 0
+        # Should be empty: constant factors provide no information (nunique < 2)
+        assert len(ic_df) == 0
 
 
 # ── Test: analyze_ic_by_regime ───────────────────────────────────

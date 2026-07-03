@@ -45,7 +45,9 @@ def main() -> int:
     parser.add_argument("--verbose", action="store_true", help="DEBUG 级别日志")
     sub = parser.add_subparsers(dest="domain", required=True)
 
-    for mod in DOMAINS:
+    # Eagerly load lazy domains (factor_batch, factor, alpha_lab, evaluation, external, cli_test)
+    from .cli_commands import DOMAINS as _domains  # lazy domains loaded on demand via __getattr__
+    for mod in _domains:
         mod.register(sub)
 
     args = parser.parse_args()

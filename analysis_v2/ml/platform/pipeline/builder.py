@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from analysis_v2.ml.platform.protocols.context import Context
 
+import pandas as pd
+
 from analysis_v2.ml.platform.protocols.component import (
     Component,
     ComponentMeta,
@@ -47,10 +49,24 @@ class Step:
         return Lifecycle(lc) if isinstance(lc, str) else lc
 
     def cache_key(self, ctx: Context) -> str:
-        """Derive cache key from component identity + current context panel metadata."""
+        """Derive cache key from component identity + all panel content hashes.
+
+        Uses all panels in the context so that different input data produces
+        different keys. Content hashing ensures deterministic results.
+        """
         panel_ids = []
-        for name, (_, pm) in sorted(ctx.panels.items()):
+        for name, (df, pm) in sorted(ctx.panels.items()):
             panel_ids.append(f"{name}:{pm.frequency}")
+            try:
+                content_hash = pd.util.hash_pandas_object(df).values.tobytes()
+                panel_ids.append(hashlib.md5(content_hash, usedforsecurity=False).hexdigest()[:8])
+            except TypeError:
+                # Panel contains unhashable types (e.g. dict cells) — fall back
+                # to a text-based hash that skips object columns.
+                num = df.select_dtypes(include=['number'])
+                text_repr = num.to_string() + str(df.shape)
+                text_digest = hashlib.md5(text_repr.encode(), usedforsecurity=False).hexdigest()[:8]
+                panel_ids.append(text_digest)
         raw = f"{self.name}:{','.join(panel_ids)}"
         return hashlib.md5(raw.encode(), usedforsecurity=False).hexdigest()[:12]
 
@@ -197,7 +213,7 @@ class PipelineBuilder:
             return self._handle_step_error(step, ctx, exc)
 
         if self._enable_cache and step.lifecycle != Lifecycle.PERIPHERY:
-            self._cache[step.cache_key(ctx)] = result
+            self._cache[step.cache_key(ctx.with_panel(step.name, result))] = result
 
         return ctx.with_panel(step.name, result)
 

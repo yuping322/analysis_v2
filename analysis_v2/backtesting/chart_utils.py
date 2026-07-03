@@ -6,6 +6,7 @@ to be called after a backtest run.
 
 from __future__ import annotations
 
+import importlib
 import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -17,16 +18,15 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from analysis_v2.visualization.charts import (
-    plot_cumulative_returns_comparison,
-    plot_drawdown_curve,
-    plot_equity_curve,
-    plot_equity_curves_multi,
-    plot_holdings_count,
-    plot_metrics_comparison_bar,
-    plot_monthly_distribution,
-    plot_monthly_returns_bar,
-)
+# 懒加载 visualization 模块，避免 backtesting → visualization 反向依赖
+_VIZ_MOD = None
+
+
+def _viz():
+    global _VIZ_MOD
+    if _VIZ_MOD is None:
+        _VIZ_MOD = importlib.import_module("analysis_v2.visualization.charts")
+    return _VIZ_MOD
 
 if TYPE_CHECKING:
     from analysis_v2.core.types import BacktestResult
@@ -134,7 +134,7 @@ def generate_single_charts(
         chart_dir,
         paths,
         lambda: (
-            plot_equity_curve(equity, benchmark=benchmark) if n_dates >= 1 else None
+            _viz().plot_equity_curve(equity, benchmark=benchmark) if n_dates >= 1 else None
         ),
     )
 
@@ -143,7 +143,7 @@ def generate_single_charts(
             "cumulative_returns.png",
             chart_dir,
             paths,
-            lambda _v=eq_vals, _dt=dates_dti: plot_cumulative_returns_comparison(
+            lambda _v=eq_vals, _dt=dates_dti: _viz().plot_cumulative_returns_comparison(
                 {factor_name: _v}, {factor_name: _dt}
             ),
         )
@@ -154,7 +154,7 @@ def generate_single_charts(
             "holdings.png",
             chart_dir,
             paths,
-            lambda _h=_hc, _dt=dates_dti: plot_holdings_count(
+            lambda _h=_hc, _dt=dates_dti: _viz().plot_holdings_count(
                 {factor_name: _h}, {factor_name: _dt}
             ),
         )
@@ -164,14 +164,14 @@ def generate_single_charts(
             "monthly_distribution.png",
             chart_dir,
             paths,
-            lambda _dr=daily_rets: plot_monthly_distribution({factor_name: _dr}),
+            lambda _dr=daily_rets: _viz().plot_monthly_distribution({factor_name: _dr}),
         )
 
         _chart_cond(
             "monthly_returns.png",
             chart_dir,
             paths,
-            lambda _dr=daily_rets: plot_monthly_returns_bar(_dr, label=factor_name),
+            lambda _dr=daily_rets: _viz().plot_monthly_returns_bar(_dr, label=factor_name),
         )
 
     logger.info("charts generated: %d | dir=%s", len(paths), chart_dir)
@@ -237,7 +237,7 @@ def generate_comparison_charts(
         chart_dir,
         paths,
         lambda: (
-            plot_equity_curves_multi(equity_dict, dates_dict)
+            _viz().plot_equity_curves_multi(equity_dict, dates_dict)
             if len(equity_dict) >= 2
             else None
         ),
@@ -248,7 +248,7 @@ def generate_comparison_charts(
         chart_dir,
         paths,
         lambda: (
-            plot_cumulative_returns_comparison(equity_dict, dates_dict)
+            _viz().plot_cumulative_returns_comparison(equity_dict, dates_dict)
             if len(equity_dict) >= 2
             else None
         ),
@@ -259,7 +259,7 @@ def generate_comparison_charts(
         chart_dir,
         paths,
         lambda: (
-            plot_holdings_count(holdings_dict, dates_dict)
+            _viz().plot_holdings_count(holdings_dict, dates_dict)
             if len(holdings_dict) >= 2
             else None
         ),
@@ -270,7 +270,7 @@ def generate_comparison_charts(
         chart_dir,
         paths,
         lambda: (
-            plot_monthly_distribution(daily_rets_dict)
+            _viz().plot_monthly_distribution(daily_rets_dict)
             if len(daily_rets_dict) >= 2
             else None
         ),
@@ -280,7 +280,7 @@ def generate_comparison_charts(
         "metrics_comparison.png",
         chart_dir,
         paths,
-        lambda: plot_metrics_comparison_bar(metrics) if len(metrics) >= 2 else None,
+        lambda: _viz().plot_metrics_comparison_bar(metrics) if len(metrics) >= 2 else None,
     )
 
     # 6–7. Per-factor drawdown + monthly returns
@@ -295,7 +295,7 @@ def generate_comparison_charts(
                 f"drawdown_{safe}.png",
                 chart_dir,
                 paths,
-                lambda _eq=eq, _dt=_dt, _n=name: plot_drawdown_curve(
+                lambda _eq=eq, _dt=_dt, _n=name: _viz().plot_drawdown_curve(
                     _eq.values if hasattr(_eq, "values") else list(_eq),
                     _dt,
                     label=_n,
@@ -307,7 +307,7 @@ def generate_comparison_charts(
                 f"monthly_{safe}.png",
                 chart_dir,
                 paths,
-                lambda _dr=dr, _n=name: plot_monthly_returns_bar(_dr, label=_n),
+                lambda _dr=dr, _n=name: _viz().plot_monthly_returns_bar(_dr, label=_n),
             )
 
     logger.info("comparison charts generated: %d | dir=%s", len(paths), chart_dir)

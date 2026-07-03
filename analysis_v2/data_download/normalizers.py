@@ -532,6 +532,8 @@ class DataNormalizer:
                 "holding_shares": "shares",
                 "holding_ratio": "weight",
                 "hold_amount": "market_value",
+                "stk_mkv_ratio": "weight",
+                "amount": "shares",
             }
         elif table_name == "etf_hist":
             _ts_col_map = {

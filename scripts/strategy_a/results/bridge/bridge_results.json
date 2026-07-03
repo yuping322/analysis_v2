@@ -1,0 +1,185 @@
+{
+  "ic_evaluation": {
+    "全期": {
+      "yoy_eps_q": {
+        "ic_mean": -0.08165786867044597,
+        "ic_std": 0.16903990090259743,
+        "ic_ir": -7.668476328014205,
+        "ic_positive_pct": 0.27538726333907054,
+        "n_days": 581
+      },
+      "defense_profitability": {
+        "ic_mean": 0.12029498289176609,
+        "ic_std": 0.11577516272022438,
+        "ic_ir": 16.49424286983714,
+        "ic_positive_pct": 0.8739352640545145,
+        "n_days": 587
+      },
+      "dim_quality": {
+        "ic_mean": 0.05279163499879238,
+        "ic_std": 0.16261235812798075,
+        "ic_ir": 5.15361338286618,
+        "ic_positive_pct": 0.6387832699619772,
+        "n_days": 526
+      },
+      "liquidity_amihud": {
+        "ic_mean": -0.008259123103504865,
+        "ic_std": 0.10764081797830617,
+        "ic_ir": -1.218027855404023,
+        "ic_positive_pct": 0.44673539518900346,
+        "n_days": 582
+      },
+      "flow_net_mom_20": {
+        "ic_mean": 0.13774437602772435,
+        "ic_std": 0.12688454567789126,
+        "ic_ir": 17.233179731389132,
+        "ic_positive_pct": 0.8682842287694974,
+        "n_days": 577
+      }
+    },
+    "2024全年": {
+      "yoy_eps_q": {
+        "ic_mean": -0.07704818486979391,
+        "ic_std": 0.18507407488955965,
+        "ic_ir": -6.608716091307191,
+        "ic_positive_pct": 0.2972972972972973,
+        "n_days": 222
+      },
+      "defense_profitability": {
+        "ic_mean": 0.13819720486414297,
+        "ic_std": 0.1332856869975533,
+        "ic_ir": 16.459476370999084,
+        "ic_positive_pct": 0.871900826446281,
+        "n_days": 242
+      },
+      "dim_quality": {
+        "ic_mean": 0.07165789901467742,
+        "ic_std": 0.16647366908417421,
+        "ic_ir": 6.833115938726195,
+        "ic_positive_pct": 0.6885245901639344,
+        "n_days": 183
+      },
+      "liquidity_amihud": {
+        "ic_mean": -0.011689549436615279,
+        "ic_std": 0.13014258005893606,
+        "ic_ir": -1.425865726667171,
+        "ic_positive_pct": 0.45569620253164556,
+        "n_days": 237
+      },
+      "flow_net_mom_20": {
+        "ic_mean": 0.1419402029334815,
+        "ic_std": 0.13205762101280982,
+        "ic_ir": 17.0624826552466,
+        "ic_positive_pct": 0.8793103448275862,
+        "n_days": 232
+      }
+    },
+    "2025全年": {
+      "yoy_eps_q": {
+        "ic_mean": -0.08250519707607024,
+        "ic_std": 0.16199144775869725,
+        "ic_ir": -8.085176212221443,
+        "ic_positive_pct": 0.27983539094650206,
+        "n_days": 243
+      },
+      "defense_profitability": {
+        "ic_mean": 0.11539547008572977,
+        "ic_std": 0.09693655219851867,
+        "ic_ir": 18.897374169755125,
+        "ic_positive_pct": 0.9053497942386831,
+        "n_days": 243
+      },
+      "dim_quality": {
+        "ic_mean": 0.029097223422034375,
+        "ic_std": 0.15171551298113298,
+        "ic_ir": 3.0445410164520355,
+        "ic_positive_pct": 0.588477366255144,
+        "n_days": 243
+      },
+      "liquidity_amihud": {
+        "ic_mean": -0.0156360412455147,
+        "ic_std": 0.07966219722197078,
+        "ic_ir": -3.1158374788415424,
+        "ic_positive_pct": 0.3950617283950617,
+        "n_days": 243
+      },
+      "flow_net_mom_20": {
+        "ic_mean": 0.1396336641387582,
+        "ic_std": 0.11334523530149027,
+        "ic_ir": 19.556320068392758,
+        "ic_positive_pct": 0.8930041152263375,
+        "n_days": 243
+      }
+    },
+    "2026H1": {
+      "yoy_eps_q": {
+        "ic_mean": -0.08870484281853272,
+        "ic_std": 0.1515826650589384,
+        "ic_ir": -9.289622428540579,
+        "ic_positive_pct": 0.22413793103448276,
+        "n_days": 116
+      },
+      "defense_profitability": {
+        "ic_mean": 0.08949345244619371,
+        "ic_std": 0.10526406026069361,
+        "ic_ir": 13.496197195214675,
+        "ic_positive_pct": 0.803921568627451,
+        "n_days": 102
+      },
+      "dim_quality": {
+        "ic_mean": 0.07584379198124475,
+        "ic_std": 0.17447305796980206,
+        "ic_ir": 6.900680749410127,
+        "ic_positive_pct": 0.67,
+        "n_days": 100
+      },
+      "liquidity_amihud": {
+        "ic_mean": 0.01728599600880452,
+        "ic_std": 0.10513115137303976,
+        "ic_ir": 2.610136729563879,
+        "ic_positive_pct": 0.5490196078431373,
+        "n_days": 102
+      },
+      "flow_net_mom_20": {
+        "ic_mean": 0.12369997550697075,
+        "ic_std": 0.14456771829536708,
+        "ic_ir": 13.58308934671955,
+        "ic_positive_pct": 0.7843137254901961,
+        "n_days": 102
+      }
+    }
+  },
+  "pit_audit": {},
+  "orthogonality": {
+    "defense_profitability vs dim_quality": {
+      "spearman_corr": 0.5575994736685821
+    },
+    "defense_profitability vs flow_net_mom_20": {
+      "spearman_corr": 0.34895626880949315
+    },
+    "defense_profitability vs liquidity_amihud": {
+      "spearman_corr": 0.055125823904048896
+    },
+    "defense_profitability vs yoy_eps_q": {
+      "spearman_corr": -0.13178204069676144
+    },
+    "dim_quality vs flow_net_mom_20": {
+      "spearman_corr": 0.3448703043971339
+    },
+    "dim_quality vs liquidity_amihud": {
+      "spearman_corr": 0.025514732866680132
+    },
+    "dim_quality vs yoy_eps_q": {
+      "spearman_corr": -0.3201095792711303
+    },
+    "flow_net_mom_20 vs liquidity_amihud": {
+      "spearman_corr": 0.02365741615749189
+    },
+    "flow_net_mom_20 vs yoy_eps_q": {
+      "spearman_corr": -0.14895517838089758
+    },
+    "liquidity_amihud vs yoy_eps_q": {
+      "spearman_corr": -0.0018426471047390525
+    }
+  }
+}

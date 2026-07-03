@@ -45,6 +45,8 @@ def t_test_1samp(series: pd.Series) -> dict:
     s = series.dropna()
     if len(s) < 10:
         return {}
+    if s.std() == 0:
+        return {}
     t, p = stats.ttest_1samp(s, 0)
     return {"n": len(s), "mean": s.mean(), "std": s.std(),
             "cumulative": s.sum(), "t": t, "p": p,
@@ -53,7 +55,7 @@ def t_test_1samp(series: pd.Series) -> dict:
 
 def rolling_significance(series: pd.Series, window: int = 24) -> dict:
     s = series.dropna()
-    if len(s) < window + 5:
+    if len(s) < window + 5 or s.std() == 0:
         return {"nom_windows": 0, "fdr_windows": 0, "total_windows": 0}
     p_vals = []
     for i in range(window, len(s) + 1):
@@ -83,7 +85,10 @@ def run_significance(dims: list[str] | None = None, alpha: pd.DataFrame | None =
             continue
         rows.append({"dim": d, **t_res, **r_res})
 
-    df = pd.DataFrame(rows).dropna(subset=["p"])
+    df = pd.DataFrame(rows)
+    if df.empty or "p" not in df.columns:
+        return df
+    df = df.dropna(subset=["p"])
     if df.empty:
         return df
 

@@ -176,15 +176,16 @@ class JudgmentLog:
         self,
         horizon_days: list[int] | None = None,
         judgment_ids: list[int] | None = None,
+        market_data_glob: str | None = None,
     ) -> pd.DataFrame:
         """计算事后验证收益。
-
-        注意：真实环境需要接入行情数据源，这里用模拟数据占位。
-        生产环境应替换为 get_stock_daily() 调用。
 
         Args:
             horizon_days: 验证窗口列表，默认 [20, 60, 120]
             judgment_ids: 仅计算指定 judgment，None 则计算所有
+            market_data_glob: 行情 Parquet 文件 glob，如
+                "data_cache/market_data/daily/stock_daily/*/*.parquet"
+                提供时使用真实数据；None 则用模拟数据占位
 
         Returns:
             包含所有 judgment 的 outcomes DataFrame
@@ -203,44 +204,102 @@ class JudgmentLog:
         if judgments_df.empty:
             return pd.DataFrame()
 
+        def _convert_sym_impl(s: str) -> str:
+            if s.endswith(".XSHE"):
+                return s[:-5] + ".sz"
+            elif s.endswith(".XSHG"):
+                return s[:-5] + ".sh"
+            return s.lower()
+
         rows: list[dict] = []
-        for _, row in judgments_df.iterrows():
-            for horizon in horizon_days:
-                # 模拟随机收益（生产环境应使用真实行情）
-                np.random.seed(hash(f"{row['id']}_{horizon}") % (2**31))
-                fwd_ret = np.random.randn() * 0.05
-                rows.append(
-                    {
+
+        if market_data_glob:
+            # ── Batch load: single parquet scan for all symbols ──
+            unique_symbols = sorted(set(
+                _convert_sym_impl(j["symbol"]) for _, j in judgments_df.iterrows()
+            ))
+            sym_list = ", ".join(f"'{s}'" for s in unique_symbols)
+            prices_df = self._conn.execute(f"""
+                SELECT symbol, date::DATE as date, close
+                FROM read_parquet('{market_data_glob}')
+                WHERE symbol IN ({sym_list}) AND close IS NOT NULL AND close > 0
+                ORDER BY symbol, date
+            """).fetchdf()
+            prices_df["date"] = pd.to_datetime(prices_df["date"])
+
+            # Fast per-symbol lookup
+            sym_to_prices = {
+                sym: grp.sort_values("date").reset_index(drop=True)
+                for sym, grp in prices_df.groupby("symbol")
+            }
+
+            for _, row in judgments_df.iterrows():
+                db_sym = _convert_sym_impl(row["symbol"])
+                sym_prices = sym_to_prices.get(db_sym)
+                if sym_prices is None or len(sym_prices) < 2:
+                    continue
+
+                j_date = pd.Timestamp(row["date"])
+                base_idx = sym_prices[sym_prices["date"] >= j_date].index
+                if len(base_idx) == 0:
+                    continue
+                base_close = sym_prices.loc[base_idx[0], "close"]
+                base_start = sym_prices.loc[base_idx[0], "date"]
+
+                for horizon in horizon_days:
+                    target_date = base_start + pd.Timedelta(days=horizon)
+                    fwd_idx = sym_prices[sym_prices["date"] >= target_date].index
+                    if len(fwd_idx) == 0:
+                        continue
+                    fwd_close = sym_prices.loc[fwd_idx[0], "close"]
+                    fwd_ret = fwd_close / base_close - 1
+
+                    rows.append({
                         "judgment_id": row["id"],
                         "horizon_days": horizon,
                         "forward_return": fwd_ret,
-                        "benchmark_return": np.random.randn() * 0.03,
+                        "benchmark_return": 0.0,
                         "excess_return": fwd_ret,
-                        "max_drawdown": abs(np.random.randn() * 0.02),
+                        "max_drawdown": 0.0,
                         "confirmed": 1 if fwd_ret > 0 else 0,
-                    }
-                )
+                    })
+        else:
+            # ── Simulated data fallback ──
+            for _, row in judgments_df.iterrows():
+                for horizon in horizon_days:
+                    np.random.seed(hash(f"{row['id']}_{horizon}") % (2**31))
+                    fwd_ret = float(np.random.randn() * 0.05)
+                    rows.append({
+                        "judgment_id": row["id"],
+                        "horizon_days": horizon,
+                        "forward_return": fwd_ret,
+                        "benchmark_return": 0.0,
+                        "excess_return": fwd_ret,
+                        "max_drawdown": 0.0,
+                        "confirmed": 1 if fwd_ret > 0 else 0,
+                    })
 
         outcomes_df = pd.DataFrame(rows)
-        self._conn.execute("DELETE FROM outcomes")
-        for _, r in outcomes_df.iterrows():
-            self._conn.execute(
-                """
-                INSERT INTO outcomes
-                    (id, judgment_id, horizon_days, forward_return,
-                     benchmark_return, excess_return, max_drawdown, confirmed)
-                VALUES (nextval('seq_outcome_id'), ?, ?, ?, ?, ?, ?, ?)
-                """,
-                [
-                    int(r["judgment_id"]),
-                    int(r["horizon_days"]),
-                    float(r["forward_return"]),
-                    float(r["benchmark_return"]),
-                    float(r["excess_return"]),
-                    float(r["max_drawdown"]),
-                    int(r["confirmed"]),
-                ],
-            )
+        if not outcomes_df.empty:
+            self._conn.execute("DELETE FROM outcomes")
+            for _, r in outcomes_df.iterrows():
+                self._conn.execute(
+                    """
+                    INSERT INTO outcomes
+                        (id, judgment_id, horizon_days, forward_return,
+                         benchmark_return, excess_return, max_drawdown, confirmed)
+                    VALUES (nextval('seq_outcome_id'), ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    [
+                        int(r["judgment_id"]),
+                        int(r["horizon_days"]),
+                        float(r["forward_return"]),
+                        float(r["benchmark_return"]),
+                        float(r["excess_return"]),
+                        float(r["max_drawdown"]),
+                        int(r["confirmed"]),
+                    ],
+                )
         return outcomes_df
 
     def get_by_date(self, date: str) -> pd.DataFrame:
@@ -267,6 +326,10 @@ class JudgmentLog:
             "UPDATE outcomes SET exit_reason = ? WHERE judgment_id = ?",
             [reason, judgment_id],
         )
+
+    def query_df(self, sql: str) -> pd.DataFrame:
+        """Execute SQL query and return results as DataFrame"""
+        return self._conn.execute(sql).fetchdf()
 
     def close(self) -> None:
         self._conn.close()

@@ -114,7 +114,14 @@ class MacroFactorBase(FactorBase):
         if len(valid_target) == 0:
             return pd.Series(dtype=float)
 
-        return series.reindex(valid_target, method="ffill").dropna()
+        # Defensive dedup: ensure no duplicate indices before reindex
+        if series.index.duplicated().any():
+            series = series[~series.index.duplicated(keep="last")]
+
+        # `method="ffill"` in reindex is deprecated in pandas >= 3.0.
+        # Use explicit ffill() chain for forward compatibility.
+        result = series.reindex(valid_target).ffill()
+        return result.dropna()
 
     def _get_trading_days(self, end_date: str | None = None) -> pd.DatetimeIndex:
         """获取 A 股交易日历"""

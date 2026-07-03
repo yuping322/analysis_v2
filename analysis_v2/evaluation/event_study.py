@@ -100,6 +100,10 @@ class EventStudyAnalyzer:
         Returns:
             EventStudyResult
         """
+        # 行业/常数均值基准方法预留 stub
+        if self.config.benchmark_method not in ("market",):
+            raise NotImplementedError(f"benchmark_method '{self.config.benchmark_method}' not implemented; only 'market' is supported")
+
         result = EventStudyResult()
 
         if self.config.benchmark_method == "market" and benchmark_returns is None:
@@ -151,7 +155,7 @@ class EventStudyAnalyzer:
                 est_start = max(0, event_idx - self.config.estimation_window - self.config.pre_window)
                 est_end = max(0, event_idx - self.config.pre_window - 1)
 
-                if est_end - est_start < self.config.min_estimation_days:
+                if est_end - est_start + 1 < self.config.min_estimation_days:
                     continue
 
                 # 估计窗口
@@ -222,6 +226,8 @@ class EventStudyAnalyzer:
             se_car = car_df.std(axis=1, ddof=1) / np.sqrt(n_events)
             car_t = mean_car / se_car.replace(0, np.nan)
             car_p = 2 * (1 - t_dist.cdf(np.abs(car_t), df=n_events - 1))
+            if not isinstance(car_p, pd.Series):
+                car_p = pd.Series(car_p, index=car_t.index)
 
             mean_bhar = np.nanmean(bhar_values) if bhar_values else np.nan
             bhar_se = np.nanstd(bhar_values, ddof=1) / np.sqrt(len(bhar_values)) if len(bhar_values) > 1 else 0
@@ -276,20 +282,26 @@ class EventStudyAnalyzer:
     ) -> pd.DataFrame:
         """从 factor_panel 中筛选指定因子值的事件
 
+        使用阈值穿越检测：仅当因子值从其他值穿越到 group_value 时触发事件。
+        这样可以避免为每个日期都生成事件。
+
         Returns:
             DataFrame: symbol, event_date, event_type
             按 event_date 排序
         """
         events = []
-        for date in factor_panel.index:
-            mask = factor_panel.loc[date] == group_value
-            symbols = mask[mask].index.tolist()
-            for sym in symbols:
-                events.append({
-                    "symbol": sym,
-                    "event_date": date,
-                    "event_type": f"factor_{group_value}",
-                })
+        # 每个 symbol 独立检测穿越
+        for sym in factor_panel.columns:
+            series = factor_panel[sym]
+            prev_val = None
+            for date, val in series.items():
+                if val == group_value and prev_val is not None and prev_val != group_value:
+                    events.append({
+                        "symbol": sym,
+                        "event_date": date,
+                        "event_type": f"factor_{group_value}",
+                    })
+                prev_val = val
         return pd.DataFrame(events)
 
     def compute_abnormal_returns(
@@ -371,7 +383,7 @@ class EventStudyAnalyzer:
         n = std_car.shape[1]
         z = std_car.mean(axis=1) * np.sqrt(n)
         p_value = 2 * (1 - norm.cdf(np.abs(z)))
-        return z.values, p_value.values
+        return np.asarray(z), np.asarray(p_value)
 
     def bmp_test(
         self,

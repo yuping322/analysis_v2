@@ -3117,15 +3117,13 @@ def _cmd_ga_explore_vectorbt_internal(args: argparse.Namespace) -> int:
 # ═══ Register ═══════════════════════════════════════════
 
 def _cmd_strategy_a(args: argparse.Namespace) -> int:
-    """Strategy A: 增长+资金流复合因子 — 每日选股/回测/评估
+    """Strategy A — S8_GrowthDefense: 增长+防御复合因子 — 每日选股/回测/评估
     
     2因子复合 (Rank-normalized):
-      - yoy_eps_q (50%)              — 同比盈利增长
-      - flow_net_mom_20 (50%)        — 资金净流入动量
+      - yoy_eps_q (60%)              — 同比盈利增长
+      - defense_profitability (40%)  — 防御质量
     
-    Note: This is the S2_GrowthFlow strategy validated in final verification.
-    The old S12_StrategyA (defense_profitability 40% + dim_quality 30% +
-    liquidity_amihud 15% + flow_net_mom_20 15%) is superseded.
+    Note: Previously S2_GrowthFlow / S12_StrategyA; unified as S8_GrowthDefense.
     """
     import json as _json
     import time

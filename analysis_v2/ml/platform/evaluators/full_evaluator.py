@@ -35,6 +35,7 @@ class FactorEvalResult:
     name: str
     expression: str
     n_dates: int
+    complexity: int = 0
     ic_mean: float = 0.0
     ic_std: float = 0.0
     ic_ir: float = 0.0
@@ -131,6 +132,21 @@ def _max_drawdown(returns: np.ndarray) -> float:
     return float(dd.min())
 
 
+def cross_sectional_ic_safe(
+    factor_wide: pd.DataFrame,
+    returns_wide: pd.DataFrame,
+) -> pd.Series:
+    """Safe wrapper around cross_sectional_ic for Layer 1 consumption.
+
+    Uses a local import to keep the Layer 1→Layer 0 dependency explicit.
+    Component code (Layer 2) should call this instead of core.ic_core directly.
+    """
+    from analysis_v2.core.ic_core import cross_sectional_ic as _cross_sectional_ic
+    return _cross_sectional_ic(factor_wide, returns_wide)
+
+
+
+
 def evaluate_factor(
     name: str,
     expression: str,
@@ -157,6 +173,7 @@ def evaluate_factor(
             return FactorEvalResult(
                 name=name,
                 expression=expression,
+                complexity=complexity,
                 n_dates=len(common_dates),
                 grade="D",
                 error=f"insufficient data: {len(common_dates)} dates, {len(common_syms)} syms",
@@ -170,6 +187,7 @@ def evaluate_factor(
             return FactorEvalResult(
                 name=name,
                 expression=expression,
+                complexity=complexity,
                 n_dates=len(ic_series),
                 grade="D",
                 error="insufficient IC series",
@@ -211,6 +229,7 @@ def evaluate_factor(
         return FactorEvalResult(
             name=name,
             expression=expression,
+            complexity=complexity,
             n_dates=len(ic_series),
             ic_mean=ic_m,
             ic_std=ic_s,
@@ -233,6 +252,7 @@ def evaluate_factor(
         return FactorEvalResult(
             name=name,
             expression=expression,
+            complexity=complexity,
             n_dates=0,
             grade="D",
             error=str(e),

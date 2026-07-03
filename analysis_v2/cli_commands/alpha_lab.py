@@ -137,6 +137,30 @@ def cmd_eval(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_mine(args: argparse.Namespace) -> int:
+    """从表达式列表挖掘 A+ 因子（聚合 grade + backtest）。"""
+    from analysis_v2.ml.platform.pipeline.alpha_lab import AlphaLabPipeline
+
+    cfg = AlphaLabConfig(
+        years=tuple(int(y) for y in args.years.split(',')),
+        population_size=args.population,
+        n_generations=args.generations,
+        max_depth=args.depth,
+        top_k=args.top_k,
+        corr_threshold=getattr(args, 'corr_threshold', 0.7),
+        pools=args.pools.split(',') if hasattr(args, 'pools') and args.pools else ['HS300', 'ZZ500', 'ZZ1000', 'ALL'],
+        criteria_preset=getattr(args, 'criteria_preset', 'balanced'),
+        top_k_base_factors=getattr(args, 'top_k_base_factors', 0),
+        subsample_top_n=getattr(args, 'subsample_top_n', 0),
+    )
+    result = AlphaLabPipeline.run(
+        cfg, output_dir=Path(args.output_dir) if hasattr(args, 'output_dir') and args.output_dir else None
+    )
+    print()
+    print(f'alpha_lab mine finished: {result.n_a_plus} A+ / {result.n_after_dedup} candidates ({result.elapsed_seconds:.1f}s)')
+    return 0
+
+
 def cmd_list(args: argparse.Namespace) -> int:
     reg = ALChampionRegistry(
         storage_path=str(args.registry)

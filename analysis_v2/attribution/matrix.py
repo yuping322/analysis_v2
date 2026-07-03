@@ -127,8 +127,11 @@ class AttributionMatrix:
 
         # 各象限超额收益
         quadrant_returns = (
-            df.groupby("quadrant")["excess_return"].agg(["mean", "std", "count"]).to_dict()
+            df.groupby("quadrant")["excess_return"]
+            .agg(["mean", "std", "count"])
+            .to_dict(orient="index")
         )
+        quadrant_returns = {k: dict(v) for k, v in quadrant_returns.items()}
 
         # 按 exposure 分组
         group_summary_raw = df.groupby("exposure").apply(

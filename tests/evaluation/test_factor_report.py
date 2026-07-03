@@ -74,5 +74,7 @@ class TestFactorReport:
         factor, price = sample_data
         report = FactorReport(factor_data=factor, price_data=price, factor_name="test_factor")
         report.run(run_backtest=False)
-        output_dir = report.export_data(str(tmp_path))
-        assert output_dir.exists()
+        output_paths = report.export_data(str(tmp_path))
+        assert isinstance(output_paths, list)
+        assert len(output_paths) > 0
+        assert tmp_path.exists()

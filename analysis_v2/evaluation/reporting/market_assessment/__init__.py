@@ -85,21 +85,32 @@ DIMENSION_DEPRECATED_REASONS: dict[str, str] = {
 # 依据: evaluation/market_assessment/FOUR_DIM_ASSESS_PLAN.md §3.1
 # 兼容 DIMENSION_8 / DIMENSION_13 但推荐使用新预设
 PRESET_4D: list[str] = ["Defense", "Alpha", "SMB", "Theme"]
-PRESET_8D: list[str] = [
-    "Defense", "Alpha", "SMB", "Theme",
-    "CashFlow", "Leverage", "Efficiency", "Liquidity",
+PRESET_8D: list[str] = list(PRESET_4D) + [
+    "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
 ]
 PRESET_15D: list[str] = [
     "Defense", "Alpha", "SMB", "Theme",
-    "VolumePrice", "VolatilityRisk", "Pattern", "Trend",
-    "Dividend", "Growth", "Macro", "Sector", "Flow", "Liquidity",
+    "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
+    "Dividend", "Sector",
+    "CashFlow", "Leverage", "Efficiency", "Trend", "Growth",
 ]
+
+PRESET_18D: list[str] = [
+    "Defense", "Alpha", "SMB", "Theme",
+    "CashFlow", "Leverage", "Efficiency", "Liquidity",
+    "VolumePrice", "VolatilityRisk", "Trend", "Pattern",
+    "Dividend", "Growth", "Macro", "Sector", "Flow", "Analyst",
+]
+PRESET_ALL: list[str] = list(PRESET_18D)
+
 
 # 预设名称映射（用于 report 模块）
 PRESET_NAMES: dict[str, str] = {
-    "4d": "四维度核心",
-    "8d": "八维度精简",
-    "15d": "十五维度全量",
+    "4d": "四维度核心（Defense/Alpha/SMB/Theme）",
+    "8d": "八维度精简（4D + 量价/风险/形态/资金流）",
+    "15d": "十五维度全量（含财务面占位维度，部分因子数据为空）",
+    "18d": "十八维度全量（所有注册维度，含空因子）",
+    "all": "十八维度全量（同18d）",
 }
 
 # 预设名称 → 维度列表映射
@@ -107,6 +118,8 @@ DIMENSION_PRESETS: dict[str, list[str]] = {
     "4d": PRESET_4D,
     "8d": PRESET_8D,
     "15d": PRESET_15D,
+    "18d": PRESET_18D,
+    "all": PRESET_ALL,
 }
 
 
@@ -155,6 +168,7 @@ __all__ = [
     "DIMENSION_8", "DIMENSION_13", "DIMENSION_DEPRECATED",
     "DIMENSION_DEPRECATED_REASONS",
     "PRESET_4D", "PRESET_8D", "PRESET_15D",
+    "PRESET_18D", "PRESET_ALL",
     "PRESET_NAMES", "DIMENSION_PRESETS",
     "get_preset_dimensions", "list_presets",
     "INPUT_DIR", "STABLE_EVALUATION_DIR",

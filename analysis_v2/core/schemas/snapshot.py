@@ -10,7 +10,9 @@ INDEX_COMPONENTS = CacheTable(
         "index_code": "string",
         "date": "date",
         "symbol": "string",
-    },
+        "_source": "string",
+    }
+,
     primary_key=["index_code", "date", "symbol"],
     storage_layer="snapshot",
     frequency="none",
@@ -37,7 +39,9 @@ INDEX_SPOT = CacheTable(
         "pre_close": "float64",
         "volume": "float64",
         "amount": "float64",
-    },
+        "_source": "string",
+    }
+,
     primary_key=["index_code", "date"],
     priority="P2",
     storage_layer="snapshot",

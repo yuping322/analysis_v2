@@ -37,9 +37,6 @@ def compute_conditional_ic(
         dict: ic_full_mean, ic_conditional_mean, ic_diff, n_conditional, conditional_pct,
               ic_full_series, ic_conditional_series, condition_name
     """
-    if isinstance(condition_mask, pd.Series):
-        condition_mask = condition_mask.to_frame("mask")
-
     # 全样本 IC
     ic_full = cross_sectional_ic(
         factor_panel, returns_panel, method=method, min_stocks=min_stocks

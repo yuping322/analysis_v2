@@ -210,12 +210,6 @@ class IndicatorFactor(FactorBase):
         if panel.empty:
             return pd.DataFrame()
 
-        # ── 多输出因子回退（MACD / BBANDS / STOCH 等）──
-        if len(self._output_names) > 1:
-            return super().compute_batch(
-                symbols, end_date=end_date, serial=True, start_date=start_date, **kwargs
-            )
-
         # ── 非 talib 因子回退 ──
         raw_fn = getattr(self._func, "__wrapped__", None)
         if raw_fn is None or "talib" not in getattr(raw_fn, "__module__", ""):
@@ -223,7 +217,7 @@ class IndicatorFactor(FactorBase):
                 symbols, end_date=end_date, serial=True, start_date=start_date, **kwargs
             )
 
-        # ── talib 单输出：纯 numpy > talib.abstract.Function ──
+        # ── talib 向量化路径：单输出/多输出统一处理 ──
         col_map: dict[str, np.ndarray] = {}
         for c in ("close", "open", "high", "low", "volume", "amount"):
             if c in panel.columns:
@@ -252,7 +246,8 @@ class IndicatorFactor(FactorBase):
                 params[k] = v
 
         input_cols = [c for c in self._inputs if c in col_map] or ["close"]
-        result_arr = nan_arr.copy()
+        n_outputs = len(self._output_names)
+        result_arrs = {name: nan_arr.copy() for name in self._output_names}
 
         # P4: use contiguous group boundaries (O(N)) instead of boolean mask (O(N*G))
         change = np.where(np.diff(gl) != 0)[0] + 1
@@ -270,12 +265,34 @@ class IndicatorFactor(FactorBase):
                 gr = raw_fn(*g_arrs, **params)
             except Exception:
                 continue
-            if gr is not None:
+            if gr is None:
+                continue
+            if n_outputs == 1:
                 if isinstance(gr, tuple):
                     gr = gr[0]
-                result_arr[s:e] = gr
+                result_arrs[self._output_names[0]][s:e] = gr
+            else:
+                if isinstance(gr, tuple):
+                    outputs = gr
+                elif isinstance(gr, dict):
+                    outputs = tuple(gr.get(name) for name in self._output_names)
+                else:
+                    outputs = (gr,)
+                for idx, name in enumerate(self._output_names):
+                    if idx < len(outputs) and outputs[idx] is not None:
+                        result_arrs[name][s:e] = outputs[idx]
 
-        return vec_to_wide(result_arr, ctx, symbols, start_date, self.name, **kwargs)
+        frames: list[pd.DataFrame] = []
+        for name, arr in result_arrs.items():
+            wide = vec_to_wide(
+                arr, ctx, symbols, start_date, f"{self.name}_{name}", **kwargs
+            )
+            if not wide.empty:
+                wide.columns = [f"{name}_{c}" for c in wide.columns]
+                frames.append(wide)
+        if not frames:
+            return pd.DataFrame()
+        return pd.concat(frames, axis=1)
 
 
 # ── 注册装饰器 / 函数 ──────────────────────────────────────────

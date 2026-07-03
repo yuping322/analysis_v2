@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
-from typing import Any, Protocol, TypedDict, runtime_checkable
+from typing import Any, Literal, Protocol, TypedDict, runtime_checkable
 
 import pandas as pd
 
@@ -936,3 +936,39 @@ class MonitorProtocol(Protocol):
         factor_id: str,
         turnover_series: pd.Series,
     ) -> Any: ...
+
+# ── Data Source Type Aliases ───────────────────────────────────────────
+# 原定义在 data.abstract_data_source，用到 core 中时上移以避免 core→data 反向依赖
+
+FinancialTable = Literal["income", "balance", "cashflow"]
+ReportPeriod = Literal["quarterly", "annual", "ttm"]
+AdjustType = Literal["qfq", "hfq", "none"]
+MinuteFreq = Literal["1min", "5min", "15min", "30min", "60min"]
+IndustryLevel = Literal["sw_l1", "sw_l2", "sw_l3"]
+DataFreq = Literal[
+    "tick",
+    "1min",
+    "5min",
+    "15min",
+    "30min",
+    "60min",
+    "daily",
+    "weekly",
+    "monthly",
+    "quarterly",
+    "annual",
+]
+SeriesCategory = Literal[
+    "market",
+    "valuation",
+    "financial",
+    "index_industry",
+    "macro",
+    "money_flow",
+    "auxiliary",
+    "trading_event",
+    "corporate_event",
+    "concept",
+    "fund",
+    "shareholder",
+]

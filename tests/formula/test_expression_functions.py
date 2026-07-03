@@ -7,6 +7,7 @@ Validates:
 - compute_formula works with ts_mean function
 """
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -230,6 +231,47 @@ class TestNewOperators:
         result = trade_when(cond, alpha, 0.0)
         expected = pd.Series([1.0, 1.0, 3.0, 3.0, 3.0])
         pd.testing.assert_series_equal(result, expected)
+
+    def test_ref_diff_reject_negative_n(self):
+        """REF/DIFF must reject negative lag parameters."""
+        from analysis_v2.factors.expression.functions import REF, DIFF
+
+        s = pd.Series([1.0, 2.0, 3.0])
+        with pytest.raises(ValueError, match="REF: n must be >= 0"):
+            REF(s, -1)
+        with pytest.raises(ValueError, match="DIFF: n must be >= 0"):
+            DIFF(s, -1)
+
+    def test_cross_ignores_first_nan(self):
+        """CROSS should return False (not NaN) when shift(1) is unavailable."""
+        from analysis_v2.factors.expression.functions import CROSS
+
+        x = pd.Series([1.0, 2.0, 3.0, 4.0])
+        y = pd.Series([2.0, 2.0, 2.0, 2.0])
+        result = CROSS(x, y)
+        assert not result.iloc[0]
+        assert not result.iloc[1]
+        assert result.iloc[2]
+        assert not result.iloc[3]
+        assert result.isna().sum() == 0
+
+    def test_every_exist_ignore_nan(self):
+        """EVERY/EXIST should evaluate over valid values, not bail on any NaN."""
+        from analysis_v2.factors.expression.functions import EVERY, EXIST
+
+        cond = pd.Series([True, np.nan, True, True, False, True])
+        every = EVERY(cond, 3)
+        exist = EXIST(cond, 3)
+        # window [True, nan, True] -> valid [True, True] -> all True
+        assert every.iloc[2]
+        # window [True, nan, True] -> valid contains True -> exists True
+        assert exist.iloc[2]
+        # window [nan, True, True] -> all True
+        assert every.iloc[3]
+        # window [True, True, False] -> not all True
+        assert not every.iloc[4]
+        # window [True, False, True] -> exists True
+        assert exist.iloc[5]
 
     def test_ts_corr(self):
         from analysis_v2.factors.expression.functions import ts_corr

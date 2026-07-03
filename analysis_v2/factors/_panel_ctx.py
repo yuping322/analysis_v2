@@ -735,7 +735,14 @@ class PanelContext:
 
     def fin(self, name: str) -> np.ndarray:
         if name in self._fin_cache:
-            return self._fin_cache[name]
+            arr = self._fin_cache[name]
+            # Ensure 1D — ravel 2D arrays that may come from empty multi-column
+            # financial data, preventing downstream broadcast errors like
+            # "(0,3) vs (0,)".
+            if arr.ndim > 1:
+                arr = np.ascontiguousarray(arr.ravel())
+                self._fin_cache[name] = arr
+            return arr
         return np.full(len(self.daily), np.nan, dtype=float)
 
     def fin_ttm(self, name: str) -> np.ndarray:

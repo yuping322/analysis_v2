@@ -4,10 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 project_root = Path(__file__).resolve().parent.parent.parent.parent
-DOCS_DIR = project_root / "scripts/strategy_a/docs"
+DOCS_DIR = project_root / "scripts/strategy_a/docs/zh"
 
 
 class TestRiskFramework:
@@ -40,7 +38,7 @@ class TestConclusions:
     def _conclusions_path(self) -> Path:
         path = DOCS_DIR / "结论.md"
         if not path.exists():
-            path = DOCS_DIR / ".." / "真实数据结论.md"
+            path = DOCS_DIR / "真实数据结论.md"
         return path
 
     def test_conclusions_md_exists(self):

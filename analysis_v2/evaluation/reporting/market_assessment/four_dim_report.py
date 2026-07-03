@@ -374,7 +374,11 @@ def _build_markdown_report(
             direction = "↑" if trend[d] > 0 else ("↓" if trend[d] < 0 else "→")
             lines.append(f"- **{d}**: {direction} {trend[d]:+.4f}%/天 (近5d vs 前5d)")
 
+    # latest unconditionally for downstream usage
+    latest = dim_alpha.iloc[-1] if len(dim_alpha) > 0 else pd.Series()
+
     # 5. 市场状态快照 (最近一天)
+    percentiles = pd.Series(0.5, index=dim_alpha.columns)
     if len(dim_alpha) >= 3:
         latest = dim_alpha.iloc[-1]
         hist = dim_alpha.tail(60) if len(dim_alpha) >= 60 else dim_alpha

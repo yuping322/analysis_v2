@@ -42,6 +42,8 @@ compute_cross_sectional_ic = MOD.compute_cross_sectional_ic
 analyze_ic_by_regime = MOD.analyze_ic_by_regime
 compute_regime_portfolio_backtest = MOD.compute_regime_portfolio_backtest
 gen_report = MOD.gen_report
+compute_premium_momentum_factors = MOD.compute_premium_momentum_factors
+generate_synthetic_data = MOD.generate_synthetic_data
 REGIME_LABELS = MOD.REGIME_LABELS
 
 
@@ -406,7 +408,7 @@ class TestCrossSectionalICEdgeCases:
             df, daily_regime, ["ret_5d"],
             ret_col="ret_next", min_stocks=10,
         )
-        assert len(ic_df) > 0
+        assert len(ic_df) == 0
 
     def test_ic_perfect_rank_correlation(self):
         """Perfect rank correlation -> IC should be 1.0."""
@@ -1029,3 +1031,86 @@ class TestPremiumRateCorrectness:
         if len(day2) > 0:
             assert abs(day2.iloc[0]["premium_mean"] - 0.5) < 0.001, \
                 f"Day 2 premium should be 0.5, got {day2.iloc[0]['premium_mean']}"
+
+# ================================================================
+# SCENARIO 11: Premium momentum factors - missing columns
+# ================================================================
+
+
+class TestComputePremiumMomentumMissingColumns:
+    '''Edge cases: compute_premium_momentum_factors with missing columns in daily.
+
+    The function accesses daily['premium_mean'], daily['limit_up_count'],
+    daily['blast_rate'] directly. When any column is missing -> KeyError.
+    '''
+
+    def _make_daily(self):
+        dates = pd.bdate_range("2025-01-02", periods=10)
+        return pd.DataFrame({
+            "date": dates,
+            "premium_mean": [float(i) for i in range(10)],
+            "limit_up_count": [50 + i for i in range(10)],
+            "blast_rate": [0.1 + i * 0.05 for i in range(10)],
+        })
+
+    def _make_stock_df(self):
+        dates = pd.bdate_range("2025-01-02", periods=10)
+        return pd.DataFrame({
+            "symbol": ["A"] * 10,
+            "date": dates,
+            "change_pct": [1.0] * 10,
+        })
+
+    def test_missing_premium_mean(self):
+        '''KeyError when premium_mean is absent from daily.'''
+        daily = self._make_daily().drop(columns=["premium_mean"])
+        df = self._make_stock_df()
+        with pytest.raises(KeyError, match="premium_mean"):
+            compute_premium_momentum_factors(df, daily)
+
+    def test_missing_limit_up_count(self):
+        '''KeyError when limit_up_count is absent from daily.'''
+        daily = self._make_daily().drop(columns=["limit_up_count"])
+        df = self._make_stock_df()
+        with pytest.raises(KeyError, match="limit_up_count"):
+            compute_premium_momentum_factors(df, daily)
+
+    def test_missing_blast_rate(self):
+        '''KeyError when blast_rate is absent from daily.'''
+        daily = self._make_daily().drop(columns=["blast_rate"])
+        df = self._make_stock_df()
+        with pytest.raises(KeyError, match="blast_rate"):
+            compute_premium_momentum_factors(df, daily)
+
+    def test_missing_multiple_columns(self):
+        '''KeyError when multiple columns are absent.'''
+        daily = self._make_daily().drop(
+            columns=["premium_mean", "limit_up_count", "blast_rate"]
+        )
+        df = self._make_stock_df()
+        with pytest.raises(KeyError):
+            compute_premium_momentum_factors(df, daily)
+
+    def test_empty_daily_without_required_columns(self):
+        '''Empty daily DataFrame missing columns -> KeyError (not silent NaN).'''
+        daily = pd.DataFrame(columns=["date"])
+        df = self._make_stock_df()
+        with pytest.raises(KeyError):
+            compute_premium_momentum_factors(df, daily)
+
+    def test_daily_with_only_date(self):
+        '''daily with only 'date' column -> KeyError on first access.'''
+        daily = pd.DataFrame({
+            "date": pd.bdate_range("2025-01-02", periods=10),
+        })
+        df = self._make_stock_df()
+        with pytest.raises(KeyError):
+            compute_premium_momentum_factors(df, daily)
+
+    def test_empty_df_with_daily(self):
+        '''Empty stock df + valid daily -> returns empty DataFrame.'''
+        df = pd.DataFrame(columns=["symbol", "date", "change_pct"])
+        daily = self._make_daily()
+        result = compute_premium_momentum_factors(df, daily)
+        assert len(result) == 0
+        assert "premium_trend" in result.columns

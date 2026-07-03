@@ -23,6 +23,9 @@ from analysis_v2.ml.platform.evaluators.config import (
     APlusCriteria,
     AlphaLabConfig,
 )
+from analysis_v2.ml.platform.evaluators.dedup import (
+    dedup_by_ic,
+)
 from analysis_v2.ml.platform.evaluators.metrics_daily import (
     compute_all_metrics,
     compute_ic_series,
@@ -95,6 +98,7 @@ __all__ = [
     "compute_period_stats",
     "compute_sharpe",
     "compute_stability_score",
+    "dedup_by_ic",
     "detect_redundant_pairs",
     "estimate_capacity_decay",
     "evaluate_factor",

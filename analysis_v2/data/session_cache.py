@@ -39,7 +39,7 @@ from ..core.store import DuckDBEngine
 if TYPE_CHECKING:
     from ..core import FinancialTable, ReportPeriod
 
-from ..factors.financials import (
+from ..core.fin_normalize import (
     _normalize_balance,
     _normalize_cashflow,
     _normalize_income,
@@ -255,7 +255,7 @@ class SessionDataSource:
                 _pool.submit(self._preload_valuation, symbols, lookback_start, end_date)
             )
             _futs.append(
-                _pool.submit(self._preload_index_daily, lookback_start, end_date)
+                _pool.submit(self._preload_index_daily, self._lookback_start, end_date) # use computed lookback
             )
             _futs.append(
                 _pool.submit(
@@ -1014,6 +1014,13 @@ class SessionDataSource:
                     s_low = str(s).lower()
                     if s_low == sym_str:
                         continue
+                    # 跳过已耗尽的数据 — 数据源没有更多的历史数据了
+                    exhausted_ts = self._daily_exhausted.get(s_low)
+                    if exhausted_ts is not None:
+                        cached_earliest = self._find_daily_in_cache(s_low, "qfq")
+                        if cached_earliest is not None and not cached_earliest.empty:
+                            if cached_earliest.index.min() >= exhausted_ts:
+                                continue
                     s_cached = self._find_daily_in_cache(s_low, "qfq")
                     if s_cached is not None and not s_cached.empty:
                         s_df = s_cached[s_cached.index <= ref_ts]

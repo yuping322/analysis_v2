@@ -86,7 +86,7 @@ def _compute_factor_return(
 
         returns[date_idx] = float(np.mean(sorted_z[-n_top:])) - float(np.mean(sorted_z[:n_bot]))
 
-    return returns
+    return returns.dropna().dropna()
 
 
 def _compute_factor_return_inverted(
@@ -130,7 +130,7 @@ def _compute_factor_return_inverted(
 
         returns[date_idx] = float(np.mean(sorted_z[-n_top:])) - float(np.mean(sorted_z[:n_bot]))
 
-    return returns
+    return returns.dropna().dropna()
 
 
 def compute_factor_long_short_return(
@@ -211,7 +211,10 @@ def compute_factor_long_short_return(
         top_z = z_vals[sorted_idx[-n_top:]]
         bot_z = z_vals[sorted_idx[:n_bot]]
 
-        returns[date_idx] = float(np.mean(top_z)) - float(np.mean(bot_z))
+        if invert:
+            returns[date_idx] = float(np.mean(bot_z)) - float(np.mean(top_z))
+        else:
+            returns[date_idx] = float(np.mean(top_z)) - float(np.mean(bot_z))
 
     return returns
 
@@ -287,6 +290,7 @@ def compute_dim_daily_alpha(
     result = pd.DataFrame(dim_returns)
     result.index.name = "date"
     result.index = pd.to_datetime(result.index)
+    result = result.sort_index()
 
     logger.info(
         "Computed dim daily alpha for %d dims in %.1fs",
@@ -319,6 +323,8 @@ def compute_significance(
             continue
         t_res = t_test_1samp(s)
         r_res = rolling_significance(s)
+        if not t_res:
+            continue
         rows.append({"dim": d, **t_res, **r_res})
 
     if not rows:

@@ -1,0 +1,133 @@
+digraph theme_verification_deps {
+  rankdir=LR;
+  splines=ortho;
+  nodesep=0.4;
+  ranksep=1.0;
+  fontname="Helvetica";
+  label="主题验证系统 — 模块依赖关系";
+  labelloc=t; labeljust=l; fontsize=16;
+
+  # ── L0: 基础层 ────────────────────────────────────────────
+  subgraph cluster_L0 {
+    label="L0 基础层 (core)";
+    style=filled; fillcolor="#E8F0FE"; color="#4A86E8";
+    fontname="Helvetica"; fontsize=13;
+
+    cfg [label="core/config.py\n路径常量", shape=box, style=filled, fillcolor="#B3D4FC"];
+    tc  [label="core/theme_config.py\nThemeRegistry (129 主题)", shape=box, style=filled, fillcolor="#B3D4FC"];
+    rc  [label="core/run_context.py\nRunContext (输出约定)", shape=box, style=filled, fillcolor="#B3D4FC"];
+  }
+
+  # ── L1: 计算层 ────────────────────────────────────────────
+  subgraph cluster_L1 {
+    label="L1 计算层 (factors / evaluation / data_download)";
+    style=filled; fillcolor="#E6F4E6"; color="#34A853";
+    fontname="Helvetica"; fontsize=13;
+
+    csnap [label="data_download/\nconsensus_snapshot.py\n共识快照下载", shape=box, style=filled, fillcolor="#A8D8A8"];
+    fb    [label="factors/base.py\nFactorBase / FactorRegistry", shape=box, style=filled, fillcolor="#A8D8A8"];
+    cr    [label="factors/consensus_revision.py\n4个共识修正因子", shape=box, style=filled, fillcolor="#A8D8A8"];
+    sf    [label="factors/synergy_factor.py\n4个主题共振因子", shape=box, style=filled, fillcolor="#A8D8A8"];
+    sb    [label="signals/base.py\nSignalBase / SignalRegistry", shape=box, style=filled, fillcolor="#A8D8A8"];
+    ss    [label="signals/synergy.py\nThemeResonanceSignal", shape=box, style=filled, fillcolor="#A8D8A8"];
+    es    [label="evaluation/event_study.py\nEventStudyAnalyzer", shape=box, style=filled, fillcolor="#A8D8A8"];
+    cic   [label="evaluation/conditional_ic.py\ncompute_conditional_ic", shape=box, style=filled, fillcolor="#A8D8A8"];
+  }
+
+  # ── L2: 执行层 ────────────────────────────────────────────
+  subgraph cluster_L2 {
+    label="L2 执行层 (attribution)";
+    style=filled; fillcolor="#FFF8E1"; color="#FBBC04";
+    fontname="Helvetica"; fontsize=13;
+
+    jl   [label="attribution/judgment_log.py\nJudgmentLog (DuckDB)", shape=box, style=filled, fillcolor="#FFE082"];
+    am   [label="attribution/matrix.py\nAttributionMatrix", shape=box, style=filled, fillcolor="#FFE082"];
+    deco [label="attribution/decomposition.py\nReturnDecomposer", shape=box, style=filled, fillcolor="#FFE082"];
+    rpt  [label="attribution/reporting.py\ngenerate_attribution_report", shape=box, style=filled, fillcolor="#FFE082"];
+    acli [label="attribution/cli.py\nrecord / verify / report", shape=box, style=filled, fillcolor="#FFE082"];
+  }
+
+  # ── L3: 应用层 ────────────────────────────────────────────
+  subgraph cluster_L3 {
+    label="L3 应用层 (cli_commands)";
+    style=filled; fillcolor="#FCE8E6"; color="#EA4335";
+    fontname="Helvetica"; fontsize=13;
+
+    cthe [label="cli_commands/theme.py\nanalysis-v2 theme verify", shape=box, style=filled, fillcolor="#F4A7A0"];
+    catt [label="cli_commands/attribution.py\nCLI 注册 (委托)", shape=box, style=filled, fillcolor="#F4A7A0"];
+  }
+
+  # ── 入口 ───────────────────────────────────────────────────
+  subgraph cluster_SCRIPT {
+    label="入口";
+    style=filled; fillcolor="#F3E5F5"; color="#9C27B0";
+    fontname="Helvetica"; fontsize=13;
+
+    scr [label="scripts/run_theme_verification.py\n全量管线 (5 阶段)", shape=box, style=filled, fillcolor="#CE93D8", penwidth=2];
+  }
+
+  # ── 数据文件 ──────────────────────────────────────────────
+  subgraph cluster_DATA {
+    label="数据文件";
+    style=filled; fillcolor="#F5F5F5"; color="#9E9E9E";
+    fontname="Helvetica"; fontsize=13;
+
+    sdd [label="stock_daily/*.parquet\n行情数据", shape=folder, style=filled, fillcolor="#E0E0E0"];
+    ffd [label="factors_financial.parquet\n因子数据", shape=folder, style=filled, fillcolor="#E0E0E0"];
+    tdf [label="theme_definitions.json\n129 个主题定义", shape=folder, style=filled, fillcolor="#E0E0E0"];
+    jld [label="judgment_log.duckdb\n判断日志", shape=folder, style=filled, fillcolor="#E0E0E0"];
+    rptf[label="reports/*.md\n归因报告", shape=folder, style=filled, fillcolor="#E0E0E0"];
+  }
+
+  # ── 依赖边 ────────────────────────────────────────────────
+
+  # L0 ← L0
+  tc -> cfg [label="imports", style=dashed, color="#4A86E8"];
+
+  # L1 ← L0
+  csnap -> cfg [label="imports", style=dashed, color="#34A853"];
+  cr -> cfg [label="imports", style=dashed, color="#34A853"];
+  cr -> fb [label="inherits", style=solid, color="#34A853"];
+  sf -> cfg [label="imports", style=dashed, color="#34A853"];
+  sf -> tc [label="imports", style=dashed, color="#34A853"];
+  sf -> fb [label="inherits", style=solid, color="#34A853"];
+  ss -> sb [label="inherits", style=solid, color="#34A853"];
+  ss -> tc [label="imports", style=dashed, color="#34A853"];
+  ss -> sf [label="imports", style=dashed, color="#34A853"];
+
+  # L2 ← L0 / L1
+  jl -> cfg [label="imports", style=dashed, color="#FBBC04"];
+  am -> cfg;
+  rpt -> jl [label="imports", style=dashed, color="#FBBC04"];
+  rpt -> am;
+  rpt -> deco;
+  acli -> jl;
+  acli -> am;
+  acli -> rpt;
+
+  # L3 ← L2 / L0
+  catt -> acli [label="委托", style=solid, color="#EA4335"];
+  cthe -> tc [label="注册", style=solid, color="#EA4335"];
+  cthe -> cfg;
+  cthe -> rc;
+
+  # 入口 ← everything
+  scr -> tc [style=solid, color="#9C27B0", penwidth=1.5];
+  scr -> cfg;
+  scr -> rc;
+  scr -> jl;
+  scr -> am;
+  scr -> rpt;
+  scr -> es;
+  scr -> csnap;
+  scr -> cr;
+  scr -> sf;
+
+  # 数据文件 → 读取者
+  sdd -> es [label="读取", style=dotted, color="#757575"];
+  sdd -> scr [label="读取", style=dotted, color="#757575"];
+  ffd -> scr [label="读取", style=dotted, color="#757575"];
+  tdf -> tc [label="读取", style=dotted, color="#757575"];
+  jld -> jl [label="读/写", style=dotted, color="#757575"];
+  rpt -> rptf [label="写入", style=dotted, color="#757575"];
+}

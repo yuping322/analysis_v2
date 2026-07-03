@@ -151,6 +151,19 @@ class TestRSI:
         assert (valid >= 0).all()
         assert (valid <= 100).all()
 
+    def test_rsi_extreme_uptrend_not_clamped(self):
+        """Fix: when loss=0 and gain>0, RSI should be NaN, not 100."""
+        closes = _series([100 + i for i in range(30)])
+        result = rsi(closes, 14)
+        # After the window is populated, there is no down move, so RSI undefined.
+        assert np.isnan(result.iloc[-1])
+
+    def test_rsi_constant_prices_undefined(self):
+        """Fix: when gain=0 and loss=0, RSI should be NaN."""
+        closes = _series([100.0] * 30)
+        result = rsi(closes, 14)
+        assert np.isnan(result.iloc[-1])
+
 
 # ============================================================================
 # KDJ
@@ -546,7 +559,9 @@ class TestVar95:
         closes = _series([100.0] * 50)
         result = var_95(closes)
         minp = 20  # min_periods=window
-        assert not np.any(np.isnan(result[minp:])), "after min_periods, VaR should be 0.0 for constant returns"
+        assert not np.any(np.isnan(result[minp:])), (
+            "after min_periods, VaR should be 0.0 for constant returns"
+        )
         assert np.allclose(result[minp:], 0.0)
 
     def test_zero_then_normal_no_inf(self):

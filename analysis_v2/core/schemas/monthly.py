@@ -19,7 +19,9 @@ STOCK_WEEKLY = CacheTable(
         "amount": "float64",
         "turnover_rate": "float64",
         "adjust": "string",
-    },
+        "_source": "string",
+    }
+,
     primary_key=["symbol", "date", "adjust"],
     storage_layer="daily",
     frequency="weekly",
@@ -47,7 +49,9 @@ STOCK_MONTHLY = CacheTable(
         "amount": "float64",
         "turnover_rate": "float64",
         "adjust": "string",
-    },
+        "_source": "string",
+    }
+,
     primary_key=["symbol", "date", "adjust"],
     storage_layer="daily",
     frequency="monthly",
@@ -72,7 +76,9 @@ INDEX_WEEKLY = CacheTable(
         "close": "float64",
         "volume": "float64",
         "amount": "float64",
-    },
+        "_source": "string",
+    }
+,
     primary_key=["index_code", "date"],
     storage_layer="daily",
     frequency="weekly",
@@ -94,7 +100,9 @@ INDEX_MONTHLY = CacheTable(
         "close": "float64",
         "volume": "float64",
         "amount": "float64",
-    },
+        "_source": "string",
+    }
+,
     primary_key=["index_code", "date"],
     storage_layer="daily",
     frequency="monthly",

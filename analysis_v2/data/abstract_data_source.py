@@ -18,45 +18,17 @@ from typing import TYPE_CHECKING, Literal
 
 import pandas as pd
 
+from ..core.types import (
+    AdjustType,
+    FinancialTable,
+    IndustryLevel,
+    MinuteFreq,
+    ReportPeriod,
+)
 from ._error import log_api_error
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-
-# 类型定义
-FinancialTable = Literal["income", "balance", "cashflow"]
-ReportPeriod = Literal["quarterly", "annual", "ttm"]
-AdjustType = Literal["qfq", "hfq", "none"]
-MinuteFreq = Literal["1min", "5min", "15min", "30min", "60min"]
-IndustryLevel = Literal["sw_l1", "sw_l2", "sw_l3"]
-DataFreq = Literal[
-    "tick",
-    "1min",
-    "5min",
-    "15min",
-    "30min",
-    "60min",
-    "daily",
-    "weekly",
-    "monthly",
-    "quarterly",
-    "annual",
-]
-SeriesCategory = Literal[
-    "market",
-    "valuation",
-    "financial",
-    "index_industry",
-    "macro",
-    "money_flow",
-    "auxiliary",
-    "trading_event",
-    "corporate_event",
-    "concept",
-    "fund",
-    "shareholder",
-]
-
 
 @dataclasses.dataclass(frozen=True)
 class DataSeriesMeta:

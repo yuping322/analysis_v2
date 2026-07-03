@@ -10,24 +10,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from analysis_v2.backtesting.factor_strategy import (
-    FactorStrategyConfig,
-    run_factor_strategy_backtest,
-)
-from analysis_v2.evaluation.statistics.candidate import FactorCandidate
-
-from analysis_v2.evaluation.statistics.eval_directory import EvalDirectory
-from analysis_v2.evaluation.reporting.oos_certificate import (
-    OOSGateConfig,
-    OOSValidationConfig,
-    generate_oos_certificate,
-)
-from analysis_v2.evaluation.reporting.package_protocol import CertificatePackage, PackageIO
-from analysis_v2.evaluation.panel_utils import build_factor_panel
-from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
-from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
+# Lazy imports (domain modules loaded on demand, not at module level)
+# See individual _cmd_* functions for import
 from dataclasses import asdict, dataclass, field
-from typing import Any, Literal
+from typing import Literal
 
 # ── 评估输出证书类型 ─────────────────────────────────────
 CertificateStatus = Literal["pass", "watch", "fail"]
@@ -98,6 +84,26 @@ logger = logging.getLogger(__name__)
 
 
 def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
+    # Lazy imports to avoid module-level hang on heavy backtesting dependencies
+    from analysis_v2.backtesting.factor_strategy import (
+        FactorStrategyConfig,
+        run_factor_strategy_backtest,
+    )
+    from analysis_v2.evaluation.statistics.candidate import FactorCandidate
+    from analysis_v2.evaluation.statistics.eval_directory import EvalDirectory
+    from analysis_v2.evaluation.reporting.oos_certificate import (
+        OOSGateConfig,
+        OOSValidationConfig,
+        generate_oos_certificate,
+    )
+    from analysis_v2.evaluation.reporting.package_protocol import (
+        CertificatePackage,
+        PackageIO,
+    )
+    from analysis_v2.evaluation.panel_utils import build_factor_panel
+    from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
+    from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
+
     eval_dir = EvalDirectory(args.eval_root) if args.eval_root else None
     package_dir = pathlib.Path(args.package_dir) if args.package_dir else None
 
@@ -124,7 +130,7 @@ def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
                 else pathlib.Path(batch_id)
             )
         candidate_pkg = PackageIO.read_candidate_package(package_dir)
-    except Exception as e:
+    except Exception:
         logger.exception("Failed to read candidate package from %s", package_dir)
         return 1
 
@@ -435,7 +441,7 @@ def _final_score(
 
 
 def _build_evaluation_certificate(
-    candidate: FactorCandidate,
+    candidate: FactorCandidate,  # noqa: F821
     unified_cert: Any,
     strategy_bt: Any,
     oos: Any,
@@ -444,7 +450,7 @@ def _build_evaluation_certificate(
 ) -> FactorEvaluationCertificate:
     qg = unified_cert.quality_gate_result
     bt = strategy_bt.result
-    coverage = qg.capacity_analysis.coverage_ratio if qg else 0.0
+    _ = qg.capacity_analysis.coverage_ratio if qg else 0.0
     failure_reasons = _failure_reasons(
         unified_cert, bt, oos, strategy_bt.diagnostics, min_coverage=min_coverage
     )

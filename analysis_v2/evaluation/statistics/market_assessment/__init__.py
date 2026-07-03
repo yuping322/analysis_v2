@@ -10,7 +10,7 @@ analysis_v2.evaluation.statistics.market_assessment — 标准化市场评估模
 
 支持预设：
   - "4d"     : 四维度核心（Defense, Alpha, SMB, Theme）
-  - "8d"     : 8维度精简（4D + CashFlow, Leverage, Efficiency, Liquidity）
+  - "8d"     : 8维度精简（4D + VolumePrice, VolatilityRisk, Pattern, Flow）
   - "15d"    : 15维度（全部有实际因子的维度）
   - "18d"    : 18维度全量（所有注册维度，含空因子维度）
   - "active" : 自动检测有实际因子的维度
@@ -31,7 +31,7 @@ def list_presets() -> dict[str, str]:
     """列出所有可用预设及其说明。"""
     return {
         "4d": "四维度核心（好公司+便宜+稳定+分红 → 防御, 趋势+信息 → 进攻, 小盘, 短线题材）",
-        "8d": "八维度精简（4D + CashFlow, Leverage, Efficiency, Liquidity）",
+        "8d": "八维度精简（4D + VolumePrice, VolatilityRisk, Pattern, Flow）",
         "15d": "十五维度全量（全部有实际因子的维度）",
         "18d": "十八维度全量（所有注册维度，含空因子维度）",
         "active": "自动检测——仅使用有实际因子的维度",

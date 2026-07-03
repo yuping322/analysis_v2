@@ -37,14 +37,19 @@ class ThemeResonanceSignal(SignalBase):
         Returns:
             DataFrame 列: date, type, direction, strength, metadata
             无共振时返回空 DataFrame
+        无共振时返回空 DataFrame
         """
-        themes = ThemeRegistry().resolve_theme(symbol)
+        registry = ThemeRegistry()
+        # 先检查反向索引，避免触发规则引擎的数据源初始化
+        if not registry.has_symbol(symbol):
+            return pd.DataFrame()
+        themes = registry.resolve_theme(symbol)
         if not themes:
             return pd.DataFrame()
 
         # 对第一个主题计算共振分数
         theme_name = themes[0]
-        basket = ThemeRegistry().get_basket(theme_name)
+        basket = registry.get_basket(theme_name)
         if len(basket) < 3:
             return pd.DataFrame()
 

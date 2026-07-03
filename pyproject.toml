@@ -27,6 +27,8 @@ dependencies = [
     "tushare",
     "akshare>=1.18.60",
     "seaborn>=0.13.2",
+    "exchange-calendars>=4.13.2",
+    "lightgbm>=4.6.0",
 ]
 
 [project.scripts]

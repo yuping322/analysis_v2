@@ -202,7 +202,9 @@ class ThemeRegistry:
         """内部注册主题（无去重检查，同名覆盖）"""
         self._themes[theme.name] = theme
         for sym in theme.symbols:
-            self._symbol_to_themes.setdefault(sym, []).append(theme.name)
+            existing = self._symbol_to_themes.setdefault(sym, [])
+            if theme.name not in existing:
+                existing.append(theme.name)
 
     def register_theme(self, theme: Theme) -> None:
         """公开注册主题接口"""
@@ -223,19 +225,45 @@ class ThemeRegistry:
         themes = self._symbol_to_themes.get(symbol, [])
         if not themes:
             themes = self._resolve_by_rule(symbol)
-        return themes
+        return list(dict.fromkeys(themes))  # deduplicate
+
+    def has_symbol(self, symbol: str) -> bool:
+        """检查 symbol 是否已在硬编码/已注册主题中（不触发数据源）。
+
+        与 resolve_theme 不同，此方法仅检查反向索引，不会触发
+        规则引擎或数据源初始化。
+        """
+        return symbol in self._symbol_to_themes
+
+    _resolve_by_rule_available: bool | None = None
 
     def _resolve_by_rule(self, symbol: str) -> list[str]:
-        """规则引擎解析：通过 keyword 和行业分类匹配主题"""
+        """规则引擎解析：通过 keyword 和行业分类匹配主题
+        DataSource init is cached module-wide to avoid repeated 10+ second delays.
+        """
+        # Only try DataSource initialization once (module-level cache)
+        if ThemeRegistry._resolve_by_rule_available is None:
+            try:
+                from ..data.abstract_data_source import DataSourceContext
+                _ = DataSourceContext.get_data_source()
+                ThemeRegistry._resolve_by_rule_available = hasattr(_, "get_industry_classification")
+            except Exception:
+                ThemeRegistry._resolve_by_rule_available = False
+
+        if not ThemeRegistry._resolve_by_rule_available:
+            return []
+
         matched = []
         try:
-            # 尝试从 data source 获取行业信息
             from ..data.abstract_data_source import DataSourceContext
-
             ds = DataSourceContext.get_data_source()
-            industry = ds.get_industry(symbol)
-            industry_name = (industry or "").lower()
-            stock_name = ds.get_stock_name(symbol).lower() if hasattr(ds, "get_stock_name") else ""
+            industry = ds.get_industry_classification(symbol)
+            industry_name = (industry or "").lower() if industry else ""
+            stock_name = (
+                ds.get_stock_name(symbol).lower()
+                if hasattr(ds, "get_stock_name")
+                else ""
+            )
         except Exception:
             return []
 

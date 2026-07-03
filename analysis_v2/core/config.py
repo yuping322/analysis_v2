@@ -322,7 +322,7 @@ COMMODITY_FUTURES_TS_CODES: list[str] = [v["ts_code"] for v in COMMODITY_FUTURES
 # =====================================================================
 
 # 默认数据源: "akshare" | "eastmoney" | "baostock" | "tushare" | "efinance" | "jk2bt" | "lixinger" | "joinquant" | "storage" | "session" | "auto"
-DEFAULT_DATA_SOURCE = get_env("DEFAULT_DATA_SOURCE", "session")
+DEFAULT_DATA_SOURCE = get_env("DEFAULT_DATA_SOURCE", "storage")
 
 # 默认复权类型
 DEFAULT_ADJUST_TYPE = "qfq"

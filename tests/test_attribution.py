@@ -77,6 +77,28 @@ class TestJudgmentLog:
             if ids:
                 log.mark_exit(ids[0], "stop_loss")
 
+    def test_compute_outcomes(self, tmp_db_path, sample_judgments):
+        with JudgmentLog(tmp_db_path) as log:
+            ids = log.record(sample_judgments)
+            assert len(ids) >= 1
+
+            # 计算多个 horizon 的事后验证
+            outcomes = log.compute_outcomes(horizon_days=[20, 60, 120])
+            assert isinstance(outcomes, pd.DataFrame)
+            assert not outcomes.empty
+
+            # 验证列存在
+            expected_cols = {"judgment_id", "horizon_days", "forward_return",
+                             "benchmark_return", "excess_return", "max_drawdown", "confirmed"}
+            assert expected_cols.issubset(outcomes.columns)
+
+            # 每个 judgment 对应 3 个 horizon
+            assert len(outcomes) == len(ids) * 3
+
+            # 空 judgment_ids 返回空 DataFrame
+            empty = log.compute_outcomes(judgment_ids=[-1])
+            assert empty.empty
+
 
 class TestAttributionMatrix:
     def test_build_empty(self):

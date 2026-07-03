@@ -246,6 +246,7 @@ class FactorBase(ABC):
 
             _symbol_timeout = max(120, len(symbols) // 50)
             _pool_poisoned = False
+            _timeout_remaining: list[str] = []
 
             ex = ThreadPoolExecutor(max_workers=workers)
             try:
@@ -268,6 +269,7 @@ class FactorBase(ABC):
                         )
                         for f in pending:
                             f.cancel()
+                        _timeout_remaining = [futures_map[f] for f in pending]
                         break
                     for fut in done:
                         sym, result, _err = fut.result()
@@ -295,6 +297,40 @@ class FactorBase(ABC):
                     raise
             finally:
                 ex.shutdown(wait=False, cancel_futures=True)
+
+
+            # Serial fallback for expired symbols (timeout recovery)
+            if _timeout_remaining:
+                remaining = [s for s in _timeout_remaining if s not in computed]
+                if remaining:
+                    logger.info(
+                        "      %s: serial fallback for %d timed-out symbols ...",
+                        self.name,
+                        len(remaining),
+                    )
+                    for i, s in enumerate(remaining):
+                        try:
+                            sym, result, _err = _compute_one(s)
+                            if sym not in computed:
+                                computed[sym] = result
+                        except Exception as e:
+                            logger.warning(
+                                "      %s: symbol %s fallback failed: %s",
+                                self.name, s, e,
+                            )
+                            computed[s] = pd.Series(dtype=float)
+                        if (i + 1) % 100 == 0:
+                            logger.info(
+                                "      %s: %d/%d symbols done (serial, %.0f%%)",
+                                self.name,
+                                i + 1,
+                                len(remaining),
+                                (i + 1) / len(remaining) * 100,
+                            )
+                else:
+                    logger.info(
+                        "      %s: all %d timed-out symbols already computed",
+                        self.name, len(_timeout_remaining))
 
             if _pool_poisoned:
                 remaining = [s for s in symbols if s not in computed]
