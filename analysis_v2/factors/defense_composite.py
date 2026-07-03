@@ -30,6 +30,176 @@ from .base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)
 
+# ── Panel-level batch computation ────────────────────────
+
+
+def compute_composite_panels(input_panels: dict) -> dict[str, pd.DataFrame]:
+    """综合防御得分: 质量 + 估值 + 低波 + 分红 (per-stock average)
+
+    匹配 evaluate_defense_alpha_theme.add_defense_composite.
+    纯函数，不从磁盘加载数据。
+    """
+    panels: dict[str, pd.DataFrame] = {}
+
+    def _avg_rank(keys, invert=False):
+        """Average per-stock percentile rank across multiple panels, ignoring NaN."""
+        parts = []
+        for k in keys:
+            src = input_panels[k]
+            if isinstance(src, pd.Series):
+                src = src.to_frame()
+            rk = src.rank(axis=1, pct=True)
+            if invert:
+                rk = -rk
+            parts.append(rk)
+        if not parts:
+            return None
+        ref = max(parts, key=lambda p: p.shape[0] * p.shape[1])
+        aligned = [p.reindex(index=ref.index, columns=ref.columns) for p in parts]
+        arr = np.stack([df.values for df in aligned], axis=-1)
+        avg = np.nanmean(arr, axis=-1)
+        return pd.DataFrame(avg, index=ref.index, columns=ref.columns)
+
+    sub_means: list[pd.DataFrame] = []
+
+    # 质量子得分
+    q_cols = [k for k in ["defense_profitability", "defense_price_stability",
+                           "defense_quality_raw", "defense_accrual_proxy"]
+              if k in input_panels]
+    if len(q_cols) >= 2:
+        q_avg = _avg_rank(q_cols)
+        if q_avg is not None:
+            sub_means.append(q_avg)
+
+    # 估值子得分
+    v_cols = [k for k in ["value_earnings_yield", "value_book_to_price",
+                           "value_ps_inv", "value_pcf_inv"]
+              if k in input_panels]
+    if len(v_cols) >= 2:
+        v_avg = _avg_rank(v_cols)
+        if v_avg is not None:
+            sub_means.append(v_avg)
+
+    # 低波子得分 (负volatility = 低波越好)
+    lv_cols = [k for k in ["volatility_60", "volatility_20"] if k in input_panels]
+    if len(lv_cols) >= 1:
+        lv_avg = _avg_rank(lv_cols, invert=True)
+        if lv_avg is not None:
+            sub_means.append(lv_avg)
+
+    # 分红子得分
+    d_cols = [k for k in ["dividend_quality", "dividend_yield_ttm", "dividend_stability"]
+              if k in input_panels]
+    if len(d_cols) >= 1:
+        d_avg = _avg_rank(d_cols)
+        if d_avg is not None:
+            sub_means.append(d_avg)
+
+    if len(sub_means) >= 2:
+        template = None
+        for s in sub_means:
+            if isinstance(s, pd.DataFrame):
+                template = s
+                break
+        if template is not None:
+            aligned = []
+            for s in sub_means:
+                if isinstance(s, pd.Series):
+                    df = pd.DataFrame(
+                        np.tile(s.values.reshape(-1, 1), (1, template.shape[1])),
+                        index=template.index, columns=template.columns,
+                    )
+                    aligned.append(df)
+                else:
+                    aligned.append(s.reindex(index=template.index, columns=template.columns))
+            arr = np.stack([df.values for df in aligned], axis=-1)
+            avg = np.nanmean(arr, axis=-1)
+            panels["defense_composite"] = pd.DataFrame(
+                avg, index=template.index, columns=template.columns
+            )
+
+            # z-score version
+            comp = panels["defense_composite"]
+            c_mean = comp.mean(axis=1)
+            c_std = comp.std(axis=1).replace(0, np.nan)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)
+                panels["defense_composite_z"] = comp.sub(c_mean, axis=0).div(c_std, axis=0)
+
+    return panels
+
+
+def compute_growth_panels(input_panels: dict) -> dict[str, pd.DataFrame]:
+    """Build Growth Composite from yoy_* factors.
+
+    匹配 evaluate_defense_alpha_theme.add_growth_composite.
+    纯函数，不从磁盘加载数据。
+    """
+    panels: dict[str, pd.DataFrame] = {}
+    yoy_cols = [k for k in input_panels if k.startswith("yoy_")]
+
+    if len(yoy_cols) < 2:
+        return panels
+
+    yoy_ranked = pd.concat(
+        [input_panels[k].rank(axis=1, pct=True) for k in yoy_cols],
+        axis=1, keys=yoy_cols
+    )
+    panels["growth_composite"] = yoy_ranked.T.groupby(level=0).mean().T
+
+    # z-score version
+    gc = panels["growth_composite"]
+    g_mean = gc.mean(axis=1)
+    g_std = gc.std(axis=1).replace(0, np.nan)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        panels["growth_composite_z"] = gc.sub(g_mean, axis=0).div(g_std, axis=0)
+
+    return panels
+
+
+def compute_macro_composite_panels(input_panels: dict) -> dict[str, pd.DataFrame]:
+    """Build Macro Composite from macro sensitivity factors.
+
+    匹配 evaluate_defense_alpha_theme.add_macro_composite.
+    纯函数，不从磁盘加载数据。
+    """
+    panels: dict[str, pd.DataFrame] = {}
+
+    macro_long = [k for k in input_panels if k.endswith("_defensive_composite")]
+    macro_short = [k for k in input_panels if k.startswith("macro_rate_beta_") or
+                   k.startswith("macro_spread_beta_") or
+                   k.startswith("macro_shibor_beta_")]
+
+    ranked_parts = []
+    for k in macro_long:
+        ranked_parts.append(input_panels[k].rank(axis=1, pct=True))
+    for k in macro_short:
+        ranked_parts.append(-input_panels[k].rank(axis=1, pct=True))
+
+    if not ranked_parts:
+        return panels
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        arr = np.stack([df.values for df in ranked_parts], axis=-1)
+        avg = np.nanmean(arr, axis=-1)
+
+    ref = ranked_parts[0]
+    panels["macro_composite"] = pd.DataFrame(avg, index=ref.index, columns=ref.columns)
+
+    # z-score version
+    mc = panels["macro_composite"]
+    m_mean = mc.mean(axis=1)
+    m_std = mc.std(axis=1).replace(0, np.nan)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        panels["macro_composite_z"] = mc.sub(m_mean, axis=0).div(m_std, axis=0)
+
+    return panels
+
+
+
 
 # ── 1. defense_composite ──────────────────────────────────────
 

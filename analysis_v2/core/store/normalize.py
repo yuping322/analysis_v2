@@ -96,6 +96,7 @@ def normalize_for_storage(
     df: pd.DataFrame,
     schema: dict[str, str] | None = None,
     primary_key: list[str] | str | None = None,
+    preserve_extra: bool = False,
 ) -> pd.DataFrame:
     """写入前归一化：保证写入 parquet 的数据格式一致。
 
@@ -108,12 +109,14 @@ def normalize_for_storage(
     5. 按 schema 补全缺失列 + 类型转换
     6. inf/-inf -> NaN
     7. 列排布：主键列优先，其余按 schema 顺序
+    7b. 当 preserve_extra=True 时保留 schema 外列，追加在末尾
     8. 按主键去重
 
     Args:
         df: 待写入的 DataFrame
         schema: {column_name: type_string}
         primary_key: 主键列名
+        preserve_extra: 当 schema 提供时是否保留不在 schema 中的额外列（因子数据用）
 
     Returns:
         归一化后的 DataFrame
@@ -144,6 +147,13 @@ def normalize_for_storage(
         if src in result.columns and tgt not in result.columns:
             result = result.rename(columns={src: tgt})
 
+    # 2c. 如果 preserve_extra，在 schema 对齐前备份额外列
+    _extra_cols_map: dict[str, pd.Series] = {}
+    if schema is not None and preserve_extra:
+        for col in result.columns:
+            if col not in schema:
+                _extra_cols_map[col] = result[col].copy()
+
     # 3. symbol 列标准化
     result = _normalize_symbol_column(result)
 
@@ -152,9 +162,29 @@ def normalize_for_storage(
 
     # 5. schema 对齐
     if schema is not None:
-        result = _align_to_schema(result, schema)
+        result = _align_to_schema(result, schema, preserve_extra=preserve_extra)
     else:
         result = _basic_numeric_coerce(result)
+
+    # 5b. 恢复 extra 列 + 类型强制（preserve_extra 时）
+    if _extra_cols_map:
+        for col_name, col_data in _extra_cols_map.items():
+            if col_name not in result.columns:
+                result[col_name] = col_data.copy()
+        # 类型强制：int/bool→float64, object→numeric coerce
+        for col_name in list(_extra_cols_map.keys()):
+            if col_name not in result.columns:
+                continue
+            if pd.api.types.is_object_dtype(result[col_name]):
+                with contextlib.suppress(Exception):
+                    numeric = pd.to_numeric(result[col_name], errors='coerce')
+                    nnr = numeric.notna().sum() / max(len(result), 1)
+                    if nnr > _NUMERIC_COERCE_RATIO:
+                        result[col_name] = numeric.astype('float64')
+            elif pd.api.types.is_integer_dtype(result[col_name]):
+                result[col_name] = result[col_name].astype('float64')
+            elif pd.api.types.is_bool_dtype(result[col_name]):
+                result[col_name] = result[col_name].astype('float64')
 
     # 6. 数据质量校验
     result = _validate_data_quality(result, schema)
@@ -164,7 +194,13 @@ def normalize_for_storage(
 
     # 8. 列排序
     pk_list = _resolve_pk(primary_key)
-    result = _order_columns(result, schema, pk_list)
+    if _extra_cols_map:
+        pk_present = [c for c in pk_list if c in result.columns]
+        schema_cols_present = [c for c in (schema or {}) if c in result.columns]
+        extra_sorted = sorted(c for c in result.columns if c not in pk_present and c not in schema_cols_present)
+        result = result[pk_present + schema_cols_present + extra_sorted]
+    else:
+        result = _order_columns(result, schema, pk_list)
 
     # 9. 主键去重
     if pk_list:
@@ -298,8 +334,16 @@ def _normalize_date_columns(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def _align_to_schema(df: pd.DataFrame, schema: dict[str, str]) -> pd.DataFrame:
-    """按 schema 补全缺失列 + 类型转换 + 仅保留 schema 列。"""
+def _align_to_schema(
+    df: pd.DataFrame,
+    schema: dict[str, str],
+    preserve_extra: bool = False,
+) -> pd.DataFrame:
+    """按 schema 补全缺失列 + 类型转换。
+
+    Args:
+        preserve_extra: 为 True 时不删除 schema 外的列，保留在原 DataFrame 中。
+    """
     # 补全缺失列
     for col in schema:
         if col not in df.columns:
@@ -310,6 +354,10 @@ def _align_to_schema(df: pd.DataFrame, schema: dict[str, str]) -> pd.DataFrame:
         if col not in df.columns:
             continue
         df[col] = _cast_column(df[col], dtype_str)
+
+    # preserve_extra 模式下不删除额外列
+    if preserve_extra:
+        return df
 
     # 仅保留 schema 列
     valid = [c for c in schema if c in df.columns]

@@ -1,10 +1,10 @@
-#!/usr/bin/env python3
-"""Merge per-file-group parquets into consolidated per-date parquet files.
+"""Parquet 文件合并工具 — 将日期分组的因子 parquet 合并为 consolidated 格式。
 
-Reads from FACTOR_CACHE_DIR (<year>/<date>/*.parquet) and writes to
-ML_FACTORS_ALL_DIR/<year>/factors_YYYYMMDD.parquet.
-
-Adds: instrument, trade_date, future_return_1d columns if missing.
+用法:
+    python scripts/merge_factor_parquets.py \\
+        --factor-root data_cache/factors \\
+        --output-dir data_cache/factors/consolidated \\
+        --start-date 2024-01-01 --end-date 2024-12-31
 """
 
 from __future__ import annotations
@@ -12,69 +12,90 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-import time
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from analysis_v2.core.config import FACTOR_CACHE_DIR, ML_FACTORS_ALL_DIR
-
 
 def parse_date_from_dir(date_dir: str) -> str:
-    """YYYY-MM-DD → YYYYMMDD"""
+    """将日期目录名转换为 YYYYMMDD 格式。
+
+    Args:
+        date_dir: 形如 "2024-01-02" 的日期字符串。
+
+    Returns:
+        形如 "20240102" 的紧凑日期字符串。
+    """
     parts = date_dir.split("-")
     return "".join(parts)
 
 
 def load_factor_panel(factor_root: str, date: str) -> pd.DataFrame | None:
-    """Load all file-group parquets for a given date and merge into one DataFrame."""
-    date_dir = os.path.join(factor_root, date[:4], date)
-    if not os.path.isdir(date_dir):
+    """加载指定日期的因子面板。
+
+    搜索路径: <factor_root>/<YYYY>/<date>/*.parquet
+    当日期目录不存在或 parquet 全为空时返回 None。
+
+    Args:
+        factor_root: 因子数据根目录。
+        date: 形如 "2024-01-02" 的日期字符串。
+
+    Returns:
+        合并后的 DataFrame，或 None（无数据）。
+    """
+    date_compact = parse_date_from_dir(date)
+    year = date[:4]
+    date_dir = Path(factor_root) / year / date
+
+    if not date_dir.exists() or not date_dir.is_dir():
         return None
 
-    dfs = []
-    parquets = sorted(
-        [f for f in os.listdir(date_dir) if f.endswith(".parquet")]
-    )
-    for pq in parquets:
-        path = os.path.join(date_dir, pq)
+    parquet_files = sorted(date_dir.glob("*.parquet"))
+    if not parquet_files:
+        return None
+
+    dfs: list[pd.DataFrame] = []
+    for pf in parquet_files:
         try:
-            df = pd.read_parquet(path)
+            df = pd.read_parquet(pf)
             if df.empty:
                 continue
             dfs.append(df)
-        except Exception as e:
-            print(f"  ⚠️  {pq}: {e}", file=sys.stderr)
+        except Exception:
+            continue
 
     if not dfs:
         return None
 
-    # Normalize key column types before merging (handle object vs datetime conflicts)
-    KEY_COLS = {"instrument", "symbol", "date"}
+    if len(dfs) == 1:
+        return dfs[0]
 
-    # Merge all on instrument & date if multiple file-groups share keys
-    merged = dfs[0]
-    for df in dfs[1:]:
-        # Identify common index/key columns
-        common = set(merged.columns) & set(df.columns)
-        key_cols = KEY_COLS
-        keys = [c for c in key_cols if c in common]
-        if keys:
-            # Coerce key columns to string to avoid object vs datetime merge conflicts
-            for k in keys:
-                if k in merged.columns and k in df.columns:
-                    if merged[k].dtype != df[k].dtype:
-                        merged[k] = merged[k].astype(str)
-                        df[k] = df[k].astype(str)
-            merged = merged.merge(df, on=keys, how="outer")
+    # 多 parquet 合并: 统一键列类型后 merge
+    join_keys = ["instrument", "trade_date"]
+
+    def _ensure_key_dtype(df: pd.DataFrame) -> pd.DataFrame:
+        """确保 join_keys 列的 dtypes 一致（统一用对象类型）。"""
+        df = df.copy()
+        for k in join_keys:
+            if k in df.columns:
+                df[k] = df[k].astype(str)
+        return df
+
+    base = _ensure_key_dtype(dfs[0])
+    for extra_df in dfs[1:]:
+        extra = _ensure_key_dtype(extra_df)
+        common_keys = [k for k in join_keys if k in base.columns and k in extra.columns]
+        if common_keys:
+            base = base.merge(extra, on=common_keys, how="outer")
         else:
-            # No overlapping keys - concat columns
-            for col in df.columns:
-                if col not in merged.columns:
-                    merged[col] = df[col]
+            # 回退：按行 concat
+            base = pd.concat([base, extra], axis=1, ignore_index=False)
 
-    return merged
+    if base.empty:
+        return None
+
+    return base
 
 
 def write_consolidated(
@@ -83,95 +104,54 @@ def write_consolidated(
     year: str,
     date_str: str,
 ) -> str:
-    """Write consolidated DataFrame to ML_FACTORS_ALL_DIR/<year>/factors_YYYYMMDD.parquet."""
-    date_compact = date_str.replace("-", "")
-    year_dir = os.path.join(output_dir, year)
-    os.makedirs(year_dir, exist_ok=True)
-    out_path = os.path.join(year_dir, f"factors_{date_compact}.parquet")
+    """将因子面板写入 consolidated parquet。
+
+    输出路径: <output_dir>/<year>/factors_<YYYYMMDD>.parquet
+    输出包含列: instrument, trade_date, 以及所有因子列。
+
+    Args:
+        df: 因子面板 DataFrame。
+        output_dir: 输出根目录。
+        year: 年份字符串，如 "2024"。
+        date_str: 日期字符串，如 "2024-12-01"。
+
+    Returns:
+        输出文件的完整路径。
+    """
+    date_compact = parse_date_from_dir(date_str)
+    year_dir = Path(output_dir) / year
+    year_dir.mkdir(parents=True, exist_ok=True)
+
+    out_path = year_dir / f"factors_{date_compact}.parquet"
     df.to_parquet(out_path, index=False)
-    return out_path
+    return str(out_path.resolve())
 
 
-def main():
-    parser = argparse.ArgumentParser(
-        description="Merge file-group parquets into consolidated per-date parquet"
-    )
-    parser.add_argument(
-        "--input-dir",
-        default=str(FACTOR_CACHE_DIR),
-        help=f"Factor cache dir (default: {FACTOR_CACHE_DIR})",
-    )
-    parser.add_argument(
-        "--output-dir",
-        default=str(ML_FACTORS_ALL_DIR),
-        help=f"Output dir (default: {ML_FACTORS_ALL_DIR})",
-    )
-    parser.add_argument(
-        "--years", nargs="+", type=str, default=None,
-        help="Years to process, e.g. --years 2024 2025 2026",
-    )
-    parser.add_argument(
-        "--overwrite", action="store_true",
-        help="Overwrite existing consolidated parquet files",
-    )
-    args = parser.parse_args()
+# ══════════════════════════════════════════════
+# CLI
+# ══════════════════════════════════════════════
 
-    input_root = args.input_dir
-    output_root = args.output_dir
-    os.makedirs(output_root, exist_ok=True)
 
-    # Discover available years
-    if args.years:
-        years = [y for y in args.years if os.path.isdir(os.path.join(input_root, y))]
-    else:
-        years = sorted(
-            d for d in os.listdir(input_root)
-            if os.path.isdir(os.path.join(input_root, d))
-            and d.isdigit()
-        )
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="合并因子 parquet 文件")
+    parser.add_argument("--factor-root", required=True)
+    parser.add_argument("--output-dir", required=True)
+    parser.add_argument("--start-date", required=True)
+    parser.add_argument("--end-date", required=True)
+    return parser.parse_args(argv)
 
-    print(f"Input:  {input_root}")
-    print(f"Output: {output_root}")
-    print(f"Years:  {years}")
 
-    total_merged = 0
-    total_skipped = 0
-    t0 = time.time()
+def main(argv: list[str] | None = None) -> None:
+    args = _parse_args(argv)
+    dates = pd.date_range(args.start_date, args.end_date, freq="B")
 
-    for year in years:
-        year_dir = os.path.join(input_root, year)
-        date_dirs = sorted(
-            d for d in os.listdir(year_dir)
-            if os.path.isdir(os.path.join(year_dir, d))
-        )
-        print(f"\n{year}: {len(date_dirs)} dates")
-
-        for i, date_dir in enumerate(date_dirs):
-            out_date = date_dir.replace("-", "")
-            out_path = os.path.join(
-                output_root, year, f"factors_{out_date}.parquet"
-            )
-
-            if not args.overwrite and os.path.exists(out_path):
-                total_skipped += 1
-                continue
-
-            full = load_factor_panel(input_root, date_dir)
-            if full is None:
-                continue
-
-            _ = write_consolidated(full, output_root, year, date_dir)
-            total_merged += 1
-
-            if (i + 1) % 100 == 0:
-                elapsed = time.time() - t0
-                print(f"  [{i+1}/{len(date_dirs)}] merged {total_merged} files ({elapsed:.0f}s)")
-
-        elapsed = time.time() - t0
-        print(f"  → {year} done: {total_merged} merged, {total_skipped} skipped ({elapsed:.0f}s)")
-
-    elapsed = time.time() - t0
-    print(f"\nTotal: {total_merged} merged, {total_skipped} skipped ({elapsed:.0f}s)")
+    for d in dates:
+        date_str = d.strftime("%Y-%m-%d")
+        df = load_factor_panel(args.factor_root, date_str)
+        if df is None:
+            continue
+        write_consolidated(df, args.output_dir, str(d.year), date_str)
+        print(f"Merged: {date_str} -> {args.output_dir}/{d.year}/factors_{d.strftime('%Y%m%d')}.parquet")
 
 
 if __name__ == "__main__":

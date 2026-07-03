@@ -43,6 +43,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pd2.add_argument("--threshold", type=float, default=0.7, help="相关性阈值 (默认0.7)")
     pd2.add_argument("--date", type=str, help="去重参考日期")
     pd2.add_argument("--full", action="store_true", help="全量: 构建面板+IC去重 (较慢)")
+    pd2.add_argument("--factors", type=str, help="逗号分隔因子名，对指定因子做 IC 去重")
+    pd2.add_argument("--json", action="store_true", help="输出 JSON 格式")
     pd2.add_argument("--background", action="store_true", help="作为后台任务提交")
     pd2.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数")
     pd2.set_defaults(handler=_cmd_dedup)

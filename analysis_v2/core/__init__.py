@@ -23,17 +23,12 @@ from . import config, config_base, eval_config
 # IC计算核心模块 — 懒加载（scipy.stats 导入慢，按需加载）
 _LAZY_MODULES = {"ic_core"}
 
-# 接口与类型 (AbstractDataSource/DataSourceContext 定义在 data 层，保留从 data 导入)
-from ..data.abstract_data_source import (
-    AbstractDataSource,
-    DataSourceContext,
-)
-from ..data.abstract_data_source import (
-    AbstractDataSource as DataSource,
-)
+# AbstractDataSource/DataSourceContext 在 __getattr__ 中惰性重导出
+# （避免 core/__init__.py 导入时触发循环导入）
 
 # cache_manager 兼容别名
 from .cache.manager import FactorCacheManager as CacheManager
+from .factor_cache import FactorCache
 from .field_mapping import (
     FIELD_TYPES,
     FIELD_UNITS,
@@ -115,6 +110,18 @@ def __getattr__(name):
         mod = _importlib.import_module(f".{name}", __package__)
         globals()[name] = mod
         return mod
+    # 惰性重导出 AbstractDataSource / DataSourceContext
+    if name in ("AbstractDataSource", "DataSource", "DataSourceContext"):
+        from ..data.abstract_data_source import (
+            AbstractDataSource as _ADS,
+            DataSourceContext as _DSC,
+        )
+        if name == "DataSourceContext":
+            globals()["DataSourceContext"] = _DSC
+            return _DSC
+        globals()["AbstractDataSource"] = _ADS
+        globals()["DataSource"] = _ADS
+        return _ADS
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -157,6 +164,7 @@ __all__ = [
     "validate_ohlcva_columns",
     "standardize_ohlcva",
     "STANDARD_COLUMNS",
+    "FactorCache",
     "FIELD_UNITS",
     "FIELD_TYPES",
     # integration types

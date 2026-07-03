@@ -27,7 +27,7 @@ def compute_vpin_panels(
 ) -> dict[str, pd.DataFrame]:
     """全量计算 VPIN 因子面板，返回 {name: panel}
 
-    命名规则: defense_<type>_<window> (与 evaluate_defense_alpha_theme 一致)
+    命名与 evaluate_defense_alpha_theme.add_vpin_factors 一致: vpin_* 前缀。
     """
     if c is None:
         c, o, h, l, v, a, rets, _, _, _ = load_ohlcv_panels(
@@ -43,11 +43,9 @@ def compute_vpin_panels(
         cum_signed = signed_vol.rolling(bucket_days, min_periods=5).sum()
         cum_vol = v.rolling(bucket_days, min_periods=5).sum()
         panels[f"vpin_vpin_{bucket_days}"] = safe_div(cum_signed.abs(), cum_vol)
-        panels[f"defense_vpin_{bucket_days}"] = panels[f"vpin_vpin_{bucket_days}"]
     for w in [5, 10, 20]:
         imbalance = signed_vol.rolling(w, min_periods=3).sum() / v.rolling(w).sum().replace(0, np.nan)
         panels[f"vpin_order_imbalance_{w}"] = imbalance
-        panels[f"defense_order_imbalance_{w}"] = imbalance
     for w in [20, 60]:
         amihud = ret_pct.abs() / a.replace(0, np.nan)
         illiq = -amihud.rolling(w, min_periods=10).mean()
@@ -57,9 +55,6 @@ def compute_vpin_panels(
         panels[f"vpin_amihud_illiq_{w}"] = illiq
         panels[f"vpin_dvol_{w}"] = dvol
         panels[f"vpin_price_impact_{w}"] = pi
-        panels[f"defense_amihud_illiq_{w}"] = illiq
-        panels[f"defense_dvol_{w}"] = dvol
-        panels[f"defense_price_impact_{w}"] = pi
 
     return panels
 

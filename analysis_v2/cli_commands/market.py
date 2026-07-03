@@ -30,6 +30,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     from .sentiment_cycle_cli import register as _register_sentiment
     from .sentiment_cycle_real_cli import register as _register_sentiment_real
     from .sentiment_cycle_s1_cli import register as _register_sentiment_s1
+    from .sentiment_cycle_tushare_cli import register as _register_sentiment_tushare
+    from .sentiment_cycle_s2_cli import register as _register_sentiment_s2
     from .sentiment_cycle_verify_cli import register as _register_sentiment_verify
     from .sentiment_collect_cli import register as _register_sentiment_collect
     from .market_run_all import register as _register_run_all
@@ -45,6 +47,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     _register_sentiment(sub)
     _register_sentiment_real(sub)
     _register_sentiment_s1(sub)
+    _register_sentiment_tushare(sub)
+    _register_sentiment_s2(sub)
     _register_sentiment_verify(sub)
     _register_sentiment_collect(sub)
     _register_run_all(sub)

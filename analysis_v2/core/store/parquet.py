@@ -193,6 +193,7 @@ class PartitionManager:
         partition_by: str | None,
         partition_value: str | None,
         df: pd.DataFrame,
+        schema: dict[str, str] | None = None,
     ) -> Path:
         partition_path = self.raw_partition_path(
             table, storage_layer, partition_by, partition_value
@@ -201,7 +202,7 @@ class PartitionManager:
         filename = f"part_{partition_value}.parquet"
         target = partition_path / filename
         tmp = target.with_suffix(".tmp")
-        normalized = normalize_for_storage(df)
+        normalized = normalize_for_storage(df, schema=schema)
         if normalized.empty:
             return target
         normalized.to_parquet(tmp, index=False)

@@ -139,7 +139,21 @@ class DataDownloader:
         if dry_run:
             from .plans import preview_plan
 
-            print(preview_plan(plan, today))
+            preview = preview_plan(plan, today)
+            if self._user_symbols or self._user_start_date or self._user_end_date:
+                overrides = []
+                if self._user_symbols:
+                    limit = min(len(self._user_symbols), 10)
+                    syms_str = ", ".join(sorted(self._user_symbols)[:limit])
+                    if len(self._user_symbols) > 10:
+                        syms_str += f" ... ({len(self._user_symbols)} total)"
+                    overrides.append(f"Symbols: {syms_str}")
+                if self._user_start_date:
+                    overrides.append(f"Start: {self._user_start_date}")
+                if self._user_end_date:
+                    overrides.append(f"End: {self._user_end_date}")
+                preview += "\n  User overrides: " + "; ".join(overrides)
+            print(preview)
             return {"dry_run": True, "stages": len(plan.stages)}
 
         # 构建 symbols 映射

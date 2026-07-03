@@ -76,7 +76,7 @@ def register(subparsers) -> None:
     )
     parser.add_argument(
         "--preset", type=str, default="4d",
-        choices=["4d", "8d", "15d", "18d", "all", "active"],
+        choices=["4d", "8d", "15d"],
         help="预设维度集 (默认: 4d)",
     )
     parser.add_argument("--start", type=str, default="2026-06-01",

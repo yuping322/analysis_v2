@@ -21,6 +21,8 @@ DEFAULT_VALIDATION_OUTPUT_DIR = os.path.join(
 DEFAULT_QA_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "qa")
 
 from analysis_v2.core.run_context import get_run_context, has_run_context
+from analysis_v2.core.schemas.factor_schemas import FACTOR_BASE_SCHEMA
+from analysis_v2.core.store.normalize import normalize_for_storage
 
 logger = logging.getLogger(__name__)
 
@@ -758,6 +760,9 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:
     result = downloader.download(
         plan_name=plan_name,
         dry_run=args.dry_run,
+        symbols=getattr(args, 'symbols', None),
+        start_date=getattr(args, 'start', None),
+        end_date=getattr(args, 'end', None),
         workers=args.workers,
     )
 
@@ -790,6 +795,9 @@ def _cmd_sync(args: argparse.Namespace) -> int:
             kwargs={
                 "plan": args.plan,
                 "dry_run": args.dry_run,
+                "symbols": getattr(args, "symbols", None),
+                "start_date": getattr(args, "start", None),
+                "end_date": getattr(args, "end", None),
                 "workers": args.workers,
             },
             timeout=getattr(args, "timeout", 7200),
@@ -1239,6 +1247,12 @@ def _cmd_backfill_internal(args: argparse.Namespace) -> int:
                     df = df.drop(columns=[col + "_new"])
 
             # Write back
+            df = normalize_for_storage(
+                df,
+                schema=FACTOR_BASE_SCHEMA,
+                primary_key=["symbol", "date"],
+                preserve_extra=True,
+            )
             df.to_parquet(parquet_path, index=False)
             stats["processed"] += 1
             stats["filled"] += len(missing_cols)
@@ -1437,6 +1451,15 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     ps.add_argument("--dry-run", action="store_true", help="仅预览下载计划")
     ps.add_argument(
         "--workers", type=int, default=None, help="并发数（默认使用计划设定值）"
+    )
+    ps.add_argument(
+        "--symbols", type=str, default=None, help="逗号分隔的股票代码，如 000001.SZ,600519.SH"
+    )
+    ps.add_argument(
+        "--start", type=str, default=None, help="开始日期 YYYY-MM-DD"
+    )
+    ps.add_argument(
+        "--end", type=str, default=None, help="结束日期 YYYY-MM-DD"
     )
     ps.add_argument(
         "--background", action="store_true", help="作为后台任务提交（返回 task_id）"

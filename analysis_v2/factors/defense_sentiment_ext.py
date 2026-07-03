@@ -26,6 +26,24 @@ from .base import FactorBase, FactorRegistry
 logger = logging.getLogger(__name__)
 
 
+# ── Panel-level batch computation ────────────────────────
+
+
+def compute_sentiment_ext_panels(
+    input_panels: dict[str, pd.DataFrame],
+    **kwargs,
+) -> dict[str, pd.DataFrame]:
+    """Sentiment 扩展面板 — 返回 input_panels 中所有 sent_* 面板。
+
+    与 evaluate_defense_alpha_theme.add_sentiment_composite 匹配。
+    compute_sentiment_panels 已产出 defense_* + sent_* 全部面板，
+    此函数纯粹作为 sent_* 面板的只读包装存在。
+    """
+    return {k: v for k, v in input_panels.items() if k.startswith("sent_")}
+
+
+
+
 # ── 1. sent_vol_ratio ─────────────────────────────────────────
 
 

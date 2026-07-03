@@ -294,7 +294,7 @@ class UnifiedEvaluator:
         import pandas as pd
         
         # Determine project root to find stock_daily cache
-        stock_daily = Path(__file__).resolve().parent.parent.parent.parent.parent / "data_cache" / "market_data" / "daily" / "stock_daily"
+        stock_daily = Path(__file__).resolve().parent.parent.parent.parent / "data_cache" / "market_data" / "daily" / "stock_daily"
         if not stock_daily.exists() or not stock_daily.is_dir():
             logger.warning("_load_close failed for universe=%s: stock_daily cache not found at %s", universe, stock_daily)
             logger.warning("Cannot load close data for universe=%s, using empty DataFrame", universe)

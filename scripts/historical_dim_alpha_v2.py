@@ -338,6 +338,12 @@ def load_factors_file_group(
                         key_cols = [c for c in ("instrument", "date", "trade_date", "symbol")
                                     if c in common]
                         if key_cols:
+                            # Normalize key column types to avoid dtype mismatch
+                            for k in key_cols:
+                                if k in all_dfs[-1].columns and k in df.columns:
+                                    if all_dfs[-1][k].dtype != df[k].dtype:
+                                        all_dfs[-1][k] = pd.to_datetime(all_dfs[-1][k]).dt.strftime('%Y-%m-%d')
+                                        df[k] = pd.to_datetime(df[k]).dt.strftime('%Y-%m-%d')
                             all_dfs[-1] = all_dfs[-1].merge(
                                 df, on=key_cols, how="outer"
                             )
@@ -424,6 +430,21 @@ def main():
     full["date"] = pd.to_datetime(full[date_col].astype(str), errors="coerce")
     full = full.dropna(subset=["date"])
     full = full.sort_values(["date", "instrument" if "instrument" in full.columns else "symbol"])
+
+    # ── 合并 future_return_1d（从 stock_daily 收盘价预计算）──
+    fr_path = "data_cache/temp/evaluation/market_analysis/future_return_1d.parquet"
+    if os.path.exists(fr_path):
+        fr_df = pd.read_parquet(fr_path)
+        fr_df["date"] = pd.to_datetime(fr_df["date"])
+        id_col = "instrument" if "instrument" in full.columns else "symbol"
+        if "symbol" in fr_df.columns:
+            fr_df = fr_df.rename(columns={"symbol": id_col})
+        full = full.merge(fr_df, on=[id_col, "date"], how="left")
+        has_val = full["future_return_1d"].notna().sum()
+        print(f"  future_return_1d 合并完成: {has_val:,}/{len(full):,} 行有值 ({has_val/max(len(full),1):.1%})")
+    else:
+        print(f"  ⚠️ future_return_1d.parquet 不存在，alpha 将全部跳过")
+
 
     print(f"  日期范围: {full['date'].min().date()} → {full['date'].max().date()}")
     print(f"  交易日数: {full['date'].nunique()}")

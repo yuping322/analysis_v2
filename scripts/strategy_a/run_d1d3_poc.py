@@ -21,6 +21,7 @@ sys.path.insert(0, str(_SCRIPT_DIR))
 # Patch before importing the main module
 from lib.d1d3_data_adapter import patch_d1d3_module
 import d1d3_short_horizon_poc
+
 patch_d1d3_module(d1d3_short_horizon_poc)
 
 if __name__ == "__main__":

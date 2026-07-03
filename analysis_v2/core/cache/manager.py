@@ -40,20 +40,22 @@ class FactorCacheManager:
     # ── 写入 ──────────────────────────────────────────────────────
 
     def put_temp(
-        self, date: str, category: str, data: pd.DataFrame, pid: int | None = None
+        self, date: str, category: str, data: pd.DataFrame, pid: int | None = None,
+        schema: dict[str, str] | None = None,
     ) -> Path:
         """写入临时文件（子进程调用）"""
-        return self.store.write_temp(date, category, data, pid)
+        return self.store.write_temp(date, category, data, pid, schema=schema)
 
     def merge(self, date: str, category: str, pids: list[int] | None = None) -> Path:
         """合并临时文件（主进程调用）"""
         return self.store.merge(date, category, pids)
 
     def put(
-        self, date: str, category: str, data: pd.DataFrame, meta: dict | None = None
+        self, date: str, category: str, data: pd.DataFrame, meta: dict | None = None,
+        schema: dict[str, str] | None = None,
     ) -> Path:
         """直接写入（委托给 FactorStore.put，带文件锁 + 原子写入）"""
-        return self.store.put(date, category, data, meta)
+        return self.store.put(date, category, data, meta, schema=schema)
 
     # ── 读取 ──────────────────────────────────────────────────────
 
@@ -148,12 +150,15 @@ class FactorCacheManager:
         return self.store.read_range(start, end, category, symbols)
 
     def write_temp(
-        self, date: str, category: str, data: pd.DataFrame, pid: int | None = None
+        self, date: str, category: str, data: pd.DataFrame, pid: int | None = None,
+        schema: dict[str, str] | None = None,
     ) -> Path:
-        return self.store.write_temp(date, category, data, pid)
+        return self.store.write_temp(date, category, data, pid, schema=schema)
 
-    def write(self, date: str, data: pd.DataFrame, meta: dict | None = None) -> Path:
-        return self.store.write(date, data, meta)
+    def write(self, date: str, data: pd.DataFrame, meta: dict | None = None,
+              schema: dict[str, str] | None = None) -> Path:
+        _, path = self.store.merge_and_write(date, data, meta=meta, schema=schema)
+        return path
 
     def get_date_dir(self, date: str) -> Path:
         return self.store.get_date_dir(date)

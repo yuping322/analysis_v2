@@ -1,10 +1,10 @@
-"""FactorCache — 因子缓存的统一读取入口。
+"""FactorCache — 因子/行情/Meta 数据的统一读取入口。
 
 所有分析层（评估/挖掘/ML/脚本）统一从这里获取因子面板。
 返回格式固定为 DataFrame(date × symbol)。
 
 用法:
-    from analysis_v2.data.factor_cache import FactorCache
+    from analysis_v2.core.factor_cache import FactorCache
 
     cache = FactorCache()
     ma5 = cache.get("close_max_div_min_1m", "2026-01-01", "2026-07-01")
@@ -270,7 +270,170 @@ class FactorCache:
             }
         return result
 
-    # ── Internal: 因子面板加载 ─────────────────────────────────────
+    
+    # ── 行情面板加载 ────────────────────────────────────────────
+
+    def load_market_panel(
+        self,
+        start: str,
+        end: str,
+        columns: list[str] | None = None,
+        min_symbols: int = 500,
+    ) -> dict[str, pd.DataFrame]:
+        """加载行情面板（OHLCV 等），返回 {column: DataFrame(date×symbol)}。
+
+        Args:
+            start, end: 日期范围，格式 YYYY-MM-DD
+            columns: 需要加载的列。默认
+                ["close","open","high","low","volume","amount","turnover_rate"]
+            min_symbols: 每日最少股票数，低于此丢弃
+
+        Returns:
+            {col: DataFrame(date×symbol)}
+        """
+        if columns is None:
+            columns = ["close", "open", "high", "low", "volume", "amount", "turnover_rate"]
+
+        base = self._cache_dir / "market_data" / "daily" / "stock_daily"
+        if not base.exists():
+            logger.warning("Market data not found at %s", base)
+            return {}
+
+        s_dt, e_dt = pd.to_datetime(start), pd.to_datetime(end)
+        records = []
+        for pdir in sorted(base.glob("date=*")):
+            try:
+                dt = pd.to_datetime(pdir.name.replace("date=", ""))
+            except Exception:
+                continue
+            if dt < s_dt or dt > e_dt:
+                continue
+            for fp in pdir.glob("*.parquet"):
+                try:
+                    need = list(set(columns + ["symbol"]))
+                    df = pd.read_parquet(fp, columns=need)
+                    df["date"] = dt
+                    df["symbol"] = df["symbol"].str.lower()
+                    records.append(df)
+                    break
+                except Exception:
+                    continue
+
+        if not records:
+            logger.warning("No market data loaded from %s (%s → %s)", base, start, end)
+            return {}
+
+        raw = pd.concat(records, ignore_index=True)
+        raw["date"] = pd.to_datetime(raw["date"])
+
+        panels = {}
+        for col in columns:
+            if col not in raw.columns:
+                logger.debug("Column '%s' not in market data, skipping", col)
+                continue
+            panel = raw.pivot_table(
+                index="date", columns="symbol", values=col, aggfunc="first",
+            )
+            panel = panel.apply(pd.to_numeric, errors="coerce").sort_index()
+            # 低质量日期过滤
+            bad = []
+            for dt in panel.index:
+                if panel.loc[dt].notna().sum() < min_symbols:
+                    bad.append(dt)
+            if bad:
+                panel = panel.drop(index=bad)
+            panels[col] = panel
+
+        logger.info(
+            "Loaded market panel: %d columns, %d dates, %d symbols",
+            len(panels), len(panels.get("close", pd.DataFrame())), len(panels.get("close", pd.DataFrame()).columns),
+        )
+        return panels
+
+    # ── Meta 面板加载 ────────────────────────────────────────────
+
+    def load_meta_panel(
+        self,
+        table: str,
+        start: str | None = None,
+        end: str | None = None,
+        ignore_partition: bool = True,
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
+        """加载 meta 数据面板（估值、行业等）。
+
+        Args:
+            table: 表名，例如 ``stock_valuation``、``industry``
+            start, end: 日期范围，仅对 date-partitioned 表生效
+            ignore_partition: True → 返回 {date: DataFrame}; False → 返回 Path
+
+        Returns:
+            pd.DataFrame（快照型表）或 dict[str, pd.DataFrame]（按日期分区表）
+        """
+        # ── 尝试 meta/ 路径（fetch_date=latest 快照型） ──
+        meta_base = self._cache_dir / "market_data" / "meta" / table
+        if meta_base.exists():
+            return self._load_meta_snapshot(meta_base, table)
+
+        # ── 尝试 daily/ 路径（date= 分区型） ──
+        daily_base = self._cache_dir / "market_data" / "daily" / table
+        if daily_base.exists():
+            if ignore_partition:
+                return self._load_meta_partitions(daily_base, start, end, table)
+            return daily_base  # type: ignore[return-value]
+
+        logger.warning("Meta table '%s' not found at %s or %s", table, meta_base, daily_base)
+        return pd.DataFrame()
+
+    def _load_meta_snapshot(
+        self, base: Path, table: str,
+    ) -> pd.DataFrame:
+        """加载单快照 meta 表（例如 industry 的 fetch_date=latest）。"""
+        dirs = sorted(base.glob("fetch_date=*"))
+        if not dirs:
+            return pd.DataFrame()
+        latest = dirs[-1]
+        parquets = sorted(latest.glob("*.parquet"))
+        if not parquets:
+            return pd.DataFrame()
+        try:
+            df = pd.read_parquet(parquets[0])
+            if "symbol" in df.columns:
+                df["symbol"] = df["symbol"].str.lower()
+            logger.info("Loaded meta snapshot '%s': %d rows from %s", table, len(df), latest.name)
+            return df
+        except Exception as e:
+            logger.warning("Failed to load meta snapshot '%s': %s", table, e)
+            return pd.DataFrame()
+
+    def _load_meta_partitions(
+        self, base: Path, start: str | None, end: str | None,
+        table: str,
+    ) -> dict[str, pd.DataFrame]:
+        """加载按日期分区的 meta 表，返回 {date_str: DataFrame}。"""
+        s_dt = pd.to_datetime(start) if start else pd.Timestamp.min
+        e_dt = pd.to_datetime(end) if end else pd.Timestamp.max
+        result = {}
+        for pdir in sorted(base.glob("date=*")):
+            try:
+                dt_str = pdir.name.replace("date=", "")
+                dt = pd.to_datetime(dt_str)
+            except Exception:
+                continue
+            if dt < s_dt or dt > e_dt:
+                continue
+            for fp in pdir.glob("*.parquet"):
+                try:
+                    df = pd.read_parquet(fp)
+                    if "symbol" in df.columns:
+                        df["symbol"] = df["symbol"].str.lower()
+                    result[dt_str] = df
+                    break
+                except Exception:
+                    continue
+        logger.info("Loaded meta partitions '%s': %d dates (sample: %s)", table, len(result), base)
+        return result
+
+# ── Internal: 因子面板加载 ─────────────────────────────────────
 
     def _load_panels(self, start: str, end: str) -> dict[str, pd.DataFrame]:
         """加载并缓存因子面板（质量检查自动执行）。"""

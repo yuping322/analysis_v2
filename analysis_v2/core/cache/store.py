@@ -23,6 +23,7 @@ import pandas as pd
 from ..config import FILE_LOCK_TIMEOUT, MERGE_LOCK_TIMEOUT
 from ..field_mapping import normalize_symbols
 from ..lock import FileLock, LockTimeoutError
+from ..schemas.factor_schemas import FACTOR_BASE_SCHEMA
 from ..store.normalize import compat_after_read, normalize_for_storage
 
 logger = logging.getLogger(__name__)
@@ -90,12 +91,13 @@ class FactorStore:
     # ── 多进程写入 ──────────────────────────────────────────────
 
     def write_temp(
-        self, date: str, category: str, data: pd.DataFrame, pid: int | None = None
+        self, date: str, category: str, data: pd.DataFrame, pid: int | None = None,
+        schema: dict[str, str] | None = None,
     ) -> Path:
         """写入临时 parquet 文件（每个进程独立调用）"""
         if not isinstance(data, pd.DataFrame):
             raise TypeError(f"Expected pd.DataFrame, got {type(data).__name__}")
-        data = normalize_for_storage(data)
+        data = normalize_for_storage(data, schema=schema)
         if data.empty:
             logger.warning(
                 "Empty data for date=%s category=%s, skipping", date, category
@@ -292,6 +294,7 @@ class FactorStore:
         preserve_old: list[str] | None = None,
         force: bool = False,
         category: str = "factors",
+        schema: dict[str, str] | None = None,
     ) -> tuple[pd.DataFrame, Path]:
         """原子 merge + write：锁内读已有 → outer merge → 写入。
 
@@ -354,8 +357,9 @@ class FactorStore:
         on: list[str],
         preserve_old: list[str],
         force: bool,
+        schema: dict[str, str] | None = None,
     ) -> None:
-        new_data = normalize_for_storage(new_data, primary_key=on)
+        new_data = normalize_for_storage(new_data, primary_key=on, schema=schema)
         existing_path = date_dir / f"{category}.parquet"
         if existing_path.exists() and not force:
             try:
@@ -412,6 +416,8 @@ class FactorStore:
                 len(nan_cols),
                 nan_cols[:5],
             )
+
+        data = normalize_for_storage(data, primary_key=on, schema=schema)
 
         target = date_dir / f"{category}.parquet"
         tmp = date_dir / f"{category}.{uuid.uuid4().hex}.parquet.tmp"
@@ -479,6 +485,8 @@ class FactorStore:
         with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT, allowed_base=self.base_dir):
             target = date_dir / "factors.parquet"
 
+            data = normalize_for_storage(data, primary_key=["symbol", "date"], schema=FACTOR_BASE_SCHEMA, preserve_extra=True)
+
             tmp = date_dir / f"factors.{uuid.uuid4().hex}.parquet.tmp"
             data.to_parquet(tmp, index=False, compression="snappy")
             os.replace(tmp, target)
@@ -524,7 +532,8 @@ class FactorStore:
     # ── 直接写入（带 category）──────────────────────────────────
 
     def put(
-        self, date: str, category: str, data: pd.DataFrame, meta: dict | None = None
+        self, date: str, category: str, data: pd.DataFrame, meta: dict | None = None,
+        schema: dict[str, str] | None = None,
     ) -> Path:
         """直接写入（带 category，原子写入 + 文件锁）"""
         if not isinstance(data, pd.DataFrame):
@@ -536,7 +545,7 @@ class FactorStore:
         with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT, allowed_base=self.base_dir):
             target_path = date_dir / f"{category}.parquet"
             tmp = date_dir / f"{category}.{uuid.uuid4().hex}.parquet.tmp"
-            data = normalize_for_storage(data)
+            data = normalize_for_storage(data, schema=schema)
             data.to_parquet(tmp, engine="pyarrow", compression="snappy", index=False)
             os.replace(tmp, target_path)
 

@@ -3159,20 +3159,32 @@ def run(cfg: Config) -> None:
         "focused_capacity": focused["focused_capacity_report"].to_dict(orient="records"),
         "focused_overlap": focused["focused_overlap_report"].to_dict(orient="records"),
         "focused_iteration_tradeoffs": focused_iteration["focused_iteration_tradeoff_summary"].to_dict(orient="records"),
-        "focused_iteration_best": focused_iteration["focused_iteration_best_configs"]
-        .sort_values(["compromise_type", "compromise_score"], ascending=[True, False])
-        .head(30)
-        .to_dict(orient="records"),
-        "focused_capacity_control_best": focused_capacity_control["focused_capacity_control_best"]
-        .sort_values(["target_capital_m", "participation_rate", "capacity_control_score"], ascending=[True, True, False])
-        .head(40)
-        .to_dict(orient="records"),
+        "focused_iteration_best": (
+            focused_iteration["focused_iteration_best_configs"]
+            .sort_values(["compromise_type", "compromise_score"], ascending=[True, False])
+            .head(30)
+            .to_dict(orient="records")
+            if not focused_iteration["focused_iteration_best_configs"].empty
+            else []
+        ),
+        "focused_capacity_control_best": (
+            focused_capacity_control["focused_capacity_control_best"]
+            .sort_values(["target_capital_m", "participation_rate", "capacity_control_score"], ascending=[True, True, False])
+            .head(40)
+            .to_dict(orient="records")
+            if not focused_capacity_control["focused_capacity_control_best"].empty
+            else []
+        ),
         "focused_capacity_decision": focused_capacity_control["focused_capacity_decision"].to_dict(orient="records"),
         "expanded_alpha_tradeoffs": expanded_alpha["expanded_alpha_tradeoff_summary"].to_dict(orient="records"),
-        "expanded_alpha_best": expanded_alpha["expanded_alpha_best_configs"]
-        .sort_values(["compromise_type", "compromise_score"], ascending=[True, False])
-        .head(40)
-        .to_dict(orient="records"),
+        "expanded_alpha_best": (
+            expanded_alpha["expanded_alpha_best_configs"]
+            .sort_values(["compromise_type", "compromise_score"], ascending=[True, False])
+            .head(40)
+            .to_dict(orient="records")
+            if not expanded_alpha["expanded_alpha_best_configs"].empty
+            else []
+        ),
         "expanded_alpha_capacity_decision": expanded_alpha_capacity["expanded_alpha_capacity_decision"].to_dict(orient="records"),
         "combined_strategy_best": combined_strategy["combined_strategy_best"].to_dict(orient="records"),
         "combined_strategy_report": combined_strategy["combined_strategy_report"].to_dict(orient="records"),

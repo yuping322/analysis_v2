@@ -83,17 +83,25 @@ def met(nav, bench=None):
 def build_hs300_pit(con):
     """Point-in-time HS300 from index_components snapshots. Uses filesystem partition listing."""
     from pathlib import Path
+    import pyarrow.parquet as pq
+    
     base = Path("data_cache/market_data/snapshot/index_components")
     if not base.exists():
         print("  ERROR: index_components dir not found!"); return {}
-    partitions = sorted(d.name.replace("date=", "") for d in base.iterdir() if d.name.startswith("date="))
-    if not partitions:
+    
+    # List all partitions (include pre-2020 for Jan 2020 rebalance fallback)
+    all_parts = sorted(d.name.replace("date=", "") for d in base.iterdir() if d.name.startswith("date="))
+    if not all_parts:
         print("  ERROR: No HS300 snapshots!"); return {}
-    print(f"  HS300 partitions: {len(partitions)} ({partitions[0]} ~ {partitions[-1]})")
+    
+    # Only keep partitions >= 2019-12 (we need Dec 2019 for Jan 2020 rebalance)
+    partitions = [p for p in all_parts if p >= "2019-06-01"]
+    print(f"  Partitions: {len(partitions)} ({partitions[0]} ~ {partitions[-1]})")
+    
     proxy = {}
     for me in pd.date_range("2020-01-31", "2026-06-30", freq="ME"):
         me_str = me.strftime("%Y-%m-%d")
-        # Find most recent partition <= me
+        # Find most recent partition <= me_str
         best = None
         for p in partitions:
             if p <= me_str:
@@ -105,15 +113,15 @@ def build_hs300_pit(con):
         pf = base / f"date={best}" / "data.parquet"
         if not pf.exists():
             continue
-        import pyarrow.parquet as pq
         table = pq.read_table(str(pf))
         df = table.to_pandas()
         hs = df[df['index_code'] == '000300.SH']['symbol'].str.upper().tolist()
         if hs:
             proxy[me_str] = sorted(hs)
+    
     print(f"  HS300 PIT: {len(proxy)} snapshots ({min(proxy.keys())} ~ {max(proxy.keys())})")
     for k in sorted(proxy)[:2]: print(f"    {k}: {len(proxy[k])} stocks")
-    if len(proxy)>4: print(f"    ...")
+    if len(proxy) > 4: print(f"    ...")
     for k in sorted(proxy)[-2:]: print(f"    {k}: {len(proxy[k])} stocks")
     return proxy
 

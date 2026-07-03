@@ -73,6 +73,67 @@ def _load_val_series(
     return result
 
 
+# ── Panel-level batch computation ────────────────────────
+
+
+def compute_dividend_panels(
+    dv_ttm: pd.DataFrame | None = None,
+    dv_ratio: pd.DataFrame | None = None,
+    rets: pd.DataFrame | None = None,
+    **kwargs,
+) -> dict[str, pd.DataFrame]:
+    """计算分红因子面板 — 匹配 evaluate_defense_alpha_theme.add_dividend_factors。
+
+    产生 3 个面板: dividend_stability, dividend_growth_ttm, dividend_quality.
+    dividend_yield_ttm 等面板由 compute_quality_panels 输出。
+    """
+    panels: dict[str, pd.DataFrame] = {}
+
+    if dv_ttm is not None and not dv_ttm.empty:
+        # 分红稳定性: ffill 后 rolling(20) CV, 取负号 (from add_dividend_factors)
+        dv_ff = dv_ttm.ffill()
+        dv_mean = dv_ff.rolling(20, min_periods=3).mean()
+        dv_std = dv_ff.rolling(20, min_periods=3).std()
+        panels["dividend_stability"] = -_safe_div(dv_std, dv_mean)
+
+        # 股息增长率: pct_change 后 ffill 到每日 (from add_dividend_factors)
+        if rets is not None and not rets.empty:
+            dv_growth = dv_ttm.pct_change(fill_method=None)
+            panels["dividend_growth_ttm"] = (
+                dv_growth.reindex(index=rets.index, columns=rets.columns).ffill()
+            )
+
+        # 分红质量: stability rank + growth rank (取负) 的平均 (from add_dividend_factors)
+        div_cols = [
+            k for k in ["dividend_stability", "dividend_growth_ttm"]
+            if k in panels
+        ]
+        if len(div_cols) >= 2:
+            div_ranks = []
+            for k in div_cols:
+                src = panels[k]
+                if isinstance(src, pd.Series):
+                    src = src.to_frame()
+                rk = src.rank(axis=1, pct=True)
+                if k == "dividend_growth_ttm":
+                    rk = -rk
+                div_ranks.append(rk)
+            import numpy as np
+            arr = np.stack([df.values for df in div_ranks], axis=-1)
+            quality = np.nanmean(arr, axis=-1)
+            panels["dividend_quality"] = pd.DataFrame(
+                quality, index=div_ranks[0].index, columns=div_ranks[0].columns
+            )
+
+    return panels
+
+
+class DividendBatch:
+    """Batch computation wrapper for dividend panels."""
+    _compute_panels = staticmethod(compute_dividend_panels)
+
+
+
 # ── 1. dividend_yield_ttm ──────────────────────────────────────
 
 

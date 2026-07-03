@@ -56,6 +56,11 @@ class Step:
         """
         panel_ids = []
         for name, (df, pm) in sorted(ctx.panels.items()):
+            # Skip the step's own output panel so that looking up
+            # with ctx (without panel) and ctx_with_panel (with panel)
+            # produce the same cache key.
+            if name == self.name:
+                continue
             panel_ids.append(f"{name}:{pm.frequency}")
             try:
                 content_hash = pd.util.hash_pandas_object(df).values.tobytes()
@@ -213,7 +218,7 @@ class PipelineBuilder:
             return self._handle_step_error(step, ctx, exc)
 
         if self._enable_cache and step.lifecycle != Lifecycle.PERIPHERY:
-            self._cache[step.cache_key(ctx)] = result
+            self._cache[step.cache_key(ctx.with_panel(step.name, result))] = result
 
         return ctx.with_panel(step.name, result)
 

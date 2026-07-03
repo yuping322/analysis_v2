@@ -835,9 +835,73 @@ def _cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_cache(args: argparse.Namespace) -> int:
+    """重建主题数据 parquet 缓存。"""
+    import time
+    from pathlib import Path as _Path
+    from analysis_v2.core.config import THEME_DATA_DIR
+
+    print("=== Theme Cache - 重建主题 parquet 缓存 ===\n")
+
+    json_path = _Path(THEME_DATA_DIR) / "theme_definitions.json"
+    parquet_path = _Path(THEME_DATA_DIR) / "themes.parquet"
+
+    if not json_path.exists():
+        print(f"  源文件不存在: {json_path}")
+        print("  请先同步数据")
+        return 1
+
+    t0 = time.time()
+
+    # Load from JSON
+    import json
+    with open(json_path) as f:
+        themes = json.load(f)
+    print(f"  读取 {len(themes)} 个主题定义 ({time.time()-t0:.2f}s)")
+
+    # Build parquet
+    import pandas as pd
+    rows = []
+    for t in themes:
+        rows.append({
+            "name": t["name"],
+            "symbols": ",".join(t.get("symbols", [])),
+            "description": t.get("description", ""),
+            "keywords": ",".join(t.get("keywords", [])),
+            "source": t.get("source", "json_file"),
+        })
+    df = pd.DataFrame(rows)
+    parquet_path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_parquet(parquet_path, index=False)
+    print(f"  写入 {len(df)} 行 → {parquet_path} ({time.time()-t0:.2f}s)")
+
+    # Stats
+    n_symbols = sum(len(t.get("symbols", [])) for t in themes)
+    print(f"\n  缓存摘要:")
+    print(f"    主题数:     {len(themes)}")
+    print(f"    股票数量:   {n_symbols}")
+
+    # Category stats
+    industry = sum(1 for t in themes if t.get("name", "").startswith("行业_"))
+    concept = len(themes) - industry
+    print(f"    行业主题:   {industry}")
+    print(f"    概念主题:   {concept}")
+
+    # Size stats
+    sizes = [len(t.get("symbols", [])) for t in themes]
+    if sizes:
+        from statistics import mean, median
+        print(f"    篮子大小:   min={min(sizes)}, max={max(sizes)}, "
+              f"mean={mean(sizes):.1f}, median={median(sizes):.0f}")
+        print(f"    空篮子数:   {sum(1 for s in sizes if s == 0)}")
+
+    print(f"\n  缓存就绪，耗时 {time.time()-t0:.2f}s")
+    return 0
+
+
 def register(subparsers: argparse._SubParsersAction) -> None:
     """Register theme subcommands."""
-    p = subparsers.add_parser("theme", help="主题验证系统：列出主题 / 运行验证管线")
+    p = subparsers.add_parser("theme", help="主题验证系统：列出主题 / 运行验证管线 / 重建缓存")
     sub = p.add_subparsers(dest="theme_action", required=True)
 
     # verify
@@ -859,3 +923,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     l.add_argument("--from-cache", action="store_true",
                    help="从缓存读取上次列表结果")
     l.set_defaults(handler=_cmd_list)
+
+    # cache
+    c = sub.add_parser("cache", help="重建主题数据 parquet 缓存（从 theme_definitions.json 生成）")
+    c.set_defaults(handler=_cmd_cache)

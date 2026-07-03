@@ -26,6 +26,8 @@ from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR, TEMP_AUDIT_DIR
 from . import config as _cfg
 from ._pipeline_helpers import filter_valid_symbols, get_write_lock
 from .config import classify_factors
+from ..core.schemas.factor_schemas import FACTOR_BASE_SCHEMA
+from ..core.store.normalize import normalize_for_storage
 from .data_normalize import (
     normalize_factors_cross_sectional,
     normalize_output,
@@ -38,7 +40,12 @@ def _write_factor_result(
     df: pd.DataFrame,
     file_path: str,
 ) -> None:
-    normalized = normalize_output(df)
+    normalized = normalize_for_storage(
+        df,
+        schema=FACTOR_BASE_SCHEMA,
+        primary_key=["symbol", "date"],
+        preserve_extra=True,
+    )
     tmp_path = file_path + ".tmp"
     normalized.to_parquet(tmp_path, index=False)
     os.replace(tmp_path, file_path)
@@ -1274,6 +1281,12 @@ def _phase4_normalize_write(
                 try:
                     t = time.time()
                     # 原子写：先写 .tmp 再 rename，避免写过程中崩溃损坏 parquet
+                    processed = normalize_for_storage(
+                        processed,
+                        schema=FACTOR_BASE_SCHEMA,
+                        primary_key=["symbol", "date"],
+                        preserve_extra=True,
+                    )
                     tmp_path = parquet_file + ".tmp"
                     processed.to_parquet(tmp_path, index=False)
                     os.replace(tmp_path, parquet_file)
@@ -1479,6 +1492,12 @@ def _phase_cross_sectional(
                         merged[col_name] = merged[cs_col].fillna(merged[col_name])
                         merged = merged.drop(columns=[cs_col])
                 df_new = merged
+        df_new = normalize_for_storage(
+            df_new,
+            schema=FACTOR_BASE_SCHEMA,
+            primary_key=["symbol", "date"],
+            preserve_extra=True,
+        )
         df_new.to_parquet(cross_path, index=False)
         gc.collect()
         s2cross_write += time.time() - t
@@ -1639,6 +1658,12 @@ def _apply_postprocess(
                 s2post_compute += time.time() - t
 
                 t = time.time()
+                df = normalize_for_storage(
+                    df,
+                    schema=FACTOR_BASE_SCHEMA,
+                    primary_key=["symbol", "date"],
+                    preserve_extra=True,
+                )
                 df.to_parquet(parquet_file, index=False)
                 s2post_write += time.time() - t
                 file_count += 1

@@ -15,6 +15,8 @@ import os
 
 import pandas as pd
 
+from ..core.schemas.factor_schemas import FACTOR_BASE_SCHEMA
+from ..core.store.normalize import normalize_for_storage
 from .config import (
     BACKFILL_CATEGORIES as _BACKFILL_CATEGORIES,
     get_file_group_for_category,
@@ -139,5 +141,11 @@ def _ffill_bfill_file_group(
         day = combined[combined["date"].astype(str) == date].copy()
         if day.empty:
             continue
+        day = normalize_for_storage(
+            day,
+            schema=FACTOR_BASE_SCHEMA,
+            primary_key=["symbol", "date"],
+            preserve_extra=True,
+        )
         path = os.path.join(output_dir, date[:4], date, file_name)
         day.to_parquet(path, index=False)

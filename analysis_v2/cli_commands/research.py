@@ -909,7 +909,11 @@ def _cmd_dedup(args: argparse.Namespace) -> int:
     Two modes:
       --quick (default): dedup by champion metric similarity
       --full: build panel, compute IC series, correlate
+     --factors: dedup specified factors by IC time-series correlation
     """
+    if getattr(args, "factors", None):
+        return _dedup_specified_factors(args)
+
     from analysis_v2.mining import ChampionRegistry
 
     registry = ChampionRegistry()
@@ -923,6 +927,186 @@ def _cmd_dedup(args: argparse.Namespace) -> int:
         return _dedup_full(args, champions)
 
     return _dedup_quick(args, champions)
+
+def _dedup_specified_factors(args: argparse.Namespace) -> int:
+    """Dedup user-specified factors by IC time-series correlation.
+
+    Loads factor data from daily_features parquet cache,
+    computes daily rank IC for each factor, then runs dedup_by_correlation.
+    Falls back to date-organized files for factors not in daily_features.
+    """
+    from datetime import datetime
+    from pathlib import Path
+
+    factor_names = [f.strip() for f in args.factors.split(',') if f.strip()]
+    if not factor_names:
+        print('No factors specified.')
+        return 1
+
+    proj_root = Path(__file__).resolve().parent.parent.parent
+    features_path = proj_root / 'data_cache' / 'factors' / 'daily_features' / 'daily_features_v1_batch_0000.parquet'
+
+    all_data: list[pd.DataFrame] = []
+    found_names: set[str] = set()
+
+    # 1. Load from daily_features (2023 data, 88 factors)
+    if features_path.exists():
+        panel = pd.read_parquet(features_path)
+        # Deduplicate on (date, symbol) - take first occurrence
+        panel = panel.drop_duplicates(subset=['date', 'symbol'], keep='first')
+        available = [c for c in factor_names if c in panel.columns]
+        if available:
+            use_start = panel['date'].min()
+            use_end = panel['date'].max()
+            panel = panel[panel['date'].between(use_start, use_end)].copy()
+            cols = ['date', 'symbol'] + available
+            if 'close' in panel.columns:
+                cols.append('close')
+            cols = [c for c in cols if c in panel.columns]
+            all_data.append(panel[cols])
+            found_names.update(available)
+        logger.info('daily_features: found %d/%d requested factors (range %s ~ %s)',
+                    len(available), len(factor_names), panel['date'].min(), panel['date'].max())
+    else:
+        logger.warning('daily_features parquet not found at %s', features_path)
+
+    # 2. For factors not in daily_features, scan date-organized parquet files
+    missing = [n for n in factor_names if n not in found_names]
+    if missing:
+        factor_dir = proj_root / 'data_cache' / 'factors'
+        years = sorted(
+            d for d in factor_dir.iterdir()
+            if d.is_dir() and d.name.isdigit()
+        )
+
+        # Collect recent dates with meaningful data (>10 rows in any parquet)
+        collected_dates: list[Path] = []
+        for year in reversed(years):
+            date_dirs = sorted((factor_dir / year.name).iterdir())
+            for date_dir in reversed(date_dirs):
+                if not date_dir.is_dir():
+                    continue
+                # Skip placeholder directories (1-row files)
+                has_real_data = False
+                for f in date_dir.iterdir():
+                    if f.suffix == '.parquet':
+                        try:
+                            tmp = pd.read_parquet(f)
+                            if len(tmp) > 10:
+                                has_real_data = True
+                                break
+                        except Exception:
+                            pass
+                if has_real_data:
+                    collected_dates.append(date_dir)
+                    if len(collected_dates) >= 60:  # ~3 months of trading days
+                        break
+            if len(collected_dates) >= 60:
+                break
+
+        # Track whether we already have 'close' from step 1
+        has_close = any('close' in df.columns for df in all_data)
+
+        for date_dir in collected_dates:
+            for f in sorted(date_dir.iterdir()):
+                if f.suffix != '.parquet':
+                    continue
+                try:
+                    df = pd.read_parquet(f)
+                    found_in_file = [n for n in missing if n in df.columns]
+                    if not found_in_file:
+                        continue
+                    cols = ['date', 'symbol'] + found_in_file
+                    # Also collect close from raw files using raw_daily_close_lag0
+                    if not has_close and 'raw_daily_close_lag0' in df.columns:
+                        cols.append('raw_daily_close_lag0')
+                        has_close = True
+                    cols = [c for c in cols if c in df.columns]
+                    all_data.append(df[cols])
+                    found_names.update(found_in_file)
+                    logger.info('Found %d/%d factors in %s', len(found_in_file), len(missing), f.name)
+                except Exception as e:
+                    logger.debug('Cannot read %s: %s', f.name, e)
+
+    if not all_data:
+        print(f'No factor data found in cache')
+        return 1
+
+    # Merge all data
+    merged = all_data[0]
+    for df in all_data[1:]:
+        merged = pd.merge(merged, df, on=['date', 'symbol'], how='outer')
+
+    # Rename raw_daily_close_lag0 to close if that's our only close source
+    if 'raw_daily_close_lag0' in merged.columns and 'close' not in merged.columns:
+        merged = merged.rename(columns={'raw_daily_close_lag0': 'close'})
+
+    still_missing = [n for n in factor_names if n not in merged.columns]
+    available = [n for n in factor_names if n in merged.columns]
+    if still_missing:
+        print(f'Warning: factors not found in cache: {still_missing}')
+    if not available:
+        print('No available factors to dedup.')
+        return 1
+
+    # Set MultiIndex and compute forward returns
+    merged = merged.drop_duplicates(subset=['date', 'symbol'], keep='first')
+    merged = merged.set_index(['date', 'symbol'])
+
+    if 'close' in merged.columns:
+        close_wide = merged['close'].unstack(level='symbol')
+        rets = close_wide.pct_change(fill_method=None).shift(-1).fillna(0)
+    else:
+        print('Close price not available; cannot compute IC.')
+        return 1
+
+    # Compute rank IC for each factor
+    from analysis_v2.mining.discovery import dedup_by_correlation
+
+    factor_values: dict[str, pd.Series] = {}
+    scalar_scores: dict[str, float] = {}
+
+    logger.info('Computing rank IC for %d factors ...', len(available))
+    for name in available:
+        try:
+            fw = merged[name].unstack(level='symbol')
+            common = fw.index.intersection(rets.index)
+            fw = fw.loc[common]
+            r = rets.loc[common]
+            ic = compute_rank_ic(fw, r)
+            if ic is not None and len(ic.dropna()) > 10:
+                factor_values[name] = ic
+                scalar_scores[name] = abs(ic.mean())
+        except Exception as e:
+            logger.debug('Cannot compute IC for %s: %s', name, e)
+
+    if not factor_values:
+        print('Could not compute IC for any specified factor.')
+        return 1
+
+    # Run dedup sorted by mean |IC|
+    sorted_factors = sorted(factor_values.keys(), key=lambda n: scalar_scores[n], reverse=True)
+    factor_dicts = [
+        {'name': n, 'expression': '', 'composite_score': scalar_scores[n]}
+        for n in sorted_factors
+    ]
+
+    selected, removed_map = dedup_by_correlation(factor_dicts, factor_values, threshold=args.threshold)
+
+    kept_names = {s['name'] for s in selected}
+    removed_list = []
+    for name, info in removed_map.items():
+        removed_list.append({
+            'name': name,
+            'correlated_with': info.get('correlated_with', ''),
+            'correlation': info.get('correlation', 0),
+        })
+    kept_list = [n for n in sorted_factors if n in kept_names]
+
+    result = {'kept': kept_list, 'removed': removed_list}
+    _print_dedup_result(result, args)
+    return 0
+
 
 
 def _dedup_quick(args: argparse.Namespace, champions) -> int:

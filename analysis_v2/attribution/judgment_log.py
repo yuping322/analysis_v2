@@ -233,35 +233,39 @@ class JudgmentLog:
                 for sym, grp in prices_df.groupby("symbol")
             }
 
-            # ── Compute market average (equal-weight) benchmark ──
-            market_avg_prices = {}
+                        # ── Compute benchmark from CSI 300 index ──
+            # Uses index_daily parquet; falls back to market median if unavailable
+            benchmark_prices: dict = {}
+            index_glob = "data_cache/market_data/daily/index_daily/*/*.parquet"
             try:
-                market_avg = self._conn.execute(f"""
-                    SELECT date::DATE as date, AVG(close) as avg_close
-                    FROM read_parquet('{market_data_glob}')
-                    WHERE close IS NOT NULL AND close > 0
-                    GROUP BY date::DATE
-                    ORDER BY date::DATE
-                """).fetchdf()
-                if not market_avg.empty:
-                    market_avg["date"] = pd.to_datetime(market_avg["date"])
-                    market_avg_prices = market_avg.set_index("date")["avg_close"].to_dict()
+                bench_df = self._conn.execute((
+                    "SELECT date::DATE as date, close "
+                    "FROM read_parquet(?) "
+                    "WHERE symbol IN ('000300.sh', '000300.XSHG', '000300.SH') "
+                    "  AND close IS NOT NULL AND close > 0 "
+                    "ORDER BY date::DATE"
+                ), [index_glob]).fetchdf()
+                if not bench_df.empty:
+                    bench_df["date"] = pd.to_datetime(bench_df["date"])
+                    benchmark_prices = bench_df.set_index("date")["close"].to_dict()
             except Exception:
-                # Fallback: limited query to avoid timeout
+                benchmark_prices = {}
+
+            # Fallback: compute market median if CSI 300 unavailable
+            if not benchmark_prices:
                 try:
-                    market_avg = self._conn.execute(f"""
-                        SELECT date::DATE as date, AVG(close) as avg_close
-                        FROM read_parquet('{market_data_glob}')
-                        WHERE close IS NOT NULL AND close > 0
-                        GROUP BY date::DATE
-                        ORDER BY date::DATE DESC
-                        LIMIT 1000
-                    """).fetchdf()
+                    market_avg = self._conn.execute((
+                        "SELECT date::DATE as date, MEDIAN(close) as avg_close "
+                        "FROM read_parquet(?) "
+                        "WHERE close IS NOT NULL AND close > 0 "
+                        "GROUP BY date::DATE "
+                        "ORDER BY date::DATE"
+                    ), [market_data_glob]).fetchdf()
                     if not market_avg.empty:
                         market_avg["date"] = pd.to_datetime(market_avg["date"])
-                        market_avg_prices = market_avg.set_index("date")["avg_close"].to_dict()
+                        benchmark_prices = dict(zip(market_avg["date"], market_avg["avg_close"]))
                 except Exception:
-                    market_avg_prices = {}
+                    benchmark_prices = {}
 
             for _, row in judgments_df.iterrows():
                 db_sym = _convert_sym_impl(row["symbol"])
@@ -303,7 +307,7 @@ class JudgmentLog:
                             return 0.0
                         return float(best_price / base_price - 1)
 
-                    bench_ret = _get_bench_ret(market_avg_prices, base_start, target_date)
+                    bench_ret = _get_bench_ret(benchmark_prices, base_start, target_date)
                     excess = fwd_ret - bench_ret
 
                     # Estimate max drawdown: min return during the holding period

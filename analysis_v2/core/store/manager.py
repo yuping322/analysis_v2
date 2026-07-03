@@ -78,6 +78,7 @@ class StoreManager:
                     schema_def.partition_by,
                     partition_value,
                     df=data,
+                    schema=schema_def.schema,
                 )
 
         self._invalidate_cache(table)

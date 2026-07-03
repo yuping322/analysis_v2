@@ -104,7 +104,8 @@ def generate_attribution_report(
                     "excess_return": row.get("excess_return", 0.0),
                     "max_drawdown": row.get("max_drawdown", 0.0),
                 }
-                ftype = AttributionMatrix.classify_failure(j_dict, o_dict)
+                thresholds = AttributionMatrix.compute_quantile_thresholds(fail_df)
+                ftype = AttributionMatrix.classify_failure(j_dict, o_dict, thresholds)
                 failure_counts[ftype] = failure_counts.get(ftype, 0) + 1
             lines.append("| 失败类型 | 次数 | 占比 |\n|----------|------|------|\n")
             total_fail = sum(failure_counts.values())

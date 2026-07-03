@@ -46,7 +46,12 @@ def write_factors(
     factor_cols = [c for c in df.columns if c not in ("date", "symbol")]
     if not factor_cols:
         return
-    dfn = normalize_output(df)
+    dfn = normalize_for_storage(
+        df,
+        schema=FACTOR_BASE_SCHEMA,
+        primary_key=["symbol", "date"],
+        preserve_extra=True,
+    )
     for col in factor_cols:
         col_path = os.path.join(date_dir, f"{col}.parquet")
         col_df = dfn[["date", "symbol", col]].dropna(subset=[col])
@@ -83,7 +88,12 @@ def write_factors_incremental(
     factor_cols = [c for c in df.columns if c not in ("date", "symbol")]
     if not factor_cols:
         return
-    dfn = normalize_output(df)
+    dfn = normalize_for_storage(
+        df,
+        schema=FACTOR_BASE_SCHEMA,
+        primary_key=["symbol", "date"],
+        preserve_extra=True,
+    )
     for col in factor_cols:
         col_path = os.path.join(date_dir, f"{col}.parquet")
         col_df = dfn[["date", "symbol", col]].dropna(subset=[col])
