@@ -30,13 +30,7 @@ _OUT_DIR: Path | None = None
 
 
 def _figlet() -> str:
-    lines = [
-        "╔══════════════════════════════════════════════════════╗",
-        "║          市场评估 Market Assessment                  ║",
-        "║   8维精简框架 · 全期FDR · 滚动窗口 · 盲点验证      ║",
-        "╚══════════════════════════════════════════════════════╝",
-    ]
-    return "\n".join(lines)
+    return "Market Assessment"
 
 
 def _generate_charts() -> list[str]:
@@ -226,8 +220,8 @@ def run(args: argparse.Namespace) -> None:
 
     # ── 创建输出目录 ──
     _OUT_DIR = create_output_dir("market_analysis")
-    print()
-    print(_figlet())
+    from analysis_v2.core import cli_output
+    cli_output.header("Market Assessment")
     print(f"  日期范围: 2014-01 → 2026-05 (2837 个交易日)")
     print(f"  维度: {len(DIMENSION_8)} 维精简框架 ({', '.join(DIMENSION_8)})")
     print(f"  废弃: {len(DIMENSION_13) - len(DIMENSION_8)} 维 ({', '.join([d for d in DIMENSION_13 if d not in DIMENSION_8])})")
@@ -235,7 +229,7 @@ def run(args: argparse.Namespace) -> None:
     print()
 
     # ── Step 1: Significance ──
-    print("─── Step 1: 维度显著性检验 ───")
+    cli_output.subheader("Step 1: 维度显著性检验")
     alpha = load_alpha()
     sig = run_significance(DIMENSION_13, alpha)
     sig_8 = sig[sig["dim"].isin(DIMENSION_8)] if len(sig) else pd.DataFrame()
@@ -250,7 +244,7 @@ def run(args: argparse.Namespace) -> None:
 
     # ── Step 2: Framework ──
     print()
-    print("─── Step 2: 维度框架验证 (PCA + 正交性) ───")
+    cli_output.subheader("Step 2: 维度框架验证 (PCA + 正交性)")
     fw = validate_framework()
     print(f"  PCA: 8 维 PC1={fw.get('pca_8 维(推荐)', {}).get('pc1', 0)*100:.1f}%"
           f"  有效={fw.get('pca_8 维(推荐)', {}).get('n_eff', 0)}")
@@ -260,7 +254,7 @@ def run(args: argparse.Namespace) -> None:
 
     # ── Step 3: Factor Audit ──
     print()
-    print("─── Step 3: 因子审计 ───")
+    cli_output.subheader("Step 3: 因子审计")
     fa = audit()
     n_red = fa.get("redundant_pairs", 0)
     top_ic = fa.get("top_ic", [])
@@ -272,7 +266,7 @@ def run(args: argparse.Namespace) -> None:
 
     # ── Step 4: Blind Spots ──
     print()
-    print("─── Step 4: 盲点验证 ───")
+    cli_output.subheader("Step 4: 盲点验证")
     bs = validate_blind()
     if bs.get("has_industry_sig"):
         print("  行业轮动: ✅ 有效 (4/13 FDR)")
@@ -282,7 +276,7 @@ def run(args: argparse.Namespace) -> None:
 
     # ── Step 5: Analyst ──
     print()
-    print("─── Step 5: Analyst 数据补充 ───")
+    cli_output.subheader("Step 5: Analyst 数据补充")
     an = status()
     anal_days = an.get("analyst_days", 0)
     anal_cov = an.get("analyst_coverage_pct", 0)

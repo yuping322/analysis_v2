@@ -17,7 +17,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 DOMAINS = []
-_domain_names = ("data", "pool", "signal", "backtest", "timing", "research", "viz", "news", "market_assessment", "market_state", "market_4d")
+_domain_names = ("data", "pool", "signal", "backtest", "timing", "research", "viz", "news", "market_assessment", "market_state", "market_4d", "attribution")
 
 _PACKAGE = __package__
 
@@ -97,4 +97,5 @@ __all__ = [
     "signal",
     "timing",
     "viz",
+    "attribution",
 ]

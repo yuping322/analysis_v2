@@ -32,20 +32,17 @@ def run(args: argparse.Namespace) -> None:
     end = args.end or "2026-07-01"
     preset = args.preset or "4d"
 
-    print()
-    print("╔══════════════════════════════════════════════════════╗")
-    print("║        标准化市场评估  Market Assessment             ║")
-    print("╚══════════════════════════════════════════════════════╝")
+    from analysis_v2.core import cli_output
+    cli_output.header("Market Assessment")
 
     # ── 列出可用预设 ──
     if args.presets:
         from analysis_v2.evaluation.statistics.market_assessment import list_presets
         presets = list_presets()
-        print(f"\n可用预设 ({len(presets)}):")
-        print(f"  {'名称':<12s} 说明")
-        print(f"  {'-'*50}")
-        for name, desc in presets.items():
-            print(f"  {name:<12s} {desc}")
+        import pandas as pd
+        from analysis_v2.core.cli_utils import _print_table
+        pd_rows = [{"name": name, "description": desc} for name, desc in presets.items()]
+        _print_table(pd.DataFrame(pd_rows))
         return
 
     # ── 打印配置 ──

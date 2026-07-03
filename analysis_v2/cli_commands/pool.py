@@ -6,6 +6,8 @@ import argparse
 import logging
 from datetime import date
 
+from analysis_v2.core import cli_output
+
 logger = logging.getLogger(__name__)
 
 
@@ -20,9 +22,17 @@ def _cmd_list(args: argparse.Namespace) -> int:
 
     date_str = args.date or date.today().isoformat()
     symbols = get_stock_pool(pool, date=date_str)
-    for s in symbols:
-        print(s)
-    logger.info("Pool '%s' on %s: %d symbols", pool, date_str, len(symbols))
+    cli_output.header(f"Stock Pool: {pool}")
+    cli_output.summary({
+        "pool": pool,
+        "date": date_str,
+        "symbols": len(symbols),
+    })
+    print()
+    # Print symbols in rows of 8 for readability
+    for i in range(0, len(symbols), 8):
+        print("  " + "  ".join(symbols[i:i+8]))
+    print(f"\n  Total: {len(symbols)} symbols")
     return 0
 
 

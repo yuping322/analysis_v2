@@ -31,10 +31,11 @@ from .config import (
 )
 
 _LOG_FORMAT_FILE = LOG_FORMAT
-_LOG_FORMAT_CONSOLE = "%(asctime)s [%(levelname)-5s] %(name)s: %(message)s"
+_LOG_FORMAT_CONSOLE = "%(levelname)-5s %(message)s"
 _LOG_DATE_FORMAT = LOG_DATE_FORMAT or "%Y-%m-%d %H:%M:%S"
 
 _initialized = False
+_CLI_MODE = False
 
 
 def setup_logging(
@@ -94,15 +95,26 @@ def _suppress_noise() -> None:
     logging.getLogger("urllib3").setLevel(logging.WARNING)
     logging.getLogger("matplotlib").setLevel(logging.WARNING)
     logging.getLogger("PIL").setLevel(logging.WARNING)
+
+    # 3. 数据适配器初始化噪音（CLI 模式下不显示 "JoinQuant" / "THSQuant" 等）
+    logging.getLogger("analysis_v2.data.joinquant_adapter").setLevel(logging.ERROR)
+    logging.getLogger("analysis_v2.data.thsquant_adapter").setLevel(logging.CRITICAL)
+    logging.getLogger("analysis_v2.data.mootdx_adapter").setLevel(logging.CRITICAL)
+
     logging.getLogger("botocore").setLevel(logging.WARNING)
 
-    # 3. raw_formatter "no data" 是预期行为 → DEBUG（非 ERROR 场景不进文件）
+    # 4. raw_formatter "no data" 是预期行为 → DEBUG（非 ERROR 场景不进文件）
     logging.getLogger("analysis_v2.factor_batch.raw_formatter").setLevel(logging.DEBUG)
 
 
 def _add_console_handler(root: logging.Logger, level: str) -> None:
     ch = logging.StreamHandler(sys.stderr)
-    ch.setLevel(logging.DEBUG if level.upper() == "DEBUG" else logging.INFO)
+    if _CLI_MODE:
+        ch.setLevel(logging.WARNING)
+    elif level.upper() == "DEBUG":
+        ch.setLevel(logging.DEBUG)
+    else:
+        ch.setLevel(logging.INFO)
     ch.setFormatter(
         logging.Formatter(
             fmt=_LOG_FORMAT_CONSOLE,

@@ -276,7 +276,7 @@ class TestEvaluationSignalChain:
         rng = np.random.default_rng(55)
         factor = pd.DataFrame(rng.standard_normal((10, 20)), index=dates, columns=symbols)
         returns = pd.DataFrame(rng.standard_normal((10, 20)), index=dates, columns=symbols)
-        factor.values[rng.random((10, 20)) < 0.15] = np.nan
+        factor = factor.mask(rng.random((10, 20)) < 0.15)
         ic = cross_sectional_ic(factor, returns)
         assert len(ic) == 10
         assert ic.isna().sum() <= len(ic)

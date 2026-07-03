@@ -16,6 +16,10 @@ import sys
 from .cli_commands import DOMAINS
 from .core.logging_config import setup_logging
 from .core.run_context import get_run_context, init_run_context
+import analysis_v2.core.logging_config as _log_cfg
+
+# CLI 模式下控制台只显示 WARNING+，INFO/DEBUG 只写文件
+_log_cfg._CLI_MODE = True
 
 logger = logging.getLogger(__name__)
 

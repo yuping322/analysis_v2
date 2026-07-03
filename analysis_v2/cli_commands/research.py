@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from analysis_v2.core import cli_output
 from analysis_v2.core.config import (
     DEFAULT_POOL_END,
     DEFAULT_POOL_START,
@@ -414,19 +415,22 @@ def _cmd_champions(args: argparse.Namespace) -> int:
             ]
             print(json.dumps(out, indent=2, ensure_ascii=False))
         else:
-            print(f"\nChampion factors (top {args.top or 20}):")
+            cli_output.header(f"Champion Factors (Top {args.top or 20})")
+            rows = []
             for i, c in enumerate(champions, 1):
                 name = c.name if hasattr(c, "name") else str(c)
                 expr = getattr(c, "expression", "") if hasattr(c, "expression") else ""
                 score = None
                 if hasattr(c, "metrics") and isinstance(c.metrics, dict):
                     score = c.metrics.get("IC_IR") or c.metrics.get("fitness")
-                print(
-                    f"  {i:3d}. {name}"
-                    + (f"  (score: {score:.4f})" if score is not None else "")
-                )
-                if expr and args.json is False:
-                    print(f"       expr: {expr}")
+                rows.append({
+                    "Rank": i,
+                    "Name": name,
+                    "Score": f"{score:.4f}" if score is not None else "",
+                    "Expression": expr[:55] + ("..." if len(expr) > 55 else ""),
+                })
+            if rows:
+                cli_output.print_table(pd.DataFrame(rows))
         return 0
     except ImportError as e:
         print(f"Error: mining module not available: {e}")
@@ -506,13 +510,12 @@ def _cmd_champions_backtest(args: argparse.Namespace, champions: list, registry)
             return 1
 
         dates = sorted(panels.keys())
-        print(f"\n{'=' * 70}")
-        print("  Champion Factors Backtest")
+        cli_output.header("Champion Factors Backtest")
         print(f"  Range: {start_date} ~ {end_date} ({len(dates)} trading days)")
         print(f"  Champions: {len(champions)}")
         print(f"  Workers: {n_workers}")
         print(f"  Output: {output_dir}")
-        print(f"{'=' * 70}\n")
+        print()
 
         # Prepare champion data
         champ_tasks = []
@@ -609,33 +612,25 @@ def _cmd_champions_backtest(args: argparse.Namespace, champions: list, registry)
             json.dump(results, f, indent=2, default=str)
 
         # Summary table
-        print(f"\n{'=' * 70}")
-        print(f"  Summary | {start_date} ~ {end_date}")
-        print(f"{'=' * 70}")
-        header = f"  {'Factor':45} {'Return':>7} {'Ann%':>7} {'Sharpe':>6} {'MaxDD':>7} {'IC_IR':>7}"
-        print(header)
-        print("  " + "-" * 87)
+        cli_output.header("Summary", char="-")
+        rows = []
         for name, r in sorted(
             results.items(),
             key=lambda x: x[1].get("total_return") or -999,
             reverse=True,
         ):
-            expr_str = r.get("expression", name)[:43]
-            total_ret = r.get("total_return")
-            annual_ret = r.get("annual_return")
-            sharpe = r.get("sharpe_ratio")
-            max_dd = r.get("max_drawdown")
-            training_ir = r.get("training_ic_ir")
-            print(
-                f"  {expr_str:<45} "
-                f"{total_ret if total_ret is not None else '?':>6}% "
-                f"{annual_ret if annual_ret is not None else '?':>6}% "
-                f"{sharpe if sharpe is not None else '?':>6} "
-                f"{max_dd if max_dd is not None else '?':>6}% "
-                f"{str(training_ir) if training_ir is not None else '?':>6}"
-            )
+            rows.append({
+                "Expression": r.get("expression", name)[:40],
+                "Total Return": r.get("total_return", "?"),
+                "Ann%": r.get("annual_return", "?"),
+                "Sharpe": r.get("sharpe_ratio", "?"),
+                "MaxDD": r.get("max_drawdown", "?"),
+                "IC_IR": r.get("training_ic_ir", "?"),
+            })
+        if rows:
+            cli_output.print_table(pd.DataFrame(rows))
 
-        print(f"\nResults saved to: {out_file}")
+        print(f"\n  Results saved to: {out_file}")
         return 0
     except ImportError as e:
         print(f"Error: missing dependency for backtest: {e}")
@@ -1121,19 +1116,23 @@ def _print_dedup_result(result: dict, args: argparse.Namespace) -> None:
     else:
         removed_count = len(result.get("removed", []))
         kept_count = len(result.get("kept", []))
-        print(
-            f"\nDedup (threshold={args.threshold}):  Kept: {kept_count}  Removed: {removed_count}"
-        )
+        cli_output.header(f"Factor Deduplication (threshold={args.threshold})")
+        print(f"  Kept: {kept_count}  |  Removed: {removed_count}  |  Total: {kept_count + removed_count}")
+        print()
         if result.get("kept"):
-            print("\nKept factors:")
+            rows = []
             for f in result["kept"]:
-                print(f"  - {f}")
+                rows.append({"Name": f})
+            cli_output.print_table(pd.DataFrame(rows), title="Kept Factors")
         if result.get("removed"):
-            print("\nRemoved (redundant):")
+            rows = []
             for r in result["removed"]:
-                corr_with = r.get("correlated_with", "?")
-                corr_val = r.get("correlation", 0)
-                print(f"  - {r['name']}  ~  {corr_with}  (ρ={corr_val:.3f})")
+                rows.append({
+                    "Name": r["name"],
+                    "Correlated With": r.get("correlated_with", "?"),
+                    "Correlation": f"{r.get('correlation', 0):.3f}",
+                })
+            cli_output.print_table(pd.DataFrame(rows), title="Removed (redundant)")
 
 
 # ═══ Mine Eval ═════════════════════════════════════════
@@ -1227,12 +1226,12 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
         print(f"Limiting to {max_factors} expressions (use --max-factors to increase)")
         expressions = expressions[:max_factors]
 
-    print(f"\n{'=' * 65}")
-    print(f"  Mine Eval: {factor_file.name}")
+    cli_output.header(f"Mine Eval: {factor_file.name}")
     print(f"  Period: {args.start} → {args.end}  |  Factors: {len(expressions)}")
     print(f"  Output: {args.output}")
     print(f"  Backtest: {args.backtest}")
-    print(f"{'=' * 65}\n")
+    print()
+
 
     # ── 2. 构建因子面板 ───────────────────────────────────────────
     print("  Building factor panel...", end=" ", flush=True)
@@ -1365,11 +1364,9 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
         panel["fwd_ret"] = np.nan
 
     # ── 4. IC 分析 + 评估 ─────────────────────────────────────────
-    print(f"\n{'─' * 65}")
-    print(
-        f"  {'#':<3} {'Factor':<30} {'IC_mean':>8} {'IC_IR':>7} {'IC+%':>6} {'Status':<8}"
-    )
-    print(f"{'─' * 65}")
+    cli_output.subheader("IC Analysis")
+    print(f"  {'#':<3} {'Factor':<30} {'IC_mean':>8} {'IC_IR':>7} {'IC+%':>6} {'Status':<8}")
+    print(f"  {'─' * 65}")
 
     evaluator = UnifiedEvaluator(config=UnifiedConfig(
         do_backtest=False,
@@ -1457,11 +1454,9 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
     # ── 5. 可选：回测 ─────────────────────────────────────────────
     backtest_results = []
     if args.backtest:
-        print(f"\n{'─' * 65}")
-        print(
-            f"  {'#':<3} {'Factor':<26} {'Ret':>6} {'Ann':>6} {'Sharpe':>6} {'MDD':>7} {'Status':<8}"
-        )
-        print(f"{'─' * 65}")
+        cli_output.subheader("Backtest Results")
+        print(f"  {'#':<3} {'Factor':<26} {'Ret':>6} {'Ann':>6} {'Sharpe':>6} {'MDD':>7} {'Status':<8}")
+        print(f"  {'─' * 65}")
 
         close_wide = panel[["close"]].unstack(level="symbol")
         close_wide = close_wide["close"].sort_index()
@@ -1582,13 +1577,9 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
             default=str,
         )
 
-    # 打印汇总表
-    print(f"\n{'=' * 65}")
-    print(f"  Summary | {args.start} → {args.end}")
-    print(f"{'=' * 65}")
-    header = f"  {'#':<3} {'Expression':<35} {'IC_mean':>8} {'IC_IR':>7} {'Score':>7} {'Grade':<5}"
-    print(header)
-    print("  " + "-" * 65)
+    cli_output.subheader("Summary")
+    print(f"  {'#':<3} {'Expression':<35} {'IC_mean':>8} {'IC_IR':>7} {'Score':>7} {'Grade':<5}")
+    print(f"  {'─' * 65}")
     for i, r in enumerate(ic_results, 1):
         score = next(
             (e.get("score", "") for e in eval_results if e.get("expression") == r["expression"]),
@@ -3126,13 +3117,15 @@ def _cmd_ga_explore_vectorbt_internal(args: argparse.Namespace) -> int:
 # ═══ Register ═══════════════════════════════════════════
 
 def _cmd_strategy_a(args: argparse.Namespace) -> int:
-    """Strategy A: 质量多因子组合 — 每日选股/回测/评估
+    """Strategy A: 增长+资金流复合因子 — 每日选股/回测/评估
     
-    4因子复合 (Rank-normalized):
-      - defense_profitability (40%)  — 盈利能力
-      - dim_quality (30%)            — 质量合成
-      - liquidity_amihud (15%)       — 非流动性溢价
-      - flow_net_mom_20 (15%)        — 资金净流入动量
+    2因子复合 (Rank-normalized):
+      - yoy_eps_q (50%)              — 同比盈利增长
+      - flow_net_mom_20 (50%)        — 资金净流入动量
+    
+    Note: This is the S2_GrowthFlow strategy validated in final verification.
+    The old S12_StrategyA (defense_profitability 40% + dim_quality 30% +
+    liquidity_amihud 15% + flow_net_mom_20 15%) is superseded.
     """
     import json as _json
     import time
@@ -3239,12 +3232,13 @@ def _cmd_strategy_a(args: argparse.Namespace) -> int:
     panels = add_eight_dim_composites(panels)
     print(f"{len(panels)} panels, {time.time()-t0:.0f}s")
     
-    # Required factor names
+    # S8_GrowthDefense: yoy_eps_q (60%) + defense_profitability (40%)
+    # Unified with scripts/strategy_a/{daily_picks,backtest,comprehensive_verify}.py
+    # which use this as the default + recommended strategy (see 真实数据结论.md).
+    # Previously this was S2_GrowthFlow; renamed to match the rest of the codebase.
     weight_map = {
+        "yoy_eps_q": 0.60,
         "defense_profitability": 0.40,
-        "dim_quality": 0.30,
-        "liquidity_amihud": 0.15,
-        "flow_net_mom_20": 0.15,
     }
     missing = [n for n in weight_map if n not in panels]
     if missing:

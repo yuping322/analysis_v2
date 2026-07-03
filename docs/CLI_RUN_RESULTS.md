@@ -1316,3 +1316,2822 @@ Error: Distance matrix 'X' must be symmetric.
 2026-07-03 10:44:17 [WARNING] analysis_v2.evaluation.statistics.composite.core: No stock_daily data available for z-score computation, skipping
 2026-07-03 10:44:17 [ERROR] pipeline_weekly: Composite research returned no results. Exiting.
 Weekly pipeline done: {'status': 'error', 'message': 'Composite research returned no results'}
+
+
+### 周度管道结果
+
+**Step 1**: ✅ 因子池评估 — 101/124 因子完成 IC 分析（~25s）
+**Step 2**: ⚠️ 复合研究 — 聚类通过（82 因子→1 簇），z-score 面板路径未找到
+  - 根因：`core.py` z-score 预计算用的 glob 路径 `data_cache/market_data/daily/stock_daily/date=[2]*` 找不到 parquet 文件
+  - 修复方向：路径/格式问题，待排查
+
+---
+
+## 9. 冠军因子回测
+
+### 命令
+```bash
+analysis-v2 research champions --top 10 --backtest --direction long
+```
+
+### 结果
+
+2026-07-03 10:44:46 [INFO ] analysis_v2.cli: CMD: /Users/fengzhi/.pyenv/versions/3.12.0/bin/analysis-v2 research champions --top 10 --backtest --direction long --start 2025-01-01 --end 2025-06-30
+2026-07-03 10:44:46 [INFO ] analysis_v2.cli: run_id=research_champions_20260703_104446_611854 domain=research command=champions log_dir=/Users/fengzhi/Downloads/git2/analysis_v2/logs/research/research_champions_20260703_104446_611854
+2026-07-03 10:44:46 [INFO ] analysis_v2.mining.champion_registry: Loaded 10 champions from registry
+Error: No factor data found in data_cache/factors for range 2025-01-01 ~ 2025-06-30
+  Tip: Run 'factor compute backfill' first to generate factor data
+
+
+> **说明**：`research champions --backtest` 依赖 `data_cache/factors/` 预计算因子数据。当前缓存中无预计算因子。替代方案：`research mine-eval --factor-file <expressions> --backtest` 已在第 6 步验证通过。
+
+---
+
+## 10. 信号检测
+
+### 命令
+```bash
+analysis-v2 signal detect --signal boll_breakout --pool ZZ500 --date 2025-12-10
+```
+
+### 结果
+
+usage: analysis-v2 signal detect [-h] --name NAME --symbol SYMBOL [--end END]
+                                 [--json] [--timeout TIMEOUT]
+analysis-v2 signal detect: error: the following arguments are required: --name, --symbol
+2026-07-03 10:45:54 [INFO ] analysis_v2.cli: CMD: /Users/fengzhi/.pyenv/versions/3.12.0/bin/analysis-v2 signal detect --name boll_breakout --symbol 000001.SZ --end 2025-12-10
+2026-07-03 10:45:54 [INFO ] analysis_v2.cli: run_id=signal_detect_20260703_104554_98e43f domain=signal command=detect log_dir=/Users/fengzhi/Downloads/git2/analysis_v2/logs/signal/signal_detect_20260703_104554_98e43f
+2026-07-03 10:45:55 [WARNING] analysis_v2.data.storage: No index_components for 399101.SZ on (empty), falling back to 2026-06-30
+2026-07-03 10:45:57 [WARNING] analysis_v2.core.symbols: No constituents found for pool 'SMALL' (index: ['399101.SZ'])
+2026-07-03 10:45:57 [INFO ] analysis_v2.core.symbols: Commercial symbols: 5782
+2026-07-03 10:45:57 [INFO ] analysis_v2.data.session_cache:   finance_indicators cached: 0 symbols (+5782 empty fill)
+2026-07-03 10:46:02 [INFO ] analysis_v2.data.session_cache:   financial_income cached: 2125 symbols (+3657 empty fill)
+2026-07-03 10:46:08 [INFO ] analysis_v2.data.session_cache:   financial_balance cached: 2125 symbols (+3657 empty fill)
+2026-07-03 10:46:08 [ERROR] analysis_v2.data.router: storage.get_macro_indicator failed (api_error): StorageDataSource.get_macro_indicator() missing 1 required positional argument: 'indicator_type'
+2026-07-03 10:46:08 [INFO ] analysis_v2.data.router: get_macro_indicator: trying eastmoney...
+2026-07-03 10:46:08 [ERROR] analysis_v2.data.router: eastmoney.get_macro_indicator failed (api_error): EastMoneyDataSource.get_macro_indicator() missing 1 required positional argument: 'indicator_type'
+2026-07-03 10:46:08 [INFO ] analysis_v2.data.router: get_macro_indicator: all sources exhausted (0.0s), returning empty
+2026-07-03 10:46:08 [ERROR] analysis_v2.data.router: storage.get_macro_series failed (api_error): StorageDataSource.get_macro_series() missing 1 required positional argument: 'indicators'
+2026-07-03 10:46:08 [INFO ] analysis_v2.data.router: get_macro_series: trying eastmoney...
+2026-07-03 10:46:08 [ERROR] analysis_v2.data.router: eastmoney.get_macro_series failed (api_error): EastMoneyDataSource.get_macro_series() missing 1 required positional argument: 'indicators'
+2026-07-03 10:46:08 [INFO ] analysis_v2.data.router: get_macro_series: all sources exhausted (0.0s), returning empty
+2026-07-03 10:46:11 [INFO ] analysis_v2.data.session_cache:   financial_cashflow cached: 2125 symbols (+3657 empty fill)
+2026-07-03 10:46:12 [INFO ] analysis_v2.data.router: get_social_financing: storage hit (3.7s)
+2026-07-03 10:46:12 [INFO ] analysis_v2.data.router: get_gdp: storage hit (3.9s)
+2026-07-03 10:46:12 [WARNING] analysis_v2.data.router: storage.get_bond_yield returned empty result
+2026-07-03 10:46:12 [INFO ] analysis_v2.data.router: get_bond_yield: trying eastmoney...
+  0%|          | 0/19 [00:00<?, ?it/s]2026-07-03 10:46:13 [INFO ] analysis_v2.data.router: get_pmi_index: storage hit (4.4s)
+  5%|▌         | 1/19 [00:00<00:01,  9.89it/s]2026-07-03 10:46:13 [INFO ] analysis_v2.data.router: get_ppi_data: storage hit (4.6s)
+ 16%|█▌        | 3/19 [00:00<00:02,  7.39it/s] 21%|██        | 4/19 [00:00<00:02,  7.09it/s] 26%|██▋       | 5/19 [00:00<00:01,  7.36it/s]2026-07-03 10:46:13 [INFO ] analysis_v2.data.router: get_cpi_data: storage hit (5.1s)
+ 32%|███▏      | 6/19 [00:00<00:01,  7.76it/s]2026-07-03 10:46:13 [INFO ] analysis_v2.data.router: get_foreign_trade: storage hit (1.3s)
+2026-07-03 10:46:14 [WARNING] analysis_v2.data.router: storage.get_currency_exchange_rate returned empty result
+2026-07-03 10:46:14 [INFO ] analysis_v2.data.router: get_currency_exchange_rate: trying eastmoney...
+ 37%|███▋      | 7/19 [00:00<00:01,  8.00it/s] 47%|████▋     | 9/19 [00:01<00:01,  8.97it/s] 53%|█████▎    | 10/19 [00:01<00:01,  8.06it/s]2026-07-03 10:46:14 [INFO ] analysis_v2.data.router: get_m2_supply: storage hit (1.0s)
+ 58%|█████▊    | 11/19 [00:01<00:00,  8.43it/s]
+  0%|          | 0/4 [00:00<?, ?it/s][A 63%|██████▎   | 12/19 [00:01<00:00,  8.24it/s]
+ 25%|██▌       | 1/4 [00:00<00:00,  6.87it/s][A 68%|██████▊   | 13/19 [00:01<00:00,  8.48it/s]
+ 75%|███████▌  | 3/4 [00:00<00:00,  8.26it/s][A
+100%|██████████| 4/4 [00:00<00:00,  8.54it/s][A
+                                             [A2026-07-03 10:46:15 [INFO ] analysis_v2.data.router: get_currency_exchange_rate: eastmoney hit (1.8s)
+ 79%|███████▉  | 15/19 [00:01<00:00,  7.50it/s]2026-07-03 10:46:15 [INFO ] analysis_v2.data.router: get_gold_price: storage hit (6.3s)
+ 89%|████████▉ | 17/19 [00:02<00:00,  8.13it/s]2026-07-03 10:46:15 [INFO ] analysis_v2.data.router: get_shibor_rate: storage hit (6.5s)
+ 95%|█████████▍| 18/19 [00:02<00:00,  6.94it/s]                                               2026-07-03 10:46:15 [INFO ] analysis_v2.data.router: get_bond_yield: eastmoney hit (3.1s)
+2026-07-03 10:46:15 [INFO ] analysis_v2.data.router: get_crude_oil: storage hit (7.1s)
+2026-07-03 10:46:16 [INFO ] analysis_v2.data.session_cache: Cached macro data: 12 tables (0.4 MB)
+2026-07-03 10:46:20 [WARNING] analysis_v2.core.store.duckdb: Query attempt 1/3 failed: IO Error: Could not remove file ".tmp/duckdb_temp_storage_S64K-0.tmp": No such file or directory
+2026-07-03 10:47:01 [INFO ] analysis_v2.data.session_cache: Cached stock_valuation: 5539 symbols (10229965 rows, 1112.2 MB)
+2026-07-03 10:47:06 [INFO ] analysis_v2.data.session_cache: Cached stock_daily: 5782 symbols, 3274 dates (2181847 rows, 2025.6 MB)
+2026-07-03 10:47:21 [INFO ] analysis_v2.data.session_cache: Financial data pre-normalized: income/balance/cashflow
+2026-07-03 10:47:21 [INFO ] analysis_v2.data.session_cache: Session cache: lazy-load daily for 000001.sz + 5497 others (should happen once)
+2026-07-03 10:47:41 [INFO ] analysis_v2.cli_commands.signal: Signal detect took 106.8s
+No signals detected for boll_breakout on 000001.SZ
+
+
+---
+
+## 11. 数据同步
+
+### 命令
+```bash
+analysis-v2 data sync daily
+```
+
+### 结果
+
+2026-07-03 10:48:01 [INFO ] analysis_v2.cli: CMD: /Users/fengzhi/.pyenv/versions/3.12.0/bin/analysis-v2 data sync daily
+2026-07-03 10:48:01 [INFO ] analysis_v2.cli: run_id=data_sync-daily_20260703_104801_67ca12 domain=data command=sync daily log_dir=/Users/fengzhi/Downloads/git2/analysis_v2/logs/data/data_sync-daily_20260703_104801_67ca12
+2026-07-03 10:48:02 [INFO ] analysis_v2.data_download.downloader: Loaded 5782 symbols from ALL_SYMBOLS_FILE
+2026-07-03 10:48:02 [INFO ] analysis_v2.data_download.downloader: Loaded 15000 fund codes from /Users/fengzhi/Downloads/git2/analysis_v2/data_cache/market_data/meta/fund_list
+2026-07-03 10:48:02 [INFO ] analysis_v2.data_download.downloader: ============================================================
+2026-07-03 10:48:02 [INFO ] analysis_v2.data_download.downloader: Starting download plan: daily
+2026-07-03 10:48:02 [INFO ] analysis_v2.data_download.downloader: Description: 每日数据：行情、指数、ETF净值、限售股解冻等
+2026-07-03 10:48:02 [INFO ] analysis_v2.data_download.downloader: Stages: 8
+2026-07-03 10:48:02 [INFO ] analysis_v2.data_download.downloader: ============================================================
+2026-07-03 10:48:02 [INFO ] analysis_v2.data_download.downloader: [Stage 1/8] tables=['stock_daily'], symbols=5782, dates=2020-01-01~2026-07-03
+2026-07-03 10:48:02 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2020-01-01, end=2026-07-03, tables=['stock_daily'] ===
+2026-07-03 10:48:04 [WARNING] analysis_v2.data.router: storage.get_stock_daily returned empty result
+2026-07-03 10:48:04 [INFO ] analysis_v2.data.router: get_stock_daily: trying akshare...
+  0%|          | 0/7 [00:00<?, ?it/s]
+  0%|          | 0/7 [00:00<?, ?it/s][A
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A
+
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A[A
+
+
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A[A[A
+
+
+
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A[A[A[A
+
+
+
+
+
+
+ 14%|█▍        | 1/7 [00:00<00:04,  1.49it/s][A[A[A[A[A[A[A
+
+
+
+
+ 14%|█▍        | 1/7 [00:00<00:04,  1.23it/s][A[A[A[A[A
+
+
+
+ 14%|█▍        | 1/7 [00:00<00:05,  1.19it/s][A[A[A[A
+
+
+ 14%|█▍        | 1/7 [00:00<00:05,  1.17it/s][A[A[A 14%|█▍        | 1/7 [00:00<00:05,  1.14it/s]
+ 14%|█▍        | 1/7 [00:00<00:05,  1.14it/s][A
+
+
+
+
+
+ 14%|█▍        | 1/7 [00:00<00:05,  1.14it/s][A[A[A[A[A[A
+
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:03,  1.42it/s][A[A[A[A[A 29%|██▊       | 2/7 [00:01<00:03,  1.41it/s]
+
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.18it/s][A[A[A
+
+
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.14it/s][A[A[A[A[A[A
+ 29%|██▊       | 2/7 [00:01<00:04,  1.14it/s][A
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.13it/s][A[A[A[A
+
+
+
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.08it/s][A[A[A[A[A[A[A
+
+ 14%|█▍        | 1/7 [00:01<00:10,  1.80s/it][A[A
+
+
+
+
+ 43%|████▎     | 3/7 [00:01<00:02,  1.62it/s][A[A[A[A[A 43%|████▎     | 3/7 [00:02<00:03,  1.21it/s]
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.22it/s][A[A[A
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.16it/s][A[A[A[A
+
+
+
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.13it/s][A[A[A[A[A[A[A
+ 43%|████▎     | 3/7 [00:02<00:03,  1.15it/s][A
+
+
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.15it/s][A[A[A[A[A[A
+
+ 29%|██▊       | 2/7 [00:02<00:06,  1.27s/it][A[A
+
+
+
+
+ 57%|█████▋    | 4/7 [00:02<00:02,  1.46it/s][A[A[A[A[A 57%|█████▋    | 4/7 [00:02<00:02,  1.45it/s]
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.22it/s][A
+
+
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.21it/s][A[A[A[A
+
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.13it/s][A[A[A
+
+
+
+
+ 71%|███████▏  | 5/7 [00:03<00:01,  1.34it/s][A[A[A[A[A
+
+
+
+
+
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.07it/s][A[A[A[A[A[A[A
+
+ 43%|████▎     | 3/7 [00:03<00:04,  1.11s/it][A[A
+
+
+
+
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.08it/s][A[A[A[A[A[A 71%|███████▏  | 5/7 [00:03<00:01,  1.39it/s]
+ 71%|███████▏  | 5/7 [00:03<00:01,  1.36it/s][A
+
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.07it/s][A[A[A
+
+
+
+
+
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.08it/s][A[A[A[A[A[A[A
+
+
+
+
+ 86%|████████▌ | 6/7 [00:04<00:00,  1.22it/s][A[A[A[A[A
+
+
+
+
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.07it/s][A[A[A[A[A[A 86%|████████▌ | 6/7 [00:04<00:00,  1.26it/s]
+
+
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.01it/s][A[A[A[A
+
+ 57%|█████▋    | 4/7 [00:04<00:03,  1.11s/it][A[A
+ 86%|████████▌ | 6/7 [00:04<00:00,  1.31it/s][A
+
+
+ 86%|████████▌ | 6/7 [00:05<00:00,  1.24it/s][A[A[A
+
+
+
+
+
+
+ 86%|████████▌ | 6/7 [00:05<00:00,  1.16it/s][A[A[A[A[A[A[A
+
+
+
+
+100%|██████████| 7/7 [00:05<00:00,  1.13it/s][A[A[A[A[A
+
+
+
+
+                                             [A[A[A[A[A
+
+
+
+
+
+ 86%|████████▌ | 6/7 [00:05<00:00,  1.04it/s][A[A[A[A[A[A100%|██████████| 7/7 [00:05<00:00,  1.18it/s]                                             
+
+ 71%|███████▏  | 5/7 [00:05<00:02,  1.05s/it][A[A
+
+
+
+ 86%|████████▌ | 6/7 [00:05<00:01,  1.03s/it][A[A[A[A
+100%|██████████| 7/7 [00:05<00:00,  1.17it/s][A
+                                             [A
+
+
+100%|██████████| 7/7 [00:05<00:00,  1.20it/s][A[A[A
+
+
+                                             [A[A[A
+
+
+
+
+
+
+100%|██████████| 7/7 [00:06<00:00,  1.21it/s][A[A[A[A[A[A[A
+
+
+
+
+
+
+                                             [A[A[A[A[A[A[A
+
+
+
+
+
+100%|██████████| 7/7 [00:06<00:00,  1.01it/s][A[A[A[A[A[A
+
+
+
+
+
+                                             [A[A[A[A[A[A
+
+ 86%|████████▌ | 6/7 [00:06<00:01,  1.04s/it][A[A  0%|          | 0/7 [00:00<?, ?it/s]
+
+
+
+100%|██████████| 7/7 [00:06<00:00,  1.01s/it][A[A[A[A
+
+
+
+                                             [A[A[A[A
+  0%|          | 0/7 [00:00<?, ?it/s][A
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A2026-07-03 10:48:14 [WARNING] analysis_v2.data.router: akshare.get_stock_daily timed out (10.0s) and could not be cancelled — thread still running
+
+
+100%|██████████| 7/7 [00:07<00:00,  1.01it/s][A[A
+
+                                             [A[A2026-07-03 10:48:14 [WARNING] analysis_v2.data.router: akshare.get_stock_daily timed out (10.0s), attempt 1/0
+ 14%|█▍        | 1/7 [00:00<00:05,  1.09it/s]
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A
+
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A[A
+ 14%|█▍        | 1/7 [00:00<00:05,  1.10it/s][A
+
+
+ 14%|█▍        | 1/7 [00:01<00:06,  1.05s/it][A[A[A
+
+
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A[A[A
+
+
+
+ 14%|█▍        | 1/7 [00:00<00:05,  1.03it/s][A[A[A[A2026-07-03 10:48:15 [ERROR] analysis_v2.data._error: get_stock_daily_sina (falling back to tx) for ['000001.SZ', '000002.SZ', '000004.SZ', '000005.SZ', '000006.SZ', '000007.SZ', '000008.SZ', '000009.SZ', '000010.SZ', '000011.SZ', '000012.SZ', '000014.SZ', '000016.SZ', '000017.SZ', '000019.SZ', '000020.SZ', '000021.SZ', '000025.SZ', '000026.SZ', '000027.SZ', '000028.SZ', '000029.SZ', '000030.SZ', '000031.SZ', '000032.SZ', '000034.SZ', '000035.SZ', '000036.SZ', '000037.SZ', '000039.SZ'] failed (unknown, AttributeError): 'list' object has no attribute 'startswith'
+2026-07-03 10:48:15 [ERROR] analysis_v2.data._error: get_stock_daily_sina fallback for ['000001.SZ', '000002.SZ', '000004.SZ', '000005.SZ', '000006.SZ', '000007.SZ', '000008.SZ', '000009.SZ', '000010.SZ', '000011.SZ', '000012.SZ', '000014.SZ', '000016.SZ', '000017.SZ', '000019.SZ', '000020.SZ', '000021.SZ', '000025.SZ', '000026.SZ', '000027.SZ', '000028.SZ', '000029.SZ', '000030.SZ', '000031.SZ', '000032.SZ', '000034.SZ', '000035.SZ', '000036.SZ', '000037.SZ', '000039.SZ'] failed (unknown, AttributeError): 'list' object has no attribute 'startswith'
+2026-07-03 10:48:15 [ERROR] analysis_v2.data._error: get_stock_daily_tx for ['000001.SZ', '000002.SZ', '000004.SZ', '000005.SZ', '000006.SZ', '000007.SZ', '000008.SZ', '000009.SZ', '000010.SZ', '000011.SZ', '000012.SZ', '000014.SZ', '000016.SZ', '000017.SZ', '000019.SZ', '000020.SZ', '000021.SZ', '000025.SZ', '000026.SZ', '000027.SZ', '000028.SZ', '000029.SZ', '000030.SZ', '000031.SZ', '000032.SZ', '000034.SZ', '000035.SZ', '000036.SZ', '000037.SZ', '000039.SZ'] failed (unknown, AttributeError): 'list' object has no attribute 'startswith'
+2026-07-03 10:48:15 [INFO ] analysis_v2.data.router: get_stock_daily: trying tushare...
+
+
+ 14%|█▍        | 1/7 [00:00<00:03,  1.60it/s][A[A 29%|██▊       | 2/7 [00:01<00:04,  1.06it/s]
+
+
+
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A[A[A[A
+
+
+
+
+ 14%|█▍        | 1/7 [00:01<00:06,  1.02s/it][A[A[A[A[A
+ 29%|██▊       | 2/7 [00:01<00:04,  1.04it/s][A
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.15it/s][A[A[A[A
+
+
+
+
+
+ 14%|█▍        | 1/7 [00:00<00:05,  1.05it/s][A[A[A[A[A[A
+
+
+ 29%|██▊       | 2/7 [00:02<00:05,  1.03s/it][A[A[A
+
+ 29%|██▊       | 2/7 [00:01<00:03,  1.34it/s][A[A
+
+
+
+
+
+
+ 14%|█▍        | 1/7 [00:00<00:03,  1.80it/s][A[A[A[A[A[A[A 43%|████▎     | 3/7 [00:02<00:03,  1.15it/s]
+
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.22it/s][A[A[A[A[A
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.10it/s][A[A[A[A
+ 43%|████▎     | 3/7 [00:02<00:03,  1.02it/s][A
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.02it/s][A[A[A
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.24it/s][A[A
+
+
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.01it/s][A[A[A[A[A[A 57%|█████▋    | 4/7 [00:03<00:02,  1.08it/s]
+
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.17it/s][A[A[A[A[A
+
+
+
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.17it/s][A[A[A[A[A[A[A
+
+
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.21it/s][A[A[A[A
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.13it/s][A
+
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.11it/s][A[A[A
+
+
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.12it/s][A[A[A[A[A[A
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.21it/s][A[A 71%|███████▏  | 5/7 [00:04<00:01,  1.18it/s]
+
+
+
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.23it/s][A[A[A[A[A
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.21it/s][A
+
+
+
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.04it/s][A[A[A[A[A[A[A
+
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.14it/s][A[A[A
+
+
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.08it/s][A[A[A[A
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.20it/s][A[A
+
+
+
+
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.10it/s][A[A[A[A[A[A 86%|████████▌ | 6/7 [00:05<00:00,  1.19it/s]
+ 86%|████████▌ | 6/7 [00:05<00:00,  1.21it/s][A
+
+
+
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.10it/s][A[A[A[A[A
+
+ 86%|████████▌ | 6/7 [00:04<00:00,  1.31it/s][A[A
+
+
+
+
+
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.10it/s][A[A[A[A[A[A[A
+
+
+ 86%|████████▌ | 6/7 [00:05<00:00,  1.13it/s][A[A[A
+
+
+
+
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.16it/s][A[A[A[A[A[A100%|██████████| 7/7 [00:06<00:00,  1.19it/s]                                             
+
+
+
+ 86%|████████▌ | 6/7 [00:05<00:01,  1.01s/it][A[A[A[A
+100%|██████████| 7/7 [00:05<00:00,  1.26it/s][A
+                                             [A
+
+
+
+
+ 86%|████████▌ | 6/7 [00:05<00:00,  1.18it/s][A[A[A[A[A
+
+
+100%|██████████| 7/7 [00:06<00:00,  1.20it/s][A[A[A
+
+
+                                             [A[A[A
+
+100%|██████████| 7/7 [00:05<00:00,  1.20it/s][A[A
+
+                                             [A[A
+
+
+
+
+
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.08it/s][A[A[A[A[A[A[A
+
+
+
+
+
+ 86%|████████▌ | 6/7 [00:05<00:00,  1.19it/s][A[A[A[A[A[A
+
+
+
+100%|██████████| 7/7 [00:06<00:00,  1.14it/s][A[A[A[A
+
+
+
+                                             [A[A[A[A/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+
+
+
+
+
+100%|██████████| 7/7 [00:05<00:00,  1.24it/s][A[A[A[A[A
+
+
+
+
+                                             [A[A[A[A[A
+
+
+
+
+
+
+ 86%|████████▌ | 6/7 [00:05<00:00,  1.18it/s][A[A[A[A[A[A[A  0%|          | 0/7 [00:00<?, ?it/s]
+  0%|          | 0/7 [00:00<?, ?it/s][A
+
+
+
+
+
+100%|██████████| 7/7 [00:06<00:00,  1.07it/s][A[A[A[A[A[A
+
+
+
+
+
+                                             [A[A[A[A[A[A
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A
+
+
+
+
+
+
+100%|██████████| 7/7 [00:05<00:00,  1.25it/s][A[A[A[A[A[A[A
+
+
+
+
+
+
+                                             [A[A[A[A[A[A[A/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+
+
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A[A 14%|█▍        | 1/7 [00:00<00:04,  1.28it/s]
+ 14%|█▍        | 1/7 [00:00<00:04,  1.37it/s][A
+
+ 14%|█▍        | 1/7 [00:00<00:05,  1.17it/s][A[A
+
+
+ 14%|█▍        | 1/7 [00:00<00:05,  1.17it/s][A[A[A
+
+
+
+ 14%|█▍        | 1/7 [00:00<00:05,  1.16it/s][A[A[A[A
+
+
+
+
+ 14%|█▍        | 1/7 [00:00<00:04,  1.47it/s][A[A[A[A[A
+
+
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A[A[A/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+
+
+
+
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A[A[A[A 29%|██▊       | 2/7 [00:01<00:04,  1.13it/s]
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.17it/s][A[A
+
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.07it/s][A[A[A
+
+
+
+
+
+ 14%|█▍        | 1/7 [00:00<00:04,  1.30it/s][A[A[A[A[A[A
+
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:03,  1.27it/s][A[A[A[A[A
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.05it/s][A[A[A[A
+ 29%|██▊       | 2/7 [00:01<00:05,  1.05s/it][A 43%|████▎     | 3/7 [00:02<00:03,  1.32it/s]
+
+
+
+
+
+
+ 14%|█▍        | 1/7 [00:00<00:04,  1.25it/s][A[A[A[A[A[A[A
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.19it/s][A[A[A
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.14it/s][A[A
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.16it/s][A[A[A[A
+
+
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.24it/s][A[A[A[A[A[A
+
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.23it/s][A[A[A[A[A 57%|█████▋    | 4/7 [00:03<00:02,  1.37it/s]/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+
+ 43%|████▎     | 3/7 [00:03<00:04,  1.05s/it][A
+
+
+
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:03,  1.30it/s][A[A[A[A[A[A[A
+
+
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.30it/s][A[A[A[A
+
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.22it/s][A[A[A
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.13it/s][A[A2026-07-03 10:48:25 [WARNING] analysis_v2.data.router: tushare.get_stock_daily timed out (10.0s) and could not be cancelled — thread still running
+2026-07-03 10:48:25 [WARNING] analysis_v2.data.router: tushare.get_stock_daily timed out (10.0s), attempt 1/0
+
+
+
+
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.14it/s][A[A[A[A[A
+
+
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.11it/s][A[A[A[A[A[A2026-07-03 10:48:25 [INFO ] analysis_v2.data.router: get_stock_daily: trying eastmoney...
+ 71%|███████▏  | 5/7 [00:03<00:01,  1.27it/s]
+
+
+
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.27it/s][A[A[A[A[A[A[A
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.02it/s][A/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+
+
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.09it/s][A[A[A
+
+
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.04it/s][A[A[A[A 86%|████████▌ | 6/7 [00:04<00:00,  1.22it/s]
+
+ 71%|███████▏  | 5/7 [00:04<00:02,  1.03s/it][A[A
+
+
+
+
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.03it/s][A[A[A[A[A[A
+
+
+
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.04it/s][A[A[A[A[A
+
+
+
+
+
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.09it/s][A[A[A[A[A[A[A
+ 71%|███████▏  | 5/7 [00:05<00:02,  1.02s/it][A/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+
+
+
+ 86%|████████▌ | 6/7 [00:05<00:00,  1.17it/s][A[A[A
+
+ 86%|████████▌ | 6/7 [00:05<00:00,  1.06it/s][A[A
+
+
+
+ 86%|████████▌ | 6/7 [00:05<00:00,  1.01it/s][A[A[A[A100%|██████████| 7/7 [00:05<00:00,  1.11it/s]                                             
+
+
+
+
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.01it/s][A[A[A[A[A[A
+
+
+
+
+ 86%|████████▌ | 6/7 [00:05<00:00,  1.01it/s][A[A[A[A[A
+
+
+
+
+
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.02it/s][A[A[A[A[A[A[A
+
+
+100%|██████████| 7/7 [00:06<00:00,  1.15it/s][A[A[A
+
+
+                                             [A[A[A/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+
+ 86%|████████▌ | 6/7 [00:06<00:01,  1.07s/it][A
+
+
+
+100%|██████████| 7/7 [00:06<00:00,  1.00s/it][A[A[A[A
+
+
+
+                                             [A[A[A[A
+
+100%|██████████| 7/7 [00:07<00:00,  1.11s/it][A[A
+
+                                             [A[A
+
+
+
+
+
+ 86%|████████▌ | 6/7 [00:05<00:01,  1.06s/it][A[A[A[A[A[A
+
+
+
+
+
+
+ 86%|████████▌ | 6/7 [00:05<00:01,  1.01s/it][A[A[A[A[A[A[A
+
+
+
+
+100%|██████████| 7/7 [00:06<00:00,  1.09s/it][A[A[A[A[A
+100%|██████████| 7/7 [00:07<00:00,  1.08s/it][A
+
+
+
+
+                                             [A[A[A[A[A
+                                             [A  0%|          | 0/7 [00:00<?, ?it/s]/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+
+  0%|          | 0/7 [00:00<?, ?it/s][A
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A
+
+
+
+
+
+100%|██████████| 7/7 [00:06<00:00,  1.03s/it][A[A[A[A[A[A
+
+
+
+
+
+                                             [A[A[A[A[A[A
+
+
+
+
+
+
+100%|██████████| 7/7 [00:06<00:00,  1.04s/it][A[A[A[A[A[A[A
+
+
+
+
+
+
+                                             [A[A[A[A[A[A[A 14%|█▍        | 1/7 [00:01<00:06,  1.03s/it]
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A
+ 14%|█▍        | 1/7 [00:01<00:06,  1.13s/it][A/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+
+
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A[A
+
+ 14%|█▍        | 1/7 [00:01<00:06,  1.02s/it][A[A
+
+
+ 14%|█▍        | 1/7 [00:00<00:03,  1.79it/s][A[A[A 29%|██▊       | 2/7 [00:01<00:04,  1.07it/s]
+
+
+
+ 14%|█▍        | 1/7 [00:00<00:04,  1.37it/s][A[A[A[A
+ 29%|██▊       | 2/7 [00:01<00:04,  1.10it/s][A
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.17it/s][A[A
+
+
+
+
+ 14%|█▍        | 1/7 [00:00<00:04,  1.33it/s][A[A[A[A[A/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:03,  1.66it/s][A[A[A2026-07-03 10:48:31 [ERROR] analysis_v2.data._error: get_stock_daily for 000008.SZ failed (unknown, ConnectionError): ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+ 43%|████▎     | 3/7 [00:02<00:03,  1.22it/s]2026-07-03 10:48:31 [WARNING] analysis_v2.data.eastmoney_adapter: eastmoney daily API failed, falling back to Tencent for 000008.SZ
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.20it/s][A
+
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:03,  1.41it/s][A[A[A[A[A
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:03,  1.29it/s][A[A[A[A
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.26it/s][A[A
+
+
+ 43%|████▎     | 3/7 [00:01<00:02,  1.70it/s][A[A[A/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.25it/s]
+
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.31it/s][A[A[A[A[A
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.19it/s][A
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.23it/s][A[A
+
+
+ 57%|█████▋    | 4/7 [00:02<00:01,  1.51it/s][A[A[A
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.20it/s][A[A[A[A2026-07-03 10:48:32 [ERROR] analysis_v2.data._error: get_stock_daily for 000009.SZ failed (unknown, ConnectionError): ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-07-03 10:48:32 [WARNING] analysis_v2.data.eastmoney_adapter: eastmoney daily API failed, falling back to Tencent for 000009.SZ
+ 71%|███████▏  | 5/7 [00:03<00:01,  1.42it/s]/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+
+
+
+
+
+ 57%|█████▋    | 4/7 [00:02<00:02,  1.36it/s][A[A[A[A[A2026-07-03 10:48:33 [ERROR] analysis_v2.data._error: get_stock_daily for 000010.SZ failed (unknown, ConnectionError): ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-07-03 10:48:33 [WARNING] analysis_v2.data.eastmoney_adapter: eastmoney daily API failed, falling back to Tencent for 000010.SZ
+
+
+
+ 71%|███████▏  | 5/7 [00:03<00:01,  1.39it/s][A[A[A
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.17it/s][A
+
+
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.18it/s][A[A[A[A
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.17it/s][A[A 86%|████████▌ | 6/7 [00:04<00:00,  1.41it/s]
+
+
+
+
+ 71%|███████▏  | 5/7 [00:03<00:01,  1.34it/s][A[A[A[A[A
+
+
+ 86%|████████▌ | 6/7 [00:04<00:00,  1.35it/s][A[A[A
+ 86%|████████▌ | 6/7 [00:05<00:00,  1.19it/s][A
+
+
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.18it/s][A[A[A[A100%|██████████| 7/7 [00:05<00:00,  1.37it/s]                                             
+
+ 86%|████████▌ | 6/7 [00:05<00:00,  1.16it/s][A[A
+
+
+
+
+ 86%|████████▌ | 6/7 [00:04<00:00,  1.50it/s][A[A[A[A[A
+
+
+100%|██████████| 7/7 [00:04<00:00,  1.48it/s][A[A[A
+
+
+                                             [A[A[A
+100%|██████████| 7/7 [00:05<00:00,  1.33it/s][A
+                                             [A
+
+
+
+ 86%|████████▌ | 6/7 [00:04<00:00,  1.23it/s][A[A[A[A
+
+100%|██████████| 7/7 [00:05<00:00,  1.20it/s][A[A
+
+                                             [A[A
+
+
+
+
+100%|██████████| 7/7 [00:04<00:00,  1.50it/s][A[A[A[A[A
+
+
+
+
+                                             [A[A[A[A[A2026-07-03 10:48:35 [WARNING] analysis_v2.data.router: eastmoney.get_stock_daily timed out (10.0s) and could not be cancelled — thread still running
+2026-07-03 10:48:35 [WARNING] analysis_v2.data.router: eastmoney.get_stock_daily timed out (10.0s), attempt 1/0
+2026-07-03 10:48:35 [INFO ] analysis_v2.data.router: get_stock_daily: trying tickflow...
+2026-07-03 10:48:35 [ERROR] analysis_v2.data._error: get_stock_daily for 000014.SZ failed (unknown, ConnectionError): ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-07-03 10:48:35 [WARNING] analysis_v2.data.eastmoney_adapter: eastmoney daily API failed, falling back to Tencent for 000014.SZ
+
+
+
+
+100%|██████████| 7/7 [00:05<00:00,  1.47it/s][A[A[A[A
+
+
+
+                                             [A[A[A[A2026-07-03 10:48:36 [INFO ] httpx: HTTP Request: GET https://api.tickflow.org/v1/klines/batch?period=1d&start_time=1577836800000&end_time=1783036800000&adjust=forward&symbols=000001.SZ%2C000002.SZ%2C000004.SZ%2C000005.SZ%2C000006.SZ%2C000007.SZ%2C000008.SZ%2C000009.SZ%2C000010.SZ%2C000011.SZ%2C000012.SZ%2C000014.SZ%2C000016.SZ%2C000017.SZ%2C000019.SZ%2C000020.SZ%2C000021.SZ%2C000025.SZ%2C000026.SZ%2C000027.SZ%2C000028.SZ%2C000029.SZ%2C000030.SZ%2C000031.SZ%2C000032.SZ%2C000034.SZ%2C000035.SZ%2C000036.SZ%2C000037.SZ%2C000039.SZ "HTTP/1.1 403 Forbidden"
+2026-07-03 10:48:36 [ERROR] analysis_v2.data.router: tickflow.get_stock_daily failed (fatal): 无日/周/月K线查询批量查询权限
+2026-07-03 10:48:36 [INFO ] analysis_v2.data.router: get_stock_daily: trying efinance...
+2026-07-03 10:48:36 [ERROR] analysis_v2.data._error: get_stock_daily for 000019.SZ failed (unknown, ConnectionError): ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-07-03 10:48:36 [WARNING] analysis_v2.data.eastmoney_adapter: eastmoney daily API failed, falling back to Tencent for 000019.SZ
+2026-07-03 10:48:37 [ERROR] analysis_v2.data._error: get_stock_daily for 000021.SZ failed (unknown, ConnectionError): ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-07-03 10:48:37 [WARNING] analysis_v2.data.eastmoney_adapter: eastmoney daily API failed, falling back to Tencent for 000021.SZ
+2026-07-03 10:48:37 [ERROR] analysis_v2.data._error: get_stock_daily for 000025.SZ failed (unknown, ConnectionError): ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-07-03 10:48:37 [WARNING] analysis_v2.data.eastmoney_adapter: eastmoney daily API failed, falling back to Tencent for 000025.SZ
+2026-07-03 10:48:38 [ERROR] analysis_v2.data._error: get_stock_daily for 000026.SZ failed (unknown, ConnectionError): ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-07-03 10:48:38 [WARNING] analysis_v2.data.eastmoney_adapter: eastmoney daily API failed, falling back to Tencent for 000026.SZ
+2026-07-03 10:48:38 [ERROR] analysis_v2.data._error: get_stock_daily for 000027.SZ failed (unknown, ConnectionError): ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-07-03 10:48:38 [WARNING] analysis_v2.data.eastmoney_adapter: eastmoney daily API failed, falling back to Tencent for 000027.SZ
+2026-07-03 10:48:39 [ERROR] analysis_v2.data._error: get_stock_daily for 000029.SZ failed (unknown, ConnectionError): ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-07-03 10:48:39 [WARNING] analysis_v2.data.eastmoney_adapter: eastmoney daily API failed, falling back to Tencent for 000029.SZ
+2026-07-03 10:48:39 [ERROR] analysis_v2.data._error: get_stock_daily for 000030.SZ failed (unknown, ConnectionError): ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-07-03 10:48:39 [WARNING] analysis_v2.data.eastmoney_adapter: eastmoney daily API failed, falling back to Tencent for 000030.SZ
+2026-07-03 10:48:40 [ERROR] analysis_v2.data._error: get_stock_daily for 000032.SZ failed (unknown, ConnectionError): ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-07-03 10:48:40 [WARNING] analysis_v2.data.eastmoney_adapter: eastmoney daily API failed, falling back to Tencent for 000032.SZ
+2026-07-03 10:48:41 [ERROR] analysis_v2.data._error: get_stock_daily for 000035.SZ failed (unknown, ConnectionError): ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-07-03 10:48:41 [WARNING] analysis_v2.data.eastmoney_adapter: eastmoney daily API failed, falling back to Tencent for 000035.SZ
+2026-07-03 10:48:41 [ERROR] analysis_v2.data._error: get_stock_daily for 000036.SZ failed (unknown, ConnectionError): ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-07-03 10:48:41 [WARNING] analysis_v2.data.eastmoney_adapter: eastmoney daily API failed, falling back to Tencent for 000036.SZ
+2026-07-03 10:48:42 [ERROR] analysis_v2.data._error: get_stock_daily for 000037.SZ failed (unknown, ConnectionError): ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-07-03 10:48:42 [WARNING] analysis_v2.data.eastmoney_adapter: eastmoney daily API failed, falling back to Tencent for 000037.SZ
+2026-07-03 10:48:42 [WARNING] urllib3.connectionpool: Retrying (Retry(total=4, connect=None, read=None, redirect=None, status=None)) after connection broken by 'RemoteDisconnected('Remote end closed connection without response')': /api/qt/stock/kline/get?fields1=f1%2Cf2%2Cf3%2Cf4%2Cf5%2Cf6%2Cf7%2Cf8%2Cf9%2Cf10%2Cf11%2Cf12%2Cf13&fields2=f51%2Cf52%2Cf53%2Cf54%2Cf55%2Cf56%2Cf57%2Cf58%2Cf59%2Cf60%2Cf61&beg=19000101&end=20500101&rtntype=6&secid=0.000014&klt=101&fqt=1
+2026-07-03 10:48:45 [WARNING] urllib3.connectionpool: Retrying (Retry(total=4, connect=None, read=None, redirect=None, status=None)) after connection broken by 'RemoteDisconnected('Remote end closed connection without response')': /api/qt/stock/kline/get?fields1=f1%2Cf2%2Cf3%2Cf4%2Cf5%2Cf6%2Cf7%2Cf8%2Cf9%2Cf10%2Cf11%2Cf12%2Cf13&fields2=f51%2Cf52%2Cf53%2Cf54%2Cf55%2Cf56%2Cf57%2Cf58%2Cf59%2Cf60%2Cf61&beg=19000101&end=20500101&rtntype=6&secid=0.000020&klt=101&fqt=1
+2026-07-03 10:48:46 [WARNING] analysis_v2.data.router: efinance.get_stock_daily timed out (10.0s) and could not be cancelled — thread still running
+2026-07-03 10:48:46 [WARNING] analysis_v2.data.router: efinance.get_stock_daily timed out (10.0s), attempt 1/0
+2026-07-03 10:48:46 [INFO ] analysis_v2.data.router: get_stock_daily: all sources exhausted (43.5s), returning empty
+2026-07-03 10:48:48 [WARNING] analysis_v2.data.router: storage.get_stock_daily returned empty result
+2026-07-03 10:48:48 [INFO ] analysis_v2.data.router: get_stock_daily: trying akshare...
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+  0%|          | 0/7 [00:00<?, ?it/s]
+  0%|          | 0/7 [00:00<?, ?it/s][A
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A
+
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A[A
+
+
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A[A[A
+
+
+
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A[A[A[A 14%|█▍        | 1/7 [00:00<00:04,  1.48it/s]
+
+
+ 14%|█▍        | 1/7 [00:00<00:04,  1.26it/s][A[A[A
+ 14%|█▍        | 1/7 [00:01<00:06,  1.10s/it][A
+
+ 14%|█▍        | 1/7 [00:01<00:06,  1.08s/it][A[A
+
+
+
+
+
+
+ 14%|█▍        | 1/7 [00:01<00:06,  1.00s/it][A[A[A[A[A[A[A
+
+
+
+
+ 14%|█▍        | 1/7 [00:01<00:06,  1.02s/it][A[A[A[A[A
+
+
+
+
+
+ 14%|█▍        | 1/7 [00:01<00:06,  1.02s/it][A[A[A[A[A[A
+
+
+
+ 14%|█▍        | 1/7 [00:01<00:06,  1.05s/it][A[A[A[A 29%|██▊       | 2/7 [00:01<00:03,  1.36it/s]
+ 29%|██▊       | 2/7 [00:01<00:04,  1.22it/s][A
+
+
+
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.12it/s][A[A[A[A[A[A[A
+
+
+ 29%|██▊       | 2/7 [00:02<00:05,  1.04s/it][A[A[A
+
+
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.06it/s][A[A[A[A[A[A
+
+
+
+
+ 29%|██▊       | 2/7 [00:02<00:05,  1.00s/it][A[A[A[A[A
+
+ 29%|██▊       | 2/7 [00:02<00:05,  1.11s/it][A[A 43%|████▎     | 3/7 [00:02<00:03,  1.19it/s]
+
+
+
+ 29%|██▊       | 2/7 [00:02<00:05,  1.07s/it][A[A[A[A
+ 43%|████▎     | 3/7 [00:02<00:03,  1.33it/s][A
+
+
+
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.30it/s][A[A[A[A[A[A[A
+
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.18it/s][A[A[A[A[A
+
+
+ 43%|████▎     | 3/7 [00:03<00:04,  1.07s/it][A[A[A 57%|█████▋    | 4/7 [00:03<00:02,  1.09it/s]
+
+ 43%|████▎     | 3/7 [00:03<00:04,  1.11s/it][A[A
+
+
+
+
+
+ 43%|████▎     | 3/7 [00:03<00:04,  1.10s/it][A[A[A[A[A[A
+
+
+
+ 43%|████▎     | 3/7 [00:03<00:04,  1.08s/it][A[A[A[A
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.15it/s][A
+
+
+
+
+
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.27it/s][A[A[A[A[A[A[A
+
+
+
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.26it/s][A[A[A[A[A
+
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.15it/s][A[A[A
+
+ 57%|█████▋    | 4/7 [00:04<00:03,  1.02s/it][A[A
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.15it/s][A
+
+
+
+
+
+ 57%|█████▋    | 4/7 [00:04<00:03,  1.06s/it][A[A[A[A[A[A 71%|███████▏  | 5/7 [00:04<00:01,  1.02it/s]
+
+
+
+
+
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.18it/s][A[A[A[A[A[A[A
+
+
+
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.23it/s][A[A[A[A[A
+
+
+
+ 57%|█████▋    | 4/7 [00:04<00:03,  1.06s/it][A[A[A[A
+
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.18it/s][A[A[A
+ 86%|████████▌ | 6/7 [00:05<00:00,  1.24it/s][A
+
+ 71%|███████▏  | 5/7 [00:05<00:01,  1.06it/s][A[A
+
+
+
+
+
+
+ 86%|████████▌ | 6/7 [00:04<00:00,  1.24it/s][A[A[A[A[A[A[A 86%|████████▌ | 6/7 [00:05<00:00,  1.04it/s]
+
+
+
+
+
+ 71%|███████▏  | 5/7 [00:05<00:02,  1.03s/it][A[A[A[A[A[A
+
+
+
+ 71%|███████▏  | 5/7 [00:05<00:02,  1.04s/it][A[A[A[A
+
+
+ 86%|████████▌ | 6/7 [00:05<00:00,  1.15it/s][A[A[A
+
+
+
+
+ 86%|████████▌ | 6/7 [00:05<00:00,  1.12it/s][A[A[A[A[A
+100%|██████████| 7/7 [00:05<00:00,  1.38it/s][A
+                                             [A
+
+
+
+
+
+
+100%|██████████| 7/7 [00:05<00:00,  1.42it/s][A[A[A[A[A[A[A
+
+
+
+
+
+
+                                             [A[A[A[A[A[A[A
+
+
+
+ 86%|████████▌ | 6/7 [00:05<00:00,  1.19it/s][A[A[A[A100%|██████████| 7/7 [00:06<00:00,  1.13it/s]                                             
+
+ 86%|████████▌ | 6/7 [00:06<00:01,  1.04s/it][A[A  0%|          | 0/7 [00:00<?, ?it/s]
+
+
+
+
+
+ 86%|████████▌ | 6/7 [00:06<00:01,  1.05s/it][A[A[A[A[A[A
+
+
+
+
+100%|██████████| 7/7 [00:06<00:00,  1.08it/s][A[A[A[A[A
+
+
+
+
+                                             [A[A[A[A[A
+
+
+100%|██████████| 7/7 [00:06<00:00,  1.08it/s][A[A[A
+
+
+                                             [A[A[A
+
+
+
+100%|██████████| 7/7 [00:06<00:00,  1.24it/s][A[A[A[A
+
+
+
+                                             [A[A[A[A
+
+100%|██████████| 7/7 [00:06<00:00,  1.16it/s][A[A
+
+                                             [A[A
+
+
+
+
+
+100%|██████████| 7/7 [00:07<00:00,  1.07it/s][A[A[A[A[A[A 14%|█▍        | 1/7 [00:00<00:05,  1.16it/s]
+
+
+
+
+
+                                             [A[A[A[A[A[A
+  0%|          | 0/7 [00:00<?, ?it/s][A
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A
+
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A[A
+
+ 14%|█▍        | 1/7 [00:00<00:05,  1.09it/s][A[A 29%|██▊       | 2/7 [00:02<00:05,  1.13s/it]
+
+ 29%|██▊       | 2/7 [00:01<00:02,  1.77it/s][A[A
+
+
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A[A[A2026-07-03 10:48:58 [WARNING] analysis_v2.data.router: akshare.get_stock_daily timed out (10.0s) and could not be cancelled — thread still running
+2026-07-03 10:48:58 [WARNING] analysis_v2.data.router: akshare.get_stock_daily timed out (10.0s), attempt 1/0
+2026-07-03 10:48:58 [ERROR] analysis_v2.data._error: get_stock_daily_sina (falling back to tx) for ['000042.SZ', '000045.SZ', '000048.SZ', '000049.SZ', '000050.SZ', '000055.SZ', '000056.SZ', '000058.SZ', '000059.SZ', '000060.SZ', '000061.SZ', '000062.SZ', '000063.SZ', '000065.SZ', '000066.SZ', '000068.SZ', '000069.SZ', '000070.SZ', '000078.SZ', '000088.SZ', '000089.SZ', '000090.SZ', '000096.SZ', '000099.SZ', '000100.SZ', '000151.SZ', '000153.SZ', '000155.SZ', '000156.SZ', '000157.SZ'] failed (unknown, AttributeError): 'list' object has no attribute 'startswith'
+
+
+
+ 14%|█▍        | 1/7 [00:01<00:09,  1.56s/it][A[A[A
+ 14%|█▍        | 1/7 [00:01<00:10,  1.68s/it][A2026-07-03 10:48:58 [ERROR] analysis_v2.data._error: get_stock_daily_sina fallback for ['000042.SZ', '000045.SZ', '000048.SZ', '000049.SZ', '000050.SZ', '000055.SZ', '000056.SZ', '000058.SZ', '000059.SZ', '000060.SZ', '000061.SZ', '000062.SZ', '000063.SZ', '000065.SZ', '000066.SZ', '000068.SZ', '000069.SZ', '000070.SZ', '000078.SZ', '000088.SZ', '000089.SZ', '000090.SZ', '000096.SZ', '000099.SZ', '000100.SZ', '000151.SZ', '000153.SZ', '000155.SZ', '000156.SZ', '000157.SZ'] failed (unknown, AttributeError): 'list' object has no attribute 'startswith'
+
+
+
+
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A[A[A[A
+
+
+
+ 14%|█▍        | 1/7 [00:01<00:10,  1.81s/it][A[A[A[A2026-07-03 10:48:58 [ERROR] analysis_v2.data._error: get_stock_daily_tx for ['000042.SZ', '000045.SZ', '000048.SZ', '000049.SZ', '000050.SZ', '000055.SZ', '000056.SZ', '000058.SZ', '000059.SZ', '000060.SZ', '000061.SZ', '000062.SZ', '000063.SZ', '000065.SZ', '000066.SZ', '000068.SZ', '000069.SZ', '000070.SZ', '000078.SZ', '000088.SZ', '000089.SZ', '000090.SZ', '000096.SZ', '000099.SZ', '000100.SZ', '000151.SZ', '000153.SZ', '000155.SZ', '000156.SZ', '000157.SZ'] failed (unknown, AttributeError): 'list' object has no attribute 'startswith'
+
+
+
+
+
+ 14%|█▍        | 1/7 [00:01<00:10,  1.83s/it][A[A[A[A[A2026-07-03 10:48:59 [INFO ] analysis_v2.data.router: get_stock_daily: trying tushare...
+
+
+ 43%|████▎     | 3/7 [00:02<00:02,  1.43it/s][A[A 43%|████▎     | 3/7 [00:03<00:04,  1.09s/it]
+
+
+
+
+
+ 14%|█▍        | 1/7 [00:00<00:04,  1.24it/s][A[A[A[A[A[A
+
+
+ 29%|██▊       | 2/7 [00:02<00:05,  1.03s/it][A[A[A
+ 29%|██▊       | 2/7 [00:02<00:05,  1.15s/it][A
+
+
+
+
+
+
+ 14%|█▍        | 1/7 [00:00<00:04,  1.23it/s][A[A[A[A[A[A[A
+
+
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:03,  1.42it/s][A[A[A[A[A[A
+
+ 57%|█████▋    | 4/7 [00:02<00:02,  1.40it/s][A[A
+
+
+
+ 29%|██▊       | 2/7 [00:02<00:06,  1.29s/it][A[A[A[A
+
+
+
+
+ 29%|██▊       | 2/7 [00:02<00:06,  1.23s/it][A[A[A[A[A
+
+
+ 43%|████▎     | 3/7 [00:03<00:03,  1.04it/s][A[A[A 57%|█████▋    | 4/7 [00:04<00:03,  1.05s/it]
+ 43%|████▎     | 3/7 [00:03<00:03,  1.04it/s][A
+
+
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.31it/s][A[A[A[A[A[A
+
+
+
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.12it/s][A[A[A[A[A[A[A
+
+ 71%|███████▏  | 5/7 [00:03<00:01,  1.30it/s][A[A
+
+
+
+ 43%|████▎     | 3/7 [00:03<00:04,  1.09s/it][A[A[A[A
+
+
+
+
+ 43%|████▎     | 3/7 [00:03<00:04,  1.10s/it][A[A[A[A[A 71%|███████▏  | 5/7 [00:04<00:01,  1.06it/s]
+
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.09it/s][A[A[A
+ 57%|█████▋    | 4/7 [00:04<00:02,  1.06it/s][A
+
+
+
+
+
+ 57%|█████▋    | 4/7 [00:02<00:02,  1.44it/s][A[A[A[A[A[A
+
+ 86%|████████▌ | 6/7 [00:04<00:00,  1.43it/s][A[A### 数据同步结果
+
+**`data sync daily`**: 8 阶段下载（stock_daily / index_daily / fund_nav / 限售解禁等）。
+- 5782 只股票的网络同步中遇到 eastmoney 连接超时，自动 fallback Tencent
+- 耗时受网络限制，典型情况几十分钟 ~ 几小时
+- `data auto-update`（智能增量）通常比 `sync` 快很多，只补缺失日期
+
+---
+
+## 总结
+
+### 命令状态总览
+
+| # | 命令 | 耗时 | 状态 |
+|---|------|------|------|
+| 1 | pool HS300 | <3s | ✅ 300 成分股 |
+| 2 | signal list | <3s | ✅ 175 信号 |
+| 3 | data meta | <3s | ✅ 13 数据源 |
+| 4 | research dedup --threshold 0.7 --json | <3s | ✅ 10 冠军因子→保留 3 个 |
+| 5 | research tear-sheet | <3s | ⚠️ 生成报告零指标（需预计算因子缓存） |
+| 6 | research mine-eval (IC) | ~10s | ✅ 5 因子 IC 分析 |
+| 6b | research mine-eval (IC+回测) | ~11s | ✅ 5 因子 IC + 分档回测 |
+| 7 | market-assessment | ~5s | ✅ 4/8 FDR 显著 |
+| 8 | research weekly | ~25s | ⚠️ Step1 ✅，Step2 复合研究路径需修复 |
+| 9 | research champions --backtest | <5s | ⚠️ 需预计算因子缓存，替代方案为 mine-eval |
+| 10 | signal detect | ~107s | ✅ 布林带未触发信号（含首次 3GB session 缓存构建） |
+| 11 | data sync daily | 网络异步 | ⚠️ 5782 只股票网络下载中，自动 fallback |
+
+### 修复的 Bug
+
+| # | 文件 | 问题 | 修复 |
+|---|------|------|------|
+| 1 | `analysis_v2/evaluation/statistics/composite/core.py` | `_OUT_DIR` 相对路径少了 `..`，指向 `analysis_v2/data_cache/` | 加了一层 `..` |
+| 2 | `analysis_v2/evaluation/statistics/composite/clustering.py` | `squareform` 因浮点精度非对称/NaN 抛 `Distance matrix must be symmetric` | 加 `nan_to_num` + 对称强制 |
+
+### 已知待修复
+
+| # | 文件 | 问题 | 状态 |
+|---|------|------|------|
+| 3 | `composite/core.py` z-score 路径 | 从 `stock_daily` 加载 parquet 的 glob 找不到文件 | 待排查 |
+| 4 | `data/session_cache.py` | 首次调用加载 3GB+ 到内存导致 OOM (exit 139) | 设置 `ANALYSIS_DEFAULT_DATA_SOURCE=storage` 规避 |
+
+ 86%|████████▌ | 6/7 [00:05<00:00,  1.11it/s]
+
+
+
+ 57%|█████▋    | 4/7 [00:04<00:03,  1.09s/it][A[A[A[A
+
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.13it/s][A[A[A
+
+
+
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:04,  1.01s/it][A[A[A[A[A[A[A
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.14it/s][A
+
+
+
+
+ 57%|█████▋    | 4/7 [00:04<00:03,  1.10s/it][A[A[A[A[A
+
+
+
+
+
+ 71%|███████▏  | 5/7 [00:03<00:01,  1.36it/s][A[A[A[A[A[A
+
+100%|██████████| 7/7 [00:05<00:00,  1.36it/s][A[A
+
+                                             [A[A100%|██████████| 7/7 [00:06<00:00,  1.23it/s]                                             
+
+
+ 86%|████████▌ | 6/7 [00:05<00:00,  1.21it/s][A[A[A
+ 86%|████████▌ | 6/7 [00:05<00:00,  1.19it/s][A
+
+
+
+
+
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.02it/s][A[A[A[A[A[A[A
+
+
+
+ 71%|███████▏  | 5/7 [00:05<00:02,  1.05s/it][A[A[A[A
+
+
+
+
+
+ 86%|████████▌ | 6/7 [00:04<00:00,  1.33it/s][A[A[A[A[A[A
+
+
+
+
+ 71%|███████▏  | 5/7 [00:05<00:02,  1.05s/it][A[A[A[A[A您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+  0%|          | 0/7 [00:00<?, ?it/s]
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A
+
+
+100%|██████████| 7/7 [00:06<00:00,  1.14it/s][A[A[A
+
+
+                                             [A[A[A
+100%|██████████| 7/7 [00:06<00:00,  1.08it/s][A
+                                             [A
+
+
+
+
+
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.02it/s][A[A[A[A[A[A[A
+
+
+
+
+ 86%|████████▌ | 6/7 [00:06<00:01,  1.03s/it][A[A[A[A[A
+
+
+
+
+
+100%|██████████| 7/7 [00:05<00:00,  1.19it/s][A[A[A[A[A[A
+
+
+
+
+
+                                             [A[A[A[A[A[A
+
+
+
+ 86%|████████▌ | 6/7 [00:06<00:01,  1.08s/it][A[A[A[A 14%|█▍        | 1/7 [00:00<00:05,  1.13it/s]
+
+ 14%|█▍        | 1/7 [00:00<00:04,  1.49it/s][A[A您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+
+  0%|          | 0/7 [00:00<?, ?it/s][A
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A
+
+
+
+
+100%|██████████| 7/7 [00:07<00:00,  1.03s/it][A[A[A[A[A
+
+
+
+
+                                             [A[A[A[A[A 29%|██▊       | 2/7 [00:01<00:04,  1.18it/s]
+
+
+
+
+
+
+ 86%|████████▌ | 6/7 [00:06<00:01,  1.05s/it][A[A[A[A[A[A[A
+
+ 29%|██▊       | 2/7 [00:01<00:03,  1.27it/s][A[A
+
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A[A
+
+
+
+100%|██████████| 7/7 [00:07<00:00,  1.09s/it][A[A[A[A
+
+
+
+                                             [A[A[A[A
+ 14%|█▍        | 1/7 [00:00<00:05,  1.07it/s][A
+
+
+ 14%|█▍        | 1/7 [00:00<00:04,  1.24it/s][A[A[A
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A
+
+
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A[A[A
+
+
+
+
+
+
+100%|██████████| 7/7 [00:06<00:00,  1.01it/s][A[A[A[A[A[A[A
+
+
+
+
+ 14%|█▍        | 1/7 [00:00<00:05,  1.16it/s][A[A[A[A[A
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.19it/s][A[A 43%|████▎     | 3/7 [00:02<00:03,  1.10it/s]
+
+
+
+
+
+
+                                             [A[A[A[A[A[A[A
+ 29%|██▊       | 2/7 [00:01<00:03,  1.28it/s][A
+
+
+ 29%|██▊       | 2/7 [00:01<00:03,  1.59it/s][A[A[A
+
+
+
+ 14%|█▍        | 1/7 [00:00<00:04,  1.42it/s][A[A[A[A
+
+
+
+
+
+ 14%|█▍        | 1/7 [00:00<00:03,  1.82it/s][A[A[A[A[A[A
+
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:03,  1.40it/s][A[A[A[A[A
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.29it/s][A[A 57%|█████▋    | 4/7 [00:03<00:02,  1.16it/s]
+ 43%|████▎     | 3/7 [00:02<00:02,  1.34it/s][A
+
+
+ 43%|████▎     | 3/7 [00:02<00:02,  1.48it/s][A[A[A您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+
+
+
+
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A[A[A[A
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:03,  1.39it/s][A[A[A[A
+
+
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:03,  1.58it/s][A[A[A[A[A[A
+
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:02,  1.40it/s][A[A[A[A[A 71%|███████▏  | 5/7 [00:04<00:01,  1.23it/s]
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.36it/s][A
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.21it/s][A[A
+
+
+ 57%|█████▋    | 4/7 [00:02<00:02,  1.49it/s][A[A[A
+
+
+
+
+
+
+ 14%|█▍        | 1/7 [00:00<00:04,  1.47it/s][A[A[A[A[A[A[A
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:02,  1.49it/s][A[A[A[A
+
+
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:02,  1.41it/s][A[A[A[A[A[A
+
+
+
+
+ 57%|█████▋    | 4/7 [00:02<00:02,  1.40it/s][A[A[A[A[A
+2026-07-03 10:49:08 [WARNING] urllib3.connectionpool: Retrying (Retry(total=4, connect=None, read=None, redirect=None, status=None)) after connection broken by 'RemoteDisconnected('Remote end closed connection without response')': /api/qt/stock/kline/get?fields1=f1%2Cf2%2Cf3%2Cf4%2Cf5%2Cf6%2Cf7%2Cf8%2Cf9%2Cf10%2Cf11%2Cf12%2Cf13&fields2=f51%2Cf52%2Cf53%2Cf54%2Cf55%2Cf56%2Cf57%2Cf58%2Cf59%2Cf60%2Cf61&beg=19000101&end=20500101&rtntype=6&secid=0.000036&klt=101&fqt=1
+ 71%|███████▏  | 5/7 [00:03<00:01,  1.40it/s][A 86%|████████▌ | 6/7 [00:04<00:00,  1.29it/s]
+
+
+ 71%|███████▏  | 5/7 [00:03<00:01,  1.45it/s][A[A[A
+
+ 86%|████████▌ | 6/7 [00:04<00:00,  1.21it/s][A[A
+
+
+
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:03,  1.46it/s][A[A[A[A[A[A[A
+
+
+
+ 57%|█████▋    | 4/7 [00:02<00:02,  1.49it/s][A[A[A[A2026-07-03 10:49:08 [WARNING] urllib3.connectionpool: Retrying (Retry(total=3, connect=None, read=None, redirect=None, status=None)) after connection broken by 'RemoteDisconnected('Remote end closed connection without response')': /api/qt/stock/kline/get?fields1=f1%2Cf2%2Cf3%2Cf4%2Cf5%2Cf6%2Cf7%2Cf8%2Cf9%2Cf10%2Cf11%2Cf12%2Cf13&fields2=f51%2Cf52%2Cf53%2Cf54%2Cf55%2Cf56%2Cf57%2Cf58%2Cf59%2Cf60%2Cf61&beg=19000101&end=20500101&rtntype=6&secid=0.000036&klt=101&fqt=1
+
+
+
+
+
+
+ 57%|█████▋    | 4/7 [00:02<00:02,  1.47it/s][A[A[A[A[A[A
+
+
+
+
+ 71%|███████▏  | 5/7 [00:03<00:01,  1.48it/s][A[A[A[A[A100%|██████████| 7/7 [00:05<00:00,  1.34it/s]2026-07-03 10:49:08 [WARNING] urllib3.connectionpool: Retrying (Retry(total=2, connect=None, read=None, redirect=None, status=None)) after connection broken by 'RemoteDisconnected('Remote end closed connection without response')': /api/qt/stock/kline/get?fields1=f1%2Cf2%2Cf3%2Cf4%2Cf5%2Cf6%2Cf7%2Cf8%2Cf9%2Cf10%2Cf11%2Cf12%2Cf13&fields2=f51%2Cf52%2Cf53%2Cf54%2Cf55%2Cf56%2Cf57%2Cf58%2Cf59%2Cf60%2Cf61&beg=19000101&end=20500101&rtntype=6&secid=0.000036&klt=101&fqt=1
+                                             
+
+
+ 86%|████████▌ | 6/7 [00:04<00:00,  1.47it/s][A[A[A
+
+
+
+
+
+
+ 43%|████▎     | 3/7 [00:01<00:02,  1.62it/s][A[A[A[A[A[A[A
+ 86%|████████▌ | 6/7 [00:04<00:00,  1.32it/s][A2026-07-03 10:49:09 [WARNING] analysis_v2.data.router: tushare.get_stock_daily timed out (10.0s) and could not be cancelled — thread still running
+2026-07-03 10:49:09 [WARNING] urllib3.connectionpool: Retrying (Retry(total=1, connect=None, read=None, redirect=None, status=None)) after connection broken by 'RemoteDisconnected('Remote end closed connection without response')': /api/qt/stock/kline/get?fields1=f1%2Cf2%2Cf3%2Cf4%2Cf5%2Cf6%2Cf7%2Cf8%2Cf9%2Cf10%2Cf11%2Cf12%2Cf13&fields2=f51%2Cf52%2Cf53%2Cf54%2Cf55%2Cf56%2Cf57%2Cf58%2Cf59%2Cf60%2Cf61&beg=19000101&end=20500101&rtntype=6&secid=0.000036&klt=101&fqt=1
+
+
+
+
+2026-07-03 10:49:09 [WARNING] analysis_v2.data.router: tushare.get_stock_daily timed out (10.0s), attempt 1/0
+ 71%|███████▏  | 5/7 [00:03<00:01,  1.36it/s][A[A[A[A
+
+
+
+
+
+2026-07-03 10:49:09 [INFO ] analysis_v2.data.router: get_stock_daily: trying eastmoney...
+ 71%|███████▏  | 5/7 [00:03<00:01,  1.46it/s][A[A[A[A[A[A
+
+100%|██████████| 7/7 [00:05<00:00,  1.17it/s][A[A
+
+
+
+
+ 86%|████████▌ | 6/7 [00:04<00:00,  1.43it/s][A[A[A[A[A
+
+                                             [A[A
+
+
+100%|██████████| 7/7 [00:04<00:00,  1.58it/s][A[A[A
+
+
+                                             [A[A[A您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+  0%|          | 0/7 [00:00<?, ?it/s]
+100%|██████████| 7/7 [00:05<00:00,  1.32it/s][A
+                                             [A
+
+
+
+
+
+
+ 57%|█████▋    | 4/7 [00:02<00:02,  1.42it/s][A[A[A[A[A[A[A
+
+
+
+
+100%|██████████| 7/7 [00:04<00:00,  1.41it/s][A[A[A[A[A
+
+
+
+
+                                             [A[A[A[A[A
+
+
+
+ 86%|████████▌ | 6/7 [00:04<00:00,  1.32it/s][A[A[A[A
+
+
+
+
+
+ 86%|████████▌ | 6/7 [00:04<00:00,  1.39it/s][A[A[A[A[A[A您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+
+  0%|          | 0/7 [00:00<?, ?it/s][A
+
+### 智能增量更新
+
+```bash
+analysis-v2 data auto-update
+```
+
+### 结果
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A 14%|█▍        | 1/7 [00:00<00:05,  1.07it/s]
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A
+
+
+
+
+
+
+ 71%|███████▏  | 5/7 [00:03<00:01,  1.17it/s][A[A[A[A[A[A[A
+
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A[A
+
+
+
+100%|██████████| 7/7 [00:05<00:00,  1.27it/s][A[A[A[A
+
+
+
+                                             [A[A[A[A
+
+
+
+
+
+100%|██████████| 7/7 [00:05<00:00,  1.31it/s][A[A[A[A[A[A
+
+
+
+
+
+                                             [A[A[A[A[A[A2026-07-03 10:49:11 [ERROR] analysis_v2.data._error: get_stock_daily for 000045.SZ failed (unknown, ConnectionError): ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-07-03 10:49:11 [WARNING] analysis_v2.data.eastmoney_adapter: eastmoney daily API failed, falling back to Tencent for 000045.SZ
+
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A 29%|██▊       | 2/7 [00:01<00:04,  1.06it/s]
+
+
+ 14%|█▍        | 1/7 [00:00<00:04,  1.25it/s][A[A[A
+ 14%|█▍        | 1/7 [00:01<00:06,  1.15s/it][A
+
+
+
+
+
+
+ 86%|████████▌ | 6/7 [00:04<00:00,  1.15it/s][A[A[A[A[A[A[A
+
+
+
+
+ 14%|█▍        | 1/7 [00:00<00:05,  1.14it/s][A[A[A[A[A
+
+ 14%|█▍        | 1/7 [00:01<00:07,  1.20s/it][A[A 43%|████▎     | 3/7 [00:02<00:03,  1.19it/s]
+
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.21it/s][A[A[A
+
+
+
+ 14%|█▍        | 1/7 [00:00<00:05,  1.11it/s][A[A[A[A
+ 29%|██▊       | 2/7 [00:02<00:05,  1.01s/it][A
+
+
+
+
+
+
+100%|██████████| 7/7 [00:05<00:00,  1.17it/s][A[A[A[A[A[A[A
+
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.17it/s][A[A[A[A[A
+
+
+
+
+
+
+                                             [A[A[A[A[A[A[A
+
+ 29%|██▊       | 2/7 [00:02<00:04,  1.01it/s][A[A 57%|█████▋    | 4/7 [00:03<00:02,  1.27it/s]
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.33it/s][A[A[A
+ 43%|████▎     | 3/7 [00:02<00:03,  1.11it/s][A
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.16it/s][A[A
+
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.22it/s][A[A[A[A[A
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.13it/s][A[A[A[A2026-07-03 10:49:13 [ERROR] analysis_v2.data._error: get_stock_daily for 000049.SZ failed (unknown, ConnectionError): ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-07-03 10:49:13 [WARNING] analysis_v2.data.eastmoney_adapter: eastmoney daily API failed, falling back to Tencent for 000049.SZ
+
+
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.24it/s][A[A[A 71%|███████▏  | 5/7 [00:04<00:01,  1.12it/s]
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.21it/s][A[A
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.12it/s][A
+
+
+
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.21it/s][A[A[A[A[A
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.15it/s][A[A[A[A2026-07-03 10:49:14 [ERROR] analysis_v2.data._error: get_stock_daily for 000050.SZ failed (unknown, ConnectionError): ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-07-03 10:49:14 [WARNING] analysis_v2.data.eastmoney_adapter: eastmoney daily API failed, falling back to Tencent for 000050.SZ
+ 86%|████████▌ | 6/7 [00:04<00:00,  1.37it/s]
+
+
+
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.20it/s][A[A[A[A[A
+
+
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.15it/s][A[A[A[A
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.15it/s][A[A
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.12it/s][A2026-07-03 10:49:15 [INFO ] analysis_v2.cli: CMD: /Users/fengzhi/.pyenv/versions/3.12.0/bin/analysis-v2 data auto-update
+2026-07-03 10:49:15 [INFO ] analysis_v2.cli: run_id=data_auto-update_20260703_104915_2a4e5b domain=data command=auto-update log_dir=/Users/fengzhi/Downloads/git2/analysis_v2/logs/data/data_auto-update_20260703_104915_2a4e5b
+
+
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.11it/s][A[A[A100%|██████████| 7/7 [00:05<00:00,  1.42it/s]                                             
+
+
+
+
+ 86%|████████▌ | 6/7 [00:04<00:00,  1.34it/s][A[A[A[A[A2026-07-03 10:49:15 [INFO ] analysis_v2.data_download.fetcher: Loaded 5782 symbols
+
+
+ 86%|████████▌ | 6/7 [00:05<00:00,  1.24it/s][A[A
+ 86%|████████▌ | 6/7 [00:05<00:00,  1.21it/s][A
+
+
+
+ 71%|███████▏  | 5/7 [00:04<00:01,  1.22it/s][A[A[A[A
+
+
+ 86%|████████▌ | 6/7 [00:04<00:00,  1.20it/s][A[A[A2026-07-03 10:49:15 [INFO ] analysis_v2.data_download.fetcher:   ah_premium: latest=2026-05-08, 55 missing dates: 2026-05-09 .. 2026-07-02
+2026-07-03 10:49:15 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-05-09, end=2026-05-09, tables=['ah_premium'] ===
+2026-07-03 10:49:15 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:15 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:15 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:15 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-05-10, end=2026-05-10, tables=['ah_premium'] ===
+2026-07-03 10:49:15 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:15 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:15 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:15 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-05-11, end=2026-05-11, tables=['ah_premium'] ===
+2026-07-03 10:49:15 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:15 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:15 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:15 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-05-12, end=2026-05-12, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-05-13, end=2026-05-13, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-05-14, end=2026-05-14, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-05-15, end=2026-05-15, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-05-16, end=2026-05-16, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-05-17, end=2026-05-17, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-05-18, end=2026-05-18, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-05-19, end=2026-05-19, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-05-20, end=2026-05-20, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-05-21, end=2026-05-21, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-05-22, end=2026-05-22, tables=['ah_premium'] ===
+
+
+
+
+
+100%|██████████| 7/7 [00:05<00:00,  1.41it/s][A[A[A[A[A
+
+
+
+
+                                             [A[A[A[A[A2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-05-23, end=2026-05-23, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-05-24, end=2026-05-24, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-05-25, end=2026-05-25, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-05-26, end=2026-05-26, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-05-27, end=2026-05-27, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-05-28, end=2026-05-28, tables=['ah_premium'] ===
+
+
+100%|██████████| 7/7 [00:05<00:00,  1.32it/s][A[A
+
+                                             [A[A2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-05-29, end=2026-05-29, tables=['ah_premium'] ===
+
+
+
+100%|██████████| 7/7 [00:05<00:00,  1.30it/s][A[A[A
+
+
+                                             [A[A[A2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-05-30, end=2026-05-30, tables=['ah_premium'] ===
+
+100%|██████████| 7/7 [00:05<00:00,  1.29it/s][A
+                                             [A2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-05-31, end=2026-05-31, tables=['ah_premium'] ===
+
+
+
+
+ 86%|████████▌ | 6/7 [00:04<00:00,  1.29it/s][A[A[A[A2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-01, end=2026-06-01, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-02, end=2026-06-02, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-03, end=2026-06-03, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-04, end=2026-06-04, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-05, end=2026-06-05, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-06, end=2026-06-06, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-07, end=2026-06-07, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-08, end=2026-06-08, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-09, end=2026-06-09, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-10, end=2026-06-10, tables=['ah_premium'] ===
+
+
+
+
+100%|██████████| 7/7 [00:05<00:00,  1.63it/s][A[A[A[A
+
+
+
+                                             [A[A[A[A2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-11, end=2026-06-11, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-12, end=2026-06-12, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-13, end=2026-06-13, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-14, end=2026-06-14, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-15, end=2026-06-15, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-16, end=2026-06-16, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-17, end=2026-06-17, tables=['ah_premium'] ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:16 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-18, end=2026-06-18, tables=['ah_premium'] ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-19, end=2026-06-19, tables=['ah_premium'] ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-20, end=2026-06-20, tables=['ah_premium'] ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-21, end=2026-06-21, tables=['ah_premium'] ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-22, end=2026-06-22, tables=['ah_premium'] ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-23, end=2026-06-23, tables=['ah_premium'] ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-24, end=2026-06-24, tables=['ah_premium'] ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-25, end=2026-06-25, tables=['ah_premium'] ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-26, end=2026-06-26, tables=['ah_premium'] ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-27, end=2026-06-27, tables=['ah_premium'] ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-28, end=2026-06-28, tables=['ah_premium'] ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-29, end=2026-06-29, tables=['ah_premium'] ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-30, end=2026-06-30, tables=['ah_premium'] ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-07-01, end=2026-07-01, tables=['ah_premium'] ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-07-02, end=2026-07-02, tables=['ah_premium'] ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.core.store.manager: Upsert 189 rows to table=ah_premium partition=2026-05-08
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: [1/1] ah_premium done
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === All done ===
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher:   analyst_report: latest=2026-06-05, 27 missing dates: 2026-06-06 .. 2026-07-02
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher: === Fetch mode: start=2026-06-06, end=2026-06-06, tables=['analyst_report'] ===
+2026-07-03 10:49:17 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:17 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+2026-07-03 10:49:17 [WARNING] analysis_v2.data.router: akshare.get_analyst_report returned empty result
+2026-07-03 10:49:17 [INFO ] analysis_v2.data.router: get_analyst_report: trying tushare...
+2026-07-03 10:49:17 [WARNING] analysis_v2.data.tushare_adapter: get_analyst_report (tushare): 抱歉，您没有接口(research_report)访问权限，权限的具体详情访问：https://tushare.pro/document/1?doc_id=108。
+2026-07-03 10:49:17 [WARNING] analysis_v2.data.router: tushare.get_analyst_report returned empty result
+2026-07-03 10:49:17 [INFO ] analysis_v2.data.router: get_analyst_report: all sources exhausted (0.2s), returning empty
+2026-07-03 10:49:17 [INFO ] analysis_v2.data_download.fetcher:   analyst_report: concurrent fetch 5782 symbols (workers=4, batch=100)
+2026-07-03 10:49:18 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:18 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+  0%|          | 0/3 [00:00<?, ?it/s]2026-07-03 10:49:18 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:18 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+ 33%|███▎      | 1/3 [00:00<00:00,  6.17it/s]
+0it [00:00, ?it/s][A
+                  [A2026-07-03 10:49:18 [ERROR] analysis_v2.data._error: get_analyst_report for 000004.SZ failed (unknown, KeyError): 'infoCode'
+2026-07-03 10:49:18 [WARNING] analysis_v2.data.router: akshare.get_analyst_report returned empty result
+2026-07-03 10:49:18 [INFO ] analysis_v2.data.router: get_analyst_report: trying tushare...
+2026-07-03 10:49:18 [WARNING] analysis_v2.data.tushare_adapter: get_analyst_report (tushare): 抱歉，您没有接口(research_report)访问权限，权限的具体详情访问：https://tushare.pro/document/1?doc_id=108。
+2026-07-03 10:49:18 [WARNING] analysis_v2.data.router: tushare.get_analyst_report returned empty result
+2026-07-03 10:49:18 [INFO ] analysis_v2.data.router: get_analyst_report: all sources exhausted (0.3s), returning empty
+ 67%|██████▋   | 2/3 [00:00<00:00,  6.21it/s]2026-07-03 10:49:18 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:18 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+100%|██████████| 3/3 [00:00<00:00,  7.00it/s]                                             2026-07-03 10:49:18 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.8s)
+0it [00:00, ?it/s]                  2026-07-03 10:49:18 [ERROR] analysis_v2.data._error: get_analyst_report for 000005.SZ failed (unknown, KeyError): 'infoCode'
+2026-07-03 10:49:18 [WARNING] analysis_v2.data.router: akshare.get_analyst_report returned empty result
+2026-07-03 10:49:18 [INFO ] analysis_v2.data.router: get_analyst_report: trying tushare...
+2026-07-03 10:49:18 [WARNING] analysis_v2.data.tushare_adapter: get_analyst_report (tushare): 抱歉，您没有接口(research_report)访问权限，权限的具体详情访问：https://tushare.pro/document/1?doc_id=108。
+2026-07-03 10:49:18 [WARNING] analysis_v2.data.router: tushare.get_analyst_report returned empty result
+2026-07-03 10:49:18 [INFO ] analysis_v2.data.router: get_analyst_report: all sources exhausted (0.3s), returning empty
+2026-07-03 10:49:18 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:19 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+100%|██████████| 1/1 [00:00<00:00,  8.27it/s]                                             2026-07-03 10:49:19 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+0it [00:00, ?it/s]                  2026-07-03 10:49:19 [ERROR] analysis_v2.data._error: get_analyst_report for 000007.SZ failed (unknown, KeyError): 'infoCode'
+2026-07-03 10:49:19 [WARNING] analysis_v2.data.router: akshare.get_analyst_report returned empty result
+2026-07-03 10:49:19 [INFO ] analysis_v2.data.router: get_analyst_report: all sources exhausted (0.2s), returning empty
+2026-07-03 10:49:19 [WARNING] analysis_v2.data.router: eastmoney.get_stock_daily timed out (10.0s) and could not be cancelled — thread still running
+2026-07-03 10:49:19 [WARNING] analysis_v2.data.router: eastmoney.get_stock_daily timed out (10.0s), attempt 1/0
+2026-07-03 10:49:19 [INFO ] analysis_v2.data.router: get_stock_daily: trying tickflow...
+2026-07-03 10:49:19 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:19 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+2026-07-03 10:49:19 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:19 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+  0%|          | 0/1 [00:00<?, ?it/s]
+0it [00:00, ?it/s][A
+                  [A2026-07-03 10:49:19 [ERROR] analysis_v2.data._error: get_analyst_report for 000009.SZ failed (unknown, KeyError): 'infoCode'
+2026-07-03 10:49:19 [WARNING] analysis_v2.data.router: akshare.get_analyst_report returned empty result
+2026-07-03 10:49:19 [INFO ] analysis_v2.data.router: get_analyst_report: all sources exhausted (0.3s), returning empty
+100%|██████████| 1/1 [00:00<00:00,  6.87it/s]                                             2026-07-03 10:49:19 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.6s)
+2026-07-03 10:49:19 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:19 [ERROR] analysis_v2.data._error: get_stock_daily for 000068.SZ failed (unknown, ConnectionError): ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-07-03 10:49:19 [WARNING] analysis_v2.data.eastmoney_adapter: eastmoney daily API failed, falling back to Tencent for 000068.SZ
+2026-07-03 10:49:19 [INFO ] httpx: HTTP Request: GET https://api.tickflow.org/v1/klines/batch?period=1d&start_time=1577836800000&end_time=1783036800000&adjust=forward&symbols=000042.SZ%2C000045.SZ%2C000048.SZ%2C000049.SZ%2C000050.SZ%2C000055.SZ%2C000056.SZ%2C000058.SZ%2C000059.SZ%2C000060.SZ%2C000061.SZ%2C000062.SZ%2C000063.SZ%2C000065.SZ%2C000066.SZ%2C000068.SZ%2C000069.SZ%2C000070.SZ%2C000078.SZ%2C000088.SZ%2C000089.SZ%2C000090.SZ%2C000096.SZ%2C000099.SZ%2C000100.SZ%2C000151.SZ%2C000153.SZ%2C000155.SZ%2C000156.SZ%2C000157.SZ "HTTP/1.1 403 Forbidden"
+2026-07-03 10:49:19 [ERROR] analysis_v2.data.router: tickflow.get_stock_daily failed (fatal): 无日/周/月K线查询批量查询权限
+2026-07-03 10:49:19 [INFO ] analysis_v2.data.router: get_stock_daily: trying efinance...
+0it [00:00, ?it/s]                  2026-07-03 10:49:19 [ERROR] analysis_v2.data._error: get_analyst_report for 000010.SZ failed (unknown, KeyError): 'infoCode'
+2026-07-03 10:49:19 [WARNING] analysis_v2.data.router: akshare.get_analyst_report returned empty result
+2026-07-03 10:49:19 [INFO ] analysis_v2.data.router: get_analyst_report: all sources exhausted (0.3s), returning empty
+2026-07-03 10:49:19 [WARNING] urllib3.connectionpool: Retrying (Retry(total=4, connect=None, read=None, redirect=None, status=None)) after connection broken by 'RemoteDisconnected('Remote end closed connection without response')': /api/qt/stock/kline/get?fields1=f1%2Cf2%2Cf3%2Cf4%2Cf5%2Cf6%2Cf7%2Cf8%2Cf9%2Cf10%2Cf11%2Cf12%2Cf13&fields2=f51%2Cf52%2Cf53%2Cf54%2Cf55%2Cf56%2Cf57%2Cf58%2Cf59%2Cf60%2Cf61&beg=19000101&end=20500101&rtntype=6&secid=0.000042&klt=101&fqt=1
+2026-07-03 10:49:20 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:20 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+0it [00:00, ?it/s]                  2026-07-03 10:49:20 [ERROR] analysis_v2.data._error: get_analyst_report for 000011.SZ failed (unknown, KeyError): 'infoCode'
+2026-07-03 10:49:20 [WARNING] analysis_v2.data.router: akshare.get_analyst_report returned empty result
+2026-07-03 10:49:20 [INFO ] analysis_v2.data.router: get_analyst_report: all sources exhausted (0.2s), returning empty
+2026-07-03 10:49:20 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:20 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:20 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:20 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+100%|██████████| 1/1 [00:00<00:00,  7.73it/s]                                             2026-07-03 10:49:20 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+0it [00:00, ?it/s]                  2026-07-03 10:49:20 [ERROR] analysis_v2.data._error: get_analyst_report for 000014.SZ failed (unknown, KeyError): 'infoCode'
+2026-07-03 10:49:20 [WARNING] analysis_v2.data.router: akshare.get_analyst_report returned empty result
+2026-07-03 10:49:20 [INFO ] analysis_v2.data.router: get_analyst_report: all sources exhausted (0.2s), returning empty
+2026-07-03 10:49:20 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:21 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+100%|██████████| 1/1 [00:00<00:00,  6.96it/s]                                             2026-07-03 10:49:21 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+0it [00:00, ?it/s]                  2026-07-03 10:49:21 [ERROR] analysis_v2.data._error: get_analyst_report for 000017.SZ failed (unknown, KeyError): 'infoCode'
+2026-07-03 10:49:21 [WARNING] analysis_v2.data.router: akshare.get_analyst_report returned empty result
+2026-07-03 10:49:21 [INFO ] analysis_v2.data.router: get_analyst_report: all sources exhausted (0.2s), returning empty
+2026-07-03 10:49:21 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:21 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+0it [00:00, ?it/s]                  2026-07-03 10:49:21 [ERROR] analysis_v2.data._error: get_analyst_report for 000019.SZ failed (unknown, KeyError): 'infoCode'
+2026-07-03 10:49:21 [WARNING] analysis_v2.data.router: akshare.get_analyst_report returned empty result
+2026-07-03 10:49:21 [INFO ] analysis_v2.data.router: get_analyst_report: all sources exhausted (0.2s), returning empty
+/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+2026-07-03 10:49:21 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:21 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+0it [00:00, ?it/s]                  2026-07-03 10:49:21 [ERROR] analysis_v2.data._error: get_analyst_report for 000020.SZ failed (unknown, KeyError): 'infoCode'
+2026-07-03 10:49:21 [WARNING] analysis_v2.data.router: akshare.get_analyst_report returned empty result
+2026-07-03 10:49:21 [INFO ] analysis_v2.data.router: get_analyst_report: all sources exhausted (0.3s), returning empty
+2026-07-03 10:49:21 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:21 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:22 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:22 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+100%|██████████| 1/1 [00:00<00:00,  7.86it/s]                                             2026-07-03 10:49:22 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+0it [00:00, ?it/s]                  2026-07-03 10:49:22 [ERROR] analysis_v2.data._error: get_analyst_report for 000025.SZ failed (unknown, KeyError): 'infoCode'
+2026-07-03 10:49:22 [WARNING] analysis_v2.data.router: akshare.get_analyst_report returned empty result
+2026-07-03 10:49:22 [INFO ] analysis_v2.data.router: get_analyst_report: all sources exhausted (0.3s), returning empty
+2026-07-03 10:49:22 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:22 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+100%|██████████| 1/1 [00:00<00:00,  6.76it/s]                                             2026-07-03 10:49:22 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+2026-07-03 10:49:22 [ERROR] analysis_v2.data._error: get_stock_daily for 000096.SZ failed (unknown, ConnectionError): ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-07-03 10:49:22 [WARNING] analysis_v2.data.eastmoney_adapter: eastmoney daily API failed, falling back to Tencent for 000096.SZ
+  0%|          | 0/1 [00:00<?, ?it/s]/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+100%|██████████| 1/1 [00:00<00:00,  7.77it/s]                                             2026-07-03 10:49:22 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+2026-07-03 10:49:22 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:22 [ERROR] analysis_v2.data._error: get_stock_daily for 000099.SZ failed (unknown, ConnectionError): ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-07-03 10:49:22 [WARNING] analysis_v2.data.eastmoney_adapter: eastmoney daily API failed, falling back to Tencent for 000099.SZ
+  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:23 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+100%|██████████| 1/1 [00:00<00:00,  7.66it/s]                                             2026-07-03 10:49:23 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+0it [00:00, ?it/s]                  2026-07-03 10:49:23 [ERROR] analysis_v2.data._error: get_analyst_report for 000029.SZ failed (unknown, KeyError): 'infoCode'
+2026-07-03 10:49:23 [WARNING] analysis_v2.data.router: akshare.get_analyst_report returned empty result
+2026-07-03 10:49:23 [INFO ] analysis_v2.data.router: get_analyst_report: all sources exhausted (0.3s), returning empty
+2026-07-03 10:49:23 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:23 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+2026-07-03 10:49:23 [ERROR] analysis_v2.data._error: get_stock_daily for 000100.SZ failed (unknown, ConnectionError): ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))
+2026-07-03 10:49:23 [WARNING] analysis_v2.data.eastmoney_adapter: eastmoney daily API failed, falling back to Tencent for 000100.SZ
+  0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:00<00:00,  5.26it/s]                                             2026-07-03 10:49:23 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+2026-07-03 10:49:23 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:23 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+100%|██████████| 1/1 [00:00<00:00,  8.39it/s]                                             2026-07-03 10:49:23 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.5s)
+  0%|          | 0/1 [00:00<?, ?it/s]/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+2026-07-03 10:49:24 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+100%|██████████| 1/1 [00:00<00:00,  7.22it/s]                                             2026-07-03 10:49:24 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:24 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+100%|██████████| 1/1 [00:00<00:00,  5.83it/s]                                             2026-07-03 10:49:24 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.5s)
+  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:24 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+100%|██████████| 1/1 [00:00<00:00,  6.63it/s]                                             2026-07-03 10:49:24 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.5s)
+  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:24 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+100%|██████████| 1/1 [00:00<00:00,  7.36it/s]                                             2026-07-03 10:49:24 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+0it [00:00, ?it/s]                  2026-07-03 10:49:24 [ERROR] analysis_v2.data._error: get_analyst_report for 000037.SZ failed (unknown, KeyError): 'infoCode'
+2026-07-03 10:49:24 [WARNING] analysis_v2.data.router: akshare.get_analyst_report returned empty result
+2026-07-03 10:49:24 [INFO ] analysis_v2.data.router: get_analyst_report: all sources exhausted (0.3s), returning empty
+2026-07-03 10:49:25 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:25 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:25 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:25 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+100%|██████████| 1/1 [00:00<00:00,  6.11it/s]                                             2026-07-03 10:49:25 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.5s)
+0it [00:00, ?it/s]                  2026-07-03 10:49:25 [ERROR] analysis_v2.data._error: get_analyst_report for 000042.SZ failed (unknown, KeyError): 'infoCode'
+2026-07-03 10:49:25 [WARNING] analysis_v2.data.router: akshare.get_analyst_report returned empty result
+2026-07-03 10:49:25 [INFO ] analysis_v2.data.router: get_analyst_report: all sources exhausted (0.2s), returning empty
+2026-07-03 10:49:25 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:25 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+100%|██████████| 1/1 [00:00<00:00,  7.13it/s]                                             /Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+2026-07-03 10:49:25 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:26 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+100%|██████████| 1/1 [00:00<00:00,  7.45it/s]                                             2026-07-03 10:49:26 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:26 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+100%|██████████| 1/1 [00:00<00:00,  7.26it/s]                                             2026-07-03 10:49:26 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:26 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+100%|██████████| 1/1 [00:00<00:00,  7.05it/s]                                             2026-07-03 10:49:26 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+0it [00:00, ?it/s]                  2026-07-03 10:49:26 [ERROR] analysis_v2.data._error: get_analyst_report for 000055.SZ failed (unknown, KeyError): 'infoCode'
+2026-07-03 10:49:26 [WARNING] analysis_v2.data.router: akshare.get_analyst_report returned empty result
+2026-07-03 10:49:26 [INFO ] analysis_v2.data.router: get_analyst_report: all sources exhausted (0.3s), returning empty
+2026-07-03 10:49:26 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:26 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+0it [00:00, ?it/s]                  2026-07-03 10:49:26 [ERROR] analysis_v2.data._error: get_analyst_report for 000056.SZ failed (unknown, KeyError): 'infoCode'
+2026-07-03 10:49:26 [WARNING] analysis_v2.data.router: akshare.get_analyst_report returned empty result
+2026-07-03 10:49:26 [INFO ] analysis_v2.data.router: get_analyst_report: all sources exhausted (0.2s), returning empty
+2026-07-03 10:49:27 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:27 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+0it [00:00, ?it/s]                  2026-07-03 10:49:27 [ERROR] analysis_v2.data._error: get_analyst_report for 000058.SZ failed (unknown, KeyError): 'infoCode'
+2026-07-03 10:49:27 [WARNING] analysis_v2.data.router: akshare.get_analyst_report returned empty result
+2026-07-03 10:49:27 [INFO ] analysis_v2.data.router: get_analyst_report: all sources exhausted (0.2s), returning empty
+2026-07-03 10:49:27 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:27 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:27 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:27 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+100%|██████████| 1/1 [00:00<00:00,  6.81it/s]                                             2026-07-03 10:49:27 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+  0%|          | 0/1 [00:00<?, ?it/s]/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+2026-07-03 10:49:27 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+100%|██████████| 1/1 [00:00<00:00,  7.52it/s]                                             2026-07-03 10:49:27 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+0it [00:00, ?it/s]                  2026-07-03 10:49:28 [ERROR] analysis_v2.data._error: get_analyst_report for 000061.SZ failed (unknown, KeyError): 'infoCode'
+2026-07-03 10:49:28 [WARNING] analysis_v2.data.router: akshare.get_analyst_report returned empty result
+2026-07-03 10:49:28 [INFO ] analysis_v2.data.router: get_analyst_report: all sources exhausted (0.2s), returning empty
+2026-07-03 10:49:28 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:28 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+  0%|          | 0/1 [00:00<?, ?it/s]100%|██████████| 1/1 [00:00<00:00,  8.13it/s]                                             2026-07-03 10:49:28 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+2026-07-03 10:49:28 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+  0%|          | 0/3 [00:00<?, ?it/s]2026-07-03 10:49:28 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+
+  0%|          | 0/1 [00:00<?, ?it/s][A 33%|███▎      | 1/3 [00:00<00:00,  5.28it/s]
+100%|██████████| 1/1 [00:00<00:00,  6.97it/s][A
+                                             [A2026-07-03 10:49:28 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+ 67%|██████▋   | 2/3 [00:00<00:00,  5.24it/s]/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+100%|██████████| 3/3 [00:00<00:00,  5.80it/s]                                             2026-07-03 10:49:29 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.8s)
+2026-07-03 10:49:29 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+0it [00:00, ?it/s]                  2026-07-03 10:49:29 [ERROR] analysis_v2.data._error: get_analyst_report for 000068.SZ failed (unknown, KeyError): 'infoCode'
+2026-07-03 10:49:29 [WARNING] analysis_v2.data.router: akshare.get_analyst_report returned empty result
+2026-07-03 10:49:29 [INFO ] analysis_v2.data.router: get_analyst_report: all sources exhausted (0.2s), returning empty
+2026-07-03 10:49:29 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:29 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:29 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:29 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+100%|██████████| 1/1 [00:00<00:00,  7.05it/s]                                             2026-07-03 10:49:29 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+/Users/fengzhi/.pyenv/versions/3.12.0/lib/python3.12/site-packages/tushare/pro/data_pro.py:130: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  data['adj_factor'] = data['adj_factor'].fillna(method='bfill')
+  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:29 [WARNING] analysis_v2.data.router: efinance.get_stock_daily timed out (10.0s) and could not be cancelled — thread still running
+2026-07-03 10:49:29 [WARNING] analysis_v2.data.router: efinance.get_stock_daily timed out (10.0s), attempt 1/0
+2026-07-03 10:49:29 [INFO ] analysis_v2.data.router: get_stock_daily: all sources exhausted (43.7s), returning empty
+2026-07-03 10:49:29 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+100%|██████████| 1/1 [00:00<00:00,  7.95it/s]                                             2026-07-03 10:49:29 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:30 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+100%|██████████| 1/1 [00:00<00:00,  7.48it/s]                                             2026-07-03 10:49:30 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:30 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+
+  0%|          | 0/1 [00:00<?, ?it/s][A100%|██████████| 1/1 [00:00<00:00,  3.08it/s]                                             2026-07-03 10:49:30 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.6s)
+
+100%|██████████| 1/1 [00:00<00:00,  6.96it/s][A
+                                             [A2026-07-03 10:49:30 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:30 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:30 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+100%|██████████| 1/1 [00:00<00:00,  8.44it/s]                                             2026-07-03 10:49:31 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+0it [00:00, ?it/s]                  2026-07-03 10:49:31 [ERROR] analysis_v2.data._error: get_analyst_report for 000096.SZ failed (unknown, KeyError): 'infoCode'
+2026-07-03 10:49:31 [WARNING] analysis_v2.data.router: akshare.get_analyst_report returned empty result
+2026-07-03 10:49:31 [INFO ] analysis_v2.data.router: get_analyst_report: all sources exhausted (0.3s), returning empty
+2026-07-03 10:49:31 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:31 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:31 [WARNING] analysis_v2.data.router: storage.get_stock_daily returned empty result
+2026-07-03 10:49:31 [INFO ] analysis_v2.data.router: get_stock_daily: trying akshare...
+2026-07-03 10:49:31 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:31 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+100%|██████████| 1/1 [00:00<00:00,  6.12it/s]                                             2026-07-03 10:49:31 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:31 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+您的token不对，请确认。
+  0%|          | 0/7 [00:00<?, ?it/s]
+0it [00:00, ?it/s][A
+                  [A2026-07-03 10:49:31 [ERROR] analysis_v2.data._error: get_analyst_report for 000151.SZ failed (unknown, KeyError): 'infoCode'
+2026-07-03 10:49:31 [WARNING] analysis_v2.data.router: akshare.get_analyst_report returned empty result
+2026-07-03 10:49:31 [INFO ] analysis_v2.data.router: get_analyst_report: all sources exhausted (0.3s), returning empty
+100%|██████████| 1/1 [00:00<00:00,  5.54it/s]                                             2026-07-03 10:49:31 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.5s)
+2026-07-03 10:49:31 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+
+  0%|          | 0/7 [00:00<?, ?it/s][A
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A0it [00:00, ?it/s]                  2026-07-03 10:49:32 [ERROR] analysis_v2.data._error: get_analyst_report for 000153.SZ failed (unknown, KeyError): 'infoCode'
+2026-07-03 10:49:32 [WARNING] analysis_v2.data.router: akshare.get_analyst_report returned empty result
+2026-07-03 10:49:32 [INFO ] analysis_v2.data.router: get_analyst_report: all sources exhausted (0.3s), returning empty
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A2026-07-03 10:49:32 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:32 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+
+
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A[A  0%|          | 0/1 [00:00<?, ?it/s]
+
+
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A[A[A
+
+
+
+
+
+
+  0%|          | 0/7 [00:00<?, ?it/s][A[A[A[A[A[A[A2026-07-03 10:49:32 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:32 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+100%|██████████| 1/1 [00:00<00:00,  7.70it/s]                                             2026-07-03 10:49:32 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+ 14%|█▍        | 1/7 [00:00<00:04,  1.39it/s]  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:32 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+
+
+ 14%|█▍        | 1/7 [00:00<00:04,  1.44it/s][A[A100%|██████████| 1/1 [00:00<00:00,  7.80it/s]                                             2026-07-03 10:49:32 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.5s)
+  0%|          | 0/3 [00:00<?, ?it/s]2026-07-03 10:49:32 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+
+ 14%|█▍        | 1/7 [00:00<00:05,  1.01it/s][A
+
+
+
+
+
+ 14%|█▍        | 1/7 [00:00<00:04,  1.45it/s][A[A[A[A[A[A
+
+
+ 33%|███▎      | 1/3 [00:00<00:00,  5.05it/s] 14%|█▍        | 1/7 [00:00<00:05,  1.07it/s][A[A[A
+  0%|          | 0/1 [00:00<?, ?it/s][A
+
+
+
+
+
+
+ 14%|█▍        | 1/7 [00:00<00:04,  1.30it/s][A[A[A[A[A[A[A
+
+
+
+
+ 14%|█▍        | 1/7 [00:00<00:05,  1.15it/s][A[A[A[A[A
+
+
+
+ 14%|█▍        | 1/7 [00:01<00:06,  1.03s/it][A[A[A[A2026-07-03 10:49:33 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+ 67%|██████▋   | 2/3 [00:00<00:00,  5.67it/s]
+100%|██████████| 1/1 [00:00<00:00,  6.65it/s][A
+                                             [A2026-07-03 10:49:33 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+
+0it [00:00, ?it/s][A
+                  [A2026-07-03 10:49:33 [ERROR] analysis_v2.data._error: get_analyst_report for 000159.SZ failed (unknown, KeyError): 'infoCode'
+2026-07-03 10:49:33 [WARNING] analysis_v2.data.router: akshare.get_analyst_report returned empty result
+2026-07-03 10:49:33 [INFO ] analysis_v2.data.router: get_analyst_report: all sources exhausted (0.3s), returning empty
+100%|██████████| 3/3 [00:00<00:00,  6.51it/s]                                             2026-07-03 10:49:33 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.8s)
+ 29%|██▊       | 2/7 [00:01<00:04,  1.17it/s]2026-07-03 10:49:33 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:33 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+  0%|          | 0/1 [00:00<?, ?it/s]
+
+
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:03,  1.57it/s][A[A[A[A[A[A2026-07-03 10:49:33 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+2026-07-03 10:49:33 [INFO ] analysis_v2.data.router: get_analyst_report: trying akshare...
+100%|██████████| 1/1 [00:00<00:00,  7.48it/s]                                             2026-07-03 10:49:33 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.10it/s][A  0%|          | 0/1 [00:00<?, ?it/s]
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.07it/s][A[A
+
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.15it/s][A[A[A2026-07-03 10:49:34 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+100%|██████████| 1/1 [00:00<00:00,  6.70it/s]                                             2026-07-03 10:49:34 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.06it/s][A[A[A[A
+
+
+
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.16it/s][A[A[A[A[A[A[A
+
+
+
+
+ 29%|██▊       | 2/7 [00:01<00:04,  1.13it/s][A[A[A[A[A 43%|████▎     | 3/7 [00:02<00:03,  1.28it/s]  0%|          | 0/3 [00:00<?, ?it/s]2026-07-03 10:49:34 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+
+ 43%|████▎     | 3/7 [00:02<00:02,  1.39it/s][A 33%|███▎      | 1/3 [00:00<00:00,  5.26it/s]
+  0%|          | 0/2 [00:00<?, ?it/s][A 67%|██████▋   | 2/3 [00:00<00:00,  5.61it/s]
+ 50%|█████     | 1/2 [00:00<00:00,  5.34it/s][A
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.21it/s][A[A2026-07-03 10:49:34 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+
+
+
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.24it/s][A[A[A[A[A[A100%|██████████| 3/3 [00:00<00:00,  6.06it/s]                                             2026-07-03 10:49:34 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.8s)
+
+100%|██████████| 2/2 [00:00<00:00,  5.86it/s][A
+                                             [A2026-07-03 10:49:34 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.6s)
+2026-07-03 10:49:34 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+  0%|          | 0/1 [00:00<?, ?it/s]
+  0%|          | 0/1 [00:00<?, ?it/s][A
+
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.13it/s][A[A[A[A[A
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:03,  1.09it/s][A[A[A[A2026-07-03 10:49:35 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+100%|██████████| 1/1 [00:00<00:00,  6.25it/s]                                             2026-07-03 10:49:35 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.7s)
+
+100%|██████████| 1/1 [00:00<00:00,  6.50it/s][A
+                                             [A2026-07-03 10:49:35 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:04,  1.01s/it][A[A[A  0%|          | 0/1 [00:00<?, ?it/s]
+
+
+
+
+
+
+ 43%|████▎     | 3/7 [00:02<00:04,  1.01s/it][A[A[A[A[A[A[A 57%|█████▋    | 4/7 [00:03<00:02,  1.11it/s]2026-07-03 10:49:35 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+100%|██████████| 1/1 [00:00<00:00,  8.20it/s]                                             2026-07-03 10:49:35 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.4s)
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.20it/s][A
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.23it/s][A[A  0%|          | 0/1 [00:00<?, ?it/s]2026-07-03 10:49:35 [WARNING] analysis_v2.data.router: storage.get_analyst_report returned empty result
+
+
+
+
+
+
+ 57%|█████▋    | 4/7 [00:03<00:02,  1.18it/s][A[A[A[A[A[A100%|██████████| 1/1 [00:00<00:00,  6.64it/s]                                             2026-07-03 10:49:35 [INFO ] analysis_v2.data.router: get_analyst_report: akshare hit (0.5s)
+  0%|          | 0/1 [00:00<?, ?it/s]
+
+**`data auto-update`** 结果：智能增量同步开始，扫描缺失日期自动补数据。
+- `ah_premium`: 55 天缺失→已完成（189 行/天）
+- `analyst_report`: 5782 只股票并发下载中（akshare 逐个请求，网络限速）
+- 数据同步类命令建议留后台跑，和日常分析分离
+
+---
+
+## 最终结论
+
+### 稳定可用的核心链路
+
+```
+数据 → 因子 → 信号 → 回测/研究
+```
+
+| 链路 | 命令 | 状态 |
+|------|------|------|
+| 数据探索 | `pool` / `data meta` / `signal list` | ✅ 秒级 |
+| 因子 IC 分析 | `research mine-eval` / `dedup` | ✅ 秒级 |
+| 因子回测验证 | `mine-eval --backtest` | ✅ 10s |
+| 市场评估 | `market-assessment` / `market` / `market-state` | ✅ 秒级 ~ 30s |
+| 信号检测 | `signal detect` / `signal scan` | ✅ 首次慢，后续快 |
+| 数据同步 | `data auto-update` | ⚠️ 网络异步任务 |
+
+### 需要修复的已知问题
+
+1. **`composite/core.py` 的 z-score 面板路径** — glob 找不到 stock_daily parquet
+   - 根本原因：parquet 目录结构或命名与 glob 模式 `date=[2]*/data*.parquet` 不匹配
+   - 影响：`research weekly` Step 2（复合研究）无法完成
+   
+2. **`session_cache.py` 首次加载 3GB 内存** — 改成 lazy load 或跳过大表
+   - 影响：`signal detect` 首次调用慢 100s+，内存不足时 SIGSEGV

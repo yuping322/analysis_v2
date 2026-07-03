@@ -148,7 +148,7 @@ class TestCrossFamilyEndToEnd:
         assert not result.empty
         assert isinstance(result.index, pd.MultiIndex)
         assert "date" in result.index.names
-        assert "symbol" in result.index.names
+        assert "stock_id" in result.index.names
 
     def test_cross_family_accepts_multiindex_panel(self, ctx: Any) -> None:
         """CrossFamilyComponent 接受 MultiIndex 面板（不 flatten）。"""
@@ -232,28 +232,28 @@ class TestPrimitiveToSynthesisChain:
 
         ohlcv = _synthetic_ohlcv(n_dates=30, n_symbols=4)
         flat = _flat_v2(ohlcv)
-        result = sma(flat, col="close", window=5)
+        result = sma(flat["close"], flat["stock_id"], window=5)
         assert isinstance(result, pd.Series)
         assert len(result) == len(flat)
 
     def test_primitive_returns_series(self) -> None:
         """primitives.returns.compute_returns 返回正确形状。"""
-        from analysis_v2.ml.platform.primitives.returns import compute_returns
+        from analysis_v2.ml.platform.primitives.returns import pct_change
 
         ohlcv = _synthetic_ohlcv(n_dates=30, n_symbols=4)
         flat = _flat_v2(ohlcv)
-        result = compute_returns(flat, col="close")
+        result = pct_change(flat["close"], flat["stock_id"])
         assert isinstance(result, pd.Series)
 
     def test_primitive_percentile_series(self) -> None:
-        """primitives.percentile.cross_sectional_percentile 返回 [0,1] 值。"""
+        """primitives.percentile.cross_sectional_rank 返回 [0,1] 值。"""
         from analysis_v2.ml.platform.primitives.percentile import (
-            cross_sectional_percentile,
+            cross_sectional_rank,
         )
 
         ohlcv = _synthetic_ohlcv(n_dates=30, n_symbols=4)
         flat = _flat_v2(ohlcv)
-        result = cross_sectional_percentile(flat, col="close")
+        result = cross_sectional_rank(ohlcv["close"], pct=True)
         assert isinstance(result, pd.Series)
         valid = result.dropna()
         if len(valid) > 0:
@@ -262,11 +262,11 @@ class TestPrimitiveToSynthesisChain:
 
     def test_rolling_rank_standardizes(self) -> None:
         """primitives.rolling_stats.rolling_rank 输出标准化值。"""
-        from analysis_v2.ml.platform.primitives.rolling_stats import rolling_rank
+        from analysis_v2.ml.platform.primitives.percentile import rolling_rank
 
         ohlcv = _synthetic_ohlcv(n_dates=30, n_symbols=4)
         flat = _flat_v2(ohlcv)
-        result = rolling_rank(flat[["date", "stock_id", "close"]], col="close")
+        result = rolling_rank(flat["close"], flat["stock_id"], window=20)
         assert isinstance(result, pd.Series)
 
 
@@ -301,8 +301,9 @@ class TestBridgeFileIntegrity:
         return imports
 
     def _module_exists(self, module_name: str) -> bool:
-        """检查模块是否可 import。"""
-        if module_name.split(".")[0] in (
+        """检查模块是否可 import（避免触发 DuckDB 初始化）。"""
+        top_pkg = module_name.split(".")[0]
+        if top_pkg in (
             "os", "sys", "typing", "logging", "abc", "datetime",
             "pathlib", "json", "csv", "warnings", "copy", "math",
             "itertools", "functools", "collections", "re", "enum",
@@ -310,7 +311,7 @@ class TestBridgeFileIntegrity:
             "inspect", "textwrap", "operator",
         ):
             return True
-        if module_name.split(".")[0] in (
+        if top_pkg in (
             "numpy", "pandas", "scipy", "sklearn", "lightgbm",
             "xgboost", "matplotlib", "plotly", "seaborn",
             "duckdb", "pyarrow", "tqdm", "yaml", "tabulate",
@@ -320,6 +321,13 @@ class TestBridgeFileIntegrity:
             "networkx", "cvxopt", "cvxpy", "pydantic",
         ):
             return True
+        if module_name.startswith("analysis_v2."):
+            # Check file existence instead of importing (avoids DuckDB thread pool segfault)
+            path_candidates = [
+                module_name.replace(".", "/") + ".py",
+                module_name.replace(".", "/") + "/__init__.py",
+            ]
+            return any(pathlib.Path(p).exists() for p in path_candidates)
         try:
             importlib.import_module(module_name)
             return True
@@ -690,6 +698,16 @@ class TestBoundaryBehavior:
 
         panel_a = _synthetic_multiindex_panel(n_dates=10, n_symbols=3, seed=308)
         panel_b = _synthetic_multiindex_panel(n_dates=10, n_symbols=3, seed=309)
+
+        # Shift panel_b dates by 1 year so indices are truly non-overlapping
+        import pandas as pd
+        idx_b = pd.MultiIndex.from_product(
+            [pd.bdate_range("2023-01-01", periods=10),
+             panel_b.index.get_level_values("symbol").unique()],
+            names=["date", "symbol"]
+        )
+        panel_b.index = idx_b
+
 
         ctx = Context(run_id="test_no_common_idx")
         ctx = ctx.with_panel("factor_panel", panel_a)

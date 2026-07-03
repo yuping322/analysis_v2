@@ -1,8 +1,9 @@
-"""
-Internal — composite factor enumeration. Use UnifiedEvaluator from evaluation.unified instead.
+"""Composite factor enumeration utilities.
+
+Internal module — prefer UnifiedEvaluator from evaluation.unified instead.
 
 Input: pre-computed factor panels and IC evaluation results
-(not raw OHLCV — factor computation is done by analysis_v2.factors)
+(not raw OHLCV — factor computation is done by analysis_v2.factors).
 
 Provides:
 - compute_correlation: time-series average Spearman rank correlation
@@ -11,9 +12,6 @@ Provides:
 - run_enumeration: parallel composite factor enumeration
 - build_composite: weighted composite panel construction
 - load_panels: load factor panels from cache
-from analysis_v2.core import ic_core
-from analysis_v2.core.metrics import annualized_return, max_drawdown
-
 - run_composite_research: end-to-end composite factor research workflow
 """
 
@@ -29,6 +27,10 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+
+from analysis_v2.core import ic_core
+from analysis_v2.core.ic_core import cross_sectional_ic
+from analysis_v2.core.metrics import annualized_return, max_drawdown
 
 logger = logging.getLogger(__name__)
 

@@ -15,7 +15,7 @@ import pandas as pd
 from pathlib import Path
 
 from analysis_v2.evaluation.statistics.fast_batch_evaluator import load_raw_data, make_factors, _load_cached_factors
-from analysis_v2.evaluation.statistics.evaluate_defense_alpha_theme import (
+from analysis_v2.evaluation.reporting.evaluate_defense_alpha_theme import (
     add_defense_quality, add_vpin_factors, add_sentiment_composite,
     add_blocktrade_factors, add_dragontiger_factors, add_limitup_factors,
     add_liquidity_factors, add_macro_factors, add_sector_rotation_factors,
@@ -30,7 +30,7 @@ END = "2026-06-30"
 print("=" * 60)
 print("LOADING RAW DATA")
 print("=" * 60)
-c, o, h, l, v, a_amt, rets, pe, mc = load_raw_data(CACHE_DIR, START, END)
+c, o, h, l, v, a_amt, rets, concurrent_rets, pe, mc = load_raw_data(CACHE_DIR, START, END)
 for df in [c, o, h, l, v, a_amt, rets]:
     df.index = pd.to_datetime(df.index)
 if pe is not None:

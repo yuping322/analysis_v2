@@ -6,7 +6,9 @@ from .base import BaseStrategy
 from .profiles import FactorProfile, ProfileManager, profile_to_strategy
 from .registry import StrategyMetadata, StrategyRegistry
 from .strategy_a import (
+    STRATEGY_A_CLASSES,
     STRATEGY_A_CONFIGS,
+    STRATEGY_A_NAMES,
     StrategyA_Base,
 )
 from .templates import (
@@ -33,8 +35,8 @@ strategy_registry.register(RegimeTimingStrategy)
 strategy_registry.register(SignalTimingStrategy)
 
 # Register all Strategy A family strategies
-for _sname in sorted(STRATEGY_A_CONFIGS.keys()):
-    _scls = globals().get(_sname)
+for _sname in STRATEGY_A_NAMES:
+    _scls = STRATEGY_A_CLASSES.get(_sname)
     if _scls:
         strategy_registry.register(_scls)
 

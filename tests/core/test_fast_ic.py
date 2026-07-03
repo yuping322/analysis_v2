@@ -114,14 +114,15 @@ class TestFastICEvalEdgeCases:
         rng = np.random.default_rng(42)
         series = pd.Series(
             rng.normal(0, 1, 100 * 80),
-            index=pd.MultiIndex.from_product([dates, symbols]),
+            index=pd.MultiIndex.from_product([dates, symbols], names=["date", "symbol"]),
         )
         rets = pd.DataFrame(
             rng.normal(0.001, 0.02, (100, 80)),
             index=dates,
             columns=symbols,
         )
-        panels = {"series_factor": series}
+        panel = series.unstack("symbol")  # reshape to date x symbol panel
+        panels = {"series_factor": panel}
         result = fast_ic_eval(panels, rets)
         assert isinstance(result, pd.DataFrame)
         assert len(result) == 1
@@ -254,7 +255,8 @@ class TestFastICEvalDeterminism:
     def test_deterministic_with_sorted_keys(self):
         panels, rets = _make_panel(n_factors=5, seed=42)
         result = fast_ic_eval(panels, rets)
-        assert result["factor"].tolist() == sorted(result["factor"].tolist())
+        # Results are sorted by composite score descending, not alphabetically
+        assert result["factor"].tolist() == result.sort_values("score", ascending=False)["factor"].tolist()
 
 
 class TestFastICEvalSmallPanels:
@@ -274,7 +276,7 @@ class TestFastICEvalSmallPanels:
         dates_a = pd.date_range("2024-01-01", periods=100, freq="B")
         dates_b = pd.date_range("2024-02-01", periods=60, freq="B")
         symbols_a = [f"s{i:04d}" for i in range(80)]
-        symbols_b = [f"s{i:04d}" for i in range(20, 100)]
+        symbols_b = [f"s{i:04d}" for i in range(20, 80)]  # 60 symbols to match data shape
         rng = np.random.default_rng(42)
         panels = {
             "borderline": pd.DataFrame(
@@ -347,3 +349,192 @@ class TestFastICEvalLargeFactorCount:
         panels["empty"] = pd.DataFrame(index=dates, columns=[])
         result = fast_ic_eval(panels, rets)
         assert len(result) == 2
+
+
+class TestFastICEvalDataShapes:
+    """Non-standard DataFrame shapes and types."""
+
+    def test_boolean_panel_promoted_to_float(self):
+        """Boolean factor values should be handled without error."""
+        dates = pd.date_range("2024-01-01", periods=100, freq="B")
+        symbols = [f"s{i:04d}" for i in range(80)]
+        rng = np.random.default_rng(42)
+        panels = {"bool_factor": pd.DataFrame(rng.random((100, 80)) > 0.5, index=dates, columns=symbols)}
+        rets = pd.DataFrame(rng.normal(0.001, 0.02, (100, 80)), index=dates, columns=symbols)
+        result = fast_ic_eval(panels, rets)
+        assert len(result) == 1
+
+    def test_int64_panel_auto_converted(self):
+        """Integer factor values should be handled without explicit float cast."""
+        dates = pd.date_range("2024-01-01", periods=100, freq="B")
+        symbols = [f"s{i:04d}" for i in range(80)]
+        rng = np.random.default_rng(42)
+        panels = {"int_factor": pd.DataFrame(rng.integers(-5, 5, (100, 80)), index=dates, columns=symbols)}
+        rets = pd.DataFrame(rng.normal(0.001, 0.02, (100, 80)), index=dates, columns=symbols)
+        result = fast_ic_eval(panels, rets)
+        assert len(result) == 1
+
+    def test_single_stock_panel_skipped(self):
+        """Panels with fewer stocks than min_stocks should be skipped."""
+        dates = pd.date_range("2024-01-01", periods=100, freq="B")
+        symbols = ["only_one"]
+        rng = np.random.default_rng(42)
+        panels = {"single_stock": pd.DataFrame(rng.normal(0, 1, (100, 1)), index=dates, columns=symbols)}
+        rets = pd.DataFrame(rng.normal(0.001, 0.02, (100, 1)), index=dates, columns=symbols)
+        result = fast_ic_eval(panels, rets, min_stocks=50)
+        assert len(result) == 0
+
+    def test_min_dates_zero_accepts_all(self):
+        """min_dates=0 should not filter out any panels."""
+        dates = pd.date_range("2024-01-01", periods=5, freq="B")
+        symbols = [f"s{i:04d}" for i in range(80)]
+        rng = np.random.default_rng(42)
+        panels = {"few_dates": pd.DataFrame(rng.normal(0, 1, (5, 80)), index=dates, columns=symbols)}
+        rets = pd.DataFrame(rng.normal(0.001, 0.02, (5, 80)), index=dates, columns=symbols)
+        result = fast_ic_eval(panels, rets, min_dates=0, min_stocks=50)
+        assert len(result) == 1
+
+    def test_min_stocks_zero_accepts_all(self):
+        """min_stocks=0 should not filter out any panels."""
+        dates = pd.date_range("2024-01-01", periods=100, freq="B")
+        symbols = [f"s{i:04d}" for i in range(15)]
+        rng = np.random.default_rng(42)
+        panels = {"few_stocks": pd.DataFrame(rng.normal(0, 1, (100, 15)), index=dates, columns=symbols)}
+        rets = pd.DataFrame(rng.normal(0.001, 0.02, (100, 15)), index=dates, columns=symbols)
+        result = fast_ic_eval(panels, rets, min_stocks=0)
+        assert len(result) == 1
+
+
+class TestFastICEvalSpecialNames:
+    """Edge cases for factor names."""
+
+    def test_factor_name_with_dot_works(self):
+        """Factor names containing dots are handled correctly."""
+        panels, rets = _make_panel(n_factors=1, seed=42)
+        old_name = list(panels.keys())[0]
+        panels["factor.v1.0"] = panels.pop(old_name)
+        result = fast_ic_eval(panels, rets)
+        assert len(result) == 1
+        assert result.iloc[0]["factor"] == "factor.v1.0"
+
+    def test_factor_name_with_chinese_chars_works(self):
+        """Factor names containing CJK characters are handled correctly."""
+        panels, rets = _make_panel(n_factors=1, seed=42)
+        old_name = list(panels.keys())[0]
+        panels["alpha_alpha"] = panels.pop(old_name)
+        result = fast_ic_eval(panels, rets)
+        assert len(result) == 1
+
+
+class TestFastICEvalNonStandardIndex:
+    """Edge cases for non-standard index types."""
+
+    def test_panel_with_period_index_accepted(self):
+        """Factor panels with PeriodIndex should be accepted."""
+        periods = pd.period_range("2024-01-01", periods=100, freq="B")
+        symbols = [f"s{i:04d}" for i in range(80)]
+        rng = np.random.default_rng(42)
+        panels = {"period_idx": pd.DataFrame(rng.normal(0, 1, (100, 80)), index=periods, columns=symbols)}
+        rets_index = pd.date_range("2024-01-01", periods=100, freq="B")
+        rets = pd.DataFrame(rng.normal(0.001, 0.02, (100, 80)), index=rets_index, columns=symbols)
+        # PeriodIndex vs DatetimeIndex intersection is empty -> expect 0 results
+        result = fast_ic_eval(panels, rets)
+        # No common dates -> panel skipped
+        assert len(result) == 0
+
+    def test_panel_with_mixed_dtype_symbols(self):
+        """Symbols as integers should be handled."""
+        dates = pd.date_range("2024-01-01", periods=100, freq="B")
+        symbols = list(range(100, 115))  # 15 integer symbols
+        rng = np.random.default_rng(42)
+        panels = {"int_symbols": pd.DataFrame(rng.normal(0, 1, (100, 15)), index=dates, columns=symbols)}
+        rets = pd.DataFrame(rng.normal(0.001, 0.02, (100, 15)), index=dates, columns=symbols)
+        # Need 15 stocks for internal cross_sectional_ic check
+        result = fast_ic_eval(panels, rets, min_stocks=10)
+        assert len(result) == 1
+
+
+class TestFastICEvalTransformEdgeCases:
+    """Edge cases for Series->DataFrame promotion inside fast_ic_eval."""
+
+    def test_series_with_unnamed_levels_in_fast_ic(self):
+        """Series with unnamed MultiIndex should error with clear message.
+
+        This replicates the bug pattern from test_series_promoted_to_dataframe.
+        """
+        dates = pd.date_range("2024-01-01", periods=100, freq="B")
+        symbols = [f"s{i:04d}" for i in range(80)]
+        rng = np.random.default_rng(42)
+        # Note: no names=["date", "symbol"] — this is the bug pattern
+        series = pd.Series(
+            rng.normal(0, 1, 100 * 80),
+            index=pd.MultiIndex.from_product([dates, symbols]),
+        )
+        rets = pd.DataFrame(
+            rng.normal(0.001, 0.02, (100, 80)),
+            index=dates,
+            columns=symbols,
+        )
+        # This series cannot be unstacked because MultiIndex has no level names
+        with pytest.raises(KeyError, match="Level symbol"):
+            series.unstack("symbol")
+
+    def test_unstacked_series_with_named_levels_succeeds(self):
+        """Unstacking a Series with named MultiIndex levels should work in fast_ic_eval."""
+        dates = pd.date_range("2024-01-01", periods=100, freq="B")
+        symbols = [f"s{i:04d}" for i in range(80)]
+        rng = np.random.default_rng(42)
+        series = pd.Series(
+            rng.normal(0, 1, 100 * 80),
+            index=pd.MultiIndex.from_product([dates, symbols], names=["date", "symbol"]),
+        )
+        rets = pd.DataFrame(
+            rng.normal(0.001, 0.02, (100, 80)),
+            index=dates,
+            columns=symbols,
+        )
+        panel = series.unstack("symbol")
+        panels = {"named_series": panel}
+        result = fast_ic_eval(panels, rets)
+        assert len(result) == 1
+
+
+class TestFastICEvalPartialData:
+    """Edge cases with partial NaN data."""
+
+    def test_first_column_all_nan_does_not_crash(self):
+        """When first symbol column is all NaN, the factor should still be evaluated."""
+        dates = pd.date_range("2024-01-01", periods=100, freq="B")
+        symbols = [f"s{i:04d}" for i in range(80)]
+        rng = np.random.default_rng(42)
+        fp = pd.DataFrame(rng.normal(0, 1, (100, 80)), index=dates, columns=symbols)
+        fp.iloc[:, 0] = np.nan  # First symbol is all NaN
+        panels = {"partial_nan": fp}
+        rets = pd.DataFrame(rng.normal(0.001, 0.02, (100, 80)), index=dates, columns=symbols)
+        result = fast_ic_eval(panels, rets)
+        assert len(result) == 1
+
+    def test_last_date_all_nan_handled(self):
+        """When the last date is all NaN, the factor should still be evaluated using remaining dates."""
+        dates = pd.date_range("2024-01-01", periods=100, freq="B")
+        symbols = [f"s{i:04d}" for i in range(80)]
+        rng = np.random.default_rng(42)
+        fp = pd.DataFrame(rng.normal(0, 1, (100, 80)), index=dates, columns=symbols)
+        fp.iloc[-1, :] = np.nan  # Last date is all NaN
+        panels = {"last_date_nan": fp}
+        rets = pd.DataFrame(rng.normal(0.001, 0.02, (100, 80)), index=dates, columns=symbols)
+        result = fast_ic_eval(panels, rets)
+        assert len(result) == 1
+
+    def test_every_other_row_all_nan(self):
+        """Alternating rows of all-NaN should not break evaluation."""
+        dates = pd.date_range("2024-01-01", periods=100, freq="B")
+        symbols = [f"s{i:04d}" for i in range(80)]
+        rng = np.random.default_rng(42)
+        fp = pd.DataFrame(rng.normal(0, 1, (100, 80)), index=dates, columns=symbols)
+        fp.iloc[::2, :] = np.nan  # Every other row is all NaN
+        panels = {"alternating_nan": fp}
+        rets = pd.DataFrame(rng.normal(0.001, 0.02, (100, 80)), index=dates, columns=symbols)
+        result = fast_ic_eval(panels, rets)
+        # IC cross_sectional_ic handles NaN per date
+        assert len(result) == 1

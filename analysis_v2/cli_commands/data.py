@@ -61,9 +61,14 @@ def _cmd_list_sources(args: argparse.Namespace) -> int:
             out = {"adapters": providers}
             print(json.dumps(out, indent=2, ensure_ascii=False))
         else:
-            print(f"\nAvailable data adapters ({len(providers)}):")
+            from analysis_v2.core import cli_output
+            from analysis_v2.core.cli_utils import _print_table
+            import pandas as pd
+            cli_output.header(f"Data Adapters ({len(providers)})")
+            rows = []
             for name in providers:
-                print(f"  - {name}")
+                rows.append({"name": name})
+            _print_table(pd.DataFrame(rows))
         return 0
     except Exception as e:
         print(f"Error: {e}")
@@ -90,17 +95,19 @@ def _cmd_list_providers(args: argparse.Namespace) -> int:
                     out[name] = {"error": str(e)}
             print(json.dumps(out, indent=2, ensure_ascii=False))
         else:
+            from analysis_v2.core import cli_output
+            cli_output.header("Data Providers & Methods")
             for name, cls in sorted(all_adapters.items()):
-                print(f"\n{name}:")
                 try:
                     instance = cls()
                     methods = discover_methods(instance)
+                    print(f"\n  {name}  ({len(methods)} methods)")
                     for m in sorted(methods)[:10]:
-                        print(f"  - {m}")
+                        print(f"    - {m}")
                     if len(methods) > 10:
-                        print(f"  ... and {len(methods) - 10} more")
+                        print(f"    ... and {len(methods) - 10} more")
                 except Exception as e:
-                    print(f"  (failed to load: {e})")
+                    print(f"\n  {name}  (failed to load: {e})")
         return 0
     except Exception as e:
         print(f"Error: {e}")

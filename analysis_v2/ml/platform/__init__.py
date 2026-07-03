@@ -1,24 +1,40 @@
-"""Platform — composable strategy component framework.
+"""
+Lazy-loading hub for the platform module.
+
+Lightweight sub-packages (adapters, protocols, registry, data, mining, pipeline,
+primitives, reporting, scenarios) are loaded eagerly. Heavy sub-packages
+(evaluators, ml, bridge) are loaded on first access via __getattr__.
+
+Original docstring
+------------------
+Platform -- composable strategy component framework.
 
 Sub-packages
 ------------
-- ``primitives`` — pure-function building blocks (ma, percentile, returns, expression)
-- ``evaluators`` — factor grading, evaluation, backtesting (absorbed from alpha_lab)
-- ``mining`` — GA-based factor mining (absorbed from alpha_lab)
-- ``data`` — panel loading, stock pool resolution (absorbed from alpha_lab)
-- ``pipeline`` — pipeline builder and alpha_lab runner
-- ``reporting`` — report generation (absorbed from alpha_lab)
-- ``registry`` — domain-specific registries (absorbed from alpha_lab)
-- ``protocols`` — component interfaces (Component, Context, etc.)
-- ``components`` — concrete Component implementations
-- ``ml`` — ML pipeline components
-- ``scenarios`` — scenario loaders and demo components
-- ``adapters`` — data adapters (parquet, etc.)
+- primitives -- pure-function building blocks (ma, percentile, returns, expression)
+- evaluators -- factor grading, evaluation, backtesting (absorbed from alpha_lab)
+- mining -- GA-based factor mining (absorbed from alpha_lab)
+- data -- panel loading, stock pool resolution (absorbed from alpha_lab)
+- pipeline -- pipeline builder and alpha_lab runner
+- reporting -- report generation (absorbed from alpha_lab)
+- registry -- domain-specific registries (absorbed from alpha_lab)
+- protocols -- component interfaces (Component, Context, etc.)
+- components -- concrete Component implementations
+- ml -- ML pipeline components
+- scenarios -- scenario loaders and demo components
+- adapters -- data adapters (parquet, etc.)
 """
 
 from __future__ import annotations
 
+import importlib
+import sys
+from typing import Any
+
+# ---- Lightweight imports (eager) ------------------------------------------
+
 from analysis_v2.ml.platform.adapters import ParquetAdapter, parquet_reader
+
 from analysis_v2.ml.platform.data import (
     build_wide_panel,
     get_pool_symbols,
@@ -27,26 +43,7 @@ from analysis_v2.ml.platform.data import (
     load_factor_panel,
     multiindex_to_wide,
 )
-from analysis_v2.ml.platform.evaluators import (
-    APlusCriteria,
-    APlusScore,
-    A_PLUS_THRESHOLD,
-    AlphaLabConfig,
-    AntiOverfitSummary,
-    BacktestSummary,
-    FactorEvalResult,
-    PeriodICStats,
-    PoolScore,
-    WalkForwardSummary,
-    compute_period_stats,
-    evaluate_factor,
-    evaluate_pools,
-    get_grade,
-    grade_a_plus,
-    run_backtest,
-    run_anti_overfit,
-    walk_forward_eval,
-)
+
 from analysis_v2.ml.platform.mining import (
     GARunResult,
     MultiPeriodGAResult,
@@ -54,13 +51,14 @@ from analysis_v2.ml.platform.mining import (
     run_ga,
     run_multi_period_ga,
 )
-from analysis_v2.ml.platform.ml import LabelBuilder, MLPipeline, TrainScorePipeline
+
 from analysis_v2.ml.platform.pipeline import (
     PipelineBuilder,
     PipelineBuildError,
     PipelineRunError,
     Step,
 )
+
 from analysis_v2.ml.platform.primitives import (
     count_expression_complexity,
     cross_sectional_rank,
@@ -83,6 +81,7 @@ from analysis_v2.ml.platform.primitives import (
     sma,
     wma,
 )
+
 from analysis_v2.ml.platform.protocols import (
     CalendarProtocol,
     Component,
@@ -99,23 +98,78 @@ from analysis_v2.ml.platform.protocols import (
     TargetPosition,
     component,
 )
+
 from analysis_v2.ml.platform.registry import (
     ComponentRegistry,
     RegistryError,
     registry,
 )
+
 from analysis_v2.ml.platform.registry.a_plus_registry import (
     ALChampionRegistry,
     APlusChampionFactor,
 )
+
 from analysis_v2.ml.platform.reporting import (
     generate_alpha_lab_report,
 )
-from analysis_v2.ml.platform.scenarios import ScenarioError, ScenarioLoader, loader
-from analysis_v2.ml.platform.bridge import PipelineBacktest
 
-#: Singleton backtest instance, usable as ``from analysis_v2.ml.platform import backtest``.
-backtest: PipelineBacktest = PipelineBacktest()
+from analysis_v2.ml.platform.scenarios import ScenarioError, ScenarioLoader, loader
+
+# ---- Heavy sub-modules loaded lazily --------------------------------------
+
+_LAZY_NAMES: dict[str, str] = {
+    # evaluators
+    "APlusCriteria": "analysis_v2.ml.platform.evaluators",
+    "APlusScore": "analysis_v2.ml.platform.evaluators",
+    "A_PLUS_THRESHOLD": "analysis_v2.ml.platform.evaluators",
+    "AlphaLabConfig": "analysis_v2.ml.platform.evaluators",
+    "AntiOverfitSummary": "analysis_v2.ml.platform.evaluators",
+    "BacktestSummary": "analysis_v2.ml.platform.evaluators",
+    "FactorEvalResult": "analysis_v2.ml.platform.evaluators",
+    "PeriodICStats": "analysis_v2.ml.platform.evaluators",
+    "PoolScore": "analysis_v2.ml.platform.evaluators",
+    "WalkForwardSummary": "analysis_v2.ml.platform.evaluators",
+    "compute_period_stats": "analysis_v2.ml.platform.evaluators",
+    "evaluate_factor": "analysis_v2.ml.platform.evaluators",
+    "evaluate_pools": "analysis_v2.ml.platform.evaluators",
+    "get_grade": "analysis_v2.ml.platform.evaluators",
+    "grade_a_plus": "analysis_v2.ml.platform.evaluators",
+    "run_backtest": "analysis_v2.ml.platform.evaluators",
+    "run_anti_overfit": "analysis_v2.ml.platform.evaluators",
+    "walk_forward_eval": "analysis_v2.ml.platform.evaluators",
+    # ml
+    "LabelBuilder": "analysis_v2.ml.platform.ml",
+    "MLPipeline": "analysis_v2.ml.platform.ml",
+    "TrainScorePipeline": "analysis_v2.ml.platform.ml",
+    # bridge
+    "PipelineBacktest": "analysis_v2.ml.platform.bridge",
+}
+
+
+def __getattr__(name: str) -> Any:
+    """Lazy-load heavy sub-module attributes on first access.
+
+    After first access the attribute is cached on the module's __dict__
+    so subsequent lookups bypass __getattr__ entirely.
+    """
+    if name == "backtest":
+        from analysis_v2.ml.platform.bridge import PipelineBacktest as _PPBT
+        bt = _PPBT()
+        setattr(sys.modules[__name__], "backtest", bt)
+        return bt
+    if name in _LAZY_NAMES:
+        mod = importlib.import_module(_LAZY_NAMES[name])
+        if hasattr(mod, name):
+            attr = getattr(mod, name)
+            setattr(sys.modules[__name__], name, attr)
+            return attr
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    """Custom dir() that includes lazy-loaded names."""
+    return sorted(set(__all__ + list(_LAZY_NAMES.keys()) + ["backtest"]))
 
 
 __all__ = [

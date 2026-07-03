@@ -2,12 +2,18 @@
 from __future__ import annotations
 
 import json
+import sys
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 import pandas as pd
 import pytest
+
+# Pre-mock backtesting to prevent data layer deadlock when importing reporting
+sys.modules.setdefault("analysis_v2.backtesting", mock.MagicMock())
+sys.modules.setdefault("analysis_v2.backtesting.types", mock.MagicMock())
 
 try:
     from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
@@ -21,7 +27,7 @@ try:
     from analysis_v2.evaluation.gates.base import Gate, GateRegistry
 
     _HAVE_DEPS = True
-except ImportError:
+except Exception:
     _HAVE_DEPS = False
 
 

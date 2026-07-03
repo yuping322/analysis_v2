@@ -108,12 +108,12 @@ def compute_factor_correlation(
         )
 
     avg_corr = sum(daily_corrs) / len(daily_corrs)
-    np.fill_diagonal(avg_corr.values, 1.0)
+    np.fill_diagonal(avg_corr.to_numpy().copy(), 1.0)
 
     has_nan = avg_corr.isna().any().any()
     if has_nan:
         avg_corr = avg_corr.fillna(0)
-        np.fill_diagonal(avg_corr.values, 1.0)
+        np.fill_diagonal(avg_corr.to_numpy().copy(), 1.0)
 
     try:
         eigenvalues = np.linalg.eigvalsh(avg_corr.values)
@@ -185,7 +185,7 @@ def partial_ic(
         common_symbols &= set(cp.columns)
     common_symbols = sorted(common_symbols)
 
-    if not common_symbols or not common_dates:
+    if not common_symbols or len(common_dates) == 0:
         return pd.Series(dtype=float)
 
     partial_ic_values = {}

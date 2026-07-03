@@ -124,7 +124,7 @@ class TestComputeFactorCorrelation:
         assert result.effective_number_of_bets == 0.0
 
     def test_less_than_10_stocks_per_date_returns_empty(self):
-        panels = _make_panels(n_date=20, n_symbols=5)
+        panels = _make_panels(n_dates=20, n_symbols=5)
         result = compute_factor_correlation(panels)
         assert result.condition_number == float("inf")
 
@@ -166,7 +166,7 @@ class TestPartialIC:
         assert isinstance(result, pd.Series)
 
     def test_no_common_symbols_returns_empty(self):
-        panels = _make_panels(n_date=20, n_symbols=10)
+        panels = _make_panels(n_dates=20, n_symbols=10)
         rets = _make_returns(n_dates=20, n_symbols=10)
         rets.columns = [f"x{i:04d}" for i in range(10)]
         result = partial_ic(panels["factor_0"], rets, {})

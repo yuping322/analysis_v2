@@ -56,7 +56,7 @@ def _make_panel(
 
     if nan_frac > 0 and factor.size > 0:
         mask = rng.random(factor.shape) < nan_frac
-        factor.values[mask] = np.nan
+        factor = factor.mask(mask, np.nan)
 
     return factor, returns
 

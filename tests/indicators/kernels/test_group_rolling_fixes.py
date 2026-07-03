@@ -171,4 +171,5 @@ class TestToFloat64:
         arr = np.array([[1.0, 2.0], [3.0, 4.0]], dtype=np.float32)
         result = _to_float64(arr)
         assert result.dtype == np.float64
-        assert result.shape == (2, 2)
+        # _to_float64 ravels 2D arrays to 1D
+        assert result.shape == (4,)

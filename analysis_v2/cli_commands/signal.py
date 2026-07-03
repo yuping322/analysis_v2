@@ -8,6 +8,7 @@ import sys
 
 import pandas as pd
 
+from analysis_v2.core import cli_output
 from analysis_v2.core.cli_utils import _print_table
 
 logger = logging.getLogger(__name__)
@@ -54,7 +55,7 @@ def _cmd_list(args: argparse.Namespace) -> int:
                     "description": getattr(cls, "description", ""),
                 }
             )
-        print(f"\nAvailable signals ({len(rows)}):")
+        cli_output.header(f"Available signals ({len(rows)})")
         _print_table(pd.DataFrame(rows))
     return 0
 

@@ -11,7 +11,7 @@
       "sortino_ratio": 0.0,
       "total_trades": 29.628099173553718,
       "avg_turnover": 0.2228650137741047,
-      "time_s": 66.2
+      "time_s": 72.7
     },
     "2025H1": {
       "total_return": 0.16460382932431816,
@@ -24,7 +24,7 @@
       "sortino_ratio": 0.0,
       "total_trades": 29.743589743589745,
       "avg_turnover": 0.2227920227920228,
-      "time_s": 0.1
+      "time_s": 0.2
     },
     "2025H2": {
       "total_return": 0.23987267529710588,
@@ -50,7 +50,7 @@
       "sortino_ratio": 0.0,
       "total_trades": 28.823529411764707,
       "avg_turnover": 0.22287581699346407,
-      "time_s": 0.1
+      "time_s": 0.2
     }
   },
   "S16_QualityGrowth": {
@@ -65,7 +65,7 @@
       "sortino_ratio": 0.0,
       "total_trades": 29.628099173553718,
       "avg_turnover": 0.24738292011019283,
-      "time_s": 0.2
+      "time_s": 0.3
     },
     "2025H1": {
       "total_return": 0.09039319614913688,
@@ -119,7 +119,7 @@
       "sortino_ratio": 0.0,
       "total_trades": 29.628099173553718,
       "avg_turnover": 0.09807162534435263,
-      "time_s": 0.7
+      "time_s": 0.2
     },
     "2025H1": {
       "total_return": 0.2942662330286314,
@@ -132,7 +132,7 @@
       "sortino_ratio": 0.0,
       "total_trades": 29.743589743589745,
       "avg_turnover": 0.12478632478632479,
-      "time_s": 0.1
+      "time_s": 0.2
     },
     "2025H2": {
       "total_return": 0.24134952626358075,
@@ -145,7 +145,7 @@
       "sortino_ratio": 0.0,
       "total_trades": 29.285714285714285,
       "avg_turnover": 0.1111111111111111,
-      "time_s": 0.2
+      "time_s": 0.8
     },
     "2026H1": {
       "total_return": -0.05958019512480106,
@@ -173,7 +173,7 @@
       "sortino_ratio": 0.0,
       "total_trades": 29.628099173553718,
       "avg_turnover": 0.1977961432506887,
-      "time_s": 0.2
+      "time_s": 0.3
     },
     "2025H1": {
       "total_return": 0.17516929393865488,
@@ -212,7 +212,7 @@
       "sortino_ratio": 0.0,
       "total_trades": 28.823529411764707,
       "avg_turnover": 0.20784313725490192,
-      "time_s": 0.1
+      "time_s": 0.2
     }
   },
   "S3_LiqOnly": {
@@ -227,7 +227,7 @@
       "sortino_ratio": 0.0,
       "total_trades": 29.628099173553718,
       "avg_turnover": 0.04600550964187328,
-      "time_s": 0.3
+      "time_s": 0.2
     },
     "2025H1": {
       "total_return": 0.03864849989110142,
@@ -253,7 +253,7 @@
       "sortino_ratio": 0.0,
       "total_trades": 29.285714285714285,
       "avg_turnover": 0.05132275132275133,
-      "time_s": 0.1
+      "time_s": 0.2
     },
     "2026H1": {
       "total_return": 0.11361771446015334,
@@ -307,7 +307,7 @@
       "sortino_ratio": 0.0,
       "total_trades": 29.285714285714285,
       "avg_turnover": 0.2682539682539683,
-      "time_s": 0.1
+      "time_s": 0.2
     },
     "2026H1": {
       "total_return": 0.171009417786967,
@@ -320,7 +320,7 @@
       "sortino_ratio": 0.0,
       "total_trades": 28.823529411764707,
       "avg_turnover": 0.24771241830065358,
-      "time_s": 0.2
+      "time_s": 0.1
     }
   },
   "S5_DimOnly": {
@@ -348,7 +348,7 @@
       "sortino_ratio": 0.0,
       "total_trades": 29.743589743589745,
       "avg_turnover": 0.3321937321937322,
-      "time_s": 0.1
+      "time_s": 0.2
     },
     "2025H2": {
       "total_return": 0.26448592732107645,
@@ -361,7 +361,7 @@
       "sortino_ratio": 0.0,
       "total_trades": 29.285714285714285,
       "avg_turnover": 0.31322751322751324,
-      "time_s": 0.6
+      "time_s": 0.2
     },
     "2026H1": {
       "total_return": 0.44802329328700563,
@@ -389,7 +389,7 @@
       "sortino_ratio": 0.0,
       "total_trades": 29.628099173553718,
       "avg_turnover": 0.19586776859504132,
-      "time_s": 0.2
+      "time_s": 0.8
     },
     "2025H1": {
       "total_return": -0.12151747505846944,
@@ -402,7 +402,7 @@
       "sortino_ratio": 0.0,
       "total_trades": 29.743589743589745,
       "avg_turnover": 0.2262108262108262,
-      "time_s": 0.1
+      "time_s": 0.2
     },
     "2025H2": {
       "total_return": 0.15216124955833887,
@@ -443,7 +443,7 @@
       "sortino_ratio": 0.0,
       "total_trades": 29.628099173553718,
       "avg_turnover": 0.23994490358126727,
-      "time_s": 0.2
+      "time_s": 0.3
     },
     "2025H1": {
       "total_return": -0.010173250406045109,
@@ -456,7 +456,7 @@
       "sortino_ratio": 0.0,
       "total_trades": 29.743589743589745,
       "avg_turnover": 0.2512820512820513,
-      "time_s": 0.1
+      "time_s": 0.2
     },
     "2025H2": {
       "total_return": 0.1610567195498418,
@@ -469,7 +469,7 @@
       "sortino_ratio": 0.0,
       "total_trades": 29.285714285714285,
       "avg_turnover": 0.2333333333333333,
-      "time_s": 0.1
+      "time_s": 0.2
     },
     "2026H1": {
       "total_return": 0.345010237717819,

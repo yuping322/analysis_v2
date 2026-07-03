@@ -128,7 +128,8 @@ class TestCrossAssetDedup:
         result = _dedup_and_concat(signals)
         expected_0 = np.mean([1.0, 0.5, 1.0])
         assert result.iloc[0] == pytest.approx(expected_0)
-        assert len(result) == 2  # row 1 and 2 have NaN but row 0 is complete
+        # After dropna() only row 0 (complete across all signals) survives
+        assert len(result) == 1
 
     def test_single_signal_with_dup(self):
         # Even though only 1 signal, the dedup logic still runs

@@ -384,7 +384,7 @@ class TestICCoreKnownValues:
         rng = np.random.default_rng(55)
         factor = pd.DataFrame(rng.standard_normal((10, 20)), index=dates, columns=symbols)
         rets = pd.DataFrame(rng.standard_normal((10, 20)), index=dates, columns=symbols)
-        factor.values[rng.random((10, 20)) < 0.1] = np.nan
+        factor = factor.mask(rng.random((10, 20)) < 0.1)
         ic = cross_sectional_ic(factor, rets)
         assert len(ic) == 10
 

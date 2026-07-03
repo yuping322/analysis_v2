@@ -82,6 +82,8 @@ FACTOR_CATEGORY_FILE_MAP: dict[str, str] = {
     "multi_factor": "other",
     "macro": "macro_factors",
     "northbound": "other",
+    "sentiment": "sentiment",
+    "synergy": "synergy",
 }
 
 
@@ -163,6 +165,12 @@ TEMP_ALPHA_LAB_CACHE_DIR = TEMP_ALPHA_LAB_DIR / "cache"
 # factors_all 路径（273列商业因子 CSV）
 ML_FACTORS_ALL_DIR = ML_DATA_DIR / "factors_all"
 CALIBRATION_DIR = CACHE_DIR / "calibration"
+
+# ── 主题验证系统 ──
+CONSENSUS_SNAPSHOT_DIR = CACHE_DIR / "consensus_snapshots"
+THEME_DATA_DIR = CACHE_DIR / "themes"
+JUDGMENT_LOG_PATH = CACHE_DIR / "judgment_log.duckdb"
+
 
 # 通用输出目录
 OUTPUT_DIR = PROJECT_ROOT / "output"
@@ -903,6 +911,10 @@ __all__ = [
     "ML_FACTORS_ALL_DIR",
     "OUTPUT_DIR",
     "EVALUATION_DIR",
+    "CONSENSUS_SNAPSHOT_DIR",
+    "THEME_DATA_DIR",
+    "JUDGMENT_LOG_PATH",
+
     "ALL_SYMBOLS_FILE",
     # 交易日历
     "TRADING_DAYS_PER_YEAR",

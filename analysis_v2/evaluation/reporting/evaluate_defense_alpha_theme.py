@@ -272,6 +272,11 @@ def add_sentiment_composite(panels: dict, c: pd.DataFrame, o: pd.DataFrame,
     """
     _N = "sent"
     log_ret = np.log(c / c.shift(1))
+    # IMPORTANT: Caller passes `rets` = forward returns (t->t+1).  We must NOT
+    # use it for factor construction -- vol_20 / adv_ratio are PIT signals and
+    # any forward-return input here would create a look-ahead leak.
+    # Use concurrent returns (c.pct_change) for ALL factor bodies below.
+    _conc_rets = c.pct_change()
 
     # ── 1. 换手率变化（Turnover Change）──
     if turnover_ratio is not None and not turnover_ratio.empty:
@@ -285,7 +290,9 @@ def add_sentiment_composite(panels: dict, c: pd.DataFrame, o: pd.DataFrame,
     panels[f"{_N}_vol_abnormality"] = safe_div(v - vol_ma20, vol_std20)
 
     # ── 2. 波动率溢价（Volatility Premium）──
-    vol_20 = rets.rolling(20, min_periods=10).std()
+    # vol_20 must be computed on concurrent returns, NOT on forward `rets`,
+    # otherwise the vol signals encode tomorrow's return (look-ahead).
+    vol_20 = _conc_rets.rolling(20, min_periods=10).std()
     # 全市场平均波动率
     mkt_vol = vol_20.mean(axis=1)
     # 减去市场平均波动率的差值
@@ -306,17 +313,20 @@ def add_sentiment_composite(panels: dict, c: pd.DataFrame, o: pd.DataFrame,
     )
 
     # ── 4. Advance-Decline Ratio（涨跌比，市场情绪广度）──
-    # 每个交易日的上涨股票比例
-    adv_ratio = rets.apply(lambda x: (x > 0).mean(), axis=1)
+    # Use CONCURRENT returns (today's actual move), not forward `rets`
+    # (which would be tomorrow's move and a textbook look-ahead leak).
+    # For each date, fraction of stocks that rose today (close-vs-yesterday).
+    # This is causal at the close of date t.
+    adv_ratio = _conc_rets.apply(lambda x: (x > 0).mean(), axis=1)
     panels[f"{_N}_adv_ratio"] = pd.DataFrame(
-        np.broadcast_to(adv_ratio.values[:, None], (len(adv_ratio), len(rets.columns))),
-        index=adv_ratio.index, columns=rets.columns)
+        np.broadcast_to(adv_ratio.values[:, None], (len(adv_ratio), len(_conc_rets.columns))),
+        index=adv_ratio.index, columns=_conc_rets.columns)
 
     # 5日涨跌比移动平均
     adv_ma5 = adv_ratio.rolling(5).mean()
     panels[f"{_N}_adv_ma5"] = pd.DataFrame(
-        np.broadcast_to(adv_ma5.values[:, None], (len(adv_ma5), len(rets.columns))),
-        index=adv_ma5.index, columns=rets.columns)
+        np.broadcast_to(adv_ma5.values[:, None], (len(adv_ma5), len(_conc_rets.columns))),
+        index=adv_ma5.index, columns=_conc_rets.columns)
 
     # ── 5. 综合情绪指数（Equal-weighted Composite）──
     sent_cols = [k for k in panels.keys() if k.startswith(f"{_N}_")]
@@ -341,13 +351,12 @@ def add_sentiment_composite(panels: dict, c: pd.DataFrame, o: pd.DataFrame,
         panels[f"{_N}_composite"] = composite
 
     # ── 6. 题材动量（Theme Momentum）——连板/题材持续性 proxy──
-    # 连续上涨/下跌强度 (use concurrent returns, not forward returns)
-    _conc_rets_local = c.pct_change()
+    # 连续上涨/下跌强度 (uses the same concurrent returns as above)
     for w in [3, 5, 10]:
-        streak_up = _conc_rets_local.rolling(w).apply(
+        streak_up = _conc_rets.rolling(w).apply(
             lambda x: (x > 0).all() * x.sum() if len(x) == w else np.nan,
             raw=True)
-        streak_down = _conc_rets_local.rolling(w).apply(
+        streak_down = _conc_rets.rolling(w).apply(
             lambda x: (x < 0).all() * x.sum() if len(x) == w else np.nan,
             raw=True)
         panels[f"{_N}_streak_up_{w}"] = streak_up

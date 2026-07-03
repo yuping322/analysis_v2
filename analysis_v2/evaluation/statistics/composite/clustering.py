@@ -67,6 +67,10 @@ def compute_correlation(
     names = sorted(panels.keys())
     n = len(names)
 
+    if n == 0:
+        logger.warning("compute_correlation: no factor panels provided -- returning empty")
+        return [], np.zeros((0, 0))
+
     sample_dates = sorted(panels[names[0]].index)[::sample_date_step]
     sample_stocks = min(sample_stocks, panels[names[0]].shape[1])
 

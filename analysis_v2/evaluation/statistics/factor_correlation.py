@@ -83,7 +83,7 @@ def run_correlation_report(
         )
 
     corr_abs = result.correlation_matrix.abs().copy()
-    np.fill_diagonal(corr_abs.values, 0)
+    np.fill_diagonal(corr_abs.to_numpy().copy(), 0)
     avg_corr = corr_abs.mean(axis=1).sort_values(ascending=False)
 
     print("\n  Most redundant factors (highest avg |r|):")

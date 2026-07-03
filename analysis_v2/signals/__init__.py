@@ -71,6 +71,8 @@ from .events import (
     ShareholderConcentrationChangeSignal,
 )
 from .extreme import BIASExtremeSignal, CCISignal, KDJSignal, WRSignal
+from .synergy import ThemeResonanceSignal
+from .synergy import ThemeResonanceSignal
 from .fundamental import (
     AnalystUpgradeClusterSignal,
     AuditOpinionWarningSignal,
@@ -429,4 +431,6 @@ __all__ = [
     "MinuteMACDSignal",
     "MinuteBollingerBreakoutSignal",
     "MinuteVolumeBreakoutSignal",
+    "ThemeResonanceSignal",
+
 ]

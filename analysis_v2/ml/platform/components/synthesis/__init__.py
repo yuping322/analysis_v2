@@ -227,6 +227,20 @@ class CrossFamilyComponent(ComponentBase):
         # CrossFamilyModel needs MultiIndex for level-based alignment.
         fp = ctx.panel("factor_panel")
 
+        # Guard: empty intra scores → return empty
+        if S.empty:
+            logger.warning(
+                "CrossFamily: intra_family_synthesis panel is empty — returning empty result"
+            )
+            result = pd.DataFrame()
+            result.attrs["cross_family_beta"] = {}
+            return result
+
+        # Guard: S must have MultiIndex with 'date' level for select_hyperparams
+        if not isinstance(S.index, pd.MultiIndex) or "date" not in S.index.names:
+            logger.warning("CrossFamily: intra_family_synthesis lacks MultiIndex(date,symbol) — returning empty")
+            return pd.DataFrame()
+
         y = fp[self.label_col] if self.label_col in fp.columns else None
         if y is None:
             logger.warning("CrossFamily: label column '%s' not found in factor_panel", self.label_col)
@@ -234,6 +248,16 @@ class CrossFamilyComponent(ComponentBase):
 
         y = y.loc[S.index.intersection(y.index)]
         S_aligned = S.loc[y.index]
+
+        # Guard: after alignment, nothing left → return empty
+        if S_aligned.empty or y.empty:
+            logger.warning(
+                "CrossFamily: no overlapping index between intra_scores and labels — returning empty"
+            )
+            result = pd.DataFrame()
+            result.attrs["cross_family_beta"] = {}
+            return result
+        assert isinstance(S_aligned.index, pd.MultiIndex), "S_aligned lost MultiIndex"
 
         model = CrossFamilyModel(
             alpha_reg_grid=self.alpha_reg_grid,

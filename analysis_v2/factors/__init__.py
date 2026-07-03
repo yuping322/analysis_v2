@@ -85,6 +85,9 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     # Block 2 - 扩展因子
     "ai_gen_factors": ".ai_gen_factors",
     "analyst": ".analyst",
+    "consensus_revision": ".consensus_revision",
+    "synergy_factor": ".synergy_factor",
+
     "champion_factors": ".champion_factors",
     "commercial": ".commercial",
     "commercial_bridge": ".commercial_bridge",

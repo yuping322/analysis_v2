@@ -132,6 +132,25 @@ class StrategyA_Base(BaseStrategy):
         self.rebalance = config.get("rebalance", self.rebalance)
         self.direction = config.get("direction", self.direction)
 
+    def generate_signals(self, factor: pd.Series, **kwargs) -> pd.Series:
+        """Generate signals from factor values (Top-k selection)."""
+        top_k = self.k
+        valid = factor.dropna()
+        if len(valid) < 1:
+            return pd.Series(0, index=factor.index)
+        k = min(top_k, len(valid))
+        selected = valid.nlargest(k).index
+        signals = pd.Series(0, index=factor.index, dtype=float)
+        signals[selected] = 1.0
+        return signals
+
+    def get_weights(self, signals: pd.Series, **kwargs) -> pd.Series:
+        """Equal-weight selected signals."""
+        selected = signals[signals > 0]
+        if len(selected) == 0:
+            return signals
+        return signals / len(selected)
+
     def run(self):
         if not self._factor_panels or self._close is None:
             raise ValueError("factor_panels and close required in on_init config")
@@ -174,3 +193,7 @@ for _sname, _sconf in STRATEGY_A_CONFIGS.items():
         _sconf["tags"],
     )
     globals()[_sname] = _cls
+
+# Export list for use by __init__.py
+STRATEGY_A_CLASSES: dict[str, type] = {n: globals()[n] for n in STRATEGY_A_CONFIGS}
+STRATEGY_A_NAMES: list[str] = sorted(STRATEGY_A_CONFIGS.keys())

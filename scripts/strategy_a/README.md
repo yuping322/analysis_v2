@@ -81,7 +81,10 @@ uv run python scripts/strategy_a/scripts/run_comprehensive_official.py --skip-ba
 ## 泄漏修复确认
 
 前视泄漏 (look-ahead) 已修复: defense_profitability IC 从 +0.159 降至 ±0.02。
-因子全部使用 `c.pct_change()` (不含未来信息) 构造。通过 point-in-time 不变性测试验证。
+因子全部使用 `c.pct_change()` (不含未来信息) 构造。通过 9 项 point-in-time 屏障测试
+(静态代码分析 + 收益时序验证 + 前向/同期 IC 对比 + IC 正负分布检查)，
+详见 `tests/test_no_lookahead.py`。**注意**：这些是必要条件而非充分验证
+(当前项目缺乏从原始 OHLCV 重算因子的数据基础设施，未做真正的逐日重算)。
 `yoy_eps_q` 是唯一全窗口一致正 IC 的因子 (均值 +0.028)。
 
 ## 待完成 (Paper Trading 前)
@@ -93,6 +96,8 @@ uv run python scripts/strategy_a/scripts/run_comprehensive_official.py --skip-ba
 ## 风险提示
 
 详见 `docs/风控规则.md`。核心规则:
+- ⚠️ **收益含大量市场 β**: 等权全市场同期均录得正收益，S8 在 2025H1 相对市场超额 ≈ 0%。
+  IC 为负的因子(如 defense_profitability)做多 Top-30 照样大涨。主体收益来自做多 β，不是 α。
 - 单票止损 -7%, 组合 -15% 半仓, -25% 清仓
 - 因子连续 20 天失效 → 暂停策略
 - 实盘前建议 paper trading 3 个月

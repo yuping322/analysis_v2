@@ -33,7 +33,7 @@ python -m analysis_v2.factor_batch \
     --end-date 2024-12-31 \
     --chunk-days 60 \
     --lookback-days 150 \
-    --workers 4 2>&1 | tee -a "${LOG_FILE}"
+    --workers 2 2>&1 | tee -a "${LOG_FILE}"
 
 _rc2024=$?
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] 2024 exit code: ${_rc2024}" | tee -a "${LOG_FILE}"
@@ -48,7 +48,7 @@ python -m analysis_v2.factor_batch \
     --end-date 2025-12-31 \
     --chunk-days 60 \
     --lookback-days 150 \
-    --workers 4 2>&1 | tee -a "${LOG_FILE}"
+    --workers 2 2>&1 | tee -a "${LOG_FILE}"
 
 _rc2025=$?
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] 2025 exit code: ${_rc2025}" | tee -a "${LOG_FILE}"
