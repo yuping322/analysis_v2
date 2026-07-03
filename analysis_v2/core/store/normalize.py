@@ -429,6 +429,29 @@ def _validate_data_quality(
                         len(df),
                     )
 
+    # --- 单位乘数一致性检测（amount/元, market_cap/元, volume/股） ---
+    if "amount" in df.columns:
+        bad_amount = (df["amount"] > 0) & (df["amount"] < 1)
+        if bad_amount.any():
+            logger.warning(
+                "Unit mismatch: %d rows have amount < 1 (possible cents/milli 元)",
+                bad_amount.sum(),
+            )
+    if "market_cap" in df.columns:
+        bad_mcap = (df["market_cap"] > 0) & (df["market_cap"] < 1e4)
+        if bad_mcap.any():
+            logger.warning(
+                "Unit mismatch: %d rows have market_cap < 1e4 (possible 万元→元 mismatch)",
+                bad_mcap.sum(),
+            )
+    if "volume" in df.columns:
+        bad_vol = (df["volume"] > 0) & (df["volume"] < 100)
+        if bad_vol.any():
+            logger.warning(
+                "Unit mismatch: %d rows have volume < 100 (possible 手→股 mismatch)",
+                bad_vol.sum(),
+            )
+
     return df
 
 

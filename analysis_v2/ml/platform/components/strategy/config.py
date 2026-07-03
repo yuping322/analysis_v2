@@ -1,10 +1,43 @@
-"""v4 联合策略配置 — vendored from v4/config.py."""
+"""Strategy config — V4 combined-strategy config and StrategyMeta registry."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Dict, List
 
 from analysis_v2.core.config import CACHE_DIR, PROJECT_ROOT
+
+
+class StrategyMeta:
+    """Strategy metadata — mirrors scripts/strategy_a/src/strategy_definitions.py.
+
+    Attributes:
+        name: Strategy ID (e.g. "S4_Composite").
+        display: Human-readable display name.
+        group: Strategy group — "baseline" | "new_factor" | "single".
+        weights: Factor name → weight mapping.
+        description: Optional strategy description.
+        factors_needed: Factor dependency list.
+        holding_periods: Recommended holding periods (e.g., "5d", "10d", "20d").
+    """
+
+    def __init__(
+        self,
+        name: str,
+        display: str,
+        group: str,
+        weights: Dict[str, float],
+        description: str = "",
+        factors_needed: List[str] | None = None,
+        holding_periods: List[str] | None = None,
+    ):
+        self.name = name
+        self.display = display
+        self.group = group
+        self.weights = weights
+        self.description = description
+        self.factors_needed = factors_needed or list(weights.keys())
+        self.holding_periods = holding_periods or ["5d", "10d", "20d"]
 
 
 @dataclass
@@ -36,15 +69,17 @@ class V4Config:
     v3_models_dir: str = field(
         default_factory=lambda: str(CACHE_DIR / "ml_models" / "v3")
     )
-    output_dir: str = field(
-        default_factory=lambda: str(PROJECT_ROOT / "output" / "v4")
-    )
+    output_dir: str = field(default_factory=lambda: str(PROJECT_ROOT / "output" / "v4"))
 
     def __post_init__(self):
         if not 0 <= self.v2_percentile <= 1:
-            raise ValueError(f"v2_percentile must be in [0,1], got {self.v2_percentile}")
+            raise ValueError(
+                f"v2_percentile must be in [0,1], got {self.v2_percentile}"
+            )
         if not 0 <= self.v3_percentile <= 1:
-            raise ValueError(f"v3_percentile must be in [0,1], got {self.v3_percentile}")
+            raise ValueError(
+                f"v3_percentile must be in [0,1], got {self.v3_percentile}"
+            )
         if self.top_k < 1:
             raise ValueError(f"top_k must be >= 1, got {self.top_k}")
         if self.execution_lag < 0:
@@ -57,4 +92,4 @@ class V4Config:
 
 DEFAULT_V4_CONFIG = V4Config()
 
-__all__ = ["DEFAULT_V4_CONFIG", "V4Config"]
+__all__ = ["DEFAULT_V4_CONFIG", "StrategyMeta", "V4Config"]

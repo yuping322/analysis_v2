@@ -227,7 +227,7 @@ class TestGateFrameworkStress:
         failed: list[str] = []
 
         for case_name, (f, r) in panels.items():
-            for gate_name, gate_cls in GateRegistry._gates.items():
+            for gate_name, gate_cls in GateRegistry._items.items():
                 if gate_name in _SKIP_OOS:
                     continue
                 ctx = GateContext(

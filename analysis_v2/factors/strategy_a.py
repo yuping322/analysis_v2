@@ -8,8 +8,8 @@ Strategy A 防御底仓因子
     - flow_net_mom_20 (15%): 20日资金净流入动量
 
 子因子:
-    - defense_quality_raw: 负zscore(60日波动率)
-    - defense_price_stability: 1/(1+|zscore(vol_60)|)
+    - defense_quality_raw: log_ret.rolling(60).mean() / vol_60 (60日风险调整收益)
+    - defense_price_stability: -cv_60 (负60日变异系数)
 
 顶级复合:
     - strategy_a_composite: 按权重合成4个主因子
@@ -136,7 +136,8 @@ class DefenseProfitabilityFactor(FactorBase):
         if df.empty:
             return pd.Series(dtype=float)
         rets = df["close"].pct_change()
-        result = (rets > 0).rolling(window=20, min_periods=5).mean()
+        raw = (rets > 0).rolling(window=20, min_periods=5).mean()
+        result = raw - 0.5  # center per original evaluate_defense_alpha_theme.py
         return _trim_result(result, count)
 
 
@@ -145,11 +146,17 @@ class DefenseProfitabilityFactor(FactorBase):
 
 @FactorRegistry.register("defense_quality_raw", aliases=["DEFENSE_QUALITY_RAW"])
 class DefenseQualityRawFactor(FactorBase):
-    """负zscore(60日收益波动率) — 波动越低得分越高."""
+    """60日风险调整收益: mean(log_return) / std(return).
+
+    与 evaluate_defense_alpha_theme.py 原始公式一致.
+    原始公式: log_ret.rolling(60).mean() / vol_60
+    值越高 = 质量越好 (风险调整后收益越高).
+    不含 negation — 原始方向已经是正的了.
+    """
 
     name = "defense_quality_raw"
     category = "strategy_a"
-    description = "防御质量 — 负zscore(60日收益波动率)"
+    description = "防御质量 — 60日风险调整收益 (mean(log_ret)/vol_60)"
     min_history = 110
 
     def compute(
@@ -162,9 +169,10 @@ class DefenseQualityRawFactor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        vol_60 = _compute_vol_60(df["close"])
-        normalized = _robust_zscore(vol_60.fillna(method="ffill").fillna(0))
-        result = -normalized
+        # Original: log_ret.rolling(60).mean() / vol_60 (risk-adjusted return)
+        log_ret = np.log(df["close"] / df["close"].shift(1))
+        vol_60 = df["close"].pct_change().rolling(window=60, min_periods=20).std()
+        result = log_ret.rolling(window=60, min_periods=20).mean() / vol_60.replace(0, np.nan)
         return _trim_result(result, count)
 
 
@@ -173,11 +181,11 @@ class DefenseQualityRawFactor(FactorBase):
 
 @FactorRegistry.register("defense_price_stability", aliases=["DEFENSE_PRICE_STABILITY"])
 class DefensePriceStabilityFactor(FactorBase):
-    """1 / (1 + |zscore(vol_60)|) — 非线性压缩的稳定性信号."""
+    """防御价格稳定性 — -cv_60(波动率/60日均价), 负向: 值越高越稳定."""
 
     name = "defense_price_stability"
     category = "strategy_a"
-    description = "防御价格稳定性 — 1/(1+|zscore(60日波动率)|)"
+    description = "防御价格稳定性 — -cv_60(波动率/60日均价)"
     min_history = 110
 
     def compute(
@@ -190,9 +198,10 @@ class DefensePriceStabilityFactor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        vol_60 = _compute_vol_60(df["close"])
-        z = _robust_zscore(vol_60.fillna(method="ffill").fillna(0))
-        result = 1.0 / (1.0 + z.abs())
+        rets = df["close"].pct_change()
+        vol_60 = rets.rolling(window=60, min_periods=20).std()
+        cv_60 = vol_60 / df["close"].rolling(window=60).mean().replace(0, np.nan)
+        result = -cv_60  # per original evaluate_defense_alpha_theme.py
         return _trim_result(result, count)
 
 
@@ -225,23 +234,25 @@ class DimQualityFactor(FactorBase):
 
         close = df["close"].astype(float)
 
-        # 子因子 1: defense_profitability
+        # 子因子 1: defense_profitability — (rets>0).rolling(20).mean() - 0.5
         rets = close.pct_change()
-        dp = (rets > 0).rolling(window=20, min_periods=5).mean()
+        log_ret = np.log(close / close.shift(1))
+        dp = (rets > 0).rolling(window=20, min_periods=5).mean() - 0.5
 
-        # 子因子 2 & 3: 60 日 vol
-        vol_60 = _compute_vol_60(close)
-        z_vol = _robust_zscore(vol_60.fillna(method="ffill").fillna(0))
+        # 子因子 2: defense_quality_raw — log_ret.rolling(60).mean() / vol_60
+        vol_60 = rets.rolling(window=60, min_periods=20).std()
+        dqr = log_ret.rolling(window=60, min_periods=20).mean() / vol_60.replace(0, np.nan)
 
-        dqr = -z_vol  # defense_quality_raw
-        dps = 1.0 / (1.0 + z_vol.abs())  # defense_price_stability
+        # 子因子 3: defense_price_stability — -cv_60 = -vol_60 / mean(close)
+        cv_60 = vol_60 / close.rolling(window=60).mean().replace(0, np.nan)
+        dps = -cv_60
 
         # 三个子因子分别 z-score 后等权平均
         combined = pd.DataFrame(
             {
-                "dp": _robust_zscore(dp.fillna(method="ffill").fillna(0)),
-                "dqr": _robust_zscore(dqr.fillna(method="ffill").fillna(0)),
-                "dps": _robust_zscore(dps.fillna(method="ffill").fillna(0)),
+                "dp": _robust_zscore(dp.ffill().fillna(0)),
+                "dqr": _robust_zscore(dqr.ffill().fillna(0)),
+                "dps": _robust_zscore(dps.ffill().fillna(0)),
             }
         ).mean(axis=1, skipna=True)
 
@@ -253,14 +264,14 @@ class DimQualityFactor(FactorBase):
 
 @FactorRegistry.register("liquidity_amihud", aliases=["LIQUIDITY_AMIHUD"])
 class LiquidityAmihudFactor(FactorBase):
-    """Amihud 非流动性指标: |close.pct_change()| / amount * 1e8.
+    """Amihud 非流动性指标: |close.pct_change()| / amount.
 
     值越高流动性越差，在策略合成中取负向使用.
     """
 
     name = "liquidity_amihud"
     category = "strategy_a"
-    description = "Amihud 非流动性 — |收益| / 成交额×1e8"
+    description = "Amihud 非流动性 — |收益| / 成交额"
     min_history = 20
 
     def compute(
@@ -276,7 +287,7 @@ class LiquidityAmihudFactor(FactorBase):
 
         ret_abs = df["close"].pct_change().abs()
         safe_amt = df["amount"].replace(0, np.nan)
-        result = ret_abs / safe_amt * 1e8
+        result = ret_abs / safe_amt
         return _trim_result(result, count)
 
 
@@ -641,4 +652,3 @@ class YoyEpsQFactor(FactorBase):
             end_date = "2026-06-30"
         result = _load_financial_factor(start_ymd=start_date, end_ymd=end_date, factor_col="yoy_eps_q")
         return result.sort_index()
-

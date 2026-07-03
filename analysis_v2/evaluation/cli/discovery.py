@@ -55,7 +55,7 @@ class FactorDiscovery:
 
         # ── 尝试 parquet ──
         parquet_files = sorted(
-            glob.glob(str(self.factor_dir / "*" / "*" / "factors.parquet"))
+            glob.glob(str(self.factor_dir / "*" / "*" / "factors_*.parquet"))
         )
         if parquet_files:
             records.update(self._discover_from_parquet(parquet_files))
@@ -92,50 +92,40 @@ class FactorDiscovery:
         import pyarrow.parquet as pq
 
         records: dict[str, dict[str, Any]] = {}
-        sampled = parquet_files[:: self.sample_step]
 
-        for fp in sampled:
-            try:
-                date_str = self._extract_date(fp)
-                cols = pq.read_schema(fp).names
-                cols = [c for c in cols if c not in META_COLUMNS]
-            except Exception:
-                continue
+        # 按日期分组：同一日期下有多个 factors_*.parquet 文件
+        date_to_files: dict[str, list[str]] = {}
+        for fp in parquet_files:
+            date_str = self._extract_date(fp)
+            date_to_files.setdefault(date_str, []).append(fp)
 
-            for col in cols:
-                if col not in records:
-                    records[col] = {
-                        "factor_name": col,
-                        "first_date": date_str,
-                        "last_date": date_str,
-                        "n_dates": 1,
-                        "category": self._infer_category(col),
-                    }
-                else:
-                    rec = records[col]
-                    rec["first_date"] = min(rec["first_date"], date_str)
-                    rec["last_date"] = max(rec["last_date"], date_str)
-                    rec["n_dates"] += 1
+        date_groups = sorted(date_to_files.items())
+        # 按日期采样，确保每个采样日期下的所有文件都被扫描
+        sampled = date_groups[:: self.sample_step]
+        # 至少取最后 1 组确保最新数据被覆盖
+        tail = date_groups[-self.sample_step:] if len(date_groups) > 1 else []
 
-        tail_files = parquet_files[-self.sample_step :]
-        for fp in tail_files:
-            try:
-                date_str = self._extract_date(fp)
-                cols = pq.read_schema(fp).names
-                cols = [c for c in cols if c not in META_COLUMNS]
-            except Exception:
-                continue
-            for col in cols:
-                if col not in records:
-                    records[col] = {
-                        "factor_name": col,
-                        "first_date": date_str,
-                        "last_date": date_str,
-                        "n_dates": 1,
-                        "category": self._infer_category(col),
-                    }
-                else:
-                    records[col]["last_date"] = date_str
+        for date_str, files in sampled + tail:
+            for fp in files:
+                try:
+                    cols = pq.read_schema(fp).names
+                    cols = [c for c in cols if c not in META_COLUMNS]
+                except Exception:
+                    continue
+                for col in cols:
+                    if col not in records:
+                        records[col] = {
+                            "factor_name": col,
+                            "first_date": date_str,
+                            "last_date": date_str,
+                            "n_dates": 1,
+                            "category": self._infer_category(col),
+                        }
+                    else:
+                        rec = records[col]
+                        rec["first_date"] = min(rec["first_date"], date_str)
+                        rec["last_date"] = max(rec["last_date"], date_str)
+                        rec["n_dates"] += 1
 
         return records
 

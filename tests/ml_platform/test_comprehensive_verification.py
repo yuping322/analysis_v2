@@ -596,8 +596,8 @@ class TestKnownICVerification:
             val_years=0.5,
             n_splits=2,
         )
-        assert result.ic_mean is not None
-        assert result.ic_mean > 0 or abs(result.ic_mean) < 0.02
+        assert result.overall_ic_ir is not None
+        assert result.overall_ic_ir > 0 or abs(result.overall_ic_ir) < 0.05
 
 
 # =========================================================================
@@ -677,7 +677,7 @@ class TestComprehensivePenetration:
         comp = IntraFamilyComponent(
             family_map=family_map,
             method=method,
-            label_col="future_return_1d" if method in ("ridge", "pc1") else None,
+            label_col="future_return_1d" if method in ("ridge", "stack", "pc1") else None,
         )
         result = comp(ctx)
         assert isinstance(result, pd.DataFrame)

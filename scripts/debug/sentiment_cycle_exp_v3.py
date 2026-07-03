@@ -46,7 +46,8 @@ TIMESTAMP = datetime.now().strftime("%Y%m%d_%H%M%S")
 OUTPUT = PROJ / "data_cache" / "temp" / "research" / f"sentiment_cycle_v3_{TIMESTAMP}"
 
 REGIME_LABELS = {0: "冰点", 1: "回暖", 2: "发酵", 3: "高潮", 4: "退潮"}
-UP_BARRIER = 9.8
+UP_BARRIER_10CM = 9.5   # 主板 10% 涨跌停
+UP_BARRIER_20CM = 19.5  # 创业板/科创板 20% 涨跌停
 
 
 def load_stock_daily() -> pd.DataFrame:
@@ -105,7 +106,9 @@ def load_enriched_previous_pool() -> pd.DataFrame:
 def compute_premium_rate(sd: pd.DataFrame) -> pd.DataFrame:
     """从 stock_daily 计算市场级溢价率（涨停股次日涨幅均值）"""
     sd = sd.sort_values(["symbol", "date"], ignore_index=True)
-    sd["is_limit_up"] = sd["change_pct"] >= UP_BARRIER
+    sd["is_limit_up"] = (
+    (sd["change_pct"] >= UP_BARRIER_10CM) & ~sd["symbol"].str.startswith(("30", "68"))
+) | ((sd["change_pct"] >= UP_BARRIER_20CM) & sd["symbol"].str.startswith(("30", "68")))
     sd["change_pct_next"] = sd.groupby("symbol")["change_pct"].shift(-1)
 
     premium = sd[sd["is_limit_up"]].dropna(subset=["change_pct_next"]).copy()
@@ -116,7 +119,7 @@ def compute_premium_rate(sd: pd.DataFrame) -> pd.DataFrame:
         premium_std=("change_pct_next", "std"),
         premium_win_rate=("change_pct_next", lambda x: (x > 0).mean()),
         limit_up_count=("is_limit_up", "count"),
-        limit_up_count_today=("change_pct", lambda x: (x >= UP_BARRIER).sum()),
+        limit_up_count_today=("change_pct", lambda x: ( ((x >= UP_BARRIER_10CM) & ~x.str.startswith(("30", "68"))) | ((x >= UP_BARRIER_20CM) & x.str.startswith(("30", "68"))) ).sum()),
     ).reset_index()
 
     daily["date"] = pd.to_datetime(daily["date"])

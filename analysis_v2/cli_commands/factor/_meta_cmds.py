@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import json
 import logging
 
@@ -176,7 +177,7 @@ def _cmd_audit(args: argparse.Namespace) -> int:
         print("Error: audit module not available")
         return 1
 
-    result = run_audit(date_str=args.date)
+    result = run_audit(date_str=args.date or datetime.now().strftime("%Y-%m-%d"))
 
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))

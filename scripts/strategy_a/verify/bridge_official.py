@@ -48,11 +48,17 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # --- strategy configs for official backtester ---
 # Only baseline strategies that have factor panels loaded by load_factors_baseline
-BRIDGE_STRATEGIES: dict[str, dict[str, float]] = {
-    name: dict(meta.weights)
-    for name, meta in ALL_STRATEGIES.items()
-    if meta.group in ("baseline",)
-}
+def _get_bridge_strategies(factors: dict[str, pd.DataFrame]) -> dict[str, dict[str, float]]:
+    """Return baseline strategies where all factor weights are available in loaded factors."""
+    available = set(factors.keys())
+    result: dict[str, dict[str, float]] = {}
+    for name, meta in ALL_STRATEGIES.items():
+        if meta.group not in ("baseline",):
+            continue
+        required = set(meta.weights.keys())
+        if required <= available:
+            result[name] = dict(meta.weights)
+    return result
 
 PERIODS = BT_PERIODS
 
@@ -78,7 +84,7 @@ def run_official_backtest(
     )
 
     all_results: dict[str, dict[str, dict]] = {}
-    for sname, sweights in BRIDGE_STRATEGIES.items():
+    for sname, sweights in _get_bridge_strategies(factors).items():
         print(f"  [{sname}]", flush=True)
         comp = build_composite(factors, sweights, close)
         period_results: dict[str, dict] = {}
@@ -254,7 +260,7 @@ def run_bootstrap_ci(
     and compare the actual strategy return against the distribution.
     """
     results: dict[str, dict] = {}
-    for sname, sweights in BRIDGE_STRATEGIES.items():
+    for sname, sweights in _get_bridge_strategies(factors).items():
         comp = build_composite(factors, sweights, close)
         # Full-period return
         period = "2026H1"

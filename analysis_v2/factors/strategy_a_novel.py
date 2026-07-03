@@ -15,6 +15,7 @@ Factors (all cross-sectional ranking based):
 from __future__ import annotations
 
 import logging
+import glob
 from pathlib import Path
 
 import numpy as np
@@ -88,13 +89,17 @@ def _load_index_series(start_ymd: str = "2024-01-01", end_ymd: str = "2026-06-30
 def _load_industry_map() -> dict:
     """Load symbol → industry_code mapping."""
     ind_path = _CACHE_DIR / "market_data" / "meta" / "industry"
-    meta_dirs = sorted(ind_path.glob("fetch_date=*"))
-    if not meta_dirs:
+    fetch_dirs = sorted(ind_path.glob("fetch_date=*"))
+    if not fetch_dirs:
         return {}
-    latest = meta_dirs[-1]
-    meta = pd.read_parquet(latest / "data.parquet")
+    latest = fetch_dirs[-1]
+    parquet_files = sorted(latest.glob("*.parquet"))
+    if not parquet_files:
+        return {}
+    meta = pd.read_parquet(parquet_files[0])
     meta["symbol"] = meta["symbol"].str.lower()
-    return dict(zip(meta["symbol"], meta.get("industry_l1", meta.get("industry_code", "OTHER"))))
+    meta["industry_l2"] = meta.get("industry_l2", meta.get("industry_code", "OTHER")).fillna("OTHER").astype(str)
+    return dict(zip(meta["symbol"], meta["industry_l2"]))
 
 
 def _cross_zscore(fp: pd.DataFrame) -> pd.DataFrame:
@@ -103,8 +108,8 @@ def _cross_zscore(fp: pd.DataFrame) -> pd.DataFrame:
 
 
 def _cross_rank(fp: pd.DataFrame) -> pd.DataFrame:
-    """Cross-sectional percentile rank clipped to [0.01, 0.99]."""
-    return fp.rank(axis=1, pct=True).clip(0.01, 0.99)
+    """Cross-sectional percentile rank."""
+    return fp.rank(axis=1, pct=True, na_option="keep")
 
 
 def _negate(fp: pd.DataFrame) -> pd.DataFrame:
@@ -175,7 +180,7 @@ class CorrC10Amt20Factor(FactorBase):
         if close.empty or volume.empty or amount.empty:
             return pd.DataFrame()
         ts_corr = close.T.rolling(10).corr(volume.T).T
-        ts_amt_std = np.log(amount + 1).T.rolling(20).std(ddof=0).T
+        ts_amt_std = np.log(amount + 1).T.rolling(20).std().T
         val = (_cross_zscore(_negate(ts_corr)) + _cross_zscore(_negate(ts_amt_std)))
         result = _cross_rank(val).fillna(0.5)
         return result.sort_index()
@@ -220,7 +225,7 @@ class ValPbAmtCorrFactor(FactorBase):
         if close.empty or volume.empty or amount.empty or pb.empty:
             return pd.DataFrame()
         ts_corr = close.T.rolling(10).corr(volume.T).T
-        ts_amt_std = np.log(amount + 1).T.rolling(20).std(ddof=0).T
+        ts_amt_std = np.log(amount + 1).T.rolling(20).std().T
         val = (_cross_zscore(_negate(pb))
                + _cross_zscore(_negate(ts_amt_std))
                + _cross_zscore(_negate(ts_corr)))
@@ -275,7 +280,7 @@ class XaQvix500Mom10AmtCorrFactor(FactorBase):
         qvix_term = ts_mom.mul(-rv20, axis=0)
 
         ts_corr = close.T.rolling(10).corr(volume.T).T
-        ts_amt_std = np.log(amount + 1).T.rolling(20).std(ddof=0).T
+        ts_amt_std = np.log(amount + 1).T.rolling(20).std().T
         val = (_cross_zscore(qvix_term)
                + _cross_zscore(_negate(ts_amt_std))
                + _cross_zscore(_negate(ts_corr)))
@@ -405,7 +410,7 @@ class CorrC10Vol60Factor(FactorBase):
         if close.empty or volume.empty:
             return pd.DataFrame()
         ts_corr = close.T.rolling(10).corr(volume.T).T
-        ts_vol_std = np.log(volume + 1).T.rolling(60).std(ddof=0).T
+        ts_vol_std = np.log(volume + 1).T.rolling(60).std().T
         val = _cross_zscore(_negate(ts_corr)) + _cross_zscore(_negate(ts_vol_std))
         result = _cross_rank(val).fillna(0.5)
         return result.sort_index()
@@ -454,7 +459,7 @@ class LlrLowCorrAmtFactor(FactorBase):
         ts_std = close.T.rolling(60).std(ddof=0).T
         ts_z = (close - ts_mean) / ts_std.replace(0, np.nan)
         ts_corr = close.T.rolling(10).corr(volume.T).T
-        ts_amt_std = np.log(amount + 1).T.rolling(20).std(ddof=0).T
+        ts_amt_std = np.log(amount + 1).T.rolling(20).std().T
         val = (_cross_zscore(_negate(ts_z))
                + _cross_zscore(_negate(ts_corr))
                + _cross_zscore(_negate(ts_amt_std)))
@@ -515,7 +520,7 @@ class V34aSimpleFactor(FactorBase):
         # Price-volume correlation
         ts_corr = close.T.rolling(10).corr(volume.T).T
         # Narrow range: (high-low)/close, 20d mean
-        narrow = ((high - low) / close.replace(0, np.nan)).T.rolling(20).mean().T
+        narrow = ((high - low) / close).T.rolling(20).mean().T
         # LLR: (close - mean_60) / std_60
         ts_mean = close.T.rolling(60).mean().T
         ts_std = close.T.rolling(60).std(ddof=0).T

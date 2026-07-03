@@ -24,9 +24,12 @@ import pathlib
 import numpy as np
 import pandas as pd
 
-from ..core.config import FACTOR_CACHE_DIR, WARMUP_MARGIN
+from ..core.config import FACTOR_CACHE_DIR
 from ..core.utils import trim_result as _trim_result
 from .base import FactorBase, FactorRegistry
+from .defense_panel_base import DefenseBatchFactor, safe_div
+
+WARMUP_MARGIN = 60
 
 logger = logging.getLogger(__name__)
 
@@ -428,3 +431,77 @@ class LiquidityLiqBeta120Factor(FactorBase):
         return pd.Series(dtype=float, index=_trim_result(df["close"], None).index)
 
 
+
+
+# ── Batch panel computation (added 2026-07-03) ─────────────
+
+
+def compute_liquidity_panels(
+    c: pd.DataFrame | None = None,
+    v: pd.DataFrame | None = None,
+    a: pd.DataFrame | None = None,
+    rets: pd.DataFrame | None = None,
+    turnover_ratio: pd.DataFrame | None = None,
+    total_shares: pd.DataFrame | None = None,
+    **kwargs,
+) -> dict[str, pd.DataFrame]:
+    """全量计算流动性因子面板，返回 {name: panel}
+
+    匹配 evaluate_defense_alpha_theme.add_liquidity_factors 的公式和命名。
+    """
+    if c is None:
+        from .defense_panel_base import load_ohlcv_panels
+        c, o, h, l, v, a, rets, _, _, _ = load_ohlcv_panels(
+            start_date=kwargs.get("warmup_start", "2025-07-01"),
+            end_date=kwargs.get("end_date", "2026-06-30"),
+        )
+
+    panels: dict[str, pd.DataFrame] = {}
+    _rets_clean = c.pct_change()  # concurrent returns (no look-ahead)
+
+    # A. 换手率
+    if turnover_ratio is not None and not turnover_ratio.empty:
+        panels["liquidity_turnover"] = turnover_ratio
+        panels["liquidity_turnover_ma5"] = turnover_ratio.rolling(5, min_periods=2).mean()
+        panels["liquidity_turnover_ma20"] = turnover_ratio.rolling(20, min_periods=5).mean()
+        panels["liquidity_turnover_rank"] = turnover_ratio.rank(axis=1, pct=True)
+        ret_5 = c.pct_change(5, fill_method=None)
+        turnover_lag5 = turnover_ratio.shift(5)
+        panels["liquidity_turnover_price_corr"] = ret_5.rolling(20, min_periods=8).corr(turnover_lag5)
+
+    # B. Amihud 非流动性
+    if a is not None and not a.empty:
+        amihud = (_rets_clean.abs() / a.replace(0, np.nan))
+        panels["liquidity_amihud"] = amihud
+        amihud_ma = amihud.rolling(20, min_periods=5).mean()
+        panels["liquidity_amihud_ma20"] = amihud_ma
+        panels["liquidity_amihud_rank"] = amihud_ma.rank(axis=1, pct=True)
+
+    # C. 流通股本调整
+    if (turnover_ratio is not None and not turnover_ratio.empty
+            and total_shares is not None and not total_shares.empty):
+        ts = total_shares.reindex(index=turnover_ratio.index,
+                                   columns=turnover_ratio.columns)
+        if a is not None and not a.empty:
+            amt_per_share = a.reindex(index=ts.index, columns=ts.columns) / ts.replace(0, np.nan)
+            panels["liquidity_amt_per_share"] = amt_per_share
+            panels["liquidity_amt_per_share_ma20"] = amt_per_share.rolling(20, min_periods=5).mean()
+
+    # D. 流动性 beta
+    if v is not None and not v.empty:
+        market_vol = v.sum(axis=1)
+        market_vol_pct = market_vol.pct_change(fill_method=None)
+        if turnover_ratio is not None and not turnover_ratio.empty:
+            tr = turnover_ratio.replace(0, np.nan)
+            liq_change = tr.pct_change(fill_method=None)
+            for w in [60, 120]:
+                cov = liq_change.rolling(w, min_periods=30).cov(market_vol_pct)
+                var_m = market_vol_pct.rolling(w, min_periods=30).var()
+                beta = cov.div(var_m, axis=0).replace([np.inf, -np.inf], np.nan)
+                panels[f"liquidity_liq_beta_{w}"] = beta
+
+    return panels
+
+
+class LiquidityBatch(DefenseBatchFactor):
+    _compute_panels = staticmethod(compute_liquidity_panels)

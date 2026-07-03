@@ -117,30 +117,29 @@ def generate_attribution_report(
         lines.append("（数据不足，无法归因）\n")
     lines.append("\n")
 
-    # 三、收益分解
-    lines.append("## 三、收益分解\n\n")
+    # 三、收益汇总
+    lines.append("## 三、收益汇总\n\n")
     try:
-        port_returns = log.query_df(
-            "SELECT excess_return FROM outcomes WHERE horizon_days = 60"
-        )["excess_return"]
-        if not port_returns.empty and len(port_returns) > 5:
-            decomposer = ReturnDecomposer()
-            bench_returns = pd.Series(
-                [0.0] * len(port_returns), index=port_returns.index
-            )
-            decomp = decomposer.decompose(port_returns, bench_returns)
-            lines.append("| 成分 | 值 |\n|------|-----|\n")
-            lines.append(f"| 总收益 | {decomp['total_return']:.4f} |\n")
-            lines.append(f"| Beta 收益 | {decomp['beta_return']:.4f} |\n")
-            lines.append(f"| 主题 Beta | {decomp['theme_beta_return']:.4f} |\n")
-            lines.append(f"| 结构 Alpha | {decomp['structure_alpha']:.4f} |\n")
-            lines.append(f"| 择时 Alpha | {decomp['timing_alpha']:.4f} |\n")
-            lines.append(f"| 残差 | {decomp['residual']:.4f} |\n")
-            lines.append(f"| R² | {decomp['r_squared']:.4f} |\n")
+        summary_df = log.query_df(
+            """
+            SELECT
+                horizon_days,
+                COUNT(*) as n_outcomes,
+                AVG(forward_return) as avg_fwd_ret,
+                AVG(benchmark_return) as avg_bench_ret,
+                AVG(excess_return) as avg_excess_ret,
+                SUM(CASE WHEN excess_return > 0 THEN 1 ELSE 0 END)::FLOAT / COUNT(*) as hit_rate
+            FROM outcomes
+            GROUP BY horizon_days
+            ORDER BY horizon_days
+            """
+        )
+        if not summary_df.empty:
+            lines.append(summary_df.to_markdown(index=False, floatfmt=".4f"))
         else:
-            lines.append("（数据不足，无法分解）\n")
-    except Exception:
-        lines.append("（数据不足，无法计算）\n")
+            lines.append("（无数据）\n")
+    except Exception as e:
+        lines.append(f"（查询失败: {e}）\n")
     lines.append("\n")
 
     # 四、按主题汇总

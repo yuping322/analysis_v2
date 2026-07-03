@@ -81,9 +81,27 @@ def _evaluate_single(
     common_stocks = factor_panel.columns.intersection(close_panel.columns)
 
     if (
-        len(common_dates) < config.evaluation.min_dates
-        or len(common_stocks) < config.evaluation.min_stocks
+        len(common_dates) < config.quality_gate.ic.min_periods
+        or len(common_stocks) < config.quality_gate.ic.min_stocks
     ):
+        logger.warning(
+            "%s: insufficient aligned data for evaluation — "
+            "factor panel: %d dates (%s—%s), %d stocks; "
+            "close panel: %d dates (%s—%s); "
+            "common: %d dates, %d stocks "
+            "(need min_dates=%d, min_stocks=%d)",
+            factor_name,
+            len(factor_panel),
+            getattr(factor_panel.index, "min", lambda: "?")() if not factor_panel.empty else "empty",
+            getattr(factor_panel.index, "max", lambda: "?")() if not factor_panel.empty else "empty",
+            len(factor_panel.columns) if not factor_panel.empty else 0,
+            len(close_panel),
+            getattr(close_panel.index, "min", lambda: "?")() if not close_panel.empty else "empty",
+            getattr(close_panel.index, "max", lambda: "?")() if not close_panel.empty else "empty",
+            len(common_dates), len(common_stocks),
+            config.quality_gate.ic.min_periods,
+            config.quality_gate.ic.min_stocks,
+        )
         return None
 
     fp_aligned = factor_panel.loc[common_dates, common_stocks]
@@ -136,7 +154,7 @@ def _evaluate_single(
 
     try:
         scorer = FactorScorer(weights=config.scoring.weights)
-        score = scorer.score(quality, period=config.evaluation.periods[0], factor_name=factor_name)
+        score = scorer.score(quality, period=config.quality_gate.ic.return_horizons[0], factor_name=factor_name)
         row["total_score"] = score.total_score
         row["grade"] = score.grade
         dims = score.dimension_scores
@@ -273,7 +291,7 @@ class EvaluationEngine:
             factor_names, start_date=start, end_date=end
         )
 
-        qg = QualityGate({"periods": list(self.config.evaluation.periods)})
+        qg = QualityGate({"periods": list(self.config.quality_gate.ic.return_horizons)})
 
         rows = []
         for fname in tqdm(factor_names, desc="Evaluating", unit="factor"):
@@ -284,8 +302,8 @@ class EvaluationEngine:
             aligned = DataLoader.align_panels(
                 fp,
                 close_panel,
-                min_dates=self.config.evaluation.min_dates,
-                min_stocks=self.config.evaluation.min_stocks,
+                min_dates=self.config.quality_gate.ic.min_periods,
+                min_stocks=self.config.quality_gate.ic.min_stocks,
             )
             if aligned[0] is None:
                 continue

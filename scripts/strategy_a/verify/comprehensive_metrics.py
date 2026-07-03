@@ -128,7 +128,6 @@ def bt_multi_factor(close, factors):
             ohlcv=close,
             factors=factors,
             factor_names=fnames,
-            top_k=30,
             initial_capital=1_000_000,
             commission=0.0003,
             slippage=0.0005,
@@ -148,7 +147,6 @@ def bt_comparison(close, factors):
         ohlcv=close.loc["2026-01-01":"2026-06-30"],
         factors=factors,
         strategies=strategies,
-        top_k=30,
     )
     for sname, r in results.items():
         ret = float(r.total_return) if hasattr(r, 'total_return') else 0.0
@@ -378,6 +376,7 @@ def eval_conditional_ic(factors, rets):
         fa = fp[common]
         ra = rets[common]
         ic_list = []
+        ic_dates = []
         for date in fa.index:
             f_row = fa.loc[date].rank()
             r_row = ra.loc[date].rank()
@@ -385,16 +384,15 @@ def eval_conditional_ic(factors, rets):
             if valid.sum() < 30:
                 continue
             ic_list.append(f_row[valid].corr(r_row[valid]))
-        daily_ic = pd.Series(ic_list) if ic_list else pd.Series(dtype=float)
-        ic_up = daily_ic[up_days.reindex(daily_ic.index, fill_value=True)]
-        ic_down = daily_ic[~up_days.reindex(daily_ic.index, fill_value=True)]
+            ic_dates.append(date)
+        daily_ic = pd.Series(ic_list, index=ic_dates) if ic_list else pd.Series(dtype=float)
         up_ic_mean = float(daily_ic[up_days.reindex(daily_ic.index, fill_value=True)].mean()) if len(daily_ic) > 0 else 0.0
         down_ic_mean = float(daily_ic[~up_days.reindex(daily_ic.index, fill_value=True)].mean()) if len(daily_ic) > 0 else 0.0
         results[fname] = {
             "ic_up_mean": up_ic_mean,
             "ic_down_mean": down_ic_mean,
-            "ic_up_count": int(up_days.reindex(daily_ic.index, fill_value=True).sum()),
-            "ic_down_count": int((~up_days.reindex(daily_ic.index, fill_value=True)).sum()),
+            "ic_up_count": int(up_days.reindex(daily_ic.index, fill_value=False).sum()),
+            "ic_down_count": int((~up_days.reindex(daily_ic.index, fill_value=False)).sum()),
         }
         print(f"    {fname:30s}: up_IC={results[fname]['ic_up_mean']:+.4f}  down_IC={results[fname]['ic_down_mean']:+.4f}")
     return results

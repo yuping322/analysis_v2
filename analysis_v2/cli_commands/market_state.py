@@ -12,12 +12,25 @@ from analysis_v2.evaluation.statistics.regime.market_state import (
     compute_state_conditional_alpha,
 )
 
+from analysis_v2.signals.regime import SentimentCycleRegimeSignal
 logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[2]
 HISTORY_FILE = ROOT / "data_cache" / "temp" / "research" / "market_state" / "oos_validation.parquet"
 ALPHA_FILE = ROOT / "data_cache" / "temp" / "evaluation" / "market_analysis" / "merged_daily_alpha.csv"
 STATE_PANEL = ROOT / "data_cache" / "temp" / "research" / "market_state" / "state_panel.parquet"
+SENTIMENT_CACHE = ROOT / "data_cache" / "temp" / "research" / "market_state" / "sentiment_cycle.parquet"
+
+REGIME_CN = {
+    "ice": "冰点",
+    "cold": "冷清",
+    "neutral": "中性",
+    "hot": "活跃/高潮",
+    "overheat": "过热",
+    "unknown": "未知",
+}
+
+
 
 
 def _cmd_report(args: argparse.Namespace) -> int:
@@ -56,14 +69,12 @@ def _cmd_report(args: argparse.Namespace) -> int:
     # State duration stats
     durations = states.groupby(runs)["date"].agg(["count", "first", "last"])
     durations.index = durations["first"]
-    dur_by_state = states.groupby("state")["date"].transform(
-        lambda x: x.groupby((x != x.shift(1)).cumsum()).transform("count")
-    )
     avg_dur = states.groupby("state").apply(
-        lambda g: g.groupby((g["state"] != g["state"].shift(1)).cumsum())["date"].transform("count").mean()
+        lambda g: g["date"].diff().dt.days.ne(1).cumsum().value_counts().mean()
     )
 
     print("=" * 72)
+    _show_sentiment_cycle(_detect_sentiment_cycle(refresh=getattr(args, "refresh_sentiment", False)))
     print(f"  市场状态报告  |  {states['date'].iloc[-1].date()}")
     print("=" * 72)
     print(f"\n当前状态: {current_label}")
@@ -93,6 +104,91 @@ def _cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+
+def _detect_sentiment_cycle(refresh: bool = False) -> pd.DataFrame | None:
+    """Detect sentiment cycle regime with caching."""
+    from datetime import datetime, timedelta
+
+    now = datetime.now()
+    if not refresh and SENTIMENT_CACHE.exists():
+        mod_time = datetime.fromtimestamp(SENTIMENT_CACHE.stat().st_mtime)
+        if (now - mod_time) < timedelta(hours=4):
+            try:
+                return pd.read_parquet(SENTIMENT_CACHE)
+            except Exception:
+                pass
+    try:
+        signal = SentimentCycleRegimeSignal(window=63)
+        result = signal.detect()
+        if result is not None and not result.empty:
+            SENTIMENT_CACHE.parent.mkdir(parents=True, exist_ok=True)
+            result.to_parquet(SENTIMENT_CACHE)
+        return result
+    except Exception as e:
+        logger.debug("Sentiment cycle detection failed: %s", e)
+        return None
+
+
+def _show_sentiment_cycle(df: pd.DataFrame | None) -> None:
+    """Display sentiment cycle regime section of report."""
+    if df is None or df.empty:
+        return
+
+    meta_col = df["metadata"]
+    regimes = meta_col.apply(lambda x: x.get("regime", "unknown"))
+    latest = df.iloc[-1]
+    meta = latest["metadata"]
+    current_regime = meta.get("regime", "unknown")
+
+    # Duration in current regime
+    current_run_days = 1
+    if len(df) > 1:
+        regime_changes = (regimes != regimes.shift(1))
+        if regime_changes.any():
+            last_change_idx = regime_changes[::-1].idxmax()
+            current_run_start = last_change_idx
+            current_run_days = len(df) - df.index.get_loc(current_run_start)
+
+    # Trend direction
+    import numpy as np
+    ORDER = {"ice": 0, "cold": 1, "neutral": 2, "hot": 3, "overheat": 4}
+    vals = [ORDER.get(r, 2) for r in regimes.tail(10).tolist() if r in ORDER]
+    trend_text = ""
+    if len(vals) >= 3:
+        diff = np.mean(np.diff(vals))
+        if diff > 0.3:
+            trend_text = "发酵升温" if vals[-1] < 4 else "高潮延续"
+        elif diff < -0.3:
+            trend_text = "退潮降温"
+        else:
+            trend_text = {3: "高位震荡", 4: "高位震荡", 0: "低位徘徊", 1: "低位徘徊"}.get(vals[-1], "中性震荡")
+
+    print()
+    print("-" * 72)
+    print("  情绪周期状态")
+    print("-" * 72)
+    print(f"  当前状态: {REGIME_CN.get(current_regime, current_regime)}")
+    print(f"  最近信号: {latest['date']}")
+    print(f"  持续天数: {current_run_days} 天")
+    if trend_text:
+        print(f"  趋势方向: {trend_text}")
+    print(f"\n  涨停家数 z-score: {meta.get('limit_z', 0):+.2f}")
+    print(f"  溢价率   z-score: {meta.get('prem_z', 0):+.2f}")
+    print(f"  涨停家数: {meta.get('limit_count', 0):.0f}")
+    print(f"  平均溢价率: {meta.get('premium_rate', 0.0):.2f}%")
+
+    # Recent transitions
+    if len(df) > 1:
+        prev_regime = regimes.shift(1)
+        switches = df[regimes != prev_regime]
+        if len(switches) > 0:
+            print(f"\n  最近 5 次状态切换:")
+            for _, r in switches.tail(5).iterrows():
+                rm = r["metadata"]
+                plus_z = f"z={rm.get('limit_z', 0):+.1f}/{rm.get('prem_z', 0):+.1f}"
+                print(f"    {rm.get('regime', ''):>10s} {r['date']}  {plus_z}")
+    print("=" * 72)
+
 def _cmd_run(args: argparse.Namespace) -> int:
     """Run full market state validation."""
     from analysis_v2.evaluation.statistics.regime.market_state import run_full_validation, StateConfig
@@ -114,6 +210,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
     p1 = sub.add_parser("report", help="输出当前市场状态报告")
     p1.add_argument("--json", action="store_true", help="JSON 格式输出")
+    p1.add_argument("--refresh-sentiment", action="store_true", default=False,
+                    help="强制刷新情绪周期缓存（重新从数据库检测）")
     p1.set_defaults(handler=_cmd_report)
 
     p2 = sub.add_parser("run", help="运行完整市场状态验证")

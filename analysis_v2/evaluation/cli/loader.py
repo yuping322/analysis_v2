@@ -238,10 +238,24 @@ class DataLoader:
             factor_names, start_date, end_date
         )
         if panels:
+            missing = [f for f in factor_names if f not in panels]
+            if missing:
+                logger.warning(
+                    "Factors not found in parquet cache for %s..%s: %s. "
+                    "Run 'analysis-v2 factor pool' or 'analysis-v2 factor factor-batch' to compute.",
+                    start_date or "all", end_date or "all", missing,
+                )
             return panels
 
         # ── 回退到 CSV ──
         panels = self._load_factor_panels_from_csv(factor_names, start_date, end_date)
+        missing = [f for f in factor_names if f not in panels]
+        if missing:
+            logger.warning(
+                "Factors not found in CSV cache for %s..%s: %s. "
+                "Run 'analysis-v2 factor pool' or 'analysis-v2 factor factor-batch' to compute.",
+                start_date or "all", end_date or "all", missing,
+            )
         if panels:
             logger.info(
                 "Loaded %d factor panels from CSV (%d requested)",
@@ -442,7 +456,7 @@ class DataLoader:
         """
 
         parquet_files = sorted(
-            glob.glob(str(self.factor_dir / "*" / "*" / "factors.parquet"))
+            glob.glob(str(self.factor_dir / "*" / "*" / "factors_*.parquet"))
         )
         if not parquet_files or not factor_names:
             return
@@ -496,7 +510,7 @@ class DataLoader:
         import pyarrow.parquet as pq
 
         parquet_files = sorted(
-            glob.glob(str(self.factor_dir / "*" / "*" / "factors.parquet"))
+            glob.glob(str(self.factor_dir / "*" / "*" / "factors_*.parquet"))
         )
         if not parquet_files:
             return {}

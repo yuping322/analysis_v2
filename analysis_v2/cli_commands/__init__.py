@@ -45,6 +45,9 @@ _DOMAIN_SPECS: list[tuple[str, str]] = [
     ("timing",   f"{_PACKAGE}.timing"),
     ("market",   f"{_PACKAGE}.market"),
     ("viz",      f"{_PACKAGE}.viz"),
+    ("theme",    f"{_PACKAGE}.theme"),
+    ("attribution", f"{_PACKAGE}.attribution"),
+    ("research", f"{_PACKAGE}.research_cmds"),  # alias: research -> eval
 ]
 
 for _name, _path in _DOMAIN_SPECS:

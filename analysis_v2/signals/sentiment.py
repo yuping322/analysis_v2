@@ -996,8 +996,8 @@ class SealQualitySignal(SignalBase):
             HAVING strong_count >= 3 AND weak_count >= 3
             ORDER BY date
         """, [end_date, self.strong_threshold, self.weak_threshold,
-                self.strong_threshold, self.strong_threshold, self.weak_threshold,
-                self.weak_threshold]).fetchdf()
+                self.strong_threshold, self.weak_threshold, self.strong_threshold,
+                self.weak_threshold, self.weak_threshold]).fetchdf()
 
         if df.empty:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])

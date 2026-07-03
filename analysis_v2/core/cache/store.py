@@ -760,7 +760,10 @@ class FactorStore:
     # ── 存在性检查 ──────────────────────────────────────────────
 
     def exists(self, date: str, category: str = "factors") -> bool:
-        return (self._date_dir(date) / f"{category}.parquet").exists()
+        try:
+            return (self._date_dir(date) / f"{category}.parquet").exists()
+        except (ValueError, TypeError):
+            return False
 
     def is_complete(self, date: str, categories: list[str]) -> bool:
         return all(self.exists(date, cat) for cat in categories)

@@ -289,6 +289,36 @@ def load_valuation_columns(
     start_str = _date_str(start_dt)
     end_str = _date_str(end_dt)
 
+    # Try batch path for SessionDataSource
+    from analysis_v2.data.session_cache import SessionDataSource
+    if isinstance(data_source, SessionDataSource) and end_str:
+        batch = data_source.get_valuation_batch(
+            symbols, end_str, lookback_months=24,
+        )
+        if batch:
+            for sym in symbols:
+                sym_l = str(sym).lower()
+                raw = batch.get(sym_l)
+                if raw is None or getattr(raw, "empty", True):
+                    continue
+                aligned, sym_ref_idx = _align_to_ref(raw, sym, daily_ref, ref_idx)
+                if fields is not None:
+                    keep = [c for c in aligned.columns if c in fields]
+                    aligned = aligned[keep]
+                    if aligned.empty:
+                        continue
+                for col in aligned.columns:
+                    if col not in all_series:
+                        all_series[col] = []
+                    all_series[col].append(
+                        pd.Series(aligned[col].values, index=sym_ref_idx),
+                    )
+            result: dict[str, np.ndarray] = {}
+            for col, series_list in all_series.items():
+                combined_s = pd.concat(series_list)
+                result[col] = combined_s.reindex(ref_idx).values
+            return result
+
     for sym in symbols:
         try:
             raw = data_source.get_valuation(

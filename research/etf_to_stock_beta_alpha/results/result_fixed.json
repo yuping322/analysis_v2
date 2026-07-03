@@ -1,0 +1,32 @@
+{
+  "full": {
+    "ann_return": 0.3132,
+    "sharpe": 0.9839,
+    "max_dd": -0.3767,
+    "calmar": 0.8314,
+    "monthly_win": 0.6164,
+    "ann_vol": 0.3183,
+    "ir": 1.0517,
+    "bench_ann": 0.0407
+  },
+  "insample": {
+    "ann_return": 0.1487,
+    "sharpe": 0.4914,
+    "max_dd": -0.3767,
+    "calmar": 0.3946,
+    "monthly_win": 0.5636,
+    "ann_vol": 0.3025,
+    "ir": 0.6622,
+    "bench_ann": 0.003
+  },
+  "oosample": {
+    "ann_return": 1.0243,
+    "sharpe": 2.8293,
+    "max_dd": -0.1709,
+    "calmar": 5.9948,
+    "monthly_win": 0.7778,
+    "ann_vol": 0.362,
+    "ir": 2.1293,
+    "bench_ann": 0.1907
+  }
+}

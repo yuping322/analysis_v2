@@ -6,8 +6,11 @@ Gate ABC + GateRegistry
 
 from __future__ import annotations
 
+import logging
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
+
+from analysis_v2.core.registry import Registry
 
 if TYPE_CHECKING:
     from analysis_v2.evaluation.unified_types import GateContext, GateResult
@@ -31,50 +34,47 @@ class Gate(ABC):
         return f"<Gate {self.name}>"
 
 
-class GateRegistry:
-    """全局 Gate 注册表。"""
+class GateRegistry(Registry):
+    """全局 Gate 注册表。
 
-    _gates: dict[str, type[Gate]] = {}
+    继承自 Registry，自动获得 get/list/has/clear/__contains__/__len__。
+    额外提供 Gate 专用的 instantiate_all 和 register_instance。
+    """
+
+    _items: ClassVar[dict[str, type[Gate]]] = {}
 
     @classmethod
-    def register(cls, gate_cls: type[Gate]) -> type[Gate]:
-        name = gate_cls.name  # 调用 property，需要实例
-        # 用实例获取 name
+    def register(cls, gate_cls: type[Gate]) -> type[Gate]:  # type: ignore[override]
         try:
             instance = gate_cls()
-            cls._gates[instance.name] = gate_cls
+            cls._items[instance.name] = gate_cls
         except Exception:
-            # 如果实例化需要参数，用类名作为 key
-            cls._gates[gate_cls.__name__] = gate_cls
+            cls._items[gate_cls.__name__] = gate_cls
         return gate_cls
 
     @classmethod
     def register_instance(cls, name: str, gate_cls: type[Gate]) -> None:
-        cls._gates[name] = gate_cls
-
-    @classmethod
-    def get(cls, name: str) -> type[Gate] | None:
-        return cls._gates.get(name)
-
-    @classmethod
-    def list_gates(cls) -> list[str]:
-        return list(cls._gates.keys())
+        cls._items[name] = gate_cls
 
     @classmethod
     def instantiate_all(cls, config: dict[str, Any] | None = None) -> list[Gate]:
         """实例化所有注册的 Gate。"""
         cfg = config or {}
         instances: list[Gate] = []
-        for name, gate_cls in cls._gates.items():
+        for name, gate_cls in cls._items.items():
             try:
                 gate_cfg = cfg.get(name, {})
                 instances.append(gate_cls(**gate_cfg))
             except Exception as e:
-                import logging
                 logging.getLogger(__name__).warning(
                     "Failed to instantiate gate %s: %s", name, e
                 )
         return instances
+
+    # 向后兼容：list_gates 是 list() 的别名
+    @classmethod
+    def list_gates(cls) -> list[str]:
+        return cls.list()
 
 
 def register_gate(cls: type[Gate]) -> type[Gate]:

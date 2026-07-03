@@ -101,8 +101,8 @@ class TestJudgmentLog:
 
 
 class TestAttributionMatrix:
-    def test_build_empty(self):
-        result = AttributionMatrix().build(horizon=60)
+    def test_build_empty(self, tmp_db_path):
+        result = AttributionMatrix(tmp_db_path).build(horizon=60)
         assert result["n_judgments"] == 0
 
     def test_classify_failure(self):

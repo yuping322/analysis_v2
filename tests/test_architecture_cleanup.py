@@ -406,7 +406,7 @@ def test_gate_registry_mechanics() -> None:
     names = [n for n in GateRegistry.list_gates() if n == "dummy_test_gate"]
     assert len(names) == 1, "Duplicate registration should not duplicate entries"
     # 清理
-    GateRegistry._gates.pop("dummy_test_gate", None)
+    GateRegistry._items.pop("dummy_test_gate", None)
     assert GateRegistry.get("dummy_test_gate") is None
 
 

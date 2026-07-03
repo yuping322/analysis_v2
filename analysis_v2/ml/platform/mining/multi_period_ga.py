@@ -8,8 +8,8 @@ from typing import Any
 
 import pandas as pd
 
-from analysis_v2.mining._expr_utils import count_nodes, expr_depth
-from analysis_v2.mining.robust_miner import RobustGeneticMiner
+from analysis_v2.ml.platform.primitives.expression_utils import count_nodes, expr_depth
+from analysis_v2.ml.platform.mining.adapters import RobustGeneticMiner
 from analysis_v2.ml.platform.primitives.expression_utils import count_expression_complexity
 from analysis_v2.ml.platform.mining.ga_runner import _prepare_mining_panel
 

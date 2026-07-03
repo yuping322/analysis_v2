@@ -23,7 +23,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         _cmd_ga_explore_list, _cmd_ga_explore_clear, _cmd_ga_explore_backtest,
         _cmd_ga_explore_vectorbt,
     )
-    from .alpha_lab import register_into as _register_alpha_lab
+    # Lazy import (avoids circular import with analysis_v2.ml.platform)
+    _register_alpha_lab = None
+    try:
+        from .alpha_lab import register_into as _register_alpha_lab
+    except ImportError as exc:
+        logger.warning("alpha_lab not available: %s", exc)
 
     p = subparsers.add_parser("mine", help="因子挖掘：遗传算法 / 冠军管理 / ML 训练 / Alpha Lab")
     p.add_argument("--json", action="store_true", help="输出 JSON 格式")
@@ -232,4 +237,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
     # ── lab (alpha-lab subcommands) ──
     plab = sub.add_parser("lab", help="非 ML A+ 因子挖掘与评估: run/eval/list/promote/backtest/report")
-    _register_alpha_lab(plab)
+    if _register_alpha_lab is not None:
+        _register_alpha_lab(plab)
+    else:
+        plab.set_defaults(handler=lambda args: print("alpha_lab unavailable (ML circular import)."))

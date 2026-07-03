@@ -8,8 +8,8 @@ from typing import Any
 
 import pandas as pd
 
-from analysis_v2.mining._expr_utils import count_nodes, expr_depth
-from analysis_v2.mining.genetic import GeneticMiner, MiningResult
+from analysis_v2.ml.platform.primitives.expression_utils import count_nodes, expr_depth
+from analysis_v2.ml.platform.mining.adapters import GeneticMiner, MiningResult
 from analysis_v2.ml.platform.primitives.expression_utils import count_expression_complexity
 
 logger = logging.getLogger(__name__)

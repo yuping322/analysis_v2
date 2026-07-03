@@ -6,7 +6,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any
 
-from analysis_v2.mining.champion_registry import ChampionFactor, ChampionRegistry
+from analysis_v2.ml.platform.registry.champion_registry import ChampionFactor, ChampionRegistry
 
 logger = logging.getLogger(__name__)
 

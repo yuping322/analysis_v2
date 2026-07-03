@@ -28,10 +28,11 @@ class TestTopNEqualWeightOptimizer:
     def test_basic(self) -> None:
         np.random.seed(42)
         alpha = pd.Series(np.random.randn(100), index=[f"S{i}" for i in range(100)])
+        tradable = pd.Series(True, index=alpha.index)
         opt = TopNEqualWeightOptimizer(n_stocks=10)
-        weights = opt.optimize(alpha)
+        weights = opt.optimize(alpha, tradable_mask=tradable)
         assert isinstance(weights, pd.Series)
-        assert len(weights) <= 10
+        assert (weights > 0).sum() <= 10
         assert abs(weights.sum() - 1.0) < 1e-10
         assert (weights >= 0).all()
 
@@ -43,21 +44,27 @@ class TestTopNEqualWeightOptimizer:
         opt = TopNEqualWeightOptimizer(n_stocks=10)
         weights = opt.optimize(alpha, tradable_mask=tradable)
         assert isinstance(weights, pd.Series)
-        # weights should only be in tradable stocks
-        assert (weights.index.isin(tradable[tradable].index)).all()
+        # positive-weight stocks should only be in tradable set
+        assert (weights[weights > 0].index.isin(tradable[tradable].index)).all()
+        # non-tradable stocks must have zero weight
+        assert (weights[~tradable] == 0).all()
 
     def test_with_prev_weights(self) -> None:
         np.random.seed(42)
         alpha = pd.Series(np.random.randn(100), index=[f"S{i}" for i in range(100)])
+        tradable = pd.Series(True, index=alpha.index)
         prev = pd.Series(1.0 / 100, index=alpha.index)
         opt = TopNEqualWeightOptimizer(n_stocks=10, max_turnover=0.1)
-        weights = opt.optimize(alpha, prev_weights=prev)
+        weights = opt.optimize(alpha, tradable_mask=tradable, prev_weights=prev)
         assert isinstance(weights, pd.Series)
-        assert len(weights) <= 10
+        assert abs(weights.sum() - 1.0) < 1e-10
+        assert (weights >= 0).all()
+        # turnover constraint: sum of blend reduces active positions
+        assert (weights > 0).sum() >= 10
 
     def test_empty_alpha(self) -> None:
         opt = TopNEqualWeightOptimizer(n_stocks=10)
-        weights = opt.optimize(pd.Series([], dtype=float))
+        weights = opt.optimize(pd.Series([], dtype=float), tradable_mask=pd.Series([], dtype=bool))
         assert isinstance(weights, pd.Series)
         assert len(weights) == 0
 

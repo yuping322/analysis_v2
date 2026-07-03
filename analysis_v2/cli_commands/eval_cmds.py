@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
-    from .research import _cmd_report_tear_sheet, _cmd_dedup
+    from .research import _cmd_html_report, _cmd_report_tear_sheet, _cmd_dedup
     from .factor._eval_cmds import _cmd_eval, _cmd_eval_by_index, register_eval_by_index
     from .factor._report_cmds import register as _register_report
     from .evaluation import register as _register_evaluation
@@ -53,6 +53,18 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     register_eval_by_index(sub)
 
     _register_report(sub)
+
+    # ── html-report (交互式 HTML 因子报告) ──
+    phr = sub.add_parser("html-report", help="生成交互式 HTML 因子报告（Plotly），支持文件/缓存两种模式")
+    phr.add_argument("--factor", type=str, default=None, help="因子名（从缓存加载，如 log_return_1, bbic, amount_ratio）")
+    phr.add_argument("--factor-file", type=str, help="因子数据文件路径（CSV/Parquet），替代 --factor 缓存加载")
+    phr.add_argument("--price-file", type=str, help="价格数据文件路径（CSV/Parquet），配合 --factor-file 使用")
+    phr.add_argument("--start", type=str, default=None, help="开始日期")
+    phr.add_argument("--end", type=str, default=None, help="结束日期")
+    phr.add_argument("--syms", type=int, default=300, help="抽样股票数，仅缓存模式生效（默认 300）")
+    phr.add_argument("--no-backtest", action="store_true", help="跳过回测（仅 IC + Gate 评估）")
+    phr.add_argument("--output", type=str, help="输出 HTML 路径")
+    phr.set_defaults(handler=_cmd_html_report)
 
     # ── tear-sheet (from research) ──
     pts = sub.add_parser("tear-sheet", help="生成因子 Tear Sheet")

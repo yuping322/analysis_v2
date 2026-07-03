@@ -119,6 +119,14 @@ registry = ComponentRegistry()
 # --- Domain-specific registries ---
 
 
+# ── Domain-specific registries ───────────────────────────────────────
+# Import champion_registry first (a_plus_registry depends on it)
+
+from analysis_v2.ml.platform.registry.champion_registry import (
+    ChampionFactor,
+    ChampionRegistry,
+    ChampionRegistrySnapshot,
+)
 from analysis_v2.ml.platform.registry.a_plus_registry import (
     ALChampionRegistry,
     APlusChampionFactor,
@@ -128,6 +136,9 @@ from analysis_v2.ml.platform.registry.a_plus_registry import (
 __all__ = [
     "ALChampionRegistry",
     "APlusChampionFactor",
+    "ChampionFactor",
+    "ChampionRegistry",
+    "ChampionRegistrySnapshot",
     "ComponentRegistry",
     "RegistryError",
     "registry",

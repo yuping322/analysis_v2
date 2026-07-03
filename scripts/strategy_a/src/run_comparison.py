@@ -13,6 +13,14 @@ Comparison Runner — 新因子策略 vs Baseline 的全面对比。
 """
 from __future__ import annotations
 
+import warnings
+warnings.warn(
+    "scripts/strategy_a/src/run_comparison.py is deprecated. Use analysis_v2.ml.platform components instead.",
+    DeprecationWarning,
+    stacklevel=2,
+)
+
+
 import json
 import sys
 import time

@@ -298,7 +298,7 @@ def build_inventory() -> dict[str, Any]:
             anomalies.append({"table": tname, "layer": info["layer"], "issue": f"stale ({ds}d since {info['last_date']})", "severity": "low"})
 
     # Factor gaps
-    factor_years_int = sorted(int(y) for y in factors)
+    factor_years_int = sorted(int(y) for y in factors if y.isdigit())
     if factor_years_int:
         for y in range(factor_years_int[0], factor_years_int[-1] + 1):
             if y not in factor_years_int:

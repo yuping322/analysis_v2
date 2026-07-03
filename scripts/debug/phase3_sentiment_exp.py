@@ -128,6 +128,7 @@ def run_backtest(dates, freq=10,
     """Backtest with dual regime conditioning."""
     portfolio_value = float(INITIAL_CAPITAL)
     holdings = {}
+    cur_exp = 0.0  # track actual deployed exposure
     daily_records = []
 
     for i, date in enumerate(dates):
@@ -166,7 +167,7 @@ def run_backtest(dates, freq=10,
             for inst in dropped:
                 del holdings[inst]
             if stock_returns:
-                daily_return = float(np.mean(stock_returns))
+                daily_return = float(np.mean(stock_returns)) * cur_exp
         portfolio_value *= 1.0 + daily_return
 
         # Step 2: Rebalance
@@ -174,8 +175,10 @@ def run_backtest(dates, freq=10,
         if is_rebalance:
             if target_exp <= 0.0:
                 holdings.clear()
+                cur_exp = 0.0
             elif day_data is None or len(day_data) < 50:
                 holdings.clear()
+                cur_exp = 0.0
             else:
                 day_data = day_data.copy()
                 scores = compute_regime_score(day_data, regime, factor_cols)
@@ -183,6 +186,7 @@ def run_backtest(dates, freq=10,
                 valid_d = day_data.dropna(subset=['score'])
                 if len(valid_d) < 30:
                     holdings.clear()
+                    cur_exp = 0.0
                 else:
                     valid_d = valid_d.sort_values('score', ascending=False)
                     n_select = max(1, int(len(valid_d) * TOP_K_PCT))
@@ -194,10 +198,12 @@ def run_backtest(dates, freq=10,
                             new_holdings[row['instrument']] = c
                     if not new_holdings:
                         holdings.clear()
+                        cur_exp = 0.0
                     else:
                         tc = portfolio_value * target_exp * TRANSACTION_COST * 2.0
                         portfolio_value -= tc
                         holdings = new_holdings
+                        cur_exp = target_exp
 
         daily_records.append({
             'date': date, 'regime': regime,
@@ -205,7 +211,7 @@ def run_backtest(dates, freq=10,
             'portfolio_value': round(portfolio_value, 2),
             'daily_return': round(daily_return, 6),
             'n_held': len(holdings),
-            'target_exposure': target_exp,
+            'target_exposure': cur_exp,
         })
     return pd.DataFrame(daily_records)
 
@@ -296,6 +302,7 @@ def run_backtest_quintile(dates, quintile_exp_map, freq=10):
     """Backtest with prem_quintile-based exposure."""
     portfolio_value = float(INITIAL_CAPITAL)
     holdings = {}
+    cur_exp = 0.0
     daily_records = []
     for i, date in enumerate(dates):
         regime = regime_lookup.get(date, 'QUIET')
@@ -314,12 +321,16 @@ def run_backtest_quintile(dates, quintile_exp_map, freq=10):
                 else:
                     dropped.append(inst)
             for inst in dropped: del holdings[inst]
-            if stock_returns: daily_return = float(np.mean(stock_returns))
+            if stock_returns: daily_return = float(np.mean(stock_returns)) * cur_exp
         portfolio_value *= 1.0 + daily_return
         day_data = date_groups.get(date)
         if is_rebalance:
-            if target_exp <= 0.0 or day_data is None or len(day_data) < 50:
+            if target_exp <= 0.0:
                 holdings.clear()
+                cur_exp = 0.0
+            elif day_data is None or len(day_data) < 50:
+                holdings.clear()
+                cur_exp = 0.0
             else:
                 day_data = day_data.copy()
                 scores = compute_regime_score(day_data, regime, factor_cols)
@@ -327,6 +338,7 @@ def run_backtest_quintile(dates, quintile_exp_map, freq=10):
                 valid_d = day_data.dropna(subset=['score'])
                 if len(valid_d) < 30:
                     holdings.clear()
+                    cur_exp = 0.0
                 else:
                     valid_d = valid_d.sort_values('score', ascending=False)
                     n_select = max(1, int(len(valid_d) * TOP_K_PCT))
@@ -337,16 +349,22 @@ def run_backtest_quintile(dates, quintile_exp_map, freq=10):
                         if c > 0: new_holdings[row['instrument']] = c
                     if not new_holdings:
                         holdings.clear()
+                        cur_exp = 0.0
                     else:
                         tc = portfolio_value * target_exp * TRANSACTION_COST * 2.0
                         portfolio_value -= tc
                         holdings = new_holdings
-        daily_records.append({'date': date, 'portfolio_value': round(portfolio_value, 2)})
+                        cur_exp = target_exp
+        daily_records.append({
+            'date': date,
+            'portfolio_value': round(portfolio_value, 2),
+            'target_exposure': cur_exp,
+        })
     return pd.DataFrame(daily_records)
 
 for qname, qmap in [('quintile_direct', quintile_exp), ('quintile_reverse', quintile_exp_rev)]:
     for period_name, period_dates in [('IS', is_dates), ('OOS', oos_dates), ('FULL', dates_sorted)]:
-        df = run_backtest_quintile(period_dates, qmap)
+        df = run_backtest_quintile(period_dates, qmap, freq=FREQ)
         m = compute_metrics(df)
         if m:
             results_all.append({'freq': f'{FREQ}d', 'scenario': f'{qname}_{period_name}', **m})
@@ -355,6 +373,188 @@ for qname, qmap in [('quintile_direct', quintile_exp), ('quintile_reverse', quin
         if rows:
             r = rows[-1]
             print(f"  {qname:30s} {period_name:5s} | Sharpe={r['sharpe']:.4f} | Ret={r['ann_return']*100:.1f}% | DD={r['max_dd']:.2%}")
+
+
+# === Combined Experiments: quintile_reverse + override signals ===
+
+def run_backtest_combined(dates, quintile_exp_map, overrides=None, freq=10):
+    """Backtest with quintile base exposure + override conditions."""
+    portfolio_value = float(INITIAL_CAPITAL)
+    holdings = {}
+    cur_exp = 0.0
+    daily_records = []
+    for i, date in enumerate(dates):
+        regime = regime_lookup.get(date, 'QUIET')
+        sent_regime = sent_regime_lookup.get(date, 'normal')
+        ret_20d = ret20d_lookup.get(date, 0.0)
+        price_pos = pp_lookup.get(date, 0.5)
+        prem_q = sent_quintile_lookup.get(date, 3)
+        target_exp = quintile_exp_map.get(prem_q, 0.5)
+        is_rebalance = (i % freq == 0)
+        if overrides:
+            for ov in sorted(overrides, key=lambda x: x.get('priority', 0)):
+                if ov['condition'](regime, sent_regime, ret_20d, price_pos, prem_q):
+                    if ov['action'] == 'set_zero':
+                        target_exp = 0.0
+                    elif ov['action'] == 'set_one':
+                        target_exp = 1.0
+        target_exp = max(0.0, min(1.0, target_exp))
+        daily_return = 0.0
+        if holdings:
+            stock_returns = []
+            dropped = []
+            for inst, prev_close in holdings.items():
+                today_close = close_lookup.get((inst, date))
+                if today_close is not None and today_close > 0 and prev_close > 0:
+                    stock_returns.append(today_close / prev_close - 1.0)
+                    holdings[inst] = today_close
+                else:
+                    dropped.append(inst)
+            for inst in dropped: del holdings[inst]
+            if stock_returns: daily_return = float(np.mean(stock_returns)) * cur_exp
+        portfolio_value *= 1.0 + daily_return
+        day_data = date_groups.get(date)
+        if is_rebalance:
+            if target_exp <= 0.0:
+                holdings.clear(); cur_exp = 0.0
+            elif day_data is None or len(day_data) < 50:
+                holdings.clear(); cur_exp = 0.0
+            else:
+                day_data = day_data.copy()
+                scores = compute_regime_score(day_data, regime, factor_cols)
+                day_data['score'] = scores
+                valid_d = day_data.dropna(subset=['score'])
+                if len(valid_d) < 30:
+                    holdings.clear(); cur_exp = 0.0
+                else:
+                    valid_d = valid_d.sort_values('score', ascending=False)
+                    n_select = max(1, int(len(valid_d) * TOP_K_PCT))
+                    selected = valid_d.head(n_select)
+                    new_holdings = {}
+                    for _, row in selected.iterrows():
+                        c = float(row['close'])
+                        if c > 0: new_holdings[row['instrument']] = c
+                    if not new_holdings:
+                        holdings.clear(); cur_exp = 0.0
+                    else:
+                        tc = portfolio_value * target_exp * TRANSACTION_COST * 2.0
+                        portfolio_value -= tc
+                        holdings = new_holdings
+                        cur_exp = target_exp
+        daily_records.append({
+            'date': date,
+            'portfolio_value': round(portfolio_value, 2),
+            'target_exposure': cur_exp,
+        })
+    return pd.DataFrame(daily_records)
+
+_fear_exit = lambda r, sr, ret, pp, pq: sr == 'freezing'
+_p1d_exit = lambda r, sr, ret, pp, pq: (ret > 3.0) or (pp < 0.262)
+_td_exit = lambda r, sr, ret, pp, pq: r == 'TRENDING_DOWN'
+_p1d_enter = lambda r, sr, ret, pp, pq: ret < -2.9
+
+combined_scenarios = [
+    ('qr+fear',       'qr rev + freezing->0',    10, 'set_zero', _fear_exit),
+    ('qr+p1d_exit',   'qr rev + p1d exit->0',     10, 'set_zero', _p1d_exit),
+    ('qr+td',         'qr rev + TRENDING_DOWN->0', 10, 'set_zero', _td_exit),
+    ('qr_all_override','qr rev + all exits->0',      10, 'set_zero',
+        lambda r,sr,ret,pp,pq: sr=='freezing' or (ret>3.0 or pp<0.262) or r=='TRENDING_DOWN'),
+    ('qr+p1d_enter',  'qr rev + p1d enter->1',     20, 'set_one',  _p1d_enter),
+    ('qr+td+p1d_exit','qr rev + TD+p1d exit->0',  10, 'set_zero',
+        lambda r,sr,ret,pp,pq: r=='TRENDING_DOWN' or (ret>3.0 or pp<0.262)),
+]
+
+print("\n--- Combined Experiments (quintile_reverse base + overrides) ---")
+for sname, sdesc, priority, action, condition in combined_scenarios:
+    overrides = [{'name': sname, 'condition': condition, 'action': action, 'priority': priority}]
+    for period_name, period_dates in [('IS', is_dates), ('OOS', oos_dates), ('FULL', dates_sorted)]:
+        df = run_backtest_combined(period_dates, quintile_exp_rev, overrides=overrides, freq=FREQ)
+        m = compute_metrics(df)
+        if m:
+            results_all.append({'freq': f'{FREQ}d', 'scenario': f'{sname}_{period_name}', **m})
+    for period_name in ['OOS', 'FULL']:
+        rows = [r for r in results_all if r['scenario'] == f'{sname}_{period_name}']
+        if rows:
+            r = rows[-1]
+            print(f"  {sname:30s} {period_name:5s} | Sharpe={r['sharpe']:.4f} | Ret={r['ann_return']*100:.1f}% | DD={r['max_dd']:.2%}")
+
+# === Regime-Conditional Premium: DIRECT in HIGH_VOL, REVERSE otherwise ===
+def run_backtest_regime_cond(dates, freq=10):
+    """HIGH_VOL→direct(Q5=high), QUIET/TD→reverse(Q1=high), TU→neutral."""
+    portfolio_value = float(INITIAL_CAPITAL)
+    holdings = {}
+    cur_exp = 0.0
+    daily_records = []
+    for i, date in enumerate(dates):
+        regime = regime_lookup.get(date, 'QUIET')
+        prem_q = sent_quintile_lookup.get(date, 3)
+        if regime == 'HIGH_VOL':
+            target_exp = quintile_exp.get(prem_q, 0.5)  # direct: high prem = high exp
+        elif regime in ('QUIET', 'TRENDING_DOWN'):
+            target_exp = quintile_exp_rev.get(prem_q, 0.5)  # reverse: low prem = high exp
+        else:  # TRENDING_UP — neutral
+            target_exp = 0.5
+        is_rebalance = (i % freq == 0)
+        daily_return = 0.0
+        if holdings:
+            stock_returns = []
+            dropped = []
+            for inst, prev_close in holdings.items():
+                today_close = close_lookup.get((inst, date))
+                if today_close is not None and today_close > 0 and prev_close > 0:
+                    stock_returns.append(today_close / prev_close - 1.0)
+                    holdings[inst] = today_close
+                else:
+                    dropped.append(inst)
+            for inst in dropped: del holdings[inst]
+            if stock_returns: daily_return = float(np.mean(stock_returns)) * cur_exp
+        portfolio_value *= 1.0 + daily_return
+        day_data = date_groups.get(date)
+        if is_rebalance:
+            if target_exp <= 0.0:
+                holdings.clear(); cur_exp = 0.0
+            elif day_data is None or len(day_data) < 50:
+                holdings.clear(); cur_exp = 0.0
+            else:
+                day_data = day_data.copy()
+                scores = compute_regime_score(day_data, regime, factor_cols)
+                day_data['score'] = scores
+                valid_d = day_data.dropna(subset=['score'])
+                if len(valid_d) < 30:
+                    holdings.clear(); cur_exp = 0.0
+                else:
+                    valid_d = valid_d.sort_values('score', ascending=False)
+                    n_select = max(1, int(len(valid_d) * TOP_K_PCT))
+                    selected = valid_d.head(n_select)
+                    new_holdings = {}
+                    for _, row in selected.iterrows():
+                        c = float(row['close'])
+                        if c > 0: new_holdings[row['instrument']] = c
+                    if not new_holdings:
+                        holdings.clear(); cur_exp = 0.0
+                    else:
+                        tc = portfolio_value * target_exp * TRANSACTION_COST * 2.0
+                        portfolio_value -= tc
+                        holdings = new_holdings
+                        cur_exp = target_exp
+        daily_records.append({
+            'date': date,
+            'portfolio_value': round(portfolio_value, 2),
+            'target_exposure': cur_exp,
+        })
+    return pd.DataFrame(daily_records)
+
+print("\n--- Regime-Conditional Premium ---")
+for period_name, period_dates in [('IS', is_dates), ('OOS', oos_dates), ('FULL', dates_sorted)]:
+    df = run_backtest_regime_cond(period_dates, freq=FREQ)
+    m = compute_metrics(df)
+    if m:
+        results_all.append({'freq': f'{FREQ}d', 'scenario': f'regime_conditional_{period_name}', **m})
+for period_name in ['OOS', 'FULL']:
+    rows = [r for r in results_all if r['scenario'] == f'regime_conditional_{period_name}']
+    if rows:
+        r = rows[-1]
+        print(f"  regime_conditional{'':14s} {period_name:5s} | Sharpe={r['sharpe']:.4f} | Ret={r['ann_return']*100:.1f}% | DD={r['max_dd']:.2%}")
 
 # === 6. Summary ===
 print("\n\n[4/4] Summary — All Phase 3 Results Sorted by OOS Sharpe")

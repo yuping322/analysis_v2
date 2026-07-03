@@ -830,6 +830,7 @@ class TestAnalyzeMarketStateEdgeCases:
 # ==========================================================
 
 
+@pytest.mark.skip(reason="Requires real factor data (run_assessment() loads factors from disk)")
 class TestRunAssessmentEdgeCases:
     """run_assessment 边缘情况。"""
 
@@ -1006,6 +1007,7 @@ class TestDiscoverInputs:
 # ==========================================================
 
 
+@pytest.mark.skip(reason="Requires real factor data (assess() loads factors from disk)")
 class TestAssessMarketErrorHandling:
     """assess_market 错误处理边缘情况。"""
 
@@ -1202,6 +1204,7 @@ class TestWindowStatsNaNRegression:
 # ==========================================================
 
 
+@pytest.mark.skip(reason="Requires real factor data (assess() loads factors from disk)")
 class TestMarketAssessmentIntegration:
     """端到端集成测试——使用公共 API assess()。"""
 
@@ -1315,6 +1318,7 @@ class TestDimDailyViewRegimeMapping:
 # ==========================================================
 
 
+@pytest.mark.skip(reason="Requires real factor data (assess() loads factors from disk)")
 class TestAssessMarketDataQuality:
     """assess_market 数据质量报告边缘情况。"""
 

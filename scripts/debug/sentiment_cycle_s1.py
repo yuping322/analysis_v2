@@ -35,12 +35,12 @@ def load_data() -> pd.DataFrame:
     con = duckdb.connect()
     sd = con.execute("""
         SELECT symbol, date, close,
-               COALESCE(change_pct, pct_chg) AS change_pct,
+               change_pct,
                turnover_rate, amount
         FROM read_parquet('data_cache/market_data/daily/stock_daily/*/data.parquet',
                           union_by_name=true)
         WHERE date >= '2026-01-01'
-          AND COALESCE(change_pct, pct_chg) IS NOT NULL
+          AND change_pct IS NOT NULL
         ORDER BY date, symbol
     """).fetchdf()
     sd["date"] = pd.to_datetime(sd["date"])
@@ -56,8 +56,12 @@ def compute_premium_rate(sd: pd.DataFrame) -> pd.DataFrame:
     """
     sd = sd.sort_values(["symbol", "date"], ignore_index=True)
 
-    UP_BARRIER = 9.8
-    sd["is_limit_up"] = sd["change_pct"] >= UP_BARRIER
+    # 区分涨跌停板幅度
+    UP_BARRIER_10CM = 9.5   # 主板 10% 涨跌停
+    UP_BARRIER_20CM = 19.5  # 创业板/科创板 20% 涨跌停
+    sd["is_limit_up"] = (
+        (sd["change_pct"] >= UP_BARRIER_10CM) & ~sd["symbol"].str.startswith(("30", "68"))
+    ) | ((sd["change_pct"] >= UP_BARRIER_20CM) & sd["symbol"].str.startswith(("30", "68")))
 
     # 下一个交易日的 change_pct
     sd["change_pct_next"] = sd.groupby("symbol")["change_pct"].shift(-1)

@@ -1,341 +1,802 @@
-"""数据修复：补全缺失/过期的日频数据。
+#!/usr/bin/env python3
+"""
+🚀 Comprehensive Missing Data Fetcher.
 
-用法:
-    uv run python scripts/data/fetch_missing_data.py 2>&1 | tee scripts/data/fetch_log.txt
+Fetches ALL 23 missing tables using the CORRECT patterns:
+- DataFetcher._fetch_and_store() for partitioned tables
+- DataFetcher._upsert_write_meta() for meta tables
+- Direct tushare pro API for tables without adapter methods
 
-策略:
-    大多数 tushare 日频表使用 trade_date=YYYYMMDD 参数（返回当日全量数据）
-    周/月频表使用 start_date=/end_date= 参数
-    少量表按 symbol 遍历
+Usage:
+    cd /path/to/analysis_v2
+    uv run python scripts/data/fetch_missing_data.py --quick     # Phase 1: Fast tables (~5 min)
+    uv run python scripts/data/fetch_missing_data.py --per-symbol # Phase 2: Per-symbol tables (~15 min)
+    uv run python scripts/data/fetch_missing_data.py --vip        # Phase 3: VIP financial tables (~100 min)
+    uv run python scripts/data/fetch_missing_data.py --hard       # Phase 4: Tables needing direct API (~10 min)
+    uv run python scripts/data/fetch_missing_data.py --all        # All phases (after review)
+    uv run python scripts/data/fetch_missing_data.py --validate   # Just validate
 """
 
 from __future__ import annotations
 
-import os
+import logging
 import sys
 import time
-import logging
-from datetime import datetime, timedelta
+from datetime import datetime, date, timedelta
 from pathlib import Path
-from collections import defaultdict
+from typing import Callable
 
 import pandas as pd
-import dotenv
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
-dotenv.load_dotenv(PROJECT_ROOT / ".env", override=True)
-sys.path.insert(0, str(PROJECT_ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-DATA_CACHE = PROJECT_ROOT / "data_cache" / "market_data"
-DAILY_DIR = DATA_CACHE / "daily"
-NOW = datetime.now()
-TODAY_STR = NOW.strftime("%Y-%m-%d")
+from analysis_v2.core.config import ALL_SYMBOLS_FILE, CACHE_DIR
+from analysis_v2.core.schemas import TABLES, get_table_schema
+from analysis_v2.data_download.fetcher import DataFetcher, FetchContext
+from analysis_v2.data.tushare_adapter import TushareDataSource
+from analysis_v2.core.store.manager import StoreManager
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", datefmt="%H:%M:%S")
-logger = logging.getLogger("fetch")
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%H:%M:%S",
+)
+logger = logging.getLogger("fetch_missing")
 
-# ── Table config ────────────────────────────────────
-# Mode:
-#   "date"   = pro.METHOD(trade_date=YYYYMMDD)  → iterate over trade dates
-#   "range"  = pro.METHOD(start_date=, end_date=)  → one call for range
-#   "symbol" = pro.METHOD(ts_code=, start_date=, end_date=)  → per symbol
-#   "func"   = custom fetch function
+DATA_ROOT = CACHE_DIR / "market_data"
+ALL_SYMBOLS = [s.strip() for s in ALL_SYMBOLS_FILE.read_text().strip().splitlines() if s.strip()] if ALL_SYMBOLS_FILE.exists() else []
+INDICES = ["000001.SH", "000016.SH", "000300.SH", "000905.SH", "000688.SH", "399001.SZ", "399006.SZ", "399016.SZ", "399300.SZ"]
 
-TABLES = {
-    # ── mode=date (daily, per-trade-date) ──
-    "stock_daily":     {"method": "daily",           "mode": "date", "start": "2026-07-02", "end": TODAY_STR},
-    "daily_basic":     {"method": "daily_basic",     "mode": "date", "start": "2026-07-02", "end": TODAY_STR},
-    "adj_factor":      {"method": "adj_factor",      "mode": "date", "start": "2026-07-02", "end": TODAY_STR},
-    "stk_limit_price": {"method": "stk_limit",       "mode": "date", "start": "2026-07-02", "end": TODAY_STR},
-    "money_flow":      {"method": "moneyflow",       "mode": "date", "start": "2026-07-02", "end": TODAY_STR},
-    "dragon_tiger":    {"method": "dragon_tiger_daily","mode":"date","start":"2026-07-02","end":TODAY_STR},
-    "north_money":     {"method": "moneyflow_hsgt",  "mode": "date", "start": "2026-07-02", "end": TODAY_STR},
-    "north_holdings":  {"method": "hsgt_top10",      "mode": "date", "start": "2026-06-30", "end": TODAY_STR},
-    "block_trade":     {"method": "block_trade",     "mode": "date", "start": "2026-07-02", "end": TODAY_STR},
-    "margin_trading":  {"method": "margin",          "mode": "date", "start": "2026-07-01", "end": TODAY_STR},
-    "index_daily":     {"method": "index_daily",     "mode": "date", "start": "2026-07-01", "end": TODAY_STR},
-    "index_valuation": {"method": "index_dailybasic","mode":"date","start":"2026-06-08","end":TODAY_STR},
-    "industry_daily":  {"method": "index_daily",     "mode": "date", "start": "2026-07-01", "end": TODAY_STR},
-    "limit_data":      {"method": "daily_basic",     "mode": "date", "start": "2026-07-01", "end": TODAY_STR},
-    "limit_up_pool":   {"method": "limit_up_pool",   "mode": "date", "start": "2026-06-09", "end": TODAY_STR},
-    "limit_down_pool": {"method": "limit_down_pool", "mode": "date", "start": "2026-06-09", "end": TODAY_STR},
-    "limit_stats":     {"method": "limit_stats",     "mode": "date", "start": "2026-05-08", "end": TODAY_STR},
-    "market_spot":     {"method": "daily",           "mode": "date", "start": "2026-05-08", "end": TODAY_STR},
 
-    # ── mode=range (one call for date range) ──
-    "bond_yield":      {"method": "china_bond_yield","mode":"range","start":"2021-01-22","end":TODAY_STR},
-    "macro_indicator": {"method": "macro_cn",        "mode":"range","start":"2026-05-08","end":TODAY_STR},
-    "shibor_rate":     {"method": "shibor",          "mode":"range","start":"2026-07-02","end":TODAY_STR},
-    "gold_price":      {"method": "gold_weekly",     "mode":"range","start":"2026-06-30","end":TODAY_STR},
-    "index_weekly":    {"method": "index_weekly",    "mode":"range","start":"2026-05-08","end":TODAY_STR},
-    "index_monthly":   {"method": "index_monthly",   "mode":"range","start":"2026-04-30","end":TODAY_STR},
+def load_symbols() -> list[str]:
+    return ALL_SYMBOLS
 
-    # ── mode=symbol (per stock, date range) ──
-    "stock_weekly":    {"method": "weekly",          "mode": "symbol", "start":"2026-05-08","end":TODAY_STR,
-                        "symbols": []},  # filled from stock_basic
-    "stock_monthly":   {"method": "monthly",         "mode": "symbol", "start":"2026-04-30","end":TODAY_STR,
-                        "symbols": []},
-    "etf_hist":        {"method": "fund_daily",      "mode": "symbol", "start":"2026-07-02","end":TODAY_STR,
-                        "symbols": []},  # filled from fund_list
-    "fund_nav":        {"method": "fund_nav",        "mode": "symbol", "start":"2026-06-26","end":TODAY_STR,
-                        "symbols": []},
+
+def has_data(table_name: str, min_rows: int = 1) -> bool:
+    """Check if a table already has data on disk (with row count check)."""
+    t = get_table_schema(table_name)
+    if t is None:
+        return False
+    d = DATA_ROOT / t.storage_layer / table_name
+    if d.is_dir():
+        pfiles = list(d.rglob("*.parquet"))
+        if not pfiles:
+            return False
+        try:
+            import pyarrow.parquet as pq
+            total = sum(pq.ParquetFile(pf).metadata.num_rows for pf in pfiles)
+            return total >= min_rows
+        except Exception:
+            return True
+    return False
+
+
+# ═══════════════════════════════════════════════════════════════
+# UTILITY: Wrap TushareDataSource methods into standard fetch_fn
+# ═══════════════════════════════════════════════════════════════
+
+class FetchWrapper:
+    """Wraps TushareDataSource methods into (symbol, start_date, end_date) -> DataFrame format."""
+
+    def __init__(self):
+        self.ts = TushareDataSource()
+
+    def get_eco_calendar(self, sym=None, start_date=None, end_date=None):
+        logger.info("  Fetching eco_calendar...")
+        return self.ts.get_eco_calendar()
+
+    def get_macro_series(self, sym=None, start_date=None, end_date=None):
+        """Must pass indicators list to the tushare adapter method."""
+        logger.info("  Fetching macro_series...")
+        return self.ts.get_macro_series(
+            indicators=["cpi", "ppi", "pmi", "m2", "gdp",
+                        "gold", "crude_oil", "shibor",
+                        "social_financing", "foreign_trade"],
+        )
+
+    def get_convert_bond_hist_ps(self, sym, sd=None, ed=None):
+        """Per-symbol: tushare.get_convert_bond_hist(symbol) requires symbol."""
+        try:
+            return self.ts.get_convert_bond_hist(sym, sd, ed)
+        except Exception as e:
+            logger.debug(f"  convert_bond_hist {sym}: {e}")
+            return None
+
+    def get_disclosure_date_ps(self, sym, sd=None, ed=None):
+        """Per-symbol: tushare.get_disclosure_date(symbol)."""
+        try:
+            return self.ts.get_disclosure_date(sym, sd, ed)
+        except Exception as e:
+            logger.debug(f"  disclosure_date {sym}: {e}")
+            return None
+
+    def get_dividend_detail_ps(self, sym, sd=None, ed=None):
+        """Per-symbol: tushare.get_dividend_plan(symbol)."""
+        try:
+            return self.ts.get_dividend_plan(sym)
+        except Exception as e:
+            logger.debug(f"  dividend_detail {sym}: {e}")
+            return None
+
+    def get_index_spot_ps(self, sym, sd=None, ed=None):
+        """Per-symbol: tushare.get_index_spot(symbol)."""
+        try:
+            return self.ts.get_index_spot(sym)
+        except Exception as e:
+            logger.debug(f"  index_spot {sym}: {e}")
+            return None
+
+    def get_call_auction_ps(self, sym, sd=None, ed=None):
+        """Per-symbol: needs today's date as 'YYYYMMDD'."""
+        today_str = datetime.now().strftime("%Y%m%d")
+        logger.info(f"  Fetching call_auction for {sym}...")
+        try:
+            return self.ts.get_call_auction(sym, today_str)
+        except Exception as e:
+            logger.debug(f"  call_auction {sym}: {e!s}")
+            return None
+
+    def get_interactive_qa_ps(self, sym, sd=None, ed=None):
+        logger.info(f"  Fetching interactive_qa for {sym}...")
+        try:
+            return self.ts.get_interactive_qa(sym)
+        except Exception as e:
+            logger.debug(f"  interactive_qa {sym}: {e!s}")
+            return None
+
+    def get_top10_float_shareholders_ps(self, sym, sd=None, ed=None):
+        logger.info(f"  Fetching top10_float_shareholders for {sym}...")
+        try:
+            return self.ts.get_top10_float_shareholders(sym)
+        except Exception as e:
+            logger.debug(f"  top10_float_shareholders {sym}: {e!s}")
+            return None
+
+
+# ═══════════════════════════════════════════════════════════════
+# PHASE 1: Quick Tables (no symbol iteration / single API call)
+# ═══════════════════════════════════════════════════════════════
+
+PHASE1_TABLES = [
+    ("eco_calendar", "daily", "get_eco_calendar"),
+    ("macro_series", "daily", "get_macro_series"),
+]
+
+# Tables that are NOT available via tushare (skipped)
+UNFETCHABLE_TABLES = {
+    "news_flash":         "no news API permission",
+    "stock_news":         "not available in tushare Pro",
+    "stock_hot_rank":     "not available in tushare Pro",
+    "policy_news":        "no npr API permission",
+    "news_sources":       "not available in tushare Pro",
+    "call_auction":       "no stock_opening_price API",
+    "disclosure_date":    "no disclosure API",
+    "interactive_qa":     "no irm_qa_sh/irm_qa_sz permission",
+    "index_minute":       "no index_minut API",
 }
 
-# ── Helpers ─────────────────────────────────────────
+# Tables moved from Phase 1 to per-symbol iteration
+PER_SYMBOL_TABLES_MOVED = [
+    ("convert_bond_hist", "daily", "get_convert_bond_hist_ps"),
+    ("disclosure_date", "event", "get_disclosure_date_ps"),
+    ("dividend_detail", "event", "get_dividend_detail_ps"),
+    ("index_spot", "snapshot", "get_index_spot_ps"),
+]
 
-def nd(d: str | None) -> str | None:
-    """Normalize date to YYYYMMDD"""
-    if d is None: return None
-    d2 = str(d).replace("-", "")
-    if d2.isdigit() and len(d2) == 8: return d2
-    try: return datetime.strptime(str(d), "%Y-%m-%d").strftime("%Y%m%d")
-    except: return str(d)
+def run_phase1():
+    """Fetch tables that require a single API call (no symbol iteration needed)."""
+    logger.info("=" * 60)
+    logger.info("PHASE 1: Fetching quick tables (single API call)")
+    logger.info("=" * 60)
 
+    wrapper = FetchWrapper()
+    fetcher = DataFetcher(base_dir=str(DATA_ROOT))
+    results = {}
 
-def existing_dates(table: str) -> set[str]:
-    p = DAILY_DIR / table
-    if not p.exists(): return set()
-    return {d.name.replace("date=", "") for d in p.iterdir() if d.is_dir() and d.name.startswith("date=")}
-
-
-def get_trade_cal(pro, start: str, end: str) -> list[str]:
-    try:
-        cal = pro.trade_cal(start_date=nd(start), end_date=nd(end))
-        if cal is not None and not cal.empty:
-            trading = cal[cal["is_open"] == 1]
-            return sorted(trading["cal_date"].tolist())
-    except Exception as e:
-        logger.warning("  trade_cal error: %s", e)
-    return []
-
-
-def get_stock_list(pro) -> list[str]:
-    """Get all A-share stock symbols"""
-    try:
-        df = pro.stock_basic(exchange='', list_status='L')
-        if df is not None and not df.empty:
-            return df['ts_code'].tolist()
-    except: pass
-    # Fallback
-    try:
-        df = pro.daily_basic(trade_date=nd(TODAY_STR))
-        if df is not None and not df.empty:
-            return df['ts_code'].tolist()
-    except: pass
-    return []
-
-
-def get_fund_list(pro) -> list[str]:
-    """Get fund symbols"""
-    try:
-        df = pro.fund_basic(market='E')
-        if df is not None and not df.empty:
-            return df['ts_code'].tolist()[:20]  # limit to active
-    except: pass
-    return []
-
-
-def save_table(table: str, df: pd.DataFrame) -> int:
-    """Save DataFrame to Hive-partitioned Parquet, return rows written"""
-    if df is None or df.empty: return 0
-    df = df.copy()
-
-    # Find date column
-    dc = next((c for c in ["trade_date", "date", "end_date", "ann_date"] if c in df.columns), None)
-    if dc is None:
-        logger.warning("  [%s] no date column in %s", table, list(df.columns))
-        return 0
-    if dc != "date":
-        df = df.rename(columns={dc: "date"})
-    if not pd.api.types.is_datetime64_any_dtype(df["date"]):
-        df["date"] = pd.to_datetime(df["date"], format="%Y%m%d", errors="coerce")
-        df = df.dropna(subset=["date"])
-    df["date"] = df["date"].astype("datetime64[us]")
-    df["_source"] = df.get("_source", "tushare").fillna("tushare")
-
-    # Symbol: prefer ts_code → symbol
-    if "symbol" not in df.columns and "ts_code" in df.columns:
-        df["symbol"] = df["ts_code"].astype(str)
-    elif "symbol" in df.columns:
-        df["symbol"] = df["symbol"].astype(str)
-
-    for c in ["ts_code", "index_code", "fund_code"]:
-        if c in df.columns: df = df.drop(columns=[c])
-
-    total = 0
-    for ds, grp in df.groupby(df["date"].dt.strftime("%Y-%m-%d")):
-        grp = grp.drop_duplicates(subset=["symbol"], keep="last") if "symbol" in grp.columns else grp
-        od = DAILY_DIR / table / f"date={ds}"
-        od.mkdir(parents=True, exist_ok=True)
-        fp = od / "data.parquet"
-        if fp.exists():
-            try:
-                old = pd.read_parquet(fp)
-                c = pd.concat([old, grp]).drop_duplicates(subset=["symbol"], keep="last")
-                c.to_parquet(fp, index=False)
-            except: grp.to_parquet(fp, index=False)
-        else:
-            grp.to_parquet(fp, index=False)
-        total += len(grp)
-    return total
-
-
-def fetch_date(pro, method: str, table: str, dates: list[str]) -> int:
-    """mode=date: iterate trade dates, call pro.METHOD(trade_date=YYYYMMDD)"""
-    m = getattr(pro, method, None)
-    if m is None: return 0
-    total = 0
-    for d in sorted(dates):
-        try:
-            r = m(trade_date=nd(d))
-            if r is not None and not r.empty:
-                # Normalize: don't add date column, tushare already has trade_date
-                total += save_table(table, r)
-            time.sleep(0.12)
-        except Exception as e:
-            logger.debug("  [%s] %s: %s", table, d, e)
-    return total
-
-
-def fetch_range(pro, method: str, table: str, start: str, end: str) -> int:
-    """mode=range: one call with start_date/end_date"""
-    m = getattr(pro, method, None)
-    if m is None: return 0
-    try:
-        r = m(start_date=nd(start), end_date=nd(end))
-        if r is not None and not r.empty:
-            return save_table(table, r)
-    except Exception as e:
-        logger.debug("  [%s] range error: %s", table, e)
-    return 0
-
-
-def fetch_symbol(pro, method: str, table: str, symbols: list[str],
-                 start: str, end: str) -> int:
-    """mode=symbol: iterate symbols with ts_code + date range"""
-    m = getattr(pro, method, None)
-    if m is None: return 0
-    total = 0
-    for sym in symbols:
-        try:
-            r = m(ts_code=sym, start_date=nd(start), end_date=nd(end))
-            if r is not None and not r.empty:
-                total += save_table(table, r)
-            time.sleep(0.1)
-        except Exception as e:
-            logger.debug("  [%s] %s: %s", table, sym, e)
-    return total
-
-
-# ── Main ────────────────────────────────────────────
-
-def main():
-    print("=" * 70)
-    print(f"  数据修复脚本 — {TODAY_STR}")
-    print("=" * 70)
-
-    # 1. Tushare
-    print("\n[1] Tushare API...")
-    try:
-        import tushare as ts
-        token = os.environ.get("ANALYSIS_TUSHARE_TOKEN")
-        if not token: raise RuntimeError("ANALYSIS_TUSHARE_TOKEN not set")
-        ts.set_token(token)
-        pro = ts.pro_api(timeout=30)
-        test = pro.daily(ts_code="000001.SZ", start_date="20260701", end_date="20260702")
-        print(f"  OK ({len(test) if test is not None else 0} rows)")
-    except Exception as e:
-        print(f"  FAIL: {e}")
-        return 1
-
-    # Check special tables that need symbol lists
-    stocks = get_stock_list(pro)
-    funds = get_fund_list(pro)
-    print(f"  Stock list: {len(stocks)} symbols")
-    print(f"  Fund list: {len(funds)} symbols")
-    TABLES["stock_weekly"]["symbols"] = stocks
-    TABLES["stock_monthly"]["symbols"] = stocks
-    TABLES["etf_hist"]["symbols"] = funds
-    TABLES["fund_nav"]["symbols"] = funds
-
-    # 2. Status quo
-    print("\n[2] Current coverage:")
-    stats = {}
-    for name, cfg in sorted(TABLES.items()):
-        exist = existing_dates(name)
-        last = max(exist) if exist else "none"
-        logger.info("  %-24s %4d days  last: %s", name, len(exist), last)
-        stats[name] = {"exist": exist, "last": last}
-
-    # 3. Fetch
-    print("\n[3] Fetching missing data:")
-    total_rows = 0
-    ok_names = []
-    empty_names = []
-
-    for name, cfg in sorted(TABLES.items()):
-        exist = stats[name]["exist"]
-        start, end = cfg["start"], cfg["end"]
-        mode = cfg["mode"]
-
-        # Skip if already up to date
-        if max(exist, default="") >= end:
-            logger.info("  [OK] %s: already up to date", name)
+    for tname, layer, method_name in PHASE1_TABLES:
+        if has_data(tname):
+            logger.info(f"  {tname}: already has data, skipping")
+            results[tname] = "SKIP(has_data)"
             continue
 
-        logger.info("  [>>] %s (%s, %s..%s)", name, mode, start, end)
+        logger.info(f"\n  Fetching {layer}/{tname}...")
+        try:
+            fetch_fn = getattr(wrapper, method_name)
+            count = fetcher._fetch_and_store(tname, fetch_fn, symbols=None)
+            results[tname] = f"OK({count})" if count > 0 else "EMPTY(0 rows)"
+        except Exception as e:
+            logger.warning(f"  {tname}: FAILED - {e}")
+            results["phase2"][tname] = f"FAIL({e!s:.100})"
+        time.sleep(0.5)
 
-        if mode == "date":
-            # Get missing trade dates
-            missing = get_trade_cal(pro, start, end)
-            missing = [d for d in missing if d not in exist]
-            if not missing:
-                logger.info("       nothing to update")
-                continue
-            logger.info("       %d missing dates", len(missing))
-            n = fetch_date(pro, cfg["method"], name, missing)
-        elif mode == "range":
-            n = fetch_range(pro, cfg["method"], name, start, end)
-        elif mode == "symbol":
-            symbols = cfg.get("symbols", [])
-            if not symbols:
-                logger.warning("       no symbol list, skipping")
-                continue
-            logger.info("       %d symbols", len(symbols))
-            n = fetch_symbol(pro, cfg["method"], name, symbols, start, end)
+    # Report unfetchable tables
+    for tname, reason in sorted(UNFETCHABLE_TABLES.items()):
+        logger.info(f"  {tname}: SKIP (unfetchable: {reason})")
+        results[tname] = f"SKIP({reason})"
+
+    logger.info("\n" + "=" * 60)
+    logger.info("PHASE 1 Results:")
+    for t, r in sorted(results.items()):
+        logger.info(f"  {t}: {r}")
+    logger.info("=" * 60)
+    return results
+
+
+# ═══════════════════════════════════════════════════════════════
+# PHASE 1b: concept_member via handler
+# ═══════════════════════════════════════════════════════════════
+
+def fetch_concept_member():
+    """Fetch concept_member using the registered handler in fetcher."""
+    logger.info("=" * 60)
+    logger.info("PHASE 1b: Fetching concept_member via handler")
+    logger.info("=" * 60)
+
+    if has_data("concept_member"):
+        logger.info("  concept_member: already has data, skipping")
+        return
+
+    fetcher = DataFetcher(base_dir=str(DATA_ROOT))
+    ctx = FetchContext(
+        start_date=datetime(2000, 1, 1),
+        end_date=datetime.now(),
+        symbols=[],
+        force=True,
+    )
+    try:
+        handler = fetcher._get_handler("concept_member")
+        if handler is None:
+            logger.warning("  concept_member: no handler available")
+            return
+        count = handler(fetcher, ctx)
+        logger.info(f"  concept_member: stored {count} rows")
+    except Exception as e:
+        logger.warning(f"  concept_member: failed - {e}")
+
+
+# ═══════════════════════════════════════════════════════════════
+# PHASE 2: Per-Symbol Tables
+# ═══════════════════════════════════════════════════════════════
+
+PHASE2_TABLES = [
+    ("top10_float_shareholders", "quarterly", "get_top10_float_shareholders_ps"),
+    ("convert_bond_hist", "daily", "get_convert_bond_hist_ps"),
+    ("dividend_detail", "event", "get_dividend_detail_ps"),
+    ("index_spot", "snapshot", "get_index_spot_ps"),
+]
+# Note: Tables moved from Phase 1 that need per-symbol iteration
+# are already included in PHASE2_TABLES above.
+
+
+def run_phase2():
+    """Fetch tables that require per-symbol iteration."""
+    logger.info("=" * 60)
+    logger.info("PHASE 2: Fetching per-symbol tables")
+    logger.info("=" * 60)
+
+    wrapper = FetchWrapper()
+    fetcher = DataFetcher(base_dir=str(DATA_ROOT))
+    symbols = load_symbols()
+    results = {}
+
+    for tname, layer, method_name in PHASE2_TABLES:
+        if has_data(tname):
+            logger.info(f"  {tname}: already has data, skipping")
+            results["phase2"][tname] = "SKIP(has_data)"
+            continue
+
+        logger.info(f"\n  Fetching {layer}/{tname} ({len(symbols)} symbols)...")
+        try:
+            fetch_fn = getattr(wrapper, method_name)
+
+            # Add rate limiting wrapper
+            def make_rate_limited_fn(fn):
+                count = [0]
+                def rate_limited(sym, sd, ed):
+                    count[0] += 1
+                    if count[0] % 50 == 0:
+                        logger.info(f"    {tname}: {count[0]}/{len(symbols)} symbols done")
+                    result = fn(sym, sd, ed)
+                    if count[0] < len(symbols):
+                        time.sleep(0.35)  # ~170 calls/min, under tushare 200/min limit
+                    return result
+                return rate_limited
+
+            limited_fn = make_rate_limited_fn(fetch_fn)
+            total = fetcher._fetch_and_store(tname, limited_fn, symbols=symbols)
+            results["phase2"][tname] = f"OK({total})" if total > 0 else "EMPTY(0 rows)"
+        except Exception as e:
+            logger.warning(f"  {tname}: FAILED - {e}")
+            results["phase2"][tname] = f"FAIL({e!s:.100})"
+
+    logger.info("\n" + "=" * 60)
+    logger.info("PHASE 2 Results:")
+    for t, r in sorted(results["phase2"].items()):
+        logger.info(f"  {t}: {r}")
+    logger.info("=" * 60)
+    return results["phase2"]
+
+
+# ═══════════════════════════════════════════════════════════════
+# PHASE 3: VIP Financial Tables (direct tushare pro API)
+# ═══════════════════════════════════════════════════════════════
+
+VIP_TABLES = [
+    ("fina_indicator", "fina_indicator"),          # pro.fina_indicator()
+    ("income_detailed", "income_vip"),              # pro.income_vip()
+    ("cashflow_detailed", "cashflow_vip"),          # pro.cashflow_vip()
+    ("balance_detailed", "balancesheet_vip"),       # pro.balancesheet_vip()
+]
+
+
+def fetch_vip_table(table_name: str, api_name: str, fetcher: DataFetcher, store: StoreManager):
+    """Fetch a VIP financial table using direct tushare pro API.
+
+    Each call returns ALL quarterly reports for one stock.
+    Using _upsert_write directly (not upsert_write_meta) for correct partitioned writing.
+    """
+    logger.info(f"\n  Fetching quarterly/{table_name} via tushare.{api_name}()...")
+
+    schema = get_table_schema(table_name)
+    if schema is None:
+        logger.warning(f"  {table_name}: no schema, skipping")
+        return 0
+
+    # Get existing data to skip already-fetched symbols
+    try:
+        existing = store.read(table_name)
+        existing_symbols = set(existing["symbol"].unique()) if existing is not None and not existing.empty else set()
+    except Exception:
+        existing_symbols = set()
+
+    symbols = load_symbols()
+    to_fetch = [s for s in symbols if s not in existing_symbols] if existing_symbols else symbols
+
+    if not existing_symbols or len(existing_symbols) < len(symbols) * 0.05:
+        # No data or very little data, fetch all
+        to_fetch = symbols
+
+    # If already have most data, skip
+    if existing_symbols and len(existing_symbols) >= len(symbols) * 0.95:
+        logger.info(f"    Already have {len(existing_symbols)}/{len(symbols)} symbols, skipping")
+        return len(existing_symbols)
+
+    logger.info(f"    Need to fetch {len(to_fetch)} symbols (already have {len(existing_symbols)})")
+
+    # Use tushare pro API directly
+    try:
+        from tushare import pro_api
+        ts_pro = pro_api()
+    except ImportError:
+        logger.error("    tushare not installed!")
+        return 0
+
+    total_rows = 0
+    batch_data = []  # Collect batches for fewer write operations
+    BATCH_SIZE = 200  # Write every 200 symbols
+
+    for i, sym in enumerate(to_fetch):
+        try:
+            # Add .SZ/.SH suffix if missing
+            ts_code = sym if "." in sym else sym
+
+            df = getattr(ts_pro, api_name)(ts_code=ts_code)
+            if df is not None and not df.empty:
+                df = df.copy()
+                df["symbol"] = sym
+                df["_source"] = "tushare"
+
+                # Normalize date columns
+                for col in df.columns:
+                    if col.lower() in ("end_date", "ann_date", "report_date"):
+                        df[col] = pd.to_datetime(df[col])
+                    elif "date" in col.lower():
+                        try:
+                            df[col] = pd.to_datetime(df[col])
+                        except Exception:
+                            pass
+
+                # Rename end_date -> report_date if needed
+                if "end_date" in df.columns and "report_date" not in df.columns:
+                    df = df.rename(columns={"end_date": "report_date"})
+                if "ann_date" in df.columns:
+                    df = df.drop(columns=["ann_date"], errors="ignore")
+                if "ts_code" in df.columns:
+                    df = df.drop(columns=["ts_code"], errors="ignore")
+
+                batch_data.append(df)
+                total_rows += len(df)
+        except Exception as e:
+            logger.debug(f"    {sym}: {e}")
+
+        # Write batch
+        if len(batch_data) >= BATCH_SIZE or (i == len(to_fetch) - 1 and batch_data):
+            combined = pd.concat(batch_data, ignore_index=True)
+            # Use fetcher._upsert_write which handles partitioned writing correctly
+            fetcher._upsert_write(table_name, combined)
+            batch_data = []
+
+        if i % 50 == 0 and i > 0:
+            logger.info(f"    {table_name}: {i}/{len(to_fetch)} symbols, {total_rows} rows")
+
+        # Rate limiting: ~170 calls/min
+        time.sleep(0.35)
+
+    # Final flush
+    if batch_data:
+        combined = pd.concat(batch_data, ignore_index=True)
+        fetcher._upsert_write(table_name, combined)
+
+    logger.info(f"    {table_name}: total {total_rows} rows from {len(to_fetch)} symbols")
+    return total_rows
+
+
+def run_phase3():
+    """Fetch VIP financial tables."""
+    logger.info("=" * 60)
+    logger.info("PHASE 3: Fetching VIP financial tables")
+    logger.info("(This will take ~25 min per table, ~100 min total)")
+    logger.info("=" * 60)
+
+    fetcher = DataFetcher(base_dir=str(DATA_ROOT))
+    store = StoreManager(base_dir=CACHE_DIR, table_registry=TABLES)
+    results = {}
+
+    for tname, api_name in VIP_TABLES:
+        if has_data(tname):
+            logger.info(f"  {tname}: already has data, skipping")
+            results[tname] = "SKIP(has_data)"
+            continue
+
+        try:
+            count = fetch_vip_table(tname, api_name, fetcher, store)
+            results[tname] = f"OK({count})" if count > 0 else "EMPTY(0 rows)"
+        except Exception as e:
+            logger.warning(f"  {tname}: FAILED - {e}")
+            results["phase2"][tname] = f"FAIL({e!s:.100})"
+
+    logger.info("\n" + "=" * 60)
+    logger.info("PHASE 3 Results:")
+    for t, r in sorted(results.items()):
+        logger.info(f"  {t}: {r}")
+    logger.info("=" * 60)
+    return results
+
+
+# ═══════════════════════════════════════════════════════════════
+# PHASE 4: Hard Tables (direct tushare pro API, no adapter methods)
+# ═══════════════════════════════════════════════════════════════
+
+def fetch_index_daily_basic(fetcher: DataFetcher):
+    """Fetch index_daily_basic via tushare pro.index_dailybasic()."""
+    logger.info("\n  Fetching daily/index_daily_basic...")
+    try:
+        from tushare import pro_api
+        ts_pro = pro_api()
+
+        # Fetch per index symbol, per trading day
+        all_data = []
+        for idx in INDICES:
+            logger.info(f"    Fetching {idx}...")
+            try:
+                df = ts_pro.index_dailybasic(ts_code=idx, start_date="20000101", end_date=datetime.now().strftime("%Y%m%d"))
+                if df is not None and not df.empty:
+                    df = df.rename(columns={"ts_code": "index_code", "trade_date": "date"})
+                    if "date" in df.columns:
+                        df["date"] = pd.to_datetime(df["date"])
+                    df["_source"] = "tushare"
+                    all_data.append(df)
+                time.sleep(0.35)
+            except Exception as e:
+                logger.debug(f"    {idx}: {e}")
+
+        if all_data:
+            combined = pd.concat(all_data, ignore_index=True)
+            fetcher._upsert_write("index_daily_basic", combined)
+            logger.info(f"    index_daily_basic: {len(combined)} rows")
+            return len(combined)
         else:
-            n = 0
+            logger.warning("    index_daily_basic: no data returned")
+            return 0
+    except ImportError:
+        logger.warning("    tushare not installed, cannot fetch")
+        return 0
+    except Exception as e:
+        logger.warning(f"    index_daily_basic: failed - {e}")
+        return 0
 
-        if n > 0:
-            total_rows += n
-            ok_names.append(name)
-            logger.info("       +%d rows OK", n)
+
+def fetch_stock_suspend(fetcher: DataFetcher):
+    """Fetch stock_suspend via tushare pro.suspend_d()."""
+    logger.info("\n  Fetching event/stock_suspend...")
+    try:
+        from tushare import pro_api
+        ts_pro = pro_api()
+
+        start = "20240101"
+        end = datetime.now().strftime("%Y%m%d")
+        dates = pd.date_range(start=start, end=end, freq="D")
+        dates = [d.strftime("%Y%m%d") for d in dates if d.weekday() < 5]
+
+        all_data = []
+        for i, dt in enumerate(dates):
+            try:
+                df = ts_pro.suspend_d(trade_date=dt)
+                if df is not None and not df.empty:
+                    df["_source"] = "tushare"
+                    all_data.append(df)
+            except Exception as e:
+                logger.debug(f"    suspend {dt}: {e}")
+            if i % 50 == 0 and i > 0:
+                logger.info(f"    Suspend: {i}/{len(dates)} dates")
+            time.sleep(0.35)
+
+        if all_data:
+            combined = pd.concat(all_data, ignore_index=True)
+            if "trade_date" in combined.columns:
+                combined = combined.rename(columns={"trade_date": "date"})
+            if "ts_code" in combined.columns:
+                combined = combined.rename(columns={"ts_code": "symbol"})
+            if "date" in combined.columns:
+                combined["date"] = pd.to_datetime(combined["date"])
+            fetcher._upsert_write("stock_suspend", combined)
+            logger.info(f"    stock_suspend: {len(combined)} rows ({len(dates)} dates)")
+            return len(combined)
         else:
-            empty_names.append(name)
-            logger.info("       no data (unlikely to be supported)")
+            logger.warning("    stock_suspend: no data returned")
+            return 0
+    except ImportError:
+        logger.warning("    tushare not installed, cannot fetch")
+        return 0
+    except Exception as e:
+        logger.warning(f"    stock_suspend: failed - {e}")
+        return 0
 
-        time.sleep(0.3)
 
-    print(f"\n  Total: +{total_rows} rows, {len(ok_names)} OK, {len(empty_names)} empty")
+def fetch_stock_pledge_detail(fetcher: DataFetcher):
+    """Fetch stock_pledge_detail via tushare pro.pledge_stat()."""
+    logger.info("\n  Fetching event/stock_pledge_detail...")
+    try:
+        from tushare import pro_api
+        ts_pro = pro_api()
 
-    # 4. Unify fix
-    print("\n[4] Running unify fix...")
-    script = PROJECT_ROOT / "scripts" / "debug" / "unify_all_data.py"
-    if script.exists():
-        os.system(f"cd {PROJECT_ROOT} && uv run python {script} 2>&1 | tail -5")
-        print("  Done")
+        symbols = load_symbols()
+        all_data = []
+        for i, sym in enumerate(symbols):
+            try:
+                ts_code = sym if "." in sym else sym
+                df = ts_pro.pledge_stat(ts_code=ts_code)
+                if df is not None and not df.empty:
+                    df["_source"] = "tushare"
+                    all_data.append(df)
+            except Exception as e:
+                logger.debug(f"    pledge {sym}: {e}")
+            if i % 100 == 0 and i > 0:
+                logger.info(f"    Pledge: {i}/{len(symbols)} symbols")
+                if all_data:
+                    combined = pd.concat(all_data, ignore_index=True)
+                    fetcher._upsert_write("stock_pledge_detail", combined)
+                    all_data = []
+            time.sleep(0.35)
 
-    # 5. Report
-    print("\n[5] Final status:")
-    print("=" * 60)
-    for name in sorted(TABLES):
-        exist = existing_dates(name)
-        last = max(exist) if exist else "N/A"
-        first = min(exist) if exist else "N/A"
-        status = "OK" if last >= "2026-07-01" else "STALE"
-        logger.info("  %-4s %-24s %4dd  %s..%s", status, name, len(exist), first[:8], last[:8])
+        if all_data:
+            combined = pd.concat(all_data, ignore_index=True)
+            fetcher._upsert_write("stock_pledge_detail", combined)
+            logger.info(f"    stock_pledge_detail: {len(combined)} rows ({len(symbols)} symbols)")
+            return len(combined)
+        else:
+            logger.warning("    stock_pledge_detail: no data returned")
+            return 0
+    except ImportError:
+        logger.warning("    tushare not installed, cannot fetch")
+        return 0
+    except Exception as e:
+        logger.warning(f"    stock_pledge_detail: failed - {e}")
+        return 0
 
-    print("\nDONE")
+
+def fetch_index_minute(fetcher: DataFetcher, wrapper: FetchWrapper):
+    """Fetch index_minute via get_index_minute()."""
+    logger.info("\n  Fetching daily/index_minute...")
+    try:
+        # Try fetching per index symbol
+        all_data = []
+        for idx in INDICES:
+            logger.info(f"    Fetching {idx}...")
+            try:
+                df = wrapper.ts.get_index_minute(idx)
+                if df is not None and not df.empty:
+                    df["_source"] = "tushare"
+                    all_data.append(df)
+                time.sleep(0.35)
+            except Exception as e:
+                logger.debug(f"    {idx}: {e}")
+
+        if all_data:
+            combined = pd.concat(all_data, ignore_index=True)
+            fetcher._upsert_write("index_minute", combined)
+            logger.info(f"    index_minute: {len(combined)} rows")
+            return len(combined)
+        else:
+            logger.warning("    index_minute: no data returned")
+            return 0
+    except Exception as e:
+        logger.warning(f"    index_minute: failed - {e}")
+        return 0
+
+
+def run_phase4():
+    """Fetch remaining hard tables (no direct adapter methods)."""
+    logger.info("=" * 60)
+    logger.info("PHASE 4: Fetching hard tables (direct tushare API)")
+    logger.info("=" * 60)
+
+    fetcher = DataFetcher(base_dir=str(DATA_ROOT))
+    wrapper = FetchWrapper()
+    results = {}
+
+    # index_daily_basic
+    if not has_data("index_daily_basic"):
+        count = fetch_index_daily_basic(fetcher)
+        results["index_daily_basic"] = f"OK({count})" if count > 0 else "FAIL(0 rows)"
+    else:
+        results["index_daily_basic"] = "SKIP(has_data)"
+
+    # stock_suspend
+    if not has_data("stock_suspend"):
+        count = fetch_stock_suspend(fetcher)
+        results["stock_suspend"] = f"OK({count})" if count > 0 else "FAIL(0 rows)"
+    else:
+        results["stock_suspend"] = "SKIP(has_data)"
+
+    # stock_pledge_detail
+    if not has_data("stock_pledge_detail"):
+        count = fetch_stock_pledge_detail(fetcher)
+        results["stock_pledge_detail"] = f"OK({count})" if count > 0 else "FAIL(0 rows)"
+    else:
+        results["stock_pledge_detail"] = "SKIP(has_data)"
+
+    # index_minute
+    if not has_data("index_minute"):
+        count = fetch_index_minute(fetcher, wrapper)
+        results["index_minute"] = f"OK({count})" if count > 0 else "FAIL(0 rows)"
+    else:
+        results["index_minute"] = "SKIP(has_data)"
+
+    logger.info("\n" + "=" * 60)
+    logger.info("PHASE 4 Results:")
+    for t, r in sorted(results.items()):
+        logger.info(f"  {t}: {r}")
+    logger.info("=" * 60)
+    return results
+
+
+# ═══════════════════════════════════════════════════════════════
+# VALIDATION
+# ═══════════════════════════════════════════════════════════════
+
+def run_validation():
+    """Validate all registered tables against actual data on disk."""
+    logger.info("=" * 60)
+    logger.info("VALIDATION")
+    logger.info("=" * 60)
+
+    import pyarrow.parquet as pq
+
+    ok = 0
+    no_data = 0
+    schema_mismatch = 0
+
+    for name in sorted(TABLES.list_all().keys()):
+        t = TABLES.list_all()[name]
+        if t is None:
+            continue
+        dpath = DATA_ROOT / t.storage_layer / name
+        pfiles = list(dpath.rglob("*.parquet"))
+
+        if not pfiles:
+            no_data += 1
+            continue
+
+        # Check schema consistency
+        schemas = set()
+        for pf_path in pfiles[:5]:
+            try:
+                pf = pq.ParquetFile(pf_path)
+                schemas.add(tuple(pf.schema_arrow.names))
+            except Exception as e:
+                schemas.add(("ERROR", str(e)))
+
+        if len(schemas) > 1:
+            schema_mismatch += 1
+            logger.warning(f"  ⚠ {t.storage_layer}/{name}: INCONSISTENT schemas across partitions!")
+            continue
+
+        actual_cols = set(list(schemas)[0])
+        expected_cols = set(t.schema.keys())
+        extra = actual_cols - expected_cols
+        missing = expected_cols - actual_cols
+
+        if extra or missing:
+            schema_mismatch += 1
+            logger.warning(f"  ⚠ {t.storage_layer}/{name}: SCHEMA MISMATCH"
+                          f"{' extra=' + str(list(extra)[:5]) if extra else ''}"
+                          f"{' missing=' + str(list(missing)[:5]) if missing else ''}")
+            continue
+
+        ok += 1
+
+    logger.info(f"\n  OK: {ok}, No data: {no_data}, Schema mismatch: {schema_mismatch}")
+    logger.info(f"  Total: {ok + no_data + schema_mismatch}")
+    return ok, no_data, schema_mismatch
+
+
+# ═══════════════════════════════════════════════════════════════
+# MAIN
+# ═══════════════════════════════════════════════════════════════
+
+def main():
+    import argparse
+    parser = argparse.ArgumentParser(description="Fetch missing data")
+    parser.add_argument("--quick", action="store_true", help="Phase 1: Quick tables")
+    parser.add_argument("--per-symbol", action="store_true", help="Phase 2: Per-symbol tables")
+    parser.add_argument("--vip", action="store_true", help="Phase 3: VIP financial tables")
+    parser.add_argument("--hard", action="store_true", help="Phase 4: Hard tables")
+    parser.add_argument("--concept", action="store_true", help="Phase 1b: concept_member")
+    parser.add_argument("--all", action="store_true", help="Run all phases")
+    parser.add_argument("--validate", action="store_true", help="Just validate (no fetch)")
+    parser.add_argument("--summary", action="store_true", help="Show summary of tables with/without data")
+    args = parser.parse_args()
+
+    logger.info(f"Started: {datetime.now()}")
+    logger.info(f"Cache dir: {CACHE_DIR}")
+    logger.info(f"Data root: {DATA_ROOT}")
+    logger.info(f"Total symbols: {len(load_symbols())}")
+
+    if args.summary:
+        ok, no_data, mismatch = run_validation()
+        logger.info(f"\nSummary: OK={ok} NoData={no_data} SchemaMismatch={mismatch}")
+        return 0
+
+    if args.validate or not any([args.quick, args.per_symbol, args.vip, args.hard, args.concept, args.all]):
+        run_validation()
+        return 0
+
+    if args.all:
+        args.quick = True
+        args.per_symbol = True
+        args.vip = True
+        args.hard = True
+        args.concept = True
+
+    phase_results = {}
+
+    if args.quick:
+        phase_results["phase1"] = run_phase1()
+
+    if args.concept:
+        fetch_concept_member()
+
+    if args.per_symbol:
+        phase_results["phase2"] = run_phase2()
+
+    if args.vip:
+        phase_results["phase3"] = run_phase3()
+
+    if args.hard:
+        phase_results["phase4"] = run_phase4()
+
+    # Final validation
+    ok, no_data, mismatch = run_validation()
+
+    logger.info(f"\n{'=' * 60}")
+    logger.info(f"FINAL: OK={ok} NoData={no_data} SchemaMismatch={mismatch}")
+    logger.info(f"Finished: {datetime.now()}")
+    logger.info(f"{'=' * 60}")
+
+    if no_data > 0:
+        logger.info(f"Still {no_data} tables without data (may need manual handling)")
+
     return 0
 
 

@@ -121,10 +121,13 @@ def run_bt(close: pd.DataFrame, factor: pd.DataFrame, *,
 def build_composite(factors: dict[str, pd.DataFrame],
                     weights: dict[str, float],
                     close: pd.DataFrame) -> pd.DataFrame:
-    """Build weighted composite score from factors."""
-    ref = next(iter(factors.values()))
-    comp = pd.DataFrame(0.5, index=ref.index, columns=ref.columns)
+    """Build weighted composite score from factors.
+    
+    Ranks within close universe to avoid look-ahead from larger factor panels.
+    """
+    comp = pd.DataFrame(0.5, index=close.index, columns=close.columns)
     for name, w in weights.items():
-        rk = safe_rank(factors[name])
-        comp += (rk.reindex(index=comp.index, columns=comp.columns).fillna(0.5) - 0.5) * w
-    return comp.reindex(index=close.index)
+        f = factors[name].reindex(index=close.index, columns=close.columns)
+        rk = safe_rank(f.fillna(f.mean()))
+        comp += (rk - 0.5) * w
+    return comp

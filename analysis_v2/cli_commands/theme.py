@@ -1,8 +1,10 @@
 """Theme domain — 主题验证系统管线
 
+全部结果缓存到 data_cache/temp/theme/，后续 --from-cache 优先从缓存获取。
+
 子命令:
-  verify    运行完整主题验证管线（5 个阶段）
-  list      列出所有已注册主题
+  verify    运行完整主题验证管线（5 个阶段），支持 --from-cache
+  list      列出所有已注册主题，支持 --json / --from-cache
 """
 
 from __future__ import annotations
@@ -10,13 +12,40 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import statistics
 from datetime import datetime
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
 # ── 数据路径常量 ──────────────────────────────────────────────────
+CACHE_DIR = Path("data_cache") / "temp" / "theme"
 STOCK_DAILY_GLOB = "data_cache/market_data/daily/stock_daily/*/*.parquet"
+INDEX_DAILY_GLOB = "data_cache/market_data/daily/index_daily/*/*.parquet"
+
+
+# ── 缓存辅助函数 ──────────────────────────────────────────────────
+
+def _cache_path(name: str) -> Path:
+    return CACHE_DIR / name
+
+
+def _read_cache(name: str) -> dict | None:
+    """从 CACHE_DIR 读取缓存 JSON。不存在或损坏返回 None。"""
+    path = _cache_path(name)
+    if path.exists():
+        try:
+            return json.loads(path.read_text())
+        except Exception:
+            return None
+    return None
+
+
+def _write_cache(name: str, data: dict) -> None:
+    """写入 JSON 到 CACHE_DIR。"""
+    path = _cache_path(name)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False))
 
 
 def hr(title: str, c: str = "=") -> str:
@@ -211,7 +240,7 @@ def _stage_event_study() -> dict:
     r = ThemeRegistry()
 
     print(hr("Event Study 事件研究"))
-    print("  方法: 极端涨跌日 (|return| > 9%) → 同主题篮子收益")
+    print("  方法: 极端涨跌日 (|change_pct| > 9%) → 同主题篮子收益")
     print()
 
     extreme_days = duckdb.sql(f"""
@@ -383,6 +412,12 @@ def _stage_attribution(judgment_date: str = "2025-01-01", limit: int = 200,
     print(f"    {summary.to_string(index=False)}")
     print()
 
+    # Get extra metrics
+    matrix_result = mat.build(horizon=60)
+    precision = float(matrix_result.get("precision", 0))
+    recall = float(matrix_result.get("recall", 0))
+    n_outcomes = int(matrix_result.get("n_judgments", 0))
+
     # Generate report
     report_path = generate_attribution_report(
         log=log,
@@ -392,11 +427,200 @@ def _stage_attribution(judgment_date: str = "2025-01-01", limit: int = 200,
     print(f"  归因报告: {report_path}")
     print()
 
+    # Count total judgments in DB for CLI verification (not just newly inserted)
+    total_judgments = int(log.query_df(
+        "SELECT COUNT(*) as cnt FROM judgments WHERE run_id='cli_verify'"
+    ).iloc[0, 0]) or len(inserted)
+
+    # Get failure classification from DB
+    failure_data = _get_failure_classification(log)
+
     return {
-        "n_judgments": len(inserted),
-        "n_themes_used": len(set(j.theme for j in judgments)),
-        "report_path": report_path,
+        "n_judgments": total_judgments,
+        "n_themes_used": len(set(j.theme for j in judgments)) if len(inserted) > 0
+            else len(log.query_df("SELECT DISTINCT theme FROM judgments WHERE run_id='cli_verify'")),
+        "report_path": str(report_path),
+        "precision": precision,
+        "recall": recall,
+        "n_outcomes": n_outcomes,
+        "failure_classification": failure_data,
     }
+
+
+
+# ── 假阳性归因辅助函数 ──────────────────────────────────────────
+
+def _get_failure_classification(log) -> dict:
+    """从 judgment_log 获取假阳性归因分类结果。"""
+    from analysis_v2.attribution.matrix import AttributionMatrix
+    try:
+        fail_df = log.query_df("""
+            SELECT o.excess_return, o.max_drawdown, o.confirmed,
+                   j.confidence, j.confirmation_score, j.causal_chain, j.action
+            FROM judgments j
+            INNER JOIN outcomes o ON j.id = o.judgment_id
+            WHERE o.horizon_days = 60 AND o.confirmed = 0 AND j.action = 'buy'
+        """)
+        if fail_df.empty:
+            return {"breakdown": {}, "n_total": 0}
+        thresholds = AttributionMatrix.compute_quantile_thresholds(fail_df)
+        ftypes = {}
+        for _, row in fail_df.iterrows():
+            ftype = AttributionMatrix.classify_failure(
+                {"confidence": row.get("confidence", 0.5),
+                 "confirmation_score": row.get("confirmation_score", 0.0),
+                 "causal_chain": row.get("causal_chain", ""),
+                 "action": row.get("action", "hold")},
+                {"excess_return": row.get("excess_return", 0.0),
+                 "max_drawdown": row.get("max_drawdown", 0.0)},
+                thresholds,
+            )
+            ftypes[ftype] = ftypes.get(ftype, 0) + 1
+        return {"thresholds": {k: round(v, 4) for k, v in thresholds.items()},
+                "breakdown": ftypes, "n_total": len(fail_df)}
+    except Exception as e:
+        return {"breakdown": {}, "n_total": 0, "error": str(e)}
+
+
+# ══════════════════════════════════════════════════════════════════
+# Result Serialization & Cache
+# ══════════════════════════════════════════════════════════════════
+
+def _write_result_json(results: dict, output_dir: Path) -> dict:
+    """写入完整的 result.json + 精简摘要 latest_verify_result.json。
+
+    关键修复：直接写入完整 dict，不再用 buggy filter 过滤嵌套 dict。
+    后续 --from-cache 从 latest_verify_result.json 读取精简摘要。
+    """
+    # 完整结果写入 run 目录
+    result_path = output_dir / "result.json"
+    result_path.write_text(json.dumps(results, indent=2, ensure_ascii=False))
+
+    # 精简摘要供 --from-cache 快速读取
+    attr = results.get("attribution", {})
+    md = results.get("market_data", {})
+    es = results.get("event_study", {})
+    summary = {
+        "n_themes":           results.get("themes", {}).get("n_themes", 0),
+        "n_market_symbols":   md.get("total_symbols", 0),
+        "n_events":           es.get("n_events", 0),
+        "n_analyzed_events":  es.get("n_analyzed", 0),
+        "n_synergy_themes":   len(results.get("synergy", {})),
+        "synergy_themes":     list(results.get("synergy", {}).keys()),
+        "n_judgments":        attr.get("n_judgments", 0),
+        "n_themes_used":      attr.get("n_themes_used", 0),
+        "n_outcomes":         attr.get("n_outcomes", 0),
+        "precision":          attr.get("precision", 0),
+        "recall":             attr.get("recall", 0),
+        "failure_classification": attr.get("failure_classification", {}),
+        "market_data": {
+            "min_date": str(md.get("min_date", "")),
+            "max_date": str(md.get("max_date", "")),
+            "trading_days": md.get("trading_days", 0),
+        },
+    }
+    _write_cache("latest_verify_result.json", summary)
+    return summary
+
+
+def _print_verify_from_cache() -> dict | None:
+    """显示缓存的 verify 结果摘要。缓存不存在时返回 None。"""
+    summary = _read_cache("latest_verify_result.json")
+    if summary is None:
+        return None
+
+    print(hr("From Cache — latest_verify_result.json", "="))
+    print(f"  主题数:              {summary.get('n_themes', 'N/A')}")
+    print(f"  行情覆盖股票数:      {summary.get('n_market_symbols', 'N/A')}")
+    print(f"  归因判断数:          {summary.get('n_judgments', 'N/A')}")
+    print(f"  主题数（已使用）:    {summary.get('n_themes_used', 'N/A')}")
+    print(f"  极端事件数:          {summary.get('n_events', 'N/A')}")
+    print(f"  分析事件数:          {summary.get('n_analyzed_events', 'N/A')}")
+    print(f"  共振分析主题数:      {summary.get('n_synergy_themes', 'N/A')}")
+    print(f"  Precision:           {summary.get('precision', 'N/A')}")
+    print(f"  Recall:              {summary.get('recall', 'N/A')}")
+    print(f"  Outcomes:            {summary.get('n_outcomes', 'N/A')}")
+
+    # ── 假阳性归因细分 ──
+    fclass = summary.get("failure_classification", {})
+    breakdown = fclass.get("breakdown", {})
+    if breakdown:
+        print()
+        print(f"  假阳性归因 ({fclass.get('n_total', 0)} FP):")
+        total_fp = sum(breakdown.values())
+        for ftype, count in sorted(breakdown.items(), key=lambda x: -x[1]):
+            print(f"    {ftype:16s}: {count:4d} ({count/total_fp*100:.1f}%)")
+        print()
+
+    synergy_themes = summary.get("synergy_themes", [])
+    if synergy_themes:
+        print(f"  共振分析主题 ({len(synergy_themes)}):")
+        for t in synergy_themes[:10]:
+            print(f"    - {t}")
+        if len(synergy_themes) > 10:
+            print(f"    ... ({len(synergy_themes) - 10} more)")
+    print()
+    return summary
+
+
+def _print_list_from_cache(args: argparse.Namespace) -> dict | None:
+    """显示缓存的 theme list 结果。"""
+    cached = _read_cache("theme_list.json")
+    if cached is None:
+        return None
+
+    themes = cached.get("themes", [])
+    theme_sizes = cached.get("theme_sizes", {})
+
+    if args.json:
+        print(json.dumps(cached, indent=2, ensure_ascii=False))
+        return cached
+
+    total_symbols = cached.get("n_total_symbols", 0)
+    print(f"  Total themes: {len(themes)},  Total unique symbols: {total_symbols}")
+    print()
+
+    top = min(args.top, len(themes))
+    by_size = [(t, theme_sizes.get(t, 0)) for t in themes]
+    by_size.sort(key=lambda x: -x[1])
+
+    print(f"  Top {top} themes (by stock count):")
+    print(f"  {'Theme':28s} {'Stocks':>8s} {'Source':>15s}")
+    print(f"  {'-'*53}")
+    for name, size in by_size[:top]:
+        source = cached.get("theme_sources", {}).get(name, "N/A")
+        print(f"  {name:28s} {size:8d} {source:>15s}")
+    if len(themes) > top:
+        print(f"  ... ({len(themes) - top} more)")
+
+    # Category breakdown
+    categories = cached.get("categories", {})
+    print()
+    print(f"  Breakdown: {categories.get('hardcoded', 0)} hardcoded "
+          f"+ {categories.get('industry', 0)} industry "
+          f"+ {categories.get('concept', 0)} concept")
+
+    # Size distribution
+    dist = cached.get("size_distribution", {})
+    if dist:
+        print()
+        print(f"  Size distribution:")
+        print(f"    min={dist.get('min', '?')}, max={dist.get('max', '?')}, "
+              f"mean={dist.get('mean', '?')}, median={dist.get('median', '?')}, "
+              f"empty={dist.get('n_empty', '?')}")
+
+    # Cross-theme coverage
+    coverage = cached.get("cross_theme_coverage", {})
+    if coverage:
+        multi = coverage.get("n_multi_theme", 0)
+        pct = coverage.get("pct_multi_theme", 0)
+        top_cross = coverage.get("top_cross_theme", [])
+        print()
+        print(f"  Cross-theme coverage:")
+        print(f"    {multi} stocks ({pct}%) belong to 2+ themes")
+        if top_cross:
+            print(f"    Most covered: {', '.join(top_cross[:5])}")
+    return cached
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -408,6 +632,29 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     from analysis_v2.core.config import TEMP_DIR
     from analysis_v2.core.run_context import get_run_context
 
+    # ── from-cache mode ──────────────────────────────────────────
+    if args.from_cache:
+        summary = _print_verify_from_cache()
+        if summary is None:
+            print("  （缓存不存在，请先不带 --from-cache 运行一次）")
+            return 1
+        return 0
+
+    # ── force-recompute mode ─────────────────────────────────────
+    if args.force_recompute:
+        print(hr("Force Recompute — 清空判断日志与 Outcomes", "="))
+        try:
+            from analysis_v2.attribution.judgment_log import JudgmentLog
+            log = JudgmentLog()
+            log._conn.execute("DELETE FROM outcomes")
+            log._conn.execute("DELETE FROM judgments")
+            print("  已清空 judgments 和 outcomes 表")
+            print()
+        except Exception as e:
+            print(f"  清空失败: {e}")
+            print()
+
+    # ── 管线执行 ─────────────────────────────────────────────────
     ctx = get_run_context()
     output_dir = ctx.output_dir(TEMP_DIR / "theme")
 
@@ -429,29 +676,40 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         output_dir=str(output_dir),
     )
 
-    # Write result.json
-    result_path = output_dir / "result.json"
-    serializable = {
-        k: {
-            sk: sv for sk, sv in v.items()
-            if not isinstance(sv, dict) or not any(
-                isinstance(subv, dict) for subv in sv.values()
-            )
-        }
-        for k, v in results.items()
-    }
-    result_path.write_text(json.dumps(serializable, indent=2, ensure_ascii=False))
+    # Write result.json + cache
+    _write_result_json(results, output_dir)
 
-    # Summary
+    # Summary section
     print(hr("SUMMARY"))
-    print(f"  主题数:                  {results.get('themes', {}).get('n_themes', 'N/A')}")
-    print(f"  覆盖股票数:              {results.get('themes', {}).get('n_total_symbols', 'N/A')}")
-    print(f"  行情数据范围:            {results.get('market_data', {}).get('min_date', 'N/A')} ~ "
-          f"{results.get('market_data', {}).get('max_date', 'N/A')}")
-    print(f"  交易日数:                {results.get('market_data', {}).get('trading_days', 'N/A')}")
-    print(f"  主题共振分析主题数:      {len(results.get('synergy', {}))}")
-    print(f"  极端事件数:              {results.get('event_study', {}).get('n_events', 'N/A')}")
-    print(f"  归因分析判断数:          {results.get('attribution', {}).get('n_judgments', 'N/A')}")
+    attr = results.get("attribution", {})
+    md = results.get("market_data", {})
+    es = results.get("event_study", {})
+    print(f"  {'指标':28s} {'值':>20s}")
+    print(f"  {'-'*48}")
+    print(f"  主题总数:                {results.get("themes", {}).get("n_themes", 0):>20}")
+    print(f"  覆盖股票数:              {results.get('themes', {}).get('n_total_symbols', 'N/A'):>20}")
+    print(f"  行情数据范围:            {str(md.get('min_date', 'N/A'))[:10]:>20} ~ "
+          f"{str(md.get('max_date', 'N/A'))[:10]}")
+    print(f"  交易日数:                {md.get('trading_days', 'N/A'):>20}")
+    print(f"  共振分析主题数:          {len(results.get('synergy', {})):>20}")
+    print(f"  极端事件数:              {es.get('n_events', 'N/A'):>20}")
+    print(f"  分析事件数:              {es.get('n_analyzed', 'N/A'):>20}")
+    print(f"  ─────────────────────────────────────────────────")
+    print(f"  归因判断数:              {attr.get('n_judgments', 'N/A'):>20}")
+    print(f"  归因使用主题数:          {attr.get('n_themes_used', 'N/A'):>20}")
+    print(f"  Precision:               {attr.get('precision', 0):>20.3f}")
+    print(f"  Recall:                  {attr.get('recall', 0):>20.3f}")
+    print(f"  Outcomes:                {attr.get('n_outcomes', 'N/A'):>20}")
+    
+    # ── 假阳性归因细分 ──
+    fclass = attr.get("failure_classification", {})
+    breakdown = fclass.get("breakdown", {})
+    if breakdown:
+        print(f"  ─────────────────────────────────────────────────")
+        total_fp = sum(breakdown.values())
+        for ftype, count in sorted(breakdown.items(), key=lambda x: -x[1]):
+            print(f"  FP-{ftype:12s}: {count:>4d} ({count/total_fp*100:>5.1f}%)")
+    print(f"  ─────────────────────────────────────────────────")
     print(f"  输出目录:                {output_dir}")
     print()
 
@@ -459,40 +717,120 @@ def _cmd_verify(args: argparse.Namespace) -> int:
 
 
 def _cmd_list(args: argparse.Namespace) -> int:
-    """列出所有已注册主题"""
+    """列出所有已注册主题（带分类统计、尺寸分布、跨主题覆盖）"""
     from analysis_v2.core.theme_config import ThemeRegistry
 
+    # ── from-cache mode ──────────────────────────────────────────
+    if args.from_cache:
+        cached = _print_list_from_cache(args)
+        if cached is None:
+            print("  缓存不存在，请先不带 --from-cache 运行一次")
+            return 1
+        return 0
+
+    # ── 实时查询 ─────────────────────────────────────────────────
     r = ThemeRegistry()
     themes = r.list_themes()
-    theme_sizes = [(name, len(r.get_basket(name))) for name in themes]
-    theme_sizes.sort(key=lambda x: -x[1])
+    theme_sizes = {name: len(r.get_basket(name)) for name in themes}
+    theme_sources = {
+        name: (r.get_theme(name).source if r.get_theme(name) else "N/A")
+        for name in themes
+    }
+    all_symbols = set()
+    for name in themes:
+        all_symbols.update(r.get_basket(name))
+    total_symbols = len(all_symbols)
 
-    total_symbols = len(set(
-        sym for name in themes for sym in r.get_basket(name)
-    ))
-
-    print(f"  Total themes: {len(themes)},  Total unique symbols: {total_symbols}")
-    print()
-
-    top = min(args.top, len(theme_sizes))
-    print(f"  Top {top} themes (by stock count):")
-    print(f"  {'Theme':28s} {'Stocks':>8s} {'Source':>15s}")
-    print(f"  {'-'*53}")
-    for name, size in theme_sizes[:top]:
-        theme = r.get_theme(name)
-        source = theme.source if theme else "N/A"
-        print(f"  {name:28s} {size:8d} {source:>15s}")
-    if len(theme_sizes) > top:
-        print(f"  ... ({len(theme_sizes) - top} more)")
-
-    # Group by category
+    # ── Category breakdown ───────────────────────────────────────
     hardcoded = sum(1 for t in themes if r.get_theme(t) and r.get_theme(t).source == "hardcoded")
     industry = sum(1 for t in themes if t.startswith("行业_"))
     concept = sum(1 for t in themes if not t.startswith("行业_") and not (
         r.get_theme(t) and r.get_theme(t).source == "hardcoded"
     ))
+
+    # ── Size distribution ────────────────────────────────────────
+    sizes = list(theme_sizes.values())
+    n_empty = sum(1 for s in sizes if s == 0)
+
+    # ── Cross-theme coverage ─────────────────────────────────────
+    symbol_theme_count: dict[str, int] = {}
+    for name in themes:
+        basket = r.get_basket(name)
+        for sym in basket:
+            symbol_theme_count[sym] = symbol_theme_count.get(sym, 0) + 1
+    n_multi_theme = sum(1 for c in symbol_theme_count.values() if c >= 2)
+    pct_multi_theme = round(n_multi_theme / max(len(symbol_theme_count), 1) * 100, 1)
+    top_cross = sorted(symbol_theme_count.items(), key=lambda x: -x[1])[:10]
+
+    # ── Build cache dict ─────────────────────────────────────────
+    sorted_themes = sorted(themes, key=lambda t: -theme_sizes.get(t, 0))
+    cache_data = {
+        "n_themes": len(themes),
+        "n_total_symbols": total_symbols,
+        "mean_size": round(statistics.mean(sizes), 1) if sizes else 0,
+        "median_size": int(statistics.median(sizes)) if sizes else 0,
+        "min_size": min(sizes) if sizes else 0,
+        "max_size": max(sizes) if sizes else 0,
+        "n_empty": n_empty,
+        "themes": sorted_themes[:200],
+        "theme_sizes": {k: v for k, v in sorted(theme_sizes.items(), key=lambda x: -x[1])[:200]},
+        "theme_sources": theme_sources,
+        "categories": {
+            "hardcoded": hardcoded,
+            "industry": industry,
+            "concept": concept,
+        },
+        "size_distribution": {
+            "min": min(sizes),
+            "max": max(sizes),
+            "mean": round(statistics.mean(sizes), 1),
+            "median": int(statistics.median(sizes)),
+            "n_empty": n_empty,
+        },
+        "cross_theme_coverage": {
+            "n_multi_theme": n_multi_theme,
+            "pct_multi_theme": pct_multi_theme,
+            "top_cross_theme": [f"{s}({c})" for s, c in top_cross],
+        },
+        "generated_at": datetime.now().isoformat(),
+    }
+    _write_cache("theme_list.json", cache_data)
+
+    # ── Render output ───────────────────────────────────────────
+    if args.json:
+        print(json.dumps(cache_data, indent=2, ensure_ascii=False))
+        return 0
+
+    by_size = [(name, theme_sizes[name]) for name in sorted_themes]
+    print(f"  Total themes: {len(themes)},  Total unique symbols: {total_symbols}")
+    print()
+
+    top = min(args.top, len(by_size))
+    print(f"  Top {top} themes (by stock count):")
+    print(f"  {'Theme':28s} {'Stocks':>8s} {'Source':>15s}")
+    print(f"  {'-'*53}")
+    for name, size in by_size[:top]:
+        source = theme_sources.get(name, "N/A")
+        print(f"  {name:28s} {size:8d} {source:>15s}")
+    if len(by_size) > top:
+        print(f"  ... ({len(by_size) - top} more)")
+
+    # Category breakdown
     print()
     print(f"  Breakdown: {hardcoded} hardcoded + {industry} industry + {concept} concept")
+
+    # Size distribution
+    print()
+    print(f"  Size distribution:")
+    print(f"    min={min(sizes)}, max={max(sizes)}, mean={statistics.mean(sizes):.1f}, "
+          f"median={int(statistics.median(sizes))}, empty={n_empty}")
+
+    # Cross-theme coverage
+    print()
+    print(f"  Cross-theme coverage:")
+    print(f"    {n_multi_theme} stocks ({pct_multi_theme}%) belong to 2+ themes")
+    print(f"    Top covered stocks: {', '.join(f'{s}({c})' for s, c in top_cross[:5])}")
+    print()
 
     return 0
 
@@ -508,10 +846,16 @@ def register(subparsers: argparse._SubParsersAction) -> None:
                    help="归因分析使用的因子数据日期 (default: 2025-01-01)")
     v.add_argument("--limit", type=int, default=200,
                    help="因子数据股票数上限 (default: 200)")
+    v.add_argument("--from-cache", action="store_true",
+                   help="从缓存读取上次验证结果")
+    v.add_argument("--force-recompute", action="store_true",
+                   help="强制重新计算：清空判断日志后重新运行")
     v.set_defaults(handler=_cmd_verify)
 
     # list
-    l = sub.add_parser("list", help="列出所有已注册主题")
+    l = sub.add_parser("list", help="列出所有已注册主题（带分类统计、尺寸分布、跨主题覆盖）")
     l.add_argument("--top", type=int, default=15, help="显示前 N 个 (default: 15)")
     l.add_argument("--json", action="store_true", help="JSON 格式输出")
+    l.add_argument("--from-cache", action="store_true",
+                   help="从缓存读取上次列表结果")
     l.set_defaults(handler=_cmd_list)

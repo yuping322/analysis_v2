@@ -222,3 +222,49 @@ class ValueCompositeFactor(FactorBase):
         return _trim_result(combined, count)
 
 
+
+
+# ── Panel computation function ─────────────────────────────
+
+
+def compute_value_panels(
+    pe: pd.DataFrame | None = None,
+    pb: pd.DataFrame | None = None,
+    ps: pd.DataFrame | None = None,
+    pcf: pd.DataFrame | None = None,
+    **kwargs,
+) -> dict[str, pd.DataFrame]:
+    """全量计算估值因子面板，返回 {name: panel}
+
+    匹配 evaluate_defense_alpha_theme.add_defense_quality 的估值部分。
+    需要外部传入 PE/PB/PS/PCF 面板数据（如 stock_valuation 面板）。
+    """
+    panels: dict[str, pd.DataFrame] = {}
+
+    if pe is not None and not pe.empty:
+        panels["value_earnings_yield"] = 1.0 / pe.clip(lower=1e-10).replace(
+            [np.inf, -np.inf, 0], np.nan)
+    if pb is not None and not pb.empty:
+        panels["value_book_to_price"] = 1.0 / pb.replace(0, np.nan)
+        panels["value_pb_raw"] = np.log(pb.replace(0, np.nan).clip(lower=1))
+    if ps is not None and not ps.empty:
+        panels["value_ps_inv"] = 1.0 / ps.replace(0, np.nan)
+    if pcf is not None and not pcf.empty:
+        panels["value_pcf_inv"] = 1.0 / pcf.replace(0, np.nan)
+
+    # 综合估值得分
+    val_cols = [k for k in ["value_earnings_yield", "value_book_to_price",
+                            "value_ps_inv", "value_pcf_inv"] if k in panels]
+    if len(val_cols) >= 2:
+        val_ranked = pd.concat(
+            [panels[k].rank(axis=1, pct=True) for k in val_cols],
+            axis=1, keys=val_cols
+        )
+        panels["value_composite"] = val_ranked.T.groupby(level=0).mean().T
+
+    return panels
+
+
+class ValueBatch:
+    """Batch computation wrapper for value panels."""
+    _compute_panels = staticmethod(compute_value_panels)

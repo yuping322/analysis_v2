@@ -1292,8 +1292,17 @@ def forward_fill_factor_panels(
             if panel.empty:
                 continue
 
+            # Skip non-DatetimeIndex panels (e.g. integer range index)
+            # — they cannot be unioned with DatetimeIndex target dates
+            if not isinstance(panel.index, pd.DatetimeIndex):
+                panels[fname] = panel.reindex(target)
+                continue
+
             n_existing = len(panel)
-            filled = panel.reindex(target)
+            # Reindex to union of panel dates and target dates,
+            # so forward-fill works even when panel dates don't overlap with target dates
+            all_dates = panel.index.union(target)
+            filled = panel.reindex(all_dates)
 
             # Track which positions were originally non-NaN (before ffill)
             valid_locations = filled.notna()
@@ -1302,15 +1311,15 @@ def forward_fill_factor_panels(
             filled = filled.ffill()
 
             # Gap guard: mask values where ffill gap > max_gap_days
-            target_series = target.to_series()
+            all_series = pd.Series(index=all_dates, data=all_dates)
             for col in filled.columns:
                 col_valid = valid_locations[col]
                 if not col_valid.any():
                     continue
                 # Last valid date for each position (ffilled on dates themselves)
-                last_valid = target_series.where(col_valid).ffill()
+                last_valid = all_series.where(col_valid).ffill()
                 # Calendar days since last valid observation
-                gap_days = (target_series - last_valid).dt.days.fillna(max_gap_days + 1)
+                gap_days = (all_series - last_valid).dt.days.fillna(max_gap_days + 1)
                 gap_days[col_valid] = 0
                 over_limit = gap_days > max_gap_days
                 n_over = int(over_limit.sum())
@@ -1318,7 +1327,8 @@ def forward_fill_factor_panels(
                     filled.loc[over_limit, col] = np.nan
                     total_masked += n_over
 
-            panels[fname] = filled
+            # Select only target dates for output
+            panels[fname] = filled.reindex(target)
             total_filled += len(filled) - n_existing
 
     logger.info(

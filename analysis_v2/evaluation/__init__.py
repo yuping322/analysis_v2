@@ -144,6 +144,10 @@ _LAZY: dict[str, tuple[str, str, bool]] = {
     "PackageIO": (".reporting.package_protocol", "PackageIO", False),
     "compute_factor_correlation": (".statistics.factor_correlation", "compute_factor_correlation", False),
     "compute_factor_orthogonality": (".statistics.factor_correlation", "compute_factor_orthogonality", False),
+    # 事件研究
+    "EventStudyAnalyzer": (".event_study", "EventStudyAnalyzer", False),
+    "EventStudyConfig": (".event_study", "EventStudyConfig", False),
+    "EventStudyResult": (".event_study", "EventStudyResult", False),
 }
 
 

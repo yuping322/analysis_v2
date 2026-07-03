@@ -69,7 +69,7 @@ def test_a1_all_gates_registered() -> None:
     """验证全部 12 个 Gate 已在 GateRegistry 注册。"""
     from analysis_v2.evaluation.gates import GateRegistry
 
-    registered = set(GateRegistry._gates.keys())
+    registered = set(GateRegistry._items.keys())
     expected = set(GATE_NAMES)
     assert registered == expected, (
         f"Gate 注册表不匹配.\n"
@@ -84,7 +84,7 @@ def test_a2_gate_names_match_registry() -> None:
     """验证每个 Gate 的实例 name 属性与注册表 key 一致。"""
     from analysis_v2.evaluation.gates import GateRegistry
 
-    for name, cls in GateRegistry._gates.items():
+    for name, cls in GateRegistry._items.items():
         instance = cls()
         assert instance.name == name, (
             f"{cls.__name__}.name = '{instance.name}', "
@@ -105,7 +105,7 @@ def test_a3_all_gates_instantiable() -> None:
         universe="csi500",
     )
 
-    for name, cls in GateRegistry._gates.items():
+    for name, cls in GateRegistry._items.items():
         try:
             instance = cls()
         except TypeError as e:
@@ -122,7 +122,7 @@ def test_a4_gate_name_convention() -> None:
     """验证 Gate name 使用 snake_case 且非空。"""
     from analysis_v2.evaluation.gates import GateRegistry
 
-    for name, cls in GateRegistry._gates.items():
+    for name, cls in GateRegistry._items.items():
         assert name and isinstance(name, str), (
             f"{cls.__name__}.name 应为 str, 实际={type(name)}"
         )
@@ -212,7 +212,7 @@ def test_a7_gate_evaluate_returns_gate_result() -> None:
     )
 
     skip_gates = {"oos"}  # OOS needs backtesting data layer
-    for name, cls in GateRegistry._gates.items():
+    for name, cls in GateRegistry._items.items():
         if name in skip_gates:
             continue
         instance = cls()

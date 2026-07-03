@@ -84,10 +84,10 @@ class TestGateRegistryOperations:
 
     def test_registry_has_builtin_gates(self):
         """内置 12 个 Gate。"""
-        assert len(GateRegistry._gates) >= 12
-        assert "quality_gate" in GateRegistry._gates
-        assert "fdr" in GateRegistry._gates
-        assert "dsr" in GateRegistry._gates
+        assert len(GateRegistry._items) >= 12
+        assert "quality_gate" in GateRegistry._items
+        assert "fdr" in GateRegistry._items
+        assert "dsr" in GateRegistry._items
 
     def test_register_custom_gate(self):
         """注册自定义 Gate 后可从 Registry 获取。"""
@@ -100,18 +100,18 @@ class TestGateRegistryOperations:
 
         GateRegistry.register(_TestGate)
         try:
-            assert "test_gate_for_registry" in GateRegistry._gates
-            assert GateRegistry._gates["test_gate_for_registry"] is _TestGate
+            assert "test_gate_for_registry" in GateRegistry._items
+            assert GateRegistry._items["test_gate_for_registry"] is _TestGate
         finally:
-            GateRegistry._gates.pop("test_gate_for_registry", None)
+            GateRegistry._items.pop("test_gate_for_registry", None)
 
     def test_deregister_gate(self):
         """deregister 后 Gate 不可用。"""
-        assert "quality_gate" in GateRegistry._gates
-        GateRegistry._gates.pop("quality_gate", None)
+        assert "quality_gate" in GateRegistry._items
+        GateRegistry._items.pop("quality_gate", None)
         # 恢复
         from analysis_v2.evaluation.gates.quality_gate import QualityGateWrapper
-        GateRegistry._gates["quality_gate"] = QualityGateWrapper
+        GateRegistry._items["quality_gate"] = QualityGateWrapper
 
     def test_instantiate_all_returns_list(self):
         """instantiate_all 返回对象列表。"""

@@ -116,6 +116,7 @@ class EventStudyAnalyzer:
             name="event_time",
         )
 
+        stats_rows = []
         for group_value, group_name in group_mapping.items():
             # 获取该组的事件
             group_events = self._filter_group_events(
@@ -247,21 +248,21 @@ class EventStudyAnalyzer:
             bhar_at_end.iloc[1:] = np.nan
             result.bhar_series[group_name] = bhar_at_end
 
-        # 构建 stats DataFrame
-        stats_rows = []
-        for group_name in result.car_series:
-            cs = result.car_series[group_name]
-            n_ev = result.car_matrix.get(group_name, pd.DataFrame()).shape[1]
+            # 构建当前组的统计行（在循环内执行）
             stats_rows.append({
                 "group": group_name,
-                "n_events": n_ev,
-                "mean_car": cs.iloc[-1] if len(cs) > 0 else np.nan,
-                "car_t": float(car_t.iloc[-1]) if group_name in result.car_series and len(car_t) > 0 else np.nan,
-                "car_p": float(car_p.iloc[-1]) if group_name in result.car_series and len(car_p) > 0 else np.nan,
-                "mean_bhar": mean_bhar if group_name in result.car_series and bhar_values else np.nan,
-                "positive_ratio": positive_ratio,
+                "n_events": car_df.shape[1],
+                "mean_car": float(mean_car.iloc[-1]) if len(mean_car) > 0 else np.nan,
+                "car_t": float(car_t.iloc[-1]) if len(car_t) > 0 else np.nan,
+                "car_p": float(car_p.iloc[-1]) if len(car_p) > 0 else np.nan,
+                "mean_bhar": mean_bhar if not np.isnan(mean_bhar) else np.nan,
+                "positive_ratio": float(positive_ratio),
             })
-        result.stats = pd.DataFrame(stats_rows) if stats_rows else pd.DataFrame()
+
+        # 组装 stats DataFrame
+        result.stats = (
+            pd.DataFrame(stats_rows) if stats_rows else pd.DataFrame()
+        )
 
         # 组间差异检验
         if len(result.car_series) >= 2:
@@ -397,7 +398,7 @@ class EventStudyAnalyzer:
         sar = ar_data.div(ar_data.std(axis=1, ddof=1).replace(0, np.nan), axis=0)
         t_stats = sar.mean(axis=1) / (sar.std(axis=1, ddof=1) / np.sqrt(n)).replace(0, np.nan)
         p_values = 2 * (1 - t_dist.cdf(np.abs(t_stats), df=n - 1))
-        return t_stats.values, p_values.values
+        return np.asarray(t_stats), np.asarray(p_values)
 
     def compare_groups(
         self,

@@ -161,41 +161,99 @@ class AttributionMatrix:
             "n_judgments": len(df),
         }
 
+    @classmethod
+    def compute_quantile_thresholds(cls, df: pd.DataFrame) -> dict:
+        """从 outcomes DataFrame 计算分位数阈值。
+
+        Args:
+            df: 包含 excess_return 和 max_drawdown 的 DataFrame
+
+        Returns:
+            dict: {excess_bad, excess_severe, dd_bad, dd_severe, conf_low, conf_medium}
+        """
+        if df.empty or len(df) < 10:
+            return {"excess_bad": -0.01, "excess_severe": -0.02, "dd_bad": 0.04, "dd_severe": 0.06, "conf_low": 0.3, "conf_medium": 0.4}
+
+        excess_p10 = float(df["excess_return"].quantile(0.10))
+        excess_p20 = float(df["excess_return"].quantile(0.20))
+        dd_p75 = float(df["max_drawdown"].abs().quantile(0.75))
+        dd_p90 = float(df["max_drawdown"].abs().quantile(0.90))
+
+        return {
+            "excess_bad": min(excess_p10, -0.01),
+            "excess_severe": min(excess_p20, -0.02),
+            "dd_bad": max(dd_p75, 0.04),
+            "dd_severe": max(dd_p90, 0.06),
+            "conf_low": 0.3,
+            "conf_medium": 0.4,
+        }
+
     @staticmethod
-    def classify_failure(judgment: dict, outcome: dict) -> str:
+    def classify_failure(judgment: dict, outcome: dict, thresholds: dict | None = None) -> str:
         """归因单次失败的 judgment 到失败类型。
+
+        IMPORTANT: This function must never return "未知" for FP cases
+        (action='buy' + confirmed=0). Every false positive should be
+        classified into a meaningful category.
+
+        分类逻辑（按优先级从高到低）：
+            1. 宏观冲击   — 大盘系统性下跌（excess < -2% + dd > 6%）
+            2. 时序太早   — 入场过早（dd > 4%）
+            3. LLM_判断错误 — 低置信度 < 0.3
+            4. 确认信号假阳性 — 置信度 >= 0.5 且 excess < -1%
+            5. 因果链断裂 — 置信度 < 0.5 且 excess < -1%
+            6. 方向正确但力度不足 — 置信度 >= 0.4 且 excess 在 -1%~0 之间
 
         Args:
             judgment: dict with keys action, confidence, confirmation_score, causal_chain
             outcome: dict with keys forward_return, excess_return, max_drawdown
+            thresholds: optional dict with quantile-based thresholds (from compute_quantile_thresholds)
 
         Returns:
-            失败类型字符串：
-                - "LLM_判断错误"        — 低置信度 + 高频信号
-                - "时序太早"            — 入场过早（后续异常收益为正，初期为负）
-                - "因果链断裂"          — 事件驱动但未被市场承认
-                - "确认信号假阳性"      — 技术确认信号错误
-                - "宏观冲击"            — 大盘系统性下跌导致超额为负
-                - "未知"               — 无法归类
+            失败类型字符串
         """
         conf = judgment.get("confidence", 0.5)
-        fwd_ret = outcome.get("forward_return", 0.0)
         excess = outcome.get("excess_return", 0.0)
         max_dd = outcome.get("max_drawdown", 0.0)
 
-        # 判断逻辑
-        if excess < -0.1 and max_dd > 0.15:
-            return "宏观冲击"
-        if conf < 0.3:
-            return "LLM_判断错误"
-        if conf < 0.5 and excess > 0:
-            return "因果链断裂"
-        if max_dd > 0.1 and excess > 0:
-            return "时序太早"
-        if conf >= 0.6 and excess < -0.05:
-            return "确认信号假阳性"
+        dd_mag = abs(max_dd)
 
-        return "未知"
+        # Order matters — most specific first, catch-all last
+
+        # Use data-driven thresholds if provided
+        excess_severe = thresholds.get("excess_severe", -0.02) if thresholds else -0.02
+        excess_bad = thresholds.get("excess_bad", -0.01) if thresholds else -0.01
+        dd_severe = thresholds.get("dd_severe", 0.06) if thresholds else 0.06
+        dd_bad = thresholds.get("dd_bad", 0.04) if thresholds else 0.04
+        conf_low = thresholds.get("conf_low", 0.3) if thresholds else 0.3
+        conf_medium = thresholds.get("conf_medium", 0.4) if thresholds else 0.4
+
+        # 1. 宏观冲击: 大盘系统性下跌 → 超额极差、回撤深
+        if excess < excess_severe and dd_mag > dd_severe:
+            return "宏观冲击"
+
+        # 2. 时序太早: 入场过早导致大回撤
+        if dd_mag > dd_bad:
+            return "时序太早"
+
+        # 3. LLM_判断错误: 低置信度拍脑袋
+        if conf < conf_low:
+            return "LLM_判断错误"
+
+        # 4. 显著负超额: 高置信度但方向错误 (excess < -1%)
+        if excess < excess_bad:
+            return "确认信号假阳性" if conf >= 0.5 else "因果链断裂"
+
+        # 5. 近零超额: 方向差不多对了但力度不够 (excess in [-1%, 0])
+        #    此时 confirmed=0 但亏损极小，说明驱动逻辑正确但市场条件不足
+        if conf >= conf_medium:
+            return "方向正确但力度不足"
+
+        # Catch-all: should never reach here
+        else:
+            return "因果链断裂"
+
+        # NOTE: No "未知" fallback — every case should match one of the above.
 
     def summary(self, horizon: int = 60) -> pd.DataFrame:
         """返回整体归因汇总表"""

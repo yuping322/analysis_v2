@@ -1,13 +1,13 @@
-"""Regression test: CLI 8 domains and critical leaf commands are reachable.
+"""Regression test: CLI 10 domains and critical leaf commands are reachable.
 
-This test ensures the registration mechanism works — it was broken before
-(lazy attrs never loaded), causing ~29 commands to be permanently unreachable.
 Run via: pytest tests/test_cli_registration.py -v
 """
 
 from __future__ import annotations
 
 import argparse
+
+import pytest
 
 from analysis_v2.cli_commands import DOMAINS
 
@@ -28,26 +28,30 @@ def _collect_leaf_commands(
     return leaves
 
 
-def test_8_domains() -> None:
-    """There must be exactly 8 top-level domains."""
-    assert len(DOMAINS) == 8, f"Expected 8 domains, got {len(DOMAINS)}"
+def test_10_domains() -> None:
+    """There must be exactly 11 top-level domains (incl. research alias)."""
+    assert len(DOMAINS) == 11, f"Expected 11 domains, got {len(DOMAINS)}"
 
 
+@pytest.mark.slow
 def test_all_domains_register() -> None:
-    """All 8 domains must register without error."""
+    """All 11 domains must register without error."""
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers()
     for d in DOMAINS:
         d.register(sub)
     registered = set()
-    for action in parser._actions:
-        if isinstance(action, argparse._SubParsersAction):
-            registered.update(action.choices.keys())
-    assert registered == {
-        "data", "factor", "eval", "mine", "backtest", "timing", "market", "viz"
-    }, f"Domain mismatch: {registered}"
+    for a in parser._actions:
+        if isinstance(a, argparse._SubParsersAction):
+            registered.update(a.choices.keys())
+    expected = {
+        "data", "factor", "eval", "mine", "backtest",
+        "timing", "market", "viz", "theme", "attribution", "research",
+    }
+    assert registered == expected, f"Domain mismatch: {registered} != {expected}"
 
 
+@pytest.mark.slow
 def test_critical_commands_exist() -> None:
     """Critical leaf commands must have handlers."""
     parser = argparse.ArgumentParser()
@@ -59,10 +63,10 @@ def test_critical_commands_exist() -> None:
     critical = [
         "data sync",
         "data meta",
-        "data pool",
         "factor list",
         "factor info",
         "factor expr",
+        "eval run",
         "eval tear-sheet",
         "eval dedup",
         "mine run",
@@ -72,11 +76,54 @@ def test_critical_commands_exist() -> None:
         "timing scan",
         "timing signal list",
         "market state report",
+        "market state run",
         "market score portfolio",
+        "market score etf",
+        "market score fund",
+        "market score crowding",
         "market assess",
         "market dims",
         "market news sector-rank",
+        "market news discover-concepts",
+        "market news concept-heat",
         "viz chart",
     ]
-    for cmd in critical:
-        assert cmd in leaves, f"Missing critical command: {cmd}"
+    missing = [cmd for cmd in critical if cmd not in leaves]
+    if missing:
+        pytest.fail(f"Missing critical commands: {missing}")
+
+
+@pytest.mark.slow
+def test_market_aggregator_has_five_subcommands() -> None:
+    """The 'market' domain aggregates exactly 6 sub-commands (incl. sentiment)."""
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers()
+    for d in DOMAINS:
+        d.register(sub)
+    for a in parser._actions:
+        if isinstance(a, argparse._SubParsersAction) and "market" in a.choices:
+            market_p = a.choices["market"]
+            sub_actions = set()
+            for sa in market_p._actions:
+                if isinstance(sa, argparse._SubParsersAction):
+                    sub_actions.update(sa.choices.keys())
+            break
+    expected = {"state", "assess", "dims", "news", "score", "sentiment"}
+    assert sub_actions == expected, (
+        f"Market sub-commands mismatch: {sub_actions} != {expected}"
+    )
+
+
+def test_old_modules_not_implicitly_loaded() -> None:
+    """Old modules must not be implicitly loaded on import (pool only; research/signal are now expected)."""
+    import sys
+    old = ["analysis_v2.cli_commands.pool"]
+    loaded = [m for m in old if m in sys.modules]
+    if loaded:
+        pytest.fail(f"Old modules implicitly loaded: {loaded}")
+
+
+def test_all_simplified() -> None:
+    """__all__ must only contain DOMAINS."""
+    from analysis_v2.cli_commands import __all__
+    assert __all__ == ["DOMAINS"], f"Unexpected __all__: {__all__}"

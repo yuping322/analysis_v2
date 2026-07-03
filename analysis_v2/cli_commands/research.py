@@ -1083,7 +1083,7 @@ def _dedup_full(args: argparse.Namespace, champions) -> int:
 
 
 def _print_dedup_result(result: dict, args: argparse.Namespace) -> None:
-    if args.json:
+    if getattr(args, "json", False):
         print(json.dumps(result, indent=2, ensure_ascii=False))
     else:
         removed_count = len(result.get("removed", []))
@@ -1284,6 +1284,7 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
         ast.Load,
         ast.Call,
         ast.Subscript,
+        ast.Attribute,
     }
 
     def safe_eval(expr, panel):
@@ -1294,7 +1295,7 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
         for node in ast.walk(tree):
             if type(node) not in _ALLOWED:
                 return None
-            if isinstance(node, ast.Call) and not isinstance(node.func, ast.Name):
+            if isinstance(node, ast.Call) and not isinstance(node.func, (ast.Name, ast.Attribute)):
                 return None
         from analysis_v2.core.transform import SAFE_EXPR_FUNCS
         safe = {c: panel[c] for c in panel.columns}
@@ -2585,6 +2586,7 @@ def _cmd_ga_explore_backtest_internal(args: argparse.Namespace) -> int:
         ast.Load,
         ast.Call,
         ast.Subscript,
+        ast.Attribute,
     }
 
     def safe_eval(expr, panel):
@@ -2595,7 +2597,7 @@ def _cmd_ga_explore_backtest_internal(args: argparse.Namespace) -> int:
         for node in ast.walk(tree):
             if type(node) not in _ALLOWED:
                 return None
-            if isinstance(node, ast.Call) and not isinstance(node.func, ast.Name):
+            if isinstance(node, ast.Call) and not isinstance(node.func, (ast.Name, ast.Attribute)):
                 return None
         from analysis_v2.core.transform import SAFE_EXPR_FUNCS
         safe = {c: panel[c] for c in panel.columns}
@@ -2950,6 +2952,7 @@ def _cmd_ga_explore_vectorbt_internal(args: argparse.Namespace) -> int:
         ast.Load,
         ast.Call,
         ast.Subscript,
+        ast.Attribute,
     }
 
     def safe_eval(expr, panel):
@@ -2960,7 +2963,7 @@ def _cmd_ga_explore_vectorbt_internal(args: argparse.Namespace) -> int:
         for node in ast.walk(tree):
             if type(node) not in _ALLOWED:
                 return None
-            if isinstance(node, ast.Call) and not isinstance(node.func, ast.Name):
+            if isinstance(node, ast.Call) and not isinstance(node.func, (ast.Name, ast.Attribute)):
                 return None
         from analysis_v2.core.transform import SAFE_EXPR_FUNCS
         safe = {c: panel[c] for c in panel.columns}
@@ -3318,4 +3321,276 @@ def _cmd_strategy_a(args: argparse.Namespace) -> int:
             import json
             print(json.dumps(sub[["factor","ic_mean","ic_ir","ic_pos_ratio"]].to_dict(orient="records"), indent=2))
     
+    return 0
+
+
+# ═══ html-report: 交互式 HTML 因子报告 ═══════════════════
+
+
+def _load_factor_price_from_files(
+    factor_file: str,
+    price_file: str | None,
+    start_date: str,
+    end_date: str,
+) -> tuple[pd.DataFrame, pd.DataFrame | None, str]:
+    """从外部文件加载因子数据和价格数据。
+
+    文件格式支持 CSV 和 Parquet，兼容宽表（date x symbol）和长表（date + symbol + value/close）。
+    价格文件可选。
+
+    Returns:
+        (factor_wide, close_wide, factor_name) 三元组
+    """
+    def _read_file(path: str) -> pd.DataFrame:
+        if path.endswith(".parquet"):
+            return pd.read_parquet(path)
+        return pd.read_csv(path)
+
+    def _pivot_long(df: pd.DataFrame, index_col: str, col_col: str, val_col: str) -> pd.DataFrame:
+        return df.pivot_table(index=index_col, columns=col_col, values=val_col, aggfunc="first").sort_index()
+
+    # Load factor file
+    raw = _read_file(factor_file)
+    raw.columns = [c.lower() for c in raw.columns]
+
+    # Detect format: wide or long
+    if "date" in raw.columns and "symbol" in raw.columns:
+        val_cols = [c for c in raw.columns if c not in ("date", "symbol")]
+        if len(val_cols) == 0:
+            raise ValueError("Factor file must have at least one value column besides date/symbol")
+        val_col = val_cols[0]
+        factor_name = val_col
+        raw["date"] = pd.to_datetime(raw["date"])
+        if start_date:
+            raw = raw[raw["date"] >= start_date]
+        if end_date:
+            raw = raw[raw["date"] <= end_date]
+        factor_wide = _pivot_long(raw, "date", "symbol", val_col)
+    else:
+        factor_wide = raw.set_index(raw.columns[0])
+        factor_wide.index = pd.to_datetime(factor_wide.index)
+        factor_name = Path(factor_file).stem
+        if start_date:
+            factor_wide = factor_wide.loc[factor_wide.index >= start_date]
+        if end_date:
+            factor_wide = factor_wide.loc[factor_wide.index <= end_date]
+        factor_wide.columns = [c.lower() for c in factor_wide.columns]
+
+    # Load price file (optional)
+    close_wide = None
+    if price_file:
+        pr = _read_file(price_file)
+        pr.columns = [c.lower() for c in pr.columns]
+        if "date" in pr.columns and "symbol" in pr.columns:
+            val_cols = [c for c in pr.columns if c not in ("date", "symbol")]
+            close_col = "close" if "close" in val_cols else val_cols[0]
+            pr["date"] = pd.to_datetime(pr["date"])
+            if start_date:
+                pr = pr[pr["date"] >= start_date]
+            if end_date:
+                pr = pr[pr["date"] <= end_date]
+            close_wide = _pivot_long(pr, "date", "symbol", close_col)
+        else:
+            close_wide = pr.set_index(pr.columns[0])
+            close_wide.index = pd.to_datetime(close_wide.index)
+            if start_date:
+                close_wide = close_wide.loc[close_wide.index >= start_date]
+            if end_date:
+                close_wide = close_wide.loc[close_wide.index <= end_date]
+            close_wide.columns = [c.lower() for c in close_wide.columns]
+
+    factor_wide.columns = sorted(factor_wide.columns)
+    if close_wide is not None:
+        close_wide.columns = sorted(close_wide.columns)
+    return factor_wide, close_wide, factor_name
+
+
+def _cmd_html_report(args: argparse.Namespace) -> int:
+    """生成交互式 HTML 因子报告（Plotly），支持文件/缓存两种模式。
+
+    文件模式: --factor-file my_factor.csv [--price-file close.csv]
+    缓存模式: --factor log_return_1 [--start 2020-01-01 --end 2025-01-01 --syms 300]
+    """
+    import duckdb
+    from analysis_v2.evaluation.reporting.factor_report import FactorReport
+
+    PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+    FACTOR_CACHE = PROJECT_ROOT / "data_cache" / "factors"
+    MARKET_DATA = PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_daily"
+
+    factor_name = args.factor
+    start_date = args.start
+    end_date = args.end
+    syms_limit = getattr(args, "syms", 300)
+    with_backtest = not getattr(args, "no_backtest", False)
+
+    # ── Path A: Load factor from external file ──
+    if args.factor_file:
+        print(f"Loading factor from file: {args.factor_file}")
+        try:
+            factor_wide, close_wide, factor_name = _load_factor_price_from_files(
+                args.factor_file, args.price_file, start_date, end_date,
+            )
+        except Exception as e:
+            print(f"Error loading factor file: {e}")
+            return 1
+        # Auto-disable backtest when no price data is available
+        if close_wide is None and with_backtest:
+            print("  [No price data — backtest disabled]")
+            with_backtest = False
+        print(f"  Factor panel: {factor_wide.shape[0]} dates x {factor_wide.shape[1]} symbols")
+        if close_wide is not None:
+            print(f"  Price panel: {close_wide.shape[0]} dates x {close_wide.shape[1]} symbols")
+            common_dates = factor_wide.index.intersection(close_wide.index)
+            common_syms = factor_wide.columns.intersection(close_wide.columns)
+            factor_wide = factor_wide.loc[common_dates, common_syms]
+            close_wide = close_wide.loc[common_dates, common_syms]
+            print(f"  Aligned: {len(common_dates)} dates, {len(common_syms)} symbols")
+        print("Running evaluation...")
+        report = FactorReport(
+            factor_data=factor_wide,
+            price_data=close_wide,
+            factor_name=factor_name,
+        )
+        try:
+            result = report.run(run_backtest=with_backtest, skip_validation=close_wide is None)
+        except Exception as e:
+            print(f"Error during evaluation: {e}")
+            return 1
+        # Print summary
+        if result.score:
+            print(f"  Score: {result.score.total_score:.1f}  Grade: {result.score.grade}")
+        if result.quality_gate and result.quality_gate.ic_analysis:
+            ic = result.quality_gate.ic_analysis
+            print(f"  IC: mu={ic.ic_mean:.4f}  IR={ic.ic_ir:.3f}  Pos%={ic.ic_positive_ratio:.1%}")
+        if result.backtest:
+            bt = result.backtest
+            print(f"  Sharpe: {bt.sharpe_ratio:.2f}  Return: {bt.total_return:.2%}  MDD: {bt.max_drawdown:.1%}")
+        # Generate HTML
+        output = getattr(args, "output", None)
+        if not output:
+            output = str(PROJECT_ROOT / "data_cache" / "temp" / "reports" / f"{factor_name}_report.html")
+        Path(output).parent.mkdir(parents=True, exist_ok=True)
+        report.to_html(output)
+        print(f"HTML report saved: {output}")
+        return 0
+
+    # ── Path B: Load factor from cache ──
+    if not factor_name:
+        print("Error: Must provide --factor (cache mode) or --factor-file (file mode)")
+        return 1
+
+    print(f"Looking for factor '{factor_name}' in cache...")
+    yr_dirs = sorted(d for d in FACTOR_CACHE.iterdir() if d.is_dir() and d.name.isdigit() and len(d.name) == 4)
+    if not yr_dirs:
+        print("Error: No factor cache found")
+        return 1
+
+    # Scan all daily parquet files to find a column matching factor_name
+    from collections import OrderedDict
+
+    found = OrderedDict()
+    max_yr_dirs = min(len(yr_dirs), 20)  # Limit to last 20 years
+    for ydir in yr_dirs[-max_yr_dirs:]:
+        date_dirs = sorted(dd for dd in ydir.iterdir() if dd.is_dir())
+        for ddir in date_dirs[-120:]:  # Last ~4 months per year
+            # Search across all factors_*.parquet files (not just data.parquet)
+            for f in sorted(ddir.iterdir()):
+                if f.suffix != ".parquet":
+                    continue
+                try:
+                    cols = duckdb.sql(f"SELECT column_name FROM (DESCRIBE '{f}') WHERE column_name = '{factor_name}'").fetchall()
+                    if len(cols) > 0:
+                        df_day = pd.read_parquet(f, columns=["symbol", factor_name])
+                        day_str = ddir.name
+                        found[day_str] = df_day.set_index("symbol")[factor_name]
+                        break  # Found for this date, move to next date
+                except Exception:
+                    continue
+
+    if not found:
+        print(f"Error: factor '{factor_name}' not found in cache")
+        return 1
+
+    print(f"  Found {len(found)} dates with factor '{factor_name}'")
+    factor_wide = pd.DataFrame(found).T
+    factor_wide.index = pd.to_datetime(factor_wide.index)
+    factor_wide = factor_wide.sort_index()
+
+    # Filter date range
+    if start_date:
+        factor_wide = factor_wide.loc[factor_wide.index >= start_date]
+    if end_date:
+        factor_wide = factor_wide.loc[factor_wide.index <= end_date]
+    print(f"  Factor panel: {factor_wide.shape[0]} dates x {factor_wide.shape[1]} symbols")
+
+    # Subsample symbols
+    if factor_wide.shape[1] > syms_limit:
+        rng = np.random.default_rng(42)
+        keep = rng.choice(factor_wide.columns, size=syms_limit, replace=False)
+        factor_wide = factor_wide[keep]
+
+    # Load price data from cache
+    print("  Loading price data...")
+    date_range = pd.date_range(factor_wide.index[0], factor_wide.index[-1], freq="B")
+    close_wide = None
+    try:
+        from analysis_v2.data import get_combined_data
+
+        price_panel = get_combined_data(
+            symbols=list(factor_wide.columns),
+            fields=["close"],
+            start_date=date_range[0].strftime("%Y-%m-%d"),
+            end_date=date_range[-1].strftime("%Y-%m-%d"),
+        )
+        if price_panel is not None and "close" in price_panel.columns:
+            close_wide = price_panel["close"]
+            if close_wide is not None and close_wide.shape[0] > 0:
+                print(f"  Price panel: {close_wide.shape[0]} dates x {close_wide.shape[1]} symbols")
+                # Align
+                common_dates = factor_wide.index.intersection(close_wide.index)
+                common_syms = factor_wide.columns.intersection(close_wide.columns)
+                factor_wide = factor_wide.loc[common_dates, common_syms]
+                close_wide = close_wide.loc[common_dates, common_syms]
+                print(f"  Aligned: {len(common_dates)} dates, {len(common_syms)} symbols")
+            else:
+                close_wide = None
+    except Exception as e:
+        print(f"  Warning: price data unavailable ({e}), backtest will be disabled")
+        with_backtest = False
+
+    # Auto-disable backtest when no price data
+    if close_wide is None and with_backtest:
+        print("  [No price data — backtest disabled]")
+        with_backtest = False
+
+    print("Running evaluation...")
+    report = FactorReport(
+        factor_data=factor_wide,
+        price_data=close_wide,
+        factor_name=factor_name,
+    )
+    try:
+        result = report.run(run_backtest=with_backtest, skip_validation=close_wide is None)
+    except Exception as e:
+        print(f"Error during evaluation: {e}")
+        return 1
+
+    # Print summary
+    if result.score:
+        print(f"  Score: {result.score.total_score:.1f}  Grade: {result.score.grade}")
+    if result.quality_gate and result.quality_gate.ic_analysis:
+        ic = result.quality_gate.ic_analysis
+        print(f"  IC: mu={ic.ic_mean:.4f}  IR={ic.ic_ir:.3f}  Pos%={ic.ic_positive_ratio:.1%}")
+    if result.backtest:
+        bt = result.backtest
+        print(f"  Sharpe: {bt.sharpe_ratio:.2f}  Return: {bt.total_return:.2%}  MDD: {bt.max_drawdown:.1%}")
+
+    # Generate HTML
+    output = getattr(args, "output", None)
+    if not output:
+        output = str(PROJECT_ROOT / "data_cache" / "temp" / "reports" / f"{factor_name}_report.html")
+    Path(output).parent.mkdir(parents=True, exist_ok=True)
+    report.to_html(output)
+    print(f"HTML report saved: {output}")
     return 0

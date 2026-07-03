@@ -25,6 +25,14 @@ Baseline 策略（复用 strategy_a 已有因子, CSI1000 子集）:
 """
 from __future__ import annotations
 
+import warnings
+warnings.warn(
+    "scripts/strategy_b/run_compare.py is deprecated. Use analysis_v2.ml.platform.components.strategy.comparison.compare_all instead.",
+    DeprecationWarning,
+    stacklevel=2,
+)
+
+
 import json
 import sys
 import time

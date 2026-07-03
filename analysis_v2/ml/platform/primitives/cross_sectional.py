@@ -1,0 +1,160 @@
+"""Cross-sectional operations for wide-panel (date × symbol) DataFrames.
+
+Helpers used by strategy_b's factor computations and the migrated Component factors.
+These operate on wide panels for vectorized cross-sectional operations.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+
+def cross_rank(p: pd.DataFrame) -> pd.DataFrame:
+    """Cross-sectional percentile rank [0, 1] per date.
+
+    Each date row is ranked independently across instruments.
+    """
+    return p.rank(axis=1, pct=True, na_option="keep")
+
+
+def cross_zscore(p: pd.DataFrame) -> pd.DataFrame:
+    """Cross-sectional z-score per date.
+
+    Each date row is normalized independently across instruments.
+    """
+    mean = p.mean(axis=1)
+    std = p.std(axis=1).replace(0, np.nan)
+    return p.subtract(mean, axis=0).div(std, axis=0)
+
+
+def negate(p: pd.DataFrame) -> pd.DataFrame:
+    """Negate a panel (for factor inversion)."""
+    return -p
+
+
+def ind_neutralize(
+    factor: pd.DataFrame,
+    industry_map: dict[str, str],
+) -> pd.DataFrame:
+    """Cross-sectional industry neutralization via OLS residuals.
+
+    For each date, regress factor ranks against industry dummies,
+    return residuals.
+
+    Args:
+        factor: wide panel (date × symbol)
+        industry_map: symbol → industry_code mapping
+
+    Returns:
+        Industry-neutralized factor panel (same shape)
+    """
+    result = factor.copy() * np.nan
+    for date in factor.index:
+        row = factor.loc[date].dropna()
+        if len(row) < 10:
+            continue
+        inds = [industry_map.get(s, "UNKNOWN") for s in row.index]
+        dummies = pd.get_dummies(inds)
+        if dummies.shape[1] < 2:
+            result.loc[date, row.index] = row.values
+            continue
+        import warnings
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            try:
+                y = row.rank(pct=True).values
+                beta = np.linalg.lstsq(dummies.values, y, rcond=None)[0]
+                resid = y - dummies.values @ beta
+                result.loc[date, row.index] = resid
+            except np.linalg.LinAlgError:
+                result.loc[date, row.index] = row.values
+    return result
+
+
+def safe_rank(fp: pd.DataFrame) -> pd.DataFrame:
+    """Cross-sectional percentile rank clipped to [0.01, 0.99].
+
+    Matches scripts/strategy_a/lib/common.py::safe_rank.
+    """
+    return fp.rank(axis=1, pct=True).clip(0.01, 0.99)
+
+
+def build_composite(
+    factors: dict[str, pd.DataFrame],
+    weights: dict[str, float],
+    close: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Build weighted composite score from rank-normalized wide panels.
+
+    Args:
+        factors: factor name → wide panel (date × symbol)
+        weights: factor name → weight
+        close: optional close panel for index alignment
+
+    Returns:
+        Composite score wide panel
+    """
+    if not factors:
+        if close is not None:
+            return pd.DataFrame(0.5, index=close.index, columns=close.columns)
+        return pd.DataFrame()
+    
+    ref = next(iter(factors.values()))
+    comp = pd.DataFrame(0.5, index=ref.index, columns=ref.columns)
+    for name, w in weights.items():
+        rk = safe_rank(factors[name])
+        comp += (rk.reindex(index=comp.index, columns=comp.columns).fillna(0.5) - 0.5) * w
+    if close is not None:
+        comp = comp.reindex(index=close.index, columns=close.columns).sort_index()
+    else:
+        comp = comp.sort_index()
+    return comp
+
+
+def rolling_corr(
+    a: pd.DataFrame,
+    b: pd.DataFrame,
+    window: int = 10,
+) -> pd.DataFrame:
+    """Rolling pairwise correlation between two wide panels.
+
+    Computes corr(a_col, b_col) over a rolling window per column (instrument).
+    Both a, b should have same index/columns.
+    """
+    return a.T.rolling(window).corr(b.T).T
+
+
+def rolling_std(p: pd.DataFrame, window: int = 60) -> pd.DataFrame:
+    """Rolling standard deviation per instrument (wide panel)."""
+    return p.T.rolling(window, ddof=0).std().T
+
+
+def rolling_mean(p: pd.DataFrame, window: int = 60) -> pd.DataFrame:
+    """Rolling mean per instrument (wide panel)."""
+    return p.T.rolling(window).mean().T
+
+
+def to_multiindex(wide: pd.DataFrame, name: str = "") -> pd.DataFrame:
+    """Convert date×symbol wide panel to MultiIndex (date, symbol) format.
+
+    Result is a single-column DataFrame suitable for Context panels.
+    """
+    stacked = wide.stack(dropna=False).to_frame(name)
+    stacked.index.names = ["date", "symbol"]
+    return stacked
+
+
+__all__ = [
+    "cross_rank",
+    "cross_zscore",
+    "negate",
+    "ind_neutralize",
+    "safe_rank",
+    "build_composite",
+    "rolling_corr",
+    "rolling_std",
+    "rolling_mean",
+    "to_multiindex",
+]

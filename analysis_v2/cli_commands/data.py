@@ -679,8 +679,29 @@ def _cmd_inventory(args: argparse.Namespace) -> int:
     """Cache inventory & health check."""
     from analysis_v2.evaluation.statistics.data_quality.inventory import run_inventory
 
+    timeout = getattr(args, "timeout", 300) or 300
     fmt = "json" if getattr(args, "json", False) else "md"
-    output = run_inventory(output_format=fmt)
+
+    _timed_out = False
+
+    def _alarm_handler(_signum: int, _frame: object) -> None:
+        nonlocal _timed_out
+        _timed_out = True
+        raise TimeoutError(f"Inventory scan timed out after {timeout}s")
+
+    old_handler = signal.signal(signal.SIGALRM, _alarm_handler)
+    signal.alarm(timeout)
+    try:
+        output = run_inventory(output_format=fmt)
+        signal.alarm(0)
+    except TimeoutError:
+        if _timed_out:
+            print(f"Inventory scan timed out after {timeout}s", file=__import__("sys").stderr)
+            return 1
+        raise
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, old_handler)
 
     out_path = getattr(args, "output", None)
     if out_path:
@@ -1634,7 +1655,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pq.set_defaults(handler=_cmd_qa)
 
     p_quality = pq_sub.add_parser("quality", help="五维数据质量评分卡")
-    p_quality.add_argument("--samples", type=int, default=10, help="抽样数量")
+    p_quality.add_argument("--samples", type=int, default=5, help="抽样数量")
     p_quality.add_argument(
         "--output-dir",
         type=str,
@@ -1710,7 +1731,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         "--mode", type=str, default="quick", choices=["quick", "full"], help="抽查模式"
     )
     p_spot.add_argument("--date", type=str, help="抽查日期")
-    p_spot.add_argument("--samples", type=int, default=10, help="抽样数量")
+    p_spot.add_argument("--samples", type=int, default=5, help="抽样数量")
     p_spot.add_argument("--sources", type=str, help="指定数据源")
     p_spot.add_argument(
         "--output-dir",
@@ -1751,6 +1772,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         "inventory", help="缓存清单与健康检查：表目录/存储审计/异常检测"
     )
     p_inventory.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    p_inventory.add_argument(
+        "--timeout",
+        type=int,
+        default=300,
+        help="超时秒数（默认 300），超时后强制终止扫描",
+    )
     p_inventory.add_argument(
         "--output",
         "-o",

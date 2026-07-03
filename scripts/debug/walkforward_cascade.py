@@ -99,7 +99,7 @@ def compute_cascade_features(df: pd.DataFrame, min_window: int = 20) -> pd.DataF
             elif val <= bins[3]: q = 4
             quintiles.iloc[i] = q
         # Fill early values with forward fill from first valid
-        quintiles = quintiles.ffill().bfill(3.0)
+        quintiles = quintiles.ffill().bfill()
         return quintiles
     
     result["prem_quintile"] = compute_quintile(result["premium"])

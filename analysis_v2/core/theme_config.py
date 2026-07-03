@@ -164,8 +164,8 @@ class ThemeRegistry:
         self._symbol_to_themes: dict[str, list[str]] = {}
         # 规则引擎：keyword → [symbol_pattern, ...]
         self._keyword_rules: list[tuple[str, list[str]]] = []
-        self._load_defaults()
         self._load_from_disk()
+        self._load_defaults()
 
     def _load_defaults(self) -> None:
         """加载硬编码初始主题"""
@@ -182,14 +182,24 @@ class ThemeRegistry:
     def _load_from_disk(self) -> None:
         """从 JSON 文件加载自定义主题"""
         theme_file = THEME_DATA_DIR / "theme_definitions.json"
+        skipped = 0
         if theme_file.exists():
             try:
                 with open(theme_file) as f:
                     data = json.load(f)
                 for item in data:
+                    symbols = item.get("symbols", [])
+                    if not symbols:
+                        # 空篮子主题：可能是数据源未加载或概念股映射缺失
+                        # 如果来源是 concept_list，说明概念数据源未返回有效成分股
+                        if item["name"] not in _DEFAULT_THEMES:
+                            skipped += 1
+                            src = item.get("source", "unknown")
+                            logger.warning("跳过空篮子主题 [%s] (source=%s) — 需数据源补充概念股映射", item["name"], src)
+                        continue
                     theme = Theme(
                         name=item["name"],
-                        symbols=item.get("symbols", []),
+                        symbols=symbols,
                         description=item.get("description", ""),
                         keywords=item.get("keywords", []),
                         source=item.get("source", "json_file"),
@@ -197,6 +207,8 @@ class ThemeRegistry:
                     self._register(theme)
             except Exception as e:
                 logger.warning("Failed to load theme definitions from %s: %s", theme_file, e)
+        if skipped:
+            logger.info("跳过 %d 个空篮子主题（需数据源填充）", skipped)
 
     def _register(self, theme: Theme) -> None:
         """内部注册主题（无去重检查，同名覆盖）"""

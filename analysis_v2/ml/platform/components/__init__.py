@@ -1,5 +1,17 @@
 """Component Library — reusable strategy components."""
 
+from analysis_v2.ml.platform.components.backtest import (
+    BTResult,
+    DailyBacktestEngine,
+    LongOnlyBacktestComponent,
+    RollingBacktestComponent,
+    adjust_returns_for_corporate_actions,
+    apply_transaction_cost,
+    backtest_all,
+    handle_suspension_in_weights,
+    run_bt,
+    run_daily_backtest,
+)
 from analysis_v2.ml.platform.components.factor_eval import FactorEvalComponent
 from analysis_v2.ml.platform.components.factor_wrappers import (
     Alpha158MA5,
@@ -12,6 +24,38 @@ from analysis_v2.ml.platform.components.factor_wrappers import (
 )
 from analysis_v2.ml.platform.components.factor_wrappers import (
     RSRSSignal as RSRSSignalFactor,
+)
+from analysis_v2.ml.platform.components.factors.strategy_b_factors import (
+    FACTOR_PANEL_DEPS,
+    STRATEGY_B_FACTORS,
+    factor_corr_c10_amt20,
+    factor_corr_c10_only,
+    factor_corr_c10_vol60,
+    factor_llr_low_corr_amt,
+    factor_v34a_simple,
+    factor_val_pb_amt_corr,
+    factor_val_pb_corr_only,
+    factor_xa_qvix500_mom10_amt_corr,
+)
+from analysis_v2.ml.platform.components.optimization import (
+    GridSearchOptimizer,
+    OptimizationConfig,
+    OverfittingDetector,
+    ParameterRange,
+    PortfolioTuner,
+    SensitivityAnalyzer,
+    calculate_ic_metrics,
+    calculate_ic_series,
+    calculate_portfolio_metrics,
+    load_phase_data,
+    load_predictions,
+    save_results,
+)
+from analysis_v2.ml.platform.components.portfolio import (
+    EqualWeightPortfolioComponent,
+    QPOptimizer,
+    QPOptimizerComponent,
+    TopNEqualWeightOptimizer,
 )
 from analysis_v2.ml.platform.components.signal_wrappers import (
     BreakoutSignal,
@@ -27,15 +71,27 @@ from analysis_v2.ml.platform.components.signal_wrappers import (
     VolumeBreakoutSignal,
     VolumeRatioSignal,
 )
-from analysis_v2.ml.platform.components.v3_adapters import (
-    V3Momentum1m,
-    V3Momentum3m,
-    V3TurnoverRate,
-    V3Volatility20d,
+
+# ── Strategy components (Phase B) ──────────────────────────────────────────
+from analysis_v2.ml.platform.components.strategy import (
+    ALL_STRATEGIES,
+    BASELINE_STRATEGIES,
+    DEFAULT_V4_CONFIG,
+    NEW_FACTOR_STRATEGIES,
+    SINGLE_FACTOR_STRATEGIES,
+    CombinedStrategy,
+    CombinedStrategyComponent,
+    StrategyMeta,
+    V4Config,
+    get_factor_names,
+    get_strategies_by_group,
+    get_strategy_display,
+    get_strategy_group,
+    get_strategy_names,
+    get_weights,
 )
 
-# ── Newly vendored modules (Phase A-D) ──────────────────────────────────
-
+# ── Vendored modules (Phase A-D) ──────────────────────────────────────────
 from analysis_v2.ml.platform.components.synthesis import (
     CrossFamilyComponent,
     CrossFamilyModel,
@@ -52,37 +108,15 @@ from analysis_v2.ml.platform.components.synthesis import (
     ridge_family_score,
     stack_family_scores_oof,
 )
-
-from analysis_v2.ml.platform.components.portfolio import (
-    EqualWeightPortfolioComponent,
-    QPOptimizer,
-    QPOptimizerComponent,
-    TopNEqualWeightOptimizer,
-)
-
-from analysis_v2.ml.platform.components.optimization import (
-    GridSearchOptimizer,
-    OptimizationConfig,
-    OverfittingDetector,
-    ParameterRange,
-    PortfolioTuner,
-    SensitivityAnalyzer,
-    calculate_ic_metrics,
-    calculate_ic_series,
-    calculate_portfolio_metrics,
-    load_phase_data,
-    load_predictions,
-    save_results,
-)
-
-from analysis_v2.ml.platform.components.strategy import (
-    CombinedStrategy,
-    CombinedStrategyComponent,
-    DEFAULT_V4_CONFIG,
-    V4Config,
+from analysis_v2.ml.platform.components.v3_adapters import (
+    V3Momentum1m,
+    V3Momentum3m,
+    V3TurnoverRate,
+    V3Volatility20d,
 )
 
 __all__ = [
+    # Factor wrappers
     "Alpha158MA5",
     "Alpha158MA10",
     "Alpha158MACD",
@@ -142,4 +176,36 @@ __all__ = [
     "ridge_family_score",
     "save_results",
     "stack_family_scores_oof",
+    # Phase B additions
+    "ALL_STRATEGIES",
+    "BASELINE_STRATEGIES",
+    "BTResult",
+    "DailyBacktestEngine",
+    "FACTOR_PANEL_DEPS",
+    "LongOnlyBacktestComponent",
+    "NEW_FACTOR_STRATEGIES",
+    "RollingBacktestComponent",
+    "SINGLE_FACTOR_STRATEGIES",
+    "STRATEGY_B_FACTORS",
+    "StrategyMeta",
+    "adjust_returns_for_corporate_actions",
+    "apply_transaction_cost",
+    "backtest_all",
+    "factor_corr_c10_amt20",
+    "factor_corr_c10_only",
+    "factor_corr_c10_vol60",
+    "factor_llr_low_corr_amt",
+    "factor_val_pb_amt_corr",
+    "factor_val_pb_corr_only",
+    "factor_v34a_simple",
+    "factor_xa_qvix500_mom10_amt_corr",
+    "get_factor_names",
+    "get_strategies_by_group",
+    "get_strategy_display",
+    "get_strategy_group",
+    "get_strategy_names",
+    "get_weights",
+    "handle_suspension_in_weights",
+    "run_bt",
+    "run_daily_backtest",
 ]

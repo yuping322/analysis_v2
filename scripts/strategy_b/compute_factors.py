@@ -4,6 +4,14 @@ Strategy B — 从 raw market_data 计算 8 个新因子
 """
 from __future__ import annotations
 
+import warnings
+warnings.warn(
+    "scripts/strategy_b/compute_factors.py is deprecated. Use analysis_v2.ml.platform.components.factors.strategy_b_factors instead.",
+    DeprecationWarning,
+    stacklevel=2,
+)
+
+
 import argparse
 import time
 import warnings

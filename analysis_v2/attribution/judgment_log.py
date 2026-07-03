@@ -233,6 +233,36 @@ class JudgmentLog:
                 for sym, grp in prices_df.groupby("symbol")
             }
 
+            # ── Compute market average (equal-weight) benchmark ──
+            market_avg_prices = {}
+            try:
+                market_avg = self._conn.execute(f"""
+                    SELECT date::DATE as date, AVG(close) as avg_close
+                    FROM read_parquet('{market_data_glob}')
+                    WHERE close IS NOT NULL AND close > 0
+                    GROUP BY date::DATE
+                    ORDER BY date::DATE
+                """).fetchdf()
+                if not market_avg.empty:
+                    market_avg["date"] = pd.to_datetime(market_avg["date"])
+                    market_avg_prices = market_avg.set_index("date")["avg_close"].to_dict()
+            except Exception:
+                # Fallback: limited query to avoid timeout
+                try:
+                    market_avg = self._conn.execute(f"""
+                        SELECT date::DATE as date, AVG(close) as avg_close
+                        FROM read_parquet('{market_data_glob}')
+                        WHERE close IS NOT NULL AND close > 0
+                        GROUP BY date::DATE
+                        ORDER BY date::DATE DESC
+                        LIMIT 1000
+                    """).fetchdf()
+                    if not market_avg.empty:
+                        market_avg["date"] = pd.to_datetime(market_avg["date"])
+                        market_avg_prices = market_avg.set_index("date")["avg_close"].to_dict()
+                except Exception:
+                    market_avg_prices = {}
+
             for _, row in judgments_df.iterrows():
                 db_sym = _convert_sym_impl(row["symbol"])
                 sym_prices = sym_to_prices.get(db_sym)
@@ -248,20 +278,52 @@ class JudgmentLog:
 
                 for horizon in horizon_days:
                     target_date = base_start + pd.Timedelta(days=horizon)
-                    fwd_idx = sym_prices[sym_prices["date"] >= target_date].index
-                    if len(fwd_idx) == 0:
-                        continue
-                    fwd_close = sym_prices.loc[fwd_idx[0], "close"]
-                    fwd_ret = fwd_close / base_close - 1
+                    # Use the last available price up to target_date
+                    fwd_prices = sym_prices[sym_prices["date"] <= target_date]
+                    if fwd_prices.empty:
+                        # Try next available after target_date
+                        fwd_prices = sym_prices[sym_prices["date"] >= target_date]
+                        if fwd_prices.empty:
+                            continue
+                    fwd_close = fwd_prices["close"].iloc[-1]
+                    fwd_ret = float(fwd_close / base_close - 1)
+
+                    # Compute benchmark return from market average
+                    def _get_bench_ret(prices: dict, base: pd.Timestamp, target: pd.Timestamp) -> float:
+                        base_price = prices.get(base)
+                        if base_price is None or base_price <= 0:
+                            return 0.0
+                        # Find the nearest price <= target
+                        best_target = target
+                        best_price = prices.get(best_target)
+                        while best_price is None and best_target > base:
+                            best_target -= pd.Timedelta(days=1)
+                            best_price = prices.get(best_target)
+                        if best_price is None or best_price <= 0:
+                            return 0.0
+                        return float(best_price / base_price - 1)
+
+                    bench_ret = _get_bench_ret(market_avg_prices, base_start, target_date)
+                    excess = fwd_ret - bench_ret
+
+                    # Estimate max drawdown: min return during the holding period
+                    holding_prices = sym_prices[
+                        (sym_prices["date"] >= base_start) & (sym_prices["date"] <= target_date)
+                    ]
+                    if len(holding_prices) > 1:
+                        min_close = holding_prices["close"].min()
+                        max_dd = float(min_close / base_close - 1)
+                    else:
+                        max_dd = 0.0
 
                     rows.append({
                         "judgment_id": row["id"],
                         "horizon_days": horizon,
                         "forward_return": fwd_ret,
-                        "benchmark_return": 0.0,
-                        "excess_return": fwd_ret,
-                        "max_drawdown": 0.0,
-                        "confirmed": 1 if fwd_ret > 0 else 0,
+                        "benchmark_return": bench_ret,
+                        "excess_return": excess,
+                        "max_drawdown": max_dd,
+                        "confirmed": 1 if excess > 0 else 0,
                     })
         else:
             # ── Simulated data fallback ──

@@ -43,7 +43,14 @@ def call_llm(
             "LLM_API_KEY not found. Set LLM_API_KEY in .env"
         )
 
-    from openai import OpenAI
+    try:
+        from openai import OpenAI
+    except ImportError:
+        raise RuntimeError(
+            "openai package not installed. "
+            "Install it with: uv add openai  "
+            "or: pip install openai"
+        )
 
     client = OpenAI(api_key=api_key, base_url=base_url)
     resp = client.chat.completions.create(

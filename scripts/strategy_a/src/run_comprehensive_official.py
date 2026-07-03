@@ -22,6 +22,14 @@ Usage:
 """
 from __future__ import annotations
 
+import warnings
+warnings.warn(
+    "scripts/strategy_a/src/run_comprehensive_official.py is deprecated. Use analysis_v2.ml.platform components instead.",
+    DeprecationWarning,
+    stacklevel=2,
+)
+
+
 import json
 import sys
 import time
@@ -57,7 +65,7 @@ _BASELINE_NAMES = {name for name, meta in ALL_STRATEGIES.items()
                                      "xa_qvix500_mom10_amt_corr", "llr_low_corr_amt",
                                      "val_pb_corr_only", "v34a_simple",
                                      "corr_c10_only", "corr_c10_vol60")
-                           for f in getattr(meta, "factors_needed", [analysis_meta.factors_needed]))}
+                           for f in getattr(meta, "factors_needed", [meta.factors_needed]))}
 
 STRATEGIES: dict[str, dict[str, float]] = {
     name: dict(meta.weights)

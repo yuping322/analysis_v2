@@ -807,12 +807,6 @@ class DataFetcher:
                     else df
                 )
             if not df.empty:
-                yield_cols = {"yield_1y", "yield_5y", "yield_10y", "yield_30y"}
-                missing = yield_cols - set(df.columns)
-                if missing:
-                    for col in ["yield_1y", "yield_5y", "yield_10y", "yield_30y"]:
-                        if col not in df.columns:
-                            df[col] = None
                 self._upsert_write("bond_yield", df)
                 return len(df)
         return 0

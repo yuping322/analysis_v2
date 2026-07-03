@@ -160,7 +160,7 @@ def get_latest_output_dir(domain: str = "market_analysis") -> Path:
     parent = STABLE_EVALUATION_DIR / domain
     if not parent.exists():
         return parent
-    dirs = sorted(parent.iterdir()) if parent.exists() else []
+    dirs = sorted(parent.iterdir(), key=lambda p: p.stat().st_mtime) if parent.exists() else []
     return dirs[-1] if dirs else parent
 
 

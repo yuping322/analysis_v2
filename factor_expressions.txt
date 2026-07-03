@@ -1,5 +1,5 @@
 close / close.shift(20) - 1
-ma_20 / ma_60 - 1
-volume / volume.ma(5) - 1
+sma(close, 20) / sma(close, 60) - 1
+sma(volume, 5) / sma(volume, 20) - 1
 (high - low) / close
 close / open

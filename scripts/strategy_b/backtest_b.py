@@ -9,6 +9,15 @@ Strategy B — 独立回测脚本
   uv run python scripts/strategy_a/strategy_b/backtest_b.py --strategy S3_XaRisk --rebalance 10d
   uv run python scripts/strategy_a/strategy_b/backtest_b.py --all --json
 """
+
+import warnings
+warnings.warn(
+    "scripts/strategy_b/backtest_b.py is deprecated. "
+    "Use analysis_v2.ml.platform.components.backtest.long_only.LongOnlyBacktest instead.",
+    DeprecationWarning,
+    stacklevel=2,
+)
+
 from __future__ import annotations
 
 import json

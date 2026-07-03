@@ -412,3 +412,160 @@ class LimitDown20dCountFactor(FactorBase):
         return _trim_result(result, count)
 
 
+
+# ── Block Trade Composite 大宗交易复合因子 ────────────────────
+
+
+@FactorRegistry.register("block_volume_ratio", aliases=["BLOCK_VOLUME_RATIO"])
+class BlockVolumeRatioFactor(FactorBase):
+    """大宗交易成交量占比: block_volume / total_volume.
+
+    匹配 evaluate_defense_alpha_theme.py:
+        vol_ratio = panels["block_volume"].fillna(0) / v.replace(0, np.nan)
+    """
+
+    name = "block_volume_ratio"
+    category = "defense_event"
+    description = "大宗交易 — 成交量占日成交量比"
+    min_history = 20
+
+    def compute(
+        self, symbol: str, end_date: str | None = None, **kwargs
+    ) -> pd.Series:
+        count = kwargs.get("count")
+        block_vol = _read_event_parquet(
+            "block_trade", symbol, end_date, count or 250,
+            columns=["symbol", "volume"], agg_col="volume", agg_func="sum",
+        )
+        if block_vol is None:
+            return pd.Series(dtype=float)
+        fetch_count = max((count or 250) + 60, 250)
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
+        if df.empty:
+            return pd.Series(dtype=float)
+        total_vol = df["volume"]
+        ratio = block_vol / total_vol.reindex(block_vol.index).replace(0, float("nan"))
+        return _trim_result(ratio, count)
+
+
+@FactorRegistry.register("block_signal", aliases=["BLOCK_SIGNAL"])
+class BlockSignalFactor(FactorBase):
+    """大宗交易综合信号: -premium_rate (仅在有交易的日期).
+
+    匹配 evaluate_defense_alpha_theme.py:
+        panels["block_signal"] = (-panels["block_premium_rate"].where(
+            panels["block_count"] > 0)).fillna(0)
+    注意: 仅在有大宗交易日期的才返回值，无交易的日期返回 NaN。
+    """
+
+    name = "block_signal"
+    category = "defense_event"
+    description = "大宗交易 — 综合信号（折价为正）"
+    min_history = 20
+
+    def compute(
+        self, symbol: str, end_date: str | None = None, **kwargs
+    ) -> pd.Series:
+        count = kwargs.get("count")
+        pr = _read_event_parquet(
+            "block_trade", symbol, end_date, count or 250,
+            columns=["symbol", "premium_rate"], agg_col="premium_rate", agg_func="mean",
+        )
+        if pr is None:
+            return pd.Series(dtype=float)
+        return _trim_result(-pr, count)
+
+
+# ── Dragon Tiger Composite 龙虎榜复合因子 ────────────────────
+
+
+@FactorRegistry.register("dt_buy_sell_ratio", aliases=["DT_BUY_SELL_RATIO"])
+class DtBuySellRatioFactor(FactorBase):
+    """龙虎榜买卖比: buy_amount / sell_amount.
+
+    匹配 evaluate_defense_alpha_theme.py:
+        panels["dt_buy_sell_ratio"] = safe_div(buy, sell.replace(0, np.nan))
+    """
+
+    name = "dt_buy_sell_ratio"
+    category = "defense_event"
+    description = "龙虎榜 — 买入额/卖出额比"
+    min_history = 20
+
+    def compute(
+        self, symbol: str, end_date: str | None = None, **kwargs
+    ) -> pd.Series:
+        count = kwargs.get("count")
+        buy = _read_event_parquet(
+            "dragon_tiger", symbol, end_date, count or 250,
+            columns=["symbol", "buy_amount"], agg_col="buy_amount", agg_func="sum",
+        )
+        sell = _read_event_parquet(
+            "dragon_tiger", symbol, end_date, count or 250,
+            columns=["symbol", "sell_amount"], agg_col="sell_amount", agg_func="sum",
+        )
+        if buy is None or sell is None:
+            return pd.Series(dtype=float)
+        combined = pd.concat({"buy": buy, "sell": sell}, axis=1)
+        ratio = combined["buy"] / combined["sell"].replace(0, float("nan"))
+        return _trim_result(ratio, count)
+
+
+@FactorRegistry.register("dt_strength", aliases=["DT_STRENGTH"])
+class DtStrengthFactor(FactorBase):
+    """龙虎榜综合强度: net_amount / buy_amount.
+
+    匹配 evaluate_defense_alpha_theme.py:
+        panels["dt_strength"] = safe_div(net, buy.replace(0, np.nan))
+    """
+
+    name = "dt_strength"
+    category = "defense_event"
+    description = "龙虎榜 — 净额/买入额比"
+    min_history = 20
+
+    def compute(
+        self, symbol: str, end_date: str | None = None, **kwargs
+    ) -> pd.Series:
+        count = kwargs.get("count")
+        net = _read_event_parquet(
+            "dragon_tiger", symbol, end_date, count or 250,
+            columns=["symbol", "net_amount"], agg_col="net_amount", agg_func="sum",
+        )
+        buy = _read_event_parquet(
+            "dragon_tiger", symbol, end_date, count or 250,
+            columns=["symbol", "buy_amount"], agg_col="buy_amount", agg_func="sum",
+        )
+        if net is None or buy is None:
+            return pd.Series(dtype=float)
+        combined = pd.concat({"net": net, "buy": buy}, axis=1)
+        ratio = combined["net"] / combined["buy"].replace(0, float("nan"))
+        return _trim_result(ratio, count)
+
+
+@FactorRegistry.register("dt_appearances_20d", aliases=["DT_APPEARANCES_20D"])
+class DtAppearances20dFactor(FactorBase):
+    """龙虎榜20日累计出现次数.
+
+    匹配 evaluate_defense_alpha_theme.py:
+        panels["dt_appearances_20d"] = panels["dt_appearances"].rolling(20, min_periods=5).sum()
+    """
+
+    name = "dt_appearances_20d"
+    category = "defense_event"
+    description = "龙虎榜 — 20日累计出现次数"
+    min_history = 40
+
+    def compute(
+        self, symbol: str, end_date: str | None = None, **kwargs
+    ) -> pd.Series:
+        count = kwargs.get("count")
+        appearances = _read_event_parquet(
+            "dragon_tiger", symbol, end_date, count or 250,
+        )
+        if appearances is None:
+            return pd.Series(dtype=float)
+        result = appearances.rolling(20, min_periods=5).sum()
+        return _trim_result(result, count)

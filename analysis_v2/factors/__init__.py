@@ -141,6 +141,8 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "defense_liquidity_ext": ".defense_liquidity_ext",
     # event factors — 大宗交易/龙虎榜/涨跌停
     "defense_event": ".defense_event",
+    # macro factors — 利率敏感 β / Shibor 敏感 β / 利差敏感 β
+    "defense_macro": ".defense_macro",
     # sector rotation + industry factors
     "defense_sector": ".defense_sector",
    # strategy_a — 防御底仓因子（含 defense_profitability, dim_quality, 等）

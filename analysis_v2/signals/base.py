@@ -5,12 +5,15 @@
 from __future__ import annotations
 
 import logging
-import threading
 from abc import ABC, abstractmethod
+from typing import TYPE_CHECKING, ClassVar
 
 import pandas as pd
 
-from ..data.abstract_data_source import AbstractDataSource
+from analysis_v2.core.registry import Registry
+
+if TYPE_CHECKING:
+    from analysis_v2.data.abstract_data_source import AbstractDataSource
 
 logger = logging.getLogger(__name__)
 
@@ -20,45 +23,44 @@ logger = logging.getLogger(__name__)
 # =====================================================================
 
 
-class SignalRegistry:
+class SignalRegistry(Registry):
     """全局信号注册表。
 
     所有继承 SignalBase 的类自动注册到此注册表。
     支持按名称、时间框架、标签等条件查询。
     """
 
-    _registry: dict[str, type[SignalBase]] = {}
-    _lock = threading.Lock()
+    _items: ClassVar[dict[str, type[SignalBase]]] = {}
 
     @classmethod
     def register(cls, signal_cls: type[SignalBase]) -> type[SignalBase]:
         name = getattr(signal_cls, "name", None)
         if name:
             with cls._lock:
-                cls._registry[name] = signal_cls
+                cls._items[name] = signal_cls
         return signal_cls
 
     @classmethod
     def get(cls, name: str) -> type[SignalBase]:
         with cls._lock:
-            if name not in cls._registry:
+            if name not in cls._items:
                 raise KeyError(
                     f"Signal '{name}' not registered. "
-                    f"Available: {', '.join(sorted(cls._registry.keys()))}"
+                    f"Available: {', '.join(sorted(cls._items.keys()))}"
                 )
-            return cls._registry[name]
+            return cls._items[name]
 
     @classmethod
     def list_all(cls) -> list[str]:
         with cls._lock:
-            return sorted(cls._registry.keys())
+            return sorted(cls._items.keys())
 
     @classmethod
     def list_by_type(cls, signal_type: str) -> list[str]:
         with cls._lock:
             return sorted(
                 n
-                for n, c in cls._registry.items()
+                for n, c in cls._items.items()
                 if getattr(c, "signal_type", "") == signal_type
             )
 
@@ -66,7 +68,7 @@ class SignalRegistry:
     def list_by_timeframe(cls, timeframe: str) -> list[str]:
         return sorted(
             n
-            for n, c in cls._registry.items()
+            for n, c in cls._items.items()
             if getattr(c, "timeframe", "daily") == timeframe
         )
 
@@ -74,7 +76,7 @@ class SignalRegistry:
     def list_by_tags(cls, *tags: str) -> list[str]:
         return sorted(
             n
-            for n, c in cls._registry.items()
+            for n, c in cls._items.items()
             if set(tags).issubset(set(getattr(c, "tags", [])))
         )
 
@@ -82,7 +84,7 @@ class SignalRegistry:
     def by_timeframe(cls, timeframe: str) -> list[type[SignalBase]]:
         return [
             c
-            for c in cls._registry.values()
+            for c in cls._items.values()
             if getattr(c, "timeframe", "daily") == timeframe
         ]
 

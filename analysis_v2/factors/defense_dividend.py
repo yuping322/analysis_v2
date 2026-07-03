@@ -185,13 +185,16 @@ class DividendScoreFactor(FactorBase):
         self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count") or 250
-        parts = []
-        for col in ["dv_ttm", "dv_ratio"]:
-            s = _load_val_series(symbol, col, end_date=end_date, count=count)
-            if s is not None and not s.empty:
-                parts.append(s)
-        if len(parts) < 1:
+        # 匹配 add_defense_quality: dividend_score = rank(dv_ttm) + rank(stability) 等权平均
+        dv_ttm = _load_val_series(symbol, "dv_ttm", end_date=end_date, count=count)
+        if dv_ttm is None or dv_ttm.empty:
             return pd.Series(dtype=float)
+        # 分红稳定性 = -CV(20)
+        dv_mean = dv_ttm.rolling(20, min_periods=3).mean()
+        dv_std = dv_ttm.rolling(20, min_periods=3).std()
+        stability = -_safe_div(dv_std, dv_mean)
+        # 股息率 + 稳定性 rank 平均
+        parts = [dv_ttm.rank(pct=True), stability.rank(pct=True)]
         combined = pd.concat(parts, axis=1).mean(axis=1)
         return _trim_result(combined, count)
 
@@ -215,13 +218,16 @@ class DividendQualityFactor(FactorBase):
         dv_ttm = _load_val_series(symbol, "dv_ttm", end_date=end_date, count=count)
         if dv_ttm is None or dv_ttm.empty:
             return pd.Series(dtype=float)
+        # 分红稳定性 = -CV(20)
         stability = -_safe_div(
             dv_ttm.rolling(20, min_periods=3).std(),
             dv_ttm.rolling(20, min_periods=3).mean(),
         )
+        # 股息增长率
         growth = dv_ttm.pct_change(fill_method=None)
+        # 匹配 add_dividend_factors: growth rank 取负号
         result = pd.concat(
-            [dv_ttm.rank(pct=True), stability.rank(pct=True), growth.rank(pct=True)],
+            [dv_ttm.rank(pct=True), stability.rank(pct=True), -growth.rank(pct=True)],
             axis=1,
         ).mean(axis=1)
         return _trim_result(result, count)

@@ -174,7 +174,7 @@ def add_defense_quality(panels: dict, c: pd.DataFrame, o: pd.DataFrame,
             axis=1, keys=val_cols
         )
         # group by date (level=0 in multiindex columns), average
-        panels["value_composite"] = val_ranked.groupby(axis=1, level=0).mean()
+        panels["value_composite"] = val_ranked.T.groupby(level=0).mean().T
 
     # ── 3. 分红因子（来自 valuation dv_ratio / dv_ttm）──
     if dv_ttm is not None and not dv_ttm.empty:
@@ -197,7 +197,7 @@ def add_defense_quality(panels: dict, c: pd.DataFrame, o: pd.DataFrame,
             [panels[k].rank(axis=1, pct=True) for k in div_cols],
             axis=1, keys=div_cols
         )
-        panels["dividend_score"] = div_ranked.groupby(axis=1, level=0).mean()
+        panels["dividend_score"] = div_ranked.T.groupby(level=0).mean().T
 
     # ── 4. 综合防御得分 ──
     def_cols = [k for k in panels.keys() if k.startswith(f"{_N}_") or
@@ -956,7 +956,7 @@ def add_macro_factors(panels, cache_dir, start_date, end_date, rets):
             [panels[k].rank(axis=1, pct=True) for k in rate_beta_keys],
             axis=1, keys=rate_beta_keys
         )
-        panels["macro_defensive_composite"] = def_ranked.groupby(axis=1, level=0).mean()
+        panels["macro_defensive_composite"] = def_ranked.T.groupby(level=0).mean().T
 
     n_added = len([k for k in panels if k.startswith("macro_")])
     logger.info(f"[Macro] Added {n_added} macro sensitivity panels")
@@ -1049,7 +1049,7 @@ def add_growth_composite(panels: dict) -> dict:
         [panels[k].rank(axis=1, pct=True) for k in yoy_cols],
         axis=1, keys=yoy_cols
     )
-    panels["growth_composite"] = yoy_ranked.groupby(axis=1, level=0).mean()
+    panels["growth_composite"] = yoy_ranked.T.groupby(level=0).mean().T
 
     # z-score version
     gc = panels["growth_composite"]
