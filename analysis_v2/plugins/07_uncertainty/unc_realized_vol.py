@@ -59,5 +59,5 @@ def produce(panel, window: int = 20, annualize: int = 252):
             except Exception:  # noqa: BLE001
                 hil_amp[col] = rets[col].rolling(window).std()
 
-    out = ((rv + bv + rk) / 3.0 + hil_amp).fillna(method="ffill") * np.sqrt(annualize)
+    out = ((rv + bv + rk) / 3.0 + hil_amp).ffill() * np.sqrt(annualize)
     return -cs_rank(out)

@@ -1,4 +1,12 @@
-"""批量计算函数 - 多symbol DataFrame批量计算指标
+"""
+
+import warnings
+warnings.warn(
+    "batch_compute.py is deprecated. Use factor_batch/pipeline.py instead.",
+    DeprecationWarning, stacklevel=2,
+)
+
+批量计算函数 - 多symbol DataFrame批量计算指标
 
 设计原则:
 1. 输入 DataFrame: [date, symbol, open, high, low, close, volume, ...]

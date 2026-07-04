@@ -178,7 +178,7 @@ def _l2_regularized_weights(
 
     # Turnover penalty: penalize deviation from previous weights
     if turnover_lambda > 0 and prev_weights is not None:
-        prev = prev_weights.reindex(index=weight_df.index).fillna(method="ffill").values
+        prev = prev_weights.reindex(index=weight_df.index).ffill().values
         arr = arr - turnover_lambda * (arr - prev)
 
     # Softmax

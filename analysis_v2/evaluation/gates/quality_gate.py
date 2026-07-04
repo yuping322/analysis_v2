@@ -71,8 +71,10 @@ class QualityGateWrapper(Gate):
             return result
 
         except Exception as e:
+            import logging
+            logging.getLogger(__name__).warning("QualityGateWrapper.evaluate(%s) failed: %s", ctx.factor_name, e)
             from analysis_v2.evaluation.unified_types import GateResult as GR
-            return GR(
+            result = GR(
                 gate_name=self.name,
                 passed=False,
                 score=0.0,

@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>StockDB 多周期股票数据视图</title>
+  <style>
+    :root {
+      --bg: #f6f8fb; --panel: #fff; --line: #d9e1ec; --text: #1f2937;
+      --muted: #64748b; --brand: #1769aa; --danger: #b42318; --ok: #067647;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font-family: "Microsoft YaHei", sans-serif; }
+    .app { width: min(1480px, calc(100vw - 32px)); margin: 24px auto; }
+    .title { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; }
+    .toolbar { display: grid; grid-template-columns: repeat(5, 170px) 1fr; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
+    label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; font-weight: 600; }
+    input, select { height: 38px; border: 1px solid var(--line); border-radius: 10px; padding: 0 11px; }
+    button { height: 38px; border: 0; border-radius: 10px; padding: 0 16px; background: var(--brand); color: #fff; font-weight: 700; cursor: pointer; }
+    .message { margin: 12px 0; min-height: 20px; color: var(--muted); font-size: 13px; }
+    .message.error { color: var(--danger); }
+    .message.ok { color: var(--ok); }
+    .sheet { margin-top: 12px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--panel); }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 6px 8px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); text-align: left; }
+    th { background: #e9f1fb; position: sticky; top: 0; }
+    tr:nth-child(even) td { background: #f2f7fd; }
+    @media (max-width: 920px) { .toolbar { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <div class="title"><h1>StockDB 多周期数据视图</h1><div id="status">127.0.0.1:7899</div></div>
+    <section class="toolbar">
+      <label>代码<input id="code" placeholder="600633" value="600633" /></label>
+      <label>开始<input id="start" placeholder="YYYYMMDD" value="20260620" /></label>
+      <label>结束<input id="end" placeholder="YYYYMMDD" value="20260626" /></label>
+      <label>周期
+        <select id="freq">
+          <option value="1d">日K</option>
+          <option value="1m">1分钟</option>
+          <option value="5m">5分钟</option>
+          <option value="15m">15分钟</option>
+          <option value="30m">30分钟</option>
+          <option value="60m">60分钟</option>
+          <option value="1w">周K</option>
+          <option value="1M">月K</option>
+        </select>
+      </label>
+      <label>复权
+        <select id="fq"><option value="qfq">前复权</option><option value="hfq">后复权</option><option value="none">不复权</option></select>
+      </label>
+      <div style="display:flex;align-items:end;gap:10px;">
+        <button id="read">读取数据</button>
+        <button id="csv" style="background:#344054;">导出 CSV</button>
+      </div>
+    </section>
+    <div id="msg" class="message"></div>
+    <section class="sheet">
+      <div id="tableWrap" style="overflow-x:auto;"><div style="padding:40px;text-align:center;color:var(--muted);">请输入代码与日期后点击读取</div></div>
+    </section>
+  </main>
+
+  <script>
+    const API = "http://127.0.0.1:7899/";
+    const FIELDS = ["date","code","name","open","high","low","close","pre_close","volume","amount","turnover","pct_chg","amplitude","is_st","vol_ratio","total_share","float_share","total_mv","float_mv","pe_ttm","pb"];
+
+    function $(id){ return document.getElementById(id); }
+    function setMsg(t, c=""){ $("msg").textContent = t; $("msg").className = "message " + c; }
+
+    function buildK2(start, end, freq){
+      if (freq === "1m" || freq === "5m" || freq === "15m" || freq === "30m" || freq === "60m"){
+        if (start && start.length === 8) start += "000000";
+        if (end && end.length === 8) end += "235959";
+      }
+      if (start && end) return "fwd:" + start + "," + end;
+      if (start) return "key:" + start;
+      return "*";
+    }
+
+    function mergePeriod(data, freq){
+      if (freq === "1d" || freq === "1m") return data.sort((a,b)=>(a.date||0)-(b.date||0));
+      const sorted = data.sort((a,b)=>(a.date||0)-(b.date||0));
+      const groups = {};
+      sorted.forEach(item => {
+        const s = String(item.date);
+        let key;
+        if (freq === "1w"){
+          const dt = new Date(parseInt(s.slice(0,4)), parseInt(s.slice(4,6))-1, parseInt(s.slice(6,8)));
+          const iso = getISOWeek(dt);
+          key = iso[0] + "_W" + String(iso[1]).padStart(2,"0");
+        } else if (freq === "1M"){
+          key = s.slice(0,4) + "_M" + s.slice(4,6);
+        } else {
+          if (s.length < 14) return;
+          const h = parseInt(s.slice(8,10)), m = parseInt(s.slice(10,12));
+          const total = h * 60 + m;
+          const interval = parseInt(freq);
+          const endMins = (Math.floor((total - 1) / interval) + 1) * interval;
+          key = s.slice(0,8) + "_" + endMins;
+        }
+        if (!groups[key]) groups[key] = [];
+        groups[key].push(item);
+      });
+      const merged = [];
+      Object.keys(groups).sort().forEach(k => {
+        const items = groups[k];
+        const first = items[0], last = items[items.length-1];
+        const high = Math.max(...items.map(x=>x.high||0));
+        const low = Math.min(...items.map(x=>x.low||1e9));
+        const volume = items.reduce((a,x)=>a+(x.volume||0),0);
+        const amount = items.reduce((a,x)=>a+(x.amount||0),0);
+        let date = last.date;
+        if (freq === "5m" || freq === "15m" || freq === "30m" || freq === "60m"){
+          const parts = k.split("_");
+          const d = parts[0];
+          let em = parseInt(parts[1]);
+          let eh = Math.floor(em/60), emin = em%60;
+          if (eh >= 24) { eh = 23; emin = 59; }
+          date = parseInt(d + String(eh).padStart(2,"0") + String(emin).padStart(2,"0") + "00");
+        }
+        const pre = merged.length ? merged[merged.length-1].close : (first.pre_close || first.open);
+        const item = { date, code: last.code, name: last.name||"", open: first.open, high, low, close: last.close, pre_close: pre, volume, amount };
+        if (pre) { item.pct_chg = +(((item.close - pre)/pre)*100).toFixed(3); item.amplitude = +(((high-low)/pre)*100).toFixed(3); }
+        merged.push(item);
+      });
+      return merged;
+    }
+
+    function getISOWeek(d){
+      const dt = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+      const day = dt.getUTCDay() || 7;
+      dt.setUTCDate(dt.getUTCDate() + 4 - day);
+      const ys = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
+      const w = Math.ceil((((dt - ys)/86400000)+1)/7);
+      return [dt.getUTCFullYear(), w];
+    }
+
+    async function loadData(){
+      const code = $("code").value.trim();
+      const start = $("start").value.trim().replace(/\D/g,"");
+      const end = $("end").value.trim().replace(/\D/g,"");
+      const freq = $("freq").value;
+      if (!/^\d{6}$/.test(code)) { setMsg("代码需为6位数字", "error"); return; }
+      setMsg("加载中...");
+      try {
+        const table = ["1m","5m","15m","30m","60m"].includes(freq) ? "分钟k" : "日k";
+        const k2 = buildK2(start, end, freq);
+        const url = `${API}?cmd=vals&t=${encodeURIComponent(table)}&k1=key:${code}&k2=${encodeURIComponent(k2)}`;
+        const r = await fetch(url);
+        const data = await r.json();
+        if (!Array.isArray(data)) { setMsg("返回格式异常", "error"); return; }
+        let rows = data.filter(x => x && typeof x === "object");
+        rows = mergePeriod(rows, freq).sort((a,b)=>(b.date||0)-(a.date||0));
+        window._rows = rows;
+        render(rows);
+        setMsg(`加载完成：${rows.length} 条`, "ok");
+      } catch (e) { setMsg(String(e), "error"); }
+    }
+
+    function render(rows){
+      if (!rows.length) { $("tableWrap").innerHTML = "<div style='padding:40px;text-align:center'>无数据</div>"; return; }
+      const cols = FIELDS.filter(c => rows.some(r => Object.prototype.hasOwnProperty.call(r, c)));
+      let html = "<table><thead><tr>" + cols.map(c => `<th>${c}</th>`).join("") + "</tr></thead><tbody>";
+      rows.forEach(r => {
+        html += "<tr>" + cols.map(c => `<td>${r[c] ?? ""}</td>`).join("") + "</tr>";
+      });
+      html += "</tbody></table>";
+      $("tableWrap").innerHTML = html;
+    }
+
+    function exportCsv(){
+      if (!window._rows || !window._rows.length) { setMsg("无数据可导出", "error"); return; }
+      const cols = FIELDS.filter(c => window._rows.some(r => Object.prototype.hasOwnProperty.call(r, c)));
+      let csv = "\uFEFF" + cols.join(",") + "\n";
+      window._rows.forEach(r => { csv += cols.map(c => String(r[c] ?? "").replace(/"/g,'""')).join(",") + "\n"; });
+      const blob = new Blob([csv], {type:"text/csv"});
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${$("code").value}_${$("freq").value}_${$("start").value}.csv`;
+      a.click();
+    }
+
+    $("read").onclick = loadData;
+    $("csv").onclick = exportCsv;
+    $("freq").onchange = loadData;
+    $("fq").onchange = loadData;
+  </script>
+</body>
+</html>

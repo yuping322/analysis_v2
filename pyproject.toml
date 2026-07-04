@@ -30,6 +30,12 @@ dependencies = [
     "exchange-calendars>=4.13.2",
     "lightgbm>=4.6.0",
     "pytest-cov>=7.1.0",
+    "quantgpt",
+    "qlib>=0.0.2.dev20",
+    "pyqlib>=0.9.7",
+    "pyqlib>=0.9.7 ; python_full_version < '3.13'",
+    "msgpack>=1.0.0",
+    "httpx>=0.27.0",
 ]
 
 [project.scripts]
@@ -172,6 +178,21 @@ ignore = [
 "examples/**/*" = ["T201"]
 "scripts/**/*" = ["T201"]
 
+# ── stockdb standalone package (different style from analysis_v2) ──
+"stockdb/__init__.py" = ["F401", "E402"]
+"stockdb/cli.py" = ["T201", "PLR0915"]
+"stockdb/_core.py" = ["PLC0415"]
+"stockdb/storage.py" = ["PLC0415", "TRY003", "EM101", "UP037"]
+"stockdb/server.py" = ["A002", "C901", "PLR0911", "FURB188"]
+"stockdb/client.py" = ["PLC0415", "TRY003", "EM101", "PLW2901", "FBT001", "FBT002", "C901", "PLR0912", "PLR0913", "EM102", "B905"]
+"stockdb/query.py" = ["FBT001", "FBT003", "PLR1714", "TRY003", "EM102", "TC003"]
+"stockdb/resample.py" = ["DTZ007", "TRY003", "EM102"]
+"stockdb/updater.py" = ["PLC0415", "DTZ005", "PLW2901", "TRY003", "TC003"]
+"stockdb/fq.py" = ["C901"]
+"stockdb/mcp/server.py" = ["INP001", "F401", "RUF100", "PLR0913"]
+"stockdb/tests/**/*" = ["S101", "F401", "ARG002", "E501", "PT018", "PLC0415", "RUF059", "FBT003"]
+"scripts/build_leveldb_macos.py" = ["S603", "S108"]
+
 [tool.mypy]
 python_version = "3.10"
 warn_return_any = true
@@ -196,10 +217,23 @@ module = "tests.*"
 ignore_errors = true
 
 [[tool.mypy.overrides]]
+module = "stockdb.*"
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+warn_return_any = false
+
+[[tool.mypy.overrides]]
+module = "stockdb.tests.*"
+ignore_errors = true
+
+[[tool.mypy.overrides]]
 module = "analysis_v2.*"
 disallow_untyped_defs = false
 disallow_incomplete_defs = false
 warn_return_any = false
+
+[tool.uv.sources]
+quantgpt = { path = "../QuantGPT", editable = true }
 
 [dependency-groups]
 dev = [

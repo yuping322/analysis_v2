@@ -73,6 +73,7 @@ class DataLoader:
                 df = pd.read_parquet(fp)
                 if "close" not in df.columns or df.empty:
                     continue
+                df["symbol"] = df["symbol"].str.upper()
                 close_series[date_str] = df.drop_duplicates(subset="symbol").set_index(
                     "symbol"
                 )["close"]
@@ -134,13 +135,22 @@ class DataLoader:
         pattern = str(self.market_dir / "date=*" / "data*.parquet")
         date_dirs = sorted(glob.glob(pattern))
 
+        def _norm_date(d: str) -> str:
+            """Normalize YYYYMMDD to YYYY-MM-DD for correct lexicographic comparison."""
+            d = d.strip()
+            if len(d) == 8 and d.isdigit():
+                return f"{d[:4]}-{d[4:6]}-{d[6:8]}"
+            return d
+        start_norm = _norm_date(start_date) if start_date else None
+        end_norm = _norm_date(end_date) if end_date else None
+
         # Read all columns per date in one pass
         per_date: dict[str, pd.DataFrame] = {}
         for fp in date_dirs:
             date_str = self._extract_hive_date(fp)
-            if start_date and date_str < start_date:
+            if start_norm and date_str < start_norm:
                 continue
-            if end_date and date_str > end_date:
+            if end_norm and date_str > end_norm:
                 continue
 
             try:
@@ -483,8 +493,8 @@ class DataLoader:
                 if fp not in self._schema_cache:
                     self._schema_cache[fp] = set(pq.read_schema(fp).names)
                 existing = self._schema_cache[fp]
-                cols = ["date", "symbol"] + [f for f in factor_names if f in existing]
-                if len(cols) <= 2:
+                cols = ["symbol"] + [f for f in factor_names if f in existing]
+                if len(cols) <= 1:
                     continue
                 df = pd.read_parquet(fp, columns=cols)
                 if df.empty:
@@ -549,10 +559,10 @@ class DataLoader:
                 if fp not in self._schema_cache:
                     self._schema_cache[fp] = set(pq.read_schema(fp).names)
                 existing = self._schema_cache[fp]
-                cols_to_read = ["date", "symbol"] + [
+                cols_to_read = ["symbol"] + [
                     f for f in factor_names if f in existing
                 ]
-                if len(cols_to_read) <= 2:
+                if len(cols_to_read) <= 1:
                     continue
                 df = pd.read_parquet(fp, columns=cols_to_read)
                 if df.empty:
@@ -654,6 +664,8 @@ class DataLoader:
                 continue
             # pd.DataFrame(clean) 自动对齐所有 symbol index
             panel = pd.DataFrame(clean).T
+            panel.columns = panel.columns.str.upper().str.strip()
+            panel = panel.loc[:, ~panel.columns.duplicated(keep="first")]
             panel = panel.dropna(how="all", axis=1)
             panel.index = pd.to_datetime(panel.index)
             panel.index.name = "date"

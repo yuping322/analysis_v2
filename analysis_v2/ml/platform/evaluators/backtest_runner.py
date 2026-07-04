@@ -1,4 +1,8 @@
-"""backtest_runner — 包装 backtesting.BacktestRunner。"""
+"""backtest_runner — 分档回测组件。
+
+使用 analysis_v2.backtesting.engine.single_factor_backtest (Layer 2 回测引擎)
+做 A+ 因子的多分位回测。区别于 LongOnlyBacktest (Top-K 等权)，两者互补。
+"""
 
 from __future__ import annotations
 

@@ -624,15 +624,34 @@ def _cmd_baseline(args: argparse.Namespace) -> int:
 # ══════════════════════════════════════════════════════════════════
 
 def _cmd_scan(args: argparse.Namespace) -> int:
-    """快速粗筛因子——不写账本，结果不具证据效力。"""
+    """快速粗筛因子——从缓存加载面板评估，不写账本，结果不具证据效力。"""
+    import logging
+    from pathlib import Path
+    from analysis_v2.core.config import CACHE_DIR as _CACHE_DIR
+    from analysis_v2.evaluation.cli.loader import DataLoader
     from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
     from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
 
-    spec = FactorSpec(
-        name=args.factor,
-        universe=args.pool,
-        expression=args.factor,
-    )
+    logger = logging.getLogger(__name__)
+    factor_name = args.factor
+
+    # Load factor panel from cache via DataLoader
+    factor_dir = Path(_CACHE_DIR) / "factors"
+    market_dir = Path(_CACHE_DIR) / "market_data" / "daily" / "stock_daily"
+    loader = DataLoader(factor_dir, market_dir)
+    panels = loader.load_factor_panels([factor_name])
+
+    if factor_name not in panels:
+        logger.warning(
+            "Factor '%s' not found in cache. Run 'analysis-v2 factor pool' first.", factor_name
+        )
+        print(f"[SCAN] Factor: {factor_name}")
+        print(f"[SCAN] Status: NOT_FOUND (not in cache)")
+        return 0
+
+    factor_panel = panels[factor_name]
+    spec = FactorSpec(name=factor_name, panel=factor_panel, universe=args.pool)
+
     config = UnifiedConfig()
     evaluator = UnifiedEvaluator(config=config)
     cert = evaluator.evaluate(spec)
@@ -641,10 +660,10 @@ def _cmd_scan(args: argparse.Namespace) -> int:
 
     if getattr(args, 'json', None):
         import json as _json
-        out = {"factor": args.factor, "cert": cert_status, "scan": True, "disclaimer": "scan only, no evidentiary weight"}
+        out = {"factor": factor_name, "cert": cert_status, "scan": True, "disclaimer": "scan only, no evidentiary weight"}
         print(_json.dumps(out, ensure_ascii=False))
     else:
-        print(f"[SCAN] Factor: {args.factor}")
+        print(f"[SCAN] Factor: {factor_name}")
         print(f"[SCAN] Status: {cert_status}")
         print("[SCAN] ⚠ 结果不具证据效力（scan mode，未写账本）")
     return 0

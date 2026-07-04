@@ -25,7 +25,7 @@ import time
 logger = logging.getLogger(__name__)
 
 
-def run(args: argparse.Namespace) -> None:
+def run(args: argparse.Namespace) -> int:
     """Main entry for `analysis-v2 market`."""
 
     start = args.start or "2026-05-01"

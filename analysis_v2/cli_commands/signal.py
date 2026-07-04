@@ -10,6 +10,16 @@ import pandas as pd
 
 from analysis_v2.core import cli_output
 from analysis_v2.core.cli_utils import _print_table
+def _normalize_date(s: str | None) -> str | None:
+    """Normalize date string from YYYYMMDD to YYYY-MM-DD."""
+    if s is None:
+        return None
+    s = s.strip()
+    if len(s) == 8 and s.isdigit():
+        return f"{s[:4]}-{s[4:6]}-{s[6:]}"
+    return s
+
+
 
 logger = logging.getLogger(__name__)
 
@@ -79,7 +89,7 @@ def _cmd_detect(args: argparse.Namespace) -> int:
     start = time.time()
     try:
         signal = signal_cls(data_source=None)
-        result = signal.detect(symbol=args.symbol, end_date=args.end)
+        result = signal.detect(symbol=args.symbol, end_date=_normalize_date(args.end))
         elapsed = time.time() - start
         logger.info("Signal detect took %.1fs", elapsed)
     except Exception as e:
@@ -136,6 +146,8 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         return 1
 
     print(f"Scanning {len(symbols)} symbol(s) with {len(names)} signal(s)...")
+    end_date = _normalize_date(args.end)
+
 
     import time
 
@@ -157,7 +169,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         for i, sym in enumerate(symbols):
             try:
                 sym_start = time.time()
-                result = detector.detect_all(sym, args.end)
+                result = detector.detect_all(sym, end_date)
                 sym_elapsed = time.time() - sym_start
                 print(
                     f"  [{i + 1}/{total_symbols}] {sym} scanned in {sym_elapsed:.1f}s",
@@ -176,7 +188,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
             print(f"\n[{i + 1}/{total_symbols}] Scanning signals for {sym} ...")
             try:
                 sym_start = time.time()
-                result = detector.detect_all(sym, args.end)
+                result = detector.detect_all(sym, end_date)
                 sym_elapsed = time.time() - sym_start
                 if result.empty:
                     print(f"  No signals detected ({sym_elapsed:.1f}s)")

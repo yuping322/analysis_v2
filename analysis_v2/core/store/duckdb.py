@@ -445,7 +445,7 @@ class DuckDBEngine:
                 if fallback:
                     logger.warning(
                         "_discover_files found 0 Hive partitions, "
-                        "falling back to rglob: %%d files in %%s",
+                        "falling back to rglob: %d files in %s",
                         len(fallback), table_path,
                     )
                     parts = fallback

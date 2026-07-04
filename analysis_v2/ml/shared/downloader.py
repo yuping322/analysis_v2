@@ -31,6 +31,7 @@ import pandas as pd
 from analysis_v2.core.config import CACHE_DIR, ALL_SYMBOLS_FILE
 from analysis_v2.ml.v2.data_download.download_oss import download_file
 from analysis_v2.ml.v3.data.local_market_store import LocalMarketStore
+from analysis_v2.core.schemas.daily import STOCK_DAILY
 from analysis_v2.core.store.normalize import normalize_for_storage
 
 logger = logging.getLogger(__name__)
@@ -598,7 +599,7 @@ def _sync_stock_daily(start_date: str, end_date: str) -> None:
 
         out_dir = market_data_dir / f"date={date_str}"
         out_dir.mkdir(parents=True, exist_ok=True)
-        normalize_for_storage(day_data[cols]).to_parquet(out_dir / "data.parquet", index=False)
+        normalize_for_storage(day_data[cols], schema=STOCK_DAILY.schema, preserve_extra=True).to_parquet(out_dir / "data.parquet", index=False)
         logger.info("  [%s] 写入 %d 行", date_str, len(day_data))
         written += 1
 

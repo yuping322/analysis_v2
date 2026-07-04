@@ -20,6 +20,7 @@ from concurrent.futures import wait as fut_wait
 from dataclasses import dataclass, field
 
 import numpy as np
+import psutil
 import pandas as pd
 
 from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR, TEMP_AUDIT_DIR
@@ -31,10 +32,40 @@ from ..core.store.normalize import normalize_for_storage
 from ..core.store.parquet import write_atomic_parquet
 from .data_normalize import (
     normalize_factors_cross_sectional,
-    normalize_output,
     resolve_trading_dates,
 )
 from .types import BatchConfig, BatchResult
+
+
+# ── P0-1: 内存准入护栏 ──
+_MEMORY_RESERVE_MB = 512  # 保留给系统的内存（MB）
+_MEMORY_MIN_AVAILABLE_MB = 1024  # 最低可用内存（MB），低于此不派发新组
+
+def _check_memory_available() -> tuple[bool, float, str]:
+    """检查可用内存，返回 (can_dispatch, available_mb, msg)"""
+    try:
+        mem = psutil.virtual_memory()
+        available_mb = mem.available / (1024 * 1024)
+        reserved_mb = _MEMORY_RESERVE_MB
+        effective_mb = available_mb - reserved_mb
+
+        if effective_mb < _MEMORY_MIN_AVAILABLE_MB:
+            return (False, available_mb,
+                    f"Available memory {available_mb:.0f}MB < MIN {_MEMORY_MIN_AVAILABLE_MB}MB "
+                    f"(after {reserved_mb}MB reserve), cannot dispatch new group")
+        return (True, available_mb,
+                f"Available memory {available_mb:.0f}MB, can dispatch")
+    except Exception as e:
+        logging.getLogger(__name__).warning("Memory check failed: %s", e)
+        return (True, float("inf"), f"Memory check unavailable ({e}), allowing dispatch")
+
+
+def _estimate_budget_mb(symbols: int, lookback: int, chunk_len: int, per_factor_cols: float = 12) -> float:
+    """估算每个文件组的内存预算（MB）。"""
+    rows = symbols * (lookback + chunk_len)
+    bytes_per_factor = rows * 8  # float64
+    return (bytes_per_factor * per_factor_cols) / (1024 * 1024)
+
 
 
 def _write_factor_result(
@@ -673,7 +704,21 @@ def _phase2_individual(
 
     # 快组并行
     if fast_items:
-        max_workers = min(len(fast_items), max(1, (config.workers or 4)))
+        # P0-1: 内存准入护栏 — 检查可用内存，超出阈值退化串行
+        if len(fast_items) > 1:
+            can_dispatch, avail_mb, mem_msg = _check_memory_available()
+            logger.info("Memory guard: %s", mem_msg)
+            if not can_dispatch:
+                logger.warning(
+                    "Memory pressure (%.0fMB available), reducing fast groups to serial (1 worker)",
+                    avail_mb,
+                )
+                # 降低并发度到 1（退化串行），通过现有的 ThreadPoolExecutor 机制
+                max_workers = 1
+            else:
+                max_workers = min(len(fast_items), max(1, (config.workers or 4)), 2)  # P0-2: 默认 ≤2
+        else:
+            max_workers = 1
         _file_group_timeout = 3600  # Bug A fixed, no longer needs 7200s band-aid
 
         ex = ThreadPoolExecutor(max_workers=max_workers)
@@ -739,10 +784,9 @@ def _phase2_multi_date(
     from ..factors import FactorRegistry
 
     chunk_size = max(config.chunk_days or 20, 1)
-    if backfill:
-        factor_batch_size = len(fg_factors)
-    else:
-        factor_batch_size = max(config.factor_batch_size or 10, 1)
+    # P0-3: backfill 模式下也按 batch 分批计算，不再整组一批
+    # 正常模式已验证分批路径，慢组对齐已验证路径
+    factor_batch_size = max(config.factor_batch_size or 10, 1)
 
     logger.info(
         "  [%s] computing %d factors over %d dates (%s – %s) in chunks of %d"

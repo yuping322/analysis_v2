@@ -126,14 +126,35 @@ def rolling_corr(
     return a.T.rolling(window).corr(b.T).T
 
 
-def rolling_std(p: pd.DataFrame, window: int = 60) -> pd.DataFrame:
-    """Rolling standard deviation per instrument (wide panel)."""
-    return p.T.rolling(window).std(ddof=0).T
+def rolling_std(p: pd.DataFrame, window: int = 60, ddof: int = 0) -> pd.DataFrame:
+    """Rolling standard deviation per instrument (wide panel).
+
+    Args:
+        p: Wide panel (date x symbol).
+        window: Rolling window size.
+        ddof: Delta degrees of freedom. ddof=0 for population, ddof=1 for sample.
+
+    Returns:
+        Rolling std panel, same shape as input.
+    """
+    return p.T.rolling(window).std(ddof=ddof).T
 
 
 def rolling_mean(p: pd.DataFrame, window: int = 60) -> pd.DataFrame:
     """Rolling mean per instrument (wide panel)."""
     return p.T.rolling(window).mean().T
+
+
+def rolling_ewm(p: pd.DataFrame, span: int = 12) -> pd.DataFrame:
+    """Exponential weighted moving average per instrument (wide panel).
+
+    Applies pandas ewm(span=span).mean() column-wise.
+    Matches the behavior needed by jq_factors.py for EMA computations.
+
+    Returns:
+        EWMA panel, same shape as input.
+    """
+    return p.ewm(span=span).mean()
 
 
 def to_multiindex(wide: pd.DataFrame, name: str = "") -> pd.DataFrame:
@@ -156,5 +177,6 @@ __all__ = [
     "rolling_corr",
     "rolling_std",
     "rolling_mean",
+    "rolling_ewm",
     "to_multiindex",
 ]

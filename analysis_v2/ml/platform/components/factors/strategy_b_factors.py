@@ -44,7 +44,7 @@ def _ind_neutralize(factor: pd.DataFrame, industry_df: pd.DataFrame) -> pd.DataF
             continue
 
         symbols = valid.index
-        ind_codes = [ind_map.get(s, "OTHER") for s in symbols]
+        ind_codes = [str(ind_map.get(s, "OTHER")) for s in symbols]
 
         unique_inds = sorted(set(ind_codes))
         if len(unique_inds) <= 1:

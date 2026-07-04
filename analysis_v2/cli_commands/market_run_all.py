@@ -18,7 +18,7 @@ import time
 logger = logging.getLogger(__name__)
 
 
-def run(args: argparse.Namespace) -> None:
+def run(args: argparse.Namespace) -> int:
     """Entry point for `analysis-v2 assess-run`."""
 
     start = args.start or "2026-06-01"
@@ -68,4 +68,4 @@ def run(args: argparse.Namespace) -> None:
         print(f"\n  输出: {output_dir}", flush=True)
 
     print(f"  耗时: {elapsed:.1f}s", flush=True)
-
+    return 0

@@ -25,6 +25,8 @@ from pathlib import Path
 
 import pandas as pd
 import tushare as ts
+from analysis_v2.core.schemas.daily import DAILY_BASIC, MONEY_FLOW
+from analysis_v2.core.schemas.quarterly import FINA_INDICATOR, ANALYST_FORECAST
 from analysis_v2.core.store.normalize import normalize_for_storage
 
 logging.basicConfig(
@@ -159,7 +161,7 @@ def download_daily_basic(start: str, end: str, max_workers: int = 8) -> pd.DataF
         return pd.DataFrame()
     result = pd.concat(all_dfs, ignore_index=True)
     out = CACHE_DIR / "daily_basic.parquet"
-    normalize_for_storage(result).to_parquet(out, index=False)
+    normalize_for_storage(result, schema=DAILY_BASIC.schema, preserve_extra=True).to_parquet(out, index=False)
     logger.info("日频基础指标已保存: %s (%d 行)", out, len(result))
     return result
 
@@ -190,7 +192,7 @@ def download_fina_indicator(start: str, end: str, max_workers: int = 4) -> pd.Da
         return pd.DataFrame()
     result = pd.concat(all_dfs, ignore_index=True)
     out = CACHE_DIR / "fina_indicator.parquet"
-    normalize_for_storage(result).to_parquet(out, index=False)
+    normalize_for_storage(result, schema=FINA_INDICATOR.schema, preserve_extra=True).to_parquet(out, index=False)
     logger.info("财务指标已保存: %s (%d 行)", out, len(result))
     return result
 
@@ -215,7 +217,7 @@ def download_moneyflow(start: str, end: str, max_workers: int = 8) -> pd.DataFra
         return pd.DataFrame()
     result = pd.concat(all_dfs, ignore_index=True)
     out = CACHE_DIR / "moneyflow.parquet"
-    normalize_for_storage(result).to_parquet(out, index=False)
+    normalize_for_storage(result, schema=MONEY_FLOW.schema, preserve_extra=True).to_parquet(out, index=False)
     logger.info("资金流向已保存: %s (%d 行)", out, len(result))
     return result
 
@@ -244,7 +246,7 @@ def download_forecast(start: str, end: str, max_workers: int = 4) -> pd.DataFram
         return pd.DataFrame()
     result = pd.concat(all_dfs, ignore_index=True)
     out = CACHE_DIR / "forecast.parquet"
-    normalize_for_storage(result).to_parquet(out, index=False)
+    normalize_for_storage(result, schema=ANALYST_FORECAST.schema, preserve_extra=True).to_parquet(out, index=False)
     logger.info("分析师盈利预测已保存: %s (%d 行)", out, len(result))
     return result
 

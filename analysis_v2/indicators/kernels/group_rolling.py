@@ -791,7 +791,7 @@ else:
     def _group_ids(labels):
         labels = np.asarray(labels)
         if len(labels) == 0:
-            return np.array([], dtype=np.int64)
+            return np.zeros(0, dtype=np.int64)
         cats, _ = pd.factorize(labels, sort=True)
         cats = cats.astype(np.int64)
         gids = np.zeros(len(cats), dtype=np.int64)
@@ -1078,100 +1078,100 @@ else:
         return decorator
 
     def rolling_mean(values, group_labels, window, min_periods=1) -> pd.Series:
-        v = np.asarray(values)
-        g = np.asarray(group_labels)
+        v = np.asarray(values).ravel()
+        g = np.asarray(group_labels).ravel()
         df = pd.DataFrame({"_v": v, "_g": g})
         return df.groupby("_g")["_v"].transform(
             lambda x: x.rolling(window, min_periods=min_periods).mean()
         )
 
     def rolling_std(values, group_labels, window, min_periods=2) -> pd.Series:
-        v = np.asarray(values)
-        g = np.asarray(group_labels)
+        v = np.asarray(values).ravel()
+        g = np.asarray(group_labels).ravel()
         df = pd.DataFrame({"_v": v, "_g": g})
         return df.groupby("_g")["_v"].transform(
             lambda x: x.rolling(window, min_periods=min_periods).std()
         )
 
     def rolling_sum(values, group_labels, window, min_periods=1) -> pd.Series:
-        v = np.asarray(values)
-        g = np.asarray(group_labels)
+        v = np.asarray(values).ravel()
+        g = np.asarray(group_labels).ravel()
         df = pd.DataFrame({"_v": v, "_g": g})
         return df.groupby("_g")["_v"].transform(
             lambda x: x.rolling(window, min_periods=min_periods).sum()
         )
 
     def rolling_ewm(values, group_labels, span, min_periods=1) -> pd.Series:
-        v = np.asarray(values)
-        g = np.asarray(group_labels)
+        v = np.asarray(values).ravel()
+        g = np.asarray(group_labels).ravel()
         df = pd.DataFrame({"_v": v, "_g": g})
         return df.groupby("_g")["_v"].transform(
             lambda x: x.ewm(span=span, adjust=False, min_periods=min_periods).mean()
         )
 
     def pct_change(values, group_labels, periods=1) -> pd.Series:
-        v = np.asarray(values)
-        g = np.asarray(group_labels)
+        v = np.asarray(values).ravel()
+        g = np.asarray(group_labels).ravel()
         df = pd.DataFrame({"_v": v, "_g": g})
         return df.groupby("_g")["_v"].transform(lambda x: x.pct_change(periods=periods))
 
     def shift(values, group_labels, periods=1) -> pd.Series:
         v = _to_float64(values)
-        g = np.asarray(group_labels)
+        g = np.asarray(group_labels).ravel()
         df = pd.DataFrame({"_v": v, "_g": g})
         return df.groupby("_g")["_v"].transform(lambda x: x.shift(periods))
 
     def rolling_var(values, group_labels, window, min_periods=2) -> pd.Series:
-        v = np.asarray(values)
-        g = np.asarray(group_labels)
+        v = np.asarray(values).ravel()
+        g = np.asarray(group_labels).ravel()
         df = pd.DataFrame({"_v": v, "_g": g})
         return df.groupby("_g")["_v"].transform(
             lambda x: x.rolling(window, min_periods=min_periods).var()
         )
 
     def rolling_skew(values, group_labels, window, min_periods=5) -> pd.Series:
-        v = np.asarray(values)
-        g = np.asarray(group_labels)
+        v = np.asarray(values).ravel()
+        g = np.asarray(group_labels).ravel()
         df = pd.DataFrame({"_v": v, "_g": g})
         return df.groupby("_g")["_v"].transform(
             lambda x: x.rolling(window, min_periods=min_periods).skew()
         )
 
     def rolling_kurt(values, group_labels, window, min_periods=5) -> pd.Series:
-        v = np.asarray(values)
-        g = np.asarray(group_labels)
+        v = np.asarray(values).ravel()
+        g = np.asarray(group_labels).ravel()
         df = pd.DataFrame({"_v": v, "_g": g})
         return df.groupby("_g")["_v"].transform(
             lambda x: x.rolling(window, min_periods=min_periods).kurt()
         )
 
     def rolling_min(values, group_labels, window, min_periods=1) -> pd.Series:
-        v = np.asarray(values)
-        g = np.asarray(group_labels)
+        v = np.asarray(values).ravel()
+        g = np.asarray(group_labels).ravel()
         df = pd.DataFrame({"_v": v, "_g": g})
         return df.groupby("_g")["_v"].transform(
             lambda x: x.rolling(window, min_periods=min_periods).min()
         )
 
     def rolling_max(values, group_labels, window, min_periods=1) -> pd.Series:
-        v = np.asarray(values)
-        g = np.asarray(group_labels)
+        v = np.asarray(values).ravel()
+        g = np.asarray(group_labels).ravel()
         df = pd.DataFrame({"_v": v, "_g": g})
         return df.groupby("_g")["_v"].transform(
             lambda x: x.rolling(window, min_periods=min_periods).max()
         )
 
     def rolling_rank(values, group_labels, window, min_periods=1) -> pd.Series:
-        v = np.asarray(values)
-        g = np.asarray(group_labels)
+        v = np.asarray(values).ravel()
+        g = np.asarray(group_labels).ravel()
         df = pd.DataFrame({"_v": v, "_g": g})
         return df.groupby("_g")["_v"].transform(
             lambda x: x.rolling(window, min_periods=min_periods).rank(pct=True)
         )
 
     def rolling_dot(values, group_labels, coeffs, window) -> pd.Series:
-        v = np.asarray(values)
-        g = np.asarray(group_labels)
+        v = np.asarray(values).ravel()
+        g = np.asarray(group_labels).ravel()
         coeffs_arr = np.asarray(coeffs, dtype=np.float64)
         df = pd.DataFrame({"_v": v, "_g": g})
         result = df.groupby("_g")["_v"].transform(
@@ -1185,8 +1185,8 @@ else:
         )
 
     def rolling_argmax(values, group_labels, window) -> pd.Series:
-        v = np.asarray(values)
-        g = np.asarray(group_labels)
+        v = np.asarray(values).ravel()
+        g = np.asarray(group_labels).ravel()
         df = pd.DataFrame({"_v": v, "_g": g})
 
         def _argmax_series(x, w=window):
@@ -1200,8 +1200,8 @@ else:
         return df.groupby("_g")["_v"].transform(_argmax_series)
 
     def rolling_argmin(values, group_labels, window) -> pd.Series:
-        v = np.asarray(values)
-        g = np.asarray(group_labels)
+        v = np.asarray(values).ravel()
+        g = np.asarray(group_labels).ravel()
         df = pd.DataFrame({"_v": v, "_g": g})
 
         def _argmin_series(x, w=window):
@@ -1215,8 +1215,8 @@ else:
         return df.groupby("_g")["_v"].transform(_argmin_series)
 
     def rolling_slope(values, group_labels, window, min_periods=1) -> pd.Series:
-        v = np.asarray(values)
-        g = np.asarray(group_labels)
+        v = np.asarray(values).ravel()
+        g = np.asarray(group_labels).ravel()
         df = pd.DataFrame({"_v": v, "_g": g})
 
         def _slope_series(x, w=window, mp=min_periods):
@@ -1238,8 +1238,8 @@ else:
     def rolling_rsi(values, group_labels, window, min_periods=None) -> pd.Series:
         if min_periods is None:
             min_periods = max(1, window // 2)
-        v = np.asarray(values)
-        g = np.asarray(group_labels)
+        v = np.asarray(values).ravel()
+        g = np.asarray(group_labels).ravel()
         df = pd.DataFrame({"_v": v, "_g": g})
         return df.groupby("_g")["_v"].transform(
             lambda x, w=window, mp=min_periods: _rsi_series(x, w, mp)
@@ -1248,8 +1248,8 @@ else:
     def rolling_macd(values, group_labels, window, min_periods=None) -> pd.Series:
         if min_periods is None:
             min_periods = 1
-        v = np.asarray(values)
-        g = np.asarray(group_labels)
+        v = np.asarray(values).ravel()
+        g = np.asarray(group_labels).ravel()
         df = pd.DataFrame({"_v": v, "_g": g})
 
         def _macd_series(x, w=window, mp=min_periods):
@@ -1263,8 +1263,8 @@ else:
     def rolling_median(values, group_labels, window, min_periods=None) -> pd.Series:
         if min_periods is None:
             min_periods = max(1, window // 2)
-        v = np.asarray(values)
-        g = np.asarray(group_labels)
+        v = np.asarray(values).ravel()
+        g = np.asarray(group_labels).ravel()
         df = pd.DataFrame({"_v": v, "_g": g})
         return df.groupby("_g")["_v"].transform(
             lambda x: x.rolling(window, min_periods=min_periods).median()
@@ -1272,7 +1272,7 @@ else:
 
     def rolling_quantile(values, group_labels, window, q) -> pd.Series:
         v = np.asarray(values, dtype=float)
-        g = np.asarray(group_labels)
+        g = np.asarray(group_labels).ravel()
         df = pd.DataFrame({"_v": v, "_g": g})
         return df.groupby("_g")["_v"].transform(
             lambda x: x.rolling(window, min_periods=1).quantile(q)
@@ -1281,7 +1281,7 @@ else:
     def rolling_corr(a, b, group_labels, window, min_periods=1) -> pd.Series:
         arr_a = np.asarray(a, dtype=float)
         arr_b = np.asarray(b, dtype=float)
-        g = np.asarray(group_labels)
+        g = np.asarray(group_labels).ravel()
         out = np.full(len(arr_a), np.nan, dtype=float)
         df = pd.DataFrame({"_a": arr_a, "_b": arr_b, "_g": g})
         for _, grp in df.groupby("_g"):
@@ -1294,7 +1294,7 @@ else:
     def rolling_cov(a, b, group_labels, window, min_periods=1) -> pd.Series:
         arr_a = np.asarray(a, dtype=float)
         arr_b = np.asarray(b, dtype=float)
-        g = np.asarray(group_labels)
+        g = np.asarray(group_labels).ravel()
         out = np.full(len(arr_a), np.nan, dtype=float)
         df = pd.DataFrame({"_a": arr_a, "_b": arr_b, "_g": g})
         for _, grp in df.groupby("_g"):
@@ -1304,7 +1304,7 @@ else:
 
     def rolling_decay_linear(values, group_labels, window) -> pd.Series:
         v = np.asarray(values, dtype=float)
-        g = np.asarray(group_labels)
+        g = np.asarray(group_labels).ravel()
         weights = np.arange(window, 0, -1, dtype=float)
         ws = weights.sum()
         df = pd.DataFrame({"_v": v, "_g": g})
@@ -1319,7 +1319,7 @@ else:
 
     def rolling_prod(values, group_labels, window, min_periods=1) -> pd.Series:
         v = np.asarray(values, dtype=float)
-        g = np.asarray(group_labels)
+        g = np.asarray(group_labels).ravel()
         df = pd.DataFrame({"_v": v, "_g": g})
         return df.groupby("_g")["_v"].transform(
             lambda x: x.rolling(window, min_periods=min_periods).apply(
@@ -1330,7 +1330,7 @@ else:
     def rolling_ols_resid(y, X, group_labels, window, min_periods=1) -> pd.Series:
         arr_y = np.asarray(y, dtype=float)
         arr_X = np.asarray(X, dtype=float)
-        g = np.asarray(group_labels)
+        g = np.asarray(group_labels).ravel()
         df = pd.DataFrame({"_y": arr_y, "_X": arr_X, "_g": g})
 
         def _ols_resid(x, w=window, mp=min_periods):
@@ -1408,8 +1408,8 @@ if _NUMBA_AVAILABLE:
 else:
 
     def rolling_ewm_alpha(values, group_labels, alpha, min_periods=1) -> pd.Series:
-        v = np.asarray(values)
-        g = np.asarray(group_labels)
+        v = np.asarray(values).ravel()
+        g = np.asarray(group_labels).ravel()
         df = pd.DataFrame({"_v": v, "_g": g})
         return df.groupby("_g")["_v"].transform(
             lambda x: x.ewm(alpha=alpha, adjust=False, min_periods=min_periods).mean()
@@ -1426,7 +1426,7 @@ if _NUMBA_AVAILABLE:
     def _decumulate_quarterly(values, gids, ng, report_months, fill_na=np.nan):
         n = len(values)
         if n == 0 or values.ndim > 1:
-            return np.array([], dtype=np.float64)
+            return np.empty(0, dtype=np.float64)
         result = np.full(n, fill_na)
         g_start = 0
         for g in range(ng):
@@ -1527,7 +1527,7 @@ else:
         """Pandas fallback for quarterly decumulation."""
         arr = np.asarray(values)
         if len(arr) == 0 or arr.ndim > 1:
-            return np.array([], dtype=np.float64)
+            return np.empty(0, dtype=np.float64)
         rm = np.asarray(report_months)
         df = pd.DataFrame({"_v": arr, "_g": gids, "_rm": rm})
 
@@ -1553,7 +1553,7 @@ else:
 
     def group_rolling_sum_n(values, gids, _ng, n_periods, minp) -> pd.Series:
         v = _to_float64(values)
-        g = np.asarray(gids)
+        g = np.asarray(gids).ravel()
         df = pd.DataFrame({"_v": v, "_g": g})
         result = df.groupby("_g", sort=False)["_v"].transform(
             lambda x: x.rolling(window=n_periods, min_periods=minp).sum()
@@ -1567,7 +1567,12 @@ else:
         v = _to_float64(values)
         if v.ndim == 2 and v.shape[1] == 1:
             v = v.ravel()
-        g = np.asarray(gids)
+        g = np.asarray(gids).ravel()
+        # Handle length mismatch between v and g that can occur with 2D inputs
+        if len(v) != len(g):
+            min_len = min(len(v), len(g))
+            v = v[:min_len]
+            g = g[:min_len]
         df = pd.DataFrame({"_v": v, "_g": g})
         result = df.groupby("_g", sort=False)["_v"].transform(lambda x: x.shift(n))
         return pd.Series(

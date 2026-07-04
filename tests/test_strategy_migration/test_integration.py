@@ -199,3 +199,186 @@ def test_compute_factors_from_raw_market_data(raw_market_panels):
         assert isinstance(panel, pd.DataFrame), f"Factor '{name}' is not a DataFrame"
         assert not panel.empty, f"Factor '{name}' is empty"
         assert panel.shape[1] > 0, f"Factor '{name}' has no columns"
+
+
+# ── Full Strategy Comparison (All 98) ──────────────────────────────
+# Uses synthetic data so no market data loading is required.
+
+def _make_synthetic_panels(
+    n_dates: int = 100,
+    n_stocks: int = 200,
+    seed: int = 42,
+) -> dict[str, pd.DataFrame]:
+    """Build synthetic market panels for JQ + strategy B factor computation."""
+    import numpy as _np
+
+    rng = _np.random.RandomState(seed)
+    dates = pd.date_range("2024-01-01", periods=n_dates, freq="B")
+    symbols = [f"S{i:04d}" for i in range(n_stocks)]
+
+    log_ret = rng.randn(n_dates, n_stocks) * 0.015
+    close = pd.DataFrame(
+        100.0 * _np.exp(_np.cumsum(log_ret, axis=0)),
+        index=dates, columns=symbols,
+    )
+    high = close * (1.0 + rng.uniform(0.005, 0.03, (n_dates, n_stocks)))
+    low = close * (1.0 - rng.uniform(0.005, 0.03, (n_dates, n_stocks)))
+    volume = pd.DataFrame(
+        rng.lognormal(14, 1.0, (n_dates, n_stocks)),
+        index=dates, columns=symbols,
+    ).astype(float)
+    amount = volume * close / 10.0
+    pb = pd.DataFrame(
+        rng.uniform(0.5, 5.0, (n_dates, n_stocks)),
+        index=dates, columns=symbols,
+    )
+    circ_mv = pd.DataFrame(
+        rng.uniform(1e8, 1e11, (n_dates, n_stocks)),
+        index=dates, columns=symbols,
+    )
+    turnover_rate_f = pd.DataFrame(
+        rng.uniform(0.0, 0.3, (n_dates, n_stocks)),
+        index=dates, columns=symbols,
+    )
+    large_net_inflow = pd.DataFrame(
+        rng.randn(n_dates, n_stocks) * 1e7,
+        index=dates, columns=symbols,
+    )
+    close_index = pd.Series(
+        5000.0 * _np.exp(_np.cumsum(rng.randn(n_dates) * 0.005)),
+        index=dates, name="index",
+    )
+    n_industries = 10
+    industry_labels = [f"industry_{i}" for i in range(n_industries)]
+    industry_arr = rng.choice(industry_labels, size=n_stocks)
+    industry_df = pd.DataFrame({
+        "symbol": [s.lower() for s in symbols],
+        "industry_code": [f"ind_{i}" for i in rng.randint(0, n_industries, size=n_stocks)],
+    })
+    pe = pd.DataFrame(
+        rng.uniform(5.0, 50.0, (n_dates, n_stocks)),
+        index=dates, columns=symbols,
+    )
+    return {
+        "close": close, "high": high, "low": low,
+        "volume": volume, "amount": amount,
+        "pb": pb, "circ_mv": circ_mv, "turnover_rate_f": turnover_rate_f,
+        "large_net_inflow": large_net_inflow,
+        "close_index": close_index, "industry_df": industry_df,
+        "pe": pe,
+        "pe_ttm": pe * 0.95,
+        "free_share_ratio": pd.DataFrame(
+            rng.uniform(0.2, 0.8, (n_dates, n_stocks)),
+            index=dates, columns=symbols,
+        ),
+        "dv_ratio": pd.DataFrame(
+            rng.uniform(0.0, 0.05, (n_dates, n_stocks)),
+            index=dates, columns=symbols,
+        ),
+        "dv_ttm": pd.DataFrame(
+            rng.uniform(0.0, 0.05, (n_dates, n_stocks)),
+            index=dates, columns=symbols,
+        ),
+        "eps_ttm": pd.DataFrame(
+            rng.uniform(0.1, 5.0, (n_dates, n_stocks)),
+            index=dates, columns=symbols,
+        ),
+    }
+
+
+def test_compare_all_jq_strategies():
+    """All JQ + existing strategies produce valid comparison on synthetic data."""
+    from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+        ALL_STRATEGIES,
+    )
+    from analysis_v2.ml.platform.components.strategy.comparison import (
+        compare_all,
+        results_to_dataframe,
+    )
+    from analysis_v2.ml.platform.components.factors.jq_factors import (
+        compute_jq_factor_panels,
+    )
+    from analysis_v2.ml.platform.data.data_adapter import (
+        compute_all_factors_b,
+    )
+
+    panels = _make_synthetic_panels()
+    jq_factors = compute_jq_factor_panels(panels)
+    sb_factors = compute_all_factors_b(panels)
+
+    factor_panels = dict(jq_factors)
+    factor_panels.update(sb_factors)
+
+    results = compare_all(
+        close=panels["close"],
+        factor_panels=factor_panels,
+        strategies=ALL_STRATEGIES,
+        periods=[("2024全年", "2024-01-01", "2024-12-31")],
+    )
+
+    n_strats = sum(1 for k in results if k != "_ic_meta")
+    assert n_strats >= 10, f"Expected >=10 strategies, got {n_strats}"
+
+    df = results_to_dataframe(results)
+    assert not df.empty
+    assert len(df) >= 10
+
+    from analysis_v2.ml.platform.components.strategy.jq_strategies import (
+        JQ_STRATEGIES,
+    )
+    strat_names = set(df["strategy"].unique())
+    n_jq = sum(1 for s in JQ_STRATEGIES if s in strat_names)
+    assert n_jq >= 5, f"Expected >=5 JQ strategies, got {n_jq}"
+
+
+def test_compare_all_existing_strategies_full():
+    """All existing (non-JQ) strategies produce valid backtest outputs.
+
+    Uses 4 periods x 3 rebalance frequencies = 12 combos per strategy.
+    """
+    from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+        BASELINE_STRATEGIES,
+        NEW_FACTOR_STRATEGIES,
+        BT_PERIODS,
+    )
+    from analysis_v2.ml.platform.components.strategy.comparison import (
+        compare_all,
+        results_to_dataframe,
+    )
+    from analysis_v2.ml.platform.components.factors.jq_factors import (
+        compute_jq_factor_panels,
+    )
+    from analysis_v2.ml.platform.data.data_adapter import (
+        compute_all_factors_b,
+    )
+
+    panels = _make_synthetic_panels(n_dates=80, n_stocks=100)
+    jq_factors = compute_jq_factor_panels(panels)
+    sb_factors = compute_all_factors_b(panels)
+    factor_panels = dict(jq_factors)
+    factor_panels.update(sb_factors)
+
+    existing = {}  # type: ignore[var-annotated]
+    existing.update(BASELINE_STRATEGIES)
+    existing.update(NEW_FACTOR_STRATEGIES)
+
+    results = compare_all(
+        close=panels["close"],
+        factor_panels=factor_panels,
+        strategies=existing,
+        periods=BT_PERIODS,
+        rebalances=["5d", "10d", "20d"],
+    )
+
+    df = results_to_dataframe(results)
+    assert not df.empty
+
+    rets = df["total_return"].dropna()
+    if len(rets) > 0:
+        assert rets.min() >= -0.5, f"total_return too low: {rets.min():.4f}"
+        assert rets.max() <= 2.0, f"total_return too high: {rets.max():.4f}"
+
+    sharps = df["sharpe_ratio"].dropna()
+    if len(sharps) > 0:
+        assert sharps.min() >= -3.0, f"sharpe too low: {sharps.min():.4f}"
+        assert sharps.max() <= 8.0, f"sharpe too high: {sharps.max():.4f}"

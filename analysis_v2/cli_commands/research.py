@@ -1848,8 +1848,11 @@ def _compute_ic_on_the_fly(
         "%Y-%m-%d"
     )
 
+    import pyarrow as pa
+    import pyarrow.compute as pc
+    import pyarrow.types as pat
     dataset_m = ds.dataset(str(market_dir), format="parquet", partitioning="hive")
-    table_m = dataset_m.to_table(
+    tbl = dataset_m.to_table(
         columns=["symbol", "date", "close"],
         filter=(
             (ds.field("date") >= start_full)
@@ -1857,6 +1860,12 @@ def _compute_ic_on_the_fly(
             & ds.field("symbol").isin(symbols)
         ),
     )
+    # Unify date column type (fix pyarrow crash: dictionary<values=string> vs string)
+    date_idx = tbl.schema.get_field_index("date")
+    if date_idx >= 0 and not pat.is_string(tbl.schema.field("date").type):
+        date_col = pc.cast(tbl.column("date"), pa.string())
+        tbl = tbl.set_column(date_idx, "date", date_col)
+    table_m = tbl
     price_df = table_m.to_pandas()
     if price_df.empty:
         return ic_data, ic_series, group_returns
@@ -1982,7 +1991,7 @@ def _cmd_report_tear_sheet(args: argparse.Namespace) -> int:
     # If not found in cache, compute on the fly
     if not found_in_cache:
         print(f"[Tear Sheet] Factor '{args.factor}' not found in cache, computing on-the-fly...")
-        ic_series, group_returns, ic_data = _compute_factor_metrics_on_the_fly(
+        ic_data, ic_series, group_returns = _compute_ic_on_the_fly(
             args.factor, args.start, args.end,
         )
     try:

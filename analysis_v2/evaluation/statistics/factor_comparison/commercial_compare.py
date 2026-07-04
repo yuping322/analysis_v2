@@ -1,3 +1,5 @@
+from __future__ import annotations
+from analysis_v2.core.store.normalize import normalize_for_storage
 """商业数据对比 & 多日期因子批算流水线
 
 模块职责：
@@ -7,7 +9,6 @@
 4. 跨日期回测验证
 """
 
-from __future__ import annotations
 
 import concurrent.futures
 import glob
@@ -768,7 +769,7 @@ def run_compute_and_compare(
         save_dir = Path(output_dir) / "factors" / date[:4]
         save_dir.mkdir(parents=True, exist_ok=True)
         save_path = save_dir / f"factors_{date}.parquet"
-        factors.to_parquet(str(save_path), index=False)
+        normalize_for_storage(factors, preserve_extra=True).to_parquet(str(save_path), index=False)
         print(f"  Factors saved: {save_path}")
 
     if compare:

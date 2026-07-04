@@ -210,7 +210,7 @@ def _generate_charts() -> list[str]:
     return saved
 
 
-def run(args: argparse.Namespace) -> None:
+def run(args: argparse.Namespace) -> int:
     """Main entry for `analysis-v2 market-assessment`."""
     global _OUT_DIR
 
@@ -333,6 +333,9 @@ def run(args: argparse.Namespace) -> None:
     print()
     print(f"  输出目录: {_OUT_DIR}")
     print()
+
+
+    return 0
 
 
 def register(subparsers) -> None:

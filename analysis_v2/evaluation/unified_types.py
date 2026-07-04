@@ -54,6 +54,12 @@ class FactorSpec:
             from quantgpt.data.provider import DataProvider
             dp = DataProvider()
             df = dp.load_price_data(self.universe, "2018-01-01", "2026-06-11")
+            if df is None:
+                raise ValueError(
+                    f"DataProvider.load_price_data() returned None for universe={self.universe}. "
+                    f"This usually means the data source is not available. "
+                    f"Use FactorCache or DataLoader to load data instead."
+                )
             df = dp.load_fundamental_data(df)
             # Resolve merge-suffix conflicts (moneyflow vs factor-cache overlap)
             for _col in ["margin_balance", "margin_buy_amount", "margin_repay_amount"]:

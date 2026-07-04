@@ -311,6 +311,8 @@ class UnifiedEvaluator:
                 d for d in stock_daily.iterdir()
                 if d.is_dir() and d.name.startswith("date=")
             )
+            # Limit to last 500 trading days (~2 years) for performance
+            date_dirs = date_dirs[-500:]
             close_series = {}
             for ddir in date_dirs:
                 date_str = ddir.name.replace("date=", "")
@@ -318,16 +320,14 @@ class UnifiedEvaluator:
                 if not parquet_file.exists():
                     continue
                 try:
-                    # Use pyarrow to pre-check schema and validate the file
-                    schema = pq.read_schema(parquet_file)
-                    if schema is None or schema.num_columns == 0:
-                        continue
-                    if "close" not in schema.names:
-                        continue
-                    if "symbol" not in schema.names:
+                    # Check columns from parquet schema (num_columns was removed in pyarrow 23+)
+                    schema = pq.read_schema(str(parquet_file))
+                    col_names = schema.names
+                    if "close" not in col_names or "symbol" not in col_names:
                         continue
                     # Only load the columns we need
                     df = pd.read_parquet(parquet_file, columns=["symbol", "close"])
+                    df["symbol"] = df["symbol"].str.upper()  # Normalize symbol case
                 except Exception:
                     continue
                 

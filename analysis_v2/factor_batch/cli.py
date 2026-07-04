@@ -141,7 +141,7 @@ def _expand_categories(categories: list[str] | None) -> list[str] | None:
     return [c.strip() for c in expanded if c.strip()]
 
 
-def _run_cli(args: argparse.Namespace) -> None:
+def _run_cli(args: argparse.Namespace) -> int:
     """CLI 入口。"""
     t_wall_start = time.time()
     cli_timings: dict[str, float] = {}
@@ -246,6 +246,7 @@ def _run_cli(args: argparse.Namespace) -> None:
     logger.info("  %s", "─" * 30)
     logger.info("  %-30s %6.1fs", "TOTAL", total_wall)
 
+    return 0
 
 def _resolve_symbols(args: argparse.Namespace, date: str) -> list[str]:
     """解析股票池。

@@ -1227,7 +1227,22 @@ class FactorRegistry:
         include_analyst: bool = False,
     ):
         """_build_shared_panel_ctx 的缓存版本。"""
-        cache_key = tuple(sorted(symbols))
+        # 构建完整的缓存键，包含所有影响面板内容的参数
+        # 否则多 chunk 回填时可能命中过期数据（疑似正确性 bug）
+        cache_key_parts = [
+            tuple(sorted(symbols)),
+            start_date or "",
+            end_date or "",
+            max_min_history,
+            count or "",
+            include_financial,
+            include_valuation,
+            include_broadcast,
+            include_events,
+            include_industry,
+            include_analyst,
+        ]
+        cache_key = tuple(cache_key_parts)
         with cls._panel_ctx_cache_lock:
             if cache_key in cls._panel_ctx_cache:
                 return cls._panel_ctx_cache[cache_key]
@@ -1553,6 +1568,12 @@ class FactorRegistry:
                 return {"results": results, "errors": errors}
             return results
         finally:
+            # P1-3: 每个 sub-batch 结束后清理 PanelContext 派生缓存
+            if _local_batch_ctx is not None:
+                try:
+                    _local_batch_ctx._ensure().clear_derived()
+                except Exception:
+                    pass
             _local_batch_ctx = None
             if _own_session:
                 try:

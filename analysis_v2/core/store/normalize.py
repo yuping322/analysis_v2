@@ -55,6 +55,7 @@ _FIELD_ALIASES: dict[str, str] = {
     # 量价别名
     "vol": "volume",
     "pct_chg": "change_pct",
+    "pct_change": "change_pct",
     "prev_close": "pre_close",
     "turnover": "turnover_rate",
     # 机构持仓
@@ -75,6 +76,7 @@ _FIELD_ALIASES: dict[str, str] = {
     # 复权类型
     "instrument": "adjust",
     # 股票信息
+    "code": "symbol",
     "st_code": "stock_code",
     "st_name": "stock_name",
 }
@@ -331,6 +333,13 @@ _CHINESE_TO_ENGLISH: dict[str, str] = {
     "龙虎榜买入额": "buy_amount",
     "龙虎榜净买额": "net_amount",
     "龙虎榜卖出额": "sell_amount",
+
+    "振幅": "amplitude",
+    "昨收": "pre_close",
+    "流通股本": "circulating_shares",
+    "总股本": "total_shares",
+    "今开": "open",
+    "净利润": "net_profit",
 }
 
 
@@ -666,7 +675,7 @@ def _cast_column(series: pd.Series, target_type: str) -> pd.Series:
         if target_type in ("date", "datetime", "timestamp"):
             return pd.to_datetime(series, errors="coerce").astype("datetime64[us]")
         if target_type == "string":
-            return series.where(series.notna(), pd.NA).astype(object)
+            return series.astype("str")
         if target_type in ("float64", "float32"):
             return pd.to_numeric(series, errors="coerce").astype(
                 "float64" if target_type == "float64" else "float32"

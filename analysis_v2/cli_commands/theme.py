@@ -26,6 +26,34 @@ INDEX_DAILY_GLOB = "data_cache/market_data/daily/index_daily/*/*.parquet"
 # ── 统一缓存模块（也写入 data_cache/theme/） ────────────────────────
 from analysis_v2.core.theme_cache import get_dict, set_dict, cached_or_compute
 
+# ── 基准收益率加载 ────────────────────────────────────────────────
+BENCHMARK_INDEX = "000300.SH"  # 沪深300
+
+
+def load_benchmark_returns(start=None, end=None, index_code="000300.SH"):
+    """从 index_daily parquet 加载基准指数日收益率。"""
+    import duckdb
+    import numpy as np
+    import pandas as pd
+    from analysis_v2.core.config import MARKET_DATA_DIR
+    
+    glob_path = str(MARKET_DATA_DIR / "daily" / "index_daily" / "*" / "*.parquet")
+    query = f"""SELECT index_code, date, close,
+        LAG(close) OVER (PARTITION BY index_code ORDER BY date) as prev_close
+        FROM read_parquet('{glob_path}') WHERE index_code = ?"""
+    params = [index_code]
+    if start:
+        query += " AND date >= CAST(? AS DATE)"; params.append(start)
+    if end:
+        query += " AND date <= CAST(? AS DATE)"; params.append(end)
+    df = duckdb.sql(query, params).fetchdf()
+    if df.empty:
+        return pd.Series(dtype=float)
+    df = df.sort_values("date")
+    df["ret"] = df["close"] / df["prev_close"].replace(0, np.nan) - 1
+    df = df.dropna(subset=["ret"])
+    return df.set_index("date")["ret"]
+
 # ── 缓存辅助函数 ──────────────────────────────────────────────────
 
 def _cache_path(name: str) -> Path:
@@ -440,6 +468,40 @@ def _stage_attribution(judgment_date: str = "2025-01-01", limit: int = 200,
     )
     print(f"  归因报告: {report_path}")
     print()
+
+    # ── 收益分解（Return Decomposition）───────────────────────────
+    try:
+        from analysis_v2.attribution.decomposition import ReturnDecomposer
+        
+        bench = bench_aligned if "bench_aligned" in dir() else load_benchmark_returns()
+        port_df = log.query_df(
+            "SELECT j.date, o.forward_return FROM judgments j "
+            "INNER JOIN outcomes o ON j.id = o.judgment_id "
+            "WHERE o.horizon_days = 60 ORDER BY j.date"
+        )
+        if not port_df.empty and not bench.empty:
+            port_ret = port_df.groupby("date")["forward_return"].mean().sort_index()
+            port_ret = port_ret * 0.01  # 转小数
+            bench_al = bench.reindex(port_ret.index).dropna()
+            port_al = port_ret.reindex(bench_al.index)
+            if len(port_al) >= 10:
+                dec = ReturnDecomposer().decompose(
+                    portfolio_returns=port_al, benchmark_returns=bench_al
+                )
+                total = dec.get("total_return", 0) or 0
+                print(f"  收益分解 (horizon=60d, 基准={BENCHMARK_INDEX}):")
+                print(f"    Total Return: {total:.4f}")
+                print(f"    Market Beta:  {dec.get('beta_return',0):.4f}  "
+                      f"({(dec.get('beta_return',0)/total*100 if total!=0 else 0):.1f}%)")
+                print(f"    Structure α:  {dec.get('structure_alpha',0):.4f}  "
+                      f"({(dec.get('structure_alpha',0)/total*100 if total!=0 else 0):.1f}%)")
+                print(f"    Residual:     {dec.get('residual',0):.4f}  "
+                      f"({(dec.get('residual',0)/total*100 if total!=0 else 0):.1f}%)")
+                print(f"    R²={dec.get('r_squared',0):.3f}  N={dec.get('n_dates',0)}")
+                print()
+    except Exception as e:
+        print(f"  （收益分解跳过: {e}）")
+        print()
 
     # Count total judgments in DB for CLI verification (not just newly inserted)
     total_judgments = int(log.query_df(

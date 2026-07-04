@@ -278,8 +278,52 @@ _register(StrategyMeta(
 
 
 # ============================================================================
-# Group-level helpers
 # ============================================================================
+# ============================================================================
+# P6 -- SECOND SALARY V1 (4 stable factors, 2% take-profit)
+# ============================================================================
+
+_P6_WEIGHTS = {
+    "prod_low_close_var":      0.30,
+    "prod_low_volume_var":     0.25,
+    "prod_low_turnover_20d":   0.25,
+    "prod_close_rank_std":     0.20,
+}
+
+_P6_FACTORS = list(_P6_WEIGHTS.keys())
+
+_P6_EXPRESSIONS = {
+    "prod_low_close_var":      "\u4f4e\u6536\u76d8\u4ef7\u65b9\u5dee: rank(-1 * Vari(close, 20))",
+    "prod_low_volume_var":     "\u4f4e\u6210\u4ea4\u91cf\u65b9\u5dee: rank(-1 * Vari(volume, 20))",
+    "prod_low_turnover_20d":   "\u4f4e\u6362\u624b\u7387_20d: rank(-1 * ts_mean(volume / adv20, 20))",
+    "prod_close_rank_std":     "\u6536\u76d8\u4ef7\u6392\u540dStd: -1 * rank(ts_std(rank(close), 15))",
+}
+
+_P6_DESC = (
+    "SECOND SALARY V1: months when you expect positive returns. "
+    "4 stable factors on CSI1000, top-30 equal-weight. "
+    "No stop-loss \u2014 buy the dip like DCA. "
+    "2% take-profit \u2014 lock in gains automatically.\n"
+    "Source: second_salary_config.json, run_second_salary.py.\n\n"
+    "Expressions:\n" +
+    "\n".join(f"  {k}: {v}" for k, v in _P6_EXPRESSIONS.items()) +
+    "\n\nRisk Management: stop_loss=null, take_profit=0.02, dd_cash_start=-0.12, "
+    "dd_cash_peak=-0.20, max_cash=0.30, position_limit=30, max_single_weight=0.05. "
+    "Rebalance: every 20 trading days. Pool=csi1000."
+)
+
+_register(StrategyMeta(
+    name="P6_SecondSalaryV1",
+    display="\u7b2c\u4e8c\u5de5\u8d44V1 (4\u7a33\u5b9a\u56e0\u5b50+2%\u6b62\u76c8)",
+    group="production",
+    weights=_P6_WEIGHTS,
+    description=_P6_DESC,
+    factors_needed=_P6_FACTORS,
+    holding_periods=["20d"],
+))
+
+
+
 
 
 def get_production_strategies() -> Dict[str, StrategyMeta]:
@@ -293,7 +337,7 @@ def get_production_factor_expressions() -> Dict[str, str]:
     Returns mapping of internal factor name -> expression string.
     """
     all_exprs: Dict[str, str] = {}
-    for block in [_P1_EXPRESSIONS, _P3_EXPRESSIONS, _P4_EXPRESSIONS, _P5_EXPRESSIONS]:
+    for block in [_P1_EXPRESSIONS, _P3_EXPRESSIONS, _P4_EXPRESSIONS, _P5_EXPRESSIONS, _P6_EXPRESSIONS]:
         all_exprs.update(block)
     return dict(sorted(all_exprs.items()))
 

@@ -10,7 +10,8 @@ import pandas as pd
 
 from ..core.config import FACTOR_CACHE_DIR
 from ..data._error import API_EXCEPTIONS
-from .data_normalize import normalize_output
+from ..core.schemas.factor_schemas import FACTOR_BASE_SCHEMA
+from ..core.store.normalize import normalize_for_storage
 from .duckdb_parquet import get_shared_connection
 from .types import BatchResult
 

@@ -90,9 +90,10 @@ class ThemeLocalProvider:
                 self._themes = themes
                 self._baskets = baskets
                 self._symbol_to_themes = symbol_to_themes
+                self._add_concept_themes()
                 logger.info(
-                    "ThemeLocalProvider: %d themes (%d skipped empty) from parquet cache (%d unique symbols)",
-                    len(themes), skipped_empty, len(symbol_to_themes),
+                    "ThemeLocalProvider: %d themes (%d skipped empty) from parquet + concepts (%d unique symbols)",
+                    len(self._themes), skipped_empty, len(self._symbol_to_themes),
                 )
                 return
             except Exception as e:
@@ -135,6 +136,9 @@ class ThemeLocalProvider:
         self._baskets = baskets
         self._symbol_to_themes = symbol_to_themes
 
+        # 2.5 集成概念板块数据
+        self._add_concept_themes()
+
         # 3. 写入 parquet 缓存供下次加速
         if theme_file.exists():
             try:
@@ -161,6 +165,73 @@ class ThemeLocalProvider:
             "ThemeLocalProvider: loaded %d themes, %d unique symbols",
             len(themes), len(symbol_to_themes),
         )
+
+    def _add_concept_themes(self) -> None:
+        """集成拼音概念板块数据到主题注册表。
+
+        从 concept_loader 加载 30+ 概念板块成分股，
+        合并到 self._themes / self._baskets / self._symbol_to_themes。
+        已有主题会合并股票（优先采用概念版的更大集合）。
+        """
+        try:
+            from .concept_loader import load_concept_board_mapping
+            concepts = load_concept_board_mapping()
+        except ImportError:
+            logger.debug("concept_loader not available, skipping concept themes")
+            return
+        except Exception as e:
+            logger.warning("Failed to load concept board mapping: %s", e)
+            return
+
+        if not concepts:
+            return
+
+        added = 0
+        for concept_name, symbols in sorted(concepts.items()):
+            if not symbols:
+                continue
+
+            # 检查是否已存在同名主题
+            if concept_name in self._baskets:
+                # 合并: 只添加新的股票
+                existing_syms = set(self._baskets[concept_name])
+                new_syms = [s for s in symbols if s not in existing_syms]
+                if not new_syms:
+                    continue
+                self._baskets[concept_name].extend(new_syms)
+                for sym in new_syms:
+                    self._symbol_to_themes.setdefault(sym, []).append(concept_name)
+                # Update existing entry in themes list
+                for t in self._themes:
+                    if t["name"] == concept_name:
+                        t["symbols"] = self._baskets[concept_name]
+                        t["source"] = t.get("source", "json_file") + "+concept"
+                        break
+                logger.debug("Concept '%s': merged %d stocks (total: %d)",
+                            concept_name, len(new_syms), len(self._baskets[concept_name]))
+            else:
+                # 新增主题
+                entry = {
+                    "name": concept_name,
+                    "symbols": list(symbols),
+                    "description": f"概念板块: {concept_name}",
+                    "keywords": [],
+                    "source": "concept_loader",
+                }
+                self._themes.append(entry)
+                self._baskets[concept_name] = list(symbols)
+                for sym in symbols:
+                    self._symbol_to_themes.setdefault(sym, []).append(concept_name)
+                added += 1
+
+        if added > 0 or any(cn in self._baskets for cn in concepts):
+            logger.info(
+                "ThemeLocalProvider: added %d new concept themes, merged into %d existing, total now %d themes",
+                added,
+                sum(1 for cn in concepts if cn in self._baskets),
+                len(self._themes),
+            )
+
 
     def get_themes(self) -> list[dict]:
         """获取全部主题定义列表"""

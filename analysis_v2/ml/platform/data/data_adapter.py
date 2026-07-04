@@ -165,6 +165,8 @@ def load_raw_market_data(
         ind_df = _ensure_lower(ind_df)
         if "industry_code" not in ind_df.columns and "industry_l1" in ind_df.columns:
             ind_df = ind_df.rename(columns={"industry_l1": "industry_code"})
+        if "industry_code" in ind_df.columns:
+            ind_df["industry_code"] = ind_df["industry_code"].astype(str)
     else:
         ind_df = pd.DataFrame(columns=["symbol", "industry_code"])
 

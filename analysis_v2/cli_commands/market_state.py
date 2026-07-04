@@ -48,7 +48,7 @@ def _cmd_report(args: argparse.Namespace) -> int:
     # How long in current state
     runs = (states["state"] != states["state"].shift(1)).cumsum()
     current_run_id = runs.iloc[-1]
-    in_state_since = states[states["state"] == current_state.value]["date"].iloc[0]
+    in_state_since = states.loc[runs == runs.iloc[-1], "date"].iloc[0]
     days_in_state = (states["date"].iloc[-1] - in_state_since).days
 
     # State transitions
@@ -123,7 +123,8 @@ def _detect_sentiment_cycle(refresh: bool = False) -> pd.DataFrame | None:
         result = signal.detect()
         if result is not None and not result.empty:
             SENTIMENT_CACHE.parent.mkdir(parents=True, exist_ok=True)
-            result.to_parquet(SENTIMENT_CACHE)
+            from analysis_v2.core.store.normalize import normalize_for_storage
+            normalize_for_storage(result, preserve_extra=True).to_parquet(SENTIMENT_CACHE)
         return result
     except Exception as e:
         logger.debug("Sentiment cycle detection failed: %s", e)

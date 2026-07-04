@@ -1,3 +1,6 @@
+from __future__ import annotations
+
+import warnings
 """输入/输出数据归一化
 
 提供三个核心函数：
@@ -6,8 +9,6 @@
 - normalize_output() — 写入 parquet 前统一格式
 - resolve_trading_dates() — DuckDB 查实际交易日
 """
-
-from __future__ import annotations
 
 import logging
 from typing import Any
@@ -141,6 +142,10 @@ def _fix_turnover_rate(df: pd.DataFrame) -> None:
 
 
 def normalize_output(df: pd.DataFrame) -> pd.DataFrame:
+    warnings.warn(
+        "normalize_output is deprecated. Use normalize_for_storage() from core.store.normalize instead.",
+        DeprecationWarning, stacklevel=2,
+    )
     """写入 parquet 前统一格式。精简版：跳过不必要的 copy 和类型转换。
 
     Parameters

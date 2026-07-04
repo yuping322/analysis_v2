@@ -11,7 +11,7 @@ import warnings
 
 warnings.warn(
     "analysis_v2.ml.v2 is deprecated. Use analysis_v2.ml.platform instead.",
-    DeprecationWarning,
+    DeprecationWarning,  # 截止 2026-08 迭代删除
     stacklevel=2,
 )
 

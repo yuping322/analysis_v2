@@ -443,6 +443,39 @@ quality = eval.quality(factor)                          # → {coverage, nan_rat
 
 ## 变更历史
 
+- 2026-07-04 **生产策略评估完成** — 26 个 prod_* 因子 IC + 6 策略回测对比
+
+  **策略绩效 (2018-01 ~ 2025-12, 20d 调仓, 等权持仓)**:
+  | 排名 | 策略 | 年化收益 | 夏普比 | 最大回撤 |
+  |:---:|:---|---:|---:|---:|
+  | 1 | P6 第二工资V1 (4稳定因子) | **+28.21%** | **1.302** | -38.57% |
+  | 2 | P1 集中V1 (6短波等权) | +19.44% | 0.847 | -45.79% |
+  | 3 | P2 集中V2 (6短波风控) | +19.44% | 0.847 | -45.79% |
+  | 4 | P4 最佳V5 (24因子混合权重) | +17.08% | 0.811 | -44.01% |
+  | 5 | P3 集中V3 (6短波+2非短波) | +12.22% | 0.542 | -42.70% |
+  | 6 | P5 精简V1 (10去冗余等权) | +9.90% | 0.454 | -51.57% |
+  | — | 市场基准(等权) | +7.54% | 0.318 | -41.17% |
+
+  **Top-5 因子 IC5d**: prod_amt_std(+0.111), prod_indneut_ret_amt_std(+0.105),
+  prod_ret_amt_std(+0.105), prod_volume_amplitude(+0.099), prod_amp_vol_std(+0.089)
+
+  **IC 退化因子**: prod_vol_exchange_ratio(-0.057), prod_rel_volume_momentum(-0.044),
+  prod_close_rank_std(+0.002), prod_vwap_price_std(-0.001)
+
+  **修复**: production_strategies.py 重复 P6 注册已去重 (328-367行);
+  attribution/reporting.py 未闭合字符串 + theme.py 参数 help 错位已修
+
+  完整评估报告: data_cache/temp/research/production_eval_report.md
+  评估脚本: /tmp/eval_production2.py
+
+  简化假设说明:
+  - P2 风控(止损/回撤现金)未实现, P2=P1
+  - P6 止盈2%未实现
+  - indneutralize 在部分因子中近似执行
+  - 无交易成本 (实际需 0.1%-0.3%/边)
+  - 等权持仓, 日频 close 成交 (非 VWAP)
+
+
 - 2026-07-04 修复 api.py 三大 Bug:
   1. quick_eval() min_dates=15→10 + 自适应放松（短区间不报空）
   2. evaluate_factors() returns→close_panel + min_dates 参数（原 API 误导传参）

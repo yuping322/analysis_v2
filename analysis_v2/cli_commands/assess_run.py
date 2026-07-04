@@ -41,7 +41,7 @@ def register(subparsers) -> None:
     parser.set_defaults(handler=_run)
 
 
-def _run(args: argparse.Namespace) -> None:
+def _run(args: argparse.Namespace) -> int:
     from .market_run_all import run
 
-    run(args)
+    return run(args)

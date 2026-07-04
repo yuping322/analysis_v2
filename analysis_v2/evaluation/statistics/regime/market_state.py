@@ -31,6 +31,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from scipy import stats as scipy_stats
+from analysis_v2.core.store.normalize import normalize_for_storage
 
 log = logging.getLogger("market_state")
 
@@ -465,7 +466,7 @@ def run_full_validation(config: StateConfig | None = None) -> dict:
     log.info(f"    vol-split bench sharpe: {nb.get('vol_bench_sharpe', 0):.2f}")
 
     # Save frozen (immutable) OOS states
-    states_oos.to_parquet(OOS_RESULT_FILE, index=False)
+    normalize_for_storage(states_oos, preserve_extra=True).to_parquet(OOS_RESULT_FILE, index=False)
     log.info(f"  OOS states saved to {OOS_RESULT_FILE}")
 
     result = {
@@ -488,7 +489,7 @@ def run_full_validation(config: StateConfig | None = None) -> dict:
 
 
 def save_state_history(states: pd.DataFrame):
-    states.to_parquet(HISTORY_FILE, index=False)
+    normalize_for_storage(states, preserve_extra=True).to_parquet(HISTORY_FILE, index=False)
     log.info(f"  state history saved to {HISTORY_FILE}")
 
 

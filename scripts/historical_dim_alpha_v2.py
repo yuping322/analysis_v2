@@ -36,6 +36,10 @@ from scipy import stats
 from analysis_v2.core.config import FACTOR_CACHE_DIR, ML_DATA_DIR
 
 
+_parent = Path(__file__).resolve().parent
+if str(_parent) not in sys.path:
+    sys.path.insert(0, str(_parent))
+
 from assign_factors_to_dimensions import assign_dimensions, get_all_dims
 # ── 13 维度定义（与 Phase 3 一致）──
 DIMENSIONS = [
@@ -115,7 +119,7 @@ DIMENSION_KEYWORDS: dict[str, list[str]] = {
         "market_leverage", "bps", "historical_sigma",
         "gdp_yoy", "m1_yoy", "m1_m2", "social_financing",
         "inflation_regime", "fx_vol", "oil_vol", "gold_vol", "cycle_phase",
-        "val_pb_", "shibor_ts_",
+        "val_pb_", "shibor_ts_", "plrc_", "altman_z",
     ],
     "进攻Alpha(Alpha)": [
         "momentum", "roc_", "rsi", "macd", "bias", "trend", "chg",
@@ -123,7 +127,7 @@ DIMENSION_KEYWORDS: dict[str, list[str]] = {
         "sharp", "ir_", "ic_",
         "raw_daily_ret", "raw_performance",
         "gs_ret_", "return_max", "reverse_", "mom_",
-        "relative_strength", "cumulative_range",
+        "relative_strength", "cumulative_range", "price_1", "price_3", "reversal_", "rank_1m", "plrc_",
     ],
     "小盘SMB(SMB)": [
         "size", "market_cap", "ln_cap", "cube_of_size",
@@ -150,6 +154,9 @@ DIMENSION_KEYWORDS: dict[str, list[str]] = {
         "operating_profit", "accrual", "quality",
         "gross_margin", "retained_earnings", "financial_assets",
         "dim_quality",
+        "raw_financial_balance", "raw_financial_income",
+        "aqi", "depi", "eq_offser", "tata", "f_score", "m_score",
+        "adm_exp", "safexp", "grossprofit",
     ],
     "交易活跃(Activity)": [
         "volume", "turnover", "amount", "money", "trade_count",
@@ -157,7 +164,7 @@ DIMENSION_KEYWORDS: dict[str, list[str]] = {
         "raw_daily_amount", "raw_daily_volume", "raw_daily_turn",
         "raw_money_flow", "liquidity_amihud", "ln_volume",
         "turnover_mean", "xa_qvix", "amt_1m_3m",
-        "average_share_turnover_quarterly",
+        "average_share_turnover_quarterly", "vpt", "fix_ratio",
     ],
     "技术摆动(Oscillator)": [
         "bb", "ma_", "ema_", "wma_", "kdj", "cci", "wr", "william",
@@ -166,11 +173,13 @@ DIMENSION_KEYWORDS: dict[str, list[str]] = {
         "raw_daily_close", "raw_daily_high", "raw_daily_low",
         "raw_daily_vwap", "close_max", "clo_5d", "corr_close",
         "v34a", "llr_low", "corr_c10",
+        "bear_power", "bull_power", "cr_20", "mass_index",
+        "fifty_two_week",
     ],
     "流动性偿债(Liquidity)": [
         "liquid", "current_ratio", "quick_ratio", "cash_ratio", "cash_to_current",
         "operating_cash_flow_to_current", "coverage",
-        "liquidity_", "st_borrow_ratio", "opercash_ratio",
+        "liquidity_", "st_borrow_ratio", "opercash_ratio", "current_liab",
     ],
     "运营效率(Efficiency)": [
         "asset_turnover", "receivable_turnover", "payable_turnover",
@@ -297,40 +306,27 @@ def load_factors_consolidated(
     data_dir: str,
     years: list[int],
 ) -> pd.DataFrame:
-    """从 consolidated parquet 目录读取因子数据。
-
-    目录结构: <data_dir>/<year>/factors_YYYYMMDD.parquet
-    每文件包含所有因子 + instrument + trade_date 列。
-    """
+    """从预合并年度 parquet 文件读取因子数据 (consolidated_merged/factors_<year>.parquet)。"""
     all_dfs = []
     t0 = time.time()
-    total_size = 0
+    merged_dir = os.path.join(
+        os.path.dirname(data_dir) if data_dir else ".",
+        "consolidated_merged"
+    )
 
     for year in years:
-        year_dir = os.path.join(data_dir, str(year))
-        if not os.path.isdir(year_dir):
-            print(f"  ⚠️  {year_dir} 不存在, 跳过")
+        fpath = os.path.join(merged_dir, f"factors_{year}.parquet")
+        if not os.path.exists(fpath):
+            print(f"  ⚠️  {fpath} 不存在, 跳过")
             continue
 
-        files = sorted(
-            f for f in os.listdir(year_dir)
-            if f.endswith(".parquet")
-        )
-        if not files:
-            print(f"  ⚠️  {year_dir} 无 parquet 文件")
-            continue
-        print(f"  {year}: {len(files)} 个文件", flush=True)
-
-        for fname in files:
-            fpath = os.path.join(year_dir, fname)
-            try:
-                df = pd.read_parquet(fpath)
-                if df.empty:
-                    continue
+        try:
+            df = pd.read_parquet(fpath)
+            if not df.empty:
                 all_dfs.append(df)
-                total_size += len(df)
-            except Exception as e:
-                print(f"    ⚠️  {fname}: {e}", file=sys.stderr)
+                print(f"  {year}: {len(df):,} 行 × {len(df.columns)} 列", flush=True)
+        except Exception as e:
+            print(f"    ⚠️  {fpath}: {e}", file=sys.stderr, flush=True)
 
     if not all_dfs:
         return pd.DataFrame()
@@ -339,7 +335,7 @@ def load_factors_consolidated(
     elapsed = time.time() - t0
     del all_dfs
     import gc; gc.collect()
-    print(f"  总行数: {len(full):,} ({elapsed:.1f}s)")
+    print(f"  总行数: {len(full):,} ({elapsed:.1f}s)", flush=True)
     return full
 
 

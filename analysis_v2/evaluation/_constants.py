@@ -7,6 +7,7 @@ Other modules import from here instead of maintaining duplicate copies.
 from __future__ import annotations
 
 META_COLUMNS: dict[str, str] = {
+    "date": "日期",
     "code": "证券代码",
     "symbol": "证券代码",
     "name": "证券名称",

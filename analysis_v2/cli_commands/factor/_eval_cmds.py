@@ -526,7 +526,7 @@ def _eval_and_cache_exprs(
         date_stamp = str(date_str)[:10]
         out_dir = tmp_dir / category / date_stamp
         out_dir.mkdir(parents=True, exist_ok=True)
-        out_path = out_dir / "factors.parquet"
+        out_path = out_dir / "factors_expr.parquet"
 
         combined = None
         for name, panel in factor_panels.items():
@@ -536,9 +536,7 @@ def _eval_and_cache_exprs(
 
         if combined is not None and not combined.empty:
             combined.index.name = "symbol"
-            combined = combined.reset_index()
-            combined.insert(0, "date", date_stamp)
-            combined.to_parquet(out_path, index=False)
+            combined.to_parquet(out_path, index=True)
 
     logger.info(
         "Expression factors written to %s (%d factors, %d dates)",
@@ -602,7 +600,7 @@ def _run_eval_impl(
 
         if tmp_factor_dir is None and (expr_file or expr):
             logger.warning('Expression evaluation produced no valid factors - skipping full evaluation')
-            return
+            return 1
 
         # Phase 1: Validate
         try:

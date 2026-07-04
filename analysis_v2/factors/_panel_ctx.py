@@ -145,7 +145,7 @@ class PanelContext:
         if include_analyst and symbols is not None and data_source is not None:
             self._load_analyst(symbols, start_dt, end_dt, data_source)
 
-    def _col_or_zeros(self, col: str, dtype=np.float64) -> np.ndarray:
+    def _col_or_zeros(self, col: str, dtype=np.float32) -> np.ndarray:
         if self.daily is not None and col in self.daily.columns:
             return self.daily[col].to_numpy(dtype=dtype)
         logger.warning("Column '%s' not found in daily data, filling with zeros", col)
@@ -254,31 +254,31 @@ class PanelContext:
     @property
     def close(self) -> np.ndarray:
         if self._close is None:
-            self._close = self._col_or_zeros("close", dtype=float)
+            self._close = self._col_or_zeros("close", dtype=np.float64)
         return self._close
 
     @property
     def high(self) -> np.ndarray:
         if self._high is None:
-            self._high = self._col_or_zeros("high", dtype=float)
+            self._high = self._col_or_zeros("high", dtype=np.float64)
         return self._high
 
     @property
     def low(self) -> np.ndarray:
         if self._low is None:
-            self._low = self._col_or_zeros("low", dtype=float)
+            self._low = self._col_or_zeros("low", dtype=np.float64)
         return self._low
 
     @property
     def open_(self) -> np.ndarray:
         if self._open is None:
-            self._open = self._col_or_zeros("open", dtype=float)
+            self._open = self._col_or_zeros("open", dtype=np.float64)
         return self._open
 
     @property
     def volume(self) -> np.ndarray:
         if self._volume is None:
-            self._volume = self._col_or_zeros("volume", dtype=float)
+            self._volume = self._col_or_zeros("volume", dtype=np.float64)
         return self._volume
 
     @property
@@ -309,12 +309,35 @@ class PanelContext:
 
     # ── 缓存中间量 ──
 
-    def _lazy(self, key: str, fn):
+    def _lazy(self, key: str, fn, dtype=np.float32):
         if key not in self._cache:
             with self._cache_lock:
                 if key not in self._cache:
-                    self._cache[key] = fn()
+                    result = fn()
+                    # 自动转为 target dtype（默认 float32，极陡峭计算保留 float64 白名单）
+                    if isinstance(result, np.ndarray) and result.dtype != dtype:
+                        result = result.astype(dtype, copy=False)
+                    self._cache[key] = result
         return self._cache[key]
+
+    def clear_derived(self):
+        """Clear derived cache (keeps OHLCV base columns).
+        Call after each sub-batch to bound cache growth.
+        """
+        with self._cache_lock:
+            self._cache.clear()
+
+    def clear_all(self):
+        """Clear all caches, including base columns. For full release."""
+        with self._cache_lock:
+            self._cache.clear()
+            self._close = None
+            self._high = None
+            self._low = None
+            self._open = None
+            self._volume = None
+            self._report_months = None
+            self.daily = None
 
     # ── 基础指标 ──
 
