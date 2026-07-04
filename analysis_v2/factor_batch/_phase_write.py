@@ -1,0 +1,467 @@
+"""因子写入阶段
+
+从 pipeline.py 拆分 — 纯移动，不改行为。
+
+包含:
+- Phase 4: 归一化 & 写入 (_phase4_normalize_write)
+- Phase 5: 后处理 (_apply_postprocess)
+- Phase 6: 慢变因子回填 (_phase6_backfill)
+- 写入工具: _write_factor_result, _write_factors, _write_factors_merge
+- 检查工具: _get_existing_cols, _filter_existing_factors
+"""
+
+from __future__ import annotations
+
+import glob as _glob
+import gc
+import logging
+import os
+import threading
+import time
+
+import numpy as np
+import pandas as pd
+import pyarrow.parquet as pq
+
+from ..core.config import FACTOR_CACHE_DIR
+from ..core.schemas.factor_schemas import FACTOR_BASE_SCHEMA
+from ..core.store.normalize import normalize_for_storage
+from ..core.store.parquet import write_atomic_parquet
+from ._audit import _detect_nan_columns, _write_audit_log
+from ._pipeline_helpers import get_write_lock
+from .data_normalize import normalize_factors_cross_sectional
+from .types import BatchConfig, BatchResult
+
+logger = logging.getLogger(__name__)
+
+
+# ═══════════════════════════════════════════════════════════════
+# 写入核心
+# ═══════════════════════════════════════════════════════════════
+
+
+def _write_factor_result(
+    df: pd.DataFrame,
+    file_path: str,
+) -> None:
+    normalized = normalize_for_storage(
+        df,
+        schema=FACTOR_BASE_SCHEMA,
+        primary_key=["symbol", "date"],
+        preserve_extra=True,
+    )
+    write_atomic_parquet(normalized, file_path, schema=FACTOR_BASE_SCHEMA)
+
+
+# ═══════════════════════════════════════════════════════════════
+# Phase 4: 最终归一化 & 写入
+# ═══════════════════════════════════════════════════════════════
+
+
+def _phase4_normalize_write(
+    config: BatchConfig,
+    dates: list[str],
+    result: BatchResult,
+    output_dir: str,
+) -> None:
+    """Phase 4: 读盘 → 归一化 → 写盘。"""
+    if not dates:
+        return
+
+    s3_read = 0.0
+    s3_normalize = 0.0
+    s3_write = 0.0
+    s3_nan_detect = 0.0
+    _lock = threading.Lock()
+
+    def _process_one_date(date: str) -> tuple[str, int, float, float, float, float]:
+        date_dir = os.path.join(output_dir, date[:4], date)
+        file_count = 0
+        _read = 0.0
+        _norm = 0.0
+        _write = 0.0
+        _nan = 0.0
+
+        if not os.path.isdir(date_dir):
+            return date, 0, 0.0, 0.0, 0.0, 0.0
+        t = time.time()
+        entries = [
+            (p, pd.read_parquet(p))
+            for p in _glob.glob(os.path.join(date_dir, "*.parquet"))
+        ]
+        _read = time.time() - t
+
+        for path_or_category, df in entries:
+            try:
+                if "date" not in df.columns or "symbol" not in df.columns:
+                    continue
+
+                parquet_file = str(path_or_category)
+                factor_cols = [c for c in df.columns if c not in ("date", "symbol")]
+                if not factor_cols:
+                    continue
+
+                t = time.time()
+
+                # 列消歧：data_normalize 已做基础归一化，此处只做别名去重
+                seen_keys: set = set()
+                dedup_cols: list[str] = ["date", "symbol"]
+                for c in sorted(factor_cols):
+                    key = c.lower().replace("_", "")
+                    if key in seen_keys:
+                        continue
+                    seen_keys.add(key)
+                    dedup_cols.append(c)
+
+                processed = df
+                if len(dedup_cols) < len(processed.columns):
+                    processed = processed.loc[:, dedup_cols]
+
+                if config.normalize_method != "none":
+                    processed = normalize_factors_cross_sectional(
+                        processed,
+                        method=config.normalize_method,
+                    )
+                _norm += time.time() - t
+
+                try:
+                    t = time.time()
+                    # 原子写：先写 .tmp 再 rename，避免写过程中崩溃损坏 parquet
+                    processed = normalize_for_storage(
+                        processed,
+                        schema=FACTOR_BASE_SCHEMA,
+                        primary_key=["symbol", "date"],
+                        preserve_extra=True,
+                    )
+                    tmp_path = parquet_file + ".tmp"
+                    processed.to_parquet(tmp_path, index=False)
+                    os.replace(tmp_path, parquet_file)
+                    _write += time.time() - t
+
+                    t = time.time()
+                    nan_cols = _detect_nan_columns(
+                        date,
+                        parquet_file,
+                        {c for c in processed.columns if c not in ("date", "symbol")},
+                    )
+                    _nan += time.time() - t
+                    if nan_cols:
+                        logger.warning(
+                            "[%s] %d all-NaN columns remain after compute: %s",
+                            date,
+                            len(nan_cols),
+                            sorted(nan_cols)[:10],
+                        )
+                except Exception as e:
+                    logger.warning("Write failed for %s: %s", parquet_file, e)
+
+                file_count += 1
+            except Exception as e:
+                logger.warning(
+                    "Phase 4: %s normalize failed: %s",
+                    date,
+                    e,
+                )
+
+        return date, file_count, _read, _norm, _write, _nan
+
+    workers = min(len(dates), (os.cpu_count() or 4), 8)
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        futures = [ex.submit(_process_one_date, date) for date in dates]
+        for fut in futures:
+            date, file_count, _r, _n, _w, _nan = fut.result()
+            with _lock:
+                s3_read += _r
+                s3_normalize += _n
+                s3_write += _w
+                s3_nan_detect += _nan
+            logger.info("Phase 4: %s done (%d files)", date, file_count)
+
+    result.phase_timings["stage3_write/read"] = s3_read
+    result.phase_timings["stage3_write/normalize"] = s3_normalize
+    result.phase_timings["stage3_write/write"] = s3_write
+    result.phase_timings["stage3_write/nan_detect"] = s3_nan_detect
+    logger.info("Phase 4 done: normalized %d date directories", len(dates))
+
+
+# ═══════════════════════════════════════════════════════════════
+# Phase 5: 后处理
+# ═══════════════════════════════════════════════════════════════
+
+
+def _apply_postprocess(
+    config: BatchConfig,
+    dates: list[str],
+    output_dir: str,
+    result: BatchResult,
+) -> None:
+    """后处理：winsorize / demean"""
+    pp = config.postprocess
+    if not pp:
+        return
+
+    def factor_cols(df):
+        return [c for c in df.columns if c not in ("date", "symbol")]
+
+    s2post_read = 0.0
+    s2post_compute = 0.0
+    s2post_write = 0.0
+
+    for i, date in enumerate(dates):
+        t_date = time.time()
+        file_count = 0
+
+        date_dir = os.path.join(output_dir, date[:4], date)
+        if not os.path.isdir(date_dir):
+            logger.info("Phase 5: %s skipped (no dir) [%d/%d]", date, i + 1, len(dates))
+            continue
+        for parquet_file in _glob.glob(os.path.join(date_dir, "*.parquet")):
+            try:
+                t = time.time()
+                df = pd.read_parquet(parquet_file)
+                s2post_read += time.time() - t
+                if df.empty:
+                    continue
+
+                t = time.time()
+                if pp.get("winsorize"):
+                    for col in factor_cols(df):
+                        lo, hi = df[col].quantile(0.01), df[col].quantile(0.99)
+                        df[col] = df[col].clip(lo, hi)
+                if pp.get("demean"):
+                    for col in factor_cols(df):
+                        df[col] = df[col] - df[col].mean()
+                s2post_compute += time.time() - t
+
+                t = time.time()
+                df = normalize_for_storage(
+                    df,
+                    schema=FACTOR_BASE_SCHEMA,
+                    primary_key=["symbol", "date"],
+                    preserve_extra=True,
+                )
+                df.to_parquet(parquet_file, index=False)
+                s2post_write += time.time() - t
+                file_count += 1
+            except Exception as e:
+                logger.warning(
+                    "Phase 5: %s postprocess failed for %s: %s",
+                    date,
+                    parquet_file,
+                    e,
+                )
+        logger.info(
+            "Phase 5: %s done (%d files, %.1fs) [%d/%d]",
+            date,
+            file_count,
+            time.time() - t_date,
+            i + 1,
+            len(dates),
+        )
+
+    result.phase_timings["stage2_postprocess/read"] = s2post_read
+    result.phase_timings["stage2_postprocess/compute"] = s2post_compute
+    result.phase_timings["stage2_postprocess/write"] = s2post_write
+    logger.info("Phase 5 done: postprocess applied")
+
+
+# ═══════════════════════════════════════════════════════════════
+# 运维检测: 损坏 parquet / 别名消歧
+# ═══════════════════════════════════════════════════════════════
+
+
+def _get_existing_cols(
+    date: str, output_dir: str, exclude_nan: bool = True
+) -> tuple[set, set, bool]:
+    """检查日期对应的已有 parquet 文件，返回 (existing_cols, nan_cols, is_corrupted)。
+
+    遍历 factors.parquet + factors_*.parquet 合并结果。
+    exclude_nan=True 时 all-NaN 列不视为"已存在"。
+    损坏的 parquet 自动重命名。
+    """
+    date_dir = os.path.join(output_dir, date[:4], date)
+    if not os.path.isdir(date_dir):
+        return set(), set(), False
+
+    all_cols: set = set()
+    all_nan: set = set()
+    seen_corrupted = False
+    for parquet_file in _glob.glob(os.path.join(date_dir, "*.parquet")):
+        try:
+            pf = pq.ParquetFile(parquet_file)
+            cols = set(pf.schema_arrow.names) - {"date", "symbol"}
+            if pf.metadata.num_row_groups > 0:
+                pf.read_row_group(0, columns=list(cols)[:1] if cols else None)
+        except FileNotFoundError:
+            continue
+        except Exception as e:
+            corrupted_path = parquet_file + f".corrupted.{int(time.time())}.parquet"
+            try:
+                os.replace(parquet_file, corrupted_path)
+                logger.warning(
+                    "[%s] Corrupted parquet renamed to %s: %s", date, corrupted_path, e
+                )
+                _write_audit_log(
+                    "corrupted_parquet",
+                    {
+                        "date": date,
+                        "original": parquet_file,
+                        "renamed_to": corrupted_path,
+                        "error": str(e),
+                    },
+                )
+            except Exception:
+                logger.error(
+                    "[%s] Rename failed for corrupted %s", date, parquet_file,
+                )
+            seen_corrupted = True
+            continue
+
+        if exclude_nan and cols:
+            nan_cols = _detect_nan_columns(date, parquet_file, cols)
+            all_cols.update(c for c in cols if c not in nan_cols)
+            all_nan.update(nan_cols)
+        else:
+            all_cols.update(cols)
+
+    return all_cols, all_nan, seen_corrupted
+
+
+def _filter_existing_factors(
+    factors: list[str],
+    date: str,
+    fg_name: str,
+    output_dir: str,
+) -> list[str]:
+    """按列级别检查已有数据，只返回尚未计算的因子。
+
+    委托 _get_existing_cols（基于 Parquet metadata statistics），
+    避免重读数据采样导致的脆弱 NaN 检测和文件损坏时跳过全量计算的风险。
+    """
+    existing_cols, _, _ = _get_existing_cols(date, output_dir, exclude_nan=True)
+    return [f for f in factors if f not in existing_cols]
+
+
+# ═══════════════════════════════════════════════════════════════
+# 写入工具
+# ═══════════════════════════════════════════════════════════════
+
+
+def _write_factors(
+    df: pd.DataFrame,
+    date: str,
+    category: str,
+    result: BatchResult | None,
+    output_dir: str | None = None,
+) -> None:
+    """将因子 DataFrame 写入 parquet 文件。"""
+    if output_dir is None:
+        output_dir = str(FACTOR_CACHE_DIR)
+
+    year = date[:4]
+    date_dir = os.path.join(output_dir, year, date)
+    os.makedirs(date_dir, exist_ok=True)
+
+    file_name = (
+        f"factors_{category}.parquet" if category != "factors" else "factors.parquet"
+    )
+    file_path = os.path.join(date_dir, file_name)
+
+    lock = get_write_lock(file_path)
+    with lock:
+        _write_factor_result(df, file_path)
+        if result:
+            result.rows_written += len(df)
+
+
+def _write_factors_merge(
+    df: pd.DataFrame,
+    date: str,
+    category: str,
+    result: BatchResult | None,
+    output_dir: str | None = None,
+) -> None:
+    """将因子 DataFrame 写入 parquet 文件，与已有数据合并。
+
+    与 _write_factors 的区别：如果目标文件已存在且有不在 df 中的列，
+    先读取已有数据 merge 进去再写入，避免增量模式下覆写丢列。
+    """
+    if output_dir is None:
+        output_dir = str(FACTOR_CACHE_DIR)
+
+    year = date[:4]
+    date_dir = os.path.join(output_dir, year, date)
+    os.makedirs(date_dir, exist_ok=True)
+
+    file_name = (
+        f"factors_{category}.parquet" if category != "factors" else "factors.parquet"
+    )
+    file_path = os.path.join(date_dir, file_name)
+
+    lock = get_write_lock(file_path)
+    with lock:
+        write_df = df
+        if os.path.exists(file_path):
+            try:
+                existing_cols = set(pq.ParquetFile(file_path).schema.names)
+                new_cols = set(df.columns) - {"date", "symbol"}
+                other_cols = existing_cols - new_cols - {"date", "symbol"}
+
+                if other_cols:
+                    existing = pd.read_parquet(file_path)
+                    if "date" in existing.columns:
+                        existing["date"] = existing["date"].astype(str)
+                    if "symbol" in existing.columns:
+                        existing["symbol"] = existing["symbol"].astype(str).str.lower()
+                    if "symbol" in df.columns:
+                        df["symbol"] = df["symbol"].astype(str).str.lower()
+                    merged = existing.merge(
+                        df,
+                        on=["date", "symbol"],
+                        how="outer",
+                        suffixes=("", "_new"),
+                    )
+                    if not isinstance(merged, pd.DataFrame):
+                        try:
+                            merged = merged.to_frame().T
+                        except (AttributeError, ValueError):
+                            pass
+
+                    if isinstance(merged, pd.DataFrame):
+                        merged = merged.drop_duplicates(
+                            subset=["date", "symbol"], keep="last"
+                        ).reset_index(drop=True)
+                        write_df = merged
+                        for col in new_cols:
+                            new_col = col + "_new"
+                            if new_col in write_df.columns and col in write_df.columns:
+                                mask = write_df[new_col].notna()
+                                mask = mask.reindex(write_df.index, fill_value=False)
+                                write_df.loc[mask, col] = write_df.loc[mask, new_col]
+                                write_df = write_df.drop(columns=[new_col])
+            except Exception as e:
+                logger.error(
+                    "[%s] Merge failed for %s: %s. Falling back to new data only.",
+                    date, category, e,
+                )
+
+        _write_factor_result(write_df, file_path)
+        if result:
+            result.rows_written += len(df)
+
+
+# ═══════════════════════════════════════════════════════════════
+# Phase 6: 慢变因子回填
+# ═══════════════════════════════════════════════════════════════
+
+
+def _phase6_backfill(dates: list[str], output_dir: str) -> None:
+    """Phase 6: 慢变因子自动回填 — 跨日期值传播。
+
+    对 BACKFILL_CATEGORIES 中定义的季报/年报驱动型因子，
+    按 symbol + date 排序后做 ffill + bfill，将新发布的报告值
+    传播到历史空白日期。
+    """
+    from .backfill import backfill_slow_factors
+
+    backfill_slow_factors(dates, output_dir)

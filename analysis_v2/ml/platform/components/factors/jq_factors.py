@@ -1271,6 +1271,49 @@ FACTOR_PANEL_DEPS: dict[str, list[str]] = {
 ALL_JQ_FACTOR_NAMES: list[str] = sorted(ALL_JQ_FACTORS.keys())
 """Convenience: sorted list of all JQ factor names."""
 # Backward-compatibility aliases
+
+
+
+def compute_all_jq_factors(
+    panels: dict[str, Any],
+    factor_names: list[str] | None = None,
+) -> dict[str, pd.DataFrame]:
+    """Compute all JQ strategy factors from raw market data panels.
+
+    Args:
+        panels: Output of DataAdapter's load_raw_market_data().
+        factor_names: Subset of factors; None = all available.
+
+    Returns:
+        Factor name → wide panel dict.
+    """
+    if factor_names is None:
+        factor_names = ALL_JQ_FACTOR_NAMES
+
+    results: dict[str, pd.DataFrame] = {}
+    for name in factor_names:
+        fn = ALL_JQ_FACTORS.get(name)
+        if fn is None:
+            logger.warning("Unknown JQ factor: %s", name)
+            continue
+
+        deps = FACTOR_PANEL_DEPS.get(name, [])
+        kwargs: dict[str, Any] = {"_panels": panels}
+        for dep in deps:
+            if dep in panels:
+                kwargs[dep] = panels[dep]
+            else:
+                logger.debug("Missing dep '%s' for JQ factor '%s'", dep, name)
+
+        try:
+            result = fn(**kwargs)
+            results[name] = result
+        except Exception as e:
+            logger.error("Failed to compute JQ factor '%s': %s", name, e)
+
+    return results
+
+
 JQ_FACTOR_REGISTRY: dict[str, callable] = ALL_JQ_FACTORS
 compute_jq_factor_panels = compute_all_jq_factors
 
@@ -1361,7 +1404,6 @@ JQ_FACTOR_CATEGORIES: dict[str, str] = {
     "vwap_amount": "HIGH",
 }
 
-
 def compute_jq_composite(
     factor_panels: dict[str, pd.DataFrame],
     weights: dict[str, float],
@@ -1388,46 +1430,6 @@ def compute_jq_composite(
 # ═════════════════════════════════════════════════════════════════════════
 #  Compute All JQ Factors
 # ═════════════════════════════════════════════════════════════════════════
-
-def compute_all_jq_factors(
-    panels: dict[str, Any],
-    factor_names: list[str] | None = None,
-) -> dict[str, pd.DataFrame]:
-    """Compute all JQ strategy factors from raw market data panels.
-
-    Args:
-        panels: Output of DataAdapter's load_raw_market_data().
-        factor_names: Subset of factors; None = all available.
-
-    Returns:
-        Factor name → wide panel dict.
-    """
-    if factor_names is None:
-        factor_names = ALL_JQ_FACTOR_NAMES
-
-    results: dict[str, pd.DataFrame] = {}
-    for name in factor_names:
-        fn = ALL_JQ_FACTORS.get(name)
-        if fn is None:
-            logger.warning("Unknown JQ factor: %s", name)
-            continue
-
-        deps = FACTOR_PANEL_DEPS.get(name, [])
-        kwargs: dict[str, Any] = {"_panels": panels}
-        for dep in deps:
-            if dep in panels:
-                kwargs[dep] = panels[dep]
-            else:
-                logger.debug("Missing dep '%s' for JQ factor '%s'", dep, name)
-
-        try:
-            result = fn(**kwargs)
-            results[name] = result
-        except Exception as e:
-            logger.error("Failed to compute JQ factor '%s': %s", name, e)
-
-    return results
-
 
 __all__ = [
     "ALL_JQ_FACTORS",

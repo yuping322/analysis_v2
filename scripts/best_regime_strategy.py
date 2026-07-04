@@ -63,30 +63,19 @@ IDX_DIR = DATA_CACHE / "market_data" / "daily" / "index_daily"
 # (name, parquet_file, column_name, direction, family)
 # Direction: +1 = high-is-good, -1 = low-is-good (rank sign)
 FACTOR_DEFS: list[tuple[str, str, str, int, str]] = [
-    # Value family (30yr academic support)
-    ("pb_ratio",              "factors_financial.parquet",  "pb_ratio",           -1, "Value"),
-    ("book_to_price",         "factors_financial.parquet",  "book_to_price",      1,  "Value"),
-    ("dividend_yield_ratio",  "factors_financial.parquet",  "dividend_yield_ratio",1, "Value"),
-    # Quality family (QMJ, 30yr)
-    ("dim_quality",           "factors_strategy_a.parquet", "dim_quality",        1,  "Quality"),
-    ("yoy_eps",               "factors_financial.parquet",  "yoy_eps",            1,  "Quality"),
-    ("ocfp",                  "factors_financial.parquet",  "ocfp",               1,  "Quality"),
-    ("gross_margin",          "factors_financial.parquet",  "gross_margin",       1,  "Quality"),
-    ("defense_accrual_proxy", "factors_strategy_a.parquet", "defense_accrual_proxy", -1, "Quality"),
-    ("yoy_roe",               "factors_financial.parquet",  "yoy_roe",            1,  "Quality"),
-    # Flow/Money (short-term alpha)
-    ("flow_net_mom_20",       "factors_strategy_a.parquet", "flow_net_mom_20",    1,  "Flow"),
-    ("cmf_20",                "factors_volume.parquet",     "cmf_20",             1,  "Flow"),
-    ("wvad",                  "factors_volume.parquet",     "wvad",               1,  "Flow"),
-    ("money_flow_20",         "factors_volume.parquet",     "money_flow_20",      1,  "Flow"),
-    # Low-Risk / Defensive (low-beta anomaly)
-    ("max_drawdown_20",       "factors_risk_factors.parquet","max_drawdown_20",   -1, "LowRisk"),
-    ("variance_20",           "factors_risk_factors.parquet","variance_20",       -1, "LowRisk"),
-    ("sharpe_ratio_20",       "factors_risk_factors.parquet","sharpe_ratio_20",   1,  "LowRisk"),
-    # Liquidity
-    ("liquidity_amihud",      "factors_strategy_a.parquet", "liquidity_amihud",   -1, "Liquidity"),
-    # Reversal (short-term)
-    ("reverse_1m",            "factors_financial.parquet",  "reverse_1m",         1,  "Reversal"),
+    # ── Tier 1: 41/42 dates, 5500+ stocks (factors_strategy_a.parquet) ──
+    ("dim_quality",               "factors_strategy_a.parquet",       "dim_quality",             +1, "Quality"),
+    ("defense_accrual_proxy",     "factors_strategy_a.parquet",       "defense_accrual_proxy",   -1, "Quality"),
+    ("flow_net_mom_20",           "factors_strategy_a.parquet",       "flow_net_mom_20",         +1, "Flow"),
+    ("liquidity_amihud",          "factors_strategy_a.parquet",       "liquidity_amihud",        -1, "Liquidity"),
+    # ── Tier 2: 31-32/42 dates, 5500+ stocks (factors_volume.parquet) ──
+    ("cmf_20",                    "factors_volume.parquet",           "cmf_20",                  +1, "Flow"),
+    ("wvad",                      "factors_volume.parquet",           "wvad",                    +1, "Flow"),
+    ("money_flow_20",             "factors_volume.parquet",           "money_flow_20",           +1, "Flow"),
+    # ── Tier 3: 118/120 dates, 5490 stocks (backfill parquets) ──
+    ("bbic",                      "_bbic_backfill.parquet",           "bbic",                    +1, "Momentum"),
+    ("amount_ratio",              "_amount_ratio_backfill.parquet",   "amount_ratio",            +1, "Flow"),
+    ("log_return_1",              "_log_return_1_backfill.parquet",   "log_return_1",            +1, "Momentum"),
 ]
 
 FACTOR_NAMES = [d[0] for d in FACTOR_DEFS]
@@ -95,37 +84,44 @@ FACTOR_DIR_MAP = {d[0]: d[3] for d in FACTOR_DEFS}
 FACTOR_FAMILY_MAP = {d[0]: d[4] for d in FACTOR_DEFS}
 
 # Regime-conditional factor weights (evidence-based)
-# In RISK_ON, flow/momentum dominates; in DEFENSIVE, quality/low-risk dominates
+# RISK_ON: flow + momentum dominate; CAUTIOUS: quality + liquidity; DEFENSIVE: quality + liquidity (high cash)
+# Weights are relative — auto-normalized to sum 1.0 below
 REGIME_WEIGHTS: dict[str, dict[str, float]] = {
     "RISK_ON": {
-        "flow_net_mom_20": 0.15, "cmf_20": 0.12, "wvad": 0.10, "money_flow_20": 0.10,
-        "dim_quality": 0.08, "yoy_eps": 0.08, "reverse_1m": 0.08,
-        "pb_ratio": 0.06, "book_to_price": 0.06, "ocfp": 0.05,
-        "gross_margin": 0.04, "yoy_roe": 0.03,
-        "liquidity_amihud": 0.02, "defense_accrual_proxy": 0.02,
-        "max_drawdown_20": 0.01, "variance_20": 0.00, "sharpe_ratio_20": 0.00,
-        "dividend_yield_ratio": 0.00,
+        # Flow dominates (5 factors, ~60%): money flow + volume + breadth
+        "flow_net_mom_20": 0.14, "cmf_20": 0.14, "wvad": 0.10, "money_flow_20": 0.10,
+        "amount_ratio": 0.10,
+        # Momentum (+20%): trend confirmation
+        "bbic": 0.10, "log_return_1": 0.10,
+        # Quality (+10%): but not the primary driver
+        "dim_quality": 0.08, "defense_accrual_proxy": 0.06,
+        # Liquidity (-10%): defensive position sizing
+        "liquidity_amihud": 0.08,
     },
-    "NORMAL": {n: 1.0 / len(FACTOR_NAMES) for n in FACTOR_NAMES},
+    "NORMAL": {n: 1.0 / 10 for n in [
+        "dim_quality", "defense_accrual_proxy",
+        "flow_net_mom_20", "cmf_20", "wvad", "money_flow_20", "amount_ratio",
+        "liquidity_amihud",
+        "bbic", "log_return_1",
+    ]},
     "CAUTIOUS": {
-        "dim_quality": 0.14, "yoy_eps": 0.12, "pb_ratio": 0.10,
-        "ocfp": 0.08, "gross_margin": 0.08, "yoy_roe": 0.07,
-        "book_to_price": 0.07, "dividend_yield_ratio": 0.06,
-        "defense_accrual_proxy": 0.06,
-        "max_drawdown_20": 0.06, "variance_20": 0.05, "sharpe_ratio_20": 0.04,
-        "liquidity_amihud": 0.03,
-        "cmf_20": 0.02, "wvad": 0.01, "money_flow_20": 0.01,
-        "flow_net_mom_20": 0.00, "reverse_1m": 0.00,
+        # Quality + Liquidity dominate (~55%): hide in quality
+        "dim_quality": 0.22, "defense_accrual_proxy": 0.16,
+        "liquidity_amihud": 0.18,
+        # Moderate exposure to flow (+22%)
+        "cmf_20": 0.08, "wvad": 0.06, "money_flow_20": 0.05,
+        "flow_net_mom_20": 0.05, "amount_ratio": 0.05,
+        # Momentum (+10%)
+        "bbic": 0.08, "log_return_1": 0.07,
     },
     "DEFENSIVE": {
-        "dim_quality": 0.20, "max_drawdown_20": 0.15, "yoy_eps": 0.12,
-        "pb_ratio": 0.10, "variance_20": 0.08, "ocfp": 0.07,
-        "gross_margin": 0.06, "dividend_yield_ratio": 0.06,
-        "sharpe_ratio_20": 0.05, "book_to_price": 0.04,
-        "defense_accrual_proxy": 0.03, "liquidity_amihud": 0.02,
-        "yoy_roe": 0.02,
-        "cmf_20": 0.00, "wvad": 0.00, "money_flow_20": 0.00,
-        "flow_net_mom_20": 0.00, "reverse_1m": 0.00,
+        # Quality + Liquidity dominate (~85%)
+        "dim_quality": 0.35, "defense_accrual_proxy": 0.20,
+        "liquidity_amihud": 0.30,
+        # Minimal flow exposure (+10%)
+        "wvad": 0.05, "cmf_20": 0.05,
+        # Minimal momentum (+5%)
+        "bbic": 0.05,
     },
 }
 
@@ -665,6 +661,11 @@ def run_backtest(
                     current_value += shares * price
                     last_prices[sym] = price
 
+        # Only rebalance on rebalance_freq schedule (day 0 always rebalances to init)
+        if i > 0 and (i % cfg.rebalance_freq) != 0:
+            portfolio_value_history.append((dt, current_value, cash))
+            continue
+
         # Get today's scores
         today_scores = composite.loc[dt].dropna().sort_values(ascending=False)
 
@@ -869,12 +870,21 @@ def compute_factor_ic(
         ics = []
         for dt in common_dates:
             f = panel.loc[dt].dropna()
-            r = fwd_ret_5d.loc[dt]
+            r = fwd_ret_5d.loc[dt].dropna()
+            if len(r) < 20:
+                continue
             common_syms = f.index.intersection(r.index)
             if len(common_syms) < 20:
                 continue
-            f_vals = f[common_syms].values
-            r_vals = r[common_syms].values
+            f_vals = f[common_syms].values.astype(float)
+            r_vals = r[common_syms].values.astype(float)
+
+            # Filter any remaining NaN pairs
+            mask = ~(np.isnan(f_vals) | np.isnan(r_vals))
+            if mask.sum() < 20:
+                continue
+            f_vals = f_vals[mask]
+            r_vals = r_vals[mask]
 
             # Spearman rank correlation
             try:
@@ -1093,8 +1103,8 @@ def generate_report(
     report_lines.append("1. Regime Detection: CSI300 20d volatility + A-stock MA20 breadth")
     report_lines.append("   → RISK_ON / NORMAL / CAUTIOUS / DEFENSIVE / EMPTY")
     report_lines.append("")
-    report_lines.append("2. Factor Loading: 18 verified factors from 4 parquet files")
-    report_lines.append("   → Value(3), Quality(6), Flow(4), LowRisk(3), Liquidity(1), Reversal(1)")
+    report_lines.append("2. Factor Loading: 10 verified factors (tiered by coverage)")
+    report_lines.append("   → Tier 1(4): Quality+Flow+Liquidity (41d) | Tier 2(3): Volume/Flow (31d) | Tier 3(3): Momentum+Breadth (118d)")
     report_lines.append("")
     report_lines.append("3. Regime-Conditional Composite: rank-norm × regime weights → score")
     report_lines.append("   → Top-N selection, equal-weight positions")

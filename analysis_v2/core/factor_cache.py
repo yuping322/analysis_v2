@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import time
+import pyarrow.parquet as pq
 from pathlib import Path
 
 import numpy as np
@@ -92,7 +93,7 @@ class FactorCache:
         Returns:
             DataFrame(index=date, columns=symbol)
         """
-        panels = self._load_panels(start, end)
+        panels = self._load_panels(start, end, factors=[name])
         panel = panels.get(name)
 
         # If exact match fails, try case-insensitive resolution
@@ -137,7 +138,7 @@ class FactorCache:
         Returns:
             dict 或 MultiIndex DataFrame（依 return_format 而定）
         """
-        panels = self._load_panels(start, end)
+        panels = self._load_panels(start, end, factors=names)
         result: dict[str, pd.DataFrame] = {}
 
         for name in names:
@@ -266,19 +267,33 @@ class FactorCache:
     def list_available(
         self, start: str, end: str, min_pct: float = 0.1,
     ) -> list[str]:
-        """列出日期范围内至少 *min_pct* 比例的日期有数据的因子。"""
-        panels = self._load_panels(start, end)
-        if not panels:
+        """列出日期范围内至少 *min_pct* 比例的日期有数据的因子。
+
+        轻量扫描：只读 parquet schema（列名），不加载任何数据。
+        通过统计每个因子在多少日期的 parquet 中有该列来判断可用性。
+        """
+        s_dt, e_dt = pd.to_datetime(start), pd.to_datetime(end)
+        date_dirs = self._scan_date_dirs(s_dt, e_dt)
+        if not date_dirs:
             return []
-        total_dates = max(len(p) for p in panels.values())
-        if total_dates == 0:
-            return []
-        available = []
-        for name, panel in panels.items():
-            n_dates = panel.dropna(how="all").shape[0]
-            if n_dates >= max(total_dates * min_pct, 1):
-                available.append(name)
-        return sorted(available)
+
+        total_dates = len(date_dirs)
+        factor_count: dict[str, int] = {}
+
+        for d in date_dirs:
+            for fp in sorted(d.glob("factors_*.parquet")):
+                try:
+                    schema = pq.read_schema(fp)
+                    for f in schema:
+                        name = f.name
+                        if name in ("date", "symbol"):
+                            continue
+                        factor_count[name] = factor_count.get(name, 0) + 1
+                except Exception:
+                    continue
+
+        min_dates = max(int(total_dates * min_pct), 1)
+        return sorted(f for f, count in factor_count.items() if count >= min_dates)
 
     def availability(
         self, names: list[str], start: str, end: str,
@@ -288,7 +303,7 @@ class FactorCache:
         Returns:
             {name: {matched, total, coverage, missing_dates, nan_ratio}}
         """
-        panels = self._load_panels(start, end)
+        panels = self._load_panels(start, end, factors=names)
         s_dt, e_dt = pd.to_datetime(start), pd.to_datetime(end)
         all_dates = pd.bdate_range(s_dt, e_dt)
         total = len(all_dates)
@@ -483,9 +498,18 @@ class FactorCache:
 
 # ── Internal: 因子面板加载 ─────────────────────────────────────
 
-    def _load_panels(self, start: str, end: str) -> dict[str, pd.DataFrame]:
-        """加载并缓存因子面板（质量检查自动执行）。"""
-        cache_key = f"panels|{start}|{end}"
+    def _load_panels(self, start: str, end: str, factors: list[str] | None = None) -> dict[str, pd.DataFrame]:
+        """加载并缓存因子面板（质量检查自动执行）。
+
+        Args:
+            start, end: 日期范围，格式 YYYY-MM-DD
+            factors: 需要加载的因子列表。None 表示加载全部。
+        """
+        factor_set = set(factors) if factors is not None else None
+        if factor_set:
+            cache_key = f"sub|{start}|{end}|{'|'.join(sorted(factor_set))}"
+        else:
+            cache_key = f"panels|{start}|{end}"
         if cache_key in self._panels_cache:
             return self._panels_cache[cache_key]
 
@@ -499,7 +523,7 @@ class FactorCache:
 
         all_merged = []
         for d in date_dirs:
-            merged = self._load_date_parquet(d)
+            merged = self._load_date_parquet(d, factors=factor_set)
             if merged is not None:
                 all_merged.append(merged)
 
@@ -511,31 +535,38 @@ class FactorCache:
         raw["date"] = pd.to_datetime(raw["date"])
         raw = raw.sort_values(["date", "symbol"])
 
-        # 质量检查：平板日期
-        flat = self._detect_flat_dates(date_dirs)
-        if flat:
-            logger.warning("Flat dates removed: %s .. %s", flat[0], flat[-1])
-            raw = raw[~raw["date"].isin(pd.to_datetime(flat))]
+        n_dates = raw["date"].nunique()
+        n_symbols = raw["symbol"].nunique()
 
-        # 质量检查：零值日期
-        zero = self._detect_zero_dates(raw)
-        if zero:
-            logger.warning("Zero dates removed: %s", zero)
-            raw = raw[~raw["date"].isin(pd.to_datetime(zero))]
+        # 选择性加载跳过质量检查（子集数据不足以做平板/零值检测）
+        if factor_set is None:
+            # 质量检查：平板日期
+            flat = self._detect_flat_dates(date_dirs)
+            if flat:
+                logger.warning("Flat dates removed: %s .. %s", flat[0], flat[-1])
+                raw = raw[~raw["date"].isin(pd.to_datetime(flat))]
+
+            # 质量检查：零值日期
+            zero = self._detect_zero_dates(raw)
+            if zero:
+                logger.warning("Zero dates removed: %s", zero)
+                raw = raw[~raw["date"].isin(pd.to_datetime(zero))]
 
         # 构建面板
         panels = self._build_panels(raw)
+        del raw  # 释放中间数据（约 17 GB）
 
-        # 质量检查：克隆日期（面板级）
-        clones = self._find_clone_dates(panels)
-        if clones:
-            logger.warning("Clone dates removed: %d dates", len(clones))
-            for key in list(panels.keys()):
-                panels[key] = panels[key][~panels[key].index.isin(pd.to_datetime(clones))]
+        # 克隆日期检查只在全量加载时做
+        if factor_set is None:
+            clones = self._find_clone_dates(panels)
+            if clones:
+                logger.warning("Clone dates removed: %d dates", len(clones))
+                for key in list(panels.keys()):
+                    panels[key] = panels[key][~panels[key].index.isin(pd.to_datetime(clones))]
 
         logger.info(
             "Loaded %d factor panels, %d dates, %d symbols (%.1fs)",
-            len(panels), raw["date"].nunique(), raw["symbol"].nunique(),
+            len(panels), n_dates, n_symbols,
             time.time() - t0,
         )
 
@@ -566,8 +597,13 @@ class FactorCache:
                     continue
         return dirs
 
-    def _load_date_parquet(self, d: Path) -> pd.DataFrame | None:
-        """加载一个日期目录下的所有 parquet 文件并合并。"""
+    def _load_date_parquet(self, d: Path, factors: set[str] | None = None) -> pd.DataFrame | None:
+        """加载一个日期目录下的所有 parquet 文件并合并。
+
+        Args:
+            d: 日期目录路径
+            factors: 需要加载的因子列集合。None 表示加载全部。
+        """
         parquets = sorted(d.glob("factors_*.parquet"))
         if not parquets:
             return None
@@ -575,7 +611,16 @@ class FactorCache:
         dfs = []
         for fp in parquets:
             try:
-                df = pd.read_parquet(fp)
+                if factors is not None:
+                    schema = pq.read_schema(fp)
+                    avail_cols = {f.name for f in schema}
+                    needed = factors & (avail_cols - {"date", "symbol"})
+                    if not needed:
+                        continue
+                    cols = ["date", "symbol"] + sorted(needed)
+                    df = pd.read_parquet(fp, columns=cols)
+                else:
+                    df = pd.read_parquet(fp)
                 if "date" in df.columns:
                     df["date"] = pd.to_datetime(df["date"])
                 if "symbol" in df.columns:
@@ -596,8 +641,7 @@ class FactorCache:
             merged = merged.merge(df, on=["date", "symbol"], how="outer")
         return merged
 
-    @staticmethod
-    def _build_panels(raw: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    def _build_panels(self, raw: pd.DataFrame) -> dict[str, pd.DataFrame]:
         """从合并后数据构建 {name: DataFrame(date×symbol)} 字典。"""
         panels: dict[str, pd.DataFrame] = {}
         factor_cols = [c for c in raw.columns if c not in ("date", "symbol")]

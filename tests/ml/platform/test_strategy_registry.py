@@ -10,6 +10,8 @@ import pytest
 
 from analysis_v2.ml.platform.components.strategy.strategy_registry import (
     ALL_STRATEGIES,
+    PRODUCTION_STRATEGIES,
+    JQ_STRATEGIES,
     BASELINE_STRATEGIES,
     BT_PERIODS,
     COMBINED_STRATEGIES,
@@ -32,8 +34,9 @@ from analysis_v2.ml.platform.components.strategy.config import StrategyMeta
 
 def test_all_strategies_merged():
     """ALL_STRATEGIES contains all strategies from all sub-groups."""
-    total = len(BASELINE_STRATEGIES) + len(NEW_FACTOR_STRATEGIES) + \
-            len(SINGLE_FACTOR_STRATEGIES) + len(COMBINED_STRATEGIES)
+    total = (len(BASELINE_STRATEGIES) + len(NEW_FACTOR_STRATEGIES) +
+              len(SINGLE_FACTOR_STRATEGIES) + len(COMBINED_STRATEGIES) +
+              len(PRODUCTION_STRATEGIES) + len(JQ_STRATEGIES))
     assert len(ALL_STRATEGIES) == total, (
         f"ALL_STRATEGIES has {len(ALL_STRATEGIES)} entries, but "
         f"sub-groups sum to {total}"
@@ -70,6 +73,8 @@ def test_all_strategies_have_positive_weights():
 def test_weights_sum_approx_one():
     """Most strategies' weights sum to 1.0 (some baseline strategies have slight rounding)."""
     for name, meta in ALL_STRATEGIES.items():
+        if name in PRODUCTION_STRATEGIES or name in JQ_STRATEGIES:
+            continue  # Production/JQ strategies use raw (non-normalized) ensemble weights
         total = sum(meta.weights.values())
         assert abs(total - 1.0) < 1e-4, (
             f"Strategy '{name}' weights sum to {total:.4f}, expected ~1.0"

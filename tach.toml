@@ -1,0 +1,77 @@
+exclude = ["tests", "scripts", "plugins", ".venv", "data_cache", "output", "docs"]
+forbid_circular_dependencies = true
+
+# Layer 0: 基础层
+[[modules]]
+path = "analysis_v2.attribution"
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}]
+
+[[modules]]
+path = "analysis_v2.core"
+
+[[modules]]
+path = "analysis_v2.data"
+depends_on = [{path = "analysis_v2.core"}]
+
+[[modules]]
+path = "analysis_v2.data_download"
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}]
+
+[[modules]]
+path = "analysis_v2.integrations"
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}]
+
+# Layer 1: 计算层
+[[modules]]
+path = "analysis_v2.indicators"
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}]
+
+[[modules]]
+path = "analysis_v2.factors"
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}]
+
+[[modules]]
+path = "analysis_v2.evaluation"
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.indicators"}]
+
+[[modules]]
+path = "analysis_v2.failure_kb"
+depends_on = [{path = "analysis_v2.evaluation"}]
+
+# Layer 2: 执行层
+[[modules]]
+path = "analysis_v2.backtesting"
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}]
+
+[[modules]]
+path = "analysis_v2.factor_batch"
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}]
+
+[[modules]]
+path = "analysis_v2.signals"
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}]
+
+[[modules]]
+path = "analysis_v2.timing_engine"
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.signals"}, {path = "analysis_v2.evaluation"}]
+
+# Layer 3: 应用层
+[[modules]]
+path = "analysis_v2.cli_commands"
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}, {path = "analysis_v2.backtesting"}, {path = "analysis_v2.signals"}, {path = "analysis_v2.timing_engine"}, {path = "analysis_v2.factor_batch"}, {path = "analysis_v2.ml"}, {path = "analysis_v2.mining"}, {path = "analysis_v2.scoring"}, {path = "analysis_v2.visualization"}, {path = "analysis_v2.indicators"}]
+
+[[modules]]
+path = "analysis_v2.ml"
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}]
+
+[[modules]]
+path = "analysis_v2.mining"
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}]
+
+[[modules]]
+path = "analysis_v2.scoring"
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}]
+
+[[modules]]
+path = "analysis_v2.visualization"
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}]

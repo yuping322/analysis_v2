@@ -2192,7 +2192,7 @@ def _run_ml_impl(
 ) -> int:
     """Run ML training (extracted for --background support)."""
     try:
-        from analysis_v2.ml.train_lightgbm import train_lightgbm_model
+        from analysis_v2.ml.platform.ml.train_lightgbm import train_lightgbm_model
 
         result = train_lightgbm_model(
             train_end=train_end,

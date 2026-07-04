@@ -1,12 +1,23 @@
 """
+Re-export shim — migrated to analysis_v2.ml.platform.ml.train_lightgbm.
+"""
+from __future__ import annotations
+
+import warnings
+
+warnings.warn(
+    "analysis_v2.ml.train_lightgbm is deprecated. Use analysis_v2.ml.platform.ml.train_lightgbm instead.",
+    DeprecationWarning,  # 截止 2026-08 迭代删除
+    stacklevel=2,
+)
+
+"""
 Train a LightGBM model for factor combination.
 
 Uses 22 clustered factors (from cluster_and_composite.py) as features
 to predict 1-day forward returns. Implements walk-forward time-series
 cross-validation and compares against linear baselines.
 """
-
-from __future__ import annotations
 
 import json
 import os

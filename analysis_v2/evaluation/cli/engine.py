@@ -114,8 +114,30 @@ def _evaluate_single(
         cert = evaluator.evaluate(spec, close_data=cp_aligned)
         quality = cert.quality_gate_result
         if quality is None:
-            logger.warning("%s: quality_gate result missing", factor_name)
-            return None
+            logger.warning("%s: quality_gate result missing, using fallback", factor_name)
+            from types import SimpleNamespace
+            quality = SimpleNamespace(
+                status="MISSING",
+                ic_analysis=SimpleNamespace(
+                    ic_mean=float("nan"), ic_ir=float("nan"),
+                    ic_std=float("nan"), ic_skew=float("nan"),
+                    ic_kurtosis=float("nan"), ic_win_rate=float("nan"),
+                    ic_cum=float("nan"),
+                ),
+                group_analysis=SimpleNamespace(
+                    spread_return=float("nan"), spread_tstat=float("nan"),
+                    top_return=float("nan"), bottom_return=float("nan"),
+                    top_std=float("nan"), bottom_std=float("nan"),
+                ),
+                stability_analysis=SimpleNamespace(
+                    stability=float("nan"), decay=float("nan"), half_life=float("nan"),
+                ),
+                capacity_analysis=SimpleNamespace(
+                    capacity=float("nan"), turnover=float("nan"),
+                ),
+                warnings=["quality_gate_result was None"],
+                recommendations=[],
+            )
     except Exception as e:
         logger.exception("%s evaluation failed: %s", factor_name, e)
         return None

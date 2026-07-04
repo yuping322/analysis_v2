@@ -1,5 +1,17 @@
 """
-L1 Factor Preprocessor — vendored from v2/preprocessing/factor_preprocessor.py.
+L1 Factor Preprocessor — 因子预处理模块
+
+实现弱因子组合策略 v2 的 L1 预处理流水线：
+  1. winsorize_cross_section  — 按日截面 robust winsor（median ± 5*MAD）
+  2. impute_factors           — 缺失值填补（stub，待 task 2.2 实现）
+  3. standardize_factors      — 双轨标准化（stub，待 task 2.3 实现）
+  4. neutralize_factors       — 风格中性化（stub，待 task 2.4 实现）
+
+设计约束（来自 requirements.md 需求 2.1）：
+  - 所有操作必须按日截面独立执行，禁止使用全局统计量
+  - winsor 截断范围：median ± mad_multiplier * MAD
+  - MAD = median(|x - median(x)|)
+  - 当 MAD=0（截面内所有值相同）时，不做截断
 
 Winsorization → Imputation → Standardization → Neutralization + Temporal features.
 """

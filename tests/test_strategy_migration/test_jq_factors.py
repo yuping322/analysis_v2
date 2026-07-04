@@ -205,7 +205,8 @@ def test_jq_strategies_weights_valid():
         "value_pb": "pb_pure",  # Pure PB valuation factor
         "vwap": "vwap_amount",  # VWAP factor (vwap_amount exists)
         "volmom": "cv_stable",  # Volume momentum ~ CV stable
-        "debt": "value",       # Debt ratio ~ valuation factor
+        "debt": "value",
+        "resvol": "residual_vol",       # Debt ratio ~ valuation factor
     }
     bad_strategies: list[str] = []
     for name, meta in JQ_STRATEGIES.items():
@@ -520,8 +521,8 @@ def test_jq_confidence_distribution():
     medium_count = categories.count("MEDIUM")
     low_count = categories.count("LOW")
 
-    assert high_count == 37, f"Expected 35 HIGH factors, got {high_count}"
-    assert medium_count == 41, f"Expected 40 MEDIUM factors, got {medium_count}"
+    assert high_count == 37, f"Expected 37 HIGH factors, got {high_count}"
+    assert medium_count == 41, f"Expected 41 MEDIUM factors, got {medium_count}"
     assert low_count == 5, f"Expected 5 LOW factors, got {low_count}"
 
     # LOW factors are stubs that need real implementation

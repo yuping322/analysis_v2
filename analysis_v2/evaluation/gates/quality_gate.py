@@ -81,3 +81,5 @@ class QualityGateWrapper(Gate):
                 evidence={},
                 warnings=[str(e)],
             )
+            ctx.cache["quality_gate_result"] = result
+            return result
