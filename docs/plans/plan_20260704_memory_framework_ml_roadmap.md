@@ -1,6 +1,75 @@
 # 方案（详版）：因子计算内存治理 · 框架化简 · 成熟度提升 · ml 重构 · 下一步优先级
 
-> **状态**: 活跃 | **类别**: 计划 | **更新**: 2026-07-04（v2，逐项详细展开）
+> **状态**: 活跃 | **类别**: 计划 | **更新**: 2026-07-04（v3，新增第二轮诊断，见文首）
+
+---
+
+# ⚠️ 第二轮诊断（2026-07-04 晚）：为什么修完还是爆
+
+> 背景：main 已落地第一轮 P0 的多数项（缓存键补日期、内存准入、fast 组并发 ≤2、`_lazy` float32、删 backfill 整组一批特例、pipeline 拆分）。但 factor batch 仍然爆内存卡死。本节基于 origin/main（`976361d`）逐行复核，找到 3 个原因：**1 个没修到的最大头、1 个修复引入的新回归、1 个护栏形同虚设**。
+
+## 诊断 1（最大头，没修到）：回填时启动即全区间预加载，chunk 只切了计算、没切数据
+
+**代码**：`factor_batch/cli.py:210-221`（backfill 路径）：
+
+```python
+lb_start = start_date - lookback_days*2
+total_days = (end_date - lb_start).days
+session_ds = SessionDataSource(
+    base_ds, config.symbols, config.end_date,
+    max_daily_count=total_days + 100,     # ← 覆盖整个回填区间！
+    lookback_start=lb_start,              # ← 从回填起点往前推！
+)
+```
+
+**通俗解释**：`chunk_days` 只是把"加工"切成了 100 天一段，但"进货"没切——进程一启动，SessionDataSource 就把**全市场 × 整个回填区间**的日线、估值、指数、财务原表、宏观数据**并行地全部装进内存**（`session_cache.py:94-112`，5 路 preload 同时跑）。回填 3 年 ≈ 5,400 只 × ~2,700 行 × 12+ 列，仅数值就 ~1.4GB，加上 5,000 个小 DataFrame 的对象包装、symbol/date 字符串列、拆分时"大表 + 分片"双份同存（`_load_daily_fallback` 先一次查出巨表再 groupby 拆），deep memory 轻松 4-6GB+。**这一切发生在任何 chunk、任何内存护栏起作用之前。**之后每个 chunk 构面板、2 个组并发，全都压在这个基数上 → 交换区开始颠簸 → 表现为"卡死"（进程活着但每步都在等换页，直到 3600s 超时或 OOM-kill）。
+
+**为什么日常增量跑不爆**：增量模式 `max_daily_count` 默认 400（`session_cache.py:74`），预加载被兜住了。**爆的是回填**——恰好是把 `max_daily_count` 放大到全区间的那条路径。
+
+## 诊断 2（修复引入的新回归）：缓存键修对了，但缓存容量没同步改，钉死的面板从 1 份变 4 份
+
+**代码**：`factors/base.py:1232-1245`（键已含日期/数据开关，✅ 正确性修复）+ `base.py:734`（`_MAX_PANEL_CTX_CACHE_SIZE = 4`，❌ 没改）。
+
+**通俗解释**：修复前，键只有 symbols → 整个 run 只有 1 个（错误但只有 1 份的）面板常驻。修复后，**每个 chunk 一个新键** → FIFO 缓存现在会**钉死最近 4 个 chunk 的完整 PanelContext**——每个含 ~190 万行 × ~30 列的面板 DataFrame（~450MB）加各自的派生缓存。粗算 4 × (450MB + 派生) ≈ **2GB+ 被白白钉死**，而跨 chunk 复用率是零（旧 chunk 的键永远不会再被查）。第一轮方案里"cache size 4→1"和键修复是配套的，只落了一半。**一行改动（4→1）立省 ~1.5GB。**
+
+## 诊断 3（护栏形同虚设）：只在派发前检查一次，阈值 1GB 太低，且管不到预加载
+
+**代码**：`factor_batch/_phase_compute.py:41,183-193`。
+
+三个问题：① 检查点在 fast 组**创建线程池前只跑一次**，之后所有组一次性 submit，运行中内存涨到天上也无人过问；② 阈值 `_MEMORY_MIN_AVAILABLE_MB = 1024`——单组峰值就 370MB-1GB+，等可用只剩 1GB 才降级，为时已晚且降级后照样在交换区里爬；③ 它在 pipeline 内部，而诊断 1 的预加载发生在 CLI 层、比它早几分钟——大象进屋之后才开始查门票。
+
+## 立刻可用的止血办法（不改一行代码，今天就能跑）
+
+**把回填在 shell 层按时间窗分段跑**，每段一个独立进程：
+
+```bash
+# 按半年一段跑 3 年回填；每段进程退出 = 内存完整还给操作系统
+for range in "2023-01-01 2023-06-30" "2023-07-01 2023-12-31" \
+             "2024-01-01 2024-06-30" "2024-07-01 2024-12-31" \
+             "2025-01-01 2025-06-30" "2025-07-01 2025-12-31"; do
+  set -- $range
+  analysis-v2 factor-batch backfill --start $1 --end $2 \
+      --chunk-days 40 --lookback-days 250   # workers 用默认 2 或配 1
+done
+```
+
+原理：诊断 1 的预加载量由 CLI 的 start/end 决定，窗口切半年 → 预加载从"3 年全市场"缩到"半年 + lookback"；且**每段是独立进程，退出即把内存（包括碎片）整体还给 OS**，同时绕开诊断 2 的缓存钉死累积。这等于用 shell 手工实现了下面 F1 的最终形态，先解燃眉之急。
+
+## 代码修复清单（按性价比排序）
+
+| # | 修复 | 位置 | 做法 | 预期收益 | 工作量 |
+|---|------|------|------|----------|:------:|
+| F1 | **会话按时间窗重建（把 shell 分段固化进 CLI）** | `cli.py` backfill 路径 | 外层按 `window_months`（默认 6）循环：每窗构建只覆盖"窗 + lookback"的 SessionDataSource → `run(窗内 config)` → `session_ds.close()` + 释放；提供 `--isolate-windows` 用 spawn 子进程跑每窗（彻底归还内存） | 预加载基数从 O(全区间) 降到 O(窗)，回填内存与总区间长度**脱钩** | 1-2 天 |
+| F2 | **`_MAX_PANEL_CTX_CACHE_SIZE` 4 → 1** | `factors/base.py:734` | 一行。键含日期后跨 chunk 零复用，缓存 >1 纯属钉尸 | 立省 ~1.5-2GB | 5 分钟 |
+| F3 | **护栏移位 + 循环化** | `cli.py` + `_phase_compute.py` | ① CLI 预加载前按 `symbols × days × cols × 8B × 2` 估算，超过可用内存 60% 时自动启用 F1 分窗（或拒跑并提示）；② fast 组改为**逐组派发前**各查一次内存，不足则等待前组完成再派发；③ 阈值改为 `max(2×单组峰值估算, 4GB)` | 把"爆了才知道"变成"根本不让爆" | 1 天 |
+| F4 | **预加载大表-分片双份同存修复** | `session_cache.py:_preload_daily` | groupby 拆分改为迭代消费 + 及早 `del df`；或直接跳到第一轮 P1-4 的"每 adjust 一张大表"方案（拆都不拆，切片即视图） | 启动峰值 -1× 全量数据 | 0.5 天（临时版）|
+| F5 | **流式写盘**（第一轮 P1-1，仍未做） | `_phase_compute.py:286-360` | `accumulated` 仍在攒齐再写，按归档设计实施 | 单组常驻 = 1 个 sub-batch | 3-4 天 |
+
+**验收**：3 年全市场回填在 16GB 机器上跑通，全程 RSS < 10GB，无交换区颠簸；`peak_memory_mb` 与窗口数无关（每窗峰值恒定）。
+
+**"卡死"的定性**：不是死锁——是预加载 + 并发组把物理内存吃穿后进入 swap 颠簸，每个 pandas 操作都在等换页，日志停止滚动，直到 3600s 组超时或 OOM-killer 出手。F1-F3 落地后此现象应随内存峰值一起消失；若仍有挂起，再查 DuckDB 共享连接锁与 numba 首次编译锁（目前证据不指向它们）。
+
+---
 > 性质：只做方案，不改代码。所有结论均经源码逐行核实，附文件行号；每个修复项给出"改哪里、怎么改、为什么安全、怎么验收、预估工作量"。
 > 配套阅读：`docs/design/architecture_cleanup_plan_20260702.md`、`docs/design/pipeline-perf-optimization-plan.md`（§9）、`docs/archive/pipeline-memory-streaming-write-design.md`、`docs/plans/alpha_engineering_roadmap_20260630.md`、`docs/plans/plan_20260702_freeze_baseline.md`
 
