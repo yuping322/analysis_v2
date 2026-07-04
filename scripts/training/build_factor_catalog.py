@@ -21,7 +21,7 @@ from analysis_v2.factors.base import FactorBase
 # 不包含因子业务语义的模块（工具/第三方/子包）
 SKIP_MODULES = {
     "expression", "qlib", "api", "commercial", "external",
-    "_vectorize", "_panel_ctx", "batch_compute",
+    "_vectorize", "_panel_ctx",
     "task_plan", "run_validation", "pipeline", "factory",
     "panel_base", "preprocess", "processors", "context",
     "factor_doc_tool", "champion_factors", "ai_gen_factors",

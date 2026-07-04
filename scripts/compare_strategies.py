@@ -414,11 +414,11 @@ def intra_family_ridge(
         
         # PCA preprocess (if many factors)
         if X_train.shape[1] > 50:
-            from analysis_v2.ml.v2.synthesis.intra_family import _pca_preprocess
+            from analysis_v2.ml.platform.components.synthesis.intra_family import _pca_preprocess
             X_train = _pca_preprocess(X_train, n_components=50)
         
         # Ridge regression
-        from analysis_v2.ml.v2.synthesis.intra_family import _ridge_predict
+        from analysis_v2.ml.platform.components.synthesis.intra_family import _ridge_predict
         
         # Use half as validation to find alpha
         val_split = len(X_train) // 2
@@ -473,7 +473,7 @@ def intra_family_ridge(
             
             X_test = np.array(X_test_list)
             if X_train.shape[1] > 50:
-                from analysis_v2.ml.v2.synthesis.intra_family import _pca_preprocess
+                from analysis_v2.ml.platform.components.synthesis.intra_family import _pca_preprocess
                 X_test = _pca_preprocess(X_test, n_components=50)
             
             try:
@@ -568,7 +568,7 @@ def cross_family_ridge(
     X_train = np.array(X_train_list)
     y_train = np.array(y_train_list)
     
-    from analysis_v2.ml.v2.synthesis.cross_family import _ridge_fit
+    from analysis_v2.ml.platform.components.synthesis.cross_family import _ridge_fit
     
     # Find best alpha
     n_features = X_train.shape[1]

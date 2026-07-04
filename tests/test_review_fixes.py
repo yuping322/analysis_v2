@@ -209,7 +209,7 @@ class TestIssue6FiniteCheckOrder:
 
     def test_isfinite_before_fillna(self):
         """ResidualGBDTOverlay.fit 应先检查 isfinite，再 fillna(0)"""
-        from analysis_v2.ml.v2.synthesis.residual_overlay import ResidualGBDTOverlay
+        from analysis_v2.ml.platform.components.synthesis.residual_overlay import ResidualGBDTOverlay
 
         source = inspect.getsource(ResidualGBDTOverlay.fit)
         lines = source.split("\n")
@@ -229,7 +229,7 @@ class TestIssue6FiniteCheckOrder:
 
     def test_isfinite_on_raw_data_not_aligned(self):
         """np.isfinite 应检查 X_raw 而非 X_aligned"""
-        from analysis_v2.ml.v2.synthesis.residual_overlay import ResidualGBDTOverlay
+        from analysis_v2.ml.platform.components.synthesis.residual_overlay import ResidualGBDTOverlay
 
         source = inspect.getsource(ResidualGBDTOverlay.fit)
         assert "X_raw = X_train.reindex" in source, "未使用 X_raw 中间变量"
@@ -405,7 +405,7 @@ class TestIssue10Reindex:
 
     def test_reindex_is_used(self):
         """factor_preprocessor.py 中应使用 .reindex()"""
-        from analysis_v2.ml.v2.preprocessing.factor_preprocessor import impute_factors
+        from analysis_v2.ml.platform.ml.preprocessing.factor_preprocessor import impute_factors
 
         source = inspect.getsource(impute_factors)
         assert ".reindex(original_index)" in source, (

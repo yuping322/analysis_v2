@@ -540,7 +540,7 @@ def run_mlv2_comparison(composites: dict[str, pd.Series], start: str, end: str) 
         return {"error": f"Only {len(composite_ics)} valid composite IC series"}
 
     # Cross-family ridge on IC series
-    from analysis_v2.ml.v2.synthesis.cross_family import CrossFamilyModel
+    from analysis_v2.ml.platform.components.synthesis.cross_family import CrossFamilyModel
 
     # Build panel of IC series
     ic_panel = pd.DataFrame({cat: composite_ics[cat] for cat in composite_ics})

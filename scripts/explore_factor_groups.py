@@ -328,9 +328,9 @@ def intra_family_ridge(panels: dict, ret: pd.DataFrame, cat_map: dict) -> dict[s
         if len(Xt) < 100: continue
         Xa, ya = np.array(Xt), np.array(yt)
         if Xa.shape[1] > 50:
-            from analysis_v2.ml.v2.synthesis.intra_family import _pca_preprocess
+            from analysis_v2.ml.platform.components.synthesis.intra_family import _pca_preprocess
             Xa = _pca_preprocess(Xa, 50)
-        from analysis_v2.ml.v2.synthesis.intra_family import _ridge_predict
+        from analysis_v2.ml.platform.components.synthesis.intra_family import _ridge_predict
 
         vs = len(Xa)//2; best_a, best_l = RIDGE_ALPHA, float("inf")
         for a in [0.1,0.5,1.0,5.0,10.0]:
@@ -386,7 +386,7 @@ def cross_family_ridge(scores: dict, ret: pd.DataFrame) -> pd.Series:
             Xt.append(list(xv)); yt.append(yv)
     if len(Xt) < 100: return pd.Series(dtype=float)
     Xa, ya = np.array(Xt), np.array(yt)
-    from analysis_v2.ml.v2.synthesis.cross_family import _ridge_fit
+    from analysis_v2.ml.platform.components.synthesis.cross_family import _ridge_fit
     nf = Xa.shape[1]; vs = len(Xa)//2; best_a = 1.0; best_l = float("inf")
     for a in [0.1,0.5,1.0,5.0,10.0]:
         try:
