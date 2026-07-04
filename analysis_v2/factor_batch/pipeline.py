@@ -23,13 +23,24 @@ import pandas as pd
 
 from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR
 from . import config as _cfg
-from ._audit import _get_peak_memory_mb, _log_memory
+from ._audit import (
+    _detect_nan_columns,
+    _get_peak_memory_mb,
+    _log_memory,
+    _write_audit_log,
+)
 from ._phase_compute import (
+    _check_memory_available,
+    _estimate_budget_mb,
+    _extract_date_from_panels,
+    _is_backfill_category,
+    _merge_results,
     _phase_cross_sectional,
     _phase_cross_sectional_barra,
     _phase2_individual,
     _phase2_multi_date,
     _phase_raw,
+    _write_multi_date_slices,
 )
 from ._phase_write import (
     _apply_postprocess,
@@ -540,12 +551,3 @@ def _check_unknown_categories(file_groups: dict[str, list[str]]) -> None:
             "%d factors in 'other' file group — update CATEGORY_TO_FILE_GROUP",
             len(other),
         )
-
-
-# ═══════════════════════════════════════════════════════════════
-# 后向兼容 re-exports
-# 确保已有 from analysis_v2.factor_batch.pipeline import X 继续工作
-# ═══════════════════════════════════════════════════════════════
-
-# 模块级赋值保持 backward compat
-_get_write_lock = None  # 已内联到 _phase_write.py，不再需要

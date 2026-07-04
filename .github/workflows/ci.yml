@@ -29,6 +29,9 @@ jobs:
     - name: Check evaluation dependency boundaries
       run: bash scripts/dependency_check.sh
 
+    - name: Check dependency boundaries (tach)
+      run: tach check
+
     - name: Run ruff linting
       run: ruff check .
 

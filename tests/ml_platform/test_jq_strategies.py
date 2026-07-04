@@ -99,8 +99,8 @@ class TestFactorRegistry:
 
     def test_key_factors_present(self):
         """Verify critical factors are registered."""
-        critical = ["davol", "low_vol", "pb", "reversal", "mom", "vwap",
-                    "volmom", "value_pb", "debt", "old_ema_placeholder"]
+        critical = ["davol", "low_vol", "pb", "reversal", "mom", "vwap_amount",
+                    "cv_stable", "value_pb", "debt", "old_ema_placeholder"]
         for name in critical:
             assert name in JQ_FACTOR_REGISTRY, f"Missing critical factor: {name}"
 

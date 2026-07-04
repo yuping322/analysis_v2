@@ -108,6 +108,12 @@ markers = [
     "migration_mixed: migration tests for mixed input tier",
 ]
 
+[tool.coverage.run]
+source = ["analysis_v2"]
+omit = ["*/tests/*", "*/plugins/*", "*/scripts/*", "*/output/*"]
+command_line = "-m pytest"
+fail_under = 30
+
 [tool.ruff]
 line-length = 88
 target-version = "py310"

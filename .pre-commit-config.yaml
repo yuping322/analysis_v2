@@ -20,6 +20,13 @@ repos:
   - id: check-merge-conflict
   - id: debug-statements
   - id: check-docstring-first
+- repo: https://github.com/commitlint-tools/commitlint-pre-commit
+  rev: v0.1.0
+  hooks:
+  - id: commitlint
+    stages: [commit-msg]
+    args: ["--from=HEAD~1", "--to=HEAD"]
+
 - repo: https://github.com/charliermarsh/ruff-pre-commit
   rev: v0.1.0
   hooks:

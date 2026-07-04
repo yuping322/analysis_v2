@@ -29,7 +29,7 @@ from pathlib import Path
 import pandas as pd
 
 from analysis_v2.core.config import CACHE_DIR, ALL_SYMBOLS_FILE
-from analysis_v2.ml.v2.data_download.download_oss import download_file
+from analysis_v2.ml.platform.data.oss_downloader import download_file
 from analysis_v2.ml.v3.data.local_market_store import LocalMarketStore
 from analysis_v2.core.schemas.daily import STOCK_DAILY
 from analysis_v2.core.store.normalize import normalize_for_storage
