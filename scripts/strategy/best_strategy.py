@@ -596,7 +596,6 @@ def make_report(all_results: dict[str, dict], wf_results: dict | None,
                         continue
                     pr = eq_array[ei-1] / eq_array[si] - 1 if eq_array[si] > 0 else 0
                     # Approximate date range
-                    days_per_chunk = len(dates) / len(eq_array) * chunk if result.get("equity") is not None else chunk
                     lines.append(f"  | Sub-period {pi+1} (days {si}-{ei}) | {pr*100:+.2f}% |")
         lines.append("")
 
