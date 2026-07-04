@@ -30,6 +30,8 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import tushare as ts
+from analysis_v2.core.field_mapping import normalize_symbol
+
 
 logging.basicConfig(
     level=logging.INFO,
@@ -38,7 +40,7 @@ logging.basicConfig(
 log = logging.getLogger(__name__)
 
 DATA_DIR = Path(__file__).parent.parent.parent / "data_cache" / "market_data" / "daily"
-TUSHARE_TOKEN = "4b33969578cd316eb788f60605711745360834aded78ac672f2a0537"
+TUSHARE_TOKEN = os.environ.get("ANALYSIS_TUSHARE_TOKEN")
 ts.set_token(TUSHARE_TOKEN)
 pro = ts.pro_api()
 
@@ -97,8 +99,6 @@ def save_df_arrow(
         return False
 
 
-def normalize_symbol(code: str) -> str:
-    if pd.isna(code):
         return code
     code = str(code).strip()
     if "." in code:

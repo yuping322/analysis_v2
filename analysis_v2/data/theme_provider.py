@@ -17,6 +17,18 @@ from ..core.config import THEME_DATA_DIR
 logger = logging.getLogger(__name__)
 
 
+def _is_valid_symbols(symbols: str | list | None) -> list[str]:
+    """Parse and validate symbol string/list - handles NaN, empty, etc."""
+    if symbols is None:
+        return []
+    if isinstance(symbols, list):
+        return [s for s in symbols if s and str(s).strip() and str(s).lower() != 'nan']
+    if isinstance(symbols, str):
+        parts = symbols.split(',')
+        return [s for s in parts if s and s.strip() and s.lower() != 'nan']
+    return []
+
+
 class ThemeLocalProvider:
     """主题本地提供者 — 从 parquet 缓存 + JSON 文件缓存加载主题定义。
 
@@ -46,6 +58,7 @@ class ThemeLocalProvider:
         themes: list[dict] = []
         baskets: dict[str, list[str]] = {}
         symbol_to_themes: dict[str, list[str]] = {}
+        skipped_empty = 0
 
         # 1. 优先从 parquet 缓存加载（比 JSON 解析快 10x）
         parquet_file = THEME_DATA_DIR / "themes.parquet"
@@ -56,8 +69,10 @@ class ThemeLocalProvider:
                 for _, row in df.iterrows():
                     name = row["name"]
                     symbols_str = row.get("symbols", "")
-                    symbols = symbols_str.split(",") if symbols_str and symbols_str != "nan" else []
-                    if not symbols:
+                    symbols = _is_valid_symbols(symbols_str)
+                    if len(symbols) == 0:
+                        skipped_empty += 1
+                        logger.debug("Skipping theme '%s' with zero valid symbols", name)
                         continue
                     entry = {
                         "name": name,
@@ -76,8 +91,8 @@ class ThemeLocalProvider:
                 self._baskets = baskets
                 self._symbol_to_themes = symbol_to_themes
                 logger.info(
-                    "ThemeLocalProvider: loaded %d themes from parquet cache (%d unique symbols)",
-                    len(themes), len(symbol_to_themes),
+                    "ThemeLocalProvider: %d themes (%d skipped empty) from parquet cache (%d unique symbols)",
+                    len(themes), skipped_empty, len(symbol_to_themes),
                 )
                 return
             except Exception as e:
@@ -90,8 +105,14 @@ class ThemeLocalProvider:
                 with open(theme_file) as f:
                     json_themes = json.load(f)
                 for item in json_themes:
-                    symbols = item.get("symbols", [])
-                    if not symbols:
+                    raw_symbols = item.get("symbols", [])
+                    symbols = _is_valid_symbols(raw_symbols)
+                    if len(symbols) == 0:
+                        skipped_empty += 1
+                        logger.debug(
+                            "Skipping theme '%s' from JSON with zero valid symbols",
+                            item.get("name", "UNKNOWN"),
+                        )
                         continue
                     name = item["name"]
                     entry = {
@@ -127,6 +148,8 @@ class ThemeLocalProvider:
                         "keywords": ",".join(t.get("keywords", [])),
                         "source": t.get("source", "json_file"),
                     })
+                if not rows:
+                    return
                 df = pd.DataFrame(rows)
                 parquet_file.parent.mkdir(parents=True, exist_ok=True)
                 df.to_parquet(parquet_file, index=False)

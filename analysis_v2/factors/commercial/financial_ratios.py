@@ -953,7 +953,6 @@ class OperatingProfitGrowthRateFactor(FactorBase):
 
 @FactorRegistry.register(
     "sales_growth",
-    aliases=["营收增长率"],
 )
 class SalesGrowthFactor(FactorBase):
     name = "sales_growth"

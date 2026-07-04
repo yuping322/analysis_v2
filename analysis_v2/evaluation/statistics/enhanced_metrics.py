@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 def compute_enhanced_metrics(
     factor_panels: dict[str, pd.DataFrame],
     close_panel: pd.DataFrame,
-    min_dates: int = 15,
+    min_dates: int = 10,
     min_stocks: int = 10,
     quantiles: int = 5,
 ) -> pd.DataFrame:

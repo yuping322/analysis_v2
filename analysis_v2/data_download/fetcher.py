@@ -214,10 +214,7 @@ class DataFetcher:
         if ctx.start_date is None:
             return False
         existing = set(self._manager.list_partitions(table_name))
-        if table_name == "commodity_futures_daily":
-            expected = pd.bdate_range(ctx.start_date, ctx.end_date)
-        else:
-            expected = pd.date_range(ctx.start_date, ctx.end_date, freq="D")
+        expected = pd.bdate_range(ctx.start_date, ctx.end_date)
         expected_str = {d.strftime("%Y-%m-%d") for d in expected}
         if expected_str.issubset(existing):
             return True
@@ -463,6 +460,12 @@ class DataFetcher:
 
     @register_handler("stock_daily")
     def _fetch_stock_daily(self, ctx: FetchContext) -> int:
+        if self._should_skip("stock_daily", ctx):
+            logger.info("stock_daily %s: data already exists, skip", ctx.end_date_str)
+            return 0
+        if not ctx.symbols:
+            logger.info("stock_daily: no symbols, skip")
+            return 0
         needed = self._needed_stock_daily_adjusts(ctx)
         if not needed:
             logger.info(
@@ -506,9 +509,13 @@ class DataFetcher:
                     else combined
                 )
                 if not filtered.empty:
+                    from ..core.store.normalize import compute_missing_derived_fields as _cmdf
+                    filtered = _cmdf(filtered)
                     self._upsert_write("stock_daily", filtered)
                     total += len(filtered)
             else:
+                from ..core.store.normalize import compute_missing_derived_fields as _cmdf
+                combined = _cmdf(combined)
                 self._upsert_write("stock_daily", combined)
                 total += len(combined)
             logger.info("  stock_daily adjust=%s: %d rows", adj, len(combined))
@@ -694,6 +701,8 @@ class DataFetcher:
     def _fetch_north_holdings(self, ctx: FetchContext) -> int:
         if self._should_skip("north_holdings", ctx):
             return 0
+        if not ctx.symbols:
+            return 0
         total = 0
         latest_date = None
         for sym in ctx.symbols:
@@ -750,6 +759,8 @@ class DataFetcher:
     def _fetch_industry(self, ctx: FetchContext) -> int:
         if self._should_skip("industry", ctx):
             return 0
+        if not ctx.symbols:
+            return 0
         df = self._ds.get_industry_classification(ctx.symbols)
         if df is not None and not df.empty:
             if "industry" in df.columns and "industry_l1" not in df.columns:
@@ -762,6 +773,8 @@ class DataFetcher:
     @register_handler("stock_info")
     def _fetch_stock_info(self, ctx: FetchContext) -> int:
         if self._should_skip("stock_info", ctx):
+            return 0
+        if not ctx.symbols:
             return 0
         total = 0
         rows = []
@@ -1486,6 +1499,8 @@ class DataFetcher:
             dates = sorted(dates, reverse=True)
 
             total = 0
+            if not ctx.symbols:
+                return 0
             for dt in dates:
                 date_str = dt.strftime("%Y-%m-%d")
                 fetched = False
@@ -1529,6 +1544,8 @@ class DataFetcher:
             dates = sorted(dates, reverse=True)
 
             total = 0
+            if not ctx.symbols:
+                return 0
             for dt in dates:
                 date_str = dt.strftime("%Y-%m-%d")
                 fetched = False
@@ -1572,6 +1589,8 @@ class DataFetcher:
             dates = sorted(dates, reverse=True)
 
             total = 0
+            if not ctx.symbols:
+                return 0
             for dt in dates:
                 date_str = dt.strftime("%Y-%m-%d")
                 for sym in ctx.symbols:

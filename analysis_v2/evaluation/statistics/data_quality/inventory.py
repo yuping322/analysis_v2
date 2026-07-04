@@ -124,6 +124,9 @@ def scan_partitioned(base: Path, max_samples: int = 5) -> dict[str, dict]:
     for table_dir in sorted(base.iterdir()):
         if not table_dir.is_dir():
             continue
+        # Skip system directories (e.g. _locks)
+        if table_dir.name.startswith("_"):
+            continue
         tname = table_dir.name
         dates = _iter_dated_dirs(table_dir)
         n_dates = len(dates)

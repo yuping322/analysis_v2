@@ -115,8 +115,12 @@ def _run_champion_mine_impl(
     print(f"\nBuilding factor panel {start} ~ {end} ({symbols} symbols)...")
     try:
         panel = build_factor_panel(
-            start, end, max_symbols=symbols, return_horizon=horizon,
-            winsorize=True, standardize=True,
+            start,
+            end,
+            max_symbols=symbols,
+            return_horizon=horizon,
+            winsorize=True,
+            standardize=True,
         )
     except Exception as e:
         logger.error("Failed to build factor panel: %s", e)
@@ -125,21 +129,25 @@ def _run_champion_mine_impl(
 
     n_sym = panel.index.get_level_values("symbol").nunique()
     n_dates = panel.index.get_level_values("date").nunique()
-    print(f"  Panel: {len(panel)} rows, {n_sym} stocks, {n_dates} days, {len(panel.columns)} factors")
+    print(
+        f"  Panel: {len(panel)} rows, {n_sym} stocks, {n_dates} days, {len(panel.columns)} factors"
+    )
 
     print(f"\nRunning GA mining (pop={population}, gens={generations})...")
-    result = run_mining_pipeline({
-        "data": panel,
-        "return_column": "returns",
-        "population_size": population,
-        "n_generations": generations,
-        "top_k": top_k,
-        "correlation_threshold": corr_threshold,
-        "evaluation_enabled": False,
-        "min_ic": 0.0,
-        "min_ic_ir": 0.0,
-        "storage_path": output,
-    })
+    result = run_mining_pipeline(
+        {
+            "data": panel,
+            "return_column": "returns",
+            "population_size": population,
+            "n_generations": generations,
+            "top_k": top_k,
+            "correlation_threshold": corr_threshold,
+            "evaluation_enabled": False,
+            "min_ic": 0.0,
+            "min_ic_ir": 0.0,
+            "storage_path": output,
+        }
+    )
 
     report = result.get("report", {})
     discovered = report.get("total_discovered", 0)
@@ -147,18 +155,26 @@ def _run_champion_mine_impl(
     registered = report.get("champions_registered", 0)
     status = result.get("status", "unknown")
     print(f"\n  Status: {status}")
-    print(f"  Discovered: {discovered} → After dedup: {after_dedup} → Registered: {registered}")
+    print(
+        f"  Discovered: {discovered} → After dedup: {after_dedup} → Registered: {registered}"
+    )
 
     if json_output:
-        print(f"\nRaw result:\n{json.dumps(result, indent=2, ensure_ascii=False, default=str)}")
+        print(
+            f"\nRaw result:\n{json.dumps(result, indent=2, ensure_ascii=False, default=str)}"
+        )
 
     top = report.get("top_expressions", [])
     if top:
         print("\n  Top expressions:")
         for f in top[:top_k]:
-            print(f"    [#{f['rank']}] fitness={f.get('fitness', '?'):<8}  {f['expression']}")
+            print(
+                f"    [#{f['rank']}] fitness={f.get('fitness', '?'):<8}  {f['expression']}"
+            )
     else:
-        print("\n  No factors discovered. Try increasing --population or --generations.")
+        print(
+            "\n  No factors discovered. Try increasing --population or --generations."
+        )
 
     champions_file = Path(output) / "champions_registry.json"
     if champions_file.exists() and sync_champions_to_factors is not None:
@@ -210,10 +226,15 @@ def _cmd_champion_mine(args: argparse.Namespace) -> int:
         return 0
 
     return _run_champion_mine_impl(
-        symbols=_norm_symbols(args.symbols), population=args.population,
-        generations=args.generations, top_k=args.top_k,
-        horizon=args.horizon, corr_threshold=args.corr_threshold,
-        start=args.start, end=args.end, output=args.output,
+        symbols=_norm_symbols(args.symbols),
+        population=args.population,
+        generations=args.generations,
+        top_k=args.top_k,
+        horizon=args.horizon,
+        corr_threshold=args.corr_threshold,
+        start=args.start,
+        end=args.end,
+        output=args.output,
         json_output=args.json,
     )
 
@@ -293,7 +314,9 @@ def _run_mine_impl(
                     n_generations=generations,
                 )
             except ImportError:
-                print("Warning: mining pipeline not available, falling back to simple miner")
+                print(
+                    "Warning: mining pipeline not available, falling back to simple miner"
+                )
                 from analysis_v2.mining import GeneticMiner
 
                 result = GeneticMiner(
@@ -395,12 +418,14 @@ def _cmd_champions(args: argparse.Namespace) -> int:
                 score = None
                 if hasattr(c, "metrics") and isinstance(c.metrics, dict):
                     score = c.metrics.get("IC_IR") or c.metrics.get("fitness")
-                rows.append({
-                    "Rank": i,
-                    "Name": name,
-                    "Score": f"{score:.4f}" if score is not None else "",
-                    "Expression": expr[:55] + ("..." if len(expr) > 55 else ""),
-                })
+                rows.append(
+                    {
+                        "Rank": i,
+                        "Name": name,
+                        "Score": f"{score:.4f}" if score is not None else "",
+                        "Expression": expr[:55] + ("..." if len(expr) > 55 else ""),
+                    }
+                )
             if rows:
                 cli_output.print_table(pd.DataFrame(rows))
         return 0
@@ -428,6 +453,7 @@ def _run_champions_backtest_impl(**kwargs) -> int:
         return 1
 
     import argparse
+
     ns = argparse.Namespace(**kwargs)
     return _cmd_champions_backtest(ns, champions, registry)
 
@@ -459,9 +485,7 @@ def _cmd_champions_backtest(args: argparse.Namespace, champions: list, registry)
             output_dir = Path(output)
             output_dir.mkdir(parents=True, exist_ok=True)
         elif has_run_context():
-            output_dir = get_run_context().output_dir(
-                TEMP_BACKTEST_CHAMPIONS_DIR
-            )
+            output_dir = get_run_context().output_dir(TEMP_BACKTEST_CHAMPIONS_DIR)
         else:
             output_dir = Path("data_cache/temp/backtest_champions")
             output_dir.mkdir(parents=True, exist_ok=True)
@@ -591,14 +615,16 @@ def _cmd_champions_backtest(args: argparse.Namespace, champions: list, registry)
             key=lambda x: x[1].get("total_return") or -999,
             reverse=True,
         ):
-            rows.append({
-                "Expression": r.get("expression", name)[:40],
-                "Total Return": r.get("total_return", "?"),
-                "Ann%": r.get("annual_return", "?"),
-                "Sharpe": r.get("sharpe_ratio", "?"),
-                "MaxDD": r.get("max_drawdown", "?"),
-                "IC_IR": r.get("training_ic_ir", "?"),
-            })
+            rows.append(
+                {
+                    "Expression": r.get("expression", name)[:40],
+                    "Total Return": r.get("total_return", "?"),
+                    "Ann%": r.get("annual_return", "?"),
+                    "Sharpe": r.get("sharpe_ratio", "?"),
+                    "MaxDD": r.get("max_drawdown", "?"),
+                    "IC_IR": r.get("training_ic_ir", "?"),
+                }
+            )
         if rows:
             cli_output.print_table(pd.DataFrame(rows))
 
@@ -886,7 +912,9 @@ def _load_benchmark_ret(
             df = pd.read_parquet(p, columns=["index_code", "date", "close"])
             m = df[df["index_code"] == symbol]
             if m.empty:
-                m = df[df["index_code"].isin([symbol, symbol.split(".", maxsplit=1)[0]])]
+                m = df[
+                    df["index_code"].isin([symbol, symbol.split(".", maxsplit=1)[0]])
+                ]
             if not m.empty:
                 frames.append(m[["date", "close"]].rename(columns={"date": "dt"}))
         except Exception:
@@ -903,16 +931,116 @@ def _load_benchmark_ret(
     return out.pct_change(fill_method=None).fillna(0)
 
 
+def _dedup_specified_factors(args: argparse.Namespace) -> dict:
+    """Load specified factors from cache, compute IC series, dedup by correlation.
+
+    Operates on user-provided factor names from --factors, independently of
+    the ChampionRegistry.  Loads factor panels via DataLoader, computes
+    daily rank IC for each factor, then runs dedup_by_correlation.
+    """
+    from datetime import datetime
+
+    from analysis_v2.evaluation.cli.discovery import FactorDiscovery
+    from analysis_v2.evaluation.cli.loader import DataLoader
+    from analysis_v2.evaluation.panel_utils import build_returns_panel
+    from analysis_v2.mining.discovery import compute_rank_ic, dedup_by_correlation
+
+    factor_names = [f.strip() for f in args.factors.split(",")]
+    threshold = args.threshold
+
+    end = args.date or datetime.now().strftime("%Y-%m-%d")
+    start = (pd.Timestamp(end) - pd.Timedelta(days=120)).strftime("%Y-%m-%d")
+
+    PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
+    fdir = str(PROJECT_ROOT / "data_cache" / "factors")
+    mdir = str(PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_daily")
+
+    discovery = FactorDiscovery(fdir)
+    valid_names = discovery.filter_by_name(factor_names)
+
+    if not valid_names:
+        logger.warning("No factors found in cache: %s", factor_names)
+        return {"kept": [], "removed": [], "error": "No factors found in cache"}
+
+    missing = set(factor_names) - set(valid_names)
+    if missing:
+        logger.warning("Factors not found in cache: %s", sorted(missing))
+
+    loader = DataLoader(factor_dir=fdir, market_dir=mdir)
+    factor_panels = loader.load_factor_panels(
+        valid_names, start_date=start, end_date=end
+    )
+    if not factor_panels:
+        return {"kept": [], "removed": [], "error": "Could not load factor panels"}
+
+    close_panel = loader.load_close_panel(start_date=start, end_date=end)
+    returns_dict = build_returns_panel(close_panel, periods=[1])
+    returns_panel = returns_dict.get(1)
+    if returns_panel is None or returns_panel.empty:
+        return {"kept": [], "removed": [], "error": "Could not compute returns panel"}
+
+    factor_values = {}
+    factor_meta = []
+    for name in valid_names:
+        panel = factor_panels.get(name)
+        if panel is None or panel.empty:
+            continue
+        try:
+            ic = compute_rank_ic(panel, returns_panel)
+            if ic is not None and len(ic) > 10:
+                factor_values[name] = ic
+                ic_mean = float(ic.mean())
+                factor_meta.append(
+                    {
+                        "name": name,
+                        "expression": name,
+                        "composite_score": abs(ic_mean),
+                    }
+                )
+        except Exception as e:
+            logger.debug("Cannot compute IC for %s: %s", name, e)
+            continue
+
+    if not factor_meta:
+        return {
+            "kept": [],
+            "removed": [],
+            "error": "Could not compute IC for any factor",
+        }
+
+    factor_meta.sort(key=lambda x: x["composite_score"], reverse=True)
+
+    selected, removed_map = dedup_by_correlation(
+        factor_meta, factor_values, threshold=threshold
+    )
+
+    kept_names = {s["name"] for s in selected}
+    removed_list = [
+        {
+            "name": name,
+            "correlated_with": info.get("correlated_with", ""),
+            "correlation": info.get("correlation", 0),
+        }
+        for name, info in removed_map.items()
+    ]
+    kept_list = [n for n in valid_names if n in kept_names]
+
+    return {"kept": kept_list, "removed": removed_list}
+
+
 def _cmd_dedup(args: argparse.Namespace) -> int:
     """Factor deduplication by IC time-series correlation.
 
-    Two modes:
+    Three modes:
+      --factors: dedup specified factors by IC correlation
       --quick (default): dedup by champion metric similarity
       --full: build panel, compute IC series, correlate
-     --factors: dedup specified factors by IC time-series correlation
     """
-    if getattr(args, "factors", None):
-        return _dedup_specified_factors(args)
+    factors = getattr(args, "factors", None)
+    if factors:
+        result = _dedup_specified_factors(args)
+        _print_dedup_result(result, args)
+        return 0
 
     from analysis_v2.mining import ChampionRegistry
 
@@ -927,186 +1055,6 @@ def _cmd_dedup(args: argparse.Namespace) -> int:
         return _dedup_full(args, champions)
 
     return _dedup_quick(args, champions)
-
-def _dedup_specified_factors(args: argparse.Namespace) -> int:
-    """Dedup user-specified factors by IC time-series correlation.
-
-    Loads factor data from daily_features parquet cache,
-    computes daily rank IC for each factor, then runs dedup_by_correlation.
-    Falls back to date-organized files for factors not in daily_features.
-    """
-    from datetime import datetime
-    from pathlib import Path
-
-    factor_names = [f.strip() for f in args.factors.split(',') if f.strip()]
-    if not factor_names:
-        print('No factors specified.')
-        return 1
-
-    proj_root = Path(__file__).resolve().parent.parent.parent
-    features_path = proj_root / 'data_cache' / 'factors' / 'daily_features' / 'daily_features_v1_batch_0000.parquet'
-
-    all_data: list[pd.DataFrame] = []
-    found_names: set[str] = set()
-
-    # 1. Load from daily_features (2023 data, 88 factors)
-    if features_path.exists():
-        panel = pd.read_parquet(features_path)
-        # Deduplicate on (date, symbol) - take first occurrence
-        panel = panel.drop_duplicates(subset=['date', 'symbol'], keep='first')
-        available = [c for c in factor_names if c in panel.columns]
-        if available:
-            use_start = panel['date'].min()
-            use_end = panel['date'].max()
-            panel = panel[panel['date'].between(use_start, use_end)].copy()
-            cols = ['date', 'symbol'] + available
-            if 'close' in panel.columns:
-                cols.append('close')
-            cols = [c for c in cols if c in panel.columns]
-            all_data.append(panel[cols])
-            found_names.update(available)
-        logger.info('daily_features: found %d/%d requested factors (range %s ~ %s)',
-                    len(available), len(factor_names), panel['date'].min(), panel['date'].max())
-    else:
-        logger.warning('daily_features parquet not found at %s', features_path)
-
-    # 2. For factors not in daily_features, scan date-organized parquet files
-    missing = [n for n in factor_names if n not in found_names]
-    if missing:
-        factor_dir = proj_root / 'data_cache' / 'factors'
-        years = sorted(
-            d for d in factor_dir.iterdir()
-            if d.is_dir() and d.name.isdigit()
-        )
-
-        # Collect recent dates with meaningful data (>10 rows in any parquet)
-        collected_dates: list[Path] = []
-        for year in reversed(years):
-            date_dirs = sorted((factor_dir / year.name).iterdir())
-            for date_dir in reversed(date_dirs):
-                if not date_dir.is_dir():
-                    continue
-                # Skip placeholder directories (1-row files)
-                has_real_data = False
-                for f in date_dir.iterdir():
-                    if f.suffix == '.parquet':
-                        try:
-                            tmp = pd.read_parquet(f)
-                            if len(tmp) > 10:
-                                has_real_data = True
-                                break
-                        except Exception:
-                            pass
-                if has_real_data:
-                    collected_dates.append(date_dir)
-                    if len(collected_dates) >= 60:  # ~3 months of trading days
-                        break
-            if len(collected_dates) >= 60:
-                break
-
-        # Track whether we already have 'close' from step 1
-        has_close = any('close' in df.columns for df in all_data)
-
-        for date_dir in collected_dates:
-            for f in sorted(date_dir.iterdir()):
-                if f.suffix != '.parquet':
-                    continue
-                try:
-                    df = pd.read_parquet(f)
-                    found_in_file = [n for n in missing if n in df.columns]
-                    if not found_in_file:
-                        continue
-                    cols = ['date', 'symbol'] + found_in_file
-                    # Also collect close from raw files using raw_daily_close_lag0
-                    if not has_close and 'raw_daily_close_lag0' in df.columns:
-                        cols.append('raw_daily_close_lag0')
-                        has_close = True
-                    cols = [c for c in cols if c in df.columns]
-                    all_data.append(df[cols])
-                    found_names.update(found_in_file)
-                    logger.info('Found %d/%d factors in %s', len(found_in_file), len(missing), f.name)
-                except Exception as e:
-                    logger.debug('Cannot read %s: %s', f.name, e)
-
-    if not all_data:
-        print(f'No factor data found in cache')
-        return 1
-
-    # Merge all data
-    merged = all_data[0]
-    for df in all_data[1:]:
-        merged = pd.merge(merged, df, on=['date', 'symbol'], how='outer')
-
-    # Rename raw_daily_close_lag0 to close if that's our only close source
-    if 'raw_daily_close_lag0' in merged.columns and 'close' not in merged.columns:
-        merged = merged.rename(columns={'raw_daily_close_lag0': 'close'})
-
-    still_missing = [n for n in factor_names if n not in merged.columns]
-    available = [n for n in factor_names if n in merged.columns]
-    if still_missing:
-        print(f'Warning: factors not found in cache: {still_missing}')
-    if not available:
-        print('No available factors to dedup.')
-        return 1
-
-    # Set MultiIndex and compute forward returns
-    merged = merged.drop_duplicates(subset=['date', 'symbol'], keep='first')
-    merged = merged.set_index(['date', 'symbol'])
-
-    if 'close' in merged.columns:
-        close_wide = merged['close'].unstack(level='symbol')
-        rets = close_wide.pct_change(fill_method=None).shift(-1).fillna(0)
-    else:
-        print('Close price not available; cannot compute IC.')
-        return 1
-
-    # Compute rank IC for each factor
-    from analysis_v2.mining.discovery import dedup_by_correlation
-
-    factor_values: dict[str, pd.Series] = {}
-    scalar_scores: dict[str, float] = {}
-
-    logger.info('Computing rank IC for %d factors ...', len(available))
-    for name in available:
-        try:
-            fw = merged[name].unstack(level='symbol')
-            common = fw.index.intersection(rets.index)
-            fw = fw.loc[common]
-            r = rets.loc[common]
-            ic = compute_rank_ic(fw, r)
-            if ic is not None and len(ic.dropna()) > 10:
-                factor_values[name] = ic
-                scalar_scores[name] = abs(ic.mean())
-        except Exception as e:
-            logger.debug('Cannot compute IC for %s: %s', name, e)
-
-    if not factor_values:
-        print('Could not compute IC for any specified factor.')
-        return 1
-
-    # Run dedup sorted by mean |IC|
-    sorted_factors = sorted(factor_values.keys(), key=lambda n: scalar_scores[n], reverse=True)
-    factor_dicts = [
-        {'name': n, 'expression': '', 'composite_score': scalar_scores[n]}
-        for n in sorted_factors
-    ]
-
-    selected, removed_map = dedup_by_correlation(factor_dicts, factor_values, threshold=args.threshold)
-
-    kept_names = {s['name'] for s in selected}
-    removed_list = []
-    for name, info in removed_map.items():
-        removed_list.append({
-            'name': name,
-            'correlated_with': info.get('correlated_with', ''),
-            'correlation': info.get('correlation', 0),
-        })
-    kept_list = [n for n in sorted_factors if n in kept_names]
-
-    result = {'kept': kept_list, 'removed': removed_list}
-    _print_dedup_result(result, args)
-    return 0
-
 
 
 def _dedup_quick(args: argparse.Namespace, champions) -> int:
@@ -1273,7 +1221,9 @@ def _print_dedup_result(result: dict, args: argparse.Namespace) -> None:
         removed_count = len(result.get("removed", []))
         kept_count = len(result.get("kept", []))
         cli_output.header(f"Factor Deduplication (threshold={args.threshold})")
-        print(f"  Kept: {kept_count}  |  Removed: {removed_count}  |  Total: {kept_count + removed_count}")
+        print(
+            f"  Kept: {kept_count}  |  Removed: {removed_count}  |  Total: {kept_count + removed_count}"
+        )
         print()
         if result.get("kept"):
             rows = []
@@ -1283,11 +1233,13 @@ def _print_dedup_result(result: dict, args: argparse.Namespace) -> None:
         if result.get("removed"):
             rows = []
             for r in result["removed"]:
-                rows.append({
-                    "Name": r["name"],
-                    "Correlated With": r.get("correlated_with", "?"),
-                    "Correlation": f"{r.get('correlation', 0):.3f}",
-                })
+                rows.append(
+                    {
+                        "Name": r["name"],
+                        "Correlated With": r.get("correlated_with", "?"),
+                        "Correlation": f"{r.get('correlation', 0):.3f}",
+                    }
+                )
             cli_output.print_table(pd.DataFrame(rows), title="Removed (redundant)")
 
 
@@ -1328,6 +1280,7 @@ def _cmd_mine_eval(args: argparse.Namespace) -> int:
 def _run_mine_eval_impl(**kwargs) -> int:
     """Run mine eval from kwargs (for --background support)."""
     import argparse
+
     ns = argparse.Namespace(**kwargs)
     return _cmd_mine_eval_internal(ns)
 
@@ -1388,7 +1341,6 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
     print(f"  Backtest: {args.backtest}")
     print()
 
-
     # ── 2. 构建因子面板 ───────────────────────────────────────────
     print("  Building factor panel...", end=" ", flush=True)
 
@@ -1400,7 +1352,8 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
     filtered = [
         d
         for d in yr_dirs
-        if d.is_dir() and args.start <= d.name.replace("date=", "") <= extra_end.strftime("%Y-%m-%d")
+        if d.is_dir()
+        and args.start <= d.name.replace("date=", "") <= extra_end.strftime("%Y-%m-%d")
     ]
     paths = [str(p) for d in filtered for p in d.iterdir() if p.suffix == ".parquet"]
 
@@ -1424,7 +1377,9 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
             selected_symbols = all_symbols
         else:
             rng = np.random.default_rng(42)
-            selected_symbols = sorted(rng.choice(all_symbols, syms_limit, replace=False))
+            selected_symbols = sorted(
+                rng.choice(all_symbols, syms_limit, replace=False)
+            )
 
         sym_list = ", ".join(f"'{s}'" for s in selected_symbols)
 
@@ -1451,8 +1406,7 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
 
     # 限制股票数 is now done at load time above.
 
-
-# ── 3. 安全表达式计算 ─────────────────────────────────────────
+    # ── 3. 安全表达式计算 ─────────────────────────────────────────
     _ALLOWED = {
         ast.Expression,
         ast.BinOp,
@@ -1479,9 +1433,12 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
         for node in ast.walk(tree):
             if type(node) not in _ALLOWED:
                 return None
-            if isinstance(node, ast.Call) and not isinstance(node.func, (ast.Name, ast.Attribute)):
+            if isinstance(node, ast.Call) and not isinstance(
+                node.func, (ast.Name, ast.Attribute)
+            ):
                 return None
         from analysis_v2.core.transform import SAFE_EXPR_FUNCS
+
         safe = {c: panel[c] for c in panel.columns}
         safe.update(SAFE_EXPR_FUNCS)
         try:
@@ -1494,6 +1451,7 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
 
     def cross_sectional_ic(factor_s, ret_s):
         from analysis_v2.core.ic_core import cross_sectional_ic as _core_ic
+
         f_panel = factor_s.unstack("symbol")
         r_panel = ret_s.unstack("symbol")
         ic_series = _core_ic(f_panel, r_panel, method="rank", min_stocks=20)
@@ -1522,14 +1480,18 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
 
     # ── 4. IC 分析 + 评估 ─────────────────────────────────────────
     cli_output.subheader("IC Analysis")
-    print(f"  {'#':<3} {'Factor':<30} {'IC_mean':>8} {'IC_IR':>7} {'IC+%':>6} {'Status':<8}")
+    print(
+        f"  {'#':<3} {'Factor':<30} {'IC_mean':>8} {'IC_IR':>7} {'IC+%':>6} {'Status':<8}"
+    )
     print(f"  {'─' * 65}")
 
-    evaluator = UnifiedEvaluator(config=UnifiedConfig(
-        do_backtest=False,
-        report_dir=str(args.output),
-        enabled_gates=["quality_gate"],
-    ))
+    evaluator = UnifiedEvaluator(
+        config=UnifiedConfig(
+            do_backtest=False,
+            report_dir=str(args.output),
+            enabled_gates=["quality_gate"],
+        )
+    )
     eval_results = []
     ic_results = []
 
@@ -1556,10 +1518,7 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
                 "ic_ir": round(ic_ir, 4),
                 "ic_pos_ratio": round(ic_pos, 4),
                 "ic_series": (
-                    {
-                        str(k): v
-                        for k, v in ic_series.items()
-                    }
+                    {str(k): v for k, v in ic_series.items()}
                     if len(ic_series) <= 500
                     else {}
                 ),
@@ -1589,7 +1548,8 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
                     "grade": cert.grade if cert.grade else None,
                     "quality_gate": (
                         cert.quality_gate_result.to_dict()
-                        if cert.quality_gate_result and hasattr(cert.quality_gate_result, "to_dict")
+                        if cert.quality_gate_result
+                        and hasattr(cert.quality_gate_result, "to_dict")
                         else None
                     ),
                 }
@@ -1612,7 +1572,9 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
     backtest_results = []
     if args.backtest:
         cli_output.subheader("Backtest Results")
-        print(f"  {'#':<3} {'Factor':<26} {'Ret':>6} {'Ann':>6} {'Sharpe':>6} {'MDD':>7} {'Status':<8}")
+        print(
+            f"  {'#':<3} {'Factor':<26} {'Ret':>6} {'Ann':>6} {'Sharpe':>6} {'MDD':>7} {'Status':<8}"
+        )
         print(f"  {'─' * 65}")
 
         close_wide = panel[["close"]].unstack(level="symbol")
@@ -1735,22 +1697,34 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
         )
 
     cli_output.subheader("Summary")
-    print(f"  {'#':<3} {'Expression':<35} {'IC_mean':>8} {'IC_IR':>7} {'Score':>7} {'Grade':<5}")
+    print(
+        f"  {'#':<3} {'Expression':<35} {'IC_mean':>8} {'IC_IR':>7} {'Score':>7} {'Grade':<5}"
+    )
     print(f"  {'─' * 65}")
     for i, r in enumerate(ic_results, 1):
         score = next(
-            (e.get("score", "") for e in eval_results if e.get("expression") == r["expression"]),
+            (
+                e.get("score", "")
+                for e in eval_results
+                if e.get("expression") == r["expression"]
+            ),
             "",
         )
         grade = next(
-            (e.get("grade", "") for e in eval_results if e.get("expression") == r["expression"]),
+            (
+                e.get("grade", "")
+                for e in eval_results
+                if e.get("expression") == r["expression"]
+            ),
             "",
         )
         ic_mean = r.get("ic_mean", 0)
         ic_ir = r.get("ic_ir", 0)
         status = r.get("status", "ok")
         expr_str = r["expression"][:33]
-        score_str = f"{score:.1f}" if isinstance(score, (int, float)) else str(score or "")
+        score_str = (
+            f"{score:.1f}" if isinstance(score, (int, float)) else str(score or "")
+        )
         print(
             f"  {i:<3} {expr_str:<35} {ic_mean:>+8.4f} {ic_ir:>+7.4f} {score_str:>7} {grade or ''!s:<5}  {status}"
         )
@@ -1758,7 +1732,9 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
     if args.backtest:
         print(f"\n{'─' * 65}")
         print("  Backtest Results:")
-        print(f"  {'#':<3} {'Expression':<35} {'Ret':>6} {'Ann':>6} {'Sharpe':>6} {'MDD':>7}")
+        print(
+            f"  {'#':<3} {'Expression':<35} {'Ret':>6} {'Ann':>6} {'Sharpe':>6} {'MDD':>7}"
+        )
         print("  " + "-" * 67)
         for i, r in enumerate(backtest_results, 1):
             if r.get("status") != "ok":
@@ -1798,6 +1774,182 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
 
 # ═══ Report Generation ═══════════════════════════════════
 
+
+def _compute_ic_on_the_fly(
+    factor_name: str,
+    start: str | None,
+    end: str | None,
+) -> tuple[dict, pd.Series, list[float]]:
+    """Compute IC metrics on-the-fly from cached factor data and market data.
+
+    Used as fallback when the factor is not found in the pre-computed IC CSV.
+    Returns (metrics dict, IC series, group_returns list).
+    """
+    import glob
+    import pyarrow.dataset as ds
+    import pyarrow.parquet as pq
+    from scipy.stats import spearmanr
+
+    ic_data: dict[str, float] = {}
+    ic_series = pd.Series(dtype=float)
+    group_returns: list[float] = []
+
+    # 1. Load factor values from cache (walk all category parquet files)
+    cache_dir = _PROJECT_ROOT / "data_cache" / "factors"
+    factor_files = sorted(
+        glob.glob(str(cache_dir / "*/**/factors_*.parquet"), recursive=True)
+    )
+
+    factor_wide = None
+    for f_path in factor_files:
+        try:
+            table = pq.read_table(
+                f_path, columns=["symbol", "date", factor_name]
+            )
+            if table.num_rows == 0:
+                continue
+            pdf = table.to_pandas()
+            if pdf.empty or pdf[factor_name].isna().all():
+                continue
+            pdf["date"] = pd.to_datetime(pdf["date"])
+            if start:
+                pdf = pdf[pdf["date"] >= start]
+            if end:
+                pdf = pdf[pdf["date"] <= end]
+            if pdf.empty:
+                continue
+            wide = pdf.pivot_table(
+                index="date", columns="symbol", values=factor_name
+            )
+            if factor_wide is None:
+                factor_wide = wide
+            else:
+                factor_wide = pd.concat([factor_wide, wide])
+        except Exception:
+            continue
+
+    if factor_wide is None or factor_wide.empty:
+        return ic_data, ic_series, group_returns
+
+    factor_wide = factor_wide.sort_index()
+
+    # 2. Load close prices from market data (Hive-partitioned parquet)
+    market_dir = (
+        _PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_daily"
+    )
+    if not market_dir.exists():
+        return ic_data, ic_series, group_returns
+
+    symbols = list(factor_wide.columns)
+    start_full = (factor_wide.index[0] - pd.Timedelta(days=10)).strftime(
+        "%Y-%m-%d"
+    )
+    end_full = (factor_wide.index[-1] + pd.Timedelta(days=10)).strftime(
+        "%Y-%m-%d"
+    )
+
+    dataset_m = ds.dataset(str(market_dir), format="parquet", partitioning="hive")
+    table_m = dataset_m.to_table(
+        columns=["symbol", "date", "close"],
+        filter=(
+            (ds.field("date") >= start_full)
+            & (ds.field("date") <= end_full)
+            & ds.field("symbol").isin(symbols)
+        ),
+    )
+    price_df = table_m.to_pandas()
+    if price_df.empty:
+        return ic_data, ic_series, group_returns
+    price_df["date"] = pd.to_datetime(price_df["date"])
+    close_wide = price_df.pivot_table(
+        index="date", columns="symbol", values="close"
+    )
+
+    # 3. Forward returns (5-day)
+    fwd_ret = close_wide.pct_change(5).shift(-5)
+    common_dates = factor_wide.index.intersection(fwd_ret.index[:-5])
+    common_syms = factor_wide.columns.intersection(fwd_ret.columns)
+
+    f = factor_wide.loc[common_dates, common_syms]
+    r = fwd_ret.loc[common_dates, common_syms]
+
+    # 4. Daily rank IC
+    ic_vals = []
+    for d in common_dates:
+        fv = f.loc[d]
+        rv = r.loc[d]
+        valid = fv.notna() & rv.notna()
+        if valid.sum() > 10:
+            ic, _ = spearmanr(fv[valid], rv[valid])
+            ic_vals.append({"date": d, "ic": ic})
+
+    if not ic_vals:
+        return ic_data, ic_series, group_returns
+
+    ic_df = pd.DataFrame(ic_vals).set_index("date")
+    ic_series = ic_df["ic"]
+
+    ic_data["ic_mean"] = float(ic_df["ic"].mean())
+    ic_data["ic_std"] = float(ic_df["ic"].std())
+    ic_data["ic_ir"] = float(ic_df["ic"].mean() / ic_df["ic"].std()) if ic_df["ic"].std() > 0 else 0.0
+    ic_data["ic_pos_ratio"] = float((ic_df["ic"] > 0).mean())
+
+    # 5. Group returns (decile)
+    grp_list = []
+    for d in common_dates:
+        fv = f.loc[d]
+        rv = r.loc[d]
+        valid = fv.notna() & rv.notna()
+        if valid.sum() > 10:
+            fv_v, rv_v = fv[valid], rv[valid]
+            try:
+                q = pd.qcut(fv_v.rank(method="first"), 10, labels=False, duplicates="drop")
+                for g in range(10):
+                    grp = rv_v[q == g]
+                    if len(grp) > 0:
+                        grp_list.append({"date": d, "group": g, "ret": grp.mean()})
+            except Exception:
+                continue
+
+    if grp_list:
+        gr_df = pd.DataFrame(grp_list)
+        spread_values = {}
+        for date_val, grp_grp in gr_df.groupby("date"):
+            if len(grp_grp) > 1:
+                max_g = grp_grp["group"].max()
+                min_g = grp_grp["group"].min()
+                if max_g != min_g:
+                    spread_values[date_val] = (
+                        grp_grp[grp_grp["group"] == max_g]["ret"].values[0]
+                        - grp_grp[grp_grp["group"] == min_g]["ret"].values[0]
+                    )
+        if spread_values:
+            spread_s = pd.Series(spread_values)
+            ic_data["annualized_spread"] = float(spread_s.mean() * 252)
+            ic_data["spread_t_stat"] = float(spread_s.mean() / spread_s.std()) if spread_s.std() > 0 else 0.0
+        group_returns = [float(gr_df[gr_df.group == g]["ret"].mean()) for g in range(10)]
+        group_returns = [0 if pd.isna(x) else x for x in group_returns]
+
+    return ic_data, ic_series, group_returns
+
+
+    # ── Fallback: compute IC on-the-fly if not in cache ──
+    if not ic_data:
+        logger.info(
+            "Factor %%s not in IC CSV, computing on-the-fly from cache...",
+            args.factor,
+        )
+        fallback_d, fallback_s, fallback_g = _compute_ic_on_the_fly(
+            args.factor, args.start, args.end
+        )
+        if fallback_d:
+            ic_data = fallback_d
+            ic_series = fallback_s
+            group_returns = fallback_g
+        else:
+            logger.warning(
+                "On-the-fly computation also failed for %%s", args.factor
+            )
 
 def _cmd_report_tear_sheet(args: argparse.Namespace) -> int:
     from analysis_v2.visualization import FactorTearSheet
@@ -1840,9 +1992,8 @@ def _cmd_report_tear_sheet(args: argparse.Namespace) -> int:
             cache_dir = proj_root / "data_cache" / "temp" / "reports"
             cache_dir.mkdir(parents=True, exist_ok=True)
             output = str(cache_dir / f"{args.factor}_tear_sheet.md")
-        md = sheet.generate_markdown(output)
-        print(md)
-        print(f"\nTear sheet generated: {output}")
+        sheet.generate_markdown(output)
+        print(f"Tear sheet generated: {output}")
         return 0
     except Exception as e:
         logger.error("Tear sheet generation failed: %s", e)
@@ -2026,9 +2177,12 @@ def _run_ml_impl(
         from analysis_v2.ml.train_lightgbm import train_lightgbm_model
 
         result = train_lightgbm_model(
-            train_end=train_end, test_end=test_end,
-            n_estimators=n_estimators, learning_rate=learning_rate,
-            max_depth=max_depth, min_samples_leaf=min_samples_leaf,
+            train_end=train_end,
+            test_end=test_end,
+            n_estimators=n_estimators,
+            learning_rate=learning_rate,
+            max_depth=max_depth,
+            min_samples_leaf=min_samples_leaf,
         )
         print(f"ML training done: {result}")
         return 0
@@ -2098,6 +2252,7 @@ def _run_full_run_impl(
         ]
         results = {}
         import pandas as pd
+
         pipeline_dir = (
             _PROJECT_ROOT
             / "output"
@@ -2121,9 +2276,12 @@ def _run_full_run_impl(
                 rc = _run_ensemble_impl()
             elif action == "ml":
                 rc = _run_ml_impl(
-                    train_end=train_end, test_end=test_end,
-                    n_estimators=n_estimators, learning_rate=learning_rate,
-                    max_depth=max_depth, min_samples_leaf=min_samples_leaf,
+                    train_end=train_end,
+                    test_end=test_end,
+                    n_estimators=n_estimators,
+                    learning_rate=learning_rate,
+                    max_depth=max_depth,
+                    min_samples_leaf=min_samples_leaf,
                 )
             else:
                 rc = 0
@@ -2302,8 +2460,12 @@ def _run_ga_explore_run_impl(
 
     print(f"\n[ga-explore] Starting experiment: {config.name}")
     print(f"  Period: {config.start_date} -> {config.end_date}")
-    print(f"  Data source: {'ML weekly factors' if config.ml_factors else 'Production Parquet'}")
-    print(f"  Horizon: T+{config.horizon}  Pop: {config.population_size}  Gens: {config.n_generations}")
+    print(
+        f"  Data source: {'ML weekly factors' if config.ml_factors else 'Production Parquet'}"
+    )
+    print(
+        f"  Horizon: T+{config.horizon}  Pop: {config.population_size}  Gens: {config.n_generations}"
+    )
     print(f"  Depth: {config.max_depth}  Symbols: {config.max_symbols}")
     print()
 
@@ -2351,13 +2513,21 @@ def _cmd_ga_explore_run(args: argparse.Namespace) -> int:
         print(f"Task submitted: {task_id}")
         return 0
     return _run_ga_explore_run_impl(
-        name=args.name, start=args.start, end=args.end,
-        factors=args.factors, horizon=args.horizon,
-        pop=args.pop, gens=args.gens, depth=args.depth,
-        symbols=_sym, top_k=args.top_k,
+        name=args.name,
+        start=args.start,
+        end=args.end,
+        factors=args.factors,
+        horizon=args.horizon,
+        pop=args.pop,
+        gens=args.gens,
+        depth=args.depth,
+        symbols=_sym,
+        top_k=args.top_k,
         eval_sample_ratio=args.eval_sample_ratio,
-        no_winsorize=args.no_winsorize, no_standardize=args.no_standardize,
-        ml_factors=args.ml_factors, factor_coverage=args.factor_coverage,
+        no_winsorize=args.no_winsorize,
+        no_standardize=args.no_standardize,
+        ml_factors=args.ml_factors,
+        factor_coverage=args.factor_coverage,
     )
 
 
@@ -2377,10 +2547,14 @@ def _run_ga_explore_batch_impl(dry_run: bool = False) -> int:
     print(f"{'=' * 60}")
 
     if results.get("experiments"):
-        print(f"\n  {'Experiment':<30} {'Status':<10} {'Fitness':<10} {'IC_IR':<10} {'Time':<8}")
+        print(
+            f"\n  {'Experiment':<30} {'Status':<10} {'Fitness':<10} {'IC_IR':<10} {'Time':<8}"
+        )
         print(f"  {'-' * 70}")
         for exp in results["experiments"]:
-            print(f"  {exp['name'][:28]:<30} {exp['status']:<10} {exp.get('top_fitness', 0):<10.4f} {exp.get('top_ic_ir', 0):<10.4f} {exp.get('elapsed', 0):<8.0f}s")
+            print(
+                f"  {exp['name'][:28]:<30} {exp['status']:<10} {exp.get('top_fitness', 0):<10.4f} {exp.get('top_ic_ir', 0):<10.4f} {exp.get('elapsed', 0):<8.0f}s"
+            )
     return 0
 
 
@@ -2438,14 +2612,22 @@ def _run_ga_explore_seeds_impl(
 
     def _make_seed_config(seed):
         return ExploreConfig(
-            name=seed.name, description=seed.description,
-            start_date=seed.start_date, end_date=seed.end_date,
-            factors=seed.factors, ml_factors=seed.ml_factors,
+            name=seed.name,
+            description=seed.description,
+            start_date=seed.start_date,
+            end_date=seed.end_date,
+            factors=seed.factors,
+            ml_factors=seed.ml_factors,
             factor_coverage=seed.factor_coverage,
-            horizon=horizon, population_size=pop, n_generations=gens,
-            max_depth=depth, max_symbols=symbols, top_k=top_k,
+            horizon=horizon,
+            population_size=pop,
+            n_generations=gens,
+            max_depth=depth,
+            max_symbols=symbols,
+            top_k=top_k,
             eval_sample_ratio=eval_sample_ratio,
-            winsorize=not no_winsorize, standardize=not no_standardize,
+            winsorize=not no_winsorize,
+            standardize=not no_standardize,
         )
 
     if seed_names:
@@ -2471,10 +2653,14 @@ def _run_ga_explore_seeds_impl(
     print(f"  Seeds complete: {results['n_success']}/{results['n_total']} succeeded")
     print(f"{'=' * 60}")
     if results.get("experiments"):
-        print(f"\n  {'Seed':<25} {'Status':<10} {'Fitness':<10} {'IC_IR':<10} {'Time':<8}")
+        print(
+            f"\n  {'Seed':<25} {'Status':<10} {'Fitness':<10} {'IC_IR':<10} {'Time':<8}"
+        )
         print(f"  {'-' * 65}")
         for exp in results["experiments"]:
-            print(f"  {exp['name'][:23]:<25} {exp['status']:<10} {exp.get('top_fitness', 0):<10.4f} {exp.get('top_ic_ir', 0):<10.4f} {exp.get('elapsed', 0):<8.0f}s")
+            print(
+                f"  {exp['name'][:23]:<25} {exp['status']:<10} {exp.get('top_fitness', 0):<10.4f} {exp.get('top_ic_ir', 0):<10.4f} {exp.get('elapsed', 0):<8.0f}s"
+            )
     return 0
 
 
@@ -2484,11 +2670,18 @@ def _cmd_ga_explore_seeds(args: argparse.Namespace) -> int:
         from .pipeline import submit_callable
 
         kwargs = {
-            "names": args.names, "list_only": False, "dry_run": args.dry_run,
-            "pop": args.pop, "gens": args.gens, "depth": args.depth,
-            "symbols": _sym, "horizon": args.horizon,
-            "top_k": args.top_k, "eval_sample_ratio": args.eval_sample_ratio,
-            "no_winsorize": args.no_winsorize, "no_standardize": args.no_standardize,
+            "names": args.names,
+            "list_only": False,
+            "dry_run": args.dry_run,
+            "pop": args.pop,
+            "gens": args.gens,
+            "depth": args.depth,
+            "symbols": _sym,
+            "horizon": args.horizon,
+            "top_k": args.top_k,
+            "eval_sample_ratio": args.eval_sample_ratio,
+            "no_winsorize": args.no_winsorize,
+            "no_standardize": args.no_standardize,
         }
         task_id = submit_callable(
             name="ga-explore-seeds",
@@ -2499,11 +2692,18 @@ def _cmd_ga_explore_seeds(args: argparse.Namespace) -> int:
         print(f"Task submitted: {task_id}")
         return 0
     return _run_ga_explore_seeds_impl(
-        names=args.names, list_only=args.list, dry_run=args.dry_run,
-        pop=args.pop, gens=args.gens, depth=args.depth,
-        symbols=_sym, horizon=args.horizon,
-        top_k=args.top_k, eval_sample_ratio=args.eval_sample_ratio,
-        no_winsorize=args.no_winsorize, no_standardize=args.no_standardize,
+        names=args.names,
+        list_only=args.list,
+        dry_run=args.dry_run,
+        pop=args.pop,
+        gens=args.gens,
+        depth=args.depth,
+        symbols=_sym,
+        horizon=args.horizon,
+        top_k=args.top_k,
+        eval_sample_ratio=args.eval_sample_ratio,
+        no_winsorize=args.no_winsorize,
+        no_standardize=args.no_standardize,
     )
 
 
@@ -2592,6 +2792,7 @@ def _cmd_ga_explore_backtest(args: argparse.Namespace) -> int:
 def _run_ga_explore_backtest_impl(**kwargs) -> int:
     """Run GA backtest from kwargs (for --background support)."""
     import argparse
+
     ns = argparse.Namespace(**kwargs)
     return _cmd_ga_explore_backtest_internal(ns)
 
@@ -2634,7 +2835,9 @@ def _cmd_ga_explore_backtest_internal(args: argparse.Namespace) -> int:
         print(f"Error: registry not found: {reg}")
         return 1
     champions = json.loads(reg.read_text(encoding="utf-8")).get("champions", [])
-    champions = sorted(champions, key=lambda c: c.get("generation", 0), reverse=True)[: args.top_k]
+    champions = sorted(champions, key=lambda c: c.get("generation", 0), reverse=True)[
+        : args.top_k
+    ]
     if not champions:
         print("No champions found!")
         return 1
@@ -2782,9 +2985,12 @@ def _cmd_ga_explore_backtest_internal(args: argparse.Namespace) -> int:
         for node in ast.walk(tree):
             if type(node) not in _ALLOWED:
                 return None
-            if isinstance(node, ast.Call) and not isinstance(node.func, (ast.Name, ast.Attribute)):
+            if isinstance(node, ast.Call) and not isinstance(
+                node.func, (ast.Name, ast.Attribute)
+            ):
                 return None
         from analysis_v2.core.transform import SAFE_EXPR_FUNCS
+
         safe = {c: panel[c] for c in panel.columns}
         safe.update(SAFE_EXPR_FUNCS)
         try:
@@ -2797,6 +3003,7 @@ def _cmd_ga_explore_backtest_internal(args: argparse.Namespace) -> int:
 
     def cross_sectional_ic(factor_s, ret_s):
         from analysis_v2.core.ic_core import cross_sectional_ic as _core_ic
+
         f_panel = factor_s.unstack("symbol")
         r_panel = ret_s.unstack("symbol")
         ic_series = _core_ic(f_panel, r_panel, method="rank", min_stocks=20)
@@ -2951,6 +3158,7 @@ def _cmd_ga_explore_vectorbt(args: argparse.Namespace) -> int:
 def _run_ga_explore_vectorbt_impl(**kwargs) -> int:
     """Run GA vectorbt from kwargs (for --background support)."""
     import argparse
+
     ns = argparse.Namespace(**kwargs)
     return _cmd_ga_explore_vectorbt_internal(ns)
 
@@ -2996,7 +3204,9 @@ def _cmd_ga_explore_vectorbt_internal(args: argparse.Namespace) -> int:
         print(f"Error: registry not found: {reg}")
         return 1
     champions = json.loads(reg.read_text(encoding="utf-8")).get("champions", [])
-    champions = sorted(champions, key=lambda c: c.get("generation", 0), reverse=True)[: args.top_k]
+    champions = sorted(champions, key=lambda c: c.get("generation", 0), reverse=True)[
+        : args.top_k
+    ]
     if not champions:
         print("No champions found!")
         return 1
@@ -3148,9 +3358,12 @@ def _cmd_ga_explore_vectorbt_internal(args: argparse.Namespace) -> int:
         for node in ast.walk(tree):
             if type(node) not in _ALLOWED:
                 return None
-            if isinstance(node, ast.Call) and not isinstance(node.func, (ast.Name, ast.Attribute)):
+            if isinstance(node, ast.Call) and not isinstance(
+                node.func, (ast.Name, ast.Attribute)
+            ):
                 return None
         from analysis_v2.core.transform import SAFE_EXPR_FUNCS
+
         safe = {c: panel[c] for c in panel.columns}
         safe.update(SAFE_EXPR_FUNCS)
         try:
@@ -3227,11 +3440,16 @@ def _cmd_ga_explore_vectorbt_internal(args: argparse.Namespace) -> int:
             )
             print(
                 f"Ret={res.total_return:>6.2%}  Ann={res.annual_return:>6.2%}  "
-                f"Sharpe={res.sharpe_ratio:>5.2f}  Win={getattr(res,'win_rate',0):>5.2%}  "
-                f"MDD={res.max_drawdown:>6.2%}  Calmar={getattr(res,'calmar_ratio',0):>5.2f}  "
+                f"Sharpe={res.sharpe_ratio:>5.2f}  Win={getattr(res, 'win_rate', 0):>5.2%}  "
+                f"MDD={res.max_drawdown:>6.2%}  Calmar={getattr(res, 'calmar_ratio', 0):>5.2f}  "
                 f"Trades={res.trades:>5d}  "
                 f"Alpha={res.alpha:>+.4f}"
-                + (f"  p={getattr(res.stats,'return_p_value',0):.3f}" if getattr(res.stats,"return_p_value",0) > 0 and getattr(res.stats,"return_p_value",0) < 1 else "")
+                + (
+                    f"  p={getattr(res.stats, 'return_p_value', 0):.3f}"
+                    if getattr(res.stats, "return_p_value", 0) > 0
+                    and getattr(res.stats, "return_p_value", 0) < 1
+                    else ""
+                )
             )
         except Exception as e:
             print(f"ERROR: {e}")
@@ -3276,58 +3494,86 @@ def _cmd_ga_explore_vectorbt_internal(args: argparse.Namespace) -> int:
 
 # ═══ Register ═══════════════════════════════════════════
 
+
 def _cmd_strategy_a(args: argparse.Namespace) -> int:
     """Strategy A — S8_GrowthDefense: 增长+防御复合因子 — 每日选股/回测/评估
-    
+
     2因子复合 (Rank-normalized):
       - yoy_eps_q (60%)              — 同比盈利增长
       - defense_profitability (40%)  — 防御质量
-    
+
     Note: Previously S2_GrowthFlow / S12_StrategyA; unified as S8_GrowthDefense.
     """
-    import json as _json
-    import time
     import logging
+    import time
     import warnings
     from pathlib import Path as _Path
-    
-    from analysis_v2.evaluation.statistics.fast_batch_evaluator import load_raw_data
-    from analysis_v2.evaluation.reporting.evaluate_defense_alpha_theme import (
-        drop_bad_dates, KNOWN_BAD_DATES, make_factors, _load_cached_factors,
-        add_defense_quality, add_liquidity_factors, add_fund_flow_factors,
-        add_defense_composite, add_dividend_factors, add_vpin_factors,
-        add_sentiment_composite, add_blocktrade_factors, add_dragontiger_factors,
-        add_limitup_factors, add_macro_factors, add_sector_rotation_factors,
-        add_sector_industry_factors, add_growth_composite, build_dividend_ttm_panel,
+
+    from analysis_v2.backtesting.factor_strategy import (
+        FactorStrategyConfig,
+        run_factor_strategy_backtest,
     )
-    from analysis_v2.evaluation.reporting.eight_dimensions import add_eight_dim_composites
-    from analysis_v2.backtesting.factor_strategy import run_factor_strategy_backtest, FactorStrategyConfig
-    
+    from analysis_v2.evaluation.reporting.eight_dimensions import (
+        add_eight_dim_composites,
+    )
+    from analysis_v2.evaluation.reporting.evaluate_defense_alpha_theme import (
+        KNOWN_BAD_DATES,
+        _load_cached_factors,
+        add_blocktrade_factors,
+        add_defense_composite,
+        add_defense_quality,
+        add_dividend_factors,
+        add_dragontiger_factors,
+        add_fund_flow_factors,
+        add_growth_composite,
+        add_limitup_factors,
+        add_liquidity_factors,
+        add_macro_factors,
+        add_sector_industry_factors,
+        add_sector_rotation_factors,
+        add_sentiment_composite,
+        add_vpin_factors,
+        build_dividend_ttm_panel,
+        drop_bad_dates,
+        make_factors,
+    )
+    from analysis_v2.evaluation.statistics.fast_batch_evaluator import load_raw_data
+
     warnings.filterwarnings("ignore")
     logger = logging.getLogger(__name__)
     market_dir = "data_cache/market_data/daily"
-    
+
     action = args.action or "picks"
     start_date = args.start or "2026-01-01"
     end_date = args.end or "2026-06-30"
     # For picks, use latest available date
     pick_date = args.date or end_date
-    
+
     # Warmup for rolling computations
     warmup_start = "2025-09-01"
-    
+
     print(f"[Strategy A] action={action} period={start_date}~{end_date}")
-    
+
     # Step 1: Load raw data
     print("  Loading market data...", end=" ", flush=True)
     t0 = time.time()
-    c, o, h, l, v, a_amt, rets, concurrent_rets, pe, mc = load_raw_data("data_cache", warmup_start, end_date)
-    c, o, h, l, v, a_amt, rets, pe, mc = drop_bad_dates(KNOWN_BAD_DATES, c, o, h, l, v, a_amt, rets, pe, mc)
-    print(f"{c.shape}, {time.time()-t0:.0f}s")
-    
+    c, o, h, l, v, a_amt, rets, concurrent_rets, pe, mc = load_raw_data(
+        "data_cache", warmup_start, end_date
+    )
+    c, o, h, l, v, a_amt, rets, pe, mc = drop_bad_dates(
+        KNOWN_BAD_DATES, c, o, h, l, v, a_amt, rets, pe, mc
+    )
+    print(f"{c.shape}, {time.time() - t0:.0f}s")
+
     # Step 2: Load valuation data
     base = _Path(market_dir) / "stock_valuation"
-    vdirs = sorted([d for d in base.glob("date=*") if warmup_start <= d.name.split("=")[1] <= end_date])
+    vdirs = sorted(
+        [
+            d
+            for d in base.glob("date=*")
+            if warmup_start <= d.name.split("=")[1] <= end_date
+        ]
+    )
     val_dfs = []
     for vd in vdirs:
         for fn in ("data.parquet", "part_0000.parquet", "data_0.parquet"):
@@ -3342,54 +3588,109 @@ def _cmd_strategy_a(args: argparse.Namespace) -> int:
                     continue
     val_all = pd.concat(val_dfs, ignore_index=True)
     val_all["symbol"] = val_all["symbol"].str.lower()
-    
+
     def _vp(col):
-        return (val_all.pivot_table(index="date", columns="symbol", values=col, aggfunc="first")
-                .sort_index().astype(float).pipe(lambda x: x.set_index(pd.to_datetime(x.index))))
-    
+        return (
+            val_all.pivot_table(
+                index="date", columns="symbol", values=col, aggfunc="first"
+            )
+            .sort_index()
+            .astype(float)
+            .pipe(lambda x: x.set_index(pd.to_datetime(x.index)))
+        )
+
     pb = _vp("pb_ratio").reindex(index=rets.index, columns=rets.columns)
     ps = _vp("ps_ratio").reindex(index=rets.index, columns=rets.columns)
     pcf = _vp("pcf_ratio").reindex(index=rets.index, columns=rets.columns)
     dv_ratio = _vp("dv_ratio").reindex(index=rets.index, columns=rets.columns)
     dv_ttm = _vp("dv_ttm").reindex(index=rets.index, columns=rets.columns)
-    turnover_ratio = _vp("turnover_ratio").reindex(index=rets.index, columns=rets.columns)
-    
+    turnover_ratio = _vp("turnover_ratio").reindex(
+        index=rets.index, columns=rets.columns
+    )
+
     # Dividend TTM reconstruction
-    new_dv = build_dividend_ttm_panel("data_cache", close=c, start_date=warmup_start, end_date=end_date)
+    new_dv = build_dividend_ttm_panel(
+        "data_cache", close=c, start_date=warmup_start, end_date=end_date
+    )
     if new_dv is not None and not new_dv.empty:
         dv_ttm = new_dv.reindex(index=rets.index, columns=rets.columns)
         dv_ratio = dv_ttm
-    for _var, _name in [(pb, 'pb'), (ps, 'ps'), (pcf, 'pcf'), (dv_ratio, 'dv_ratio'), (dv_ttm, 'dv_ttm'), (turnover_ratio, 'turnover_ratio')]:
+    for _var, _name in [
+        (pb, "pb"),
+        (ps, "ps"),
+        (pcf, "pcf"),
+        (dv_ratio, "dv_ratio"),
+        (dv_ttm, "dv_ttm"),
+        (turnover_ratio, "turnover_ratio"),
+    ]:
         if isinstance(_var, pd.DataFrame) and not _var.empty:
             _var = _var.reindex(index=rets.index, columns=rets.columns).ffill()
-            if _name == 'pb': pb = _var
-            elif _name == 'ps': ps = _var
-            elif _name == 'pcf': pcf = _var
-            elif _name == 'dv_ratio': dv_ratio = _var
-            elif _name == 'dv_ttm': dv_ttm = _var
-            elif _name == 'turnover_ratio': turnover_ratio = _var
-    
+            if _name == "pb":
+                pb = _var
+            elif _name == "ps":
+                ps = _var
+            elif _name == "pcf":
+                pcf = _var
+            elif _name == "dv_ratio":
+                dv_ratio = _var
+            elif _name == "dv_ttm":
+                dv_ttm = _var
+            elif _name == "turnover_ratio":
+                turnover_ratio = _var
+
     # Step 3: Build factor panels
     print("  Building factor panels...", end=" ", flush=True)
     panels = make_factors(c, o, h, l, v, a_amt, pe, mc)
     panels = _load_cached_factors("data_cache", c, panels, warmup_start, end_date)
-    panels = add_defense_quality(panels, c, o, h, l, v, a_amt, pe, mc, pb, ps, pcf, dv_ratio, dv_ttm, turnover_ratio, None, concurrent_rets)
+    panels = add_defense_quality(
+        panels,
+        c,
+        o,
+        h,
+        l,
+        v,
+        a_amt,
+        pe,
+        mc,
+        pb,
+        ps,
+        pcf,
+        dv_ratio,
+        dv_ttm,
+        turnover_ratio,
+        None,
+        concurrent_rets,
+    )
     panels = add_dividend_factors(panels, dv_ttm, dv_ratio, concurrent_rets)
     panels = add_defense_composite(panels)
     panels = add_vpin_factors(panels, c, o, h, l, v, a_amt, concurrent_rets)
-    panels = add_sentiment_composite(panels, c, o, h, l, v, a_amt, concurrent_rets, turnover_ratio, mc)
+    panels = add_sentiment_composite(
+        panels, c, o, h, l, v, a_amt, concurrent_rets, turnover_ratio, mc
+    )
     panels = add_blocktrade_factors(panels, "data_cache", warmup_start, end_date, c, v)
     panels = add_dragontiger_factors(panels, "data_cache", warmup_start, end_date, c)
-    panels = add_limitup_factors(panels, "data_cache", warmup_start, end_date, c, concurrent_rets)
-    panels = add_liquidity_factors(panels, c, v, a_amt, concurrent_rets, turnover_ratio, None)
-    panels = add_macro_factors(panels, "data_cache", warmup_start, end_date, concurrent_rets)
-    panels = add_sector_rotation_factors(panels, "data_cache", warmup_start, end_date, concurrent_rets)
-    panels = add_sector_industry_factors(panels, "data_cache", c, concurrent_rets, start_date)
-    panels = add_fund_flow_factors(panels, "data_cache", warmup_start, end_date, concurrent_rets, v, c)
+    panels = add_limitup_factors(
+        panels, "data_cache", warmup_start, end_date, c, concurrent_rets
+    )
+    panels = add_liquidity_factors(
+        panels, c, v, a_amt, concurrent_rets, turnover_ratio, None
+    )
+    panels = add_macro_factors(
+        panels, "data_cache", warmup_start, end_date, concurrent_rets
+    )
+    panels = add_sector_rotation_factors(
+        panels, "data_cache", warmup_start, end_date, concurrent_rets
+    )
+    panels = add_sector_industry_factors(
+        panels, "data_cache", c, concurrent_rets, start_date
+    )
+    panels = add_fund_flow_factors(
+        panels, "data_cache", warmup_start, end_date, concurrent_rets, v, c
+    )
     panels = add_growth_composite(panels)
     panels = add_eight_dim_composites(panels)
-    print(f"{len(panels)} panels, {time.time()-t0:.0f}s")
-    
+    print(f"{len(panels)} panels, {time.time() - t0:.0f}s")
+
     # S8_GrowthDefense: yoy_eps_q (60%) + defense_profitability (40%)
     # Unified with scripts/strategy_a/{daily_picks,backtest,comprehensive_verify}.py
     # which use this as the default + recommended strategy (see 真实数据结论.md).
@@ -3402,7 +3703,7 @@ def _cmd_strategy_a(args: argparse.Namespace) -> int:
     if missing:
         print(f"  ERROR: Missing factors: {missing}")
         return 1
-    
+
     # Build composite score
     existing = {n: panels[n] for n in weight_map}
     ref = next(iter(existing.values()))
@@ -3410,10 +3711,12 @@ def _cmd_strategy_a(args: argparse.Namespace) -> int:
     for name, w in weight_map.items():
         fp = existing[name]
         rk = fp.rank(axis=1, pct=True)
-        comp += (rk.reindex(index=comp.index, columns=comp.columns).fillna(0.5) - 0.5) * w
-    
+        comp += (
+            rk.reindex(index=comp.index, columns=comp.columns).fillna(0.5) - 0.5
+        ) * w
+
     c_eval = c.loc[start_date:end_date]
-    
+
     if action == "picks":
         # Find latest available date in composite
         pick_dates = [d for d in comp.index if d <= pd.Timestamp(pick_date)]
@@ -3424,21 +3727,28 @@ def _cmd_strategy_a(args: argparse.Namespace) -> int:
         scores = comp.loc[latest_date].dropna().sort_values(ascending=False)
         top_k = min(args.top_k or 30, len(scores))
         picks = scores.head(top_k)
-        
-        print(f"\n{'='*70}")
+
+        print(f"\n{'=' * 70}")
         print(f"  Strategy A — Top {top_k} Picks ({latest_date.date()})")
-        print(f"{'='*70}")
+        print(f"{'=' * 70}")
         print(f"  {'Rank':<6} {'Symbol':<12} {'Score':>8}")
-        print(f"  {'-'*26}")
+        print(f"  {'-' * 26}")
         for i, (sym, score) in enumerate(picks.items(), 1):
             print(f"  {i:<6} {sym:<12} {score:>8.4f}")
-        
+
         if args.json:
             import json
-            buy_list = [{"rank": i+1, "symbol": sym, "score": round(score, 4)}
-                       for i, (sym, score) in enumerate(picks.items())]
-            print(json.dumps({"date": str(latest_date.date()), "picks": buy_list}, indent=2))
-    
+
+            buy_list = [
+                {"rank": i + 1, "symbol": sym, "score": round(score, 4)}
+                for i, (sym, score) in enumerate(picks.items())
+            ]
+            print(
+                json.dumps(
+                    {"date": str(latest_date.date()), "picks": buy_list}, indent=2
+                )
+            )
+
     elif action == "backtest":
         print(f"\n  Running backtest {start_date}~{end_date}...")
         cfg = FactorStrategyConfig(
@@ -3448,8 +3758,9 @@ def _cmd_strategy_a(args: argparse.Namespace) -> int:
         )
         # CSI300 benchmark
         idx_dir = _Path(market_dir) / "index_daily"
-        idx_dirs = sorted([d for d in idx_dir.glob("date=*") 
-                          if d.name.split("=")[1] >= "2020-01-01"])
+        idx_dirs = sorted(
+            [d for d in idx_dir.glob("date=*") if d.name.split("=")[1] >= "2020-01-01"]
+        )
         idx_dfs = []
         for id_ in idx_dirs:
             try:
@@ -3467,45 +3778,68 @@ def _cmd_strategy_a(args: argparse.Namespace) -> int:
                 csi.index = pd.to_datetime(csi.index)
                 csi_r = csi["close"].pct_change(fill_method=None).fillna(0)
                 benchmark = csi_r.loc[start_date:end_date]
-        
-        result = run_factor_strategy_backtest(c_eval, comp.loc[start_date:end_date], config=cfg, benchmark=benchmark)
+
+        result = run_factor_strategy_backtest(
+            c_eval, comp.loc[start_date:end_date], config=cfg, benchmark=benchmark
+        )
         r = result.result
-        
-        print(f"\n{'='*70}")
-        print(f"  Strategy A Backtest Results")
-        print(f"{'='*70}")
-        print(f"  Total Return:  {r.total_return*100:>+8.2f}%")
-        print(f"  Ann Return:    {r.annual_return*100:>+8.2f}%")
-        print(f"  Volatility:    {r.volatility*100:>8.2f}%")
+
+        print(f"\n{'=' * 70}")
+        print("  Strategy A Backtest Results")
+        print(f"{'=' * 70}")
+        print(f"  Total Return:  {r.total_return * 100:>+8.2f}%")
+        print(f"  Ann Return:    {r.annual_return * 100:>+8.2f}%")
+        print(f"  Volatility:    {r.volatility * 100:>8.2f}%")
         print(f"  Sharpe:        {r.sharpe_ratio:>8.2f}")
-        print(f"  Max DD:        {r.max_drawdown*100:>8.2f}%")
+        print(f"  Max DD:        {r.max_drawdown * 100:>8.2f}%")
         print(f"  Calmar:        {r.calmar_ratio:>8.2f}")
-        print(f"  Win Rate:      {r.win_rate*100:>8.1f}%")
+        print(f"  Win Rate:      {r.win_rate * 100:>8.1f}%")
         if r.information_ratio is not None:
             print(f"  Info Ratio:    {r.information_ratio:>8.2f} (vs CSI300)")
         print(f"  Avg Names:     {result.diagnostics.get('avg_names', 'N/A'):>8}")
         print(f"  Cost bps/day:  {result.diagnostics.get('cost_bps_per_day', 0):>8.1f}")
-    
+
     elif action == "evaluate":
         print(f"\n  Evaluating factor IC {start_date}~{end_date}...")
         from analysis_v2.evaluation.statistics.fast_batch_evaluator import fast_ic_eval
+
         rets_eval = rets.loc[start_date:end_date]
-        panels_eval = {k: v.loc[start_date:end_date] for k, v in panels.items() 
-                      if isinstance(v, pd.DataFrame) and len(v.loc[start_date:end_date]) > 20}
+        panels_eval = {
+            k: v.loc[start_date:end_date]
+            for k, v in panels.items()
+            if isinstance(v, pd.DataFrame) and len(v.loc[start_date:end_date]) > 20
+        }
         result = fast_ic_eval(panels_eval, rets_eval, min_dates=15, min_stocks=30)
-        
+
         # Filter to strategy factors
-        factor_names = list(weight_map.keys()) + ["dim_size", "dim_lowvol", "dim_momentum", "dim_sector"]
-        sub = result[result["factor"].isin(factor_names)].sort_values("ic_ir", ascending=False)
+        factor_names = list(weight_map.keys()) + [
+            "dim_size",
+            "dim_lowvol",
+            "dim_momentum",
+            "dim_sector",
+        ]
+        sub = result[result["factor"].isin(factor_names)].sort_values(
+            "ic_ir", ascending=False
+        )
         print(f"\n  {'Factor':<30} {'IC':>8} {'IR':>8} {'PosRate':>8}")
-        print(f"  {'-'*54}")
+        print(f"  {'-' * 54}")
         for _, r in sub.iterrows():
-            print(f"  {r['factor']:<30} {r['ic_mean']:>8.4f} {r['ic_ir']:>8.3f} {r['ic_pos_ratio']:>8.2%}")
-        
+            print(
+                f"  {r['factor']:<30} {r['ic_mean']:>8.4f} {r['ic_ir']:>8.3f} {r['ic_pos_ratio']:>8.2%}"
+            )
+
         if args.json:
             import json
-            print(json.dumps(sub[["factor","ic_mean","ic_ir","ic_pos_ratio"]].to_dict(orient="records"), indent=2))
-    
+
+            print(
+                json.dumps(
+                    sub[["factor", "ic_mean", "ic_ir", "ic_pos_ratio"]].to_dict(
+                        orient="records"
+                    ),
+                    indent=2,
+                )
+            )
+
     return 0
 
 
@@ -3526,13 +3860,18 @@ def _load_factor_price_from_files(
     Returns:
         (factor_wide, close_wide, factor_name) 三元组
     """
+
     def _read_file(path: str) -> pd.DataFrame:
         if path.endswith(".parquet"):
             return pd.read_parquet(path)
         return pd.read_csv(path)
 
-    def _pivot_long(df: pd.DataFrame, index_col: str, col_col: str, val_col: str) -> pd.DataFrame:
-        return df.pivot_table(index=index_col, columns=col_col, values=val_col, aggfunc="first").sort_index()
+    def _pivot_long(
+        df: pd.DataFrame, index_col: str, col_col: str, val_col: str
+    ) -> pd.DataFrame:
+        return df.pivot_table(
+            index=index_col, columns=col_col, values=val_col, aggfunc="first"
+        ).sort_index()
 
     # Load factor file
     raw = _read_file(factor_file)
@@ -3542,7 +3881,9 @@ def _load_factor_price_from_files(
     if "date" in raw.columns and "symbol" in raw.columns:
         val_cols = [c for c in raw.columns if c not in ("date", "symbol")]
         if len(val_cols) == 0:
-            raise ValueError("Factor file must have at least one value column besides date/symbol")
+            raise ValueError(
+                "Factor file must have at least one value column besides date/symbol"
+            )
         val_col = val_cols[0]
         factor_name = val_col
         raw["date"] = pd.to_datetime(raw["date"])
@@ -3597,6 +3938,7 @@ def _cmd_html_report(args: argparse.Namespace) -> int:
     缓存模式: --factor log_return_1 [--start 2020-01-01 --end 2025-01-01 --syms 300]
     """
     import duckdb
+
     from analysis_v2.evaluation.reporting.factor_report import FactorReport
 
     PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -3614,7 +3956,10 @@ def _cmd_html_report(args: argparse.Namespace) -> int:
         print(f"Loading factor from file: {args.factor_file}")
         try:
             factor_wide, close_wide, factor_name = _load_factor_price_from_files(
-                args.factor_file, args.price_file, start_date, end_date,
+                args.factor_file,
+                args.price_file,
+                start_date,
+                end_date,
             )
         except Exception as e:
             print(f"Error loading factor file: {e}")
@@ -3623,9 +3968,13 @@ def _cmd_html_report(args: argparse.Namespace) -> int:
         if close_wide is None and with_backtest:
             print("  [No price data — backtest disabled]")
             with_backtest = False
-        print(f"  Factor panel: {factor_wide.shape[0]} dates x {factor_wide.shape[1]} symbols")
+        print(
+            f"  Factor panel: {factor_wide.shape[0]} dates x {factor_wide.shape[1]} symbols"
+        )
         if close_wide is not None:
-            print(f"  Price panel: {close_wide.shape[0]} dates x {close_wide.shape[1]} symbols")
+            print(
+                f"  Price panel: {close_wide.shape[0]} dates x {close_wide.shape[1]} symbols"
+            )
             common_dates = factor_wide.index.intersection(close_wide.index)
             common_syms = factor_wide.columns.intersection(close_wide.columns)
             factor_wide = factor_wide.loc[common_dates, common_syms]
@@ -3638,23 +3987,37 @@ def _cmd_html_report(args: argparse.Namespace) -> int:
             factor_name=factor_name,
         )
         try:
-            result = report.run(run_backtest=with_backtest, skip_validation=close_wide is None)
+            result = report.run(
+                run_backtest=with_backtest, skip_validation=close_wide is None
+            )
         except Exception as e:
             print(f"Error during evaluation: {e}")
             return 1
         # Print summary
         if result.score:
-            print(f"  Score: {result.score.total_score:.1f}  Grade: {result.score.grade}")
+            print(
+                f"  Score: {result.score.total_score:.1f}  Grade: {result.score.grade}"
+            )
         if result.quality_gate and result.quality_gate.ic_analysis:
             ic = result.quality_gate.ic_analysis
-            print(f"  IC: mu={ic.ic_mean:.4f}  IR={ic.ic_ir:.3f}  Pos%={ic.ic_positive_ratio:.1%}")
+            print(
+                f"  IC: mu={ic.ic_mean:.4f}  IR={ic.ic_ir:.3f}  Pos%={ic.ic_positive_ratio:.1%}"
+            )
         if result.backtest:
             bt = result.backtest
-            print(f"  Sharpe: {bt.sharpe_ratio:.2f}  Return: {bt.total_return:.2%}  MDD: {bt.max_drawdown:.1%}")
+            print(
+                f"  Sharpe: {bt.sharpe_ratio:.2f}  Return: {bt.total_return:.2%}  MDD: {bt.max_drawdown:.1%}"
+            )
         # Generate HTML
         output = getattr(args, "output", None)
         if not output:
-            output = str(PROJECT_ROOT / "data_cache" / "temp" / "reports" / f"{factor_name}_report.html")
+            output = str(
+                PROJECT_ROOT
+                / "data_cache"
+                / "temp"
+                / "reports"
+                / f"{factor_name}_report.html"
+            )
         Path(output).parent.mkdir(parents=True, exist_ok=True)
         report.to_html(output)
         print(f"HTML report saved: {output}")
@@ -3666,7 +4029,11 @@ def _cmd_html_report(args: argparse.Namespace) -> int:
         return 1
 
     print(f"Looking for factor '{factor_name}' in cache...")
-    yr_dirs = sorted(d for d in FACTOR_CACHE.iterdir() if d.is_dir() and d.name.isdigit() and len(d.name) == 4)
+    yr_dirs = sorted(
+        d
+        for d in FACTOR_CACHE.iterdir()
+        if d.is_dir() and d.name.isdigit() and len(d.name) == 4
+    )
     if not yr_dirs:
         print("Error: No factor cache found")
         return 1
@@ -3684,7 +4051,9 @@ def _cmd_html_report(args: argparse.Namespace) -> int:
                 if f.suffix != ".parquet":
                     continue
                 try:
-                    cols = duckdb.sql(f"SELECT column_name FROM (DESCRIBE '{f}') WHERE column_name = '{factor_name}'").fetchall()
+                    cols = duckdb.sql(
+                        f"SELECT column_name FROM (DESCRIBE '{f}') WHERE column_name = '{factor_name}'"
+                    ).fetchall()
                     if len(cols) > 0:
                         df_day = pd.read_parquet(f, columns=["symbol", factor_name])
                         day_str = ddir.name
@@ -3707,7 +4076,23 @@ def _cmd_html_report(args: argparse.Namespace) -> int:
         factor_wide = factor_wide.loc[factor_wide.index >= start_date]
     if end_date:
         factor_wide = factor_wide.loc[factor_wide.index <= end_date]
-    print(f"  Factor panel: {factor_wide.shape[0]} dates x {factor_wide.shape[1]} symbols")
+    print(
+        f"  Factor panel: {factor_wide.shape[0]} dates x {factor_wide.shape[1]} symbols"
+    )
+
+    # Guard: empty after date filtering
+    if factor_wide.shape[0] == 0:
+        available_dates = sorted(found.keys())
+        if available_dates:
+            msg = (
+                f"Factor '{factor_name}' has no data between {start_date} and {end_date}. "
+                f"Available dates: {available_dates[0]} to {available_dates[-1]} "
+                f"({len(available_dates)} dates total)."
+            )
+        else:
+            msg = f"Factor '{factor_name}' has no data in cache."
+        print(f"Error: {msg}")
+        return 1
 
     # Subsample symbols
     if factor_wide.shape[1] > syms_limit:
@@ -3717,24 +4102,33 @@ def _cmd_html_report(args: argparse.Namespace) -> int:
 
     # Load price data from cache
     print("  Loading price data...")
+    date_range = pd.date_range(factor_wide.index[0], factor_wide.index[-1], freq="B")
     close_wide = None
     try:
-        date_range = pd.date_range(factor_wide.index[0], factor_wide.index[-1], freq="B")
-        date_strs = [d.strftime("%Y-%m-%d") for d in date_range]
-        close_df = _load_close_from_market_data(date_strs)
-        if not close_df.empty:
-            common_syms = factor_wide.columns.intersection(close_df.columns)
-            close_wide = close_df[common_syms]
-            print(f"  Price panel: {close_wide.shape[0]} dates x {close_wide.shape[1]} symbols")
-            # Align
-            common_dates = factor_wide.index.intersection(close_wide.index)
-            common_syms = factor_wide.columns.intersection(close_wide.columns)
-            factor_wide = factor_wide.loc[common_dates, common_syms]
-            close_wide = close_wide.loc[common_dates, common_syms]
-            print(f"  Aligned: {len(common_dates)} dates, {len(common_syms)} symbols")
-        else:
-            print("  Price data not available for the date range")
-            close_wide = None
+        from analysis_v2.data import get_combined_data
+
+        price_panel = get_combined_data(
+            symbols=list(factor_wide.columns),
+            fields=["close"],
+            start_date=date_range[0].strftime("%Y-%m-%d"),
+            end_date=date_range[-1].strftime("%Y-%m-%d"),
+        )
+        if price_panel is not None and "close" in price_panel.columns:
+            close_wide = price_panel["close"]
+            if close_wide is not None and close_wide.shape[0] > 0:
+                print(
+                    f"  Price panel: {close_wide.shape[0]} dates x {close_wide.shape[1]} symbols"
+                )
+                # Align
+                common_dates = factor_wide.index.intersection(close_wide.index)
+                common_syms = factor_wide.columns.intersection(close_wide.columns)
+                factor_wide = factor_wide.loc[common_dates, common_syms]
+                close_wide = close_wide.loc[common_dates, common_syms]
+                print(
+                    f"  Aligned: {len(common_dates)} dates, {len(common_syms)} symbols"
+                )
+            else:
+                close_wide = None
     except Exception as e:
         print(f"  Warning: price data unavailable ({e}), backtest will be disabled")
         with_backtest = False
@@ -3751,7 +4145,9 @@ def _cmd_html_report(args: argparse.Namespace) -> int:
         factor_name=factor_name,
     )
     try:
-        result = report.run(run_backtest=with_backtest, skip_validation=close_wide is None)
+        result = report.run(
+            run_backtest=with_backtest, skip_validation=close_wide is None
+        )
     except Exception as e:
         print(f"Error during evaluation: {e}")
         return 1
@@ -3761,15 +4157,25 @@ def _cmd_html_report(args: argparse.Namespace) -> int:
         print(f"  Score: {result.score.total_score:.1f}  Grade: {result.score.grade}")
     if result.quality_gate and result.quality_gate.ic_analysis:
         ic = result.quality_gate.ic_analysis
-        print(f"  IC: mu={ic.ic_mean:.4f}  IR={ic.ic_ir:.3f}  Pos%={ic.ic_positive_ratio:.1%}")
+        print(
+            f"  IC: mu={ic.ic_mean:.4f}  IR={ic.ic_ir:.3f}  Pos%={ic.ic_positive_ratio:.1%}"
+        )
     if result.backtest:
         bt = result.backtest
-        print(f"  Sharpe: {bt.sharpe_ratio:.2f}  Return: {bt.total_return:.2%}  MDD: {bt.max_drawdown:.1%}")
+        print(
+            f"  Sharpe: {bt.sharpe_ratio:.2f}  Return: {bt.total_return:.2%}  MDD: {bt.max_drawdown:.1%}"
+        )
 
     # Generate HTML
     output = getattr(args, "output", None)
     if not output:
-        output = str(PROJECT_ROOT / "data_cache" / "temp" / "reports" / f"{factor_name}_report.html")
+        output = str(
+            PROJECT_ROOT
+            / "data_cache"
+            / "temp"
+            / "reports"
+            / f"{factor_name}_report.html"
+        )
     Path(output).parent.mkdir(parents=True, exist_ok=True)
     report.to_html(output)
     print(f"HTML report saved: {output}")

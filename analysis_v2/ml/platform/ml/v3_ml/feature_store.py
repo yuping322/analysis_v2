@@ -6,6 +6,7 @@ import logging
 from pathlib import Path
 
 import pandas as pd
+from analysis_v2.core.store.normalize import normalize_for_storage
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +57,7 @@ class FeatureStore:
         path = feature_dir / filename
 
         if fmt == "parquet":
-            df.to_parquet(path, index=False)
+            normalize_for_storage(df).to_parquet(path, index=False)
         else:
             df.to_csv(path, index=False, encoding="utf-8-sig")
 

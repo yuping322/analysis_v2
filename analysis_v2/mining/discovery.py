@@ -254,10 +254,10 @@ def dedup_by_correlation(
 
         redundant = False
         for kept_name, kept_ic_series in kept_ic.items():
-            aligned = pd.concat([ic_series, kept_ic_series], axis=1).dropna()
-            if len(aligned) < 10:
+            common = ic_series.align(kept_ic_series, join='inner')
+            if len(common[0]) < 10:
                 continue
-            corr = float(aligned.iloc[:, 0].corr(aligned.iloc[:, 1]))
+            corr = float(common[0].corr(common[1]))
             if corr > threshold:
                 redundant_map[name] = {
                     "correlated_with": kept_name,

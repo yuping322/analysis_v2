@@ -220,7 +220,7 @@ class DuckDBEngine:
             for p in paths
         )
 
-        sql = f"SELECT {', '.join(columns) if columns else '*'} FROM read_parquet([{paths_str}], union_by_name=true)"
+        sql = f"SELECT {', '.join(columns) if columns else '*'} FROM read_parquet([{paths_str}], hive_partitioning=true, union_by_name=true)"
         if where_clause:
             sql += f" WHERE {where_clause}"
         if order_by:

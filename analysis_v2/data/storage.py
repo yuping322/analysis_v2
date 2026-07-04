@@ -558,7 +558,6 @@ class StorageDataSource(AbstractDataSource):
                     parq[0],
                     columns=[
                         "index_code",
-                        "date",
                         "open",
                         "high",
                         "low",
@@ -567,6 +566,7 @@ class StorageDataSource(AbstractDataSource):
                         "amount",
                     ],
                 )
+                seg["date"] = pd.Timestamp(dt_str)
                 m = seg["index_code"].isin(index_codes)
                 if not m.any():
                     continue

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """补全 stk_limit_price 数据：遍历所有交易日下载"""
+from analysis_v2.core.config import TUSHARE_TOKEN
 import sys, time
 from datetime import datetime
 from pathlib import Path

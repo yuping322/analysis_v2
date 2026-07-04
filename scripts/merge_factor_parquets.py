@@ -72,20 +72,29 @@ def load_factor_panel(factor_root: str, date: str) -> pd.DataFrame | None:
         return dfs[0]
 
     # 多 parquet 合并: 统一键列类型后 merge
-    join_keys = ["instrument", "trade_date"]
+    join_keys = ["symbol", "date"]
 
     def _ensure_key_dtype(df: pd.DataFrame) -> pd.DataFrame:
-        """确保 join_keys 列的 dtypes 一致（统一用对象类型）。"""
+        """确保 join_keys 列的 dtypes 一致（统一用str）。"""
         df = df.copy()
         for k in join_keys:
             if k in df.columns:
-                df[k] = df[k].astype(str)
+                if k == "date":
+                    # date dtype 不一致时 astype(str) 产生不同格式，
+                    # 统一先转 datetime 再格式化为 YYYY-MM-DD
+                    df[k] = pd.to_datetime(df[k], errors="coerce")
+                    df[k] = df[k].dt.strftime("%Y-%m-%d")
+                else:
+                    df[k] = df[k].astype(str)
         return df
 
     base = _ensure_key_dtype(dfs[0])
     for extra_df in dfs[1:]:
         extra = _ensure_key_dtype(extra_df)
         common_keys = [k for k in join_keys if k in base.columns and k in extra.columns]
+        # Drop duplicate non-key columns from extra before merging
+        dup_cols = [c for c in extra.columns if c not in common_keys and c in base.columns]
+        extra = extra.drop(columns=dup_cols)
         if common_keys:
             base = base.merge(extra, on=common_keys, how="outer")
         else:

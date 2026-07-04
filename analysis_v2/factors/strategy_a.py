@@ -8,8 +8,8 @@ Strategy A 防御底仓因子
     - flow_net_mom_20 (15%): 20日资金净流入动量
 
 子因子:
-    - defense_quality_raw: log_ret.rolling(60).mean() / vol_60 (60日风险调整收益)
-    - defense_price_stability: -cv_60 (负60日变异系数)
+    - defense_quality_raw: -robust_zscore(vol_60) (低波动=高质量)
+    - defense_price_stability: 1/(1+|robust_zscore(vol_60)|) (价格稳定性得分)
 
 顶级复合:
     - strategy_a_composite: 按权重合成4个主因子
@@ -50,6 +50,24 @@ def _robust_zscore(s: pd.Series, cap: float = 5.0) -> pd.Series:
         return (s - med) / (s.std() + 1e-12)
     capped = s.clip(med - cap * mad, med + cap * mad) if cap > 0 else s
     return (capped - capped.mean()) / (capped.std() + 1e-12)
+
+
+def _simple_robust_zscore(s: pd.Series) -> pd.Series:
+    """Simple MAD-based robust z-score (matches caching script's robust_zscore_series).
+
+    Caching script formula (compute_all_defense_factors.py):
+        med = s.median()
+        mad = (s - med).abs().median() * 1.4826
+        if mad == 0 or np.isnan(mad):
+            return (s - med) / (s.std() + 1e-12)
+        return (s - med) / (mad + 1e-12)
+    """
+    s = s.astype(float)
+    med = s.median()
+    mad = (s - med).abs().median() * 1.4826
+    if mad == 0 or np.isnan(mad):
+        return (s - med) / (s.std() + 1e-12)
+    return (s - med) / (mad + 1e-12)
 
 
 def _compute_vol_60(close: pd.Series) -> pd.Series:
@@ -131,13 +149,12 @@ class DefenseProfitabilityFactor(FactorBase):
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+            symbol, end_date=end_date, count=fetch_count, adjust="none"
         )
         if df.empty:
             return pd.Series(dtype=float)
         rets = df["close"].pct_change()
-        raw = (rets > 0).rolling(window=20, min_periods=5).mean()
-        result = raw - 0.5  # center per original evaluate_defense_alpha_theme.py
+        result = (rets > 0).rolling(window=20, min_periods=5).mean()
         return _trim_result(result, count)
 
 
@@ -146,17 +163,16 @@ class DefenseProfitabilityFactor(FactorBase):
 
 @FactorRegistry.register("defense_quality_raw", aliases=["DEFENSE_QUALITY_RAW"])
 class DefenseQualityRawFactor(FactorBase):
-    """60日风险调整收益: mean(log_return) / std(return).
+    """防御质量 — -robust_zscore(vol_60), 低波动=高质量.
 
-    与 evaluate_defense_alpha_theme.py 原始公式一致.
-    原始公式: log_ret.rolling(60).mean() / vol_60
-    值越高 = 质量越好 (风险调整后收益越高).
-    不含 negation — 原始方向已经是正的了.
+    与 caching script (compute_all_defense_factors.py) 公式一致:
+        vol_60 = close.pct_change().rolling(60).std(ddof=0)
+        defense_quality_raw = -robust_zscore(vol_60.ffill().fillna(0))
     """
 
     name = "defense_quality_raw"
     category = "strategy_a"
-    description = "防御质量 — 60日风险调整收益 (mean(log_ret)/vol_60)"
+    description = "防御质量 — -robust_zscore(vol_60), 低波动=高质量"
     min_history = 110
 
     def compute(
@@ -165,14 +181,14 @@ class DefenseQualityRawFactor(FactorBase):
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 300
         df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+            symbol, end_date=end_date, count=fetch_count, adjust="none"
         )
         if df.empty:
             return pd.Series(dtype=float)
-        # Original: log_ret.rolling(60).mean() / vol_60 (risk-adjusted return)
-        log_ret = np.log(df["close"] / df["close"].shift(1))
-        vol_60 = df["close"].pct_change().rolling(window=60, min_periods=20).std()
-        result = log_ret.rolling(window=60, min_periods=20).mean() / vol_60.replace(0, np.nan)
+        # Caching script formula: -robust_zscore(vol_60.ffill().fillna(0))
+        vol_60 = df["close"].pct_change().rolling(window=60).std(ddof=0)
+        v60_ffill = vol_60.ffill().fillna(0)
+        result = -_simple_robust_zscore(v60_ffill)
         return _trim_result(result, count)
 
 
@@ -181,11 +197,15 @@ class DefenseQualityRawFactor(FactorBase):
 
 @FactorRegistry.register("defense_price_stability", aliases=["DEFENSE_PRICE_STABILITY"])
 class DefensePriceStabilityFactor(FactorBase):
-    """防御价格稳定性 — -cv_60(波动率/60日均价), 负向: 值越高越稳定."""
+    """防御价格稳定性 — 1/(1+|robust_zscore(vol_60)|),
+
+    与 caching script (compute_all_defense_factors.py) 公式一致.
+    vol_60 越接近中位数(即越稳定), score 越接近 1.
+    """
 
     name = "defense_price_stability"
     category = "strategy_a"
-    description = "防御价格稳定性 — -cv_60(波动率/60日均价)"
+    description = "防御价格稳定性 — 1/(1+|z(vol_60)|)"
     min_history = 110
 
     def compute(
@@ -194,14 +214,15 @@ class DefensePriceStabilityFactor(FactorBase):
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 300
         df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+            symbol, end_date=end_date, count=fetch_count, adjust="none"
         )
         if df.empty:
             return pd.Series(dtype=float)
-        rets = df["close"].pct_change()
-        vol_60 = rets.rolling(window=60, min_periods=20).std()
-        cv_60 = vol_60 / df["close"].rolling(window=60).mean().replace(0, np.nan)
-        result = -cv_60  # per original evaluate_defense_alpha_theme.py
+        # Caching script formula: 1/(1+|robust_zscore(vol_60.ffill().fillna(0))|)
+        vol_60 = df["close"].pct_change().rolling(window=60).std(ddof=0)
+        v60_ffill = vol_60.ffill().fillna(0)
+        z = _simple_robust_zscore(v60_ffill)
+        result = 1.0 / (1.0 + z.abs())
         return _trim_result(result, count)
 
 
@@ -214,6 +235,7 @@ class DimQualityFactor(FactorBase):
         defense_profitability + defense_quality_raw + defense_price_stability.
 
     三个子因子均从同一份 OHLCV 数据中即时计算，不依赖 cache.
+    公式与 caching script (compute_all_defense_factors.py) 一致.
     """
 
     name = "dim_quality"
@@ -227,32 +249,33 @@ class DimQualityFactor(FactorBase):
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 300
         df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+            symbol, end_date=end_date, count=fetch_count, adjust="none"
         )
         if df.empty:
             return pd.Series(dtype=float)
 
         close = df["close"].astype(float)
-
-        # 子因子 1: defense_profitability — (rets>0).rolling(20).mean() - 0.5
         rets = close.pct_change()
-        log_ret = np.log(close / close.shift(1))
-        dp = (rets > 0).rolling(window=20, min_periods=5).mean() - 0.5
 
-        # 子因子 2: defense_quality_raw — log_ret.rolling(60).mean() / vol_60
-        vol_60 = rets.rolling(window=60, min_periods=20).std()
-        dqr = log_ret.rolling(window=60, min_periods=20).mean() / vol_60.replace(0, np.nan)
+        # 子因子 1: defense_profitability — (rets>0).rolling(20).mean() (no centering)
+        dp = (rets > 0).rolling(window=20, min_periods=5).mean()
+        dp_ffill = dp.ffill().fillna(0)
 
-        # 子因子 3: defense_price_stability — -cv_60 = -vol_60 / mean(close)
-        cv_60 = vol_60 / close.rolling(window=60).mean().replace(0, np.nan)
-        dps = -cv_60
+        # 子因子 2: defense_quality_raw = -robust_zscore(vol_60)
+        vol_60 = rets.rolling(window=60).std(ddof=0)
+        v60_ffill = vol_60.ffill().fillna(0)
+        dqr = -_simple_robust_zscore(v60_ffill)
+
+        # 子因子 3: defense_price_stability = 1/(1+|robust_zscore(vol_60)|)
+        z = _simple_robust_zscore(v60_ffill)
+        dps = 1.0 / (1.0 + z.abs())
 
         # 三个子因子分别 z-score 后等权平均
         combined = pd.DataFrame(
             {
-                "dp": _robust_zscore(dp.ffill().fillna(0)),
-                "dqr": _robust_zscore(dqr.ffill().fillna(0)),
-                "dps": _robust_zscore(dps.ffill().fillna(0)),
+                "dp": _simple_robust_zscore(dp_ffill),
+                "dqr": _simple_robust_zscore(dqr.ffill().fillna(0)),
+                "dps": _simple_robust_zscore(dps.ffill().fillna(0)),
             }
         ).mean(axis=1, skipna=True)
 
@@ -264,14 +287,15 @@ class DimQualityFactor(FactorBase):
 
 @FactorRegistry.register("liquidity_amihud", aliases=["LIQUIDITY_AMIHUD"])
 class LiquidityAmihudFactor(FactorBase):
-    """Amihud 非流动性指标: |close.pct_change()| / amount.
+    """Amihud 非流动性指标: |close.pct_change()| / amount * 1e8.
 
+    缩放因子 1e8 与 caching script (compute_all_defense_factors.py) 一致.
     值越高流动性越差，在策略合成中取负向使用.
     """
 
     name = "liquidity_amihud"
     category = "strategy_a"
-    description = "Amihud 非流动性 — |收益| / 成交额"
+    description = "Amihud 非流动性 — |收益| / 成交额 (x1e8)"
     min_history = 20
 
     def compute(
@@ -280,14 +304,14 @@ class LiquidityAmihudFactor(FactorBase):
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+            symbol, end_date=end_date, count=fetch_count, adjust="none"
         )
         if df.empty:
             return pd.Series(dtype=float)
 
         ret_abs = df["close"].pct_change().abs()
         safe_amt = df["amount"].replace(0, np.nan)
-        result = ret_abs / safe_amt
+        result = ret_abs / safe_amt * 1e8
         return _trim_result(result, count)
 
 
@@ -296,10 +320,11 @@ class LiquidityAmihudFactor(FactorBase):
 
 @FactorRegistry.register("flow_net_mom_20", aliases=["FLOW_NET_MOM_20"])
 class FlowNetMom20Factor(FactorBase):
-    """20 日资金净流入动量: net_inflow.rolling(20).sum().
+    """20 日资金净流入动量: net_inflow.fillna(0).rolling(20).sum().
 
     数据来源: money_flow Hive 分区 Parquet (net_inflow 列).
     资金流数据从 2025-09 起才有，早期日期返回空.
+    fillna(0) 与 caching script (compute_all_defense_factors.py) 一致.
     """
 
     name = "flow_net_mom_20"
@@ -317,7 +342,8 @@ class FlowNetMom20Factor(FactorBase):
         if inflow.empty:
             return pd.Series(dtype=float)
 
-        result = inflow.rolling(window=20, min_periods=5).sum()
+        # fillna(0) per caching script: NaN days contribute 0 to rolling sum
+        result = inflow.fillna(0).rolling(window=20, min_periods=5).sum()
         if end_date is not None:
             result = result[result.index <= pd.Timestamp(end_date)]
 
@@ -567,7 +593,7 @@ class DefenseAccrualProxyFactor(FactorBase):
         count = kwargs.get("count")
         fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
         df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+            symbol, end_date=end_date, count=fetch_count, adjust="none"
         )
         if df.empty:
             return pd.Series(dtype=float)

@@ -758,7 +758,7 @@ def main() -> pd.DataFrame:
     # Evaluator batch
     print("\n[Evaluator] 批量评估 Top 24 因子...", flush=True)
     from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
-        from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
+    from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
     ev = UnifiedEvaluator(config=UnifiedConfig(
             report_dir=str(OUTPUT_DIR / "evaluator_v7"),
             do_backtest=False, export_json=False, export_html=False,
@@ -775,13 +775,13 @@ def main() -> pd.DataFrame:
 
     if top_panels:
         ev_results = {}
-            for name, panel in top_panels.items():
-                try:
-                    cert = ev.evaluate(FactorSpec(name=name, panel=panel), close_data=c)
-                    ev_results[name] = cert
-                except Exception as exc:
-                    print(f'    Factor "{name}" evaluation failed: {exc}')
-                    ev_results[name] = None
+        for name, panel in top_panels.items():
+            try:
+                cert = ev.evaluate(FactorSpec(name=name, panel=panel), close_data=c)
+                ev_results[name] = cert
+            except Exception as exc:
+                print(f'    Factor "{name}" evaluation failed: {exc}')
+                ev_results[name] = None
         ev_rows = []
         for name, cert in ev_results.items():
             if cert is None or cert.quality_gate_result is None:
@@ -806,8 +806,8 @@ def main() -> pd.DataFrame:
         if ev_rows:
             ev_df = pd.DataFrame(ev_rows).sort_values("total_score", ascending=False)
             ev_df.to_csv(OUTPUT_DIR / "evaluator_v7_top.csv", index=False)
-            print(f"\n  Top factors by Evaluator score:")
-            print(ev_df[["factor", "ic_ir", "total_score", "grade"]].to_string(index=False))
+        print(f"\n  Top factors by Evaluator score:")
+        print(ev_df[["factor", "ic_ir", "total_score", "grade"]].to_string(index=False))
 
     # Coverage report
     print("\n  Generating coverage report...", flush=True)

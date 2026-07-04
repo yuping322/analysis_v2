@@ -185,6 +185,12 @@ def _run_backtest_single_impl(
     )
     logger.info("output dir: %s", out_dir)
 
+    # ── Validate required args ──
+    if not factor:
+        logger.error("--factor is required for backtest run")
+        print("Error: --factor required (factor name, e.g. volatility_20)")
+        return 2
+
     try:
         api = FactorAPI()
 
@@ -1253,7 +1259,7 @@ def _cmd_optimize(args: argparse.Namespace) -> int:
             print("Error: --returns required (path to returns CSV, not factor name)")
             print("  Hint: Did you mean 'backtest' instead of 'backtest optimize'?")
             print("    backtest --factor <name> --symbols <syms> --output-dir <dir>")
-            return 1
+            return 2
         try:
             returns = pd.read_csv(args.returns)
         except FileNotFoundError:

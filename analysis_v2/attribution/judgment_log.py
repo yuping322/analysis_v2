@@ -236,12 +236,19 @@ class JudgmentLog:
                         # ── Compute benchmark from CSI 300 index ──
             # Uses index_daily parquet; falls back to market median if unavailable
             benchmark_prices: dict = {}
-            index_glob = "data_cache/market_data/daily/index_daily/*/*.parquet"
+            # Import index data path from theme module if available
+            _INDEX_GLOB = "data_cache/market_data/daily/index_daily/*/*.parquet"
+            try:
+                from analysis_v2.cli_commands.theme import INDEX_DAILY_GLOB
+                _INDEX_GLOB = INDEX_DAILY_GLOB
+            except Exception:
+                pass
+            index_glob = _INDEX_GLOB
             try:
                 bench_df = self._conn.execute((
                     "SELECT date::DATE as date, close "
                     "FROM read_parquet(?) "
-                    "WHERE symbol IN ('000300.sh', '000300.XSHG', '000300.SH') "
+                    "WHERE index_code = '000300.SH' "
                     "  AND close IS NOT NULL AND close > 0 "
                     "ORDER BY date::DATE"
                 ), [index_glob]).fetchdf()
@@ -294,13 +301,20 @@ class JudgmentLog:
 
                     # Compute benchmark return from market average
                     def _get_bench_ret(prices: dict, base: pd.Timestamp, target: pd.Timestamp) -> float:
-                        base_price = prices.get(base)
-                        if base_price is None or base_price <= 0:
-                            return 0.0
+                        # Backward-fill base price (judgment date may be a non-trading day)
+                        base_price = None
+                        best_base = base
+                        while base_price is None or base_price <= 0:
+                            base_price = prices.get(best_base)
+                            if base_price is not None and base_price > 0:
+                                break
+                            best_base -= pd.Timedelta(days=1)
+                            if best_base < base - pd.Timedelta(days=365):
+                                return 0.0
                         # Find the nearest price <= target
                         best_target = target
                         best_price = prices.get(best_target)
-                        while best_price is None and best_target > base:
+                        while best_price is None and best_target > best_base:
                             best_target -= pd.Timedelta(days=1)
                             best_price = prices.get(best_target)
                         if best_price is None or best_price <= 0:

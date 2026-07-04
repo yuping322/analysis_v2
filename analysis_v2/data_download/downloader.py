@@ -85,9 +85,9 @@ class DataDownloader:
         if isinstance(stage_symbols, str):
             stage_symbols = symbols_map.get(stage_symbols, self._symbols)
         # Apply user-specified override symbols
-        if self._user_symbols is not None:
+        if self._user_symbols is not None and stage_symbols is not None:
             filtered = [s for s in stage_symbols if s in self._user_symbols]
-            stage_symbols = filtered if filtered else stage_symbols
+            stage_symbols = filtered
 
         start_date = self._user_start_date or stage.start_date
         end_date = self._user_end_date or stage.end_date or today

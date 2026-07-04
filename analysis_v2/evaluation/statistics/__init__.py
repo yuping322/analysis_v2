@@ -34,6 +34,7 @@ from .fdr import FDRController
 from .overfitting import OverfittingDetector
 from .adversarial import AdversarialValidator
 from .anti_overfit import AntiOverfitDetector
+from .pbo import compute_pbo
 from .candidate import FactorCandidate
 from .capacity_analysis import CapacityAnalysis, estimate_strategy_capacity, estimate_trade_capacity_from_factor, strategy_concentration_risk
 

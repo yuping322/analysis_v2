@@ -155,6 +155,15 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
    "defense_sentiment": ".defense_sentiment",
     # Fund Flow 因子（资金流净流入/大小单动量）
     "defense_fund_flow": ".defense_fund_flow",
+    # Capital Gain Overhang（处置效应 / 行为金融学）
+    "capital_gain_overhang": ".capital_gain_overhang",
+    # Momentum Decomposition（动量分解 / 球队硬币）
+    "momentum_decomposition": ".momentum_decomposition",
+    # CPV 高频价量相关性因子（华泰证券复现）
+    "cpv": ".cpv",
+    # Industry Reversal 行业反转效应
+    "industry_reversal": ".industry_reversal",
+    "top5_composite": ".top5_composite",
    }
 
 _loaded_modules: set[str] = set()

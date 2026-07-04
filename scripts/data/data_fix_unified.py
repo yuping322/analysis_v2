@@ -22,20 +22,21 @@ from pathlib import Path
 
 import pandas as pd
 import numpy as np
+from analysis_v2.core.field_mapping import normalize_symbol
+
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 DATA_DIR = PROJECT_ROOT / "data_cache" / "market_data" / "daily"
 BACKUP_DIR = PROJECT_ROOT / "data_cache" / "data_fix_backup"
-TUSHARE_TOKEN = "4b33969578cd316eb788f60605711745360834aded78ac672f2a0537"
+TUSHARE_TOKEN = os.environ.get("ANALYSIS_TUSHARE_TOKEN")
 
 print(f"PROJECT_ROOT: {PROJECT_ROOT}")
 print(f"DATA_DIR: {DATA_DIR}")
 
 
-def normalize_symbol(s) -> str:
-    """标准化 symbol 为 000001.SZ / 600000.SH / 600000.BJ"""
+def _normalize_symbol(s):
     if not isinstance(s, str):
         return ""
     s = s.upper().strip()

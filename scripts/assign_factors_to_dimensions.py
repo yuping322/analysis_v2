@@ -226,6 +226,33 @@ _KEYWORD_RULES: list[tuple[str, str]] = [
     ("bias", "技术摆动(Oscillator)"),
 ]
 
+# ──────────────────────────────────────────────
+# 6. 原始因子批量映射（raw_daily_* / raw_money_flow_* / raw_performance_* 命名）
+#    放在关键词匹配之后、Fallback 之前
+# ──────────────────────────────────────────────
+_RAW_FACTOR_RULES: list[tuple[str, str]] = [
+    ("raw_daily_amount", "交易活跃(Activity)"),
+    ("raw_daily_volume", "交易活跃(Activity)"),
+    ("raw_daily_turn", "交易活跃(Activity)"),
+    ("raw_money_flow", "交易活跃(Activity)"),
+    ("raw_daily_close", "技术摆动(Oscillator)"),
+    ("raw_daily_high", "技术摆动(Oscillator)"),
+    ("raw_daily_low", "技术摆动(Oscillator)"),
+    ("raw_daily_vwap", "技术摆动(Oscillator)"),
+    ("raw_daily_open", "防御底仓(Defense)"),
+    ("raw_daily_ret", "进攻Alpha(Alpha)"),
+    ("raw_daily_change", "短线题材(Theme)"),
+    ("raw_daily_pct", "短线题材(Theme)"),
+    ("raw_performance", "分析师预期(Analyst)"),
+    ("raw_adjust", "防御底仓(Defense)"),
+    # 额外衍生因子
+    ("raw_daily_avg", "技术摆动(Oscillator)"),
+    ("raw_daily_std", "技术摆动(Oscillator)"),
+    ("raw_daily_max", "技术摆动(Oscillator)"),
+    ("raw_daily_min", "技术摆动(Oscillator)"),
+    ("raw_daily_median", "技术摆动(Oscillator)"),
+]
+
 
 def assign_dimensions(factor_name: str, category: str | None) -> list[str]:
     """将因子映射到 1-3 个维度。
@@ -267,6 +294,12 @@ def assign_dimensions(factor_name: str, category: str | None) -> list[str]:
     # 5. 关键词启发式匹配
     for keyword, dim in _KEYWORD_RULES:
         if keyword in name:
+            return [dim]
+
+
+    # 5.5. 原始因子批量映射（raw_daily_* 命名）
+    for prefix, dim in _RAW_FACTOR_RULES:
+        if name.startswith(prefix):
             return [dim]
 
     # 6. Fallback

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import os
+from analysis_v2.core.config import TUSHARE_TOKEN
 import shutil
 import sys
 import time

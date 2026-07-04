@@ -155,12 +155,15 @@ def get_dimension_factors(df: pd.DataFrame, dim_name: str, factor_catalog: pd.Da
     if len(matched) >= 1:
         return matched
 
-    # Fallback: return all numeric columns (excluding metadata)
+    # Fallback: return top-20 numeric columns with lowest NaN ratio
     meta_cols = {"instrument", "symbol", "date", "trade_date",
                   "close", "open", "high", "low", "volume", "amount",
                   "is_suspended", "is_st", "risk_flag", "date_norm", "date_str"}
     numeric = [c for c in df.select_dtypes(include=[np.number]).columns if c not in meta_cols]
-    return numeric[:20]
+    # Sort by NaN ratio (ascending) so best-coverage columns come first
+    nan_ratios = {c: df[c].isna().mean() if c in df.columns else 1.0 for c in numeric}
+    numeric_sorted = sorted(numeric, key=lambda c: nan_ratios[c])
+    return numeric_sorted[:20]
 
 
 def compute_dim_zscore(df_day: pd.DataFrame, factor_cols: list[str]) -> pd.Series:
@@ -258,9 +261,17 @@ def process_year(year: int, fr_df: pd.DataFrame | None, factor_catalog: pd.DataF
     id_col = "instrument" if "instrument" in full.columns else "symbol"
     full = full.sort_values(["date_norm", id_col])
 
+    # Normalize symbol to lowercase for merge consistency across years
+    if "symbol" in full.columns:
+        full["symbol"] = full["symbol"].str.lower()
+
     # Merge future_return_1d
     if fr_df is not None:
         fr_year = fr_df[fr_df["date"].dt.year == year].copy()
+        fr_year["symbol"] = fr_year["symbol"].str.lower()
+        # Drop future_return_1d if factor data already has it (2026+ alpha files)
+        if "future_return_1d" in full.columns:
+            full = full.drop(columns=["future_return_1d"])
         if "symbol" in fr_year.columns:
             fr_year = fr_year.rename(columns={"symbol": id_col})
         if not fr_year.empty:
@@ -433,6 +444,7 @@ def main():
     daily_combined = pd.concat(all_daily, ignore_index=True)
     print(f"\n  {'='*60}")
     print(f"  Combined: {len(daily_combined)} trading days")
+    daily_combined["date"] = pd.to_datetime(daily_combined["date"])
     print(f"  Range: {daily_combined['date'].min()} -> {daily_combined['date'].max()}")
 
     daily_combined.to_csv(os.path.join(OUTPUT_DIR, "daily_alpha_all_years.csv"), index=False)

@@ -54,8 +54,6 @@ COMMERCIAL_ALIASES = {
     "goods_service_cash_to_operating_revenue_ttm": "goods_service_cash_to_operating_revenue_ttm",
     "goods_sale_and_service_render_cash_ttm": "goods_sale_and_service_render_cash_ttm",
     "net_profit_to_total_operate_revenue_ttm": "profit_margin_ttm",
-    # ── TA-Lib 因子 ──
-    "MFI14": "talib_MFI_14",
     # ── 非对称映射 (commercial名 ≠ our名) ──
     "net_operate_cash_flow_to_operate_income": "ocf_to_op_profit",
     # ── 对称映射 (同一名称, 确保查找可用) ──
@@ -67,8 +65,6 @@ COMMERCIAL_ALIASES = {
     "cash_rate_of_sales": "goods_service_cash_to_operating_revenue_ttm",
     "cashflow_per_share_ttm": "cashflow_per_share_ttm",
     "cfo_to_ev": "cfo_to_ev",
-    "DEGM": "degm_ttm",
-    "DEGM_8y": "degm_ttm_8y",
     "financing_cash_growth_rate": "financing_cash_growth_rate",
     "interest_carry_current_liability": "interest_carry_current_liability",
     "interest_free_current_liability": "interest_free_current_liability",

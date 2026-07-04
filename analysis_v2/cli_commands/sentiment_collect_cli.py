@@ -15,7 +15,6 @@ import logging
 from datetime import date, timedelta
 from pathlib import Path
 
-import pandas as pd
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +37,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
 
 def _run(args: argparse.Namespace) -> int:
+    import pandas as pd
     import akshare as ak
 
     CACHE_DIR.mkdir(parents=True, exist_ok=True)

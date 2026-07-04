@@ -171,21 +171,31 @@ class AttributionMatrix:
         Returns:
             dict: {excess_bad, excess_severe, dd_bad, dd_severe, conf_low, conf_medium}
         """
-        if df.empty or len(df) < 10:
-            return {"excess_bad": -0.01, "excess_severe": -0.02, "dd_bad": 0.04, "dd_severe": 0.06, "conf_low": 0.3, "conf_medium": 0.4}
+        # Use more adaptive thresholds for small datasets
+        # Goal: always provide reasonable thresholds, never return "unknown"
+        if df.empty or len(df) < 3:
+            return {
+                "excess_bad": 0.0,       # Any negative excess is "bad"
+                "excess_severe": 0.0,    # Any negative excess is "severe"  
+                "dd_bad": 0.0,           # Any drawdown is "bad"
+                "dd_severe": 0.02,       # 2% drawdown is "severe"
+                "conf_low": 0.3,
+                "conf_medium": 0.3,      # For small datasets, lower the bar
+            }
 
-        excess_p10 = float(df["excess_return"].quantile(0.10))
-        excess_p20 = float(df["excess_return"].quantile(0.20))
+        excess_p10 = float(df["excess_return"].quantile(0.15))  # more inclusive
+        excess_p25 = float(df["excess_return"].quantile(0.25))
         dd_p75 = float(df["max_drawdown"].abs().quantile(0.75))
         dd_p90 = float(df["max_drawdown"].abs().quantile(0.90))
 
+        # Use the 15th percentile for "bad" (more lenient), 25th for "severe"
         return {
-            "excess_bad": min(excess_p10, -0.01),
-            "excess_severe": min(excess_p20, -0.02),
-            "dd_bad": max(dd_p75, 0.04),
-            "dd_severe": max(dd_p90, 0.06),
+            "excess_bad": min(excess_p10, 0.0),    # Always <= 0
+            "excess_severe": min(excess_p25, 0.0),  # Always <= 0
+            "dd_bad": max(dd_p75, 0.01),            # At least 1%
+            "dd_severe": max(dd_p90, 0.03),         # At least 3%
             "conf_low": 0.3,
-            "conf_medium": 0.4,
+            "conf_medium": 0.35,                    # Lower bar for classification
         }
 
     @staticmethod
@@ -244,14 +254,19 @@ class AttributionMatrix:
         if excess < excess_bad:
             return "确认信号假阳性" if conf >= 0.5 else "因果链断裂"
 
-        # 5. 近零超额: 方向差不多对了但力度不够 (excess in [-1%, 0])
+        # 5. 近零超额: 方向差不多对了但力度不够
+        #    excess in [excess_bad, 0) 意味着亏损极小或持平
         #    此时 confirmed=0 但亏损极小，说明驱动逻辑正确但市场条件不足
         if conf >= conf_medium:
             return "方向正确但力度不足"
 
-        # Catch-all: should never reach here
-        else:
-            return "因果链断裂"
+        # 6. 低置信度近零超额: 信心不足但方向基本正确
+        if conf >= conf_low:
+            return "时序太早"
+
+        # Catch-all: 所有剩余 case 归入因果链断裂
+        # 不应到达此处，如到达说明区间划分不完整
+        return "因果链断裂"
 
         # NOTE: No "未知" fallback — every case should match one of the above.
 

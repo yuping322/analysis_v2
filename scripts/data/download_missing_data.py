@@ -13,7 +13,7 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(me
 log = logging.getLogger(__name__)
 
 DATA_DIR = Path("/Users/fengzhi/Downloads/git2/analysis_v2/data_cache/market_data/daily")
-TUSHARE_TOKEN = "4b33969578cd316eb788f60605711745360834aded78ac672f2a0537"
+TUSHARE_TOKEN = os.environ.get("ANALYSIS_TUSHARE_TOKEN")
 
 ts.set_token(TUSHARE_TOKEN)
 pro = ts.pro_api()

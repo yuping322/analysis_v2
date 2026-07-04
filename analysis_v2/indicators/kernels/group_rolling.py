@@ -1116,7 +1116,7 @@ else:
         return df.groupby("_g")["_v"].transform(lambda x: x.pct_change(periods=periods))
 
     def shift(values, group_labels, periods=1) -> pd.Series:
-        v = np.asarray(values)
+        v = _to_float64(values)
         g = np.asarray(group_labels)
         df = pd.DataFrame({"_v": v, "_g": g})
         return df.groupby("_g")["_v"].transform(lambda x: x.shift(periods))

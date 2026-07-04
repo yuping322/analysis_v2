@@ -27,6 +27,7 @@ import pandas as pd
 from ..core.config import FACTOR_FALLBACK_COUNT
 from ..core.utils import safe_divide
 from .base import FactorBase, FactorRegistry
+from .style_quality import _apply_filter, _calc_ttm, _get_col, _normalize_balance, _normalize_income
 
 
 def _validate_valuation_data(df: pd.DataFrame, symbol: str) -> dict:
@@ -832,6 +833,124 @@ class CubeOfSizeFactor(FactorBase):
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
+
+@FactorRegistry.register(
+    "ebit_to_ev",
+    aliases=["ebit_ev", "EBIT_EV", "企业倍数", "EBIT/EV"],
+)
+class EbitToEvFactor(FactorBase):
+    """EBIT/EV 企业价值倍数因子
+
+    企业价值倍数 (Enterprise Multiple) = EBIT / Enterprise Value
+    其中，EV = 市值 + 净负债 = market_cap + (长期借款 + 短期借款 + 应付债券 - 货币资金)
+    EBIT ≈ 营业利润 (operating_profit)
+
+    Reference:
+    - Loughran & Wellman (2011), "New Evidence on the Relation Between the Enterprise
+      Multiple and Average Stock Returns"
+    """
+
+    name = "ebit_to_ev"
+    category = "value"
+    description = "EBIT/EV 企业价值倍数 = EBIT / (市值 + 净负债)"
+    detail = (
+        "数据来源：从 self.data_source.get_financial 获取利润表和资产负债表的季度数据，"
+        "从 get_valuation 获取市值数据\n"
+        "构造/计算方法：\n"
+        "1. EBIT ≈ 营业利润（operating_profit，来自利润表）\n"
+        "2. TTM EBIT = Σ 过去4个季度的营业利润\n"
+        "3. 净负债 = 长期借款 + 短期借款 + 应付债券 - 货币资金（来自资产负债表）\n"
+        "4. EV = 总市值 + 净负债\n"
+        "5. EBIT/EV = TTM_EBIT / EV\n"
+        "经济含义：Loughran-Wellman 提出的改进估值指标，比 PE/PB 更能反映企业真实价值\n"
+        "符号处理/解读：正值越高表示盈利相对企业价值越便宜\n"
+        "缺失处理：财务数据不足时返回空 Series\n"
+        "使用场景/局限：用于价值投资选股，与 GP/A 结合使用效果更佳\n"
+    )
+    min_history = 0
+    error_policy = "tolerant"
+
+    def compute(
+        self, symbol: str, end_date: str | None = None, **kwargs
+    ) -> pd.Series:
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
+        income = _normalize_income(income_raw)
+        balance = _normalize_balance(balance_raw)
+        if income.empty or balance.empty:
+            return pd.Series(dtype=float)
+
+        # EBIT ≈ operating_profit (营业利润)
+        op_profit = _get_col(income, ["operating_profit", "营业利润"])
+        if op_profit is None:
+            return pd.Series(dtype=float)
+        ttm_ebit = _calc_ttm(op_profit)
+
+        # Net debt from balance sheet
+        long_debt = _get_col(balance, ["long_term_debt", "长期借款"])
+        short_loan = _get_col(balance, ["short_term_loan", "短期借款"])
+        bonds_pay = _get_col(balance, ["bonds_payable", "应付债券"])
+        cash = _get_col(balance, ["cash_equivalents", "货币资金"])
+
+        zero = pd.Series(0.0, index=balance.index)
+        net_debt = (
+            (long_debt if long_debt is not None else zero)
+            + (short_loan if short_loan is not None else zero)
+            + (bonds_pay if bonds_pay is not None else zero)
+            - (cash if cash is not None else zero)
+        )
+
+        common = ttm_ebit.index.intersection(net_debt.index)
+        if len(common) < 1:
+            return pd.Series(dtype=float)
+        ttm_ebit = ttm_ebit.loc[common]
+        net_debt = net_debt.loc[common]
+
+        # Get market_cap at/near quarter-end dates
+        start_dt = common[0].strftime("%Y-%m-%d")
+        val = self.data_source.get_valuation(
+            symbol, start_date=start_dt, end_date=end_date
+        )
+        if val.empty:
+            return pd.Series(dtype=float)
+        mc = val["market_cap"].reindex(common, method="ffill")
+        if mc.isna().all():
+            return pd.Series(dtype=float)
+
+        ev = mc + net_debt
+        valid = (ev > 0) & (ttm_ebit.notna())
+        result = pd.Series(np.nan, index=common)
+        result[valid] = ttm_ebit[valid] / ev[valid]
+        result = result.clip(lower=-10, upper=10)
+        return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        results = []
+        for sym in symbols:
+            s = self.compute(sym, end_date=end_date, **kwargs)
+            if not s.empty:
+                s.name = sym
+                results.append(s)
+        if not results:
+            return pd.DataFrame()
+        result = pd.concat(results, axis=1)
+        if start_date:
+            result = result.loc[result.index >= pd.Timestamp(start_date)]
+        return result
+
+
 __all__ = [
     "CapitalizationFactor",
     "CirculatingCapFactor",
@@ -844,4 +963,5 @@ __all__ = [
     "PERatioFactor",
     "PSRatioFactor",
     "TurnoverRatioFactor",
+    "EbitToEvFactor",
 ]

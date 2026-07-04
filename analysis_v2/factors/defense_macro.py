@@ -104,7 +104,7 @@ def compute_macro_panels(
     return panels
 
 
- ────────────────────────────────────────
+# ────────────────────────────────────────
 
 _MACRO_CACHE: dict[str, pd.DataFrame] = {}
 

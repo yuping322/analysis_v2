@@ -97,6 +97,7 @@ markers = [
     "migration_ohlcv: migration tests for OHLCV input tier",
     "migration_financial: migration tests for financial input tier",
     "migration_valuation: migration tests for valuation input tier",
+    "flaky: marks tests as flaky (rerun on failure)",
     "migration_macro: migration tests for macro input tier",
     "migration_mixed: migration tests for mixed input tier",
 ]

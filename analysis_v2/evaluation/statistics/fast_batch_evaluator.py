@@ -68,6 +68,13 @@ def load_raw_data(cache_dir, start, end):
                 dfs.append(df)
                 break
     ohlcv = pd.concat(dfs, ignore_index=True) if dfs else None
+    if ohlcv is None or ohlcv.empty:
+        msg = (
+            f"No stock_daily data found in {base}/stock_daily/date=* for "
+            f"range [{start}..{end}]. "
+            "Check data availability or expand the date range."
+        )
+        raise ValueError(msg)
     if ohlcv is not None:
         ohlcv["symbol"] = ohlcv["symbol"].str.lower()
         # Filter to one adjust type — prefer qfq, fall back to none.
@@ -546,7 +553,11 @@ def run_factor_pool(
     result.to_csv(f"{out_dir}/all_factors_ic.csv", index=False)
     logger.info(f"Saved to {out_dir}/all_factors_ic.csv")
 
-    candidates = result[result.ic_ir.abs() > 0.05].copy()
+    if "ic_ir" not in result.columns:
+        logger.warning("No ic_ir column in results — date range too short or no valid factors")
+        candidates = pd.DataFrame()
+    else:
+        candidates = result[result.ic_ir.abs() > 0.05].copy()
     candidates.to_csv(f"{out_dir}/candidates_icir_0.05.csv", index=False)
 
     if route_candidates and len(result) > 0:

@@ -36,13 +36,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import tushare as ts
+from analysis_v2.core.field_mapping import normalize_symbol
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 log = logging.getLogger(__name__)
 
 # ── 配置 ──────────────────────────────────────────────────────────
 DATA_DIR = Path(__file__).parent.parent.parent / "data_cache" / "market_data" / "daily"
-TUSHARE_TOKEN = "4b33969578cd316eb788f60605711745360834aded78ac672f2a0537"
+TUSHARE_TOKEN = os.environ.get("ANALYSIS_TUSHARE_TOKEN")
 ts.set_token(TUSHARE_TOKEN)
 pro = ts.pro_api()
 
@@ -52,7 +53,6 @@ HISTORY = "--history" in sys.argv
 
 TODAY = datetime.now().strftime("%Y%m%d")
 TODAY_SLUG = datetime.now().strftime("%Y-%m-%d")
-
 
 def get_trading_calendar() -> set[str]:
     """获取交易日历。"""
@@ -79,7 +79,6 @@ def get_trading_calendar() -> set[str]:
             return set(dates)
     return set()
 
-
 def get_latest_date(table: str) -> str | None:
     """获取表的最新日期（从分区目录名）。"""
     tp = DATA_DIR / table
@@ -87,7 +86,6 @@ def get_latest_date(table: str) -> str | None:
         return None
     dates = sorted([d.replace("date=", "") for d in os.listdir(str(tp)) if d.startswith("date=")], reverse=True)
     return dates[0] if dates else None
-
 
 def gen_missing_dates(table: str, start_date: str = "2020-01-01",
                       end_date: str | None = None,
@@ -124,7 +122,6 @@ def gen_missing_dates(table: str, start_date: str = "2020-01-01",
     
     return missing
 
-
 def save_df(table: str, date_str: str, df: pd.DataFrame) -> bool:
     """保存 DataFrame 到 parquet 文件。"""
     if DRY_RUN:
@@ -149,9 +146,6 @@ def save_df(table: str, date_str: str, df: pd.DataFrame) -> bool:
         log.warning(f"  Failed to save {save_path}: {e}")
         return False
 
-
-def normalize_symbol(code: str) -> str:
-    """标准化股票代码为 sz/sh/bj 格式。"""
     if pd.isna(code):
         return code
     code = str(code).strip()
@@ -165,7 +159,6 @@ def normalize_symbol(code: str) -> str:
         elif market == "BJ":
             return f"bj{sym}"
     return code
-
 
 # ===== 回补函数 =====
 
@@ -247,7 +240,6 @@ def backfill_money_flow(trading_cal: set[str], missing_dates: list[str]) -> int:
     log.info(f"money_flow: saved {total} dates")
     return total
 
-
 def backfill_margin_trading(trading_cal: set[str], missing_dates: list[str]) -> int:
     """使用 pro.margin 回补 margin_trading 表。
     
@@ -312,7 +304,6 @@ def backfill_margin_trading(trading_cal: set[str], missing_dates: list[str]) -> 
     log.info(f"margin_trading: saved {total} dates")
     return total
 
-
 def backfill_shibor_rate(trading_cal: set[str], missing_dates: list[str]) -> int:
     """使用 pro.shibor 回补 shibor_rate 表。"""
     # Determine the overall date range
@@ -356,7 +347,6 @@ def backfill_shibor_rate(trading_cal: set[str], missing_dates: list[str]) -> int
     except Exception as e:
         log.warning(f"shibor_rate: {e}")
         return 0
-
 
 def backfill_bond_yield(trading_cal: set[str], missing_dates: list[str]) -> int:
     """回补 bond_yield 表。
@@ -438,7 +428,6 @@ def backfill_bond_yield(trading_cal: set[str], missing_dates: list[str]) -> int:
         log.warning(f"  akshare bond_yield failed: {e}")
         return total
 
-
 def backfill_north_money(trading_cal: set[str], missing_dates: list[str]) -> int:
     """使用 pro.moneyflow_hsgt 补全日度北向资金数据。"""
     if not missing_dates:
@@ -492,7 +481,6 @@ def backfill_north_money(trading_cal: set[str], missing_dates: list[str]) -> int
         log.warning(f"north_money: {e}")
         return 0
 
-
 def backfill_north_holdings(trading_cal: set[str], missing_dates: list[str]) -> int:
     """使用 pro.hk_hold 回补北向持股数据。
     
@@ -544,7 +532,6 @@ def backfill_north_holdings(trading_cal: set[str], missing_dates: list[str]) -> 
     
     log.info(f"north_holdings: saved {total} dates")
     return total
-
 
 def backfill_etf_hist(trading_cal: set[str], missing_dates: list[str]) -> int:
     """使用 pro.fund_daily 回补 ETF 历史数据。"""
@@ -600,7 +587,6 @@ def backfill_etf_hist(trading_cal: set[str], missing_dates: list[str]) -> int:
     log.info(f"etf_hist: saved {total} dates")
     return total
 
-
 def main():
     log.info(f"Data gap backfill (DRY_RUN={DRY_RUN}, FORCE={FORCE}, HISTORY={HISTORY})")
     
@@ -654,7 +640,6 @@ def main():
         log.info(f"  {table:25s}: {count} dates saved")
     log.info("=" * 60)
 
-
 def get_missing_dates_simple(table: str, start_date: str = "2020-01-01") -> list[str]:
     """简单获取缺失日期列表（不依赖交易日历）。"""
     latest = get_latest_date(table)
@@ -684,6 +669,6 @@ def get_missing_dates_simple(table: str, start_date: str = "2020-01-01") -> list
     
     return missing
 
-
 if __name__ == "__main__":
     main()
+

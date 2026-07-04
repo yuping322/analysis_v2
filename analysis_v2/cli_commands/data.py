@@ -187,7 +187,7 @@ def _cmd_fetch_internal(args: argparse.Namespace) -> int:
             print("Error: 必须指定方法名 (如 get_stock_daily)")
             print("用法: analysis-v2 data fetch <method> [symbol] [key=value ...]")
             print("或使用: analysis-v2 data fetch --type <table> (自动补全)")
-            return 1
+            return 2
 
         method_name = method_args[0]
         rest_args = method_args[1:]
@@ -202,7 +202,15 @@ def _cmd_fetch_internal(args: argparse.Namespace) -> int:
                 break
 
         if table_name is None:
-            print(f"Error: 方法 '{method_name}' 没有对应的表")
+            # 检查参数是否直接是表名
+            table_names = sorted(TABLES.list_all().keys())
+            if method_name in table_names:
+                # 用户输入的是表名而非方法名 → 自动切换到自动补全模式
+                args.type = method_name
+                return _cmd_fetch_auto(args)
+            print(f"Error: 方法或表名 '{method_name}' 不存在")
+            print(f"提示: 使用 'analysis-v2 data fetch --type {method_name}' 指定表名")
+            print(f"     或使用 'analysis-v2 data fetch --list-tables' 查看所有可用表")
             return 1
 
         # 第一个非 key=value 的参数作为 symbol
@@ -268,8 +276,14 @@ def _cmd_fetch_auto(args: argparse.Namespace) -> int:
 
         print(f"自动补全模式: {table_name} ({start_date} ~ {end_date})")
 
+        from analysis_v2.core.config import ALL_SYMBOLS_FILE
+        all_symbols = []
+        if ALL_SYMBOLS_FILE.exists():
+            all_symbols = [s.strip() for s in ALL_SYMBOLS_FILE.read_text().splitlines() if s.strip() and not s.startswith("#")]
+        if not all_symbols:
+            all_symbols = ["000001.SZ", "000002.SZ", "000858.SZ", "002594.SZ", "600519.SH", "000300.SH"]
         success = fetcher.fetch(
-            symbols=None,  # 自动检测
+            symbols=all_symbols,
             start_date=start_date,
             end_date=end_date,
             tables=[table_name],
@@ -1313,6 +1327,12 @@ def _cmd_auto_update_internal(args: argparse.Namespace) -> int:
         print(f"Error: data_download module not available: {e}")
         return 1
 
+    dry_run = getattr(args, "dry_run", False)
+    if dry_run:
+        print("Dry-run mode: would scan and fetch pending updates")
+        print("  (pass without --dry-run to actually update)")
+        return 0
+
     fetcher = DataFetcher()
     daily_only = getattr(args, "daily_only", False)
     ok = fetcher.auto_update(
@@ -1342,6 +1362,7 @@ def _cmd_auto_update(args: argparse.Namespace) -> int:
             kwargs={
                 "workers": getattr(args, "workers", 4),
                 "daily_only": getattr(args, "daily_only", False),
+                "dry_run": getattr(args, "dry_run", False),
             },
             timeout=getattr(args, "timeout", 7200),
         )
@@ -1371,6 +1392,140 @@ def _cmd_pool(args: argparse.Namespace) -> int:
         print("  " + "  ".join(symbols[i:i+8]))
     print(f"\n  Total: {len(symbols)} symbols")
     return 0
+
+def _cmd_fix(args: argparse.Namespace) -> int:
+    """Fix data schema drift: normalize types, fill missing columns, unify dates.
+
+    Scans all partitions of registered tables and rewrites any partition
+    whose Parquet schema diverges from the canonical CacheTable schema.
+    Fixes:
+    - large_string → string (cross-partition schema consistency)
+    - null → string for schema-mandated string columns (e.g. _source)
+    - Missing schema columns (auto-added as NA)
+    - Date column type unification (timestamp[*] → date32)
+    """
+    import pyarrow.parquet as pq
+    import time as _time
+
+    from analysis_v2.core.config import CACHE_DIR as _CACHE_DIR
+    from analysis_v2.core.store.manager import StoreManager as _StoreManager
+    from analysis_v2.core.schemas.daily import TABLES as _TABLES
+
+    store = _StoreManager(_CACHE_DIR / "market_data", table_registry=_TABLES)
+
+    tables_arg = args.table or []
+    if tables_arg:
+        table_names = [t for t in tables_arg if _TABLES.has(t)]
+        missing = [t for t in tables_arg if not _TABLES.has(t)]
+        if missing:
+            logger.warning("Unknown tables (skipped): %s", missing)
+    else:
+        table_names = sorted(_TABLES.list_all().keys())
+
+    print(f"Scanning {len(table_names)} table(s) for schema drift...")
+    start_t = _time.time()
+
+    total_fixed = 0
+    total_skipped = 0
+    total_errors = 0
+
+    for tbl in table_names:
+        meta = _TABLES.get(tbl)
+        pv_list = store._partition.list_all_partitions(
+            tbl, meta.storage_layer, meta.partition_by
+        )
+        if not pv_list:
+            logger.info("Table '%s': no partitions, skipping", tbl)
+            continue
+
+        schema_def = meta.schema
+        partition_by = meta.partition_by
+        fixed_partitions = []
+        skipped_partitions = 0
+
+        for pv in pv_list:
+            files = store._partition.list_partition_files(
+                tbl, meta.storage_layer, partition_by, pv
+            )
+            if not files:
+                continue
+
+            try:
+                pf = pq.ParquetFile(files[0])
+            except Exception as exc:
+                logger.error("Table '%s' partition '%s': cannot read parquet: %s", tbl, pv, exc)
+                total_errors += 1
+                continue
+
+            col_set = set(pf.schema_arrow.names)
+            col_types = {}
+            for i in range(len(pf.schema_arrow)):
+                col_types[pf.schema_arrow.field(i).name] = str(pf.schema_arrow.field(i).type)
+
+            missing_cols = [c for c in schema_def if c not in col_set]
+            type_drift = []
+            for c in schema_def:
+                ctype = col_types.get(c)
+                if ctype is None:
+                    continue
+                expected = "string" if schema_def[c] == "string" else None
+                is_dict = "dictionary" in ctype
+                if expected and ctype == "null":
+                    type_drift.append((c, "null", "string"))
+                elif "large_string" in ctype and expected == "string":
+                    type_drift.append((c, ctype, "string"))
+                elif ctype.startswith("timestamp") and expected == "date":
+                    type_drift.append((c, ctype, "date32"))
+                elif is_dict and expected == "string":
+                    type_drift.append((c, ctype, "string"))
+                elif is_dict and expected == "date":
+                    type_drift.append((c, ctype, "date32"))
+
+            if not missing_cols and not type_drift:
+                skipped_partitions += 1
+                continue
+
+            for c, old, new in type_drift:
+                logger.info("Table '%s' partition '%s': type drift %s: %s->%s", tbl, pv, c, old, new)
+            if missing_cols:
+                logger.info("Table '%s' partition '%s': missing cols: %s", tbl, pv, missing_cols)
+
+            fixed_partitions.append(pv)
+
+            if not args.dry_run:
+                try:
+                    df = store.read(tbl, where={partition_by: pv})
+                    if df.empty:
+                        logger.warning("Table '%s' partition '%s': empty after read, skipping", tbl, pv)
+                        skipped_partitions += 1
+                        continue
+
+                    store._writer.write(
+                        table=tbl,
+                        storage_layer=meta.storage_layer,
+                        data=df,
+                        partition_by=partition_by,
+                        partition_value=pv,
+                        schema=schema_def,
+                        primary_key=meta.primary_key,
+                        preserve_extra=True,
+                        skip_validation=True,
+                    )
+                except Exception as exc:
+                    logger.error("Table '%s' partition '%s': fix failed: %s", tbl, pv, exc)
+                    total_errors += 1
+
+        if fixed_partitions:
+            print(f"  {tbl}: fixed {len(fixed_partitions)}/{len(pv_list)} partitions")
+            total_fixed += len(fixed_partitions)
+        elif not args.quiet:
+            print(f"  {tbl}: {len(pv_list)} partitions, all clean")
+        total_skipped += skipped_partitions
+
+    elapsed = _time.time() - start_t
+    print(f"\nDone: {total_fixed} fixed, {total_skipped} skipped, {total_errors} errors in {elapsed:.1f}s")
+    return 0 if total_errors == 0 else 2
+
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
@@ -1860,6 +2015,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="只处理日频表（跳过 event/news 表，更快完成）",
     )
     pa.add_argument(
+        "--dry-run", action="store_true", help="仅预览更新计划，不实际下载"
+    )
+    pa.add_argument(
         "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
     )
     pa.add_argument(
@@ -1872,3 +2030,26 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pp.add_argument("pool_name", type=str, help="股票池名称（如 HS300, ZZ500, SMALL 等）")
     pp.add_argument("--date", type=str, default=None, help="日期 YYYY-MM-DD（默认今天）")
     pp.set_defaults(handler=_cmd_pool)
+    # ── fix (data schema drift repair) ────────────────────────────
+    pf = sub.add_parser(
+        "fix",
+        help="修复数据 schema 漂移：统一类型/补全缺失列/修复 large_string",
+    )
+    pf.add_argument(
+        "--table",
+        type=str,
+        nargs="*",
+        default=None,
+        help="指定修复的表名（默认全部，用 --dry-run 预览）",
+    )
+    pf.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="仅扫描并报告，不实际写入文件",
+    )
+    pf.add_argument(
+        "--quiet",
+        action="store_true",
+        help="仅输出有问题的表",
+    )
+    pf.set_defaults(handler=_cmd_fix)

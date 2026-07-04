@@ -74,9 +74,9 @@ info_pd = info_tbl.to_pandas()
 log(f"  Name nulls: {info_pd['name'].isna().sum()}")
 
 # Check if symbols have .SH/.SZ suffix
-no_suffix = info_pd[~info_pd['symbol'].str.contains('\.', regex=False)]
+no_suffix = info_pd[~info_pd['symbol'].str.contains(r'\.', regex=False)]
 log(f"  Symbols WITHOUT exchange suffix: {len(no_suffix)} (sample: {no_suffix['symbol'].head(5).tolist()})")
-with_suffix = info_pd[info_pd['symbol'].str.contains('\.', regex=False)]
+with_suffix = info_pd[info_pd['symbol'].str.contains(r'\.', regex=False)]
 log(f"  Symbols WITH exchange suffix: {len(with_suffix)} (sample: {with_suffix['symbol'].head(5).tolist()})")
 
 # ===== 3. COLUMN COVERAGE IN FINANCIAL DATA =====

@@ -12,10 +12,6 @@ import logging
 from datetime import datetime
 from pathlib import Path
 
-import duckdb
-import numpy as np
-import pandas as pd
-from scipy import stats
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +31,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
 
 def _read_limit_up_pool() -> dict:
+    import pandas as pd
     """Read real limit_up_pool data, return {date: {pool_type: row_count}}."""
     lup_dir = Path("data_cache/market_data/limit_up_pool")
     result = {}
@@ -53,6 +50,11 @@ def _read_limit_up_pool() -> dict:
 
 
 def _run(args: argparse.Namespace) -> int:
+    import duckdb
+    import numpy as np
+    import pandas as pd
+    from scipy import stats
+
     print()
     print("=" * 65)
     print("  情绪周期核心结论验证")

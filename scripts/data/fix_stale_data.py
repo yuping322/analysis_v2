@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+from analysis_v2.core.config import TUSHARE_TOKEN
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path

@@ -44,54 +44,77 @@ def robust_zscore(s: pd.Series, cap: float = 5.0) -> pd.Series:
 
 
 def compute_defense_profitability(close: pd.Series) -> pd.Series:
-    """过去20天正收益天数占比 — 使用普通pct_change(), 无前视偏差."""
+    """过去20天正收益天数占比 — 使用普通pct_change(), 无前视偏差.
+    
+    与 evaluate_defense_alpha_theme.py 和 FactorBase 一致:
+    (pos_ratio - 0.5) centering.
+    """
     rets = close.pct_change()
-    return (rets > 0).rolling(window=20, min_periods=5).mean()
-
-
-def compute_vol_60(close: pd.Series) -> pd.Series:
-    """60日滚动收益波动率."""
-    return close.pct_change().rolling(window=60).std(ddof=0)
+    return (rets > 0).rolling(window=20, min_periods=5).mean() - 0.5
 
 
 def compute_defense_quality_raw(close: pd.Series) -> pd.Series:
-    """负zscore(60日收益波动率)."""
-    vol_60 = compute_vol_60(close)
-    normalized = robust_zscore(vol_60.fillna(method="ffill").fillna(0))
-    return -normalized
+    """60日风险调整收益: mean(log_return) / vol_60.
+    
+    与 evaluate_defense_alpha_theme.py 和 FactorBase 一致.
+    原始公式: log_ret.rolling(60).mean() / vol_60
+    值越高 = 质量越好 (风险调整后收益越高).
+    """
+    log_ret = np.log(close / close.shift(1))
+    vol_60 = close.pct_change().rolling(window=60, min_periods=20).std()
+    return log_ret.rolling(window=60, min_periods=20).mean() / vol_60.replace(0, np.nan)
 
 
 def compute_defense_price_stability(close: pd.Series) -> pd.Series:
-    """1 / (1 + |zscore(vol_60)|)."""
-    vol_60 = compute_vol_60(close)
-    z = robust_zscore(vol_60.fillna(method="ffill").fillna(0))
-    return 1.0 / (1.0 + z.abs())
+    """防御价格稳定性 — -cv_60(波动率/60日均价), 负向: 值越高越稳定.
+    
+    与 evaluate_defense_alpha_theme.py 和 FactorBase 一致.
+    """
+    rets = close.pct_change()
+    vol_60 = rets.rolling(window=60, min_periods=20).std()
+    cv_60 = vol_60 / close.rolling(window=60).mean().replace(0, np.nan)
+    return -cv_60
 
 
 def compute_dim_quality(close: pd.Series) -> pd.Series:
-    """质量复合: 等权z-score合成 defense_profitability + quality_raw + price_stability."""
+    """质量复合: 等权z-score合成 defense_profitability + defense_quality_raw + defense_price_stability.
+    
+    与 evaluate_defense_alpha_theme.py 和 FactorBase 一致.
+    所有子因子用 robust_zscore 标准化后等权平均.
+    """
     rets = close.pct_change()
-    dp = (rets > 0).rolling(window=20, min_periods=5).mean()
-    vol_60 = compute_vol_60(close)
-    z_vol = robust_zscore(vol_60.fillna(method="ffill").fillna(0))
-    dqr = -z_vol
-    dps = 1.0 / (1.0 + z_vol.abs())
+    log_ret = np.log(close / close.shift(1))
+
+    # 子因子1: defense_profitability — (rets>0).rolling(20).mean() - 0.5
+    dp = (rets > 0).rolling(window=20, min_periods=5).mean() - 0.5
+
+    # 子因子2: defense_quality_raw — log_ret.rolling(60).mean() / vol_60
+    vol_60 = rets.rolling(window=60, min_periods=20).std()
+    dqr = log_ret.rolling(window=60, min_periods=20).mean() / vol_60.replace(0, np.nan)
+
+    # 子因子3: defense_price_stability — -cv_60
+    cv_60 = vol_60 / close.rolling(window=60).mean().replace(0, np.nan)
+    dps = -cv_60
 
     combined = pd.DataFrame(
         {
-            "dp": robust_zscore(dp.fillna(method="ffill").fillna(0)),
-            "dqr": robust_zscore(dqr.fillna(method="ffill").fillna(0)),
-            "dps": robust_zscore(dps.fillna(method="ffill").fillna(0)),
+            "dp": robust_zscore(dp.ffill().fillna(0)),
+            "dqr": robust_zscore(dqr.ffill().fillna(0)),
+            "dps": robust_zscore(dps.ffill().fillna(0)),
         }
     ).mean(axis=1, skipna=True)
     return combined
 
 
 def compute_liquidity_amihud(close: pd.Series, amount: pd.Series) -> pd.Series:
-    """Amihud 非流动性: |收益| / 成交额 * 1e8."""
+    """Amihud 非流动性: |收益| / 成交额.
+
+    与 evaluate_defense_alpha_theme.py 和 FactorBase 一致.
+    值越高流动性越差, 在策略合成中取负向使用.
+    """
     ret_abs = close.pct_change().abs()
     safe_amt = amount.replace(0, np.nan).astype(float)
-    return ret_abs / safe_amt * 1e8
+    return ret_abs / safe_amt
 
 
 def compute_defense_accrual_proxy(close: pd.Series, volume: pd.Series) -> pd.Series:

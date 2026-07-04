@@ -150,31 +150,47 @@ def _ind_neutralize(factor: pd.DataFrame, industry_df: pd.DataFrame) -> pd.DataF
 
 
 def comp_defense_profitability(close: pd.DataFrame) -> pd.DataFrame:
-    """过去20天正收益天数占比"""
+    """过去20天正收益天数占比 (centered, 与 FactorBase / original reference 一致)."""
     rets = close.pct_change()
-    return (rets > 0).rolling(window=20, min_periods=5).mean()
+    return (rets > 0).rolling(window=20, min_periods=5).mean() - 0.5
 
 def comp_vol_60(close: pd.DataFrame) -> pd.DataFrame:
     return close.pct_change().rolling(window=60).std(ddof=0)
 
 def comp_dim_quality(close: pd.DataFrame) -> pd.DataFrame:
-    """defense_profitability + defense_quality_raw + defense_price_stability 等权"""
+    """defense_profitability + defense_quality_raw + defense_price_stability 等权z-score合成.
+    
+    与 evaluate_defense_alpha_theme.py 和 FactorBase 一致.
+    子因子1: dp = (rets>0).rolling(20).mean() - 0.5
+    子因子2: dqr = log_ret.rolling(60).mean() / vol_60  (risk-adjusted return)
+    子因子3: dps = -cv_60 = -vol_60 / close.rolling(60).mean()
+    """
     rets = close.pct_change()
-    dp = (rets > 0).rolling(window=20, min_periods=5).mean()
-    vol_60 = rets.rolling(window=60).std(ddof=0)
-    z_vol = vol_60.sub(vol_60.mean(axis=1), axis=0).div(vol_60.std(axis=1).replace(0, np.nan), axis=0)
-    dqr = -z_vol
-    dps = 1.0 / (1.0 + z_vol.abs())
-    dp_z = dp.sub(dp.mean(axis=1), axis=0).div(dp.std(axis=1).replace(0, np.nan), axis=0).fillna(0)
-    dqr_z = dqr.sub(dqr.mean(axis=1), axis=0).div(dqr.std(axis=1).replace(0, np.nan), axis=0).fillna(0)
-    dps_z = dps.sub(dps.mean(axis=1), axis=0).div(dps.std(axis=1).replace(0, np.nan), axis=0).fillna(0)
+    log_ret = np.log(close / close.shift(1))
+
+    # 子因子1
+    dp = (rets > 0).rolling(window=20, min_periods=5).mean() - 0.5
+
+    # 子因子2: risk-adjusted return (not -zscore(vol_60))
+    vol_60 = rets.rolling(window=60, min_periods=20).std()
+    dqr = log_ret.rolling(window=60, min_periods=20).mean() / vol_60.replace(0, np.nan)
+
+    # 子因子3: -cv_60 (not 1/(1+|z|))
+    cv_60 = vol_60 / close.rolling(window=60).mean().replace(0, np.nan)
+    dps = -cv_60
+
+    # 等权z-score合成
+    from scipy.stats import zscore as _zscore_fn
+    dp_z = dp.apply(_zscore_fn, axis=1, nan_policy='omit').fillna(0)
+    dqr_z = dqr.apply(_zscore_fn, axis=1, nan_policy='omit').fillna(0)
+    dps_z = dps.apply(_zscore_fn, axis=1, nan_policy='omit').fillna(0)
     return (dp_z + dqr_z + dps_z) / 3
 
 def comp_liquidity_amihud(close: pd.DataFrame, amount: pd.DataFrame) -> pd.DataFrame:
-    """|ret| / amount * 1e8"""
+    """|ret| / amount (raw, no 1e8 scaling, 与 FactorBase 一致)"""
     ret_abs = close.pct_change().abs()
     safe_amt = amount.replace(0, np.nan)
-    return ret_abs / safe_amt * 1e8
+    return ret_abs / safe_amt
 
 def comp_corr_c10_amt20(close: pd.DataFrame, volume: pd.DataFrame, amount: pd.DataFrame) -> pd.DataFrame:
     ts_corr = close.T.rolling(10).corr(volume.T).T

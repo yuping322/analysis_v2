@@ -18,6 +18,7 @@ from .dimensions import (score_return_from_hist, score_return_from_achievement,
                           compute_tracking_quality, liquidity_grade)
 from .tags import assign_tags
 from .report import generate_markdown_report, generate_short_brief
+from analysis_v2.core.store.normalize import normalize_for_storage
 
 
 class ETFEvaluator:
@@ -100,7 +101,7 @@ class ETFEvaluator:
             import akshare as ak
             df = ak.fund_individual_achievement_xq(code)
             if df is not None and len(df) > 0:
-                df.to_parquet(cache_file)
+                normalize_for_storage(df).to_parquet(cache_file)
                 self._achievement_cache[code] = df
                 return df
         except Exception as e:
@@ -315,7 +316,7 @@ class ETFEvaluator:
         flat_df = pd.DataFrame(flat)
 
         # Save parquet + CSV
-        flat_df.to_parquet(f"{out_dir}/evaluation_{today}.parquet")
+        normalize_for_storage(flat_df).to_parquet(f"{out_dir}/evaluation_{today}.parquet")
         flat_df.to_csv(f"{out_dir}/evaluation_{today}.csv", index=False, encoding="utf-8-sig")
         print(f"\nResults saved to {out_dir}/evaluation_{today}.csv")
 

@@ -128,7 +128,7 @@ def rolling_corr(
 
 def rolling_std(p: pd.DataFrame, window: int = 60) -> pd.DataFrame:
     """Rolling standard deviation per instrument (wide panel)."""
-    return p.T.rolling(window, ddof=0).std().T
+    return p.T.rolling(window).std(ddof=0).T
 
 
 def rolling_mean(p: pd.DataFrame, window: int = 60) -> pd.DataFrame:

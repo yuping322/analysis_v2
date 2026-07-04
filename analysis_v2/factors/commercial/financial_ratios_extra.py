@@ -188,7 +188,7 @@ class SuperQuickRatioFactor(FactorBase):
 # ============================================================================
 #  4. 经营CF / 总市值
 # ============================================================================
-@FactorRegistry.register("cash_earnings_to_price_ratio", aliases=["现金流市值比"])
+@FactorRegistry.register("cash_earnings_to_price_ratio")
 class CashEarningsToPriceRatioFactor(FactorBase):
     name = "cash_earnings_to_price_ratio"
     category = "financial"

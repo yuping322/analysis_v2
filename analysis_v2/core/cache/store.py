@@ -680,6 +680,28 @@ class FactorStore:
                 if col not in all_cols:
                     all_cols[col] = df[["date", "symbol", col]].copy()
 
+        # Also read any factors_*.parquet files that were NOT in the priority list.
+        # This handles naming convention mismatches like factors_strategy_a.parquet
+        # vs strategy_a.parquet (standalone scripts write the former, FactorStore.put the latter).
+        priority_fnames = set(f for f in priority if (date_dir / f).exists())
+        for fp in sorted(date_dir.glob("factors_*.parquet")):
+            if fp.name in priority_fnames:
+                continue  # Already read above
+            try:
+                df = compat_after_read(pd.read_parquet(fp))
+            except Exception as e:
+                logger.warning("read_multi glob: failed to read %s: %s", fp, e)
+                continue
+            if "symbol" not in df.columns:
+                global_frames.append(df)
+                continue
+            base_frames.append(df[["date", "symbol"]])
+            for col in df.columns:
+                if col in ("date", "symbol"):
+                    continue
+                if col not in all_cols:
+                    all_cols[col] = df[["date", "symbol", col]].copy()
+
         if not base_frames and not global_frames:
             return pd.DataFrame()
 

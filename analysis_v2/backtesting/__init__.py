@@ -219,6 +219,14 @@ from analysis_v2.backtesting.walk_forward import (
     walk_forward_backtest,
     walk_forward_validation_report,
 )
+
+# Factor timing (dynamic weighting)
+from analysis_v2.backtesting.factor_timing import (
+    combine_with_timing,
+    evaluate_timing_improvement,
+    momentum_aware_weights,
+    rolling_ic_weights,
+)
 from analysis_v2.backtesting.weights import (
     equal_weights,
     inverse_covariance_weights,
@@ -233,6 +241,10 @@ from analysis_v2.core.types import (
 
 __all__ = [
     # Runner types
+    "combine_with_timing",
+    "evaluate_timing_improvement",
+    "momentum_aware_weights",
+    "rolling_ic_weights",
     "BacktestConfig",
     "BacktestRunner",
     # High-level framework

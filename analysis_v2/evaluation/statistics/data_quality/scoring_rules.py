@@ -223,8 +223,9 @@ def score_completeness() -> dict[str, Any]:
                         continue
                     p = parts[0]
                     sample_files.append(p)
-                    cols = ["symbol", "date"] if "stock" in table_name else ["date"]
-                    df = pd.read_parquet(p, columns=cols)
+                    # Read full file first, then check column existence
+                    # to handle schema drift (old partitions missing 'date' column)
+                    df = pd.read_parquet(p)
                     total_rows += len(df)
                     if "symbol" in df.columns:
                         total_symbols.update(df["symbol"].dropna().unique())

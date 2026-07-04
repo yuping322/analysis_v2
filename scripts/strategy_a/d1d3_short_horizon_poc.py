@@ -2956,6 +2956,25 @@ def write_markdown(
     (OUT / "decision_memo.md").write_text("\n".join(lines))
 
 
+# ── Auto-switch to unified data source (project context) ──────────────
+# When analysis_v2 is available (project context), replace standalone data
+# loading with D1D3DataSource reading from data_cache/market_data/.
+try:
+    import sys as _sys
+    _strategy_dir = str(Path(__file__).resolve().parent)
+    if _strategy_dir not in _sys.path:
+        _sys.path.insert(0, _strategy_dir)
+    from lib.d1d3_data import D1D3DataSource
+    _ds = D1D3DataSource()
+    read_universe = _ds.read_universe
+    load_stock_panel = _ds.load_stock_panel
+    load_per_stock_dir = _ds.load_per_stock_dir
+    load_industry = _ds.load_industry
+    load_lhb = _ds.load_lhb
+    print('[d1d3_poc] Using unified data source (data_cache/market_data/)')
+except ImportError:
+    print('[d1d3_poc] Using standalone data source (data/)')
+
 def run(cfg: Config) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     pool_codes = {pool: read_universe(pool) for pool in cfg.pools}
@@ -3175,7 +3194,7 @@ def run(cfg: Config) -> None:
             if not focused_capacity_control["focused_capacity_control_best"].empty
             else []
         ),
-        "focused_capacity_decision": focused_capacity_control["focused_capacity_decision"].to_dict(orient="records"),
+        "focused_capacity_decision": focused_capacity_control.get("focused_capacity_decision", pd.DataFrame()).to_dict(orient="records"),
         "expanded_alpha_tradeoffs": expanded_alpha["expanded_alpha_tradeoff_summary"].to_dict(orient="records"),
         "expanded_alpha_best": (
             expanded_alpha["expanded_alpha_best_configs"]
@@ -3185,7 +3204,7 @@ def run(cfg: Config) -> None:
             if not expanded_alpha["expanded_alpha_best_configs"].empty
             else []
         ),
-        "expanded_alpha_capacity_decision": expanded_alpha_capacity["expanded_alpha_capacity_decision"].to_dict(orient="records"),
+        "expanded_alpha_capacity_decision": expanded_alpha_capacity.get("expanded_alpha_capacity_decision", pd.DataFrame()).to_dict(orient="records"),
         "combined_strategy_best": combined_strategy["combined_strategy_best"].to_dict(orient="records"),
         "combined_strategy_report": combined_strategy["combined_strategy_report"].to_dict(orient="records"),
         "combined_strategy_yearly": combined_strategy["combined_strategy_yearly"].to_dict(orient="records"),

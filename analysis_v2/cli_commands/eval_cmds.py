@@ -39,7 +39,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     prun.add_argument("--expr", type=str, default=None, help="逗号分隔的表达式列表")
     prun.add_argument("--quick", action="store_true", help="快速评估模式")
     prun.add_argument("--factor-dir", type=str, default=None, help="因子数据目录")
-    prun.add_argument("--factors", type=str, help="逗号分隔因子名")
+    prun.add_argument("--factor", "--factors", dest="factors", type=str, help="因子名或逗号分隔因子名")
     prun.add_argument("--periods", type=str, default="1,5,10,20", help="远期收益周期")
     prun.add_argument("--workers", type=int, default=4, help="并行 worker 数")
     prun.add_argument("--chunk-days", type=int, default=0, help="按日期分块评估")

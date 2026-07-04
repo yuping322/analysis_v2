@@ -15,6 +15,20 @@ from contextlib import contextmanager
 from datetime import datetime
 
 import akshare as ak
+
+# Monkey-patch: AKShare's stock_research_report_em crashes with KeyError: 'infoCode'
+# for stocks without research reports (empty DataFrame has no 'infoCode' column).
+_orig_stock_research_report_em = ak.stock_research_report_em
+def _safe_stock_research_report_em(symbol: str = '000001') -> 'pd.DataFrame':
+    try:
+        return _orig_stock_research_report_em(symbol=symbol)
+    except (KeyError, IndexError) as _e:
+        if 'infoCode' in str(_e) or 'index' in str(_e).lower():
+            return pd.DataFrame()
+        raise
+ak.stock_research_report_em = _safe_stock_research_report_em
+
+
 import pandas as pd
 
 from ..core.field_mapping import VOLUME_ALIASES, get_optional_columns, require_columns
@@ -4436,7 +4450,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             if symbol:
                 sym = self._normalize_symbol(symbol)
                 df = ak.stock_individual_notice_report(
-                    symbol=sym, start_date=start_date or "", end_date=end_date or ""
+                    security=sym, symbol="全部", begin_date=start_date, end_date=end_date
                 )
             else:
                 date_str = (end_date or start_date or "20250101")[:10].replace("-", "")
@@ -5406,6 +5420,25 @@ def get_stock_daily_sina(
     if _PY_MINI_RACER_BROKEN is None:
         _PY_MINI_RACER_BROKEN = _is_py_mini_racer_broken()
 
+    if isinstance(symbol, list):
+        result: dict[str, pd.DataFrame] = {}
+        with ThreadPoolExecutor(
+            max_workers=min(len(symbol), 8),
+            thread_name_prefix="sina_daily",
+        ) as ex:
+            fut_to_sym = {
+                ex.submit(get_stock_daily_sina, s, start_date, end_date, count, adjust): s
+                for s in symbol
+            }
+            for future in as_completed(fut_to_sym):
+                s = fut_to_sym[future]
+                try:
+                    result[s] = future.result()
+                except Exception as e:
+                    log_api_error(f"get_stock_daily_sina batch for {s}", e)
+                    result[s] = pd.DataFrame()
+        return result
+
     code = symbol.split(".", maxsplit=1)[0] if "." in symbol else symbol
 
     # 1. 先尝试新浪（仅在 py_mini_racer 正常时）
@@ -5516,6 +5549,26 @@ def get_stock_daily_tx(
     - volume: 从腾讯 API 的 "amount" 字段获取（实际是成交量：手）
     - amount: 通过 volume × 100 × close 推算（单位：元）
     """
+
+    if isinstance(symbol, list):
+        result: dict[str, pd.DataFrame] = {}
+        with ThreadPoolExecutor(
+            max_workers=min(len(symbol), 8),
+            thread_name_prefix="tx_daily",
+        ) as ex:
+            fut_to_sym = {
+                ex.submit(get_stock_daily_tx, s, start_date, end_date, count, adjust): s
+                for s in symbol
+            }
+            for future in as_completed(fut_to_sym):
+                s = fut_to_sym[future]
+                try:
+                    result[s] = future.result()
+                except Exception as e:
+                    log_api_error(f"get_stock_daily_tx batch for {s}", e)
+                    result[s] = pd.DataFrame()
+        return result
+
     try:
         code = symbol.split(".", maxsplit=1)[0] if "." in symbol else symbol
         prefix = "sh" if code.startswith("6") else "sz"

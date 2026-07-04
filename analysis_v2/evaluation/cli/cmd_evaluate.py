@@ -51,9 +51,22 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
 
     logger.info("Found %d factors to evaluate", len(factor_names))
     if not factor_names:
-        logger.error(
-            "No factors found. Check data_cache path: %s", config.data.factor_dir
-        )
+        if config.evaluation.factors:
+            logger.error(
+                "Requested factors not in cache: %s", config.evaluation.factors
+            )
+            logger.error(
+                "To pre-compute: analysis-v2 factor-batch or analysis-v2 factor pool"
+            )
+            logger.info(
+                "Available cached factors: %d (use --quick to scan all)",
+                len(discovery.get_all_factor_names()),
+            )
+        else:
+            logger.error(
+                "No factors found in cache. Check data_cache path: %s",
+                config.data.factor_dir,
+            )
         return 1
 
     # 打印类别分布
@@ -82,7 +95,16 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
         results_df = engine.run(factor_names=factor_names)
 
     if results_df.empty:
-        logger.error("No evaluation results produced")
+        if config.evaluation.quick:
+            logger.error(
+                "No evaluation results produced. Quick mode needs close panel data. "
+                "Try without --quick, or check that market data exists for the date range."
+            )
+        else:
+            logger.error(
+                "No evaluation results produced. Check that factor and returns data are "
+                "available for the selected date range."
+            )
         return 1
 
     # 如果是 top_n 模式，截取前 N 个

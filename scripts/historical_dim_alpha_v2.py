@@ -35,6 +35,8 @@ from scipy import stats
 
 from analysis_v2.core.config import FACTOR_CACHE_DIR, ML_DATA_DIR
 
+
+from assign_factors_to_dimensions import assign_dimensions, get_all_dims
 # ── 13 维度定义（与 Phase 3 一致）──
 DIMENSIONS = [
     "防御底仓(Defense)",
@@ -53,7 +55,7 @@ DIMENSIONS = [
 ]
 
 # ── NaN 率阈值 ──
-MAX_NAN_RATIO = 0.80
+MAX_NAN_RATIO = 0.99
 
 # ── 维度代理因子配置 ──
 # 每个维度包含多个因子类别（category 或 关键词模式），用于自动筛选
@@ -109,19 +111,30 @@ DIMENSION_KEYWORDS: dict[str, list[str]] = {
         "dividend", "yield", "volatility", "atr_", "var_", "downside",
         "garman", "parkinson", "beta", "residual_volatility",
         "ep_", "bp_", "sp_", "cfp", "roe", "roa", "zscore", "score", "quality",
+        "raw_daily_open", "raw_adjust", "defense_",
+        "market_leverage", "bps", "historical_sigma",
+        "gdp_yoy", "m1_yoy", "m1_m2", "social_financing",
+        "inflation_regime", "fx_vol", "oil_vol", "gold_vol", "cycle_phase",
+        "val_pb_", "shibor_ts_",
     ],
     "进攻Alpha(Alpha)": [
         "momentum", "roc_", "rsi", "macd", "bias", "trend", "chg",
         "returns_", "alpha", "excess_return", "information_ratio",
         "sharp", "ir_", "ic_",
+        "raw_daily_ret", "raw_performance",
+        "gs_ret_", "return_max", "reverse_", "mom_",
+        "relative_strength", "cumulative_range",
     ],
     "小盘SMB(SMB)": [
         "size", "market_cap", "ln_cap", "cube_of_size",
+        "circulating_cap", "circulating_market_cap",
+        "capitalization", "natural_log_of_market", "non_linear_size",
     ],
     "短线题材(Theme)": [
         "turnover", "money_flow", "cmf", "obv", "vwap", "force_index",
         "wvad", "sentiment", "news", "north", "margin", "shibor",
         "concept", "limit_up", "dragon",
+        "raw_daily_change", "raw_daily_pct", "flow_net_mom",
     ],
     "成长性(Growth)": [
         "growth", "momentum", "mom_", "revenue_growth", "earnings_growth", "sales_growth",
@@ -135,34 +148,46 @@ DIMENSION_KEYWORDS: dict[str, list[str]] = {
     "会计质量(Accounting)": [
         "roe", "roa", "profit_margin", "gross_profit", "net_profit",
         "operating_profit", "accrual", "quality",
+        "gross_margin", "retained_earnings", "financial_assets",
+        "dim_quality",
     ],
     "交易活跃(Activity)": [
         "volume", "turnover", "amount", "money", "trade_count",
         "davol", "vroc", "vosc", "vema", "tvma",
+        "raw_daily_amount", "raw_daily_volume", "raw_daily_turn",
+        "raw_money_flow", "liquidity_amihud", "ln_volume",
+        "turnover_mean", "xa_qvix", "amt_1m_3m",
+        "average_share_turnover_quarterly",
     ],
     "技术摆动(Oscillator)": [
         "bb", "ma_", "ema_", "wma_", "kdj", "cci", "wr", "william",
         "adx", "dx", "aroon", "apo", "bop", "ppo", "trix", "ultosc",
         "roc_", "rsi", "macd", "stoch", "slowk", "slowd",
+        "raw_daily_close", "raw_daily_high", "raw_daily_low",
+        "raw_daily_vwap", "close_max", "clo_5d", "corr_close",
+        "v34a", "llr_low", "corr_c10",
     ],
     "流动性偿债(Liquidity)": [
         "liquid", "current_ratio", "quick_ratio", "cash_ratio", "cash_to_current",
         "operating_cash_flow_to_current", "coverage",
+        "liquidity_", "st_borrow_ratio", "opercash_ratio",
     ],
     "运营效率(Efficiency)": [
         "asset_turnover", "receivable_turnover", "payable_turnover",
         "inventory_turnover", "fixed_asset_turnover", "working_capital",
+        "total_asset_turnover", "inv_turnover",
     ],
     "现金流质量(CashFlow)": [
-        "cash_flow", "operate_cash", "free_cash", "ocf", "ncf",
+        "cash_flow", "cashflow", "operate_cash", "free_cash", "ocf", "ncf",
         "cash_to_asset", "cash_to_liability", "cash_coverage",
+        "moneycap_assets", "ocfp",
     ],
     "分析师预期(Analyst)": [
         "forecast", "analyst", "predicted", "rating", "recommend",
         "target_price", "long_term_predicted", "short_term_predicted",
+        "raw_performance",
     ],
 }
-
 
 def load_factor_catalog() -> pd.DataFrame:
     """从 Phase 3 的输出加载因子-维度映射表。"""
@@ -178,27 +203,54 @@ def get_dimension_factors(
     factor_catalog: pd.DataFrame | None = None,
 ) -> list[str]:
     """获取某维度的候选代理因子列名。"""
+    all_factors = set()
+
     if factor_catalog is not None and not factor_catalog.empty:
         catalog_factors = factor_catalog[
             factor_catalog["dimension"] == dim_name
         ]["factor"].tolist()
+        # 排除 future_return_1d — 它在 进攻Alpha 维度注册了但会造成未来函数偏差
+        catalog_factors = [c for c in catalog_factors if c != "future_return_1d"]
         avail = [c for c in catalog_factors if c in df.columns]
-        if len(avail) >= 1:
-            return avail
+        all_factors.update(avail)
 
+    # ALSO add keyword matches — 确保跨年份因子都能被捕获
+    # 2024 只有 43 个列 (roa1, f_score, market_leverage 等)，它们不在 catalog 中
+    # 2026 有 1159 个列 (BETA, BARRA, GS_ 等)，它们在 catalog 中
+    # 合并 + coverage 排序确保无论哪年的因子都能被选到
     candidate_keywords = DIMENSION_KEYWORDS.get(dim_name, [])
-    candidate_cats = DIMENSION_FILTERS.get(dim_name, [])
-
-    matched = []
     for col in df.columns:
         col_lower = col.lower()
         for kw in candidate_keywords:
             if kw.lower() in col_lower:
-                matched.append(col)
+                all_factors.add(col)
                 break
 
-    if len(matched) >= 1:
-        return matched
+    # Step 2.5: Use assign_dimensions() from centralized mapping system
+    # to capture factors missed by both catalog and keyword matching
+    try:
+        for col in df.columns:
+            col_lower = col.lower()
+            if col_lower in ('date', 'symbol', 'instrument', 'trade_date',
+                              'close', 'open', 'high', 'low', 'volume', 'amount',
+                              'is_suspended', 'is_st', 'risk_flag'):
+                continue
+            if col in all_factors:
+                continue
+            mapped_dims = assign_dimensions(col, category=None)
+            if dim_name in mapped_dims:
+                all_factors.add(col)
+    except Exception:
+        # If assign_dimensions import fails (script running standalone), skip gracefully
+        pass
+
+    if all_factors:
+        # 按实际数据覆盖率排序（非 NaN 行数降序），确保有数据的因子排在前面
+        # 2026 独有的 catalog 因子覆盖率低 -> 排在后面 -> 被 max-dim-factors 截断
+        avail = list(all_factors)
+        coverage = df[avail].notna().sum()
+        avail = sorted(avail, key=lambda c: coverage[c], reverse=True)
+        return avail
 
     # Fallback: return all numeric columns (excluding metadata)
     meta_cols = {"instrument", "symbol", "date", "trade_date",
@@ -238,8 +290,9 @@ def compute_dim_zscore(
     if not z_list:
         return pd.Series(np.nan, index=df_day.index)
 
-    # 等权合成
-    score = sum(z_list) / len(z_list)
+    # 等权合成（skipna=True: 每只股票仅基于它有数据的因子算分）
+    z_df = pd.concat(z_list, axis=1)
+    score = z_df.mean(axis=1, skipna=True)
     return score
 
 
@@ -264,7 +317,7 @@ def load_factors_consolidated(
 
         files = sorted(
             f for f in os.listdir(year_dir)
-            if f.startswith("factors_") and f.endswith(".parquet")
+            if f.endswith(".parquet")
         )
         if not files:
             print(f"  ⚠️  {year_dir} 无 parquet 文件")
@@ -287,6 +340,8 @@ def load_factors_consolidated(
 
     full = pd.concat(all_dfs, ignore_index=True)
     elapsed = time.time() - t0
+    del all_dfs
+    import gc; gc.collect()
     print(f"  总行数: {len(full):,} ({elapsed:.1f}s)")
     return full
 
@@ -340,10 +395,16 @@ def load_factors_file_group(
                         if key_cols:
                             # Normalize key column types to avoid dtype mismatch
                             for k in key_cols:
-                                if k in all_dfs[-1].columns and k in df.columns:
-                                    if all_dfs[-1][k].dtype != df[k].dtype:
-                                        all_dfs[-1][k] = pd.to_datetime(all_dfs[-1][k]).dt.strftime('%Y-%m-%d')
-                                        df[k] = pd.to_datetime(df[k]).dt.strftime('%Y-%m-%d')
+                                if k not in all_dfs[-1].columns or k not in df.columns:
+                                    continue
+                                if all_dfs[-1][k].dtype == df[k].dtype:
+                                    continue
+                                if k in ('date', 'trade_date'):
+                                    all_dfs[-1][k] = pd.to_datetime(all_dfs[-1][k]).dt.strftime('%Y-%m-%d')
+                                    df[k] = pd.to_datetime(df[k]).dt.strftime('%Y-%m-%d')
+                                elif k in ('symbol', 'instrument'):
+                                    all_dfs[-1][k] = all_dfs[-1][k].astype(str)
+                                    df[k] = df[k].astype(str)
                             all_dfs[-1] = all_dfs[-1].merge(
                                 df, on=key_cols, how="outer"
                             )
@@ -359,6 +420,8 @@ def load_factors_file_group(
 
     full = pd.concat(all_dfs, ignore_index=True)
     elapsed = time.time() - t0
+    del all_dfs
+    import gc; gc.collect()
     print(f"  总行数: {len(full):,} ({elapsed:.1f}s)")
     return full
 
@@ -427,20 +490,33 @@ def main():
         print("❌ 无日期列, 退出")
         return
 
-    full["date"] = pd.to_datetime(full[date_col].astype(str), errors="coerce")
+    full["date"] = pd.to_datetime(full[date_col], errors="coerce")
     full = full.dropna(subset=["date"])
     full = full.sort_values(["date", "instrument" if "instrument" in full.columns else "symbol"])
 
     # ── 合并 future_return_1d（从 stock_daily 收盘价预计算）──
     fr_path = "data_cache/temp/evaluation/market_analysis/future_return_1d.parquet"
     if os.path.exists(fr_path):
+        id_col = "instrument" if "instrument" in full.columns else "symbol"
+        # 如果 full 中已经存在 future_return_1d 列（部分 consolidated parquet 预含此列），
+        # 先 drop 掉避免 merge 时 pandas 加 _x/_y 后缀导致取错列
+        if "future_return_1d" in full.columns:
+            full = full.drop(columns=["future_return_1d"])
         fr_df = pd.read_parquet(fr_path)
         fr_df["date"] = pd.to_datetime(fr_df["date"])
-        id_col = "instrument" if "instrument" in full.columns else "symbol"
+        fr_df["symbol"] = fr_df["symbol"].astype(str)
+        full[id_col] = full[id_col].astype(str)
         if "symbol" in fr_df.columns:
             fr_df = fr_df.rename(columns={"symbol": id_col})
         full = full.merge(fr_df, on=[id_col, "date"], how="left")
-        has_val = full["future_return_1d"].notna().sum()
+        # 检查 future_return_1d 列是否存在（应对列名冲突加后缀的情况）
+        if "future_return_1d" not in full.columns:
+            for suffix in ["_x", "_y", ""]:
+                col = f"future_return_1d{suffix}"
+                if col in full.columns:
+                    full.rename(columns={col: "future_return_1d"}, inplace=True)
+                    break
+        has_val = full["future_return_1d"].notna().sum() if "future_return_1d" in full.columns else 0
         print(f"  future_return_1d 合并完成: {has_val:,}/{len(full):,} 行有值 ({has_val/max(len(full),1):.1%})")
     else:
         print(f"  ⚠️ future_return_1d.parquet 不存在，alpha 将全部跳过")
@@ -453,6 +529,34 @@ def main():
     # ── Step 2: 加载因子目录 & 为每个维度筛选代理因子 ──
     print("\n  Step 2: 筛选维度代理因子...")
     factor_catalog = load_factor_catalog()
+    # 缓存年份分组（一次性），避免每个因子重复 groupby 4.3M 行
+    _full_date_yr = full["date"].dt.year if "date" in full.columns else None
+    
+    # 预计算所有候选因子的各年份 NaN 率（一次性 batch 处理）
+    _all_candidate_factors: set[str] = set()
+    for _dim in DIMENSIONS:
+        _all_candidate_factors.update(get_dimension_factors(full, _dim, factor_catalog))
+    _all_candidate_factors = {c for c in _all_candidate_factors if c in full.columns}
+    
+    _coverage_cache: dict[str, list[float]] = {}
+    if _all_candidate_factors and _full_date_yr is not None:
+        print(f"  预计算 {len(_all_candidate_factors)} 个因子的各年份覆盖率...", end=" ", flush=True)
+        _t0 = time.time()
+        _year_nan_all = full.groupby(_full_date_yr)[list(_all_candidate_factors)].apply(
+            lambda g: g.isna().mean()
+        )
+        for _col in _all_candidate_factors:
+            _vals = _year_nan_all[_col].values
+            _valid = [v for v in _vals if v < 1.0]
+            if _valid:
+                _coverage_cache[_col] = _valid
+        print(f"{len(_coverage_cache)} 个有数据 ({time.time()-_t0:.1f}s)", flush=True)
+
+    def _batch_check(col: str) -> bool:
+        if col in _coverage_cache:
+            return any(nr <= MAX_NAN_RATIO for nr in _coverage_cache[col])
+        return False
+
     dim_factor_cols: dict[str, list[str]] = {}
 
     for dim in DIMENSIONS:
@@ -461,8 +565,7 @@ def main():
         if not args.skip_nan_filter:
             valid_cols = []
             for c in cols:
-                nan_ratio = full[c].isna().mean()
-                if nan_ratio <= MAX_NAN_RATIO:
+                if _batch_check(c):
                     valid_cols.append(c)
             cols = valid_cols
         cols = cols[:args.max_dim_factors]

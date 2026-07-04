@@ -5,14 +5,7 @@ import argparse
 import logging
 from pathlib import Path
 
-import pandas as pd
-
-from analysis_v2.evaluation.statistics.regime.market_state import (
-    MarketState,
-    compute_state_conditional_alpha,
-)
-
-from analysis_v2.signals.regime import SentimentCycleRegimeSignal
+# Lazy imports: pandas, MarketState, SentimentCycleRegimeSignal are inside functions
 logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -35,6 +28,11 @@ REGIME_CN = {
 
 def _cmd_report(args: argparse.Namespace) -> int:
     """Print market state report: current state, duration, conditional alphas."""
+    import pandas as pd
+
+    # Lazy imports for market state types
+    from analysis_v2.evaluation.statistics.regime.market_state import MarketState, compute_state_conditional_alpha
+
     if not HISTORY_FILE.exists():
         logger.error("No state history found. Run `python -m analysis_v2.evaluation.regime.market_state` first.")
         return 1
@@ -107,7 +105,10 @@ def _cmd_report(args: argparse.Namespace) -> int:
 
 def _detect_sentiment_cycle(refresh: bool = False) -> pd.DataFrame | None:
     """Detect sentiment cycle regime with caching."""
+    import pandas as pd
     from datetime import datetime, timedelta
+
+    from analysis_v2.signals.regime import SentimentCycleRegimeSignal
 
     now = datetime.now()
     if not refresh and SENTIMENT_CACHE.exists():
@@ -191,7 +192,20 @@ def _show_sentiment_cycle(df: pd.DataFrame | None) -> None:
 
 def _cmd_run(args: argparse.Namespace) -> int:
     """Run full market state validation."""
-    from analysis_v2.evaluation.statistics.regime.market_state import run_full_validation, StateConfig
+    from pathlib import Path
+    from analysis_v2.evaluation.statistics.regime.market_state import (
+        run_full_validation, StateConfig, STATE_PANEL,
+    )
+
+    if not Path(STATE_PANEL).exists():
+        logger.error(
+            "State panel file not found: %s\n"
+            "  Run the data pipeline first:\n"
+            "    python -m analysis_v2.evaluation.statistics.regime.market_state",
+            STATE_PANEL,
+        )
+        return 1
+
     config = StateConfig()
     result = run_full_validation(config)
     oos = result.get("oos", {})

@@ -443,7 +443,15 @@ def build_dividend_ttm_panel(
         logger.warning("[DividendTTM] No dividend event files found")
         return pd.DataFrame()
 
-    div_parts = [pd.read_parquet(f) for f in files]
+    # ex_date is a Hive partition key (directory name), not a column in Parquet.
+    # Extract it from the file path and inject as a column.
+    div_parts = []
+    for f in files:
+        df = pd.read_parquet(f)
+        # Path: .../market_data/meta/dividend/ex_date=YYYY-MM-DD/data.parquet
+        ex_date_str = f.split("ex_date=")[1].split("/")[0]
+        df["ex_date"] = ex_date_str
+        div_parts.append(df)
     all_div = pd.concat(div_parts, ignore_index=True)
     all_div["ex_date"] = pd.to_datetime(all_div["ex_date"])
     all_div = all_div.dropna(subset=["cash_dividend"])

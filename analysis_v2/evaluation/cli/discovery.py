@@ -235,6 +235,7 @@ class FactorDiscovery:
         从 parquet 文件路径提取日期。
 
         e.g. ".../2022/2022-06-23/factors.parquet" → "2022-06-23"
+        e.g. ".../consolidated/2024/factors_20240101.parquet" → "2024-01-01"
         """
         # 格式: .../YYYY/YYYY-MM-DD/factors.parquet
         parts = Path(filepath).parts
@@ -242,6 +243,11 @@ class FactorDiscovery:
             # 匹配 YYYY-MM-DD 格式
             if len(p) == 10 and p[4] == "-" and p[7] == "-":
                 return p
+        # 回退: 从文件名提取 (factors_YYYYMMDD.parquet)
+        stem = Path(filepath).stem  # e.g. factors_20240101
+        date_part = stem.split("_")[-1]  # e.g. 20240101
+        if len(date_part) == 8 and date_part.isdigit():
+            return f"{date_part[:4]}-{date_part[4:6]}-{date_part[6:]}"
         msg = f"Cannot extract date from path: {filepath}"
         raise ValueError(msg)
 

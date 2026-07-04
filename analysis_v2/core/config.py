@@ -85,7 +85,14 @@ FACTOR_CATEGORY_FILE_MAP: dict[str, str] = {
     "northbound": "other",
     "sentiment": "sentiment",
     "synergy": "synergy",
+    "strategy_a": "strategy_a",
+    "sector": "sector",
 }
+
+# NOTE: Standalone scripts (scripts/compute_and_cache_*.py) write directly to
+# data_cache/factors/YYYY/YYYY-MM-DD/factors_{category}.parquet,
+# while FactorStore.put() writes {category}.parquet.
+# The glob fallback in read_multi() covers both naming conventions.
 
 
 FACTOR_READ_ORDER: list[str] = []
@@ -94,7 +101,7 @@ FACTOR_READ_ORDER: list[str] = []
 def _update_read_order() -> None:
     global FACTOR_READ_ORDER
     extra = sorted({f"{v}.parquet" for v in FACTOR_CATEGORY_FILE_MAP.values()})
-    FACTOR_READ_ORDER = [*extra, _FACTOR_BASE_FILE]
+    FACTOR_READ_ORDER = [*extra, _FACTOR_BASE_FILE, "factors_strategy_a.parquet", "factors_sector.parquet"]
 
 
 _update_read_order()
@@ -1003,3 +1010,6 @@ __all__ = [
     "FACTOR_WRITE_CATEGORY",
     "FACTOR_CATEGORY_FILE_MAP",
 ]
+
+# ── 主题缓存目录 ──────────────────────────────────────────────────
+THEME_CACHE_DIR = CACHE_DIR / "theme"

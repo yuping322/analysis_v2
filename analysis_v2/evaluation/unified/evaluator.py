@@ -221,7 +221,7 @@ class FactorEval:
         sig_df = pd.DataFrame(results)
 
         if method == "fdr" and not sig_df.empty:
-            sig_df = self._apply_fdr(sig_df)
+            sig_df = FactorEval._apply_fdr(sig_df)
 
         return sig_df
 

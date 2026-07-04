@@ -17,6 +17,7 @@ Usage:
 """
 
 import os, sys, time, logging, argparse
+from analysis_v2.core.config import TUSHARE_TOKEN
 from datetime import datetime, date, timedelta
 from pathlib import Path
 import pandas as pd

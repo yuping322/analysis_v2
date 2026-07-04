@@ -17,6 +17,8 @@ import sys
 from pathlib import Path
 
 import pandas as pd
+from analysis_v2.core.field_mapping import normalize_symbol
+
 
 PROJECT_ROOT = Path(__file__).parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -50,8 +52,7 @@ TABLES_TO_FIX = [
 ]
 
 
-def normalize_symbol(s: str) -> str:
-    """标准化 symbol 格式：统一为 000001.SZ / 600000.SH / 600000.BJ"""
+def _normalize_symbol(s):
     s = s.upper().strip()
     if not s or s == "<NA>" or s == "NAN":
         return ""

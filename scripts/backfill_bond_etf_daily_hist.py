@@ -7,6 +7,7 @@ Missing codes (in V5 achievement data but no daily hist):
 Merges into existing hivedate partitions under data_cache/market_data/daily/etf_hist/
 """
 import os, sys
+from analysis_v2.core.config import TUSHARE_TOKEN
 import pandas as pd
 import numpy as np
 

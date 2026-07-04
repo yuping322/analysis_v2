@@ -28,14 +28,14 @@ from typing import Any, Optional
 import pandas as pd
 import numpy as np
 import tushare as ts
+from analysis_v2.core.field_mapping import normalize_symbol
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 DATA_DIR = PROJECT_ROOT / "data_cache" / "market_data" / "daily"
-TUSHARE_TOKEN = "4b33969578cd316eb788f60605711745360834aded78ac672f2a0537"
+TUSHARE_TOKEN = os.environ.get("ANALYSIS_TUSHARE_TOKEN")
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s", stream=sys.stderr)
 logger = logging.getLogger("fill_parallel")
-
 
 # ── Rate limiter ──────────────────────────────────────────────────
 
@@ -54,11 +54,8 @@ class RateLimiter:
                 time.sleep(self.min_interval - elapsed)
             self._last_call = time.time()
 
-
 # ── Helpers ──────────────────────────────────────────────────
 
-def normalize_symbol(s: str) -> str:
-    if not isinstance(s, str):
         return ""
     s = s.upper().strip()
     if s in ("", "NAN", "<NA>", "NONE", "NULL"):
@@ -80,7 +77,6 @@ def normalize_symbol(s: str) -> str:
     if s.endswith(".XSHG"): return s[:-5] + ".SH"
     return s
 
-
 def get_local_trading_days() -> set[str]:
     tdir = DATA_DIR / "stock_daily"
     if not tdir.exists():
@@ -88,14 +84,12 @@ def get_local_trading_days() -> set[str]:
     return {p.name.replace("date=", "") for p in tdir.iterdir()
             if p.name.startswith("date=") and p.is_dir()}
 
-
 def get_existing_dates(table: str) -> set[str]:
     tdir = DATA_DIR / table
     if not tdir.exists():
         return set()
     return {p.name.replace("date=", "") for p in tdir.iterdir()
             if p.name.startswith("date=") and p.is_dir()}
-
 
 def write_partition(df: pd.DataFrame, table: str, date_str: str) -> int:
     """Write a single partition directly."""
@@ -114,13 +108,11 @@ def write_partition(df: pd.DataFrame, table: str, date_str: str) -> int:
         logger.warning("  write error %s/%s: %s", table, date_str, e)
         return 0
 
-
 # ── Per-date workers ──────────────────────────────────────────────
 
 def _make_pro():
     ts.set_token(TUSHARE_TOKEN)
     return ts.pro_api(timeout=30)
-
 
 def worker_fetch_stock_valuation(date_str: str, rate_limiter: RateLimiter) -> tuple[str, int, str]:
     """Fetch one day of valuation data from daily_basic API."""
@@ -171,7 +163,6 @@ def worker_fetch_stock_valuation(date_str: str, rate_limiter: RateLimiter) -> tu
     except Exception as e:
         return date_str, 0, str(e)
 
-
 def worker_fetch_adj_factor(date_str: str, rate_limiter: RateLimiter) -> tuple[str, int, str]:
     """Fetch one day of adj_factor data."""
     rate_limiter.wait()
@@ -193,7 +184,6 @@ def worker_fetch_adj_factor(date_str: str, rate_limiter: RateLimiter) -> tuple[s
         return date_str, rows, ""
     except Exception as e:
         return date_str, 0, str(e)
-
 
 def worker_fetch_daily_basic(date_str: str, rate_limiter: RateLimiter) -> tuple[str, int, str]:
     """Fetch one day of daily_basic data."""
@@ -229,7 +219,6 @@ def worker_fetch_daily_basic(date_str: str, rate_limiter: RateLimiter) -> tuple[
         return date_str, rows, ""
     except Exception as e:
         return date_str, 0, str(e)
-
 
 def worker_fetch_money_flow(date_str: str, rate_limiter: RateLimiter) -> tuple[str, int, str]:
     """Fetch one day of money flow data."""
@@ -267,7 +256,6 @@ def worker_fetch_money_flow(date_str: str, rate_limiter: RateLimiter) -> tuple[s
     except Exception as e:
         return date_str, 0, str(e)
 
-
 def worker_fetch_margin_trading(date_str: str, rate_limiter: RateLimiter) -> tuple[str, int, str]:
     """Fetch one day of margin trading data."""
     rate_limiter.wait()
@@ -299,7 +287,6 @@ def worker_fetch_margin_trading(date_str: str, rate_limiter: RateLimiter) -> tup
         return date_str, rows, ""
     except Exception as e:
         return date_str, 0, str(e)
-
 
 # ── Parallel fill orchestrator ────────────────────────────────────
 
@@ -340,7 +327,6 @@ def parallel_fill(table: str, missing_dates: list[str], worker_func,
 
     logger.info("%s done: %d rows, %d errors", table, total_rows, errors)
     return total_rows
-
 
 def preview_gaps():
     """Show current data coverage and gaps."""
@@ -394,7 +380,6 @@ def preview_gaps():
     total_calls = total_missing
     print(f"\nEstimated time (Tushare @ {total_calls} calls, 200/min): ~{total_calls // 200} min")
 
-
 # ── Main ──────────────────────────────────────────────────────────
 
 TABLE_CONFIG = {
@@ -404,7 +389,6 @@ TABLE_CONFIG = {
     "money_flow": (2020, worker_fetch_money_flow, "money_flow"),
     "margin_trading": (2014, worker_fetch_margin_trading, "margin_trading"),
 }
-
 
 def main():
     parser = argparse.ArgumentParser(description="Parallel data gap filler")
@@ -462,6 +446,6 @@ def main():
         existing = get_existing_dates(table)
         logger.info("  %s: %d partitions", table, len(existing))
 
-
 if __name__ == "__main__":
     main()
+

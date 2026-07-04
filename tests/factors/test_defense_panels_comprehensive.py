@@ -256,13 +256,16 @@ class TestEdgeCases:
     def test_nan_heavy_data(self):
         """30% NaN — manually inject into writable copies."""
         data = generate_synthetic_panels(n_stocks=3, n_days=50, seed=0)
-        # Inject 30% NaN into writable copies
-        c = data["c"].copy()
-        v = data["v"].copy()
-        a = data["a"].copy()
-        for p in [c, v, a]:
-            mask = np.random.random(p.shape) < 0.3
-            p.values[mask] = np.nan
+        # Inject 30% NaN — .values.copy() ensures writable array
+        for name in ["c", "v", "a"]:
+            df = data[name].copy()
+            arr = df.values.copy()
+            mask = np.random.random(df.shape) < 0.3
+            arr[mask] = np.nan
+            data[name] = pd.DataFrame(arr, index=df.index, columns=df.columns)
+        c = data["c"]
+        v = data["v"]
+        a = data["a"]
 
         from analysis_v2.factors.defense_liquidity_ext import compute_liquidity_panels
         panels = compute_liquidity_panels(
@@ -277,13 +280,20 @@ class TestEdgeCases:
     def test_zero_volume_data(self):
         """20% zero volume — manually inject into writable copies."""
         data = generate_synthetic_panels(n_stocks=3, n_days=50, seed=0)
-        v = data["v"].copy()
-        turnover_ratio = data["turnover_ratio"].copy()
         rng = np.random.default_rng(42)
-        mask_v = rng.random(v.shape) < 0.2
-        v.values[mask_v] = 0.0
-        mask_t = rng.random(turnover_ratio.shape) < 0.2
-        turnover_ratio.values[mask_t] = 0.0
+
+        # Inject 20% zero volume — writable array via .copy()
+        v_df = data["v"].copy()
+        v_arr = v_df.values.copy()
+        mask_v = rng.random(v_df.shape) < 0.2
+        v_arr[mask_v] = 0.0
+        v = pd.DataFrame(v_arr, index=v_df.index, columns=v_df.columns)
+
+        tr_df = data["turnover_ratio"].copy()
+        tr_arr = tr_df.values.copy()
+        mask_t = rng.random(tr_df.shape) < 0.2
+        tr_arr[mask_t] = 0.0
+        turnover_ratio = pd.DataFrame(tr_arr, index=tr_df.index, columns=tr_df.columns)
 
         from analysis_v2.factors.defense_liquidity_ext import compute_liquidity_panels
         panels = compute_liquidity_panels(

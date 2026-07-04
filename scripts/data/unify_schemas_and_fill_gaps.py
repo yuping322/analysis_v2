@@ -27,6 +27,8 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pyarrow.compute as pc
+from analysis_v2.core.field_mapping import normalize_symbol
+
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -41,12 +43,11 @@ logging.basicConfig(
 )
 logger = logging.getLogger("unify_data")
 
-TUSHARE_TOKEN = "4b33969578cd316eb788f60605711745360834aded78ac672f2a0537"
+TUSHARE_TOKEN = os.environ.get("ANALYSIS_TUSHARE_TOKEN")
 
 # ── Helpers ───────────────────────────────────────────────────────────────
 
-def normalize_symbol(s: str) -> str:
-    """统一 symbol 格式为 000001.SZ / 600000.SH / 688000.SH / 830000.BJ"""
+def _normalize_symbol(s):
     if not isinstance(s, str):
         return ""
     s = s.upper().strip()

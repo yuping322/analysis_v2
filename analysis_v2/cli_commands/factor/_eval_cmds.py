@@ -286,13 +286,18 @@ def _cmd_evaluate_expr(
 # ═══ IC stability analysis ═════════════════════════════════
 
 
-def _run_stability_impl() -> int:
+def _run_stability_impl(start: str | None = None, end: str | None = None) -> int:
     try:
         from analysis_v2.evaluation.statistics.ic_stability import run_ic_stability_analysis
     except ImportError:
         return 1
 
-    run_ic_stability_analysis()
+    try:
+        run_ic_stability_analysis(start=start, end=end)
+    except ValueError as e:
+        logger = logging.getLogger(__name__)
+        logger.warning('Stability analysis skipped: %s', e)
+        return 2
     return 0
 
 
@@ -492,7 +497,8 @@ def _eval_and_cache_exprs(
 
     if close_panel.empty:
         msg = "No market data loaded"
-        raise RuntimeError(msg)
+        logger.warning("All expressions produced invalid results - nothing to evaluate")
+        return None
 
     # Evaluate each expression to a (date × symbol) panel
     factor_panels: dict[str, pd.DataFrame] = {}
@@ -507,8 +513,8 @@ def _eval_and_cache_exprs(
         factor_panels[pe.name] = series.unstack("symbol")
 
     if not factor_panels:
-        msg = "All expressions produced invalid results"
-        raise RuntimeError(msg)
+        logger.warning("All expressions produced invalid results - nothing to evaluate")
+        return None
 
     # Write to a temp factor directory (same layout as data_cache/factors)
     tmp_dir = Path(tempfile.mkdtemp(prefix="expr_eval_"))
@@ -569,6 +575,12 @@ def _run_eval_impl(
 
     Both cached factors and ad-hoc expressions go through the same pipeline.
     """
+    # No args at all → show usage
+    if not factors and not expr_file and not expr and date is None:
+        print("Error: specify --factors, --expr, --expr-file or --date")
+        print("Usage: analysis-v2 eval run --factors <factor1,factor2> [--start YYYY-MM-DD] [--end YYYY-MM-DD]")
+        return 2
+
     eval_date = date or datetime.date.today().isoformat()
 
     if start is None and end is None:
@@ -587,6 +599,10 @@ def _run_eval_impl(
 
         # CLI-supplied factor_dir beats default; temp dir beats CLI dir
         effective_factor_dir = tmp_factor_dir or factor_dir or None
+
+        if tmp_factor_dir is None and (expr_file or expr):
+            logger.warning('Expression evaluation produced no valid factors - skipping full evaluation')
+            return
 
         # Phase 1: Validate
         try:
@@ -647,7 +663,7 @@ def _run_eval_impl(
         # Phase 3: Stability
         run_stab = full or stability
         if run_stab:
-            _run_stability_impl()
+            _run_stability_impl(start=start, end=end)
         else:
             pass
 

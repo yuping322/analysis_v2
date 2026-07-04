@@ -12,11 +12,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.indicators.kernels.group_rolling import (
-    _shift,
-    _to_float64,
-    shift,
-)
+from analysis_v2.indicators.kernels.group_rolling import _to_float64, shift
 
 
 def _make_group_labels(n: int, n_groups: int = 2) -> np.ndarray:

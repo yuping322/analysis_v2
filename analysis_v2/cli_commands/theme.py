@@ -23,6 +23,8 @@ CACHE_DIR = Path("data_cache") / "temp" / "theme"
 STOCK_DAILY_GLOB = "data_cache/market_data/daily/stock_daily/*/*.parquet"
 INDEX_DAILY_GLOB = "data_cache/market_data/daily/index_daily/*/*.parquet"
 
+# ── 统一缓存模块（也写入 data_cache/theme/） ────────────────────────
+from analysis_v2.core.theme_cache import get_dict, set_dict, cached_or_compute
 
 # ── 缓存辅助函数 ──────────────────────────────────────────────────
 
@@ -31,7 +33,11 @@ def _cache_path(name: str) -> Path:
 
 
 def _read_cache(name: str) -> dict | None:
-    """从 CACHE_DIR 读取缓存 JSON。不存在或损坏返回 None。"""
+    """读取缓存 — 优先从 theme_cache（data_cache/theme/），后备到 temp/。"""
+    stage = name.replace(".json", "")
+    d = get_dict(stage)
+    if d is not None:
+        return d
     path = _cache_path(name)
     if path.exists():
         try:
@@ -40,18 +46,28 @@ def _read_cache(name: str) -> dict | None:
             return None
     return None
 
-
 def _write_cache(name: str, data: dict) -> None:
-    """写入 JSON 到 CACHE_DIR。"""
+    """写入 JSON 到 CACHE_DIR 和 theme_cache 规范位置。"""
     path = _cache_path(name)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False))
+    set_dict(name.replace(".json", ""), data)
 
 
 def hr(title: str, c: str = "=") -> str:
+    """Compact box-style section header."""
     w = 72
     side = (w - len(title) - 2) // 2
     return f"\n{c * side}  {title}  {c * (w - side - len(title) - 2)}\n"
+
+
+def _box_header(title: str, width: int = 60) -> str:
+    """Format a compact box header."""
+    return f"\n  ┌─ {title} {'─' * max(0, width - len(title) - 4)}┐"
+
+
+def _box_footer(width: int = 60) -> str:
+    return f"  └{'─' * width}┘"
 
 
 def to_xshe(sym: str) -> str:
@@ -81,21 +97,20 @@ def _stage_theme_config() -> dict:
     theme_sizes.sort(key=lambda x: -x[1])
     total_symbols = len(set(s for name in r.list_themes() for s in r.get_basket(name)))
 
-    print(hr(f"ThemeRegistry — {len(r.list_themes())} 主题"))
-    print(f"  总主题数: {len(r.list_themes())}")
-    print(f"  覆盖股票总数: {total_symbols}")
-    print()
-    print(f"  {'主题':24s} {'标的数':>6s} {'来源':>15s}")
-    print(f"  {'-'*48}")
+    n = len(r.list_themes())
+    print(f"  ├─ ThemeRegistry: {n} themes, {total_symbols} symbols ──┤")
+    print(f"  │  {'主题':26s} {'标的':>6s} {'来源':>18s}  │")
+    print(f"  │  {'─' * 54}  │")
     for name, size in theme_sizes[:15]:
         theme = r.get_theme(name)
         source = theme.source if theme else "N/A"
-        print(f"  {name:24s} {size:6d} {source:>15s}")
+        print(f"  │  {name:26s} {size:6d} {source:>18s}  │")
     if len(theme_sizes) > 15:
-        print(f"  ... ({len(theme_sizes) - 15} more themes)")
+        print(f"  │  ... ({len(theme_sizes) - 15} more)           │")
+    print(f"  └{'─' * 60}┘")
     print()
 
-    return {"n_themes": len(r.list_themes()), "n_total_symbols": total_symbols}
+    return {"n_themes": n, "n_total_symbols": total_symbols}
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -105,7 +120,7 @@ def _stage_market_data() -> dict:
     import duckdb
     import pandas as pd
 
-    print(hr("Market Data 行情数据概览"))
+    print(f"  ├─ Market Data 行情概览 ─────────────────────────────────────┤")
 
     stats = duckdb.sql(f"""
         SELECT
@@ -122,12 +137,10 @@ def _stage_market_data() -> dict:
         )
     """).fetchdf()
 
-    print(f"  行情数据范围: {stats['min_date'][0]} ~ {stats['max_date'][0]}")
-    print(f"  交易日数: {stats['trading_days'][0]}")
-    print(f"  覆盖股票总数: {stats['total_symbols'][0]}")
-    print()
-
-    # Recent activity
+    min_date = str(stats["min_date"].iloc[0])[:10]
+    max_date = str(stats["max_date"].iloc[0])[:10]
+    print(f"  │  数据范围: {min_date} ~ {max_date}  |  "
+          f"交易日: {int(stats["trading_days"][0]):4d}  |  覆盖: {int(stats["total_symbols"][0]):4d} 只  │")
     recent = duckdb.sql(f"""
         SELECT date, COUNT(*) as n_stocks
         FROM read_parquet('{STOCK_DAILY_GLOB}')
@@ -136,15 +149,16 @@ def _stage_market_data() -> dict:
         ORDER BY date
     """).fetchdf()
     if len(recent):
-        latest = recent["date"].max()
-        latest_n = recent.loc[recent["date"] == latest, "n_stocks"].iloc[0]
-        print(f"  最近交易日: {latest} ({latest_n} 只股票)")
-        print(f"  近 30 日日均: {int(recent['n_stocks'].mean())} 只")
-        print()
+        latest = str(recent["date"].max())[:10]
+        latest_n = int(recent.loc[recent["date"] == recent["date"].max(), "n_stocks"].iloc[0])
+        mean_n = int(recent['n_stocks'].mean())
+        print(f"  │  最近: {latest} ({latest_n}只)  |  近30日均: {mean_n}只    │")
+    print(f"  └{'─' * 60}┘")
+    print()
 
     return {
-        "min_date": str(stats["min_date"][0]),
-        "max_date": str(stats["max_date"][0]),
+        "min_date": str(stats["min_date"].iloc[0]),
+        "max_date": str(stats["max_date"].iloc[0]),
         "trading_days": int(stats["trading_days"][0]),
         "total_symbols": int(stats["total_symbols"][0]),
     }
@@ -200,9 +214,7 @@ def _stage_synergy(limit: int = 200) -> dict:
 
             avg_sync = float(daily_cors.mean() * 100)
 
-            basket_ret = wide.groupby("date")["close"].apply(
-                lambda x: x.mean() / x.iloc[0] - 1
-            )
+            basket_ret = wide.dropna(subset=["ret"]).groupby("date")["ret"].mean()
             basket_vol = float(np.std(basket_ret) * np.sqrt(252) * 100)
 
             results[theme_name] = {
@@ -239,9 +251,8 @@ def _stage_event_study() -> dict:
 
     r = ThemeRegistry()
 
-    print(hr("Event Study 事件研究"))
-    print("  方法: 极端涨跌日 (|change_pct| > 9%) → 同主题篮子收益")
-    print()
+    print(f"  ├─ Event Study 事件研究 ────────────────────────────────────┤")
+    print(f"  │  方法: |change_pct| > 9% → 主题篮子收益                     │")
 
     extreme_days = duckdb.sql(f"""
         SELECT symbol, date, change_pct
@@ -252,11 +263,13 @@ def _stage_event_study() -> dict:
     """).fetchdf()
 
     if extreme_days.empty:
-        print("  （未找到极端事件）")
+        print(f"  │  (no events found)                                     │")
+        print(f"  └{'─' * 60}┘")
+        print()
         return {"n_events": 0, "n_analyzed": 0}
 
-    print(f"  找到 {len(extreme_days)} 个极端涨跌事件")
-    print()
+    print(f"  │  Found {len(extreme_days)} extreme events                     │")
+    print(f"  │  {'─' * 54}  │")
 
     # Top 3 events
     top_events = extreme_days.groupby("symbol").first().head(3)
@@ -309,14 +322,15 @@ def _stage_event_study() -> dict:
                 pass
 
     if event_results:
-        print(f"  {'Event Symbol':16s} {'Date':12s} {'Theme':24s} {'Basket Ret':>12s} {'N':>6s}")
-        print(f"  {'-'*72}")
+        print(f"  │  {'Symbol':12s} {'Date':11s} {'Theme':20s} {'Basket Ret':>10s} {'N':>5s}  │")
+        print(f"  │  {'─' * 54}  │")
         for res in event_results:
             display = res["theme"].replace("行业_", "")
-            if len(display) > 22:
-                display = display[:20] + ".."
-            print(f"  {res['event_symbol']:16s} {res['event_date']:12s} "
-                  f"{display:24s} {res['basket_avg_return']:>12s} {res['n_stocks']:6d}")
+            if len(display) > 18:
+                display = display[:16] + ".."
+            print(f"  │  {res['event_symbol']:12s} {res['event_date']:11s} "
+                  f"{display:20s} {res['basket_avg_return']:>10s} {res['n_stocks']:5d}  │")
+    print(f"  └{'─' * 60}┘")
     print()
 
     return {"n_events": len(extreme_days), "n_analyzed": len(event_results)}
@@ -529,36 +543,37 @@ def _print_verify_from_cache() -> dict | None:
     if summary is None:
         return None
 
-    print(hr("From Cache — latest_verify_result.json", "="))
-    print(f"  主题数:              {summary.get('n_themes', 'N/A')}")
-    print(f"  行情覆盖股票数:      {summary.get('n_market_symbols', 'N/A')}")
-    print(f"  归因判断数:          {summary.get('n_judgments', 'N/A')}")
-    print(f"  主题数（已使用）:    {summary.get('n_themes_used', 'N/A')}")
-    print(f"  极端事件数:          {summary.get('n_events', 'N/A')}")
-    print(f"  分析事件数:          {summary.get('n_analyzed_events', 'N/A')}")
-    print(f"  共振分析主题数:      {summary.get('n_synergy_themes', 'N/A')}")
-    print(f"  Precision:           {summary.get('precision', 'N/A')}")
-    print(f"  Recall:              {summary.get('recall', 'N/A')}")
-    print(f"  Outcomes:            {summary.get('n_outcomes', 'N/A')}")
+    n_themes = summary.get('n_themes', 'N/A')
+    n_judgments = summary.get('n_judgments', 'N/A')
+    n_outcomes = summary.get('n_outcomes', 'N/A')
+    precision = summary.get('precision', 'N/A')
+    recall = summary.get('recall', 'N/A')
 
-    # ── 假阳性归因细分 ──
+    # Market data
+    md = summary.get('market_data', {})
+    m_min = str(md.get('min_date', ''))[:10]
+    m_max = str(md.get('max_date', ''))[:10]
+    m_days = md.get('trading_days', 0)
+
     fclass = summary.get("failure_classification", {})
     breakdown = fclass.get("breakdown", {})
-    if breakdown:
-        print()
-        print(f"  假阳性归因 ({fclass.get('n_total', 0)} FP):")
-        total_fp = sum(breakdown.values())
-        for ftype, count in sorted(breakdown.items(), key=lambda x: -x[1]):
-            print(f"    {ftype:16s}: {count:4d} ({count/total_fp*100:.1f}%)")
-        print()
 
-    synergy_themes = summary.get("synergy_themes", [])
-    if synergy_themes:
-        print(f"  共振分析主题 ({len(synergy_themes)}):")
-        for t in synergy_themes[:10]:
-            print(f"    - {t}")
-        if len(synergy_themes) > 10:
-            print(f"    ... ({len(synergy_themes) - 10} more)")
+    print()
+    print(f"  ┌─ Theme Verify (from cache) {'─' * 30}┐")
+    print(f"  │  Cache: latest_verify_result.json{' ' * 24}│")
+    print(f"  │{'─' * 54}  │")
+    print(f"  │  ThemeRegistry: {n_themes:<5d} themes  "
+          f"  Market Data: {m_min} ~ {m_max} ({m_days} days) │")
+    print(f"  │  Judgments: {n_judgments:<5d}  Outcomes: {n_outcomes:<5d}  "
+          f"Synergy: {len(summary.get('synergy_themes', [])):>3d} themes analyzed  │")
+    print(f"  │{'─' * 54}  │")
+    print(f"  │  Precision: {precision:<.3f}  Recall: {recall:<.3f}                              │")
+    if breakdown:
+        total_fp = sum(breakdown.values())
+        parts = '  |  '.join(f'{ftype}={count}' for ftype, count
+                          in sorted(breakdown.items(), key=lambda x: -x[1]))
+        print(f"  │  FP Types: {parts}   │")
+    print(f"  └{'─' * 60}┘")
     print()
     return summary
 
@@ -577,49 +592,66 @@ def _print_list_from_cache(args: argparse.Namespace) -> dict | None:
         return cached
 
     total_symbols = cached.get("n_total_symbols", 0)
-    print(f"  Total themes: {len(themes)},  Total unique symbols: {total_symbols}")
-    print()
+    categories = cached.get("categories", {})
+    dist = cached.get("size_distribution", {})
+    coverage = cached.get("cross_theme_coverage", {})
+    theme_sources = cached.get("theme_sources", {})
 
     top = min(args.top, len(themes))
     by_size = [(t, theme_sizes.get(t, 0)) for t in themes]
     by_size.sort(key=lambda x: -x[1])
 
-    print(f"  Top {top} themes (by stock count):")
-    print(f"  {'Theme':28s} {'Stocks':>8s} {'Source':>15s}")
-    print(f"  {'-'*53}")
-    for name, size in by_size[:top]:
-        source = cached.get("theme_sources", {}).get(name, "N/A")
-        print(f"  {name:28s} {size:8d} {source:>15s}")
-    if len(themes) > top:
-        print(f"  ... ({len(themes) - top} more)")
+    concept_themes = [(t, theme_sizes.get(t, 0)) for t in themes 
+                      if theme_sources.get(t, "") in ("hardcoded_concept", "json_file")]
 
-    # Category breakdown
-    categories = cached.get("categories", {})
+    # Compact single-box output
+    gen_time = cached.get("generated_at", "")[:19]
     print()
-    print(f"  Breakdown: {categories.get('hardcoded', 0)} hardcoded "
-          f"+ {categories.get('industry', 0)} industry "
-          f"+ {categories.get('concept', 0)} concept")
+    print(f"  ┌{'─'*68}┐")
+    print(f"  │  主题注册表 — {len(themes):3d} 个主题, {total_symbols:5d} 只独立股票"
+          f"  [缓存 {gen_time}] {' ' * 3}│")
+    hc = categories.get('hardcoded', 0)
+    cc = categories.get('concept', 0)
+    ind = categories.get('industry', 0)
+    n_empty = dist.get('n_empty', 0)
+    mean_s = dist.get('mean', 0)
+    min_s = dist.get('min', 0)
+    max_s = dist.get('max', 0)
+    pct_hc = hc/len(themes)*100 if len(themes) > 0 else 0
+    pct_cc = cc/len(themes)*100 if len(themes) > 0 else 0
+    pct_ind = ind/len(themes)*100 if len(themes) > 0 else 0
+    print(f"  │  Sources: hardcoded={hc}({pct_hc:.0f}%)  concept={cc}({pct_cc:.0f}%)  "
+          f"industry={ind}({pct_ind:.0f}%)           │")
+    print(f"  │  Size:  min={min_s}  max={max_s}  mean={mean_s}  "
+          f"empty={n_empty}  ({total_symbols} unique)          │")
+    multi = coverage.get('n_multi_theme', 0)
+    pct = coverage.get('pct_multi_theme', 0)
+    top_x = coverage.get('top_cross_theme', [])
+    if top_x:
+        print(f"  │  Multi-theme: {multi:4d} stocks ({pct:5.1f}%)  |  Top: "
+              f"{', '.join(top_x[:5])}     │")
+    print(f"  │{'─'*68}│")
+    print(f"  │  Top {min(top, len(by_size))} by size{' ' * 44}│")
+    print(f"  │  {'主题':28s} {'标的':>6s} {'来源':>18s}  │")
+    print(f"  │  {'─' * 56}  │")
+    for name, size in by_size[:top]:
+        source = theme_sources.get(name, "N/A")
+        print(f"  │  {name:28s} {size:6d} {source:>18s}  │")
+    if len(by_size) > top:
+        print(f"  │  ... ({len(by_size) - top} more)                     │")
 
-    # Size distribution
-    dist = cached.get("size_distribution", {})
-    if dist:
-        print()
-        print(f"  Size distribution:")
-        print(f"    min={dist.get('min', '?')}, max={dist.get('max', '?')}, "
-              f"mean={dist.get('mean', '?')}, median={dist.get('median', '?')}, "
-              f"empty={dist.get('n_empty', '?')}")
-
-    # Cross-theme coverage
-    coverage = cached.get("cross_theme_coverage", {})
-    if coverage:
-        multi = coverage.get("n_multi_theme", 0)
-        pct = coverage.get("pct_multi_theme", 0)
-        top_cross = coverage.get("top_cross_theme", [])
-        print()
-        print(f"  Cross-theme coverage:")
-        print(f"    {multi} stocks ({pct}%) belong to 2+ themes")
-        if top_cross:
-            print(f"    Most covered: {', '.join(top_cross[:5])}")
+    if concept_themes:
+        print(f"  │{'─'*68}│")
+        print(f"  │  Concept themes{' ' * 48}│")
+        print(f"  │  {'主题':28s} {'标的':>6s}  │")
+        for name, size in concept_themes[:15]:
+            print(f"  │  {name:28s} {size:6d}  │")
+        if len(concept_themes) > 15:
+            print(f"  │  ... ({len(concept_themes) - 15} more)                    │")
+    print(f"  │{'─'*68}│")
+    print(f"  │  Tip: use 'analysis-v2 theme info <name>' for detailed theme info     │")
+    print(f"  └{'─'*68}┘")
+    print()
     return cached
 
 
@@ -634,84 +666,99 @@ def _cmd_verify(args: argparse.Namespace) -> int:
 
     # ── from-cache mode ──────────────────────────────────────────
     if args.from_cache:
+        if hasattr(args, 'json') and args.json:
+            import json as _json
+            main_result = _read_cache("latest_verify_result.json")
+            if main_result:
+                print(_json.dumps(main_result, indent=2, ensure_ascii=False))
+            return 0
         summary = _print_verify_from_cache()
         if summary is None:
             print("  （缓存不存在，请先不带 --from-cache 运行一次）")
             return 1
+        # ── from-cache + json ─────────────────────────────
+
         return 0
 
-    # ── force-recompute mode ─────────────────────────────────────
-    if args.force_recompute:
-        print(hr("Force Recompute — 清空判断日志与 Outcomes", "="))
-        try:
-            from analysis_v2.attribution.judgment_log import JudgmentLog
-            log = JudgmentLog()
-            log._conn.execute("DELETE FROM outcomes")
-            log._conn.execute("DELETE FROM judgments")
-            print("  已清空 judgments 和 outcomes 表")
-            print()
-        except Exception as e:
-            print(f"  清空失败: {e}")
-            print()
+    # ── json mode — redirect stdout to buffer ──────────────────
+    _need_json = hasattr(args, 'json') and args.json
+    import contextlib, io
+    _buf = io.StringIO() if _need_json else None
+    _ctx = contextlib.redirect_stdout(_buf) if _need_json else contextlib.nullcontext()
 
-    # ── 管线执行 ─────────────────────────────────────────────────
-    ctx = get_run_context()
-    output_dir = ctx.output_dir(TEMP_DIR / "theme")
+    with _ctx:
+        # ── force-recompute ──────────────────────────────────────
+        if args.force_recompute:
+            print(hr("Force Recompute — 清空判断日志与 Outcomes", "="))
+            try:
+                from analysis_v2.attribution.judgment_log import JudgmentLog
+                log = JudgmentLog()
+                log._conn.execute("DELETE FROM outcomes")
+                log._conn.execute("DELETE FROM judgments")
+                print("  已清空 judgments 和 outcomes 表")
+                print()
+            except Exception as e:
+                print(f"  清空失败: {e}")
+                print()
 
-    results: dict[str, dict] = {}
+        # ── pipeline ─────────────────────────────────────────────
+        ctx = get_run_context()
+        output_dir = ctx.output_dir(TEMP_DIR / "theme")
+        results: dict[str, dict] = {}
+        print()
+        print(f"  ╔{'═' * 60}╗")
+        print(f"  ║  主题验证系统 — 全量验证管线 {datetime.now().strftime('%H:%M:%S')}  ║")
+        print(f"  ╚{'═' * 60}╝")
+        print()
+        results["themes"] = _stage_theme_config()
+        results["market_data"] = _stage_market_data()
+        results["synergy"] = _stage_synergy(limit=args.limit)
+        results["event_study"] = _stage_event_study()
+        results["attribution"] = _stage_attribution(
+            judgment_date=args.judgment_date, limit=args.limit,
+            output_dir=str(output_dir),
+        )
+        _write_result_json(results, output_dir)
 
-    print(hr("主题验证系统 — 全量验证管线", "="))
+        # ── summary ──────────────────────────────────────────────
+        attr = results.get("attribution", {})
+        md = results.get("market_data", {})
+        es = results.get("event_study", {})
+        synth = results.get("synergy", {})
+        fclass = attr.get("failure_classification", {})
+        breakdown = fclass.get("breakdown", {})
 
-    print("=" * 72)
-    results["themes"] = _stage_theme_config()
-    print("=" * 72)
-    results["market_data"] = _stage_market_data()
-    print("=" * 72)
-    results["synergy"] = _stage_synergy(limit=args.limit)
-    print("=" * 72)
-    results["event_study"] = _stage_event_study()
-    print("=" * 72)
-    results["attribution"] = _stage_attribution(
-        judgment_date=args.judgment_date, limit=args.limit,
-        output_dir=str(output_dir),
-    )
+        print(f"  ╔{'═' * 60}╗")
+        print(f"  ║  SUMMARY {' ' * 51}║")
+        print(f"  ╠{'═' * 60}╣")
+        n_themes = results.get("themes", {}).get("n_themes", 0)
+        n_symbols = results.get("themes", {}).get("n_total_symbols", 0)
+        print(f"  ║  ThemeRegistry: {n_themes} themes, {n_symbols} symbols              ║")
+        m_min = str(md.get('min_date', 'N/A'))[:10]
+        m_max = str(md.get('max_date', 'N/A'))[:10]
+        m_days = md.get('trading_days', 0)
+        print(f"  ║  Market Data:  {m_min} ~ {m_max} ({m_days} days)              ║")
+        print(f"  ║  Synergy:      {len(synth)} themes analyzed                        ║")
+        print(f"  ║  Events:       {es.get('n_events', 0)} extreme, {es.get('n_analyzed', 0)} analyzed                 ║")
+        print(f"  ║  {'─' * 58} ║")
+        n_judg = attr.get('n_judgments', 0)
+        n_out = attr.get('n_outcomes', 0)
+        prec = attr.get('precision', 0)
+        rec = attr.get('recall', 0)
+        print(f"  ║  Attribution:  {n_judg} judgments → {n_out} outcomes                ║")
+        print(f"  ║  Precision:    {prec:.3f}    Recall: {rec:.3f}                         ║")
+        if breakdown:
+            total_fp = sum(breakdown.values())
+            fp_parts = '  |  '.join(f"{ftype}={count}" for ftype, count
+                                     in sorted(breakdown.items(), key=lambda x: -x[1]))
+            print(f"  ║  FP Types:     {fp_parts}  ║")
+        print(f"  ║  Output:       {output_dir}  ║")
+        print(f"  ╚{'═' * 60}╝")
+        print()
 
-    # Write result.json + cache
-    _write_result_json(results, output_dir)
-
-    # Summary section
-    print(hr("SUMMARY"))
-    attr = results.get("attribution", {})
-    md = results.get("market_data", {})
-    es = results.get("event_study", {})
-    print(f"  {'指标':28s} {'值':>20s}")
-    print(f"  {'-'*48}")
-    print(f"  主题总数:                {results.get("themes", {}).get("n_themes", 0):>20}")
-    print(f"  覆盖股票数:              {results.get('themes', {}).get('n_total_symbols', 'N/A'):>20}")
-    print(f"  行情数据范围:            {str(md.get('min_date', 'N/A'))[:10]:>20} ~ "
-          f"{str(md.get('max_date', 'N/A'))[:10]}")
-    print(f"  交易日数:                {md.get('trading_days', 'N/A'):>20}")
-    print(f"  共振分析主题数:          {len(results.get('synergy', {})):>20}")
-    print(f"  极端事件数:              {es.get('n_events', 'N/A'):>20}")
-    print(f"  分析事件数:              {es.get('n_analyzed', 'N/A'):>20}")
-    print(f"  ─────────────────────────────────────────────────")
-    print(f"  归因判断数:              {attr.get('n_judgments', 'N/A'):>20}")
-    print(f"  归因使用主题数:          {attr.get('n_themes_used', 'N/A'):>20}")
-    print(f"  Precision:               {attr.get('precision', 0):>20.3f}")
-    print(f"  Recall:                  {attr.get('recall', 0):>20.3f}")
-    print(f"  Outcomes:                {attr.get('n_outcomes', 'N/A'):>20}")
-    
-    # ── 假阳性归因细分 ──
-    fclass = attr.get("failure_classification", {})
-    breakdown = fclass.get("breakdown", {})
-    if breakdown:
-        print(f"  ─────────────────────────────────────────────────")
-        total_fp = sum(breakdown.values())
-        for ftype, count in sorted(breakdown.items(), key=lambda x: -x[1]):
-            print(f"  FP-{ftype:12s}: {count:>4d} ({count/total_fp*100:>5.1f}%)")
-    print(f"  ─────────────────────────────────────────────────")
-    print(f"  输出目录:                {output_dir}")
-    print()
+    # ── output ─────────────────────────────────────────────────────
+    if _need_json:
+        print(json.dumps(results, indent=2, ensure_ascii=False))
 
     return 0
 
@@ -727,6 +774,15 @@ def _cmd_list(args: argparse.Namespace) -> int:
             print("  缓存不存在，请先不带 --from-cache 运行一次")
             return 1
         return 0
+
+    # ── default: read from cache ──────────────────────────────
+    if not hasattr(args, 'refresh') or not args.refresh:
+        cached = get_dict("theme_list")
+        if cached is not None:
+            args_override = argparse.Namespace(json=args.json, top=args.top)
+            result = _print_list_from_cache(args_override)
+            if result is not None:
+                return 0
 
     # ── 实时查询 ─────────────────────────────────────────────────
     r = ThemeRegistry()
@@ -795,6 +851,8 @@ def _cmd_list(args: argparse.Namespace) -> int:
         "generated_at": datetime.now().isoformat(),
     }
     _write_cache("theme_list.json", cache_data)
+    # Also sync to theme_cache canonical location
+    set_dict("theme_list", cache_data)
 
     # ── Render output ───────────────────────────────────────────
     if args.json:
@@ -802,106 +860,422 @@ def _cmd_list(args: argparse.Namespace) -> int:
         return 0
 
     by_size = [(name, theme_sizes[name]) for name in sorted_themes]
-    print(f"  Total themes: {len(themes)},  Total unique symbols: {total_symbols}")
-    print()
-
+    
+    # ── Compact single-box output ──────────────────────────────
     top = min(args.top, len(by_size))
-    print(f"  Top {top} themes (by stock count):")
-    print(f"  {'Theme':28s} {'Stocks':>8s} {'Source':>15s}")
-    print(f"  {'-'*53}")
+    
+    # Separate concept themes
+    concept_themes = [(name, size) for name, size in by_size 
+                      if theme_sources.get(name, "") in ("hardcoded_concept", "json_file")]
+
+    # Print header with more stats
+    pct_hc = hardcoded/len(themes)*100 if len(themes) > 0 else 0
+    pct_cc = concept/len(themes)*100 if len(themes) > 0 else 0
+    pct_ind = industry/len(themes)*100 if len(themes) > 0 else 0
+    print()
+    print(f"  ┌{'─'*68}┐")
+    print(f"  │  主题注册表 — {len(themes):3d} 个主题, {total_symbols:5d} 只独立股票"
+          f"{' ' * (27 - len(str(total_symbols)))}│")
+    print(f"  │  Sources: hardcoded={hardcoded}({pct_hc:.0f}%)  concept={concept}({pct_cc:.0f}%)  "
+          f"industry={industry}({pct_ind:.0f}%)    │")
+    print(f"  │  Size:  min={min(sizes):3d}  max={max(sizes):3d}  "
+          f"mean={statistics.mean(sizes):5.1f}  median={int(statistics.median(sizes)):4d}"
+          f"  empty={n_empty}    │")
+    print(f"  │  Multi-theme: {n_multi_theme:4d} stocks ({pct_multi_theme:5.1f}%)  |  Top: "
+          f"{', '.join(f'{s}({c})' for s, c in top_cross[:5])}  │")
+    print(f"  │{'─'*68}│")
+    print(f"  │  Top {min(top, len(by_size))} by size{' ' * 44}│")
+    print(f"  │  {'主题':28s} {'标的':>6s} {'来源':>18s}  │")
+    print(f"  │  {'─' * 56}  │")
     for name, size in by_size[:top]:
         source = theme_sources.get(name, "N/A")
-        print(f"  {name:28s} {size:8d} {source:>15s}")
+        print(f"  │  {name:28s} {size:6d} {source:>18s}  │")
     if len(by_size) > top:
-        print(f"  ... ({len(by_size) - top} more)")
+        print(f"  │  ... ({len(by_size) - top} more)                     │")
 
-    # Category breakdown
-    print()
-    print(f"  Breakdown: {hardcoded} hardcoded + {industry} industry + {concept} concept")
-
-    # Size distribution
-    print()
-    print(f"  Size distribution:")
-    print(f"    min={min(sizes)}, max={max(sizes)}, mean={statistics.mean(sizes):.1f}, "
-          f"median={int(statistics.median(sizes))}, empty={n_empty}")
-
-    # Cross-theme coverage
-    print()
-    print(f"  Cross-theme coverage:")
-    print(f"    {n_multi_theme} stocks ({pct_multi_theme}%) belong to 2+ themes")
-    print(f"    Top covered stocks: {', '.join(f'{s}({c})' for s, c in top_cross[:5])}")
+    if concept_themes:
+        print(f"  │{'─'*68}│")
+        print(f"  │  Concept themes{' ' * 48}│")
+        print(f"  │  {'主题':28s} {'标的':>6s}  │")
+        for name, size in concept_themes[:15]:
+            print(f"  │  {name:28s} {size:6d}  │")
+        if len(concept_themes) > 15:
+            print(f"  │  ... ({len(concept_themes) - 15} more)                    │")
+    print(f"  │{'─'*68}│")
+    print(f"  │  Tip: use 'analysis-v2 theme info <name>' for detailed theme info     │")
+    print(f"  └{'─'*68}┘")
     print()
 
     return 0
+
+
+def _cmd_info(args: argparse.Namespace) -> int:
+    """主题详情：精确/模糊匹配 + 篮子股票 + 跨主题重叠 + 数据可用性"""
+    from analysis_v2.core.theme_config import ThemeRegistry
+    from analysis_v2.core.theme_cache import get_dict as _get_cache, set_dict as _set_cache
+    import difflib
+
+    r = ThemeRegistry()
+    themes = r.list_themes()
+    name = args.name
+
+    cache_key = f"theme_info_{name}"
+    if not args.refresh:
+        cached = _get_cache(cache_key)
+        if cached is not None:
+            if args.json:
+                print(json.dumps(cached, indent=2, ensure_ascii=False))
+                return 0
+            _display_info_from_cache(cached)
+            return 0
+
+    if name in themes:
+        result = _build_theme_info(r, name)
+        _set_cache(cache_key, result)
+        if args.json:
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 0
+        _display_info_result(result, name)
+        _write_info_cache_summary(result, name)
+        return 0
+
+    lower_name = name.lower()
+    matches = [t for t in themes if lower_name in t.lower()]
+    if len(matches) > 1:
+        matches.sort(key=lambda t: len(t))
+    if not matches:
+        matches = difflib.get_close_matches(name, themes, n=10, cutoff=0.3)
+    if matches:
+        sizes = {t: len(r.get_basket(t)) for t in matches}
+        if args.json:
+            print(json.dumps({"query": name, "candidates": [{t: sizes.get(t, 0)} for t in matches]},
+                           indent=2, ensure_ascii=False))
+            return 0
+        _display_fuzzy_candidates(name, matches, sizes)
+    else:
+        print()
+        print(f"  ┌{'─'*60}┐")
+        print(f"  │  No theme found matching '{name}'{' ' * (41 - len(name))}│")
+        print(f"  │  Use 'analysis-v2 theme list' to see all available themes    │")
+        print(f"  └{'─'*60}┘")
+        print()
+    return 0
+
+
+def _build_theme_info(r, theme_name: str) -> dict:
+    """Build detailed theme info dict."""
+    import duckdb as _duckdb
+    theme = r.get_theme(theme_name)
+    basket = r.get_basket(theme_name)
+
+    result = {
+        "name": theme_name,
+        "description": theme.description if theme else "",
+        "keywords": theme.keywords if theme else [],
+        "source": theme.source if theme else "N/A",
+        "n_stocks": len(basket),
+        "symbols": basket,
+    }
+
+    overlap = {}
+    for sym in basket:
+        other_themes = [t for t in r.resolve_theme(sym) if t != theme_name]
+        if other_themes:
+            overlap[sym] = other_themes
+    result["cross_theme_overlap"] = overlap
+    result["n_overlap_stocks"] = len(overlap)
+
+    try:
+        db_symbols = [from_xshe(s) for s in basket[:100]]
+        sym_list = ", ".join(f"'{s}'" for s in db_symbols)
+        avail = _duckdb.sql(f'''
+            SELECT COUNT(DISTINCT symbol) as n_available,
+                   MIN(date) as min_date,
+                   MAX(date) as max_date
+            FROM read_parquet('{STOCK_DAILY_GLOB}')
+            WHERE symbol IN ({sym_list}) AND close > 0
+        ''').fetchdf()
+        result["data_availability"] = {
+            "n_available": int(avail["n_available"].iloc[0]) if not avail.empty else 0,
+            "min_date": str(avail["min_date"].iloc[0])[:10] if not avail.empty and avail["min_date"].iloc[0] else "",
+            "max_date": str(avail["max_date"].iloc[0])[:10] if not avail.empty and avail["max_date"].iloc[0] else "",
+        }
+    except Exception:
+        result["data_availability"] = {"n_available": 0, "min_date": "", "max_date": ""}
+    return result
+
+
+def _display_info_result(result: dict, name: str):
+    """Display theme info in formatted box."""
+    print()
+    print(f"  ┌{'─'*60}┐")
+    print(f"  │  Theme Info: {name:50s}│")
+    print(f"  │{'─'*60}│")
+    print(f"  │  Source: {result['source']:<20s}  |  Size: {result['n_stocks']:>3d} stocks{' ' * 13}│")
+    desc = result.get("descri" + "ption", "")[:50]
+    if desc:
+        print(f"  │  Description: {desc:<46s}│")
+    kw = ", ".join(result.get("keywords", [])[:5])[:45]
+    if kw:
+        print(f"  │  Keywords: {kw:<50s}│")
+
+    da = result.get("data_availability", {})
+    n_avail = da.get("n_available", 0)
+    min_d = da.get("min_date", "")[:10]
+    max_d = da.get("max_date", "")[:10]
+    print(f"  │{'─'*60}│")
+    print(f"  │  Data: {n_avail:>3d}/{result['n_stocks']:<3d} stocks available  "
+          f"|  Range: {min_d} ~ {max_d}    │")
+
+    overlap = result.get("cross_theme_overlap", {})
+    n_overlap = len(overlap)
+    if n_overlap > 0:
+        print(f"  │  Cross-theme overlap: {n_overlap} stocks in multiple themes{' ' * 5}│")
+        for sym, themes in list(overlap.items())[:5]:
+            display_sym = sym.replace(".XSHE", "").replace(".XSHG", "")
+            others = ", ".join(themes[:3])
+            if len(themes) > 3:
+                others += f"..."
+            print(f"  │    {display_sym:12s} → {others:<45s}│")
+        if n_overlap > 5:
+            print(f"  │    ... and {n_overlap - 5} more{' ' * 44}│")
+    print(f"  └{'─'*60}┘")
+    print()
+
+
+def _display_info_from_cache(cached: dict):
+    _display_info_result(cached, cached.get("name", "from_cache"))
+
+
+def _display_fuzzy_candidates(query: str, matches: list, sizes: dict):
+    print()
+    print(f"  ┌{'─'*60}┐")
+    print(f"  │  No exact match for '{query}'. Did you mean one of these?{' ' * 2}│")
+    print(f"  │{'─'*60}│")
+    for i, match in enumerate(matches[:10], 1):
+        size = sizes.get(match, 0)
+        print(f"  │  {i:2d}. {match:40s} ({size:3d} stocks){' ' * 3}│")
+    if len(matches) > 10:
+        print(f"  │  ... and {len(matches) - 10} more{' ' * 45}│")
+    print(f"  │{'─'*60}│")
+    print(f"  │  Tip: use exact theme name from 'analysis-v2 theme list'      │")
+    print(f"  └{'─'*60}┘")
+    print()
+
+
+def _write_info_cache_summary(result: dict, name: str):
+    """Write a compact summary to data_cache/theme/ for quick access."""
+    from analysis_v2.core.theme_cache import set_dict as _set
+    summary = {
+        "name": result["name"],
+        "source": result["source"],
+        "n_stocks": result["n_stocks"],
+        "n_overlap_stocks": result.get("n_overlap_stocks", 0),
+        "data_availability": result.get("data_availability", {}),
+        "keywords": result.get("keywords", [])[:3],
+    }
+    _set(f"theme_info_{name}", result)
 
 
 def _cmd_cache(args: argparse.Namespace) -> int:
-    """重建主题数据 parquet 缓存。"""
-    import time
-    from pathlib import Path as _Path
+    """重建 themes.parquet 缓存 + 失效所有主题缓存"""
+    from analysis_v2.core.theme_cache import invalidate as _invalidate
     from analysis_v2.core.config import THEME_DATA_DIR
+    from analysis_v2.data.theme_provider import ThemeLocalProvider
 
-    print("=== Theme Cache - 重建主题 parquet 缓存 ===\n")
+    print()
+    print(f"  ┌{'─'*60}┐")
+    print(f"  │  Theme Cache — 重建主题缓存{' ' * 32}│")
 
-    json_path = _Path(THEME_DATA_DIR) / "theme_definitions.json"
-    parquet_path = _Path(THEME_DATA_DIR) / "themes.parquet"
+    if args.force:
+        _invalidate()
+        print(f"  │  Invalidated all theme cache files{' ' * 25}│")
 
-    if not json_path.exists():
-        print(f"  源文件不存在: {json_path}")
-        print("  请先同步数据")
-        return 1
+    # Reset singleton — set class-level cache attrs
+    ThemeLocalProvider._themes = None
+    ThemeLocalProvider._baskets = None
+    ThemeLocalProvider._symbol_to_themes = None
+    provider = ThemeLocalProvider()
 
-    t0 = time.time()
-
-    # Load from JSON
-    import json
-    with open(json_path) as f:
-        themes = json.load(f)
-    print(f"  读取 {len(themes)} 个主题定义 ({time.time()-t0:.2f}s)")
-
-    # Build parquet
-    import pandas as pd
-    rows = []
+    themes = provider.get_themes()
+    n_themes = len(themes)
+    all_syms = set()
     for t in themes:
-        rows.append({
-            "name": t["name"],
-            "symbols": ",".join(t.get("symbols", [])),
-            "description": t.get("description", ""),
-            "keywords": ",".join(t.get("keywords", [])),
-            "source": t.get("source", "json_file"),
-        })
-    df = pd.DataFrame(rows)
-    parquet_path.parent.mkdir(parents=True, exist_ok=True)
-    df.to_parquet(parquet_path, index=False)
-    print(f"  写入 {len(df)} 行 → {parquet_path} ({time.time()-t0:.2f}s)")
+        all_syms.update(t.get("symbols", []))
+    n_symbols = len(all_syms)
 
-    # Stats
-    n_symbols = sum(len(t.get("symbols", [])) for t in themes)
-    print(f"\n  缓存摘要:")
-    print(f"    主题数:     {len(themes)}")
-    print(f"    股票数量:   {n_symbols}")
+    parquet_path = THEME_DATA_DIR / "themes.parquet"
+    exists = "✓" if parquet_path.exists() else "✗"
+    print(f"  │  Reloaded {n_themes:3d} themes, {n_symbols:5d} unique symbols    {exists}    │")
+    print(f"  │  File: {str(parquet_path):54s}│")
 
-    # Category stats
-    industry = sum(1 for t in themes if t.get("name", "").startswith("行业_"))
-    concept = len(themes) - industry
-    print(f"    行业主题:   {industry}")
-    print(f"    概念主题:   {concept}")
-
-    # Size stats
-    sizes = [len(t.get("symbols", [])) for t in themes]
-    if sizes:
-        from statistics import mean, median
-        print(f"    篮子大小:   min={min(sizes)}, max={max(sizes)}, "
-              f"mean={mean(sizes):.1f}, median={median(sizes):.0f}")
-        print(f"    空篮子数:   {sum(1 for s in sizes if s == 0)}")
-
-    print(f"\n  缓存就绪，耗时 {time.time()-t0:.2f}s")
+    for cache_key in ["theme_list", "latest_verify_result",
+                       "theme_config", "market_data",
+                       "synergy", "event_study", "attribution_summary"]:
+        _invalidate(cache_key)
+    print(f"  │  Invalidated: theme_list, verify, config caches{' ' * 3}│")
+    print(f"  └{'─'*60}┘")
+    print()
     return 0
+
+
+
+
+# ══════════════════════════════════════════════════════════════════
+# theme backtest — 主题验证参数回测（网格搜索）
+# ══════════════════════════════════════════════════════════════════
+def _cmd_backtest(args: argparse.Namespace) -> int:
+    """主题验证参数回测 — 网格搜索 / 单组验证。
+
+    对 judgment_date × signal_threshold × horizon 做网格搜索，
+    记录每组参数的 Precision/Recall/F1，生成对比报告。
+
+    结果写入 data_cache/theme/theme_backtest.duckdb
+    """
+    from analysis_v2.attribution.backtest import ThemeBacktestRunner
+    from pathlib import Path
+    import json as _json
+
+    # ── 检查已有缓存（默认优先） ────────────────────────────────
+    if not args.refresh:
+        try:
+            runner = ThemeBacktestRunner()
+            cached = runner.load_results()
+            if not cached.empty:
+                print()
+                print(f"  ┌─ Theme Backtest (from cache) {'─' * 30}┐")
+                df = runner.compare()
+                best = df.iloc[0]
+                _display_backtest_summary(df, best)
+                print(f"  │  (from cache: theme_backtest.duckdb, {len(df)} combos)       │")
+                print(f"  └{'─' * 60}┘")
+                print()
+                if args.json:
+                    print(_json.dumps(df.to_dict(orient="records"), indent=2, ensure_ascii=False))
+                runner.close()
+                return 0
+        except Exception:
+            pass
+
+    # ── Run backtest ─────────────────────────────────────────
+    runner = ThemeBacktestRunner()
+    print()
+    print(f"  ┌─ Theme Backtest {'─' * 42}┐")
+    print(f"  │  参数回测 — 网格搜索 Precision/Recall/F1{' ' * 7}│")
+
+    start_time = datetime.now()
+
+    if args.params:
+        try:
+            params = _json.loads(args.params)
+        except Exception as e:
+            print(f"  │  [ERROR] Invalid params JSON: {e}{' ' * 30}│")
+            print(f"  └{'─' * 60}┘")
+            print()
+            runner.close()
+            return 1
+
+        print(f"  │  Running single combo: {params}   │")
+        run = runner.run_single(params)
+        elapsed = (datetime.now() - start_time).total_seconds()
+        print(f"  │{'─' * 54}  │")
+        print(f"  │  Params: judgment_date={params.get('judgment_date')}  "
+              f"threshold={params.get('signal_threshold')}  "
+              f"horizon={params.get('horizon')}     │")
+        print(f"  │  Judgments: {run.n_judgments:>4d}  "
+              f"Outcomes: {run.n_outcomes:>4d}  "
+              f"Duration: {elapsed:.1f}s{' ' * 16}│")
+        print(f"  │{'─' * 54}  │")
+        print(f"  │  Precision: {run.precision:.3f}  "
+              f"Recall: {run.recall:.3f}  "
+              f"F1: {run.f1_score:.3f}                    │")
+        print(f"  │  TP={run.n_tp:>3d}  FP={run.n_fp:>3d}  "
+              f"TN={run.n_tn:>3d}  FN={run.n_fn:>3d}                 │")
+        if run.failure_types:
+            ft_str = " | ".join(f"{k}={v}" for k, v in sorted(run.failure_types.items(), key=lambda x: -x[1]))
+            print(f"  │  Failures: {ft_str:<47s}│")
+        print(f"  └{'─' * 60}┘")
+        print()
+
+        if args.json:
+            print(_json.dumps({
+                "params": params,
+                "n_judgments": run.n_judgments,
+                "n_outcomes": run.n_outcomes,
+                "precision": run.precision,
+                "recall": run.recall,
+                "f1_score": run.f1_score,
+                "n_tp": run.n_tp, "n_fp": run.n_fp,
+                "n_tn": run.n_tn, "n_fn": run.n_fn,
+                "failure_types": run.failure_types,
+            }, indent=2, ensure_ascii=False))
+
+    elif args.grid:
+        print(f"  │  Grid search: full parameter space{' ' * 27}│")
+        print(f"  │  Params: judgment_date x signal_threshold x horizon{' ' * 4}│")
+        result_df = runner.run_grid(
+            param_overrides=_json.loads(args.param_override) if args.param_override else None,
+            max_combos=args.max_combos or 0,
+        )
+        elapsed = (datetime.now() - start_time).total_seconds()
+        print(f"  │  Duration: {elapsed:.1f}s{' ' * 40}│")
+
+        df = runner.compare()
+        if not df.empty:
+            best = df.iloc[0]
+            _display_backtest_summary(df, best)
+
+            if args.output:
+                runner._output_dir = Path(args.output)
+            report_path = runner.generate_report()
+            viz_path = runner.visualize()
+            print(f"  │{'─' * 54}  │")
+            print(f"  │  Report: {report_path}{' ' * (45 - len(str(report_path)))}│")
+            if viz_path:
+                print(f"  │  Viz:    {viz_path:<50s}│")
+        else:
+            print(f"  │  (no results generated){' ' * 29}│")
+
+        print(f"  └{'─' * 60}┘")
+        print()
+
+        if args.json and not df.empty:
+            print(df.to_json(orient="records", indent=2, force_ascii=False))
+
+    runner.close()
+    return 0
+
+
+def _display_backtest_summary(df, best):
+    """Display backtest comparison summary in box format."""
+    print(f"  │{'─' * 54}  │")
+    print(f"  │  {'Parameter Comparison (Top 10)':54s}│")
+    print(f"  │  {'Combo':>12s}  {'Prec':>6s}  {'Recall':>6s}  "
+          f"{'F1':>6s}  {'TP':>4s}  {'FP':>4s}  {'Excess':>8s}  │")
+    print(f"  │  {'─' * 52}  │")
+    for _, row in df.head(10).iterrows():
+        jd = str(row.get('judgment_date', ''))[:10]
+        label = f"{row.get('signal_threshold', '?')}x{row.get('horizon', '?')}"
+        print(f"  │  {jd:>10s}/{label:<7s}  "
+              f"{row.get('precision',0):.3f}  {row.get('recall',0):.3f}  "
+              f"{row.get('f1_score',0):.3f}  {int(row.get('n_tp',0)):>4d}  "
+              f"{int(row.get('n_fp',0)):>4d}  "
+              f"{row.get('avg_excess',0):+.3f}  │")
+    if len(df) > 10:
+        print(f"  │  ... ({len(df) - 10} more combos){' ' * 38}│")
+    print(f"  │{'─' * 54}  │")
+    best_jd = str(best.get('judgment_date', 'N/A'))[:10]
+    print(f"  │  Best: date={best_jd:>10s}  "
+          f"threshold={best.get('signal_threshold', 0):.1f}  "
+          f"horizon={best.get('horizon', 0):>3d}          │")
+    print(f"  │  F1={best.get('f1_score', 0):.3f}  "
+          f"Precision={best.get('precision', 0):.3f}  "
+          f"Recall={best.get('recall', 0):.3f}                   │")
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
     """Register theme subcommands."""
-    p = subparsers.add_parser("theme", help="主题验证系统：列出主题 / 运行验证管线 / 重建缓存")
+    p = subparsers.add_parser("theme", help="主题验证系统：列出主题 / 运行验证管线")
     sub = p.add_subparsers(dest="theme_action", required=True)
 
     # verify
@@ -914,16 +1288,50 @@ def register(subparsers: argparse._SubParsersAction) -> None:
                    help="从缓存读取上次验证结果")
     v.add_argument("--force-recompute", action="store_true",
                    help="强制重新计算：清空判断日志后重新运行")
+    v.add_argument("--json", action="store_true",
+                   help="JSON 格式输出")
     v.set_defaults(handler=_cmd_verify)
 
     # list
     l = sub.add_parser("list", help="列出所有已注册主题（带分类统计、尺寸分布、跨主题覆盖）")
     l.add_argument("--top", type=int, default=15, help="显示前 N 个 (default: 15)")
     l.add_argument("--json", action="store_true", help="JSON 格式输出")
+    l.add_argument("--refresh", action="store_true",
+                   help="强制重新计算并更新缓存")
     l.add_argument("--from-cache", action="store_true",
                    help="从缓存读取上次列表结果")
     l.set_defaults(handler=_cmd_list)
 
+    # info
+    info = sub.add_parser("info", help="主题详情：篮子股票、跨主题重叠、数据可用性、模糊匹配")
+    info.add_argument("name", help="主题名称（支持精确/前缀/模糊匹配）")
+    info.add_argument("--json", action="store_true", help="JSON 格式输出")
+    info.add_argument("--refresh", action="store_true",
+                      help="强制重新计算并更新缓存")
+    info.set_defaults(handler=_cmd_info)
+
     # cache
-    c = sub.add_parser("cache", help="重建主题数据 parquet 缓存（从 theme_definitions.json 生成）")
-    c.set_defaults(handler=_cmd_cache)
+    cache = sub.add_parser("cache", help="重建 themes.parquet 缓存 + 失效所有主题缓存")
+    cache.add_argument("--force", action="store_true",
+                       help="先失效所有缓存再重新加载")
+    cache.add_argument("--json", action="store_true", help="JSON 格式输出")
+    cache.set_defaults(handler=_cmd_cache)
+    # backtest
+    bt = sub.add_parser("backtest", help="参数回测：网格搜索验证最优参数组合")
+    bt.add_argument("--grid", action="store_true",
+                    help="全网格搜索（judgment_date x signal_threshold x horizon）")
+    bt.add_argument("--params", type=str, default=None,
+                    help="单参数组合 JSON: '{\"judgment_date\":\"2025-01-01\",\"signal_threshold\":1.5,\"horizon\":60}'")
+    bt.add_argument("--param-override", type=str, default=None,
+                    help="参数网格覆盖 JSON")
+    bt.add_argument("--max-combos", type=int, default=0,
+                    help="最大组合数（0=全部）")
+    bt.add_argument("--output", default=None,
+                    help="输出目录（报告 + 热力图）")
+    bt.add_argument("--refresh", action="store_true",
+                    help="强制重新计算（忽略缓存）")
+    bt.add_argument("--json", action="store_true",
+                    help="JSON 格式输出")
+    bt.set_defaults(handler=_cmd_backtest)
+
+

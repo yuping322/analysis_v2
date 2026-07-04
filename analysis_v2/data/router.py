@@ -57,6 +57,7 @@ def get_default_timeout() -> float:
 # need more time than the default _SOURCE_CALL_TIMEOUT.
 _SOURCE_CALL_TIMEOUT_OVERRIDES: dict[str, float] = {
     "get_stock_daily": 10.0,
+    "get_index_daily": 15.0,
     "get_financial": 180.0,
     "get_limit_list": 120.0,
     "get_institutional_research": 30.0,
@@ -210,7 +211,7 @@ _METHOD_PRIORITY = {
     "get_stock_minute": ["eastmoney", "baostock"],
     "get_index_daily": ["eastmoney", "akshare", "baostock"],
     "get_index_spot": ["eastmoney", "akshare", "baostock"],
-    "get_index_minute": ["akshare", "eastmoney", "baostock"],
+    "get_index_minute": ["akshare", "eastmoney", "baostock", "tushare"],
     "get_valuation": ["akshare", "eastmoney", "joinquant", "tushare", "lixinger"],
     "get_financial": ["joinquant", "akshare", "eastmoney", "baostock"],
     "get_finance_indicators": ["eastmoney", "akshare", "baostock"],
@@ -238,12 +239,15 @@ _METHOD_PRIORITY = {
     "get_fund_portfolio": ["tushare", "eastmoney"],
     "get_concept_list": ["eastmoney"],
     "get_concept_constituents": ["eastmoney"],
-    "get_call_auction": ["eastmoney"],
+    "get_call_auction": ["eastmoney", "tushare"],
     "get_analyst_forecast": ["joinquant", "akshare", "eastmoney"],
     "get_dividend_plan": ["akshare"],
     "get_peer_comparison": ["akshare"],
     "get_management_holdings": ["akshare"],
-    "get_share_structure": ["akshare"],
+    "get_theme_list": ["eastmoney"],
+    "get_theme_basket": ["eastmoney"],
+    "resolve_symbol_themes": ["eastmoney"],
+    "get_share_structure": ["akshare", "tushare"],
     "get_new_high_low_stat": ["akshare"],
     "get_below_net_asset_stat": ["akshare"],
     "get_market_anomalies": ["akshare"],
@@ -252,13 +256,13 @@ _METHOD_PRIORITY = {
     "get_technical_ranking": ["akshare"],
     "get_news_data": ["newsnow"],
     "get_news_sources": ["newsnow"],
-    "get_stock_news": ["akshare"],
+    "get_stock_news": ["akshare", "tushare"],
     "get_news_flash": ["akshare", "tushare", "newsnow"],
     "get_analyst_report": ["akshare", "tushare"],
     "get_insider_trade": ["akshare"],
     "get_major_contract": ["akshare"],
     "get_interactive_qa": ["akshare", "tushare"],
-    "get_stock_hot_rank": ["akshare"],
+    "get_stock_hot_rank": ["akshare", "tushare"],
     "get_stock_announcement": ["akshare", "tushare"],
     "get_eco_calendar": ["tushare"],
     "get_policy_news": ["tushare"],
@@ -266,6 +270,7 @@ _METHOD_PRIORITY = {
     "get_realtime_news": ["newsnow"],
     "get_realtime_hot": ["akshare"],
     "get_commodity_futures_daily": ["akshare", "tushare"],
+    "get_macro_series": ["eastmoney", "tushare", "akshare"],
 }
 
 # Explicit primary/backup strategy for each method.
@@ -285,7 +290,7 @@ _METHOD_SOURCE_STRATEGY: dict[str, dict] = {
     },
     "get_financial": {
         "primary": ["joinquant", "baostock"],
-        "backup": ["akshare", "eastmoney"],
+        "backup": ["tushare", "akshare", "eastmoney"],
         "degrade_gracefully": True,
     },
     "get_finance_indicators": {
@@ -325,7 +330,7 @@ _METHOD_SOURCE_STRATEGY: dict[str, dict] = {
     },
     "get_analyst_forecast": {
         "primary": ["joinquant"],
-        "backup": ["akshare", "eastmoney"],
+        "backup": ["tushare", "akshare", "eastmoney"],
         "degrade_gracefully": True,
     },
     "get_name_history": {
@@ -481,6 +486,9 @@ _ROUTER_CATEGORY: dict[str, tuple] = {
     "get_stock_news": ("news_event", {"_result_type": pd.DataFrame}),
     "get_news_flash": ("news_event", {"_result_type": pd.DataFrame}),
     "get_analyst_report": ("news_event", {"_result_type": pd.DataFrame}),
+    "get_theme_list": ("industry", {}),
+    "get_theme_basket": ("industry", {}),
+    "resolve_symbol_themes": ("industry", {"_result_type": list}),
     "get_insider_trade": ("news_event", {"_result_type": pd.DataFrame}),
     "get_major_contract": ("news_event", {"_result_type": pd.DataFrame}),
     "get_interactive_qa": ("news_event", {"_result_type": pd.DataFrame}),

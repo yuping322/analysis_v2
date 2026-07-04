@@ -218,7 +218,7 @@ TABLES.register(AUDIT_OPINION)
 
 DISCLOSURE_DATE = CacheTable(
     name="disclosure_date",
-    partition_by="report_date",
+    partition_by="disclosure_date",
     ttl_hours=720,
     schema={
         "symbol": "string",

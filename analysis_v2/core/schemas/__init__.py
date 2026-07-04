@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from . import daily, event, meta, monthly, news_event, quarterly, snapshot
+from . import daily, event, meta, monthly, news_event, quarterly, snapshot, theme
 from .base import TABLES, CacheTable, TableRegistry
 
 # Convention: the partition_by column is the table's primary time dimension.

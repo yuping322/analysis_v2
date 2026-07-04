@@ -31,7 +31,7 @@ DATA_DIR = PROJECT_ROOT / "data_cache" / "market_data" / "daily"
 BACKUP_DIR = PROJECT_ROOT / "data_cache" / "data_fix_backup"
 
 # Tushare setup
-TUSHARE_TOKEN = "4b33969578cd316eb788f60605711745360834aded78ac672f2a0537"
+TUSHARE_TOKEN = os.environ.get("ANALYSIS_TUSHARE_TOKEN")
 
 
 def init_tushare():

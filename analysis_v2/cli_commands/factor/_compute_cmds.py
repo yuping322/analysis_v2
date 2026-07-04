@@ -40,8 +40,9 @@ def _run_pool_impl(
         output_dir=output_dir,
     )
     print(f"\nFactor pool done: {len(result)} factors evaluated")
-    print(f"  Positive IC_IR: {(result.ic_ir > 0).sum()}")
-    print(f"  |IC_IR|>0.05:   {(result.ic_ir.abs() > 0.05).sum()}")
+    if not result.empty and "ic_ir" in result.columns:
+        print(f"  Positive IC_IR: {(result.ic_ir > 0).sum()}")
+        print(f"  |IC_IR|>0.05:   {(result.ic_ir.abs() > 0.05).sum()}")
     return 0
 
 

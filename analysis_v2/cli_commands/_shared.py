@@ -208,7 +208,11 @@ def read_single_factor(
     from analysis_v2.factors import FactorRegistry
 
     _ensure_initialized()
-    factor = FactorRegistry.get(factor_name)
+    factor = None
+    try:
+        factor = FactorRegistry.get(factor_name)
+    except ValueError:
+        pass
     if factor is None:
         logging.getLogger("cli").error("Factor '%s' not found", factor_name)
         similar = [

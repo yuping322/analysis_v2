@@ -183,6 +183,17 @@ from .sentiment import (
     compute_new_high_ratio,
     get_all_sentiment_indicators,
 )
+
+# 情绪周期信号（基于真实涨停池数据）
+from .sentiment_cycle_akshare import (
+    SealQualityRealSignal,
+    PremiumTimingRealSignal,
+)
+from .sentiment_cycle_tushare import (
+    TushareSealQualitySignal,
+    TusharePremiumTimingSignal,
+)
+
 from .smart_money import (
     BlockDealSignal,
     DragonTigerSignal,
@@ -436,6 +447,12 @@ __all__ = [
     "MinuteMACDSignal",
     "MinuteBollingerBreakoutSignal",
     "MinuteVolumeBreakoutSignal",
+    # 情绪周期信号（基于真实涨停池数据）
+    "SealQualityRealSignal",
+    "PremiumTimingRealSignal",
+    "TushareSealQualitySignal",
+    "TusharePremiumTimingSignal",
+
     "ThemeResonanceSignal",
 
 ]

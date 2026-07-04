@@ -33,6 +33,7 @@ from .cross_asset_gate import CrossAssetGate as _CASSET
 from .wq_gate import WQGate as _WQ
 from .calibration_gate import CalibrationGate as _CALIB
 from .dsr_gate import DSRGate as _DSR
+from .pbo_gate import PBOGate as _PBO
 
 # 全部注册
 register_gate(_QGW)
@@ -47,6 +48,7 @@ register_gate(_CASSET)
 register_gate(_WQ)
 register_gate(_CALIB)
 register_gate(_DSR)
+register_gate(_PBO)
 
 __all__ = [
     "Gate",
@@ -64,6 +66,7 @@ __all__ = [
     "WQGate",
     "CalibrationGate",
     "DSRGate",
+    "PBOGate",
 ]
 
 # ── 公开别名（可通过 gates 子包直接导入） ──
@@ -79,3 +82,4 @@ CrossAssetGate = _CASSET
 WQGate = _WQ
 CalibrationGate = _CALIB
 DSRGate = _DSR
+PBOGate = _PBO

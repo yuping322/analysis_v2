@@ -34,7 +34,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     from .sentiment_cycle_s2_cli import register as _register_sentiment_s2
     from .sentiment_cycle_verify_cli import register as _register_sentiment_verify
     from .sentiment_collect_cli import register as _register_sentiment_collect
-    from .market_run_all import register as _register_run_all
+    from .assess_run import register as _register_run_all
 
     p = subparsers.add_parser("market", help="市场分析：状态/评估/维度/新闻/评分/情绪周期/涨停池验证/数据采集")
     sub = p.add_subparsers(dest="action", required=True)

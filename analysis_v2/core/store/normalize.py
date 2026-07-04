@@ -816,4 +816,75 @@ def _order_columns(
     return df[pk_present + other]
 
 
+
+def compute_missing_derived_fields(
+    df: pd.DataFrame,
+    previous_close: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """补算缺失的派生 OHLC 字段 (pre_close, change, change_pct, amplitude)。
+
+    当 stock_daily 的 pre_close 缺失时，用前一日 close 补算。
+    同时重算 change, change_pct, amplitude。
+
+    Args:
+        df: 含至少 symbol, date, close, pre_close 列的 DataFrame
+        previous_close: 可选，前一个交易日的 {symbol, close} 表，用于跨日期补算
+
+    Returns:
+        补算完成后的 DataFrame
+    """
+    required = {"symbol", "date", "close", "pre_close"}
+    if not required.issubset(df.columns):
+        return df
+
+    if df["pre_close"].notna().all():
+        return df
+
+    result = df.copy()
+    result = result.sort_values(["symbol", "date"])
+
+    # Step 1: Fill from previous_close if provided
+    if previous_close is not None and not previous_close.empty:
+        if {"symbol", "close"}.issubset(previous_close.columns):
+            pc_map = previous_close.set_index("symbol")["close"].to_dict()
+            mask = result["pre_close"].isna()
+            result.loc[mask, "pre_close"] = result.loc[mask, "symbol"].map(pc_map)
+
+    # Step 2: Fill remaining NaN with shift within (symbol, adjust) groups
+    if result["pre_close"].isna().any():
+        group_cols = ["symbol"]
+        if "adjust" in result.columns:
+            group_cols.append("adjust")
+
+        result = result.sort_values(group_cols + ["date"])
+        shifted = result.groupby(group_cols)["close"].shift(1)
+        mask = result["pre_close"].isna()
+        result.loc[mask, "pre_close"] = result.loc[mask, "pre_close"].fillna(shifted[mask])
+
+    # Step 3: Recompute derived fields where pre_close is still NaN or 0
+    bad_pre_close = result["pre_close"].isna() | (result["pre_close"] == 0)
+    safe_pre_close = result["pre_close"].replace(0, np.nan)
+
+    if "change" in result.columns and result["change"].isna().any():
+        computed_change = result["close"] - result["pre_close"]
+        result["change"] = result["change"].fillna(computed_change)
+        if bad_pre_close.any():
+            result.loc[bad_pre_close, "change"] = np.nan
+
+    if "change_pct" in result.columns and result["change_pct"].isna().any():
+        pct = (result["close"] - result["pre_close"]) / safe_pre_close * 100
+        result["change_pct"] = result["change_pct"].fillna(pct.round(2))
+        if bad_pre_close.any():
+            result.loc[bad_pre_close, "change_pct"] = np.nan
+
+    if "amplitude" in result.columns and "high" in result.columns and "low" in result.columns:
+        if result["amplitude"].isna().any():
+            amp = (result["high"] - result["low"]) / safe_pre_close * 100
+            result["amplitude"] = result["amplitude"].fillna(amp.round(2))
+            if bad_pre_close.any():
+                result.loc[bad_pre_close, "amplitude"] = np.nan
+
+    return result
+
+
 __all__ = ["compat_after_read", "normalize_for_storage"]

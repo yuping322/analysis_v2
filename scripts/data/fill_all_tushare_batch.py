@@ -14,6 +14,7 @@
 """
 
 import os, re, sys, time, logging
+from analysis_v2.core.config import TUSHARE_TOKEN
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, date
 from pathlib import Path
@@ -21,6 +22,8 @@ from typing import Any
 
 import pandas as pd
 import numpy as np
+from analysis_v2.core.field_mapping import normalize_symbol
+
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -36,8 +39,7 @@ logging.basicConfig(
 logger = logging.getLogger("fill_tushare")
 
 
-def normalize_symbol(s: str) -> str:
-    """统一 symbol 格式为 000001.SZ / 600000.SH / 600000.BJ"""
+def _normalize_symbol(s):
     if not isinstance(s, str):
         return ""
     s = s.upper().strip()

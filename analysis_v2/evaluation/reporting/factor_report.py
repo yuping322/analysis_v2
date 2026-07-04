@@ -273,6 +273,9 @@ class FactorReport:
                 spec,
                 close_data=self.price_data,
             )
+            print("  [debug] EVAL: factor_shape=%s, price_shape=%s" % (self.factor_data.shape, self.price_data.shape if self.price_data is not None else "N/A"))
+            print("  [debug] EVAL: factor_dates=%s - %s" % (self.factor_data.index[0], self.factor_data.index[-1]))
+            print("  [debug] EVAL: factor_cols_sample=%s" % list(self.factor_data.columns[:3]))
 
             logger.info("Evaluation phase complete for '%s'", self.factor_name)
 
@@ -289,6 +292,7 @@ class FactorReport:
             )
         except Exception as e:
             logger.error("Evaluation phase failed for '%s': %s", self.factor_name, e)
+            import traceback; traceback.print_exc()
             return None
 
     def _backtest_phase(self, **kwargs: Any) -> "UnifiedBacktestResult":

@@ -26,6 +26,8 @@ from pathlib import Path
 
 import akshare as ak
 import pandas as pd
+from analysis_v2.core.field_mapping import normalize_symbol
+
 
 logging.basicConfig(
     level=logging.INFO,
@@ -43,8 +45,7 @@ REPORT_PERIODS = ["0331", "0630", "0930", "1231"]
 # ── 工具函数 ─────────────────────────────────────────────────────────
 
 
-def normalize_symbol(code: str) -> str:
-    """将 akshare 的 6 位代码加上交易所后缀。"""
+def normalize_code(code):
     code = str(code).strip()
     if not code.isdigit():
         return code.lower()

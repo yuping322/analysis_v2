@@ -322,6 +322,9 @@ class AnalystUpgradeSignal(SignalBase):
         signals = []
         try:
             df = self.data_source.get_analyst_report(symbol=symbol, end_date=end_date)
+            # Fix: reset index when it shadows column names (pandas 2.x ambiguity)
+            if df is not None and df.index.names != [None] and any(n in df.columns for n in df.index.names if n is not None):
+                df = df.reset_index(drop=False).loc[:, ~df.columns.duplicated()]
             if df is None or df.empty or "rating" not in df.columns:
                 return _EMPTY
 
@@ -358,6 +361,9 @@ class AnalystDowngradeSignal(SignalBase):
         signals = []
         try:
             df = self.data_source.get_analyst_report(symbol=symbol, end_date=end_date)
+            # Fix: reset index when it shadows column names (pandas 2.x ambiguity)
+            if df is not None and df.index.names != [None] and any(n in df.columns for n in df.index.names if n is not None):
+                df = df.reset_index(drop=False).loc[:, ~df.columns.duplicated()]
             if df is None or df.empty or "rating" not in df.columns:
                 return _EMPTY
 
@@ -393,6 +399,9 @@ class AnalystCoverInitSignal(SignalBase):
         signals = []
         try:
             df = self.data_source.get_analyst_report(symbol=symbol, end_date=end_date)
+            # Fix: reset index when it shadows column names (pandas 2.x ambiguity)
+            if df is not None and df.index.names != [None] and any(n in df.columns for n in df.index.names if n is not None):
+                df = df.reset_index(drop=False).loc[:, ~df.columns.duplicated()]
             if df is None or df.empty or "broker" not in df.columns:
                 return _EMPTY
 

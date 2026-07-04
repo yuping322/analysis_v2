@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 def rolling_metrics(
     returns: pd.Series,
-    window: str = "Q",  # "M" = 月, "Q" = 季度, "Y" = 年
+    window: str = "QE",  # "ME" = 月, "QE" = 季度, "YE" = 年
     freq: int = 252,
 ) -> pd.DataFrame:
     """按滚动窗口计算评估指标。
@@ -30,7 +30,7 @@ def rolling_metrics(
     returns : pd.Series
         以 trade_date 为索引的日收益率序列。
     window : str
-        滚动窗口频率："M"（月）、"Q"（季度）、"Y"（年）。
+        滚动窗口频率："ME"（月）、"QE"（季度）、"YE"（年）。
     freq : int
         年化频率，默认 252。
 

@@ -18,6 +18,13 @@ import json
 import sys
 import time
 import warnings
+
+warnings.warn(
+    "scripts/strategy_a/src/tracker.py is deprecated. "
+    "Use analysis_v2.ml.platform.components.strategy instead.",
+    DeprecationWarning,
+    stacklevel=2,
+)
 from pathlib import Path
 
 import numpy as np

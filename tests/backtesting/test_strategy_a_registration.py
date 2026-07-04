@@ -90,7 +90,7 @@ class TestStrategyARegistry:
         from analysis_v2.backtesting.strategies import strategy_registry
 
         configs = _extract_configs_from_source()
-        registered_names = {m.name for m in strategy_registry.list_all()}
+        registered_names = {m.name for m in strategy_registry.list()}
         config_names = set(configs.keys())
         missing = config_names - registered_names
         assert not missing, f"Strategies not registered: {missing}"
@@ -104,7 +104,7 @@ class TestStrategyARegistry:
         from analysis_v2.backtesting.strategies import strategy_registry
 
         configs = _extract_configs_from_source()
-        registered = {m.name for m in strategy_registry.list_all()}
+        registered = {m.name for m in strategy_registry.list()}
         for name in configs:
             assert name in registered, (
                 f"Config '{name}' not registered. "

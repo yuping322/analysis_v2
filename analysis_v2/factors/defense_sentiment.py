@@ -236,7 +236,7 @@ del _w  # clean up loop variable
 del _STREAK_WINDOWS
 
 
-@FactorRegistry.register("defense_turnover", aliases=["TURNOVER"])
+@FactorRegistry.register("defense_turnover")
 class DefenseTurnoverFactor(FactorBase):
     """换手率"""
 

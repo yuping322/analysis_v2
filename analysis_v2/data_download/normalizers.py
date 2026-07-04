@@ -15,25 +15,13 @@ from ..core.schemas import get_table_schema
 from ..core.store.normalize import normalize_for_storage
 from ..core.field_mapping import normalize_symbol
 
+
+
+def _to_storage_symbol(s: str) -> str:
+    """将数据源原样 symbol 转为存储格式（如 Eastmoney 字典 key 转标准格式）。"""
+    return normalize_symbol(s)
+
 logger = logging.getLogger(__name__)
-
-
-def _to_storage_symbol(sym: str) -> str:
-    """标准化 symbol 为存储格式: sz000001, sh600000, bj920002
-
-    使用 normalize_symbol 统一为 000001.SZ 格式后，再转为存储格式。
-    输入支持: 000001, 600000.SH, SZ000001, sz000001, 000001.SZ, 000001.XSHE 等。
-    """
-    if sym is None or (isinstance(sym, float) and pd.isna(sym)):
-        return sym
-    sym_str = str(sym).strip()
-    try:
-        normalized = normalize_symbol(sym_str)
-    except (ValueError, Exception):
-        return sym_str
-    parts = normalized.split('.')
-    exchange_lower = parts[1].lower()
-    return exchange_lower + parts[0]
 
 
 class DataNormalizer:

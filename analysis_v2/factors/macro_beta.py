@@ -212,7 +212,7 @@ class RateBetaFactor(MacroSensitivityBase):
 
 
 FactorRegistry.register(
-    "rate_beta", RateBetaFactor, aliases=["利率敏感度", "rate_beta"]
+    "rate_beta", RateBetaFactor, aliases=["rate_beta"]
 )
 
 

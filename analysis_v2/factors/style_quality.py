@@ -6971,6 +6971,101 @@ class MScoreCompositeFactor(FactorBase):
         return result
 
 
+
+
+@FactorRegistry.register(
+    "gross_profitability",
+    aliases=["gross_profitability", "GP_A", "毛利总资产比", "GrossProfit", "GPO"],
+)
+class GrossProfitabilityFactor(FactorBase):
+    name = "gross_profitability"
+    category = "quality"
+    description = "毛利润/总资产 (GP/A) = (营业总收入 - 营业成本) / 总资产"
+    detail = (
+        "数据来源：从 self.data_source.get_financial 获取利润表和资产负债表的季度数据\n"
+        "构造/计算方法：\n"
+        "1. 从利润表获取营业总收入（total_revenue/operating_revenue）和营业成本（operating_cost）\n"
+        "2. 从资产负债表获取总资产（total_assets）\n"
+        "3. 计算TTM毛利润：GP_TTM = Σ(总收入 - 营业成本) 过去4个季度\n"
+        "4. GP/A = GP_TTM / 总资产（最近一期）\n"
+        "公式：GP/A = (TotalRevenue_TTM - OperatingCost_TTM) / TotalAssets\n"
+        "经济含义：Novy-Marx (2013) 提出的核心盈利质量因子，衡量企业"
+        "每单位总资产产生的毛利。学术研究表明 GP/A 对横截面收益的预测能力"
+        "优于 ROA 和 ROE。\n"
+        "符号处理/解读：正值越高表示单位资产创造毛利的能力越强。"
+        "与传统的 ROA 相比，GP/A 不受折旧摊销政策、非经常性损益的影响。\n"
+        "缺失处理：财务数据不足（缺少收入、成本或总资产）时返回空 Series\n"
+        "使用场景/局限：用于价值投资选股（高 GP/A 倾向 outperform），"
+        "与低估值因子结合效果更佳。数据依赖定期财报，更新频率为季度。\n"
+    )
+    min_history = 0
+    error_policy = "tolerant"
+
+    def compute(
+        self, symbol: str, end_date: str | None = None, **kwargs
+    ) -> pd.Series:
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
+        income = _normalize_income(income_raw)
+        balance = _normalize_balance(balance_raw)
+
+        if income.empty or balance.empty:
+            return pd.Series(dtype=float)
+
+        revenue = _get_revenue(income)
+        cost = _get_col(income, ["operating_cost", "营业成本"])
+        total_assets = _get_col(balance, ["total_assets", "资产总计"])
+
+        if revenue is None or cost is None or total_assets is None:
+            return pd.Series(dtype=float)
+
+        common_idx = revenue.index.intersection(cost.index).intersection(
+            total_assets.index
+        )
+        if len(common_idx) < 4:
+            return pd.Series(dtype=float)
+
+        revenue = revenue.loc[common_idx]
+        cost = cost.loc[common_idx]
+        total_assets = total_assets.loc[common_idx]
+
+        ttm_revenue = _calc_ttm(revenue)
+        ttm_cost = _calc_ttm(cost)
+        gross_profit_ttm = ttm_revenue - ttm_cost
+
+        # GP/A，总资产取同一季度值
+        result = safe_divide(gross_profit_ttm, total_assets)
+        # 截断极端值
+        result = result.clip(lower=-10, upper=10)
+        return _apply_filter(result, end_date, **kwargs)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        results = []
+        for sym in symbols:
+            s = self.compute(sym, end_date=end_date, **kwargs)
+            if not s.empty:
+                s.name = sym
+                results.append(s)
+        if not results:
+            return pd.DataFrame()
+        result = pd.concat(results, axis=1)
+        if start_date:
+            result = result.loc[result.index >= pd.Timestamp(start_date)]
+        return result
+
+
 __all__ = [
     # 周转率类
     "QualityAccountsPayableTurnoverDaysFactor",
@@ -7067,4 +7162,5 @@ __all__ = [
     "DEPIFactor",
     "TATAFactor",
     "MScoreCompositeFactor",
+    "GrossProfitabilityFactor",
 ]

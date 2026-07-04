@@ -28,6 +28,7 @@ from ._pipeline_helpers import filter_valid_symbols, get_write_lock
 from .config import classify_factors
 from ..core.schemas.factor_schemas import FACTOR_BASE_SCHEMA
 from ..core.store.normalize import normalize_for_storage
+from ..core.store.parquet import write_atomic_parquet
 from .data_normalize import (
     normalize_factors_cross_sectional,
     normalize_output,
@@ -46,9 +47,7 @@ def _write_factor_result(
         primary_key=["symbol", "date"],
         preserve_extra=True,
     )
-    tmp_path = file_path + ".tmp"
-    normalized.to_parquet(tmp_path, index=False)
-    os.replace(tmp_path, file_path)
+    write_atomic_parquet(normalized, file_path, schema=FACTOR_BASE_SCHEMA)
 
 
 # ═══════════════════════════════════════════════════════════════

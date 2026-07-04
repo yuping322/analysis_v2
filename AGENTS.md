@@ -190,6 +190,49 @@ test_*.py         # 测试类（临时）
 2. **P3 - 研究挖掘**: `research mine eval` → 复用 eval_and_backtest_factors.py
 4. **P4 - ML因子**: `research ga-explore --ml-factors` → 复用 mining_from_ml_factors.py
 
+## 统一 API 层 (analysis_v2.api)
+
+> 新写脚本或 agent 编排任务时，优先使用 `analysis_v2.api` 而非直接调用 CLI 子进程或下层模块。
+
+### 使用优先级
+
+**API > CLI 命令 > 独立脚本**
+
+当需要从代码中访问框架功能时，按以下顺序选择：
+
+1. **`analysis_v2.api`** — 最优先。模块内 import，返回 Python 对象
+2. **`analysis-v2 <cmd>` (CLI)** — 需要人机交互或复杂参数组合时
+3. **直接 import 下层模块** — 仅 API 和 CLI 都不满足时
+
+### 公开函数
+
+| 函数 | 参数 | 返回 | 说明 |
+|------|------|------|------|
+| `list_presets()` | — | `dict[str, list[str]]` | 可用预设（4d/8d/15d）及维度 |
+| `list_dimensions()` | — | `list[str]` | 所有注册维度名 |
+| `factor_availability()` | `start, end` | `dict[str, dict[str, bool]]` | 因子可用性检查（轻量列名扫描，每因子是否可用） |
+| `load_factors()` | `dims, start, end` | `dict[str, dict[str, DataFrame]]` | 加载缓存因子面板 |
+| `load_market_data()` | `start, end` | `dict[str, DataFrame]` | 加载 OHLCV 原始数据 |
+| `quick_eval()` | `factors, start, end, min_dates` | `DataFrame` | 快速因子 IC 评估（默认 min_dates=10，自适应放松） |
+| `evaluate_factors()` | `factor_panels, close_panel, min_dates` | `dict` | 全面因子评估（用时价，非收益率） |
+| `run_assessment()` | `preset, mode` | `dict` | 市场评估（等同 CLI `assess-run`） |
+
+### 参考脚本
+
+`scripts/_reference_script_eval.py` 演示了所有 API 函数的用法：
+
+```bash
+uv run python3 scripts/_reference_script_eval.py
+```
+
+### 注意
+
+- API 函数会缓存导入结果，多次调用不会重复加载
+- 数据加载类函数（load_factors, load_market_data, quick_eval）需读 Parquet 文件，首次调用可能较慢
+- 轻量级函数（list_presets, factor_availability）响应时间 < 1s
+- 参考脚本中的重数据操作（quick_eval, evaluate_factors）标记了 `@pytest.mark.slow`
+
+
 ## 环境变量
 
 ```bash
@@ -345,6 +388,295 @@ analysis-v2 factor list --json | jq 'length'  # 因子数量
 ls -lt data_cache/temp/backtest/ | head -5    # 最近 run 健康度
 ```
 
+## 脚本开发入口（强制）
+
+> **写新脚本或任务模板之前，先从这里找入口。**
+> 所有分析层脚本统一使用以下 API 读取数据、计算评估。禁止直接 `pd.read_parquet` 遍历分区。
+
+### 统一数据入口（FactorCache）
+
+```python
+from analysis_v2.core import FactorCache
+
+cache = FactorCache()
+
+# 已有因子（已在 data_cache/factors/ 中的几百个因子）
+pb = cache.get("pb_ratio", "2025-01-01", "2026-07-01")                # → DataFrame(date×symbol)
+factors = cache.get_many(["pb_ratio", "pe_ratio"], ...)                # → dict or MultiIndex DataFrame
+factors, returns = cache.with_returns(["pb_ratio"], ...)                # → (dict, returns_panel) 已对齐
+
+# 行情面板（OHLCV + 量价，不用再手动遍历 date 分区）
+ohlcv = cache.load_market_panel("2025-01-01", "2026-07-01")            # → {column: DataFrame(date×symbol)}
+close = ohlcv["close"]
+
+# Meta 数据（估值 / 行业 / 等）
+val = cache.load_meta_panel("stock_valuation", "2026-06-01", "2026-07-01")  # → {date: DataFrame}
+ind = cache.load_meta_panel("industry")                                     # → DataFrame（快照）
+
+cache.list_available("2025-01-01", "2026-07-01")    # 列出可用因子
+cache.availability(["pb_ratio"], ...)               # 可用性详情
+```
+
+### 统一评估入口（FactorEval）
+
+```python
+from analysis_v2.evaluation.unified import FactorEval
+
+eval = FactorEval()
+
+ic = eval.ic(factor_panel, returns_panel)               # → 截面 IC 序列
+summary = eval.ic_summary(ic)                           # → {mean_ic, ir, t_stat, p_value, ...}
+ir = eval.ir(ic, window=60)                             # → 滚动 IR
+ls = eval.long_short(factor, returns)                   # → long-short 日收益
+grp = eval.group_returns(factor, returns, n_groups=5)   # → 分组收益表
+sig = eval.significance(ls_returns)                     # → t 检验 + FDR
+quality = eval.quality(factor)                          # → {coverage, nan_ratio, ...}
+```
+
+### 完整脚本模板
+
+完整参考脚本见 `scripts/_reference_script_eval.py`，包含从数据加载到评估报告的全流程。
+
+
 ## 变更历史
 
+- 2026-07-04 修复 api.py 三大 Bug:
+  1. quick_eval() min_dates=15→10 + 自适应放松（短区间不报空）
+  2. evaluate_factors() returns→close_panel + min_dates 参数（原 API 误导传参）
+  3. factor_availability() 返回每因子可用性 dict（原为汇总计数）
+- 2026-07-04 compute_enhanced_metrics 默认 min_dates=15→10（匹配 quick_eval）
+- 2026-07-04 添加 scripts/template_research.py（FactorCache + FactorEval + CLI 输出模板）
+- 2026-07-04 pre-commit hook: 禁止直接 import akshare/tushare/baostock
+- 2026-07-03 修复 market_state.py 惰性导入 Bug（MarketState / compute_state_conditional_alpha / SentimentCycleRegimeSignal），修复 market state run 数据不存在时的崩溃
+- 2026-07-03 全面测试 12+ CLI 命令及其子命令，全部通过
+- 2026-07-03 AGENTS.md 修正 import 路径（FactorCacheManager→FactorCache, ExprEvaluator→compile_formula），修正 4 处 typo（analyse-v2→analysis-v2）
 - 2026-07-01 追加 3 章节（任务模式 / 输出约定 / 错误处理），来源 `docs/task_automation_plan_20260701.md` §3.2 / §3.5。配套 7 个任务模板见 `docs/tasks/`。
+
+---
+
+## Scripts 现状分析（2026-07-04 更新）
+
+### 1. 全局数据流
+
+`assess-run` 管道数据流（2026-07-04 验证全部通过）：
+
+```
+CLI (analysis-v2 assess-run)
+  |-- market_run_all.run()
+      |-- run_all.run()
+          |-- mode=avail:  _run_factor_availability()
+          |   |-- factor_loader.summarize_availability()
+          |       仅扫描文件路径，无计算
+          |-- mode=assess: four_dim_report.assess_market()
+              |-- factor_loader.load_factors() -> FactorCache 标准 API
+              |-- dim_metrics.compute_dim_returns() -> IC/分组收益
+              |-- significance + report.md
+```
+
+因子已在 `data_cache/factors/` 中预计算（通过 `factor_batch.run()` 离线生成 Parquet）。
+`assess-run` 不自己算因子，只读 Parquet + 算 IC/分组收益。
+
+### 2. 脚本统计数据（全量扫描）
+
+| 指标 | 值 |
+|------|------|
+| 脚本总数 | 520 个 |
+| 总行数 | ~195,538 行 |
+| 调试类脚本 (debug/) | 147 个（28.3%，用完该删） |
+| 评估类脚本 (comprehensive_factor_eval_v1~v7 + framework_evaluate_v2~v6) | 17 个，~12,000 行 |
+
+### 3. 模式分类（核心问题）
+
+| 模式 | 数量 | 占比 | 说明 |
+|------|------|------|------|
+| **自己下载数据** (直接 import akshare/tushare/baostock) | 82 | 15.8% | 其中 49 个硬编码 tushare token |
+| **自己算因子** (手动 rolling/MA/MACD/RSI) | 188 | 36.2% | 不用 `factor_batch.run()` |
+| **自己算 IC/评估** (spearmanr/corr) | 169 | 32.5% | 不用 `FactorEval.ic()` |
+| 直接 pd.read_parquet 遍历分区 | 282 | 54.2% | 不用 `FactorCache`/`StoreManager` |
+| 自己算 returns (shift/pct_change) | 216 | 41.5% | 不用 `FactorCache.with_returns()` |
+| 自己算分组收益 (quantile/top-bottom) | 44 | 8.5% | 不用 `FactorEval.group_returns()` |
+| **复用设施率** | | | |
+| 使用 CLI | 16 | 3.1% | 仅 agent10_integrate_v* / eval_pipeline / eval_pool |
+| 使用 FactorCache | 14 | 2.7% | 7 个实际使用，7 个只 import 不调 |
+| 使用 FactorEval | 4 | 0.8% | 几乎无人用 |
+| 使用 analysis_v2.api | 1 | 0.2% | 仅 _reference_script_eval.py |
+
+**结论**：82 个脚本自己下载数据，其中 74 个完全不使用任何设施（CLI/FactorCache/FactorEval）。
+评估类脚本从 v1 复制粘贴到 v7，每个都重新实现全套 IC/IR/分组收益。
+
+### 4. 为什么不用设施？--- 根因分析
+
+| 原因 | 受害者 | 验证 |
+|------|--------|------|
+| **A. 不知道有设施** | 所有脚本写作者 | CLI 有 13 个 domain x 60+ 子命令，只有 16 个脚本（3.1%）使用。Agent 看到旧脚本用 akshare 就照抄 |
+| **B. 知道设施但只用低层路径** | 203 个脚本 | import analysis_v2 但只用了 core.config 的路径常量，不知道 FactorCache/FactorEval |
+| **C. 脚本延续惯性** | v1->v7 模式 | comprehensive_factor_eval_v1.py 复制 7 次仍是相同代码。每次复制都是"研究提效"，从未考虑重用 |
+| **D. CLI 冷启动慢但误解了瓶颈** | 实时研究场景 | analysis-v2 冷启动 5-8s（import 延迟），但相比完整重算（几十分钟）微不足道 |
+| **E. API 层存在但无人知** | Agent 自动补全 | analysis_v2.api 只有 1 个脚本使用。AGENTS.md 里单独写了一节但大多数 Agent 不读 |
+| **F. 看到旧代码就模仿** | Agent 默认行为 | 所有评估脚本都是用 pd.read_parquet + df.corr + 循环。核心问题是：不查当前有哪些设施可用，直接照搬之前存在的脚本模式 |
+
+### 5. Agent 复用设施清单（强化版）
+
+#### 5a. 必须前置检查
+
+写任何新脚本前，**必须**依次跑这些命令：
+
+```bash
+# 必查 1：有没有现成 CLI 命令
+analysis-v2 --help                    # 13 个 domain
+analysis-v2 <domain> --help           # 子命令详情
+analysis-v2 factor list --json        # 1378 个预计算因子
+
+# 必查 2：有没有统一 API
+python3 -c "from analysis_v2.api import list_presets, factor_availability; print('ok')"
+
+# 必查 3：数据是否已下载
+ls data_cache/market_data/daily/stock_daily/ | head -3
+```
+
+#### 5b. 你要做的事 -> 现成设施 对照表
+
+| 你要做 | 现成设施 | 别做的事 |
+|--------|---------|---------|
+| 下载行情/财务/宏观数据 | `analysis-v2 data sync` | 别 import akshare/tushare/baostock |
+| 访问缓存数据 | `FactorCache.get()`, `FactorCache.load_market_panel()` | 别 pd.read_parquet() 遍历目录 |
+| 获取因子面板 | `FactorCache.get_many()`, `.with_returns()` | 别自己算 returns |
+| 算因子（上百个） | `factor_batch.run()`, `analysis-v2 factor pool` | 别自己写 MA/MACD/RSI 计算 |
+| 因子 IC/IR 评估 | `FactorEval.ic()`, `.ic_summary()` | 别用 scipy.stats.spearmanr / df.corr |
+| 分组收益 | `FactorEval.group_returns()` | 别自己分 quantile |
+| Long-Short 收益 | `FactorEval.long_short()` | 别自己算 top-bottom |
+| 显著性检验 | `FactorEval.significance()` | 别自己实现 ttest / FDR 校正 |
+| 完整评估报告 | `analysis-v2 eval run` | 别写 v1-v7 系列 |
+| 市场 4d/8d/15d 评估 | `analysis-v2 assess-run` | 别写框架 v2-v6 |
+| 市场状态报告 | `analysis-v2 market state report` | 别自己算市场状态 |
+
+#### 5c. 如果必须写脚本（模板）
+
+```python
+from analysis_v2.core import FactorCache
+from analysis_v2.evaluation.unified import FactorEval
+
+cache = FactorCache()
+factor = cache.get("factor_name", start, end)
+ohlcv = cache.load_market_panel(start, end)
+
+eval = FactorEval()
+ic = eval.ic(factor, returns)
+summary = eval.ic_summary(ic)
+```
+
+**禁止事项**（写完后检查清单）：
+- [ ] 没有 import akshare/tushare/baostock
+- [ ] 没有 pd.read_parquet() 直接遍历分区
+- [ ] 没有手动计算 IC/spearmanr/pearsonr
+- [ ] 没有手动计算 group_returns/quantile/top-bottom
+- [ ] 没有手动 pct_change/shift/diff 算 returns
+- [ ] 使用了 FactorCache / FactorEval / analysis_v2.api
+
+### 6. 常见反模式（Agent 请注意）
+
+1. **自己下载数据** -> 用 analysis-v2 data sync / StoreManager
+2. **自己算因子** -> 用 factor_batch.run() / analysis-v2 factor pool
+3. **自己写 IC 计算** -> 用 FactorEval.ic(factor, returns)
+4. **写 v1~v7 版脚本** -> 用 analysis-v2 assess-run / analysis-v2 eval run
+5. **直接遍历 Parquet 目录** -> 用 StoreManager.read() / FactorCache
+6. **factor_loader.py 重新实现全套逻辑** -> 用 factor_batch.run() + FactorEval
+7. **因为别人写过类似脚本就模仿** -> 先查 CLI 和 API，有现成设施就用
+
+## Agent Reuse Guidelines（强制）
+
+### 第一条：绝不从零实现
+
+| 你想做什么 | 正确的做法 | 禁止的做法 |
+|---|---|---|
+| 下载数据 | `from analysis_v2.data import AutoDataSource` / `analysis-v2 data fetch` | `import tushare; ts.set_token(...)` |
+| 算因子 | `analysis-v2 factor pool` / `from analysis_v2.factor_batch import batch_compute` | 从零写 `compute_ma5()` |
+| 评估因子 | `analysis-v2 eval run` / `analysis-v2 eval tear-sheet` | 从零写 `calc_ic()` |
+| 回测 | `analysis-v2 backtest run` | 从零写回测引擎 |
+
+### 第二条：用 CLI，不写临时脚本
+
+**检查顺序**：
+1. `analysis-v2 <subcommand> --help` — 看有无现成命令
+2. `analysis-v2 factor list` — 看因子是否已注册
+3. `from analysis_v2.cli_commands.xxx import run` — 复用 CLI 逻辑
+4. 以上都不满足时，才写脚本，但优先用 `from analysis_v2.data.X` / `from analysis_v2.factor_batch.X` 等
+
+### 第三条：数据获取流程
+
+```python
+# 正确
+from analysis_v2.data import AutoDataSource
+source = AutoDataSource()
+df = source.get_stock_daily(symbols=["000001.SZ"], start="2026-01-01", end="2026-07-03")
+
+# 禁止——这是 46 个现存脚本的错误模式
+import tushare as ts
+ts.set_token("4b339...")
+pro = ts.pro_api()
+df = pro.daily(ts_code="000001.SZ", start_date="20260101", end_date="20260703")
+```
+
+### 第四条：因子计算流程
+
+```bash
+# 正确
+analysis-v2 factor pool --all --start 2026-01-01 --end 2026-07-03
+```
+
+```python
+# 也可以直接 import
+from analysis_v2.factor_batch.batch_engine import BatchOptions, FactorBatchEngine
+engine = FactorBatchEngine()
+result = engine.compute_all(start="2026-01-01", end="2026-07-03")
+```
+
+### 第五条：评估流程
+
+```bash
+# 正确
+analysis-v2 eval run --factor my_factor --start 2026-01-01 --end 2026-07-03
+analysis-v2 eval tear-sheet --factor my_factor --start 2026-01-01
+```
+
+```python
+# 复用模块
+from analysis_v2.evaluation import evaluate_factor
+report = evaluate_factor(factor_name, start="2026-01-01", end="2026-07-03")
+```
+
+### 第六条：可直接引用的设施
+
+| 模块 | 入口 | 说明 |
+|---|---|---|
+| `analysis_v2.core.config` | `FACTOR_CACHE_DIR`, `MARKET_DATA_DIR` | 数据路径常量 |
+| `analysis_v2.core.field_mapping` | `normalize_symbol()` | 符号标准化 |
+| `analysis_v2.core.cli_output` | `header()`, `info()` | CLI 输出格式化 |
+| `analysis_v2.data.router` | `AutoDataSource` | 自动路由数据源 |
+| `analysis_v2.data.storage` | `StorageDataSource` | 读取本地缓存 |
+| `analysis_v2.factor_batch` | `FactorBatchEngine` | 批量因子计算 |
+| `analysis_v2.evaluation` | `evaluate_factor` | 因子评估 |
+| `analysis_v2.factors.registry` | `FactorRegistry` | 因子注册表 |
+
+### 第七条：走通一个完整的离线分析
+
+```bash
+# 1. 同步数据
+analysis-v2 data sync daily
+
+# 2. 算全部因子
+analysis-v2 factor pool --all
+
+# 3. 评估因子
+analysis-v2 eval run --factor qlib_alpha158_MA5
+
+# 4. 看结果
+ls data_cache/temp/evaluation/
+```
+
+### 第八条：修改现有脚本的原则
+
+- 不要复制粘贴脚本内容到新脚本
+- 如果脚本里有 `TUSHARE_TOKEN` 硬编码，先问用户能不能用 `AutoDataSource` 替代
+- 如果脚本从零算因子，先看 `factor list` 里有没有现成的
+- 如果脚本自己评估，先看 `analysis-v2 eval --help`

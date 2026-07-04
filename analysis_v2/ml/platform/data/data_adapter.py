@@ -108,6 +108,11 @@ def _load_daily(subdir: str, start_ymd: str = "2023-10-01", end_ymd: str = "2026
     parts = []
     for f in files:
         date_str = Path(f).parent.name.replace("date=", "")
+        # Skip files outside the date range to avoid loading unnecessary data
+        if start_ymd and date_str < start_ymd.replace("-", ""):
+            continue
+        if end_ymd and date_str > end_ymd.replace("-", ""):
+            continue
         df_part = pd.read_parquet(f)
         df_part["date"] = date_str
         parts.append(df_part)
@@ -144,6 +149,9 @@ def load_raw_market_data(
 
     mdf = _load_daily("money_flow", start_ymd, end_ymd)
     mdf = _ensure_lower(mdf)
+    
+    vdf = _load_daily("stock_valuation", start_ymd, end_ymd)
+    vdf = _ensure_lower(vdf)
 
     idf = _load_daily("index_daily", start_ymd, end_ymd)
     # index_daily uses "index_code" not "symbol"
@@ -170,6 +178,8 @@ def load_raw_market_data(
     circ_mv = _to_panel(bdf, "circ_mv")
     turnover_rate_f = _to_panel(bdf, "turnover_rate_f")
     large_net_inflow = _to_panel(mdf, "large_net_inflow")
+    dv_ttm = _to_panel(vdf, "dv_ttm")
+    pe_ratio = _to_panel(vdf, "pe_ratio")
 
     # CSI500 close → qvix_500 substitute
     csi500 = idf[idf["index_code"].str.upper() == "000905.SH"].copy()
@@ -181,6 +191,7 @@ def load_raw_market_data(
         "volume": volume, "amount": amount,
         "pb": pb, "circ_mv": circ_mv, "turnover_rate_f": turnover_rate_f,
         "large_net_inflow": large_net_inflow,
+        "dv_ttm": dv_ttm, "pe_ratio": pe_ratio,
         "industry_df": ind_df, "close_index": close_index,
     }
 

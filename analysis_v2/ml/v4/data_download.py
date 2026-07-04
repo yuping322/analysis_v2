@@ -25,6 +25,7 @@ from pathlib import Path
 
 import pandas as pd
 import tushare as ts
+from analysis_v2.core.store.normalize import normalize_for_storage
 
 logging.basicConfig(
     level=logging.INFO,
@@ -158,7 +159,7 @@ def download_daily_basic(start: str, end: str, max_workers: int = 8) -> pd.DataF
         return pd.DataFrame()
     result = pd.concat(all_dfs, ignore_index=True)
     out = CACHE_DIR / "daily_basic.parquet"
-    result.to_parquet(out, index=False)
+    normalize_for_storage(result).to_parquet(out, index=False)
     logger.info("日频基础指标已保存: %s (%d 行)", out, len(result))
     return result
 
@@ -189,7 +190,7 @@ def download_fina_indicator(start: str, end: str, max_workers: int = 4) -> pd.Da
         return pd.DataFrame()
     result = pd.concat(all_dfs, ignore_index=True)
     out = CACHE_DIR / "fina_indicator.parquet"
-    result.to_parquet(out, index=False)
+    normalize_for_storage(result).to_parquet(out, index=False)
     logger.info("财务指标已保存: %s (%d 行)", out, len(result))
     return result
 
@@ -214,7 +215,7 @@ def download_moneyflow(start: str, end: str, max_workers: int = 8) -> pd.DataFra
         return pd.DataFrame()
     result = pd.concat(all_dfs, ignore_index=True)
     out = CACHE_DIR / "moneyflow.parquet"
-    result.to_parquet(out, index=False)
+    normalize_for_storage(result).to_parquet(out, index=False)
     logger.info("资金流向已保存: %s (%d 行)", out, len(result))
     return result
 
@@ -243,7 +244,7 @@ def download_forecast(start: str, end: str, max_workers: int = 4) -> pd.DataFram
         return pd.DataFrame()
     result = pd.concat(all_dfs, ignore_index=True)
     out = CACHE_DIR / "forecast.parquet"
-    result.to_parquet(out, index=False)
+    normalize_for_storage(result).to_parquet(out, index=False)
     logger.info("分析师盈利预测已保存: %s (%d 行)", out, len(result))
     return result
 

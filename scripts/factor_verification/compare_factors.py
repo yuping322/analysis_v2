@@ -27,6 +27,8 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from analysis_v2.core.field_mapping import normalize_symbol
+
 
 # 添加项目根目录到路径
 PROJECT_ROOT = Path(__file__).parent.parent.parent
@@ -41,29 +43,6 @@ COMM_DATA_DIR = PROJECT_ROOT / "data_cache" / "ml_data" / "factors"
 OUR_DATA_DIR = PROJECT_ROOT / "data_cache" / "factors"
 
 
-# 股票代码映射：商业源 -> 我方
-EXCHANGE_MAP = {
-    "XSHE": "SZ",  # 深交所
-    "XSHG": "SH",   # 上交所
-}
-
-
-def normalize_symbol(symbol: str, target_format: str = "our") -> str:
-    """转换股票代码格式
-
-    target_format:
-    - 'our': 转换为我们的格式 (002001.SZ)
-    - 'comm': 转换为商业源格式 (002001.XSHE)
-    """
-    if target_format == "our":
-        for comm_ex, our_ex in EXCHANGE_MAP.items():
-            if comm_ex in symbol:
-                return symbol.replace(comm_ex, our_ex)
-    else:
-        for our_ex, comm_ex in EXCHANGE_MAP.items():
-            if our_ex in symbol:
-                return symbol.replace(our_ex, comm_ex)
-    return symbol
 
 
 def load_comm_data(date: str) -> pd.DataFrame:
@@ -78,7 +57,7 @@ def load_comm_data(date: str) -> pd.DataFrame:
         "instrument": "symbol",
         "trade_date": "date"
     })
-    comm_df["symbol"] = comm_df["symbol"].apply(lambda x: normalize_symbol(x, "our"))
+    comm_df["symbol"] = comm_df["symbol"].apply(normalize_symbol)
     return comm_df
 
 

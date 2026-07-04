@@ -506,21 +506,46 @@ class DataLoader:
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> dict[str, pd.DataFrame]:
-        """从 parquet 文件加载因子面板"""
-        import pyarrow.parquet as pq
-
-        parquet_files = sorted(
-            glob.glob(str(self.factor_dir / "*" / "*" / "factors_*.parquet"))
-        )
-        if not parquet_files:
+        """从 parquet 文件加载因子面板（带类别探针优化）"""
+        if not factor_names:
             return {}
 
-        filtered_files = self._filter_by_date(parquet_files, start_date, end_date)
-        raw: dict[str, dict[str, pd.Series]] = {}
+        import pyarrow.parquet as pq
 
+        all_files = sorted(
+            glob.glob(str(self.factor_dir / "*" / "*" / "factors_*.parquet"))
+        )
+        if not all_files:
+            return {}
+
+        # 1. 按日期范围过滤
+        filtered_files = self._filter_by_date(all_files, start_date, end_date)
+        if not filtered_files:
+            return {}
+
+        # 2. 按类别分组 (factors_momentum.parquet -> momentum)
+        category_files: dict[str, list[str]] = {}
         for fp in filtered_files:
+            stem = Path(fp).stem
+            cat = stem[len("factors_"):] if stem.startswith("factors_") else stem
+            category_files.setdefault(cat, []).append(fp)
+
+        # 3. 探针已移除 — 数据循环体中按文件 schema 过滤，避免首尾文件列不完整导致类别被跳过
+        relevant_categories = set(category_files.keys())
+
+        # 4. 只读取相关类别文件的因子列
+        raw: dict[str, dict[str, pd.Series]] = {}
+        total_read = 0
+        total_skipped = 0
+        for fp in filtered_files:
+            stem = Path(fp).stem
+            cat = stem[len("factors_"):] if stem.startswith("factors_") else stem
+            if cat not in relevant_categories:
+                total_skipped += 1
+                continue
+
             try:
-                date_str = self._extract_date_from_path(fp)
+                date_str = DataLoader._extract_date_from_path(fp)
                 if fp not in self._schema_cache:
                     self._schema_cache[fp] = set(pq.read_schema(fp).names)
                 existing = self._schema_cache[fp]
@@ -534,12 +559,23 @@ class DataLoader:
                     continue
                 df = df.drop_duplicates(subset=["symbol"], keep="first")
                 idx = df.set_index("symbol")
-                raw[date_str] = {
+                # 合并而非覆盖：一个日期可能有多类别文件（如 momentum + financial）
+                if date_str not in raw:
+                    raw[date_str] = {}
+                raw[date_str].update({
                     f: idx[f].dropna() for f in factor_names if f in idx.columns
-                }
+                })
+                total_read += 1
             except Exception as e:
                 logger.debug("Failed to read %s: %s", fp, e)
                 continue
+
+        logger.debug(
+            "Loaded parquet factors: read %d files, skipped %d files (categories: %s)",
+            total_read,
+            total_skipped,
+            ",".join(sorted(relevant_categories)),
+        )
 
         return self._build_panels_from_raw(raw, factor_names)
 
@@ -607,20 +643,17 @@ class DataLoader:
                 continue
             clean = {}
             for d, ser in data.items():
+                if not isinstance(ser, pd.Series):
+                    logger.debug("Skipping scalar value for date=%s factor=%s: %s", d, fname, type(ser))
+                    continue
                 if ser.index.duplicated().any():
                     ser = ser[~ser.index.duplicated(keep="first")]
                 ser = ser.dropna()
                 clean[d] = ser
             if not clean:
                 continue
-            panel = pd.DataFrame(
-                {
-                    k: v.reindex(
-                        sorted(set().union(*[v.index for v in clean.values()]))
-                    )
-                    for k, v in clean.items()
-                }
-            ).T
+            # pd.DataFrame(clean) 自动对齐所有 symbol index
+            panel = pd.DataFrame(clean).T
             panel = panel.dropna(how="all", axis=1)
             panel.index = pd.to_datetime(panel.index)
             panel.index.name = "date"
@@ -684,6 +717,14 @@ class DataLoader:
         for p in parts:
             if len(p) == 10 and p[4] == "-" and p[7] == "-":
                 return p
+        # 2. Fallback for YYYYMMDD in filename (consolidated format)
+        stem = Path(filepath).stem
+        if stem.startswith("factors_"):
+            date_part = stem[len("factors_"):]
+            if len(date_part) == 8 and date_part.isdigit():
+                return f"{date_part[:4]}-{date_part[4:6]}-{date_part[6:]}"
+        if len(stem) == 8 and stem.isdigit():
+            return f"{stem[:4]}-{stem[4:6]}-{stem[6:]}"
         msg = f"Cannot extract date from: {filepath}"
         raise ValueError(msg)
 

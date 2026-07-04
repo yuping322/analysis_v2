@@ -37,6 +37,11 @@ warnings.filterwarnings("ignore", category=FutureWarning)
 
 
 def robust_zscore_series(s: pd.Series) -> pd.Series:
+    """MAD-based robust z-score (uncapped, no centering).
+
+    Matches _simple_robust_zscore from analysis_v2/factors/strategy_a.py.
+    """
+    s = s.astype(float)
     med = s.median()
     mad = (s - med).abs().median() * 1.4826
     if mad == 0 or np.isnan(mad):
@@ -54,10 +59,10 @@ def load_panel(start_date, end_date):
         where += f" AND date <= CAST('{end_date}' AS DATE)"
 
     sql = f"""
-        SELECT date, symbol, open, high, low, close, volume, amount
+        SELECT date, LOWER(symbol) as symbol, open, high, low, close, volume, amount
         FROM (
             SELECT *, ROW_NUMBER() OVER (
-                PARTITION BY date, symbol
+                PARTITION BY date, LOWER(symbol)
                 ORDER BY CASE adjust WHEN 'none' THEN 0 WHEN 'hfq' THEN 1 ELSE 2 END
             ) AS rn
             FROM read_parquet(
@@ -74,7 +79,8 @@ def load_panel(start_date, end_date):
     df = con.sql(sql).fetchdf()
     con.close()
     df["date"] = pd.to_datetime(df["date"])
-    df = df.sort_values(["symbol", "date"]).set_index(["symbol", "date"])
+    df["symbol"] = df["symbol"].str.lower()
+    df = df.sort_values(["symbol", "date"]).drop_duplicates(subset=["symbol", "date"], keep="first").set_index(["symbol", "date"])
     return df.astype(float)
 
 
@@ -105,7 +111,8 @@ def load_money_flow(start_date, end_date):
     df = con.sql(sql).fetchdf()
     con.close()
     df["date"] = pd.to_datetime(df["date"])
-    df = df.sort_values(["symbol", "date"]).set_index(["symbol", "date"])
+    df["symbol"] = df["symbol"].str.lower()
+    df = df.sort_values(["symbol", "date"]).drop_duplicates(subset=["symbol", "date"], keep="first").set_index(["symbol", "date"])
     return df
 
 
@@ -114,27 +121,35 @@ def compute_factors_per_symbol(grp: pd.DataFrame) -> pd.DataFrame:
     amount = grp["amount"]
     vol = grp["volume"]
 
+    # ── defense_profitability (40%) ──
+    # Formula: % of days with positive returns over 20 days (no centering)
     rets = close.pct_change()
     dp = (rets > 0).rolling(window=20, min_periods=5).mean()
 
+    # vol_60 for defense_quality_raw and defense_price_stability
     vol_60 = close.pct_change().rolling(window=60).std(ddof=0)
     v60_ffill = vol_60.ffill().fillna(0)
+
+    # ── defense_quality_raw (sub-factor of dim_quality) ──
+    # Formula: -robust_zscore(vol_60.ffill().fillna(0)) — low vol = high quality
     dqr = -robust_zscore_series(v60_ffill)
 
+    # ── defense_price_stability (sub-factor of dim_quality) ──
+    # Formula: 1/(1+|robust_zscore(vol_60.ffill().fillna(0))|) — stable vol = good
     z = robust_zscore_series(v60_ffill)
     dps = 1.0 / (1.0 + z.abs())
 
-    dp_ffill = dp.ffill().fillna(0)
+    # ── dim_quality (30%): equal-weight z-score composite of dp, dqr, dps ──
     dim_q = pd.DataFrame({
-        "dp": robust_zscore_series(dp_ffill),
+        "dp": robust_zscore_series(dp.ffill().fillna(0)),
         "dqr": robust_zscore_series(dqr.ffill().fillna(0)),
         "dps": robust_zscore_series(dps.ffill().fillna(0)),
     }).mean(axis=1, skipna=True)
 
+    # ── liquidity_amihud (15%) ──
     ret_abs = close.pct_change().abs()
     safe_amt = amount.replace(0, np.nan)
     liq = ret_abs / safe_amt * 1e8
-
     mom_20 = close.pct_change(20)
     vol_ma20 = vol.rolling(20).mean()
     price_rank = mom_20.rank(pct=True)
@@ -208,10 +223,10 @@ def compute_all(start_date, end_date):
         print("  Money flow data not found — skipping flow_net_mom_20")
         panel["net_inflow"] = np.nan
 
-    # ── Compute factors per symbol ──
-    print("\nComputing factors per symbol...")
+    # ── Compute factors per symbol (on raw data with warmup) ──
+    print("\nComputing factors per symbol (with warmup)...")
     factors_list = []
-    sym_iter = panel.groupby("symbol")
+    sym_iter = raw.groupby("symbol")
     total = len(sym_iter)
     for i, (sym, grp) in enumerate(sym_iter):
         f = compute_factors_per_symbol(grp)
@@ -226,6 +241,9 @@ def compute_all(start_date, end_date):
 
     print(f"  [{total}/{total}] symbols done")
     all_factors = pd.concat(factors_list)
+    # Trim to output range (warmup dates were only needed for rolling windows + robust_zscore)
+    if start_date:
+        all_factors = all_factors[all_factors.index.get_level_values("date") >= pd.Timestamp(start_date)]
     t1 = time.time()
     print(f"  Compute time: {t1 - t0:.1f}s")
 

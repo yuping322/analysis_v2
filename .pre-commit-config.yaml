@@ -1,24 +1,35 @@
 repos:
-  - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v4.4.0
-    hooks:
-      - id: trailing-whitespace
-      - id: end-of-file-fixer
-      - id: check-yaml
-      - id: check-added-large-files
-      - id: check-merge-conflict
-      - id: debug-statements
-      - id: check-docstring-first
-
-  - repo: https://github.com/charliermarsh/ruff-pre-commit
-    rev: v0.1.0
-    hooks:
-      - id: ruff
-        args: [--fix]
-      - id: ruff-format
-
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.5.1
-    hooks:
-      - id: mypy
-        additional_dependencies: [types-all]
+- repo: local
+  hooks:
+  - id: detect-antipatterns
+    name: Detect script anti-patterns
+    description: 'Prevent new scripts from bypassing FactorCache/FactorEval/CLI. Checks:
+      direct data imports, manual IC, manual parquet traversal, manual returns calc,
+      manual quantile split. See AGENTS.md §5c.'
+    entry: .githooks/detect_antipatterns.sh
+    language: script
+    types:
+    - python
+- repo: https://github.com/pre-commit/pre-commit-hooks
+  rev: v4.4.0
+  hooks:
+  - id: trailing-whitespace
+  - id: end-of-file-fixer
+  - id: check-yaml
+  - id: check-added-large-files
+  - id: check-merge-conflict
+  - id: debug-statements
+  - id: check-docstring-first
+- repo: https://github.com/charliermarsh/ruff-pre-commit
+  rev: v0.1.0
+  hooks:
+  - id: ruff
+    args:
+    - --fix
+  - id: ruff-format
+- repo: https://github.com/pre-commit/mirrors-mypy
+  rev: v1.5.1
+  hooks:
+  - id: mypy
+    additional_dependencies:
+    - types-all

@@ -514,6 +514,10 @@ class TushareDataSource(AbstractDataSource):
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
+            # 只保留映射后的标准列，避免 extra column 警告
+            canonical_cols = set(v for v in rename_dict.values())
+            keep_cols = [c for c in df.columns if c in canonical_cols]
+            df = df[keep_cols]
             return df.sort_index()
         except Exception as e:
             logger.error(f"get_financial for {symbol}, table={table}: {e}")
@@ -540,6 +544,10 @@ class TushareDataSource(AbstractDataSource):
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
+            # 只保留映射后的标准列，避免 extra column 警告
+            canonical_cols = set(v for v in rename_dict.values())
+            keep_cols = [c for c in df.columns if c in canonical_cols]
+            df = df[keep_cols]
             df = df.sort_index()
 
             pct_cols = [
@@ -2648,23 +2656,29 @@ class TushareDataSource(AbstractDataSource):
     def get_share_structure(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
+        # 股本结构: 使用 Tushare stk_holdernumber API 获取股东户数/股本信息
+        # 再使用 fina_mainbz 或 akshare 获取详细股本结构
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.balancesheet(
-                ts_code=ts_symbol,
-                start_date=self._normalize_date(start_date) if start_date else None,
-                end_date=self._normalize_date(end_date) if end_date else None,
-            )
-            if df is None or df.empty:
-                return pd.DataFrame()
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "date"})
-                df["date"] = pd.to_datetime(df["date"])
-                df = df.set_index("date")
-            df.index = pd.DatetimeIndex(df.index)
-            df = df.sort_index()
-            return df
+            # Try stk_holdernumber first (shareholder count)
+            import akshare as ak
+            df = ak.stock_individual_info_em(symbol=symbol.split(".")[0])
+            if df is not None and not df.empty:
+                rows = []
+                for _, row in df.iterrows():
+                    item = str(row.get("item", ""))
+                    value = row.get("value", None)
+                    if "总股本" in item:
+                        rows.append({"share_type": "total", "share_count": float(value), "share_ratio": 1.0})
+                    elif "流通股" in item:
+                        rows.append({"share_type": "circulating", "share_count": float(value), "share_ratio": 1.0})
+                if rows:
+                    result = pd.DataFrame(rows)
+                    result["symbol"] = symbol
+                    result["fetch_date"] = pd.Timestamp.now().normalize()
+                    return result
+            return pd.DataFrame()
         except Exception as e:
             logger.error(f"get_share_structure for {symbol}: {e}", exc_info=True)
             return pd.DataFrame()
@@ -3101,6 +3115,155 @@ class TushareDataSource(AbstractDataSource):
     def get_realtime_hot(self) -> pd.DataFrame:
         logger.warning("get_realtime_hot not available in Tushare; use AKShare")
         return pd.DataFrame()
+
+
+    # ══════════════════════════════════════════════════════════════
+    # 财务指标补充数据 (fina_indicator)
+    # Tushare API: pro.fina_indicator()
+    # ══════════════════════════════════════════════════════════════
+
+    def get_fina_indicator(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        try:
+            self._ensure_pro()
+            ts_symbol = self._normalize_symbol(symbol)
+            df = self._pro.fina_indicator(
+                ts_code=ts_symbol,
+                start_date=self._normalize_date(start_date) if start_date else None,
+                end_date=self._normalize_date(end_date) if end_date else None,
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            logger.error(f"get_fina_indicator for {symbol}: {e}")
+            return pd.DataFrame()
+
+    # ══════════════════════════════════════════════════════════════
+    # 分红送转明细 (dividend_detail)
+    # Tushare API: pro.dividend()
+    # ══════════════════════════════════════════════════════════════
+
+    def get_dividend_detail(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        try:
+            self._ensure_pro()
+            ts_symbol = self._normalize_symbol(symbol)
+            df = self._pro.dividend(
+                ts_code=ts_symbol,
+                start_date=self._normalize_date(start_date) if start_date else None,
+                end_date=self._normalize_date(end_date) if end_date else None,
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {
+                "stk_div": "stock_div",
+                "stk_bo_rate": "transfer_div",
+                "stk_co_rate": "bonus_distribution",
+                "div_proc": "div_describe",
+            }
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error(f"get_dividend_detail for {symbol}: {e}")
+            return pd.DataFrame()
+
+    # ══════════════════════════════════════════════════════════════
+    # 股权质押明细 (stock_pledge_detail)
+    # Tushare API: pro.pledge_stat()
+    # ══════════════════════════════════════════════════════════════
+
+    def get_pledge_detail(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        try:
+            self._ensure_pro()
+            ts_symbol = self._normalize_symbol(symbol)
+            df = self._pro.pledge_stat(
+                ts_code=ts_symbol,
+                start_date=self._normalize_date(start_date) if start_date else None,
+                end_date=self._normalize_date(end_date) if end_date else None,
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {
+                "ts_code": "symbol",
+                "end_date": "announce_date",
+                "pledge_item": "pledge_shares",
+                "pledge_amount": "pledge_ratio",
+                "pledgor_name": "pledgor",
+                "pledgee_name": "pledgee",
+            }
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            return df
+        except Exception as e:
+            logger.error(f"get_pledge_detail for {symbol}: {e}")
+            return pd.DataFrame()
+
+    # ══════════════════════════════════════════════════════════════
+    # 主题列表 (theme_meta)
+    # 使用 ThemeLocalProvider
+    # ══════════════════════════════════════════════════════════════
+
+    def get_theme_list(self) -> pd.DataFrame:
+        try:
+            from .theme_provider import ThemeLocalProvider
+            provider = ThemeLocalProvider()
+            themes = provider.get_themes()
+            if not themes:
+                return pd.DataFrame()
+            df = pd.DataFrame(themes)
+            if "symbols" in df.columns:
+                df = df.drop(columns=["symbols"])
+            return df
+        except Exception as e:
+            logger.error(f"get_theme_list: {e}")
+            return pd.DataFrame()
+
+    # ══════════════════════════════════════════════════════════════
+    # 主题成分股 (theme_stock)
+    # 使用 ThemeLocalProvider
+    # ══════════════════════════════════════════════════════════════
+
+    def get_theme_basket(self, theme_name: str) -> pd.DataFrame:
+        try:
+            from .theme_provider import ThemeLocalProvider
+            provider = ThemeLocalProvider()
+            baskets = provider.get_theme_baskets()
+            symbols = baskets.get(theme_name, [])
+            if not symbols:
+                return pd.DataFrame()
+            rows = [
+                {"theme_name": theme_name, "symbol": sym, "weight": 1.0}
+                for sym in symbols
+            ]
+            return pd.DataFrame(rows)
+        except Exception as e:
+            logger.error(f"get_theme_basket for {theme_name}: {e}")
+            return pd.DataFrame()
+
+    # ══════════════════════════════════════════════════════════════
+    # 股票热度排名 (stock_hot_rank)
+    # ══════════════════════════════════════════════════════════════
+
+    def get_stock_hot_rank(self, date: str | None = None) -> pd.DataFrame:
+        raise NotImplementedError
+
+    # ══════════════════════════════════════════════════════════════
+    # 个股新闻 (stock_news)
+    # ══════════════════════════════════════════════════════════════
+
+    def get_stock_news(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        limit: int = 100,
+    ) -> pd.DataFrame:
+        raise NotImplementedError
+
 
 
 def init_tushare_data_source() -> None:

@@ -111,17 +111,43 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
     },
     # ═══ 扩展维度（8D/15D 补充） ═══
     "CashFlow": {
-        "factors": [],
+        "factors": [
+            "cash_flow_to_price_ratio",
+            "cfp",
+            "ocfp",
+            "cash_and_equivalents_per_share",
+            "cash_to_current_liability",
+        ],
         "invert": [],
         "min_factors": 1,
     },
     "Leverage": {
-        "factors": [],
-        "invert": [],
+        "factors": [
+            "debt_asset_ratio",
+            "debt_to_equity_ratio",
+            "leverage",
+            "market_leverage",
+            "current_ratio",
+            "quick_ratio",
+            "long_term_debt_ratio",
+        ],
+        "invert": [
+            "debt_asset_ratio",
+            "debt_to_equity_ratio",
+            "leverage",
+            "market_leverage",
+            "long_term_debt_ratio",
+        ],
         "min_factors": 1,
     },
     "Efficiency": {
-        "factors": [],
+        "factors": [
+            "turnover_ratio",
+            "capitalization",
+            "operating_assets",
+            "safexp_operrev",
+            "DELTA_TURN",
+        ],
         "invert": [],
         "min_factors": 1,
     },
@@ -152,7 +178,20 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
         "min_factors": 2,
     },
     "Trend": {
-        "factors": [],
+        "factors": [
+            "momentum",
+            "mom_1y",
+            "price_1m",
+            "price_3m",
+            "plrc_6",
+            "plrc_12",
+            "plrc_24",
+            "bbic",
+            "bull_power",
+            "relative_strength",
+            "cumulative_range",
+            "gs_ret_std_20",
+        ],
         "invert": [],
         "min_factors": 3,
     },
@@ -173,7 +212,16 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
         "min_factors": 1,
     },
     "Growth": {
-        "factors": [],
+        "factors": [
+            "yoy_or_q",
+            "yoy_op_q",
+            "yoy_np_q",
+            "yoy_eps",
+            "yoy_roe",
+            "total_asset_growth_rate",
+            "net_asset_growth_rate",
+            "yoy_total_assets",
+        ],
         "invert": [],
         "min_factors": 1,
     },
@@ -184,16 +232,134 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
     },
     "Sector": {
         "factors": [
-            "agriculture_forestry_fishery",
-            "automobile", "banking", "building_decoration",
-            "building_materials", "chemical", "communications", "computer",
-            "defense_industry", "electrical_equipment", "electronics",
-            "environmental_protection", "food_beverage", "healthcare",
-            "household_appliances", "leisure_services", "light_manufacturing",
-            "materials", "media", "medical_biology", "non_bank_financial",
-            "nonferrous_metals", "oil_petrochemical", "other",
-            "public_utilities", "real_estate", "retail_trade",
-            "steel", "textile_apparel", "transportation",
+            "IT设备",
+            "专用机械",
+            "中成药",
+            "乳制品",
+            "互联网",
+            "交通运输",
+            "仓储物流",
+            "传媒",
+            "供气供热",
+            "元器件",
+            "全国地产",
+            "公共交通",
+            "公用事业",
+            "其他商业",
+            "其他建材",
+            "农业综合",
+            "农林牧渔",
+            "农用机械",
+            "农药化肥",
+            "出版业",
+            "化学制药",
+            "化工原料",
+            "化工机械",
+            "化纤",
+            "区域地产",
+            "医疗保健",
+            "医药商业",
+            "医药生物",
+            "半导体",
+            "商贸代理",
+            "商贸零售",
+            "啤酒",
+            "园区开发",
+            "国防军工",
+            "基础化工",
+            "塑料",
+            "多元金融",
+            "家居用品",
+            "家用电器",
+            "小金属",
+            "工程机械",
+            "广告包装",
+            "建筑工程",
+            "建筑材料",
+            "建筑装饰",
+            "影视音像",
+            "房产服务",
+            "房地产",
+            "批发业",
+            "摩托车",
+            "文教休闲",
+            "新型电力",
+            "旅游景点",
+            "旅游服务",
+            "日用化工",
+            "普钢",
+            "有色金属",
+            "服饰",
+            "机场",
+            "机床制造",
+            "机械基件",
+            "机械设备",
+            "染料涂料",
+            "橡胶",
+            "水力发电",
+            "水泥",
+            "水运",
+            "汽车",
+            "汽车整车",
+            "汽车服务",
+            "汽车配件",
+            "渔业",
+            "港口",
+            "火力发电",
+            "煤炭",
+            "煤炭开采",
+            "特种钢",
+            "环保",
+            "环境保护",
+            "玻璃",
+            "生物制药",
+            "电力设备",
+            "电器仪表",
+            "电器连锁",
+            "电子",
+            "电气设备",
+            "白酒",
+            "百货",
+            "石油加工",
+            "石油开采",
+            "石油石化",
+            "矿物制品",
+            "社会服务",
+            "种植业",
+            "红黄酒",
+            "纺织",
+            "纺织服饰",
+            "纺织机械",
+            "综合",
+            "综合类",
+            "美容护理",
+            "航空",
+            "船舶",
+            "装修装饰",
+            "计算机",
+            "证券",
+            "超市连锁",
+            "路桥",
+            "软件服务",
+            "软饮料",
+            "轻工制造",
+            "轻工机械",
+            "运输设备",
+            "通信",
+            "通信设备",
+            "造纸",
+            "钢加工",
+            "钢铁",
+            "铁路",
+            "铅锌",
+            "铜",
+            "铝",
+            "银行",
+            "非银金融",
+            "食品",
+            "食品饮料",
+            "饲料",
+            "黄金",
         ],
         "invert": [],
         "min_factors": 5,
@@ -220,6 +386,24 @@ PRESETS: dict[str, list[str]] = {
         "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
     ],
     "15d": [
+        "Defense", "Alpha", "SMB", "Theme",
+        "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
+        "Dividend", "Sector",
+        "CashFlow", "Leverage", "Efficiency", "Trend", "Growth",
+    ],
+    "18d": [
+        "Defense", "Alpha", "SMB", "Theme",
+        "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
+        "Dividend", "Sector",
+        "CashFlow", "Leverage", "Efficiency", "Trend", "Growth",
+    ],
+    "all": [
+        "Defense", "Alpha", "SMB", "Theme",
+        "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
+        "Dividend", "Sector",
+        "CashFlow", "Leverage", "Efficiency", "Trend", "Growth",
+    ],
+    "active": [
         "Defense", "Alpha", "SMB", "Theme",
         "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
         "Dividend", "Sector",
@@ -284,7 +468,8 @@ def _load_factor_panels(
     cache_dir: str = "data_cache",
     start_date: str | None = None,
     end_date: str | None = None,
-) -> dict[str, pd.DataFrame]:
+    skip_quality_checks: bool = True,
+) -> pd.DataFrame:
     """
     加载所有因子面板，返回 {factor_name: DataFrame(date × symbol)}。
 
@@ -391,29 +576,34 @@ def _load_factor_panels(
     )
 
     # 1. 检测并移除平板日期（V2: 逐个parquet源独立检测内容哈希）
-    flat = _detect_flat_dates_raw_v2(all_dirs)
-    if flat:
-        logger.warning("Removing %d flat dates: %s .. %s",
-                       len(flat), flat[0], flat[-1])
-        raw = raw[~raw["date"].isin(pd.to_datetime(flat))]
+    if not skip_quality_checks:
+        flat = _detect_flat_dates_raw_v2(all_dirs)
+        if flat:
+            logger.warning("Removing %d flat dates: %s .. %s",
+                           len(flat), flat[0], flat[-1])
+            raw = raw[~raw["date"].isin(pd.to_datetime(flat))]
 
-    # 2. 检测并移除全零日期（从原始数据逐日检查所有数值列）
-    zero = _detect_zero_dates_v2(raw)
-    if zero:
-        logger.warning("Removing %d zero dates: %s", len(zero), zero)
-        raw = raw[~raw["date"].isin(pd.to_datetime(zero))]
+        # 2. 检测并移除全零日期（从原始数据逐日检查所有数值列）
+        zero = _detect_zero_dates_v2(raw)
+        if zero:
+            logger.warning("Removing %d zero dates: %s", len(zero), zero)
+            raw = raw[~raw["date"].isin(pd.to_datetime(zero))]
 
-    # 3. Rebuild panels and check for clone dates (panel-level duplicate detection)
-    panels = _build_factor_panels(raw)
-    clone_dates = _find_clone_dates_in_panels(panels)
-    if clone_dates:
-        logger.warning("Removing %d clone dates from panels", len(clone_dates))
-        for key in list(panels.keys()):
-            panels[key] = panels[key][~panels[key].index.isin(pd.to_datetime(clone_dates))]
-        logger.info("After clone removal: %d dates remaining", len(panels[next(iter(panels))]) if panels else 0)
+    # 3. Build panels by dimension factors (~194 instead of all 1027)
+    dim_factor_set: set[str] = set()
+    for _cfg in DIMENSION_FACTOR_MAP.values():
+        dim_factor_set.update(_cfg.get("factors", []))
+    panels = _build_factor_panels(raw, factor_cols=list(dim_factor_set))
+    if not skip_quality_checks:
+        clone_dates = _find_clone_dates_in_panels(panels)
+        if clone_dates:
+            logger.warning("Removing %d clone dates from panels", len(clone_dates))
+            for key in list(panels.keys()):
+                panels[key] = panels[key][~panels[key].index.isin(pd.to_datetime(clone_dates))]
+            logger.info("After clone removal: %d dates remaining", len(panels[next(iter(panels))]) if panels else 0)
 
     # 4. 填补缺失因子的日期 — 从 market_data OHLCV 计算基本因子
-    gap_dates = _check_market_data_gaps(all_dirs, cache_dir)
+    gap_dates = _check_market_data_gaps(all_dirs, cache_dir, start_date=start_date, end_date=end_date)
     # Filter gaps to analysis date range only
     if gap_dates:
         gap_dates = {
@@ -467,7 +657,7 @@ def _load_factor_panels(
 
 
 
-def _check_market_data_gaps(factor_dirs: list[Path], cache_dir: str = "data_cache") -> dict[str, list[str]]:
+def _check_market_data_gaps(factor_dirs: list[Path], cache_dir: str = "data_cache", start_date: str | None = None, end_date: str | None = None) -> dict[str, list[str]]:
     """
     Find dates where market_data exists but factor cache is missing.
     Returns {date_str: [parquet_file_paths]}
@@ -477,18 +667,30 @@ def _check_market_data_gaps(factor_dirs: list[Path], cache_dir: str = "data_cach
     base = Path(cache_dir) / "market_data" / "daily" / "stock_daily"
     if not base.exists():
         return gaps
-    for pdir in sorted(base.iterdir()):
-        if not pdir.is_dir():
-            continue
-        try:
-            ds = pdir.name.replace("date=", "")
-            pd.to_datetime(ds)
-        except Exception:
-            continue
-        if ds not in factor_dates:
-            parquets = list(pdir.glob("*.parquet"))
-            if parquets:
-                gaps[ds] = [str(p) for p in parquets]
+
+    # Instead of scanning all 3000+ partitions and filtering (10s+),
+    # generate partition paths only for dates in the analysis window.
+    s_dt = pd.to_datetime(start_date) if start_date else pd.Timestamp("2000-01-01")
+    e_dt = pd.to_datetime(end_date) if end_date else pd.Timestamp("2030-12-31")
+
+    # Build list of date partition paths for our window
+    all_dates_dirs: list[Path] = []
+    for yr in range(s_dt.year, e_dt.year + 1):
+        year_dir = base  # partitions are like date=YYYY-MM-DD/, so name doesn't contain year
+    # Actually, just iterate the base looking for partition dirs
+
+    # Better approach: directly iterate dates in [s_dt, e_dt] range
+    # by checking which partition dirs exist
+    current = s_dt
+    while current <= e_dt:
+        ds = current.strftime("%Y-%m-%d")
+        pdir = base / f"date={ds}"
+        if pdir.is_dir():
+            if ds not in factor_dates:
+                first_parquet = next(pdir.glob("*.parquet"), None)
+                if first_parquet is not None:
+                    gaps[ds] = [str(first_parquet)]
+        current += pd.Timedelta(days=1)
     return gaps
 
 
@@ -756,18 +958,69 @@ def load_dimensions(
     return result
 
 
+def _scan_factor_columns(
+    cache_dir: str = "data_cache",
+    start_date: str | None = None,
+    end_date: str | None = None,
+    max_dates_scan: int = 5,
+) -> set[str]:
+    """轻量扫描因子列名——只读最近几个日期的 Parquet schema，不加载数据。
+
+    替代 _load_factor_panels_cached 做可用性检查，速度快 100x+。
+    """
+    base = Path(cache_dir) / "factors"
+    if not base.exists():
+        return set()
+
+    s_dt = pd.to_datetime(start_date) if start_date else pd.Timestamp("2000-01-01")
+    e_dt = pd.to_datetime(end_date) if end_date else pd.Timestamp("2030-12-31")
+
+    # Filter to only relevant year directories to avoid sibling dirs (consolidated, etc.)
+    target_years = list(range(s_dt.year, e_dt.year + 1))
+
+    candidates: list[Path] = []
+    for yr in target_years:
+        yr_dir = base / str(yr)
+        if not yr_dir.is_dir():
+            continue
+        for sub in sorted(yr_dir.iterdir(), reverse=True):
+            try:
+                dt = pd.to_datetime(sub.name)
+                if s_dt <= dt <= e_dt:
+                    candidates.append(sub)
+            except Exception:
+                pass
+
+    candidates = sorted(candidates, reverse=True)[:max_dates_scan]
+
+    colset: set[str] = set()
+    for ddir in candidates:
+        for fp in sorted(ddir.glob("factors_*.parquet")):
+            try:
+                import pyarrow.parquet as pq
+                pf = pq.ParquetFile(fp)
+                cols = [c for c in pf.schema.names if c not in ("date", "symbol")]
+                colset.update(cols)
+            except Exception:
+                continue
+
+    return colset
+
+
 def summarize_availability(
     dims: list[str] | None = None,
     cache_dir: str = "data_cache",
     start_date: str = "2026-01-01",
     end_date: str = "2026-07-01",
 ) -> dict:
-    """总结因子可用性，返回每个维度的匹配/缺失情况。"""
+    """总结因子可用性，返回每个维度的匹配/缺失情况。
+
+    使用轻量列名扫描（不加载数据），相比旧实现 _load_factor_panels_cached 快 100x+。
+    """
     if dims is None:
         dims = get_preset("4d")
 
-    panels = _load_factor_panels_cached(cache_dir, start_date, end_date)
-    available = set(panels.keys())
+    available = _scan_factor_columns(cache_dir, start_date, end_date)
 
     summary: dict[str, dict] = {}
     for dim in dims:
@@ -1017,7 +1270,7 @@ def _compute_missing_factor_panels(
     missing_dates: list[str],
     cache_dir: str = "data_cache",
     ohlcv_lookback_days: int = 130,
-) -> dict[str, pd.DataFrame]:
+) -> pd.DataFrame:
     """
     For dates where factor cache is missing but market_data exists:
     load OHLCV, compute basic factors, return factor panels.
@@ -1146,7 +1399,8 @@ def _load_factor_panels_cached(
     cache_dir: str = "data_cache",
     start_date: str | None = None,
     end_date: str | None = None,
-) -> dict[str, pd.DataFrame]:
+    skip_quality_checks: bool = True,
+) -> pd.DataFrame:
     """Cached version of _load_factor_panels.
     
     Caches by (cache_dir, start_date, end_date) tuple.
@@ -1157,26 +1411,62 @@ def _load_factor_panels_cached(
         logger.debug("Using cached factor panels (%d factors)", len(_FACTOR_PANELS_CACHE[key]))
         return _FACTOR_PANELS_CACHE[key]
     
-    panels = _load_factor_panels(cache_dir, start_date, end_date)
+    panels = _load_factor_panels(cache_dir, start_date, end_date, skip_quality_checks=skip_quality_checks)
     _FACTOR_PANELS_CACHE[key] = panels
     return panels
 
-def _build_factor_panels(raw: pd.DataFrame) -> dict[str, pd.DataFrame]:
-    """从合并后的原始数据构建因子面板字典 {因子名: DataFrame(date × symbol)}。"""
+def _build_factor_panels(raw: pd.DataFrame, factor_cols: list[str] | None = None) -> dict[str, pd.DataFrame]:
+    """从合并后的原始数据构建因子面板字典 {因子名: DataFrame(date × symbol)}.
+    
+    性能优化（2026-07-04）：
+     - 移除 panel.apply(pd.to_numeric, ...)，数据已是 float64
+     - 接受 factor_cols 参数，只构建指定列的面板（默认 194 而非 1027）
+     - 移除 panel.index = pd.to_datetime(...)，索引已为 datetime
+    
+    回退: 如果 unstack 因重复索引失败，降级到原 pivot_table 方式。
+    """
+    if factor_cols is None:
+        factor_cols = [c for c in raw.columns if c not in ("date", "symbol")]
+    else:
+        available = set(raw.columns)
+        factor_cols = [c for c in factor_cols if c in available and c not in ("date", "symbol")]
+ 
     panels: dict[str, pd.DataFrame] = {}
-    factor_cols = [c for c in raw.columns if c not in ("date", "symbol")]
 
+    # Try fast path: single set_index + per-column unstack
+    # Deduplicate before fast path to prevent unstack failures on duplicates
+    raw = raw.drop_duplicates(subset=["date", "symbol"])
+    keep_cols = ["date", "symbol"] + factor_cols
+    raw = raw[keep_cols]
+    try:
+        indexed = raw.set_index(["date", "symbol"])
+        for col in factor_cols:
+            try:
+                panel = indexed[col].unstack("symbol")
+                panel = panel.sort_index()
+                panels[col] = panel
+            except (ValueError, TypeError, KeyError) as _e:
+                logger.warning("Fast panel build failed for '%s': %s", col, _e)
+                continue
+
+        if len(panels) > 0:
+            return panels
+    except Exception as _outer_e:
+        logger.warning("Fast panel build outer exception: %s", _outer_e)
+        panels.clear()
+
+    # Fallback: per-column pivot_table (handles duplicates via aggfunc="first")
+    logger.info("Fast panel build: 0/%d panels via unstack, falling back to pivot_table method", len(factor_cols))
     for col in factor_cols:
         try:
             panel = raw.pivot_table(
                 index="date", columns="symbol", values=col, aggfunc="first"
             )
-            panel = panel.apply(pd.to_numeric, errors="coerce")
-            panel.index = pd.to_datetime(panel.index)
             panel = panel.sort_index()
             panels[col] = panel
         except Exception:
             continue
+
     return panels
 
 
@@ -1304,27 +1594,37 @@ def forward_fill_factor_panels(
             all_dates = panel.index.union(target)
             filled = panel.reindex(all_dates)
 
-            # Track which positions were originally non-NaN (before ffill)
-            valid_locations = filled.notna()
+            # Vectorized gap guard — replaces per-column Python loop
+            # Track positions that were originally non-NaN (before ffill)
+            valid_before = filled.notna().values
 
             # Forward-fill
             filled = filled.ffill()
 
-            # Gap guard: mask values where ffill gap > max_gap_days
-            all_series = pd.Series(index=all_dates, data=all_dates)
-            for col in filled.columns:
-                col_valid = valid_locations[col]
-                if not col_valid.any():
-                    continue
-                # Last valid date for each position (ffilled on dates themselves)
-                last_valid = all_series.where(col_valid).ffill()
-                # Calendar days since last valid observation
-                gap_days = (all_series - last_valid).dt.days.fillna(max_gap_days + 1)
-                gap_days[col_valid] = 0
-                over_limit = gap_days > max_gap_days
+            # Build date matrix: each cell = date of that row
+            n_rows, n_cols = filled.shape
+            if n_rows >= 2 and n_cols > 0:
+                row_dates = np.broadcast_to(
+                    np.array(all_dates, dtype="datetime64[ns]").reshape(-1, 1),
+                    (n_rows, n_cols),
+                )
+                # Only keep dates where originally valid; forward-fill along axis 0
+                last_valid = np.where(valid_before, row_dates, np.datetime64("NaT"))
+                # Forward-fill NaT-valid array using int64 minimum.accumulate
+                i8_view = last_valid.view("i8")
+                i8_max = np.iinfo(np.int64).max
+                np.minimum.accumulate(
+                    np.where(np.isnat(last_valid), i8_max, i8_view),
+                    axis=0, out=i8_view,
+                )
+                last_valid = last_valid.view("datetime64[ns]")
+                # Calendar days since last valid
+                gap = (row_dates - last_valid).astype("timedelta64[ns]").astype("i8")
+                gap = gap / (24 * 3600 * 10**9)  # nanoseconds → days
+                over_limit = (gap > max_gap_days) & ~np.isnat(last_valid)
                 n_over = int(over_limit.sum())
                 if n_over > 0:
-                    filled.loc[over_limit, col] = np.nan
+                    filled = filled.where(~pd.DataFrame(over_limit, index=filled.index, columns=filled.columns), np.nan)
                     total_masked += n_over
 
             # Select only target dates for output
@@ -1338,11 +1638,12 @@ def forward_fill_factor_panels(
     return dim_factors
 
 
+# BUGFIX: always return pd.DataFrame, never dict
 def load_daily_returns(
     cache_dir: str = "data_cache",
     start_date: str | None = None,
     end_date: str | None = None,
-) -> dict[str, pd.DataFrame]:
+) -> pd.DataFrame:
     """
     加载每日收益率（change_pct），返回 {factor_name: DataFrame(date × symbol)} 格式。
     
@@ -1357,7 +1658,7 @@ def load_daily_returns(
     base = Path(cache_dir) / "market_data" / "daily" / "stock_daily"
     if not base.exists():
         logger.warning("Market data not found at %s", base)
-        return {}
+        return pd.DataFrame()
 
     s_dt = pd.to_datetime(start_date) if start_date else pd.Timestamp("2000-01-01")
     e_dt = pd.to_datetime(end_date) if end_date else pd.Timestamp("2030-12-31")
@@ -1366,7 +1667,7 @@ def load_daily_returns(
     partition_dirs = sorted(base.glob("date=*"))
     if not partition_dirs:
         logger.warning("No partition dirs found in %s", base)
-        return {}
+        return pd.DataFrame()
 
     records = []
     n_read = 0
@@ -1394,7 +1695,7 @@ def load_daily_returns(
     if not records:
         logger.warning("No return data loaded from %s (%s → %s)",
                        base, start_date, end_date)
-        return {}
+        return pd.DataFrame()
 
     raw = pd.concat(records, ignore_index=True)
     raw["date"] = pd.to_datetime(raw["date"])

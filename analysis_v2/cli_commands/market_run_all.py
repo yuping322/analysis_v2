@@ -29,10 +29,10 @@ def run(args: argparse.Namespace) -> None:
     from analysis_v2.core import cli_output
     cli_output.header("Market Assessment — run_all")
 
-    print(f"  预设: {preset}")
-    print(f"  区间: {start} → {end}")
-    print(f"  模式: {mode}")
-    print()
+    print(f"  预设: {preset}", flush=True)
+    print(f"  区间: {start} → {end}", flush=True)
+    print(f"  模式: {mode}", flush=True)
+    print(flush=True)
 
     t0 = time.time()
 
@@ -53,48 +53,19 @@ def run(args: argparse.Namespace) -> None:
             matched = info.get("matched_factors", [])
             missing = info.get("missing_factors", [])
             pct = info.get("matched", 0) / max(info.get("wanted", 1), 1) * 100
-            print(f"  {dim}: {info.get('matched', 0)}/{info.get('wanted', 0)} ({pct:.0f}%)")
+            print(f"  {dim}: {info.get('matched', 0)}/{info.get('wanted', 0)} ({pct:.0f}%)", flush=True)
             if missing:
-                print(f"    缺失: {', '.join(missing)}")
+                print(f"    缺失: {', '.join(missing)}", flush=True)
     else:
         output_dir = result.get("output_dir", "?")
         dim_summary = result.get("dim_summary", {})
         if dim_summary:
-            print("\n维度收益摘要:")
+            print("\n维度收益摘要:", flush=True)
             for dim in dim_summary:
                 ret = dim_summary[dim].get("total_return", "?")
-                print(f"  {dim}: return={ret}")
+                print(f"  {dim}: return={ret}", flush=True)
 
-        print(f"\n  输出: {output_dir}")
+        print(f"\n  输出: {output_dir}", flush=True)
 
-    print(f"  耗时: {elapsed:.1f}s")
+    print(f"  耗时: {elapsed:.1f}s", flush=True)
 
-
-def register(subparsers) -> None:
-    parser: argparse.ArgumentParser = subparsers.add_parser(
-        "assess-run", help="市场评估（4d/8d/15d 预设）：四个维度收益 + 可用性检查"
-    )
-    parser.add_argument(
-        "--preset", type=str, default="4d",
-        choices=["4d", "8d", "15d"],
-        help="预设维度集 (默认: 4d)",
-    )
-    parser.add_argument("--start", type=str, default="2026-06-01",
-                        help="起始日期 (默认: 2026-06-01)")
-    parser.add_argument("--end", type=str, default="2026-07-03",
-                        help="结束日期 (默认: 2026-07-03)")
-    parser.add_argument("--mode", type=str, default=None,
-                        choices=["assess", "avail"],
-                        help="运行模式: assess（完整评估）或 avail（仅因可性）")
-    parser.add_argument("--avail", action="store_true",
-                        help="快捷方式：只输出因子可用性 (同 --mode avail)")
-    parser.set_defaults(handler=run)
-
-
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(message)s")
-    parser = argparse.ArgumentParser()
-    subparsers = parser.add_subparsers()
-    register(subparsers)
-    args = parser.parse_args()
-    args.handler(args)

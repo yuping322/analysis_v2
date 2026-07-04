@@ -1,0 +1,104 @@
+{
+  "status": "ok",
+  "config": {
+    "start": "2026-01-05",
+    "end": "2026-02-10",
+    "top_n": 20,
+    "rebalance_freq": 5
+  },
+  "metrics": {
+    "total_return": -0.09165847017367013,
+    "annual_return": -0.6355681770837259,
+    "volatility": 0.5497134073981249,
+    "sharpe_ratio": -1.6230743093610687,
+    "sortino_ratio": -1.9293749274174188,
+    "max_drawdown": -0.18566792225614986,
+    "calmar_ratio": -3.423144770300644,
+    "win_rate": 0.4166666666666667,
+    "var_95": -0.05600696436129788,
+    "cvar_95": -0.06528742416987834,
+    "benchmark_sharpe": 3.2776514159331605,
+    "benchmark_return": 0.06065614256649088,
+    "benchmark_maxdd": -0.05121986741032504,
+    "excess_return": -0.15231461274016145
+  },
+  "summary": {
+    "trading_days": 24,
+    "n_dates_with_factors": 27,
+    "n_rebalances": 6,
+    "regime_distribution": {
+      "RANGING": 27
+    },
+    "avg_holdings": 20.0
+  },
+  "trade_log_first5": [
+    {
+      "date": "2026-01-05",
+      "regime": "RANGING",
+      "n": 20,
+      "top5": [
+        "000592.sz",
+        "000592.sz",
+        "000547.sz",
+        "000547.sz",
+        "002240.sz"
+      ]
+    },
+    {
+      "date": "2026-01-12",
+      "regime": "RANGING",
+      "n": 20,
+      "top5": [
+        "000547.sz",
+        "000547.sz",
+        "000592.sz",
+        "000592.sz",
+        "002195.sz"
+      ]
+    },
+    {
+      "date": "2026-01-19",
+      "regime": "RANGING",
+      "n": 20,
+      "top5": [
+        "002195.sz",
+        "002195.sz",
+        "000592.sz",
+        "000592.sz",
+        "600498.sh"
+      ]
+    },
+    {
+      "date": "2026-01-26",
+      "regime": "RANGING",
+      "n": 20,
+      "top5": [
+        "002195.sz",
+        "002195.sz",
+        "000592.sz",
+        "000592.sz",
+        "002792.sz"
+      ]
+    },
+    {
+      "date": "2026-02-02",
+      "regime": "RANGING",
+      "n": 20,
+      "top5": [
+        "002195.sz",
+        "002195.sz",
+        "002792.sz",
+        "002792.sz",
+        "000592.sz"
+      ]
+    }
+  ],
+  "regime_performance": {
+    "RANGING": {
+      "n_days": 24,
+      "mean_daily_return": -0.003421530591504886,
+      "total_return": -0.09165847017367013,
+      "sharpe": -1.6230743093610687
+    }
+  }
+}

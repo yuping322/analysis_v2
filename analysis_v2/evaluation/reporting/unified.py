@@ -36,8 +36,8 @@ from analysis_v2.evaluation.unified_types import (
     UnifiedConfig,
 )
 
-if TYPE_CHECKING:
-    import pandas as pd
+import pandas as pd
+
 
 logger = logging.getLogger(__name__)
 
@@ -138,6 +138,9 @@ class UnifiedEvaluator:
             # ── Step 1: 数据准备 ──
             if close_data is None:
                 close_data = self._load_close(spec.universe)
+            if close_data is None or close_data.empty:
+                logger.warning("No close data for '%s' (universe=%s), returns will be empty", spec.name, spec.universe)
+                close_data = pd.DataFrame()
             returns_panel = build_returns_panel(
                 close_data, periods=list(self.config.periods)
             )
@@ -289,9 +292,11 @@ class UnifiedEvaluator:
     def _load_close(self, universe: str) -> Any:
         """从数据源加载指定池的收盘价，返回 date×symbol 宽表。"""
         import logging
+        import traceback
         from pathlib import Path
         
         import pandas as pd
+        import pyarrow.parquet as pq
         
         # Determine project root to find stock_daily cache
         stock_daily = Path(__file__).resolve().parent.parent.parent.parent / "data_cache" / "market_data" / "daily" / "stock_daily"
@@ -313,13 +318,30 @@ class UnifiedEvaluator:
                 if not parquet_file.exists():
                     continue
                 try:
-                    df = pd.read_parquet(parquet_file)
-                    if "close" in df.columns:
-                        s = df.set_index("symbol")["close"]
-                        s = s[~s.index.duplicated(keep="last")]
-                        close_series[date_str] = s.astype(float)
+                    # Use pyarrow to pre-check schema and validate the file
+                    schema = pq.read_schema(parquet_file)
+                    if schema is None or schema.num_columns == 0:
+                        continue
+                    if "close" not in schema.names:
+                        continue
+                    if "symbol" not in schema.names:
+                        continue
+                    # Only load the columns we need
+                    df = pd.read_parquet(parquet_file, columns=["symbol", "close"])
                 except Exception:
-                    pass
+                    continue
+                
+                # Deduplicate and store
+                try:
+                    s = df.set_index("symbol")["close"]
+                    if len(s) == 0:
+                        continue
+                    # Drop duplicate symbols (keep last occurrence)
+                    if s.index.duplicated().any():
+                        s = s[~s.index.duplicated(keep="last")]
+                    close_series[date_str] = s.astype(float)
+                except Exception:
+                    continue
             
             if not close_series:
                 logger.warning("No close data found for universe=%s", universe)
@@ -332,6 +354,7 @@ class UnifiedEvaluator:
             return close_wide
         except Exception as e:
             logger.warning("_load_close failed for universe=%s: %s", universe, e)
+            logger.debug("_load_close traceback: %s", traceback.format_exc())
             logger.warning("Cannot load close data for universe=%s, using empty DataFrame", universe)
             return pd.DataFrame()
 

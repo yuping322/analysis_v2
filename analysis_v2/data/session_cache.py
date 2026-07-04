@@ -878,18 +878,18 @@ class SessionDataSource:
 
     @staticmethod
     def _resolve_daily_adj(cached_dict: dict, preferred: str) -> pd.DataFrame | None:
-        """Return cached daily DataFrame for *preferred* adjust type,
-        falling back to qfq > hfq > none > any available key."""
-        cached = cached_dict.get(preferred)
-        if cached is not None:
-            return cached
-        for fallback in ("qfq", "hfq", "none"):
-            cached = cached_dict.get(fallback)
-            if cached is not None:
-                return cached
-        if cached_dict:
-            return next(iter(cached_dict.values()))
-        return None
+       """Return cached daily DataFrame for *preferred* adjust type,
+       falling back to qfq > hfq > none > any available key."""
+       cached = cached_dict.get(preferred)
+       if cached is not None and not cached.empty:
+           return cached
+       for fallback in ("qfq", "hfq", "none"):
+           cached = cached_dict.get(fallback)
+           if cached is not None and not cached.empty:
+               return cached
+       if cached_dict:
+           return next(iter(cached_dict.values()))
+       return None
 
     def _find_daily_in_cache(self, sym_str: str, adj_key: str) -> pd.DataFrame | None:
         """Look up cached daily data, trying variant symbol formats.

@@ -40,7 +40,38 @@ class FactorCache:
         self._panels_cache: dict[str, dict[str, pd.DataFrame]] = {}
         self._returns_cache: dict[str, pd.DataFrame] = {}
 
-    # ── Public API ─────────────────────────────────────────────────
+    # ── Factor name resolution (case-insensitive) ──────────────────
+
+    @staticmethod
+    def _normalize_key(name: str) -> str:
+        """Normalize a factor name for comparison: uppercase + no underscores."""
+        return name.replace("_", "").upper()
+
+    @staticmethod
+    def _resolve_factor_name(
+        panels: dict[str, pd.DataFrame],
+        name: str,
+    ) -> str | None:
+        """Resolve a potentially case-mismatched factor name to the actual panel key.
+
+        Tries, in order:
+          1. Exact match (fast path)
+          2. Case-insensitive match
+          3. Strip underscores + case-insensitive (e.g. ``pb_ratio`` → ``PBRATIO``)
+        """
+        if name in panels:
+            return name
+        normalized_query = FactorCache._normalize_key(name)
+        for panel_key in panels:
+            if FactorCache._normalize_key(panel_key) == normalized_query:
+                return panel_key
+        # Second pass: strip underscores from query only
+        for panel_key in panels:
+            if FactorCache._normalize_key(panel_key) == name.upper().replace("_", ""):
+                return panel_key
+        return None
+
+    # ── Public API ───────────────────────────────────────────────── ─────────────────────────────────────────────────
 
     def get(
         self,
@@ -63,6 +94,13 @@ class FactorCache:
         """
         panels = self._load_panels(start, end)
         panel = panels.get(name)
+
+        # If exact match fails, try case-insensitive resolution
+        if panel is None or panel.empty:
+            resolved = self._resolve_factor_name(panels, name)
+            if resolved is not None and resolved != name:
+                logger.info("Factor name '%s' resolved to '%s'", name, resolved)
+                panel = panels.get(resolved)
 
         if panel is None or panel.empty:
             if ohlcv_fallback:
@@ -104,6 +142,12 @@ class FactorCache:
 
         for name in names:
             panel = panels.get(name)
+            # If exact match fails, try case-insensitive resolution
+            if panel is None or panel.empty:
+                resolved = self._resolve_factor_name(panels, name)
+                if resolved is not None and resolved != name:
+                    logger.debug("Factor '%s' resolved to '%s'", name, resolved)
+                    panel = panels.get(resolved)
             if panel is None or panel.empty:
                 if ohlcv_fallback:
                     panel = self._ohlcv_fallback(name, start, end)
@@ -150,7 +194,7 @@ class FactorCache:
         return factors, returns
 
     def daily_returns(self, start: str, end: str) -> pd.DataFrame:
-        """获取日收益率（change_pct），返回 date × symbol 面板。
+        """获取日收益率（change_pct 转为小数），返回 date × symbol 面板。
 
         内部缓存结果，多次调用不重复扫描 parquet。
         """
@@ -207,6 +251,10 @@ class FactorCache:
                 "Returns: removing %d/%d low-coverage dates", len(bad_dates), len(panel),
             )
             panel = panel.drop(index=bad_dates)
+
+        # change_pct is stored as percentage in parquet (e.g., -2.31 = -2.31%)
+        # Convert to decimal returns (e.g., -0.0231) for financial calculations
+        panel = panel / 100.0
 
         logger.info(
             "Loaded daily returns: %d dates, %d symbols",

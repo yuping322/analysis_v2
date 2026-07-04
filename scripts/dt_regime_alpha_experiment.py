@@ -47,6 +47,8 @@ from typing import Any
 import duckdb
 import numpy as np
 import pandas as pd
+from analysis_v2.core.field_mapping import normalize_symbol
+
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_CACHE = PROJECT_ROOT / "data_cache"
@@ -63,8 +65,7 @@ LIMIT_UP_THRESHOLD = 9.5
 MIN_DATE = "2024-01-01"
 
 
-def normalize_symbol(s: str) -> str:
-    """统一符号格式为 XXXXXX.sx"""
+def _normalize_symbol(s):
     s = str(s).lower().strip()
     # Already dot format
     if re.match(r'^\d{6}\.(sh|sz|bj)$', s):

@@ -48,9 +48,13 @@ def _load_panel(subdir: str, start_ymd: str = "2024-01-01", end_ymd: str = "2026
             filtered.append(fp)
     if not filtered:
         return pd.DataFrame()
-    parts = [pd.read_parquet(f) for f in filtered]
+    parts = []
+    for fp in filtered:
+        date_str = Path(fp).parent.name.replace("date=", "")
+        part = pd.read_parquet(fp)
+        part["date"] = pd.to_datetime(date_str)
+        parts.append(part)
     df = pd.concat(parts, ignore_index=True)
-    df["date"] = pd.to_datetime(df["date"])
     df = df[(df["date"] >= start_ymd) & (df["date"] <= end_ymd)]
     panel = df.pivot_table(index="date", columns="symbol", values=value_col, aggfunc="first")
     panel = panel.sort_index().astype(float)
@@ -74,9 +78,13 @@ def _load_index_series(start_ymd: str = "2024-01-01", end_ymd: str = "2026-06-30
             filtered.append(fp)
     if not filtered:
         return pd.Series(dtype=float)
-    parts = [pd.read_parquet(f) for f in filtered]
+    parts = []
+    for fp in filtered:
+        date_str = Path(fp).parent.name.replace("date=", "")
+        part = pd.read_parquet(fp)
+        part["date"] = pd.to_datetime(date_str)
+        parts.append(part)
     df = pd.concat(parts, ignore_index=True)
-    df["date"] = pd.to_datetime(df["date"])
     df = df[(df["date"] >= start_ymd) & (df["date"] <= end_ymd)]
     # Find the CSI500 index (000905.SH), case-insensitive
     target = index_code.lower()

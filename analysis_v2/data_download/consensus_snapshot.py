@@ -21,6 +21,7 @@ import pandas as pd
 
 from ..core.config import CONSENSUS_SNAPSHOT_DIR
 from ..data.abstract_data_source import DataSourceContext
+from analysis_v2.core.store.normalize import normalize_for_storage
 
 logger = logging.getLogger(__name__)
 
@@ -118,7 +119,7 @@ class ConsensusSnapshotDownloader:
 
         df = pd.DataFrame(records)
         # 写入 Hive 风格分区 Parquet
-        df.to_parquet(
+        normalize_for_storage(df).to_parquet(
             self.snapshot_dir / date_partition / "analyst_forecast.parquet",
             index=False,
         )

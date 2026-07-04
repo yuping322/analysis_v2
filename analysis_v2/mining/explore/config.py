@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from analysis_v2.core.config import TEMP_GA_OUTPUT_DIR
+from analysis_v2.core.config import TEMP_CHAMPIONS_DIR, TEMP_GA_OUTPUT_DIR
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parent.parent.parent

@@ -253,6 +253,10 @@ FACTOR_PANEL_DEPS: dict[str, list[str]] = {
     ],
 }
 
+
+STRATEGY_B_FACTOR_NAMES: list[str] = list(STRATEGY_B_FACTORS.keys())
+"""Convenience list of all strategy B factor names."""
+
 __all__ = [
     "STRATEGY_B_FACTORS",
     "FACTOR_PANEL_DEPS",

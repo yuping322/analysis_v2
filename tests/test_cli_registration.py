@@ -28,14 +28,14 @@ def _collect_leaf_commands(
     return leaves
 
 
-def test_10_domains() -> None:
-    """There must be exactly 11 top-level domains (incl. research alias)."""
-    assert len(DOMAINS) == 11, f"Expected 11 domains, got {len(DOMAINS)}"
+def test_14_domains() -> None:
+    """There must be exactly 14 top-level domains (incl. beta and cheatsheet)."""
+    assert len(DOMAINS) == 14, f"Expected 14 domains, got {len(DOMAINS)}"
 
 
 @pytest.mark.slow
 def test_all_domains_register() -> None:
-    """All 11 domains must register without error."""
+    """All 12 domains must register without error."""
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers()
     for d in DOMAINS:
@@ -46,7 +46,8 @@ def test_all_domains_register() -> None:
             registered.update(a.choices.keys())
     expected = {
         "data", "factor", "eval", "mine", "backtest",
-        "timing", "market", "viz", "theme", "attribution", "research",
+        "beta", "cheatsheet",
+        "timing", "market", "viz", "theme", "attribution", "research", "assess-run",
     }
     assert registered == expected, f"Domain mismatch: {registered} != {expected}"
 
@@ -95,7 +96,7 @@ def test_critical_commands_exist() -> None:
 
 @pytest.mark.slow
 def test_market_aggregator_has_five_subcommands() -> None:
-    """The 'market' domain aggregates exactly 6 sub-commands (incl. sentiment)."""
+    """The 'market' domain aggregates all registered sub-commands."""
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers()
     for d in DOMAINS:
@@ -108,7 +109,12 @@ def test_market_aggregator_has_five_subcommands() -> None:
                 if isinstance(sa, argparse._SubParsersAction):
                     sub_actions.update(sa.choices.keys())
             break
-    expected = {"state", "assess", "dims", "news", "score", "sentiment"}
+        expected = {
+        "state", "assess", "dims", "news", "score",
+        "sentiment", "sentiment-real", "sentiment-s1", "sentiment-s2",
+        "sentiment-tushare", "sentiment-verify", "sentiment-collect",
+        "assess-run",
+    }
     assert sub_actions == expected, (
         f"Market sub-commands mismatch: {sub_actions} != {expected}"
     )

@@ -4,9 +4,12 @@
 仅回填损坏（<1000只）或缺失的日期，不覆盖已有有效数据
 """
 import os, sys, time, warnings
+from analysis_v2.core.config import TUSHARE_TOKEN
 from pathlib import Path
 import pandas as pd
 import numpy as np
+from analysis_v2.core.field_mapping import normalize_symbol
+
 
 warnings.filterwarnings("ignore")
 
@@ -65,8 +68,6 @@ def needs_backfill(d: str) -> bool:
         return True
 
 
-def normalize_symbol(ts_code: str) -> str:
-    return ts_code.lower()
 
 
 def fetch_and_store(d: str) -> int:

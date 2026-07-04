@@ -18,6 +18,13 @@ import argparse
 import json
 import sys
 import warnings
+
+warnings.warn(
+    "scripts/strategy_a/src/daily_picks.py is deprecated. "
+    "Use analysis_v2.ml.platform.components.strategy instead.",
+    DeprecationWarning,
+    stacklevel=2,
+)
 from pathlib import Path
 
 import pandas as pd

@@ -2,7 +2,15 @@
 """Strategy B — 综合对比报告生成"""
 from __future__ import annotations
 import json
+import warnings
 from pathlib import Path
+
+warnings.warn(
+    "scripts/strategy_b/generate_report.py is deprecated. "
+    "Use analysis_v2.ml.platform.components.strategy instead.",
+    DeprecationWarning,
+    stacklevel=2,
+)
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent

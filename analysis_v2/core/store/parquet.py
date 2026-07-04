@@ -18,6 +18,118 @@ from .validator import SchemaValidationError, SchemaValidator
 logger = logging.getLogger(__name__)
 
 
+
+# ═══════════════════════════════════════════════════════════════
+# Standalone atomic parquet writer — canonical write function
+# ═══════════════════════════════════════════════════════════════
+
+
+def write_atomic_parquet(
+    data: pd.DataFrame,
+    target_path: str | Path,
+    schema: dict[str, str] | None = None,
+    compression: str = "snappy",
+    row_group_size: int = 100_000,
+) -> Path:
+    """Write a DataFrame to Parquet with atomic replace + type normalization.
+
+    This is the canonical low-level write function for all Parquet outputs.
+    It ensures:
+
+    1. Atomic write via .tmp → os.replace (crash-safe, no partial writes)
+    2. large_string → string normalization (cross-partition schema consistency)
+    3. Schema-aware timestamp → date32 conversion (for "date" typed columns)
+    4. Clean up .tmp on failure
+
+    All code paths that write Parquet files to data_cache/ should go through
+    this function (directly or via AtomicWriter).  Bypassing it risks the
+    historic schema drift bugs.
+
+    Args:
+        data: DataFrame to write.
+        target_path: Destination file path (directory will NOT be created).
+        schema: Optional {column_name: type_string} for type-aware conversions.
+        compression: Parquet compression codec.
+        row_group_size: Target row group size.
+
+    Returns:
+        The target_path after successful write.
+    """
+    target_path = Path(target_path)
+    tmp_path = target_path.with_suffix(target_path.suffix + ".tmp")
+    try:
+        table = pa.Table.from_pandas(data, preserve_index=False)
+
+        # Normalize large_string → string for cross-partition schema consistency
+        # Also normalize null → string for columns required as string by schema
+        # (all-null columns get inferred as null type by pyarrow, causing partition drift)
+        for col_idx in range(table.num_columns):
+            col_type = table.field(col_idx).type
+            col_name = table.field(col_idx).name
+            target_type = None
+
+            # null → string: schema says string but pyarrow inferred null for all-null column
+            if pa.types.is_null(col_type) and schema and schema.get(col_name) == "string":
+                target_type = pa.string()
+
+            # large_string → string (cross-partition schema consistency)
+            if pa.types.is_large_string(col_type):
+                target_type = pa.string()
+
+            # dictionary<string> → string (or date32 for date columns)
+            # DuckDB / pyarrow may produce dictionary<string> for string/date columns
+            if pa.types.is_dictionary(col_type):
+                value_type = col_type.value_type
+                if pa.types.is_string(value_type) or pa.types.is_large_string(value_type):
+                    if schema and schema.get(col_name) in ("date",):
+                        target_type = pa.date32()
+                    else:
+                        target_type = pa.string()
+
+            if target_type is not None:
+                logger.debug(
+                    "Normalizing column '%s' from %s to %s",
+                    col_name, col_type, target_type,
+                )
+                table = table.set_column(
+                    col_idx, pa.field(col_name, target_type),
+                    table.column(col_idx).cast(target_type),
+                )
+
+        # Schema-aware: convert timestamp[*] to date32 for "date" columns
+        if schema:
+            for col_idx in range(table.num_columns):
+                col_name = table.field(col_idx).name
+                expected_type = schema.get(col_name)
+                if expected_type in ("date",):
+                    col_type = table.field(col_idx).type
+                    if pa.types.is_timestamp(col_type):
+                        logger.debug(
+                            "Converting date column '%s' from %s to date32",
+                            col_name, col_type,
+                        )
+                        table = table.set_column(
+                            col_idx,
+                            pa.field(col_name, pa.date32()),
+                            table.column(col_idx).cast(pa.date32()),
+                        )
+
+        pq.write_table(
+            table,
+            str(tmp_path),
+            compression=compression,
+            row_group_size=row_group_size,
+        )
+        os.replace(str(tmp_path), str(target_path))
+    except OSError as e:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        raise OSError(f"Failed to write parquet file '{target_path}': {e}") from e
+    return target_path
+
+
+
+
 class PartitionManager:
     def __init__(self, base_dir: str | Path):
         self.base_dir = Path(base_dir)
@@ -51,6 +163,8 @@ class PartitionManager:
         partition_by: str | None,
         partition_value: str | None = None,
     ) -> Path:
+
+
         norm_value = self._normalize_partition_value(partition_by, partition_value)
         if partition_by and norm_value:
             return (
@@ -65,6 +179,8 @@ class PartitionManager:
         partition_by: str | None,
         partition_value: str | None = None,
     ) -> Path:
+
+
         if partition_by and partition_value:
             return (
                 self.base_dir
@@ -195,6 +311,8 @@ class PartitionManager:
         df: pd.DataFrame,
         schema: dict[str, str] | None = None,
     ) -> Path:
+
+
         partition_path = self.raw_partition_path(
             table, storage_layer, partition_by, partition_value
         )
@@ -205,8 +323,11 @@ class PartitionManager:
         normalized = normalize_for_storage(df, schema=schema)
         if normalized.empty:
             return target
-        normalized.to_parquet(tmp, index=False)
-        os.replace(tmp, target)
+        write_atomic_parquet(normalized, target, schema=schema)
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
         return target
 
 
@@ -247,6 +368,15 @@ class AtomicWriter:
         strict_level: Literal["none", "warn", "error"] | None = None,
         preserve_extra: bool = False,
     ) -> Path:
+
+        # Drop embedded partition column before normalize_for_storage
+        if partition_by and partition_by in data.columns:
+            logger.debug(
+                "Dropping embedded partition column '%s' from table=%s",
+                partition_by, table,
+            )
+            data = data.drop(columns=[partition_by])
+
         partition_path = self.partition_manager.raw_partition_path(
             table, storage_layer, partition_by, partition_value
         )
@@ -278,6 +408,8 @@ class AtomicWriter:
         primary_key: list[str] | None = None,
         storage_layer: str = "meta",
     ) -> Path:
+
+
         out_dir = self.base_dir / storage_layer / table
         self.partition_manager.ensure_dir(out_dir)
         prepared_data = self._validate_and_prepare(
@@ -341,55 +473,15 @@ class AtomicWriter:
         target_path: Path,
         schema: dict[str, str] | None = None,
     ) -> Path:
-        tmp_path = target_path.with_suffix(target_path.suffix + ".tmp")
-        try:
-            table = pa.Table.from_pandas(data, preserve_index=False)
-
-            # Normalize large_string → string for cross-partition schema consistency.
-            # pa.Table.from_pandas() with pandas StringDtype produces large_string,
-            # while df.to_parquet() with object dtype produces string.  Mixing these
-            # breaks strict schema merging across partitions.
-            cols_changed = 0
-            for col_idx in range(table.num_columns):
-                col_type = table.field(col_idx).type
-                if pa.types.is_large_string(col_type):
-                    table = table.set_column(
-                        col_idx,
-                        pa.field(table.field(col_idx).name, pa.string()),
-                        table.column(col_idx).cast(pa.string()),
-                    )
-                    cols_changed += 1
-
-            # Schema-aware type conversion: convert timestamp[*] to date32 for "date" columns
-            if schema:
-                for col_idx in range(table.num_columns):
-                    col_name = table.field(col_idx).name
-                    expected_type = schema.get(col_name)
-                    if expected_type in ("date",):
-                        col_type = table.field(col_idx).type
-                        if pa.types.is_timestamp(col_type):
-                            logger.debug(
-                                "Converting date column '%s' from %s to date32",
-                                col_name, col_type,
-                            )
-                            table = table.set_column(
-                                col_idx,
-                                pa.field(col_name, pa.date32()),
-                                table.column(col_idx).cast(pa.date32()),
-                            )
-
-            pq.write_table(
-                table,
-                str(tmp_path),
-                compression=self.compression,
-                row_group_size=self.row_group_size,
-            )
-            os.replace(str(tmp_path), str(target_path))
-        except OSError as e:
-            if tmp_path.exists():
-                tmp_path.unlink(missing_ok=True)
-            raise OSError(f"Failed to write parquet file '{target_path}': {e}") from e
-        return target_path
 
 
-__all__ = ["AtomicWriter", "PartitionManager"]
+        return write_atomic_parquet(
+            data,
+            target_path,
+            schema=schema,
+            compression=self.compression,
+            row_group_size=self.row_group_size,
+        )
+
+
+__all__ = ["write_atomic_parquet", "AtomicWriter", "PartitionManager"]

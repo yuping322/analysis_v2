@@ -11,16 +11,7 @@ import logging
 import sys
 from pathlib import Path
 
-import numpy as np
-import pandas as pd
 
-from analysis_v2.evaluation.reporting.market_assessment import DIMENSION_8, DIMENSION_13, INPUT_DIR, create_output_dir
-from analysis_v2.evaluation.reporting.market_assessment.charts import generate_all_charts
-from analysis_v2.evaluation.reporting.market_assessment.dim_significance import load_alpha, run_significance
-from analysis_v2.evaluation.reporting.market_assessment.dim_framework import validate as validate_framework
-from analysis_v2.evaluation.reporting.market_assessment.factor_audit import audit
-from analysis_v2.evaluation.reporting.market_assessment.blind_spot import validate as validate_blind
-from analysis_v2.evaluation.reporting.market_assessment.analyst_supplement import status
 
 logger = logging.getLogger(__name__)
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -37,6 +28,11 @@ def _generate_charts() -> list[str]:
     """Generate all charts and return list of saved file paths."""
     global _OUT_DIR
     saved = []
+
+    import numpy as np
+    import pandas as pd
+    from analysis_v2.evaluation.reporting.market_assessment import DIMENSION_8, DIMENSION_13
+    from analysis_v2.evaluation.reporting.market_assessment.dim_significance import load_alpha
 
     alpha = load_alpha()
 
@@ -217,6 +213,17 @@ def _generate_charts() -> list[str]:
 def run(args: argparse.Namespace) -> None:
     """Main entry for `analysis-v2 market-assessment`."""
     global _OUT_DIR
+
+    import pandas as pd
+    from analysis_v2.evaluation.reporting.market_assessment import (
+        DIMENSION_8, DIMENSION_13, INPUT_DIR, create_output_dir,
+    )
+    from analysis_v2.evaluation.reporting.market_assessment.charts import generate_all_charts
+    from analysis_v2.evaluation.reporting.market_assessment.dim_significance import load_alpha, run_significance
+    from analysis_v2.evaluation.reporting.market_assessment.dim_framework import validate as validate_framework
+    from analysis_v2.evaluation.reporting.market_assessment.factor_audit import audit
+    from analysis_v2.evaluation.reporting.market_assessment.blind_spot import validate as validate_blind
+    from analysis_v2.evaluation.reporting.market_assessment.analyst_supplement import status
 
     # ── 创建输出目录 ──
     _OUT_DIR = create_output_dir("market_analysis")

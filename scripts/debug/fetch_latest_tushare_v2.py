@@ -7,7 +7,7 @@ from pathlib import Path
 import tushare as ts
 import time
 
-os.environ['ANALYSIS_TUSHARE_TOKEN'] = '4b33969578cd316eb788f60605711745360834aded78ac672f2a0537'
+TUSHARE_TOKEN = os.environ.get("ANALYSIS_TUSHARE_TOKEN")
 pro = ts.pro_api(os.environ['ANALYSIS_TUSHARE_TOKEN'])
 
 BASE = Path('/Users/fengzhi/Downloads/git2/analysis_v2/data_cache')

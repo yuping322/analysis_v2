@@ -41,12 +41,14 @@ from typing import Any
 import pandas as pd
 import numpy as np
 import pyarrow.parquet as pq
+from analysis_v2.core.field_mapping import normalize_symbol
+
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 DATA_DIR = PROJECT_ROOT / "data_cache" / "market_data" / "daily"
-TUSHARE_TOKEN = "4b33969578cd316eb788f60605711745360834aded78ac672f2a0537"
+TUSHARE_TOKEN = os.environ.get("ANALYSIS_TUSHARE_TOKEN")
 
 logging.basicConfig(
     level=logging.INFO,
@@ -58,8 +60,7 @@ logger = logging.getLogger("fill_gaps")
 
 # ── Helpers ───────────────────────────────────────────────────────────
 
-def normalize_symbol(s: str) -> str:
-    """Standardize symbol to 000001.SZ / 600000.SH / 830000.BJ"""
+def _normalize_symbol(s):
     if not isinstance(s, str):
         return ""
     s = s.upper().strip()

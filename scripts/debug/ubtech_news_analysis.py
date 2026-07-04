@@ -608,10 +608,11 @@ def main():
     # 输出基本统计
     print(f'\nNews Stats:')
     print(f'  Total articles: {len(news_df)}')
-    print(f'  Total trading days: {len(merged[merged[\"close\"].notna()])}')
-    print(f'  Avg articles per day: {news_df.groupby(\"date_only\").size().mean():.1f}')
-    print(f'  Sentiment range: {news_df[\"sentiment\"].min():.4f} ~ {news_df[\"sentiment\"].max():.4f}')
-    print(f'  Avg sentiment: {news_df[\"sentiment\"].mean():.4f}')
+    trading_days = len(merged[merged["close"].notna()])
+    print(f'  Total trading days: {trading_days}')
+    print(f'  Avg articles per day: {news_df.groupby("date_only").size().mean():.1f}')
+    print(f'  Sentiment range: {news_df["sentiment"].min():.4f} ~ {news_df["sentiment"].max():.4f}')
+    print(f'  Avg sentiment: {news_df["sentiment"].mean():.4f}')
     
     # 4. 评估因子
     print('\n[4/4] Evaluating factors...')

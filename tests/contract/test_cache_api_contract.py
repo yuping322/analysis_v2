@@ -29,7 +29,7 @@ class TestFactorStoreInterface:
 
     def test_factor_store_has_read_methods(self):
         """FactorStore should have read, read_multi, read_range methods."""
-        from analysis_v2.core.store import FactorStore
+        from analysis_v2.core.cache.store import FactorStore
 
         required_methods = ["read", "read_multi", "read_range", "put"]
         store_methods = {m for m in dir(FactorStore) if not m.startswith("_")}
@@ -41,7 +41,7 @@ class TestFactorStoreInterface:
 
     def test_factor_store_read_signature(self):
         """FactorStore.read() should accept date, category, symbols, factors."""
-        from analysis_v2.core.store import FactorStore
+        from analysis_v2.core.cache.store import FactorStore
 
         sig = inspect.signature(FactorStore.read)
         params = list(sig.parameters.keys())
@@ -52,7 +52,7 @@ class TestFactorStoreInterface:
 
     def test_factor_store_read_range_signature(self):
         """FactorStore.read_range() should accept start, end, category."""
-        from analysis_v2.core.store import FactorStore
+        from analysis_v2.core.cache.store import FactorStore
 
         sig = inspect.signature(FactorStore.read_range)
         params = list(sig.parameters.keys())

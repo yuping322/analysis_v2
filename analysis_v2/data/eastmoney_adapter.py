@@ -2268,15 +2268,15 @@ class EastMoneyDataSource(AbstractDataSource):
             return pd.DataFrame()
 
     def get_block_deal_summary(self, date: str) -> pd.DataFrame:
-        """大宗交易汇总
+        """大宗交易汇总（按日期查询）
 
-        东方财富页面: https://data.eastmoney.com/dzjy/sctj.html
-        API: https://datacenter-web.eastmoney.com/api/data/v1/get
+        东方财富页面: https://data.eastmoney.com/dzjy/dzjy_mrtj.html
         """
 
         self._require_available()
         try:
-            df = ak.stock_dzjy_sctj()
+            date_fmt = date.replace("-", "")
+            df = ak.stock_dzjy_mrtj(start_date=date_fmt, end_date=date_fmt)
             if df is None or df.empty:
                 return pd.DataFrame()
             return df

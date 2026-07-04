@@ -584,6 +584,28 @@ class ConceptMixin(ABC):
     def get_st_stocks(self) -> list[str]: ...
 
 
+class ThemeMixin(ABC):
+    """主题数据 — theme_meta / theme_stock"""
+
+    def get_theme_list(self) -> pd.DataFrame:
+        """获取主题列表。子类可选覆盖。"""
+        import warnings
+        warnings.warn(f"{type(self).__name__} does not implement get_theme_list")
+        return pd.DataFrame()
+
+    def get_theme_basket(self, theme_name: str) -> pd.DataFrame:
+        """获取主题成分股。子类可选覆盖。"""
+        import warnings
+        warnings.warn(f"{type(self).__name__} does not implement get_theme_basket")
+        return pd.DataFrame()
+
+    def resolve_symbol_themes(self, symbol: str) -> list[str]:
+        """解析股票所属主题。子类可选覆盖。"""
+        import warnings
+        warnings.warn(f"{type(self).__name__} does not implement resolve_symbol_themes")
+        return []
+
+
 class FundMixin(ABC):
     """基金与可转债"""
 
@@ -1002,6 +1024,7 @@ class AbstractDataSource(
     TradingEventMixin,
     CorporateEventMixin,
     ConceptMixin,
+    ThemeMixin,
     FundMixin,
     ShareholderMixin,
     AuxiliaryMixin,
