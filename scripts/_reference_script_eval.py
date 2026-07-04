@@ -2,6 +2,15 @@
 """
 参考脚本 — 使用 analysis_v2.api 统一 API 层的标准用法。
 
+推荐入口（Agent 只需记住这一个）:
+    from analysis_v2.api import do
+
+    avail  = do("factor_availability", start="2026-06-01")
+    result = do("assess_market",       preset="4d", start="2026-06-01")
+    ic     = do("eval_ic",             factors=["pb_ratio"], start="2026-06-01")
+    
+或者逐一导入具体函数，见下面演示。
+
 演示:
   1. list_presets() / list_dimissions()  — 探索可用维度与预设
   2. factor_availability()               — 查看因子可用性（轻量级列名扫描）

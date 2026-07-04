@@ -1426,6 +1426,26 @@ def main() -> int:
         cfg.walk_forward_folds = args.walk_forward
         logger.info("Walk-forward: %d folds", args.walk_forward)
         wf_result = run_walk_forward(cfg)
+        sys.stdout.write("\n" + "="*60 + "\n")
+        sys.stdout.write("  WALK-FORWARD VALIDATION SUMMARY\n")
+        sys.stdout.write("="*60 + "\n")
+        if wf_result and "walk_forward" in wf_result:
+            wf = wf_result["walk_forward"]
+            folds = wf.get("folds", [])
+            for f in folds:
+                sys.stdout.write(f"  Fold {f['fold']}: Sharpe={f.get('sharpe_ratio', 'N/A'):8.2f}  "
+                    f"Ret={f.get('total_return_pct', 'N/A'):+8.2f}%  "
+                    f"DD={f.get('max_drawdown_pct', 'N/A'):7.2f}%\n")
+            sys.stdout.write("  " + "-"*58 + "\n")
+            sys.stdout.write(f"  Mean Sharpe: {wf.get('mean_sharpe', 'N/A'):8.2f}  "
+                f"Std Sharpe:  {wf.get('std_sharpe', 'N/A'):8.2f}  "
+                f"Min Sharpe:  {wf.get('min_sharpe', 'N/A'):8.2f}  "
+                f"Max Sharpe:  {wf.get('max_sharpe', 'N/A'):8.2f}\n")
+        sys.stdout.write("="*60 + "\n\n")
+        serializable = {"command": "walk_forward", "walk_forward": wf_result.get("walk_forward", {})}
+        with open(out_dir / "result.json", "w") as f:
+            json.dump(serializable, f, indent=2, default=str)
+        return 0
 
     cfg.train_test = args.train_test
     # ── Train/test split validation ──

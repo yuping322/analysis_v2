@@ -152,8 +152,17 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
         "min_factors": 1,
     },
     "Liquidity": {
-        "factors": [],
-        "invert": [],
+        # Amihud illiquidity + turnover + market-adjusted liquidity
+        "factors": [
+            "liquidity_amihud",
+            "liquidity_barra",
+            "liquidity",
+            "turnover_mean_1m",
+            "corr_close_turnover",
+            "DLTA_LIQUID",
+            "average_share_turnover_quarterly",
+        ],
+        "invert": ["liquidity_amihud"],
         "min_factors": 1,
     },
     "VolumePrice": {
@@ -226,9 +235,9 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
         "min_factors": 1,
     },
     "Macro": {
-        "factors": [],
+        "factors": [],  # 无宏观因子可用（CPI/PPI/GDP 未接入）
         "invert": [],
-        "min_factors": 1,
+        "min_factors": 0,
     },
     "Sector": {
         "factors": [
@@ -376,6 +385,13 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
         "invert": [],
         "min_factors": 2,
     },
+    # ── 新增空维度（用于 18d 预设完整性） ──
+    "Analyst": {
+        "comment": "分析师预期数据未接入，18d预设占位",
+        "factors": [],
+        "invert": [],
+        "min_factors": 0,
+    },
 }
 
 # ── 预设维度集 ──
@@ -395,19 +411,22 @@ PRESETS: dict[str, list[str]] = {
         "Defense", "Alpha", "SMB", "Theme",
         "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
         "Dividend", "Sector",
-        "CashFlow", "Leverage", "Efficiency", "Trend", "Growth",
+        "CashFlow", "Leverage", "Efficiency", "Growth",
+        "Trend", "Liquidity", "Macro", "Analyst",
     ],
     "all": [
         "Defense", "Alpha", "SMB", "Theme",
         "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
         "Dividend", "Sector",
-        "CashFlow", "Leverage", "Efficiency", "Trend", "Growth",
+        "CashFlow", "Leverage", "Efficiency", "Growth",
+        "Trend", "Liquidity", "Macro", "Analyst",
     ],
     "active": [
         "Defense", "Alpha", "SMB", "Theme",
         "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
         "Dividend", "Sector",
-        "CashFlow", "Leverage", "Efficiency", "Trend", "Growth",
+        "CashFlow", "Leverage", "Efficiency", "Growth",
+        "Trend", "Liquidity",
     ],
 }
 
@@ -674,11 +693,7 @@ def _check_market_data_gaps(factor_dirs: list[Path], cache_dir: str = "data_cach
     e_dt = pd.to_datetime(end_date) if end_date else pd.Timestamp("2030-12-31")
 
     # Build list of date partition paths for our window
-    all_dates_dirs: list[Path] = []
-    for yr in range(s_dt.year, e_dt.year + 1):
-        year_dir = base  # partitions are like date=YYYY-MM-DD/, so name doesn't contain year
-    # Actually, just iterate the base looking for partition dirs
-
+    # Iterate over dates in [s_dt, e_dt] range, check partition dirs
     # Better approach: directly iterate dates in [s_dt, e_dt] range
     # by checking which partition dirs exist
     current = s_dt
@@ -1700,12 +1715,74 @@ def load_daily_returns(
     raw = pd.concat(records, ignore_index=True)
     raw["date"] = pd.to_datetime(raw["date"])
 
-    # Build panel (date × symbol)
-    ret_panel = raw.pivot_table(
-        index="date", columns="symbol", values="change_pct", aggfunc="first",
-    )
-    ret_panel = ret_panel.apply(pd.to_numeric, errors="coerce")
-    ret_panel = ret_panel.sort_index()
+    # ── Fallback: compute returns from close prices when change_pct is too sparse ──
+    # 2026 data issue: pre_close column is 96%+ NaN, making change_pct unusable.
+    _non_null_change = int(raw["change_pct"].notna().sum())
+    _total_rows = int(len(raw))
+    if _non_null_change < _total_rows * 0.1 and _non_null_change < 500:
+        logger.warning(
+            "change_pct too sparse (%d/%d = %.1f%%), computing returns from close",
+            _non_null_change, _total_rows,
+            _non_null_change / max(_total_rows, 1) * 100,
+        )
+        # Re-read parquet files for close prices
+        close_records: list[pd.DataFrame] = []
+        for pdir in partition_dirs:
+            try:
+                dt_str = pdir.name.replace("date=", "")
+                dt = pd.to_datetime(dt_str)
+            except Exception:
+                continue
+            if dt < s_dt or dt > e_dt:
+                continue
+            parquets = list(pdir.glob("*.parquet"))
+            for fp in parquets:
+                try:
+                    df = pd.read_parquet(fp, columns=["symbol", "close"])
+                    df["date"] = dt
+                    df["symbol"] = df["symbol"].str.lower()
+                    close_records.append(df[["date", "symbol", "close"]])
+                    break
+                except Exception:
+                    continue
+        if close_records:
+            close_raw = pd.concat(close_records, ignore_index=True)
+            close_raw["date"] = pd.to_datetime(close_raw["date"])
+            close_panel = close_raw.pivot_table(
+                index="date", columns="symbol", values="close", aggfunc="first",
+            )
+            close_panel = close_panel.apply(pd.to_numeric, errors="coerce")
+            close_panel = close_panel.sort_index()
+            # Compute period-over-period returns from consecutive close prices
+            dates = close_panel.index.sort_values()
+            ret_rows = []
+            for i in range(1, len(dates)):
+                dt_curr = dates[i]
+                dt_prev = dates[i - 1]
+                prev_close = close_panel.loc[dt_prev]
+                curr_close = close_panel.loc[dt_curr]
+                ret_pct = (curr_close - prev_close) / prev_close * 100
+                ret_rows.append(ret_pct.to_frame(dt_curr).T)
+            if ret_rows:
+                ret_panel = pd.concat(ret_rows)
+                ret_panel.index.name = "date"
+                logger.info(
+                    "Computed returns from close: %d dates, %d symbols",
+                    len(ret_panel), len(ret_panel.columns),
+                )
+            else:
+                ret_panel = pd.DataFrame()
+                logger.warning("Fallback close-based returns produced no data")
+        else:
+            ret_panel = pd.DataFrame()
+            logger.warning("Fallback close-based returns: no close data found")
+    else:
+        # Normal path: use change_pct directly
+        ret_panel = raw.pivot_table(
+            index="date", columns="symbol", values="change_pct", aggfunc="first",
+        )
+        ret_panel = ret_panel.apply(pd.to_numeric, errors="coerce")
+        ret_panel = ret_panel.sort_index()
 
     # ── Data quality: filter corrupted dates ──
     # Some dates may have only 1 row or very few unique change_pct values

@@ -204,9 +204,8 @@ def compute_factor_long_short_return(
         std = float(np.nanstd(vals))
         if std == 0 or np.isnan(std):
             continue
-        # Also winsorize for fallback path
+        # Winsorize for fallback path
         z_vals = np.clip((vals - mean) / std, -_CLIP_STD, _CLIP_STD)
-        z_vals = np.clip(z_vals, -_CLIP_STD, _CLIP_STD)
 
         top_z = z_vals[sorted_idx[-n_top:]]
         bot_z = z_vals[sorted_idx[:n_bot]]

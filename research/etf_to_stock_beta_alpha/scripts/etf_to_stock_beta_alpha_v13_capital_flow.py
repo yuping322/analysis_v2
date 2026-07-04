@@ -654,7 +654,7 @@ alpha_components_cflow = {
 
 
 alpha_components_fqual = dict(alpha_components_v11)
-alpha_components_mixed = dict(alpha_components_v11)
+alpha_components_mixed = dict(alpha_components_v11, fqual=alpha_qual_r)
 
 alpha_components_all9 = {
     "momentum": alpha_mom_r, "vol": alpha_vol_r,
@@ -775,9 +775,10 @@ ALPHA_COMBOS_ALL9 = [
     (0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.0, 0.0, 0.0),  # Equal 6 (mom+vol+volm+pos+qual+mfi)
 ]
 ALPHA_LABELS_ALL9 = ["mom", "vol", "volm", "pos", "qual", "mfi", "cmf", "turn", "vpt"]
+ALPHA_FACTORS_ALL9 = ["momentum", "vol", "volume", "position", "quality", "mfi", "cmf", "turn", "vpt"]
 
 alpha_all9 = run_alpha_scan(
-    "9-factor scan", ALPHA_LABELS_ALL9, ALPHA_LABELS_ALL9,
+    "9-factor scan", ALPHA_LABELS_ALL9, ALPHA_FACTORS_ALL9,
     ALPHA_COMBOS_ALL9, alpha_components_all9, "alpha_scan_all9.csv", hs300_by_date)
 
 

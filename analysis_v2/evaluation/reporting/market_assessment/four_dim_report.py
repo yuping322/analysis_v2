@@ -93,8 +93,13 @@ def assess_market(
         if verbose:
             matched = info["matched_factors"]
             missing = info["missing_factors"]
-            logger.info("  %s: %d/%d factors matched",
-                        dim, info["matched"], info["wanted"])
+            wanted = info["wanted"]
+            n_matched = info["matched"]
+            if wanted == 0:
+                logger.info("  %s: N/A（%d factors defined）", dim, wanted)
+            else:
+                logger.info("  %s: %d/%d factors matched",
+                            dim, n_matched, wanted)
             if missing:
                 logger.info("    Missing: %s", missing[:6])
                 if len(missing) > 6:
@@ -104,6 +109,8 @@ def assess_market(
             "wanted": info["wanted"],
             "missing_factors": info["missing_factors"],
         }
+        if info["wanted"] == 0:
+            results["availability"][dim]["note"] = "no factors defined"
     if verbose:
         logger.info("  done in %.1fs", time.time() - t0)
 
@@ -299,11 +306,17 @@ def _build_markdown_report(
     ])
     for dim, info in results.get("availability", {}).items():
         missing = info.get("missing_factors", [])
+        wanted = info.get("wanted", 0)
+        matched = info.get("matched", 0)
+        if wanted == 0:
+            avail_str = "N/A（无因子定义）"
+        else:
+            avail_str = f"{matched}/{wanted}"
         missing_str = ", ".join(missing[:5])
         if len(missing) > 5:
             missing_str += f"... (共 {len(missing)} 个)"
         lines.append(
-            f"| {dim} | {info['matched']}/{info['wanted']} | {missing_str or '—'} |"
+            f"| {dim} | {avail_str} | {missing_str or '—'} |"
         )
 
     # 2b. 因子覆盖质量

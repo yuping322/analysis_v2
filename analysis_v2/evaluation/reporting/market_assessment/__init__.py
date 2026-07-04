@@ -102,6 +102,13 @@ PRESET_18D: list[str] = [
     "Dividend", "Growth", "Macro", "Sector", "Flow", "Analyst",
 ]
 PRESET_ALL: list[str] = list(PRESET_18D)
+# 活跃维度预设（排除无因子数据的占位维度）
+PRESET_ACTIVE: list[str] = list(PRESET_4D) + [
+    "VolumePrice", "VolatilityRisk", "Pattern", "Flow",
+    "Dividend", "Sector",
+    "CashFlow", "Leverage", "Efficiency", "Growth",
+    "Trend", "Liquidity",
+]
 
 
 # 预设名称映射（用于 report 模块）
@@ -111,6 +118,7 @@ PRESET_NAMES: dict[str, str] = {
     "15d": "十五维度全量（含财务面占位维度，部分因子数据为空）",
     "18d": "十八维度全量（所有注册维度，含空因子）",
     "all": "十八维度全量（同18d）",
+    "active": "活跃维度（跳过无因子的Macro/Analyst）",
 }
 
 # 预设名称 → 维度列表映射
@@ -120,6 +128,7 @@ DIMENSION_PRESETS: dict[str, list[str]] = {
     "15d": PRESET_15D,
     "18d": PRESET_18D,
     "all": PRESET_ALL,
+    "active": PRESET_ACTIVE,
 }
 
 
@@ -168,7 +177,7 @@ __all__ = [
     "DIMENSION_8", "DIMENSION_13", "DIMENSION_DEPRECATED",
     "DIMENSION_DEPRECATED_REASONS",
     "PRESET_4D", "PRESET_8D", "PRESET_15D",
-    "PRESET_18D", "PRESET_ALL",
+    "PRESET_18D", "PRESET_ALL", "PRESET_ACTIVE",
     "PRESET_NAMES", "DIMENSION_PRESETS",
     "get_preset_dimensions", "list_presets",
     "INPUT_DIR", "STABLE_EVALUATION_DIR",

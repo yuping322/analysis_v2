@@ -302,8 +302,8 @@ def assign_dimensions(factor_name: str, category: str | None) -> list[str]:
         if name.startswith(prefix):
             return [dim]
 
-    # 6. Fallback
-    return ["进攻Alpha(Alpha)"]
+    # 6. No match — return empty list (no false catch-all)
+    return []
 
 
 def _dedup(dims: list[str]) -> list[str]:

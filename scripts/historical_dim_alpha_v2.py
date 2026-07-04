@@ -252,13 +252,10 @@ def get_dimension_factors(
         avail = sorted(avail, key=lambda c: coverage[c], reverse=True)
         return avail
 
-    # Fallback: return all numeric columns (excluding metadata)
-    meta_cols = {"instrument", "symbol", "date", "trade_date",
-                  "close", "open", "high", "low", "volume", "amount",
-                  "is_suspended", "is_st", "risk_flag"}
-    numeric = [c for c in df.select_dtypes(include=[np.number]).columns
-               if c not in meta_cols]
-    return numeric[:20]
+    # No match found — skip this dimension instead of polluting with all columns
+    # Previously returned all numeric columns, which caused dimensions with zero
+    # mapped factors to use every available factor (creating false signals)
+    return []
 
 
 def compute_dim_zscore(

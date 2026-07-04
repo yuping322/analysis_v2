@@ -208,6 +208,7 @@ test_*.py         # 测试类（临时）
 
 | 函数 | 参数 | 返回 | 说明 |
 |------|------|------|------|
+| `do()`（统一入口） | `task, **kwargs` | `Any` | 自动路由：`do("assess_market")` / `do("factor_availability")` / `do("eval_ic")` |
 | `list_presets()` | — | `dict[str, list[str]]` | 可用预设（4d/8d/15d）及维度 |
 | `list_dimensions()` | — | `list[str]` | 所有注册维度名 |
 | `factor_availability()` | `start, end` | `dict[str, dict[str, bool]]` | 因子可用性检查（轻量列名扫描，每因子是否可用） |
@@ -216,6 +217,8 @@ test_*.py         # 测试类（临时）
 | `quick_eval()` | `factors, start, end, min_dates` | `DataFrame` | 快速因子 IC 评估（默认 min_dates=10，自适应放松） |
 | `evaluate_factors()` | `factor_panels, close_panel, min_dates` | `dict` | 全面因子评估（用时价，非收益率） |
 | `run_assessment()` | `preset, mode` | `dict` | 市场评估（等同 CLI `assess-run`） |
+| `compute_factors()` | `symbols, start, end, categories` | `dict[str, Any]` | 使用 factor_batch 管道计算因子 |
+
 
 ### 参考脚本
 

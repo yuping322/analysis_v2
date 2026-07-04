@@ -18,6 +18,11 @@ from typing import Dict, List, Tuple
 
 from analysis_v2.ml.platform.components.strategy.config import StrategyMeta
 
+from analysis_v2.ml.platform.components.strategy.production_strategies import (
+    PRODUCTION_STRATEGIES,
+)
+
+
 # ── Baseline Strategies (old quality-factor strategies) ────────────────────
 
 BASELINE_STRATEGIES: Dict[str, StrategyMeta] = {
@@ -263,6 +268,8 @@ ALL_STRATEGIES.update(BASELINE_STRATEGIES)
 ALL_STRATEGIES.update(NEW_FACTOR_STRATEGIES)
 ALL_STRATEGIES.update(SINGLE_FACTOR_STRATEGIES)
 ALL_STRATEGIES.update(COMBINED_STRATEGIES)
+ALL_STRATEGIES.update(PRODUCTION_STRATEGIES)
+
 
 
 # ── Helper Functions ──────────────────────────────────────────────────────
@@ -313,6 +320,7 @@ __all__ = [
     "BASELINE_STRATEGIES",
     "BT_PERIODS",
     "COMBINED_STRATEGIES",
+    "PRODUCTION_STRATEGIES",
     "NEW_FACTOR_STRATEGIES",
     "SINGLE_FACTOR_STRATEGIES",
     "get_factor_names",

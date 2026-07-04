@@ -333,18 +333,15 @@ class StorageDataSource(AbstractDataSource):
                         else:
                             seg = seg.rename(columns={_src: _tgt})
                         seg = seg.drop(columns=[_src], errors="ignore")
-                    if "date" not in seg.columns:
-                        seg["date"] = pd.to_datetime(dt)
+                # Always fill date from partition directory.
+                # The parquet schema includes 'date' as a nullable Hive partition column,
+                # so we must overwrite it with the actual date from the directory name.
+                seg["date"] = pd.to_datetime(dt)
                 if sym_col not in seg.columns:
                     continue
                 m = seg[sym_col].isin(valid_syms)
                 if not m.any():
                     continue
-                if "adjust" in seg.columns:
-                    adj_m = seg["adjust"].fillna("").str.lower() == adjust.lower()
-                    m = m & adj_m
-                    if not m.any():
-                        continue
                 segs.append(seg[m])
             return segs
 
@@ -356,6 +353,21 @@ class StorageDataSource(AbstractDataSource):
             if not frames:
                 return pd.DataFrame()
             df = pd.concat(frames, ignore_index=True)
+            # Dedup by adjust: prefer requested adjust, fall back to others.
+            # Mirrors _resolve_daily_adj in session_cache.py.
+            if "adjust" in df.columns:
+                pref = adjust.lower()
+                _known = {"none": 1, "hfq": 1, "qfq": 1}
+                df["_adj_pr"] = (
+                    df["adjust"].fillna("").str.lower().map(
+                        lambda a: 0 if a == pref else _known.get(a, 2)
+                    )
+                )
+                df = (
+                    df.sort_values("_adj_pr")
+                    .drop_duplicates(subset=[sym_col, "date"], keep="first")
+                    .drop(columns=["_adj_pr"], errors="ignore")
+                )
             df["date"] = pd.to_datetime(df["date"])
             df = df.sort_values("date")
             if count and len(df) > count:

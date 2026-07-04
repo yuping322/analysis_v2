@@ -1,30 +1,29 @@
-"""analysis_v2/api.py — Script-friendly unified API for agents and researchers.
+"""analysis_v2/api.py — Unified API for agents and researchers.
 
-This module wraps the framework's infrastructure for easy use from scripts.
+用法（按优先级）：
+    from analysis_v2.api import do      # 只需一个函数入口
+    from analysis_v2.api import *        # 或逐个导入
 
-Usage:
-    from analysis_v2.api import (
-        load_factors,          # Load cached factor panels
-        run_assessment,        # Run market assessment
-        quick_eval,            # Quick factor IC evaluation
-        factor_availability,   # Check factor availability
-        load_market_data,      # Load raw OHLCV panels
-        compute_factors,       # Compute factors from OHLCV
-        evaluate_factors,      # Full factor evaluation
-    )
+do() 是统一入口，Agent 只需记住一个函数名：
 
-Examples:
-    # Load pre-computed factor panels
-    panels = load_factors(start="2026-01-01", end="2026-07-01")
+    avail  = do("factor_availability", start="2026-06-01")
+    result = do("assess_market", preset="4d", start="2026-06-01")
+    ic     = do("eval_ic", factors=["pb_ratio"], start="2026-06-01")
+    presets = do("list_presets")
 
-    # Run market assessment
-    result = run_assessment(preset="4d", start="2026-01-01", end="2026-07-01")
+可用 task 名：factor_availability, assess_market, eval_ic,
+              evaluate_factors, load_factors, load_market_data,
+              compute_factors, list_presets, list_dimensions
 
-    # Quick factor IC evaluation
-    ic = quick_eval(factors=["pe_ratio", "pb_ratio"], start="2026-01-01")
+具体函数（do() 内部调用它们）：
 
-    # Check factor availability for a dimension
-    avail = factor_availability(dims=["Defense", "Alpha"])
+    load_factors(dims, start, end)              # 加载缓存因子面板
+    run_assessment(preset, start, end, mode)    # 市场评估
+    quick_eval(factors, start, end, min_dates)  # 快速 IC 评估
+    factor_availability(start, end, dims)       # 因子可用性检查
+    load_market_data(start, end)                # 加载原始行情
+    compute_factors(start, end)                 # 从行情算因子
+    evaluate_factors(factor_panels, close, ...)  # 全面因子评估
 """
 
 from __future__ import annotations
@@ -500,15 +499,16 @@ def list_presets() -> dict[str, list[str]]:
 
 
 def do(what: str, **kwargs: Any) -> Any:
-    """Unified execution entry — one function for common tasks.
+    """Unified execution entry — Agent 只需记住这一个函数名。
 
     Examples:
         do("factor_availability", start="2026-06-01")
         do("assess_market", preset="4d", start="2026-06-01")
         do("eval_ic", factors=["pe_ratio"], start="2026-06-01")
         do("list_presets")
+        do("load_market_data", start="2026-06-01", end="2026-07-03")
 
-    Agent-friendly: instead of remembering 8 function names, remember one.
+    Raises ValueError with all available task names if task unknown.
     """
     task_map = {
         "factor_availability": factor_availability,

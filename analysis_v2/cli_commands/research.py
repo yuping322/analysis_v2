@@ -1957,6 +1957,7 @@ def _cmd_report_tear_sheet(args: argparse.Namespace) -> int:
     ic_data = {}
     group_returns = []
     ic_series = pd.Series(dtype=float)
+    found_in_cache = False
 
     ev_dir = _PROJECT_ROOT / "data_cache" / "temp" / "evaluation" / "factor_pool_scan"
     ic_csv = ev_dir / "all_factors_ic.csv"
@@ -1975,7 +1976,15 @@ def _cmd_report_tear_sheet(args: argparse.Namespace) -> int:
                 ic_data["annualized_spread"] = float(r.annualized_spread)
                 ic_data["spread_t_stat"] = float(r.spread_t_stat)
                 ic_data["ic_std"] = float(r.ic_std) if "ic_std" in r.index else 0.0
+                found_in_cache = True
 
+
+    # If not found in cache, compute on the fly
+    if not found_in_cache:
+        print(f"[Tear Sheet] Factor '{args.factor}' not found in cache, computing on-the-fly...")
+        ic_series, group_returns, ic_data = _compute_factor_metrics_on_the_fly(
+            args.factor, args.start, args.end,
+        )
     try:
         sheet = FactorTearSheet(
             factor_name=args.factor,
@@ -4067,9 +4076,20 @@ def _cmd_html_report(args: argparse.Namespace) -> int:
         return 1
 
     print(f"  Found {len(found)} dates with factor '{factor_name}'")
-    factor_wide = pd.DataFrame(found).T
+    # Deduplicate symbols within each date (parquet may have mixed .SZ/.sz entries)
+    found_dedup = {k: v[~v.index.duplicated(keep='last')] for k, v in found.items()}
+    factor_wide = pd.DataFrame(found_dedup).T
     factor_wide.index = pd.to_datetime(factor_wide.index)
     factor_wide = factor_wide.sort_index()
+
+    # Normalize symbol case to lowercase for alignment with market data
+    # (cache factors may use uppercase .SZ while market data uses lowercase .sz)
+    factor_wide.columns = [str(c).lower() for c in factor_wide.columns]
+
+    # Deduplicate columns: different date-partitioned parquets may store the
+    # same symbol in different cases (e.g. "000537.SZ" vs "000537.sz"), which
+    # creates duplicate labels after the .lower() normalization above.
+    factor_wide = factor_wide.T.groupby(level=0).first().T
 
     # Filter date range
     if start_date:
@@ -4102,33 +4122,29 @@ def _cmd_html_report(args: argparse.Namespace) -> int:
 
     # Load price data from cache
     print("  Loading price data...")
-    date_range = pd.date_range(factor_wide.index[0], factor_wide.index[-1], freq="B")
     close_wide = None
     try:
-        from analysis_v2.data import get_combined_data
-
-        price_panel = get_combined_data(
-            symbols=list(factor_wide.columns),
-            fields=["close"],
-            start_date=date_range[0].strftime("%Y-%m-%d"),
-            end_date=date_range[-1].strftime("%Y-%m-%d"),
-        )
-        if price_panel is not None and "close" in price_panel.columns:
-            close_wide = price_panel["close"]
-            if close_wide is not None and close_wide.shape[0] > 0:
-                print(
-                    f"  Price panel: {close_wide.shape[0]} dates x {close_wide.shape[1]} symbols"
-                )
-                # Align
-                common_dates = factor_wide.index.intersection(close_wide.index)
-                common_syms = factor_wide.columns.intersection(close_wide.columns)
-                factor_wide = factor_wide.loc[common_dates, common_syms]
-                close_wide = close_wide.loc[common_dates, common_syms]
-                print(
-                    f"  Aligned: {len(common_dates)} dates, {len(common_syms)} symbols"
-                )
-            else:
-                close_wide = None
+        date_range = pd.date_range(factor_wide.index[0], factor_wide.index[-1], freq="B")
+        date_strs = [d.strftime("%Y-%m-%d") for d in date_range]
+        close_df = _load_close_from_market_data(date_strs)
+        # Normalize symbol case to lowercase to match factor_wide columns
+        # (market data .parquet may have mixed case: .sz vs .SZ)
+        if not close_df.empty:
+            close_df.columns = [str(c).lower() for c in close_df.columns]
+            close_df = close_df.T.groupby(level=0).first().T  # dedup after lowercase
+        if not close_df.empty:
+            common_syms = factor_wide.columns.intersection(close_df.columns)
+            close_wide = close_df[common_syms]
+            print(f"  Price panel: {close_wide.shape[0]} dates x {close_wide.shape[1]} symbols")
+            # Align
+            common_dates = factor_wide.index.intersection(close_wide.index)
+            common_syms = factor_wide.columns.intersection(close_wide.columns)
+            factor_wide = factor_wide.loc[common_dates, common_syms]
+            close_wide = close_wide.loc[common_dates, common_syms]
+            print(f"  Aligned: {len(common_dates)} dates, {len(common_syms)} symbols")
+        else:
+            print("  Price data not available for the date range")
+            close_wide = None
     except Exception as e:
         print(f"  Warning: price data unavailable ({e}), backtest will be disabled")
         with_backtest = False

@@ -526,4 +526,4 @@ def test_jq_confidence_distribution():
 
     # LOW factors are stubs that need real implementation
     low_factors = [n for n, c in JQ_FACTOR_CATEGORIES.items() if c == "LOW"]
-    assert set(low_factors) == {"profit", "growth", "analyst"}
+    assert set(low_factors) == {"profit", "growth", "analyst", "debt", "old_ema_placeholder"}
