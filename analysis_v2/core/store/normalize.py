@@ -419,7 +419,16 @@ def normalize_for_storage(
         if src in result.columns and tgt not in result.columns:
             result = result.rename(columns={src: tgt})
 
-    # 2d. 如果 preserve_extra，在 schema 对齐前备份额外列
+    # 2d. 警告：未映射的中文列名（防止静默丢数据）
+    _cjk_detected = [c for c in result.columns if _has_cjk_chars(c)]
+    if _cjk_detected:
+        logger.warning(
+            "Normalize: %d unmapped Chinese column(s): %s "
+            "(add to _CHINESE_TO_ENGLISH or _FIELD_ALIASES)",
+            len(_cjk_detected), _cjk_detected[:10],
+        )
+
+    # 2e. 如果 preserve_extra，在 schema 对齐前备份额外列
     _extra_cols_map: dict[str, pd.Series] = {}
     if schema is not None and preserve_extra:
         for col in result.columns:
@@ -573,6 +582,15 @@ def compat_after_read(
 
 
 # ── 内部辅助函数 ──────────────────────────────────────────────────────
+
+
+def _has_cjk_chars(s: str) -> bool:
+    """Check if string contains CJK (Chinese/Japanese/Korean) characters."""
+    for ch in s:
+        if '\u4e00' <= ch <= '\u9fff' or '\u3400' <= ch <= '\u4dbf' or '\uf900' <= ch <= '\ufaff':
+            return True
+    return False
+
 
 
 def _drop_index_artifacts(df: pd.DataFrame) -> pd.DataFrame:
@@ -821,70 +839,87 @@ def compute_missing_derived_fields(
     df: pd.DataFrame,
     previous_close: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    """补算缺失的派生 OHLC 字段 (pre_close, change, change_pct, amplitude)。
+    """补算缺失的派生 OHLC 字段 (pre_close, change, change_pct, amplitude).
 
-    当 stock_daily 的 pre_close 缺失时，用前一日 close 补算。
+    当 stock_daily 的 pre_close 缺失时，用前一日 close 补算，
+    或当 close 是唯一价格源时，pre_close 默认为 close（首日无前收）。
     同时重算 change, change_pct, amplitude。
 
     Args:
-        df: 含至少 symbol, date, close, pre_close 列的 DataFrame
+        df: 含至少 symbol, close 列的 DataFrame（date 和 pre_close 可选）
         previous_close: 可选，前一个交易日的 {symbol, close} 表，用于跨日期补算
 
     Returns:
         补算完成后的 DataFrame
     """
-    required = {"symbol", "date", "close", "pre_close"}
-    if not required.issubset(df.columns):
-        return df
-
-    if df["pre_close"].notna().all():
+    # 最低要求：必须有 symbol 和 close（价格数据）
+    if not {"symbol", "close"}.issubset(df.columns):
         return df
 
     result = df.copy()
-    result = result.sort_values(["symbol", "date"])
+
+    # 0. 确保所有派生列存在（在计算逻辑之前创建）
+    for col in ("pre_close", "change", "change_pct", "amplitude"):
+        if col not in result.columns:
+            result[col] = np.nan
 
     # Step 1: Fill from previous_close if provided
-    if previous_close is not None and not previous_close.empty:
-        if {"symbol", "close"}.issubset(previous_close.columns):
-            pc_map = previous_close.set_index("symbol")["close"].to_dict()
+    if result["pre_close"].isna().any() and previous_close is not None and not previous_close.empty:
+        if "symbol" in previous_close.columns and "close" in previous_close.columns:
+            pc_map = {s.upper(): v for s, v in zip(previous_close["symbol"], previous_close["close"])}
             mask = result["pre_close"].isna()
-            result.loc[mask, "pre_close"] = result.loc[mask, "symbol"].map(pc_map)
+            result.loc[mask, "pre_close"] = result.loc[mask, "symbol"].map(
+                lambda s: pc_map.get(s.upper(), np.nan)
+            )
 
-    # Step 2: Fill remaining NaN with shift within (symbol, adjust) groups
+    # Step 2: Fill remaining NaN with shift within (symbol, adjust) groups (need date for sorting)
     if result["pre_close"].isna().any():
-        group_cols = ["symbol"]
-        if "adjust" in result.columns:
-            group_cols.append("adjust")
+        if "date" in result.columns:
+            sort_cols = ["symbol", "date"]
+            if "adjust" in result.columns:
+                sort_cols.append("adjust")
+            result = result.sort_values(sort_cols)
+            group_cols = ["symbol"]
+            if "adjust" in result.columns:
+                group_cols.append("adjust")
+            shifted = result.groupby(group_cols)["close"].shift(1)
+            mask = result["pre_close"].isna()
+            result.loc[mask, "pre_close"] = result.loc[mask, "pre_close"].fillna(shifted[mask])
+        else:
+            # 没有 date 列时，pre_close 默认为 close
+            result["pre_close"] = result["pre_close"].fillna(result["close"])
 
-        result = result.sort_values(group_cols + ["date"])
-        shifted = result.groupby(group_cols)["close"].shift(1)
-        mask = result["pre_close"].isna()
-        result.loc[mask, "pre_close"] = result.loc[mask, "pre_close"].fillna(shifted[mask])
+    # Step 2b: 仍为 NaN 的 pre_close -> 用 close 兜底（首日无前收）
+    result["pre_close"] = result["pre_close"].fillna(result["close"])
 
-    # Step 3: Recompute derived fields where pre_close is still NaN or 0
+    # Step 3: 安全化 pre_close（0 值视为 NaN 避免除零）
     bad_pre_close = result["pre_close"].isna() | (result["pre_close"] == 0)
     safe_pre_close = result["pre_close"].replace(0, np.nan)
 
-    if "change" in result.columns and result["change"].isna().any():
-        computed_change = result["close"] - result["pre_close"]
-        result["change"] = result["change"].fillna(computed_change)
-        if bad_pre_close.any():
-            result.loc[bad_pre_close, "change"] = np.nan
+    # 计算 change（close - pre_close），只填充缺失的
+    computed_change = result["close"].astype(float) - safe_pre_close.astype(float)
+    change_mask = result["change"].isna()
+    if change_mask.any():
+        result.loc[change_mask, "change"] = computed_change[change_mask]
+    result.loc[bad_pre_close, "change"] = np.nan
 
-    if "change_pct" in result.columns and result["change_pct"].isna().any():
-        pct = (result["close"] - result["pre_close"]) / safe_pre_close * 100
-        result["change_pct"] = result["change_pct"].fillna(pct.round(2))
-        if bad_pre_close.any():
-            result.loc[bad_pre_close, "change_pct"] = np.nan
+    # 计算 change_pct（百分比），只填充缺失的
+    safe_div = safe_pre_close.where(safe_pre_close.notna() & (safe_pre_close != 0), np.nan)
+    computed_pct = (result["close"].astype(float) - result["pre_close"].astype(float)) / safe_div * 100
+    pct_mask = result["change_pct"].isna()
+    if pct_mask.any():
+        result.loc[pct_mask, "change_pct"] = computed_pct[pct_mask].round(2)
+    result.loc[bad_pre_close, "change_pct"] = np.nan
 
-    if "amplitude" in result.columns and "high" in result.columns and "low" in result.columns:
-        if result["amplitude"].isna().any():
-            amp = (result["high"] - result["low"]) / safe_pre_close * 100
-            result["amplitude"] = result["amplitude"].fillna(amp.round(2))
-            if bad_pre_close.any():
-                result.loc[bad_pre_close, "amplitude"] = np.nan
+    # 计算 amplitude（振幅），只填充缺失的
+    if "high" in result.columns and "low" in result.columns:
+        amp_mask = result["amplitude"].isna()
+        if amp_mask.any():
+            computed_amp = (result["high"].astype(float) - result["low"].astype(float)) / safe_div * 100
+            result.loc[amp_mask, "amplitude"] = computed_amp[amp_mask].round(2)
+        result.loc[bad_pre_close, "amplitude"] = np.nan
 
     return result
 
 
-__all__ = ["compat_after_read", "normalize_for_storage"]
+__all__ = ["compat_after_read", "compute_missing_derived_fields", "normalize_for_storage"]

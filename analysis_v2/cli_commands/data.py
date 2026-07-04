@@ -1300,7 +1300,37 @@ def _run_backfill_impl(**kwargs) -> int:
 
 
 def _cmd_backfill(args: argparse.Namespace) -> int:
-    """Backfill missing columns across factor parquet files."""
+    """Backfill missing columns across factor parquet files or data tables."""
+    # ── Data mode: backfill data tables ─────────────────────────
+    if getattr(args, "data", False):
+        table = getattr(args, "table", None) or "stock_daily"
+        years = getattr(args, "years", 8)
+        dry_run = getattr(args, "dry_run", False)
+
+        if dry_run:
+            print(f"[DRY RUN] Would backfill data table: {table} ({years} years)")
+            print("  Pass without --dry-run to execute")
+            return 0
+
+        try:
+            from scripts.backfill_runner import backfill_table
+        except ImportError:
+            # Fallback: scripts may not be importable from CLI path
+            import sys
+            from pathlib import Path as _P
+            _scripts_dir = _P(__file__).parent.parent.parent / "scripts"
+            sys.path.insert(0, str(_scripts_dir))
+            from backfill_runner import backfill_table
+
+        result = backfill_table(table=table, years=years)
+        if result.get("success"):
+            print(f"Backfill {table}: success ({result.get('elapsed', 0):.1f}s)")
+            return 0
+        else:
+            print(f"Backfill {table}: FAILED")
+            return 1
+
+    # ── Factor mode: backfill factor parquet columns ────────────
     if getattr(args, "background", False):
         from .pipeline import submit_callable
 
@@ -1335,11 +1365,13 @@ def _cmd_auto_update_internal(args: argparse.Namespace) -> int:
 
     fetcher = DataFetcher()
     daily_only = getattr(args, "daily_only", False)
+    repair_gaps = getattr(args, "repair_gaps", False)
     ok = fetcher.auto_update(
         symbols=None,
         force=False,
         max_workers=getattr(args, "workers", 4),
         daily_only=daily_only,
+        repair_gaps=repair_gaps,
     )
     return 0 if ok else 1
 
@@ -1363,12 +1395,111 @@ def _cmd_auto_update(args: argparse.Namespace) -> int:
                 "workers": getattr(args, "workers", 4),
                 "daily_only": getattr(args, "daily_only", False),
                 "dry_run": getattr(args, "dry_run", False),
+                "repair_gaps": getattr(args, "repair_gaps", False),
             },
             timeout=getattr(args, "timeout", 7200),
         )
         print(f"Task submitted: {task_id}")
         return 0
     return _cmd_auto_update_internal(args)
+
+
+
+def _cmd_freshness(args: argparse.Namespace) -> int:
+    """Check data freshness: report which tables are stale."""
+    from datetime import datetime
+    from pathlib import Path
+    from analysis_v2.core.schemas import TABLES
+
+    data_dirs = {
+        "daily": Path(os.path.join(PROJECT_ROOT, "data_cache", "market_data", "daily")),
+        "quarterly": Path(os.path.join(PROJECT_ROOT, "data_cache", "market_data", "quarterly")),
+    }
+
+    today = datetime.now()
+    max_lag_hours = getattr(args, "max_lag_hours", 48)
+
+    stale_tables = []
+    ok_tables = []
+    no_data_tables = []
+
+    for table_name, schema in sorted(TABLES.list_all().items()):
+        layer = getattr(schema, "storage_layer", None)
+        if layer is None or layer not in ("daily", "quarterly", "meta", "event", "snapshot"):
+            continue
+        base_dir = data_dirs.get(layer if layer in data_dirs else "daily")
+        if base_dir is None:
+            continue
+        table_dir = base_dir / table_name
+        if not table_dir.exists():
+            no_data_tables.append(table_name)
+            continue
+        partitions = sorted([d.name for d in table_dir.iterdir() if d.name.startswith("date=")])
+        if not partitions:
+            no_data_tables.append(table_name)
+            continue
+        latest_str = partitions[-1].replace("date=", "")
+        try:
+            latest_dt = datetime.strptime(latest_str, "%Y-%m-%d")
+        except ValueError:
+            continue
+        lag_hours = (today - latest_dt).total_seconds() / 3600
+        n_partitions = len(partitions)
+        oldest_str = partitions[0].replace("date=", "")
+        freq = getattr(schema, "frequency", "daily")
+
+        if lag_hours > max_lag_hours:
+            stale_tables.append({
+                "table": table_name, "latest": latest_str, "lag_hours": lag_hours,
+                "partitions": n_partitions, "oldest": oldest_str, "frequency": freq,
+            })
+        else:
+            ok_tables.append({
+                "table": table_name, "latest": latest_str,
+                "partitions": n_partitions, "oldest": oldest_str, "frequency": freq,
+            })
+
+    if getattr(args, "json", False):
+        import json
+        print(json.dumps({
+            "stale": stale_tables, "ok": ok_tables, "no_data": no_data_tables,
+            "total_tables": len(TABLES.list_all()),
+        }, indent=2, ensure_ascii=False))
+        return 1 if stale_tables else 0
+
+    from analysis_v2.core.cli_output import header
+    header(f"Data Freshness Report ({today.strftime("%Y-%m-%d %H:%M")})")
+    print(f"  Max allowed lag: {max_lag_hours:.0f}h ({max_lag_hours/24:.0f}d)")
+    print(f"  Registered tables: {len(TABLES.list_all())}")
+    print(f"  Tables with data:  {len(ok_tables) + len(stale_tables)}")
+    print(f"  No data dir:       {len(no_data_tables)}")
+    print()
+
+    if stale_tables:
+        header(f"STALE TABLES ({len(stale_tables)})")
+        for t in stale_tables:
+            lag_h = t["lag_hours"]
+            lag_str = f"{lag_h:.0f}h" if lag_h < 168 else f"{lag_h/24:.0f}d"
+            print(f"  ! {t["table"]:30s} latest={t["latest"]}  lag={lag_str:>6s}  parts={t["partitions"]:4d}  freq={t["frequency"]}")
+        print()
+
+    if no_data_tables:
+        header(f"NO DATA ({len(no_data_tables)})")
+        for t in sorted(no_data_tables):
+            print(f"    {t}")
+        print()
+
+    header("SUMMARY")
+    print(f"  OK:     {len(ok_tables)} tables")
+    print(f"  STALE:  {len(stale_tables)} tables")
+    print(f"  EMPTY:  {len(no_data_tables)} tables")
+    print()
+    if stale_tables:
+        print("  Recommendation: run  to fix stale tables")
+    else:
+        print("  All tables are fresh.")
+
+    return 1 if stale_tables else 0
 
 
 # ── pool (moved from cli_commands/pool.py) ──────────────────────────
@@ -1994,6 +2125,18 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="因子缓存目录",
     )
     pb.add_argument(
+        "--data", action="store_true",
+        help="回填数据表模式（默认只处理因子列）",
+    )
+    pb.add_argument(
+        "--table", type=str, default=None,
+        help="回填数据表时指定表名（默认 auto-update 自动检测缺失）",
+    )
+    pb.add_argument(
+        "--years", type=int, default=8,
+        help="回填数据表时的历史年数（默认 8）",
+    )
+    pb.add_argument(
         "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
     )
     pb.add_argument(
@@ -2022,6 +2165,11 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     pa.add_argument(
         "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
+    pa.add_argument(
+        "--repair-gaps",
+        action="store_true",
+        help="额外扫描并修复历史缺口（earliest→latest 间的缺失日）",
     )
     pa.set_defaults(handler=_cmd_auto_update)
 
@@ -2053,3 +2201,18 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="仅输出有问题的表",
     )
     pf.set_defaults(handler=_cmd_fix)
+    # ── freshness ──────────────────────────────────────────────────
+    pfresh = sub.add_parser("freshness", help="检查所有数据表的新鲜度")
+    pfresh.add_argument(
+        "--max-lag-hours",
+        type=float,
+        default=48,
+        help="最大允许落后小时数（默认48）",
+    )
+    pfresh.add_argument(
+        "--json",
+        action="store_true",
+        help="输出 JSON 格式",
+    )
+    pfresh.set_defaults(handler=_cmd_freshness)
+

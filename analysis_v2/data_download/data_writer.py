@@ -45,6 +45,7 @@ def write_aligned(
     table_name: str,
     data: pd.DataFrame,
     partition_value: str | None = None,
+    caller: str | None = None,
 ) -> int:
     """统一数据写入网关。
 
@@ -56,6 +57,7 @@ def write_aligned(
         data: 待写入的 DataFrame
         partition_value: 分区值（如 "2024-01-01"），仅日频分区表需要。
                         None 表示写入非分区表（meta 表）。
+        caller: 调用方标识（自动从调用栈检测，可显式传入脚本名）。
 
     Returns:
         写入的行数
@@ -73,6 +75,21 @@ def write_aligned(
     if data is None or data.empty:
         logger.debug("Empty data for table=%s, skipping", table_name)
         return 0
+
+    # Auto-detect caller if not provided
+    if caller is None:
+        import inspect
+        try:
+            frame = inspect.currentframe()
+            if frame is not None and frame.f_back is not None:
+                caller = frame.f_back.f_globals.get("__name__", "unknown")
+        except Exception:
+            caller = "unknown"
+
+    logger.info(
+        "write_aligned called by %s for table=%s, partition=%s, %d rows",
+        caller, table_name, partition_value, len(data) if data is not None else 0,
+    )
 
     manager = _get_manager()
 
@@ -311,6 +328,16 @@ def fix_partition_schema(
 
     if df.empty:
         return 0
+
+    # If the partition column (e.g. "date") is missing from the parquet schema,
+    # add it from the partition_value. This fixes schema drift where old data
+    # was written without the partition column in the file (relied on Hive dir).
+    partition_col = schema_def.partition_by or "date"
+    if partition_col not in df.columns:
+        try:
+            df[partition_col] = pd.Timestamp(partition_value)
+        except Exception:
+            df[partition_col] = partition_value
 
     if dry_run:
         return len(df)

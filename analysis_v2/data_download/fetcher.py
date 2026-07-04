@@ -188,6 +188,27 @@ class DataFetcher:
             if col not in data.columns:
                 data[col] = None
 
+        # Enforce target types to prevent schema drift (e.g. symbol as double→string)
+        target_types = schema_def.schema
+        for col in list(target_types):
+            if col not in data.columns:
+                continue
+            target = target_types[col]
+            actual = str(data[col].dtype)
+            try:
+                if target == "string" and actual in ("double", "int64", "float64"):
+                    data[col] = data[col].fillna("").apply(
+                        lambda x: str(int(float(x))) if isinstance(x, (int, float)) and pd.notna(x) else str(x) if pd.notna(x) else ""
+                    )
+                elif target == "float64" and actual in ("int64", "int32", "int8"):
+                    data[col] = data[col].astype(float)
+                elif target == "int64" and actual in ("float64", "float32"):
+                    data[col] = data[col].fillna(0).astype("int64")
+                elif target == "date" and actual == "datetime64[ns]":
+                    data[col] = pd.to_datetime(data[col], errors="coerce")
+            except Exception:
+                pass  # best-effort type enforcement
+
         for pv in data[partition_col].unique():
             if pd.isna(pv):
                 continue
@@ -583,6 +604,8 @@ class DataFetcher:
     def _fetch_index_daily(self, ctx: FetchContext) -> int:
         if self._should_skip("index_daily", ctx):
             return 0
+        if not ctx.symbols:
+            return 0
         total = 0
         count = self._date_range_to_count(ctx.start_date, ctx.end_date)
         for idx in INDICES:
@@ -606,6 +629,8 @@ class DataFetcher:
     @register_handler("index_components")
     def _fetch_index_components(self, ctx: FetchContext) -> int:
         if self._should_skip("index_components", ctx):
+            return 0
+        if not ctx.symbols:
             return 0
         total = 0
         for idx in INDICES:
@@ -938,15 +963,29 @@ class DataFetcher:
             )
 
         total = 0
+        _MAX_RETRIES = 2
         for sym in symbols:
-            try:
-                raw = fetch_fn(sym, start_date, end_date)
-                if raw is not None and not raw.empty:
-                    df = self._normalizer.normalize(table_name, raw, {context_key: sym})
-                    self._upsert_write(table_name, df)
-                    total += len(df)
-            except Exception as e:
-                logger.debug("  %s: %s failed: %s", table_name, sym, e)
+            for attempt in range(_MAX_RETRIES + 1):
+                try:
+                    raw = fetch_fn(sym, start_date, end_date)
+                    if raw is not None and not raw.empty:
+                        df = self._normalizer.normalize(table_name, raw, {context_key: sym})
+                        self._upsert_write(table_name, df)
+                        total += len(df)
+                    break
+                except Exception as e:
+                    if attempt < _MAX_RETRIES:
+                        delay = 1.0 + attempt
+                        logger.debug(
+                            "  %s: %s failed (attempt %d/%d), retrying in %.1fs: %s",
+                            table_name, sym, attempt + 1, _MAX_RETRIES + 1, delay, e,
+                        )
+                        time.sleep(delay)
+                    else:
+                        logger.debug(
+                            "  %s: %s failed after %d attempts: %s",
+                            table_name, sym, _MAX_RETRIES + 1, e,
+                        )
         if total:
             logger.info(
                 "  %s: stored %d rows (%d symbols)",
@@ -2657,11 +2696,13 @@ class DataFetcher:
         force: bool = False,
         max_workers: int = FETCH_MAX_WORKERS,
         daily_only: bool = False,
+        repair_gaps: bool = False,
     ) -> bool:
         """自动增量更新：探测缺失数据，只下载新增部分。
 
         策略：
         - 日频分区表 → 对比交易日历，补缺失日期
+        - repair_gaps=True → 额外扫描历史缺口（earliest→latest 中间的缺失日）
         - 非分区表 (meta/quarterly) → 检查 TTL，过期则重拉
         - 事件分区表 → 检查最新分区 TTL，过期则补新增
         - daily_only=True → 跳过 Pass 2/3（event/meta 表），只补日频表
@@ -2723,7 +2764,27 @@ class DataFetcher:
             schema = get_table_schema(table)
             latest = self._manager.latest_partition_value(table)
             if latest is None:
-                logger.info("  %s: no data yet, skipping (use --backfill)", table)
+                logger.info(
+                    "  %s: no data yet — auto-initializing with last 3 years "
+                    "of data (override with --start-date or --backfill)",
+                    table,
+                )
+                initial_start = (datetime.now() - timedelta(days=1095)).strftime(
+                    "%Y-%m-%d"
+                )
+                table_symbols = symbols
+                if table == "commodity_futures_daily":
+                    from ..core.config import COMMODITY_FUTURES_AKS_CODES
+
+                    table_symbols = COMMODITY_FUTURES_AKS_CODES
+                self.fetch(
+                    symbols=table_symbols,
+                    start_date=initial_start,
+                    end_date=yesterday,
+                    tables=[table],
+                    force=True,
+                    max_workers=min(max_workers, 4),
+                )
                 continue
 
             if trading_days is None:
@@ -2802,6 +2863,18 @@ class DataFetcher:
                             force=False,
                             max_workers=min(max_workers, 4),
                         )
+
+        # ─── Pass 1.8: 日频分区表 → schema drift 检测 + 修复 ────
+        from ..data_download.data_writer import fix_all_schema_drift
+
+        drift_results = fix_all_schema_drift(tables=daily_partitioned, dry_run=False)
+        total_drift = sum(drift_results.values())
+        if total_drift > 0:
+            logger.info(
+                "  Schema drift: fixed %d partitions across %d tables",
+                total_drift,
+                len(drift_results),
+            )
 
         # ─── Pass 2: 非分区表 → 检查 TTL ──────────────────
         if daily_only:
@@ -2916,6 +2989,41 @@ class DataFetcher:
                     age_hours,
                     schema.ttl_hours,
                 )
+
+        # ─── Pass 1.9: 历史缺口检测 + 修复 ──────────────────
+        if repair_gaps:
+            for table in daily_partitioned:
+                schema = get_table_schema(table)
+                parts = self._manager._partition.list_all_partitions(
+                    table, schema.storage_layer, schema.partition_by
+                )
+                earliest = parts[0] if parts else None
+                latest = parts[-1] if parts else None
+                if earliest is None or latest is None or trading_days is None:
+                    continue
+                all_expected = sorted(
+                    d for d in trading_days if earliest <= d <= yesterday
+                )
+                existing = set(parts)
+                missing = sorted(set(all_expected) - existing)
+                if not missing:
+                    continue
+                logger.info(
+                    "  %s: %d historical gaps (earliest=%s, latest=%s), repairing...",
+                    table, len(missing), earliest, latest,
+                )
+                # Repair in small batches to avoid API rate limits
+                batch_size = 5
+                for i in range(0, len(missing), batch_size):
+                    batch = missing[i:i + batch_size]
+                    self.fetch(
+                        symbols=symbols,
+                        start_date=batch[0],
+                        end_date=batch[-1],
+                        tables=[table],
+                        force=True,
+                        max_workers=min(max_workers, 4),
+                    )
 
         logger.info("=== Auto update done ===")
         return overall_ok

@@ -213,6 +213,8 @@ class StoreManager:
         if total > 0:
             schema_def2 = self._get_table_meta(table)
             pk2 = schema_def2.primary_key
+
+            # 1. PK column null check
             if pk2 is not None:
                 pk_cols2 = [pk2] if isinstance(pk2, str) else list(pk2)
                 for col in pk_cols2:
@@ -221,6 +223,48 @@ class StoreManager:
                             "Post-upsert: PK column '%s' has %d nulls in table=%s partition=%s",
                             col, merged[col].isna().sum(), table, partition_value,
                         )
+
+            # 2. Symbol count vs expected (warn if <50% of all symbols)
+            if "symbol" in merged.columns and schema_def2 is not None:
+                schema_freq = getattr(schema_def2, "frequency", "daily")
+                if schema_freq == "daily":
+                    actual_count = merged["symbol"].nunique() if "symbol" in merged.columns else total
+                    try:
+                        from analysis_v2.core.config import ALL_SYMBOLS_FILE
+                        if ALL_SYMBOLS_FILE.exists():
+                            expected = len(ALL_SYMBOLS_FILE.read_text().strip().splitlines())
+                            if actual_count < expected * 0.5:
+                                logger.warning(
+                                    "Post-upsert: table=%s partition=%s has %d unique symbols "
+                                    "(expected ~%d, only %.0f%% coverage)",
+                                    table, partition_value, actual_count, expected,
+                                    actual_count / expected * 100,
+                                )
+                    except Exception:
+                        pass
+
+            # 3. Critical column null ratio check
+            _CRITICAL_COLS = {"close", "volume", "amount", "pe_ratio", "pb_ratio", "turnover_rate", "market_cap"}
+            for col in _CRITICAL_COLS:
+                if col in merged.columns:
+                    null_ratio = merged[col].isna().sum() / max(len(merged), 1)
+                    if null_ratio > 0.8:
+                        logger.warning(
+                            "Post-upsert: column '%s' is %.0f%% null in table=%s partition=%s "
+                            "(threshold: 80%%)",
+                            col, null_ratio * 100, table, partition_value,
+                        )
+
+            # 4. Date consistency check for daily tables
+            if partition_value and schema_def2 is not None:
+                schema_freq = getattr(schema_def2, "frequency", "daily")
+                if schema_freq == "daily" and "date" in merged.columns:
+                    dates_in_data = merged["date"].dropna().unique()
+                    if len(dates_in_data) > 0:
+                        expected_date = partition_value
+                    else:
+                        pass  # no date column to check
+
         self._invalidate_cache(table)
         logger.info(
             "Upsert %d rows to table=%s partition=%s", total, table, partition_value

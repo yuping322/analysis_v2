@@ -506,7 +506,7 @@ class SessionDataSource:
                     logger.error(
                         "Session preload stock_daily failed after retries: %s", e
                     )
-                    return pd.DataFrame()
+                    df = pd.DataFrame()
                 try:
                     tr_df = self._engine.batch_load(
                         table="daily/stock_daily",
@@ -545,9 +545,16 @@ class SessionDataSource:
                     if symbols:
                         match_symbols = self._expand_symbols_for_filter(symbols)
                         where["symbol"] = sorted(match_symbols, key=str.lower)
-                    df = self._engine.query_by_paths(
-                        all_files, columns=DAILY_COLS, where=where
-                    )
+                    try:
+                        df = self._engine.query_by_paths(
+                            all_files, columns=DAILY_COLS, where=where
+                        )
+                    except Exception as qe:
+                        logger.warning(
+                            "DuckDB full scan failed, trying pandas fallback: %s", qe
+                        )
+                    if df.empty:
+                        df = self._pandas_read_daily(all_files, symbols, DAILY_COLS, lookback_start, end_date)
                     df = _coalesce_vol(df)
                     if not df.empty and "date" not in df.columns:
                         df = df.reset_index()
@@ -563,6 +570,61 @@ class SessionDataSource:
                 self._daily_partition_scan_failed = True
 
         return df
+
+    @staticmethod
+    def _pandas_read_daily(
+        all_files: list[Path],
+        symbols: list[str] | None,
+        columns: list[str],
+        lookback_start: str,
+        end_date: str,
+    ) -> pd.DataFrame:
+        """Fallback: read stock_daily parquet files one at a time with pandas.
+
+        DuckDB's read_parquet() with union_by_name=True fails when parquet files
+        from different years have incompatible column types (e.g. large_string vs
+        string/date32[day]). Pandas handles each file's type inference independently
+        and concatenates safely.
+        """
+        date_start = pd.Timestamp(lookback_start) if lookback_start else None
+        date_end = pd.Timestamp(end_date) if end_date else None
+        sym_set = {s.lower() for s in symbols} if symbols else None
+        col_set = set(columns) if columns else None
+
+        partials: list[pd.DataFrame] = []
+        for f in all_files:
+            try:
+                parent_name = f.parent.name
+                if parent_name.startswith("date="):
+                    file_date_str = parent_name.split("=", 1)[1]
+                    file_date = pd.Timestamp(file_date_str)
+                    if date_start and file_date < date_start:
+                        continue
+                    if date_end and file_date > date_end:
+                        continue
+                else:
+                    file_date = None
+
+                df = pd.read_parquet(f)
+
+                if sym_set and "symbol" in df.columns:
+                    df = df[df["symbol"].str.lower().isin(sym_set)]
+
+                if df.empty:
+                    continue
+
+                if "date" not in df.columns and file_date is not None:
+                    df["date"] = file_date
+
+                partials.append(df[list(col_set & set(df.columns))])
+            except Exception:
+                continue
+
+        if not partials:
+            return pd.DataFrame()
+
+        result = pd.concat(partials, ignore_index=True)
+        return result
 
     def _preload_valuation(self, symbols, lookback_start, end_date):
         """Preload stock_valuation from DuckDB, loading only requested symbols."""

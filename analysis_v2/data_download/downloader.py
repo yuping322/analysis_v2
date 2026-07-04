@@ -191,6 +191,17 @@ class DataDownloader:
             )
 
             stage_result = {"ok": [], "fail": []}
+            # Skip stages where filtered symbols result in empty list
+            # (e.g. user asks for stocks but stage is indices-only)
+            if kwargs["symbols"] is not None and not kwargs["symbols"]:
+                logger.info(
+                    "  [SKIP] Stage %d/%d: no matching symbols (user filter)",
+                    i + 1, len(plan.stages)
+                )
+                stage_result["ok"].extend(kwargs["tables"])
+                results[i] = stage_result
+                continue
+
             for table in kwargs["tables"]:
                 try:
                     self._fetcher.fetch(
