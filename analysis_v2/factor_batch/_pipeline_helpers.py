@@ -78,7 +78,7 @@ def filter_valid_symbols(symbols: list[str], data_dir: str) -> list[str]:
         return symbols
     con = get_shared_connection()
     try:
-        found = query_distinct_symbols(con, data_dir + "/**/data.parquet", symbols)
+        found = query_distinct_symbols(con, data_dir + "/daily/stock_daily/**/data.parquet", symbols)
         valid = {str(s) for s in found}
         return [s for s in symbols if s in valid]
     except Exception:

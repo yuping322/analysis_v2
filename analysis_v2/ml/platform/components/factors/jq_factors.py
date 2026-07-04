@@ -1095,6 +1095,7 @@ ALL_JQ_FACTORS: dict[str, callable] = {
     "value_pb": factor_value_pb,
     "residual_vol": factor_residual_vol,
     "residual": factor_residual,
+    "resvol": factor_residual_vol,
     # Reversal
     "rev_5d": factor_rev_5d,
     "rev_20d": factor_rev_20d,
@@ -1113,6 +1114,7 @@ ALL_JQ_FACTORS: dict[str, callable] = {
     # Quality/stable
     "quality": factor_quality,
     "cv_stable": factor_cv_stable,
+    "volmom": factor_cv_stable,
     "pv_corr": factor_pv_corr,
     "vroc": factor_vroc,
     # Trend
@@ -1124,6 +1126,7 @@ ALL_JQ_FACTORS: dict[str, callable] = {
     "vol_breakout": factor_vol_breakout,
     # Advanced price-volume
     "vwap_amount": factor_vwap_amount,
+    "vwap": factor_vwap_amount,
     "pv_bivar": factor_pv_bivar,
     "corr_log": factor_corr_log,
     "mom_log": factor_mom_log,
@@ -1195,6 +1198,7 @@ FACTOR_PANEL_DEPS: dict[str, list[str]] = {
     "value_pb": ["pb"],
     "residual_vol": ["close"],
     "residual": ["close"],
+    "resvol": ["close"],
     "rev_5d": ["close"],
     "rev_20d": ["close"],
     "rev_1d": ["close"],
@@ -1209,6 +1213,7 @@ FACTOR_PANEL_DEPS: dict[str, list[str]] = {
     "low_amount": ["amount"],
     "quality": ["close", "pb"],
     "cv_stable": ["close"],
+    "volmom": ["close"],
     "pv_corr": ["close", "volume"],
     "vroc": ["volume"],
     "ema": ["close"],
@@ -1218,6 +1223,7 @@ FACTOR_PANEL_DEPS: dict[str, list[str]] = {
     "vol_break": ["volume"],
     "vol_breakout": ["volume"],
     "vwap_amount": ["close", "amount"],
+    "vwap": ["close", "amount"],
     "pv_bivar": ["close", "volume"],
     "corr_log": ["close", "volume"],
     "mom_log": ["close", "volume"],
@@ -1329,6 +1335,7 @@ JQ_FACTOR_CATEGORIES: dict[str, str] = {
     "cov_vr_rev": "MEDIUM",
     "cross_flow": "MEDIUM",
     "cv_stable": "HIGH",
+    "volmom": "HIGH",
     "davol": "HIGH",
     "debt": "LOW",
     "dividend": "MEDIUM",
@@ -1381,6 +1388,7 @@ JQ_FACTOR_CATEGORIES: dict[str, str] = {
     "quality": "HIGH",
     "residual": "HIGH",
     "residual_vol": "HIGH",
+    "resvol": "HIGH",
     "rev_1d": "HIGH",
     "rev_20d": "HIGH",
     "rev_5d": "HIGH",
@@ -1402,6 +1410,7 @@ JQ_FACTOR_CATEGORIES: dict[str, str] = {
     "vol_decay": "HIGH",
     "vroc": "HIGH",
     "vwap_amount": "HIGH",
+    "vwap": "HIGH",
 }
 
 def compute_jq_composite(

@@ -213,3 +213,6 @@ backtest_results/
 .playwright-mcp/
 # analysis_v2/output/ — research artifacts (moved to data_cache/temp/reports/)
 analysis_v2/output/
+stockdb/
+# experiments/ — 纯实验代码，不随包分发
+experiments/

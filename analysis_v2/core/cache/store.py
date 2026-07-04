@@ -75,6 +75,34 @@ class FactorStore:
                 f"Invalid date format: {date!r}, expected YYYY-MM-DD"
             )
 
+    def _check_post_upsert_quality(
+        self, data: pd.DataFrame, date: str, category: str
+    ) -> None:
+        """写入后轻量质量检查——仅 log warning，不阻塞写入。"""
+        # 1. symbol 覆盖度
+        n_symbols = data["symbol"].nunique() if "symbol" in data.columns else 0
+        if n_symbols < 10:
+            logger.warning(
+                "[%s/%s] Coverage: only %d symbols (suspiciously low)",
+                date, category, n_symbols,
+            )
+        # 2. 关键列 null 比率
+        for col in ("close", "volume", "amount", "turnover_rate"):
+            if col in data.columns:
+                null_ratio = data[col].isna().mean()
+                if null_ratio > 0.5:
+                    logger.warning(
+                        "[%s/%s] %s null ratio = %.0f%%",
+                        date, category, col, null_ratio * 100,
+                    )
+        # 3. 全 NaN 列
+        all_nan = [c for c in data.columns if data[c].isna().all()]
+        if all_nan:
+            logger.warning(
+                "[%s/%s] %d all-NaN columns: %s",
+                date, category, len(all_nan), all_nan[:5],
+            )
+
     def _date_dir(self, date: str) -> Path:
         """获取日期对应的目录（按年份分层：base_dir/YYYY/YYYY-MM-DD）"""
         self._validate_date(date)
@@ -424,6 +452,10 @@ class FactorStore:
         data.to_parquet(tmp, index=False, compression="snappy")
         os.replace(tmp, target)
 
+
+        # Post-upsert quality gate
+        self._check_post_upsert_quality(data, date, category)
+
         if meta is None:
             meta = {}
         meta["date"] = date
@@ -491,35 +523,37 @@ class FactorStore:
             data.to_parquet(tmp, index=False, compression="snappy")
             os.replace(tmp, target)
 
-            if meta is None:
-                meta = {}
+    
+
+        if meta is None:
+            meta = {}
             meta["date"] = date
             meta["computed_at"] = datetime.now().isoformat()
-            meta["row_count"] = len(data)
-            factor_columns = [
-                c
-                for c in data.columns
-                if c not in ("date", "symbol") and not c.startswith("raw_")
-            ]
-            meta["factor_count"] = len(factor_columns)
-            meta["raw_data_columns"] = len(
-                [c for c in data.columns if c.startswith("raw_")]
-            )
-            meta["columns"] = list(data.columns)
-            meta["version"] = "2.0.0"
+        meta["row_count"] = len(data)
+        factor_columns = [
+            c
+            for c in data.columns
+            if c not in ("date", "symbol") and not c.startswith("raw_")
+        ]
+        meta["factor_count"] = len(factor_columns)
+        meta["raw_data_columns"] = len(
+            [c for c in data.columns if c.startswith("raw_")]
+        )
+        meta["columns"] = list(data.columns)
+        meta["version"] = "2.0.0"
 
-            # 添加简化的列哈希（用于检测变化）
-            if factor_columns:
-                import hashlib
+        # 添加简化的列哈希（用于检测变化）
+        if factor_columns:
+            import hashlib
 
-                col_str = "|".join(sorted(factor_columns))
-                meta["columns_hash"] = hashlib.md5(col_str.encode()).hexdigest()[:16]
+            col_str = "|".join(sorted(factor_columns))
+            meta["columns_hash"] = hashlib.md5(col_str.encode()).hexdigest()[:16]
 
-            meta_path = date_dir / "_meta.json"
-            meta_tmp = date_dir / f"_meta.{uuid.uuid4().hex}.json.tmp"
-            with open(meta_tmp, "w") as f:
-                json.dump(meta, f, indent=2, default=str)
-            os.replace(meta_tmp, meta_path)
+        meta_path = date_dir / "_meta.json"
+        meta_tmp = date_dir / f"_meta.{uuid.uuid4().hex}.json.tmp"
+        with open(meta_tmp, "w") as f:
+            json.dump(meta, f, indent=2, default=str)
+        os.replace(meta_tmp, meta_path)
 
         logger.info(
             "Wrote factors: %s (%d rows, %d factors)",
@@ -804,6 +838,7 @@ class FactorStore:
         if not self.exists(date, category):
             return False
         meta = self.read_meta(date)
+
         if meta is None:
             logger.warning(
                 "is_ready(%s/%s): parquet exists but no _meta.json, marking not ready",

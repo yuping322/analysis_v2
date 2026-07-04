@@ -145,7 +145,7 @@ def synthetic_panels() -> dict[str, pd.DataFrame]:
 def test_jq_factors_registered():
     """All JQ factors are registered in JQ_FACTOR_REGISTRY."""
     n = len(JQ_FACTOR_REGISTRY)
-    assert n == 83, f"Expected 83 JQ factors, got {n}"
+    assert n == 86, f"Expected 86 JQ factors (83 unique + 3 aliases), got {n}"
     assert all(callable(v) for v in JQ_FACTOR_REGISTRY.values())
     assert len(JQ_FACTOR_CATEGORIES) == n
 
@@ -521,7 +521,7 @@ def test_jq_confidence_distribution():
     medium_count = categories.count("MEDIUM")
     low_count = categories.count("LOW")
 
-    assert high_count == 37, f"Expected 37 HIGH factors, got {high_count}"
+    assert high_count == 40, f"Expected 40 HIGH factors (37 unique + 3 aliases), got {high_count}"
     assert medium_count == 41, f"Expected 41 MEDIUM factors, got {medium_count}"
     assert low_count == 5, f"Expected 5 LOW factors, got {low_count}"
 

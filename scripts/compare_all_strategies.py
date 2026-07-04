@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Comprehensive Multi-Strategy Comparison Runner.
+"""Comprehensive comparison of ALL platform strategies (98 total).
 
-Produces a full comparison table of ALL strategies (platform 21 + JQ 71)
-across multiple periods and rebalance frequencies.
+This script computes all 86+ JQ factors + 8 strategy B factors, then runs
+backtests for every registered strategy across multiple periods and rebalance
+frequencies. Outputs a full comparison table as Markdown report + JSON + Parquet.
 
-Usage::
-    uv run python scripts/compare_all_strategies.py
-    uv run python scripts/compare_all_strategies.py --fast           # Use cached factors only
-    uv run python scripts/compare_all_strategies.py --live           # Fresh compute from market data
-    uv run python scripts/compare_all_strategies.py --periods 2024   # Single period
-    uv run python scripts/compare_all_strategies.py --output report.md
+Usage:
+    # Synthetic data (fast, ~30 seconds):
+    uv run python3 scripts/compare_all_strategies.py
 
-Environment::
-    DATA_CACHE_DIR  Override data_cache path (default: ./data_cache)
-    START_DATE      Start date (default: 2023-10-01)
-    END_DATE        End date (default: 2026-07-03)
+    # Real market data (requires data_cache/market_data/):
+    uv run python3 scripts/compare_all_strategies.py --real-data
+    uv run python3 scripts/compare_all_strategies.py --real-data --start 2024-01-01 --end 2024-12-31
+
+    # Custom rebalances / top-k:
+    uv run python3 scripts/compare_all_strategies.py --top-k 25 --rebalances 10d 20d
 """
 
 from __future__ import annotations
@@ -22,538 +22,465 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import os
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 import pandas as pd
 
-# Ensure project root is on sys.path
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJECT_ROOT))
-
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+    ALL_STRATEGIES,
+    BT_PERIODS,
 )
-logger = logging.getLogger("compare_all")
+from analysis_v2.ml.platform.components.strategy.comparison import (
+    compare_all,
+    results_to_dataframe,
+)
+from analysis_v2.ml.platform.components.factors.jq_factors import (
+    JQ_FACTOR_CATEGORIES,
+    compute_jq_factor_panels,
+)
+from analysis_v2.ml.platform.data.data_adapter import (
+    compute_all_factors_b,
+    load_raw_market_data,
+)
 
-# ── Default Periods ────────────────────────────────────────────────────
+logger = logging.getLogger("compare_all_strategies")
 
-DEFAULT_PERIODS: list[tuple[str, str, str]] = [
-    ("2024全年", "2024-01-01", "2024-12-31"),
-    ("2025H1", "2025-01-01", "2025-06-30"),
-    ("2025H2", "2025-07-01", "2025-12-31"),
-    ("2026H1", "2026-01-01", "2026-06-30"),
-]
 
-DEFAULT_TOP_K = 30
-DEFAULT_REBALANCES = ["5d", "10d", "20d"]
-# Period label aliases (user-friendly → dict key)
-PERIOD_LABELS: dict[str, str] = {
-    "2024": "2024全年",
-    "2025H1": "2025H1",
-    "2025H2": "2025H2",
-    "2026H1": "2026H1",
+# ═════════════════════════════════════════════════════════════════════════
+# Synthetic Data Generator
+# ═════════════════════════════════════════════════════════════════════════
+
+
+def make_synthetic_panels(
+    n_dates: int = 120,
+    n_stocks: int = 200,
+    seed: int = 42,
+) -> dict[str, pd.DataFrame]:
+    """Build synthetic market panels for factor computation.
+
+    Matches tests/test_strategy_migration/test_integration.py fixture.
+    """
+    rng = np.random.RandomState(seed)
+    dates = pd.date_range("2024-01-01", periods=n_dates, freq="B")
+    symbols = [f"S{i:04d}" for i in range(n_stocks)]
+
+    log_ret = rng.randn(n_dates, n_stocks) * 0.015
+    close = pd.DataFrame(
+        100.0 * np.exp(np.cumsum(log_ret, axis=0)),
+        index=dates, columns=symbols,
+    )
+    high = close * (1.0 + rng.uniform(0.005, 0.03, (n_dates, n_stocks)))
+    low = close * (1.0 - rng.uniform(0.005, 0.03, (n_dates, n_stocks)))
+    volume = pd.DataFrame(
+        rng.lognormal(14, 1.0, (n_dates, n_stocks)),
+        index=dates, columns=symbols,
+    ).astype(float)
+    amount = volume * close / 10.0
+    pb = pd.DataFrame(
+        rng.uniform(0.5, 5.0, (n_dates, n_stocks)),
+        index=dates, columns=symbols,
+    )
+    circ_mv = pd.DataFrame(
+        rng.uniform(1e8, 1e11, (n_dates, n_stocks)),
+        index=dates, columns=symbols,
+    )
+    turnover_rate_f = pd.DataFrame(
+        rng.uniform(0.0, 0.3, (n_dates, n_stocks)),
+        index=dates, columns=symbols,
+    )
+    large_net_inflow = pd.DataFrame(
+        rng.randn(n_dates, n_stocks) * 1e7,
+        index=dates, columns=symbols,
+    )
+    close_index = pd.Series(
+        5000.0 * np.exp(np.cumsum(rng.randn(n_dates) * 0.005)),
+        index=dates, name="index",
+    )
+    n_industries = 10
+    industry_df = pd.DataFrame({
+        "symbol": [s.lower() for s in symbols],
+        "industry_code": [f"ind_{i}" for i in rng.randint(0, n_industries, size=n_stocks)],
+    })
+    pe = pd.DataFrame(
+        rng.uniform(5.0, 50.0, (n_dates, n_stocks)),
+        index=dates, columns=symbols,
+    )
+
+    return {
+        "close": close, "high": high, "low": low,
+        "volume": volume, "amount": amount,
+        "pb": pb, "circ_mv": circ_mv, "turnover_rate_f": turnover_rate_f,
+        "large_net_inflow": large_net_inflow,
+        "close_index": close_index, "industry_df": industry_df,
+        "pe": pe, "pe_ratio": pe * 0.95,
+        "dv_ttm": pd.DataFrame(
+            rng.uniform(0.0, 0.05, (n_dates, n_stocks)),
+            index=dates, columns=symbols,
+        ),
+        "market_cap": pd.DataFrame(
+            rng.uniform(1e10, 1e12, (n_dates, n_stocks)),
+            index=dates, columns=symbols,
+        ),
+    }
+
+
+# ═════════════════════════════════════════════════════════════════════════
+# JQ Platform Reference Data
+# ═════════════════════════════════════════════════════════════════════════
+
+JQ_REFERENCE_RESULTS: dict[str, dict] = {
+    "north_smart_money_hs300": {"total_return": 0.2460, "period": "2.5月", "rating": "★★★★★"},
+    "quantgpt_v3_real_csi1000": {"total_return": 0.2438, "period": "1年", "rating": "★★★★★"},
+    "quantgpt_v3_real_hs300": {"total_return": 0.1085, "period": "1年", "rating": "★★★★"},
+    "money_flow_dominant_csi1000": {"total_return": 0.1707, "period": "2.5月", "rating": "★★★★"},
+    "final_alpha_v7_csi1000": {"total_return": 0.2127, "period": "2.5月", "rating": "★★★★"},
+    "high_sharpe_csi500": {"total_return": 0.1531, "period": "2.5月", "rating": "⚠️ 候选"},
+    "high_return_csi1000": {"total_return": 0.0777, "period": "2.5月", "rating": "⚠️ 候选"},
+    "month_end_effect": {"total_return": 0.1840, "period": "2.5月", "rating": "⚠️ 候选"},
 }
 
-# Output directory for reports
-OUTPUT_DIR = PROJECT_ROOT / "data_cache" / "temp" / "reports"
 
-# Cache directories for strategy factors
-STRATEGY_A_CACHE = PROJECT_ROOT / "scripts/strategy_a" / "factors_cache"
-STRATEGY_B_CACHE = PROJECT_ROOT / "scripts/strategy_b" / "factors_cache"
+# ═════════════════════════════════════════════════════════════════════════
+# Main Comparison Runner
+# ═════════════════════════════════════════════════════════════════════════
 
 
-# ═══════════════════════════════════════════════════════════════════════════
-# Data Loading
-# ═══════════════════════════════════════════════════════════════════════════
-
-
-def load_market_data(
-    start_ymd: str = "2023-10-01",
-    end_ymd: str = "2026-07-03",
-    csi1000_only: bool = False,
-) -> dict[str, Any] | None:
-    """Load market data panels for factor computation.
-
-    Returns None if market data not available.
-    """
-    try:
-        from analysis_v2.ml.platform.data.data_adapter import load_raw_market_data
-        logger.info("Loading market data %s → %s...", start_ymd, end_ymd)
-        t0 = time.time()
-        panels = load_raw_market_data(
-            start_ymd=start_ymd,
-            end_ymd=end_ymd,
-            csi1000_only=csi1000_only,
-        )
-        logger.info("Market data loaded in %.1fs (%d stocks)", time.time() - t0, panels["close"].shape[1])
-        return panels
-    except Exception as e:
-        logger.warning("Cannot load market data: %s", e)
-        return None
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-# Factor Computation
-# ═══════════════════════════════════════════════════════════════════════════
-
-
-def compute_baseline_factors(
-    panels: dict[str, Any] | None = None,
-) -> dict[str, pd.DataFrame]:
-    """Compute baseline factors (the 5 from strategy_a).
-
-    Tries cache first, falls back to live computation.
-    """
-    # Try cache first
-    if STRATEGY_A_CACHE.exists():
-        try:
-            from analysis_v2.ml.platform.data.data_adapter import load_factors_baseline_from_cache
-            close, factors = load_factors_baseline_from_cache(str(STRATEGY_A_CACHE))
-            logger.info("Loaded %d baseline factors from cache", len(factors))
-            return factors
-        except Exception as e:
-            logger.warning("Cache load failed: %s", e)
-
-    if panels is None:
-        logger.warning("No baseline factors available (no cache, no market data)")
-        return factors
-
-    # Compute from market data (approximation)
-    logger.info("Computing baseline factors from market data...")
-    close = panels["close"]
-
-    # yoy_eps_q ≈ rank(-pe_ttm_growth). Use rolling earnings proxy.
-    # For now, use a stub that returns neutral scores.
-    factors["yoy_eps_q"] = pd.DataFrame(0.5, index=close.index, columns=close.columns)
-
-    # defense_profitability ≈ vol(returns)^-1 + pb^-1
-    rets = close.pct_change(fill_method=None)
-    vol = rets.rolling(60).std()
-    pb = panels.get("pb")
-    if pb is not None:
-        defense = (1.0 / vol).fillna(0).rank(axis=1, pct=True) + \
-                  (-1.0 * pb).rank(axis=1, pct=True)
-    else:
-        defense = (1.0 / vol).fillna(0).rank(axis=1, pct=True)
-    factors["defense_profitability"] = defense
-
-    # dim_quality ≈ rank(-returns_vol) + rank(-turnover)
-    to = panels.get("turnover_rate_f")
-    if to is not None:
-        dim = (-1.0 * vol).rank(axis=1, pct=True) + \
-              (-1.0 * to).rank(axis=1, pct=True)
-    else:
-        dim = (-1.0 * vol).rank(axis=1, pct=True)
-    factors["dim_quality"] = dim
-
-    # liquidity_amihud ≈ rank(-abs(ret)/vol_amount)
-    amt = panels.get("amount")
-    if amt is not None:
-        amihud = (rets.abs() / (amt + 1e-12)).fillna(0).rank(axis=1, pct=True)
-        factors["liquidity_amihud"] = -amihud
-    else:
-        factors["liquidity_amihud"] = pd.DataFrame(0.5, index=close.index, columns=close.columns)
-
-    # flow_net_mom_20 ≈ rank(rolling_sum(large_net_inflow, 20))
-    mf = panels.get("large_net_inflow")
-    if mf is not None:
-        flow = mf.rolling(20).sum().rank(axis=1, pct=True)
-        factors["flow_net_mom_20"] = flow
-    else:
-        factors["flow_net_mom_20"] = pd.DataFrame(0.5, index=close.index, columns=close.columns)
-
-    logger.info("Computed %d baseline factors from market data", len(factors))
-    return factors
-
-
-def compute_strategy_b_factors(
-    panels: dict[str, Any] | None = None,
-) -> dict[str, pd.DataFrame]:
-    """Compute Strategy B factors.
-
-    Tries cache first, falls back to live computation.
-    """
-    factors: dict[str, pd.DataFrame] = {}
-
-    # Try cache first
-    if STRATEGY_B_CACHE.exists():
-        try:
-            from analysis_v2.ml.platform.data.data_adapter import load_factors_from_cache
-            close, factors = load_factors_from_cache(str(STRATEGY_B_CACHE))
-            logger.info("Loaded %d strategy B factors from cache", len(factors))
-            return factors
-        except Exception as e:
-            logger.warning("Cache load failed: %s", e)
-
-    if panels is None:
-        logger.warning("No strategy B factors available")
-        return factors
-
-    # Compute from market data
-    logger.info("Computing strategy B factors from market data...")
-    try:
-        from analysis_v2.ml.platform.data.data_adapter import compute_all_factors_b
-        factors = compute_all_factors_b(panels)
-        logger.info("Computed %d strategy B factors", len(factors))
-    except Exception as e:
-        logger.error("Failed to compute strategy B factors: %s", e)
-
-    return factors
-
-
-def compute_jq_factors(
-    panels: dict[str, Any] | None = None,
-) -> dict[str, pd.DataFrame]:
-    """Compute JQ factors from market data.
-
-    Stub factors return 0.5 constant. Returns empty dict if no market data.
-    """
-    if panels is None:
-        logger.warning("No JQ factors available (no market data)")
-        return {}
-
-    try:
-        from analysis_v2.ml.platform.components.factors.jq_factors import compute_jq_factor_panels
-        logger.info("Computing JQ factors from market data...")
-        t0 = time.time()
-        factors = compute_jq_factor_panels(panels)
-        logger.info(
-            "Computed %d JQ factors in %.1fs",
-            len(factors),
-            time.time() - t0,
-        )
-        return factors
-    except Exception as e:
-        logger.error("Failed to compute JQ factors: %s", e)
-        return {}
-
-
-def merge_factor_panels(
-    baseline: dict[str, pd.DataFrame],
-    strategy_b: dict[str, pd.DataFrame],
-    jq: dict[str, pd.DataFrame],
-) -> dict[str, pd.DataFrame]:
-    """Merge all factor panels into a single dict for backtesting."""
-    all_factors: dict[str, pd.DataFrame] = {}
-    all_factors.update(baseline)
-    all_factors.update(strategy_b)
-    all_factors.update({k: v for k, v in jq.items() if k not in all_factors})
-    logger.info("Total unique factors available: %d", len(all_factors))
-    return all_factors
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-# Comparison Execution
-# ═══════════════════════════════════════════════════════════════════════════
-
-
-def run_comparison(  # noqa: PLR0913
-    close: pd.DataFrame,
-    factor_panels: dict[str, pd.DataFrame],
-    include_strategies: str = "all",
+def run_comparison(
+    panels: dict[str, pd.DataFrame],
     periods: list[tuple[str, str, str]] | None = None,
     rebalances: list[str] | None = None,
     top_k: int = 30,
-    include_ic: bool = True,
-) -> dict[str, Any]:
-    """Run the full strategy comparison.
+    cost_bp: float = 0.8,
+    include_ic: bool = False,
+) -> dict:
+    """Run full strategy comparison: compute factors + backtest."""
+    total_t0 = time.time()
 
-    Args:
-        close: Close price panel (date×symbol).
-        factor_panels: Factor name → panel dict.
-        include_strategies: "all" (92), "platform_only" (21), "jq_only" (71).
-        periods: Period list.
-        rebalances: Rebalance frequency list.
-        top_k: Top N stocks per rebalance.
-        include_ic: Compute IC metrics for each factor.
+    # Step 1: Compute JQ factors
+    logger.info("\n  Step 1: Computing %d JQ factors...", len(compute_jq_factor_panels.__code__.co_consts))
+    t0 = time.time()
+    jq_factors = compute_jq_factor_panels(panels)
+    logger.info("  → JQ factors: %d panels computed in %.1fs", len(jq_factors), time.time() - t0)
 
-    Returns:
-        Comparison results dict from compare_all().
-    """
-    if periods is None:
-        periods = DEFAULT_PERIODS
-    if rebalances is None:
-        rebalances = DEFAULT_REBALANCES
+    # Step 2: Compute strategy B factors
+    logger.info("\n  Step 2: Computing strategy B factors...")
+    t0 = time.time()
+    sb_factors = compute_all_factors_b(panels)
+    logger.info("  → Strategy B factors: %d panels computed in %.1fs", len(sb_factors), time.time() - t0)
 
-    from analysis_v2.ml.platform.components.strategy.comparison import compare_all
-    from analysis_v2.ml.platform.components.strategy.strategy_registry import (
-        ALL_STRATEGIES as PLATFORM_STRATEGIES,
-    )
-    from analysis_v2.ml.platform.components.strategy.jq_strategies import (
-        JQ_STRATEGIES as JQ_STRATEGIES_DICT,
-    )
+    # Step 3: Merge all factor panels
+    factor_panels = dict(jq_factors)
+    factor_panels.update(sb_factors)
+    logger.info("\n  Step 3: Total factor panels: %d", len(factor_panels))
 
-    # Build the strategy dict
-    strategies: dict[str, Any] = {}
-    if include_strategies in ("all", "platform_only"):
-        strategies.update(PLATFORM_STRATEGIES)
-    if include_strategies in ("all", "jq_only"):
-        strategies.update(JQ_STRATEGIES_DICT)
-
-    logger.info(
-        "Running comparison: %d strategies, %d periods, %d rebalances, top_k=%d",
-        len(strategies),
-        len(periods),
-        len(rebalances),
-        top_k,
-    )
-
+    # Step 4: Run compare_all
+    logger.info("\n  Step 4: Running compare_all for %d strategies...", len(ALL_STRATEGIES))
     t0 = time.time()
     results = compare_all(
-        close=close,
+        close=panels["close"],
         factor_panels=factor_panels,
-        strategies=strategies,
-        periods=periods,
-        rebalances=rebalances,
+        strategies=ALL_STRATEGIES,
+        periods=periods or BT_PERIODS,
+        rebalances=rebalances or ["5d", "10d", "20d"],
         top_k=top_k,
+        cost_bp=cost_bp,
         include_ic=include_ic,
     )
-    elapsed = time.time() - t0
-    n_success = len([k for k in results if k != "_ic_meta"])
-    n_total = len(strategies)
-    logger.info("Comparison complete: %d/%d strategies in %.1fs", n_success, n_total, elapsed)
+    logger.info("  → compare_all: %.1fs", time.time() - t0)
+
+    n_strats = sum(1 for k in results if k != "_ic_meta")
+    logger.info("\n  ✅ Total: %d strategies compared in %.1fs", n_strats, time.time() - total_t0)
+
     return results
 
 
-# ═══════════════════════════════════════════════════════════════════════════
-# Output
-# ═══════════════════════════════════════════════════════════════════════════
+# ═════════════════════════════════════════════════════════════════════════
+# Output Formatting
+# ═════════════════════════════════════════════════════════════════════════
 
 
-def write_report(
-    results: dict[str, Any],
-    output_path: str | Path,
-    strategies: dict[str, Any] | None = None,
-) -> None:
-    """Write comprehensive Markdown report.
-
-    Includes: per-rebalance tables, IC summary, strategy count, period coverage.
-    """
-    from analysis_v2.ml.platform.components.strategy.comparison import results_to_dataframe
-
+def build_comparison_report(
+    results: dict,
+    jq_ref: dict | None = None,
+) -> str:
+    """Build comprehensive Markdown comparison report."""
     df = results_to_dataframe(results)
-    output_path = Path(output_path)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
     lines: list[str] = []
-    lines.append("# 全策略对比报告\n")
-    lines.append(f"- 生成时间: {pd.Timestamp.now():%Y-%m-%d %H:%M}")
-    lines.append(f"- 策略总数: {df['strategy'].nunique()}")
-    lines.append(f"- 回测周期: {df['period'].nunique()}")
-    lines.append(f"- 再平衡频率: {df['rebalance'].nunique()}")
-    lines.append(f"- Top-K: {df['rebalance'].iloc[0] if len(df) > 0 else 'N/A'}")
+
+    lines.append("# 全部策略对比结果\n")
+    lines.append(f"**生成时间**: {datetime.now().isoformat()}")
+    lines.append(f"**总策略数**: {df['strategy'].nunique() if not df.empty else 0}")
+    lines.append(f"**总行数(策略×周期×调仓)**: {len(df)}\n")
+
+    if df.empty:
+        lines.append("> ⚠️ 无结果。可能原因：无可用因子数据、所有策略的因子依赖缺失。")
+        return "\n".join(lines)
+
+    # ── JQ Platform Reference Table ──────────────────────────────────
+    if jq_ref:
+        lines.append("## JQ平台参考表现\n")
+        lines.append("| 策略 | JQ收益 | 周期 | 评级 |")
+        lines.append("|---|---:|---:|---:|")
+        for sname, meta in sorted(jq_ref.items(), key=lambda x: -x[1]["total_return"]):
+            lines.append(f"| {sname} | {meta['total_return']:+.2%} | {meta['period']} | {meta['rating']} |")
+        lines.append("")
+
+    # ── By Period × Rebalance ────────────────────────────────────────
+    lines.append("## 分周期×调仓频率对比\n")
+    for (period, reb), grp in sorted(
+        df.groupby(["period", "rebalance"], sort=False),
+        key=lambda x: x[0],
+    ):
+        n_strats = len(grp)
+        lines.append(f"### {period} / 每{reb}调仓 ({n_strats}策略)\n")
+
+        # Top 10
+        top10 = grp.sort_values("total_return", ascending=False).head(10)
+        cols = ["strategy", "total_return", "annual_return", "sharpe_ratio",
+                "max_drawdown", "calmar_ratio", "win_rate", "avg_turnover"]
+        present = [c for c in cols if c in top10.columns]
+        top10_pretty = top10[present].copy()
+        top10_pretty["total_return"] = top10_pretty["total_return"].map("{:+.2%}".format)
+        if "annual_return" in present:
+            top10_pretty["annual_return"] = top10_pretty["annual_return"].map("{:+.2%}".format)
+        if "max_drawdown" in present:
+            top10_pretty["max_drawdown"] = top10_pretty["max_drawdown"].map("{:.2%}".format)
+        lines.append(f"**Top 10**:\n")
+        lines.append(top10_pretty.to_markdown(index=False))
+        lines.append("")
+
+        # Bottom 5
+        bottom5 = grp.sort_values("total_return").head(5)
+        bottom5_pretty = bottom5[present].copy()
+        bottom5_pretty["total_return"] = bottom5_pretty["total_return"].map("{:+.2%}".format)
+        if "annual_return" in present:
+            bottom5_pretty["annual_return"] = bottom5_pretty["annual_return"].map("{:+.2%}".format)
+        if "max_drawdown" in present:
+            bottom5_pretty["max_drawdown"] = bottom5_pretty["max_drawdown"].map("{:.2%}".format)
+        lines.append(f"**Bottom 5**:\n")
+        lines.append(bottom5_pretty.to_markdown(index=False))
+        lines.append("")
+
+        # All strategy ranks
+        all_sorted = grp.sort_values("total_return", ascending=False)
+        all_sorted_pretty = all_sorted[present].copy()
+        all_sorted_pretty["total_return"] = all_sorted_pretty["total_return"].map("{:+.2%}".format)
+        if "annual_return" in present:
+            all_sorted_pretty["annual_return"] = all_sorted_pretty["annual_return"].map("{:+.2%}".format)
+        if "max_drawdown" in present:
+            all_sorted_pretty["max_drawdown"] = all_sorted_pretty["max_drawdown"].map("{:.2%}".format)
+        lines.append(f"**完整排名 ({n_strats} 策略)**:\n")
+        lines.append(all_sorted_pretty.to_markdown(index=False))
+        lines.append("")
+
+    # ── Aggregate Summary ────────────────────────────────────────────
+    lines.append("## 聚合汇总\n")
+    pivot = df.pivot_table(
+        index="strategy",
+        values=["total_return", "sharpe_ratio"],
+        aggfunc="mean",
+    ).round(4).sort_values("total_return", ascending=False)
+    lines.append(pivot.to_markdown())
     lines.append("")
 
-    # Summary by rebalance frequency
-    for rebalance in sorted(df["rebalance"].unique()):
-        sub = df[df["rebalance"] == rebalance].copy()
-        lines.append(f"\n## Rebalance: {rebalance}\n")
-        lines.append("| Strategy | Period | Total Return | Sharpe | Max DD | Win Rate |")
-        lines.append("|----------|--------|-------------|--------|--------|----------|")
+    # Strategy groups
+    lines.append("## 策略分组统计\n")
+    if "period" in df.columns:
+        for period in df["period"].unique():
+            period_df = df[df["period"] == period]
+            lines.append(f"### {period}\n")
+            for reb in period_df["rebalance"].unique():
+                reb_df = period_df[period_df["rebalance"] == reb]
+                stats = {
+                    "strategy_count": len(reb_df),
+                    "best_return": reb_df["total_return"].max(),
+                    "worst_return": reb_df["total_return"].min(),
+                    "median_return": reb_df["total_return"].median(),
+                    "mean_sharpe": reb_df["sharpe_ratio"].mean(),
+                    "median_sharpe": reb_df["sharpe_ratio"].median(),
+                }
+                lines.append(f"- **{reb}**: {stats['strategy_count']}策略, "
+                             f"收益范围 {stats['worst_return']:+.2%} ~ {stats['best_return']:+.2%}, "
+                             f"中位收益 {stats['median_return']:+.2%}, "
+                             f"平均夏普 {stats['mean_sharpe']:.3f}")
+            lines.append("")
 
-        for _, row in sub.sort_values(["strategy", "period"]).iterrows():
-            lines.append(
-                f"| {row['strategy']} | {row['period']} | "
-                f"{row.get('total_return', 0):+.4f} | "
-                f"{row.get('sharpe_ratio', 0):.4f} | "
-                f"{row.get('max_drawdown', 0):.4f} | "
-                f"{row.get('win_rate', 0):.2%} |"
-            )
-
-    # IC summary
+    # IC summary if available
     if "_ic_meta" in results and results["_ic_meta"]:
-        lines.append("\n## IC 汇总\n")
-        lines.append("| Factor | IC Mean | IC IR | Pos% | Days |")
-        lines.append("|--------|--------|-------|------|------|")
-        for fname, ic_data in sorted(results["_ic_meta"].items()):
-            lines.append(
-                f"| {fname} | {ic_data.get('ic_mean', 0):.4f} | "
-                f"{ic_data.get('ic_ir', 0):.2f} | "
-                f"{ic_data.get('ic_positive_pct', 0):.1%} | "
-                f"{ic_data.get('n_days', 0)} |"
-            )
+        lines.append("## 因子IC分析\n")
+        ic_rows = []
+        for fname, metrics in sorted(results["_ic_meta"].items()):
+            cat = JQ_FACTOR_CATEGORIES.get(fname, "UNKNOWN")
+            ic_rows.append({
+                "factor": fname,
+                "category": cat,
+                "ic_mean": metrics.get("ic_mean", 0),
+                "ic_ir": metrics.get("ic_ir", 0),
+                "positive_pct": metrics.get("ic_positive_pct", 0),
+            })
+        if ic_rows:
+            ic_df = pd.DataFrame(ic_rows).sort_values("ic_mean", ascending=False)
+            ic_df["ic_mean"] = ic_df["ic_mean"].map("{:+.4f}".format)
+            ic_df["ic_ir"] = ic_df["ic_ir"].map("{:.4f}".format)
+            ic_df["positive_pct"] = ic_df["positive_pct"].map("{:.1%}".format)
+            lines.append(ic_df.to_markdown(index=False))
+            lines.append("")
 
-    output_path.write_text("\n".join(lines), encoding="utf-8")
-    logger.info("Report written to %s", output_path)
+    # ── CSV/JSON summary ─────────────────────────────────────────────
+    lines.append("## 原始数据\n")
+    lines.append("见同目录下 `results.json` (结构化数据) 和 `results.parquet` (DataFrame)。\n")
 
-
-def write_json(
-    results: dict[str, Any],
-    output_path: str | Path,
-) -> None:
-    """Write results as JSON."""
-    from analysis_v2.ml.platform.components.strategy.comparison import (
-        results_to_dataframe,
-    )
-
-    df = results_to_dataframe(results)
-    output_path = Path(output_path)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
-    # Convert to serializable format
-    records = df.to_dict("records")
-    cleaned: list[dict[str, Any]] = []
-    for r in records:
-        cleaned.append({k: (None if pd.isna(v) else v) for k, v in r.items()})
-
-    data = {
-        "generated_at": str(pd.Timestamp.now()),
-        "n_strategies": df["strategy"].nunique(),
-        "n_periods": df["period"].nunique(),
-        "results": cleaned,
-    }
-    if "_ic_meta" in results:
-        data["ic_summary"] = results["_ic_meta"]
-
-    output_path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    logger.info("JSON written to %s", output_path)
+    return "\n".join(lines)
 
 
-# ═══════════════════════════════════════════════════════════════════════════
-# Main
-# ═══════════════════════════════════════════════════════════════════════════
+# ═════════════════════════════════════════════════════════════════════════
+# CLI
+# ═════════════════════════════════════════════════════════════════════════
 
 
-def parse_args() -> argparse.Namespace:
+def main():
     parser = argparse.ArgumentParser(
-        description="Multi-Strategy Comprehensive Comparison Runner",
+        description="Compare ALL platform strategies (98 total) and produce comprehensive table",
     )
     parser.add_argument(
-        "--fast",
-        action="store_true",
-        help="Use cached factors only (skip fresh market data load)",
+        "--real-data", action="store_true",
+        help="Load real market data from data_cache/market_data/",
     )
     parser.add_argument(
-        "--live",
-        action="store_true",
-        help="Fresh compute from market data (overrides cache)",
+        "--start", default="2024-01-01",
+        help="Start date (YYYY-MM-DD, default: 2024-01-01)",
     )
     parser.add_argument(
-        "--periods",
-        type=str,
-        default="all",
-        choices=["all", "2024", "2025H1", "2025H2", "2026H1"],
-        help="Which period(s) to run",
+        "--end", default="2024-12-31",
+        help="End date (YYYY-MM-DD, default: 2024-12-31)",
     )
     parser.add_argument(
-        "--strategies",
-        type=str,
-        default="all",
-        choices=["all", "platform_only", "jq_only"],
-        help="Which strategies to include",
+        "--top-k", type=int, default=30,
+        help="Top K stocks per rebalance (default: 30)",
     )
     parser.add_argument(
-        "--output",
-        type=str,
-        default=str(OUTPUT_DIR / "comparison_report.md"),
-        help="Output report path",
+        "--cost-bp", type=float, default=0.8,
+        help="Transaction cost in basis points (default: 0.8)",
     )
     parser.add_argument(
-        "--json",
-        type=str,
-        default=str(OUTPUT_DIR / "comparison_results.json"),
-        help="Output JSON path",
+        "--rebalances", nargs="+", default=["5d", "10d", "20d"],
+        help="Rebalance frequencies (default: 5d 10d 20d)",
     )
     parser.add_argument(
-        "--top-k",
-        type=int,
-        default=DEFAULT_TOP_K,
-        help="Top N stocks per rebalance",
+        "--include-ic", action="store_true",
+        help="Include factor IC analysis (adds ~50% compute time)",
     )
     parser.add_argument(
-        "--rebalances",
-        type=str,
-        nargs="+",
-        default=DEFAULT_REBALANCES,
-        help="Rebalance frequencies",
+        "--output-dir", type=str, default=None,
+        help="Custom output directory (default: auto-managed temp dir)",
     )
-    return parser.parse_args()
+    parser.add_argument(
+        "--dates", type=int, default=120,
+        help="Number of synthetic dates (default: 120, only for synthetic data)",
+    )
+    parser.add_argument(
+        "--stocks", type=int, default=200,
+        help="Number of synthetic stocks (default: 200, only for synthetic data)",
+    )
+    args = parser.parse_args()
 
+    # Setup logging
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(message)s",
+        datefmt="%H:%M:%S",
+    )
 
-def main() -> int:
-    args = parse_args()
-
-    start_ymd = os.environ.get("START_DATE", "2023-10-01")
-    end_ymd = os.environ.get("END_DATE", "2026-07-03")
-
-    # Determine periods
-    if args.periods == "all":
-        periods = DEFAULT_PERIODS
+    # ── Output directory ─────────────────────────────────────────────
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    if args.output_dir:
+        output_dir = Path(args.output_dir)
     else:
-        period_map = {p[0]: p for p in DEFAULT_PERIODS}
-        period_label = PERIOD_LABELS.get(args.periods, args.periods)
-        periods = [period_map[period_label]]
+        data_source = "real" if args.real_data else "synth"
+        output_dir = Path("data_cache/temp/research") / f"strategy_comparison_{data_source}_{timestamp}"
+    output_dir.mkdir(parents=True, exist_ok=True)
+    logger.info("Output directory: %s", output_dir)
 
-    # Load market data (unless --fast, then skip)
-    panels: dict[str, Any] | None = None
-    if args.live or not args.fast:
-        panels = load_market_data(start_ymd, end_ymd)
+    # ── Load / generate data ─────────────────────────────────────────
+    if args.real_data:
+        logger.info("Loading real market data %s → %s...", args.start, args.end)
+        t0 = time.time()
+        panels = load_raw_market_data(args.start, args.end, csi1000_only=False)
+        logger.info("Data loaded: %d panels in %.1fs", len(panels), time.time() - t0)
     else:
-        logger.info("Fast mode: using cached factors only")
+        logger.info("Generating synthetic data: %d dates × %d stocks...", args.dates, args.stocks)
+        t0 = time.time()
+        panels = make_synthetic_panels(n_dates=args.dates, n_stocks=args.stocks)
+        logger.info("Panels created: %d panels in %.1fs", len(panels), time.time() - t0)
 
-    # Compute factor panels
-    t0 = time.time()
-    baseline_factors: dict[str, pd.DataFrame] = {}
-    strategy_b_factors: dict[str, pd.DataFrame] = {}
-    jq_factors: dict[str, pd.DataFrame] = {}
-
-    if not args.fast or not panels:
-        # Normal mode: compute everything we can
-        baseline_factors = compute_baseline_factors(panels)
-        strategy_b_factors = compute_strategy_b_factors(panels)
-        jq_factors = compute_jq_factors(panels)
-    else:
-        # Fast mode: only cached factors
-        baseline_factors = compute_baseline_factors(None)
-        strategy_b_factors = compute_strategy_b_factors(None)
-
-    all_factors = merge_factor_panels(baseline_factors, strategy_b_factors, jq_factors)
-
-    # Determine close panel (from either cache or market data)
-    close: pd.DataFrame | None = None
-    if STRATEGY_B_CACHE.exists() and not args.live:
-        try:
-            from analysis_v2.ml.platform.data.data_adapter import load_factors_from_cache
-            close, _ = load_factors_from_cache(str(STRATEGY_B_CACHE))
-        except Exception:
-            pass
-    if close is None and panels is not None:
-        close = panels["close"]
-    if close is None:
-        logger.error("No close data available. Cannot run comparison.")
-        return 1
-
-    # Run comparison
+    # ── Run comparison ───────────────────────────────────────────────
+    total_t0 = time.time()
     results = run_comparison(
-        close=close,
-        factor_panels=all_factors,
-        include_strategies=args.strategies,
-        periods=periods,
+        panels,
+        periods=BT_PERIODS,
         rebalances=args.rebalances,
         top_k=args.top_k,
-        include_ic=True,
+        cost_bp=args.cost_bp,
+        include_ic=args.include_ic,
     )
+    total_time = time.time() - total_t0
+    n_strats = sum(1 for k in results if k != "_ic_meta")
 
-    elapsed = time.time() - t0
-    n_success = len([k for k in results if k != "_ic_meta"])
-    logger.info("Total: %d strategies completed in %.1fs", n_success, elapsed)
+    # ── Save results ─────────────────────────────────────────────────
+    df = results_to_dataframe(results)
 
-    # Print summary to stdout
-    from analysis_v2.ml.platform.components.strategy.comparison import print_summary
-    print_summary(results, metric="total_return")
-    print_summary(results, metric="sharpe_ratio")
+    # Parquet + CSV
+    df.to_parquet(output_dir / "results.parquet", index=False)
+    df.to_csv(output_dir / "results.csv", index=False)
 
-    # Write report
-    if args.output:
-        write_report(results, args.output)
-    if args.json:
-        write_json(results, args.json)
+    # JSON (full structured results)
+    with open(output_dir / "results.json", "w") as f:
+        json.dump(results, f, default=str, indent=2, ensure_ascii=False)
+
+    # report.md (human-readable)
+    report = build_comparison_report(results, jq_ref=JQ_REFERENCE_RESULTS)
+    with open(output_dir / "report.md", "w") as f:
+        f.write(report)
+
+    # manifest.json (run metadata)
+    manifest = {
+        "command": "uv run python3 scripts/compare_all_strategies.py",
+        "args": vars(args),
+        "exit_code": 0,
+        "timestamp": datetime.now().isoformat(),
+        "total_strategies": n_strats,
+        "total_time_seconds": round(total_time, 1),
+        "output_files": ["results.json", "results.parquet", "results.csv", "report.md"],
+        "git_sha": __import__("subprocess").check_output(
+            ["git", "rev-parse", "HEAD"], cwd=__import__("pathlib").Path(__file__).parent.parent,
+            text=True
+        ).strip(),
+    }
+    with open(output_dir / "manifest.json", "w") as f:
+        json.dump(manifest, f, indent=2, ensure_ascii=False)
+
+    # ── Summary ──────────────────────────────────────────────────────
+    sep = "=" * 72
+    print(f"\n{sep}")
+    print(f"  策略对比完成")
+    print(f"  • {n_strats} 个策略 × {len(args.rebalances)} 种调仓频率 × {len(BT_PERIODS)} 个周期")
+    print(f"  • 总用时: {total_time:.1f}s")
+    if not df.empty:
+        best = df.loc[df["total_return"].idxmax()]
+        print(f"  • 最佳策略: {best['strategy']} ({best['period']}/{best['rebalance']}) = {best['total_return']:+.2%}")
+        worst = df.loc[df["total_return"].idxmin()]
+        print(f"  • 最差策略: {worst['strategy']} ({worst['period']}/{worst['rebalance']}) = {worst['total_return']:+.2%}")
+    print(f"  • 输出目录: {output_dir.resolve()}")
+    print(f"{sep}\n")
+
+    if args.real_data:
+        print("💡 TIP: 对比 jqtest 平台结果见 report.md 的 'JQ平台参考表现' 章节")
+    elif args.include_ic:
+        print("💡 TIP: 用 --real-data 加载真实市场数据获取有意义的对比")
 
     return 0
 

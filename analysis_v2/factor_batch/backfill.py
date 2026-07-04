@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import os
+import uuid
 
 import pandas as pd
 
@@ -148,4 +149,6 @@ def _ffill_bfill_file_group(
             preserve_extra=True,
         )
         path = os.path.join(output_dir, date[:4], date, file_name)
-        day.to_parquet(path, index=False)
+        tmp_path = path + ".tmp." + uuid.uuid4().hex
+        day.to_parquet(tmp_path, index=False)
+        os.replace(tmp_path, path)

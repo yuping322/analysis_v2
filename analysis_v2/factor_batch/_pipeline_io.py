@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import uuid
 import warnings
 
 import pandas as pd
@@ -58,7 +59,9 @@ def write_factors(
         col_df = dfn[["date", "symbol", col]].dropna(subset=[col])
         if col_df.empty:
             continue
-        col_df.to_parquet(col_path, index=False)
+        tmp_path = col_path + ".tmp." + uuid.uuid4().hex
+        col_df.to_parquet(tmp_path, index=False)
+        os.replace(tmp_path, col_path)
     if result:
         result.rows_written += len(dfn)
 
@@ -100,7 +103,9 @@ def write_factors_incremental(
         col_df = dfn[["date", "symbol", col]].dropna(subset=[col])
         if col_df.empty:
             continue
-        col_df.to_parquet(col_path, index=False)
+        tmp_path = col_path + ".tmp." + uuid.uuid4().hex
+        col_df.to_parquet(tmp_path, index=False)
+        os.replace(tmp_path, col_path)
     if result:
         result.rows_written += len(dfn)
 

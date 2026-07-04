@@ -6,6 +6,7 @@ import argparse
 import contextlib
 import io
 import json
+import uuid
 import logging
 import os
 import signal
@@ -1267,7 +1268,9 @@ def _cmd_backfill_internal(args: argparse.Namespace) -> int:
                 primary_key=["symbol", "date"],
                 preserve_extra=True,
             )
-            df.to_parquet(parquet_path, index=False)
+            tmp_path = str(parquet_path) + ".tmp." + uuid.uuid4().hex
+            df.to_parquet(tmp_path, index=False)
+            os.replace(tmp_path, parquet_path)
             stats["processed"] += 1
             stats["filled"] += len(missing_cols)
             filled_cols_total += len(missing_cols)
