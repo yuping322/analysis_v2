@@ -6,13 +6,10 @@ import logging
 from datetime import datetime
 from typing import Any
 
-import pandas as pd
-
 from analysis_v2.core.config import (
     ALL_SYMBOLS_FILE,
     COMMODITY_FUTURES_AKS_CODES,
     INDICES,
-    MARKET_DATA_DIR,
 )
 from analysis_v2.data_download.compute_index_valuation import (
     run as compute_index_valuation,
@@ -34,46 +31,26 @@ class DataDownloader:
         self._user_end_date: str | None = None
 
     def _get_fund_codes(self) -> list[str]:
-        fund_list_dir = MARKET_DATA_DIR / "meta" / "fund_list"
-        etf_list_dir = MARKET_DATA_DIR / "meta" / "etf_list"
-        symbols: set[str] = set()
-        for d, code_col in ((fund_list_dir, "fund_code"), (etf_list_dir, "etf_code")):
-            if d.exists():
-                parquet_files = list(d.rglob("*.parquet"))
-                if parquet_files:
-                    df = pd.concat(
-                        [pd.read_parquet(p) for p in parquet_files],
-                        ignore_index=True,
-                    )
-                    if code_col in df.columns:
-                        symbols.update(df[code_col].dropna().unique())
-                    elif "ts_code" in df.columns:
-                        symbols.update(df["ts_code"].dropna().unique())
-                    logger.info("Loaded %d codes from %s", len(symbols), d)
+        """基金 universe（fund_list ∪ etf_list，ETF 也是基金）。"""
+        from analysis_v2.core.symbols import get_symbols_for_universe
+
+        symbols = get_symbols_for_universe("fund")
         if symbols:
-            result = sorted(symbols)
-            logger.info("Merged %d unique fund/ETF codes from fund_list + etf_list", len(result))
-            return result
-        logger.warning("No fund list found at %s or %s", fund_list_dir, etf_list_dir)
-        return []
+            logger.info("Loaded %d fund/ETF codes (universe='fund')", len(symbols))
+        else:
+            logger.warning("No fund/ETF list data — sync fund_list/etf_list first")
+        return symbols
 
     def _get_etf_codes(self) -> list[str]:
-        """Load ETF codes only (from etf_list table)."""
-        etf_list_dir = MARKET_DATA_DIR / "meta" / "etf_list"
-        if etf_list_dir.exists():
-            parquet_files = list(etf_list_dir.rglob("*.parquet"))
-            if parquet_files:
-                df = pd.concat(
-                    [pd.read_parquet(p) for p in parquet_files],
-                    ignore_index=True,
-                )
-                for code_col in ("etf_code", "ts_code"):
-                    if code_col in df.columns:
-                        symbols = sorted(df[code_col].dropna().unique().tolist())
-                        logger.info("Loaded %d ETF codes from %s", len(symbols), etf_list_dir)
-                        return symbols
-        logger.warning("No ETF list found at %s", etf_list_dir)
-        return []
+        """ETF universe（仅 etf_list）。"""
+        from analysis_v2.core.symbols import get_symbols_for_universe
+
+        symbols = get_symbols_for_universe("etf")
+        if symbols:
+            logger.info("Loaded %d ETF codes (universe='etf')", len(symbols))
+        else:
+            logger.warning("No ETF list data — sync etf_list first")
+        return symbols
 
     def _get_symbols(self, symbol_filter: str | list[str] | None) -> list[str]:
         if isinstance(symbol_filter, list):
@@ -93,7 +70,7 @@ class DataDownloader:
         if symbol_filter == "indices":
             return INDICES
         if symbol_filter == "etf_only":
-            return self._symbols
+            return self._get_etf_codes()
         if symbol_filter == "fund_only":
             return self._get_fund_codes()
         if symbol_filter == "commodity_futures":
@@ -184,7 +161,7 @@ class DataDownloader:
         symbols_map = {
             "all": all_syms,
             "indices": INDICES,
-            "etf_only": all_syms,
+            "etf_only": self._get_etf_codes(),
             "fund_only": self._get_fund_codes(),
             "commodity_futures": COMMODITY_FUTURES_AKS_CODES,
         }

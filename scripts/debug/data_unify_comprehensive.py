@@ -42,10 +42,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 MARKET_DATA = PROJECT_ROOT / "data_cache" / "market_data"
 CACHE_TEMP = PROJECT_ROOT / "data_cache" / "temp"
 REPORT_DIR = CACHE_TEMP / "reports"
-TUSHARE_TOKEN = os.environ.get(
-    "ANALYSIS_TUSHARE_TOKEN",
-    "",
-)
+TUSHARE_TOKEN = os.environ.get("ANALYSIS_TUSHARE_TOKEN", "")
 SLEEP = 0.35
 
 from analysis_v2.core.schemas.base import TABLES

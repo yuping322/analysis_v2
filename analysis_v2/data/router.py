@@ -446,6 +446,7 @@ _ROUTER_CATEGORY: dict[str, tuple] = {
     "get_stock_industry": ("auxiliary", {"_result_type": dict}),
     "get_name_history": ("auxiliary", {}),
     "get_st_stocks": ("auxiliary", {"_result_type": list}),
+    "get_stock_list": ("auxiliary", {"_result_type": list}),
     "get_etf_list": ("funds", {}),
     "get_etf_hist": ("funds", {}),
     "get_fund_nav": ("funds", {}),

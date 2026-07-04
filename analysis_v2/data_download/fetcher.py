@@ -42,6 +42,7 @@ from ..core.schemas import (
     list_tables,
 )
 from ..core.store import StoreManager
+from ..core.symbols import get_symbols_for_universe
 from ..data.router import AutoDataSource
 from .config import (
     ADJUST_TYPES,
@@ -277,29 +278,43 @@ class DataFetcher:
             return self._manager.exists(table_name)
         if ctx.is_single_day:
             return self._manager.has_partition(table_name, ctx.end_date_str)
-        # 范围模式：检查范围内所有日期分区是否都存在
+        # 范围模式：检查范围内所有交易日分区是否都存在
         if ctx.start_date is None:
             return False
         existing = set(self._manager.list_partitions(table_name))
-        # 优先使用交易日历，避免法定假日导致 false positive 缺口
-        trading_days = self._get_trading_days()
-        if trading_days is not None:
-            expected = [
-                d for d in trading_days
-                if ctx.start_date <= pd.Timestamp(d).date() <= ctx.end_date.date()
-            ]
+        trading_days = self._get_trading_day_set()
+        start_str = ctx.start_date.strftime("%Y-%m-%d")
+        if trading_days:
+            expected_str = {
+                d for d in trading_days if start_str <= d <= ctx.end_date_str
+            }
         else:
+            # 无日历时退化为工作日（包含法定假日，可能导致重复拉取）
             expected = pd.bdate_range(ctx.start_date, ctx.end_date)
-            expected = [d.strftime("%Y-%m-%d") for d in expected]
-        if set(expected).issubset(existing):
+            expected_str = {d.strftime("%Y-%m-%d") for d in expected}
+        if expected_str and expected_str.issubset(existing):
             return True
         return False
+
+    def _get_trading_day_set(self) -> set[str]:
+        """交易日历（YYYY-MM-DD 集合），进程内缓存；获取失败返回空集。"""
+        if self._trading_days_cache is None:
+            try:
+                cal = self._ds.get_trading_calendar()
+                if cal is not None and len(cal) > 0:
+                    self._trading_days_cache = [
+                        d.strftime("%Y-%m-%d") for d in pd.DatetimeIndex(cal)
+                    ]
+                else:
+                    self._trading_days_cache = []
+            except Exception as e:
+                logger.debug("trading calendar unavailable: %s", e)
+                self._trading_days_cache = []
+        return set(self._trading_days_cache)
 
     def _load_full_symbols(self) -> list[str]:
         """加载全量股票列表。"""
         from ..core.config import ALL_SYMBOLS_FILE
-        from analysis_v2.core.symbols import get_symbols_for_universe
-        from analysis_v2.core.schemas import get_table_schema
 
         symbols_file = ALL_SYMBOLS_FILE
         if symbols_file.exists():
@@ -648,6 +663,27 @@ class DataFetcher:
                 return 0
         else:
             symbols = ctx.symbols
+        # 单日模式：一次 get_valuation(list) 批量调用（tushare daily_basic(trade_date=...)
+        # 单次返回全市场），失败再退回 per-symbol 循环
+        if ctx.is_single_day and len(symbols) > 1:
+            try:
+                raw = self._ds.get_valuation(
+                    list(symbols),
+                    start_date=ctx.end_date_str,
+                    end_date=ctx.end_date_str,
+                )
+                if isinstance(raw, dict):
+                    flat = self._flatten_symbol_dict(raw, "stock_valuation")
+                    if not flat.empty:
+                        self._upsert_write("stock_valuation", flat)
+                        logger.info(
+                            "  stock_valuation: bulk stored %d rows (%s)",
+                            len(flat),
+                            ctx.end_date_str,
+                        )
+                        return len(flat)
+            except Exception as e:
+                logger.debug("  stock_valuation bulk fetch failed: %s", e)
         return self._fetch_and_store(
             "stock_valuation",
             lambda s, sd, ed: self._ds.get_valuation(s, start_date=sd, end_date=ed),
@@ -1427,8 +1463,6 @@ class DataFetcher:
     def _prev_close_map(self, date_str: str) -> dict[str, float]:
         """返回 {symbol: close} 来自前一个交易日的 stock_daily（adjust=none）。"""
         try:
-            from .plans import get_plan
-
             cal_df = self._ds.get_trading_calendar()
             if cal_df is None or cal_df.empty:
                 return {}
@@ -2717,11 +2751,11 @@ class DataFetcher:
         years: int = BACKFILL_YEARS,
         tables: list[str] | None = None,
         force: bool = False,
-    ) -> None:
+    ) -> bool:
         """旧接口：全量回填（兼容）。"""
         end_date = datetime.now()
         start_date = end_date - timedelta(days=years * 365)
-        self.fetch(
+        return self.fetch(
             symbols=symbols,
             start_date=start_date.strftime("%Y-%m-%d"),
             end_date=end_date.strftime("%Y-%m-%d"),
@@ -2883,7 +2917,8 @@ class DataFetcher:
         stock_tables = [
             t
             for t in daily_partitioned
-            if "symbol" in get_table_schema(t).schema and t != "commodity_futures_daily"
+            if "symbol" in get_table_schema(t).schema
+            and get_table_schema(t).universe == "stocks"
         ]
         if stock_tables:
             if symbols is None:
@@ -3066,10 +3101,14 @@ class DataFetcher:
                     table, len(missing), earliest, latest,
                 )
                 # Repair in small batches to avoid API rate limits
+                symbols_rg = (
+                    get_symbols_for_universe(schema.universe)
+                    if schema.universe != "stocks"
+                    else symbols
+                )
                 batch_size = 5
                 for i in range(0, len(missing), batch_size):
                     batch = missing[i:i + batch_size]
-                    symbols_rg = get_symbols_for_universe(get_table_schema(table).universe) if get_table_schema(table) is not None and get_table_schema(table).universe != "stocks" else symbols
                     self.fetch(
                         symbols=symbols_rg,
                         start_date=batch[0],

@@ -1306,29 +1306,43 @@ def _cmd_backfill(args: argparse.Namespace) -> int:
     """Backfill missing columns across factor parquet files or data tables."""
     # ── Data mode: backfill data tables ─────────────────────────
     if getattr(args, "data", False):
+        from analysis_v2.core.schemas import TABLES
+
         table = getattr(args, "table", None) or "stock_daily"
         years = getattr(args, "years", 8)
         dry_run = getattr(args, "dry_run", False)
+
+        if not TABLES.has(table):
+            print(f"Error: 未知表名 '{table}'")
+            print(f"可用表: {', '.join(sorted(TABLES.list_all().keys()))}")
+            return 1
 
         if dry_run:
             print(f"[DRY RUN] Would backfill data table: {table} ({years} years)")
             print("  Pass without --dry-run to execute")
             return 0
 
-        from analysis_v2.data_download.fetcher import DataFetcher
         from analysis_v2.core.symbols import get_symbols_for_universe
+        from analysis_v2.data_download.fetcher import DataFetcher
+
+        universe = TABLES.get(table).universe
+        symbols = get_symbols_for_universe(universe)
+        if not symbols:
+            print(
+                f"Error: universe '{universe}' 无可用代码列表"
+                "（先同步 fund_list/etf_list/convert_bond_list 等 meta 表）"
+            )
+            return 1
 
         fetcher = DataFetcher()
-        symbols = get_symbols_for_universe("stocks")
         success = fetcher.backfill(
             symbols=symbols,
             years=years,
             tables=[table],
             force=True,
         )
-        elapsed = 0.0  # backfill doesn't return elapsed time directly
         if success:
-            print(f"Backfill {table}: success")
+            print(f"Backfill {table}: success ({len(symbols)} symbols, {years}y)")
             return 0
         else:
             print(f"Backfill {table}: FAILED")
@@ -1508,6 +1522,66 @@ def _cmd_freshness(args: argparse.Namespace) -> int:
         print("  All tables are fresh.")
 
     return 1 if stale_tables else 0
+
+
+def _cmd_refresh_symbols(args: argparse.Namespace) -> int:
+    """刷新 all_symbols.txt：从数据源拉取全市场上市股票列表。
+
+    防误写保护：新列表比现有列表缩水 20% 以上时拒绝（--force 跳过）；
+    写入前将旧文件备份为 all_symbols.txt.bak。
+    """
+    from analysis_v2.core.config import ALL_SYMBOLS_FILE
+    from analysis_v2.data import _ensure_initialized
+    from analysis_v2.data.router import AutoDataSource
+
+    _ensure_initialized()
+    ds = AutoDataSource()
+    try:
+        symbols = sorted(set(ds.get_stock_list() or []))
+    except Exception as e:
+        print(f"Error: get_stock_list failed: {e}")
+        return 1
+    if not symbols:
+        print("Error: 数据源未返回股票列表（tushare 需要有效 token）")
+        return 1
+
+    old_symbols: list[str] = []
+    if ALL_SYMBOLS_FILE.exists():
+        old_symbols = [
+            s.strip()
+            for s in ALL_SYMBOLS_FILE.read_text().splitlines()
+            if s.strip() and not s.startswith("#")
+        ]
+
+    added = sorted(set(symbols) - set(old_symbols))
+    removed = sorted(set(old_symbols) - set(symbols))
+
+    if (
+        old_symbols
+        and len(symbols) < 0.8 * len(old_symbols)
+        and not getattr(args, "force", False)
+    ):
+        print(
+            f"Refused: 新列表 {len(symbols)} 只 < 现有 {len(old_symbols)} 只的 80%，"
+            "疑似数据源异常；确认无误请加 --force"
+        )
+        return 1
+
+    print(f"当前: {len(old_symbols)} 只, 最新: {len(symbols)} 只")
+    print(f"  新增 {len(added)}: {', '.join(added[:10])}{' ...' if len(added) > 10 else ''}")
+    print(f"  移除 {len(removed)}: {', '.join(removed[:10])}{' ...' if len(removed) > 10 else ''}")
+
+    if getattr(args, "dry_run", False):
+        print("(dry-run: 未写入)")
+        return 0
+
+    if old_symbols:
+        backup = ALL_SYMBOLS_FILE.with_name(ALL_SYMBOLS_FILE.name + ".bak")
+        backup.write_text("\n".join(old_symbols) + "\n")
+        print(f"旧列表已备份: {backup}")
+    ALL_SYMBOLS_FILE.write_text("\n".join(symbols) + "\n")
+    print(f"已写入 {ALL_SYMBOLS_FILE} ({len(symbols)} 只)")
+    return 0
 
 
 # ── pool (moved from cli_commands/pool.py) ──────────────────────────
@@ -2260,10 +2334,16 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     pfresh.set_defaults(handler=_cmd_freshness)
 
-    # -- refresh-symbols (regenerate all_symbols.txt) ------------
+    # ── refresh-symbols ────────────────────────────────────────────
     prs = sub.add_parser(
         "refresh-symbols",
-        help="从 stock_info parquet 表重新生成 all_symbols.txt",
+        help="从数据源刷新全市场股票列表（all_symbols.txt）",
+    )
+    prs.add_argument("--dry-run", action="store_true", help="只预览变更，不写文件")
+    prs.add_argument(
+        "--force",
+        action="store_true",
+        help="跳过缩水保护（新列表比旧列表少 20%% 以上时默认拒绝写入）",
     )
     prs.set_defaults(handler=_cmd_refresh_symbols)
 
