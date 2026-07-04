@@ -1,167 +1,24 @@
-"""Parquet 文件合并工具 — 将日期分组的因子 parquet 合并为 consolidated 格式。
+#!/usr/bin/env python3
+"""因子 Parquet 合并工具（兼容旧入口）—— 委托给 analysis_v2.factor_batch.consolidation
 
-用法:
-    python scripts/merge_factor_parquets.py \\
-        --factor-root data_cache/factors \\
-        --output-dir data_cache/factors/consolidated \\
+用法（新入口）:
+    uv run python -m analysis_v2.factor_batch.consolidation.merge \
+        --factor-root data_cache/factors \
+        --output-dir data_cache/factors/consolidated \
         --start-date 2024-01-01 --end-date 2024-12-31
+
+注意: 此脚本保留仅做向后兼容，新代码请直接用模块入口。
 """
 
-from __future__ import annotations
-
-import argparse
-import os
 import sys
 from pathlib import Path
 
-import numpy as np
-import pandas as pd
+# 确保项目在 sys.path 中
+_here = Path(__file__).resolve().parent.parent
+if str(_here) not in sys.path:
+    sys.path.insert(0, str(_here))
 
-
-def parse_date_from_dir(date_dir: str) -> str:
-    """将日期目录名转换为 YYYYMMDD 格式。
-
-    Args:
-        date_dir: 形如 "2024-01-02" 的日期字符串。
-
-    Returns:
-        形如 "20240102" 的紧凑日期字符串。
-    """
-    parts = date_dir.split("-")
-    return "".join(parts)
-
-
-def load_factor_panel(factor_root: str, date: str) -> pd.DataFrame | None:
-    """加载指定日期的因子面板。
-
-    搜索路径: <factor_root>/<YYYY>/<date>/*.parquet
-    当日期目录不存在或 parquet 全为空时返回 None。
-
-    Args:
-        factor_root: 因子数据根目录。
-        date: 形如 "2024-01-02" 的日期字符串。
-
-    Returns:
-        合并后的 DataFrame，或 None（无数据）。
-    """
-    date_compact = parse_date_from_dir(date)
-    year = date[:4]
-    date_dir = Path(factor_root) / year / date
-
-    if not date_dir.exists() or not date_dir.is_dir():
-        return None
-
-    parquet_files = sorted(date_dir.glob("*.parquet"))
-    if not parquet_files:
-        return None
-
-    dfs: list[pd.DataFrame] = []
-    for pf in parquet_files:
-        try:
-            df = pd.read_parquet(pf)
-            if df.empty:
-                continue
-            dfs.append(df)
-        except Exception:
-            continue
-
-    if not dfs:
-        return None
-
-    if len(dfs) == 1:
-        return dfs[0]
-
-    # 多 parquet 合并: 统一键列类型后 merge
-    join_keys = ["symbol", "date"]
-
-    def _ensure_key_dtype(df: pd.DataFrame) -> pd.DataFrame:
-        """确保 join_keys 列的 dtypes 一致（统一用str）。"""
-        df = df.copy()
-        for k in join_keys:
-            if k in df.columns:
-                if k == "date":
-                    # date dtype 不一致时 astype(str) 产生不同格式，
-                    # 统一先转 datetime 再格式化为 YYYY-MM-DD
-                    df[k] = pd.to_datetime(df[k], errors="coerce")
-                    df[k] = df[k].dt.strftime("%Y-%m-%d")
-                else:
-                    df[k] = df[k].astype(str)
-        return df
-
-    base = _ensure_key_dtype(dfs[0])
-    for extra_df in dfs[1:]:
-        extra = _ensure_key_dtype(extra_df)
-        common_keys = [k for k in join_keys if k in base.columns and k in extra.columns]
-        # Drop duplicate non-key columns from extra before merging
-        dup_cols = [c for c in extra.columns if c not in common_keys and c in base.columns]
-        extra = extra.drop(columns=dup_cols)
-        if common_keys:
-            base = base.merge(extra, on=common_keys, how="outer")
-        else:
-            # 回退：按行 concat
-            base = pd.concat([base, extra], axis=1, ignore_index=False)
-
-    if base.empty:
-        return None
-
-    return base
-
-
-def write_consolidated(
-    df: pd.DataFrame,
-    output_dir: str,
-    year: str,
-    date_str: str,
-) -> str:
-    """将因子面板写入 consolidated parquet。
-
-    输出路径: <output_dir>/<year>/factors_<YYYYMMDD>.parquet
-    输出包含列: instrument, trade_date, 以及所有因子列。
-
-    Args:
-        df: 因子面板 DataFrame。
-        output_dir: 输出根目录。
-        year: 年份字符串，如 "2024"。
-        date_str: 日期字符串，如 "2024-12-01"。
-
-    Returns:
-        输出文件的完整路径。
-    """
-    date_compact = parse_date_from_dir(date_str)
-    year_dir = Path(output_dir) / year
-    year_dir.mkdir(parents=True, exist_ok=True)
-
-    out_path = year_dir / f"factors_{date_compact}.parquet"
-    df.to_parquet(out_path, index=False)
-    return str(out_path.resolve())
-
-
-# ══════════════════════════════════════════════
-# CLI
-# ══════════════════════════════════════════════
-
-
-def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="合并因子 parquet 文件")
-    parser.add_argument("--factor-root", required=True)
-    parser.add_argument("--output-dir", required=True)
-    parser.add_argument("--start-date", required=True)
-    parser.add_argument("--end-date", required=True)
-    return parser.parse_args(argv)
-
-
-def main(argv: list[str] | None = None) -> None:
-    args = _parse_args(argv)
-    dates = pd.date_range(args.start_date, args.end_date, freq="B")
-
-    for d in dates:
-        date_str = d.strftime("%Y-%m-%d")
-        df = load_factor_panel(args.factor_root, date_str)
-        if df is None:
-            continue
-        write_consolidated(df, args.output_dir, str(d.year), date_str)
-        print(f"Merged: {date_str} -> {args.output_dir}/{d.year}/factors_{d.strftime('%Y%m%d')}.parquet")
-
+from analysis_v2.factor_batch.consolidation import merge_factors
 
 if __name__ == "__main__":
-    main()
+    sys.exit(merge_factors(sys.argv[1:] if len(sys.argv) > 1 else None))

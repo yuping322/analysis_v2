@@ -111,8 +111,11 @@ markers = [
 [tool.coverage.run]
 source = ["analysis_v2"]
 omit = ["*/tests/*", "*/plugins/*", "*/scripts/*", "*/output/*"]
-command_line = "-m pytest"
-fail_under = 30
+
+[tool.coverage.report]
+fail_under = 30  # 棘轮：只升不降
+show_missing = true
+precision = 1
 
 [tool.ruff]
 line-length = 88
@@ -193,7 +196,7 @@ ignore = [
 "stockdb/client.py" = ["PLC0415", "TRY003", "EM101", "PLW2901", "FBT001", "FBT002", "C901", "PLR0912", "PLR0913", "EM102", "B905"]
 "stockdb/query.py" = ["FBT001", "FBT003", "PLR1714", "TRY003", "EM102", "TC003"]
 "stockdb/resample.py" = ["DTZ007", "TRY003", "EM102"]
-"stockdb/updater.py" = ["PLC0415", "DTZ005", "PLW2901", "TRY003", "TC003"]
+"stockdb/updater.py" = ["PLC0415", "DTZ005", "PLW2901", "TRY003", "TC003", "PERF203", "EM102", "FBT001", "FBT002", "PLR0913", "S310", "TRY300"]
 "stockdb/fq.py" = ["C901"]
 "stockdb/mcp/server.py" = ["INP001", "F401", "RUF100", "PLR0913"]
 "stockdb/tests/**/*" = ["S101", "F401", "ARG002", "E501", "PT018", "PLC0415", "RUF059", "FBT003"]

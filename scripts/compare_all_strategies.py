@@ -42,6 +42,9 @@ from analysis_v2.ml.platform.components.factors.jq_factors import (
     JQ_FACTOR_CATEGORIES,
     compute_jq_factor_panels,
 )
+from analysis_v2.ml.platform.components.factors.baseline_factors import (
+    compute_baseline_factor_panels,
+)
 from analysis_v2.ml.platform.data.data_adapter import (
     compute_all_factors_b,
     load_raw_market_data,
@@ -172,13 +175,20 @@ def run_comparison(
     sb_factors = compute_all_factors_b(panels)
     logger.info("  → Strategy B factors: %d panels computed in %.1fs", len(sb_factors), time.time() - t0)
 
-    # Step 3: Merge all factor panels
+    # Step 3: Compute baseline factors (strategy_a + production stubs)
+    logger.info("\n  Step 3: Computing baseline + production factors...")
+    t0 = time.time()
+    bl_factors = compute_baseline_factor_panels(panels)
+    logger.info("  → Baseline factors: %d panels computed in %.1fs", len(bl_factors), time.time() - t0)
+
+    # Step 4: Merge all factor panels
     factor_panels = dict(jq_factors)
     factor_panels.update(sb_factors)
-    logger.info("\n  Step 3: Total factor panels: %d", len(factor_panels))
-
-    # Step 4: Run compare_all
-    logger.info("\n  Step 4: Running compare_all for %d strategies...", len(ALL_STRATEGIES))
+    factor_panels.update(bl_factors)
+    stubs = sum(1 for k in bl_factors if k.startswith("prod_"))
+    logger.info("\n  Step 4: Total factor panels: %d (%d real + %d prod stubs)", len(factor_panels), len(factor_panels) - stubs, stubs)
+    # Step 5: Run compare_all
+    logger.info("\n  Step 5: Running compare_all for %d strategies...", len(ALL_STRATEGIES))
     t0 = time.time()
     results = compare_all(
         close=panels["close"],

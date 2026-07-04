@@ -108,10 +108,11 @@ def _load_daily(subdir: str, start_ymd: str = "2023-10-01", end_ymd: str = "2026
     parts = []
     for f in files:
         date_str = Path(f).parent.name.replace("date=", "")
+        date_compact = date_str.replace("-", "")
         # Skip files outside the date range to avoid loading unnecessary data
-        if start_ymd and date_str < start_ymd.replace("-", ""):
+        if start_ymd and date_compact < start_ymd.replace("-", ""):
             continue
-        if end_ymd and date_str > end_ymd.replace("-", ""):
+        if end_ymd and date_compact > end_ymd.replace("-", ""):
             continue
         df_part = pd.read_parquet(f)
         df_part["date"] = date_str

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import logging
 
-from ..core.config import LOOKBACK_DAYS
+from ..core.config import FACTOR_CACHE_DIR, LOOKBACK_DAYS
 
 logger = logging.getLogger(__name__)
+DEFAULT_OUTPUT_DIR = str(FACTOR_CACHE_DIR)
 
 
 def classify_factors(

@@ -731,7 +731,7 @@ class FactorRegistry:
     # PanelContext 跨调用缓存（避免重复加载/对齐财务/估值/分析师数据）
     _panel_ctx_cache: dict = {}
     _panel_ctx_cache_lock = threading.RLock()
-    _MAX_PANEL_CTX_CACHE_SIZE = 4
+    _MAX_PANEL_CTX_CACHE_SIZE = 1
 
     @classmethod
     def register(

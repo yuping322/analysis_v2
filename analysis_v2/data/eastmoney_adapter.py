@@ -453,26 +453,37 @@ class EastMoneyDataSource(AbstractDataSource):
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
-            fmt_date = self._normalize_date(date)
-            df = ak.stock_zh_a_tick_txjs(symbol=ak_symbol, trade_date=fmt_date)
+            try:
+                # akshare >= 1.14 renamed stock_zh_a_tick_txjs -> stock_zh_a_tick_tx_js
+                df = ak.stock_zh_a_tick_tx_js(symbol=ak_symbol)
+                col_map = {
+                    "成交时间": "time",
+                    "成交价格": "price",
+                    "成交量": "volume",
+                    "成交金额": "amount",
+                    "性质": "trade_type",
+                }
+            except AttributeError:
+                # Fallback for older akshare (pre-1.14)
+                fmt_date = self._normalize_date(date)
+                df = ak.stock_zh_a_tick_txjs(symbol=ak_symbol, trade_date=fmt_date)
+                col_map = {
+                    "时间": "time",
+                    "价格": "price",
+                    "成交量": "volume",
+                    "成交额": "amount",
+                    "买盘量": "bid_volume",
+                    "卖盘量": "ask_volume",
+                }
             if df is None or df.empty:
                 return pd.DataFrame()
-            col_map = {
-                "时间": "time",
-                "价格": "price",
-                "成交量": "volume",
-                "成交额": "amount",
-                "买盘量": "bid_volume",
-                "卖盘量": "ask_volume",
-            }
             df = self._normalize_df_columns(df, col_map)
             if "time" in df.columns:
                 df["datetime"] = pd.to_datetime(date + " " + df["time"].astype(str))
                 df = df.set_index("datetime")
                 df.index = pd.DatetimeIndex(df.index)
-            df = self._to_numeric_cols(
-                df, ["price", "volume", "amount", "bid_volume", "ask_volume"]
-            )
+            numeric_cols = [c for c in ["price", "volume", "amount", "bid_volume", "ask_volume"] if c in df.columns]
+            df = self._to_numeric_cols(df, numeric_cols)
             return df.sort_index()
         except Exception as e:
             log_api_error(f"get_call_auction for {symbol} on {date}", e)
