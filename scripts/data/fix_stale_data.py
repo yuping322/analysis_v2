@@ -47,7 +47,7 @@ LOG_DIR.mkdir(parents=True, exist_ok=True)
 # ── Tushare Token ──────────────────────────────────────────────
 TUSHARE_TOKEN = os.environ.get(
     "ANALYSIS_TUSHARE_TOKEN",
-    "4b33969578cd316eb788f60605711745360834aded78ac672f2a0537",
+    "",
 )
 
 # ── Today ───────────────────────────────────────────────────────

@@ -44,7 +44,7 @@ CACHE_TEMP = PROJECT_ROOT / "data_cache" / "temp"
 REPORT_DIR = CACHE_TEMP / "reports"
 TUSHARE_TOKEN = os.environ.get(
     "ANALYSIS_TUSHARE_TOKEN",
-    "4b33969578cd316eb788f60605711745360834aded78ac672f2a0537",
+    "",
 )
 SLEEP = 0.35
 

@@ -1607,7 +1607,7 @@ def _cmd_regime_timing(args: argparse.Namespace) -> int:
         if getattr(args, "json", False):
             print(json.dumps(result.to_dict(), indent=2))
         else:
-            print(f"\n=== Regime Timing Backtest ===")
+            print("\n=== Regime Timing Backtest ===")
             print(
                 f"  Return: {metrics['total_return_pct']:.2f}%  "
                 f"Sharpe: {metrics['sharpe_ratio']:.2f}  "

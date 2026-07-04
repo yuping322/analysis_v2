@@ -174,6 +174,51 @@ class DataFetcher:
         self._st_set_cache = result
         return result
 
+    def _get_trading_days(self) -> list[str] | None:
+        """懒加载交易日历列表。
+
+        使用 AutoDataSource.get_trading_calendar() 获取实际交易日，
+        避免用 pd.bdate_range（含法定假日导致 false positive 缺口）。
+        失败时返回 None，由调用方回退到 pd.bdate_range。
+        """
+        if self._trading_days_cache is not None:
+            return self._trading_days_cache
+        try:
+            import pandas as pd
+            # 先尝试本地 trading_calendar 表
+            try:
+                cal_df = self._manager.read(
+                    "trading_calendar",
+                    columns=["date", "is_trading_day"],
+                )
+                if cal_df is not None and not cal_df.empty:
+                    if "is_trading_day" in cal_df.columns:
+                        trading = cal_df[cal_df["is_trading_day"] == True]["date"]
+                    else:
+                        trading = cal_df["date"]
+                    self._trading_days_cache = sorted(
+                        d.strftime("%Y-%m-%d") if hasattr(d, 'strftime') else str(d)
+                        for d in trading
+                    )
+                    if self._trading_days_cache:
+                        return self._trading_days_cache
+            except Exception:
+                pass
+
+            # Fallback: via AutoDataSource
+            cal = self._ds.get_trading_calendar()
+            if cal is not None:
+                cal_list = list(cal)
+                self._trading_days_cache = sorted(
+                    d.strftime("%Y-%m-%d") if hasattr(d, 'strftime') else str(d)
+                    for d in pd.DatetimeIndex(cal_list)
+                )
+                if self._trading_days_cache:
+                    return self._trading_days_cache
+        except Exception as e:
+            logger.debug("Failed to load trading calendar: %s", e)
+        return None
+
     def _upsert_write(self, table_name: str, data: pd.DataFrame) -> None:
         if data is None or data.empty:
             return
@@ -236,9 +281,17 @@ class DataFetcher:
         if ctx.start_date is None:
             return False
         existing = set(self._manager.list_partitions(table_name))
-        expected = pd.bdate_range(ctx.start_date, ctx.end_date)
-        expected_str = {d.strftime("%Y-%m-%d") for d in expected}
-        if expected_str.issubset(existing):
+        # 优先使用交易日历，避免法定假日导致 false positive 缺口
+        trading_days = self._get_trading_days()
+        if trading_days is not None:
+            expected = [
+                d for d in trading_days
+                if ctx.start_date <= pd.Timestamp(d).date() <= ctx.end_date.date()
+            ]
+        else:
+            expected = pd.bdate_range(ctx.start_date, ctx.end_date)
+            expected = [d.strftime("%Y-%m-%d") for d in expected]
+        if set(expected).issubset(existing):
             return True
         return False
 

@@ -646,7 +646,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
             "Factor '%s' not found in cache. Run 'analysis-v2 factor pool' first.", factor_name
         )
         print(f"[SCAN] Factor: {factor_name}")
-        print(f"[SCAN] Status: NOT_FOUND (not in cache)")
+        print("[SCAN] Status: NOT_FOUND (not in cache)")
         return 0
 
     factor_panel = panels[factor_name]

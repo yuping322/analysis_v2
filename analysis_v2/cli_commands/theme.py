@@ -148,7 +148,7 @@ def _stage_market_data() -> dict:
     import duckdb
     import pandas as pd
 
-    print(f"  ├─ Market Data 行情概览 ─────────────────────────────────────┤")
+    print("  ├─ Market Data 行情概览 ─────────────────────────────────────┤")
 
     stats = duckdb.sql(f"""
         SELECT
@@ -213,7 +213,7 @@ def _stage_synergy(limit: int = 200) -> dict:
     priority_themes += [t for t, _ in industry_sizes[:5]]
 
     print(hr(f"Theme Synergy — {len(priority_themes)} 主题"))
-    print(f"  窗口: 2025-01 ~ 2025-06 (约 120 交易日)")
+    print("  窗口: 2025-01 ~ 2025-06 (约 120 交易日)")
     print()
 
     results: dict[str, dict] = {}
@@ -279,8 +279,8 @@ def _stage_event_study() -> dict:
 
     r = ThemeRegistry()
 
-    print(f"  ├─ Event Study 事件研究 ────────────────────────────────────┤")
-    print(f"  │  方法: |change_pct| > 9% → 主题篮子收益                     │")
+    print("  ├─ Event Study 事件研究 ────────────────────────────────────┤")
+    print("  │  方法: |change_pct| > 9% → 主题篮子收益                     │")
 
     extreme_days = duckdb.sql(f"""
         SELECT symbol, date, change_pct
@@ -291,7 +291,7 @@ def _stage_event_study() -> dict:
     """).fetchdf()
 
     if extreme_days.empty:
-        print(f"  │  (no events found)                                     │")
+        print("  │  (no events found)                                     │")
         print(f"  └{'─' * 60}┘")
         print()
         return {"n_events": 0, "n_analyzed": 0}
@@ -450,7 +450,7 @@ def _stage_attribution(judgment_date: str = "2025-01-01", limit: int = 200,
     # Build matrix
     mat = AttributionMatrix(log.db_path)
     summary = mat.summary(horizon=60)
-    print(f"\n  归因矩阵 (horizon=60):")
+    print("\n  归因矩阵 (horizon=60):")
     print(f"    {summary.to_string(index=False)}")
     print()
 
@@ -711,7 +711,7 @@ def _print_list_from_cache(args: argparse.Namespace) -> dict | None:
         if len(concept_themes) > 15:
             print(f"  │  ... ({len(concept_themes) - 15} more)                    │")
     print(f"  │{'─'*68}│")
-    print(f"  │  Tip: use 'analysis-v2 theme info <name>' for detailed theme info     │")
+    print("  │  Tip: use 'analysis-v2 theme info <name>' for detailed theme info     │")
     print(f"  └{'─'*68}┘")
     print()
     return cached
@@ -964,7 +964,7 @@ def _cmd_list(args: argparse.Namespace) -> int:
         if len(concept_themes) > 15:
             print(f"  │  ... ({len(concept_themes) - 15} more)                    │")
     print(f"  │{'─'*68}│")
-    print(f"  │  Tip: use 'analysis-v2 theme info <name>' for detailed theme info     │")
+    print("  │  Tip: use 'analysis-v2 theme info <name>' for detailed theme info     │")
     print(f"  └{'─'*68}┘")
     print()
 
@@ -1018,7 +1018,7 @@ def _cmd_info(args: argparse.Namespace) -> int:
         print()
         print(f"  ┌{'─'*60}┐")
         print(f"  │  No theme found matching '{name}'{' ' * (41 - len(name))}│")
-        print(f"  │  Use 'analysis-v2 theme list' to see all available themes    │")
+        print("  │  Use 'analysis-v2 theme list' to see all available themes    │")
         print(f"  └{'─'*60}┘")
         print()
     return 0
@@ -1097,7 +1097,7 @@ def _display_info_result(result: dict, name: str):
             display_sym = sym.replace(".XSHE", "").replace(".XSHG", "")
             others = ", ".join(themes[:3])
             if len(themes) > 3:
-                others += f"..."
+                others += "..."
             print(f"  │    {display_sym:12s} → {others:<45s}│")
         if n_overlap > 5:
             print(f"  │    ... and {n_overlap - 5} more{' ' * 44}│")
@@ -1120,7 +1120,7 @@ def _display_fuzzy_candidates(query: str, matches: list, sizes: dict):
     if len(matches) > 10:
         print(f"  │  ... and {len(matches) - 10} more{' ' * 45}│")
     print(f"  │{'─'*60}│")
-    print(f"  │  Tip: use exact theme name from 'analysis-v2 theme list'      │")
+    print("  │  Tip: use exact theme name from 'analysis-v2 theme list'      │")
     print(f"  └{'─'*60}┘")
     print()
 

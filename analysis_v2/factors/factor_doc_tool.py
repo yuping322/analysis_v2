@@ -229,7 +229,6 @@ def main():
             "base.py",
             "factory.py",
             "pipeline.py",
-            "batch_compute.py",
             "preprocess.py",
             "processors.py",
             "constants.py",

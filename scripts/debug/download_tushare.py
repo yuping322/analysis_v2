@@ -27,8 +27,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 MD = ROOT / "data_cache" / "market_data"
 
-TUSHARE_TOKEN = os.environ.get("ANALYSIS_TUSHARE_TOKEN",
-                               "4b33969578cd316eb788f60605711745360834aded78ac672f2a0537")
+TUSHARE_TOKEN = os.environ.get("ANALYSIS_TUSHARE_TOKEN", "")
 ts.set_token(TUSHARE_TOKEN)
 pro = ts.pro_api(timeout=30)
 SLEEP = 0.35

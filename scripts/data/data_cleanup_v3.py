@@ -719,7 +719,7 @@ def main():
 
     if not SKIP_BACKFILL:
         import tushare as ts
-        ts.set_token("4b33969578cd316eb788f60605711745360834aded78ac672f2a0537")
+        ts.set_token(os.environ.get("ANALYSIS_TUSHARE_TOKEN", ""))
         pro = ts.pro_api()
 
         log.info("=" * 60)

@@ -82,7 +82,8 @@ class FactorAPI:
             FactorResult 结果对象
         """
         builder = self.query()
-        builder.securities(*securities)
+        if securities:
+            builder.securities(*securities)
         builder.factors(*factors)
 
         if start_date and end_date:
