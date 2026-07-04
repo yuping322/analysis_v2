@@ -83,13 +83,13 @@ def _run(args: argparse.Namespace) -> int:
     if lup_data:
         total_stocks = sum(v.get("涨停", 0) for v in lup_data.values())
         print(f"  真实涨停池(limit_up_pool): {len(lup_data)}天, {total_stocks}只涨停股票")
-        print(f"    含封板资金/封板时间/连板数/炸板次数/所属行业")
+        print("    含封板资金/封板时间/连板数/炸板次数/所属行业")
         for d, v in sorted(lup_data.items()):
             print(f"    {d}: 涨停{v.get('涨停',0)}只, 跌停{v.get('跌停',0)}只")
         print(f"  ⚠️ 仅{len(lup_data)}天数据，不足以独立替代 stock_daily proxy")
     else:
-        print(f"  真实涨停池(limit_up_pool): ❌ 无缓存数据")
-        print(f"  → 用 `analysis-v2 market sentiment-collect --backfill` 采集")
+        print("  真实涨停池(limit_up_pool): ❌ 无缓存数据")
+        print("  → 用 `analysis-v2 market sentiment-collect --backfill` 采集")
 
     # 2. Proxy quality
     print()

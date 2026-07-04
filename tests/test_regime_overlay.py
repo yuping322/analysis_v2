@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.ml.v2.synthesis.regime_overlay import (
+from analysis_v2.ml.platform.components.synthesis.regime_overlay import (
     DiscreteRegimeOverlay,
     compute_efficiency_ratio,
 )

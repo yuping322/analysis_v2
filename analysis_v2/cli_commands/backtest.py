@@ -981,7 +981,7 @@ def _cmd_backtest_compare(args: argparse.Namespace) -> int:
     elif args.pool:
         symbols = _load_symbols_from_source(args.pool, proj_root, date=end_dt)
     else:
-        symbols = None
+        symbols = _load_symbols_from_source(None, proj_root, date=end_dt)
     factor_names = [args.factor1, args.factor2]
     start = args.start or (today - timedelta(days=90)).strftime("%Y-%m-%d")
     end = args.end or today.strftime("%Y-%m-%d")
@@ -1607,7 +1607,7 @@ def _cmd_regime_timing(args: argparse.Namespace) -> int:
         if getattr(args, "json", False):
             print(json.dumps(result.to_dict(), indent=2))
         else:
-            print(f"\n=== Regime Timing Backtest ===")
+            print("\n=== Regime Timing Backtest ===")
             print(
                 f"  Return: {metrics['total_return_pct']:.2f}%  "
                 f"Sharpe: {metrics['sharpe_ratio']:.2f}  "

@@ -79,7 +79,7 @@ def _cmd_report(args: argparse.Namespace) -> int:
     print(f"  进入状态: {in_state_since.date()} ({days_in_state} 天前)")
     print(f"  建议动作: {current_action}")
     print(f"  触发原因: {latest['reason']}")
-    print(f"\n切换统计:")
+    print("\n切换统计:")
     print(f"  累计切换: {len(switches)} 次 ({yearly_switches:.1f} 次/年)")
     print(f"  平均持续: {durations['count'].mean():.0f} 天")
     print(f"\n状态分布 ({total_days} 天):")
@@ -87,14 +87,14 @@ def _cmd_report(args: argparse.Namespace) -> int:
         lbl = MarketState(s).label_cn() if s in [m.value for m in MarketState] else s
         d = avg_dur.get(s, 0)
         print(f"  {lbl:16s}: {c:4d} 天 ({c/total_days*100:5.1f}%), 平均持续 {d:.0f} 天")
-    print(f"\n条件 alpha (bp/天):")
+    print("\n条件 alpha (bp/天):")
     for _, r in cond.iterrows():
         lbl = MarketState(r["state"]).label_cn() if r["state"] in [m.value for m in MarketState] else r["state"]
         sig = "✅" if r["p_value"] < 0.05 else " "
         print(f"  {lbl:16s} | {r['dimension']:>10s}: "
               f"{r['mean_alpha_bp']:+7.1f}bp (t={r['t_stat']:+5.2f}, p={r['p_value']:.4f}) {sig}")
 
-    print(f"\n最近 5 次切换:")
+    print("\n最近 5 次切换:")
     for _, r in switches.tail(5).iterrows():
         lbl = MarketState(r["state"]).label_cn() if r["state"] in [m.value for m in MarketState] else r["state"]
         print(f"  {r['date'].date()} → {lbl:16s} ({r['reason']})")
@@ -184,7 +184,7 @@ def _show_sentiment_cycle(df: pd.DataFrame | None) -> None:
         prev_regime = regimes.shift(1)
         switches = df[regimes != prev_regime]
         if len(switches) > 0:
-            print(f"\n  最近 5 次状态切换:")
+            print("\n  最近 5 次状态切换:")
             for _, r in switches.tail(5).iterrows():
                 rm = r["metadata"]
                 plus_z = f"z={rm.get('limit_z', 0):+.1f}/{rm.get('prem_z', 0):+.1f}"

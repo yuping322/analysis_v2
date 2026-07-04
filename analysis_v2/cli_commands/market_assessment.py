@@ -86,7 +86,7 @@ def _generate_charts() -> list[str]:
         date_labels = [str(alpha.index[w].date())[:7] for w in windows[:-1]]
         ax.set_xticks(range(len(windows) - 1))
         ax.set_xticklabels(date_labels, fontsize=7, rotation=45, ha="right")
-        ax.set_title(f"维度显著性热力图 (–log10(p))  |  每 120 交易日均跨度", fontsize=10)
+        ax.set_title("维度显著性热力图 (–log10(p))  |  每 120 交易日均跨度", fontsize=10)
         plt.colorbar(im, ax=ax, label="–log10(p)")
         fig.tight_layout()
         path = _OUT_DIR / "chart_significance_heatmap.png"
@@ -229,7 +229,7 @@ def run(args: argparse.Namespace) -> int:
     _OUT_DIR = create_output_dir("market_analysis")
     from analysis_v2.core import cli_output
     cli_output.header("Market Assessment")
-    print(f"  日期范围: 2014-01 → 2026-05 (2837 个交易日)")
+    print("  日期范围: 2014-01 → 2026-05 (2837 个交易日)")
     print(f"  维度: {len(DIMENSION_8)} 维精简框架 ({', '.join(DIMENSION_8)})")
     print(f"  废弃: {len(DIMENSION_13) - len(DIMENSION_8)} 维 ({', '.join([d for d in DIMENSION_13 if d not in DIMENSION_8])})")
     print(f"  输出目录: {_OUT_DIR}")
@@ -267,7 +267,7 @@ def run(args: argparse.Namespace) -> int:
     top_ic = fa.get("top_ic", [])
     print(f"  高度冗余对: {n_red} 对 (|r|>0.9)")
     if top_ic:
-        print(f"  IC 前 10 (top t):")
+        print("  IC 前 10 (top t):")
         for f in top_ic[:5]:
             print(f"    {f.get('因子',''):<40s}  IC={f.get('IC均值',0):+.2f}%  t={f.get('t统计量',0):+.2f}")
 

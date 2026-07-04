@@ -81,7 +81,7 @@ def _show_factor_summary(out) -> None:
         elif isinstance(avail, list):
             out(f"  可用因子数: {len(avail)}")
         else:
-            out(f"  可用因子数: (不限)")
+            out("  可用因子数: (不限)")
         # Show how to use FactorCache
         out(textwrap.dedent("""\
         使用:

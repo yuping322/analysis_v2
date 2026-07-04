@@ -169,7 +169,19 @@ def single_factor_backtest(
         warnings.filterwarnings(
             "ignore", category=UserWarning, message=".*multiple columns.*"
         )
-        stats = pf.stats()
+        try:
+            stats = pf.stats()
+        except Exception:
+            logger.warning("pf.stats() failed due to pandas 3.x incompatibility; computing fallback stats")
+            stats = pd.Series({
+                "Total Return [%]": float(pf.total_return() * 100),
+                "Max Drawdown [%]": float(pf.max_drawdown() * 100),
+                "Win Rate [%]": float(pf.win_rate() * 100),
+                "Total Closed Trades": len(pf.trades.records),
+                "Calmar Ratio": 0.0,
+                "Sharpe Ratio": 0.0,
+                "Annualized Volatility": 0.0,
+            })
 
     # Compute portfolio-level returns from equity curve, NOT pf.returns().
     # pf.returns() for multi-column portfolios gives per-asset returns; summing
@@ -307,6 +319,7 @@ def _build_portfolio(
     slippage: float,
     size: float,
 ):
+
     # Use accumulate=False so each entry/exit pair creates a complete round-trip.
     # With accumulate=True, partial reductions never fully close positions in
     # short backtest windows (41 dates × 300 symbols), leading to Total Closed Trades = 0.

@@ -72,7 +72,7 @@ def _run(args: argparse.Namespace) -> int:
         if n > 0:
             collected[day_label] = {"limit_up": n, "limit_down": m}
 
-    print(f"\n=== 数据采集报告 ===")
+    print("\n=== 数据采集报告 ===")
     if collected:
         print(f"采集日: {len(collected)} 天")
         for d, v in sorted(collected.items()):
