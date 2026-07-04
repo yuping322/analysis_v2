@@ -261,9 +261,20 @@ class StoreManager:
                 if schema_freq == "daily" and "date" in merged.columns:
                     dates_in_data = merged["date"].dropna().unique()
                     if len(dates_in_data) > 0:
-                        expected_date = partition_value
-                    else:
-                        pass  # no date column to check
+                        try:
+                            date_strs = {
+                                pd.Timestamp(d).strftime("%Y-%m-%d")
+                                for d in dates_in_data
+                            }
+                            stray = date_strs - {str(partition_value)}
+                            if stray:
+                                logger.warning(
+                                    "Post-upsert: table=%s partition=%s contains rows "
+                                    "with mismatched dates: %s",
+                                    table, partition_value, sorted(stray)[:5],
+                                )
+                        except (ValueError, TypeError):
+                            pass  # non-coercible date values; skip check
 
         self._invalidate_cache(table)
         logger.info(

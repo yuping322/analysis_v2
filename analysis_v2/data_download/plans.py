@@ -81,10 +81,17 @@ DAILY_PLAN = DownloadPlan(
             start_date=datetime.now().strftime("%Y-%m-%d"),
             workers=1,
         ),
-        # Stage 4: 基金净值/持仓/ETF行情（使用 fund_only 符号列表）
+        # Stage 4: 基金净值/持仓（fund universe = fund_list ∪ etf_list）
         DownloadStage(
-            tables=["fund_nav", "fund_portfolio", "etf_hist"],
+            tables=["fund_nav", "fund_portfolio"],
             symbols="fund_only",
+            start_date=(datetime.now() - timedelta(days=60)).strftime("%Y-%m-%d"),
+            workers=2,
+        ),
+        # Stage 4b: ETF 行情（仅 etf_list 代码，纯场外基金无行情）
+        DownloadStage(
+            tables=["etf_hist"],
+            symbols="etf_only",
             start_date=(datetime.now() - timedelta(days=60)).strftime("%Y-%m-%d"),
             workers=2,
         ),

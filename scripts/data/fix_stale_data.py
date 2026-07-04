@@ -45,10 +45,7 @@ LOG_DIR = PROJECT_ROOT / "logs" / "data_fix"
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 
 # ── Tushare Token ──────────────────────────────────────────────
-TUSHARE_TOKEN = os.environ.get(
-    "ANALYSIS_TUSHARE_TOKEN",
-    "",
-)
+TUSHARE_TOKEN = os.environ.get("ANALYSIS_TUSHARE_TOKEN", "")
 
 # ── Today ───────────────────────────────────────────────────────
 TODAY = date.today()

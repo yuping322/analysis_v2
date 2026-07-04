@@ -798,6 +798,7 @@ COMMODITY_FUTURES_DAILY = CacheTable(
     frequency="daily",
     provider_method="get_commodity_futures_daily",
     custom_storage=True,
+    universe="futures",
 )
 
 CURRENCY_EXCHANGE_RATE = CacheTable(
