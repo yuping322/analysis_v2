@@ -792,8 +792,16 @@ def _run_backtest_compare_impl(**kwargs) -> int:
         end_dt = kwargs.get("end") or datetime.now().strftime("%Y-%m-%d")
         symbols = _load_symbols_from_source(pool, proj_root, date=end_dt)
     else:
-        symbols = None
-    factor_names = [kwargs["factor1"], kwargs["factor2"]]
+        end_dt = kwargs.get("end") or datetime.now().strftime("%Y-%m-%d")
+        symbols = _load_symbols_from_source(None, proj_root, date=end_dt)
+    # Validate required args
+    factor1 = kwargs.get("factor1")
+    factor2 = kwargs.get("factor2")
+    if not factor1 or not factor2:
+        print("Error: --factor1 and --factor2 are required for compare mode")
+        return 1
+    
+    factor_names = [factor1, factor2]
     run_id = f"compare_{factor_names[0]}_vs_{factor_names[1]}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
     log_dir = proj_root / "logs" / "backtest" / run_id
     setup_logging(log_dir=str(log_dir), level="INFO")
@@ -982,6 +990,10 @@ def _cmd_backtest_compare(args: argparse.Namespace) -> int:
         symbols = _load_symbols_from_source(args.pool, proj_root, date=end_dt)
     else:
         symbols = _load_symbols_from_source(None, proj_root, date=end_dt)
+    # Validate required args
+    if not args.factor1 or not args.factor2:
+        print("Error: --factor1 and --factor2 are required for compare mode")
+        return 1
     factor_names = [args.factor1, args.factor2]
     start = args.start or (today - timedelta(days=90)).strftime("%Y-%m-%d")
     end = args.end or today.strftime("%Y-%m-%d")

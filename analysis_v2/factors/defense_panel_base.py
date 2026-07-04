@@ -35,15 +35,50 @@ def load_ohlcv_panels(
     Returns:
         c, o, h, l, v, a_amt, rets, concurrent_rets, pe, mc
         All are date×symbol DataFrames.
-    NOTE: start_date and end_date are now required params (hardcoded defaults removed).
-    Future migration: use FactorCache (analysis_v2.core.FactorCache.load_market_panel)
-    instead of load_raw_data to eliminate the layer violation (factors → evaluation).
     """
-    from analysis_v2.evaluation.statistics.fast_batch_evaluator import (
-        load_raw_data,
+    import warnings
+    warnings.warn(
+        "defense_panel_base.load_ohlcv_panels is deprecated — "
+        "use FactorCache (analysis_v2.core.FactorCache) directly.",
+        DeprecationWarning,
+        stacklevel=2,
     )
+    from analysis_v2.core.factor_cache import FactorCache
 
-    return load_raw_data(cache_dir, start_date, end_date)
+    cache = FactorCache(cache_dir)
+
+    # Load OHLCV + amount via FactorCache (replaces fast_batch_evaluator.load_raw_data)
+    panels = cache.load_market_panel(start_date, end_date, columns=[
+        "close", "open", "high", "low", "volume", "amount",
+    ])
+
+    c = panels.get("close", pd.DataFrame())
+    o = panels.get("open", pd.DataFrame())
+    h = panels.get("high", pd.DataFrame())
+    l = panels.get("low", pd.DataFrame())
+    v = panels.get("volume", pd.DataFrame())
+    a_amt = panels.get("amount", pd.DataFrame())
+
+    # Compute returns (same as store + forward pct_change)
+    rets = c.pct_change().shift(-1) if not c.empty else pd.DataFrame()
+    concurrent_rets = c.pct_change() if not c.empty else pd.DataFrame()
+
+    # Load valuation (if available)
+    from analysis_v2.core.factor_cache import FactorCache as _FC
+    try:
+        val = _FC(cache_dir).load_meta_panel("stock_valuation", start_date, end_date,
+                                              columns=["pe_ratio", "market_cap", "circulating_market_cap"])
+        pe = val.get("pe_ratio", None) if val else None
+        mc = val.get("market_cap", None) if val else None
+        if pe is not None and not pe.empty:
+            pe = pe.astype(float)
+        if mc is not None and not mc.empty:
+            mc = mc.astype(float)
+    except Exception:
+        pe = None
+        mc = None
+
+    return c, o, h, l, v, a_amt, rets, concurrent_rets, pe, mc
 
 
 def load_event_panel(

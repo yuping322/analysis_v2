@@ -395,8 +395,7 @@ def main():
     # Summary
     print(f"  Train:  Ret={m_tr['ar']:+.2%} S={m_tr['sh']:.3f} DD={m_tr['dd']:.1%} IR={m_tr['ir']:.3f}")
     print(f"  OOS:    Ret={m_oos['ar']:+.2%} S={m_oos['sh']:.3f} DD={m_oos['dd']:.1%} IR={m_oos['ir']:.3f}")
-    print(f"
-  Time: {time.time()-T0:.1f}s")
+    print(f"\n  Time: {time.time()-T0:.1f}s")
     print(f"  Output: {OUT_DIR}/")
     print(f"\n{'='*60}")
     print("  SUMMARY")

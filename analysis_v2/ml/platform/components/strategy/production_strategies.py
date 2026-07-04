@@ -326,6 +326,36 @@ _register(StrategyMeta(
 
 
 
+
+# ============================================================================
+# C1 -- VOLUME FILTER CHAMPION (volume-only, no factors needed)
+# ============================================================================
+
+_C1_DESC = (
+    "VOLUME FILTER CHAMPION: Regime-adaptive volume filter strategy.\n"
+    "Uses NO factors - filters universe by volume percentile based on market regime.\n"
+    "Validated OOS 2018-2024: 37/37 walk-forward windows with positive excess.\n"
+    "Sharpe=1.365 (2025-2026), Excess vs EW=+11.00%.\n\n"
+    "Architecture:\n"
+    "  Layer 1: Price filter (min 2 CNY, ST-excluded)\n"
+    "  Layer 2: Regime-adaptive volume filter (bull 5% / normal 15% / bear 40%)\n"
+    "  Layer 3: 20d rebalance, equal-weight, cost-aware (0.40% round-trip)\n\n"
+    "Structural alpha root cause: low-volume A-shares are disproportionately\n"
+    "shell companies, name-lending stocks, and zombie structures.\n"
+    "Source: analysis_v2/output/strategy/best/"
+)
+
+_register(StrategyMeta(
+    name="C1_VolumeFilter",
+    display="成交量过滤择时 (Champion)",
+    group="production",
+    weights={},
+    description=_C1_DESC,
+    factors_needed=[],
+    holding_periods=["20d"],
+))
+
+
 def get_production_strategies() -> Dict[str, StrategyMeta]:
     """Get all production strategies (alias of PRODUCTION_STRATEGIES)."""
     return dict(PRODUCTION_STRATEGIES)

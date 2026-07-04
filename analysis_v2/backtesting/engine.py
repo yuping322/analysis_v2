@@ -172,14 +172,33 @@ def single_factor_backtest(
         try:
             stats = pf.stats()
         except Exception:
-            logger.warning("pf.stats() failed due to pandas 3.x incompatibility; computing fallback stats")
+            logger.warning(
+                "pf.stats() failed due to pandas 3.x incompatibility; "
+                "computing fallback stats from equity curve + trades"
+            )
+            total_return_pct = float((equity.iloc[-1] / equity.iloc[0] - 1) * 100)
+            cummax_equity = equity.cummax()
+            dd = (equity - cummax_equity) / cummax_equity
+            max_dd_pct = float(dd.min() * 100)
+
+            trades_df = pf.trades.records
+            if trades_df is not None and len(trades_df) > 0 and 'return' in trades_df.columns:
+                wins = int((trades_df['return'] > 0).sum())
+                win_rate_pct = round(wins / len(trades_df) * 100, 4)
+            else:
+                win_rate_pct = 0.0
+
+            tc = pf.trades.count()
+            total_closed = int(tc.sum()) if hasattr(tc, 'sum') else int(tc)
+            sr = pf.sharpe_ratio()
+            sharpe_val = float(sr.mean()) if isinstance(sr, pd.Series) else float(sr)
             stats = pd.Series({
-                "Total Return [%]": float(pf.total_return() * 100),
-                "Max Drawdown [%]": float(pf.max_drawdown() * 100),
-                "Win Rate [%]": float(pf.win_rate() * 100),
-                "Total Closed Trades": len(pf.trades.records),
+                "Total Return [%]": total_return_pct,
+                "Max Drawdown [%]": max_dd_pct,
+                "Win Rate [%]": win_rate_pct,
+                "Total Closed Trades": total_closed,
                 "Calmar Ratio": 0.0,
-                "Sharpe Ratio": 0.0,
+                "Sharpe Ratio": sharpe_val,
                 "Annualized Volatility": 0.0,
             })
 

@@ -1,5 +1,5 @@
 """
-analysis_v2.evaluation.statistics.market_assessment — 标准化市场评估模块
+analysis_v2.evaluation.market_assessment — 标准化市场评估模块
 
 基于 reporting/market_assessment/ 的核心运算，提供统一的公共 API：
   - assess()         : 一键运行市场评估

@@ -95,7 +95,7 @@ df["strat_ret"] = df["return"] * df["exposure"]
 
 # Also compute look-ahead check: shift regime by 1 day
 df["regime_lag1"] = df["regime"].shift(1)
-df["exp_lag1"] = df.apply(lambda r: compute_exposure(r.set_value("regime", r.get("regime_lag1", "QUIET")) if hasattr(r, "set_value") else compute_exposure(pd.Series({"risk_score": r["risk_score"], "regime": r.get("regime_lag1", "QUIET"), "ret_20d": r.get("ret_20d", 0)})), axis=1) if False else 0
+df["exp_lag1"] = df.apply(lambda r: compute_exposure(r.set_value("regime", r.get("regime_lag1", "QUIET")) if hasattr(r, "set_value") else compute_exposure(pd.Series({"risk_score": r["risk_score"], "regime": r.get("regime_lag1", "QUIET"), "ret_20d": r.get("ret_20d", 0)}))), axis=1) if False else 0
 
 # Simplified look-ahead test
 df["exposure_lag1"] = np.nan

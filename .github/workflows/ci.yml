@@ -29,6 +29,9 @@ jobs:
     - name: Check evaluation dependency boundaries
       run: bash scripts/dependency_check.sh
 
+    - name: Install tach
+      run: pip install tach
+
     - name: Check dependency boundaries (tach)
       run: tach check
 

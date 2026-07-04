@@ -1034,8 +1034,10 @@ class FactorRegistry:
             因子实例
 
         Raises:
-            ValueError: 如果因子不存在
+            ValueError: 如果 name 为 None 或因子不存在
         """
+        if name is None:
+            raise ValueError("FactorRegistry.get(): name must not be None")
         name_lower = name.lower()
         while True:
             with cls._lock:

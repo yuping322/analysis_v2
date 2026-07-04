@@ -195,7 +195,7 @@ def _stage_market_data() -> dict:
 # ══════════════════════════════════════════════════════════════════
 # Stage 3: Synergy Analysis
 # ══════════════════════════════════════════════════════════════════
-def _stage_synergy(limit: int = 200) -> dict:
+def _stage_synergy(judgment_date: str = "2025-01-01", limit: int = 200) -> dict:
     import duckdb
     import numpy as np
     import pandas as pd
@@ -213,7 +213,10 @@ def _stage_synergy(limit: int = 200) -> dict:
     priority_themes += [t for t, _ in industry_sizes[:5]]
 
     print(hr(f"Theme Synergy — {len(priority_themes)} 主题"))
-    print("  窗口: 2025-01 ~ 2025-06 (约 120 交易日)")
+    year = judgment_date[:4]
+    window_start = f"{year}-01-01"
+    window_end = f"{year}-06-30"
+    print(f"  窗口: {window_start[:7]} ~ {window_end[:7]} (约 120 交易日)")
     print()
 
     results: dict[str, dict] = {}
@@ -229,7 +232,7 @@ def _stage_synergy(limit: int = 200) -> dict:
                 SELECT symbol, date, close
                 FROM read_parquet('{STOCK_DAILY_GLOB}')
                 WHERE symbol IN ({sym_list})
-                    AND date BETWEEN '2025-01-01' AND '2025-06-30'
+                    AND date BETWEEN '{window_start}' AND '{window_end}'
                     AND close > 0
             """).fetchdf()
             if wide.empty:
@@ -272,7 +275,7 @@ def _stage_synergy(limit: int = 200) -> dict:
 # ══════════════════════════════════════════════════════════════════
 # Stage 4: Event Study
 # ══════════════════════════════════════════════════════════════════
-def _stage_event_study() -> dict:
+def _stage_event_study(judgment_date: str = "2025-01-01") -> dict:
     import duckdb
     import pandas as pd
     from analysis_v2.core.theme_config import ThemeRegistry
@@ -282,10 +285,13 @@ def _stage_event_study() -> dict:
     print("  ├─ Event Study 事件研究 ────────────────────────────────────┤")
     print("  │  方法: |change_pct| > 9% → 主题篮子收益                     │")
 
+    year = judgment_date[:4]
+    window_start = f"{year}-01-01"
+    window_end = f"{year}-06-30"
     extreme_days = duckdb.sql(f"""
         SELECT symbol, date, change_pct
         FROM read_parquet('{STOCK_DAILY_GLOB}')
-        WHERE date BETWEEN '2025-01-01' AND '2025-06-30'
+        WHERE date BETWEEN '{window_start}' AND '{window_end}'
             AND ABS(change_pct) > 9.0 AND change_pct IS NOT NULL
         ORDER BY date
     """).fetchdf()
@@ -383,12 +389,16 @@ def _stage_attribution(judgment_date: str = "2025-01-01", limit: int = 200,
     print()
 
     # Read factor data
-    factor_df = duckdb.sql(f"""
-        SELECT date, symbol, yoy_eps, yoy_or_q, yoy_np_q, ROA1, ROA2,
-               market_leverage, ocfp, net_asset_growth_rate, yoy_roe
-        FROM read_parquet('data_cache/factors/2025/{judgment_date}/factors_financial.parquet')
-        LIMIT {limit}
-    """).fetchdf()
+    try:
+        factor_df = duckdb.sql(f"""
+            SELECT date, symbol, yoy_eps, yoy_or_q, yoy_np_q, ROA1, ROA2,
+                   market_leverage, ocfp, net_asset_growth_rate, yoy_roe
+            FROM read_parquet('data_cache/factors/' || substr('{judgment_date}', 1, 4) || '/{judgment_date}/factors_financial.parquet')
+            LIMIT {limit}
+        """).fetchdf()
+    except Exception as e:
+        print(f"  （因子数据不可用: factors_financial.parquet 尚未预计算）")
+        return {"n_judgments": 0}
 
     if factor_df.empty:
         print("  （因子数据为空，跳过归因分析）")
@@ -774,8 +784,8 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         print()
         results["themes"] = _stage_theme_config()
         results["market_data"] = _stage_market_data()
-        results["synergy"] = _stage_synergy(limit=args.limit)
-        results["event_study"] = _stage_event_study()
+        results["synergy"] = _stage_synergy(judgment_date=args.judgment_date, limit=args.limit)
+        results["event_study"] = _stage_event_study(judgment_date=args.judgment_date)
         results["attribution"] = _stage_attribution(
             judgment_date=args.judgment_date, limit=args.limit,
             output_dir=str(output_dir),

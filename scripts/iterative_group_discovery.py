@@ -34,7 +34,7 @@ from scipy.stats import spearmanr
 
 def load_factor_names() -> dict[str, list[str]]:
     """Load factor names grouped by category via direct API."""
-    from analysis_v2.core.cli_utils import list_available_factors
+    from analysis_v2.cli_commands._shared import list_available_factors
     df = list_available_factors()
     names_by_cat = {}
     for _, row in df.iterrows():

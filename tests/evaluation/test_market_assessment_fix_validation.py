@@ -645,7 +645,7 @@ class TestPipelineEarlyReturnOutputDir:
 
     def test_empty_dim_alpha_has_output_dir(self, monkeypatch):
         """dim_alpha 为空时 output_dir 被赋值。"""
-        from analysis_v2.evaluation.statistics.market_assessment._pipeline import (
+        from analysis_v2.evaluation.market_assessment._pipeline import (
             run_assessment,
         )
         import analysis_v2.evaluation.reporting.market_assessment.dim_metrics as dim_metrics

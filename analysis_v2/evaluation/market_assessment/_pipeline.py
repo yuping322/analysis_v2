@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 # ── 导入 reporting 层核心运算 ──
 # 这些函数是实际的计算引擎，由 reporting/market_assessment/ 负责维护。
-# statistics/market_assessment/ 仅做标准化封装。
+# evaluation/market_assessment/ 仅做标准化封装。
 
 
 def get_resolved_preset(preset_name: str) -> list[str]:

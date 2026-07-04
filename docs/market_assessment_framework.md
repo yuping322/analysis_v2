@@ -167,7 +167,7 @@ analysis-v2 market --quiet
 ### Python API
 
 ```python
-from analysis_v2.evaluation.statistics.market_assessment import (
+from analysis_v2.evaluation.market_assessment import (
     assess, assess_4d, assess_full,
     list_presets, get_results, print_summary,
 )

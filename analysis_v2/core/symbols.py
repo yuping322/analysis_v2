@@ -360,8 +360,7 @@ def get_symbols_for_universe(
             symbols = [s.strip() for s in ALL_SYMBOLS_FILE.read_text().splitlines()
                        if s.strip() and not s.startswith("#")]
         else:
-            from analysis_v2.data_download.config import DEFAULT_SYMBOLS
-            symbols = list(DEFAULT_SYMBOLS)
+            symbols = ["002001.SZ", "002415.SZ", "002594.SZ"]
         if max_symbols is not None:
             symbols = symbols[:max_symbols]
         return symbols
@@ -395,10 +394,12 @@ def get_symbols_for_universe(
                     if col in df.columns:
                         return sorted(df[col].dropna().unique().tolist())
 
-        # Fallback: try merged fund/ETF codes
-        from analysis_v2.data_download.downloader import DataDownloader
-        symbols = DataDownloader()._get_fund_codes()
-        return symbols if universe != "etf" else DataDownloader()._get_etf_codes()
+        # Fallback: no parquet data found
+        logger.warning(
+            "No %s list parquet files found at %s, returning empty list",
+            universe, list_dir,
+        )
+        return []
 
     if universe in ("all", "all_symbols"):
         return get_symbols_for_universe("stocks", max_symbols=max_symbols)

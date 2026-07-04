@@ -36,8 +36,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from analysis_v2.core.config import TEMP_DIR
-
 logger = logging.getLogger(__name__)
 
 # qlib only supports Python <= 3.12
@@ -298,7 +296,7 @@ class QlibFactorExtractor:
                 f"不支持的因子集: {factor_set}，可选: {list(cls.SUPPORTED_SETS.keys())}"
             )
 
-        tmpdir = tempfile.mkdtemp(prefix="qlib_extract_", dir=TEMP_DIR)
+        tmpdir = tempfile.mkdtemp(prefix="qlib_extract_", dir=str(tempfile.gettempdir()))
         try:
             qlib_dir = Path(tmpdir) / "qlib_data"
             _build_qlib_dataset(ohlcv, qlib_dir)
@@ -364,7 +362,7 @@ class QlibFactorExtractor:
                 f"不支持的因子集: {factor_set}，可选: {list(cls.SUPPORTED_SETS.keys())}"
             )
 
-        tmpdir = tempfile.mkdtemp(prefix="qlib_extract_", dir=TEMP_DIR)
+        tmpdir = tempfile.mkdtemp(prefix="qlib_extract_", dir=str(tempfile.gettempdir()))
         try:
             qlib_dir = Path(tmpdir) / "qlib_data"
             _build_qlib_dataset(ohlcv, qlib_dir)

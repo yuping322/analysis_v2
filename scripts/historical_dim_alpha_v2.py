@@ -310,7 +310,7 @@ def load_factors_consolidated(
     all_dfs = []
     t0 = time.time()
     merged_dir = os.path.join(
-        os.path.dirname(data_dir) if data_dir else ".",
+        data_dir if data_dir else ".",
         "consolidated_merged"
     )
 

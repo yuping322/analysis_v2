@@ -6,7 +6,7 @@ import argparse
 import logging
 import re
 
-from analysis_v2.core.cli_utils import _to_human, _to_json
+from analysis_v2.cli_commands._shared import _to_human, _to_json
 from analysis_v2.core.config import TEMP_EVALUATION_DIR
 from analysis_v2.core.run_context import get_run_context, has_run_context
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import warnings
+
 from dataclasses import dataclass
 
 
@@ -16,4 +18,9 @@ class MLConfig:
     test_window: int = 63
 
 
+warnings.warn(
+    "MLConfig is deprecated — migrate to platform/ml config.",
+    DeprecationWarning,
+    stacklevel=2,
+)
 DEFAULT_ML_CONFIG = MLConfig()
