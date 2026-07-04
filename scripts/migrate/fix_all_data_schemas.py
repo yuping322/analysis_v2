@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
+import gc
 
 # ── 项目路径 ──────────────────────────────────────────────────────
 PROJECT_DIR = Path(__file__).resolve().parents[2]
@@ -129,7 +130,7 @@ def fix_parquet_file(
         schema = schema_info.get("schema")
         primary_key = schema_info.get("primary_key")
         dfn = normalize_for_storage(
-            df.copy(),
+            df,
             schema=schema,
             primary_key=primary_key,
             preserve_extra=True,
@@ -234,6 +235,7 @@ def main():
     for i, pf in enumerate(parquet_files):
         if (i + 1) % 100 == 0:
             elapsed = time.time() - start
+            gc.collect()
             logger.info(
                 "Progress: %d/%d files, %d fixed, %.1f files/sec",
                 i + 1, len(parquet_files), total_fixed, (i + 1) / elapsed if elapsed > 0 else 0,

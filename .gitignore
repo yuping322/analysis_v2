@@ -211,3 +211,5 @@ issues_report.md
 backtest_results/
 
 .playwright-mcp/
+# analysis_v2/output/ — research artifacts (moved to data_cache/temp/reports/)
+analysis_v2/output/

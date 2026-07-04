@@ -23,6 +23,7 @@ import pandas as pd
 
 from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR
 from . import config as _cfg
+from .data import DEFAULT_DATA_DIR as _DEFAULT_DATA_DIR
 from ._audit import (
     _detect_nan_columns,
     _get_peak_memory_mb,
@@ -99,6 +100,7 @@ def _try_release_session_caches() -> None:
     """Release SessionDataSource & fin_cache after heavy compute phases.
 
     Called after Phase post (before Stage 3 write) to free peak memory.
+    Uses public API (release_daily_caches + close) instead of private attrs.
     """
     try:
         from ..data.abstract_data_source import DataSourceContext
@@ -106,11 +108,7 @@ def _try_release_session_caches() -> None:
 
         ds = DataSourceContext.get_data_source()
         if isinstance(ds, SessionDataSource):
-            base_ds = getattr(ds, "_ds", None)
-            if base_ds is not None:
-                mgr = getattr(base_ds, "_manager", None)
-                if mgr is not None and hasattr(mgr, "clear_cache"):
-                    mgr.clear_cache()
+            ds.release_daily_caches()
             ds.close()
             logger.info("Released SessionDataSource caches after compute phases")
     except Exception as e:
@@ -193,7 +191,7 @@ def _prepare_data(config: BatchConfig, result: BatchResult) -> _PipelineCtx | No
     _validate_config(config)
     result.phase_timings["stage1_prepare/validate_config"] = time.time() - t
 
-    data_dir = str(config.data_dir or _cfg.DEFAULT_DATA_DIR)
+    data_dir = str(config.data_dir or _DEFAULT_DATA_DIR)
     output_dir = str(config.output_dir or _cfg.DEFAULT_OUTPUT_DIR)
 
     # 交易日
@@ -321,6 +319,11 @@ def _compute_all_factors(ctx: _PipelineCtx, result: BatchResult) -> None:
     gc.collect()
     _log_memory("phase0_file_groups")
 
+    # ── Release daily caches early (panel construction done, no longer needed) ──
+    _release_daily_caches()
+    gc.collect()
+    _log_memory("after_daily_caches_released")
+
     # ── Phase raw: raw_ 数据展开 ──
     t3 = time.time()
     _phase_raw(ctx.config, ctx.dates, result, ctx.output_dir)
@@ -434,7 +437,7 @@ def _validate_config(config: BatchConfig) -> None:
     if config.start_date > config.end_date:
         raise ValueError(f"start_date {config.start_date} > end_date {config.end_date}")
 
-    data_dir = str(config.data_dir or _cfg.DEFAULT_DATA_DIR)
+    data_dir = str(config.data_dir or _DEFAULT_DATA_DIR)
     valid = filter_valid_symbols(config.symbols, data_dir)
     total_requested = len(config.symbols)
     if not valid:

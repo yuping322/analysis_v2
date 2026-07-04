@@ -12,7 +12,6 @@ from collections import OrderedDict
 from datetime import datetime
 
 from ..core.config import TEMP_AUDIT_DIR
-from ..data._error import API_EXCEPTIONS
 from .duckdb_parquet import get_shared_connection, query_distinct_symbols
 from .types import BatchConfig
 
@@ -43,7 +42,7 @@ def validate_config(config: BatchConfig) -> None:
         raise ValueError("start_date and end_date are required")
     if config.start_date > config.end_date:
         raise ValueError(f"start_date {config.start_date} > end_date {config.end_date}")
-    data_dir = str(config.data_dir or _cfg.DEFAULT_DATA_DIR)
+    data_dir = str(config.data_dir or DEFAULT_DATA_DIR)
     valid = filter_valid_symbols(config.symbols, data_dir)
     if not valid:
         raise ValueError("No valid symbols found in market data cache")
@@ -63,7 +62,14 @@ def filter_valid_symbols(symbols: list[str], data_dir: str) -> list[str]:
     ds = DataSourceContext.get_data_source()
     if isinstance(ds, SessionDataSource):
         cached = set(ds.get_cached_symbols())
-        return [s for s in symbols if s.lower() in cached]
+        if len(cached) * 10 >= len(symbols):
+            return [s for s in symbols if s.lower() in cached]
+        logger.warning(
+            "Session cache too sparse (%d/%d symbols, %.0f%%), skipping cache-based filter",
+            len(cached), len(symbols),
+            len(cached) / len(symbols) * 100 if symbols else 0,
+        )
+        return symbols
 
     import glob
 
@@ -75,7 +81,7 @@ def filter_valid_symbols(symbols: list[str], data_dir: str) -> list[str]:
         found = query_distinct_symbols(con, data_dir + "/**/data.parquet", symbols)
         valid = {str(s) for s in found}
         return [s for s in symbols if s in valid]
-    except API_EXCEPTIONS:
+    except Exception:
         return symbols
 
 
@@ -92,7 +98,7 @@ def resolve_trading_day(date: str) -> str:
             if last != date:
                 logger.debug("%s !=> %s", date, last)
             return last
-    except API_EXCEPTIONS:
+    except Exception:
         pass
     return date
 
@@ -116,7 +122,7 @@ def get_category(name: str) -> str | None:
         from ..factors import FactorRegistry
 
         return FactorRegistry.get(name).category
-    except API_EXCEPTIONS:
+    except Exception:
         return None
 
 
@@ -142,7 +148,7 @@ def write_audit_log(event_type: str, data: dict) -> None:
         record = {"ts": datetime.now().isoformat(), "event": event_type, **data}
         with open(log_file, "a") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
-    except API_EXCEPTIONS:
+    except Exception:
         pass
 
 
@@ -171,7 +177,7 @@ def detect_nan_columns(date: str, parquet_file: str, cols: set) -> set:
             if all_nan:
                 nan_cols.add(c)
         return nan_cols
-    except API_EXCEPTIONS:
+    except Exception:
         return set()
 
 
@@ -227,7 +233,7 @@ def filter_existing_factors(
     file_path = os.path.join(output_dir, year, date, file_name)
     try:
         existing_cols = set(pq.ParquetFile(file_path).schema.names)
-    except API_EXCEPTIONS:
+    except Exception:
         return factors
     existing_cols.discard("date")
     existing_cols.discard("symbol")
@@ -239,4 +245,4 @@ def needs_recompute(date: str, factor_names: list[str], output_dir: str) -> list
     return [f for f in factor_names if f not in existing or f in nan_cols]
 
 
-from . import config as _cfg
+from .data import DEFAULT_DATA_DIR

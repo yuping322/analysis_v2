@@ -283,7 +283,6 @@ def _phase2_multi_date(
         chunk_start, chunk_end = chunk_dates[0], chunk_dates[-1]
 
         num_batches = (len(fg_factors) + factor_batch_size - 1) // factor_batch_size
-        accumulated: dict[str, pd.DataFrame] = {}
         for sub_start in range(0, len(fg_factors), factor_batch_size):
             sub_factors = fg_factors[sub_start : sub_start + factor_batch_size]
             batch_idx = sub_start // factor_batch_size + 1
@@ -337,15 +336,11 @@ def _phase2_multi_date(
                         res[name] = panel.ffill()
             s2_fillna += time.time() - t
 
-            accumulated.update(res)
-            del res
-            gc.collect()
-
-        if accumulated:
+            # Streaming write: write each sub-batch immediately, free memory
             t = time.time()
             sub_ok, sub_fail = _write_multi_date_slices(
-                accumulated,
-                fg_factors,
+                res,
+                sub_factors,
                 fg_name,
                 chunk_dates,
                 config,
@@ -356,7 +351,7 @@ def _phase2_multi_date(
             s2_write += time.time() - t
             ok += sub_ok
             fail += sub_fail
-            del accumulated
+            del res
             gc.collect()
 
     if _result_lock:

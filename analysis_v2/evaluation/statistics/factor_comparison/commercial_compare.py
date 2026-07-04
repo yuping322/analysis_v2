@@ -77,6 +77,13 @@ STOCK_DAILY_DIR = Path(
 
 def get_parquet_files(lookback_start: str, date: str) -> list[str]:
     """Get all parquet files in date range [lookback_start, date]."""
+
+    import warnings
+    warnings.warn(
+        "commercial_compare.py uses deprecated batch_compute functions. Migrate to FactorCache + FactorEval instead.",
+        DeprecationWarning, stacklevel=2,
+    )
+
     all_dates = sorted(os.listdir(STOCK_DAILY_DIR))
     target_dates = [
         d for d in all_dates if d >= f"date={lookback_start}" and d <= f"date={date}"

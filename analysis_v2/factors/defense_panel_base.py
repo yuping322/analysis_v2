@@ -24,9 +24,9 @@ def safe_div(a: pd.DataFrame, b: pd.DataFrame) -> pd.DataFrame:
 
 
 def load_ohlcv_panels(
-    cache_dir: str = "data_cache",
-    start_date: str = "2025-09-01",
-    end_date: str = "2026-06-30",
+    cache_dir: str,
+    start_date: str,
+    end_date: str,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame,
             pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame,
             pd.DataFrame | None, pd.DataFrame | None]:
@@ -35,6 +35,9 @@ def load_ohlcv_panels(
     Returns:
         c, o, h, l, v, a_amt, rets, concurrent_rets, pe, mc
         All are date×symbol DataFrames.
+    NOTE: start_date and end_date are now required params (hardcoded defaults removed).
+    Future migration: use FactorCache (analysis_v2.core.FactorCache.load_market_panel)
+    instead of load_raw_data to eliminate the layer violation (factors → evaluation).
     """
     from analysis_v2.evaluation.statistics.fast_batch_evaluator import (
         load_raw_data,
