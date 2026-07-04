@@ -50,7 +50,7 @@ def prepare_factor_wide(factor: pd.Series | pd.DataFrame) -> pd.DataFrame:
 
     # Fill each row's NaN with that row's median so ranking is always well-defined.
     # axis=1 → cross-sectional (per date). Fall back to 0 if entire row is NaN.
-    df = df.T.fillna(df.median(axis=1)).T.fillna(0.0)
+    df = df.T.fillna(df.median(axis=1)).T.fillna(0.0).copy()
     return df
 
 

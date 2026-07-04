@@ -129,6 +129,7 @@ class DataFetcher:
     def __init__(self, base_dir: str = DEFAULT_BASE_DIR, merge_mode: bool = False):
         self._manager = StoreManager(base_dir, table_registry=TABLES)
         self._ds = AutoDataSource()
+        self._trading_days_cache: list[str] | None = None
         if merge_mode:
             self._ds.set_merge_mode(enabled=True)
         self._normalizer = DataNormalizer()
@@ -243,7 +244,7 @@ class DataFetcher:
 
     def _load_full_symbols(self) -> list[str]:
         """加载全量股票列表。"""
-    from ..core.config import ALL_SYMBOLS_FILE
+        from ..core.config import ALL_SYMBOLS_FILE
         from analysis_v2.core.symbols import get_symbols_for_universe
         from analysis_v2.core.schemas import get_table_schema
 
@@ -596,7 +597,6 @@ class DataFetcher:
             symbols = ctx.symbols
         return self._fetch_and_store(
             "stock_valuation",
-            lambda s, sd, ed: self._ds.get_valuation(s, end_date=ed),
             lambda s, sd, ed: self._ds.get_valuation(s, start_date=sd, end_date=ed),
             symbols,
             start_date=ctx.start_date_str,

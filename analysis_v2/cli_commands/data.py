@@ -1315,19 +1315,20 @@ def _cmd_backfill(args: argparse.Namespace) -> int:
             print("  Pass without --dry-run to execute")
             return 0
 
-        try:
-            from scripts.backfill_runner import backfill_table
-        except ImportError:
-            # Fallback: scripts may not be importable from CLI path
-            import sys
-            from pathlib import Path as _P
-            _scripts_dir = _P(__file__).parent.parent.parent / "scripts"
-            sys.path.insert(0, str(_scripts_dir))
-            from backfill_runner import backfill_table
+        from analysis_v2.data_download.fetcher import DataFetcher
+        from analysis_v2.core.symbols import get_symbols_for_universe
 
-        result = backfill_table(table=table, years=years)
-        if result.get("success"):
-            print(f"Backfill {table}: success ({result.get('elapsed', 0):.1f}s)")
+        fetcher = DataFetcher()
+        symbols = get_symbols_for_universe("stocks")
+        success = fetcher.backfill(
+            symbols=symbols,
+            years=years,
+            tables=[table],
+            force=True,
+        )
+        elapsed = 0.0  # backfill doesn't return elapsed time directly
+        if success:
+            print(f"Backfill {table}: success")
             return 0
         else:
             print(f"Backfill {table}: FAILED")
@@ -1417,6 +1418,10 @@ def _cmd_freshness(args: argparse.Namespace) -> int:
     data_dirs = {
         "daily": Path(os.path.join(PROJECT_ROOT, "data_cache", "market_data", "daily")),
         "quarterly": Path(os.path.join(PROJECT_ROOT, "data_cache", "market_data", "quarterly")),
+        "meta": Path(os.path.join(PROJECT_ROOT, "data_cache", "market_data", "meta")),
+        "event": Path(os.path.join(PROJECT_ROOT, "data_cache", "market_data", "event")),
+        "snapshot": Path(os.path.join(PROJECT_ROOT, "data_cache", "market_data", "snapshot")),
+        "none": Path(os.path.join(PROJECT_ROOT, "data_cache", "market_data", "meta")),
     }
 
     today = datetime.now()
@@ -1471,7 +1476,7 @@ def _cmd_freshness(args: argparse.Namespace) -> int:
         return 1 if stale_tables else 0
 
     from analysis_v2.core.cli_output import header
-    header(f"Data Freshness Report ({today.strftime("%Y-%m-%d %H:%M")})")
+    header(f"Data Freshness Report ({today.strftime('%Y-%m-%d %H:%M')})")
     print(f"  Max allowed lag: {max_lag_hours:.0f}h ({max_lag_hours/24:.0f}d)")
     print(f"  Registered tables: {len(TABLES.list_all())}")
     print(f"  Tables with data:  {len(ok_tables) + len(stale_tables)}")
@@ -1483,7 +1488,7 @@ def _cmd_freshness(args: argparse.Namespace) -> int:
         for t in stale_tables:
             lag_h = t["lag_hours"]
             lag_str = f"{lag_h:.0f}h" if lag_h < 168 else f"{lag_h/24:.0f}d"
-            print(f"  ! {t["table"]:30s} latest={t["latest"]}  lag={lag_str:>6s}  parts={t["partitions"]:4d}  freq={t["frequency"]}")
+            print(f"  ! {t['table']:30s} latest={t['latest']}  lag={lag_str:>6s}  parts={t['partitions']:4d}  freq={t['frequency']}")
         print()
 
     if no_data_tables:
@@ -1498,7 +1503,7 @@ def _cmd_freshness(args: argparse.Namespace) -> int:
     print(f"  EMPTY:  {len(no_data_tables)} tables")
     print()
     if stale_tables:
-        print("  Recommendation: run  to fix stale tables")
+        print("  Recommendation: run 'analysis-v2 data sync daily' to fix stale tables")
     else:
         print("  All tables are fresh.")
 

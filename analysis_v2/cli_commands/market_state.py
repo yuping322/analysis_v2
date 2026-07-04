@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import logging
 from pathlib import Path
+import pandas as pd
 
 # Lazy imports: pandas, MarketState, SentimentCycleRegimeSignal are inside functions
 logger = logging.getLogger(__name__)
@@ -28,7 +29,6 @@ REGIME_CN = {
 
 def _cmd_report(args: argparse.Namespace) -> int:
     """Print market state report: current state, duration, conditional alphas."""
-    import pandas as pd
 
     # Lazy imports for market state types
     from analysis_v2.evaluation.statistics.regime.market_state import MarketState, compute_state_conditional_alpha

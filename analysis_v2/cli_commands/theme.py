@@ -473,7 +473,7 @@ def _stage_attribution(judgment_date: str = "2025-01-01", limit: int = 200,
     try:
         from analysis_v2.attribution.decomposition import ReturnDecomposer
         
-        bench = bench_aligned if "bench_aligned" in dir() else load_benchmark_returns()
+        bench = load_benchmark_returns()
         port_df = log.query_df(
             "SELECT j.date, o.forward_return FROM judgments j "
             "INNER JOIN outcomes o ON j.id = o.judgment_id "

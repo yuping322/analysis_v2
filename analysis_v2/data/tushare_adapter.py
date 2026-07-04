@@ -334,6 +334,47 @@ class TushareDataSource(AbstractDataSource):
         end_date: str | None = None,
     ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         if isinstance(symbol, list):
+            # 使用 pro.daily_basic(trade_date=...) 批量获取（单次 API 调用返回全市场）
+            if start_date and start_date == end_date:
+                try:
+                    self._ensure_pro()
+                    ts_date = self._normalize_date(start_date)
+                    batch = self._pro.daily_basic(trade_date=ts_date)
+                    if batch is not None and not batch.empty:
+                        result = {}
+                        ts_symbols = {self._normalize_symbol(s): s for s in symbol}
+                        for _, row in batch.iterrows():
+                            ts_code = row.get("ts_code", "")
+                            if ts_code in ts_symbols:
+                                orig_symbol = ts_symbols[ts_code]
+                                single = pd.DataFrame([row])
+                                single = single.rename(columns={"trade_date": "date"})
+                                single["symbol"] = orig_symbol
+                                # Apply same column renames as per-symbol path
+                                col_map = {
+                                    "pe_ttm": "pe_ratio",
+                                    "pb": "pb_ratio",
+                                    "ps_ttm": "ps_ratio",
+                                    "total_mv": "market_cap",
+                                    "circ_mv": "circulating_market_cap",
+                                }
+                                rename_map = {}
+                                for src_col, dst_col in col_map.items():
+                                    if src_col in single.columns:
+                                        rename_map[src_col] = dst_col
+                                if rename_map:
+                                    single = single.rename(columns=rename_map)
+                                # market_cap * 10000 (万→元)
+                                if "market_cap" in single.columns:
+                                    single["market_cap"] = single["market_cap"] * 10000
+                                if "circulating_market_cap" in single.columns:
+                                    single["circulating_market_cap"] = single["circulating_market_cap"] * 10000
+                                single["_source"] = "tushare"
+                                result[orig_symbol] = single
+                        if result:
+                            return result
+                except Exception:
+                    logger.debug("Batch get_valuation failed, falling back to per-symbol")
             return {s: self.get_valuation(s, start_date, end_date) for s in symbol}
         try:
             self._ensure_pro()

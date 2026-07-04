@@ -54,8 +54,7 @@ from .statistics import (
     build_auto_family_map, classify_column, get_factor_family,
     get_family_factors, merge_family_maps, validate_family_map,
     # 商业对比
-    compute_batch_factors, get_all_symbols, get_parquet_files,
-    run_compute_and_compare,
+
     # 市值分层 / 容量
     analyze_cap_stratification, bt_cap_split, load_market_cap_from_cache,
     estimate_strategy_capacity, estimate_trade_capacity_from_factor,

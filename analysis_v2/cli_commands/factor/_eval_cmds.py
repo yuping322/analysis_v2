@@ -301,52 +301,6 @@ def _run_stability_impl(start: str | None = None, end: str | None = None) -> int
     return 0
 
 
-# ═══ Commercial comparison (compute + compare) ════════════════
-
-
-def _run_compare_impl(
-    dates: list[str],
-    lookback: str = "2025-06-01",
-    batch_size: int = 400,
-    workers: int = 6,
-    no_save: bool = False,
-    no_compare: bool = False,
-) -> int:
-    """Batch compute factors then compare with commercial data."""
-    try:
-        from analysis_v2.evaluation.statistics.factor_comparison.commercial_compare import (
-            run_compute_and_compare,
-        )
-    except ImportError:
-        return 1
-
-    combined_metrics = []
-    for date in dates:
-        result = run_compute_and_compare(
-            date=date,
-            lookback_start=lookback,
-            symbols_per_batch=batch_size,
-            n_workers=workers,
-            save=not no_save,
-            compare=not no_compare,
-        )
-        if isinstance(result, dict) and "metrics" in result:
-            combined_metrics.append(result["metrics"])
-
-    if len(dates) > 1:
-        for _m in combined_metrics:
-            pass
-        cache_dir = (
-            Path(__file__).resolve().parents[4] / "data_cache" / "temp" / "compare"
-        )
-        cache_dir.mkdir(parents=True, exist_ok=True)
-        import pandas as pd
-
-        pd.DataFrame(combined_metrics).to_csv(
-            str(cache_dir / f"compare_metrics_{dates[0]}_{dates[-1]}.csv"), index=False
-        )
-    return 0
-
 
 def _run_factor_diff_impl(
     dates: str | None = None,

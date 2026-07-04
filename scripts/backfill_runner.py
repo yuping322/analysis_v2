@@ -188,7 +188,7 @@ def backfill_table(
 
     if symbols is None:
         try:
-            symbols = get_commercial_symbols()[:900]
+            symbols = get_commercial_symbols()
         except Exception:
             from analysis_v2.data_download.config import DEFAULT_SYMBOLS
             symbols = DEFAULT_SYMBOLS
@@ -201,7 +201,7 @@ def backfill_table(
     try:
         success = fetcher.backfill(
             symbols=symbols,
-            years=BACKFILL_YEARS,
+            years=years,
             tables=[table],
             force=True,
         )

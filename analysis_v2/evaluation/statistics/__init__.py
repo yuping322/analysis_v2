@@ -59,12 +59,6 @@ from .family_map import (
     get_family_factors, merge_family_maps, validate_family_map,
 )
 
-# ── 商业对比 / 批量 ──────────────────────────────────────────
-from .factor_comparison.commercial_compare import (
-    compute_batch_factors, get_all_symbols, get_parquet_files,
-    run_compute_and_compare,
-)
-
 # ── 市值分层 / 容量分析 ──────────────────────────────────────
 from .cap_stratification import analyze_cap_stratification, bt_cap_split, load_market_cap_from_cache
 
