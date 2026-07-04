@@ -74,6 +74,10 @@ from analysis_v2.ml.platform.evaluators.walk_forward import (
     WalkForwardSummary,
     walk_forward_eval,
 )
+from analysis_v2.ml.platform.evaluators.walk_forward_oof import (  # noqa: F401
+    OOFPredictor,
+    WalkForwardSplitter,
+)
 
 __all__ = [
     "APlusCriteria",

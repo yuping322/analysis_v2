@@ -14,6 +14,7 @@ import argparse
 import logging
 import os
 import time
+import gc
 from datetime import datetime
 
 from analysis_v2.core.logging_config import setup_logging
@@ -61,6 +62,13 @@ def main() -> None:
         type=int,
         default=None,
         help="回溯交易日数，调小降内存（默认 250）",
+    )
+
+    parser.add_argument(
+        "--window-months",
+        type=int,
+        default=None,
+        help="回填分窗月数（如 6=半年一段），每窗独立加载数据降低峰值内存",
     )
 
     parser.add_argument(
@@ -119,6 +127,13 @@ def register(subparsers) -> None:
     )
 
     parser.add_argument(
+        "--window-months",
+        type=int,
+        default=None,
+        help="回填分窗月数（如 6=半年一段），每窗独立加载数据降低峰值内存",
+    )
+
+    parser.add_argument(
         "--workers",
         type=int,
         default=None,
@@ -139,6 +154,40 @@ def _expand_categories(categories: list[str] | None) -> list[str] | None:
     for c in categories:
         expanded.extend(c.strip().split(","))
     return [c.strip() for c in expanded if c.strip()]
+
+
+def _compute_date_windows(start_date: str, end_date: str, window_months: int | None) -> list[tuple[str, str]]:
+    """将日期范围按 window_months 分为多个窗口。
+    
+    每窗口独立预加载数据，降低峰值内存。
+    window_months=None 或区间小于窗口时返回 [(start_date, end_date)]。
+    """
+    if window_months is None or window_months <= 0:
+        return [(start_date, end_date)]
+    
+    import pandas as _pd
+    start = _pd.Timestamp(start_date)
+    end = _pd.Timestamp(end_date)
+    
+    # 计算区间总月数，如果小于 window_months 直接返回单窗口
+    total_months = (end.year - start.year) * 12 + (end.month - start.month)
+    if total_months <= window_months:
+        return [(start_date, end_date)]
+    
+    windows: list[tuple[str, str]] = []
+    current = start
+    while current < end:
+        window_end = current + _pd.DateOffset(months=window_months) - _pd.Timedelta(days=1)
+        if window_end > end:
+            window_end = end
+        windows.append((current.strftime("%Y-%m-%d"), window_end.strftime("%Y-%m-%d")))
+        current = window_end + _pd.Timedelta(days=1)
+    
+    logger.info(
+        "Date range %s ~ %s split into %d windows (~%d months each)",
+        start_date, end_date, len(windows), window_months,
+    )
+    return windows
 
 
 def _run_cli(args: argparse.Namespace) -> int:
@@ -179,71 +228,96 @@ def _run_cli(args: argparse.Namespace) -> int:
         )
         raise SystemExit(1)
 
-    # ── 构建 BatchConfig ──
+    # ── 分类 & 窗口 ──
     categories = _expand_categories(args.categories)
+    windows = _compute_date_windows(start_date, end_date, getattr(args, 'window_months', None))
 
-    config_kwargs: dict = {
-        "symbols": symbols,
-        "start_date": start_date,
-        "end_date": end_date,
-        "categories": categories,
-        "output_dir": args.output_dir,
-    }
-    if args.chunk_days is not None:
-        config_kwargs["chunk_days"] = args.chunk_days
-    if args.lookback_days is not None:
-        config_kwargs["lookback_days"] = args.lookback_days
-    if args.skip_batch:
-        config_kwargs["skip_batch"] = True
-    if args.workers is not None:
-        config_kwargs["workers"] = args.workers
-    config = BatchConfig(**config_kwargs)
+    all_results: list = []
+    for win_idx, (ws, we) in enumerate(windows):
+        is_multi = len(windows) > 1
+        if is_multi:
+            logger.info("═══ Window %d/%d: %s ~ %s ═══", win_idx+1, len(windows), ws, we)
 
-    from ..data.abstract_data_source import DataSourceContext
-    from ..data.session_cache import SessionDataSource
-    from ..data.storage import StorageDataSource
+        # ── 构建 BatchConfig（每窗口独立） ──
+        config_kwargs: dict = {
+            "symbols": symbols,
+            "start_date": ws,
+            "end_date": we,
+            "categories": categories,
+            "output_dir": args.output_dir,
+        }
+        if args.chunk_days is not None:
+            config_kwargs["chunk_days"] = args.chunk_days
+        if args.lookback_days is not None:
+            config_kwargs["lookback_days"] = args.lookback_days
+        if args.skip_batch:
+            config_kwargs["skip_batch"] = True
+        if args.workers is not None:
+            config_kwargs["workers"] = args.workers
+        config = BatchConfig(**config_kwargs)
 
-    t = time.time()
-    base_ds = StorageDataSource()
-    # backfill 时需要覆盖默认的 24 个月 lookback_start
-    # 因为 session_cache 默认为 end_date - 24 个月，无法获取 start_date 之前的数据
-    from datetime import timedelta as _timedelta
-    from datetime import datetime as _datetime
-    lookback_days_val = args.lookback_days if args.lookback_days is not None else 120
-    lb_start = (_datetime.strptime(start_date, "%Y-%m-%d") - _timedelta(days=lookback_days_val * 2)).strftime("%Y-%m-%d")
-    # max_daily_count 放大到足够覆盖整个 backfill 范围
-    total_days = (_datetime.strptime(end_date, "%Y-%m-%d") - _datetime.strptime(lb_start, "%Y-%m-%d")).days
-    session_ds = SessionDataSource(
-        base_ds, config.symbols, config.end_date,
-        max_daily_count=total_days + 100,
-        lookback_start=lb_start,
-    )
-    DataSourceContext.set_data_source(session_ds)
-    cli_timings["cli/setup_datasource"] = time.time() - t
+        # ── 内存检查（在加载 SessionDataSource 之前，避免大象进屋后再查票） ──
+        from ..factor_batch._phase_compute import _check_memory_available as _check_pre_mem
+        can_dispatch, avail_mb, mem_msg = _check_pre_mem()
+        logger.info("Pre-load memory check: %s", mem_msg)
+        if not can_dispatch:
+            logger.warning(
+                "Insufficient memory (%dMB available) for window %s~%s, skipping",
+                int(avail_mb), ws, we,
+            )
+            all_results.append(None)
+            continue
 
-    result = run(config)
+        # ── 数据源（每窗口独立 SessionDataSource，数据量被窗口范围限定） ──
+        from ..data.abstract_data_source import DataSourceContext
+        from ..data.session_cache import SessionDataSource
+        from ..data.storage import StorageDataSource
 
-    # Merge CLI timings into result for unified phase_timings
-    result.phase_timings.update(cli_timings)
+        t = time.time()
+        base_ds = StorageDataSource()
+        from datetime import timedelta as _timedelta
+        from datetime import datetime as _datetime
+        lookback_days_val = args.lookback_days if args.lookback_days is not None else 120
+        lb_start = (_datetime.strptime(ws, "%Y-%m-%d") - _timedelta(days=lookback_days_val * 2)).strftime("%Y-%m-%d")
+        total_days = (_datetime.strptime(we, "%Y-%m-%d") - _datetime.strptime(lb_start, "%Y-%m-%d")).days
+        session_ds = SessionDataSource(
+            base_ds, config.symbols, config.end_date,
+            max_daily_count=total_days + 100,
+            lookback_start=lb_start,
+        )
+        DataSourceContext.set_data_source(session_ds)
+        cli_timings["cli/setup_datasource"] = time.time() - t
 
-    t_print_start = time.time()
-    _print_result(result)
-    cli_timings["cli/print_result"] = time.time() - t_print_start
+        # ── 运行流水线 ──
+        result = run(config)
+        result.phase_timings.update(cli_timings)
+
+        # ── 清理窗口（close 释放全部内存 + 碎片还给 OS） ──
+        session_ds.close()
+        DataSourceContext.set_data_source(None)
+        gc.collect()
+
+        # ── 多窗口时每窗打印一次 ──
+        if is_multi:
+            _print_result(result)
+
+        all_results.append(result)
+
+    # ── 完成汇总 ──
+    n_ok = sum(1 for r in all_results if r is not None)
+    n_total = len(all_results)
+    logger.info("═══ All windows done: %d/%d completed ═══", n_ok, n_total)
+    if n_ok == 0:
+        logger.error("All windows skipped due to insufficient memory")
+        return 1
 
     # ── Wall-clock summary ──
     total_wall = time.time() - t_wall_start
-    cli_setup_total = sum(cli_timings.values())
-    pipeline_elapsed = result.elapsed_seconds
-    unaccounted = total_wall - cli_setup_total - pipeline_elapsed
     logger.info("═══ Wall Clock ═══")
-    logger.info("  %-30s %6.1fs", "CLI setup", cli_setup_total)
-    for k, v in cli_timings.items():
-        label = k.replace("cli/", "    └─ ")
-        logger.info("  %-30s %6.1fs", label, v)
-    logger.info("  %-30s %6.1fs", "Pipeline", pipeline_elapsed)
-    if abs(unaccounted) > 0.05:
-        logger.info("  %-30s %6.1fs", "Unaccounted", unaccounted)
-    logger.info("  %s", "─" * 30)
+    for i, r in enumerate(all_results):
+        if r is not None:
+            logger.info("  Window %d: %s, %d dates, %.1fs",
+                        i+1, r.status, r.dates_processed, r.elapsed_seconds)
     logger.info("  %-30s %6.1fs", "TOTAL", total_wall)
 
     return 0

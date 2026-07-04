@@ -16,6 +16,9 @@ from analysis_v2.ml.platform.data.panel_loader import (
     list_available_factors,
     load_factor_panel,
 )
+from analysis_v2.ml.platform.data.pit_panel import (
+    build_pit_panel,
+)
 from analysis_v2.ml.platform.data.universe import (
     get_pool_symbols,
     list_pools,
@@ -27,6 +30,7 @@ from analysis_v2.ml.platform.data.wide_panel import (
 
 __all__ = [
     "META_COLS",
+    "build_pit_panel",
     "build_wide_panel",
     "compute_all_factors_b",
     "get_pool_symbols",

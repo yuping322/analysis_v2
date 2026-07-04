@@ -168,7 +168,7 @@ def _stage_market_data() -> dict:
     min_date = str(stats["min_date"].iloc[0])[:10]
     max_date = str(stats["max_date"].iloc[0])[:10]
     print(f"  │  数据范围: {min_date} ~ {max_date}  |  "
-          f"交易日: {int(stats["trading_days"][0]):4d}  |  覆盖: {int(stats["total_symbols"][0]):4d} 只  │")
+          f"交易日: {int(stats['trading_days'][0]):4d}  |  覆盖: {int(stats['total_symbols'][0]):4d} 只  │")
     recent = duckdb.sql(f"""
         SELECT date, COUNT(*) as n_stocks
         FROM read_parquet('{STOCK_DAILY_GLOB}')

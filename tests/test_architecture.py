@@ -31,27 +31,11 @@ ALLOWED_SPEARMANR_FILES: frozenset[str] = frozenset({
     "evaluation/statistics/anti_overfit.py",                     # permutation test inner loop (per-shuffle IC)
     "evaluation/statistics/pit_audit.py",                        # pooled rolling window correlation (time × stocks)
     "evaluation/statistics/factor_quality/comprehensive.py",     # two-factor IC comparison (equiv test)
-    # ── ml/v2/research/ (select_significant — flat-DF per-date IC for factor preselection) ──
-    "ml/v2/research/compute_dynamic.py",
-    "ml/v2/research/compute_final.py",
-    "ml/v2/research/compute_june.py",
-    "ml/v2/research/compute_june_v2.py",
-    "ml/v2/research/compute_multi_period.py",
-    "ml/v2/research/compute_real.py",
     # ── ml/ (pooled spearmanr for model training / evaluation; NOT cross-sectional IC) ──
     "ml/train_commercial_factors.py",
-    "ml/utils.py",
-    "ml/v2/optimization/utils.py",
-    "ml/v2/evaluation/metrics.py",
-    "ml/v2/tests/test_pbt_p1_pit_consistency.py",
-    "ml/v3/rules/rule_diagnostics.py",
     "ml/platform/evaluators/v2_metrics.py",  # factor-model rank correlation (not CS IC)
-    "ml/v3/ml/model_training.py",
     "ml/platform/ml/v3_ml/model_training.py",  # pooled spearmanr for model training (not CS IC)
     "ml/platform/components/rules/rule_diagnostics.py",  # per-date IC for rule diagnostics (flat DF, not panel-based)
-    "ml/v3/pipelines/train_composite_22.py",
-    "ml/v3/tests/test_bug_conditions.py",
-    "ml/v3/tests/test_ic_calculation_consistency.py",
     # ── ml/platform/evaluators/ (batch vector correlation, delegates panel IC to core/ic_core) ──
     "ml/platform/evaluators/v2_metrics.py",  # compute_rank_ic: pairwise Spearman, NOT cross-sectional IC
     # ── ml/platform/components/optimization/ (parameter optimization, uses rank correlation, not CS IC) ──

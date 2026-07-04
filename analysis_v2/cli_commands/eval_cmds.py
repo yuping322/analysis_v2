@@ -1,7 +1,7 @@
 """Eval domain — factor evaluation, certification, audit, tear-sheets, dedup.
 
 Aggregates commands from:
-  - factor/_eval_cmds.py (_cmd_eval, _cmd_eval_by_index)
+  - factor/_eval_cmds.py (_cmd_eval)
   - factor/_report_cmds.py (report)
   - research.py (tear-sheet, dedup)
   - evaluation.py (certify, submit, ledger, batches, scan, baseline)
@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 def register(subparsers: argparse._SubParsersAction) -> None:
     from .research import _cmd_html_report, _cmd_report_tear_sheet, _cmd_dedup
-    from .factor._eval_cmds import _cmd_eval, _cmd_eval_by_index, register_eval_by_index
+    from .factor._eval_cmds import _cmd_eval, register_eval_by_index
     from .factor._report_cmds import register as _register_report
     from .evaluation import register as _register_evaluation
 

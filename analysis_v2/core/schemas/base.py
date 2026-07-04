@@ -21,6 +21,7 @@ class CacheTable:
     custom_storage: bool = False
     session_cache_enabled: bool = False
     session_cache_extra_where: str = ""
+    universe: str = "stocks"
     flatten_enabled: bool = False
     flatten_max_lag: int = 0
     flatten_fields: list | None = None

@@ -36,20 +36,43 @@ class DataDownloader:
     def _get_fund_codes(self) -> list[str]:
         fund_list_dir = MARKET_DATA_DIR / "meta" / "fund_list"
         etf_list_dir = MARKET_DATA_DIR / "meta" / "etf_list"
+        symbols: set[str] = set()
         for d, code_col in ((fund_list_dir, "fund_code"), (etf_list_dir, "etf_code")):
             if d.exists():
                 parquet_files = list(d.rglob("*.parquet"))
                 if parquet_files:
-                    df = pd.concat([pd.read_parquet(p) for p in parquet_files], ignore_index=True)
+                    df = pd.concat(
+                        [pd.read_parquet(p) for p in parquet_files],
+                        ignore_index=True,
+                    )
+                    if code_col in df.columns:
+                        symbols.update(df[code_col].dropna().unique())
+                    elif "ts_code" in df.columns:
+                        symbols.update(df["ts_code"].dropna().unique())
+                    logger.info("Loaded %d codes from %s", len(symbols), d)
+        if symbols:
+            result = sorted(symbols)
+            logger.info("Merged %d unique fund/ETF codes from fund_list + etf_list", len(result))
+            return result
+        logger.warning("No fund list found at %s or %s", fund_list_dir, etf_list_dir)
+        return []
+
+    def _get_etf_codes(self) -> list[str]:
+        """Load ETF codes only (from etf_list table)."""
+        etf_list_dir = MARKET_DATA_DIR / "meta" / "etf_list"
+        if etf_list_dir.exists():
+            parquet_files = list(etf_list_dir.rglob("*.parquet"))
+            if parquet_files:
+                df = pd.concat(
+                    [pd.read_parquet(p) for p in parquet_files],
+                    ignore_index=True,
+                )
+                for code_col in ("etf_code", "ts_code"):
                     if code_col in df.columns:
                         symbols = sorted(df[code_col].dropna().unique().tolist())
-                    elif "ts_code" in df.columns:
-                        symbols = sorted(df["ts_code"].dropna().unique().tolist())
-                    else:
-                        continue
-                    logger.info("Loaded %d fund codes from %s", len(symbols), d)
-                    return symbols
-        logger.warning("No fund list found at %s or %s", fund_list_dir, etf_list_dir)
+                        logger.info("Loaded %d ETF codes from %s", len(symbols), etf_list_dir)
+                        return symbols
+        logger.warning("No ETF list found at %s", etf_list_dir)
         return []
 
     def _get_symbols(self, symbol_filter: str | list[str] | None) -> list[str]:

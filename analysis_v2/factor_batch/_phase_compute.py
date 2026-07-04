@@ -23,6 +23,8 @@ from concurrent.futures import wait as fut_wait
 import numpy as np
 import pandas as pd
 import psutil
+from ._audit import _log_memory
+
 
 from ..core.schemas.factor_schemas import FACTOR_BASE_SCHEMA
 from ..core.store.normalize import normalize_for_storage
@@ -113,6 +115,18 @@ def _phase2_individual(
 
     def _run_one_group(fg_name: str, fg_factors: list[str], backfill: bool) -> tuple:
         """运行一个文件组，返回 (fg_name, fg_ok, fg_fail, elapsed, fg_count)."""
+        # ── Per-group memory check ──
+        try:
+            can_dispatch, avail_mb, mem_msg = _check_memory_available()
+            _log_memory(f"pre_group_{fg_name}")
+            if not can_dispatch:
+                logger.warning(
+                    "  [%s] memory too low (%dMB available), treating all %d factors as failed",
+                    fg_name, int(avail_mb), len(fg_factors),
+                )
+                return (fg_name, 0, len(dates), 0.0, len(fg_factors))
+        except Exception:
+            pass  # memory check failure is non-fatal
         logger.info(
             "computing file group '%s' (%d factors, %d dates, %d workers)%s",
             fg_name,

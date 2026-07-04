@@ -1942,24 +1942,6 @@ def _compute_ic_on_the_fly(
     return ic_data, ic_series, group_returns
 
 
-    # ── Fallback: compute IC on-the-fly if not in cache ──
-    if not ic_data:
-        logger.info(
-            "Factor %%s not in IC CSV, computing on-the-fly from cache...",
-            args.factor,
-        )
-        fallback_d, fallback_s, fallback_g = _compute_ic_on_the_fly(
-            args.factor, args.start, args.end
-        )
-        if fallback_d:
-            ic_data = fallback_d
-            ic_series = fallback_s
-            group_returns = fallback_g
-        else:
-            logger.warning(
-                "On-the-fly computation also failed for %%s", args.factor
-            )
-
 def _cmd_report_tear_sheet(args: argparse.Namespace) -> int:
     from analysis_v2.visualization import FactorTearSheet
 

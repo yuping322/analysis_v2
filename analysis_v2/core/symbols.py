@@ -328,3 +328,80 @@ def normalize_stock_symbol(raw: str) -> str:
     if s.isdigit() and len(s) < 6:
         s = s.zfill(6)
     return normalize_symbol(s)
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# Universe Resolver — used by auto_update / fill_gaps instead of hardcoded checks
+# ═══════════════════════════════════════════════════════════════════════════════
+
+_UNIVERSE_RESOLVERS: dict[str, str] = {}
+
+def register_universe_resolver(universe: str, resolver_name: str) -> None:
+    """Register a resolver for a universe type (e.g., 'futures', 'etf', 'fund')."""
+    _UNIVERSE_RESOLVERS[universe] = resolver_name
+
+
+def get_symbols_for_universe(
+    universe: str,
+    max_symbols: int | None = None,
+) -> list[str]:
+    """Resolve symbol list for a given universe type.
+    
+    Args:
+        universe: Universe type string (e.g., 'stocks', 'etf', 'fund', 'cbond', 'futures', 'indices')
+        max_symbols: If set, truncate to this many symbols (used by backfill_runner legacy)
+    
+    Returns:
+        List of symbol codes appropriate for this universe.
+    """
+    from .config import ALL_SYMBOLS_FILE, INDICES, COMMODITY_FUTURES_AKS_CODES, MARKET_DATA_DIR
+
+    if universe == "stocks":
+        if ALL_SYMBOLS_FILE.exists():
+            symbols = [s.strip() for s in ALL_SYMBOLS_FILE.read_text().splitlines()
+                       if s.strip() and not s.startswith("#")]
+        else:
+            from analysis_v2.data_download.config import DEFAULT_SYMBOLS
+            symbols = list(DEFAULT_SYMBOLS)
+        if max_symbols is not None:
+            symbols = symbols[:max_symbols]
+        return symbols
+
+    if universe == "indices":
+        return list(INDICES)
+
+    if universe == "futures":
+        return list(COMMODITY_FUTURES_AKS_CODES)
+
+    if universe in ("etf", "fund", "cbond"):
+        # Load from meta directory for the given universe type
+        if universe == "etf":
+            list_dir = MARKET_DATA_DIR / "meta" / "etf_list"
+            code_cols = ("etf_code", "ts_code")
+        elif universe == "fund":
+            list_dir = MARKET_DATA_DIR / "meta" / "fund_list"
+            code_cols = ("fund_code", "ts_code")
+        elif universe == "cbond":
+            list_dir = MARKET_DATA_DIR / "meta" / "convert_bond_list"
+            code_cols = ("bond_code",)
+        else:
+            return []
+
+        import pandas as pd
+        if list_dir.exists():
+            parquet_files = list(list_dir.rglob("*.parquet"))
+            if parquet_files:
+                df = pd.concat([pd.read_parquet(p) for p in parquet_files], ignore_index=True)
+                for col in code_cols:
+                    if col in df.columns:
+                        return sorted(df[col].dropna().unique().tolist())
+
+        # Fallback: try merged fund/ETF codes
+        from analysis_v2.data_download.downloader import DataDownloader
+        symbols = DataDownloader()._get_fund_codes()
+        return symbols if universe != "etf" else DataDownloader()._get_etf_codes()
+
+    if universe in ("all", "all_symbols"):
+        return get_symbols_for_universe("stocks", max_symbols=max_symbols)
+
+    logger.warning("Unknown universe '%s', falling back to stocks", universe)
+    return get_symbols_for_universe("stocks", max_symbols=max_symbols)

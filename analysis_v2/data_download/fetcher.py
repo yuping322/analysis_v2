@@ -243,7 +243,9 @@ class DataFetcher:
 
     def _load_full_symbols(self) -> list[str]:
         """加载全量股票列表。"""
-        from ..core.config import ALL_SYMBOLS_FILE
+    from ..core.config import ALL_SYMBOLS_FILE
+        from analysis_v2.core.symbols import get_symbols_for_universe
+        from analysis_v2.core.schemas import get_table_schema
 
         symbols_file = ALL_SYMBOLS_FILE
         if symbols_file.exists():
@@ -595,6 +597,7 @@ class DataFetcher:
         return self._fetch_and_store(
             "stock_valuation",
             lambda s, sd, ed: self._ds.get_valuation(s, end_date=ed),
+            lambda s, sd, ed: self._ds.get_valuation(s, start_date=sd, end_date=ed),
             symbols,
             start_date=ctx.start_date_str,
             end_date=ctx.end_date,
@@ -2773,10 +2776,9 @@ class DataFetcher:
                     "%Y-%m-%d"
                 )
                 table_symbols = symbols
-                if table == "commodity_futures_daily":
-                    from ..core.config import COMMODITY_FUTURES_AKS_CODES
-
-                    table_symbols = COMMODITY_FUTURES_AKS_CODES
+                schema_t = get_table_schema(table)
+                if schema_t is not None and schema_t.universe != "stocks":
+                    table_symbols = get_symbols_for_universe(schema_t.universe)
                 self.fetch(
                     symbols=table_symbols,
                     start_date=initial_start,
@@ -2806,12 +2808,10 @@ class DataFetcher:
                 missing_dates[0],
                 missing_dates[-1],
             )
-            # commodity_futures_daily 使用期货代码而非 A 股代码
             table_symbols = symbols
-            if table == "commodity_futures_daily":
-                from ..core.config import COMMODITY_FUTURES_AKS_CODES
-
-                table_symbols = COMMODITY_FUTURES_AKS_CODES
+            schema_t = get_table_schema(table)
+            if schema_t is not None and schema_t.universe != "stocks":
+                table_symbols = get_symbols_for_universe(schema_t.universe)
 
             for dt_str in missing_dates:
                 ok = self.fetch(
@@ -3016,8 +3016,9 @@ class DataFetcher:
                 batch_size = 5
                 for i in range(0, len(missing), batch_size):
                     batch = missing[i:i + batch_size]
+                    symbols_rg = get_symbols_for_universe(get_table_schema(table).universe) if get_table_schema(table) is not None and get_table_schema(table).universe != "stocks" else symbols
                     self.fetch(
-                        symbols=symbols,
+                        symbols=symbols_rg,
                         start_date=batch[0],
                         end_date=batch[-1],
                         tables=[table],

@@ -213,6 +213,7 @@ ETF_HIST = CacheTable(
     frequency="daily",
     provider_method="get_etf_hist",
     custom_storage=True,
+    universe="etf",
 )
 
 FUND_NAV = CacheTable(
@@ -233,6 +234,7 @@ FUND_NAV = CacheTable(
     frequency="daily",
     provider_method="get_fund_nav",
     custom_storage=True,
+    universe="fund",
 )
 
 CONVERT_BOND_LIST = CacheTable(
@@ -277,6 +279,7 @@ CONVERT_BOND_HIST = CacheTable(
     storage_layer="daily",
     frequency="daily",
     provider_method="get_convert_bond_hist",
+    universe="cbond",
 )
 
 FUND_PORTFOLIO = CacheTable(
@@ -298,6 +301,7 @@ FUND_PORTFOLIO = CacheTable(
     frequency="quarterly",
     provider_method="get_fund_portfolio",
     custom_storage=True,
+    universe="fund",
 )
 
 LOF_LIST = CacheTable(
