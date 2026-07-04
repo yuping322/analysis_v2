@@ -333,11 +333,30 @@ def normalize_stock_symbol(raw: str) -> str:
 # Universe Resolver — used by auto_update / fill_gaps instead of hardcoded checks
 # ═══════════════════════════════════════════════════════════════════════════════
 
-_UNIVERSE_RESOLVERS: dict[str, str] = {}
 
-def register_universe_resolver(universe: str, resolver_name: str) -> None:
-    """Register a resolver for a universe type (e.g., 'futures', 'etf', 'fund')."""
-    _UNIVERSE_RESOLVERS[universe] = resolver_name
+def _read_codes_from_meta(list_dirs: list, code_cols: tuple[str, ...]) -> list[str]:
+    """Read entity codes from meta list tables (union across dirs).
+
+    Each dir is a Hive-partitioned meta table (e.g. etf_list); the first
+    matching code column per dir is used.
+    """
+    import pandas as pd
+
+    codes: set[str] = set()
+    for list_dir in list_dirs:
+        if not list_dir.exists():
+            continue
+        parquet_files = list(list_dir.rglob("*.parquet"))
+        if not parquet_files:
+            continue
+        df = pd.concat(
+            [pd.read_parquet(p) for p in parquet_files], ignore_index=True
+        )
+        for col in code_cols:
+            if col in df.columns:
+                codes.update(df[col].dropna().unique())
+                break
+    return sorted(codes)
 
 
 def get_symbols_for_universe(
@@ -345,13 +364,15 @@ def get_symbols_for_universe(
     max_symbols: int | None = None,
 ) -> list[str]:
     """Resolve symbol list for a given universe type.
-    
+
     Args:
         universe: Universe type string (e.g., 'stocks', 'etf', 'fund', 'cbond', 'futures', 'indices')
         max_symbols: If set, truncate to this many symbols (used by backfill_runner legacy)
-    
+
     Returns:
         List of symbol codes appropriate for this universe.
+        Empty list when the universe's meta list table has no data yet
+        (caller should sync fund_list/etf_list/convert_bond_list first).
     """
     from .config import ALL_SYMBOLS_FILE, INDICES, COMMODITY_FUTURES_AKS_CODES, MARKET_DATA_DIR
 
@@ -360,8 +381,9 @@ def get_symbols_for_universe(
             symbols = [s.strip() for s in ALL_SYMBOLS_FILE.read_text().splitlines()
                        if s.strip() and not s.startswith("#")]
         else:
-            from analysis_v2.data_download.config import DEFAULT_SYMBOLS
-            symbols = list(DEFAULT_SYMBOLS)
+            # 与 data_download.config.DEFAULT_SYMBOLS 一致；core 不得反向依赖
+            # data_download（tach 边界），故在此内联
+            symbols = ["002001.SZ", "002415.SZ", "002594.SZ"]
         if max_symbols is not None:
             symbols = symbols[:max_symbols]
         return symbols
@@ -372,33 +394,25 @@ def get_symbols_for_universe(
     if universe == "futures":
         return list(COMMODITY_FUTURES_AKS_CODES)
 
-    if universe in ("etf", "fund", "cbond"):
-        # Load from meta directory for the given universe type
-        if universe == "etf":
-            list_dir = MARKET_DATA_DIR / "meta" / "etf_list"
-            code_cols = ("etf_code", "ts_code")
-        elif universe == "fund":
-            list_dir = MARKET_DATA_DIR / "meta" / "fund_list"
-            code_cols = ("fund_code", "ts_code")
-        elif universe == "cbond":
-            list_dir = MARKET_DATA_DIR / "meta" / "convert_bond_list"
-            code_cols = ("bond_code",)
-        else:
-            return []
+    if universe == "etf":
+        return _read_codes_from_meta(
+            [MARKET_DATA_DIR / "meta" / "etf_list"], ("etf_code", "ts_code")
+        )
 
-        import pandas as pd
-        if list_dir.exists():
-            parquet_files = list(list_dir.rglob("*.parquet"))
-            if parquet_files:
-                df = pd.concat([pd.read_parquet(p) for p in parquet_files], ignore_index=True)
-                for col in code_cols:
-                    if col in df.columns:
-                        return sorted(df[col].dropna().unique().tolist())
+    if universe == "fund":
+        # ETF 也是基金：fund_nav/fund_portfolio 的 universe 取两表并集
+        return _read_codes_from_meta(
+            [
+                MARKET_DATA_DIR / "meta" / "fund_list",
+                MARKET_DATA_DIR / "meta" / "etf_list",
+            ],
+            ("fund_code", "etf_code", "ts_code"),
+        )
 
-        # Fallback: try merged fund/ETF codes
-        from analysis_v2.data_download.downloader import DataDownloader
-        symbols = DataDownloader()._get_fund_codes()
-        return symbols if universe != "etf" else DataDownloader()._get_etf_codes()
+    if universe == "cbond":
+        return _read_codes_from_meta(
+            [MARKET_DATA_DIR / "meta" / "convert_bond_list"], ("bond_code",)
+        )
 
     if universe in ("all", "all_symbols"):
         return get_symbols_for_universe("stocks", max_symbols=max_symbols)

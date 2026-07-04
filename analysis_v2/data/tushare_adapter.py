@@ -341,38 +341,33 @@ class TushareDataSource(AbstractDataSource):
                     ts_date = self._normalize_date(start_date)
                     batch = self._pro.daily_basic(trade_date=ts_date)
                     if batch is not None and not batch.empty:
-                        result = {}
                         ts_symbols = {self._normalize_symbol(s): s for s in symbol}
-                        for _, row in batch.iterrows():
-                            ts_code = row.get("ts_code", "")
-                            if ts_code in ts_symbols:
-                                orig_symbol = ts_symbols[ts_code]
-                                single = pd.DataFrame([row])
-                                single = single.rename(columns={"trade_date": "date"})
-                                single["symbol"] = orig_symbol
-                                # Apply same column renames as per-symbol path
-                                col_map = {
+                        batch = batch[batch["ts_code"].isin(ts_symbols)].copy()
+                        if not batch.empty:
+                            # 与 per-symbol 路径保持同一列名/单位/索引契约
+                            batch = batch.rename(
+                                columns={
+                                    "trade_date": "date",
+                                    "pe": "pe_ratio_static",
                                     "pe_ttm": "pe_ratio",
                                     "pb": "pb_ratio",
+                                    "ps": "ps_ratio_static",
                                     "ps_ttm": "ps_ratio",
                                     "total_mv": "market_cap",
                                     "circ_mv": "circulating_market_cap",
                                 }
-                                rename_map = {}
-                                for src_col, dst_col in col_map.items():
-                                    if src_col in single.columns:
-                                        rename_map[src_col] = dst_col
-                                if rename_map:
-                                    single = single.rename(columns=rename_map)
-                                # market_cap * 10000 (万→元)
-                                if "market_cap" in single.columns:
-                                    single["market_cap"] = single["market_cap"] * 10000
-                                if "circulating_market_cap" in single.columns:
-                                    single["circulating_market_cap"] = single["circulating_market_cap"] * 10000
-                                single["_source"] = "tushare"
-                                result[orig_symbol] = single
-                        if result:
-                            return result
+                            )
+                            for col in ("market_cap", "circulating_market_cap"):
+                                if col in batch.columns:
+                                    batch[col] = batch[col] * 10000  # 万→元
+                            batch["date"] = pd.to_datetime(batch["date"])
+                            batch["_source"] = "tushare"
+                            result = {}
+                            for ts_code, grp in batch.groupby("ts_code"):
+                                grp = grp.drop(columns=["ts_code"]).set_index("date")
+                                result[ts_symbols[ts_code]] = grp.sort_index()
+                            if result:
+                                return result
                 except Exception:
                     logger.debug("Batch get_valuation failed, falling back to per-symbol")
             return {s: self.get_valuation(s, start_date, end_date) for s in symbol}
@@ -1477,7 +1472,7 @@ class TushareDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         try:
             self._ensure_pro()
-            norm_start = self._normalize_date(start_date) if start_date else None
+            # stk_limit 为单日接口：按 end_date 查询（管线始终以 start==end 调用）
             norm_end = self._normalize_date(end_date) if end_date else None
             df = self._pro.stk_limit(trade_date=norm_end)
             if df is None or df.empty:
@@ -1799,6 +1794,18 @@ class TushareDataSource(AbstractDataSource):
         except Exception as e:
             logger.error(f"get_name_history for {symbol}: {e}")
             return pd.DataFrame()
+
+    def get_stock_list(self) -> list[str]:
+        """全市场上市股票代码列表（list_status=L，格式 000001.SZ）。"""
+        try:
+            self._ensure_pro()
+            df = self._pro.stock_basic(list_status="L", fields="ts_code")
+            if df is None or df.empty:
+                return []
+            return sorted(c for c in df["ts_code"].dropna().unique() if c)
+        except Exception as e:
+            logger.error(f"get_stock_list: {e}")
+            return []
 
     def get_st_stocks(self) -> list[str]:
         try:
@@ -2465,12 +2472,8 @@ class TushareDataSource(AbstractDataSource):
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            adj_map = {"qfq": "qfq", "hfq": "hfq", "none": ""}
-            adj = adj_map.get(adjust, "qfq")
-            df = self._pro.weekly(
-                ts_code=ts_symbol,
-                start_date=self._normalize_date(start_date) if start_date else None,
-                end_date=self._normalize_date(end_date) if end_date else None,
+            df = self._bar_with_adjust(
+                ts_symbol, "W", adjust, start_date, end_date, self._pro.weekly
             )
             if df is None or df.empty:
                 return pd.DataFrame()
@@ -2486,6 +2489,50 @@ class TushareDataSource(AbstractDataSource):
         except Exception as e:
             logger.error(f"get_stock_weekly for {symbol}: {e}", exc_info=True)
             return pd.DataFrame()
+
+    def _bar_with_adjust(
+        self,
+        ts_symbol: str,
+        freq: str,
+        adjust: str,
+        start_date: str | None,
+        end_date: str | None,
+        raw_api,
+    ) -> pd.DataFrame | None:
+        """周/月 K 线带复权：pro_bar(adj=...) 优先，失败退回原始 API（不复权）。
+
+        旧实现直接调 pro.weekly/monthly，adjust 参数被静默忽略，
+        qfq/hfq 请求实际返回不复权价。
+        """
+        norm_start = self._normalize_date(start_date) if start_date else None
+        norm_end = self._normalize_date(end_date) if end_date else None
+        adj = {"qfq": "qfq", "hfq": "hfq"}.get(adjust)
+        if adj is not None:
+            try:
+                df = self._ts.pro_bar(
+                    ts_code=ts_symbol,
+                    api=self._pro,
+                    freq=freq,
+                    adj=adj,
+                    start_date=norm_start,
+                    end_date=norm_end,
+                )
+                if df is not None and not df.empty:
+                    return df
+                logger.warning(
+                    "pro_bar(freq=%s, adj=%s) empty for %s — "
+                    "falling back to UNADJUSTED bars",
+                    freq, adj, ts_symbol,
+                )
+            except Exception as e:
+                logger.warning(
+                    "pro_bar(freq=%s, adj=%s) failed for %s (%s) — "
+                    "falling back to UNADJUSTED bars",
+                    freq, adj, ts_symbol, e,
+                )
+        return raw_api(
+            ts_code=ts_symbol, start_date=norm_start, end_date=norm_end
+        )
 
     def get_stock_monthly(
         self,
@@ -2503,12 +2550,8 @@ class TushareDataSource(AbstractDataSource):
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            adj_map = {"qfq": "qfq", "hfq": "hfq", "none": ""}
-            adj = adj_map.get(adjust, "qfq")
-            df = self._pro.monthly(
-                ts_code=ts_symbol,
-                start_date=self._normalize_date(start_date) if start_date else None,
-                end_date=self._normalize_date(end_date) if end_date else None,
+            df = self._bar_with_adjust(
+                ts_symbol, "M", adjust, start_date, end_date, self._pro.monthly
             )
             if df is None or df.empty:
                 return pd.DataFrame()
@@ -2802,7 +2845,6 @@ class TushareDataSource(AbstractDataSource):
         # 再使用 fina_mainbz 或 akshare 获取详细股本结构
         try:
             self._ensure_pro()
-            ts_symbol = self._normalize_symbol(symbol)
             # Try stk_holdernumber first (shareholder count)
             import akshare as ak
             df = ak.stock_individual_info_em(symbol=symbol.split(".")[0])
@@ -2964,16 +3006,6 @@ class TushareDataSource(AbstractDataSource):
     # 新闻与事件数据 (NewsEventMixin) — 需要单独权限
     # ══════════════════════════════════════════════════════════════
 
-    def get_stock_news(
-        self,
-        symbol: str,
-        start_date: str | None = None,
-        end_date: str | None = None,
-        limit: int = 100,
-    ) -> pd.DataFrame:
-        logger.warning("get_stock_news not available in Tushare Pro; use AKShare")
-        return pd.DataFrame()
-
     def get_news_flash(
         self,
         start_date: str | None = None,
@@ -3123,10 +3155,6 @@ class TushareDataSource(AbstractDataSource):
         except Exception as e:
             logger.warning(f"get_interactive_qa (tushare): {e}")
             return pd.DataFrame()
-
-    def get_stock_hot_rank(self, date: str | None = None) -> pd.DataFrame:
-        logger.warning("get_stock_hot_rank not available in Tushare Pro; use AKShare")
-        return pd.DataFrame()
 
     def get_stock_announcement(
         self,

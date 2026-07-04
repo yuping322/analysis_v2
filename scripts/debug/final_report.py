@@ -142,7 +142,7 @@ def analyze():
     report_lines.append("")
 
     report_lines.append("### Tushare 状态\n")
-    report_lines.append(f"- Token: `4b33969578...` (已付费)")
+    report_lines.append("- Token: (from ANALYSIS_TUSHARE_TOKEN env)")
     report_lines.append(f"- 接口 `npr` (policy_news) 需要额外付费升级")
     report_lines.append(f"- 基础行情/财务/指数等接口正常 (已有数据)")
 

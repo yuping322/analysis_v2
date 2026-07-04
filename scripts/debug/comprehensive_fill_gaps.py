@@ -28,8 +28,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 DATA_DIR = PROJECT_ROOT / "data_cache" / "market_data" / "daily"
-TUSHARE_TOKEN = os.environ.get("ANALYSIS_TUSHARE_TOKEN", 
-    "4b33969578cd316eb788f60605711745360834aded78ac672f2a0537")
+TUSHARE_TOKEN = os.environ.get("ANALYSIS_TUSHARE_TOKEN", "")
 os.environ["ANALYSIS_TUSHARE_TOKEN"] = TUSHARE_TOKEN
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", stream=sys.stderr)
