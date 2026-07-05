@@ -306,7 +306,7 @@ def _phase2_multi_date(
                 res = FactorRegistry.compute_factors_batch(
                     sub_factors,
                     config.symbols,
-                    start_date=None,
+                    start_date=(pd.Timestamp(chunk_end) - pd.DateOffset(days=config.lookback_days)).strftime("%Y-%m-%d"),
                     end_date=chunk_end,
                     factor_workers=config.factor_workers,
                     skip_panel_ctx=config.skip_batch,

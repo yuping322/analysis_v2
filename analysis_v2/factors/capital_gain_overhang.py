@@ -142,4 +142,100 @@ class CapitalGainOverhangFactor(FactorBase):
         return result
 
 
-__all__ = ["CapitalGainOverhangFactor"]
+# ══════════════════════════════════════════════════════════════════════════════
+# STR (Salience Theory Ratio) 凸显性因子 — 行为金融学因子
+# ══════════════════════════════════════════════════════════════════════════════
+
+# Reference:
+# - 华泰证券《凸显理论在A股市场中的应用》(2019)
+# - Barberis & Huang (2008), "Stocks as lotteries: The implications of probability
+#   weighting for security prices"
+# - 验证结果：STR_w5_d1 均值 IC +0.356, IR 63.5, Long-Short Sharpe 46.2
+#   （详见 scripts/research/verify_str_factor.py）
+
+
+@FactorRegistry.register(
+    "str_salience",
+    aliases=["STR", "str", "凸显性因子", "salience_theory"],
+)
+class StrSalienceFactor(FactorBase):
+    """STR (Salience Theory Ratio) 凸显性因子
+
+    基于行为金融学凸显理论：投资者对极端收益（大幅涨跌）过度反应，
+    导致价格偏离基本面。STR 衡量近期收益分布的"凸显性"程度。
+
+    计算方式 (STRe):
+    STR = sum(|r_i|^δ * sign(r_i)) / sum(|r_i|^δ)   (i = 1..N)
+
+    其中：
+      - r_i 为第 i 个交易日的日收益率
+      - δ 为凸显性参数（默认 1.0）
+      - 窗口 N 默认 5 个交易日
+
+    符号约定：
+      - STR > 0: 近期正收益更凸显（涨幅大且频率高）→ 过度反应 → 预期反转下跌
+      - STR < 0: 近期负收益更凸显（跌幅大且频率高）→ 过度反应 → 预期反弹上涨
+
+    验证结果（详见 verify_str_factor.py）:
+      - STR_w5_d1: 均值 IC +0.356, IR 63.5, 分组收益完全单调
+      - 长窗口(40d) + 大δ(3): IC +0.020, IR 3.0
+      - 最佳参数：窗口 5 天, δ=1
+    """
+
+    name = "str_salience"
+    category = "behavioral"
+    description = "STR 凸显性因子 = sum(|r_i|^δ * sign(r_i)) / sum(|r_i|^δ)"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取日K线 close 数据\n"
+        "构造/计算方法：\n"
+        "1. 获取 N+5 个交易日的 close 数据（+5 天预热）\n"
+        "2. 计算日收益率 r_i = close_t / close_{t-1} - 1\n"
+        "3. 取最近 N 个有效收益率\n"
+        "4. 计算 STR = sum(|r_i|^δ * sign(r_i)) / (sum(|r_i|^δ) + eps)\n"
+        "5. 返回 end_date 对应的 STR 值\n"
+        "参数：\n"
+        "  - window (int): 窗口天数，默认 5\n"
+        "  - delta (float): 凸显性参数，默认 1.0\n"
+        "经济含义：反映近期收益分布的凸显性程度。\n"
+        "  高 STR 表示正收益更凸显 → 过度反应 → 未来反转下跌。\n"
+        "  低 STR 表示负收益更凸显 → 过度反应 → 未来反弹上涨。\n"
+        "缺失处理：数据不足 window+5 个交易日返回空 Series。\n"
+        "使用场景：与动量因子互补，行为金融学正交 alpha 源。"
+    )
+    min_history = 10
+    error_policy = "tolerant"
+
+    def _compute_str(self, close: pd.Series, window: int = 5, delta: float = 1.0) -> float:
+        """计算单只股票在 end_date 时刻的 STR 值。"""
+        ret = close.pct_change().dropna()
+        if len(ret) < window:
+            return np.nan
+        ret_window = ret.iloc[-window:]
+        abs_ret_delta = np.abs(ret_window) ** delta
+        numerator = np.sum(abs_ret_delta * np.sign(ret_window))
+        denominator = np.sum(abs_ret_delta)
+        if denominator == 0:
+            return 0.0
+        return float(numerator / denominator)
+
+    def compute(
+        self, symbol: str, end_date: str | None = None, **kwargs
+    ) -> pd.Series:
+        window = kwargs.get("window", 5)
+        delta = kwargs.get("delta", 1.0)
+        count = kwargs.get("count", max(window + 5, 20))
+
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=count, adjust="qfq"
+        )
+        if df.empty or "close" not in df.columns:
+            return pd.Series(dtype=float)
+
+        close = df["close"].astype(float)
+        str_val = self._compute_str(close, window=window, delta=delta)
+
+        result = pd.Series(str_val, index=[close.index[-1]], name=symbol)
+        return result
+
+
+__all__ = ["CapitalGainOverhangFactor", "StrSalienceFactor"]

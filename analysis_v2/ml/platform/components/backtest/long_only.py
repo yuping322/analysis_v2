@@ -132,10 +132,11 @@ def run_bt(  # noqa: PLR0913
 
     w = pd.DataFrame(0.0, index=f.index, columns=f.columns)
     for date, row in f.iterrows():
-        valid = row.dropna().nlargest(top_k)
+        valid = row.dropna()
         if len(valid) < min_stocks:
             continue
-        w.loc[date, valid.index] = 1.0 / len(valid)
+        winners = valid.nlargest(top_k)
+        w.loc[date, winners.index] = 1.0 / len(winners)
 
     w = w.shift(1).fillna(0.0)
     w = w.where(_rebalance_mask(w.index, rebalance), np.nan).ffill().fillna(0.0)

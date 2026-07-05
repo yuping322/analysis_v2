@@ -1564,12 +1564,22 @@ else:
         )
 
     def group_shift_n(values, gids, _ng, n) -> pd.Series:
+        # Detect 2D input (pandas fallback path only)
+        orig_2d_shape = None
+        if isinstance(values, np.ndarray) and values.ndim == 2:
+            orig_2d_shape = values.shape
+        elif isinstance(values, pd.DataFrame):
+            orig_2d_shape = values.shape
+
         v = _to_float64(values)
         if v.ndim == 2 and v.shape[1] == 1:
             v = v.ravel()
         g = np.asarray(gids).ravel()
-        # Handle length mismatch between v and g that can occur with 2D inputs
-        if len(v) != len(g):
+
+        # For 2D input in Fortran order, expand gids to match raveled values
+        if orig_2d_shape is not None and len(g) == orig_2d_shape[0] and len(v) == orig_2d_shape[0] * orig_2d_shape[1]:
+            g = np.tile(g, orig_2d_shape[1])
+        elif len(v) != len(g):
             min_len = min(len(v), len(g))
             v = v[:min_len]
             g = g[:min_len]

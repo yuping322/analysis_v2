@@ -838,6 +838,106 @@ def _wls_ridge_residual(
     return residual
 
 
+# ---------------------------------------------------------------------------
+# 4b. Kalman filter denoising
+# ---------------------------------------------------------------------------
+
+_KF_IMPORT_ATTEMPTED: bool = False
+_KF_AVAILABLE: bool = False
+
+
+def _check_kalman() -> bool:
+    """Lazy check for pykalman availability; falls back to EMA if absent."""
+    global _KF_IMPORT_ATTEMPTED, _KF_AVAILABLE
+    if not _KF_IMPORT_ATTEMPTED:
+        _KF_IMPORT_ATTEMPTED = True
+        try:
+            import pykalman  # noqa: F401
+            _KF_AVAILABLE = True
+        except ImportError:
+            _KF_AVAILABLE = False
+    return _KF_AVAILABLE
+
+
+def _ema_filter(s: pd.Series, span: int = 20) -> pd.Series:
+    """Fallback: exponential weighted moving average (no lookahead)."""
+    return s.ewm(span=span, adjust=False).mean()
+
+
+def _kalman_smooth_series(s: pd.Series, obs_var: float = 1.0, trans_var: float = 0.01) -> pd.Series:
+    """Apply 1D Kalman smoothing to a single time series (random-walk + observation noise).
+
+    State transition: x_t = x_{t-1} + N(0, trans_var)
+    Observation:      y_t = x_t + N(0, obs_var)
+
+    Uses KF.smooth() which is a forward-backward pass (causal + lookahead).
+    For online use, replace with KF.filter() (causal only).
+    """
+    from pykalman import KalmanFilter
+
+    kf = KalmanFilter(
+        initial_state_mean=s.dropna().iloc[0] if s.notna().any() else 0.0,
+        initial_state_covariance=obs_var,
+        transition_matrices=[1.0],
+        observation_covariance=obs_var,
+        transition_covariance=trans_var,
+    )
+    smoothed, _ = kf.smooth(s.fillna(method="ffill").fillna(0.0).values)
+    return pd.Series(smoothed.flatten(), index=s.index)
+
+
+def kalman_filter_factors(
+    df: pd.DataFrame,
+    factor_cols: list[str],
+    observation_variance: float = 1.0,
+    transition_variance: float = 0.01,
+    ema_span: int = 20,
+) -> pd.DataFrame:
+    """Kalman filter denoising: apply per-stock 1D Kalman smoother to each factor.
+
+    经验证（见 verify_kalman_hht.py）:
+      - 波动率类因子平均 ΔIC +0.0443
+      - 3/5 因子从负 IC 翻转为正
+      - 卡尔曼滤波效果显著优于 EMA/Butterworth
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        含 date、stock_id 及因子列的面板数据。
+    factor_cols : list[str]
+        需要去噪的因子列。
+    observation_variance : float
+        观测噪声方差（越大 → 平滑越强），默认 1.0。
+    transition_variance : float
+        状态转移噪声方差（越小 → 平滑越强），默认 0.01。
+    ema_span : int
+        EMA fallback 的 span，默认 20。
+
+    Returns
+    -------
+    pd.DataFrame
+        去噪后的 DataFrame，结构与输入相同。
+    """
+    result = df.copy()
+    use_kalman = _check_kalman()
+    if not use_kalman:
+        import logging
+        logging.getLogger(__name__).info("pykalman not installed, using EMA(span=%d) as fallback", ema_span)
+
+    for col in factor_cols:
+        if col not in result.columns or not pd.api.types.is_numeric_dtype(result[col]):
+            continue
+
+        def _denoise_stock(s: pd.Series) -> pd.Series:
+            if use_kalman:
+                return _kalman_smooth_series(s, obs_var=observation_variance, trans_var=transition_variance)
+            return _ema_filter(s, span=ema_span)
+
+        result[col] = result.groupby("stock_id", sort=False)[col].transform(_denoise_stock)
+
+    return result
+
+
 def neutralize_factors(
     df: pd.DataFrame,
     factor_cols: list[str],

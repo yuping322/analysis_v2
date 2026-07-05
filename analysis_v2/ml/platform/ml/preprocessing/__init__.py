@@ -27,6 +27,8 @@ from analysis_v2.ml.platform.ml.preprocessing.factor_preprocessor import (
     impute_factors,
     # 3. Standardization
     standardize_factors,
+    # 3b. Kalman filter denoising
+    kalman_filter_factors,
     # 4. Temporal features
     add_temporal_features,
     # 5. Neutralization
@@ -52,6 +54,7 @@ __all__ = [
     "winsorize_cross_section",
     "impute_factors",
     "standardize_factors",
+    "kalman_filter_factors",
     "add_temporal_features",
     "neutralize_factors",
     # Components
@@ -59,6 +62,7 @@ __all__ = [
     "WinsorizeComponent",
     "ImputeComponent",
     "StandardizeComponent",
+    "KalmanFilterComponent",
     "NeutralizeComponent",
 ]
 
@@ -311,6 +315,50 @@ class StandardizeComponent(ComponentBase):
             fp, factor_cols, eps=self.eps, batch_size=self.batch_size,
         )
         return df_rank if self.use_rank else df_zscore
+
+
+class KalmanFilterComponent(ComponentBase):
+    """Kalman filter denoising for factor time series (per-stock).
+
+    经验证（见 verify_kalman_hht.py）：
+      - 波动率类因子平均 ΔIC +0.0443
+      - 3/5 因子从负 IC 翻转为正
+    """
+
+    meta = ComponentMeta(
+        name="kalman_filter",
+        category="ml.preprocessing",
+        lifecycle=Lifecycle.EXPERIMENTAL,
+        depends_on=("standardized_factors",),
+        description="Kalman filter denoising per stock (1D random-walk + observation noise)",
+    )
+
+    def __init__(
+        self,
+        factor_cols: list[str] | None = None,
+        observation_variance: float = 1.0,
+        transition_variance: float = 0.01,
+        ema_span: int = 20,
+        output_panel_name: str = "kalman_filtered_factors",
+    ):
+        self.factor_cols = factor_cols
+        self.observation_variance = observation_variance
+        self.transition_variance = transition_variance
+        self.ema_span = ema_span
+        self.output_panel_name = output_panel_name
+
+    def __call__(self, ctx: Context) -> pd.DataFrame:
+        fp = _normalize_panel(ctx.panel("standardized_factors"))
+        factor_cols = self.factor_cols or [
+            c for c in fp.columns if c not in {"future_return_1d", "returns", "market_cap", "close", "date", "symbol", "stock_id", "pool"}
+        ]
+        return kalman_filter_factors(
+            fp,
+            factor_cols,
+            observation_variance=self.observation_variance,
+            transition_variance=self.transition_variance,
+            ema_span=self.ema_span,
+        )
 
 
 class NeutralizeComponent(ComponentBase):

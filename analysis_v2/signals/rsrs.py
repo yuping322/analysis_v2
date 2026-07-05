@@ -171,12 +171,14 @@ class RSRSIndexSignal(SignalBase):
     def __init__(
         self,
         window: int = 18,
+        norm_window: int = 600,
         upper_threshold: float = 0.7,
         lower_threshold: float = -0.7,
         data_source=None,
     ):
         super().__init__(data_source)
         self.window = window
+        self.norm_window = norm_window
         self.upper_threshold = upper_threshold
         self.lower_threshold = lower_threshold
 
@@ -203,8 +205,9 @@ class RSRSIndexSignal(SignalBase):
         high = df["high"]
         low = df["low"]
 
-        # 计算β值序列
+        # 计算β值序列 + R² (修正标准分需要 zscore × r²)
         betas = []
+        rsquared = []
         for i in range(self.window, len(df)):
             high_window = high.iloc[i - self.window : i].values
             low_window = low.iloc[i - self.window : i].values
@@ -213,40 +216,45 @@ class RSRSIndexSignal(SignalBase):
                 low_window, high_window
             )
             betas.append(slope)
+            rsquared.append(r_value ** 2)
 
         beta_series = pd.Series(betas, index=df.index[self.window :])
+        r2_series = pd.Series(rsquared, index=df.index[self.window :])
 
-        # 标准化
-        beta_mean = beta_series.rolling(window=self.window).mean()
-        beta_std = beta_series.rolling(window=self.window).std()
+        # 修正标准分: zscore × r² 使用长窗口标准化
+        # 验证结论: norm_window=600 (长窗口) 买入命中率53.6% vs window=18 的45.8%
+        beta_mean = beta_series.rolling(window=min(self.norm_window, len(beta_series)), min_periods=self.window).mean()
+        beta_std = beta_series.rolling(window=min(self.norm_window, len(beta_series)), min_periods=self.window).std()
         z_score = (beta_series - beta_mean) / beta_std
+        rsrs_standard = z_score * r2_series
 
         signals = []
         for i in range(self.window, len(beta_series)):
             date = beta_series.index[i]
             z = z_score.iloc[i]
+            rs = rsrs_standard.iloc[i]
 
-            if pd.isna(z):
+            if pd.isna(rs):
                 continue
 
-            if z > self.upper_threshold:
+            if rs > self.upper_threshold:
                 signals.append(
                     {
                         "date": date,
                         "type": "rsrs_index_buy",
                         "direction": "buy",
-                        "strength": min(z / 2, 1.0),
-                        "metadata": {"z_score": z, "beta": beta_series.iloc[i]},
+                        "strength": min(rs / 2, 1.0),
+                        "metadata": {"z_score": z, "beta": beta_series.iloc[i], "rsrs_standard": rs, "r_squared": r2_series.iloc[i]},
                     }
                 )
-            elif z < self.lower_threshold:
+            elif rs < self.lower_threshold:
                 signals.append(
                     {
                         "date": date,
                         "type": "rsrs_index_sell",
                         "direction": "sell",
-                        "strength": min(abs(z) / 2, 1.0),
-                        "metadata": {"z_score": z, "beta": beta_series.iloc[i]},
+                        "strength": min(abs(rs) / 2, 1.0),
+                        "metadata": {"z_score": z, "beta": beta_series.iloc[i], "rsrs_standard": rs, "r_squared": r2_series.iloc[i]},
                     }
                 )
 

@@ -336,7 +336,7 @@ class ACCAFactor(FactorBase):
             return pd.DataFrame()
         result = df_cfo[common_cols] - df_roa[common_cols]
         if start_date:
-            result = result.loc[result.index >= pd.Timestamp(start_date) :]
+            result = result.loc[df_cfo["date"].values >= pd.Timestamp(start_date)]
         return result
 
 
@@ -513,7 +513,7 @@ class DEGM8YFactor(FactorBase):
 
         result = type(degm)(result_vals, index=degm.index, columns=degm.columns)
         if start_date:
-            result = result.loc[result.index >= pd.Timestamp(start_date) :]
+            result = result.loc[result.index >= pd.Timestamp(start_date)]
         return result
 
 
@@ -914,18 +914,18 @@ class OperatingCycleFactor(FactorBase):
             return pd.DataFrame()
         if ar_days.empty:
             if start_date:
-                inv_days = inv_days.loc[inv_days.index >= pd.Timestamp(start_date) :]
+                inv_days = inv_days[inv_days["date"] >= pd.Timestamp(start_date)]
             return inv_days
         if inv_days.empty:
             if start_date:
-                ar_days = ar_days.loc[ar_days.index >= pd.Timestamp(start_date) :]
+                ar_days = ar_days[ar_days["date"] >= pd.Timestamp(start_date)]
             return ar_days
         common_cols = ar_days.columns.intersection(inv_days.columns)
         if len(common_cols) == 0:
             return pd.DataFrame()
         result = ar_days[common_cols] + inv_days[common_cols]
         if start_date:
-            result = result.loc[result.index >= pd.Timestamp(start_date) :]
+            result = result.loc[ar_days["date"].values >= pd.Timestamp(start_date)]
         return result
 
 
@@ -1231,7 +1231,7 @@ class AccountReceivableTurnoverDaysFactor(FactorBase):
         with np.errstate(divide="ignore", invalid="ignore"):
             result = (360.0 / df_rate).where(df_rate != 0, np.nan)
         if start_date:
-            result = result.loc[result.index >= pd.Timestamp(start_date) :]
+            result = result.loc[df_rate["date"].values >= pd.Timestamp(start_date)]
         return result
 
 
@@ -1281,7 +1281,7 @@ class QualityAccountsPayableTurnoverDaysFactor(FactorBase):
         with np.errstate(divide="ignore", invalid="ignore"):
             result = (360.0 / df_rate).where(df_rate != 0, np.nan)
         if start_date:
-            result = result.loc[result.index >= pd.Timestamp(start_date) :]
+            result = result.loc[df_rate["date"].values >= pd.Timestamp(start_date)]
         return result
 
 
@@ -6119,7 +6119,7 @@ class AccrualFactor(FactorBase):
         )
         result[accrual <= 0] = 1.0
         if start_date:
-            result = result.loc[result.index >= pd.Timestamp(start_date) :]
+            result = result.loc[df_np["date"].values >= pd.Timestamp(start_date)]
         return result
 
 
@@ -6348,12 +6348,13 @@ class DeltaROEFactor(FactorBase):
         from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         vals = df.values.astype(float)
-        vals_lag = group_shift_n(vals, gl, ng, 4)
+        vals_lag_s = group_shift_n(vals, gl, ng, 4)
+        vals_lag = vals_lag_s.to_numpy(dtype=float).reshape(vals.shape, order='F')
         delta = vals - vals_lag
         binary = np.where(delta >= 0, 1, 0)
         result = type(df)(binary, index=df.index, columns=df.columns)
         if start_date:
-            result = result.loc[result.index >= pd.Timestamp(start_date) :]
+            result = result.loc[df["date"].values >= pd.Timestamp(start_date)]
         return result
 
 
@@ -6422,12 +6423,13 @@ class DeltaROA1Factor(FactorBase):
         from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         vals = df.values.astype(float)
-        vals_lag = group_shift_n(vals, gl, ng, 4)
+        vals_lag_s = group_shift_n(vals, gl, ng, 4)
+        vals_lag = vals_lag_s.to_numpy(dtype=float).reshape(vals.shape, order='F')
         delta = vals - vals_lag
         binary = np.where(delta >= 0, 1, 0)
         result = type(df)(binary, index=df.index, columns=df.columns)
         if start_date:
-            result = result.loc[result.index >= pd.Timestamp(start_date) :]
+            result = result.loc[df["date"].values >= pd.Timestamp(start_date)]
         return result
 
 
@@ -6498,12 +6500,13 @@ class DeltaROA2Factor(FactorBase):
         from analysis_v2.indicators.kernels.group_rolling import group_shift_n
 
         vals = df.values.astype(float)
-        vals_lag = group_shift_n(vals, gl, ng, 4)
+        vals_lag_s = group_shift_n(vals, gl, ng, 4)
+        vals_lag = vals_lag_s.to_numpy(dtype=float).reshape(vals.shape, order='F')
         delta = vals - vals_lag
         binary = np.where(delta >= 0, 1, 0)
         result = type(df)(binary, index=df.index, columns=df.columns)
         if start_date:
-            result = result.loc[result.index >= pd.Timestamp(start_date) :]
+            result = result.loc[df["date"].values >= pd.Timestamp(start_date)]
         return result
 
 

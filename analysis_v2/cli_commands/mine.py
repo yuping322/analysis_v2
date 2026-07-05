@@ -129,6 +129,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pml.add_argument("--learning-rate", type=float, default=0.05)
     pml.add_argument("--max-depth", type=int, default=4)
     pml.add_argument("--min-samples-leaf", type=int, default=50)
+    pml.add_argument("--backtest", action="store_true", help="训练后对 ML 预测信号执行分档回测")
     pml.add_argument("--background", action="store_true")
     pml.add_argument("--timeout", type=int, default=7200)
     pml.set_defaults(handler=_cmd_ml)

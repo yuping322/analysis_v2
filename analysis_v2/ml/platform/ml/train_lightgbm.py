@@ -330,6 +330,10 @@ def train_lightgbm_model(
         json.dump(results, f, indent=2, default=str)
     print(f"    Results: {results_path}")
 
+    pred_path = os.path.join(OUT_DIR, "ml_pred_panel.parquet")
+    full_pred_panel.to_parquet(pred_path)
+    print(f"    Prediction panel: {pred_path}")
+
     print("\n" + "=" * 70)
     print("RESULTS SUMMARY")
     print("=" * 70)

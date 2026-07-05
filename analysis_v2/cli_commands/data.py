@@ -738,7 +738,7 @@ def _run_availability_impl(**kwargs) -> int:
 
     result = check_availability()
     print(to_table(result))
-    return 0 if all(r["available"] for r in result.values()) else 1
+    return 0  # 检查本身成功，部分源不可用不是错误
 
 
 def _cmd_availability(args: argparse.Namespace) -> int:
@@ -753,7 +753,7 @@ def _cmd_availability(args: argparse.Namespace) -> int:
         print(json.dumps(result, indent=2, ensure_ascii=False, default=str))
     else:
         print(to_table(result))
-    return 0 if all(r["available"] for r in result.values()) else 1
+    return 0  # 检查本身成功，部分源不可用不是错误
 
 
 def _cmd_sync_internal(args: argparse.Namespace) -> int:
@@ -1765,14 +1765,16 @@ def _cmd_fix(args: argparse.Namespace) -> int:
                     total_errors += 1
 
         if fixed_partitions:
-            print(f"  {tbl}: fixed {len(fixed_partitions)}/{len(pv_list)} partitions")
+            label = "would fix" if args.dry_run else "fixed"
+            print(f"  {tbl}: {label} {len(fixed_partitions)}/{len(pv_list)} partitions")
             total_fixed += len(fixed_partitions)
         elif not args.quiet:
             print(f"  {tbl}: {len(pv_list)} partitions, all clean")
         total_skipped += skipped_partitions
 
     elapsed = _time.time() - start_t
-    print(f"\nDone: {total_fixed} fixed, {total_skipped} skipped, {total_errors} errors in {elapsed:.1f}s")
+    suffix = " (dry-run)" if args.dry_run else ""
+    print(f"\nDone: {total_fixed} would-fix, {total_skipped} skipped, {total_errors} errors in {elapsed:.1f}s{suffix}")
     return 0 if total_errors == 0 else 2
 
 
@@ -1882,7 +1884,6 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         default=600,
         help="每个 QA 步骤的超时秒数（默认 600），超时后强制终止该步骤",
     )
-    pq_sub = pq.add_subparsers(dest="qa_action")
 
     def _run_qa_step_with_timeout(step_name: str, fn, kwargs: dict, timeout: int = 600):
         """在子进程中运行 QA 步骤，超时可真正 kill。
@@ -2080,6 +2081,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         return exit_code
 
     pq.set_defaults(handler=_cmd_qa)
+    pq_sub = pq.add_subparsers(dest="qa_action")
 
     p_quality = pq_sub.add_parser("quality", help="五维数据质量评分卡")
     p_quality.add_argument("--samples", type=int, default=5, help="抽样数量")
@@ -2098,9 +2100,14 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     p_quality.add_argument(
         "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
     )
+    p_quality.add_argument(
+        "--step-timeout",
+        type=int,
+        default=600,
+        help="每个 QA 步骤的超时秒数（默认 600），超时后强制终止该步骤",
+    )
     p_quality.set_defaults(handler=_cmd_quality)
-
-    p_validate = pq_sub.add_parser("validate", help="数据质量定时校验")
+    p_validate = pq_sub.add_parser("validate", help="数据校验：多源交叉验证")
     p_validate.add_argument(
         "--mode",
         type=str,
@@ -2123,9 +2130,14 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     p_validate.add_argument(
         "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
     )
+    p_validate.add_argument(
+        "--step-timeout",
+        type=int,
+        default=600,
+        help="每个 QA 步骤的超时秒数（默认 600），超时后强制终止该步骤",
+    )
     p_validate.set_defaults(handler=_cmd_validate)
-
-    p_compare = pq_sub.add_parser("compare", help="多源交叉对比")
+    p_compare = pq_sub.add_parser("compare", help="数据源对比")
     p_compare.add_argument("--method", type=str, default="stock_daily", help="对比方法")
     p_compare.add_argument("--symbol", type=str, default="000001.SZ", help="股票代码")
     p_compare.add_argument("--sources", type=str, default="", help="数据源列表")
@@ -2151,9 +2163,14 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     p_compare.add_argument(
         "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
     )
+    p_compare.add_argument(
+        "--step-timeout",
+        type=int,
+        default=600,
+        help="每个 QA 步骤的超时秒数（默认 600），超时后强制终止该步骤",
+    )
     p_compare.set_defaults(handler=_cmd_compare)
-
-    p_spot = pq_sub.add_parser("spot-check", help="随机数据抽查")
+    p_spot = pq_sub.add_parser("spot", help="数据抽查")
     p_spot.add_argument(
         "--mode", type=str, default="quick", choices=["quick", "full"], help="抽查模式"
     )
@@ -2174,9 +2191,44 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     p_spot.add_argument(
         "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
     )
+    p_spot.add_argument(
+        "--step-timeout",
+        type=int,
+        default=600,
+        help="每个 QA 步骤的超时秒数（默认 600），超时后强制终止该步骤",
+    )
     p_spot.set_defaults(handler=_cmd_spot_check)
+    p_scan = pq_sub.add_parser("scan", help="数据存储扫描")
+    # 向后兼容: spot-check 别名 (之前版本名为 spot-check)
+    p_spot_check = pq_sub.add_parser("spot-check", help="数据抽查 (同 spot，向后兼容)")
+    p_spot_check.add_argument(
+        "--mode", type=str, default="quick", choices=["quick", "full"], help="抽查模式"
+    )
+    p_spot_check.add_argument("--date", type=str, help="抽查日期")
+    p_spot_check.add_argument("--samples", type=int, default=5, help="抽样数量")
+    p_spot_check.add_argument("--sources", type=str, help="指定数据源")
+    p_spot_check.add_argument(
+        "--output-dir",
+        type=str,
+        default=DEFAULT_QA_OUTPUT_DIR,
+        dest="output_dir",
+        help="输出目录",
+    )
+    p_spot_check.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    p_spot_check.add_argument(
+        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+    )
+    p_spot_check.add_argument(
+        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
+    p_spot_check.add_argument(
+        "--step-timeout",
+        type=int,
+        default=600,
+        help="每个 QA 步骤的超时秒数（默认 600），超时后强制终止该步骤",
+    )
+    p_spot_check.set_defaults(handler=_cmd_spot_check)
 
-    p_scan = pq_sub.add_parser("scan", help="扫描所有表的 null 率")
     p_scan.add_argument("--table", type=str, default=None, help="扫描指定表")
     p_scan.add_argument("--latest-only", action="store_true", help="只看最新分区")
     p_scan.add_argument(
@@ -2193,17 +2245,26 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     p_scan.add_argument(
         "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
     )
-    p_scan.set_defaults(handler=_cmd_scan)
-
-    p_inventory = pq_sub.add_parser(
-        "inventory", help="缓存清单与健康检查：表目录/存储审计/异常检测"
+    p_scan.add_argument(
+        "--step-timeout",
+        type=int,
+        default=600,
+        help="每个 QA 步骤的超时秒数（默认 600），超时后强制终止该步骤",
     )
+    p_scan.set_defaults(handler=_cmd_scan)
+    p_inventory = pq_sub.add_parser("inventory", help="缓存清单与健康检查：表目录/存储审计/异常检测")
     p_inventory.add_argument("--json", action="store_true", help="输出 JSON 格式")
     p_inventory.add_argument(
         "--timeout",
         type=int,
         default=300,
         help="超时秒数（默认 300），超时后强制终止扫描",
+    )
+    p_inventory.add_argument(
+        "--step-timeout",
+        type=int,
+        default=600,
+        help="每个 QA 步骤的超时秒数（默认 600），超时后强制终止该步骤",
     )
     p_inventory.add_argument(
         "--output",
@@ -2214,15 +2275,17 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="写入文件 (默认 stdout)",
     )
     p_inventory.set_defaults(handler=_cmd_inventory)
-
-    # ── availability ──────────────────────────────────────────────
     p_avail = pq_sub.add_parser(
         "availability", help="检查所有数据源可用性（is_available）"
     )
     p_avail.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    p_avail.add_argument(
+        "--step-timeout",
+        type=int,
+        default=600,
+        help="每个 QA 步骤的超时秒数（默认 600），超时后强制终止该步骤",
+    )
     p_avail.set_defaults(handler=_cmd_availability)
-
-    # ── backfill ─────────────────────────────────────────────────
     pb = sub.add_parser("backfill", help="回填因子 parquet 的缺失列")
     pb.add_argument(
         "--dry-run",

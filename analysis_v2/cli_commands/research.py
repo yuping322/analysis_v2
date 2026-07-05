@@ -2171,10 +2171,18 @@ def _run_ml_impl(
     learning_rate: float = 0.05,
     max_depth: int = 4,
     min_samples_leaf: int = 50,
+    backtest: bool = False,
 ) -> int:
     """Run ML training (extracted for --background support)."""
     try:
-        from analysis_v2.ml.platform.ml.train_lightgbm import train_lightgbm_model
+        from pathlib import Path
+
+        import pandas as pd
+
+        from analysis_v2.backtesting.runner import BacktestRunner
+        from analysis_v2.backtesting.types import BacktestConfig
+        from analysis_v2.core import FactorCache
+        from analysis_v2.ml.platform.ml.train_lightgbm import OUT_DIR, train_lightgbm_model
 
         result = train_lightgbm_model(
             train_end=train_end,
@@ -2184,7 +2192,36 @@ def _run_ml_impl(
             max_depth=max_depth,
             min_samples_leaf=min_samples_leaf,
         )
-        print(f"ML training done: {result}")
+        print(f"ML training done: IC_mean={result.get('ml', {}).get('ic_mean', 'N/A')}")
+
+        if backtest:
+            pred_path = Path(OUT_DIR) / "ml_pred_panel.parquet"
+            if not pred_path.exists():
+                print(f"Error: prediction panel not found at {pred_path}")
+                return 1
+            pred_panel = pd.read_parquet(pred_path)
+            print(f"\n[9] Running backtest on ML predictions ({len(pred_panel)} dates)...")
+
+            cache = FactorCache()
+            ohlcv = cache.load_market_panel(
+                str(pred_panel.index.min())[:10],
+                str(pred_panel.index.max())[:10],
+            )
+            close = ohlcv.get("close", ohlcv.get("adjclose", ohlcv.get("open")))
+            common_syms = pred_panel.columns.intersection(close.columns)
+            if len(common_syms) < 10:
+                print(f"Warning: only {len(common_syms)} common symbols, backtest may be unreliable")
+            runner = BacktestRunner()
+            bt_result = runner.run(
+                ohlcv=close,
+                factor=pred_panel[common_syms],
+                config=BacktestConfig(),
+                n_quantiles=5,
+            )
+            print(f"    Backtest Sharpe: {bt_result.sharpe_ratio:.3f}")
+            print(f"    Backtest Annual Return: {bt_result.annual_return:.2%}")
+            print(f"    Backtest Max Drawdown: {bt_result.max_drawdown:.2%}")
+
         return 0
     except ImportError as e:
         print(f"Error: ML module not available: {e}")
@@ -2206,6 +2243,7 @@ def _cmd_ml(args: argparse.Namespace) -> int:
             "learning_rate": getattr(args, "learning_rate", 0.05),
             "max_depth": getattr(args, "max_depth", 4),
             "min_samples_leaf": getattr(args, "min_samples_leaf", 50),
+            "backtest": getattr(args, "backtest", False),
         }
         task_id = submit_callable(
             name="ml",
@@ -2222,6 +2260,7 @@ def _cmd_ml(args: argparse.Namespace) -> int:
         learning_rate=getattr(args, "learning_rate", 0.05),
         max_depth=getattr(args, "max_depth", 4),
         min_samples_leaf=getattr(args, "min_samples_leaf", 50),
+        backtest=getattr(args, "backtest", False),
     )
 
 

@@ -533,6 +533,13 @@ def _resolve_factors(config: BatchConfig) -> list[str]:
         cat_set = set(config.categories)
         factors = [f for f in factors if _get_category(f) in cat_set]
 
+    # 跳过指定因子（skip_factors）
+    if config.skip_factors:
+        filtered = [f for f in factors if f not in config.skip_factors]
+        skipped = len(factors) - len(filtered)
+        if skipped:
+            logger.info("skip_factors excluded %d factors", skipped)
+        factors = filtered
     return factors
 
 

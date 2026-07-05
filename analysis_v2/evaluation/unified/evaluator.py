@@ -70,13 +70,20 @@ class FactorEval:
         """
         ic_clean = ic_series.dropna()
         if len(ic_clean) < 5:
-            return {"mean_ic": np.nan, "std_ic": np.nan, "ir": np.nan,
-                    "t_stat": np.nan, "p_value": np.nan,
-                    "pos_pct": np.nan, "n_days": 0}
+            return {
+                "mean_ic": np.nan,
+                "std_ic": np.nan,
+                "ir": np.nan,
+                "t_stat": np.nan,
+                "p_value": np.nan,
+                "pos_pct": np.nan,
+                "n_days": 0,
+            }
         mean_ic = float(ic_clean.mean())
         std_ic = float(ic_clean.std())
         ir_val = float(mean_ic / std_ic * np.sqrt(len(ic_clean))) if std_ic > 0 else 0.0
         from scipy import stats as sp_stats
+
         t_stat, p_val = sp_stats.ttest_1samp(ic_clean, 0)
         pos_pct = float((ic_clean > 0).mean())
         return {
@@ -100,9 +107,18 @@ class FactorEval:
              has_inf, pct_outlier, min, max, mean, std}
         """
         if factor.empty:
-            return {"coverage": 0.0, "nan_ratio": 1.0, "n_symbols": 0, "n_dates": 0,
-                    "has_inf": False, "pct_outlier": 0.0, "min": None, "max": None,
-                    "mean": None, "std": None}
+            return {
+                "coverage": 0.0,
+                "nan_ratio": 1.0,
+                "n_symbols": 0,
+                "n_dates": 0,
+                "has_inf": False,
+                "pct_outlier": 0.0,
+                "min": None,
+                "max": None,
+                "mean": None,
+                "std": None,
+            }
 
         total = factor.size
         n_valid = int(factor.notna().sum().sum())
@@ -113,17 +129,34 @@ class FactorEval:
         values = values[~np.isnan(values)]
 
         if len(values) == 0:
-            return {"coverage": 0.0, "nan_ratio": 1.0, "n_symbols": 0, "n_dates": 0,
-                    "has_inf": False, "pct_outlier": 0.0, "min": None, "max": None,
-                    "mean": None, "std": None}
+            return {
+                "coverage": 0.0,
+                "nan_ratio": 1.0,
+                "n_symbols": 0,
+                "n_dates": 0,
+                "has_inf": False,
+                "pct_outlier": 0.0,
+                "min": None,
+                "max": None,
+                "mean": None,
+                "std": None,
+            }
 
         has_inf = bool(np.isinf(values).any())
         finite = values[np.isfinite(values)]
         if len(finite) == 0:
-            return {"coverage": round(cov, 4), "nan_ratio": round(nan_ratio, 4),
-                    "n_symbols": factor.shape[1], "n_dates": factor.shape[0],
-                    "has_inf": True, "pct_outlier": 0.0, "min": None, "max": None,
-                    "mean": None, "std": None}
+            return {
+                "coverage": round(cov, 4),
+                "nan_ratio": round(nan_ratio, 4),
+                "n_symbols": factor.shape[1],
+                "n_dates": factor.shape[0],
+                "has_inf": True,
+                "pct_outlier": 0.0,
+                "min": None,
+                "max": None,
+                "mean": None,
+                "std": None,
+            }
 
         q1, q3 = np.percentile(finite, [25, 75])
         iqr = q3 - q1
@@ -206,17 +239,20 @@ class FactorEval:
         for col in daily_returns.columns:
             s = daily_returns[col].dropna()
             if len(s) < 5:
-                results.append({"dim": col, "mean": np.nan, "t": np.nan,
-                                "p": np.nan, "n": 0})
+                results.append(
+                    {"dim": col, "mean": np.nan, "t": np.nan, "p": np.nan, "n": 0}
+                )
                 continue
             t_stat, p_val = sp_stats.ttest_1samp(s, 0)
-            results.append({
-                "dim": col,
-                "mean": float(s.mean()),
-                "t": float(t_stat),
-                "p": float(p_val),
-                "n": len(s),
-            })
+            results.append(
+                {
+                    "dim": col,
+                    "mean": float(s.mean()),
+                    "t": float(t_stat),
+                    "p": float(p_val),
+                    "n": len(s),
+                }
+            )
 
         sig_df = pd.DataFrame(results)
 
@@ -252,7 +288,7 @@ class FactorEval:
 
         fdr_sig = np.full(n_valid, False)
         if last_sig >= 0:
-            fdr_sig[:last_sig + 1] = True
+            fdr_sig[: last_sig + 1] = True
 
         fdr_result = np.full(len(df), False)
         fdr_result[valid] = fdr_sig[np.argsort(sorted_idx)]
@@ -295,7 +331,11 @@ class FactorEval:
             r = r[common]
             # Rank into groups
             ranks = f.rank(method="first")
-            bins = pd.qcut(ranks, n_groups, labels=group_labels) if len(f) >= n_groups else None
+            bins = (
+                pd.qcut(ranks, n_groups, labels=group_labels)
+                if len(f) >= n_groups
+                else None
+            )
             if bins is None:
                 continue
             for g in group_labels:
@@ -308,18 +348,121 @@ class FactorEval:
             vals = np.array(group_returns[g])
             if len(vals) < 3:
                 continue
-            rows.append({
-                "group": g,
-                "mean": float(vals.mean()),
-                "std": float(vals.std()),
-                "sharpe": float(vals.mean() / vals.std() * np.sqrt(252)) if vals.std() > 0 else 0.0,
-                "n_dates": len(vals),
-                "cum_return": float(np.cumprod(1 + vals / 100).prod() - 1),
-            })
+            rows.append(
+                {
+                    "group": g,
+                    "mean": float(vals.mean()),
+                    "std": float(vals.std()),
+                    "sharpe": float(vals.mean() / vals.std() * np.sqrt(252))
+                    if vals.std() > 0
+                    else 0.0,
+                    "n_dates": len(vals),
+                    "cum_return": float(np.cumprod(1 + vals / 100).prod() - 1),
+                }
+            )
 
         result = pd.DataFrame(rows)
         if not result.empty:
-            result["monotonicity"] = result["mean"].is_monotonic_increasing if len(
-                result
-            ) > 1 else True
+            result["monotonicity"] = (
+                result["mean"].is_monotonic_increasing if len(result) > 1 else True
+            )
+        return result
+
+    @staticmethod
+    def compute_decay_weights(
+        factor_panels: dict[str, pd.DataFrame],
+        returns: pd.DataFrame,
+        weights: dict[str, float] | None = None,
+        decay_lookback: int = 5,
+        min_weight: float = 0.0,
+        **decay_kwargs: Any,
+    ) -> dict[str, float]:
+        """衰减感知权重调整。
+
+        对每个因子计算 cusum 衰减信号, 将近期触发衰减的因子降权,
+        未触发的因子重新分配权重。
+
+        Args:
+            factor_panels: {因子名: date×symbol 面板}
+            returns: date×symbol 日收益率面板
+            weights: 原始权重 dict {因子名: 权重}, 默认等权
+            decay_lookback: 检查过去几天内的衰减信号
+            min_weight: 衰减后最小权重 (默认 0 = 完全剔除)
+            **decay_kwargs: 传给 decay_detector 的参数
+
+        Returns:
+            dict[str, float]: 调整后的权重 {因子名: 权重}
+        """
+        names = list(factor_panels.keys())
+        if not names:
+            return {}
+
+        if weights is None:
+            weights = {n: 1.0 / len(names) for n in names}
+
+        decay_flags: dict[str, pd.Series] = {}
+        for name in names:
+            panel = factor_panels[name]
+            try:
+                dd = FactorEval.decay_detector(panel, returns, **decay_kwargs)
+                decay_flags[name] = dd["decay_flag"]
+            except Exception:
+                decay_flags[name] = pd.Series(dtype=bool)
+
+        # Latest decay state per factor
+        adj_weights = {}
+        for name in names:
+            w = weights.get(name, 0.0)
+            flag = decay_flags.get(name, pd.Series(dtype=bool))
+            recent_decay = flag.tail(decay_lookback).any() if len(flag) > 0 else False
+            adj_weights[name] = min_weight if recent_decay else w
+
+        # Re-normalize
+        total = sum(adj_weights.values())
+        if total <= 0:
+            return {n: 1.0 / len(names) for n in names}
+        return {n: w / total for n, w in adj_weights.items()}
+
+    @staticmethod
+    def decay_detector(
+        factor: pd.DataFrame,
+        returns: pd.DataFrame,
+        ic_window: int = 20,
+        velocity_window: int = 20,
+        cusum_threshold: float = 0.02,
+        min_stocks: int = 30,
+    ) -> pd.DataFrame:
+        """因子衰退检测 (IC_velocity + cusum).
+
+        QuantGPT Governor 方法:
+          IC_velocity = IC(t) - IC(t-window)  — IC 动量
+          cusum = Σ max(0, -IC_velocity)      — 负向累计和
+          当 cusum > threshold → 因子衰退, 缩减权重
+
+        Args:
+            factor: date×symbol 因子面板
+            returns: date×symbol 日收益率面板
+            ic_window: 计算 IC 的滚动窗口
+            velocity_window: IC_velocity 窗口
+            cusum_threshold: cusum 触发阈值
+            min_stocks: 每日最少股票数
+
+        Returns:
+            DataFrame(index=date, columns=[ic, ic_velocity, cusum, decay_flag])
+        """
+        ic = FactorEval.ic(factor, returns, min_stocks=min_stocks)
+        ic_ma = ic.rolling(ic_window, min_periods=ic_window // 2).mean()
+        ic_velocity = ic_ma.diff(velocity_window)
+        cusum = ic_velocity.clip(upper=0).abs().cumsum()
+        decay_flag = cusum > cusum_threshold
+
+        result = pd.DataFrame(
+            {
+                "ic": ic,
+                "ic_ma": ic_ma,
+                "ic_velocity": ic_velocity,
+                "cusum": cusum,
+                "decay_flag": decay_flag,
+            }
+        )
         return result

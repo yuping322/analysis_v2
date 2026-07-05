@@ -1,0 +1,25 @@
+{
+  "updated_at": "2026-07-05T13:06:47.236934",
+  "results": [
+    {
+      "year": 2017,
+      "success": false,
+      "elapsed": 90.51992392539978,
+      "exit_code": 139,
+      "error": "exit_code=139",
+      "groups_before": 2,
+      "groups_after": 2,
+      "new_groups": 0
+    },
+    {
+      "year": 2018,
+      "success": false,
+      "elapsed": 17.149821281433105,
+      "exit_code": 139,
+      "error": "exit_code=139",
+      "groups_before": 4,
+      "groups_after": 4,
+      "new_groups": 0
+    }
+  ]
+}

@@ -185,6 +185,9 @@ DIMENSION_KEYWORDS: dict[str, list[str]] = {
         "asset_turnover", "receivable_turnover", "payable_turnover",
         "inventory_turnover", "fixed_asset_turnover", "working_capital",
         "total_asset_turnover", "inv_turnover",
+        "turnover_ratio", "share_turnover", "efficiency_ratio_20",
+        "corr_close_turnover", "turnover_mean",
+        "long_debt_to_working_capital", "lt_debt_to_working_capital",
     ],
     "现金流质量(CashFlow)": [
         "cash_flow", "cashflow", "operate_cash", "free_cash", "ocf", "ncf",
@@ -192,9 +195,9 @@ DIMENSION_KEYWORDS: dict[str, list[str]] = {
         "moneycap_assets", "ocfp",
     ],
     "分析师预期(Analyst)": [
-        "forecast", "analyst", "predicted", "rating", "recommend",
+        "forecast", "analyst", "predicted", "recommend",
         "target_price", "long_term_predicted", "short_term_predicted",
-        "raw_performance",
+        "raw_performance_forecast",
     ],
 }
 

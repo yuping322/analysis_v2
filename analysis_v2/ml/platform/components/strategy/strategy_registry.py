@@ -271,6 +271,8 @@ ALL_STRATEGIES.update(COMBINED_STRATEGIES)
 ALL_STRATEGIES.update(PRODUCTION_STRATEGIES)
 from analysis_v2.ml.platform.components.strategy.jq_strategies import JQ_STRATEGIES
 ALL_STRATEGIES.update(JQ_STRATEGIES)
+from analysis_v2.ml.platform.components.strategy.migrated_jq_strategies import MIGRATED_JQ_STRATEGIES
+ALL_STRATEGIES.update(MIGRATED_JQ_STRATEGIES)
 
 
 
