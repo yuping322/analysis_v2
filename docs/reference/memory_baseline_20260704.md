@@ -70,14 +70,16 @@ data_cache/temp/audit/memory_baseline/
 
 | 问题 | 影响 | 状态 |
 |------|:----:|:----:|
-| P0-0: 面板缓存键不含日期（疑似正确性 bug） | 中 | 待验证 |
-| P0-1: 内存准入护栏 | 高 | 待实施 |
-| P0-2: fast 组并发默认 ≤2 | 中 | 待实施 |
-| P0-3: 删 backfill 整组一批特例 | 高 | 待实施 |
-| P1-1: 流式写盘 | 高 | 设计已完成，待实施 |
-| P1-2: float32 统一 | 高 | 待实施 |
-| P1-3: PanelContext `clear_derived()` | 中 | 待实施 |
-| P1-4: SessionDataSource 大表化 | 中 | 待实施 |
+| P0-0: 面板缓存键不含日期（疑似正确性 bug） | 中 | **已修复** (1c5e0f10) |
+| P0-1: 内存准入护栏 | 高 | **已实施** (1c5e0f10) |
+| P0-2: fast 组并发默认 ≤2 | 中 | **已实施** (1c5e0f10) |
+| P0-3: 删 backfill 整组一批特例 | 高 | **已实施** (1c5e0f10) |
+| P1-1: 流式写盘 | 高 | **已实施** (1c5e0f10) |
+| P1-2: float32 统一 | 高 | **已实施** (1c5e0f10) |
+| P1-3: PanelContext `clear_derived()` | 中 | **已实施** (1c5e0f10) |
+| P1-4: SessionDataSource 大表化 | 中 | **待实施** |
+| P1-5: early cache release | 中 | **已实施** (1c5e0f10) |
+| P1-6: public API for cache release | 中 | **已实施** (1c5e0f10) |
 
 ## 测量工具
 
