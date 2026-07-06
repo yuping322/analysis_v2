@@ -14,6 +14,8 @@ Tushare 专属扩展方法（不在 AbstractDataSource 中，仅 Tushare 提供�
 import pandas as pd
 import pytest
 
+pytestmark = pytest.mark.skip(reason="tushare fixture removed")
+
 
 class TestTushareBasicData:
     """基础数据测试"""

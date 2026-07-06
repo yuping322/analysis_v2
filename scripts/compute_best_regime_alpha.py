@@ -277,7 +277,7 @@ def compute_metrics(nav: pd.Series, bench: pd.Series | None = None) -> dict:
          "sharpe": round(sharpe,4), "max_dd": round(max_dd,4),
          "calmar": round(calmar,4), "monthly_win": round(mw,4)}
     if bench is not None:
-        bb = bench.reindex(cum.index).fillna(method='ffill')
+        bb = bench.reindex(cum.index).ffill()
         br = bb.pct_change().dropna()
         ix = rets.index.intersection(br.index)
         ex = rets.loc[ix] - br.loc[ix]

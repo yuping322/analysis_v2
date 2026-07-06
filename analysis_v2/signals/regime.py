@@ -306,11 +306,13 @@ class SentimentCycleRegimeSignal(SignalBase):
                 WHERE change_pct >= 9.5
                 GROUP BY date
             )
-            SELECT p.date, p.premium_rate, l.limit_count, p.n_stocks
-            FROM premium p
-            LEFT JOIN limit_counts l ON p.date = l.date
-            WHERE p.n_stocks >= 10
-            ORDER BY p.date
+            SELECT COALESCE(p.date, l.date) as date,
+                   COALESCE(p.premium_rate, 0.0) as premium_rate,
+                   COALESCE(l.limit_count, 0) as limit_count,
+                   COALESCE(p.n_stocks, 0) as n_stocks
+            FROM limit_counts l
+            LEFT JOIN premium p ON l.date = p.date
+            ORDER BY date
         """, [end_date]).fetchdf()
 
         if df.empty:

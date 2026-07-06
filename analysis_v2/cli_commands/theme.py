@@ -46,7 +46,9 @@ def load_benchmark_returns(start=None, end=None, index_code="000300.SH"):
         query += " AND date >= CAST(? AS DATE)"; params.append(start)
     if end:
         query += " AND date <= CAST(? AS DATE)"; params.append(end)
-    df = duckdb.sql(query, params).fetchdf()
+    _con = duckdb.connect()
+    df = _con.execute(query, params).fetchdf()
+    _con.close()
     if df.empty:
         return pd.Series(dtype=float)
     df = df.sort_values("date")
@@ -373,8 +375,9 @@ def _stage_event_study(judgment_date: str = "2025-01-01") -> dict:
 # ══════════════════════════════════════════════════════════════════
 # Stage 5: Attribution Analysis
 # ══════════════════════════════════════════════════════════════════
-def _stage_attribution(judgment_date: str = "2025-01-01", limit: int = 200,
-                       output_dir: str | None = None) -> dict:
+def _stage_attribution(judgment_date: str = "2025-12-31", limit: int = 200,
+                       output_dir: str | None = None,
+                       momentum_signal: bool = True) -> dict:
     import duckdb
     import pandas as pd
     from analysis_v2.core.theme_config import ThemeRegistry
@@ -384,21 +387,150 @@ def _stage_attribution(judgment_date: str = "2025-01-01", limit: int = 200,
 
     r = ThemeRegistry()
 
+    def _get_theme_source(theme_name: str) -> str:
+        t = r.get_theme(theme_name)
+        return t.source if t else "unknown"
+
     print(hr("Attribution 归因分析"))
-    print("  数据源: data_cache/factors/... factors_financial.parquet")
+    print(f"  信号模式: {'动量突破' if momentum_signal else 'yoy_eps财务因子'}")
     print()
 
-    # Read factor data
-    try:
-        factor_df = duckdb.sql(f"""
-            SELECT date, symbol, yoy_eps, yoy_or_q, yoy_np_q, ROA1, ROA2,
-                   market_leverage, ocfp, net_asset_growth_rate, yoy_roe
-            FROM read_parquet('data_cache/factors/' || substr('{judgment_date}', 1, 4) || '/{judgment_date}/factors_financial.parquet')
-            LIMIT {limit}
-        """).fetchdf()
-    except Exception as e:
-        print(f"  （因子数据不可用: factors_financial.parquet 尚未预计算）")
-        return {"n_judgments": 0}
+    if momentum_signal:
+        # ── 动量突破信号 ──
+        import numpy as np
+        import re as _re
+        year = judgment_date[:4]
+        raw_path = f"data_cache/factors/{year}/{judgment_date}/factors_raw_daily.parquet"
+        try:
+            raw_df = duckdb.sql(f"SELECT * FROM read_parquet('{raw_path}') WHERE symbol IS NOT NULL").fetchdf()
+        except Exception:
+            print(f"  （raw_daily 不可用: {raw_path}）")
+            return {"n_judgments": 0}
+        raw_df["symbol"] = raw_df["symbol"].str.lower()
+        lag_re = _re.compile(r"^raw_daily_close_lag([0-9]+)$")
+        close_cols = [c for c in raw_df.columns if lag_re.match(c)]
+        close_cols.sort(key=lambda c: int(lag_re.match(c).group(1)))
+        vol_re = _re.compile(r"^raw_daily_volume_lag([0-9]+)$")
+        vol_cols = [c for c in raw_df.columns if vol_re.match(c)]
+        vol_cols.sort(key=lambda c: int(vol_re.match(c).group(1)))
+        if len(close_cols) < 21 or len(vol_cols) < 21:
+            print("  （OHLCV lag 数据不足，至少需要 21 天）")
+            return {"n_judgments": 0}
+        close_arr = raw_df[close_cols[:21]].values.astype(float)
+        vol_arr = raw_df[vol_cols[:21]].values.astype(float)
+        cur_close = close_arr[:, 0]
+        max_20d = np.nanmax(close_arr[:, 1:], axis=1)
+        cur_vol = vol_arr[:, 0]
+        avg_vol_20d = np.nanmean(vol_arr[:, 1:], axis=1)
+        min_20d = np.nanmin(close_arr[:, 1:], axis=1)
+        raw_df["signal"] = np.where(
+            (cur_close > max_20d) & (cur_vol > avg_vol_20d), "buy", "hold"
+        )
+        raw_df.loc[cur_close < min_20d * 0.97, "signal"] = "sell"
+        buy_cnt = int((raw_df["signal"] == "buy").sum())
+        sell_cnt = int((raw_df["signal"] == "sell").sum())
+        print(f"  动量突破: Buy={buy_cnt}, Sell={sell_cnt}, Hold={len(raw_df)-buy_cnt-sell_cnt} (共 {len(raw_df)} 只)")
+        print()
+        factor_df = raw_df
+        # ── 动量分支：自包含判断生成（不走 yoy_eps 逻辑）──
+        if factor_df.empty:
+            print("  （因子数据为空，跳过归因分析）")
+            return {"n_judgments": 0}
+        print(f"  读取 {len(factor_df)} 只股票因子数据")
+        print()
+        # Build judgments from momentum signal
+        judgments = []
+        for _, row in factor_df.iterrows():
+            sym = to_xshe(row["symbol"].upper())
+            themes = r.resolve_theme(sym)
+            if not themes:
+                continue
+            signal = row["signal"]
+            if signal == "hold":
+                continue
+            for theme in themes[:2]:
+                conf = 0.7 if signal == "buy" else 0.5
+                judgments.append(JudgmentRecord(
+                    run_id="cli_verify",
+                    date=judgment_date,
+                    symbol=sym,
+                    theme=theme,
+                    exposure=_get_theme_source(theme),
+                    causal_chain=f"momentum_breakout_{signal}",
+                    confidence=conf,
+                    action=signal,
+                ))
+        if not judgments:
+            print("  （未生成判断）")
+            return {"n_judgments": 0}
+        log = JudgmentLog()
+        inserted = log.record(judgments)
+        print(f"  写入判断日志: {len(inserted)} 条 (去重后)")
+        # Compute outcomes
+        outcomes_df = log.compute_outcomes(
+            horizon_days=[20, 60],
+            market_data_glob=STOCK_DAILY_GLOB,
+        )
+        print(f"  事后验证: {len(outcomes_df)} 条 outcomes")
+        # Build matrix
+        mat = AttributionMatrix(log.db_path)
+        summary = mat.summary(horizon=60)
+        print("\n  归因矩阵 (horizon=60):")
+        print(f"    {summary.to_string(index=False)}")
+        print()
+        matrix_result = mat.build(horizon=60)
+        precision = float(matrix_result.get("precision", 0))
+        recall = float(matrix_result.get("recall", 0))
+        n_outcomes = int(matrix_result.get("n_judgments", 0))
+        # Generate report
+        report_path = generate_attribution_report(
+            log=log,
+            date_range=(judgment_date, judgment_date),
+            output_dir=output_dir,
+        )
+        print(f"  归因报告: {report_path}")
+        print()
+        # ── 收益分解 ──
+        try:
+            from analysis_v2.attribution.decomposition import ReturnDecomposer
+            bench = load_benchmark_returns()
+            port_df = log.query_df(
+                "SELECT j.date, o.forward_return FROM judgments j "
+                "INNER JOIN outcomes o ON j.id = o.judgment_id "
+                "WHERE o.horizon_days = 60 ORDER BY j.date"
+            )
+            if not port_df.empty and not bench.empty:
+                port_ret = port_df.groupby("date")["forward_return"].mean().sort_index()
+                port_ret = port_ret * 0.01
+                bench_al = bench.reindex(port_ret.index).dropna()
+                common = port_ret.index.intersection(bench_al.index)
+                decomposer = ReturnDecomposer()
+                port_series = port_ret.loc[common]
+                bench_series = bench_al.loc[common]
+                decomposition = decomposer.decompose(
+                    portfolio_returns=port_series,
+                    benchmark_returns=bench_series,
+                    factor_exposures=None,
+                    theme_exposures=None,
+                )
+                print(f"  收益分解: {decomposition}")
+            else:
+                print("  （收益分解: 数据不足）")
+        except Exception as e:
+            print(f"  （收益分解跳过: {e}）")
+        return {"n_judgments": len(judgments), "inserted": len(inserted), "outcomes": len(outcomes_df), "precision": precision, "recall": recall}
+    else:
+        # ── yoy_eps 财务因子信号 ──
+        try:
+            factor_df = duckdb.sql(f"""
+                SELECT date, symbol, yoy_eps, yoy_or_q, yoy_np_q, ROA1, ROA2,
+                       market_leverage, ocfp, net_asset_growth_rate, yoy_roe
+                FROM read_parquet('data_cache/factors/' || substr('{judgment_date}', 1, 4) || '/{judgment_date}/factors_financial.parquet')
+                LIMIT {limit}
+            """).fetchdf()
+        except Exception as e:
+            print(f"  （因子数据不可用: factors_financial.parquet 尚未预计算）")
+            return {"n_judgments": 0}
 
     if factor_df.empty:
         print("  （因子数据为空，跳过归因分析）")
@@ -436,7 +568,7 @@ def _stage_attribution(judgment_date: str = "2025-01-01", limit: int = 200,
                 date=judgment_date,
                 symbol=sym,
                 theme=theme,
-                exposure="long" if signal == "buy" else "short",
+                exposure=_get_theme_source(theme),
                 causal_chain=f"yoy_eps={row['yoy_eps']:.3f}",
                 confidence=conf,
                 action=signal,
@@ -786,9 +918,13 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         results["market_data"] = _stage_market_data()
         results["synergy"] = _stage_synergy(judgment_date=args.judgment_date, limit=args.limit)
         results["event_study"] = _stage_event_study(judgment_date=args.judgment_date)
+        ms = getattr(args, "momentum_signal", False)
+        ms = getattr(args, "momentum_signal", False);
+        momentum_signal = getattr(args, "momentum_signal", False)
         results["attribution"] = _stage_attribution(
             judgment_date=args.judgment_date, limit=args.limit,
             output_dir=str(output_dir),
+            momentum_signal=momentum_signal,
         )
         _write_result_json(results, output_dir)
 
@@ -931,6 +1067,17 @@ def _cmd_list(args: argparse.Namespace) -> int:
         print(json.dumps(cache_data, indent=2, ensure_ascii=False))
         return 0
 
+    if getattr(args, "concept_only", False):
+        sorted_themes = [
+            t for t in sorted_themes
+            if not t.startswith("行业_") and theme_sources.get(t, "") not in ("industry_mapping", "industry")
+        ]
+        all_symbols = set()
+        for name in sorted_themes:
+            all_symbols.update(r.get_basket(name))
+        total_symbols = len(all_symbols)
+        sizes = [theme_sizes[n] for n in sorted_themes if n in theme_sizes]
+    
     by_size = [(name, theme_sizes[name]) for name in sorted_themes]
     
     # ── Compact single-box output ──────────────────────────────
@@ -1362,7 +1509,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
                    help="强制重新计算：清空判断日志后重新运行")
     v.add_argument("--json", action="store_true",
                    help="JSON 格式输出")
-    v.set_defaults(handler=_cmd_verify)
+    v.add_argument("--no-momentum", dest="momentum_signal", action="store_false",
+                   help="关闭动量突破信号，回退到 yoy_eps 财务因子")
+    v.set_defaults(momentum_signal=True, handler=_cmd_verify)
 
     # list
     l = sub.add_parser("list", help="列出所有已注册主题（带分类统计、尺寸分布、跨主题覆盖）")
@@ -1370,6 +1519,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     l.add_argument("--json", action="store_true", help="JSON 格式输出")
     l.add_argument("--refresh", action="store_true",
                    help="强制重新计算并更新缓存")
+    l.add_argument("--concept-only", action="store_true",
+                   help="只显示概念主题（隐藏行业主题）")
     l.add_argument("--from-cache", action="store_true",
                    help="从缓存读取上次列表结果")
     l.set_defaults(handler=_cmd_list)

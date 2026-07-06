@@ -220,9 +220,9 @@ class JudgmentLog:
             ))
             sym_list = ", ".join(f"'{s}'" for s in unique_symbols)
             prices_df = self._conn.execute(f"""
-                SELECT symbol, date::DATE as date, close
+                SELECT LOWER(symbol) as symbol, date::DATE as date, close
                 FROM read_parquet('{market_data_glob}')
-                WHERE symbol IN ({sym_list}) AND close IS NOT NULL AND close > 0
+                WHERE LOWER(symbol) IN ({sym_list}) AND close IS NOT NULL AND close > 0
                 ORDER BY symbol, date
             """).fetchdf()
             prices_df["date"] = pd.to_datetime(prices_df["date"])
@@ -254,7 +254,7 @@ class JudgmentLog:
                 ), [index_glob]).fetchdf()
                 if not bench_df.empty:
                     bench_df["date"] = pd.to_datetime(bench_df["date"])
-                    benchmark_prices = bench_df.set_index("date")["close"].to_dict()
+                    benchmark_prices = {d.strftime("%Y-%m-%d"): p for d, p in zip(bench_df["date"], bench_df["close"])}
             except Exception:
                 benchmark_prices = {}
 
@@ -270,7 +270,7 @@ class JudgmentLog:
                     ), [market_data_glob]).fetchdf()
                     if not market_avg.empty:
                         market_avg["date"] = pd.to_datetime(market_avg["date"])
-                        benchmark_prices = dict(zip(market_avg["date"], market_avg["avg_close"]))
+                        benchmark_prices = {d.strftime("%Y-%m-%d"): p for d, p in zip(market_avg["date"], market_avg["avg_close"])}
                 except Exception:
                     benchmark_prices = {}
 
@@ -301,25 +301,35 @@ class JudgmentLog:
 
                     # Compute benchmark return from market average
                     def _get_bench_ret(prices: dict, base: pd.Timestamp, target: pd.Timestamp) -> float:
-                        # Backward-fill base price (judgment date may be a non-trading day)
+                        base_str = base.strftime("%Y-%m-%d")
+                        target_str = target.strftime("%Y-%m-%d")
                         base_price = None
-                        best_base = base
-                        while base_price is None or base_price <= 0:
-                            base_price = prices.get(best_base)
-                            if base_price is not None and base_price > 0:
+                        for delta in range(365):
+                            d = (base - pd.Timedelta(days=delta)).strftime("%Y-%m-%d")
+                            p = prices.get(d)
+                            if p is not None and p > 0:
+                                base_price = p
+                                base_str = d
                                 break
-                            best_base -= pd.Timedelta(days=1)
-                            if best_base < base - pd.Timedelta(days=365):
-                                return 0.0
-                        # Find the nearest price <= target
-                        best_target = target
-                        best_price = prices.get(best_target)
-                        while best_price is None and best_target > best_base:
-                            best_target -= pd.Timedelta(days=1)
-                            best_price = prices.get(best_target)
-                        if best_price is None or best_price <= 0:
+                        if base_price is None or base_price <= 0:
                             return 0.0
-                        return float(best_price / base_price - 1)
+                        fwd_price = None
+                        for delta in range(370):
+                            d = (target + pd.Timedelta(days=delta)).strftime("%Y-%m-%d")
+                            p = prices.get(d)
+                            if p is not None and p > 0:
+                                fwd_price = p
+                                break
+                            if delta > 0:
+                                d_back = (target - pd.Timedelta(days=delta)).strftime("%Y-%m-%d")
+                                if d_back > base_str:
+                                    p_back = prices.get(d_back)
+                                    if p_back is not None and p_back > 0:
+                                        fwd_price = p_back
+                                        break
+                        if fwd_price is None or fwd_price <= 0:
+                            return 0.0
+                        return float(fwd_price / base_price - 1)
 
                     bench_ret = _get_bench_ret(benchmark_prices, base_start, target_date)
                     excess = fwd_ret - bench_ret

@@ -57,14 +57,14 @@ def compute_vol_60(close: pd.Series) -> pd.Series:
 def compute_defense_quality_raw(close: pd.Series) -> pd.Series:
     """负zscore(60日收益波动率)."""
     vol_60 = compute_vol_60(close)
-    normalized = robust_zscore(vol_60.fillna(method="ffill").fillna(0))
+    normalized = robust_zscore(vol_60.ffill().fillna(0))
     return -normalized
 
 
 def compute_defense_price_stability(close: pd.Series) -> pd.Series:
     """1 / (1 + |zscore(vol_60)|)."""
     vol_60 = compute_vol_60(close)
-    z = robust_zscore(vol_60.fillna(method="ffill").fillna(0))
+    z = robust_zscore(vol_60.ffill().fillna(0))
     return 1.0 / (1.0 + z.abs())
 
 
@@ -73,15 +73,15 @@ def compute_dim_quality(close: pd.Series) -> pd.Series:
     rets = close.pct_change()
     dp = (rets > 0).rolling(window=20, min_periods=5).mean()
     vol_60 = compute_vol_60(close)
-    z_vol = robust_zscore(vol_60.fillna(method="ffill").fillna(0))
+    z_vol = robust_zscore(vol_60.ffill().fillna(0))
     dqr = -z_vol
     dps = 1.0 / (1.0 + z_vol.abs())
 
     combined = pd.DataFrame(
         {
-            "dp": robust_zscore(dp.fillna(method="ffill").fillna(0)),
-            "dqr": robust_zscore(dqr.fillna(method="ffill").fillna(0)),
-            "dps": robust_zscore(dps.fillna(method="ffill").fillna(0)),
+            "dp": robust_zscore(dp.ffill().fillna(0)),
+            "dqr": robust_zscore(dqr.ffill().fillna(0)),
+            "dps": robust_zscore(dps.ffill().fillna(0)),
         }
     ).mean(axis=1, skipna=True)
     return combined

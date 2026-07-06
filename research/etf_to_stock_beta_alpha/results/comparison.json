@@ -1,0 +1,122 @@
+[
+  {
+    "label": "1b.+\u949d\u5316RSRS",
+    "ann_ret": 0.128,
+    "sharpe": 0.4488,
+    "max_dd": -0.4377,
+    "calmar": 0.2924,
+    "ir": 0.4686,
+    "monthly_win": 0.4247,
+    "bench_ann": 0.041
+  },
+  {
+    "label": "1c.+RSRS(\u677e)",
+    "ann_ret": 0.128,
+    "sharpe": 0.4488,
+    "max_dd": -0.4377,
+    "calmar": 0.2924,
+    "ir": 0.4686,
+    "monthly_win": 0.4247,
+    "bench_ann": 0.041
+  },
+  {
+    "label": "0.Baseline(\u52a8\u91cf+vol)",
+    "ann_ret": 0.1291,
+    "sharpe": 0.4273,
+    "max_dd": -0.4518,
+    "calmar": 0.2858,
+    "ir": 0.488,
+    "monthly_win": 0.5068,
+    "bench_ann": 0.041
+  },
+  {
+    "label": "3.\u52a8\u91cf\u4e00\u9636\u5bfc\u98ce\u63a7",
+    "ann_ret": 0.1291,
+    "sharpe": 0.4273,
+    "max_dd": -0.4518,
+    "calmar": 0.2858,
+    "ir": 0.488,
+    "monthly_win": 0.5068,
+    "bench_ann": 0.041
+  },
+  {
+    "label": "3b.\u4e00\u9636\u5bfc(\u677e30)",
+    "ann_ret": 0.1291,
+    "sharpe": 0.4273,
+    "max_dd": -0.4518,
+    "calmar": 0.2858,
+    "ir": 0.488,
+    "monthly_win": 0.5068,
+    "bench_ann": 0.041
+  },
+  {
+    "label": "1a.+RSRS\u62e9\u65f6",
+    "ann_ret": 0.1127,
+    "sharpe": 0.393,
+    "max_dd": -0.4809,
+    "calmar": 0.2343,
+    "ir": 0.4081,
+    "monthly_win": 0.4247,
+    "bench_ann": 0.041
+  },
+  {
+    "label": "4.\u591a\u7c7b\u522b\u6301\u6709(\u5168\u7403)",
+    "ann_ret": 0.0573,
+    "sharpe": 0.352,
+    "max_dd": -0.3102,
+    "calmar": 0.1846,
+    "ir": 0.0864,
+    "monthly_win": 0.5342,
+    "bench_ann": 0.041
+  },
+  {
+    "label": "8.\u591a\u7c7b\u522b+RSRS",
+    "ann_ret": 0.0485,
+    "sharpe": 0.3174,
+    "max_dd": -0.3168,
+    "calmar": 0.1531,
+    "ir": 0.0124,
+    "monthly_win": 0.4384,
+    "bench_ann": 0.041
+  },
+  {
+    "label": "5.\u6700\u5c0f\u76f8\u5173\u6c60",
+    "ann_ret": 0.0554,
+    "sharpe": 0.1673,
+    "max_dd": -0.4981,
+    "calmar": 0.1113,
+    "ir": 0.1433,
+    "monthly_win": 0.5342,
+    "bench_ann": 0.041
+  },
+  {
+    "label": "2.\u4e56\u79bb\u52a8\u91cf(MA90)",
+    "ann_ret": -0.0042,
+    "sharpe": -0.0133,
+    "max_dd": -0.609,
+    "calmar": -0.0069,
+    "ir": -0.0454,
+    "monthly_win": 0.4932,
+    "bench_ann": 0.041
+  },
+  {
+    "label": "6.RSRS+\u4e56\u79bb",
+    "ann_ret": -0.0483,
+    "sharpe": -0.1611,
+    "max_dd": -0.6711,
+    "calmar": -0.072,
+    "ir": -0.2646,
+    "monthly_win": 0.3973,
+    "bench_ann": 0.041
+  },
+  {
+    "label": "7.RSRS+\u4e56\u79bb+\u4e00\u9636\u5bfc",
+    "ann_ret": -0.0483,
+    "sharpe": -0.1611,
+    "max_dd": -0.6711,
+    "calmar": -0.072,
+    "ir": -0.2646,
+    "monthly_win": 0.3973,
+    "bench_ann": 0.041
+  }
+]

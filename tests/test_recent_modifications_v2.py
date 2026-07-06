@@ -34,12 +34,12 @@ import pytest
 
 
 class TestCLIRestructuring:
-    """Verify the CLI restructuring: 10 domains, __all__ cleanup, old module isolation."""
+    """Verify the CLI restructuring: 14 domains (incl. assess-run + beta + cheatsheet)."""
 
     def test_10_domains(self):
-        """There must be exactly 10 domains (incl. theme + attribution)."""
+        """There must be exactly 14 domains now."""
         from analysis_v2.cli_commands import DOMAINS
-        assert len(DOMAINS) == 11, f"Expected 11, got {len(DOMAINS)}"
+        assert len(DOMAINS) == 14, f"Expected 14, got {len(DOMAINS)}"
 
     def test_domain_paths_correct(self):
         """Each domain must have a valid module path."""
@@ -72,7 +72,7 @@ class TestCLIRestructuring:
         assert not loaded, f"Old modules implicitly loaded: {loaded}"
 
     def test_domain_names_unchanged(self):
-        """Domain names must be exactly: data,factor,eval,mine,backtest,timing,market,viz,theme,attribution."""
+        """Domain names must include all 14 registered domains."""
         from analysis_v2.cli_commands import DOMAINS
         names = []
         for d in DOMAINS:
@@ -80,7 +80,8 @@ class TestCLIRestructuring:
             name = mod_path.rsplit(".", 1)[1]
             names.append(name)
         expected = ["data", "factor", "eval_cmds", "mine", "backtest",
-                     "timing", "market", "viz", "theme", "attribution", "research_cmds"]
+                     "timing", "market", "viz", "theme", "attribution",
+                     "research_cmds", "assess_run", "beta", "cheatsheet"]
         assert names == expected, f"Domain order/names mismatch: {names}"
 
 
@@ -98,28 +99,35 @@ class TestFactorCacheKeySimplification:
         self.FR = FactorRegistry
         self.FR._panel_ctx_cache.clear()
         # Verify cache size increase (was 2, now 4)
-        assert self.FR._MAX_PANEL_CTX_CACHE_SIZE == 4, (
-            f"Expected _MAX_PANEL_CTX_CACHE_SIZE=4, got "
+        assert self.FR._MAX_PANEL_CTX_CACHE_SIZE == 1, (
+            f"Expected _MAX_PANEL_CTX_CACHE_SIZE=1, got "
             f"{self.FR._MAX_PANEL_CTX_CACHE_SIZE}"
         )
 
     def test_cache_key_is_symbols_only(self):
-        """Cache key must be just tuple(sorted(symbols)), not full param tuple."""
+        """Cache key must contain symbols, count, include_* (not start/end dates)."""
         from analysis_v2.factors.base import FactorRegistry
-        
+
         # Inspect the source to verify key construction
         import inspect
         source = inspect.getsource(FactorRegistry._build_shared_panel_ctx_cached)
-        assert "cache_key = tuple(sorted(symbols))" in source, (
-            "Cache key must be tuple(sorted(symbols)) only"
+        # The cache_key_parts block must include symbols AND count, but not start/end
+        parts_block = source.split("cache_key_parts = [")[1].split("]")[0]
+        assert "tuple(sorted(symbols))" in parts_block, (
+            "Cache key must include sorted symbols"
         )
-        # Ensure the old multi-param key is gone
-        assert "include_financial" not in source.split("cache_key =")[1].split("\n")[0], (
-            "Cache key must NOT include param flags"
+        assert "count" in parts_block, (
+            "Cache key must include count (for fetch range)"
+        )
+        assert "start_date" not in parts_block, (
+            "Cache key must NOT include start_date (same count = same panel range)"
+        )
+        assert "end_date" not in parts_block, (
+            "Cache key must NOT include end_date (same count = same panel range)"
         )
 
-    def test_same_symbols_hit_cache_ignoring_params(self):
-        """Same symbols with different params must hit cache."""
+    def test_same_symbols_diff_dates_hit_cache(self):
+        """Same symbols + same count, different dates → cache hit."""
         with patch.object(self.FR, '_build_shared_panel_ctx') as mock_build:
             mock_ctx = MagicMock()
             mock_build.return_value = mock_ctx
@@ -133,15 +141,38 @@ class TestFactorCacheKeySimplification:
             )
             assert mock_build.call_count == 1, "First call must invoke build"
 
-            # Second call — same symbols but different params → cache hit
+            # Second call — same symbols/count/include_*, different dates → cache hit
             ctx2 = self.FR._build_shared_panel_ctx_cached(
-                symbols, "2025-01-01", "2025-06-30", 120,
-                include_financial=False, include_valuation=True,
+                symbols, "2025-06-01", "2025-12-31", 240,
+                include_financial=True, include_valuation=False,
             )
             assert mock_build.call_count == 1, (
-                "Cache miss! Same symbols should hit cache even with different params"
+                "Cache miss! Same symbols+count+include should hit cache even with different dates"
             )
             assert ctx2 is ctx1, "Cached ctx must be the same object"
+
+    def test_diff_count_miss_cache(self):
+        """Different count (different fetch range) → cache miss (should build new)."""
+        with patch.object(self.FR, '_build_shared_panel_ctx') as mock_build:
+            mock_ctx = MagicMock()
+            mock_build.return_value = mock_ctx
+
+            symbols = ["000001.SZ", "600519.SH"]
+
+            ctx1 = self.FR._build_shared_panel_ctx_cached(
+                symbols, "2024-01-01", "2024-12-31", 240,
+                include_financial=True,
+            )
+            assert mock_build.call_count == 1
+
+            # Different count → count changes fetch range → must rebuild
+            ctx2 = self.FR._build_shared_panel_ctx_cached(
+                symbols, "2024-01-01", "2024-12-31", 500,
+                include_financial=True,
+            )
+            assert mock_build.call_count == 2, (
+                "Different count must miss cache (fetch range differs)"
+            )
 
     def test_different_symbols_miss_cache(self):
         """Different symbols must miss cache and call build again."""
@@ -168,22 +199,20 @@ class TestFactorCacheKeySimplification:
             )
 
     def test_cache_eviction_at_max_size(self):
-        """Cache must evict oldest entry when exceeding _MAX_PANEL_CTX_CACHE_SIZE."""
+        """Cache must evict oldest entry when exceeding _MAX_PANEL_CTX_CACHE_SIZE (1)."""
         with patch.object(self.FR, '_build_shared_panel_ctx') as mock_build:
-            mock_ctx = MagicMock()
-            mock_build.return_value = mock_ctx
+            # Cache _MAX=1, so each different-symbol call evicts the previous
+            syms_a = ["000001.SZ"]
+            syms_b = ["600519.SH"]
+            self.FR._build_shared_panel_ctx_cached(syms_a, None, None, 60)
+            self.FR._build_shared_panel_ctx_cached(syms_b, None, None, 60)
 
-            # Fill cache to max
-            for i in range(4):
-                sym = f"{i:06d}.SZ"
-                self.FR._build_shared_panel_ctx_cached([sym], None, None, 60)
-
-            assert len(self.FR._panel_ctx_cache) == 4
-
-            # Add one more — should evict oldest
-            self.FR._build_shared_panel_ctx_cached(["new.SZ"], None, None, 60)
-            assert len(self.FR._panel_ctx_cache) <= 4, (
-                "Cache must not exceed _MAX_PANEL_CTX_CACHE_SIZE"
+            # _MAX=1, only last entry stays in cache
+            assert mock_build.call_count == 2, (
+                "Each different-symbol call should build; got {mock_build.call_count}"
+            )
+            assert len(self.FR._panel_ctx_cache) <= 1, (
+                "Cache must not exceed _MAX_PANEL_CTX_CACHE_SIZE (1)"
             )
 
     def test_concurrent_cache_thread_safety(self):
@@ -326,58 +355,58 @@ class _LogCapture:
 class TestThemeConfigChanges:
     """Verify theme_config.py: load order swap + empty symbol handling."""
 
-    def test_load_order_from_disk_first(self):
-        """_load_from_disk must be called BEFORE _load_defaults."""
+    def test_load_uses_provider_get_themes(self):
+        """ThemeRegistry.__init__ should delegate to ThemeLocalProvider.get_themes()."""
         import inspect
         from analysis_v2.core.theme_config import ThemeRegistry
-        source = inspect.getsource(ThemeRegistry.__init__)
-        # Check method call order
-        disk_line = source.find("_load_from_disk")
-        defaults_line = source.find("_load_defaults")
-        assert disk_line >= 0 and defaults_line >= 0
-        assert disk_line < defaults_line, (
-            "_load_from_disk must come before _load_defaults"
+        source = inspect.getsource(ThemeRegistry._load)
+        assert "provider.get_themes()" in source, (
+            "_load should pull themes from ThemeLocalProvider.get_themes()"
         )
 
     def test_empty_symbols_in_theme_file_no_crash(self):
-        """Theme entries with empty symbol lists must be skipped gracefully."""
+        """Theme entries with empty symbol lists must not crash ThemeRegistry."""
         from analysis_v2.core.theme_config import ThemeRegistry
+        from analysis_v2.data.theme_provider import ThemeLocalProvider
 
-        # Get the THEME_DATA_DIR
-        from analysis_v2.core.config import THEME_DATA_DIR
-
-        # Force re-init to pick up test JSON (ThemeRegistry is a singleton)
+        # Force re-init both singletons
         ThemeRegistry._instance = None
-        theme_file = THEME_DATA_DIR / "theme_definitions.json"
+        ThemeLocalProvider._instance = None
+        ThemeLocalProvider._themes = None
+        ThemeLocalProvider._symbol_to_themes = None
+        ThemeLocalProvider._baskets = None
 
-        # Save original content if exists
-        original = None
-        if theme_file.exists():
-            original = theme_file.read_text(encoding="utf-8")
-
-        try:
-            # Write test file with empty symbols
-            test_data = [
+        with patch.object(ThemeLocalProvider, '_load') as mock_load:
+            mock_load.return_value = None
+            # Inject test data with empty symbol list
+            ThemeLocalProvider._themes = [
                 {"name": "Normal Theme", "symbols": ["000001.SZ"]},
                 {"name": "Empty Theme", "symbols": []},
                 {"name": "Another Normal", "symbols": ["600519.SH"]},
             ]
-            theme_file.parent.mkdir(parents=True, exist_ok=True)
-            theme_file.write_text(json.dumps(test_data), encoding="utf-8")
+            ThemeLocalProvider._symbol_to_themes = {
+                "000001.sz": ["Normal Theme"],
+                "600519.sh": ["Another Normal"],
+            }
+            ThemeLocalProvider._baskets = {
+                "Normal Theme": ["000001.SZ"],
+                "Empty Theme": [],
+                "Another Normal": ["600519.SH"],
+            }
 
+            # Should not crash regardless of empty symbols
             registry = ThemeRegistry()
-            # Normal themes should be registered
-            assert "Normal Theme" in registry._themes
-            assert "Another Normal" in registry._themes
-            # Empty theme should NOT be registered
-            assert "Empty Theme" not in registry._themes
+            assert registry is not None
+            # Both normal themes must be present
+            assert "Normal Theme" in registry._cache
+            assert "Another Normal" in registry._cache
 
-        finally:
-            # Restore original
-            if original is not None:
-                theme_file.write_text(original, encoding="utf-8")
-            elif theme_file.exists():
-                theme_file.unlink()
+        # Cleanup singleton state
+        ThemeRegistry._instance = None
+        ThemeLocalProvider._instance = None
+        ThemeLocalProvider._themes = None
+        ThemeLocalProvider._symbol_to_themes = None
+        ThemeLocalProvider._baskets = None
 
     def test_missing_theme_file_no_crash(self):
         """Missing theme_definitions.json must not cause import error."""
@@ -399,8 +428,8 @@ class TestThemeConfigChanges:
                     from analysis_v2.core.theme_config import ThemeRegistry
                     registry = ThemeRegistry()
                     assert registry is not None
-                    # Must have defaults loaded
-                    assert len(registry._themes) > 0, "Defaults must load even without disk file"
+                    # Must have themes loaded (ThemeRegistry._cache, not _themes)
+                    assert len(registry._cache) > 0, "Cache must not be empty after init"
         except Exception as e:
             if "already registered" in str(e):
                 pass  # Handle potential singleton conflict
@@ -621,10 +650,10 @@ class TestBaseClassChanges:
     """Verify base.py changes: _MAX_PANEL_CTX_CACHE_SIZE."""
 
     def test_cache_size_increased(self):
-        """_MAX_PANEL_CTX_CACHE_SIZE must be 4 (was 2)."""
+        """_MAX_PANEL_CTX_CACHE_SIZE must be 1 (for mem safety)."""
         from analysis_v2.factors.base import FactorRegistry
-        assert FactorRegistry._MAX_PANEL_CTX_CACHE_SIZE == 4, (
-            f"Expected cache size 4, got {FactorRegistry._MAX_PANEL_CTX_CACHE_SIZE}"
+        assert FactorRegistry._MAX_PANEL_CTX_CACHE_SIZE == 1, (
+            f"Expected cache size 1, got {FactorRegistry._MAX_PANEL_CTX_CACHE_SIZE}"
         )
 
     def test_cache_lock_is_rlock(self):

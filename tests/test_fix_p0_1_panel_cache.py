@@ -16,8 +16,8 @@ def clear_cache():
     FactorRegistry._panel_ctx_cache_lock = type(FactorRegistry._panel_ctx_cache_lock)()
 
 
-def test_cache_key_only_symbols():
-    """Cache key ignores start_date/end_date/count -- same symbols = hit."""
+def test_cache_key_ignores_dates_only():
+    """Cache key ignores start/end dates when count+symbols match."""
     syms = ["000001.SZ", "000002.SZ"]
 
     with patch.object(
@@ -30,10 +30,10 @@ def test_cache_key_only_symbols():
             syms,
             "2020-06-02",
             "2020-12-01",
-            500,  # different count
+            252,  # same count → cached
         )
         assert mock_build.call_count == 1, (
-            f"Expected 1 build call, got {mock_build.call_count}"
+            f"Expected 1 build call (cache hit on same symbols+count), got {mock_build.call_count}"
         )
 
 
@@ -63,12 +63,12 @@ def test_cache_size_eviction():
 
         assert mock_build.call_count == 6
 
-        assert len(FactorRegistry._panel_ctx_cache) <= 4
+        assert len(FactorRegistry._panel_ctx_cache) <= 1
 
 
 def test_cache_size_constant_updated():
-    """Verify _MAX_PANEL_CTX_CACHE_SIZE was increased from 2 to 4."""
-    assert FactorRegistry._MAX_PANEL_CTX_CACHE_SIZE >= 4, (
-        f"Expected _MAX_PANEL_CTX_CACHE_SIZE >= 4, got "
+    """Verify _MAX_PANEL_CTX_CACHE_SIZE is 1 (mem safety)."""
+    assert FactorRegistry._MAX_PANEL_CTX_CACHE_SIZE == 1, (
+        f"Expected _MAX_PANEL_CTX_CACHE_SIZE == 1, got "
         f"{FactorRegistry._MAX_PANEL_CTX_CACHE_SIZE}"
     )

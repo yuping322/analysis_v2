@@ -156,7 +156,11 @@ class ThemeLocalProvider:
                     return
                 df = pd.DataFrame(rows)
                 parquet_file.parent.mkdir(parents=True, exist_ok=True)
-                df.to_parquet(parquet_file, index=False)
+                from analysis_v2.core.store.normalize import normalize_for_storage
+                normalized = normalize_for_storage(df)
+                tmp_path = str(parquet_file) + ".tmp." + __import__("uuid").uuid4().hex
+                normalized.to_parquet(tmp_path, index=False)
+                os.replace(tmp_path, parquet_file)
                 logger.info("ThemeLocalProvider: cached %d themes to parquet", len(themes))
             except Exception as e:
                 logger.warning("Failed to write themes parquet cache: %s", e)

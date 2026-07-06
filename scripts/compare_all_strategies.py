@@ -219,12 +219,16 @@ def build_comparison_report(
 ) -> str:
     """Build comprehensive Markdown comparison report."""
     df = results_to_dataframe(results)
+    # Filter out empty periods (n_days < 5 => no actual data)
+    before = len(df)
+    if "n_days" in df.columns:
+        df = df[df["n_days"].fillna(0) >= 5]
     lines: list[str] = []
 
     lines.append("# 全部策略对比结果\n")
     lines.append(f"**生成时间**: {datetime.now().isoformat()}")
     lines.append(f"**总策略数**: {df['strategy'].nunique() if not df.empty else 0}")
-    lines.append(f"**总行数(策略×周期×调仓)**: {len(df)}\n")
+    lines.append(f"**总行数(策略×周期×调仓)**: {len(df)} (过滤掉 {before - len(df)} 个空周期)\n")
 
     if df.empty:
         lines.append("> ⚠️ 无结果。可能原因：无可用因子数据、所有策略的因子依赖缺失。")
@@ -377,6 +381,13 @@ def main():
         help="Transaction cost in basis points (default: 0.8)",
     )
     parser.add_argument(
+        "--group",
+        choices=["baseline", "new_factor", "single", "combined", "production",
+                 "legacy", "migrated_jq", "fusion", "all"],
+        default="all",
+        help="策略组过滤 (默认 all)",
+    )
+    parser.add_argument(
         "--rebalances", nargs="+", default=["5d", "10d", "20d"],
         help="Rebalance frequencies (default: 5d 10d 20d)",
     )
@@ -442,6 +453,8 @@ def main():
 
     # ── Save results ─────────────────────────────────────────────────
     df = results_to_dataframe(results)
+    if "n_days" in df.columns:
+        df = df[df["n_days"].fillna(0) >= 5]
 
     # Parquet + CSV
     df.to_parquet(output_dir / "results.parquet", index=False)
@@ -462,6 +475,7 @@ def main():
         "args": vars(args),
         "exit_code": 0,
         "timestamp": datetime.now().isoformat(),
+        "group": args.group,
         "total_strategies": n_strats,
         "total_time_seconds": round(total_time, 1),
         "output_files": ["results.json", "results.parquet", "results.csv", "report.md"],
@@ -472,6 +486,21 @@ def main():
     }
     with open(output_dir / "manifest.json", "w") as f:
         json.dump(manifest, f, indent=2, ensure_ascii=False)
+
+    # Latest index
+    latest_dir = Path("data_cache/temp/strategy/compare_all_latest")
+    latest_dir.mkdir(parents=True, exist_ok=True)
+    (latest_dir / "path.txt").write_text(str(output_dir.resolve()))
+    (latest_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False))
+    # latest index md
+    idx = f"# Compare-All Latest\n\n"
+    idx += f"- run_id: `{output_dir.name}`\n"
+    idx += f"- timestamp: {manifest.get('timestamp', '?')}\n"
+    idx += f"- group: {args.group}\n"
+    idx += f"- strategies: {n_strats}\n"
+    idx += f"- elapsed_sec: {total_time:.1f}\n\n"
+    idx += f"Full artifacts: `{output_dir}/`\n"
+    (latest_dir / "index.md").write_text(idx)
 
     # ── Summary ──────────────────────────────────────────────────────
     sep = "=" * 72

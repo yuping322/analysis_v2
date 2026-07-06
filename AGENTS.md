@@ -27,7 +27,8 @@ analysis_v2/
 ├── data/          # 数据源路由、适配器、缓存（akshare, tushare, baostock 等）
 ├── data_download/ # 离线数据下载与存储
 ├── indicators/    # 技术指标（MA, MACD, RSI 等，纯函数）
-├── factors/       # 因子 + 表达式引擎（factors/expression/）
+├── factors/       # **因子实现唯一位置**（含表达式引擎 factors/expression/）
+│                  # 所有新增因子定义必须放在此目录，禁止在 ml/ 或其子目录下定义因子
 ├── signals/       # 信号检测（金叉死叉、背离、RSRS 等）
 ├── timing_engine/ # 择时引擎
 ├── backtesting/   # 回测、组合优化、风控

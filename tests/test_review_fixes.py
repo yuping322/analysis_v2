@@ -478,10 +478,10 @@ class TestAllFilesParse:
     FILES = [
         "analysis_v2/factors/sector_news_factors.py",
         "analysis_v2/factors/portfolio_dividend.py",
-        "analysis_v2/ml/v2/synthesis/residual_overlay.py",
-        "analysis_v2/evaluation/portfolio/evaluate.py",
+        "analysis_v2/ml/platform/components/synthesis/residual_overlay.py",
+        "analysis_v2/scoring/portfolio/evaluate.py",
         "analysis_v2/data_download/fetcher.py",
-        "analysis_v2/ml/v2/preprocessing/factor_preprocessor.py",
+        "analysis_v2/ml/platform/ml/preprocessing/factor_preprocessor.py",
     ]
 
     def test_all_files_parse(self):

@@ -1,0 +1,37 @@
+{
+  "exit_code": 0,
+  "report": {
+    "report_type": "market_health",
+    "period": "2025-01-01 to 2026-07-01",
+    "sections": {
+      "market_overview": {
+        "index_performance": {
+          "000001.sz": -2.98,
+          "000688.sz": 200.26
+        },
+        "n_trading_days": 358,
+        "n_stocks_tracked": 5571
+      },
+      "valuation": {
+        "pb_median": 2.78,
+        "pb_p25": 2.65,
+        "pb_p75": 2.89,
+        "pe_median": 43.5
+      },
+      "breadth": {
+        "avg_advance_pct": 2621.0,
+        "avg_decline_pct": 2667.0,
+        "avg_ad_ratio": 0.498,
+        "latest_ad_ratio": 1.0
+      },
+      "sentiment": {
+        "avg_daily_volume": 142630842357.0,
+        "latest_daily_volume": 94936400.0
+      },
+      "factor_performance": {
+        "n_available": 0,
+        "total_factors": 4
+      }
+    }
+  }
+}

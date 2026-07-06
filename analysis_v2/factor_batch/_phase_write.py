@@ -15,6 +15,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 import glob as _glob
 import gc
+import uuid
 import logging
 import os
 import threading
@@ -241,7 +242,9 @@ def _apply_postprocess(
                     primary_key=["symbol", "date"],
                     preserve_extra=True,
                 )
-                df.to_parquet(parquet_file, index=False)
+                tmp_atomic = parquet_file + ".tmp." + uuid.uuid4().hex
+                df.to_parquet(tmp_atomic, index=False)
+                os.replace(tmp_atomic, parquet_file)
                 s2post_write += time.time() - t
                 file_count += 1
             except Exception as e:

@@ -187,7 +187,17 @@ def _extract_factors(
         module="joblib.externals.loky.backend.resource_tracker",
     )
 
-    qlib.init(provider_uri=str(qlib_data_dir), region="cn")
+    # 兼容 qlib 0.9.x: init 接受 provider_uri_region= 或 provider_uri=/region= kwargs
+    # 不同版本下 qlib.init 可能触发 AttributeError 'module qlib has no attribute init'
+    # 使用 getattr 安全调用，并优先尝试新版 API
+    _init = getattr(qlib, "init", None) or getattr(qlib, "auto_init", None)
+    if _init is None:
+        raise RuntimeError("qlib.init / auto_init 均不可用，请确认 pyqlib 已正确安装")
+    try:
+        _init(provider_uri=str(qlib_data_dir), region="cn")
+    except TypeError:
+        # 旧版 qlib 只接受 default_conf 参数
+        _init(default_conf={"provider_uri": str(qlib_data_dir), "region": "cn"})
 
     handler_conf = {
         "class": factor_set,

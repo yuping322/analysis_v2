@@ -65,12 +65,72 @@ class CapitalGainOverhangFactor(FactorBase):
     min_history = 100
     error_policy = "tolerant"
 
+    def _cgo_panel_for_dates(
+        self,
+        close: pd.Series,
+        amount: pd.Series,
+        volume: pd.Series,
+        turnover: pd.Series,
+        window: int = 100,
+    ) -> pd.Series:
+        """逐日滚动计算 CGO 时间序列 (面板版)。
+
+        对每个 t, 用 [t-window+1, t] 区间内的 avg_price 与 turnover_rate
+        计算换手率加权平均成本价 cost_price_t, 再 CGO_t = close_t/cost_price_t - 1。
+
+        Return: pd.Series(index=date, values=cgo)
+        """
+        df_in = pd.DataFrame(
+            {
+                "close": close.values,
+                "amount": amount.values,
+                "volume": volume.values,
+                "turnover": turnover.values,
+            },
+            index=close.index,
+        )
+
+        avg_price = df_in["amount"] / df_in["volume"].replace(0, np.nan)
+        avg_price = avg_price.fillna(method="ffill", limit=5)
+
+        tr = (df_in["turnover"] / 100.0).fillna(0.0).clip(0.0, 0.99).values
+        avg = avg_price.values
+
+        n = len(df_in)
+        cgo = np.full(n, np.nan)
+
+        # 提前算 cum_dilution[i] = ∏_{j > i}(1 - tr_j)  对所有 j 在 [i+1, t] 之间
+        # 用从右向左的累积, 对每个 t 重新计算亦可, 但 O(n*window) 也可接受
+        for t in range(window - 1, n):
+            # 子窗口 [t-window+1, t]
+            tr_w = tr[t - window + 1 : t + 1]
+            avg_w = avg[t - window + 1 : t + 1]
+            # 从右向左算 cum_dilution[i] 对所有 j > i 在窗口内
+            cum = 1.0
+            weights = np.empty(window)
+            for i in range(window - 1, -1, -1):
+                weights[i] = tr_w[i] * cum
+                cum *= 1.0 - tr_w[i]
+            w_sum = weights.sum()
+            if w_sum <= 0 or not np.isfinite(w_sum):
+                continue
+            w_norm = weights / w_sum
+            mask = np.isfinite(avg_w)
+            if not mask.any():
+                continue
+            cost = np.nansum(avg_w * w_norm)
+            if cost <= 0 or not np.isfinite(cost):
+                continue
+            cgo[t] = df_in["close"].iloc[t] / cost - 1.0
+
+        return pd.Series(cgo, index=close.index, name="cgo")
+
     def compute(
         self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
-        # 获取 150 天数据（+50 预热），确保有 100 个有效交易日
+        # 获取 200+ 天数据，确保有 100 个有效交易日用于滚动窗口
         count = kwargs.get("count")
-        fetch_count = max(count or 150, 150)
+        fetch_count = max(count or 200, 200)
 
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="qfq"
@@ -92,54 +152,192 @@ class CapitalGainOverhangFactor(FactorBase):
         volume = df["volume"].astype(float)
         turnover = df["turnover_rate"].astype(float)
 
-        # 计算日成交均价（处理 volume=0 的情况）
-        avg_price = np.where(volume > 0, amount / volume, np.nan)
+        # 面板版: 逐日滚动 CGO 时间序列 (覆盖 end_date 之前 ~100 天)
+        cgo_series = self._cgo_panel_for_dates(
+            close, amount, volume, turnover, window=100
+        )
 
-        # 取最后 100 个有效数据点（dtype 已为 float）
-        # 但由于 NaN 可能打乱位置，直接取最后 100 行
-        n = min(100, len(close))
-        avg_price_arr = avg_price[-n:].copy()
-        turnover_arr = turnover[-n:].copy()
-        if len(avg_price_arr) < 100:
-            logger.debug(
-                "CGO: symbol=%s only has %d days of data (need 100)", symbol, len(avg_price_arr)
-            )
-        close_latest = close.iloc[-1]
+        if count is not None and len(cgo_series) > count:
+            cgo_series = cgo_series.iloc[-count:]
 
-        # 计算加权换手率（核心公式）
-        # weight_i = turnover_i/100 * prod(1 - turnover_{i+1:}/100)
-        n_eff = len(avg_price_arr)
-        weights = np.full(n_eff, np.nan)
-        cum_dilution = 1.0
-        for i in range(n_eff - 1, -1, -1):
-            tr = turnover_arr[i] / 100.0
-            if np.isnan(tr):
-                tr = 0.0
-            weights[i] = tr * cum_dilution
-            cum_dilution *= 1.0 - tr
+        return cgo_series
 
-        w_sum = np.nansum(weights)
-        if w_sum <= 0:
-            return pd.Series(dtype=float)
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        cols: dict[str, pd.Series] = {}
+        for sym in symbols:
+            try:
+                s = self.compute(sym, end_date=end_date, **kwargs)
+                if not s.empty:
+                    cols[sym] = s
+            except Exception as exc:
+                logger.debug("cgo %s: %s", sym, exc)
+                continue
+        if not cols:
+            return pd.DataFrame()
+        df = pd.DataFrame(cols)
+        if start_date:
+            df = df.loc[df.index >= pd.Timestamp(start_date)]
+        # 横截面 rank (低 CGO 利好 → 取负 rank 让高值=利好)
+        # 不在此处反转符号, 由策略层 weight 决定方向
+        return df
 
-        weights_norm = weights / w_sum
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        cols: dict[str, pd.Series] = {}
+        for sym in symbols:
+            try:
+                s = self.compute(sym, end_date=end_date, **kwargs)
+                if not s.empty:
+                    cols[sym] = s
+            except Exception as exc:
+                logger.debug("CGO batch %s: %s", sym, exc)
+                continue
+        if not cols:
+            return pd.DataFrame()
+        df = pd.DataFrame(cols)
+        if start_date:
+            df = df.loc[df.index >= pd.Timestamp(start_date)]
+        return df
 
-        # 加权平均成本价
-        valid = ~(np.isnan(avg_price_arr) | np.isnan(weights_norm))
-        if not valid.any():
-            return pd.Series(dtype=float)
 
-        cost_price = np.nansum(avg_price_arr * weights_norm)
+class CapitalGainOverhangFactor(FactorBase):  # placeholder removed below
+    pass
 
-        if cost_price <= 0:
-            return pd.Series(dtype=float)
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        """Panel CGO: 对每个 (symbol, date) 计算真正的 CGO 因子值。
 
-        cgo = close_latest / cost_price - 1.0
+        版本说明:
+        - 真实 CGO (100d turnover 加权)。计算量较大, 但只算一次面板。
+        - 反转方向: weight=-1.0 (低 CGO 利好)。
 
-        # 返回一个只有 end_date 的单值 Series（因子值为 time-series 上最末端）
-        # 如果要和历史对齐，用 pd.Series([cgo], index=[close.index[-1]], name=symbol)
-        result = pd.Series(cgo, index=[close.index[-1]], name=symbol)
-        return result
+        优化: 对每只股票取 last 250 天, 在每个时点用最近 100 天
+        构造 CGO 序列, 输出 wide DataFrame(date x symbol)。
+        """
+        window = 100
+        count = kwargs.get("count", 200)
+        fetch_count = max(count + window + 50, 260)
+
+        # 优先用批量 ctx
+        from analysis_v2.factors._vectorize import get_or_create_ctx
+
+        ctx = get_or_create_ctx(
+            None, symbols, end_date, start_date, self.data_source,
+            self.min_history, **kwargs,
+        )
+        if ctx is None or ctx.daily is None or ctx.daily.empty:
+            # fallback to per-symbol (单点版)
+            cols: dict[str, pd.Series] = {}
+            for sym in symbols:
+                try:
+                    s = self.compute(sym, end_date=end_date, **kwargs)
+                    if not s.empty:
+                        cols[sym] = s
+                except Exception as exc:
+                    logger.debug("cgo_panel %s: %s", sym, exc)
+                    continue
+            return pd.DataFrame(cols)
+
+        daily = ctx.daily.copy()
+        required = {"close", "amount", "volume", "turnover_rate"}
+        if not required.issubset(daily.columns):
+            # 缺列, 回退到逐票
+            cols2: dict[str, pd.Series] = {}
+            for sym in symbols:
+                try:
+                    s = self.compute(sym, end_date=end_date, **kwargs)
+                    if not s.empty:
+                        cols2[sym] = s
+                except Exception as exc:
+                    logger.debug("cgo_panel %s: %s", sym, exc)
+                    continue
+            return pd.DataFrame(cols2)
+
+        daily = daily.sort_values(["symbol", "date"]).reset_index(drop=True)
+
+        # 每只股票的滚动 CGO
+        def _rolling_cgo(g: pd.DataFrame) -> pd.Series:
+            g = g.sort_values("date").reset_index(drop=True)
+            close = g["close"].astype(float).values
+            amount = g["amount"].astype(float).values
+            volume = g["volume"].astype(float).values
+            turnover = g["turnover_rate"].astype(float).values
+            dates = g["date"].values
+            n = len(close)
+
+            cgo_series = np.full(n, np.nan)
+            avg_price = np.where(volume > 0, amount / volume, np.nan)
+
+            # 反向遍历, 累积稀释因子
+            # cum_dilution_t = prod(1 - turnover_{t+1:}/100)
+            # 用从右到左的累计积
+            for t in range(window - 1, n):
+                # 取 [t-window+1, t] 子段
+                start_idx = t - window + 1
+                sub_turnover = turnover[start_idx : t + 1] / 100.0
+                sub_avg = avg_price[start_idx : t + 1]
+                # 从右到左累积
+                cum_dil = 1.0
+                weights = np.empty(window)
+                for i in range(window - 1, -1, -1):
+                    tr = sub_turnover[i]
+                    if np.isnan(tr):
+                        tr = 0.0
+                    weights[i] = tr * cum_dil
+                    cum_dil *= 1.0 - tr
+                w_sum = np.nansum(weights)
+                if w_sum <= 0:
+                    continue
+                weights = weights / w_sum
+                valid = ~(np.isnan(sub_avg) | np.isnan(weights))
+                if not valid.any():
+                    continue
+                cost = np.nansum(sub_avg * weights)
+                if cost <= 0:
+                    continue
+                cgo_series[t] = close[t] / cost - 1.0
+
+            return pd.Series(cgo_series, index=dates, name=g["symbol"].iloc[0])
+
+        # 按 symbol 分组应用
+        results = []
+        for sym, g in daily.groupby("symbol"):
+            if len(g) < window:
+                continue
+            try:
+                s = _rolling_cgo(g)
+                results.append(s)
+            except Exception as exc:
+                logger.debug("cgo_panel %s: %s", sym, exc)
+                continue
+
+        if not results:
+            return pd.DataFrame()
+
+        wide = pd.concat(results, axis=1)
+        wide.index = pd.to_datetime(wide.index)
+        if start_date:
+            wide = wide.loc[wide.index >= pd.Timestamp(start_date)]
+        return wide
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -221,21 +419,86 @@ class StrSalienceFactor(FactorBase):
     def compute(
         self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
-        window = kwargs.get("window", 5)
-        delta = kwargs.get("delta", 1.0)
-        count = kwargs.get("count", max(window + 5, 20))
+        """单股时间序列 CGO（支持回测/IC 验证）。
 
+        返回每个交易日的 CGO 值，由 close 和 100d 滚动加权平均成本比较得到。
+        """
+        count = kwargs.get("count", 250)
+        fetch_count = max(count + 100, 350)
         df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=count, adjust="qfq"
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
         )
-        if df.empty or "close" not in df.columns:
+        if df.empty:
+            return pd.Series(dtype=float)
+        required = {"close", "amount", "volume", "turnover_rate"}
+        if not required.issubset(df.columns):
             return pd.Series(dtype=float)
 
         close = df["close"].astype(float)
-        str_val = self._compute_str(close, window=window, delta=delta)
+        amount = df["amount"].astype(float)
+        volume = df["volume"].astype(float)
+        turnover = df["turnover_rate"].astype(float)
 
-        result = pd.Series(str_val, index=[close.index[-1]], name=symbol)
-        return result
+        avg_price = (amount / volume.replace(0, np.nan)).astype(float)
+        tr = (turnover / 100.0).fillna(0.0).clip(upper=0.99).to_numpy()
+
+        # 滚动 100d 加权平均成本
+        # cost_price_t = sum_i(avg_price_i * w_i,t) / sum_i(w_i,t)
+        # w_i,t = tr_i * prod_{j=i+1..t}(1 - tr_j),  i ∈ [t-100, t]
+        # 用倒序累积计算 w
+        n = len(close)
+        cost = np.full(n, np.nan)
+        avg_arr = avg_price.to_numpy()
+        W = 100
+        for t in range(W - 1, n):
+            # 在 [t-W+1, t] 倒序累积 (1 - tr)
+            sl = slice(max(0, t - W + 1), t + 1)
+            tr_sl = tr[sl]
+            avg_sl = avg_arr[sl]
+            # 倒序累积稀释
+            cum = np.empty(len(tr_sl))
+            c = 1.0
+            for k in range(len(tr_sl) - 1, -1, -1):
+                cum[k] = c
+                c *= 1.0 - tr_sl[k]
+            w = tr_sl * cum
+            w_sum = w.sum()
+            if w_sum <= 0 or not np.isfinite(w_sum):
+                continue
+            cp = (avg_sl * w).sum() / w_sum
+            if cp > 0 and np.isfinite(cp):
+                cost[t] = cp
+
+        cost_series = pd.Series(cost, index=close.index, name=symbol)
+        cgo = close / cost_series - 1.0
+
+        if count is not None and len(cgo) > count:
+            cgo = cgo.iloc[-count:]
+        return cgo
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        cols: dict[str, pd.Series] = {}
+        for sym in symbols:
+            try:
+                s = self.compute(sym, end_date=end_date, **kwargs)
+                if not s.empty:
+                    cols[sym] = s
+            except Exception as exc:
+                logger.debug("cgo %s: %s", sym, exc)
+                continue
+        if not cols:
+            return pd.DataFrame()
+        df = pd.DataFrame(cols)
+        if start_date:
+            df = df.loc[df.index >= pd.Timestamp(start_date)]
+        return df
 
 
 __all__ = ["CapitalGainOverhangFactor", "StrSalienceFactor"]

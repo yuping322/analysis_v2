@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import gc
+import uuid
 import logging
 import os
 import threading
@@ -36,6 +37,28 @@ from ._phase_write import (
 from .types import BatchConfig, BatchResult
 
 logger = logging.getLogger(__name__)
+
+
+def _should_skip_panel_ctx(fg_factors: list[str], fg_name: str) -> bool:
+    """估值/财务因子组无 panel ctx 依赖 → 自动跳过 PanelContext 构建。
+
+    判定标准：file_group='financial' 且整组因子都不声明 compute_batch 的 _ctx 参数
+    （即不依赖横截面 panel 视图），于是 PanelContext 重矩阵是浪费。
+    """
+    import inspect
+
+    if fg_name != "financial":
+        return False
+    from ..factors import FactorRegistry
+
+    for name in fg_factors:
+        try:
+            f = FactorRegistry.get(name)
+            if "_ctx" in inspect.signature(f.compute_batch).parameters:
+                return False
+        except ValueError:
+            continue
+    return True
 
 
 # ── 内存准入护栏 ──
@@ -268,11 +291,32 @@ def _phase2_multi_date(
     """正常模式：按 chunk_days 分块计算，每块独立 compute → ffill → write → free。
 
     避免一次性 compute 全日期区间导致 results dict 内存峰值过高。
+
+    优化：
+    - 首次计算前过滤已存在因子（_filter_existing_factors）
+    - 首次失败后加入 bad_factors，跳过后续所有块的相同因子
     """
     from ..factors import FactorRegistry
 
     chunk_size = max(config.chunk_days or 20, 1)
     factor_batch_size = max(config.factor_batch_size or 10, 1)
+
+    # ── 修复 1: 算前过滤已存在因子 ──
+    filtered = _filter_existing_factors(
+        fg_factors, dates[0], fg_name, output_dir
+    )
+    if len(filtered) < len(fg_factors):
+        logger.info(
+            "  [%s] filtered %d/%d already-computed factors (sample: %s)",
+            fg_name,
+            len(fg_factors) - len(filtered),
+            len(fg_factors),
+            sorted(set(fg_factors) - set(filtered))[:5],
+        )
+        fg_factors = filtered
+    if not fg_factors:
+        logger.info("  [%s] all factors already computed, skipping", fg_name)
+        return (0, 0)
 
     logger.info(
         "  [%s] computing %d factors over %d dates (%s – %s) in chunks of %d"
@@ -291,6 +335,8 @@ def _phase2_multi_date(
     s2_compute = 0.0
     s2_fillna = 0.0
     s2_write = 0.0
+    # ── 修复 3: 坏因子跳过 ──
+    bad_factors: set[str] = set()
 
     for chunk_idx in range(0, len(dates), chunk_size):
         chunk_dates = dates[chunk_idx : chunk_idx + chunk_size]
@@ -298,10 +344,15 @@ def _phase2_multi_date(
 
         num_batches = (len(fg_factors) + factor_batch_size - 1) // factor_batch_size
         for sub_start in range(0, len(fg_factors), factor_batch_size):
-            sub_factors = fg_factors[sub_start : sub_start + factor_batch_size]
+            sub_factor_list = fg_factors[sub_start : sub_start + factor_batch_size]
+            # 跳过已知坏因子
+            sub_factors = [f for f in sub_factor_list if f not in bad_factors]
+            if not sub_factors:
+                continue
             batch_idx = sub_start // factor_batch_size + 1
 
             t = time.time()
+            skip_pc = config.skip_batch or _should_skip_panel_ctx(sub_factors, fg_name)
             if backfill:
                 res = FactorRegistry.compute_factors_batch(
                     sub_factors,
@@ -309,7 +360,7 @@ def _phase2_multi_date(
                     start_date=(pd.Timestamp(chunk_end) - pd.DateOffset(days=config.lookback_days)).strftime("%Y-%m-%d"),
                     end_date=chunk_end,
                     factor_workers=config.factor_workers,
-                    skip_panel_ctx=config.skip_batch,
+                    skip_panel_ctx=skip_pc,
                 )
             else:
                 res = FactorRegistry.compute_factors_batch(
@@ -318,25 +369,38 @@ def _phase2_multi_date(
                     start_date=chunk_start,
                     end_date=chunk_end,
                     factor_workers=config.factor_workers,
-                    skip_panel_ctx=config.skip_batch,
+                    skip_panel_ctx=skip_pc,
                 )
             compute_elapsed = time.time() - t
             s2_compute += compute_elapsed
+
+            # ── 检测 compute 中的失败因子并标记为 bad ──
+            for name, panel in res.items():
+                if panel is None or panel.empty:
+                    if name not in bad_factors:
+                        bad_factors.add(name)
+                        logger.warning(
+                            "  [%s] factor '%s' returned empty result, "
+                            "added to bad_factors (%d total bad)",
+                            fg_name, name, len(bad_factors),
+                        )
+
             non_empty = sum(1 for v in res.values() if v is not None and not v.empty)
-            factors_done = sub_start + len(sub_factors)
+            factors_done = sub_start + len(sub_factor_list)
             logger.info(
                 "  [%s] chunk %d/%d batch %d/%d: %d/%d results, %.1fs"
-                " (factors %d/%d) (%s – %s)",
+                " (factors %d/%d, bad=%d) (%s – %s)",
                 fg_name,
                 chunk_idx // chunk_size + 1,
                 (len(dates) + chunk_size - 1) // chunk_size,
                 batch_idx,
                 num_batches,
                 non_empty,
-                len(sub_factors),
+                len(sub_factor_list),
                 compute_elapsed,
                 factors_done,
                 len(fg_factors),
+                len(bad_factors),
                 chunk_start,
                 chunk_end,
             )
@@ -390,6 +454,12 @@ def _phase2_multi_date(
             result.phase_timings.get("stage2_file_groups/write", 0.0) + s2_write
         )
 
+    if bad_factors:
+        logger.warning(
+            "  [%s] bad_factors: %s — skipped in later chunks",
+            fg_name, sorted(bad_factors),
+        )
+
     elapsed = time.time() - t0
     logger.info(
         "  [%s] write done: %d ok, %d fail, %.1fs total",
@@ -399,7 +469,6 @@ def _phase2_multi_date(
         elapsed,
     )
     return ok, fail
-
 
 def _write_multi_date_slices(
     all_res: dict[str, pd.DataFrame],
@@ -891,7 +960,9 @@ def _phase_cross_sectional(
             primary_key=["symbol", "date"],
             preserve_extra=True,
         )
-        df_new.to_parquet(cross_path, index=False)
+        tmp_path = cross_path + ".tmp." + uuid.uuid4().hex
+        df_new.to_parquet(tmp_path, index=False)
+        os.replace(tmp_path, cross_path)
         gc.collect()
         s2cross_write += time.time() - t
 

@@ -17,9 +17,11 @@ import argparse
 import os
 import sys
 from pathlib import Path
+import uuid
 
 import numpy as np
 import pandas as pd
+from analysis_v2.core.store.normalize import normalize_for_storage
 
 
 def parse_date_from_dir(date_dir: str) -> str:
@@ -136,7 +138,10 @@ def write_consolidated(
     year_dir.mkdir(parents=True, exist_ok=True)
 
     out_path = year_dir / f"factors_{date_compact}.parquet"
-    df.to_parquet(out_path, index=False)
+    normalized = normalize_for_storage(df)
+    tmp_path = str(out_path) + ".tmp." + uuid.uuid4().hex
+    normalized.to_parquet(tmp_path, index=False)
+    os.replace(tmp_path, out_path)
     return str(out_path.resolve())
 
 

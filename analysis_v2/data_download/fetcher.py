@@ -2120,7 +2120,7 @@ class DataFetcher:
                 ),
                 None,
                 start_date=ctx.start_date,
-                end_date=ctx.end_date,
+            end_date=ctx.end_date_str,
             )
         except Exception as e:
             logger.warning("  institutional_research handler failed: %s", e)

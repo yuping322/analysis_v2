@@ -12,7 +12,9 @@ from analysis_v2.ml.platform.components.backtest import (
     run_bt,
     run_daily_backtest,
 )
+from analysis_v2.ml.platform.components.data_source import DataSourceComponent
 from analysis_v2.ml.platform.components.factor_eval import FactorEvalComponent
+from analysis_v2.ml.platform.components.report import ReportPipelineComponent
 from analysis_v2.ml.platform.components.factor_wrappers import (
     Alpha158MA5,
     Alpha158MA10,
@@ -25,7 +27,7 @@ from analysis_v2.ml.platform.components.factor_wrappers import (
 from analysis_v2.ml.platform.components.factor_wrappers import (
     RSRSSignal as RSRSSignalFactor,
 )
-from analysis_v2.ml.platform.components.factors.strategy_b_factors import (
+from analysis_v2.factors.strategy_b import (  # noqa: E402
     FACTOR_PANEL_DEPS,
     STRATEGY_B_FACTORS,
     factor_corr_c10_amt20,
@@ -129,6 +131,7 @@ __all__ = [
     "CrossFamilyComponent",
     "CrossFamilyModel",
     "DEFAULT_V4_CONFIG",
+    "DataSourceComponent",
     "DeathCrossSignal",
     "DiscreteRegimeOverlay",
     "EMACrossSignal",

@@ -148,6 +148,15 @@ from .news_signals import (
     SentimentReversalSignal,
     SentimentSurgeSignal,
 )
+from .realtime_news_signals import (
+    NewsFlashRateSignal,
+    SourceAnomalySignal,
+    NewsConsensusSignal,
+    RealtimeHotRankSignal,
+    StockNewsBurstSignal,
+    MarketNewsIntensitySignal,
+    NewsFlashSentimentSignal,
+)
 from .patterns import (
     BullishCandleSignal,
     DeathCrossSignal,
@@ -455,4 +464,12 @@ __all__ = [
 
     "ThemeResonanceSignal",
 
+    # 实时新闻信号（绝对阈值，不依赖历史基线）
+    "NewsFlashRateSignal",
+    "SourceAnomalySignal",
+    "NewsConsensusSignal",
+    "RealtimeHotRankSignal",
+    "StockNewsBurstSignal",
+    "MarketNewsIntensitySignal",
+    "NewsFlashSentimentSignal",
 ]

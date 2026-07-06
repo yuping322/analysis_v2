@@ -187,7 +187,7 @@ def test_c1_point_in_time_invariance():
         # dim_quality: composite of dp, -zscore(vol_60), 1/(1+|zscore(vol_60)|)
         vol_60 = rets.rolling(60).std(ddof=0)
         from scipy.stats import zscore as zs
-        zvol = vol_60.apply(lambda x: pd.Series(zs(x.fillna(method='ffill').fillna(0), nan_policy='omit'), index=x.index))
+        zvol = vol_60.apply(lambda x: pd.Series(zs(x.ffill().fillna(0), nan_policy='omit'), index=x.index))
         dqr = -zvol
         dps = 1.0 / (1.0 + zvol.abs())
         dim_q = (dp.rank(pct=True) + dqr.rank(pct=True) + dps.rank(pct=True)) / 3
@@ -211,7 +211,7 @@ def test_c1_point_in_time_invariance():
         rets_trunc = close_trunc.pct_change()
         dp_trunc = (rets_trunc > 0).rolling(20, min_periods=5).mean()
         vol_60_trunc = rets_trunc.rolling(60).std(ddof=0)
-        zvol_trunc = vol_60_trunc.apply(lambda x: pd.Series(zs(x.fillna(method='ffill').fillna(0), nan_policy='omit'), index=x.index))
+        zvol_trunc = vol_60_trunc.apply(lambda x: pd.Series(zs(x.ffill().fillna(0), nan_policy='omit'), index=x.index))
         dqr_trunc = -zvol_trunc
         dps_trunc = 1.0 / (1.0 + zvol_trunc.abs())
         dim_q_trunc = (dp_trunc.rank(pct=True) + dqr_trunc.rank(pct=True) + dps_trunc.rank(pct=True)) / 3

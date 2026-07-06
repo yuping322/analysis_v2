@@ -38,6 +38,7 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from analysis_v2.ml.strat_12_breadth_gated_position import calc_hs300_breadth
 
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score
@@ -778,6 +779,156 @@ def _write_output(result: dict[str, Any], report: str, run_id: str) -> Path:
 # ── CLI ──
 
 
+def _build_strategy_objects(spec):
+    """Parse spec string into (name, strategy_instance).
+
+    Form: ``strat_12:v2:k1=v1:k2=v2`` or ``strat_11`` or ``strat_13``.
+
+    v2 flag triggers ``from_v2_suggested()`` (all parameters overridden by V2).
+    Additional kwargs (e.g. ``cap_low_pct=1.0``) are passed to the constructor.
+    When v2 is active but extra kwargs are given, they override the V2 defaults.
+    """
+    parts = spec.replace(",", ";").split(";")
+    base = parts[0].strip().lower()
+    kw = {}
+    has_v2 = False
+    for p in parts[1:]:
+        p = p.strip()
+        if not p: continue
+        if p in ("v2", "from_v2", "from_v2_suggested"):
+            has_v2 = True
+        elif "=" in p:
+            k, v = p.split("=", 1)
+            try:
+                v_eval = eval(v, {"__builtins__": {}}, {"int": int, "float": float, "str": str, "True": True, "False": False})
+            except Exception:
+                v_eval = v
+            kw[k.strip()] = v_eval
+    if "strat_11" in base or "pb_value_dual_stop" in base or "dual_stop" in base:
+        from analysis_v2.ml.strat_11_pb_value_dual_stop import Strat11_PBValue_DualStop
+        strat = Strat11_PBValue_DualStop(**kw); name = "Strat11_PBValue_DualStop"
+    elif "strat_13" in base or "dividend_stability" in base or "dividend" in base:
+        from analysis_v2.ml.strat_13_dividend_stability_screen import Strat13_DividendStability
+        strat = Strat13_DividendStability(**kw); name = "Strat13_DividendStability"
+    else:
+        from analysis_v2.ml.strat_12_breadth_gated_position import Strat12_BreadthGatedPosition
+        if has_v2:
+            strat = Strat12_BreadthGatedPosition.from_v2_suggested()
+            # Apply overrides after V2 defaults
+            if kw:
+                for k, v in kw.items():
+                    setattr(strat, k, v)
+            name = "Strat12_BreadthGatedPosition(V2" + ("," + ",".join(f"{k}={v}" for k, v in kw.items()) if kw else "") + ")"
+        else:
+            rolling_window = kw.pop("rolling_window", kw.pop("rolling", 0))
+            if rolling_window > 0:
+                kw["rolling_window"] = int(rolling_window)
+            strat = Strat12_BreadthGatedPosition(**kw)
+            parts_str = ",".join(f"{k}={v}" for k, v in kw.items()) if kw else "default"
+            name = f"Strat12_BreadthGatedPosition({parts_str})"
+    return name, strat
+
+
+def _run_strategy_walkforward(args, start, end):
+    name, strat = _build_strategy_objects(args.strategy)
+    out = {"strategy": name, "params": strat.to_config()}
+    val_names = ("pb_ratio", "pe_ratio", "market_cap", "dv_ttm")
+    from pathlib import Path as _P
+    from datetime import timezone as _TZ
+    _base = _P(args.cache_dir) / "market_data" / "daily" / "stock_valuation"
+    _s = pd.to_datetime(start); _e = pd.to_datetime(end)
+    _records = []
+    for _pdir in sorted(_base.glob("date=*")):
+        try:
+            _dt = pd.to_datetime(_pdir.name.replace("date=", ""))
+        except: continue
+        if _dt < _s or _dt > _e: continue
+        if _dt != _dt + pd.offsets.MonthEnd(0): continue
+        for _fp in _pdir.glob("*.parquet"):
+            try:
+                _df = pd.read_parquet(_fp, columns=list(val_names + ("symbol",)))
+                _df["date"] = _dt; _records.append(_df); break
+            except: continue
+    if not _records:
+        out["error"] = "val panels empty"; return out
+    _raw = pd.concat(_records, ignore_index=True)
+    _raw["symbol"] = _raw["symbol"].str.lower()
+    pb_p = _raw.pivot_table(index="date", columns="symbol", values="pb_ratio", aggfunc="first").apply(pd.to_numeric, errors="coerce").sort_index()
+    pe_p = _raw.pivot_table(index="date", columns="symbol", values="pe_ratio", aggfunc="first").apply(pd.to_numeric, errors="coerce").sort_index()
+    dv_ttm_raw = _raw.pivot_table(index="date", columns="symbol", values="dv_ttm", aggfunc="first").apply(pd.to_numeric, errors="coerce").sort_index()
+    mc_raw = _raw.pivot_table(index="date", columns="symbol", values="market_cap", aggfunc="first").apply(pd.to_numeric, errors="coerce").sort_index()
+    if not mc_raw.empty and not mc_raw.max(numeric_only=True).empty:
+        float(mc_raw.max(numeric_only=True).max())
+        if float(mc_raw.max(numeric_only=True).max()) > 1e6:
+            mc = mc_raw / 1e8
+        else:
+            mc = mc_raw
+    else: mc = mc_raw
+    if mc.empty or pb_p.empty or pe_p.empty:
+        out["error"] = "val empty mcap=%s pb=%s pe=%s" % (str(mc.shape), str(pb_p.shape), str(pe_p.shape)); return out
+    try:
+        from analysis_v2.core import FactorCache
+        cache = FactorCache(cache_dir=args.cache_dir)
+        close = cache.load_market_panel(start, end, columns=["close"]).get("close", pd.DataFrame())
+    except: close = pd.DataFrame()
+    if close.empty: out["error"] = "close empty"; return out
+    dates = sorted(set(mc.index).intersection(close.resample("ME").last().index))
+    nav, peak = 1.0, 1.0
+    nav_s, breadth_s = [], []
+    cost_ = getattr(args, "cost", 0.001)
+    slip_ = getattr(args, "slippage", 0.001)
+    delay_ = getattr(args, "delay", 1)
+    total_tc = 2.0 * cost_ + slip_ * 0.5
+    for dt in pd.DatetimeIndex(dates):
+        mcap_s = mc.loc[dt].dropna()
+        pb_s = pb_p.loc[dt].dropna() if dt in pb_p.index else pd.Series(dtype=float)
+        pe_s = pe_p.loc[dt].dropna() if dt in pe_p.index else pd.Series(dtype=float)
+        dv_s = dv_ttm_raw.loc[dt].dropna() if not dv_ttm_raw.empty and dt in dv_ttm_raw.index else pd.Series(dtype=float)
+        if mcap_s.empty: continue
+        hist = close.loc[:dt].tail(60)
+        breadth = float(calc_hs300_breadth(hist, hs300_symbols=None, ma_window=20) if not hist.empty else 0.5)
+        breadth_s.append({"date": str(dt.date()), "breadth": round(breadth, 4)})
+        if hasattr(strat, "feed_breadth"):
+            for h in breadth_s[-min(len(breadth_s), 252):]:
+                strat.feed_breadth(h["breadth"])
+        fac = pd.Series(0.0, index=mcap_s.index)
+        _kw = {"mcap_panel": mcap_s, "pb_panel": pb_s, "pe_panel": pe_s, "breadth": breadth, "date": str(dt.date())}
+        if "dividend" in name.lower() or "Strat13" in name:
+            _kw["dividend_yield_panel"] = dv_s.clip(lower=0) / 100.0
+            _kw["dividend_panel"] = None  # yield-only, skip 3yr history
+            _kw["watch_date"] = str(dt.date())
+        try:
+            sigs = strat.generate_signals(fac, **_kw)
+        except Exception:
+            sigs = pd.Series(0.0, index=mcap_s.index)
+        # Next-day return (with delay)
+        try:
+            i = close.index.get_loc(dt)
+            nxt = close.index[min(i + delay_, len(close) - 1)]
+        except: nxt = dt
+        if nxt != dt and nxt in close.index:
+            r = (close.loc[nxt] / close.loc[dt] - 1).fillna(0.0)
+            picks = sigs[sigs > 0].index
+            pr_raw = float(r.reindex(picks).mean()) if len(picks) >= 1 else 0.0
+            pr = max(pr_raw - total_tc, pr_raw - 0.05)
+        else:
+            pr = 0.0
+        nav *= (1.0 + pr)
+        peak = max(peak, nav)
+        nav_s.append({"date": str(dt.date()), "port_return": round(pr, 6), "nav": round(nav, 6), "drawdown": round((nav-peak)/peak, 6)})
+    out["monthly"] = nav_s; out["breadth"] = breadth_s
+    if nav_s:
+        rets = pd.Series([m["port_return"] for m in nav_s]).dropna()
+        n = len(rets)
+        ann = (1.0 + rets.mean()) ** 12 - 1
+        vol = rets.std() * (12 ** 0.5)
+        sharpe = ann / vol if vol > 1e-9 else 0.0
+        mdd = min(m["drawdown"] for m in nav_s)
+        out["metrics"] = {"n_months": n, "annualized": round(ann, 4), "annualized_vol": round(vol, 4), "sharpe": round(sharpe, 4), "max_drawdown": round(mdd, 4), "final_nav": round(nav, 4)}
+    return out
+
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="ML多因子Walk-Forward严格验证")
     p.add_argument("--factors", nargs="+", default=DEFAULT_FACTORS,
@@ -785,6 +936,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--train-months", type=int, default=12, help="训练窗口（月）")
     p.add_argument("--hold-n", type=int, default=20, help="每期持仓数量")
     p.add_argument("--cost", type=float, default=0.001, help="单边交易成本")
+    p.add_argument("--slippage", type=float, default=0.001, help="滑点（默认0.1%%）")
+    p.add_argument("--delay", type=int, default=1, help="信号延迟（默认1=T+1）")
+    p.add_argument("--strategy", default="", help="策略薄壳: strat_11/12/13/12:rolling=252")
+    p.add_argument("--cache-dir", default="data_cache", help="数据缓存目录")
     p.add_argument("--start", default="2018-01-01", help="数据起始日期")
     p.add_argument("--end", default="2026-07-01", help="数据结束日期")
     p.add_argument("--label", choices=["median", "positive"], default="median",
@@ -795,7 +950,29 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> None:
     args = build_parser().parse_args()
-    logging.basicConfig(
+    if args.strategy:
+        result = _run_strategy_walkforward(args, args.start, args.end)
+        from datetime import timezone as _TZ
+        run_id = "strategy_walkforward_" + datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+        out_dir = Path("data_cache") / "temp" / "research" / run_id
+        out_dir.mkdir(parents=True, exist_ok=True)
+        with open(out_dir / "result.json", "w") as f:
+            json.dump(result, f, indent=2, ensure_ascii=False, default=str)
+        with open(out_dir / "manifest.json", "w") as f:
+            json.dump({"run_id": run_id, "cmd": "strategy_walkforward", "strategy": result.get("strategy"), "start": args.start, "end": args.end, "timestamp": datetime.now(timezone.utc).isoformat(), "exit_code": 0 if "error" not in result else 1}, f, indent=2, ensure_ascii=False)
+        with open(out_dir / "report.md", "w") as f:
+            m = result.get("metrics", {})
+            f.write("# Strategy walk-forward OOS report\n")
+            f.write("- Strategy: %s\n" % result.get("strategy", ""))
+            f.write("- Period: %s -> %s\n" % (args.start, args.end))
+            f.write("- Cost: %.1fbp | Slippage: %.1fbp | Delay: %dd\n" % (getattr(args,"cost",0.001)*10000, getattr(args,"slippage",0.001)*10000, getattr(args,"delay",1)))
+            f.write("- N months: %d\n" % m.get("n_months", 0))
+            f.write("- Annualized return: %.2f%%\n" % (m.get("annualized", 0) * 100))
+            f.write("- Sharpe: %.3f\n" % m.get("sharpe", 0))
+            f.write("- Max drawdown: %.2f%%\n" % (m.get("max_drawdown", 0) * 100))
+            f.write("- Final NAV: %.4f\n" % m.get("final_nav", 1.0))
+        logging.info("Output written to %s", out_dir)
+        return    logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(asctime)s [%(levelname)s] %(message)s",
         datefmt="%H:%M:%S",
