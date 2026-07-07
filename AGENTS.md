@@ -780,3 +780,7 @@ ls data_cache/temp/evaluation/
 - 如果脚本里有 `TUSHARE_TOKEN` 硬编码，先问用户能不能用 `AutoDataSource` 替代
 - 如果脚本从零算因子，先看 `factor list` 里有没有现成的
 - 如果脚本自己评估，先看 `analysis-v2 eval --help`
+
+### 第九条：禁止创建分支
+
+任何情况下都禁止创建/切换/推送分支。所有更改直接在 `main` 上工作、提交、推送。如需分支操作，必须先请示用户。
