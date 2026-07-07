@@ -11,6 +11,7 @@ statistics — 因子统计专用类型定义
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import datetime
 from enum import Enum
 from dataclasses import dataclass, field

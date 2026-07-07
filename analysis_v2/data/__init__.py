@@ -280,6 +280,7 @@ _API_METHODS = [
     "get_money_flow",
     "get_north_money",
     "get_north_money_holdings",
+    "get_sector_fund_flow",
     "get_analyst_forecast",
     "get_trading_calendar",
     "get_stock_info",

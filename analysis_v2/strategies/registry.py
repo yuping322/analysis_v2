@@ -17,7 +17,7 @@ from typing import Dict, List, Tuple
 
 from analysis_v2.strategies.config import StrategyMeta
 from analysis_v2.strategies.production import PRODUCTION_STRATEGIES
-from analysis_v2.strategies.strategy_a import STRATEGY_A_CONFIGS
+from analysis_v2.strategies.strategy_a_configs import STRATEGY_A_CONFIGS
 from analysis_v2.strategies.legacy import LEGACY_STRATEGIES
 
 
@@ -170,8 +170,8 @@ ALL_STRATEGIES.update(JQ_STRATEGIES)
 from analysis_v2.strategies.jq.migrated import MIGRATED_JQ_STRATEGIES
 ALL_STRATEGIES.update(MIGRATED_JQ_STRATEGIES)
 ALL_STRATEGIES.update(LEGACY_STRATEGIES)
-from analysis_v2.strategies.production import get_production_strategies
-FUSION_STRATEGIES = get_production_strategies()
+from analysis_v2.strategies.production import get_fusion_strategies
+FUSION_STRATEGIES = get_fusion_strategies()
 ALL_STRATEGIES.update(FUSION_STRATEGIES)
 
 

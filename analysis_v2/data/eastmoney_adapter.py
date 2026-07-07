@@ -317,7 +317,7 @@ class EastMoneyDataSource(AbstractDataSource):
             ak_symbol = self._normalize_symbol(symbol)
             adj = "" if adjust == "none" else adjust
 
-            cache_key = f"{symbol}:{end_date}:{count}"
+            cache_key = f"{symbol}:{end_date}:{count}:{adjust}"
             cached = self._daily_cache.get(cache_key)
             if cached is not None:
                 return cached
@@ -343,6 +343,7 @@ class EastMoneyDataSource(AbstractDataSource):
                     "成交量": "volume",
                     "成交额": "amount",
                     "换手率": "turnover_rate",
+                    "涨跌幅": "change_pct",
                 }
                 df = self._normalize_df_columns(df, col_map)
                 df = self._set_datetime_index(df, "date")
@@ -356,6 +357,7 @@ class EastMoneyDataSource(AbstractDataSource):
                         "volume",
                         "amount",
                         "turnover_rate",
+                        "change_pct",
                     ],
                 )
                 if start_date:

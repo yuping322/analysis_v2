@@ -208,3 +208,39 @@ def monitor_drawdown(
     result = monitor_drawdown_from_prices(df["close"], threshold=threshold)
     result["symbol"] = symbol
     return result
+
+
+def portfolio_stop_loss_overlay(
+    returns: pd.Series,
+    threshold: float = -0.20,
+    min_days: int = 60,
+) -> pd.Series:
+    """后处理回撤止损 — NAV 跌至峰值以下 threshold 后全部转现金.
+
+    Args:
+        returns: 日收益序列 (小数, e.g. 0.01 = 1%)
+        threshold: 回撤阈值 (e.g. -0.20 = -20%)
+        min_days: 最小运行天数, 此前的回撤不触发
+
+    Returns:
+        加入了止损的日收益序列 (触发后全部为 0.0)
+    """
+    if returns.empty:
+        return returns
+    nav = (1 + returns).cumprod()
+    peak = nav.cummax()
+    dd = (nav - peak) / peak
+    triggered = dd <= threshold
+    if not triggered.any():
+        return returns
+    first_hit_idx = triggered.idxmax()
+    first_hit_loc = returns.index.get_loc(first_hit_idx)
+    if isinstance(first_hit_loc, slice):
+        first_hit_loc = first_hit_loc.start
+    if isinstance(first_hit_loc, np.ndarray):
+        first_hit_loc = int(first_hit_loc[0])
+    if first_hit_loc < min_days:
+        return returns
+    mask = np.arange(len(returns)) < first_hit_loc
+    result = returns.where(pd.Series(mask, index=returns.index), 0.0)
+    return result

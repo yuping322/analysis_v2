@@ -183,12 +183,16 @@ class ProdIntradayRetStdFactor(FactorBase):
         count = kwargs.get("count"); df = self.data_source.get_stock_daily(symbol,
             end_date=end_date, count=max(count + 30, 30) if count else 30, adjust="none")
         if df.empty: return pd.Series(dtype=float)
-        open_p = kwargs.get("open", df["close"] * 0.99)
+        open_p = kwargs.get("open")
+        if open_p is None:
+            return pd.Series(np.nan, index=df.index)
         return _trim_result(_rank_pct(_negate(_rolling_std(df["close"] / open_p - 1, 15))), count)
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        open_p = getattr(ctx, "open", ctx.close * 0.99)
+        open_p = getattr(ctx, "open", None)
+        if open_p is None:
+            return pd.DataFrame({s: pd.Series(dtype=float) for s in symbols})
         return v2w(_rank_pct(_negate(_rolling_std(ctx.close / open_p - 1, 15))), ctx, symbols, start_date, self.name, **kwargs)
 
 @FactorRegistry.register("prod_close_std", aliases=["PROD_CLOSE_STD"])
@@ -511,15 +515,14 @@ class ProdMarketCapInvFactor(FactorBase):
             end_date=end_date, count=max(count + 30, 30) if count else 30, adjust="none")
         if df.empty: return pd.Series(dtype=float)
         cap = kwargs.get("circ_mv") or kwargs.get("market_cap")
-        x = cap if cap is not None else df["close"]
-        return _trim_result(_rank_pct(_negate(x)), count)
+        if cap is None:
+            return pd.Series(np.nan, index=df.index)
+        return _trim_result(_rank_pct(_negate(cap)), count)
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         cap = kwargs.get("circ_mv") or kwargs.get("market_cap")
         if cap is not None:
             return _rank_pct(_negate(cap))
-        ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
-        if ctx.daily.empty: return pd.DataFrame()
-        return v2w(_rank_pct(_negate(ctx.close)), ctx, symbols, start_date, self.name, **kwargs)
+        return pd.DataFrame({s: pd.Series(dtype=float) for s in symbols})
 
 @FactorRegistry.register("prod_pb_inv", aliases=["PROD_PB_INV"])
 class ProdPbInvFactor(FactorBase):

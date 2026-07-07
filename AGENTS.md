@@ -219,6 +219,11 @@ test_*.py         # 测试类（临时）
 | `evaluate_factors()` | `factor_panels, close_panel, min_dates` | `dict` | 全面因子评估（用时价，非收益率） |
 | `run_assessment()` | `preset, mode` | `dict` | 市场评估（等同 CLI `assess-run`） |
 | `compute_factors()` | `symbols, start, end, categories` | `dict[str, Any]` | 使用 factor_batch 管道计算因子 |
+| `custom_factor()` | `formula, name, start, end, overwrite` | `DataFrame` | 自定义因子表达式并缓存 |
+| `neutralize()` | `factor, by, start, end` | `DataFrame` | 行业中性化 |
+| `walkforward()` | `factor, train_start, train_end, test_start, test_end` | `dict` | walkforward 评估 |
+| `data_quality()` | `start, end, factors` | `dict` | 因子/数据完整性检查 |
+| `group_returns()` | `factor, returns, start, end, n_groups` | `DataFrame` | 分组收益分析 |
 
 
 ### 参考脚本

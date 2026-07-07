@@ -13,6 +13,8 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 
+from .risk_stop_loss import StopLossConfig, StopLossManager
+
 
 @dataclass
 class backtestRunResult:
@@ -37,6 +39,11 @@ class backtestRunResult:
     short_n: int = 0
     cost_bp: float = 0.8
     execution_lag_days: int = 1
+    stamp_tax: float = 0.0
+    stop_loss_config: StopLossConfig | None = None
+    breadth_filter_threshold: float = 0.0
+    take_profit_pct: float = 0.0
+    risk_events: list[dict] = field(default_factory=list)
 
 
 def _metrics(eq, net):
@@ -66,6 +73,12 @@ def run_backtest(
     cost_bp: float = 0.8,
     execution_lag_days: int = 1,
     min_stocks: int = 5,
+    stamp_tax: float = 0.0,
+    stop_loss_config: StopLossConfig | None = None,
+    breadth_filter_threshold: float = 0.0,
+    take_profit_pct: float = 0.0,
+    adv: pd.DataFrame | None = None,
+    annualized_vol: pd.DataFrame | None = None,
 ) -> backtestRunResult:
     assert close is not None, "close required"
     dates = close.index
@@ -76,18 +89,48 @@ def run_backtest(
         return backtestRunResult(n_days=len(dates))
     w_long = pd.DataFrame(0.0, index=dates, columns=symbols)
     w_short = pd.DataFrame(0.0, index=dates, columns=symbols)
+    risk_events: list[dict] = []
     for i, d in enumerate(dates):
         if i % hold_days != 0 and i > 0:
+            if stop_loss_config or take_profit_pct > 0:
+                if i > 0 and d in rets.index:
+                    for sym in list(w_long.columns if not w_long.empty else []):
+                        if i >= 2 and sym in close.columns and d in close.index:
+                            cp = close.loc[d, sym]
+                            prev_d = dates[i - 1]
+                            if prev_d in close.index:
+                                bp = close.loc[prev_d, sym]
+                                if stop_loss_config and stop_loss_config.position_stop_loss_pct > 0:
+                                    loss_pct = (float(cp) - float(bp)) / float(bp)
+                                    if loss_pct <= -stop_loss_config.position_stop_loss_pct:
+                                        w_long.loc[d, sym] = 0.0
+                                        risk_events.append({"date": str(d.date()) if hasattr(d, 'date') else str(d), "type": "stop_loss", "symbol": sym})
+                                        continue
+                                if take_profit_pct > 0 and float(bp) > 0:
+                                    gain_pct = (float(cp) - float(bp)) / float(bp)
+                                    if gain_pct >= take_profit_pct:
+                                        w_long.loc[d, sym] = 0.0
+                                        risk_events.append({"date": str(d.date()) if hasattr(d, 'date') else str(d), "type": "take_profit", "symbol": sym})
             continue
         s = sc.loc[d].dropna()
         if len(s) < min_stocks:
             continue
+
+        exposure_multiplier = 1.0
+        if breadth_filter_threshold > 0:
+            daily_ret = rets.loc[d] if d in rets.index else pd.Series(dtype=float)
+            if len(daily_ret) > 0:
+                breadth = (daily_ret > 0).sum() / len(daily_ret)
+                if breadth < breadth_filter_threshold:
+                    exposure_multiplier = 0.6
+                    risk_events.append({"date": str(d.date()) if hasattr(d, 'date') else str(d), "type": "breadth_filter", "breadth": float(breadth)})
+
         if mode == "topk":
             nl = top_k or 0; ns = bottom_k or 0
             if nl > 0 and len(s) >= nl:
-                w_long.loc[d, s.nlargest(nl).index] = 1.0 / nl
+                w_long.loc[d, s.nlargest(nl).index] = (1.0 / nl) * exposure_multiplier
             if ns > 0 and len(s) >= ns:
-                w_short.loc[d, s.nsmallest(ns).index] = -1.0 / ns
+                w_short.loc[d, s.nsmallest(ns).index] = (-1.0 / ns) * exposure_multiplier
         elif mode == "quantile":
             pr = s.rank(pct=True)
             if top_pct:
@@ -109,8 +152,29 @@ def run_backtest(
     gross = (w.shift(1) * rets).sum(axis=1).fillna(0.0)
     tur = w.diff().abs().sum(axis=1).fillna(0.0) / 2
     cos = tur * cost_bp * 0.0001
+
+    # Stamp tax: A-share 0.05% on sells (estimated as 50% of total turnover)
+    if stamp_tax > 0:
+        cos = cos + tur * stamp_tax * 0.5
+
+    # Market impact cost (optional): use mean ADV and vol across stocks per date
+    if adv is not None and annualized_vol is not None:
+        from .market_impact import estimate_market_impact_series
+        adv_mean = adv.mean(axis=1) if isinstance(adv, pd.DataFrame) else adv
+        vol_mean = annualized_vol.mean(axis=1) if isinstance(annualized_vol, pd.DataFrame) else annualized_vol
+        impact = estimate_market_impact_series(tur, adv_mean.reindex(dates).ffill(), vol_mean.reindex(dates).ffill()).fillna(0.0)
+        cos = cos + impact
+
     net = gross - cos
     eq = (1 + net).cumprod()
+
+    # Portfolio-level drawdown stop
+    if stop_loss_config and stop_loss_config.portfolio_max_drawdown_pct > 0:
+        peak = eq.cummax()
+        dd = (eq - peak) / peak
+        if dd.min() < -stop_loss_config.portfolio_max_drawdown_pct:
+            risk_events.append({"type": "portfolio_max_drawdown", "max_dd": float(dd.min())})
+
     n_rebal = sum(1 for i in range(len(dates)) if i % hold_days == 0 and (w_long.iloc[i] != 0).any())
     m = _metrics(eq, net)
     return backtestRunResult(
@@ -120,7 +184,9 @@ def run_backtest(
         equity=eq, daily_return=net, turnover_series=tur, cost_series=cos,
         long_positions=(w_long != 0).sum(axis=1), short_positions=(w_short != 0).sum(axis=1),
         mode=mode, long_n=top_k or 0, short_n=bottom_k or 0, cost_bp=cost_bp,
-        execution_lag_days=execution_lag_days,
+        execution_lag_days=execution_lag_days, stamp_tax=stamp_tax,
+        stop_loss_config=stop_loss_config, breadth_filter_threshold=breadth_filter_threshold,
+        take_profit_pct=take_profit_pct, risk_events=risk_events,
     )
 
 BacktestResult = backtestRunResult

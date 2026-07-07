@@ -23,15 +23,14 @@ class TestNormalizeDate:
         assert result == "2024-06-15"
         assert isinstance(result, str)
 
-    @pytest.mark.parametrize("input_str", [
-        "2024-06-15",
-        "20240101",
-        "2024/06/15",
+    @pytest.mark.parametrize("input_str,expected", [
+        ("2024-06-15", "2024-06-15"),
+        ("20240101", "2024-01-01"),
+        ("2024/06/15", "2024-06-15"),
     ])
-    def test_str_passthrough(self, input_str):
-        """str 类型应原样返回（hasattr(strftime) 为 False，走 str(d)）。"""
+    def test_str(self, input_str, expected):
         result = _normalize_date(input_str)
-        assert result == input_str
+        assert result == expected
         assert isinstance(result, str)
 
     def test_date_object(self):
@@ -50,9 +49,9 @@ class TestNormalizeDate:
 
     @pytest.mark.parametrize("bad_input", [123, 45.6, [], {}, object()])
     def test_bad_types(self, bad_input):
-        """无 strftime 的异常类型——不走 str(d) 降级兜底，不会崩。"""
-        result = _normalize_date(bad_input)
-        assert result == str(bad_input)
+        """异常类型应抛出 ValueError。"""
+        with pytest.raises(ValueError):
+            _normalize_date(bad_input)
 
 
 class TestFetchAndStoreNormalization:

@@ -44,11 +44,21 @@ def _make_factor(name: str, func, inputs, params, output_names):
 
 
 def _compute(factor, ohlcv_panel, symbols=None):
-    """Compute factor using a PanelContext injected via _ctx."""
+    """Compute factor using a PanelContext injected via _ctx.
+
+    Converts MultiIndex wide panel (columns=OHLCV x symbols) to tidy long
+    format (columns=[date, symbol, close, open, high, low, volume, amount])
+    for PanelContext.
+    """
     from analysis_v2.factors._panel_ctx import PanelContext
     if symbols is None:
-        symbols = ohlcv_panel.columns.get_level_values(0).unique().tolist()
-    ctx = PanelContext(daily=ohlcv_panel)
+        symbols = ohlcv_panel.columns.get_level_values(1).unique().tolist()
+    tidy = (
+        ohlcv_panel.stack(level=1, future_stack=True)
+        .reset_index()
+        .rename(columns={"level_0": "date", "level_1": "symbol"})
+    )
+    ctx = PanelContext(daily=tidy)
     return factor.compute_batch(
         symbols, _ctx=ctx,
         end_date=str(ohlcv_panel.index[-1].date()),
@@ -221,7 +231,7 @@ class TestSingleOutputRegression:
             ["close"], {"timeperiod": 5}, ["value"],
         )
         result = _compute(factor, ohlcv_panel)
-        ref = ohlcv_panel["close"]["A"].rolling(5).mean()
+        ref = ohlcv_panel.xs("close", axis=1, level=0)["A"].rolling(5).mean()
         merged = pd.concat([
             result["value_A"].rename("batch"), ref.rename("ref"),
         ], axis=1).dropna()
@@ -267,7 +277,12 @@ class TestEdgeCases:
             np.random.randn(5, 1), index=dates,
             columns=pd.MultiIndex.from_product([["close"], ["A"]]),
         )
-        ctx = PanelContext(daily=panel)
+        tidy = (
+            panel.stack(level=1, future_stack=True)
+            .reset_index()
+            .rename(columns={"level_0": "date", "level_1": "symbol"})
+        )
+        ctx = PanelContext(daily=tidy)
         result = factor.compute_batch(["A"], _ctx=ctx, end_date=str(dates[-1].date()))
         assert not result.empty
         assert result.isna().all().all()

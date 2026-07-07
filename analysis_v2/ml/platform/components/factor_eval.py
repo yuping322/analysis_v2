@@ -67,15 +67,28 @@ class FactorEvalComponent(ComponentBase):
             pass
 
         # Column detection
-        return_col = "future_return_1d" if "future_return_1d" in factor_panel.columns else None
+        return_col = (
+            "future_return_1d" if "future_return_1d" in factor_panel.columns else None
+        )
         if return_col is None and "returns" in factor_panel.columns:
             return_col = "returns"
 
         # 1. Compute IC series for each factor column
         factor_cols = [
-            c for c in factor_panel.columns
-            if c not in {"future_return_1d", "returns", "market_cap", "close",
-                         "open", "high", "low", "volume", "amount"}
+            c
+            for c in factor_panel.columns
+            if c
+            not in {
+                "future_return_1d",
+                "returns",
+                "market_cap",
+                "close",
+                "open",
+                "high",
+                "low",
+                "volume",
+                "amount",
+            }
         ]
 
         results: dict[str, Any] = {}
@@ -97,7 +110,9 @@ class FactorEvalComponent(ComponentBase):
                         results[f"{col}_ic_mean"] = ic_summary.get("ic_mean", 0.0)
                         results[f"{col}_ic_std"] = ic_summary.get("ic_std", 0.0)
                         results[f"{col}_ic_ir"] = ic_summary.get("ic_ir", 0.0)
-                        results[f"{col}_ic_win_rate"] = ic_summary.get("ic_win_rate", 0.0)
+                        results[f"{col}_ic_win_rate"] = ic_summary.get(
+                            "ic_win_rate", 0.0
+                        )
                 except Exception as e:
                     logger.debug("IC computation failed for %r: %s", col, e)
 
@@ -112,9 +127,7 @@ class FactorEvalComponent(ComponentBase):
                 rolling_df = rolling_result.get("rolling_df")
                 if rolling_df is not None:
                     stability = compute_stability_score(rolling_df)
-                    results.update({
-                        f"stability_{k}": v for k, v in stability.items()
-                    })
+                    results.update({f"stability_{k}": v for k, v in stability.items()})
             except Exception as e:
                 logger.debug("Stability computation failed: %s", e)
 

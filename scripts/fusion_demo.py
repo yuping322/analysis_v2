@@ -28,7 +28,7 @@ FACTOR_NAMES = [
 
 
 def load_demo_context(start="2024-01-01", end="2024-06-30", top_n=80):
-    """加载真实因子（wide format）+ 行情。"""
+    """加载真实因子（wide format）+ 行情。返回 (ctx, symbols, dates, factors_dict)。"""
     from analysis_v2.core import FactorCache
     from analysis_v2.ml.platform.protocols.context import Context
 
@@ -42,47 +42,37 @@ def load_demo_context(start="2024-01-01", end="2024-06-30", top_n=80):
     if len(factors) < 2:
         raise RuntimeError(f"因子不足: {len(factors)}")
 
-    # 对齐 stock 集合
     common_symbols = sorted(set.intersection(*[set(p.columns) for p in factors.values()]))
     common_symbols = common_symbols[:top_n]
     common_dates = sorted(set.intersection(*[set(p.index) for p in factors.values()]))
 
-    # 构造 wide factor_panel: 一个因子一列（wide format 因子名作为后缀）
-    # ICWeightedCombiner 需要 factor_panel 是 date×symbol 形式（每列代表一个因子信号）
-    # 这里我们传已经合成的 multi-factor score
-    # 更直接的: 每个因子单独作为一列，用 stack → 合成
     panels = {}
     for fn, df in factors.items():
         panels[fn] = df.reindex(index=common_dates, columns=common_symbols)
 
-    # 行情数据
-    ohlcv = cache.load_market_panel(start, end)
-    if isinstance(ohlcv, dict):
-        close = ohlcv.get("close")
+    ohlcv_dict = cache.load_market_panel(start, end)
+    if isinstance(ohlcv_dict, dict):
+        close = ohlcv_dict.get("close")
     else:
-        close = ohlcv.get("close", ohlcv.iloc[:, 0]) if ohlcv is not None else None
+        close = ohlcv_dict.get("close", ohlcv_dict.iloc[:, 0]) if ohlcv_dict is not None else None
 
     if close is None:
         raise RuntimeError("行情数据不可用")
 
     close_wide = close.reindex(index=common_dates, columns=common_symbols)
     returns_wide = close_wide.pct_change(-1).shift(-1)
-
-    # 等权合成因子面板: 所有因子等权平均（date×symbol）
     fp_wide = sum(panels.values()) / len(panels)
 
-    return Context(
+    ctx = Context(
         panels={
-            # 用于 ICWeightedCombiner: 必须是 date×symbol（等权合成后）
             "factor_panel": (fp_wide, None),
-            # 原始因子面板（用于 multi_factor_backtest 的 dict 格式）
-            "factors_dict": panels,
             "close_panel": (close_wide, None),
             "returns_panel": (returns_wide, None),
             "market_data": (close_wide, None),
         },
         metadata={"start": start, "end": end},
-    ), common_symbols, common_dates
+    )
+    return ctx, common_symbols, common_dates, panels
 
 
 def test_kalman_filter(fp_wide_raw):
@@ -231,11 +221,12 @@ if __name__ == "__main__":
     # Part 1: 基础组件
     print("\n1. 基础组件")
     print("-" * 40)
-    ctx, symbols, dates = load_demo_context()
+    ctx, symbols, dates, factors_dict = load_demo_context()
     print(f"  因子数: {len(FACTOR_NAMES)}   |  股票: {len(symbols)}   |  日期: {len(dates)}")
 
     # Kalman
-    print(f"  KalmanFilter:       {test_kalman_filter(next(iter(ctx.panel('factors_dict').values())))}")
+    first_factor = next(iter(factors_dict.values()))
+    print(f"  KalmanFilter:       {test_kalman_filter(first_factor)}")
     # STR
     print(f"  STRFactor:          {test_str_factor(ctx)}")
     # LabelBuilder

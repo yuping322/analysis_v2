@@ -18,8 +18,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from scipy import stats
-from statsmodels.stats.multitest import multipletests
 
+from analysis_v2.evaluation.statistics.fdr import FDRController
 from . import DIMENSION_8, DIMENSION_13, DIMENSION_DEPRECATED, INPUT_DIR, create_output_dir
 
 logger = logging.getLogger(__name__)
@@ -63,8 +63,9 @@ def rolling_significance(series: pd.Series, window: int = 24) -> dict:
         p_vals.append(p)
     total = len(p_vals)
     nom = sum(1 for p in p_vals if p < 0.05)
-    _, q, _, _ = multipletests(p_vals, method="fdr_bh")
-    fdr = sum(1 for qv in q if qv < 0.05)
+    controller = FDRController()
+    fdr_result = controller.correct_multiple_testing(p_vals, method="benjamini_hochberg")
+    fdr = int(fdr_result.num_rejected)
     return {"nom_windows": nom, "fdr_windows": fdr, "total_windows": total}
 
 
@@ -92,9 +93,10 @@ def run_significance(dims: list[str] | None = None, alpha: pd.DataFrame | None =
     if df.empty:
         return df
 
-    _, fdr_q, _, _ = multipletests(df["p"], method="fdr_bh")
-    df["fdr_q"] = fdr_q
-    df["fdr_sig"] = fdr_q < 0.05
+    controller = FDRController()
+    fdr_result = controller.correct_multiple_testing(df["p"].tolist(), method="benjamini_hochberg")
+    df["fdr_q"] = fdr_result.corrected_pvalues
+    df["fdr_sig"] = fdr_result.rejected
     df["nom_sig"] = df["p"] < 0.05
     return df
 

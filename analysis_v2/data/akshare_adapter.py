@@ -33,7 +33,7 @@ import pandas as pd
 
 from ..core.field_mapping import VOLUME_ALIASES, get_optional_columns, require_columns
 from ..core.utils import normalize_chinese_date
-from ._error import RETRYABLE_EXCEPTIONS, call_with_timeout, log_api_error
+from ._error import RETRYABLE_EXCEPTIONS, call_with_timeout, log_api_error, _MUST_RERAISE
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
@@ -54,6 +54,16 @@ logger = logging.getLogger(__name__)
 # requests.get globally (which breaks other akshare APIs like stock_zh_a_spot).
 
 _NETWORK_TIMEOUT = 30
+
+
+def _normalize_hk_symbol(symbol: str | None) -> str | None:
+    """归一化港股代码为 "00700.HK" 格式"""
+    if symbol is None:
+        return None
+    s = str(symbol).strip().upper().replace(".HK", "")
+    if not s.isdigit() or len(s) > 5:
+        return None
+    return f"{s.lstrip('0').zfill(5)}.HK"
 
 
 @contextmanager
@@ -531,6 +541,50 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             log_api_error(f"get_stock_minute for {symbol} on {date}", e)
             return pd.DataFrame()
 
+    def get_stock_hk_daily(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        adjust: str = "qfq",
+    ) -> pd.DataFrame:
+        """获取港股日线行情
+
+        symbol: 港股代码，接受 "00700" / "00700.HK" / "0700" / "0700.HK"
+        adjust: "qfq" | "hfq" | "none"
+        """
+        self._require_available()
+        hk_code = _normalize_hk_symbol(symbol)
+        if hk_code is None:
+            logger.warning("get_stock_hk_daily: invalid HK symbol %s", symbol)
+            return pd.DataFrame()
+        code = hk_code.replace(".HK", "")
+        sd = self._normalize_date(start_date) if start_date else "19900101"
+        ed = self._normalize_date(end_date) if end_date else "20500101"
+        adj = "" if adjust == "none" else adjust
+        try:
+            df = ak.stock_hk_daily(symbol=code, period="daily", start_date=sd, end_date=ed, adjust=adj)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {"日期": "date", "开盘": "open", "最高": "high", "最低": "low",
+                       "收盘": "close", "成交量": "volume", "成交额": "amount"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" not in df.columns:
+                return pd.DataFrame()
+            df["date"] = pd.to_datetime(df["date"], errors="coerce")
+            df = df.dropna(subset=["date"]).set_index("date")
+            df.index = pd.DatetimeIndex(df.index)
+            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
+            df["symbol"] = hk_code
+            if start_date:
+                df = df[df.index >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df.index <= pd.Timestamp(end_date)]
+            return df.sort_index()
+        except Exception as e:
+            log_api_error(f"get_stock_hk_daily for {symbol}", e)
+            return pd.DataFrame()
+
     def get_call_auction(
         self,
         symbol: str,
@@ -816,6 +870,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                         df = fn(symbol=em_symbol)
                     break
                 except RETRYABLE_EXCEPTIONS as e:
+                    if isinstance(e, _MUST_RERAISE):
+                        raise
                     if attempt < 2:
                         delay = 2.0 * (2**attempt)
                         logger.warning(
@@ -1874,6 +1930,32 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             return df
         except Exception as e:
             log_api_error("get_north_money", e)
+            return pd.DataFrame()
+
+    def get_sector_fund_flow(
+        self,
+        sector_type: str = "industry",
+        indicator: str = "今日",
+    ) -> pd.DataFrame:
+        """获取板块资金流向排名
+
+        sector_type: "industry" | "concept"
+        indicator: "今日" | "3日" | "5日" | "10日"
+        """
+        self._require_available()
+        sector_label = {"industry": "行业资金流向", "concept": "概念资金流向"}.get(sector_type)
+        if sector_label is None:
+            logger.warning("get_sector_fund_flow: unknown sector_type=%s", sector_type)
+            return pd.DataFrame()
+        try:
+            df = ak.stock_sector_fund_flow_rank(
+                indicator=indicator, sector_type=sector_label
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            log_api_error(f"get_sector_fund_flow({sector_type})", e)
             return pd.DataFrame()
 
     def get_north_money_holdings(

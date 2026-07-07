@@ -296,9 +296,23 @@ class UnifiedEvaluator:
         from pathlib import Path
         
         import pandas as pd
+        
+        try:
+            from analysis_v2.core import FactorCache
+            cache = FactorCache()
+            ohlcv = cache.load_market_panel("2020-01-01", "2030-12-31")
+            if ohlcv and "close" in ohlcv:
+                close = ohlcv["close"].sort_index().sort_index(axis=1)
+                close.index = pd.to_datetime(close.index)
+                close.index.name = "date"
+                if not close.empty:
+                    logger.info("_load_close via FactorCache: %s", close.shape)
+                    return close
+        except Exception as e:
+            logger.debug("FactorCache._load_close failed, falling back: %s", e)
+
         import pyarrow.parquet as pq
         
-        # Determine project root to find stock_daily cache
         stock_daily = Path(__file__).resolve().parent.parent.parent.parent / "data_cache" / "market_data" / "daily" / "stock_daily"
         if not stock_daily.exists() or not stock_daily.is_dir():
             logger.warning("_load_close failed for universe=%s: stock_daily cache not found at %s", universe, stock_daily)
@@ -306,12 +320,10 @@ class UnifiedEvaluator:
             return pd.DataFrame()
         
         try:
-            # Scan stock_daily/date=YYYY-MM-DD/data.parquet for close prices
             date_dirs = sorted(
                 d for d in stock_daily.iterdir()
                 if d.is_dir() and d.name.startswith("date=")
             )
-            # Limit to last 500 trading days (~2 years) for performance
             date_dirs = date_dirs[-500:]
             close_series = {}
             for ddir in date_dirs:
@@ -320,13 +332,12 @@ class UnifiedEvaluator:
                 if not parquet_file.exists():
                     continue
                 try:
-                    # Check columns from parquet schema (num_columns was removed in pyarrow 23+)
                     schema = pq.read_schema(str(parquet_file))
                     col_names = schema.names
                     if "close" not in col_names or "symbol" not in col_names:
                         continue
-                    # Only load the columns we need
                     df = pd.read_parquet(parquet_file, columns=["symbol", "close"])
+                    df["symbol"] = df["symbol"].str.upper()
                     df["symbol"] = df["symbol"].str.upper()  # Normalize symbol case
                 except Exception:
                     continue

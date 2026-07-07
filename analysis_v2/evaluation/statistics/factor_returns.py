@@ -8,6 +8,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from analysis_v2.core.metrics import annualized_return, max_drawdown
+
 logger = logging.getLogger(__name__)
 
 

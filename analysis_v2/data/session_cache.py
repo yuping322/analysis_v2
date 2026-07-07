@@ -1892,9 +1892,13 @@ class SessionDataSource:
                         "Session cache: %s() called without symbol, falling back to disk",
                         name,
                     )
-                return getattr(self._ds, name)(
-                    start_date=start_date, end_date=end_date, **kwargs
-                )
+                # 不硬传 start_date/end_date — 新闻/热度等接口有自己独特的参数名 (date/sources 等)
+                fn = getattr(self._ds, name)
+                try:
+                    return fn(**kwargs)
+                except TypeError:
+                    # 极少数方法仍需要 start_date/end_date 位置参数
+                    return fn(start_date=start_date, end_date=end_date, **kwargs)
 
             object.__setattr__(self, name, _reader)
             return _reader

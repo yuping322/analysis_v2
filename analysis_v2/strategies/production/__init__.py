@@ -53,23 +53,19 @@ def _register(meta: StrategyMeta) -> None:
 # ============================================================================
 
 _P1_WEIGHTS = {
-    "prod_amt_std": 1 / 6,  # 成交额Std
-    "prod_pv_anomaly_std": 1 / 6,  # 价量异动Std
-    "prod_vol_mean_decline": 1 / 6,  # 成交量均值下降
-    "prod_close_rank_std": 1 / 6,  # 收盘价排名Std
-    "prod_amp_vol_std": 1 / 6,  # 振幅成交额Std
-    "prod_indneut_ret_amt_std": 1 / 6,  # IndNeut收益额Std
+    "prod_pv_anomaly_std": 1 / 4,  # 价量异动Std
+    "prod_vol_mean_decline": 1 / 4,  # 成交量均值下降
+    "prod_close_rank_std": 1 / 4,  # 收盘价排名Std
+    "prod_amp_vol_std": 1 / 4,  # 振幅成交额Std
 }
 
 _P1_FACTORS = list(_P1_WEIGHTS.keys())
 
 _P1_EXPRESSIONS = {
-    "prod_amt_std": "成交额Std: -1 * rank(ts_std(amount, 10))",
     "prod_pv_anomaly_std": "价量异动Std: -1 * ts_std(negate(zscore(close/open-1)+zscore(close)), 15)",
     "prod_vol_mean_decline": "成交量均值下降: -1 * rank(ts_av_diff(adv60, 20))",
     "prod_close_rank_std": "收盘价排名Std: -1 * rank(ts_std(rank(close), 15))",
     "prod_amp_vol_std": "振幅成交额Std: -1 * ts_std(negate(zscore(volume)+zscore(close)), 13)",
-    "prod_indneut_ret_amt_std": "IndNeut收益额Std: rank(indneutralize(-ts_std(ret*amount, 10), industry))",
 }
 
 _P1_DESC = (
@@ -118,14 +114,12 @@ _register(
 # ============================================================================
 
 _P3_WEIGHTS = {
-    "prod_amt_std": 0.14167,  # 成交额Std
-    "prod_pv_anomaly_std": 0.14167,  # 价量异动Std
-    "prod_vol_mean_decline": 0.14167,  # 成交量均值下降
-    "prod_close_rank_std": 0.14167,  # 收盘价排名Std
-    "prod_amp_vol_std": 0.14167,  # 振幅成交额Std
-    "prod_indneut_ret_amt_std": 0.14167,  # IndNeut收益额Std
-    "prod_reversal_5d": 0.07500,  # 反转事件_5d (non-vol)
-    "prod_low_turnover_20d": 0.07500,  # 低换手率_20d (non-vol)
+    "prod_pv_anomaly_std": 1 / 6,  # 价量异动Std
+    "prod_vol_mean_decline": 1 / 6,  # 成交量均值下降
+    "prod_close_rank_std": 1 / 6,  # 收盘价排名Std
+    "prod_amp_vol_std": 1 / 6,  # 振幅成交额Std
+    "prod_reversal_5d": 1 / 6,  # 反转事件_5d (non-vol)
+    "prod_low_turnover_20d": 1 / 6,  # 低换手率_20d (non-vol)
 }
 
 _P3_FACTORS = list(_P3_WEIGHTS.keys())
@@ -139,7 +133,7 @@ _P3_EXPRESSIONS.update(
 )
 
 _P3_DESC = (
-    "CONCENTRATED V3: 8 factors (6 short-vol + 2 non-vol) on CSI1000, "
+    "CONCENTRATED V3: 6 factors (4 short-vol + 2 non-vol) on CSI1000, "
     "top 20 equal-weight. Non-vol diversification: 反转事件_5d IC=0.064, "
     "低换手率_20d IC=0.036.\n"
     "Source: concentrated_v3_config.json.\n\n"
@@ -164,7 +158,6 @@ _register(
 # ============================================================================
 
 _P4_WEIGHTS = {
-    "prod_amt_std": 0.04,
     "prod_pv_anomaly_std": 0.04,
     "prod_vol_mean_decline": 0.04,
     "prod_close_rank_std": 0.04,
@@ -172,10 +165,8 @@ _P4_WEIGHTS = {
     "prod_pv_neg_corr_10d": 0.04,
     "prod_amp_vol_std": 0.04,
     "prod_delta_pv_neg_corr": 0.04,
-    "prod_indneut_ret_amt_std": 0.04,
     "prod_close_std": 0.04,
     "prod_ret_amt_std": 0.04,
-    "prod_intraday_ret_std": 0.04,
     "prod_rel_volume_momentum": 0.04,
     "prod_vwap_deviation_decay": 0.04,
     "prod_low_close_var": 0.04,
@@ -193,7 +184,6 @@ _P4_WEIGHTS = {
 _P4_FACTORS = list(_P4_WEIGHTS.keys())
 
 _P4_EXPRESSIONS = {
-    "prod_amt_std": "成交额Std: -1 * rank(ts_std(amount, 10))",
     "prod_pv_anomaly_std": "价量异动Std: -1 * ts_std(negate(zscore(close/open-1)+zscore(close)), 15)",
     "prod_vol_mean_decline": "成交量均值下降: -1 * rank(ts_av_diff(adv60, 20))",
     "prod_close_rank_std": "收盘价排名Std: -1 * rank(ts_std(rank(close), 15))",
@@ -201,10 +191,8 @@ _P4_EXPRESSIONS = {
     "prod_pv_neg_corr_10d": "价量负相关10d: rank(negate(ts_corr(close, volume, 10)))",
     "prod_amp_vol_std": "振幅成交额Std: -1 * ts_std(negate(zscore(volume)+zscore(close)), 13)",
     "prod_delta_pv_neg_corr": "Delta价量负相关: rank(negate(ts_corr(ts_delta(close,5), ts_delta(volume,5), 15)))",
-    "prod_indneut_ret_amt_std": "IndNeut收益额Std: rank(indneutralize(-ts_std(ret*amount,10), industry))",
     "prod_close_std": "收盘价Std: -1 * rank(ts_std(close, 15))",
     "prod_ret_amt_std": "收益额Std: -1 * rank(ts_std(ret*amount, 10))",
-    "prod_intraday_ret_std": "日内收益Std: -1 * rank(ts_std(close/open-1, 15))",
     "prod_rel_volume_momentum": "相对成交额动量: rank(decay_linear(amount/ts_mean(amount,20), 5))",
     "prod_vwap_deviation_decay": "VWAP偏离衰减: rank(-1 * decay_linear(close/vwap, 5))",
     "prod_low_close_var": "低收盘价方差: rank(-1 * Vari(close, 20))",
@@ -220,10 +208,10 @@ _P4_EXPRESSIONS = {
 }
 
 _P4_DESC = (
-    "BEST_V5: 24 factors (12 V4 core + 4 single-instance + 3 zscore + 3 indneut + 2 h=60). "
-    "22 factors horizon=5 (weight 0.04), 2 factors horizon=60 (weight 0.06). "
+    "BEST_V5: 21 factors (dropped 3 redundant: prod_amt_std, prod_indneut_ret_amt_std, prod_intraday_ret_std). "
+    "19 factors horizon=5 (weight 0.04), 2 factors horizon=60 (weight 0.06). "
     "Pool=csi1000.\n"
-    "Source: portfolio_config.json (BEST_V5).\n\n"
+    "Source: portfolio_config.json (BEST_V5), trimmed 2026-07-07.\n\n"
     "Expressions:\n" + "\n".join(f"  {k}: {v}" for k, v in _P4_EXPRESSIONS.items())
 )
 
@@ -245,7 +233,7 @@ _register(
 # ============================================================================
 
 _P5_WEIGHTS = {
-    "prod_amt_std": 0.10,
+    "prod_pv_anomaly_std": 0.10,
     "prod_ret_vol_combo": 0.10,
     "prod_pv_neg_corr_10d": 0.10,
     "prod_close_rank_std": 0.10,
@@ -260,7 +248,7 @@ _P5_WEIGHTS = {
 _P5_FACTORS = list(_P5_WEIGHTS.keys())
 
 _P5_EXPRESSIONS = {
-    "prod_amt_std": "成交额Std: -1 * rank(ts_std(amount, 10))",
+    "prod_pv_anomaly_std": "价量异动Std: -1 * ts_std(negate(zscore(close/open-1)+zscore(close)), 15)",
     "prod_ret_vol_combo": "收益量组合波动: -1 * ts_std(negate(zscore(ret)+zscore(volume)), 10)",
     "prod_pv_neg_corr_10d": "价量负相关10d: rank(negate(ts_corr(close, volume, 10)))",
     "prod_close_rank_std": "收盘价排名Std: -1 * rank(ts_std(rank(close), 15))",
@@ -274,9 +262,9 @@ _P5_EXPRESSIONS = {
 
 _P5_DESC = (
     "CLEAN_V1: 10 diversified factors from BEST_V5 deduplication (dropped 14 redundant/zero-IC "
-    "factors, flipped 3 negative-IC factors). Equal weight 0.10. "
+    "factors, flipped 3 negative-IC factors, replaced prod_amt_std with prod_pv_anomaly_std). Equal weight 0.10. "
     "Pool=csi1000, horizon=5.\n"
-    "Source: portfolio_config_clean.json.\n\n"
+    "Source: portfolio_config_clean.json, trimmed 2026-07-07.\n\n"
     "Expressions:\n" + "\n".join(f"  {k}: {v}" for k, v in _P5_EXPRESSIONS.items())
 )
 
@@ -875,7 +863,11 @@ _C1_DESC = (
     "  Layer 3: 20d rebalance, equal-weight, cost-aware (0.40% round-trip)\n\n"
     "Structural alpha root cause: low-volume A-shares are disproportionately\n"
     "shell companies, name-lending stocks, and zombie structures.\n"
-    "Source: analysis_v2/output/strategy/best/"
+    "Source: analysis_v2/output/strategy/best/\n\n"
+    "Integration: Volume filter logic lives in scripts/strategy/compare_ml.py::backtest_vf().\n"
+    "To stack C1 on any factor strategy, the backtest engine must first apply the volume\n"
+    "filter universe, then run factor ranking within it (see C3_VFFactor for the pattern).\n"
+    "This first-layer integration is not yet automated — tracked as future enhancement."
 )
 
 _register(
@@ -887,6 +879,100 @@ _register(
         description=_C1_DESC,
         factors_needed=[],
         holding_periods=["20d"],
+    )
+)
+
+
+# ============================================================================
+# P12 -- GrowthDefenseOpt (Growth + Quality Defense 优化版)
+# 因子: yoy_eps_q (60%) + dim_quality (40%),
+#      截面 rank-pct 标准化后等权合成
+# 来源: scripts/research/task01_walkforward_top4.py, mega_comparison.py
+# 验证: /tmp/compare_v2.py
+# ============================================================================
+
+_P12_DESC = (
+    "GrowthDefenseOpt: 增长+质量防御复合因子优化版。\n\n"
+    "因子构成:\n"
+    "  - yoy_eps_q (60%) — EPS同比增长率（季频）\n"
+    "  - dim_quality (40%) — 质量复合（正收益频率+低波动率+价格平稳性）\n\n"
+    "构建方式：\n"
+    "  两个因子各自截面 rank-pct 标准化后，按权重线性合成。\n\n"
+    "回测表现 (2024-2026, 5日调仓Top-20, 千三成本, 全过滤):\n"
+    "  - 年化收益: +26.2%\n"
+    "  - Sharpe: 0.97\n"
+    "  - MDD: -22.3%\n"
+    "  - 日换手: ~9.5% (5日换手 ~47%)\n\n"
+    "缺陷:\n"
+    "  - 2025年信号退化明显 (Sharpe 0.51 vs 2024年 0.97)\n"
+    "  - yoy_eps_q 数据从 2024-01-08 起才有，2018-2023 无数据\n"
+    "  - 纯 dim_quality 单因子负预期 (Sharpe -0.16)\n\n"
+    "优化历史:\n"
+    "  Part 1: 修复了 Sharpe 重复年化 Bug、ST/退市/涨跌停/流动性过滤\n"
+    "  Part 2: 权重扫描发现 yoy:dq = 0.6:0.4 最优\n"
+    "  Part 3: 调仓频率扫描发现 5日 > 10日 > 20日 > 1日\n"
+    "  详细: /tmp/ml_s8_deep/\n"
+)
+
+_P12_WEIGHTS = {
+    "yoy_eps_q": 0.60,
+    "dim_quality": 0.40,
+}
+
+_P12_FACTORS = list(_P12_WEIGHTS.keys())
+
+_P12_EXPRESSIONS = {
+    "yoy_eps_q": "EPS同比增长率 (季频财务因子, FactorRegistry注册)",
+    "dim_quality": "质量复合: defense_profitability + defense_quality_raw + defense_price_stability",
+}
+
+_register(
+    StrategyMeta(
+        name="P12_GrowthDefenseOpt",
+        display="GrowthDefenseOpt (增长+质量防御优化版)",
+        group="production",
+        weights=_P12_WEIGHTS,
+        description=_P12_DESC,
+        factors_needed=_P12_FACTORS,
+        holding_periods=["5d", "10d", "20d"],
+    )
+)
+
+# ============================================================================
+# P13 — Growth+Quality+LowVol (成长质量低波, yoy_eps_q + dim_quality + prod*)
+# ============================================================================
+# 策略依据:
+#   - yoy_eps_q (IC=0.038, IR=0.42) 与 prod* 因子截面相关性 ~0 (均 <0.04)
+#   - yoy_eps_q 与 prod* 的 IC 时间序列相关性为负 (prod_amt_std: -0.33, vwap_vol: -0.34)
+#   dim_quality (IC=0.019, IR=0.18) 与所有因子低相关 (<0.22)
+#   即成长信号与量价信号在不同时期交替有效 → 组合可平滑 IC 曲线
+#   验证脚本: scripts/debug/corr_check2.py (2026-07-07)
+
+_P13_WEIGHTS = {
+    "yoy_eps_q": 0.35,
+    "dim_quality": 0.20,
+    "prod_amt_std": 0.15,
+    "prod_pv_anomaly_std": 0.15,
+    "prod_vwap_vol_combo": 0.15,
+}
+_P13_FACTORS = list(_P13_WEIGHTS.keys())
+_P13_DESC = (
+    "Growth+Quality+LowVol: yoy_eps_q(35%) + dim_quality(20%) + "
+    "prod_amt_std(15%) + prod_pv_anomaly_std(15%) + prod_vwap_vol_combo(15%).\n"
+    "核心逻辑: 成长(x1.62) + 质量(x1.12 baseline) 提供基础alpha, "
+    "prod* 低波因子 提供负相关补充信号.\n"
+    "P6(0.87) 升级版: 用 yoy_eps_q + dim_quality 替换 prod 内部冗余."
+)
+
+_register(
+    StrategyMeta(
+        name="P13_GrowthQualityLowVol",
+        display="成长质量低波 (yoy+dim+prod*)",
+        group="production",
+        weights=_P13_WEIGHTS,
+        description=_P13_DESC,
+        factors_needed=_P13_FACTORS,
+        holding_periods=["5d", "10d", "20d"],
     )
 )
 
@@ -905,7 +991,7 @@ _FUSION_STRATEGIES: dict[str, StrategyMeta] = {
             "val_pb_amt_corr": 1.0,
             "xa_qvix500_mom10_amt_corr": 1.0,
             "llr_low_corr_amt": 1.0,
-            "prod_amt_std": 1.0,
+            "prod_vwap_vol_combo": 1.0,
             "prod_pv_anomaly_std": 1.0,
             "prod_close_rank_std": 1.0,
             "prod_amp_vol_std": 1.0,
@@ -918,7 +1004,7 @@ _FUSION_STRATEGIES: dict[str, StrategyMeta] = {
         factors_needed=[
             "corr_c10_amt20", "val_pb_amt_corr",
             "xa_qvix500_mom10_amt_corr", "llr_low_corr_amt",
-            "prod_amt_std", "prod_pv_anomaly_std",
+            "prod_vwap_vol_combo", "prod_pv_anomaly_std",
             "prod_close_rank_std", "prod_amp_vol_std",
         ],
         holding_periods=["5d", "10d", "20d"],
@@ -932,7 +1018,7 @@ _FUSION_STRATEGIES: dict[str, StrategyMeta] = {
             "val_pb_amt_corr": 1.0,
             "xa_qvix500_mom10_amt_corr": 1.0,
             "llr_low_corr_amt": 1.0,
-            "prod_amt_std": 1.0,
+            "prod_vwap_vol_combo": 1.0,
             "prod_pv_anomaly_std": 1.0,
             "prod_close_rank_std": 1.0,
             "prod_amp_vol_std": 1.0,
@@ -944,7 +1030,7 @@ _FUSION_STRATEGIES: dict[str, StrategyMeta] = {
         factors_needed=[
             "corr_c10_amt20", "val_pb_amt_corr",
             "xa_qvix500_mom10_amt_corr", "llr_low_corr_amt",
-            "prod_amt_std", "prod_pv_anomaly_std",
+            "prod_vwap_vol_combo", "prod_pv_anomaly_std",
             "prod_close_rank_std", "prod_amp_vol_std",
         ],
         holding_periods=["5d", "10d", "20d"],
@@ -958,7 +1044,7 @@ _FUSION_STRATEGIES: dict[str, StrategyMeta] = {
             "val_pb_amt_corr": 1.0,
             "xa_qvix500_mom10_amt_corr": 1.0,
             "llr_low_corr_amt": 1.0,
-            "prod_amt_std": 1.0,
+            "prod_vwap_vol_combo": 1.0,
         },
         description=(
             "风险平价融合 — 每因子贡献相同风险，"
@@ -967,7 +1053,7 @@ _FUSION_STRATEGIES: dict[str, StrategyMeta] = {
         factors_needed=[
             "corr_c10_amt20", "val_pb_amt_corr",
             "xa_qvix500_mom10_amt_corr", "llr_low_corr_amt",
-            "prod_amt_std",
+            "prod_vwap_vol_combo",
         ],
         holding_periods=["10d", "20d"],
     ),
@@ -980,7 +1066,7 @@ _FUSION_STRATEGIES: dict[str, StrategyMeta] = {
             "val_pb_amt_corr": 1.0,
             "xa_qvix500_mom10_amt_corr": 1.0,
             "llr_low_corr_amt": 1.0,
-            "prod_amt_std": 1.0,
+            "prod_vwap_vol_combo": 1.0,
             "prod_pv_anomaly_std": 1.0,
             "prod_close_rank_std": 1.0,
             "prod_amp_vol_std": 1.0,
@@ -992,12 +1078,38 @@ _FUSION_STRATEGIES: dict[str, StrategyMeta] = {
         factors_needed=[
             "corr_c10_amt20", "val_pb_amt_corr",
             "xa_qvix500_mom10_amt_corr", "llr_low_corr_amt",
-            "prod_amt_std", "prod_pv_anomaly_std",
+            "prod_vwap_vol_combo", "prod_pv_anomaly_std",
             "prod_close_rank_std", "prod_amp_vol_std",
         ],
         holding_periods=["5d", "10d", "20d"],
     ),
 }
+
+# ============================================================================
+# E1 -- ETF BETA + ALPHA TWO-LAYER
+# ============================================================================
+
+_E1_DESC = (
+    "ETF+Beta Alpha 两层策略：\n"
+    "  Layer 1 - Beta: ETF R²-momentum 轮动 → Top-3 行业\n"
+    "  Layer 2 - Alpha: HS300 个股 R²-momentum → 行业内 Top-5 选股\n"
+    "  Risk: 个股 -10% 止损\n\n"
+    "IS(2020-2024) Sharpe 0.82, MaxDD -21.19%\n"
+    "OOS(2025-2026) Sharpe 2.38\n\n"
+    "Source: research/etf_to_stock_beta_alpha/"
+)
+
+_register(
+    StrategyMeta(
+        name="E1_ETFBetaAlpha",
+        display="ETF轮动+BetaAlpha两层 (HS300选股+止损10%)",
+        group="production",
+        weights={"etf_r2_momentum_20d": 1.0},
+        description=_E1_DESC,
+        factors_needed=[],
+        holding_periods=["20d"],
+    )
+)
 
 
 def get_fusion_strategies() -> dict[str, StrategyMeta]:
@@ -1032,6 +1144,7 @@ def get_production_factor_expressions() -> dict[str, str]:
         _P7_EXPRESSIONS,
         _P10_EXPRESSIONS,
         _P11_EXPRESSIONS,
+        _P12_EXPRESSIONS,
     ]:
         all_exprs.update(block)
     return dict(sorted(all_exprs.items()))
@@ -1039,8 +1152,11 @@ def get_production_factor_expressions() -> dict[str, str]:
 
 
 
-# ── Hybrid strategies (prod_* composites, discovered 2026-07-06) ──
-from . import hybrid_strategies  # noqa: F811
+# ── Prod-* core factors ──
+# prod_pv_anomaly_std + prod_vwap_vol_combo are kept as representative prod_* factors.
+# The other 3 (prod_amt_std, prod_indneut_ret_amt_std, prod_intraday_ret_std) were removed
+# due to near-perfect correlation (>0.5) with the two kept factors.
+# See scripts/backtest_H1_H2.py for validation data.
 
 __all__ = [
     "PRODUCTION_STRATEGIES",

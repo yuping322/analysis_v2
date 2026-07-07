@@ -63,6 +63,8 @@ _SOURCE_CALL_TIMEOUT_OVERRIDES: dict[str, float] = {
     "get_institutional_research": 30.0,
     "get_margin_trading": 120.0,
     "get_dragon_tiger_summary": 600.0,
+    # 新闻类接口需要更长时间（akshare 5 源并发 HTTP）
+    "get_news_flash": 30.0,
 }
 
 

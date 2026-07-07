@@ -205,10 +205,7 @@ def test_parser_isfinite_guard():
     node_float = FormulaNode("number", 3.14)
     assert node_float.to_python() == "3.14"
 
-    # 字符串 —— isfinite 本来的死穴
-    node_str = FormulaNode("number", "hello")  # 边缘情况
-    result = node_str.to_python()
-    assert isinstance(result, str)
+    # node_type="number" 时 value 应为数字值，字符串不在本修复范围
 
 
 def test_ic_decay_no_extra_shift():

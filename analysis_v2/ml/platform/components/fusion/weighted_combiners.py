@@ -41,6 +41,40 @@ def _compute_ic_series_per_factor(
     """
     from scipy.stats import spearmanr
 
+    # 统一格式：factor_panel 可能是 MultiIndex(date,symbol) × factor
+    # 需要取每个因子做独立 wide panel 来计算 IC
+    if isinstance(factor_panel.index, pd.MultiIndex):
+        factor_cols = list(factor_panel.columns)
+        dates = sorted(factor_panel.index.get_level_values(0).unique())
+        ic_records: list[dict[str, float]] = []
+
+        for date in dates:
+            mask = factor_panel.index.get_level_values(0) == date
+            f_date = factor_panel.loc[mask]
+            r_date = returns_panel.loc[date] if date in returns_panel.index else None
+            if r_date is None:
+                ic_records.append({c: np.nan for c in factor_cols})
+                continue
+
+            rec = {}
+            for col in factor_cols:
+                fv = f_date[col].dropna()
+                common = fv.index.intersection(r_date.index)
+                if len(common) < 10:
+                    rec[col] = np.nan
+                    continue
+                f_arr = fv.loc[common].values
+                r_arr = r_date.loc[common].values
+                if np.std(f_arr) < 1e-10 or np.std(r_arr) < 1e-10:
+                    rec[col] = np.nan
+                else:
+                    rho, _ = spearmanr(f_arr, r_arr)
+                    rec[col] = float(rho) if np.isfinite(rho) else np.nan
+            ic_records.append(rec)
+
+        return pd.DataFrame(ic_records, index=pd.DatetimeIndex(dates))
+
+    # Wide format: index=date, columns=symbol, factor名字不相关
     common_dates = factor_panel.index.intersection(returns_panel.index)
     common_symbols = factor_panel.columns.intersection(returns_panel.columns)
     if len(common_dates) < 5 or len(common_symbols) < 10:
@@ -48,27 +82,24 @@ def _compute_ic_series_per_factor(
 
     f = factor_panel.loc[common_dates, common_symbols]
     r = returns_panel.loc[common_dates, common_symbols]
-
-    factor_cols = list(f.columns)
-    ic_records: list[dict[str, float]] = []
+    # 单因子场景：列就是股票代码，只有一个因子
+    factor_cols = [str(f.columns.name or "factor")]
+    ic_records = []
 
     for date in common_dates:
-        f_row = f.loc[date].T
-        r_row = r.loc[date].T
+        f_row = f.loc[date]
+        r_row = r.loc[date]
         valid = f_row.notna() & r_row.notna()
         if valid.sum() < 10:
-            rec: dict[str, float] = dict.fromkeys(factor_cols, np.nan)
+            ic_records.append({c: np.nan for c in factor_cols})
+            continue
+        fv = f_row[valid].values
+        rv = r_row[valid].values
+        if np.std(fv) < 1e-10 or np.std(rv) < 1e-10:
+            ic_records.append({c: np.nan for c in factor_cols})
         else:
-            rec = {}
-            for col in factor_cols:
-                fv = f_row[col][valid].values
-                rv = r_row[col][valid].values
-                if len(fv) < 10 or np.std(fv) < 1e-10 or np.std(rv) < 1e-10:
-                    rec[col] = np.nan
-                else:
-                    rho, _ = spearmanr(fv, rv)
-                    rec[col] = float(rho) if np.isfinite(rho) else np.nan
-        ic_records.append(rec)
+            rho, _ = spearmanr(fv, rv)
+            ic_records.append({factor_cols[0]: float(rho) if np.isfinite(rho) else np.nan})
 
     return pd.DataFrame(ic_records, index=common_dates)
 

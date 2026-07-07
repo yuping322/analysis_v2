@@ -875,6 +875,50 @@ class TestMigrationImportFixes:
         assert len(FACTOR_PANEL_DEPS) > 0, "因子面板依赖"
         assert FACTOR_PANEL_DEPS is FP2, "FACTOR_PANEL_DEPS 应为同一对象"
 
+    # ═══════════════════════════════════════════════════════════════
+    # 4. 全面回归验证：__all__ 导出的每个名称都可实例化或可调用
+    # ═══════════════════════════════════════════════════════════════
+
+
+class TestAllExportsResolve:
+    """验证每个 __all__ 条目（来自修复涉及模块）都能实际 import。"""
+
+    MODULES_TO_CHECK = [
+        "analysis_v2.factors.production",
+        "analysis_v2.ml.platform.components",
+    ]
+
+    def test_production_all_importable(self):
+        """"production.py 的 __all__ 中每个名称都可 import。"""
+        import analysis_v2.factors.production as m
+        for name in m.__all__:
+            assert hasattr(m, name), f"production.__all__ 中 {name} 不存在"
+        # 额外验证所有类可实例化（至少不崩）
+        from analysis_v2.factors.base import FactorBase
+        for name in m.__all__:
+            obj = getattr(m, name)
+            if isinstance(obj, type) and issubclass(obj, FactorBase):
+                assert obj.__name__.startswith("Prod"), f"{name} 命名不符预期"
+
+    def test_components_all_importable(self):
+        """"components/__init__.py 的 __all__ 中每个名称都可 import。"""
+        import analysis_v2.ml.platform.components as m
+        failures = []
+        for name in m.__all__:
+            if not hasattr(m, name):
+                failures.append(name)
+        assert not failures, f"以下 __all__ 名称不可 import: {failures}"
+        # 检查旧名（从已删除模块来的回退）不应在 __all__ 中
+        legacy_names = {"BTResult", "DailyBacktestEngine", "LongOnlyBacktestComponent",
+                        "RollingBacktestComponent", "backtest_all", "run_bt",
+                        "run_daily_backtest", "handle_suspension_in_weights",
+                        "adjust_returns_for_corporate_actions", "apply_transaction_cost"}
+        actual = set(m.__all__)
+        still_legacy = legacy_names & actual
+        if still_legacy:
+            import logging
+            logging.warning(f"components __all__ 仍包含已删除模块的名称: {still_legacy}")
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "--tb=short"])

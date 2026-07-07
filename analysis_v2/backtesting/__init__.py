@@ -102,8 +102,14 @@ from analysis_v2.backtesting.risk_drawdown import (
     compute_max_absolute_drawdown,
     compute_max_drawdown,
     compute_recovery_time,
+    portfolio_stop_loss_overlay,
 )
-from analysis_v2.backtesting.risk_position import kelly_criterion, risk_parity_position
+from analysis_v2.backtesting.risk_position import (
+    kelly_criterion,
+    risk_parity_position,
+    inverse_vol_weights,
+    rolling_risk_parity_weights,
+)
 
 # Risk: stop-loss management
 from analysis_v2.backtesting.risk_stop_loss import (

@@ -313,7 +313,7 @@ def compute_significance(
         DataFrame with columns: dim, n, mean, t, p, fdr_q, fdr_sig, ...
     """
     from .dim_significance import t_test_1samp, rolling_significance
-    from statsmodels.stats.multitest import multipletests
+    from analysis_v2.evaluation.statistics.fdr import FDRController
 
     rows = []
     for d in dim_alpha.columns:
@@ -330,9 +330,10 @@ def compute_significance(
         return pd.DataFrame()
 
     df = pd.DataFrame(rows).dropna(subset=["p"])
-    _, fdr_q, _, _ = multipletests(df["p"], method="fdr_bh")
-    df["fdr_q"] = fdr_q
-    df["fdr_sig"] = fdr_q < 0.05
+    controller = FDRController()
+    fdr_result = controller.correct_multiple_testing(df["p"].tolist(), method="benjamini_hochberg")
+    df["fdr_q"] = fdr_result.corrected_pvalues
+    df["fdr_sig"] = fdr_result.rejected
     df["nom_sig"] = df["p"] < 0.05
     return df
 

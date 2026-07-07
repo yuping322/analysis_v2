@@ -465,7 +465,8 @@ class PSRatioFactor(FactorBase):
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        df = self.data_source.get_valuation(symbol, end_date=end_date)
+        count = kwargs.get("count", 500)
+        df = self.data_source.get_valuation(symbol, end_date=end_date, count=count)
         if df.empty:
             return pd.Series(dtype=float)
 
@@ -479,7 +480,6 @@ class PSRatioFactor(FactorBase):
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]
 
-        count = kwargs.get("count")
         if count is not None and count > 0:
             series = series.tail(count)
 

@@ -1846,12 +1846,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pf.set_defaults(handler=_cmd_fetch)
 
     # ── sync ──────────────────────────────────────────────────────
-    ps = sub.add_parser("sync", help="同步数据：daily/bulk/all")
+    ps = sub.add_parser("sync", help="同步数据：daily/bulk/all/concepts")
     ps.add_argument(
         "plan",
         nargs="?",
         default="all",
-        choices=["daily", "bulk", "all"],
+        choices=["daily", "bulk", "all", "concepts"],
         help="下载计划（默认 all）",
     )
     ps.add_argument("--dry-run", action="store_true", help="仅预览下载计划")

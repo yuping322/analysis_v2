@@ -16,7 +16,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-SCRIPT = Path("scripts/debug/sentiment_cycle_cross_sectional.py").resolve()
+SCRIPT = Path("scripts/sentiment/sentiment_cycle_cross_sectional.py").resolve()
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:

@@ -13,7 +13,7 @@ from pathlib import Path
 import logging
 
 logger = logging.getLogger(__name__)
-SCRIPT = Path("scripts/debug/sentiment_cycle_s1.py").resolve()
+SCRIPT = Path("scripts/sentiment/sentiment_cycle_s1.py").resolve()
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:

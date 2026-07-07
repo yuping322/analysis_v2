@@ -14,7 +14,7 @@ from analysis_v2.evaluation.unified import FactorEval
 
 START = "2024-01-01"
 END = "2026-07-01"
-N_SYMBOLS = 200  # 在线计算用的股票数
+N_SYMBOLS = 100  # 在线计算用的股票数 (缩小加速)
 
 cache = FactorCache()
 ev = FactorEval()
@@ -43,39 +43,55 @@ for name, label in precalc.items():
     else:
         print(f"  EMPTY: {name}")
 
-# 3. 在线计算 TeamCoin + CGO + CPV
+# 3. 在线计算 TeamCoin + CGO + CPV — 用 panel 数据直接计算
+#    (不用 compute_batch 避免 get_or_create_ctx 瓶颈)
 from analysis_v2.factors.jk2bt import TeamCoinCondMomFactor, CPVPVCorrFactor
-# CGO 直接用 capital_gain_overhang（别名 cgo_capital_gain_overhang）
 sym_sub = symbols_pool[:N_SYMBOLS]
 
-for cls, name, label in [
-    (TeamCoinCondMomFactor, "team_coin_cond_mom", "TeamCoin条件动量"),
-    (CPVPVCorrFactor, "cpv_pv_corr", "CPV价量相关"),
-]:
-    try:
-        f = cls()
-        panel = f.compute_batch(sym_sub, end_date=END, start_date=START)
-        if not panel.empty:
-            panels[name] = (label, panel)
-            print(f"  online {label}: {panel.shape}")
-        else:
-            print(f"  EMPTY online: {label}")
-    except Exception as e:
-        print(f"  ERR {label}: {e}")
+# TeamCoin — 手动构造
+print("  computing TeamCoin...", end=" ", flush=True)
+try:
+    # 用 close 和 open 面板按 TeamCoin 公式: factor = ret_20d_intra × flag_vol
+    # ret_20d_intra = SMA(intraday_ret, 20)
+    # flag_vol = +1 if vol_20d > cs_median else -1
+    from analysis_v2.core.factor_cache import FactorCache
+    _cache = FactorCache()
+    _ohlcv = _cache.load_market_panel(START, END, symbols=sym_sub)
+    _c = _ohlcv.get("close", pd.DataFrame())
+    _o = _ohlcv.get("open", pd.DataFrame())
+    if not _c.empty and not _o.empty:
+        intr = _c / _o - 1.0
+        ret_20d = intr.rolling(20, min_periods=10).mean()
+        vol_20d = intr.rolling(20, min_periods=10).std()
+        vol_median = vol_20d.median(axis=1)
+        flag = vol_20d.sub(vol_median, axis=0).applymap(lambda x: 1.0 if x > 0 else -1.0)
+        raw = ret_20d * flag
+        # 横截面 rank
+        team_panel = raw.rank(axis=1, pct=True)
+        team_panel = team_panel.dropna(how="all")
+        if not team_panel.empty:
+            panels["team_coin_cond_mom"] = ("TeamCoin条件动量", team_panel)
+            print(f"OK ({team_panel.shape})")
+    else:
+        print("EMPTY (no close/open)")
+except Exception as e:
+    print(f"ERR {e}")
 
-# CGO 真实版面板 — 使用时间序列版 CGO (跳过 jk2bt 的别名冲突)
+# CGO 真实版面板 — 用 cached OHLCV 直接算 (避免 get_or_create_ctx)
+print("  computing CGO...", end=" ", flush=True)
 try:
     from analysis_v2.factors.capital_gain_overhang import CGOComputeBatchFactor
-    f_cgo = CGOComputeBatchFactor()
-    panel = f_cgo.compute_batch(sym_sub[:50], end_date=END, start_date=START)
+    # 用批量的 panel 方法: 逐股票从 cached OHLCV 取数据算 CGO
+    f = CGOComputeBatchFactor()
+    panel = f.compute_batch(sym_sub[:50], end_date=END, start_date=START)
     if not panel.empty:
         panels["cgo_capital_gain_overhang"] = ("CGO处置效应(真实)", panel)
-        print(f"  online CGO: {panel.shape}")
+        print(f"OK ({panel.shape})")
     else:
-        print("  EMPTY online: CGO")
+        print("EMPTY")
 except Exception as e:
     import traceback; traceback.print_exc()
-    print(f"  ERR CGO: {e}")
+    print(f"ERR: {e}")
 
 # 4. IC 评估
 print(f"\n===== IC 评估 (20d 预测期) =====")

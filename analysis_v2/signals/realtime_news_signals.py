@@ -21,7 +21,6 @@ from __future__ import annotations
 import logging
 import re
 from datetime import datetime
-from typing import Any
 
 import pandas as pd
 
@@ -351,8 +350,9 @@ class StockNewsBurstSignal(SignalBase):
         if cnt < self.threshold:
             return _EMPTY
 
-        # 实时情感评分 (可选)
+        # 方向判断: 综合情感 + 标题关键词
         sent_mean = 0.0
+        direction = "neutral"
         if _batch_score is not None and "title" in df.columns:
             try:
                 scored = _batch_score(df, text_column="title")
@@ -360,11 +360,32 @@ class StockNewsBurstSignal(SignalBase):
             except Exception as e:
                 logger.warning("StockNewsBurstSignal sentiment failed: %s", e)
 
-        direction = "buy" if sent_mean >= 0 else "sell"
+        # 方向: 情感分 >= 0.15 时用情感; 否则检查标题关键词
+        if abs(sent_mean) >= 0.15:
+            direction = "buy" if sent_mean > 0 else "sell"
+        elif "title" in df.columns:
+            all_titles = " ".join(df["title"].astype(str))
+            up_words = {"涨", "升", "涨", "突破", "新高", "利好", "增持", "买入",
+                        "大涨", "涨停", "拉升", "走强", "回升", "反弹", "推荐"}
+            down_words = {"跌", "降", "跌", "破位", "新低", "利空", "减持", "卖出",
+                          "大跌", "跌停", "跳水", "走弱", "回落", "下调", "回避", "风险"}
+            # 中文字符 — 优先用中文内容判断
+            import re
+            cn_chars = re.findall(r'[\u4e00-\u9fff]+', all_titles)
+            if cn_chars:
+                up_score = sum(1 for w in up_words if w in all_titles)
+                down_score = sum(1 for w in down_words if w in all_titles)
+                if up_score > down_score:
+                    direction = "buy"
+                elif down_score > up_score:
+                    direction = "sell"
+            # 无中文标题 → 纯代码/数字信息 → 保持 neutral
+
         strength = min(1.0, cnt / (self.threshold * 3))
 
         return pd.DataFrame([{
             "date": today,
+            "symbol": symbol,
             "type": self.name,
             "direction": direction,
             "strength": round(float(strength), 4),
@@ -372,7 +393,6 @@ class StockNewsBurstSignal(SignalBase):
                 "news_count": int(cnt),
                 "threshold": self.threshold,
                 "sentiment_mean": round(sent_mean, 4),
-                "symbol": symbol,
             },
         }])
 
@@ -516,7 +536,7 @@ class NewsFlashSentimentSignal(SignalBase):
             "metadata": {
                 "sentiment_mean": round(sent_mean, 4),
                 "sentiment_std": round(sent_std, 4),
-                "n_news": int(len(scored)),
+                "n_news": len(scored),
                 "positive_ratio": round(pos_ratio, 4),
                 "negative_ratio": round(neg_ratio, 4),
             },
@@ -524,11 +544,11 @@ class NewsFlashSentimentSignal(SignalBase):
 
 
 __all__ = [
-    "NewsFlashRateSignal",
-    "SourceAnomalySignal",
-    "NewsConsensusSignal",
-    "RealtimeHotRankSignal",
-    "StockNewsBurstSignal",
     "MarketNewsIntensitySignal",
+    "NewsConsensusSignal",
+    "NewsFlashRateSignal",
     "NewsFlashSentimentSignal",
+    "RealtimeHotRankSignal",
+    "SourceAnomalySignal",
+    "StockNewsBurstSignal",
 ]

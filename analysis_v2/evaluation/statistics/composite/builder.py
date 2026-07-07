@@ -30,9 +30,10 @@ logger = logging.getLogger(__name__)
 
 _OUT_DIR = os.path.join(
     os.path.dirname(__file__),
-    "..",
-    "..",
-    "..",
+    "..",  # statistics
+    "..",  # evaluation
+    "..",  # analysis_v2
+    "..",  # project root
     "data_cache",
     "temp",
     "evaluation",

@@ -882,6 +882,52 @@ _register(
 )
 
 
+# ============================================================================
+# P12 -- GrowthDefenseOpt (Growth + Quality Defense 优化版)
+# ============================================================================
+
+_P12_DESC = (
+    "GrowthDefenseOpt: 增长+质量防御复合因子优化版。\n\n"
+    "因子构成:\n"
+    "  - yoy_eps_q (60%) — EPS同比增长率（季频）\n"
+    "  - dim_quality (40%) — 质量复合（正收益频率+低波动率+价格平稳性）\n\n"
+    "构建方式：\n"
+    "  两个因子各自截面 rank-pct 标准化后，按权重线性合成。\n\n"
+    "回测表现 (2024-2026, 5日调仓Top-20, 千三成本, 全过滤):\n"
+    "  - 年化收益: +26.2%\n"
+    "  - Sharpe: 0.97\n"
+    "  - MDD: -22.3%\n\n"
+    "缺陷:\n"
+    "  - 2025年信号退化明显\n"
+    "  - yoy_eps_q 数据从 2024-01-08 起才有\n"
+    "  - 纯 dim_quality 单因子负预期\n"
+)
+
+_P12_WEIGHTS = {
+    "yoy_eps_q": 0.60,
+    "dim_quality": 0.40,
+}
+
+_P12_FACTORS = list(_P12_WEIGHTS.keys())
+
+_P12_EXPRESSIONS = {
+    "yoy_eps_q": "EPS同比增长率 (季频财务因子, FactorRegistry注册)",
+    "dim_quality": "质量复合: 正收益频率+低波动率+价格平稳性",
+}
+
+_register(
+    StrategyMeta(
+        name="P12_GrowthDefenseOpt",
+        display="GrowthDefenseOpt (增长+质量防御优化版)",
+        group="production",
+        weights=_P12_WEIGHTS,
+        description=_P12_DESC,
+        factors_needed=_P12_FACTORS,
+        holding_periods=["5d", "10d", "20d"],
+    )
+)
+
+
 def get_production_strategies() -> dict[str, StrategyMeta]:
     """Get all production strategies (alias of PRODUCTION_STRATEGIES)."""
     return dict(PRODUCTION_STRATEGIES)
@@ -909,6 +955,7 @@ def get_production_factor_expressions() -> dict[str, str]:
         _P7_EXPRESSIONS,
         _P10_EXPRESSIONS,
         _P11_EXPRESSIONS,
+        _P12_EXPRESSIONS,
     ]:
         all_exprs.update(block)
     return dict(sorted(all_exprs.items()))

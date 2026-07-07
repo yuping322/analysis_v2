@@ -115,7 +115,7 @@ class TushareSealQualitySignal(SignalBase):
         # 2. 加载 stock_daily 获取次日溢价
         sd = con.sql(f"""
             SELECT symbol, date::DATE as d, change_pct
-            FROM read_parquet('{DAILY_DIR}/*/data.parquet',
+            FROM read_parquet('/Users/fengzhi/Downloads/git2/analysis_v2/data_cache/market_data/daily/stock_daily/*/data_*.parquet',
                               union_by_name=true, hive_partitioning=true)
             WHERE change_pct IS NOT NULL AND change_pct > -50 AND change_pct < 50
             ORDER BY symbol, d
@@ -244,7 +244,7 @@ class TusharePremiumTimingSignal(SignalBase):
         # stock_daily
         sd = con.sql(f"""
             SELECT symbol, date::DATE as d, change_pct
-            FROM read_parquet('{DAILY_DIR}/*/data.parquet',
+            FROM read_parquet('/Users/fengzhi/Downloads/git2/analysis_v2/data_cache/market_data/daily/stock_daily/*/data_*.parquet',
                               union_by_name=true, hive_partitioning=true)
             WHERE change_pct IS NOT NULL AND change_pct > -50 AND change_pct < 50
             ORDER BY symbol, d

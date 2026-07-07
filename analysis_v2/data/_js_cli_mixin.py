@@ -130,18 +130,6 @@ class JsCliAdapterMixin:
                 timeout=10,
             )
             return "error" not in result and result.get("data") is not None
-        except Exception:
-            return False
-
-    def _probe(self) -> bool:
-        """L2 探头：实际调一次 CLI 验证连通性"""
-        try:
-            result = self._run_cli(
-                "get_trading_calendar",
-                {"count": 1},
-                timeout=10,
-            )
-            return "error" not in result and result.get("data") is not None
         except Exception:  # noqa: BLE001
             return False
 

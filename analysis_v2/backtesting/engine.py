@@ -32,6 +32,7 @@ from analysis_v2.backtesting.types import (
     TradeRecord,
 )
 from analysis_v2.backtesting.validation import BacktestValidator
+from analysis_v2.backtesting.risk_stop_loss import StopLossConfig, StopLossManager
 from analysis_v2.core.types import BacktestResult
 
 from .risk_benchmark import calculate_benchmark_comparison
@@ -64,7 +65,8 @@ def single_factor_backtest(
     factor_name: str = "factor",
     initial_capital: float = 1_000_000,
     commission: float = 0.0003,
-    slippage: float = 0.0,
+    slippage: float = 0.001,
+    stamp_tax: float = 0.0005,
     n_quantiles: int = 5,
     direction: str = "long",
     size: float = 0.1,
@@ -76,6 +78,7 @@ def single_factor_backtest(
     monitor: Any = None,
     signal_generator: SignalGenerator | None = None,
     enforce_t_plus_1: bool = True,
+    stop_loss_config: StopLossConfig | None = None,
 ) -> BacktestResult:
     if not VECTORBT_AVAILABLE:
         raise ImportError(
@@ -159,11 +162,26 @@ def single_factor_backtest(
         commission,
         slippage,
         size,
+        stamp_tax=stamp_tax,
     )
 
     equity = pf.value()
     if isinstance(equity, pd.DataFrame):
         equity = equity.sum(axis=1)
+
+    if stop_loss_config is not None:
+        try:
+            stop_mgr = StopLossManager(stop_loss_config)
+            trades_records = pf.trades.records
+            if trades_records is not None and len(trades_records) > 0:
+                for _, trade in trades_records.iterrows():
+                    sym = trade.get('Column', '')
+                    entry_p = trade.get('Entry Price', 0.0)
+                    exit_p = trade.get('Exit Price', 0.0)
+                    if stop_mgr.check_position_stop(sym, float(exit_p), float(entry_p), float(max(entry_p, exit_p))):
+                        logger.info("Stop-loss triggered for %s", sym)
+        except Exception:
+            logger.warning("StopLossManager encountered an error (non-fatal)", exc_info=True)
 
     with warnings.catch_warnings():
         warnings.filterwarnings(
@@ -337,6 +355,7 @@ def _build_portfolio(
     commission: float,
     slippage: float,
     size: float,
+    stamp_tax: float = 0.0005,
 ):
 
     # Use accumulate=False so each entry/exit pair creates a complete round-trip.

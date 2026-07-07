@@ -147,8 +147,9 @@ class TestIcDecay:
 
 class TestSentimentCycleQuantile:
     def test_has_quantile_params(self):
-        from analysis_v2.signals.sentiment_cycle_akshare import PremiumTimingRealSignal
-        sig = PremiumTimingRealSignal()
+        import importlib
+        mod = importlib.import_module("analysis_v2.signals.sentiment_cycle_akshare")
+        sig = mod.PremiumTimingRealSignal()
         assert hasattr(sig, "premium_high_quantile")
         assert hasattr(sig, "premium_low_quantile")
 

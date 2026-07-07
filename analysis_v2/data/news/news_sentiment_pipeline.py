@@ -36,15 +36,25 @@ class NewsSentimentPipeline:
 
     1. 从 NewsNow 拉取金融新闻
     2. 实体链接（新闻→股票）
-    3. 情感评分
+    3. 情感评分（支持 hybrid: LLM 为主，词典 fallback）
     4. 日频聚合
     5. 滚动标准化
+
+    mode 参数:
+      - "rule":  纯词典法（当前默认行为）
+      - "llm":   纯 LLM 打分
+      - "hybrid": LLM 为主，词典 fallback
     """
 
-    def __init__(self, base_url: str = "https://newsnow.busiyi.world"):
+    def __init__(
+        self,
+        base_url: str = "https://newsnow.busiyi.world",
+        mode: str = "rule",
+    ):
         if NewsNowDataSource is None:
             raise ImportError("NewsNowDataSource not available")
         self.news_ds = NewsNowDataSource(base_url)
+        self.mode = mode
         self.finance_sources = [
             "wallstreetcn-quick",
             "wallstreetcn-news",
@@ -98,10 +108,25 @@ class NewsSentimentPipeline:
         return linked
 
     def score(self, df: pd.DataFrame) -> pd.DataFrame:
-        """情感评分，添加 sentiment_score 和 sentiment_magnitude 列。"""
-        if _batch_score is None:
-            raise ImportError("sentiment_scorer module not available")
-        return _batch_score(df, text_column="title")
+        """情感评分，添加 sentiment_score 和 sentiment_magnitude 列。
+
+        根据 mode 选择评分方式：
+          - "rule":   词典法（原行为）
+          - "llm":    纯 LLM 打分
+          - "hybrid": LLM 为主，失败时降级到词典法
+        """
+        if self.mode == "rule":
+            if _batch_score is None:
+                raise ImportError("sentiment_scorer module not available")
+            return _batch_score(df, text_column="title")
+
+        from .scorers import NewsLLMScorer
+
+        scorer = NewsLLMScorer(fallback_to_rule=(self.mode == "hybrid"))
+        result = scorer.score_dataframe(df, text_column="title")
+        result = result.rename(columns={"llm_emotional_score": "sentiment_score"})
+        result["sentiment_magnitude"] = result["sentiment_score"].abs()
+        return result
 
     @staticmethod
     def _normalize_date(ts):
@@ -239,12 +264,14 @@ class NewsSentimentPipeline:
 def get_daily_news_sentiment(
     date: str | None = None,
     base_url: str = "https://newsnow.busiyi.world",
+    mode: str = "rule",
 ) -> pd.DataFrame:
     """获取指定日期的每日新闻情感数据。
 
     Args:
         date: 日期字符串 "YYYY-MM-DD"。为 None 时使用今天。
         base_url: NewsNow 服务地址。
+        mode: 评分模式 — "rule"(词典), "llm"(纯LLM), "hybrid"(LLM+词典fallback)
 
     Returns:
         DataFrame 列:
@@ -254,7 +281,7 @@ def get_daily_news_sentiment(
     if date is None:
         date = pd.Timestamp("today").strftime("%Y-%m-%d")
     try:
-        pipeline = NewsSentimentPipeline(base_url=base_url)
+        pipeline = NewsSentimentPipeline(base_url=base_url, mode=mode)
         return pipeline.run_for_date(date, limit_per_source=30)
     except Exception as e:
         logger.error("get_daily_news_sentiment failed: %s", e)

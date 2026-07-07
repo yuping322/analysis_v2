@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 
 import pandas as pd
 
+from analysis_v2.core import FactorCache
 from analysis_v2.evaluation._constants import (  # noqa: F401
     CSV_NON_FACTOR_COLUMNS,
     META_COLUMNS,
@@ -38,6 +39,13 @@ class DataLoader:
         self.market_dir = Path(market_dir)
         self._schema_cache: dict[str, set[str]] = {}
         self._raw_columns: dict[str, pd.DataFrame] = {}
+        self._fc: FactorCache | None = None
+
+    @property
+    def _factor_cache(self) -> FactorCache:
+        if self._fc is None:
+            self._fc = FactorCache()
+        return self._fc
 
     # ── 收盘价面板 ─────────────────────────────────────────────
 
@@ -46,18 +54,26 @@ class DataLoader:
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
+        """加载收盘价面板 (date × symbol)。
+
+        优先使用 FactorCache，无缓存时 fallback 到手动读 parquet。
         """
-        加载收盘价面板 (date × symbol)。
+        try:
+            ohlcv = self._factor_cache.load_market_panel(
+                start_date or "2000-01-01",
+                end_date or "2030-12-31",
+            )
+            close = ohlcv.get("close")
+            if close is not None and not close.empty:
+                close.index = pd.to_datetime(close.index)
+                close.index.name = "date"
+                close.columns = close.columns.astype(str)
+                close = close.sort_index().sort_index(axis=1)
+                logger.info("Close panel loaded via FactorCache: %s", close.shape)
+                return close
+        except Exception as e:
+            logger.debug("FactorCache failed, falling back: %s", e)
 
-        从 market_data/daily/stock_daily/date=YYYY-MM-DD/data.parquet 读取。
-
-        Args:
-            start_date: 起始日期 (含)，格式 YYYY-MM-DD
-            end_date: 截止日期 (含)，格式 YYYY-MM-DD
-
-        Returns:
-            pd.DataFrame: index=date, columns=symbols, values=close
-        """
         pattern = str(self.market_dir / "date=*" / "data*.parquet")
         date_dirs = sorted(glob.glob(pattern))
 
@@ -105,21 +121,9 @@ class DataLoader:
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """
-        Load multi-column panel for expression evaluation.
+        加载多列面板，供表达式求值使用。
 
-        Loads all standard market columns (close, open, high, low, volume, etc.)
-        and pivots them into a date x symbol x field panel. Expressions can reference
-        any column by name.
-
-        Args:
-            columns: List of columns to load (default: all standard columns).
-                Supported: close, open, high, low, volume, amount, turnover_rate.
-            start_date: Start date (YYYY-MM-DD, inclusive)
-            end_date: End date (YYYY-MM-DD, inclusive)
-
-        Returns:
-            pd.DataFrame: index=date, columns=symbol, values=close (main panel for eval)
-            Side-effect: sets self._raw_columns dict for eval_on_panel access
+        优先使用 FactorCache，无缓存时 fallback 到手动读 parquet。
         """
         default_cols = [
             "close",
@@ -131,6 +135,22 @@ class DataLoader:
             "turnover_rate",
         ]
         columns = columns or default_cols
+
+        try:
+            ohlcv = self._factor_cache.load_market_panel(
+                start_date or "2000-01-01",
+                end_date or "2030-12-31",
+            )
+            if ohlcv and "close" in ohlcv:
+                close = ohlcv["close"].sort_index().sort_index(axis=1)
+                close.index = pd.to_datetime(close.index)
+                close.index.name = "date"
+                close.columns = close.columns.astype(str)
+                self._raw_columns = ohlcv
+                logger.info("Extended panel loaded via FactorCache: %s", close.shape)
+                return close
+        except Exception as e:
+            logger.debug("FactorCache failed, falling back: %s", e)
 
         pattern = str(self.market_dir / "date=*" / "data*.parquet")
         date_dirs = sorted(glob.glob(pattern))
@@ -516,9 +536,26 @@ class DataLoader:
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> dict[str, pd.DataFrame]:
-        """从 parquet 文件加载因子面板（带类别探针优化）"""
+        """从 parquet 文件加载因子面板。
+
+        优先使用 FactorCache，无缓存时 fallback 到手动遍历文件夹。
+        """
         if not factor_names:
             return {}
+
+        try:
+            panels = self._factor_cache.get_many(
+                factor_names,
+                start_date or "2000-01-01",
+                end_date or "2030-12-31",
+            )
+            if panels:
+                found = {n: p for n, p in panels.items() if p is not None and not p.empty}
+                if found and all(n in found for n in factor_names):
+                    logger.info("Factor panels loaded via FactorCache: %d factors", len(found))
+                    return found
+        except Exception as e:
+            logger.debug("FactorCache.get_many failed, falling back: %s", e)
 
         import pyarrow.parquet as pq
 

@@ -332,7 +332,9 @@ class FactorEval:
 
     @staticmethod
     def _apply_fdr(df: pd.DataFrame) -> pd.DataFrame:
-        """Benjamini-Hochberg FDR 校正。"""
+        """Benjamini-Hochberg FDR 校正（委托 FDRController）。"""
+        from analysis_v2.evaluation.statistics.fdr import FDRController
+
         df = df.copy()
         df["nom_sig"] = df["p"] < 0.05
         valid = df["p"].notna()
@@ -342,25 +344,11 @@ class FactorEval:
             return df
 
         p_vals = df.loc[valid, "p"].values
-        sorted_idx = np.argsort(p_vals)
-        ranks = np.arange(1, n_valid + 1)
-        thresholds = ranks / n_valid * 0.05
-        significant = p_vals[sorted_idx] <= thresholds
-
-        # Find last significant
-        last_sig = -1
-        for i in range(n_valid):
-            if significant[i]:
-                last_sig = i
-            else:
-                break
-
-        fdr_sig = np.full(n_valid, False)
-        if last_sig >= 0:
-            fdr_sig[: last_sig + 1] = True
+        controller = FDRController({"alpha": 0.05})
+        result = controller.correct_multiple_testing(p_vals.tolist(), method="benjamini_hochberg")
 
         fdr_result = np.full(len(df), False)
-        fdr_result[valid] = fdr_sig[np.argsort(sorted_idx)]
+        fdr_result[valid] = result.rejected
         df["fdr_sig"] = fdr_result
         return df
 

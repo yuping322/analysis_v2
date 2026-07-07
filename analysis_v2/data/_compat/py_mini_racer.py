@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 import warnings
 
-from analysis_v2.data._error import API_EXCEPTIONS
+from analysis_v2.data._error import API_EXCEPTIONS, _MUST_RERAISE
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +55,8 @@ class _SafeMiniRacer:
             try:
                 _orig_MiniRacer.__del__(self._impl)
             except API_EXCEPTIONS:
+                if isinstance(e, _MUST_RERAISE):
+                    raise
                 pass
 
 

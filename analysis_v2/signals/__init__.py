@@ -193,6 +193,13 @@ from .sentiment import (
     get_all_sentiment_indicators,
 )
 
+# 打板/短线信号 (来自 testlixingren)
+from .second_board import SecondBoardSignal
+from .first_board_low_open import FirstBoardLowOpenSignal
+from .fake_weak_high_open import FakeWeakHighOpenSignal
+from .sector_top_bottom import SectorTopBottomSignal
+from .dragon_tiger_timing import DragonTigerTimingSignal
+
 # 情绪周期信号（基于真实涨停池数据）
 from .sentiment_cycle_akshare import (
     SealQualityRealSignal,
@@ -463,6 +470,13 @@ __all__ = [
     "TusharePremiumTimingSignal",
 
     "ThemeResonanceSignal",
+
+    # 打板/短线信号 (来自 testlixingren)
+    "SecondBoardSignal",
+    "FirstBoardLowOpenSignal",
+    "FakeWeakHighOpenSignal",
+    "SectorTopBottomSignal",
+    "DragonTigerTimingSignal",
 
     # 实时新闻信号（绝对阈值，不依赖历史基线）
     "NewsFlashRateSignal",

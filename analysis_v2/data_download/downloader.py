@@ -11,8 +11,9 @@ from analysis_v2.core.config import (
     COMMODITY_FUTURES_AKS_CODES,
     INDICES,
 )
+from analysis_v2.data_download.compute_derived_columns import run as compute_derived_columns
 from analysis_v2.data_download.compute_index_valuation import (
-    run as compute_index_valuation,
+    compute_valuation as compute_index_valuation,
 )
 from analysis_v2.data_download.fetcher import DataFetcher
 from analysis_v2.data_download.plans import PLANS, get_plan
@@ -232,6 +233,12 @@ class DataDownloader:
                 compute_index_valuation(end=today)
             except Exception:
                 logger.exception("Index valuation computation failed")
+
+            logger.info("Post-processing: computing derived columns...")
+            try:
+                compute_derived_columns()
+            except Exception:
+                logger.exception("Derived columns computation failed")
 
         return {
             "plan": plan.name,

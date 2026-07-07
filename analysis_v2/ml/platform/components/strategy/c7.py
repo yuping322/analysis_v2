@@ -63,6 +63,8 @@ logger = logging.getLogger(__name__)
 #  Alpha Family Definitions
 # ═════════════════════════════════════════════════════════════════════════
 
+# ── C7 v3 (original) ──────────────────────────────────────────────────
+
 ALPHA_FAMILIES = {
     "low_vol": {
         "factor": "corr_c10_amt20",
@@ -93,6 +95,43 @@ ALPHA_FAMILIES = {
 
 ALPHA_FAMILY_NAMES = list(ALPHA_FAMILIES.keys())
 ALPHA_FACTORS = [v["factor"] for v in ALPHA_FAMILIES.values()]
+
+# ── C7 v4 (redeemed): de-correlated + defensive factors ───────────────
+# Fixes based on long-run validation (2018-2026):
+#   Problem: 4/5 factors had ρ > 0.90 (corr_c10 / val_pb / mom10 / llr_low)
+#   Fix: replace redundant cluster with orthogonal signals
+#   Add: gs_rolling_volatility (pure low-vol), dividend_yield_ratio (defensive)
+
+ALPHA_FAMILIES_V4 = {
+    "momentum": {
+        "factor": "xa_qvix500_mom10_amt_corr",
+        "description": "Cross-asset risk-adjusted momentum",
+        "direction": 1,
+    },
+    "quality": {
+        "factor": "dim_quality",
+        "description": "Quality composite (IC +2.78%, orthogonal to others)",
+        "direction": 1,
+    },
+    "low_vol": {
+        "factor": "gs_rolling_volatility",
+        "description": "Pure low volatility (5,167 stocks, full coverage)",
+        "direction": -1,
+    },
+    "defensive_value": {
+        "factor": "dividend_yield_ratio",
+        "description": "Dividend yield defensive value (3,821 stocks)",
+        "direction": 1,
+    },
+    "reversal": {
+        "factor": "c7_reversal",
+        "description": "Short-term reversal from close prices: -1 x 5d past return",
+        "direction": -1,
+    },
+}
+
+ALPHA_FAMILY_NAMES_V4 = list(ALPHA_FAMILIES_V4.keys())
+ALPHA_FACTORS_V4 = [v["factor"] for v in ALPHA_FAMILIES_V4.values()]
 
 # ═════════════════════════════════════════════════════════════════════════
 #  Per-Regime Weight Priors
@@ -129,6 +168,52 @@ REGIME_WEIGHT_PRIORS = {
         "momentum": 0.05,
     },
 }
+
+# ═════════════════════════════════════════════════════════════════════════
+#  C7 v4 — 5-State + 5-Factor Weight Priors
+# ═════════════════════════════════════════════════════════════════════════
+
+# 5 states (HIGH_VOL split by direction):
+#   QUIET_UP / QUIET_NORMAL / HIGH_VOL_BULL / HIGH_VOL_BEAR / BEAR
+
+REGIME_WEIGHT_PRIORS_V4 = {
+    "QUIET_UP": {
+        "momentum": 0.35,
+        "quality": 0.20,
+        "low_vol": 0.10,
+        "defensive_value": 0.15,
+        "reversal": 0.20,
+    },
+    "QUIET_NORMAL": {
+        "momentum": 0.20,
+        "quality": 0.20,
+        "low_vol": 0.20,
+        "defensive_value": 0.20,
+        "reversal": 0.20,
+    },
+    "HIGH_VOL_BULL": {
+        "momentum": 0.25,
+        "quality": 0.25,
+        "low_vol": 0.20,
+        "defensive_value": 0.15,
+        "reversal": 0.15,
+    },
+    "HIGH_VOL_BEAR": {
+        "momentum": 0.10,
+        "quality": 0.25,
+        "low_vol": 0.30,
+        "defensive_value": 0.20,
+        "reversal": 0.15,
+    },
+    "BEAR": {
+        "momentum": 0.05,
+        "quality": 0.25,
+        "low_vol": 0.35,
+        "defensive_value": 0.25,
+        "reversal": 0.10,
+    },
+}
+
 
 # ═════════════════════════════════════════════════════════════════════════
 #  Regime Detection Engine
@@ -213,11 +298,99 @@ def detect_regime(
     return regime, detail
 
 
+def detect_regime_v2(
+    index_close: pd.Series,
+    min_history: int = 60,
+) -> tuple[str, dict[str, Any]]:
+    """Fixed regime detection — addresses 3 critical flaws in v1:
+
+    Flaw 1: BEAR recall ~3% (ER threshold 0.5 too high for slow declines).
+      Fix: Add MA60 slope < -0.5%/20d → BEAR; lower ER threshold to 0.3.
+
+    Flaw 2: HIGH_VOL doesn't distinguish direction (triggers defense in bull runs).
+      Fix: Split into HIGH_VOL_BULL (trending up) vs HIGH_VOL_BEAR (trending down).
+
+    Flaw 3: 20d ER is noisy for trend detection.
+      Fix: Use MA60 slope as primary trend, ER as secondary confirmation.
+
+    Args:
+        index_close: CSI800/CSI300 daily close prices.
+        min_history: Minimum data points needed.
+
+    Returns:
+        (regime_label, regime_detail_dict)
+    """
+    if len(index_close) < min_history:
+        return "QUIET_NORMAL", {"state": "QUIET_NORMAL", "reason": "insufficient_data"}
+
+    # ── Volatility axis ──────────────────────────────────────
+    log_ret = np.log(index_close / index_close.shift(1))
+    rolling_vol = log_ret.rolling(60).std()
+    vol_ref = rolling_vol.dropna()
+    if len(vol_ref) < 2:
+        return "QUIET_NORMAL", {"state": "QUIET_NORMAL", "reason": "too_few_vol"}
+    current_vol = vol_ref.iloc[-1]
+    vol_pct = (vol_ref < current_vol).mean() * 100
+    is_high_vol = vol_pct > 80.0
+
+    # ── Trend axis (MA60 slope as primary) ───────────────────
+    ma60 = index_close.rolling(60).mean()
+    ma60_slope_20d = (ma60.iloc[-1] / ma60.iloc[-min(21, len(ma60))] - 1) * 100
+    ma60_slope_60d = (ma60.iloc[-1] / ma60.iloc[-min(61, len(ma60))] - 1) * 100
+
+    # ER as secondary confirmation (lowered threshold to 0.3)
+    er = compute_efficiency_ratio(index_close, 20)
+    current_er = float(er.iloc[-1]) if not er.empty else 0.0
+    recent_ret_20d = float(index_close.iloc[-1] / index_close.iloc[-min(21, len(index_close))] - 1)
+
+    # ── Composite logic ──────────────────────────────────
+    # BEAR conditions (OR logic for higher recall):
+    is_ma60_decline = ma60_slope_20d < -0.5      # MA60 falling > 0.5%/20d
+    is_ma60_trend_decline = ma60_slope_60d < -3.0  # MA60 falling > 3%/60d
+    is_er_bear = current_er > 0.3 and recent_ret_20d < 0  # ER trending + negative
+    is_sustained_bear = is_ma60_decline and recent_ret_20d < 0
+
+    # BULL conditions:
+    is_ma60_rise = ma60_slope_20d > 0.5
+    is_er_bull = current_er > 0.3 and recent_ret_20d > 0
+
+    is_bear = is_sustained_bear or is_er_bear or is_ma60_trend_decline
+    is_bull = (is_er_bull or is_ma60_rise) and not is_bear
+
+    # Final state — HIGH_VOL splits by direction
+    if is_high_vol:
+        if is_bull:
+            regime = "HIGH_VOL_BULL"
+        elif is_bear:
+            regime = "HIGH_VOL_BEAR"
+        else:
+            regime = "HIGH_VOL_BULL"  # default to bull when direction unclear
+    elif is_bear:
+        regime = "BEAR"
+    elif is_bull:
+        regime = "QUIET_UP"
+    else:
+        regime = "QUIET_NORMAL"
+
+    detail = {
+        "state": regime,
+        "vol_pct": float(vol_pct),
+        "current_er": float(current_er),
+        "recent_ret_20d": float(recent_ret),
+        "ma60_slope_20d": float(ma60_slope_20d),
+        "ma60_slope_60d": float(ma60_slope_60d),
+        "description": _regime_description(regime),
+    }
+    return regime, detail
+
+
 def _regime_description(regime: str) -> str:
     descriptions = {
         "QUIET_UP": "Low vol + uptrend → overweight momentum/value",
         "QUIET_NORMAL": "Quiet/choppy → equal-weight diversification",
         "HIGH_VOL": "High volatility → defense first, reduce momentum",
+        "HIGH_VOL_BULL": "High vol + uptrend → mild defense, keep momentum",
+        "HIGH_VOL_BEAR": "High vol + downtrend → strong defense, cut momentum",
         "BEAR": "Downtrend → pure defense, max quality + low-vol",
     }
     return descriptions.get(regime, "Unknown")
@@ -527,6 +700,26 @@ def compute_regime_series(
     return pd.Series(regimes, name="regime")
 
 
+def compute_regime_series_v2(
+    index_close: pd.Series,
+    dates: pd.Index,
+    min_history: int = 60,
+) -> pd.Series:
+    """Compute per-date regime labels using detect_regime_v2 (fixed version).
+    
+    No lookahead bias: uses only data before each date.
+    """
+    regimes: dict[pd.Timestamp, str] = {}
+    for dt in sorted(dates):
+        hist = index_close[index_close.index < dt].dropna()
+        if len(hist) >= min_history:
+            r, _ = detect_regime_v2(hist)
+            regimes[dt] = r
+        else:
+            regimes[dt] = "QUIET_NORMAL"
+    return pd.Series(regimes, name="regime")
+
+
 def build_adaptive_composite(
     regime_series: pd.Series,
     factor_panels: dict[str, pd.DataFrame],
@@ -600,6 +793,63 @@ def build_adaptive_composite_from_panels(
         close_panel=close_panel,
         weights_templates=weights_templates,
     )
+
+
+def build_adaptive_composite_v4(
+    regime_series: pd.Series,
+    factor_panels: dict[str, pd.DataFrame],
+    close_panel: pd.DataFrame,
+    weights_templates: dict[str, dict[str, float]] | None = None,
+) -> pd.DataFrame:
+    """C7 v4 adaptive composite: uses V4 factor families + handles 5-state regime.
+
+    Uses ALPHA_FAMILIES_V4 for family→factor name mapping.
+    Handles HIGH_VOL_BULL / HIGH_VOL_BEAR as valid states (maps to
+    HIGH_VOL weight template if not found).
+
+    See build_adaptive_composite() for core logic.
+    """
+    if weights_templates is None:
+        weights_templates = REGIME_WEIGHT_PRIORS_V4
+
+    panels = dict(factor_panels)
+    rev_name = ALPHA_FAMILIES_V4["reversal"]["factor"]
+    reversal = compute_reversal_from_close(close_panel)
+    panels[rev_name] = reversal
+
+    ranked: dict[str, pd.DataFrame] = {}
+    for fname, fp in panels.items():
+        ranked[fname] = safe_rank(fp)
+
+    # Group dates by regime (collapse HIGH_VOL_* → HIGH_VOL for lookup)
+    dates_by_regime: dict[str, list[pd.Timestamp]] = {}
+    for dt, regime in regime_series.items():
+        lookup_key = "HIGH_VOL" if regime.startswith("HIGH_VOL") else regime
+        dates_by_regime.setdefault(lookup_key, []).append(dt)
+
+    composite = pd.DataFrame(0.5, index=close_panel.index, columns=close_panel.columns)
+
+    for regime, regime_dates in dates_by_regime.items():
+        regime_dates_idx = composite.index.intersection(pd.DatetimeIndex(sorted(regime_dates)))
+        if len(regime_dates_idx) == 0:
+            continue
+
+        family_weights = weights_templates.get(regime, weights_templates["QUIET_NORMAL"])
+        factor_weights: dict[str, float] = {}
+        for fam, w in family_weights.items():
+            if fam in ALPHA_FAMILIES_V4:
+                factor_weights[ALPHA_FAMILIES_V4[fam]["factor"]] = w
+
+        rc = pd.DataFrame(0.5, index=regime_dates_idx, columns=composite.columns)
+        for fname, fw in factor_weights.items():
+            if fname not in ranked:
+                continue
+            rk = ranked[fname].reindex(index=regime_dates_idx, columns=composite.columns)
+            rc += (rk.fillna(0.5) - 0.5) * fw
+
+        composite.loc[regime_dates_idx] = rc.values
+
+    return composite.sort_index()
 
 
 def build_adaptive_composite_alphaforge(
@@ -761,18 +1011,25 @@ __all__ = [
     'ALPHA_FAMILIES',
     'ALPHA_FAMILY_NAMES',
     'ALPHA_FACTORS',
+    'ALPHA_FAMILIES_V4',
+    'ALPHA_FAMILY_NAMES_V4',
+    'ALPHA_FACTORS_V4',
     'C7_RegimeAdaptiveAlpha',
     'C7_CONFIGS',
     'REGIME_WEIGHT_PRIORS',
+    'REGIME_WEIGHT_PRIORS_V4',
     'build_adaptive_composite',
     'build_adaptive_composite_alphaforge',
     'build_adaptive_composite_from_panels',
+    'build_adaptive_composite_v4',
     'compute_alphaforge_weights',
     'compute_efficiency_ratio',
     'compute_index_regime_series',
     'compute_regime_series',
+    'compute_regime_series_v2',
     'compute_reversal_from_close',
     'detect_regime',
+    'detect_regime_v2',
     'detect_regime_transitions',
     'estimate_trailing_ic',
 ]

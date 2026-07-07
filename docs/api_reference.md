@@ -45,7 +45,8 @@ Source: `analysis_v2/api.py:537`
 | `walkforward` | `walkforward(factor, train_start, ...)` | `dict` | walkforward 评估 |
 | `data_quality` | `data_quality(start, end, factors, ...)` | `dict` | 数据完整性检查 |
 | `group_returns` | `group_returns(factor, returns, ...)` | `DataFrame` | 分组收益分析 |
-| `quick_eval` | (same as `eval_ic`) | — | `eval_ic` 别名 |
+
+> 注：`eval_ic` 路由到 `quick_eval` 函数；没有 `do("quick_eval")` 入口，请用 `do("eval_ic")`。
 
 ---
 

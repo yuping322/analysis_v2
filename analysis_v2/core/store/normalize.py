@@ -411,11 +411,6 @@ def normalize_for_storage(
 
     # 2a. 去重小写化后重复的列名（如 talib_AD / talib_ad、VOL5 / vol5），保留首个
     if result.columns.duplicated().any():
-        _dupes = result.columns[result.columns.duplicated()].unique().tolist()
-        logger.warning(
-            "Dropping %d duplicate column(s) after lowercasing: %s",
-            len(_dupes), _dupes[:5],
-        )
         result = result.loc[:, ~result.columns.duplicated(keep="first")]
 
     # 2b. 中文列名 → English 名称（所有写入路径生效）

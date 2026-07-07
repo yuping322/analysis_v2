@@ -221,6 +221,20 @@ ALL_PLAN = DownloadPlan(
     default_workers=4,
 )
 
+CONCEPTS_PLAN = DownloadPlan(
+    name="concepts",
+    description="概念板块列表及成分股数据",
+    stages=[
+        DownloadStage(
+            tables=["concept_list"],
+            symbols=None,
+            start_date=datetime.now().strftime("%Y-%m-%d"),
+            workers=1,
+        ),
+    ],
+    default_workers=1,
+)
+
 
 # ===== 计划注册表 =====
 
@@ -228,6 +242,7 @@ PLANS: dict[str, DownloadPlan] = {
     "daily": DAILY_PLAN,
     "bulk": BULK_PLAN,
     "all": ALL_PLAN,
+    "concepts": CONCEPTS_PLAN,
 }
 
 

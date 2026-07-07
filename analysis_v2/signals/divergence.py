@@ -36,12 +36,12 @@ def _find_local_extrema(
     local_high = (
         (series == rolling_max)
         & (series > series.shift(1))
-        & (series > series.shift(-1))
+        & (series > series.shift(2))
     )
     local_low = (
         (series == rolling_min)
         & (series < series.shift(1))
-        & (series < series.shift(-1))
+        & (series < series.shift(2))
     )
 
     local_high.iloc[:window] = False

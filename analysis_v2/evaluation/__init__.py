@@ -145,6 +145,11 @@ _LAZY: dict[str, tuple[str, str, bool]] = {
     "EventStudyAnalyzer": (".event_study", "EventStudyAnalyzer", False),
     "EventStudyConfig": (".event_study", "EventStudyConfig", False),
     "EventStudyResult": (".event_study", "EventStudyResult", False),
+    # 季度滚动因子重估
+    "QuarterlyFactorRefresh": (".quarterly_reeval", "QuarterlyFactorRefresh", False),
+    "QuarterlyResult": (".quarterly_reeval", "QuarterlyResult", False),
+    "compute_quarterly_refresh": (".quarterly_reeval", "compute_quarterly_refresh", False),
+    "report": (".quarterly_reeval", "report", False),
 }
 
 

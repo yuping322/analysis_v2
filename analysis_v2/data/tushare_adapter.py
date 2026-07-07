@@ -23,6 +23,8 @@ from .abstract_data_source import (
     ReportPeriod,
 )
 
+from ..core.date_utils import tushare_date
+
 logger = logging.getLogger(__name__)
 
 
@@ -87,9 +89,7 @@ class TushareDataSource(AbstractDataSource):
         return f"{code}.SZ"
 
     def _normalize_date(self, date: str) -> str:
-        if date is None:
-            return None
-        return date.replace("-", "")
+        return tushare_date(date)
 
     # ==================== 1. 行情数据 ====================
 

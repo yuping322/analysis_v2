@@ -83,11 +83,7 @@ _ALL_TABLES = frozenset(list_tables())
 
 
 
-def _normalize_date(d):
-    """将 datetime/str/None 统一为 str (YYYY-MM-DD) 或 None。"""
-    if d is None:
-        return None
-    return d.strftime("%Y-%m-%d") if hasattr(d, "strftime") else str(d)
+from ..core.date_utils import normalize_date_str as _normalize_date
 
 
 @dataclass

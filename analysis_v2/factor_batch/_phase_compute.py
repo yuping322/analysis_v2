@@ -241,10 +241,10 @@ def _phase2_individual(
                 )
                 max_workers = 1
             else:
-                max_workers = min(len(fast_items), max(1, (config.workers or 4)), 2)
+                max_workers = min(len(fast_items), max(1, (config.workers or 4)))
         else:
             max_workers = 1
-        _file_group_timeout = 3600
+        _file_group_timeout = 7200
 
         ex = ThreadPoolExecutor(max_workers=max_workers)
         try:

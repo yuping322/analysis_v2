@@ -18,6 +18,8 @@ from typing import TYPE_CHECKING, Literal
 
 import pandas as pd
 
+from ..core.date_utils import tushare_date
+
 from ..core.types import (
     AdjustType,
     FinancialTable,
@@ -2507,7 +2509,7 @@ class AbstractDataSource(
             return None
         if hasattr(date, "strftime"):
             return date.strftime("%Y%m%d")
-        return date.replace("-", "")
+        return tushare_date(date)
 
     def _set_datetime_index(
         self, df: pd.DataFrame, date_col: str = "date"

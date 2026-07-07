@@ -25,6 +25,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from analysis_v2.core import FactorCache
+
 logger = logging.getLogger(__name__)
 
 _OUT_DIR = os.path.join(
@@ -126,6 +128,32 @@ def run_composite_research(
         )
 
     base2 = Path(cache_dir) / "market_data" / "daily"
+
+    # Try FactorCache first
+    try:
+        ohlcv = FactorCache().load_market_panel(start, end)
+        if ohlcv and "close" in ohlcv:
+            c_panel = ohlcv["close"].sort_index().sort_index(axis=1).astype(float)
+            c_panel.index = pd.to_datetime(c_panel.index)
+            c_panel.index.name = "date"
+            logger.info("Loaded close panel via FactorCache: %s", c_panel.shape)
+            rets1 = c_panel.pct_change().shift(-1)
+            trading_mask = c_panel.notna().rolling(60, min_periods=20).mean() >= 0.5
+            eligible_symbols = list(c_panel.columns[trading_mask.any(axis=0)])
+            rets1 = rets1[[s for s in eligible_symbols if s in rets1.columns]]
+
+            zscore_panels = {}
+            for name in selected:
+                fp2 = panel_subset[name]
+                if name in invert_set:
+                    fp2 = -fp2
+                zs = xz(fp2).reindex(index=c_panel.index, columns=c_panel.columns)
+                zscore_panels[name] = zs[rets1.columns]
+            # ... fall through to weights
+    except Exception:
+        logger.debug("FactorCache.close failed, falling back to file scan")
+
+    # Fallback: manually scan stock_daily parquet
     sdirs = sorted(glob.glob(str(base2 / "stock_daily" / f"date=[{start[0]}]*")))
     sdirs = [d for d in sdirs if start <= d.split("date=")[1] <= end]
     dfs = []
