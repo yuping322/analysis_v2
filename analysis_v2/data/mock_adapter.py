@@ -2716,6 +2716,11 @@ class MockDataSource(AbstractDataSource):
     def get_limit_up_pool(self, date: str, pool_type: str = "today") -> pd.DataFrame:
         return pd.DataFrame()
 
+    def get_limit_up_pool_detailed(
+        self, date: str, pool_type: str = "today"
+    ) -> pd.DataFrame:
+        return pd.DataFrame()
+
     def get_limit_down_pool(self, date: str) -> pd.DataFrame:
         return pd.DataFrame()
 

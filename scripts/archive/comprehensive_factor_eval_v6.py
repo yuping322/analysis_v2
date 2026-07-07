@@ -1,17 +1,15 @@
 """
-全面因子评估 v6 — 120天窗口 + 数据源修复 + 评估模块集成
+DEPRECATED: 使用 `analysis-v2 eval comprehensive --factor X --mode all` 代替。
 
-v5 (937 lines) 评估了 145 因子 × 4 维度。
-v6 修复:
-  1. 120天数据窗口 (2026-01-12 -> 2026-06-30)
-  2. akshare 回填 pcf_ratio/peg_ratio (tushare 100% NaN)
-  3. 集成 evaluation 模块做综合评分
-  4. 输出详细评估报告 + 因子覆盖统计
+此文件为历史脚本，保留用于参考。请勿复制此文件的代码模式
+(pd.read_parquet 直接遍历 / scipy.stats.spearmanr 自写 IC / 
+ groupby(industry).transform 自写中性化)。
 
-输出:
-  output/temp/evaluation/four_dimensions/comprehensive_eval_v6.csv
-  output/temp/evaluation/four_dimensions/comprehensive_eval_v6.parquet
-  output/temp/evaluation/four_dimensions/evaluator_v6_top.csv
+替代方案：
+- 因子读取: FactorCache().get(name, start, end)
+- 因子评估: FactorEval.ic() / FactorEval.group_returns() / FactorEval.ic_decay()
+- 综合评估: analysis-v2 eval comprehensive
+- API 详见 docs/api_reference.md
 """
 from __future__ import annotations
 

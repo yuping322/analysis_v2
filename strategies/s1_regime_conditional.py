@@ -17,7 +17,6 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.core import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
 
 from backtest import vectorized_backtest, BacktestConfig
 from data_loader import (
@@ -86,16 +85,18 @@ def run(
     common_dates = factor_panels[usable[0]].index.intersection(regime_labels.index)
     regime_aligned = regime_labels.reindex(common_dates).ffill().fillna("sideways")
 
-    # 滞回平滑
+    # 滞回：保持现有状态，3 天内不切换
     state_run = regime_aligned.copy()
     if min_cash_days > 1:
-        def _mode(w):
-            if len(w) == 0:
-                return "sideways"
-            return pd.Series(w).mode().iloc[0]
-        s = pd.Series(regime_aligned.values, index=regime_aligned.index)
-        rolled = s.rolling(min_cash_days, min_periods=1).apply(_mode, raw=True)
-        state_run = pd.Series(rolled.values, index=regime_aligned.index)
+        _series = regime_aligned.tolist()
+        _out = [_series[0]] * min(2, len(_series))
+        for i in range(2, len(_series)):
+            cur = _series[i]
+            prev = _series[i-1] if i > 0 else cur
+            # 如果 cur 只出现 1 次在前面 <=min_cash_days 个位置切回来
+            lookback = _series[max(0, i-min_cash_days+1):i+1]
+            _out.append(max(set(lookback), key=lookback.count))
+        state_run = pd.Series(_out, index=regime_aligned.index)
 
     # 合成每日信号
     signal = pd.DataFrame(0.0, index=common_dates, columns=returns.columns)

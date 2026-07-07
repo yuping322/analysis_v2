@@ -39,8 +39,14 @@ class FormulaNode:
 
     def to_python(self) -> str:
         """将 MyLanguage AST 转换为 Python 表达式字符串。"""
+        import math
+
         if self.node_type == "number":
             v = self.value
+            # Bug 9: 非有限值（NaN/inf/-inf）转 'nan'/'inf'/'-inf' 字符串，
+            # 避免 int(NaN) 抛 ValueError
+            if isinstance(v, float) and not math.isfinite(v):
+                return repr(v)
             return str(int(v)) if v == int(v) else str(v)
         if self.node_type == "column":
             return self._COLUMN_MAP.get(self.value, self.value.lower())

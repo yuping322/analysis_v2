@@ -1,23 +1,31 @@
 """综合评价器 — 评分主流程"""
+
 from __future__ import annotations
 
-import os, time, sys, json
+import os
+import time
 from datetime import datetime
 from typing import Optional
 
-import numpy as np
 import pandas as pd
 
-from .config import STAR_THRESHOLDS, SCORE_ADJUSTMENTS, MIN_TRADING_DAYS
+from .config import SCORE_ADJUSTMENTS, MIN_TRADING_DAYS
 from .categories import classify_etf, get_weights, get_star_rating, get_star_label
 from .filters import hard_filters
-from .dimensions import (score_return_from_hist, score_return_from_achievement,
-                          compute_risk_metrics_from_daily, score_risk,
-                          compute_liquidity_metrics, score_liquidity,
-                          score_cost, score_stability_from_achievement,
-                          compute_tracking_quality, liquidity_grade)
+from .dimensions import (
+    score_return_from_hist,
+    score_return_from_achievement,
+    compute_risk_metrics_from_daily,
+    score_risk,
+    compute_liquidity_metrics,
+    score_liquidity,
+    score_cost,
+    score_stability_from_achievement,
+    compute_tracking_quality,
+    liquidity_grade,
+)
 from .tags import assign_tags
-from .report import generate_markdown_report, generate_short_brief
+from .report import generate_markdown_report
 from analysis_v2.core.store.normalize import normalize_for_storage
 
 
@@ -47,12 +55,13 @@ class ETFEvaluator:
     def load_all_etfs(self) -> pd.DataFrame:
         """加载ETF列表并分类"""
         try:
-            el = pd.read_parquet("data_cache/market_data/meta/etf_list/fetch_date=2026-05-10/data.parquet")
-        except:
-            import akshare as ak
-            el = ak.fund_name_em()
-            el = el[el["基金代码"].astype(str).str.len() == 6]
-            el = el.rename(columns={"基金代码": "etf_code", "基金简称": "name"})
+            el = pd.read_parquet(
+                "data_cache/market_data/meta/etf_list/fetch_date=2026-05-10/data.parquet"
+            )
+        except Exception:
+            from analysis_v2.data.akshare_adapter import get_fund_name_em
+
+            el = get_fund_name_em()
 
         # 分类
         el["category"] = el["name"].apply(classify_etf)
@@ -69,9 +78,13 @@ class ETFEvaluator:
             if not p.startswith("date="):
                 continue
             try:
-                df = pd.read_parquet(f"data_cache/market_data/daily/etf_hist/{p}/data.parquet")
+                df = pd.read_parquet(
+                    f"data_cache/market_data/daily/etf_hist/{p}/data.parquet"
+                )
                 # Codes might have .SZ/.SH suffix
-                df = df[df["etf_code"].str.replace(r'\.(SZ|SH)$', '', regex=True) == code]
+                df = df[
+                    df["etf_code"].str.replace(r"\.(SZ|SH)$", "", regex=True) == code
+                ]
                 if not df.empty:
                     frames.append(df)
             except:
@@ -98,13 +111,16 @@ class ETFEvaluator:
             return df
 
         try:
-            import akshare as ak
-            df = ak.fund_individual_achievement_xq(code)
+            from analysis_v2.data.akshare_adapter import (
+                get_fund_individual_achievement_xq,
+            )
+
+            df = get_fund_individual_achievement_xq(code)
             if df is not None and len(df) > 0:
                 normalize_for_storage(df).to_parquet(cache_file)
                 self._achievement_cache[code] = df
                 return df
-        except Exception as e:
+        except Exception:
             return None
 
         return None
@@ -112,7 +128,9 @@ class ETFEvaluator:
     def get_fee_data(self, code: str):
         """获取费率数据"""
         try:
-            ef = pd.read_parquet("data_cache/market_data/meta/etf_fees/etf_fees.parquet")
+            ef = pd.read_parquet(
+                "data_cache/market_data/meta/etf_fees/etf_fees.parquet"
+            )
             row = ef[ef["fund_code"].str.startswith(code)]
             if not row.empty:
                 return row.iloc[0]["management_fee"], row.iloc[0]["custodian_fee"]
@@ -120,9 +138,14 @@ class ETFEvaluator:
             pass
         return 0.50, 0.10  # defaults
 
-    def evaluate_single(self, code: str, name: str, category: str,
-                         hist_df: Optional[pd.DataFrame] = None,
-                         ach_df: Optional[pd.DataFrame] = None) -> dict:
+    def evaluate_single(
+        self,
+        code: str,
+        name: str,
+        category: str,
+        hist_df: Optional[pd.DataFrame] = None,
+        ach_df: Optional[pd.DataFrame] = None,
+    ) -> dict:
         """单只ETF/基金评价"""
         # --- Step 1: 数据准备 ---
         if hist_df is None:
@@ -140,7 +163,9 @@ class ETFEvaluator:
         elif ach_df is not None and len(ach_df) >= 3:
             ret_raw, ret_detail = score_return_from_achievement(ach_df)
 
-        result["weighted_return"] = round(float(ret_raw), 2) if isinstance(ret_raw, (int, float)) else 0
+        result["weighted_return"] = (
+            round(float(ret_raw), 2) if isinstance(ret_raw, (int, float)) else 0
+        )
         result["return_detail"] = ret_detail
 
         # 风险分
@@ -149,11 +174,13 @@ class ETFEvaluator:
         if hist_df is not None and len(hist_df) >= 5:
             risk_metrics = compute_risk_metrics_from_daily(hist_df)
             risk_raw, risk_detail = score_risk(risk_metrics, category)
-            result.update({
-                "volatility": round(float(risk_metrics["vol"]), 2),
-                "max_drawdown": round(float(risk_metrics["mdd"]), 2),
-                "calmar": round(float(risk_metrics["calmar"]), 2),
-            })
+            result.update(
+                {
+                    "volatility": round(float(risk_metrics["vol"]), 2),
+                    "max_drawdown": round(float(risk_metrics["mdd"]), 2),
+                    "calmar": round(float(risk_metrics["calmar"]), 2),
+                }
+            )
         dim_scores["risk"] = round(float(risk_raw), 1)
 
         # 流动分
@@ -163,19 +190,23 @@ class ETFEvaluator:
             liq_metrics = compute_liquidity_metrics(hist_df)
             liq_raw, liq_detail = score_liquidity(liq_metrics)
             adv_20d = liq_metrics["adv_20d"]
-            result.update({
-                "adv_20d": round(float(adv_20d), 0),
-                "liquidity_grade": liquidity_grade(adv_20d),
-            })
+            result.update(
+                {
+                    "adv_20d": round(float(adv_20d), 0),
+                    "liquidity_grade": liquidity_grade(adv_20d),
+                }
+            )
         dim_scores["liquidity"] = round(float(liq_raw), 1)
 
         # 成本分
         fee_raw, cost_detail = self._score_cost_for(code, category)
         dim_scores["cost"] = round(float(fee_raw), 1)
-        result.update({
-            "total_fee": round(float(cost_detail.get("total_fee", 0.6)), 3),
-            "avg_premium": round(float(cost_detail.get("avg_premium", 0)), 2),
-        })
+        result.update(
+            {
+                "total_fee": round(float(cost_detail.get("total_fee", 0.6)), 3),
+                "avg_premium": round(float(cost_detail.get("avg_premium", 0)), 2),
+            }
+        )
 
         # 稳定分
         stab_raw = 50
@@ -184,7 +215,9 @@ class ETFEvaluator:
         dim_scores["stability"] = round(float(stab_raw), 1)
 
         # 跟踪分
-        track_raw, track_detail = compute_tracking_quality(hist_df if hist_df is not None else pd.DataFrame())
+        track_raw, track_detail = compute_tracking_quality(
+            hist_df if hist_df is not None else pd.DataFrame()
+        )
         dim_scores["tracking"] = round(float(track_raw), 1)
 
         # --- Step 3: 加权总分 ---
@@ -243,14 +276,18 @@ class ETFEvaluator:
                 adv = liq["adv_20d"]
 
             passed, reasons = hard_filters(
-                code, name, category,
-                n_trading_days=n_trading, adv_20d=adv,
+                code,
+                name,
+                category,
+                n_trading_days=n_trading,
+                adv_20d=adv,
                 listing_date=row.get("listing_date"),
                 n_achievement_periods=n_periods,
             )
 
-            result = self.evaluate_single(code, name, category,
-                                           hist_df=hist_df, ach_df=ach_df)
+            result = self.evaluate_single(
+                code, name, category, hist_df=hist_df, ach_df=ach_df
+            )
             result["filter_passed"] = passed
             result["filter_reasons"] = reasons
             result["n_trading_days"] = n_trading
@@ -267,7 +304,9 @@ class ETFEvaluator:
 
         return valid
 
-    def evaluate_all(self, max_per_category: Optional[int] = None, output: str = "markdown"):
+    def evaluate_all(
+        self, max_per_category: Optional[int] = None, output: str = "markdown"
+    ):
         """全量评价"""
         print("Loading ETF list...")
         etfs = self.load_all_etfs()
@@ -288,8 +327,10 @@ class ETFEvaluator:
             if results:
                 top3 = results[:3]
                 for r in top3:
-                    print(f"  #{r.get('category_rank', '?')} {r['code']} {r['name'][:20]}: "
-                          f"{r['total_score']}分 {r['star']}")
+                    print(
+                        f"  #{r.get('category_rank', '?')} {r['code']} {r['name'][:20]}: "
+                        f"{r['total_score']}分 {r['star']}"
+                    )
 
         # Save
         today = datetime.now().strftime("%Y%m%d_%H%M")
@@ -300,24 +341,32 @@ class ETFEvaluator:
         flat = []
         for cat, items in all_results.items():
             for item in items:
-                flat.append({
-                    "code": item["code"], "name": item["name"],
-                    "category": item["category"], "total_score": item["total_score"],
-                    "star": item["star"],
-                    **item.get("dimension_scores", {}),
-                    "return": item.get("weighted_return", 0),
-                    "volatility": item.get("volatility", 0),
-                    "max_drawdown": item.get("max_drawdown", 0),
-                    "adv_20d": item.get("adv_20d", 0),
-                    "total_fee": item.get("total_fee", 0),
-                    "tags": ",".join(item.get("tags", [])),
-                    "filter_passed": item.get("filter_passed", False),
-                })
+                flat.append(
+                    {
+                        "code": item["code"],
+                        "name": item["name"],
+                        "category": item["category"],
+                        "total_score": item["total_score"],
+                        "star": item["star"],
+                        **item.get("dimension_scores", {}),
+                        "return": item.get("weighted_return", 0),
+                        "volatility": item.get("volatility", 0),
+                        "max_drawdown": item.get("max_drawdown", 0),
+                        "adv_20d": item.get("adv_20d", 0),
+                        "total_fee": item.get("total_fee", 0),
+                        "tags": ",".join(item.get("tags", [])),
+                        "filter_passed": item.get("filter_passed", False),
+                    }
+                )
         flat_df = pd.DataFrame(flat)
 
         # Save parquet + CSV
-        normalize_for_storage(flat_df).to_parquet(f"{out_dir}/evaluation_{today}.parquet")
-        flat_df.to_csv(f"{out_dir}/evaluation_{today}.csv", index=False, encoding="utf-8-sig")
+        normalize_for_storage(flat_df).to_parquet(
+            f"{out_dir}/evaluation_{today}.parquet"
+        )
+        flat_df.to_csv(
+            f"{out_dir}/evaluation_{today}.csv", index=False, encoding="utf-8-sig"
+        )
         print(f"\nResults saved to {out_dir}/evaluation_{today}.csv")
 
         # Generate report

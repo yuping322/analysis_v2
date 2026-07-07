@@ -1,16 +1,15 @@
 """
-全面因子评估 v7 — 120天窗口 + 数据加载修复 + evaluation 模块集成
+DEPRECATED: 使用 `analysis-v2 eval comprehensive --factor X --mode all` 代替。
 
-v6 (819 lines) 评估了 166 因子 × 4 维度，7 个因子全 NaN。
-v7 修复:
-  1. 修复 7 个 NaN 因子
-  2. 使用 evaluation/Evaluator 做 IC/评分/质量门
-  3. 输出因子覆盖分析报告
+此文件为历史脚本，保留用于参考。请勿复制此文件的代码模式
+(pd.read_parquet 直接遍历 / scipy.stats.spearmanr 自写 IC / 
+ groupby(industry).transform 自写中性化)。
 
-输出:
-  output/temp/evaluation/four_dimensions/comprehensive_eval_v7.csv
-  output/temp/evaluation/four_dimensions/evaluator_v7/
-  output/temp/evaluation/four_dimensions/coverage_report_v7.md
+替代方案：
+- 因子读取: FactorCache().get(name, start, end)
+- 因子评估: FactorEval.ic() / FactorEval.group_returns() / FactorEval.ic_decay()
+- 综合评估: analysis-v2 eval comprehensive
+- API 详见 docs/api_reference.md
 """
 from __future__ import annotations
 

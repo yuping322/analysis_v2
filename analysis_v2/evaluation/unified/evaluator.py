@@ -96,6 +96,75 @@ class FactorEval:
             "n_days": len(ic_clean),
         }
 
+    @staticmethod
+    def ic_decay(
+        factor: pd.DataFrame,
+        close: pd.DataFrame,
+        max_lag: int = 5,
+        method: str = "rank",
+        min_stocks: int = 5,
+    ) -> pd.DataFrame:
+        """IC 衰减 — 不同 forward lag 下因子对收益的预测能力。
+
+        Args:
+            factor: date×symbol 因子面板
+            close: date×symbol 收盘价面板
+            max_lag: 最大前瞻 lag 天数
+            method: IC 计算方法 ("rank" / "pearson")
+            min_stocks: 每日截面最少股票数
+
+        Returns:
+            DataFrame(index=1..max_lag, columns=[ic_mean, ic_std, ic_pos_pct, n_days])
+        """
+        if max_lag < 1:
+            raise ValueError(f"max_lag must be >= 1, got {max_lag}")
+
+        common_dates = factor.index.intersection(close.index)
+        common_symbols = factor.columns.intersection(close.columns).unique()
+        if len(common_dates) == 0 or len(common_symbols) == 0:
+            return pd.DataFrame(
+                columns=["ic_mean", "ic_std", "ic_pos_pct", "n_days"]
+            )
+
+        factor = factor.loc[common_dates, common_symbols]
+        close = close.loc[common_dates, common_symbols]
+
+        # 自适应 min_stocks：数据本身不够时自动降低
+        n_available = len(common_symbols)
+        actual_min_stocks = min(min_stocks, max(2, n_available - 2))
+
+        rows: list[dict[str, float | int]] = []
+        for lag in range(1, max_lag + 1):
+            # Bug 7: forward return = close[t+lag]/close[t] - 1
+            # = close.shift(-lag) / close - 1
+            # 注：close.pct_change(-lag) 是 backward return（close[t]/close[t+lag]-1），
+            # 不是 forward return
+            fwd_ret = close.shift(-lag) / close - 1
+            ic_series = cross_sectional_ic(
+                factor, fwd_ret, method=method, min_stocks=actual_min_stocks
+            )
+            valid = ic_series.dropna()
+            if len(valid) == 0:
+                rows.append(
+                    {
+                        "ic_mean": float("nan"),
+                        "ic_std": float("nan"),
+                        "ic_pos_pct": float("nan"),
+                        "n_days": 0,
+                    }
+                )
+            else:
+                rows.append(
+                    {
+                        "ic_mean": float(valid.mean()),
+                        "ic_std": float(valid.std()) if len(valid) > 1 else 0.0,
+                        "ic_pos_pct": float((valid > 0).mean()),
+                        "n_days": int(len(valid)),
+                    }
+                )
+
+        return pd.DataFrame(rows, index=range(1, max_lag + 1))
+
     # ── 因子质量 ──────────────────────────────────────────────────
 
     @staticmethod
@@ -466,3 +535,187 @@ class FactorEval:
             }
         )
         return result
+
+    # ── Neutralized IC ────────────────────────────────────────────
+
+    @staticmethod
+    def neutralized_ic(
+        factor: pd.DataFrame,
+        returns: pd.DataFrame,
+        sector_panel: pd.DataFrame,
+        method: str = "rank",
+    ) -> pd.Series:
+        """行业中性化后的截面 IC。
+
+        对每个日期按 sector 分组, 减去组内因子均值得到残差, 再与
+        forward returns 计算截面 IC。剔除行业暴露后的纯 alpha 能力。
+
+        Args:
+            factor: date×symbol 因子面板
+            returns: date×symbol forward returns 面板
+            sector_panel: date×symbol 行业代码面板 (字符串/类别)
+            method: "rank" → Spearman, "pearson" → Pearson
+
+        Returns:
+            Series(index=date, values=neutralized IC per date)
+
+        Examples:
+            >>> ic = FactorEval.neutralized_ic(factor, returns, sector)
+        """
+        common_dates = factor.index.intersection(returns.index).intersection(
+            sector_panel.index
+        )
+        if len(common_dates) == 0:
+            return pd.Series(dtype=float, name="neutralized_ic")
+
+        results: dict[Any, float] = {}
+        for dt in common_dates:
+            f = factor.loc[dt]
+            r = returns.loc[dt]
+            s = sector_panel.loc[dt]
+            common = f.index.intersection(r.index).intersection(s.index)
+            if len(common) == 0:
+                results[dt] = float("nan")
+                continue
+            f = f.loc[common]
+            r = r.loc[common]
+            s = s.loc[common]
+            mask = f.notna() & r.notna() & s.notna()
+            if mask.sum() == 0:
+                results[dt] = float("nan")
+                continue
+            f = f[mask]
+            r = r[mask]
+            s = s[mask]
+            res = f.astype(float).groupby(s).transform(
+                lambda x: x - x.mean()
+            )
+            ic_val = FactorEval.ic(
+                res.to_frame(), r.to_frame(), method=method, min_stocks=30
+            )
+            results[dt] = float(ic_val.iloc[0]) if len(ic_val) > 0 else float("nan")
+
+        return pd.Series(results, name="neutralized_ic")
+
+    # ── Conditional IC ───────────────────────────────────────────
+
+    @staticmethod
+    def conditional_ic(
+        factor: pd.DataFrame,
+        returns: pd.DataFrame,
+        condition_panel: pd.DataFrame,
+        condition: str = ">0",
+        method: str = "rank",
+    ) -> pd.Series:
+        """条件子集上的截面 IC。
+
+        按条件表达式筛选 condition_panel, 仅在满足条件的股票子集上
+        计算截面 IC。要求每日至少 50 只满足条件的有效股票。
+
+        Args:
+            factor: date×symbol 因子面板
+            returns: date×symbol forward returns 面板
+            condition_panel: date×symbol 条件值面板
+            condition: 比较表达式 (如 ">0", "<=0.5")
+            method: "rank" → Spearman, "pearson" → Pearson
+
+        Returns:
+            Series(index=date, values=conditional IC per date)
+
+        Examples:
+            >>> ic = FactorEval.conditional_ic(factor, returns, cond, ">0")
+        """
+        if not condition or not any(
+            op in condition for op in (">", "<", "=", "!")
+        ):
+            raise ValueError(f"invalid condition: {condition!r}")
+
+        common_dates = factor.index.intersection(returns.index).intersection(
+            condition_panel.index
+        )
+        if len(common_dates) == 0:
+            return pd.Series(dtype=float, name="conditional_ic")
+
+        results: dict[Any, float] = {}
+        for dt in common_dates:
+            f = factor.loc[dt]
+            r = returns.loc[dt]
+            c = condition_panel.loc[dt]
+            common = f.index.intersection(r.index).intersection(c.index)
+            if len(common) == 0:
+                results[dt] = float("nan")
+                continue
+            f = f.loc[common]
+            r = r.loc[common]
+            c = c.loc[common]
+            try:
+                mask = c.eval(f"@c {condition}".split("@c ")[1]) if False else (
+                    pd.eval(f"c {condition}")
+                )
+            except Exception:
+                results[dt] = float("nan")
+                continue
+            mask = mask & f.notna() & r.notna()
+            if mask.sum() < 50:
+                results[dt] = float("nan")
+                continue
+            f_sel = f[mask].to_frame()
+            r_sel = r[mask].to_frame()
+            ic_val = FactorEval.ic(
+                f_sel, r_sel, method=method, min_stocks=30
+            )
+            results[dt] = float(ic_val.iloc[0]) if len(ic_val) > 0 else float("nan")
+
+        return pd.Series(results, name="conditional_ic")
+
+    # ── Factor Correlation Matrix ────────────────────────────────
+
+    @staticmethod
+    def factor_correlation_matrix(
+        factor_dict: dict[str, pd.DataFrame],
+        method: str = "rank",
+    ) -> pd.DataFrame:
+        """多因子两两相关性矩阵。
+
+        将每个 date×symbol 面板 stack 成单 Series, 对齐后计算两两相关性。
+        method="rank" 时用 Spearman, 否则 Pearson。
+
+        Args:
+            factor_dict: {因子名: date×symbol 面板}
+            method: "rank" → Spearman, "pearson" → Pearson
+
+        Returns:
+            DataFrame(index=factor_name, columns=factor_name, values=corr)
+
+        Examples:
+            >>> corr = FactorEval.factor_correlation_matrix(
+            ...     {"ma5": ma5_panel, "macd": macd_panel}
+            ... )
+        """
+        names = list(factor_dict.keys())
+        n = len(names)
+        if n == 0:
+            return pd.DataFrame()
+        if n == 1:
+            return pd.DataFrame({names[0]: [1.0]}, index=names)
+
+        stacked: dict[str, pd.Series] = {}
+        for name in names:
+            panel = factor_dict[name]
+            if isinstance(panel.columns, pd.MultiIndex):
+                s = panel.stack()
+            else:
+                s = panel.stack()
+            s.name = name
+            stacked[name] = s
+
+        aligned = pd.concat(stacked.values(), axis=1)
+        aligned.columns = names
+
+        if method == "rank":
+            aligned = aligned.rank()
+
+        corr = aligned.corr(method="pearson")
+        corr.index = names
+        corr.columns = names
+        return corr

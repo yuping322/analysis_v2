@@ -8,6 +8,15 @@ import warnings
 - normalize_ohlcv() — 加载 OHLCV 后强制归一化
 - normalize_output() — 写入 parquet 前统一格式
 - resolve_trading_dates() — DuckDB 查实际交易日
+
+横截面归一化（long format）：
+- normalize_factors_cross_sectional() — 长表 (date, symbol, factor*) 按日期分组归一化
+- normalize_panel_cross_sectional()     — wide panel (date x symbol) 按日期归一化
+
+注意：宽面板（date × symbol）的纯函数算子在
+``analysis_v2.factors.expression.cross_sectional_ops`` (cs_rank / cs_zscore / cs_mean / ...)
+此处 long-format 实现不复用 wide-format 算子，因为数据布局不同；
+如需在 expression 引擎中做横截面操作，请直接使用 cross_sectional_ops 的纯函数。
 """
 
 import logging

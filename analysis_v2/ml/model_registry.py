@@ -21,7 +21,7 @@ import hashlib
 import json
 import logging
 import pickle
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -64,14 +64,14 @@ class ModelRegistry:
         metrics: dict[str, float] | None = None,
     ) -> str:
         """Save model + metadata. Returns version string."""
-        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        timestamp = datetime.datetime.now(tz=datetime.timezone.utc).strftime("%Y%m%d_%H%M%S")
         content_hash = self._compute_hash(model, train_end, factor_names)
         version = f"v_{timestamp}_{content_hash[:8]}"
         model_dir = self._base / name / version
         model_dir.mkdir(parents=True, exist_ok=True)
 
         model_path = model_dir / "model.pkl"
-        with open(model_path, "wb") as f:
+        with model_path.open("wb") as f:
             pickle.dump(model, f)
 
         model_type = type(model).__module__ + "." + type(model).__qualname__
@@ -86,7 +86,7 @@ class ModelRegistry:
             artifact_path=str(model_path),
         )
         meta_path = model_dir / "meta.json"
-        with open(meta_path, "w") as f:
+        with meta_path.open("w") as f:
             json.dump(asdict(entry), f, indent=2, ensure_ascii=False)
 
         logger.info("Model saved: %s v%s → %s", name, version, model_dir)
@@ -112,12 +112,12 @@ class ModelRegistry:
         model_path = model_dir / "model.pkl"
         meta_path = model_dir / "meta.json"
 
-        with open(meta_path) as f:
+        with meta_path.open() as f:
             meta_dict = json.load(f)
         entry = ModelEntry(**meta_dict)
 
-        with open(model_path, "rb") as f:
-            model = pickle.load(f)
+        with model_path.open("rb") as f:
+            model = pickle.load(f)  # noqa: S301 - trusted local artifacts
 
         logger.info("Model loaded: %s v%s", name, entry.trained_at)
         return model, entry
@@ -138,7 +138,7 @@ class ModelRegistry:
                 if version_dir.is_dir():
                     meta_path = version_dir / "meta.json"
                     if meta_path.exists():
-                        with open(meta_path) as f:
+                        with meta_path.open() as f:
                             entries.append(ModelEntry(**json.load(f)))
         else:
             for model_dir in sorted(self._base.iterdir()):

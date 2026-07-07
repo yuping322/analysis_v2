@@ -145,6 +145,8 @@ ignore = [
 "__init__.py" = ["F401", "E402", "PLC0415"]
 "analysis_v2/factors/style_value.py" = ["E501", "PLR2004", "C901", "PLR0912"]
 "analysis_v2/factors/momentum.py" = ["RUF012", "PD011", "E501", "PLR2004"]
+"analysis_v2/factors/capital_gain_overhang.py" = ["FBT001", "FBT002", "PLC0415", "C901", "PLR0912", "PLR0915", "PERF203", "N806", "F811", "PLW2901"]
+"analysis_v2/factors/buy_sell_pressure.py" = ["FBT001", "FBT002", "PLC0415", "C901", "PLR0912", "PLR0915", "PERF203", "N806", "PLW2901", "RET504"]
 "analysis_v2/factors/technical.py" = ["RUF012", "PD011", "E501", "PLR2004"]
 "analysis_v2/factors/volume.py" = ["RUF012", "PD011", "E501", "PLR2004"]
 "analysis_v2/factors/volatility_extended.py" = ["RUF012", "PD011", "E501", "PLR2004"]
@@ -152,6 +154,8 @@ ignore = [
 "analysis_v2/factors/price_position.py" = ["RUF012", "PD011", "E501", "PLR2004"]
 "analysis_v2/factors/money_flow.py" = ["RUF012", "PD011", "E501", "PLR2004"]
 "analysis_v2/factors/return_derived.py" = ["RUF012", "PD011", "E501", "PLR2004"]
+"analysis_v2/factors/smart_money_20.py" = ["FBT001", "FBT002", "PLC0415", "C901", "PLR0912", "N806", "PERF203"]
+"analysis_v2/factors/defense_rfscore7.py" = ["FBT001", "FBT002", "PLC0415", "C901", "PLR0912", "PLR0915", "TID252"]
 "analysis_v2/factor_batch/pipeline.py" = ["PLR0912", "PLR0915", "C901"]
 "analysis_v2/factor_batch/batch_engine.py" = [
     "BLE001",
@@ -179,10 +183,18 @@ ignore = [
 "analysis_v2/evaluation/data_quality/validation.py" = ["T201"]
 "analysis_v2/mining/ensemble.py" = ["T201"]
 "analysis_v2/mining/walk_forward.py" = ["T201"]
+"analysis_v2/ml/models/*.py" = ["N803", "N806", "PLC0415"]
 "analysis_v2/ml/v2/**/*" = ["T201"]
 "analysis_v2/ml/v3/scripts/**/*" = ["T201"]
 "analysis_v2/ml/cluster/**/*" = ["T201"]
 "analysis_v2/backtesting/engine.py" = ["T201"]
+"analysis_v2/backtesting/strategies/rfscore7_pb10_strategy.py" = [
+    "RUF012", "PLR0913", "C901", "PLR0911", "FBT001", "FBT002",
+    "PERF401", "RET504", "FBT003",
+]
+"analysis_v2/backtesting/strategies/second_board_strategy.py" = [
+    "RUF012", "PLR0913", "FBT003",
+]
 "analysis_v2/data/__init__.py" = ["T201"]
 "examples/**/*" = ["T201"]
 "scripts/**/*" = ["T201"]

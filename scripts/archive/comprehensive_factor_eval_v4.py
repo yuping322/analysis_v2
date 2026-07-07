@@ -1,16 +1,15 @@
 """
-全面因子评估 v4 — 修复 industry 加载 + 新增 5 因子
+DEPRECATED: 使用 `analysis-v2 eval comprehensive --factor X --mode all` 代替。
 
-修复:
-- industry 加载: 用 meta/industry/fetch_date=latest (3000 stocks) 替换 v2 的 6-stock 占位
-- dividend 因子: 确认输出包含 (add_factors 已处理，但 v2 整体超时未完成)
+此文件为历史脚本，保留用于参考。请勿复制此文件的代码模式
+(pd.read_parquet 直接遍历 / scipy.stats.spearmanr 自写 IC / 
+ groupby(industry).transform 自写中性化)。
 
-新增:
-- industry_relative_strength: 个股20d动量 - 行业20d动量
-- industry_rotation_signal: 行业20d rank 减去 60d rank
-- limit_up_seal_rate: 1/(1+open_times) — 一字板封单最强
-- theme_sector_linkage: 个股行业映射 × 行业动量
-- baker_wurgler_index: 综合 turnover + dv_ttm + 上市年龄 散户情绪综合指数
+替代方案：
+- 因子读取: FactorCache().get(name, start, end)
+- 因子评估: FactorEval.ic() / FactorEval.group_returns() / FactorEval.ic_decay()
+- 综合评估: analysis-v2 eval comprehensive
+- API 详见 docs/api_reference.md
 """
 import pandas as pd
 import numpy as np

@@ -89,10 +89,10 @@ def read_valuation(dt: str) -> pd.DataFrame:
     fps = list(d.glob("*.parquet"))
     if not fps:
         return pd.DataFrame()
-    df = pd.read_parquet(fps[0], columns=["symbol", "date", "pe_ratio", "pb_ratio",
+    df = pd.read_parquet(fps[0], columns=["symbol", "pe_ratio", "pb_ratio",
                                            "ps_ratio", "pcf_ratio", "dv_ratio"])
     df["symbol"] = df["symbol"].astype(str).str.lower()
-    df["date"] = pd.to_datetime(df["date"])
+    df["date"] = pd.Timestamp(dt)
     for c in ["pe_ratio", "pb_ratio", "ps_ratio", "pcf_ratio", "dv_ratio"]:
         df[c] = pd.to_numeric(df[c], errors="coerce")
         df[c] = df[c].replace([np.inf, -np.inf], np.nan)

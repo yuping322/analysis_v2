@@ -21,6 +21,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import pandas as pd
 
@@ -119,6 +121,69 @@ def _clean_valuation_data(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+def _valuation_fast_path(  # noqa: PLR0911
+    col: str,
+    data_source: Any,
+    symbols: list[str],
+    end_date: str | None,
+    start_date: str | None,
+    **kwargs: Any,
+) -> pd.DataFrame | None:
+    """估值因子 compute_batch 快路径：跳过 PanelContext，直接批量读 valuation 表。
+
+    Returns None 表示未走快路径（调用方应回退到 ctx.val() 路径）；
+    Returns DataFrame 表示已完成（index=date, columns=symbols）。
+    """
+    try:
+        raw = data_source.get_valuation(
+            symbols, start_date=start_date, end_date=end_date
+        )
+    except Exception:
+        return None
+
+    if raw is None:
+        return None
+    if isinstance(raw, pd.DataFrame) and not raw.empty:
+        if col not in raw.columns:
+            return None
+        df = _clean_valuation_data(raw)
+        if "symbol" not in df.columns or "date" not in df.columns:
+            return None
+        if col not in df.columns:
+            return None
+        df = df[["date", "symbol", col]].dropna(subset=[col])
+        if df.empty:
+            return pd.DataFrame()
+        df["date"] = pd.to_datetime(df["date"])
+        out = df.pivot(index="date", columns="symbol", values=col)
+        present = set(out.columns)
+        for s in symbols:
+            if s not in present:
+                out[s] = np.nan
+        out = out.reindex(columns=symbols)
+        return out.sort_index()
+    if isinstance(raw, dict):
+        parts: dict[str, pd.Series] = {}
+        for sym, sym_df in raw.items():
+            if sym_df is None or sym_df.empty:
+                continue
+            sym_df = _clean_valuation_data(sym_df)
+            if col not in sym_df.columns:
+                continue
+            ser = sym_df[col].astype(float)
+            if end_date:
+                ser = ser[ser.index <= pd.Timestamp(end_date)]
+            parts[sym] = ser
+        if not parts:
+            return pd.DataFrame()
+        wide = pd.DataFrame(parts)
+        for s in symbols:
+            if s not in wide.columns:
+                wide[s] = np.nan
+        return wide.reindex(columns=symbols).sort_index()
+    return None
+
+
 @FactorRegistry.register("market_cap", aliases=["market_cap", "MCAP", "总市值"])
 class MarketCapFactor(FactorBase):
     name = "market_cap"
@@ -163,6 +228,12 @@ class MarketCapFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
+        if _ctx is None:
+            fast = _valuation_fast_path(
+                "market_cap", self.data_source, symbols, end_date, start_date, **kwargs
+            )
+            if fast is not None:
+                return fast
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
@@ -225,6 +296,12 @@ class CirculatingMarketCapFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
+        if _ctx is None:
+            fast = _valuation_fast_path(
+                "circulating_market_cap", self.data_source, symbols, end_date, start_date, **kwargs
+            )
+            if fast is not None:
+                return fast
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
@@ -285,6 +362,12 @@ class PERatioFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
+        if _ctx is None:
+            fast = _valuation_fast_path(
+                "pe_ratio", self.data_source, symbols, end_date, start_date, **kwargs
+            )
+            if fast is not None:
+                return fast
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
@@ -345,6 +428,12 @@ class PBRatioFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
+        if _ctx is None:
+            fast = _valuation_fast_path(
+                "pb_ratio", self.data_source, symbols, end_date, start_date, **kwargs
+            )
+            if fast is not None:
+                return fast
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
@@ -405,6 +494,12 @@ class PSRatioFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
+        if _ctx is None:
+            fast = _valuation_fast_path(
+                "ps_ratio", self.data_source, symbols, end_date, start_date, **kwargs
+            )
+            if fast is not None:
+                return fast
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
@@ -465,6 +560,12 @@ class PCFRatioFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
+        if _ctx is None:
+            fast = _valuation_fast_path(
+                "pcf_ratio", self.data_source, symbols, end_date, start_date, **kwargs
+            )
+            if fast is not None:
+                return fast
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(

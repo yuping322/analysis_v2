@@ -1,11 +1,21 @@
-# DEPRECATED: Use analysis_v2.factors (FactorRegistry / FactorPipeline) instead.
-# This file is kept for reference and will be removed in a future cleanup.
-"""JQ factor computations — platform-native reimplementation of JoinQuant strategy factors.
+"""JQ factor computations (legacy, will be removed).
+
+.. deprecated::
+    Use ``analysis_v2.factors.production`` for ProdXxxFactor classes, or
+    ``analysis_v2.ml.platform.components.factors.jq_factors`` for the
+    actively-maintained jq factor functions.
+
+    This file (``analysis_v2.factors.jq``) is an outdated copy with 82
+    ``factor_xxx`` functions that are NOT the canonical versions. The
+    canonical jq factor functions live in
+    ``analysis_v2.ml.platform.components.factors.jq_factors``.
+
+    It is kept only for reference and will be removed in a future cleanup.
 
 Each function is a pure operation on wide (date×symbol) panels.
 Matches the factor names used in ``jq_strategies.py``.
 
-Usage::
+Usage (legacy, deprecated)::
 
     from analysis_v2.factors.jq_factors import (
         factor_money_flow, factor_low_vol, ALL_JQ_FACTORS
@@ -17,6 +27,7 @@ Usage::
 from __future__ import annotations
 
 import logging
+import warnings
 from typing import Any
 
 import numpy as np
@@ -36,6 +47,14 @@ from analysis_v2.ml.platform.primitives.cross_sectional import (
 from .base import FactorRegistry
 
 logger = logging.getLogger(__name__)
+
+warnings.warn(
+    "analysis_v2.factors.jq is deprecated. "
+    "Use analysis_v2.factors.production (ProdXxxFactor classes) or "
+    "FactorRegistry.get('prod_*') for canonical prod-factor implementations.",
+    DeprecationWarning,
+    stacklevel=2,
+)
 
 
 # ═════════════════════════════════════════════════════════════════════════

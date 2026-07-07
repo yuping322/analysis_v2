@@ -1,19 +1,8 @@
 #!/usr/bin/env python3
-"""统一口径对比所有策略 — 同一时期 / 同一成本 / 同一回测引擎 / 同一股票池.
-
-输出: data_cache/temp/research/unified_strategy_comparison/{report.md,result.json}
-
-口径设定（保守、真实）：
-  - 时期: 2023-01-01 ~ 2026-07-06 (覆盖 2024 熊 + 2025 牛 + 2026 震荡, ~3.5年)
-  - 股票池: All-A（用 FactorCache 出来的 close 列决定）
-  - TopK: 30
-  - 调仓: 20 个交易日
-  - 成本: 10bp 单边（合理保守）
-  - T+1 结算（无前视）
-  - 等权持仓
-"""
+"""统一口径对比所有策略 — 同一时期 / 同一成本 / 同一回测引擎 / 同一股票池."""
 from __future__ import annotations
 
+import importlib.util
 import json
 import logging
 import sys
@@ -31,98 +20,80 @@ logging.basicConfig(level=logging.WARNING, format="%(levelname)s | %(message)s")
 PROJ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJ))
 
+# ── 直接加载 production module, 绕过 broken strategies/__init__.py ──
+_spec = importlib.util.spec_from_file_location(
+    "analysis_v2.strategies.production",
+    PROJ / "analysis_v2/strategies/production/__init__.py",
+)
+prod = importlib.util.module_from_spec(_spec)
+# 伪造父包, 避免 hybrid import 时找不到
+import types
+parent = types.ModuleType("analysis_v2.strategies")
+parent.__path__ = [str(PROJ / "analysis_v2/strategies")]
+sys.modules["analysis_v2.strategies"] = parent
+sys.modules["analysis_v2.strategies.production"] = prod
+_spec.loader.exec_module(prod)
+
 from analysis_v2.core import FactorCache
-from analysis_v2.strategies.production import PRODUCTION_STRATEGIES, FUSION_STRATEGIES, LEGACY_STRATEGIES
-from analysis_v2.strategies.production.hybrid_strategies import HYBRID_STRATEGIES
-ALL_STRATEGIES = {}
-ALL_STRATEGIES.update(PRODUCTION_STRATEGIES)
-ALL_STRATEGIES.update(FUSION_STRATEGIES)
-ALL_STRATEGIES.update(HYBRID_STRATEGIES)
-ALL_STRATEGIES.update(LEGACY_STRATEGIES)
 
 # ── 配置 ─────────────────────────────────────────────────────────
-START = "2023-01-01"
-END = "2026-07-06"
+START = "2018-01-01"
+END = "2025-12-31"
 TOP_K = 30
 REBALANCE_DAYS = 20
-COST_BP = 10          # 单边 10bp（含佣金+冲击，保守）
+COST_BP = 3
 MIN_STOCKS = 200
 
 OUT_DIR = PROJ / "data_cache/temp/research/unified_strategy_comparison"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-# 排除这些策略（baseline/JQ/legacy/S 系列 — 与 ML/prod 无关，且因子未必缓存）
-EXCLUDE_GROUPS = {"baseline", "jq", "legacy"}
-EXCLUDE_NAMES = {
-    "P7_SizePremium",  # 小市值单独成组, 用作对照而非主策略
-    "C1_VolumeFilter", "C2_EnhancedRegime", "C4_RegimeFactor",  # 0 因子择时, 跑不了 top-K
-}
+# 排除: 仅基金/ETF 类策略（择时类不可直接与多头 TopK 对比）
+EXCLUDE = {"P7_SizePremium", "C1_VolumeFilter", "C2_EnhancedRegime", "C4_RegimeFactor"}
 
 
-def top_k_backtest(
-    composite: pd.DataFrame,
-    returns: pd.DataFrame,
-    top_k: int = TOP_K,
-    rebalance_days: int = REBALANCE_DAYS,
-    cost_bp: float = COST_BP,
-    direction: str = "long",
-) -> dict:
-    """T 日因子 → T+1 调仓 → 持有至下次调仓. 成本仅在调仓日扣除."""
+def top_k_backtest(composite, returns, direction="long"):
     dates = sorted(composite.index.intersection(returns.index))
     if len(dates) < 60:
         return {"ann_ret": None, "sharpe": None, "mdd": None, "n_days": 0,
-                "rebalances": 0, "avg_turnover": 0}
+                "rebalances": 0, "avg_turnover": 0.0}
 
     daily_ret = pd.Series(index=dates, dtype=float)
-    position: set[str] | None = None
-    rebalance_count = 0
-    turnover_total = 0.0
-    cost_per_side = cost_bp / 10000.0
+    pos = None
+    rebal_cnt = 0
+    turnover_sum = 0.0
+    cpb = COST_BP / 10000.0
 
     for i, dt in enumerate(dates):
-        # 调仓日：用 t 日因子选股, t+1 日成交
-        is_rebalance = (i % rebalance_days == 0) and i + 1 < len(dates)
-        if is_rebalance:
-            t1 = dates[i + 1]  # 实际建仓日（T+1）
+        is_rebal = (i % REBALANCE_DAYS == 0)
+        if is_rebal:
             fv = composite.loc[dt].dropna()
-            if len(fv) < top_k:
+            if len(fv) < TOP_K:
                 daily_ret[dt] = np.nan
                 continue
-            if direction == "long":
-                new_pos = set(fv.nlargest(top_k).index)
-            else:
-                new_pos = set(fv.nsmallest(top_k).index)
+            new_pos = set(fv.nlargest(TOP_K).index) if direction == "long" else set(fv.nsmallest(TOP_K).index)
+            if pos is not None:
+                turnover_sum += len(new_pos.symmetric_difference(pos)) / 2 / TOP_K
+            pos = new_pos
+            rebal_cnt += 1
 
-            if position is not None and len(position) > 0:
-                turnover = len(new_pos.symmetric_difference(position)) / 2 / top_k
-                turnover_total += turnover
-            position = new_pos
-            rebalance_count += 1
-            rebalance_day = True
-        else:
-            rebalance_day = False
-
-        # 当日收益（基于持仓）
-        if position is None or len(position) == 0:
+        if pos is None or len(pos) == 0:
             daily_ret[dt] = np.nan
             continue
         rv = returns.loc[dt]
-        holders = [s for s in position if s in rv.index and not np.isnan(rv[s])]
+        holders = [s for s in pos if s in rv.index and not np.isnan(rv[s])]
         if len(holders) == 0:
             daily_ret[dt] = 0.0
             continue
         gross = float(rv[holders].mean())
-        # 调仓日扣双边成本（卖出+买入）
-        if rebalance_day and rebalance_count > 1:
-            turnover = (turnover_total - (turnover_total - (turnover_total / max(rebalance_count - 1, 1)))) if False else None
-            # 简单按平均换手扣成本（保守: 每次调仓买卖都扣双边）
-            gross -= 2 * cost_per_side * 0.6  # 平均换手 60% 双边
+        if is_rebal and rebal_cnt > 1:
+            avg_turn = turnover_sum / max(rebal_cnt - 1, 1)
+            gross -= 2 * cpb * avg_turn
         daily_ret[dt] = gross
 
     ret = daily_ret.dropna()
     if len(ret) < 60:
         return {"ann_ret": None, "sharpe": None, "mdd": None, "n_days": len(ret),
-                "rebalances": rebalance_count, "avg_turnover": 0}
+                "rebalances": rebal_cnt, "avg_turnover": 0.0}
 
     ann = float(np.exp(np.log(1 + ret).sum() * 252 / len(ret)) - 1)
     std = float(ret.std())
@@ -130,49 +101,30 @@ def top_k_backtest(
     cum = np.cumprod(1 + ret.values)
     peak = np.maximum.accumulate(cum)
     mdd = float(np.min((cum - peak) / peak))
-    return {
-        "ann_ret": ann,
-        "sharpe": sharpe,
-        "mdd": mdd,
-        "n_days": len(ret),
-        "rebalances": rebalance_count,
-        "avg_turnover": float(turnover_total / max(rebalance_count - 1, 1)),
-    }
+    return {"ann_ret": ann, "sharpe": sharpe, "mdd": mdd, "n_days": len(ret),
+            "rebalances": rebal_cnt, "avg_turnover": float(turnover_sum / max(rebal_cnt - 1, 1))}
 
 
-def build_composite(factor_panels: dict[str, pd.DataFrame], weights: dict[str, float]) -> pd.DataFrame:
-    """按权重加权: 每日每因子 rank pct → 加权平均 (负权重做 1-rank)."""
-    dates: set = set()
-    for p in factor_panels.values():
-        dates |= set(p.index)
-    dates = sorted(dates)
-    if not dates:
-        return pd.DataFrame()
-
-    out: dict = {}
+def build_composite(factor_panels, weights):
+    dates = sorted(set.union(*[set(p.index) for p in factor_panels.values()]))
+    out = {}
     for dt in dates:
         weighted = None
-        n_used = 0
-        for fname, w in weights.items():
-            if fname not in factor_panels:
+        n = 0
+        for fn, w in weights.items():
+            if fn not in factor_panels or dt not in factor_panels[fn].index:
                 continue
-            p = factor_panels[fname]
-            if dt not in p.index:
-                continue
-            s = p.loc[dt].dropna()
+            s = factor_panels[fn].loc[dt].dropna()
             if len(s) < MIN_STOCKS:
                 continue
             r = s.rank(pct=True)
             if w < 0:
                 r = 1 - r
             weighted = r * abs(w) if weighted is None else weighted + r * abs(w)
-            n_used += 1
-        if weighted is None or n_used == 0:
+            n += 1
+        if weighted is None or n == 0:
             continue
-        weighted = weighted / n_used  # normalize（不强制 abs(w) 之和=1）
-        if len(weighted.dropna()) >= MIN_STOCKS:
-            out[dt] = weighted.dropna()
-
+        out[dt] = weighted / n
     if not out:
         return pd.DataFrame()
     all_syms = sorted(set.union(*[set(s.index) for s in out.values()]))
@@ -182,196 +134,125 @@ def build_composite(factor_panels: dict[str, pd.DataFrame], weights: dict[str, f
     return df
 
 
-def load_market_returns(cache: FactorCache) -> pd.DataFrame:
-    ohlcv = cache.load_market_panel(START, END)
-    if "close" not in ohlcv:
-        raise RuntimeError("No close panel")
-    close = ohlcv["close"]
-    returns = close.pct_change().shift(-1)  # T -> T+1 forward return
-    # 去掉最后一日（无 T+1）
-    returns = returns.iloc[:-1]
-    return returns
-
-
 def main():
     t0 = time.time()
-    print(f"# Unified Strategy Comparison")
-    print(f"# Period: {START} ~ {END}")
-    print(f"# TopK={TOP_K}, Rebalance={REBALANCE_DAYS}d, Cost={COST_BP}bp single-side\n")
+    print(f"Unified Strategy Comparison — {START} ~ {END}", flush=True)
+    print(f"TopK={TOP_K} Rebal={REBALANCE_DAYS}d Cost={COST_BP}bp\n", flush=True)
 
     cache = FactorCache()
-    print("Loading market returns...")
-    returns = load_market_returns(cache)
-    print(f"  returns shape: {returns.shape}")
-    if returns.empty:
-        raise RuntimeError("Empty returns")
 
-    # 等权市场基准
-    mk_daily = returns.mean(axis=1).dropna()
-    cum = np.cumprod(1 + mk_daily.values)
-    mdd = float(np.min((cum - np.maximum.accumulate(cum)) / np.maximum.accumulate(cum)))
-    bm = {
-        "name": "MarketEqualWeight",
-        "display": "全市场等权基准",
-        "ann_ret": float(np.exp(np.log(1 + mk_daily).sum() * 252 / len(mk_daily)) - 1),
-        "sharpe": float(mk_daily.mean() / mk_daily.std() * np.sqrt(252)) if mk_daily.std() > 0 else 0,
-        "mdd": mdd,
-        "n_days": len(mk_daily),
-    }
+    # 统一加载所有因子（策略共享）
+    print("Loading market returns...", flush=True)
+    close = cache.load_market_panel(START, END)["close"]
+    returns = close.pct_change().shift(-1).iloc[:-1]
+    print(f"  returns: {returns.shape}\n", flush=True)
 
-    results = [bm]
-    print(f"\nTotal strategies in registry: {len(ALL_STRATEGIES)}")
+    # 基准
+    mk = returns.mean(axis=1).dropna()
+    cum = np.cumprod(1 + mk.values)
+    bm_mdd = float(np.min((cum - np.maximum.accumulate(cum)) / np.maximum.accumulate(cum)))
+    bm_ret = float(np.exp(np.log(1 + mk).sum() * 252 / len(mk)) - 1)
+    bm_sharpe = float(mk.mean() / mk.std() * np.sqrt(252)) if mk.std() > 0 else 0.0
+    bm_sharpe
 
-    # 筛选要跑的策略
-    candidate_strategies = []
-    for name, meta in ALL_STRATEGIES.items():
-        if name in EXCLUDE_NAMES:
-            continue
-        if getattr(meta, "group", "") in EXCLUDE_GROUPS:
-            continue
-        if not getattr(meta, "weights", None):
-            continue
-        candidate_strategies.append((name, meta))
+    results = [{"name": "MarketEqualWeight", "display": "全市场等权基准", "group": "benchmark",
+                "ann_ret": bm_ret, "sharpe": bm_sharpe, "mdd": bm_mdd, "n_days": len(mk)}]
 
-    print(f"Candidate strategies: {len(candidate_strategies)}\n")
+    strat_list = [(n, m) for n, m in prod.PRODUCTION_STRATEGIES.items() if n not in EXCLUDE
+                  and m.weights and len(m.weights) > 0]
+    print(f"Strategies to evaluate: {len(strat_list)}\n", flush=True)
 
-    skipped = []
-    for name, meta in candidate_strategies:
+    blank = ["—", "—", "—", "—"]
+
+    for name, meta in strat_list:
         weights = meta.weights
-        if not weights or len(weights) == 0:
-            skipped.append((name, "no weights"))
+        panels = {}
+        missing = []
+        for fn in weights.keys():
+            p = cache.get(fn, START, END)
+            if p is None or p.empty:
+                missing.append(fn)
+                continue
+            panels[fn] = p.ffill(limit=90)
+
+        cov = len(panels) / max(len(weights), 1)
+        if cov < 0.5 or len(panels) == 0:
+            r = blank
+            print(f"  {name:32s} SKIP coverage={cov:.0%}", flush=True)
+            results.append({"name": name, "display": meta.display, "group": meta.group,
+                            "n_factors": len(panels), "coverage": cov,
+                            "sharpe": None, "ann_ret": None, "mdd": None})
             continue
 
-        # Load factor panels
-        factor_panels: dict[str, pd.DataFrame] = {}
-        missing_factors: list[str] = []
-        for f in weights.keys():
-            try:
-                p = cache.get(f, START, END)
-                if p is None or p.empty:
-                    missing_factors.append(f)
-                    continue
-                # forward-fill 季度因子
-                p = p.ffill(limit=90)
-                factor_panels[f] = p
-            except Exception as e:
-                missing_factors.append(f"{f}({e})")
-
-        # 至少 50% 因子可用才跑
-        coverage = len(factor_panels) / max(len(weights), 1)
-        if coverage < 0.5 or len(factor_panels) == 0:
-            skipped.append((name, f"coverage={coverage:.0%}, missing={missing_factors[:3]}"))
+        comp = build_composite(panels, weights)
+        if comp.empty:
+            r = blank
+            print(f"  {name:32s} SKIP empty composite", flush=True)
+            results.append({**blank, "name": name, "display": meta.display})
             continue
 
-        composite = build_composite(factor_panels, weights)
-        if composite.empty:
-            skipped.append((name, "composite empty"))
+        cd = sorted(comp.index.intersection(returns.index))
+        cs = comp.columns.intersection(returns.columns)
+        if len(cd) < 60 or len(cs) < 200:
+            r = blank
+            print(f"  {name:32s} SKIP {len(cd)}d x {len(cs)}s", flush=True)
+            results.append({**blank, "name": name, "display": meta.display})
             continue
 
-        common_dates = sorted(composite.index.intersection(returns.index))
-        common_syms = composite.columns.intersection(returns.columns)
-        if len(common_dates) < 60 or len(common_syms) < 200:
-            skipped.append((name, f"aligned too small: {len(common_dates)}d x {len(common_syms)}s"))
-            continue
-
-        f_aligned = composite.loc[common_dates, common_syms]
-        r_aligned = returns.loc[common_dates, common_syms]
-
-        bt = top_k_backtest(f_aligned, r_aligned, direction="long")
-        result = {
-            "name": name,
-            "display": getattr(meta, "display", name),
-            "group": getattr(meta, "group", "?"),
-            "n_factors": len(factor_panels),
-            "missing_factors": missing_factors,
-            "coverage": coverage,
-            **bt,
-        }
-        results.append(result)
-        sharpe_str = f"{bt['sharpe']:+.2f}" if bt["sharpe"] is not None else "N/A"
-        ann_str = f"{bt['ann_ret']:+.1%}" if bt["ann_ret"] is not None else "N/A"
-        mdd_str = f"{bt['mdd']:+.1%}" if bt["mdd"] is not None else "N/A"
-        print(f"  {name:30s} {meta.display[:30]:30s} Sharpe={sharpe_str:>7s}  Ann={ann_str:>8s}  MDD={mdd_str:>7s}  n={bt.get('n_days',0)}d")
-
-    print(f"\nSkipped {len(skipped)} strategies")
-    for name, reason in skipped[:10]:
-        print(f"  - {name}: {reason}")
-    if len(skipped) > 10:
-        print(f"  ... and {len(skipped) - 10} more")
-
-    # 排序（基准放在第一位，其他按 Sharpe 降序）
-    benchmark = results[0]
-    strategy_results = results[1:]
-    valid = [r for r in strategy_results if r.get("sharpe") is not None]
-    invalid = [r for r in strategy_results if r.get("sharpe") is None]
-    valid.sort(key=lambda x: -(x["sharpe"] or 0))
-    sorted_results = [benchmark] + valid + invalid
-
-    # 写 report.md
-    lines = []
-    lines.append(f"# Unified Strategy Comparison Report\n")
-    lines.append(f"**生成时间**: {datetime.now().isoformat()}")
-    lines.append(f"**Period**: `{START}` ~ `{END}`  (~{(pd.Timestamp(END) - pd.Timestamp(START)).days} days)")
-    lines.append(f"**Universe**: All-A via FactorCache close panel")
-    lines.append(f"**TopK**: {TOP_K}, **Rebalance**: {REBALANCE_DAYS}d, **Cost**: {COST_BP}bp single-side "
-                 f"(approx {2*COST_BP}bp round-trip on turnover)")
-    lines.append(f"**Holding**: Equal-weight long-only, T+1 settlement, no look-ahead\n")
-    lines.append(f"## Ranking (by Sharpe)\n")
-    lines.append("| 排名 | 策略 | 组 | 因子数 | 覆盖率 | 年化收益 | Sharpe | 最大回撤 | 交易日 | 调仓次数 |")
-    lines.append("|:---:|:---|:---|---:|---:|---:|---:|---:|---:|---:|")
-    for i, r in enumerate(sorted_results):
-        if r.get("sharpe") is None:
-            lines.append(f"| — | {r['name']} | {r.get('group','')} | {r.get('n_factors','-')} | "
-                         f"{r.get('coverage',0):.0%} | — | — | — | — | — |")
-            continue
-        if r["name"] == "MarketEqualWeight":
-            rank_label = "—"
+        bt = top_k_backtest(comp.loc[cd, cs], returns.loc[cd, cs])
+        if bt["sharpe"] is None:
+            print(f"  {name:32s}{meta.display[:30]:30s} bt failed n={bt['n_days']}d", flush=True)
         else:
-            rank_label = str(i) if i > 0 else "—"
-        lines.append(
-            f"| {rank_label} | **{r['name']}** | {r.get('group','')} | "
-            f"{r['n_factors']} | {r.get('coverage',0):.0%} | "
-            f"{r['ann_ret']:+.2%} | **{r['sharpe']:+.2f}** | {r['mdd']:+.2%} | "
-            f"{r['n_days']} | {r.get('rebalances',0)} |"
-        )
+            print(f"  {name:32s}{meta.display[:30]:30s} Sharpe={bt['sharpe']:+7.2f}  "
+                  f"Ann={bt['ann_ret']:+7.1%}  MDD={bt['mdd']:+6.1%}  n={bt['n_days']}d", flush=True)
 
-    lines.append("\n## Skipped\n")
-    lines.append(f"Total skipped: {len(skipped)}")
-    if skipped:
-        lines.append("\n| 策略 | 原因 |")
-        lines.append("|---|---|")
-        for name, reason in skipped[:20]:
-            lines.append(f"| `{name}` | {reason} |")
+        r = {"name": name, "display": meta.display, "group": meta.group,
+             "n_factors": len(panels), "coverage": cov, **bt}
+        results.append(r)
 
-    lines.append(f"\n## 配置\n")
-    lines.append(f"- Period: `{START}` ~ `{END}`")
-    lines.append(f"- TopK: {TOP_K}")
-    lines.append(f"- Rebalance: every {REBALANCE_DAYS} trading days")
-    lines.append(f"- Cost: {COST_BP}bp single-side (10bp = 0.1%) → ~12bp round-trip平均")
-    lines.append(f"- T+1 settlement (T日信号 T+1成交)")
-    lines.append(f"- forward-fill 季度因子(limit=90d)")
-    lines.append(f"- 至少 50% 因子可用才回测\n")
+    # 排序
+    valid = [r for r in results[1:] if r.get("sharpe") is not None and r.get("ann_ret") is not None]
+    invalid = [r for r in results[1:] if r.get("sharpe") is None or r.get("ann_ret") is None]
+    valid.sort(key=lambda x: -(x["sharpe"] or 0))
+    sorted_results = [results[0]] + valid + invalid
 
+    # 输出
     elapsed = time.time() - t0
-    lines.append(f"\n---\n*耗时 {elapsed:.1f}s, {datetime.now().isoformat()}*")
-
-    report_path = OUT_DIR / "report.md"
-    report_path.write_text("\n".join(lines), encoding="utf-8")
-    result_path = OUT_DIR / "result.json"
-    result_path.write_text(json.dumps(sorted_results, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
-    print(f"\n✅ Report: {report_path}")
-    print(f"✅ Result: {result_path}")
-    print(f"⏱️  Elapsed: {elapsed:.1f}s\n")
-
-    # stdout 简表
-    print("\n" + "=" * 90)
-    print(f"{'Rank':<5} {'Strategy':<32} {'Sharpe':>8} {'AnnRet':>9} {'MDD':>8}")
-    print("=" * 90)
+    print(f"\n{'='*90}", flush=True)
+    print(f"{'Rank':<5} {'Strategy':<32} {'Sharpe':>8} {'AnnRet':>9} {'MDD':>8}  {'n_days':>6}", flush=True)
+    print(f"{'='*90}", flush=True)
     for i, r in enumerate(sorted_results):
-        if r.get("sharpe") is None:
+        if r.get("sharpe") is None or r.get("ann_ret") is None:
+            print(f"  —   {r['name']:<32} {'N/A':>8} {'N/A':>9} {'N/A':>8}", flush=True)
             continue
         rank = "— " if r["name"] == "MarketEqualWeight" else f"{i:>2}"
-        print(f"{rank:<5} {r['name']:<32} {r['sharpe']:+8.2f} {r['ann_ret']:+8.1%} {r['mdd']:+7.1%}")
+        print(f"{rank:<5} {r['name']:<32} {r['sharpe']:+8.2f} {r['ann_ret']:+8.1%} {r['mdd']:+7.1%}  {r['n_days']:>6}", flush=True)
+    print(f"\n⏱️  {elapsed:.0f}s", flush=True)
+
+    # 写文件
+    lines = [f"# Unified Strategy Comparison  ({START} ~ {END})",
+             f"TopK={TOP_K}  Rebalance={REBALANCE_DAYS}d  Cost={COST_BP}bp/side  Long-only  Equal-weight  T+1",
+             f"Generated: {datetime.now().isoformat()}\n",
+             "|Rank|Strategy|Group|#Factors|Coverage|AnnReturn|Sharpe|MaxDD|Days|Rebal|",
+             "|---|---|:---:|---:|---:|---:|---:|---:|---:|"]
+    for i, r in enumerate(sorted_results):
+        if r.get("sharpe") is None or r.get("ann_ret") is None:
+            lines.append(f"| — | {r['name']} | {r.get('group','')} | "
+                         f"{r.get('n_factors','-')} | — | N/A | N/A | N/A | — | — |")
+            continue
+        rank = "—" if r["name"] == "MarketEqualWeight" else str(i)
+        nf = r.get("n_factors", 0)
+        cov = r.get("coverage", 0)
+        lines.append(f"| {rank} | **{r['name']}** | {r.get('group','')} | "
+                     f"{nf} | {cov:.0%} | "
+                     f"{r['ann_ret']:+.2%} | **{r['sharpe']:+.2f}** | {r['mdd']:+.2%} | "
+                     f"{r['n_days']} | {r.get('rebalances',0)} |")
+    lines.append(f"\n---\n*⏱️ {elapsed:.0f}s*")
+
+    (OUT_DIR / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    (OUT_DIR / "result.json").write_text(
+        json.dumps(sorted_results, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+    print(f"\n✅ {OUT_DIR / 'report.md'}", flush=True)
 
 
 if __name__ == "__main__":

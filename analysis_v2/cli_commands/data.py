@@ -2410,3 +2410,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     prs.set_defaults(handler=_cmd_refresh_symbols)
 
+    # ── audit ──────────────────────────────────────────────────
+    from analysis_v2.cli_commands.data_audit import register as _register_audit
+    _register_audit(sub)
+

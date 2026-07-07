@@ -40,10 +40,12 @@ logger = logging.getLogger(__name__)
 
 
 def _should_skip_panel_ctx(fg_factors: list[str], fg_name: str) -> bool:
-    """估值/财务因子组无 panel ctx 依赖 → 自动跳过 PanelContext 构建。
+    """判定本批次是否应跳过 PanelContext 构建。
 
-    判定标准：file_group='financial' 且整组因子都不声明 compute_batch 的 _ctx 参数
-    （即不依赖横截面 panel 视图），于是 PanelContext 重矩阵是浪费。
+    两种情况：
+    1. financial 组中所有因子都属于 valuation 类（其 compute_batch 有 fast path，
+       通过 _valuation_fast_path 直接读 stock_valuation，无需 PanelContext）。
+    2. financial 组中无 factor 声明 _ctx 参数（无横截面依赖）。
     """
     import inspect
 
@@ -51,14 +53,26 @@ def _should_skip_panel_ctx(fg_factors: list[str], fg_name: str) -> bool:
         return False
     from ..factors import FactorRegistry
 
+    n_ctx = 0
+    n_val = 0
+    total = 0
     for name in fg_factors:
+        total += 1
         try:
             f = FactorRegistry.get(name)
             if "_ctx" in inspect.signature(f.compute_batch).parameters:
-                return False
+                n_ctx += 1
+            if f.category == "valuation":
+                n_val += 1
         except ValueError:
             continue
-    return True
+    # 1) 全valuation类 → 跳过（fast path 已接管）
+    if n_val == total > 0:
+        return True
+    # 2) 无 _ctx 依赖 → 跳过
+    if n_ctx == 0:
+        return True
+    return False
 
 
 # ── 内存准入护栏 ──
@@ -341,6 +355,20 @@ def _phase2_multi_date(
     for chunk_idx in range(0, len(dates), chunk_size):
         chunk_dates = dates[chunk_idx : chunk_idx + chunk_size]
         chunk_start, chunk_end = chunk_dates[0], chunk_dates[-1]
+
+        # ── 每块重新过滤已存在因子（前块可能已写入部分因子）──
+        chunk_filtered = _filter_existing_factors(
+            fg_factors, chunk_end, fg_name, output_dir
+        )
+        skipped = len(fg_factors) - len(chunk_filtered)
+        if skipped:
+            logger.info(
+                "  [%s] chunk %d: filtered %d already-computed factors",
+                fg_name, chunk_idx // chunk_size + 1, skipped,
+            )
+            fg_factors = chunk_filtered
+        if not fg_factors:
+            continue
 
         num_batches = (len(fg_factors) + factor_batch_size - 1) // factor_batch_size
         for sub_start in range(0, len(fg_factors), factor_batch_size):

@@ -2731,6 +2731,44 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             log_api_error(f"get_limit_up_pool for {date}", e)
             return pd.DataFrame()
 
+    def get_limit_up_pool_detailed(self, date: str, pool_type: str = "today") -> pd.DataFrame:
+        """详细涨停板数据（涨停池/炸板池/强势股池）
+
+        比 get_limit_up_pool 返回更多字段（含涨停原因、封板时间、封板资金等）。
+        """
+        self._require_available()
+        try:
+            nd = self._normalize_date(date)
+            pool_map = {
+                "today": ak.stock_zt_pool_em,
+                "previous": ak.stock_zt_pool_previous_em,
+                "strong": ak.stock_zt_pool_strong_em,
+                "zbgc": ak.stock_zt_pool_zbgc_em,
+            }
+            func = pool_map.get(pool_type)
+            if func is None:
+                raise ValueError(f"Unknown pool_type: {pool_type}")
+            df = func(date=nd)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {
+                "代码": "symbol",
+                "名称": "name",
+                "涨停原因": "sector",
+                "最新价": "close",
+                "涨跌幅": "pct_chg",
+                "封板时间": "seal_time",
+                "封板资金": "seal_amount",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
+            df["pool_type"] = pool_type
+            return df
+        except Exception as e:
+            log_api_error(f"get_limit_up_pool_detailed for {date}", e)
+            return pd.DataFrame()
+
     def get_limit_down_pool(self, date: str) -> pd.DataFrame:
         """跌停股池"""
         self._require_available()
@@ -5615,4 +5653,50 @@ def get_stock_daily_tx(
         return df.sort_index() if not df.empty else pd.DataFrame()
     except Exception as e:
         log_api_error(f"get_stock_daily_tx for {symbol}", e)
+        return pd.DataFrame()
+
+
+def get_fund_name_em() -> pd.DataFrame:
+    """通过东方财富获取公募基金全量列表
+
+    Returns:
+        DataFrame: 基金代码(基金代码)、基金简称(name)等
+    """
+    try:
+        df = ak.fund_name_em()
+        if df is None or df.empty:
+            return pd.DataFrame()
+        df = df[df["基金代码"].astype(str).str.len() == 6]
+        df = df.rename(columns={"基金代码": "etf_code", "基金简称": "name"})
+        return df
+    except Exception as e:
+        logger.error(f"get_fund_name_em failed: {e}")
+        return pd.DataFrame()
+
+
+def get_fund_individual_achievement_xq(code: str) -> pd.DataFrame:
+    """通过雪球获取基金多周期业绩
+
+    Returns:
+        DataFrame: 多周期业绩数据（含区间收益、最大回撤、同类排名）
+    """
+    try:
+        df = ak.fund_individual_achievement_xq(code)
+        if df is None or df.empty:
+            return pd.DataFrame()
+        # 标准化列名：akshare 版本不同可能返回不同列名
+        if "本产品最大回撒" in df.columns:
+            df = df.rename(columns={"本产品最大回撒": "本产品最大回撤"})
+        rename_map = {
+            "self_max_draw_down": "本产品最大回撤",
+            "self_annual_performance_list": "周期收益同类排名",
+            "self_nav": "本产品区间收益",
+            "self_nav_rank": "周期收益同类排名",
+        }
+        existing_renames = {k: v for k, v in rename_map.items() if k in df.columns}
+        if existing_renames:
+            df = df.rename(columns=existing_renames)
+        return df
+    except Exception as e:
+        logger.error(f"get_fund_individual_achievement_xq for {code} failed: {e}")
         return pd.DataFrame()

@@ -31,6 +31,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 from scipy import stats
 
 from analysis_v2.core.config import FACTOR_CACHE_DIR, ML_DATA_DIR
@@ -262,47 +263,77 @@ def compute_dim_zscore(
     factor_cols: list[str],
     nan_filter: bool = True,
 ) -> pd.Series:
-    """对单日截面计算复合 z-score。"""
+    """对单日截面计算复合 z-score。
+
+    优化: 不对 sub 做 .copy(), 直接在 view 上 transform。
+    """
     avail = [c for c in factor_cols if c in df_day.columns]
     if not avail:
         return pd.Series(np.nan, index=df_day.index)
 
-    sub = df_day[avail].copy()
-
-    z_list = []
-    for col in avail:
-        s = sub[col].astype(float)
-        # 过滤极值 NaN
-        s = s.replace([np.inf, -np.inf], np.nan)
-        if s.isna().all():
-            continue
-        mu, sd = s.mean(), s.std()
-        if sd == 0 or pd.isna(sd):
-            continue
-        z = (s - mu) / sd
-        z = z.clip(-3, 3)
-        z_list.append(z)
-
-    if not z_list:
-        return pd.Series(np.nan, index=df_day.index)
-
-    # 等权合成（skipna=True: 每只股票仅基于它有数据的因子算分）
-    z_df = pd.concat(z_list, axis=1)
-    score = z_df.mean(axis=1, skipna=True)
+    # 直接在原 DataFrame 上做向量化 z-score, 不再逐列 concat
+    sub = df_day[avail]
+    # 一次性转 float, 替换 inf
+    sub = sub.apply(lambda s: s.astype(float).replace([np.inf, -np.inf], np.nan), axis=0)
+    mu = sub.mean(axis=0)
+    sd = sub.std(axis=0)
+    # 避免除零: sd==0 或 NaN 处的 z 置为 NaN
+    z = (sub - mu) / sd
+    z = z.clip(-3, 3)
+    # 等权合成: 每行取 skipna 的 mean
+    score = z.mean(axis=1, skipna=True)
     return score
+
+
+def _collect_needed_columns(
+    years: list[int],
+) -> list[str]:
+    """收集所有年份需要的因子列名并去重。
+    
+    本质是 DIMENSION_FACTORS 的扁平化：对每一年，保留该年可用的因子
+    （enhanced 类因子在 2024 前不可用）。
+    """
+    from dimension_fixed_factors import DIMENSION_FACTORS as FIXED_FACTORS
+
+    needed: set[str] = set()
+    for year in years:
+        for dim_name, mappings in FIXED_FACTORS.items():
+            for factor_name, category in mappings:
+                if category == "enhanced" and year < 2024:
+                    continue
+                needed.add(factor_name)
+    return sorted(needed)
+
+
+# 用作未来收益列合并时键的列；动态判断 instrument/symbol
+_KEY_COLUMNS = ("instrument", "symbol")
+_DATE_COLUMNS = ("date", "trade_date")
 
 
 def load_factors_consolidated(
     data_dir: str,
     years: list[int],
+    needed_columns: list[str] | None = None,
 ) -> pd.DataFrame:
-    """从预合并年度 parquet 文件读取因子数据 (consolidated_merged/factors_<year>.parquet)。"""
-    all_dfs = []
+    """从预合并年度 parquet 文件读取因子数据 (consolidated_merged/factors_<year>.parquet)。
+
+    优化:
+    - 列裁剪: 只读 needed_columns 指定的列，避免全量加载 526 列
+      （52 个唯一因子 + symbol/date ≈ 55 列，仅占原 10%）
+    - 按年逐步 read_parquet 并 append 到 list, 避免在函数内持多年份引用
+    """
+    all_dfs: list[pd.DataFrame] = []
     t0 = time.time()
     merged_dir = os.path.join(
         data_dir if data_dir else ".",
         "consolidated_merged"
     )
+
+    # 计算需要的列，加上必备键列
+    extra_keys = list(_KEY_COLUMNS) + list(_DATE_COLUMNS)
+    if needed_columns is None:
+        needed_columns = _collect_needed_columns(years)
+    cols_to_read: set[str] = set(needed_columns) | set(extra_keys)
 
     for year in years:
         fpath = os.path.join(merged_dir, f"factors_{year}.parquet")
@@ -311,16 +342,22 @@ def load_factors_consolidated(
             continue
 
         try:
-            df = pd.read_parquet(fpath)
+            # 先读 schema 确定实际存在的列，避免 KeyError
+            schema = pq.ParquetFile(fpath).schema_arrow
+            avail_cols = {f.name for f in schema}
+            read_cols = [c for c in cols_to_read if c in avail_cols]
+            df = pd.read_parquet(fpath, columns=read_cols)
             if not df.empty:
                 all_dfs.append(df)
-                print(f"  {year}: {len(df):,} 行 × {len(df.columns)} 列", flush=True)
+                print(f"  {year}: {len(df):,} 行 × {len(df.columns)} 列 ({len(read_cols)}/{len(cols_to_read)} 列命中)", flush=True)
+            del schema
         except Exception as e:
             print(f"    ⚠️  {fpath}: {e}", file=sys.stderr, flush=True)
 
     if not all_dfs:
         return pd.DataFrame()
 
+    # concat 时 pyarrow 后端比 numpy 占内存少 ~30%
     full = pd.concat(all_dfs, ignore_index=True)
     elapsed = time.time() - t0
     del all_dfs
@@ -455,7 +492,9 @@ def main():
     # ── Step 1: 加载数据 ──
     print("\n  Step 1: 加载因子数据...")
     if args.consolidated:
-        full = load_factors_consolidated(data_dir, years)
+        needed = _collect_needed_columns(years)
+        # 加上 future_return_1d 可能用到的标识列
+        full = load_factors_consolidated(data_dir, years, needed_columns=needed)
     else:
         full = load_factors_file_group(data_dir, years)
 
@@ -561,13 +600,18 @@ def main():
     daily_records = []
     t0 = time.time()
 
-    dates_sorted = sorted(full["date"].unique())
-    for i, date in enumerate(dates_sorted):
+    # 用 groupby 迭代避免逐日 .copy() 全量数据 (零拷贝 view)
+    # 按 date 排序确保顺序稳定
+    full_sorted = full.sort_values("date", kind="mergesort")
+    date_grouper = full_sorted.groupby("date", sort=True)
+    n_dates = full["date"].nunique()
+
+    for i, (date, day_df) in enumerate(date_grouper):
         if i % 50 == 0:
             elapsed = time.time() - t0
-            print(f"    [{i}/{len(dates_sorted)}] {date.date()} ({elapsed:.0f}s)", flush=True)
+            print(f"    [{i}/{n_dates}] {date.date()} ({elapsed:.0f}s)", flush=True)
 
-        day_df = full[full["date"] == date].copy()
+        # day_df 是 view, 不需要 .copy()
         if "future_return_1d" not in day_df.columns:
             continue
 
@@ -587,19 +631,23 @@ def main():
             if score.isna().all():
                 continue
 
-            v = valid.copy()
-            v["_score"] = score
-            v = v.dropna(subset=["_score"])
-            if len(v) < 50:
+            # 不再 v = valid.copy(); 用 reindex + dropna 取得有效子集
+            mask = score.notna()
+            if mask.sum() < 50:
                 continue
-
-            n_top = max(30, int(len(v) * 0.1))
-            top = v.nlargest(n_top, "_score")
-            alpha = top["future_return_1d"].mean() - market_ret
+            n_top = max(30, int(mask.sum() * 0.1))
+            # nlargest 直接在带 score 的子集上做
+            top_score = score[mask].nlargest(n_top)
+            top_ret = valid.loc[top_score.index, "future_return_1d"]
+            alpha = top_ret.mean() - market_ret
             row[dim] = alpha
 
         if len(row) > 1:
             daily_records.append(row)
+
+    # 释放 groupby 引用, 减少 full_sorted 生命周期内的额外引用计数
+    del full_sorted, date_grouper
+    import gc; gc.collect()
 
     if not daily_records:
         print("❌ 没有计算出任何 alpha")

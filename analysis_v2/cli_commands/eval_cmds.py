@@ -86,3 +86,25 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pd2.set_defaults(handler=_cmd_dedup)
 
     _register_evaluation(sub)
+
+    # ── eval comprehensive (direct, not under evaluation/) ──
+    from .evaluation import _cmd_comprehensive as _cmd_comprehensive_
+
+    pec = sub.add_parser(
+        "comprehensive",
+        help="全面因子评估（IC/分组收益/IC衰减），替代 comprehensive_factor_eval_v1..v7",
+    )
+    pec.add_argument("--factor", "-f", type=str, required=True, help="因子名")
+    pec.add_argument("--start", type=str, required=True, help="起始日期 YYYY-MM-DD")
+    pec.add_argument("--end", type=str, required=True, help="终止日期 YYYY-MM-DD")
+    pec.add_argument(
+        "--mode",
+        type=str,
+        default="all",
+        choices=["ic", "group", "decay", "all"],
+        help="评估模式（默认 all）",
+    )
+    pec.add_argument("--n-groups", type=int, default=5, help="分组收益组数（默认 5）")
+    pec.add_argument("--max-lag", type=int, default=20, help="IC 衰减最大 lag（默认 20）")
+    pec.add_argument("--output", type=str, default="", help="输出目录（默认 TEMP_EVALUATION_DIR）")
+    pec.set_defaults(handler=_cmd_comprehensive_)

@@ -270,6 +270,7 @@ _METHOD_PRIORITY = {
     "get_realtime_news": ["newsnow"],
     "get_realtime_hot": ["akshare"],
     "get_commodity_futures_daily": ["akshare", "tushare"],
+    "get_gold_price": ["akshare", "eastmoney", "tushare"],
     "get_macro_series": ["eastmoney", "tushare", "akshare"],
 }
 

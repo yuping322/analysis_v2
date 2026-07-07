@@ -77,12 +77,16 @@ class ReportPipelineComponent(ComponentBase):
 
         report_path = self._generate_html(reporter, metrics, ic_charts + bt_charts)
 
-        return pd.DataFrame([{
-            "report_path": str(report_path),
-            "ic_charts": ",".join(str(p) for p in ic_charts),
-            "bt_charts": ",".join(str(p) for p in bt_charts),
-            "n_metrics_groups": len(metrics),
-        }])
+        return pd.DataFrame(
+            [
+                {
+                    "report_path": str(report_path),
+                    "ic_charts": ",".join(str(p) for p in ic_charts),
+                    "bt_charts": ",".join(str(p) for p in bt_charts),
+                    "n_metrics_groups": len(metrics),
+                }
+            ]
+        )
 
     @staticmethod
     def _plot_ic_charts(
@@ -176,7 +180,9 @@ class ReportPipelineComponent(ComponentBase):
         return result
 
     @staticmethod
-    def _row_to_float_dict(df: pd.DataFrame | None, skip_cols: set[str] | None = None) -> dict[str, float]:
+    def _row_to_float_dict(
+        df: pd.DataFrame | None, skip_cols: set[str] | None = None
+    ) -> dict[str, float]:
         if df is None or df.empty:
             return {}
         row = df.iloc[0]

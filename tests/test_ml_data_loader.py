@@ -196,10 +196,10 @@ class TestModelRegistry:
             model_path = version_dir / "model.pkl"
             assert meta_path.exists()
             assert model_path.exists()
-            with open(meta_path) as f:
+            with meta_path.open() as f:
                 data = json.load(f)
             assert data["name"] == "test_meta"
             assert data["metrics"]["acc"] == 0.9
-            with open(model_path, "rb") as f:
-                obj = pickle.load(f)
+            with model_path.open("rb") as f:
+                obj = pickle.load(f)  # noqa: S301
             assert obj == [1, 2, 3]

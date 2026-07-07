@@ -155,8 +155,12 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
    "defense_sentiment": ".defense_sentiment",
     # Fund Flow 因子（资金流净流入/大小单动量）
     "defense_fund_flow": ".defense_fund_flow",
-    # Capital Gain Overhang（处置效应 / 行为金融学）
-    "capital_gain_overhang": ".capital_gain_overhang",
+     # Capital Gain Overhang（处置效应 / 行为金融学）
+     "capital_gain_overhang": ".capital_gain_overhang",
+     # CGO 批量面板版（含 cgo_capital_gain_overhang 注册）
+     "cgo_capital_gain_overhang": ".capital_gain_overhang",
+    # Buy/Sell Pressure（量价买卖压力因子）
+    "buy_pressure": ".buy_sell_pressure",
     # Momentum Decomposition（动量分解 / 球队硬币）
     "momentum_decomposition": ".momentum_decomposition",
     # CPV 高频价量相关性因子（华泰证券复现）
@@ -164,6 +168,16 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     # Industry Reversal 行业反转效应
     "industry_reversal": ".industry_reversal",
     "top5_composite": ".top5_composite",
+    # Block 9 - 筹码分布因子 (ASR / CYQK_C / CKDW / PRP)
+    "chip": ".chip_distribution",
+    # Smart Money 聪明钱因子 (机构订单流识别)
+    "smart_money": ".smart_money_20",
+    # Salience Theory STR 因子 (凸显理论, cross-sectional)
+    "salience": ".salience_str",
+    # RFScore7 — 7信号基本面质量评分 (Piotroski改编A股版)
+    "defense_rfscore7": ".defense_rfscore7",
+    # Block 10 - 网络中心度因子（SCC / TCC / CC）
+    "network": ".stock_network_centrality",
    }
 
 _loaded_modules: set[str] = set()

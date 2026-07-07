@@ -11,6 +11,7 @@ import os
 import sys
 import time
 from pathlib import Path
+from typing import IO
 
 from .exceptions import CacheError, LockTimeoutError
 
@@ -28,7 +29,7 @@ class FileLock:
     ):
         self.lock_path = Path(lock_path).resolve()
         self.timeout = timeout
-        self._lock_file = None
+        self._lock_file: IO[str] | None = None
         self._is_windows = sys.platform == "win32"
         if allowed_base is not None:
             resolved_base = Path(allowed_base).resolve()

@@ -5,6 +5,7 @@ import json
 import logging
 import pathlib
 import tempfile
+from datetime import datetime
 from typing import Any
 
 import numpy as np
@@ -739,4 +740,195 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     esc.add_argument("--end", type=str, default=None, help="终止日期")
     esc.add_argument("--json", action="store_true", help="输出 JSON 到 stdout")
     esc.set_defaults(handler=_cmd_scan)
+
+    # ── eval comprehensive — 全面因子评估 ─────────────────────
+    ec = sub.add_parser(
+        "comprehensive",
+        help="全面因子评估（IC/分组收益/IC衰减），替代 comprehensive_factor_eval_v1..v7",
+    )
+    ec.add_argument("--factor", "-f", type=str, required=True, help="因子名")
+    ec.add_argument("--start", type=str, required=True, help="起始日期 YYYY-MM-DD")
+    ec.add_argument("--end", type=str, required=True, help="终止日期 YYYY-MM-DD")
+    ec.add_argument(
+        "--mode",
+        type=str,
+        default="all",
+        choices=["ic", "group", "decay", "all"],
+        help="评估模式（默认 all）",
+    )
+    ec.add_argument("--n-groups", type=int, default=5, help="分组收益组数（默认 5）")
+    ec.add_argument("--max-lag", type=int, default=20, help="IC 衰减最大 lag（默认 20）")
+    ec.add_argument("--output", type=str, default="", help="输出目录（默认 TEMP_EVALUATION_DIR）")
+    ec.set_defaults(handler=_cmd_comprehensive)
+
+
+def _cmd_comprehensive(args: argparse.Namespace) -> int:
+    """全面因子评估——IC / 分组收益 / IC 衰减。
+
+    替代 comprehensive_factor_eval_v1..v7 + framework_evaluate_v2..v6。
+    输出 data_cache/temp/evaluation/eval_comprehensive_<run_id>/ 下标准三件套。
+    """
+    import subprocess as _sp
+    from datetime import timezone as _tz
+
+    from analysis_v2.core.config import TEMP_EVALUATION_DIR as _EVAL_DIR
+    from analysis_v2.core.run_context import has_run_context, init_run_context, get_run_context
+
+    if not has_run_context():
+        init_run_context(domain="eval", command="comprehensive")
+    ctx = get_run_context()
+    output_dir = pathlib.Path(args.output) if args.output else ctx.output_dir(_EVAL_DIR)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    now = datetime.now(_tz.utc)
+
+    _load_and_run_comprehensive(args, output_dir, now)
+
+    git_sha: str = ""
+    try:
+        git_sha = _sp.check_output(
+            ["git", "rev-parse", "--short", "HEAD"], stderr=_sp.DEVNULL, text=True
+        ).strip()
+    except Exception:
+        git_sha = "unknown"
+
+    with (output_dir / "manifest.json").open("w") as f:
+        manifest = {
+            "command": "eval comprehensive",
+            "args": {
+                "factor": args.factor,
+                "start": args.start,
+                "end": args.end,
+                "mode": args.mode,
+                "n_groups": args.n_groups,
+                "max_lag": args.max_lag,
+            },
+            "exit_code": 0,
+            "run_id": ctx.run_id,
+            "time": now.isoformat(),
+            "git_sha": git_sha,
+        }
+        json.dump(manifest, f, indent=2)
+
+    print(json.dumps({"output_dir": str(output_dir), "status": "ok", "mode": args.mode}))
+    return 0
+
+
+def _load_and_run_comprehensive(
+    args: argparse.Namespace,
+    output_dir: pathlib.Path,
+    now: datetime,
+) -> None:
+    from analysis_v2.core import FactorCache
+    from analysis_v2.evaluation.unified.evaluator import FactorEval
+
+    cache = FactorCache()
+    ohlcv = cache.load_market_panel(args.start, args.end)
+    close = ohlcv["close"]
+    returns = close.pct_change().iloc[1:]
+
+    factor_panel = cache.get(args.factor, args.start, args.end)
+    if factor_panel is None or factor_panel.empty:
+        print(json.dumps({"error": f"Factor '{args.factor}' not found in cache"}))
+        return
+
+    common_dates = factor_panel.index.intersection(returns.index)
+    common_symbols = factor_panel.columns.intersection(returns.columns)
+    factor_panel = factor_panel.loc[common_dates, common_symbols]
+    returns = returns.loc[common_dates, common_symbols]
+
+    evaluator = FactorEval()
+    result: dict[str, Any] = {}
+    mode = args.mode
+
+    if mode in ("ic", "all"):
+        ic_series = evaluator.ic(factor_panel, returns)
+        summary = evaluator.ic_summary(ic_series)
+        result["ic"] = summary
+
+    if mode in ("group", "all"):
+        grp = FactorEval.group_returns(factor_panel, returns, n_groups=args.n_groups)
+        if not grp.empty:
+            result["group_returns"] = grp.to_dict(orient="records")
+
+    if mode in ("decay", "all"):
+        decay = evaluator.ic_decay(factor_panel, close, max_lag=args.max_lag)
+        if not decay.empty:
+            result["ic_decay"] = decay.to_dict(orient="index")
+
+    with (output_dir / "result.json").open("w") as f:
+        json.dump(result, f, indent=2, default=str)
+
+    _write_comprehensive_report(output_dir, args, result, now)
+
+
+def _write_comprehensive_report(
+    output_dir: pathlib.Path,
+    args: argparse.Namespace,
+    result: dict[str, Any],
+    now: datetime,
+) -> None:
+    lines: list[str] = [
+        f"# 全面因子评估: {args.factor}",
+        "",
+        f"- **时间区间**: {args.start} → {args.end}",
+        f"- **评估模式**: {args.mode}",
+        f"- **运行 ID**: `{args.run_id if hasattr(args, 'run_id') else ''}`",
+        "",
+    ]
+
+    if "ic" in result:
+        ic = result["ic"]
+        lines += [
+            "## IC 评估",
+            "",
+            "| 指标 | 值 |",
+            "|---|---|",
+            f"| Mean IC | {ic['mean_ic']:.6f} |",
+            f"| Std IC | {ic['std_ic']:.6f} |",
+            f"| IR | {ic['ir']:.4f} |",
+            f"| t-stat | {ic['t_stat']:.4f} |",
+            f"| p-value | {ic['p_value']:.6f} |",
+            f"| Positive % | {ic['pos_pct']:.2%} |",
+            f"| N Days | {ic['n_days']} |",
+            "",
+        ]
+
+    if "group_returns" in result:
+        grp = result["group_returns"]
+        monotonic = "yes" if any(g.get("monotonicity", False) for g in grp) else "no"
+        lines += [
+            "## 分组收益",
+            "",
+            "| Group | Mean | Std | Sharpe | N Dates | Cum Return |",
+            "|---|---|---|---|---|---|",
+        ]
+        for g in grp:
+            lines.append(
+                f"| {g['group']} | {g['mean']:.6f} | {g['std']:.6f} "
+                f"| {g['sharpe']:.4f} | {g['n_dates']} | {g['cum_return']:.4%} |"
+            )
+        lines += ["", f"**单调性**: {monotonic}", ""]
+
+    if "ic_decay" in result:
+        dd = result["ic_decay"]
+        lines += [
+            "## IC 衰减",
+            "",
+            "| Lag | IC Mean | IC Std | Pos % | N Days |",
+            "|---|---|---|---|---|",
+        ]
+        for lag, d in dd.items():
+            lines.append(
+                f"| {lag} | {d['ic_mean']:.6f} | {d['ic_std']:.6f} "
+                f"| {d['ic_pos_pct']:.2%} | {d['n_days']} |"
+            )
+        lines += [""]
+
+    lines += [
+        "---",
+        f"_Generated: {now.isoformat()}_",
+    ]
+
+    with (output_dir / "report.md").open("w") as f:
+        f.write("\n".join(lines) + "\n")
 

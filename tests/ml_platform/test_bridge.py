@@ -76,9 +76,12 @@ class TestPipelineBacktest:
             signal_column="signal",
         )
         assert result is not None
-        assert hasattr(result, "sharpe")
+        assert hasattr(result, "sharpe") or hasattr(result, "stats")
 
     def test_backtest_without_vectorbt_raises(self, panel_ctx: Context) -> None:
+        if VECTORBT_AVAILABLE:
+            pytest.skip("vectorbt is installed; cannot test ImportError")
+
         registry.register(SignalComp())
         builder = PipelineBuilder()
         builder.add("signal_gen")

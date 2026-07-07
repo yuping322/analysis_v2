@@ -25,16 +25,20 @@ import pandas as pd
 
 # Change to strategies dir for relative imports to work
 HERE = Path(__file__).parent
-os.chdir(str(HERE))
-_original_dir = os.getcwd()
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 
-# Setup matplotlib for png
+from backtest import equal_weight_benchmark, BacktestConfig
+from data_loader import load_full_universe, compute_market_regime
+import s1_regime_conditional
+import s2_dynamic_weights
+import s3_fscore_quality
+import s4_low_vol_defensive
+import s5_single_factor_baseline
+import reporting
+
 import matplotlib
 matplotlib.use("Agg")
-
-# 中文字体（macOS 上常见）
 from matplotlib import font_manager
 for name in ["/System/Library/Fonts/PingFang.ttc", "/Library/Fonts/Songti.ttc"]:
     if Path(name).exists():
@@ -43,17 +47,6 @@ for name in ["/System/Library/Fonts/PingFang.ttc", "/Library/Fonts/Songti.ttc"]:
             break
         except Exception:
             pass
-
-# Import strategies (after path setup)
-import s1_regime_conditional
-import s2_dynamic_weights
-import s3_fscore_quality
-import s4_low_vol_defensive
-import s5_single_factor_baseline
-
-import reporting
-from backtest import equal_weight_benchmark, BacktestConfig
-from data_loader import load_full_universe, compute_market_regime
 
 
 STRATEGY_MODULES = [

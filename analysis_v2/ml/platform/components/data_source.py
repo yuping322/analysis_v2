@@ -77,18 +77,12 @@ class DataSourceComponent(ComponentBase):
 
         ohlcv = cache.load_market_panel(self.start, self.end)
 
-        ctx = ctx.with_panel(
-            "factor_panel", pd.DataFrame(), description="All factor panels combined"
-        )
+        ctx = ctx.with_panel("factor_panel", pd.DataFrame(), description="All factor panels combined")
         for name, panel in factors.items():
-            ctx = ctx.with_panel(
-                f"factor_{name}", panel, description=f"Factor: {name}"
-            )
+            ctx = ctx.with_panel(f"factor_{name}", panel, description=f"Factor: {name}")
 
         if not returns.empty:
-            ctx = ctx.with_panel(
-                "returns_panel", returns, description="Daily returns"
-            )
+            ctx = ctx.with_panel("returns_panel", returns, description="Daily returns")
 
         for col, panel in ohlcv.items():
             panel_name = f"{col}_panel" if col != "close" else "close_panel"

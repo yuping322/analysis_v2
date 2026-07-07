@@ -282,7 +282,7 @@ def test_factor_registry_keys_match_defined_functions():
 def test_factor_panel_deps_complete(panels: dict):
     """FACTOR_PANEL_DEPS keys match STRATEGY_B_FACTORS keys, and every
     required panel is present in the test fixture."""
-    from analysis_v2.ml.platform.components.factors.strategy_b_factors import (
+    from analysis_v2.factors.strategy_b import (
         FACTOR_PANEL_DEPS,
     )
     assert set(FACTOR_PANEL_DEPS.keys()) == set(STRATEGY_B_FACTORS.keys()), (

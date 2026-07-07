@@ -1,6 +1,15 @@
 """
-全面因子评估 v2 - 大幅扩展因子覆盖
-覆盖：防御底仓(国九条)、进攻Alpha(科技主线)、小盘暴露(方向检验)、短线题材(情绪+成交量+连板)
+DEPRECATED: 使用 `analysis-v2 eval comprehensive --factor X --mode all` 代替。
+
+此文件为历史脚本，保留用于参考。请勿复制此文件的代码模式
+(pd.read_parquet 直接遍历 / scipy.stats.spearmanr 自写 IC / 
+ groupby(industry).transform 自写中性化)。
+
+替代方案：
+- 因子读取: FactorCache().get(name, start, end)
+- 因子评估: FactorEval.ic() / FactorEval.group_returns() / FactorEval.ic_decay()
+- 综合评估: analysis-v2 eval comprehensive
+- API 详见 docs/api_reference.md
 """
 import pandas as pd, numpy as np, os, warnings, sys, time
 from pathlib import Path

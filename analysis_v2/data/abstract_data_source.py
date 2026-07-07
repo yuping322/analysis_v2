@@ -507,6 +507,24 @@ class TradingEventMixin(ABC):
     def get_limit_up_pool(
         self, date: str, pool_type: str = "today"
     ) -> pd.DataFrame: ...
+    def get_limit_up_pool_detailed(self, date: str, pool_type: str = "today") -> pd.DataFrame:
+        """获取详细涨停板数据（涨停池/炸板池/强势股池）。
+
+        封装 akshare 的涨停板系列 API，比 get_limit_up_pool 返回更多字段。
+
+        Args:
+            date: 日期 YYYY-MM-DD
+            pool_type: 池类型 — "today" (今日涨停), "previous" (昨日涨停),
+                       "strong" (强势股), "zbgc" (炸板股)
+
+        Returns:
+            DataFrame with columns: symbol, name, sector, close, pct_chg,
+            seal_time, seal_amount, pool_type
+
+        Raises:
+            NotImplementedError: 如果该数据源不支持
+        """
+        raise NotImplementedError(type(self).__name__)
     @abstractmethod
     def get_limit_down_pool(self, date: str) -> pd.DataFrame: ...
     @abstractmethod

@@ -87,7 +87,7 @@ class TestComputeMissingDerivedFields:
         df = pd.DataFrame({"symbol": ["000001.SZ"], "close": [11.0], "pre_close": [10.0]})
         r = compute_missing_derived_fields(df)
         assert r["change"].iloc[0] == 1.0
-        assert r["change_pct"].iloc[0] == pytest.approx(0.1)
+        assert r["change_pct"].iloc[0] == pytest.approx(10.0)
 
     def test_no_derived_columns_unaffected(self):
         from analysis_v2.core.store.normalize import compute_missing_derived_fields

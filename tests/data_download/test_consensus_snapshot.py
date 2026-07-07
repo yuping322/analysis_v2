@@ -1,124 +1,76 @@
 """Tests for data_download/consensus_snapshot.py — ConsensusSnapshotDownloader.
 
-Covers: missing dates, partial data, error handling.
+Covers: import, initialization, skip existing, empty data, parquet write, exists check.
 """
-
 from __future__ import annotations
-
+from pathlib import Path
 from unittest.mock import MagicMock, patch
-
-import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.core.config import CONSENSUS_SNAPSHOT_DIR
-
 
 class TestConsensusSnapshotDownloader:
-    """Tests for ConsensusSnapshotDownloader edge cases."""
-
     def test_downloader_import(self):
-        """ConsensusSnapshotDownloader imports without error."""
         from analysis_v2.data_download.consensus_snapshot import (
             ConsensusSnapshotDownloader,
         )
         assert ConsensusSnapshotDownloader is not None
 
-    def test_downloader_initialization(self):
+    def test_downloader_initialization(self, tmp_path):
         from analysis_v2.data_download.consensus_snapshot import (
             ConsensusSnapshotDownloader,
         )
-        downloader = ConsensusSnapshotDownloader()
-        assert downloader.output_dir is not None
+        d = ConsensusSnapshotDownloader(snapshot_dir=tmp_path)
+        assert d.snapshot_dir == tmp_path
 
-    def test_downloader_missing_date_returns_empty(self):
-        """Download for a date with no data returns gracefully."""
+    def test_run_skips_existing(self, tmp_path):
         from analysis_v2.data_download.consensus_snapshot import (
             ConsensusSnapshotDownloader,
         )
-        downloader = ConsensusSnapshotDownloader()
+        d = ConsensusSnapshotDownloader(snapshot_dir=tmp_path)
+        (tmp_path / "date=2024-06-01" / "analyst_forecast.parquet").parent.mkdir(parents=True)
+        (tmp_path / "date=2024-06-01" / "analyst_forecast.parquet").write_text("")
+        result = d.run("2024-06-01")
+        assert result == 0
 
-        # Mock the data source to return empty
-        with patch.object(downloader, "data_source") as mock_ds:
-            mock_ds.get_fundamental.return_value = pd.DataFrame()
-            result = downloader.download_date("2024-01-01")
-            assert result is None or isinstance(result, pd.DataFrame)
-
-    def test_downloader_handles_partial_symbols(self):
-        """Download with partial symbols completes without error."""
+    def test_run_returns_zero_on_empty_data(self, tmp_path):
         from analysis_v2.data_download.consensus_snapshot import (
             ConsensusSnapshotDownloader,
         )
-        downloader = ConsensusSnapshotDownloader()
+        d = ConsensusSnapshotDownloader(snapshot_dir=tmp_path)
+        with patch.object(d, "_load_all_symbols", return_value=["000001.SZ"]):
+            with patch(
+                "analysis_v2.data_download.consensus_snapshot.DataSourceContext.get_data_source"
+            ) as mock_get_ds:
+                mock_ds = MagicMock()
+                mock_ds.get_analyst_forecast.return_value = pd.DataFrame()
+                mock_get_ds.return_value = mock_ds
+                result = d.run("2024-06-01")
+                assert result == 0
 
-        with patch.object(downloader, "data_source") as mock_ds:
-            mock_ds.get_fundamental.return_value = pd.DataFrame({
-                "symbol": ["000001.XSHE"],
-                "eps_mean": [0.5],
-                "eps_min": [0.3],
-                "eps_max": [0.7],
-                "num_analysts": [5],
-            })
-            result = downloader.download_date("2024-06-01", symbols=["000001.XSHE"])
-            assert isinstance(result, pd.DataFrame)
-            assert len(result) == 1
-
-    def test_downloader_empty_symbols_list(self):
-        """Download with empty symbols should use all available."""
+    def test_run_writes_parquet(self, tmp_path):
         from analysis_v2.data_download.consensus_snapshot import (
             ConsensusSnapshotDownloader,
         )
-        downloader = ConsensusSnapshotDownloader()
+        d = ConsensusSnapshotDownloader(snapshot_dir=tmp_path)
+        forecast_df = pd.DataFrame({"year": [2025], "eps_mean": [1.5], "eps_min": [1.0], "eps_max": [2.0], "num_analysts": [5]})
+        with patch.object(d, "_load_all_symbols", return_value=["000001.SZ"]):
+            with patch(
+                "analysis_v2.data_download.consensus_snapshot.DataSourceContext.get_data_source"
+            ) as mock_get_ds:
+                mock_ds = MagicMock()
+                mock_ds.get_analyst_forecast.return_value = forecast_df
+                mock_get_ds.return_value = mock_ds
+                result = d.run("2024-06-01")
+                assert result == 1
+                assert (tmp_path / "date=2024-06-01" / "analyst_forecast.parquet").exists()
 
-        with patch.object(downloader, "data_source") as mock_ds:
-            mock_ds.get_fundamental.return_value = pd.DataFrame()
-            result = downloader.download_date("2024-01-01", symbols=[])
-            assert result is None or isinstance(result, pd.DataFrame)
-
-    def test_downloader_handles_api_error(self):
-        """API failure should not crash the downloader."""
+    def test_snapshot_exists(self, tmp_path):
         from analysis_v2.data_download.consensus_snapshot import (
             ConsensusSnapshotDownloader,
         )
-        downloader = ConsensusSnapshotDownloader()
-
-        with patch.object(downloader, "data_source") as mock_ds:
-            mock_ds.get_fundamental.side_effect = Exception("API error")
-            result = downloader.download_date("2024-01-01")
-            assert result is None  # Should return None on error
-
-    def test_downloader_batch(self):
-        """Batch download of date range should iterate."""
-        from analysis_v2.data_download.consensus_snapshot import (
-            ConsensusSnapshotDownloader,
-        )
-        downloader = ConsensusSnapshotDownloader()
-
-        with patch.object(downloader, "data_source") as mock_ds:
-            mock_ds.get_fundamental.return_value = pd.DataFrame({
-                "symbol": ["000001.XSHE"],
-                "eps_mean": [0.5],
-                "eps_min": [0.3],
-                "eps_max": [0.7],
-                "num_analysts": [5],
-            })
-            results = downloader.run(["2024-06-01", "2024-06-02"])
-            assert len(results) == 2
-            for r in results:
-                assert isinstance(r, pd.DataFrame) or r is None
-
-    def test_downloader_skips_existing(self):
-        """Downloading a date that already exists should skip."""
-        from analysis_v2.data_download.consensus_snapshot import (
-            ConsensusSnapshotDownloader,
-        )
-        downloader = ConsensusSnapshotDownloader()
-
-        with (
-            patch.object(downloader, "data_source") as mock_ds,
-            patch.object(downloader, "_date_exists") as mock_exists,
-        ):
-            mock_exists.return_value = True
-            result = downloader.run(["2024-06-01"])
-            mock_ds.get_fundamental.assert_not_called()
-            assert len(result) == 1
+        d = ConsensusSnapshotDownloader(snapshot_dir=tmp_path)
+        assert d.snapshot_exists("2024-06-01") is False
+        (tmp_path / "date=2024-06-01" / "analyst_forecast.parquet").parent.mkdir(parents=True)
+        (tmp_path / "date=2024-06-01" / "analyst_forecast.parquet").write_text("")
+        assert d.snapshot_exists("2024-06-01") is True

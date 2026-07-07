@@ -210,6 +210,12 @@ class IndicatorFactor(FactorBase):
         if panel.empty:
             return pd.DataFrame()
 
+        # ── MultiIndex columns (wide format) → fall back ──
+        if isinstance(panel.columns, pd.MultiIndex):
+            return super().compute_batch(
+                symbols, end_date=end_date, serial=True, start_date=start_date, **kwargs
+            )
+
         # ── 非 talib 因子回退 ──
         raw_fn = getattr(self._func, "__wrapped__", None)
         if raw_fn is None or "talib" not in getattr(raw_fn, "__module__", ""):

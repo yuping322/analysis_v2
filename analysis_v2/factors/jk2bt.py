@@ -103,8 +103,10 @@ class TeamCoinCondMomFactor(FactorBase):
         # flag_vol = +1 if vol_20d_i,t > cross_sectional_median(vol_20d_t) else -1
         from analysis_v2.factors._vectorize import get_or_create_ctx
 
+        # 提取 data_source (来自 kwargs 或本类的默认)
+        ds = kwargs.pop("data_source", self.data_source)
         ctx = get_or_create_ctx(
-            None, symbols, end_date, start_date, self.data_source, self.min_history,
+            None, symbols, end_date, start_date, ds, self.min_history,
             **kwargs,
         )
         if ctx is None or ctx.daily is None or ctx.daily.empty:
@@ -359,18 +361,19 @@ class Alpha191_026Factor(FactorBase):
 
 @FactorRegistry.register(
     "cgo_capital_gain_overhang",
-    aliases=["cgo_simple", "CGO_SIMPLE"],
+    aliases=["cgo", "CGO", "cgo_real", "CGO_REAL", "处置效应"],
 )
 class CGOCapitalGainOverhangFactor(FactorBase):
-    """CGO (Capital Gain Overhang) — 真实版, 行为金融学因子
+    """CGO (Capital Gain Overhang) — 真实版 (100d turnover 加权)
 
-    优先使用真实 CGO 计算 (100 天 turnover_rate 加权成本):
-        cost_price = Σ (avg_price_i × w_i) / Σ w_i
-        w_i = (turnover_i / 100) × Π_{j>i} (1 - turnover_j / 100)
+    反转方向: weight=-1.0 (低 CGO 利好)
+
+    真实 CGO 公式:
+        w_i = (turnover_i/100) * Π_{j>i}(1 - turnover_j/100)
+        cost_price = Σ(avg_price_i × w_i) / Σ w_i
         CGO = close / cost_price - 1
 
-    fallback 到简化版 close/SMA(close, 20)-1 当 turnover_rate 缺失。
-    反转使用: 取 -1 倍 (低 CGO → 惜售 → 未来涨幅大)。
+    fallback: 缺 turnover_rate → close/SMA(close,20)-1
     """
 
     name = "cgo_capital_gain_overhang"

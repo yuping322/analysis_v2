@@ -137,7 +137,7 @@ def generate_md_report(
     lines.append("### s3: F-Score + Quality 价值合成\n")
     lines.append("**逻辑**：11 个 F-Score 家族因子等权合成：f_score, roa_q, accrual, grossprofitability, book_to_price, roe, roic 等。\n\n")
     lines.append("**方向**：accrual / debt_to_equity 反转（值小越好），其余正向。\n\n")
-    lines.append("**目的**：补齐用户分析中"P0 缺口"——Piotroski F-Score + 质量因子合成。\n\n")
+    lines.append("**目的**：补齐用户分析中'P0 缺口'——Piotroski F-Score + 质量因子合成。\n\n")
     s3 = results.get("s3", {})
     if "bt" in s3 and s3.get("bt") and s3["bt"].metrics:
         m = s3["bt"].metrics

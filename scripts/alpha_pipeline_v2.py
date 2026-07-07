@@ -244,9 +244,6 @@ def load_regime_state(start: str, end: str) -> pd.DataFrame | None:
 def safe_fill(df: pd.DataFrame) -> pd.DataFrame:
     """横截面 rank 标准化"""
     df = df.rank(axis=1, pct=True)
-    return df
-    """横截面标准化：rank + 去极端值"""
-    df = df.rank(axis=1, pct=True)
     df = df.clip(lower=0.01, upper=0.99)
     df = (df - df.mean(axis=1)) / df.std(axis=1).replace(0, np.nan)
     return df

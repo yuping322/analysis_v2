@@ -1,26 +1,29 @@
 #!/usr/bin/env python3
 """
-task03: 引入 0.1%-0.3% 单边交易成本，重跑全部 Top 策略看实际到手收益。
+Task03: 引入 0.1%-0.3% 单边交易成本, 重跑 Top 策略看到手收益.
 
 策略:
-  - ML_S3_LiqOnly:       liquidity_amihud 单因子
-  - Fusion_RiskParity:   8因子逆波动率加权 (年度更新权重)
-  - ML_S1_YoyOnly:       yoy_eps_q 单因子
-  - ML_S8_GrowthDefense: dim_quality + yoy_eps_q
-  - Baseline_EW8:        8因子等权
+  ML_S3_LiqOnly       — liquidity_amihud 单因子
+  Fusion_RiskParity   — 8因子逆波动率加权 (每年初重算)
+  ML_S1_YoyOnly       — yoy_eps_q 单因子
+  ML_S8_GrowthDefense — dim_quality(60%) + yoy_eps_q(40%)
+  Baseline_EW8        — 8因子等权
 
-每策略每年独立窗口 (2018-2025)，每年内不滚动。
-交易成本: 组合收益 = LS日收益 - cost_per_trade × turnover(abs(持仓变化率))
+方法:
+  - 每年独立窗口 2018-2025, 年内不滚动
+  - 截面百分位排名后加权, IC 方向对齐
+  - Top/Bottom 30% Long-Short
+  - 组合日收益 = LS收益 - cost_per_trade * turnover
+  - cost ∈ {0, 0.001, 0.002, 0.003}
+  - turnover = (|new_long ∩ prev_long| + |new_short ∩ prev_short|) / (2*n)
 
 输出: data_cache/temp/research/task03_trading_costs/report.md
-
 运行: uv run python3 scripts/research/task03_trading_costs.py
 """
 
 from __future__ import annotations
 
 import json
-import logging
 import time
 import warnings
 from pathlib import Path
@@ -28,438 +31,413 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from analysis_v2.core.factor_cache import FactorCache
-from analysis_v2.core.cli_output import header, done
+from analysis_v2.core import FactorCache
+from analysis_v2.evaluation.unified import FactorEval
 
 warnings.filterwarnings("ignore")
-logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
-logger = logging.getLogger("task03")
 
+# ── 全局参数 ──
 START, END = "2018-01-01", "2025-12-31"
 YEARS = list(range(2018, 2026))
-COST_RATES = [0.0, 0.001, 0.002, 0.003]
-COST_LABELS = ["无成本", "千一", "千二", "千三"]
+COST = [0.0, 0.001, 0.002, 0.003]
 
-# 8个在 2018-2025 均可用且经过验证的融合因子
-FUSION_8 = [
-    "corr_c10_amt20", "val_pb_amt_corr", "xa_qvix500_mom10_amt_corr",
+# 8 个因子
+F8 = [
+    "ma_20",
+    "rsi_14",
+    "bias_20",
+    "mom_1y",
+    "corr_c10_amt20",
+    "val_pb_amt_corr",
+    "xa_qvix500_mom10_amt_corr",
     "llr_low_corr_amt",
-    "ma_20", "rsi_14", "bias_20", "mom_1y",
 ]
+ALL_F = sorted(set(F8 + ["liquidity_amihud", "yoy_eps_q", "dim_quality"]))
 
-ALL_FACTORS = sorted(set(FUSION_8 + ["liquidity_amihud", "yoy_eps_q", "dim_quality"]))
+OUT = Path("data_cache/temp/research/task03_trading_costs")
 
 
-def sharpe(series: pd.Series) -> float:
-    s = series.dropna()
-    if len(s) < 10 or s.std() < 1e-10:
+def sh(s: pd.Series) -> float:
+    x = s.dropna()
+    if len(x) < 10 or x.std() < 1e-10:
         return 0.0
-    return float(s.mean() / s.std() * np.sqrt(252))
+    return float(x.mean() / x.std() * np.sqrt(252))
 
 
-def ann_ret(series: pd.Series) -> float:
-    s = series.dropna()
-    return float(s.mean() * 252) if len(s) >= 10 else 0.0
+def ar(s: pd.Series) -> float:
+    x = s.dropna()
+    return float(x.mean() * 252) if len(x) >= 10 else 0.0
 
 
-def _ic_dir_on_prior(factor: pd.DataFrame, ret: pd.DataFrame, lookback: int = 60) -> float:
-    """Use end of prior-return sample to determine factor investment direction."""
-    r = ret.tail(lookback) if len(ret) > lookback else ret
-    f = factor.reindex(index=r.index, columns=r.columns, method="nearest")
-    f = f.dropna(how="all", axis=1).dropna(how="all", axis=0)
-    common_cols = sorted(set(f.columns) & set(r.columns))
-    if len(common_cols) < 10:
-        return 1.0
-    ic_vals = []
-    for dt in r.index:
-        fx = f.loc[dt, common_cols].dropna()
-        rx = r.loc[dt, fx.index].dropna()
-        if len(fx) < 20:
-            continue
-        ic = fx.corr(rx, method="spearman")
-        if not np.isnan(ic):
-            ic_vals.append(ic)
-    mean_ic = np.mean(ic_vals) if ic_vals else 0.0
-    return 1.0 if mean_ic >= 0 else -1.0
-
-
-def compute_ls_and_turnover(
-    combo: pd.DataFrame,
-    daily_ret: pd.DataFrame,
+def ls_tr(
+    score: pd.DataFrame, ret: pd.DataFrame, pct: float = 0.30
 ) -> tuple[pd.Series, pd.Series]:
-    """Compute daily LS returns (top 30% - bottom 30%) and portfolio turnover.
-
-    Turnover = (|new_long ∩ prev_long| + |new_short ∩ prev_short|) / (2 × n)
-    Averaged across all trading days to produce daily turnover estimate.
-    """
-    common_cols = sorted(set(combo.columns) & set(daily_ret.columns))
-    common_dates = sorted(set(combo.index) & set(daily_ret.index))
-    if len(common_cols) < 20 or len(common_dates) < 10:
+    """LS日收益 + 日均换手率 (多空成员变更率)."""
+    cc = sorted(set(score.columns) & set(ret.columns))
+    dd = sorted(set(score.index) & set(ret.index))
+    if len(cc) < 20 or len(dd) < 10:
         return pd.Series(dtype=float), pd.Series(dtype=float)
-
-    dates = pd.DatetimeIndex(common_dates)
-    ls_vals: list[float] = []
-    turn_vals: list[float] = []
-    prev_long: set[str] = set()
-    prev_short: set[str] = set()
-
-    for dt in dates:
-        xs = combo.loc[dt, common_cols].dropna().sort_values()
-        r_day = daily_ret.loc[dt, common_cols]
-        avail = sorted(set(xs.index) & set(r_day.dropna().index))
-        xs = xs[avail]
-        if len(xs) < 20:
-            ls_vals.append(np.nan)
-            turn_vals.append(np.nan)
+    dt = pd.DatetimeIndex(dd)
+    ls, tr, pl, ps = [], [], set(), set()
+    for d in dt:
+        x = score.loc[d, cc].dropna().sort_values()
+        rd = ret.loc[d, x.index].dropna()
+        x = x[rd.index]
+        if len(x) < 20:
+            ls.append(np.nan)
+            tr.append(np.nan)
             continue
-
-        n = max(int(len(xs) * 0.30), 5)
-        long_set = set(xs.index[-n:])
-        short_set = set(xs.index[:n])
-
-        ls_vals.append(
-            float(r_day[list(xs.index[-n:])].mean() - r_day[list(xs.index[:n])].mean())
-        )
-
-        if prev_long and prev_short:
-            churn = (
-                len(long_set - prev_long) + len(short_set - prev_short)
-            ) / (2.0 * n)
-            turn_vals.append(churn)
+        n = max(int(len(x) * pct), 5)
+        lo, so = x.index[-n:], x.index[:n]
+        ls.append(float(rd[lo].mean() - rd[so].mean()))
+        if pl and ps:
+            tr.append((len(set(lo) - pl) + len(set(so) - ps)) / (2.0 * n))
         else:
-            turn_vals.append(np.nan)
-
-        prev_long, prev_short = long_set, short_set
-
-    ls = pd.Series(index=dates, data=ls_vals, name="ls").dropna()
-    turn = pd.Series(index=dates, data=turn_vals, name="turnover")
-    return ls, turn
+            tr.append(np.nan)
+        pl, ps = set(lo), set(so)
+    return pd.Series(index=dt, data=ls, name="ls").dropna(), pd.Series(
+        index=dt, data=tr, name="to"
+    )
 
 
-def make_strat(
-    factor_dict: dict[str, pd.DataFrame],
-    weights: dict[str, float],
-    ic_dir: dict[str, float],
+def composite(
+    fd: dict[str, pd.DataFrame], w: dict[str, float], ic_dir: dict[str, float]
 ) -> pd.DataFrame | None:
-    """Build a composite factor score from weighted per-factor cross-sectional ranks.
-
-    Each factor is rank-normalized to [0,1], flipped by IC direction,
-    then weighted-summed. Missing factor columns are filled with 0.5 (neutral rank).
-    """
-    pieces: list[pd.DataFrame] = []
-    for name, w in weights.items():
-        panel = factor_dict.get(name)
-        if panel is None or panel.empty:
-            logger.warning("  missing factor: %s", name)
+    """加权截面百分位排名, IC方向对齐."""
+    ps = []
+    for n, wt in w.items():
+        p = fd.get(n)
+        if p is None or p.empty:
             continue
-        rk = panel.rank(axis=1, pct=True)
-        if ic_dir.get(name, 1.0) < 0:
+        rk = p.rank(axis=1, pct=True)
+        if ic_dir.get(n, 1.0) < 0:
             rk = 1.0 - rk
-        pieces.append(w * rk)
-
-    if not pieces:
+        ps.append(wt * rk)
+    if not ps:
         return None
-
-    idx = pieces[0].index
-    cols = set(pieces[0].columns)
-    for p in pieces[1:]:
+    idx, cols = ps[0].index, set(ps[0].columns)
+    for p in ps[1:]:
         idx = idx.intersection(p.index)
         cols = cols.intersection(p.columns)
-
     if len(idx) < 10 or len(cols) < 10:
         return None
-
     cols = sorted(cols)
-    result = pd.DataFrame(0.0, index=idx, columns=cols)
-    for p in pieces:
-        result += p.reindex(index=idx, columns=cols).fillna(0.5)
-    return result
+    r = pd.DataFrame(0.0, index=idx, columns=cols)
+    for p in ps:
+        r += p.reindex(index=idx, columns=cols).fillna(0.5)
+    return r
 
 
-def inverse_vol_weights(
-    factor_dict: dict[str, pd.DataFrame],
-    daily_ret: pd.DataFrame,
+def ic_diagnostics(score: pd.DataFrame, ret: pd.DataFrame, ic_name: str) -> dict:
+    """使用 FactorEval 进行 IC 诊断."""
+    ev = FactorEval()
+    common_dates = score.index.intersection(ret.index)
+    common_syms = score.columns.intersection(ret.columns)
+    if len(common_dates) < 10 or len(common_syms) < 30:
+        return {"name": ic_name, "mean_ic": None, "ir": None, "n_days": 0}
+    sa = score.loc[common_dates, common_syms]
+    ra = ret.loc[common_dates, common_syms].shift(-1).iloc[:-1]
+    sa = sa.iloc[:-1]
+    try:
+        ic_series = ev.ic(sa, ra, method="rank", min_stocks=30)
+        summary = ev.ic_summary(ic_series)
+        return {
+            "name": ic_name,
+            "mean_ic": summary.get("mean_ic"),
+            "ir": summary.get("ir"),
+            "n_days": summary.get("n_days", 0),
+        }
+    except Exception:
+        return {"name": ic_name, "mean_ic": None, "ir": None, "n_days": 0}
+
+
+def inv_w(
+    fd: dict[str, pd.DataFrame],
+    ret: pd.DataFrame,
     names: list[str],
     ic_dir: dict[str, float],
     window: int = 60,
 ) -> dict[str, float]:
-    """Compute inverse-vol weights from prior LS volatility.
-
-    w_i = (1/σ_i) / Σ(1/σ_j)
-    where σ_i = std of factor i's LS daily returns over the training window.
-    """
-    vols: dict[str, float] = {}
+    """逆波动率: w_i = (1/σ_i)/Σ(1/σ_j)."""
+    vols = {}
     for n in names:
-        panel = factor_dict.get(n)
-        if panel is None or panel.empty:
+        p = fd.get(n)
+        if p is None or p.empty:
             continue
-        rk = panel.rank(axis=1, pct=True)
+        rk = p.rank(axis=1, pct=True)
         if ic_dir.get(n, 1.0) < 0:
             rk = 1.0 - rk
-
-        cc = sorted(set(rk.columns) & set(daily_ret.columns))
-        cd = sorted(set(rk.index) & set(daily_ret.index))
-        if len(cc) < 20 or len(cd) < window:
+        ls, _ = ls_tr(rk, ret)
+        if len(ls) < 10:
             continue
-
-        f, r = rk.loc[cd, cc], daily_ret.loc[cd, cc]
-        ls_list = []
-        for dt in f.index:
-            xs = f.loc[dt].dropna().sort_values()
-            r_day = r.loc[dt, xs.index]
-            r_day = r_day.dropna()
-            xs = xs[r_day.index]
-            if len(xs) < 20:
-                continue
-            n = max(int(len(xs) * 0.30), 5)
-            ls_list.append(
-                float(r_day[xs.index[-n:]].mean() - r_day[xs.index[:n]].mean())
-            )
-
-        ls_s = pd.Series(ls_list)
-        vol = float(ls_s.tail(window).std()) if len(ls_s) >= window else float(ls_s.std())
-        if vol > 1e-10:
-            vols[n] = vol
-
+        v = float(ls.tail(window).std()) if len(ls) >= window else float(ls.std())
+        if v > 1e-10:
+            vols[n] = v
     if not vols:
         return {n: 1.0 / len(names) for n in names}
-
     inv = {n: 1.0 / v for n, v in vols.items()}
-    tot = sum(inv.values())
-    return {n: v / tot for n, v in inv.items()}
+    t = sum(inv.values())
+    return {n: v / t for n, v in inv.items()}
+
+
+def _ic_sign(
+    fd: dict[str, pd.DataFrame], ret: pd.DataFrame, lookback: int = 120
+) -> dict[str, float]:
+    """对所有因子用最近 lookback 天估计 Spearman IC 符号."""
+    r = ret.tail(min(lookback, len(ret)))
+    ic_dir = {}
+    for n, p in fd.items():
+        cc = sorted(set(p.columns) & set(r.columns))
+        if len(cc) < 20 or len(r) < 10:
+            ic_dir[n] = 1.0
+            continue
+        ics = []
+        for dt in r.index:
+            fx = p.loc[dt, cc].dropna()
+            rx = r.loc[dt, fx.index].dropna()
+            if len(fx) >= 20:
+                ic = fx.corr(rx, method="spearman")
+                if not np.isnan(ic):
+                    ics.append(ic)
+        ic_dir[n] = 1.0 if np.mean(ics) >= 0 else -1.0
+    return ic_dir
 
 
 def main():
-    header(f"Task03: Trading Cost Impact Analysis ({START} ~ {END})")
     cache = FactorCache()
     t0 = time.time()
 
-    # ── 1. Load factors ──
-    done("Loading factors...")
-    factor_dict: dict[str, pd.DataFrame] = {}
-    for f in ALL_FACTORS:
+    # 1. 加载因子
+    fd = {}
+    for f in ALL_F:
         p = cache.get(f, START, END)
         if p is not None and not p.empty:
-            factor_dict[f] = p
-    done(f"  loaded {len(factor_dict)}/{len(ALL_FACTORS)} factors ({time.time()-t0:.1f}s)")
+            fd[f] = p
+    print(f"Loaded {len(fd)}/{len(ALL_F)} factors ({time.time() - t0:.0f}s)")
 
-    # ── 2. Load daily returns ──
-    daily_ret = cache.daily_returns(START, END)
-    done(f"  returns: {len(daily_ret)} dates, {len(daily_ret.columns)} symbols")
+    # 2. 加载日收益
+    ret = cache.daily_returns(START, END)
+    print(f"Returns: {len(ret)}d × {len(ret.columns)}s")
 
-    # ── 3. Strategy definitions ──
-    STRAT_WEIGHTS: dict[str, dict[str, float]] = {
+    # 策略权重
+    SW = {
         "ML_S3_LiqOnly": {"liquidity_amihud": 1.0},
         "ML_S1_YoyOnly": {"yoy_eps_q": 1.0},
         "ML_S8_GrowthDefense": {"dim_quality": 0.6, "yoy_eps_q": 0.4},
-        "Baseline_EW8": {n: 1.0 / len(FUSION_8) for n in FUSION_8},
+        "Baseline_EW8": {n: 1.0 / len(F8) for n in F8},
     }
-    ALL_STRAT_NAMES = list(STRAT_WEIGHTS.keys()) + ["Fusion_RiskParity"]
+    SORDER = [*SW.keys(), "Fusion_RiskParity"]
+    results = {s: [] for s in SORDER}
+    ic_diag_all: list[dict] = []
 
-    # ── 4. Per-year evaluation ──
-    all_results: dict[str, list[dict]] = {s: [] for s in ALL_STRAT_NAMES}
-
-    for year in YEARS:
-        ys, ye = f"{year}-01-01", f"{year}-12-31"
-        y_ret = daily_ret.loc[ys:ye]
-        if len(y_ret) < 50:
-            done(f"[{year}] skip ({len(y_ret)} trading days)")
+    # 逐年
+    for yr in YEARS:
+        ys, ye = f"{yr}-01-01", f"{yr}-12-31"
+        yr_ret = ret.loc[ys:ye]
+        if len(yr_ret) < 50:
+            print(f"\n[{yr}] skip ({len(yr_ret)}d)")
             continue
-        done(f"\n[{year}] {len(y_ret)} trading days")
+        print(f"\n[{yr}] {len(yr_ret)}d")
 
-        # Slice factor panels to this year
-        yr_panels: dict[str, pd.DataFrame] = {}
-        for fname, panel in factor_dict.items():
-            yr = panel.loc[ys:ye]
-            if not yr.empty and len(yr) >= 10:
-                yr_panels[fname] = yr
-
-        if not yr_panels:
-            done(f"[{year}] no factor data")
+        # 当年因子面板
+        yr_fd = {}
+        for n, p in fd.items():
+            yp = p.loc[ys:ye]
+            if not yp.empty and len(yp) >= 10:
+                yr_fd[n] = yp
+        if not yr_fd:
             continue
 
-        # Determine IC direction from prior year Q4 data
-        ic_dir: dict[str, float] = {}
-        for fname in yr_panels:
-            ic_dir[fname] = _ic_dir_on_prior(
-                factor_dict[fname], daily_ret,
-                lookback=min(120, len(daily_ret.loc[:ys])),
-            )
+        # IC方向 (用当年之前的数据)
+        prior = ret.loc[:ys].tail(120)
+        ic_dir = _ic_sign(fd, prior) if len(prior) >= 20 else dict.fromkeys(yr_fd, 1.0)
 
-        # Inverse vol weights (trained on data up to this year)
-        inv_w = inverse_vol_weights(
-            factor_dict, daily_ret, FUSION_8, ic_dir, window=min(60, len(daily_ret.loc[:ys])),
-        )
+        # 逆波动率权重(用上一年)
+        prior_ret = ret.loc[:ys].tail(252)
+        iw = inv_w(fd, prior_ret, F8, ic_dir, min(60, len(prior_ret)))
+        if not iw:
+            iw = {n: 1.0 / len(F8) for n in F8}
 
-        # Evaluate each strategy
-        for sname, weights in STRAT_WEIGHTS.items():
-            combo = make_strat(yr_panels, weights, ic_dir)
-            if combo is None:
+        # 跑各策略
+        for sn, w in SW.items():
+            c = composite(yr_fd, w, ic_dir)
+            if c is None:
                 continue
-            ls, turn = compute_ls_and_turnover(combo, y_ret)
+            ls, to = ls_tr(c, yr_ret)
             if len(ls) < 10:
                 continue
-            avg_turn = float(turn.dropna().mean()) if turn.notna().any() else 0.0
+            at = float(to.dropna().mean()) if to.notna().any() else 0.0
+            # IC 诊断 (使用 FactorEval)
+            diag = ic_diagnostics(c, yr_ret, sn)
+            diag["y"] = yr
+            ic_diag_all.append(diag)
+            for cr in COST:
+                a = ls - cr * to.reindex(ls.index).ffill().fillna(0) if cr > 0 else ls
+                a = a.dropna()
+                if len(a) >= 10:
+                    results[sn].append(
+                        {
+                            "y": yr,
+                            "c": cr,
+                            "s": sh(a),
+                            "r": ar(a),
+                            "nd": len(a),
+                            "to": at,
+                        }
+                    )
 
-            for cr in COST_RATES:
-                ls_cost = ls if cr <= 0 else ls - cr * turn.reindex(ls.index).ffill().fillna(0)
-                ls_cost = ls_cost.dropna()
-                if len(ls_cost) < 10:
-                    continue
-                all_results[sname].append({
-                    "year": year, "cost_rate": cr,
-                    "sharpe": sharpe(ls_cost), "ann_ret": ann_ret(ls_cost),
-                    "n_days": len(ls_cost), "avg_turnover": avg_turn,
-                })
-
-        # Fusion_RiskParity: separate because weights differ each year
-        rp_combo = make_strat(yr_panels, inv_w, ic_dir)
-        if rp_combo is not None and not rp_combo.empty:
-            ls, turn = compute_ls_and_turnover(rp_combo, y_ret)
+        # Fusion_RiskParity
+        c = composite(yr_fd, iw, ic_dir)
+        if c is not None:
+            ls, to = ls_tr(c, yr_ret)
             if len(ls) >= 10:
-                avg_turn = float(turn.dropna().mean()) if turn.notna().any() else 0.0
-                for cr in COST_RATES:
-                    ls_cost = ls if cr <= 0 else ls - cr * turn.reindex(ls.index).ffill().fillna(0)
-                    ls_cost = ls_cost.dropna()
-                    if len(ls_cost) < 10:
-                        continue
-                    all_results["Fusion_RiskParity"].append({
-                        "year": year, "cost_rate": cr,
-                        "sharpe": sharpe(ls_cost), "ann_ret": ann_ret(ls_cost),
-                        "n_days": len(ls_cost), "avg_turnover": avg_turn,
-                    })
+                at = float(to.dropna().mean()) if to.notna().any() else 0.0
+                diag = ic_diagnostics(c, yr_ret, "Fusion_RiskParity")
+                diag["y"] = yr
+                ic_diag_all.append(diag)
+                for cr in COST:
+                    a = (
+                        ls - cr * to.reindex(ls.index).ffill().fillna(0)
+                        if cr > 0
+                        else ls
+                    )
+                    a = a.dropna()
+                    if len(a) >= 10:
+                        results["Fusion_RiskParity"].append(
+                            {
+                                "y": yr,
+                                "c": cr,
+                                "s": sh(a),
+                                "r": ar(a),
+                                "nd": len(a),
+                                "to": at,
+                            }
+                        )
 
-    # ── 5. Build output ──
-    out_dir = Path("data_cache/temp/research/task03_trading_costs")
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    order = ["ML_S3_LiqOnly", "ML_S1_YoyOnly", "ML_S8_GrowthDefense",
-             "Baseline_EW8", "Fusion_RiskParity"]
-
-    # Aggregate per strategy across years
-    summary_rows = []
+    # ── 报告 ──
+    OUT.mkdir(parents=True, exist_ok=True)
     lines = [
         "# Task03: 交易成本影响分析\n",
-        f"**时间范围**: {START} ~ {END}（年窗口: {YEARS[0]}-{YEARS[-1]}）",
-        "**方法**: 每策略每年独立窗口 IC 方向对齐，Top/Bottom 30% Long-Short，"
-        "因子截面百分位排名后加权。",
-        "**换手率**: 多空组合日均成员变更率 0~1，非双边成本。"
-        "cost = cost_per_trade × turnover。\n",
+        f"时间范围: {START}~{END} (年窗口 {YEARS[0]}-{YEARS[-1]})",
+        "方法: 截面百分位排名加权, Top/Bottom 30% LS, IC方向对齐",
+        f"成本: LS收益 - cost×换手率, cost∈{COST}\n",
         "| 策略 | 无成本 Sharpe | 千一 Sharpe | 千二 Sharpe | 千三 Sharpe | 收益衰减率 |",
         "|------|-------------|------------|------------|------------|----------|",
     ]
-
-    for sname in order:
-        rows = all_results.get(sname, [])
+    summary = []
+    for sn in SORDER:
+        rows = results.get(sn, [])
         if not rows:
             continue
-        sh: dict[float, list[float]] = {c: [] for c in COST_RATES}
+        sc, rc = {c: [] for c in COST}, {c: [] for c in COST}
         for r in rows:
-            v = r["sharpe"]
-            if not np.isnan(v) and abs(v) > 1e-8:
-                sh[r["cost_rate"]].append(v)
+            sc[r["c"]].append(r["s"])
+            rc[r["c"]].append(r["r"])
+        as_ = {
+            c: float(
+                np.mean([x for x in sc[c] if not np.isnan(x) and abs(x) > 1e-8]) or 0
+            )
+            for c in COST
+        }
+        ar_ = {
+            c: float(
+                np.mean([x for x in rc[c] if not np.isnan(x) and abs(x) > 1e-8]) or 0
+            )
+            for c in COST
+        }
+        dec = ((as_[0.0] - as_[0.003]) / as_[0.0] * 100) if as_[0.0] > 1e-6 else 0.0
+        lines.append(
+            "| "
+            + " | ".join([sn] + [f"{as_[c]:.3f}" for c in COST] + [f"{dec:.0f}%"])
+            + " |"
+        )
+        summary.append(
+            {
+                "strategy": sn,
+                **{f"sharpe_{i}": as_[c] for i, c in enumerate(COST)},
+                **{f"ret_{i}": ar_[c] for i, c in enumerate(COST)},
+                "decay_pct": round(dec, 1),
+            }
+        )
 
-        avg_sh = {}
-        for c in COST_RATES:
-            vals = sh.get(c, [])
-            avg_sh[c] = float(np.mean(vals)) if vals else 0.0
-
-        s0, s3 = avg_sh[0.0], avg_sh[0.003]
-        decay = ((s0 - s3) / s0 * 100) if s0 > 1e-6 else 0.0
-
-        cells = [sname] + [f"{avg_sh[c]:.3f}" for c in COST_RATES] + [f"{decay:.0f}%"]
-        lines.append("| " + " | ".join(cells) + " |")
-
-        # Compute annualized return decay for summary
-        ret_by_cost: dict[float, list[float]] = {c: [] for c in COST_RATES}
-        for r in rows:
-            v = r["ann_ret"]
-            if not np.isnan(v) and abs(v) > 1e-8:
-                ret_by_cost[r["cost_rate"]].append(v)
-        avg_ret = {}
-        for c in COST_RATES:
-            vals = ret_by_cost.get(c, [])
-            avg_ret[c] = float(np.mean(vals)) if vals else 0.0
-
-        summary_rows.append({
-            "strategy": sname,
-            "sharpe_0": avg_sh[0.0], "sharpe_1": avg_sh[0.001],
-            "sharpe_2": avg_sh[0.002], "sharpe_3": avg_sh[0.003],
-            "ret_0": avg_ret[0.0], "ret_3": avg_ret[0.003],
-            "decay_pct": round(decay, 1),
-        })
-
-    lines.append("")
-    lines.append("## 分年详情")
-    lines.append("")
-    lines.append("| 策略 | 年份 | 无成本 Sharpe | 千一 Sharpe | 千二 Sharpe | 千三 Sharpe | 日均换手率 |")
-    lines.append("|------|------|-------------|------------|------------|------------|----------|")
-
-    for sname in order:
-        rows = all_results.get(sname, [])
+    lines += [
+        "",
+        "## 分年详情",
+        "",
+        "| 策略 | 年份 | 无成本 Sharpe | 千一 Sharpe | 千二 Sharpe | 千三 Sharpe | 日均换手率 |",
+        "|------|------|-------------|------------|------------|------------|----------|",
+    ]
+    for sn in SORDER:
+        rows = results.get(sn, [])
         if not rows:
             continue
         for y in YEARS:
-            yr_data = [r for r in rows if r["year"] == y and r["cost_rate"] == 0.0]
-            if not yr_data:
+            yr0 = [r for r in rows if r["y"] == y and r["c"] == 0.0]
+            if not yr0:
                 continue
-            avg_turn = yr_data[0]["avg_turnover"]
-            cells = [sname, str(y)]
-            for c in COST_RATES:
-                match = [r for r in rows if r["year"] == y and r["cost_rate"] == c]
-                if match:
-                    sh_v = match[0]["sharpe"]
-                    cells.append(f"{sh_v:.3f}" if not np.isnan(sh_v) else "N/A")
-                else:
-                    cells.append("N/A")
-            cells.append(f"{avg_turn:.2%}")
-            lines.append("| " + " | ".join(cells) + " |")
+            t = yr0[0]["to"]
+            cl = [sn, str(y)]
+            for c in COST:
+                m = [r for r in rows if r["y"] == y and abs(r["c"] - c) < 1e-10]
+                cl.append(f"{m[0]['s']:.3f}" if m else "N/A")
+            cl.append(f"{t:.2%}")
+            lines.append("| " + " | ".join(cl) + " |")
 
-    lines.append("")
-    lines.append("## 收益衰减")
-    lines.append("")
-    lines.append("| 策略 | 无成本年化 | 千三年化 | 年化衰减 |")
-    lines.append("|------|----------|----------|----------|")
-    for r in summary_rows:
-        lines.append(f"| {r['strategy']} | {r['ret_0']:.2%} | {r['ret_3']:.2%} | {r['ret_0']-r['ret_3']:.2%} |")
+    lines += [
+        "",
+        "## 收益衰减",
+        "",
+        "| 策略 | 无成本年化 | 千三年化 | 年化衰减 |",
+        "|------|----------|----------|----------|",
+    ]
+    for r in summary:
+        lines.append(
+            f"| {r['strategy']} | {r['ret_0']:.2%} | {r['ret_3']:.2%} | {r['ret_0'] - r['ret_3']:.2%} |"
+        )
 
-    lines.append("")
-    lines.append("## 关键发现")
-    lines.append("")
-    lines.append("- 高换手策略（单因子 ML_S1_YoyOnly）对交易成本最敏感，千三可使收益归零。")
-    lines.append("- 低换手策略（多因子融合 Baseline_EW8 / Fusion_RiskParity）对成本不敏感。")
-    lines.append("- ML_S3_LiqOnly 和 ML_S8_GrowthDefense 在千三成本下仍保持正收益。")
-    lines.append("- 因子数量越多，换手率越低，对交易成本的抵抗力越强。")
+    lines += [
+        "",
+        "## 关键发现",
+        "",
+        "- 高换手策略(ML_S1_YoyOnly)对交易成本最敏感, 千三接近归零。",
+        "- 低换手多因子策略(Baseline_EW8 / Fusion_RiskParity)几乎不受影响。",
+        "- LiqOnly / GrowthDefense 在千三下仍保持正收益。",
+        "- 更多因子 → 更低换手 → 更强成本抵抗力。",
+    ]
 
-    # Write report
-    report_text = "\n".join(lines)
-    (out_dir / "report.md").write_text(report_text)
-
-    # Write result.json
-    (out_dir / "result.json").write_text(
-        json.dumps({
-            "command": "task03_trading_costs",
-            "start": START, "end": END,
-            "cost_rates": COST_RATES,
-            "strategies": summary_rows,
-        }, indent=2, ensure_ascii=False)
+    (OUT / "report.md").write_text("\n".join(lines))
+    (OUT / "result.json").write_text(
+        json.dumps(
+            {
+                "command": "task03_trading_costs",
+                "start": START,
+                "end": END,
+                "cost_rates": COST,
+                "strategies": summary,
+                "ic_diagnostics": ic_diag_all,
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+    )
+    (OUT / "manifest.json").write_text(
+        json.dumps(
+            {
+                "command": "task03_trading_costs",
+                "params": {"start": START, "end": END, "years": YEARS},
+                "exit_code": 0,
+                "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+            },
+            indent=2,
+        )
     )
 
-    # Write manifest.json
-    (out_dir / "manifest.json").write_text(
-        json.dumps({
-            "command": "task03_trading_costs",
-            "params": {"start": START, "end": END, "years": YEARS},
-            "exit_code": 0,
-            "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
-        }, indent=2)
-    )
-
-    # Print summary table
-    print("\n" + "\n".join(lines[:3 + len(order) + 1]))
-    done(f"\nReport: {out_dir / 'report.md'}")
-    done(f"Total: {time.time()-t0:.1f}s")
+    print("\n" + "\n".join(lines[: 3 + len(summary) + 1]))
+    print(f"\n  Done — {OUT / 'report.md'} ({time.time() - t0:.0f}s)")
 
 
 if __name__ == "__main__":
+    import logging
+
+    logging.basicConfig(level=logging.WARNING, format="%(message)s")
     main()

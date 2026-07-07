@@ -1,7 +1,8 @@
 """Strategy Registry — authoritative registry of all backtestable strategies.
 
-Mirrors scripts/strategy_a/src/strategy_definitions.py exactly.
 Exports ALL_STRATEGIES dict, helper functions, and group-level dicts.
+Baseline strategy weights are derived from STRATEGY_A_CONFIGS (single source
+of truth), not duplicated here.
 
 Usage::
 
@@ -17,98 +18,64 @@ from __future__ import annotations
 from typing import Dict, List, Tuple
 
 from analysis_v2.ml.platform.components.strategy.config import StrategyMeta
-
 from analysis_v2.ml.platform.components.strategy.production_strategies import (
     PRODUCTION_STRATEGIES,
+)
+from analysis_v2.ml.platform.components.strategy.strategy_a import (
+    STRATEGY_A_CONFIGS,
 )
 
 
 # ── Baseline Strategies (old quality-factor strategies) ────────────────────
+# Derived from STRATEGY_A_CONFIGS to avoid weight drift.
 
-BASELINE_STRATEGIES: Dict[str, StrategyMeta] = {
-    "S8_GrowthDefense": StrategyMeta(
-        name="S8_GrowthDefense",
-        display="增长防御",
-        group="baseline",
-        weights={"yoy_eps_q": 0.6, "defense_profitability": 0.4},
-        description="YOY(60%) + DEF(40%) — 质量多因子推荐策略",
-        factors_needed=["yoy_eps_q", "defense_profitability"],
-    ),
-    "S16_QualityGrowth": StrategyMeta(
-        name="S16_QualityGrowth",
-        display="品质增长",
-        group="baseline",
-        weights={"dim_quality": 0.6, "yoy_eps_q": 0.4},
-        description="DimQuality(60%) + YOY(40%) — 备选策略",
-        factors_needed=["dim_quality", "yoy_eps_q"],
-    ),
-    "S1_YoyOnly": StrategyMeta(
-        name="S1_YoyOnly",
-        display="纯成长",
-        group="baseline",
-        weights={"yoy_eps_q": 1.0},
-        description="纯 yoy_eps_q (成长) — 单因子 baseline",
-        factors_needed=["yoy_eps_q"],
-    ),
-    "S2_GrowthFlow": StrategyMeta(
-        name="S2_GrowthFlow",
-        display="成长+资金流",
-        group="baseline",
-        weights={"yoy_eps_q": 0.5, "flow_net_mom_20": 0.5},
-        description="YOY(50%) + Flow(50%)",
-        factors_needed=["yoy_eps_q", "flow_net_mom_20"],
-    ),
-    "S3_LiqOnly": StrategyMeta(
-        name="S3_LiqOnly",
-        display="纯流动性",
-        group="baseline",
-        weights={"liquidity_amihud": 1.0},
-        description="纯 liquidity_amihud (非流动性溢价)",
-        factors_needed=["liquidity_amihud"],
-    ),
-    "S4_DefOnly": StrategyMeta(
-        name="S4_DefOnly",
-        display="纯防御",
-        group="baseline",
-        weights={"defense_profitability": 1.0},
-        description="纯 defense_profitability",
-        factors_needed=["defense_profitability"],
-    ),
-    "S5_DimOnly": StrategyMeta(
-        name="S5_DimOnly",
-        display="纯质量",
-        group="baseline",
-        weights={"dim_quality": 1.0},
-        description="纯 dim_quality",
-        factors_needed=["dim_quality"],
-    ),
-    "S6_FlowOnly": StrategyMeta(
-        name="S6_FlowOnly",
-        display="纯资金流",
-        group="baseline",
-        weights={"flow_net_mom_20": 1.0},
-        description="纯 flow_net_mom_20",
-        factors_needed=["flow_net_mom_20"],
-    ),
-    "S12_StrategyA": StrategyMeta(
-        name="S12_StrategyA",
-        display="原策略A",
-        group="baseline",
-        weights={
-            "defense_profitability": 0.40,
-            "dim_quality": 0.30,
-            "liquidity_amihud": 0.15,
-            "flow_net_mom_20": 0.15,
-        },
-        description="原策略A四因子 (已弃用)",
-        factors_needed=[
-            "defense_profitability",
-            "dim_quality",
-            "liquidity_amihud",
-            "flow_net_mom_20",
-        ],
-    ),
+_BASELINE_DISPLAY_NAMES: Dict[str, str] = {
+    "S8_GrowthDefense": "增长防御",
+    "S16_QualityGrowth": "品质增长",
+    "S1_YoyOnly": "纯成长",
+    "S2_GrowthFlow": "成长+资金流",
+    "S3_LiqOnly": "纯流动性",
+    "S4_DefOnly": "纯防御",
+    "S5_DimOnly": "纯质量",
+    "S6_FlowOnly": "纯资金流",
+    "S12_StrategyA": "原策略A",
 }
+
+_BASELINE_EXTRA_DESCRIPTIONS: Dict[str, str] = {
+    "S8_GrowthDefense": "YOY(60%) + DEF(40%) — 质量多因子推荐策略",
+    "S16_QualityGrowth": "DimQuality(60%) + YOY(40%) — 备选策略",
+    "S1_YoyOnly": "纯 yoy_eps_q (成长) — 单因子 baseline",
+    "S2_GrowthFlow": "YOY(50%) + Flow(50%)",
+    "S3_LiqOnly": "纯 liquidity_amihud (非流动性溢价)",
+    "S4_DefOnly": "纯 defense_profitability",
+    "S5_DimOnly": "纯 dim_quality",
+    "S6_FlowOnly": "纯 flow_net_mom_20",
+    "S12_StrategyA": "原策略A四因子 (已弃用)",
+}
+
+
+def _build_baseline_strategies() -> Dict[str, StrategyMeta]:
+    """Build BASELINE_STRATEGIES from STRATEGY_A_CONFIGS.
+
+    Factor weights come from the canonical source (strategy_a.py), not
+    duplicated here. Display names and human descriptions are added locally.
+    """
+    result: Dict[str, StrategyMeta] = {}
+    for name, cfg in STRATEGY_A_CONFIGS.items():
+        result[name] = StrategyMeta(
+            name=name,
+            display=_BASELINE_DISPLAY_NAMES.get(name, name),
+            group="baseline",
+            weights=dict(cfg["weights"]),
+            description=_BASELINE_EXTRA_DESCRIPTIONS.get(
+                name, cfg.get("description", "")
+            ),
+            factors_needed=sorted(cfg["weights"].keys()),
+        )
+    return result
+
+
+BASELINE_STRATEGIES: Dict[str, StrategyMeta] = _build_baseline_strategies()
 
 # ── New Factor Strategies ─────────────────────────────────────────────────
 

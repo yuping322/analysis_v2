@@ -19,6 +19,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from analysis_v2.core import FactorCache
 from analysis_v2.ml.platform.primitives.cross_sectional import (
     cross_rank,
     cross_zscore,
@@ -218,6 +219,55 @@ def factor_v34a_simple(
     return raw
 
 
+# ── FactorCache Migrated Versions ────────────────────────────────────────────
+
+_cache = FactorCache()
+
+
+def factor_corr_c10_amt20_cached(start: str, end: str) -> pd.DataFrame:
+    return _cache.get("corr_c10_amt20", start, end)
+
+
+def factor_val_pb_amt_corr_cached(start: str, end: str) -> pd.DataFrame:
+    return _cache.get("val_pb_amt_corr", start, end)
+
+
+def factor_xa_qvix500_mom10_amt_corr_cached(start: str, end: str) -> pd.DataFrame:
+    return _cache.get("xa_qvix500_mom10_amt_corr", start, end)
+
+
+def factor_val_pb_corr_only_cached(start: str, end: str) -> pd.DataFrame:
+    return _cache.get("val_pb_corr_only", start, end)
+
+
+def factor_corr_c10_only_cached(start: str, end: str) -> pd.DataFrame:
+    return _cache.get("corr_c10_only", start, end)
+
+
+def factor_corr_c10_vol60_cached(start: str, end: str) -> pd.DataFrame:
+    return _cache.get("corr_c10_vol60", start, end)
+
+
+def factor_llr_low_corr_amt_cached(start: str, end: str) -> pd.DataFrame:
+    return _cache.get("llr_low_corr_amt", start, end)
+
+
+def factor_v34a_simple_cached(start: str, end: str) -> pd.DataFrame:
+    return _cache.get("v34a_simple", start, end)
+
+
+CACHED_VARIANT_FACTORS: dict[str, callable] = {
+    "corr_c10_amt20_cached": factor_corr_c10_amt20_cached,
+    "val_pb_amt_corr_cached": factor_val_pb_amt_corr_cached,
+    "xa_qvix500_mom10_amt_corr_cached": factor_xa_qvix500_mom10_amt_corr_cached,
+    "val_pb_corr_only_cached": factor_val_pb_corr_only_cached,
+    "corr_c10_only_cached": factor_corr_c10_only_cached,
+    "corr_c10_vol60_cached": factor_corr_c10_vol60_cached,
+    "llr_low_corr_amt_cached": factor_llr_low_corr_amt_cached,
+    "v34a_simple_cached": factor_v34a_simple_cached,
+}
+
+
 # ── Registry ────────────────────────────────────────────────────────────────
 
 STRATEGY_B_FACTORS: dict[str, callable] = {
@@ -259,13 +309,22 @@ STRATEGY_B_FACTOR_NAMES: list[str] = list(STRATEGY_B_FACTORS.keys())
 
 __all__ = [
     "STRATEGY_B_FACTORS",
+    "CACHED_VARIANT_FACTORS",
     "FACTOR_PANEL_DEPS",
     "factor_corr_c10_amt20",
+    "factor_corr_c10_amt20_cached",
     "factor_val_pb_amt_corr",
+    "factor_val_pb_amt_corr_cached",
     "factor_xa_qvix500_mom10_amt_corr",
+    "factor_xa_qvix500_mom10_amt_corr_cached",
     "factor_val_pb_corr_only",
+    "factor_val_pb_corr_only_cached",
     "factor_corr_c10_only",
+    "factor_corr_c10_only_cached",
     "factor_corr_c10_vol60",
+    "factor_corr_c10_vol60_cached",
     "factor_llr_low_corr_amt",
+    "factor_llr_low_corr_amt_cached",
     "factor_v34a_simple",
+    "factor_v34a_simple_cached",
 ]

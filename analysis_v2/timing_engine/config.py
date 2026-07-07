@@ -173,6 +173,11 @@ PRE_MARKET_SIGNALS: tuple[str, ...] = (
     "performance_warning",
     "policy_benefit",
     "policy_risk",
+    # ── 打板信号 ──
+    "second_board",
+    "first_board_low_open",
+    # ── 聪明钱信号 ──
+    "dragon_tiger_timing",
 )
 
 # 盘中选择的快速信号子集（计算快，适合高频）

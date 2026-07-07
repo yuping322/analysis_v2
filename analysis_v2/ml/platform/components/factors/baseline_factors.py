@@ -20,6 +20,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from analysis_v2.core import FactorCache
 from analysis_v2.ml.platform.primitives.cross_sectional import (
     cross_rank,
     cross_zscore,
@@ -199,6 +200,37 @@ PROD_FACTOR_NAMES = [
     "prod_low_turnover_20d",
 ]
 
+_cache = FactorCache()
+
+
+def factor_yoy_eps_q_cached(start: str, end: str) -> pd.DataFrame:
+    return _cache.get("yoy_eps_q", start, end)
+
+
+def factor_defense_profitability_cached(start: str, end: str) -> pd.DataFrame:
+    return _cache.get("defense_profitability", start, end)
+
+
+def factor_dim_quality_cached(start: str, end: str) -> pd.DataFrame:
+    return _cache.get("dim_quality", start, end)
+
+
+def factor_flow_net_mom_20_cached(start: str, end: str) -> pd.DataFrame:
+    return _cache.get("flow_net_mom_20", start, end)
+
+
+def factor_liquidity_amihud_cached(start: str, end: str) -> pd.DataFrame:
+    return _cache.get("liquidity_amihud", start, end)
+
+
+BASELINE_CACHED_FACTORS: dict[str, callable] = {
+    "yoy_eps_q_cached": factor_yoy_eps_q_cached,
+    "defense_profitability_cached": factor_defense_profitability_cached,
+    "dim_quality_cached": factor_dim_quality_cached,
+    "flow_net_mom_20_cached": factor_flow_net_mom_20_cached,
+    "liquidity_amihud_cached": factor_liquidity_amihud_cached,
+}
+
 # ── Registry ───────────────────────────────────────────────────────────
 
 BASELINE_FACTORS: dict[str, callable] = {
@@ -274,6 +306,7 @@ def compute_baseline_factor_panels(
 
 __all__ = [
     "BASELINE_FACTORS",
+    "BASELINE_CACHED_FACTORS",
     "BASELINE_PANEL_DEPS",
     "compute_baseline_factor_panels",
     "factor_yoy_eps_q",
@@ -281,4 +314,9 @@ __all__ = [
     "factor_dim_quality",
     "factor_flow_net_mom_20",
     "factor_liquidity_amihud",
+    "factor_yoy_eps_q_cached",
+    "factor_defense_profitability_cached",
+    "factor_dim_quality_cached",
+    "factor_flow_net_mom_20_cached",
+    "factor_liquidity_amihud_cached",
 ]

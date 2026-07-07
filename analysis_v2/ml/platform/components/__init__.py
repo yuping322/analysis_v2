@@ -12,8 +12,16 @@ from analysis_v2.ml.platform.components.backtest import (
     run_bt,
     run_daily_backtest,
 )
+from analysis_v2.ml.platform.components.backtest_adapter import (
+    BacktestAdapter,
+    WalkForwardBacktestAdapter,
+)
 from analysis_v2.ml.platform.components.data_source import DataSourceComponent
 from analysis_v2.ml.platform.components.factor_eval import FactorEvalComponent
+from analysis_v2.ml.platform.components.factors_adapter import (
+    FactorPipelineComponent,
+    RegisteredFactorComponent,
+)
 from analysis_v2.ml.platform.components.report import ReportPipelineComponent
 from analysis_v2.ml.platform.components.factor_wrappers import (
     Alpha158MA5,
@@ -116,6 +124,29 @@ from analysis_v2.ml.platform.components.v3_adapters import (
     V3TurnoverRate,
     V3Volatility20d,
 )
+from analysis_v2.ml.platform.components.timing_adapter import (
+    ThresholdSignalComponent,
+)
+from analysis_v2.ml.platform.components.viz_adapter import (
+    BacktestVisualizationComponent,
+    ICVisualizationComponent,
+)
+from analysis_v2.ml.platform.components.attribution_adapter import AttributionComponent
+from analysis_v2.ml.platform.components.signal_gate_adapter import (
+    GateCondition,
+    SignalGateBridge,
+    SignalGateComponent,
+)
+from analysis_v2.ml.platform.components.fusion import (
+    ExtremeSampleTrainer,
+    ICWeightedCombiner,
+    InverseVolCombiner,
+    IRWeightedCombiner,
+    LedoitWolfMinVarianceOptimizer,
+    RiskParityCombiner,
+    RollingICWeightedCombiner,
+    STRFactorComponent,
+)
 
 __all__ = [
     # Factor wrappers
@@ -123,6 +154,9 @@ __all__ = [
     "Alpha158MA10",
     "Alpha158MACD",
     "Alpha158RSI",
+    "AttributionComponent",
+    "BacktestAdapter",
+    "BacktestVisualizationComponent",
     "BarraBeta",
     "BreakoutSignal",
     "CMFSignal",
@@ -136,12 +170,20 @@ __all__ = [
     "DiscreteRegimeOverlay",
     "EMACrossSignal",
     "EqualWeightPortfolioComponent",
+    "ExtremeSampleTrainer",
     "FactorEvalComponent",
+    "FactorPipelineComponent",
+    "GateCondition",
     "GoldenCrossSignal",
     "GridSearchOptimizer",
     "HorizonCalibrationComponent",
     "HorizonCalibrationModule",
+    "ICVisualizationComponent",
+    "ICWeightedCombiner",
+    "InverseVolCombiner",
     "IntraFamilyComponent",
+    "IRWeightedCombiner",
+    "LedoitWolfMinVarianceOptimizer",
     "MACrossSignal",
     "MomentumFactor",
     "OptimizationConfig",
@@ -155,10 +197,17 @@ __all__ = [
     "RSRSSignal",
     "RSRSSignalFactor",
     "RegimeOverlayComponent",
+    "RegisteredFactorComponent",
     "ResidualGBDTComponent",
     "ResidualGBDTOverlay",
+    "RiskParityCombiner",
+    "RollingICWeightedCombiner",
     "SensitivityAnalyzer",
+    "SignalGateBridge",
+    "SignalGateComponent",
+    "STRFactorComponent",
     "SupportBounceSignal",
+    "ThresholdSignalComponent",
     "TopNEqualWeightOptimizer",
     "V3Momentum1m",
     "V3Momentum3m",
@@ -168,6 +217,7 @@ __all__ = [
     "VolatilityFactor",
     "VolumeBreakoutSignal",
     "VolumeRatioSignal",
+    "WalkForwardBacktestAdapter",
     "calculate_ic_metrics",
     "calculate_ic_series",
     "calculate_portfolio_metrics",

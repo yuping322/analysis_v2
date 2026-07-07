@@ -7,6 +7,7 @@ Usage::
 
     from analysis_v2.ml.platform.data.data_adapter import (
         compute_all_factors_b,
+        compute_all_factors_b_cached,
         load_factors_from_cache,
         load_raw_market_data,
     )
@@ -18,28 +19,23 @@ Usage::
     # Compute factors from raw market data (matching strategy_b/compute_factors.py):
     panels = load_raw_market_data()
     factor_panels = compute_all_factors_b(panels)
+
+    # Or load cached panels via FactorCache (no in-place recompute):
+    cached_panels = compute_all_factors_b_cached("2026-01-01", "2026-07-01")
 """
 
 from __future__ import annotations
 
 import glob as _glob
 import logging
-import time
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import pandas as pd
 
-from analysis_v2.core.config import MARKET_DATA_DIR, CACHE_DIR
+from analysis_v2.core.config import CACHE_DIR, MARKET_DATA_DIR
 from analysis_v2.ml.platform.primitives.cross_sectional import (
     build_composite,
-    cross_rank,
-    cross_zscore,
-    negate,
-    rolling_corr,
-    rolling_mean,
-    rolling_std,
     safe_rank,
 )
 
@@ -150,7 +146,7 @@ def load_raw_market_data(
 
     mdf = _load_daily("money_flow", start_ymd, end_ymd)
     mdf = _ensure_lower(mdf)
-    
+
     vdf = _load_daily("stock_valuation", start_ymd, end_ymd)
     vdf = _ensure_lower(vdf)
 
@@ -231,9 +227,9 @@ def compute_all_factors_b(
         Factor name -> wide panel dict.
     """
     # late import to break circular dependency
-    from analysis_v2.ml.platform.components.factors.strategy_b_factors import (  # noqa: C0415
-        STRATEGY_B_FACTORS,
+    from analysis_v2.ml.platform.components.factors.strategy_b_factors import (
         FACTOR_PANEL_DEPS,
+        STRATEGY_B_FACTORS,
     )
 
 
@@ -268,11 +264,56 @@ def compute_all_factors_b(
     return results
 
 
+def compute_all_factors_b_cached(
+    start: str,
+    end: str,
+    factor_names: list[str] | None = None,
+) -> dict[str, pd.DataFrame]:
+    """Load all strategy B factors via FactorCache (cached parquet variants).
+
+    Unlike :func:`compute_all_factors_b` which re-computes from raw panels,
+    this reads pre-computed factor panels from ``data_cache/factors/`` via
+    :class:`FactorCache.get`. Use this when you just need the cached values
+    without re-running the in-place computation.
+
+    Args:
+        start: Start date inclusive (YYYY-MM-DD).
+        end: End date inclusive (YYYY-MM-DD).
+        factor_names: Subset of cached factor names to load; None = all 8.
+            Names use the ``*_cached`` convention from
+            :data:`CACHED_VARIANT_FACTORS`.
+
+    Returns:
+        Factor name -> wide panel dict (only non-empty panels included).
+    """
+    from analysis_v2.ml.platform.components.factors.strategy_b_factors import (
+        CACHED_VARIANT_FACTORS,
+    )
+
+    if factor_names is None:
+        factor_names = list(CACHED_VARIANT_FACTORS.keys())
+
+    results: dict[str, pd.DataFrame] = {}
+    for name in factor_names:
+        fn = CACHED_VARIANT_FACTORS.get(name)
+        if fn is None:
+            logger.warning("Unknown cached factor: %s", name)
+            continue
+        try:
+            result = fn(start, end)
+            if result is not None and not result.empty:
+                results[name] = result
+        except Exception as e:
+            logger.error("Failed to load cached factor '%s': %s", name, e)
+    return results
+
+
 __all__ = [
+    "build_composite",
     "compute_all_factors_b",
-    "load_factors_from_cache",
+    "compute_all_factors_b_cached",
     "load_factors_baseline_from_cache",
+    "load_factors_from_cache",
     "load_raw_market_data",
     "safe_rank",
-    "build_composite",
 ]

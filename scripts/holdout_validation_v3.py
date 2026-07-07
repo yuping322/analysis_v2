@@ -181,8 +181,19 @@ def build_preds(reg_df):
         if len(tr) < 100:
             continue
         X = tr[BASE_FEATURES].values
-        td_m = LogisticRegression(max_iter=2000, class_weight="balanced").fit(X, (tr["regime"].values=="TRENDING_DOWN").astype(int))
-        hv_m = LogisticRegression(max_iter=2000, class_weight="balanced").fit(X, (tr["regime"].values=="HIGH_VOL").astype(int))
+        y_td = (tr["regime"].values == "TRENDING_DOWN").astype(int)
+        y_hv = (tr["regime"].values == "HIGH_VOL").astype(int)
+        pos_td = y_td.sum()
+        pos_hv = y_hv.sum()
+        neg_td = len(y_td) - pos_td
+        neg_hv = len(y_hv) - pos_hv
+        if pos_td < 2 or neg_td < 2 or pos_hv < 2 or neg_hv < 2:
+            continue
+        try:
+            td_m = LogisticRegression(max_iter=2000, class_weight="balanced", random_state=42).fit(X, y_td)
+            hv_m = LogisticRegression(max_iter=2000, class_weight="balanced", random_state=42).fit(X, y_hv)
+        except Exception:
+            continue
         for j in range(te, be):
             xp = df.iloc[j-1][BASE_FEATURES].values.astype(float).reshape(1,-1)
             if np.any(np.isnan(xp)):
@@ -328,8 +339,9 @@ def compute_market_breadth(close):
     print(f"[{time.time()-T0:.1f}s] Computing market breadth...")
     ret_1d = close.pct_change()
     adv_pct = (ret_1d > 0).sum(axis=1) / ret_1d.notna().sum(axis=1)
-    ma20 = close.rolling(20).mean()
+    ma20 = close.rolling(20, min_periods=5).mean()
     above_ma20_pct = (close > ma20).sum(axis=1) / (close.notna() & ma20.notna()).sum(axis=1)
+    above_ma20_pct = above_ma20_pct.fillna(0.5)
     return pd.DataFrame({"adv_pct": adv_pct, "above_ma20_pct": above_ma20_pct})
 
 def pa_crash_exposure(breadth):
@@ -443,43 +455,49 @@ close_lk_global = {}
 
 def main():
     global date_grps_global, close_lk_global
-    
+
     print(f"{'='*60}\nHold-Out Validation — {RUN_ID}\nIS/OOS cut: {IS_CUT}\n{'='*60}\n")
-    
+
     fp = build_factor_panel("2018-01-01", OOS_END)
-    
-    # Regime + sentiment
+
+    # Regime features (index-level, 2018+) — this is what LogReg trains on
     reg = pd.read_csv("data_cache/temp/research/phase0_q3/csi300_with_transitions.csv")
     reg["date"] = pd.to_datetime(reg["date"])
     reg["date_str"] = reg["date"].dt.strftime("%Y-%m-%d")
     reg["regime"] = reg["regime"].fillna("QUIET")
-    
+
+    # Sentiment (only from 2023-01-04)
     sent = pd.read_csv("data_cache/temp/research/s1_final_results.csv")
     sent["date_str"] = pd.to_datetime(sent["date"]).dt.strftime("%Y-%m-%d")
     sent = sent[["date_str","regime","prem_quintile"]].rename(columns={"regime":"sent_regime"})
-    
+
+    # Build sentiment forward-fill covering only dates with actual data
     bt_start, bt_end = fp["trade_date"].min(), fp["trade_date"].max()
     full_cal = pd.DataFrame({"date_str": pd.date_range(bt_start, bt_end, freq="B").strftime("%Y-%m-%d")})
     sent_ff = full_cal.merge(sent, on="date_str", how="left")
     sent_ff["sent_regime"] = sent_ff["sent_regime"].ffill()
     sent_ff["prem_quintile"] = sent_ff["prem_quintile"].ffill()
-    # Drop rows where sentiment data not yet available (before 2023-01-04)
     sent_ff = sent_ff.dropna(subset=["sent_regime","prem_quintile"])
     sent_ff["prem_quintile"] = sent_ff["prem_quintile"].astype(int)
-    
+    print(f"[{time.time()-T0:.1f}s] Sentiment: {len(sent_ff)} dates ({sent_ff['date_str'].iloc[0]} to {sent_ff['date_str'].iloc[-1]})")
+
+    # Step 1: merge regime (required, covers 2018+)
     fp = fp.merge(reg[["date_str","regime"]+BASE_FEATURES], on="date_str", how="left")
+    fp = fp.dropna(subset=["regime"])
+    # Step 2: merge sentiment (2023+), left-join so IS survives; fill defaults
     fp = fp.merge(sent_ff[["date_str","sent_regime","prem_quintile"]], on="date_str", how="left")
-    fp = fp.dropna(subset=["regime","sent_regime"])
-    
-    print(f"[{time.time()-T0:.1f}s] Panel after merge: {len(fp):,} rows, {fp['date_str'].nunique()} dates")
+    fp["sent_regime"] = fp["sent_regime"].fillna("normal")
+    fp["prem_quintile"] = fp["prem_quintile"].fillna(3).astype(int)
+    print(f"  Regime states: {fp['regime'].value_counts().to_dict()}")
+    print(f"  Sentiment available: {fp['sent_regime'].notna().sum():,} rows ({fp['sent_regime'].notna().mean()*100:.1f}%)")
     
     close_lk_global = {}
     for _, r in fp.iterrows():
         close_lk_global[(r["instrument"], r["date_str"])] = float(r["close"])
     date_grps_global = dict(tuple(fp.groupby("date_str")))
     reg_lk = dict(zip(fp["date_str"], fp["regime"]))
-    sent_lk = dict(zip(fp["date_str"], fp["sent_regime"]))
-    qlk = dict(zip(fp["date_str"], fp["prem_quintile"]))
+    sent_lk = {k: (v if pd.notna(v) else "normal") for k, v in zip(fp["date_str"], fp["sent_regime"])}
+    qlk = {k: int(v) if pd.notna(v) else 3 for k, v in zip(fp["date_str"], fp["prem_quintile"])}
     factor_cols = [c for c in fp.columns if c not in ("instrument","trade_date","close","date_str","regime","sent_regime","prem_quintile")]
     
     dates_sorted = sorted(fp["date_str"].unique())

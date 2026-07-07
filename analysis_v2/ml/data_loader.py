@@ -132,7 +132,7 @@ class MLDataLoader:
 
         if not features or not labels_raw.empty:
             date_sets = [set(f.index) for f in features.values()]
-            date_sets.add(set(labels_raw.index))
+            date_sets.append(set(labels_raw.index))
             common_dates = sorted(set.intersection(*date_sets))
             if common_dates:
                 labels_raw = labels_raw.loc[common_dates]
@@ -183,29 +183,36 @@ class MLDataLoader:
                     "dates": {}}
 
         X = pd.concat(stacked_X_list, axis=1)
+        X.index.names = ["date", "symbol"]
+
         y = labels.stack().to_frame("label")
         y.index.names = ["date", "symbol"]
+        y = y.reindex(X.index)
+
+        y_series = y["label"]
 
         train_end_dt = pd.to_datetime(train_end)
         val_end_dt = pd.to_datetime(val_end) if val_end else None
-        test_start_dt = val_end_dt or train_end_dt
         end_dt = pd.to_datetime(end)
 
-        train_mask = X.index.get_level_values("date") <= train_end_dt
+        dates = X.index.get_level_values("date")
+        train_mask = np.asarray(dates <= train_end_dt)
         if val_end_dt:
-            val_mask = (X.index.get_level_values("date") > train_end_dt) & (X.index.get_level_values("date") <= val_end_dt)  # fmt: skip  # noqa: E501
-            test_mask = X.index.get_level_values("date") > val_end_dt
+            val_mask = np.asarray((dates > train_end_dt) & (dates <= val_end_dt))
+            test_mask = np.asarray(dates > val_end_dt)
         else:
-            val_mask = pd.Series(False, index=X.index)
-            test_mask = X.index.get_level_values("date") > train_end_dt
+            val_mask = np.zeros(len(X), dtype=bool)
+            test_mask = np.asarray(dates > train_end_dt)
+
+        y_series = y["label"] if "label" in y.columns else y.iloc[:, 0]
 
         result = {
             "train_X": X[train_mask],
-            "train_y": y.loc[train_mask.values, "label"] if not y.empty else pd.Series(dtype=float),
+            "train_y": y_series[train_mask] if not y.empty else pd.Series(dtype=float),
             "val_X": X[val_mask] if val_mask.any() else None,
-            "val_y": y.loc[val_mask.values, "label"] if val_mask.any() and not y.empty else None,
+            "val_y": y_series[val_mask] if val_mask.any() and not y.empty else None,
             "test_X": X[test_mask] if test_mask.any() else None,
-            "test_y": y.loc[test_mask.values, "label"] if test_mask.any() and not y.empty else None,
+            "test_y": y_series[test_mask] if test_mask.any() and not y.empty else None,
             "factor_names": factor_names,
             "dates": {
                 "start": start,

@@ -99,6 +99,8 @@ BATCH_CATEGORIES: set[str] = {
     "return_derived",
     "talib",
     "gs_quant",
+    "chip",
+    "smart_money",
 }
 
 # 自动回填: 慢变因子分类（季报/年报驱动）
@@ -107,6 +109,8 @@ BACKFILL_CATEGORIES: set[str] = {
     "quality",
     "growth",
     "guosheng",
+    "defense_quality",
+    "cgo",
 }
 
 _LEGACY_MAP: dict[str, str] = {

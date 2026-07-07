@@ -9,9 +9,10 @@ do() 是统一入口，Agent 只需记住一个函数名：
     avail  = do("factor_availability", start="2026-06-01")
     result = do("assess_market", preset="4d", start="2026-06-01")
     ic     = do("eval_ic", factors=["pb_ratio"], start="2026-06-01")
+    decay  = do("eval_ic_decay", factor_panel=..., returns=...)
     presets = do("list_presets")
 
-可用 task 名：factor_availability, assess_market, eval_ic,
+可用 task 名：factor_availability, assess_market, eval_ic, eval_ic_decay,
               evaluate_factors, load_factors, load_market_data,
               compute_factors, list_presets, list_dimensions
 
@@ -20,6 +21,7 @@ do() 是统一入口，Agent 只需记住一个函数名：
     load_factors(dims, start, end)              # 加载缓存因子面板
     run_assessment(preset, start, end, mode)    # 市场评估
     quick_eval(factors, start, end, min_dates)  # 快速 IC 评估
+    eval_ic_decay(factor_panel, returns, ...)   # IC 衰减分析
     factor_availability(start, end, dims)       # 因子可用性检查
     load_market_data(start, end)                # 加载原始行情
     compute_factors(start, end)                 # 从行情算因子
@@ -35,8 +37,9 @@ from typing import Any
 import pandas as pd
 import pyarrow.parquet as pq
 
-logger = logging.getLogger(__name__)
+from analysis_v2.core import FactorCache
 
+logger = logging.getLogger(__name__)
 
 
 def _load_specific_factors(
@@ -139,7 +142,9 @@ def _load_specific_factors(
             try:
                 df = pd.read_parquet(fp, columns=cols_to_read)
                 # Rename actual columns back to API names
-                rename_map = {v: k for k, v in actual_column_map.items() if v in df.columns}
+                rename_map = {
+                    v: k for k, v in actual_column_map.items() if v in df.columns
+                }
                 if rename_map:
                     df = df.rename(columns=rename_map)
                 df["symbol"] = df["symbol"].astype(str).str.lower()
@@ -166,7 +171,9 @@ def _load_specific_factors(
     factor_cols = [c for c in raw.columns if c not in ("date", "symbol")]
     for col in factor_cols:
         try:
-            panel = raw.pivot_table(index="date", columns="symbol", values=col, aggfunc="first")
+            panel = raw.pivot_table(
+                index="date", columns="symbol", values=col, aggfunc="first"
+            )
             panel = panel.sort_index()
             panels[col] = panel
         except Exception:
@@ -191,12 +198,18 @@ def load_factors(
         from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
             load_dimensions,
         )
-        return load_dimensions(dims, start_date=start, end_date=end, cache_dir=cache_dir)
+
+        return load_dimensions(
+            dims, start_date=start, end_date=end, cache_dir=cache_dir
+        )
 
     from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
         _load_factor_panels_cached,
     )
-    panels = _load_factor_panels_cached(cache_dir=cache_dir, start_date=start, end_date=end)
+
+    panels = _load_factor_panels_cached(
+        cache_dir=cache_dir, start_date=start, end_date=end
+    )
     return {"raw": panels} if panels else {}
 
 
@@ -217,6 +230,7 @@ def run_assessment(
         dict with keys: dim_alpha, significance, availability, etc.
     """
     from analysis_v2.evaluation.reporting.market_assessment.run_all import run
+
     return run(preset=preset, start_date=start, end_date=end, mode=mode)
 
 
@@ -288,7 +302,10 @@ def quick_eval(
         logger.warning(
             "Only %d common dates between factor and close data (need %d). "
             "Auto-relaxing min_dates from %d to %d.",
-            n_dates, min_dates, min_dates, relaxed,
+            n_dates,
+            min_dates,
+            min_dates,
+            relaxed,
         )
         min_dates = relaxed
         if min_dates < 1:
@@ -312,8 +329,8 @@ def factor_availability(
     If dims is None, uses the 4D preset (Defense, Alpha, SMB, Theme).
     """
     from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
-        _scan_factor_columns,
         DIMENSION_FACTOR_MAP,
+        _scan_factor_columns,
     )
 
     if dims is None:
@@ -357,7 +374,17 @@ def load_market_data(
     s_dt = pd.to_datetime(start)
     e_dt = pd.to_datetime(end)
 
-    default_cols = ["symbol", "open", "high", "low", "close", "volume", "amount", "change_pct", "pre_close"]
+    default_cols = [
+        "symbol",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "amount",
+        "change_pct",
+        "pre_close",
+    ]
     cols = list(columns or default_cols)
     if "symbol" not in cols:
         cols = ["symbol"] + cols
@@ -398,14 +425,21 @@ def load_market_data(
     data_cols = [c for c in raw.columns if c not in ("date", "symbol")]
     for col in data_cols:
         try:
-            panel = raw.pivot_table(index="date", columns="symbol", values=col, aggfunc="first")
+            panel = raw.pivot_table(
+                index="date", columns="symbol", values=col, aggfunc="first"
+            )
             panel = panel.sort_index()
             panels[col] = panel
         except Exception:
             continue
 
-    logger.info("Loaded %d market data panels (%s -> %s, %d dates)",
-                len(panels), start, end, len(raw["date"].unique()))
+    logger.info(
+        "Loaded %d market data panels (%s -> %s, %d dates)",
+        len(panels),
+        start,
+        end,
+        len(raw["date"].unique()),
+    )
     return panels
 
 
@@ -458,29 +492,71 @@ def evaluate_factors(
     Returns:
         dict with phases: enhanced_metrics, factor_returns, correlation, deep
     """
-    from analysis_v2.evaluation.statistics.enhanced_metrics import compute_enhanced_metrics
-    from analysis_v2.evaluation.statistics.factor_returns import compute_factor_returns as _compute_factor_returns
+    from analysis_v2.evaluation.statistics.enhanced_metrics import (
+        compute_enhanced_metrics,
+    )
+    from analysis_v2.evaluation.statistics.factor_returns import (
+        compute_factor_returns as _compute_factor_returns,
+    )
 
     result: dict[str, Any] = {}
 
     # Phase 1: Enhanced metrics (IC, decay, group returns)
-    em = compute_enhanced_metrics(factor_panels, close_panel=close_panel, min_dates=min_dates) if close_panel is not None else pd.DataFrame()
+    em = (
+        compute_enhanced_metrics(
+            factor_panels, close_panel=close_panel, min_dates=min_dates
+        )
+        if close_panel is not None
+        else pd.DataFrame()
+    )
     result["enhanced_metrics"] = em
 
     # Phase 2: Long-short returns (compute returns from close prices)
     if close_panel is not None:
-        _returns_panel = close_panel.pct_change(fill_method=None).shift(-1).dropna(how="all")
+        _returns_panel = (
+            close_panel.pct_change(fill_method=None).shift(-1).dropna(how="all")
+        )
         fr = _compute_factor_returns(factor_panels, _returns_panel)
         result["factor_returns"] = fr
 
     # Phase 3: Factor correlation (top N)
     top_factors = list(factor_panels.keys())[:top_n]
     if len(top_factors) >= 2:
-        from analysis_v2.evaluation.statistics.factor_correlation import compute_factor_correlation
-        corr = compute_factor_correlation({k: v for k, v in factor_panels.items() if k in top_factors})
+        from analysis_v2.evaluation.statistics.factor_correlation import (
+            compute_factor_correlation,
+        )
+
+        corr = compute_factor_correlation(
+            {k: v for k, v in factor_panels.items() if k in top_factors}
+        )
         result["correlation"] = corr
 
     return result
+
+
+def eval_ic_decay(
+    factor_panel: pd.DataFrame,
+    close_panel: pd.DataFrame,
+    max_lag: int = 5,
+    min_stocks: int = 5,
+) -> pd.DataFrame:
+    """IC decay analysis: forward IC for each lag period.
+
+    Args:
+        factor_panel: DataFrame(date x symbol)
+        close_panel: daily close prices (date x symbol), forward return = close.pct_change(-lag)
+        max_lag: max forward lag days (default: 5)
+        min_stocks: minimum stocks per cross-section (default: 5)
+
+    Returns:
+        DataFrame(index=1..max_lag, columns=[ic_mean, ic_std, ic_pos_pct, n_days])
+    """
+    from analysis_v2.evaluation.unified.evaluator import FactorEval
+
+    eval = FactorEval()
+    return eval.ic_decay(
+        factor_panel, close_panel, max_lag=max_lag, min_stocks=min_stocks
+    )
 
 
 def list_dimensions() -> list[str]:
@@ -488,14 +564,15 @@ def list_dimensions() -> list[str]:
     from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
         DIMENSION_FACTOR_MAP,
     )
+
     return sorted(DIMENSION_FACTOR_MAP.keys())
 
 
 def list_presets() -> dict[str, list[str]]:
     """List all available presets and their dimensions."""
     from analysis_v2.evaluation.reporting.market_assessment.factor_loader import PRESETS
-    return {k: list(v) for k, v in PRESETS.items()}
 
+    return {k: list(v) for k, v in PRESETS.items()}
 
 
 def do(what: str, **kwargs: Any) -> Any:
@@ -514,30 +591,306 @@ def do(what: str, **kwargs: Any) -> Any:
         "factor_availability": factor_availability,
         "assess_market": run_assessment,
         "eval_ic": quick_eval,
+        "eval_ic_decay": eval_ic_decay,
         "evaluate_factors": evaluate_factors,
         "load_factors": load_factors,
         "load_market_data": load_market_data,
         "compute_factors": compute_factors,
-        "list_presets": list_presets,
         "list_dimensions": list_dimensions,
+        "list_presets": list_presets,
+        "custom_factor": custom_factor,
+        "neutralize": neutralize,
+        "walkforward": walkforward,
+        "data_quality": data_quality,
+        "group_returns": group_returns,
     }
     fn = task_map.get(what)
     if fn is None:
-        raise ValueError(
-            f"Unknown task: {what!r}. Available: {list(task_map.keys())}"
-        )
+        raise ValueError(f"Unknown task: {what!r}. Available: {list(task_map.keys())}")
     return fn(**kwargs)
 
 
-__all__ = [
-    "do",
-    "load_factors",
-    "run_assessment",
-    "quick_eval",
-    "factor_availability",
-    "load_market_data",
-    "compute_factors",
-    "evaluate_factors",
-    "list_dimensions",
-    "list_presets",
-]
+def custom_factor(
+    formula: str,
+    name: str,
+    start: str,
+    end: str,
+    overwrite: bool = False,
+    **kwargs: Any,
+) -> pd.DataFrame:
+    """Compute a custom factor from an expression formula and cache the result.
+
+    If the name already exists and *overwrite* is False, returns the cached
+    factor directly without recomputing.
+
+    Args:
+        formula: Expression string (e.g. ``"(high - low) / close"``).
+            Supports operators, pandas methods, and registered expression
+            functions (``rank``, ``zscore``, ``RSI``, ``SMA``, etc.).
+        name: Factor name used for caching (``data_cache/factors/custom/<name>/``).
+        start, end: Date range in ``YYYY-MM-DD`` format.
+        overwrite: If True, recompute and overwrite the cache even if it exists.
+        **kwargs: Extra arguments forwarded to :class:`BatchConfig`.
+
+    Returns:
+        DataFrame(date × symbol) of the computed factor values.
+
+    Raises:
+        NotImplementedError: If the expression engine has not been wired
+            (``compile_formula`` not available).
+    """
+    from analysis_v2.factors.base import FactorRegistry
+
+    if not overwrite:
+        cache = FactorCache()
+        cached = cache.get(name, start, end)
+        if not cached.empty:
+            logger.info("Custom factor '%s' found in cache, skipping compute", name)
+            return cached
+
+    FactorRegistry.register_expression(
+        name=name,
+        expression=formula,
+        description=f"Custom expression: {formula}",
+        category="custom",
+    )
+
+    from analysis_v2.factor_batch.pipeline import run
+    from analysis_v2.factor_batch.types import BatchConfig
+
+    config = BatchConfig(
+        factors=[name],
+        start_date=start,
+        end_date=end,
+        force=overwrite,
+        **kwargs,
+    )
+    result = run(config)
+    logger.info(
+        "Custom factor '%s': status=%s, elapsed=%.1fs",
+        name,
+        result.status,
+        result.elapsed_seconds,
+    )
+
+    cache = FactorCache()
+    panel = cache.get(name, start, end)
+    return panel
+
+
+def neutralize(
+    factor: str | pd.DataFrame,
+    by: str = "industry",
+    start: str | None = None,
+    end: str | None = None,
+) -> pd.DataFrame:
+    """Neutralize a factor against a meta grouping column.
+
+    For each date, the factor values are demeaned within each group defined
+    by the meta table (e.g., industry), removing the group-mean effect.
+
+    Args:
+        factor: Factor name (str) or a DataFrame(date × symbol) panel.
+        by: Meta table name used for grouping. ``"industry"`` and ``"sector"``
+            both resolve to the ``industry`` meta table.
+        start, end: Date range required when *factor* is a name.
+
+    Returns:
+        DataFrame(date × symbol) of the neutralized factor values.
+
+    Raises:
+        ValueError: If *by* is not a supported meta table.
+    """
+    cache = FactorCache()
+
+    if isinstance(factor, str):
+        if start is None or end is None:
+            raise ValueError("start and end required when factor is a name")
+        factor_panel = cache.get(factor, start, end)
+    else:
+        factor_panel = factor
+
+    group_table = "sector" if by in ("industry", "sector") else by
+    meta = cache.load_meta_panel(group_table)
+
+    if isinstance(meta, pd.DataFrame) and "symbol" in meta.columns:
+        meta = meta.set_index("symbol")
+    if isinstance(meta, dict):
+        meta = next(iter(meta.values()))
+
+    if "industry" not in meta.columns:
+        raise ValueError(
+            f"Meta table '{group_table}' has no 'industry' column; "
+            f"available: {list(meta.columns)}"
+        )
+
+    symbol_to_group = meta["industry"].to_dict()
+
+    result = factor_panel.copy()
+    for dt in result.index:
+        row = result.loc[dt]
+        valid = row.dropna()
+        groups = pd.Series({sym: symbol_to_group.get(sym, None) for sym in valid.index})
+        for grp in groups.unique():
+            if pd.isna(grp):
+                continue
+            members = groups[groups == grp].index
+            sub = valid[members]
+            result.loc[dt, members] = sub - sub.mean()
+
+    return result
+
+
+def walkforward(
+    factor: str,
+    train_start: str,
+    train_end: str,
+    test_start: str,
+    test_end: str,
+    periods: tuple[int, ...] = (1, 5, 20),
+    **kwargs: Any,
+) -> dict[str, Any]:
+    """Walkforward evaluation: train IC summary → test IC measurement.
+
+    Computes the factor panel over the union of train + test dates, then
+    evaluates IC on each period separately.
+
+    Args:
+        factor: Factor name.
+        train_start, train_end: Training period bounds (``YYYY-MM-DD``).
+        test_start, test_end: Testing period bounds (``YYYY-MM-DD``).
+        periods: Forward return periods in days (default: 1, 5, 20).
+        **kwargs: Extra arguments passed to :class:`FactorCache.get`.
+
+    Returns:
+        dict with keys:
+            ``periods``: dict of {period: {train_ic, test_ic, ...}} per period
+            ``train_ic_daily``: train-period daily IC per period
+            ``test_ic_daily``: test-period daily IC per period
+    """
+    from analysis_v2.evaluation.unified.evaluator import FactorEval
+
+    cache = FactorCache()
+    factor_panel = cache.get(factor, train_start, test_end, **kwargs)
+    returns = cache.daily_returns(train_start, test_end)
+
+    common_dates = factor_panel.index.intersection(returns.index)
+    common_symbols = factor_panel.columns.intersection(returns.columns)
+    factor_panel = factor_panel.loc[common_dates, common_symbols]
+    returns = returns.loc[common_dates, common_symbols]
+
+    train_mask = (factor_panel.index >= pd.to_datetime(train_start)) & (
+        factor_panel.index <= pd.to_datetime(train_end)
+    )
+    test_mask = (factor_panel.index >= pd.to_datetime(test_start)) & (
+        factor_panel.index <= pd.to_datetime(test_end)
+    )
+
+    result: dict[str, Any] = {"periods": {}}
+    for p in periods:
+        fwd_ret = returns.shift(-p)
+        train_ic = FactorEval.ic(factor_panel[train_mask], fwd_ret[train_mask])
+        test_ic = FactorEval.ic(factor_panel[test_mask], fwd_ret[test_mask])
+        result["periods"][f"period_{p}d"] = {
+            "train": FactorEval.ic_summary(train_ic),
+            "test": FactorEval.ic_summary(test_ic),
+        }
+        result.setdefault("train_ic_daily", {})[p] = train_ic
+        result.setdefault("test_ic_daily", {})[p] = test_ic
+
+    return result
+
+
+def data_quality(
+    start: str,
+    end: str,
+    factors: list[str] | None = None,
+    check_missing: bool = True,
+    check_nan: bool = True,
+    check_outliers: bool = True,
+) -> dict[str, Any]:
+    """Check data quality and completeness for factors.
+
+    For each factor, returns availability details and quality metrics
+    (coverage, NaN ratio, outlier percentage, etc.).
+
+    Args:
+        start, end: Date range in ``YYYY-MM-DD`` format.
+        factors: Factor names to check. If None, all available factors
+            are scanned (warning: this may be slow for many factors).
+        check_missing: Whether to compute missing-date coverage.
+        check_nan: Whether to compute NaN ratio.
+        check_outliers: Whether to compute IQR-based outlier percentage.
+
+    Returns:
+        dict of ``{factor_name: {avail_info, quality_metrics}}``.
+    """
+    from analysis_v2.evaluation.unified.evaluator import FactorEval
+
+    cache = FactorCache()
+
+    if factors is None:
+        factors = cache.list_available(start, end)
+        if not factors:
+            logger.warning("No factors available in %s → %s", start, end)
+            return {}
+
+    result: dict[str, Any] = {}
+    for name in factors:
+        entry: dict[str, Any] = {}
+
+        if check_missing:
+            entry["availability"] = cache.availability([name], start, end).get(name, {})
+
+        panel = cache.get(name, start, end)
+        if panel.empty:
+            entry["quality"] = {"coverage": 0.0, "nan_ratio": 1.0}
+        else:
+            q = FactorEval.quality(panel)
+            entry["quality"] = q if check_nan or check_outliers else {}
+
+        result[name] = entry
+
+    return result
+
+
+def group_returns(
+    factor: str | pd.DataFrame,
+    returns: pd.DataFrame | None = None,
+    start: str | None = None,
+    end: str | None = None,
+    n_groups: int = 5,
+) -> pd.DataFrame:
+    """Group-return analysis, accepting factor name or panel directly.
+
+    Convenience wrapper around :meth:`FactorEval.group_returns`.
+
+    Args:
+        factor: Factor name (str) or a DataFrame(date × symbol) panel.
+        returns: Daily return panel (date × symbol). If None, loaded
+            automatically via :meth:`FactorCache.daily_returns`.
+        start, end: Date range required when *factor* is a name or
+            *returns* is None.
+        n_groups: Number of groups (default: 5 = quintiles).
+
+    Returns:
+        DataFrame(group × metrics) with ``mean``, ``std``, ``sharpe``,
+        ``n_dates``, ``cum_return``, ``monotonicity``.
+    """
+    from analysis_v2.evaluation.unified.evaluator import FactorEval
+
+    cache = FactorCache()
+
+    if isinstance(factor, str):
+        if start is None or end is None:
+            raise ValueError("start and end required when factor is a name")
+        factor_panel = cache.get(factor, start, end)
+    else:
+        factor_panel = factor
+
+    if returns is None:
+        if start is None or end is None:
+            raise ValueError("start and end required when returns is None")
+        returns = cache.daily_returns(start, end)
+
+    return FactorEval.group_returns(factor_panel, returns, n_groups=n_groups)

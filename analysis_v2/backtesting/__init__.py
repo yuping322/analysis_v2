@@ -105,6 +105,12 @@ from analysis_v2.backtesting.risk_drawdown import (
 )
 from analysis_v2.backtesting.risk_position import kelly_criterion, risk_parity_position
 
+# Risk: stop-loss management
+from analysis_v2.backtesting.risk_stop_loss import (
+    StopLossConfig,
+    StopLossManager,
+)
+
 # Risk management
 from analysis_v2.backtesting.risk_volatility import (
     calculate_downside_deviation,
@@ -412,6 +418,9 @@ __all__ = [
     "run_sparse_backtest",
     "run_stress_test",
     "sensitivity_analysis",
+    # Stop-loss management
+    "StopLossConfig",
+    "StopLossManager",
     # Backtesting engine
     "single_factor_backtest",
     "strategies_to_dataframe",

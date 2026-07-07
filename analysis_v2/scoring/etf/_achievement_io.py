@@ -46,29 +46,14 @@ def parse_rank(rank_str: Any) -> float | None:
 
 def fetch_one(code: str) -> pd.DataFrame | None:
     """获取一只基金的雪球多周期业绩"""
-    import akshare as ak
+    from analysis_v2.data.akshare_adapter import (
+        get_fund_individual_achievement_xq,
+    )
 
     _rate_sleep()
-    try:
-        df = ak.fund_individual_achievement_xq(code)
-    except Exception:
-        # akshare 内部可能因列名不匹配抛出 KeyError
-        return None
+    df = get_fund_individual_achievement_xq(code)
     if df is None or df.empty:
         return None
-
-    # 标准化列名：akshare 版本不同可能返回不同列名
-    if "本产品最大回撒" in df.columns:
-        df = df.rename(columns={"本产品最大回撒": "本产品最大回撤"})
-    rename_map = {
-        "self_max_draw_down": "本产品最大回撤",
-        "self_annual_performance_list": "周期收益同类排名",
-        "self_nav": "本产品区间收益",
-        "self_nav_rank": "周期收益同类排名",
-    }
-    existing_renames = {k: v for k, v in rename_map.items() if k in df.columns}
-    if existing_renames:
-        df = df.rename(columns=existing_renames)
 
     df = df.copy()
     df["fund_code"] = code

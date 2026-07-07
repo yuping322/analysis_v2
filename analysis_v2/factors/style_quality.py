@@ -920,8 +920,18 @@ class OperatingCycleFactor(FactorBase):
             if start_date:
                 ar_days = ar_days[ar_days["date"] >= pd.Timestamp(start_date)]
             return ar_days
-        common_cols = ar_days.columns.intersection(inv_days.columns)
-        if len(common_cols) == 0:
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        roe_factor = FactorRegistry.get("roe_ttm")
+        if roe_factor is None:
             return pd.DataFrame()
         result = ar_days[common_cols] + inv_days[common_cols]
         if start_date:
@@ -6354,7 +6364,12 @@ class DeltaROEFactor(FactorBase):
         binary = np.where(delta >= 0, 1, 0)
         result = type(df)(binary, index=df.index, columns=df.columns)
         if start_date:
-            result = result.loc[df["date"].values >= pd.Timestamp(start_date)]
+            start_dt = pd.Timestamp(start_date)
+            date_mask = [d >= start_dt for d in ctx.dates]
+            if any(date_mask):
+                result = result.iloc[date_mask]
+            else:
+                return pd.DataFrame()
         return result
 
 
@@ -6429,7 +6444,12 @@ class DeltaROA1Factor(FactorBase):
         binary = np.where(delta >= 0, 1, 0)
         result = type(df)(binary, index=df.index, columns=df.columns)
         if start_date:
-            result = result.loc[df["date"].values >= pd.Timestamp(start_date)]
+            start_dt = pd.Timestamp(start_date)
+            date_mask = [d >= start_dt for d in ctx.dates]
+            if any(date_mask):
+                result = result.iloc[date_mask]
+            else:
+                return pd.DataFrame()
         return result
 
 
@@ -6506,7 +6526,12 @@ class DeltaROA2Factor(FactorBase):
         binary = np.where(delta >= 0, 1, 0)
         result = type(df)(binary, index=df.index, columns=df.columns)
         if start_date:
-            result = result.loc[df["date"].values >= pd.Timestamp(start_date)]
+            start_dt = pd.Timestamp(start_date)
+            date_mask = [d >= start_dt for d in ctx.dates]
+            if any(date_mask):
+                result = result.iloc[date_mask]
+            else:
+                return pd.DataFrame()
         return result
 
 

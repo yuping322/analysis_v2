@@ -34,6 +34,7 @@ from .replay_verifier import ComparisonReport, ReplayVerifier
 from .runner import BarTrigger, EngineRunner, ReplayTrigger, TimerTrigger, TriggerEvent
 from .signal_accumulator import SignalAccumulator
 from .signal_runner import HybridDataSource, RealtimeSignalRunner
+from .state_router import RouterState, StateRouter
 from .stock_filter import StockFilter
 from .tick_buffer import TickBuffer
 from .voting import TradingDecision, VoteSummary, VotingAggregator
@@ -89,4 +90,7 @@ __all__ = [
     "ComparisonReport",
     "StockFilter",
     "SQLiteHandler",
+    # State router
+    "RouterState",
+    "StateRouter",
 ]

@@ -168,3 +168,6 @@ class StrategyRegistry:
             if meta is None:
                 raise KeyError(f"Default version '{ver}' missing for strategy '{name}'")
             return meta
+
+    def list_strategies(self, filters: dict | None = None) -> list[StrategyMetadata]:
+        return self.list(filters)

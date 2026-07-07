@@ -444,6 +444,17 @@ quality = eval.quality(factor)                          # → {coverage, nan_rat
 
 ## 变更历史
 
+- 2026-07-06 **API 缺口补齐 + 反模式拦截**:
+  1. `analysis_v2/api.py` 新增 5 公开函数: `custom_factor()`, `neutralize()`, `walkforward()`, `data_quality()`, `group_returns()`
+  2. 新增 `analysis-v2 api --help` 子命令（CLI 浏览 API）
+  3. 新增 `analysis-v2 doctor <path>` 子命令（识别脚本反模式 + 给迁移建议）
+  4. 新增 `analysis-v2 task create <template>` 子命令（从模板生成只复用设施的脚本）
+  5. 新增 `analysis-v2 eval comprehensive` 子命令（替代 v1-v7 复制粘贴系列）
+  6. 新增 `docs/api_reference.md` 单页全函数参考
+  7. AGENTS.md 冷启动延迟 5-8s 神话修正为实测 2.6s
+  8. `scripts/debug/` 144 个文件按"用完该删"规则清理
+  9. `scripts/archive/` 13 个 v1-v7 文件加 DEPRECATED 头注释
+
 - 2026-07-04 **生产策略评估完成** — 26 个 prod_* 因子 IC + 6 策略回测对比
 
   **策略绩效 (2018-01 ~ 2025-12, 20d 调仓, 等权持仓)**:
@@ -484,6 +495,7 @@ quality = eval.quality(factor)                          # → {coverage, nan_rat
 - 2026-07-04 compute_enhanced_metrics 默认 min_dates=15→10（匹配 quick_eval）
 - 2026-07-04 添加 scripts/template_research.py（FactorCache + FactorEval + CLI 输出模板）
 - 2026-07-04 pre-commit hook: 禁止直接 import akshare/tushare/baostock
+- 2026-07-06 修复 valuation 类因子（pe/pb/ps/pcf/market_cap/circulating_market_cap）`compute_batch` 增加 fast path：`_ctx=None` 时直接批量读 `stock_valuation`，绕过 PanelContext 构建。修复 `_phase_compute._phase2_multi_date` 在 `--categories valuation` 路径上构建 5500×250×1600 PanelContext 却只用 ~10 列的浪费。新增 `_should_skip_panel_ctx()` helper 让 `financial` file_group 中无 `_ctx` 参数依赖的因子组自动跳过 panel 构建。详见 AGENTS.md 第四条「资源受限场景的因子补算」。
 - 2026-07-03 修复 market_state.py 惰性导入 Bug（MarketState / compute_state_conditional_alpha / SentimentCycleRegimeSignal），修复 market state run 数据不存在时的崩溃
 - 2026-07-03 全面测试 12+ CLI 命令及其子命令，全部通过
 - 2026-07-03 AGENTS.md 修正 import 路径（FactorCacheManager→FactorCache, ExprEvaluator→compile_formula），修正 4 处 typo（analyse-v2→analysis-v2）
@@ -548,7 +560,7 @@ CLI (analysis-v2 assess-run)
 | **A. 不知道有设施** | 所有脚本写作者 | CLI 有 13 个 domain x 60+ 子命令，只有 16 个脚本（3.1%）使用。Agent 看到旧脚本用 akshare 就照抄 |
 | **B. 知道设施但只用低层路径** | 203 个脚本 | import analysis_v2 但只用了 core.config 的路径常量，不知道 FactorCache/FactorEval |
 | **C. 脚本延续惯性** | v1->v7 模式 | comprehensive_factor_eval_v1.py 复制 7 次仍是相同代码。每次复制都是"研究提效"，从未考虑重用 |
-| **D. CLI 冷启动慢但误解了瓶颈** | 实时研究场景 | analysis-v2 冷启动 5-8s（import 延迟），但相比完整重算（几十分钟）微不足道 |
+| **D. CLI 冷启动慢但误解了瓶颈** | 实时研究场景 | analysis-v2 冷启动 ~2.6s（FactorCache 0.4s），相比完整重算（几十分钟）微不足道。早期文档误标 5-8s，实测已澄清 |
 | **E. API 层存在但无人知** | Agent 自动补全 | analysis_v2.api 只有 1 个脚本使用。AGENTS.md 里单独写了一节但大多数 Agent 不读 |
 | **F. 看到旧代码就模仿** | Agent 默认行为 | 所有评估脚本都是用 pd.read_parquet + df.corr + 循环。核心问题是：不查当前有哪些设施可用，直接照搬之前存在的脚本模式 |
 
@@ -622,6 +634,31 @@ summary = eval.ic_summary(ic)
 
 ## Agent Reuse Guidelines（强制）
 
+### 第零条：写新脚本前先跑 doctor
+
+任何新脚本开工前/run 完后，**必须**跑：
+
+```bash
+analysis-v2 doctor <path/to/your/script.py>
+```
+
+它会告诉你哪些行在重复造轮子，并给出对应的 `analysis_v2.api` / `FactorCache` / `FactorEval` 替换方案。
+
+退出码 0 = 干净，1 = 有反模式。CI 也会跑这个，**不通过不让合**。
+
+**示例**：
+```
+$ analysis-v2 doctor scripts/phase1_factor_dev.py
+
+scripts/phase1_factor_dev.py — 3 issues
+
+  L12  import tushare                       → Use AutoDataSource / analysis-v2 data sync
+  L42  pd.read_parquet("data_cache/...")    → FactorCache().get(name, start, end)
+  L87  scipy.stats.spearmanr(factor, ret)   → FactorEval.ic(factor, returns)
+
+Severity: 2 high, 1 medium
+```
+
 ### 第一条：绝不从零实现
 
 | 你想做什么 | 正确的做法 | 禁止的做法 |
@@ -667,6 +704,27 @@ from analysis_v2.factor_batch.batch_engine import BatchOptions, FactorBatchEngin
 engine = FactorBatchEngine()
 result = engine.compute_all(start="2026-01-01", end="2026-07-03")
 ```
+
+**资源受限场景的因子补算**：
+
+```bash
+# 估值类（pe/pb/ps/pcf/market_cap/circulating_market_cap）
+# 已内置 fast path：compute_batch(_ctx=None) 自动批量读 stock_valuation，不构建 PanelContext
+analysis-v2 factor factor-batch --categories valuation
+
+# volatility/momentum/technical 类（向量化因子，OHLCV 依赖）
+# 内存吃紧时缩小 chunk + 缩短 lookback：
+analysis-v2 factor factor-batch --categories volatility \
+  --chunk-days 5 --window-months 1 --workers 1
+
+# 强制单串行（最后兜底，慢但绝不 OOM）
+analysis-v2 factor factor-batch --categories <cat> --skip-batch --workers 1
+```
+
+> 不要因 `factor-batch` 偶发 OOM 就退回写 `pd.read_parquet + 手算`，
+> 用上面的旋钮组合控制单批内存即可。
+> `--skip-batch` 仅对 5500 只×250天×1600列 的 PanelContext 兜底，
+> 大多数场景用 `--chunk-days 5 --window-months 1` 就够。
 
 ### 第五条：评估流程
 

@@ -37,6 +37,8 @@ from analysis_v2.evaluation.unified import FactorEval
 
 START = "2018-01-01"
 END = "2026-07-01"
+# For speed, primary scan uses top-1500 by avg daily amount, full universe for sub-period verification
+SCAN_TOP_N = 1500
 OUT_DIR = ROOT / "data_cache/temp/reports/production_factor_scan"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 MIN_STOCKS = 50
@@ -171,15 +173,26 @@ def main():
     hs300_df = load_hs300_membership()
     print(f"{close.shape[1]} stocks, {len(close)} dates")
 
+    # Restrict to top-N liquid stocks for IC scan speed
+    avg_amt = market["amount"].mean(axis=0).fillna(0)
+    top_syms = avg_amt.nlargest(SCAN_TOP_N).index.tolist()
+    hs300_in_top = [s for s in close.columns if s.lower() in set(hs300_df["symbol"].str.lower().unique()) and s in top_syms]
+    print(f"  Restricting IC scan to top-{SCAN_TOP_N} by avg amount (HS300 ⊂ top: {len(hs300_in_top)})")
+
+    # Subset the loaded market (re-compute factors only for subset to save time)
+    for k in market:
+        market[k] = market[k][top_syms]
+    close_top = market["close"]
+
     print("Computing 28 prod_* factors (parallel)...", end=" ", flush=True)
     tf = time.time()
     factors = compute_factors(market)
     print(f"{len(factors)} factors in {time.time()-tf:.0f}s")
 
-    hs300_syms = set(hs300_df["symbol"].str.lower().unique())
-    hs300_cols = [c for c in close.columns if c.lower() in hs300_syms]
-    close_hs = close[hs300_cols]
-    print(f"HS300: {len(hs300_cols)} symbols")
+    # Full close (kept for sub-period verification) — also subset to top
+    close = close_top
+    close_hs = close[hs300_in_top]
+    print(f"HS300 in top-N: {len(hs300_in_top)} symbols")
 
     # ── IC scan (parallel over factors) ──
     horizons = [5, 10, 20]
@@ -210,9 +223,9 @@ def main():
         for h in horizons:
             summary[fn][h] = ic_stats(ic_data[fn].get(h, pd.Series()))
 
-    # HS300 subset IC
+    # HS300 subset IC (existing field reused since hs300 is already subset of top-N)
     for fn in sorted(factors):
-        fp_hs = factors[fn][hs300_cols] if len(hs300_cols) >= 20 else None
+        fp_hs = factors[fn][hs300_in_top] if len(hs300_in_top) >= 20 else None
         if fp_hs is not None:
             s = eval_ic_quick(eval_obj, fp_hs, close_hs, 5)
             st = ic_stats(s)

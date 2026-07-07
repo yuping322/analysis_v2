@@ -1,21 +1,15 @@
 """
-全面因子评估 v5 — 4 维度框架综合评分
+DEPRECATED: 使用 `analysis-v2 eval comprehensive --factor X --mode all` 代替。
 
-v4 (750 lines) 评估了 120 因子 × 4 维度 (Defense/Alpha/SMB/Sentiment)。
-v5 增量:
-  1. defense_composite_score: 4 维 rank 均值合成 (Q+V+L+D)
-  2. industry_l1_mom_20d/60d: L1 31 行业截面动量 (比 v4 的 L3 312 更稳)
-  3. sector_vol_20: 行业截面波动率
-  4. limit_consecutive_persistence: 涨停后第 1/3/5 日 forward return
-  5. dt_composite: 龙虎榜合成 (net_amount + buy_sell_ratio + strength)
-  6. block_composite: 大宗交易合成 (premium + volume_ratio)
-  7. 集成 analysis_v2.evaluation.Evaluator (periods=1,5,10,20)
-     对每个维度的 Top-3 因子做综合评分 (total_score, grade, dimension_scores)
+此文件为历史脚本，保留用于参考。请勿复制此文件的代码模式
+(pd.read_parquet 直接遍历 / scipy.stats.spearmanr 自写 IC / 
+ groupby(industry).transform 自写中性化)。
 
-输出:
-  output/temp/evaluation/four_dimensions/comprehensive_eval_v5.csv
-  output/temp/evaluation/four_dimensions/scored_eval_v5.csv
-  output/temp/evaluation/four_dimensions/evaluator_v5_top.csv
+替代方案：
+- 因子读取: FactorCache().get(name, start, end)
+- 因子评估: FactorEval.ic() / FactorEval.group_returns() / FactorEval.ic_decay()
+- 综合评估: analysis-v2 eval comprehensive
+- API 详见 docs/api_reference.md
 """
 from __future__ import annotations
 

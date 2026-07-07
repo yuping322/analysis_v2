@@ -159,10 +159,59 @@ __all__ = [
     "strategy_registry",
 ]
 
-# ── Register Strategy A variants ────────────────────────────────────────────
-from analysis_v2.backtesting.strategies.strategy_a import STRATEGY_A_CLASSES
-for _sname, _scls in STRATEGY_A_CLASSES.items():
-    strategy_registry.register(_scls, name=_sname)
+# ── Register Strategy A variants (import guard) ──────────────────────────────
+try:
+    from analysis_v2.backtesting.strategies.strategy_a import STRATEGY_A_CLASSES
+    for _sname, _scls in STRATEGY_A_CLASSES.items():
+        strategy_registry.register(_scls, name=_sname)
+except ModuleNotFoundError:
+    pass
+
+
+# ── Register RFScore7+PB10 and SecondBoard strategies ────────────────────────
+def _register_rfscore7_pb10() -> None:
+    try:
+        import analysis_v2.backtesting.strategies.rfscore7_pb10_strategy  # noqa: F401 — auto-registers
+    except ImportError as _e:  # pragma: no cover
+        import logging
+        logging.getLogger(__name__).warning(
+            "Failed to register RFScore7PB10Strategy: %s", _e,
+        )
+
+
+def _register_second_board() -> None:
+    try:
+        import analysis_v2.backtesting.strategies.second_board_strategy  # noqa: F401 — auto-registers
+    except ImportError as _e:  # pragma: no cover
+        import logging
+        logging.getLogger(__name__).warning(
+            "Failed to register SecondBoardStrategy: %s", _e,
+        )
+
+
+_register_rfscore7_pb10()
+_register_second_board()
+
+
+# ── Register ETF rotation strategies ─────────────────────────────────────
+def _register_etf_rotation() -> None:
+    try:
+        import analysis_v2.backtesting.strategies.etf_rotation_rsrs_strategy  # noqa: F401 — auto-registers
+    except ImportError as _e:  # pragma: no cover
+        import logging
+        logging.getLogger(__name__).warning(
+            "Failed to register ETFRotationRSRSStrategy: %s", _e,
+        )
+    try:
+        import analysis_v2.backtesting.strategies.etf_kalman_rotation  # noqa: F401 — auto-registers
+    except ImportError as _e:  # pragma: no cover
+        import logging
+        logging.getLogger(__name__).warning(
+            "Failed to register ETFKalmanRotationStrategy: %s", _e,
+        )
+
+
+_register_etf_rotation()
 
 
 # ── Register value-defense strategies ────────────────────────────────────────

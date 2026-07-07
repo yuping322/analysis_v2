@@ -40,11 +40,16 @@ def cross_sectional_zscore(df: pd.DataFrame) -> pd.DataFrame:
 
 
 zscored = {name: cross_sectional_zscore(panel) for name, panel in h1_panels.items()}
-h1_composite = pd.concat(
-    [z.values for z in zscored.values()], axis=0, keys=zscored.keys()
-).groupby(level=1).mean()  # (date × symbol) → mean across factors
+# Align on common (date, symbol) and average across factor z-scores
+common_idx = zscored[H1_FACTORS[0]].index
+common_cols = zscored[H1_FACTORS[0]].columns
+for name in H1_FACTORS[1:]:
+    common_idx = common_idx.intersection(zscored[name].index)
+    common_cols = common_cols.intersection(zscored[name].columns)
+h1_aligned = [z.loc[common_idx, common_cols] for z in zscored.values()]
+h1_composite = sum(h1_aligned) / len(h1_aligned)
 
-print(f"  H1 composite: shape={h1_composite.shape}, na na%={h1_composite.isna().mean():.2%}")
+print(f"  H1 composite: shape={h1_composite.shape}, na%={h1_composite.isna().mean().mean():.2%}")
 
 
 # ── Compute mom60 / reversal_1y from close ───────────────────────────────
@@ -67,9 +72,14 @@ mom60_z = cross_sectional_zscore(mom60)
 rev1y_z = cross_sectional_zscore(reversal_1y)
 
 h2_factors_z = {**zscored, "mom60": mom60_z, "reversal_1y": rev1y_z}
-h2_composite = pd.concat(
-    [z.values for z in h2_factors_z.values()], axis=0, keys=h2_factors_z.keys()
-).groupby(level=1).mean()
+H2_KEYS = list(h2_factors_z.keys())
+common_idx2 = h2_factors_z[H2_KEYS[0]].index
+common_cols2 = h2_factors_z[H2_KEYS[0]].columns
+for name in H2_KEYS[1:]:
+    common_idx2 = common_idx2.intersection(h2_factors_z[name].index)
+    common_cols2 = common_cols2.intersection(h2_factors_z[name].columns)
+h2_aligned = [z.loc[common_idx2, common_cols2] for z in h2_factors_z.values()]
+h2_composite = sum(h2_aligned) / len(h2_aligned)
 
 print(f"  H2 composite: shape={h2_composite.shape}")
 
@@ -148,15 +158,13 @@ def backtest_v2(
     holding: int = HOLDING,
     cost: float = COST,
     label: str = "",
-) -> pd.Series:
+) -> tuple[pd.Series, pd.DataFrame]:
     dates = sorted(score.index)
     close_reindexed = close.reindex(index=dates, columns=score.columns)
     daily_ret = close_reindexed.pct_change().fillna(0)
     n = len(dates)
 
     port_ret = pd.Series(0.0, index=dates, name=f"{label}_ret")
-    current_weight: pd.Series | None = None
-    prev_weight: pd.Series | None = None
 
     for i in range(0, n, holding):
         rebal_idx = i
@@ -165,13 +173,10 @@ def backtest_v2(
         row = score.loc[rebal_date]
         eligible = row.dropna()
         if len(eligible) < 1:
-            current_weight = None
             continue
 
         chosen = eligible.nlargest(min(top_k, len(eligible)))
         w = pd.Series(1.0 / len(chosen), index=chosen.index)
-        prev_weight = current_weight
-        current_weight = w
 
         for j in range(holding):
             idx = i + j
@@ -181,23 +186,22 @@ def backtest_v2(
 
             if j == 0:
                 # Entry day: buy at close, incur full cost
-                turnover = 1.0
-                port_ret.loc[t] = -cost * turnover
+                port_ret.loc[t] = -cost
             else:
-                # Hold day
+                # Hold day: daily return = close[t] / close[t-1] - 1
                 dr = daily_ret.loc[t].reindex(w.index).fillna(0)
                 port_ret.loc[t] = (w * dr).sum()
 
-    return port_ret
+    return port_ret, close_reindexed
 
 
 # Run backtests
 print("\n--- Running H1 backtest ---")
-h1_ret = backtest_v2(h1_composite, close, label="H1")
+h1_ret, h1_close_aligned = backtest_v2(h1_composite, close, label="H1")
 print(f"  H1: {len(h1_ret)} days")
 
 print("\n--- Running H2 backtest ---")
-h2_ret = backtest_v2(h2_composite, close, label="H2")
+h2_ret, _ = backtest_v2(h2_composite, close, label="H2")
 print(f"  H2: {len(h2_ret)} days")
 
 
@@ -243,7 +247,7 @@ for ret, label in [(h1_ret, "H1"), (h2_ret, "H2")]:
 # ── Compare to equal-weight market ───────────────────────────────────────
 
 print("\n--- Market Benchmark (equal-weight) ---")
-ew_ret = daily_ret.mean(axis=1)
+ew_ret = h1_close_aligned.pct_change(fill_method=None).fillna(0).mean(axis=1)
 m_ew = metrics(ew_ret, "EW_Market")
 for k, v in m_ew.items():
     if k == "label":

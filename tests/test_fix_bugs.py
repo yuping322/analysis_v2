@@ -209,3 +209,25 @@ def test_parser_isfinite_guard():
     node_str = FormulaNode("number", "hello")  # 边缘情况
     result = node_str.to_python()
     assert isinstance(result, str)
+
+
+def test_ic_decay_no_extra_shift():
+    """Bug 7: ic_decay forward return 公式正确，无多余 shift"""
+    import numpy as np
+    import pandas as pd
+    from analysis_v2.evaluation.unified.evaluator import FactorEval
+
+    # 用 close 中构造已知 forward return
+    dates = pd.date_range("2025-01-01", periods=30, freq="B")
+    symbols = ["A", "B", "C"]
+    # close linearly increasing — returns are deterministic
+    data = np.arange(30 * 3, dtype=float).reshape(30, 3)
+    close = pd.DataFrame(data, index=dates, columns=symbols)
+    # factor: completely random
+    rng = np.random.default_rng(42)
+    factor = pd.DataFrame(rng.normal(0, 1, (30, 3)), index=dates, columns=symbols)
+
+    decay = FactorEval.ic_decay(factor, close, max_lag=5, min_stocks=2)
+    assert list(decay.index) == [1, 2, 3, 4, 5], "All lag periods should be present"
+    assert not decay["ic_mean"].isna().all(), "At least some IC values should be non-NaN"
+    assert decay["ic_pos_pct"].between(0, 1).all(), "ic_pos_pct should be between 0 and 1"

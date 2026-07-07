@@ -12,38 +12,22 @@ from __future__ import annotations
 
 import glob
 import os
-import sys
-import time
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
 
+from analysis_v2.scoring.etf.achievement import (
+    load_cached as load_ach_cached,
+    build_achievement_map,
+    fetch_batch,
+)
 from .categories import (
     classify_active_fund,
     get_weights,
-    get_risk_profile,
-    get_active_categories_info,
 )
 from .dimensions import score_return, score_risk, score_cost, score_stability
-
-# 复用 ETF 模块的雪球数据加载
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-try:
-    from etf.achievement import (
-        load_cached as load_ach_cached,
-        build_achievement_map,
-        fetch_batch,
-        extract_yearly_data,
-    )
-except ImportError:
-    from analysis_v2.scoring.etf.achievement import (
-        load_cached as load_ach_cached,
-        build_achievement_map,
-        fetch_batch,
-        extract_yearly_data,
-    )
 
 
 class FundScorer:
@@ -61,9 +45,9 @@ class FundScorer:
         if self._fund_df is not None:
             return self._fund_df
 
-        meta_dirs = sorted(glob.glob(
-            "data_cache/market_data/meta/fund_list/fetch_date=*"
-        ))
+        meta_dirs = sorted(
+            glob.glob("data_cache/market_data/meta/fund_list/fetch_date=*")
+        )
         if not meta_dirs:
             raise FileNotFoundError("未找到基金列表数据, 请先运行数据同步")
 
@@ -93,13 +77,15 @@ class FundScorer:
 
             cat = classify_active_fund(name, fund_type, invest_type)
             if cat is not None:
-                records.append({
-                    "fund_code": code,
-                    "name": name,
-                    "fund_type": fund_type,
-                    "invest_type": invest_type,
-                    "category": cat,
-                })
+                records.append(
+                    {
+                        "fund_code": code,
+                        "name": name,
+                        "fund_type": fund_type,
+                        "invest_type": invest_type,
+                        "category": cat,
+                    }
+                )
 
         result = pd.DataFrame(records)
         self._active_funds = result
@@ -130,7 +116,9 @@ class FundScorer:
             if max_codes:
                 codes = codes[:max_codes]
 
-            print(f"  将抓取 {len(codes)} 只主动基金的雪球数据 (约 {len(codes)*0.35:.0f}s)...")
+            print(
+                f"  将抓取 {len(codes)} 只主动基金的雪球数据 (约 {len(codes) * 0.35:.0f}s)..."
+            )
             ach_df = fetch_batch(codes)
         elif ach_df.empty:
             print("  ⚠️ 无雪球缓存数据, 跳过业绩评分 (force_fetch=True 可触发抓取)")
@@ -230,16 +218,12 @@ class FundScorer:
 
     # ── 品类内批量评分 ──
 
-    def batch_evaluate(
-        self, category: str, sample: Optional[int] = None
-    ) -> List[Dict]:
+    def batch_evaluate(self, category: str, sample: Optional[int] = None) -> List[Dict]:
         """品类内批量评分 + 归一化"""
         if self._active_funds is None:
             self.extract_active_funds()
 
-        subset = self._active_funds[
-            self._active_funds["category"] == category
-        ]
+        subset = self._active_funds[self._active_funds["category"] == category]
         if subset.empty:
             return []
 
@@ -277,9 +261,7 @@ class FundScorer:
 
     def _normalize_returns(self, results: List[Dict]):
         """收益分百分位归一化 (框架 5.1 方法A)"""
-        raw_scores = np.array([
-            r["return_score"] for r in results
-        ])
+        raw_scores = np.array([r["return_score"] for r in results])
         n = len(raw_scores)
         if n < 2:
             return
@@ -338,9 +320,7 @@ class FundScorer:
         all_results: Dict[str, List[Dict]] = {}
 
         for cat, cnt in categories.items():
-            subset = self._active_funds[
-                self._active_funds["category"] == cat
-            ]
+            subset = self._active_funds[self._active_funds["category"] == cat]
             if sample:
                 subset = subset.head(min(len(subset), sample))
 
@@ -360,11 +340,13 @@ class FundScorer:
 
         w = get_weights(category)
 
-        print(f"\n{'='*80}")
+        print(f"\n{'=' * 80}")
         print(f"  {category} — 排名结果")
-        print(f"  权重: 收益{w['return']:.0%} 风险{w['risk']:.0%} "
-              f"成本{w['cost']:.0%} 稳定{w['stability']:.0%}")
-        print(f"{'='*80}")
+        print(
+            f"  权重: 收益{w['return']:.0%} 风险{w['risk']:.0%} "
+            f"成本{w['cost']:.0%} 稳定{w['stability']:.0%}"
+        )
+        print(f"{'=' * 80}")
 
         # 只显示有雪球数据的
         has_data = [r for r in results if r.get("has_ach_data")]
@@ -373,56 +355,55 @@ class FundScorer:
             return
 
         passed = has_data[:top_n]
-        print(f" {'排名':>3} {'代码':>12} {'名称':<28} {'总分':>5} "
-              f"{'收益':>5} {'风险':>5} {'成本':>5} {'稳定':>5} "
-              f"{'收益':>6} {'回撤':>5}")
-        print(f" {'-'*90}")
+        print(
+            f" {'排名':>3} {'代码':>12} {'名称':<28} {'总分':>5} "
+            f"{'收益':>5} {'风险':>5} {'成本':>5} {'稳定':>5} "
+            f"{'收益':>6} {'回撤':>5}"
+        )
+        print(f" {'-' * 90}")
         for rank, r in enumerate(passed, 1):
             name = str(r["name"])[:26]
             ret_w = r.get("ret_weighted", 0)
             ret_w_str = f"{ret_w:.1f}%" if ret_w is not None else "N/A"
 
-            print(f" {rank:>3} {r['code']:>12} {name:<28} {r['total']:>5.1f} "
-                  f"{r['return_score']:>5.1f} {r['risk_score']:>5.1f} "
-                  f"{r['cost_score']:>5.1f} {r['stability_score']:>5.1f} "
-                  f"{ret_w_str:>6} {r.get('max_dd', 0):>5.1f}")
+            print(
+                f" {rank:>3} {r['code']:>12} {name:<28} {r['total']:>5.1f} "
+                f"{r['return_score']:>5.1f} {r['risk_score']:>5.1f} "
+                f"{r['cost_score']:>5.1f} {r['stability_score']:>5.1f} "
+                f"{ret_w_str:>6} {r.get('max_dd', 0):>5.1f}"
+            )
 
         pct_has = len(has_data) / len(results) * 100
-        print(f"\n  📊 有雪球数据: {len(has_data)}/{len(results)} "
-              f"({pct_has:.0f}%)")
+        print(f"\n  📊 有雪球数据: {len(has_data)}/{len(results)} ({pct_has:.0f}%)")
 
 
 # ═══════════════════════════════════════════════
 #  CLI
 # ═══════════════════════════════════════════════
 
+
 def main():
     import argparse
 
-    parser = argparse.ArgumentParser(
-        description="主动基金综合评价 — 框架 v1.0"
+    parser = argparse.ArgumentParser(description="主动基金综合评价 — 框架 v1.0")
+    parser.add_argument(
+        "--category", type=str, default=None, help="指定品类 (如 '主动股混基金')"
     )
-    parser.add_argument("--category", type=str, default=None,
-                        help="指定品类 (如 '主动股混基金')")
-    parser.add_argument("--all", action="store_true",
-                        help="全品类评估")
-    parser.add_argument("--sample", type=int, default=None,
-                        help="每品类抽样数量")
-    parser.add_argument("--fetch", action="store_true",
-                        help="强制抓取雪球数据")
-    parser.add_argument("--output", type=str, default=None,
-                        help="报告输出路径")
+    parser.add_argument("--all", action="store_true", help="全品类评估")
+    parser.add_argument("--sample", type=int, default=None, help="每品类抽样数量")
+    parser.add_argument("--fetch", action="store_true", help="强制抓取雪球数据")
+    parser.add_argument("--output", type=str, default=None, help="报告输出路径")
     args = parser.parse_args()
 
     if not args.category and not args.all:
         parser.print_help()
         print("\n错误: 请指定 --category 或 --all")
-        sys.exit(1)
+        raise SystemExit(1)
 
-    print(f"\n{'='*60}")
-    print(f"  主动基金综合评价系统 v1.0")
+    print(f"\n{'=' * 60}")
+    print("  主动基金综合评价系统 v1.0")
     print(f"  {datetime.now().strftime('%Y-%m-%d %H:%M')}")
-    print(f"{'='*60}\n")
+    print(f"{'=' * 60}\n")
 
     scorer = FundScorer()
     scorer.extract_active_funds()
@@ -455,22 +436,21 @@ def main():
                 scorer.print_results(results, cat)
 
         # 汇总
-        print(f"\n{'='*60}")
-        print(f"  全品类评估汇总")
-        print(f"{'='*60}")
+        print(f"\n{'=' * 60}")
+        print("  全品类评估汇总")
+        print(f"{'=' * 60}")
         for cat, results in sorted(all_results.items()):
             has = [r for r in results if r.get("has_ach_data")]
             total = len(results)
             if has:
                 print(f"\n  {cat} ({len(has)}/{total} 有数据):")
                 for r in has[:3]:
-                    print(f"    {r['code']} {r['name'][:20]} → "
-                          f"{r['total']}分")
+                    print(f"    {r['code']} {r['name'][:20]} → {r['total']}分")
 
         # 保存报告
         if args.output:
             lines = [
-                f"# 主动基金评价报告",
+                "# 主动基金评价报告",
                 f"生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M')}",
                 "",
             ]

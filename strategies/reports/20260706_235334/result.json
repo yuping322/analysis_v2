@@ -1,0 +1,126 @@
+{
+  "run_id": "20260706_235334",
+  "timestamp": "2026-07-06T23:54:08",
+  "args": {
+    "start": "2024-06-01",
+    "end": "2024-12-31",
+    "top_n": 30,
+    "hold_days": 5,
+    "rebalance_days": 5,
+    "out_dir": null
+  },
+  "summary": [
+    {
+      "sid": "s1_regime_conditional",
+      "name": "Regime-Conditional 因子选择 ⭐",
+      "sharpe": -0.4413304686172051,
+      "annual_return": -0.21697949996005195,
+      "max_drawdown": -0.25420718050707586,
+      "win_rate": 0.44755244755244755,
+      "annual_turnover": 46.40559440559441,
+      "total_cost_bps": 210.66666666666669,
+      "benchmark_sharpe": 1.1925191628712535,
+      "benchmark_annual_return": 0.40042285818681056,
+      "elapsed_seconds": 10.2
+    },
+    {
+      "sid": "s2_dynamic_weights",
+      "name": "Dynamic Weight (AlphaForge) ⭐",
+      "sharpe": 2.6586138303758013,
+      "annual_return": 1.3854694916476293,
+      "max_drawdown": -0.1465757477438041,
+      "win_rate": 0.5347222222222222,
+      "annual_turnover": 63.35,
+      "total_cost_bps": 289.6,
+      "benchmark_sharpe": 1.1925191628712535,
+      "benchmark_annual_return": 0.40042285818681056,
+      "elapsed_seconds": 6.9
+    },
+    {
+      "sid": "s3_fscore_quality",
+      "name": "F-Score + Quality 价值合成",
+      "sharpe": 1.378481854950346,
+      "annual_return": 0.5015338877787101,
+      "max_drawdown": -0.105240638771527,
+      "win_rate": 0.5138888888888888,
+      "annual_turnover": 11.549999999999999,
+      "total_cost_bps": 52.8,
+      "benchmark_sharpe": 1.1925191628712535,
+      "benchmark_annual_return": 0.40042285818681056,
+      "elapsed_seconds": 3.8
+    },
+    {
+      "sid": "s4_low_vol_defensive",
+      "name": "Low-Vol Defensive",
+      "sharpe": 0.1336399494724716,
+      "annual_return": 0.008554032764060082,
+      "max_drawdown": -0.09435082883332392,
+      "win_rate": 0.5069444444444444,
+      "annual_turnover": 10.546666666666665,
+      "total_cost_bps": 48.21333333333333,
+      "benchmark_sharpe": 1.1925191628712535,
+      "benchmark_annual_return": 0.40042285818681056,
+      "elapsed_seconds": 4.0
+    },
+    {
+      "sid": "s5_single_factor_baseline",
+      "name": "Single Factor Baselines",
+      "sharpe": 0,
+      "annual_return": 0,
+      "max_drawdown": 0,
+      "win_rate": 0,
+      "annual_turnover": 0,
+      "total_cost_bps": 0,
+      "benchmark_sharpe": 1.1925191628712535,
+      "benchmark_annual_return": 0.40042285818681056,
+      "n_baselines": 4,
+      "elapsed_seconds": 7.6
+    }
+  ],
+  "s5_baselines": [
+    {
+      "factor": "f_score",
+      "sharpe": 1.2957306253238885,
+      "annual_return": 0.5049547531132701,
+      "max_dd": -0.13582562242993393,
+      "win_rate": 0.5208333333333334,
+      "ic": 0.007325,
+      "ir": 1.1884,
+      "t_stat": 1.1884,
+      "n_days": 144
+    },
+    {
+      "factor": "reversal_2y",
+      "sharpe": 1.4713668729238107,
+      "annual_return": 0.010578881272818252,
+      "max_dd": -0.003251649961919619,
+      "win_rate": 0.4513888888888889,
+      "ic": null,
+      "ir": null,
+      "t_stat": null,
+      "n_days": 144
+    },
+    {
+      "factor": "liquidity_amihud",
+      "sharpe": 1.4082687917849885,
+      "annual_return": 0.4720086419641014,
+      "max_dd": -0.10421012939054233,
+      "win_rate": 0.5486111111111112,
+      "ic": 0.000382,
+      "ir": 0.0134,
+      "t_stat": 0.0134,
+      "n_days": 144
+    },
+    {
+      "factor": "rank_1m",
+      "sharpe": 1.4015277858503987,
+      "annual_return": 0.010268998751400416,
+      "max_dd": -0.003295237471590628,
+      "win_rate": 0.4652777777777778,
+      "ic": null,
+      "ir": null,
+      "t_stat": null,
+      "n_days": 144
+    }
+  ]
+}

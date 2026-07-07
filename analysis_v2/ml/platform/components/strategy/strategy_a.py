@@ -40,7 +40,6 @@ def _build_composite(
     Each factor is cross-sectionally ranked (percentile), centred at 0.5,
     then linearly combined with the given weights.
     """
-    # Use the first factor's index/columns as reference
     ref = next(iter(factor_panels.values()))
     comp = pd.DataFrame(0.5, index=ref.index, columns=ref.columns)
     for name, w in weights.items():
@@ -132,7 +131,6 @@ class StrategyA_Base(BaseStrategy):
         super().on_init(config)
         if "symbols" not in config:
             return
-        # Build factor panels from config
         self._factor_panels = config.get("factor_panels", {})
         self._close = config.get("close")
         self.k = config.get("k", self.k)
@@ -140,7 +138,6 @@ class StrategyA_Base(BaseStrategy):
         self.direction = config.get("direction", self.direction)
 
     def generate_signals(self, factor: pd.Series, **kwargs) -> pd.Series:
-        """Generate signals from factor values (Top-k selection)."""
         top_k = self.k
         valid = factor.dropna()
         if len(valid) < 1:
@@ -152,7 +149,6 @@ class StrategyA_Base(BaseStrategy):
         return signals
 
     def get_weights(self, signals: pd.Series, **kwargs) -> pd.Series:
-        """Equal-weight selected signals."""
         selected = signals[signals > 0]
         if len(selected) == 0:
             return signals
@@ -176,7 +172,6 @@ class StrategyA_Base(BaseStrategy):
 
 
 def _make_strategy_class(name: str, weights: dict, desc: str, tags: list[str]):
-    """Dynamically create a Strategy A subclass."""
     cls = type(
         name,
         (StrategyA_Base,),
@@ -191,7 +186,6 @@ def _make_strategy_class(name: str, weights: dict, desc: str, tags: list[str]):
     return cls
 
 
-# Dynamically create all strategy classes so they appear in the registry
 for _sname, _sconf in STRATEGY_A_CONFIGS.items():
     _cls = _make_strategy_class(
         _sname,
@@ -201,7 +195,6 @@ for _sname, _sconf in STRATEGY_A_CONFIGS.items():
     )
     globals()[_sname] = _cls
 
-# Export list for use by other modules
 STRATEGY_A_CLASSES: dict[str, type] = {n: globals()[n] for n in STRATEGY_A_CONFIGS}
 STRATEGY_A_NAMES: list[str] = sorted(STRATEGY_A_CONFIGS.keys())
 

@@ -3394,3 +3394,224 @@ def init_eastmoney_data_source() -> None:
     from .abstract_data_source import DataSourceContext
 
     DataSourceContext.set_data_source(EastMoneyDataSource())
+
+
+class DragonTigerDataProvider:
+    """龙虎榜数据提供者
+
+    基于 akshare 东方财富接口封装，提供龙虎榜上榜股票列表、席位明细、连板股票等数据。
+    所有方法失败时返回空 DataFrame，不抛异常。
+    """
+
+    def __init__(self) -> None:
+        self._logger = logger.getChild(self.__class__.__name__)
+
+    def get_dragon_tiger_list(self, date: str) -> pd.DataFrame:
+        """获取指定日期龙虎榜上榜股票列表
+
+        Args:
+            date: 交易日期，格式 "YYYY-MM-DD"
+
+        Returns:
+            DataFrame 列: symbol, name, close, change_pct, turnover_rate,
+                          amount, net_amount, buy_amount, sell_amount, reason, rank
+        """
+        try:
+            fmt_date = date.replace("-", "")
+            df = ak.stock_lhb_detail_em(start_date=fmt_date, end_date=fmt_date)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {
+                "代码": "symbol",
+                "名称": "name",
+                "收盘价": "close",
+                "涨跌幅": "change_pct",
+                "换手率": "turnover_rate",
+                "成交额": "amount",
+                "龙虎榜净买额": "net_amount",
+                "龙虎榜买入额": "buy_amount",
+                "龙虎榜卖出额": "sell_amount",
+                "上榜原因": "reason",
+                "序号": "rank",
+            }
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            numeric_cols = [
+                "close", "change_pct", "turnover_rate", "amount",
+                "net_amount", "buy_amount", "sell_amount",
+            ]
+            for col in numeric_cols:
+                if col in df.columns:
+                    df[col] = pd.to_numeric(df[col], errors="coerce")
+            return df
+        except Exception as e:
+            self._logger.warning("get_dragon_tiger_list(%s) failed: %s", date, e)
+            return pd.DataFrame()
+
+    def get_seat_detail(self, stock_code: str, date: str) -> pd.DataFrame:
+        """获取指定股票在指定日期的龙虎榜席位明细
+
+        Args:
+            stock_code: 股票代码，如 "000001" 或 "000001.SZ"
+            date: 交易日期，格式 "YYYY-MM-DD"
+
+        Returns:
+            DataFrame 列: broker, buy_amount, sell_amount, net_amount, type
+        """
+        try:
+            code = stock_code.split(".")[0].zfill(6)
+            fmt_date = date.replace("-", "")
+            all_data: list[pd.DataFrame] = []
+            for flag in ("买入", "卖出"):
+                try:
+                    df = ak.stock_lhb_stock_detail_em(
+                        symbol=code, date=fmt_date, flag=flag
+                    )
+                    if df is not None and not df.empty:
+                        df = df.copy()
+                        df["type"] = flag
+                        all_data.append(df)
+                except Exception:
+                    continue
+            if not all_data:
+                return pd.DataFrame()
+            result = pd.concat(all_data, ignore_index=True)
+            col_map = {
+                "交易营业部名称": "broker",
+                "买入金额": "buy_amount",
+                "卖出金额": "sell_amount",
+                "净额": "net_amount",
+            }
+            result = result.rename(
+                columns={k: v for k, v in col_map.items() if k in result.columns}
+            )
+            for col in ("buy_amount", "sell_amount", "net_amount"):
+                if col in result.columns:
+                    result[col] = pd.to_numeric(result[col], errors="coerce")
+            return result
+        except Exception as e:
+            self._logger.warning("get_seat_detail(%s, %s) failed: %s", stock_code, date, e)
+            return pd.DataFrame()
+
+    def get_consecutive_board(self, date: str) -> pd.DataFrame:
+        """获取指定日期连板股票列表
+
+        使用 akshare stock_zt_pool_strong_em 获取强势连板股池。
+
+        Args:
+            date: 交易日期，格式 "YYYY-MM-DD"
+
+        Returns:
+            DataFrame 列: symbol, name, close, change_pct, limit_times,
+                          first_limit_time, last_limit_time, reason
+        """
+        try:
+            fmt_date = date.replace("-", "")
+            df = ak.stock_zt_pool_strong_em(date=fmt_date)
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {
+                "代码": "symbol",
+                "名称": "name",
+                "最新价": "close",
+                "涨跌幅": "change_pct",
+                "连板数": "limit_times",
+                "首次封板时间": "first_limit_time",
+                "最后封板时间": "last_limit_time",
+                "涨停统计": "reason",
+            }
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            for col in ("close", "change_pct", "limit_times"):
+                if col in df.columns:
+                    df[col] = pd.to_numeric(df[col], errors="coerce")
+            return df
+        except Exception as e:
+            self._logger.warning("get_consecutive_board(%s) failed: %s", date, e)
+            return pd.DataFrame()
+
+
+class MarketSentimentProvider:
+    """市场情绪数据提供者
+
+    基于 akshare 东方财富接口封装，提供涨停跌停家数、连板数、晋级率等情绪指标。
+    所有方法失败时返回默认值，不抛异常。
+    """
+
+    def __init__(self) -> None:
+        self._logger = logger.getChild(self.__class__.__name__)
+
+    def get_limit_up_count(self, date: str) -> int:
+        """获取当日涨停家数"""
+        try:
+            fmt_date = date.replace("-", "")
+            df = ak.stock_zt_pool_em(date=fmt_date)
+            if df is None or df.empty:
+                return 0
+            return len(df)
+        except Exception as e:
+            self._logger.warning("get_limit_up_count(%s) failed: %s", date, e)
+            return 0
+
+    def get_limit_down_count(self, date: str) -> int:
+        """获取当日跌停家数"""
+        try:
+            fmt_date = date.replace("-", "")
+            df = ak.stock_zt_pool_dtgc_em(date=fmt_date)
+            if df is None or df.empty:
+                return 0
+            return len(df)
+        except Exception as e:
+            self._logger.warning("get_limit_down_count(%s) failed: %s", date, e)
+            return 0
+
+    def get_max_consecutive_boards(self, date: str) -> int:
+        """获取当日最高连板数"""
+        try:
+            fmt_date = date.replace("-", "")
+            df = ak.stock_zt_pool_strong_em(date=fmt_date)
+            if df is None or df.empty:
+                return 0
+            col = None
+            for name in ("连板数", "连续涨停", "板数"):
+                if name in df.columns:
+                    col = name
+                    break
+            if col is None:
+                return 0
+            series = pd.to_numeric(df[col], errors="coerce")
+            return int(series.max()) if not series.isna().all() else 0
+        except Exception as e:
+            self._logger.warning("get_max_consecutive_boards(%s) failed: %s", date, e)
+            return 0
+
+    def get_promotion_rate(self, date: str) -> float:
+        """获取晋级率（二板数 / 首板数）
+
+        首板 = 连板数为 1 的股票数，二板 = 连板数为 2 的股票数。
+
+        Args:
+            date: 交易日期，格式 "YYYY-MM-DD"
+
+        Returns:
+            float: 晋级率（0-1），若无首板则返回 0.0
+        """
+        try:
+            fmt_date = date.replace("-", "")
+            df = ak.stock_zt_pool_em(date=fmt_date)
+            if df is None or df.empty:
+                return 0.0
+            col = None
+            for name in ("连板数", "连续涨停", "板数"):
+                if name in df.columns:
+                    col = name
+                    break
+            if col is None:
+                return 0.0
+            series = pd.to_numeric(df[col], errors="coerce")
+            first_board = int((series == 1).sum())
+            second_board = int((series == 2).sum())
+            if first_board == 0:
+                return 0.0
+            return round(second_board / first_board, 4)
+        except Exception as e:
+            self._logger.warning("get_promotion_rate(%s) failed: %s", date, e)
+            return 0.0
