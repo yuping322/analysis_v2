@@ -166,35 +166,28 @@ def _load_all_stock_data(
 ) -> dict[str, pd.DataFrame]:
     """Load close, volume, high, low for given symbols."""
     chunk_size = 50
-    close_list, vol_list, high_list, low_list = [], [], [], []
+    all_dfs = []
     for i in range(0, len(symbols), chunk_size):
         chunk = symbols[i:i + chunk_size]
         cs = ", ".join(repr(s) for s in chunk)
-        chunk_df = C.execute(f"""
+        df = C.execute(f"""
             SELECT UPPER(symbol) AS s, date::DATE AS d, close, volume, high, low
             FROM read_parquet('data_cache/market_data/daily/stock_daily/**/*.parquet', union_by_name=True)
             WHERE UPPER(symbol) IN ({cs}) AND date >= '{start}' AND date <= '{end}' AND adjust='none'
         """).fetchdf()
-        if len(chunk_df) == 0:
-            continue
-        for field, lst in [(["d", "s", "close"], close_list),
-                           (["d", "s", "volume"], vol_list),
-                           (["d", "s", "high"], high_list),
-                           (["d", "s", "low"], low_list)]:
-            sub = chunk_df[field].drop_duplicates(["d", "s"])
-            lst.append(sub.pivot(index="d", columns="s", values=field[-1]).sort_index().astype(float))
-
-    def _concat(lst):
-        if not lst:
-            return pd.DataFrame()
-        return pd.concat(lst, axis=1)
-
-    return {
-        "close": _concat(close_list),
-        "volume": _concat(vol_list).fillna(0),
-        "high": _concat(high_list).ffill().bfill(),
-        "low": _concat(low_list).ffill().bfill(),
-    }
+        if len(df) > 0:
+            all_dfs.append(df)
+    if not all_dfs:
+        return {"close": pd.DataFrame(), "volume": pd.DataFrame(), "high": pd.DataFrame(), "low": pd.DataFrame()}
+    raw = pd.concat(all_dfs, ignore_index=True)
+    panels = {}
+    for col in ["close", "volume", "high", "low"]:
+        sub = raw[["d", "s", col]].drop_duplicates(["d", "s"]).pivot(index="d", columns="s", values=col).sort_index().astype(float)
+        panels[col] = sub
+    panels["volume"] = panels["volume"].fillna(0)
+    panels["high"] = panels["high"].ffill().bfill()
+    panels["low"] = panels["low"].ffill().bfill()
+    return panels
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -253,7 +246,7 @@ def _cmd_run(args) -> dict[str, Any]:
 
     stock_close = stock_data["close"].reindex(etf_close_p.index).ffill()
     stock_volume = stock_data["volume"].reindex(etf_close_p.index).ffill().fillna(0)
-    good = [s for s in stock_close.columns if stock_close[s].notna().sum() >= 250]
+    good = [s for s in stock_close.columns if stock_close[s].notna().sum() >= 60]
     stock_close = stock_close[good]
     stock_volume = stock_volume[good] if not stock_volume.empty else stock_volume
 
