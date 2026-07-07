@@ -28,6 +28,16 @@ from analysis_v2.mining.walk_forward_eval import (
     WalkForwardFactorResult,
     evaluate_mined_factors,
 )
+from analysis_v2.mining.composite_optimizer import (
+    build_composite,
+    evaluate_composite,
+    gated_composite,
+    ols_ensemble,
+    optimize_composite,
+    perturb_weights,
+    perturb_weights_random,
+    select_low_correlation,
+)
 
 __all__ = [
     "ChampionFactor",
@@ -38,18 +48,26 @@ __all__ = [
     "RobustGeneticMiner",
     "WalkForwardEvalResult",
     "WalkForwardFactorResult",
+    "build_composite",
     "build_factor_panel",
     "compute_rank_ic",
     "dedup_by_correlation",
     "detect_regime",
     "discover_recent_factors",
+    "evaluate_composite",
     "evaluate_ic",
     "evaluate_mined_factors",
+    "gated_composite",
     "list_available_factors_in_range",
     "mine_and_evaluate",
     "mine_with_fdr",
+    "ols_ensemble",
+    "optimize_composite",
+    "perturb_weights",
+    "perturb_weights_random",
     "run_mining_pipeline",
     "search_and_promote",
+    "select_low_correlation",
 ]
 
 # Plugin pipeline（controllib 门面 + plugin 注册器）

@@ -373,29 +373,36 @@ def normalize_for_storage(
     schema: dict[str, str] | None = None,
     primary_key: list[str] | str | None = None,
     preserve_extra: bool = False,
+    skip_semantic: bool = False,
 ) -> pd.DataFrame:
     """写入前归一化：保证写入 parquet 的数据格式一致。
 
-    处理步骤：
+    ┌─ Semantic normalization (skip_semantic=False) ──────────────┐
+    │ 2b. 中文→English 列名重映射                                 │
+    │ 2c. 字段别名统一（不同 adapter → canonical）                 │
+    │ 3.  symbol 列标准化                                         │
+    │ 4.  日期列检测并转为 datetime                                │
+    │ 5.  schema 类型转换                                         │
+    │ (以上步骤在 skip_semantic=True 时跳过，由 normalizers_v2 承担)│
+    └─────────────────────────────────────────────────────────────┘
+
+    始终运行的步骤：
     1. 清理索引残留 (__index_level_0__)
     2. 列名小写化、去首尾空格
-    2b. 字段别名统一（不同 adapter 命名差异 → canonical 名称）
-    3. symbol 列标准化
-    4. 日期列检测并转为 datetime
-    5. 按 schema 补全缺失列 + 类型转换
-    6. inf/-inf -> NaN
-    7. 列排布：主键列优先，其余按 schema 顺序
-    7b. 当 preserve_extra=True 时保留 schema 外列，追加在末尾
-    8. 按主键去重
+    2a. 去重小写化后重复的列名
+    5. 补全缺失列（schema 扩展）
+    6. 数据质量校验
+    7. inf/-inf -> NaN
+    8. 列排序
+    9. 主键去重
 
     Args:
         df: 待写入的 DataFrame
         schema: {column_name: type_string}
         primary_key: 主键列名
-        preserve_extra: 当 schema 提供时是否保留不在 schema 中的额外列（因子数据用）
-
-    Returns:
-        归一化后的 DataFrame
+        preserve_extra: 当 schema 提供时是否保留不在 schema 中的额外列
+        skip_semantic: True 时跳过别名映射、symbol 归一化、日期转换、类型强制。
+                       由 normalizers_v2 调用，避免重复。
     """
     if df is None or df.empty:
         return pd.DataFrame()
@@ -409,28 +416,29 @@ def normalize_for_storage(
     # 2. 列名小写化 + 去首尾空格
     result.columns = result.columns.str.lower().str.strip()
 
-    # 2a. 去重小写化后重复的列名（如 talib_AD / talib_ad、VOL5 / vol5），保留首个
+    # 2a. 去重小写化后重复的列名，保留首个
     if result.columns.duplicated().any():
         result = result.loc[:, ~result.columns.duplicated(keep="first")]
 
-    # 2b. 中文列名 → English 名称（所有写入路径生效）
-    for src, tgt in _CHINESE_TO_ENGLISH.items():
-        if src in result.columns and tgt not in result.columns:
-            result = result.rename(columns={src: tgt})
+    if not skip_semantic:
+        # 2b. 中文列名 → English 名称
+        for src, tgt in _CHINESE_TO_ENGLISH.items():
+            if src in result.columns and tgt not in result.columns:
+                result = result.rename(columns={src: tgt})
 
-    # 2c. 字段别名统一：不同 adapter 的命名差异 → canonical 名称
-    for src, tgt in _FIELD_ALIASES.items():
-        if src in result.columns and tgt not in result.columns:
-            result = result.rename(columns={src: tgt})
+        # 2c. 字段别名统一：不同 adapter 的命名差异 → canonical 名称
+        for src, tgt in _FIELD_ALIASES.items():
+            if src in result.columns and tgt not in result.columns:
+                result = result.rename(columns={src: tgt})
 
-    # 2d. 警告：未映射的中文列名（防止静默丢数据）
-    _cjk_detected = [c for c in result.columns if _has_cjk_chars(c)]
-    if _cjk_detected:
-        logger.warning(
-            "Normalize: %d unmapped Chinese column(s): %s "
-            "(add to _CHINESE_TO_ENGLISH or _FIELD_ALIASES)",
-            len(_cjk_detected), _cjk_detected[:10],
-        )
+        # 2d. 警告：未映射的中文列名
+        _cjk_detected = [c for c in result.columns if _has_cjk_chars(c)]
+        if _cjk_detected:
+            logger.warning(
+                "Normalize: %d unmapped Chinese column(s): %s "
+                "(add to _CHINESE_TO_ENGLISH or _FIELD_ALIASES)",
+                len(_cjk_detected), _cjk_detected[:10],
+            )
 
     # 2e. 如果 preserve_extra，在 schema 对齐前备份额外列
     _extra_cols_map: dict[str, pd.Series] = {}
@@ -439,15 +447,16 @@ def normalize_for_storage(
             if col not in schema:
                 _extra_cols_map[col] = result[col].copy()
 
-    # 3. symbol 列标准化
-    result = _normalize_symbol_column(result)
+    if not skip_semantic:
+        # 3. symbol 列标准化
+        result = _normalize_symbol_column(result)
 
-    # 4. 日期列检测并转换
-    result = _normalize_date_columns(result)
+        # 4. 日期列检测并转换
+        result = _normalize_date_columns(result)
 
     # 5. schema 对齐
     if schema is not None:
-        result = _align_to_schema(result, schema, preserve_extra=preserve_extra)
+        result = _align_to_schema(result, schema, preserve_extra=preserve_extra, skip_cast=skip_semantic)
     else:
         result = _basic_numeric_coerce(result)
 
@@ -456,7 +465,6 @@ def normalize_for_storage(
         for col_name, col_data in _extra_cols_map.items():
             if col_name not in result.columns:
                 result[col_name] = col_data.copy()
-        # 类型强制：int/bool→float64, object→numeric coerce
         for col_name in list(_extra_cols_map.keys()):
             if col_name not in result.columns:
                 continue
@@ -483,7 +491,6 @@ def normalize_for_storage(
         pk_present = [c for c in pk_list if c in result.columns]
         schema_cols_present = [c for c in (schema or {}) if c in result.columns]
         extra_sorted = sorted(c for c in result.columns if c not in pk_present and c not in schema_cols_present)
-        # Dedup: schema_cols_present may overlap with pk_present (e.g. both contain symbol & date)
         col_order = pk_present + [c for c in schema_cols_present if c not in pk_present]
         result = result[col_order + extra_sorted]
     else:
@@ -638,16 +645,22 @@ def _align_to_schema(
     df: pd.DataFrame,
     schema: dict[str, str],
     preserve_extra: bool = False,
+    skip_cast: bool = False,
 ) -> pd.DataFrame:
     """按 schema 补全缺失列 + 类型转换。
 
     Args:
         preserve_extra: 为 True 时不删除 schema 外的列，保留在原 DataFrame 中。
+        skip_cast: True 时仅补全缺失列，不执行类型强制转换。
+                   由 normalizers_v2 调用，类型已由上游保证。
     """
     # 补全缺失列
     for col in schema:
         if col not in df.columns:
             df[col] = pd.NA
+
+    if skip_cast:
+        return df
 
     # 类型转换
     for col, dtype_str in schema.items():

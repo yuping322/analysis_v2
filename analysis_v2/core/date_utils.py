@@ -1,25 +1,19 @@
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 from typing import Any
 
 import pandas as pd
 
 logger = logging.getLogger(__name__)
 
+_NONE_ERR = "Cannot normalize None to pd.Timestamp"
 
-def normalize_date(value: Any) -> pd.Timestamp:
-    """Parse value into tz-naive pd.Timestamp at midnight.
 
-    Accepts:
-        str ("2026-01-01"), str ("20260101"), datetime, pd.Timestamp,
-        datetime.date, float/int (8-digit YYYYMMDD), None
-
-    Raises ValueError if unparseable.
-    """
+def normalize_date(value: Any) -> pd.Timestamp:  # noqa: C901, PLR0911
     if value is None:
-        raise ValueError("Cannot normalize None to pd.Timestamp")
+        raise ValueError(_NONE_ERR)
 
     if isinstance(value, pd.Timestamp):
         if value.tz is not None:
@@ -28,14 +22,15 @@ def normalize_date(value: Any) -> pd.Timestamp:
 
     if isinstance(value, datetime):
         if value.tzinfo is not None:
-            return pd.Timestamp(value).tz_localize(None).normalize()
-        return pd.Timestamp(value).normalize()
+            result = pd.Timestamp(value).tz_localize(None)
+        else:
+            result = pd.Timestamp(value)
+        return result.normalize()
 
     if isinstance(value, date):
         return pd.Timestamp(value)
 
     if isinstance(value, int | float):
-        # 8-digit YYYYMMDD
         s = str(int(value))
         if len(s) == 8 and s.isdigit():
             return pd.Timestamp(f"{s[:4]}-{s[4:6]}-{s[6:]}")
@@ -47,11 +42,11 @@ def normalize_date(value: Any) -> pd.Timestamp:
             return pd.Timestamp(f"{cleaned[:4]}-{cleaned[4:6]}-{cleaned[6:]}")
         return pd.Timestamp(value)
 
-    raise ValueError(f"Cannot parse date: {value!r}")
+    msg = f"Cannot parse date: {value!r}"
+    raise ValueError(msg)
 
 
 def normalize_date_str(value: Any) -> str | None:
-    """Return "YYYY-MM-DD" string, or None if value is None."""
     if value is None:
         return None
     return normalize_date(value).strftime("%Y-%m-%d")
@@ -61,10 +56,6 @@ def normalize_dates_in_df(
     df: pd.DataFrame,
     columns: list[str] | None = None,
 ) -> pd.DataFrame:
-    """Normalize date columns in a DataFrame to datetime64[ns] tz-naive.
-
-    If columns is None, auto-detect columns with datetime-like dtypes.
-    """
     result = df.copy()
     target_cols: list[str] = []
 
@@ -81,15 +72,11 @@ def normalize_dates_in_df(
                 if hasattr(result[col].dt, "tz") and result[col].dt.tz is not None:
                     result[col] = result[col].dt.tz_localize(None)
             except Exception:
-                pass
+                logger.exception("Failed to localize timezone for column %s", col)
     return result
 
 
 def tushare_date(value: str) -> str:
-    """Convert "YYYY-MM-DD" to "YYYYMMDD" for Tushare API.
-
-    Passes through if already YYYYMMDD.
-    """
     cleaned = value.replace("-", "").replace("/", "")
     if len(cleaned) == 8 and cleaned.isdigit():
         return cleaned
@@ -97,24 +84,15 @@ def tushare_date(value: str) -> str:
 
 
 def shanghai_today() -> str:
-    """Return today's date in Shanghai timezone as "YYYY-MM-DD".
-
-    Fixes UTC vs local timezone inconsistency.
-    """
-    import zoneinfo
+    import zoneinfo  # noqa: PLC0415
 
     shanghai = zoneinfo.ZoneInfo("Asia/Shanghai")
     return datetime.now(shanghai).strftime("%Y-%m-%d")
 
 
 def dates_between(start: str, end: str) -> list[str]:
-    """Return list of trading days between start and end as "YYYY-MM-DD".
-
-    Tries to read trading_calendar from cache first.
-    Falls back to pd.bdate_range if no calendar available.
-    """
     try:
-        from ..core.store import StoreManager
+        from analysis_v2.core.store import StoreManager  # noqa: PLC0415
 
         mgr = StoreManager()
         cal = mgr.read("trading_calendar")
@@ -131,10 +109,7 @@ def dates_between(start: str, end: str) -> list[str]:
     except Exception:
         logger.debug("trading_calendar not available, falling back to bdate_range")
 
-    return [
-        d.strftime("%Y-%m-%d")
-        for d in pd.bdate_range(start=start, end=end)
-    ]
+    return [d.strftime("%Y-%m-%d") for d in pd.bdate_range(start=start, end=end)]
 
 
 __all__ = [

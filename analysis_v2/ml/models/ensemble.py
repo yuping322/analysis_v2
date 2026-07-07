@@ -2,10 +2,17 @@ from __future__ import annotations
 
 from typing import Any
 
-from sklearn.ensemble import StackingClassifier, StackingRegressor, VotingClassifier, VotingRegressor
+from sklearn.ensemble import (
+    StackingClassifier,
+    StackingRegressor,
+    VotingClassifier,
+    VotingRegressor,
+)
 
 
-def build_voting_ensemble(estimators: list[tuple[str, Any]], voting: str = "hard", **kwargs: Any) -> Any:
+def build_voting_ensemble(
+    estimators: list[tuple[str, Any]], voting: str = "hard", **kwargs: Any
+) -> Any:
     if voting in ("hard", "soft"):
         return VotingClassifier(estimators=estimators, voting=voting, **kwargs)
     return VotingRegressor(estimators=estimators, **kwargs)
@@ -22,9 +29,21 @@ def build_stacking_ensemble(
 
     if final_estimator is None:
         is_clf = hasattr(estimators[0][1], "predict_proba")
-        final_estimator = LogisticRegression(max_iter=500, random_state=42) if is_clf else Ridge(random_state=42)
+        final_estimator = (
+            LogisticRegression(max_iter=500, random_state=42)
+            if is_clf
+            else Ridge(random_state=42)
+        )
 
-    Cls = StackingClassifier if hasattr(estimators[0][1], "predict_proba") else StackingRegressor
+    Cls = (
+        StackingClassifier
+        if hasattr(estimators[0][1], "predict_proba")
+        else StackingRegressor
+    )
     return Cls(
-        estimators=estimators, final_estimator=final_estimator, cv=cv, stack_method=stack_method, **kwargs,
+        estimators=estimators,
+        final_estimator=final_estimator,
+        cv=cv,
+        stack_method=stack_method,
+        **kwargs,
     )

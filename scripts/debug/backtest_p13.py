@@ -101,13 +101,24 @@ for name, cfg in STRATEGIES.items():
     display = cfg["display"]
     weights = cfg["weights"]
     if not weights:
-        # 等权市场
-        r = run_backtest(
-            mode="topk", close=close, factor=None, signal=None,
-            top_k=None, hold_days=HOLD_DAYS, cost_bp=COST_BP,
-            execution_lag_days=1, min_stocks=5,
-        )
+        # 等权市场: 全部持仓
+        close_pct = close.pct_change()
+        daily_ret = close_pct.mean(axis=1)
+        cum = (1 + daily_ret).cumprod()
+        total_ret = cum.iloc[-1] - 1
+        ann_ret = (1 + total_ret) ** (252 / len(daily_ret)) - 1
+        mdd = (cum / cum.cummax() - 1).min()
+        sharpe = daily_ret.mean() / daily_ret.std() * (252 ** 0.5)
+        calmar = ann_ret / abs(mdd) if mdd != 0 else 0
+        class FakeResult:
+            sharpe = sharpe
+            annual_return = ann_ret
+            max_drawdown = mdd
+            calmar = calmar
+            n_rebalances = 0
+        r = FakeResult()
         results.append((display, name, r))
+        print(f"  {display}: Sharpe={r.sharpe:.3f}  AnnRet={r.annual_return:+.2%}  MDD={r.max_drawdown:+.2%}")
         continue
 
     avail = {k: v for k, v in panels.items() if k in weights}

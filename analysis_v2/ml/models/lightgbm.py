@@ -20,14 +20,23 @@ def build_lgbm_regressor(
     try:
         import lightgbm as lgb
     except ImportError as e:
-        raise ImportError("lightgbm is required — install via `uv sync --extra ml`") from e
+        raise ImportError(
+            "lightgbm is required — install via `uv sync --extra ml`"
+        ) from e
     return lgb.LGBMRegressor(
-        n_estimators=n_estimators, learning_rate=learning_rate, max_depth=max_depth,
-        num_leaves=num_leaves, min_child_samples=min_child_samples,
-        subsample=subsample, colsample_bytree=colsample_bytree,
-        reg_alpha=reg_alpha, reg_lambda=reg_lambda,
-        random_state=random_state, n_jobs=n_jobs,
-        verbose=-1, **kwargs,
+        n_estimators=n_estimators,
+        learning_rate=learning_rate,
+        max_depth=max_depth,
+        num_leaves=num_leaves,
+        min_child_samples=min_child_samples,
+        subsample=subsample,
+        colsample_bytree=colsample_bytree,
+        reg_alpha=reg_alpha,
+        reg_lambda=reg_lambda,
+        random_state=random_state,
+        n_jobs=n_jobs,
+        verbose=-1,
+        **kwargs,
     )
 
 
@@ -48,12 +57,21 @@ def build_lgbm_classifier(
     try:
         import lightgbm as lgb
     except ImportError as e:
-        raise ImportError("lightgbm is required — install via `uv sync --extra ml`") from e
+        raise ImportError(
+            "lightgbm is required — install via `uv sync --extra ml`"
+        ) from e
     return lgb.LGBMClassifier(
-        n_estimators=n_estimators, learning_rate=learning_rate, max_depth=max_depth,
-        num_leaves=num_leaves, min_child_samples=min_child_samples,
-        subsample=subsample, colsample_bytree=colsample_bytree,
-        reg_alpha=reg_alpha, reg_lambda=reg_lambda,
-        random_state=random_state, n_jobs=n_jobs,
-        verbose=-1, **kwargs,
+        n_estimators=n_estimators,
+        learning_rate=learning_rate,
+        max_depth=max_depth,
+        num_leaves=num_leaves,
+        min_child_samples=min_child_samples,
+        subsample=subsample,
+        colsample_bytree=colsample_bytree,
+        reg_alpha=reg_alpha,
+        reg_lambda=reg_lambda,
+        random_state=random_state,
+        n_jobs=n_jobs,
+        verbose=-1,
+        **kwargs,
     )

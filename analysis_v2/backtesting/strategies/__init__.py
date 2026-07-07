@@ -209,6 +209,13 @@ def _register_etf_rotation() -> None:
         logging.getLogger(__name__).warning(
             "Failed to register ETFKalmanRotationStrategy: %s", _e,
         )
+    try:
+        import analysis_v2.backtesting.strategies.etf_alpha_two_layer  # noqa: F401 — auto-registers
+    except ImportError as _e:  # pragma: no cover
+        import logging
+        logging.getLogger(__name__).warning(
+            "Failed to register ETFAlphaTwoLayer: %s", _e,
+        )
 
 
 _register_etf_rotation()

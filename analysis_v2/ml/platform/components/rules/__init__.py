@@ -49,9 +49,26 @@ from analysis_v2.ml.platform.components.rules.rule_registry import (
     apply_all_rules,
     get_rule_statistics,
 )
+from analysis_v2.ml.platform.components.rules.breadth_gate_rules import (
+    HS300BreadthComponent,
+    calc_hs300_breadth,
+    get_target_hold_num,
+    get_rolling_thresholds,
+)
+from analysis_v2.ml.platform.components.rules.stop_loss_rules import (
+    IndividualStopLossComponent,
+    PortfolioStopLossComponent,
+    individual_stop_loss_mask,
+    portfolio_stop_loss_triggered,
+)
+    calc_hs300_breadth,
+    get_target_hold_num,
+    get_rolling_thresholds,
+)
 
 __all__ = [
     "EventTradingComponent",
+    "HS300BreadthComponent",
     "RSRSGateComponent",
     "RegimeGateComponent",
     "RiskGuardComponent",
@@ -72,6 +89,7 @@ __all__ = [
     "apply_tail_no_limitup_rule",
     "apply_tradability_rules",
     "build_rule_report",
+    "calc_hs300_breadth",
     "cap_weights",
     "compose_regime",
     "compute_rsrs",
@@ -79,9 +97,16 @@ __all__ = [
     "consecutive_limit_filter",
     "financial_anomaly_filter",
     "get_rule_statistics",
+    "get_rolling_thresholds",
+    "get_target_hold_num",
     "industry_blacklist_filter",
     "liquidity_filter",
     "market_cap_filter",
     "price_filter",
     "volatility_filter",
+
+    "IndividualStopLossComponent",
+    "PortfolioStopLossComponent",
+    "individual_stop_loss_mask",
+    "portfolio_stop_loss_triggered",
 ]

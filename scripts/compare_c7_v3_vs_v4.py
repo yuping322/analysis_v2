@@ -406,16 +406,16 @@ FULL_START, FULL_END = "2018-01-01", "2026-06-30"
 
 PERIODS = [
     ("全样本(2018-2026)", FULL_START, FULL_END),
-    ("2018 熊市", "2018-01-02", "2018-12-28"),
-    ("2019 反弹", "2019-01-02", "2019-12-31"),
-    ("2020 疫情+反弹", "2020-01-02", "2020-12-31"),
-    ("2021 震荡分化", "2021-01-04", "2021-12-31"),
-    ("2022 大跌", "2022-01-04", "2022-12-30"),
-    ("2023 震荡", "2023-01-03", "2023-12-29"),
-    ("2024H1 震荡", "2024-01-02", "2024-06-28"),
-    ("2024H2 牛市启动", "2024-07-01", "2024-12-31"),
-    ("2025 震荡分化", "2025-01-02", "2025-12-31"),
-    ("2026H1 下跌", "2026-01-05", "2026-06-30"),
+    #("2018 熊市", "2018-01-02", "2018-12-28"),
+    #("2019 反弹", "2019-01-02", "2019-12-31"),
+    #("2020 疫情+反弹", "2020-01-02", "2020-12-31"),
+    #("2021 震荡分化", "2021-01-04", "2021-12-31"),
+    #("2022 大跌", "2022-01-04", "2022-12-30"),
+    #("2023 震荡", "2023-01-03", "2023-12-29"),
+    #("2024H1 震荡", "2024-01-02", "2024-06-28"),
+    #("2024H2 牛市启动", "2024-07-01", "2024-12-31"),
+    #("2025 震荡分化", "2025-01-02", "2025-12-31"),
+    #("2026H1 下跌", "2026-01-05", "2026-06-30"),
 ]
 
 BEAR_SEGMENTS = [
@@ -473,6 +473,22 @@ def main():
             score2 = build_adaptive_composite_generic(rs2, v4_c7_f, c, REGIME_PRIORS_V4, ALPHA_FAMILIES_V4)
             if not score2.empty:
                 results[(plabel, "20d", "V4_C7_v2")] = run_bt(c, score2, top_k=30, rebalance="20d", cost_bp=0.8)
+
+        # DEBUG: compare V3 vs V4 score correlation for full sample
+        if plabel == "全样本(2018-2026)":
+            common_syms = sorted(set(score.columns) & set(score2.columns))
+            common_dates = sorted(set(score.index) & set(score2.index))
+            s3 = score.loc[common_dates, common_syms]
+            s4 = score2.loc[common_dates, common_syms]
+            corr = s3.stack().corr(s4.stack())
+            logger.info("DEBUG V3vsV4: score corr=%.4f, score3_shape=%s, score4_shape=%s, v3_factors=%s, v4_factors=%s",
+                        corr, s3.shape, s4.shape, list(v3_c7_f.keys()), list(v4_c7_f.keys()))
+            # count dates where regimes disagree
+            reg_agree = (rs.reindex(common_dates) == rs2.reindex(common_dates)).mean()
+            logger.info("DEBUG V3vsV4: regime agreement=%.2f%% (v1 regimes=%s, v2 regimes=%s)",
+                        reg_agree * 100,
+                        sorted(rs.value_counts().to_dict().items()),
+                        sorted(rs2.apply(lambda x: "HIGH_VOL" if x.startswith("HIGH_VOL") else x).value_counts().to_dict().items()))
 
     generate_report(results, index_close)
     logger.info("Done in %.1fs", time.time() - t0)

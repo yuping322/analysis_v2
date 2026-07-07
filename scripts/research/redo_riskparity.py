@@ -92,12 +92,12 @@ def filter_factors(candidates: list[str], threshold: float = 0.80) -> list[str]:
     """Keep factors where every year has coverage >= threshold."""
     selected: list[str] = []
     print(f"\n筛选因子（每年 coverage >= {threshold:.0%} 的样本日期）:\n")
-    print(f"{'因子':<20} {'2018':>6} {'2019':>6} {'2020':>6} {'2021':>6} {'2022':>6} {'2023':>6} {'2024':>6} {'2025':>6} {'通过':>4}")
-    print("-" * 90)
+    print(f"{'因子':<20} {'2018':>6} {'2019':>6} {'2020':>6} {'2021':>6} {'2022':>6} {'2023':>6} {'2024':>6} {'通过':>4}")
+    print("-" * 82)
     for name in candidates:
         cov = coverage_per_year(name)
         ok = all(r >= threshold for r in cov.values())
-        cov_strs = [f"{cov[y]:.0%}" for y in YEARS]
+        cov_strs = [f"{cov[y]:.0%}" for y in FILTER_YEARS]
         print(f"{name:<20} {' '.join(f'{c:>6}' for c in cov_strs)} {'Y' if ok else 'N':>4}")
         if ok:
             selected.append(name)

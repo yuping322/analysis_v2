@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 # ── 权重扰动 ──
 
+
 def perturb_weights(
     base_weights: dict[str, float],
     scales: list[float] = (0.8, 1.0, 1.2),
@@ -85,7 +86,10 @@ def perturb_weights_random(
 
 # ── 组合合成 ──
 
-def build_composite(factor_panels: dict[str, pd.DataFrame], weights: dict[str, float]) -> pd.DataFrame:
+
+def build_composite(
+    factor_panels: dict[str, pd.DataFrame], weights: dict[str, float]
+) -> pd.DataFrame:
     """加权求和，自动对齐 date×symbol 交集"""
     common = [k for k in weights if k in factor_panels]
     if not common:
@@ -129,6 +133,7 @@ def gated_composite(
 
 # ── OLS 集成 ──
 
+
 def ols_ensemble(
     factor_panels: dict[str, pd.DataFrame],
     target: pd.DataFrame,
@@ -156,10 +161,12 @@ def ols_ensemble(
         coef, *_ = np.linalg.lstsq(X, y, rcond=None)
     elif method == "ridge":
         from sklearn.linear_model import Ridge
+
         model = Ridge(alpha=alpha).fit(X, y)
         coef = model.coef_
     elif method == "nonneg":
         from scipy.optimize import nnls
+
         coef, _ = nnls(X, y)
     else:
         raise ValueError(f"method must be 'ols' | 'ridge' | 'nonneg', got {method!r}")
@@ -167,6 +174,7 @@ def ols_ensemble(
 
 
 # ── 低相关选择 ──
+
 
 def select_low_correlation(
     factor_panels: dict[str, pd.DataFrame],
@@ -188,20 +196,25 @@ def select_low_correlation(
         a, b = a.loc[idx, cols], b.loc[idx, cols]
         if method == "spearman":
             a, b = a.rank(axis=1), b.rank(axis=1)
-        cov = ((a - a.mean(axis=1).values[:, None]) * (b - b.mean(axis=1).values[:, None])).mean(axis=1)
+        cov = (
+            (a - a.mean(axis=1).values[:, None]) * (b - b.mean(axis=1).values[:, None])
+        ).mean(axis=1)
         sa, sb = a.std(axis=1), b.std(axis=1)
         daily_corr = cov / (sa * sb).replace(0, np.nan)
         return float(np.nanmean(np.abs(daily_corr)))
 
     selected = []
     for f in cand:
-        if any(_avg_corr(factor_panels[f], factor_panels[s]) >= max_corr for s in selected):
+        if any(
+            _avg_corr(factor_panels[f], factor_panels[s]) >= max_corr for s in selected
+        ):
             continue
         selected.append(f)
     return selected
 
 
 # ── 评估（委托 FactorEval）──
+
 
 def evaluate_composite(
     composite: pd.DataFrame,
@@ -214,10 +227,20 @@ def evaluate_composite(
     ev = FactorEval()
     ic_series = ev.ic(composite, returns, min_stocks=10).dropna()
     if len(ic_series) < min_dates:
-        zero = {"ic_mean": 0.0, "std_ic": 0.0, "ic_ir": 0.0,
-                "t_stat": 0.0, "p_value": 0.0, "pos_ratio": 0.0, "n_days": 0,
-                "monotonicity": 0.0, "coverage": 0.0, "score": 0.0,
-                "n_dates": 0, "n_stocks": 0}
+        zero = {
+            "ic_mean": 0.0,
+            "std_ic": 0.0,
+            "ic_ir": 0.0,
+            "t_stat": 0.0,
+            "p_value": 0.0,
+            "pos_ratio": 0.0,
+            "n_days": 0,
+            "monotonicity": 0.0,
+            "coverage": 0.0,
+            "score": 0.0,
+            "n_dates": 0,
+            "n_stocks": 0,
+        }
         for q in range(n_quantiles):
             zero[f"Q{q + 1}"] = 0.0
         return zero
@@ -227,22 +250,36 @@ def evaluate_composite(
     q_means = grp.set_index("group")["mean"].reindex(range(n_quantiles)).values
     mono = float((np.diff(q_means) > 0).mean()) if np.all(np.isfinite(q_means)) else 0.0
     cov = float((composite.notna().sum(axis=1) > 0).mean())
-    score = abs(summary["mean_ic"]) * 500 + abs(summary["ir"]) * 100 + mono * 50 + summary["pos_pct"] * 50
+    score = (
+        abs(summary["mean_ic"]) * 500
+        + abs(summary["ir"]) * 100
+        + mono * 50
+        + summary["pos_pct"] * 50
+    )
 
     out = {
-        "ic_mean": float(summary["mean_ic"]), "std_ic": float(summary["std_ic"]),
-        "ic_ir": float(summary["ir"]), "t_stat": float(summary["t_stat"]),
-        "p_value": float(summary["p_value"]), "pos_ratio": float(summary["pos_pct"]),
+        "ic_mean": float(summary["mean_ic"]),
+        "std_ic": float(summary["std_ic"]),
+        "ic_ir": float(summary["ir"]),
+        "t_stat": float(summary["t_stat"]),
+        "p_value": float(summary["p_value"]),
+        "pos_ratio": float(summary["pos_pct"]),
         "n_days": int(summary["n_days"]),
-        "monotonicity": round(mono, 4), "coverage": round(cov, 4), "score": round(score, 2),
-        "n_dates": int(len(ic_series)), "n_stocks": int(composite.shape[1]),
+        "monotonicity": round(mono, 4),
+        "coverage": round(cov, 4),
+        "score": round(score, 2),
+        "n_dates": len(ic_series),
+        "n_stocks": int(composite.shape[1]),
     }
     for q in range(n_quantiles):
-        out[f"Q{q + 1}"] = round(float(q_means[q]) if np.isfinite(q_means[q]) else 0.0, 6)
+        out[f"Q{q + 1}"] = round(
+            float(q_means[q]) if np.isfinite(q_means[q]) else 0.0, 6
+        )
     return out
 
 
 # ── 端到端编排（使用 FactorCache）──
+
 
 def optimize_composite(
     factor_names: list[str],
@@ -275,13 +312,17 @@ def optimize_composite(
         return evaluate_composite(comp, returns), comp
 
     if strategy == "perturb":
-        variants = perturb_weights(base_weights) + perturb_weights_random(base_weights, n_iterations, seed=seed)
+        variants = perturb_weights(base_weights) + perturb_weights_random(
+            base_weights, n_iterations, seed=seed
+        )
         for w in variants:
             ev, _ = _eval_one(w)
             all_results.append(ev)
             weights_history.append(w)
     elif strategy == "ols":
-        train_panels = cache.get_many(factor_names, start, train_end or end, ohlcv_fallback=True)
+        train_panels = cache.get_many(
+            factor_names, start, train_end or end, ohlcv_fallback=True
+        )
         _, train_ret = cache.with_returns(factor_names, start, train_end or end)
         w_ols = ols_ensemble(train_panels, train_ret)
         ev, comp = _eval_one(w_ols)
@@ -294,12 +335,18 @@ def optimize_composite(
                 ev_f = evaluate_composite(panels[f], returns, min_dates=5)
                 ic_scores[f] = ev_f.get("ic_mean", 0.0)
         selected = select_low_correlation(panels, ic_scores)
-        w_g = {f: base_weights.get(f, 1.0 / len(selected)) for f in selected} if selected else base_weights
+        w_g = (
+            {f: base_weights.get(f, 1.0 / len(selected)) for f in selected}
+            if selected
+            else base_weights
+        )
         ev, comp = _eval_one(w_g)
         all_results.append(ev)
         weights_history.append(w_g)
     else:
-        raise ValueError(f"strategy must be 'perturb' | 'ols' | 'greedy', got {strategy!r}")
+        raise ValueError(
+            f"strategy must be 'perturb' | 'ols' | 'greedy', got {strategy!r}"
+        )
 
     best_idx = max(range(len(all_results)), key=lambda i: all_results[i]["score"])
     return {

@@ -305,6 +305,8 @@ _API_METHODS = [
     "get_institutional_research",
     "get_concept_list",
     "get_concept_constituents",
+    "get_sector_fund_flow",
+    "get_stock_hk_daily",
     "get_stock_industry",
     "get_name_history",
     "get_st_stocks",

@@ -14,9 +14,8 @@ from __future__ import annotations
 
 from typing import Literal
 
-import pandas as pd
 import akshare as ak
-
+import pandas as pd
 
 _FREQ_MAP = {"1min": "1", "5min": "5", "15min": "15", "30min": "30", "60min": "60"}
 
@@ -39,12 +38,23 @@ class MinuteFetcher:
         prefix = "sh" if code.startswith("6") else "sz"
         period = _FREQ_MAP.get(freq, "5")
         try:
-            df = ak.stock_zh_a_minute(symbol=f"{prefix}{code}", period=period, adjust="")
+            df = ak.stock_zh_a_minute(
+                symbol=f"{prefix}{code}", period=period, adjust=""
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
-            col_map = {"day": "date", "open": "open", "close": "close",
-                       "high": "high", "low": "low", "volume": "volume", "amount": "amount"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "day": "date",
+                "open": "open",
+                "close": "close",
+                "high": "high",
+                "low": "low",
+                "volume": "volume",
+                "amount": "amount",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             df["date"] = pd.to_datetime(df["date"])
             df = df.set_index("date").sort_index()
             df.index = pd.DatetimeIndex(df.index)
@@ -74,13 +84,26 @@ class MinuteFetcher:
         ed = end or "20260101"
         try:
             df = ak.stock_zh_a_hist_min_em(
-                symbol=code, period=period, start_date=sd, end_date=ed, adjust="",
+                symbol=code,
+                period=period,
+                start_date=sd,
+                end_date=ed,
+                adjust="",
             )
             if df is None or df.empty:
                 return pd.DataFrame()
-            col_map = {"时间": "date", "开盘": "open", "收盘": "close",
-                       "最高": "high", "最低": "low", "成交量": "volume", "成交额": "amount"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "时间": "date",
+                "开盘": "open",
+                "收盘": "close",
+                "最高": "high",
+                "最低": "low",
+                "成交量": "volume",
+                "成交额": "amount",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             df["date"] = pd.to_datetime(df["date"])
             df = df.set_index("date").sort_index()
             df.index = pd.DatetimeIndex(df.index)
@@ -97,5 +120,5 @@ def _normalize(symbol: str) -> str:
     s = str(symbol).strip()
     for suffix in (".SZ", ".SH", ".XSHE", ".XSHG", ".BJ"):
         if suffix in s:
-            s = s[:s.index(suffix)]
+            s = s[: s.index(suffix)]
     return s
