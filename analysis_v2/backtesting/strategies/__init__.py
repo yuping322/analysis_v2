@@ -271,3 +271,39 @@ def _register_value_defense() -> None:
 
 
 _register_value_defense()
+
+
+# ── Bridge: register ALL_STRATEGIES Meta → backtesting registry ──────────
+# Connects the strategies/registry.py meta registry to the backtesting registry
+# so CLI backtest can discover all strategies regardless of where registered.
+def _bridge_all_strategies() -> None:
+    try:
+        from analysis_v2.strategies.registry import ALL_STRATEGIES
+    except ImportError:
+        return
+    existing = {m.name for m in strategy_registry.list()}
+    for name, meta in ALL_STRATEGIES.items():
+        if name in existing:
+            continue
+        # Only register strategies that have a known class import
+        try:
+            mod_path = "analysis_v2.ml.platform.components.strategy.legacy." + name.lower()
+            mod = __import__(mod_path, fromlist=[name])
+            cls = getattr(mod, name)
+            strategy_registry.register(
+                cls,
+                name=name,
+                metadata=StrategyMetadata(
+                    name=name,
+                    version="1.0.0",
+                    strategy_class=f"{mod_path}.{name}",
+                    author=getattr(meta, 'author', 'analysis_v2'),
+                    description=getattr(meta, 'description', ''),
+                    tags=getattr(meta, 'tags', ['legacy']),
+                ),
+            )
+        except (ImportError, AttributeError):
+            pass
+
+
+_bridge_all_strategies()

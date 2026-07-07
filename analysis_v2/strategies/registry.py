@@ -171,6 +171,8 @@ from analysis_v2.strategies.jq.migrated import MIGRATED_JQ_STRATEGIES
 ALL_STRATEGIES.update(MIGRATED_JQ_STRATEGIES)
 ALL_STRATEGIES.update(LEGACY_STRATEGIES)
 from analysis_v2.strategies.production import get_fusion_strategies
+from analysis_v2.strategies.etf_rotation import ETF_ROTATION_STRATEGIES
+ALL_STRATEGIES.update(ETF_ROTATION_STRATEGIES)
 FUSION_STRATEGIES = get_fusion_strategies()
 ALL_STRATEGIES.update(FUSION_STRATEGIES)
 

@@ -137,7 +137,7 @@ class DividendBatch:
 # ── 1. dividend_yield_ttm ──────────────────────────────────────
 
 
-@FactorRegistry.register("dividend_yield_ttm", aliases=["DIVIDEND_YIELD_TTM"])
+@FactorRegistry.register("dividend_yield_ttm", aliases=["DIVIDEND_YIELD_TTM", "dv_ttm"])
 class DividendYieldTtmFactor(FactorBase):
     """TTM 股息率 (dv_ttm)。"""
 

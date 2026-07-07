@@ -372,7 +372,7 @@ class QuarterlyFactorRefresh:
             excluded=excluded,
             weights=weights,
             n_windows=max((len(s.window_scores) for s in scores.values()), default=0),
-            window_labels=[s.window_scores[0].train_start.split("-")[0] + f"Q{(int(s.window_scores[0].train_start.split(\"-\")[1])+2)//3}" if s.window_scores else "" for s in scores.values()],
+            window_labels=self._make_window_labels(scores),
             total_stable=total_stable,
             total_decayed=total_decayed,
             total_reversed=total_reversed,

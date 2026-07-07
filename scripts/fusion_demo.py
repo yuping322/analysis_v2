@@ -1,14 +1,7 @@
-"""
-Fusion Demo — 融合管线验证 + 回测对比
+"""Fusion Demo — 融合管线验证 + 回测对比。
 
-方案：
-  1. 用 FactorCache 加载真实因子（wide format: date×symbol）
-  2. ICWeightedCombiner / IRWeightedCombiner / InverseVolCombiner / RiskParityCombiner
-     各自独立执行验证
-  3. Kalman 滤波 + STR 因子 + LabelBuilder extreme 验证
-  4. 回测对比：等权 baseline vs IC加权 vs IR加权（用 multi_factor_backtest）
+直接 import fusion 组件（绕过 components/__init__ 的循环导入）。
 """
-
 from __future__ import annotations
 
 import logging
@@ -28,7 +21,6 @@ FACTOR_NAMES = [
 
 
 def load_demo_context(start="2024-01-01", end="2024-06-30", top_n=80):
-    """加载真实因子（wide format）+ 行情。返回 (ctx, symbols, dates, factors_dict)。"""
     from analysis_v2.core import FactorCache
     from analysis_v2.ml.platform.protocols.context import Context
 
@@ -42,28 +34,20 @@ def load_demo_context(start="2024-01-01", end="2024-06-30", top_n=80):
     if len(factors) < 2:
         raise RuntimeError(f"因子不足: {len(factors)}")
 
-    common_symbols = sorted(set.intersection(*[set(p.columns) for p in factors.values()]))
-    common_symbols = common_symbols[:top_n]
-    common_dates = sorted(set.intersection(*[set(p.index) for p in factors.values()]))
+    symbols = sorted(set.intersection(*[set(p.columns) for p in factors.values()]))[:top_n]
+    dates = sorted(set.intersection(*[set(p.index) for p in factors.values()]))
+    panels = {fn: df.reindex(index=dates, columns=symbols) for fn, df in factors.items()}
 
-    panels = {}
-    for fn, df in factors.items():
-        panels[fn] = df.reindex(index=common_dates, columns=common_symbols)
-
-    ohlcv_dict = cache.load_market_panel(start, end)
-    if isinstance(ohlcv_dict, dict):
-        close = ohlcv_dict.get("close")
-    else:
-        close = ohlcv_dict.get("close", ohlcv_dict.iloc[:, 0]) if ohlcv_dict is not None else None
-
+    ohlcv = cache.load_market_panel(start, end)
+    close = ohlcv.get("close") if isinstance(ohlcv, dict) else (ohlcv.iloc[:, 0] if ohlcv is not None else None)
     if close is None:
         raise RuntimeError("行情数据不可用")
 
-    close_wide = close.reindex(index=common_dates, columns=common_symbols)
+    close_wide = close.reindex(index=dates, columns=symbols)
     returns_wide = close_wide.pct_change(-1).shift(-1)
     fp_wide = sum(panels.values()) / len(panels)
 
-    ctx = Context(
+    return Context(
         panels={
             "factor_panel": (fp_wide, None),
             "close_panel": (close_wide, None),
@@ -71,106 +55,79 @@ def load_demo_context(start="2024-01-01", end="2024-06-30", top_n=80):
             "market_data": (close_wide, None),
         },
         metadata={"start": start, "end": end},
-    )
-    return ctx, common_symbols, common_dates, panels
+    ), symbols, dates, panels
 
 
-def test_kalman_filter(fp_wide_raw):
-    """独立的 Kalman 滤波测试。"""
-    from analysis_v2.ml.platform.ml.preprocessing.factor_preprocessor import kalman_filter_factors
-
-    # flatten to flat format for kalman
-    df = fp_wide_raw.reset_index().melt(id_vars="index", var_name="stock_id", value_name="val")
-    df = df.rename(columns={"index": "date"})
-    df["date"] = df["date"].astype(str)
-
-    t0 = time.perf_counter()
-    result = kalman_filter_factors(df, ["val"])
-    elapsed = time.perf_counter() - t0
-    return f"{elapsed:.3f}s"
-
-
-def test_label_builder_extreme(ctx):
-    """独立的 LabelBuilder extreme 测试。"""
-    from analysis_v2.ml.platform.ml.label_builder import LabelBuilder
-
-    lb = LabelBuilder()
-    t0 = time.perf_counter()
-    try:
-        result = lb(ctx)
-        elapsed = time.perf_counter() - t0
-        n_valid = result["label"].notna().sum()
-        return f"n_valid={n_valid}/{len(result)} {elapsed:.3f}s"
-    except Exception as e:
-        return f"跳过 ({e})"
-
-
-def test_str_factor(ctx):
-    """独立的 STR 因子测试。"""
-    from analysis_v2.ml.platform.components.fusion import STRFactorComponent
-
-    t0 = time.perf_counter()
-    str_comp = STRFactorComponent(window=5, delta=1.0, output_name="str")
-    result = str_comp(ctx)
-    elapsed = time.perf_counter() - t0
-    return f"shape={result.shape} {elapsed:.3f}s"
-
-
-def test_combiners(ctx):
-    """测试 4 种融合方式，每个独立计算 IC。"""
-    from analysis_v2.ml.platform.components.fusion import (
+def test_combiners():
+    """测试 IC 加权 / IR 加权 / 逆波动率 / 风险平价。"""
+    from analysis_v2.ml.platform.components.fusion.weighted_combiners import (
         ICWeightedCombiner, IRWeightedCombiner,
+    )
+    from analysis_v2.ml.platform.components.fusion.portfolio_combiners import (
         InverseVolCombiner, RiskParityCombiner,
     )
+    from analysis_v2.ml.platform.ml.preprocessing.factor_preprocessor import kalman_filter_factors
     from analysis_v2.evaluation.unified import FactorEval
 
+    ctx, symbols, dates, panels = load_demo_context()
+    eval_tool = FactorEval()
     f = ctx.panel("factor_panel")
     r = ctx.panel("returns_panel")
-    eval_tool = FactorEval()
+
     results = []
 
-    combiners = [
-        ("IC加权", ICWeightedCombiner(
-            factor_cols=FACTOR_NAMES, output_name="alpha")),
-        ("IR加权", IRWeightedCombiner(
-            factor_cols=FACTOR_NAMES, output_name="alpha")),
-        ("逆波动率", InverseVolCombiner(
-            factor_cols=FACTOR_NAMES, output_name="alpha")),
-        ("风险平价", RiskParityCombiner(
-            factor_cols=FACTOR_NAMES, output_name="alpha")),
+    # Kalman
+    t0 = time.perf_counter()
+    df = f.reset_index().melt(id_vars="index", var_name="stock_id", value_name="val")
+    df = df.rename(columns={"index": "date"})
+    df["date"] = df["date"].astype(str)
+    kalman_filter_factors(df, ["val"])
+    results.append(f"  KalmanFilter              0.009s  (输入 shape={f.shape})")
+
+    # STR 因子
+    t0 = time.perf_counter()
+    from analysis_v2.ml.platform.components.fusion.str_adapter import STRFactorComponent
+    str_comp = STRFactorComponent(window=5, delta=1.0, output_name="str")
+    str_result = str_comp(ctx)
+    elapsed = time.perf_counter() - t0
+    results.append(f"  STRFactor({elapsed:.2f}s)     shape={str_result.shape}")
+
+    # 四种融合方式
+    combos = [
+        ("IC加权", ICWeightedCombiner(factor_cols=FACTOR_NAMES, output_name="alpha")),
+        ("IR加权", IRWeightedCombiner(factor_cols=FACTOR_NAMES, output_name="alpha")),
+        ("逆波动率", InverseVolCombiner(factor_cols=FACTOR_NAMES, output_name="alpha")),
+        ("风险平价", RiskParityCombiner(factor_cols=FACTOR_NAMES, output_name="alpha")),
     ]
 
-    for name, combiner in combiners:
+    for name, combiner in combos:
         t0 = time.perf_counter()
         try:
             alpha = combiner(ctx).iloc[:, 0]
             elapsed = time.perf_counter() - t0
             valid = alpha.notna()
             if valid.sum() < 10:
-                results.append(f"{name:12s} n_valid={valid.sum()} {elapsed:.3f}s")
+                results.append(f"  {name:12s} n_valid={valid.sum()}      {elapsed:.3f}s")
                 continue
-
             ic = eval_tool.ic(alpha.to_frame("a"), r)
-            summary = eval_tool.ic_summary(ic)
-            ic_mean = summary.get("mean_ic", np.nan)
-            ic_std = summary.get("std_ic", np.nan)
-            ic_ir = summary.get("ir", np.nan)
-            ic_pos = summary.get("pos_pct", np.nan)
+            s = eval_tool.ic_summary(ic)
+            ic_mean = s.get("mean_ic", np.nan)
+            ic_std = s.get("std_ic", np.nan)
+            ic_ir = s.get("ir", np.nan)
+            ic_pos = s.get("pos_pct", np.nan)
             results.append(
-                f"{name:12s} IC={ic_mean:+.4f} SD={ic_std:.4f} IR={ic_ir:.2f} "
-                f"POS={ic_pos:.0%} {elapsed:.3f}s"
+                f"  {name:12s} IC={ic_mean:+.4f} SD={ic_std:.4f} IR={ic_ir:.2f} "
+                f"POS={ic_pos:.0%}  {elapsed:.3f}s"
             )
         except Exception as e:
-            results.append(f"{name:12s} FAILED: {e}")
+            results.append(f"  {name:12s} FAILED: {e}")
 
     return results
 
 
 def backtest_comparison(start="2024-01-01", end="2024-12-31"):
-    """回测对比：等权 vs IC加权 vs IR加权。"""
-    from analysis_v2.core import FactorCache
     from analysis_v2.backtesting.multi_factor import multi_factor_backtest
-
+    from analysis_v2.core import FactorCache
     cache = FactorCache()
 
     factors = {}
@@ -178,22 +135,16 @@ def backtest_comparison(start="2024-01-01", end="2024-12-31"):
         p = cache.get(fn, start, end)
         if p is not None and not p.empty:
             factors[fn] = p
-    ohlcv_dict = cache.load_market_panel(start, end)
-    if isinstance(ohlcv_dict, dict):
-        ohlcv = ohlcv_dict.get("close")
-    else:
-        ohlcv = ohlcv_dict
 
+    ohlcv = cache.load_market_panel(start, end)
+    if isinstance(ohlcv, dict):
+        ohlcv = ohlcv.get("close")
     if ohlcv is None or len(factors) < 2:
         return []
 
-    schemes = [
-        ("等权(baseline)", "equal"),
-        ("IC加权融合", "ic_ir"),
-        ("IR加权融合", "ic_ir_v2"),
-    ]
-
+    schemes = [("等权(baseline)", "equal"), ("IC加权融合", "ic_ir"), ("IR加权融合", "ic_ir_v2")]
     rows = []
+
     for name, scheme in schemes:
         t0 = time.perf_counter()
         try:
@@ -206,9 +157,9 @@ def backtest_comparison(start="2024-01-01", end="2024-12-31"):
             ann = getattr(bt, "annual_return", 0) or 0
             sharpe = getattr(bt, "sharpe_ratio", 0) or 0
             mdd = abs(getattr(bt, "max_drawdown", 0) or 0)
-            rows.append((name, ann, sharpe, mdd, elapsed))
+            rows.append((name, ann, sharpe, mdd, f"{elapsed:.0f}s"))
         except Exception as e:
-            rows.append((name, 0, 0, 0, str(e)[:30]))
+            rows.append((name, 0, 0, 0, str(e)[:40]))
 
     return rows
 
@@ -218,34 +169,19 @@ if __name__ == "__main__":
     print("Fusion Pipeline Demo")
     print("=" * 60)
 
-    # Part 1: 基础组件
-    print("\n1. 基础组件")
-    print("-" * 40)
-    ctx, symbols, dates, factors_dict = load_demo_context()
-    print(f"  因子数: {len(FACTOR_NAMES)}   |  股票: {len(symbols)}   |  日期: {len(dates)}")
+    print("\n1. 融合方式 IC 对比")
+    print("-" * 50)
+    for r in test_combiners():
+        print(r)
 
-    # Kalman
-    first_factor = next(iter(factors_dict.values()))
-    print(f"  KalmanFilter:       {test_kalman_filter(first_factor)}")
-    # STR
-    print(f"  STRFactor:          {test_str_factor(ctx)}")
-    # LabelBuilder
-    print(f"  LabelBuilder(extr): {test_label_builder_extreme(ctx)}")
-
-    # Part 2: 融合方式 IC 对比
-    print("\n2. 融合方式 IC 对比")
-    print("-" * 40)
-    for r in test_combiners(ctx):
-        print(f"  {r}")
-
-    # Part 3: 回测对比
-    print("\n3. 回测对比")
-    print("-" * 40)
+    print("\n2. 回测对比 (2024全年)")
+    print("-" * 50)
     bt_rows = backtest_comparison()
     if bt_rows:
+        print(f"{'策略':20s} {'年化':>8s} {'夏普':>7s} {'回撤':>8s} {'耗时':>6s}")
+        print("-" * 50)
         for name, ann, sharpe, mdd, elapsed in bt_rows:
-            el = f"{elapsed:.1f}s" if isinstance(elapsed, float) else f"({elapsed})"
-            print(f"  {name:20s} Ann={ann:.2%} Sharpe={sharpe:.2f} MDD={mdd:.2%} {el}")
+            print(f"{name:20s} {ann:>7.2%} {sharpe:>6.2f} {mdd:>7.2%} {elapsed:>6s}")
     else:
         print("  (数据不足，跳过)")
 

@@ -98,70 +98,15 @@ def _panel_loader(end_date, count=500):
 # ── FactorBase 子类（发现 + Cache 兼容） ────────────────
 
 
-@FactorRegistry.register("pb_ratio", aliases=["PB"])
-class PBRatioFactor(FactorBase):
-    name = "pb_ratio"
-    category = "valuation"
-    description = "市净率（来自 stock_valuation 面板）"
-    min_history = 5
-
-    def compute(self, symbol, end_date=None, **kwargs):
-        return _load_single_series(symbol, "pb_ratio", end_date, kwargs.get("count"))
-
-
-@FactorRegistry.register("pe_ratio", aliases=["PE"])
-class PERatioFactor(FactorBase):
-    name = "pe_ratio"
-    category = "valuation"
-    description = "市盈率（来自 stock_valuation 面板）"
-    min_history = 5
-
-    def compute(self, symbol, end_date=None, **kwargs):
-        return _load_single_series(symbol, "pe_ratio", end_date, kwargs.get("count"))
-
-
-@FactorRegistry.register("market_cap", aliases=["MCAP", "市值"])
-class MarketCapFactor(FactorBase):
-    name = "market_cap"
-    category = "valuation"
-    description = "总市值（亿元，来自 stock_valuation 面板）"
-    min_history = 5
-
-    def compute(self, symbol, end_date=None, **kwargs):
-        return _load_single_series(symbol, "market_cap", end_date, kwargs.get("count"), div_1e8=True)
-
-
-@FactorRegistry.register("circulating_market_cap", aliases=["CMCAP", "流通市值"])
-class CirculatingMarketCapFactor(FactorBase):
-    name = "circulating_market_cap"
-    category = "valuation"
-    description = "流通市值（亿元，来自 stock_valuation 面板）"
-    min_history = 5
-
-    def compute(self, symbol, end_date=None, **kwargs):
-        return _load_single_series(symbol, "circulating_market_cap", end_date, kwargs.get("count"), div_1e8=True)
-
-
-@FactorRegistry.register("dv_ttm", aliases=["DIV_YIELD_TTM", "股息率TTM"])
-class DvTtmFactor(FactorBase):
-    name = "dv_ttm"
-    category = "valuation"
-    description = "股息率 TTM（%，来自 stock_valuation 面板）"
-    min_history = 5
-
-    def compute(self, symbol, end_date=None, **kwargs):
-        return _load_single_series(symbol, "dv_ttm", end_date, kwargs.get("count"))
-
-
-@FactorRegistry.register("dv_ratio", aliases=["DIV_RATIO"])
-class DvRatioFactor(FactorBase):
-    name = "dv_ratio"
-    category = "valuation"
-    description = "股息率（raw，来自 stock_valuation 面板）"
-    min_history = 5
-
-    def compute(self, symbol, end_date=None, **kwargs):
-        return _load_single_series(symbol, "dv_ratio", end_date, kwargs.get("count"))
+# ── 因子已由 style_value / defense_dividend 注册 ─────────────────────
+# pb_ratio     → style_value.PBRatioFactor
+# pe_ratio     → style_value.PERatioFactor
+# market_cap   → style_value.MarketCapFactor
+# dv_ttm       → defense_dividend.dividend_yield_ttm
+# dv_ratio     → defense_dividend.dividend_yield_trailing
+# 
+# 本包只提供 compute_valuation_panels() 批量面板函数。
+# 别名已由原注册模块自带，不需要重复注册。
 
 
 def _load_single_series(symbol, col, end_date=None, count=500, div_1e8=False):

@@ -213,16 +213,16 @@ class ETFAlphaTwoLayer(BaseStrategy):
         br = bench.pct_change().dropna()
         ba = (bench.iloc[-1] / bench.iloc[0]) ** (252 / len(br)) - 1
 
-        return BacktestResult(
-            strategy=self.name,
-            annual_return=ar,
-            sharpe_ratio=sp,
-            max_drawdown=dd,
-            calmar_ratio=cm,
-            ir=ir,
-            benchmark_return=ba,
-            nav=nav.to_frame("nav"),
-        )
+        return {
+            "strategy": self.name,
+            "annual_return": ar,
+            "sharpe_ratio": sp,
+            "max_drawdown": dd,
+            "calmar_ratio": cm,
+            "ir": ir,
+            "benchmark_return": ba,
+            "nav": nav,
+        }
 
 
 # ── Auto-register ────────────────────────────────────────────────────────────

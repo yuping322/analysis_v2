@@ -1,46 +1,14 @@
-"""StrategyMeta registry for legacy JoinQuant-style strategies (Strat01..Strat13).
+"""
+StrategyMeta registry for legacy JoinQuant-style strategies (Strat01..Strat13).
 
-Each ``BaseStrategy`` class in ``legacy/`` becomes a discoverable
-``StrategyMeta`` entry. Merged into :data:`ALL_STRATEGIES` from
-``strategy_registry`` so they appear in ``analysis-v2 strategy picks``
-and the unified comparison runner.
-
-Group label: ``"legacy"``. All entries share display/description metadata
-to make their provenance obvious in reports.
+Each entry is a discoverable ``StrategyMeta`` with group="legacy".
+Merged into :data:`ALL_STRATEGIES` from ``strategy_registry`` so they appear
+in ``analysis-v2 strategy picks`` and the unified comparison runner.
 """
 
 from __future__ import annotations
 
 from analysis_v2.strategies.config import StrategyMeta
-from analysis_v2.ml.platform.components.strategy.legacy.strat_01_etf_premium import Strat01_ETF_Premium as _S01
-from analysis_v2.ml.platform.components.strategy.legacy.strat_02_etf_momentum_epo import Strat02_ETF_Momentum_EPO as _S02
-from analysis_v2.ml.platform.components.strategy.legacy.strat_03_rsrs_timing import Strat03_RSRS_Timing as _S03
-from analysis_v2.ml.platform.components.strategy.legacy.strat_04_fscore_rsrs import Strat04_FScore_RSRS as _S04
-from analysis_v2.ml.platform.components.strategy.legacy.strat_05_consistency_risk import Strat05_Consistency_Risk as _S05
-from analysis_v2.ml.platform.components.strategy.legacy.strat_06_multifactor_quantile import Strat06_MultiFactor_Quantile as _S06
-from analysis_v2.ml.platform.components.strategy.legacy.strat_07_peg_growth_rsrs import Strat07_PEG_Growth_RSRS as _S07
-from analysis_v2.ml.platform.components.strategy.legacy.strat_08_pb_poe_ma import Strat08_PB_POE_MA as _S08
-from analysis_v2.ml.platform.components.strategy.legacy.strat_09_high_growth_peg import Strat09_HighGrowth_PEG as _S09
-from analysis_v2.ml.platform.components.strategy.legacy.strat_10_three_round_screen import Strat10_ThreeRound_Screen as _S10
-from analysis_v2.ml.platform.components.strategy.legacy.strat_11_pb_value_dual_stop import Strat11_PBValue_DualStop as _S11
-from analysis_v2.ml.platform.components.strategy.legacy.strat_12_breadth_gated_position import Strat12_BreadthGatedPosition as _S12
-from analysis_v2.ml.platform.components.strategy.legacy.strat_13_dividend_stability_screen import Strat13_DividendStability as _S13
-
-_LEGACY_STRATEGY_CLASSES = {
-    "Strat01_ETF_Premium": _S01,
-    "Strat02_ETF_Momentum_EPO": _S02,
-    "Strat03_RSRS_Timing": _S03,
-    "Strat04_FScore_RSRS": _S04,
-    "Strat05_Consistency_Risk": _S05,
-    "Strat06_MultiFactor_Quantile": _S06,
-    "Strat07_PEG_Growth_RSRS": _S07,
-    "Strat08_PB_POE_MA": _S08,
-    "Strat09_HighGrowth_PEG": _S09,
-    "Strat10_ThreeRound_Screen": _S10,
-    "Strat11_PBValue_DualStop": _S11,
-    "Strat12_BreadthGatedPosition": _S12,
-    "Strat13_DividendStability": _S13,
-}
 
 _LEGACY_META: dict[str, dict] = {
     "Strat01_ETF_Premium": {

@@ -343,58 +343,9 @@ def load_factors(names: list[str], start: str, end: str) -> dict[str, pd.DataFra
         except Exception:
             pass
     missing = [n for n in names if n not in panels]
-    if not missing:
-        logger.info("Loaded %d/%d factors via FactorCache", len(panels), len(names))
-        return panels
-
-    logger.info("FactorCache miss for: %s — trying manual load", missing)
-    s_dt, e_dt = pd.to_datetime(start), pd.to_datetime(end)
-    rows = []
-    for yr in range(s_dt.year, e_dt.year + 1):
-        yr_dir = FACTOR_DIR / str(yr)
-        if not yr_dir.is_dir():
-            continue
-        for d in sorted(yr_dir.iterdir()):
-            if not d.is_dir():
-                continue
-            try:
-                dt = pd.to_datetime(d.name)
-                if dt < s_dt or dt > e_dt:
-                    continue
-            except Exception:
-                continue
-            for fp in sorted(d.glob("factors_*.parquet")):
-                try:
-                    import pyarrow.parquet as pq
-                    schema = pq.read_schema(fp)
-                except:
-                    continue
-                avail = set(missing) & set(schema.names)
-                if not avail:
-                    continue
-                try:
-                    df = pd.read_parquet(fp, columns=["symbol"] + list(avail))
-                except:
-                    continue
-                df["symbol"] = df["symbol"].astype(str).str.upper()
-                for fname in avail:
-                    col = df[["symbol", fname]].dropna()
-                    for _, r in col.iterrows():
-                        rows.append({"date": dt, "symbol": r["symbol"], "factor": fname, "value": r[fname]})
-
-    if rows:
-        all_df = pd.DataFrame(rows)
-        for fname in missing:
-            sub = all_df[all_df["factor"] == fname]
-            if not sub.empty:
-                p = sub.pivot(index="date", columns="symbol", values="value").sort_index()
-                p.index = pd.to_datetime(p.index)
-                panels[fname] = p
-
-    logger.info("Loaded %d/%d factors", len(panels), len(names))
-    for n in names:
-        if n not in panels:
-            logger.warning("  MISSING: %s", n)
+    logger.info("Loaded %d/%d factors via FactorCache", len(panels), len(names))
+    for n in missing:
+        logger.warning("  MISSING: %s", n)
     return panels
 
 

@@ -22,13 +22,17 @@ Derived 4-state:
   - HIGH_VOL:      high volatility (any trend)
   - BEAR:          normal vol + trending down
 
-=== Five Verified Alpha Families ===
+=== Seven Verified Alpha Families (5 original + 2 new) ===
 
   1. Low-Vol/Stability:    corr_c10_amt20 (price-volume stability)
   2. Quality:              dim_quality (quality composite)
   3. Value:                val_pb_amt_corr (value + volume stability)
   4. Momentum:             xa_qvix500_mom10_amt_corr (cross-asset momentum)
   5. Reversal/Sentiment:   baker_wurgler_sentiment (sentiment reversal)
+  6. Micro-Mom (新增):    team_coin_cond_mom — 球队硬币条件动量因子
+     IC_IR=+1.34, 日内动量×波动率开关, 与现有5族完全正交
+  7. Behavioral (新增):   cgo_capital_gain_overhang — CGO处置效应因子
+     修正后IC_IR≈+1.53, 100d换手率加权持仓成本, 行为金融正交Alpha
 
 Each family has 30+ years of academic history + cross-market validation.
 Notes on factor files:

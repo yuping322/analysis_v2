@@ -44,12 +44,26 @@ from analysis_v2.backtesting import (
     run_factor_strategy_backtest,
 )
 from analysis_v2.core.types import BacktestResult
-from analysis_v2.strategies.registry import (
-    ALL_STRATEGIES,
-    BT_PERIODS,
-    StrategyMeta,
-    get_weights,
-)
+
+
+def _get_ALL_STRATEGIES():
+    from analysis_v2.strategies.registry import ALL_STRATEGIES
+    return ALL_STRATEGIES
+
+
+def _get_BT_PERIODS():
+    from analysis_v2.strategies.registry import BT_PERIODS
+    return BT_PERIODS
+
+
+def _get_StrategyMeta():
+    from analysis_v2.strategies.config import StrategyMeta
+    return StrategyMeta
+
+
+def _get_weights():
+    from analysis_v2.strategies.registry import get_weights
+    return get_weights
 from analysis_v2.ml.platform.primitives.cross_sectional import (
     build_composite,
     safe_rank,
