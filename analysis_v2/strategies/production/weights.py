@@ -5,7 +5,7 @@ All weights, expressions, and descriptions for P1-P13, C1-C7, E1 strategies.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 
 @dataclass
@@ -35,10 +35,12 @@ _P1_EXPRESSIONS = {
 # ════════════════════════════════════════════════════════════════════════════
 
 _P3_EXPRESSIONS = dict(_P1_EXPRESSIONS)
-_P3_EXPRESSIONS.update({
-    "prod_reversal_5d": "反转事件_5d: rank(-1 * ts_sum(returns, 5))",
-    "prod_low_turnover_20d": "低换手率_20d: rank(-1 * ts_mean(volume / adv20, 20))",
-})
+_P3_EXPRESSIONS.update(
+    {
+        "prod_reversal_5d": "反转事件_5d: rank(-1 * ts_sum(returns, 5))",
+        "prod_low_turnover_20d": "低换手率_20d: rank(-1 * ts_mean(volume / adv20, 20))",
+    }
+)
 
 # ════════════════════════════════════════════════════════════════════════════
 # P4 — BEST_V5 (21 factors, mixed weight 0.04/0.06)
@@ -130,10 +132,10 @@ ALL_PRODUCTION: list[ProductionEntry] = [
         display="集中V1 (4短波因子等权)",
         group="production",
         weights={
-            "prod_pv_anomaly_std": 1/4,
-            "prod_vol_mean_decline": 1/4,
-            "prod_close_rank_std": 1/4,
-            "prod_amp_vol_std": 1/4,
+            "prod_pv_anomaly_std": 1 / 4,
+            "prod_vol_mean_decline": 1 / 4,
+            "prod_close_rank_std": 1 / 4,
+            "prod_amp_vol_std": 1 / 4,
         },
         description="CONCENTRATED V1/V2: 4 validated short-vol factors on CSI1000, "
         "top 20 equal-weight. OOS composite IC=0.043, LS Sharpe=1.92.\n\n"
@@ -149,10 +151,10 @@ ALL_PRODUCTION: list[ProductionEntry] = [
         display="集中V2 (4短波因子+风控)",
         group="production",
         weights={
-            "prod_pv_anomaly_std": 1/4,
-            "prod_vol_mean_decline": 1/4,
-            "prod_close_rank_std": 1/4,
-            "prod_amp_vol_std": 1/4,
+            "prod_pv_anomaly_std": 1 / 4,
+            "prod_vol_mean_decline": 1 / 4,
+            "prod_close_rank_std": 1 / 4,
+            "prod_amp_vol_std": 1 / 4,
         },
         description="CONCENTRATED V2: P1 factors with additional risk control.\n\n"
         "V2 extends V1 with: paper trading checklist (8 items), "
@@ -169,12 +171,12 @@ ALL_PRODUCTION: list[ProductionEntry] = [
         display="集中V3 (6因子等权)",
         group="production",
         weights={
-            "prod_pv_anomaly_std": 1/6,
-            "prod_vol_mean_decline": 1/6,
-            "prod_close_rank_std": 1/6,
-            "prod_amp_vol_std": 1/6,
-            "prod_reversal_5d": 1/6,
-            "prod_low_turnover_20d": 1/6,
+            "prod_pv_anomaly_std": 1 / 6,
+            "prod_vol_mean_decline": 1 / 6,
+            "prod_close_rank_std": 1 / 6,
+            "prod_amp_vol_std": 1 / 6,
+            "prod_reversal_5d": 1 / 6,
+            "prod_low_turnover_20d": 1 / 6,
         },
         description="CONCENTRATED V3: 6 factors (4 short-vol + 2 non-vol) on CSI1000, "
         "top 20 equal-weight. Non-vol diversification: 反转事件_5d IC=0.064, "
@@ -313,13 +315,13 @@ ALL_PRODUCTION: list[ProductionEntry] = [
         display="分红低波P11 (7因子等权, 正交alpha)",
         group="production",
         weights={
-            "f_score": 1/7,
-            "cfp": 1/7,
-            "bps": 1/7,
-            "tata": 1/7,
-            "gs_ret_std_20": 1/7,
-            "beta_raw": 1/7,
-            "liquidity_amihud": 1/7,
+            "f_score": 1 / 7,
+            "cfp": 1 / 7,
+            "bps": 1 / 7,
+            "tata": 1 / 7,
+            "gs_ret_std_20": 1 / 7,
+            "beta_raw": 1 / 7,
+            "liquidity_amihud": 1 / 7,
         },
         description="DIVIDEND + LOW-VOL ORTHOGONAL ALPHA: Pure cross-sectional factor composite "
         "with near-zero correlation to P1-P6 technical strategies.\n\n"
@@ -579,7 +581,7 @@ C5_PER_REGIME_WEIGHTS: dict[str, dict[str, float]] = {
 __all__ = [
     "ALL_PRODUCTION",
     "C5_PER_REGIME_WEIGHTS",
-    "ProductionEntry",
     "STRATEGY_BY_NAME",
+    "ProductionEntry",
     "get_production_factor_expressions",
 ]

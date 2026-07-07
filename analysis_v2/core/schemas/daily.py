@@ -52,7 +52,7 @@ STOCK_VALUATION = CacheTable(
     schema={
         "symbol": "string",
         "date": "date",
-        "pe_ratio": "float64",
+        "pub_date": "date",
         "pb_ratio": "float64",
         "ps_ratio": "float64",
         "pcf_ratio": "float64",

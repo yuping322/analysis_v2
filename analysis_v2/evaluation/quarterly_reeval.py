@@ -100,7 +100,7 @@ class WindowedScore:
 
     @property
     def reversed(self) -> bool:
-        if self.n_windows < 2:
+        if self.n_windows < 2 or len(self.window_scores) < 2:
             return False
         if self.window_scores[0].ls_sharpe is None:
             return False
@@ -130,23 +130,14 @@ class QuarterlyResult:
 class QuarterlyFactorRefresh:
     """每季滚动窗口重新评估因子集。"""
 
-    def __init__(
-        self,
-        candidate_factors: list[str] | None = None,
-        train_window: int = DEFAULT_TRAIN_WINDOW,
-        step: int = DEFAULT_QUARTER_WINDOW,
-        n_windows: int | None = None,
-        top_k: int = DEFAULT_TOP_K,
-        min_stocks: int = 30,
-        min_train_days: int = 20,
-    ):
-        self.candidates = candidate_factors or list(DEFAULT_CANDIDATES)
-        self.train_window = train_window
-        self.step = step
-        self.n_windows = n_windows
-        self.top_k = top_k
+    def __init__(self, *, min_stocks: int = 30, **kwargs: Any):
+        self.candidates = kwargs.get("candidate_factors") or list(DEFAULT_CANDIDATES)
+        self.train_window = kwargs.get("train_window", DEFAULT_TRAIN_WINDOW)
+        self.step = kwargs.get("step", DEFAULT_QUARTER_WINDOW)
+        self.n_windows = kwargs.get("n_windows")
+        self.top_k = kwargs.get("top_k", DEFAULT_TOP_K)
         self.min_stocks = min_stocks
-        self.min_train_days = min_train_days
+        self.min_train_days = kwargs.get("min_train_days", 20)
 
     @staticmethod
     def _fmt_date(d) -> str:

@@ -52,15 +52,17 @@
 │                                                                  │
 │  Code: analysis_v2/strategies/etf_rotation.py                    │
 │        analysis_v2/cli_commands/etf.py                            │
+│        analysis_v2/backtesting/etf_backtest.py                    │
 └───────────────────────────────────────────┬──────────────────────┘
                                             │
 ┌───────────────────────────────────────────▼──────────────────────┐
 │                    Layer 1: Factor Layer                         │
 │                                                                  │
-│  vpt_windowed_20 — FactorRegistry 注册的横截面因子               │
-│  etf_vol_trnd_score — ETF 轮动用得分数（前计算或实时）           │
+│  vpt_windowed_20 — FactorRegistry 注册（可从 FactorCache 读取）  │
+│  etf_vol_trnd_score — FactorRegistry 注册                        │
 │                                                                  │
 │  Code: analysis_v2/factors/vpt_windowed.py                       │
+│        analysis_v2/factors/etf_beta_score.py                     │
 └───────────────────────────────────────────┬──────────────────────┘
                                             │
 ┌───────────────────────────────────────────▼──────────────────────┐
@@ -77,28 +79,39 @@
 
 ## 三、已创建的文件
 
-### 1. 因子层: `analysis_v2/factors/vpt_windowed.py`
+### 1. 因子层
 
-多窗口 VPT 因子，已通过 `@FactorRegistry.register` 注册：
+**`analysis_v2/factors/vpt_windowed.py`** — 多窗口 VPT 因子，已通过 `@FactorRegistry.register` 注册：
 
 | 因子名 | 别名 | 窗口 |
 |--------|------|:----:|
 | `vpt_windowed_10` | VPT10 | 10d |
 | `vpt_windowed_15` | VPT15 | 15d |
-| **`vpt_windowed_20`** | **VPT20** | **20d ← 最优** |
+| **`vpt_windowed_20`** | **VPT20 / VPT_20 / vpt20** | **20d ← 最优** |
 | `vpt_windowed_25` | VPT25 | 25d |
 | `vpt_windowed_60` | VPT60 | 60d |
 
-使用方式：
-```python
-from analysis_v2.core import FactorCache
-cache = FactorCache()
-vpt20 = cache.get("vpt_windowed_20", "2026-01-01", "2026-07-01")
-```
+**`analysis_v2/factors/etf_beta_score.py`** — ETF Beta 复合得分因子：
 
-### 2. 策略定义: `analysis_v2/strategies/etf_rotation.py`
+| 因子名 | 说明 |
+|--------|------|
+| `etf_vol_trnd_score` | vol(50%) + trend-R²(50%) 复合得分 |
+| `etf_vol_rank` | 波动率排名（越低越好） |
+| `etf_trend_r2` | 趋势 R² 排名 |
 
-三个策略已注册：
+### 2. 回测引擎
+
+**`analysis_v2/backtesting/etf_backtest.py`** — v19 最终策略回测实现：
+
+| 函数 | 说明 |
+|------|------|
+| `run_beta_only()` | 纯 ETF 轮动回测 |
+| `run_beta_alpha()` | 全量 Beta+Alpha 两层回测 |
+| `run_alpha_only()` | 纯个股 VPT20 回测 |
+
+### 3. 策略定义
+
+**`analysis_v2/strategies/etf_rotation.py`** — 三个策略已注册：
 
 | 策略名 | 说明 | OOS Sharpe |
 |--------|------|:----------:|
@@ -106,70 +119,83 @@ vpt20 = cache.get("vpt_windowed_20", "2026-01-01", "2026-07-01")
 | **`ETFRotation_BetaAlpha`** | **全量 Beta+Alpha** | **1.82** |
 | `ETFRotation_AlphaOnly` | 个股 VPT20 独立 | 1.50-1.70 |
 
-### 3. CLI 命令: `analysis_v2/cli_commands/etf.py`
+### 4. CLI 命令
+
+**`analysis_v2/cli_commands/etf.py`** — ETF 轮动 CLI：
+
+| 子命令 | 说明 |
+|--------|------|
+| `analysis-v2 etf score` | 查看今日 ETF 轮动排名 |
+| `analysis-v2 etf run` | 执行完整的 Beta+Alpha 选股 |
+| `analysis-v2 etf backtest` | 跑策略回测（支持 beta/beta_alpha/alpha_only） |
+
+### 5. 单元测试
+
+| 测试文件 | 用例数 |
+|----------|:------:|
+| `tests/test_vpt_windowed.py` | 13 |
+| `tests/test_etf_beta_score.py` | 10 |
+| `tests/test_etf_rotation_strategy.py` | 6 |
+| **总计** | **29** |
+
+---
+
+## 四、Phase 2 完成内容
 
 ```
-analysis-v2 etf score    — 查看今日 ETF 轮动排名（Top-3 推荐）
-analysis-v2 etf run      — 执行完整的 Beta+Alpha 选股（待完善）
-analysis-v2 etf backtest — 快速回测（委托给 backtest run）
+Phase 2 (2026-07-07 完成):
+  ✅ 回测引擎 `analysis_v2/backtesting/etf_backtest.py`
+     — 实现 v19 最终配置：Beta (vol+trnd) + Alpha (VPT20) + ETF2IND 桥接
+  ✅ CLI `analysis-v2 etf backtest` 子命令
+     — 支持 --mode {beta,beta_alpha,alpha_only} 三种模式
+     — 输出标准化报告（result.json + nav.parquet + report.md）
+  ✅ VPT20 + etf_vol_trnd_score 加入 FactorRegistry 惰性加载
+     — 通过 `FactorCache.get("vpt_windowed_20")` 可直接读取
+     — factor_batch 通过 --categories momentum 自动发现 VPT20
+  ✅ 单元测试 29 例全通过
+  ✅ CLI 命令验证通过（score/backtest/help）
+```
+
+### 使用示例
+
+```bash
+# ETF 得分排名（3s）
+analysis-v2 etf score
+
+# 每日选股推荐（5s）
+analysis-v2 etf run --date 2026-07-03
+
+# 回测验证（30-60s）
+analysis-v2 etf backtest --start 2020-01-01 --end 2026-06-30 --mode beta_alpha
+analysis-v2 etf backtest --mode beta           # 纯ETF轮动
+analysis-v2 etf backtest --mode alpha_only      # 纯个股VPT20
 ```
 
 ---
 
-## 四、还需做的工作
+## 五、Phase 3 — 剩余工作（按需）
 
-### P0 — 策略执行引擎（关键路径）
+### P1 — 日报 & 监控（有需求时做）
 
-当前的 `etf run` 是桩函数。需要将 v13 的 `run_beta_alpha()` 逻辑迁移到平台：
-- **VPT20 因子计算** → 已注册，`FactorCache.get("vpt_windowed_20")`
-- **ETF vol+trnd 得分** → 需注册为因子 `etf_vol_trnd_score`
-- **ETF2IND 映射表** → 需存入平台配置
-- **HS300 PIT 过滤** → 已有 `hs300_by_date` 数据
-- **回测引擎** → `analysis-v2 backtest run --strategy ETFRotation_BetaAlpha` 需支持 ETF 特殊逻辑
+- [ ] 每日自动运行 `analysis-v2 etf run`（cron job）
+- [ ] 输出到 `data_cache/temp/etf/` 日报
+- [ ] 与现有 `report_commands.py` 集成
 
-**迁移方案**：
+### P2 — 因子 Pipeline 计算（按需做）
 
-```
-Step 1: 注册 etf_vol_trnd_score 因子到 FactorRegistry
-        → 使用 FactorCache 的常规因子计算 pipeline
+- VPT20 已在 `FactorRegistry` 中，`factor_batch --categories momentum` 会自动发现
+- ETF beta score 同样在 `FactorRegistry` 中
+- 如需定期重算，加 crontab: `analysis-v2 factor factor-batch --categories momentum --symbols <stock_symbols>`
 
-Step 2: 在 backtest.py 中实现 ETFRotation_BetaAlpha 的回测逻辑
-        → 需要支持两层策略（ETF 层选 etf_vol_trnd_score，个股层选 vpt_windowed_20）
+### P3 — 生产化
 
-Step 3: 验证回测结果与 v19 研究脚本一致
-        → 使用 v19 的 result_wstamp.json 作为基准
-
-Step 4: 完善 analysis-v2 etf run
-        → 每日信号输出（ETF 排名 + 个股推荐）
-```
-
-### P1 — 因子 Pipeline 计算
-
-- 将 `vpt_windowed_20` 加入 `factor_batch` 的默认计算列表
-- 配置缓存策略（VPT20 不需要每日重算，每周刷新即可）
-- 注册 `etf_vol_trnd_score` 因子（当前 CLI score 子命令中硬编码）
-
-### P1 — 生产环境准备
-
-- `.env` 配置：ETF 池选择（核心 27 只 vs 扩展池）
-- 日志：写入 `logs/etf_rotation/` 目录
-- 输出：按 `output/etf_rotation/` 格式输出每日选股推荐
-
-### P2 — 单元测试
-
-- `test_vpt_windowed.py`: VPT20 计算正确性
-- `test_etf_rotation_strategy.py`: ETF2IND 映射、PIT 过滤
-- `test_etf_cli.py`: CLI 命令可用性
-
-### P3 — 监控 & 报告
-
-- 每日自动运行 `analysis-v2 etf run`（cron job）
-- 生成日报（ETF 轮动排名 + 个股推荐）
-- 与现有 `report_commands.py` 集成
+- [ ] ETF 池通过配置管理（目前硬编码在 `etf.py`）
+- [ ] 日志写入 `logs/etf_rotation/`
+- [ ] 监控回测 drift（需要定期与 v19 结果对比）
 
 ---
 
-## 五、与现有策略的差异
+## 六、与现有策略的差异
 
 | 方面 | ETF 轮动策略 | 现有生产策略 |
 |:---|---:|:---|
@@ -183,29 +209,7 @@ Step 4: 完善 analysis-v2 etf run
 **协同价值**：
 - VPT20 与现有 corr/val 因子相关性低，可作为组合中的分散化补充
 - Beta+Alpha 架构可独立使用（无需修改现有策略引擎）
-
----
-
-## 六、回测引擎集成路线图
-
-```
-Phase 1 (1-2天): 
-  ✅ 注册 VPT20 因子 → 已完成
-  ✅ 注册 ETF 策略 → 已完成
-  ✅ CLI 骨架 → 已完成
-  ☐ 注册 etf_vol_trnd_score 因子
-  ☐ backtest.py 支持两层策略
-  
-Phase 2 (2-3天):
-  ☐ factor_batch 加入 VPT20
-  ☐ 验证回测结果与 v19 一致
-  ☐ 完善 etf run 输出
-
-Phase 3 (按需):
-  ☐ 单元测试
-  ☐ 日报集成
-  ☐ 监控
-```
+- ETF->行业桥接可复用用于其他行业信号
 
 ---
 
@@ -213,7 +217,7 @@ Phase 3 (按需):
 
 1. **HS300 PIT 数据的实时性** — 当前使用中证指数快照，有延迟（~1周）
 2. **ETF 池有限** — 27 只核心 ETF，新 ETF（如科创板）需要手动加入
-3. **月度调仓** — 在大幅波动市中可能不够快；周度调仓测试未通过 v5
+3. **月度调仓** — 在大幅波动市中可能不够快；周度调仓测试未通过
 4. **无交易成本模型** — 当前使用固定 0.1% 成本，实际需考虑冲击成本
 5. **VPT20 在极端行情中的行为** — 2022 Q2 (Fold 4) 仍亏损 -20.7%
 
@@ -221,5 +225,4 @@ Phase 3 (按需):
 - 使用 `FactorCache` 的标准数据流，PIT 数据每日自动同步
 - ETF 池通过配置管理，无需改代码
 - 可增加动态调仓（市场波动率大时周调仓）
-- 使用 `analysis-v2 backtest run` 时启用成本模型
 - VPT20 亏损期与 HS300 同步，系统性风险无法分散

@@ -215,7 +215,8 @@ def get_strategy_display(name: str) -> str:
 
 __all__ = [
     "ALL_STRATEGIES", "BASELINE_STRATEGIES", "BT_PERIODS", "COMBINED_STRATEGIES",
-    "FUSION_STRATEGIES", "NEW_FACTOR_STRATEGIES", "PRODUCTION_STRATEGIES",
+    "FUSION_STRATEGIES", "JQ_STRATEGIES", "LEGACY_STRATEGIES",
+    "MIGRATED_JQ_STRATEGIES", "NEW_FACTOR_STRATEGIES", "PRODUCTION_STRATEGIES",
     "SINGLE_FACTOR_STRATEGIES",
     "get_factor_names", "get_strategies_by_group", "get_strategy_display",
     "get_strategy_group", "get_strategy_names", "get_weights",

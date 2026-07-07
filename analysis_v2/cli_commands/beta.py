@@ -507,6 +507,119 @@ def _cmd_list(args: argparse.Namespace) -> int:
     return 0
 
 
+# ── ETF+Alpha subcommand ──────────────────────────────────────────────────────
+
+def _cmd_etf_alpha(args: argparse.Namespace) -> int:
+    """Run ETF+Alpha two-layer backtest."""
+    import time
+    from pathlib import Path
+
+    import duckdb
+
+    from analysis_v2.backtesting.strategies.etf_alpha_two_layer import (
+        DEFAULT_ETF_CODES, DEFAULT_ETF2IND, ETFAlphaTwoLayer,
+    )
+    from analysis_v2.core.run_context import get_run_context
+
+    ctx = get_run_context()
+    t0 = time.time()
+    start, end = args.start, args.end
+
+    C = duckdb.connect()
+    cs = ",".join(repr(c) for c in DEFAULT_ETF_CODES)
+    df = C.execute(f"""SELECT etf_code AS s,date AS d,close
+        FROM read_parquet('data_cache/market_data/daily/etf_hist/**/*.parquet',union_by_name=True)
+        WHERE etf_code IN ({cs}) AND date>='{start}' AND date<='{end}'""").fetchdf()
+    ec = df.drop_duplicates(["d","s"]).pivot(index="d",columns="s",values="close").sort_index().ffill()
+    ec.index = pd.to_datetime(ec.index)
+
+    ind_df = pd.read_parquet("data_cache/temp/hs300_industry.parquet")
+    im = {k: v for k, v in zip(ind_df["symbol"], ind_df["industry_l1"]) if pd.notna(v)}
+    ss = ",".join(repr(s.upper()) for s in sorted(im))
+    df = C.execute(f"""SELECT UPPER(symbol) AS s,date AS d,close
+        FROM read_parquet('data_cache/market_data/daily/stock_daily/**/*.parquet',union_by_name=True)
+        WHERE UPPER(symbol) IN ({ss}) AND date>='{start}' AND date<='{end}'""").fetchdf()
+    sc = df.drop_duplicates(["d","s"]).pivot(index="d",columns="s",values="close").sort_index().ffill()
+    sc = sc.reindex(ec.index).ffill()
+    sc.index = pd.to_datetime(sc.index)
+
+    strategy = ETFAlphaTwoLayer()
+    strategy.on_init({
+        "etf_close": ec,
+        "stock_close": sc,
+        "hs300_industry": im,
+        "top_n_etf": args.top_n_etf,
+        "top_n_stock": args.top_n_stock,
+        "stop_loss": args.stop_loss,
+    })
+    result = strategy.run()
+    t = time.time() - t0
+
+    output_dir = ctx.output_dir(Path("data_cache/temp") / "beta")
+    from datetime import datetime
+
+    m = result
+    print(f"\n{'='*60}")
+    print(f"ETF+Alpha 两层策略 (止损{args.stop_loss:.0%})")
+    print(f"{'='*60}")
+    print(f"  AnnRet:     {m['annual_return']:.2%}")
+    print(f"  Sharpe:     {m['sharpe_ratio']:.2f}")
+    print(f"  MaxDD:      {m['max_drawdown']:.2%}")
+    print(f"  Calmar:     {m['calmar_ratio']:.2f}")
+    print(f"  IR:         {m['ir']:.2f}")
+    print(f"  HS300:      {m.get('benchmark_return',0):.2%}")
+    nav_series = m.get("nav")
+    if nav_series is not None and len(nav_series) > 0:
+        print(f"  NAV:        {nav_series.iloc[-1]:.2f}")
+    print(f"  Time:       {t:.0f}s")
+
+    result_data = {
+        "strategy": "etf_alpha_two_layer",
+        "config": {
+            "start": start, "end": end,
+            "top_n_etf": args.top_n_etf, "top_n_stock": args.top_n_stock,
+            "stop_loss": args.stop_loss,
+        },
+        "metrics": {
+            "annual_return": m["annual_return"],
+            "sharpe_ratio": m["sharpe_ratio"],
+            "max_drawdown": m["max_drawdown"],
+            "calmar_ratio": m["calmar_ratio"],
+            "ir": m["ir"],
+            "benchmark_return": m.get("benchmark_return"),
+        },
+    }
+    manifest = {
+        "run_id": ctx.run_id,
+        "domain": "beta",
+        "command": "etf-alpha",
+        "timestamp": datetime.now().isoformat(),
+        "args": vars(args),
+        "exit_code": 0,
+        "elapsed_sec": round(t, 1),
+    }
+    (output_dir / "result.json").write_text(
+        json.dumps(result_data, indent=2, ensure_ascii=False, default=str)
+    )
+    (output_dir / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False, default=str)
+    )
+    (output_dir / "report.md").write_text(
+        f"# ETF+Alpha Two-Layer\n\n"
+        f"Period: {start} → {end}\n\n"
+        f"| Metric | Value |\n|--------|------|\n"
+        f"| AnnRet | {m['annual_return']:.2%} |\n"
+        f"| Sharpe | {m['sharpe_ratio']:.2f} |\n"
+        f"| MaxDD  | {m['max_drawdown']:.2%} |\n"
+        f"| Calmar | {m['calmar_ratio']:.2f} |\n"
+        f"| IR     | {m['ir']:.2f} |\n"
+    )
+    print(f"\nOutput: {output_dir}")
+    if args.json:
+        print(json.dumps(result_data, indent=2, ensure_ascii=False, default=str))
+    return 0
+
+
 # ── Registration ──────────────────────────────────────────────────────────────
 
 def register(subparsers: argparse._SubParsersAction) -> None:
@@ -533,3 +646,19 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     l.add_argument("--json", action="store_true",
                    help="JSON 格式输出")
     l.set_defaults(handler=_cmd_list)
+
+    # etf-alpha
+    ea = sub.add_parser("etf-alpha", help="ETF+Alpha 两层策略回测 (ETF轮动→行业→选股+止损)")
+    ea.add_argument("--start", default="2020-06-01",
+                    help="回测起始日期 (default: 2020-06-01)")
+    ea.add_argument("--end", default="2026-06-30",
+                    help="回测结束日期 (default: 2026-06-30)")
+    ea.add_argument("--top-n-etf", type=int, default=3,
+                    help="ETF Top-N (default: 3)")
+    ea.add_argument("--top-n-stock", type=int, default=5,
+                    help="个股 Top-K/行业 (default: 5)")
+    ea.add_argument("--stop-loss", type=float, default=0.10,
+                    help="个股止损比例 (default: 0.10)")
+    ea.add_argument("--json", action="store_true",
+                    help="同时输出 JSON 到 stdout")
+    ea.set_defaults(handler=_cmd_etf_alpha)

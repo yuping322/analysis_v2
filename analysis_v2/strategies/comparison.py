@@ -47,7 +47,7 @@ from analysis_v2.core.types import BacktestResult
 # NOTE: BT_PERIODS is not defined at module level in this file;
 # it is imported at runtime via _get_BT_PERIODS(). Do NOT import it
 # directly from this module.
-BT_PERIODS = None  # sentinel — see _get_BT_PERIODS()
+# lazy imports — see _get_* helpers below
 
 
 

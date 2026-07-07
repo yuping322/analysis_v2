@@ -432,14 +432,26 @@ def main():
             s3 = score.loc[common_dates, common_syms]
             s4 = score2.loc[common_dates, common_syms]
             corr = s3.stack().corr(s4.stack())
-            logger.info("DEBUG V3vsV4: score corr=%.4f, score3_shape=%s, score4_shape=%s, v3_factors=%s, v4_factors=%s",
-                        corr, s3.shape, s4.shape, list(v3_c7_f.keys()), list(v4_c7_f.keys()))
+            max_abs_diff = (s3 - s4).abs().max().max()
+            equals = s3.equals(s4)
+            logger.info("DEBUG V3vsV4: score corr=%.4f, equals=%s, max_abs_diff=%.6f, shapes=%s/%s",
+                        corr, equals, max_abs_diff, s3.shape, s4.shape)
+            # also check top-30 overlap for the last date
+            last_dt = common_dates[-1]
+            top3 = set(s3.loc[last_dt].nlargest(30).index)
+            top4 = set(s4.loc[last_dt].nlargest(30).index)
+            overlap = len(top3 & top4)
+            logger.info("DEBUG V3vsV4: last date top-30 overlap=%d/30", overlap)
+            logger.info("DEBUG V3vsV4: v3_factors=%s, v4_factors=%s",
+                        list(v3_c7_f.keys()), list(v4_c7_f.keys()))
             # count dates where regimes disagree
             reg_agree = (rs.reindex(common_dates) == rs2.reindex(common_dates)).mean()
-            logger.info("DEBUG V3vsV4: regime agreement=%.2f%% (v1 regimes=%s, v2 regimes=%s)",
+            logger.info("DEBUG V3vsV4: regime agreement=%.2f%% (v1=%s, v2=%s)",
                         reg_agree * 100,
                         sorted(rs.value_counts().to_dict().items()),
                         sorted(rs2.apply(lambda x: "HIGH_VOL" if x.startswith("HIGH_VOL") else x).value_counts().to_dict().items()))
+            if equals:
+                logger.warning("BUG DETECTED: score and score2 are identical despite different regimes/factors/weights!")
 
     generate_report(results, index_close)
     logger.info("Done in %.1fs", time.time() - t0)

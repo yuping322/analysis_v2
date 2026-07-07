@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from analysis_v2.data import AutoDataSource
+from analysis_v2.data.router import AutoDataSource
 
 
 class MoneyFlowLoader:

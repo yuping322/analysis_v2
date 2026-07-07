@@ -181,6 +181,11 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     # Block 10 - 网络中心度因子（SCC / TCC / CC）
     "candlestick_shadow": ".candlestick_shadow",
     "network": ".stock_network_centrality",
+    # Block 12 - ETF 轮动因子（VPT + Beta Score）
+    "vpt_windowed": ".vpt_windowed",
+    "etf_beta_score": ".etf_beta_score",
+    # ETF+Alpha 两层策略因子
+    "etf_alpha_layer": ".etf_alpha_layer",
     # Block 11 - 原始估值因子（PB/PE/市值/股息率，从 stock_valuation 面板读取）
     "valuation": ".valuation",
    }

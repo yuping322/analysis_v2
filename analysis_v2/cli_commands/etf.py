@@ -69,6 +69,203 @@ BROAD_ETFS = {"510300.SH", "510050.SH", "510500.SH", "512100.SH",
               "159915.SZ", "588000.SH"}
 
 
+
+def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
+    """Run ETF rotation backtest (Beta+Alpha two-layer strategy).
+
+    Delegates to analysis_v2.backtesting.etf_backtest which implements
+    the v19 final strategy configuration.
+
+    Strategy config (from v19 conclusion):
+      Beta:  vol(50%) + trend-R²(50%), 20d, top-3, monthly rebalance
+      Alpha: VPT(20d), ETF→industry→stock bridge, HS300 PIT
+      Cost:  comm=0.0005, slip=0.001, stamp_duty=0.0005
+    """
+    import time as _time
+    from analysis_v2.backtesting.etf_backtest import (
+        COMM, SLIP, STAMP_DUTY,
+        run_beta_only, run_beta_alpha, run_alpha_only, _compute_metrics,
+    )
+    from analysis_v2.core.config import TEMP_DIR
+    from analysis_v2.core.run_context import get_run_context
+
+    start = args.start or "2020-01-01"
+    end = args.end or "2026-06-30"
+    mode = args.mode
+    t_start = _time.time()
+
+    ctx = get_run_context()
+    run_id = f"etf_backtest_{mode}_{_time.strftime('%Y%m%d_%H%M%S')}"
+    out_dir = ctx.output_dir(TEMP_DIR / "research") / run_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    out(f"\nETF Rotation Backtest ({mode})", style="bold")
+    out(f"  Period: {start} -> {end}")
+    out(f"  Cost: comm={COMM} slip={SLIP} stamp={STAMP_DUTY}")
+    out(f"  Output: {out_dir}/")
+    out(f"  Loading data...")
+
+    # ── Load data ──
+    conn = duckdb.connect()
+
+    # ETF close + volume
+    ec_str = ", ".join(repr(c) for c in ETF_CODES)
+    etf_close = conn.execute(f"""
+        SELECT UPPER(etf_code) s, date::DATE d, close
+        FROM read_parquet('data_cache/market_data/daily/etf_hist/**/*.parquet', union_by_name=True)
+        WHERE UPPER(etf_code) IN ({ec_str}) AND date >= '{start}' AND date <= '{end}'
+    """).fetchdf()
+    etf_close = etf_close.drop_duplicates(["d", "s"]).pivot(
+        index="d", columns="s", values="close"
+    ).sort_index().astype(float)
+    out(f"  ETF close: {etf_close.shape} [{_time.time()-t_start:.0f}s]")
+
+    etf_volume = conn.execute(f"""
+        SELECT UPPER(etf_code) s, date::DATE d, volume
+        FROM read_parquet('data_cache/market_data/daily/etf_hist/**/*.parquet', union_by_name=True)
+        WHERE UPPER(etf_code) IN ({ec_str}) AND date >= '{start}' AND date <= '{end}'
+    """).fetchdf()
+    etf_volume = etf_volume.drop_duplicates(["d", "s"]).pivot(
+        index="d", columns="s", values="volume"
+    ).sort_index().astype(float)
+
+    # Industry → stock mapping
+    idf = conn.execute("""
+        SELECT DISTINCT UPPER(symbol) s, industry_l1
+        FROM read_parquet('data_cache/market_data/meta/industry/**/*.parquet', union_by_name=True)
+    """).fetchdf()
+    ind_map: dict[str, list[str]] = {}
+    for _, r in idf.iterrows():
+        ind_map.setdefault(str(r["industry_l1"]), []).append(str(r["s"]))
+    out(f"  Industries: {len(ind_map)} [{_time.time()-t_start:.0f}s]")
+
+    # HS300 PIT
+    hsn = conn.execute("""
+        SELECT date, UPPER(symbol) s
+        FROM read_parquet('data_cache/market_data/snapshot/index_components/**/*.parquet', union_by_name=True)
+        WHERE index_code = '000300.SH' AND date >= '2019-01-01'
+    """).fetchdf()
+    hb_pit: dict[str, set[str]] = {}
+    for _, r in hsn.iterrows():
+        hb_pit.setdefault(str(r["date"])[:10], set()).add(str(r["s"]))
+    out(f"  PIT: {len(hb_pit)} dates [{_time.time()-t_start:.0f}s]")
+
+    # Stock close + volume (HS300 universe)
+    latest_snap = max(hb_pit.keys())
+    hs300_all = sorted(hb_pit[latest_snap])
+    scl_list = []
+    stock_syms = list(hs300_all)
+    for i in range(0, len(stock_syms), 50):
+        cs = ",".join(repr(s) for s in stock_syms[i:i + 50])
+        scl_list.append(conn.execute(f"""
+            SELECT UPPER(symbol) s, date::DATE d, close
+            FROM read_parquet('data_cache/market_data/daily/stock_daily/**/*.parquet', union_by_name=True)
+            WHERE UPPER(symbol) IN ({cs}) AND date >= '{start}' AND date <= '{end}' AND adjust='none'
+        """).fetchdf())
+    dfc = pd.concat(scl_list, ignore_index=True)
+    stock_close = dfc.drop_duplicates(["d", "s"]).pivot(
+        index="d", columns="s", values="close"
+    ).sort_index().astype(float)
+    gs = [s for s in stock_close.columns if stock_close[s].notna().sum() >= 250]
+    stock_close = stock_close[gs]
+    out(f"  Stock close: {stock_close.shape} [{_time.time()-t_start:.0f}s]")
+
+    svl_list = []
+    for i in range(0, len(stock_close.columns), 50):
+        cs = ",".join(repr(c) for c in list(stock_close.columns)[i:i + 50])
+        svl_list.append(conn.execute(f"""
+            SELECT UPPER(symbol) s, date::DATE d, volume
+            FROM read_parquet('data_cache/market_data/daily/stock_daily/**/*.parquet', union_by_name=True)
+            WHERE UPPER(symbol) IN ({cs}) AND date >= '{start}' AND date <= '{end}' AND adjust='none'
+        """).fetchdf())
+    dfv = pd.concat(svl_list, ignore_index=True)
+    stock_volume = dfv.drop_duplicates(["d", "s"]).pivot(
+        index="d", columns="s", values="volume"
+    ).sort_index().astype(float)[
+        [c for c in stock_close.columns if c in stock_volume.columns]
+    ]
+    out(f"  Stock volume: {stock_volume.shape} [{_time.time()-t_start:.0f}s]")
+    conn.close()
+
+    # ── Run backtest ──
+    t_bk = _time.time()
+    out(f"  Running {mode} backtest...")
+
+    if mode == "beta":
+        nav = run_beta_only(etf_close, etf_volume)
+    elif mode == "alpha_only":
+        nav = run_alpha_only(stock_close, stock_volume, hb_pit)
+    else:  # beta_alpha
+        nav = run_beta_alpha(
+            etf_close, etf_volume, stock_close, stock_volume,
+            hb_pit, ind_map,
+        )
+
+    elapsed = _time.time() - t_bk
+    benchmark = etf_close.get("510300.SH", etf_close.iloc[:, 0]) / etf_close.get("510300.SH", etf_close.iloc[:, 0]).iloc[0]
+    metrics = _compute_metrics(nav, benchmark)
+    metrics["elapsed_seconds"] = round(elapsed, 1)
+
+    # ── Save results ──
+    nav.to_parquet(out_dir / "nav.parquet")
+    (out_dir / "result.json").write_text(
+        json.dumps(metrics, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+
+    # Report
+    report = f"""# ETF Rotation Backtest Report
+
+**Mode:** {mode}
+**Period:** {start} → {end}
+**Run ID:** {run_id}
+
+## Metrics
+
+| Metric | Value |
+|:---|---:|
+| Annual Return | {metrics["annual_return"]*100:.2f}% |
+| Sharpe Ratio | {metrics["sharpe_ratio"]:.2f} |
+| Max Drawdown | {metrics["max_drawdown"]*100:.2f}% |
+| Total Return | {metrics["total_return"]*100:.2f}% |
+| Win Rate | {metrics["win_rate"]*100:.1f}% |
+| Calmar Ratio | {metrics["calmar_ratio"]:.2f} |
+| Information Ratio | {metrics["information_ratio"]:.2f} |
+| vs HS300 | benchmark |
+
+**Elapsed:** {elapsed:.1f}s
+
+## Configuration
+
+| Parameter | Value |
+|:---|---:|
+| Beta Window | 20d |
+| Alpha Window | 20d |
+| Beta Top-N | 3 |
+| Alpha Top-N | 5 |
+| Commission | {COMM} |
+| Slippage | {SLIP} |
+| Stamp Duty | {STAMP_DUTY} |
+| Rebalance | Monthly (ME) |
+| Cash ETF | {CASH_ETF} |
+"""
+    (out_dir / "report.md").write_text(report, encoding="utf-8")
+
+    out(f"  Done in {elapsed:.1f}s", style="green")
+    out(f"  Annual Return: {metrics['annual_return']*100:.2f}%", style="bold")
+    out(f"  Sharpe: {metrics['sharpe_ratio']:.2f}  MaxDD: {metrics['max_drawdown']*100:.2f}%")
+    out(f"  Total Return: {metrics['total_return']*100:.2f}%")
+    out(f"  Output: {out_dir}/")
+
+    if args.json:
+        print(json.dumps(metrics, indent=2))
+
+    return {
+        "exit_code": 0,
+        "mode": mode,
+        "metrics": metrics,
+        "output_dir": str(out_dir),
+    }
+
 def register(subparsers) -> None:
     """Register 'etf' subcommand."""
     p = subparsers.add_parser("etf", help="ETF 轮动策略（Beta+Alpha）")
@@ -81,6 +278,14 @@ def register(subparsers) -> None:
 
     sp.add_parser("score", help="查看 ETF 轮动得分")
 
+    bp = sp.add_parser("backtest", help="跑 ETF 轮动策略回测（Beta+Alpha 全量）")
+    bp.add_argument("--start", type=str, default=None, help="开始日期 (YYYY-MM-DD)")
+    bp.add_argument("--end", type=str, default=None, help="结束日期 (YYYY-MM-DD)")
+    bp.add_argument("--mode", type=str, default="beta_alpha",
+                    choices=["beta", "beta_alpha", "alpha_only"],
+                    help="回测模式: beta=纯ETF轮动, beta_alpha=全量, alpha_only=纯个股")
+    bp.add_argument("--json", action="store_true", help="JSON 输出")
+
     p.set_defaults(handler=_dispatch)
 
 
@@ -89,6 +294,8 @@ def _dispatch(args) -> dict[str, Any]:
         return _cmd_run(args)
     elif args.etf_cmd == "score":
         return _cmd_score(args)
+    elif args.etf_cmd == "backtest":
+        return _cmd_backtest(args)
     return {"exit_code": 1, "error": f"Unknown etf subcommand: {args.etf_cmd}"}
 
 
@@ -307,7 +514,7 @@ def _cmd_run(args) -> dict[str, Any]:
 
     out_file = out_dir / "result.json"
     with open(out_file, "w") as f:
-        json.dump(output, f, indent=2, ensure_ascii=False)
+        json.dump(output, f, indent=2, ensure_ascii=False, default=lambda x: float(x) if hasattr(x, 'item') else str(x))
 
     # Print summary
     out(f"\nETF 轮动信号 ({end_date}):", style="bold")

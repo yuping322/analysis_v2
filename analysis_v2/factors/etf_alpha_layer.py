@@ -3,6 +3,8 @@ ETF+Alpha 两层策略因子
 
 Beta 层: ETF R²-momentum (log-linear R² × 年化增长率)
 Alpha 层: 个股 R²-momentum (vol-penalized 合成分数)
+
+直接注册为 IndicatorFactor 函数，skip position arg 留给调用者。
 """
 
 from __future__ import annotations
@@ -31,23 +33,24 @@ def _r2_momentum(arr: np.ndarray) -> float:
         return np.nan
 
 
-@FactorRegistry.register("etf_r2_momentum_20d", aliases=["ETF_R2_MOM_20D"])
-def etf_r2_momentum_panel(close: pd.DataFrame) -> pd.DataFrame:
-    """ETF 层：R² 动量（log-linear R² × 年化增长率）"""
-    return close.rolling(20).apply(_r2_momentum, raw=True)
+def _etf_r2_momentum(close: pd.Series, window: int = 20, **kwargs) -> pd.Series:
+    return close.rolling(window).apply(_r2_momentum, raw=True)
 
 
-@FactorRegistry.register("etf_alpha_score", aliases=["ETF_ALPHA_SCORE"])
-def etf_alpha_score_panel(
-    close: pd.DataFrame,
-    mom_window: int = 20,
-    vol_window: int = 20,
-    mom_weight: float = 0.7,
-) -> pd.DataFrame:
-    """Alpha 层综合分数：截面 rank(动量)×0.7 + rank(-波动率)×0.3"""
-    mom = close.rolling(mom_window).apply(_r2_momentum, raw=True)
-    mom_rank = mom.rank(axis=1, pct=True).fillna(0)
-    log_ret = np.log(close / close.shift(1))
-    vol = log_ret.rolling(vol_window).std() * np.sqrt(252)
-    vol_rank = vol.rank(axis=1, pct=True).fillna(0)
-    return mom_weight * mom_rank + (1 - mom_weight) * (1 - vol_rank)
+def _etf_alpha_score(close: pd.Series, window: int = 20, mom_weight: float = 0.7, **kwargs) -> pd.Series:
+    mom = close.rolling(window).apply(_r2_momentum, raw=True)
+    vol = np.log(close / close.shift(1)).rolling(20).std() * np.sqrt(252)
+    return mom_weight * mom + (1 - mom_weight) * (1 - vol)
+
+
+FactorRegistry.register("etf_r2_momentum", _etf_r2_momentum,
+                        inputs=["close"], params={"window": 20},
+                        category="momentum",
+                        description="ETF R²动量：log-linear 增长×R²",
+                        aliases=["ETF_R2_MOM"])
+
+FactorRegistry.register("etf_alpha_score", _etf_alpha_score,
+                        inputs=["close"], params={"window": 20, "mom_weight": 0.7},
+                        category="momentum",
+                        description="个股Alpha分数：rank(R²动量)×0.7 + rank(-波动率)×0.3",
+                        aliases=["ETF_ALPHA_SCORE"])

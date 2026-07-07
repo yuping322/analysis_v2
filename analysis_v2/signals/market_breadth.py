@@ -717,68 +717,67 @@ class IndustryNewHighLowSignal(SignalBase):
                 )
 
         if symbol and symbol.endswith((".SH", ".SZ", ".BJ")):
-            try:
-                components = self.data_source.get_index_components(
-                    symbol, date=end_date
-                )
-                if components:
-                    comp_high = 0
-                    comp_low = 0
-                    comp_total = 0
-                    for comp in components:
-                        try:
-                            df = self.data_source.get_stock_daily(
-                                comp, end_date=end_date, count=self.window + 5
-                            )
-                        except Exception:
-                            continue
-                        if df is None or df.empty or len(df) < self.window:
-                            continue
-                        close = df["close"]
-                        comp_total += 1
-                        max_except_last = close.iloc[:-1].max()
-                        min_except_last = close.iloc[:-1].min()
-                        if close.iloc[-1] >= max_except_last:
-                            comp_high += 1
-                        if close.iloc[-1] <= min_except_last:
-                            comp_low += 1
-
-                    if comp_total > 0:
-                        comp_net_ratio = float(
-                            (comp_high - comp_low) / comp_total
+            components = self.data_source.get_index_components(
+                symbol, date=end_date
+            )
+            if components:
+                comp_high = 0
+                comp_low = 0
+                comp_total = 0
+                for comp in components:
+                    try:
+                        df = self.data_source.get_stock_daily(
+                            comp, end_date=end_date, count=self.window + 5
                         )
-                        comp_strength = min(abs(comp_net_ratio) * 5.0, 1.0)
-                        date_str = str(end_date) if end_date else ""
+                    except Exception:
+                        continue
+                    if df is None or df.empty or len(df) < self.window:
+                        continue
+                    close = df["close"]
+                    comp_total += 1
+                    max_except_last = close.iloc[:-1].max()
+                    min_except_last = close.iloc[:-1].min()
+                    if close.iloc[-1] >= max_except_last:
+                        comp_high += 1
+                    if close.iloc[-1] <= min_except_last:
+                        comp_low += 1
 
-                        if comp_net_ratio > 0.1:
-                            signals.append(
-                                {
-                                    "date": date_str,
-                                    "type": "industry_new_high",
-                                    "direction": "buy",
-                                    "strength": comp_strength,
-                                    "metadata": {
-                                        "high_count": comp_high,
-                                        "low_count": comp_low,
-                                        "total": comp_total,
-                                        "net_ratio": comp_net_ratio,
-                                    },
-                                }
-                            )
-                        elif comp_net_ratio < -0.1:
-                            signals.append(
-                                {
-                                    "date": date_str,
-                                    "type": "industry_new_low",
-                                    "direction": "sell",
-                                    "strength": comp_strength,
-                                    "metadata": {
-                                        "high_count": comp_high,
-                                        "low_count": comp_low,
-                                        "total": comp_total,
-                                        "net_ratio": comp_net_ratio,
-                                    },
-                                }
-                            )
-            except Exception:
-                pass
+                if comp_total > 0:
+                    comp_net_ratio = float(
+                        (comp_high - comp_low) / comp_total
+                    )
+                    comp_strength = min(abs(comp_net_ratio) * 5.0, 1.0)
+                    date_str = str(end_date) if end_date else ""
+
+                    if comp_net_ratio > 0.1:
+                        signals.append(
+                            {
+                                "date": date_str,
+                                "type": "industry_new_high",
+                                "direction": "buy",
+                                "strength": comp_strength,
+                                "metadata": {
+                                    "high_count": comp_high,
+                                    "low_count": comp_low,
+                                    "total": comp_total,
+                                    "net_ratio": comp_net_ratio,
+                                },
+                            }
+                        )
+                    elif comp_net_ratio < -0.1:
+                        signals.append(
+                            {
+                                "date": date_str,
+                                "type": "industry_new_low",
+                                "direction": "sell",
+                                "strength": comp_strength,
+                                "metadata": {
+                                    "high_count": comp_high,
+                                    "low_count": comp_low,
+                                    "total": comp_total,
+                                    "net_ratio": comp_net_ratio,
+                                },
+                            }
+                        )
+
+        return pd.DataFrame(signals)

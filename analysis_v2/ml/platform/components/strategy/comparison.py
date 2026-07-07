@@ -6,20 +6,18 @@ New code should import from ``analysis_v2.strategies.comparison`` directly.
 
 from __future__ import annotations
 
-from analysis_v2.strategies.comparison import (  # noqa: F401
-    BT_PERIODS,
-    StrategyComparisonComponent,
-    compare_all,
-    compute_ic,
-    compute_returns_panel,
-    print_summary,
-    resolve_strategy_weights,
-    results_to_dataframe,
-)
+
+def __getattr__(name):
+    import importlib
+    _mod = importlib.import_module("analysis_v2.strategies.comparison")
+    if hasattr(_mod, name):
+        return getattr(_mod, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 __all__ = [
-    "StrategyComparisonComponent",
     "BT_PERIODS",
+    "StrategyComparisonComponent",
     "compare_all",
     "compute_ic",
     "compute_returns_panel",

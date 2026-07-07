@@ -106,9 +106,20 @@ class TestQuarterlyFactorRefresh:
 
     def test_windowed_score_status(self):
         """WindowedScore 的状态判定。"""
+        from analysis_v2.evaluation.quarterly_reeval import WindowScore
+
+        ws_good = [
+            WindowScore(window_id=1, train_start="2025-01-01", train_end="2025-06-30",
+                        mean_ic=0.02, ic_std=0.02, ic_ir=1.0, ic_pos_rate=0.65,
+                        ls_sharpe=1.5, n_days=100),
+            WindowScore(window_id=2, train_start="2025-07-01", train_end="2025-12-31",
+                        mean_ic=0.01, ic_std=0.02, ic_ir=0.5, ic_pos_rate=0.60,
+                        ls_sharpe=1.2, n_days=100),
+        ]
         # stable
         s = WindowedScore(
             factor_name="good",
+            window_scores=list(ws_good),
             avg_ic=0.02, avg_ic_ir=1.5, avg_ls_sharpe=1.0,
             ic_consistency=0.7, composite_score=0.75,
             n_windows=2,
@@ -121,6 +132,7 @@ class TestQuarterlyFactorRefresh:
         # decayed
         d = WindowedScore(
             factor_name="bad",
+            window_scores=list(ws_good),
             avg_ic=0.01, avg_ic_ir=0.5, avg_ls_sharpe=0.5,
             ic_consistency=0.5, composite_score=0.3,
             n_windows=2,
@@ -136,8 +148,12 @@ class TestQuarterlyFactorRefresh:
             n_windows=2,
         )
         r.window_scores = [
-            type("ws", (), {"ls_sharpe": 2.0})(),
-            type("ws", (), {"ls_sharpe": -2.0})(),
+            WindowScore(window_id=1, train_start="2025-01-01", train_end="2025-06-30",
+                        mean_ic=0.05, ic_std=0.02, ic_ir=2.5, ic_pos_rate=0.8,
+                        ls_sharpe=2.0, n_days=100),
+            WindowScore(window_id=2, train_start="2025-07-01", train_end="2025-12-31",
+                        mean_ic=-0.01, ic_std=0.03, ic_ir=-0.3, ic_pos_rate=0.45,
+                        ls_sharpe=-2.0, n_days=100),
         ]
         assert r.reversed
 
