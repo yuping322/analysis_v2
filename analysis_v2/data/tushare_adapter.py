@@ -546,12 +546,15 @@ class TushareDataSource(AbstractDataSource):
 
             if "end_date" in df.columns:
                 df = df.rename(columns={"end_date": "date"})
+            if "ann_date" in df.columns:
+                df = df.rename(columns={"ann_date": "pub_date"})
             if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
-            # 只保留映射后的标准列，避免 extra column 警告
+            # 只保留映射后的标准列 + pub_date
             canonical_cols = set(v for v in rename_dict.values())
+            canonical_cols.add("pub_date")
             keep_cols = [c for c in df.columns if c in canonical_cols]
             df = df[keep_cols]
             return df.sort_index()
@@ -576,12 +579,17 @@ class TushareDataSource(AbstractDataSource):
 
             if "end_date" in df.columns:
                 df = df.rename(columns={"end_date": "date"})
+            if "ann_date" in df.columns:
+                df = df.rename(columns={"ann_date": "pub_date"})
+            elif "f_ann_date" in df.columns:
+                df = df.rename(columns={"f_ann_date": "pub_date"})
             if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
-            # 只保留映射后的标准列，避免 extra column 警告
+            # 只保留映射后的标准列 + pub_date
             canonical_cols = set(v for v in rename_dict.values())
+            canonical_cols.add("pub_date")
             keep_cols = [c for c in df.columns if c in canonical_cols]
             df = df[keep_cols]
             df = df.sort_index()

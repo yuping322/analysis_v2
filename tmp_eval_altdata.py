@@ -154,7 +154,7 @@ def main():
     
     # 2. 融资融券面板
     print("\n[2/3] 加载融资融券因子面板 ...")
-    mt_panels = _collect_mt_panels(WARMUP, END)
+    mt_panels = _collect_mt_panels("2025-05-08", END)
     print(f"  mt_balance_chg_1d: {mt_panels['mt_balance_chg_1d'].shape}")
     
     # 3. 日收益率面板（对齐用 FactorCache）

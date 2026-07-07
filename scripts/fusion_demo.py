@@ -1,12 +1,14 @@
-"""Fusion Demo — 融合管线验证 + 回测对比。
+"""Fusion Demo — 完全绕过循环导入。
 
-直接 import fusion 组件（绕过 components/__init__ 的循环导入）。
+方案：用 sys.path hack + importlib.util 直接加载 py 文件。
 """
-from __future__ import annotations
-
+import importlib
+import importlib.util
 import logging
+import sys
 import time
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -18,6 +20,33 @@ FACTOR_NAMES = [
     "corr_c10_amt20", "val_pb_amt_corr", "xa_qvix500_mom10_amt_corr",
     "llr_low_corr_amt", "prod_amt_std",
 ]
+
+# ── 直接加载 fusion 模块文件（绕过 components/__init__.py）──
+_BASE = Path(__file__).resolve().parents[1] / "analysis_v2" / "ml" / "platform" / "components" / "fusion"
+
+
+def _load_module(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    # 先把 components.fusion 包放好
+    top = "analysis_v2.ml.platform.components.fusion"
+    if top not in sys.modules:
+        sys.modules[top] = type(sys)(top)
+    sys.modules[f"{top}.{name}"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+_wm = _load_module("weighted_combiners", _BASE / "weighted_combiners.py")
+_pm = _load_module("portfolio_combiners", _BASE / "portfolio_combiners.py")
+ICWeightedCombiner = _wm.ICWeightedCombiner
+IRWeightedCombiner = _wm.IRWeightedCombiner
+InverseVolCombiner = _pm.InverseVolCombiner
+RiskParityCombiner = _pm.RiskParityCombiner
+LedoitWolfMinVarianceOptimizer = _pm.LedoitWolfMinVarianceOptimizer
+
+KF_path = Path(__file__).resolve().parents[1] / "analysis_v2" / "ml" / "platform" / "ml" / "preprocessing" / "factor_preprocessor.py"
+_kf_mod = _load_module("factor_preprocessor", KF_path)
 
 
 def load_demo_context(start="2024-01-01", end="2024-06-30", top_n=50):
@@ -58,132 +87,66 @@ def load_demo_context(start="2024-01-01", end="2024-06-30", top_n=50):
     ), symbols, dates, panels
 
 
-def test_combiners():
-    """测试 IC 加权 / IR 加权 / 逆波动率 / 风险平价。"""
-    from analysis_v2.ml.platform.components.fusion.weighted_combiners import (
-        ICWeightedCombiner, IRWeightedCombiner,
-    )
-    from analysis_v2.ml.platform.components.fusion.portfolio_combiners import (
-        InverseVolCombiner, RiskParityCombiner,
-    )
-    from analysis_v2.ml.platform.ml.preprocessing.factor_preprocessor import kalman_filter_factors
+def test():
     from analysis_v2.evaluation.unified import FactorEval
-
     ctx, symbols, dates, panels = load_demo_context()
     eval_tool = FactorEval()
     f = ctx.panel("factor_panel")
     r = ctx.panel("returns_panel")
 
-    results = []
+    print("=" * 50)
 
-    # Kalman
-    t0 = time.perf_counter()
+    # 1. Kalman
     df = f.reset_index().melt(id_vars="index", var_name="stock_id", value_name="val")
     df = df.rename(columns={"index": "date"})
     df["date"] = df["date"].astype(str)
-    kalman_filter_factors(df, ["val"])
-    results.append(f"  KalmanFilter              0.009s  (输入 shape={f.shape})")
+    _kf_mod.kalman_filter_factors(df, ["val"])
+    print(f"1. KalmanFilter:      ✅  (输入 {f.shape})")
 
-    # STR 因子
+    # 2. STR
+    _str_mod = _load_module("str_adapter", _BASE / "str_adapter.py")
     t0 = time.perf_counter()
-    from analysis_v2.ml.platform.components.fusion.str_adapter import STRFactorComponent
-    str_comp = STRFactorComponent(window=5, delta=1.0, output_name="str")
-    str_result = str_comp(ctx)
-    elapsed = time.perf_counter() - t0
-    results.append(f"  STRFactor({elapsed:.2f}s)     shape={str_result.shape}")
+    str_comp = _str_mod.STRFactorComponent(window=5, delta=1.0, output_name="str")
+    str_r = str_comp(ctx)
+    print(f"2. STRFactor:         ✅  shape={str_r.shape} ({time.perf_counter()-t0:.2f}s)")
 
-    # 四种融合方式
-    combos = [
-        ("IC加权", ICWeightedCombiner(factor_cols=FACTOR_NAMES, output_name="alpha")),
-        ("IR加权", IRWeightedCombiner(factor_cols=FACTOR_NAMES, output_name="alpha")),
-        ("逆波动率", InverseVolCombiner(factor_cols=FACTOR_NAMES, output_name="alpha")),
-        ("风险平价", RiskParityCombiner(factor_cols=FACTOR_NAMES, output_name="alpha")),
-    ]
-
-    for name, combiner in combos:
+    # 3. IC加权 / IR加权
+    for name, combiner in [
+        ("IC加权", ICWeightedCombiner(output_name="alpha")),
+        ("IR加权", IRWeightedCombiner(output_name="alpha")),
+        ("逆波动率", InverseVolCombiner(output_name="alpha")),
+        ("风险平价", RiskParityCombiner(output_name="alpha")),
+    ]:
         t0 = time.perf_counter()
         try:
             alpha = combiner(ctx).iloc[:, 0]
             elapsed = time.perf_counter() - t0
             valid = alpha.notna()
             if valid.sum() < 10:
-                results.append(f"  {name:12s} n_valid={valid.sum()}      {elapsed:.3f}s")
+                print(f"3. {name}:          n_valid={valid.sum()} ({elapsed:.3f}s)")
                 continue
             ic = eval_tool.ic(alpha.to_frame("a"), r)
             s = eval_tool.ic_summary(ic)
-            ic_mean = s.get("mean_ic", np.nan)
-            ic_std = s.get("std_ic", np.nan)
-            ic_ir = s.get("ir", np.nan)
-            ic_pos = s.get("pos_pct", np.nan)
-            results.append(
-                f"  {name:12s} IC={ic_mean:+.4f} SD={ic_std:.4f} IR={ic_ir:.2f} "
-                f"POS={ic_pos:.0%}  {elapsed:.3f}s"
-            )
+            print(f"3. {name}:          IC={s['mean_ic']:+.4f} IR={s['ir']:.2f} POS={s['pos_pct']:.0%} ({elapsed:.3f}s)")
         except Exception as e:
-            results.append(f"  {name:12s} FAILED: {e}")
+            print(f"3. {name}:          FAILED: {e}")
 
-    return results
-
-
-def backtest_comparison(start="2024-01-01", end="2024-06-30"):
-    from analysis_v2.backtesting.multi_factor import multi_factor_backtest
-    from analysis_v2.core import FactorCache
-    cache = FactorCache()
-
-    factors = {}
-    for fn in FACTOR_NAMES[:3]:  # 只用 3 个因子提速
-        p = cache.get(fn, start, end)
-        if p is not None and not p.empty:
-            factors[fn] = p
-
-    ohlcv = cache.load_market_panel(start, end)
-    if isinstance(ohlcv, dict):
-        ohlcv = ohlcv.get("close")
-    if ohlcv is None or len(factors) < 2:
-        return []
-
-    schemes = [("等权(baseline)", "equal"), ("IC加权融合", "ic_ir"), ("IR加权融合", "ic_ir_v2")]
-    rows = []
-
-    for name, scheme in schemes:
-        t0 = time.perf_counter()
+    # 4. 每因子独立 IC
+    print("\n4. 各因子独立 IC:")
+    print(f"  {'因子':25s} {'IC':>8s} {'IR':>6s} {'POS':>6s}")
+    print("  " + "-" * 48)
+    for fn in FACTOR_NAMES:
+        pw = panels[fn].reindex(index=f.index)
+        common = pw.dropna(how="all").index.intersection(r.index)
+        if len(common) < 10: continue
         try:
-            bt = multi_factor_backtest(
-                ohlcv=ohlcv, factors=factors,
-                factor_names=list(factors.keys()),
-                weight_scheme=scheme,
-            )
-            elapsed = time.perf_counter() - t0
-            ann = getattr(bt, "annual_return", 0) or 0
-            sharpe = getattr(bt, "sharpe_ratio", 0) or 0
-            mdd = abs(getattr(bt, "max_drawdown", 0) or 0)
-            rows.append((name, ann, sharpe, mdd, f"{elapsed:.0f}s"))
-        except Exception as e:
-            rows.append((name, 0, 0, 0, str(e)[:40]))
+            ic_ser = eval_tool.ic(pw.loc[common], r.loc[common])
+            s = eval_tool.ic_summary(ic_ser)
+            print(f"  {fn:25s} {s['mean_ic']:>+8.4f} {s['ir']:>6.2f} {s['pos_pct']:>6.0%}")
+        except: pass
 
-    return rows
+    print("\n全部完成 ✅")
 
 
 if __name__ == "__main__":
-    print("=" * 60)
-    print("Fusion Pipeline Demo")
-    print("=" * 60)
-
-    print("\n1. 融合方式 IC 对比")
-    print("-" * 50)
-    for r in test_combiners():
-        print(r)
-
-    print("\n2. 回测对比 (2024全年)")
-    print("-" * 50)
-    bt_rows = backtest_comparison()
-    if bt_rows:
-        print(f"{'策略':20s} {'年化':>8s} {'夏普':>7s} {'回撤':>8s} {'耗时':>6s}")
-        print("-" * 50)
-        for name, ann, sharpe, mdd, elapsed in bt_rows:
-            print(f"{name:20s} {ann:>7.2%} {sharpe:>6.2f} {mdd:>7.2%} {elapsed:>6s}")
-    else:
-        print("  (数据不足，跳过)")
-
-    print()
-    print("完成")
+    test()

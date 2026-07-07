@@ -127,10 +127,4 @@ print(f"排名 | 策略 | Sharpe | 年化收益 | 最大回撤 | Calmar | 换手
 print("=" * 90)
 sorted_res = sorted(results, key=lambda x: x[2].sharpe, reverse=True)
 for rank, (display, name, r) in enumerate(sorted_res, 1):
-    turnover = getattr(r, 'turnover', None)
-if turnover is None:
-    turnover_str = "N/A"
-else:
-    turnover_str = f"{turnover:>7.2%}"
-n_reb = getattr(r, 'n_rebalances', 0)
-print(f"{rank:>3d}  | {display:20s} | {r.sharpe:>6.3f} | {r.annual_return:>+7.2%} | {r.max_drawdown:>+7.2%} | {r.calmar:>6.3f} | {turnover_str} | {n_reb:>4d}")
+    print(f"{rank:>3d}  | {display:20s} | {r.sharpe:>7.3f} | {r.annual_return:>+8.2%} | {r.max_drawdown:>+8.2%} | {r.calmar:>7.3f}")

@@ -905,7 +905,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             if df.empty:
                 return pd.DataFrame()
 
-            # 需要排除的元数据列
+            # 需要排除的元数据列（保留 NOTICE_DATE 作为 pub_date）
             exclude_meta_cols = {
                 "SECUCODE",
                 "SECURITY_CODE",
@@ -915,7 +915,6 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 "REPORT_TYPE",
                 "REPORT_DATE_NAME",
                 "SECURITY_TYPE_CODE",
-                "NOTICE_DATE",
                 "UPDATE_DATE",
                 "CURRENCY",
                 "OPINION_TYPE",
@@ -1034,6 +1033,9 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                     df = pd.concat([df, pd.DataFrame(new_cols, index=df.index)], axis=1)
 
             standard_cols = ["date"]
+            if "NOTICE_DATE" in df.columns:
+                df["pub_date"] = pd.to_datetime(df["NOTICE_DATE"], errors="coerce")
+                standard_cols.append("pub_date")
             if table == "income":
                 standard_cols += [
                     "total_revenue",

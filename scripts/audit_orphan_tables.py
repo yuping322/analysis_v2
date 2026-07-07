@@ -1,7 +1,8 @@
-"""Orphan Table Audit — market_data/ directories vs. plans.py entries
+"""审计无 Plan 的孤儿表 — 检查 Parquet 数据存在但 plans.py 未注册的表。
 
-Usage:
-    uv run python3 scripts/audit_orphan_tables.py [--json]
+Exit codes:
+  0 = no orphans
+  1 = orphans found
 """
 
 from __future__ import annotations
@@ -9,237 +10,212 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
-from typing import Any
 
-# ── project root ──────────────────────────────────────────────────
-HERE = Path(__file__).resolve().parent.parent
-MARKET = HERE / "data_cache" / "market_data"
-SRC = HERE / "analysis_v2"
+import pyarrow.parquet as pq
 
+from analysis_v2.data_download.plans import ALL_PLAN
+from analysis_v2.core.schemas import get_table_schema, list_tables
 
-def get_planned_tables() -> set[str]:
-    """Extract all table names from DAILY_PLAN and BULK_PLAN stages."""
-    sys.path.insert(0, str(SRC))
-    from analysis_v2.data_download.plans import BULK_PLAN, DAILY_PLAN
-
-    planned: set[str] = set()
-    for plan in [DAILY_PLAN, BULK_PLAN]:
-        for stage in plan.stages:
-            planned.update(stage.tables)
-    return planned
+CACHE_DIR = Path("data_cache/market_data")
+LAYERS = ["daily", "meta", "snapshot", "quarterly", "event"]
 
 
-def get_registered_schema_tables() -> set[str]:
-    """All tables registered in CacheTable schemas (daily/monthly/quarterly/...)."""
-    sys.path.insert(0, str(SRC))
-    from analysis_v2.core.schemas import list_tables
-
-    return set(list_tables())
-
-
-def get_handler_tables() -> set[str]:
-    """All tables that have a @register_handler in fetcher.py."""
-    import ast
-    import re
-
-    fetcher_py = SRC / "data_download" / "fetcher.py"
-    text = fetcher_py.read_text()
-    handlers: set[str] = set()
-    for m in re.finditer(r'@register_handler\("([^"]+)"\)', text):
-        handlers.add(m.group(1))
-    return handlers
-
-
-def get_provider_methods() -> set[str]:
-    """All `get_*` methods defined in efinance_adapter (primary adapter)."""
-    import re
-
-    ef_py = SRC / "data" / "efinance_adapter.py"
-    text = ef_py.read_text()
-    methods: set[str] = set()
-    for m in re.finditer(r"def (get_\w+)\(", text):
-        methods.add(m.group(1))
-    return methods
-
-
-def scan_directories() -> list[tuple[str, str, Path]]:
-    """Scan market_data for all table directories, return (subdir, table_name, path)."""
-    results: list[tuple[str, str, Path]] = []
-    for subdir in ["daily", "quarterly", "snapshot", "event", "meta"]:
-        d = MARKET / subdir
-        if not d.exists():
+def discover_all_data_tables() -> set[str]:
+    """All tables that have actual parquet data on disk."""
+    tables = set()
+    for layer in LAYERS:
+        path = CACHE_DIR / layer
+        if not path.is_dir():
             continue
-        for entry in sorted(d.iterdir()):
-            if not entry.is_dir():
+        for d in path.iterdir():
+            if not d.is_dir() or d.name.startswith("_"):
                 continue
-            results.append((subdir, entry.name, entry))
-    return results
+            has_parquet = any(
+                p.suffix == ".parquet" or (p.is_dir() and any(p.glob("*.parquet")))
+                for p in d.iterdir()
+            )
+            if has_parquet:
+                tables.add(d.name)
+    return tables
 
 
-def sample_parquet(path: Path) -> dict[str, Any]:
-    """Read first parquet file in a directory and return column info."""
-    files = list(path.rglob("*.parquet"))
-    if not files:
-        return {"sample_file": None, "columns": [], "row_count": 0, "has_source": None}
-    try:
-        import pandas as pd
-
-        df = pd.read_parquet(files[0])
-        return {
-            "sample_file": str(files[0].relative_to(HERE)),
-            "columns": list(df.columns),
-            "row_count": len(df),
-            "partitions": len(list(path.iterdir())),
-            "dtypes": {c: str(df[c].dtype) for c in df.columns},
-            "has_source": "_source" in df.columns,
-            "date_cols": [
-                c
-                for c in df.columns
-                if df[c].dtype in ("datetime64[ns]", "object")
-                and "date" in c.lower()
-            ],
-        }
-    except Exception as e:
-        return {"sample_file": str(files[0].relative_to(HERE)), "error": str(e)}
+def tables_in_plan() -> set[str]:
+    """All table names referenced in plans.py across all stages."""
+    names = set()
+    for stage in ALL_PLAN.stages:
+        names.update(stage.tables)
+    return names
 
 
-def classify(
-    table: str,
-    planned: set[str],
-    registered: set[str],
-    handlers: set[str],
-) -> str:
-    """Classify an orphan table."""
-    if table not in registered:
-        return "needs_investigation"  # not even in schema
-    if table in handlers:
-        if table in planned:
-            return "fully_handled"  # handler + planned, but wasn't picked up somehow
-        return "missing_from_plan"  # handler exists, just not in plans.py
-    if table not in handlers and table in registered:
-        return "no_handler"  # schema exists but no fetch path
-    return "unknown_path"
-
-
-def recommend(
-    table: str,
-    classification: str,
-    planned: set[str],
-    registered: set[str],
-) -> str:
-    if classification == "fully_handled":
-        return "no_action"
-    if classification == "missing_from_plan":
-        return "add_to_plan"
-    if classification == "no_handler":
-        # schema exists but no fetcher handler — likely computed/computed elsewhere
-        if table in ("index_components", "index_spot", "index_weight"):
-            return "verify_data_source"  # these are written by compute_index_valuation
-        if table in (
-            "stock_weekly",
-            "stock_monthly",
-            "index_weekly",
-            "index_monthly",
-        ):
-            return "verify_backfill"  # written by _default_staged_plan backfill path
-        if table in (
-            "stock_minute",
-            "index_minute",
-        ):
-            return "verify_standalone"  # standalone download, no handler, schema exists
-        if table in ("adj_factor",):
-            return "verify_backfill"  # adj_factor used in backfill plan
-        if table in (
-            "stock_suspend",
-            "stk_limit_price",
-            "daily_basic",
-            "index_daily_basic",
-        ):
-            return "add_handler_and_plan"
-        if table in (
-            "stock_news",
-            "news_flash",
-            "news_sentiment_daily",
-        ):
-            return "handled_via_news_pipeline"  # news pipeline writes these
-        if table in ("industry_news_sentiment", "concept_sentiment"):
-            return "handled_via_sentiment_pipeline"
-        if table in (
-            "analyst_report",
-            "insider_trade",
-            "major_contract",
-            "stock_announcement",
-            "eco_calendar",
-        ):
-            return "handled_via_fetcher_but_register"
-        return "investigate_write_source"
-    if classification == "needs_investigation":
-        return "check_stale_data"
-    return "unknown"
-
-
-def main() -> None:
-    planned = get_planned_tables()
-    registered = get_registered_schema_tables()
-    handlers = get_handler_tables()
-
-    entries = scan_directories()
-
-    report: list[dict[str, Any]] = []
-    for subdir, table, path in entries:
-        if table in planned:
-            continue  # not an orphan
-        classification = classify(table, planned, registered, handlers)
-        sample = sample_parquet(path)
-
-        report.append(
-            {
-                "subdir": subdir,
-                "table": table,
-                "classification": classification,
-                "recommendation": recommend(
-                    table, classification, planned, registered
-                ),
-                "registered_in_schema": table in registered,
-                "has_handler": table in handlers,
-                "parquet": sample,
-            }
-        )
-
-    # summary
-    summary = {
-        "total_orphans": len(report),
-        "by_classification": {},
-        "by_recommendation": {},
+def table_statistics(table: str) -> dict:
+    """Gather basic stats: date column, _source, normalizer use, partition count."""
+    result = {
+        "table": table,
+        "in_schema": get_table_schema(table) is not None,
+        "has_normalizer": True if get_table_schema(table) else False,
+        "estimated_partitions": 0,
+        "any_partition_data": False,
+        "sample_date_dtype": None,
+        "has_source_col": None,
     }
-    for r in report:
-        c = r["classification"]
-        summary["by_classification"][c] = summary["by_classification"].get(c, 0) + 1
-        rec = r["recommendation"]
-        summary["by_recommendation"][rec] = summary["by_recommendation"].get(rec, 0) + 1
 
-    output = {"summary": summary, "tables": report}
+    schema_def = get_table_schema(table)
+    if schema_def is None:
+        result["has_normalizer"] = False
+        # Try to peek at raw parquet anyway
+        for layer in LAYERS:
+            path = CACHE_DIR / layer / table
+            if not path.exists():
+                continue
+            if path.is_dir():
+                # Check partition dir or flat parquet
+                subdirs = sorted(path.iterdir())
+                if not subdirs:
+                    continue
+                first = subdirs[0]
+                try:
+                    if first.is_dir():
+                        files = list(first.glob("*.parquet"))
+                        if files:
+                            pf = pq.read_schema(files[0])
+                            cols = pf.names
+                            result["sample_schema"] = cols[:20]
+                            result["has_source_col"] = "_source" in cols
+                            # detect date column
+                            for c in cols:
+                                if "date" in c.lower():
+                                    result["detected_date_col"] = c
+                                    break
+                            result["any_partition_data"] = True
+                            result["estimated_partitions"] = len(subdirs)
+                            break
+                    elif first.suffix == ".parquet":
+                        pf = pq.read_schema(first)
+                        cols = pf.names
+                        result["sample_schema"] = cols[:20]
+                        result["has_source_col"] = "_source" in cols
+                        result["any_partition_data"] = True
+                        result["estimated_partitions"] = 1
+                        break
+                except Exception:
+                    pass
+        return result
 
-    if "--json" in sys.argv:
-        print(json.dumps(output, indent=2, ensure_ascii=False, default=str))
+    layer = schema_def.storage_layer
+    partition_by = schema_def.partition_by
+    base = CACHE_DIR / layer / table
+
+    if not base.exists():
+        return result
+
+    if partition_by is None or table in {"theme_meta", "theme_stock"}:
+        files = list(base.glob("*.parquet"))
+        result["estimated_partitions"] = len(files)
+        result["any_partition_data"] = len(files) > 0
+        if files:
+            try:
+                pf = pq.read_schema(files[0])
+                result["has_source_col"] = "_source" in pf.names
+            except Exception:
+                pass
+        return result
+
+    # Partitioned by date
+    parts = [d for d in base.iterdir() if d.is_dir() and d.name.startswith(f"{partition_by}=")]
+    result["estimated_partitions"] = len(parts)
+    for d in sorted(parts, reverse=True)[:3]:
+        try:
+            files = list(d.glob("*.parquet"))
+            if not files:
+                continue
+            pf = pq.read_schema(files[0])
+            result["has_source_col"] = "_source" in pf.names
+            result["any_partition_data"] = True
+            break
+        except Exception:
+            pass
+
+    return result
+
+
+def main() -> int:
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        description="Audit tables with parquet data not in plans.py"
+    )
+    parser.add_argument("--json", action="store_true", help="Output JSON")
+    parser.add_argument(
+        "--dry-run", action="store_true", default=True,
+        help="Only list; don't output recommendations as actions",
+    )
+    args = parser.parse_args()
+
+    all_data = discover_all_data_tables()
+    planned = tables_in_plan()
+    orphans = sorted(all_data - planned)
+
+    details = []
+    for table in orphans:
+        stats = table_statistics(table)
+        detail = f"  {table}: "
+        if stats["in_schema"]:
+            detail += "schema=registered, "
+        else:
+            detail += "schema=UNREGISTERED, "
+        detail += f"partitions={stats['estimated_partitions']}"
+        if stats["has_source_col"] is True:
+            detail += ", _source=YES"
+        elif stats["has_source_col"] is False:
+            detail += ", _source=NO"
+        else:
+            detail += ", _source=UNKNOWN"
+
+        # Recommendation
+        if not stats["in_schema"]:
+            detail += " → RECOMMEND: delete stale data (no schema)"
+        elif stats["has_source_col"] is False:
+            detail += " → RECOMMEND: add normalizer or delete"
+        else:
+            detail += " → RECOMMEND: add to plans.py"
+
+        details.append(detail)
+
+    orphaned_in_schema = [t for t in orphans if get_table_schema(t) is not None]
+    orphaned_no_schema = [t for t in orphans if get_table_schema(t) is None]
+
+    if args.json:
+        output = {
+            "total_on_disk": len(all_data),
+            "total_in_plans": len(planned),
+            "orphan_count": len(orphans),
+            "orphans_with_schema": orphaned_in_schema,
+            "orphans_without_schema": orphaned_no_schema,
+            "details": details,
+        }
+        print(json.dumps(output, ensure_ascii=False, indent=2))
     else:
-        print(f"Orphan tables: {summary['total_orphans']}")
-        print()
-        for r in report:
-            tag = r["classification"]
-            rec = r["recommendation"]
-            cols = r["parquet"]["columns"]
-            print(f"  {r['subdir']:10s} {r['table']:30s} [{tag:25s}] → {rec}")
-            if cols:
-                preview = ", ".join(cols[:6])
-                print(f"  {'':10s} {'':30s}   cols: {preview}{'...' if len(cols) > 6 else ''}")
-        print()
-        for c, n in sorted(summary["by_classification"].items()):
-            print(f"  {c:25s}: {n}")
-        print()
-        for r, n in sorted(summary["by_recommendation"].items()):
-            print(f"  → {r:35s}: {n}")
+        print("=== Orphan Table Audit ===")
+        print(f"Tables on disk: {len(all_data)}")
+        print(f"Tables in plans.py: {len(planned)}")
+        print(f"Orphans (not in plans): {len(orphans)}")
+        print("")
+        if orphans:
+            print("Orphans with schema (can add to plans.py):")
+            for t in orphaned_in_schema:
+                print(f"  {t}")
+            if orphaned_no_schema:
+                print("\nOrphans WITHOUT schema (stale data — recommend delete):")
+                for t in orphaned_no_schema:
+                    print(f"  {t}")
+            print("\nDetails:")
+            for d in details:
+                print(d)
+        else:
+            print("No orphan tables found.")
+
+    return 0 if not orphans else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -113,7 +113,13 @@ class ETFAlphaTwoLayer(BaseStrategy):
             if hasattr(self, key):
                 setattr(self, key, value)
 
-    def run(self) -> dict | BacktestResult:
+    def generate_signals(self, factor: pd.Series, **kwargs) -> pd.Series:
+        return pd.Series(dtype=float)
+
+    def get_weights(self, signals: pd.Series, **kwargs) -> pd.Series:
+        return pd.Series(dtype=float)
+
+    def run(self) -> dict:
         ec = self.etf_close
         sc = self.stock_close
         im = self.hs300_industry

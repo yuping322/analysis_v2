@@ -153,7 +153,11 @@ class ICWeightedCombiner(ComponentBase):
         signed = signed.clip(-1.0, 1.0)
         # 转换为非负权重：方向因子 w ∝ IC（允许负值）
         # 实际应用中常用 w ∝ IC (allow negative) 或 w ∝ |IC| * sign(IC)
-        w = signed / signed.abs().sum().replace(0, np.nan)
+        total_abs = signed.abs().sum()
+        if total_abs == 0:
+            w = pd.Series(1.0 / len(signed), index=signed.index)
+        else:
+            w = signed / total_abs
         w = w.fillna(1.0 / len(signed))
 
         composite = (fp[factor_cols] * w).sum(axis=1, skipna=True)
@@ -204,7 +208,11 @@ class IRWeightedCombiner(ComponentBase):
         ir = (ic_mean / ic_std).fillna(0.0)
         # 软截断
         ir = ir.clip(-5.0, 5.0)
-        w = ir / ir.abs().sum().replace(0, np.nan)
+        total_abs_ir = ir.abs().sum()
+        if total_abs_ir == 0:
+            w = pd.Series(1.0 / len(ir), index=ir.index)
+        else:
+            w = ir / total_abs_ir
         w = w.fillna(1.0 / len(ir))
 
         composite = (fp[factor_cols] * w).sum(axis=1, skipna=True)
@@ -276,7 +284,8 @@ class RollingICWeightedCombiner(ComponentBase):
             valid_w = w.dropna()
             if len(valid_w) == 0:
                 continue
-            w_norm = valid_w / valid_w.abs().sum().replace(0, np.nan)
+            total_abs_w = valid_w.abs().sum()
+            w_norm = valid_w / total_abs_w if total_abs_w != 0 else pd.Series(1.0 / len(valid_w), index=valid_w.index)
             w_norm = w_norm.fillna(0.0)
             for col, weight in w_norm.items():
                 if col in fp_aligned.columns:
