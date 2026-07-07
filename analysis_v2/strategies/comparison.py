@@ -44,6 +44,11 @@ from analysis_v2.backtesting import (
     run_factor_strategy_backtest,
 )
 from analysis_v2.core.types import BacktestResult
+# NOTE: BT_PERIODS is not defined at module level in this file;
+# it is imported at runtime via _get_BT_PERIODS(). Do NOT import it
+# directly from this module.
+BT_PERIODS = None  # sentinel — see _get_BT_PERIODS()
+
 
 
 def _get_ALL_STRATEGIES():
@@ -160,11 +165,11 @@ def resolve_strategy_weights(
         Dict of strategy name -> {factor_name: weight}.
     """
     if strategies is None:
-        strategies = ALL_STRATEGIES
+        strategies = _get_ALL_STRATEGIES()
 
     resolved: dict[str, dict[str, float]] = {}
     for sname, sdef in strategies.items():
-        if isinstance(sdef, StrategyMeta):
+        if isinstance(sdef, _get_StrategyMeta()):
             resolved[sname] = dict(sdef.weights)
         elif isinstance(sdef, dict):
             resolved[sname] = dict(sdef)
@@ -229,7 +234,7 @@ def compare_all(  # noqa: PLR0913
         max_drawdown, calmar_ratio, win_rate, avg_turnover, etc.
     """
     if periods is None:
-        periods = BT_PERIODS
+        periods = _get_BT_PERIODS()
     if rebalances is None:
         rebalances = ["10d"]
 
@@ -329,7 +334,7 @@ def print_summary(
         rebalance: If set, show only this rebalance frequency.
     """
     if strategies is None:
-        strategies = ALL_STRATEGIES
+        strategies = _get_ALL_STRATEGIES()
 
     # Collect all period labels
     period_labels: list[str] = []

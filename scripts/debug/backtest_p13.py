@@ -7,7 +7,7 @@ from analysis_v2.core import FactorCache
 from analysis_v2.backtesting.unified_bt import run_backtest
 from analysis_v2.ml.platform.primitives.cross_sectional import build_composite
 
-# 策略配置
+# 策略配置 — 只跑 P13 + 可直接对比的
 STRATEGIES = {
     "P13_GrowthQualityLowVol": {
         "weights": {
@@ -17,9 +17,26 @@ STRATEGIES = {
             "prod_pv_anomaly_std": 0.15,
             "prod_vwap_vol_combo": 0.15,
         },
-        "display": "成长质量低波 (新)",
+        "display": "P13 成长质量低波",
     },
-    "P4_BestV5": {
+    "S1_YoyOnly": {
+        "weights": {"yoy_eps_q": 1.0},
+        "display": "S1 纯成长",
+    },
+    "S16_QualityGrowth": {
+        "weights": {"dim_quality": 0.60, "yoy_eps_q": 0.40},
+        "display": "S16 品质增长",
+    },
+    "P6_SecondSalaryV1": {
+        "weights": {
+            "prod_low_close_var": 0.30,
+            "prod_low_volume_var": 0.25,
+            "prod_low_turnover_20d": 0.25,
+            "prod_close_rank_std": 0.20,
+        },
+        "display": "P6 第二工资V1",
+    },
+    "P4_BestV5_slim": {
         "weights": {
             "prod_pv_anomaly_std": 0.04,
             "prod_vol_mean_decline": 0.04,
@@ -43,40 +60,7 @@ STRATEGIES = {
             "prod_vol_exchange_ratio": 0.06,
             "prod_fund_flow_corr": 0.06,
         },
-        "display": "最佳V5 (基准)",
-    },
-    "P6_SecondSalaryV1": {
-        "weights": {
-            "prod_low_close_var": 0.30,
-            "prod_low_volume_var": 0.25,
-            "prod_low_turnover_20d": 0.25,
-            "prod_close_rank_std": 0.20,
-        },
-        "display": "第二工资V1 (基准)",
-    },
-    "H2_ProdTop5_Mom60_Rev1y": {
-        "weights": {
-            "prod_amt_std": 1/7,
-            "prod_pv_anomaly_std": 1/7,
-            "prod_indneut_ret_amt_std": 1/7,
-            "prod_vwap_vol_combo": 1/7,
-            "prod_intraday_ret_std": 1/7,
-            "mom60": 1/7,
-            "reversal_1y": 1/7,
-        },
-        "display": "H2混合 (基准)",
-    },
-    "S1_YoyOnly": {
-        "weights": {"yoy_eps_q": 1.0},
-        "display": "纯成长 (基准)",
-    },
-    "S16_QualityGrowth": {
-        "weights": {"dim_quality": 0.60, "yoy_eps_q": 0.40},
-        "display": "品质增长 (基准)",
-    },
-    "MarketEqualWeight": {
-        "weights": {},
-        "display": "等权市场",
+        "display": "P4 最佳V5(去冗余)",
     },
 }
 

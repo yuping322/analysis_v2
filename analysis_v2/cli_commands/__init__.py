@@ -57,6 +57,7 @@ _DOMAIN_SPECS: list[tuple[str, str]] = [
     ("doctor",  f"{_PACKAGE}.doctor"),
     ("task",    f"{_PACKAGE}.task"),
     ("dim",     f"{_PACKAGE}.dim_cmds"),
+    ("etf",     f"{_PACKAGE}.etf"),
 ]
 
 for _name, _path in _DOMAIN_SPECS:

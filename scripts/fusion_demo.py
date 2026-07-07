@@ -20,7 +20,7 @@ FACTOR_NAMES = [
 ]
 
 
-def load_demo_context(start="2024-01-01", end="2024-06-30", top_n=80):
+def load_demo_context(start="2024-01-01", end="2024-06-30", top_n=50):
     from analysis_v2.core import FactorCache
     from analysis_v2.ml.platform.protocols.context import Context
 
@@ -125,13 +125,13 @@ def test_combiners():
     return results
 
 
-def backtest_comparison(start="2024-01-01", end="2024-12-31"):
+def backtest_comparison(start="2024-01-01", end="2024-06-30"):
     from analysis_v2.backtesting.multi_factor import multi_factor_backtest
     from analysis_v2.core import FactorCache
     cache = FactorCache()
 
     factors = {}
-    for fn in FACTOR_NAMES:
+    for fn in FACTOR_NAMES[:3]:  # 只用 3 个因子提速
         p = cache.get(fn, start, end)
         if p is not None and not p.empty:
             factors[fn] = p
