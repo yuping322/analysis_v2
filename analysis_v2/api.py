@@ -14,7 +14,8 @@ do() 是统一入口，Agent 只需记住一个函数名：
 
 可用 task 名：factor_availability, assess_market, eval_ic, eval_ic_decay,
               evaluate_factors, load_factors, load_market_data,
-              compute_factors, list_presets, list_dimensions
+              compute_factors, list_presets, list_dimensions,
+              factor_pipeline（生成→评测→合成 一条链跑完）
 
 具体函数（do() 内部调用它们）：
 
@@ -603,6 +604,7 @@ def do(what: str, **kwargs: Any) -> Any:
         "walkforward": walkforward,
         "data_quality": data_quality,
         "group_returns": group_returns,
+        "factor_pipeline": factor_pipeline,
     }
     fn = task_map.get(what)
     if fn is None:
@@ -851,6 +853,106 @@ def data_quality(
 
         result[name] = entry
 
+    return result
+
+
+def factor_pipeline(  # noqa: PLR0913
+    factor: str,
+    start: str,
+    end: str,
+    formula: str | None = None,
+    baseline: str | None = "P6_SecondSalaryV1",
+    thresholds: dict[str, Any] | None = None,
+    *,
+    save_report: bool = True,
+) -> dict[str, Any]:
+    """因子「生成 → 评测 → 合成」流水线，一次调用跑完 CLAUDE.md 速查表步骤 1-5.
+
+    阶段：IC 初筛 → 逐年稳定 → Walk-Forward → 单因子多空回测 →
+    冗余度（vs 基准组合因子）→ 组合对比（替换最弱因子 / 直接加入）。
+    核心判定在 :func:`analysis_v2.backtesting.factor_gauntlet.run_factor_gauntlet`，
+    本函数只负责名称解析与数据加载。
+
+    Args:
+        factor: 因子名（缓存中已有），或配合 *formula* 使用的新因子名。
+        start, end: 日期范围 ``YYYY-MM-DD``。
+        formula: 表达式公式（如 ``"rank(-1 * ts_std(close, 20))"``）。
+            提供时先经 :func:`custom_factor` 计算并缓存（= 生成阶段）。
+        baseline: 基准策略名（``ALL_STRATEGIES`` 注册名，默认 P6）。
+            None 则跳过冗余度/组合对比，只跑评测。
+        thresholds: 覆盖默认阈值的 dict，键见
+            :class:`~analysis_v2.backtesting.factor_gauntlet.GauntletThresholds`。
+        save_report: 是否把 Markdown 报告写入 ``TEMP_EVALUATION_DIR``。
+
+    Returns:
+        dict — ``verdict``、``stages``、``markdown``、（可选）``report_path``。
+    """
+    from analysis_v2.backtesting.factor_gauntlet import (
+        GauntletThresholds,
+        run_factor_gauntlet,
+    )
+
+    cache = FactorCache()
+
+    # 生成：有公式先算并缓存，否则直接从缓存取
+    if formula:
+        factor_panel = custom_factor(formula, factor, start, end)
+    else:
+        factor_panel = cache.get(factor, start, end)
+    if factor_panel.empty:
+        msg = (
+            f"Factor '{factor}' has no data in {start} → {end}. "
+            "检查 `analysis-v2 factor list` 或提供 formula 参数。"
+        )
+        raise ValueError(msg)
+
+    returns = cache.daily_returns(start, end)
+
+    baseline_panels: dict[str, pd.DataFrame] | None = None
+    baseline_weights: dict[str, float] | None = None
+    if baseline:
+        from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+            ALL_STRATEGIES,
+        )
+
+        meta = ALL_STRATEGIES.get(baseline)
+        if meta is None:
+            msg = (
+                f"Unknown baseline strategy: {baseline!r}. "
+                f"Available: {sorted(ALL_STRATEGIES)}"
+            )
+            raise ValueError(msg)
+        panels = cache.get_many(meta.factors_needed, start, end)
+        if not isinstance(panels, dict):  # get_many 默认 return_format="dict"
+            panels = {}
+        missing = [f for f in meta.factors_needed if f not in panels]
+        if missing:
+            logger.warning("基准组合缺少因子（已跳过）: %s", missing)
+        baseline_panels = panels or None
+        baseline_weights = dict(meta.weights)
+
+    th = GauntletThresholds(**thresholds) if thresholds else None
+    report = run_factor_gauntlet(
+        factor_panel,
+        returns,
+        factor_name=factor,
+        baseline_panels=baseline_panels,
+        baseline_weights=baseline_weights,
+        baseline_name=baseline or "",
+        thresholds=th,
+    )
+
+    result = report.to_dict()
+    result["markdown"] = report.to_markdown()
+    if save_report:
+        from analysis_v2.core.config import TEMP_EVALUATION_DIR
+
+        out_dir = Path(TEMP_EVALUATION_DIR)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        ts = pd.Timestamp.now().strftime("%Y%m%d_%H%M%S")
+        path = out_dir / f"factor_pipeline_{factor}_{ts}.md"
+        path.write_text(result["markdown"], encoding="utf-8")
+        result["report_path"] = str(path)
     return result
 
 

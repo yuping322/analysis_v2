@@ -4226,3 +4226,36 @@ def _cmd_html_report(args: argparse.Namespace) -> int:
     report.to_html(output)
     print(f"HTML report saved: {output}")
     return 0
+
+
+# ═══ Factor Pipeline (生成 → 评测 → 合成 一条链) ════════════════
+
+
+def _cmd_factor_pipeline(args: argparse.Namespace) -> int:
+    """Run the full factor gauntlet: IC screen → yearly split → WFO →
+    long-short backtest → redundancy → portfolio comparison."""
+    from analysis_v2.api import factor_pipeline
+
+    thresholds = None
+    if getattr(args, "thresholds", None):
+        thresholds = json.loads(args.thresholds)
+
+    baseline = None if args.no_baseline else args.baseline
+    result = factor_pipeline(
+        factor=args.factor,
+        start=args.start,
+        end=args.end,
+        formula=getattr(args, "formula", None),
+        baseline=baseline,
+        thresholds=thresholds,
+        save_report=not args.no_save,
+    )
+
+    if args.json:
+        printable = {k: v for k, v in result.items() if k != "markdown"}
+        print(json.dumps(printable, ensure_ascii=False, indent=2, default=str))
+    else:
+        print(result["markdown"])
+        if result.get("report_path"):
+            print(f"\n报告已保存: {result['report_path']}")
+    return 0
