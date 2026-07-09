@@ -80,49 +80,19 @@ class AnalystEpsGrowthFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-
-        ctx = get_or_create_ctx(
-            _ctx,
-            symbols,
-            end_date,
-            start_date,
-            self.data_source,
-            self.min_history,
-            include_analyst=True,
-            **kwargs,
-        )
-        eps_mean = ctx.analyst("eps_mean")
-        dates = ctx.daily["date"].values
-        years = pd.to_datetime(dates).year
-        n = len(eps_mean)
-        result = np.full(n, np.nan, dtype=float)
-        ng = int(ctx.gl.max()) + 1 if n > 0 else 0
-        for g in range(ng):
-            mask = ctx.gl == g
-            if not mask.any():
-                continue
-            idx = np.where(mask)[0]
-            sym_eps = eps_mean[idx]
-            sym_years = years[idx]
-            unique_years = np.unique(sym_years)
-            for y in unique_years:
-                y_mask = sym_years == y
-                y_idx = idx[y_mask]
-                next_y_idx = idx[sym_years == y + 1]
-                if len(y_idx) > 0 and len(next_y_idx) > 0:
-                    eps_cur = sym_eps[sym_years == y]
-                    eps_next = sym_eps[sym_years == y + 1]
-                    if len(eps_cur) > 0 and len(eps_next) > 0:
-                        eps1 = eps_cur[-1]
-                        eps2 = eps_next[-1]
-                        eps1_abs = np.abs(eps1)
-                        if eps1_abs >= 1e-6:
-                            growth = (eps2 - eps1) / eps1_abs
-                        else:
-                            growth = np.nan
-                        result[y_idx] = growth
-        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+        series_list = []
+        for sym in symbols:
+            s = self.compute(sym, end_date=end_date, **kwargs)
+            if s is not None and not s.empty:
+                series_list.append(s.rename(sym))
+        if not series_list:
+            return pd.DataFrame()
+        result = pd.concat(series_list, axis=1, sort=False)
+        if start_date:
+            result = result[result.index >= pd.Timestamp(start_date)]
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
+        return result
 
 
 @FactorRegistry.register(
@@ -193,26 +163,16 @@ class AnalystConsensusStrengthFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-
-        ctx = get_or_create_ctx(
-            _ctx,
-            symbols,
-            end_date,
-            start_date,
-            self.data_source,
-            self.min_history,
-            include_analyst=True,
-            **kwargs,
-        )
-        eps_mean = ctx.analyst("eps_mean")
-        eps_max = ctx.analyst("eps_max")
-        eps_min = ctx.analyst("eps_min")
-        with np.errstate(divide="ignore", invalid="ignore"):
-            spread = eps_max - eps_min
-            strength = np.where(
-                eps_mean != 0,
-                1 - spread / np.abs(eps_mean),
-                np.nan,
-            )
-        return vec_to_wide(strength, ctx, symbols, start_date, self.name, **kwargs)
+        series_list = []
+        for sym in symbols:
+            s = self.compute(sym, end_date=end_date, **kwargs)
+            if s is not None and not s.empty:
+                series_list.append(s.rename(sym))
+        if not series_list:
+            return pd.DataFrame()
+        result = pd.concat(series_list, axis=1, sort=False)
+        if start_date:
+            result = result[result.index >= pd.Timestamp(start_date)]
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
+        return result

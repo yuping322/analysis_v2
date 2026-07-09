@@ -157,6 +157,21 @@ from .realtime_news_signals import (
     MarketNewsIntensitySignal,
     NewsFlashSentimentSignal,
 )
+
+# 事件驱动决策规则 (v3 — 规则 = SignalBase 子类)
+from .decision_rules import (
+    ALL_RULE_SIGNAL_NAMES,
+    RuleR01ConsensusPositiveSentiment,
+    RuleR02NewsburstLlmDoubleConfirm,
+    RuleR03PolicyPlusIndustry,
+    RuleR04NewsIntensitySurge,
+    RuleR05EarningsAnalystDoubleConfirm,
+    RuleR06UnlockHighPB,
+    RuleR07PledgeBlacklist,
+    RuleR08LlmStrongNegative,
+    RuleR09NewsDroughtWeak,
+    RuleR10EventDensityAttack,
+)
 from .patterns import (
     BullishCandleSignal,
     DeathCrossSignal,
@@ -485,5 +500,18 @@ __all__ = [
     "RealtimeHotRankSignal",
     "StockNewsBurstSignal",
     "MarketNewsIntensitySignal",
-    "NewsFlashSentimentSignal",
+
+    # 事件驱动决策规则 (v3)
+    "RuleR01ConsensusPositiveSentiment",
+    "RuleR02NewsburstLlmDoubleConfirm",
+    "RuleR03PolicyPlusIndustry",
+    "RuleR04NewsIntensitySurge",
+    "RuleR05EarningsAnalystDoubleConfirm",
+    "RuleR06UnlockHighPB",
+    "RuleR07PledgeBlacklist",
+    "RuleR08LlmStrongNegative",
+    "RuleR09NewsDroughtWeak",
+    "RuleR10EventDensityAttack",
+    "ALL_RULE_SIGNAL_NAMES",
 ]
+

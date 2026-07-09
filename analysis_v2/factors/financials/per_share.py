@@ -10,8 +10,8 @@ import numpy as np
 import pandas as pd
 
 from ..base import FactorBase, FactorRegistry
-from ..core.fin_normalize import _normalize_balance, _normalize_income
-from ..core.utils import safe_divide
+from ...core.fin_normalize import _normalize_balance, _normalize_income
+from ...core.utils import safe_divide
 from ._utils import _SerialComputeBatchMixin, _get_col, _get_revenue, _get_total_shares, _ttm, _calc_yoy_growth
 
 logger = logging.getLogger(__name__)
@@ -1592,3 +1592,68 @@ class TotalOperatingCostPerShareFactor(FactorBase):
 @FactorRegistry.register("total_operating_revenue_ttm", aliases=["营业总收入TTM"])
 
 
+class OperatingRevenueTTMFactor(FactorBase):
+    name = "total_operating_revenue_ttm"
+    category = "financial"
+    description = "营业收入TTM = 最近4个季度营业收入之和"
+    detail = (
+        "数据来源：利润表 (income: operating_revenue/total_revenue)，经_normalize_income标准化\n"
+        "构造/计算方法：\n1. TTM营业收入 = Σ(最近4个季度营业收入)\n2. 优先取operating_revenue，回退到total_revenue\n"
+        "经济含义：滚动12个月营业收入总额\n"
+        "符号处理/解读：正值表示营收规模\n"
+        "缺失处理：营收字段不存在时返回空序列\n"
+        "使用场景/局限：核心营收指标，用于计算营收增长率和各类比率"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        income = _normalize_income(income_raw)
+
+        if income.empty:
+            return pd.Series(dtype=float)
+
+        if "operating_revenue" in income.columns:
+            revenue = income["operating_revenue"].astype(float)
+        elif "total_revenue" in income.columns:
+            revenue = income["total_revenue"].astype(float)
+        else:
+            return pd.Series(dtype=float)
+
+        result = _ttm(revenue)
+
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
+
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            result = result.tail(count)
+
+        return result
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_financial=True,
+            **kwargs,
+        )
+        revenue = ctx.fin_ttm("operating_revenue")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(np.isnan(revenue), ctx.fin_ttm("total_revenue"), revenue)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)

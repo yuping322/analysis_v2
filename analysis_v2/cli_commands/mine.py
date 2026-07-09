@@ -23,6 +23,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         _cmd_ga_explore_list, _cmd_ga_explore_clear, _cmd_ga_explore_backtest,
         _cmd_ga_explore_vectorbt,
     )
+    from ._discover_groups import _cmd_discover_groups
     # Lazy import (avoids circular import with analysis_v2.ml.platform)
     _register_alpha_lab = None
     try:
@@ -235,6 +236,65 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pvt.add_argument("--background", action="store_true")
     pvt.add_argument("--timeout", type=int, default=7200)
     pvt.set_defaults(handler=_cmd_ga_explore_vectorbt)
+
+    # ── discover-groups ──
+    pdg = sub.add_parser(
+        "discover-groups",
+        help="因子组发现6阶段管道: 类别发现→组内去重→组内合成→跨类去重→IC评估→回测",
+    )
+    pdg.add_argument("--start", default=DEFAULT_POOL_START, help="起始日期 YYYY-MM-DD")
+    pdg.add_argument("--end", default=DEFAULT_POOL_END, help="结束日期 YYYY-MM-DD")
+    pdg.add_argument(
+        "--intra-threshold",
+        type=float,
+        default=0.7,
+        help="组内去重相关性阈值 (默认 0.7)",
+    )
+    pdg.add_argument(
+        "--cross-thresholds",
+        type=str,
+        default="0.65,0.7,0.75",
+        help="跨类去重阈值列表 (逗号分隔, 默认 0.65,0.7,0.75)",
+    )
+    pdg.add_argument(
+        "--categories",
+        type=str,
+        default=None,
+        help="可选分类过滤 (逗号分隔, 如 momentum,volatility)",
+    )
+    pdg.add_argument(
+        "--run-all",
+        action="store_true",
+        help="运行全部 6 阶段 (默认只跑前 4 阶段)",
+    )
+    pdg.add_argument(
+        "--max-factors",
+        type=int,
+        default=10,
+        help="每类别最多加载因子数 (默认 10)",
+    )
+    pdg.add_argument(
+        "--min-dates",
+        type=int,
+        default=20,
+        help="因子最小覆盖天数 (默认 20)",
+    )
+    pdg.add_argument(
+        "--min-stocks",
+        type=int,
+        default=100,
+        help="截面最少股票数 (默认 100)",
+    )
+    pdg.add_argument("--factor-dir", type=str, default=None, help="因子目录 (默认 data_cache/factors)")
+    pdg.add_argument(
+        "--market-dir",
+        type=str,
+        default=None,
+        help="行情目录 (默认 data_cache/market_data/daily/stock_daily)",
+    )
+    pdg.add_argument("--output", type=str, default=None, help="输出目录 (默认 data_cache/temp/mining/<run_id>)")
+    pdg.add_argument("--json", action="store_true", help="输出 JSON 到 stdout")
+    pdg.set_defaults(handler=_cmd_discover_groups)
 
     # ── lab (alpha-lab subcommands) ──
     plab = sub.add_parser("lab", help="非 ML A+ 因子挖掘与评估: run/eval/list/promote/backtest/report")

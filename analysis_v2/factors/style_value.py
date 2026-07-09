@@ -136,7 +136,7 @@ def _valuation_fast_path(  # noqa: PLR0911
     """
     try:
         raw = data_source.get_valuation(
-            symbols, start_date=start_date, end_date=end_date
+            symbols, start_date=None, end_date=end_date
         )
     except Exception:
         return None

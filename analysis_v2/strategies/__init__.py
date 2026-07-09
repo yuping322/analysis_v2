@@ -1,23 +1,44 @@
 """Strategies — 策略定义、注册、组合与全面比较。"""
 
-from analysis_v2.strategies.config import StrategyMeta, V4Config, DEFAULT_V4_CONFIG
+from analysis_v2.strategies.adapters import (
+    BaseStrategyAdapter,
+    C7Adapter,
+    CombinedStrategyAdapter,
+)
+from analysis_v2.strategies.config import DEFAULT_V4_CONFIG, StrategyMeta, V4Config
+from analysis_v2.strategies.protocol import Strategy, WeightedCompositeStrategy
 from analysis_v2.strategies.registry import (
     ALL_STRATEGIES,
-    get_weights,
-    get_strategies_by_group,
-    get_strategy_names,
     get_factor_names,
+    get_strategies_by_group,
     get_strategy_display,
     get_strategy_group,
+    get_strategy_names,
+    get_weights,
 )
-from analysis_v2.strategies.comparison import compare_all, StrategyComparisonComponent
+
+
+def __getattr__(name):
+    if name in ("compare_all", "StrategyComparisonComponent"):
+        from analysis_v2.strategies.comparison import (
+            StrategyComparisonComponent,
+            compare_all,
+        )
+        return compare_all if name == "compare_all" else StrategyComparisonComponent
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 __all__ = [
     "ALL_STRATEGIES",
+    "BaseStrategyAdapter",
+    "C7Adapter",
+    "CombinedStrategyAdapter",
     "DEFAULT_V4_CONFIG",
+    "Strategy",
     "StrategyComparisonComponent",
     "StrategyMeta",
     "V4Config",
+    "WeightedCompositeStrategy",
     "compare_all",
     "get_factor_names",
     "get_strategies_by_group",

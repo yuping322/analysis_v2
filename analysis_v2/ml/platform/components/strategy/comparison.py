@@ -6,6 +6,19 @@ New code should import from ``analysis_v2.strategies.comparison`` directly.
 
 from __future__ import annotations
 
+from analysis_v2.strategies.comparison import (  # noqa: F401
+    BT_PERIODS,
+    compare_all,
+    compute_ic,
+    compute_returns_panel,
+    print_summary,
+    resolve_strategy_weights,
+    results_to_dataframe,
+)
+from analysis_v2.strategies.composite.combined import (  # noqa: F401
+    StrategyComparisonComponent,
+)
+
 
 def __getattr__(name):
     import importlib

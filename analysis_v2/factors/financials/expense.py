@@ -10,8 +10,8 @@ import numpy as np
 import pandas as pd
 
 from ..base import FactorBase, FactorRegistry
-from ..core.fin_normalize import _normalize_balance, _normalize_income
-from ..core.utils import safe_divide
+from ...core.fin_normalize import _normalize_balance, _normalize_income
+from ...core.utils import safe_divide
 from ._utils import _SerialComputeBatchMixin, _get_col, _get_revenue, _get_total_shares, _ttm, _calc_yoy_growth
 
 logger = logging.getLogger(__name__)
@@ -924,3 +924,64 @@ class NpParentCompanyOwnersTTMFactor(FactorBase):
 )
 
 
+class OCFTOOpProfitFactor(_SerialComputeBatchMixin, FactorBase):
+    name = "ocf_to_op_profit"
+    category = "financial"
+    description = "经营现金流/营业利润"
+    detail = (
+        "数据来源：利润表 (income: operating_profit)、现金流量表 (cashflow: operating_cash_flow)\n"
+        "构造/计算方法：\n1. 经营现金流/营业利润 = 经营活动现金流 / 营业利润\n2. 当营业利润缺失时回退到净利润\n"
+        "经济含义：经营现金流对营业利润的覆盖倍数，衡量利润的现金保障程度\n"
+        "符号处理/解读：值>1表示利润有足额现金支撑，利润质量高；<1表示利润含金量差\n"
+        "缺失处理：营业利润/净利润缺失时返回空序列；经营现金流不可用时返回NaN\n"
+        "使用场景/局限：用于评估利润质量，甄别有利润无现金的情况"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        income = _normalize_income(income_raw)
+        if income.empty:
+            return pd.Series(dtype=float)
+
+        op_profit = _get_col(income, ["operating_profit", "营业利润"])
+        if op_profit is None:
+            op_profit = _get_col(income, ["net_profit", "净利润"])
+        if op_profit is None:
+            return pd.Series(dtype=float)
+
+        ocf = None
+        try:
+            cashflow_raw = self.data_source.get_financial(
+                symbol, table="cashflow", period="quarterly"
+            )
+            if not cashflow_raw.empty:
+                ocf = _get_col(
+                    cashflow_raw,
+                    [
+                        "经营活动产生的现金流量净额",
+                        "net_operate_cash_flow",
+                        "经营活动现金流量净额",
+                        "operating_cash_flow",
+                    ],
+                )
+        except Exception as e:
+            logger.warning(f"cashflow fetch failed: {e}")
+
+        if ocf is None:
+            ocf = pd.Series(np.nan, index=op_profit.index)
+
+        op_profit = op_profit.astype(float)
+        ocf = ocf.astype(float).reindex(op_profit.index, method="ffill")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(np.abs(op_profit) > 1e-12, ocf / op_profit, np.nan)
+        series = pd.Series(result, index=op_profit.index, dtype=float)
+
+        if end_date:
+            series = series[series.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            series = series.tail(count)
+
+        return series

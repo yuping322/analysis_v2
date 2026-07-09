@@ -648,7 +648,7 @@ class CumulativeRangeFactor(FactorBase):
         prev_close = _rshift(ctx.close, ctx.gl, 1).to_numpy(dtype=float)
         cr = np.where(prev_close != 0, (ctx.high - ctx.low) / prev_close, np.nan)
         cr = np.where(np.isinf(cr), np.nan, cr)
-        result = _rm(cr, ctx.gl, window, window).to_numpy(dtype=float)
+        result = _rm(cr, ctx.gl, window, min(20, window)).to_numpy(dtype=float)
         return vec_to_wide(
             result, ctx, symbols, start_date, self.name, window=window, **kwargs
         )
@@ -742,7 +742,7 @@ class HistoricalSigmaFactor(FactorBase):
         if _provided:
             ctx.count = None
         ret = _rpct(ctx.close, ctx.gl, 1).to_numpy(dtype=float)
-        result = _rstd(ret, ctx.gl, window, window).to_numpy(dtype=float)
+        result = _rstd(ret, ctx.gl, window, min(20, window)).to_numpy(dtype=float)
         return vec_to_wide(
             result, ctx, symbols, start_date, self.name, window=window, **kwargs
         )

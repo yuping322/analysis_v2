@@ -119,6 +119,7 @@ class ConsensusSnapshotDownloader:
 
         df = pd.DataFrame(records)
         # 写入 Hive 风格分区 Parquet
+        (self.snapshot_dir / date_partition).mkdir(parents=True, exist_ok=True)
         normalize_for_storage(df).to_parquet(
             self.snapshot_dir / date_partition / "analyst_forecast.parquet",
             index=False,

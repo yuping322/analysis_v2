@@ -1,14 +1,15 @@
 """数据下载计划定义
 
-将数据按业务特征分为两类：
+将数据按业务特征分为三类：
 - daily: 每日变化的数据（行情、指数、ETF净值等）
 - bulk: 大批量低频数据（财务报告、宏观数据等）
+- event: 事件驱动数据（涨停跌停、龙虎榜、集合竞价等），默认不每日同步，按需拉取
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 
@@ -81,9 +82,10 @@ DAILY_PLAN = DownloadPlan(
             start_date=datetime.now().strftime("%Y-%m-%d"),
             workers=1,
         ),
-        # Stage 4: 基金净值/持仓（fund universe = fund_list ∪ etf_list）
+        # Stage 4: 基金净值（fund universe = fund_list ∪ etf_list）
+        # 注：fund_portfolio 已移至 EVENT_PLAN，按季拉取
         DownloadStage(
-            tables=["fund_nav", "fund_portfolio"],
+            tables=["fund_nav"],
             symbols="fund_only",
             start_date=(datetime.now() - timedelta(days=60)).strftime("%Y-%m-%d"),
             workers=2,
@@ -94,27 +96,6 @@ DAILY_PLAN = DownloadPlan(
             symbols="etf_only",
             start_date=(datetime.now() - timedelta(days=60)).strftime("%Y-%m-%d"),
             workers=2,
-        ),
-        # Stage 5: 限售股解冻（大宗交易）
-        DownloadStage(
-            tables=["block_deal_summary"],
-            symbols="all",
-            start_date="2026-01-01",
-            workers=1,
-        ),
-        # Stage 6: 涨跌停池
-        DownloadStage(
-            tables=["limit_up_pool", "limit_down_pool"],
-            symbols="all",
-            start_date="2026-01-01",
-            workers=1,
-        ),
-        # Stage 7: 集合竞价
-        DownloadStage(
-            tables=["call_auction"],
-            symbols="all",
-            start_date="2026-04-01",
-            workers=1,
         ),
         # Stage 8: 新闻情感聚合 (板块+概念)
         DownloadStage(
@@ -221,6 +202,84 @@ ALL_PLAN = DownloadPlan(
     default_workers=4,
 )
 
+# ===== EVENT 计划：事件驱动数据（按需拉取）=====
+# 默认不在 DAILY 同步中，使用场景：
+#   analysis-v2 data sync event                       # 拉全部 event stage
+#   analysis-v2 data sync event --table dragon_tiger  # 只拉某一类
+#   analysis-v2 data sync event --date 2026-07-08     # 只拉单日
+# 注：已有本地缓存继续可用；不要在因子流水线里假设这些表存在
+
+EVENT_PLAN = DownloadPlan(
+    name="event",
+    description=(
+        "事件驱动数据（按需拉取）：涨停跌停、集合竞价、龙虎榜、大宗交易、"
+        "基金持仓、市场快照、行业每日、经济日历。"
+        "每日同步全量较浪费，需要时单独运行。"
+    ),
+    stages=[
+        # 涨停/跌停池 - 盘中实时意义大
+        DownloadStage(
+            tables=["limit_up_pool", "limit_down_pool"],
+            symbols="all",
+            start_date="2026-01-01",
+            workers=1,
+        ),
+        # 集合竞价 - 盘前数据
+        DownloadStage(
+            tables=["call_auction"],
+            symbols="all",
+            start_date="2026-04-01",
+            workers=1,
+        ),
+        # 大宗交易
+        DownloadStage(
+            tables=["block_deal_summary", "block_trade"],
+            symbols="all",
+            start_date="2026-01-01",
+            workers=1,
+        ),
+        # 基金持仓（季频更新）
+        DownloadStage(
+            tables=["fund_portfolio"],
+            symbols="fund_only",
+            start_date=(datetime.now(timezone.utc) - timedelta(days=60)).strftime(
+                "%Y-%m-%d"
+            ),
+            workers=2,
+        ),
+        # 龙虎榜
+        DownloadStage(
+            tables=["dragon_tiger", "dragon_tiger_detail"],
+            symbols="all",
+            start_date="2026-01-01",
+            workers=2,
+        ),
+        # 盘中快照（实时数据，按需）
+        DownloadStage(
+            tables=["market_spot"],
+            symbols="all",
+            start_date=datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+            workers=1,
+        ),
+        # 行业每日表现
+        DownloadStage(
+            tables=["industry_daily"],
+            symbols="all",
+            start_date="2024-01-01",
+            workers=2,
+        ),
+        # 经济日历
+        DownloadStage(
+            tables=["eco_calendar"],
+            symbols=None,
+            start_date="2024-01-01",
+            workers=1,
+        ),
+    ],
+    default_workers=1,
+)
+
+
 CONCEPTS_PLAN = DownloadPlan(
     name="concepts",
     description="概念板块列表及成分股数据",
@@ -241,9 +300,13 @@ CONCEPTS_PLAN = DownloadPlan(
 PLANS: dict[str, DownloadPlan] = {
     "daily": DAILY_PLAN,
     "bulk": BULK_PLAN,
-    "all": ALL_PLAN,
+    "event": EVENT_PLAN,
+    "all": ALL_PLAN,  # = daily + bulk，不含 event
     "concepts": CONCEPTS_PLAN,
 }
+
+# Alias: 有的脚本/历史参数还在用 "ondemand"
+PLANS["ondemand"] = EVENT_PLAN
 
 
 def get_plan(name: str) -> DownloadPlan | None:

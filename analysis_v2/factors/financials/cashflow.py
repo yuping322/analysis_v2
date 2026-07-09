@@ -10,8 +10,8 @@ import numpy as np
 import pandas as pd
 
 from ..base import FactorBase, FactorRegistry
-from ..core.fin_normalize import _normalize_balance, _normalize_income
-from ..core.utils import safe_divide
+from ...core.fin_normalize import _normalize_balance, _normalize_cashflow, _normalize_income
+from ...core.utils import safe_divide
 from ._utils import _SerialComputeBatchMixin, _get_col, _get_revenue, _get_total_shares, _ttm, _calc_yoy_growth
 
 logger = logging.getLogger(__name__)
@@ -549,3 +549,67 @@ class CashFlowToPriceRatioFactor(FactorBase):
 @FactorRegistry.register("cashflow_per_share_ttm", aliases=["每股现金流量净额"])
 
 
+class CashflowPerShareTTMFactor(_SerialComputeBatchMixin, FactorBase):
+    name = "cashflow_per_share_ttm"
+    category = "financial"
+    description = "每股现金流量净额 = 现金流量净额(TTM) / 总股本"
+    detail = (
+        "数据来源：现金流量表 (cashflow: net_increase_cash/operating_cash_flow)、资产负债表/利润表 (total_shares)\n"
+        "构造/计算方法：\n1. TTM现金流量净额 = Σ(最近4个季度现金流量净额)\n2. 每股现金流量净额 = TTM现金流量净额 / 总股本\n3. 优先取净增加额(net_increase_cash)，回退到经营活动现金流(operating_cash_flow)\n"
+        "经济含义：每股现金流量净额（TTM），衡量每股的现金创造能力\n"
+        "符号处理/解读：正值表示每股现金净流入\n"
+        "缺失处理：现金流或总股本数据缺失时返回空序列\n"
+        "使用场景/局限：用于按股数评估现金流水平，结合经营现金流更准确"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        cashflow_raw = self.data_source.get_financial(
+            symbol, table="cashflow", period="quarterly"
+        )
+        income_raw = self.data_source.get_financial(
+            symbol, table="income", period="quarterly"
+        )
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
+
+        if cashflow_raw.empty:
+            return pd.Series(dtype=float)
+
+        net_cashflow = _get_col(
+            cashflow_raw, ["net_increase_cash", "现金及现金等价物净增加额", "现金流量净额"]
+        )
+        if net_cashflow is None:
+            net_cashflow = _get_col(
+                cashflow_raw,
+                [
+                    "operating_cash_flow",
+                    "net_operate_cash_flow",
+                    "经营活动产生的现金流量净额",
+                    "经营活动现金流量净额",
+                ],
+            )
+        if net_cashflow is None:
+            return pd.Series(dtype=float)
+
+        net_cashflow_ttm = _ttm(net_cashflow.astype(float))
+        total_shares = _get_total_shares(income_raw, balance_raw)
+        if total_shares is None:
+            return pd.Series(dtype=float)
+
+        total_shares = total_shares.astype(float).reindex(
+            net_cashflow_ttm.index, method="ffill"
+        )
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = np.where(
+                np.abs(total_shares) > 1e-12, net_cashflow_ttm / total_shares, np.nan
+            )
+        series = pd.Series(result, index=net_cashflow_ttm.index, dtype=float)
+
+        if end_date:
+            series = series[series.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            series = series.tail(count)
+
+        return series

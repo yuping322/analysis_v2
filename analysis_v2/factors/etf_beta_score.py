@@ -36,12 +36,12 @@ def compute_etf_trend_r2(close: pd.DataFrame, window: int = 20) -> pd.DataFrame:
         vals = close[col].values
         ci = result.columns.get_loc(col)
         for i in range(window, n):
-            y = vals[i - window:i]
+            y = vals[i - window : i]
             mask = np.isfinite(y)
             if mask.sum() < 5:
                 continue
             yc = y[mask] - y[mask].mean()
-            xc = x_idx[i - window:i][mask] - x_idx[i - window:i][mask].mean()
+            xc = x_idx[i - window : i][mask] - x_idx[i - window : i][mask].mean()
             denom = np.sum(xc**2) * np.sum(yc**2)
             if denom < 1e-12:
                 continue
@@ -53,14 +53,14 @@ def compute_etf_composite(close: pd.DataFrame, vol_weight: float = 0.5) -> pd.Da
     """ETF composite score: vol(50%) + trend-R²(50%), ranked."""
     vol_r = compute_etf_vol_rank(close)
     trnd_r = compute_etf_trend_r2(close)
-    composite = (vol_r * vol_weight + trnd_r * (1 - vol_weight))
+    composite = vol_r * vol_weight + trnd_r * (1 - vol_weight)
     return composite.rank(axis=1, pct=True).fillna(0.5)
 
 
 # Register the composite factor
 FactorRegistry.register(
     "etf_vol_trnd_score",
-    lambda df: compute_etf_composite(df),
+    lambda df, **_kwargs: compute_etf_composite(df),
     aliases=["ETF_VOL_TRND", "etf_beta_score"],
     inputs=["close"],
     params={"vol_weight": 0.5},

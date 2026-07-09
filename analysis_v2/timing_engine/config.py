@@ -349,6 +349,17 @@ SIGNAL_WEIGHTS: dict[str, float] = {
     "relative_vol": 0.8,
     "vol_breakout": 1.0,
     "tail_risk": 1.2,
+    # ── 事件驱动决策规则 (v3) ──
+    "rule_r01_consensus_positive_sentiment": 1.5,
+    "rule_r02_newsburst_llm_double_confirm": 1.8,
+    "rule_r03_policy_plus_industry": 1.2,
+    "rule_r04_news_intensity_surge": 1.0,
+    "rule_r05_earnings_analyst_double_confirm": 1.8,
+    "rule_r06_unlock_high_pb": 1.5,
+    "rule_r07_pledge_blacklist": 2.0,  # 风控权重高
+    "rule_r08_llm_strong_negative": 1.8,
+    "rule_r09_news_drought_weak": 0.8,
+    "rule_r10_event_density_attack": 1.5,
     # ── K线形态 ──
     "morning_star": 1.3,
     "evening_star": 1.3,

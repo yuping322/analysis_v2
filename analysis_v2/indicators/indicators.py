@@ -266,11 +266,11 @@ def rsi(close: pd.Series, window: int = 14) -> pd.Series:
     gain = delta.clip(lower=0).rolling(window=window).mean()
     loss = (-delta.clip(upper=0)).rolling(window=window).mean()
     with np.errstate(divide="ignore", invalid="ignore"):
-        # Avoid clamping RSI to 0/100 in extreme trends when loss or gain is zero.
         # Standard RSI is only defined when both gain and loss are non-zero.
+        # gain>0, loss=0 (持续上涨) -> RSI=100; gain=loss=0 (平盘) -> NaN
         rsi_value = np.where(
             loss == 0,
-            np.where(gain == 0, np.nan, np.nan),
+            np.where(gain == 0, np.nan, 100.0),
             100 - (100 / (1 + gain / loss)),
         )
     return pd.Series(rsi_value, index=close.index)
@@ -302,7 +302,8 @@ def kdj(
     high_n = high.rolling(window=n).max()
     denom = high_n - low_n
     rsv = pd.Series(
-        np.where(denom == 0, 50, (close - low_n) / denom * 100), index=close.index
+        np.where(denom == 0, np.nan, (close - low_n) / denom * 100),
+        index=close.index,
     )
     k = rsv.ewm(alpha=1 / m1, adjust=False).mean()
     d = k.ewm(alpha=1 / m2, adjust=False).mean()
@@ -1024,7 +1025,7 @@ def garman_klass_vol(
     log_ho = np.log(high / open_.replace(0, np.nan))
     log_lo = np.log(low / open_.replace(0, np.nan))
     log_co = np.log(close / open_.replace(0, np.nan))
-    gk = 0.5 * log_hl**2 - (2 * np.log(2) - 1) * log_co**2
+    gk = 0.5 * log_hl**2 - (2 * np.log(2) - 1) * log_co**2  # Bug 11: log_hl 已平方, log_co 也已平方
     return np.sqrt(gk.rolling(window, min_periods=1).mean()) * np.sqrt(252)
 
 

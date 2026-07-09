@@ -362,6 +362,7 @@ class DataLoader:
                 df = pd.read_parquet(fp)
                 if "close" not in df.columns or df.empty:
                     continue
+                df["symbol"] = df["symbol"].str.upper()
                 date_str = self._extract_hive_date(fp)
                 close_series[date_str] = df.drop_duplicates(subset="symbol").set_index(
                     "symbol"

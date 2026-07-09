@@ -50,17 +50,27 @@ class FactorSpec:
         if self.panel is not None:
             return self.panel
         if self.expression is not None:
+            from analysis_v2.core import FactorCache
             from analysis_v2.factors.expression.evaluator import evaluate_expression
-            from quantgpt.data.provider import DataProvider
-            dp = DataProvider()
-            df = dp.load_price_data(self.universe, "2018-01-01", "2026-06-11")
-            if df is None:
+
+            cache = FactorCache()
+            ohlcv = cache.load_market_panel("2018-01-01", "2026-06-11")
+            if not ohlcv:
                 raise ValueError(
-                    f"DataProvider.load_price_data() returned None for universe={self.universe}. "
-                    f"This usually means the data source is not available. "
-                    f"Use FactorCache or DataLoader to load data instead."
+                    f"FactorCache.load_market_panel() returned empty data. "
+                    f"This usually means cache is not available. "
+                    f"Run `analysis-v2 data sync daily` to populate."
                 )
-            df = dp.load_fundamental_data(df)
+            df = ohlcv["close"].copy()  # placeholder; expression engine reads from multi-col df
+            # Build a flat (long) frame compatible with the expression evaluator
+            df = df.stack().reset_index()
+            df.columns = ["trade_date", "stock_code", "close"]
+            # Merge OHLCV columns back
+            for _col in ["open", "high", "low", "volume", "amount", "vwap"]:
+                if _col in ohlcv:
+                    _extra = ohlcv[_col].stack().reset_index()
+                    _extra.columns = ["trade_date", "stock_code", _col]
+                    df = df.merge(_extra, on=["trade_date", "stock_code"], how="left")
             # Resolve merge-suffix conflicts (moneyflow vs factor-cache overlap)
             for _col in ["margin_balance", "margin_buy_amount", "margin_repay_amount"]:
                 if _col not in df.columns:
@@ -89,11 +99,24 @@ class FactorSpec:
                 result = result.unstack("symbol")
             return result
         if self.strategy_config is not None:
+            from analysis_v2.core import FactorCache
             from analysis_v2.factor_batch.batch_engine import compute_factor
-            from quantgpt.data.provider import DataProvider
-            dp = DataProvider()
-            df = dp.load_price_data(self.universe, "2018-01-01", "2026-06-11")
-            df = dp.load_fundamental_data(df)
+
+            cache = FactorCache()
+            ohlcv = cache.load_market_panel("2018-01-01", "2026-06-11")
+            if not ohlcv:
+                raise ValueError(
+                    f"FactorCache.load_market_panel() returned empty data. "
+                    f"Run `analysis-v2 data sync daily` to populate."
+                )
+            df = ohlcv["close"].copy()
+            df = df.stack().reset_index()
+            df.columns = ["trade_date", "stock_code", "close"]
+            for _col in ["open", "high", "low", "volume", "amount", "vwap"]:
+                if _col in ohlcv:
+                    _extra = ohlcv[_col].stack().reset_index()
+                    _extra.columns = ["trade_date", "stock_code", _col]
+                    df = df.merge(_extra, on=["trade_date", "stock_code"], how="left")
             return compute_factor(self.strategy_config, df)
         msg = "FactorSpec must have one of: expression, panel, strategy_config"
         raise ValueError(msg)

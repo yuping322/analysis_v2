@@ -33,11 +33,21 @@ def _compute_vpt_windowed(
     return result.rank(axis=1, pct=True).fillna(0.5)
 
 
-def _make_vpt_factor(close: pd.DataFrame, volume: pd.DataFrame, window: int) -> pd.DataFrame:
+def _make_vpt_factor(
+    close: pd.DataFrame, volume: pd.DataFrame, window: int
+) -> pd.DataFrame:
     """Wrapper: handles MultiIndex panel or separate DataFrames."""
     if isinstance(close.columns, pd.MultiIndex):
-        close_df = close.xs("close", axis=1, level=1) if "close" in close.columns.get_level_values(1) else close
-        volume_df = close.xs("volume", axis=1, level=1) if "volume" in close.columns.get_level_values(1) else volume
+        close_df = (
+            close.xs("close", axis=1, level=1)
+            if "close" in close.columns.get_level_values(1)
+            else close
+        )
+        volume_df = (
+            close.xs("volume", axis=1, level=1)
+            if "volume" in close.columns.get_level_values(1)
+            else volume
+        )
     else:
         close_df = close
         volume_df = volume
@@ -53,7 +63,7 @@ for window in [10, 15, 20, 25, 60]:
         aliases.extend(["VPT_20", "vpt_20"])
 
     def _make_func(w: int) -> callable:
-        return lambda df, _w=w: _make_vpt_factor(df, df, _w)
+        return lambda df, _w=w, **_kwargs: _make_vpt_factor(df, df, _w)
 
     FactorRegistry.register(
         name,

@@ -10,8 +10,8 @@ import numpy as np
 import pandas as pd
 
 from ..base import FactorBase, FactorRegistry
-from ..core.fin_normalize import _normalize_balance, _normalize_income
-from ..core.utils import safe_divide
+from ...core.fin_normalize import _normalize_balance, _normalize_income
+from ...core.utils import safe_divide
 from ._utils import _SerialComputeBatchMixin, _get_col, _get_revenue, _get_total_shares, _ttm, _calc_yoy_growth
 
 logger = logging.getLogger(__name__)
@@ -602,3 +602,52 @@ class OperatingCycleFactor(FactorBase):
 @FactorRegistry.register("operating_liability", aliases=["经营性负债"])
 
 
+class OperatingLiabilityFactor(FactorBase):
+    name = "operating_liability"
+    category = "financial"
+    description = "经营性负债 = 总负债 - 金融负债"
+    detail = (
+        "数据来源：资产负债表 (balance: total_liability)、金融负债因子 (financial_liability)\n"
+        "构造/计算方法：\n1. 经营性负债 = 总负债 - 金融负债\n"
+        "经济含义：经营性负债，企业经营活动中自然形成的负债（如应付账款、预收款项）\n"
+        "符号处理/解读：值越高经营性负债越多，说明企业占用上下游资金能力强\n"
+        "缺失处理：总负债或金融负债因子缺失时返回空序列\n"
+        "使用场景/局限：用于区分经营负债与金融负债，评估企业真实杠杆水平"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        balance_raw = self.data_source.get_financial(
+            symbol, table="balance", period="quarterly"
+        )
+        balance = _normalize_balance(balance_raw)
+        if balance.empty:
+            return pd.Series(dtype=float)
+
+        total_liability = _get_col(balance, ["total_liability", "负债合计", "总负债"])
+        if total_liability is None:
+            return pd.Series(dtype=float)
+
+        fl_factor = FactorRegistry.get("financial_liability")
+        if fl_factor is None:
+            return pd.Series(dtype=float)
+
+        financial_liability = fl_factor.compute(symbol, end_date=None, **kwargs)
+        if financial_liability is None or financial_liability.empty:
+            return pd.Series(dtype=float)
+
+        common_idx = total_liability.index.intersection(financial_liability.index)
+        if len(common_idx) == 0:
+            return pd.Series(dtype=float)
+
+        series = (
+            total_liability.loc[common_idx].astype(float)
+            - financial_liability.loc[common_idx].astype(float)
+        )
+
+        if end_date:
+            series = series[series.index <= pd.Timestamp(end_date)]
+        count = kwargs.get("count")
+        if count is not None and count > 0:
+            series = series.tail(count)
+
+        return series

@@ -19,7 +19,6 @@ from typing import TYPE_CHECKING, Literal
 import pandas as pd
 
 from ..core.date_utils import tushare_date
-
 from ..core.types import (
     AdjustType,
     FinancialTable,
@@ -543,6 +542,12 @@ class TradingEventMixin(ABC):
     ) -> pd.DataFrame: ...
     @abstractmethod
     def get_block_deal_summary(self, date: str) -> pd.DataFrame: ...
+    def get_block_trade(self, date: str) -> pd.DataFrame:
+        """大宗交易明细（按日期，每条交易一行）。
+
+        默认未实现；已有 adapter 可 override。AutoDataSource 通过 __getattr__ 委托。
+        """
+        raise NotImplementedError
     def get_market_anomalies(self) -> pd.DataFrame:
         raise NotImplementedError
 

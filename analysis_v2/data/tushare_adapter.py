@@ -14,6 +14,7 @@ from datetime import datetime
 import pandas as pd
 
 from ..core.config import TUSHARE_TOKEN
+from ..core.date_utils import tushare_date
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
@@ -22,8 +23,6 @@ from .abstract_data_source import (
     MinuteFreq,
     ReportPeriod,
 )
-
-from ..core.date_utils import tushare_date
 
 logger = logging.getLogger(__name__)
 
@@ -1980,12 +1979,16 @@ class TushareDataSource(AbstractDataSource):
             df = self._pro.fund_portfolio(ts_code=ts_symbol)
             if df is None or df.empty:
                 return pd.DataFrame()
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "date"})
-                if "ann_date" in df.columns:
-                    df = df.drop(columns=["ann_date"])
-            elif "ann_date" in df.columns:
-                df = df.rename(columns={"ann_date": "date"})
+            col_map = {
+                "end_date": "date",
+                "ann_date": "date",
+                "hold_ratio": "weight",
+                "hold_amount": "market_value",
+                "hold_shares": "shares",
+            }
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "ts_code" in df.columns:
+                df["symbol"] = df["ts_code"].apply(normalize_symbol)
             if "date" in df.columns or "date" in df.index.names:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
@@ -2973,6 +2976,22 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_block_deal_summary for {date}: {e}", exc_info=True)
             return pd.DataFrame()
 
+    def get_block_trade(self, date: str) -> pd.DataFrame:
+        """大宗交易明细（按日期，每条交易一行；区别于 block_deal_summary 的日汇总）"""
+        try:
+            self._ensure_pro()
+            df = self._pro.block_trade(
+                start_date=self._normalize_date(date),
+                end_date=self._normalize_date(date),
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            err_msg = f"get_block_trade for {date}: {e}"
+            logger.error(err_msg, exc_info=True)
+            return pd.DataFrame()
+
     def get_index_minute(
         self,
         symbol: str,
@@ -3329,20 +3348,28 @@ class TushareDataSource(AbstractDataSource):
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
+            ts_start = self._normalize_date(start_date) if start_date else None
+            ts_end = self._normalize_date(end_date) if end_date else None
             df = self._pro.dividend(
                 ts_code=ts_symbol,
-                start_date=self._normalize_date(start_date) if start_date else None,
-                end_date=self._normalize_date(end_date) if end_date else None,
+                start_date=ts_start,
+                end_date=ts_end,
             )
             if df is None or df.empty:
                 return pd.DataFrame()
             col_map = {
+                "ann_date": "ex_date",
                 "stk_div": "stock_div",
                 "stk_bo_rate": "transfer_div",
                 "stk_co_rate": "bonus_distribution",
                 "div_proc": "div_describe",
+                "cash_div": "cash_div",
             }
             df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "ts_code" in df.columns:
+                df["symbol"] = df["ts_code"].apply(normalize_symbol)
+            if "ann_date" in df.columns and "ex_date" not in df.columns:
+                df = df.rename(columns={"ann_date": "ex_date"})
             return df
         except Exception as e:
             logger.error(f"get_dividend_detail for {symbol}: {e}")

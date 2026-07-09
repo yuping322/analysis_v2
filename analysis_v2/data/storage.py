@@ -263,7 +263,7 @@ class StorageDataSource(AbstractDataSource):
 
             end_dt = (
                 datetime.datetime.strptime(end_date, "%Y-%m-%d")
-                if end_date
+                if end_date and isinstance(end_date, str) and end_date.lower() not in ('none', 'nan', '')
                 else datetime.date.today()
             )
             start_dt = end_dt - datetime.timedelta(days=int(count * 1.5) + 30)
@@ -421,8 +421,13 @@ class StorageDataSource(AbstractDataSource):
         return result
 
     def get_call_auction(self, symbol: str, date: str) -> pd.DataFrame:
-        msg = "Call auction data not stored in market_data"
-        raise NotImplementedError(msg)
+        return pd.DataFrame()
+
+    def get_stock_news(self, symbol: str | None = None) -> pd.DataFrame:
+        return pd.DataFrame()
+
+    def get_stock_hot_rank(self, date: str | None = None) -> pd.DataFrame:
+        return pd.DataFrame()
 
     def get_valuation(
         self,

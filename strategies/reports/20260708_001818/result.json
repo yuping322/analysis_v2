@@ -1,0 +1,64 @@
+{
+  "run_id": "20260708_001818",
+  "timestamp": "2026-07-08T00:19:20",
+  "args": {
+    "start": "2024-01-01",
+    "end": "2024-12-31",
+    "top_n": 30,
+    "hold_days": 5,
+    "rebalance_days": 5,
+    "out_dir": null
+  },
+  "summary": [
+    {
+      "sid": "s1_regime_conditional",
+      "name": "Regime-Conditional 因子选择 ⭐",
+      "sharpe": -0.8333977678742144,
+      "annual_return": -0.2685986973030632,
+      "max_drawdown": -0.43240088298564033,
+      "win_rate": 0.4583333333333333,
+      "annual_turnover": 37.912000000000006,
+      "total_cost_bps": 288.85333333333335,
+      "benchmark_sharpe": 0.3518237143822912,
+      "benchmark_annual_return": 0.0640931002016909,
+      "elapsed_seconds": 19.8
+    },
+    {
+      "sid": "s2_dynamic_weights",
+      "name": "Dynamic Weight (AlphaForge) ⭐",
+      "sharpe": -0.4978577531699415,
+      "annual_return": -0.1838398873538687,
+      "max_drawdown": -0.47560961939118784,
+      "win_rate": 0.45041322314049587,
+      "annual_turnover": 65.04793388429754,
+      "total_cost_bps": 499.7333333333334,
+      "benchmark_sharpe": 0.3518237143822912,
+      "benchmark_annual_return": 0.0640931002016909,
+      "elapsed_seconds": 10.4
+    },
+    {
+      "sid": "s3_fscore_quality",
+      "error": "'roa_q'",
+      "name": "s3_fscore_quality"
+    },
+    {
+      "sid": "s4_low_vol_defensive",
+      "name": "Low-Vol Defensive",
+      "sharpe": -0.629586776900667,
+      "annual_return": -0.10568776661414869,
+      "max_drawdown": -0.20528830702723608,
+      "win_rate": 0.49173553719008267,
+      "annual_turnover": 11.38512396694215,
+      "total_cost_bps": 87.46666666666667,
+      "benchmark_sharpe": 0.3518237143822912,
+      "benchmark_annual_return": 0.0640931002016909,
+      "elapsed_seconds": 8.9
+    },
+    {
+      "sid": "s5_single_factor_baseline",
+      "error": "'eps'",
+      "name": "s5_single_factor_baseline"
+    }
+  ],
+  "s5_baselines": null
+}

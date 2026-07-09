@@ -419,7 +419,7 @@ class SessionDataSource:
             for adj_type, adj_group in group.groupby("adjust"):
                 sub_df = adj_group.reset_index(drop=True)
                 sub_df = sub_df.drop(columns=["adjust"], errors="ignore")
-                if max_count is not None and max_count > 0 and len(sub_df) > max_count:
+                if max_count is not None and len(sub_df) > max_count:
                     sub_df = sub_df.tail(max_count)
                 sub_df.index = pd.to_datetime(sub_df["date"], )
                 sub_df.index.name = None

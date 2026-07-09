@@ -38,6 +38,8 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 from analysis_v2.core import FactorCache
+from analysis_v2.data.event_live import fetch as _event_fetch
+from analysis_v2.data.event_live import supported_tables as _event_tables
 
 logger = logging.getLogger(__name__)
 
@@ -568,6 +570,34 @@ def list_dimensions() -> list[str]:
     return sorted(DIMENSION_FACTOR_MAP.keys())
 
 
+def fetch_event(
+    table: str,
+    *,
+    date: str | None = None,
+    write_cache: bool = False,
+    **kwargs: Any,
+) -> pd.DataFrame:
+    """按需实时拉取事件驱动数据（涨停跌停/龙虎榜/集合竞价/经济日历等）.
+
+    默认仅在内存中返回 DataFrame，不落本地缓存（事件数据时效性高）。
+    需要跨进程复用时设 write_cache=True。
+
+    Usage:
+        df = fetch_event("dragon_tiger", date="2026-07-08")
+        df = fetch_event("limit_up_pool", date="2026-07-08", write_cache=True)
+
+    Unsupported tables raise NotImplementedError (见 analysis_v2.data.event_live)。
+    """
+    return _event_fetch(
+        table, date=date, write_cache=write_cache, **kwargs
+    )
+
+
+def list_event_tables() -> list[str]:
+    """列出 fetch_event 当前支持的表（实时拉取，不依赖本地缓存）"""
+    return _event_tables()
+
+
 def list_presets() -> dict[str, list[str]]:
     """List all available presets and their dimensions."""
     from analysis_v2.evaluation.reporting.market_assessment.factor_loader import PRESETS
@@ -603,6 +633,8 @@ def do(what: str, **kwargs: Any) -> Any:
         "walkforward": walkforward,
         "data_quality": data_quality,
         "group_returns": group_returns,
+        "fetch_event": fetch_event,
+        "list_event_tables": list_event_tables,
     }
     fn = task_map.get(what)
     if fn is None:
@@ -710,21 +742,24 @@ def neutralize(
     else:
         factor_panel = factor
 
-    group_table = "sector" if by in ("industry", "sector") else by
-    meta = cache.load_meta_panel(group_table)
+    group_table = "industry" if by in ("industry", "sector") else by
+    meta = cache.load_meta_panel(group_table, end)
 
     if isinstance(meta, pd.DataFrame) and "symbol" in meta.columns:
         meta = meta.set_index("symbol")
     if isinstance(meta, dict):
         meta = next(iter(meta.values()))
 
-    if "industry" not in meta.columns:
+    # Bug 5: 生产表列名是 industry_l1/l2/l3 而非 industry
+    industry_cols = ["industry_l1", "industry_l2", "industry_l3"]
+    industry_col = next((c for c in industry_cols if c in meta.columns), None)
+    if industry_col is None:
         raise ValueError(
-            f"Meta table '{group_table}' has no 'industry' column; "
+            f"Meta table '{group_table}' has no industry column; "
             f"available: {list(meta.columns)}"
         )
 
-    symbol_to_group = meta["industry"].to_dict()
+    symbol_to_group = meta[industry_col].to_dict()
 
     result = factor_panel.copy()
     for dt in result.index:

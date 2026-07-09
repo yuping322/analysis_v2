@@ -447,7 +447,81 @@ quality = eval.quality(factor)                          # → {coverage, nan_rat
 完整参考脚本见 `scripts/_reference_script_eval.py`，包含从数据加载到评估报告的全流程。
 
 
+## 事件驱动数据按需实时拉
+
+> **核心约定**：以下 11 类事件型数据**默认不再每日同步到本地缓存**，按需实时拉取：
+> `limit_up_pool`、`limit_down_pool`、`call_auction`、`block_deal_summary`、
+> `block_trade`、`fund_portfolio`、`dragon_tiger`、`dragon_tiger_detail`、
+> `market_spot`、`industry_daily`、`eco_calendar`。
+>
+> **理由**：低频使用 + 时效性高，本地缓存价值低；改用实时 API 按需拉，避免 daily sync
+> 在这些表上的 ~260 MB / 天 上的浪费。
+
+### 三种拉取方式
+
+**方式 1 — CLI（最直接）**
+```bash
+analysis-v2 data event --list                              # 列出支持表（11 张）
+analysis-v2 data event dragon_tiger --date 2026-07-08     # 单表单日
+analysis-v2 data event limit_up_pool --date 2026-07-08 --write-cache
+analysis-v2 data event block_trade --date 2026-07-08      # 大宗交易明细
+analysis-v2 data event call_auction --symbol 000001.SZ --date 2026-07-08
+analysis-v2 data event industry_daily --industry-name 计算机设备 --date 2026-07-08
+```
+
+**方式 2 — 主 API（脚本里用）**
+```python
+from analysis_v2.api import fetch_event, list_event_tables, do
+print(list_event_tables())                            # 11 张表
+df = fetch_event("dragon_tiger", date="2026-07-08")
+df = fetch_event("limit_up_pool", date="2026-07-08", write_cache=True)
+df = fetch_event("block_trade", date="2026-07-08")
+df = do("fetch_event", table="eco_calendar")
+```
+
+**方式 3 — 模块级 helper**
+```python
+from analysis_v2.data.event_live import EventLive, fetch, supported_tables
+live = EventLive()
+df = live.dragon_tiger("2026-07-08")           # 内存数据
+df = live.fund_portfolio("110011.OF")           # 基金持仓（季频）
+df = fetch("market_spot", date="2026-07-08", write_cache=True)
+```
+
+### 默认行为
+
+- 默认 **不写本地缓存**（`write_cache=False`），数据仅在内存中返回
+- 加 `--write-cache` / `write_cache=True` 时按 `data_cache/market_data/daily/<table>/date=<date>/data.parquet` 路径落本地
+- 网络无数据 / token 缺失：`fetch_event()` 返回空 DataFrame；CLI 报 `No data` 并 exit 1
+- 未知表：CLI 返回 `Error: 未知表 'xxx'`，Python 抛 `ValueError`
+- 11/11 表全部已注册到 `AutoDataSource._ROUTER_CATEGORY`（含 `get_block_trade`），配置 Tushare/AKShare token 后即拉
+
+### 下游兼容
+
+- 现有 `factors/defense_event.py` / `signals/smart_money.py` / `timing_engine/*` 等下游代码继续读本地旧缓存（不删）
+- 新增需求走 `fetch_event()` / `EventLive`，**禁止** `pd.read_parquet("data_cache/.../dragon_tiger")`
+- 历史任务（factor pipeline）若依赖本地缓存缺失，调用 `EventLive().fetch(...)` 补取即可
+
+### 显式批量同步（如果确实需要落全量本地）
+
+```bash
+analysis-v2 data sync event              # 拉全部 11 张 event 表到本地
+```
+
+PLANS 中已注册：`daily` / `bulk` / `event` / `ondemand`(别名) / `all` / `concepts`。
+
 ## 变更历史
+
+- 2026-07-09 **事件驱动数据分层（按需实时拉）**:
+  1. `data_download/plans.py` 新增 EVENT_PLAN（11 张表，8 个 stage），从 DAILY_PLAN 抽离 5 个事件型 stage：`block_deal_summary`、`limit_up_pool/limit_down_pool`、`call_auction`、`fund_portfolio`
+  2. `data_download/plans.PLANS` 注册 `event` / `ondemand` 别名
+  3. 新增 `analysis_v2/data/event_live.py`：顶层 `fetch()` 函数 + `EventLive` 类，封装 10 类事件表的实时拉取（`block_trade` AutoDataSource 当前未暴露，标 `NotImplementedError`）
+  4. `analysis_v2/api.py` 新增 `fetch_event()` / `list_event_tables()`，接入 `do()` dispatch
+  5. `cli_commands/data.py` 新增 `analysis-v2 data event <table>` 子命令（`--date` / `--symbol` / `--fund-code` / `--industry-name` / `--country` / `--write-cache` / `--json` / `--list`）
+  6. 影响：`data sync daily` 不再拉 ~260 MB / 天的事件型数据；龙虎榜等表改为按需实时拉
+  7. ruff 通过：`event_live.py` 0 error；`plans.py` 仅新增 DTZ005 已加 timezone.utc
+  8. 补全接口：`tushare_adapter.py` 新增 `get_block_trade(date)` 实现（暴露内部已能调用的 `self._pro.block_trade`）；`router.py._ROUTER_CATEGORY` 注册 `get_block_trade`；`abstract_data_source.py` 提供 NotImplementedError 兜底；`event_live.py` `_UNSUPPORTED` 移除 block_trade。`data sync daily --dry-run` 因 `compute_index_valuation.py` pre-existing import bug 跑不动，与本次改动无关
+  9. 端到端验证：`data event dragon_tiger --date 2026-07-08 --json` 拉到 96 条；`data event limit_up_pool --date 2026-07-08` 拉到 47 条
 
 - 2026-07-06 **API 缺口补齐 + 反模式拦截**:
   1. `analysis_v2/api.py` 新增 5 公开函数: `custom_factor()`, `neutralize()`, `walkforward()`, `data_quality()`, `group_returns()`

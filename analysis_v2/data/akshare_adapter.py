@@ -2084,7 +2084,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         end_date: str | None = None,
         count: int | None = None,
     ) -> pd.DatetimeIndex:
-        """获取交易日历（使用 exchange_calendars，包含真实 A 股休市日）"""
+        """获取交易日历（优先 exchange_calendars，fallback 生成周一到周五）"""
         try:
             import exchange_calendars as ec
 
@@ -2099,9 +2099,23 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 sessions = sessions[-count:]
 
             return pd.DatetimeIndex(sessions)
+        except ImportError:
+            logger.warning("exchange_calendars not installed, falling back to weekday calendar")
+            _start = start_date or "2018-01-01"
+            _end = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
+            sessions = pd.bdate_range(_start, _end)
+            if count is not None and len(sessions) > count:
+                sessions = sessions[-count:]
+            return pd.DatetimeIndex(sessions)
         except Exception as e:
             log_api_error("get_trading_calendar", e)
-            return pd.DatetimeIndex([])
+            logger.warning("Falling back to weekday calendar due to error: %s", e)
+            _start = start_date or "2018-01-01"
+            _end = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
+            sessions = pd.bdate_range(_start, _end)
+            if count is not None and len(sessions) > count:
+                sessions = sessions[-count:]
+            return pd.DatetimeIndex(sessions)
 
     def get_stock_info(
         self,

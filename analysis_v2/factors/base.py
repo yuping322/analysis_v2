@@ -361,14 +361,19 @@ class FactorBase(ABC):
         results = {}
         is_multi_col = False
         sub_columns = None
+        first_non_empty_seen = False
 
         for symbol, result in computed.items():
             if isinstance(result, pd.DataFrame) and not result.empty:
-                if sub_columns is None:
+                if not first_non_empty_seen:
                     sub_columns = result.columns.tolist()
-                    is_multi_col = True
+                    is_multi_col = len(sub_columns) > 1
+                    first_non_empty_seen = True
                 if result.columns.tolist() != sub_columns:
-                    continue
+                    raise FactorComputeError(
+                        f'Factor "{self.name}" multi-column output mismatch: '
+                        f'symbol {symbol} has columns {list(result.columns)} but expected {sub_columns}'
+                    )
                 for col in sub_columns:
                     if col not in results:
                         results[col] = {}

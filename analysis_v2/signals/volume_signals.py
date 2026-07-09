@@ -610,8 +610,8 @@ class VolumeClimaxSignal(SignalBase):
                     signals.append(
                         {
                             "date": date,
-                            "type": "volume_climax_buy",
-                            "direction": "buy",
+                            "type": "volume_climax_sell",
+                            "direction": "sell",
                             "strength": strength,
                             "metadata": {
                                 "vol_ratio": ratio,
@@ -624,8 +624,8 @@ class VolumeClimaxSignal(SignalBase):
                     signals.append(
                         {
                             "date": date,
-                            "type": "volume_climax_sell",
-                            "direction": "sell",
+                            "type": "volume_climax_buy",
+                            "direction": "buy",
                             "strength": strength,
                             "metadata": {
                                 "vol_ratio": ratio,

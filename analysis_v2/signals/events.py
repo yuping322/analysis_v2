@@ -733,17 +733,26 @@ class MarketAnomalySignal(SignalBase):
                 return _EMPTY
             anomalies[code_col] = anomalies[code_col].astype(str)
             symbol_code = symbol.split(".")[0] if "." in symbol else symbol
-            symbol_anomalies = anomalies[anomalies[code_col] == symbol_code]
+            symbol_anomalies = anomalies[
+                (anomalies[code_col] == symbol_code)
+                | (anomalies[code_col].str.split(".").str[0] == symbol_code)
+            ]
             if symbol_anomalies.empty:
                 return _EMPTY
 
             info_col = "相关信息" if "相关信息" in anomalies.columns else None
             board_col = "板块" if "板块" in anomalies.columns else None
+            has_direct_change_pct = "change_pct" in symbol_anomalies.columns
 
             for _, row in symbol_anomalies.iterrows():
                 change_pct = 0.0
                 volume_ratio = 0.0
-                if info_col:
+                if has_direct_change_pct:
+                    try:
+                        change_pct = float(row.get("change_pct", 0.0) or 0.0)
+                    except (ValueError, TypeError):
+                        change_pct = 0.0
+                elif info_col:
                     info_str = str(row.get(info_col, ""))
                     parts = info_str.split(",")
                     if len(parts) >= 3:

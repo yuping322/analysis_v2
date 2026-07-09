@@ -721,10 +721,10 @@ def compute_index_regime_series(
     """
     if end is not None:
         end = pd.Timestamp(end)
-        idx = index_close[idx.index <= end]
+        index_close = index_close[index_close.index <= end]
     
     records = []
-    for dt in sorted(idx.index):
+    for dt in sorted(index_close.index):
         hist = index_close[index_close.index < dt].dropna()
         if len(hist) >= min_history:
             r, detail = detect_regime(hist)

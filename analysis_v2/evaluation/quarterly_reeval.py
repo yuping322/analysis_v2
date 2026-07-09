@@ -164,7 +164,7 @@ class QuarterlyFactorRefresh:
     ) -> float | None:
         dt_slice = train_dates[:min(len(train_dates) - 1, 120)]
         daily_ls = []
-        for j in range(len(dt_slice)):
+        for j in range(len(dt_slice) - 1):
             t = dt_slice[j]
             t1 = dt_slice[j + 1]
             factor_row = fp.loc[t].dropna()

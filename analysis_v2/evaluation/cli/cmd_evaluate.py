@@ -18,6 +18,76 @@ from .reporter import ReportGenerator
 logger = logging.getLogger(__name__)
 
 
+def _log_empty_results_error(
+    engine: EvaluationEngine,
+    factor_names: list[str],
+    is_quick: bool,
+    config: EvaluationConfig,
+) -> None:
+    """Diagnose why evaluation produced empty results and log a specific error.
+
+    Distinguishes between three root causes so the user knows which fix to apply:
+      A) Factors not found in cache (none of the requested names mapped to cached files).
+      B) Market / close panel data missing for the date range.
+      C) Evaluation ran but produced no rows (e.g. all-NAN factors, date mismatch).
+    """
+    requested = set(config.evaluation.factors or [])
+    if requested:
+        cached = set(getattr(engine, "available_factors", set()) or set())
+        missing = requested - cached
+        if missing and not cached.intersection(requested):
+            logger.error(
+                "Evaluation empty: %d requested factor(s) not found in cache: %s",
+                len(missing),
+                sorted(missing)[:10],
+            )
+            logger.error(
+                "Fix: pre-compute via `analysis-v2 factor pool` or "
+                "`analysis-v2 factor-batch`, then re-run."
+            )
+            return
+
+    try:
+        has_close = bool(getattr(engine, "has_close_panel", lambda: False)())
+    except Exception:
+        has_close = False
+    if is_quick and not has_close:
+        logger.error(
+            "Evaluation empty: quick mode requires a close panel for IC+spread, "
+            "but no close panel data is available for range [%s, %s].",
+            config.data.start_date,
+            config.data.end_date,
+        )
+        logger.error(
+            "Fix: run `analysis-v2 data sync daily` to populate market data, "
+            "or re-run without --quick to use returns-based evaluation."
+        )
+        return
+
+    if is_quick:
+        logger.error(
+            "Evaluation empty: quick mode produced no rows for %d factor(s) on "
+            "range [%s, %s]. Likely causes: all-NaN factor values, date mismatch "
+            "between factor and close panels, or empty intersection of symbols.",
+            len(factor_names),
+            config.data.start_date,
+            config.data.end_date,
+        )
+    else:
+        logger.error(
+            "Evaluation empty: engine produced no rows for %d factor(s) on "
+            "range [%s, %s]. Likely causes: factor or returns data missing for "
+            "this range, all-NaN values, or empty symbol intersection.",
+            len(factor_names),
+            config.data.start_date,
+            config.data.end_date,
+        )
+    logger.error(
+        "Fix: verify `data_cache/factors/` and `data_cache/market_data/` contain "
+        "data for the requested range; check factor list via `analysis-v2 factor list`."
+    )
+
+
 def cmd_evaluate(args: argparse.Namespace) -> int:
     """
     evaluate 子命令主入口。
@@ -95,16 +165,7 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
         results_df = engine.run(factor_names=factor_names)
 
     if results_df.empty:
-        if config.evaluation.quick:
-            logger.error(
-                "No evaluation results produced. Quick mode needs close panel data. "
-                "Try without --quick, or check that market data exists for the date range."
-            )
-        else:
-            logger.error(
-                "No evaluation results produced. Check that factor and returns data are "
-                "available for the selected date range."
-            )
+        _log_empty_results_error(engine, factor_names, is_quick, config)
         return 1
 
     # 如果是 top_n 模式，截取前 N 个

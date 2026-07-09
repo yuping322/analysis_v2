@@ -430,6 +430,7 @@ _ROUTER_CATEGORY: dict[str, tuple] = {
     "get_ah_premium": ("auxiliary", {}),
     "get_margin_trading": ("auxiliary", {}),
     "get_dragon_tiger_list": ("trading_events", {}),
+    "get_block_trade": ("trading_events", {}),
     "get_dragon_tiger_summary": ("trading_events", {}),
     "get_limit_up_pool": ("trading_events", {}),
     "get_limit_down_pool": ("trading_events", {}),

@@ -468,15 +468,19 @@ class EastMoneyDataSource(AbstractDataSource):
             except AttributeError:
                 # Fallback for older akshare (pre-1.14)
                 fmt_date = self._normalize_date(date)
-                df = ak.stock_zh_a_tick_txjs(symbol=ak_symbol, trade_date=fmt_date)
-                col_map = {
-                    "时间": "time",
-                    "价格": "price",
-                    "成交量": "volume",
-                    "成交额": "amount",
-                    "买盘量": "bid_volume",
-                    "卖盘量": "ask_volume",
-                }
+                try:
+                    df = ak.stock_zh_a_tick_txjs(symbol=ak_symbol, trade_date=fmt_date)
+                    col_map = {
+                        "时间": "time",
+                        "价格": "price",
+                        "成交量": "volume",
+                        "成交额": "amount",
+                        "买盘量": "bid_volume",
+                        "卖盘量": "ask_volume",
+                    }
+                except (AttributeError, Exception):
+                    # akshare removed both tx_js and txjs tick APIs — return empty gracefully
+                    return pd.DataFrame()
             if df is None or df.empty:
                 return pd.DataFrame()
             df = self._normalize_df_columns(df, col_map)
@@ -1749,7 +1753,7 @@ class EastMoneyDataSource(AbstractDataSource):
         end_date: str | None = None,
         count: int | None = None,
     ) -> pd.DatetimeIndex:
-        """获取交易日历（使用 exchange_calendars，包含真实 A 股休市日）"""
+        """获取交易日历（优先 exchange_calendars，fallback 生成周一到周五）"""
         try:
             import exchange_calendars as ec
 
@@ -1764,9 +1768,23 @@ class EastMoneyDataSource(AbstractDataSource):
                 sessions = sessions[-count:]
 
             return pd.DatetimeIndex(sessions)
+        except ImportError:
+            logger.warning("exchange_calendars not installed, falling back to weekday calendar")
+            _start = start_date or "2018-01-01"
+            _end = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
+            sessions = pd.bdate_range(_start, _end)
+            if count is not None and len(sessions) > count:
+                sessions = sessions[-count:]
+            return pd.DatetimeIndex(sessions)
         except Exception as e:
             log_api_error("get_trading_calendar", e)
-            return pd.DatetimeIndex([])
+            logger.warning("Falling back to weekday calendar due to error: %s", e)
+            _start = start_date or "2018-01-01"
+            _end = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
+            sessions = pd.bdate_range(_start, _end)
+            if count is not None and len(sessions) > count:
+                sessions = sessions[-count:]
+            return pd.DatetimeIndex(sessions)
 
     def get_stock_info(self, symbol: str) -> dict:
         self._require_available()

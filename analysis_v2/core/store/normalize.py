@@ -509,6 +509,8 @@ def compat_after_read(
     df: pd.DataFrame,
     schema: dict[str, str] | None = None,
     primary_key: list[str] | str | None = None,
+    partition_by: str | None = None,
+    partition_value: str | None = None,
 ) -> pd.DataFrame:
     """读取后兼容处理：处理不同源/历史数据的格式差异。
 
@@ -518,6 +520,7 @@ def compat_after_read(
     2b. 字段别名统一（不同数据源别名 → canonical，含 union 共存合并）
     3. symbol 列标准化
     4. 日期列归一化
+    4b. 注入缺失的分区键列（从路径中恢复）
     5. int->float 兼容（按 schema 还原类型）
     6. 补全缺失列
     7. inf -> NaN
@@ -527,6 +530,8 @@ def compat_after_read(
         df: 读取到的 DataFrame（来自 DuckDB 或 pandas）
         schema: 表 schema
         primary_key: 主键列名
+        partition_by: 分区键列名（如 'date'），用于注入缺失列
+        partition_value: 分区键值（如 '2026-01-04'），用于注入缺失列
 
     Returns:
         兼容处理后的 DataFrame
@@ -567,6 +572,10 @@ def compat_after_read(
 
     # 4. 日期列归一化
     result = _normalize_date_columns(result)
+
+    # 4b. 注入缺失的分区键列（从路径中恢复）
+    if partition_by and partition_value and partition_by not in result.columns:
+        result[partition_by] = partition_value
 
     # 5. 类型兼容：int->float 还原
     if schema is not None:

@@ -44,7 +44,7 @@ def _listing_date_filter(
     """过滤掉上市不足 ipo_days 天的股票。
     通过 datasource 的 listing_date 获取。
     """
-    from ..data import AutoDataSource
+    from analysis_v2.data.router import AutoDataSource
     ds = AutoDataSource()
     result: set[str] = set()
     for sym in symbols:
@@ -62,7 +62,7 @@ def _st_688_paused_mask(
     end_date: str,
 ) -> pd.Series:
     """返回 boolean Series, True=可交易(非ST, 非688, 非停牌)。"""
-    from ..data import AutoDataSource
+    from analysis_v2.data.router import AutoDataSource
     ds = AutoDataSource()
     result = {}
     for sym in symbols:
@@ -107,14 +107,6 @@ def small_cap_value_universe(
         return universe.index
     ranks = universe.rank(pct=True)
     return universe[ranks <= cap_low_pct].index
-
-
-DEFAULT_MIN_CAP = 15.0
-DEFAULT_MAX_CAP = 60.0
-DEFAULT_MAX_PB = 1.5
-DEFAULT_MAX_PE = 20.0
-DEFAULT_CAP_LOW_PCT = 0.30
-DEFAULT_IPO_DAYS = 180
 
 
 def build_smallcap_value_universe(

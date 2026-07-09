@@ -1,11 +1,8 @@
-"""Legacy JoinQuant-style strategies — Strat01..Strat12.
+"""Legacy JoinQuant-style strategies — Strat01..Strat13 (re-export shim).
 
-Migrated from ``analysis_v2.ml.strat_*`` to consolidate scattered
-strategy prototypes under ``platform.components.strategy``.
-
-Each module re-exports a ``BaseStrategy`` subclass plus helper functions.
-This package also feeds ``legacy_strategies.py`` so every strategy is
-discoverable via ``ALL_STRATEGIES``.
+All legacy strategies have migrated to ``analysis_v2.strategies.legacy.*``.
+This module re-exports symbols for backward compatibility.
+New code should import from ``analysis_v2.strategies.legacy.*`` directly.
 """
 
 from analysis_v2.ml.platform.components.strategy.legacy.strat_01_etf_premium import (

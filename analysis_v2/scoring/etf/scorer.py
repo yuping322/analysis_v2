@@ -68,26 +68,28 @@ class ETFEvaluator:
         return el
 
     def load_etf_hist(self, code: str) -> Optional[pd.DataFrame]:
-        """加载ETF日行情"""
+        """加载ETF日行情（从分区路径补 date 列）"""
         if code in self._hist_cache:
             return self._hist_cache[code]
 
-        parts = sorted(os.listdir("data_cache/market_data/daily/etf_hist/"))
+        root = "data_cache/market_data/daily/etf_hist"
+        if not os.path.isdir(root):
+            return None
+        parts = sorted(os.listdir(root))
         frames = []
         for p in parts:
             if not p.startswith("date="):
                 continue
             try:
-                df = pd.read_parquet(
-                    f"data_cache/market_data/daily/etf_hist/{p}/data.parquet"
-                )
-                # Codes might have .SZ/.SH suffix
+                df = pd.read_parquet(f"{root}/{p}/data.parquet")
+                # Codes might have .SZ/.SH suffix; kept raw 6-digit code
                 df = df[
                     df["etf_code"].str.replace(r"\.(SZ|SH)$", "", regex=True) == code
                 ]
                 if not df.empty:
+                    df["date"] = pd.to_datetime(p.replace("date=", ""))
                     frames.append(df)
-            except:
+            except Exception:
                 continue
 
         if not frames:
@@ -95,6 +97,31 @@ class ETFEvaluator:
         result = pd.concat(frames, ignore_index=True).sort_values("date")
         self._hist_cache[code] = result
         return result
+
+    def load_etf_panel(
+        self, lookback_days: int = 260
+    ) -> Optional[pd.DataFrame]:
+        """批量加载ETF日行情面板（CLI 用，pyarrow dataset 分区下推，~0.2s 取一年）。
+
+        返回 DataFrame 的列为：
+          etf_code, open, high, low, close, volume, amount, _source, date
+        """
+        root = "data_cache/market_data/daily/etf_hist"
+        if not os.path.isdir(root):
+            return None
+        parts = sorted(p for p in os.listdir(root) if p.startswith("date="))
+        dates = [p.replace("date=", "") for p in parts[-lookback_days:]]
+        try:
+            df = pd.read_parquet(
+                root,
+                filters=[("date", "in", dates)],
+            )
+        except Exception:
+            return None
+        if df.empty:
+            return None
+        df["date"] = pd.to_datetime(df["date"])
+        return df
 
     def fetch_achievement(self, code: str) -> Optional[pd.DataFrame]:
         """获取成就数据（带缓存）"""
@@ -379,3 +406,80 @@ class ETFEvaluator:
             print(report[:2000])  # Print first bit
 
         return all_results
+
+    def run_quick_panel(
+        self,
+        etfs: Optional[pd.DataFrame] = None,
+        panel: Optional[pd.DataFrame] = None,
+        lookback_days: int = 260,
+        category: Optional[str] = None,
+        top: Optional[int] = None,
+    ) -> list[dict]:
+        """快速评分（CLI 入口）。
+
+        依赖 `data_cache/market_data/daily/etf_hist/` 的分区数据，不发起任何网络请求。
+        评分仅基于日行情 panel（不引入雪球业绩/费率文件），维度仍走 evaluate_single
+        的同一逻辑（风控/流动/成本默认值），适合作为占位合理评分。
+
+        Args:
+            etfs: ETF 列表，None 时调用 load_all_etfs()
+            panel: 已加载的日行情 panel DataFrame，None 时调用 load_etf_panel()
+            lookback_days: 加载 panel 时取最近多少交易日
+            category: 仅保留此品类；None 表示全部
+            top: 仅保留前 N 名；None 表示全部
+
+        Returns:
+            按总分降序排列的评分结果列表（已置 category_rank）
+        """
+        if etfs is None:
+            etfs = self.load_all_etfs()
+        if category:
+            etfs = etfs[etfs["category"] == category]
+        if panel is None:
+            panel = self.load_etf_panel(lookback_days=lookback_days)
+        if panel is None or panel.empty or etfs.empty:
+            return []
+
+        # 按代码索引 panel，使用原始 6 位代码作为键
+        panel = panel.copy()
+        panel["code6"] = panel["etf_code"].str.replace(
+            r"\.(SZ|SH|OF)$", "", regex=True
+        )
+        grouped = {code6: g.sort_values("date") for code6, g in panel.groupby("code6")}
+
+        results: list[dict] = []
+        for _, row in etfs.iterrows():
+            code_raw = row.get("etf_code", row.get("基金代码", ""))
+            code = (
+                str(code_raw)
+                .replace(".SZ", "")
+                .replace(".SH", "")
+                .replace(".OF", "")
+            )
+            name = str(row.get("name", row.get("基金简称", code_raw)))
+            cat = row.get("category", "其他ETF")
+
+            hist_df = grouped.get(code)
+            n_trading = len(hist_df) if hist_df is not None else 0
+
+            result = self.evaluate_single(
+                code, name, cat, hist_df=hist_df, ach_df=None
+            )
+
+            # 流动性硬过滤（成就/规模数据无源数据时略过规模/存续期过滤）
+            from .filters import liquidity_filter
+
+            adv = result.get("adv_20d", 0) if isinstance(result.get("adv_20d"), (int, float)) else 0
+            liq_pass, liq_reason = liquidity_filter(adv, cat)
+            result["filter_passed"] = bool(liq_pass)
+            result["filter_reasons"] = [] if liq_pass else [liq_reason]
+            result["n_trading_days"] = n_trading
+
+            results.append(result)
+
+        # 全局排名（或品类内排名）
+        results.sort(key=lambda r: r["total_score"], reverse=True)
+        for i, r in enumerate(results, 1):
+            r["category_rank"] = i
+
+        return results if top is None else results[: int(top)]

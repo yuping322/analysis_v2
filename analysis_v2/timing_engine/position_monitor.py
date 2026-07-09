@@ -171,6 +171,7 @@ class PositionMonitor:
         with self._lock:
             self._positions.pop(symbol, None)
             self._signal_states.pop(symbol, None)
+            self._minute_states.pop(symbol, None)
 
     def get_position(self, symbol: str) -> Position | None:
         with self._lock:
