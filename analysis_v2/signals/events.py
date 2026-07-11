@@ -740,26 +740,28 @@ class MarketAnomalySignal(SignalBase):
             if symbol_anomalies.empty:
                 return _EMPTY
 
-            info_col = "相关信息" if "相关信息" in anomalies.columns else None
-            board_col = "板块" if "板块" in anomalies.columns else None
+            board_col = "板块" if "板块" in symbol_anomalies.columns else None
             has_direct_change_pct = "change_pct" in symbol_anomalies.columns
 
             for _, row in symbol_anomalies.iterrows():
                 change_pct = 0.0
                 volume_ratio = 0.0
                 if has_direct_change_pct:
+                    # Direct column takes precedence
                     try:
-                        change_pct = float(row.get("change_pct", 0.0) or 0.0)
+                        change_pct = float(row.get("change_pct", 0) or 0.0)
                     except (ValueError, TypeError):
                         change_pct = 0.0
-                elif info_col:
-                    info_str = str(row.get(info_col, ""))
-                    parts = info_str.split(",")
-                    if len(parts) >= 3:
-                        try:
-                            change_pct = float(parts[2])
-                        except (ValueError, TypeError):
-                            change_pct = 0.0
+                else:
+                    info_col = "相关信息" if "相关信息" in symbol_anomalies.columns else None
+                    if info_col:
+                        info_str = str(row.get(info_col, ""))
+                        parts = info_str.split(",")
+                        if len(parts) >= 3:
+                            try:
+                                change_pct = float(parts[2])
+                            except (ValueError, TypeError):
+                                change_pct = 0.0
 
                 anomaly_type = str(row.get(board_col, "general_anomaly")) if board_col else "general_anomaly"
 

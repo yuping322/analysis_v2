@@ -23,6 +23,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from analysis_v2.core import FactorCache
 from analysis_v2.factors.base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)
@@ -50,38 +51,26 @@ _VALUATION_COLUMNS = {
 
 
 def _panel_loader(end_date, count=500):
-    """批量读取 stock_valuation 面板。"""
-    from pathlib import Path
-    from analysis_v2.core.config import FACTOR_CACHE_DIR
-
-    base = FACTOR_CACHE_DIR.parent / "market_data" / "daily" / "stock_valuation"
-    if not base.exists():
+    """批量读取 stock_valuation 面板（使用 FactorCache 替代目录扫描）。"""
+    cache = FactorCache()
+    panels = cache.load_meta_panel("stock_valuation")
+    if not panels or isinstance(panels, pd.DataFrame):
         return {}
-    dirs = sorted(base.glob("date=*"))
+    sorted_dates = sorted(panels.keys())
     if end_date:
-        dirs = [d for d in dirs if d.name.split("=", 1)[1] <= end_date]
-    dirs = dirs[-count:] if count and len(dirs) > count else dirs
-    if not dirs:
+        sorted_dates = [d for d in sorted_dates if d <= end_date]
+    sorted_dates = sorted_dates[-count:] if count and len(sorted_dates) > count else sorted_dates
+    all_rows = []
+    for date_str in sorted_dates:
+        df = panels[date_str]
+        if df.empty:
+            continue
+        df = df.copy()
+        df["date"] = date_str
+        all_rows.append(df)
+    if not all_rows:
         return {}
-    records = []
-    for d in dirs:
-        date_str = d.name.split("=", 1)[1]
-        for fn in ("data.parquet", "part_0000.parquet", "data_0.parquet"):
-            fp = d / fn
-            if fp.exists():
-                try:
-                    df = pd.read_parquet(
-                        fp,
-                        columns=list(_VALUATION_COLUMNS.keys()) + ["symbol"],
-                    )
-                    df["date"] = pd.Timestamp(date_str)
-                    records.append(df)
-                except Exception:
-                    pass
-                break
-    if not records:
-        return {}
-    raw = pd.concat(records, ignore_index=True)
+    raw = pd.concat(all_rows, ignore_index=True)
     raw["symbol"] = raw["symbol"].astype(str).str.lower()
     panels = {}
     for col, name in _VALUATION_COLUMNS.items():
@@ -110,41 +99,21 @@ def _panel_loader(end_date, count=500):
 
 
 def _load_single_series(symbol, col, end_date=None, count=500, div_1e8=False):
-    """兼容单股票 FactorBase 模式。"""
-    from pathlib import Path
-    from analysis_v2.core.config import FACTOR_CACHE_DIR
-
-    base = FACTOR_CACHE_DIR.parent / "market_data" / "daily" / "stock_valuation"
-    if not base.exists():
-        return pd.Series(dtype=float)
-    dirs = sorted(base.glob("date=*"))
-    if end_date:
-        dirs = [d for d in dirs if d.name.split("=", 1)[1] <= end_date]
-    dirs = dirs[-count:] if count and len(dirs) > count else dirs
-    if not dirs:
+    """兼容单股票 FactorBase 模式（使用 FactorCache.get 替代目录扫描）。"""
+    cache = FactorCache()
+    end = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
+    panel = cache.get(col, "2000-01-01", end, ffill_days=0, ohlcv_fallback=False)
+    if panel.empty:
         return pd.Series(dtype=float)
     sym = symbol.lower().strip()
-    rows = []
-    for d in dirs:
-        date_str = d.name.split("=", 1)[1]
-        for fn in ("data.parquet", "part_0000.parquet", "data_0.parquet"):
-            fp = d / fn
-            if fp.exists():
-                try:
-                    df = pd.read_parquet(fp, columns=["symbol", col])
-                    sub = df[df["symbol"].str.lower().str.strip() == sym]
-                    if not sub.empty:
-                        v = sub.iloc[0][col]
-                        if div_1e8 and pd.notna(v):
-                            v = v / 1e8
-                        rows.append({"date": date_str, col: v})
-                except Exception:
-                    pass
-                break
-    if not rows:
+    sym_cols = [c for c in panel.columns if c.lower().strip() == sym]
+    if not sym_cols:
         return pd.Series(dtype=float)
-    result = pd.DataFrame(rows).set_index("date").sort_index()[col]
-    result.index = pd.to_datetime(result.index)
+    result = panel[sym_cols[0]].dropna()
+    if div_1e8:
+        result = result / 1e8
+    if count and len(result) > count:
+        result = result.iloc[-count:]
     return result
 
 

@@ -29,7 +29,9 @@ import warnings
 import numpy as np
 import pandas as pd
 
+from ..core import FactorCache
 from ..core.config import FACTOR_CACHE_DIR, WARMUP_MARGIN
+from .defense_panel_base import load_cached_factor_panel
 from ..core.utils import trim_result as _trim_result
 from .base import FactorBase, FactorRegistry
 
@@ -481,48 +483,10 @@ def _resolve_dates(
 def _read_factor_values(
     cache_dir: str, date_str: str, col_name: str
 ) -> pd.Series | None:
-    base = pathlib.Path(cache_dir)
-    date_dir = None
-    for yr in sorted(base.glob("*"), reverse=True):
-        if yr.is_dir() and yr.name.isdigit() and len(yr.name) == 4:
-            d = yr / date_str
-            if d.exists():
-                date_dir = d
-                break
-    if date_dir is None:
-        return None
-
-    for fp in sorted(date_dir.glob("factors_*.parquet")):
-        try:
-            import pyarrow.parquet as pq
-        except ImportError:
-            continue
-        try:
-            cols = pq.read_schema(fp).names
-        except Exception:
-            continue
-        target_col = None
-        if col_name in cols:
-            target_col = col_name
-        else:
-            for c in cols:
-                if c.lower() == col_name.lower():
-                    target_col = c
-                    break
-        if target_col is None:
-            continue
-        read_cols = (
-            [target_col, "symbol"]
-            if target_col != "symbol"
-            else ["symbol"]
-        )
-        try:
-            df = pd.read_parquet(fp, columns=read_cols)
-            ser = df.set_index("symbol")[target_col]
-            return ser.replace([np.inf, -np.inf], np.nan)
-        except Exception:
-            continue
-    return None
+    """Read a factor value for a single date from cached parquet files."""
+    # Delegates to defense_panel_base to avoid direct pd.read_parquet
+    parent_dir = str(pathlib.Path(cache_dir).parent)
+    return load_cached_factor_panel(parent_dir, date_str, col_name)
 
 
 def _read_date_panel(

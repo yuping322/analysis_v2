@@ -28,8 +28,10 @@ import time
 import numpy as np
 import pandas as pd
 
+from ..core import FactorCache
 from ..core.config import FACTOR_CACHE_DIR, WARMUP_MARGIN
 from ..core.utils import trim_result as _trim_result
+from .defense_panel_base import load_industry_close_panel
 from .base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)
@@ -40,14 +42,12 @@ _INDUSTRY_DAILY_DIR = FACTOR_CACHE_DIR.parent / "market_data" / "daily" / "indus
 
 def _load_industry_map() -> dict[str, str] | None:
     """加载最新的 stock→industry 映射。"""
-    if not _META_INDUSTRY_DIR.exists():
-        return None
-    dirs = sorted([d for d in _META_INDUSTRY_DIR.glob("fetch_date=*")])
-    if not dirs:
-        return None
     try:
-        meta = pd.read_parquet(str(dirs[-1] / "data.parquet"))
-        return meta.set_index("symbol")["industry_l1"].to_dict()
+        cache = FactorCache()
+        meta = cache.load_meta_panel("industry")
+        if meta is None or meta.empty or "industry_l1" not in meta.columns:
+            return None
+        return dict(zip(meta["symbol"].str.lower(), meta["industry_l1"]))
     except Exception:
         return None
 
@@ -58,39 +58,10 @@ def _load_industry_daily(
     count: int = 250,
 ) -> pd.DataFrame | None:
     """加载行业指数日线 close panel。"""
-    from pathlib import Path
-    base = Path(_INDUSTRY_DAILY_DIR)
-    if not base.exists():
-        return None
-    dirs = sorted([d for d in base.glob("date=*")])
-    if end_date:
-        dirs = [d for d in dirs if d.name.split("=")[1] <= end_date]
-    if start_date:
-        dirs = [d for d in dirs if d.name.split("=")[1] >= start_date]
-    dirs = dirs[-count:] if len(dirs) > count else dirs
-    if not dirs:
-        return None
-    dfs = []
-    for d in dirs:
-        ds = d.name.split("=")[1]
-        for fn in ("data.parquet", "part_0000.parquet"):
-            fpath = d / fn
-            if fpath.exists():
-                try:
-                    df = pd.read_parquet(fpath, columns=["industry_code", "close"])
-                    df["date"] = ds
-                    dfs.append(df)
-                except Exception:
-                    pass
-                break
-    if not dfs:
-        return None
-    all_df = pd.concat(dfs, ignore_index=True)
-    pivot = all_df.pivot_table(index="date", columns="industry_code", values="close", aggfunc="first")
-    pivot = pivot.sort_index().astype(float)
-    if not isinstance(pivot.index, pd.DatetimeIndex):
-        pivot.index = pd.to_datetime(pivot.index)
-    return pivot
+    parent = str(FACTOR_CACHE_DIR.parent)
+    sd = start_date or "2000-01-01"
+    ed = end_date or "2030-12-31"
+    return load_industry_close_panel(parent, sd, ed)
 
 
 # ── Sector Rotation 行业轮动 ──────────────────────────────────

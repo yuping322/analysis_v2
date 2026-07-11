@@ -23,6 +23,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ..core import FactorCache
 from ..core.config import FACTOR_CACHE_DIR
 from .base import FactorBase, FactorRegistry
 
@@ -193,7 +194,8 @@ class DefenseScoreFactor(FactorBase):
         return ser.sort_index().astype(float)
 
     def compute_batch(self, symbols, end_date=None, start_date=None, **kw):
-        from ..core.config import FACTOR_CACHE_DIR
+        from ..core import FactorCache
+from ..core.config import FACTOR_CACHE_DIR
         cd = str(FACTOR_CACHE_DIR)
         fn = [t[0] for t in self.SUB_FACTORS]
         rc = [t[0] for t in self.SUB_FACTORS if t[1]]
@@ -232,7 +234,8 @@ class AlphaCompositeFactor(FactorBase):
         return ser.sort_index().astype(float)
 
     def compute_batch(self, symbols, end_date=None, start_date=None, **kw):
-        from ..core.config import FACTOR_CACHE_DIR
+        from ..core import FactorCache
+from ..core.config import FACTOR_CACHE_DIR
         cd = str(FACTOR_CACHE_DIR)
         fn = [t[0] for t in self.SUB_FACTORS]
         rc = [t[0] for t in self.SUB_FACTORS if t[1]]
@@ -272,7 +275,8 @@ class ThemeTempCompositeFactor(FactorBase):
         return ser.sort_index().astype(float)
 
     def compute_batch(self, symbols, end_date=None, start_date=None, **kw):
-        from ..core.config import FACTOR_CACHE_DIR
+        from ..core import FactorCache
+from ..core.config import FACTOR_CACHE_DIR
         cd = str(FACTOR_CACHE_DIR)
         fn = [t[0] for t in self.SUB_FACTORS]
         rc = [t[0] for t in self.SUB_FACTORS if t[1]]
@@ -304,7 +308,8 @@ class SmbCompositeScoreFactor(FactorBase):
         return ser.sort_index().astype(float)
 
     def compute_batch(self, symbols, end_date=None, start_date=None, **kw):
-        from ..core.config import FACTOR_CACHE_DIR
+        from ..core import FactorCache
+from ..core.config import FACTOR_CACHE_DIR
         cd = str(FACTOR_CACHE_DIR)
         fn = [t[0] for t in self.SUB_FACTORS]
         rc = [t[0] for t in self.SUB_FACTORS if t[1]]
@@ -344,7 +349,8 @@ class GrowthCompositeScoreFactor(FactorBase):
         return ser.sort_index().astype(float)
 
     def compute_batch(self, symbols, end_date=None, start_date=None, **kw):
-        from ..core.config import FACTOR_CACHE_DIR
+        from ..core import FactorCache
+from ..core.config import FACTOR_CACHE_DIR
         cd = str(FACTOR_CACHE_DIR)
         fn = [t[0] for t in self.SUB_FACTORS]
         rc = [t[0] for t in self.SUB_FACTORS if t[1]]

@@ -262,6 +262,7 @@ class FactorReport:
             uconfig = UnifiedConfig(
                 do_backtest=False,
                 quality_gate=self.config.quality_gate,
+                enabled_gates=self.config.enabled_gates,
             )
             evaluator = UnifiedEvaluator(config=uconfig)
 

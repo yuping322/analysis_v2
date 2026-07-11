@@ -5,6 +5,7 @@ import logging
 import numpy as np
 import pandas as pd
 
+from ..core import FactorCache
 from ..base import FactorBase
 
 logger = logging.getLogger(__name__)

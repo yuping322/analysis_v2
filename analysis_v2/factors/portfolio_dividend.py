@@ -25,6 +25,7 @@ import numpy as np
 import pandas as pd
 
 from ..core.utils import safe_divide
+from ..core import FactorCache
 from .base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)

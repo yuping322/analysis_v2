@@ -19,11 +19,11 @@
 from __future__ import annotations
 
 import logging
-import pathlib
 
 import numpy as np
 import pandas as pd
 
+from ..core import FactorCache
 from ..core.config import FACTOR_CACHE_DIR
 from ..core.utils import trim_result as _trim_result
 from .base import FactorBase, FactorRegistry
@@ -33,41 +33,38 @@ WARMUP_MARGIN = 60
 
 logger = logging.getLogger(__name__)
 
-_VALUATION_DIR = FACTOR_CACHE_DIR.parent / "market_data" / "daily" / "stock_valuation"
-_DAILY_DIR = FACTOR_CACHE_DIR.parent / "market_data" / "daily" / "stock_daily"
 
 
 def _load_val_series(symbol, col, end_date=None, count=500):
     """从 valuation parquet 加载序列。"""
-    from pathlib import Path
-    base = Path(_VALUATION_DIR)
-    if not base.exists():
+    cache = FactorCache()
+    if end_date and count:
+        from datetime import datetime, timedelta
+        end_dt = pd.to_datetime(end_date)
+        start_dt = end_dt - timedelta(days=int(count * 1.5))
+        start = start_dt.strftime("%Y-%m-%d")
+    else:
+        start = "2000-01-01"
+
+    panel = cache.load_meta_panel("stock_valuation", start, end_date)
+    if not isinstance(panel, dict) or not panel:
         return None
-    dirs = sorted([d for d in base.glob("date=*")])
-    if end_date:
-        dirs = [d for d in dirs if d.name.split("=")[1] <= end_date]
-    dirs = dirs[-count:] if len(dirs) > count else dirs
-    if not dirs:
-        return None
-    rows = []
+
     sym = symbol.lower().strip()
-    for d in dirs:
-        date_str = d.name.split("=")[1]
-        for fn in ("data.parquet", "part_0000.parquet", "data_0.parquet"):
-            fpath = d / fn
-            if fpath.exists():
-                try:
-                    df = pd.read_parquet(fpath, columns=["symbol", col])
-                    sub = df[df["symbol"].str.lower().str.strip() == sym]
-                    if not sub.empty:
-                        rows.append({"date": date_str, col: sub.iloc[0][col]})
-                except Exception:
-                    pass
-                break
-    if not rows:
+    items = []
+    for date_str, df in panel.items():
+        if col not in df.columns:
+            continue
+        sub = df[df["symbol"].str.lower().str.strip() == sym]
+        if not sub.empty:
+            items.append((pd.Timestamp(date_str), sub.iloc[0][col]))
+
+    if not items:
         return None
-    result = pd.DataFrame(rows).set_index("date").sort_index()[col]
-    result.index = pd.to_datetime(result.index)
+
+    result = pd.Series(dict(items)).sort_index()
+    if count and len(result) > count:
+        result = result.iloc[-count:]
     return result
 
 
@@ -98,36 +95,29 @@ class LiquidityTurnoverFactor(FactorBase):
 
 def _load_daily_turnover(symbol, end_date=None, count=500):
     """从 stock_daily 加载 turnover_rate。"""
-    from pathlib import Path
-    base = Path(_DAILY_DIR)
-    if not base.exists():
+    cache = FactorCache()
+    if end_date and count:
+        from datetime import datetime, timedelta
+        end_dt = pd.to_datetime(end_date)
+        start_dt = end_dt - timedelta(days=int(count * 1.5))
+        start = start_dt.strftime("%Y-%m-%d")
+    else:
+        start = "2000-01-01"
+
+    ohlcv = cache.load_market_panel(start, end_date, columns=["turnover_rate"])
+    if "turnover_rate" not in ohlcv or ohlcv["turnover_rate"].empty:
         return None
-    dirs = sorted([d for d in base.glob("date=*")])
-    if end_date:
-        dirs = [d for d in dirs if d.name.split("=")[1] <= end_date]
-    dirs = dirs[-count:] if len(dirs) > count else dirs
-    if not dirs:
-        return None
-    rows = []
+
+    tr = ohlcv["turnover_rate"]
     sym = symbol.lower().strip()
-    for d in dirs:
-        date_str = d.name.split("=")[1]
-        for fn in ("data_0.parquet", "data.parquet"):
-            fpath = d / fn
-            if fpath.exists():
-                try:
-                    df = pd.read_parquet(fpath, columns=["symbol", "turnover_rate"])
-                    sub = df[df["symbol"].str.lower().str.strip() == sym]
-                    if not sub.empty:
-                        rows.append({"date": date_str, "tr": float(sub.iloc[0]["turnover_rate"])})
-                except Exception:
-                    pass
-                break
-    if not rows:
-        return None
-    result = pd.DataFrame(rows).set_index("date").sort_index()["tr"]
-    result.index = pd.to_datetime(result.index)
-    return result
+    for col in tr.columns:
+        if col.lower().strip() == sym:
+            s = tr[col].dropna()
+            if count and len(s) > count:
+                s = s.iloc[-count:]
+            return s
+    return None
+
 
 
 # ── 2. liquidity_turnover_ma5 ──────────────────────────────────

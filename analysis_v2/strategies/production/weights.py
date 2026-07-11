@@ -299,7 +299,7 @@ ALL_PRODUCTION: list[ProductionEntry] = [
         name="P10_QualityValue",
         display="质量+价值P10 (F_SCORE+PB筛选)",
         group="production",
-        weights={"F_SCORE": 0.50, "prod_pb_inv": 0.50},
+        weights={"f_score": 0.50, "prod_pb_inv": 0.50},
         description="QUALITY + VALUE COMBO: RFScore7-style F_SCORE top-decile + PB-bottom-decile screen.\n\n"
         "Validated 2023-2026: F_SCORE top10% + PB bottom10%: 21.68% ann, 1.04 Sharpe. "
         "F_SCORE IC=+0.035 (IR=9.70), -PB IC=+0.066 (IR=11.90).\n\n"

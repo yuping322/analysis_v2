@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 
 from ..core.config import FACTOR_CACHE_DIR
+from .defense_panel_base import load_macro_ts
 from ..core.utils import trim_result as _trim_result
 from .base import FactorBase, FactorRegistry
 
@@ -123,35 +124,11 @@ def _load_macro_panel(subdir: str, cols: list[str] | None = None) -> pd.DataFram
     if not dirs:
         return None
 
-    # Read all parquet files into a single list of dicts
-    rows: list[dict] = []
-    for d in dirs:
-        date_str = d.name.split("=")[1]
-        for fn in ("data.parquet", "part_0000.parquet", "data_0.parquet"):
-            fpath = d / fn
-            if fpath.exists():
-                try:
-                    df = pd.read_parquet(fpath)
-                    # Keep requested columns or all non-source columns
-                    keep = [c for c in (cols or df.columns) if c in df.columns and c != "_source"]
-                    if not keep:
-                        break
-                    row: dict = {"date": date_str}
-                    for c in keep:
-                        vals = df[c].dropna()
-                        if len(vals) > 0:
-                            row[c] = vals.iloc[0]
-                    rows.append(row)
-                except Exception:
-                    pass
-                break
+    start_date = dirs[0].name.split("=")[1]
+    end_date = dirs[-1].name.split("=")[1]
+    parent = str(FACTOR_CACHE_DIR.parent)
 
-    if not rows:
-        return None
-
-    result = pd.DataFrame(rows).set_index("date").sort_index()
-    result.index = pd.to_datetime(result.index)
-    result = result[~result.index.duplicated(keep="first")]
+    result = load_macro_ts(parent, subdir, cols or [], start_date, end_date)
     _MACRO_CACHE[cache_key] = result
     return result
 

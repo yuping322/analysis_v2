@@ -2,21 +2,21 @@
 事件因子 — 大宗交易、龙虎榜、涨跌停、融资融券
 来自 evaluate_defense_alpha_theme.py add_blocktrade/dragontiger/limitup_factors
 
-依赖:
+依赖 (通过 load_event_panel 读取, 不直接遍历分区):
     data_cache/market_data/daily/{block_trade,dragon_tiger,limit_up_pool,limit_down_pool,margin_trading}/
 """
 
 from __future__ import annotations
 
 import logging
-import pathlib
 
 import numpy as np
 import pandas as pd
 
-from ..core.config import FACTOR_CACHE_DIR, WARMUP_MARGIN
+from ..core.config import FACTOR_CACHE_DIR
 from ..core.utils import trim_result as _trim_result
 from .base import FactorBase, FactorRegistry
+from .defense_panel_base import load_event_panel
 
 logger = logging.getLogger(__name__)
 
@@ -31,43 +31,40 @@ def _read_event_parquet(
     agg_func: str = "sum",
 ) -> pd.Series | None:
     """从事件 parquet 分区加载单个 symbol 的时序。"""
-    from pathlib import Path
     base = Path(FACTOR_CACHE_DIR.parent) / "market_data" / "daily" / subdir
     if not base.exists():
         return None
-    dirs = sorted([d for d in base.glob("date=*")])
-    if end_date:
-        dirs = [d for d in dirs if d.name.split("=")[1] <= end_date]
-    dirs = dirs[-count:] if len(dirs) > count else dirs
-    if not dirs:
+
+    # 由 load_event_panel 处理分区扫描，这里只计算日期范围
+    if end_date is None:
+        end_dt = pd.Timestamp.today()
+    else:
+        end_dt = pd.Timestamp(end_date)
+    start_dt = end_dt - pd.Timedelta(days=int(count * 2) + 60)
+    start_date = start_dt.strftime("%Y-%m-%d")
+    end_date_str = end_dt.strftime("%Y-%m-%d")
+
+    if agg_col is None:
+        panel = load_event_panel(
+            str(FACTOR_CACHE_DIR.parent), subdir, start_date, end_date_str,
+            target_col="symbol", aggfunc="count",
+        )
+    else:
+        panel = load_event_panel(
+            str(FACTOR_CACHE_DIR.parent), subdir, start_date, end_date_str,
+            target_col=agg_col, aggfunc=agg_func,
+        )
+
+    if panel is None or panel.empty:
         return None
-    rows = []
+
     sym = symbol.lower().strip()
-    for d in dirs:
-        date_str = d.name.split("=")[1]
-        for fn in ("data.parquet", "part_0000.parquet", "data_0.parquet"):
-            fpath = d / fn
-            if fpath.exists():
-                try:
-                    cols = columns or ["symbol"]
-                    if agg_col and agg_col not in cols:
-                        cols = list(cols) + [agg_col] if cols else [agg_col]
-                    df = pd.read_parquet(fpath, columns=cols)
-                    sub = df[df["symbol"].str.lower().str.strip() == sym]
-                    if not sub.empty:
-                        if agg_col:
-                            val = sub[agg_col].agg(agg_func)
-                        else:
-                            val = len(sub)
-                        rows.append({"date": date_str, "val": float(val)})
-                except Exception:
-                    pass
-                break
-    if not rows:
-        return None
-    result = pd.DataFrame(rows).set_index("date").sort_index()["val"]
-    result.index = pd.to_datetime(result.index)
-    return result
+    if sym in panel.columns:
+        result = panel[sym].dropna()
+        if count and len(result) > count:
+            result = result.iloc[-count:]
+        return result
+    return None
 
 
 # ── Block Trade 大宗交易 ─────────────────────────────────────
@@ -295,34 +292,14 @@ class LimitDownTimesFactor(FactorBase):
         self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
-        from pathlib import Path
-        base = Path(FACTOR_CACHE_DIR.parent) / "market_data" / "daily" / "limit_down_pool"
-        if not base.exists():
+        s = _read_event_parquet(
+            "limit_down_pool", symbol, end_date, count or 250,
+            columns=["symbol", "limit_times"],
+            agg_col="limit_times", agg_func="max",
+        )
+        if s is None:
             return pd.Series(dtype=float)
-        dirs = sorted([d for d in base.glob("date=*")])
-        if end_date:
-            dirs = [d for d in dirs if d.name.split("=")[1] <= end_date]
-        dirs = dirs[-min((count or 250), len(dirs)):] if dirs else dirs
-        rows = []
-        sym = symbol.lower().strip()
-        for d in dirs:
-            date_str = d.name.split("=")[1]
-            for fn in ("data.parquet", "part_0000.parquet"):
-                fpath = d / fn
-                if fpath.exists():
-                    try:
-                        df = pd.read_parquet(fpath)
-                        sub = df[df["symbol"].str.lower().str.strip() == sym]
-                        if not sub.empty and "limit_times" in sub.columns:
-                            rows.append({"date": date_str, "val": float(sub["limit_times"].max())})
-                    except Exception:
-                        pass
-                    break
-        if not rows:
-            return pd.Series(dtype=float)
-        result = pd.DataFrame(rows).set_index("date").sort_index()["val"]
-        result.index = pd.to_datetime(result.index)
-        return _trim_result(result, count)
+        return _trim_result(s, count)
 
 
 @FactorRegistry.register("limit_up_times", aliases=["LIMIT_UP_TIMES"])
@@ -338,34 +315,14 @@ class LimitUpTimesFactor(FactorBase):
         self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         count = kwargs.get("count")
-        from pathlib import Path
-        base = Path(FACTOR_CACHE_DIR.parent) / "market_data" / "daily" / "limit_up_pool"
-        if not base.exists():
+        s = _read_event_parquet(
+            "limit_up_pool", symbol, end_date, count or 250,
+            columns=["symbol", "limit_times"],
+            agg_col="limit_times", agg_func="max",
+        )
+        if s is None:
             return pd.Series(dtype=float)
-        dirs = sorted([d for d in base.glob("date=*")])
-        if end_date:
-            dirs = [d for d in dirs if d.name.split("=")[1] <= end_date]
-        dirs = dirs[-min((count or 250), len(dirs)):] if dirs else dirs
-        rows = []
-        sym = symbol.lower().strip()
-        for d in dirs:
-            date_str = d.name.split("=")[1]
-            for fn in ("data.parquet", "part_0000.parquet"):
-                fpath = d / fn
-                if fpath.exists():
-                    try:
-                        df = pd.read_parquet(fpath)
-                        sub = df[df["symbol"].str.lower().str.strip() == sym]
-                        if not sub.empty and "limit_times" in sub.columns:
-                            rows.append({"date": date_str, "val": float(sub["limit_times"].max())})
-                    except Exception:
-                        pass
-                    break
-        if not rows:
-            return pd.Series(dtype=float)
-        result = pd.DataFrame(rows).set_index("date").sort_index()["val"]
-        result.index = pd.to_datetime(result.index)
-        return _trim_result(result, count)
+        return _trim_result(s, count)
 
 
 @FactorRegistry.register("limit_up_20d_count", aliases=["LIMIT_UP_20D_COUNT"])
@@ -580,43 +537,45 @@ def _read_margin_parquet(
     count: int = 250,
 ) -> pd.DataFrame | None:
     """从 margin_trading parquet 分区加载单个股票的融资融券时序。"""
-    from pathlib import Path
+    from .defense_panel_base import load_event_panel
+
     base = Path(FACTOR_CACHE_DIR.parent) / "market_data" / "daily" / "margin_trading"
     if not base.exists():
         return None
-    dirs = sorted([d for d in base.glob("date=*")])
-    if end_date:
-        dirs = [d for d in dirs if d.name.split("=")[1] <= end_date]
-    dirs = dirs[-count:] if len(dirs) > count else dirs
-    if not dirs:
-        return None
-    rows = []
+
+    # 由 load_event_panel 处理分区扫描，这里只计算日期范围
+    if end_date is None:
+        end_dt = pd.Timestamp.today()
+    else:
+        end_dt = pd.Timestamp(end_date)
+    start_dt = end_dt - pd.Timedelta(days=int(count * 2) + 60)
+    start_date = start_dt.strftime("%Y-%m-%d")
+    end_date_str = end_dt.strftime("%Y-%m-%d")
+
     sym = symbol.lower().strip()
-    for d in dirs:
-        date_str = d.name.split("=")[1]
-        for fn in ("data.parquet", "part_0000.parquet", "data_0.parquet"):
-            fpath = d / fn
-            if fpath.exists():
-                try:
-                    df = pd.read_parquet(
-                        fpath,
-                        columns=["symbol", "margin_balance", "margin_buy", "margin_repay"],
-                    )
-                    sub = df[df["symbol"].str.lower().str.strip() == sym]
-                    if not sub.empty:
-                        row = sub.iloc[0]
-                        rows.append({
-                            "date": date_str,
-                            "margin_balance": float(row["margin_balance"]),
-                            "margin_buy": float(row["margin_buy"]),
-                            "margin_repay": float(row["margin_repay"]),
-                        })
-                except Exception:
-                    pass
-                break
-    if not rows:
+    balance = load_event_panel(
+        str(FACTOR_CACHE_DIR.parent), "margin_trading", start_date, end_date_str,
+        target_col="margin_balance", aggfunc="mean",
+    )
+    buy = load_event_panel(
+        str(FACTOR_CACHE_DIR.parent), "margin_trading", start_date, end_date_str,
+        target_col="margin_buy", aggfunc="sum",
+    )
+    repay = load_event_panel(
+        str(FACTOR_CACHE_DIR.parent), "margin_trading", start_date, end_date_str,
+        target_col="margin_repay", aggfunc="sum",
+    )
+
+    result = pd.DataFrame()
+    if balance is not None and sym in balance.columns:
+        result["margin_balance"] = balance[sym]
+    if buy is not None and sym in buy.columns:
+        result["margin_buy"] = buy[sym]
+    if repay is not None and sym in repay.columns:
+        result["margin_repay"] = repay[sym]
+
+    if result.empty:
         return None
-    result = pd.DataFrame(rows).set_index("date").sort_index()
     result.index = pd.to_datetime(result.index)
     return result.astype(float)
 
@@ -739,39 +698,32 @@ class DtNetAmountRankFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         """批量计算: 全量读 dragon_tiger 分区做截面 rank。"""
-        from pathlib import Path
+        from .defense_panel_base import load_event_panel
+
         base = Path(FACTOR_CACHE_DIR.parent) / "market_data" / "daily" / "dragon_tiger"
         if not base.exists():
             return pd.DataFrame(columns=["date", "symbol", self.name])
-        ed = end_date or start_date
-        dirs = sorted([d for d in base.glob("date=*")])
-        if ed:
-            dirs = [d for d in dirs if d.name.split("=")[1] <= ed]
-        records = []
-        for dpath in dirs:
-            date_str = dpath.name.split("=")[1]
-            dt = pd.to_datetime(date_str)
-            try:
-                df = pd.read_parquet(
-                    dpath / "data.parquet",
-                    columns=["symbol", "net_amount"],
-                )
-            except Exception:
-                continue
-            grp = df.groupby("symbol")["net_amount"].sum()
-            if grp.empty:
-                continue
-            # rank [0, 1]
-            ranks = grp.rank(method="average")
-            normalized = (ranks - 1) / (len(ranks) - 1) if len(ranks) > 1 else ranks * 0.0
-            for sym, val in normalized.items():
-                records.append({
-                    "date": dt,
-                    "symbol": sym,
-                    self.name: float(val),
-                })
-        if not records:
+
+        # 由 load_event_panel 处理分区扫描，这里只计算日期范围
+        ed = end_date or start_date or pd.Timestamp.today().strftime("%Y-%m-%d")
+        end_dt = pd.Timestamp(ed)
+        start_dt = end_dt - pd.Timedelta(days=250 * 2 + 60)
+        start_date_str = start_dt.strftime("%Y-%m-%d")
+        end_date_str = end_dt.strftime("%Y-%m-%d")
+
+        panel = load_event_panel(
+            str(FACTOR_CACHE_DIR.parent), "dragon_tiger", start_date_str, end_date_str,
+            target_col="net_amount", aggfunc="sum",
+        )
+        if panel is None or panel.empty:
             return pd.DataFrame(columns=["date", "symbol", self.name])
-        result = pd.DataFrame(records)
+
+        # rank [0, 1] cross-sectionally
+        ranks = panel.rank(axis=1, method="average")
+        normalized = (ranks - 1) / (len(panel.columns) - 1) if len(panel.columns) > 1 else ranks * 0.0
+
+        result = normalized.stack().reset_index()
+        result.columns = ["date", "symbol", self.name]
+        result["date"] = pd.to_datetime(result["date"])
         result = result[result["symbol"].isin(symbols)]
         return result

@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ..core import FactorCache
 from .base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)

@@ -168,6 +168,8 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     # Industry Reversal 行业反转效应
     "industry_reversal": ".industry_reversal",
     "top5_composite": ".top5_composite",
+    # jk2bt — JK2BT 研报复现因子集（Tier S 微观结构价量）
+    "jk2bt": ".jk2bt",
     # Block 9 - 筹码分布因子 (ASR / CYQK_C / CKDW / PRP)
     "chip": ".chip_distribution",
     # Smart Money 聪明钱因子 (机构订单流识别)
@@ -188,8 +190,6 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "etf_alpha_layer": ".etf_alpha_layer",
     # Block 11 - 原始估值因子（PB/PE/市值/股息率，从 stock_valuation 面板读取）
     "valuation": ".valuation",
-    # jk2bt — JK2BT 研报复现因子集（Tier S 微观结构价量）
-    "jk2bt": ".jk2bt",
    }
 
 _loaded_modules: set[str] = set()

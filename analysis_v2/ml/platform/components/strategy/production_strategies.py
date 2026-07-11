@@ -398,7 +398,7 @@ _register(
 # ============================================================================
 
 _P10_WEIGHTS = {
-    "F_SCORE": 0.50,
+    "f_score": 0.50,
     "prod_pb_inv": 0.50,
 }
 
@@ -926,6 +926,127 @@ _register(
         holding_periods=["5d", "10d", "20d"],
     )
 )
+
+
+# ============================================================================
+# P14 -- IntGrowthV1 (P6(1/3) + YoyOnly(1/3) + GrowthDefense(1/3))
+# Triple orthogonal alpha families, equal-weight composition.
+# Backtest (2018-2025, Top30, 20d, 3bp cost): Sharpe=1.272, AnnRet=+49.46%,
+# MDD=-42.97%, WinRate=55.3%, AvgTurnover=35.3%
+# Data note: yoy_eps_q/dim_quality/defense_profitability valid from 2024-01.
+# ============================================================================
+
+_P14_WEIGHTS = {
+    "prod_low_close_var": 0.30 / 3,
+    "prod_low_volume_var": 0.25 / 3,
+    "prod_low_turnover_20d": 0.25 / 3,
+    "prod_close_rank_std": 0.20 / 3,
+    "yoy_eps_q": 1.0 / 3,
+    "dim_quality": 0.5 / 3,
+    "defense_profitability": 0.5 / 3,
+}
+_P14_FACTORS = list(_P14_WEIGHTS.keys())
+_P14_EXPRESSIONS = {
+    "prod_low_close_var": "低收盘价方差: rank(-1 * Vari(close, 20))",
+    "prod_low_volume_var": "低成交量方差: rank(-1 * Vari(volume, 20))",
+    "prod_low_turnover_20d": "低换手率_20d: rank(-1 * ts_mean(volume / adv20, 20))",
+    "prod_close_rank_std": "收盘价排名Std: -1 * rank(ts_std(rank(close), 15))",
+    "yoy_eps_q": "EPS同比增长率 (季频财务因子, FactorRegistry注册)",
+    "dim_quality": "质量复合: 正收益频率+低波动率+价格平稳性",
+    "defense_profitability": "防御型盈利能力: 稳定盈利+低杠杆+低波动",
+}
+_P14_DESC = (
+    "INTEGRATED TRIPLE CORE V1: P6 low-vol (1/3) + YoyOnly earnings growth (1/3) "
+    "+ GrowthDefense quality (1/3) equal-weight composite.\n\n"
+    "Three orthogonal alpha families:\n"
+    "  1. P6 low-vol (4 factors): prod_low_close_var(0.30) + prod_low_volume_var(0.25)\n"
+    "     + prod_low_turnover_20d(0.25) + prod_close_rank_std(0.20)\n"
+    "  2. YoyOnly growth: yoy_eps_q(1.0)\n"
+    "  3. GrowthDefense quality: dim_quality(0.5) + defense_profitability(0.5)\n\n"
+    "Backtest (2018-2025, Top30, 20d, 3bp cost):\n"
+    "  Sharpe=1.272, AnnRet=+49.46%, MDD=-42.97%, WinRate=55.3%\n"
+    "  IC1d=0.041, IR=9.94, AvgTurnover=35.3%\n"
+    "  Beats P4_BestV5 (Sharpe 1.214) and P6_SecondSalaryV1 (Sharpe 1.142)\n"
+    "  in same window.\n\n"
+    "Data coverage (IMPORTANT):\n"
+    "  - yoy_eps_q/dim_quality/defense_profitability: valid from 2024-01-08\n"
+    "  - prod_low_*/prod_close_rank_std: valid from 2023-01-03\n"
+    "  - Pre-2023 period: composite is NaN, strategy holds cash by default\n"
+    "  - True effective sample: 2024-01 to 2025-12 (2 years, bull market)\n"
+    "  - Sharpe 1.272 reflects bull-market performance; not full 8-year alpha.\n"
+    "Source: task07_integrated_portfolios, task08_integrated_evolved (2026-07)"
+)
+
+_register(
+    StrategyMeta(
+        name="P14_IntGrowthV1",
+        display="三核集成版 P6+Yoy+Growth (等权20d)",
+        group="integrated",
+        weights=_P14_WEIGHTS,
+        description=_P14_DESC,
+        factors_needed=_P14_FACTORS,
+        holding_periods=["20d"],
+    )
+)
+
+
+# P14a — IntGrowthV1 low-freq variant (40d rebalance)
+_register(
+    StrategyMeta(
+        name="P14a_IntGrowthV1_LowFreq",
+        display="三核集成低频版 (40d调仓)",
+        group="integrated",
+        weights=_P14_WEIGHTS,
+        description=(
+            "INTEGRATED TRIPLE CORE LOW-FREQ: P14 base + 40d rebalance.\n\n"
+            "Same 7 factors as P14_IntGrowthV1, but rebalanced every 40 trading days.\n\n"
+            "Backtest (2018-2025, Top30, 40d, 3bp cost):\n"
+            "  Sharpe=1.288, AnnRet=+50.71%, MDD=-42.97% — best in task08 variants.\n"
+            "  Turnover reduced by ~50% vs 20d base.\n\n"
+            "Source: task08_integrated_evolved variant C (2026-07)"
+        ),
+        factors_needed=_P14_FACTORS,
+        holding_periods=["40d"],
+    )
+)
+
+
+# P14b — IntGrowthV1 trend-filtered variant (HS300 MA60 gating)
+_register(
+    StrategyMeta(
+        name="P14b_IntGrowthV1_Trend",
+        display="三核集成趋滤版 (HS300 MA60)",
+        group="integrated",
+        weights=_P14_WEIGHTS,
+        description=(
+            "INTEGRATED TRIPLE CORE TREND-FILTERED: P14 base + HS300 MA60 trend filter.\n\n"
+            "Same 7 factors as P14_IntGrowthV1, but when HS300 closes below 60-day MA,\n"
+            "position reduces to cash. Reduces MDD from -42.97% to -36.82% (-6.15pp).\n\n"
+            "Backtest (2018-2025, Top30, 20d, 3bp cost):\n"
+            "  Sharpe=1.254, AnnRet=+52.28%, MDD=-36.82%, WinRate=55.9%\n"
+            "  Active days: 665/1798 (37%) — filter active 63% of time.\n\n"
+            "Caveat: small active sample, may underperform in choppy markets.\n"
+            "Source: task08_integrated_evolved variant A (2026-07)"
+        ),
+        factors_needed=_P14_FACTORS,
+        holding_periods=["20d"],
+    )
+)
+
+
+def get_integrated_weights() -> dict[str, float]:
+    """Get P14 integrated strategy weights (alias of _P14_WEIGHTS)."""
+    return dict(_P14_WEIGHTS)
+
+
+def get_integrated_factors() -> list[str]:
+    """Get P14 integrated strategy factor list."""
+    return list(_P14_FACTORS)
+
+
+def get_integrated_expressions() -> dict[str, str]:
+    """Get P14 integrated strategy factor expressions."""
+    return dict(_P14_EXPRESSIONS)
 
 
 def get_production_strategies() -> dict[str, StrategyMeta]:
