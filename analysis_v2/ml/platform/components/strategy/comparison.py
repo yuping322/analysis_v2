@@ -7,7 +7,7 @@ New code should import from ``analysis_v2.strategies.comparison`` directly.
 from __future__ import annotations
 
 from analysis_v2.strategies.comparison import (  # noqa: F401
-    BT_PERIODS,
+    StrategyComparisonComponent,
     compare_all,
     compute_ic,
     compute_returns_panel,
@@ -15,9 +15,7 @@ from analysis_v2.strategies.comparison import (  # noqa: F401
     resolve_strategy_weights,
     results_to_dataframe,
 )
-from analysis_v2.strategies.composite.combined import (  # noqa: F401
-    StrategyComparisonComponent,
-)
+from analysis_v2.strategies.registry import BT_PERIODS  # noqa: F401
 
 
 def __getattr__(name):

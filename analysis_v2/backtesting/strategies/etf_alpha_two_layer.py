@@ -132,9 +132,11 @@ class ETFAlphaTwoLayer(BaseStrategy):
 
         dates = ec.index.tolist()
         nav = pd.Series(1.0, index=dates)
+        # Last trading day per period — a calendar period-end falling on a
+        # non-trading day must still produce a rebalance date.
+        idx = pd.DatetimeIndex(dates)
         rd = set(
-            pd.date_range(dates[0], dates[-1], freq=self.rebalance_freq)
-            .intersection(dates)
+            pd.Series(idx, index=idx).resample(self.rebalance_freq).last().dropna()
         )
 
         es = _score_panel(ec[[c for c in self.etf_codes if c in ec.columns]])
@@ -155,15 +157,20 @@ class ETFAlphaTwoLayer(BaseStrategy):
                 np2: list = []
                 for it, w in pos:
                     if it in ec.columns:
-                        dr += w * (ec.loc[t, it] / ec.loc[y, it] - 1)
+                        vt = ec.loc[t, it]
+                        vy = ec.loc[y, it]
+                        if pd.notna(vt) and pd.notna(vy) and vy > 0:
+                            dr += w * (vt / vy - 1)
                         np2.append((it, w))
                     elif it in sc.columns:
                         vt = sc.loc[t, it]
                         vy = sc.loc[y, it]
                         if pd.notna(vt) and pd.notna(vy) and vy > 0:
+                            # Book today's P&L first, then drop the position if
+                            # the trailing stop is breached — exiting at close.
+                            dr += w * (vt / vy - 1)
                             if self.stop_loss and it in cost and vt / cost[it] - 1 < -self.stop_loss:
                                 continue
-                            dr += w * (vt / vy - 1)
                             np2.append((it, w))
                 pos = np2
                 nav.iloc[i] = nav.iloc[i - 1] * (1 + dr)

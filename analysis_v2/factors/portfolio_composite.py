@@ -1,6 +1,5 @@
 """
-组合因子 — 四支柱复合得分（4 个）v2
-import pyarrow.parquet as pq
+组合因子 — 四支柱复合得分 v2
 
 将多个子因子通过 z-score 等权合成为单一复合得分。
 v2 修复: SUB_FACTORS 改用实际 cache 中的列名
@@ -23,7 +22,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from ..core import FactorCache
 from ..core.config import FACTOR_CACHE_DIR
 from .base import FactorBase, FactorRegistry
 
@@ -194,8 +192,6 @@ class DefenseScoreFactor(FactorBase):
         return ser.sort_index().astype(float)
 
     def compute_batch(self, symbols, end_date=None, start_date=None, **kw):
-        from ..core import FactorCache
-from ..core.config import FACTOR_CACHE_DIR
         cd = str(FACTOR_CACHE_DIR)
         fn = [t[0] for t in self.SUB_FACTORS]
         rc = [t[0] for t in self.SUB_FACTORS if t[1]]
@@ -234,8 +230,6 @@ class AlphaCompositeFactor(FactorBase):
         return ser.sort_index().astype(float)
 
     def compute_batch(self, symbols, end_date=None, start_date=None, **kw):
-        from ..core import FactorCache
-from ..core.config import FACTOR_CACHE_DIR
         cd = str(FACTOR_CACHE_DIR)
         fn = [t[0] for t in self.SUB_FACTORS]
         rc = [t[0] for t in self.SUB_FACTORS if t[1]]
@@ -275,8 +269,6 @@ class ThemeTempCompositeFactor(FactorBase):
         return ser.sort_index().astype(float)
 
     def compute_batch(self, symbols, end_date=None, start_date=None, **kw):
-        from ..core import FactorCache
-from ..core.config import FACTOR_CACHE_DIR
         cd = str(FACTOR_CACHE_DIR)
         fn = [t[0] for t in self.SUB_FACTORS]
         rc = [t[0] for t in self.SUB_FACTORS if t[1]]
@@ -308,14 +300,11 @@ class SmbCompositeScoreFactor(FactorBase):
         return ser.sort_index().astype(float)
 
     def compute_batch(self, symbols, end_date=None, start_date=None, **kw):
-        from ..core import FactorCache
-from ..core.config import FACTOR_CACHE_DIR
         cd = str(FACTOR_CACHE_DIR)
         fn = [t[0] for t in self.SUB_FACTORS]
         rc = [t[0] for t in self.SUB_FACTORS if t[1]]
         return _composite_batch(symbols, end_date, start_date, cd, fn, rc)
 
-# ── end of portfolio_composite.py ──────────────────────────────────────────
 # ── growth_composite_score ────────────────────────────────────────
 
 @FactorRegistry.register("growth_composite_score", aliases=["成长得分", "GROWTH"])
@@ -349,8 +338,6 @@ class GrowthCompositeScoreFactor(FactorBase):
         return ser.sort_index().astype(float)
 
     def compute_batch(self, symbols, end_date=None, start_date=None, **kw):
-        from ..core import FactorCache
-from ..core.config import FACTOR_CACHE_DIR
         cd = str(FACTOR_CACHE_DIR)
         fn = [t[0] for t in self.SUB_FACTORS]
         rc = [t[0] for t in self.SUB_FACTORS if t[1]]

@@ -128,10 +128,17 @@ def compute_ic(
 def compute_returns_panel(
     close: pd.DataFrame,
     shift: int = -1,
-    fillna: float = 0.0,
+    fillna: float | None = None,
 ) -> pd.DataFrame:
-    """Compute forward returns from close prices."""
-    return close.pct_change(fill_method=None).shift(shift).fillna(fillna)
+    """Compute forward returns from close prices.
+
+    NaN returns (suspensions, last day) are kept as NaN by default so IC
+    computation drops them pairwise instead of treating them as 0.
+    """
+    rets = close.pct_change(fill_method=None).shift(shift)
+    if fillna is not None:
+        rets = rets.fillna(fillna)
+    return rets
 
 
 # ── Strategy Utilities ─────────────────────────────────────────────────
@@ -354,14 +361,15 @@ def print_summary(
     if strategies is None:
         strategies = _get_ALL_STRATEGIES()
 
-    # Extract skipped info before iterating results
-    skipped_info = results.pop("_skipped", {})
+    # Reserved keys that are metadata, not strategy results
+    _meta_keys = ("_ic_meta", "_skipped")
+    skipped_info = results.get("_skipped", {})
     StrategyMeta = _get_StrategyMeta()
 
     # Collect all period labels
     period_labels: list[str] = []
     for sname in sorted(results):
-        if sname == "_ic_meta":
+        if sname in _meta_keys:
             continue
         period_labels = list(results[sname].keys())
         break
@@ -369,7 +377,7 @@ def print_summary(
     # Collect all rebalance frequencies
     rebalance_freqs: set[str] = set()
     for sname in sorted(results):
-        if sname == "_ic_meta":
+        if sname in _meta_keys:
             continue
         for plabel in period_labels:
             rebalance_freqs.update(results[sname].get(plabel, {}).keys())
@@ -377,7 +385,7 @@ def print_summary(
     if rebalance:
         rebalance_freqs = {rebalance}
 
-    n_run = len([s for s in results if s != "_ic_meta"])
+    n_run = len([s for s in results if s not in _meta_keys])
     print(f"\n{'=' * 80}")
     print(f"  Strategies run: {n_run} | Skipped: {len(skipped_info)}")
     print(f"{'=' * 80}")
