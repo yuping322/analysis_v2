@@ -195,9 +195,11 @@ class EvaluationConfig(BaseModel):
         UnifiedConfig 是 UnifiedEvaluator 的运行时配置，EvaluationConfig 是 CLI 层配置。
         此方法做字段映射，避免两套配置手动同步。
 
-        当前只启用 quality_gate，因为 evaluate 子命令目前仅用到
-        IC/分组/评分结果。其他 Gate (DSR, regime, calendar 等)
-        在需要时通过扩展 enabled_gates 启用。
+        启用 quality_gate + 5 个无外部依赖的 gate（fdr/regime/calendar/dsr/pbo）。
+        其余 gate（cross_pool 需要额外 pool 数据加载、wq/calibration 仍是
+        mock/近似实现、adversarial/anti_overfit/oos/cross_asset 尚未跑过
+        全量回归）暂不默认开启，避免默认路径引入未知崩溃面；需要时通过
+        --enabled-gates 或直接传 enabled_gates=None 全开。
         """
         from analysis_v2.evaluation.unified_types import UnifiedConfig
 
@@ -208,7 +210,7 @@ class EvaluationConfig(BaseModel):
             export_json="json" in self.output.formats,
             export_html=False,
             quality_gate=self.quality_gate,
-            enabled_gates=["quality_gate"],
+            enabled_gates=["quality_gate", "fdr", "regime", "calendar", "dsr", "pbo"],
         )
 
 

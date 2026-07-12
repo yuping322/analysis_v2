@@ -56,7 +56,7 @@ _P4_EXPRESSIONS = {
     "prod_delta_pv_neg_corr": "Delta价量负相关: rank(negate(ts_corr(ts_delta(close,5), ts_delta(volume,5), 15)))",
     "prod_close_std": "收盘价Std: -1 * rank(ts_std(close, 15))",
     "prod_ret_amt_std": "收益额Std: -1 * rank(ts_std(ret*amount, 10))",
-    "prod_rel_volume_momentum": "相对成交额动量: rank(decay_linear(amount/ts_mean(amount,20), 5))",
+    "prod_rel_volume_momentum_pos": "相对成交额动量: rank(decay_linear(amount/ts_mean(amount,20), 5))",
     "prod_vwap_deviation_decay": "VWAP偏离衰减: rank(-1 * decay_linear(close/vwap, 5))",
     "prod_low_close_var": "低收盘价方差: rank(-1 * Vari(close, 20))",
     "prod_low_volume_var": "低成交量方差: rank(-1 * Vari(volume, 20))",
@@ -64,10 +64,10 @@ _P4_EXPRESSIONS = {
     "prod_ret_vol_combo": "收益量组合波动: -1 * ts_std(negate(zscore(ret)+zscore(volume)), 10)",
     "prod_vwap_vol_combo": "VWAP量组合波动: -1 * ts_std(negate(zscore(vwap)+zscore(volume)), 13)",
     "prod_indneut_pv_neg_corr": "IndNeut价量负相关: rank(indneutralize(negate(ts_corr(close,volume,10)), industry))",
-    "prod_indneut_price_momentum": "IndNeut价格动量: rank(indneutralize(ts_delta(close,20), industry))",
+    "prod_indneut_price_momentum_pos": "IndNeut价格动量: rank(indneutralize(ts_delta(close,20), industry))",
     "prod_indneut_ret_vol": "IndNeut收益波动: rank(indneutralize(-ts_std(ret,10), industry))",
     "prod_vol_exchange_ratio": "量换比率: rank(amount / ts_std(volume, 20))",
-    "prod_fund_flow_corr": "资金流相关性: rank(ts_corr(close, amount, 60))",
+    "prod_fund_flow_corr_pos": "资金流相关性: rank(ts_corr(close, amount, 60))",
 }
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -199,7 +199,7 @@ ALL_PRODUCTION: list[ProductionEntry] = [
             "prod_delta_pv_neg_corr": 0.04,
             "prod_close_std": 0.04,
             "prod_ret_amt_std": 0.04,
-            "prod_rel_volume_momentum": 0.04,
+            "prod_rel_volume_momentum_pos": 0.04,
             "prod_vwap_deviation_decay": 0.04,
             "prod_low_close_var": 0.04,
             "prod_low_volume_var": 0.04,
@@ -207,10 +207,10 @@ ALL_PRODUCTION: list[ProductionEntry] = [
             "prod_ret_vol_combo": 0.04,
             "prod_vwap_vol_combo": 0.04,
             "prod_indneut_pv_neg_corr": 0.04,
-            "prod_indneut_price_momentum": 0.04,
+            "prod_indneut_price_momentum_pos": 0.04,
             "prod_indneut_ret_vol": 0.04,
             "prod_vol_exchange_ratio": 0.06,
-            "prod_fund_flow_corr": 0.06,
+            "prod_fund_flow_corr_pos": 0.06,
         },
         description="BEST_V5: 21 factors (dropped 3 redundant). "
         "19 factors horizon=5 (weight 0.04), 2 factors horizon=60 (weight 0.06). "

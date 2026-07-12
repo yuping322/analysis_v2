@@ -146,7 +146,7 @@ def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
             config=UnifiedConfig(
                 periods=(1, 5, 10, 20),
                 do_backtest=False,
-                enabled_gates=["quality_gate"],
+                enabled_gates=["quality_gate", "fdr", "regime", "calendar", "dsr", "pbo"],
             ),
         )
 

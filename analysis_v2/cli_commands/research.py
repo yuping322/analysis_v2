@@ -1489,7 +1489,7 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
         config=UnifiedConfig(
             do_backtest=False,
             report_dir=str(args.output),
-            enabled_gates=["quality_gate"],
+            enabled_gates=["quality_gate", "fdr", "regime", "calendar", "dsr", "pbo"],
         )
     )
     eval_results = []

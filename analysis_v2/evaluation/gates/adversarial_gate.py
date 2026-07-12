@@ -30,11 +30,14 @@ class AdversarialGate(Gate):
             periods = ctx.config.get("periods", [1])
             returns = ctx.returns_panel.get(periods[0])
             if returns is None or not hasattr(returns, "shape") or returns.shape[0] < 10:
+                # passed=True so this doesn't block the pipeline on missing
+                # data, but score=0.0 (not 1.0) — a skipped check must not
+                # look like a "perfect" adversarial result.
                 return GR(
                     gate_name=self.name,
                     passed=True,
-                    score=1.0,
-                    evidence={},
+                    score=0.0,
+                    evidence={"skipped": True},
                     warnings=["Insufficient returns data for adversarial validation"],
                 )
 

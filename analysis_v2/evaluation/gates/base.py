@@ -15,6 +15,8 @@ from analysis_v2.core.registry import Registry
 if TYPE_CHECKING:
     from analysis_v2.evaluation.unified_types import GateContext, GateResult
 
+logger = logging.getLogger(__name__)
+
 
 class Gate(ABC):
     """Gate 基类 — 所有评估门必须实现此接口。"""
@@ -48,7 +50,13 @@ class GateRegistry(Registry):
         try:
             instance = gate_cls()
             cls._items[instance.name] = gate_cls
-        except Exception:
+        except Exception as e:
+            logger.warning(
+                "Gate %s failed default construction (%s); registering "
+                "under class name as a fallback key — check its __init__ "
+                "for required args without defaults.",
+                gate_cls.__name__, e,
+            )
             cls._items[gate_cls.__name__] = gate_cls
         return gate_cls
 

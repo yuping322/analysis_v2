@@ -146,6 +146,9 @@ class UnifiedEvaluator:
             )
 
             # 构建 GateContext
+            # cache["expression"] is read by CrossPoolGate and WQGate (live
+            # mode); without it they always fall through to their
+            # factor_not_available / missing-expression paths.
             ctx = GateContext(
                 factor_panel=factor_panel,
                 close_data=close_data,
@@ -156,6 +159,7 @@ class UnifiedEvaluator:
                     "direction": spec.direction,
                             "periods": self.config.periods,
                 },
+                cache={"expression": spec.expression or ""},
             )
 
             # ── Step 2: 统一运行所有 Gates（quality_gate, oos, adversarial, anti_overfit, plus 外置 Gate）──

@@ -402,6 +402,30 @@ class ProdIndneutPriceMomentumFactor(FactorBase):
         return v2w(_to_long(_rank_pct(_negate(close_w.diff(20))), ctx), ctx, symbols, start_date, self.name, **kwargs)
 
 
+@FactorRegistry.register("prod_indneut_price_momentum_pos", aliases=["PROD_INDNEUT_PRICE_MOMENTUM_POS"])
+class ProdIndneutPriceMomentumPosFactor(FactorBase):
+    """P4_BestV5 口径：与 prod_indneut_price_momentum 同一子因子，但方向相反。
+
+    P4/P5 的表达式文档从批量导入历史起就已互相矛盾（P4 为正号、P5 为负号），
+    但两者共享同一份实现（负号）。这里拆出正号独立实现，让 P4 使用自己
+    验证方向下挂名的历史业绩（OOS IC=0.043, Sharpe=1.92），不再受 P5 的
+    因子改动影响；P5 继续使用原 prod_indneut_price_momentum（负号）。
+    """
+    name = "prod_indneut_price_momentum_pos"; category = "production"
+    description = "IndNeut价格动量(P4口径): rank(indneutralize(ts_delta(close,20), industry))"
+    min_history = 30
+    def compute(self, symbol, end_date=None, **kwargs):
+        count = kwargs.get("count"); df = self.data_source.get_stock_daily(symbol,
+            end_date=end_date, count=max(count + 30, 30) if count else 30, adjust="none")
+        if df.empty: return pd.Series(dtype=float)
+        return _trim_result(_rank_pct(df["close"].diff(20)), count)
+    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
+        ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
+        if ctx.daily.empty: return pd.DataFrame()
+        close_w = _to_wide(ctx.close, ctx)
+        return v2w(_to_long(_rank_pct(close_w.diff(20)), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
+
 @FactorRegistry.register("prod_indneut_ret_vol", aliases=["PROD_INDNEUT_RET_VOL"])
 class ProdIndneutRetVolFactor(FactorBase):
     name = "prod_indneut_ret_vol"; category = "production"
@@ -458,6 +482,26 @@ class ProdRelVolumeMomentumFactor(FactorBase):
         amt_w = _to_wide(ctx.amount, ctx)
         avg_amt = _rolling_mean(amt_w, 20); ratio = amt_w / avg_amt.replace(0, np.nan)
         return v2w(_to_long(_rank_pct(_negate(_prod_decay_linear(ratio, 5))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
+
+@FactorRegistry.register("prod_rel_volume_momentum_pos", aliases=["PROD_REL_VOLUME_MOMENTUM_POS"])
+class ProdRelVolumeMomentumPosFactor(FactorBase):
+    """P4_BestV5 口径 — 见 ProdIndneutPriceMomentumPosFactor 的说明。"""
+    name = "prod_rel_volume_momentum_pos"; category = "production"
+    description = "相对成交额动量(P4口径): rank(decay_linear(amount/ts_mean(amount,20), 5))"
+    min_history = 40
+    def compute(self, symbol, end_date=None, **kwargs):
+        count = kwargs.get("count"); df = self.data_source.get_stock_daily(symbol,
+            end_date=end_date, count=max(count + 40, 40) if count else 40, adjust="none")
+        if df.empty: return pd.Series(dtype=float)
+        avg_amt = _rolling_mean(df["amount"], 20); ratio = df["amount"] / avg_amt.replace(0, np.nan)
+        return _trim_result(_rank_pct(_prod_decay_linear(ratio, 5)), count)
+    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
+        ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
+        if ctx.daily.empty: return pd.DataFrame()
+        amt_w = _to_wide(ctx.amount, ctx)
+        avg_amt = _rolling_mean(amt_w, 20); ratio = amt_w / avg_amt.replace(0, np.nan)
+        return v2w(_to_long(_rank_pct(_prod_decay_linear(ratio, 5)), ctx), ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("prod_vwap_deviation_decay", aliases=["PROD_VWAP_DEVIATION_DECAY"])
@@ -568,6 +612,24 @@ class ProdFundFlowCorrFactor(FactorBase):
         if ctx.daily.empty: return pd.DataFrame()
         close_w = _to_wide(ctx.close, ctx); amt_w = _to_wide(ctx.amount, ctx)
         return v2w(_to_long(_rank_pct(_negate(_prod_ts_corr(close_w, amt_w, 60))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
+
+@FactorRegistry.register("prod_fund_flow_corr_pos", aliases=["PROD_FUND_FLOW_CORR_POS"])
+class ProdFundFlowCorrPosFactor(FactorBase):
+    """P4_BestV5 口径 — 见 ProdIndneutPriceMomentumPosFactor 的说明。"""
+    name = "prod_fund_flow_corr_pos"; category = "production"
+    description = "资金流相关性(P4口径): rank(ts_corr(close, amount, 60))"
+    min_history = 80
+    def compute(self, symbol, end_date=None, **kwargs):
+        count = kwargs.get("count"); df = self.data_source.get_stock_daily(symbol,
+            end_date=end_date, count=max(count + 80, 80) if count else 80, adjust="none")
+        if df.empty: return pd.Series(dtype=float)
+        return _trim_result(_rank_pct(_prod_ts_corr(df["close"], df["amount"], 60)), count)
+    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
+        ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
+        if ctx.daily.empty: return pd.DataFrame()
+        close_w = _to_wide(ctx.close, ctx); amt_w = _to_wide(ctx.amount, ctx)
+        return v2w(_to_long(_rank_pct(_prod_ts_corr(close_w, amt_w, 60)), ctx), ctx, symbols, start_date, self.name, **kwargs)
 
 
 @FactorRegistry.register("prod_reversal_5d", aliases=["PROD_REVERSAL_5D"])
@@ -712,10 +774,10 @@ PROD_FACTOR_NAMES = [
     "prod_intraday_ret_std", "prod_close_std", "prod_ret_amt_std",
     "prod_vwap_price_std", "prod_vwap_vol_combo", "prod_pv_neg_corr_10d",
     "prod_delta_pv_neg_corr", "prod_indneut_pv_neg_corr",
-    "prod_indneut_price_momentum", "prod_indneut_ret_vol",
-    "prod_ret_vol_combo", "prod_rel_volume_momentum",
+    "prod_indneut_price_momentum", "prod_indneut_price_momentum_pos", "prod_indneut_ret_vol",
+    "prod_ret_vol_combo", "prod_rel_volume_momentum", "prod_rel_volume_momentum_pos",
     "prod_vwap_deviation_decay", "prod_low_close_var", "prod_low_volume_var",
-    "prod_volume_amplitude", "prod_vol_exchange_ratio", "prod_fund_flow_corr",
+    "prod_volume_amplitude", "prod_vol_exchange_ratio", "prod_fund_flow_corr", "prod_fund_flow_corr_pos",
     "prod_reversal_5d", "prod_low_turnover_20d",
     "prod_market_cap_inv", "prod_pb_inv",
 ]
