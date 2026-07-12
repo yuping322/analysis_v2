@@ -53,12 +53,7 @@ def _resolve_output_dir() -> str:
     fallback = Path(PROJECT_ROOT) / "data_cache" / "ai_gen_plugin_data"
     if fallback.exists():
         return str(fallback)
-    logger.warning(
-        "AI_GEN_OUTPUT_DIR not configured and no plugin data found at %s", fallback
-    )
-    logger.warning(
-        "Set env ANALYSIS_AI_GEN_DIR to the directory containing {date}/{plugin}.csv files"
-    )
+    logger.debug("Optional AI-gen plugin data not found at %s", fallback)
     return str(fallback)
 
 
