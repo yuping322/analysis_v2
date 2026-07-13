@@ -62,14 +62,6 @@ from .capacity_analysis import (
 # ── 统一门面 ────────────────────────────────────────────────
 from .facade import FactorEval
 
-# ── 因子相关性 / 收益 ────────────────────────────────────────
-from .factor_correlation import (
-    FactorCorrelationResult,
-    effective_number_of_bets,
-    partial_ic,
-    run_correlation_report,
-)
-
 # ── 因子质量 ─────────────────────────────────────────────────
 from .factor_quality import (
     run_basic_validation,
@@ -77,7 +69,6 @@ from .factor_quality import (
     run_factor_cleaning_verification,
     run_multi_date_comparison,
 )
-from .factor_returns import compute_factor_returns, print_returns_report
 
 # ── 因子家族 ─────────────────────────────────────────────────
 from .family_map import (
@@ -93,16 +84,23 @@ from .family_map import (
     validate_family_map,
 )
 from .fdr import FDRController
-from .ic_stability import run_stability_audit
-from .monitoring import FactorMonitor
 
-# ── IC / 正交 / 稳定性 ───────────────────────────────────────
-from .neutralized_ic import NeutralizedICResult, compute_neutralized_ic
-from .orthogonality import (
+# ── IC / 相关性 / 正交性（见 ic/ 子包） ───────────────────────
+from .ic import (
+    FactorCorrelationResult,
+    NeutralizedICResult,
     OrthogonalityResult,
+    compute_factor_returns,
+    compute_neutralized_ic,
     compute_orthogonality,
     compute_orthogonality_single,
+    effective_number_of_bets,
+    partial_ic,
+    print_returns_report,
+    run_correlation_report,
+    run_stability_audit,
 )
+from .monitoring import FactorMonitor
 from .overfitting import OverfittingDetector
 from .pbo import compute_pbo
 from .pit_audit import PITAuditResult, run_pit_audit
