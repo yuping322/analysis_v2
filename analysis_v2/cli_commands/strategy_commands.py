@@ -433,5 +433,5 @@ def _cmd_compare(args):
     if has_run_context():
         ctx = get_run_context()
         od = ctx.output_dir(OUT_BASE)
-        (od / "results.json").write_text(json.dumps(results, indent=2))
+        (od / "result.json").write_text(json.dumps(results, indent=2))
         print(f"\nSaved: {od}")

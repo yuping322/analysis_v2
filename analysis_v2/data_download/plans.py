@@ -62,6 +62,29 @@ DAILY_PLAN = DownloadPlan(
             start_date="2020-01-01",
             workers=4,
         ),
+        # Stage 1b: 估值数据（PE/PB/市值，日频跟随股价变化）
+        # 原在 BULK_PLAN，移到 DAILY 以确保每日更新
+        DownloadStage(
+            tables=["stock_valuation"],
+            symbols="all",
+            start_date="2020-01-01",
+            workers=2,
+        ),
+        # Stage 1c: 基础指标数据（换手率/量比/流通股等 19 列）
+        # compute_derived_columns.py 依赖此表补全 stock_valuation 和 stock_daily
+        DownloadStage(
+            tables=["daily_basic"],
+            symbols="all",
+            start_date="2020-01-01",
+            workers=4,
+        ),
+        # Stage 1d: 复权因子（因子计算 + Qlib backtest corporate_action 依赖）
+        DownloadStage(
+            tables=["adj_factor"],
+            symbols="all",
+            start_date="2020-01-01",
+            workers=4,
+        ),
         # Stage 2: 指数数据（含成分股、权重、估值）
         DownloadStage(
             tables=[
@@ -90,6 +113,20 @@ DAILY_PLAN = DownloadPlan(
             start_date=(datetime.now() - timedelta(days=60)).strftime("%Y-%m-%d"),
             workers=2,
         ),
+        # Stage 5: 北向资金聚合（north_money 不需 per-symbol，聚合数据）
+        DownloadStage(
+            tables=["north_money"],
+            symbols=None,
+            start_date=(datetime.now(timezone.utc) - timedelta(days=30)).strftime("%Y-%m-%d"),
+            workers=1,
+        ),
+        # Stage 6: 个股资金流向 + 北向持仓（防御资金流因子依赖）
+        DownloadStage(
+            tables=["money_flow", "north_holdings"],
+            symbols="all",
+            start_date=(datetime.now(timezone.utc) - timedelta(days=30)).strftime("%Y-%m-%d"),
+            workers=2,
+        ),
     ],
 )
 
@@ -106,7 +143,6 @@ BULK_PLAN = DownloadPlan(
                 "financial_balance",
                 "financial_cashflow",
                 "dividend",
-                "stock_valuation",
                 "industry",
             ],
             symbols="all",
@@ -208,6 +244,13 @@ EVENT_PLAN = DownloadPlan(
             symbols="all",
             start_date="2026-01-01",
             workers=1,
+        ),
+        # 涨跌停价格（无 factor runtime consumer，按需缓存）
+        DownloadStage(
+            tables=["stk_limit_price"],
+            symbols="all",
+            start_date="2025-01-01",
+            workers=2,
         ),
         # 集合竞价 - 盘前数据
         DownloadStage(
@@ -316,6 +359,22 @@ NEWS_PLAN = DownloadPlan(
 )
 
 
+# ===== STATIC 计划：静态数据（一次性下载，几乎不变）=====
+
+STATIC_PLAN = DownloadPlan(
+    name="static",
+    description="静态数据（一次性下载，几乎不变）：股票信息、交易日历、国债收益率、概念成分",
+    stages=[
+        DownloadStage(
+            tables=["stock_info", "trading_calendar", "bond_yield", "concept_member"],
+            symbols=None,
+            workers=1,
+        ),
+    ],
+    default_workers=1,
+)
+
+
 # ===== 计划注册表 =====
 
 PLANS: dict[str, DownloadPlan] = {
@@ -326,6 +385,7 @@ PLANS: dict[str, DownloadPlan] = {
     "news": NEWS_PLAN,
     "all": ALL_PLAN,  # = daily + bulk，不含 event
     "concepts": CONCEPTS_PLAN,
+    "static": STATIC_PLAN,
 }
 
 # Alias: 有的脚本/历史参数还在用 "ondemand"

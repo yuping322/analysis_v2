@@ -22,6 +22,8 @@ logger = logging.getLogger(__name__)
 class NewsLLMScorer(LLMScorer):
     """新闻 LLM 情感打分器"""
 
+    PROMPT_VERSION: str = "news_v1"
+
     SYSTEM_PROMPT: str = (
         "你是一个中国A股财经新闻情感分析专家。"
         "分析以下新闻标题的情感倾向，从多个维度评分：\n"

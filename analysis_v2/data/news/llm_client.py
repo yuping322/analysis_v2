@@ -70,6 +70,7 @@ def call_llm_json(
     system: str,
     prompt: str,
     temperature: float = 0.1,
+    max_tokens: int = 1024,
 ) -> dict | list:
     """调用 DeepSeek LLM 并解析 JSON 返回
 
@@ -80,7 +81,7 @@ def call_llm_json(
         system=f"{system}\n只返回 JSON, 不要其他文字。",
         prompt=prompt,
         temperature=temperature,
-        max_tokens=1024,
+        max_tokens=max_tokens,
     )
     # 尝试提取 JSON 块
     text = text.strip()

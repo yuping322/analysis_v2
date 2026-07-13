@@ -5,13 +5,27 @@ generic templates, registration, and profile management. Concrete strategy
 *instances* live in ``analysis_v2.strategies.*`` (legacy, production, etc.).
 
 When adding a new concrete strategy, add it under ``analysis_v2.strategies.*``.
+
+The canonical ``strategy_registry`` singleton and ``ALL_STRATEGIES`` dict
+now live in ``analysis_v2.strategies.registry`` — this module imports and
+re-exports them for backward compatibility.
 """
 
 from __future__ import annotations
 
 from .base import BaseStrategy
 from .profiles import FactorProfile, ProfileManager, profile_to_strategy
-from .registry import StrategyMetadata, StrategyRegistry
+
+# Re-export from unified registry (single source of truth)
+from analysis_v2.strategies.registry import (
+    StrategyMeta,
+    StrategyRegistry,
+    strategy_registry,
+)
+
+# Backward-compatible alias
+StrategyMetadata = StrategyMeta
+
 from .templates import (
     EqualWeightStrategy,
     MarketCapWeightStrategy,
@@ -24,7 +38,8 @@ from .templates import (
     TopKRankStrategy,
 )
 
-strategy_registry = StrategyRegistry()
+# ── Register template strategies ───────────────────────────────────────
+
 strategy_registry.register(EqualWeightStrategy)
 strategy_registry.register(MarketCapWeightStrategy)
 strategy_registry.register(MomentumStrategy)
@@ -36,7 +51,7 @@ strategy_registry.register(RegimeTimingStrategy)
 strategy_registry.register(SignalTimingStrategy)
 
 
-# Register Quant Lab strategies
+# ── Register Quant Lab strategies ──────────────────────────────────────
 try:
     from analysis_v2.signals.quant_lab import (
         S1EnsEqualPvSignal,
@@ -68,26 +83,8 @@ try:
 except ImportError:  # pragma: no cover
     pass
 
-__all__ = [
-    "BaseStrategy",
-    "EqualWeightStrategy",
-    "FactorProfile",
-    "MarketCapWeightStrategy",
-    "MeanReversionStrategy",
-    "MomentumStrategy",
-    "MultiFactorLayeredStrategy",
-    "ProfileManager",
-    "RegimeAwareStrategy",
-    "RegimeTimingStrategy",
-    "SignalTimingStrategy",
-    "StrategyMetadata",
-    "StrategyRegistry",
-    "TopKRankStrategy",
-    "profile_to_strategy",
-    "strategy_registry",
-]
 
-# ── Register Strategy A variants (import guard) ──────────────────────────────
+# ── Register Strategy A variants (import guard) ─────────────────────────
 try:
     from analysis_v2.backtesting.strategies.strategy_a import STRATEGY_A_CLASSES
 
@@ -97,16 +94,14 @@ except ModuleNotFoundError:
     pass
 
 
-# ── Register RFScore7+PB10 and SecondBoard strategies ────────────────────────
+# ── Register RFScore7+PB10 and SecondBoard strategies ───────────────────
 def _register_rfscore7_pb10() -> None:
     try:
         import analysis_v2.backtesting.strategies.rfscore7_pb10_strategy  # noqa: F401 — auto-registers
     except ImportError as _e:  # pragma: no cover
         import logging
-
         logging.getLogger(__name__).warning(
-            "Failed to register RFScore7PB10Strategy: %s",
-            _e,
+            "Failed to register RFScore7PB10Strategy: %s", _e,
         )
 
 
@@ -115,10 +110,8 @@ def _register_second_board() -> None:
         import analysis_v2.backtesting.strategies.second_board_strategy  # noqa: F401 — auto-registers
     except ImportError as _e:  # pragma: no cover
         import logging
-
         logging.getLogger(__name__).warning(
-            "Failed to register SecondBoardStrategy: %s",
-            _e,
+            "Failed to register SecondBoardStrategy: %s", _e,
         )
 
 
@@ -126,47 +119,40 @@ _register_rfscore7_pb10()
 _register_second_board()
 
 
-# ── Register ETF rotation strategies ─────────────────────────────────────
+# ── Register ETF rotation strategies ────────────────────────────────────
 def _register_etf_rotation() -> None:
     try:
         import analysis_v2.backtesting.strategies.etf_rotation_rsrs_strategy  # noqa: F401 — auto-registers
     except ImportError as _e:  # pragma: no cover
         import logging
-
         logging.getLogger(__name__).warning(
-            "Failed to register ETFRotationRSRSStrategy: %s",
-            _e,
+            "Failed to register ETFRotationRSRSStrategy: %s", _e,
         )
     try:
         import analysis_v2.backtesting.strategies.etf_kalman_rotation  # noqa: F401 — auto-registers
     except ImportError as _e:  # pragma: no cover
         import logging
-
         logging.getLogger(__name__).warning(
-            "Failed to register ETFKalmanRotationStrategy: %s",
-            _e,
+            "Failed to register ETFKalmanRotationStrategy: %s", _e,
         )
     try:
         import analysis_v2.backtesting.strategies.etf_alpha_two_layer  # noqa: F401 — auto-registers
     except ImportError as _e:  # pragma: no cover
         import logging
-
         logging.getLogger(__name__).warning(
-            "Failed to register ETFAlphaTwoLayer: %s",
-            _e,
+            "Failed to register ETFAlphaTwoLayer: %s", _e,
         )
 
 
 _register_etf_rotation()
 
 
-# ── Register value-defense strategies ────────────────────────────────────────
+# ── Register value-defense strategies ───────────────────────────────────
 def _register_value_defense() -> None:
     try:
         from analysis_v2.strategies.legacy.strat_11_pb_value_dual_stop import (
             Strat11_PBValue_DualStop,
         )
-
         strategy_registry.register(
             Strat11_PBValue_DualStop,
             metadata=StrategyMetadata(
@@ -184,7 +170,6 @@ def _register_value_defense() -> None:
         from analysis_v2.strategies.legacy.strat_12_breadth_gated_position import (
             Strat12_BreadthGatedPosition,
         )
-
         strategy_registry.register(
             Strat12_BreadthGatedPosition,
             metadata=StrategyMetadata(
@@ -202,7 +187,6 @@ def _register_value_defense() -> None:
         from analysis_v2.strategies.legacy.strat_13_dividend_stability_screen import (
             Strat13_DividendStability,
         )
-
         strategy_registry.register(
             Strat13_DividendStability,
             metadata=StrategyMetadata(
@@ -221,78 +205,28 @@ def _register_value_defense() -> None:
 _register_value_defense()
 
 
-# ── Bridge: register ALL_STRATEGIES Meta → backtesting registry ──────────
-# Connects the strategies/registry.py meta registry to the backtesting registry
-# so CLI backtest can discover all strategies regardless of where registered.
-_LEGACY_PATH = "analysis_v2.strategies.legacy."
-
-
-def _resolve_class_via_meta(name: str) -> type | None:
-    import importlib
-    import re
-
-    m = re.match(r"^Strat(\d+)_", name)
-    if not m:
-        return None
-    num = m.group(1)
-    prefix = f"strat_{num}_"
-
-    _ensure_legacy_file_cache()
-    candidates = [n for n in _LEGACY_FILE_CACHE if n.startswith(prefix)]
-    for mod_name in candidates:
-        try:
-            mod = importlib.import_module(_LEGACY_PATH + mod_name)
-            return getattr(mod, name)
-        except (ImportError, AttributeError):
-            continue
-    return None
-
-
-_LEGACY_FILE_CACHE: list[str] = []
-
-
-def _ensure_legacy_file_cache() -> None:
-    if _LEGACY_FILE_CACHE:
-        return
-    import importlib
-    import pkgutil
-
-    try:
-        legacy_pkg = importlib.import_module(_LEGACY_PATH.rstrip("."))
-        _LEGACY_FILE_CACHE.extend(
-            name_
-            for _, name_, is_pkg_ in pkgutil.iter_modules(legacy_pkg.__path__)
-            if not is_pkg_ and name_.startswith("strat_")
-        )
-    except ImportError:
-        pass
-
-
-def _bridge_all_strategies() -> None:
-    try:
-        from analysis_v2.strategies.registry import ALL_STRATEGIES
-    except ImportError:
-        return
-    existing = {m.name for m in strategy_registry.list()}
-    for name, meta in ALL_STRATEGIES.items():
-        if name in existing:
-            continue
-        cls = _resolve_class_via_meta(name)
-        if cls is None:
-            continue
-        mod_path = cls.__module__
-        strategy_registry.register(
-            cls,
-            name=name,
-            metadata=StrategyMetadata(
-                name=name,
-                version="1.0.0",
-                strategy_class=f"{mod_path}.{name}",
-                author=getattr(meta, "author", "analysis_v2"),
-                description=getattr(meta, "description", ""),
-                tags=getattr(meta, "tags", ["legacy"]),
-            ),
-        )
-
-
+# ── Bridge: sync ALL_STRATEGIES → strategy_registry ─────────────────────
+# This is now handled by _bridge_all_strategies() in strategies/registry.py,
+# called at module init time. Here we just trigger it for side effects.
+from analysis_v2.strategies.registry import _bridge_all_strategies
 _bridge_all_strategies()
+
+
+__all__ = [
+    "BaseStrategy",
+    "EqualWeightStrategy",
+    "FactorProfile",
+    "MarketCapWeightStrategy",
+    "MeanReversionStrategy",
+    "MomentumStrategy",
+    "MultiFactorLayeredStrategy",
+    "ProfileManager",
+    "RegimeAwareStrategy",
+    "RegimeTimingStrategy",
+    "SignalTimingStrategy",
+    "StrategyMetadata",
+    "StrategyRegistry",
+    "TopKRankStrategy",
+    "profile_to_strategy",
+    "strategy_registry",
+]

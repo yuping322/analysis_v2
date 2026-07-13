@@ -408,7 +408,7 @@ def _cmd_run(args) -> dict[str, Any]:
     start_date = pd.Timestamp(end_date) - pd.Timedelta(days=365)
     start_date = start_date.strftime("%Y-%m-%d")
     ctx = get_run_context()
-    out_dir = Path(args.output) if args.output else Path('data_cache/temp/etf')
+    out_dir = Path(args.output) if args.output else TEMP_ETF_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # allowlisted: ETF 历史行情读取（FactorCache 未覆盖 ETF 域）

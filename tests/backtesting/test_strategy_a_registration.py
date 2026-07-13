@@ -17,9 +17,8 @@ import pytest
 _SOURCE_FILE = (
     Path(__file__).resolve().parents[2]
     / "analysis_v2"
-    / "backtesting"
     / "strategies"
-    / "strategy_a.py"
+    / "strategy_a_configs.py"
 )
 
 

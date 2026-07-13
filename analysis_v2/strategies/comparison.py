@@ -72,6 +72,29 @@ def _get_BT_PERIODS():
     return BT_PERIODS
 
 
+# Re-export for ``from analysis_v2.strategies.comparison import BT_PERIODS``
+# (defined in registry; lazy import avoids the circular dependency).
+def __getattr__(name: str):
+    if name == "BT_PERIODS":
+        return _get_BT_PERIODS()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+# Re-export for backward-compatible import paths (ml/platform/components/strategy/comparison.py)
+from analysis_v2.strategies.registry import BT_PERIODS  # noqa: F401, E402
+
+
+def __getattr__(name):
+    if name == "BT_PERIODS":
+        return _get_BT_PERIODS()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+# Re-export BT_PERIODS so downstream `from analysis_v2.strategies.comparison import BT_PERIODS` works.
+# Defined in registry.py; re-exported here to keep the historical import path valid.
+from analysis_v2.strategies.registry import BT_PERIODS  # noqa: F401,E402
+
+
 # Re-export BT_PERIODS for backward-compatible import paths.
 # Some modules import BT_PERIODS from this module (e.g. ml/platform/components/
 # strategy/comparison.py). Defined in registry.py to avoid circular imports;

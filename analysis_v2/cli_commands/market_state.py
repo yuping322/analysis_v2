@@ -10,10 +10,11 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[2]
-HISTORY_FILE = ROOT / "data_cache" / "temp" / "research" / "market_state" / "oos_validation.parquet"
-ALPHA_FILE = ROOT / "data_cache" / "temp" / "evaluation" / "market_analysis" / "merged_daily_alpha.csv"
-STATE_PANEL = ROOT / "data_cache" / "temp" / "research" / "market_state" / "state_panel.parquet"
-SENTIMENT_CACHE = ROOT / "data_cache" / "temp" / "research" / "market_state" / "sentiment_cycle.parquet"
+from analysis_v2.core.config import TEMP_MARKET_STATE_DIR, TEMP_MARKET_ANALYSIS_DIR
+HISTORY_FILE = TEMP_MARKET_STATE_DIR / "oos_validation.parquet"
+ALPHA_FILE = TEMP_MARKET_ANALYSIS_DIR / "merged_daily_alpha.csv"
+STATE_PANEL = TEMP_MARKET_STATE_DIR / "state_panel.parquet"
+SENTIMENT_CACHE = TEMP_MARKET_STATE_DIR / "sentiment_cycle.parquet"
 
 REGIME_CN = {
     "ice": "冰点",

@@ -21,6 +21,8 @@ logger = logging.getLogger(__name__)
 class ForecastLLMScorer(LLMScorer):
     """业绩预告 LLM 打分器"""
 
+    PROMPT_VERSION: str = "forecast_v1"
+
     SYSTEM_PROMPT: str = (
         "你是一个中国A股业绩预告分析专家。"
         "分析以下业绩预告，评估其超预期程度和影响：\n"

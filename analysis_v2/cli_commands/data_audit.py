@@ -396,7 +396,7 @@ def _cmd_data_audit(args: argparse.Namespace) -> int:
 
     output = getattr(args, "output", None)
     if output: out_path = Path(output)
-    else: out_path = Path("data_cache") / "temp" / "audit" / f"audit_{today_str}.md"
+    else: out_path = TEMP_AUDIT_DIR / f"audit_{today_str}.md"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     _write_report(audits, out_path, today_str=today_str,
                   total_registered=len(TABLES.list_all()), did_fix=do_fix and not dry_run)

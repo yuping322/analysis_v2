@@ -416,7 +416,7 @@ def _run_factors(
 
         # Save HTML report
         try:
-            html_path = output_dir / f"{factor_name}_report.html"
+            html_path = output_dir / f"{factor_name.lower()}_report.html"
             report.to_html(str(html_path))
             logger.info("  Report saved: %s", html_path)
         except Exception as e:

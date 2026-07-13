@@ -22,7 +22,8 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_REPORT_PATH = ROOT / "data_cache" / "temp" / "reports"
+from analysis_v2.core.config import TEMP_REPORTS_DIR
+DEFAULT_REPORT_PATH = TEMP_REPORTS_DIR
 
 # Index proxies for each market segment (used for trend/regime)
 INDEX_PROXIES = ["000300.SH", "000905.SH", "000852.SH"]
@@ -323,7 +324,7 @@ def _section_regime(close: "pd.DataFrame") -> str:
 
     # Try MarketState history first
     state_file = (
-        ROOT / "data_cache" / "temp" / "research" / "market_state" / "oos_validation.parquet"
+        TEMP_MARKET_STATE_DIR / "oos_validation.parquet"
     )
     if state_file.exists():
         try:

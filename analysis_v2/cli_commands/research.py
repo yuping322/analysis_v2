@@ -487,7 +487,7 @@ def _cmd_champions_backtest(args: argparse.Namespace, champions: list, registry)
         elif has_run_context():
             output_dir = get_run_context().output_dir(TEMP_BACKTEST_CHAMPIONS_DIR)
         else:
-            output_dir = Path("data_cache/temp/backtest_champions")
+            output_dir = TEMP_BACKTEST_CHAMPIONS_DIR
             output_dir.mkdir(parents=True, exist_ok=True)
         n_quantiles = getattr(args, "n_quantiles", 5)
         commission = getattr(args, "commission", 0.0003)
@@ -939,7 +939,7 @@ def _dedup_specified_factors(args: argparse.Namespace) -> dict:
 
     from analysis_v2.evaluation.pipeline.discovery import FactorDiscovery
     from analysis_v2.evaluation.pipeline.loader import DataLoader
-    from analysis_v2.evaluation.panel_utils import build_returns_panel
+    from analysis_v2.core.panel import build_returns_panel
     from analysis_v2.mining.discovery import compute_rank_ic, dedup_by_correlation
 
     factor_names = [f.strip() for f in args.factors.split(",")]
@@ -1622,7 +1622,7 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
     from analysis_v2.core.config import TEMP_MINE_EVAL_DIR
 
     output_dir = Path(args.output)
-    if args.output == "data_cache/temp/mine_eval" and has_run_context():
+    if args.output == str(TEMP_MINE_EVAL_DIR) and has_run_context():
         output_dir = get_run_context().output_dir(TEMP_MINE_EVAL_DIR)
     else:
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -1908,7 +1908,7 @@ def _cmd_report_tear_sheet(args: argparse.Namespace) -> int:
     ic_series = pd.Series(dtype=float)
     found_in_cache = False
 
-    ev_dir = _PROJECT_ROOT / "data_cache" / "temp" / "evaluation" / "factor_pool_scan"
+    ev_dir = TEMP_FACTOR_POOL_SCAN_DIR
     ic_csv = ev_dir / "all_factors_ic.csv"
     if ic_csv.exists():
         try:
@@ -1947,7 +1947,7 @@ def _cmd_report_tear_sheet(args: argparse.Namespace) -> int:
             from pathlib import Path
 
             proj_root = Path(__file__).parent.parent.parent
-            cache_dir = proj_root / "data_cache" / "temp" / "reports"
+            cache_dir = TEMP_REPORTS_DIR
             cache_dir.mkdir(parents=True, exist_ok=True)
             output = str(cache_dir / f"{args.factor}_tear_sheet.md")
         sheet.generate_markdown(output)
@@ -1982,7 +1982,7 @@ def _cmd_report_markdown(args: argparse.Namespace) -> int:
             from pathlib import Path
 
             proj_root = Path(__file__).parent.parent.parent
-            cache_dir = proj_root / "data_cache" / "temp" / "reports"
+            cache_dir = TEMP_REPORTS_DIR
             cache_dir.mkdir(parents=True, exist_ok=True)
             output = str(cache_dir / "report.md")
         if args.all:
@@ -4008,7 +4008,7 @@ def _cmd_html_report(args: argparse.Namespace) -> int:
                 / "data_cache"
                 / "temp"
                 / "reports"
-                / f"{factor_name}_report.html"
+                / f"{factor_name.lower()}_report.html"
             )
         Path(output).parent.mkdir(parents=True, exist_ok=True)
         report.to_html(output)
@@ -4163,7 +4163,7 @@ def _cmd_html_report(args: argparse.Namespace) -> int:
             / "data_cache"
             / "temp"
             / "reports"
-            / f"{factor_name}_report.html"
+            / f"{factor_name.lower()}_report.html"
         )
     Path(output).parent.mkdir(parents=True, exist_ok=True)
     report.to_html(output)

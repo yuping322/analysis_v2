@@ -11,6 +11,11 @@ New infrastructure (P0 fix):
     ModelEntry     — 模型元数据 dataclass
 """
 
+# Note (Bug 27): For cross-sectional long/short strategies, monotonic transforms
+# (rank, zscore, abs(rank)) produce identical backtest metrics. This is expected
+# behavior. To compare transforms meaningfully, use a non-rank-based strategy or
+# compare with directional exposure.
+
 from __future__ import annotations
 
 from analysis_v2.ml.data_loader import MLDataLoader

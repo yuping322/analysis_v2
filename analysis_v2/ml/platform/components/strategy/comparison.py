@@ -15,7 +15,7 @@ from analysis_v2.strategies.comparison import (  # noqa: F401
     results_to_dataframe,
 )
 from analysis_v2.strategies.registry import BT_PERIODS  # noqa: F401
-from analysis_v2.strategies.composite.combined import (  # noqa: F401
+from analysis_v2.strategies.comparison import (  # noqa: F401
     StrategyComparisonComponent,
 )
 

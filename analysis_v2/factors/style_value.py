@@ -929,8 +929,20 @@ class CubeOfSizeFactor(FactorBase):
         mc = ctx.val("market_cap")
         valid = mc > 0
         result = np.full_like(mc, np.nan, dtype=float)
-        ln_mc = np.log(mc[valid])
-        result[valid] = ln_mc**3
+        ln_mc_arr = np.full_like(mc, np.nan, dtype=float)
+        ln_mc_arr[valid] = np.log(mc[valid])
+
+        # Cross-sectional zscore + OLS orthogonalisation per date
+        # References: size_derived.py _ols_residual, Barra CNE5 size factor
+        from analysis_v2.factors.size_derived import _ols_residual
+        n_dates = ln_mc_arr.shape[0]
+        for i in range(n_dates):
+            row = ln_mc_arr[i]
+            row_valid = ~np.isnan(row)
+            if row_valid.sum() < 5:
+                continue
+            z = (row[row_valid] - row[row_valid].mean()) / (row[row_valid].std() + 1e-12)
+            result[i, row_valid] = _ols_residual(z)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
