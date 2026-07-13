@@ -24,7 +24,7 @@ import pandas as pd
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s", stream=sys.stderr)
 logger = logging.getLogger("compare_c7_v3_vs_v4")
 
-from analysis_v2.ml.platform.primitives.cross_sectional import build_composite, safe_rank
+from analysis_v2.factors.cross_section_ops import build_composite, safe_rank
 
 # ═════════════════════════════════════════════════════════════════════════
 #  Self-contained backtester (avoids broken import chain)

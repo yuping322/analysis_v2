@@ -11,7 +11,7 @@ import logging
 
 import pandas as pd
 
-from analysis_v2.backtesting.strategies.base import BaseStrategy
+from analysis_v2.strategies.base import BaseStrategy
 from analysis_v2.factors.smallcap_value import (
     small_cap_value_universe,
     value_score_per_day,

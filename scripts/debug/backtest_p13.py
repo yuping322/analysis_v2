@@ -5,7 +5,7 @@ sys.path.insert(0, ".")
 
 from analysis_v2.core import FactorCache
 from analysis_v2.backtesting.unified_bt import run_backtest
-from analysis_v2.ml.platform.primitives.cross_sectional import build_composite
+from analysis_v2.factors.cross_section_ops import build_composite
 
 # 策略配置 — 只跑 P13 + 可直接对比的
 STRATEGIES = {

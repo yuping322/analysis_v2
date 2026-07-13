@@ -11,13 +11,20 @@
 ## 架构
 
 ```
-Layer 3  应用层    cli_commands, ml, mining, scoring, visualization
-Layer 2  执行层    backtesting, timing_engine, signals, factor_batch
-Layer 1  计算层    factors, evaluation, indicators
-Layer 0  基础层    core, data, data_download
+Layer 3   应用层    cli_commands, ml, mining, scoring, visualization
+Layer 2.5 策略层    strategies（策略定义/注册/模板的唯一家，可调用 backtesting 自跑回测）
+Layer 2   执行层    backtesting, timing_engine, signals, factor_batch
+Layer 1   计算层    factors, evaluation, indicators
+Layer 0   基础层    core, data, data_download
 ```
 
-单向依赖：Layer N → Layer N-1
+单向依赖：Layer N → Layer N-1（详见 ADR-0003）。三条硬规则：
+
+1. `backtesting/` 不得 import `analysis_v2.strategies` 或 `analysis_v2.ml`
+2. `strategies/` 不得 import `analysis_v2.ml`（组件协议在 `core/component.py`，
+   横截面算子在 `factors/cross_section_ops.py`，均可直接使用）
+3. 策略内不执行 ML 模型推理——由 `ml/platform` 算好分数面板后以
+   `ml_score_panel` 传入（依赖倒置）
 
 ## 目录
 
@@ -30,7 +37,8 @@ analysis_v2/
 ├── factors/       # 因子 + 表达式引擎（factors/expression/）
 ├── signals/       # 信号检测（金叉死叉、背离、RSRS 等）
 ├── timing_engine/ # 择时引擎
-├── backtesting/   # 回测、组合优化、风控
+├── backtesting/   # 回测引擎、组合优化、风控（不含策略定义）
+├── strategies/    # 策略唯一家：base/templates/registry + legacy/production/composite
 ├── evaluation/    # 因子评估（IC、FDR、Tear Sheet）
 ├── factor_batch/  # 批量因子计算（新引擎）
 ├── mining/        # 遗传算法因子挖掘

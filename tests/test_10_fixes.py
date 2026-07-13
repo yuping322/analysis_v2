@@ -102,7 +102,7 @@ class TestContextDerive:
 
 class TestRegistryListStrategies:
     def test_has_method(self):
-        from analysis_v2.backtesting.strategies.registry import StrategyRegistry
+        from analysis_v2.strategies.registry import StrategyRegistry
         reg = StrategyRegistry()
         assert hasattr(reg, "list_strategies")
         assert callable(reg.list_strategies)

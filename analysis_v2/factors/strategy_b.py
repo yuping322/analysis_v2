@@ -20,7 +20,7 @@ _cache = FactorCache()
 # → which previously triggered analysis_v2.ml.platform.primitives import here at top level.
 # Resolving the primitives lazily on first attribute access breaks the cycle.
 def _load_cross_sectional():
-    from analysis_v2.ml.platform.primitives import cross_sectional as _cs
+    from analysis_v2.factors import cross_section_ops as _cs
     return _cs
 
 

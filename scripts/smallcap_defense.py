@@ -15,7 +15,7 @@ sys.path.insert(0, str(_REPO))
 
 from analysis_v2.core import FactorCache
 from analysis_v2.core.config import TEMP_DIR
-from analysis_v2.ml.strat_12_breadth_gated_position import (
+from analysis_v2.strategies.legacy.strat_12_breadth_gated_position import (
     Strat12_BreadthGatedPosition, calc_hs300_breadth,
 )
 

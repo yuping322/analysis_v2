@@ -31,7 +31,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from analysis_v2.backtesting.strategies.base import BaseStrategy
+from analysis_v2.strategies.base import BaseStrategy
 
 logger = logging.getLogger(__name__)
 
@@ -392,5 +392,5 @@ class Strat01_ETF_Premium(BaseStrategy):
         }
 
 
-# Self-registration in backtesting.strategies.__init__ (deferred to avoid
-# circular imports — strat_01 imports from backtesting.strategies.base).
+# Self-registration in strategies.__init__ (deferred to avoid
+# circular imports — strat_01 imports from strategies.base).

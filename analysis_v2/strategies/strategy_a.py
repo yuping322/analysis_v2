@@ -5,7 +5,7 @@ Registered automatically via the metaclass so they appear in the strategy regist
 
 These are concrete *strategy instances* (mined/validated portfolios), not
 scaffolding — they live in the ML platform layer and import the BaseStrategy
-scaffolding from `analysis_v2.backtesting.strategies.base`.
+scaffolding from `analysis_v2.strategies.base`.
 
 Strategies:
   - S8_GrowthDefense:  yoy_eps_q (60%) + defense_profitability (40%)
@@ -29,7 +29,7 @@ from analysis_v2.backtesting.factor_strategy import (
     FactorStrategyConfig,
     run_factor_strategy_backtest,
 )
-from analysis_v2.backtesting.strategies.base import BaseStrategy
+from analysis_v2.strategies.base import BaseStrategy
 
 
 def _build_composite(

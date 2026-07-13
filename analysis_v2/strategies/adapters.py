@@ -2,7 +2,7 @@
 
 Three adapters are provided:
 
-  - ``BaseStrategyAdapter``    -- wraps ``backtesting.strategies.base.BaseStrategy``
+  - ``BaseStrategyAdapter``    -- wraps ``strategies.base.BaseStrategy``
   - ``CombinedStrategyAdapter`` -- wraps ``strategies.composite.combined.CombinedStrategy``
   - ``C7Adapter``                -- wraps ``strategies.production.c7.C7_RegimeAdaptiveAlpha``
 
@@ -19,7 +19,7 @@ import pandas as pd
 from analysis_v2.strategies.protocol import _row_topk_equal_weights
 
 if TYPE_CHECKING:
-    from analysis_v2.backtesting.strategies.base import BaseStrategy
+    from analysis_v2.strategies.base import BaseStrategy
     from analysis_v2.strategies.composite.combined import CombinedStrategy
     from analysis_v2.strategies.production.c7 import C7_RegimeAdaptiveAlpha
 

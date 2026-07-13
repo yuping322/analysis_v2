@@ -346,7 +346,7 @@ STRATEGIES: dict[str, dict[str, Any]] = {
     },
 }
 
-from analysis_v2.ml.platform.primitives.cross_sectional import build_composite as _build_composite
+from analysis_v2.factors.cross_section_ops import build_composite as _build_composite
 
 def build_composite_score(factor_panels: dict, weights: dict) -> pd.DataFrame:
     """等权/固定加权 复合信号."""
