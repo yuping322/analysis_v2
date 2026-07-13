@@ -25,7 +25,7 @@ from analysis_v2.evaluation.reporting.market_assessment import (
 from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
     DIMENSION_FACTOR_MAP,
 )
-from analysis_v2.evaluation.market_assessment._presets import (
+from analysis_v2.evaluation.pipeline.market_assessment._presets import (
     PRESETS as STATS_PRESETS,
 )
 
@@ -313,7 +313,7 @@ class TestStatisticsPresetAPI:
 
     def test_list_presets_from_statistics(self):
         """statistics 包的 list_presets 返回同样内容。"""
-        from analysis_v2.evaluation.market_assessment import list_presets as stats_list
+        from analysis_v2.evaluation.pipeline.market_assessment import list_presets as stats_list
         presets = stats_list()
         assert isinstance(presets, dict)
         # Should have at least 4d, 8d, 15d, 18d, all, active
@@ -322,7 +322,7 @@ class TestStatisticsPresetAPI:
 
     def test_get_preset_dimensions_from_statistics(self):
         """statistics 包的 get_preset_dimensions 返回一致。"""
-        from analysis_v2.evaluation.market_assessment import (
+        from analysis_v2.evaluation.pipeline.market_assessment import (
             get_preset_dimensions as stats_get_dims,
         )
         for name in ("4d", "8d", "15d", "18d", "all"):

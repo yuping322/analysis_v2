@@ -12,11 +12,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.evaluation.market_assessment._pipeline import (
+from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
     _analyze_market_state,
     get_resolved_preset,
 )
-from analysis_v2.evaluation.market_assessment._presets import (
+from analysis_v2.evaluation.pipeline.market_assessment._presets import (
     PRESET_NAMES,
     get_preset,
 )
@@ -225,13 +225,13 @@ class TestAssessAPIErrorHandling:
 
     def test_assess_raises_on_unknown_preset(self):
         """Unknown preset raises ValueError."""
-        from analysis_v2.evaluation.market_assessment import assess
+        from analysis_v2.evaluation.pipeline.market_assessment import assess
         with pytest.raises(ValueError, match="Unknown preset"):
             assess(preset="nonexistent_nonsense_preset")
 
     def test_assess_accepts_custom_dim_list(self):
         """Custom dimension list works as a preset."""
-        from analysis_v2.evaluation.market_assessment import (
+        from analysis_v2.evaluation.pipeline.market_assessment import (
             assess,
             get_preset_dimensions,
         )
@@ -253,7 +253,7 @@ class TestAssessAPIErrorHandling:
 
     def test_assess_4d_and_full_wrappers(self):
         """Convenience wrappers accept date args without crashing on validation."""
-        from analysis_v2.evaluation.market_assessment import (
+        from analysis_v2.evaluation.pipeline.market_assessment import (
             assess_4d,
             assess_full,
             assess_active,
@@ -273,14 +273,14 @@ class TestAssessAPIErrorHandling:
 
     def test_get_results_no_output_dir_returns_none(self):
         """get_results with nonexistent directory returns None."""
-        from analysis_v2.evaluation.market_assessment import get_results
+        from analysis_v2.evaluation.pipeline.market_assessment import get_results
         from pathlib import Path
         result = get_results(out_dir=Path("/tmp/nonexistent_market_analysis_xyz"))
         assert result is None
 
     def test_get_preset_dimensions_all_presets(self):
         """All presets resolve through get_preset_dimensions."""
-        from analysis_v2.evaluation.market_assessment import (
+        from analysis_v2.evaluation.pipeline.market_assessment import (
             get_preset_dimensions,
             list_presets,
         )
@@ -292,7 +292,7 @@ class TestAssessAPIErrorHandling:
 
     def test_preset_descriptions_smoke(self):
         """All preset descriptions are non-empty."""
-        from analysis_v2.evaluation.market_assessment import list_presets
+        from analysis_v2.evaluation.pipeline.market_assessment import list_presets
         presets = list_presets()
         for name, desc in presets.items():
             assert isinstance(desc, str) and len(desc) > 0, (
