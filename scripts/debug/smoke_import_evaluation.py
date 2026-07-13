@@ -82,6 +82,29 @@ IMPORTS: list[str] = [
     "from analysis_v2.evaluation.event_study import EventStudyAnalyzer",
     "from analysis_v2.evaluation.cost_adjustment import *",
     "from analysis_v2.evaluation.quarterly_reeval import QuarterlyFactorRefresh",
+    # calibration
+    "from analysis_v2.evaluation.statistics.calibration import calibrate_ic, check_calibration_health",
+    "from analysis_v2.evaluation.statistics.calibration.core import calibrate_ic",
+    "from analysis_v2.evaluation.statistics.calibration.drift import check_calibration_health",
+    "from analysis_v2.evaluation.statistics.calibration_drift import check_calibration_health",
+    # scoring
+    "from analysis_v2.evaluation.statistics.scoring import TemporalFactorScore, get_all_dims",
+    "from analysis_v2.evaluation.statistics.scoring.scoring import FactorScorer",
+    "from analysis_v2.evaluation.statistics.scoring.dimension_mapping import get_all_dims",
+    "from analysis_v2.evaluation.statistics.scoring.family_map import ALL_FACTORS",
+    "from analysis_v2.evaluation.statistics.scoring.pool_selection import PoolSelectionConfig",
+    "from analysis_v2.evaluation.statistics.scoring.temporal_scoring import FactorScore",
+    "from analysis_v2.evaluation.statistics.temporal_scoring import FactorScore",
+    "from analysis_v2.evaluation.statistics.pool_selection import PoolSelectionConfig",
+    "from analysis_v2.evaluation.statistics.dimension_mapping import get_all_dims",
+    "from analysis_v2.evaluation.statistics.family_map import ALL_FACTORS",
+    # audit
+    "from analysis_v2.evaluation.statistics.audit import Ledger, EvalDirectory",
+    "from analysis_v2.evaluation.statistics.batch_audit import BatchAuditResult",
+    "from analysis_v2.evaluation.statistics.pit_audit import PITAuditResult",
+    "from analysis_v2.evaluation.statistics.trace import TraceResult",
+    "from analysis_v2.evaluation.statistics.ledger import Ledger",
+    "from analysis_v2.evaluation.statistics.eval_directory import EvalDirectory",
 ]
 
 
