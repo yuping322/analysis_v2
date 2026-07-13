@@ -75,14 +75,7 @@ DAILY_PLAN = DownloadPlan(
             start_date="2020-01-01",
             workers=2,
         ),
-        # Stage 3: 全量基金列表（一次性，handler 忽略 symbols）
-        DownloadStage(
-            tables=["fund_list", "etf_list", "lof_list"],
-            symbols="all",
-            start_date=datetime.now().strftime("%Y-%m-%d"),
-            workers=1,
-        ),
-        # Stage 4: 基金净值（fund universe = fund_list ∪ etf_list）
+        # Stage 3: 基金净值（fund universe = fund_list ∪ etf_list）
         # 注：fund_portfolio 已移至 EVENT_PLAN，按季拉取
         DownloadStage(
             tables=["fund_nav"],
@@ -96,14 +89,6 @@ DAILY_PLAN = DownloadPlan(
             symbols="etf_only",
             start_date=(datetime.now() - timedelta(days=60)).strftime("%Y-%m-%d"),
             workers=2,
-        ),
-        # Stage 8: 新闻情感聚合 (板块+概念)
-        DownloadStage(
-            tables=["industry_news_sentiment", "concept_sentiment"],
-            symbols=None,
-            start_date="2026-01-01",
-            workers=1,
-            force=True,
         ),
     ],
 )
@@ -294,6 +279,42 @@ CONCEPTS_PLAN = DownloadPlan(
     default_workers=1,
 )
 
+# ===== FUNDS 计划：基金/ETF/LOF 元数据（季频更新，按需同步）=====
+
+FUNDS_PLAN = DownloadPlan(
+    name="funds",
+    description="基金、ETF、LOF 元数据（季频更新，按需同步）",
+    stages=[
+        DownloadStage(
+            tables=["fund_list", "etf_list", "lof_list"],
+            symbols=None,  # handler 内部忽略 symbols
+            workers=1,
+        ),
+    ],
+    default_workers=1,
+)
+
+# ===== NEWS 计划：新闻情感聚合（板块级 + 概念级，按需同步）=====
+# 每日同步全量收益极低 — 这 2 张表是聚合值而非事件快照，
+# 延迟 1-7 天对 backtest 是降级但不影响因子计算；
+# 需要时手动跑 analysis-v2 data sync news 即可。
+
+NEWS_PLAN = DownloadPlan(
+    name="news",
+    description="新闻情感聚合（板块级+概念级，按需同步）",
+    stages=[
+        DownloadStage(
+            tables=["industry_news_sentiment", "concept_sentiment"],
+            symbols=None,
+            start_date=(datetime.now(timezone.utc) - timedelta(days=2)).strftime(
+                "%Y-%m-%d"
+            ),
+            workers=1,
+        ),
+    ],
+    default_workers=1,
+)
+
 
 # ===== 计划注册表 =====
 
@@ -301,6 +322,8 @@ PLANS: dict[str, DownloadPlan] = {
     "daily": DAILY_PLAN,
     "bulk": BULK_PLAN,
     "event": EVENT_PLAN,
+    "funds": FUNDS_PLAN,
+    "news": NEWS_PLAN,
     "all": ALL_PLAN,  # = daily + bulk，不含 event
     "concepts": CONCEPTS_PLAN,
 }

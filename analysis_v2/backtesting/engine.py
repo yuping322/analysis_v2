@@ -3,6 +3,7 @@ from __future__ import annotations
 # deprecated: use BacktestRunner from runner.py for new backtest code
 import logging
 import warnings
+from collections import defaultdict
 from datetime import datetime
 from typing import Any
 
@@ -20,10 +21,13 @@ from analysis_v2.backtesting.data_prep import (
     prepare_close,
     prepare_factor_wide,
 )
+from analysis_v2.backtesting.execution import identify_stock_type
+from analysis_v2.backtesting.market_impact import estimate_market_impact
 from analysis_v2.backtesting.metrics import (
     calculate_period_breakdown,
     calculate_rolling_metrics,
 )
+from analysis_v2.backtesting.risk_stop_loss import StopLossConfig, StopLossManager
 from analysis_v2.backtesting.statistical_tests import calculate_significance
 from analysis_v2.backtesting.trade_analyzer import analyze_trades, rebuild_round_trips
 from analysis_v2.backtesting.types import (
@@ -32,13 +36,97 @@ from analysis_v2.backtesting.types import (
     TradeRecord,
 )
 from analysis_v2.backtesting.validation import BacktestValidator
-from analysis_v2.backtesting.risk_stop_loss import StopLossConfig, StopLossManager
 from analysis_v2.core.types import BacktestResult
 
-from .risk_benchmark import calculate_benchmark_comparison
+
+def _resolve_execution_price(
+    ohlcv: pd.DataFrame,
+    execution_price: str = "close",
+) -> pd.DataFrame:
+    """Return wide-format price panel used for fills (close or open)."""
+    if execution_price == "close":
+        return prepare_close(ohlcv)
+    if execution_price == "open":
+        if isinstance(ohlcv.index, pd.MultiIndex):
+            if "open" in ohlcv.columns:
+                panel = ohlcv["open"].unstack(level="symbol")
+                return panel.ffill().dropna(axis=1, how="all")
+        if "open" in getattr(ohlcv, "columns", []):
+            return ohlcv[["open"]].ffill().dropna(axis=1, how="all")
+    return prepare_close(ohlcv)  # fallback
+
+
+def _build_limit_mask(
+    close: pd.DataFrame,
+    limit_pcts: dict[str, float],
+    threshold: float = 0.001,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Vectorized panel-level limit_up / limit_down detection."""
+    if close.empty:
+        empty = pd.DataFrame(False, index=close.index, columns=close.columns)
+        return empty, empty.copy()
+    prev_close = close.shift(1)
+    denom = prev_close.replace(0, np.nan)
+    change = (close - prev_close) / denom
+    if limit_pcts:
+        limit_series = pd.Series(limit_pcts).reindex(close.columns)
+    else:
+        limit_series = pd.Series(0.10, index=close.columns)
+    limit_series = limit_series.fillna(0.10)
+    limit_panel = pd.DataFrame(
+        np.broadcast_to(limit_series.values, close.shape),
+        index=close.index, columns=close.columns,
+    )
+    limit_up = (change >= limit_panel - threshold).fillna(False)
+    limit_down = (change <= -limit_panel + threshold).fillna(False)
+    return limit_up, limit_down
+
+
+def _apply_market_impact(
+    size: float,
+    close: pd.DataFrame,
+    entries: pd.DataFrame | None,
+    adv_panel: pd.DataFrame | None,
+) -> float:
+    """Reduce ``size`` by Almgren-Chriss market impact (single scalar)."""
+    if entries is None or adv_panel is None or adv_panel.empty:
+        return size
+    if isinstance(entries, pd.DataFrame) and not entries.any().any():
+        return size
+    trade_value = entries.astype(float) * size * close
+    if trade_value.isna().all().all():
+        return size
+    try:
+        impact = estimate_market_impact(
+            float(trade_value.sum().sum()),
+            float(adv_panel.stack().mean()),
+        )
+    except Exception:
+        return size
+    return max(size * (1.0 - float(impact)), size * 0.5)
+
+
+def _apply_proactive_stop_loss(
+    close: pd.DataFrame,
+    entries: pd.DataFrame,
+    exits: pd.DataFrame | None,
+    stop_loss_pct: float,
+) -> pd.DataFrame | None:
+    """Force exit=True the day after position drops by ``stop_loss_pct`` from entry."""
+    if stop_loss_pct <= 0 or entries is None or close.empty:
+        return exits
+    entry_price = close.where(entries.astype(bool)).ffill()
+    pnl = (close - entry_price) / entry_price.replace(0, np.nan)
+    triggered = (pnl <= -stop_loss_pct).shift(1).fillna(False)
+    if exits is None:
+        return triggered
+    return exits | triggered
+
+
+from .risk_benchmark import calculate_benchmark_comparison  # noqa: E402
 
 try:
-    from analysis_v2.evaluation.statistics.monitoring import FactorMonitor
+    from analysis_v2.evaluation.statistics.monitoring import FactorMonitor  # noqa: F401
 
     _MONITORING_AVAILABLE = True
 except ImportError:
@@ -59,7 +147,65 @@ except ImportError:
 _DEFAULT_SIGNAL_GENERATOR = QuantileSignalGenerator()
 
 
-def single_factor_backtest(
+def _apply_industry_limit_to_entries(
+    entries: pd.DataFrame,
+    industry_map: dict[str, str],
+    limit_pct: float,
+) -> pd.DataFrame:
+    """Mask entries for symbols in industries whose exposure exceeds ``limit_pct``.
+
+    For each rebalance day, group active entries by industry. If any industry's
+    fraction of total entries exceeds ``limit_pct``, drop entries (in deterministic
+    alphabetical tail order) until the industry's fraction equals ``limit_pct``.
+    Returns a new DataFrame with the masked entries.
+    """
+    if (
+        entries is None
+        or entries.empty
+        or not industry_map
+        or limit_pct <= 0
+    ):
+        return entries
+    out = entries.copy()
+    for date_idx in entries.index:
+        active_cols = entries.columns[entries.loc[date_idx]]
+        if len(active_cols) == 0:
+            continue
+        total = len(active_cols)
+        by_industry: dict[str, list[str]] = defaultdict(list)
+        for sym in active_cols:
+            by_industry[industry_map.get(str(sym), "Other")].append(str(sym))
+        for syms in by_industry.values():
+            if len(syms) / total > limit_pct:
+                keep = max(1, int(total * limit_pct))
+                drop = sorted(syms)[keep:]
+                for sym in drop:
+                    if sym in out.columns:
+                        out.loc[date_idx, sym] = False
+    return out
+
+
+def _load_industry_map() -> dict[str, str]:
+    """Lazy-load symbol→industry_l1 mapping from FactorCache (best-effort)."""
+    try:
+        from analysis_v2.core import FactorCache  # noqa: PLC0415
+
+        cache = FactorCache()
+        ind_panel = cache.load_meta_panel("industry")
+        if ind_panel is None or ind_panel.empty:
+            return {}
+        if "symbol" in ind_panel.columns and "industry_l1" in ind_panel.columns:
+            return {
+                str(sym): str(ind)
+                for sym, ind in zip(ind_panel["symbol"], ind_panel["industry_l1"], strict=False)
+                if sym and ind
+            }
+    except Exception:
+        logger.debug("industry_map load failed (non-fatal)", exc_info=True)
+    return {}
+
+
+def single_factor_backtest(  # noqa: C901, PLR0912, PLR0913, PLR0915
     ohlcv: pd.DataFrame,
     factor: pd.Series | pd.DataFrame,
     factor_name: str = "factor",
@@ -79,6 +225,14 @@ def single_factor_backtest(
     signal_generator: SignalGenerator | None = None,
     enforce_t_plus_1: bool = True,
     stop_loss_config: StopLossConfig | None = None,
+    stamp_tax_direction: str = "sell",
+    execution_price: str = "close",
+    enable_limit_filter: bool = True,
+    enable_market_impact: bool = True,
+    adv_panel: pd.DataFrame | None = None,
+    proactive_stop_loss: bool = True,
+    industry_limit_pct: float = 0.0,
+    industry_map: dict[str, str] | None = None,
 ) -> BacktestResult:
     if not VECTORBT_AVAILABLE:
         raise ImportError(
@@ -93,9 +247,9 @@ def single_factor_backtest(
     if validator.errors:
         if strict_validation:
             raise ValueError(f"Validation failed: {validator.errors}")
-        logger.warning(f"Validation warnings: {validator.warnings}")
+        logger.warning("Validation warnings: %s", validator.warnings)
 
-    close = prepare_close(ohlcv)
+    close = _resolve_execution_price(ohlcv, execution_price)
     factor_wide = prepare_factor_wide(factor)
 
     if close.empty or factor_wide.empty:
@@ -152,6 +306,47 @@ def single_factor_backtest(
         if not long_entries.values.any():
             return _empty_result("no entries generated")
 
+    # ── Phase 1 wiring: limit filter, market impact, proactive stop loss ──
+    if enable_limit_filter and not close.empty:
+        try:
+            limit_pcts = identify_stock_type([str(c) for c in close.columns])
+            limit_up, limit_down = _build_limit_mask(close, limit_pcts)
+            if long_entries is not None:
+                long_entries = long_entries & ~limit_up
+            if long_exits is not None:
+                long_exits = long_exits & ~limit_down
+            if short_entries is not None:
+                short_entries = short_entries & ~limit_down
+            if short_exits is not None:
+                short_exits = short_exits & ~limit_up
+        except Exception:
+            logger.warning("Limit filter skipped due to error", exc_info=True)
+
+    if enable_market_impact and adv_panel is not None:
+        size = _apply_market_impact(size, close, long_entries, adv_panel)
+
+    if (
+        proactive_stop_loss
+        and stop_loss_config is not None
+        and getattr(stop_loss_config, "position_stop_loss_pct", 0) > 0
+    ):
+        long_exits = _apply_proactive_stop_loss(
+            close, long_entries, long_exits,
+            stop_loss_config.position_stop_loss_pct,
+        )
+
+    # ── Phase 2.10: industry exposure hard cap ──
+    if industry_limit_pct > 0:
+        effective_map = industry_map if industry_map else _load_industry_map()
+        if effective_map and long_entries is not None:
+            long_entries = _apply_industry_limit_to_entries(
+                long_entries, effective_map, industry_limit_pct,
+            )
+        if effective_map and short_entries is not None:
+            short_entries = _apply_industry_limit_to_entries(
+                short_entries, effective_map, industry_limit_pct,
+            )
+
     pf = _build_portfolio(
         close,
         long_entries,
@@ -163,6 +358,7 @@ def single_factor_backtest(
         slippage,
         size,
         stamp_tax=stamp_tax,
+        stamp_tax_direction=stamp_tax_direction,
     )
 
     equity = pf.value()
@@ -356,7 +552,22 @@ def _build_portfolio(
     slippage: float,
     size: float,
     stamp_tax: float = 0.0005,
+    stamp_tax_direction: str = "sell",
 ):
+    """Build a vectorbt portfolio. ``stamp_tax`` is applied on the sell side
+    (or both, per ``stamp_tax_direction``) by inflating per-trade fees.
+    """
+
+    fees = _build_per_direction_fees(
+        close,
+        long_entries,
+        long_exits,
+        short_entries,
+        short_exits,
+        commission,
+        stamp_tax,
+        stamp_tax_direction,
+    )
 
     # Use accumulate=False so each entry/exit pair creates a complete round-trip.
     # With accumulate=True, partial reductions never fully close positions in
@@ -373,7 +584,7 @@ def _build_portfolio(
             short_exits=short_exits,
             accumulate=False,
             init_cash=initial_capital,
-            fees=commission,
+            fees=fees,
             slippage=slippage,
             size=initial_capital * size,  # convert percentage to cash value
             size_type="value",
@@ -385,12 +596,44 @@ def _build_portfolio(
         exits=long_exits,
         accumulate=False,
         init_cash=initial_capital,
-        fees=commission,
+        fees=fees,
         slippage=slippage,
         size=size,
         size_type=_SIZETYPE_PERCENT,
         freq="D",
     )
+
+
+def _build_per_direction_fees(
+    close: pd.DataFrame,
+    long_entries: pd.DataFrame,
+    long_exits: pd.DataFrame | None,
+    short_entries: pd.DataFrame | None,
+    short_exits: pd.DataFrame | None,
+    commission: float,
+    stamp_tax: float,
+    stamp_tax_direction: str,
+) -> float | pd.DataFrame:
+    """Return a per-fill fee grid (scalar or per-cell DataFrame).
+
+    vectorbt 1.0 accepts a per-cell ``fees`` DataFrame aligned to the close
+    panel. We only switch from scalar to DataFrame when stamp_tax > 0 and at
+    least one direction is requested.
+    """
+    if stamp_tax <= 0 or stamp_tax_direction not in {"sell", "buy", "both"}:
+        return commission
+    fees = pd.DataFrame(commission, index=close.index, columns=close.columns)
+    if stamp_tax_direction in ("sell", "both"):
+        if long_exits is not None:
+            fees = fees.mask(long_exits.astype(bool), commission + stamp_tax)
+        if short_entries is not None:
+            fees = fees.mask(short_entries.astype(bool), commission + stamp_tax)
+    if stamp_tax_direction in ("buy", "both"):
+        if long_entries is not None:
+            fees = fees.mask(long_entries.astype(bool), commission + stamp_tax)
+        if short_exits is not None:
+            fees = fees.mask(short_exits.astype(bool), commission + stamp_tax)
+    return fees
 
 
 def _extract_core_metrics(

@@ -512,6 +512,13 @@ PLANS 中已注册：`daily` / `bulk` / `event` / `ondemand`(别名) / `all` / `
 
 ## 变更历史
 
+- 2026-07-13 **数据同步计划重构（FUNDS_PLAN + NEWS_PLAN）**:
+  1. 新增 `FUNDS_PLAN`：fund_list / etf_list / lof_list 三张元数据表移出 DAILY_PLAN，按键需通过 `analysis-v2 data sync funds` 同步（季频更新，每日跑纯浪费）
+  2. 新增 `NEWS_PLAN`：industry_news_sentiment / concept_sentiment 两张情感聚合表移出 DAILY_PLAN，按键需通过 `analysis-v2 data sync news` 同步
+  3. CLI `data sync` plan choices 增加 `funds` / `news` 子命令
+  4. `news_sentiment_daily` 标记为 DEPRECATED（所有 adapter 返回空，不再同步）
+  5. 影响：`data sync daily` 从 13 张表减到 10 张表（stock_daily / index_* × 5 / fund_nav / etf_hist），每期 ~260 MB 事件层 + 小额 sentiment 不再每日触发
+
 - 2026-07-12 **composite_fscore_quality 契约测试 + OOS 绩效回归锁**:
   1. 新增 `tests/strategies/test_composite_factor.py`（15 个用例，13 passed / 2 skipped）
      - `TestRegistration`：注册名 / aliases / category / cross_sectional / depends_on / compute+compute_batch / 无 abstractmethods

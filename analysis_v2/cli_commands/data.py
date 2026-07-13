@@ -1971,7 +1971,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         nargs="?",
         default="all",
         # event/ondemand 为事件驱动数据，按需拉取（默认不在 daily）
-        choices=["daily", "bulk", "event", "ondemand", "all", "concepts"],
+        choices=["daily", "bulk", "event", "funds", "news", "ondemand", "all", "concepts"],
         help="下载计划（默认 all）",
     )
     ps.add_argument("--dry-run", action="store_true", help="仅预览下载计划")

@@ -29,7 +29,37 @@ The original quantgpt expression functions can be mapped to analysis_v2 equivale
 
 from __future__ import annotations
 
+from analysis_v2.backtesting.risk_stop_loss import StopLossConfig
 from analysis_v2.ml.platform.components.strategy.config import StrategyMeta
+
+# stop_loss configs translated from each strategy's description block
+# (`Risk Management: stop_loss=...`); keyed by strategy name.
+_STOP_LOSS_BY_NAME: dict[str, StopLossConfig] = {
+    "P1_ConcentratedV1": StopLossConfig(position_stop_loss_pct=0.15, portfolio_max_drawdown_pct=0.15),
+    "P2_ConcentratedV2": StopLossConfig(position_stop_loss_pct=0.15, portfolio_max_drawdown_pct=0.15),
+    "P3_ConcentratedV3": StopLossConfig(position_stop_loss_pct=0.15, portfolio_max_drawdown_pct=0.15),
+    "P4_BestV5": StopLossConfig(position_stop_loss_pct=0.10, portfolio_max_drawdown_pct=0.15),
+    "P5_CleanV1": StopLossConfig(position_stop_loss_pct=0.10, portfolio_max_drawdown_pct=0.15),
+    "P6_SecondSalaryV1": StopLossConfig(position_stop_loss_pct=0.15, portfolio_max_drawdown_pct=0.20),
+    "P6v2_V5RiskControl": StopLossConfig(position_stop_loss_pct=0.08, portfolio_max_drawdown_pct=0.30),
+    "P7_SizePremium": StopLossConfig(position_stop_loss_pct=0.10, portfolio_max_drawdown_pct=0.15),
+    "P10_QualityValue": StopLossConfig(position_stop_loss_pct=0.10, portfolio_max_drawdown_pct=0.20),
+    "P11_DividendLowVol": StopLossConfig(position_stop_loss_pct=0.10, portfolio_max_drawdown_pct=0.15),
+    "P12_GrowthDefenseOpt": StopLossConfig(position_stop_loss_pct=0.10, portfolio_max_drawdown_pct=0.20),
+    "P14_IntGrowthV1": StopLossConfig(position_stop_loss_pct=0.10, portfolio_max_drawdown_pct=0.20),
+    "P14a_IntGrowthV1_LowFreq": StopLossConfig(position_stop_loss_pct=0.10, portfolio_max_drawdown_pct=0.20),
+    "P14b_IntGrowthV1_Trend": StopLossConfig(position_stop_loss_pct=0.10, portfolio_max_drawdown_pct=0.20),
+    "C1_VolumeFilter": StopLossConfig(position_stop_loss_pct=0.10, portfolio_max_drawdown_pct=0.15),
+    "C2_EnhancedRegime": StopLossConfig(position_stop_loss_pct=0.10, portfolio_max_drawdown_pct=0.15),
+    "C3_VFFactor": StopLossConfig(position_stop_loss_pct=0.10, portfolio_max_drawdown_pct=0.15),
+    "C4_RegimeFactor": StopLossConfig(position_stop_loss_pct=0.10, portfolio_max_drawdown_pct=0.15),
+    "C5_RegimeAlphaForge": StopLossConfig(position_stop_loss_pct=0.10, portfolio_max_drawdown_pct=0.15),
+    "C6_CompositeAlpha": StopLossConfig(position_stop_loss_pct=0.10, portfolio_max_drawdown_pct=0.15),
+    "C7_RegimeAdaptiveAlpha": StopLossConfig(position_stop_loss_pct=0.10, portfolio_max_drawdown_pct=0.15),
+    "C7_Adaptive": StopLossConfig(position_stop_loss_pct=0.10, portfolio_max_drawdown_pct=0.15),
+    "C7_Adaptive_IC": StopLossConfig(position_stop_loss_pct=0.10, portfolio_max_drawdown_pct=0.15),
+}
+
 
 # -- Production Strategies --------------------------------------------------
 
@@ -84,6 +114,7 @@ _register(
         description=_P1_DESC,
         factors_needed=_P1_FACTORS,
         holding_periods=["5d", "10d", "20d"],
+        stop_loss_config=_STOP_LOSS_BY_NAME["P1_ConcentratedV1"],
     )
 )
 
@@ -101,6 +132,7 @@ _register(
         ),
         factors_needed=_P1_FACTORS,
         holding_periods=["5d", "10d", "20d"],
+        stop_loss_config=_STOP_LOSS_BY_NAME["P2_ConcentratedV2"],
     )
 )
 
@@ -147,6 +179,7 @@ _register(
         description=_P3_DESC,
         factors_needed=_P3_FACTORS,
         holding_periods=["5d", "10d", "20d"],
+        stop_loss_config=_STOP_LOSS_BY_NAME["P3_ConcentratedV3"],
     )
 )
 
@@ -228,6 +261,7 @@ _register(
         description=_P4_DESC,
         factors_needed=_P4_FACTORS,
         holding_periods=["5d", "20d"],
+        stop_loss_config=_STOP_LOSS_BY_NAME["P4_BestV5"],
     )
 )
 
@@ -281,6 +315,7 @@ _register(
         description=_P5_DESC,
         factors_needed=_P5_FACTORS,
         holding_periods=["5d", "10d", "20d"],
+        stop_loss_config=_STOP_LOSS_BY_NAME["P5_CleanV1"],
     )
 )
 
@@ -329,6 +364,7 @@ _register(
         description=_P6_DESC,
         factors_needed=_P6_FACTORS,
         holding_periods=["20d"],
+        stop_loss_config=_STOP_LOSS_BY_NAME["P6_SecondSalaryV1"],
     )
 )
 
@@ -352,6 +388,7 @@ _register(
         ),
         factors_needed=_P6_FACTORS,
         holding_periods=["20d"],
+        stop_loss_config=_STOP_LOSS_BY_NAME["P6v2_V5RiskControl"],
     )
 )
 
@@ -390,6 +427,7 @@ _register(
         description=_P7_DESC,
         factors_needed=_P7_FACTORS,
         holding_periods=["5d"],
+        stop_loss_config=_STOP_LOSS_BY_NAME["P7_SizePremium"],
     )
 )
 
@@ -431,6 +469,7 @@ _register(
         description=_P10_DESC,
         factors_needed=_P10_FACTORS,
         holding_periods=["20d"],
+        stop_loss_config=_STOP_LOSS_BY_NAME["P10_QualityValue"],
     )
 )
 
@@ -500,6 +539,7 @@ _register(
         description=_P11_DESC,
         factors_needed=_P11_FACTORS,
         holding_periods=["20d"],
+        stop_loss_config=_STOP_LOSS_BY_NAME["P11_DividendLowVol"],
     )
 )
 
@@ -532,6 +572,7 @@ _register(
         description=_C2_DESC,
         factors_needed=[],
         holding_periods=["20d"],
+        stop_loss_config=_STOP_LOSS_BY_NAME["C2_EnhancedRegime"],
     )
 )
 
@@ -576,6 +617,7 @@ _register(
         description=_C3_DESC,
         factors_needed=_C3_FACTORS,
         holding_periods=["5d", "20d"],
+        stop_loss_config=_STOP_LOSS_BY_NAME["C3_VFFactor"],
     )
 )
 
@@ -602,6 +644,7 @@ _register(
         description=_C4_DESC,
         factors_needed=[],
         holding_periods=["20d"],
+        stop_loss_config=_STOP_LOSS_BY_NAME["C4_RegimeFactor"],
     )
 )
 
@@ -681,6 +724,7 @@ _register(
         description=_C5_DESC,
         factors_needed=_C5_FACTORS,
         holding_periods=["20d"],
+        stop_loss_config=_STOP_LOSS_BY_NAME["C5_RegimeAlphaForge"],
     )
 )
 
@@ -722,6 +766,7 @@ _register(
         description=_C6_DESC,
         factors_needed=_C6_FACTORS,
         holding_periods=["20d"],
+        stop_loss_config=_STOP_LOSS_BY_NAME["C6_CompositeAlpha"],
     )
 )
 
@@ -781,6 +826,7 @@ _register(
         description=_C7_DESC,
         factors_needed=_C7_FACTORS,
         holding_periods=["5d", "10d", "20d"],
+        stop_loss_config=_STOP_LOSS_BY_NAME["C7_RegimeAdaptiveAlpha"],
     )
 )
 
@@ -816,6 +862,7 @@ _register(
         description=_C7_ADAPTIVE_DESC,
         factors_needed=_C7_FACTORS,
         holding_periods=["5d", "10d", "20d"],
+        stop_loss_config=_STOP_LOSS_BY_NAME["C7_Adaptive"],
     )
 )
 
@@ -850,6 +897,7 @@ _register(
         description=_C7_ADAPTIVE_IC_DESC,
         factors_needed=_C7_FACTORS,
         holding_periods=["5d", "10d", "20d"],
+        stop_loss_config=_STOP_LOSS_BY_NAME["C7_Adaptive_IC"],
     )
 )
 # C1 -- VOLUME FILTER CHAMPION (volume-only, no factors needed)
@@ -878,6 +926,7 @@ _register(
         description=_C1_DESC,
         factors_needed=[],
         holding_periods=["20d"],
+        stop_loss_config=_STOP_LOSS_BY_NAME["C1_VolumeFilter"],
     )
 )
 
@@ -924,6 +973,7 @@ _register(
         description=_P12_DESC,
         factors_needed=_P12_FACTORS,
         holding_periods=["5d", "10d", "20d"],
+        stop_loss_config=_STOP_LOSS_BY_NAME["P12_GrowthDefenseOpt"],
     )
 )
 
@@ -986,6 +1036,7 @@ _register(
         description=_P14_DESC,
         factors_needed=_P14_FACTORS,
         holding_periods=["20d"],
+        stop_loss_config=_STOP_LOSS_BY_NAME["P14_IntGrowthV1"],
     )
 )
 
@@ -1007,6 +1058,7 @@ _register(
         ),
         factors_needed=_P14_FACTORS,
         holding_periods=["40d"],
+        stop_loss_config=_STOP_LOSS_BY_NAME["P14a_IntGrowthV1_LowFreq"],
     )
 )
 
@@ -1030,6 +1082,7 @@ _register(
         ),
         factors_needed=_P14_FACTORS,
         holding_periods=["20d"],
+        stop_loss_config=_STOP_LOSS_BY_NAME["P14b_IntGrowthV1_Trend"],
     )
 )
 
@@ -1059,10 +1112,10 @@ def get_production_factor_expressions() -> dict[str, str]:
 
     Returns mapping of internal factor name -> expression string.
     """
-    _P7_EXPRESSIONS = {
+    _P7_EXPRESSIONS = {  # noqa: N806
         "prod_market_cap_inv": "小市值因子: rank(-1 * circulating_market_cap)",
     }
-    _P10_EXPRESSIONS = {
+    _P10_EXPRESSIONS = {  # noqa: N806
         "F_SCORE": "Piotroski质量评分: F_SCORE (0-13, 高=好)",
         "prod_pb_inv": "低PB筛选: rank(-1 * pb_ratio)",
     }

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List
 
 from analysis_v2.core.config import CACHE_DIR, PROJECT_ROOT
 
@@ -14,10 +13,11 @@ class StrategyMeta:
         name: str,
         display: str,
         group: str,
-        weights: Dict[str, float],
+        weights: dict[str, float],
         description: str = "",
-        factors_needed: List[str] | None = None,
-        holding_periods: List[str] | None = None,
+        factors_needed: list[str] | None = None,
+        holding_periods: list[str] | None = None,
+        stop_loss_config: object | None = None,
     ):
         self.name = name
         self.display = display
@@ -26,6 +26,7 @@ class StrategyMeta:
         self.description = description
         self.factors_needed = factors_needed or list(weights.keys())
         self.holding_periods = holding_periods or ["5d", "10d", "20d"]
+        self.stop_loss_config = stop_loss_config
 
 
 @dataclass

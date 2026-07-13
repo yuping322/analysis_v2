@@ -22,17 +22,14 @@ Industry Factors:
 from __future__ import annotations
 
 import logging
-import pathlib
-import time
 
-import numpy as np
 import pandas as pd
 
 from ..core import FactorCache
-from ..core.config import FACTOR_CACHE_DIR, MARKET_DATA_DIR, WARMUP_MARGIN
+from ..core.config import FACTOR_CACHE_DIR, MARKET_DATA_DIR
 from ..core.utils import trim_result as _trim_result
-from .defense_panel_base import load_industry_close_panel
 from .base import FactorBase, FactorRegistry
+from .defense_panel_base import load_industry_close_panel
 
 logger = logging.getLogger(__name__)
 

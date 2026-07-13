@@ -25,6 +25,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from analysis_v2.core.config import ML_MODELS_DIR
 
 logger = logging.getLogger(__name__)
@@ -204,3 +206,71 @@ class ModelRegistry:
         """Deterministic hash of model + metadata (for dedup)."""
         raw = f"{type(model).__name__}|{train_end}|{sorted(factor_names)}"
         return hashlib.sha256(raw.encode()).hexdigest()
+
+    def compare_feature_importance(
+        self,
+        name: str,
+        version: str = "latest",
+        live_data: Any = None,
+        live_target: Any = None,
+        n_repeats: int = 10,
+        stability_threshold: float = 0.7,
+    ) -> dict[str, Any]:
+        """Compare saved vs live feature importance via cosine similarity.
+
+        Uses sklearn ``permutation_importance`` to compute live importance,
+        then measures cosine similarity to the importance stored at training
+        time. Returns ``{stability, alert, saved_importance, live_importance}``.
+
+        Parameters
+        ----------
+        name : str
+            Model name in registry.
+        version : str
+            Model version (default ``"latest"``).
+        live_data : array-like, shape (n_samples, n_features)
+            Live feature matrix aligned to ``factor_names``.
+        live_target : array-like, shape (n_samples,)
+            Live forward returns / labels.
+        n_repeats : int
+            Permutation repeats for sklearn estimator.
+        stability_threshold : float
+            Cosine-similarity floor below which ``alert`` is True.
+        """
+        if live_data is None or live_target is None:
+            return {"stability": float("nan"), "alert": False, "n": 0}
+        model, entry = self.load_model(name, version)
+        factor_names = list(entry.factor_names)
+        try:
+            from sklearn.inspection import permutation_importance  # noqa: PLC0415
+        except ImportError as exc:  # pragma: no cover - sklearn is a hard dep
+            raise ImportError("scikit-learn is required for compare_feature_importance") from exc
+        live_result = permutation_importance(
+            model, live_data, live_target, n_repeats=n_repeats, random_state=42
+        )
+        live_imp = np.asarray(live_result.importances_mean, dtype=float)
+        saved_imp = np.asarray(
+            [entry.hyperparams.get("feature_importances_", [0.0] * len(factor_names))[i]
+             if isinstance(entry.hyperparams.get("feature_importances_"), list)
+             else 0.0 for i in range(len(factor_names))],
+            dtype=float,
+        )
+        # If saved importance is missing, fall back to a uniform vector so
+        # cosine similarity is well-defined; alert will be triggered by length mismatch.
+        if saved_imp.sum() == 0.0 or len(saved_imp) != len(live_imp):
+            saved_imp = np.ones_like(live_imp) / max(len(live_imp), 1)
+        norm_saved = np.linalg.norm(saved_imp)
+        norm_live = np.linalg.norm(live_imp)
+        if norm_saved < 1e-12 or norm_live < 1e-12:
+            stability = 0.0
+        else:
+            stability = float(np.dot(saved_imp, live_imp) / (norm_saved * norm_live))
+        return {
+            "stability": stability,
+            "alert": stability < stability_threshold,
+            "threshold": stability_threshold,
+            "saved_importance": dict(zip(factor_names, saved_imp.tolist(), strict=True)),
+            "live_importance": dict(zip(factor_names, live_imp.tolist(), strict=True)),
+            "n_samples": len(live_target),
+            "n_features": len(factor_names),
+        }

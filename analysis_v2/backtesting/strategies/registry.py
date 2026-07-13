@@ -21,6 +21,7 @@ class StrategyMetadata:
     created_at: str = ""
     updated_at: str = ""
     status: str = "active"
+    stop_loss_config: dict | None = None  # serialized StopLossConfig
 
 
 _STRATEGY_CLASS_CACHE: dict[str, type[BaseStrategy]] = {}

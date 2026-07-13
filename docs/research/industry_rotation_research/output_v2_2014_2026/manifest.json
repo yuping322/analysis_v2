@@ -1,0 +1,9 @@
+{
+  "run_id": "20260710_041018",
+  "script": "scripts/research/industry_rotation_v2.py",
+  "start": "2014-01-01",
+  "end": "2026-06-30",
+  "git_sha": "b592e9697",
+  "timestamp": "2026-07-10T05:34:08.789817+00:00",
+  "elapsed_seconds": 5029.9
+}

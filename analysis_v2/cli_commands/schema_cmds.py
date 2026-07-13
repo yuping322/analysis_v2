@@ -23,7 +23,7 @@ SOURCELESS_TABLES = {
     "stock_announcement": "仅 AKShare 有实现",
     "eco_calendar": "仅 AKShare 有实现",
     "policy_news": "全部 adapter 返回空",
-    "news_sentiment_daily": "全部 adapter 返回空",
+    "news_sentiment_daily": "DEPRECATED (2026-07-13): 不再同步, 全部 adapter 返回空",
     "share_structure": "仅 Tushare/AKShare 有实现",
 }
 
@@ -170,7 +170,7 @@ def _classify_table(table) -> str:
         "stock_announcement",
         "eco_calendar",
         "policy_news",
-        "news_sentiment_daily",
+        "news_sentiment_daily"  # DEPRECATED (2026-07-13),
     ):
         return "新闻资讯类（News & Events）"
     if name in (

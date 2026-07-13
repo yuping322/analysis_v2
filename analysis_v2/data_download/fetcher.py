@@ -933,8 +933,16 @@ class DataFetcher:
                     else df
                 )
             if not df.empty:
-                self._upsert_write("bond_yield", df)
-                return len(df)
+                try:
+                    self._upsert_write("bond_yield", df)
+                    return len(df)
+                except Exception as e:
+                    msg = str(e)
+                    # DuckDB merge_storage 路径下偶发主键冲突（同日重复写入），降级为 debug
+                    if "already exists" in msg or "cannot insert" in msg:
+                        logger.debug("  bond_yield: skip duplicate write for %s: %s", ctx.end_date_str, msg)
+                        return 0
+                    raise
         return 0
 
     @register_handler("macro_indicator")

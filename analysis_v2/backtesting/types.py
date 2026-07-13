@@ -128,6 +128,12 @@ class BacktestConfig:
     rebalance_freq: str = "M"
     annual_trading_days: int = 252
     risk_free_rate: float = 0.03
+    engine: str = "vectorbt"  # "vectorbt" | "sparse"
+    industry_limit_pct: float = 0.05  # ±5% vs benchmark
+    var_confidence: float = 0.95
+    var_horizon_days: int = 5
+    var_max_position_pct: float = 0.10
+    var_budget_pct: float = 0.02
 
 
 @dataclass

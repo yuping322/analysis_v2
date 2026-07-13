@@ -17,6 +17,7 @@ import pandas as pd
 
 from analysis_v2.core import FactorCache
 from analysis_v2.data.abstract_data_source import DataSourceContext
+from analysis_v2.data.event_live import fetch as _fetch_event
 
 from .base import FactorBase
 
@@ -113,7 +114,6 @@ def _fetch_event_rows(
 ) -> list[pd.DataFrame]:
     """Fetch per-date rows for an event table or per-day meta subdir."""
     from analysis_v2.core.factor_cache import FactorCache
-    from analysis_v2.data.event_live import fetch as _fetch_event
     from analysis_v2.data.event_live import supported_tables
 
     rows: list[pd.DataFrame] = []
