@@ -124,13 +124,13 @@ _COMPAT: dict[str, tuple[str, str]] = {
     "PackageIO": (".reporting.package_protocol", "PackageIO"),
     "compute_factor_correlation": (".statistics.factor_correlation", "compute_factor_correlation"),
     "compute_factor_orthogonality": (".statistics.factor_correlation", "compute_factor_orthogonality"),
-    "EventStudyAnalyzer": (".event_study", "EventStudyAnalyzer"),
-    "EventStudyConfig": (".event_study", "EventStudyConfig"),
-    "EventStudyResult": (".event_study", "EventStudyResult"),
-    "QuarterlyFactorRefresh": (".quarterly_reeval", "QuarterlyFactorRefresh"),
-    "QuarterlyResult": (".quarterly_reeval", "QuarterlyResult"),
-    "compute_quarterly_refresh": (".quarterly_reeval", "compute_quarterly_refresh"),
-    "report": (".quarterly_reeval", "report"),
+    "EventStudyAnalyzer": (".statistics.event_study", "EventStudyAnalyzer"),
+    "EventStudyConfig": (".statistics.event_study", "EventStudyConfig"),
+    "EventStudyResult": (".statistics.event_study", "EventStudyResult"),
+    "QuarterlyFactorRefresh": (".statistics.quarterly_reeval", "QuarterlyFactorRefresh"),
+    "QuarterlyResult": (".statistics.quarterly_reeval", "QuarterlyResult"),
+    "compute_quarterly_refresh": (".statistics.quarterly_reeval", "compute_quarterly_refresh"),
+    "report": (".statistics.quarterly_reeval", "report"),
 }
 
 
