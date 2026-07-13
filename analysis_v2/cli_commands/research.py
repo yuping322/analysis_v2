@@ -940,8 +940,8 @@ def _dedup_specified_factors(args: argparse.Namespace) -> dict:
     """
     from datetime import datetime
 
-    from analysis_v2.evaluation.cli.discovery import FactorDiscovery
-    from analysis_v2.evaluation.cli.loader import DataLoader
+    from analysis_v2.evaluation.pipeline.discovery import FactorDiscovery
+    from analysis_v2.evaluation.pipeline.loader import DataLoader
     from analysis_v2.evaluation.panel_utils import build_returns_panel
     from analysis_v2.mining.discovery import compute_rank_ic, dedup_by_correlation
 

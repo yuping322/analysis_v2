@@ -116,7 +116,7 @@ def _run_ic_impl(
     w = "auto" if workers == 0 else workers
     import argparse
 
-    from analysis_v2.evaluation.cli.cmd_evaluate import cmd_evaluate
+    from analysis_v2.evaluation.pipeline.cmd_evaluate import cmd_evaluate
 
     ns = argparse.Namespace(
         factors=factors_list,
@@ -190,8 +190,8 @@ def _cmd_evaluate_expr(
     try:
         import importlib
 
-        loader_mod = importlib.import_module("analysis_v2.evaluation.cli.loader")
-        config_mod = importlib.import_module("analysis_v2.evaluation.cli.config")
+        loader_mod = importlib.import_module("analysis_v2.evaluation.pipeline.loader")
+        config_mod = importlib.import_module("analysis_v2.evaluation.pipeline.config")
         DataLoader = loader_mod.DataLoader
         EvaluationConfig = config_mod.EvaluationConfig
 
@@ -365,8 +365,8 @@ def _load_panels(
     Discovers all available factor names, loads factor panels via DataLoader,
     and builds a 1-period forward returns panel from close prices.
     """
-    from analysis_v2.evaluation.cli.discovery import FactorDiscovery
-    from analysis_v2.evaluation.cli.loader import DataLoader
+    from analysis_v2.evaluation.pipeline.discovery import FactorDiscovery
+    from analysis_v2.evaluation.pipeline.loader import DataLoader
     from analysis_v2.evaluation.panel_utils import build_returns_panel
 
     fdir = factor_dir or str(
@@ -434,8 +434,8 @@ def _eval_and_cache_exprs(
         msg = "No expressions provided"
         raise ValueError(msg)
 
-    from analysis_v2.evaluation.cli.config import EvaluationConfig
-    from analysis_v2.evaluation.cli.loader import DataLoader
+    from analysis_v2.evaluation.pipeline.config import EvaluationConfig
+    from analysis_v2.evaluation.pipeline.loader import DataLoader
     from analysis_v2.factors.expression.evaluator import (
         evaluate_panel_expression,
         is_safe,

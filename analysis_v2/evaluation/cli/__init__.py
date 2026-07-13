@@ -1,13 +1,28 @@
-"""Evaluation CLI module — evaluate, discover, load, report."""
+"""[SHIM] evaluation.cli — 已迁移至 analysis_v2.evaluation.pipeline。
+
+新代码请用:
+    from analysis_v2.evaluation.pipeline import EvaluationEngine, DataLoader, ...
+"""
 
 from __future__ import annotations
 
-from analysis_v2.evaluation.cli.cmd_evaluate import cmd_evaluate
-from analysis_v2.evaluation.cli.config import EvaluationConfig
-from analysis_v2.evaluation.cli.discovery import FactorDiscovery
-from analysis_v2.evaluation.cli.engine import EvaluationEngine
-from analysis_v2.evaluation.cli.loader import DataLoader
-from analysis_v2.evaluation.cli.reporter import ReportGenerator
+import warnings
+
+warnings.warn(
+    "analysis_v2.evaluation.cli 已迁移至 analysis_v2.evaluation.pipeline，"
+    "旧路径将在未来版本移除",
+    DeprecationWarning,
+    stacklevel=2,
+)
+
+from analysis_v2.evaluation.pipeline import (
+    DataLoader,
+    EvaluationConfig,
+    EvaluationEngine,
+    FactorDiscovery,
+    ReportGenerator,
+    cmd_evaluate,
+)
 
 __all__ = [
     "DataLoader",
