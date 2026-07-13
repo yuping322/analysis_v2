@@ -38,9 +38,16 @@ from ._types import (
     RollingMonitorResult,
     StabilityResult,
 )
-# ── 审计 ─────────────────────────────────────────────────────
-from .audit import check_parquet_status, run_audit, verify_factors_registered
-from .batch_audit import BatchAuditResult, run_batch_audit
+# ── 审计（见 audit/ 子包） ─────────────────────────────────────
+from .audit import (
+    BatchAuditResult,
+    PITAuditResult,
+    check_parquet_status,
+    run_audit,
+    run_batch_audit,
+    run_pit_audit,
+    verify_factors_registered,
+)
 from .candidate import FactorCandidate
 
 # ── 市值分层 / 容量分析 ──────────────────────────────────────
@@ -99,7 +106,6 @@ from .ic import (
     run_stability_audit,
 )
 from .monitoring import FactorMonitor
-from .pit_audit import PITAuditResult, run_pit_audit
 
 # ── 稳健性（见 robustness/ 子包） ─────────────────────────────
 from .robustness import (
