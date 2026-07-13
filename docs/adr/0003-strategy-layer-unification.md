@@ -1,8 +1,8 @@
 # ADR-0003: 策略层归一与直线分层（ml / strategies / backtesting 重构）
 
-> **状态**: 部分实施 | **类别**: ADR | **更新**: 2026-07-13
+> **状态**: 已实施 | **类别**: ADR | **更新**: 2026-07-13
 
-**状态**: 部分实施（注册中心已归一；分层规则尚未达标，见文末"进展审计与修订方案 v2"）
+**状态**: 已实施（Phase 1-4 全部完成，见文末"实施记录"）
 **日期**: 2026-07-13
 **决策者**: @fengzhi
 
@@ -218,3 +218,35 @@ strategies 对 `ComponentBase` 的依赖变为 core 依赖，规则 2 相应放�
 4. `python -c "import analysis_v2"` 冷启动无循环导入错误/警告
 5. `pytest -m "not slow"` + `ruff check .` + `mypy analysis_v2/` 全绿；
    两个 TestStrategyARegistry slow test 由"正确报告缺口"转为通过
+
+---
+
+## 实施记录（2026-07-13，分支 claude/ml-strategies-backtesting-arch-xh07tm）
+
+四个 Phase 均已完成并独立提交：
+
+| Phase | 提交 | 内容 |
+|-------|------|------|
+| 1 | `refactor(strategies): 搬空 backtesting/strategies/` | 脚手架 + 8 个具体策略 + search 迁入 strategies/；注册引导并入 registry.py；Strategy A 真实类接入（9 变体注册，缺口消灭）；顺序敏感 import 环消灭 |
+| 2 | `refactor(layering): 断开 strategies→ml.platform 依赖` | cross_sectional → `factors/cross_section_ops.py`（原名被因子注册模块占用）；组件协议 → `core/component.py`（原路径留 shim）；combined.py 依赖倒置（`ml_score_panel` 参数，`ml_model` 弃用警告+回退）；模型推理迁至 `ml/platform/components/strategy/ml_scoring.py` |
+| 3 | `refactor(ml): 清理 ml 侧全部重复策略代码` | 删 platform legacy/ 14 文件、strategy_a.py 逐字重复、顶层 ml/strat_×9 shim；第三份 CombinedStrategy 近重复改为薄平台包装（保留 ctx.metadata ml_model 契约，模型在平台层执行） |
+| 4 | `docs: 架构文档与验收` | CLAUDE.md 架构图新增 Layer 2.5 策略层 + 三条硬规则；本实施记录 |
+
+### 实施中的决策偏差（相对方案 v2）
+
+- **cross_sectional 落点改名**：`factors/cross_sectional.py` 已被"横截面因子注册"
+  模块占用，算子模块落为 `factors/cross_section_ops.py`。
+- **发现并消灭第三份 CombinedStrategy**：方案 v2 未列入的
+  `ml/platform/components/strategy/strategy.py`（~380 行近重复）在 Phase 3 一并去重。
+- **顺带修复存量 pandas 3.x 兼容 bug**：combined.py 内 3 处 `stack(dropna=False)`
+  在 pandas 3 直接抛错（main 上同样复现），因位于依赖倒置的回退路径上一并修复。
+
+### 验收结果
+
+- 规则 1/2/3 grep：零命中（import 级）
+- 冷启动：`analysis_v2.strategies`（32 个可执行策略）与 `analysis_v2.backtesting`
+  可独立导入，互不触发
+- 行为验证：score_ml 5 项分支冒烟通过；平台 CombinedStrategy 与策略层为同一类对象
+- 测试：test_strategy_a_registration（含 2 个 slow）、test_10_fixes、
+  test_strategy_migration 套件、test_strategy.py、test_comprehensive_coverage
+  全部通过；11 个失败项逐一在 origin/main worktree 复现，确认为存量问题非回归

@@ -11,7 +11,7 @@ strategy — strategies never run models themselves.
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
@@ -20,11 +20,13 @@ from analysis_v2.core.component import (
     ComponentMeta,
     Lifecycle,
 )
-from analysis_v2.strategies.composite.combined import (  # noqa: F401
+from analysis_v2.strategies.composite.combined import (
     CombinedStrategy,
     _normalize_instrument,
 )
-from analysis_v2.strategies.config import V4Config
+
+if TYPE_CHECKING:
+    from analysis_v2.strategies.config import V4Config
 
 logger = logging.getLogger(__name__)
 

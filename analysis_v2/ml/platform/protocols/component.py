@@ -7,12 +7,13 @@ Component interface without depending on ml.platform.
 
 from __future__ import annotations
 
-from analysis_v2.core.component import (  # noqa: F401
+from analysis_v2.core.component import (
     Component,
     ComponentBase,
     ComponentMeta,
     FieldSpec,
     Lifecycle,
+    _validate_meta,  # noqa: F401  (re-exported for existing tests/callers)
     component,
 )
 
