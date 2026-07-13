@@ -18,7 +18,8 @@ from typing import Any, ClassVar
 import numpy as np
 import pandas as pd
 
-from . import BaseStrategy, strategy_registry
+from .base import BaseStrategy
+from .registry import strategy_registry
 from .registry import StrategyMetadata
 
 logger = logging.getLogger(__name__)

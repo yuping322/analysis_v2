@@ -234,7 +234,7 @@ class TestBacktestStrategyConfig:
     """Test the Strategy A config detection logic in backtest _cmd_strategy."""
 
     def test_strategy_registry_importable(self):
-        from analysis_v2.backtesting.strategies import strategy_registry
+        from analysis_v2.strategies import strategy_registry
         assert strategy_registry is not None
 
     def test_strategy_a_configs_defined(self):

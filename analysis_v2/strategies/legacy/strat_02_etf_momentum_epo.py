@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 from scipy.linalg import solve
 
-from analysis_v2.backtesting.strategies.base import BaseStrategy
+from analysis_v2.strategies.base import BaseStrategy
 from analysis_v2.core.factor_cache import FactorCache
 
 logger = logging.getLogger(__name__)

@@ -34,7 +34,7 @@ from typing import Any
 
 import pandas as pd
 
-from analysis_v2.backtesting.strategies.base import BaseStrategy
+from analysis_v2.strategies.base import BaseStrategy
 
 logger = logging.getLogger(__name__)
 

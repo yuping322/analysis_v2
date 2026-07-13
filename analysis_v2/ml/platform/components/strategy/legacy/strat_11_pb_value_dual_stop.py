@@ -33,7 +33,7 @@ from typing import Any
 
 import pandas as pd
 
-from analysis_v2.backtesting.strategies.base import BaseStrategy
+from analysis_v2.strategies.base import BaseStrategy
 from analysis_v2.ml.platform.components.strategy.legacy.strat_12_breadth_gated_position import (
     small_cap_value_universe,
     value_score,

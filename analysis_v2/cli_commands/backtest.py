@@ -1371,8 +1371,8 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
 
 def _cmd_strategy(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.backtesting.strategies import strategy_registry
-        from analysis_v2.backtesting.strategies.strategy_a import StrategyA_Base, STRATEGY_A_CONFIGS
+        from analysis_v2.strategies import strategy_registry
+        from analysis_v2.strategies.strategy_a import StrategyA_Base, STRATEGY_A_CONFIGS
 
         if args.list:
             strategies = strategy_registry.list()

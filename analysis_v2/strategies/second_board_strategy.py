@@ -31,7 +31,7 @@ import logging
 import numpy as np
 import pandas as pd
 
-from . import strategy_registry
+from .registry import strategy_registry
 from .base import BaseStrategy
 from .registry import StrategyMetadata
 
