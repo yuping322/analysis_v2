@@ -3486,6 +3486,14 @@ def _default_staged_plan(today: str) -> list[dict]:
             "start_date": "2020-01-01",
             "workers": 2,
         },
+
+        # Batch 2.5: daily_basic (基础指标：换手率/量比/流通股等 19 列)
+        {
+            "tables": ["daily_basic"],
+            "symbols": 500,
+            "start_date": "2020-01-01",
+            "workers": 2,
+        },
         {
             "tables": ["index_weight"],
             "symbols": 100,

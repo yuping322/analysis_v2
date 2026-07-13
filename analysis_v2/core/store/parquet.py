@@ -398,6 +398,12 @@ class AtomicWriter:
 
         filename = self.partition_manager.generate_filename(partition_value)
         target_path = partition_path / filename
+
+        # 清理同分区遗留的旧文件（防止 dual-write 碎片累积）
+        for stale in partition_path.glob("*.parquet"):
+            if stale.name != filename and not stale.name.endswith(".tmp"):
+                stale.unlink(missing_ok=True)
+
         return self._write_atomic(prepared_data, target_path, schema=schema)
 
     def write_meta(

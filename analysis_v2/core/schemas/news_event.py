@@ -50,10 +50,8 @@ ANALYST_REPORT = CacheTable(
         "symbol": "string",
         "pub_date": "date",
         "title": "string",
-        "author": "string",
         "broker": "string",
         "rating": "string",
-        "target_price": "float64",
         "url": "string",
         "_source": "string",
     }

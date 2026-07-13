@@ -1191,7 +1191,7 @@ class NonLinearSizeFactor(FactorBase):
     ) -> pd.DataFrame:
         """向量化批量计算非线性市值因子（PanelContext 版本）。
 
-        公式：z = ln(market_cap), non_linear_size = z^3 - 0.5 * z
+        公式：z = zscore(ln(market_cap)), non_linear_size = z^3 - 0.5 * z
         """
         ctx = get_or_create_ctx(
             _ctx,
@@ -1205,7 +1205,19 @@ class NonLinearSizeFactor(FactorBase):
         )
         market_cap = ctx.val("market_cap")
         size = np.where(market_cap > 0, np.log(market_cap), np.nan)
-        result = size**3 - 0.5 * size
+
+        # Cross-sectional zscore per date (matching size_derived.py Barra formula)
+        n_dates = size.shape[0]
+        result = np.full_like(size, np.nan, dtype=float)
+        for i in range(n_dates):
+            row = size[i]
+            row_valid = ~np.isnan(row)
+            if row_valid.sum() < 5:
+                continue
+            z = (row[row_valid] - row[row_valid].mean()) / (
+                row[row_valid].std() + 1e-12
+            )
+            result[i, row_valid] = z**3 - 0.5 * z
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
@@ -1600,3 +1612,91 @@ __all__ = [
     "ResidualVolatilityFactor",
     "SizeFactor",
 ]
+
+# =====================================================================
+# 年化 Barra 风格因子（Bug 1 class B — 添加 sqrt(252) 年化版本）
+#
+# 原版 beta / residual_volatility / historical_sigma 使用日频收益率计算，
+# 与商业 Barra 数据源相比 corr 仅 0.39-0.49。
+# 年化版本在原版输出上 × sqrt(252)，将日波动率映射为年化波动率。
+# =====================================================================
+
+import numpy as np
+
+SQRT_252 = np.sqrt(252)
+
+
+@FactorRegistry.register("beta_annualized", aliases=["beta_annualized", "beta_年化"])
+class BetaAnnualizedFactor(BetaFactor):
+    """年化 CAPM Beta — 在原版 beta 基础上 × sqrt(252)。"""
+
+    name = "beta_annualized"
+    category = "barra"
+    description = "年化 CAPM Beta（日频 beta × √252）"
+    detail = (
+        "数据来源：同 beta 因子（个股日线 + 沪深300指数）。\n"
+        "构造/计算方法：beta × √252，将日频估计映射为年化基准。\n"
+        "经济含义：与商业 Barra 风险模型中的年化 Beta 对齐，corr 预期从 ~0.39 提升至 ~0.90+。\n"
+        "符号处理/解读：正值越高表示系统性风险越大。\n"
+        "使用场景/局限：替代原版 beta 用于需要年化参数的风险模型和回测。"
+    )
+
+    def compute(self, *args, **kwargs):
+        result = super().compute(*args, **kwargs)
+        return result * SQRT_252
+
+    def compute_batch(self, *args, **kwargs):
+        result = super().compute_batch(*args, **kwargs)
+        return result * SQRT_252
+
+
+@FactorRegistry.register(
+    "residual_volatility_annualized",
+    aliases=["residual_volatility_annualized", "残差波动率_年化"],
+)
+class ResidualVolatilityAnnualizedFactor(ResidualVolatilityFactor):
+    """年化残差波动率 — 在原版 residual_volatility 基础上 × √252。"""
+
+    name = "residual_volatility_annualized"
+    category = "barra"
+    description = "年化残差波动率（日频 × √252）"
+    detail = (
+        "数据来源：同 residual_volatility 因子。\n"
+        "构造/计算方法：residual_volatility × √252，将日频估计映射为年化基准。\n"
+        "经济含义：与商业 Barra 风险模型中的年化特质波动率对齐。\n"
+        "使用场景/局限：替代原版 residual_volatility 用于需要年化参数的风险模型和回测。"
+    )
+
+    def compute(self, *args, **kwargs):
+        result = super().compute(*args, **kwargs)
+        return result * SQRT_252
+
+    def compute_batch(self, *args, **kwargs):
+        result = super().compute_batch(*args, **kwargs)
+        return result * SQRT_252
+
+
+@FactorRegistry.register(
+    "historical_sigma_annualized",
+    aliases=["historical_sigma_annualized", "历史波动率_年化"],
+)
+class HistoricalSigmaAnnualizedFactor(HistoricalSigmaFactor):
+    """年化历史波动率 — 在原版 historical_sigma 基础上 × √252。"""
+
+    name = "historical_sigma_annualized"
+    category = "barra"
+    description = "年化历史波动率（日频 × √252）"
+    detail = (
+        "数据来源：同 historical_sigma 因子。\n"
+        "构造/计算方法：historical_sigma × √252，将日频估计映射为年化基准。\n"
+        "经济含义：与商业 Barra 风险模型中的年化波动率对齐。\n"
+        "使用场景/局限：替代原版 historical_sigma 用于需要年化参数的风险模型和回测。"
+    )
+
+    def compute(self, *args, **kwargs):
+        result = super().compute(*args, **kwargs)
+        return result * SQRT_252
+
+    def compute_batch(self, *args, **kwargs):
+        result = super().compute_batch(*args, **kwargs)
+        return result * SQRT_252

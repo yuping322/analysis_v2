@@ -78,7 +78,34 @@ def walk_forward_backtest(
         window_end = window_edges[i + 1]
         window_len = window_end - window_start
 
+        # Skip degenerate windows: total length insufficient for min train+test days
+        min_required = config.min_train_days + config.min_test_days
+        if window_len < min_required:
+            logger.warning(
+                "Skip window %d: window_len=%d < min_required=%d",
+                i,
+                window_len,
+                min_required,
+            )
+            continue
+
         test_len = max(int(window_len * (1 - config.train_ratio)), config.min_test_days)
+        # Clamp test_len so train_len never goes negative
+        test_len = min(test_len, window_len - config.min_train_days)
+        if test_len < config.min_test_days:
+            logger.warning(
+                "Skip window %d: test_len=%d < min_test_days=%d after clamp",
+                i,
+                test_len,
+                config.min_test_days,
+            )
+            continue
+        if test_len <= 0:
+            logger.warning(
+                "Skip window %d: test_len=%d non-positive after clamp", i, test_len
+            )
+            continue
+
         train_len = window_len - test_len
 
         if train_len < config.min_train_days:

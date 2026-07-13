@@ -26,7 +26,7 @@ logger = logging.getLogger("sentiment_tushare")
 PROJ = Path(__file__).resolve().parent.parent.parent.parent
 LUP_PATH = PROJ / "data_cache" / "market_data" / "limit_up_pool_tushare" / "limit_up_all.parquet"
 DAILY_DIR = PROJ / "data_cache" / "market_data" / "daily" / "stock_daily"
-OUTDIR = PROJ / "data_cache" / "temp" / "reports"
+OUTDIR = TEMP_REPORTS_DIR
 
 START = "2024-01-01"
 END = "2026-07-01"

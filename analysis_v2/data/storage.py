@@ -263,7 +263,9 @@ class StorageDataSource(AbstractDataSource):
 
             end_dt = (
                 datetime.datetime.strptime(end_date, "%Y-%m-%d")
-                if end_date and isinstance(end_date, str) and end_date.lower() not in ('none', 'nan', '')
+                if end_date
+                and isinstance(end_date, str)
+                and end_date.lower() not in ("none", "nan", "")
                 else datetime.date.today()
             )
             start_dt = end_dt - datetime.timedelta(days=int(count * 1.5) + 30)
@@ -359,9 +361,10 @@ class StorageDataSource(AbstractDataSource):
                 pref = adjust.lower()
                 _known = {"none": 1, "hfq": 1, "qfq": 1}
                 df["_adj_pr"] = (
-                    df["adjust"].fillna("").str.lower().map(
-                        lambda a: 0 if a == pref else _known.get(a, 2)
-                    )
+                    df["adjust"]
+                    .fillna("")
+                    .str.lower()
+                    .map(lambda a: 0 if a == pref else _known.get(a, 2))
                 )
                 df = (
                     df.sort_values("_adj_pr")
@@ -876,9 +879,13 @@ class StorageDataSource(AbstractDataSource):
         if end_date:
             where["pub_date"] = (None, end_date)
         if start_date:
-            where["pub_date"] = (start_date, end_date) if end_date else (start_date, None)
+            where["pub_date"] = (
+                (start_date, end_date) if end_date else (start_date, None)
+            )
         try:
-            df = self._manager.read("analyst_report", where=where, order_by=["pub_date DESC"])
+            df = self._manager.read(
+                "analyst_report", where=where, order_by=["pub_date DESC"]
+            )
         except Exception:
             return pd.DataFrame()
         if df.empty:
@@ -909,16 +916,24 @@ class StorageDataSource(AbstractDataSource):
         if date:
             where[dt_col] = (date, date)
         try:
-            df = self._manager.read("insider_trade", where=where, order_by=[f"{dt_col} DESC"])
+            df = self._manager.read(
+                "insider_trade", where=where, order_by=[f"{dt_col} DESC"]
+            )
         except Exception:
             return pd.DataFrame()
         if df.empty:
             return df
         if "change_type" in df.columns:
             df["change_type"] = df["change_type"].apply(
-                lambda x: "increase" if isinstance(x, str) and "增" in x
-                else ("decrease" if isinstance(x, str) and "减" in x
-                      else str(x) if pd.notna(x) else "")
+                lambda x: "increase"
+                if isinstance(x, str) and "增" in x
+                else (
+                    "decrease"
+                    if isinstance(x, str) and "减" in x
+                    else str(x)
+                    if pd.notna(x)
+                    else ""
+                )
             )
         if "symbol" in df.columns:
             df["symbol"] = df["symbol"].apply(_infer_exchange_suffix)
@@ -957,7 +972,9 @@ class StorageDataSource(AbstractDataSource):
         if start_date:
             where[dt_col] = (start_date, end_date) if end_date else (start_date, None)
         try:
-            df = self._manager.read("restricted_release", where=where, order_by=[f"{dt_col} DESC"])
+            df = self._manager.read(
+                "restricted_release", where=where, order_by=[f"{dt_col} DESC"]
+            )
         except Exception:
             return pd.DataFrame()
         if df.empty:
@@ -977,7 +994,9 @@ class StorageDataSource(AbstractDataSource):
         if end_date:
             where[dt_col] = (None, end_date)
         try:
-            df = self._manager.read("repurchase", where=where, order_by=[f"{dt_col} DESC"])
+            df = self._manager.read(
+                "repurchase", where=where, order_by=[f"{dt_col} DESC"]
+            )
         except Exception:
             return pd.DataFrame()
         if df.empty:
@@ -1001,7 +1020,9 @@ class StorageDataSource(AbstractDataSource):
         if start_date:
             where[dt_col] = (start_date, end_date) if end_date else (start_date, None)
         try:
-            df = self._manager.read("institutional_research", where=where, order_by=[f"{dt_col} DESC"])
+            df = self._manager.read(
+                "institutional_research", where=where, order_by=[f"{dt_col} DESC"]
+            )
         except Exception:
             return pd.DataFrame()
         if df.empty:
@@ -1012,7 +1033,9 @@ class StorageDataSource(AbstractDataSource):
             return _set_date_index(df, dt_col)
         return df
 
-    def get_stock_announcement(self, symbol=None, end_date=None, start_date=None, **kwargs) -> pd.DataFrame:
+    def get_stock_announcement(
+        self, symbol=None, end_date=None, start_date=None, **kwargs
+    ) -> pd.DataFrame:
         """Load stock announcement data with symbol suffix fix."""
         where = {}
         if symbol is not None:
@@ -1023,7 +1046,9 @@ class StorageDataSource(AbstractDataSource):
         if start_date:
             where[dt_col] = (start_date, end_date) if end_date else (start_date, None)
         try:
-            df = self._manager.read("stock_announcement", where=where, order_by=[f"{dt_col} DESC"])
+            df = self._manager.read(
+                "stock_announcement", where=where, order_by=[f"{dt_col} DESC"]
+            )
         except Exception:
             return pd.DataFrame()
         if df.empty:
@@ -1034,7 +1059,9 @@ class StorageDataSource(AbstractDataSource):
             return _set_date_index(df, dt_col)
         return df
 
-    def get_news_sentiment_daily(self, symbol=None, end_date=None, start_date=None, **kwargs) -> pd.DataFrame:
+    def get_news_sentiment_daily(
+        self, symbol=None, end_date=None, start_date=None, **kwargs
+    ) -> pd.DataFrame:
         """Load news sentiment daily data with symbol suffix fix."""
         where = {}
         if symbol is not None:
@@ -1045,7 +1072,9 @@ class StorageDataSource(AbstractDataSource):
         if start_date:
             where[dt_col] = (start_date, end_date) if end_date else (start_date, None)
         try:
-            df = self._manager.read("news_sentiment_daily", where=where, order_by=[f"{dt_col} DESC"])
+            df = self._manager.read(
+                "news_sentiment_daily", where=where, order_by=[f"{dt_col} DESC"]
+            )
         except Exception:
             return pd.DataFrame()
         if df.empty:
@@ -1076,6 +1105,56 @@ class StorageDataSource(AbstractDataSource):
             return pd.DataFrame()
         return df
 
+    def get_interactive_qa(self, symbol: str, limit: int = 100) -> pd.DataFrame:
+        """获取互动问答数据（从本地 Parquet 缓存）。"""
+        where: dict = {}
+        _add_symbol_where(where, symbol)
+        try:
+            df = self._manager.read(
+                "interactive_qa", where=where, order_by=["q_date DESC"]
+            )
+        except Exception:
+            return pd.DataFrame()
+        if df.empty:
+            return df
+        if "symbol" in df.columns:
+            df["symbol"] = df["symbol"].apply(_infer_exchange_suffix)
+        return df.head(limit)
+
+    def get_performance_forecast(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """获取业绩预告数据（从本地 Parquet 缓存）。"""
+        where: dict = {}
+        _add_symbol_where(where, symbol)
+        dt_col = "announce_date"
+        if end_date:
+            where[dt_col] = (None, end_date)
+        if start_date:
+            where[dt_col] = (start_date, end_date) if end_date else (start_date, None)
+        try:
+            df = self._manager.read(
+                "performance_forecast", where=where, order_by=[f"{dt_col} DESC"]
+            )
+        except Exception:
+            return pd.DataFrame()
+        if df.empty:
+            return df
+        if "symbol" in df.columns:
+            df["symbol"] = df["symbol"].apply(_infer_exchange_suffix)
+        return df
+
+    def get_news_data(self, source_id: str, limit: int = 50) -> pd.DataFrame:
+        """获取指定新闻源的最新条目（委托给 live adapter）。"""
+        from analysis_v2.data.newsnow_adapter import NewsNowDataSource
+
+        # fallback to NewsNow live adapter
+        ds = NewsNowDataSource()
+        return ds.get_news_data(source_id, limit=limit)
+
     def get_limit_stats(
         self,
         start_date: str | None = None,
@@ -1099,7 +1178,9 @@ class StorageDataSource(AbstractDataSource):
     def get_block_deal_summary(self, date: str) -> pd.DataFrame:
         return self._manager.read("block_trade", where={"date": date})
 
-    def get_block_deal(self, symbol=None, start_date=None, end_date=None, **kwargs) -> pd.DataFrame:
+    def get_block_deal(
+        self, symbol=None, start_date=None, end_date=None, **kwargs
+    ) -> pd.DataFrame:
         """Load block trade data with symbol suffix fix."""
         where = {}
         if symbol is not None:
@@ -1110,7 +1191,9 @@ class StorageDataSource(AbstractDataSource):
         if start_date:
             where[dt_col] = (start_date, end_date) if end_date else (start_date, None)
         try:
-            df = self._manager.read("block_trade", where=where, order_by=[f"{dt_col} DESC"])
+            df = self._manager.read(
+                "block_trade", where=where, order_by=[f"{dt_col} DESC"]
+            )
         except Exception:
             return pd.DataFrame()
         if df.empty:
@@ -1120,7 +1203,9 @@ class StorageDataSource(AbstractDataSource):
             df["symbol"] = df["symbol"].apply(_infer_exchange_suffix)
         return df
 
-    def get_margin_trading(self, symbol=None, start_date=None, end_date=None, **kwargs) -> pd.DataFrame:
+    def get_margin_trading(
+        self, symbol=None, start_date=None, end_date=None, **kwargs
+    ) -> pd.DataFrame:
         """Load margin trading data with date index fix."""
         where = {}
         if symbol is not None:
@@ -1131,7 +1216,12 @@ class StorageDataSource(AbstractDataSource):
         if start_date:
             where[dt_col] = (start_date, end_date) if end_date else (start_date, None)
         try:
-            return _set_date_index(self._manager.read("margin_trading", where=where, order_by=[f"{dt_col} DESC"]), dt_col)
+            return _set_date_index(
+                self._manager.read(
+                    "margin_trading", where=where, order_by=[f"{dt_col} DESC"]
+                ),
+                dt_col,
+            )
         except Exception:
             return pd.DataFrame()
 
@@ -1560,10 +1650,91 @@ class StorageDataSource(AbstractDataSource):
             elif "date" in df.index.names:
                 df["date"] = pd.to_datetime(df.index.get_level_values("date"))
         if "total_revenue" not in df.columns:
-            grp = df.groupby("date", group_keys=False) if "date" in df.columns else df.groupby(df.index.name)
+            grp = (
+                df.groupby("date", group_keys=False)
+                if "date" in df.columns
+                else df.groupby(df.index.name)
+            )
             df["total_revenue"] = grp["revenue"].transform("sum")
         df = df.set_index("date").sort_index()
         return df
+
+    # ═══════════════════════════════════════════════════════════════
+    # LLM 驱动另类信息源 — 公告、互动易、业绩预告、新闻
+    # ═══════════════════════════════════════════════════════════════
+
+    def get_stock_announcement(
+        self,
+        symbol: str,
+        end_date: str | None = None,
+        limit: int = 500,
+    ) -> pd.DataFrame:
+        """读取个股公告列表（DuckDB stock_announcement 表）。"""
+        where = _add_symbol_where({}, symbol)
+        if end_date:
+            where["announce_date"] = (None, end_date)
+        df = self._manager.read(
+            "stock_announcement",
+            where=where,
+            order_by=["announce_date DESC"],
+            limit=limit,
+        )
+        return df
+
+    def get_interactive_qa(
+        self,
+        symbol: str,
+        limit: int = 100,
+    ) -> pd.DataFrame:
+        """读取互动易问答（DuckDB interactive_qa 表），表为空时返回空 DataFrame。"""
+        where = _add_symbol_where({}, symbol)
+        df = self._manager.read(
+            "interactive_qa",
+            where=where,
+            order_by=["q_date DESC"],
+            limit=limit,
+        )
+        return df
+
+    def get_performance_forecast(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """读取业绩预告（DuckDB performance_forecast 表）。"""
+        where = _add_symbol_where({}, symbol)
+        if end_date:
+            where["announce_date"] = (None, end_date)
+        if start_date:
+            where["announce_date"] = (
+                (start_date, end_date) if end_date else (start_date, None)
+            )
+        df = self._manager.read(
+            "performance_forecast",
+            where=where,
+            order_by=["announce_date DESC"],
+        )
+        return df
+
+    def get_news_data(
+        self,
+        source_id: str = "wallstreetcn-quick",
+        limit: int = 50,
+    ) -> pd.DataFrame:
+        """拉取金融新闻（委托 NewsNowDataSource 实时拉取）。"""
+        try:
+            from analysis_v2.data.newsnow_adapter import NewsNowDataSource as _NN
+        except ImportError:
+            logger.warning("NewsNowDataSource not available")
+            return pd.DataFrame()
+        _nn = _NN()
+        try:
+            df = _nn.get_news_data(source_id, limit=limit)
+            return df if df is not None else pd.DataFrame()
+        except Exception as e:
+            logger.warning("get_news_data(%s) failed: %s", source_id, e)
+            return pd.DataFrame()
 
     def get_peer_comparison(
         self, symbol: str, comparison_type: str = "growth"
@@ -1600,6 +1771,7 @@ def _infer_exchange_suffix(code: str) -> str:
 def _norm_filter_value(col: pd.Series, value: Any) -> Any:
     """Normalize a filter value to match the column"s dtype."""
     import datetime
+
     if not isinstance(value, str):
         return value
     if col.dtype.name in ("date", "datetime64[ns]"):
@@ -1654,9 +1826,7 @@ def _pd_read(table_name: str, date_col: str, where: dict) -> pd.DataFrame:
         # Normalize filter values to match column dtype
         if isinstance(value, (list, tuple)):
             _was_list = isinstance(value, list)
-            value = tuple(
-                _norm_filter_value(col, v) for v in value
-            )
+            value = tuple(_norm_filter_value(col, v) for v in value)
             if _was_list:
                 value = list(value)
         elif isinstance(value, str):
@@ -1698,6 +1868,54 @@ def _make_storage_reader(table):
     return _reader
 
 
+# ── Parquet Schema Validation (Bug 28) ────────────────────────────────────────
+
+
+def validate_parquet_schema(df: "pd.DataFrame", expected_cols: list[str]) -> None:
+    """Parquet 写入前 schema 校验 — 检查必需列是否存在。
+
+    Args:
+        df: 待写入 DataFrame。
+        expected_cols: 必需的列名列表。
+
+    Raises:
+        ValueError: 如果任一必需列缺失。
+    """
+    missing = set(expected_cols) - set(df.columns)
+    if missing:
+        raise ValueError(
+            f"Schema mismatch: missing columns {sorted(missing)}. "
+            f"Expected: {expected_cols}"
+        )
+
+
+def validate_date_field_dtype(df: "pd.DataFrame", col: str) -> "pd.DataFrame":
+    """日期字段类型校验 — 确保列是 datetime64[ns]，否则自动转换。
+
+    Args:
+        df: 包含日期列的 DataFrame。
+        col: 日期列名。
+
+    Returns:
+        df（原地修改）— 如果 col 非 datetime 类型，自动 `pd.to_datetime` 转换。
+
+    Note:
+        自动转换会在 logger warning 中记录。
+    """
+    import logging
+
+    logger = logging.getLogger(__name__)
+    if col in df.columns:
+        if not pd.api.types.is_datetime64_any_dtype(df[col]):
+            logger.warning(
+                "Auto-converting column '%s' from %s to datetime64[ns]",
+                col,
+                df[col].dtype,
+            )
+            df[col] = pd.to_datetime(df[col], errors="coerce")
+    return df
+
+
 def _auto_generate_storage_readers():
     from analysis_v2.core.schemas import TABLES as _T
 
@@ -1709,12 +1927,20 @@ def _auto_generate_storage_readers():
     # over auto-generated readers. Check if a method is already defined
     # and was not dynamically added by a previous auto-gen pass.
     _manual_methods = {
-        "get_analyst_report", "get_insider_trade", "get_equity_pledge",
-        "get_restricted_release", "get_repurchase_data",
-        "get_institutional_research", "get_stock_announcement",
-        "get_news_sentiment_daily", "get_block_deal", "get_margin_trading",
-        "get_dragon_tiger_list", "get_dragon_tiger_summary",
-        "get_limit_up_pool", "get_limit_down_pool",
+        "get_analyst_report",
+        "get_insider_trade",
+        "get_equity_pledge",
+        "get_restricted_release",
+        "get_repurchase_data",
+        "get_institutional_research",
+        "get_stock_announcement",
+        "get_news_sentiment_daily",
+        "get_block_deal",
+        "get_margin_trading",
+        "get_dragon_tiger_list",
+        "get_dragon_tiger_summary",
+        "get_limit_up_pool",
+        "get_limit_down_pool",
     }
     for _table in _T.list_all().values():
         if _table.provider_method and not _table.custom_storage:

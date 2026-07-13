@@ -152,7 +152,7 @@ class LLMScorer(SentimentScorer):
 
             batch_prompt = self._build_batch_prompt(ctx_inputs)
             try:
-                raw_list = call_llm_json(self.SYSTEM_PROMPT, batch_prompt, temperature=0.05, max_tokens=2048)
+                raw_list = call_llm_json(self.SYSTEM_PROMPT, batch_prompt, temperature=0.05, max_tokens=4096)
                 if isinstance(raw_list, list):
                     for j, item in enumerate(raw_list):
                         if isinstance(item, dict):

@@ -1990,22 +1990,21 @@ class TushareDataSource(AbstractDataSource):
             df = self._pro.fund_portfolio(ts_code=ts_symbol)
             if df is None or df.empty:
                 return pd.DataFrame()
+            # Tushare pro.fund_portfolio 返回列:
+            # ts_code, ann_date, end_date, symbol, mkv, amount, stk_mkv_ratio
             col_map = {
-                "end_date": "date",
                 "ann_date": "date",
-                "hold_ratio": "weight",
-                "hold_amount": "market_value",
-                "hold_shares": "shares",
+                "mkv": "market_value",
+                "amount": "shares",
+                "stk_mkv_ratio": "weight",
             }
             df = df.rename(
                 columns={k: v for k, v in col_map.items() if k in df.columns}
             )
             if "ts_code" in df.columns:
                 df = df.rename(columns={"ts_code": "fund_code"})
-                df["symbol"] = df["fund_code"].apply(self._normalize_symbol)
-            elif "fund_code" in df.columns:
-                df["symbol"] = df["fund_code"].apply(self._normalize_symbol)
-            if "date" in df.columns or "date" in df.index.names:
+            # tushare 已返回 stock symbol，不需要从 fund_code 推导
+            if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
                 df.index = pd.DatetimeIndex(df.index)
@@ -2687,6 +2686,40 @@ class TushareDataSource(AbstractDataSource):
             return df
         except Exception as e:
             logger.error(f"get_index_monthly for {symbol}: {e}", exc_info=True)
+            return pd.DataFrame()
+
+    def get_daily_basic(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """获取每日基础指标（全量 19 列：PE/PB/PS/PCF/MV/换手率/流通股等）。
+        
+        与原 get_valuation() 不同：后者仅提取 PE/PB/MV 子集并做单位换算；
+        本方法返回 tushare daily_basic API 的原始字段，
+        用于 compute_derived_columns.py 的 post-sync 补全流水线。
+        """
+        try:
+            self._ensure_pro()
+            ts_symbol = self._normalize_symbol(symbol)
+            df = self._pro.daily_basic(
+                ts_code=ts_symbol,
+                start_date=self._normalize_date(start_date) if start_date else None,
+                end_date=self._normalize_date(end_date) if end_date else None,
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
+            df = df.rename(columns={"trade_date": "date"})
+            if "date" in df.columns:
+                df["date"] = pd.to_datetime(df["date"])
+                df = df.set_index("date")
+            df.index = pd.DatetimeIndex(df.index)
+            df = df.sort_index()
+            df["_source"] = "tushare"
+            return df
+        except Exception as e:
+            logger.error(f"get_daily_basic for {symbol}: {e}", exc_info=True)
             return pd.DataFrame()
 
     def get_adj_factor(
@@ -3431,7 +3464,7 @@ class TushareDataSource(AbstractDataSource):
                 columns={k: v for k, v in col_map.items() if k in df.columns}
             )
             if "ts_code" in df.columns:
-                df["symbol"] = df["ts_code"].apply(normalize_symbol)
+                df["symbol"] = df["ts_code"].apply(self._normalize_symbol)
             if "ann_date" in df.columns and "ex_date" not in df.columns:
                 df = df.rename(columns={"ann_date": "ex_date"})
             return df

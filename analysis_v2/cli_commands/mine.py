@@ -7,6 +7,7 @@ Aggregates commands from:
 """
 
 from __future__ import annotations
+from pathlib import Path
 
 import argparse
 import logging
@@ -68,7 +69,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pmine.add_argument("--factor-file", type=str, required=True, help="因子表达式文件路径")
     pmine.add_argument("--start", type=str, required=True, help="起始日期 YYYY-MM-DD")
     pmine.add_argument("--end", type=str, required=True, help="结束日期 YYYY-MM-DD")
-    pmine.add_argument("--output", type=str, default="data_cache/temp/mine_eval", help="输出目录")
+    pmine.add_argument("--output", type=str, default=str(Path(__file__).parent.parent / "data_cache" / "temp" / "mine_eval"), help="输出目录")
     pmine.add_argument("--max-factors", type=int, default=20, help="最大评估因子数")
     pmine.add_argument("--syms", type=int, default=300, help="最大股票数")
     pmine.add_argument("--backtest", action="store_true", help="执行回测")
@@ -292,7 +293,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         default=None,
         help="行情目录 (默认 data_cache/market_data/daily/stock_daily)",
     )
-    pdg.add_argument("--output", type=str, default=None, help="输出目录 (默认 data_cache/temp/mining/<run_id>)")
+    pdg.add_argument("--output", type=str, default=None, help="输出目录 (默认 <TEMP_MINING_DIR>/<run_id>)")
     pdg.add_argument("--json", action="store_true", help="输出 JSON 到 stdout")
     pdg.set_defaults(handler=_cmd_discover_groups)
 

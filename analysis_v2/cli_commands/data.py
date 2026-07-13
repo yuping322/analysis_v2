@@ -16,9 +16,7 @@ from pathlib import Path
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
-DEFAULT_VALIDATION_OUTPUT_DIR = os.path.join(
-    PROJECT_ROOT, "data_cache", "temp", "validation"
-)
+DEFAULT_VALIDATION_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
 DEFAULT_QA_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "qa")
 
 from analysis_v2.core.run_context import get_run_context, has_run_context
@@ -1965,13 +1963,13 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pe.set_defaults(handler=_cmd_event)
 
     # ── sync ──────────────────────────────────────────────────────
-    ps = sub.add_parser("sync", help="同步数据：daily/bulk/event/all/concepts")
+    ps = sub.add_parser("sync", help="同步数据：daily/bulk/event/funds/news/static/concepts/all")
     ps.add_argument(
         "plan",
         nargs="?",
         default="all",
         # event/ondemand 为事件驱动数据，按需拉取（默认不在 daily）
-        choices=["daily", "bulk", "event", "funds", "news", "ondemand", "all", "concepts"],
+        choices=["daily", "bulk", "event", "funds", "news", "static", "ondemand", "all", "concepts"],
         help="下载计划（默认 all）",
     )
     ps.add_argument("--dry-run", action="store_true", help="仅预览下载计划")

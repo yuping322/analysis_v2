@@ -10,7 +10,7 @@ import pandas as pd
 
 from analysis_v2.core.field_mapping import normalize_symbol
 from analysis_v2.core.symbols import STOCK_POOL_CONFIG, get_stock_pool
-from analysis_v2.evaluation.panel_utils import (
+from analysis_v2.core.panel import (
     build_returns_panel as eval_build_returns_panel,
 )
 from analysis_v2.evaluation.statistics.quality_gate import QualityGate

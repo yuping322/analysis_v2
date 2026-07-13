@@ -171,7 +171,7 @@ class GeneticMiner:
         self.mut_prob = mut_prob
         self.max_depth = max_depth
         self.early_stop_patience = early_stop_patience
-        self.eval_sample_ratio = eval_sample_ratio
+        self.eval_sample_ratio = max(eval_sample_ratio, 0.5)
         self.seed = seed
         self.return_values = (
             data[return_column] if return_column in data.columns else None
@@ -446,7 +446,8 @@ class GeneticMiner:
             return None, None, None
 
         valid = ic_series.dropna()
-        if len(valid) < 10:
+        min_valid = max(3, int(len(ic_series) * 0.3))
+        if len(valid) < min_valid:
             return None, None, None
 
         ic_mean_val = float(valid.mean())

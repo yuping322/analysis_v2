@@ -9,7 +9,7 @@ Usage:
     runner = ThemeBacktestRunner()
     results_df = runner.run_grid()
     runner.compare()
-    runner.visualize("data_cache/temp/theme/backtest.png")
+    runner.visualize(str(TEMP_THEME_DIR / "backtest.png"))
 
 缓存：
     所有结果写入 data_cache/theme/theme_backtest.duckdb
@@ -28,10 +28,10 @@ from typing import Any
 import duckdb
 import pandas as pd
 
-from analysis_v2.core.config import THEME_CACHE_DIR
-from analysis_v2.core.theme_config import ThemeRegistry
 from analysis_v2.attribution.judgment_log import JudgmentLog, JudgmentRecord
 from analysis_v2.attribution.matrix import AttributionMatrix
+from analysis_v2.core.config import THEME_CACHE_DIR
+from analysis_v2.core.theme_config import ThemeRegistry
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +74,7 @@ class BacktestRun:
 def to_xshe(sym: str) -> str:
     if sym.endswith(".SZ"):
         return sym[:-3] + ".XSHE"
-    elif sym.endswith(".SH"):
+    if sym.endswith(".SH"):
         return sym[:-3] + ".XSHG"
     return sym
 
@@ -82,7 +82,7 @@ def to_xshe(sym: str) -> str:
 def from_xshe(sym: str) -> str:
     if sym.endswith(".XSHE"):
         return sym[:-5] + ".sz"
-    elif sym.endswith(".XSHG"):
+    if sym.endswith(".XSHG"):
         return sym[:-5] + ".sh"
     return sym.lower()
 
@@ -155,7 +155,7 @@ class ThemeBacktestRunner:
             4. 计算 outcomes
             5. 构建混淆矩阵 → 记录结果
         """
-        from analysis_v2.cli_commands.theme import to_xshe, from_xshe
+        from analysis_v2.cli_commands.theme import to_xshe
 
         start = datetime.now()
         run = BacktestRun(params=params)
@@ -485,7 +485,6 @@ class ThemeBacktestRunner:
             import matplotlib
             matplotlib.use("Agg")
             import matplotlib.pyplot as plt
-            import numpy as np
 
             fig, axes = plt.subplots(2, 2, figsize=(14, 10))
             fig.suptitle("Theme Verify — Parameter Grid Search Results", fontsize=14)
