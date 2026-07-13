@@ -38,9 +38,6 @@ from ._types import (
     RollingMonitorResult,
     StabilityResult,
 )
-from .adversarial import AdversarialValidator
-from .anti_overfit import AntiOverfitDetector
-
 # ── 审计 ─────────────────────────────────────────────────────
 from .audit import check_parquet_status, run_audit, verify_factors_registered
 from .batch_audit import BatchAuditResult, run_batch_audit
@@ -102,9 +99,15 @@ from .ic import (
     run_stability_audit,
 )
 from .monitoring import FactorMonitor
-from .overfitting import OverfittingDetector
-from .pbo import compute_pbo
 from .pit_audit import PITAuditResult, run_pit_audit
+
+# ── 稳健性（见 robustness/ 子包） ─────────────────────────────
+from .robustness import (
+    AdversarialValidator,
+    AntiOverfitDetector,
+    OverfittingDetector,
+    compute_pbo,
+)
 
 # ── 统计引擎 ────────────────────────────────────────────────
 from .quality_gate import QualityGate, quantize_factor
