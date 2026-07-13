@@ -238,12 +238,12 @@ class TestBacktestStrategyConfig:
         assert strategy_registry is not None
 
     def test_strategy_a_configs_defined(self):
-        from analysis_v2.ml.platform.components.strategy.strategy_a import STRATEGY_A_CONFIGS
+        from analysis_v2.strategies.strategy_a import STRATEGY_A_CONFIGS
         assert isinstance(STRATEGY_A_CONFIGS, dict)
         assert len(STRATEGY_A_CONFIGS) > 0
 
     def test_strategy_a_base_importable(self):
-        from analysis_v2.ml.platform.components.strategy.strategy_a import StrategyA_Base
+        from analysis_v2.strategies.strategy_a import StrategyA_Base
         assert StrategyA_Base is not None
 
     def test_strategy_a_factor_panel_loading(self, tmp_path):

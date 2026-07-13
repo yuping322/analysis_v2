@@ -38,7 +38,7 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from analysis_v2.ml.strat_12_breadth_gated_position import calc_hs300_breadth
+from analysis_v2.strategies.legacy.strat_12_breadth_gated_position import calc_hs300_breadth
 
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score
