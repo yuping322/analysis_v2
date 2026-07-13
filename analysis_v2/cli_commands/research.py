@@ -606,6 +606,15 @@ def _cmd_champions_backtest(args: argparse.Namespace, champions: list, registry)
         out_file = output_dir / "backtest_results.json"
         with open(out_file, "w") as f:
             json.dump(results, f, indent=2, default=str)
+        # Write manifest.json (3-file convention)
+        (output_dir / "manifest.json").write_text(
+            json.dumps({
+                "command": "research bt-champions",
+                "exit_code": 0,
+                "n_champions": len(champions) if "champions" in dir() else 0,
+            }, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
 
         # Summary table
         cli_output.header("Summary", char="-")

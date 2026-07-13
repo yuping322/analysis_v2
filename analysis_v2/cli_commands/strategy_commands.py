@@ -434,4 +434,13 @@ def _cmd_compare(args):
         ctx = get_run_context()
         od = ctx.output_dir(OUT_BASE)
         (od / "result.json").write_text(json.dumps(results, indent=2))
+        # Write manifest.json (3-file convention)
+        (od / "manifest.json").write_text(
+            json.dumps({
+                "command": "strategy run",
+                "exit_code": 0,
+                "n_strategies": len(results),
+            }, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
         print(f"\nSaved: {od}")

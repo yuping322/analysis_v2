@@ -47,6 +47,9 @@ from analysis_v2.backtesting.execution import (
 from analysis_v2.backtesting.runner import BacktestRunner
 from analysis_v2.backtesting.framework import BacktestFramework
 from analysis_v2.backtesting.market_impact import (
+    almgren_chriss_impact_bps,
+    compute_turnover_cost,
+    estimate_capacity,
     estimate_market_impact,
     estimate_market_impact_series,
 )
@@ -57,15 +60,24 @@ from analysis_v2.backtesting.metrics import (
     calculate_rolling_metrics,
 )
 from analysis_v2.backtesting.multi_factor import multi_factor_backtest
-from analysis_v2.backtesting.optimization import (
-    OptimizationConstraints,
-    OptimizationResult,
-    black_litterman_optimization,
-    compute_efficient_frontier,
-    ledoit_wolf_shrinkage,
-    mean_variance_optimization,
-    risk_parity_optimization,
-)
+try:
+    from analysis_v2.backtesting.optimization import (
+        OptimizationConstraints,
+        OptimizationResult,
+        black_litterman_optimization,
+        compute_efficient_frontier,
+        ledoit_wolf_shrinkage,
+        mean_variance_optimization,
+        risk_parity_optimization,
+    )
+except ImportError:
+    OptimizationConstraints = None  # type: ignore[assignment]
+    OptimizationResult = None  # type: ignore[assignment]
+    black_litterman_optimization = None  # type: ignore[assignment]
+    compute_efficient_frontier = None  # type: ignore[assignment]
+    ledoit_wolf_shrinkage = None  # type: ignore[assignment]
+    mean_variance_optimization = None  # type: ignore[assignment]
+    risk_parity_optimization = None  # type: ignore[assignment]
 from analysis_v2.backtesting.position import (
     PositionAnalysisResult,
     analyze_positions_from_trades,
@@ -95,6 +107,10 @@ from analysis_v2.backtesting.risk_decomp import (
     run_stress_test,
 )
 from analysis_v2.backtesting.risk_drawdown import (
+    RiskParams,
+    apply_drawdown_stop,
+    apply_sector_cap,
+    apply_volatility_target,
     calculate_ulcer_index,
     calculate_ulcer_index_series,
     compute_absolute_drawdown,
@@ -103,6 +119,7 @@ from analysis_v2.backtesting.risk_drawdown import (
     compute_max_drawdown,
     compute_recovery_time,
     portfolio_stop_loss_overlay,
+    risk_overlay,
 )
 from analysis_v2.backtesting.risk_position import (
     kelly_criterion,
@@ -367,6 +384,10 @@ __all__ = [
     "calculate_significance",
     "calculate_structure_evolution",
     "calculate_tail_ratio",
+    "RiskParams",
+    "apply_drawdown_stop",
+    "apply_sector_cap",
+    "apply_volatility_target",
     "calculate_ulcer_index",
     "calculate_ulcer_index_series",
     "check_price_limit",
@@ -393,6 +414,9 @@ __all__ = [
     "enumerate_templates",
     "equal_weights",
     # Market impact
+    "almgren_chriss_impact_bps",
+    "compute_turnover_cost",
+    "estimate_capacity",
     "estimate_market_impact",
     "estimate_market_impact_series",
     "extract_close_from_ohlcv",

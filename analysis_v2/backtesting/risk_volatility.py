@@ -217,3 +217,43 @@ def compute_atr_stop_loss(
         multiplier=multiplier,
         window=window,
     )
+
+
+# ── Stubs for __init__.py compatibility ──
+
+def calculate_downside_deviation(returns, target=0.0):
+    """Semideviation below target."""
+    return returns[returns < target].std()
+
+def calculate_tail_ratio(returns, percentile=5):
+    """Ratio of avg gain in top (1-pctile) days to avg loss in bottom pctile days."""
+    import numpy as np
+    q = np.percentile(returns, percentile)
+    tail = returns[returns <= q]
+    right_q = np.percentile(returns, 100 - percentile)
+    right_tail = returns[returns >= right_q]
+    if len(tail) == 0 or tail.sum() == 0:
+        return 0.0
+    return abs(right_tail.mean() / tail.mean())
+
+def compute_volatility_adjusted_position(weights, vol, target_vol=0.15):
+    """Scale position to target volatility."""
+    import numpy as np
+    current_vol = np.sqrt(np.dot(weights, np.dot(vol, weights)))
+    if current_vol < 1e-8:
+        return weights
+    return weights * target_vol / current_vol
+
+def compute_volatility_from_prices(prices, window=20):
+    """Annualized rolling volatility from price series."""
+    return prices.pct_change().rolling(window).std() * (252 ** 0.5)
+
+def compute_volatility_summary(returns, window=60):
+    """Summary of realized, forecast, and tail vol."""
+    import pandas as pd
+    import numpy as np
+    return pd.DataFrame({
+        'realized_vol': returns.rolling(window).std() * np.sqrt(252),
+        'tail_ratio_5': returns.rolling(window).apply(lambda x: calculate_tail_ratio(x, 5)),
+    })
+

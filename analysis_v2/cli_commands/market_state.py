@@ -9,6 +9,7 @@ import pandas as pd
 # Lazy imports: pandas, MarketState, SentimentCycleRegimeSignal are inside functions
 logger = logging.getLogger(__name__)
 
+from analysis_v2.core.store.parquet import write_atomic_parquet
 ROOT = Path(__file__).resolve().parents[2]
 from analysis_v2.core.config import TEMP_MARKET_STATE_DIR, TEMP_MARKET_ANALYSIS_DIR
 HISTORY_FILE = TEMP_MARKET_STATE_DIR / "oos_validation.parquet"
@@ -127,9 +128,8 @@ def _detect_sentiment_cycle(refresh: bool = False) -> pd.DataFrame | None:
         if result is not None and not result.empty:
             SENTIMENT_CACHE.parent.mkdir(parents=True, exist_ok=True)
             from analysis_v2.core.store.normalize import normalize_for_storage
-            tmp_path = SENTIMENT_CACHE.with_suffix(".tmp." + __import__("uuid").uuid4().hex)
-            normalize_for_storage(result, preserve_extra=True).to_parquet(tmp_path)
-            os.replace(tmp_path, SENTIMENT_CACHE)
+            normalized = normalize_for_storage(result, preserve_extra=True)
+            write_atomic_parquet(normalized, SENTIMENT_CACHE)
         return result
     except Exception as e:
         logger.debug("Sentiment cycle detection failed: %s", e)

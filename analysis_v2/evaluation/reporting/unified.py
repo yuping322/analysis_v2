@@ -23,9 +23,11 @@ from __future__ import annotations
 import json
 import logging
 from datetime import datetime
-import numpy as np
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
+
+import numpy as np
+import pandas as pd
 
 from analysis_v2.evaluation.panel_utils import build_returns_panel
 from analysis_v2.evaluation.unified_types import (
@@ -36,10 +38,35 @@ from analysis_v2.evaluation.unified_types import (
     UnifiedConfig,
 )
 
-import pandas as pd
-
-
 logger = logging.getLogger(__name__)
+
+
+def _prune_old_unified_reports(report_dir, factor_name, max_runs=3):
+    """Remove old reports for same factor, keeping only ``max_runs`` most recent.
+
+    Returns number of files deleted.
+    """
+    import re as _re
+    deleted = 0
+    for ext in ("html", "json"):
+        pattern = _re.compile(
+            r"^(\d{8}_\d{6})_" + _re.escape(factor_name) + r"\." + ext + r"$"
+        )
+        candidates = []
+        for f in report_dir.glob("*." + ext):
+            m = pattern.match(f.name)
+            if m:
+                candidates.append((m.group(1), f))
+        if len(candidates) <= max_runs:
+            continue
+        candidates.sort(key=lambda x: x[0], reverse=True)
+        for _, f in candidates[max_runs:]:
+            try:
+                f.unlink()
+                deleted += 1
+            except OSError:
+                pass
+    return deleted
 
 
 class UnifiedEvaluator:
@@ -295,12 +322,9 @@ class UnifiedEvaluator:
 
     def _load_close(self, universe: str) -> Any:
         """从数据源加载指定池的收盘价，返回 date×symbol 宽表。"""
-        import logging
-        import traceback
-        from pathlib import Path
-        
+
         import pandas as pd
-        
+
         try:
             from analysis_v2.core import FactorCache
             cache = FactorCache()
@@ -439,6 +463,9 @@ class UnifiedEvaluator:
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
         safe_name = spec.name.replace("/", "_").replace("\\", "_")
         stem = f"{ts}_{safe_name}"
+
+        # Retention
+        _prune_old_unified_reports(base_dir, safe_name, max_runs=3)
 
         # JSON 导出
         if self.config.export_json:

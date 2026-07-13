@@ -526,3 +526,21 @@ __all__ = [
     "get_factor_names", "get_strategies_by_group", "get_strategy_display",
     "get_strategy_group", "get_strategy_names", "get_weights",
 ]
+
+# ── Industry Rotation Strategies ───────────────────────────────────────
+
+INDUSTRY_ROTATION_STRATEGIES: Dict[str, StrategyMeta] = {
+    "IR1_IndustryRotation": StrategyMeta(
+        name="IR1_IndustryRotation",
+        display="行业轮动 V1",
+        group="industry_rotation",
+        description="composite_3f 选行业 + N_eps_dmi 选个股 (N=4 K=5 R=10 w_eps=0.5)",
+        factors_needed=["dmi", "yoy_eps", "momentum_60d", "crowding_davol20", "prosperity_yoy"],
+        holding_periods=["10d", "20d"],
+        strategy_class="analysis_v2.strategies.industry_rotation.IndustryRotationV1",
+        version="1.0.0",
+        status="active",
+    ),
+}
+
+ALL_STRATEGIES.update(INDUSTRY_ROTATION_STRATEGIES)

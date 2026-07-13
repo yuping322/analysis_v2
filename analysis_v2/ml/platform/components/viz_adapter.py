@@ -7,9 +7,11 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pandas as pd
+
+from analysis_v2.core.config import TEMP_VIZ_DIR
 
 if TYPE_CHECKING:
     from analysis_v2.ml.platform.protocols.context import Context
@@ -39,8 +41,8 @@ class ICVisualizationComponent(ComponentBase):
         description="Generate IC analysis charts (PERIPHERY, opt-in)",
     )
 
-    def __init__(self, output_dir: str = "data_cache/temp/viz"):
-        self.output_dir = Path(output_dir)
+    def __init__(self, output_dir: str | None = None):
+        self.output_dir = Path(output_dir if output_dir is not None else TEMP_VIZ_DIR)
 
     def __call__(self, ctx: Context) -> pd.DataFrame:
         from analysis_v2.visualization import FactorVisualizer
@@ -100,8 +102,8 @@ class BacktestVisualizationComponent(ComponentBase):
         description="Generate backtest equity/drawdown charts (PERIPHERY)",
     )
 
-    def __init__(self, output_dir: str = "data_cache/temp/viz"):
-        self.output_dir = Path(output_dir)
+    def __init__(self, output_dir: str | None = None):
+        self.output_dir = Path(output_dir if output_dir is not None else TEMP_VIZ_DIR)
 
     def __call__(self, ctx: Context) -> pd.DataFrame:
         from analysis_v2.visualization import plot_drawdown_curve, plot_equity_curve

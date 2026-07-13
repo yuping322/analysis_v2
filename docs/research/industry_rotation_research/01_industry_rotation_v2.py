@@ -83,7 +83,7 @@ def compute_industry_index(
         c = close[valid_syms]
         v = volume[valid_syms].fillna(0)
         # Volume weight: use rolling 60d average volume for stability
-        vw = v.rolling(60, min_periods=10).mean().fillna(method="bfill").fillna(1)
+        vw = v.rolling(60, min_periods=10).mean().bfill().fillna(1)
         w = vw.div(vw.sum(axis=1), axis=0)
         ind_close = (c * w).sum(axis=1)
         panels.append(ind_close.to_frame(ind))

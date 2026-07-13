@@ -44,6 +44,10 @@ from analysis_v2.backtesting import (
     FactorStrategyConfig,
     run_factor_strategy_backtest,
 )
+
+# Re-export BT_PERIODS from registry so `from analysis_v2.strategies.comparison import BT_PERIODS` works.
+# Lazy import via _get_BT_PERIODS() below still works for circular-safe callers.
+from analysis_v2.strategies.registry import BT_PERIODS  # noqa: F401
 from analysis_v2.core.types import BacktestResult
 from analysis_v2.strategies.registry import BT_PERIODS
 from analysis_v2.ml.platform.primitives.cross_sectional import build_composite, safe_rank
@@ -70,6 +74,11 @@ def _get_ALL_STRATEGIES():
 def _get_BT_PERIODS():
     from analysis_v2.strategies.registry import BT_PERIODS
     return BT_PERIODS
+
+
+# Re-export BT_PERIODS for backward-compatible imports
+# (ml/platform/components/strategy/comparison.py imports it from here)
+from analysis_v2.strategies.registry import BT_PERIODS  # noqa: F401
 
 
 # Re-export for ``from analysis_v2.strategies.comparison import BT_PERIODS``

@@ -929,3 +929,33 @@ def group_returns(
         returns = cache.daily_returns(start, end)
 
     return FactorEval.group_returns(factor_panel, returns, n_groups=n_groups)
+
+# ══ W6-MVP: Industry signal output ══
+from analysis_v2.api.industry_signal import (  # noqa: E402
+    IndustrySignal,
+    export_signals_csv,
+    generate_industry_signals,
+)
+
+# ══ W6-MVP: Human stock pick import ══
+from analysis_v2.api.human_picks import (  # noqa: E402
+    HumanPick,
+    HybridPortfolio,
+    PickValidation,
+    build_hybrid_portfolio,
+    load_human_picks,
+    validate_picks,
+)
+
+__all__ = [
+    "IndustrySignal",
+    "export_signals_csv",
+    "generate_industry_signals",
+    # ... existing API functions are exported implicitly (no __all__)
+    "HumanPick",
+    "HybridPortfolio",
+    "PickValidation",
+    "build_hybrid_portfolio",
+    "load_human_picks",
+    "validate_picks",
+]

@@ -287,13 +287,19 @@ def purged_walk_forward_backtest(
         if config.expanding:
             train_end = config.n_train + window * config.n_test
             if train_end > n_total - config.n_test:
-                break
+                logger.info(
+                    "Skip degenerate fold %d: train_end=%d > n_total-n_test=%d",
+                    window, train_end, n_total - config.n_test)
+                continue
             train_start = 0
         else:
             train_start = window * config.n_test
             train_end = train_start + config.n_train
             if train_end + config.n_test > n_total:
-                break
+                logger.info(
+                    "Skip degenerate fold %d: train_end+n_test=%d > n_total=%d",
+                    window, train_end + config.n_test, n_total)
+                continue
 
         test_start = train_end + config.purge
         test_end = min(test_start + config.n_test, n_total)
@@ -376,6 +382,13 @@ def purged_walk_forward_backtest(
         is_sharpe = train_result.sharpe_ratio
         oos_sharpe = test_result.sharpe_ratio
         oos_return = test_result.annual_return
+
+        # NaN guard: skip folds with NaN metrics to avoid corrupting summary stats
+        if np.isnan(oos_sharpe) or np.isnan(oos_return):
+            logger.warning(
+                "Skip fold %d: NaN metrics (oos_sharpe=%s, oos_return=%s)",
+                window, oos_sharpe, oos_return)
+            continue
 
         window_results.append(
             {

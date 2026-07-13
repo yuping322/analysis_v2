@@ -52,11 +52,58 @@ def load_ohlcv_panels(
     """
     warnings.warn(
         "defense_panel_base.load_ohlcv_panels is deprecated - "
-        "use FactorCache (analysis_v2.core.FactorCache) directly.",
+        "use load_ohlcv_panels_v2 instead.",
         DeprecationWarning,
         stacklevel=2,
     )
-    cache = FactorCache(cache_dir)
+    return _load_ohlcv_panels_impl(cache_dir, start_date, end_date)
+
+
+def load_ohlcv_panels_v2(
+    cache_dir: str | None = None,
+    start_date: str = "2025-07-01",
+    end_date: str = "2026-06-30",
+) -> tuple[
+    pd.DataFrame,
+    pd.DataFrame,
+    pd.DataFrame,
+    pd.DataFrame,
+    pd.DataFrame,
+    pd.DataFrame,
+    pd.DataFrame,
+    pd.DataFrame,
+    pd.DataFrame | None,
+    pd.DataFrame | None,
+]:
+    """加载 OHLCV + amount 面板数据（无 deprecation warning）。
+
+    与 ``load_ohlcv_panels`` 行为完全一致，但不抛 ``DeprecationWarning``。
+    新增 ``cache_dir`` 默认值 ``None`` 以兼容现有 kwargs 调用风格。
+
+    Returns:
+        c, o, h, l, v, a_amt, rets, concurrent_rets, pe, mc
+        All are date×symbol DataFrames.
+    """
+    return _load_ohlcv_panels_impl(cache_dir, start_date, end_date)
+
+
+def _load_ohlcv_panels_impl(
+    cache_dir: str | None,
+    start_date: str,
+    end_date: str,
+) -> tuple[
+    pd.DataFrame,
+    pd.DataFrame,
+    pd.DataFrame,
+    pd.DataFrame,
+    pd.DataFrame,
+    pd.DataFrame,
+    pd.DataFrame,
+    pd.DataFrame,
+    pd.DataFrame | None,
+    pd.DataFrame | None,
+]:
+    cache = FactorCache() if cache_dir is None else FactorCache(cache_dir)
 
     panels = cache.load_market_panel(
         start_date,
@@ -82,7 +129,7 @@ def load_ohlcv_panels(
     concurrent_rets = c.pct_change() if not c.empty else pd.DataFrame()
 
     try:
-        val = FactorCache(cache_dir).load_meta_panel(
+        val = cache.load_meta_panel(
             "stock_valuation",
             start_date,
             end_date,
