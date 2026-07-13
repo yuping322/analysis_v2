@@ -1,8 +1,8 @@
 # ADR-0003: 策略层归一与直线分层（ml / strategies / backtesting 重构）
 
-> **状态**: 提议 | **类别**: ADR | **更新**: 2026-07-13
+> **状态**: 部分实施 | **类别**: ADR | **更新**: 2026-07-13
 
-**状态**: 提议（方案已定稿，代码未执行）
+**状态**: 部分实施（注册中心已归一；分层规则尚未达标，见文末"进展审计与修订方案 v2"）
 **日期**: 2026-07-13
 **决策者**: @fengzhi
 
@@ -118,3 +118,103 @@ ml/platform/               编排层：组件框架、ML 训练推理、GA 挖�
 - 负面：一次性触及约 50 个文件，需要一个完整验证周期；
   `score_ml` 的调用方（若有外部脚本直接传 `ml_model`）需要同步适配
 - 风险控制：全部改动可用三条 grep 规则 + 现有测试套件机械验收
+
+---
+
+## 进展审计与修订方案 v2（2026-07-13，main 合并后）
+
+### 已完成（本次合并）
+
+1. **注册中心归一**：`strategies/registry.py` 成为唯一注册中心——吸收了
+   `StrategyRegistry` 类（:244）、`_resolve_strategy_class`、`_bridge_all_strategies`（:483）；
+   双轨共存：`ALL_STRATEGIES`（143 条元数据）+ `StrategyRegistry`（22 个可执行策略），
+   bridge 在元数据带 `strategy_class` 时自动注册（当前 no-op，为扩展路径）。
+2. `backtesting/strategies/registry.py` 降级为 re-export shim。
+3. `StrategyComparisonComponent` 类实体移入 `strategies/comparison.py:515`，
+   `ml/platform/components/strategy/comparison.py` 变 re-export shim
+   （注意：**方向与本 ADR 原方案相反**——原方案是组件壳归平台；见下文决策变更）。
+4. 测试修复 2 处（shim 指向、`_SOURCE_FILE` 路径）。
+
+### 合并新引入的问题
+
+- **循环依赖从"延迟"升级为"import 时"**：`backtesting/strategies/__init__.py:20`
+  现在模块级导入 `strategies.registry`，而 `strategies.registry` → `strategies.legacy.*`
+  → `backtesting.strategies.base`，形成真实 import 环。当前能工作仅因
+  `from .base import BaseStrategy`（:16）恰好排在 :20 之前——**顺序敏感、
+  isort/重排即炸**。`:211` 还跨包调用了私有函数 `_bridge_all_strategies`。
+
+### 未完成（对照三条硬规则）
+
+| 规则 | 状态 | 明细 |
+|------|------|------|
+| 1. backtesting 不依赖 strategies/ml | ❌ 恶化 | `backtesting/strategies/__init__.py` 模块级反向导入 |
+| 2. strategies 不依赖 ml.platform | ❌ 原样 | 9 处：cross_sectional ×4、protocols.component ×2 文件、MLPipeline ×1 |
+| 3. 全库无 backtesting.strategies | ❌ 原样 | 目录仍在，约 40 个文件引用；目录里还有 6 个具体策略（curated_combo、etf_×4、fscore_quality、rfscore7、second_board），与其 docstring "scaffolding only" 自相矛盾 |
+
+另：`strategy_a` 现存**三份**——`strategies/strategy_a.py` ≡
+`ml/platform/components/strategy/strategy_a.py`（156 行逐字相同），
+`backtesting/strategies/strategy_a.py` 是第三份 stub（`STRATEGY_A_CLASSES = {}`，
+两个 slow test 报告的注册缺口即源于此）；顶层 `ml/strat_*.py` 9 个 shim 未删；
+`ml/platform/components/strategy/legacy/` 14 个文件未清（strat_11/12/13 为漂移的完整实现）。
+
+### 决策变更：组件协议下沉 core，而非组件壳搬回平台
+
+合并已将 `StrategyComparisonComponent`、`CombinedStrategyComponent` 的类实体放进
+`strategies/`。与其再搬回平台（推翻已合并的工作），改为：
+
+> **把 `ml/platform/protocols/component.py`（144 行，已验证零内部依赖，
+> 纯 enum/dataclass/Protocol）下沉到 `core/component.py`。**
+
+效果：组件协议成为 Layer 0 公共契约，"策略自带组件封装"成为合法模式，
+strategies 对 `ComponentBase` 的依赖变为 core 依赖，规则 2 相应放宽为
+"strategies 不得依赖 `ml.platform` 的任何模块（协议已在 core）"。
+`ml.platform.protocols.component` 保留为 re-export shim（平台内部引用多）。
+
+### 修订后的执行清单 v2（按 Phase 提交，每 Phase 过一遍验收门）
+
+**Phase 1 — 搬空 `backtesting/strategies/`（解规则 1、3，消灭顺序敏感循环）**
+- 脚手架：`base.py` → `strategies/base.py`；`templates.py` → `strategies/templates.py`；
+  `profiles.py` → `strategies/profiles.py`
+- 6 个具体策略 → `strategies/`（ETF 系 4 个建议入 `strategies/etf/`）
+- `strategy_a.py` stub：唯一消费方是本目录 `__init__.py:89` 的注册循环；
+  将注册逻辑并入 `strategies/registry.py` 并接上 `strategies/strategy_a.py`
+  的真实类，顺带消灭 `STRATEGY_A_CLASSES = {}` 缺口，删除 stub
+- `backtesting/search_strategy.py` → `strategies/search.py`（消费 BaseStrategy）
+- `__init__.py` 中 quant_lab S1–S5 / value-defense 注册逻辑并入 `strategies/registry.py`
+  （bridge 私有函数不再被跨包调用）
+- 删除 `backtesting/strategies/` 整目录；全库约 40 个引用文件一次性改写
+  `backtesting.strategies.X` → `strategies.X`（含 `analysis_v2/__init__.py`、
+  `backtesting/__init__.py`、cli_commands ×2、tests ×5）
+- 已验证：无 YAML/JSON 场景配置按字符串引用旧路径，改写只需覆盖 .py
+
+**Phase 2 — 断 strategies→ml.platform（解规则 2）**
+- 2a `cross_sectional.py`（零内部依赖）→ `factors/cross_sectional.py`，
+  全库改引用（strategies 侧 4 处 + ml.platform 内部），原文件删除
+- 2b `protocols/component.py` → `core/component.py`（决策变更，见上），
+  原路径留 shim；strategies 侧 2 个文件改 import
+- 2c `combined.py:119` 依赖倒置：`score_ml` 增加 `ml_score_panel` 参数、
+  删除 MLPipeline 导入与 `_MockContext`；平台侧新增薄适配器
+  （先跑 MLPipeline 产出面板再调策略）；补回退分支行为不变的针对性测试
+- 顺手改 `strategy_a_configs.py:6` docstring 的过时指向
+
+**Phase 3 — 清理 ml 侧重复**
+- 删 `ml/platform/components/strategy/strategy_a.py`（逐字重复），引用点改指
+  `strategies.strategy_a`
+- strat_11/12/13：diff 双版本，以 `strategies/legacy/` 版为准
+  （registry 已注册该版），若 ml/platform 版含独有修复先移植再删
+- 删 `ml/platform/components/strategy/legacy/` 全部 14 文件、顶层
+  `ml/strat_*.py` 9 个 shim（先 grep 全库消费方，含 scripts/ 与 tests/）
+
+**Phase 4 — 文档与验收**
+- CLAUDE.md 架构图补 strategies 层，标注直线依赖
+  `factors/core → backtesting → strategies → ml.platform`
+- 本 ADR 状态改"已采纳/已实施"
+
+### 验收门 v2
+
+1. `grep -r "analysis_v2\.strategies\|analysis_v2\.ml" analysis_v2/backtesting/` → 0 命中
+2. `grep -r "ml\.platform" analysis_v2/strategies/` → 0 命中
+3. `grep -rn "backtesting\.strategies" analysis_v2/ tests/ scripts/` → 0 命中
+4. `python -c "import analysis_v2"` 冷启动无循环导入错误/警告
+5. `pytest -m "not slow"` + `ruff check .` + `mypy analysis_v2/` 全绿；
+   两个 TestStrategyARegistry slow test 由"正确报告缺口"转为通过
