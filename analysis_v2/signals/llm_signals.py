@@ -60,6 +60,7 @@ class LLMAnnouncementAlert(SignalBase):
                             "llm_score": score,
                             "magnitude": detail.magnitude,
                             "reasoning": detail.reasoning,
+                            "is_fallback": detail.is_fallback,
                         },
                     })
             return pd.DataFrame(signals) if signals else _EMPTY
@@ -103,6 +104,7 @@ class LLMQAEvasionAlert(SignalBase):
                             "question": str(row.get("question", ""))[:80],
                             "evasion_score": evasion,
                             "event_type": detail.event_type,
+                            "is_fallback": detail.is_fallback,
                         },
                     })
             return pd.DataFrame(signals) if signals else _EMPTY
@@ -154,6 +156,7 @@ class LLMForecastBeatSignal(SignalBase):
                             "llm_score": score,
                             "event_type": detail.event_type,
                             "period": str(row.get("period", "")),
+                            "is_fallback": detail.is_fallback,
                         },
                     })
             return pd.DataFrame(signals) if signals else _EMPTY
@@ -210,6 +213,7 @@ class LLMNewsSentimentBreakSignal(SignalBase):
                             "rule_score": rule_score,
                             "diff": diff,
                             "reasoning": llm_detail.reasoning,
+                            "is_fallback": llm_detail.is_fallback,
                         },
                     })
             return pd.DataFrame(signals) if signals else _EMPTY

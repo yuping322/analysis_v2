@@ -21,6 +21,8 @@ logger = logging.getLogger(__name__)
 class AnnouncementLLMScorer(LLMScorer):
     """公告 LLM 打分器"""
 
+    PROMPT_VERSION: str = "announce_v1"
+
     SYSTEM_PROMPT: str = (
         "你是一个中国A股上市公司公告分析专家。"
         "分析以下公告标题，评估其对股价的影响：\n"

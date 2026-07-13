@@ -179,6 +179,9 @@ CONSENSUS_SNAPSHOT_DIR = CACHE_DIR / "consensus_snapshots"
 THEME_DATA_DIR = CACHE_DIR / "themes"
 JUDGMENT_LOG_PATH = CACHE_DIR / "judgment_log.duckdb"
 
+# 信号账本（paper trading 触发记录 + 事后归因，见 attribution/signal_ledger.py）
+SIGNAL_LEDGER_PATH = CACHE_DIR / "signal_ledger.duckdb"
+
 
 # 通用输出目录
 OUTPUT_DIR = PROJECT_ROOT / "output"
@@ -922,6 +925,7 @@ __all__ = [
     "CONSENSUS_SNAPSHOT_DIR",
     "THEME_DATA_DIR",
     "JUDGMENT_LOG_PATH",
+    "SIGNAL_LEDGER_PATH",
 
     "ALL_SYMBOLS_FILE",
     # 交易日历

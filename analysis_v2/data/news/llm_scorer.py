@@ -46,6 +46,7 @@ class LLMDetailedScore(dict):
         self.setdefault("urgency", "low")
         self.setdefault("confidence", 0.0)
         self.setdefault("reasoning", "")
+        self.setdefault("is_fallback", False)
 
     @property
     def emotional_score(self) -> float:
@@ -71,6 +72,10 @@ class LLMDetailedScore(dict):
     def reasoning(self) -> str:
         return str(self.get("reasoning", ""))
 
+    @property
+    def is_fallback(self) -> bool:
+        return bool(self.get("is_fallback", False))
+
 
 class LLMScorer(SentimentScorer):
     """LLM 驱动的多维情感评分基类
@@ -85,6 +90,9 @@ class LLMScorer(SentimentScorer):
     # 子类覆写
     SYSTEM_PROMPT: str = ""
     CACHE_SIZE: int = 10000
+    # prompt 内容变更时子类升版本号；用于缓存 key（见 factors/llm_factors.py），
+    # 保证 prompt 一改就视为全新打分，不会被旧版本的缓存污染
+    PROMPT_VERSION: str = "v1"
 
     def __init__(self, fallback_to_rule: bool = True):
         self.fallback_to_rule = fallback_to_rule
@@ -115,10 +123,13 @@ class LLMScorer(SentimentScorer):
 
         if self.fallback_to_rule:
             rule_score = score_sentiment(effective_text)
-            return LLMDetailedScore(
-                {"emotional_score": rule_score, "confidence": 0.3, "reasoning": "LLM fallback to rule"}
-            )
-        return LLMDetailedScore()
+            return LLMDetailedScore({
+                "emotional_score": rule_score,
+                "confidence": 0.3,
+                "reasoning": "LLM fallback to rule",
+                "is_fallback": True,
+            })
+        return LLMDetailedScore({"is_fallback": True})
 
     def score(self, text: str) -> float:
         return self.score_detailed(text)["emotional_score"]
@@ -163,8 +174,13 @@ class LLMScorer(SentimentScorer):
     def _fallback(self, text: str) -> LLMDetailedScore:
         if self.fallback_to_rule:
             rule_score = score_sentiment(text)
-            return LLMDetailedScore({"emotional_score": rule_score, "confidence": 0.3, "reasoning": "fallback"})
-        return LLMDetailedScore()
+            return LLMDetailedScore({
+                "emotional_score": rule_score,
+                "confidence": 0.3,
+                "reasoning": "fallback",
+                "is_fallback": True,
+            })
+        return LLMDetailedScore({"is_fallback": True})
 
     def _fallback_all(self, texts: list[str]) -> list[LLMDetailedScore]:
         return [self._fallback(t) for t in texts]
@@ -192,6 +208,8 @@ class LLMScorer(SentimentScorer):
         result["llm_urgency"] = [d.get("urgency", "low") for d in details]
         result["llm_confidence"] = [d.get("confidence", 0.0) for d in details]
         result["llm_reasoning"] = [d.get("reasoning", "") for d in details]
+        result["llm_is_fallback"] = [d.get("is_fallback", False) for d in details]
+        result["llm_prompt_version"] = self.PROMPT_VERSION
         return result
 
 

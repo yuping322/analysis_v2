@@ -1056,6 +1056,26 @@ class StorageDataSource(AbstractDataSource):
             return _set_date_index(df, dt_col)
         return df
 
+    def get_news_raw(
+        self,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        source_id: str | None = None,
+    ) -> pd.DataFrame:
+        """读取原始新闻事件流（news_raw，见 data/news/raw_collector.py）"""
+        where: dict = {}
+        if end_date:
+            where["date"] = (None, end_date)
+        if start_date:
+            where["date"] = (start_date, end_date) if end_date else (start_date, None)
+        if source_id:
+            where["source_id"] = source_id
+        try:
+            df = self._manager.read("news_raw", where=where, order_by=["first_seen_at DESC"])
+        except Exception:
+            return pd.DataFrame()
+        return df
+
     def get_limit_stats(
         self,
         start_date: str | None = None,

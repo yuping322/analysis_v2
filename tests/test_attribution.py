@@ -21,6 +21,26 @@ def tmp_db_path() -> str:
 
 
 @pytest.fixture
+def mock_market_data(tmp_path) -> str:
+    """合成行情 parquet，覆盖 sample_judgments 的 symbol + 120 天窗口。
+
+    真实回填代码路径需要 market_data_glob；不再有模拟兜底（见
+    attribution/judgment_log.py 中已删除的随机数分支），测试改为注入
+    这份合成行情来驱动真实计算路径。
+    """
+    dates = pd.date_range("2024-01-01", periods=200, freq="D")
+    rows = []
+    for sym, drift in [("000001.sz", 0.001), ("000002.sz", -0.001)]:
+        price = 10.0
+        for d in dates:
+            price *= 1.0 + drift
+            rows.append({"symbol": sym, "date": d.strftime("%Y-%m-%d"), "close": price})
+    df = pd.DataFrame(rows)
+    df.to_parquet(tmp_path / "stock_daily.parquet", index=False)
+    return str(tmp_path / "*.parquet")
+
+
+@pytest.fixture
 def sample_judgments() -> list[JudgmentRecord]:
     return [
         JudgmentRecord(
@@ -77,13 +97,15 @@ class TestJudgmentLog:
             if ids:
                 log.mark_exit(ids[0], "stop_loss")
 
-    def test_compute_outcomes(self, tmp_db_path, sample_judgments):
+    def test_compute_outcomes(self, tmp_db_path, sample_judgments, mock_market_data):
         with JudgmentLog(tmp_db_path) as log:
             ids = log.record(sample_judgments)
             assert len(ids) >= 1
 
-            # 计算多个 horizon 的事后验证
-            outcomes = log.compute_outcomes(horizon_days=[20, 60, 120])
+            # 计算多个 horizon 的事后验证（注入合成行情，走真实计算路径）
+            outcomes = log.compute_outcomes(
+                horizon_days=[20, 60, 120], market_data_glob=mock_market_data
+            )
             assert isinstance(outcomes, pd.DataFrame)
             assert not outcomes.empty
 
@@ -96,8 +118,17 @@ class TestJudgmentLog:
             assert len(outcomes) == len(ids) * 3
 
             # 空 judgment_ids 返回空 DataFrame
-            empty = log.compute_outcomes(judgment_ids=[-1])
+            empty = log.compute_outcomes(judgment_ids=[-1], market_data_glob=mock_market_data)
             assert empty.empty
+
+    def test_compute_outcomes_no_market_data_leaves_unfilled(
+        self, tmp_db_path, sample_judgments
+    ):
+        """无 market_data_glob 时不得写入模拟/随机 outcome，应保持未回填。"""
+        with JudgmentLog(tmp_db_path) as log:
+            log.record(sample_judgments)
+            outcomes = log.compute_outcomes(horizon_days=[20])
+            assert outcomes.empty
 
 
 class TestAttributionMatrix:
@@ -158,10 +189,10 @@ class TestReturnDecomposer:
 
 
 class TestAttributionReport:
-    def test_report_generation(self, tmp_db_path, sample_judgments):
+    def test_report_generation(self, tmp_db_path, sample_judgments, mock_market_data):
         with JudgmentLog(tmp_db_path) as log:
             log.record(sample_judgments)
-            log.compute_outcomes(horizon_days=[60])
+            log.compute_outcomes(horizon_days=[60], market_data_glob=mock_market_data)
 
         report_path = generate_attribution_report(
             log=JudgmentLog(tmp_db_path),
