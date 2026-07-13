@@ -83,7 +83,8 @@ from .family_map import (
     merge_family_maps,
     validate_family_map,
 )
-from .fdr import FDRController
+# ── 显著性（见 significance/ 子包） ───────────────────────────
+from .significance import FDRController
 
 # ── IC / 相关性 / 正交性（见 ic/ 子包） ───────────────────────
 from .ic import (
