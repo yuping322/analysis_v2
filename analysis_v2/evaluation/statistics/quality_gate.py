@@ -162,11 +162,15 @@ def compute_mean_returns_spread(
     return mean_return_difference, joint_std_err
 
 
-class QualityGate:
+class QualityAnalyzer:
     """
     升级版质量检验门
 
     提供全面的因子质量评估，包括IC分析、分组收益、稳定性和容量估算。
+
+    历史名 QualityGate 保留为别名（见文件尾）；"Gate" 一词现专指
+    analysis_v2.evaluation.gates/ 下实现 Gate 接口的类
+    （如 gates/quality_gate.QualityGateWrapper，它封装的就是这个类）。
     """
 
     def __init__(self, config: QualityGateConfig | dict[str, Any] | None = None):
@@ -598,3 +602,7 @@ class QualityGate:
 
         avg_value = factor_panel.abs().mean().mean()
         return avg_change / avg_value if avg_value > 0 else 0
+
+
+# [SHIM] 旧名兼容别名 — 新代码请用 QualityAnalyzer。
+QualityGate = QualityAnalyzer
