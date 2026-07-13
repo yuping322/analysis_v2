@@ -11,7 +11,7 @@ from typing import Any, Literal
 import numpy as np
 import pandas as pd
 
-from analysis_v2.evaluation.unified import FactorEval
+from analysis_v2.evaluation.statistics import FactorEval
 
 logger = logging.getLogger(__name__)
 

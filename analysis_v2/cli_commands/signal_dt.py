@@ -22,7 +22,7 @@ import pandas as pd
 
 from analysis_v2.core import FactorCache, cli_output
 from analysis_v2.core.cli_utils import _print_table
-from analysis_v2.evaluation.unified import FactorEval
+from analysis_v2.evaluation.statistics import FactorEval
 
 if TYPE_CHECKING:
     import argparse

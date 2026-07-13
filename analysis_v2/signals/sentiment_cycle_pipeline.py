@@ -23,7 +23,7 @@ import pandas as pd
 
 from analysis_v2.core.config import TEMP_DIR
 from analysis_v2.core.run_context import get_run_context
-from analysis_v2.evaluation.unified.evaluator import FactorEval
+from analysis_v2.evaluation.statistics.facade import FactorEval
 
 logger = logging.getLogger(__name__)
 

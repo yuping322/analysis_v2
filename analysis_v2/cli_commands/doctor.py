@@ -29,7 +29,7 @@ _ANTI_PATTERNS: list[tuple[str, str, str, str]] = [
     (
         "scipy.stats.spearmanr",
         r"(?:scipy\.stats\.spearmanr|from\s+scipy\.stats\s+import\s+spearmanr\b)",
-        "Use `from analysis_v2.evaluation.unified import FactorEval; FactorEval.ic(factor, returns)`",
+        "Use `from analysis_v2.evaluation.statistics import FactorEval; FactorEval.ic(factor, returns)`",
         "high",
     ),
     (

@@ -553,7 +553,7 @@ def eval_ic_decay(
     Returns:
         DataFrame(index=1..max_lag, columns=[ic_mean, ic_std, ic_pos_pct, n_days])
     """
-    from analysis_v2.evaluation.unified.evaluator import FactorEval
+    from analysis_v2.evaluation.statistics.facade import FactorEval
 
     eval = FactorEval()
     return eval.ic_decay(
@@ -803,7 +803,7 @@ def walkforward(
             ``train_ic_daily``: train-period daily IC per period
             ``test_ic_daily``: test-period daily IC per period
     """
-    from analysis_v2.evaluation.unified.evaluator import FactorEval
+    from analysis_v2.evaluation.statistics.facade import FactorEval
 
     cache = FactorCache()
     factor_panel = cache.get(factor, train_start, test_end, **kwargs)
@@ -860,7 +860,7 @@ def data_quality(
     Returns:
         dict of ``{factor_name: {avail_info, quality_metrics}}``.
     """
-    from analysis_v2.evaluation.unified.evaluator import FactorEval
+    from analysis_v2.evaluation.statistics.facade import FactorEval
 
     cache = FactorCache()
 
@@ -912,7 +912,7 @@ def group_returns(
         DataFrame(group × metrics) with ``mean``, ``std``, ``sharpe``,
         ``n_dates``, ``cum_return``, ``monotonicity``.
     """
-    from analysis_v2.evaluation.unified.evaluator import FactorEval
+    from analysis_v2.evaluation.statistics.facade import FactorEval
 
     cache = FactorCache()
 

@@ -189,7 +189,7 @@ class TestFactorEvalBasic:
         return cache, factors, returns
 
     def test_ic(self, cache_and_factors):
-        from analysis_v2.evaluation.unified import FactorEval
+        from analysis_v2.evaluation.statistics import FactorEval
         _, factors, returns = cache_and_factors
         eval_api = FactorEval()
         ic = eval_api.ic(factors["pb_ratio"], returns)
@@ -202,7 +202,7 @@ class TestFactorEvalBasic:
         assert -1.0 <= ic_clean.abs().max() <= 1.0
 
     def test_ic_summary(self, cache_and_factors):
-        from analysis_v2.evaluation.unified import FactorEval
+        from analysis_v2.evaluation.statistics import FactorEval
         _, factors, returns = cache_and_factors
         eval_api = FactorEval()
         ic = eval_api.ic(factors["pb_ratio"], returns)
@@ -214,7 +214,7 @@ class TestFactorEvalBasic:
         assert -1 <= summary["mean_ic"] <= 1
 
     def test_ir(self, cache_and_factors):
-        from analysis_v2.evaluation.unified import FactorEval
+        from analysis_v2.evaluation.statistics import FactorEval
         _, factors, returns = cache_and_factors
         eval_api = FactorEval()
         ic = eval_api.ic(factors["pb_ratio"], returns)
@@ -224,7 +224,7 @@ class TestFactorEvalBasic:
         assert len(ir) == len(ic)
 
     def test_long_short(self, cache_and_factors):
-        from analysis_v2.evaluation.unified import FactorEval
+        from analysis_v2.evaluation.statistics import FactorEval
         _, factors, returns = cache_and_factors
         eval_api = FactorEval()
         ls = eval_api.long_short(factors["pb_ratio"], returns)
@@ -234,7 +234,7 @@ class TestFactorEvalBasic:
         assert ls.notna().sum() >= 1
 
     def test_group_returns(self, cache_and_factors):
-        from analysis_v2.evaluation.unified import FactorEval
+        from analysis_v2.evaluation.statistics import FactorEval
         _, factors, returns = cache_and_factors
         eval_api = FactorEval()
         grp = eval_api.group_returns(factors["pb_ratio"], returns, n_groups=5)
@@ -246,7 +246,7 @@ class TestFactorEvalBasic:
         assert list(grp["group"]) == [0, 1, 2, 3, 4]
 
     def test_quality(self, cache_and_factors):
-        from analysis_v2.evaluation.unified import FactorEval
+        from analysis_v2.evaluation.statistics import FactorEval
         _, factors, _ = cache_and_factors
         eval_api = FactorEval()
         q = eval_api.quality(factors["pb_ratio"])
@@ -258,7 +258,7 @@ class TestFactorEvalBasic:
         assert 0 <= q["coverage"] <= 1
 
     def test_significance(self, cache_and_factors):
-        from analysis_v2.evaluation.unified import FactorEval
+        from analysis_v2.evaluation.statistics import FactorEval
         _, factors, returns = cache_and_factors
         eval_api = FactorEval()
         # build a DataFrame of long-short returns for multiple factors
@@ -273,7 +273,7 @@ class TestFactorEvalBasic:
             assert col in sig.columns, f"Missing column: {col}"
 
     def test_significance_fdr(self, cache_and_factors):
-        from analysis_v2.evaluation.unified import FactorEval
+        from analysis_v2.evaluation.statistics import FactorEval
         _, factors, returns = cache_and_factors
         eval_api = FactorEval()
         ls_data = {}
@@ -285,7 +285,7 @@ class TestFactorEvalBasic:
         assert "nom_sig" in sig.columns
 
     def test_quality_empty_factor(self):
-        from analysis_v2.evaluation.unified import FactorEval
+        from analysis_v2.evaluation.statistics import FactorEval
         eval_api = FactorEval()
         empty = pd.DataFrame()
         q = eval_api.quality(empty)
@@ -305,7 +305,7 @@ class TestCombinedPipeline:
     def test_full_evaluation_pipeline(self):
         """get_many → with_returns → ic → ic_summary → quality → long_short"""
         from analysis_v2.core import FactorCache
-        from analysis_v2.evaluation.unified import FactorEval
+        from analysis_v2.evaluation.statistics import FactorEval
 
         cache = FactorCache()
         eval_api = FactorEval()
@@ -327,7 +327,7 @@ class TestCombinedPipeline:
     def test_market_panel_plus_factor_eval(self):
         """load_market_panel 的 close → compute returns manually → eval"""
         from analysis_v2.core import FactorCache
-        from analysis_v2.evaluation.unified import FactorEval
+        from analysis_v2.evaluation.statistics import FactorEval
 
         cache = FactorCache()
         eval_api = FactorEval()
@@ -371,7 +371,7 @@ class TestCombinedPipeline:
     def test_multi_factor_scoring(self):
         """with_returns + ic_summary for multiple factors → ranking"""
         from analysis_v2.core import FactorCache
-        from analysis_v2.evaluation.unified import FactorEval
+        from analysis_v2.evaluation.statistics import FactorEval
 
         cache = FactorCache()
         eval_api = FactorEval()
@@ -391,7 +391,7 @@ class TestCombinedPipeline:
     def test_full_pipeline_with_industry(self):
         """全流程: load_market_panel + load_meta_panel + FactorCache.get + FactorEval"""
         from analysis_v2.core import FactorCache
-        from analysis_v2.evaluation.unified import FactorEval
+        from analysis_v2.evaluation.statistics import FactorEval
 
         cache = FactorCache()
         eval_api = FactorEval()
@@ -422,7 +422,7 @@ class TestCombinedPipeline:
 
     def test_edge_very_short_range(self):
         from analysis_v2.core import FactorCache
-        from analysis_v2.evaluation.unified import FactorEval
+        from analysis_v2.evaluation.statistics import FactorEval
 
         cache = FactorCache()
         eval_api = FactorEval()
@@ -436,7 +436,7 @@ class TestCombinedPipeline:
 
     def test_edge_nonexistent_factor(self):
         from analysis_v2.core import FactorCache
-        from analysis_v2.evaluation.unified import FactorEval
+        from analysis_v2.evaluation.statistics import FactorEval
 
         cache = FactorCache()
         eval_api = FactorEval()
@@ -473,7 +473,7 @@ class TestRunEndVerification:
     def test_imports_work(self):
         """验证所有关键入口的导入路径"""
         from analysis_v2.core import FactorCache
-        from analysis_v2.evaluation.unified import FactorEval
+        from analysis_v2.evaluation.statistics import FactorEval
 
         assert FactorCache is not None
         assert FactorEval is not None
@@ -509,7 +509,7 @@ class TestRunEndVerification:
     def test_eval_reentrant(self):
         """FactorEval 可反复调用无副作用"""
         from analysis_v2.core import FactorCache
-        from analysis_v2.evaluation.unified import FactorEval
+        from analysis_v2.evaluation.statistics import FactorEval
         cache = FactorCache()
         eval_api = FactorEval()
 

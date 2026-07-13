@@ -629,7 +629,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     import logging
     from pathlib import Path
     from analysis_v2.core.config import CACHE_DIR as _CACHE_DIR
-    from analysis_v2.evaluation.cli.loader import DataLoader
+    from analysis_v2.evaluation.pipeline.loader import DataLoader
     from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
     from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
 
@@ -819,7 +819,7 @@ def _load_and_run_comprehensive(
     now: datetime,
 ) -> None:
     from analysis_v2.core import FactorCache
-    from analysis_v2.evaluation.unified.evaluator import FactorEval
+    from analysis_v2.evaluation.statistics.facade import FactorEval
 
     cache = FactorCache()
     ohlcv = cache.load_market_panel(args.start, args.end)

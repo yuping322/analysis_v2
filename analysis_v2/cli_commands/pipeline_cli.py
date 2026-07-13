@@ -79,7 +79,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
                 engine = FactorBatchEngine()
                 engine.compute_all(start=start, end=end)
             elif step == "eval":
-                from analysis_v2.evaluation.unified import FactorEval
+                from analysis_v2.evaluation.statistics import FactorEval
                 from analysis_v2.core import FactorCache
                 cache = FactorCache()
                 factors = cache.list_available(start, end)

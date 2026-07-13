@@ -71,7 +71,7 @@ do("load_market_data", start="{start}", end="{end}")
 do("eval_ic", factors=["{factor}"], start="{start}", end="{end}")
 """,
         "factor_eval": f"""from analysis_v2.core import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
+from analysis_v2.evaluation.statistics import FactorEval
 
 cache = FactorCache()
 factor = cache.get("{factor}", "{start}", "{end}")

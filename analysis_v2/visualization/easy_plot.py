@@ -20,7 +20,7 @@ from typing import Any
 import pandas as pd
 
 from analysis_v2.core import FactorCache
-from analysis_v2.evaluation.unified.evaluator import FactorEval
+from analysis_v2.evaluation.statistics.facade import FactorEval
 
 logger = logging.getLogger(__name__)
 

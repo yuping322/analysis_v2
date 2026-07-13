@@ -268,7 +268,7 @@ def _compute_stability(
 ) -> dict[str, Any]:
     from scipy import stats as sp_stats
 
-    from analysis_v2.evaluation.unified.evaluator import FactorEval
+    from analysis_v2.evaluation.statistics.facade import FactorEval
 
     cross_day: list[dict[str, Any]] = []
     for fname in factors:

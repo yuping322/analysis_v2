@@ -45,7 +45,7 @@ ALL_CATEGORIES = ["trend", "volatility", "flow", "factor"]
 def _cmd_report(args: argparse.Namespace) -> int:
     """Generate a multi-window market report (Markdown)."""
     from analysis_v2.core import FactorCache
-    from analysis_v2.evaluation.unified import FactorEval
+    from analysis_v2.evaluation.statistics import FactorEval
 
     # Resolve args
     windows = [w.strip() for w in args.windows.split(",") if w.strip()]

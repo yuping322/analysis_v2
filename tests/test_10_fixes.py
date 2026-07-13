@@ -129,7 +129,7 @@ class TestPlansSymbolsNone:
 
 class TestIcDecay:
     def test_forward_return_correctness(self):
-        from analysis_v2.evaluation.unified.evaluator import FactorEval
+        from analysis_v2.evaluation.statistics.facade import FactorEval
         dates = pd.date_range("2025-01-01", periods=60, freq="B")
         symbols = ["A", "B", "C", "D", "E", "F"]
         data = np.arange(60 * 6, dtype=float).reshape(60, 6)
