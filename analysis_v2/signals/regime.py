@@ -9,6 +9,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from analysis_v2.core import FactorCache
+
 from ..indicators import ma
 from .base import SignalBase, SignalRegistry
 
@@ -269,51 +271,50 @@ class SentimentCycleRegimeSignal(SignalBase):
             return "overheat"
 
     def detect(self, symbol: str = "", end_date: str | None = None) -> pd.DataFrame:
-        import duckdb
-        con = duckdb.connect()
-        df = con.execute("""
-            WITH _ranked AS (
-                SELECT *, ROW_NUMBER() OVER (
-                    PARTITION BY symbol, date
-                    ORDER BY CASE adjust WHEN 'qfq' THEN 1 WHEN 'none' THEN 2 WHEN 'hfq' THEN 3 ELSE 4 END
-                ) AS _rn
-                FROM read_parquet('data_cache/market_data/daily/stock_daily/*/data.parquet',
-                                  union_by_name=true)
-            ),
-            deduped AS (
-                SELECT symbol, date,
-                       LEAST(GREATEST(change_pct, -11.0), 11.0) as change_pct
-                FROM _ranked
-                WHERE _rn = 1 AND change_pct IS NOT NULL
-                  AND date <= COALESCE(?::DATE, CURRENT_DATE)
-            ),
-            premium AS (
-                SELECT next_date as date,
-                       AVG(next_return) as premium_rate,
-                       COUNT(*) as n_stocks
-                FROM (
-                    SELECT symbol, date, change_pct,
-                           LEAD(date) OVER (PARTITION BY symbol ORDER BY date) as next_date,
-                           LEAD(change_pct) OVER (PARTITION BY symbol ORDER BY date) as next_return
-                    FROM deduped
-                )
-                WHERE change_pct >= 9.5 AND next_return IS NOT NULL
-                GROUP BY next_date
-            ),
-            limit_counts AS (
-                SELECT date, COUNT(*) as limit_count
-                FROM deduped
-                WHERE change_pct >= 9.5
-                GROUP BY date
-            )
-            SELECT COALESCE(p.date, l.date) as date,
-                   COALESCE(p.premium_rate, 0.0) as premium_rate,
-                   COALESCE(l.limit_count, 0) as limit_count,
-                   COALESCE(p.n_stocks, 0) as n_stocks
-            FROM limit_counts l
-            LEFT JOIN premium p ON l.date = p.date
-            ORDER BY date
-        """, [end_date]).fetchdf()
+        # 加载全期 change_pct + adjust 面板（adjust 用于去重 qfq/none/hfq）
+        # 注：start 取一个足够早的日期保证覆盖；end_date 可选
+        if end_date is None:
+            from datetime import datetime
+            end_date = datetime.now().strftime("%Y-%m-%d")
+        panels = FactorCache().load_market_panel(
+            "2015-01-01", end_date, columns=["change_pct", "adjust"],
+        )
+        change_pct = panels.get("change_pct")
+        adjust = panels.get("adjust")
+        if change_pct is None or change_pct.empty:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+
+        long = change_pct.stack().rename("change_pct").reset_index()
+        long = long[long["change_pct"].notna()]
+        if adjust is not None and not adjust.empty:
+            long_adj = adjust.stack().rename("adjust").reset_index()
+            long = long.merge(long_adj, on=["date", "symbol"], how="left")
+            # 去重：按 (symbol, date) 保留 qfq 优先 (qfq=1, none=2, hfq=3, 其他=4)
+            order = {"qfq": 1, "none": 2, "hfq": 3}
+            long["_adj_rank"] = long["adjust"].map(order).fillna(4)
+            long = long.sort_values(["symbol", "date", "_adj_rank"]).drop_duplicates(
+                subset=["symbol", "date"], keep="first"
+            ).drop(columns=["_adj_rank"])
+        long["change_pct"] = long["change_pct"].clip(-11.0, 11.0)
+        long = long[long["date"] <= pd.Timestamp(end_date)]
+
+        # 每日涨停数
+        lup = long[long["change_pct"] >= 9.5]
+        limit_counts = lup.groupby("date").size().rename("limit_count")
+
+        # 次日溢价率：每只涨停股次日 change_pct 的均值
+        sorted_lup = lup.sort_values(["symbol", "date"]).reset_index(drop=True)
+        sorted_lup["next_date"] = sorted_lup.groupby("symbol")["date"].shift(-1)
+        sorted_lup["next_return"] = sorted_lup.groupby("symbol")["change_pct"].shift(-1)
+        with_next = sorted_lup.dropna(subset=["next_date", "next_return"])
+        premium = with_next.groupby("next_date").agg(
+            premium_rate=("next_return", "mean"), n_stocks=("next_return", "count"),
+        )
+
+        df = limit_counts.to_frame().join(premium, how="left").fillna(
+            {"premium_rate": 0.0, "n_stocks": 0}
+        ).reset_index().rename(columns={"index": "date"})
+        df = df.sort_values("date").reset_index(drop=True)
 
         if df.empty:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
@@ -348,5 +349,4 @@ class SentimentCycleRegimeSignal(SignalBase):
             })
 
         return pd.DataFrame(signals)
-
 

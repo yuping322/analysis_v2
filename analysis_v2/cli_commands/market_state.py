@@ -37,6 +37,7 @@ def _cmd_report(args: argparse.Namespace) -> int:
         logger.error("No state history found. Run `python -m analysis_v2.evaluation.regime.market_state` first.")
         return 1
 
+    # allowlisted: 单文件产物读取（market_state 模块写入的 state history）
     states = pd.read_parquet(HISTORY_FILE)
 
     # Current state
@@ -115,6 +116,7 @@ def _detect_sentiment_cycle(refresh: bool = False) -> pd.DataFrame | None:
         mod_time = datetime.fromtimestamp(SENTIMENT_CACHE.stat().st_mtime)
         if (now - mod_time) < timedelta(hours=4):
             try:
+                # allowlisted: 单文件产物读取（SentimentCycleRegimeSignal 写出的 cache）
                 return pd.read_parquet(SENTIMENT_CACHE)
             except Exception:
                 pass

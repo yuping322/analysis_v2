@@ -14,13 +14,12 @@
 from __future__ import annotations
 
 import logging
-import pathlib
 
 import numpy as np
 import pandas as pd
 
+from ..core import FactorCache
 from ..core.config import FACTOR_CACHE_DIR
-from .defense_panel_base import load_macro_ts
 from ..core.utils import trim_result as _trim_result
 from .base import FactorBase, FactorRegistry
 
@@ -111,24 +110,35 @@ _MACRO_CACHE: dict[str, pd.DataFrame] = {}
 
 
 def _load_macro_panel(subdir: str, cols: list[str] | None = None) -> pd.DataFrame | None:
-    """Load macro time series as dates × columns DataFrame, cached."""
+    """Load macro time series as dates × columns DataFrame, cached.
+
+    走 FactorCache.load_meta_panel(subdir, ...) 加载 {date_str: DataFrame}
+    再拼成 date×col 面板；不再直读 parquet 分区。
+    """
     cache_key = f"{subdir}:{','.join(cols) if cols else 'all'}"
     if cache_key in _MACRO_CACHE:
         return _MACRO_CACHE[cache_key]
 
-    base = pathlib.Path(FACTOR_CACHE_DIR.parent) / "market_data" / "daily" / subdir
-    if not base.exists():
+    parts = FactorCache().load_meta_panel(subdir, None, None, ignore_partition=True)
+    if not isinstance(parts, dict) or not parts:
         return None
 
-    dirs = sorted([d for d in base.glob("date=*")])
-    if not dirs:
+    rows = []
+    for ds in sorted(parts.keys()):
+        df = parts[ds]
+        if df is None or df.empty:
+            continue
+        row = df.iloc[0]
+        keep = [c for c in (cols or list(row.index)) if c in row.index and c != "date"]
+        if not keep:
+            continue
+        rows.append(pd.DataFrame(
+            [row[keep].values], index=[pd.Timestamp(ds)], columns=keep,
+        ))
+
+    if not rows:
         return None
-
-    start_date = dirs[0].name.split("=")[1]
-    end_date = dirs[-1].name.split("=")[1]
-    parent = str(FACTOR_CACHE_DIR.parent)
-
-    result = load_macro_ts(parent, subdir, cols or [], start_date, end_date)
+    result = pd.concat(rows).sort_index().astype(float)
     _MACRO_CACHE[cache_key] = result
     return result
 
@@ -297,78 +307,3 @@ class MacroDefensiveCompositeFactor(FactorBase):
 
 
 # ── Panel-level batch computation ────────────────────────
-
-
-def compute_macro_panels(
-    rets: pd.DataFrame,
-    bond_yield: pd.DataFrame | None = None,
-    shibor: pd.DataFrame | None = None,
-) -> dict[str, pd.DataFrame]:
-    """计算宏观敏感度因子面板。
-
-    匹配 evaluate_defense_alpha_theme.add_macro_factors.
-    纯函数，不接受 cache_dir/start_date/end_date。
-    """
-    panels: dict[str, pd.DataFrame] = {}
-
-    if bond_yield is None or bond_yield.empty:
-        return panels
-
-    common_dates = rets.index.intersection(bond_yield.index)
-    if len(common_dates) < 5:
-        if not isinstance(bond_yield.index, pd.DatetimeIndex):
-            bond_yield.index = pd.to_datetime(bond_yield.index)
-        common_dates = rets.index.intersection(bond_yield.index)
-
-    if shibor is not None and len(shibor) >= 5:
-        shibor_overlap = shibor.index.intersection(common_dates)
-        if len(shibor_overlap) >= 5:
-            common_dates = shibor_overlap
-
-    if len(common_dates) < 20:
-        return panels
-
-    rets_a = rets.loc[common_dates]
-    bond_a = bond_yield.loc[common_dates]
-    shibor_a = shibor.reindex(common_dates) if shibor is not None else None
-
-    if "yield_cn_10y" in bond_a.columns:
-        d_rate = bond_a["yield_cn_10y"].diff()
-    else:
-        d_rate = bond_a.iloc[:, 0].diff() if len(bond_a.columns) > 0 else pd.Series(dtype=float)
-    if "yield_cn_spread_10_2" in bond_a.columns:
-        d_spread = bond_a["yield_cn_spread_10_2"].diff()
-    else:
-        d_spread = bond_a.iloc[:, 1].diff() if len(bond_a.columns) > 1 else pd.Series(dtype=float)
-    d_shibor = shibor_a.iloc[:, 0].diff() if shibor_a is not None and len(shibor_a.columns) > 0 else pd.Series(dtype=float)
-
-    for w in [60, 120]:
-        var_rate = d_rate.rolling(w, min_periods=30).var()
-        cov = rets_a.rolling(w, min_periods=30).cov(d_rate)
-        beta_rate = cov.div(var_rate.values[:, None], axis=0).replace([np.inf, -np.inf], np.nan)
-        panels[f"macro_rate_beta_{w}"] = beta_rate.reindex(index=rets.index, columns=rets.columns)
-
-        var_sp = d_spread.rolling(w, min_periods=30).var()
-        cov_sp = rets_a.rolling(w, min_periods=30).cov(d_spread)
-        beta_sp = cov_sp.div(var_sp.values[:, None], axis=0).replace([np.inf, -np.inf], np.nan)
-        panels[f"macro_spread_beta_{w}"] = beta_sp.reindex(index=rets.index, columns=rets.columns)
-
-        if shibor_a is not None:
-            var_sh = d_shibor.rolling(w, min_periods=30).var()
-            cov_sh = rets_a.rolling(w, min_periods=30).cov(d_shibor)
-            beta_sh = cov_sh.div(var_sh.values[:, None], axis=0).replace([np.inf, -np.inf], np.nan)
-            panels[f"macro_shibor_beta_{w}"] = beta_sh.reindex(index=rets.index, columns=rets.columns)
-
-    rate_beta_keys = [k for k in panels if k.startswith("macro_rate_beta_")]
-    if len(rate_beta_keys) >= 1:
-        for k in rate_beta_keys:
-            panels[f"{k}_defensive"] = (-panels[k].rank(axis=1, pct=True))
-        def_ranked = pd.concat(
-            [panels[k].rank(axis=1, pct=True) for k in rate_beta_keys],
-            axis=1, keys=rate_beta_keys
-        )
-        panels["macro_defensive_composite"] = def_ranked.T.groupby(level=0).mean().T
-
-    return panels
-
-

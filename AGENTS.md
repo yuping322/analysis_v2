@@ -512,6 +512,36 @@ PLANS 中已注册：`daily` / `bulk` / `event` / `ondemand`(别名) / `all` / `
 
 ## 变更历史
 
+- 2026-07-12 **composite_fscore_quality 契约测试 + OOS 绩效回归锁**:
+  1. 新增 `tests/strategies/test_composite_factor.py`（15 个用例，13 passed / 2 skipped）
+     - `TestRegistration`：注册名 / aliases / category / cross_sectional / depends_on / compute+compute_batch / 无 abstractmethods
+     - `TestOOSPerformanceBaseline`：params 锁住 `oos_sharpe_2y=1.060`、`oos_annual_return_2y=0.3005`、`oos_max_drawdown_2y=-0.3010`；面板形状合理性；横截面 z-score 行均值 ≈ 0
+     - `TestInternals`：`_REVERSED` 集合（`accrual` / `debt_to_equity_ratio`）/ 5 个 source factors / `_zscore_cross_section` 零均值单位方差
+  2. 数据相关用例 (`composite_panel` fixture) 在源因子未缓存时 `pytest.skip`，避免假阳；其余契约不依赖数据
+  3. 锁定基准：未来任何把 Sharpe 拉到 < 1.0、AnnRet < 25% 的回归都会在此 test 显形
+  4. fixture 改 `@classmethod` 形态（pytest 9 class-scoped fixture 不再警告）
+  5. 复跑命令：`uv run pytest tests/strategies/test_composite_factor.py -v --no-cov`
+
+- 2026-07-12 **composite_fscore_quality 契约测试 + OOS 绩效回归锁**:
+  1. 新增 `tests/strategies/test_composite_factor.py`（15 个用例，13 passed / 2 skipped）
+     - `TestRegistration`：注册名 / aliases / category / cross_sectional / depends_on / compute+compute_batch / 无 abstractmethods
+     - `TestOOSPerformanceBaseline`：params 锁住 `oos_sharpe_2y=1.060`、`oos_annual_return_2y=0.3005`、`oos_max_drawdown_2y=-0.3010`；面板形状合理性；横截面 z-score 行均值 ≈ 0
+     - `TestInternals`：`_REVERSED` 集合（`accrual` / `debt_to_equity_ratio`）/ 5 个 source factors / `_zscore_cross_section` 零均值单位方差
+  2. 数据相关用例 (`composite_panel` fixture) 在源因子未缓存时 `pytest.skip`，避免假阳；其余契约不依赖数据
+  3. 锁定基准：未来任何把 Sharpe 拉到 < 1.0、AnnRet < 25% 的回归都会在此 test 显形
+  4. fixture 改 `@classmethod` 形态（pytest 9 class-scoped fixture 不再警告）
+  5. 复跑命令：`uv run pytest tests/strategies/test_composite_factor.py -v --no-cov`
+
+- 2026-07-12 **composite_fscore_quality 契约测试 + OOS 绩效回归锁**:
+  1. 新增 `tests/strategies/test_composite_factor.py`（15 个用例，13 passed / 2 skipped）
+     - `TestRegistration`：注册名 / aliases / category / cross_sectional / depends_on / compute+compute_batch / 无 abstractmethods
+     - `TestOOSPerformanceBaseline`：params 锁住 `oos_sharpe_2y=1.060`、`oos_annual_return_2y=0.3005`、`oos_max_drawdown_2y=-0.3010`；面板形状合理性；横截面 z-score 行均值 ≈ 0
+     - `TestInternals`：`_REVERSED` 集合（`accrual` / `debt_to_equity_ratio`）/ 5 个 source factors / `_zscore_cross_section` 零均值单位方差
+  2. 数据相关用例 (`composite_panel` fixture) 在源因子未缓存时 `pytest.skip`，避免假阳；其余契约不依赖数据
+  3. 锁定基准：未来任何把 Sharpe 拉到 < 1.0、AnnRet < 25% 的回归都会在此 test 显形
+  4. fixture 改 `@classmethod` 形态（pytest 9 class-scoped fixture 不再警告）
+  5. 复跑命令：`uv run pytest tests/strategies/test_composite_factor.py -v --no-cov`
+
 - 2026-07-09 **事件驱动数据分层（按需实时拉）**:
   1. `data_download/plans.py` 新增 EVENT_PLAN（11 张表，8 个 stage），从 DAILY_PLAN 抽离 5 个事件型 stage：`block_deal_summary`、`limit_up_pool/limit_down_pool`、`call_auction`、`fund_portfolio`
   2. `data_download/plans.PLANS` 注册 `event` / `ondemand` 别名

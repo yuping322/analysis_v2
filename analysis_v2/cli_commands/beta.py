@@ -400,6 +400,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
     # 1. Load ETF data
     codes_str = ", ".join(repr(c) for c in ETF_CODES)
+    # allowlisted: ETF 历史行情读取（FactorCache 未覆盖 ETF 域）
     con = duckdb.connect()
     df = con.execute(f"""
         SELECT etf_code AS symbol, date, close, volume
@@ -525,6 +526,7 @@ def _cmd_etf_alpha(args: argparse.Namespace) -> int:
     t0 = time.time()
     start, end = args.start, args.end
 
+    # allowlisted: ETF + 股票历史行情读取（FactorCache 未覆盖 ETF 域；hs300_industry 为 ETF alpha 输入）
     C = duckdb.connect()
     cs = ",".join(repr(c) for c in DEFAULT_ETF_CODES)
     df = C.execute(f"""SELECT etf_code AS s,date AS d,close
@@ -533,6 +535,7 @@ def _cmd_etf_alpha(args: argparse.Namespace) -> int:
     ec = df.drop_duplicates(["d","s"]).pivot(index="d",columns="s",values="close").sort_index().ffill()
     ec.index = pd.to_datetime(ec.index)
 
+    # allowlisted: ETF alpha 计算读 hs300_industry 单文件产物（CLI 已生成）
     ind_df = pd.read_parquet("data_cache/temp/hs300_industry.parquet")
     im = {k: v for k, v in zip(ind_df["symbol"], ind_df["industry_l1"]) if pd.notna(v)}
     ss = ",".join(repr(s.upper()) for s in sorted(im))

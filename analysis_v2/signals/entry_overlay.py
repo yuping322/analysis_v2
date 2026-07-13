@@ -1,8 +1,9 @@
 """Entry Overlay — 入场叠加引擎（15 TA 因子 + 打分系统）
 
 从 scripts/entry_overlay_ta.py 迁移而来。算法逻辑保持不变，仅替换数据加载路径：
-  - 旧：duckdb 直读 stock_daily parquet 分区
-  - 新：FactorCache.load_market_panel() 统一行情入口
+  - v1（已删）：曾用 duckdb 直读 stock_daily 分区
+  - v2（当前）：FactorCache.load_market_panel() 统一行情入口
+  - 任何直接读取 parquet/duckdb 的路径都已删除，禁止新增
 
 引用结构：
   - EntryOverlayConfig / EntryDecision / EntryOverlayEngine  → CLI 与脚本共用

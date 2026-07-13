@@ -22,6 +22,7 @@ from scipy import stats
 logger = logging.getLogger(__name__)
 
 from ..core.utils import normalize_date_str, safe_divide
+from analysis_v2.core import FactorCache
 from .base import SignalBase, SignalRegistry
 
 
@@ -886,23 +887,21 @@ class PremiumTimingSignal(SignalBase):
         self.min_limit_count = min_limit_count
 
     def detect(self, symbol: str = "", end_date: str | None = None) -> pd.DataFrame:
-        import duckdb
-        con = duckdb.connect()
-        df = con.execute("""
-            WITH deduped AS (
-                SELECT symbol, date,
-                       LEAST(GREATEST(change_pct, -11.0), 11.0) as change_pct
-                FROM read_parquet('data_cache/market_data/daily/stock_daily/*/data.parquet',
-                                  union_by_name=True)
-                WHERE change_pct IS NOT NULL
-                  AND date <= COALESCE(?::DATE, CURRENT_DATE)
-            )
-            SELECT date, COUNT(*) as limit_count
-            FROM deduped
-            WHERE change_pct >= 9.5
-            GROUP BY date
-            ORDER BY date
-        """, [end_date]).fetchdf()
+        if end_date is None:
+            end_date = datetime.now().strftime("%Y-%m-%d")
+        panels = FactorCache().load_market_panel(
+            "2015-01-01", end_date, columns=["change_pct"],
+        )
+        change_pct = panels.get("change_pct")
+        if change_pct is None or change_pct.empty:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+        long = change_pct.stack().rename("change_pct").reset_index()
+        long = long[long["change_pct"].notna()]
+        long["change_pct"] = long["change_pct"].clip(-11.0, 11.0)
+        long = long[long["date"] <= pd.Timestamp(end_date)]
+        lup = long[long["change_pct"] >= 9.5]
+        df = lup.groupby("date").size().rename("limit_count").reset_index()
+        df = df.sort_values("date").reset_index(drop=True)
 
         if df.empty:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
@@ -967,37 +966,51 @@ class SealQualitySignal(SignalBase):
         self.min_stocks = min_stocks
 
     def detect(self, symbol: str = "", end_date: str | None = None) -> pd.DataFrame:
-        import duckdb
-        con = duckdb.connect()
-        df = con.execute("""
-            WITH deduped AS (
-                SELECT symbol, date,
-                       LEAST(GREATEST(change_pct, -11.0), 11.0) as change_pct
-                FROM read_parquet('data_cache/market_data/daily/stock_daily/*/data.parquet',
-                                  union_by_name=True)
-                WHERE change_pct IS NOT NULL
-                  AND date <= COALESCE(?::DATE, CURRENT_DATE)
-                QUALIFY ROW_NUMBER() OVER (PARTITION BY symbol, date
-                    ORDER BY CASE WHEN adjust='qfq' THEN 0 WHEN adjust='hfq' THEN 1 ELSE 2 END) = 1
+        if end_date is None:
+            end_date = datetime.now().strftime("%Y-%m-%d")
+        panels = FactorCache().load_market_panel(
+            "2015-01-01", end_date, columns=["change_pct", "adjust"],
+        )
+        change_pct = panels.get("change_pct")
+        adjust = panels.get("adjust")
+        if change_pct is None or change_pct.empty:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+        long = change_pct.stack().rename("change_pct").reset_index()
+        long = long[long["change_pct"].notna()]
+        if adjust is not None and not adjust.empty:
+            long_adj = adjust.stack().rename("adjust").reset_index()
+            long = long.merge(long_adj, on=["date", "symbol"], how="left")
+            order = {"qfq": 0, "hfq": 1}
+            long["_adj_rank"] = long["adjust"].map(order).fillna(2)
+            long = long.sort_values(
+                ["symbol", "date", "_adj_rank"]
+            ).drop_duplicates(subset=["symbol", "date"], keep="first").drop(
+                columns=["_adj_rank"]
             )
-            SELECT date,
-                   AVG(CASE WHEN change_pct >= ? THEN next_return END) as strong_prem,
-                   AVG(CASE WHEN change_pct >= ? AND change_pct < ? THEN next_return END) as weak_prem,
-                   COUNT(CASE WHEN change_pct >= ? THEN 1 END) as strong_count,
-                   COUNT(CASE WHEN change_pct >= ? AND change_pct < ? THEN 1 END) as weak_count
-            FROM (
-                SELECT symbol, date, change_pct,
-                       LEAD(change_pct) OVER (PARTITION BY symbol ORDER BY date) as next_return
-                FROM deduped
-                WHERE change_pct >= ?
-            )
-            WHERE next_return IS NOT NULL
-            GROUP BY date
-            HAVING strong_count >= 3 AND weak_count >= 3
-            ORDER BY date
-        """, [end_date, self.strong_threshold, self.weak_threshold,
-                self.strong_threshold, self.weak_threshold, self.strong_threshold,
-                self.weak_threshold, self.weak_threshold]).fetchdf()
+        long["change_pct"] = long["change_pct"].clip(-11.0, 11.0)
+        long = long[long["date"] <= pd.Timestamp(end_date)]
+        # 仅保留候选区间 (change_pct >= weak_threshold)
+        cand = long[long["change_pct"] >= self.weak_threshold].sort_values(
+            ["symbol", "date"]
+        )
+        cand["next_return"] = cand.groupby("symbol")["change_pct"].shift(-1)
+        with_next = cand.dropna(subset=["next_return"]).copy()
+        with_next["date"] = pd.to_datetime(with_next["date"])
+        is_strong = with_next["change_pct"] >= self.strong_threshold
+        is_weak = (with_next["change_pct"] >= self.weak_threshold) & (
+            with_next["change_pct"] < self.strong_threshold
+        )
+        with_next["_strong_prem"] = with_next["next_return"].where(is_strong)
+        with_next["_weak_prem"] = with_next["next_return"].where(is_weak)
+        grouped = with_next.groupby("date").agg(
+            strong_prem=("_strong_prem", "mean"),
+            weak_prem=("_weak_prem", "mean"),
+            strong_count=("_strong_prem", "count"),
+            weak_count=("_weak_prem", "count"),
+        ).reset_index()
+        df = grouped[
+            (grouped["strong_count"] >= 3) & (grouped["weak_count"] >= 3)
+        ].sort_values("date").reset_index(drop=True)
 
         if df.empty:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
@@ -1046,20 +1059,35 @@ class DragonTigerSentimentSignal(SignalBase):
         self.min_net_amount = min_net_amount
 
     def detect(self, symbol: str = "", end_date: str | None = None) -> pd.DataFrame:
-        import duckdb
-        con = duckdb.connect()
-        df = con.execute("""
-            SELECT date::DATE as date,
-                   SUM(net_amount) as total_net,
-                   COUNT(*) as n_records,
-                   SUM(CASE WHEN net_amount > 0 THEN 1 ELSE 0 END) as n_positive
-            FROM read_parquet('data_cache/market_data/daily/dragon_tiger/*/data.parquet',
-                              union_by_name=True)
-            WHERE (reason LIKE '%%涨幅%%' OR reason LIKE '%%涨停%%')
-              AND date <= COALESCE(?::DATE, CURRENT_DATE)
-            GROUP BY date
-            ORDER BY date
-        """, [end_date]).fetchdf()
+        if end_date is None:
+            end_date = datetime.now().strftime("%Y-%m-%d")
+        # 通过 FactorCache 加载 dragon_tiger 按日分区的元面板
+        panels = FactorCache().load_meta_panel(
+            "dragon_tiger", "2015-01-01", end_date, ignore_partition=True,
+        )
+        if not isinstance(panels, dict) or not panels:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+        rows: list[pd.DataFrame] = []
+        for dt, df_dt in panels.items():
+            if df_dt is None or df_dt.empty:
+                continue
+            if "net_amount" not in df_dt.columns:
+                continue
+            sub = df_dt[["date", "net_amount"] + (["reason"] if "reason" in df_dt.columns else [])].copy()
+            if "reason" in sub.columns:
+                sub = sub[sub["reason"].astype(str).str.contains("涨幅|涨停", regex=True, na=False)]
+            if not sub.empty:
+                sub["date"] = pd.to_datetime(sub["date"])
+                rows.append(sub)
+        if not rows:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+        all_df = pd.concat(rows, ignore_index=True)
+        all_df = all_df[all_df["date"] <= pd.Timestamp(end_date)]
+        df = all_df.groupby("date", as_index=False).agg(
+            total_net=("net_amount", "sum"),
+            n_records=("net_amount", "count"),
+            n_positive=("net_amount", lambda s: int((s > 0).sum())),
+        ).sort_values("date").reset_index(drop=True)
 
         if df.empty:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])

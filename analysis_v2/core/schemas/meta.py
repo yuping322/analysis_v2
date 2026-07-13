@@ -9,11 +9,13 @@ STOCK_INFO = CacheTable(
     schema={
         "symbol": "string",
         "name": "string",
+        "industry": "string",
         "list_date": "date",
+        "delist_date": "date",
+        "special_name": "string",
         "fetch_date": "date",
         "_source": "string",
-    }
-,
+    },
     primary_key=["symbol", "fetch_date"],
     storage_layer="meta",
     frequency="none",
@@ -33,8 +35,7 @@ INDUSTRY = CacheTable(
         "source": "string",
         "fetch_date": "date",
         "_source": "string",
-    }
-,
+    },
     primary_key=["symbol", "fetch_date"],
     storage_layer="meta",
     frequency="none",
@@ -54,8 +55,7 @@ TRADING_CALENDAR = CacheTable(
         "is_trading_day": "bool",
         "fetch_date": "date",
         "_source": "string",
-    }
-,
+    },
     primary_key=["date", "fetch_date"],
     storage_layer="meta",
     frequency="none",
@@ -75,8 +75,7 @@ DIVIDEND = CacheTable(
         "stock_dividend": "float64",
         "stock_split": "float64",
         "_source": "string",
-    }
-,
+    },
     primary_key=["symbol", "ex_date"],
     storage_layer="meta",
     frequency="none",
@@ -97,8 +96,7 @@ CONCEPT_LIST = CacheTable(
         "source": "string",
         "fetch_date": "date",
         "_source": "string",
-    }
-,
+    },
     primary_key=["concept_code", "fetch_date"],
     storage_layer="meta",
     frequency="none",
@@ -134,8 +132,7 @@ NAME_HISTORY = CacheTable(
         "new_name": "string",
         "change_reason": "string",
         "_source": "string",
-    }
-,
+    },
     primary_key=["symbol", "effective_date"],
     storage_layer="meta",
     frequency="none",
@@ -152,8 +149,7 @@ ST_HISTORY = CacheTable(
         "st_type": "string",
         "is_st": "bool",
         "_source": "string",
-    }
-,
+    },
     primary_key=["symbol", "date"],
     storage_layer="meta",
     frequency="none",
@@ -183,8 +179,7 @@ ETF_LIST = CacheTable(
         "listing_date": "date",
         "fetch_date": "date",
         "_source": "string",
-    }
-,
+    },
     primary_key=["etf_code", "fetch_date"],
     storage_layer="meta",
     frequency="none",
@@ -206,8 +201,7 @@ ETF_HIST = CacheTable(
         "volume": "float64",
         "amount": "float64",
         "_source": "string",
-    }
-,
+    },
     primary_key=["etf_code", "date"],
     storage_layer="daily",
     frequency="daily",
@@ -227,8 +221,7 @@ FUND_NAV = CacheTable(
         "acc_nav": "float64",
         "daily_return": "float64",
         "_source": "string",
-    }
-,
+    },
     primary_key=["fund_code", "date"],
     storage_layer="daily",
     frequency="daily",
@@ -249,8 +242,7 @@ CONVERT_BOND_LIST = CacheTable(
         "listing_date": "date",
         "fetch_date": "date",
         "_source": "string",
-    }
-,
+    },
     primary_key=["bond_code", "fetch_date"],
     storage_layer="meta",
     frequency="none",
@@ -294,8 +286,7 @@ FUND_PORTFOLIO = CacheTable(
         "shares": "float64",
         "market_value": "float64",
         "_source": "string",
-    }
-,
+    },
     primary_key=["fund_code", "date", "symbol"],
     storage_layer="daily",
     frequency="quarterly",
@@ -314,8 +305,7 @@ LOF_LIST = CacheTable(
         "listing_date": "date",
         "fetch_date": "date",
         "_source": "string",
-    }
-,
+    },
     primary_key=["lof_code", "fetch_date"],
     storage_layer="meta",
     frequency="none",
@@ -338,8 +328,7 @@ FUND_LIST = CacheTable(
         "invest_type": "string",
         "fetch_date": "date",
         "_source": "string",
-    }
-,
+    },
     primary_key=["fund_code", "fetch_date"],
     storage_layer="meta",
     frequency="none",

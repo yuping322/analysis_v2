@@ -54,6 +54,7 @@ class CrossPoolGate(Gate):
         p = Path(MARKET_DATA_DIR) / universe / "close.parquet"
         if p.exists():
             try:
+                # allowlisted: 单文件产物读取（universe 专属 close 面板）
                 return pd.read_parquet(p)
             except Exception:
                 pass

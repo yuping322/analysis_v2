@@ -287,6 +287,7 @@ class PackageIO:
         inp = pathlib.Path(directory)
         parquet_path = inp / cls.CERTIFICATE_FILES["failed_reasons"]
         if parquet_path.exists():
+            # allowlisted: 单文件产物读取（package 自身 output 目录）
             df = pd.read_parquet(parquet_path)
             return df.to_dict(orient="records")
         return None
@@ -297,6 +298,7 @@ class PackageIO:
         path: pathlib.Path,
     ) -> dict[str, dict[str, list]]:
         """Convert long-format parquet → wide-format dict for backward compat."""
+        # allowlisted: 单文件产物读取（package 自身 output 目录）
         df = pd.read_parquet(path)
         result: dict[str, dict[str, list]] = {}
         for fid, grp in df.groupby("factor_id"):

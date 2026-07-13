@@ -106,6 +106,7 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
     out(f"  Loading data...")
 
     # ── Load data ──
+    # allowlisted: ETF 历史行情读取（FactorCache 未覆盖 ETF 域，按 etf_code 过滤）
     conn = duckdb.connect()
 
     # ETF close + volume
@@ -410,6 +411,7 @@ def _cmd_run(args) -> dict[str, Any]:
     out_dir = Path(args.output) if args.output else Path('data_cache/temp/etf')
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    # allowlisted: ETF 历史行情读取（FactorCache 未覆盖 ETF 域）
     C = duckdb.connect()
 
     # 1. Load ETF close data
@@ -531,6 +533,7 @@ def _cmd_run(args) -> dict[str, Any]:
 
 def _cmd_score(args) -> dict[str, Any]:
     """Show current ETF scores and rankings."""
+    # allowlisted: ETF 历史行情读取（FactorCache 未覆盖 ETF 域）
     C = duckdb.connect()
     end_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     start_date = "2026-06-01"

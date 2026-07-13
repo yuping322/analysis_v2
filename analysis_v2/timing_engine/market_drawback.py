@@ -24,10 +24,9 @@ from typing import Any
 
 import pandas as pd
 
-logger = logging.getLogger(__name__)
+from analysis_v2.data.event_live import fetch as _fetch_event
 
-PROJ = Path(__file__).resolve().parent.parent.parent
-LUP_DIR = PROJ / "data_cache" / "market_data" / "limit_up_pool"
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -119,15 +118,12 @@ class MarketDrawbackDetector:
 
     def _fetch_data(self, date_str: str) -> dict[str, Any] | None:
         """获取单日盘面数据。"""
-        lup_dir = LUP_DIR / f"date={date_str}"
-        if not lup_dir.exists():
-            logger.debug("drawback: no limit_up_pool for %s", date_str)
-            return None
-
         try:
-            lup = pd.read_parquet(lup_dir / "limit_up.parquet")
-            ldn_path = lup_dir / "limit_down.parquet"
-            ldn = pd.read_parquet(ldn_path) if ldn_path.exists() else pd.DataFrame()
+            lup = _fetch_event("limit_up_pool", date=date_str)
+            ldn = _fetch_event("limit_down_pool", date=date_str)
+            if lup.empty:
+                logger.debug("drawback: no limit_up_pool for %s", date_str)
+                return None
 
             zt = len(lup)
             dt = len(ldn)
@@ -149,13 +145,10 @@ class MarketDrawbackDetector:
     def _calc_advance_rate(self, date_str: str, today_lup: pd.DataFrame) -> float:
         """晋级率: 昨日涨停股今日继续涨停占比。"""
         prev = str(pd.Timestamp(date_str) - timedelta(days=1))[:10]
-        prev_dir = LUP_DIR / f"date={prev}"
-        if not prev_dir.exists():
+        prev_lup = _fetch_event("limit_up_pool", date=prev)
+        if prev_lup.empty:
             return 100.0
         try:
-            prev_lup = pd.read_parquet(prev_dir / "limit_up.parquet")
-            if prev_lup.empty:
-                return 100.0
             prev_codes = set(prev_lup["代码"].astype(str))
             today_codes = set(today_lup["代码"].astype(str))
             if not prev_codes:
@@ -168,12 +161,11 @@ class MarketDrawbackDetector:
     def _check_leader_broken(self, date_str: str, today_lup: pd.DataFrame) -> bool:
         """龙头断板: 昨日最高连板股不在今日涨停池中。"""
         prev = str(pd.Timestamp(date_str) - timedelta(days=1))[:10]
-        prev_dir = LUP_DIR / f"date={prev}"
-        if not prev_dir.exists():
+        prev_lup = _fetch_event("limit_up_pool", date=prev)
+        if prev_lup.empty:
             return False
         try:
-            prev_lup = pd.read_parquet(prev_dir / "limit_up.parquet")
-            if prev_lup.empty or "连板数" not in prev_lup.columns:
+            if "连板数" not in prev_lup.columns:
                 return False
             max_lb = prev_lup["连板数"].max()
             leaders = set(prev_lup[prev_lup["连板数"] == max_lb]["代码"].astype(str))

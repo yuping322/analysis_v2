@@ -28,14 +28,12 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, ClassVar
 
-import duckdb
 import pandas as pd
 
-logger = logging.getLogger(__name__)
+from analysis_v2.core import FactorCache
+from analysis_v2.data.event_live import fetch as _fetch_event
 
-PROJ = Path(__file__).resolve().parent.parent.parent
-LUP_DIR = PROJ / "data_cache" / "market_data" / "limit_up_pool"
-DAILY_DIR = PROJ / "data_cache" / "market_data" / "daily" / "stock_daily"
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -141,12 +139,11 @@ class SentimentGate:
         return {"zt_count": 0, "dt_count": 0, "max_lianban": 0}
 
     def _read_limit_up_pool(self, date_str: str) -> dict[str, int] | None:
-        lup_dir = LUP_DIR / f"date={date_str}"
-        if not lup_dir.exists():
+        lup = _fetch_event("limit_up_pool", date=date_str)
+        if lup.empty:
             return None
+        ldn = _fetch_event("limit_down_pool", date=date_str)
         try:
-            lup = pd.read_parquet(lup_dir / "limit_up.parquet")
-            ldn = pd.read_parquet(lup_dir / "limit_down.parquet")
             zt = len(lup)
             dt = len(ldn)
             max_lb = int(lup["连板数"].max()) if "连板数" in lup.columns else 0
@@ -158,22 +155,22 @@ class SentimentGate:
 
     def _read_stock_daily(self, date_str: str) -> dict[str, int] | None:
         """回退：从 stock_daily change_pct 估算涨停数。"""
-        con = duckdb.connect()
         try:
-            df = con.execute(f"""
-                SELECT change_pct
-                FROM read_parquet('{DAILY_DIR}/*/data.parquet',
-                                  union_by_name=true, hive_partitioning=true)
-                WHERE date::DATE = '{date_str}'
-                  AND change_pct IS NOT NULL
-                  AND pre_close > 0
-            """).fetchdf()
+            panels = FactorCache().load_market_panel(
+                date_str, date_str, columns=["change_pct", "pre_close"]
+            )
         except Exception as e:
             logger.debug("read_stock_daily %s failed: %s", date_str, e)
             return None
-        finally:
-            con.close()
 
+        change_pct = panels.get("change_pct")
+        pre_close = panels.get("pre_close")
+        if change_pct is None or change_pct.empty:
+            return None
+        if pre_close is not None and not pre_close.empty:
+            mask = pre_close > 0
+            change_pct = change_pct.where(mask)
+        df = change_pct.stack().dropna().to_frame("change_pct")
         if df.empty:
             return None
         zt = int(((df["change_pct"] >= 9.5) & (df["change_pct"] <= 11.0)).sum())

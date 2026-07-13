@@ -9,11 +9,12 @@ from __future__ import annotations
 import gc
 import logging
 import time
-from pathlib import Path
+
+import pandas as pd
 
 from analysis_v2.core import FactorCache
-from analysis_v2.core.eval_config import ICConfig, QualityGateConfig
 from analysis_v2.core.config import TEMP_REPORTS_DIR as REPORTS_DIR
+from analysis_v2.core.eval_config import ICConfig, QualityGateConfig
 from analysis_v2.evaluation.reporting.factor_report import FactorReport
 from analysis_v2.evaluation.unified_types import UnifiedConfig
 
@@ -24,7 +25,11 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+# Quality filter: factors must cover at least this range to be reported.
 START = "2024-06-01"
+# Loading range: pull factor with wider history so each factor's actual
+# data range is preserved (some factors start as early as 2017).
+FACTOR_START = "2017-01-01"
 END = "2026-07-01"
 MIN_SYMBOLS = 10
 
@@ -43,10 +48,12 @@ def main() -> None:
     cache = FactorCache()
 
     logger.info("Listing available factors...")
-    avail = cache.list_available(START, END)
+    avail = cache.list_available(FACTOR_START, END)
     logger.info("Total factors available: %d", len(avail))
 
-    done = set(p.name.replace("_report.html", "") for p in REPORTS_DIR.glob("*_report.html"))
+    done = set(
+        p.name.replace("_report.html", "") for p in REPORTS_DIR.glob("*_report.html")
+    )
     pending = [f for f in avail if f not in done]
     logger.info("Already done: %d", len(done))
     logger.info("Pending: %d", len(pending))
@@ -56,7 +63,7 @@ def main() -> None:
         return
 
     logger.info("Loading close panel...")
-    ohlcv = cache.load_market_panel(START, END)
+    ohlcv = cache.load_market_panel(FACTOR_START, END)
     close = ohlcv.get("close")
     if close is None or close.empty:
         logger.error("Close panel is empty.")
@@ -74,7 +81,7 @@ def main() -> None:
 
         # --- Load factor ---
         try:
-            fp = cache.get(fname, START, END)
+            fp = cache.get(fname, FACTOR_START, END)
         except Exception as exc:
             logger.warning("  Load failed: %s", exc)
             gc.collect(2)
@@ -84,6 +91,25 @@ def main() -> None:
             logger.info("  No data")
             gc.collect(2)
             continue
+
+        # Quality gate: skip factors whose data does not cover [START, END]
+        if fp.index[0] > pd.Timestamp(END) or fp.index[-1] < pd.Timestamp(START):
+            logger.info(
+                "  Out of range (%s -> %s), skip",
+                str(fp.index[0])[:10],
+                str(fp.index[-1])[:10],
+            )
+            del fp
+            gc.collect(2)
+            continue
+
+        # Trim price panel to the factor's actual range so that x-axes
+        # in the report match the factor's first/last date. Keep at
+        # least the [START, END] window so quality filter still applies.
+        f_start = (
+            fp.index[0] if fp.index[0] > pd.Timestamp(START) else pd.Timestamp(START)
+        )
+        price = close.loc[f_start:]
 
         common = list(set(fp.columns) & close_symbols)
         if len(common) < MIN_SYMBOLS:
@@ -99,7 +125,7 @@ def main() -> None:
         try:
             report = FactorReport(
                 factor_data=fp_subset,
-                price_data=close,
+                price_data=price,
                 factor_name=fname,
                 config=REPORT_CONFIG,
             )
@@ -117,19 +143,23 @@ def main() -> None:
             elapsed = time.time() - t0
             logger.info(
                 "  Done (%.1fs, grade=%s, symbols=%d, dates=%s → %s)",
-                elapsed, grade, len(common),
-                str(fp_subset.index[0])[:10], str(fp_subset.index[-1])[:10],
+                elapsed,
+                grade,
+                len(common),
+                str(fp_subset.index[0])[:10],
+                str(fp_subset.index[-1])[:10],
             )
             gen_count += 1
         except Exception as exc:
             logger.warning("  Failed: %s", exc)
             import traceback
+
             traceback.print_exc()
         finally:
             # Explicitly delete all large objects
-            for vname in ['fp_subset', 'report', 'result']:
+            for vname in ["fp_subset", "report", "result"]:
                 try:
-                    exec(f'del {vname}')
+                    exec(f"del {vname}")
                 except Exception:
                     pass
             gc.collect(2)
@@ -141,7 +171,11 @@ def main() -> None:
             done_total = len(done) + gen_count
             logger.info(
                 "--- Progress: %d/%d, %d gen (%.1f/min, %.0fs) ---",
-                i + 1, len(pending), gen_count, rate, elapsed,
+                i + 1,
+                len(pending),
+                gen_count,
+                rate,
+                elapsed,
             )
 
     total_elapsed = time.time() - total_start

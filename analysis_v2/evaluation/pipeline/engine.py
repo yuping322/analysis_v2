@@ -2,17 +2,16 @@
 EvaluationEngine — 评估引擎
 
 执行单因子/批量因子评估，支持串行和多进程并行模式。
+
+多进程 worker 使用 fork 模式在内存中传递 close_panel，避免 parquet 中转。
 """
 
 from __future__ import annotations
 
-import contextlib
 import gc
 import logging
-import os
-import tempfile
 import time
-from multiprocessing import Pool
+from multiprocessing import get_context
 from typing import Any
 
 import pandas as pd
@@ -36,11 +35,11 @@ _CONFIG_DICT: dict[str, Any] | None = None
 
 
 def _init_worker(
-    close_path: str, factor_panels: dict[str, pd.DataFrame], config_dict: dict[str, Any]
+    close_panel: pd.DataFrame, factor_panels: dict[str, pd.DataFrame], config_dict: dict[str, Any]
 ) -> None:
-    """初始化多进程 Worker — close_panel 通过 parquet 路径传递，避免 pickle"""
+    """初始化多进程 Worker — fork 模式下 close_panel 在内存共享，无需 pickle"""
     global _CLOSE_PANEL, _FACTOR_PANELS, _CONFIG_DICT
-    _CLOSE_PANEL = pd.read_parquet(close_path)
+    _CLOSE_PANEL = close_panel
     _FACTOR_PANELS = factor_panels
     _CONFIG_DICT = config_dict
 
@@ -484,21 +483,18 @@ class EvaluationEngine:
         factor_names: list[str],
         n_workers: int,
     ) -> list[dict[str, Any] | None]:
-        """多进程并行执行评估（close_panel 通过 parquet 传递，避免 pickle 大 DataFrame）"""
+        """多进程并行执行评估（fork 模式：close_panel 在内存中共享，无需 parquet 中转）"""
         logger.info("Using %d workers for parallel evaluation", n_workers)
-
-        fd, close_path = tempfile.mkstemp(suffix=".parquet")
-        os.close(fd)
+        # fork 模式：子进程继承父进程内存，close_panel 不需要序列化或中转落盘
+        # macOS / Linux 默认即可；Windows 不支持 fork，会自动 fallback 到 spawn
         try:
-            close_panel.to_parquet(close_path)
-            config_dict = self.config.model_dump()
-
-            with Pool(
-                n_workers,
-                initializer=_init_worker,
-                initargs=(close_path, factor_panels, config_dict),
-            ) as pool:
-                return pool.map(_evaluate_worker, factor_names)
-        finally:
-            with contextlib.suppress(OSError):
-                os.unlink(close_path)
+            ctx = get_context("fork")
+        except ValueError:
+            ctx = get_context()  # fallback 到默认上下文
+        config_dict = self.config.model_dump()
+        with ctx.Pool(
+            n_workers,
+            initializer=_init_worker,
+            initargs=(close_panel, factor_panels, config_dict),
+        ) as pool:
+            return pool.map(_evaluate_worker, factor_names)
