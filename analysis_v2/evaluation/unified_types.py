@@ -8,6 +8,14 @@ GateContext → Gate 运行时上下文
 UnifiedConfig → 运行时配置
 
 统计专用类型见 statistics._types（ICResult, QualityGateResult, EvaluationResult 等）。
+
+三个"证书"的关系：
+    FactorCertificate（本文件，总证书，UnifiedEvaluator 的最终输出）
+        ⊃ OOSCertificate（reporting/oos_certificate.py，OOS 环节的子证书，
+          是 FactorCertificate 里 OOS gate 那部分结果的详细版）
+        → CertificatePackage（evaluation/protocol/package.py，落盘打包格式，
+          把证书 + 因子面板一起序列化成可分发的文件）
+protocol/v1.yaml 是这些证书评判口径（阈值、benchmark、成本模型等）的契约来源。
 """
 
 from __future__ import annotations

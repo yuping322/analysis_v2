@@ -16,8 +16,8 @@ from .oos_certificate import (
 from .unified import UnifiedEvaluator
 from .factor_report import FactorReport
 
-# ── 报告数据协议 ────────────────────────────────────────────
-from .package_protocol import (
+# ── 报告数据协议（见 evaluation/protocol/ 子包） ────────────
+from ..protocol import (
     CandidatePackage,
     CandidatePackageManifest,
     CertificatePackage,
