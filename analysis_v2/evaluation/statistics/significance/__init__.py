@@ -22,13 +22,13 @@ from .thresholds import (
 
 __all__ = [
     "DEFAULT_POOLS",
-    "FDRController",
     "L0_IC_MIN",
     "L0_IR_MIN",
     "OOS_DIRECTION_CONSISTENCY",
     "OOS_HL_MAX",
     "OOS_HL_MIN",
     "OOS_IC_IR_MIN",
+    "FDRController",
     "adjusted_ir_threshold",
     "compute_dsr",
     "dsr_pass",

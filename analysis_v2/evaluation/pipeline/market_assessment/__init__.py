@@ -138,8 +138,8 @@ def get_results(out_dir: Path | None = None) -> dict[str, Any] | None:
     """从最近的评估输出目录读取 result.json。"""
     # Use reporting module's get_latest_output_dir
     from analysis_v2.evaluation.reporting.market_assessment import (
-        get_latest_output_dir,
         create_output_dir,
+        get_latest_output_dir,
     )
     target = out_dir or get_latest_output_dir("market_analysis")
     if not target or not target.exists():
@@ -194,9 +194,14 @@ def print_summary(result: dict[str, Any]) -> str:
 
 
 __all__ = [
-    "list_presets", "get_preset_dimensions",
-    "assess", "assess_4d", "assess_full", "assess_active",
-    "get_results", "print_summary",
+    "assess",
+    "assess_4d",
+    "assess_active",
+    "assess_full",
+    "get_preset_dimensions",
+    "get_results",
+    "list_presets",
+    "print_summary",
 ]
 
 # ── 数据发现快捷方式 ──
