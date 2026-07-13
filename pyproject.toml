@@ -198,6 +198,11 @@ ignore = [
 "analysis_v2/data/__init__.py" = ["T201"]
 "examples/**/*" = ["T201"]
 "scripts/**/*" = ["T201"]
+"scripts/migrate/rebuild_stock_info.py" = ["INP001", "DTZ006", "DTZ007", "RET504", "F401"]
+"scripts/migrate/clean_fund_and_block_deal.py" = ["INP001"]
+"scripts/migrate/clean_financial_extras.py" = ["INP001"]
+"scripts/migrate/normalize_dividend_detail.py" = ["INP001"]
+"scripts/migrate/backfill_pub_date_column.py" = ["INP001"]
 
 # ── stockdb standalone package (different style from analysis_v2) ──
 "stockdb/__init__.py" = ["F401", "E402"]

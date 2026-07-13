@@ -313,64 +313,8 @@ class UnifiedEvaluator:
                     logger.info("_load_close via FactorCache: %s", close.shape)
                     return close
         except Exception as e:
-            logger.debug("FactorCache._load_close failed, falling back: %s", e)
-
-        import pyarrow.parquet as pq
-        
-        stock_daily = Path(__file__).resolve().parent.parent.parent.parent / "data_cache" / "market_data" / "daily" / "stock_daily"
-        if not stock_daily.exists() or not stock_daily.is_dir():
-            logger.warning("_load_close failed for universe=%s: stock_daily cache not found at %s", universe, stock_daily)
-            logger.warning("Cannot load close data for universe=%s, using empty DataFrame", universe)
-            return pd.DataFrame()
-        
-        try:
-            date_dirs = sorted(
-                d for d in stock_daily.iterdir()
-                if d.is_dir() and d.name.startswith("date=")
-            )
-            date_dirs = date_dirs[-500:]
-            close_series = {}
-            for ddir in date_dirs:
-                date_str = ddir.name.replace("date=", "")
-                parquet_file = ddir / "data.parquet"
-                if not parquet_file.exists():
-                    continue
-                try:
-                    schema = pq.read_schema(str(parquet_file))
-                    col_names = schema.names
-                    if "close" not in col_names or "symbol" not in col_names:
-                        continue
-                    df = pd.read_parquet(parquet_file, columns=["symbol", "close"])
-                    df["symbol"] = df["symbol"].str.upper()
-                    df["symbol"] = df["symbol"].str.upper()  # Normalize symbol case
-                except Exception:
-                    continue
-                
-                # Deduplicate and store
-                try:
-                    s = df.set_index("symbol")["close"]
-                    if len(s) == 0:
-                        continue
-                    # Drop duplicate symbols (keep last occurrence)
-                    if s.index.duplicated().any():
-                        s = s[~s.index.duplicated(keep="last")]
-                    close_series[date_str] = s.astype(float)
-                except Exception:
-                    continue
-            
-            if not close_series:
-                logger.warning("No close data found for universe=%s", universe)
-                return pd.DataFrame()
-            
-            close_wide = pd.DataFrame(close_series).T.sort_index()
-            close_wide.index = pd.DatetimeIndex(close_wide.index)
-            close_wide.index.name = "date"
-            logger.info("Loaded close data for universe=%s: %d dates x %d symbols", universe, close_wide.shape[0], close_wide.shape[1])
-            return close_wide
-        except Exception as e:
-            logger.warning("_load_close failed for universe=%s: %s", universe, e)
-            logger.debug("_load_close traceback: %s", traceback.format_exc())
-            logger.warning("Cannot load close data for universe=%s, using empty DataFrame", universe)
+            logger.debug("FactorCache._load_close failed: %s", e)
+            logger.warning("Cannot load close data for universe=%s: %s", universe, e)
             return pd.DataFrame()
 
     def _run_backtest(

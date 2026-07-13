@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import socket
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -35,6 +36,10 @@ logger = logging.getLogger(__name__)
 _NETWORK_TIMEOUT = 10
 _CIRCUIT_THRESHOLD = 5
 _CIRCUIT_COOLDOWN = 300
+
+# Stray Chinese column detection — used by get_financial to drop original Sina API
+# columns after mapping to English names, preventing extra columns leaking into storage.
+_CHINESE_RE = re.compile(r"[\u4e00-\u9fff]")
 
 
 @contextmanager
@@ -828,6 +833,23 @@ class EastMoneyDataSource(AbstractDataSource):
                 for old, new in field_map.items():
                     if old in df.columns:
                         df[new] = df[old]
+            # Drop original Chinese columns (mapped to English above) so they
+            # don't leak into storage as duplicate extras.
+            df = df.drop(
+                columns=[c for c in field_map if c in df.columns], errors="ignore"
+            )
+            # Drop the exclude_cols (data-source metadata) after numeric
+            # conversion — they served their purpose during parsing.
+            df = df.drop(columns=list(exclude_cols), errors="ignore")
+            # Final whitelist: drop any remaining stray Chinese-named columns
+            # (e.g. fields we didn't map, or new fields Sina adds in the future).
+            _stray_chinese = [
+                c
+                for c in df.columns
+                if isinstance(c, str) and _CHINESE_RE.search(c)
+            ]
+            if _stray_chinese:
+                df = df.drop(columns=_stray_chinese, errors="ignore")
             return df.sort_index()
         except Exception as e:
             log_api_error(f"get_financial for {symbol}, table={table}", e)

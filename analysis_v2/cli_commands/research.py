@@ -642,8 +642,13 @@ def _cmd_champions_backtest(args: argparse.Namespace, champions: list, registry)
 def _load_factor_panels(
     factor_root: Path, start: str, end: str
 ) -> dict[str, pd.DataFrame]:
-    """Load factor panels from data_cache/factors/{year}/{date}/factors.parquet"""
+    """Load factor panels from data_cache/factors/{year}/{date}/factors.parquet.
+
+    返回 {date: DataFrame(symbol x factors)} 形状，供 champion 表达式逐日回测使用。
+    由于回测输入是任意 AST 表达式，调用方需要看到当日所有因子列（无法按名字预取）。
+    """
     panels = {}
+    # allowlisted: champion 表达式回测需要全因子逐日加载（任意表达式可能引用任何列）
     for year_dir in sorted(factor_root.iterdir()):
         if not year_dir.name.startswith("20") or not year_dir.is_dir():
             continue
@@ -655,6 +660,7 @@ def _load_factor_panels(
             parquet_file = dt_dir / "factors.parquet"
             if parquet_file.exists():
                 try:
+                    # allowlisted: champion 表达式回测需要全因子逐日加载（任意表达式可能引用任何列）
                     df = pd.read_parquet(parquet_file)
                     df = df.set_index("symbol")
                     panels[dt_dir.name] = df
@@ -664,35 +670,25 @@ def _load_factor_panels(
 
 
 def _load_close_from_market_data(dates: list[str]) -> pd.DataFrame:
-    """Load close prices from market_data/stock_daily for given dates.
+    """Load close prices via FactorCache for given dates.
 
     Returns DataFrame with date as index and symbol as columns.
     """
-    stock_daily = _PROJECT_ROOT / "data_cache/market_data/daily/stock_daily"
-
-    if not stock_daily.exists():
-        logger.warning("Market data not found at %s", stock_daily)
+    if not dates:
         return pd.DataFrame()
-
-    close_series = {}
-    for dt in dates:
-        parquet_file = stock_daily / f"date={dt}" / "data.parquet"
-        if parquet_file.exists():
-            try:
-                df = pd.read_parquet(parquet_file)
-                if "close" in df.columns:
-                    s = df.set_index("symbol")["close"]
-                    s = s[~s.index.duplicated(keep="last")]
-                    close_series[dt] = s.astype(float)
-            except Exception:
-                pass
-
-    if not close_series:
+    start, end = min(dates), max(dates)
+    try:
+        ohlcv = FactorCache().load_market_panel(start, end, columns=["close"])
+        close_df = ohlcv.get("close")
+        if close_df is None or close_df.empty:
+            return pd.DataFrame()
+        date_idx = pd.to_datetime(dates)
+        close_df = close_df[close_df.index.isin(date_idx)]
+        close_df.columns = [str(c).lower() for c in close_df.columns]
+        return close_df.astype(float)
+    except Exception as e:
+        logger.warning("FactorCache market panel load failed: %s", e)
         return pd.DataFrame()
-
-    close_df = pd.DataFrame(close_series).T.sort_index()
-    close_df.index = pd.to_datetime(close_df.index)
-    return close_df.astype(float)
 
 
 def _run_champion_backtest(
@@ -909,6 +905,7 @@ def _load_benchmark_ret(
         if not (start_str <= dt <= end_str):
             continue
         try:
+            # allowlisted: 指数行情读取（FactorCache 未覆盖指数，CSI300 基准专用）
             df = pd.read_parquet(p, columns=["index_code", "date", "close"])
             m = df[df["index_code"] == symbol]
             if m.empty:
@@ -1344,35 +1341,21 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
     # ── 2. 构建因子面板 ───────────────────────────────────────────
     print("  Building factor panel...", end=" ", flush=True)
 
-    import duckdb
+    # 走 FactorCache.load_market_panel 加载 OHLCV（替代原 duckdb + read_parquet）
     import numpy as np
 
-    extra_end = pd.Timestamp(args.end) + pd.Timedelta(days=60)
-    yr_dirs = sorted(MARKET_DATA.iterdir())
-    filtered = [
-        d
-        for d in yr_dirs
-        if d.is_dir()
-        and args.start <= d.name.replace("date=", "") <= extra_end.strftime("%Y-%m-%d")
-    ]
-    paths = [str(p) for d in filtered for p in d.iterdir() if p.suffix == ".parquet"]
-
-    if not paths:
-        print(f"Error: No market data found in {MARKET_DATA}")
-        return 1
-
+    syms_limit = getattr(args, "syms", 300)
     try:
-        conn = duckdb.connect()
-        pl = ", ".join(f"'{p.replace(chr(39), chr(39) + chr(39))}'" for p in paths)
-
-        # Step 1: Sample symbols first (so we load OHLCV only for selected symbols)
-        sym_df = conn.execute(
-            f"SELECT DISTINCT symbol FROM read_parquet([{pl}], union_by_name=true) "
-            f"WHERE date >= '{args.start}' AND date <= '{args.end}'"
-        ).fetchdf()
-        all_symbols = sorted(sym_df["symbol"].tolist())
-
-        syms_limit = getattr(args, "syms", 300)
+        ohlcv = FactorCache().load_market_panel(
+            args.start, args.end,
+            columns=["open", "high", "low", "close", "volume", "amount"],
+        )
+        close_df = ohlcv.get("close")
+        if close_df is None or close_df.empty:
+            print(f"Error: No market data found for {args.start} ~ {args.end}")
+            return 1
+        # 选择 symbols（随机子采样 syms_limit）
+        all_symbols = sorted(close_df.columns.astype(str).tolist())
         if len(all_symbols) <= syms_limit:
             selected_symbols = all_symbols
         else:
@@ -1380,18 +1363,15 @@ def _cmd_mine_eval_internal(args: argparse.Namespace) -> int:
             selected_symbols = sorted(
                 rng.choice(all_symbols, syms_limit, replace=False)
             )
-
-        sym_list = ", ".join(f"'{s}'" for s in selected_symbols)
-
-        # Step 2: Load full OHLCV only for selected symbols
-        raw_df = conn.execute(
-            f"SELECT symbol, date, open, high, low, close, volume, amount "
-            f"FROM read_parquet([{pl}], union_by_name=true) "
-            f"WHERE date >= '{args.start}' AND date <= '{args.end}' "
-            f"AND symbol IN ({sym_list}) "
-            f"ORDER BY symbol, date"
-        ).fetchdf()
-        conn.close()
+        # 构造 (date, symbol) MultiIndex 长表
+        long_frames = []
+        for col in ["open", "high", "low", "close", "volume", "amount"]:
+            if col in ohlcv and ohlcv[col] is not None:
+                sub = ohlcv[col][selected_symbols].stack().rename(col)
+                long_frames.append(sub)
+        raw_df = pd.concat(long_frames, axis=1).reset_index()
+        raw_df.columns = ["date", "symbol", "open", "high", "low", "close", "volume", "amount"]
+        raw_df = raw_df[["symbol", "date", "open", "high", "low", "close", "volume", "amount"]]
     except Exception as e:
         print(f"Error: failed to load market data: {e}")
         return 1
@@ -1795,38 +1775,16 @@ def _compute_ic_on_the_fly(
     group_returns: list[float] = []
 
     # 1. Load factor values from cache (walk all category parquet files)
-    cache_dir = _PROJECT_ROOT / "data_cache" / "factors"
-    factor_files = sorted(
-        glob.glob(str(cache_dir / "*/**/factors_*.parquet"), recursive=True)
-    )
-
-    factor_wide = None
-    for f_path in factor_files:
-        try:
-            table = pq.read_table(
-                f_path, columns=["symbol", "date", factor_name]
-            )
-            if table.num_rows == 0:
-                continue
-            pdf = table.to_pandas()
-            if pdf.empty or pdf[factor_name].isna().all():
-                continue
-            pdf["date"] = pd.to_datetime(pdf["date"])
-            if start:
-                pdf = pdf[pdf["date"] >= start]
-            if end:
-                pdf = pdf[pdf["date"] <= end]
-            if pdf.empty:
-                continue
-            wide = pdf.pivot_table(
-                index="date", columns="symbol", values=factor_name
-            )
-            if factor_wide is None:
-                factor_wide = wide
-            else:
-                factor_wide = pd.concat([factor_wide, wide])
-        except Exception:
-            continue
+    # 走 FactorCache.get（替代手写 glob + read_parquet 遍历因子文件）
+    try:
+        available = FactorCache().availability([factor_name], start, end)
+        if not available.get(factor_name, False):
+            return ic_data, ic_series, group_returns
+        factor_wide = FactorCache().get(factor_name, start, end)
+        if factor_wide is None or factor_wide.empty:
+            factor_wide = None
+    except Exception:
+        factor_wide = None
 
     if factor_wide is None or factor_wide.empty:
         return ic_data, ic_series, group_returns
@@ -2199,6 +2157,7 @@ def _run_ml_impl(
             if not pred_path.exists():
                 print(f"Error: prediction panel not found at {pred_path}")
                 return 1
+            # allowlisted: 单文件产物读取（ML 训练刚写出的 pred_panel）
             pred_panel = pd.read_parquet(pred_path)
             print(f"\n[9] Running backtest on ML predictions ({len(pred_panel)} dates)...")
 
@@ -2906,6 +2865,7 @@ def _cmd_ga_explore_backtest_internal(args: argparse.Namespace) -> int:
             if not pf.exists():
                 continue
             try:
+                # allowlisted: GA champion 回测需要扫描所有因子列覆盖率（80%）再筛选
                 df = pd.read_parquet(pf)
                 if not df.empty:
                     factor_dfs.append(df)
@@ -2913,46 +2873,32 @@ def _cmd_ga_explore_backtest_internal(args: argparse.Namespace) -> int:
                         col_cov[c] = col_cov.get(c, 0) + 1
             except Exception:
                 continue
-    if not factor_dfs:
-        print("Error: No factor data")
-        return 1
-    n_dates = len(factor_dfs)
-    thresh = max(0.8 * n_dates, 2)
-    sel = {c for c, cnt in col_cov.items() if cnt >= thresh} - {"date", "symbol"}
-    frames = [
-        df[["date", "symbol"] + [c for c in sorted(sel) if c in df.columns]].copy()
-        for df in factor_dfs
-        if len([c for c in sel if c in df.columns]) > 0
-    ]
-    panel = pd.concat(frames, ignore_index=True)
-    panel["date"] = pd.to_datetime(panel["date"])
-    panel = panel.set_index(["date", "symbol"]).sort_index()
-    panel = panel[~panel.index.duplicated(keep="last")]
+        if not factor_dfs:
+            print("Error: No factor data")
+            return 1
+        n_dates = len(factor_dfs)
+        thresh = max(0.8 * n_dates, 2)
+        sel = {c for c, cnt in col_cov.items() if cnt >= thresh} - {"date", "symbol"}
+        frames = [
+            df[["date", "symbol"] + [c for c in sorted(sel) if c in df.columns]].copy()
+            for df in factor_dfs
+            if len([c for c in sel if c in df.columns]) > 0
+        ]
+        panel = pd.concat(frames, ignore_index=True)
+        panel["date"] = pd.to_datetime(panel["date"])
+        panel = panel.set_index(["date", "symbol"]).sort_index()
+        panel = panel[~panel.index.duplicated(keep="last")]
 
-    # OHLCV
+    # OHLCV（走 FactorCache.load_market_panel）
     try:
-        extra = (pd.Timestamp(args.end) + pd.Timedelta(days=60)).strftime("%Y-%m-%d")
-        yr_dirs = sorted(MARKET_DATA.iterdir())
-        filtered = [
-            d
-            for d in yr_dirs
-            if d.is_dir() and args.start <= d.name.replace("date=", "") <= extra
-        ]
-        paths = [
-            str(p) for d in filtered for p in d.iterdir() if p.suffix == ".parquet"
-        ]
-        if paths:
-            conn = duckdb.connect()
-            pl = ", ".join(f"'{p.replace(chr(39), chr(39) + chr(39))}'" for p in paths)
-            ohlcv_df = conn.execute(
-                f"SELECT symbol, date, close FROM read_parquet([{pl}], union_by_name=true) "
-                f"WHERE date >= '{args.start}' AND date <= '{args.end}' ORDER BY symbol, date"
-            ).fetchdf()
-            conn.close()
-            ohlcv_df["date"] = pd.to_datetime(ohlcv_df["date"])
-            ohlcv = ohlcv_df.set_index(["date", "symbol"]).sort_index()
-            ohlcv = ohlcv[~ohlcv.index.duplicated(keep="last")]
-            panel = panel.join(ohlcv[["close"]], how="left")
+        ohlcv_close = FactorCache().load_market_panel(
+            args.start, args.end, columns=["close"]
+        ).get("close")
+        if ohlcv_close is not None and not ohlcv_close.empty:
+            stacked = ohlcv_close.stack().rename("close").reset_index()
+            stacked.columns = ["date", "symbol", "close"]
+            stacked = stacked.set_index(["date", "symbol"])
+            panel = panel.join(stacked[["close"]], how="left")
     except Exception as e:
         print(f"OHLCV failed: {e}")
 
@@ -3275,6 +3221,7 @@ def _cmd_ga_explore_vectorbt_internal(args: argparse.Namespace) -> int:
             if not pf.exists():
                 continue
             try:
+                # allowlisted: GA champion vectorbt 回测需要扫描所有因子列覆盖率
                 df = pd.read_parquet(pf)
                 if not df.empty:
                     factor_dfs.append(df)
@@ -3316,18 +3263,21 @@ def _cmd_ga_explore_vectorbt_internal(args: argparse.Namespace) -> int:
                 if pf.suffix == ".parquet":
                     paths.append(str(pf))
         if paths:
-            conn = duckdb.connect()
-            pl = ", ".join(f"'{p.replace(chr(39), chr(39) + chr(39))}'" for p in paths)
-            ohlcv_df = conn.execute(
-                f"SELECT symbol, date, close, volume, high, low, open, amount "
-                f"FROM read_parquet([{pl}], union_by_name=true) "
-                f"WHERE date >= '{args.start}' AND date <= '{args.end}' "
-                f"ORDER BY symbol, date"
-            ).fetchdf()
-            conn.close()
-            ohlcv_df["date"] = pd.to_datetime(ohlcv_df["date"])
-            ohlcv_df = ohlcv_df.set_index(["date", "symbol"]).sort_index()
-            ohlcv_df = ohlcv_df[~ohlcv_df.index.duplicated(keep="last")]
+            # OHLCV（走 FactorCache.load_market_panel）
+            ohlcv_panel = FactorCache().load_market_panel(
+                args.start, args.end,
+                columns=["open", "high", "low", "close", "volume", "amount"],
+            )
+            frames = []
+            for col in ["open", "high", "low", "close", "volume", "amount"]:
+                if ohlcv_panel.get(col) is not None and not ohlcv_panel[col].empty:
+                    frames.append(ohlcv_panel[col].stack().rename(col))
+            if frames:
+                ohlcv_df = pd.concat(frames, axis=1).reset_index()
+                ohlcv_df.columns = ["date", "symbol", "open", "high", "low", "close", "volume", "amount"]
+                ohlcv_df["date"] = pd.to_datetime(ohlcv_df["date"])
+                ohlcv_df = ohlcv_df.set_index(["date", "symbol"]).sort_index()
+                ohlcv_df = ohlcv_df[~ohlcv_df.index.duplicated(keep="last")]
             panel = panel.join(ohlcv_df, how="left", rsuffix="_raw")
     except Exception as e:
         print(f"OHLCV failed: {e}")
@@ -3619,6 +3569,7 @@ def _cmd_strategy_a(args: argparse.Namespace) -> int:
             fp = vd / fn
             if fp.exists():
                 try:
+                    # allowlisted: 估值快照直读（meta 分区无 FactorCache.list；按日期抓取数据）
                     df = pd.read_parquet(fp)
                     df["date"] = vd.name.split("=")[1]
                     val_dfs.append(df)
@@ -3803,6 +3754,7 @@ def _cmd_strategy_a(args: argparse.Namespace) -> int:
         idx_dfs = []
         for id_ in idx_dirs:
             try:
+                # allowlisted: 指数行情读取（FactorCache 未覆盖指数，CSI300 基准专用）
                 df = pd.read_parquet(id_ / "data.parquet")
                 df["date"] = id_.name.split("=")[1]
                 idx_dfs.append(df)
@@ -3902,6 +3854,7 @@ def _load_factor_price_from_files(
 
     def _read_file(path: str) -> pd.DataFrame:
         if path.endswith(".parquet"):
+            # allowlisted: CLI 用户传入的因子文件读取
             return pd.read_parquet(path)
         return pd.read_csv(path)
 
@@ -4081,25 +4034,15 @@ def _cmd_html_report(args: argparse.Namespace) -> int:
     from collections import OrderedDict
 
     found = OrderedDict()
-    max_yr_dirs = min(len(yr_dirs), 20)  # Limit to last 20 years
-    for ydir in yr_dirs[-max_yr_dirs:]:
-        date_dirs = sorted(dd for dd in ydir.iterdir() if dd.is_dir())
-        for ddir in date_dirs[-120:]:  # Last ~4 months per year
-            # Search across all factors_*.parquet files (not just data.parquet)
-            for f in sorted(ddir.iterdir()):
-                if f.suffix != ".parquet":
-                    continue
-                try:
-                    cols = duckdb.sql(
-                        f"SELECT column_name FROM (DESCRIBE '{f}') WHERE column_name = '{factor_name}'"
-                    ).fetchall()
-                    if len(cols) > 0:
-                        df_day = pd.read_parquet(f, columns=["symbol", factor_name])
-                        day_str = ddir.name
-                        found[day_str] = df_day.set_index("symbol")[factor_name]
-                        break  # Found for this date, move to next date
-                except Exception:
-                    continue
+    # 走 FactorCache.get（替代手写扫描 factors_*.parquet 文件）
+    try:
+        panel = FactorCache().get(factor_name, start_date, end_date)
+        if panel is not None and not panel.empty:
+            for dt, row in panel.iterrows():
+                day_str = dt.strftime("%Y-%m-%d") if hasattr(dt, "strftime") else str(dt)
+                found[day_str] = row.dropna()
+    except Exception:
+        pass
 
     if not found:
         print(f"Error: factor '{factor_name}' not found in cache")

@@ -1260,6 +1260,7 @@ def _cmd_backfill_internal(args: argparse.Namespace) -> int:
 
     # Find all year directories
     year_pattern = str(cache_dir / "*")
+    # allowlisted: data backfill 维护性命令，扫描因子缓存目录做列对齐（FactorCache 是只读消费层）
     year_dirs = sorted(glob.glob(year_pattern))
     years = [d for d in year_dirs if Path(d).is_dir() and Path(d).name.isdigit()]
 
@@ -1278,6 +1279,7 @@ def _cmd_backfill_internal(args: argparse.Namespace) -> int:
             continue
 
         date_pattern = str(cache_dir / year / "*" / "factors.parquet")
+        # allowlisted: data backfill 维护性命令，扫描因子缓存目录做列对齐
         parquet_files = glob.glob(date_pattern)
 
         for pf in parquet_files:
@@ -1301,6 +1303,7 @@ def _cmd_backfill_internal(args: argparse.Namespace) -> int:
     # Read baseline columns
     baseline_path = cache_dir / baseline_date[:4] / baseline_date / "factors.parquet"
     try:
+        # allowlisted: data backfill 维护性命令，读 baseline 因子文件
         baseline_df = pd.read_parquet(baseline_path)
         base_columns = set(baseline_df.columns) - {"date", "symbol"}
         print(f"Base columns (excluding date/symbol): {len(base_columns)}")
@@ -1319,6 +1322,7 @@ def _cmd_backfill_internal(args: argparse.Namespace) -> int:
 
         parquet_path = cache_dir / date_str[:4] / date_str / "factors.parquet"
         try:
+            # allowlisted: data backfill 维护性命令，逐日读因子文件并补列
             df = pd.read_parquet(parquet_path)
             existing_cols = set(df.columns) - {"date", "symbol"}
             missing_cols = base_columns - existing_cols
@@ -1715,6 +1719,7 @@ def _cmd_refresh_symbols(args: argparse.Namespace) -> int:
         print(f"ERROR: no parquet files found in {sym_dir}")
         return 1
 
+    # allowlisted: data refresh-symbols 维护性命令，读 stock_info 快照（meta 分区，非 FactorCache 范围）
     df = pd.concat([pd.read_parquet(p) for p in parquet_files], ignore_index=True)
     if "symbol" not in df.columns:
         print("ERROR: stock_info parquet files have no 'symbol' column")
@@ -2528,4 +2533,3 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     # ── audit ──────────────────────────────────────────────────
     from analysis_v2.cli_commands.data_audit import register as _register_audit
     _register_audit(sub)
-

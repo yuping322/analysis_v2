@@ -23,7 +23,7 @@ class VWAPDeviationFactor(FactorBase):
     category = "intraday"
     description = "收盘价与 VWAP 的偏离度 (Close - VWAP) / VWAP"
     detail = (
-        "数据来源：基于 AKShare 获取的 5 分钟 K 线数据（get_stock_minute），"
+        "数据来源：通过 data_source.get_stock_minute() 获取 5 分钟 K 线（数据源由 data_download 配置，可能来自 AKShare / Tushare 等），"
         "使用 close 和 volume 列。\n"
         "构造/计算方法：\n"
         "1. VWAP = Σ(Priceᵢ × Volumeᵢ) / Σ(Volumeᵢ)，i=1,2,...,m（分时加权平均价）\n"
@@ -115,7 +115,7 @@ class AmihudIlliquidityFactor(FactorBase):
     category = "intraday"
     description = "日内 |收益率| / 成交量的均值，衡量市场非流动性"
     detail = (
-        "数据来源：基于 AKShare 获取的 5 分钟 K 线数据（get_stock_minute），"
+        "数据来源：通过 data_source.get_stock_minute() 获取 5 分钟 K 线（数据源由 data_download 配置，可能来自 AKShare / Tushare 等），"
         "使用 close 和 volume 列。\n"
         "构造/计算方法：\n"
         "1. 对每根K线计算 Amihudᵢ = |Returnᵢ| / Volumeᵢ = |(Closeᵢ - Closeᵢ₋₁)/Closeᵢ₋₁| / Volumeᵢ\n"
@@ -170,7 +170,7 @@ class IntradayTurnoverFactor(FactorBase):
         "日内总成交量 / 流通股本（若不可用则用总成交量 / 中位数成交量作为相对换手率）"
     )
     detail = (
-        "数据来源：基于 AKShare 获取的 5 分钟 K 线数据（get_stock_minute），"
+        "数据来源：通过 data_source.get_stock_minute() 获取 5 分钟 K 线（数据源由 data_download 配置，可能来自 AKShare / Tushare 等），"
         "使用 volume 列。\n"
         "构造/计算方法：\n"
         "1. total_volume = Σ Volumeᵢ，i=1,2,...,m（当日所有K线成交量之和）\n"
@@ -221,7 +221,7 @@ class VolumeSkewnessFactor(FactorBase):
     category = "intraday"
     description = "日内成交量序列的偏度 (Skewness)"
     detail = (
-        "数据来源：基于 AKShare 获取的 5 分钟 K 线数据（get_stock_minute），"
+        "数据来源：通过 data_source.get_stock_minute() 获取 5 分钟 K 线（数据源由 data_download 配置，可能来自 AKShare / Tushare 等），"
         "使用 volume 列。\n"
         "构造/计算方法：\n"
         "1. 计算成交量序列：Vᵢ = Volumeᵢ，i=1,2,...,m\n"
@@ -271,7 +271,7 @@ class VolumeKurtosisFactor(FactorBase):
     category = "intraday"
     description = "日内成交量序列的峰度 (Kurtosis)"
     detail = (
-        "数据来源：基于 AKShare 获取的 5 分钟 K 线数据（get_stock_minute），"
+        "数据来源：通过 data_source.get_stock_minute() 获取 5 分钟 K 线（数据源由 data_download 配置，可能来自 AKShare / Tushare 等），"
         "使用 volume 列。\n"
         "构造/计算方法：\n"
         "1. 计算成交量序列：Vᵢ = Volumeᵢ，i=1,2,...,m\n"

@@ -236,10 +236,11 @@ def _load_config_path(args):
     default_cal_dir = os.path.join(project_root, "data_cache", "calibration")
     cal_dir = getattr(args, "output", None) or default_cal_dir
     try:
-        import glob
-
-        pattern = os.path.join(cal_dir, "*_timing_config_*.json")
-        files = sorted(glob.glob(pattern), reverse=True)
+        from pathlib import Path
+        files = sorted(
+            (str(p) for p in Path(cal_dir).glob("*_timing_config_*.json")),
+            reverse=True,
+        )
         if files:
             import logging
 

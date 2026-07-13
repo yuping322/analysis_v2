@@ -102,8 +102,11 @@ def main() -> int:
     parser.add_argument("--chunk", type=int, default=200)
     parser.add_argument("--no-adaptive", action="store_true",
                         help="Disable adaptive date range scanning; use --start/--end for all factors")
-    parser.add_argument("--fixable-tsv", default=None,
-                        help="Path to fixable_factors.tsv with known data_start/data_end per factor")
+    parser.add_argument("--fixable-tsv", default=str(REPO / "data_cache" / "temp" / "fixable_factors.tsv"),
+                        help="Path to fixable_factors.tsv with known data_start/data_end per factor "
+                             "(default: data_cache/temp/fixable_factors.tsv). Pass empty string '' to disable.")
+    parser.add_argument("--no-fixable-tsv", action="store_true",
+                        help="Skip loading fixable_factors.tsv even if it exists")
     parser.add_argument("--only-missing", action="store_true",
                         help="Skip factors that already have a report")
     parser.add_argument("--log", default=None)
@@ -138,9 +141,8 @@ def main() -> int:
         log.info("filter only-missing: %d -> %d (skipped %d with reports)",
                  before, len(todo), before - len(todo))
 
-    # Load fixable_factors.tsv if provided (for factors with known data ranges outside 2024-2025)
     fixable_ranges = {}
-    if args.fixable_tsv:
+    if args.fixable_tsv and not args.no_fixable_tsv:
         fixable_path = Path(args.fixable_tsv)
         if fixable_path.exists():
             with fixable_path.open() as f:
@@ -150,8 +152,15 @@ def main() -> int:
                         fname, n_dates_str, data_start, data_end = parts[0], parts[1], parts[2], parts[3]
                         fixable_ranges[fname] = (data_start, data_end)
             log.info("loaded %d fixed ranges from %s", len(fixable_ranges), args.fixable_tsv)
+            # warn if stale (>7 days); user may want to refresh via /tmp/refresh_fixable.py
+            import time as _t
+            age_days = (_t.time() - fixable_path.stat().st_mtime) / 86400
+            if age_days > 7:
+                log.warning("fixable_tsv is %.1f days old; consider refreshing", age_days)
         else:
             log.warning("fixable_tsv not found: %s", args.fixable_tsv)
+    elif args.no_fixable_tsv:
+        log.info("fixable_tsv loading disabled by --no-fixable-tsv")
 
     # Adaptive scanning: now default (opt-out via --no-adaptive)
     if not args.no_adaptive:

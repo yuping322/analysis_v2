@@ -458,6 +458,8 @@ def _find_factor_files(
         logger.warning("Factor cache not found at %s", base)
         return []
 
+    # FactorCache.list_available_with_dates 不返回文件路径，故此处仍用 glob 收集
+    # allowlisted: legacy 多源因子文件发现（cache.list_available 只暴露 factor name + 时间区间）
     patterns = ["**/factors.parquet", "**/factors_*.parquet"]
     all_fp: list[str] = []
     for pat in patterns:
@@ -549,6 +551,8 @@ def _load_factor_panels(
         date_dfs: list[pd.DataFrame] = []
         for fp in parquets:
             try:
+                # allowlisted: 多源因子文件合并（factors_financial/sentiment/volume/technical 各源 schema 不同；
+                # FactorCache.get_many 不覆盖此容错合并逻辑，参见 handoff_20260702）
                 df = pd.read_parquet(fp)
                 if "date" in df.columns:
                     df["date"] = pd.to_datetime(df["date"])
@@ -744,6 +748,8 @@ def _detect_flat_dates_raw_v2(
     source_row_counts: dict[str, dict[str, int]] = {s: {} for s in parquet_sources}
 
     # Step 1: Compute hash of cross-sectional means per source per date
+    # allowlisted: 因子数据质量诊断——对每个 parquet 源在每个日期做 hash，检测"扁平日"（数据流水线故障）。
+    # 这是 meta-analysis，需要扫描 parquet 文件而非读因子；FactorCache 不暴露此接口。
     for d in all_date_dirs:
         ds = d.name
         for src in parquet_sources:
@@ -1080,22 +1086,25 @@ def _load_ohlcv_for_dates(
     if not base.exists():
         return pd.DataFrame()
     
+    # 走 FactorCache.load_market_panel（统一入口，避免遍历 date= 分区）
+    from analysis_v2.core import FactorCache
+    cache = FactorCache()
+    start = min(dates) if dates else "2020-01-01"
+    end = max(dates) if dates else pd.Timestamp.now().strftime("%Y-%m-%d")
+    ohlcv = cache.load_market_panel(start, end, columns=["open", "high", "low", "close", "volume", "amount", "change_pct"])
+    if not ohlcv or "close" not in ohlcv:
+        return pd.DataFrame()
     records = []
+    ohlcv_cols = list(ohlcv.keys())
     for ds in dates:
-        pdir = base / f"date={ds}"
-        if not pdir.exists():
+        if ds not in ohlcv["close"].index:
             continue
-        fp = list(pdir.glob("*.parquet"))
-        if not fp:
-            continue
-        try:
-            df = pd.read_parquet(fp[0], columns=["symbol", "open", "high", "low", "close", "volume", "amount", "change_pct"])
-            df["date"] = ds
-            df["symbol"] = df["symbol"].str.lower()
-            records.append(df)
-        except Exception:
-            continue
-    
+        row = pd.DataFrame({col: ohlcv[col].loc[ds] for col in ohlcv_cols})
+        row.index.name = "symbol"
+        row = row.reset_index()
+        row["date"] = ds
+        row["symbol"] = row["symbol"].astype(str).str.lower()
+        records.append(row)
     if not records:
         return pd.DataFrame()
     
@@ -1307,22 +1316,27 @@ def _compute_missing_factor_panels(
         current += pd.Timedelta(days=1)
     
     # Load OHLCV for all needed dates
+    # 走 FactorCache.load_market_panel
+    from analysis_v2.core import FactorCache
+    cache = FactorCache()
+    all_date_strs = sorted(all_date_strs)
+    start = all_date_strs[0] if all_date_strs else "2020-01-01"
+    end = all_date_strs[-1] if all_date_strs else pd.Timestamp.now().strftime("%Y-%m-%d")
+    ohlcv = cache.load_market_panel(start, end, columns=["open", "high", "low", "close", "volume", "amount", "change_pct"])
+    if not ohlcv or "close" not in ohlcv:
+        logger.warning("No OHLCV data found for missing factor dates: %s", missing_dates)
+        return {}
     all_ohlcv_records = []
-    for ds in sorted(all_date_strs):
-        pdir = base / f"date={ds}"
-        if not pdir.exists():
+    ohlcv_cols = list(ohlcv.keys())
+    for ds in all_date_strs:
+        if ds not in ohlcv["close"].index:
             continue
-        fp = list(pdir.glob("*.parquet"))
-        if not fp:
-            continue
-        try:
-            df = pd.read_parquet(fp[0], columns=["symbol", "open", "high", "low", "close", "volume", "amount", "change_pct"])
-            df["date"] = ds
-            df["symbol"] = df["symbol"].str.lower()
-            all_ohlcv_records.append(df)
-        except Exception:
-            continue
-    
+        row = pd.DataFrame({col: ohlcv[col].loc[ds] for col in ohlcv_cols})
+        row.index.name = "symbol"
+        row = row.reset_index()
+        row["date"] = ds
+        row["symbol"] = row["symbol"].astype(str).str.lower()
+        all_ohlcv_records.append(row)
     if not all_ohlcv_records:
         logger.warning("No OHLCV data found for missing factor dates: %s", missing_dates)
         return {}
@@ -1684,28 +1698,28 @@ def load_daily_returns(
         logger.warning("No partition dirs found in %s", base)
         return pd.DataFrame()
 
+    # 走 FactorCache.load_market_panel 加载 change_pct
+    from analysis_v2.core import FactorCache
+    cache = FactorCache()
+    ohlcv = cache.load_market_panel(start_date, end_date, columns=["change_pct"])
+    if not ohlcv or "change_pct" not in ohlcv:
+        logger.warning("No return data loaded from %s (%s → %s)",
+                       base, start_date, end_date)
+        return pd.DataFrame()
+    cp = ohlcv["change_pct"].where(lambda x: x.between(-50, 50))
     records = []
     n_read = 0
-    for pdir in partition_dirs:
-        try:
-            dt_str = pdir.name.replace("date=", "")
-            dt = pd.to_datetime(dt_str)
-        except Exception:
-            continue
+    for dt_idx in cp.index:
+        dt = pd.Timestamp(dt_idx)
         if dt < s_dt or dt > e_dt:
             continue
-
-        parquets = list(pdir.glob("*.parquet"))
-        for fp in parquets:
-            try:
-                df = pd.read_parquet(fp, columns=["symbol", "change_pct"])
-                df["date"] = dt
-                df["symbol"] = df["symbol"].str.lower()
-                records.append(df[["date", "symbol", "change_pct"]])
-                n_read += 1
-                break  # Only one parquet per partition
-            except Exception:
-                continue
+        ds = dt.strftime("%Y-%m-%d")
+        sub = cp.loc[dt_idx].to_frame("change_pct").reset_index()
+        sub.columns = ["symbol", "change_pct"]
+        sub["date"] = ds
+        sub["symbol"] = sub["symbol"].astype(str).str.lower()
+        records.append(sub[["date", "symbol", "change_pct"]])
+        n_read += 1
 
     if not records:
         logger.warning("No return data loaded from %s (%s → %s)",
@@ -1725,26 +1739,21 @@ def load_daily_returns(
             _non_null_change, _total_rows,
             _non_null_change / max(_total_rows, 1) * 100,
         )
-        # Re-read parquet files for close prices
+        # Re-read close prices via FactorCache.load_market_panel
+        close_ohlcv = cache.load_market_panel(start_date, end_date, columns=["close"])
         close_records: list[pd.DataFrame] = []
-        for pdir in partition_dirs:
-            try:
-                dt_str = pdir.name.replace("date=", "")
-                dt = pd.to_datetime(dt_str)
-            except Exception:
-                continue
-            if dt < s_dt or dt > e_dt:
-                continue
-            parquets = list(pdir.glob("*.parquet"))
-            for fp in parquets:
-                try:
-                    df = pd.read_parquet(fp, columns=["symbol", "close"])
-                    df["date"] = dt
-                    df["symbol"] = df["symbol"].str.lower()
-                    close_records.append(df[["date", "symbol", "close"]])
-                    break
-                except Exception:
+        if close_ohlcv and "close" in close_ohlcv:
+            close_panel = close_ohlcv["close"]
+            for dt_idx in close_panel.index:
+                dt = pd.Timestamp(dt_idx)
+                if dt < s_dt or dt > e_dt:
                     continue
+                ds = dt.strftime("%Y-%m-%d")
+                sub = close_panel.loc[dt_idx].to_frame("close").reset_index()
+                sub.columns = ["symbol", "close"]
+                sub["date"] = ds
+                sub["symbol"] = sub["symbol"].astype(str).str.lower()
+                close_records.append(sub[["date", "symbol", "close"]])
         if close_records:
             close_raw = pd.concat(close_records, ignore_index=True)
             close_raw["date"] = pd.to_datetime(close_raw["date"])

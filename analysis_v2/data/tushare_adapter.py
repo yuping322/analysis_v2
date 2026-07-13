@@ -221,10 +221,13 @@ class TushareDataSource(AbstractDataSource):
     ) -> dict[str, pd.DataFrame]:
         """批量下载结果处理：将 pro.daily(trade_date=...) 结果拆分为每股票一个 DataFrame"""
         import pandas as pd
+
         _pd = pd
         # 列映射
         col_map = {"trade_date": "date", "vol": "volume", "pct_chg": "change_pct"}
-        batch_df = batch_df.rename(columns={k: v for k, v in col_map.items() if k in batch_df.columns})
+        batch_df = batch_df.rename(
+            columns={k: v for k, v in col_map.items() if k in batch_df.columns}
+        )
         batch_df["date"] = _pd.to_datetime(batch_df["date"])
         # ts_code -> symbol: 000001.SZ -> 000001.sz
         batch_df["symbol"] = batch_df["ts_code"].apply(
@@ -242,10 +245,16 @@ class TushareDataSource(AbstractDataSource):
                     if adjust == "qfq":
                         for col in ["open", "high", "low", "close"]:
                             batch_df[col] = batch_df[col].astype(float)
-                            batch_df[col] = batch_df[col] * batch_df["adj_factor"] / batch_df["adj_factor"].max()
+                            batch_df[col] = (
+                                batch_df[col]
+                                * batch_df["adj_factor"]
+                                / batch_df["adj_factor"].max()
+                            )
                     else:
                         for col in ["open", "high", "low", "close"]:
-                            batch_df[col] = batch_df[col].astype(float) * batch_df["adj_factor"]
+                            batch_df[col] = (
+                                batch_df[col].astype(float) * batch_df["adj_factor"]
+                            )
                     batch_df = batch_df.drop(columns=["adj_factor"])
             except Exception as e:
                 logger.debug("batch adj_factor failed: %s", e)
@@ -368,7 +377,9 @@ class TushareDataSource(AbstractDataSource):
                             if result:
                                 return result
                 except Exception:
-                    logger.debug("Batch get_valuation failed, falling back to per-symbol")
+                    logger.debug(
+                        "Batch get_valuation failed, falling back to per-symbol"
+                    )
             return {s: self.get_valuation(s, start_date, end_date) for s in symbol}
         try:
             self._ensure_pro()
@@ -1986,14 +1997,23 @@ class TushareDataSource(AbstractDataSource):
                 "hold_amount": "market_value",
                 "hold_shares": "shares",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "ts_code" in df.columns:
-                df["symbol"] = df["ts_code"].apply(normalize_symbol)
+                df = df.rename(columns={"ts_code": "fund_code"})
+                df["symbol"] = df["fund_code"].apply(self._normalize_symbol)
+            elif "fund_code" in df.columns:
+                df["symbol"] = df["fund_code"].apply(self._normalize_symbol)
             if "date" in df.columns or "date" in df.index.names:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
                 df.index = pd.DatetimeIndex(df.index)
                 df = df.sort_index()
+            keep_cols = ["fund_code", "symbol", "weight", "shares", "market_value"]
+            keep_cols = [c for c in keep_cols if c in df.columns]
+            df = df[keep_cols]
+            df["_source"] = "tushare"
             return df
         except Exception as e:
             logger.error(f"get_fund_portfolio for {fund_code}: {e}")
@@ -2016,6 +2036,33 @@ class TushareDataSource(AbstractDataSource):
             df = self._pro.fund_basic()
             if df is None or df.empty:
                 return pd.DataFrame()
+            col_map = {
+                "ts_code": "fund_code",
+                "name": "name",
+                "management": "management",
+                "custodian": "custodian",
+                "issue_date": "issue_date",
+                "found_date": "found_date",
+                "invest_type": "invest_type",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
+            if "type" in df.columns and "fund_type" not in df.columns:
+                df["fund_type"] = df["type"]
+            keep = [
+                "fund_code",
+                "name",
+                "fund_type",
+                "management",
+                "custodian",
+                "issue_date",
+                "found_date",
+                "invest_type",
+            ]
+            keep = [c for c in keep if c in df.columns]
+            df = df[keep]
+            df["_source"] = "tushare"
             return df
         except Exception as e:
             logger.error(f"get_fund_list: {e}")
@@ -2533,17 +2580,20 @@ class TushareDataSource(AbstractDataSource):
                 logger.warning(
                     "pro_bar(freq=%s, adj=%s) empty for %s — "
                     "falling back to UNADJUSTED bars",
-                    freq, adj, ts_symbol,
+                    freq,
+                    adj,
+                    ts_symbol,
                 )
             except Exception as e:
                 logger.warning(
                     "pro_bar(freq=%s, adj=%s) failed for %s (%s) — "
                     "falling back to UNADJUSTED bars",
-                    freq, adj, ts_symbol, e,
+                    freq,
+                    adj,
+                    ts_symbol,
+                    e,
                 )
-        return raw_api(
-            ts_code=ts_symbol, start_date=norm_start, end_date=norm_end
-        )
+        return raw_api(ts_code=ts_symbol, start_date=norm_start, end_date=norm_end)
 
     def get_stock_monthly(
         self,
@@ -2858,6 +2908,7 @@ class TushareDataSource(AbstractDataSource):
             self._ensure_pro()
             # Try stk_holdernumber first (shareholder count)
             import akshare as ak
+
             df = ak.stock_individual_info_em(symbol=symbol.split(".")[0])
             if df is not None and not df.empty:
                 rows = []
@@ -2865,9 +2916,21 @@ class TushareDataSource(AbstractDataSource):
                     item = str(row.get("item", ""))
                     value = row.get("value", None)
                     if "总股本" in item:
-                        rows.append({"share_type": "total", "share_count": float(value), "share_ratio": 1.0})
+                        rows.append(
+                            {
+                                "share_type": "total",
+                                "share_count": float(value),
+                                "share_ratio": 1.0,
+                            }
+                        )
                     elif "流通股" in item:
-                        rows.append({"share_type": "circulating", "share_count": float(value), "share_ratio": 1.0})
+                        rows.append(
+                            {
+                                "share_type": "circulating",
+                                "share_count": float(value),
+                                "share_ratio": 1.0,
+                            }
+                        )
                 if rows:
                     result = pd.DataFrame(rows)
                     result["symbol"] = symbol
@@ -3313,7 +3376,6 @@ class TushareDataSource(AbstractDataSource):
         logger.warning("get_realtime_hot not available in Tushare; use AKShare")
         return pd.DataFrame()
 
-
     # ══════════════════════════════════════════════════════════════
     # 财务指标补充数据 (fina_indicator)
     # Tushare API: pro.fina_indicator()
@@ -3365,7 +3427,9 @@ class TushareDataSource(AbstractDataSource):
                 "div_proc": "div_describe",
                 "cash_div": "cash_div",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "ts_code" in df.columns:
                 df["symbol"] = df["ts_code"].apply(normalize_symbol)
             if "ann_date" in df.columns and "ex_date" not in df.columns:
@@ -3401,7 +3465,9 @@ class TushareDataSource(AbstractDataSource):
                 "pledgor_name": "pledgor",
                 "pledgee_name": "pledgee",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error(f"get_pledge_detail for {symbol}: {e}")
@@ -3415,6 +3481,7 @@ class TushareDataSource(AbstractDataSource):
     def get_theme_list(self) -> pd.DataFrame:
         try:
             from .theme_provider import ThemeLocalProvider
+
             provider = ThemeLocalProvider()
             themes = provider.get_themes()
             if not themes:
@@ -3435,6 +3502,7 @@ class TushareDataSource(AbstractDataSource):
     def get_theme_basket(self, theme_name: str) -> pd.DataFrame:
         try:
             from .theme_provider import ThemeLocalProvider
+
             provider = ThemeLocalProvider()
             baskets = provider.get_theme_baskets()
             symbols = baskets.get(theme_name, [])
@@ -3468,7 +3536,6 @@ class TushareDataSource(AbstractDataSource):
         limit: int = 100,
     ) -> pd.DataFrame:
         raise NotImplementedError
-
 
 
 def init_tushare_data_source() -> None:

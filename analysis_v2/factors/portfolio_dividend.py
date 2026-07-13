@@ -430,29 +430,30 @@ def build_dividend_ttm_panel(
     不依赖 stock_valuation.dv_ttm（仅34天的瓶颈字段）。
     分红 TTM = trailing 12-month 每股现金分红 / 收盘价
     """
-    from pathlib import Path
-    import glob
+    from analysis_v2.core import FactorCache
 
     base = Path(cache_dir) / "market_data" / "meta" / "dividend"
     if not base.exists():
         logger.warning("[DividendTTM] meta/dividend not found at %s", base)
         return pd.DataFrame()
 
-    # ── 1. 加载所有分红事件 ──
-    files = sorted(glob.glob(str(base / "ex_date=*" / "data.parquet")))
-    if not files:
+    # ── 1. 加载所有分红事件（走 FactorCache.load_meta_panel，partition_key=ex_date）──
+    parts = FactorCache(cache_dir).load_meta_panel(
+        "dividend", None, None, ignore_partition=True, partition_key="ex_date",
+    )
+    if not isinstance(parts, dict) or not parts:
         logger.warning("[DividendTTM] No dividend event files found")
         return pd.DataFrame()
 
-    # ex_date is a Hive partition key (directory name), not a column in Parquet.
-    # Extract it from the file path and inject as a column.
     div_parts = []
-    for f in files:
-        df = pd.read_parquet(f)
-        # Path: .../market_data/meta/dividend/ex_date=YYYY-MM-DD/data.parquet
-        ex_date_str = f.split("ex_date=")[1].split("/")[0]
-        df["ex_date"] = ex_date_str
-        div_parts.append(df)
+    for ex_date_str, df in parts.items():
+        if df is None or df.empty:
+            continue
+        sub = df.copy()
+        # ex_date 来自分区目录名，需注入为列（Hive 风格）
+        if "ex_date" not in sub.columns:
+            sub["ex_date"] = ex_date_str
+        div_parts.append(sub)
     all_div = pd.concat(div_parts, ignore_index=True)
     all_div["ex_date"] = pd.to_datetime(all_div["ex_date"])
     all_div = all_div.dropna(subset=["cash_dividend"])

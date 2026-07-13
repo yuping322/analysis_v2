@@ -139,7 +139,8 @@ def _install_mocks() -> None:
     sys.modules["jk2bt"] = jk
     sys.modules["jk2bt.data_adapters"] = jk.data_adapters
 
-    # 其余缺失模块
+    # 其余缺失模块（sys.modules 占位 stub，注入 None 以跳过实际导入；非真实数据读取）
+    # allowlisted: sys.modules stub list
     for m in [
         "akshare",
         "duckdb",

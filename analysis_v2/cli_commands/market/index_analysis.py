@@ -124,11 +124,13 @@ def _load_index_ohlcv(
         sql += " AND date <= CAST(? AS DATE)"
         params.append(end)
     try:
+        # allowlisted: 指数行情读取（FactorCache 未覆盖指数，按 index_code 过滤）
         con = duckdb.connect()
         df = con.execute(sql, params).fetchdf()
         con.close()
     except Exception as e:  # pragma: no cover - fallback path
         logger.warning("duckdb read failed (%s), falling back to pd", e)
+        # allowlisted: 指数行情读取 fallback（FactorCache 未覆盖指数）
         df = pd.read_parquet(glob_path)
         if codes:
             df = df[df["index_code"].isin(codes)]
@@ -165,11 +167,13 @@ def _load_index_basic(
         sql += " AND date <= CAST(? AS DATE)"
         params.append(end)
     try:
+        # allowlisted: 指数估值读取（FactorCache 未覆盖指数 basic 表）
         con = duckdb.connect()
         df = con.execute(sql, params).fetchdf()
         con.close()
     except Exception as e:  # pragma: no cover - fallback path
         logger.warning("duckdb read basic failed (%s), falling back", e)
+        # allowlisted: 指数估值读取 fallback
         df = pd.read_parquet(glob_path)
         if codes:
             df = df[df["index_code"].isin(codes)]

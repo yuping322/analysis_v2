@@ -24,7 +24,7 @@ class IntradayKurtosisFactor(FactorBase):
     category = "intraday"
     description = "5分钟收益率的峰度 (Kurtosis)，衡量收益率分布的厚尾程度"
     detail = (
-        "数据来源：基于 AKShare 获取的 5 分钟 K 线数据（get_stock_minute），"
+        "数据来源：通过 data_source.get_stock_minute() 获取 5 分钟 K 线（数据源由 data_download 配置，可能来自 AKShare / Tushare 等），"
         "使用 close 价格序列。\n"
         "构造/计算方法：\n"
         "1. 计算收益率：rᵢ = ln(Closeᵢ / Closeᵢ₋₁)，i=1,2,...,m\n"
@@ -76,7 +76,7 @@ class ReturnRangeRatioFactor(FactorBase):
         "涨跌区间比 (Return Range Ratio)，收盘价波动范围占全天高低点范围的比例"
     )
     detail = (
-        "数据来源：基于 AKShare 获取的 5 分钟 K 线数据（get_stock_minute），"
+        "数据来源：通过 data_source.get_stock_minute() 获取 5 分钟 K 线（数据源由 data_download 配置，可能来自 AKShare / Tushare 等），"
         "使用 close、high 和 low 列。\n"
         "构造/计算方法：\n"
         "1. close_max = max(Close₁, Close₂, ..., Closeₘ)\n"
@@ -135,7 +135,7 @@ class UpDownRatioFactor(FactorBase):
     category = "intraday"
     description = "上涨下跌比 (Up/Down Ratio)，5分钟正收益次数与负收益次数之比"
     detail = (
-        "数据来源：基于 AKShare 获取的 5 分钟 K 线数据（get_stock_minute），"
+        "数据来源：通过 data_source.get_stock_minute() 获取 5 分钟 K 线（数据源由 data_download 配置，可能来自 AKShare / Tushare 等），"
         "使用 close 价格序列。\n"
         "构造/计算方法：\n"
         "1. 计算收益率：rᵢ = ln(Closeᵢ / Closeᵢ₋₁)，i=1,2,...,m\n"
@@ -196,7 +196,7 @@ class TailRatioFactor(FactorBase):
         "肥尾比率 (Tail Ratio)，95分位绝对值与5分位绝对值之比，衡量尾部不对称性"
     )
     detail = (
-        "数据来源：基于 AKShare 获取的 5 分钟 K 线数据（get_stock_minute），"
+        "数据来源：通过 data_source.get_stock_minute() 获取 5 分钟 K 线（数据源由 data_download 配置，可能来自 AKShare / Tushare 等），"
         "使用 close 价格序列。\n"
         "构造/计算方法：\n"
         "1. 计算收益率：rᵢ = ln(Closeᵢ / Closeᵢ₋₁)，i=1,2,...,m\n"

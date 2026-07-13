@@ -27,6 +27,7 @@ from analysis_v2.evaluation.statistics.fast_batch_evaluator import (
 
 logger = logging.getLogger("factor_pool_ext")
 from analysis_v2.factors.portfolio_dividend import build_dividend_ttm_panel
+from analysis_v2.core.factor_cache import FactorCache
 
 
 def safe_div(a: pd.DataFrame, b: pd.DataFrame) -> pd.DataFrame:
@@ -69,42 +70,33 @@ def _load_event_panel(
     index_cols: tuple = ("symbol",),
     extra_cols: list[str] | None = None,
 ) -> pd.DataFrame | None:
-    """从 parquet 分区加载事件数据并聚合为 date×symbol panel"""
-    from pathlib import Path
-    base = Path(cache_dir) / "market_data" / "daily" / subdir
-    if not base.exists():
+    """从 FactorCache.load_meta_panel 加载事件数据并聚合为 date×symbol panel"""
+    cache = FactorCache()
+    panels = cache.load_meta_panel(subdir, start=start_date, end=end_date, ignore_partition=True)
+    if not panels:
         return None
-    dirs = sorted([d for d in base.glob("date=*")
-                   if start_date <= d.name.split("=")[1] <= end_date])
-    if not dirs:
+    rows = []
+    for date_str, df in panels.items():
+        if df is None or df.empty:
+            continue
+        cols = ["symbol"] + (extra_cols if extra_cols else [target_col])
+        avail = [c for c in cols if c in df.columns and c != "date"]
+        if not avail:
+            continue
+        sub = df[avail].copy()
+        sub["date"] = date_str
+        rows.append(sub)
+    if not rows:
         return None
-    dfs = []
-    for d in dirs:
-        date_str = d.name.split("=")[1]
-        for fname in ("data.parquet", "part_0000.parquet", "data_0.parquet"):
-            fpath = d / fname
-            if fpath.exists():
-                try:
-                    cols = ["symbol"] + (extra_cols if extra_cols else [target_col])
-                    df = pd.read_parquet(fpath, columns=[c for c in cols if c != "date"])
-                    df["date"] = date_str
-                    dfs.append(df)
-                except Exception:
-                    pass
-                break
-    if not dfs:
-        return None
-    all_df = pd.concat(dfs, ignore_index=True)
+    all_df = pd.concat(rows, ignore_index=True)
     all_df["symbol"] = all_df["symbol"].str.lower().str.strip()
     if extra_cols:
-        # Aggregate by date and symbol with mean for ratio cols, sum for amount cols
         pivot = all_df.groupby(["date", "symbol"])[extra_cols].mean().reset_index()
         result = pivot.pivot_table(index="date", columns="symbol", values=target_col, aggfunc=aggfunc).sort_index()
     else:
         pivot = all_df.groupby(["date", "symbol"])[target_col].agg(aggfunc).reset_index()
         result = pivot.pivot_table(index="date", columns="symbol", values=target_col).sort_index()
     result = result.astype(float)
-    # Convert string index to DatetimeIndex for consistent intersection/reindex
     if not isinstance(result.index, pd.DatetimeIndex):
         result.index = pd.to_datetime(result.index)
     return result
@@ -513,28 +505,24 @@ def add_blocktrade_factors(panels: dict, cache_dir: str,
         logger.warning("[BlockTrade] No data loaded")
         return panels
 
-    # Load multiple columns
-    base = Path(cache_dir) / "market_data" / "daily" / "block_trade"
-    dirs = sorted([d for d in base.glob("date=*")
-                   if start_date <= d.name.split("=")[1] <= end_date])
-    dfs = []
-    for d in dirs:
-        date_str = d.name.split("=")[1]
-        for fname in ("data.parquet", "part_0000.parquet"):
-            fpath = d / fname
-            if fpath.exists():
-                try:
-                    df = pd.read_parquet(fpath, columns=["symbol", "premium_rate", "amount_to_float_ratio", "amount", "volume"])
-                    df["date"] = date_str
-                    dfs.append(df)
-                except Exception:
-                    pass
-                break
-
-    if not dfs:
+    # 多列聚合：通过 FactorCache.load_meta_panel 拿 long-format
+    panels_raw = FactorCache().load_meta_panel(
+        "block_trade", start=start_date, end=end_date, ignore_partition=True,
+    )
+    rows = []
+    for d_str, df in (panels_raw or {}).items():
+        if df is None or df.empty:
+            continue
+        keep = [c for c in ["symbol", "premium_rate", "amount_to_float_ratio", "amount", "volume"]
+                if c in df.columns]
+        if len(keep) <= 1:
+            continue
+        sub = df[keep].copy()
+        sub["date"] = d_str
+        rows.append(sub)
+    if not rows:
         return panels
-
-    bt_all = pd.concat(dfs, ignore_index=True)
+    bt_all = pd.concat(rows, ignore_index=True)
     bt_all["symbol"] = bt_all["symbol"].str.lower().str.strip()
 
     for col, agg in [("premium_rate", "mean"), ("amount_to_float_ratio", "sum"),
@@ -576,29 +564,28 @@ def add_blocktrade_factors(panels: dict, cache_dir: str,
 def add_dragontiger_factors(panels: dict, cache_dir: str,
                             start_date: str, end_date: str,
                             c: pd.DataFrame) -> dict:
-    """龙虎榜因子"""
-    base = Path(cache_dir) / "market_data" / "daily" / "dragon_tiger"
-    if not base.exists():
-        return panels
-    dirs = sorted([d for d in base.glob("date=*")
-                   if start_date <= d.name.split("=")[1] <= end_date])
-    dfs = []
-    for d in dirs:
-        date_str = d.name.split("=")[1]
-        for fname in ("data.parquet", "part_0000.parquet"):
-            fpath = d / fname
-            if fpath.exists():
-                try:
-                    df = pd.read_parquet(fpath, columns=["symbol", "buy_amount", "sell_amount", "net_amount"])
-                    df["date"] = date_str
-                    dfs.append(df)
-                except Exception:
-                    pass
-                break
-    if not dfs:
+    """龙虎榜因子（走 FactorCache.load_meta_panel）"""
+    raw = FactorCache().load_meta_panel(
+        "dragon_tiger", start=start_date, end=end_date, ignore_partition=True,
+    )
+    if not raw:
         logger.warning("[DragonTiger] No data loaded")
         return panels
-
+    rows = []
+    for d_str, df in raw.items():
+        if df is None or df.empty:
+            continue
+        keep = [c for c in ["symbol", "buy_amount", "sell_amount", "net_amount"]
+                if c in df.columns]
+        if len(keep) <= 1:
+            continue
+        sub = df[keep].copy()
+        sub["date"] = d_str
+        rows.append(sub)
+    if not rows:
+        logger.warning("[DragonTiger] No data loaded")
+        return panels
+    dfs = rows
     dt_all = pd.concat(dfs, ignore_index=True)
     dt_all["symbol"] = dt_all["symbol"].str.lower().str.strip()
 
@@ -645,30 +632,22 @@ def add_limitup_factors(panels: dict, cache_dir: str,
                         c: pd.DataFrame, rets: pd.DataFrame) -> dict:
     """涨停/连板因子"""
     for pool_type, prefix in [("limit_up_pool", "limit_up"), ("limit_down_pool", "limit_down")]:
-        base = Path(cache_dir) / "market_data" / "daily" / pool_type
-        if not base.exists():
+        raw = FactorCache().load_meta_panel(
+            pool_type, start=start_date, end=end_date, ignore_partition=True,
+        )
+        if not raw:
             continue
-        dirs = sorted([d for d in base.glob("date=*")
-                       if start_date <= d.name.split("=")[1] <= end_date])
         dfs = []
-        for d in dirs:
-            date_str = d.name.split("=")[1]
-            for fname in ("data.parquet", "part_0000.parquet"):
-                fpath = d / fname
-                if fpath.exists():
-                    try:
-                        cols = ["symbol"]
-                        df = pd.read_parquet(fpath)
-                        # 只选有的列
-                        avail = [c for c in ["symbol", "limit_times", "first_limit_time", "turnover_rate", "float_mkt_cap"]
-                                 if c in df.columns]
-                        df = df[avail]
-                        df["date"] = date_str
-                        dfs.append(df)
-                    except Exception:
-                        pass
-                    break
-
+        want = ["symbol", "limit_times", "first_limit_time", "turnover_rate", "float_mkt_cap"]
+        for d_str, df in raw.items():
+            if df is None or df.empty:
+                continue
+            avail = [c for c in want if c in df.columns]
+            if not avail or "symbol" not in avail:
+                continue
+            sub = df[avail].copy()
+            sub["date"] = d_str
+            dfs.append(sub)
         if not dfs:
             continue
 
@@ -781,102 +760,82 @@ def add_liquidity_factors(panels: dict,
 
 
 def _load_macro_ts(cache_dir, subdir, date_col, cols, start_date, end_date):
-    """加载宏观时间序列（单行/日）并统一索引"""
-    base = Path(cache_dir) / "market_data" / "daily" / subdir
-    if not base.exists():
+    """加载宏观时间序列（单行/日）并统一索引（走 FactorCache.load_meta_panel）"""
+    cache = FactorCache()
+    panels = cache.load_meta_panel(subdir, start=start_date, end=end_date, ignore_partition=True)
+    if not panels:
         return None
-    dirs = sorted([d for d in base.glob("date=*")
-                   if start_date <= d.name.split("=")[1] <= end_date])
     rows = []
-    # Build alias map so that e.g. ["3m"] matches both "3m" and "shibor_3m".
-    # The shibor schema changed at some point in 2026 — old parquet has
-    # "shibor_3m", new parquet has "3m". Both must resolve.
+    # shibor schema 在 2026 切换：旧 parquet 用 shibor_3m，新 parquet 用 3m。
+    # load_meta_panel 拿到原列后做别名归一。
     alias_map = {}
     for c in cols:
         alias_map[c] = c
         alias_map[f"shibor_{c}"] = c
-    for d in dirs:
-        ds_ = d.name.split("=")[1]
-        for fn in ("data.parquet", "part_0000.parquet"):
-            fpath = d / fn
-            if fpath.exists():
-                try:
-                    df = pd.read_parquet(fpath)
-                    # Rename aliased columns to the canonical short name
-                    df = df.rename(columns={k: v for k, v in alias_map.items()
-                                              if k in df.columns})
-                    # Keep index as YYYY-MM-DD string to match rets.index
-                    df["date"] = ds_
-                    rows.append(df[["date"] + cols])
-                except Exception:
-                    pass
-                break
+    for date_str, df in panels.items():
+        if df is None or df.empty:
+            continue
+        df = df.rename(columns={k: v for k, v in alias_map.items() if k in df.columns})
+        avail = [c for c in cols if c in df.columns]
+        if not avail:
+            continue
+        df = df[avail].copy()
+        df["date"] = date_str
+        rows.append(df)
     if not rows:
         return None
     ts = pd.concat(rows, ignore_index=True).set_index("date").sort_index()
     ts = ts[~ts.index.duplicated(keep="first")]
-    # Convert string index to DatetimeIndex for consistent intersection
     if not isinstance(ts.index, pd.DatetimeIndex):
         ts.index = pd.to_datetime(ts.index)
     return ts
 
 
 def _load_money_flow_panel(cache_dir, start_date, end_date, min_stocks=500):
-    """加载资金流并返回 long-format DataFrame"""
-    base = Path(cache_dir) / "market_data" / "daily" / "money_flow"
-    if not base.exists():
+    """加载资金流并返回 long-format DataFrame（走 FactorCache.load_meta_panel）"""
+    panels = FactorCache().load_meta_panel(
+        "money_flow", start=start_date, end=end_date, ignore_partition=True,
+    )
+    if not panels:
         return None
-    dirs = sorted([d for d in base.glob("date=*")
-                   if start_date <= d.name.split("=")[1] <= end_date])
-    dfs = []
-    for d in dirs:
-        ds_ = d.name.split("=")[1]
-        for fn in ("data.parquet", "part_0000.parquet"):
-            fpath = d / fn
-            if fpath.exists():
-                try:
-                    df = pd.read_parquet(fpath, columns=["symbol", "date",
-                                                          "net_inflow", "net_inflow_pct",
-                                                          "super_large_net_inflow",
-                                                          "large_net_inflow",
-                                                          "medium_net_inflow",
-                                                          "small_net_inflow"])
-                    df["date"] = ds_
-                    if len(df) >= min_stocks:
-                        dfs.append(df)
-                except Exception:
-                    pass
-                break
-    if not dfs:
+    want = ["net_inflow", "net_inflow_pct", "super_large_net_inflow",
+            "large_net_inflow", "medium_net_inflow", "small_net_inflow"]
+    rows = []
+    for d_str, df in panels.items():
+        if df is None or df.empty:
+            continue
+        avail = [c for c in ["symbol"] + want if c in df.columns]
+        if len(avail) <= 1:
+            continue
+        sub = df[avail].copy()
+        sub["date"] = d_str
+        if len(sub) >= min_stocks:
+            rows.append(sub)
+    if not rows:
         return None
-    all_flow = pd.concat(dfs, ignore_index=True)
+    all_flow = pd.concat(rows, ignore_index=True)
     # Match rets.columns casing (lowercase .sz/.sh suffix) so pivot joins work.
     all_flow["symbol"] = all_flow["symbol"].str.lower().str.strip()
     return all_flow
 
 
 def _load_industry_close(cache_dir, start_date, end_date):
-    """加载行业指数日线 → date×industry_code close panel"""
-    base = Path(cache_dir) / "market_data" / "daily" / "industry_daily"
-    if not base.exists():
+    """加载行业指数日线 → date×industry_code close panel（走 FactorCache.load_meta_panel）"""
+    cache = FactorCache()
+    panels = cache.load_meta_panel("industry_daily", start=start_date, end=end_date, ignore_partition=True)
+    if not panels:
         return None
-    dirs = sorted([d for d in base.glob("date=*")
-                   if start_date <= d.name.split("=")[1] <= end_date])
-    dfs = []
-    for d in dirs:
-        ds_ = d.name.split("=")[1]
-        for fn in ("data.parquet", "part_0000.parquet"):
-            fpath = d / fn
-            if fpath.exists():
-                try:
-                    df = pd.read_parquet(fpath, columns=["industry_code", "close", "change_pct"])
-                    # Keep index as YYYY-MM-DD string to match rets.index
-                    df["date"] = ds_
-                    dfs.append(df)
-                except Exception:
-                    pass
-                break
-    if not dfs:
+    rows = []
+    for date_str, df in panels.items():
+        if df is None or df.empty:
+            continue
+        avail = [c for c in ["industry_code", "close", "change_pct"] if c in df.columns]
+        if "industry_code" not in avail:
+            continue
+        sub = df[avail].copy()
+        sub["date"] = date_str
+        rows.append(sub)
+    if not rows:
         return None
     all_ind = pd.concat(dfs, ignore_index=True)
     pivot = all_ind.pivot_table(index="date", columns="industry_code",
@@ -979,20 +938,16 @@ def add_growth_composite(panels: dict) -> dict:
     if panels.get(_c_key):
         yoy_cols = [k for k in panels if k.startswith("yoy_")]
     else:
-        base = Path(cache_dir) / "factors"
-        fin_fp = sorted(glob.glob(str(base / "**/factors_financial.parquet"), recursive=True))
-        fdfs = []
-        for f in fin_fp:
-            try:
-                dt = pd.to_datetime(Path(f).parent.name)
-                # Load financial files with yoy_* columns (present in 2024 cache)
-                if dt >= pd.to_datetime("2024-01-01"):
-                    df = pd.read_parquet(f)
-                    if not df.empty and df["date"].dtype == "object":
-                        df["date"] = pd.to_datetime(df["date"])
-                    fdfs.append(df)
-            except Exception:
-                pass
+        # 财务因子 yoy_* 走 FactorCache.list_available + get_many（替代原 glob 直读）
+        cache = FactorCache()
+        avail = cache.list_available_with_dates(start_date=start_date, end_date=end_date)
+        yoy_factors = [n for n in avail if n.startswith("yoy_")]
+        if not yoy_factors:
+            logger.info("  [Growth] No yoy_* factors available in FactorCache")
+            return panels
+        fdict = cache.get_many(yoy_factors, start=start_date, end=end_date)
+        fdfs = [df.assign(date=pd.to_datetime(df.index.get_level_values(0)))
+                for df in fdict.values() if df is not None and not df.empty]
         if not fdfs:
             logger.info("  [Growth] No financial parquet data found")
             return panels
@@ -1257,14 +1212,9 @@ def add_sector_industry_factors(panels, cache_dir, c, rets, start_date="2026-01-
         logger.warning("[Industry] industry_meta directory not found")
         return panels
 
-    meta_dirs = sorted([d for d in meta_path.glob("fetch_date=*")])
-    if not meta_dirs:
-        logger.warning("[Industry] No industry_meta snapshots found")
-        return panels
-
-    latest = meta_dirs[-1]
-    meta = pd.read_parquet(str(latest / "data.parquet"))
+    meta = FactorCache().load_meta_panel("industry")  # snapshot 表
     if meta is None or meta.empty:
+        logger.warning("[Industry] No industry_meta snapshot found")
         return panels
 
     ind_map = meta.set_index("symbol")["industry_l1"].to_dict()
@@ -1370,14 +1320,9 @@ def build_sector_report(
         logger.warning("[SectorReport] industry_meta directory not found")
         return None
 
-    meta_dirs = sorted([d for d in meta_path.glob("fetch_date=*")])
-    if not meta_dirs:
-        logger.warning("[SectorReport] No industry_meta snapshots found")
-        return None
-
-    latest = meta_dirs[-1]
-    meta = pd.read_parquet(str(latest / "data.parquet"))
+    meta = FactorCache().load_meta_panel("industry")
     if meta is None or meta.empty:
+        logger.warning("[SectorReport] No industry_meta snapshot found")
         return None
 
     ind_map = meta.set_index("symbol")["industry_l1"].to_dict()
@@ -1550,19 +1495,17 @@ def evaluate_new_factors(
         [d for d in base.glob("date=*") if load_start <= d.name.split("=")[1] <= end_date]
     ) if base.exists() else []
 
+    val_panels = FactorCache().load_meta_panel(
+        "stock_valuation", start=load_start, end=end_date, ignore_partition=True,
+    )
     val_dfs = []
-    for vd in vdirs:
-        date_str = vd.name.split("=")[1]
-        for fname in ("data.parquet", "part_0000.parquet", "data_0.parquet"):
-            fpath = vd / fname
-            if fpath.exists():
-                try:
-                    df = pd.read_parquet(fpath)
-                    df["date"] = date_str
-                    val_dfs.append(df)
-                except Exception:
-                    continue
-                break
+    if val_panels:
+        for d_str, df in val_panels.items():
+            if df is None or df.empty:
+                continue
+            sub = df.copy()
+            sub["date"] = d_str
+            val_dfs.append(sub)
 
     pb = ps = pcf = dv_ratio = dv_ttm = turnover_ratio = total_shares = None
     if val_dfs:
@@ -1617,40 +1560,24 @@ def evaluate_new_factors(
     logger.info(f"  Valuation: PE={pe is not None}, PB={pb is not None}, "
                 f"dv_ttm={dv_ttm is not None}")
 
-    # ── Also load turnover_rate from stock_daily (stock_valuation has all NaN) ──
+    # ── turnover_rate from stock_daily (走 FactorCache.load_market_panel) ──
     turnover_rate_stock_daily = None
-    daily_base = Path(cache_dir) / "market_data" / "daily" / "stock_daily"
-    if daily_base.exists():
-        tr_dirs = sorted(
-            [d for d in daily_base.glob("date=*")
-             if load_start <= d.name.split("=")[1] <= end_date]
+    try:
+        market_panel = FactorCache().load_market_panel(
+            start=load_start, end=end_date, columns=["turnover_rate"],
         )
-        tr_dfs = []
-        for d in tr_dirs:
-            date_str = d.name.split("=")[1]
-            for fname in ("data_0.parquet", "data.parquet"):
-                fpath = d / fname
-                if fpath.exists():
-                    try:
-                        df = pd.read_parquet(fpath, columns=["symbol", "turnover_rate"])
-                        df["date"] = date_str
-                        tr_dfs.append(df)
-                    except Exception:
-                        pass
-                    break
-        if tr_dfs:
-            tr_all = pd.concat(tr_dfs, ignore_index=True)
-            tr_all["symbol"] = tr_all["symbol"].str.lower()
-            tr_pivot = tr_all.pivot_table(
-                index="date", columns="symbol", values="turnover_rate", aggfunc="first"
-            ).sort_index().astype(float)
-            tr_pivot.index = pd.to_datetime(tr_pivot.index)
-            turnover_rate_stock_daily = tr_pivot.reindex(
-                index=rets.index, columns=rets.columns)
+        if market_panel and "turnover_rate" in market_panel:
+            tr_pivot = market_panel["turnover_rate"].astype(float)
+            tr_pivot = tr_pivot.reindex(index=rets.index, columns=rets.columns)
+            turnover_rate_stock_daily = tr_pivot
             logger.info(f"  stock_daily turnover_rate loaded: {turnover_rate_stock_daily.shape}")
-            # Override the NaN-filled valuation version
-            turnover_ratio = turnover_rate_stock_daily
-            logger.info(f"  Using stock_daily turnover_rate for liquidity ({turnover_rate_stock_daily.notna().sum().sum() / turnover_rate_stock_daily.size * 100:.1f}% non-NaN)")
+    except Exception as _exc:
+        logger.info(f"  stock_daily turnover_rate load skipped: {_exc}")
+
+    if turnover_rate_stock_daily is not None and not turnover_rate_stock_daily.empty:
+        # Override the NaN-filled valuation version
+        turnover_ratio = turnover_rate_stock_daily
+        logger.info(f"  Using stock_daily turnover_rate for liquidity ({turnover_rate_stock_daily.notna().sum().sum() / turnover_rate_stock_daily.size * 100:.1f}% non-NaN)")
 
     # ── Replace dv_ttm/dv_ratio with reconstructed panel from dividend events ──
     logger.info("[DividendTTM] Reconstructing dv_ttm from meta/dividend event stream...")

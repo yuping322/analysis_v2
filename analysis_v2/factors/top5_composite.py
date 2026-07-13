@@ -8,7 +8,6 @@ Registered as FactorBase for CLI discovery and FactorCache.get() access.
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -17,8 +16,6 @@ from ..core import FactorCache
 from .base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)
-
-_CACHE = Path("data_cache") / "factors"
 
 COMPOSITE_MAP: dict[str, str] = {
     "top5_eq_raw": "Equal-weight composite, no sign correction",
@@ -29,7 +26,11 @@ COMPOSITE_MAP: dict[str, str] = {
 
 
 class Top5CompositeFactor(FactorBase):
-    """Reads pre-computed top-5 multi-factor composite from parquet cache."""
+    """Loads pre-computed top-5 multi-factor composite via FactorCache.
+
+    数据源：FactorCache.get(self.name, start, end) — 走 factor_batch 离线生成的
+    data_cache/factors/{name}/ 面板，禁止 pd.read_parquet 直接遍历分区。
+    """
 
     name = ""
     category = "composite"
@@ -41,50 +42,48 @@ class Top5CompositeFactor(FactorBase):
         super().__init__(**kwargs)
         self.name = name
         self.description = description
-        self._name_no_prefix = name.replace("top5_", "")
-        self._dir = _CACHE / self._name_no_prefix
+        self._cache = FactorCache()
 
     def compute(
         self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series | pd.DataFrame:
-        """Single-symbol compute: loads from parquet cache for the given date."""
+        """Single-symbol compute: pulls panel via FactorCache and slices."""
         if end_date is None:
             return pd.Series(dtype=float, name=symbol)
         dt = pd.Timestamp(end_date)
-        fp = self._dir / str(dt.year) / f"{self._name_no_prefix}_{dt.strftime('%Y-%m-%d')}.parquet"
-        if not fp.exists():
+        # 拉 1 天的窗口，ffill_days=0 避免跨日填充
+        panel = self._cache.get(
+            self.name,
+            dt.strftime("%Y-%m-%d"),
+            dt.strftime("%Y-%m-%d"),
+            ffill_days=0,
+        )
+        if panel.empty or dt not in panel.index:
             return pd.Series(np.nan, index=[dt], name=symbol)
-        try:
-            df = pd.read_parquet(fp)
-        except Exception:
+        if symbol not in panel.columns:
             return pd.Series(np.nan, index=[dt], name=symbol)
-        row = df[df["symbol"] == symbol]
-        if row.empty:
-            return pd.Series(np.nan, index=[dt], name=symbol)
-        val = row.iloc[0].get(self._name_no_prefix, np.nan)
-        return pd.Series([val], index=[dt], name=symbol)
+        return pd.Series([panel.loc[dt, symbol]], index=[dt], name=symbol)
 
     def compute_batch(
         self, symbols: list[str], end_date=None, **kwargs
     ) -> pd.DataFrame:
-        """Batch compute: loads entire parquet file for the given date."""
+        """Batch compute: pulls panel via FactorCache and reindexes to symbols."""
         if end_date is None:
             return pd.DataFrame(index=pd.DatetimeIndex([]), columns=symbols)
         dt = pd.Timestamp(end_date)
-        fp = self._dir / str(dt.year) / f"{self._name_no_prefix}_{dt.strftime('%Y-%m-%d')}.parquet"
-        if not fp.exists():
+        panel = self._cache.get(
+            self.name,
+            dt.strftime("%Y-%m-%d"),
+            dt.strftime("%Y-%m-%d"),
+            ffill_days=0,
+        )
+        if panel.empty or dt not in panel.index:
             return pd.DataFrame(index=[dt], columns=symbols, dtype=float)
-        try:
-            df = pd.read_parquet(fp)
-        except Exception:
-            return pd.DataFrame(index=[dt], columns=symbols, dtype=float)
+        row = panel.loc[dt]
         result = pd.DataFrame(index=[dt], columns=symbols, dtype=float)
-        col = self._name_no_prefix
-        if col in df.columns:
-            val_map = df.set_index("symbol")[col].to_dict()
-            for sym in symbols:
-                if sym in val_map:
-                    result.loc[dt, sym] = val_map[sym]
+        for sym in symbols:
+            if sym in row.index:
+                result.loc[dt, sym] = row[sym]
         return result
 
 

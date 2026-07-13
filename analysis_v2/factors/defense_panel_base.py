@@ -1,18 +1,22 @@
-"""
-Defense 因子面板基类 — 共享数据加载与面板计算
+"""Defense 因子面板基类 — 共享数据加载与面板计算
 
 为 evaluate_defense_alpha_theme.py 中的所有因子提供批量计算支持。
 每个域（VPIN/Sentiment/Micro/等）提供 _compute_<domain>_panels() 函数。
 FactorBase 子类通过 DefenseBatchFactor 基类调用面板函数。
+
+数据加载统一走 FactorCache / event_live.fetch，禁止直接 pd.read_parquet 遍历分区。
 """
 
 from __future__ import annotations
 
 import logging
-from typing import Any
+import warnings
 
 import numpy as np
 import pandas as pd
+
+from analysis_v2.core import FactorCache
+from analysis_v2.data.abstract_data_source import DataSourceContext
 
 from .base import FactorBase
 
@@ -27,30 +31,44 @@ def load_ohlcv_panels(
     cache_dir: str,
     start_date: str,
     end_date: str,
-) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame,
-            pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame,
-            pd.DataFrame | None, pd.DataFrame | None]:
+) -> tuple[
+    pd.DataFrame,
+    pd.DataFrame,
+    pd.DataFrame,
+    pd.DataFrame,
+    pd.DataFrame,
+    pd.DataFrame,
+    pd.DataFrame,
+    pd.DataFrame,
+    pd.DataFrame | None,
+    pd.DataFrame | None,
+]:
     """加载 OHLCV + amount 面板数据，和 _cmd_strategy_a 方式一致
 
     Returns:
         c, o, h, l, v, a_amt, rets, concurrent_rets, pe, mc
         All are date×symbol DataFrames.
     """
-    import warnings
     warnings.warn(
-        "defense_panel_base.load_ohlcv_panels is deprecated — "
+        "defense_panel_base.load_ohlcv_panels is deprecated - "
         "use FactorCache (analysis_v2.core.FactorCache) directly.",
         DeprecationWarning,
         stacklevel=2,
     )
-    from analysis_v2.core.factor_cache import FactorCache
-
     cache = FactorCache(cache_dir)
 
-    # Load OHLCV + amount via FactorCache (replaces fast_batch_evaluator.load_raw_data)
-    panels = cache.load_market_panel(start_date, end_date, columns=[
-        "close", "open", "high", "low", "volume", "amount",
-    ])
+    panels = cache.load_market_panel(
+        start_date,
+        end_date,
+        columns=[
+            "close",
+            "open",
+            "high",
+            "low",
+            "volume",
+            "amount",
+        ],
+    )
 
     c = panels.get("close", pd.DataFrame())
     o = panels.get("open", pd.DataFrame())
@@ -59,21 +77,26 @@ def load_ohlcv_panels(
     v = panels.get("volume", pd.DataFrame())
     a_amt = panels.get("amount", pd.DataFrame())
 
-    # Compute returns (same as store + forward pct_change)
     rets = c.pct_change().shift(-1) if not c.empty else pd.DataFrame()
     concurrent_rets = c.pct_change() if not c.empty else pd.DataFrame()
 
-    # Load valuation (if available)
-    from analysis_v2.core.factor_cache import FactorCache as _FC
     try:
-        val = _FC(cache_dir).load_meta_panel("stock_valuation", start_date, end_date,
-                                              columns=["pe_ratio", "market_cap", "circulating_market_cap"])
-        pe = val.get("pe_ratio", None) if val else None
-        mc = val.get("market_cap", None) if val else None
-        if pe is not None and not pe.empty:
-            pe = pe.astype(float)
-        if mc is not None and not mc.empty:
-            mc = mc.astype(float)
+        val = FactorCache(cache_dir).load_meta_panel(
+            "stock_valuation",
+            start_date,
+            end_date,
+            columns=["pe_ratio", "market_cap", "circulating_market_cap"],
+        )
+        if isinstance(val, pd.DataFrame) and not val.empty:
+            pe = val.get("pe_ratio") if "pe_ratio" in val.columns else None
+            mc = val.get("market_cap") if "market_cap" in val.columns else None
+            if pe is not None and not (isinstance(pe, pd.DataFrame) and pe.empty):
+                pe = pe.astype(float) if hasattr(pe, "astype") else None
+            if mc is not None and not (isinstance(mc, pd.DataFrame) and mc.empty):
+                mc = mc.astype(float) if hasattr(mc, "astype") else None
+        else:
+            pe = None
+            mc = None
     except Exception:
         pe = None
         mc = None
@@ -81,60 +104,68 @@ def load_ohlcv_panels(
     return c, o, h, l, v, a_amt, rets, concurrent_rets, pe, mc
 
 
-def load_event_panel(
-    cache_dir: str, subdir: str, start_date: str, end_date: str,
-    target_col: str, aggfunc: str = "sum",
-    extra_cols: list[str] | None = None,
-    c: pd.DataFrame | None = None,
-) -> pd.DataFrame | None:
-    """从 parquet 分区加载事件数据并聚合为 date×symbol panel"""
-    from pathlib import Path
+def _fetch_event_rows(
+    cache_dir: str,
+    subdir: str,
+    start_date: str,
+    end_date: str,
+    cols_needed: list[str],
+) -> list[pd.DataFrame]:
+    """Fetch per-date rows for an event table or per-day meta subdir."""
+    from analysis_v2.core.factor_cache import FactorCache
+    from analysis_v2.data.event_live import fetch as _fetch_event
+    from analysis_v2.data.event_live import supported_tables
 
-    base = Path(cache_dir) / "market_data" / "daily" / subdir
-    if not base.exists():
-        return None
-    dirs = sorted(
-        [d for d in base.glob("date=*")
-         if start_date <= d.name.split("=")[1] <= end_date]
-    )
-    if not dirs:
-        return None
-    dfs = []
-    for d in dirs:
-        date_str = d.name.split("=")[1]
-        for fname in ("data.parquet", "part_0000.parquet", "data_0.parquet"):
-            fpath = d / fname
-            if fpath.exists():
-                try:
-                    cols_to_read = ["symbol"] + (
-                        extra_cols if extra_cols else [target_col]
-                    )
-                    df = pd.read_parquet(
-                        fpath, columns=[c for c in cols_to_read if c != "date"]
-                    )
-                    df["date"] = date_str
-                    dfs.append(df)
-                except Exception:
-                    pass
-                break
-    if not dfs:
-        return None
-    all_df = pd.concat(dfs, ignore_index=True)
-    all_df["symbol"] = all_df["symbol"].str.lower().str.strip()
-    if extra_cols:
-        pivot = (
-            all_df.groupby(["date", "symbol"])[extra_cols]
-            .mean()
-            .reset_index()
+    rows: list[pd.DataFrame] = []
+    if subdir in set(supported_tables()):
+        live_dates = pd.date_range(
+            pd.Timestamp(start_date), pd.Timestamp(end_date), freq="B"
         )
+        for d in live_dates:
+            dstr = d.strftime("%Y-%m-%d")
+            df = _fetch_event(subdir, date=dstr, write_cache=True)
+            if df is None or df.empty:
+                continue
+            keep = [col for col in cols_needed if col in df.columns]
+            if not keep:
+                continue
+            sub = df[keep].copy()
+            sub["date"] = dstr
+            rows.append(sub)
+    else:
+        per_date = FactorCache(cache_dir).load_meta_panel(
+            subdir, start_date, end_date, ignore_partition=True
+        )
+        if isinstance(per_date, dict):
+            for dstr, df in per_date.items():
+                if df is None or df.empty:
+                    continue
+                keep = [col for col in cols_needed if col in df.columns]
+                if not keep:
+                    continue
+                sub = df[keep].copy()
+                sub["date"] = dstr
+                rows.append(sub)
+    return rows
+
+
+def _pivot_long_to_panel(
+    all_df: pd.DataFrame,
+    target_col: str,
+    aggfunc: str,
+    extra_cols: list[str],
+) -> pd.DataFrame:
+    """Pivot long-format rows into date×symbol panel."""
+    if not extra_cols:
+        return pd.DataFrame()
+    if len(extra_cols) > 1:
+        pivot = all_df.groupby(["date", "symbol"])[extra_cols].mean().reset_index()
         result = pivot.pivot_table(
             index="date", columns="symbol", values=target_col, aggfunc=aggfunc
         ).sort_index()
     else:
         pivot = (
-            all_df.groupby(["date", "symbol"])[target_col]
-            .agg(aggfunc)
-            .reset_index()
+            all_df.groupby(["date", "symbol"])[target_col].agg(aggfunc).reset_index()
         )
         result = pivot.pivot_table(
             index="date", columns="symbol", values=target_col
@@ -142,11 +173,36 @@ def load_event_panel(
     result = result.astype(float)
     if not isinstance(result.index, pd.DatetimeIndex):
         result.index = pd.to_datetime(result.index)
+    return result
 
-    # Reindex to match c's index and columns if c provided
-    if c is not None:
+
+def load_event_panel(  # noqa: PLR0913
+    cache_dir: str,
+    subdir: str,
+    start_date: str,
+    end_date: str,
+    target_col: str,
+    aggfunc: str = "sum",
+    extra_cols: list[str] | None = None,
+    c: pd.DataFrame | None = None,
+) -> pd.DataFrame | None:
+    """从事件表或 meta 表加载 long-format 行 → pivot 为 date×symbol panel。
+
+    - subdir 在 ``supported_tables()`` 中 → 走 ``EventLive.fetch`` 按需实时拉取
+    - 其他 meta 表 → 走 ``FactorCache.load_meta_panel`` 统一入口
+    """
+    if not subdir:
+        return None
+    extra_cols = list(extra_cols or []) or [target_col]
+    cols_needed = sorted({"symbol", *extra_cols})
+    rows = _fetch_event_rows(cache_dir, subdir, start_date, end_date, cols_needed)
+    if not rows:
+        return None
+    all_df = pd.concat(rows, ignore_index=True)
+    all_df["symbol"] = all_df["symbol"].astype(str).str.lower().str.strip()
+    result = _pivot_long_to_panel(all_df, target_col, aggfunc, extra_cols)
+    if c is not None and not result.empty:
         result = result.reindex(index=c.index, columns=c.columns)
-        # If all NaN after reindex, try with DatetimeIndex
         if result.notna().sum().sum() == 0 and len(result) > 0:
             result.index = pd.to_datetime(result.index)
             result = result.reindex(index=c.index, columns=c.columns)
@@ -154,79 +210,59 @@ def load_event_panel(
 
 
 def load_money_flow_panel(
-    cache_dir: str, start_date: str, end_date: str,
+    cache_dir: str,
+    start_date: str,
+    end_date: str,
     min_stocks: int = 500,
 ) -> pd.DataFrame | None:
-    """加载资金流并返回 long-format DataFrame"""
-    from pathlib import Path
-
-    base = Path(cache_dir) / "market_data" / "daily" / "money_flow"
-    if not base.exists():
-        return None
-    dirs = sorted(
-        [d for d in base.glob("date=*")
-         if start_date <= d.name.split("=")[1] <= end_date]
+    """加载资金流并返回 long-format DataFrame（走 FactorCache 统一入口）"""
+    per_date = FactorCache(cache_dir).load_meta_panel(
+        "money_flow", start_date, end_date, ignore_partition=True
     )
-    dfs = []
-    for d in dirs:
-        ds_ = d.name.split("=")[1]
-        for fn in ("data.parquet", "part_0000.parquet"):
-            fpath = d / fn
-            if fpath.exists():
-                try:
-                    df = pd.read_parquet(
-                        fpath,
-                        columns=[
-                            "symbol", "date",
-                            "net_inflow", "net_inflow_pct",
-                            "super_large_net_inflow", "large_net_inflow",
-                            "medium_net_inflow", "small_net_inflow",
-                        ],
-                    )
-                    df["date"] = ds_
-                    if len(df) >= min_stocks:
-                        dfs.append(df)
-                except Exception:
-                    pass
-                break
-    if not dfs:
+    if not isinstance(per_date, dict):
         return None
-    all_flow = pd.concat(dfs, ignore_index=True)
-    all_flow["symbol"] = all_flow["symbol"].str.lower().str.strip()
+    rows: list[pd.DataFrame] = []
+    for dstr, df in per_date.items():
+        if df is None or df.empty or len(df) < min_stocks:
+            continue
+        sub = df.copy()
+        sub["date"] = dstr
+        rows.append(sub)
+    if not rows:
+        return None
+    all_flow = pd.concat(rows, ignore_index=True)
+    if "symbol" in all_flow.columns:
+        all_flow["symbol"] = all_flow["symbol"].astype(str).str.lower().str.strip()
     return all_flow
 
 
 def load_industry_close_panel(
-    cache_dir: str, start_date: str, end_date: str,
+    _cache_dir: str,
+    start_date: str,
+    end_date: str,  # noqa: ARG001
 ) -> pd.DataFrame | None:
-    """加载行业指数日线 → date×industry_code close panel"""
-    from pathlib import Path
+    """加载行业指数日线 → date×industry_code close panel（走 EventLive 实时拉）"""
 
-    base = Path(cache_dir) / "market_data" / "daily" / "industry_daily"
-    if not base.exists():
-        return None
-    dirs = sorted(
-        [d for d in base.glob("date=*")
-         if start_date <= d.name.split("=")[1] <= end_date]
+    live_dates = pd.date_range(
+        pd.Timestamp(start_date), pd.Timestamp(end_date), freq="B"
     )
-    dfs = []
-    for d in dirs:
-        ds_ = d.name.split("=")[1]
-        for fn in ("data.parquet", "part_0000.parquet"):
-            fpath = d / fn
-            if fpath.exists():
-                try:
-                    df = pd.read_parquet(
-                        fpath, columns=["industry_code", "close", "change_pct"]
-                    )
-                    df["date"] = ds_
-                    dfs.append(df)
-                except Exception:
-                    pass
-                break
-    if not dfs:
+    rows: list[pd.DataFrame] = []
+    for d in live_dates:
+        dstr = d.strftime("%Y-%m-%d")
+        df = _fetch_event("industry_daily", date=dstr, write_cache=True)
+        if df is None or df.empty:
+            continue
+        if "industry_code" not in df.columns or "close" not in df.columns:
+            continue
+        keep = ["industry_code", "close"] + (
+            ["change_pct"] if "change_pct" in df.columns else []
+        )
+        sub = df[keep].copy()
+        sub["date"] = dstr
+        rows.append(sub)
+    if not rows:
         return None
-    all_ind = pd.concat(dfs, ignore_index=True)
+    all_ind = pd.concat(rows, ignore_index=True)
     pivot = all_ind.pivot_table(
         index="date", columns="industry_code", values="close", aggfunc="first"
     )
@@ -237,85 +273,73 @@ def load_industry_close_panel(
 
 
 def load_macro_ts(
-    cache_dir: str, subdir: str, cols: list[str],
-    start_date: str, end_date: str,
+    cache_dir: str,
+    subdir: str,
+    cols: list[str],
+    start_date: str,
+    end_date: str,
 ) -> pd.DataFrame | None:
-    """加载宏观时间序列"""
-    from pathlib import Path
-
-    base = Path(cache_dir) / "market_data" / "daily" / subdir
-    if not base.exists():
-        return None
-    dirs = sorted(
-        [d for d in base.glob("date=*")
-         if start_date <= d.name.split("=")[1] <= end_date]
+    """加载宏观时间序列（走 FactorCache 统一入口）"""
+    per_date = FactorCache(cache_dir).load_meta_panel(
+        subdir, start_date, end_date, ignore_partition=True
     )
-    rows = []
-    alias_map = {}
-    for c in cols:
-        alias_map[c] = c
-        alias_map[f"shibor_{c}"] = c
-    for d in dirs:
-        ds_ = d.name.split("=")[1]
-        for fn in ("data.parquet", "part_0000.parquet"):
-            fpath = d / fn
-            if fpath.exists():
-                try:
-                    df = pd.read_parquet(fpath)
-                    df = df.rename(
-                        columns={k: v for k, v in alias_map.items() if k in df.columns}
-                    )
-                    df["date"] = ds_
-                    rows.append(df[["date"] + cols])
-                except Exception:
-                    pass
-                break
+    if not isinstance(per_date, dict) or not per_date:
+        return None
+    rows: list[pd.DataFrame] = []
+    for dstr, df in per_date.items():
+        if df is None or df.empty:
+            continue
+        sub = df.copy()
+        sub["date"] = dstr
+        rows.append(sub)
     if not rows:
         return None
     ts = pd.concat(rows, ignore_index=True).set_index("date").sort_index()
     ts = ts[~ts.index.duplicated(keep="first")]
+    cols_present = [c for c in cols if c in ts.columns]
+    if not cols_present:
+        return None
+    ts = ts[cols_present]
     if not isinstance(ts.index, pd.DatetimeIndex):
         ts.index = pd.to_datetime(ts.index)
     return ts
 
 
 def load_cached_factor_panel(
-    cache_dir: str, date_str: str, col_name: str,
+    cache_dir: str,
+    date_str: str,
+    col_name: str,
 ) -> pd.Series | None:
-    """从 data_cache/factors/ 读取预计算的因子值"""
-    from pathlib import Path
+    """从预计算因子缓存读取单日单因子值（走 FactorCache.get）"""
+    import datetime as _dt
 
-    base = Path(cache_dir) / "factors"
-    for yr in sorted(base.glob("*"), reverse=True):
-        if yr.is_dir() and yr.name.isdigit() and len(yr.name) == 4:
-            d = yr / date_str
-            if d.exists():
-                date_dir = d
-                break
-    else:
+    from analysis_v2.core.factor_cache import FactorCache
+
+    cache = FactorCache(cache_dir)
+    try:
+        dt = pd.Timestamp(_dt.datetime.strptime(date_str, "%Y-%m-%d").date())  # noqa: DTZ007
+    except ValueError:
         return None
-
-    for fp in sorted(date_dir.glob("factors_*.parquet")):
-        try:
-            import pyarrow.parquet as pq
-
-            cols = pq.read_schema(fp).names
-            target_col = None
-            if col_name in cols:
-                target_col = col_name
-            else:
-                for c in cols:
-                    if c.lower() == col_name.lower():
-                        target_col = c
-                        break
-            if target_col is None:
-                continue
-            df = pd.read_parquet(fp, columns=[target_col, "symbol"])
-            if df is not None and not df.empty and "symbol" in df.columns:
-                ser = df.set_index("symbol")[target_col]
-                return ser.replace([np.inf, -np.inf], np.nan)
-        except Exception:
-            continue
+    start_str = (dt - pd.Timedelta(days=10)).strftime("%Y-%m-%d")
+    end_str = (dt + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+    try:
+        panel = cache.get(col_name, start_str, end_str)
+    except Exception:
+        return None
+    if panel is None or panel.empty:
+        return None
+    if isinstance(panel, pd.DataFrame):
+        if (
+            "date" in panel.columns
+            and "symbol" in panel.columns
+            and col_name in panel.columns
+        ):
+            row = panel[panel["date"] == dt]
+            if row.empty:
+                return None
+            return row.set_index("symbol")[col_name].replace([np.inf, -np.inf], np.nan)
+        if col_name in panel.columns and panel.index.name == "symbol":
+            return panel[col_name].replace([np.inf, -np.inf], np.nan)
     return None
 
 
@@ -337,17 +361,9 @@ class DefenseBatchFactor(FactorBase):
     cross_sectional = True
     min_history = 120
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
-        from ..data.abstract_data_source import DataSourceContext
-
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         ds = DataSourceContext.get_data_source()
-        symbols = (
-            ds.list_symbols()
-            if ds and hasattr(ds, "list_symbols")
-            else [symbol]
-        )
+        symbols = ds.list_symbols() if ds and hasattr(ds, "list_symbols") else [symbol]
         df = self.compute_batch(symbols, end_date=end_date, **kwargs)
         if df is None or df.empty or symbol not in df.columns:
             return pd.Series(dtype=float)
@@ -371,10 +387,8 @@ class DefenseBatchFactor(FactorBase):
         panel = panels[self.name]
         if panel.empty:
             return panel
-        # Ensure index is DatetimeIndex
         if not isinstance(panel.index, pd.DatetimeIndex):
             panel.index = pd.to_datetime(panel.index)
-        # Filter symbols
         avail = [s for s in symbols if s in panel.columns]
         return panel[avail]
 

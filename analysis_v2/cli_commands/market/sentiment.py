@@ -178,6 +178,7 @@ def _run_verify(args: argparse.Namespace) -> int:
     # 1. Data source check
     print("[1/5] 数据源诊断")
     print("-" * 40)
+    # allowlisted: 情绪周期诊断 admin 工具，duckdb 一次性统计 stock_daily 覆盖度
     con = duckdb.connect()
 
     sd_info = con.execute(f"""
@@ -198,9 +199,11 @@ def _run_verify(args: argparse.Namespace) -> int:
         date_str = d.name.replace("date=", "")
         counts = {}
         for f in d.glob("limit_up.parquet"):
+            # allowlisted: 情绪周期诊断 admin 工具，读事件型数据 limit_up_pool
             df = pd.read_parquet(f)
             counts["涨停"] = len(df)
         for f in d.glob("limit_down.parquet"):
+            # allowlisted: 情绪周期诊断 admin 工具，读事件型数据 limit_down_pool
             df = pd.read_parquet(f)
             counts["跌停"] = len(df)
         if counts:

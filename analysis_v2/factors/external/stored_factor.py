@@ -2,11 +2,9 @@ from __future__ import annotations
 
 import logging
 
-import numpy as np
 import pandas as pd
 
-from ..core import FactorCache
-from ..base import FactorBase
+from analysis_v2.factors.base import FactorBase
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +49,11 @@ class StoredValueFactor(FactorBase):
             if "value" in df.columns:
                 return df.pivot_table(index="date", columns="symbol", values="value")
             return df.set_index(["date", "symbol"]).unstack(level="symbol")
-        if isinstance(df.index, pd.MultiIndex) and "date" in df.index.names and "symbol" in df.index.names:
+        if (
+            isinstance(df.index, pd.MultiIndex)
+            and "date" in df.index.names
+            and "symbol" in df.index.names
+        ):
             return df.unstack(level="symbol")
         return df
 
@@ -60,7 +62,9 @@ class StoredValueFactor(FactorBase):
         rows = []
         for date_str, symbols in d.items():
             for sym, val in symbols.items():
-                rows.append({"date": pd.Timestamp(date_str), "symbol": sym, "value": val})
+                rows.append(
+                    {"date": pd.Timestamp(date_str), "symbol": sym, "value": val}
+                )
         if not rows:
             return pd.DataFrame()
         df = pd.DataFrame(rows)

@@ -65,7 +65,8 @@ class TestOOSPerformanceBaseline:
     """
 
     @pytest.fixture(scope="class")
-    def composite_panel(self):
+    @classmethod
+    def composite_panel(cls):
         inst = FactorRegistry.get(_NAME)
         if inst is None:
             pytest.skip(f"{_NAME} not registered")
