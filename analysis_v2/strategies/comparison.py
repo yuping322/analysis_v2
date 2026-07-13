@@ -46,13 +46,13 @@ from analysis_v2.backtesting import (
 )
 from analysis_v2.core.types import BacktestResult
 from analysis_v2.strategies.registry import BT_PERIODS
-from analysis_v2.ml.platform.primitives.cross_sectional import build_composite, safe_rank
-from analysis_v2.ml.platform.protocols.component import (
+from analysis_v2.factors.cross_section_ops import build_composite, safe_rank
+from analysis_v2.core.component import (
     ComponentBase,
     ComponentMeta,
     Lifecycle,
 )
-from analysis_v2.strategies.registry import BT_PERIODS  # re-export for ml.platform.components.strategy.comparison
+from analysis_v2.strategies.registry import BT_PERIODS  # re-exported for backward-compatible import paths
 
 from analysis_v2.strategies.registry import BT_PERIODS  # noqa: F401
 

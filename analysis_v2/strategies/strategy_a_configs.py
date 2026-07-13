@@ -2,8 +2,8 @@
 
 This module defines STRATEGY_A_CONFIGS as a lightweight dict, safe to import
 without triggering circular dependencies.  The backtesting-related classes
-(StrategyA_Base, StrategyA classes) remain in
-analysis_v2.ml.platform.components.strategy.strategy_a.
+(StrategyA_Base and the S*_ variants) live in
+analysis_v2.strategies.strategy_a.
 """
 
 STRATEGY_A_CONFIGS: dict[str, dict] = {

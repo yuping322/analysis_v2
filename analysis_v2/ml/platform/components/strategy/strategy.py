@@ -19,7 +19,7 @@ from analysis_v2.ml.platform.components.strategy.config import (
 from analysis_v2.ml.platform.components.strategy.strategy_registry import (
     get_weights,
 )
-from analysis_v2.ml.platform.primitives.cross_sectional import (
+from analysis_v2.factors.cross_section_ops import (
     build_composite,
     safe_rank,
 )

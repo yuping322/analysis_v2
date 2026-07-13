@@ -23,7 +23,7 @@ from analysis_v2.ml.platform.components.strategy.jq_strategies import JQ_STRATEG
 from analysis_v2.ml.platform.components.strategy.strategy_registry import ALL_STRATEGIES
 from analysis_v2.ml.platform.components.strategy.comparison import compare_all
 from analysis_v2.ml.platform.components.backtest.long_only import LongOnlyBacktest, run_bt
-from analysis_v2.ml.platform.primitives.cross_sectional import (
+from analysis_v2.factors.cross_section_ops import (
     build_composite as build_composite_fn,
     safe_rank,
 )

@@ -58,7 +58,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from analysis_v2.ml.platform.primitives.cross_sectional import build_composite, safe_rank
+from analysis_v2.factors.cross_section_ops import build_composite, safe_rank
 
 logger = logging.getLogger(__name__)
 

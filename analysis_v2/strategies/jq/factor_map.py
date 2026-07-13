@@ -285,7 +285,7 @@ def compute_meta_factors(
     import numpy as np
     import pandas as pd
 
-    from analysis_v2.ml.platform.primitives.cross_sectional import safe_rank
+    from analysis_v2.factors.cross_section_ops import safe_rank
 
     dates = sorted(meta_panel.keys())
     if not dates:
