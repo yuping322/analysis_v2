@@ -29,14 +29,16 @@ logger = logging.getLogger(__name__)
 _LLM_CACHE = CACHE_DIR / "temp" / "llm_cache"
 
 
-def _llm_cache_path(domain: str, date: str) -> Path:
-    p = _LLM_CACHE / domain
+def _llm_cache_path(domain: str, date: str, prompt_version: str = "v1") -> Path:
+    """按 domain/prompt_version 分层缓存 — prompt 一改版本号一变，
+    旧版本缓存自动失效而不会被误读（见 data/news/llm_scorer.py 的 PROMPT_VERSION）。"""
+    p = _LLM_CACHE / domain / prompt_version
     p.mkdir(parents=True, exist_ok=True)
     return p / f"{date}.json"
 
 
-def _load_llm_cache(domain: str, date: str) -> dict | None:
-    p = _llm_cache_path(domain, date)
+def _load_llm_cache(domain: str, date: str, prompt_version: str = "v1") -> dict | None:
+    p = _llm_cache_path(domain, date, prompt_version)
     if p.exists():
         try:
             return json.loads(p.read_text(encoding="utf-8"))
@@ -45,8 +47,8 @@ def _load_llm_cache(domain: str, date: str) -> dict | None:
     return None
 
 
-def _save_llm_cache(domain: str, date: str, data: dict):
-    p = _llm_cache_path(domain, date)
+def _save_llm_cache(domain: str, date: str, data: dict, prompt_version: str = "v1"):
+    p = _llm_cache_path(domain, date, prompt_version)
     p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 

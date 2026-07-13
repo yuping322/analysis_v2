@@ -15,6 +15,8 @@ import json
 import logging
 from pathlib import Path
 
+import pandas as pd
+
 from analysis_v2.attribution.judgment_log import JudgmentLog, JudgmentRecord
 from analysis_v2.attribution.matrix import AttributionMatrix
 from analysis_v2.attribution.reporting import generate_attribution_report
@@ -90,6 +92,21 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     prp.add_argument("--refresh", action="store_true",
                     help="强制重新计算并写入缓存")
     prp.set_defaults(handler=_cmd_report)
+
+    # ledger-backfill
+    plb = sub.add_parser(
+        "ledger-backfill", help="回填信号账本前向收益（无模拟数据，缺行情则跳过）"
+    )
+    plb.add_argument("--horizons", type=str, default="1,5,20", help="逗号分隔的 horizon 天数")
+    plb.add_argument("--db", default=None, help="信号账本 DuckDB 路径（默认 config.SIGNAL_LEDGER_PATH）")
+    plb.set_defaults(handler=_cmd_ledger_backfill)
+
+    # ledger-report
+    plr = sub.add_parser("ledger-report", help="信号账本归因周报（按 signal_name 聚合）")
+    plr.add_argument("--window", type=int, default=30, help="统计窗口天数")
+    plr.add_argument("--db", default=None, help="信号账本 DuckDB 路径")
+    plr.add_argument("--out", default=None, help="Markdown 输出路径（默认 TEMP_REPORTS_DIR/ledger/）")
+    plr.set_defaults(handler=_cmd_ledger_report)
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -387,6 +404,87 @@ def _display_report(matrix_df, outcomes_df, report_path, cache_stage=""):
     if cache_stage:
         print(f"  │  (cached as {cache_stage}){' ' * (37-len(cache_stage))}│")
     print("  └────────────────────────────────────────────────────────┘")
+
+
+# ══════════════════════════════════════════════════════════════════
+# _cmd_ledger_backfill / _cmd_ledger_report — 信号账本
+# ══════════════════════════════════════════════════════════════════
+def _cmd_ledger_backfill(args: argparse.Namespace) -> int:
+    from analysis_v2.attribution.signal_ledger import SignalLedger
+
+    horizons = [int(h) for h in str(args.horizons).split(",") if h.strip()]
+    with SignalLedger(args.db) as ledger:
+        result = ledger.backfill(horizons=horizons)
+        pending = ledger.pending_summary(horizons)
+
+    print()
+    print("  ┌─ Ledger Backfill ─────────────────────────────────────┐")
+    print(f"  │  Filled: {result['filled']:4d}   Skipped (no price data): {result['skipped']:4d}         │")
+    print(f"  │  {'─'*54}  │")
+    for _, row in pending.iterrows():
+        print(f"  │  h={int(row['horizon_days']):3d}d  still pending: {int(row['n_pending']):4d}                        │")
+    print("  └────────────────────────────────────────────────────────┘")
+    print()
+    return 0
+
+
+def _cmd_ledger_report(args: argparse.Namespace) -> int:
+    from analysis_v2.attribution.signal_ledger import SignalLedger
+    from analysis_v2.core.config import TEMP_REPORTS_DIR
+
+    with SignalLedger(args.db) as ledger:
+        report_df = ledger.report(window_days=args.window)
+
+    print()
+    print("  ┌─ Signal Ledger Report ────────────────────────────────┐")
+    print(f"  │  Window: last {args.window} days                                     │")
+    if report_df.empty:
+        print("  │  (no triggers in window)                                │")
+    else:
+        for _, r in report_df.iterrows():
+            print(
+                f"  │  {r['signal_name'][:28]:28s} n={int(r['n_triggers']):4d} "
+                f"filled={int(r['n_filled']):4d} "
+                f"excess20d={_fmt_pct(r.get('avg_excess_20d'))} "
+                f"hit20d={_fmt_pct(r.get('hit_rate_20d'))}  │"
+            )
+    print("  └────────────────────────────────────────────────────────┘")
+    print()
+
+    out_path = args.out
+    if out_path is None:
+        out_dir = Path(TEMP_REPORTS_DIR) / "ledger"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out_path = str(out_dir / f"{pd.Timestamp.now().strftime('%Y-%m-%d')}.md")
+
+    lines = [
+        f"# 信号账本归因周报 — 最近 {args.window} 天\n",
+        f"生成时间: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M:%S')}\n",
+    ]
+    if report_df.empty:
+        lines.append("\n(窗口内无触发记录)\n")
+    else:
+        lines.append(
+            "\n| signal_name | source | n_triggers | n_filled | avg_excess_5d | "
+            "avg_excess_20d | hit_rate_20d | fallback_ratio |\n"
+            "|---|---|---:|---:|---:|---:|---:|---:|\n"
+        )
+        for _, r in report_df.iterrows():
+            lines.append(
+                f"| {r['signal_name']} | {r['source']} | {int(r['n_triggers'])} | "
+                f"{int(r['n_filled'])} | {_fmt_pct(r.get('avg_excess_5d'))} | "
+                f"{_fmt_pct(r.get('avg_excess_20d'))} | {_fmt_pct(r.get('hit_rate_20d'))} | "
+                f"{_fmt_pct(r.get('fallback_ratio'))} |\n"
+            )
+    Path(out_path).write_text("".join(lines), encoding="utf-8")
+    print(f"  Markdown 报告已写入: {out_path}")
+    return 0
+
+
+def _fmt_pct(v) -> str:
+    if v is None or pd.isna(v):
+        return "N/A"
+    return f"{v:+.2%}"
 
 
 def _display_report_from_cache(cached):
