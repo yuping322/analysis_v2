@@ -74,19 +74,6 @@ from .factor_quality import (
     run_multi_date_comparison,
 )
 
-# ── 因子家族 ─────────────────────────────────────────────────
-from .family_map import (
-    ALL_FACTORS,
-    FACTOR_TO_FAMILY,
-    FAMILY_DECAY_SPEED,
-    FAMILY_MAP,
-    build_auto_family_map,
-    classify_column,
-    get_factor_family,
-    get_family_factors,
-    merge_family_maps,
-    validate_family_map,
-)
 # ── 显著性（见 significance/ 子包） ───────────────────────────
 from .significance import FDRController
 
@@ -118,6 +105,23 @@ from .robustness import (
 # ── 统计引擎 ────────────────────────────────────────────────
 from .quality_gate import QualityGate, quantize_factor
 from .registry import FactorRegistry
-from .scoring import FactorScorer, FactorSelector, compute_ic_weight, rank_factors
+
+# ── 打分 / 归类（见 scoring/ 子包） ────────────────────────────
+from .scoring import (
+    ALL_FACTORS,
+    FACTOR_TO_FAMILY,
+    FAMILY_DECAY_SPEED,
+    FAMILY_MAP,
+    FactorScorer,
+    FactorSelector,
+    build_auto_family_map,
+    classify_column,
+    compute_ic_weight,
+    get_factor_family,
+    get_family_factors,
+    merge_family_maps,
+    rank_factors,
+    validate_family_map,
+)
 
 __all__ = [k for k in dir() if not k.startswith("_")]
