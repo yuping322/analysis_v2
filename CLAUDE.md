@@ -38,7 +38,10 @@ analysis_v2/
 ├── signals/       # 信号检测（金叉死叉、背离、RSRS 等）
 ├── timing_engine/ # 择时引擎
 ├── backtesting/   # 回测引擎、组合优化、风控（不含策略定义）
-├── strategies/    # 策略唯一家：base/templates/registry + legacy/production/composite
+│                  # 统一成本假设见 backtesting/cost_model.py::DEFAULT_COSTS；
+│                  # 策略级回测唯一官方入口 backtesting/strategy_runner.py::run_strategy_backtest
+├── strategies/    # 策略唯一家：base/templates/registry + legacy/production/composite/regime
+│                  # 全部策略只在此注册（ALL_STRATEGIES），无仓库根目录平行版本（ADR-0004）
 ├── evaluation/    # 因子评估（IC、FDR、Tear Sheet）
 ├── factor_batch/  # 批量因子计算（新引擎）
 ├── mining/        # 遗传算法因子挖掘

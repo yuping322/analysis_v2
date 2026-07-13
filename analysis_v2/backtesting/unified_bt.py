@@ -13,6 +13,7 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 
+from .cost_model import DEFAULT_COSTS
 from .risk_stop_loss import StopLossConfig, StopLossManager
 
 
@@ -37,7 +38,7 @@ class backtestRunResult:
     mode: str = ""
     long_n: int = 0
     short_n: int = 0
-    cost_bp: float = 0.8
+    cost_bp: float = DEFAULT_COSTS.cost_bp
     execution_lag_days: int = 1
     stamp_tax: float = 0.0
     stop_loss_config: StopLossConfig | None = None
@@ -70,10 +71,10 @@ def run_backtest(
     top_pct: float | None = None,
     bottom_pct: float | None = None,
     hold_days: int = 5,
-    cost_bp: float = 0.8,
+    cost_bp: float = DEFAULT_COSTS.cost_bp,
     execution_lag_days: int = 1,
     min_stocks: int = 5,
-    stamp_tax: float = 0.0,
+    stamp_tax: float = DEFAULT_COSTS.stamp_tax,
     stop_loss_config: StopLossConfig | None = None,
     breadth_filter_threshold: float = 0.0,
     take_profit_pct: float = 0.0,

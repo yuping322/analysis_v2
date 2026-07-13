@@ -6,6 +6,7 @@ from typing import Any, Literal
 import numpy as np
 import pandas as pd
 
+from analysis_v2.backtesting.cost_model import DEFAULT_COSTS
 from analysis_v2.core.types import BacktestResult
 
 
@@ -15,9 +16,9 @@ class FactorStrategyConfig:
     rebalance: Literal["daily", "weekly", "monthly"] = "weekly"
     direction: Literal["long", "short", "long_short"] = "long"
     initial_capital: float = 1_000_000.0
-    commission: float = 0.0003
-    slippage: float = 0.0005
-    stamp_tax: float = 0.001
+    commission: float = DEFAULT_COSTS.commission
+    slippage: float = DEFAULT_COSTS.slippage
+    stamp_tax: float = DEFAULT_COSTS.stamp_tax
     max_single_weight: float = 0.1
     enforce_t_plus_1: bool = True
     min_names: int = 10
@@ -65,7 +66,7 @@ def run_factor_strategy_backtest(
     sell_tax = cfg.stamp_tax * turnover.clip(lower=0.0) / 2.0
     net_returns = gross_returns - turnover * cost_rate - sell_tax
     equity = cfg.initial_capital * (1.0 + net_returns).cumprod()
-    result = _to_backtest_result(net_returns, equity, turnover, cfg, benchmark)
+    result = to_backtest_result(net_returns, equity, turnover, cfg.to_dict(), benchmark)
     diagnostics = {
         "avg_turnover": float(turnover.mean()) if len(turnover) else 0.0,
         "avg_names": float((weights.abs() > 0).sum(axis=1).mean()) if len(weights) else 0.0,
@@ -125,13 +126,19 @@ def _apply_rebalance(weights: pd.DataFrame, rebalance: str) -> pd.DataFrame:
     return weights.where(mask, np.nan).ffill().fillna(0.0)
 
 
-def _to_backtest_result(
+def to_backtest_result(
     returns: pd.Series,
     equity: pd.Series,
     turnover: pd.Series,
-    cfg: FactorStrategyConfig,
+    run_config: dict[str, Any],
     benchmark: pd.Series | None,
 ) -> BacktestResult:
+    """Compute canonical performance metrics from a net-return series.
+
+    Shared by ``run_factor_strategy_backtest`` and
+    ``strategy_runner.run_strategy_backtest`` so both entry points report
+    Sharpe/drawdown/etc. with identical math (ADR-0004).
+    """
     total_return = float(equity.iloc[-1] / equity.iloc[0] - 1.0) if len(equity) > 1 and equity.iloc[0] else 0.0
     years = max(len(returns) / 252.0, 1e-9)
     annual_return = float((1.0 + total_return) ** (1.0 / years) - 1.0) if total_return > -1 else -1.0
@@ -158,7 +165,7 @@ def _to_backtest_result(
         equity_dates=[str(x.date()) for x in equity.index],
         daily_returns=[float(x) for x in returns.tolist()],
         daily_return_dates=[str(x.date()) for x in returns.index],
-        run_config=cfg.to_dict(),
+        run_config=run_config,
     )
     if benchmark is not None:
         aligned = benchmark.reindex(returns.index).fillna(0.0)

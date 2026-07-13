@@ -27,6 +27,7 @@ from analysis_v2.strategies.config import StrategyMeta
 from analysis_v2.strategies.production import PRODUCTION_STRATEGIES
 from analysis_v2.strategies.strategy_a_configs import STRATEGY_A_CONFIGS
 from analysis_v2.strategies.legacy import LEGACY_STRATEGIES
+from analysis_v2.strategies.regime import REGIME_STRATEGIES
 
 
 # ── Baseline Strategies ────────────────────────────────────────────────
@@ -183,6 +184,7 @@ from analysis_v2.strategies.etf_rotation import ETF_ROTATION_STRATEGIES
 ALL_STRATEGIES.update(ETF_ROTATION_STRATEGIES)
 FUSION_STRATEGIES = get_fusion_strategies()
 ALL_STRATEGIES.update(FUSION_STRATEGIES)
+ALL_STRATEGIES.update(REGIME_STRATEGIES)
 
 
 # ── Strategy Class Resolution Cache ────────────────────────────────────
@@ -522,6 +524,7 @@ __all__ = [
     "ALL_STRATEGIES", "BASELINE_STRATEGIES", "BT_PERIODS", "COMBINED_STRATEGIES",
     "FUSION_STRATEGIES", "JQ_STRATEGIES", "LEGACY_STRATEGIES",
     "MIGRATED_JQ_STRATEGIES", "NEW_FACTOR_STRATEGIES", "PRODUCTION_STRATEGIES",
+    "REGIME_STRATEGIES",
     "SINGLE_FACTOR_STRATEGIES", "StrategyMetadata", "StrategyRegistry",
     "strategy_registry",
     "get_factor_names", "get_strategies_by_group", "get_strategy_display",

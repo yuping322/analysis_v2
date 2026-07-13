@@ -20,6 +20,9 @@ from analysis_v2.backtesting.attribution import (
     compute_sector_weights_from_holdings,
     factor_attribution,
 )
+from analysis_v2.backtesting.cost_model import DEFAULT_COSTS, TradingCosts
+from analysis_v2.backtesting.unified_bt import run_backtest as run_unified_backtest
+from analysis_v2.backtesting.strategy_runner import StrategyBacktest, run_strategy_backtest
 from analysis_v2.backtesting.comparison import (
     BatchResult,
     compare_strategies,
@@ -226,6 +229,12 @@ from analysis_v2.core.types import (
 )
 
 __all__ = [
+    # Cost model (shared defaults across all engines)
+    "DEFAULT_COSTS",
+    "TradingCosts",
+    "run_unified_backtest",
+    "run_strategy_backtest",
+    "StrategyBacktest",
     # Runner types
     "combine_with_timing",
     "evaluate_timing_improvement",

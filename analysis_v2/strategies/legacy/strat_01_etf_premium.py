@@ -26,9 +26,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any
 
-import numpy as np
 import pandas as pd
 
 from analysis_v2.strategies.base import BaseStrategy
@@ -287,109 +285,10 @@ class Strat01_ETF_Premium(BaseStrategy):
             signals.index, fill_value=0.0
         )
 
-    # -- backtest driver（供比较脚本调用）------------------------------
-
-    def run(self) -> dict[str, Any]:
-        """逐日驱动 generate_signals/get_weights，输出回测净值曲线。
-
-        Returns
-        -------
-        dict
-            含 ``equity_curve`` (DataFrame), ``signals`` (DataFrame),
-            ``summary`` (dict)。
-        """
-        if self._premium_panel is None or self._premium_panel.empty:
-            raise ValueError(
-                "Premium panel not loaded. Pass start/end via on_init config."
-            )
-
-        premium = self._premium_panel
-        amount = self._amount_panel
-        dates = premium.index.tolist()
-        cols = premium.columns
-        holdings = pd.DataFrame(0.0, index=dates, columns=cols)
-        weights_hist = pd.DataFrame(0.0, index=dates, columns=cols)
-
-        # 用每日收益（close_pct_change）做组合净值
-        # 简化：用 close 涨跌幅作为 ETF 日收益
-        close = _load_etf_hist_panel(
-            str(dates[0].date()), str(dates[-1].date()), "close"
-        ).reindex(index=premium.index, columns=premium.columns)
-        daily_ret = close.pct_change().fillna(0.0)
-
-        # 当前持仓权重（交易日开盘前已知）
-        current_weights = pd.Series(0.0, index=cols)
-        equity = 1.0
-        equity_curve = []
-        self._current_least_premium = self.least_premium
-
-        for i, dt in enumerate(dates):
-            # 当日收益 = 昨日持仓权重 × 当日收益
-            day_ret = float((current_weights * daily_ret.loc[dt]).sum())
-            # 调仓成本：用 today signal vs current_weights 的 turnover
-            # 在当日开盘调仓，按当日 close Bolton 日收益已计入
-            equity *= 1.0 + day_ret
-            equity_curve.append({"date": dt, "equity": equity})
-
-            # 用当日 signal（基于今日 close / 昨日 NAV）做下一日持仓
-            today_premium = premium.loc[dt]
-            today_amount = amount.loc[dt] if amount is not None else None
-            signals = self.generate_signals(
-                today_premium,
-                amount=today_amount,
-                least_premium=self._current_least_premium,
-                max_hold=self.max_hold,
-                min_amount=self.min_amount,
-            )
-            new_weights = self.get_weights(signals)
-
-            # turnover cost
-            turnover = float((new_weights - current_weights).abs().sum())
-            cost = turnover * self.commission
-            equity *= 1.0 - cost
-
-            # 自适应放松 / 重置 least_premium
-            if new_weights.sum() > 0:
-                self._current_least_premium = self.least_premium
-            else:
-                self._current_least_premium = max(
-                    self._current_least_premium - self.relax_step,
-                    self.min_premium_floor,
-                )
-
-            current_weights = new_weights
-            weights_hist.loc[dt] = new_weights
-            holdings.loc[dt, new_weights[new_weights > 0].index] = 1.0
-
-        eq_df = pd.DataFrame(equity_curve).set_index("date")
-        # 性能指标
-        rets = eq_df["equity"].pct_change().fillna(0.0)
-        ann_factor = 252.0
-        ann_ret = float(rets.mean() * ann_factor)
-        ann_vol = float(rets.std() * np.sqrt(ann_factor))
-        sharpe = ann_ret / ann_vol if ann_vol > 0 else 0.0
-        cum = eq_df["equity"]
-        peak = cum.cummax()
-        dd = (cum - peak) / peak
-        max_dd = float(dd.min())
-        calmar = ann_ret / abs(max_dd) if max_dd < 0 else 0.0
-
-        summary = {
-            "total_return": float(cum.iloc[-1] / 1.0 - 1.0),
-            "annual_return": ann_ret,
-            "annual_volatility": ann_vol,
-            "sharpe": sharpe,
-            "max_drawdown": max_dd,
-            "calmar": calmar,
-            "n_days": int(len(dates)),
-            "n_trades": int((holdings.diff().abs() > 0).sum().sum() / 2),
-        }
-        return {
-            "equity_curve": eq_df,
-            "weights_history": weights_hist,
-            "holdings": holdings,
-            "summary": summary,
-        }
+    # Backtesting is performed by the shared engine (ADR-0004): drive
+    # generate_signals()/get_weights() day-by-day upstream (e.g. via the
+    # BaseStrategyAdapter) to build a weight matrix, then pass it to
+    # analysis_v2.backtesting.run_strategy_backtest — not a bespoke run().
 
 
 # Self-registration in strategies.__init__ (deferred to avoid

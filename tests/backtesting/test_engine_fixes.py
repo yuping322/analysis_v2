@@ -40,11 +40,14 @@ class TestEngineDefaults:
     """Verify the parameter defaults were changed correctly."""
 
     def test_default_slippage_positive(self):
-        """Default slippage should now be 0.001 (was 0.0)."""
+        """Default slippage comes from the shared DEFAULT_COSTS (ADR-0004)."""
         import inspect
+        from analysis_v2.backtesting.cost_model import DEFAULT_COSTS
         sig = inspect.signature(single_factor_backtest)
         default_slippage = sig.parameters["slippage"].default
-        assert default_slippage == 0.001, f"Expected 0.001, got {default_slippage}"
+        assert default_slippage == DEFAULT_COSTS.slippage, (
+            f"Expected {DEFAULT_COSTS.slippage}, got {default_slippage}"
+        )
 
     def test_default_commission_not_zero(self):
         import inspect
