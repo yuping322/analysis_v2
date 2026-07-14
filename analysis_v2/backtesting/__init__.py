@@ -1,4 +1,29 @@
-"""Backtesting module — backtesting, portfolio analysis, and risk management."""
+"""Backtesting module — backtesting, portfolio analysis, and risk management.
+
+Primary execution path (ADR-0004/0005) — start here for any new strategy
+backtest::
+
+    from analysis_v2.backtesting import run_strategy_backtest, DEFAULT_COSTS
+
+    weights = strategy.generate(factor_panels, close_panel)
+    bt = run_strategy_backtest(weights, close_panel, costs=DEFAULT_COSTS)
+    print(bt.result.sharpe_ratio)
+
+``run_strategy_backtest`` (and the lower-level ``execute_weights`` it wraps)
+is the single execution core every engine in this package now delegates to:
+``run_factor_strategy_backtest`` (single-factor weight construction),
+``unified_bt.run_backtest`` (topk/quantile/signal, long/short, stop-loss
+overlays), and ``analysis_v2.ml.platform.components.backtest.{long_only,
+daily_engine}`` all build weights their own way but execute through this
+shared core, so the same trades cost the same and report the same metrics
+regardless of which engine ran them. ``engine.single_factor_backtest`` is the
+one exception — a distinct vectorbt-backed event-driven quantile engine, not
+a duplicate of the above (see docs/adr/0005-backtest-execution-core-consolidation.md).
+
+Everything else exported below (portfolio analysis, risk/drawdown/stop-loss,
+attribution, walk-forward, optimization, ...) is a library of independent
+analysis utilities, not part of the execution core.
+"""
 
 from __future__ import annotations
 
