@@ -25,7 +25,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from analysis_v2.backtesting.cost_model import DEFAULT_COSTS, TradingCosts
+from analysis_v2.backtesting.cost_model import DEFAULT_COSTS, TradingCosts, apply_costs
 from analysis_v2.core.types import BacktestResult
 
 
@@ -38,6 +38,62 @@ class StrategyBacktest:
 
     def to_dict(self) -> dict[str, Any]:
         return {"result": self.result.to_dict(), "diagnostics": self.diagnostics}
+
+
+@dataclass
+class ExecutionResult:
+    """Output of ``execute_weights`` — the shared low-level execution core."""
+
+    gross_returns: pd.Series
+    net_returns: pd.Series
+    cost: pd.Series
+    turnover: pd.Series
+    executed_weights: pd.DataFrame
+
+
+def execute_weights(
+    weights: pd.DataFrame,
+    returns: pd.DataFrame,
+    *,
+    costs: TradingCosts = DEFAULT_COSTS,
+    execution_lag: int = 1,
+) -> ExecutionResult:
+    """The shared execution primitive underlying every backtest engine (ADR-0005).
+
+    Args:
+        weights: date x symbol decision-day target weights.
+        returns: date x symbol simple returns realized ON THE SAME DATE as
+            each row (e.g. ``close.pct_change()``) — not forward returns.
+        costs: shared trading cost assumptions (see ``cost_model.py``).
+        execution_lag: number of bars to delay a decision before it can
+            trade (avoids look-ahead). ``execution_lag=1`` reproduces the
+            historical ``enforce_t_plus_1=True`` behavior; ``0`` reproduces
+            ``enforce_t_plus_1=False``.
+
+    Note: ``executed_weights`` (and ``turnover``, computed from it) reflect
+    the position after ``execution_lag`` bars. ``gross_returns`` additionally
+    shifts by one more bar before multiplying by ``returns`` — a position
+    established at bar t only earns the return realized at t+1. This
+    double-shift is intentional and has been the execution semantics since
+    ADR-0004; it is preserved here unchanged, only extracted into a shared
+    function.
+    """
+    idx = weights.index.intersection(returns.index).sort_values()
+    cols = weights.columns.intersection(returns.columns)
+    w = weights.loc[idx, cols].fillna(0.0)
+    r = returns.loc[idx, cols].fillna(0.0)
+
+    executed = w.shift(execution_lag).fillna(0.0) if execution_lag else w
+    gross_returns = (executed.shift(1).fillna(0.0) * r).sum(axis=1)
+    turnover = executed.diff().abs().sum(axis=1).fillna(executed.abs().sum(axis=1))
+    net_returns, cost = apply_costs(gross_returns, turnover, costs)
+    return ExecutionResult(
+        gross_returns=gross_returns,
+        net_returns=net_returns,
+        cost=cost,
+        turnover=turnover,
+        executed_weights=executed,
+    )
 
 
 def run_strategy_backtest(
@@ -67,17 +123,16 @@ def run_strategy_backtest(
 
     idx = weights.index.intersection(close.index).sort_values()
     cols = weights.columns.intersection(close.columns)
-    w = weights.loc[idx, cols].fillna(0.0)
     c = close.loc[idx, cols]
-
-    executed = w.shift(1).fillna(0.0) if enforce_t_plus_1 else w
     returns = c.pct_change(fill_method=None).fillna(0.0)
-    gross_returns = (executed.shift(1).fillna(0.0) * returns).sum(axis=1)
-    turnover = executed.diff().abs().sum(axis=1).fillna(executed.abs().sum(axis=1))
-    cost_rate = costs.commission + costs.slippage
-    sell_tax = costs.stamp_tax * turnover.clip(lower=0.0) / 2.0
-    net_returns = gross_returns - turnover * cost_rate - sell_tax
-    equity = initial_capital * (1.0 + net_returns).cumprod()
+
+    exec_result = execute_weights(
+        weights.loc[idx, cols],
+        returns,
+        costs=costs,
+        execution_lag=1 if enforce_t_plus_1 else 0,
+    )
+    equity = initial_capital * (1.0 + exec_result.net_returns).cumprod()
 
     run_config = {
         "commission": costs.commission,
@@ -87,13 +142,17 @@ def run_strategy_backtest(
         "initial_capital": initial_capital,
         "enforce_t_plus_1": enforce_t_plus_1,
     }
-    result = to_backtest_result(net_returns, equity, turnover, run_config, benchmark)
+    result = to_backtest_result(
+        exec_result.net_returns, equity, exec_result.turnover, run_config, benchmark
+    )
+    executed = exec_result.executed_weights
+    turnover = exec_result.turnover
     diagnostics = {
         "avg_turnover": float(turnover.mean()) if len(turnover) else 0.0,
         "avg_names": float((executed.abs() > 0).sum(axis=1).mean())
         if len(executed)
         else 0.0,
-        "cost_bps_per_day": float(((turnover * cost_rate + sell_tax) * 10000).mean())
+        "cost_bps_per_day": float((exec_result.cost * 10000).mean())
         if len(turnover)
         else 0.0,
     }
@@ -196,4 +255,10 @@ def _empty_result(
     )
 
 
-__all__ = ["StrategyBacktest", "run_strategy_backtest", "to_backtest_result"]
+__all__ = [
+    "ExecutionResult",
+    "StrategyBacktest",
+    "execute_weights",
+    "run_strategy_backtest",
+    "to_backtest_result",
+]
