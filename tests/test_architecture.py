@@ -280,16 +280,6 @@ def _delegates_to_strategy_runner(path: pathlib.Path) -> bool:
     return bool(_DELEGATION_IMPORT_RE.search(path.read_text(encoding="utf-8")))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Phase 3 (ADR-0005) not yet landed: daily_engine.py still computes "
-        "gross/net/cost math locally instead of delegating to "
-        "analysis_v2.backtesting.strategy_runner.execute_weights (long_only.py "
-        "already migrated). Flip this to a plain (non-xfail) test once Phase "
-        "3.3 migrates daily_engine.py too."
-    ),
-)
 def test_ml_backtest_components_delegate_execution_core():
     """ml/platform/components/backtest/ must delegate return/cost math to
     analysis_v2.backtesting.strategy_runner / cost_model, per ADR-0005,

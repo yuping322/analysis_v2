@@ -85,6 +85,13 @@ def test_run_strategy_backtest_snapshot(panel, weights):
 
 
 def test_unified_bt_topk_snapshot(panel):
+    """Post-Phase-3.4 snapshot: unified_bt's topk mode now delegates its
+    return/turnover/cost/metric math to execute_weights + to_backtest_result
+    (ADR-0005). For a plain long-only topk run these numbers are now
+    IDENTICAL to run_strategy_backtest's (see
+    test_run_strategy_backtest_snapshot above) — the pre-migration 2x
+    commission-cost gap from turnover-halving is gone.
+    """
     from analysis_v2.backtesting.cost_model import DEFAULT_COSTS
     from analysis_v2.backtesting.unified_bt import run_backtest
 
@@ -99,11 +106,11 @@ def test_unified_bt_topk_snapshot(panel):
         execution_lag_days=1,
     )
 
-    assert r.total_return == pytest.approx(0.14012637473099288, rel=RTOL, abs=ATOL)
-    assert r.sharpe == pytest.approx(1.2291129466914148, rel=RTOL, abs=ATOL)
-    assert r.max_drawdown == pytest.approx(-0.06179472765041549, rel=RTOL, abs=ATOL)
-    assert r.avg_turnover == pytest.approx(0.16533333333333336, rel=RTOL, abs=ATOL)
-    assert r.total_cost == pytest.approx(0.05208, rel=RTOL, abs=ATOL)
+    assert r.total_return == pytest.approx(0.08224940365255229, rel=RTOL, abs=ATOL)
+    assert r.sharpe == pytest.approx(0.7459554004307006, rel=RTOL, abs=ATOL)
+    assert r.max_drawdown == pytest.approx(-0.06693210111524728, rel=RTOL, abs=ATOL)
+    assert r.avg_turnover == pytest.approx(0.3306666666666667, rel=RTOL, abs=ATOL)
+    assert r.total_cost == pytest.approx(0.10416, rel=RTOL, abs=ATOL)
 
 
 def test_long_only_run_bt_snapshot(panel):
@@ -119,13 +126,24 @@ def test_long_only_run_bt_snapshot(panel):
 
 
 def test_daily_engine_run_daily_backtest_snapshot(panel, weights):
+    """Post-Phase-3.3 snapshot: daily_engine now delegates to execute_weights.
+
+    Numbers here intentionally differ from the module's pre-migration
+    behavior: turnover is no longer halved (now ~2x the old figure for the
+    same trades, matching every other engine's convention), and gross
+    return shifts slightly (~3%) because the T+N lag is now expressed as an
+    integer row-shift on the pivoted panel instead of a trading-calendar
+    date lookup — see the docstring of
+    ml/platform/components/backtest/daily_engine.run_daily_backtest and
+    docs/adr/0005-backtest-execution-core-consolidation.md.
+    """
     from analysis_v2.ml.platform.components.backtest.daily_engine import (
         run_daily_backtest,
     )
 
     close, _ = panel
     w_long = (
-        weights.stack()
+        weights.stack()  # noqa: PD013 (melt needs a pre-reset index; stack is clearer here)
         .rename("weight")
         .rename_axis(["trade_date", "instrument"])
         .reset_index()
@@ -133,7 +151,7 @@ def test_daily_engine_run_daily_backtest_snapshot(panel, weights):
     w_long = w_long[w_long["weight"] > 0]
     rets = close.pct_change(fill_method=None).shift(-1)
     market_long = (
-        rets.stack()
+        rets.stack()  # noqa: PD013
         .rename("future_return_1d")
         .rename_axis(["trade_date", "instrument"])
         .reset_index()
@@ -143,23 +161,26 @@ def test_daily_engine_run_daily_backtest_snapshot(panel, weights):
     )
 
     assert float(res["net_return"].sum()) == pytest.approx(
-        0.1736905521441865, rel=RTOL, abs=ATOL
+        0.1536517193629109, rel=RTOL, abs=ATOL
     )
     assert float(res["gross_return"].sum()) == pytest.approx(
-        0.1885705521441865, rel=RTOL, abs=ATOL
+        0.1834117193629109, rel=RTOL, abs=ATOL
     )
-    assert float(res["turnover"].sum()) == pytest.approx(49.6, rel=RTOL, abs=ATOL)
+    assert float(res["turnover"].sum()) == pytest.approx(99.2, rel=RTOL, abs=ATOL)
     assert len(res) == 299
 
 
-def test_documented_cost_discrepancy_unified_bt_vs_strategy_runner(panel, weights):
-    """Locks in the pre-ADR-0005 2x commission-cost gap for the SAME trades.
+def test_unified_bt_and_strategy_runner_costs_agree(panel, weights):
+    """Post-Phase-3.4 reconciliation guard (ADR-0005).
 
-    unified_bt halves turnover before charging cost_bp, so for identical
-    weight decisions it charges roughly half of what run_strategy_backtest
-    charges for commission+slippage. This test exists to make the gap
-    impossible to miss — once Phase 3.4 lands, delete this test and update
-    the two snapshots above to agree (see ADR-0005).
+    Before this migration, unified_bt halved turnover before charging
+    cost_bp, so for identical weight decisions it charged roughly HALF of
+    what run_strategy_backtest charged for commission+slippage (see git
+    history for the original ``test_documented_cost_discrepancy_*`` test
+    that pinned down the 2x gap). Now both engines share
+    strategy_runner.execute_weights, so the SAME trades cost the SAME
+    amount regardless of which engine ran them — this test guards against
+    that gap silently reappearing.
     """
     from analysis_v2.backtesting.cost_model import DEFAULT_COSTS
     from analysis_v2.backtesting.strategy_runner import run_strategy_backtest
@@ -186,9 +207,10 @@ def test_documented_cost_discrepancy_unified_bt_vs_strategy_runner(panel, weight
     )
     unified_bt_commission_cost = r.total_cost
 
-    ratio = run_strategy_backtest_commission_cost / unified_bt_commission_cost
-    assert ratio == pytest.approx(2.0, rel=1e-6), (
-        f"Expected the known 2x gap (turnover-halving), got ratio={ratio!r}. "
-        "If this changed, either the gap was fixed (update ADR-0005 and delete "
-        "this test) or a new regression was introduced."
+    assert unified_bt_commission_cost == pytest.approx(
+        run_strategy_backtest_commission_cost, rel=1e-6
+    ), (
+        f"unified_bt cost={unified_bt_commission_cost!r} should equal "
+        f"run_strategy_backtest cost={run_strategy_backtest_commission_cost!r} "
+        "for identical trades — the turnover-halving gap may have reappeared."
     )
