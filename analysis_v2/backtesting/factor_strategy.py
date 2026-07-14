@@ -6,7 +6,8 @@ from typing import Any, Literal
 import numpy as np
 import pandas as pd
 
-from analysis_v2.backtesting.cost_model import DEFAULT_COSTS
+from analysis_v2.backtesting.cost_model import DEFAULT_COSTS, TradingCosts
+from analysis_v2.backtesting.strategy_runner import run_strategy_backtest
 from analysis_v2.core.types import BacktestResult
 
 
@@ -48,6 +49,12 @@ def run_factor_strategy_backtest(
     config: FactorStrategyConfig | None = None,
     benchmark: pd.Series | None = None,
 ) -> FactorStrategyBacktest:
+    """Build weights from a single factor, then execute via ``run_strategy_backtest``.
+
+    This is a weight-construction convenience layer, not a second execution
+    path: the actual return/cost/turnover math is shared with every other
+    strategy via ``strategy_runner.run_strategy_backtest`` (ADR-0004).
+    """
     cfg = config or FactorStrategyConfig()
     factor, close = _align(factor_panel, close_panel)
     if factor.empty or close.empty:
@@ -59,21 +66,30 @@ def run_factor_strategy_backtest(
     weights = _apply_rebalance(raw_weights, cfg.rebalance)
     weights = weights.reindex(index=close.index, columns=close.columns).fillna(0.0)
 
-    returns = close.pct_change(fill_method=None).fillna(0.0)
-    gross_returns = (weights.shift(1).fillna(0.0) * returns).sum(axis=1)
-    turnover = weights.diff().abs().sum(axis=1).fillna(weights.abs().sum(axis=1))
-    cost_rate = cfg.commission + cfg.slippage
-    sell_tax = cfg.stamp_tax * turnover.clip(lower=0.0) / 2.0
-    net_returns = gross_returns - turnover * cost_rate - sell_tax
-    equity = cfg.initial_capital * (1.0 + net_returns).cumprod()
-    result = to_backtest_result(net_returns, equity, turnover, cfg.to_dict(), benchmark)
+    costs = TradingCosts(
+        commission=cfg.commission,
+        slippage=cfg.slippage,
+        stamp_tax=cfg.stamp_tax,
+        risk_free_rate=DEFAULT_COSTS.risk_free_rate,
+    )
+    bt = run_strategy_backtest(
+        weights,
+        close,
+        costs=costs,
+        initial_capital=cfg.initial_capital,
+        enforce_t_plus_1=False,  # already applied above, before rebalancing
+        benchmark=benchmark,
+    )
+    bt.result.run_config = cfg.to_dict()
     diagnostics = {
-        "avg_turnover": float(turnover.mean()) if len(turnover) else 0.0,
-        "avg_names": float((weights.abs() > 0).sum(axis=1).mean()) if len(weights) else 0.0,
-        "max_single_weight": float(weights.abs().max(axis=1).max()) if not weights.empty else 0.0,
-        "cost_bps_per_day": float(((turnover * cost_rate + sell_tax) * 10000).mean()) if len(turnover) else 0.0,
+        **bt.diagnostics,
+        "max_single_weight": float(weights.abs().max(axis=1).max())
+        if not weights.empty
+        else 0.0,
     }
-    return FactorStrategyBacktest(result=result, weights=weights, turnover=turnover, diagnostics=diagnostics)
+    return FactorStrategyBacktest(
+        result=bt.result, weights=bt.weights, turnover=bt.turnover, diagnostics=diagnostics
+    )
 
 
 def _align(factor_panel: pd.DataFrame, close_panel: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -124,55 +140,6 @@ def _apply_rebalance(weights: pd.DataFrame, rebalance: str) -> pd.DataFrame:
     else:
         mask = pd.Series(data=True, index=idx)
     return weights.where(mask, np.nan).ffill().fillna(0.0)
-
-
-def to_backtest_result(
-    returns: pd.Series,
-    equity: pd.Series,
-    turnover: pd.Series,
-    run_config: dict[str, Any],
-    benchmark: pd.Series | None,
-) -> BacktestResult:
-    """Compute canonical performance metrics from a net-return series.
-
-    Shared by ``run_factor_strategy_backtest`` and
-    ``strategy_runner.run_strategy_backtest`` so both entry points report
-    Sharpe/drawdown/etc. with identical math (ADR-0004).
-    """
-    total_return = float(equity.iloc[-1] / equity.iloc[0] - 1.0) if len(equity) > 1 and equity.iloc[0] else 0.0
-    years = max(len(returns) / 252.0, 1e-9)
-    annual_return = float((1.0 + total_return) ** (1.0 / years) - 1.0) if total_return > -1 else -1.0
-    vol = float(returns.std() * np.sqrt(252)) if len(returns) > 1 else 0.0
-    sharpe = float(returns.mean() / returns.std() * np.sqrt(252)) if len(returns) > 1 and returns.std() > 1e-12 else 0.0
-    drawdown = equity / equity.cummax() - 1.0
-    max_drawdown = float(drawdown.min()) if len(drawdown) else 0.0
-    win_rate = float((returns > 0).mean()) if len(returns) else 0.0
-    calmar = float(annual_return / abs(max_drawdown)) if abs(max_drawdown) > 1e-12 else 0.0
-    result = BacktestResult(
-        total_return=total_return,
-        annual_return=annual_return,
-        sharpe_ratio=sharpe,
-        max_drawdown=max_drawdown,
-        win_rate=win_rate,
-        equity_curve=[float(x) for x in equity.tolist()],
-        trades=int((turnover > 1e-12).sum()),
-        calmar_ratio=calmar,
-        volatility=vol,
-        metrics={
-            "avg_turnover": float(turnover.mean()) if len(turnover) else 0.0,
-            "total_turnover": float(turnover.sum()) if len(turnover) else 0.0,
-        },
-        equity_dates=[str(x.date()) for x in equity.index],
-        daily_returns=[float(x) for x in returns.tolist()],
-        daily_return_dates=[str(x.date()) for x in returns.index],
-        run_config=run_config,
-    )
-    if benchmark is not None:
-        aligned = benchmark.reindex(returns.index).fillna(0.0)
-        active = returns - aligned
-        result.information_ratio = float(active.mean() / active.std() * np.sqrt(252)) if active.std() > 1e-12 else 0.0
-        result.benchmark_returns = [float(x) for x in aligned.tolist()]
-    return result
 
 
 def _empty_strategy_result(cfg: FactorStrategyConfig, reason: str) -> FactorStrategyBacktest:

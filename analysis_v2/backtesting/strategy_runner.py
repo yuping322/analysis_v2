@@ -1,10 +1,12 @@
-"""The single official entry point for backtesting a ``Strategy`` (ADR-0004).
+"""The single execution core for backtesting a weight matrix (ADR-0004).
 
-Any strategy that implements ``analysis_v2.strategies.protocol.Strategy``
-(``generate(factor_panels, close_panel) -> weights_df``) is backtested through
-this one function, so every strategy in ``ALL_STRATEGIES`` is measured with
-the same cost assumptions and the same metric math (shared with
-``factor_strategy.run_factor_strategy_backtest`` via ``to_backtest_result``).
+Any strategy — whether it implements ``analysis_v2.strategies.protocol.Strategy``
+(``generate(factor_panels, close_panel) -> weights_df``) or builds its weights
+from a single factor via ``factor_strategy.run_factor_strategy_backtest`` — is
+ultimately executed through ``run_strategy_backtest``, so every strategy in
+``ALL_STRATEGIES`` is measured with the same cost assumptions and the same
+metric math (``to_backtest_result``). ``run_factor_strategy_backtest`` is a
+weight-construction layer on top of this function, not a second execution path.
 
 Usage::
 
@@ -20,10 +22,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from analysis_v2.backtesting.cost_model import DEFAULT_COSTS, TradingCosts
-from analysis_v2.backtesting.factor_strategy import to_backtest_result
 from analysis_v2.core.types import BacktestResult
 
 
@@ -100,6 +102,74 @@ def run_strategy_backtest(
     )
 
 
+def to_backtest_result(
+    returns: pd.Series,
+    equity: pd.Series,
+    turnover: pd.Series,
+    run_config: dict[str, Any],
+    benchmark: pd.Series | None,
+) -> BacktestResult:
+    """Compute canonical performance metrics from a net-return series.
+
+    Shared by ``run_strategy_backtest`` and
+    ``factor_strategy.run_factor_strategy_backtest`` (which delegates to
+    ``run_strategy_backtest``) so both report Sharpe/drawdown/etc. with
+    identical math (ADR-0004).
+    """
+    total_return = (
+        float(equity.iloc[-1] / equity.iloc[0] - 1.0)
+        if len(equity) > 1 and equity.iloc[0]
+        else 0.0
+    )
+    years = max(len(returns) / 252.0, 1e-9)
+    annual_return = (
+        float((1.0 + total_return) ** (1.0 / years) - 1.0)
+        if total_return > -1
+        else -1.0
+    )
+    vol = float(returns.std() * np.sqrt(252)) if len(returns) > 1 else 0.0
+    sharpe = (
+        float(returns.mean() / returns.std() * np.sqrt(252))
+        if len(returns) > 1 and returns.std() > 1e-12
+        else 0.0
+    )
+    drawdown = equity / equity.cummax() - 1.0
+    max_drawdown = float(drawdown.min()) if len(drawdown) else 0.0
+    win_rate = float((returns > 0).mean()) if len(returns) else 0.0
+    calmar = (
+        float(annual_return / abs(max_drawdown)) if abs(max_drawdown) > 1e-12 else 0.0
+    )
+    result = BacktestResult(
+        total_return=total_return,
+        annual_return=annual_return,
+        sharpe_ratio=sharpe,
+        max_drawdown=max_drawdown,
+        win_rate=win_rate,
+        equity_curve=[float(x) for x in equity.tolist()],
+        trades=int((turnover > 1e-12).sum()),
+        calmar_ratio=calmar,
+        volatility=vol,
+        metrics={
+            "avg_turnover": float(turnover.mean()) if len(turnover) else 0.0,
+            "total_turnover": float(turnover.sum()) if len(turnover) else 0.0,
+        },
+        equity_dates=[str(x.date()) for x in equity.index],
+        daily_returns=[float(x) for x in returns.tolist()],
+        daily_return_dates=[str(x.date()) for x in returns.index],
+        run_config=run_config,
+    )
+    if benchmark is not None:
+        aligned = benchmark.reindex(returns.index).fillna(0.0)
+        active = returns - aligned
+        result.information_ratio = (
+            float(active.mean() / active.std() * np.sqrt(252))
+            if active.std() > 1e-12
+            else 0.0
+        )
+        result.benchmark_returns = [float(x) for x in aligned.tolist()]
+    return result
+
+
 def _empty_result(
     costs: TradingCosts, initial_capital: float, reason: str
 ) -> StrategyBacktest:
@@ -126,4 +196,4 @@ def _empty_result(
     )
 
 
-__all__ = ["StrategyBacktest", "run_strategy_backtest"]
+__all__ = ["StrategyBacktest", "run_strategy_backtest", "to_backtest_result"]
