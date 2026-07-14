@@ -117,7 +117,10 @@ def run_bt(  # noqa: PLR0913
         factor: Wide panel (date x symbol) of factor/composite scores.
         top_k: Top N stocks selected per rebalance.
         rebalance: Rebalance frequency ("daily","weekly","monthly","5d","10d","20d").
-        cost_bp: Transaction cost in basis points (0.8 = 8bp).
+        cost_bp: Transaction cost in basis points, e.g. 0.8 = 0.8bp (matches
+            the vendored strategy_a/strategy_b default; NOT the same cost
+            assumption as ``backtesting.cost_model.DEFAULT_COSTS`` — see
+            docs/adr/0005-backtest-execution-core-consolidation.md).
         min_stocks: Minimum stocks for a valid rebalance, else skip.
 
     Returns:

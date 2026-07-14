@@ -263,3 +263,42 @@ def test_legacy_strategy_metadata_has_single_source():
     from analysis_v2.strategies import legacy as canonical_legacy_module
 
     assert ml_legacy_module.LEGACY_STRATEGIES is canonical_legacy_module.LEGACY_STRATEGIES
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# ADR-0005 — backtest execution-core consolidation guardrails
+# ═══════════════════════════════════════════════════════════════════════════
+
+_ML_BACKTEST_DIR = _REPO_ROOT / "analysis_v2" / "ml" / "platform" / "components" / "backtest"
+_LOCAL_EXECUTION_MODULES = ("daily_engine.py", "long_only.py", "rolling_backtest.py")
+_EXECUTION_PATTERN_RE = _re.compile(r"\bcumprod\b|\bpct_change\b")
+
+
+def _file_has_pattern(path: pathlib.Path, pattern: _re.Pattern) -> bool:
+    return bool(pattern.search(path.read_text(encoding="utf-8")))
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "Phase 3 (ADR-0005) not yet landed: daily_engine.py and long_only.py "
+        "still compute gross/net returns locally instead of delegating to "
+        "analysis_v2.backtesting.strategy_runner.execute_weights. Flip this "
+        "to a plain (non-xfail) test once Phase 3.2/3.3 migrate them."
+    ),
+)
+def test_ml_backtest_components_delegate_execution_core():
+    """ml/platform/components/backtest/ must not re-implement the execution
+    core (cumprod equity / pct_change return math) — it must delegate to
+    analysis_v2.backtesting.strategy_runner, per ADR-0005."""
+    offenders = []
+    for name in _LOCAL_EXECUTION_MODULES:
+        path = _ML_BACKTEST_DIR / name
+        if not path.exists():
+            continue
+        if _file_has_pattern(path, _EXECUTION_PATTERN_RE):
+            offenders.append(str(path.relative_to(_REPO_ROOT)))
+    assert not offenders, (
+        "ml backtest components re-implement execution math instead of "
+        f"delegating to strategy_runner: {offenders}"
+    )
