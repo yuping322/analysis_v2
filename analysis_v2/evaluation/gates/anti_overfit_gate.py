@@ -13,7 +13,13 @@ if TYPE_CHECKING:
 
 
 class AntiOverfitGate(Gate):
-    """对已有 AntiOverfitDetector 的 Gate 封装。"""
+    """对已有 AntiOverfitDetector 的 Gate 封装。
+
+    protocol/v1.yaml 的 overfitting 检验专指 DSR（见 dsr_gate.py，是 blocking）；
+    这里的多维度统计电池是 DSR 之外的补充信号，定为 advisory。
+    """
+
+    severity = "advisory"
 
     def __init__(self, **config: Any):
         self._config = config
@@ -45,11 +51,13 @@ class AntiOverfitGate(Gate):
                     "score": float(result.score),
                 },
                 warnings=[result.recommendation] if result.recommendation else [],
+                payload=result,
             )
         except Exception as e:
             return GR(
                 gate_name=self.name,
                 passed=False,
+                status="ERROR",
                 score=0.0,
                 evidence={},
                 warnings=[str(e)],

@@ -29,7 +29,12 @@ logger = logging.getLogger(__name__)
 
 
 class WQGate(Gate):
-    """WQ Brain IS 验证桥接 Gate。"""
+    """WQ Brain IS 验证桥接 Gate。
+
+    protocol/v1.yaml 未涵盖外部平台验证，定为 advisory。
+    """
+
+    severity = "advisory"
 
     def __init__(
         self,
