@@ -458,6 +458,7 @@ def backtest_strategy(    close_l1: pd.DataFrame,
     use_market_gate: bool = False,
     gate_breadth_threshold: float = 0.25,
     gate_vol_spike_multiple: float = 2.5,
+    exclude_st: bool = False,
 ) -> dict:
     all_dates = sorted(
         close_stock.index.intersection(returns.index).intersection(close_l1.index)
@@ -508,6 +509,11 @@ def backtest_strategy(    close_l1: pd.DataFrame,
                 if dt in close_stock.index:
                     px = close_stock.loc[dt].reindex(l1_stocks).dropna()
                     l1_stocks = px[px >= min_price].index.tolist()
+                if exclude_st:
+                    from analysis_v2.factors.exclusion import st_set_for_date
+                    _st_today = st_set_for_date(dt)
+                    if _st_today:
+                        l1_stocks = [s for s in l1_stocks if s not in _st_today]
                 all_liquid_stocks.update(l1_stocks)
             all_liquid_stocks = list(all_liquid_stocks)
             if not all_liquid_stocks:
