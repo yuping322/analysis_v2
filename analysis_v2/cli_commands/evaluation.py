@@ -17,7 +17,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Literal
 
 # ── 评估输出证书类型 ─────────────────────────────────────
-CertificateStatus = Literal["pass", "watch", "fail"]
+CertificateStatus = Literal["pass", "weak", "fail"]
 
 
 @dataclass
@@ -53,7 +53,7 @@ class BatchEvaluationReport:
     certificates: list[FactorEvaluationCertificate]
     n_candidates: int
     n_pass: int
-    n_watch: int
+    n_weak: int
     n_fail: int
     metadata: dict[str, Any] = field(default_factory=dict)
 
@@ -67,7 +67,7 @@ class BatchEvaluationReport:
             certificates=certificates,
             n_candidates=len(certificates),
             n_pass=sum(c.status == "pass" for c in certificates),
-            n_watch=sum(c.status == "watch" for c in certificates),
+            n_weak=sum(c.status == "weak" for c in certificates),
             n_fail=sum(c.status == "fail" for c in certificates),
             metadata=metadata or {},
         )
@@ -180,7 +180,9 @@ def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
                     panel=factor_panel,
                     horizon=int(cand.horizon or 1),
                 )
-                unified_cert = evaluator.evaluate(spec, close_data=close_data)
+                # evaluate-batch 是正式候选评估路径，记账（此前只有 `submit` 记账，
+                # 导致 DSR 的账本 N 系统性低估——见 eval-pipeline-coherence-design.md D3）
+                unified_cert = evaluator.evaluate(spec, close_data=close_data, record=True)
 
                 # Strategy backtest
                 strategy_config = FactorStrategyConfig(
@@ -239,7 +241,7 @@ def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
             batch_report={
                 "n_candidates": report.n_candidates,
                 "n_pass": report.n_pass,
-                "n_watch": report.n_watch,
+                "n_weak": report.n_weak,
                 "n_fail": report.n_fail,
                 "pass_rate": round(report.n_pass / max(report.n_candidates, 1), 4),
             },
@@ -263,7 +265,7 @@ def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
                     "batch_id": candidate_pkg.manifest.batch_id,
                     "n_candidates": report.n_candidates,
                     "n_pass": report.n_pass,
-                    "n_watch": report.n_watch,
+                    "n_weak": report.n_weak,
                     "n_fail": report.n_fail,
                     "output_dir": str(dst),
                 },
@@ -462,7 +464,7 @@ def _build_evaluation_certificate(
     elif score >= 70 and oos.pass_gate:
         status = "pass"
     else:
-        status = "watch"
+        status = "weak"
     grade = _grade(score) if status != "fail" else "F"
 
     ic_data: dict[str, Any] = {}
@@ -516,31 +518,27 @@ def _build_evaluation_certificate(
 # ══════════════════════════════════════════════════════════════════
 
 def _cmd_submit(args: argparse.Namespace) -> int:
-    """正式提交因子评估——跑 UnifiedEvaluator + 写账本 + 出证书。"""
+    """正式提交因子评估——跑 UnifiedEvaluator + 写账本 + 出证书。
+
+    账本写入现在由 UnifiedEvaluator.evaluate(record=True) 内部完成（唯一记账口，
+    见 reporting/unified.py._record_to_ledger），CLI 不再自己调 Ledger.append，
+    避免出现"只有这条 CLI 路径记账"的旧问题。
+    """
     from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
     from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
-    from analysis_v2.evaluation.statistics.ledger import Ledger
 
     spec = FactorSpec(
         name=args.factor,
         universe=args.pool,
         expression=args.factor,  # 按因子名传递给表达式引擎
     )
-    config = UnifiedConfig()
+    config = UnifiedConfig.from_protocol()
     evaluator = UnifiedEvaluator(config=config)
-    cert = evaluator.evaluate(spec)
+    cert = evaluator.evaluate(spec, record=True)
 
-    # 写账本
-    ledger = Ledger()
     cert_status = getattr(cert, 'status', 'FAIL')
     cert_score = getattr(cert, 'score', None)
-    ch = ledger.append(
-        factor=args.factor,
-        cert=cert_status,
-        pool=args.pool,
-        score=cert_score,
-    )
-    cert_hash = ch[:12]
+    cert_hash = (cert.ledger_hash or "")[:12]
 
     if getattr(args, 'json', None):
         import json as _json
@@ -606,9 +604,9 @@ def _cmd_baseline(args: argparse.Namespace) -> int:
         universe="ZZ800",
         expression="rank_sum(-rank(volatility_60), rank(roe_ttm) + rank(-ACCA), rank(industry_momentum_3m))",
     )
-    config = UnifiedConfig()
+    config = UnifiedConfig.from_protocol()
     evaluator = UnifiedEvaluator(config=config)
-    cert = evaluator.evaluate(baseline_spec)
+    cert = evaluator.evaluate(baseline_spec, record=True)
 
     # 展示 BASELINE-1 四数
     print("")
@@ -653,9 +651,9 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     factor_panel = panels[factor_name]
     spec = FactorSpec(name=factor_name, panel=factor_panel, universe=args.pool)
 
-    config = UnifiedConfig()
+    config = UnifiedConfig.from_protocol()
     evaluator = UnifiedEvaluator(config=config)
-    cert = evaluator.evaluate(spec)
+    cert = evaluator.evaluate(spec, record=False)  # scan 不具证据效力，不写账本
 
     cert_status = getattr(cert, 'status', 'FAIL')
 

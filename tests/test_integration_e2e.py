@@ -84,7 +84,7 @@ def test_e2e_certificate_package_roundtrip() -> None:
             final_score=30.0, failure_reasons=["OOS failed"],
         ).to_dict(),
     ]
-    batch_report = {"n_candidates": 2, "n_pass": 1, "n_watch": 0, "n_fail": 1}
+    batch_report = {"n_candidates": 2, "n_pass": 1, "n_weak": 0, "n_fail": 1}
     cp = CertificatePackage(
         batch_id="cert_test",
         certificates=certs,
@@ -186,7 +186,7 @@ def test_e2e_cli_evaluate_batch_with_package(tmp_path) -> None:
     batch_report = {
         "n_candidates": len(certs),
         "n_pass": sum(1 for c in certs if c.status == "PASS"),
-        "n_watch": sum(1 for c in certs if c.status == "WATCH"),
+        "n_weak": sum(1 for c in certs if c.status == "WEAK"),
         "n_fail": sum(1 for c in certs if c.status == "FAIL"),
     }
 
@@ -202,6 +202,6 @@ def test_e2e_cli_evaluate_batch_with_package(tmp_path) -> None:
     assert completed_pkg.batch_id == batch_id
     assert len(completed_pkg.certificates) == 2
     for c in completed_pkg.certificates:
-        assert c["status"] in {"PASS", "WATCH", "FAIL"}
+        assert c["status"] in {"PASS", "WEAK", "FAIL"}
     batches = ed.list_batches("completed")
     assert any(b.batch_id == batch_id for b in batches)

@@ -18,7 +18,12 @@ if TYPE_CHECKING:
 
 
 class CalendarGate(Gate):
-    """日历效应分段评估 Gate。"""
+    """日历效应分段评估 Gate。
+
+    protocol/v1.yaml 未把日历效应列为强制检验项，定为 advisory。
+    """
+
+    severity = "advisory"
 
     @property
     def name(self) -> str:
