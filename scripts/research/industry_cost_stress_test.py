@@ -7,9 +7,15 @@
 输出:
     data_cache/temp/research/cost_stress_<run_id>/
 """
+
 from __future__ import annotations
 
-import importlib.util, json, subprocess, sys, time, warnings
+import importlib.util
+import json
+import subprocess
+import sys
+import time
+import warnings
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -18,7 +24,8 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.backtesting.market_impact import (
-    compute_turnover_cost, estimate_capacity,
+    compute_turnover_cost,
+    estimate_capacity,
 )
 from analysis_v2.core import FactorCache
 
@@ -30,13 +37,29 @@ W2_PARAMS = {"n_industries": 4, "top_k_per_industry": 5, "rebal_days": 10, "w_ep
 OUT_ROOT = Path("data_cache/temp/research")
 
 # ── Import research module ──
-RESEARCH_DIR = Path(__file__).resolve().parent.parent.parent / "docs" / "research" / "industry_rotation_research"
-sys.path.insert(0, str(Path(__file__).parent.parent / "docs" / "research" / "industry_rotation_research"))
+RESEARCH_DIR = (
+    Path(__file__).resolve().parent.parent.parent
+    / "docs"
+    / "research"
+    / "industry_rotation_research"
+)
+sys.path.insert(
+    0,
+    str(
+        Path(__file__).parent.parent
+        / "docs"
+        / "research"
+        / "industry_rotation_research"
+    ),
+)
 sys.path.insert(0, str(Path(__file__).parent))
 from _shared_backtest import position_turnover  # noqa: E402
 from industry_multi_factor_ic import (  # noqa: E402
-    compute_davol, compute_momentum_sharpe,
-    load_industry_daily_l1, load_prosperity_l1, zscore_cross_section,
+    compute_davol,
+    compute_momentum_sharpe,
+    load_industry_daily_l1,
+    load_prosperity_l1,
+    zscore_cross_section,
 )
 
 _v2_path = RESEARCH_DIR / "01_industry_rotation_v2.py"
@@ -60,6 +83,7 @@ compute_dmi_panel = _v2_mod.compute_dmi_panel
 #  Backtest with Almgren-Chriss cost model
 # ═════════════════════════════════════════════════════════════════════
 
+
 def backtest_with_ac_costs(
     close_l1: pd.DataFrame,
     close_stock: pd.DataFrame,
@@ -80,6 +104,8 @@ def backtest_with_ac_costs(
     w_eps: float = 0.5,
     min_price: float = 2.0,
     min_liq_rank: float = 0.3,
+    variant_name: str = "N_eps_dmi",
+    extra_slippage_bps: float = 0.0,
 ) -> dict:
     """Backtest N_eps_dmi with Almgren-Chriss transaction costs.
 
@@ -89,9 +115,14 @@ def backtest_with_ac_costs(
         close_stock.index.intersection(returns.index).intersection(close_l1.index)
     )
     empty_result = {
-        "ann_ret": 0.0, "sharpe": 0.0, "mdd": 0.0, "n_days": 0,
-        "win_rate": 0.0, "avg_turnover": 0.0,
-        "total_cost_bps": 0.0, "avg_cost_bps_per_rebal": 0.0,
+        "ann_ret": 0.0,
+        "sharpe": 0.0,
+        "mdd": 0.0,
+        "n_days": 0,
+        "win_rate": 0.0,
+        "avg_turnover": 0.0,
+        "total_cost_bps": 0.0,
+        "avg_cost_bps_per_rebal": 0.0,
         "daily_ret": pd.Series(dtype=float),
     }
     if len(all_dates) < 60:
@@ -108,7 +139,7 @@ def backtest_with_ac_costs(
     cost_count = 0
 
     for i, dt in enumerate(all_dates):
-        is_rebal = (i % rebal_days == 0)
+        is_rebal = i % rebal_days == 0
         rebal_cost_bps = 0.0  # cost for THIS rebalance day
 
         if is_rebal:
@@ -132,7 +163,9 @@ def backtest_with_ac_costs(
                     continue
                 if dt in adv20.index:
                     adv_rank = adv20.loc[dt].reindex(l1_stocks).rank(pct=True)
-                    l1_stocks = adv_rank[adv_rank >= min_liq_rank].dropna().index.tolist()
+                    l1_stocks = (
+                        adv_rank[adv_rank >= min_liq_rank].dropna().index.tolist()
+                    )
                 if dt in close_stock.index:
                     px = close_stock.loc[dt].reindex(l1_stocks).dropna()
                     l1_stocks = px[px >= min_price].index.tolist()
@@ -145,15 +178,20 @@ def backtest_with_ac_costs(
                 continue
 
             new_pos = select_stocks_by_variant(
-                dt=dt, mkt={"close": close_stock, "volume": None},
-                stock_factors=stock_factors, stock_to_l1=stock_to_l1,
-                valid_l1=valid_l1, valid_stocks=all_liquid_stocks_list,
+                dt=dt,
+                mkt={"close": close_stock, "volume": None},
+                stock_factors=stock_factors,
+                stock_to_l1=stock_to_l1,
+                valid_l1=valid_l1,
+                valid_stocks=all_liquid_stocks_list,
                 all_liquid_stocks=all_liquid_stocks_list,
-                variant_name="N_eps_dmi",
+                variant_name=variant_name,
                 top_k=top_k_per_industry,
                 money_flow_strength=money_flow_strength,
                 dmi_panel=dmi_panel,
-                w_eps=w_eps, w_rev=1.0 - w_eps, rev_window=20,
+                w_eps=w_eps,
+                w_rev=1.0 - w_eps,
+                rev_window=20,
             )
             if not new_pos:
                 daily_ret[dt] = np.nan
@@ -163,10 +201,15 @@ def backtest_with_ac_costs(
 
             n_stocks = len(new_pos)
             ew = 1.0 / n_stocks if n_stocks > 0 else 0.0
-            new_weights = {s: ew for s in new_pos}
+            new_weights = dict.fromkeys(new_pos, ew)
 
             # Compute AC transaction cost for this rebalance
-            if prev_pos and dt in close_stock.index and dt in adv20.index and dt in daily_vol.index:
+            if (
+                prev_pos
+                and dt in close_stock.index
+                and dt in adv20.index
+                and dt in daily_vol.index
+            ):
                 w_before = pd.Series(prev_weights)
                 w_after = pd.Series(new_weights)
                 prices = close_stock.loc[dt]
@@ -206,7 +249,11 @@ def backtest_with_ac_costs(
         else:
             gross = float(rv.mean())
             # Deduct cost on rebalance days only
-            cost_fraction = rebal_cost_bps / 10000.0 if rebal_cost_bps > 0 else 0.0
+            cost_fraction = (
+                (rebal_cost_bps + extra_slippage_bps) / 10000.0
+                if (rebal_cost_bps + extra_slippage_bps) > 0
+                else 0.0
+            )
             daily_ret[dt] = gross - cost_fraction
 
     ret = daily_ret.dropna()
@@ -227,8 +274,12 @@ def backtest_with_ac_costs(
     avg_cost_bps = total_cost_bps_accum / cost_count if cost_count > 0 else 0.0
 
     return {
-        "ann_ret": ann, "sharpe": sharpe, "mdd": mdd, "n_days": n,
-        "win_rate": win, "avg_turnover": avg_turn,
+        "ann_ret": ann,
+        "sharpe": sharpe,
+        "mdd": mdd,
+        "n_days": n,
+        "win_rate": win,
+        "avg_turnover": avg_turn,
         "total_cost_bps": total_cost_bps_accum,
         "avg_cost_bps_per_rebal": avg_cost_bps,
         "daily_ret": ret,
@@ -239,6 +290,7 @@ def backtest_with_ac_costs(
 #  Main
 # ═════════════════════════════════════════════════════════════════════
 
+
 def main():
     t0 = time.time()
     run_id = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
@@ -247,8 +299,10 @@ def main():
 
     print("=" * 60)
     print("  W3: 行业轮动成本压力测试 — Almgren-Chriss + AUM sweep")
-    print(f"  W2 锁定参数: N={W2_PARAMS['n_industries']} K={W2_PARAMS['top_k_per_industry']} "
-          f"R={W2_PARAMS['rebal_days']} w_eps={W2_PARAMS['w_eps']}")
+    print(
+        f"  W2 锁定参数: N={W2_PARAMS['n_industries']} K={W2_PARAMS['top_k_per_industry']} "
+        f"R={W2_PARAMS['rebal_days']} w_eps={W2_PARAMS['w_eps']}"
+    )
     print("=" * 60)
 
     con = duckdb.connect()
@@ -271,16 +325,20 @@ def main():
 
     close_l1_self = compute_industry_index(close_stock, volume_stock, stock_to_l1, 5)
     common = close_l1_2020.columns.intersection(close_l1_self.columns)
-    close_l1 = pd.concat([
-        close_l1_self[close_l1_self.index < "2020-01-01"][common],
-        close_l1_2020.loc["2020-01-01":, common],
-    ])
+    close_l1 = pd.concat(
+        [
+            close_l1_self[close_l1_self.index < "2020-01-01"][common],
+            close_l1_2020.loc["2020-01-01":, common],
+        ]
+    )
     # Merge industry volume for pre-2020
     volume_l1_self = compute_industry_volume(volume_stock, stock_to_l1, 5)
-    volume_l1 = pd.concat([
-        volume_l1_self[volume_l1_self.index < "2020-01-01"][common],
-        volume_l1_2020.loc["2020-01-01":, common],
-    ])
+    volume_l1 = pd.concat(
+        [
+            volume_l1_self[volume_l1_self.index < "2020-01-01"][common],
+            volume_l1_2020.loc["2020-01-01":, common],
+        ]
+    )
     change_pct_l1 = compute_industry_change_pct(close_l1)
     print(f"  L1: {close_l1.shape[1]} ind, stock: {close_stock.shape[1]}")
 
@@ -296,7 +354,8 @@ def main():
 
     t1 = time.time()
     money_flow_strength = compute_money_flow_strength(
-        close_stock, volume_stock, change_pct_l1, stock_to_l1, lookback=20, top_n=5)
+        close_stock, volume_stock, change_pct_l1, stock_to_l1, lookback=20, top_n=5
+    )
     dmi_panel = compute_dmi_panel(high_stock, low_stock, close_stock, period=14)
     print(f"  MFS+DMI: {time.time() - t1:.1f}s")
 
@@ -304,17 +363,23 @@ def main():
     t_baseline = time.time()
     baseline_aum = 10_000
     baseline_result = backtest_with_ac_costs(
-        close_l1=close_l1, close_stock=close_stock, adv20=adv20, returns=returns,
-        stock_factors=stock_factors, stock_to_l1=stock_to_l1,
+        close_l1=close_l1,
+        close_stock=close_stock,
+        adv20=adv20,
+        returns=returns,
+        stock_factors=stock_factors,
+        stock_to_l1=stock_to_l1,
         composite_3f=composite_3f,
         money_flow_strength=money_flow_strength,
         dmi_panel=dmi_panel,
         aum=baseline_aum,
         **W2_PARAMS,
     )
-    print(f"  Baseline: Sh={baseline_result['sharpe']:.3f}  "
-          f"AR={baseline_result['ann_ret']:+.2%}  MDD={baseline_result['mdd']:.2%}  "
-          f"({time.time() - t_baseline:.1f}s)")
+    print(
+        f"  Baseline: Sh={baseline_result['sharpe']:.3f}  "
+        f"AR={baseline_result['ann_ret']:+.2%}  MDD={baseline_result['mdd']:.2%}  "
+        f"({time.time() - t_baseline:.1f}s)"
+    )
 
     scenarios = [
         ("S1_100w", 1_000_000),
@@ -329,8 +394,12 @@ def main():
     for label, aum in scenarios:
         t_var = time.time()
         r = backtest_with_ac_costs(
-            close_l1=close_l1, close_stock=close_stock, adv20=adv20, returns=returns,
-            stock_factors=stock_factors, stock_to_l1=stock_to_l1,
+            close_l1=close_l1,
+            close_stock=close_stock,
+            adv20=adv20,
+            returns=returns,
+            stock_factors=stock_factors,
+            stock_to_l1=stock_to_l1,
             composite_3f=composite_3f,
             money_flow_strength=money_flow_strength,
             dmi_panel=dmi_panel,
@@ -341,20 +410,37 @@ def main():
         r["aum"] = aum
         results.append(r)
         elapsed = time.time() - t_var
-        print(f"  {label:20s}  Sh={r['sharpe']:.3f}  AR={r['ann_ret']:+.2%}  "
-              f"MDD={r['mdd']:.2%}  cost={r['avg_cost_bps_per_rebal']:.1f}bps/rebal  "
-              f"({elapsed:.1f}s)")
+        print(
+            f"  {label:20s}  Sh={r['sharpe']:.3f}  AR={r['ann_ret']:+.2%}  "
+            f"MDD={r['mdd']:.2%}  cost={r['avg_cost_bps_per_rebal']:.1f}bps/rebal  "
+            f"({elapsed:.1f}s)"
+        )
 
     print("\n[5/5] AUM sweep (容量曲线)...")
-    aum_sweep = [500_000, 1_000_000, 2_000_000, 5_000_000,
-                 10_000_000, 20_000_000, 50_000_000, 100_000_000,
-                 200_000_000, 500_000_000]
+    aum_sweep = [
+        500_000,
+        1_000_000,
+        2_000_000,
+        5_000_000,
+        10_000_000,
+        20_000_000,
+        50_000_000,
+        100_000_000,
+        200_000_000,
+        500_000_000,
+    ]
     sweep_results = []
     for aum in aum_sweep:
-        label = f"AUM_{aum // 10000}w" if aum < 100_000_000 else f"AUM_{aum // 100000000}e"
+        label = (
+            f"AUM_{aum // 10000}w" if aum < 100_000_000 else f"AUM_{aum // 100000000}e"
+        )
         r = backtest_with_ac_costs(
-            close_l1=close_l1, close_stock=close_stock, adv20=adv20, returns=returns,
-            stock_factors=stock_factors, stock_to_l1=stock_to_l1,
+            close_l1=close_l1,
+            close_stock=close_stock,
+            adv20=adv20,
+            returns=returns,
+            stock_factors=stock_factors,
+            stock_to_l1=stock_to_l1,
             composite_3f=composite_3f,
             money_flow_strength=money_flow_strength,
             dmi_panel=dmi_panel,
@@ -362,7 +448,9 @@ def main():
             **W2_PARAMS,
         )
         sweep_results.append({"label": label, "aum": aum, **r})
-        print(f"  {label:10s}  Sh={r['sharpe']:.3f}  cost={r['avg_cost_bps_per_rebal']:.1f}bps/rebal")
+        print(
+            f"  {label:10s}  Sh={r['sharpe']:.3f}  cost={r['avg_cost_bps_per_rebal']:.1f}bps/rebal"
+        )
 
     baseline_sh = baseline_result["sharpe"]
     sharpe_vals = [r["sharpe"] for r in sweep_results]
@@ -378,14 +466,20 @@ def main():
     lines = []
     lines.append("# W3: 行业轮动成本压力测试 — Almgren-Chriss 模型")
     lines.append("")
-    lines.append(f"**W2 锁定参数**: N={W2_PARAMS['n_industries']} K={W2_PARAMS['top_k_per_industry']} "
-                 f"R={W2_PARAMS['rebal_days']} w_eps={W2_PARAMS['w_eps']}")
-    lines.append(f"**成本模型**: Almgren-Chriss (eta=0.142, gamma=2.5e-6) + commission=3bps + stamp=5bps")
+    lines.append(
+        f"**W2 锁定参数**: N={W2_PARAMS['n_industries']} K={W2_PARAMS['top_k_per_industry']} "
+        f"R={W2_PARAMS['rebal_days']} w_eps={W2_PARAMS['w_eps']}"
+    )
+    lines.append(
+        "**成本模型**: Almgren-Chriss (eta=0.142, gamma=2.5e-6) + commission=3bps + stamp=5bps"
+    )
     lines.append("")
 
     lines.append("## 5 AUM 场景对比")
     lines.append("")
-    lines.append("| 场景 | AUM | Sharpe | DeltaSh | AnnRet | MDD | Cost/rebal | TotCost | WinRate |")
+    lines.append(
+        "| 场景 | AUM | Sharpe | DeltaSh | AnnRet | MDD | Cost/rebal | TotCost | WinRate |"
+    )
     lines.append("|---|---:|---:|---:|---:|---:|---:|---:|")
     for r in results:
         d_sh = r["sharpe"] - baseline_sh
@@ -409,7 +503,11 @@ def main():
         )
     lines.append("")
 
-    cap_str = f"{capacity:,.0f} CNY ({capacity/10000:.0f}万)" if capacity is not None else "> 5 亿 (scenario 衰减均 < 30%)"
+    cap_str = (
+        f"{capacity:,.0f} CNY ({capacity / 10000:.0f}万)"
+        if capacity is not None
+        else "> 5 亿 (scenario 衰减均 < 30%)"
+    )
     lines.append(f"**估计容量上限** (Sharpe 衰减 < 30%): {cap_str}")
     lines.append(f"**Baseline Sharpe** (1万 AUM, 接近零冲击): {baseline_sh:.3f}")
     lines.append("")
@@ -417,35 +515,50 @@ def main():
     (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
 
     result_json = {
-        "run_id": run_id, "w2_params": W2_PARAMS,
-        "cost_model": {"eta": 0.142, "gamma": 2.5e-6, "commission_bps": 3.0, "stamp_duty_bps": 5.0},
+        "run_id": run_id,
+        "w2_params": W2_PARAMS,
+        "cost_model": {
+            "eta": 0.142,
+            "gamma": 2.5e-6,
+            "commission_bps": 3.0,
+            "stamp_duty_bps": 5.0,
+        },
         "baseline": {k: v for k, v in baseline_result.items() if k != "daily_ret"},
         "scenarios": [
-            {k: v for k, v in r.items() if k != "daily_ret"}
-            for r in results
+            {k: v for k, v in r.items() if k != "daily_ret"} for r in results
         ],
         "aum_sweep": [
-            {k: v for k, v in sr.items() if k != "daily_ret"}
-            for sr in sweep_results
+            {k: v for k, v in sr.items() if k != "daily_ret"} for sr in sweep_results
         ],
         "estimated_capacity": capacity,
     }
     (out_dir / "result.json").write_text(
-        json.dumps(result_json, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+        json.dumps(result_json, indent=2, ensure_ascii=False, default=str),
+        encoding="utf-8",
+    )
 
     git_sha = "unknown"
     try:
         git_sha = subprocess.check_output(
-            ["git", "rev-parse", "--short", "HEAD"], stderr=subprocess.DEVNULL, text=True).strip()
+            ["git", "rev-parse", "--short", "HEAD"],
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
     except Exception:
         pass
     manifest = {
-        "run_id": run_id, "script": "scripts/research/industry_cost_stress_test.py",
-        "start": START, "end": END, "w2_params": W2_PARAMS,
-        "git_sha": git_sha, "timestamp": datetime.now(timezone.utc).isoformat(),
+        "run_id": run_id,
+        "script": "scripts/research/industry_cost_stress_test.py",
+        "start": START,
+        "end": END,
+        "w2_params": W2_PARAMS,
+        "git_sha": git_sha,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
         "elapsed_seconds": round(time.time() - t0, 1),
     }
-    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    (out_dir / "manifest.json").write_text(
+        json.dumps(manifest, indent=2), encoding="utf-8"
+    )
 
     print(f"\n  输出: {out_dir}")
     print(f"  总耗时: {time.time() - t0:.1f}s")

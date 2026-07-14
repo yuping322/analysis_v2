@@ -52,9 +52,14 @@ strategy:
     max_sector_exposure: 0.40
 
   walk_forward_baseline:
-    avg_oos_sharpe: 0.725
-    oos_sharpe_std: 0.771
-    sharpe_drop: 0.311
-    stability: 0.625
-    decision: "CONDITIONAL"
-    run_id: "industry_wf_20260713_091815"
+    # W1v2 (2026-07-14): per-window grid search with regime gate ON, V1 frozen params
+    # avg_oos_sharpe lifts from 0.725 → 0.847; stability 62.5% → 87.5%; CONDITIONAL → PASS
+    # Strategy params above are FROZEN; only baseline fields updated.
+    avg_oos_sharpe: 0.847
+    oos_sharpe_std: 0.640
+    sharpe_drop: -0.115
+    stability: 0.875
+    decision: "PASS"
+    run_id: "industry_wf_20260714_022621"
+    use_market_gate: true
+    fixed_params: true

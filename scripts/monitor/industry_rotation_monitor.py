@@ -386,9 +386,16 @@ def run_one_day(
     if cur_positions and date in data.returns.index:
         ret_row = data.returns.loc[date]
         daily_ret = 0.0
+        w_sum = 0.0  # for renormalizing over NaN-returning symbols
         for sym, w in cur_positions.items():
             if sym in ret_row.index:
-                daily_ret += w * float(ret_row[sym])
+                r = float(ret_row[sym])
+                if np.isfinite(r):
+                    daily_ret += w * r
+                    w_sum += w
+        if w_sum > 0:
+            # Stocks with NaN return on this date are de-facto cash; renormalize.
+            daily_ret = daily_ret / w_sum if abs(w_sum - 1.0) > 1e-6 else daily_ret
     else:
         daily_ret = 0.0
 

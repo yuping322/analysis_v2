@@ -130,6 +130,15 @@ class IndustryRotationV1:
         w_eps = float(kwargs.get("w_eps", self.W_EPS))
         use_risk = bool(kwargs.get("use_risk_overlay", False))
         risk_layers = kwargs.get("risk_layers", (False, False, False))
+        # L1 drawdown stop is DEPRECATED for reversal strategies (W4v2 review):
+        # cutting exposure AFTER drawdowns removes the very signals that drive
+        # this strategy. Recommended config: L2+L3 only.
+        if use_risk and risk_layers and risk_layers[0]:
+            import logging as _logging
+            _logging.getLogger(__name__).warning(
+                "L1 drawdown stop (risk_layers[0]=True) is DEPRECATED for reversal "
+                "strategies; consider (False, True, True) for L2+L3 only."
+            )
         stock_to_l1: dict[str, str] = kwargs.get("stock_to_l1", {})
         use_gate = bool(kwargs.get("use_market_gate", False))
         gate_breadth = float(kwargs.get(

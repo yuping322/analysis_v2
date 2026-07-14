@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -498,6 +499,41 @@ def main():
         json_path.open("w"), ensure_ascii=False, indent=2, default=str,
     )
     print(f"JSON   → {json_path}")
+
+    # 13. Manifest (three-piece output: result.json + report.md + manifest.json)
+    import subprocess as _sp
+    try:
+        git_sha = _sp.check_output(
+            ["git", "rev-parse", "--short", "HEAD"],
+            stderr=_sp.DEVNULL, text=True,
+        ).strip()
+    except Exception:
+        git_sha = "unknown"
+    manifest = {
+        "run_id": ts,
+        "script": "scripts/research/industry_etf_vs_stock_pick.py",
+        "command": " ".join(sys.argv),
+        "exit_code": 0,
+        "git_sha": git_sha,
+        "started_at": datetime.now(timezone.utc).isoformat(),
+        "finished_at": datetime.now(timezone.utc).isoformat(),
+        "config": {
+            "start": START, "end": END,
+            "industries": list(INDUSTRIES.keys()),
+            "mom_window": MOM_WINDOW,
+            "top_etf": TOP_ETF, "top_stocks": TOP_STOCKS,
+        },
+        "output_dir": str(out_dir),
+        "decision": (
+            "PLAN_B_USABLE" if max(metrics_a["sharpe"], metrics_c["sharpe"]) > 0.5
+            else "PLAN_B_FALLBACK_ONLY"
+        ),
+    }
+    (out_dir / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    print(f"Manifest → {out_dir / 'manifest.json'}")
 
 
 def fmt_pct(x: float) -> str:
