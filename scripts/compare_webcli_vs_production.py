@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.core import FactorCache
-from analysis_v2.ml.platform.primitives.cross_sectional import safe_rank, build_composite
+from analysis_v2.factors.cross_section_ops import safe_rank, build_composite
 from analysis_v2.ml.platform.components.backtest.long_only import run_bt
 from analysis_v2.ml.platform.components.strategy.jq_strategies import JQ_WEIGHT_STRATEGIES
 from analysis_v2.ml.platform.components.strategy.strategy_registry import (

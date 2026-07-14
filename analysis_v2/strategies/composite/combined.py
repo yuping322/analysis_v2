@@ -1,8 +1,10 @@
-"""Platform-native CombinedStrategy — v2/v3 adapter-free.
+"""CombinedStrategy — composite (weekly) + ML (daily) dual-threshold selection.
 
-Combines factor-based (weekly) scoring with ML (daily) scoring
-for dual-threshold consensus stock selection.  Uses only platform
-components — no v2/v3 adapter imports.
+Combines factor-based scoring with a precomputed ML score panel for
+dual-threshold consensus stock selection.  Model inference is NOT done
+here (dependency inversion): compute scores in ``analysis_v2.ml.platform``
+(``components.strategy.ml_scoring.run_ml_scoring``) and pass them in via
+``ml_score_panel``.
 """
 
 from __future__ import annotations
@@ -19,11 +21,11 @@ from analysis_v2.strategies.config import (
 from analysis_v2.strategies.registry import (
     get_weights,
 )
-from analysis_v2.ml.platform.primitives.cross_sectional import (
+from analysis_v2.factors.cross_section_ops import (
     build_composite,
     safe_rank,
 )
-from analysis_v2.ml.platform.protocols.component import (
+from analysis_v2.core.component import (
     ComponentBase,
     ComponentMeta,
     Lifecycle,
@@ -91,7 +93,7 @@ class CombinedStrategy:
             return pd.DataFrame()
 
         # Pivot to long format: date, instrument, score
-        long = composite.stack(dropna=False).to_frame("composite_score")
+        long = composite.stack().to_frame("composite_score")
         long.index.names = ["date", "instrument"]
         long = long.reset_index()
 
@@ -109,41 +111,48 @@ class CombinedStrategy:
         ml_model: Any | None = None,
         feature_cols: list[str] | None = None,
         close_panel: pd.DataFrame | None = None,
+        ml_score_panel: pd.DataFrame | None = None,
     ) -> pd.DataFrame:
-        """Score using an ML model.  Falls back to composite if no model.
+        """Score from a precomputed ML score panel; fallback to composite.
+
+        The strategy no longer executes models (dependency inversion):
+        model inference lives in ``analysis_v2.ml.platform``.  Compute the
+        score panel there (e.g. ``ml_scoring.run_ml_scoring``) and pass it
+        via *ml_score_panel* — either a wide (date × symbol) panel or a
+        long DataFrame with ``instrument`` / ``ml_score`` columns.
 
         Returns a DataFrame with instrument, ml_score, score_pct.
         """
-        if ml_model is not None:
-            # Use MLPipeline-style scoring
-            from analysis_v2.ml.platform.ml.model_pipeline import MLPipeline
-
-            pipeline = MLPipeline(
-                task="score",
-                feature_cols=feature_cols or list(factor_panels.keys()),
+        if ml_score_panel is not None:
+            result = self._normalize_ml_score_panel(ml_score_panel)
+            if not result.empty:
+                return result
+            logger.warning("ml_score_panel is empty/unusable, falling back")
+        elif ml_model is not None:
+            logger.warning(
+                "score_ml no longer executes models; compute the score panel "
+                "via analysis_v2.ml.platform.components.strategy.ml_scoring."
+                "run_ml_scoring() and pass ml_score_panel=. "
+                "Falling back to composite scoring."
             )
-            # Build a minimal mock context
-            ctx = _MockContext(
-                panels=factor_panels,
-                close=close_panel,
-            )
-            result = pipeline(ctx)
-            if result.empty:
-                return self._fallback_ml_score(factor_panels, close_panel)
-            ml_col = "ml_score"
-            if ml_col not in result.columns:
-                return self._fallback_ml_score(factor_panels, close_panel)
-            result = result.reset_index()
-            if "instrument" not in result.columns:
-                result = _normalize_instrument(result)
-            result = result.rename(
-                columns={ml_col: "ml_score"}
-            )
-            if "score_pct" not in result.columns:
-                result["score_pct"] = result["ml_score"].rank(pct=True)
-            return result[["instrument", "ml_score", "score_pct"]]
-
         return self._fallback_ml_score(factor_panels, close_panel)
+
+    @staticmethod
+    def _normalize_ml_score_panel(ml_score_panel: pd.DataFrame) -> pd.DataFrame:
+        """Normalize a wide or long ML score panel to (instrument, ml_score, score_pct)."""
+        if ml_score_panel is None or ml_score_panel.empty:
+            return pd.DataFrame()
+        if "ml_score" in ml_score_panel.columns:  # long format
+            result = _normalize_instrument(ml_score_panel.reset_index())
+            if "instrument" not in result.columns:
+                return pd.DataFrame()
+        else:  # wide format: date × symbol
+            long = ml_score_panel.stack().to_frame("ml_score")
+            long.index.names = ["date", "instrument"]
+            result = long.reset_index()
+        if "score_pct" not in result.columns:
+            result["score_pct"] = result["ml_score"].rank(pct=True)
+        return result[["instrument", "ml_score", "score_pct"]]
 
     def _fallback_ml_score(
         self,
@@ -159,7 +168,7 @@ class CombinedStrategy:
         if composite.empty:
             return pd.DataFrame()
 
-        long = composite.stack(dropna=False).to_frame("ml_score")
+        long = composite.stack().to_frame("ml_score")
         long.index.names = ["date", "instrument"]
         long = long.reset_index()
         long["score_pct"] = (
@@ -256,14 +265,18 @@ class CombinedStrategy:
         close_panel: pd.DataFrame | None = None,
         ml_model: Any | None = None,
         ml_factor_cols: list[str] | None = None,
+        ml_score_panel: pd.DataFrame | None = None,
     ) -> pd.DataFrame:
         """Score composites + ML → combine → return selected stocks.
 
         Args:
             factor_panels: Factor name → wide panel (date × symbol).
             close_panel: Close prices (date × symbol), optional.
-            ml_model: Trained ML model (optional, fallback to composite-only).
-            ml_factor_cols: Feature column names for the ML model.
+            ml_model: Deprecated — models are no longer executed here;
+                pass a precomputed *ml_score_panel* instead.
+            ml_factor_cols: Feature column names (only used by upstream scoring).
+            ml_score_panel: Precomputed ML score panel (wide date × symbol,
+                or long with instrument/ml_score columns).
 
         Returns:
             DataFrame with selected stocks, scores, ranks, and weights.
@@ -281,6 +294,7 @@ class CombinedStrategy:
         # 2. ML scoring (replaces v3 daily)
         ml_result = self.score_ml(
             factor_panels, ml_model, ml_factor_cols, close_panel,
+            ml_score_panel=ml_score_panel,
         )
         if ml_result.empty:
             logger.warning("ML scoring returned empty, skipping combine")
@@ -290,42 +304,6 @@ class CombinedStrategy:
         # 3. Combine
         result = self.combine(composite_result, ml_result)
         return result
-
-
-# ═════════════════════════════════════════════════════════════════════════
-#  Minimal Mock Context for MLPipeline
-# ═════════════════════════════════════════════════════════════════════════
-
-
-class _MockContext:
-    """Minimal Context-like object for MLPipeline scoring."""
-
-    def __init__(
-        self,
-        panels: dict[str, pd.DataFrame],
-        close: pd.DataFrame | None = None,
-    ):
-        self._panels = {}
-        self._metadata: dict[str, Any] = {}
-
-        for name, panel in panels.items():
-            if isinstance(panel, pd.DataFrame):
-                self._panels[name] = panel
-
-        if close is not None:
-            self._panels["market_data"] = close
-
-    def panel(self, name: str) -> pd.DataFrame:
-        if name in self._panels:
-            return self._panels[name]
-        raise KeyError(f"Panel '{name}' not found in MockContext")
-
-    def has_panel(self, name: str) -> bool:
-        return name in self._panels
-
-    @property
-    def metadata(self) -> dict[str, Any]:
-        return self._metadata
 
 
 # ═════════════════════════════════════════════════════════════════════════
@@ -371,6 +349,7 @@ class CombinedStrategyComponent(ComponentBase):
         )
         ml_model = ctx.metadata.get("ml_model", None)
         ml_factor_cols = ctx.metadata.get("ml_factor_cols", None)
+        ml_score_panel = ctx.metadata.get("ml_score_panel", None)
 
         if not factor_panels:
             logger.warning("No factor_panels in ctx.metadata, returning empty")
@@ -381,6 +360,7 @@ class CombinedStrategyComponent(ComponentBase):
             close_panel=close_panel,
             ml_model=ml_model,
             ml_factor_cols=ml_factor_cols,
+            ml_score_panel=ml_score_panel,
         )
 
 

@@ -22,7 +22,7 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.core import FactorCache
-from analysis_v2.ml.platform.primitives.cross_sectional import build_composite
+from analysis_v2.factors.cross_section_ops import build_composite
 
 START = "2018-01-02"
 END = "2025-12-31"

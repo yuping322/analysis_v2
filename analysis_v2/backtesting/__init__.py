@@ -20,6 +20,9 @@ from analysis_v2.backtesting.attribution import (
     compute_sector_weights_from_holdings,
     factor_attribution,
 )
+from analysis_v2.backtesting.cost_model import DEFAULT_COSTS, TradingCosts
+from analysis_v2.backtesting.unified_bt import run_backtest as run_unified_backtest
+from analysis_v2.backtesting.strategy_runner import StrategyBacktest, run_strategy_backtest
 from analysis_v2.backtesting.comparison import (
     BatchResult,
     compare_strategies,
@@ -47,9 +50,6 @@ from analysis_v2.backtesting.execution import (
 from analysis_v2.backtesting.runner import BacktestRunner
 from analysis_v2.backtesting.framework import BacktestFramework
 from analysis_v2.backtesting.market_impact import (
-    almgren_chriss_impact_bps,
-    compute_turnover_cost,
-    estimate_capacity,
     estimate_market_impact,
     estimate_market_impact_series,
 )
@@ -60,24 +60,15 @@ from analysis_v2.backtesting.metrics import (
     calculate_rolling_metrics,
 )
 from analysis_v2.backtesting.multi_factor import multi_factor_backtest
-try:
-    from analysis_v2.backtesting.optimization import (
-        OptimizationConstraints,
-        OptimizationResult,
-        black_litterman_optimization,
-        compute_efficient_frontier,
-        ledoit_wolf_shrinkage,
-        mean_variance_optimization,
-        risk_parity_optimization,
-    )
-except ImportError:
-    OptimizationConstraints = None  # type: ignore[assignment]
-    OptimizationResult = None  # type: ignore[assignment]
-    black_litterman_optimization = None  # type: ignore[assignment]
-    compute_efficient_frontier = None  # type: ignore[assignment]
-    ledoit_wolf_shrinkage = None  # type: ignore[assignment]
-    mean_variance_optimization = None  # type: ignore[assignment]
-    risk_parity_optimization = None  # type: ignore[assignment]
+from analysis_v2.backtesting.optimization import (
+    OptimizationConstraints,
+    OptimizationResult,
+    black_litterman_optimization,
+    compute_efficient_frontier,
+    ledoit_wolf_shrinkage,
+    mean_variance_optimization,
+    risk_parity_optimization,
+)
 from analysis_v2.backtesting.position import (
     PositionAnalysisResult,
     analyze_positions_from_trades,
@@ -107,10 +98,6 @@ from analysis_v2.backtesting.risk_decomp import (
     run_stress_test,
 )
 from analysis_v2.backtesting.risk_drawdown import (
-    RiskParams,
-    apply_drawdown_stop,
-    apply_sector_cap,
-    apply_volatility_target,
     calculate_ulcer_index,
     calculate_ulcer_index_series,
     compute_absolute_drawdown,
@@ -119,7 +106,6 @@ from analysis_v2.backtesting.risk_drawdown import (
     compute_max_drawdown,
     compute_recovery_time,
     portfolio_stop_loss_overlay,
-    risk_overlay,
 )
 from analysis_v2.backtesting.risk_position import (
     kelly_criterion,
@@ -153,14 +139,6 @@ from analysis_v2.backtesting.types import (
     UnifiedBacktestResult,
 )
 
-# Strategy parameter search
-from analysis_v2.backtesting.search_strategy import (
-    SearchConfig,
-    SearchResult,
-    enumerate_templates,
-    forward_selection,
-    random_search,
-)
 from analysis_v2.backtesting.signal_loader import (
     SignalLoader,
     SignalLoaderWithFilter,
@@ -192,24 +170,6 @@ from analysis_v2.backtesting.statistical_tests import (
     sensitivity_analysis,
 )
 
-# Strategy templates and registry
-from analysis_v2.backtesting.strategies import (
-    BaseStrategy,
-    EqualWeightStrategy,
-    FactorProfile,
-    MarketCapWeightStrategy,
-    MeanReversionStrategy,
-    MomentumStrategy,
-    MultiFactorLayeredStrategy,
-    ProfileManager,
-    RegimeAwareStrategy,
-    SignalTimingStrategy,
-    StrategyMetadata,
-    StrategyRegistry,
-    TopKRankStrategy,
-    profile_to_strategy,
-    strategy_registry,
-)
 from analysis_v2.backtesting.structure_evolution import (
     StructureEvolution,
     calculate_hhi_time_series,
@@ -269,6 +229,12 @@ from analysis_v2.core.types import (
 )
 
 __all__ = [
+    # Cost model (shared defaults across all engines)
+    "DEFAULT_COSTS",
+    "TradingCosts",
+    "run_unified_backtest",
+    "run_strategy_backtest",
+    "StrategyBacktest",
     # Runner types
     "combine_with_timing",
     "evaluate_timing_improvement",
@@ -283,18 +249,15 @@ __all__ = [
     # Validation
     "BacktestValidator",
     # Strategy templates and registry
-    "BaseStrategy",
     "BatchResult",
     "BenchmarkComparison",
     # Attribution
     "BrinsonAttribution",
     "DirectSignalGenerator",
     "EqualWeightAllocator",
-    "EqualWeightStrategy",
     # Execution
     "ExecutionConfig",
     "FactorAttribution",
-    "FactorProfile",
     "FactorStrategyBacktest",
     "FactorStrategyConfig",
     # Shared types
@@ -302,46 +265,34 @@ __all__ = [
     "HoldingEntry",
     "HoldingRecord",
     "HoldingSnapshot",
-    "MarketCapWeightStrategy",
-    "MeanReversionStrategy",
-    "MomentumStrategy",
-    "MultiFactorLayeredStrategy",
     "OptimizationConstraints",
     "OptimizationResult",
     "PeriodBreakdown",
     "PortfolioState",
     # Position
     "PositionAnalysisResult",
-    "ProfileManager",
     "PurgedWalkForwardConfig",
     "PurgedWalkForwardResult",
     "QuantileSignalGenerator",
     "RebalancingConfig",
     "RebalancingResult",
     "RebalancingTrade",
-    "RegimeAwareStrategy",
     "RiskDecomposition",
     "RollingMetrics",
     # Trade analysis
     "RoundTrip",
     # Strategy parameter search
-    "SearchConfig",
-    "SearchResult",
     "SharedAnalysisConfig",
     # Signal loading
     "SignalLoader",
     "SignalLoaderWithFilter",
-    "SignalTimingStrategy",
     # Statistical tests
     "SignificanceResult",
     "SparseBacktestAnalysis",
     # Sparse signal backtesting
     "SparseSignalGenerator",
-    "StrategyMetadata",
-    "StrategyRegistry",
     "StressTestResult",
     "StructureEvolution",
-    "TopKRankStrategy",
     "TradeAnalysis",
     "TradeAnalysisResult",
     # New types
@@ -384,10 +335,6 @@ __all__ = [
     "calculate_significance",
     "calculate_structure_evolution",
     "calculate_tail_ratio",
-    "RiskParams",
-    "apply_drawdown_stop",
-    "apply_sector_cap",
-    "apply_volatility_target",
     "calculate_ulcer_index",
     "calculate_ulcer_index_series",
     "check_price_limit",
@@ -411,18 +358,13 @@ __all__ = [
     "daily_hold_backtest",
     "decompose_risk",
     "decompose_signal_timing",
-    "enumerate_templates",
     "equal_weights",
     # Market impact
-    "almgren_chriss_impact_bps",
-    "compute_turnover_cost",
-    "estimate_capacity",
     "estimate_market_impact",
     "estimate_market_impact_series",
     "extract_close_from_ohlcv",
     "factor_attribution",
     "factor_risk_decomposition",
-    "forward_selection",
     "identify_stock_type",
     "inverse_covariance_weights",
     "inverse_volatility_weights",
@@ -435,10 +377,8 @@ __all__ = [
     "optimize_weights",
     "prepare_close",
     "prepare_factor_wide",
-    "profile_to_strategy",
     "purged_walk_forward_backtest",
     "purged_walk_forward_validation_report",
-    "random_search",
     "read_strategy_csvs",
     "rebuild_round_trips",
     "risk_parity_optimization",
@@ -454,7 +394,6 @@ __all__ = [
     # Backtesting engine
     "single_factor_backtest",
     "strategies_to_dataframe",
-    "strategy_registry",
     "threshold_rebalance",
     "walk_forward_backtest",
     "walk_forward_validation_report",

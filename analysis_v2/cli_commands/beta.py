@@ -636,7 +636,7 @@ def _cmd_etf_alpha(args: argparse.Namespace) -> int:
 
     import duckdb
 
-    from analysis_v2.backtesting.strategies.etf_alpha_two_layer import (
+    from analysis_v2.strategies.etf_alpha_two_layer import (
         DEFAULT_ETF_CODES,
         DEFAULT_ETF2IND,
         ETFAlphaTwoLayer,

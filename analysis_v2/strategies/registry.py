@@ -27,6 +27,7 @@ from analysis_v2.strategies.config import StrategyMeta
 from analysis_v2.strategies.production import PRODUCTION_STRATEGIES
 from analysis_v2.strategies.strategy_a_configs import STRATEGY_A_CONFIGS
 from analysis_v2.strategies.legacy import LEGACY_STRATEGIES
+from analysis_v2.strategies.regime import REGIME_STRATEGIES
 
 
 # ── Baseline Strategies ────────────────────────────────────────────────
@@ -183,6 +184,7 @@ from analysis_v2.strategies.etf_rotation import ETF_ROTATION_STRATEGIES
 ALL_STRATEGIES.update(ETF_ROTATION_STRATEGIES)
 FUSION_STRATEGIES = get_fusion_strategies()
 ALL_STRATEGIES.update(FUSION_STRATEGIES)
+ALL_STRATEGIES.update(REGIME_STRATEGIES)
 
 
 # ── Strategy Class Resolution Cache ────────────────────────────────────
@@ -292,7 +294,7 @@ class StrategyRegistry:
                 return resolved_name
 
             # Lazy import to avoid hard dependency on backtesting at module level
-            from analysis_v2.backtesting.strategies.base import BaseStrategy
+            from analysis_v2.strategies.base import BaseStrategy
 
             if isinstance(cls_or_instance, type) and issubclass(
                 cls_or_instance, BaseStrategy
@@ -520,9 +522,11 @@ BT_PERIODS: List[Tuple[str, str, str]] = [
 
 __all__ = [
     "ALL_STRATEGIES", "BASELINE_STRATEGIES", "BT_PERIODS", "COMBINED_STRATEGIES",
-    "FUSION_STRATEGIES", "JQ_STRATEGIES", "LEGACY_STRATEGIES",
-    "MIGRATED_JQ_STRATEGIES", "NEW_FACTOR_STRATEGIES", "PRODUCTION_STRATEGIES",
-    "SINGLE_FACTOR_STRATEGIES", "StrategyRegistry", "strategy_registry",
+    "FUSION_STRATEGIES", "INDUSTRY_ROTATION_STRATEGIES", "JQ_STRATEGIES",
+    "LEGACY_STRATEGIES", "MIGRATED_JQ_STRATEGIES", "NEW_FACTOR_STRATEGIES",
+    "PRODUCTION_STRATEGIES", "REGIME_STRATEGIES",
+    "SINGLE_FACTOR_STRATEGIES", "StrategyMetadata", "StrategyRegistry",
+    "strategy_registry",
     "get_factor_names", "get_strategies_by_group", "get_strategy_display",
     "get_strategy_group", "get_strategy_names", "get_weights",
 ]
@@ -544,3 +548,146 @@ INDUSTRY_ROTATION_STRATEGIES: Dict[str, StrategyMeta] = {
 }
 
 ALL_STRATEGIES.update(INDUSTRY_ROTATION_STRATEGIES)
+
+
+# ═════════════════════════════════════════════════════════════════════════
+#  Built-in strategy registration
+#  (absorbed from the former analysis_v2/backtesting/strategies/__init__.py)
+# ═════════════════════════════════════════════════════════════════════════
+
+# Backward-compatible alias (old registry exported this name)
+StrategyMetadata = StrategyMeta
+
+
+def _register_builtin_strategies() -> None:
+    """Register templates, Strategy A, Quant Lab, ETF, and value-defense strategies."""
+    import logging
+
+    logger = logging.getLogger(__name__)
+
+    # ── Template strategies ──
+    from analysis_v2.strategies.templates import (
+        EqualWeightStrategy,
+        MarketCapWeightStrategy,
+        MeanReversionStrategy,
+        MomentumStrategy,
+        MultiFactorLayeredStrategy,
+        RegimeAwareStrategy,
+        RegimeTimingStrategy,
+        SignalTimingStrategy,
+        TopKRankStrategy,
+    )
+
+    for _tcls in (
+        EqualWeightStrategy,
+        MarketCapWeightStrategy,
+        MomentumStrategy,
+        MeanReversionStrategy,
+        RegimeAwareStrategy,
+        MultiFactorLayeredStrategy,
+        TopKRankStrategy,
+        RegimeTimingStrategy,
+        SignalTimingStrategy,
+    ):
+        strategy_registry.register(_tcls)
+
+    # ── Strategy A variants (real classes built from STRATEGY_A_CONFIGS) ──
+    try:
+        from analysis_v2.strategies.strategy_a import STRATEGY_A_CLASSES
+
+        for _sname, _scls in STRATEGY_A_CLASSES.items():
+            strategy_registry.register(_scls, name=_sname)
+    except ImportError as _e:  # pragma: no cover
+        logger.warning("Failed to register Strategy A variants: %s", _e)
+
+    # ── Quant Lab strategies ──
+    try:
+        from analysis_v2.signals.quant_lab import (
+            S1EnsEqualPvSignal,
+            S2RegimeConditionalSignal,
+            S3WeakComboSignal,
+            S4FscoreLongrevSignal,
+            S5DynamicWeightsSignal,
+        )
+
+        for _name, _cls, _desc in [
+            ("S1_EnsEqualPv", S1EnsEqualPvSignal, "量价等权策略"),
+            ("S2_RegimeConditional", S2RegimeConditionalSignal, "市场状态条件策略"),
+            ("S3_WeakCombo", S3WeakComboSignal, "弱组合策略"),
+            ("S4_FscoreLongrev", S4FscoreLongrevSignal, "F-Score 长反转策略"),
+            ("S5_DynamicWeights", S5DynamicWeightsSignal, "动态权重策略"),
+        ]:
+            strategy_registry.register(
+                _cls,
+                name=_name,
+                metadata=StrategyMetadata(
+                    name=_name,
+                    version="1.0.0",
+                    strategy_class=(f"analysis_v2.signals.quant_lab.{_cls.__name__}"),
+                    author="Quant Lab",
+                    description=_desc,
+                    tags=["quant-lab", "signal"],
+                ),
+            )
+    except ImportError:  # pragma: no cover
+        pass
+
+    # ── Self-registering strategy modules (register on import) ──
+    for _mod in (
+        "analysis_v2.strategies.rfscore7_pb10_strategy",
+        "analysis_v2.strategies.second_board_strategy",
+        "analysis_v2.strategies.etf_rotation_rsrs_strategy",
+        "analysis_v2.strategies.etf_kalman_rotation",
+        "analysis_v2.strategies.etf_alpha_two_layer",
+        "analysis_v2.strategies.etf_momentum_gated",
+    ):
+        try:
+            importlib.import_module(_mod)
+        except ImportError as _e:  # pragma: no cover
+            logger.warning("Failed to register strategies from %s: %s", _mod, _e)
+
+    # ── Value-defense strategies (strat 11/12/13) ──
+    _value_defense = [
+        (
+            "analysis_v2.strategies.legacy.strat_11_pb_value_dual_stop",
+            "Strat11_PBValue_DualStop",
+            "Small-cap value (15-60yi / PB<1.5 / PE<20) with dual stop-loss: "
+            "individual -15%, portfolio -20%.",
+            ["small-cap", "value", "stop-loss", "dual-stop", "defensive"],
+        ),
+        (
+            "analysis_v2.strategies.legacy.strat_12_breadth_gated_position",
+            "Strat12_BreadthGatedPosition",
+            "Small-cap value (15-60yi / PB<1.5 / PE<20) with 4-tier HS300 "
+            "breadth gating (10/7/5/3).",
+            ["small-cap", "value", "breadth", "gated", "defensive"],
+        ),
+        (
+            "analysis_v2.strategies.legacy.strat_13_dividend_stability_screen",
+            "Strat13_DividendStability",
+            "Small-cap (15-60yi) PE<100 + 3y continuous dividends + "
+            "dividend_yield>=2%%.",
+            ["small-cap", "value", "dividend", "defensive"],
+        ),
+    ]
+    for _mod_path, _cls_name, _desc, _tags in _value_defense:
+        try:
+            _mod = importlib.import_module(_mod_path)
+            _cls = getattr(_mod, _cls_name)
+            strategy_registry.register(
+                _cls,
+                metadata=StrategyMetadata(
+                    name=_cls_name,
+                    version="1.0.0",
+                    strategy_class=f"{_mod_path}.{_cls_name}",
+                    author="testlixingren -> analysis_v2.strategies",
+                    description=_desc,
+                    tags=_tags,
+                ),
+            )
+        except (ImportError, AttributeError):  # pragma: no cover
+            pass
+
+
+_register_builtin_strategies()
+_bridge_all_strategies()

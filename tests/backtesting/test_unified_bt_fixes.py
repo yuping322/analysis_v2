@@ -47,10 +47,13 @@ class TestStampTax:
         sig = inspect.signature(run_backtest)
         assert "stamp_tax" in sig.parameters
 
-    def test_no_stamp_tax_by_default(self):
+    def test_stamp_tax_uses_shared_default(self):
+        """stamp_tax defaults to the shared DEFAULT_COSTS value (ADR-0004)."""
+        from analysis_v2.backtesting.cost_model import DEFAULT_COSTS
+
         close, factor, _, _ = _make_synthetic(n_dates=120, n_symbols=30)
         r = run_backtest(mode="topk", close=close, factor=factor, top_k=10, hold_days=10)
-        assert r.stamp_tax == 0.0
+        assert r.stamp_tax == DEFAULT_COSTS.stamp_tax
 
     def test_stamp_tax_reduces_return(self):
         close, factor, _, _ = _make_synthetic(n_dates=120, n_symbols=30)

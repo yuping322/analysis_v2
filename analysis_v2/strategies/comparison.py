@@ -44,21 +44,14 @@ from analysis_v2.backtesting import (
     FactorStrategyConfig,
     run_factor_strategy_backtest,
 )
-
-# Re-export BT_PERIODS from registry so `from analysis_v2.strategies.comparison import BT_PERIODS` works.
-# Lazy import via _get_BT_PERIODS() below still works for circular-safe callers.
-from analysis_v2.strategies.registry import BT_PERIODS  # noqa: F401
 from analysis_v2.core.types import BacktestResult
-from analysis_v2.strategies.registry import BT_PERIODS
-from analysis_v2.ml.platform.primitives.cross_sectional import build_composite, safe_rank
-from analysis_v2.ml.platform.protocols.component import (
+from analysis_v2.strategies.registry import BT_PERIODS  # noqa: F401  — re-exported for backward-compatible imports
+from analysis_v2.factors.cross_section_ops import build_composite, safe_rank
+from analysis_v2.core.component import (
     ComponentBase,
     ComponentMeta,
     Lifecycle,
 )
-from analysis_v2.strategies.registry import BT_PERIODS  # re-export for ml.platform.components.strategy.comparison
-
-from analysis_v2.strategies.registry import BT_PERIODS  # noqa: F401
 
 logger = logging.getLogger(__name__)
 
@@ -76,66 +69,15 @@ def _get_BT_PERIODS():
     return BT_PERIODS
 
 
-# Re-export BT_PERIODS for backward-compatible imports
-# (ml/platform/components/strategy/comparison.py imports it from here)
-from analysis_v2.strategies.registry import BT_PERIODS  # noqa: F401
-
-
-# Re-export for ``from analysis_v2.strategies.comparison import BT_PERIODS``
-# (defined in registry; lazy import avoids the circular dependency).
 def __getattr__(name: str):
     if name == "BT_PERIODS":
         return _get_BT_PERIODS()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-# Re-export for backward-compatible import paths (ml/platform/components/strategy/comparison.py)
-from analysis_v2.strategies.registry import BT_PERIODS  # noqa: F401, E402
-
-
-def __getattr__(name):
-    if name == "BT_PERIODS":
-        return _get_BT_PERIODS()
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
-# Re-export BT_PERIODS so downstream `from analysis_v2.strategies.comparison import BT_PERIODS` works.
-# Defined in registry.py; re-exported here to keep the historical import path valid.
-from analysis_v2.strategies.registry import BT_PERIODS  # noqa: F401,E402
-
-
-# Re-export BT_PERIODS for backward-compatible import paths.
-# Some modules import BT_PERIODS from this module (e.g. ml/platform/components/
-# strategy/comparison.py). Defined in registry.py to avoid circular imports;
-# re-exported here as a module-level attribute fetched lazily on first access.
-def __getattr__(name):
-    if name == "BT_PERIODS":
-        return _get_BT_PERIODS()
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
-BT_PERIODS = _get_BT_PERIODS()  # type: ignore[assignment]
-
-
-# Re-export BT_PERIODS at module level for backward-compatible imports.
-# Defined in strategies/registry.py to avoid circular imports.
-BT_PERIODS = _get_BT_PERIODS()
-
-
 def _get_StrategyMeta():
     from analysis_v2.strategies.config import StrategyMeta
     return StrategyMeta
-
-
-# Re-export BT_PERIODS so backward-compatible imports
-# ``from analysis_v2.strategies.comparison import BT_PERIODS`` keep working.
-# Definition lives in registry.py to avoid circular imports.
-def _reexport_BT_PERIODS() -> list[tuple[str, str, str]]:
-    from analysis_v2.strategies.registry import BT_PERIODS
-    return BT_PERIODS
-
-
-BT_PERIODS = _reexport_BT_PERIODS()
 
 
 # ── IC Computation ──────────────────────────────────────────────────────

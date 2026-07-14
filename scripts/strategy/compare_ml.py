@@ -871,7 +871,7 @@ def run() -> dict[str, Any]:
     t0 = time.time()
 
     from analysis_v2.core import FactorCache
-    from analysis_v2.ml.platform.primitives.cross_sectional import build_composite
+    from analysis_v2.factors.cross_section_ops import build_composite
     from analysis_v2.ml.platform.components.strategy.strategy_registry import ALL_STRATEGIES
     from analysis_v2.evaluation.reporting.strategy_comparator import compare_results
     from analysis_v2.core.types import BacktestResult

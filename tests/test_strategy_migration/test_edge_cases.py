@@ -18,7 +18,7 @@ from analysis_v2.ml.platform.components.factors.strategy_b_factors import (
     STRATEGY_B_FACTORS,
     factor_v34a_simple,
 )
-from analysis_v2.ml.platform.primitives.cross_sectional import (
+from analysis_v2.factors.cross_section_ops import (
     build_composite,
     cross_rank,
     cross_zscore,

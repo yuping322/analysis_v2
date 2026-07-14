@@ -3,7 +3,7 @@ from __future__ import annotations
 import pandas as pd
 import numpy as np
 
-from analysis_v2.backtesting.strategies.base import BaseStrategy
+from analysis_v2.strategies.base import BaseStrategy
 
 
 def pb_poe_score(roe_series: pd.Series, pb_series: pd.Series) -> pd.Series:

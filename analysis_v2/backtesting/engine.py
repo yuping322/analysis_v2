@@ -15,6 +15,7 @@ try:
 except ImportError:
     SizeType = None
 
+from analysis_v2.backtesting.cost_model import DEFAULT_COSTS
 from analysis_v2.backtesting.data_prep import (
     _safe_stat,
     align_data,
@@ -210,14 +211,14 @@ def single_factor_backtest(  # noqa: C901, PLR0912, PLR0913, PLR0915
     factor: pd.Series | pd.DataFrame,
     factor_name: str = "factor",
     initial_capital: float = 1_000_000,
-    commission: float = 0.0003,
-    slippage: float = 0.001,
-    stamp_tax: float = 0.0005,
+    commission: float = DEFAULT_COSTS.commission,
+    slippage: float = DEFAULT_COSTS.slippage,
+    stamp_tax: float = DEFAULT_COSTS.stamp_tax,
     n_quantiles: int = 5,
     direction: str = "long",
     size: float = 0.1,
     benchmark: pd.Series | None = None,
-    risk_free_rate: float = 0.03,
+    risk_free_rate: float = DEFAULT_COSTS.risk_free_rate,
     bootstrap_samples: int = 1000,
     rolling_window: int = 60,
     strict_validation: bool = False,
@@ -225,7 +226,7 @@ def single_factor_backtest(  # noqa: C901, PLR0912, PLR0913, PLR0915
     signal_generator: SignalGenerator | None = None,
     enforce_t_plus_1: bool = True,
     stop_loss_config: StopLossConfig | None = None,
-    stamp_tax_direction: str = "sell",
+    stamp_tax_direction: str = DEFAULT_COSTS.stamp_tax_direction,
     execution_price: str = "close",
     enable_limit_filter: bool = True,
     enable_market_impact: bool = True,

@@ -25,7 +25,7 @@ from analysis_v2.ml.platform.components.strategy.strategy_registry import (
     SINGLE_FACTOR_STRATEGIES,
     get_weights,
 )
-from analysis_v2.ml.platform.primitives.cross_sectional import (
+from analysis_v2.factors.cross_section_ops import (
     build_composite,
 )
 
@@ -77,8 +77,16 @@ def test_single_factor_strategies(strategy_name, old_factors_b, old_close_b):
 
 
 def test_all_strategies_have_valid_weights():
-    """Every strategy in ALL_STRATEGIES has non-empty, valid weights."""
+    """Every static weighted-composite strategy has non-empty, valid weights.
+
+    Executable strategies (``strategy_class`` set) implement custom
+    ``Strategy.generate()`` logic instead of a flat factor-weight composite
+    (e.g. regime-conditional factor selection), so an empty ``weights`` dict
+    is expected for them.
+    """
     for sname, meta in ALL_STRATEGIES.items():
+        if meta.strategy_class:
+            continue
         assert meta.weights, f"Strategy '{sname}' has empty weights"
         total_weight = sum(meta.weights.values())
         assert total_weight > 0, f"Strategy '{sname}' weights sum to zero"

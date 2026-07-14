@@ -269,13 +269,13 @@ def test_backtest_sizing():
 # ─── pre-existing fixes ────────────────────────────────────────
 
 def test_strategies_logging_fix():
-    """backtesting/strategies/__init__.py has import logging."""
-    content = Path(PROJECT / "analysis_v2/backtesting/strategies/__init__.py").read_text()
+    """strategies/registry.py has import logging."""
+    content = Path(PROJECT / "analysis_v2/strategies/registry.py").read_text()
     assert "import logging" in content
     # Verify module can be imported
     import importlib
-    import analysis_v2.backtesting.strategies  # noqa: F401
-    importlib.reload(analysis_v2.backtesting.strategies)
+    import analysis_v2.strategies  # noqa: F401
+    importlib.reload(analysis_v2.strategies)
 
 
 def test_shared_alias_warning():

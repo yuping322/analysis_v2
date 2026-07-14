@@ -184,7 +184,9 @@ def backtest_with_risk(
             n_stocks = len(new_pos)
             ew = 1.0 / n_stocks if n_stocks > 0 else 0.0
             raw_w_series = pd.Series({s: ew for s in new_pos})
-            prev_pos = new_pos
+            # Capture the position held BEFORE this rebalance to compute turnover.
+            prev_pos_for_turnover = prev_pos
+            prev_pos = new_pos  # update for next iteration
             prev_weights = {s: ew for s in new_pos}
 
             # ── Apply risk overlay on weights ──
@@ -215,8 +217,8 @@ def backtest_with_risk(
                 adj_weights = {s: ew for s in new_pos}
                 current_position = 1.0
 
-            if prev_pos:
-                n_changed = len(new_pos.symmetric_difference(prev_pos)) / 2
+            if prev_pos_for_turnover:
+                n_changed = len(new_pos.symmetric_difference(prev_pos_for_turnover)) / 2
                 turnover_sum += n_changed / max(len(new_pos), 1)
             rebal_cnt += 1
 

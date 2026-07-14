@@ -11,7 +11,7 @@ Pipeline:
   Weekly rebalance (Monday), equal-weight
 
 This is a pure-screening (not factor-weighted) strategy.
-It implements BaseStrategy from analysis_v2.backtesting.strategies.
+It implements BaseStrategy from analysis_v2.strategies.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from analysis_v2.backtesting.strategies.base import BaseStrategy
+from analysis_v2.strategies.base import BaseStrategy
 
 logger = logging.getLogger(__name__)
 

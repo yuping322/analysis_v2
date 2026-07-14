@@ -34,7 +34,7 @@ from typing import Any
 import pandas as pd
 
 from analysis_v2.core.config import CACHE_DIR, MARKET_DATA_DIR
-from analysis_v2.ml.platform.primitives.cross_sectional import (
+from analysis_v2.factors.cross_section_ops import (
     build_composite,
     safe_rank,
 )
