@@ -15,7 +15,6 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 import glob as _glob
 import gc
-import uuid
 import logging
 import os
 import threading
@@ -42,6 +41,39 @@ logger = logging.getLogger(__name__)
 # ═══════════════════════════════════════════════════════════════
 
 
+# 新写入列数低于旧文件此比例时视为"瘦身覆盖"，改为写 _partial_<ts>.parquet
+# 防止增量任务只注册少量因子时把 100+ 列的 factors_<category>.parquet 覆盖成 3 列。
+_THIN_OVERWRITE_RATIO = 0.5
+
+
+def _resolve_guarded_write_path(
+    file_path: str, new_factor_cols: set[str]
+) -> tuple[str, int, int]:
+    """若目标 parquet 已存在且新列数显著少于旧列数，改为带时间戳的 _partial 路径。
+
+    返回 (target_path, old_factor_count, new_factor_count)。
+    - target_path == file_path 表示可直接覆盖写（安全）
+    - target_path 形如 "<base>_partial_<ts>.parquet" 表示瘦身覆盖场景，原始文件保留
+    """
+    if not os.path.exists(file_path):
+        return file_path, 0, len(new_factor_cols)
+    try:
+        old_cols = set(pq.ParquetFile(file_path).schema_arrow.names)
+    except Exception:
+        return file_path, 0, len(new_factor_cols)
+    old_factor_cols = {c for c in old_cols if c not in ("date", "symbol")}
+    if not old_factor_cols or not new_factor_cols:
+        return file_path, len(old_factor_cols), len(new_factor_cols)
+    if len(new_factor_cols) >= int(len(old_factor_cols) * _THIN_OVERWRITE_RATIO):
+        return file_path, len(old_factor_cols), len(new_factor_cols)
+    ts = time.strftime("%Y%m%d_%H%M%S")
+    return (
+        file_path.replace(".parquet", f"_partial_{ts}.parquet"),
+        len(old_factor_cols),
+        len(new_factor_cols),
+    )
+
+
 def _write_factor_result(
     df: pd.DataFrame,
     file_path: str,
@@ -52,7 +84,19 @@ def _write_factor_result(
         primary_key=["symbol", "date"],
         preserve_extra=True,
     )
-    write_atomic_parquet(normalized, file_path, schema=FACTOR_BASE_SCHEMA)
+    new_factor_cols = {c for c in normalized.columns if c not in ("date", "symbol")}
+    target, old_n, new_n = _resolve_guarded_write_path(file_path, new_factor_cols)
+    if target != file_path:
+        logger.warning(
+            "Thin overwrite guard: existing %s has %d factor cols, "
+            "new has %d (< %.0f%%). Redirecting write to %s",
+            os.path.basename(file_path),
+            old_n,
+            new_n,
+            _THIN_OVERWRITE_RATIO * 100,
+            os.path.basename(target),
+        )
+    write_atomic_parquet(normalized, target, schema=FACTOR_BASE_SCHEMA)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -135,9 +179,25 @@ def _phase4_normalize_write(
                         primary_key=["symbol", "date"],
                         preserve_extra=True,
                     )
-                    tmp_path = parquet_file + ".tmp"
-                    processed.to_parquet(tmp_path, index=False)
-                    os.replace(tmp_path, parquet_file)
+                    new_factor_cols = {
+                        c for c in processed.columns
+                        if c not in ("date", "symbol")
+                    }
+                    actual_path, old_n, new_n = _resolve_guarded_write_path(
+                        parquet_file, new_factor_cols
+                    )
+                    if actual_path != parquet_file:
+                        logger.warning(
+                            "Thin overwrite guard (Phase 4): %s has %d "
+                            "factor cols, new has %d (< %.0f%%). "
+                            "Redirecting postprocess write to %s",
+                            os.path.basename(parquet_file),
+                            old_n,
+                            new_n,
+                            _THIN_OVERWRITE_RATIO * 100,
+                            os.path.basename(actual_path),
+                        )
+                    write_atomic_parquet(processed, actual_path, schema=FACTOR_BASE_SCHEMA)
                     _write += time.time() - t
 
                     t = time.time()
@@ -242,9 +302,7 @@ def _apply_postprocess(
                     primary_key=["symbol", "date"],
                     preserve_extra=True,
                 )
-                tmp_atomic = parquet_file + ".tmp." + uuid.uuid4().hex
-                df.to_parquet(tmp_atomic, index=False)
-                os.replace(tmp_atomic, parquet_file)
+                write_atomic_parquet(df, parquet_file, schema=FACTOR_BASE_SCHEMA)
                 s2post_write += time.time() - t
                 file_count += 1
             except Exception as e:
@@ -414,9 +472,11 @@ def _write_factors_merge(
                 if other_cols:
                     existing = pd.read_parquet(file_path)
                     if "date" in existing.columns:
-                        existing["date"] = existing["date"].astype(str)
+                        existing["date"] = pd.to_datetime(existing["date"], errors="coerce").astype("datetime64[us]")
                     if "symbol" in existing.columns:
                         existing["symbol"] = existing["symbol"].astype(str).str.lower()
+                    if "date" in df.columns:
+                        df["date"] = pd.to_datetime(df["date"], errors="coerce").astype("datetime64[us]")
                     if "symbol" in df.columns:
                         df["symbol"] = df["symbol"].astype(str).str.lower()
                     merged = existing.merge(

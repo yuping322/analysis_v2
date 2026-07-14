@@ -309,7 +309,10 @@ def load_factors_consolidated(
     data_dir: str,
     years: list[int],
 ) -> pd.DataFrame:
-    """从预合并年度 parquet 文件读取因子数据 (consolidated_merged/factors_<year>.parquet)。"""
+    """从预合并年度 parquet 文件读取因子数据 (consolidated_merged/factors_<year>.parquet)。
+
+    注意：若一次加载多年可能消耗大量内存（数十GB），建议用 --years 单年跑。
+    """
     all_dfs = []
     t0 = time.time()
     merged_dir = os.path.join(
@@ -350,6 +353,8 @@ def load_factors_file_group(
 
     目录结构: <data_dir>/<year>/<date>/*.parquet
     每个文件代表一个文件组 (alpha, financial, technical, ...)。
+
+    注意：若一次加载多年可能消耗大量内存（数十GB），建议用 --years 单年跑。
     """
     all_dfs = []
     t0 = time.time()

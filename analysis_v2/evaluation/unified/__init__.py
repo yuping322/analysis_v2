@@ -1,18 +1,20 @@
-"""evaluation.unified — 统一因子评估接口
+"""[SHIM] evaluation.unified — 已迁移至 analysis_v2.evaluation.statistics.facade。
 
-包装 evaluation/statistics/ 下的现有实现，提供一致的调用签名。
-
-用法:
-    from analysis_v2.evaluation.unified import FactorEval
-
-    eval = FactorEval()
-    ic_df = eval.ic(factor_panel, returns_panel)
-    ir_df = eval.ir(ic_series)
-    quality = eval.quality(factor_panel)
+新代码请用:
+    from analysis_v2.evaluation.statistics import FactorEval
 """
 
 from __future__ import annotations
 
-from .evaluator import FactorEval
+import warnings
+
+warnings.warn(
+    "analysis_v2.evaluation.unified 已迁移至 "
+    "analysis_v2.evaluation.statistics（FactorEval 门面），旧路径将在未来版本移除",
+    DeprecationWarning,
+    stacklevel=2,
+)
+
+from analysis_v2.evaluation.statistics.facade import FactorEval
 
 __all__ = ["FactorEval"]

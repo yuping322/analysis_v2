@@ -102,7 +102,7 @@ class TestContextDerive:
 
 class TestRegistryListStrategies:
     def test_has_method(self):
-        from analysis_v2.backtesting.strategies.registry import StrategyRegistry
+        from analysis_v2.strategies.registry import StrategyRegistry
         reg = StrategyRegistry()
         assert hasattr(reg, "list_strategies")
         assert callable(reg.list_strategies)
@@ -129,7 +129,7 @@ class TestPlansSymbolsNone:
 
 class TestIcDecay:
     def test_forward_return_correctness(self):
-        from analysis_v2.evaluation.unified.evaluator import FactorEval
+        from analysis_v2.evaluation.statistics.facade import FactorEval
         dates = pd.date_range("2025-01-01", periods=60, freq="B")
         symbols = ["A", "B", "C", "D", "E", "F"]
         data = np.arange(60 * 6, dtype=float).reshape(60, 6)
@@ -147,8 +147,9 @@ class TestIcDecay:
 
 class TestSentimentCycleQuantile:
     def test_has_quantile_params(self):
-        from analysis_v2.signals.sentiment_cycle_akshare import PremiumTimingRealSignal
-        sig = PremiumTimingRealSignal()
+        import importlib
+        mod = importlib.import_module("analysis_v2.signals.sentiment_cycle_akshare")
+        sig = mod.PremiumTimingRealSignal()
         assert hasattr(sig, "premium_high_quantile")
         assert hasattr(sig, "premium_low_quantile")
 

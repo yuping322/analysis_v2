@@ -321,22 +321,28 @@ class ACCAFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        cfo_to_asset = FactorRegistry.get("net_operate_cash_flow_to_asset")
-        roa = FactorRegistry.get("roa_ttm")
-        if cfo_to_asset is None or roa is None:
+        net_profit = FactorRegistry.get("net_profit_ttm")
+        net_operate_cf = FactorRegistry.get("net_operate_cash_flow_ttm")
+        if net_profit is None or net_operate_cf is None:
             return pd.DataFrame()
-        df_cfo = cfo_to_asset.compute_batch(
-            symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
-        )
-        df_roa = roa.compute_batch(
-            symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
-        )
-        common_cols = df_cfo.columns.intersection(df_roa.columns)
-        if len(common_cols) == 0:
+        series_list = []
+        for sym in symbols:
+            np_series = net_profit.compute(sym, end_date=end_date, **kwargs)
+            cf_series = net_operate_cf.compute(sym, end_date=end_date, **kwargs)
+            if np_series.empty or cf_series.empty:
+                continue
+            common_idx = np_series.index.intersection(cf_series.index)
+            if len(common_idx) == 0:
+                continue
+            accrual = np_series.loc[common_idx] - cf_series.loc[common_idx]
+            result = pd.Series(0, index=accrual.index, dtype=float)
+            result[accrual <= 0] = 1.0
+            series_list.append(result.rename(sym))
+        if not series_list:
             return pd.DataFrame()
-        result = df_cfo[common_cols] - df_roa[common_cols]
+        result = pd.concat(series_list, axis=1, sort=False)
         if start_date:
-            result = result.loc[df_cfo["date"].values >= pd.Timestamp(start_date)]
+            result = result[result.index >= pd.Timestamp(start_date)]
         return result
 
 
@@ -820,24 +826,17 @@ class MLEVFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-
-        ctx = get_or_create_ctx(
-            _ctx,
-            symbols,
-            end_date,
-            start_date,
-            self.data_source,
-            self.min_history,
-            include_financial=True,
-            include_valuation=True,
-            **kwargs,
-        )
-        ncl = ctx.fin("non_current_liabilities")
-        mc = ctx.val("market_cap")
-        denom = ncl + np.abs(mc)
-        result = np.where(np.abs(denom) > 1e-10, ncl / denom, np.nan)
-        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+        series_list = []
+        for sym in symbols:
+            s = self.compute(sym, end_date=end_date, **kwargs)
+            if s is not None and not s.empty:
+                series_list.append(s.rename(sym))
+        if not series_list:
+            return pd.DataFrame()
+        result = pd.concat(series_list, axis=1, sort=False)
+        if start_date:
+            result = result[result.index >= pd.Timestamp(start_date)]
+        return result
 
 
 @FactorRegistry.register("OperatingCycle")
@@ -914,28 +913,19 @@ class OperatingCycleFactor(FactorBase):
             return pd.DataFrame()
         if ar_days.empty:
             if start_date:
-                inv_days = inv_days[inv_days["date"] >= pd.Timestamp(start_date)]
+                inv_days = inv_days[inv_days.index >= pd.Timestamp(start_date)]
             return inv_days
         if inv_days.empty:
             if start_date:
-                ar_days = ar_days[ar_days["date"] >= pd.Timestamp(start_date)]
+                ar_days = ar_days[ar_days.index >= pd.Timestamp(start_date)]
             return ar_days
 
-    def compute_batch(
-        self,
-        symbols: list[str],
-        end_date: str | None = None,
-        serial: bool = False,
-        start_date: str | None = None,
-        _ctx: object | None = None,
-        **kwargs,
-    ) -> pd.DataFrame:
-        roe_factor = FactorRegistry.get("roe_ttm")
-        if roe_factor is None:
+        common_cols = ar_days.columns.intersection(inv_days.columns)
+        if len(common_cols) == 0:
             return pd.DataFrame()
         result = ar_days[common_cols] + inv_days[common_cols]
         if start_date:
-            result = result.loc[ar_days["date"].values >= pd.Timestamp(start_date)]
+            result = result[result.index >= pd.Timestamp(start_date)]
         return result
 
 
@@ -1241,7 +1231,7 @@ class AccountReceivableTurnoverDaysFactor(FactorBase):
         with np.errstate(divide="ignore", invalid="ignore"):
             result = (360.0 / df_rate).where(df_rate != 0, np.nan)
         if start_date:
-            result = result.loc[df_rate["date"].values >= pd.Timestamp(start_date)]
+            result = result.loc[df_rate.index >= pd.Timestamp(start_date)]
         return result
 
 
@@ -1291,7 +1281,7 @@ class QualityAccountsPayableTurnoverDaysFactor(FactorBase):
         with np.errstate(divide="ignore", invalid="ignore"):
             result = (360.0 / df_rate).where(df_rate != 0, np.nan)
         if start_date:
-            result = result.loc[df_rate["date"].values >= pd.Timestamp(start_date)]
+            result = result.loc[df_rate.index >= pd.Timestamp(start_date)]
         return result
 
 
@@ -3703,14 +3693,27 @@ class MaximumMarginFactor(FactorBase):
         if ms_factor is None or degm_8y_factor is None:
             return pd.DataFrame()
         sub_kwargs = {k: v for k, v in kwargs.items() if k != "count"}
-        ms_df = ms_factor.compute_batch(
-            symbols, end_date=end_date, _ctx=_ctx, **sub_kwargs
-        )
-        degm_8y_df = degm_8y_factor.compute_batch(
-            symbols, end_date=end_date, _ctx=_ctx, **sub_kwargs
-        )
-        result_df = pd.concat([ms_df, degm_8y_df], axis=1).max(axis=1)
-        return result_df
+        series_list = []
+        for sym in symbols:
+            ms = ms_factor.compute(sym, end_date=end_date, **sub_kwargs)
+            degm_8y = degm_8y_factor.compute(sym, end_date=end_date, **sub_kwargs)
+            if ms.empty and degm_8y.empty:
+                continue
+            common_idx = ms.index.intersection(degm_8y.index)
+            if len(common_idx) == 0:
+                result = ms if not ms.empty else degm_8y
+            else:
+                result = pd.DataFrame(
+                    {"ms": ms.loc[common_idx], "degm_8y": degm_8y.loc[common_idx]}
+                ).max(axis=1)
+            if not result.empty:
+                series_list.append(result.rename(sym))
+        if not series_list:
+            return pd.DataFrame()
+        result = pd.concat(series_list, axis=1, sort=False)
+        if start_date:
+            result = result[result.index >= pd.Timestamp(start_date)]
+        return result
 
 
 # (已删除) net_asset_growth_rate 与 financials.py 的版本代码完全相同，统一使用 financials.py 版本
@@ -4792,7 +4795,7 @@ class OperatingTaxToOperatingRevenueRatioTTMFactor(FactorBase):
 class ProfitMarginTTMFactor(FactorBase):
     name = "profit_margin_ttm"
     category = "quality"
-    description = "销售利润率TTM = 营业利润 / 营业收入"
+    description = "销售利润率（单季度）= 营业利润 / 营业收入"
     detail = (
         "数据来源：从 self.data_source 获取利润表季度数据 (table='income', period='quarterly')\n"
         "构造/计算方法：\n"
@@ -5134,7 +5137,7 @@ class ROATTM8YFactor(FactorBase):
         _ctx=None,
         **kwargs,
     ) -> pd.DataFrame:
-        roa_factor = FactorRegistry.get("roa_ttm_eop")
+        roa_factor = FactorRegistry.get("roa_ttm")
         if roa_factor is None:
             return pd.DataFrame()
         kwargs_internal = kwargs.copy()
@@ -6114,22 +6117,26 @@ class AccrualFactor(FactorBase):
         net_operate_cf = FactorRegistry.get("net_operate_cash_flow_ttm")
         if net_profit is None or net_operate_cf is None:
             return pd.DataFrame()
-        df_np = net_profit.compute_batch(
-            symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
-        )
-        df_cf = net_operate_cf.compute_batch(
-            symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
-        )
-        common_cols = df_np.columns.intersection(df_cf.columns)
-        if len(common_cols) == 0:
+        series_list = []
+        for sym in symbols:
+            np_series = net_profit.compute(sym, end_date=end_date, **kwargs)
+            cf_series = net_operate_cf.compute(sym, end_date=end_date, **kwargs)
+            if np_series.empty or cf_series.empty:
+                continue
+            common_idx = np_series.index.intersection(cf_series.index)
+            if len(common_idx) == 0:
+                continue
+            accrual = np_series.loc[common_idx] - cf_series.loc[common_idx]
+            result = pd.Series(0, index=accrual.index, dtype=float)
+            result[accrual <= 0] = 1.0
+            series_list.append(result.rename(sym))
+        if not series_list:
             return pd.DataFrame()
-        accrual = df_np[common_cols] - df_cf[common_cols]
-        result = pd.DataFrame(
-            0, index=accrual.index, columns=accrual.columns, dtype=float
-        )
-        result[accrual <= 0] = 1.0
+        result = pd.concat(series_list, axis=1, sort=False)
         if start_date:
-            result = result.loc[df_np["date"].values >= pd.Timestamp(start_date)]
+            result = result[result.index >= pd.Timestamp(start_date)]
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
         return result
 
 
@@ -6267,30 +6274,19 @@ class DeltaLiquidFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
-
-        ctx = get_or_create_ctx(
-            _ctx,
-            symbols,
-            end_date,
-            start_date,
-            self.data_source,
-            self.min_history,
-            include_financial=True,
-            **kwargs,
-        )
-        ca = ctx.fin("current_assets")
-        cl = ctx.fin("current_liabilities")
-        gl = ctx.gl
-        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
-
-        with np.errstate(divide="ignore", invalid="ignore"):
-            cr = np.where(cl != 0, ca / cl, np.nan)
-            cr_prev = group_shift_n(cr, gl, ng, 4)
-            delta = cr - cr_prev
-            result = np.where(delta > 0, 1.0, 0.0)
-        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+        series_list = []
+        for sym in symbols:
+            s = self.compute(sym, end_date=end_date, **kwargs)
+            if s is not None and not s.empty:
+                series_list.append(s.rename(sym))
+        if not series_list:
+            return pd.DataFrame()
+        result = pd.concat(series_list, axis=1, sort=False)
+        if start_date:
+            result = result[result.index >= pd.Timestamp(start_date)]
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
+        return result
 
 
 @FactorRegistry.register(
@@ -6337,39 +6333,21 @@ class DeltaROEFactor(FactorBase):
         roe_factor = FactorRegistry.get("roe_ttm")
         if roe_factor is None:
             return pd.DataFrame()
-        df = roe_factor.compute_batch(
-            symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
-        )
-        if df.empty:
+        series_list = []
+        for sym in symbols:
+            s = roe_factor.compute(sym, end_date=end_date, **kwargs)
+            if s.empty:
+                continue
+            delta = s - s.shift(4)
+            binary = delta.where(delta >= 0, 0).where(delta < 0, 1)
+            series_list.append(binary.rename(sym))
+        if not series_list:
             return pd.DataFrame()
-        from analysis_v2.factors._vectorize import get_or_create_ctx
-
-        ctx = get_or_create_ctx(
-            _ctx,
-            symbols,
-            end_date,
-            start_date,
-            self.data_source,
-            self.min_history,
-            **kwargs,
-        )
-        gl = ctx.gl
-        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
-
-        vals = df.values.astype(float)
-        vals_lag_s = group_shift_n(vals, gl, ng, 4)
-        vals_lag = vals_lag_s.to_numpy(dtype=float).reshape(vals.shape, order='F')
-        delta = vals - vals_lag
-        binary = np.where(delta >= 0, 1, 0)
-        result = type(df)(binary, index=df.index, columns=df.columns)
+        result = pd.concat(series_list, axis=1, sort=False)
         if start_date:
-            start_dt = pd.Timestamp(start_date)
-            date_mask = [d >= start_dt for d in ctx.dates]
-            if any(date_mask):
-                result = result.iloc[date_mask]
-            else:
-                return pd.DataFrame()
+            result = result[result.index >= pd.Timestamp(start_date)]
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
         return result
 
 
@@ -6417,39 +6395,21 @@ class DeltaROA1Factor(FactorBase):
         roa_factor = FactorRegistry.get("roa_ttm")
         if roa_factor is None:
             return pd.DataFrame()
-        df = roa_factor.compute_batch(
-            symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
-        )
-        if df.empty:
+        series_list = []
+        for sym in symbols:
+            s = roa_factor.compute(sym, end_date=end_date, **kwargs)
+            if s.empty:
+                continue
+            delta = s - s.shift(4)
+            binary = delta.where(delta >= 0, 0).where(delta < 0, 1)
+            series_list.append(binary.rename(sym))
+        if not series_list:
             return pd.DataFrame()
-        from analysis_v2.factors._vectorize import get_or_create_ctx
-
-        ctx = get_or_create_ctx(
-            _ctx,
-            symbols,
-            end_date,
-            start_date,
-            self.data_source,
-            self.min_history,
-            **kwargs,
-        )
-        gl = ctx.gl
-        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
-
-        vals = df.values.astype(float)
-        vals_lag_s = group_shift_n(vals, gl, ng, 4)
-        vals_lag = vals_lag_s.to_numpy(dtype=float).reshape(vals.shape, order='F')
-        delta = vals - vals_lag
-        binary = np.where(delta >= 0, 1, 0)
-        result = type(df)(binary, index=df.index, columns=df.columns)
+        result = pd.concat(series_list, axis=1, sort=False)
         if start_date:
-            start_dt = pd.Timestamp(start_date)
-            date_mask = [d >= start_dt for d in ctx.dates]
-            if any(date_mask):
-                result = result.iloc[date_mask]
-            else:
-                return pd.DataFrame()
+            result = result[result.index >= pd.Timestamp(start_date)]
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
         return result
 
 
@@ -6499,39 +6459,21 @@ class DeltaROA2Factor(FactorBase):
         cfo_factor = FactorRegistry.get("net_operate_cash_flow_to_asset")
         if cfo_factor is None:
             return pd.DataFrame()
-        df = cfo_factor.compute_batch(
-            symbols, end_date=end_date, start_date=start_date, _ctx=_ctx, **kwargs
-        )
-        if df.empty:
+        series_list = []
+        for sym in symbols:
+            s = cfo_factor.compute(sym, end_date=end_date, **kwargs)
+            if s.empty:
+                continue
+            delta = s - s.shift(4)
+            binary = delta.where(delta >= 0, 0).where(delta < 0, 1)
+            series_list.append(binary.rename(sym))
+        if not series_list:
             return pd.DataFrame()
-        from analysis_v2.factors._vectorize import get_or_create_ctx
-
-        ctx = get_or_create_ctx(
-            _ctx,
-            symbols,
-            end_date,
-            start_date,
-            self.data_source,
-            self.min_history,
-            **kwargs,
-        )
-        gl = ctx.gl
-        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
-
-        vals = df.values.astype(float)
-        vals_lag_s = group_shift_n(vals, gl, ng, 4)
-        vals_lag = vals_lag_s.to_numpy(dtype=float).reshape(vals.shape, order='F')
-        delta = vals - vals_lag
-        binary = np.where(delta >= 0, 1, 0)
-        result = type(df)(binary, index=df.index, columns=df.columns)
+        result = pd.concat(series_list, axis=1, sort=False)
         if start_date:
-            start_dt = pd.Timestamp(start_date)
-            date_mask = [d >= start_dt for d in ctx.dates]
-            if any(date_mask):
-                result = result.iloc[date_mask]
-            else:
-                return pd.DataFrame()
+            result = result[result.index >= pd.Timestamp(start_date)]
+        if end_date:
+            result = result[result.index <= pd.Timestamp(end_date)]
         return result
 
 

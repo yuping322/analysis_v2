@@ -22,7 +22,15 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
+
+from analysis_v2.indicators.kernels.group_rolling import (
+    pct_change as _rpct,
+)
+from analysis_v2.indicators.kernels.group_rolling import (
+    rolling_mean as _rm,
+)
 
 from ..core.config import WARMUP_MARGIN
 from ..core.utils import trim_result as _trim_result
@@ -79,8 +87,8 @@ class ComputedRev5Factor(FactorBase):
         )
         if ctx.daily.empty:
             return pd.DataFrame()
-        result = -ctx.close.pct_change(5)
-        return vec_to_wide(result.to_numpy(), ctx, symbols, start_date, self.name, **kwargs)
+        result = -_rpct(ctx.close, ctx.gl, 5).to_numpy(dtype=np.float32)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -136,10 +144,10 @@ class ComputedDavolFactor(FactorBase):
         )
         if ctx.daily.empty:
             return pd.DataFrame()
-        vol = ctx.volume.astype(float)
-        vol_ma20 = vol.rolling(20).mean()
-        result = vol / vol_ma20
-        return vec_to_wide(result.to_numpy(), ctx, symbols, start_date, self.name, **kwargs)
+        vol = ctx.volume.astype(np.float32)
+        vol_ma20 = _rm(vol, ctx.gl, 20, 2).to_numpy(dtype=np.float32)
+        result = np.where(vol_ma20 != 0, vol / vol_ma20, np.nan).astype(np.float32)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -201,12 +209,22 @@ class MetaValueFactor(FactorBase):
             include_valuation=True,
             **kwargs,
         )
-        if ctx.valuation_panel.empty:
-            return pd.DataFrame()
         pb = ctx.val("pb_ratio")
-        # 截面 rank (升序) 后取负: 低PB → 高值
-        result = -pb.rank(axis=0, pct=True, ascending=True)
-        return vec_to_wide(result.to_numpy(), ctx, symbols, start_date, self.name, **kwargs)
+        if pb is None or len(pb) == 0 or np.all(np.isnan(pb)):
+            return pd.DataFrame()
+        daily = ctx.daily
+        pb_series = pd.Series(pb, index=daily.index)
+        gl = pd.factorize(daily["symbol"].values, sort=False)[0]
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        result = np.full(len(pb_series), np.nan, dtype=np.float32)
+        for g in range(ng):
+            mask = gl == g
+            sub = pb_series[mask]
+            if len(sub) < 5:
+                continue
+            ranks = sub.rank(pct=True, ascending=True)
+            result[mask] = -ranks.values
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -263,10 +281,10 @@ class NegAmountRatioFactor(FactorBase):
         if ctx.daily.empty:
             return pd.DataFrame()
         amt = ctx.amount if ctx.amount is not None else ctx.volume
-        amt = amt.astype(float)
-        ratio = amt / amt.rolling(5).mean()
-        result = -ratio
-        return vec_to_wide(result.to_numpy(), ctx, symbols, start_date, self.name, **kwargs)
+        amt = amt.astype(np.float32)
+        amt_ma5 = _rm(amt, ctx.gl, 5, 2).to_numpy(dtype=np.float32)
+        result = np.where(amt_ma5 != 0, -amt / amt_ma5, np.nan).astype(np.float32)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -324,7 +342,9 @@ class RawMoneyFlowLargeNetInflowLag0Factor(FactorBase):
             return pd.DataFrame()
         flow = ctx.daily["large_net_inflow"].astype(float)
         result = flow.shift(1)
-        return vec_to_wide(result.to_numpy(), ctx, symbols, start_date, self.name, **kwargs)
+        return vec_to_wide(
+            result.to_numpy(), ctx, symbols, start_date, self.name, **kwargs
+        )
 
 
 __all__ = [

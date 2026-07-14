@@ -1,0 +1,776 @@
+"""因子家族映射模块 (family_map.py)
+
+冻结 9 个经济家族与因子列的完整映射。
+基于 IC-IR 信号质量研究（2026 数据，1247 因子候选）。
+
+- 原始商业因子: 260 个（已知有效基准）
+- 新增自建因子: 133 个（IC-IR 研究精选，覆盖率 >20%）
+- 合计: 393 个因子
+
+因子选择方法（见 /tmp/factor_analysis/）：
+  1. 计算每个因子 rank IC vs pchg（2026年42个交易日）
+  2. Score = IR × Coverage × (1 - 同族平均相关)
+  3. 同族内相关系数 >0.85 时保留 IR 最高者
+  4. 覆盖率 <20% 的因子排除
+
+9 家族分布:
+- basics:    59 (37+22)   财务基础 + CMO/ADX 系列
+- emotion:   54 (36+18)   情绪量价 + 北向资金系列
+- growth:    15 (9+6)     成长指标
+- momentum:  51 (34+17)   动量 + BIAS/ROC/RSI 系列
+- pershare:  18 (15+3)    每股指标
+- quality:   84 (71+13)   质量 + PB/PE/PCF 系列
+- risk:      29 (12+17)   风险 + Sortino/Sharpe 系列
+- style:     45 (29+16)   Barra 风格 + PE_lag 系列
+- technical: 38 (17+21)   技术 + KDJ/Aroon/MA 系列
+
+同时提供自动分类函数 build_auto_family_map()，用于将任意因子列名
+自动映射到 9 个经济家族（用于自建因子池扩展）。
+
+**Validates: Requirements 3.1, 3.2, 3.5**
+"""
+
+from __future__ import annotations
+
+import logging
+
+logger = logging.getLogger(__name__)
+
+import json
+
+from analysis_v2.core.config import FAMILY_MAP_PATH as _FAMILY_MAP_PATH
+
+_CONFIG_PATH = str(_FAMILY_MAP_PATH)
+
+def _load_family_config() -> dict:
+    try:
+        with open(_CONFIG_PATH, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception as e:
+        logger.error(f"Failed to load family_map.json: {e}")
+        return {"FAMILY_MAP": {}, "FAMILY_DECAY_SPEED": {}}
+
+_config_data = _load_family_config()
+
+# ---------------------------------------------------------------------------
+# 去重：确保每个因子只属于一个家族（按家族顺序优先）
+# ---------------------------------------------------------------------------
+
+
+def _deduplicate_family_map(raw_map: dict[str, list[str]]) -> dict[str, list[str]]:
+    """去除跨家族重复因子，保留第一次出现的家族归属。"""
+    seen: set[str] = set()
+    clean: dict[str, list[str]] = {}
+    for family, factors in raw_map.items():
+        unique = []
+        for f in factors:
+            if f not in seen:
+                seen.add(f)
+                unique.append(f)
+        clean[family] = unique
+    return clean
+
+
+FAMILY_MAP: dict[str, list[str]] = _deduplicate_family_map(_config_data.get("FAMILY_MAP", {}))
+
+# ---------------------------------------------------------------------------
+# 反向映射：因子 → 家族
+# ---------------------------------------------------------------------------
+
+FACTOR_TO_FAMILY: dict[str, str] = {
+    factor: family for family, factors in FAMILY_MAP.items() for factor in factors
+}
+
+# ---------------------------------------------------------------------------
+# 所有因子的有序列表
+# ---------------------------------------------------------------------------
+
+ALL_FACTORS: list[str] = [
+    factor for factors in FAMILY_MAP.values() for factor in factors
+]
+
+# ---------------------------------------------------------------------------
+# 家族衰减速度
+# ---------------------------------------------------------------------------
+
+FAMILY_DECAY_SPEED: dict[str, str] = _config_data.get("FAMILY_DECAY_SPEED", {})
+
+# ---------------------------------------------------------------------------
+# 公开 API
+# ---------------------------------------------------------------------------
+
+
+def get_family_factors(family: str) -> list[str]:
+    """返回指定家族的因子列表。"""
+    if family not in FAMILY_MAP:
+        raise KeyError(f"未知家族: '{family}'。有效家族: {sorted(FAMILY_MAP.keys())}")
+    return list(FAMILY_MAP[family])
+
+
+def get_factor_family(factor: str) -> str:
+    """返回指定因子所属的家族名称。"""
+    if factor not in FACTOR_TO_FAMILY:
+        raise KeyError(f"未知因子: '{factor}'。该因子不属于任何已知家族。")
+    return FACTOR_TO_FAMILY[factor]
+
+
+def validate_family_map() -> dict:
+    """验证家族映射的完备性和无重叠性。"""
+    errors: list[str] = []
+    overlaps: list[str] = []
+
+    family_sizes = {family: len(factors) for family, factors in FAMILY_MAP.items()}
+
+    # 检查重叠
+    seen: dict[str, str] = {}
+    for family, factors in FAMILY_MAP.items():
+        for factor in factors:
+            if factor in seen:
+                overlaps.append(factor)
+                errors.append(
+                    f"因子 '{factor}' 同时出现在 '{seen[factor]}' 和 '{family}'"
+                )
+            else:
+                seen[factor] = family
+
+    total_factors = len(ALL_FACTORS)
+
+    return {
+        "valid": len(errors) == 0,
+        "total_factors": total_factors,
+        "family_sizes": family_sizes,
+        "overlaps": overlaps,
+        "errors": errors,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 自动分类：列名 → 经济家族（用于 1400+ 自建因子）
+# ---------------------------------------------------------------------------
+
+
+def _build_known_map() -> dict[str, str]:
+    """构建已知商业因子名称到家族的映射（大小写不敏感）。"""
+    known: dict[str, str] = {}
+    for family, factors in FAMILY_MAP.items():
+        for f in factors:
+            known[f.lower().replace("_", "")] = family
+    return known
+
+
+_KNOWN_INDICATORS: dict[str, str] = _build_known_map()
+
+
+def _match_known_indicator(col_lower: str, col_raw: str) -> str | None:
+    """尝试用已知商业因子名称匹配。"""
+    key = col_lower.replace("_", "")
+    if key in _KNOWN_INDICATORS:
+        return _KNOWN_INDICATORS[key]
+    if col_lower.endswith("_1"):
+        key_no_suffix = col_lower[:-2].replace("_", "")
+        if key_no_suffix in _KNOWN_INDICATORS:
+            return _KNOWN_INDICATORS[key_no_suffix]
+    if col_lower.startswith("raw_"):
+        inner = col_lower[4:].replace("_", "")
+        if inner in _KNOWN_INDICATORS:
+            return _KNOWN_INDICATORS[inner]
+    return None
+
+
+# talib 函数名的经济含义分类
+_TALIB_CATEGORY: dict[str, str] = {
+    # Momentum Indicators
+    "adx": "momentum",
+    "adxr": "momentum",
+    "apo": "momentum",
+    "aroon": "momentum",
+    "aroonosc": "momentum",
+    "bop": "momentum",
+    "cci": "momentum",
+    "cmo": "momentum",
+    "dx": "momentum",
+    "macd": "momentum",
+    "mfi": "momentum",
+    "mom": "momentum",
+    "plus_di": "momentum",
+    "plus_dm": "momentum",
+    "minus_di": "momentum",
+    "minus_dm": "momentum",
+    "ppo": "momentum",
+    "roc": "momentum",
+    "rocp": "momentum",
+    "rocr": "momentum",
+    "rocr100": "momentum",
+    "rsi": "momentum",
+    "stoch": "momentum",
+    "stochf": "momentum",
+    "stochrsi": "momentum",
+    "trix": "momentum",
+    "ultosc": "momentum",
+    "willr": "momentum",
+    "ht_dcperiod": "momentum",
+    "ht_dcphase": "momentum",
+    "ht_phasor": "momentum",
+    "ht_sine": "momentum",
+    "ht_trendline": "momentum",
+    "ht_trendmode": "momentum",
+    # Volume Indicators
+    "ad": "emotion",
+    "adosc": "emotion",
+    "obv": "emotion",
+    # Volatility Indicators
+    "atr": "risk",
+    "natr": "risk",
+}
+
+
+def _match_talib(col_lower: str) -> str | None:
+    """按经济含义分配 talib_* 列。"""
+    if not col_lower.startswith("talib_"):
+        return None
+    # talib_RSI_14 → func=rsi
+    parts = col_lower.split("_")
+    if len(parts) < 2:
+        return "technical"  # fallback
+    func = parts[1]
+    return _TALIB_CATEGORY.get(func, "technical")
+
+
+_INDICATOR_PREFIX_MAP: dict[str, list[str]] = {
+    "momentum": [
+        "bias",
+        "roc",
+        "cci",
+        "rsi",
+        "plrc",
+        "trix",
+    ],
+    "technical": [
+        "ma",
+        "ema",
+        "emac",
+        "mac",
+        "boll",
+        "aroon",
+        "arron",
+        "bbic",
+        "macd",
+    ],
+    "risk": [
+        "atr",
+        "variance",
+        "kurtosis",
+        "skewness",
+    ],
+    "emotion": [
+        "vroc",
+        "vstd",
+        "davol",
+    ],
+}
+
+
+def _match_numeric_prefix(col_lower: str) -> str | None:
+    """匹配『前缀 + 可选下划线 + 数字』模式的指标名称。"""
+    for family, prefixes in _INDICATOR_PREFIX_MAP.items():
+        for prefix in prefixes:
+            if col_lower.startswith(prefix):
+                rest = col_lower[len(prefix) :]
+                if rest and (rest[0].isdigit() or rest.startswith("_")):
+                    return family
+    return None
+
+
+def classify_column(col: str) -> str:
+    """根据列名模式将因子列归类到 9 个经济家族之一。"""
+    col_lower = col.lower()
+    col_raw = col
+
+    # Step 0: 已知名称快速匹配
+    known_family = _match_known_indicator(col_lower, col_raw)
+    if known_family is not None:
+        return known_family
+
+    # Step 1: talib 按经济含义分配
+    talib_family = _match_talib(col_lower)
+    if talib_family is not None:
+        return talib_family
+
+    # ========================================================
+    # 2. raw_* 前缀的大类
+    # ========================================================
+    if col.startswith("raw_"):
+        rest = col[4:]
+        if rest.startswith("daily_"):
+            return "momentum"
+        if rest.startswith("valuation_"):
+            return "style"
+        if rest.startswith("money_"):
+            return "emotion"
+        if rest.startswith("financial_"):
+            return "basics"
+        if rest.startswith("finance_"):
+            return "quality"
+        if rest.startswith("north_"):
+            return "emotion"
+        if rest.startswith("shareholder_"):
+            return "basics"
+        if rest == "beta":
+            return "style"
+        return "basics"
+
+    # ========================================================
+    # 3. 前缀类
+    # ========================================================
+    if col.startswith("ai_"):
+        return "emotion"
+    if col.startswith("gs_"):
+        return "risk"
+    if col.startswith("signal_"):
+        return "momentum"
+
+    # ========================================================
+    # 4. 数字后缀指标前缀匹配（BIAS5, EMA10, ROC20 等）
+    # ========================================================
+    numeric_family = _match_numeric_prefix(col_lower)
+    if numeric_family is not None:
+        return numeric_family
+
+    # ========================================================
+    # 5. 技术指标类 (technical) — 下划线模式
+    # ========================================================
+    tech_prefixes = [
+        "ma_",
+        "ema_",
+        "emac_",
+        "boll_",
+        "aroon",
+        "arron",
+        "macd",
+        "kdj_",
+    ]
+    for prefix in tech_prefixes:
+        if col_lower.startswith(prefix):
+            return "technical"
+
+    if col_lower in ("macd", "kdj", "macdc", "bbic"):
+        return "technical"
+
+    if col_lower.startswith("vol_") and not col_lower.startswith("volatil"):
+        if any(suffix in col_lower for suffix in ["ma_", "ratio", "std"]):
+            return "technical"
+
+    if col_lower.startswith("amount_") or col_lower.startswith("a_"):
+        return "technical"
+
+    if "boll_" in col_lower:
+        return "technical"
+
+    # ========================================================
+    # 6. 情绪/量价类 (emotion)
+    # ========================================================
+    emotion_keywords = [
+        "ar_1",
+        "br_1",
+        "arbr_1",
+        "vr_1",
+        "psy_1",
+        "davol",
+        "tvma",
+        "tvstd",
+        "vema",
+        "vdea_",
+        "vdiff_",
+        "vmacd_",
+        "vosc",
+        "wvad",
+        "mawvad",
+        "bear_power",
+        "bull_power",
+        "money_flow",
+        "turnover_volatility",
+        "mfi",
+        "turnover_ratio",
+    ]
+    for kw in emotion_keywords:
+        if kw in col_lower:
+            return "emotion"
+
+    if col_lower.startswith("vol") and not col_lower.startswith("volatil"):
+        if not col_lower.startswith("vol_") and col_lower != "volume":
+            return "emotion"
+
+    if col_lower.startswith("north_"):
+        return "emotion"
+
+    # ========================================================
+    # 7. 动量类 (momentum)
+    # ========================================================
+    momentum_patterns = [
+        "bias_",
+        "roc_",
+        "cci_",
+        "rsi_",
+        "momentum",
+        "plrc_",
+        "trix_",
+        "rank_1m",
+        "cumulative_range",
+        "fifty_two_week",
+        "relative_strength",
+        "single_day_vpt",
+        "breakout_strength",
+        "reversal_",
+        "price_1m",
+        "price_3m",
+        "price_1y",
+        "price_change_",
+        "price_momentum_strength",
+        "cr_20",
+        "mass_1",
+        "log_return_",
+        "close_open_ratio",
+        "close_location_value",
+        "distance_to_",
+        "high_low_ratio",
+        "body_ratio",
+        "upper_shadow_ratio",
+        "lower_shadow_ratio",
+        "percentile_",
+        "macd_",
+        "volume_",
+        "volatility_",
+    ]
+    for pat in momentum_patterns:
+        if pat in col_lower:
+            return "momentum"
+
+    if col_lower == "momentum":
+        return "momentum"
+    if col_lower == "combined_factor":
+        return "momentum"
+
+    # ========================================================
+    # 8. 基础财务类 (basics)
+    # ========================================================
+    basics_keywords = [
+        "operating_revenue",
+        "operating_cost",
+        "operating_profit",
+        "operating_liability",
+        "operating_assets",
+        "total_operating_revenue",
+        "total_operating_cost",
+        "net_profit",
+        "net_debt",
+        "net_working_capital",
+        "net_operate_cash_flow",
+        "net_finance_cash_flow",
+        "net_invest_cash_flow",
+        "gross_profit",
+        "administration_expense",
+        "sale_expense",
+        "financial_expense",
+        "asset_impairment",
+        "goods_sale",
+        "goods_service",
+        "non_operating",
+        "non_recurring",
+        "retained_earnings",
+        "value_change_profit",
+        "invest_income",
+        "ebit_1",
+        "ebitda_1",
+        "market_cap",
+        "circulating_market_cap",
+        "circulating_cap",
+        "np_parent_company_owners",
+        "financial_assets",
+        "financial_liability",
+    ]
+    for kw in basics_keywords:
+        if kw in col_lower:
+            return "basics"
+
+    if col_lower.startswith("net_") and not any(
+        skip in col_lower for skip in ["per_share", "growth", "_turnover", "_tax_to_"]
+    ):
+        return "basics"
+
+    if col_lower.startswith("total_") and "growth" not in col_lower:
+        return "basics"
+
+    if col_lower in ("ebit", "ebitda"):
+        return "basics"
+
+    # ========================================================
+    # 9. 成长类 (growth)
+    # ========================================================
+    if "_growth_rate" in col_lower or "_growth" in col_lower:
+        return "growth"
+    if col_lower.startswith("inc_"):
+        return "growth"
+    if col_lower in ("earnings_growth", "sales_growth", "revenue_growth"):
+        return "growth"
+
+    # ========================================================
+    # 10. 每股类 (pershare)
+    # ========================================================
+    if "_per_share" in col_lower:
+        return "pershare"
+    if col_lower in ("eps", "eps_ttm", "cashflow_per_share_ttm"):
+        return "pershare"
+    if col_lower.startswith("capital_reserve") or col_lower.startswith(
+        "surplus_reserve"
+    ):
+        return "pershare"
+    if col_lower == "cash_and_equivalents_per_share":
+        return "pershare"
+
+    # ========================================================
+    # 11. 质量类 (quality)
+    # ========================================================
+    quality_keywords = [
+        "roa",
+        "roe",
+        "roic",
+        "rnoa",
+        "_ratio",
+        "turnover_rate",
+        "turnover_days",
+        "current_ratio",
+        "quick_ratio",
+        "super_quick_ratio",
+        "debt_to_",
+        "debt_to_assets",
+        "debt_to_equity",
+        "equity_to_",
+        "equity_ratio",
+        "fixed_asset_ratio",
+        "intangible_asset_ratio",
+        "non_current_asset_ratio",
+        "margin_stability",
+        "maximum_margin",
+        "profit_margin",
+        "cash_to_current",
+        "cash_rate_of_sales",
+        "cfo_to_",
+        "net_operate_cash_flow_to_",
+        "admin_expense_rate",
+        "financial_expense_rate",
+        "sale_expense_to_",
+        "adjusted_profit",
+        "book_leverage",
+        "quality_",
+        "_turnover",
+        "account_receivable_turnover",
+        "accounts_payable_turnover",
+        "financing_cash_growth",
+        "gross_income_ratio",
+        "total_profit_to_cost",
+        "operating_profit_ratio",
+        "operating_profit_to_",
+        "operating_cost_to_",
+        "operating_tax_to_",
+        "net_profit_ratio",
+        "net_profit_to_",
+        "peg",
+        "leverage_quality",
+        "dsri",
+        "gmi",
+        "lvgi",
+        "sgai",
+        "sgi",
+        "acca",
+        "mlev",
+    ]
+    for kw in quality_keywords:
+        if kw in col_lower:
+            return "quality"
+
+    if col_lower in ("degm", "degm_8y", "degm_ttm"):
+        return "quality"
+
+    # ========================================================
+    # 12. 风格类 (style)
+    # ========================================================
+    style_keywords = [
+        "size",
+        "beta",
+        "book_to_price",
+        "earnings_yield",
+        "earnings_to_price",
+        "cash_earnings_to_price",
+        "cash_flow_to_price",
+        "sales_to_price",
+        "cube_of_size",
+        "non_linear_size",
+        "natural_log_of_market_cap",
+        "daily_standard_deviation",
+        "residual_volatility",
+        "average_share_turnover",
+        "share_turnover_monthly",
+        "sharpe_ratio_",
+        "pb_ratio",
+        "pe_ratio",
+        "ps_ratio",
+        "pcf_ratio",
+        "dividend_yield",
+        "analyst_consensus",
+        "shareholder_count_change",
+        "interest_carry",
+        "interest_free",
+        "operatenetincome",
+        "operatingcycle",
+        "liquidity_barra",
+        "book_to_price_ratio",
+    ]
+    for kw in style_keywords:
+        if kw in col_lower:
+            return "style"
+
+    if col_lower in ("leverage", "liquidity"):
+        return "style"
+
+    # ========================================================
+    # 13. 风险类 (risk)
+    # ========================================================
+    risk_keywords = [
+        "atr_",
+        "var_95",
+        "downside_risk",
+        "max_drawdown",
+        "historical_sigma",
+        "garman_klass",
+        "parkinson_vol",
+        "efficiency_ratio_",
+    ]
+    for kw in risk_keywords:
+        if kw in col_lower:
+            return "risk"
+
+    # ========================================================
+    # 14. 行业虚拟变量 → style
+    # ========================================================
+    industry_dummies = {
+        "agriculture_forestry_fishery",
+        "nonferrous_metals",
+        "household_appliances",
+        "food_beverage",
+        "textile_apparel",
+        "light_manufacturing",
+        "pharmaceutical_biotech",
+        "social_services",
+        "retail_trade",
+        "real_estate",
+        "nonbank_finance",
+        "power_equipment",
+        "national_defense",
+        "environmental_protection",
+        "automobile",
+        "banking",
+        "chemical",
+        "communications",
+        "computer",
+        "electronics",
+        "machinery",
+        "media",
+        "mining",
+        "steel",
+        "transportation",
+        "utilities",
+    }
+    if col_lower in industry_dummies:
+        return "style"
+
+    # ========================================================
+    # 15. 简单价格列 → momentum
+    # ========================================================
+    price_cols = {
+        "close",
+        "high",
+        "low",
+        "open",
+        "volume",
+        "amount",
+        "close_adj",
+        "high_adj",
+        "low_adj",
+        "open_adj",
+    }
+    if col_lower in price_cols:
+        return "momentum"
+
+    if col_lower in ("zscore", "zscore_slope"):
+        return "technical"
+
+    # ========================================================
+    # 16. 无法分类 → basics（保守默认）
+    # ========================================================
+    logger.debug("未分类列，默认归入 basics: %s", col)
+    return "basics"
+
+
+def build_auto_family_map(
+    factor_cols: list[str],
+) -> dict[str, list[str]]:
+    """对所有因子列应用规则分类，生成自动分类的 FAMILY_MAP。
+
+    Parameters
+    ----------
+    factor_cols : list[str]
+        需要分类的因子列名列表。
+
+    Returns
+    -------
+    dict[str, list[str]]
+        9 家族的因子列映射。与 FAMILY_MAP 结构相同。
+    """
+    family_names = [
+        "basics",
+        "emotion",
+        "growth",
+        "momentum",
+        "pershare",
+        "quality",
+        "risk",
+        "style",
+        "technical",
+    ]
+    family_map: dict[str, list[str]] = {f: [] for f in family_names}
+
+    for col in sorted(factor_cols):
+        family = classify_column(col)
+        if family in family_map:
+            family_map[family].append(col)
+        else:
+            family_map.setdefault(family, []).append(col)
+
+    return family_map
+
+
+def merge_family_maps(
+    base_map: dict[str, list[str]],
+    auto_map: dict[str, list[str]],
+) -> dict[str, list[str]]:
+    """合并两个 FAMILY_MAP，base_map 优先（手写覆盖自动分类）。
+
+    Parameters
+    ----------
+    base_map : dict
+        基础 MAP（手写 FAMILY_MAP），优先级高。
+    auto_map : dict
+        自动分类 MAP，仅添加 base_map 中不存在的列。
+
+    Returns
+    -------
+    dict
+        合并后的 MAP。
+    """
+    merged: dict[str, list[str]] = {}
+    all_families = set(base_map.keys()) | set(auto_map.keys())
+    for family in sorted(all_families):
+        existing = set(base_map.get(family, []))
+        new_cols = [c for c in auto_map.get(family, []) if c not in existing]
+        merged[family] = list(base_map.get(family, [])) + new_cols
+    return merged

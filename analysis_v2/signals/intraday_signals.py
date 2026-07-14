@@ -537,7 +537,7 @@ class IntradayMTFSignal(SignalBase):
                         },
                     }
                 )
-            elif os == 1 or ob == 1:
+            elif (os == 1) != (ob == 1):
                 signals.append(
                     {
                         "date": rsi5.index[i],

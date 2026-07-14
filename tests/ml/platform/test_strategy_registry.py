@@ -34,9 +34,12 @@ from analysis_v2.ml.platform.components.strategy.config import StrategyMeta
 
 def test_all_strategies_merged():
     """ALL_STRATEGIES contains all strategies from all sub-groups."""
+    from analysis_v2.ml.platform.components.strategy.migrated_jq_strategies import MIGRATED_JQ_STRATEGIES
+    from analysis_v2.ml.platform.components.strategy.jq_strategies import JQ_STRATEGIES
     total = (len(BASELINE_STRATEGIES) + len(NEW_FACTOR_STRATEGIES) +
               len(SINGLE_FACTOR_STRATEGIES) + len(COMBINED_STRATEGIES) +
-              len(PRODUCTION_STRATEGIES) + len(JQ_STRATEGIES))
+              len(PRODUCTION_STRATEGIES) + len(JQ_STRATEGIES) +
+              len(MIGRATED_JQ_STRATEGIES))
     assert len(ALL_STRATEGIES) == total, (
         f"ALL_STRATEGIES has {len(ALL_STRATEGIES)} entries, but "
         f"sub-groups sum to {total}"
@@ -62,8 +65,10 @@ def test_all_strategies_have_strategy_meta():
 
 
 def test_all_strategies_have_positive_weights():
-    """Every strategy has at least one positive weight."""
+    """Every strategy has at least one positive weight. (Skip signal-only strategies that have no factors.)"""
     for name, meta in ALL_STRATEGIES.items():
+        if not meta.weights:
+            continue  # signal-only strategies (e.g. C2_EnhancedRegime) have no factor weights
         assert len(meta.weights) > 0, f"Strategy '{name}' has no weights"
         assert all(w > 0 for w in meta.weights.values()), (
             f"Strategy '{name}' has non-positive weight"

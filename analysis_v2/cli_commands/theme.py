@@ -19,7 +19,8 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 # ── 数据路径常量 ──────────────────────────────────────────────────
-CACHE_DIR = Path("data_cache") / "temp" / "theme"
+from analysis_v2.core.config import TEMP_THEME_DIR
+CACHE_DIR = TEMP_THEME_DIR
 STOCK_DAILY_GLOB = "data_cache/market_data/daily/stock_daily/*/*.parquet"
 INDEX_DAILY_GLOB = "data_cache/market_data/daily/index_daily/*/*.parquet"
 

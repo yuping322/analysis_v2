@@ -1,0 +1,471 @@
+{
+  "run_id": "20260709_104506",
+  "start": "2020-01-01",
+  "end": "2026-06-30",
+  "n_industries": 31,
+  "n_dates": 1571,
+  "factors": {
+    "momentum_60d": {
+      "ic_decay": {
+        "ic_1d": -0.083764,
+        "ic_5d": -0.130315,
+        "ic_10d": -0.145418,
+        "ic_20d": -0.162868,
+        "ic_40d": -0.186555,
+        "ic_60d": -0.161926
+      },
+      "ic_20d_summary": {
+        "mean_ic": -0.162868,
+        "std_ic": 0.232518,
+        "ir": -26.7092,
+        "t_stat": -26.7092,
+        "p_value": 0.0,
+        "pos_pct": 0.2311,
+        "n_days": 1454
+      },
+      "group_returns": [
+        {
+          "group": 0,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1474,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 1,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1474,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 2,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1474,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 3,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1474,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 4,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1474,
+          "cum_return": NaN,
+          "monotonicity": false
+        }
+      ]
+    },
+    "crowding_davol20": {
+      "ic_decay": {
+        "ic_1d": 0.013708,
+        "ic_5d": 0.014152,
+        "ic_10d": 0.017263,
+        "ic_20d": 0.016363,
+        "ic_40d": -0.007027,
+        "ic_60d": -0.008529
+      },
+      "ic_20d_summary": {
+        "mean_ic": 0.016363,
+        "std_ic": 0.211555,
+        "ir": 2.9906,
+        "t_stat": 2.9906,
+        "p_value": 0.002829,
+        "pos_pct": 0.5331,
+        "n_days": 1495
+      },
+      "group_returns": [
+        {
+          "group": 0,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1515,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 1,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1515,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 2,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1515,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 3,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1515,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 4,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1515,
+          "cum_return": NaN,
+          "monotonicity": false
+        }
+      ]
+    },
+    "prosperity_yoy": {
+      "ic_decay": {
+        "ic_1d": -0.001471,
+        "ic_5d": 0.005016,
+        "ic_10d": 0.010519,
+        "ic_20d": 0.009224,
+        "ic_40d": 0.0031,
+        "ic_60d": -0.011156
+      },
+      "ic_20d_summary": {
+        "mean_ic": 0.009224,
+        "std_ic": 0.198218,
+        "ir": 1.7768,
+        "t_stat": 1.7768,
+        "p_value": 0.075812,
+        "pos_pct": 0.5178,
+        "n_days": 1458
+      },
+      "group_returns": [
+        {
+          "group": 0,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1515,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 1,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1515,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 2,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1515,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 3,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1515,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 4,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1515,
+          "cum_return": NaN,
+          "monotonicity": false
+        }
+      ]
+    },
+    "composite_3f": {
+      "ic_decay": {
+        "ic_1d": -0.0656,
+        "ic_5d": -0.094831,
+        "ic_10d": -0.103868,
+        "ic_20d": -0.11394,
+        "ic_40d": -0.113028,
+        "ic_60d": -0.09853
+      },
+      "ic_20d_summary": {
+        "mean_ic": -0.11394,
+        "std_ic": 0.218738,
+        "ir": -19.8625,
+        "t_stat": -19.8625,
+        "p_value": 0.0,
+        "pos_pct": 0.2937,
+        "n_days": 1454
+      },
+      "group_returns": [
+        {
+          "group": 0,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1474,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 1,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1474,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 2,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1474,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 3,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1474,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 4,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1474,
+          "cum_return": NaN,
+          "monotonicity": false
+        }
+      ]
+    },
+    "cs_20d": {
+      "ic_decay": {
+        "ic_1d": -0.068572,
+        "ic_5d": -0.095156,
+        "ic_10d": -0.101203,
+        "ic_20d": -0.125377,
+        "ic_40d": -0.152473,
+        "ic_60d": -0.14606
+      },
+      "ic_20d_summary": {
+        "mean_ic": -0.125377,
+        "std_ic": 0.24476,
+        "ir": -19.8061,
+        "t_stat": -19.8061,
+        "p_value": 0.0,
+        "pos_pct": 0.305,
+        "n_days": 1495
+      },
+      "group_returns": [
+        {
+          "group": 0,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1571,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 1,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1571,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 2,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1571,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 3,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1571,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 4,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1571,
+          "cum_return": NaN,
+          "monotonicity": false
+        }
+      ]
+    },
+    "mom_20d": {
+      "ic_decay": {
+        "ic_1d": -0.138372,
+        "ic_5d": -0.177373,
+        "ic_10d": -0.19292,
+        "ic_20d": -0.210748,
+        "ic_40d": -0.228633,
+        "ic_60d": -0.228146
+      },
+      "ic_20d_summary": {
+        "mean_ic": -0.210748,
+        "std_ic": 0.237881,
+        "ir": -34.2436,
+        "t_stat": -34.2436,
+        "p_value": 0.0,
+        "pos_pct": 0.1807,
+        "n_days": 1494
+      },
+      "group_returns": [
+        {
+          "group": 0,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1514,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 1,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1514,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 2,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1514,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 3,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1514,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 4,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1514,
+          "cum_return": NaN,
+          "monotonicity": false
+        }
+      ]
+    },
+    "mom_60d": {
+      "ic_decay": {
+        "ic_1d": -0.114051,
+        "ic_5d": -0.181682,
+        "ic_10d": -0.202433,
+        "ic_20d": -0.222368,
+        "ic_40d": -0.228539,
+        "ic_60d": -0.207495
+      },
+      "ic_20d_summary": {
+        "mean_ic": -0.222368,
+        "std_ic": 0.245878,
+        "ir": -34.4854,
+        "t_stat": -34.4854,
+        "p_value": 0.0,
+        "pos_pct": 0.1726,
+        "n_days": 1454
+      },
+      "group_returns": [
+        {
+          "group": 0,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1474,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 1,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1474,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 2,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1474,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 3,
+          "mean": NaN,
+          "std": NaN,
+          "sharpe": 0.0,
+          "n_dates": 1474,
+          "cum_return": NaN,
+          "monotonicity": false
+        },
+        {
+          "group": 4,
+          "mean": -0.019250478354601794,
+          "std": 0.08993623444118409,
+          "sharpe": -3.3978726368813925,
+          "n_dates": 1474,
+          "cum_return": -1.0,
+          "monotonicity": false
+        }
+      ]
+    }
+  }
+}

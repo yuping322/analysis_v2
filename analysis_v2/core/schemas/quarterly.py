@@ -9,6 +9,7 @@ FINANCE_INDICATORS = CacheTable(
     schema={
         "symbol": "string",
         "report_date": "date",
+        "pub_date": "date",
         "roe": "float64",
         "roa": "float64",
         "gross_profit_margin": "float64",
@@ -73,8 +74,9 @@ FINANCIAL_INCOME = CacheTable(
     schema={
         "symbol": "string",
         "report_date": "date",
-        "report_type": "string",
+        "pub_date": "date",
         "operating_revenue": "float64",
+        "report_type": "string",
         "total_revenue": "float64",
         "operating_profit": "float64",
         "net_profit": "float64",
@@ -143,8 +145,9 @@ FINANCIAL_BALANCE = CacheTable(
     schema={
         "symbol": "string",
         "report_date": "date",
-        "report_type": "string",
+        "pub_date": "date",
         "total_assets": "float64",
+        "report_type": "string",
         "total_current_assets": "float64",
         "total_non_current_assets": "float64",
         "total_liabilities": "float64",
@@ -223,8 +226,9 @@ FINANCIAL_CASHFLOW = CacheTable(
     schema={
         "symbol": "string",
         "report_date": "date",
-        "report_type": "string",
+        "pub_date": "date",
         "operating_cf": "float64",
+        "report_type": "string",
         "investing_cf": "float64",
         "financing_cf": "float64",
         "net_increase_cash": "float64",
@@ -429,6 +433,7 @@ FINA_INDICATOR = CacheTable(
     schema={
         "symbol": "string",
         "report_date": "date",
+        "pub_date": "date",
         "eps": "float64",
         "bps": "float64",
         "roe": "float64",
@@ -471,6 +476,7 @@ INCOME_DETAILED = CacheTable(
     schema={
         "symbol": "string",
         "report_date": "date",
+        "pub_date": "date",
         "total_revenue": "float64",
         "operating_revenue": "float64",
         "total_cost": "float64",
@@ -515,6 +521,7 @@ BALANCE_DETAILED = CacheTable(
     schema={
         "symbol": "string",
         "report_date": "date",
+        "pub_date": "date",
         "total_assets": "float64",
         "current_assets": "float64",
         "cash_equivalents": "float64",
@@ -565,6 +572,7 @@ CASHFLOW_DETAILED = CacheTable(
     schema={
         "symbol": "string",
         "report_date": "date",
+        "pub_date": "date",
         "goods_sale_cash": "float64",
         "tax_refund_cash": "float64",
         "goods_service_cash": "float64",

@@ -28,8 +28,8 @@ _ANTI_PATTERNS: list[tuple[str, str, str, str]] = [
     ),
     (
         "scipy.stats.spearmanr",
-        r"scipy\.stats\.spearmanr",
-        "Use `from analysis_v2.evaluation.unified import FactorEval; FactorEval.ic(factor, returns)`",
+        r"(?:scipy\.stats\.spearmanr|from\s+scipy\.stats\s+import\s+spearmanr\b)",
+        "Use `from analysis_v2.evaluation.statistics import FactorEval; FactorEval.ic(factor, returns)`",
         "high",
     ),
     (
@@ -46,7 +46,7 @@ _ANTI_PATTERNS: list[tuple[str, str, str, str]] = [
     ),
     (
         "hand-rolled industry neutralize",
-        r"groupby\(.*industry.*\)\.transform\(\s*lambda\s+\w+\s*:\s*\w+\s*-\s*\w+\.\w+\(\)\s*\)",
+        r"groupby\(.*industry.*\)(?:\[[^\]]*\])?\.transform\(\s*lambda\s+\w+\s*:\s*\w+\s*-\s*\w+\.\w+\(\)\s*\)",
         "Use `from analysis_v2.api import neutralize; neutralize(factor, by='industry')`",
         "medium",
     ),

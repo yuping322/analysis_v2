@@ -4,8 +4,9 @@ WQGate — WQ Brain IS 验证桥接。
 调用 WQ BRAIN 的 IS 验证 API（或 mock 模式），
 判断因子能否通过外部平台验证。
 
-两种模式:
-  - mock: 随机生成符合 WQ 量级的 Sharpe/Fitness
+三种模式:
+  - off (默认): 不验证，直接跳过（passed=True, score=0.0）
+  - mock: 随机生成符合 WQ 量级的 Sharpe/Fitness — 已废弃，仅为兼容保留
   - live: 通过 HTTP 调用真实 WQ API
 """
 from __future__ import annotations
@@ -18,6 +19,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from analysis_v2.core.ic_core import cross_sectional_ic
 from analysis_v2.evaluation.gates.base import Gate
 
 if TYPE_CHECKING:
@@ -38,7 +40,7 @@ class WQGate(Gate):
         self,
         api_url: str = "",
         api_key: str = "",
-        mode: str = "mock",
+        mode: str = "off",
         min_sharpe: float = 1.0,
     ):
         self.api_url = api_url
@@ -53,7 +55,24 @@ class WQGate(Gate):
     def evaluate(self, ctx: GateContext) -> GateResult:
         if self.mode == "live":
             return self._evaluate_live(ctx)
-        return self._evaluate_mock(ctx)
+        if self.mode == "mock":
+            logger.warning(
+                "WQGate mode='mock' is deprecated and generates synthetic "
+                "Sharpe/Fitness scores; pass mode='off' (default) to skip "
+                "the gate or mode='live' for a real WQ API check."
+            )
+            return self._evaluate_mock(ctx)
+        return self._evaluate_off()
+
+    def _evaluate_off(self) -> GateResult:
+        from analysis_v2.evaluation.unified_types import GateResult
+
+        return GateResult(
+            gate_name=self.name,
+            passed=True,
+            score=0.0,
+            evidence={"mode": "off"},
+        )
 
     def _evaluate_mock(self, ctx: GateContext) -> GateResult:
         """模拟 WQ Brain 响应。
@@ -63,17 +82,23 @@ class WQGate(Gate):
         factor_panel = ctx.factor_panel
         horizon = ctx.config.get("horizon", 1)
 
-        # 计算因子统计量作为随机种子
-        panel = factor_panel.copy() if hasattr(factor_panel, "copy") else factor_panel
-        flat = panel.values.ravel()
-        flat = flat[~np.isnan(flat)]
+        returns_panel = ctx.returns_panel.get(horizon) if ctx.returns_panel else None
+        if returns_panel is None and ctx.returns_panel:
+            returns_panel = next(iter(ctx.returns_panel.values()))
 
-        if len(flat) < 10:
+        n_obs = 0
+        if returns_panel is not None and not factor_panel.empty and not returns_panel.empty:
+            ic_series = cross_sectional_ic(factor_panel, returns_panel).dropna()
+            n_obs = len(ic_series)
+        else:
+            ic_series = None
+
+        if ic_series is None or len(ic_series) < 10:
             ic_mean = 0.0
             ic_std = 1.0
         else:
-            ic_mean = float(np.mean(flat))
-            ic_std = float(np.std(flat))
+            ic_mean = float(ic_series.mean())
+            ic_std = float(ic_series.std())
 
         # 用因子名称+universe 做确定性种子
         seed_str = f"{ctx.universe}_{ic_mean:.6f}_{horizon}"
@@ -95,7 +120,7 @@ class WQGate(Gate):
             "fitness": wq_fitness,
             "pass": wq_pass,
             "mode": "mock",
-            "n_stocks": int(flat.shape[0]) if len(flat) > 0 else 0,
+            "n_ic_obs": n_obs,
         }
 
         evidence = {

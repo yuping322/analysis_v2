@@ -69,6 +69,47 @@ def _prod_ts_av_diff(a: pd.DataFrame, b: int) -> pd.DataFrame:
 def _negate(x: pd.DataFrame) -> pd.DataFrame:
     return -x
 
+
+def _to_wide(arr, ctx) -> pd.DataFrame:
+    """Convert 1D long-form ndarray to wide DataFrame (date × symbol)."""
+    daily = ctx.daily
+    if arr is None or len(arr) == 0 or daily.empty:
+        return pd.DataFrame()
+    n = len(daily)
+    a = np.asarray(arr, dtype=np.float64)
+    if a.size != n:
+        a = np.full(n, np.nan, dtype=np.float64)
+    df = pd.DataFrame({
+        "date": daily["date"].values,
+        "symbol": daily["symbol"].values,
+        "v": a,
+    })
+    return df.pivot_table(index="date", columns="symbol", values="v", aggfunc="first")
+
+
+def _to_long(df_wide, ctx) -> np.ndarray:
+    """Convert wide DataFrame back to 1D long-form ndarray aligned with ctx.daily."""
+    n = len(ctx.daily)
+    if df_wide is None or df_wide.empty:
+        return np.full(n, np.nan, dtype=np.float32)
+    long_df = ctx.daily[["date", "symbol"]].merge(
+        df_wide.stack().reset_index().rename(
+            columns={"level_0": "date", "level_1": "symbol", 0: "v"}
+        ),
+        on=["date", "symbol"], how="left",
+    )
+    return long_df["v"].to_numpy(dtype=np.float32)
+
+
+def _ctx_vwap_wide(ctx) -> pd.DataFrame:
+    """Compute vwap as amount / volume (wide format); NaN where volume <= 0."""
+    amt = _to_wide(ctx.amount, ctx)
+    vol = _to_wide(ctx.volume, ctx)
+    if amt.empty or vol.empty:
+        return pd.DataFrame()
+    return amt.where(vol > 0) / vol.where(vol > 0).replace(0, np.nan)
+
+
 def _batch_ctx(symbols, end_date, start_date, self, **kwargs):
     from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
     ctx = get_or_create_ctx(kwargs.get("_ctx"), symbols, end_date, start_date,
@@ -91,7 +132,9 @@ class ProdAmtStdFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        return v2w(_rank_pct(_negate(_rolling_std(ctx.amount, 10))), ctx, symbols, start_date, self.name, **kwargs)
+        amt_w = _to_wide(ctx.amount, ctx)
+        return v2w(_to_long(_rank_pct(_negate(_rolling_std(amt_w, 10))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_pv_anomaly_std", aliases=["PROD_PV_ANOMALY_STD"])
 class ProdPvAnomalyStdFactor(FactorBase):
@@ -107,8 +150,12 @@ class ProdPvAnomalyStdFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        ret = ctx.close.pct_change(fill_method=None); z1 = _prod_zscore(ret); z2 = _prod_zscore(ctx.close)
-        return v2w(_rank_pct(_negate(_rolling_std(_negate(z1 + z2), 15))), ctx, symbols, start_date, self.name, **kwargs)
+        close_w = _to_wide(ctx.close, ctx)
+        ret_w = close_w.pct_change(fill_method=None)
+        z1 = _prod_zscore(ret_w)
+        z2 = _prod_zscore(close_w)
+        return v2w(_to_long(_rank_pct(_negate(_rolling_std(_negate(z1 + z2), 15))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_vol_mean_decline", aliases=["PROD_VOL_MEAN_DECLINE"])
 class ProdVolMeanDeclineFactor(FactorBase):
@@ -123,7 +170,9 @@ class ProdVolMeanDeclineFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        return v2w(_rank_pct(_negate(_prod_ts_av_diff(_rolling_mean(ctx.amount, 60), 20))), ctx, symbols, start_date, self.name, **kwargs)
+        amt_w = _to_wide(ctx.amount, ctx)
+        return v2w(_to_long(_rank_pct(_negate(_prod_ts_av_diff(_rolling_mean(amt_w, 60), 20))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_close_rank_std", aliases=["PROD_CLOSE_RANK_STD"])
 class ProdCloseRankStdFactor(FactorBase):
@@ -138,7 +187,9 @@ class ProdCloseRankStdFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        return v2w(_rank_pct(_negate(_rolling_std(_rank_pct(ctx.close), 15))), ctx, symbols, start_date, self.name, **kwargs)
+        close_w = _to_wide(ctx.close, ctx)
+        return v2w(_to_long(_rank_pct(_negate(_rolling_std(_rank_pct(close_w), 15))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_amp_vol_std", aliases=["PROD_AMP_VOL_STD"])
 class ProdAmpVolStdFactor(FactorBase):
@@ -154,8 +205,10 @@ class ProdAmpVolStdFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        z1 = _prod_zscore(ctx.volume); z2 = _prod_zscore(ctx.close)
-        return v2w(_rank_pct(_negate(_rolling_std(_negate(z1 + z2), 13))), ctx, symbols, start_date, self.name, **kwargs)
+        vol_w = _to_wide(ctx.volume, ctx); close_w = _to_wide(ctx.close, ctx)
+        z1 = _prod_zscore(vol_w); z2 = _prod_zscore(close_w)
+        return v2w(_to_long(_rank_pct(_negate(_rolling_std(_negate(z1 + z2), 13))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_indneut_ret_amt_std", aliases=["PROD_INDNEUT_RET_AMT_STD"])
 class ProdIndneutRetAmtStdFactor(FactorBase):
@@ -171,8 +224,10 @@ class ProdIndneutRetAmtStdFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        ret = ctx.close.pct_change(fill_method=None)
-        return v2w(_rank_pct(_negate(_rolling_std(ret * ctx.amount, 10))), ctx, symbols, start_date, self.name, **kwargs)
+        close_w = _to_wide(ctx.close, ctx); amt_w = _to_wide(ctx.amount, ctx)
+        ret_w = close_w.pct_change(fill_method=None)
+        return v2w(_to_long(_rank_pct(_negate(_rolling_std(ret_w * amt_w, 10))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_intraday_ret_std", aliases=["PROD_INTRADAY_RET_STD"])
 class ProdIntradayRetStdFactor(FactorBase):
@@ -183,13 +238,21 @@ class ProdIntradayRetStdFactor(FactorBase):
         count = kwargs.get("count"); df = self.data_source.get_stock_daily(symbol,
             end_date=end_date, count=max(count + 30, 30) if count else 30, adjust="none")
         if df.empty: return pd.Series(dtype=float)
-        open_p = kwargs.get("open", df["close"] * 0.99)
+        open_p = kwargs.get("open")
+        if open_p is None:
+            return pd.Series(np.nan, index=df.index)
         return _trim_result(_rank_pct(_negate(_rolling_std(df["close"] / open_p - 1, 15))), count)
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        open_p = getattr(ctx, "open", ctx.close * 0.99)
-        return v2w(_rank_pct(_negate(_rolling_std(ctx.close / open_p - 1, 15))), ctx, symbols, start_date, self.name, **kwargs)
+        open_w = _to_wide(ctx.open_, ctx); close_w = _to_wide(ctx.close, ctx)
+        open_p = kwargs.get("open")
+        if open_p is not None:
+            open_w = pd.DataFrame(open_p, index=close_w.index, columns=close_w.columns)
+        if open_w.empty:
+            return pd.DataFrame({s: pd.Series(dtype=float) for s in symbols})
+        return v2w(_to_long(_rank_pct(_negate(_rolling_std(close_w / open_w - 1, 15))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_close_std", aliases=["PROD_CLOSE_STD"])
 class ProdCloseStdFactor(FactorBase):
@@ -204,7 +267,9 @@ class ProdCloseStdFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        return v2w(_rank_pct(_negate(_rolling_std(ctx.close, 15))), ctx, symbols, start_date, self.name, **kwargs)
+        close_w = _to_wide(ctx.close, ctx)
+        return v2w(_to_long(_rank_pct(_negate(_rolling_std(close_w, 15))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_ret_amt_std", aliases=["PROD_RET_AMT_STD"])
 class ProdRetAmtStdFactor(FactorBase):
@@ -220,8 +285,10 @@ class ProdRetAmtStdFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        ret = ctx.close.pct_change(fill_method=None)
-        return v2w(_rank_pct(_negate(_rolling_std(ret * ctx.amount, 10))), ctx, symbols, start_date, self.name, **kwargs)
+        close_w = _to_wide(ctx.close, ctx); amt_w = _to_wide(ctx.amount, ctx)
+        ret_w = close_w.pct_change(fill_method=None)
+        return v2w(_to_long(_rank_pct(_negate(_rolling_std(ret_w * amt_w, 10))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_vwap_price_std", aliases=["PROD_VWAP_PRICE_STD"])
 class ProdVwapPriceStdFactor(FactorBase):
@@ -237,8 +304,12 @@ class ProdVwapPriceStdFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        v = _rank_pct(ctx.vwap * ctx.close)
-        return v2w(_rank_pct(_negate(_rolling_std(v, 15))), ctx, symbols, start_date, self.name, **kwargs)
+        vwap_w = _ctx_vwap_wide(ctx); close_w = _to_wide(ctx.close, ctx)
+        if vwap_w.empty:
+            return pd.DataFrame({s: pd.Series(dtype=float) for s in symbols})
+        v = _rank_pct(vwap_w * close_w)
+        return v2w(_to_long(_rank_pct(_negate(_rolling_std(v, 15))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_vwap_vol_combo", aliases=["PROD_VWAP_VOL_COMBO"])
 class ProdVwapVolComboFactor(FactorBase):
@@ -254,8 +325,12 @@ class ProdVwapVolComboFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        z1 = _prod_zscore(ctx.vwap); z2 = _prod_zscore(ctx.volume)
-        return v2w(_rank_pct(_negate(_rolling_std(_negate(z1 + z2), 13))), ctx, symbols, start_date, self.name, **kwargs)
+        vwap_w = _ctx_vwap_wide(ctx); vol_w = _to_wide(ctx.volume, ctx)
+        if vwap_w.empty:
+            return pd.DataFrame({s: pd.Series(dtype=float) for s in symbols})
+        z1 = _prod_zscore(vwap_w); z2 = _prod_zscore(vol_w)
+        return v2w(_to_long(_rank_pct(_negate(_rolling_std(_negate(z1 + z2), 13))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_pv_neg_corr_10d", aliases=["PROD_PV_NEG_CORR_10D"])
 class ProdPvNegCorr10dFactor(FactorBase):
@@ -270,7 +345,9 @@ class ProdPvNegCorr10dFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        return v2w(_rank_pct(_negate(_prod_ts_corr(ctx.close, ctx.volume, 10))), ctx, symbols, start_date, self.name, **kwargs)
+        close_w = _to_wide(ctx.close, ctx); vol_w = _to_wide(ctx.volume, ctx)
+        return v2w(_to_long(_rank_pct(_negate(_prod_ts_corr(close_w, vol_w, 10))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_delta_pv_neg_corr", aliases=["PROD_DELTA_PV_NEG_CORR"])
 class ProdDeltaPvNegCorrFactor(FactorBase):
@@ -286,8 +363,10 @@ class ProdDeltaPvNegCorrFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        d_c = ctx.close.diff(5); d_v = ctx.volume.diff(5)
-        return v2w(_rank_pct(_negate(_prod_ts_corr(d_c, d_v, 15))), ctx, symbols, start_date, self.name, **kwargs)
+        close_w = _to_wide(ctx.close, ctx); vol_w = _to_wide(ctx.volume, ctx)
+        d_c = close_w.diff(5); d_v = vol_w.diff(5)
+        return v2w(_to_long(_rank_pct(_negate(_prod_ts_corr(d_c, d_v, 15))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_indneut_pv_neg_corr", aliases=["PROD_INDNEUT_PV_NEG_CORR"])
 class ProdIndneutPvNegCorrFactor(FactorBase):
@@ -302,7 +381,9 @@ class ProdIndneutPvNegCorrFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        return v2w(_rank_pct(_negate(_prod_ts_corr(ctx.close, ctx.volume, 10))), ctx, symbols, start_date, self.name, **kwargs)
+        close_w = _to_wide(ctx.close, ctx); vol_w = _to_wide(ctx.volume, ctx)
+        return v2w(_to_long(_rank_pct(_negate(_prod_ts_corr(close_w, vol_w, 10))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_indneut_price_momentum", aliases=["PROD_INDNEUT_PRICE_MOMENTUM"])
 class ProdIndneutPriceMomentumFactor(FactorBase):
@@ -317,7 +398,33 @@ class ProdIndneutPriceMomentumFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        return v2w(_rank_pct(_negate(ctx.close.diff(20))), ctx, symbols, start_date, self.name, **kwargs)
+        close_w = _to_wide(ctx.close, ctx)
+        return v2w(_to_long(_rank_pct(_negate(close_w.diff(20))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
+
+@FactorRegistry.register("prod_indneut_price_momentum_pos", aliases=["PROD_INDNEUT_PRICE_MOMENTUM_POS"])
+class ProdIndneutPriceMomentumPosFactor(FactorBase):
+    """P4_BestV5 口径：与 prod_indneut_price_momentum 同一子因子，但方向相反。
+
+    P4/P5 的表达式文档从批量导入历史起就已互相矛盾（P4 为正号、P5 为负号），
+    但两者共享同一份实现（负号）。这里拆出正号独立实现，让 P4 使用自己
+    验证方向下挂名的历史业绩（OOS IC=0.043, Sharpe=1.92），不再受 P5 的
+    因子改动影响；P5 继续使用原 prod_indneut_price_momentum（负号）。
+    """
+    name = "prod_indneut_price_momentum_pos"; category = "production"
+    description = "IndNeut价格动量(P4口径): rank(indneutralize(ts_delta(close,20), industry))"
+    min_history = 30
+    def compute(self, symbol, end_date=None, **kwargs):
+        count = kwargs.get("count"); df = self.data_source.get_stock_daily(symbol,
+            end_date=end_date, count=max(count + 30, 30) if count else 30, adjust="none")
+        if df.empty: return pd.Series(dtype=float)
+        return _trim_result(_rank_pct(df["close"].diff(20)), count)
+    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
+        ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
+        if ctx.daily.empty: return pd.DataFrame()
+        close_w = _to_wide(ctx.close, ctx)
+        return v2w(_to_long(_rank_pct(close_w.diff(20)), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_indneut_ret_vol", aliases=["PROD_INDNEUT_RET_VOL"])
 class ProdIndneutRetVolFactor(FactorBase):
@@ -333,8 +440,10 @@ class ProdIndneutRetVolFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        ret = ctx.close.pct_change(fill_method=None)
-        return v2w(_rank_pct(_negate(_rolling_std(ret, 10))), ctx, symbols, start_date, self.name, **kwargs)
+        close_w = _to_wide(ctx.close, ctx)
+        ret_w = close_w.pct_change(fill_method=None)
+        return v2w(_to_long(_rank_pct(_negate(_rolling_std(ret_w, 10))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_ret_vol_combo", aliases=["PROD_RET_VOL_COMBO"])
 class ProdRetVolComboFactor(FactorBase):
@@ -351,8 +460,10 @@ class ProdRetVolComboFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        ret = ctx.close.pct_change(fill_method=None); z1 = _prod_zscore(ret); z2 = _prod_zscore(ctx.volume)
-        return v2w(_rank_pct(_negate(_rolling_std(_negate(z1 + z2), 10))), ctx, symbols, start_date, self.name, **kwargs)
+        close_w = _to_wide(ctx.close, ctx); vol_w = _to_wide(ctx.volume, ctx)
+        ret_w = close_w.pct_change(fill_method=None); z1 = _prod_zscore(ret_w); z2 = _prod_zscore(vol_w)
+        return v2w(_to_long(_rank_pct(_negate(_rolling_std(_negate(z1 + z2), 10))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_rel_volume_momentum", aliases=["PROD_REL_VOLUME_MOMENTUM"])
 class ProdRelVolumeMomentumFactor(FactorBase):
@@ -368,8 +479,30 @@ class ProdRelVolumeMomentumFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        avg_amt = _rolling_mean(ctx.amount, 20); ratio = ctx.amount / avg_amt.replace(0, np.nan)
-        return v2w(_rank_pct(_negate(_prod_decay_linear(ratio, 5))), ctx, symbols, start_date, self.name, **kwargs)
+        amt_w = _to_wide(ctx.amount, ctx)
+        avg_amt = _rolling_mean(amt_w, 20); ratio = amt_w / avg_amt.replace(0, np.nan)
+        return v2w(_to_long(_rank_pct(_negate(_prod_decay_linear(ratio, 5))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
+
+@FactorRegistry.register("prod_rel_volume_momentum_pos", aliases=["PROD_REL_VOLUME_MOMENTUM_POS"])
+class ProdRelVolumeMomentumPosFactor(FactorBase):
+    """P4_BestV5 口径 — 见 ProdIndneutPriceMomentumPosFactor 的说明。"""
+    name = "prod_rel_volume_momentum_pos"; category = "production"
+    description = "相对成交额动量(P4口径): rank(decay_linear(amount/ts_mean(amount,20), 5))"
+    min_history = 40
+    def compute(self, symbol, end_date=None, **kwargs):
+        count = kwargs.get("count"); df = self.data_source.get_stock_daily(symbol,
+            end_date=end_date, count=max(count + 40, 40) if count else 40, adjust="none")
+        if df.empty: return pd.Series(dtype=float)
+        avg_amt = _rolling_mean(df["amount"], 20); ratio = df["amount"] / avg_amt.replace(0, np.nan)
+        return _trim_result(_rank_pct(_prod_decay_linear(ratio, 5)), count)
+    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
+        ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
+        if ctx.daily.empty: return pd.DataFrame()
+        amt_w = _to_wide(ctx.amount, ctx)
+        avg_amt = _rolling_mean(amt_w, 20); ratio = amt_w / avg_amt.replace(0, np.nan)
+        return v2w(_to_long(_rank_pct(_prod_decay_linear(ratio, 5)), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_vwap_deviation_decay", aliases=["PROD_VWAP_DEVIATION_DECAY"])
 class ProdVwapDeviationDecayFactor(FactorBase):
@@ -385,8 +518,12 @@ class ProdVwapDeviationDecayFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        ratio = ctx.close / ctx.vwap.replace(0, np.nan)
-        return v2w(_rank_pct(_negate(_prod_decay_linear(ratio, 5))), ctx, symbols, start_date, self.name, **kwargs)
+        close_w = _to_wide(ctx.close, ctx); vwap_w = _ctx_vwap_wide(ctx)
+        if vwap_w.empty:
+            return pd.DataFrame({s: pd.Series(dtype=float) for s in symbols})
+        ratio = close_w / vwap_w.replace(0, np.nan)
+        return v2w(_to_long(_rank_pct(_negate(_prod_decay_linear(ratio, 5))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_low_close_var", aliases=["PROD_LOW_CLOSE_VAR"])
 class ProdLowCloseVarFactor(FactorBase):
@@ -401,7 +538,9 @@ class ProdLowCloseVarFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        return v2w(_rank_pct(_negate(_rolling_std(ctx.close, 20) ** 2)), ctx, symbols, start_date, self.name, **kwargs)
+        close_w = _to_wide(ctx.close, ctx)
+        return v2w(_to_long(_rank_pct(_negate(_rolling_std(close_w, 20) ** 2)), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_low_volume_var", aliases=["PROD_LOW_VOLUME_VAR"])
 class ProdLowVolumeVarFactor(FactorBase):
@@ -416,7 +555,9 @@ class ProdLowVolumeVarFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        return v2w(_rank_pct(_negate(_rolling_std(ctx.volume, 20) ** 2)), ctx, symbols, start_date, self.name, **kwargs)
+        vol_w = _to_wide(ctx.volume, ctx)
+        return v2w(_to_long(_rank_pct(_negate(_rolling_std(vol_w, 20) ** 2)), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_volume_amplitude", aliases=["PROD_VOLUME_AMPLITUDE"])
 class ProdVolumeAmplitudeFactor(FactorBase):
@@ -432,8 +573,10 @@ class ProdVolumeAmplitudeFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        z1 = _prod_zscore(ctx.amount); z2 = _prod_zscore(ctx.close)
-        return v2w(_rank_pct(_negate(_rolling_std(_negate(z1 + z2), 13))), ctx, symbols, start_date, self.name, **kwargs)
+        amt_w = _to_wide(ctx.amount, ctx); close_w = _to_wide(ctx.close, ctx)
+        z1 = _prod_zscore(amt_w); z2 = _prod_zscore(close_w)
+        return v2w(_to_long(_rank_pct(_negate(_rolling_std(_negate(z1 + z2), 13))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_vol_exchange_ratio", aliases=["PROD_VOL_EXCHANGE_RATIO"])
 class ProdVolExchangeRatioFactor(FactorBase):
@@ -449,8 +592,10 @@ class ProdVolExchangeRatioFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        v_std = _rolling_std(ctx.volume, 20); ratio = ctx.amount / v_std.replace(0, np.nan)
-        return v2w(_rank_pct(ratio), ctx, symbols, start_date, self.name, **kwargs)
+        amt_w = _to_wide(ctx.amount, ctx); vol_w = _to_wide(ctx.volume, ctx)
+        v_std = _rolling_std(vol_w, 20); ratio = amt_w / v_std.replace(0, np.nan)
+        return v2w(_to_long(_rank_pct(ratio), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_fund_flow_corr", aliases=["PROD_FUND_FLOW_CORR"])
 class ProdFundFlowCorrFactor(FactorBase):
@@ -465,7 +610,27 @@ class ProdFundFlowCorrFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        return v2w(_rank_pct(_negate(_prod_ts_corr(ctx.close, ctx.amount, 60))), ctx, symbols, start_date, self.name, **kwargs)
+        close_w = _to_wide(ctx.close, ctx); amt_w = _to_wide(ctx.amount, ctx)
+        return v2w(_to_long(_rank_pct(_negate(_prod_ts_corr(close_w, amt_w, 60))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
+
+@FactorRegistry.register("prod_fund_flow_corr_pos", aliases=["PROD_FUND_FLOW_CORR_POS"])
+class ProdFundFlowCorrPosFactor(FactorBase):
+    """P4_BestV5 口径 — 见 ProdIndneutPriceMomentumPosFactor 的说明。"""
+    name = "prod_fund_flow_corr_pos"; category = "production"
+    description = "资金流相关性(P4口径): rank(ts_corr(close, amount, 60))"
+    min_history = 80
+    def compute(self, symbol, end_date=None, **kwargs):
+        count = kwargs.get("count"); df = self.data_source.get_stock_daily(symbol,
+            end_date=end_date, count=max(count + 80, 80) if count else 80, adjust="none")
+        if df.empty: return pd.Series(dtype=float)
+        return _trim_result(_rank_pct(_prod_ts_corr(df["close"], df["amount"], 60)), count)
+    def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
+        ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
+        if ctx.daily.empty: return pd.DataFrame()
+        close_w = _to_wide(ctx.close, ctx); amt_w = _to_wide(ctx.amount, ctx)
+        return v2w(_to_long(_rank_pct(_prod_ts_corr(close_w, amt_w, 60)), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_reversal_5d", aliases=["PROD_REVERSAL_5D"])
 class ProdReversal5dFactor(FactorBase):
@@ -481,8 +646,10 @@ class ProdReversal5dFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        ret = ctx.close.pct_change(fill_method=None)
-        return v2w(_rank_pct(_negate(_rolling_sum(ret, 5))), ctx, symbols, start_date, self.name, **kwargs)
+        close_w = _to_wide(ctx.close, ctx)
+        ret_w = close_w.pct_change(fill_method=None)
+        return v2w(_to_long(_rank_pct(_negate(_rolling_sum(ret_w, 5))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_low_turnover_20d", aliases=["PROD_LOW_TURNOVER_20D"])
 class ProdLowTurnover20dFactor(FactorBase):
@@ -498,8 +665,10 @@ class ProdLowTurnover20dFactor(FactorBase):
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        adv20 = _rolling_mean(ctx.amount, 20); ratio = ctx.volume / adv20.replace(0, np.nan)
-        return v2w(_rank_pct(_negate(_rolling_mean(ratio, 20))), ctx, symbols, start_date, self.name, **kwargs)
+        amt_w = _to_wide(ctx.amount, ctx); vol_w = _to_wide(ctx.volume, ctx)
+        adv20 = _rolling_mean(amt_w, 20); ratio = vol_w / adv20.replace(0, np.nan)
+        return v2w(_to_long(_rank_pct(_negate(_rolling_mean(ratio, 20))), ctx), ctx, symbols, start_date, self.name, **kwargs)
+
 
 @FactorRegistry.register("prod_market_cap_inv", aliases=["PROD_MARKET_CAP_INV"])
 class ProdMarketCapInvFactor(FactorBase):
@@ -511,15 +680,26 @@ class ProdMarketCapInvFactor(FactorBase):
             end_date=end_date, count=max(count + 30, 30) if count else 30, adjust="none")
         if df.empty: return pd.Series(dtype=float)
         cap = kwargs.get("circ_mv") or kwargs.get("market_cap")
-        x = cap if cap is not None else df["close"]
-        return _trim_result(_rank_pct(_negate(x)), count)
+        if cap is None:
+            return pd.Series(np.nan, index=df.index)
+        return _trim_result(_rank_pct(_negate(cap)), count)
     def compute_batch(self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs):
         cap = kwargs.get("circ_mv") or kwargs.get("market_cap")
         if cap is not None:
             return _rank_pct(_negate(cap))
-        ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
+        ctx, _ = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        return v2w(_rank_pct(_negate(ctx.close)), ctx, symbols, start_date, self.name, **kwargs)
+        from analysis_v2.core import FactorCache  # noqa: PLC0415
+        cache = FactorCache()
+        sd = start_date or ctx.start_date
+        ed = end_date or (ctx.daily["date"].max() if not ctx.daily.empty else None)
+        if sd is None or ed is None:
+            return pd.DataFrame({s: pd.Series(dtype=float) for s in symbols})
+        mcap_panel = cache.get("market_cap", str(sd), str(ed))
+        if mcap_panel is None or mcap_panel.empty:
+            return pd.DataFrame({s: pd.Series(dtype=float) for s in symbols})
+        return _rank_pct(_negate(mcap_panel))
+
 
 @FactorRegistry.register("prod_pb_inv", aliases=["PROD_PB_INV"])
 class ProdPbInvFactor(FactorBase):
@@ -538,9 +718,19 @@ class ProdPbInvFactor(FactorBase):
         pbr = kwargs.get("pb") or kwargs.get("pb_ratio")
         if pbr is not None:
             return _rank_pct(_negate(pbr))
-        ctx, v2w = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
+        ctx, _ = _batch_ctx(symbols, end_date, start_date, self, _ctx=_ctx, **kwargs)
         if ctx.daily.empty: return pd.DataFrame()
-        return pd.DataFrame({s: pd.Series(dtype=float) for s in symbols})
+        from analysis_v2.core import FactorCache  # noqa: PLC0415
+        cache = FactorCache()
+        sd = start_date or ctx.start_date
+        ed = end_date or (ctx.daily["date"].max() if not ctx.daily.empty else None)
+        if sd is None or ed is None:
+            return pd.DataFrame({s: pd.Series(dtype=float) for s in symbols})
+        pb_panel = cache.get("pb_ratio", str(sd), str(ed))
+        if pb_panel is None or pb_panel.empty:
+            return pd.DataFrame({s: pd.Series(dtype=float) for s in symbols})
+        return _rank_pct(_negate(pb_panel))
+
 
 # ── 便捷函数：从 panels dict 计算 production 因子 ──
 def compute_production_factors(
@@ -584,10 +774,10 @@ PROD_FACTOR_NAMES = [
     "prod_intraday_ret_std", "prod_close_std", "prod_ret_amt_std",
     "prod_vwap_price_std", "prod_vwap_vol_combo", "prod_pv_neg_corr_10d",
     "prod_delta_pv_neg_corr", "prod_indneut_pv_neg_corr",
-    "prod_indneut_price_momentum", "prod_indneut_ret_vol",
-    "prod_ret_vol_combo", "prod_rel_volume_momentum",
+    "prod_indneut_price_momentum", "prod_indneut_price_momentum_pos", "prod_indneut_ret_vol",
+    "prod_ret_vol_combo", "prod_rel_volume_momentum", "prod_rel_volume_momentum_pos",
     "prod_vwap_deviation_decay", "prod_low_close_var", "prod_low_volume_var",
-    "prod_volume_amplitude", "prod_vol_exchange_ratio", "prod_fund_flow_corr",
+    "prod_volume_amplitude", "prod_vol_exchange_ratio", "prod_fund_flow_corr", "prod_fund_flow_corr_pos",
     "prod_reversal_5d", "prod_low_turnover_20d",
     "prod_market_cap_inv", "prod_pb_inv",
 ]

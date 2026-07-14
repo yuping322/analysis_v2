@@ -441,6 +441,27 @@ def _run_backtest_single_impl(
             )
             report.save(str(out_dir / "report.md"))
 
+        if has_run_context():
+            get_run_context().write_manifest(
+                TEMP_BACKTEST_DIR,
+                exit_code=0,
+                elapsed=time.time() - t_start,
+                extras={
+                    "args": {
+                        "factor": factor,
+                        "symbols": symbols,
+                        "pool": pool,
+                        "start": start,
+                        "end": end,
+                        "n_quantiles": n_quantiles,
+                        "direction": direction,
+                        "benchmark": benchmark,
+                    },
+                    "strategy": factor,
+                    "n_symbols": len(symbols) if symbols else 0,
+                },
+            )
+
         logger.info("total elapsed: %.1fs", time.time() - t_start)
         if json_output:
             print(json.dumps(result.to_dict(), indent=2))
@@ -715,6 +736,26 @@ def _run_backtest_batch_impl(
         (out_dir / "report.md").write_text("\n".join(report_lines), encoding="utf-8")
 
         logger.info("batch results saved to %s/", out_dir)
+        if has_run_context():
+            get_run_context().write_manifest(
+                TEMP_BACKTEST_DIR,
+                exit_code=0,
+                elapsed=time.time() - t_start,
+                extras={
+                    "args": {
+                        "factors": factors,
+                        "symbols": symbols,
+                        "pool": pool,
+                        "start": start,
+                        "end": end,
+                        "n_quantiles": n_quantiles,
+                        "direction": direction,
+                        "benchmark": benchmark,
+                    },
+                    "strategy": factors,
+                    "n_symbols": len([s for s in (symbols.split(",") if symbols else []) if s.strip()]),
+                },
+            )
         if json_output:
             print(json.dumps({k: v.to_dict() for k, v in results.items()}, indent=2))
         else:
@@ -939,6 +980,24 @@ def _run_backtest_compare_impl(**kwargs) -> int:
         (out_dir / "report.md").write_text("\n".join(report_lines), encoding="utf-8")
 
         logger.info("compare results saved to %s/", out_dir)
+        if has_run_context():
+            get_run_context().write_manifest(
+                TEMP_BACKTEST_DIR,
+                exit_code=0,
+                elapsed=time.time() - t_start,
+                extras={
+                    "args": {
+                        "factor1": kwargs.get("factor1"),
+                        "factor2": kwargs.get("factor2"),
+                        "symbols": kwargs.get("symbols"),
+                        "pool": kwargs.get("pool"),
+                        "start": kwargs.get("start"),
+                        "end": kwargs.get("end"),
+                    },
+                    "strategy": f"{factor_names[0]} vs {factor_names[1]}",
+                    "n_symbols": len(symbols) if symbols else 0,
+                },
+            )
         if kwargs.get("json", False):
             print(df.to_json(orient="records", indent=2))
         else:
@@ -1092,6 +1151,25 @@ def _cmd_backtest_compare(args: argparse.Namespace) -> int:
         (out_dir / "report.md").write_text("\n".join(report_lines), encoding="utf-8")
 
         logger.info("compare results saved to %s/", out_dir)
+        if has_run_context():
+            ctx = get_run_context()
+            ctx.write_manifest(
+                TEMP_BACKTEST_DIR,
+                exit_code=0,
+                elapsed=time.time() - ctx.started_at,
+                extras={
+                    "args": {
+                        "factor1": args.factor1,
+                        "factor2": args.factor2,
+                        "symbols": args.symbols,
+                        "pool": args.pool,
+                        "start": args.start,
+                        "end": args.end,
+                    },
+                    "strategy": f"{factor_names[0]} vs {factor_names[1]}",
+                    "n_symbols": len(symbols) if symbols else 0,
+                },
+            )
         if args.json:
             print(df.to_json(orient="records", indent=2))
         else:
@@ -1371,8 +1449,8 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
 
 def _cmd_strategy(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.backtesting.strategies import strategy_registry
-        from analysis_v2.backtesting.strategies.strategy_a import StrategyA_Base, STRATEGY_A_CONFIGS
+        from analysis_v2.strategies import strategy_registry
+        from analysis_v2.strategies.strategy_a import StrategyA_Base, STRATEGY_A_CONFIGS
 
         if args.list:
             strategies = strategy_registry.list()

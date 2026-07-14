@@ -103,10 +103,8 @@ class TeamCoinCondMomFactor(FactorBase):
         # flag_vol = +1 if vol_20d_i,t > cross_sectional_median(vol_20d_t) else -1
         from analysis_v2.factors._vectorize import get_or_create_ctx
 
-        # 提取 data_source (来自 kwargs 或本类的默认)
-        ds = kwargs.pop("data_source", self.data_source)
         ctx = get_or_create_ctx(
-            None, symbols, end_date, start_date, ds, self.min_history,
+            None, symbols, end_date, start_date, self.data_source, self.min_history,
             **kwargs,
         )
         if ctx is None or ctx.daily is None or ctx.daily.empty:

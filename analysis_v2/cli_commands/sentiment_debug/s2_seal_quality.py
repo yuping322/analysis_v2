@@ -96,7 +96,7 @@ def _main_logic() -> str:
     logger.info("Loading stock_daily for premium data...")
     sd = con.sql(f"""
         SELECT symbol, date::DATE as d, change_pct
-        FROM read_parquet('{DAILY_DIR}/*/data.parquet', union_by_name=true, hive_partitioning=true)
+        FROM read_parquet('{DAILY_DIR}/*/data_*.parquet', union_by_name=true, hive_partitioning=true)
         WHERE date::DATE >= '{START}' AND date::DATE <= '{END}'
           AND change_pct IS NOT NULL
         ORDER BY symbol, date

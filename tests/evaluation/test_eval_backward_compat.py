@@ -209,13 +209,21 @@ class TestLazyLoading:
     """Verify lazy imports don't trigger early errors."""
 
     def test_import_all_does_not_raise(self):
-        """from analysis_v2.evaluation import * should not crash."""
+        """from analysis_v2.evaluation import * should not crash.
+
+        __all__ 现只保留核心符号（阶段 1b 收口，见
+        docs/refactor/evaluation_consolidation_tech_spec.md）。QualityGate 等
+        历史导出不再随 `import *` 带出，但仍可显式
+        `from analysis_v2.evaluation import QualityGate` 拿到（见
+        TestEdgeCases.test_quality_gate_instantiation）。
+        """
         # Use exec to avoid linter issues
         ns: dict = {}
         exec("from analysis_v2.evaluation import *", ns)
         assert "Gate" in ns
-        assert "QualityGate" in ns
+        assert "FactorEval" in ns
         assert "UnifiedEvaluator" in ns
+        assert "QualityGate" not in ns
 
     def test_lazy_registry_import(self):
         """Registry can be imported without triggering full init."""

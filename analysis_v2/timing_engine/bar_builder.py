@@ -40,7 +40,7 @@ def _round_to_bar(minute_of_day: int, freq_minutes: int) -> int:
     """
     if minute_of_day < MARKET_OPEN:
         return MARKET_OPEN
-    if MARKET_MORNING_CLOSE <= minute_of_day < MARKET_AFTERNOON_OPEN:
+    if MARKET_MORNING_CLOSE < minute_of_day < MARKET_AFTERNOON_OPEN:
         return MARKET_AFTERNOON_OPEN
     if minute_of_day >= MARKET_CLOSE:
         return MARKET_CLOSE

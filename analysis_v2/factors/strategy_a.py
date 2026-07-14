@@ -22,20 +22,18 @@ Strategy A 防御底仓因子
 from __future__ import annotations
 
 import logging
-import pathlib
-from pathlib import Path
 import warnings
 
 import numpy as np
 import pandas as pd
 
-from ..core.config import FACTOR_CACHE_DIR, WARMUP_MARGIN
+from ..core import FactorCache
+from ..core.config import WARMUP_MARGIN
 from ..core.utils import trim_result as _trim_result
 from .base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)
 
-_MONEY_FLOW_DIR = FACTOR_CACHE_DIR.parent / "market_data" / "daily" / "money_flow"
 
 
 # ── 辅助函数 ────────────────────────────────────────────────────
@@ -81,50 +79,40 @@ def _fetch_money_flow(
     *,
     n_days: int = 100,
 ) -> pd.Series:
-    """从 Hive 分区 Parquet 读取单只股票的 net_inflow 时序.
+    """通过 FactorCache.load_meta_panel("money_flow") 读取单只股票的 net_inflow 时序。
 
-    返回按日期升序排列的 Series (index=DatetimeIndex, values=net_inflow).
-    数据不足时返回空 Series.
+    返回按日期升序排列的 Series (index=DatetimeIndex, values=net_inflow)。
+    数据不足时返回空 Series。
     """
-    if not _MONEY_FLOW_DIR.exists():
-        return pd.Series(dtype=float)
-
     if end_date is not None:
         end = pd.Timestamp(end_date)
     else:
         end = pd.Timestamp.today()
-    start = end - pd.Timedelta(days=n_days * 1.5)
+    start = end - pd.Timedelta(days=int(n_days * 1.5))
     start_str = start.strftime("%Y-%m-%d")
     end_str = end.strftime("%Y-%m-%d")
 
-    try:
-        import duckdb
-    except ImportError:
+    parts = FactorCache().load_meta_panel("money_flow", start_str, end_str, ignore_partition=True)
+    if not isinstance(parts, dict) or not parts:
         return pd.Series(dtype=float)
 
-    try:
-        con = duckdb.connect()
-        rel = con.execute(
-            f"""
-            SELECT date, net_inflow
-            FROM read_parquet('{_MONEY_FLOW_DIR}/date=*/*.parquet',
-                              hive_partitioning=true, filename=false)
-            WHERE LOWER(symbol) = LOWER(?)
-              AND date >= CAST(? AS DATE)
-              AND date <= CAST(? AS DATE)
-            ORDER BY date
-            """,
-            [symbol, start_str, end_str],
-        )
-        rows = rel.fetchall()
-        con.close()
-        if not rows:
-            return pd.Series(dtype=float)
-        dates, vals = zip(*rows, strict=False)
-        return pd.Series(vals, index=pd.DatetimeIndex(dates)).sort_index()
-    except Exception:
-        logger.debug("Failed to read money flow for %s via DuckDB", symbol, exc_info=True)
+    sym = symbol.lower().strip()
+    rows: list[pd.DataFrame] = []
+    for ds in sorted(parts.keys()):
+        df = parts[ds]
+        if df is None or df.empty or "symbol" not in df.columns or "net_inflow" not in df.columns:
+            continue
+        sub = df[df["symbol"].str.lower().str.strip() == sym]
+        if sub.empty:
+            continue
+        sub = sub.assign(date=pd.Timestamp(ds))[["date", "net_inflow"]]
+        rows.append(sub)
+    if not rows:
         return pd.Series(dtype=float)
+    all_df = pd.concat(rows, ignore_index=True)
+    series = all_df.groupby("date")["net_inflow"].sum().sort_index()
+    series.index = pd.to_datetime(series.index)
+    return series
 
 
 # ── 1. defense_profitability ──────────────────────────────────
@@ -155,6 +143,38 @@ class DefenseProfitabilityFactor(FactorBase):
             return pd.Series(dtype=float)
         rets = df["close"].pct_change()
         result = (rets > 0).rolling(window=20, min_periods=5).mean()
+        return _trim_result(result, count)
+
+# ── 1b. defense_accrual_proxy (应计利润 proxy) ──────────────
+
+
+@FactorRegistry.register("defense_accrual_proxy", aliases=["DEFENSE_ACCRUAL_PROXY"])
+class DefenseAccrualProxyFactor(FactorBase):
+    """应计利润 proxy: 价格趋势 vs 成交量趋势的背离.
+
+        mom_20.rank(pct=True) - (v / vol_ma20).rank(pct=True)
+    """
+
+    name = "defense_accrual_proxy"
+    category = "strategy_a"
+    description = "应计利润 proxy — 价格动量与成交量趋势的背离"
+    min_history = 70
+
+    def compute(
+        self, symbol: str, end_date: str | None = None, **kwargs
+    ) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="none"
+        )
+        if df.empty:
+            return pd.Series(dtype=float)
+        mom_20 = df["close"].pct_change(20, fill_method=None)
+        vol_ma20 = df["volume"].rolling(20).mean()
+        price_rank = mom_20.rank(pct=True)
+        vol_rank = (df["volume"] / vol_ma20.replace(0, np.nan)).rank(pct=True)
+        result = price_rank - vol_rank
         return _trim_result(result, count)
 
 
@@ -422,28 +442,38 @@ class StrategyACompositeFactor(FactorBase):
     ) -> pd.DataFrame:
         """对全市场截面做排名打分 + 加权合成.
 
-        从 data_cache/factors/ 读取子因子缓存进行合成.
+        通过 FactorCache.get_many() 一次性加载所有子因子面板，再按日期切片。
         """
-        from ..core.config import FACTOR_CACHE_DIR as _cache_dir
-
-        cd = str(_cache_dir)
-        dates = _resolve_dates(cd, start_date, end_date)
-        if not dates:
-            return pd.DataFrame()
-
+        if start_date is None:
+            start_date = "2000-01-01"
         factor_names = [t[0] for t in self.SUB_FACTORS]
         reverse_names = [t[0] for t in self.SUB_FACTORS if t[1]]
+
+        panels = FactorCache().get_many(
+            factor_names, start_date, end_date or pd.Timestamp.today().strftime("%Y-%m-%d"),
+            ffill_days=0, ohlcv_fallback=False, return_format="dict",
+        )
+        if not panels:
+            return pd.DataFrame()
+
+        # 求所有面板共同日期
+        common = None
+        for nm in panels:
+            dts = set(panels[nm].index)
+            common = dts if common is None else common & dts
+        if not common:
+            return pd.DataFrame()
+        dates = sorted(common)
 
         results: list[pd.DataFrame] = []
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             for dt in dates:
-                panel = _read_date_panel(cd, dt, factor_names)
+                row_data = {nm: panels[nm].loc[dt] for nm in factor_names if dt in panels[nm].index}
+                panel = pd.DataFrame(row_data).dropna(how="all")
                 if panel.empty or panel.shape[1] < 2:
                     continue
-                score = _rank_and_weight(
-                    panel, self.WEIGHTS, reverse_names
-                )
+                score = _rank_and_weight(panel, self.WEIGHTS, reverse_names)
                 if score.empty:
                     continue
                 row = score.to_frame(dt).T
@@ -453,89 +483,6 @@ class StrategyACompositeFactor(FactorBase):
         if not results:
             return pd.DataFrame()
         return pd.concat(results).replace([np.inf, -np.inf], np.nan)
-
-
-# ── 缓存读取工具 ────────────────────────────────────────────────
-
-
-def _resolve_dates(
-    cache_dir: str, start: str | None, end: str | None
-) -> list[str]:
-    base = pathlib.Path(cache_dir)
-    found: set[str] = set()
-    for yr in sorted(base.glob("*"), reverse=True):
-        if yr.is_dir() and yr.name.isdigit() and len(yr.name) == 4:
-            for d in sorted(yr.glob("*")):
-                if d.is_dir() and any(
-                    f.name.startswith("factors_")
-                    for f in d.glob("*.parquet")
-                ):
-                    if start and d.name < start:
-                        continue
-                    if end and d.name > end:
-                        continue
-                    found.add(d.name)
-    return sorted(found)
-
-
-def _read_factor_values(
-    cache_dir: str, date_str: str, col_name: str
-) -> pd.Series | None:
-    base = pathlib.Path(cache_dir)
-    date_dir = None
-    for yr in sorted(base.glob("*"), reverse=True):
-        if yr.is_dir() and yr.name.isdigit() and len(yr.name) == 4:
-            d = yr / date_str
-            if d.exists():
-                date_dir = d
-                break
-    if date_dir is None:
-        return None
-
-    for fp in sorted(date_dir.glob("factors_*.parquet")):
-        try:
-            import pyarrow.parquet as pq
-        except ImportError:
-            continue
-        try:
-            cols = pq.read_schema(fp).names
-        except Exception:
-            continue
-        target_col = None
-        if col_name in cols:
-            target_col = col_name
-        else:
-            for c in cols:
-                if c.lower() == col_name.lower():
-                    target_col = c
-                    break
-        if target_col is None:
-            continue
-        read_cols = (
-            [target_col, "symbol"]
-            if target_col != "symbol"
-            else ["symbol"]
-        )
-        try:
-            df = pd.read_parquet(fp, columns=read_cols)
-            ser = df.set_index("symbol")[target_col]
-            return ser.replace([np.inf, -np.inf], np.nan)
-        except Exception:
-            continue
-    return None
-
-
-def _read_date_panel(
-    cache_dir: str, date_str: str, factor_names: list[str]
-) -> pd.DataFrame:
-    rows: list[pd.DataFrame] = []
-    for fn in factor_names:
-        ser = _read_factor_values(cache_dir, date_str, fn)
-        if ser is not None and not ser.empty:
-            rows.append(ser.to_frame(fn))
-    if not rows:
-        return pd.DataFrame()
-    return pd.concat(rows, axis=1)
 
 
 def _rank_and_weight(
@@ -570,41 +517,6 @@ def _rank_and_weight(
         return pd.Series(dtype=float)
     result = weighted_sum / total_w + 0.5
     return result.clip(0, 1)
- 
- 
-# ── 1b. defense_accrual_proxy (应计利润 proxy) ──────────────
-
-
-@FactorRegistry.register("defense_accrual_proxy", aliases=["DEFENSE_ACCRUAL_PROXY"])
-class DefenseAccrualProxyFactor(FactorBase):
-    """应计利润 proxy: 价格趋势 vs 成交量趋势的背离.
-
-        mom_20.rank(pct=True) - (v / vol_ma20).rank(pct=True)
-    """
-
-    name = "defense_accrual_proxy"
-    category = "strategy_a"
-    description = "应计利润 proxy — 价格动量与成交量趋势的背离"
-    min_history = 70
-
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
-        count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
-        df = self.data_source.get_stock_daily(
-            symbol, end_date=end_date, count=fetch_count, adjust="none"
-        )
-        if df.empty:
-            return pd.Series(dtype=float)
-        mom_20 = df["close"].pct_change(20, fill_method=None)
-        vol_ma20 = df["volume"].rolling(20).mean()
-        price_rank = mom_20.rank(pct=True)
-        vol_rank = (df["volume"] / vol_ma20.replace(0, np.nan)).rank(pct=True)
-        result = price_rank - vol_rank
-        return _trim_result(result, count)
- 
- 
 
 
 # ── 8. yoy_eps_q ────────────────────────────────────────────────────────
@@ -615,38 +527,12 @@ def _load_financial_factor(
     end_ymd: str = "2026-06-30",
     factor_col: str = "yoy_eps_q",
 ) -> pd.DataFrame:
-    """Load a factor column from data_cache/factors/ partitioned by date."""
-    import glob as _glob
-
-    years = sorted(d for d in _glob.glob(str(FACTOR_CACHE_DIR / "*/"))
-                   if Path(d).name.isdigit())
-    parts = []
-    for year_dir in years:
-        year = Path(year_dir).name
-        if not (f"{year}-12-31" >= start_ymd and f"{year}-01-01" <= end_ymd):
-            continue
-        year_path = Path(year_dir)
-        date_dirs = sorted(year_path.iterdir()) if year_path.is_dir() else []
-        for dd in date_dirs:
-            date_str = dd.name
-            if not (start_ymd <= date_str <= end_ymd):
-                continue
-            fpath = dd / "factors_financial.parquet"
-            if not fpath.exists():
-                continue
-            try:
-                ddf = pd.read_parquet(fpath, columns=["date", "symbol", factor_col])
-                parts.append(ddf)
-            except Exception:
-                pass
-    if not parts:
+    """通过 FactorCache.get() 直接加载财务因子面板（date × symbol）。"""
+    panel = FactorCache().get(factor_col, start_ymd, end_ymd)
+    if panel is None or panel.empty:
         return pd.DataFrame()
-    df = pd.concat(parts, ignore_index=True)
-    df["date"] = pd.to_datetime(df["date"])
-    panel = df.pivot_table(index="date", columns="symbol", values=factor_col, aggfunc="first")
-    panel = panel.sort_index().astype(float)
-    panel.columns = panel.columns.str.lower()
-    return panel
+    panel.columns = [str(c).lower() for c in panel.columns]
+    return panel.sort_index().astype(float)
 
 
 @FactorRegistry.register("yoy_eps_q", aliases=["YOY_EPS_Q"])

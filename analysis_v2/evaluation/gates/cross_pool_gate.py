@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import pandas as pd
 
+from analysis_v2.core import FactorCache
 from analysis_v2.core.ic_core import cross_sectional_ic
 from analysis_v2.evaluation.gates.base import Gate
 
@@ -39,7 +40,14 @@ class CrossPoolGate(Gate):
         return "cross_pool"
 
     def _load_close(self, universe: str) -> pd.DataFrame:
-        # Try to load close data from the main universe first
+        # Try FactorCache first (fastest path for known universe)
+        try:
+            ohlcv = FactorCache().load_market_panel("2020-01-01", "2030-12-31")
+            if ohlcv and "close" in ohlcv:
+                return ohlcv["close"].sort_index().sort_index(axis=1)
+        except Exception:
+            pass
+        # Try data source router second
         from analysis_v2.data.abstract_data_source import DataSourceContext as DataSourceRouter
         router = DataSourceRouter()
         try:
@@ -51,6 +59,7 @@ class CrossPoolGate(Gate):
         p = Path(MARKET_DATA_DIR) / universe / "close.parquet"
         if p.exists():
             try:
+                # allowlisted: 单文件产物读取（universe 专属 close 面板）
                 return pd.read_parquet(p)
             except Exception:
                 pass

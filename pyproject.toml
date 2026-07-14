@@ -156,6 +156,8 @@ ignore = [
 "analysis_v2/factors/return_derived.py" = ["RUF012", "PD011", "E501", "PLR2004"]
 "analysis_v2/factors/smart_money_20.py" = ["FBT001", "FBT002", "PLC0415", "C901", "PLR0912", "N806", "PERF203"]
 "analysis_v2/factors/defense_rfscore7.py" = ["FBT001", "FBT002", "PLC0415", "C901", "PLR0912", "PLR0915", "TID252"]
+"analysis_v2/attribution/signal_ledger.py" = ["PLR0913", "PLC0415"]
+"analysis_v2/data/news/raw_collector.py" = ["PLC0415", "S324"]
 "analysis_v2/factor_batch/pipeline.py" = ["PLR0912", "PLR0915", "C901"]
 "analysis_v2/factor_batch/batch_engine.py" = [
     "BLE001",
@@ -179,7 +181,7 @@ ignore = [
 "analysis_v2/timing_engine/demo.py" = ["T201"]
 "analysis_v2/timing_engine/multi_day_verifier.py" = ["T201"]
 "analysis_v2/timing_engine/out_of_sample.py" = ["T201"]
-"analysis_v2/evaluation/ic_stability.py" = ["T201"]
+"analysis_v2/cli_commands/_discover_groups.py" = ["PLC0415", "FBT001", "FBT002", "T201"]
 "analysis_v2/evaluation/data_quality/validation.py" = ["T201"]
 "analysis_v2/mining/ensemble.py" = ["T201"]
 "analysis_v2/mining/walk_forward.py" = ["T201"]
@@ -198,6 +200,11 @@ ignore = [
 "analysis_v2/data/__init__.py" = ["T201"]
 "examples/**/*" = ["T201"]
 "scripts/**/*" = ["T201"]
+"scripts/migrate/rebuild_stock_info.py" = ["INP001", "DTZ006", "DTZ007", "RET504", "F401"]
+"scripts/migrate/clean_fund_and_block_deal.py" = ["INP001"]
+"scripts/migrate/clean_financial_extras.py" = ["INP001"]
+"scripts/migrate/normalize_dividend_detail.py" = ["INP001"]
+"scripts/migrate/backfill_pub_date_column.py" = ["INP001"]
 
 # ── stockdb standalone package (different style from analysis_v2) ──
 "stockdb/__init__.py" = ["F401", "E402"]

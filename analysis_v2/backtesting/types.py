@@ -6,6 +6,8 @@ from typing import Protocol, runtime_checkable
 
 import pandas as pd
 
+from analysis_v2.backtesting.cost_model import DEFAULT_COSTS
+
 Weights = dict[str, float]
 
 
@@ -120,14 +122,20 @@ class BacktestConfig:
     """回测配置"""
 
     initial_capital: float = 1_000_000.0
-    commission: float = 0.0003
-    slippage: float = 0.0003
-    stamp_tax: float = 0.001
-    stamp_tax_direction: str = "sell"
+    commission: float = DEFAULT_COSTS.commission
+    slippage: float = DEFAULT_COSTS.slippage
+    stamp_tax: float = DEFAULT_COSTS.stamp_tax
+    stamp_tax_direction: str = DEFAULT_COSTS.stamp_tax_direction
     t_plus_1: bool = True
     rebalance_freq: str = "M"
     annual_trading_days: int = 252
-    risk_free_rate: float = 0.03
+    risk_free_rate: float = DEFAULT_COSTS.risk_free_rate
+    engine: str = "vectorbt"  # "vectorbt" | "sparse"
+    industry_limit_pct: float = 0.05  # ±5% vs benchmark
+    var_confidence: float = 0.95
+    var_horizon_days: int = 5
+    var_max_position_pct: float = 0.10
+    var_budget_pct: float = 0.02
 
 
 @dataclass

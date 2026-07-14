@@ -9,18 +9,17 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
+from analysis_v2.core import FactorCache
+
 from .sentiment_gate import SentimentGate
 
 logger = logging.getLogger(__name__)
-
-PROJ = Path(__file__).resolve().parent.parent.parent
-DAILY_DIR = PROJ / "data_cache" / "market_data" / "daily" / "stock_daily"
 
 
 @dataclass
@@ -217,21 +216,23 @@ class StateRouter:
 def _read_stock_snapshot(date_str: str) -> pd.DataFrame | None:
     """Read one day of stock_daily with pe_ttm and ma20 if available."""
     try:
-        import duckdb
-
-        con = duckdb.connect()
-        df = con.execute(f"""
-            SELECT code AS symbol, close, pre_close, change_pct,
-                   pe_ttm, ma20
-            FROM read_parquet('{DAILY_DIR}/*/data.parquet',
-                              union_by_name=true, hive_partitioning=true)
-            WHERE date::DATE = '{date_str}'
-              AND close IS NOT NULL
-        """).fetchdf()
-        con.close()
-        return df if not df.empty else None
+        panels = FactorCache().load_market_panel(
+            date_str, date_str,
+            columns=["close", "pre_close", "change_pct", "pe_ttm", "ma20"],
+        )
     except Exception:
         return None
+    close = panels.get("close")
+    if close is None or close.empty:
+        return None
+    rows: dict[str, pd.Series] = {"close": close.iloc[0]}
+    for col in ("pre_close", "change_pct", "pe_ttm", "ma20"):
+        panel = panels.get(col)
+        if panel is not None and not panel.empty:
+            rows[col] = panel.iloc[0]
+    df = pd.DataFrame(rows)
+    df.insert(0, "symbol", df.index)
+    return df if not df.empty else None
 
 
 def _get_10y_yield(date_str: str) -> float:
@@ -242,19 +243,22 @@ def _get_10y_yield(date_str: str) -> float:
 def _read_index_breadth(date_str: str) -> pd.DataFrame | None:
     """Read index-level breadth data for RSRS slope."""
     try:
-        import duckdb
-
-        con = duckdb.connect()
-        df = con.execute(f"""
-            SELECT date, rsrs_slope
-            FROM read_parquet('{DAILY_DIR}/*/data.parquet',
-                              union_by_name=true, hive_partitioning=true)
-            WHERE date::DATE <= '{date_str}'
-              AND rsrs_slope IS NOT NULL
-            ORDER BY date DESC
-            LIMIT 1
-        """).fetchdf()
-        con.close()
-        return df if not df.empty else None
+        end = pd.Timestamp(date_str)
+        start = (end - timedelta(days=30)).strftime("%Y-%m-%d")
+        panels = FactorCache().load_market_panel(
+            start, date_str, columns=["rsrs_slope"],
+        )
     except Exception:
         return None
+    rsrs = panels.get("rsrs_slope")
+    if rsrs is None or rsrs.empty:
+        return None
+    # 取最近一个有 rsrs_slope 数据的日期的均值，模拟 DuckDB LIMIT 1 的最新一行
+    valid = rsrs.dropna(how="all")
+    if valid.empty:
+        return None
+    last_date = valid.index[-1]
+    last_row = valid.loc[last_date].dropna()
+    if last_row.empty:
+        return None
+    return pd.DataFrame({"date": [last_date], "rsrs_slope": [float(last_row.iloc[0])]})

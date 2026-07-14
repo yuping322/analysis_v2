@@ -44,8 +44,8 @@ def generate_category_report(results: List[Dict], category: str) -> str:
     return "\n".join(lines)
 
 
-def generate_market_brief(all_results: Dict[str, List[Dict]], date_str: str = "") -> str:
-    """生成全市场简报"""
+def generate_markdown_report(all_results: Dict[str, List[Dict]], date_str: str = "") -> str:
+    """生成综合 Markdown 报告 — 参考docs/etf_fund_evaluation_framework.md 第7章"""
     if not date_str:
         date_str = datetime.now().strftime("%Y-%m-%d")
 
@@ -62,6 +62,10 @@ def generate_market_brief(all_results: Dict[str, List[Dict]], date_str: str = ""
     lines.append("---")
     lines.append(f"*生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M')}*")
     return "\n".join(lines)
+
+
+# Backwards-compat alias
+generate_market_brief = generate_markdown_report
 
 
 def save_report(content: str, path: str = "") -> str:

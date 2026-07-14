@@ -6,19 +6,17 @@ import argparse
 import contextlib
 import io
 import json
-import uuid
 import logging
 import os
 import signal
 import time
+import uuid
 from datetime import date
 from pathlib import Path
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
-DEFAULT_VALIDATION_OUTPUT_DIR = os.path.join(
-    PROJECT_ROOT, "data_cache", "temp", "validation"
-)
+DEFAULT_VALIDATION_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
 DEFAULT_QA_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "qa")
 
 from analysis_v2.core.run_context import get_run_context, has_run_context
@@ -65,9 +63,10 @@ def _cmd_list_sources(args: argparse.Namespace) -> int:
             out = {"adapters": providers}
             print(json.dumps(out, indent=2, ensure_ascii=False))
         else:
+            import pandas as pd
+
             from analysis_v2.core import cli_output
             from analysis_v2.core.cli_utils import _print_table
-            import pandas as pd
             cli_output.header(f"Data Adapters ({len(providers)})")
             rows = []
             for name in providers:
@@ -470,7 +469,9 @@ def _cmd_quality(args: argparse.Namespace) -> int:
 def _run_validation_impl(**kwargs) -> int:
     """Run validation from kwargs (for --background support)."""
     try:
-        from analysis_v2.evaluation.statistics.data_quality.validation import run_validation
+        from analysis_v2.evaluation.statistics.data_quality.validation import (
+            run_validation,
+        )
 
         result = run_validation(
             mode=kwargs.get("mode", "daily"),
@@ -519,7 +520,9 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 def _run_compare_impl(**kwargs) -> int:
     """Run multi-source comparison from kwargs (for --background support)."""
     try:
-        from analysis_v2.evaluation.statistics.data_quality.compare import compare_sources_cli
+        from analysis_v2.evaluation.statistics.data_quality.compare import (
+            compare_sources_cli,
+        )
 
         summaries = compare_sources_cli(
             method=kwargs.get("method", "stock_daily"),
@@ -586,7 +589,9 @@ def _cmd_compare(args: argparse.Namespace) -> int:
 def _run_spot_check_impl(**kwargs) -> int:
     """Run spot check from kwargs (for --background support)."""
     try:
-        from analysis_v2.evaluation.statistics.data_quality.spot_check import run_spot_check
+        from analysis_v2.evaluation.statistics.data_quality.spot_check import (
+            run_spot_check,
+        )
 
         report = run_spot_check(
             mode=kwargs.get("mode", "quick"),
@@ -643,7 +648,9 @@ def _cmd_scan_internal(args: argparse.Namespace) -> int:
     try:
         import sys
 
-        from analysis_v2.evaluation.statistics.data_quality.scan import main as scan_main
+        from analysis_v2.evaluation.statistics.data_quality.scan import (
+            main as scan_main,
+        )
 
         sys.argv = ["scan"]
         if args.table:
@@ -789,6 +796,85 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:
     fail = result.get("fail", 0)
     print(f"\nSync complete: {ok} ok, {fail} fail")
     return 0 if fail == 0 else 1
+
+
+def _cmd_event(args: argparse.Namespace) -> int:
+    """按需实时拉取事件驱动数据（用 EventLive wrapper）。
+
+    用法:
+        analysis-v2 data event --list
+        analysis-v2 data event dragon_tiger --date 2026-07-08
+        analysis-v2 data event limit_up_pool --date 2026-07-08 --write-cache
+        analysis-v2 data event call_auction --symbol 000001.SZ --date 2026-07-08
+    """
+    from analysis_v2.data.event_live import fetch as event_fetch
+    from analysis_v2.data.event_live import supported_tables
+
+    if getattr(args, "list", False):
+        print("Supported event tables (按需实时拉取，跳过 daily sync):")
+        for t in supported_tables():
+            print(f"  - {t}")
+        return 0
+
+    table = (args.table or "").strip()
+    if not table:
+        print("Error: 缺少表名（可用 --list 查看）")
+        return 1
+
+    if table not in supported_tables():
+        print(f"Error: 未知表 {table!r}。可用 --list 查看支持列表")
+        return 1
+
+    date = getattr(args, "date", None)
+    if table not in {"fund_portfolio", "industry_daily", "eco_calendar"} and not date:
+        print(f"Error: {table} 需要 --date")
+        return 1
+
+    kwargs: dict = {}
+    for flag, key in [
+        ("symbol", "symbol"),
+        ("fund_code", "fund_code"),
+        ("industry_name", "industry_name"),
+        ("country", "country"),
+    ]:
+        v = getattr(args, flag, None)
+        if v:
+            kwargs[key] = v
+
+    import traceback as _tb
+
+    try:
+        df = event_fetch(
+            table,
+            date=date,
+            write_cache=getattr(args, "write_cache", False),
+            **kwargs,
+        )
+    except (NotImplementedError, ValueError) as e:
+        print(f"Error: {e}")
+        return 1
+    except Exception as e:
+        err_type = type(e).__name__
+        err_msg = str(e) or "(no message)"
+        print(f"Error [{err_type}]: {err_msg}")
+        print(
+            "Hint: 检查 Tushare/AKShare token 配置（环境变量或 .env）以及网络连通性。"
+        )
+        import sys
+
+        sys.stderr.write(_tb.format_exc())
+        return 1
+
+    if df is None or df.empty:
+        print(f"No data for {table} on {date}")
+        return 1
+
+    if getattr(args, "json", False):
+        print(df.to_json(orient="records", force_ascii=False))
+    else:
+        print(f"# rows: {len(df)}  (use --json to dump)")
+        print(df.to_string())
+    return 0
 
 
 def _run_sync_impl(**kwargs) -> int:
@@ -1172,6 +1258,7 @@ def _cmd_backfill_internal(args: argparse.Namespace) -> int:
 
     # Find all year directories
     year_pattern = str(cache_dir / "*")
+    # allowlisted: data backfill 维护性命令，扫描因子缓存目录做列对齐（FactorCache 是只读消费层）
     year_dirs = sorted(glob.glob(year_pattern))
     years = [d for d in year_dirs if Path(d).is_dir() and Path(d).name.isdigit()]
 
@@ -1190,6 +1277,7 @@ def _cmd_backfill_internal(args: argparse.Namespace) -> int:
             continue
 
         date_pattern = str(cache_dir / year / "*" / "factors.parquet")
+        # allowlisted: data backfill 维护性命令，扫描因子缓存目录做列对齐
         parquet_files = glob.glob(date_pattern)
 
         for pf in parquet_files:
@@ -1213,6 +1301,7 @@ def _cmd_backfill_internal(args: argparse.Namespace) -> int:
     # Read baseline columns
     baseline_path = cache_dir / baseline_date[:4] / baseline_date / "factors.parquet"
     try:
+        # allowlisted: data backfill 维护性命令，读 baseline 因子文件
         baseline_df = pd.read_parquet(baseline_path)
         base_columns = set(baseline_df.columns) - {"date", "symbol"}
         print(f"Base columns (excluding date/symbol): {len(base_columns)}")
@@ -1231,6 +1320,7 @@ def _cmd_backfill_internal(args: argparse.Namespace) -> int:
 
         parquet_path = cache_dir / date_str[:4] / date_str / "factors.parquet"
         try:
+            # allowlisted: data backfill 维护性命令，逐日读因子文件并补列
             df = pd.read_parquet(parquet_path)
             existing_cols = set(df.columns) - {"date", "symbol"}
             missing_cols = base_columns - existing_cols
@@ -1344,9 +1434,8 @@ def _cmd_backfill(args: argparse.Namespace) -> int:
         if success:
             print(f"Backfill {table}: success ({len(symbols)} symbols, {years}y)")
             return 0
-        else:
-            print(f"Backfill {table}: FAILED")
-            return 1
+        print(f"Backfill {table}: FAILED")
+        return 1
 
     # ── Factor mode: backfill factor parquet columns ────────────
     if getattr(args, "background", False):
@@ -1427,6 +1516,7 @@ def _cmd_freshness(args: argparse.Namespace) -> int:
     """Check data freshness: report which tables are stale."""
     from datetime import datetime
     from pathlib import Path
+
     from analysis_v2.core.schemas import TABLES
 
     data_dirs = {
@@ -1613,8 +1703,9 @@ def _cmd_refresh_symbols(args: argparse.Namespace) -> int:
     Reads the latest stock_info snapshot and writes sorted
     unique symbols to ALL_SYMBOLS_FILE.
     """
-    from analysis_v2.core.config import ALL_SYMBOLS_FILE, MARKET_DATA_DIR
     import pandas as pd
+
+    from analysis_v2.core.config import ALL_SYMBOLS_FILE, MARKET_DATA_DIR
 
     sym_dir = MARKET_DATA_DIR / "meta" / "stock_info"
     if not sym_dir.exists():
@@ -1626,6 +1717,7 @@ def _cmd_refresh_symbols(args: argparse.Namespace) -> int:
         print(f"ERROR: no parquet files found in {sym_dir}")
         return 1
 
+    # allowlisted: data refresh-symbols 维护性命令，读 stock_info 快照（meta 分区，非 FactorCache 范围）
     df = pd.concat([pd.read_parquet(p) for p in parquet_files], ignore_index=True)
     if "symbol" not in df.columns:
         print("ERROR: stock_info parquet files have no 'symbol' column")
@@ -1653,12 +1745,13 @@ def _cmd_fix(args: argparse.Namespace) -> int:
     - Missing schema columns (auto-added as NA)
     - Date column type unification (timestamp[*] → date32)
     """
-    import pyarrow.parquet as pq
     import time as _time
 
+    import pyarrow.parquet as pq
+
     from analysis_v2.core.config import CACHE_DIR as _CACHE_DIR
-    from analysis_v2.core.store.manager import StoreManager as _StoreManager
     from analysis_v2.core.schemas.daily import TABLES as _TABLES
+    from analysis_v2.core.store.manager import StoreManager as _StoreManager
 
     store = _StoreManager(_CACHE_DIR / "market_data", table_registry=_TABLES)
 
@@ -1845,13 +1938,38 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     pf.set_defaults(handler=_cmd_fetch)
 
+    # ── event ─────────────────────────────────────────────────────
+    pe = sub.add_parser(
+        "event",
+        help="按需实时拉取事件驱动数据（不依赖本地缓存，不写 daily sync）",
+    )
+    pe.add_argument("table", type=str, nargs="?", help="表名（见 --list）")
+    pe.add_argument("--date", type=str, help="日期 YYYY-MM-DD")
+    pe.add_argument(
+        "--write-cache",
+        action="store_true",
+        help="落本地 Parquet 缓存（默认纯内存）",
+    )
+    pe.add_argument("--symbol", type=str, help="股票代码（call_auction 必需）")
+    pe.add_argument("--fund-code", type=str, help="基金代码（fund_portfolio 必需）")
+    pe.add_argument("--industry-name", type=str, help="行业名（industry_daily 必需）")
+    pe.add_argument("--country", type=str, help="国家（eco_calendar 可选）")
+    pe.add_argument(
+        "--list", action="store_true", help="列出支持的表名后退出"
+    )
+    pe.add_argument(
+        "--json", action="store_true", help="输出 JSON 格式（默认 dataframe.to_string）"
+    )
+    pe.set_defaults(handler=_cmd_event)
+
     # ── sync ──────────────────────────────────────────────────────
-    ps = sub.add_parser("sync", help="同步数据：daily/bulk/all")
+    ps = sub.add_parser("sync", help="同步数据：daily/bulk/event/funds/news/static/concepts/all")
     ps.add_argument(
         "plan",
         nargs="?",
         default="all",
-        choices=["daily", "bulk", "all"],
+        # event/ondemand 为事件驱动数据，按需拉取（默认不在 daily）
+        choices=["daily", "bulk", "event", "funds", "news", "static", "ondemand", "all", "concepts"],
         help="下载计划（默认 all）",
     )
     ps.add_argument("--dry-run", action="store_true", help="仅预览下载计划")
@@ -2413,4 +2531,3 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     # ── audit ──────────────────────────────────────────────────
     from analysis_v2.cli_commands.data_audit import register as _register_audit
     _register_audit(sub)
-

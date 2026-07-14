@@ -5,25 +5,57 @@
   - TushareSealQualitySignal (S2): 封板质量截面信号，使用 Tushare 封板资金/时间/炸板数据
   - TusharePremiumTimingSignal (S1): 溢价率择时信号，基于 Tushare 涨停池溢价
 
-数据源: data_cache/market_data/limit_up_pool_tushare/limit_up_all.parquet
-       (Tushare Pro 连板历史, 2024-01-02 → 2026-07-01, 70575行)
+数据源: FactorCache.load_meta_panel("limit_up_pool_tushare")
+       (Tushare Pro 连板历史, 2024-01-02 → 至今，按日期分区)
 """
 
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 
-import duckdb
 import pandas as pd
+
+from analysis_v2.core import FactorCache
 
 from .base import SignalBase, SignalRegistry
 
 logger = logging.getLogger(__name__)
 
-PROJ = Path(__file__).resolve().parent.parent.parent
-LUP_PATH = PROJ / "data_cache" / "market_data" / "limit_up_pool_tushare" / "limit_up_all.parquet"
-DAILY_DIR = PROJ / "data_cache" / "market_data" / "daily" / "stock_daily"
+
+def _load_limit_up_tushare(end_date: str | None = None) -> pd.DataFrame | None:
+    """加载 Tushare 涨停池面板（按日期分区）。走 FactorCache 统一入口。
+
+    Returns:
+        长格式 DataFrame，包含 ts_code / trade_date / name / fd_amount /
+        float_mv / first_time / open_times / limit_times / pct_chg /
+        industry 等列。空时返回 None。
+    """
+    start = (
+        (pd.Timestamp(end_date) - pd.DateOffset(years=2)).strftime("%Y-%m-%d")
+        if end_date
+        else "2024-01-01"
+    )
+    end = end_date or pd.Timestamp.now().strftime("%Y-%m-%d")
+    panels = FactorCache().load_meta_panel(
+        "limit_up_pool_tushare", start, end, ignore_partition=True,
+    )
+    if not isinstance(panels, dict) or not panels:
+        return None
+    rows: list[pd.DataFrame] = []
+    for date_str, df in panels.items():
+        if df is None or df.empty:
+            continue
+        sub = df.copy()
+        sub["trade_date"] = date_str.replace("-", "")
+        rows.append(sub)
+    if not rows:
+        return None
+    all_df = pd.concat(rows, ignore_index=True)
+    if "symbol" in all_df.columns and "ts_code" not in all_df.columns:
+        all_df = all_df.rename(columns={"symbol": "ts_code"})
+    if "limit" in all_df.columns:
+        all_df = all_df[all_df["limit"] == "U"]
+    return all_df
 
 
 def _seal_quality(fd_amount: float, float_mv: float, first_time: str | None, open_times: int | None) -> float:
@@ -85,42 +117,33 @@ class TushareSealQualitySignal(SignalBase):
 
     def detect(self, symbol: str = "", end_date: str | None = None) -> pd.DataFrame:
         """检测封板质量截面信号."""
-        if not LUP_PATH.exists():
+        lup = _load_limit_up_tushare(end_date)
+        if lup is None or lup.empty:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
-        if not DAILY_DIR.exists() or not any(DAILY_DIR.iterdir()):
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        con = duckdb.connect()
-
-        where_end = ""
-        if end_date:
-            where_end = f"AND trade_date <= '{end_date.replace('-', '')}'"
-
-        # 1. 加载 Tushare 涨停池
-        lup = con.sql(f"""
-            SELECT ts_code, trade_date, name, fd_amount, float_mv, first_time, open_times,
-                   limit_times, pct_chg, industry
-            FROM '{LUP_PATH}'
-            WHERE 1=1 {where_end}
-              AND "limit" IN ('U')
-            ORDER BY trade_date, ts_code
-        """).fetchdf()
-
-        if len(lup) == 0:
-            con.close()
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+        # 1. Tushare 涨停池（已按 limit=='U' 过滤 + end_date cutoff）
+        #    数据源: FactorCache.load_meta_panel("limit_up_pool_tushare")
+        keep_cols = [c for c in (
+            "ts_code trade_date name fd_amount float_mv first_time open_times "
+            "limit_times pct_chg industry"
+        ).split() if c in lup.columns]
+        lup = lup[keep_cols].sort_values(["trade_date", "ts_code"]).reset_index(drop=True)
 
         lup["d"] = pd.to_datetime(lup["trade_date"], format="%Y%m%d")
 
-        # 2. 加载 stock_daily 获取次日溢价
-        sd = con.sql(f"""
-            SELECT symbol, date::DATE as d, change_pct
-            FROM read_parquet('{DAILY_DIR}/*/data.parquet',
-                              union_by_name=true, hive_partitioning=true)
-            WHERE change_pct IS NOT NULL AND change_pct > -50 AND change_pct < 50
-            ORDER BY symbol, d
-        """).fetchdf()
-        con.close()
+        # 2. 加载 stock_daily 获取次日溢价（走 FactorCache）
+        start = (pd.Timestamp(end_date) - pd.DateOffset(years=2)).strftime("%Y-%m-%d") if end_date else "2015-01-01"
+        panels = FactorCache().load_market_panel(start, end_date or pd.Timestamp.now().strftime("%Y-%m-%d"),
+                                                   columns=["change_pct"])
+        change_pct = panels.get("change_pct")
+        if change_pct is None or change_pct.empty:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+        long_cp = change_pct.stack().rename("change_pct").reset_index()
+        long_cp = long_cp[long_cp["change_pct"].notna() & long_cp["change_pct"].between(-50, 50)]
+        long_cp["code"] = long_cp["symbol"].str.extract(r'^(\d+)')
+        long_cp["d"] = pd.to_datetime(long_cp["date"])
+        sd = long_cp[["code", "d", "change_pct"]].sort_values(["code", "d"])
+        sd["ret_next"] = sd.groupby("code")["change_pct"].shift(-1)
 
         sd["code"] = sd["symbol"].str.extract(r'^(\d+)')
         sd["d"] = pd.to_datetime(sd["d"])
@@ -216,40 +239,29 @@ class TusharePremiumTimingSignal(SignalBase):
 
     def detect(self, symbol: str = "", end_date: str | None = None) -> pd.DataFrame:
         """检测溢价率择时信号."""
-        if not LUP_PATH.exists():
+        lup = _load_limit_up_tushare(end_date)
+        if lup is None or lup.empty:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
-        if not DAILY_DIR.exists() or not any(DAILY_DIR.iterdir()):
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
-        con = duckdb.connect()
-
-        where_end = ""
-        if end_date:
-            where_end = f"AND trade_date <= '{end_date.replace('-', '')}'"
-
-        # 涨停池
-        lup = con.sql(f"""
-            SELECT ts_code, trade_date, name
-            FROM '{LUP_PATH}'
-            WHERE 1=1 {where_end}
-              AND "limit" IN ('U')
-            ORDER BY trade_date, ts_code
-        """).fetchdf()
-
-        if len(lup) == 0:
-            con.close()
-            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+        # Tushare 涨停池（已按 limit=='U' 过滤 + end_date cutoff）
+        # 数据源: FactorCache.load_meta_panel("limit_up_pool_tushare")
+        keep_cols = [c for c in ("ts_code trade_date name").split() if c in lup.columns]
+        lup = lup[keep_cols].sort_values(["trade_date", "ts_code"]).reset_index(drop=True)
         lup["d"] = pd.to_datetime(lup["trade_date"], format="%Y%m%d")
 
-        # stock_daily
-        sd = con.sql(f"""
-            SELECT symbol, date::DATE as d, change_pct
-            FROM read_parquet('{DAILY_DIR}/*/data.parquet',
-                              union_by_name=true, hive_partitioning=true)
-            WHERE change_pct IS NOT NULL AND change_pct > -50 AND change_pct < 50
-            ORDER BY symbol, d
-        """).fetchdf()
-        con.close()
+        # stock_daily（走 FactorCache）
+        start = (pd.Timestamp(end_date) - pd.DateOffset(years=2)).strftime("%Y-%m-%d") if end_date else "2015-01-01"
+        panels = FactorCache().load_market_panel(start, end_date or pd.Timestamp.now().strftime("%Y-%m-%d"),
+                                                   columns=["change_pct"])
+        change_pct = panels.get("change_pct")
+        if change_pct is None or change_pct.empty:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+        long_cp = change_pct.stack().rename("change_pct").reset_index()
+        long_cp = long_cp[long_cp["change_pct"].notna() & long_cp["change_pct"].between(-50, 50)]
+        long_cp["code"] = long_cp["symbol"].str.extract(r'^(\d+)')
+        long_cp["d"] = pd.to_datetime(long_cp["date"])
+        sd = long_cp[["code", "d", "change_pct"]].sort_values(["code", "d"])
+        sd["ret_next"] = sd.groupby("code")["change_pct"].shift(-1)
 
         sd["code"] = sd["symbol"].str.extract(r'^(\d+)')
         sd["d"] = pd.to_datetime(sd["d"])

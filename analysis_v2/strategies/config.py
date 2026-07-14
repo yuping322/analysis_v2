@@ -1,31 +1,66 @@
-"""Strategy config — V4 combined-strategy config and StrategyMeta registry."""
+"""Strategy config — unified StrategyMeta dataclass and V4 combined-strategy config.
+
+StrategyMeta is the single source of truth for all strategy definitions.
+It merges the former ``strategies/config.py::StrategyMeta`` (lightweight metadata)
+and ``backtesting/strategies/registry.py::StrategyMetadata`` (executable registry)
+into one dataclass with all fields.
+
+Fields:
+    name            — unique strategy identifier (required)
+    display         — human-readable display name
+    group           — logical group (baseline / new_factor / production / legacy / …)
+    weights         — factor name → weight mapping
+    description     — free-text description
+    factors_needed  — factor names this strategy depends on
+    holding_periods — typical holding periods (["5d","10d","20d"])
+    version         — semver string (default "1.0.0")
+    strategy_class  — fully-qualified class path for executable strategies; "" means metadata-only
+    author          — author attribution
+    tags            — free-form tags for filtering
+    config          — extra configuration dict
+    created_at      — ISO timestamp of first registration
+    updated_at      — ISO timestamp of last update
+    status          — lifecycle: "active" | "archived"
+    stop_loss_config — serialized StopLossConfig or None
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List
+from typing import Any
 
 from analysis_v2.core.config import CACHE_DIR, PROJECT_ROOT
 
 
+@dataclass
 class StrategyMeta:
-    def __init__(
-        self,
-        name: str,
-        display: str,
-        group: str,
-        weights: Dict[str, float],
-        description: str = "",
-        factors_needed: List[str] | None = None,
-        holding_periods: List[str] | None = None,
-    ):
-        self.name = name
-        self.display = display
-        self.group = group
-        self.weights = weights
-        self.description = description
-        self.factors_needed = factors_needed or list(weights.keys())
-        self.holding_periods = holding_periods or ["5d", "10d", "20d"]
+    """Unified strategy metadata — single source of truth for all strategies."""
+
+    name: str
+    display: str = ""
+    group: str = ""
+    weights: dict[str, float] = field(default_factory=dict)
+    description: str = ""
+    # factors_needed defaults to keys of weights when not explicit
+    factors_needed: list[str] | None = None
+    holding_periods: list[str] | None = None
+
+    # ── absorbed from former StrategyMetadata ──
+    version: str = "1.0.0"
+    strategy_class: str = ""  # "" = metadata-only, non-empty = executable
+    author: str = ""
+    tags: list[str] = field(default_factory=list)
+    config: dict[str, Any] = field(default_factory=dict)
+    created_at: str = ""
+    updated_at: str = ""
+    status: str = "active"
+    stop_loss_config: dict[str, Any] | None = None
+
+    def __post_init__(self) -> None:
+        if self.factors_needed is None:
+            self.factors_needed = list(self.weights.keys())
+        if self.holding_periods is None:
+            self.holding_periods = ["5d", "10d", "20d"]
 
 
 @dataclass

@@ -212,6 +212,21 @@ def main():
     sec_results = evaluate_group(compute_sector_reversal(mkt_data), fwd_ret, "Sector Reversal")
     all_results.update(sec_results)
 
+    # ==== NaN guard: abort if no valid results ====
+    if not all_results:
+        logger.error("No factors produced valid results — aborting output")
+        sys.exit(1)
+
+    import numpy as np
+    valid_results = {
+        k: v for k, v in all_results.items()
+        if v.get("n_days", 0) > 0 and not np.isnan(v.get("ic_mean", float("nan")))
+    }
+    if not valid_results:
+        logger.error("All factors produced NaN IC — aborting output")
+        sys.exit(1)
+    # ==== guard end ====
+
     # Report
     logger.info("\n" + "=" * 60)
     logger.info("Tier A Summary")

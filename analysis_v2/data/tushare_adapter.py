@@ -14,6 +14,7 @@ from datetime import datetime
 import pandas as pd
 
 from ..core.config import TUSHARE_TOKEN
+from ..core.date_utils import tushare_date
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
@@ -87,9 +88,7 @@ class TushareDataSource(AbstractDataSource):
         return f"{code}.SZ"
 
     def _normalize_date(self, date: str) -> str:
-        if date is None:
-            return None
-        return date.replace("-", "")
+        return tushare_date(date)
 
     # ==================== 1. 行情数据 ====================
 
@@ -222,10 +221,13 @@ class TushareDataSource(AbstractDataSource):
     ) -> dict[str, pd.DataFrame]:
         """批量下载结果处理：将 pro.daily(trade_date=...) 结果拆分为每股票一个 DataFrame"""
         import pandas as pd
+
         _pd = pd
         # 列映射
         col_map = {"trade_date": "date", "vol": "volume", "pct_chg": "change_pct"}
-        batch_df = batch_df.rename(columns={k: v for k, v in col_map.items() if k in batch_df.columns})
+        batch_df = batch_df.rename(
+            columns={k: v for k, v in col_map.items() if k in batch_df.columns}
+        )
         batch_df["date"] = _pd.to_datetime(batch_df["date"])
         # ts_code -> symbol: 000001.SZ -> 000001.sz
         batch_df["symbol"] = batch_df["ts_code"].apply(
@@ -243,10 +245,16 @@ class TushareDataSource(AbstractDataSource):
                     if adjust == "qfq":
                         for col in ["open", "high", "low", "close"]:
                             batch_df[col] = batch_df[col].astype(float)
-                            batch_df[col] = batch_df[col] * batch_df["adj_factor"] / batch_df["adj_factor"].max()
+                            batch_df[col] = (
+                                batch_df[col]
+                                * batch_df["adj_factor"]
+                                / batch_df["adj_factor"].max()
+                            )
                     else:
                         for col in ["open", "high", "low", "close"]:
-                            batch_df[col] = batch_df[col].astype(float) * batch_df["adj_factor"]
+                            batch_df[col] = (
+                                batch_df[col].astype(float) * batch_df["adj_factor"]
+                            )
                     batch_df = batch_df.drop(columns=["adj_factor"])
             except Exception as e:
                 logger.debug("batch adj_factor failed: %s", e)
@@ -369,7 +377,9 @@ class TushareDataSource(AbstractDataSource):
                             if result:
                                 return result
                 except Exception:
-                    logger.debug("Batch get_valuation failed, falling back to per-symbol")
+                    logger.debug(
+                        "Batch get_valuation failed, falling back to per-symbol"
+                    )
             return {s: self.get_valuation(s, start_date, end_date) for s in symbol}
         try:
             self._ensure_pro()
@@ -546,12 +556,15 @@ class TushareDataSource(AbstractDataSource):
 
             if "end_date" in df.columns:
                 df = df.rename(columns={"end_date": "date"})
+            if "ann_date" in df.columns:
+                df = df.rename(columns={"ann_date": "pub_date"})
             if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
-            # 只保留映射后的标准列，避免 extra column 警告
+            # 只保留映射后的标准列 + pub_date
             canonical_cols = set(v for v in rename_dict.values())
+            canonical_cols.add("pub_date")
             keep_cols = [c for c in df.columns if c in canonical_cols]
             df = df[keep_cols]
             return df.sort_index()
@@ -576,12 +589,17 @@ class TushareDataSource(AbstractDataSource):
 
             if "end_date" in df.columns:
                 df = df.rename(columns={"end_date": "date"})
+            if "ann_date" in df.columns:
+                df = df.rename(columns={"ann_date": "pub_date"})
+            elif "f_ann_date" in df.columns:
+                df = df.rename(columns={"f_ann_date": "pub_date"})
             if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
-            # 只保留映射后的标准列，避免 extra column 警告
+            # 只保留映射后的标准列 + pub_date
             canonical_cols = set(v for v in rename_dict.values())
+            canonical_cols.add("pub_date")
             keep_cols = [c for c in df.columns if c in canonical_cols]
             df = df[keep_cols]
             df = df.sort_index()
@@ -1753,6 +1771,41 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_concept_constituents for {concept_code}: {e}")
             return pd.DataFrame()
 
+    def get_concept_detail(self, date: str) -> pd.DataFrame:
+        """Point-in-time concept member snapshot for one trading date.
+
+        Uses tushare ``concept_detail`` (同花顺概念), which returns all concept
+        members effective on ``date``. Output schema (after column rename):
+          - concept_code: 概念代码 (700xxx.TI for 同花顺 / 8xxxxx.TI for 东方财富)
+          - concept_name: 概念名称
+          - symbol: 个股 ts_code (e.g. 000001.SZ)
+          - name: 个股名称
+
+        Used by ``scripts/data/backfill_concept_pit.py`` for historical PIT.
+        """
+        try:
+            self._ensure_pro()
+            df = self._pro.concept_detail(
+                trade_date=self._normalize_date(date)
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
+            # Normalize columns: tushare returns [id, concept_name, ts_code,
+            # name, in_date, out_date, ...]. We need (concept_code, symbol, name).
+            rename = {}
+            if "ts_code" in df.columns and "symbol" not in df.columns:
+                rename["ts_code"] = "symbol"
+            if "concept_code" not in df.columns:
+                # tushare uses 'id' as concept_code (e.g. 'TS2', 'TI700301')
+                if "id" in df.columns:
+                    rename["id"] = "concept_code"
+            if rename:
+                df = df.rename(columns=rename)
+            return df
+        except Exception as e:
+            logger.error(f"get_concept_detail for {date}: {e}")
+            return pd.DataFrame()
+
     def get_stock_industry(self, symbol: str) -> dict:
         try:
             self._ensure_pro()
@@ -1972,17 +2025,29 @@ class TushareDataSource(AbstractDataSource):
             df = self._pro.fund_portfolio(ts_code=ts_symbol)
             if df is None or df.empty:
                 return pd.DataFrame()
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "date"})
-                if "ann_date" in df.columns:
-                    df = df.drop(columns=["ann_date"])
-            elif "ann_date" in df.columns:
-                df = df.rename(columns={"ann_date": "date"})
-            if "date" in df.columns or "date" in df.index.names:
+            # Tushare pro.fund_portfolio 返回列:
+            # ts_code, ann_date, end_date, symbol, mkv, amount, stk_mkv_ratio
+            col_map = {
+                "ann_date": "date",
+                "mkv": "market_value",
+                "amount": "shares",
+                "stk_mkv_ratio": "weight",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
+            if "ts_code" in df.columns:
+                df = df.rename(columns={"ts_code": "fund_code"})
+            # tushare 已返回 stock symbol，不需要从 fund_code 推导
+            if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
                 df.index = pd.DatetimeIndex(df.index)
                 df = df.sort_index()
+            keep_cols = ["fund_code", "symbol", "weight", "shares", "market_value"]
+            keep_cols = [c for c in keep_cols if c in df.columns]
+            df = df[keep_cols]
+            df["_source"] = "tushare"
             return df
         except Exception as e:
             logger.error(f"get_fund_portfolio for {fund_code}: {e}")
@@ -2005,6 +2070,33 @@ class TushareDataSource(AbstractDataSource):
             df = self._pro.fund_basic()
             if df is None or df.empty:
                 return pd.DataFrame()
+            col_map = {
+                "ts_code": "fund_code",
+                "name": "name",
+                "management": "management",
+                "custodian": "custodian",
+                "issue_date": "issue_date",
+                "found_date": "found_date",
+                "invest_type": "invest_type",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
+            if "type" in df.columns and "fund_type" not in df.columns:
+                df["fund_type"] = df["type"]
+            keep = [
+                "fund_code",
+                "name",
+                "fund_type",
+                "management",
+                "custodian",
+                "issue_date",
+                "found_date",
+                "invest_type",
+            ]
+            keep = [c for c in keep if c in df.columns]
+            df = df[keep]
+            df["_source"] = "tushare"
             return df
         except Exception as e:
             logger.error(f"get_fund_list: {e}")
@@ -2522,17 +2614,20 @@ class TushareDataSource(AbstractDataSource):
                 logger.warning(
                     "pro_bar(freq=%s, adj=%s) empty for %s — "
                     "falling back to UNADJUSTED bars",
-                    freq, adj, ts_symbol,
+                    freq,
+                    adj,
+                    ts_symbol,
                 )
             except Exception as e:
                 logger.warning(
                     "pro_bar(freq=%s, adj=%s) failed for %s (%s) — "
                     "falling back to UNADJUSTED bars",
-                    freq, adj, ts_symbol, e,
+                    freq,
+                    adj,
+                    ts_symbol,
+                    e,
                 )
-        return raw_api(
-            ts_code=ts_symbol, start_date=norm_start, end_date=norm_end
-        )
+        return raw_api(ts_code=ts_symbol, start_date=norm_start, end_date=norm_end)
 
     def get_stock_monthly(
         self,
@@ -2626,6 +2721,40 @@ class TushareDataSource(AbstractDataSource):
             return df
         except Exception as e:
             logger.error(f"get_index_monthly for {symbol}: {e}", exc_info=True)
+            return pd.DataFrame()
+
+    def get_daily_basic(
+        self,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """获取每日基础指标（全量 19 列：PE/PB/PS/PCF/MV/换手率/流通股等）。
+        
+        与原 get_valuation() 不同：后者仅提取 PE/PB/MV 子集并做单位换算；
+        本方法返回 tushare daily_basic API 的原始字段，
+        用于 compute_derived_columns.py 的 post-sync 补全流水线。
+        """
+        try:
+            self._ensure_pro()
+            ts_symbol = self._normalize_symbol(symbol)
+            df = self._pro.daily_basic(
+                ts_code=ts_symbol,
+                start_date=self._normalize_date(start_date) if start_date else None,
+                end_date=self._normalize_date(end_date) if end_date else None,
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
+            df = df.rename(columns={"trade_date": "date"})
+            if "date" in df.columns:
+                df["date"] = pd.to_datetime(df["date"])
+                df = df.set_index("date")
+            df.index = pd.DatetimeIndex(df.index)
+            df = df.sort_index()
+            df["_source"] = "tushare"
+            return df
+        except Exception as e:
+            logger.error(f"get_daily_basic for {symbol}: {e}", exc_info=True)
             return pd.DataFrame()
 
     def get_adj_factor(
@@ -2847,6 +2976,7 @@ class TushareDataSource(AbstractDataSource):
             self._ensure_pro()
             # Try stk_holdernumber first (shareholder count)
             import akshare as ak
+
             df = ak.stock_individual_info_em(symbol=symbol.split(".")[0])
             if df is not None and not df.empty:
                 rows = []
@@ -2854,9 +2984,21 @@ class TushareDataSource(AbstractDataSource):
                     item = str(row.get("item", ""))
                     value = row.get("value", None)
                     if "总股本" in item:
-                        rows.append({"share_type": "total", "share_count": float(value), "share_ratio": 1.0})
+                        rows.append(
+                            {
+                                "share_type": "total",
+                                "share_count": float(value),
+                                "share_ratio": 1.0,
+                            }
+                        )
                     elif "流通股" in item:
-                        rows.append({"share_type": "circulating", "share_count": float(value), "share_ratio": 1.0})
+                        rows.append(
+                            {
+                                "share_type": "circulating",
+                                "share_count": float(value),
+                                "share_ratio": 1.0,
+                            }
+                        )
                 if rows:
                     result = pd.DataFrame(rows)
                     result["symbol"] = symbol
@@ -2963,6 +3105,22 @@ class TushareDataSource(AbstractDataSource):
             return summary
         except Exception as e:
             logger.error(f"get_block_deal_summary for {date}: {e}", exc_info=True)
+            return pd.DataFrame()
+
+    def get_block_trade(self, date: str) -> pd.DataFrame:
+        """大宗交易明细（按日期，每条交易一行；区别于 block_deal_summary 的日汇总）"""
+        try:
+            self._ensure_pro()
+            df = self._pro.block_trade(
+                start_date=self._normalize_date(date),
+                end_date=self._normalize_date(date),
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
+            return df
+        except Exception as e:
+            err_msg = f"get_block_trade for {date}: {e}"
+            logger.error(err_msg, exc_info=True)
             return pd.DataFrame()
 
     def get_index_minute(
@@ -3286,7 +3444,6 @@ class TushareDataSource(AbstractDataSource):
         logger.warning("get_realtime_hot not available in Tushare; use AKShare")
         return pd.DataFrame()
 
-
     # ══════════════════════════════════════════════════════════════
     # 财务指标补充数据 (fina_indicator)
     # Tushare API: pro.fina_indicator()
@@ -3321,20 +3478,30 @@ class TushareDataSource(AbstractDataSource):
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
+            ts_start = self._normalize_date(start_date) if start_date else None
+            ts_end = self._normalize_date(end_date) if end_date else None
             df = self._pro.dividend(
                 ts_code=ts_symbol,
-                start_date=self._normalize_date(start_date) if start_date else None,
-                end_date=self._normalize_date(end_date) if end_date else None,
+                start_date=ts_start,
+                end_date=ts_end,
             )
             if df is None or df.empty:
                 return pd.DataFrame()
             col_map = {
+                "ann_date": "ex_date",
                 "stk_div": "stock_div",
                 "stk_bo_rate": "transfer_div",
                 "stk_co_rate": "bonus_distribution",
                 "div_proc": "div_describe",
+                "cash_div": "cash_div",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
+            if "ts_code" in df.columns:
+                df["symbol"] = df["ts_code"].apply(self._normalize_symbol)
+            if "ann_date" in df.columns and "ex_date" not in df.columns:
+                df = df.rename(columns={"ann_date": "ex_date"})
             return df
         except Exception as e:
             logger.error(f"get_dividend_detail for {symbol}: {e}")
@@ -3366,7 +3533,9 @@ class TushareDataSource(AbstractDataSource):
                 "pledgor_name": "pledgor",
                 "pledgee_name": "pledgee",
             }
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             return df
         except Exception as e:
             logger.error(f"get_pledge_detail for {symbol}: {e}")
@@ -3380,6 +3549,7 @@ class TushareDataSource(AbstractDataSource):
     def get_theme_list(self) -> pd.DataFrame:
         try:
             from .theme_provider import ThemeLocalProvider
+
             provider = ThemeLocalProvider()
             themes = provider.get_themes()
             if not themes:
@@ -3400,6 +3570,7 @@ class TushareDataSource(AbstractDataSource):
     def get_theme_basket(self, theme_name: str) -> pd.DataFrame:
         try:
             from .theme_provider import ThemeLocalProvider
+
             provider = ThemeLocalProvider()
             baskets = provider.get_theme_baskets()
             symbols = baskets.get(theme_name, [])
@@ -3433,7 +3604,6 @@ class TushareDataSource(AbstractDataSource):
         limit: int = 100,
     ) -> pd.DataFrame:
         raise NotImplementedError
-
 
 
 def init_tushare_data_source() -> None:

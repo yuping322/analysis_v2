@@ -1,19 +1,4 @@
-"""研究提交账本 — append-only jsonl + 内容哈希链。
-
-用于：
-  1. 确权：每个 eval submit 唯一记录，不可篡改
-  2. DSR 的 N：账本真实提交次数作为多重检验参数
-  3. 审计：完整复现链（参数 + git SHA + 时间）
-
-存储：data_cache/evaluation/ledger.jsonl
-每行一个 JSON 对象，由 SHA256 内容哈希链接到上一行。
-
-用法：
-    Ledger().append(factor="low_vol", cert="PASS", ...)
-    Ledger().tail(20)
-    Ledger().count()              # 总提交数 → 用于 DSR 的 N
-    Ledger().entries_by_factor()  # 按因子分组统计
-"""
+"""[SHIM] 已迁移至 analysis_v2.evaluation.statistics.audit.ledger — 计划下下个清理周期删除。"""
 
 from __future__ import annotations
 
@@ -162,14 +147,14 @@ class Ledger:
             prev = e.get("content_hash", "")
         return True
 
+warnings.warn(
+    "analysis_v2.evaluation.statistics.ledger 已迁移至 "
+    "analysis_v2.evaluation.statistics.audit.ledger，旧路径将在未来版本移除",
+    DeprecationWarning,
+    stacklevel=2,
+)
 
-# 快速验证
-if __name__ == "__main__":
-    ledger = Ledger()
-    h1 = ledger.append("test_factor", "PASS", score=0.15)
-    h2 = ledger.append("test_factor2", "WEAK", score=0.08)
-    print(f"追加 2 条: {h1[:12]}..., {h2[:12]}...")
-    print(f"总记录: {ledger.count()}")
-    print(f"链验证: {'OK' if ledger.verify_chain() else 'FAIL'}")
-    for e in ledger.tail(3):
-        print(f"  {e['factor']}: {e['cert']} (hash={e['content_hash'][:12]}...)")
+from analysis_v2.evaluation.statistics.audit.ledger import *  # noqa: E402,F401,F403
+from analysis_v2.evaluation.statistics.audit.ledger import (  # noqa: E402,F401
+    Ledger,
+)

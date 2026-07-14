@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -14,16 +15,18 @@ import pandas as pd
 
 from analysis_v2.backtesting.signal_loader import SignalLoader, SignalLoaderWithFilter
 from analysis_v2.backtesting.sparse_signal import daily_hold_backtest
-from analysis_v2.visualization.charts import (
-    plot_cumulative_returns_comparison,
-    plot_drawdown_curve,
-    plot_equity_curves_multi,
-    plot_holdings_count,
-    plot_metrics_comparison_bar,
-    plot_monthly_distribution,
-    plot_monthly_returns_bar,
-)
-from analysis_v2.visualization.reports import ExcelReporter, HTMLReporter
+
+if TYPE_CHECKING:
+    from analysis_v2.visualization.charts import (
+        plot_cumulative_returns_comparison,
+        plot_drawdown_curve,
+        plot_equity_curves_multi,
+        plot_holdings_count,
+        plot_metrics_comparison_bar,
+        plot_monthly_distribution,
+        plot_monthly_returns_bar,
+    )
+    from analysis_v2.visualization.reports import ExcelReporter, HTMLReporter
 
 logger = logging.getLogger(__name__)
 
@@ -206,6 +209,7 @@ class BacktestFramework:
             generated[p.stem] = p
 
         # HTML report
+        from analysis_v2.visualization.reports import HTMLReporter
         html_reporter = HTMLReporter(output_dir=output_dir)
         html_path = html_reporter.generate(
             metrics=self.metrics,
@@ -216,6 +220,7 @@ class BacktestFramework:
         generated["html_report"] = html_path
 
         # Excel report
+        from analysis_v2.visualization.reports import ExcelReporter
         excel_reporter = ExcelReporter(output_dir=output_dir)
         excel_path = excel_reporter.generate(
             results=self.results,
@@ -327,6 +332,15 @@ class BacktestFramework:
         }
 
     def _generate_charts(self, output_dir: str, prefix: str) -> list[Path]:
+        from analysis_v2.visualization.charts import (
+            plot_cumulative_returns_comparison,
+            plot_drawdown_curve,
+            plot_equity_curves_multi,
+            plot_holdings_count,
+            plot_metrics_comparison_bar,
+            plot_monthly_distribution,
+            plot_monthly_returns_bar,
+        )
         paths: list[Path] = []
         output = Path(output_dir)
 

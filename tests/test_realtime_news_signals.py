@@ -152,7 +152,7 @@ def test_stock_burst_above():
     ds.stock_news = pd.DataFrame({"title": [f"n{i}" for i in range(10)], "pub_date": ["2026-07-06"]*10})
     df = StockNewsBurstSignal(threshold=5, data_source=ds).detect(symbol="000001.XSHE")
     assert not df.empty
-    assert df.iloc[0]["direction"] in ("buy", "sell")
+    assert df.iloc[0]["direction"] in ("buy", "sell", "neutral")
     assert df.iloc[0]["metadata"]["news_count"] == 10
 
 

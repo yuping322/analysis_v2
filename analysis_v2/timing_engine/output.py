@@ -271,6 +271,51 @@ class SQLiteHandler:
         self._conn.close()
 
 
+class LedgerHandler:
+    """把 scan 事件中的逐信号明细写入 SignalLedger（与 SQLiteHandler 并存）。
+
+    用于 paper trading：每次触发的信号（非 hold/neutral，或带 action 的规则触发）
+    都记入账本，供 attribution ledger-backfill / ledger-report 事后归因。
+
+    Usage:
+        bus.subscribe(LedgerHandler())
+    """
+
+    def __init__(self, ledger=None):
+        from analysis_v2.attribution.signal_ledger import SignalLedger
+
+        self._lock = threading.Lock()
+        self._ledger = ledger or SignalLedger()
+
+    def __call__(self, event: OutputEvent) -> None:
+        if event.type != "scan" or event.scan_result is None:
+            return
+        sr = event.scan_result
+        with self._lock:
+            try:
+                for sig in [*sr.minute_signals, *sr.daily_signals]:
+                    if sig.direction not in ("buy", "sell") and not (
+                        sig.metadata or {}
+                    ).get("action"):
+                        continue
+                    self._ledger.record(
+                        ts=event.timestamp,
+                        symbol=sig.symbol,
+                        signal_name=sig.signal_name,
+                        direction=sig.direction,
+                        strength=sig.strength,
+                        source="timing_scan",
+                        is_llm=sig.signal_name.startswith("llm_"),
+                        llm_fallback=bool((sig.metadata or {}).get("is_fallback")),
+                        metadata=sig.metadata,
+                    )
+            except Exception as e:
+                logger.warning("LedgerHandler error: %s", e)
+
+    def close(self) -> None:
+        self._ledger.close()
+
+
 class JSONHandler:
     """JSON 行输出，每事件一行。"""
 

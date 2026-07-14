@@ -101,7 +101,7 @@ class TestContextDerive:
 
 class TestRegistryListStrategies:
     def test_has_method(self):
-        from analysis_v2.backtesting.strategies.registry import StrategyRegistry
+        from analysis_v2.strategies.registry import StrategyRegistry
         reg = StrategyRegistry()
         assert hasattr(reg, "list_strategies")
         assert callable(reg.list_strategies)
@@ -124,7 +124,7 @@ class TestPlansSymbolsNone:
 
 class TestIcDecay:
     def test_forward_return_correctness(self):
-        from analysis_v2.evaluation.unified.evaluator import FactorEval
+        from analysis_v2.evaluation.statistics.facade import FactorEval
         dates = pd.date_range("2025-01-01", periods=60, freq="B")
         symbols = ["A", "B", "C", "D", "E", "F"]
         data = np.arange(60 * 6, dtype=float).reshape(60, 6)
@@ -136,7 +136,7 @@ class TestIcDecay:
         assert not decay["ic_mean"].isna().all()
 
     def test_lag1_value(self):
-        from analysis_v2.evaluation.unified.evaluator import FactorEval
+        from analysis_v2.evaluation.statistics.facade import FactorEval
         dates = pd.date_range("2025-01-01", periods=10, freq="B")
         symbols = ["A", "B"]
         close = pd.DataFrame(
@@ -218,7 +218,7 @@ class TestBaseMultiColumnContinue:
 
 class TestIcDecay:
     def test_forward_return_correctness(self):
-        from analysis_v2.evaluation.unified.evaluator import FactorEval
+        from analysis_v2.evaluation.statistics.facade import FactorEval
 
         import numpy as np
         import pandas as pd

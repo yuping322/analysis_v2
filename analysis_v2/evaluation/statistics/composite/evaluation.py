@@ -1,6 +1,6 @@
 """Composite factor enumeration utilities.
 
-Internal module — prefer UnifiedEvaluator from evaluation.unified instead.
+Internal module — prefer UnifiedEvaluator from evaluation.reporting.unified instead.
 
 Input: pre-computed factor panels and IC evaluation results
 (not raw OHLCV — factor computation is done by analysis_v2.factors).

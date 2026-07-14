@@ -101,7 +101,7 @@ def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
         CertificatePackage,
         PackageIO,
     )
-    from analysis_v2.evaluation.panel_utils import build_factor_panel
+    from analysis_v2.core.panel import build_factor_panel
     from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
     from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
 
@@ -146,7 +146,7 @@ def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
             config=UnifiedConfig(
                 periods=(1, 5, 10, 20),
                 do_backtest=False,
-                enabled_gates=["quality_gate"],
+                enabled_gates=["quality_gate", "fdr", "regime", "calendar", "dsr", "pbo"],
             ),
         )
 
@@ -627,7 +627,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     import logging
     from pathlib import Path
     from analysis_v2.core.config import CACHE_DIR as _CACHE_DIR
-    from analysis_v2.evaluation.cli.loader import DataLoader
+    from analysis_v2.evaluation.pipeline.loader import DataLoader
     from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
     from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
 
@@ -777,38 +777,51 @@ def _cmd_comprehensive(args: argparse.Namespace) -> int:
     ctx = get_run_context()
     output_dir = pathlib.Path(args.output) if args.output else ctx.output_dir(_EVAL_DIR)
     output_dir.mkdir(parents=True, exist_ok=True)
-    now = datetime.now(_tz.utc)
-
-    _load_and_run_comprehensive(args, output_dir, now)
-
-    git_sha: str = ""
+    sentinel = output_dir / ".started"
+    sentinel.touch()
     try:
-        git_sha = _sp.check_output(
-            ["git", "rev-parse", "--short", "HEAD"], stderr=_sp.DEVNULL, text=True
-        ).strip()
-    except Exception:
-        git_sha = "unknown"
+        now = datetime.now(_tz.utc)
 
-    with (output_dir / "manifest.json").open("w") as f:
-        manifest = {
-            "command": "eval comprehensive",
-            "args": {
-                "factor": args.factor,
-                "start": args.start,
-                "end": args.end,
-                "mode": args.mode,
-                "n_groups": args.n_groups,
-                "max_lag": args.max_lag,
-            },
-            "exit_code": 0,
-            "run_id": ctx.run_id,
-            "time": now.isoformat(),
-            "git_sha": git_sha,
-        }
-        json.dump(manifest, f, indent=2)
+        _load_and_run_comprehensive(args, output_dir, now)
 
-    print(json.dumps({"output_dir": str(output_dir), "status": "ok", "mode": args.mode}))
-    return 0
+        git_sha: str = ""
+        try:
+            git_sha = _sp.check_output(
+                ["git", "rev-parse", "--short", "HEAD"], stderr=_sp.DEVNULL, text=True
+            ).strip()
+        except Exception:
+            git_sha = "unknown"
+
+        with (output_dir / "manifest.json").open("w") as f:
+            manifest = {
+                "command": "eval comprehensive",
+                "args": {
+                    "factor": args.factor,
+                    "start": args.start,
+                    "end": args.end,
+                    "mode": args.mode,
+                    "n_groups": args.n_groups,
+                    "max_lag": args.max_lag,
+                },
+                "exit_code": 0,
+                "run_id": ctx.run_id,
+                "time": now.isoformat(),
+                "git_sha": git_sha,
+            }
+            json.dump(manifest, f, indent=2)
+
+        sentinel.unlink(missing_ok=True)
+        print(json.dumps({"output_dir": str(output_dir), "status": "ok", "mode": args.mode}))
+        return 0
+    except BaseException:
+        try:
+            if not any(output_dir.iterdir()):
+                output_dir.rmdir()
+            else:
+                sentinel.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
 
 
 def _load_and_run_comprehensive(
@@ -817,7 +830,7 @@ def _load_and_run_comprehensive(
     now: datetime,
 ) -> None:
     from analysis_v2.core import FactorCache
-    from analysis_v2.evaluation.unified.evaluator import FactorEval
+    from analysis_v2.evaluation.statistics.facade import FactorEval
 
     cache = FactorCache()
     ohlcv = cache.load_market_panel(args.start, args.end)

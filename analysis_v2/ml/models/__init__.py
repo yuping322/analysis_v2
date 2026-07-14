@@ -1,30 +1,31 @@
-"""analysis_v2.ml.models — ML model implementations.
+"""ML 模型工厂 — XGBoost / LightGBM / sklearn"""
 
-Two production-ready models backed by validated research:
-- Logistic4FModel: 4-factor quarterly walk-forward LR (57.35% cum / 88.9% win rate baseline).
-- ConformalXGBModel: 5-fold conformal XGBoost regression (jk2bt 49号 strategy).
-"""
-
-from analysis_v2.ml.models.conformal_xgb import (
-    ConformalFoldResult,
-    ConformalXGBConfig,
-    ConformalXGBModel,
-    ConformalXGBTrainer,
+from analysis_v2.ml.models.ensemble import (
+    build_stacking_ensemble,
+    build_voting_ensemble,
 )
-from analysis_v2.ml.models.logistic_4f import (
-    FoldResult,
-    Logistic4FConfig,
-    Logistic4FModel,
-    Logistic4FTrainer,
+from analysis_v2.ml.models.lightgbm import build_lgbm_classifier, build_lgbm_regressor
+from analysis_v2.ml.models.linear import (
+    build_logistic_classifier,
+    build_ridge_regressor,
 )
+from analysis_v2.ml.models.sklearn import (
+    build_rf_classifier,
+    build_rf_regressor,
+    build_svm_classifier,
+)
+from analysis_v2.ml.models.xgboost import build_xgb_classifier, build_xgb_regressor
 
 __all__ = [
-    "ConformalFoldResult",
-    "ConformalXGBConfig",
-    "ConformalXGBModel",
-    "ConformalXGBTrainer",
-    "FoldResult",
-    "Logistic4FConfig",
-    "Logistic4FModel",
-    "Logistic4FTrainer",
+    "build_lgbm_classifier",
+    "build_lgbm_regressor",
+    "build_logistic_classifier",
+    "build_rf_classifier",
+    "build_rf_regressor",
+    "build_ridge_regressor",
+    "build_stacking_ensemble",
+    "build_svm_classifier",
+    "build_voting_ensemble",
+    "build_xgb_classifier",
+    "build_xgb_regressor",
 ]

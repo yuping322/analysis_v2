@@ -168,6 +168,8 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     # Industry Reversal 行业反转效应
     "industry_reversal": ".industry_reversal",
     "top5_composite": ".top5_composite",
+    # jk2bt — JK2BT 研报复现因子集（Tier S 微观结构价量）
+    "jk2bt": ".jk2bt",
     # Block 9 - 筹码分布因子 (ASR / CYQK_C / CKDW / PRP)
     "chip": ".chip_distribution",
     # Smart Money 聪明钱因子 (机构订单流识别)
@@ -176,8 +178,18 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "salience": ".salience_str",
     # RFScore7 — 7信号基本面质量评分 (Piotroski改编A股版)
     "defense_rfscore7": ".defense_rfscore7",
+    # Migrated JQ 因子集合（computed_rev5, computed_davol 等）
+    "migrated_jq": ".migrated_jq",
     # Block 10 - 网络中心度因子（SCC / TCC / CC）
+    "candlestick_shadow": ".candlestick_shadow",
     "network": ".stock_network_centrality",
+    # Block 12 - ETF 轮动因子（VPT + Beta Score）
+    "vpt_windowed": ".vpt_windowed",
+    "etf_beta_score": ".etf_beta_score",
+    # ETF+Alpha 两层策略因子
+    "etf_alpha_layer": ".etf_alpha_layer",
+    # Block 11 - 原始估值因子（PB/PE/市值/股息率，从 stock_valuation 面板读取）
+    "valuation": ".valuation",
    }
 
 _loaded_modules: set[str] = set()
@@ -257,6 +269,17 @@ def __getattr__(name: str):
                 )
                 globals()["trend_efficiency"] = None
         return globals().get("trend_efficiency")
+    # transforms.py 中的函数（rank, zscore, zscore_cross_section, rank_pct 等）
+    _TRANSFORM_FUNCS = frozenset({
+        "rank", "zscore", "winsorize", "neutralize",
+        "rank_pct", "rank_standardize_with_fill", "zscore_cross_section",
+    })
+    if name in _TRANSFORM_FUNCS:
+        mod = importlib.import_module(".transforms", __package__)
+        fn = getattr(mod, name, None)
+        if fn is not None:
+            globals()[name] = fn
+            return fn
     raise AttributeError(name)
 
 
@@ -295,5 +318,8 @@ __all__ = [
     "PostProcessStep",
     "Preprocessor",
     "create_factor",
+    "rank_pct",
+    "rank_standardize_with_fill",
     "register_all_talib",
+    "zscore_cross_section",
 ]

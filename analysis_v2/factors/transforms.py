@@ -57,6 +57,25 @@ def winsorize(series: pd.Series, limits: tuple[float, float] = (0.01, 0.01)) -> 
     return pd.Series(result, index=series.index, name=series.name)
 
 
+def rank_pct(panel: pd.DataFrame) -> pd.DataFrame:
+    """截面百分位排名 (宽表: index=date, columns=symbol)."""
+    return panel.rank(axis=1, pct=True)
+
+
+def rank_standardize_with_fill(
+    panel: pd.DataFrame, fill_value: float = 0.5
+) -> pd.DataFrame:
+    """截面百分位排名 + NaN 填充指定值."""
+    return panel.rank(axis=1, pct=True).fillna(fill_value)
+
+
+def zscore_cross_section(panel: pd.DataFrame, eps: float = 1e-10) -> pd.DataFrame:
+    """截面 z-score 标准化 (宽表: index=date, columns=symbol)."""
+    mu = panel.mean(axis=1)
+    sigma = panel.std(axis=1)
+    return panel.sub(mu, axis=0).div(sigma.add(eps), axis=0)
+
+
 def neutralize(
     series: pd.Series,
     factors: list[pd.Series],

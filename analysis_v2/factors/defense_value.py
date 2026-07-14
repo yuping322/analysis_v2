@@ -17,18 +17,15 @@
 from __future__ import annotations
 
 import logging
-import pathlib
 
 import numpy as np
 import pandas as pd
 
-from ..core.config import FACTOR_CACHE_DIR, WARMUP_MARGIN
 from ..core.utils import trim_result as _trim_result
 from .base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)
 
-_VALUATION_DIR = FACTOR_CACHE_DIR.parent / "market_data" / "daily" / "stock_valuation"
 
 
 def _load_valuation_panel(
@@ -37,40 +34,38 @@ def _load_valuation_panel(
     end_date: str | None = None,
     count: int = 500,
 ) -> pd.Series | None:
-    """从 stock_valuation parquet 分区加载单个 symbol 的估值序列。"""
-    from pathlib import Path
-    base = Path(_VALUATION_DIR)
-    if not base.exists():
+    """从 stock_valuation parquet 加载序列（通过 FactorCache）。"""
+    from ..core import FactorCache
+    cache = FactorCache()
+    if end_date and count:
+        from datetime import datetime, timedelta
+        end_dt = pd.to_datetime(end_date)
+        start_dt = end_dt - timedelta(days=int(count * 1.5))
+        start = start_dt.strftime("%Y-%m-%d")
+    else:
+        start = "2000-01-01"
+    
+    panel = cache.load_meta_panel("stock_valuation", start, end_date)
+    if not isinstance(panel, dict) or not panel:
         return None
-    dirs = sorted([d for d in base.glob("date=*")])
-    if end_date:
-        dirs = [d for d in dirs if d.name.split("=")[1] <= end_date]
-    dirs = dirs[-count:] if len(dirs) > count else dirs
-    if not dirs:
-        return None
-    rows = []
+    
     sym = symbol.lower().strip()
-    for d in dirs:
-        date_str = d.name.split("=")[1]
-        for fn in ("data.parquet", "part_0000.parquet", "data_0.parquet"):
-            fpath = d / fn
-            if fpath.exists():
-                try:
-                    df = pd.read_parquet(fpath, columns=["symbol", col])
-                    sub = df[df["symbol"].str.lower().str.strip() == sym]
-                    if not sub.empty:
-                        rows.append({"date": date_str, col: sub.iloc[0][col]})
-                except Exception:
-                    pass
-                break
-    if not rows:
+    items = []
+    for date_str, df in panel.items():
+        if col not in df.columns:
+            continue
+        sub = df[df["symbol"].str.lower().str.strip() == sym]
+        if not sub.empty:
+            items.append((pd.Timestamp(date_str), sub.iloc[0][col]))
+    
+    if not items:
         return None
-    result = pd.DataFrame(rows).set_index("date").sort_index()[col]
-    result.index = pd.to_datetime(result.index)
+    
+    result = pd.Series(dict(items)).sort_index()
+    if count and len(result) > count:
+        result = result.iloc[-count:]
     return result
 
-
-# ── 1. value_earnings_yield: 1/PE (E/P) ─────────────────────
 
 
 @FactorRegistry.register("value_earnings_yield", aliases=["VALUE_EARNINGS_YIELD", "EP"])

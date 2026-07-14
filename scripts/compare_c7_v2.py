@@ -29,7 +29,7 @@ logging.basicConfig(
 logger = logging.getLogger("compare_c7_v2")
 
 from analysis_v2.ml.platform.components.backtest.long_only import run_bt
-from analysis_v2.ml.platform.primitives.cross_sectional import build_composite, safe_rank
+from analysis_v2.factors.cross_section_ops import build_composite, safe_rank
 from analysis_v2.ml.platform.components.strategy.c7 import (
     C7_RegimeAdaptiveAlpha,
     ALPHA_FAMILIES,

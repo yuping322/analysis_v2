@@ -157,6 +157,21 @@ from .realtime_news_signals import (
     MarketNewsIntensitySignal,
     NewsFlashSentimentSignal,
 )
+
+# 事件驱动决策规则 (v3 — 规则 = SignalBase 子类)
+from .decision_rules import (
+    ALL_RULE_SIGNAL_NAMES,
+    RuleR01ConsensusPositiveSentiment,
+    RuleR02NewsburstLlmDoubleConfirm,
+    RuleR03PolicyPlusIndustry,
+    RuleR04NewsIntensitySurge,
+    RuleR05EarningsAnalystDoubleConfirm,
+    RuleR06UnlockHighPB,
+    RuleR07PledgeBlacklist,
+    RuleR08LlmStrongNegative,
+    RuleR09NewsDroughtWeak,
+    RuleR10EventDensityAttack,
+)
 from .patterns import (
     BullishCandleSignal,
     DeathCrossSignal,
@@ -192,6 +207,13 @@ from .sentiment import (
     compute_new_high_ratio,
     get_all_sentiment_indicators,
 )
+
+# 打板/短线信号 (来自 testlixingren)
+from .second_board import SecondBoardSignal
+from .first_board_low_open import FirstBoardLowOpenSignal
+from .fake_weak_high_open import FakeWeakHighOpenSignal
+from .sector_top_bottom import SectorTopBottomSignal
+from .dragon_tiger_timing import DragonTigerTimingSignal
 
 # 情绪周期信号（基于真实涨停池数据）
 from .sentiment_cycle_akshare import (
@@ -464,6 +486,13 @@ __all__ = [
 
     "ThemeResonanceSignal",
 
+    # 打板/短线信号 (来自 testlixingren)
+    "SecondBoardSignal",
+    "FirstBoardLowOpenSignal",
+    "FakeWeakHighOpenSignal",
+    "SectorTopBottomSignal",
+    "DragonTigerTimingSignal",
+
     # 实时新闻信号（绝对阈值，不依赖历史基线）
     "NewsFlashRateSignal",
     "SourceAnomalySignal",
@@ -471,5 +500,18 @@ __all__ = [
     "RealtimeHotRankSignal",
     "StockNewsBurstSignal",
     "MarketNewsIntensitySignal",
-    "NewsFlashSentimentSignal",
+
+    # 事件驱动决策规则 (v3)
+    "RuleR01ConsensusPositiveSentiment",
+    "RuleR02NewsburstLlmDoubleConfirm",
+    "RuleR03PolicyPlusIndustry",
+    "RuleR04NewsIntensitySurge",
+    "RuleR05EarningsAnalystDoubleConfirm",
+    "RuleR06UnlockHighPB",
+    "RuleR07PledgeBlacklist",
+    "RuleR08LlmStrongNegative",
+    "RuleR09NewsDroughtWeak",
+    "RuleR10EventDensityAttack",
+    "ALL_RULE_SIGNAL_NAMES",
 ]
+

@@ -184,6 +184,8 @@ class TestStrategyRegistryParity:
         )
         for name, meta in platform_strategies.items():
             weights = meta["weights"].values()
+            if not weights:
+                continue  # signal-only strategies (e.g. C2_EnhancedRegime)
             w_sum = sum(weights)
             assert all(w > 0 for w in weights), (
                 f"Strategy '{name}' has non-positive weights: {dict(meta['weights'])}"

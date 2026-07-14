@@ -38,7 +38,7 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from analysis_v2.ml.strat_12_breadth_gated_position import calc_hs300_breadth
+from analysis_v2.strategies.legacy.strat_12_breadth_gated_position import calc_hs300_breadth
 
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score
@@ -805,13 +805,13 @@ def _build_strategy_objects(spec):
                 v_eval = v
             kw[k.strip()] = v_eval
     if "strat_11" in base or "pb_value_dual_stop" in base or "dual_stop" in base:
-        from analysis_v2.ml.strat_11_pb_value_dual_stop import Strat11_PBValue_DualStop
+        from analysis_v2.strategies.legacy.strat_11_pb_value_dual_stop import Strat11_PBValue_DualStop
         strat = Strat11_PBValue_DualStop(**kw); name = "Strat11_PBValue_DualStop"
     elif "strat_13" in base or "dividend_stability" in base or "dividend" in base:
-        from analysis_v2.ml.strat_13_dividend_stability_screen import Strat13_DividendStability
+        from analysis_v2.strategies.legacy.strat_13_dividend_stability_screen import Strat13_DividendStability
         strat = Strat13_DividendStability(**kw); name = "Strat13_DividendStability"
     else:
-        from analysis_v2.ml.strat_12_breadth_gated_position import Strat12_BreadthGatedPosition
+        from analysis_v2.strategies.legacy.strat_12_breadth_gated_position import Strat12_BreadthGatedPosition
         if has_v2:
             strat = Strat12_BreadthGatedPosition.from_v2_suggested()
             # Apply overrides after V2 defaults

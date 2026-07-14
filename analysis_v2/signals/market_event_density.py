@@ -23,6 +23,7 @@ import pandas as pd
 
 from ..data.abstract_data_source import AbstractDataSource
 from ..indicators.pattern_detection import WPatternParams, detect_w_pattern
+from analysis_v2.core import FactorCache
 from .base import SignalBase
 
 
@@ -229,24 +230,24 @@ class MarketEventDensitySignal(SignalBase):
 
     def _load_index(self, end_date: str) -> pd.DataFrame:
         """从 parquet 直接加载指数日线。"""
-        from pathlib import Path
-
-        base = Path("data_cache/market_data/daily/index_daily")
-        if not base.exists():
+        from datetime import timedelta
+        # 通过 FactorCache 加载 index_daily 指数面板
+        start = (pd.Timestamp(end_date) - timedelta(days=400)).strftime("%Y-%m-%d")
+        panels = FactorCache().load_meta_panel(
+            "index_daily", start, end_date, ignore_partition=True,
+        )
+        if not isinstance(panels, dict):
             return pd.DataFrame()
-
-        dfs = []
-        for p in sorted(base.iterdir()):
-            try:
-                df = pd.read_parquet(p, filters=[("index_code", "=", "000905.SH")])
-                if not df.empty:
-                    dfs.append(df)
-            except Exception:
+        rows: list[pd.DataFrame] = []
+        for dt, df in panels.items():
+            if "index_code" not in df.columns:
                 continue
-        if not dfs:
+            sub = df[df["index_code"] == "000905.SH"]
+            if not sub.empty:
+                rows.append(sub.assign(date=pd.to_datetime(dt)))
+        if not rows:
             return pd.DataFrame()
-        idx = pd.concat(dfs, ignore_index=True)
-        idx["date"] = pd.to_datetime(idx["date"])
+        idx = pd.concat(rows, ignore_index=True)
         idx = idx.sort_values("date").set_index("date")
         idx = idx.loc[idx.index <= pd.Timestamp(end_date)].copy()
         close = idx["close"]

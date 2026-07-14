@@ -45,17 +45,22 @@ _DOMAIN_SPECS: list[tuple[str, str]] = [
     ("mine",     f"{_PACKAGE}.mine"),
     ("backtest", f"{_PACKAGE}.backtest"),
     ("timing",   f"{_PACKAGE}.timing"),
+    ("signal",   f"{_PACKAGE}.signal"),
     ("market",   f"{_PACKAGE}.market"),
     ("viz",      f"{_PACKAGE}.viz"),
     ("theme",    f"{_PACKAGE}.theme"),
     ("attribution", f"{_PACKAGE}.attribution"),
-    ("research", f"{_PACKAGE}.research_cmds"),  # alias: research -> eval
+    ("research", f"{_PACKAGE}.research_cmds"),
     ("assess-run", f"{_PACKAGE}.assess_run"),
     ("beta",     f"{_PACKAGE}.beta"),
     ("cheatsheet", f"{_PACKAGE}.cheatsheet"),
-    ("api",     f"{_PACKAGE}.api"),
-    ("doctor",  f"{_PACKAGE}.doctor"),
-    ("task",    f"{_PACKAGE}.task"),
+    ("api",      f"{_PACKAGE}.api"),
+    ("doctor",   f"{_PACKAGE}.doctor"),
+    ("task",     f"{_PACKAGE}.task"),
+    ("dim",      f"{_PACKAGE}.dim_cmds"),
+    ("etf",      f"{_PACKAGE}.etf"),
+    ("strategy", f"{_PACKAGE}.strategy_commands"),
+    ("fusion",   f"{_PACKAGE}.fusion"),
 ]
 
 for _name, _path in _DOMAIN_SPECS:

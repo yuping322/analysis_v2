@@ -30,6 +30,10 @@ Derived 4-state:
   4. Momentum:             xa_qvix500_mom10_amt_corr (cross-asset momentum)
   5. Reversal/Sentiment:   baker_wurgler_sentiment (sentiment reversal)
 
+候选（尚未接入 ALPHA_FAMILIES，勿据此文档假设已生效）:
+  - team_coin_cond_mom — 球队硬币条件动量因子 (IC_IR=+1.34)
+  - cgo_capital_gain_overhang — CGO处置效应因子 (修正后IC_IR≈+1.53)
+
 Each family has 30+ years of academic history + cross-market validation.
 Notes on factor files:
   - dim_quality is in factors_strategy_a.parquet
@@ -54,7 +58,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from analysis_v2.ml.platform.primitives.cross_sectional import build_composite, safe_rank
+from analysis_v2.factors.cross_section_ops import build_composite, safe_rank
 
 logger = logging.getLogger(__name__)
 
@@ -355,22 +359,30 @@ def compute_alphaforge_weights(
     ic_estimates: dict[str, float] = {}
     for family_name, family_info in ALPHA_FAMILIES.items():
         factor_name = family_info["factor"]
-        direction = family_info["direction"]
         fp = factor_panels.get(factor_name)
         if fp is None or fp.empty:
             ic_estimates[family_name] = 0.0
             continue
-        ic_val = estimate_trailing_ic(fp, returns_panel, trailing_days, direction)
+        # Panels arriving here are already orientation-adjusted (c7_reversal
+        # gets its -1 flip inside compute_reversal_from_close), so the IC must
+        # not be flipped again via the family direction.
+        ic_val = estimate_trailing_ic(fp, returns_panel, trailing_days, direction=1)
         ic_estimates[family_name] = ic_val
 
     # Convert IC to soft weights
     ic_values = np.array([ic_estimates[f] for f in ALPHA_FAMILY_NAMES])
     ic_values = np.nan_to_num(ic_values, nan=0.0)
 
-    ic_shifted = ic_values - ic_values.max() + 10.0
-    ic_soft_exp = np.exp(ic_shifted)
-    ic_sum = ic_soft_exp.sum()
-    ic_weights = ic_soft_exp / ic_sum if ic_sum > 0 else np.ones_like(ic_soft_exp) / len(ic_soft_exp)
+    # Standardize ICs across families before softmax: raw daily ICs live in a
+    # ±0.05 band where exp() barely separates them, collapsing the "dynamic"
+    # weights to near-uniform. Z-scoring makes the spread scale-invariant.
+    ic_spread = ic_values.std()
+    if ic_spread > 1e-12:
+        ic_z = (ic_values - ic_values.mean()) / ic_spread
+        ic_soft_exp = np.exp(ic_z)
+        ic_weights = ic_soft_exp / ic_soft_exp.sum()
+    else:
+        ic_weights = np.ones_like(ic_values) / len(ic_values)
 
     # Blend: 70% trailing IC + 30% regime prior
     prior_values = np.array([priors[f] for f in ALPHA_FAMILY_NAMES])
@@ -461,25 +473,26 @@ class C7_RegimeAdaptiveAlpha:
         regime, regime_detail = self.detect_regime(index_close)
         logger.info("C7 regime: %s — %s", regime, regime_detail.get("description", ""))
 
-        # 2. Compute AlphaForge dynamic weights
-        if self.dynamic_weights:
-            weights = compute_alphaforge_weights(
-                regime=regime,
-                factor_panels=factor_panels or {},
-                returns_panel=returns_panel,
-                ic_blend_ratio=self.ic_blend_ratio,
-            )
-        else:
-            weights = dict(REGIME_WEIGHT_PRIORS.get(regime, REGIME_WEIGHT_PRIORS["QUIET_NORMAL"]))
-        self._current_weights = weights
-
-        # 3. Build composite — inject reversal factor
+        # 2. Assemble factor panels — inject the reversal factor before weight
+        #    estimation so its trailing IC participates like the other families
         panels = dict(factor_panels or {})
         rev_name = ALPHA_FAMILIES["reversal"]["factor"]
         if reversal_panel is not None and not reversal_panel.empty:
             panels[rev_name] = reversal_panel
         elif close_panel is not None and not close_panel.empty:
             panels[rev_name] = compute_reversal_from_close(close_panel)
+
+        # 3. Compute AlphaForge dynamic weights
+        if self.dynamic_weights:
+            weights = compute_alphaforge_weights(
+                regime=regime,
+                factor_panels=panels,
+                returns_panel=returns_panel,
+                ic_blend_ratio=self.ic_blend_ratio,
+            )
+        else:
+            weights = dict(REGIME_WEIGHT_PRIORS.get(regime, REGIME_WEIGHT_PRIORS["QUIET_NORMAL"]))
+        self._current_weights = weights
 
         composite = self.compute_composite(
             factor_panels=panels,
@@ -664,7 +677,9 @@ def build_adaptive_composite_alphaforge(
         trailing_factors: dict[str, pd.DataFrame] = {}
         for fam in ALPHA_FAMILY_NAMES:
             fn = ALPHA_FAMILIES[fam]["factor"]
-            fp = factor_panels.get(fn)
+            # panels (not factor_panels) so the computed reversal factor also
+            # contributes trailing IC instead of always falling back to 0
+            fp = panels.get(fn)
             if fp is not None and not fp.empty:
                 hist = fp[fp.index < first_dt]
                 if len(hist) >= 20:
@@ -717,10 +732,10 @@ def compute_index_regime_series(
     """
     if end is not None:
         end = pd.Timestamp(end)
-        idx = index_close[idx.index <= end]
+        index_close = index_close[index_close.index <= end]
     
     records = []
-    for dt in sorted(idx.index):
+    for dt in sorted(index_close.index):
         hist = index_close[index_close.index < dt].dropna()
         if len(hist) >= min_history:
             r, detail = detect_regime(hist)

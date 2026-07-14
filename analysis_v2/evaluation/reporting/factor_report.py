@@ -262,6 +262,7 @@ class FactorReport:
             uconfig = UnifiedConfig(
                 do_backtest=False,
                 quality_gate=self.config.quality_gate,
+                enabled_gates=self.config.enabled_gates,
             )
             evaluator = UnifiedEvaluator(config=uconfig)
 
@@ -273,9 +274,6 @@ class FactorReport:
                 spec,
                 close_data=self.price_data,
             )
-            print("  [debug] EVAL: factor_shape=%s, price_shape=%s" % (self.factor_data.shape, self.price_data.shape if self.price_data is not None else "N/A"))
-            print("  [debug] EVAL: factor_dates=%s - %s" % (self.factor_data.index[0], self.factor_data.index[-1]))
-            print("  [debug] EVAL: factor_cols_sample=%s" % list(self.factor_data.columns[:3]))
 
             logger.info("Evaluation phase complete for '%s'", self.factor_name)
 

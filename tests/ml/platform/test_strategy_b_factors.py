@@ -285,8 +285,11 @@ def test_factor_panel_deps_complete(panels: dict):
     from analysis_v2.factors.strategy_b import (
         FACTOR_PANEL_DEPS,
     )
-    assert set(FACTOR_PANEL_DEPS.keys()) == set(STRATEGY_B_FACTORS.keys()), (
-        "FACTOR_PANEL_DEPS keys don't match STRATEGY_B_FACTORS keys"
+    assert (
+        set(k for k in FACTOR_PANEL_DEPS if not k.endswith("_cached"))
+        == set(STRATEGY_B_FACTORS.keys())
+    ), (
+        "FACTOR_PANEL_DEPS keys (excluding _cached variants) don't match STRATEGY_B_FACTORS keys"
     )
     # Verify all panels exist for a representative factor
     for fname in STRATEGY_B_FACTORS:

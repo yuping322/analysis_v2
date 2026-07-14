@@ -116,36 +116,10 @@ class BarraBeta(ComponentBase):
 
 
 class RSRSSignal(ComponentBase):
+    """RSRS slope × R² (18-day) — delegates to signal_wrappers."""
     meta = ComponentMeta(name="rsrs_signal", category="signal", lifecycle="EXPERIMENTAL",
                          description="RSRS slope × R² (18-day)")
 
     def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
-        high = ctx.panel("market_data")["high"]
-        low = ctx.panel("market_data")["low"]
-        inst = high.index.get_level_values("instrument") if high.index.nlevels > 1 else None
-
-        if inst is None:
-            msg = "RSRS requires MultiIndex with instrument level"
-            raise TypeError(msg)
-
-        def _rsrs_for_inst(h: pd.Series, l: pd.Series) -> pd.Series:  # noqa: E741
-            out = pd.Series(np.nan, index=h.index)
-            for i in range(18, len(h)):
-                x = l.iloc[i - 18:i].values.reshape(-1, 1)
-                y = h.iloc[i - 18:i].values
-                x = np.concatenate([x, np.ones((18, 1))], axis=1)
-                try:
-                    beta = np.linalg.lstsq(x, y, rcond=None)[0]
-                    y_pred = x @ beta
-                    r2 = 1 - np.sum((y - y_pred) ** 2) / max(np.sum((y - y.mean()) ** 2), 1e-10)
-                    score = beta[0] * r2
-                    out.iloc[i] = score
-                except np.linalg.LinAlgError:
-                    out.iloc[i] = 0.0
-            return out
-
-        result = pd.Series(np.nan, index=high.index)
-        for inst_name in high.index.get_level_values("instrument").unique():
-            mask = inst == inst_name
-            result[mask] = _rsrs_for_inst(high[mask], low[mask]).values
-        return pd.DataFrame({"rsrs_signal": result.astype(float).fillna(0)}, index=high.index)
+        from analysis_v2.ml.platform.components.signal_wrappers import RSRSSignal as _RSRSSignal
+        return _RSRSSignal().__call__(ctx)

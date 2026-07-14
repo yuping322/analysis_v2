@@ -102,7 +102,11 @@ def test_resolve_strategy_weights_from_none():
     for name, meta in ALL_STRATEGIES.items():
         assert name in resolved, f"Missing strategy '{name}' in resolved weights"
         assert isinstance(resolved[name], dict)
-        assert len(resolved[name]) > 0
+        if meta.weights:
+            assert len(resolved[name]) > 0, (
+                f"Strategy '{name}' has non-empty weights in registry "
+                f"but resolved to empty dict"
+            )
 
 
 def test_resolve_strategy_weights_custom_dict():

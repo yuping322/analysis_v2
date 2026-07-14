@@ -1,27 +1,7 @@
-"""JQ factor computations (legacy, will be removed).
+"""JQ factor computations — 86 个 JoinQuant JQ 因子，已全部注册到 FactorRegistry。
 
-.. deprecated::
-    Use ``analysis_v2.factors.production`` for ProdXxxFactor classes, or
-    ``analysis_v2.ml.platform.components.factors.jq_factors`` for the
-    actively-maintained jq factor functions.
-
-    This file (``analysis_v2.factors.jq``) is an outdated copy with 82
-    ``factor_xxx`` functions that are NOT the canonical versions. The
-    canonical jq factor functions live in
-    ``analysis_v2.ml.platform.components.factors.jq_factors``.
-
-    It is kept only for reference and will be removed in a future cleanup.
-
-Each function is a pure operation on wide (date×symbol) panels.
-Matches the factor names used in ``jq_strategies.py``.
-
-Usage (legacy, deprecated)::
-
-    from analysis_v2.factors.jq_factors import (
-        factor_money_flow, factor_low_vol, ALL_JQ_FACTORS
-    )
-    fp = factor_money_flow(close, volume)
-    fp = ALL_JQ_FACTORS["money_flow"](close=close, volume=volume)
+该文件是 `ml/platform/components/factors/jq_factors.py` 迁移后的正式版本。
+每个因子通过 `_register_jq_factors()` 注册到 FactorRegistry。
 """
 
 from __future__ import annotations
@@ -33,28 +13,54 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from analysis_v2.ml.platform.primitives.cross_sectional import (
-    cross_rank,
-    cross_zscore,
-    negate,
-    rolling_corr,
-    rolling_mean,
-    rolling_std,
-    rolling_ewm,
-    safe_rank,
-    build_composite,
-)
 from .base import FactorRegistry
 
 logger = logging.getLogger(__name__)
 
-warnings.warn(
-    "analysis_v2.factors.jq is deprecated. "
-    "Use analysis_v2.factors.production (ProdXxxFactor classes) or "
-    "FactorRegistry.get('prod_*') for canonical prod-factor implementations.",
-    DeprecationWarning,
-    stacklevel=2,
-)
+
+def cross_rank(x):
+    from analysis_v2.factors.cross_section_ops import cross_rank
+    return cross_rank(x)
+
+
+def cross_zscore(x):
+    from analysis_v2.factors.cross_section_ops import cross_zscore
+    return cross_zscore(x)
+
+
+def negate(x):
+    from analysis_v2.factors.cross_section_ops import negate
+    return negate(x)
+
+
+def rolling_corr(a, b, w):
+    from analysis_v2.factors.cross_section_ops import rolling_corr
+    return rolling_corr(a, b, w)
+
+
+def rolling_mean(x, w):
+    from analysis_v2.factors.cross_section_ops import rolling_mean
+    return rolling_mean(x, w)
+
+
+def rolling_std(x, w, ddof=0):
+    from analysis_v2.factors.cross_section_ops import rolling_std
+    return rolling_std(x, w, ddof=ddof)
+
+
+def rolling_ewm(x, span):
+    from analysis_v2.factors.cross_section_ops import rolling_ewm
+    return rolling_ewm(x, span)
+
+
+def safe_rank(x):
+    from analysis_v2.factors.cross_section_ops import safe_rank
+    return safe_rank(x)
+
+
+def build_composite(fp, w, cp=None):
+    from analysis_v2.factors.cross_section_ops import build_composite
+    return build_composite(fp, w, cp)
 
 
 # ═════════════════════════════════════════════════════════════════════════

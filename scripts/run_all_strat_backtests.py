@@ -6,6 +6,7 @@
 输出:
     data_cache/temp/backtest/strat_comparison_all/
 """
+
 from __future__ import annotations
 
 import json
@@ -35,11 +36,13 @@ print("=" * 80)
 
 results = {}
 
+
 # ── 1. ETF 折溢价套利 (S1) ──────────────────────────────────────────
 def backtest_s1():
     """S1: ETF premium-discount arbitrage — needs close + NAV for ETFs."""
     # Load ETF close data
     import pyarrow.parquet as pq
+
     etf_dir = Path("data_cache/market_data/daily/etf_hist")
     etf_data = []
     for p in sorted(etf_dir.glob("date=*/*.parquet")):
@@ -68,20 +71,30 @@ def backtest_s1():
     if not nav_all.empty:
         nav_all["date"] = pd.to_datetime(nav_all["date"])
         # Map codes
-        common_codes = set(close_panel.columns).intersection(nav_all.get("code", pd.Series()).unique())
+        common_codes = set(close_panel.columns).intersection(
+            nav_all.get("code", pd.Series()).unique()
+        )
         if common_codes:
             nav_pivot = nav_all[nav_all["code"].isin(common_codes)].pivot_table(
                 index="date", columns="code", values="unit_nav"
             )
             # Align
             common_dates = close_panel.index.intersection(nav_pivot.index)
-            premium = close_panel.loc[common_dates, list(common_codes)] / nav_pivot.loc[common_dates, list(common_codes)] - 1
-            factor.loc[common_dates, list(common_codes)] = -premium  # negative = discount = buy
+            premium = (
+                close_panel.loc[common_dates, list(common_codes)]
+                / nav_pivot.loc[common_dates, list(common_codes)]
+                - 1
+            )
+            factor.loc[
+                common_dates, list(common_codes)
+            ] = -premium  # negative = discount = buy
 
     # Filter by amount
     factor = factor.where(amount_panel > 1e7, np.nan)
 
-    cfg = FactorStrategyConfig(top_k=3, rebalance="weekly", direction="long", min_names=1)
+    cfg = FactorStrategyConfig(
+        top_k=3, rebalance="weekly", direction="long", min_names=1
+    )
     bt = run_factor_strategy_backtest(close_panel, factor, config=cfg)
     r = bt.result
     return {
@@ -94,14 +107,16 @@ def backtest_s1():
         "notes": "ETF premium. NAV from fund_nav parquet.",
     }
 
+
 # ── 2. ETF 动量 + EPO (S2) ──────────────────────────────────────────
 def backtest_s2():
     """S2: ETF momentum + EPO optimization."""
-    from analysis_v2.ml.platform.components.strategy.legacy.strat_02_etf_momentum_epo import (
+    from analysis_v2.strategies.legacy.strat_02_etf_momentum_epo import (
         momentum_score,
         epo,
         DEFAULT_ETF_POOL,
     )
+
     # Load close for all 13 ETF symbols
     end_dates = cache._get_trading_days(END, END)
     start_dates = cache._get_trading_days(START, START)
@@ -122,7 +137,9 @@ def backtest_s2():
     full = full.sort_values(["code", "date"])
 
     # Filter to ETF pool
-    pool_symbols = [s.replace(".XSHG", ".SH").replace(".XSHE", ".SZ") for s in DEFAULT_ETF_POOL]
+    pool_symbols = [
+        s.replace(".XSHG", ".SH").replace(".XSHE", ".SZ") for s in DEFAULT_ETF_POOL
+    ]
     full = full[full["code"].isin(pool_symbols)]
     close_panel = full.pivot_table(index="date", columns="code", values="close")
     close_panel = close_panel.loc[START:END]
@@ -139,7 +156,9 @@ def backtest_s2():
             factor.loc[s.index, code] = s
 
     # Use EPO weighting — actually use raw momentum for factor_strategy_backtest
-    cfg = FactorStrategyConfig(top_k=3, rebalance="monthly", direction="long", min_names=1)
+    cfg = FactorStrategyConfig(
+        top_k=3, rebalance="monthly", direction="long", min_names=1
+    )
     bt = run_factor_strategy_backtest(close_panel, factor, config=cfg)
     r = bt.result
     return {
@@ -152,10 +171,11 @@ def backtest_s2():
         "notes": f"ETF momentum. {close_panel.shape[1]}/{len(DEFAULT_ETF_POOL)} ETFs available via etf_hist.",
     }
 
+
 # ── 3. RSRS + 止损 (S3) ──────────────────────────────────────────
 def backtest_s3():
     """S3: RSRS timing + stop-loss for broad-based indices."""
-    from analysis_v2.ml.platform.components.strategy.legacy.strat_03_rsrs_timing import (
+    from analysis_v2.strategies.legacy.strat_03_rsrs_timing import (
         rsrs_timing_signal,
         momentum_rank,
         dynamic_stop_loss,
@@ -163,6 +183,7 @@ def backtest_s3():
 
     # Use index daily data instead of per-stock (indices = 000300.SH, 000905.SH, 399006.SZ)
     import pyarrow.parquet as pq
+
     idx_dir = Path("data_cache/market_data/daily/index_daily")
     records = []
     for p in sorted(idx_dir.glob("date=*/*.parquet")):
@@ -185,7 +206,9 @@ def backtest_s3():
     # Simple momentum factor
     factor = close_panel.pct_change(29).rank(axis=1, pct=True)
 
-    cfg = FactorStrategyConfig(top_k=1, rebalance="weekly", direction="long", min_names=1)
+    cfg = FactorStrategyConfig(
+        top_k=1, rebalance="weekly", direction="long", min_names=1
+    )
     bt = run_factor_strategy_backtest(close_panel, factor, config=cfg)
 
     # Add RSRS overlay separately
@@ -200,10 +223,12 @@ def backtest_s3():
         "notes": "Index momentum (RSRS timing overlay would further reduce DD).",
     }
 
+
 # ── 4. F-Score + RSRS (S4) ──────────────────────────────────────────
 def backtest_s4():
     """S4: Piotroski F-Score + RSRS timing. Proxy with quality/value factors."""
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
 
     # Proxy: use roe_ttm + pb_ratio as F-Score approximation
@@ -225,7 +250,9 @@ def backtest_s4():
             quality = r[both] / p[both].clip(lower=0.01)
             factor.loc[dt, both] = quality.rank(pct=True)
 
-    close_aligned = close_panel.loc[factor.index, factor.columns].dropna(axis=1, how="all")
+    close_aligned = close_panel.loc[factor.index, factor.columns].dropna(
+        axis=1, how="all"
+    )
     cfg = FactorStrategyConfig(top_k=30, rebalance="monthly", direction="long")
     bt = run_factor_strategy_backtest(close_aligned, factor, config=cfg)
     r = bt.result
@@ -239,10 +266,12 @@ def backtest_s4():
         "notes": "Proxy: ROE/PB quality factor ≈ F-Score. RSRS overlay not applied.",
     }
 
+
 # ── 5. 一致性风控 (S5) ──────────────────────────────────────────
 def backtest_s5():
     """S5: Consistency risk control + micro-cap."""
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
 
     close_panel = cache.load_market_panel(START, END)["close"]
@@ -261,7 +290,9 @@ def backtest_s5():
             selected = c.nsmallest(n).index
             factor.loc[dt, selected] = 1.0
 
-    close_aligned = close_panel.loc[factor.index, factor.columns].dropna(axis=1, how="all")
+    close_aligned = close_panel.loc[factor.index, factor.columns].dropna(
+        axis=1, how="all"
+    )
     cfg = FactorStrategyConfig(top_k=10, rebalance="weekly", direction="long")
     bt = run_factor_strategy_backtest(close_aligned, factor, config=cfg)
     r = bt.result
@@ -275,10 +306,12 @@ def backtest_s5():
         "notes": "Micro-cap bottom 5% by ln_capital. Consistency risk gate not applied.",
     }
 
+
 # ── 6. 多因子分位法 (S6) ──────────────────────────────────────────
 def backtest_s6():
     """S6: Multi-factor quantile chain: net_profit_growth → EBIT → small cap."""
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
 
     close_panel = cache.load_market_panel(START, END)["close"]
@@ -289,7 +322,11 @@ def backtest_s6():
     if any(x is None for x in [roe, pb, mcap]):
         return {"error": "missing factors"}
 
-    common = roe.index.intersection(pb.index).intersection(mcap.index).intersection(close_panel.index)
+    common = (
+        roe.index.intersection(pb.index)
+        .intersection(mcap.index)
+        .intersection(close_panel.index)
+    )
     factor = roe.loc[common].copy() * np.nan
     for dt in common:
         r = roe.loc[dt].dropna()
@@ -305,7 +342,9 @@ def backtest_s6():
             small = c[pb_pass].nsmallest(max(10, int(len(pb_pass) * 0.1))).index
             factor.loc[dt, small] = 1.0
 
-    close_aligned = close_panel.loc[factor.index, factor.columns].dropna(axis=1, how="all")
+    close_aligned = close_panel.loc[factor.index, factor.columns].dropna(
+        axis=1, how="all"
+    )
     cfg = FactorStrategyConfig(top_k=10, rebalance="weekly", direction="long")
     bt = run_factor_strategy_backtest(close_aligned, factor, config=cfg)
     r = bt.result
@@ -319,10 +358,12 @@ def backtest_s6():
         "notes": "Proxy: ROE>median → PB<median → small cap. JQ used net_profit_growth+EBIT.",
     }
 
+
 # ── 7. PEG + 成长 + RSRS (S7) ──────────────────────────────────────
 def backtest_s7():
     """S7: PEG + growth + small cap + RSRS."""
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
 
     close_panel = cache.load_market_panel(START, END)["close"]
@@ -333,7 +374,11 @@ def backtest_s7():
     if any(x is None for x in [roe, pe, mcap]):
         return {"error": "missing factors"}
 
-    common = roe.index.intersection(pe.index).intersection(mcap.index).intersection(close_panel.index)
+    common = (
+        roe.index.intersection(pe.index)
+        .intersection(mcap.index)
+        .intersection(close_panel.index)
+    )
     factor = roe.loc[common].copy() * np.nan
     for dt in common:
         r = roe.loc[dt].dropna()
@@ -346,7 +391,9 @@ def backtest_s7():
             small = c[peg_pass].nsmallest(max(5, int(len(peg_pass) * 0.3))).index
             factor.loc[dt, small] = 1.0
 
-    close_aligned = close_panel.loc[factor.index, factor.columns].dropna(axis=1, how="all")
+    close_aligned = close_panel.loc[factor.index, factor.columns].dropna(
+        axis=1, how="all"
+    )
     cfg = FactorStrategyConfig(top_k=4, rebalance="weekly", direction="long")
     bt = run_factor_strategy_backtest(close_aligned, factor, config=cfg)
     r = bt.result
@@ -360,10 +407,12 @@ def backtest_s7():
         "notes": "Proxy: ROE>70% → PE<median → small cap. RSRS not applied.",
     }
 
+
 # ── 8. PB-POE + 双均线 (S8) ──────────────────────────────────────
 def backtest_s8():
     """S8: PB-POE + dual MA (large cap)."""
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
 
     close_panel = cache.load_market_panel(START, END)["close"]
@@ -374,7 +423,11 @@ def backtest_s8():
     if any(x is None for x in [roe, pb, mcap]):
         return {"error": "missing factors"}
 
-    common = roe.index.intersection(pb.index).intersection(mcap.index).intersection(close_panel.index)
+    common = (
+        roe.index.intersection(pb.index)
+        .intersection(mcap.index)
+        .intersection(close_panel.index)
+    )
     factor = roe.loc[common].copy() * np.nan
     for dt in common:
         r = roe.loc[dt].dropna()
@@ -393,9 +446,13 @@ def backtest_s8():
                 if len(pass1) > 5:
                     # PB-POE score = ROE - PB (descending)
                     score = r[pass1] - p[pass1]
-                    factor.loc[dt, score.nlargest(min(100, len(pass1))).index] = score.nlargest(min(100, len(pass1))).values
+                    factor.loc[dt, score.nlargest(min(100, len(pass1))).index] = (
+                        score.nlargest(min(100, len(pass1))).values
+                    )
 
-    close_aligned = close_panel.loc[factor.index, factor.columns].dropna(axis=1, how="all")
+    close_aligned = close_panel.loc[factor.index, factor.columns].dropna(
+        axis=1, how="all"
+    )
     cfg = FactorStrategyConfig(top_k=5, rebalance="monthly", direction="long")
     bt = run_factor_strategy_backtest(close_aligned, factor, config=cfg)
     r = bt.result
@@ -409,10 +466,12 @@ def backtest_s8():
         "notes": "Large-cap: ROE>7, PB<20, PB-POE score. MA dual gate not applied (daily vs month conflict).",
     }
 
+
 # ── 9. 高增长 + PEG ≤ 1 (S9) ────────────────────────────────────
 def backtest_s9():
     """S9: High growth YoY + PEG ≤ 1 + small cap."""
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
 
     close_panel = cache.load_market_panel(START, END)["close"]
@@ -423,7 +482,11 @@ def backtest_s9():
     if any(x is None for x in [roe, pe, mcap]):
         return {"error": "missing factors"}
 
-    common = roe.index.intersection(pe.index).intersection(mcap.index).intersection(close_panel.index)
+    common = (
+        roe.index.intersection(pe.index)
+        .intersection(mcap.index)
+        .intersection(close_panel.index)
+    )
     factor = roe.loc[common].copy() * np.nan
     for dt in common:
         r = roe.loc[dt].dropna()
@@ -443,7 +506,9 @@ def backtest_s9():
                     small = c[peg_ok].nsmallest(min(10, len(peg_ok))).index
                     factor.loc[dt, small] = 1.0
 
-    close_aligned = close_panel.loc[factor.index, factor.columns].dropna(axis=1, how="all")
+    close_aligned = close_panel.loc[factor.index, factor.columns].dropna(
+        axis=1, how="all"
+    )
     cfg = FactorStrategyConfig(top_k=10, rebalance="weekly", direction="long")
     bt = run_factor_strategy_backtest(close_aligned, factor, config=cfg)
     r = bt.result
@@ -457,10 +522,12 @@ def backtest_s9():
         "notes": "Proxy: high ROE → PE(0,30) → PEG≤1 → small cap. True YoY needs financial statements.",
     }
 
+
 # ── 10. 三轮筛选 (S10) ──────────────────────────────────────
 def backtest_s10():
     """S10: Three-round screen: ROE>4 → PB top 100 → growth top 50 → MA dip."""
     from analysis_v2.core import FactorCache
+
     cache = FactorCache()
 
     close_panel = cache.load_market_panel(START, END)["close"]
@@ -502,7 +569,9 @@ def backtest_s10():
         if len(r3) > 0:
             factor.loc[dt, r3] = 1.0
 
-    close_aligned = close_panel.loc[factor.index, factor.columns].dropna(axis=1, how="all")
+    close_aligned = close_panel.loc[factor.index, factor.columns].dropna(
+        axis=1, how="all"
+    )
     cfg = FactorStrategyConfig(top_k=50, rebalance="weekly", direction="long")
     bt = run_factor_strategy_backtest(close_aligned, factor, config=cfg)
     r = bt.result
@@ -515,6 +584,7 @@ def backtest_s10():
         "win_rate": r.win_rate,
         "notes": "ROE>4 → PB top100 → growth top50. MA dip filter not applied (cross-sectional data issue).",
     }
+
 
 # ── Baseline: Equal-weight market ──────────────────────────────
 def backtest_baseline():
@@ -554,9 +624,9 @@ backtests = [
 
 all_results = {}
 for name, fn in backtests:
-    print(f"\n{'─'*60}")
+    print(f"\n{'─' * 60}")
     print(f"Running: {name}")
-    print(f"{'─'*60}")
+    print(f"{'─' * 60}")
     try:
         r = fn()
         all_results[name] = r
@@ -570,6 +640,7 @@ for name, fn in backtests:
     except Exception as e:
         print(f"  ❌ EXCEPTION: {e}")
         import traceback
+
         traceback.print_exc()
         all_results[name] = {"error": str(e)}
 
@@ -581,17 +652,35 @@ print("=" * 80)
 rows = []
 for name, r in all_results.items():
     if "error" in r:
-        rows.append({"Strategy": name, "AnnRet": "ERR", "Sharpe": "ERR", "MaxDD": "ERR",
-                      "TotRet": "ERR", "Notes": r["error"]})
+        rows.append(
+            {
+                "Strategy": name,
+                "AnnRet": "ERR",
+                "Sharpe": "ERR",
+                "MaxDD": "ERR",
+                "TotRet": "ERR",
+                "Notes": r["error"],
+            }
+        )
     else:
-        rows.append({
-            "Strategy": name,
-            "AnnRet": f"{r['annual_return']:+.2%}" if r.get('annual_return') is not None else "N/A",
-            "Sharpe": f"{r['sharpe_ratio']:.2f}" if r.get('sharpe_ratio') is not None else "N/A",
-            "MaxDD": f"{r['max_drawdown']:.2%}" if r.get('max_drawdown') is not None else "N/A",
-            "TotRet": f"{r['total_return']:+.2%}" if r.get('total_return') is not None else "N/A",
-            "Notes": r.get("notes", ""),
-        })
+        rows.append(
+            {
+                "Strategy": name,
+                "AnnRet": f"{r['annual_return']:+.2%}"
+                if r.get("annual_return") is not None
+                else "N/A",
+                "Sharpe": f"{r['sharpe_ratio']:.2f}"
+                if r.get("sharpe_ratio") is not None
+                else "N/A",
+                "MaxDD": f"{r['max_drawdown']:.2%}"
+                if r.get("max_drawdown") is not None
+                else "N/A",
+                "TotRet": f"{r['total_return']:+.2%}"
+                if r.get("total_return") is not None
+                else "N/A",
+                "Notes": r.get("notes", ""),
+            }
+        )
 
 summary = pd.DataFrame(rows)
 print(summary.to_string(index=False))

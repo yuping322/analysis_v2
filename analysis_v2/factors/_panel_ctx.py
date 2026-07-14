@@ -547,8 +547,8 @@ class PanelContext:
         def _compute():
             ho = self.high - self.open_
             ol = np.maximum(self.open_ - self.low, 0.0001)
-            sum_ho = _rsum(ho, self.gl, window, window).to_numpy(dtype=np.float32)
-            sum_ol = _rsum(ol, self.gl, window, window).to_numpy(dtype=np.float32)
+            sum_ho = _rsum(ho, self.gl, window, window).to_numpy(dtype=np.float64)
+            sum_ol = _rsum(ol, self.gl, window, window).to_numpy(dtype=np.float64)
             return np.where(sum_ol != 0, sum_ho / sum_ol * 100.0, 100.0)
 
         return self._lazy(f"ar_{window}", _compute)
@@ -560,8 +560,8 @@ class PanelContext:
             pc = _rshift(self.close, self.gl, 1)
             h_pc = np.maximum(self.high - pc, 0.0)
             pc_l = np.maximum(pc - self.low, 0.0)
-            sum_h = _rsum(h_pc, self.gl, window, window).to_numpy(dtype=np.float32)
-            sum_l = _rsum(pc_l, self.gl, window, window).to_numpy(dtype=np.float32)
+            sum_h = _rsum(h_pc, self.gl, window, window).to_numpy(dtype=np.float64)
+            sum_l = _rsum(pc_l, self.gl, window, window).to_numpy(dtype=np.float64)
             return np.where(sum_l != 0, sum_h / sum_l * 100.0, 100.0)
 
         return self._lazy(f"br_{window}", _compute)
@@ -572,7 +572,7 @@ class PanelContext:
         def _compute():
             ret = _rpct(self.close, self.gl, 1)
             up = np.where(ret > 0, 1.0, 0.0)
-            return _rm(up, self.gl, window, window).to_numpy(dtype=np.float32) * 100.0
+            return _rm(up, self.gl, window, window).to_numpy(dtype=np.float64) * 100.0
 
         return self._lazy(f"psy_{window}", _compute)
 
@@ -588,9 +588,9 @@ class PanelContext:
             av = np.where(av_mask, self.volume, 0.0)
             bv = np.where(bv_mask, self.volume, 0.0)
             cv = np.where(cv_mask, self.volume, 0.0)
-            sum_av = _rsum(av, self.gl, window, window).to_numpy(dtype=np.float32)
-            sum_bv = _rsum(bv, self.gl, window, window).to_numpy(dtype=np.float32)
-            sum_cv = _rsum(cv, self.gl, window, window).to_numpy(dtype=np.float32)
+            sum_av = _rsum(av, self.gl, window, window).to_numpy(dtype=np.float64)
+            sum_bv = _rsum(bv, self.gl, window, window).to_numpy(dtype=np.float64)
+            sum_cv = _rsum(cv, self.gl, window, window).to_numpy(dtype=np.float64)
             denom = sum_bv + 0.5 * sum_cv
             return np.where(denom != 0, (sum_av + 0.5 * sum_cv) / denom * 100.0, 100.0)
 
@@ -600,9 +600,10 @@ class PanelContext:
         """WVAD 威廉变异离散量: rolling sum of (C-O)/(H-L) * V"""
 
         def _compute():
-            denom = np.where(self.high != self.low, self.high - self.low, 1.0)
-            wad = (self.close - self.open_) / denom * self.volume
-            return _rsum(wad, self.gl, window, window).to_numpy(dtype=np.float32)
+            # 提高精度至 float64 以匹配 pandas serial compute 的行为
+            denom = np.where(self.high != self.low, self.high - self.low, np.nan)
+            wad = np.where(np.isnan(denom), 0.0, (self.close - self.open_) / denom * self.volume)
+            return _rsum(wad, self.gl, window, window).to_numpy(dtype=np.float64)
 
         return self._lazy(f"wvad_{window}", _compute)
 

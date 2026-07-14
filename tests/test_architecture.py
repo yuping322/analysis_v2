@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import ast
 import pathlib
+import re as _re
 import sys
+
+import pytest
 
 SCAN_ROOTS: list[pathlib.Path] = [
     pathlib.Path("analysis_v2/evaluation"),
@@ -166,3 +169,97 @@ def test_scoring_no_evaluation_internals():
         f"  {chr(10).join(chr(32) * 4 + v for v in violators)}\n\n"
         f"Use the public API: from analysis_v2.evaluation import X"
     )
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# ADR-0004 — unified strategy comparability guardrails
+# ═══════════════════════════════════════════════════════════════════════════
+
+_REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
+_IMPORT_RE = _re.compile(r"^\s*(?:from|import)\s+analysis_v2\.(strategies|ml)\b")
+
+
+def test_no_root_strategies_package():
+    """The repo-root strategies/ package (self-contained registry + engine,
+    parallel to analysis_v2/strategies/) must not come back (ADR-0004)."""
+    assert not (_REPO_ROOT / "strategies").exists(), (
+        "Root-level strategies/ package reappeared — strategies belong in "
+        "analysis_v2/strategies/ (see analysis_v2/strategies/regime/ for S1-S4)."
+    )
+
+
+def test_backtesting_does_not_import_strategies_or_ml():
+    backtesting_dir = _REPO_ROOT / "analysis_v2" / "backtesting"
+    offenders = []
+    for path in sorted(backtesting_dir.rglob("*.py")):
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            m = _IMPORT_RE.match(line)
+            if m and m.group(1) in ("strategies", "ml"):
+                offenders.append(f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}")
+    assert not offenders, "backtesting/ must not import strategies/ml:\n" + "\n".join(offenders)
+
+
+def test_strategies_does_not_import_ml():
+    strategies_dir = _REPO_ROOT / "analysis_v2" / "strategies"
+    offenders = []
+    for path in sorted(strategies_dir.rglob("*.py")):
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            m = _IMPORT_RE.match(line)
+            if m and m.group(1) == "ml":
+                offenders.append(f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}")
+    assert not offenders, "strategies/ must not import ml:\n" + "\n".join(offenders)
+
+
+def test_shared_cost_defaults_are_consistent():
+    """All backtest entry points default to the same TradingCosts (ADR-0004)."""
+    import inspect
+
+    from analysis_v2.backtesting.cost_model import DEFAULT_COSTS
+    from analysis_v2.backtesting.engine import single_factor_backtest
+    from analysis_v2.backtesting.factor_strategy import FactorStrategyConfig
+    from analysis_v2.backtesting.types import BacktestConfig
+    from analysis_v2.backtesting.unified_bt import run_backtest
+
+    engine_sig = inspect.signature(single_factor_backtest)
+    unified_sig = inspect.signature(run_backtest)
+
+    assert engine_sig.parameters["commission"].default == DEFAULT_COSTS.commission
+    assert engine_sig.parameters["slippage"].default == DEFAULT_COSTS.slippage
+    assert engine_sig.parameters["stamp_tax"].default == DEFAULT_COSTS.stamp_tax
+    assert FactorStrategyConfig().commission == DEFAULT_COSTS.commission
+    assert FactorStrategyConfig().slippage == DEFAULT_COSTS.slippage
+    assert BacktestConfig().commission == DEFAULT_COSTS.commission
+    assert BacktestConfig().risk_free_rate == DEFAULT_COSTS.risk_free_rate
+    assert unified_sig.parameters["cost_bp"].default == pytest.approx(DEFAULT_COSTS.cost_bp)
+
+
+def test_run_strategy_backtest_is_exported():
+    from analysis_v2.backtesting import DEFAULT_COSTS, TradingCosts, run_strategy_backtest
+
+    assert callable(run_strategy_backtest)
+    assert isinstance(DEFAULT_COSTS, TradingCosts)
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["S1_RegimeConditional", "S2_DynamicWeights", "S3_FscoreQuality", "S4_LowVolDefensive"],
+)
+def test_regime_strategy_registered_and_conformant(name):
+    from analysis_v2.strategies.protocol import Strategy
+    from analysis_v2.strategies.registry import ALL_STRATEGIES, strategy_registry
+
+    assert name in ALL_STRATEGIES
+    instance = strategy_registry.get(name)
+    assert isinstance(instance, Strategy)
+    assert instance.name
+
+
+def test_legacy_strategy_metadata_has_single_source():
+    """ml/platform's legacy strategy metadata must be the same object as the
+    canonical analysis_v2.strategies.legacy registry, not a duplicate."""
+    from analysis_v2.ml.platform.components.strategy import (
+        legacy_strategies as ml_legacy_module,
+    )
+    from analysis_v2.strategies import legacy as canonical_legacy_module
+
+    assert ml_legacy_module.LEGACY_STRATEGIES is canonical_legacy_module.LEGACY_STRATEGIES

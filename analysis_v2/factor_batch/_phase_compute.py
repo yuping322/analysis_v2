@@ -13,7 +13,6 @@
 from __future__ import annotations
 
 import gc
-import uuid
 import logging
 import os
 import threading
@@ -29,6 +28,7 @@ from ._audit import _log_memory
 
 from ..core.schemas.factor_schemas import FACTOR_BASE_SCHEMA
 from ..core.store.normalize import normalize_for_storage
+from ..core.store.parquet import write_atomic_parquet
 from ._phase_write import (
     _filter_existing_factors,
     _write_factor_result,
@@ -241,10 +241,10 @@ def _phase2_individual(
                 )
                 max_workers = 1
             else:
-                max_workers = min(len(fast_items), max(1, (config.workers or 4)), 2)
+                max_workers = min(len(fast_items), max(1, (config.workers or 4)))
         else:
             max_workers = 1
-        _file_group_timeout = 3600
+        _file_group_timeout = 7200
 
         ex = ThreadPoolExecutor(max_workers=max_workers)
         try:
@@ -988,9 +988,7 @@ def _phase_cross_sectional(
             primary_key=["symbol", "date"],
             preserve_extra=True,
         )
-        tmp_path = cross_path + ".tmp." + uuid.uuid4().hex
-        df_new.to_parquet(tmp_path, index=False)
-        os.replace(tmp_path, cross_path)
+        write_atomic_parquet(df_new, cross_path, schema=FACTOR_BASE_SCHEMA)
         gc.collect()
         s2cross_write += time.time() - t
 

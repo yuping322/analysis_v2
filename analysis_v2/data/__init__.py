@@ -114,17 +114,10 @@ try:
 except ImportError:
     JoinQuantDataSource = None  # type: ignore
 
-# JoinQuant CLI 适配器（通过 JS CLI 调用 Notebook）
-try:
-    from .joinquant_cli_adapter import JoinQuantCLIAdapter
-except ImportError:
-    JoinQuantCLIAdapter = None  # type: ignore
-
-# Lixinger / BigQuant / Mootdx / THSQuant — 懒加载
+# Lixinger / BigQuant / Mootdx — 懒加载
 LixingerDataSource = None
 BigQuantDataSource = None
 MootdxDataSource = None
-THSQuantDataSource = None
 NewsNowDataSource = None
 
 # BigQuant 适配器（通过 CLI）
@@ -139,20 +132,11 @@ try:
 except ImportError:
     LixingerDataSource = None  # type: ignore
 
-# THSQuant 适配器
-try:
-    from .thsquant_adapter import THSQuantDataSource
-except ImportError:
-    THSQuantDataSource = None  # type: ignore
-
 # Mootdx 通达信实时数据源适配器
 try:
     from .mootdx_adapter import MootdxDataSource
 except ImportError:
     MootdxDataSource = None  # type: ignore
-
-# RiceQuant 适配器（通过 JS CLI 调用 Notebook）
-# from .ricequant_adapter import RiceQuantDataSource
 
 # 数据源适配器（懒加载 - 避免导入 akshare 触发 py_mini_racer dlsym 崩溃）
 _ADAPTER_CLASSES = {
@@ -211,12 +195,8 @@ def _ensure_initialized() -> None:
             _init_and_register("jk2bt", Jk2btDataAdapter())
         elif DEFAULT_DATA_SOURCE == "joinquant" and JoinQuantDataSource is not None:
             _init_and_register("joinquant", JoinQuantDataSource())
-        elif DEFAULT_DATA_SOURCE == "joinquant_cli" and JoinQuantCLIAdapter is not None:
-            _init_and_register("joinquant_cli", JoinQuantCLIAdapter())
         elif DEFAULT_DATA_SOURCE == "bigquant" and BigQuantDataSource is not None:
             _init_and_register("bigquant", BigQuantDataSource())
-        elif DEFAULT_DATA_SOURCE == "thsquant" and THSQuantDataSource is not None:
-            _init_and_register("thsquant", THSQuantDataSource())
         elif DEFAULT_DATA_SOURCE == "mootdx" and MootdxDataSource is not None:
             from ..core.config import MOOTDX_BESTIP, MOOTDX_TIMEOUT
 
@@ -280,6 +260,7 @@ _API_METHODS = [
     "get_money_flow",
     "get_north_money",
     "get_north_money_holdings",
+    "get_sector_fund_flow",
     "get_analyst_forecast",
     "get_trading_calendar",
     "get_stock_info",
@@ -304,6 +285,8 @@ _API_METHODS = [
     "get_institutional_research",
     "get_concept_list",
     "get_concept_constituents",
+    "get_sector_fund_flow",
+    "get_stock_hk_daily",
     "get_stock_industry",
     "get_name_history",
     "get_st_stocks",
@@ -427,13 +410,10 @@ __all__ = [
     "TushareDataSource",
     "EFinanceDataSource",
     "JoinQuantDataSource",
-    "JoinQuantCLIAdapter",
-    "RiceQuantDataSource",
     "BigQuantDataSource",
     "MootdxDataSource",
     "NewsNowDataSource",
     "LixingerDataSource",
-    "THSQuantDataSource",
     "get_news_data",
     "get_news_sources",
 ] + _API_METHODS

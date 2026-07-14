@@ -15,48 +15,44 @@ Factors (all cross-sectional ranking based):
 from __future__ import annotations
 
 import logging
-import glob
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from ..core import FactorCache
 from .base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
-_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
-_MARKET_DIR = _PROJECT_ROOT / "data_cache" / "market_data" / "daily"
-_CACHE_DIR = _PROJECT_ROOT / "data_cache"
-
 
 def _load_panel(subdir: str, start_ymd: str = "2024-01-01", end_ymd: str = "2026-06-30",
                 value_col: str = "close") -> pd.DataFrame:
-    """Load a date×symbol panel from parquet partition."""
-    import glob as _glob
-    base = _MARKET_DIR / subdir
-    p = str(base / "date=*/data.parquet")
-    files = sorted(_glob.glob(p))
-    if not files:
+    """Load a date×symbol panel via FactorCache."""
+    cache = FactorCache()
+    if subdir == "stock_daily":
+        panels = cache.load_market_panel(start_ymd, end_ymd, columns=[value_col])
+        panel = panels.get(value_col, pd.DataFrame())
+        if not panel.empty:
+            panel = panel.apply(pd.to_numeric, errors="coerce").sort_index().astype(float)
+            panel.columns = panel.columns.str.lower()
+        return panel
+    per_date = cache.load_meta_panel(subdir, start_ymd, end_ymd, ignore_partition=True)
+    if not isinstance(per_date, dict) or not per_date:
         return pd.DataFrame()
-    filtered = []
-    for fp in files:
-        date_str = Path(fp).parent.name.replace("date=", "")
-        if start_ymd <= date_str <= end_ymd:
-            filtered.append(fp)
-    if not filtered:
+    rows = []
+    for _dstr, df in per_date.items():
+        if df is None or df.empty or value_col not in df.columns:
+            continue
+        keep = ["symbol", value_col]
+        rows.append(df[keep].copy())
+    if not rows:
         return pd.DataFrame()
-    parts = []
-    for fp in filtered:
-        date_str = Path(fp).parent.name.replace("date=", "")
-        part = pd.read_parquet(fp)
-        part["date"] = pd.to_datetime(date_str)
-        parts.append(part)
-    df = pd.concat(parts, ignore_index=True)
-    df = df[(df["date"] >= start_ymd) & (df["date"] <= end_ymd)]
-    panel = df.pivot_table(index="date", columns="symbol", values=value_col, aggfunc="first")
+    all_df = pd.concat(rows, ignore_index=True)
+    if "date" not in all_df.columns:
+        all_df["date"] = pd.NaT
+    panel = all_df.pivot_table(index="date", columns="symbol", values=value_col, aggfunc="first")
     panel = panel.sort_index().astype(float)
     panel.columns = panel.columns.str.lower()
     return panel
@@ -64,48 +60,41 @@ def _load_panel(subdir: str, start_ymd: str = "2024-01-01", end_ymd: str = "2026
 
 def _load_index_series(start_ymd: str = "2024-01-01", end_ymd: str = "2026-06-30",
                        index_code: str = "000905.SH") -> pd.Series:
-    """Load index daily close series."""
-    import glob as _glob
-    base = _MARKET_DIR / "index_daily"
-    p = str(base / "date=*/data.parquet")
-    files = sorted(_glob.glob(p))
-    if not files:
+    """Load index daily close series via FactorCache."""
+    cache = FactorCache()
+    per_date = cache.load_meta_panel("index_daily", start_ymd, end_ymd, ignore_partition=True)
+    if not isinstance(per_date, dict) or not per_date:
         return pd.Series(dtype=float)
-    filtered = []
-    for fp in files:
-        date_str = Path(fp).parent.name.replace("date=", "")
-        if start_ymd <= date_str <= end_ymd:
-            filtered.append(fp)
-    if not filtered:
+    rows = []
+    for _dstr, df in per_date.items():
+        if df is None or df.empty:
+            continue
+        if "index_code" not in df.columns or "close" not in df.columns:
+            continue
+        rows.append(df[["index_code", "close"]].copy())
+    if not rows:
         return pd.Series(dtype=float)
-    parts = []
-    for fp in filtered:
-        date_str = Path(fp).parent.name.replace("date=", "")
-        part = pd.read_parquet(fp)
-        part["date"] = pd.to_datetime(date_str)
-        parts.append(part)
-    df = pd.concat(parts, ignore_index=True)
-    df = df[(df["date"] >= start_ymd) & (df["date"] <= end_ymd)]
-    # Find the CSI500 index (000905.SH), case-insensitive
+    all_idx = pd.concat(rows, ignore_index=True)
     target = index_code.lower()
-    match = df[df["index_code"].str.lower() == target]
+    match = all_idx[all_idx["index_code"].str.lower() == target]
     if match.empty:
         return pd.Series(dtype=float)
-    return match.set_index("date")["close"].sort_index()
+    close = match["close"]
+    if not isinstance(close.index, pd.DatetimeIndex):
+        close.index = pd.to_datetime(close.index)
+    return close.sort_index()
 
 
 def _load_industry_map() -> dict:
-    """Load symbol → industry_code mapping."""
-    ind_path = _CACHE_DIR / "market_data" / "meta" / "industry"
-    fetch_dirs = sorted(ind_path.glob("fetch_date=*"))
-    if not fetch_dirs:
+    """Load symbol → industry_code mapping via FactorCache snapshot."""
+    cache = FactorCache()
+    meta = cache.load_meta_panel("industry")
+    if not isinstance(meta, pd.DataFrame) or meta.empty:
         return {}
-    latest = fetch_dirs[-1]
-    parquet_files = sorted(latest.glob("*.parquet"))
-    if not parquet_files:
+    meta = meta.copy()
+    if "symbol" not in meta.columns:
         return {}
-    meta = pd.read_parquet(parquet_files[0])
-    meta["symbol"] = meta["symbol"].str.lower()
+    meta["symbol"] = meta["symbol"].astype(str).str.lower()
     meta["industry_l2"] = meta.get("industry_l2", meta.get("industry_code", "OTHER")).fillna("OTHER").astype(str)
     return dict(zip(meta["symbol"], meta["industry_l2"]))
 

@@ -23,9 +23,11 @@ from __future__ import annotations
 import json
 import logging
 from datetime import datetime
-import numpy as np
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
+
+import numpy as np
+import pandas as pd
 
 from analysis_v2.evaluation.panel_utils import build_returns_panel
 from analysis_v2.evaluation.unified_types import (
@@ -36,10 +38,35 @@ from analysis_v2.evaluation.unified_types import (
     UnifiedConfig,
 )
 
-import pandas as pd
-
-
 logger = logging.getLogger(__name__)
+
+
+def _prune_old_unified_reports(report_dir, factor_name, max_runs=3):
+    """Remove old reports for same factor, keeping only ``max_runs`` most recent.
+
+    Returns number of files deleted.
+    """
+    import re as _re
+    deleted = 0
+    for ext in ("html", "json"):
+        pattern = _re.compile(
+            r"^(\d{8}_\d{6})_" + _re.escape(factor_name) + r"\." + ext + r"$"
+        )
+        candidates = []
+        for f in report_dir.glob("*." + ext):
+            m = pattern.match(f.name)
+            if m:
+                candidates.append((m.group(1), f))
+        if len(candidates) <= max_runs:
+            continue
+        candidates.sort(key=lambda x: x[0], reverse=True)
+        for _, f in candidates[max_runs:]:
+            try:
+                f.unlink()
+                deleted += 1
+            except OSError:
+                pass
+    return deleted
 
 
 def _gate_impact(gr: GateResult) -> str | None:
@@ -177,6 +204,9 @@ class UnifiedEvaluator:
             )
 
             # 构建 GateContext
+            # cache["expression"] is read by CrossPoolGate and WQGate (live
+            # mode); without it they always fall through to their
+            # factor_not_available / missing-expression paths.
             ctx = GateContext(
                 factor_panel=factor_panel,
                 close_data=close_data,
@@ -188,6 +218,7 @@ class UnifiedEvaluator:
                     "direction": spec.direction,
                             "periods": self.config.periods,
                 },
+                cache={"expression": spec.expression or ""},
             )
 
             # ── Step 2: 统一运行所有 factor-scope Gates（quality_gate, oos,
@@ -437,20 +468,9 @@ class UnifiedEvaluator:
 
     def _load_close(self, universe: str) -> Any:
         """从数据源加载指定池的收盘价，返回 date×symbol 宽表。"""
-        import logging
-        import traceback
-        from pathlib import Path
-        
+
         import pandas as pd
-        import pyarrow.parquet as pq
-        
-        # Determine project root to find stock_daily cache
-        stock_daily = Path(__file__).resolve().parent.parent.parent.parent / "data_cache" / "market_data" / "daily" / "stock_daily"
-        if not stock_daily.exists() or not stock_daily.is_dir():
-            logger.warning("_load_close failed for universe=%s: stock_daily cache not found at %s", universe, stock_daily)
-            logger.warning("Cannot load close data for universe=%s, using empty DataFrame", universe)
-            return pd.DataFrame()
-        
+
         try:
             # Scan stock_daily/date=YYYY-MM-DD/data.parquet for close prices
             date_dirs = sorted(
@@ -510,9 +530,8 @@ class UnifiedEvaluator:
             logger.info("Loaded close data for universe=%s: %d dates x %d symbols", universe, close_wide.shape[0], close_wide.shape[1])
             return close_wide
         except Exception as e:
-            logger.warning("_load_close failed for universe=%s: %s", universe, e)
-            logger.debug("_load_close traceback: %s", traceback.format_exc())
-            logger.warning("Cannot load close data for universe=%s, using empty DataFrame", universe)
+            logger.debug("FactorCache._load_close failed: %s", e)
+            logger.warning("Cannot load close data for universe=%s: %s", universe, e)
             return pd.DataFrame()
 
     def _run_backtest(
@@ -629,6 +648,9 @@ class UnifiedEvaluator:
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
         safe_name = spec.name.replace("/", "_").replace("\\", "_")
         stem = f"{ts}_{safe_name}"
+
+        # Retention
+        _prune_old_unified_reports(base_dir, safe_name, max_runs=3)
 
         # JSON 导出
         if self.config.export_json:

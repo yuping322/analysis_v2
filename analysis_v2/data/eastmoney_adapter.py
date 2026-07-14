@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import socket
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -35,6 +36,10 @@ logger = logging.getLogger(__name__)
 _NETWORK_TIMEOUT = 10
 _CIRCUIT_THRESHOLD = 5
 _CIRCUIT_COOLDOWN = 300
+
+# Stray Chinese column detection — used by get_financial to drop original Sina API
+# columns after mapping to English names, preventing extra columns leaking into storage.
+_CHINESE_RE = re.compile(r"[\u4e00-\u9fff]")
 
 
 @contextmanager
@@ -317,7 +322,7 @@ class EastMoneyDataSource(AbstractDataSource):
             ak_symbol = self._normalize_symbol(symbol)
             adj = "" if adjust == "none" else adjust
 
-            cache_key = f"{symbol}:{end_date}:{count}"
+            cache_key = f"{symbol}:{end_date}:{count}:{adjust}"
             cached = self._daily_cache.get(cache_key)
             if cached is not None:
                 return cached
@@ -343,6 +348,7 @@ class EastMoneyDataSource(AbstractDataSource):
                     "成交量": "volume",
                     "成交额": "amount",
                     "换手率": "turnover_rate",
+                    "涨跌幅": "change_pct",
                 }
                 df = self._normalize_df_columns(df, col_map)
                 df = self._set_datetime_index(df, "date")
@@ -356,6 +362,7 @@ class EastMoneyDataSource(AbstractDataSource):
                         "volume",
                         "amount",
                         "turnover_rate",
+                        "change_pct",
                     ],
                 )
                 if start_date:
@@ -466,15 +473,19 @@ class EastMoneyDataSource(AbstractDataSource):
             except AttributeError:
                 # Fallback for older akshare (pre-1.14)
                 fmt_date = self._normalize_date(date)
-                df = ak.stock_zh_a_tick_txjs(symbol=ak_symbol, trade_date=fmt_date)
-                col_map = {
-                    "时间": "time",
-                    "价格": "price",
-                    "成交量": "volume",
-                    "成交额": "amount",
-                    "买盘量": "bid_volume",
-                    "卖盘量": "ask_volume",
-                }
+                try:
+                    df = ak.stock_zh_a_tick_txjs(symbol=ak_symbol, trade_date=fmt_date)
+                    col_map = {
+                        "时间": "time",
+                        "价格": "price",
+                        "成交量": "volume",
+                        "成交额": "amount",
+                        "买盘量": "bid_volume",
+                        "卖盘量": "ask_volume",
+                    }
+                except (AttributeError, Exception):
+                    # akshare removed both tx_js and txjs tick APIs — return empty gracefully
+                    return pd.DataFrame()
             if df is None or df.empty:
                 return pd.DataFrame()
             df = self._normalize_df_columns(df, col_map)
@@ -822,6 +833,23 @@ class EastMoneyDataSource(AbstractDataSource):
                 for old, new in field_map.items():
                     if old in df.columns:
                         df[new] = df[old]
+            # Drop original Chinese columns (mapped to English above) so they
+            # don't leak into storage as duplicate extras.
+            df = df.drop(
+                columns=[c for c in field_map if c in df.columns], errors="ignore"
+            )
+            # Drop the exclude_cols (data-source metadata) after numeric
+            # conversion — they served their purpose during parsing.
+            df = df.drop(columns=list(exclude_cols), errors="ignore")
+            # Final whitelist: drop any remaining stray Chinese-named columns
+            # (e.g. fields we didn't map, or new fields Sina adds in the future).
+            _stray_chinese = [
+                c
+                for c in df.columns
+                if isinstance(c, str) and _CHINESE_RE.search(c)
+            ]
+            if _stray_chinese:
+                df = df.drop(columns=_stray_chinese, errors="ignore")
             return df.sort_index()
         except Exception as e:
             log_api_error(f"get_financial for {symbol}, table={table}", e)
@@ -1747,7 +1775,7 @@ class EastMoneyDataSource(AbstractDataSource):
         end_date: str | None = None,
         count: int | None = None,
     ) -> pd.DatetimeIndex:
-        """获取交易日历（使用 exchange_calendars，包含真实 A 股休市日）"""
+        """获取交易日历（优先 exchange_calendars，fallback 生成周一到周五）"""
         try:
             import exchange_calendars as ec
 
@@ -1762,9 +1790,23 @@ class EastMoneyDataSource(AbstractDataSource):
                 sessions = sessions[-count:]
 
             return pd.DatetimeIndex(sessions)
+        except ImportError:
+            logger.warning("exchange_calendars not installed, falling back to weekday calendar")
+            _start = start_date or "2018-01-01"
+            _end = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
+            sessions = pd.bdate_range(_start, _end)
+            if count is not None and len(sessions) > count:
+                sessions = sessions[-count:]
+            return pd.DatetimeIndex(sessions)
         except Exception as e:
             log_api_error("get_trading_calendar", e)
-            return pd.DatetimeIndex([])
+            logger.warning("Falling back to weekday calendar due to error: %s", e)
+            _start = start_date or "2018-01-01"
+            _end = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
+            sessions = pd.bdate_range(_start, _end)
+            if count is not None and len(sessions) > count:
+                sessions = sessions[-count:]
+            return pd.DatetimeIndex(sessions)
 
     def get_stock_info(self, symbol: str) -> dict:
         self._require_available()

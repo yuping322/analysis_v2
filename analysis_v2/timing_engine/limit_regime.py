@@ -22,9 +22,10 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
-import duckdb
 import numpy as np
 import pandas as pd
+
+from analysis_v2.core import FactorCache
 
 logger = logging.getLogger(__name__)
 
@@ -69,26 +70,40 @@ class LimitRegimeDetector:
     ):
         self.ice_threshold = ice_threshold
         self.heat_threshold = heat_threshold
+        # 保留以兼容旧调用方；当前实现走 FactorCache，不直接消费路径
         self.stock_daily_path = stock_daily_path
-        self._con = duckdb.connect()
 
     def _is_limit_up(self, change_pct: float) -> bool:
         return (9.5 <= change_pct <= 11.0) or (19.5 <= change_pct <= 21.0)
 
-    def load_stock_daily(self, start_date: str = "2015-01-01") -> pd.DataFrame:
-        path = self.stock_daily_path or (
-            Path(__file__).parent.parent.parent / "data_cache" / "market_data" / "daily" / "stock_daily"
+    def load_stock_daily(
+        self,
+        start_date: str = "2015-01-01",
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """通过 FactorCache 加载每日 change_pct + pre_close 面板。
+
+        Returns:
+            DataFrame with columns [date, symbol, change_pct]
+        """
+        from datetime import datetime
+        end = end_date or datetime.now().strftime("%Y-%m-%d")
+        panels = FactorCache().load_market_panel(
+            start_date, end, columns=["change_pct", "pre_close"]
         )
-        df = self._con.execute(f"""
-            SELECT date, symbol, change_pct
-            FROM read_parquet('{path}/*/*.parquet')
-            WHERE date >= '{start_date}'
-              AND change_pct IS NOT NULL
-              AND pre_close > 0
-            ORDER BY date, symbol
-        """).df()
-        df['date'] = pd.to_datetime(df['date'])
-        return df
+        change_pct = panels.get("change_pct")
+        pre_close = panels.get("pre_close")
+        if change_pct is None or pre_close is None or change_pct.empty:
+            return pd.DataFrame(columns=["date", "symbol", "change_pct"])
+
+        long_cp = change_pct.stack().rename("change_pct").reset_index()
+        long_pc = pre_close.stack().rename("pre_close").reset_index()
+        merged = long_cp.merge(long_pc, on=["date", "symbol"], how="inner")
+        merged = merged[
+            merged["change_pct"].notna() & (merged["pre_close"] > 0)
+        ]
+        merged["date"] = pd.to_datetime(merged["date"])
+        return merged[["date", "symbol", "change_pct"]].sort_values(["date", "symbol"])
 
     def build_regime_machine(self, sd: pd.DataFrame | None = None) -> pd.DataFrame:
         """从 stock_daily 计算每日情绪状态。"""
@@ -145,8 +160,5 @@ class LimitRegimeDetector:
             matrix[s_from] = {'n': total}
             for s_to in states:
                 cnt = len(sub[sub['regime'] == s_to])
-                matrix[s_from][s_to] = round(cnt / total, 3) if total > 0 else 0
+        matrix[s_from][s_to] = round(cnt / total, 3) if total > 0 else 0
         return matrix
-
-    def close(self):
-        self._con.close()

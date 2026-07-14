@@ -429,7 +429,7 @@ def generate_full_report(
         factor_name, ic_series, group_returns, metrics, equity_curve
     )
 
-    output_path = str(Path(output_dir) / f"{factor_name}_report.html")
+    output_path = str(Path(output_dir) / f"{factor_name.lower()}_report.html")
     sheet.save(output_path, format="html")
     return output_path
 

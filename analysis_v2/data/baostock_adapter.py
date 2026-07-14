@@ -234,8 +234,7 @@ class BaoStockDataSource(AbstractDataSource):
             if not self._ensure_connected():
                 return pd.DataFrame()
             bs_symbol = self._normalize_symbol(symbol)
-            # BaoStock only supports peTTM and psTTM fields
-            # pb and pcfTTM fields return error_code 10004012
+            # BaoStock only supports peTTM and psTTM fields    # pb and pcfTTM fields return error_code 10004012
             fields = "date,peTTM,psTTM"
 
             # Estimate date range if not provided
@@ -259,6 +258,7 @@ class BaoStockDataSource(AbstractDataSource):
             df = df.rename(columns={"peTTM": "pe_ratio", "psTTM": "ps_ratio"})
             df = self._to_numeric_cols(df, ["pe_ratio", "ps_ratio"])
             # Add pb_ratio and pcf_ratio as NaN since BaoStock doesn't support them
+            # Bug 27: 用 np.nan 而非 None 保持 float64 类型
             df["pb_ratio"] = np.nan
             df["pcf_ratio"] = np.nan
             # Remove rows where all valuation fields are empty
@@ -816,7 +816,8 @@ class BaoStockDataSource(AbstractDataSource):
     ) -> pd.DatetimeIndex:
         try:
             if not self._ensure_connected():
-                return pd.DataFrame()
+                # Bug 28: 返回 DatetimeIndex 而非 DataFrame，符合签名
+                return pd.DatetimeIndex([])
             # If count is specified, estimate start_date
             if count is not None and start_date is None:
                 from datetime import datetime, timedelta

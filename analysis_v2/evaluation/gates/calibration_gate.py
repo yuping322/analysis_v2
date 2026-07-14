@@ -18,13 +18,27 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# 默认校准参数（经验拟合，可用于 calibration.py 不可用时的 fallback）
-_DEFAULT_CALIBRATION = {
-    "slope": 0.7,
-    "intercept": 0.01,
-    "r2": 0.65,
-    "fit_date": "2026-06-03",
-}
+
+def _default_calibration() -> dict:
+    """Fallback calibration params, used when no real snapshot has been fit.
+
+    fit_date is generated at call time (today) rather than hardcoded: this is
+    not a real calibration event, so it must not be treated as an increasingly
+    stale one by _check_drift. The distinct staleness signal for "we've never
+    actually calibrated" is calibrator_found=False in the evidence, not a
+    fabricated old fit_date.
+    """
+    import time
+    from datetime import date
+
+    return {
+        "slope": 0.7,
+        "intercept": 0.01,
+        "r2": 0.65,
+        "fit_date": date.today().isoformat(),
+        "timestamp": time.time(),
+        "calibrator_found": False,
+    }
 
 
 class CalibrationGate(Gate):
@@ -58,7 +72,7 @@ class CalibrationGate(Gate):
         # 2. 加载校准参数
         calibrator = self._load_calibrator()
         if calibrator is None:
-            calibrator = dict(_DEFAULT_CALIBRATION)
+            calibrator = _default_calibration()
 
         # 3. 预测 Cloud IC
         predicted_cloud = self._predict_cloud(local_ic, calibrator)
@@ -80,6 +94,7 @@ class CalibrationGate(Gate):
                 "intercept": calibrator.get("intercept"),
                 "r2": calibrator.get("r2"),
                 "fit_date": calibrator.get("fit_date", "unknown"),
+                "calibrator_found": calibrator.get("calibrator_found", True),
             },
             "drift_status": drift.get("status", "unknown"),
             "drift_details": drift,
@@ -152,23 +167,61 @@ class CalibrationGate(Gate):
         return float(ic_series.mean())
 
     def _load_calibrator(self) -> dict | None:
-        try:
-            from analysis_v2.evaluation.statistics.calibration import calibrate_ic, cloud_pass_predicted
+        """Load a real persisted calibration snapshot, if one has been fit.
 
-            return {"calibrator_found": True}
+        Returns None (not a fabricated success) when no snapshot exists yet —
+        the caller falls back to _default_calibration() and reports
+        calibrator_found=False honestly instead of pretending one was found.
+        """
+        try:
+            from analysis_v2.evaluation.statistics.calibration_drift import (
+                load_latest_snapshot,
+            )
+
+            snapshot = load_latest_snapshot(self.db_path)
+            if snapshot is None:
+                return None
+            snapshot = dict(snapshot)
+            snapshot["calibrator_found"] = True
+            if snapshot.get("timestamp") is not None and "fit_date" not in snapshot:
+                from datetime import datetime
+
+                snapshot["fit_date"] = datetime.fromtimestamp(
+                    snapshot["timestamp"]
+                ).date().isoformat()
+            return snapshot
         except Exception:
             return None
 
     def _predict_cloud(self, local_ic: float, calibrator: dict) -> float:
-        slope = calibrator.get("slope", _DEFAULT_CALIBRATION["slope"])
-        intercept = calibrator.get("intercept", _DEFAULT_CALIBRATION["intercept"])
+        defaults = _default_calibration()
+        slope = calibrator.get("slope", defaults["slope"])
+        intercept = calibrator.get("intercept", defaults["intercept"])
         return float(slope * local_ic + intercept)
 
     def _check_drift(self, calibrator: dict) -> dict:
         try:
             from analysis_v2.evaluation.statistics.calibration_drift import check_calibration_health
 
-            return check_calibration_health(calibrator)
+            result = check_calibration_health(calibrator)
+            # check_calibration_health() returns healthy/stale/slope_drift/
+            # ic_drift/messages, not the status/reason keys evaluate() reads
+            # for evidence and recommendations — normalize here so a real
+            # drift result actually surfaces instead of always showing
+            # "unknown".
+            if result.get("stale"):
+                status = "stale"
+            elif result.get("slope_drift") or result.get("ic_drift"):
+                status = "drifted"
+            elif result.get("healthy", True):
+                status = "fresh"
+            else:
+                status = "unhealthy"
+            result.setdefault("status", status)
+            result.setdefault(
+                "reason", "; ".join(result.get("messages", [])) or status
+            )
+            return result
         except Exception:
             pass
 

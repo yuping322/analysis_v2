@@ -219,6 +219,11 @@ test_*.py         # 测试类（临时）
 | `evaluate_factors()` | `factor_panels, close_panel, min_dates` | `dict` | 全面因子评估（用时价，非收益率） |
 | `run_assessment()` | `preset, mode` | `dict` | 市场评估（等同 CLI `assess-run`） |
 | `compute_factors()` | `symbols, start, end, categories` | `dict[str, Any]` | 使用 factor_batch 管道计算因子 |
+| `custom_factor()` | `formula, name, start, end, overwrite` | `DataFrame` | 自定义因子表达式并缓存 |
+| `neutralize()` | `factor, by, start, end` | `DataFrame` | 行业中性化 |
+| `walkforward()` | `factor, train_start, train_end, test_start, test_end` | `dict` | walkforward 评估 |
+| `data_quality()` | `start, end, factors` | `dict` | 因子/数据完整性检查 |
+| `group_returns()` | `factor, returns, start, end, n_groups` | `DataFrame` | 分组收益分析 |
 
 
 ### 参考脚本
@@ -442,7 +447,127 @@ quality = eval.quality(factor)                          # → {coverage, nan_rat
 完整参考脚本见 `scripts/_reference_script_eval.py`，包含从数据加载到评估报告的全流程。
 
 
+## 事件驱动数据按需实时拉
+
+> **核心约定**：以下 11 类事件型数据**默认不再每日同步到本地缓存**，按需实时拉取：
+> `limit_up_pool`、`limit_down_pool`、`call_auction`、`block_deal_summary`、
+> `block_trade`、`fund_portfolio`、`dragon_tiger`、`dragon_tiger_detail`、
+> `market_spot`、`industry_daily`、`eco_calendar`。
+>
+> **理由**：低频使用 + 时效性高，本地缓存价值低；改用实时 API 按需拉，避免 daily sync
+> 在这些表上的 ~260 MB / 天 上的浪费。
+
+### 三种拉取方式
+
+**方式 1 — CLI（最直接）**
+```bash
+analysis-v2 data event --list                              # 列出支持表（11 张）
+analysis-v2 data event dragon_tiger --date 2026-07-08     # 单表单日
+analysis-v2 data event limit_up_pool --date 2026-07-08 --write-cache
+analysis-v2 data event block_trade --date 2026-07-08      # 大宗交易明细
+analysis-v2 data event call_auction --symbol 000001.SZ --date 2026-07-08
+analysis-v2 data event industry_daily --industry-name 计算机设备 --date 2026-07-08
+```
+
+**方式 2 — 主 API（脚本里用）**
+```python
+from analysis_v2.api import fetch_event, list_event_tables, do
+print(list_event_tables())                            # 11 张表
+df = fetch_event("dragon_tiger", date="2026-07-08")
+df = fetch_event("limit_up_pool", date="2026-07-08", write_cache=True)
+df = fetch_event("block_trade", date="2026-07-08")
+df = do("fetch_event", table="eco_calendar")
+```
+
+**方式 3 — 模块级 helper**
+```python
+from analysis_v2.data.event_live import EventLive, fetch, supported_tables
+live = EventLive()
+df = live.dragon_tiger("2026-07-08")           # 内存数据
+df = live.fund_portfolio("110011.OF")           # 基金持仓（季频）
+df = fetch("market_spot", date="2026-07-08", write_cache=True)
+```
+
+### 默认行为
+
+- 默认 **不写本地缓存**（`write_cache=False`），数据仅在内存中返回
+- 加 `--write-cache` / `write_cache=True` 时按 `data_cache/market_data/daily/<table>/date=<date>/data.parquet` 路径落本地
+- 网络无数据 / token 缺失：`fetch_event()` 返回空 DataFrame；CLI 报 `No data` 并 exit 1
+- 未知表：CLI 返回 `Error: 未知表 'xxx'`，Python 抛 `ValueError`
+- 11/11 表全部已注册到 `AutoDataSource._ROUTER_CATEGORY`（含 `get_block_trade`），配置 Tushare/AKShare token 后即拉
+
+### 下游兼容
+
+- 现有 `factors/defense_event.py` / `signals/smart_money.py` / `timing_engine/*` 等下游代码继续读本地旧缓存（不删）
+- 新增需求走 `fetch_event()` / `EventLive`，**禁止** `pd.read_parquet("data_cache/.../dragon_tiger")`
+- 历史任务（factor pipeline）若依赖本地缓存缺失，调用 `EventLive().fetch(...)` 补取即可
+
+### 显式批量同步（如果确实需要落全量本地）
+
+```bash
+analysis-v2 data sync event              # 拉全部 11 张 event 表到本地
+```
+
+PLANS 中已注册：`daily` / `bulk` / `event` / `ondemand`(别名) / `all` / `concepts`。
+
+## Known Limitations
+
+### Known Limitations
+
+- **`dv_ratio` / `dv_ttm` 缺失**（Bug 23）：`stock_valuation` 表中 tushare_backfill 来源的 7.3M 行缺少 `dv_ratio` 和 `dv_ttm` 列。这两个字段需通过 `data sync bulk` 重新拉取补齐，或使用 `scripts/data/fix_stock_valuation*.py` 中的 backfill 逻辑计算（`dv_ratio = 现金分红 / 总市值`，`dv_ttm = 12 个月滚动分红 TTM / 总市值`）。
+- **ML v3 rolling_ic_series 路径问题**（Bug 26）：`data_cache/temp/ml/v3/rolling_backtest/rolling_ic_series.csv` 为无日期后缀的遗留路径；实际输出文件带日期（如 `rolling_ic_series_20260703.csv`）。读取时优先按日期匹配，找不到再 fallback 到无后缀版本。
+- **Rank 变换单调性**（Bug 27）：对横截面 long/short 策略，任何单调变换（rank、zscore、`abs(rank)`）产生相同的回测指标。这是预期行为，不是 bug。如需有意义地比较变换效果，应使用非 rank-based 策略或对比 directional exposure。详见 `analysis_v2/ml/__init__.py`。
+
+
 ## 变更历史
+
+- 2026-07-13 **数据同步计划重构（FUNDS_PLAN + NEWS_PLAN）**:
+  1. 新增 `FUNDS_PLAN`：fund_list / etf_list / lof_list 三张元数据表移出 DAILY_PLAN，按键需通过 `analysis-v2 data sync funds` 同步（季频更新，每日跑纯浪费）
+  2. 新增 `NEWS_PLAN`：industry_news_sentiment / concept_sentiment 两张情感聚合表移出 DAILY_PLAN，按键需通过 `analysis-v2 data sync news` 同步
+  3. CLI `data sync` plan choices 增加 `funds` / `news` 子命令
+  4. `news_sentiment_daily` 标记为 DEPRECATED（所有 adapter 返回空，不再同步）
+  5. 影响：`data sync daily` 从 13 张表减到 10 张表（stock_daily / index_* × 5 / fund_nav / etf_hist），每期 ~260 MB 事件层 + 小额 sentiment 不再每日触发
+
+- 2026-07-12 **composite_fscore_quality 契约测试 + OOS 绩效回归锁**:
+  1. 新增 `tests/strategies/test_composite_factor.py`（15 个用例，13 passed / 2 skipped）
+     - `TestRegistration`：注册名 / aliases / category / cross_sectional / depends_on / compute+compute_batch / 无 abstractmethods
+     - `TestOOSPerformanceBaseline`：params 锁住 `oos_sharpe_2y=1.060`、`oos_annual_return_2y=0.3005`、`oos_max_drawdown_2y=-0.3010`；面板形状合理性；横截面 z-score 行均值 ≈ 0
+     - `TestInternals`：`_REVERSED` 集合（`accrual` / `debt_to_equity_ratio`）/ 5 个 source factors / `_zscore_cross_section` 零均值单位方差
+  2. 数据相关用例 (`composite_panel` fixture) 在源因子未缓存时 `pytest.skip`，避免假阳；其余契约不依赖数据
+  3. 锁定基准：未来任何把 Sharpe 拉到 < 1.0、AnnRet < 25% 的回归都会在此 test 显形
+  4. fixture 改 `@classmethod` 形态（pytest 9 class-scoped fixture 不再警告）
+  5. 复跑命令：`uv run pytest tests/strategies/test_composite_factor.py -v --no-cov`
+
+- 2026-07-12 **composite_fscore_quality 契约测试 + OOS 绩效回归锁**:
+  1. 新增 `tests/strategies/test_composite_factor.py`（15 个用例，13 passed / 2 skipped）
+     - `TestRegistration`：注册名 / aliases / category / cross_sectional / depends_on / compute+compute_batch / 无 abstractmethods
+     - `TestOOSPerformanceBaseline`：params 锁住 `oos_sharpe_2y=1.060`、`oos_annual_return_2y=0.3005`、`oos_max_drawdown_2y=-0.3010`；面板形状合理性；横截面 z-score 行均值 ≈ 0
+     - `TestInternals`：`_REVERSED` 集合（`accrual` / `debt_to_equity_ratio`）/ 5 个 source factors / `_zscore_cross_section` 零均值单位方差
+  2. 数据相关用例 (`composite_panel` fixture) 在源因子未缓存时 `pytest.skip`，避免假阳；其余契约不依赖数据
+  3. 锁定基准：未来任何把 Sharpe 拉到 < 1.0、AnnRet < 25% 的回归都会在此 test 显形
+  4. fixture 改 `@classmethod` 形态（pytest 9 class-scoped fixture 不再警告）
+  5. 复跑命令：`uv run pytest tests/strategies/test_composite_factor.py -v --no-cov`
+
+- 2026-07-12 **composite_fscore_quality 契约测试 + OOS 绩效回归锁**:
+  1. 新增 `tests/strategies/test_composite_factor.py`（15 个用例，13 passed / 2 skipped）
+     - `TestRegistration`：注册名 / aliases / category / cross_sectional / depends_on / compute+compute_batch / 无 abstractmethods
+     - `TestOOSPerformanceBaseline`：params 锁住 `oos_sharpe_2y=1.060`、`oos_annual_return_2y=0.3005`、`oos_max_drawdown_2y=-0.3010`；面板形状合理性；横截面 z-score 行均值 ≈ 0
+     - `TestInternals`：`_REVERSED` 集合（`accrual` / `debt_to_equity_ratio`）/ 5 个 source factors / `_zscore_cross_section` 零均值单位方差
+  2. 数据相关用例 (`composite_panel` fixture) 在源因子未缓存时 `pytest.skip`，避免假阳；其余契约不依赖数据
+  3. 锁定基准：未来任何把 Sharpe 拉到 < 1.0、AnnRet < 25% 的回归都会在此 test 显形
+  4. fixture 改 `@classmethod` 形态（pytest 9 class-scoped fixture 不再警告）
+  5. 复跑命令：`uv run pytest tests/strategies/test_composite_factor.py -v --no-cov`
+
+- 2026-07-09 **事件驱动数据分层（按需实时拉）**:
+  1. `data_download/plans.py` 新增 EVENT_PLAN（11 张表，8 个 stage），从 DAILY_PLAN 抽离 5 个事件型 stage：`block_deal_summary`、`limit_up_pool/limit_down_pool`、`call_auction`、`fund_portfolio`
+  2. `data_download/plans.PLANS` 注册 `event` / `ondemand` 别名
+  3. 新增 `analysis_v2/data/event_live.py`：顶层 `fetch()` 函数 + `EventLive` 类，封装 10 类事件表的实时拉取（`block_trade` AutoDataSource 当前未暴露，标 `NotImplementedError`）
+  4. `analysis_v2/api.py` 新增 `fetch_event()` / `list_event_tables()`，接入 `do()` dispatch
+  5. `cli_commands/data.py` 新增 `analysis-v2 data event <table>` 子命令（`--date` / `--symbol` / `--fund-code` / `--industry-name` / `--country` / `--write-cache` / `--json` / `--list`）
+  6. 影响：`data sync daily` 不再拉 ~260 MB / 天的事件型数据；龙虎榜等表改为按需实时拉
+  7. ruff 通过：`event_live.py` 0 error；`plans.py` 仅新增 DTZ005 已加 timezone.utc
+  8. 补全接口：`tushare_adapter.py` 新增 `get_block_trade(date)` 实现（暴露内部已能调用的 `self._pro.block_trade`）；`router.py._ROUTER_CATEGORY` 注册 `get_block_trade`；`abstract_data_source.py` 提供 NotImplementedError 兜底；`event_live.py` `_UNSUPPORTED` 移除 block_trade。`data sync daily --dry-run` 因 `compute_index_valuation.py` pre-existing import bug 跑不动，与本次改动无关
+  9. 端到端验证：`data event dragon_tiger --date 2026-07-08 --json` 拉到 96 条；`data event limit_up_pool --date 2026-07-08` 拉到 47 条
 
 - 2026-07-06 **API 缺口补齐 + 反模式拦截**:
   1. `analysis_v2/api.py` 新增 5 公开函数: `custom_factor()`, `neutralize()`, `walkforward()`, `data_quality()`, `group_returns()`
@@ -775,3 +900,7 @@ ls data_cache/temp/evaluation/
 - 如果脚本里有 `TUSHARE_TOKEN` 硬编码，先问用户能不能用 `AutoDataSource` 替代
 - 如果脚本从零算因子，先看 `factor list` 里有没有现成的
 - 如果脚本自己评估，先看 `analysis-v2 eval --help`
+
+### 第九条：禁止创建分支
+
+任何情况下都禁止创建/切换/推送分支。所有更改直接在 `main` 上工作、提交、推送。如需分支操作，必须先请示用户。

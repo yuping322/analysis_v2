@@ -4,7 +4,7 @@ Uses ast.parse to extract STRATEGY_A_CONFIGS directly from the source file,
 avoiding the heavy import chain (backtesting → strategies → duckdb).
 
 For registration tests that need the actual registry, see the @pytest.mark.slow
-tests below — they require a full import of analysis_v2.backtesting.strategies.
+tests below — they require a full import of analysis_v2.strategies.
 """
 
 from __future__ import annotations
@@ -17,9 +17,8 @@ import pytest
 _SOURCE_FILE = (
     Path(__file__).resolve().parents[2]
     / "analysis_v2"
-    / "backtesting"
     / "strategies"
-    / "strategy_a.py"
+    / "strategy_a_configs.py"
 )
 
 
@@ -87,7 +86,7 @@ class TestStrategyARegistry:
     @pytest.mark.slow
     def test_all_configs_registered(self):
         """After full import, every config key matches a registered strategy."""
-        from analysis_v2.backtesting.strategies import strategy_registry
+        from analysis_v2.strategies import strategy_registry
 
         configs = _extract_configs_from_source()
         registered_names = {m.name for m in strategy_registry.list()}
@@ -101,7 +100,7 @@ class TestStrategyARegistry:
     @pytest.mark.slow
     def test_registration_count(self):
         """Registry contains at least all strategy_a configs."""
-        from analysis_v2.backtesting.strategies import strategy_registry
+        from analysis_v2.strategies import strategy_registry
 
         configs = _extract_configs_from_source()
         registered = {m.name for m in strategy_registry.list()}

@@ -622,7 +622,6 @@ class DataNormalizer:
             elif target == "bool":
                 result[col] = result[col].astype(bool)
             elif target == "string":
-                # 先保留原始 NA 再转换为字符串，避免把 NA 变成 "nan"
                 result[col] = (
                     result[col].where(result[col].notna(), pd.NA).astype(object)
                 )
@@ -639,9 +638,12 @@ class DataNormalizer:
             result = result.drop_duplicates(subset=pk_cols, keep="last")
 
         # 8. 统一归一化（补全列、类型转换、去重、列排序）
+        #    skip_semantic=True 告诉 normalize_for_storage 跳过别名/symbol/日期/类型强制，
+        #    因为上面的步骤 5-6 已经完成。
         return normalize_for_storage(
             result,
             schema=schema_def.schema,
             primary_key=schema_def.primary_key,
             preserve_extra=True,
+            skip_semantic=True,
         )

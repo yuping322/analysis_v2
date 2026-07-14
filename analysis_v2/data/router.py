@@ -63,6 +63,8 @@ _SOURCE_CALL_TIMEOUT_OVERRIDES: dict[str, float] = {
     "get_institutional_research": 30.0,
     "get_margin_trading": 120.0,
     "get_dragon_tiger_summary": 600.0,
+    # 新闻类接口需要更长时间（akshare 5 源并发 HTTP）
+    "get_news_flash": 30.0,
 }
 
 
@@ -115,6 +117,7 @@ _RETRY_CONFIG = {
     "get_stock_daily": {"max_retries": 0, "backoff": 0.5, "backoff_factor": 1.0},
     "get_index_daily": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_valuation": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
+    "get_daily_basic": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
     "get_financial": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
     "get_finance_indicators": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
     "get_dividend": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
@@ -213,6 +216,7 @@ _METHOD_PRIORITY = {
     "get_index_spot": ["eastmoney", "akshare", "baostock"],
     "get_index_minute": ["akshare", "eastmoney", "baostock", "tushare"],
     "get_valuation": ["akshare", "eastmoney", "joinquant", "tushare", "lixinger"],
+    "get_daily_basic": ["tushare", "akshare", "eastmoney"],
     "get_financial": ["joinquant", "akshare", "eastmoney", "baostock"],
     "get_finance_indicators": ["eastmoney", "akshare", "baostock"],
     "get_north_money": ["eastmoney"],
@@ -403,6 +407,7 @@ _ROUTER_CATEGORY: dict[str, tuple] = {
     "get_stock_minute": ("daily_ohlcv", {}),
     "get_call_auction": ("trading_events", {}),
     "get_valuation": ("valuation", {}),
+    "get_daily_basic": ("daily", {}),
     "get_index_valuation": ("valuation", {}),
     "get_financial": ("financials", {}),
     "get_finance_indicators": ("financials", {}),
@@ -428,6 +433,7 @@ _ROUTER_CATEGORY: dict[str, tuple] = {
     "get_ah_premium": ("auxiliary", {}),
     "get_margin_trading": ("auxiliary", {}),
     "get_dragon_tiger_list": ("trading_events", {}),
+    "get_block_trade": ("trading_events", {}),
     "get_dragon_tiger_summary": ("trading_events", {}),
     "get_limit_up_pool": ("trading_events", {}),
     "get_limit_down_pool": ("trading_events", {}),

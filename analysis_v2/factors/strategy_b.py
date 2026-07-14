@@ -20,7 +20,7 @@ _cache = FactorCache()
 # → which previously triggered analysis_v2.ml.platform.primitives import here at top level.
 # Resolving the primitives lazily on first attribute access breaks the cycle.
 def _load_cross_sectional():
-    from analysis_v2.ml.platform.primitives import cross_sectional as _cs
+    from analysis_v2.factors import cross_section_ops as _cs
     return _cs
 
 
@@ -246,22 +246,16 @@ CACHED_VARIANT_FACTORS: dict[str, callable] = {
 FACTOR_PANEL_DEPS: dict[str, list[str]] = {
     "corr_c10_amt20": ["close", "volume", "amount"],
     "val_pb_amt_corr": ["close", "volume", "amount", "pb"],
-    "val_pb_amt_corr_cached": [],
-    "xa_qvix500_mom10_amt_corr_cached": [],
     "xa_qvix500_mom10_amt_corr": ["close", "volume", "amount", "close_index"],
     "val_pb_corr_only": ["close", "volume", "pb"],
-    "val_pb_corr_only_cached": [],
     "corr_c10_only": ["close", "volume"],
-    "corr_c10_only_cached": [],
     "corr_c10_vol60": ["close", "volume"],
-    "corr_c10_vol60_cached": [],
     "llr_low_corr_amt": ["close", "volume", "amount"],
     "llr_low_corr_amt_cached": [],
     "v34a_simple": [
         "close", "volume", "amount", "high", "low",
         "circ_mv", "turnover_rate_f", "large_net_inflow", "industry_df",
     ],
-    "v34a_simple_cached": [],
 }
 
 STRATEGY_B_FACTOR_NAMES: list[str] = list(STRATEGY_B_FACTORS.keys())

@@ -745,7 +745,7 @@ class TestAnalyzeMarketStateEdgeCases:
 
     def test_single_row_dim_alpha(self):
         """单行 dim_alpha → 正确处理，不崩溃（已知 Bug #1）。"""
-        from analysis_v2.evaluation.market_assessment._pipeline import (
+        from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             _analyze_market_state,
         )
         dim_alpha = pd.DataFrame(
@@ -760,7 +760,7 @@ class TestAnalyzeMarketStateEdgeCases:
 
     def test_two_rows_dim_alpha(self):
         """两行 dim_alpha，仍然正常工作。"""
-        from analysis_v2.evaluation.market_assessment._pipeline import (
+        from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             _analyze_market_state,
         )
         dim_alpha = pd.DataFrame(
@@ -774,7 +774,7 @@ class TestAnalyzeMarketStateEdgeCases:
 
     def test_all_nan_dim_values(self):
         """所有维度的值均为 NaN → 不崩溃。"""
-        from analysis_v2.evaluation.market_assessment._pipeline import (
+        from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             _analyze_market_state,
         )
         dim_alpha = pd.DataFrame(
@@ -787,7 +787,7 @@ class TestAnalyzeMarketStateEdgeCases:
 
     def test_single_dim_data(self):
         """仅一个维度的数据。"""
-        from analysis_v2.evaluation.market_assessment._pipeline import (
+        from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             _analyze_market_state,
         )
         rng = np.random.default_rng(42)
@@ -801,7 +801,7 @@ class TestAnalyzeMarketStateEdgeCases:
 
     def test_constant_values_in_one_dim(self):
         """常数值维度不崩溃。"""
-        from analysis_v2.evaluation.market_assessment._pipeline import (
+        from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             _analyze_market_state,
         )
         dim_alpha = pd.DataFrame(
@@ -813,7 +813,7 @@ class TestAnalyzeMarketStateEdgeCases:
 
     def test_trend_5d_with_not_enough_data(self):
         """少于 10 行时 trend_5d 仍返回。"""
-        from analysis_v2.evaluation.market_assessment._pipeline import (
+        from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             _analyze_market_state,
         )
         dim_alpha = pd.DataFrame(
@@ -836,7 +836,7 @@ class TestRunAssessmentEdgeCases:
 
     def test_empty_dims_list(self):
         """空维度列表不崩溃。"""
-        from analysis_v2.evaluation.market_assessment._pipeline import (
+        from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             run_assessment,
         )
         result = run_assessment(dims=[], preset_name="empty",
@@ -846,7 +846,7 @@ class TestRunAssessmentEdgeCases:
 
     def test_only_one_dim(self):
         """仅一个维度。"""
-        from analysis_v2.evaluation.market_assessment._pipeline import (
+        from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             run_assessment,
         )
         result = run_assessment(dims=["Defense"], preset_name="1d",
@@ -856,7 +856,7 @@ class TestRunAssessmentEdgeCases:
 
     def test_future_dates_no_data(self):
         """未来日期无数据——不崩溃。"""
-        from analysis_v2.evaluation.market_assessment._pipeline import (
+        from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             run_assessment,
         )
         result = run_assessment(dims=["Defense", "Alpha"], preset_name="test",
@@ -1050,7 +1050,7 @@ class TestDimensionPresets:
 
     def test_all_presets_match(self):
         """reporting 与 statistics 包中的预设定义一致。"""
-        from analysis_v2.evaluation.market_assessment._presets import (
+        from analysis_v2.evaluation.pipeline.market_assessment._presets import (
             PRESETS as STATS_PRESETS,
         )
         for name, dims in DIMENSION_PRESETS.items():
@@ -1140,7 +1140,7 @@ class TestWindowStatsNaNRegression:
 
     def test_single_obs_per_period_does_not_crash(self):
         """单观测值窗口不崩溃。"""
-        from analysis_v2.evaluation.market_assessment._pipeline import (
+        from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             _analyze_market_state,
         )
         dim_alpha = pd.DataFrame(
@@ -1152,7 +1152,7 @@ class TestWindowStatsNaNRegression:
 
     def test_nan_in_lookback_does_not_crash(self):
         """lookback window 中的 NaN 不导致崩溃。"""
-        from analysis_v2.evaluation.market_assessment._pipeline import (
+        from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             _analyze_market_state,
         )
         rng = np.random.default_rng(42)
@@ -1182,7 +1182,7 @@ class TestWindowStatsNaNRegression:
 
     def test_constant_mean_mimicking_real_data(self):
         """模拟真实数据的均值/标准差，不崩溃。"""
-        from analysis_v2.evaluation.market_assessment._pipeline import (
+        from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             _analyze_market_state,
         )
         rng = np.random.default_rng(42)
@@ -1210,7 +1210,7 @@ class TestMarketAssessmentIntegration:
 
     def test_assess_returns_expected_keys(self):
         """assess() 返回的字典包含预期键。"""
-        from analysis_v2.evaluation.market_assessment import assess
+        from analysis_v2.evaluation.pipeline.market_assessment import assess
         result = assess(
             preset="4d",
             start_date="2026-06-01",
@@ -1222,7 +1222,7 @@ class TestMarketAssessmentIntegration:
 
     def test_assess_creates_output_directory(self):
         """assess() 在磁盘上创建输出目录。"""
-        from analysis_v2.evaluation.market_assessment import assess
+        from analysis_v2.evaluation.pipeline.market_assessment import assess
         from pathlib import Path
         result = assess(
             preset="4d",
@@ -1236,7 +1236,7 @@ class TestMarketAssessmentIntegration:
 
     def test_assess_4d_and_active_both_succeed(self):
         """assess_4d 和 assess_active 都能成功运行。"""
-        from analysis_v2.evaluation.market_assessment import (
+        from analysis_v2.evaluation.pipeline.market_assessment import (
             assess_4d, assess_active,
         )
         for fn in [assess_4d, assess_active]:
@@ -1254,7 +1254,7 @@ class TestMarketAssessmentIntegration:
 
     def test_result_json_serializable(self):
         """result.json 可以反序列化。"""
-        from analysis_v2.evaluation.market_assessment import assess
+        from analysis_v2.evaluation.pipeline.market_assessment import assess
         import json
         result = assess(
             preset="4d",
@@ -1350,7 +1350,7 @@ class TestPrintSummaryEdgeCases:
 
     def test_no_significance(self):
         """无 significance 数据。"""
-        from analysis_v2.evaluation.market_assessment import print_summary
+        from analysis_v2.evaluation.pipeline.market_assessment import print_summary
         result = {"availability": {"Defense": {"matched": 0, "wanted": 5}}}
         summary = print_summary(result)
         assert isinstance(summary, str)
@@ -1358,7 +1358,7 @@ class TestPrintSummaryEdgeCases:
 
     def test_with_all_data(self):
         """完整数据的格式化输出。"""
-        from analysis_v2.evaluation.market_assessment import print_summary
+        from analysis_v2.evaluation.pipeline.market_assessment import print_summary
         result = {
             "significance": {
                 "Defense": {"mean_pct": 0.15, "t": 2.1, "p": 0.04,
@@ -1425,7 +1425,7 @@ class TestPipelineBuildMarkdownReport:
 
     def test_pipeline_report_creation(self):
         """流水线报告创建。"""
-        from analysis_v2.evaluation.market_assessment._pipeline import (
+        from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             _build_markdown_report,
         )
         dim_alpha = pd.DataFrame(

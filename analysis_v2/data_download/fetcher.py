@@ -83,11 +83,7 @@ _ALL_TABLES = frozenset(list_tables())
 
 
 
-def _normalize_date(d):
-    """将 datetime/str/None 统一为 str (YYYY-MM-DD) 或 None。"""
-    if d is None:
-        return None
-    return d.strftime("%Y-%m-%d") if hasattr(d, "strftime") else str(d)
+from ..core.date_utils import normalize_date_str as _normalize_date
 
 
 @dataclass
@@ -937,8 +933,16 @@ class DataFetcher:
                     else df
                 )
             if not df.empty:
-                self._upsert_write("bond_yield", df)
-                return len(df)
+                try:
+                    self._upsert_write("bond_yield", df)
+                    return len(df)
+                except Exception as e:
+                    msg = str(e)
+                    # DuckDB merge_storage 路径下偶发主键冲突（同日重复写入），降级为 debug
+                    if "already exists" in msg or "cannot insert" in msg:
+                        logger.debug("  bond_yield: skip duplicate write for %s: %s", ctx.end_date_str, msg)
+                        return 0
+                    raise
         return 0
 
     @register_handler("macro_indicator")
@@ -3478,6 +3482,14 @@ def _default_staged_plan(today: str) -> list[dict]:
         # Batch 2: adj_factor / index_weight
         {
             "tables": ["adj_factor"],
+            "symbols": 500,
+            "start_date": "2020-01-01",
+            "workers": 2,
+        },
+
+        # Batch 2.5: daily_basic (基础指标：换手率/量比/流通股等 19 列)
+        {
+            "tables": ["daily_basic"],
             "symbols": 500,
             "start_date": "2020-01-01",
             "workers": 2,

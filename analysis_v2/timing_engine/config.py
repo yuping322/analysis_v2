@@ -199,6 +199,12 @@ INTRADAY_SIGNALS: tuple[str, ...] = (
     # ── 实时新闻信号 ──
     "news_burst",
     "realtime_news_spike",
+    # ── 事件驱动决策规则 (v3) ──
+    "rule_r01_consensus_positive_sentiment",
+    "rule_r02_newsburst_llm_double_confirm",
+    "rule_r04_news_intensity_surge",
+    "rule_r08_llm_strong_negative",
+    "rule_r10_event_density_attack",
 )
 
 # 盘中新闻/事件信号（计算快，适合高频）
@@ -206,6 +212,10 @@ INTRADAY_NEWS_SIGNALS: tuple[str, ...] = (
     "news_burst",
     "realtime_news_spike",
     "hot_stock_entry",
+    # ── 事件驱动决策规则 (v3) ──
+    "rule_r01_consensus_positive_sentiment",
+    "rule_r02_newsburst_llm_double_confirm",
+    "rule_r08_llm_strong_negative",
 )
 
 # 盘后事件信号（依赖公告/财报数据，日终跑）
@@ -222,6 +232,12 @@ AFTER_HOURS_NEWS_SIGNALS: tuple[str, ...] = (
     "policy_risk",
     "news_drought",
     "hot_stock_exit",
+    # ── 事件驱动决策规则 (v3) ──
+    "rule_r03_policy_plus_industry",
+    "rule_r05_earnings_analyst_double_confirm",
+    "rule_r06_unlock_high_pb",
+    "rule_r07_pledge_blacklist",
+    "rule_r09_news_drought_weak",
 )
 
 
@@ -349,6 +365,17 @@ SIGNAL_WEIGHTS: dict[str, float] = {
     "relative_vol": 0.8,
     "vol_breakout": 1.0,
     "tail_risk": 1.2,
+    # ── 事件驱动决策规则 (v3) ──
+    "rule_r01_consensus_positive_sentiment": 1.5,
+    "rule_r02_newsburst_llm_double_confirm": 1.8,
+    "rule_r03_policy_plus_industry": 1.2,
+    "rule_r04_news_intensity_surge": 1.0,
+    "rule_r05_earnings_analyst_double_confirm": 1.8,
+    "rule_r06_unlock_high_pb": 1.5,
+    "rule_r07_pledge_blacklist": 2.0,  # 风控权重高
+    "rule_r08_llm_strong_negative": 1.8,
+    "rule_r09_news_drought_weak": 0.8,
+    "rule_r10_event_density_attack": 1.5,
     # ── K线形态 ──
     "morning_star": 1.3,
     "evening_star": 1.3,
