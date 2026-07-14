@@ -39,7 +39,10 @@ analysis_v2/
 ├── timing_engine/ # 择时引擎
 ├── backtesting/   # 回测引擎、组合优化、风控（不含策略定义）
 │                  # 统一成本假设见 backtesting/cost_model.py::DEFAULT_COSTS；
-│                  # 策略级回测唯一官方入口 backtesting/strategy_runner.py::run_strategy_backtest
+│                  # 唯一执行核心 backtesting/strategy_runner.py::run_strategy_backtest
+│                  # （接收 weights 矩阵，算收益/成本/指标）；
+│                  # factor_strategy.py::run_factor_strategy_backtest 是单因子建仓层，
+│                  # 内部委托给 run_strategy_backtest，不是第二条执行路径
 ├── strategies/    # 策略唯一家：base/templates/registry + legacy/production/composite/regime
 │                  # 全部策略只在此注册（ALL_STRATEGIES），无仓库根目录平行版本（ADR-0004）
 ├── evaluation/    # 因子评估（IC、FDR、Tear Sheet）
