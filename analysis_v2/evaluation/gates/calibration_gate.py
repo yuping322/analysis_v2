@@ -28,7 +28,12 @@ _DEFAULT_CALIBRATION = {
 
 
 class CalibrationGate(Gate):
-    """Local→Cloud IC 校准 Gate。"""
+    """Local→Cloud IC 校准 Gate。
+
+    protocol/v1.yaml 未涵盖 Local→Cloud 校准，定为 advisory。
+    """
+
+    severity = "advisory"
 
     def __init__(self, db_path: str = "data/calibration_drift.db", min_cloud_ic: float = 0.015):
         self.db_path = db_path

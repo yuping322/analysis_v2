@@ -201,7 +201,7 @@ def test_unified_evaluator_evaluate(
     )
     cert = evaluator.evaluate(spec, close_data=sample_close_data)
     assert isinstance(cert, FactorCertificate)
-    assert cert.status in ("PASS", "WATCH", "FAIL")
+    assert cert.status in ("PASS", "WEAK", "FAIL")
     assert isinstance(cert.grade, str)
     assert isinstance(cert.score, float)
     assert isinstance(cert.gates, dict)
@@ -220,7 +220,7 @@ def test_unified_evaluator_evaluate_with_all_gates(
     )
     cert = evaluator.evaluate(spec, close_data=sample_close_data)
     assert isinstance(cert, FactorCertificate)
-    assert cert.status in ("PASS", "WATCH", "FAIL")
+    assert cert.status in ("PASS", "WEAK", "FAIL")
     if cert.adversarial_result is not None:
         assert hasattr(cert.adversarial_result, "permutation_test") or hasattr(
             cert.adversarial_result, "__dict__"
@@ -248,7 +248,7 @@ def test_unified_evaluator_evaluate_batch(
     assert len(certs) == 2
     for c in certs:
         assert isinstance(c, FactorCertificate)
-        assert c.status in ("PASS", "WATCH", "FAIL")
+        assert c.status in ("PASS", "WEAK", "FAIL")
 
 
 def test_unified_evaluator_report_generation(
@@ -319,7 +319,7 @@ def test_factor_certificate_summary():
     cert = FactorCertificate(
         factor_name="sum_test",
         spec=spec,
-        status="WATCH",
+        status="WEAK",
         grade="B+",
         score=72.5,
     )
@@ -338,7 +338,7 @@ def test_factor_certificate_summary():
     s = cert.summary()
     assert isinstance(s, dict)
     assert s["factor"] == "sum_test"
-    assert s["status"] == "WATCH"
+    assert s["status"] == "WEAK"
     assert s["grade"] == "B+"
     assert s["score"] == 72.5
     assert "ic" in s["gates"]

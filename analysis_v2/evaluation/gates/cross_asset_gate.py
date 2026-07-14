@@ -19,7 +19,12 @@ logger = logging.getLogger(__name__)
 
 
 class CrossAssetGate(Gate):
-    """跨资产类别验证 Gate。"""
+    """跨资产类别验证 Gate。
+
+    protocol/v1.yaml 只覆盖股票资产，跨资产验证是补充信号，定为 advisory。
+    """
+
+    severity = "advisory"
 
     DEFAULT_ASSETS = ["stock", "convertible_bond", "index_futures", "etf"]
 

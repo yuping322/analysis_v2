@@ -1,10 +1,29 @@
 # 评估管道一致性设计（一次把评估能力做顺）
-> **状态**: 活跃 | **类别**: 架构 | **更新**: 2026-07-14
+> **状态**: Phase 1-3 已实施，Phase 4-5 部分实施 | **类别**: 架构 | **更新**: 2026-07-14
 
 > 范围：只看框架与代码层面的评估策略与逻辑。不涉及数据回填、不涉及因子合并。
 > 前置文档：`docs/design/eval-backtest-refactor-design.md`（模块整理，已部分完成）、
 > `docs/plans/plan_20260702_freeze_baseline.md`（协议冻结计划）。
 > 本文解决的是它们都没覆盖的问题：**组件都在，但没接成一条逻辑自洽的管道**。
+
+---
+
+## 实施状态（2026-07-14）
+
+在不依赖真实数据、不做因子合并的前提下完成了代码层实施，全部用合成面板验证：
+
+| Phase | 状态 | 说明 |
+|-------|------|------|
+| 1 协议接线 | ✅ 完成 | `UnifiedConfig.from_protocol()`；`UnifiedEvaluator()` 默认走此路径；DSR/OOS 阈值改为协议派生；新增 `tests/evaluation/test_protocol_is_wired.py` |
+| 2 Gate 语义修正 | ✅ 完成 | `GateResult.status/severity/payload`；Gate 分 `scope=factor/batch`；FDR 移出单因子管道；DSR SKIPPED 处理；补 `NeutralizedICGate`/`CostGate`；修了 `ctx.factor_name` 崩溃 bug 和两处 pandas 真值歧义 bug |
+| 3 裁决统一 | ✅ 完成 | 词汇统一为 PASS/WEAK/FAIL/SKIP；`_gate_impact` severity 驱动裁决；记账下沉进 `evaluate(record=...)`；Ledger 加了按路径的线程锁（`evaluate_batch` 并发写账本会破坏哈希链，之前没人触发过这个并发路径） |
+| 4 入口收敛 | 🟡 部分 | 新增 `pool_filters.py` 给协议的池过滤第一次一个可执行实现，接入 `_load_close`；`evaluation/cli/EvaluationEngine` 核实后**发现已经在调 UnifiedEvaluator**（无需改动）；`scripts/` 治理守护测试（冻结 27 个 eval_*/assess_* 脚本基线）。**未做**：`FactorSpec.resolve()` 仍耦合 quantgpt DataProvider（风险太高，没有集成测试能验证改动不破坏依赖它的调用方）；`evaluation/unified/`（FactorEval 门面）与 `evaluation/reporting/unified.py`（UnifiedEvaluator）两个"unified"命名并存的问题未解决 |
+| 5 锁定 | ✅ 完成 | 三个不变式的守护测试（`test_protocol_is_wired.py`/`test_verdict_vocabulary.py`/`test_ledger_recording.py`）+ README 重写 |
+
+**范围内的关键取舍**（与本文档最初草稿的差异，均为实施时基于风险评估的调整）：
+- Gate 构造器**没有**删除默认值强制显式注入（原计划 1.2）——改为默认值本身在模块加载时从 `load_protocol()` 计算（如 `dsr_gate.DSR_THRESHOLD`），零参数构造仍然可用且和协议一致，避免破坏散落各处的直接 `Gate()` 调用。
+- `GateRegistry.instantiate_all` **没有**改成失败就 raise（原计划 2.5）——单个 Gate 挂了不该让整条评估管道不可用；改为把日志级别从 warning 升到 error，避免被日志过滤掉。
+- `evaluate(record=...)` 默认 `False` 而非批量默认全记账——探索性调用不该默默污染共享账本；`submit`/`evaluate-batch`/`baseline` 显式传 `True`，`scan` 显式传 `False`。DSR 的 N 因此只计入"正式记账过的尝试"，语义上比"含所有 scan"更清晰。
 
 ---
 

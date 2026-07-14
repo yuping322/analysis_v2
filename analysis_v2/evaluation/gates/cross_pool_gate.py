@@ -22,7 +22,12 @@ logger = logging.getLogger(__name__)
 
 
 class CrossPoolGate(Gate):
-    """跨股票池一致性验证 Gate。"""
+    """跨股票池一致性验证 Gate。
+
+    protocol/v1.yaml 冻结的是单一股票池 ZZ800，跨池验证是补充信号，定为 advisory。
+    """
+
+    severity = "advisory"
 
     DEFAULT_POOLS = ["csi500", "csi1000", "csi2000", "hs300"]
 

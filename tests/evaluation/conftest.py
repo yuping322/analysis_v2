@@ -4,6 +4,19 @@ import numpy as np
 import pandas as pd
 import pytest
 
+# 提前把 analysis_v2.backtesting.walk_forward 真实导入并缓存进 sys.modules。
+#
+# 本目录里若干测试文件（test_factor_report.py 等）在模块级用
+# sys.modules.setdefault("analysis_v2.backtesting", MagicMock()) 隔离重依赖，
+# 这个替换在整条 pytest 会话里一直生效（setdefault 不会被后来者覆盖），会让
+# 任何在它之后才发生的 `from analysis_v2.backtesting.walk_forward import X`
+# 因为父包对象变成 MagicMock 而找不到真实子模块。conftest.py 在本目录下
+# 保证最先加载（先于任何 test_*.py 被收集），在这里预先导入一次，把真实的
+# walk_forward 子模块缓存进 sys.modules——后续的
+# `from analysis_v2.backtesting.walk_forward import X` 会直接命中缓存，不再
+# 依赖父包对象的 __path__ 解析，不受同会话里其他文件的 mock 顺序影响。
+import analysis_v2.backtesting.walk_forward  # noqa: F401
+
 
 def _make_panel(n_dates=100, n_symbols=50, seed=42):
     """Helper: create a standard panel."""

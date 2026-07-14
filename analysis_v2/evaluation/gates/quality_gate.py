@@ -51,9 +51,17 @@ class QualityGateWrapper(Gate):
             ic_ir = float(qg_result.ic_analysis.ic_ir) if qg_result.ic_analysis else 0.0
             spread_return = float(qg_result.group_analysis.spread_return) if qg_result.group_analysis else 0.0
 
+            # QualityGateResult 有三态 (PASSED/WARNING/FAILED)；WARNING 应当只把证书
+            # 降到 WEAK 而不是硬 FAIL，所以映射到 GateResult 的 WARNED 态（见
+            # unified_types.GateResult 与 UnifiedEvaluator._consolidate 的裁决规则），
+            # 而不是把 WARNING 和 FAILED 一起塌缩成单一的 passed=False。
+            _STATUS_MAP = {"PASSED": "PASSED", "WARNING": "WARNED", "FAILED": "FAILED"}
+            gate_status = _STATUS_MAP.get(qg_result.status, "FAILED")
+
             result = GR(
                 gate_name=self.name,
-                passed=qg_result.status == "PASSED",
+                passed=gate_status == "PASSED",
+                status=gate_status,
                 score=float(score_result.total_score),
                 evidence={
                     "ic_mean": ic_mean,
@@ -65,6 +73,7 @@ class QualityGateWrapper(Gate):
                 },
                 warnings=list(qg_result.warnings),
                 recommendations=list(qg_result.recommendations),
+                payload={"quality_gate_result": qg_result, "score_result": score_result},
             )
 
             ctx.cache["quality_gate_result"] = result
@@ -72,11 +81,14 @@ class QualityGateWrapper(Gate):
 
         except Exception as e:
             import logging
-            logging.getLogger(__name__).warning("QualityGateWrapper.evaluate(%s) failed: %s", ctx.factor_name, e)
+            logging.getLogger(__name__).warning(
+                "QualityGateWrapper.evaluate(%s) failed: %s", ctx.factor_name, e
+            )
             from analysis_v2.evaluation.unified_types import GateResult as GR
             result = GR(
                 gate_name=self.name,
                 passed=False,
+                status="ERROR",
                 score=0.0,
                 evidence={},
                 warnings=[str(e)],

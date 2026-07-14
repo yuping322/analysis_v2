@@ -23,6 +23,8 @@ import logging
 import os
 import subprocess
 import sys
+import threading
+from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -33,6 +35,11 @@ logger = logging.getLogger(__name__)
 DATA_CACHE = Path(__file__).resolve().parent.parent.parent / "data_cache"
 LEDGER_DIR = DATA_CACHE / "evaluation"
 LEDGER_PATH = LEDGER_DIR / "ledger.jsonl"
+
+# 按路径加锁：UnifiedEvaluator.evaluate_batch() 用线程池并发调用 evaluate(record=True)，
+# 每次都新建一个 Ledger(path=...) 实例——锁必须按路径共享，不能挂在实例上，
+# 否则并发 append() 会在 "读取上一行 hash → 写入新行" 之间发生竞态，破坏哈希链。
+_LOCKS: dict[str, threading.Lock] = defaultdict(threading.Lock)
 
 
 def _git_sha() -> str:
@@ -81,27 +88,31 @@ class Ledger:
         score: float | None = None,
         extra: dict[str, Any] | None = None,
     ) -> str:
-        """向账本追加一条提交记录。返回 content_hash。"""
-        prev_hash = self._last_hash()
-        entry: dict[str, Any] = {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "factor": factor,
-            "cert": cert,
-            "pool": pool,
-            "git_sha": _git_sha(),
-            "prev_hash": prev_hash or "",
-        }
-        if score is not None:
-            entry["score"] = score
-        if extra:
-            entry["extra"] = extra
+        """向账本追加一条提交记录（进程内按路径加锁，防并发写破坏哈希链）。
 
-        content_hash = _sha256(entry)
-        entry["content_hash"] = content_hash
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self._path, "a") as f:
-            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-        return content_hash
+        返回 content_hash。
+        """
+        with _LOCKS[str(self._path)]:
+            prev_hash = self._last_hash()
+            entry: dict[str, Any] = {
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "factor": factor,
+                "cert": cert,
+                "pool": pool,
+                "git_sha": _git_sha(),
+                "prev_hash": prev_hash or "",
+            }
+            if score is not None:
+                entry["score"] = score
+            if extra:
+                entry["extra"] = extra
+
+            content_hash = _sha256(entry)
+            entry["content_hash"] = content_hash
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            with open(self._path, "a") as f:
+                f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+            return content_hash
 
     def tail(self, n: int = 10) -> list[dict[str, Any]]:
         """返回最后 n 条记录。"""
