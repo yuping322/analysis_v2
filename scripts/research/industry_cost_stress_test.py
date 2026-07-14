@@ -32,6 +32,8 @@ OUT_ROOT = Path("data_cache/temp/research")
 # ── Import research module ──
 RESEARCH_DIR = Path(__file__).resolve().parent.parent.parent / "docs" / "research" / "industry_rotation_research"
 sys.path.insert(0, str(Path(__file__).parent.parent / "docs" / "research" / "industry_rotation_research"))
+sys.path.insert(0, str(Path(__file__).parent))
+from _shared_backtest import position_turnover  # noqa: E402
 from industry_multi_factor_ic import (  # noqa: E402
     compute_davol, compute_momentum_sharpe,
     load_industry_daily_l1, load_prosperity_l1, zscore_cross_section,
@@ -184,9 +186,9 @@ def backtest_with_ac_costs(
                 total_cost_bps_accum += rebal_cost_bps
                 cost_count += 1
 
-            if prev_pos:
-                n_changed = len(new_pos.symmetric_difference(prev_pos)) / 2
-                turnover_sum += n_changed / max(len(new_pos), 1)
+            # IMPORTANT: turnover must be computed BEFORE prev_pos is updated
+            # to the new selection; otherwise symmetric_difference is empty.
+            turnover_sum += position_turnover(prev_pos, new_pos)
 
             prev_pos = new_pos
             prev_weights = new_weights

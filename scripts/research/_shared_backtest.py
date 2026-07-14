@@ -174,6 +174,22 @@ def evaluate_ic(composite: pd.DataFrame, fwd_ret: pd.DataFrame) -> dict:
             "ic_pos": s.get("pos_pct", 0.0)}
 
 
+def position_turnover(prev_pos, new_pos) -> float:
+    """Fraction of portfolio that changes at a rebalance.
+
+    Use this in rebalance loops where prev_pos is the position held BEFORE
+    the rebalance and new_pos is the position selected AT the rebalance.
+    Symmetric difference / 2 = number of stocks that changed (one side).
+    Normalized by |new_pos| (clamped to >= 1 to avoid div-by-zero).
+
+    Returns 0.0 when either side is empty (first rebalance or full exit).
+    """
+    if not prev_pos or not new_pos:
+        return 0.0
+    n_changed = len(new_pos.symmetric_difference(prev_pos)) / 2
+    return n_changed / max(len(new_pos), 1)
+
+
 def write_report(results: dict[str, dict], out_dir: Path, title: str, note: str = "") -> None:
     rows = []
     for name, r in results.items():

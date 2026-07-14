@@ -23,6 +23,9 @@ import pandas as pd
 from analysis_v2.backtesting.risk_drawdown import (
     RiskParams, risk_overlay,
 )
+# Direct path-based import to avoid package __init__ side effects.
+sys.path.insert(0, str(Path(__file__).parent))
+from _shared_backtest import position_turnover  # noqa: E402
 from analysis_v2.core import FactorCache
 
 warnings.filterwarnings("ignore")
@@ -184,9 +187,9 @@ def backtest_with_risk(
             n_stocks = len(new_pos)
             ew = 1.0 / n_stocks if n_stocks > 0 else 0.0
             raw_w_series = pd.Series({s: ew for s in new_pos})
-            # Capture the position held BEFORE this rebalance to compute turnover.
-            prev_pos_for_turnover = prev_pos
-            prev_pos = new_pos  # update for next iteration
+            # Hold the OLD position for turnover calculation; update prev_pos for the next iteration.
+            _old_prev_pos = prev_pos
+            prev_pos = new_pos
             prev_weights = {s: ew for s in new_pos}
 
             # ── Apply risk overlay on weights ──
@@ -217,9 +220,7 @@ def backtest_with_risk(
                 adj_weights = {s: ew for s in new_pos}
                 current_position = 1.0
 
-            if prev_pos_for_turnover:
-                n_changed = len(new_pos.symmetric_difference(prev_pos_for_turnover)) / 2
-                turnover_sum += n_changed / max(len(new_pos), 1)
+            turnover_sum += position_turnover(_old_prev_pos, new_pos)
             rebal_cnt += 1
 
         # ── Daily return using adjusted weights ──

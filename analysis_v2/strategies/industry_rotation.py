@@ -29,6 +29,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from analysis_v2.strategies._market_gate import check_market_gate
+
 
 class IndustryRotationV1:
     """行业轮动 V1：composite_3f 选行业 + N_eps_dmi 选个股。
@@ -84,52 +86,18 @@ class IndustryRotationV1:
         breadth_window: int = 5,
         vol_window: int = 60,
     ) -> tuple[bool, dict[str, float]]:
-        """Check whether the market is safe to trade.
+        """Delegate to shared ``check_market_gate`` (see ``_market_gate.py``).
 
-        Uses two indicators computed from the close price panel:
-          1. Breadth: 5-day rolling average of daily advance ratio
-             (< breadth_threshold → panic, gate closed)
-          2. Vol spike: daily return cross-sectional std
-             (> vol_spike_multiple × 60d rolling mean → panic, gate closed)
-
-        Both must be normal for the gate to be open (is_safe=True).
-
-        Returns (is_safe, {"breadth": float, "vol_ratio": float}).
+        Kept as a staticmethod for backward compat with existing call sites.
         """
-        min_len = max(breadth_window, vol_window)
-        if date_idx < min_len:
-            return True, {"breadth": 1.0, "vol_ratio": 0.0}
-
-        # Slice up to date_idx for rolling windows
-        slice_data = close_panel.iloc[: date_idx + 1]
-        if len(slice_data) < min_len:
-            return True, {"breadth": 1.0, "vol_ratio": 0.0}
-
-        daily_ret = slice_data.pct_change(fill_method=None).iloc[1:]
-        if len(daily_ret) < 2:
-            return True, {"breadth": 1.0, "vol_ratio": 0.0}
-
-        # ── Breadth indicator ──
-        advance_ratio = (daily_ret > 0).sum(axis=1) / daily_ret.shape[1]
-        breadth_val = advance_ratio.tail(breadth_window).mean()
-
-        # ── Vol spike indicator ──
-        cs_std = daily_ret.std(axis=1)
-        if len(cs_std) >= vol_window + 1:
-            cs_std_roll = cs_std.rolling(vol_window, min_periods=vol_window).mean()
-            current_std = cs_std.iloc[-1]
-            baseline_std = cs_std_roll.iloc[-1]
-            if baseline_std > 1e-10:
-                vol_ratio = current_std / baseline_std
-            else:
-                vol_ratio = 1.0
-        else:
-            vol_ratio = 1.0
-
-        _safe = (breadth_val >= breadth_threshold) and (
-            vol_ratio <= vol_spike_multiple
+        return check_market_gate(
+            close_panel,
+            date_idx,
+            breadth_threshold=breadth_threshold,
+            vol_spike_multiple=vol_spike_multiple,
+            breadth_window=breadth_window,
+            vol_window=vol_window,
         )
-        return bool(_safe), {"breadth": float(breadth_val), "vol_ratio": float(vol_ratio)}
 
     # ── Strategy.generate ─────────────────────────────────────────────
 

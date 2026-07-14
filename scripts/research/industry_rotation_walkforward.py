@@ -15,6 +15,7 @@
 """
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import json
 import os
@@ -129,6 +130,7 @@ def grid_search_in_window(
     dmi_panel,
     variant_name: str,
     param_grid: list[dict],
+    use_market_gate: bool = False,
 ) -> dict | None:
     """Grid search on train-only data, return best params and train metrics."""
     best = None
@@ -157,6 +159,7 @@ def grid_search_in_window(
             rebal_days=params["rebal_days"],
             w_eps=params["w_eps"],
             w_rev=1.0 - params["w_eps"],
+            use_market_gate=use_market_gate,
         )
         sharpe = result.get("sharpe", 0.0)
         if sharpe > best_sharpe:
@@ -190,6 +193,7 @@ def run_walkforward(
     dmi_panel,
     variant_name: str,
     param_grid: list[dict],
+    use_market_gate: bool = False,
 ) -> list[dict]:
     """Execute walk-forward: per-window grid search on train, test on unseen."""
     wf_results = []
@@ -209,6 +213,7 @@ def run_walkforward(
             dmi_panel=dmi_panel,
             variant_name=variant_name,
             param_grid=param_grid,
+            use_market_gate=use_market_gate,
         )
         train_time = time.time() - t0
 
@@ -248,6 +253,7 @@ def run_walkforward(
             rebal_days=bp["rebal_days"],
             w_eps=bp["w_eps"],
             w_rev=1.0 - bp["w_eps"],
+            use_market_gate=use_market_gate,
         )
         test_sharpe = test_result.get("sharpe", 0.0)
 
@@ -381,6 +387,16 @@ def write_wf_report(out_dir: Path, summary: dict, wf_results: list[dict],
 # ═════════════════════════════════════════════════════════════════════════
 
 def main():
+    parser = argparse.ArgumentParser(
+        description="W1: Walk-Forward 复核 — 行业轮动策略 (N_eps_dmi)"
+    )
+    parser.add_argument(
+        "--use-market-gate",
+        action="store_true",
+        help="启用 regime gate: skip rebal when market breadth < 25%% or vol > 2.5x baseline",
+    )
+    args = parser.parse_args()
+
     t0 = time.time()
     run_id = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     out_dir = OUT_ROOT / f"industry_wf_{run_id}"
@@ -388,6 +404,8 @@ def main():
 
     print("=" * 60)
     print("  W1: Walk-Forward 复核 — 行业轮动策略 (N_eps_dmi)")
+    if args.use_market_gate:
+        print("  [FLAG] regime gate ON")
     print("=" * 60)
 
     con = duckdb.connect()
@@ -468,6 +486,7 @@ def main():
         stock_to_l1=stock_to_l1, composite_3f=composite_3f,
         money_flow_strength=money_flow_strength, dmi_panel=dmi_panel,
         variant_name=variant_name, param_grid=param_grid,
+        use_market_gate=args.use_market_gate,
     )
 
     summary = analyze_walkforward(wf_results)

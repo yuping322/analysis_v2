@@ -31,6 +31,12 @@ import talib
 
 from analysis_v2.core import FactorCache
 
+# Allow import of shared strategy primitives (extracted in 2026-07-14).
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
+if str(_PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(_PROJECT_ROOT))
+from analysis_v2.strategies._market_gate import check_market_gate  # noqa: E402
+
 sys.path.insert(0, str(Path(__file__).parent))
 from industry_multi_factor_ic import (  # noqa: E402
     build_l2_to_l1_mapping, compute_davol, compute_momentum_sharpe,
@@ -449,6 +455,9 @@ def backtest_strategy(    close_l1: pd.DataFrame,
     rev_window: int = 20,
     min_price: float = 2.0,
     min_liq_rank: float = 0.3,
+    use_market_gate: bool = False,
+    gate_breadth_threshold: float = 0.25,
+    gate_vol_spike_multiple: float = 2.5,
 ) -> dict:
     all_dates = sorted(
         close_stock.index.intersection(returns.index).intersection(close_l1.index)
@@ -465,6 +474,18 @@ def backtest_strategy(    close_l1: pd.DataFrame,
     for i, dt in enumerate(all_dates):
         is_rebal = (i % rebal_days == 0)
         if is_rebal:
+            # Regime gate: skip rebal if market in systemic panic.
+            if use_market_gate and dt in close_stock.index:
+                date_pos = int(close_stock.index.get_loc(dt))
+                is_safe, _ = check_market_gate(
+                    close_stock, date_pos,
+                    breadth_threshold=gate_breadth_threshold,
+                    vol_spike_multiple=gate_vol_spike_multiple,
+                )
+                if not is_safe:
+                    daily_ret[dt] = np.nan
+                    pos = set()
+                    continue
             if dt not in composite_3f.index:
                 daily_ret[dt] = np.nan
                 pos = set()

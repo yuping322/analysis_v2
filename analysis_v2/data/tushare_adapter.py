@@ -1771,6 +1771,41 @@ class TushareDataSource(AbstractDataSource):
             logger.error(f"get_concept_constituents for {concept_code}: {e}")
             return pd.DataFrame()
 
+    def get_concept_detail(self, date: str) -> pd.DataFrame:
+        """Point-in-time concept member snapshot for one trading date.
+
+        Uses tushare ``concept_detail`` (同花顺概念), which returns all concept
+        members effective on ``date``. Output schema (after column rename):
+          - concept_code: 概念代码 (700xxx.TI for 同花顺 / 8xxxxx.TI for 东方财富)
+          - concept_name: 概念名称
+          - symbol: 个股 ts_code (e.g. 000001.SZ)
+          - name: 个股名称
+
+        Used by ``scripts/data/backfill_concept_pit.py`` for historical PIT.
+        """
+        try:
+            self._ensure_pro()
+            df = self._pro.concept_detail(
+                trade_date=self._normalize_date(date)
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
+            # Normalize columns: tushare returns [id, concept_name, ts_code,
+            # name, in_date, out_date, ...]. We need (concept_code, symbol, name).
+            rename = {}
+            if "ts_code" in df.columns and "symbol" not in df.columns:
+                rename["ts_code"] = "symbol"
+            if "concept_code" not in df.columns:
+                # tushare uses 'id' as concept_code (e.g. 'TS2', 'TI700301')
+                if "id" in df.columns:
+                    rename["id"] = "concept_code"
+            if rename:
+                df = df.rename(columns=rename)
+            return df
+        except Exception as e:
+            logger.error(f"get_concept_detail for {date}: {e}")
+            return pd.DataFrame()
+
     def get_stock_industry(self, symbol: str) -> dict:
         try:
             self._ensure_pro()
