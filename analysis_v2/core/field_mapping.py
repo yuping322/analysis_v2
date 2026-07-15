@@ -89,10 +89,12 @@ def normalize_symbol(s: str) -> str:
     - 600000（纯数字6位）-> 推断交易所：6→SH，0/3/4→SZ，8→BJ
     """
     s = s.upper().strip()
-    # 前缀格式: sz000001 -> 000001.SZ
+    # 前缀格式: sz000001 -> 000001.SZ；sh.600000 / sz.000001 -> 600000.SH / 000001.SZ
     for prefix, exchange in [("SZ", ".SZ"), ("SH", ".SH"), ("BJ", ".BJ")]:
         if s.startswith(prefix) and len(s) > 2 and s[2:].isdigit():
             return s[2:] + exchange
+        if s.startswith(prefix + ".") and len(s) > 3 and s[3:].isdigit():
+            return s[3:] + exchange
     # 后缀格式: 000001.XSHE -> 000001.SZ
     for suffix, exchange in [(".XSHE", ".SZ"), (".XSHG", ".SH")]:
         if s.endswith(suffix):

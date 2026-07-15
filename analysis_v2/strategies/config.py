@@ -5,11 +5,11 @@ It merges the former ``strategies/config.py::StrategyMeta`` (lightweight metadat
 and ``backtesting/strategies/registry.py::StrategyMetadata`` (executable registry)
 into one dataclass with all fields.
 
-Fields:
+Base fields (16 — pre-P0):
     name            — unique strategy identifier (required)
     display         — human-readable display name
-    group           — logical group (baseline / new_factor / production / legacy / …)
-    weights         — factor name → weight mapping
+    group           — logical group (baseline / new_factor / production / legacy / ...)
+    weights         — factor name -> weight mapping (legacy; superseded by directional_weights)
     description     — free-text description
     factors_needed  — factor names this strategy depends on
     holding_periods — typical holding periods (["5d","10d","20d"])
@@ -22,6 +22,19 @@ Fields:
     updated_at      — ISO timestamp of last update
     status          — lifecycle: "active" | "archived"
     stop_loss_config — serialized StopLossConfig or None
+
+P0 declarative shell fields (8 — I7 v2 frozen at P0-c1):
+    directional_weights     — factor name -> signed weight (negative flips direction)
+    negate_factors          — subset of factor names to multiply by -1 before blending
+    cross_section_weighting — equal | zscore | rank_pct (post-blend score aggregation)
+    standardize             — raw | zscore | rank_pct (per-factor transformation)
+    weight_compose          — WeightComposeSpec; equal / ic_weighted / ir_weighted /
+                              rolling_ic[:Nd] / risk_parity / inverse_vol
+    top_k                   — number of symbols to select per rebalance
+    rebalance_days          — trading days between rebalances
+    min_factors_required    — minimum non-null factor count to emit score
+
+Total field count: 24 (under I7 v2 hard cap of 42).
 """
 
 from __future__ import annotations
@@ -30,6 +43,85 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from analysis_v2.core.config import CACHE_DIR, PROJECT_ROOT
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# WeightComposeSpec — required split (I7 v2 节制原则)
+# ═══════════════════════════════════════════════════════════════════════════
+
+
+VALID_WEIGHT_COMPOSE_OPS: tuple[str, ...] = (
+    "equal",
+    "ic_weighted",
+    "ir_weighted",
+    "rolling_ic",
+    "risk_parity",
+    "inverse_vol",
+)
+
+
+@dataclass(frozen=True)
+class WeightComposeSpec:
+    """How to blend per-factor scores into a single composite score.
+
+    ``op`` selects the algorithm; ``window`` / ``min_periods`` / ``clip_ic``
+    are op-specific parameters (used by ``rolling_ic`` etc.).
+
+    The string protocol (``"rolling_ic:60d"``) is supported via
+    :meth:`parse`. The string form is read-only — callers that build a
+    StrategyMeta directly must use the dataclass form (I7 v2 forbids silent
+    coercion in ``__post_init__``).
+    """
+
+    op: str = "equal"
+    window: int = 60
+    min_periods: int = 20
+    clip_ic: float = 0.05
+
+    @classmethod
+    def parse(cls, s: str | None) -> "WeightComposeSpec":
+        """Parse ``"rolling_ic:60d"`` style strings.
+
+        Forms:
+            ""           -> equal (op="equal", defaults)
+            "equal"      -> equal
+            "ic_weighted"-> ic_weighted
+            "rolling_ic" -> rolling_ic (defaults window=60)
+            "rolling_ic:60d" -> rolling_ic, window=60
+            "rolling_ic:120" -> rolling_ic, window=120
+
+        Raises ValueError on unrecognised ops or malformed params.
+        """
+        if s is None or s == "":
+            return cls(op="equal")
+        if ":" in s:
+            base, params_str = s.split(":", 1)
+            base = base.strip()
+            params_str = params_str.strip().rstrip("d").rstrip("D")
+            try:
+                window = int(params_str)
+            except ValueError as e:
+                raise ValueError(
+                    f"无法解析 weight_compose 形参 {s!r}: {e}"
+                ) from e
+            if base not in VALID_WEIGHT_COMPOSE_OPS:
+                raise ValueError(
+                    f"unknown weight_compose op {base!r}; "
+                    f"valid: {VALID_WEIGHT_COMPOSE_OPS}"
+                )
+            return cls(op=base, window=window)
+        s = s.strip()
+        if s not in VALID_WEIGHT_COMPOSE_OPS:
+            raise ValueError(
+                f"unknown weight_compose op {s!r}; "
+                f"valid: {VALID_WEIGHT_COMPOSE_OPS}"
+            )
+        return cls(op=s)
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# StrategyMeta
+# ═══════════════════════════════════════════════════════════════════════════
 
 
 @dataclass
@@ -56,11 +148,58 @@ class StrategyMeta:
     status: str = "active"
     stop_loss_config: dict[str, Any] | None = None
 
+    # ── P0 declarative shell fields (I7 v2; frozen at P0-c1) ─────────────
+    directional_weights: dict[str, float] = field(default_factory=dict)
+    negate_factors: list[str] = field(default_factory=list)
+    cross_section_weighting: str = "equal"  # equal | zscore | rank_pct
+    standardize: str = "raw"  # raw | zscore | rank_pct
+    weight_compose: WeightComposeSpec = field(default_factory=WeightComposeSpec)
+    top_k: int = 30
+    rebalance_days: int = 5
+    min_factors_required: int = 2
+
     def __post_init__(self) -> None:
         if self.factors_needed is None:
-            self.factors_needed = list(self.weights.keys())
+            # I7 v2: prefer directional_weights; fall back to weights for back-compat
+            if self.directional_weights:
+                self.factors_needed = list(self.directional_weights.keys())
+            else:
+                self.factors_needed = list(self.weights.keys())
         if self.holding_periods is None:
             self.holding_periods = ["5d", "10d", "20d"]
+
+        # I7 v2 validation: enum + range checks
+        if self.cross_section_weighting not in ("equal", "zscore", "rank_pct"):
+            raise ValueError(
+                f"cross_section_weighting must be equal|zscore|rank_pct, "
+                f"got {self.cross_section_weighting!r}"
+            )
+        if self.standardize not in ("raw", "zscore", "rank_pct"):
+            raise ValueError(
+                f"standardize must be raw|zscore|rank_pct, got {self.standardize!r}"
+            )
+        if not (1 <= self.top_k <= 1000):
+            raise ValueError(f"top_k must be in [1, 1000], got {self.top_k}")
+        if not (1 <= self.rebalance_days <= 252):
+            raise ValueError(
+                f"rebalance_days must be in [1, 252], got {self.rebalance_days}"
+            )
+        if self.min_factors_required < 1:
+            raise ValueError(
+                f"min_factors_required must be >= 1, got {self.min_factors_required}"
+            )
+        if not isinstance(self.weight_compose, WeightComposeSpec):
+            raise TypeError(
+                "weight_compose must be a WeightComposeSpec instance; "
+                "use WeightComposeSpec.parse('rolling_ic:60d') for the string form"
+            )
+        # I7 v2: directional_weights and weights must not both be non-empty
+        if self.directional_weights and self.weights:
+            raise ValueError(
+                "directional_weights and weights cannot both be non-empty; "
+                "during migration, fill weights= and leave directional_weights empty, "
+                "or vice versa"
+            )
 
 
 @dataclass
@@ -91,4 +230,10 @@ class V4Config:
 
 DEFAULT_V4_CONFIG = V4Config()
 
-__all__ = ["DEFAULT_V4_CONFIG", "StrategyMeta", "V4Config"]
+__all__ = [
+    "DEFAULT_V4_CONFIG",
+    "StrategyMeta",
+    "VALID_WEIGHT_COMPOSE_OPS",
+    "V4Config",
+    "WeightComposeSpec",
+]

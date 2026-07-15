@@ -62,30 +62,15 @@ class TushareDataSource(AbstractDataSource):
             return False
 
     def _normalize_symbol(self, symbol: str) -> str:
-        """转为 Tushare 格式: 600000.SH / 000001.SZ"""
-        code = symbol
-        if "." in code:
-            parts = code.split(".")
-            if len(parts) == 2:
-                prefix, suffix = parts[0].lower(), parts[1].upper()
-                if prefix in ("sz", "sh"):
-                    code = suffix if suffix not in ("SH", "SZ") else parts[0]
-                    if suffix not in ("SH", "SZ"):
-                        suffix = "SH" if prefix == "sh" else "SZ"
-                        return f"{code}.{suffix}"
-                elif prefix == "xshe":
-                    return f"{parts[1]}.SZ"
-                elif prefix == "xshg":
-                    return f"{parts[1]}.SH"
-                elif suffix in ("SH", "SZ"):
-                    return f"{parts[0]}.{suffix}"
-                else:
-                    code = parts[1] if parts[1].isdigit() else parts[0]
-        if code.startswith("6"):
-            return f"{code}.SH"
-        if code.startswith("0") or code.startswith("3"):
-            return f"{code}.SZ"
-        return f"{code}.SZ"
+        """转为 Tushare 格式: 600000.SH / 000001.SZ
+
+        入参可为多种形态（依赖 core.field_mapping.normalize_symbol canonical 化）：
+        - 000001 / 000001.SZ / sz000001 / sh.600000 / 000001.XSHE / 600000.XSHG 等
+        """
+        from ..core.field_mapping import normalize_symbol
+
+        canonical = normalize_symbol(symbol)  # 000001.SZ 形态
+        return canonical
 
     def _normalize_date(self, date: str) -> str:
         return tushare_date(date)

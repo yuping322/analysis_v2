@@ -408,6 +408,29 @@ class StrategyRegistry:
     def list_strategies(self, filters: dict | None = None) -> list[StrategyMeta]:
         return self.list(filters)
 
+    def build(
+        self,
+        name: str,
+        providers: "RuntimeProviders",
+        version: str | None = None,
+    ) -> "Strategy":
+        """Compile a registered strategy through the single compiler seam."""
+        from analysis_v2.strategies.compiler import build_strategy
+
+        with self._lock:
+            versions = self._entries.get(name)
+            if versions is None:
+                raise KeyError(f"Strategy '{name}' not found")
+            resolved_version = version or self._defaults.get(name)
+            if resolved_version is None:
+                raise KeyError(f"No version found for strategy '{name}'")
+            meta = versions.get(resolved_version)
+            if meta is None:
+                raise KeyError(
+                    f"Strategy '{name}' version '{resolved_version}' not found"
+                )
+        return build_strategy(meta, providers)
+
     # ── ALL_STRATEGIES sync ────────────────────────────────────────────
 
     def _sync_to_all_strategies(self, name: str, meta: StrategyMeta) -> None:

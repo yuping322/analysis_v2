@@ -2501,12 +2501,34 @@ class AbstractDataSource(
     # ==================== 基类默认辅助方法 ====================
 
     def _normalize_symbol(self, symbol: str | None) -> str | None:
-        """标准化股票代码：去掉交易所后缀"""
+        """把任意常见 symbol 形态归一为本源 native 形态（6 位纯数字代码）。
+
+        处理的入参形态（依赖 core.field_mapping.normalize_symbol）：
+        - 000001 / 000001.SZ / 000001.XSHE / sz000001 / sh.600000 / 600000.XSHG 等
+        - canonical 化后剥交易所后缀，返回 6 位纯数字（akshare/eastmoney/efinance 等
+          原生接口要求形态）。
+
+        重写此方法的子类（TushareDataSource/BaoStockDataSource/MootdxDataSource）
+        直接做 canonical→native，不依赖此默认实现。
+        """
         if symbol is None:
             return None
-        if "." in symbol:
-            return symbol.split(".", maxsplit=1)[0]
-        return symbol
+        # 短路：纯数字 6 位直接返回，避免 normalize_symbol 推断交易所的额外开销
+        if symbol.isdigit() and len(symbol) == 6:
+            return symbol
+        # 已带 .XXXX 后缀但不是 canonical 形态（如 000001.XSHE），先 canonical 化
+        # canonical 形态 000001.SZ 走 normalize_symbol 后再剥后缀
+        from ..core.field_mapping import normalize_symbol
+
+        try:
+            canonical = normalize_symbol(symbol)
+        except ValueError:
+            # 非已知形态（如指数代码 sh000001 / SZ399001），fallback 到原语义
+            if "." in symbol:
+                return symbol.split(".", maxsplit=1)[0]
+            return symbol
+        # canonical 形态 000001.SZ -> 000001
+        return canonical.split(".", maxsplit=1)[0]
 
     def _normalize_date(self, date: str | None) -> str | None:
         """标准化日期格式：YYYY-MM-DD -> YYYYMMDD"""
