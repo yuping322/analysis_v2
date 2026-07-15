@@ -25,8 +25,11 @@ from analysis_v2.factors.base import FactorRegistry
 # ── Factors with compute_batch ──
 
 # Factors with known algorithmic differences between compute() and compute_batch()
+# aroon_up_25/aroon_down_25 用于在 P0 修复前对比：_panel_ctx.aroon() 曾用
+# window-1 做分母，compute() 用 window——两条路径给出不同数值（见 issue #5）。
+# 修复后（_panel_ctx.aroon 分母统一为 window）两者应在容差内一致，见
+# TestComputeVsComputeBatchEquivalence.test_equivalence 的验证。
 SKIP_EQUIVALENCE: set[str] = {
-    "aroon_up_25", "aroon_down_25",
     "cci_10", "cci_15", "cci_20", "cci_88",
     "plrc_6", "plrc_12", "plrc_24",
     "fifty_two_week_close_rank",
@@ -313,3 +316,73 @@ class TestEdgeCases:
             except Exception as e:
                 if "end_date" not in str(e).lower():
                     raise
+
+
+# ─────────────────────────────────────────────────────────────────
+# Test 6: Rank1mFactor — cross-sectional multi-date panel contract
+# ─────────────────────────────────────────────────────────────────
+
+
+class _LongFrameDataSource:
+    """Returns a single long (date, symbol) DataFrame, matching the shape
+    Rank1mFactor.compute_batch expects from a real multi-symbol query."""
+
+    def __init__(self, frame: pd.DataFrame):
+        self._frame = frame
+
+    def get_stock_daily(self, symbols, start_date=None, end_date=None, count=None, **kwargs):
+        df = self._frame[self._frame["symbol"].isin(symbols)]
+        if end_date is not None:
+            df = df[df["date"] <= pd.Timestamp(end_date)]
+        return df.copy()
+
+
+def _make_rank_1m_fixture() -> _LongFrameDataSource:
+    """3 symbols x 80 trading days; symbol A always has the highest close
+    (strongest momentum), C always the lowest."""
+    dates = pd.date_range("2024-01-01", periods=80, freq="B")
+    rows = []
+    for i, d in enumerate(dates):
+        rows.append({"date": d, "symbol": "A", "close": 100.0 + i * 2.0})
+        rows.append({"date": d, "symbol": "B", "close": 100.0 + i * 1.0})
+        rows.append({"date": d, "symbol": "C", "close": 100.0 - i * 0.5})
+    return _LongFrameDataSource(pd.DataFrame(rows))
+
+
+class TestRank1mFactor:
+    """Rank1mFactor.compute_batch: 横截面排名的多日面板契约（回归测试，见 P2）。"""
+
+    def test_multi_date_panel_with_start_date(self) -> None:
+        """传入 start_date 应返回区间内每个交易日一行，而不是只有 end_date 一行。"""
+        f = FactorRegistry.get("rank_1m")
+        import analysis_v2.data.abstract_data_source as ds_mod
+
+        ds_mod.DataSourceContext.set_data_source(_make_rank_1m_fixture())
+        try:
+            result = f.compute_batch(
+                ["A", "B", "C"], start_date="2024-02-01", end_date="2024-02-29"
+            )
+        finally:
+            # 不重置会让这个 mock 数据源泄漏到其他文件的测试里（DataSourceContext
+            # 是全局单例）；本文件的 autouse fixture 只在每个测试开始前设置，
+            # 不在结束后清理。
+            ds_mod.DataSourceContext.set_data_source(MockDataSource(seed=42))
+        assert isinstance(result, pd.DataFrame)
+        expected_dates = pd.date_range("2024-02-01", "2024-02-29", freq="B")
+        assert len(result) == len(expected_dates), (
+            f"expected one row per trading day in range, got {len(result)}"
+        )
+
+    def test_lower_value_means_stronger_momentum(self) -> None:
+        """数值越低动量越强：A(涨幅最大) 的 rank_1m 应小于 C(跌幅最大)。"""
+        f = FactorRegistry.get("rank_1m")
+        import analysis_v2.data.abstract_data_source as ds_mod
+
+        ds_mod.DataSourceContext.set_data_source(_make_rank_1m_fixture())
+        try:
+            result = f.compute_batch(["A", "B", "C"], end_date="2024-02-29")
+        finally:
+            ds_mod.DataSourceContext.set_data_source(MockDataSource(seed=42))
+        assert not result.empty
+        last_row = result.iloc[-1]
+        assert last_row["A"] < last_row["B"] < last_row["C"]

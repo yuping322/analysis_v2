@@ -1514,7 +1514,9 @@ class TestPhase2MultiDate:
     """验证 pipeline 层 _phase2_multi_date 端到端行为。"""
 
     def _make_mock_pipeline_env(self):
-        """创建 mock 的 pipeline 环境。"""
+        """创建 mock 的 pipeline 环境（每次调用使用独立临时目录，避免测试间状态污染）。"""
+        import tempfile
+
         from analysis_v2.factor_batch.pipeline import (
             _phase2_multi_date,
             _extract_date_from_panels,
@@ -1529,7 +1531,7 @@ class TestPhase2MultiDate:
         fg_name = "test_fg"
         dates = ["2024-01-02", "2024-01-03", "2024-01-04", "2024-01-05"]
         result = BatchResult()
-        output_dir = "/tmp/test_output"
+        output_dir = tempfile.mkdtemp(prefix="test_phase2_multi_date_")
         processed_dates: set[str] = set()
 
         return config, fg_factors, fg_name, dates, result, output_dir, processed_dates
@@ -1547,7 +1549,7 @@ class TestPhase2MultiDate:
                 "analysis_v2.factors.FactorRegistry.compute_factors_batch"
             ) as mock_cfb,
             patch(
-                "analysis_v2.factor_batch.pipeline._write_multi_date_slices"
+                "analysis_v2.factor_batch._phase_compute._write_multi_date_slices"
             ) as mock_wmds,
         ):
             idx = pd.DatetimeIndex(pd.to_datetime(dates))
@@ -1601,7 +1603,7 @@ class TestPhase2MultiDate:
                 return_value=mock_res,
             ) as mock_cfb,
             patch(
-                "analysis_v2.factor_batch.pipeline._write_multi_date_slices"
+                "analysis_v2.factor_batch._phase_compute._write_multi_date_slices"
             ) as mock_wmds,
         ):
             mock_wmds.return_value = (4, 0)
@@ -1622,6 +1624,59 @@ class TestPhase2MultiDate:
             ffilled = passed_res["ma_5"]
             # ffill 后之前的 NaN 已被填充
             assert not ffilled.isna().any().any()
+
+    def test_phase2_multi_date_backfill_mode_does_not_bfill(self):
+        """回归测试(P0-2)：backfill=True 时不得对面板做 bfill。
+
+        季报/年报驱动型因子在报告发布前应保持 NaN；bfill 会用尚未
+        公布的未来财报值回填历史空白，属于前视偏差。
+        """
+        from analysis_v2.factor_batch.pipeline import _phase2_multi_date
+
+        config, fg_factors, fg_name, dates, result, output_dir, processed_dates = (
+            self._make_mock_pipeline_env()
+        )
+
+        idx = pd.DatetimeIndex(pd.to_datetime(dates))
+        # 000001.sz 前两日 NaN（财报尚未发布），第三日起才有值。
+        # bfill 会错误地把第三日的值回填到前两日。
+        panel_leading_nan = pd.DataFrame(
+            {"000001.sz": [np.nan, np.nan, 10.0, 10.0]}, index=idx
+        )
+        panel_leading_nan["000002.sz"] = [np.nan, 20.0, 20.0, 20.0]
+
+        mock_res = {"ma_5": panel_leading_nan}
+
+        with (
+            patch(
+                "analysis_v2.factors.FactorRegistry.compute_factors_batch",
+                return_value=mock_res,
+            ),
+            patch(
+                "analysis_v2.factor_batch._phase_compute._write_multi_date_slices"
+            ) as mock_wmds,
+        ):
+            mock_wmds.return_value = (4, 0)
+
+            _phase2_multi_date(
+                config,
+                fg_factors,
+                fg_name,
+                dates,
+                result,
+                output_dir,
+                processed_dates,
+                backfill=True,
+            )
+
+            passed_res = mock_wmds.call_args.args[0]
+            filled = passed_res["ma_5"]
+            # 首两日（发布前）必须仍为 NaN，不得被之后的值回填
+            assert filled["000001.sz"].iloc[0:2].isna().all()
+            assert np.isnan(filled["000002.sz"].iloc[0])
+            # 发布后的值正确 ffill 传播
+            assert (filled["000001.sz"].iloc[2:] == 10.0).all()
+            assert (filled["000002.sz"].iloc[1:] == 20.0).all()
 
     def test_phase2_multi_date_writes_per_date(self):
         """_phase2_multi_date 应为每个日期切片并写入。"""
@@ -1646,10 +1701,10 @@ class TestPhase2MultiDate:
                 return_value=mock_res,
             ),
             patch(
-                "analysis_v2.factor_batch.pipeline._write_factors_merge"
+                "analysis_v2.factor_batch._phase_compute._write_factors_merge"
             ) as mock_write,
             patch(
-                "analysis_v2.factor_batch.pipeline._filter_existing_factors",
+                "analysis_v2.factor_batch._phase_compute._filter_existing_factors",
                 return_value=["ma_5"],
             ),
         ):

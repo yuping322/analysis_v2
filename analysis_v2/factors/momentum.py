@@ -230,23 +230,29 @@ class MASSFactor(FactorBase):
 class Rank1mFactor(FactorBase):
     name = "rank_1m"
     category = "momentum"
-    description = "截面排名：过去20日收益率在所有股票中的百分位"
+    description = "截面排名：过去20日收益率在所有股票中的百分位（反转，数值越低动量越强）"
     detail = (
         "数据来源：从 self.data_source.get_stock_daily 获取多只股票前复权日K线（close）\n"
         "构造/计算方法：\n"
-        "1. 计算日收益率：Return_t = Close_t / Close_{t-1} - 1\n"
-        "2. 滚动窗口N=20，计算窗口内每一日的收益率\n"
-        "3. 对每个位置计算百分位排名：Rank = (x ≤ current) / len(x)\n"
-        "4. 返回百分位排名（0~1之间）\n"
-        "注：本实现使用 rolling().apply(_rank_percentile, raw=True)\n"
-        "经济含义：衡量当前收益率在自身历史分布中的相对位置，反映动量强度\n"
-        "符号处理/解读：百分位值越高表示当前动量处于历史偏强位置，越高越偏好\n"
-        "缺失处理：数据不足或缺失时返回空 float Series\n"
-        "使用场景/局限：时序排名因子，适合多因子模型中作为动量子信号\n"
+        "1. 计算20日收益率：Ret20_t = Close_t / Close_{t-20} - 1\n"
+        "2. 在每个交易日的横截面上（全市场股票），对 Ret20 计算百分位排名 pct_rank\n"
+        "3. Rank1M = 1 - pct_rank（反转：收益率越高，pct_rank 越接近1，"
+        "Rank1M 越接近0）\n"
+        "注：与 factor_batch/panel_utils.py 的向量化实现（1 - groupby(date).rank(pct=True)）"
+        "口径一致\n"
+        "经济含义：横截面动量强度的反转排名，衡量当前动量在全市场的相对位置\n"
+        "符号处理/解读：数值越低表示动量越强（收益率排名越靠前）；数值越高表示动量越弱\n"
+        "缺失处理：数据不足或缺失时对应股票在该日无值\n"
+        "使用场景/局限：横截面排名因子，需配合全市场股票池使用；单只股票无法计算"
+        "（见 compute() 的 NotImplementedError）\n"
     )
 
     def compute_batch(
-        self, symbols: list[str], end_date: str | None = None, **kwargs
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        start_date: str | None = None,
+        **kwargs,
     ) -> pd.DataFrame:
         count = kwargs.get("count", 250)
         fetch_count = max(count + 50, 300)
@@ -266,16 +272,20 @@ class Rank1mFactor(FactorBase):
         daily["_ret_20d"] = daily.groupby("symbol")["close"].transform(
             lambda x: x.pct_change(20)
         )
-        max_date = daily["date"].max()
-        target = daily[daily["date"] == max_date].copy()
-        if target.empty:
+        if start_date:
+            daily = daily[daily["date"] >= pd.Timestamp(start_date)]
+        if daily.empty:
             return pd.DataFrame()
-        target["_rank"] = target["_ret_20d"].rank(pct=True, ascending=True)
-        target["_rank"] = 1 - target["_rank"]
-        rank_dict = dict(zip(target["symbol"], target["_rank"]))
-        result = pd.DataFrame(
-            [rank_dict], index=[pd.Timestamp(end_date)] if end_date else [max_date]
+        daily["_rank"] = 1 - daily.groupby("date")["_ret_20d"].rank(
+            pct=True, ascending=True
         )
+        # dropna=False：热身期（不足20日历史）全 NaN 的日期也要保留一行，
+        # 否则 pivot_table 默认会静默丢弃这些日期，破坏"区间内每个交易日
+        # 一行"的面板契约。
+        result = daily.pivot_table(
+            index="date", columns="symbol", values="_rank", aggfunc="last", dropna=False
+        )
+        result.index = pd.to_datetime(result.index)
         return result
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:

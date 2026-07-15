@@ -5,12 +5,21 @@ LLM 驱动因子 (category=llm)
 
 所有因子数据源为已缓存的 Parquet 数据，通过 StorageDataSource 读取，
 使用对应 LLMScorer 进行结构化打分，结果缓存到 data_cache/temp/llm_cache/。
+
+实时调用开关（P2）：compute() 默认不会现场调用 LLM——因子计算过程中
+发起网络调用会带来费用、非确定性、不可复现（同一因子在不同时刻算出不同
+值）等问题，且与 CLAUDE.md 中"策略内不执行 ML 模型推理，由预计算好的分数
+面板传入"的依赖倒置原则同类。默认行为：直接返回空 Series 并记录 warning。
+需要交互式调试时设置环境变量 ANALYSIS_LLM_LIVE=1 显式开启现场调用。
+离线批量预打分（写入 data_cache/temp/llm_cache/）目前尚无独立入口，是
+后续工作项，不在本次修复范围内。
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import os
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -27,6 +36,11 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _LLM_CACHE = CACHE_DIR / "temp" / "llm_cache"
+
+
+def _live_llm_enabled() -> bool:
+    """现场调用 LLM 是否开启，默认关闭。见模块 docstring。"""
+    return os.getenv("ANALYSIS_LLM_LIVE", "").lower() in ("1", "true", "yes")
 
 
 def _llm_cache_path(domain: str, date: str, prompt_version: str = "v1") -> Path:
@@ -75,6 +89,13 @@ class LLMQASentimentFactor(FactorBase):
     error_policy = "tolerant"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        if not _live_llm_enabled():
+            logger.warning(
+                "llm_qa_sentiment: live LLM calls disabled (set "
+                "ANALYSIS_LLM_LIVE=1 to enable); returning empty Series for %s",
+                symbol,
+            )
+            return pd.Series(dtype=float)
         try:
             ds = _get_data_source()
             qa = ds.get_interactive_qa(symbol=symbol, limit=500)
@@ -118,6 +139,13 @@ class LLMQAEvasionFactor(FactorBase):
     error_policy = "tolerant"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        if not _live_llm_enabled():
+            logger.warning(
+                "llm_qa_evasion: live LLM calls disabled (set "
+                "ANALYSIS_LLM_LIVE=1 to enable); returning empty Series for %s",
+                symbol,
+            )
+            return pd.Series(dtype=float)
         try:
             ds = _get_data_source()
             qa = ds.get_interactive_qa(symbol=symbol, limit=500)
@@ -167,6 +195,13 @@ class LLMAnnouncementImpactFactor(FactorBase):
     error_policy = "tolerant"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        if not _live_llm_enabled():
+            logger.warning(
+                "llm_announcement_impact: live LLM calls disabled (set "
+                "ANALYSIS_LLM_LIVE=1 to enable); returning empty Series for %s",
+                symbol,
+            )
+            return pd.Series(dtype=float)
         try:
             ds = _get_data_source()
             ann = ds.get_stock_announcement(symbol=symbol, end_date=end_date, limit=500)
@@ -216,6 +251,13 @@ class LLMForecastImpactFactor(FactorBase):
     min_history = 0
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        if not _live_llm_enabled():
+            logger.warning(
+                "llm_forecast_impact: live LLM calls disabled (set "
+                "ANALYSIS_LLM_LIVE=1 to enable); returning empty Series for %s",
+                symbol,
+            )
+            return pd.Series(dtype=float)
         try:
             ds = _get_data_source()
             pf = ds.get_performance_forecast(symbol=symbol)
@@ -271,6 +313,13 @@ class LLMNewsSentimentFactor(FactorBase):
     error_policy = "tolerant"
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        if not _live_llm_enabled():
+            logger.warning(
+                "llm_news_sentiment_v2: live LLM calls disabled (set "
+                "ANALYSIS_LLM_LIVE=1 to enable); returning empty Series for %s",
+                symbol,
+            )
+            return pd.Series(dtype=float)
         try:
             ds = _get_data_source()
             news = ds.get_news_data("wallstreetcn-quick", limit=200)

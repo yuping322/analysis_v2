@@ -18,8 +18,14 @@ logger = __import__("logging").getLogger(__name__)
 
 
 def _rank_series(s: pd.Series) -> pd.Series:
-    """Cross-sectional percentile rank, [0, 1]."""
-    return s.rank(pct=True)
+    """时点安全的扩展窗口百分位排名，[0, 1]。
+
+    调用方均按列（单只股票的时间序列）调用此函数，并非跨股票的
+    横截面排名（尽管旧文档如此声称）。原实现用 s.rank(pct=True) 对
+    整条序列一次性排名，导致 t 日的值依赖 t 之后的数据，属于前视
+    偏差（与 qlib_alpha.py 的 rank() 是同一类 bug，见 P0-1）。
+    """
+    return s.expanding().rank(pct=True)
 
 
 # ── TeamCoin ───────────────────────────────────────────────────
@@ -268,7 +274,11 @@ def _alpha191_026(close: pd.Series, volume: pd.Series) -> pd.Series:
 
 @FactorRegistry.register(
     "jk2bt_alpha191_006",
-    aliases=["ALPHA191_006"],
+    # 注：不要用 "ALPHA191_006" 作为别名——qlib_alpha.py 已把 "alpha191_006"
+    # 注册为其 WorldQuant Alpha191 #6 官方实现的canonical名，公式与本文件
+    # 的 _alpha191_006 完全不同。别名查找优先于 canonical 查找（见
+    # FactorRegistry.get），加上这个别名会让 get("alpha191_006") 静默拿到
+    # 这里的因子而不是 qlib_alpha.py 的实现。
 )
 class Alpha191_006Factor(FactorBase):
     name = "jk2bt_alpha191_006"
@@ -297,7 +307,7 @@ class Alpha191_006Factor(FactorBase):
 
 @FactorRegistry.register(
     "jk2bt_alpha191_015",
-    aliases=["ALPHA191_015"],
+    # 注：不要用 "ALPHA191_015" 作为别名，理由同上（见 jk2bt_alpha191_006）。
 )
 class Alpha191_015Factor(FactorBase):
     name = "jk2bt_alpha191_015"
@@ -326,7 +336,7 @@ class Alpha191_015Factor(FactorBase):
 
 @FactorRegistry.register(
     "jk2bt_alpha191_026",
-    aliases=["ALPHA191_026"],
+    # 注：不要用 "ALPHA191_026" 作为别名，理由同上（见 jk2bt_alpha191_006）。
 )
 class Alpha191_026Factor(FactorBase):
     name = "jk2bt_alpha191_026"

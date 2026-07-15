@@ -30,7 +30,6 @@ dependencies = [
     "exchange-calendars>=4.13.2",
     "lightgbm>=4.6.0",
     "pytest-cov>=7.1.0",
-    "quantgpt",
     "qlib>=0.0.2.dev20",
     "pyqlib>=0.9.7",
     "pyqlib>=0.9.7 ; python_full_version < '3.13'",
@@ -276,9 +275,6 @@ module = [
 disallow_untyped_defs = false
 disallow_incomplete_defs = false
 warn_return_any = false
-
-[tool.uv.sources]
-quantgpt = { path = "../QuantGPT", editable = true }
 
 [dependency-groups]
 dev = [

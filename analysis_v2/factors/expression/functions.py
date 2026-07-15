@@ -1,4 +1,16 @@
-"""统一表达式函数实现 — 所有表达式引擎共享的单一函数库。"""
+"""统一表达式函数实现 — 所有表达式引擎共享的单一函数库。
+
+warm-up 口径说明（P1-6）：SMA/STD/AVE/HHV/LLV/SUM/COUNT 统一用
+min_periods=1（窗口不足也出残缺窗口的值，不等 NaN），而 SLOPE 用
+pandas 默认 min_periods=n（窗口不足才出 NaN，更严格）。两者口径不一致，
+且 min_periods=1 版本会在因子热身期给出基于残缺窗口的"虚假"早期值。
+
+这是已知的历史遗留不一致，此处刻意保留而非静默改掉：统一为严格口径会
+改变这些函数在热身期的历史输出，进而影响所有依赖它们的存量因子面板
+（GA 挖掘、评估、回测等），需要先评估影响面并重算下游面板，而不是在一次
+不相关的 patch 里顺带切换。如需统一，请先明确目标口径（推荐严格
+min_periods=n，与 SLOPE/pandas 默认一致），再单独排期重算。
+"""
 
 from __future__ import annotations
 
@@ -188,8 +200,11 @@ def EXIST(condition, n: int = 5):
 
 def BARSLAST(condition):
     condition = _ensure_series(condition)
+    # NaN 视为 False（不计为"发生过"的事件），而非用 np.where 的 truthy
+    # 语义把 NaN 当真值处理——float NaN 在 numpy 里是非零值，会被误判为条件成立。
+    cond_bool = condition.fillna(False).astype(bool)  # noqa: FBT003
     idx = np.arange(len(condition))
-    true_idx = np.where(condition.values, idx, -1)
+    true_idx = np.where(cond_bool.to_numpy(), idx, -1)
     last_true = np.maximum.accumulate(true_idx)
     result = np.where(last_true >= 0, idx - last_true, len(condition))
     return pd.Series(result, index=condition.index)
@@ -245,9 +260,15 @@ def IF(condition, true_value, false_value=0):
         true_value = true_value.reindex(condition.index)
     if isinstance(false_value, pd.Series) and len(false_value) != len(condition):
         false_value = false_value.reindex(condition.index)
-    return pd.Series(
-        np.where(condition, true_value, false_value), index=condition.index
+    # np.where 对 float NaN 按 truthy 处理（NaN 非零），会把缺失条件误判为
+    # True 并选中 true_value；这里显式把 NaN 位置的结果强制为 NaN，让缺失
+    # 向下游传播而不是被静默当作条件成立。
+    is_na = condition.isna()
+    cond_bool = condition.fillna(False).astype(bool)  # noqa: FBT003
+    result = pd.Series(
+        np.where(cond_bool, true_value, false_value), index=condition.index
     )
+    return result.where(~is_na, other=np.nan)
 
 
 def BETWEEN(series, lower, upper):
