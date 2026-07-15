@@ -521,6 +521,19 @@ PLANS 中已注册：`daily` / `bulk` / `event` / `ondemand`(别名) / `all` / `
 
 ## 变更历史
 
+- 2026-07-14 **行业轮转 v3 + addendum 全量交付 + GATE 1 汇总**:
+  1. v3 主计划 + v3 addendum 落盘：`docs/research/industry_rotation_research/{11,12}*.md`
+  2. M1 强化 (rolling dynamic step) 24 cells × 17 windows 跑通, **G1 PASS**: expanding avg Sh=0.832, rolling avg Sh=0.770, Δ=-0.062 (`w1v3_rolling_20260714_165447`)
+  3. M8 真正 OOS locked params 一次性 test, **G1 PASS**: OOS Sh=1.918, Δ=+0.060 vs IS 1.978 (`oos_locked_recheck_20260714_034941`)
+  4. M7 multi-horizon IC 跑通, **NO-OP**: 10d 已最优 (IC=-0.105), 锁 10d baseline (`multi_horizon_ic_20260714_085139`)
+  5. M9 两层 quant+human 跑通, **REJECT**: D 1.031 < A 1.215 - 0.1, proxy human 引入噪声, 退 v3 M5 quant_only (`two_layer_20260714_085207`)
+  6. M3 ST 过滤 **INDETERMINATE**: PIT 覆盖仅 2026-05-08~07-14, 历史无 PIT, w05 弱窗无法证伪
+  7. M6-pre H2 决策 **DEFER**: PIT 历史缺, 4-8 周重建工程 + alpha 不确定, 排到 P3 (`h2_infra_decision_20260714.md`)
+  8. GATE 1 汇总 7 大门: G1 ✅ / G2/G5 PENDING (M4) / G3 N/A (G6 REJECT) / G4 INDETERMINATE / G6 REJECT / G7 DEFER
+  9. 业务结论: W12 前不上实盘, 走 paper trading (H+N 50/50 locked, 起步 1000 万); 真实 human_picks + ST PIT 历史 + paper slippage 三门收口后到 GATE 2 再评
+  10. 风险 R8 (ST PIT 滞后) 标 NEW, R9 (双因子等权 vs 动态) 标 NEW, R10 (M1 quick vs full 数字差异 0.011) 标 NEW
+  11. 复跑命令见 `15_gate1_decision.md` §9
+
 - 2026-07-13 **数据同步计划重构（FUNDS_PLAN + NEWS_PLAN）**:
   1. 新增 `FUNDS_PLAN`：fund_list / etf_list / lof_list 三张元数据表移出 DAILY_PLAN，按键需通过 `analysis-v2 data sync funds` 同步（季频更新，每日跑纯浪费）
   2. 新增 `NEWS_PLAN`：industry_news_sentiment / concept_sentiment 两张情感聚合表移出 DAILY_PLAN，按键需通过 `analysis-v2 data sync news` 同步

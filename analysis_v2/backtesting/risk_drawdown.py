@@ -252,6 +252,14 @@ def apply_drawdown_stop(
 ) -> tuple[pd.Series, float]:
     """Layer 1: Drawdown stop-loss on portfolio NAV.
 
+    DEPRECATED (2026-07-14, W4v2 review): This layer is **anti-logic** for reversal
+    strategies. It cuts exposure AFTER drawdowns have already happened, which
+    is exactly when reversal signals are most attractive. W4 v1 benchmark showed
+    Sharpe drops from 0.674 → 0.539 when L1 is enabled. v2 plan deprecates L1;
+    recommend L2 (vol target) + L3 (sector cap) only. See config/strategies/
+    industry_rotation_v1.yaml walk_forward_baseline.use_market_gate=true entry
+    for the v2 OOS-validated configuration.
+
     - DD > max_drawdown_exit: full exit
     - DD > drawdown_reduce_50: reduce to 50% position
     - DD recovers < drawdown_recover_full for N days: restore full position
@@ -394,4 +402,3 @@ __all__ = [
 
 
 # ── Stubs for __init__.py compatibility (pending full implementation) ──
-

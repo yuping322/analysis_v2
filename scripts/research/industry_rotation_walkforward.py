@@ -386,6 +386,15 @@ def write_wf_report(out_dir: Path, summary: dict, wf_results: list[dict],
 #  Main
 # ═════════════════════════════════════════════════════════════════════════
 
+# V1 frozen params (locked 2026-07-13 in config/strategies/industry_rotation_v1.yaml)
+# Used by --fixed-params to skip grid search (avoids OOS leakage — feedback W1 R1).
+V1_FROZEN_PARAMS = {
+    "n_industries": 4,
+    "top_k_per_industry": 5,
+    "rebal_days": 10,
+    "w_eps": 0.5,
+}
+
 def main():
     parser = argparse.ArgumentParser(
         description="W1: Walk-Forward 复核 — 行业轮动策略 (N_eps_dmi)"
@@ -394,6 +403,17 @@ def main():
         "--use-market-gate",
         action="store_true",
         help="启用 regime gate: skip rebal when market breadth < 25%% or vol > 2.5x baseline",
+    )
+    parser.add_argument(
+        "--fixed-params",
+        action="store_true",
+        help="Skip grid search; use V1 frozen params for all 8 windows (true OOS).",
+    )
+    parser.add_argument(
+        "--window-idx",
+        type=int,
+        default=None,
+        help="Run only the Nth (0-indexed) walk-forward window; output goes to _wN suffix.",
     )
     args = parser.parse_args()
 
@@ -406,6 +426,10 @@ def main():
     print("  W1: Walk-Forward 复核 — 行业轮动策略 (N_eps_dmi)")
     if args.use_market_gate:
         print("  [FLAG] regime gate ON")
+    if args.fixed_params:
+        print(f"  [FLAG] fixed V1 params (no grid search): {V1_FROZEN_PARAMS}")
+    if args.window_idx is not None:
+        print(f"  [FLAG] single window mode (idx={args.window_idx})")
     print("=" * 60)
 
     con = duckdb.connect()
@@ -466,16 +490,27 @@ def main():
     # ── Walk-Forward ──
     print("\n[6/6] Walk-Forward...")
 
-    param_grid = [
-        {"n_industries": n, "top_k_per_industry": k, "rebal_days": r, "w_eps": w}
-        for n in [2, 3, 4]
-        for k in [3, 5, 10]
-        for r in [10, 20]
-        for w in [0.2, 0.3, 0.5]
-    ]
+    if args.fixed_params:
+        param_grid = [V1_FROZEN_PARAMS]
+        print(f"  Using frozen V1 params (skip grid search): {param_grid}")
+    else:
+        param_grid = [
+            {"n_industries": n, "top_k_per_industry": k, "rebal_days": r, "w_eps": w}
+            for n in [2, 3, 4]
+            for k in [3, 5, 10]
+            for r in [10, 20]
+            for w in [0.2, 0.3, 0.5]
+        ]
 
     windows = expanding_windows(start=START, end=END, test_months=6, purge_days=10, min_train_months=24)
     print(f"  Windows: {len(windows)}, Params: {len(param_grid)}, Total: {len(windows)*len(param_grid)} backtests")
+    if args.window_idx is not None:
+        if 0 <= args.window_idx < len(windows):
+            windows = [windows[args.window_idx]]
+            print(f"  [SINGLE-WINDOW] Running window {args.window_idx}: {windows[0]}")
+        else:
+            print(f"  ERROR: --window-idx {args.window_idx} out of range [0, {len(windows)})")
+            sys.exit(1)
     for w in windows:
         print(f"    {w['window_id']}: train={w['train_start']}->{w['train_end']}  test={w['test_start']}->{w['test_end']}")
 
@@ -521,6 +556,16 @@ def main():
         "elapsed_seconds": round(time.time() - t0, 1),
     }
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
+
+    # Single-window mode: rename output for clarity
+    if args.window_idx is not None:
+        suffix_dir = out_dir.parent / f"{out_dir.name}_w{args.window_idx:02d}"
+        suffix_dir.mkdir(parents=True, exist_ok=True)
+        for fname in ["result.json", "report.md", "manifest.json"]:
+            src = out_dir / fname
+            if src.exists():
+                src.rename(suffix_dir / fname)
+        out_dir = suffix_dir
     print(f"\n  输出: {out_dir}")
 
 

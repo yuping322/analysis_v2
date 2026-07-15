@@ -43,7 +43,7 @@ from ..core.schemas import (
 )
 from ..core.store import StoreManager
 from ..core.symbols import get_symbols_for_universe
-from ..data.router import AutoDataSource
+from ..data.router import AutoDataSource, ErrorType, classify_error
 from .config import (
     ADJUST_TYPES,
     BACKFILL_MAX_WORKERS,
@@ -1060,6 +1060,7 @@ class DataFetcher:
 
         total = 0
         _MAX_RETRIES = 2
+        failed_syms: list[str] = []
         for sym in symbols:
             for attempt in range(_MAX_RETRIES + 1):
                 try:
@@ -1070,7 +1071,9 @@ class DataFetcher:
                         total += len(df)
                     break
                 except Exception as e:
-                    if attempt < _MAX_RETRIES:
+                    # 只重试瞬态错误（网络/限频）；解析类错误重试无意义
+                    retryable = classify_error(e) is ErrorType.RETRYABLE
+                    if retryable and attempt < _MAX_RETRIES:
                         delay = 1.0 + attempt
                         logger.debug(
                             "  %s: %s failed (attempt %d/%d), retrying in %.1fs: %s",
@@ -1078,10 +1081,17 @@ class DataFetcher:
                         )
                         time.sleep(delay)
                     else:
+                        failed_syms.append(sym)
                         logger.debug(
-                            "  %s: %s failed after %d attempts: %s",
-                            table_name, sym, _MAX_RETRIES + 1, e,
+                            "  %s: %s failed (%s, attempt %d): %s",
+                            table_name, sym, type(e).__name__, attempt + 1, e,
                         )
+                        break
+        if failed_syms:
+            logger.warning(
+                "  %s: %d/%d symbols failed (e.g. %s)",
+                table_name, len(failed_syms), len(symbols), failed_syms[:5],
+            )
         if total:
             logger.info(
                 "  %s: stored %d rows (%d symbols)",
@@ -1111,6 +1121,7 @@ class DataFetcher:
         all_rows: list[pd.DataFrame] = []
         done = 0
         failed = 0
+        failed_syms: list[str] = []
 
         _TIMEOUT = 120
         _MAX_RETRIES = 2
@@ -1120,8 +1131,12 @@ class DataFetcher:
                 try:
                     _rate_limit()
                     return fn(sym, sd, ed)
-                except Exception:
-                    if attempt < _MAX_RETRIES:
+                except Exception as e:
+                    # 只重试瞬态错误（网络/限频）；解析类错误重试无意义
+                    if (
+                        attempt < _MAX_RETRIES
+                        and classify_error(e) is ErrorType.RETRYABLE
+                    ):
                         delay = 1.0 + attempt
                         time.sleep(delay)
                     else:
@@ -1160,9 +1175,11 @@ class DataFetcher:
                             "  %s: %s timed out after %ds", table_name, sym, _TIMEOUT
                         )
                         failed += 1
+                        failed_syms.append(sym)
                     except Exception as e:
                         logger.debug("  %s: %s failed: %s", table_name, sym, e)
                         failed += 1
+                        failed_syms.append(sym)
                     done += 1
 
                 elapsed = time.time() - t0
@@ -1177,6 +1194,12 @@ class DataFetcher:
                     done / elapsed if elapsed > 0 else 0,
                     f", {failed} failed" if failed else "",
                 )
+
+        if failed_syms:
+            logger.warning(
+                "  %s: %d/%d symbols failed (e.g. %s)",
+                table_name, len(failed_syms), len(symbols), failed_syms[:5],
+            )
 
         if not all_rows:
             return 0

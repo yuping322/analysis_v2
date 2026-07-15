@@ -77,14 +77,33 @@ class ErrorType(Enum):
 API_ERROR_EXCEPTIONS = (KeyError, ValueError, TypeError, IndexError)
 
 
+# 消息级瞬态错误特征：部分数据源抛通用 Exception 但携带可重试的错误信息
+_RETRYABLE_MSG_SIGNALS = (
+    "rate limit",
+    "timeout",
+    "timed out",
+    "connection",
+    "temporarily",
+    "too many requests",
+    "429",
+    "502",
+    "503",
+    "504",
+    "频率超限",
+    "超时",
+    "连接",
+    "重试",
+)
+
+
 def classify_error(e: Exception) -> ErrorType:
-    msg = str(e)
     if isinstance(e, RETRYABLE_EXCEPTIONS):
+        return ErrorType.RETRYABLE
+    msg = str(e).lower()
+    if any(sig in msg for sig in _RETRYABLE_MSG_SIGNALS):
         return ErrorType.RETRYABLE
     if isinstance(e, API_ERROR_EXCEPTIONS):
         return ErrorType.API_ERROR
-    if "频率超限" in msg or "rate limit" in msg.lower():
-        return ErrorType.RETRYABLE
     return ErrorType.FATAL
 
 

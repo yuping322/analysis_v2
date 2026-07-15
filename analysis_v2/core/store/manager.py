@@ -16,6 +16,7 @@ from ..config import FILE_LOCK_TIMEOUT
 from ..lock import FileLock
 from .duckdb import DuckDBEngine
 from .parquet import AtomicWriter, PartitionManager
+from .quality_gate import enforce_quality_gate
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +66,14 @@ class StoreManager:
         schema_def = self._get_table_meta(table)
         if schema_def is None:
             raise ValueError(f"Unknown table: {table}")
+
+        enforce_quality_gate(
+            data,
+            table,
+            schema=schema_def.schema,
+            primary_key=schema_def.primary_key,
+            partition=partition_value,
+        )
 
         lock_key = f"{table}_{partition_value or 'all'}"
         lock_path = self._partition.lock_path(lock_key)
@@ -146,6 +155,14 @@ class StoreManager:
         partition_col = schema_def.partition_by
         if partition_col is None:
             return self._upsert_write_meta(table, data)
+
+        enforce_quality_gate(
+            data,
+            table,
+            schema=schema_def.schema,
+            primary_key=schema_def.primary_key,
+            partition=partition_value,
+        )
 
         for col in schema_def.schema:
             if col not in data.columns:
@@ -317,6 +334,13 @@ class StoreManager:
         if data is None or data.empty:
             return 0
         schema_def = self._get_table_meta(table)
+
+        enforce_quality_gate(
+            data,
+            table,
+            schema=schema_def.schema,
+            primary_key=schema_def.primary_key,
+        )
 
         lock_key = f"{table}_meta"
         lock_path = self._partition.lock_path(lock_key)

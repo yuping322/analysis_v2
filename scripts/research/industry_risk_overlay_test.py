@@ -351,6 +351,7 @@ def main():
         ("L1_DrawdownStop", (True, False, False)),
         ("L2_VolTarget",   (False, True, False)),
         ("L3_SectorCap",   (False, False, True)),
+        ("L2_L3_NoL1",     (False, True, True)),
         ("All_Layers",     (True, True, True)),
     ]
 
