@@ -523,8 +523,9 @@ def _phase6_backfill(dates: list[str], output_dir: str) -> None:
     """Phase 6: 慢变因子自动回填 — 跨日期值传播。
 
     对 BACKFILL_CATEGORIES 中定义的季报/年报驱动型因子，
-    按 symbol + date 排序后做 ffill + bfill，将新发布的报告值
-    传播到历史空白日期。
+    按 symbol + date 排序后仅做 ffill（不做 bfill，避免用未来
+    财报值回填历史空白），将已发布的报告值向后传播到下一次
+    财报发布前的所有日期。
     """
     from .backfill import backfill_slow_factors
 

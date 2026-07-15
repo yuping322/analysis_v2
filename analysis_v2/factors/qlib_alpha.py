@@ -110,12 +110,16 @@ def delta(series: pd.Series, period: int = 1) -> pd.Series:
 def rank(data: pd.Series | pd.DataFrame) -> pd.Series | pd.DataFrame:
     """
     排名算子。
-    如果是 Series，执行时间序列排名（rolling rank 的简化版，对所有历史数据排名）。
+    如果是 Series，执行时点安全的扩展窗口百分位排名：每个位置只在
+    "该日及之前"的历史数据中排名，不使用未来数据（Alpha101 原定义为
+    跨股票截面排名，但本文件每个因子只有单只股票的 compute()，没有
+    截面数据可用，因此退化为时序排名——修复前用 data.rank(pct=True)
+    对整条序列一次性排名，导致 t 日的值依赖 t 之后的数据，属于前视偏差）。
     如果是 DataFrame，执行截面排名（标准 Alpha101 定义）。
     """
     if isinstance(data, pd.DataFrame):
         return data.rank(axis=1, pct=True)
-    return data.rank(pct=True)
+    return data.expanding().rank(pct=True)
 
 
 def signed_power(series: pd.Series, exp: float) -> pd.Series:
@@ -149,11 +153,15 @@ def sign(series: pd.Series) -> pd.Series:
 
 
 def scale(series: pd.Series, target_sum: float = 1.0) -> pd.Series:
-    """Scale series so that sum of absolute values equals target_sum."""
-    total = np.abs(series).sum()
-    if total == 0:
-        return series
-    return series * target_sum / total
+    """Scale series so that sum of absolute values (up to and including
+    each day) equals target_sum.
+
+    Point-in-time safe: normalizes by an expanding (not full-sample) sum
+    of |x|, so the value at day T only depends on data up to and including
+    T (fixed same look-ahead bug class as rank(), see P0-1).
+    """
+    total = series.abs().expanding().sum()
+    return safe_divide(series * target_sum, total)
 
 
 def returns(close: pd.Series) -> pd.Series:
@@ -193,7 +201,7 @@ ALPHA101_EXPR = {
     "alpha004": "(-1*Ts_Rank(Rank($low), 9))",
     "alpha005": "(-1*Ts_Rank(Abs(Delta($close, 3)), 6))",
     "alpha006": "(-1*Corr($open, $volume, 10))",
-    "alpha007": "(((2.21*Rank($close))-(0.51*Rank(Ts_Rank($close,9))))-(1.6*Rank(Delta($close,6))))-(1.2*Rank(Ts_Rank($open,9))))",
+    "alpha007": "((((2.21*Rank($close))-(0.51*Rank(Ts_Rank($close,9))))-(1.6*Rank(Delta($close,6))))-(1.2*Rank(Ts_Rank($open,9))))",
     "alpha008": "(-1*Ts_Rank(Delay(((($high-$low)/($close/$volume))/(Ts_Sum($close,5)/5)),2),8))",
     "alpha009": "((0 < Min(Delta($close, 1), 5)) ? Delta($close, 1) : ((Max(Delta($close, 1), 5) < 0) ? Delta($close, 1) : (-1*Delta($close, 1))))",
     "alpha010": "Rank(((0 < Min(Delta($close, 1), 4)) ? Delta($close, 1) : ((Max(Delta($close, 1), 4) < 0) ? Delta($close, 1) : (-1*Delta($close, 1)))))",
@@ -218,37 +226,37 @@ ALPHA101_EXPR = {
     "alpha029": "(Rank((Ts_Sum((-($open-$close)), 4)/Delay($volume,4))))",
     "alpha030": "(-1*Ts_Rank(Rank($close), 10)*Delta($close, 5)*Rank(($close/Delay($close,5))-1))",
     "alpha031": "((-1*Rank(Delay($close,5)))*Delta($close,20)*-1)",
-    "alpha032": "((-1*Rank(Ts_Rank($open, 10)))*Rank(Abs(Delta($close, 3))))*-1)",
+    "alpha032": "(((-1*Rank(Ts_Rank($open, 10)))*Rank(Abs(Delta($close, 3))))*-1)",
     "alpha033": "((((1.5*Scale(Scale($close, 2)))+(Rank(Abs(Delta($close, 16))))+(0.5*Scale(Scale($open, 2))))-(3*Min($close,4)))*-1)",
     "alpha034": "Mean(Returns, 20) / StdDev(Returns, 20)",
-    "alpha035": "((-1*Rank(Ts_Rank(Abs(Delta($close, 12)/$open), 20)))*Sign(Delta($close, 12)))*-1)",
-    "alpha036": "((-1*Ts_Rank($close, 13))*Abs(Delta($close, 3)))*-1)",
+    "alpha035": "(((-1*Rank(Ts_Rank(Abs(Delta($close, 12)/$open), 20)))*Sign(Delta($close, 12)))*-1)",
+    "alpha036": "(((-1*Ts_Rank($close, 13))*Abs(Delta($close, 3)))*-1)",
     "alpha037": "((((1-(Rank(($close-Ts_Max($close,9))/(Ts_Max($close,9)-Ts_Min($close,9)))))-Rank(Delta($close, 3)))+Sign(Scale($high, 6)))*-1)",
-    "alpha038": "((-1*Ts_Rank($open, 15))*($close-$open))*-1)",
+    "alpha038": "(((-1*Ts_Rank($open, 15))*($close-$open))*-1)",
     "alpha039": "((-1*(Ts_Rank($volume, 19)*(1-Ts_Rank($close, 19))))*-1)",
     "alpha040": "(-1*Corr($open, $close, 5)*-1)",
     "alpha041": "(Scale(((Ts_Sum($open, 5)*Ts_Sum($close, 5))-Delay((Ts_Sum($open, 5)*Ts_Sum($close, 5)),10)), 10)*-1)",
-    "alpha042": "((-1*Rank(Max(($open-$close), 3)))*Rank(Max(($open-$close), 3)))*-1)",
-    "alpha043": "((-1*Sign(Rank((($close-Ts_Max($close,6))/(Ts_Max($close,6)-Ts_Min($close,6))))))*($close-$open))*-1)",
+    "alpha042": "(((-1*Rank(Max(($open-$close), 3)))*Rank(Max(($open-$close), 3)))*-1)",
+    "alpha043": "(((-1*Sign(Rank((($close-Ts_Max($close,6))/(Ts_Max($close,6)-Ts_Min($close,6))))))*($close-$open))*-1)",
     "alpha044": "-1 * Rank(Ts_Rank(Decay_Linear(Corr(Ts_Rank(Volume, 10), Ts_Rank(Close, 10), 10), 10), 10))",
-    "alpha045": "((-1*Rank(Abs(Delta($close, 4))))*($close-$open))*-1)",
+    "alpha045": "(((-1*Rank(Abs(Delta($close, 4))))*($close-$open))*-1)",
     "alpha046": "((-1*Sign(Delta($close, 4))*Ts_Max(Rank(Abs(Delta($close, 4))), 5))*-1)",
     "alpha047": "((-1*(Rank((1/$close))*($close-$open)))*-1)",
-    "alpha048": "(-1*Ts_Max(Rank(Abs(Delta($close, 3))), 4))*-1)",
+    "alpha048": "((-1*Ts_Max(Rank(Abs(Delta($close, 3))), 4))*-1)",
     "alpha049": "(-1*(Ts_Rank(Abs($volume)/Mean($volume,20), 20))*-1)",
     "alpha050": "((-1*Ts_Rank(Abs(Delta($close, 4)/$close), 18))*-1)",
     "alpha051": "(-1*(Ts_Rank(($close-$open), 12))*-1)",
     "alpha052": "Sum(((High + Low) / 2 - Delay((High + Low) / 2, 1)) * 20 / (High + Low), 20)",
     "alpha053": "-1 * Delta(((1 - (Open / Close)) ^ 2), 3)",
     "alpha054": "(-1*(Sign(Delta($close, 7))*Ts_Min(Rank(Abs(Delta($close, 7))), 3))*-1)",
-    "alpha055": "((-1*Ts_Rank(Abs(Delta($close, 12)/$close)), 12))*-1)",
+    "alpha055": "(((-1*Ts_Rank(Abs(Delta($close, 12)/$close)), 12))*-1)",
     "alpha056": "(Scale((Ts_Sum($close, 19)-Ts_Sum($close, 20))/20)*-1)",
     "alpha057": "(-1*(Ts_Max(Rank(Abs(Delta($close, 5))), 3)+Rank(Abs(Delta($close, 7)))))",
     "alpha058": "((-1*Ts_Rank(Abs(Delta($close, 5)), 7))*-1)",
     "alpha059": "(-1*(Ts_Rank(Abs($volume))*(1-Rank(($close/$open)))))",
     "alpha060": "(-1*Corr(Ts_Rank($close, 7), Ts_Rank($volume, 7), 7))",
-    "alpha061": "((-1*Ts_Rank($open, 10))*Ts_Rank(Abs(Delta($close, 5)), 5))*-1)",
-    "alpha062": "((-1*(Rank(Abs(Ts_Sum($close, 7)/$close))*(1-Rank(Ts_Rank($volume, 9))))))* -1)",
+    "alpha061": "(((-1*Ts_Rank($open, 10))*Ts_Rank(Abs(Delta($close, 5)), 5))*-1)",
+    "alpha062": "(((-1*(Rank(Abs(Ts_Sum($close, 7)/$close))*(1-Rank(Ts_Rank($volume, 9))))))* -1)",
     "alpha063": "((-1*Sign(Delta($close, 3))*Ts_Rank(Abs(Delta($close, 10)/$close), 10))*-1)",
     "alpha064": "((-1*Sign(Delta($close, 7))*Ts_Rank(Abs(Delta($close, 7)), 10))*-1)",
     "alpha065": "((-1*Sign(Delta($close, 7))*Ts_Rank(Min(Rank(Abs(Delta($close, 7))), 3), 3))*-1)",
@@ -323,7 +331,7 @@ class Alpha101_001(FactorBase):
         x = _ternary(cond, std_ret, close)
         x = signed_power(x, 2.0)
         result = ts_argmax(x, 5)
-        result = result.rank(pct=True) - 0.5
+        result = result.expanding().rank(pct=True) - 0.5
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -361,8 +369,8 @@ class Alpha101_002(FactorBase):
         close = df["close"].astype(float)
         opn = df["open"].astype(float)
 
-        x = delta(log(vol), 2).rank(pct=True)
-        y = safe_divide(close - opn, opn).rank(pct=True)
+        x = delta(log(vol), 2).expanding().rank(pct=True)
+        y = safe_divide(close - opn, opn).expanding().rank(pct=True)
         result = -1 * correlation(x, y, 6)
 
         if end_date:
@@ -398,7 +406,7 @@ class Alpha101_003(FactorBase):
         opn = df["open"].astype(float)
         vol = df["volume"].astype(float)
 
-        result = -1 * correlation(opn.rank(pct=True), vol.rank(pct=True), 10)
+        result = -1 * correlation(opn.expanding().rank(pct=True), vol.expanding().rank(pct=True), 10)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -431,7 +439,7 @@ class Alpha101_004(FactorBase):
             return pd.Series(dtype=float)
 
         low = df["low"].astype(float)
-        result = -1 * ts_rank(low.rank(pct=True), 9)
+        result = -1 * ts_rank(low.expanding().rank(pct=True), 9)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -544,7 +552,7 @@ class Alpha101_010(FactorBase):
         cond1 = min_d > 0
         cond2 = max_d < 0
         inner = _ternary(cond1, d, _ternary(cond2, d, -1 * d))
-        result = inner.rank(pct=True)
+        result = inner.expanding().rank(pct=True)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -613,10 +621,10 @@ class Alpha101_007(FactorBase):
         opn = df["open"].astype(float)
 
         result = (
-            (2.21 * close.rank(pct=True))
-            - (0.51 * ts_rank(close, 9).rank(pct=True))
-            - (1.6 * delta(close, 6).rank(pct=True))
-            - (1.2 * ts_rank(opn, 9).rank(pct=True))
+            (2.21 * close.expanding().rank(pct=True))
+            - (0.51 * ts_rank(close, 9).expanding().rank(pct=True))
+            - (1.6 * delta(close, 6).expanding().rank(pct=True))
+            - (1.2 * ts_rank(opn, 9).expanding().rank(pct=True))
         )
 
         if end_date:
@@ -768,7 +776,7 @@ class Alpha101_013(FactorBase):
         close = df["close"].astype(float)
         volume = df["volume"].astype(float)
 
-        result = -1 * covariance(close.rank(pct=True), volume.rank(pct=True), 6).rank(
+        result = -1 * covariance(close.expanding().rank(pct=True), volume.expanding().rank(pct=True), 6).expanding().rank(
             pct=True
         )
 
@@ -805,7 +813,7 @@ class Alpha101_014(FactorBase):
         high = df["high"].astype(float)
         volume = df["volume"].astype(float)
 
-        result = -1 * correlation(high.rank(pct=True), volume.rank(pct=True), 18)
+        result = -1 * correlation(high.expanding().rank(pct=True), volume.expanding().rank(pct=True), 18)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -838,7 +846,7 @@ class Alpha101_015(FactorBase):
             return pd.Series(dtype=float)
 
         close = df["close"].astype(float)
-        result = -1 * ts_rank(ts_mean(close, 50).rank(pct=True), 47)
+        result = -1 * ts_rank(ts_mean(close, 50).expanding().rank(pct=True), 47)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -906,7 +914,7 @@ class Alpha101_017(FactorBase):
             return pd.Series(dtype=float)
 
         close = df["close"].astype(float)
-        result = -1 * ts_max(abs_val(delta(close, 4)).rank(pct=True), 4)
+        result = -1 * ts_max(abs_val(delta(close, 4)).expanding().rank(pct=True), 4)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -945,7 +953,7 @@ class Alpha101_018(FactorBase):
         close = df["close"].astype(float)
 
         hl_sqrt = (high * low) ** 0.5
-        result = -1 * signed_power(ts_max(hl_sqrt - close, 16), 1).rank(pct=True)
+        result = -1 * signed_power(ts_max(hl_sqrt - close, 16), 1).expanding().rank(pct=True)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -979,8 +987,8 @@ class Alpha101_019(FactorBase):
 
         close = df["close"].astype(float)
         result = (
-            delta(close, 7).rank(pct=True)
-            ** ts_rank(delay(close, 37), 5).rank(pct=True)
+            delta(close, 7).expanding().rank(pct=True)
+            ** ts_rank(delay(close, 37), 5).expanding().rank(pct=True)
         ) * -1
 
         if end_date:
@@ -1016,7 +1024,7 @@ class Alpha101_020(FactorBase):
         open_ = df["open"].astype(float)
         close = df["close"].astype(float)
 
-        result = -1 * (open_ - delay(close, 4)).rank(pct=True)
+        result = -1 * (open_ - delay(close, 4)).expanding().rank(pct=True)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1054,7 +1062,7 @@ class Alpha101_021(FactorBase):
         cond = ret < 0
         x = _ternary(cond, std_ret, close)
         x = signed_power(x, 2.0)
-        result = (ts_argmax(x, 20).rank(pct=True) - 1) * -1
+        result = (ts_argmax(x, 20).expanding().rank(pct=True) - 1) * -1
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1089,7 +1097,7 @@ class Alpha101_022(FactorBase):
         high = df["high"].astype(float)
         close = df["close"].astype(float)
 
-        result = (-1 * (high - ts_mean(close, 2)).rank(pct=True)) * (high - close).rank(
+        result = (-1 * (high - ts_mean(close, 2)).expanding().rank(pct=True)) * (high - close).expanding().rank(
             pct=True
         )
 
@@ -1126,8 +1134,8 @@ class Alpha101_023(FactorBase):
         close = df["close"].astype(float)
         ret = returns(close)
 
-        result = signed_power((-1 * ret).rank(pct=True), 3) + (
-            -1 * close.rank(pct=True)
+        result = signed_power((-1 * ret).expanding().rank(pct=True), 3) + (
+            -1 * close.expanding().rank(pct=True)
         )
 
         if end_date:
@@ -1201,7 +1209,7 @@ class Alpha101_025(FactorBase):
         close = df["close"].astype(float)
         ret = returns(close)
 
-        result = ts_sum(delay(ret, 10), 10).rank(pct=True).rank(pct=True) * -1
+        result = ts_sum(delay(ret, 10), 10).expanding().rank(pct=True).expanding().rank(pct=True) * -1
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1239,7 +1247,7 @@ class Alpha101_026(FactorBase):
         open_ = df["open"].astype(float)
         volume = df["volume"].astype(float)
 
-        result = -1 * delta(close, 3).rank(pct=True) * correlation(open_, volume, 10)
+        result = -1 * delta(close, 3).expanding().rank(pct=True) * correlation(open_, volume, 10)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1278,7 +1286,7 @@ class Alpha101_027(FactorBase):
         volume = df["volume"].astype(float)
 
         result = (
-            (delay(high - low, 9).rank(pct=True)) ** ts_rank(volume, 3).rank(pct=True)
+            (delay(high - low, 9).expanding().rank(pct=True)) ** ts_rank(volume, 3).expanding().rank(pct=True)
         ) * -1
 
         if end_date:
@@ -1314,7 +1322,7 @@ class Alpha101_028(FactorBase):
         open_ = df["open"].astype(float)
         volume = df["volume"].astype(float)
 
-        result = -1 * correlation(open_.rank(pct=True), volume.rank(pct=True), 7)
+        result = -1 * correlation(open_.expanding().rank(pct=True), volume.expanding().rank(pct=True), 7)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1350,7 +1358,7 @@ class Alpha101_029(FactorBase):
         close = df["close"].astype(float)
         volume = df["volume"].astype(float)
 
-        result = (ts_sum(-(open_ - close), 4) / delay(volume, 4)).rank(pct=True)
+        result = (ts_sum(-(open_ - close), 4) / delay(volume, 4)).expanding().rank(pct=True)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1386,9 +1394,9 @@ class Alpha101_030(FactorBase):
 
         result = (
             -1
-            * ts_rank(close.rank(pct=True), 10)
+            * ts_rank(close.expanding().rank(pct=True), 10)
             * delta(close, 5)
-            * (safe_divide(close, delay(close, 5)) - 1).rank(pct=True)
+            * (safe_divide(close, delay(close, 5)) - 1).expanding().rank(pct=True)
         )
 
         if end_date:
@@ -1423,7 +1431,7 @@ class Alpha101_031(FactorBase):
 
         close = df["close"].astype(float)
 
-        result = -1 * delay(close, 5).rank(pct=True) * delta(close, 20) * -1
+        result = -1 * delay(close, 5).expanding().rank(pct=True) * delta(close, 20) * -1
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1462,8 +1470,8 @@ class Alpha101_032(FactorBase):
 
         result = (
             -1
-            * ts_rank(open_, 10).rank(pct=True)
-            * abs_val(delta(close, 3)).rank(pct=True)
+            * ts_rank(open_, 10).expanding().rank(pct=True)
+            * abs_val(delta(close, 3)).expanding().rank(pct=True)
             * -1
         )
 
@@ -1502,7 +1510,7 @@ class Alpha101_033(FactorBase):
 
         result = (
             (1.5 * scale(scale(close, 2), 1))
-            + (abs_val(delta(close, 16)).rank(pct=True))
+            + (abs_val(delta(close, 16)).expanding().rank(pct=True))
             + (0.5 * scale(scale(open_, 2), 1))
             - (3 * ts_min(close, 4))
         ) * -1
@@ -1577,7 +1585,7 @@ class Alpha101_035(FactorBase):
 
         result = (
             -1
-            * ts_rank(abs_val(safe_divide(delta(close, 12), open_)), 20).rank(pct=True)
+            * ts_rank(abs_val(safe_divide(delta(close, 12), open_)), 20).expanding().rank(pct=True)
             * sign(delta(close, 12))
             * -1
         )
@@ -1654,8 +1662,8 @@ class Alpha101_037(FactorBase):
         )
         result = (
             1
-            - range_ratio.rank(pct=True)
-            - delta(close, 3).rank(pct=True)
+            - range_ratio.expanding().rank(pct=True)
+            - delta(close, 3).expanding().rank(pct=True)
             + sign(scale(high, 6))
         ) * -1
 
@@ -1838,7 +1846,7 @@ class Alpha101_042(FactorBase):
         close = df["close"].astype(float)
 
         max_oc = ts_max(open_ - close, 3)
-        result = -1 * max_oc.rank(pct=True) * max_oc.rank(pct=True) * -1
+        result = -1 * max_oc.expanding().rank(pct=True) * max_oc.expanding().rank(pct=True) * -1
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1876,7 +1884,7 @@ class Alpha101_043(FactorBase):
         range_ratio = safe_divide(
             close - ts_max(close, 6), ts_max(close, 6) - ts_min(close, 6)
         )
-        result = -1 * sign(range_ratio.rank(pct=True)) * (close - open_) * -1
+        result = -1 * sign(range_ratio.expanding().rank(pct=True)) * (close - open_) * -1
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1915,7 +1923,7 @@ class Alpha101_044(FactorBase):
         close_rank = ts_rank(close, 10)
         corr_val = correlation(vol_rank, close_rank, 10)
         decayed = decay_linear(corr_val, 10)
-        result = -1 * ts_rank(decayed, 10).rank(pct=True)
+        result = -1 * ts_rank(decayed, 10).expanding().rank(pct=True)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1950,7 +1958,7 @@ class Alpha101_045(FactorBase):
         open_ = df["open"].astype(float)
         close = df["close"].astype(float)
 
-        result = -1 * abs_val(delta(close, 4)).rank(pct=True) * (close - open_) * -1
+        result = -1 * abs_val(delta(close, 4)).expanding().rank(pct=True) * (close - open_) * -1
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1987,7 +1995,7 @@ class Alpha101_046(FactorBase):
         result = (
             -1
             * sign(delta(close, 4))
-            * ts_max(abs_val(delta(close, 4)).rank(pct=True), 5)
+            * ts_max(abs_val(delta(close, 4)).expanding().rank(pct=True), 5)
             * -1
         )
 
@@ -2024,7 +2032,7 @@ class Alpha101_047(FactorBase):
         open_ = df["open"].astype(float)
         close = df["close"].astype(float)
 
-        result = -1 * (safe_divide(1, close).rank(pct=True) * (close - open_)) * -1
+        result = -1 * (safe_divide(1, close).expanding().rank(pct=True) * (close - open_)) * -1
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -2058,7 +2066,7 @@ class Alpha101_048(FactorBase):
 
         close = df["close"].astype(float)
 
-        result = -1 * ts_max(abs_val(delta(close, 3)).rank(pct=True), 4) * -1
+        result = -1 * ts_max(abs_val(delta(close, 3)).expanding().rank(pct=True), 4) * -1
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -2274,7 +2282,7 @@ class Alpha101_054(FactorBase):
         result = (
             -1
             * sign(delta(close, 7))
-            * ts_min(abs_val(delta(close, 7)).rank(pct=True), 3)
+            * ts_min(abs_val(delta(close, 7)).expanding().rank(pct=True), 3)
             * -1
         )
 
@@ -2379,8 +2387,8 @@ class Alpha101_057(FactorBase):
         close = df["close"].astype(float)
 
         result = -(
-            ts_max(abs_val(delta(close, 5)).rank(pct=True), 3)
-            + abs_val(delta(close, 7)).rank(pct=True)
+            ts_max(abs_val(delta(close, 5)).expanding().rank(pct=True), 3)
+            + abs_val(delta(close, 7)).expanding().rank(pct=True)
         )
 
         if end_date:
@@ -2454,7 +2462,7 @@ class Alpha101_059(FactorBase):
         result = (
             -1
             * ts_rank(abs_val(volume), 20)
-            * (1 - safe_divide(close, open_).rank(pct=True))
+            * (1 - safe_divide(close, open_).expanding().rank(pct=True))
         )
 
         if end_date:
@@ -2567,8 +2575,8 @@ class Alpha101_062(FactorBase):
         result = (
             -1
             * (
-                abs_val(safe_divide(ts_sum(close, 7), close)).rank(pct=True)
-                * (1 - ts_rank(volume, 9).rank(pct=True))
+                abs_val(safe_divide(ts_sum(close, 7), close)).expanding().rank(pct=True)
+                * (1 - ts_rank(volume, 9).expanding().rank(pct=True))
             )
             * -1
         )
@@ -2681,7 +2689,7 @@ class Alpha101_065(FactorBase):
         result = (
             -1
             * sign(delta(close, 7))
-            * ts_rank(ts_min(abs_val(delta(close, 7)).rank(pct=True), 3), 3)
+            * ts_rank(ts_min(abs_val(delta(close, 7)).expanding().rank(pct=True), 3), 3)
             * -1
         )
 
@@ -2722,7 +2730,7 @@ class Alpha101_066(FactorBase):
 
         result = (
             -1
-            * ts_rank(close, 5).rank(pct=True)
+            * ts_rank(close, 5).expanding().rank(pct=True)
             * ts_rank(safe_divide(volume, ts_mean(volume, 20)), 5)
         )
 
@@ -2764,7 +2772,7 @@ class Alpha101_067(FactorBase):
 
         result = (
             -1
-            * ts_rank(volume, 5).rank(pct=True)
+            * ts_rank(volume, 5).expanding().rank(pct=True)
             * ts_rank(safe_divide(close, open_), 5)
         )
 
@@ -3429,7 +3437,7 @@ class Alpha101_083(FactorBase):
         high = df["high"].astype(float)
         volume = df["volume"].astype(float)
 
-        result = -1 * covariance(high.rank(pct=True), volume.rank(pct=True), 5).rank(
+        result = -1 * covariance(high.expanding().rank(pct=True), volume.expanding().rank(pct=True), 5).expanding().rank(
             pct=True
         )
 
@@ -4239,7 +4247,7 @@ ALPHA191_EXPR = {
     "alpha044": "(Rank(Delta((((Close*0.6)+(OPEN*0.4))),1))*Rank(Corr(VWAP,MEAN(Volume,150),15)))",
     "alpha045": "(MEAN(Close,3)+MEAN(Close,6)+MEAN(Close,12)+MEAN(Close,24))/(4*Close)",
     "alpha046": "SMA((TSMax(High,6)-Close)/(TSMax(High,6)-TSMin(Low,6))*100,9,1)",
-    "alpha047": "(-1*((RANK(((SIGN((Close-Delay(Close,1)))+SIGN((Delay(Close,1)-Delay(Close,2))))+SIGN((Delay(Close,2)-Delay(Close,3))))))*SUM(Volume,5))/SUM(Volume,20)))",
+    "alpha047": "(-1*((RANK(((SIGN((Close-Delay(Close,1)))+SIGN((Delay(Close,1)-Delay(Close,2))))+SIGN((Delay(Close,2)-Delay(Close,3))))))*SUM(Volume,5))/SUM(Volume,20))",
     "alpha048": "SUM(((High+Low)>=(Delay(High,1)+Delay(Low,1))?0:MAX(ABS(High-Delay(High,1)),ABS(Low-Delay(Low,1)))),12)/(SUM(((High+Low)>=(Delay(High,1)+Delay(Low,1))?0:MAX(ABS(High-Delay(High,1)),ABS(Low-Delay(Low,1)))),12)+SUM(((High+Low)<=(Delay(High,1)+Delay(Low,1))?0:MAX(ABS(High-Delay(High,1)),ABS(Low-Delay(Low,1)))),12))",
     "alpha049": "SUM(((High+Low)<=(Delay(High,1)+Delay(Low,1))?0:MAX(ABS(High-Delay(High,1)),ABS(Low-Delay(Low,1)))),12)/(SUM(((High+Low)<=(Delay(High,1)+Delay(Low,1))?0:MAX(ABS(High-Delay(High,1)),ABS(Low-Delay(Low,1)))),12)+SUM(((High+Low)>=(Delay(High,1)+Delay(Low,1))?0:MAX(ABS(High-Delay(High,1)),ABS(Low-Delay(Low,1)))),12))-SUM(((High+Low)>=(Delay(High,1)+Delay(Low,1))?0:MAX(ABS(High-Delay(High,1)),ABS(Low-Delay(Low,1)))),12)/(SUM(((High+Low)>=(Delay(High,1)+Delay(Low,1))?0:MAX(ABS(High-Delay(High,1)),ABS(Low-Delay(Low,1)))),12)+SUM(((High+Low)<=(Delay(High,1)+Delay(Low,1))?0:MAX(ABS(High-Delay(High,1)),ABS(Low-Delay(Low,1)))),12))",
     "alpha050": "SUM(MAX(0,High-Delay((High+Low+Close)/3,1)),26)/SUM(MAX(0,Delay((High+Low+Close)/3,1)-Low),26)*100",
@@ -4266,7 +4274,7 @@ ALPHA191_EXPR = {
     "alpha071": "(Rank(Corr(SUM(((LOW*0.35)+(VWAP*0.65)),20),SUM(MEAN(Volume,40),20),7))+Rank(Corr(RANK(VWAP),RANK(Volume),6)))",
     "alpha072": "(BanchmarkIndexClose<BanchmarkIndexOpen,50)/Count(BanchmarkIndexClose<BanchmarkIndexOpen,50)",
     "alpha073": "STD(ABS((Close/Delay(Close,1)-1))/Volume,20)/MEAN(ABS((Close/Delay(Close,1)-1))/Volume,20)",
-    "alpha074": "MIN(RANK(DECAYLINEAR(((((High+Low)/2)+High)-VWAP+High)),20)),RANK(DECAYLINEAR(Corr(((High+Low)/2),MEAN(Volume,40),3),6)))",
+    "alpha074": "MIN(RANK(DECAYLINEAR(((((High+Low)/2)+High)-VWAP+High)),20)),RANK(DECAYLINEAR(Corr(((High+Low)/2),MEAN(Volume,40),3),6))",
     "alpha075": "((High+Low+Close)/3-MA((High+Low+Close)/3,12))/(0.015*MEAN(ABS(Close-MEAN((High+Low+Close)/3,12)),12))",
     "alpha076": "SMA(MAX(Close-Delay(Close,1),0),12,1)/SMA(ABS(Close-Delay(Close,1)),12,1)*100",
     "alpha077": "(Volume-Delay(Volume,5))/Delay(Volume,5)*100",
@@ -4300,7 +4308,7 @@ ALPHA191_EXPR = {
     "alpha105": "((Rank((High-MIN(High,2)))^Rank(Corr((VWAP),(MEAN(Volume,120)),6)))*-1)",
     "alpha106": "SMA(High-Low,10,2)/SMA(SMA(High-Low,10,2),10,2)",
     "alpha107": "SUM(MAX(0,High-Delay(Close,1)),20)/SUM(MAX(0,Delay(Close,1)-Low),20)*100",
-    "alpha108": "SMA((Close-Low)-(High-Close))/(High-Low)*Volume,11,2)-SMA((Close-Low)-(High-Close))/(High-Low)*Volume,4,2)",
+    "alpha108": "SMA(((Close-Low)-(High-Close))/(High-Low)*Volume,11,2)-SMA(((Close-Low)-(High-Close))/(High-Low)*Volume,4,2)",
     "alpha109": "(SUM((Close-Delay(Close,1)>0?Close-Delay(Close,1):0),12)-SUM((Close-Delay(Close,1)<0?ABS(Close-Delay(Close,1)):0),12))/(SUM((Close-Delay(Close,1)>0?Close-Delay(Close,1):0),12)+SUM((Close-Delay(Close,1)<0?ABS(Close-Delay(Close,1)):0),12))*100",
     "alpha110": "(-1*((Rank((SUM(Delay(Close,5),20)/20))*Corr(Close,Volume,2))*Rank(Corr(Sum(Close,5),Sum(Close,20),2))))",
     "alpha111": "((Rank(Delta(((High-Low)/(Sum(Close,5)/5)),2))*Rank(RANK(Volume)))/(((High-Low)/(Sum(Close,5)/5))/(VWAP-Close)))",
@@ -4377,11 +4385,11 @@ ALPHA191_EXPR = {
     "alpha182": "(Rank(Corr(Delay((Open-Close),1),Close,200))+Rank((Open-Close)))",
     "alpha183": "COUNT((CLOSE>DELAY(CLOSE,1)?CLOSE-DELAY(CLOSE,1):0)/SUM(CLOSE>DELAY(CLOSE,1)?CLOSE-DELAY(CLOSE,1):0,20)>0.5,20)/20",
     "alpha184": "Rank((-1*((1-(Open/Close))^2)))",
-    "alpha185": "MEAN(ABS(SUM((LD>0&LD>HD)?LD:0,14)*100/SUM(TR,14)-SUM((HD>0&HD>LD)?HD:0,14)*100/SUM(TR,14))/(SUM((LD>0&LD>HD)?LD:0,14)*100/SUM(TR,14)+SUM((HD>0&HD>LD)?HD:0,14)*100/SUM(TR,14))*100,6)+Delay(MEAN(ABS(SUM((LD>0&LD>HD)?LD:0,14)*100/SUM(TR,14)-SUM((HD>0&HD>LD)?HD:0,14)*100/SUM(TR,14))/(SUM((LD>0&LD>HD)?LD:0,14)*100/SUM(TR,14)+SUM((HD>0&HD>LD)?HD:0,14)*100/SUM(TR,14))*100,6),6))/2",
+    "alpha185": "MEAN(ABS(SUM((LD>0&LD>HD)?LD:0,14)*100/SUM(TR,14)-SUM((HD>0&HD>LD)?HD:0,14)*100/SUM(TR,14))/(SUM((LD>0&LD>HD)?LD:0,14)*100/SUM(TR,14)+SUM((HD>0&HD>LD)?HD:0,14)*100/SUM(TR,14))*100,6)+Delay(MEAN(ABS(SUM((LD>0&LD>HD)?LD:0,14)*100/SUM(TR,14)-SUM((HD>0&HD>LD)?HD:0,14)*100/SUM(TR,14))/(SUM((LD>0&LD>HD)?LD:0,14)*100/SUM(TR,14)+SUM((HD>0&HD>LD)?HD:0,14)*100/SUM(TR,14))*100,6),6)/2",
     "alpha186": "SUM((Open<=Delay(Open,1)?0:MAX((High-Open),(Open-Delay(Open,1)))),20)",
     "alpha187": "((High-Low-SMA(High-Low,11,2))/SMA(High-Low,11,2))*100",
     "alpha188": "MEAN(ABS(Close-MEAN(Close,6)),6)",
-    "alpha189": "LOG((Count(Close/Delay(Close,1)-1>((Close/Delay(Close,19))**(1/20)-1),20)-1)*(SUMIF(((Close/Delay(Close,1)-1-(Close/Delay(Close,19))**(1/20)-1)^2,20,Close/Delay(Close,1)-1<(Close/Delay(Close,19))**(1/20)-1))/((Count((Close/Delay(Close,1)-1<(Close/Delay(Close,19))**(1/20)-1),20))*(SUMIF((Close/Delay(Close,1)-1-((Close/Delay(Close,19))**(1/20)-1))^2,20,Close/Delay(Close,1)-1>(Close/Delay(Close,19))**(1/20)-1))))",
+    "alpha189": "LOG((Count(Close/Delay(Close,1)-1>((Close/Delay(Close,19))**(1/20)-1),20)-1)*(SUMIF(((Close/Delay(Close,1)-1-(Close/Delay(Close,19))**(1/20)-1)^2,20,Close/Delay(Close,1)-1<(Close/Delay(Close,19))**(1/20)-1))/((Count((Close/Delay(Close,1)-1<(Close/Delay(Close,19))**(1/20)-1),20))*(SUMIF((Close/Delay(Close,1)-1-((Close/Delay(Close,19))**(1/20)-1))^2,20,Close/Delay(Close,1)-1>(Close/Delay(Close,19))**(1/20)-1)))))",
     "alpha190": "((Corr(MEAN(Volume,20),Low,5)+((High+Low)/2))-Close)",
     "alpha191": "SMA(SMA(SMA(Close-Delay(Close,20),20,1),20,1),20,1)-Delay(SMA(SMA(SMA(Close-Delay(Close,20),20,1),20,1),20,1),1)",
 }
@@ -4658,7 +4666,7 @@ class Alpha191_006(FactorBase):
         high = df["high"].astype(float)
 
         x = opn * 0.85 + high * 0.15
-        result = sign(delta(x, 4)).rank(pct=True) * -1
+        result = sign(delta(x, 4)).expanding().rank(pct=True) * -1
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4696,8 +4704,8 @@ class Alpha191_007(FactorBase):
 
         diff = vw - close
         result = (
-            ts_max(diff, 3).rank(pct=True) + ts_min(diff, 3).rank(pct=True)
-        ) * delta(volume, 3).rank(pct=True)
+            ts_max(diff, 3).expanding().rank(pct=True) + ts_min(diff, 3).expanding().rank(pct=True)
+        ) * delta(volume, 3).expanding().rank(pct=True)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4734,7 +4742,7 @@ class Alpha191_008(FactorBase):
         vw = vwap(df)
 
         x = ((high + low) / 2) * 0.2 + vw * 0.8
-        result = delta(x, 4).rank(pct=True) * -1
+        result = delta(x, 4).expanding().rank(pct=True) * -1
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4814,7 +4822,7 @@ class Alpha191_010(FactorBase):
 
         x = _ternary(ret < 0, std_ret, close)
         x = x**2
-        result = ts_max(x, 5).rank(pct=True)
+        result = ts_max(x, 5).expanding().rank(pct=True)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4850,8 +4858,8 @@ class Alpha191_011(FactorBase):
         close = df["close"].astype(float)
         vw = vwap(df)
 
-        rank1 = (openn - ts_mean(vw, 10)).rank(pct=True)
-        rank2 = abs_val(close - vw).rank(pct=True)
+        rank1 = (openn - ts_mean(vw, 10)).expanding().rank(pct=True)
+        rank2 = abs_val(close - vw).expanding().rank(pct=True)
         result = rank1 * (-1 * rank2)
 
         if end_date:
@@ -4993,7 +5001,7 @@ class Alpha191_015(FactorBase):
         vw = vwap(df)
 
         corr_val = correlation(ts_rank(volume, 5), ts_rank(vw, 5), 5)
-        result = -1 * ts_max(corr_val.rank(pct=True), 5)
+        result = -1 * ts_max(corr_val.expanding().rank(pct=True), 5)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5028,7 +5036,7 @@ class Alpha191_016(FactorBase):
         close = df["close"].astype(float)
         vw = vwap(df)
 
-        rank_val = (vw - ts_max(vw, 15)).rank(pct=True)
+        rank_val = (vw - ts_max(vw, 15)).expanding().rank(pct=True)
         result = signed_power(rank_val, delta(close, 5))
 
         if end_date:
@@ -5294,8 +5302,8 @@ class Alpha191_023(FactorBase):
             lambda x: np.dot(x, np.arange(1, 10)) / 45 if len(x) == 9 else np.nan,
             raw=True,
         )
-        rank_val = (delta(close, 7) * (1 - decay.rank(pct=True))).rank(pct=True)
-        result = -1 * rank_val * (1 + ts_sum(ret, 250).rank(pct=True))
+        rank_val = (delta(close, 7) * (1 - decay.expanding().rank(pct=True))).expanding().rank(pct=True)
+        result = -1 * rank_val * (1 + ts_sum(ret, 250).expanding().rank(pct=True))
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -9210,17 +9218,22 @@ class Alpha191_113(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
 
-        # Alpha191 #113: Linear regression slope (simplified)
-        # Alpha113: REGBETA(Close,SEQUENCE,20) - using simplified regression
-        # SEQUENCE(20) = [1,2,...,20], computing beta of close against time
-        n = min(20, len(close))
-        seq = pd.Series(np.arange(1, n + 1), index=close.index[-n:])
-        close_tail = close.iloc[-n:]
+        # Alpha191 #113: REGBETA(Close, SEQUENCE, 20) — rolling 20-day
+        # regression slope of close against time [1..20], recomputed at
+        # every date from its own trailing window (matches alpha191_020's
+        # pattern). 原实现只在窗口尾部算一次再广播到全部日期，导致每天的
+        # 值都依赖 end_date 当天的窗口，属于前视偏差。
+        window = 20
+        seq = np.arange(1, window + 1)
         seq_mean = seq.mean()
-        close_mean = close_tail.mean()
-        numerator = ((seq - seq_mean) * (close_tail - close_mean)).sum()
-        denominator = ((seq - seq_mean) ** 2).sum()
-        result = pd.Series([numerator / denominator] * len(close), index=close.index)
+        seq_dev = seq - seq_mean
+        var = np.sum(seq_dev**2)
+
+        result = pd.Series(np.nan, index=close.index, dtype=float)
+        for i in range(window - 1, len(close)):
+            y = close.iloc[i - window + 1 : i + 1].values
+            cov = np.sum(seq_dev * (y - y.mean()))
+            result.iloc[i] = cov / var if var != 0 else 0
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -10535,19 +10548,23 @@ class Alpha191_144(FactorBase):
         volume = df["volume"].astype(float)
         vw = vwap(df)
 
-        # Alpha191 #144: Regression beta (simplified)
-        # Alpha144: REGBETA(MEAN(Close,12),SEQUENCE(12))
-        n = min(12, len(close))
+        # Alpha191 #144: REGBETA(MEAN(Close,12), SEQUENCE(12)) — rolling
+        # 12-day regression slope of MEAN(Close,12) against time [1..12],
+        # recomputed at every date from its own trailing window (matches
+        # alpha191_020 的模式)。原实现只在窗口尾部算一次再广播到全部日期，
+        # 导致每天的值都依赖 end_date 当天的窗口，属于前视偏差。
+        window = 12
         avg_close_12 = ts_mean(close, 12)
-        seq = pd.Series(np.arange(1, n + 1), index=avg_close_12.index[-n:])
-        avg_tail = avg_close_12.iloc[-n:]
+        seq = np.arange(1, window + 1)
         seq_mean = seq.mean()
-        avg_mean = avg_tail.mean()
-        numerator = ((seq - seq_mean) * (avg_tail - avg_mean)).sum()
-        denominator = ((seq - seq_mean) ** 2).sum()
-        result = pd.Series(
-            [safe_divide(numerator, denominator)] * len(close), index=close.index
-        )
+        seq_dev = seq - seq_mean
+        var = np.sum(seq_dev**2)
+
+        result = pd.Series(np.nan, index=close.index, dtype=float)
+        for i in range(window - 1, len(avg_close_12)):
+            y = avg_close_12.iloc[i - window + 1 : i + 1].values
+            cov = np.sum(seq_dev * (y - y.mean()))
+            result.iloc[i] = safe_divide(cov, var) if var != 0 else 0
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]

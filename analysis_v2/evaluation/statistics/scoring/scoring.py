@@ -38,6 +38,21 @@ def __getattr__(name: str) -> Any:
     msg = f"module {__name__!r} has no attribute {name!r}"
     raise AttributeError(msg)
 
+# IC 维度评分：|IC| -> 0-100 分段线性映射（P2-13 重校）。
+# 锚点基于 A 股日频截面因子的现实分布校准：|IC| 0.02（弱可用）->40，
+# 0.05（良好）->70，0.08（优秀/罕见）->90，0.10+（顶级）->100。
+# 原公式 min(100, |IC|*200) 要求 |IC|>=0.30 才能拿到满分，现实中几乎不可达
+# （即使 IR/spread/stability/capacity 全部满分，总分也只能到约75分/B+），
+# 导致 A/A+ 等级形同虚设。
+_IC_SCORE_BREAKPOINTS = [0.0, 0.02, 0.05, 0.08, 0.10]
+_IC_SCORE_VALUES = [0.0, 40.0, 70.0, 90.0, 100.0]
+
+
+def _ic_dimension_score(ic_mean: float) -> float:
+    """|IC mean| 映射到 0-100 分（分段线性插值，超出上界钳位到100）。"""
+    return float(np.interp(abs(ic_mean), _IC_SCORE_BREAKPOINTS, _IC_SCORE_VALUES))
+
+
 DEFAULT_WEIGHTS = {
     "ic": 0.25,
     "ir": 0.25,
@@ -124,7 +139,7 @@ class FactorScorer:
 
         total = (
             self.weights.get("ic", DEFAULT_WEIGHTS["ic"])
-            * min(100, abs(ic.ic_mean) * 200)
+            * _ic_dimension_score(ic.ic_mean)
             + self.weights.get("ir", DEFAULT_WEIGHTS["ir"]) * ic_ir_score
             + self.weights.get("spread", DEFAULT_WEIGHTS["spread"]) * spread_score
             + self.weights.get("stability", DEFAULT_WEIGHTS["stability"])
@@ -139,7 +154,7 @@ class FactorScorer:
             total_score=round(total, 2),
             grade=grade,
             dimension_scores={
-                "ic": round(min(100, abs(ic.ic_mean) * 200), 2),
+                "ic": round(_ic_dimension_score(ic.ic_mean), 2),
                 "ir": round(ic_ir_score, 2),
                 "spread": round(spread_score, 2),
                 "stability": round(stability_score, 2),

@@ -777,6 +777,19 @@ class FactorRegistry:
                 existing,
                 canonical,
             )
+        if alias_lower in cls.__factors:
+            # get() 先查 __aliases 再查 __factors，因此此别名注册后会
+            # 完全屏蔽同名的已注册因子——FactorRegistry.get(alias_lower)
+            # 从此再也拿不到那个因子，而是静默拿到 canonical 指向的因子。
+            logger.warning(
+                "Alias '%s' (-> '%s') shadows an already-registered factor of "
+                "the same name; FactorRegistry.get('%s') will now resolve to "
+                "'%s' instead of the previously registered factor.",
+                alias_lower,
+                canonical,
+                alias_lower,
+                canonical,
+            )
         cls.__aliases[alias_lower] = canonical
 
     @classmethod

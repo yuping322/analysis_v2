@@ -273,6 +273,31 @@ class TestNewOperators:
         # window [True, False, True] -> exists True
         assert exist.iloc[5]
 
+    def test_if_nan_condition_propagates_nan(self):
+        """IF() 遇到 NaN 条件应输出 NaN，而不是被 np.where 的 truthy 语义
+        误判为 True 并静默选中 true_value（回归测试，见 P1）。"""
+        from analysis_v2.factors.expression.functions import IF
+
+        cond = pd.Series([True, np.nan, False])
+        true_value = pd.Series([1.0, 2.0, 3.0])
+        false_value = pd.Series([10.0, 20.0, 30.0])
+        result = IF(cond, true_value, false_value)
+        assert result.iloc[0] == 1.0
+        assert np.isnan(result.iloc[1])
+        assert result.iloc[2] == 30.0
+
+    def test_barslast_nan_not_counted_as_event(self):
+        """BARSLAST() 遇到 NaN 条件不应计为"事件发生"（回归测试，见 P1）。"""
+        from analysis_v2.factors.expression.functions import BARSLAST
+
+        cond = pd.Series([False, np.nan, False, True, False])
+        result = BARSLAST(cond)
+        # 位置1(NaN)不是事件：距上次 True 的距离仍应是"从未发生"(len(cond))
+        assert result.iloc[1] == len(cond)
+        # 位置3(True)之后正确重新计数
+        assert result.iloc[3] == 0
+        assert result.iloc[4] == 1
+
     def test_ts_corr(self):
         from analysis_v2.factors.expression.functions import ts_corr
 

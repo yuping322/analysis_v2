@@ -37,10 +37,15 @@ def _project_root() -> str:
 
 
 def _report_path(root: str) -> str:
+    # 使用 core/config.py 的 TEMP_REPORTS_DIR 常量而非硬编码路径拼接
+    # （CLAUDE.md 脚本开发规范：禁止硬编码路径）。root 参数保留仅为
+    # 兼容旧调用方，报告统一写入 data_cache/temp/reports/validation/。
+    from ..core.config import TEMP_REPORTS_DIR
+
     now = datetime.now().strftime("%Y%m%d_%H%M%S")
-    d = os.path.join(root, "data_cache", "temp", "validation")
-    os.makedirs(d, exist_ok=True)
-    return os.path.join(d, f"factor-validation-{now}.md")
+    d = TEMP_REPORTS_DIR / "validation"
+    d.mkdir(parents=True, exist_ok=True)
+    return str(d / f"factor-validation-{now}.md")
 
 
 # ═══════════════════════════════════════════════════════════════════
