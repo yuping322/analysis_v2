@@ -88,7 +88,10 @@ def build_topk_weights(
         cash_pct = (cash_pct_by_date or {}).get(d, 0.0)
         k = min(top_k, len(scores))
         top_syms = scores.sort_values(ascending=False).head(k).index
-        holdings.loc[d, top_syms] = (1.0 - cash_pct) / k
+        # Filter to symbols present in the holdings columns (defense against
+        # factor panels containing symbols not in the market data close panel).
+        valid_syms = top_syms.intersection(columns)
+        holdings.loc[d, valid_syms] = (1.0 - cash_pct) / k
 
     is_rebalance = pd.Series(data=False, index=dates)
     is_rebalance.loc[[d for d in scores_by_date if d in holdings.index]] = True

@@ -531,6 +531,8 @@ def _cmd_submit(args: argparse.Namespace) -> int:
         name=args.factor,
         universe=args.pool,
         expression=args.factor,  # 按因子名传递给表达式引擎
+        start=getattr(args, 'start', None) or None,
+        end=getattr(args, 'end', None) or None,
     )
     config = UnifiedConfig.from_protocol()
     evaluator = UnifiedEvaluator(config=config)

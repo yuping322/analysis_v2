@@ -14,6 +14,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import warnings
+
 logger = logging.getLogger(__name__)
 
 # 账本路径
@@ -147,6 +149,7 @@ class Ledger:
             prev = e.get("content_hash", "")
         return True
 
+import warnings
 warnings.warn(
     "analysis_v2.evaluation.statistics.ledger 已迁移至 "
     "analysis_v2.evaluation.statistics.audit.ledger，旧路径将在未来版本移除",

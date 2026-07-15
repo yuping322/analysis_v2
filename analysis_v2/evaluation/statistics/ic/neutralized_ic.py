@@ -5,6 +5,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from scipy import stats
 from analysis_v2.core import ic_core
 
 
@@ -91,6 +92,27 @@ def compute_neutralized_ic(
     )
 
 
+def _normalize_symbol_columns(cols: "pd.Index") -> "pd.Index":
+    """Strip exchange suffix (.SZ/.SH/.BJ) for cross-panel matching."""
+    return cols.str.replace(r"\.[a-z]+$", "", regex=True)
+
+
+def _align_columns(left: "pd.Index", right: "pd.Index") -> "pd.Index":
+    """Return left columns that match right columns, with suffix-stripping fallback."""
+    import pandas as pd
+
+    common = left.intersection(right)
+    if len(common) > 0:
+        return common
+    # Try stripping exchange suffix
+    left_stripped = _normalize_symbol_columns(left)
+    right_stripped = _normalize_symbol_columns(right)
+    left_map = dict(zip(left_stripped, left))
+    right_set = set(right_stripped)
+    matched = [left_map[s] for s in left_stripped if s in right_set]
+    return pd.Index(matched) if matched else pd.Index([])
+
+
 def _align_all(
     factor: pd.DataFrame,
     returns: pd.DataFrame,
@@ -102,8 +124,8 @@ def _align_all(
     f.index = pd.to_datetime(f.index)
     r.index = pd.to_datetime(r.index)
     idx = f.index.intersection(r.index).sort_values()
-    cols = f.columns.intersection(r.columns)
-    if idx.empty or cols.empty:
+    cols = _align_columns(f.columns, r.columns)
+    if idx.empty or len(cols) == 0:
         return None
 
     f = f.loc[idx, cols]
@@ -114,20 +136,38 @@ def _align_all(
         ind = industry.copy()
         ind.index = pd.to_datetime(ind.index)
         common_ind = ind.index.intersection(idx)
-        f = f.loc[f.index.intersection(common_ind)]
-        r = r.loc[r.index.intersection(common_ind)]
-        ind = ind.loc[f.index, cols]
+        if len(common_ind) == 0:
+            ind = None
+        else:
+            f = f.loc[f.index.intersection(common_ind)]
+            r = r.loc[r.index.intersection(common_ind)]
+            ind_cols = _align_columns(f.columns, ind.columns)
+            if len(ind_cols) > 0:
+                ind = ind.loc[f.index, ind_cols]
+                f = f.loc[:, ind_cols]
+                r = r.loc[:, ind_cols]
+            else:
+                ind = None
 
     mc = None
     if mcap is not None:
         mc = mcap.copy()
         mc.index = pd.to_datetime(mc.index)
         common_mc = mc.index.intersection(f.index)
-        f = f.loc[f.index.intersection(common_mc)]
-        r = r.loc[r.index.intersection(common_mc)]
-        mc = mc.loc[f.index, cols]
-        if ind is not None:
-            ind = ind.loc[f.index, cols]
+        if len(common_mc) == 0:
+            mc = None
+        else:
+            f = f.loc[f.index.intersection(common_mc)]
+            r = r.loc[r.index.intersection(common_mc)]
+            mc_cols = _align_columns(f.columns, mc.columns)
+            if len(mc_cols) > 0:
+                mc = mc.loc[f.index, mc_cols]
+                f = f.loc[:, mc_cols]
+                r = r.loc[:, mc_cols]
+                if ind is not None:
+                    ind = ind.loc[f.index, mc_cols]
+            else:
+                mc = None
 
     return f, r, ind, mc
 

@@ -50,19 +50,43 @@ class FactorSpec:
     universe: str = "csi500"
     direction: int = 1
     horizon: int = 1
+    start: str | None = None  # 数据起始日期，None 时默认近 3 个月
+    end: str | None = None    # 数据结束日期，None 时默认昨天
     meta: dict[str, Any] = field(default_factory=dict)
 
     def resolve(self) -> Any:
         """将 spec 解析为 factor_data (pd.DataFrame, date×symbol)。"""
         import pandas as pd
+        from datetime import date, timedelta
+
+        # 默认日期范围：近 3 个月
+        _end = self.end or date.today().isoformat()
+        _start = self.start or (date.today() - timedelta(days=92)).isoformat()
+
         if self.panel is not None:
             return self.panel
         if self.expression is not None:
             from analysis_v2.core import FactorCache
-            from analysis_v2.factors.expression.evaluator import evaluate_expression
+            from analysis_v2.factors.base import FactorRegistry
 
+            # 优先从 FactorCache 加载已注册因子
+            if FactorRegistry.get_meta(self.expression) is not None:
+                cache = FactorCache()
+                panel = cache.get(self.expression, _start, _end)
+                if panel is not None and not panel.empty:
+                    return panel
+                # 因子已注册但缓存无数据 → 报错，引导用户补算
+                msg = (
+                    f"因子 '{self.expression}' 已注册但缓存中无数据 "
+                    f"({_start} ~ {_end})。"
+                    f"请先运行: analysis-v2 factor compute --name {self.expression}"
+                )
+                raise ValueError(msg)
+
+            # 未注册 → 作为表达式求值
             cache = FactorCache()
-            ohlcv = cache.load_market_panel("2018-01-01", "2026-06-11")
+            from analysis_v2.factors.expression.evaluator import evaluate_expression
+            ohlcv = cache.load_market_panel(_start, _end)
             if not ohlcv:
                 raise ValueError(
                     f"FactorCache.load_market_panel() returned empty data. "
@@ -111,7 +135,7 @@ class FactorSpec:
             from analysis_v2.factor_batch.batch_engine import compute_factor
 
             cache = FactorCache()
-            ohlcv = cache.load_market_panel("2018-01-01", "2026-06-11")
+            ohlcv = cache.load_market_panel(_start, _end)
             if not ohlcv:
                 raise ValueError(
                     f"FactorCache.load_market_panel() returned empty data. "
@@ -264,23 +288,20 @@ class FactorCertificate:
         }
         return d
 
-    def summary(self) -> dict[str, Any]:
-        """简要摘要卡片。"""
-        gate_summary = {
-            name: "\u2705" if g.passed else "\u274c"
-            for name, g in self.gates.items()
-        }
-        return {
-            "factor": self.factor_name,
-            "status": self.status,
-            "grade": self.grade,
-            "score": self.score,
-            "gates": gate_summary,
-            "n_warnings": len(self.warnings),
-            "n_recommendations": len(self.recommendations),
-        }
-
-
+    def summary(self) -> str:
+        """简要摘要卡片（返回格式化字符串）。"""
+        lines = [
+            f"Factor: {self.factor_name}",
+            f"Status: {self.status}  Grade: {self.grade}  Score: {self.score:.2f}",
+            f"Gates ({len(self.gates)} total):",
+        ]
+        for name, g in self.gates.items():
+            icon = "\u2705" if g.passed else "\u274c"
+            detail = ""
+            if g.warnings:
+                detail = f" - {g.warnings[0][:80]}"
+            lines.append(f"  {icon} {name}{detail}")
+        return "\n".join(lines)
 # ═══════════════════════════════════════════════════════════════
 # 配置
 # ═══════════════════════════════════════════════════════════════

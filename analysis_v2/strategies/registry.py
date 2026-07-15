@@ -23,7 +23,7 @@ import importlib
 import threading
 from typing import Dict, List, Tuple
 
-from analysis_v2.strategies.config import StrategyMeta
+from analysis_v2.strategies.config import StrategyMeta, WeightComposeSpec
 from analysis_v2.strategies.production import PRODUCTION_STRATEGIES
 from analysis_v2.strategies.strategy_a_configs import STRATEGY_A_CONFIGS
 from analysis_v2.strategies.legacy import LEGACY_STRATEGIES
@@ -78,25 +78,38 @@ BASELINE_STRATEGIES: Dict[str, StrategyMeta] = _build_baseline_strategies()
 NEW_FACTOR_STRATEGIES: Dict[str, StrategyMeta] = {
     "S1_CorrCore": StrategyMeta(
         name="S1_CorrCore", display="价量稳定核心", group="new_factor",
-        weights={"corr_c10_amt20": 1.0},
+        weights={},
+        rebalance_days=1,
+        min_factors_required=1,
+        directional_weights={"corr_c10_amt20": 1.0},
         description="价量稳定/成交额稳定 — 第一优先核心因子",
         factors_needed=["corr_c10_amt20"], holding_periods=["5d", "10d"],
     ),
     "S2_ValStable": StrategyMeta(
         name="S2_ValStable", display="价值稳定", group="new_factor",
-        weights={"val_pb_amt_corr": 1.0},
+        weights={},
+        rebalance_days=1,
+        min_factors_required=1,
+        directional_weights={"val_pb_amt_corr": 1.0},
         description="低PB + 成交额稳定 + 价量稳定 — 价值方向最强",
         factors_needed=["val_pb_amt_corr"], holding_periods=["5d", "10d"],
     ),
     "S3_XaRisk": StrategyMeta(
         name="S3_XaRisk", display="跨资产风险调制", group="new_factor",
-        weights={"xa_qvix500_mom10_amt_corr": 1.0},
+        weights={},
+        rebalance_days=1,
+        min_factors_required=1,
+        directional_weights={"xa_qvix500_mom10_amt_corr": 1.0},
         description="跨资产风险状态 × 个股稳态动量 — 跨资产方向最强",
         factors_needed=["xa_qvix500_mom10_amt_corr"], holding_periods=["5d", "10d"],
     ),
     "S4_Composite": StrategyMeta(
         name="S4_Composite", display="综合多因子", group="new_factor",
-        weights={
+        weights={},
+        rebalance_days=1,
+        min_factors_required=1,
+        standardize="rank_pct",
+        directional_weights={
             "corr_c10_amt20": 0.40, "val_pb_amt_corr": 0.35,
             "xa_qvix500_mom10_amt_corr": 0.20, "llr_low_corr_amt": 0.05,
         },
@@ -104,13 +117,21 @@ NEW_FACTOR_STRATEGIES: Dict[str, StrategyMeta] = {
     ),
     "S5_Quick": StrategyMeta(
         name="S5_Quick", display="简配价量价值", group="new_factor",
-        weights={"corr_c10_amt20": 0.50, "val_pb_corr_only": 0.50},
+        weights={},
+        rebalance_days=1,
+        min_factors_required=1,
+        standardize="rank_pct",
+        directional_weights={"corr_c10_amt20": 0.50, "val_pb_corr_only": 0.50},
         description="Corr(50%)+ValPbCorr(50%) — 极简双因子组合",
         factors_needed=["corr_c10_amt20", "val_pb_corr_only"], holding_periods=["5d", "10d"],
     ),
     "S6_Full": StrategyMeta(
         name="S6_Full", display="全因子综合", group="new_factor",
-        weights={
+        weights={},
+        rebalance_days=1,
+        min_factors_required=1,
+        standardize="rank_pct",
+        directional_weights={
             "corr_c10_amt20": 0.40, "val_pb_amt_corr": 0.30,
             "xa_qvix500_mom10_amt_corr": 0.20, "v34a_simple": 0.10,
         },
@@ -123,31 +144,46 @@ NEW_FACTOR_STRATEGIES: Dict[str, StrategyMeta] = {
 SINGLE_FACTOR_STRATEGIES: Dict[str, StrategyMeta] = {
     "F1_CorrOnly": StrategyMeta(
         name="F1_CorrOnly", display="价量稳定 (纯corr)", group="single",
-        weights={"corr_c10_only": 1.0},
+        weights={},
+        rebalance_days=1,
+        min_factors_required=1,
+        directional_weights={"corr_c10_only": 1.0},
         description="纯价量相关系数 — 极简 baseline",
         factors_needed=["corr_c10_only"], holding_periods=["5d", "10d"],
     ),
     "F2_CorrVol60": StrategyMeta(
         name="F2_CorrVol60", display="价量稳定 (含成交量稳定)", group="single",
-        weights={"corr_c10_vol60": 1.0},
+        weights={},
+        rebalance_days=1,
+        min_factors_required=1,
+        directional_weights={"corr_c10_vol60": 1.0},
         description="价量不共振 + 中期成交量稳定",
         factors_needed=["corr_c10_vol60"], holding_periods=["5d", "10d"],
     ),
     "F3_ValPbCorr": StrategyMeta(
         name="F3_ValPbCorr", display="价值备选 (含价量稳定)", group="single",
-        weights={"val_pb_corr_only": 1.0},
+        weights={},
+        rebalance_days=1,
+        min_factors_required=1,
+        directional_weights={"val_pb_corr_only": 1.0},
         description="低 PB + 价量稳定 — 简洁版价值因子",
         factors_needed=["val_pb_corr_only"], holding_periods=["5d", "10d"],
     ),
     "F4_LlrLow": StrategyMeta(
         name="F4_LlrLow", display="低位压缩观察", group="single",
-        weights={"llr_low_corr_amt": 1.0},
+        weights={},
+        rebalance_days=1,
+        min_factors_required=1,
+        directional_weights={"llr_low_corr_amt": 1.0},
         description="低位 + 价量稳定 + 成交额稳定",
         factors_needed=["llr_low_corr_amt"], holding_periods=["5d", "10d"],
     ),
     "F5_V34a": StrategyMeta(
         name="F5_V34a", display="低位压缩苏醒", group="single",
-        weights={"v34a_simple": 1.0},
+        weights={},
+        rebalance_days=1,
+        min_factors_required=1,
+        directional_weights={"v34a_simple": 1.0},
         description="低位窄幅价量背离小市值低换手",
         factors_needed=["v34a_simple"], holding_periods=["20d"],
     ),

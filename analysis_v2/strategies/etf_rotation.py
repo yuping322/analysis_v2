@@ -16,7 +16,7 @@ Strategy definitions for backtest/evaluation integration:
 
 from __future__ import annotations
 
-from analysis_v2.strategies.config import StrategyMeta
+from analysis_v2.strategies.config import StrategyMeta, WeightComposeSpec
 
 ETF_ROTATION_STRATEGIES: dict[str, StrategyMeta] = {}
 
@@ -29,7 +29,10 @@ _register(StrategyMeta(
     name="ETFRotation_Beta",
     display="ETF 轮动 (Beta层)",
     group="etf_rotation",
-    weights={"vol_trnd_20": 1.0},
+    weights={},
+    rebalance_days=1,
+    min_factors_required=1,
+    directional_weights={"vol_trnd_20": 1.0},
     description=(
         "Pure ETF rotation using vol(50%) + trend-R²(50%) composite score. "
         "Top-3 ETFs selected monthly from the 27-ETF core pool. "
@@ -44,7 +47,10 @@ _register(StrategyMeta(
     name="ETFRotation_BetaAlpha",
     display="ETF轮动+个股Alpha",
     group="etf_rotation",
-    weights={"vpt_windowed_20": 1.0},
+    weights={},
+    rebalance_days=1,
+    min_factors_required=1,
+    directional_weights={"vpt_windowed_20": 1.0},
     description=(
         "Full two-layer strategy: ETF rotation (vol+trnd) selects sectors, "
         "then VPT(20d) picks stocks within selected sectors from HS300 PIT pool. "
@@ -60,7 +66,10 @@ _register(StrategyMeta(
     name="ETFRotation_AlphaOnly",
     display="个股VPT20 (Alpha层独立)",
     group="etf_rotation",
-    weights={"vpt_windowed_20": 1.0},
+    weights={},
+    rebalance_days=1,
+    min_factors_required=1,
+    directional_weights={"vpt_windowed_20": 1.0},
     description=(
         "Alpha layer only: VPT(20d) stock selection on HS300 universe, "
         "no ETF rotation bridge. For ablation comparison with the full Beta+Alpha strategy. "

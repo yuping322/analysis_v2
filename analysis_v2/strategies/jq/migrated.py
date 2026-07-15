@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from typing import Dict
 
-from analysis_v2.strategies.config import StrategyMeta
+from analysis_v2.strategies.config import StrategyMeta, WeightComposeSpec
 
 MIGRATED_JQ_STRATEGIES: Dict[str, StrategyMeta] = {}
 
@@ -47,7 +47,11 @@ _register(StrategyMeta(
     name="JQ1_MoneyFlow",
     display="资金流主导 (迁移JQ)",
     group="migrated_jq",
-    weights={
+    weights={},
+    rebalance_days=1,
+    min_factors_required=1,
+    standardize="rank_pct",
+    directional_weights={
         "money_flow_20": 0.30,
         "computed_rev5": 0.25,
         "computed_davol": 0.25,
@@ -73,7 +77,11 @@ _register(StrategyMeta(
     name="JQ2_QualityValue",
     display="质量价值巴菲特 (迁移JQ)",
     group="migrated_jq",
-    weights={
+    weights={},
+    rebalance_days=1,
+    min_factors_required=1,
+    standardize="rank_pct",
+    directional_weights={
         "dim_quality": 0.40,
         "meta_value": 0.30,
         "defense_profitability": 0.30,
@@ -105,7 +113,11 @@ _register(StrategyMeta(
     name="JQ3_MultiAlpha",
     display="多源Alpha (迁移JQ)",
     group="migrated_jq",
-    weights={
+    weights={},
+    rebalance_days=1,
+    min_factors_required=1,
+    standardize="rank_pct",
+    directional_weights={
         "meta_value": 0.30,
         "neg_amount_ratio": 0.25,
         "fifty_two_week_close_rank": 0.25,

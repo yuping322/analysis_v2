@@ -56,5 +56,6 @@ def apply_rebalance_mask(
         anchor = weights.index[0]
     delta = weights.index.searchsorted(anchor)
     mask = (np.arange(len(weights.index)) - delta) % rebalance_days == 0
-    out = weights.where(pd.Series(mask, index=weights.index), 0.0)
+    # Use NaN (not 0.0) as placeholder so ffill propagates values forward.
+    out = weights.where(pd.Series(mask, index=weights.index), float("nan"))
     return out.ffill().fillna(0.0)

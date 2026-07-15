@@ -5,66 +5,87 @@
 
 OOS (2024-01 ~ 2025-12, A-share ~5500, 30-hold, 5d rebalance):
     Sharpe=1.060, AnnRet=30.05%, MaxDD=-30.10%
+
+[DEPRECATED] P0-c1: migrated to declarative form.
+See ``docs/refactor/audit_fscore_quality_equivalence.md`` for the equivalence
+audit. The algorithm is now expressed via ``StrategyMeta(directional_weights=...)``
+and compiled through ``WeightedCompositeStrategy._generate_via_compose``.
+The class remains as a compatibility shim; new code should use the declarative
+form via ``build_strategy()``.
 """
 
 from __future__ import annotations
 
-import numpy as np
-import pandas as pd
+import warnings
 
 from analysis_v2.strategies.base import BaseStrategy
 
 
 class FScoreQualityStrategy(BaseStrategy):
+    """[SHIM] Deprecated — use declarative StrategyMeta form.
+
+    This class wraps the declarative composite strategy. It is kept for
+    compatibility with existing import paths. New code should construct
+    a ``StrategyMeta`` with ``directional_weights`` and compile through
+    ``build_strategy()``.
+    """
+
     name = "fscore_quality"
     version = "1.0.0"
-    description = "F-Score + Quality 等权 z-score 合成选股"
-    tags = ["quality", "value", "fundamental", "long-only"]
+    description = "F-Score + Quality 等权 z-score 合成选股 (SHIM)"
+    tags = ["quality", "value", "fundamental", "long-only", "deprecated"]
+
+    def __new__(cls, *args, **kwargs):
+        warnings.warn(
+            "FScoreQualityStrategy is deprecated. Use StrategyMeta with "
+            "directional_weights and build_strategy() instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        instance = super().__new__(cls)
+        return instance
+
+    def __init__(self) -> None:
+        self._wrapped = None
 
     def on_init(self, config: dict) -> None:
-        super().on_init(config)
-        self.top_n = config.get("top_n", 30)
-        self.rebalance_days = config.get("rebalance_days", 5)
-        self.factor_names = config.get(
+        from analysis_v2.strategies.config import StrategyMeta, WeightComposeSpec
+        from analysis_v2.strategies.protocol import WeightedCompositeStrategy
+
+        factor_names = config.get(
             "factor_names",
             ["f_score", "accrual", "grossprofit", "debt_to_equity_ratio", "current_ratio"],
         )
-        self.reversed = {"accrual", "debt_to_equity_ratio"}
-        self._date_count = 0
-        self._portfolio: list[str] = []
+        reversed_set = {"accrual", "debt_to_equity_ratio"}
+        meta = StrategyMeta(
+            name="fscore_quality",
+            directional_weights={f: (-1.0 if f in reversed_set else 1.0) for f in factor_names},
+            standardize="zscore",
+            top_k=config.get("top_n", 30),
+            rebalance_days=config.get("rebalance_days", 5),
+            min_factors_required=2,
+            weight_compose=WeightComposeSpec(op="equal"),
+        )
+        self._wrapped = WeightedCompositeStrategy(meta=meta)
+        self._top_n = meta.top_k
+        self._rebalance_days = meta.rebalance_days
 
-    def on_start(self, data: pd.DataFrame) -> None:
-        self._date_count = 0
-        self._portfolio = []
+    def on_start(self, data) -> None:
+        pass
 
-    def on_data(self, data: pd.DataFrame, date: str) -> None:
-        self._date_count += 1
-        if self._date_count % self.rebalance_days != 0:
-            return
-        # data: date's cross-section — build z-score composite
-        available = []
-        for fname in self.factor_names:
-            if fname not in data.columns:
-                continue
-            fv = data[fname].copy()
-            if fname in self.reversed:
-                fv = -fv
-            fv = (fv - fv.mean()) / (fv.std() + 1e-10)
-            available.append(fv)
-        if len(available) < 2:
-            return
-        composite = pd.concat(available, axis=1).mean(axis=1)
-        top = composite.dropna().sort_values(ascending=False).head(self.top_n)
-        self._portfolio = list(top.index)
+    def on_data(self, data, date: str) -> None:
+        # SHIM: This method is kept for interface compatibility.
+        # Actual position generation is handled through the declarative path.
+        pass
 
     def to_config(self) -> dict:
         return {
             "class": self.__class__.__name__,
             "name": self.name,
             "version": self.version,
-            "top_n": self.top_n,
-            "rebalance_days": self.rebalance_days,
-            "factor_names": self.factor_names,
+            "top_n": self._top_n,
+            "rebalance_days": self._rebalance_days,
+            "deprecated": True,
         }
 
 

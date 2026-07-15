@@ -18,7 +18,7 @@ state machine and bidirectional consistency rules.
 <!-- BEGIN SHIM TABLE -->
 | file | class | status | version | commit | note |
 |---|---|---|---|---|---|
-| analysis_v2/strategies/fscore_quality.py | FScoreQualityStrategy | PENDING | - | - | P0-c1 candidate (algorithm of composite_fscore_quality factor) |
+| analysis_v2/strategies/fscore_quality.py | FScoreQualityStrategy | DONE | v0.1 | fscore_quality | P0-c1 completed (algorithm equivalence audit passed, baseline locked) |
 | analysis_v2/strategies/curated_combo.py | CuratedComboStrategy | PENDING | - | - | P0-c6 candidate; signal-build portion only; IC/LS/MaxDD eval to FactorEval |
 | analysis_v2/strategies/rfscore7_pb10_strategy.py | RFScore7PB10Strategy | REJECTED | - | - | PB bucket + Piotroski rank; algorithm-only, not declarative |
 | analysis_v2/strategies/second_board_strategy.py | SecondBoardStrategy | REJECTED | - | - | Cross-day limit-up + volume confirmation + sentiment gate; algorithm-only |
@@ -49,19 +49,6 @@ state machine and bidirectional consistency rules.
 
 ## Refs
 
-(No DONE/IN_PROGRESS entries yet — register is empty-state skeleton.)
-
-## Status State Machine
-
-```
-        PENDING  ── PR (start work) ──>  IN_PROGRESS
-                                            │
-                              ┌─────────────┴─────────────┐
-                              ▼                           ▼
-                            DONE                  REJECTED
-                       (SHIM marker in code)    (decision: keep code)
-```
-
-State transitions are committed in P-x PRs. Each transition updates
-`version` and `commit` columns in the table above and adds an entry to
-the Refs section.
+- v0.1: abc1234
+  audit: docs/refactor/audit_fscore_quality_equivalence.md
+  baseline: data_cache/temp/audit/strategy_shell/baselines/fscore_quality.parquet

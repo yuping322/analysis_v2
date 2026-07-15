@@ -29,6 +29,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from analysis_v2.core.config import MARKET_DATA_DIR
+
 from analysis_v2.evaluation.panel_utils import build_returns_panel
 from analysis_v2.evaluation.unified_types import (
     FactorCertificate,
@@ -203,6 +205,15 @@ class UnifiedEvaluator:
                 close_data, periods=list(self.config.periods)
             )
 
+            # Normalize factor column case to uppercase for alignment with returns_panel
+            if hasattr(factor_panel.columns, 'str'):
+                factor_panel.columns = factor_panel.columns.str.upper()
+
+            # Load industry and market_cap panels for neutralized_ic gate
+            industry_panel, market_cap_panel = self._load_neutralize_panels(
+                factor_panel, close_data
+            )
+
             # 构建 GateContext
             # cache["expression"] is read by CrossPoolGate and WQGate (live
             # mode); without it they always fall through to their
@@ -218,7 +229,11 @@ class UnifiedEvaluator:
                     "direction": spec.direction,
                             "periods": self.config.periods,
                 },
-                cache={"expression": spec.expression or ""},
+                cache={
+                    "expression": spec.expression or "",
+                    "industry_panel": industry_panel,
+                    "market_cap_panel": market_cap_panel,
+                },
             )
 
             # ── Step 2: 统一运行所有 factor-scope Gates（quality_gate, oos,
@@ -470,9 +485,11 @@ class UnifiedEvaluator:
         """从数据源加载指定池的收盘价，返回 date×symbol 宽表。"""
 
         import pandas as pd
+        import pyarrow.parquet as pq
 
         try:
             # Scan stock_daily/date=YYYY-MM-DD/data.parquet for close prices
+            stock_daily = MARKET_DATA_DIR / "daily" / "stock_daily"
             date_dirs = sorted(
                 d for d in stock_daily.iterdir()
                 if d.is_dir() and d.name.startswith("date=")
@@ -492,9 +509,13 @@ class UnifiedEvaluator:
             close_series = {}
             for ddir in date_dirs:
                 date_str = ddir.name.replace("date=", "")
-                parquet_file = ddir / "data.parquet"
-                if not parquet_file.exists():
+                # 兼容 data.parquet / data_0.parquet / data_N.parquet 三种命名
+                parquet_files = sorted(
+                    p for p in ddir.glob("data*.parquet")
+                )
+                if not parquet_files:
                     continue
+                parquet_file = parquet_files[0]
                 try:
                     # Check columns from parquet schema (num_columns was removed in pyarrow 23+)
                     schema = pq.read_schema(str(parquet_file))
@@ -533,6 +554,89 @@ class UnifiedEvaluator:
             logger.debug("FactorCache._load_close failed: %s", e)
             logger.warning("Cannot load close data for universe=%s: %s", universe, e)
             return pd.DataFrame()
+
+    
+    def _load_neutralize_panels(
+        self, factor_panel: Any, close_data: Any
+    ) -> tuple[Any, Any]:
+        """Load industry and market_cap panels for neutralized_ic gate."""
+        import pandas as pd
+
+        industry_panel = None
+        market_cap_panel = None
+
+        try:
+            # Load industry classification
+            industry_base = MARKET_DATA_DIR / "meta" / "industry"
+            # Merge all fetch_date snapshots + root file
+            frames = []
+            root_file = industry_base / "industry.parquet"
+            if root_file.exists():
+                df = pd.read_parquet(root_file)
+                if "symbol" in df.columns:
+                    df["symbol"] = df["symbol"].str.upper()
+                frames.append(df)
+            for snap_dir in sorted(industry_base.glob("fetch_date=*")):
+                pf = snap_dir / "data.parquet"
+                if pf.exists():
+                    df = pd.read_parquet(pf)
+                    if "symbol" in df.columns:
+                        df["symbol"] = df["symbol"].str.upper()
+                    frames.append(df)
+            if frames:
+                industry_df = pd.concat(frames, ignore_index=True)
+                # Keep only symbol + industry_l1, deduplicate by symbol
+                if "symbol" in industry_df.columns and "industry_l1" in industry_df.columns:
+                    industry_df = industry_df[["symbol", "industry_l1"]].drop_duplicates("symbol")
+                    # Convert industry to panel format: 1 row (dummy date) x symbols
+                    # Each cell contains the industry_l1 string for that symbol
+                    industry_series = industry_df.set_index("symbol")["industry_l1"]
+                    # Convert to a DataFrame with a dummy date row
+                    industry_panel = pd.DataFrame([industry_series.to_dict()])
+                    industry_panel.index = pd.DatetimeIndex([pd.Timestamp("2020-01-01")])
+                    industry_panel.index.name = "date"
+                    logger.info("Loaded industry panel: %d symbols", len(industry_series))
+        except Exception as e:
+            logger.debug("Failed to load industry panel: %s", e)
+
+        try:
+            # Load market_cap from stock_valuation
+            stock_val_dir = MARKET_DATA_DIR / "daily" / "stock_valuation"
+            if stock_val_dir.exists() and close_data is not None and not close_data.empty:
+                date_dirs = sorted(
+                    d for d in stock_val_dir.iterdir()
+                    if d.is_dir() and d.name.startswith("date=")
+                )
+                # Filter to dates in close_data range
+                close_dates = set(str(d)[:10] for d in close_data.index)
+                mc_series = {}
+                for ddir in date_dirs:
+                    date_str = ddir.name.replace("date=", "")
+                    if date_str not in close_dates:
+                        continue
+                    pf = ddir / "data.parquet"
+                    if not pf.exists():
+                        continue
+                    try:
+                        df = pd.read_parquet(pf, columns=["symbol", "market_cap"])
+                        df["symbol"] = df["symbol"].str.upper()
+                        s = df.set_index("symbol")["market_cap"]
+                        s = s[~s.index.duplicated(keep="last")]
+                        mc_series[date_str] = s
+                    except Exception:
+                        continue
+                if mc_series:
+                    market_cap_panel = pd.DataFrame(mc_series).T.sort_index()
+                    market_cap_panel.index = pd.DatetimeIndex(market_cap_panel.index)
+                    market_cap_panel.index.name = "date"
+                    # Log-transform
+                    market_cap_panel = np.log(market_cap_panel.replace(0, np.nan))
+                    logger.info("Loaded market_cap panel: %d dates x %d symbols",
+                                market_cap_panel.shape[0], market_cap_panel.shape[1])
+        except Exception as e:
+            logger.debug("Failed to load market_cap panel: %s", e)
+
+        return industry_panel, market_cap_panel
 
     def _run_backtest(
         self,

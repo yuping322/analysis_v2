@@ -8,7 +8,7 @@ backtested via ``analysis_v2.backtesting.run_strategy_backtest``.
 
 from __future__ import annotations
 
-from analysis_v2.strategies.config import StrategyMeta
+from analysis_v2.strategies.config import StrategyMeta, WeightComposeSpec
 from analysis_v2.strategies.regime.s1_regime_conditional import (
     REGIME_FACTORS,
     RegimeConditionalStrategy,
@@ -54,6 +54,20 @@ REGIME_STRATEGIES: dict[str, StrategyMeta] = {
         display="F-Score 质量价值合成",
         group="regime",
         weights={},
+        # ── P0 declarative shell (I5 + I7 v2) ──
+        directional_weights={
+            "f_score": +1.0,
+            "accrual": -1.0,
+            "gross_profitability": +1.0,
+            "grossprofit": +1.0,
+            "debt_to_equity_ratio": -1.0,
+            "current_ratio": +1.0,
+        },
+        standardize="zscore",
+        top_k=30,
+        rebalance_days=5,
+        min_factors_required=1,
+        weight_compose=WeightComposeSpec(op="equal"),
         factors_needed=list(FSCORE_FACTORS),
         description="F-Score + 质量 + 价值因子等权 z-score 合成",
         strategy_class="analysis_v2.strategies.regime.s3_fscore_quality.FscoreQualityStrategy",

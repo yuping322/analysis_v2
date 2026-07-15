@@ -91,6 +91,16 @@ class AntiOverfitDetector:
         correct_dir_rate = max(positive_rate, 1.0 - positive_rate)
 
         yearly_ic: dict[str, float] = {}
+        if not isinstance(valid.index, pd.DatetimeIndex):
+            try:
+                valid = valid.set_index(pd.DatetimeIndex(valid.index))
+            except Exception:
+                # Can't convert, skip year-based analysis
+                return AntiOverfitTestResult(
+                    name="ic_stability",
+                    passed=False,
+                    details={"error": "Cannot parse dates for year-based analysis"},
+                )
         for year in sorted(valid.index.year.unique()):
             year_data = valid[valid.index.year == year]
             yearly_ic[str(year)] = float(year_data.mean())

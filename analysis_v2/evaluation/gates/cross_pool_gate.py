@@ -129,7 +129,20 @@ class CrossPoolGate(Gate):
 
             factor_panel = None
             if expression:
-                factor_panel = self._evaluate_expression_on_pool(expression, close_panel)
+                # 优先从 FactorCache 加载已注册因子
+                from analysis_v2.factors.base import FactorRegistry
+                if FactorRegistry.get_meta(expression) is not None:
+                    from analysis_v2.core import FactorCache
+                    cache = FactorCache()
+                    factor_panel = cache.get(
+                        expression,
+                        str(close_panel.index.min().date()),
+                        str(close_panel.index.max().date()),
+                    )
+                    # 已注册因子缓存无数据 → 保持 None，不 fallback 到表达式
+                else:
+                    # 未注册 → 作为表达式求值
+                    factor_panel = self._evaluate_expression_on_pool(expression, close_panel)
 
             if factor_panel is not None and not factor_panel.empty:
                 pool_has_factor[pool] = True

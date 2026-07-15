@@ -19,7 +19,7 @@ Per the contract: ops are stateless, do not mutate inputs, and return
 
 from __future__ import annotations
 
-from typing import Any, Callable
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -91,6 +91,11 @@ class _EqualCompose:
 
     Weights come from ``meta.directional_weights`` (signed; negative factors
     are negated). Missing factors contribute 0 (NaN-fill).
+
+    ``dropna_threshold`` (kwarg, float 0..1): fraction of active factors that
+    must be non-NaN per (date, symbol) cell for the composite to be non-NaN.
+    Default 0.0 (allow any non-NaN factor to contribute). Set to 1.0 for
+    FScoreQuality-style "all factors required" semantics.
     """
 
     def __call__(
@@ -130,11 +135,35 @@ class _EqualCompose:
                 np.nan, index=close_panel.index, columns=close_panel.columns
             )
 
-        composite = sum(panel.mul(w) for panel, w in active)
-        # Normalize so weights sum to 1 in absolute value (for IC, doesn't matter).
-        total = sum(abs(w) for _, w in active)
-        if total > 0:
-            composite = composite / total
+        dropna_threshold = float(kwargs.get("dropna_threshold", 0.0))
+
+        # NaN-aware mean: skip NaN per (date, symbol) cell.
+        composite = pd.DataFrame(
+            0.0, index=close_panel.index, columns=close_panel.columns
+        )
+        weight_totals = pd.DataFrame(
+            0.0, index=close_panel.index, columns=close_panel.columns
+        )
+        for panel, w in active:
+            contrib = panel.mul(w)
+            mask = contrib.notna()
+            composite = composite.add(contrib.fillna(0.0))
+            weight_totals = weight_totals.add(mask.astype(float).mul(abs(w)))
+
+        if dropna_threshold > 0.0:
+            # Count how many factors are active (non-NaN) per cell
+            n_active = sum(1 for _ in active)
+            required = max(1, int(np.ceil(dropna_threshold * n_active)))
+            # weight_totals already counts abs(w) per contributing factor;
+            # convert to count of contributing factors
+            total_abs_w = sum(abs(w) for _, w in active)
+            if total_abs_w > 0:
+                factor_counts = weight_totals * (n_active / total_abs_w)
+                below_threshold = factor_counts < required
+                weight_totals = weight_totals.mask(below_threshold, np.nan)
+
+        # Avoid division by zero: where no factor contributed, result is NaN
+        composite = composite.div(weight_totals.replace(0.0, np.nan))
         return composite
 
 

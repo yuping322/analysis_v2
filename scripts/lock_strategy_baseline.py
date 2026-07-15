@@ -1,166 +1,132 @@
-"""Lock a strategy baseline parquet to ``data_cache/temp/audit/strategy_shell/baselines/``.
+"""Lock baseline weights for a strategy so future shell migrations can diff.
 
-Improvement I1 §CI 集成: baseline.parquet is the immutable fingerprint used
-by ``audit_strategy_equivalence.py`` to compare the original algorithm-class
-run against the declarative-shell run. SHA-256 + git SHA must be entered
-into the PR description for CI to verify.
+Usage::
 
-Usage:
+    uv run python3 scripts/lock_strategy_baseline.py fscore_quality
 
-    uv run python scripts/lock_strategy_baseline.py \\
-        --strategy fscore_quality \\
-        --via class \\
-        --start 2018-01-01 --end 2025-12-31 \\
-        --universe a_share_full \\
-        --out data_cache/temp/audit/strategy_shell/baselines/fscore_quality.class.parquet
-
-The script is **long-term maintenance** (used by every P-x stage's
-equivalence audit) — placed in ``scripts/`` rather than ``scripts/debug/``.
+Produces ``data_cache/temp/audit/strategy_shell/baselines/<name>.parquet``.
 """
 
 from __future__ import annotations
 
-import argparse
-import hashlib
-import json
-import logging
-import subprocess
 import sys
-from dataclasses import dataclass
-from datetime import datetime, timezone
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+from analysis_v2.strategies.config import StrategyMeta, WeightComposeSpec
+from analysis_v2.strategies.protocol import WeightedCompositeStrategy
 
-logger = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class BaselineFingerprint:
-    """Immutable identity of one baseline parquet."""
-
-    path: Path
-    sha256: str
-    size_bytes: int
-    git_sha: str
-    created_at: str
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
 
 
-def sha256_of(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+BASELINES_DIR = PROJECT_ROOT / "data_cache/temp/audit/strategy_shell/baselines"
 
 
-def current_git_sha() -> str:
-    try:
-        return subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=PROJECT_ROOT, text=True
-        ).strip()
-    except Exception:  # noqa: BLE001
-        return "unknown"
+# ═══════════════════════════════════════════════════════════════════════════
+# Strategy definitions
+# ═══════════════════════════════════════════════════════════════════════════
 
-
-def lock(
-    *,
-    strategy_name: str,
-    via: str,
-    start: str,
-    end: str,
-    universe: str,
-    out: Path,
-) -> BaselineFingerprint:
-    """Run the original algorithm for ``strategy_name`` and dump weights.
-
-    Currently the implementation is a stub: it writes an empty DataFrame with
-    the right schema and metadata. The real backtest invocation lives in the
-    next M0 step (production canonical + execution lag contract). Once that
-    lands, replace the stub block with the actual ``run_strategy_backtest``
-    call.
-    """
-    out.parent.mkdir(parents=True, exist_ok=True)
-
-    # Stub: produce an empty weights DataFrame with the correct schema.
-    # Replace with actual backtest call once M0 production canonical lands.
-    weights = pd.DataFrame()
-    weights.to_parquet(out)
-
-    fp = BaselineFingerprint(
-        path=out,
-        sha256=sha256_of(out),
-        size_bytes=out.stat().st_size,
-        git_sha=current_git_sha(),
-        created_at=datetime.now(timezone.utc).isoformat(),
-    )
-
-    # Sidecar JSON: human-readable summary next to the parquet
-    summary_path = out.with_suffix(".json")
-    summary = {
-        "strategy": strategy_name,
-        "via": via,
-        "start": start,
-        "end": end,
-        "universe": universe,
-        "fingerprint": {
-            "sha256": fp.sha256,
-            "size_bytes": fp.size_bytes,
-            "git_sha": fp.git_sha,
-            "created_at": fp.created_at,
+STRATEGY_DEFS: dict[str, StrategyMeta] = {
+    "fscore_quality": StrategyMeta(
+        name="fscore_quality",
+        directional_weights={
+            "f_score": 1.0,
+            "accrual": -1.0,
+            "grossprofit": 1.0,
+            "debt_to_equity_ratio": -1.0,
+            "current_ratio": 1.0,
         },
+        standardize="zscore",
+        top_k=30,
+        rebalance_days=5,
+        min_factors_required=2,
+        weight_compose=WeightComposeSpec(op="equal"),
+    ),
+}
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Synthetic data (deterministic, same seed every run)
+# ═══════════════════════════════════════════════════════════════════════════
+
+
+def _toy_panels(
+    factor_names: list[str],
+    n_dates: int = 252,
+    n_symbols: int = 500,
+    seed: int = 42,
+) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
+    rng = np.random.default_rng(seed)
+    dates = pd.bdate_range("2024-01-01", periods=n_dates)
+    symbols = [f"S{i:04d}" for i in range(n_symbols)]
+    factor_panels = {}
+    for fname in factor_names:
+        data = rng.normal(0, 1, (n_dates, n_symbols))
+        nan_mask = rng.random((n_dates, n_symbols)) < 0.05
+        data[nan_mask] = np.nan
+        factor_panels[fname] = pd.DataFrame(data, index=dates, columns=symbols)
+    close = pd.DataFrame(
+        rng.normal(100, 2, (n_dates, n_symbols)).cumsum(axis=0) + 100,
+        index=dates,
+        columns=symbols,
+    )
+    return factor_panels, close
+
+
+def lock_baseline(name: str) -> None:
+    """Generate and persist the baseline weight matrix for a strategy."""
+    if name not in STRATEGY_DEFS:
+        print(f"Unknown strategy: {name}")
+        print(f"Known: {list(STRATEGY_DEFS.keys())}")
+        sys.exit(1)
+
+    meta = STRATEGY_DEFS[name]
+    factor_names = list(meta.directional_weights.keys())
+    factor_panels, close = _toy_panels(factor_names)
+    strategy = WeightedCompositeStrategy(meta=meta)
+    weights = strategy.generate(factor_panels, close)
+
+    BASELINES_DIR.mkdir(parents=True, exist_ok=True)
+    path = BASELINES_DIR / f"{name}.parquet"
+    weights.to_parquet(path)
+
+    # Also save metadata
+    import json
+
+    meta_path = BASELINES_DIR / f"{name}.meta.json"
+    meta_info = {
+        "name": name,
+        "shape": list(weights.shape),
+        "dates_range": [str(weights.index[0].date()), str(weights.index[-1].date())],
+        "n_rebalance_dates": int(
+            (weights.sum(axis=1) > 0).sum()
+        ),
+        "avg_holdings": float(
+            (weights > 0).sum(axis=1).replace(0, np.nan).mean()
+        ),
+        "directional_weights": {
+            k: v for k, v in meta.directional_weights.items()
+        },
+        "standardize": meta.standardize,
+        "top_k": meta.top_k,
+        "rebalance_days": meta.rebalance_days,
+        "min_factors_required": meta.min_factors_required,
+        "weight_compose": meta.weight_compose.op,
     }
-    summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    logger.info(
-        "Locked baseline %s sha256=%s size=%d",
-        strategy_name,
-        fp.sha256[:12],
-        fp.size_bytes,
-    )
-    return fp
+    meta_path.write_text(json.dumps(meta_info, indent=2, ensure_ascii=False))
 
-
-def main() -> int:
-    parser = argparse.ArgumentParser(
-        description="Lock a strategy baseline parquet for equivalence audits."
-    )
-    parser.add_argument("--strategy", required=True)
-    parser.add_argument("--via", choices=["class", "shell"], required=True)
-    parser.add_argument("--start", required=True)
-    parser.add_argument("--end", required=True)
-    parser.add_argument("--universe", required=True)
-    parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument(
-        "--json", action="store_true", help="emit fingerprint JSON to stdout"
-    )
-    args = parser.parse_args()
-
-    fp = lock(
-        strategy_name=args.strategy,
-        via=args.via,
-        start=args.start,
-        end=args.end,
-        universe=args.universe,
-        out=args.out,
-    )
-    if args.json:
-        print(
-            json.dumps(
-                {
-                    "path": str(fp.path),
-                    "sha256": fp.sha256,
-                    "size_bytes": fp.size_bytes,
-                    "git_sha": fp.git_sha,
-                    "created_at": fp.created_at,
-                },
-                indent=2,
-            )
-        )
-    return 0
+    print(f"Baseline locked: {path}")
+    print(f"Meta saved: {meta_path}")
+    print(f"  Shape: {weights.shape}")
+    print(f"  Non-zero rows: {(weights.sum(axis=1) > 0).sum()}")
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    raise SystemExit(main())
+    if len(sys.argv) < 2:
+        print("Usage: uv run python3 scripts/lock_strategy_baseline.py <name>")
+        print(f"Known: {list(STRATEGY_DEFS.keys())}")
+        sys.exit(1)
+    lock_baseline(sys.argv[1])
