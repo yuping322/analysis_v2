@@ -35,7 +35,10 @@
    `cli_commands/theme.py.bak2` 备份文件被提交入库。
 
 本文给出：每个包的**现状接口 → CLI 消费方式 → 差距 → 理想接口**（第 3 节），
-CLI 自身的理想结构（第 4 节），以及分四阶段的迁移计划与守护测试（第 6、7 节）。
+CLI 自身的理想结构（第 4 节），分四阶段的迁移计划与守护测试（第 6、7 节）；
+以及两个深化视角：**包接口之下的六项横向能力规范化**（面板契约、加载器、
+注册表、结果信封、日历——第 8 节）与**业务视角的"九个动词 + 五个契约"收敛
+方案**（第 9 节）。
 
 ---
 
@@ -539,6 +542,196 @@ signals 收敛（3.6）→ visualization 收敛（3.16）。
 - `cli_commands` 总行数 <12,000（现 29,278）；
 - 每个包 `__init__` 的 `__all__` 与"CLI+跨包消费面"一致（脚本可验证）；
 - `analysis-v2 <域> --help` 的域数量 = 12 + 别名提示。
+
+---
+
+## 8. 底层视角：包接口之下，还有六项横向能力需要规范化
+
+第 3 节解决的是"每个包导出什么"；但扫描中发现的更深一层问题是：**一批横向
+能力（面板、注册表、结果对象、日历等）没有单一权威实现，各包各自长了一份**。
+包接口对齐后，如果这些横向能力仍然多源，深导入还会以新的形式长回来。
+
+### 8.1 数据契约（最高杠杆）：把"约定俗成的 DataFrame"升格为显式契约
+
+全系统的数据流实际上只在 5 种面板形态之间流转，但它们目前都是裸
+`pd.DataFrame`，约定只活在 docstring 里：
+
+| 契约 | 形态 | 现状约定藏在哪 |
+|------|------|---------------|
+| `MarketPanel` | date × symbol 的 OHLCV（或单字段宽表） | `evaluation.pipeline.loader.load_close_panel` 等各 loader 的实现里 |
+| `FactorPanel` | date × symbol 因子值 | `core.panel.build_factor_panel` docstring（支持 3 种输入格式的兼容逻辑本身就是无契约的代价） |
+| `ScorePanel` | date × symbol 模型分（`ml_score_panel`，ADR 规则 3 的载体） | 只有 ADR 文字，无代码级校验 |
+| `Weights` | date × symbol 目标权重 | `execute_weights` 签名 |
+| `ReturnsPanel` | date × symbol **当日**简单收益 | `execute_weights` docstring 的一句 "not forward returns" —— 用错（传成前向收益）不会报错，只会静默产生错误回测结果 |
+
+**规范化方案**：不引入新类型系统（保持 DataFrame 直传），在 `core/contracts.py`
+定义 5 个契约的**规格常量 + 校验器**：
+
+```python
+# core/contracts.py
+def validate_weights(df: pd.DataFrame) -> pd.DataFrame: ...
+def validate_returns_panel(df: pd.DataFrame, *, forward: bool = False) -> ...
+def validate_factor_panel(df: pd.DataFrame) -> pd.DataFrame: ...
+# 校验 index 为 DatetimeIndex、columns 为规范化 symbol、dtype、NaN 策略；
+# 各执行入口（execute_weights、UnifiedEvaluator、fusion.combine）在入口处调用。
+```
+
+这是全文杠杆最高的一项：**第 9 节的业务收敛之所以可行，前提就是这 5 个契约
+成为标准**——所有包的接口届时自动变成"契约之间的函数"。
+
+### 8.2 面板加载：≥5 套独立实现收敛为 2 个原语
+
+现存至少五处互不知晓的面板加载实现：
+
+1. `evaluation/pipeline/loader.py` — `load_close_panel / load_factor_panels`
+   （+ chunked 变体共 6 个方法，CLI 引用 10 次的最大热点）；
+2. `ml/data_loader.py::MLDataLoader` — `load_factor_panel / load_returns /
+   load_ml_dataset`（自述"替代 47+ 手动 parquet 遍历"——它自己是第 48 份）；
+3. `mining/factor_panel.py` — `build_factor_panel / list_available_factors_in_range`；
+4. `api/__init__.py::_load_specific_factors` — 含独立的列投影与大小写兼容逻辑（3.17）；
+5. `factor_batch/data.py` — 批量引擎自带数据初始化。
+
+**规范化方案**：收敛为两个原语，其余全部改为薄壳并逐步删除：
+
+- `core.FactorCache.load_columns(names, start, end) -> FactorPanel`
+  （吸收 api 的列投影实现——它是五份里最完善的）；
+- `data.load_market_panel(fields, universe, start, end) -> MarketPanel`。
+
+守护：`test_single_panel_loader` —— 除上述两处外，`analysis_v2` 内不得出现
+新的 `pq.read_table/read_parquet` 因子/行情读取（存量白名单只减不增）。
+
+### 8.3 注册表：10+ 个 Registry、两处同名冲突、一处 vendor 复制
+
+扫描到的注册表：`factors.base.FactorRegistry`、
+`evaluation.statistics.registry.FactorRegistry`（**同名不同物**——后者实为
+"带版本管理的因子存储"）、`SignalRegistry`、`StrategyRegistry`、`GateRegistry`、
+`SourceRegistry`、`mining.ChampionRegistry`、
+`ml.platform.registry.ChampionRegistry`（**注释自认 vendored copy**，复制目的
+是打破 platform→mining 依赖）、`ModelRegistry`、`ComponentRegistry`、
+`data.provider_registry`。
+
+**规范化方案**：
+1. `SignalRegistry`、`GateRegistry` 已继承 `core` 的通用 `Registry` 基类——
+   将该基类正名为 `core.component.Registry` 公开接口，其余注册表逐个迁移到
+   统一协议（`register / get / names / by_group`）；
+2. 同名冲突消歧：`evaluation.statistics.registry.FactorRegistry` 更名
+   `VersionedFactorStore`（它是存储不是注册表）；
+3. vendor 复制归源：`ChampionRegistry` 下沉到无依赖的中立层（其存储路径已
+   用 `core.config`，下沉 `core` 或独立 `registry_store` 皆可），mining 与
+   ml/platform 都从单源 import——vendor 的动机（斩断 platform→mining）通过
+   下沉解决而不是复制解决。
+
+### 8.4 结果对象：20+ 个 `*Result` dataclass 无统一信封
+
+`ScanResult`、`ExecutionResult`、`BacktestResult`、`FactorResult`、
+`WalkForwardEvalResult`、`ComparisonReport`… 散布在 20+ 文件，序列化方式
+（`to_dict`/`asdict`/手写 json）与落盘路径各不相同，导致每条 CLI 命令的
+"呈现层"都要手写一遍（这正是 cli_commands 膨胀到 2.9 万行的微观机制）。
+
+**规范化方案**：`core/result.py` 定义最小协议（不强制继承，鸭子类型 + 协议校验）：
+
+```python
+class ResultEnvelope(Protocol):
+    def to_dict(self) -> dict: ...          # 结构化输出（--json 直接用）
+    def summary(self) -> str: ...           # 单行结论
+    def save(self, dir: Path) -> list[Path]: ...  # 落盘（用 run_context 路径）
+```
+
+CLI 的 `--json` / 表格呈现 / `CommandResult.output_paths` 都从这一协议派生，
+每个 handler 的呈现代码从"手写"变成"一次实现的通用渲染器"。
+
+### 8.5 交易日历：无权威实现
+
+没有独立的 calendar 模块；交易日处理散落在 `core/utils.py` 与四个数据
+adapter（akshare/tushare/baostock/eastmoney）各自的实现里。回测的
+`execution_lag`、评估的前向收益对齐、同步计划的"缺失日期"计算都隐式依赖
+"什么是交易日"，目前各处答案可能不一致。
+
+**规范化方案**：`core/calendar.py` — `trading_days(start, end)`、
+`next_trading_day / prev_trading_day`、`is_trading_day`，数据源仅作为日历的
+后端；adapter 内的日历逻辑改为调用它。
+
+### 8.6 已经做对、只差"正名"的横向能力
+
+这三项已有单一权威实现，只需在文档与守护测试中确认地位，防止回潮：
+
+- **IC 计算** `core.ic_core`（12 个函数覆盖 IC/IR/显著性/衰减/半衰期），
+  已有 `test_no_new_spearmanr_ic` 守护 ✅；
+- **成本模型** `backtesting.cost_model.DEFAULT_COSTS`，已有一致性测试 ✅；
+- **表达式引擎** `factors/expression/`（factor_batch 的私有求值器已摘除导出），
+  差一条守护测试：包外不得出现新的表达式求值实现。
+
+---
+
+## 9. 业务视角：把下层能力收敛到"九个动词 + 五个契约"
+
+### 9.1 业务旅程与动词映射
+
+上层业务（研究员/Agent）的真实工作流是两条链：
+
+**研究闭环**（日频/离线）：
+取数 → 算因子 → 评估 → 挖掘 → 融合 → 建仓 → 回测 → 报告
+
+**盯盘闭环**（实时/半实时）：
+扫信号 → 择时决策 → 市场评估/评分 → 归因
+
+185 个 CLI 命令、api.do() 的 13 个 task、569 个历史脚本，本质上都是这两条链
+的参数变体。收敛目标：**每个环节一个动词、一个下层公开入口、输入输出全部
+落在 8.1 的五个契约上**：
+
+| # | 动词 | 签名（契约层面） | 唯一下层入口 | 现状对应 CLI |
+|---|------|-----------------|-------------|-------------|
+| 1 | `load` | `(universe, fields, start, end) -> MarketPanel` | `data.load_market_panel` | `data fetch/sync` |
+| 2 | `compute` | `(factors\|expr, MarketPanel) -> FactorPanel` | `factors.FactorAPI` | `factor pool/series/expr` |
+| 3 | `evaluate` | `(FactorPanel[], ReturnsPanel) -> EvalReport/Certificate` | `evaluation.pipeline.evaluate_batch` | `eval *` |
+| 4 | `mine` | `(ExploreConfig) -> FactorPanel 候选 + 报告` | `mining.explore.run_explore` | `mine *` |
+| 5 | `combine` | `(FactorPanel[], method) -> FactorPanel` | fusion 门面（现 `cli_commands/fusion.py` 下沉） | `fusion combine` |
+| 6 | `build_weights` | `(strategy\|ScorePanel, FactorPanel[]) -> Weights` | `strategies`（含 ml_score_panel 依赖倒置） | `strategy run` 的前半段 |
+| 7 | `backtest` | `(Weights, ReturnsPanel) -> BacktestResult` | `backtesting.execute_weights / run_strategy_backtest` | `backtest run` |
+| 8 | `scan` | `(symbols, signals) -> ScanResult` | `signals` 服务函数 + `timing_engine.scan_once` | `signal/timing *` |
+| 9 | `report` | `(ResultEnvelope) -> artifacts` | `visualization` + `evaluation.reporting` | `viz/research *` |
+
+市场评估与评分（`market/score` 域）是 3+9 的组合应用（评估市场维度 → 报告），
+归因（`attribution`）是 7+9 的组合，不单设动词。
+
+### 9.2 收敛的抓手是契约，不是门面
+
+关键判断：**收敛失败的原因从来不是"缺一个统一函数"，而是"缺统一的数据形态"**。
+`api.do()` 已经尝试过动词化（13 个 task 名与上表高度重合），但因为没有契约，
+它只好自带 400 行加载实现（3.17），退化为第 18 个包而不是门面。反面教材即
+最好的论证。
+
+因此实施顺序必须是：
+
+1. **契约先行**（8.1 落地，P1 前置）——五个 validate 函数 + 各执行入口接入；
+2. **动词绑定唯一入口**（第 3 节各包门面就位后，上表第 4 列全部可用）；
+3. **api.do() 重写为纯分发**：`do(verb, **kw)` 一行转发到上表入口，任务注册
+   表与 `cheatsheet`、`dev api` 域共享同一份元数据；
+4. **CLI 变成动词的参数化壳**：12 个域中，`data/factor/eval/mine/fusion/
+   strategy/backtest/signal/viz` 九个域的主命令与九个动词一一对应；域内其余
+   子命令是动词的预设参数组合（preset），不再是独立代码路径。
+
+### 9.3 收敛后的分层图景
+
+```
+业务面   api.do(verb)  /  analysis-v2 <domain> <cmd>     ← 只做分发与呈现
+动词层   load compute evaluate mine combine build_weights backtest scan report
+契约层   MarketPanel · FactorPanel · ScorePanel · Weights · ReturnsPanel
+                （+ ResultEnvelope 输出信封）
+包层     data factors evaluation mining strategies backtesting signals viz …
+                （每包 1 个根接口 + ≤3 个公开子 API，第 3 节）
+横向层   FactorCache/load_columns · Registry 协议 · ic_core · cost_model ·
+         calendar · contracts（第 8 节）
+```
+
+对第 7 节迁移计划的补充：
+- **P1 前置**新增 8.1（契约与校验器）与 8.2（面板加载收敛）——它们是
+  evaluation/mining 门面工作的地基；
+- **P2** 追加 8.3（注册表归一）与 8.5（日历）；
+- **P3** 的 api 收敛按 9.2 步骤 3 执行；8.4（ResultEnvelope）与
+  CommandResult 铺开合并为同一批改动。
+- 新增守护测试：`test_single_panel_loader`、`test_no_duplicate_registry_names`、
+  `test_execution_entry_validates_contracts`。
 
 ---
 
