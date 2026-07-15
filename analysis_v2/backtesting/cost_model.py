@@ -12,6 +12,10 @@ still override any field explicitly.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 
 @dataclass(frozen=True)
@@ -29,7 +33,32 @@ class TradingCosts:
         """Round-trip cost in basis points (commission + slippage, single side)."""
         return (self.commission + self.slippage) * 10000.0
 
+    @classmethod
+    def from_bps(cls, side_bps: float) -> TradingCosts:
+        """Build costs from a single legacy bps scalar (no stamp tax split).
+
+        For engines migrating from a bare ``cost_bp`` parameter: folds the
+        whole assumption into ``commission`` so ``turnover * cost_bp`` math
+        keeps working unchanged. Prefer ``DEFAULT_COSTS`` for new code.
+        """
+        return cls(commission=side_bps / 10000.0, slippage=0.0, stamp_tax=0.0)
+
 
 DEFAULT_COSTS = TradingCosts()
 
-__all__ = ["DEFAULT_COSTS", "TradingCosts"]
+
+def apply_costs(
+    gross_returns: pd.Series, turnover: pd.Series, costs: TradingCosts = DEFAULT_COSTS
+) -> tuple[pd.Series, pd.Series]:
+    """Apply the shared cost formula to a gross-return series.
+
+    ``turnover`` is the *unhalved* sum of absolute weight changes (see
+    ``strategy_runner.execute_weights``). Returns ``(net_returns, cost_series)``.
+    """
+    cost = turnover * (costs.commission + costs.slippage) + costs.stamp_tax * turnover.clip(
+        lower=0.0
+    ) / 2.0
+    return gross_returns - cost, cost
+
+
+__all__ = ["DEFAULT_COSTS", "TradingCosts", "apply_costs"]

@@ -1,6 +1,15 @@
 from __future__ import annotations
 
-# deprecated: use BacktestRunner from runner.py for new backtest code
+# single_factor_backtest is a distinct, vectorbt-backed EVENT-DRIVEN quantile
+# engine (entries/exits on rank crossing a threshold, not a fixed rebalance
+# schedule) — it is NOT a duplicate execution path to be mechanically
+# replaced by strategy_runner.run_strategy_backtest. BacktestRunner
+# (runner.py, engine="vectorbt") itself wraps this function for one of its
+# two engine modes, so "use BacktestRunner instead" is not actually an
+# escape from it. New code building a weight matrix should still prefer
+# run_strategy_backtest / run_factor_strategy_backtest (ADR-0004/0005); this
+# module stays for callers that need genuine event-driven quantile signals
+# (see docs/adr/0005-backtest-execution-core-consolidation.md).
 import logging
 import warnings
 from collections import defaultdict
