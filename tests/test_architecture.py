@@ -263,3 +263,36 @@ def test_legacy_strategy_metadata_has_single_source():
     from analysis_v2.strategies import legacy as canonical_legacy_module
 
     assert ml_legacy_module.LEGACY_STRATEGIES is canonical_legacy_module.LEGACY_STRATEGIES
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# ADR-0005 — backtest execution-core consolidation guardrails
+# ═══════════════════════════════════════════════════════════════════════════
+
+_ML_BACKTEST_DIR = _REPO_ROOT / "analysis_v2" / "ml" / "platform" / "components" / "backtest"
+_MODULES_REQUIRING_DELEGATION = ("daily_engine.py", "long_only.py")
+_DELEGATION_IMPORT_RE = _re.compile(
+    r"from analysis_v2\.backtesting\.(strategy_runner|cost_model) import"
+)
+
+
+def _delegates_to_strategy_runner(path: pathlib.Path) -> bool:
+    return bool(_DELEGATION_IMPORT_RE.search(path.read_text(encoding="utf-8")))
+
+
+def test_ml_backtest_components_delegate_execution_core():
+    """ml/platform/components/backtest/ must delegate return/cost math to
+    analysis_v2.backtesting.strategy_runner / cost_model, per ADR-0005,
+    instead of re-implementing the execution core locally."""
+    offenders = []
+    for name in _MODULES_REQUIRING_DELEGATION:
+        path = _ML_BACKTEST_DIR / name
+        if not path.exists():
+            continue
+        if not _delegates_to_strategy_runner(path):
+            offenders.append(str(path.relative_to(_REPO_ROOT)))
+    assert not offenders, (
+        "ml backtest components must import from "
+        "analysis_v2.backtesting.strategy_runner/cost_model instead of "
+        f"re-implementing execution math locally: {offenders}"
+    )

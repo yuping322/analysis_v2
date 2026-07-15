@@ -111,7 +111,11 @@ class SchemaValidator:
 
     def _cast_column(self, series: pd.Series, target_type: str) -> pd.Series:
         if target_type in ("string",):
-            return series.astype(str).astype(object)
+            # 保留空值：astype(str) 会把 NaN/None 变成 "nan"/"None" 字符串
+            mask = series.isna()
+            casted = series.astype(str).astype(object)
+            casted[mask] = None
+            return casted
         if target_type in ("int64", "int32"):
             return pd.to_numeric(series, errors="coerce").astype(
                 "Int64" if target_type == "int64" else "Int32"
@@ -125,7 +129,8 @@ class SchemaValidator:
         if target_type in ("timestamp", "datetime"):
             return pd.to_datetime(series)
         if target_type == "bool":
-            return series.astype(bool)
+            # 可空 boolean：astype(bool) 会把 NaN 变成 True
+            return series.astype("boolean")
         return series
 
     @staticmethod

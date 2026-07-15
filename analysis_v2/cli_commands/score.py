@@ -142,15 +142,18 @@ def _cmd_score_etf(args: argparse.Namespace) -> int:
 
 def _cmd_score_fund(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.scoring.fund_scorer import FundScorer
+        from analysis_v2.scoring.fund import FundScorer
         scorer = FundScorer()
-        results = scorer.run_all()
+        scorer.load_achievement_data()
         category = getattr(args, "category", None)
-        if category:
-            results = [r for r in results if r.get("category") == category]
         top = getattr(args, "top", 10)
-        report = scorer.generate_report(results[:top])
-        print(report)
+        if category:
+            results = scorer.batch_evaluate(category)
+            FundScorer.print_results(results, category, top_n=top)
+        else:
+            all_results = scorer.run_all()
+            for cat, results in all_results.items():
+                FundScorer.print_results(results, cat, top_n=top)
         return 0
     except Exception as e:
         logger.error("Fund scoring failed: %s", e)

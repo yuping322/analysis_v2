@@ -24,6 +24,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from analysis_v2.backtesting.cost_model import TradingCosts
+from analysis_v2.backtesting.strategy_runner import execute_weights, to_backtest_result
 from analysis_v2.factors.cross_section_ops import build_composite
 from analysis_v2.ml.platform.protocols.component import (
     ComponentBase,
@@ -117,11 +119,20 @@ def run_bt(  # noqa: PLR0913
         factor: Wide panel (date x symbol) of factor/composite scores.
         top_k: Top N stocks selected per rebalance.
         rebalance: Rebalance frequency ("daily","weekly","monthly","5d","10d","20d").
-        cost_bp: Transaction cost in basis points (0.8 = 8bp).
+        cost_bp: Transaction cost in basis points, e.g. 0.8 = 0.8bp (matches
+            the vendored strategy_a/strategy_b default; NOT the same cost
+            assumption as ``backtesting.cost_model.DEFAULT_COSTS`` — see
+            docs/adr/0005-backtest-execution-core-consolidation.md).
         min_stocks: Minimum stocks for a valid rebalance, else skip.
 
     Returns:
         BTResult with performance metrics.
+
+    Note: the return/turnover/cost math is delegated to
+    ``analysis_v2.backtesting.strategy_runner.execute_weights`` (ADR-0005) —
+    this function only builds the top-k target weight matrix and the
+    rebalance-day mask; ``cost_bp`` is converted via
+    ``TradingCosts.from_bps()`` so it keeps its literal-bps meaning.
     """
     idx = factor.index.intersection(close.index).sort_values()
     cols = factor.columns.intersection(close.columns)
@@ -142,40 +153,30 @@ def run_bt(  # noqa: PLR0913
     w = w.where(_rebalance_mask(w.index, rebalance), np.nan).ffill().fillna(0.0)
 
     rets = c.pct_change(fill_method=None).fillna(0.0)
-    gross = (w.shift(1).fillna(0.0) * rets).sum(axis=1)
-    turnover = w.diff().abs().sum(axis=1).fillna(w.abs().sum(axis=1))
-    cost = turnover * cost_bp * 0.0001
-    net = gross - cost
-    eq = (1.0 + net).cumprod()
-
+    exec_result = execute_weights(
+        w, rets, costs=TradingCosts.from_bps(cost_bp), execution_lag=0
+    )
+    net = exec_result.net_returns
     if len(net) < 2:
         return BTResult()
 
-    days = len(net)
-    yr = days / 252.0
-    total_ret = float(eq.iloc[-1]) - 1.0
-    ann_ret = (
-        float((1.0 + total_ret) ** (1.0 / yr) - 1.0) if total_ret > -1 else -1.0
+    equity = (1.0 + net).cumprod()
+    result = to_backtest_result(
+        net, equity, exec_result.turnover, {"cost_bp": cost_bp}, None
     )
-    sharpe = (
-        float(net.mean() / net.std() * np.sqrt(252)) if net.std() > 1e-12 else 0.0
-    )
-    mdd = float((eq / eq.cummax() - 1.0).min())
-    cr = ann_ret / abs(mdd) if mdd < 0 else 0.0
-    wr = float((net > 0).mean())
 
     return BTResult(
-        total_return=total_ret,
-        annual_return=ann_ret,
-        sharpe_ratio=sharpe,
-        max_drawdown=float(mdd),
-        calmar_ratio=cr,
-        win_rate=wr,
-        avg_turnover=float(turnover.mean()),
-        avg_names=float((w.abs() > 0).sum(axis=1).mean()),
+        total_return=result.total_return,
+        annual_return=result.annual_return,
+        sharpe_ratio=result.sharpe_ratio,
+        max_drawdown=result.max_drawdown,
+        calmar_ratio=result.calmar_ratio,
+        win_rate=result.win_rate,
+        avg_turnover=float(exec_result.turnover.mean()),
+        avg_names=float((exec_result.executed_weights.abs() > 0).sum(axis=1).mean()),
         total_trades=len(w.index),
-        n_days=days,
-        total_cost=float(cost.sum()),
+        n_days=len(net),
+        total_cost=float(exec_result.cost.sum()),
     )
 
 

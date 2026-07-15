@@ -1,4 +1,29 @@
-"""Backtesting module — backtesting, portfolio analysis, and risk management."""
+"""Backtesting module — backtesting, portfolio analysis, and risk management.
+
+Primary execution path (ADR-0004/0005) — start here for any new strategy
+backtest::
+
+    from analysis_v2.backtesting import run_strategy_backtest, DEFAULT_COSTS
+
+    weights = strategy.generate(factor_panels, close_panel)
+    bt = run_strategy_backtest(weights, close_panel, costs=DEFAULT_COSTS)
+    print(bt.result.sharpe_ratio)
+
+``run_strategy_backtest`` (and the lower-level ``execute_weights`` it wraps)
+is the single execution core every engine in this package now delegates to:
+``run_factor_strategy_backtest`` (single-factor weight construction),
+``unified_bt.run_backtest`` (topk/quantile/signal, long/short, stop-loss
+overlays), and ``analysis_v2.ml.platform.components.backtest.{long_only,
+daily_engine}`` all build weights their own way but execute through this
+shared core, so the same trades cost the same and report the same metrics
+regardless of which engine ran them. ``engine.single_factor_backtest`` is the
+one exception — a distinct vectorbt-backed event-driven quantile engine, not
+a duplicate of the above (see docs/adr/0005-backtest-execution-core-consolidation.md).
+
+Everything else exported below (portfolio analysis, risk/drawdown/stop-loss,
+attribution, walk-forward, optimization, ...) is a library of independent
+analysis utilities, not part of the execution core.
+"""
 
 from __future__ import annotations
 
@@ -20,9 +45,14 @@ from analysis_v2.backtesting.attribution import (
     compute_sector_weights_from_holdings,
     factor_attribution,
 )
-from analysis_v2.backtesting.cost_model import DEFAULT_COSTS, TradingCosts
+from analysis_v2.backtesting.cost_model import DEFAULT_COSTS, TradingCosts, apply_costs
 from analysis_v2.backtesting.unified_bt import run_backtest as run_unified_backtest
-from analysis_v2.backtesting.strategy_runner import StrategyBacktest, run_strategy_backtest
+from analysis_v2.backtesting.strategy_runner import (
+    ExecutionResult,
+    StrategyBacktest,
+    execute_weights,
+    run_strategy_backtest,
+)
 from analysis_v2.backtesting.comparison import (
     BatchResult,
     compare_strategies,
@@ -133,9 +163,13 @@ from analysis_v2.backtesting.risk_volatility import (
 from analysis_v2.backtesting.types import (
     BacktestConfig,
     BenchmarkComparison,
+    HoldingEntry,
+    HoldingSnapshot,
     PeriodBreakdown,
+    QuantileSignalGenerator,
     RollingMetrics,
     TradeAnalysis,
+    TradeRecord,
     UnifiedBacktestResult,
 )
 
@@ -182,21 +216,6 @@ from analysis_v2.backtesting.trade_analyzer import (
     rebuild_round_trips,
 )
 
-
-# Runner types (unified backtest result types for BacktestRunner)
-# New exports from refactored modules
-from analysis_v2.backtesting.types import (
-    BacktestConfig,
-    BenchmarkComparison,
-    HoldingEntry,
-    HoldingSnapshot,
-    PeriodBreakdown,
-    QuantileSignalGenerator,
-    RollingMetrics,
-    TradeAnalysis,
-    TradeRecord,
-    UnifiedBacktestResult,
-)
 from analysis_v2.backtesting.validation import BacktestValidator, ValidationError
 from analysis_v2.backtesting.walk_forward import (
     PurgedWalkForwardConfig,
@@ -232,9 +251,12 @@ __all__ = [
     # Cost model (shared defaults across all engines)
     "DEFAULT_COSTS",
     "TradingCosts",
+    "apply_costs",
     "run_unified_backtest",
     "run_strategy_backtest",
     "StrategyBacktest",
+    "execute_weights",
+    "ExecutionResult",
     # Runner types
     "combine_with_timing",
     "evaluate_timing_improvement",

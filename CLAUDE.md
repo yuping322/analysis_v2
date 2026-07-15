@@ -18,13 +18,19 @@ Layer 1   计算层    factors, evaluation, indicators
 Layer 0   基础层    core, data, data_download
 ```
 
-单向依赖：Layer N → Layer N-1（详见 ADR-0003）。三条硬规则：
+单向依赖：Layer N → Layer N-1（详见 ADR-0003）。四条硬规则：
 
 1. `backtesting/` 不得 import `analysis_v2.strategies` 或 `analysis_v2.ml`
 2. `strategies/` 不得 import `analysis_v2.ml`（组件协议在 `core/component.py`，
    横截面算子在 `factors/cross_section_ops.py`，均可直接使用）
 3. 策略内不执行 ML 模型推理——由 `ml/platform` 算好分数面板后以
    `ml_score_panel` 传入（依赖倒置）
+4. `ml/` 不得自带执行核心——建仓（选股/调仓频率/止损覆盖层等）可以在 ml 侧
+   实现，但收益/turnover/成本/指标计算必须委托给
+   `backtesting/strategy_runner.py::execute_weights`（唯一执行原语，
+   `run_strategy_backtest` 是其薄壳），不得重新实现同一套数学
+   （见 ADR-0005；`tests/test_architecture.py::
+   test_ml_backtest_components_delegate_execution_core` 强制执行）
 
 ## 目录
 

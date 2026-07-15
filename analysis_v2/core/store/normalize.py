@@ -45,9 +45,11 @@ _DATE_COLUMN_NAMES: set[str] = {
 
 # 字段别名映射：不同 adapter 对同一概念的不同命名 → 统一为 canonical 名称。
 # 本映射在列名小写化后、schema 对齐前执行，对 ALL 写入路径生效。
+# 这是全仓库唯一的字段别名事实来源（single source of truth），
+# data_download/normalizers.py 也引用此表，不要另行维护副本。
 # 注意：不要在此添加表特定的映射（如 first_limit_time → first_time），
 # 表特定映射应在各自的 adapter 或 normalizers.py 中处理。
-_FIELD_ALIASES: dict[str, str] = {
+FIELD_ALIASES: dict[str, str] = {
     # Tushare 通用列名
     "ts_code": "symbol",
     "trade_date": "date",
@@ -81,7 +83,8 @@ _FIELD_ALIASES: dict[str, str] = {
     "st_name": "stock_name",
 }
 
-_CHINESE_TO_ENGLISH: dict[str, str] = {
+# 中文列名 → 英文标准名映射（全仓库唯一事实来源，勿另行维护副本）。
+CHINESE_TO_ENGLISH: dict[str, str] = {
     "10Y": "yield_10y",
     "10年": "yield_10y",
     "1M-定价": "shibor_1m",
@@ -341,6 +344,10 @@ _CHINESE_TO_ENGLISH: dict[str, str] = {
     "今开": "open",
     "净利润": "net_profit",
 }
+
+# 向后兼容别名（历史私有名，勿在新代码中使用）
+_FIELD_ALIASES = FIELD_ALIASES
+_CHINESE_TO_ENGLISH = CHINESE_TO_ENGLISH
 
 
 _SYMBOL_COLUMN_NAMES: set[str] = {
@@ -692,7 +699,11 @@ def _cast_column(series: pd.Series, target_type: str) -> pd.Series:
         if target_type in ("date", "datetime", "timestamp"):
             return pd.to_datetime(series, errors="coerce").astype("datetime64[us]")
         if target_type == "string":
-            return series.astype("str")
+            # 保留空值：直接 astype(str) 会把 NaN/None 变成 "nan"/"None" 字符串
+            mask = series.isna()
+            casted = series.astype(str).astype(object)
+            casted[mask] = None
+            return casted
         if target_type in ("float64", "float32"):
             return pd.to_numeric(series, errors="coerce").astype(
                 "float64" if target_type == "float64" else "float32"
@@ -948,4 +959,10 @@ def compute_missing_derived_fields(
     return result
 
 
-__all__ = ["compat_after_read", "compute_missing_derived_fields", "normalize_for_storage"]
+__all__ = [
+    "CHINESE_TO_ENGLISH",
+    "FIELD_ALIASES",
+    "compat_after_read",
+    "compute_missing_derived_fields",
+    "normalize_for_storage",
+]

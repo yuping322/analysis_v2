@@ -13,8 +13,9 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 
-from .cost_model import DEFAULT_COSTS
+from .cost_model import DEFAULT_COSTS, TradingCosts
 from .risk_stop_loss import StopLossConfig, StopLossManager
+from .strategy_runner import execute_weights, to_backtest_result
 
 
 @dataclass
@@ -45,19 +46,6 @@ class backtestRunResult:
     breadth_filter_threshold: float = 0.0
     take_profit_pct: float = 0.0
     risk_events: list[dict] = field(default_factory=list)
-
-
-def _metrics(eq, net):
-    if len(net) < 2:
-        return {"total_return": 0.0, "annual_return": 0.0, "sharpe": 0.0, "max_drawdown": 0.0, "calmar": 0.0, "win_rate": 0.0}
-    total = float((1 + net).prod() - 1)
-    ann = (1 + total) ** (252 / len(net)) - 1 if len(net) > 0 else 0.0
-    vol = float(net.std() * np.sqrt(252)) if net.std() > 0 else 1.0
-    sharpe = ann / vol
-    mdd = float((eq / eq.cummax() - 1).min())
-    calmar = abs(ann / mdd) if mdd < 0 else 0.0
-    win = float((net > 0).mean())
-    return {"total_return": total, "annual_return": ann, "sharpe": sharpe, "max_drawdown": mdd, "calmar": calmar, "win_rate": win}
 
 
 def run_backtest(
@@ -150,13 +138,17 @@ def run_backtest(
     w_long = w_long.where(w_long.abs().sum(axis=1) > 0, np.nan).ffill().fillna(0.0)
     w_short = w_short.where(w_short.abs().sum(axis=1) > 0, np.nan).ffill().fillna(0.0)
     w = w_long + w_short
-    gross = (w.shift(1) * rets).sum(axis=1).fillna(0.0)
-    tur = w.diff().abs().sum(axis=1).fillna(0.0) / 2
-    cos = tur * cost_bp * 0.0001
 
-    # Stamp tax: A-share 0.05% on sells (estimated as 50% of total turnover)
-    if stamp_tax > 0:
-        cos = cos + tur * stamp_tax * 0.5
+    # Return/turnover/cost math delegated to strategy_runner.execute_weights
+    # (ADR-0005). w is already shifted by execution_lag_days above, so pass
+    # execution_lag=0 here (execute_weights still applies its own unconditional
+    # +1 bar shift before multiplying by returns, matching the prior
+    # `w.shift(1) * rets` formula exactly).
+    costs = TradingCosts(commission=cost_bp / 10000.0, slippage=0.0, stamp_tax=stamp_tax)
+    exec_result = execute_weights(w, rets, costs=costs, execution_lag=0)
+    tur = exec_result.turnover
+    cos = exec_result.cost
+    net = exec_result.net_returns
 
     # Market impact cost (optional): use mean ADV and vol across stocks per date
     if adv is not None and annualized_vol is not None:
@@ -165,8 +157,8 @@ def run_backtest(
         vol_mean = annualized_vol.mean(axis=1) if isinstance(annualized_vol, pd.DataFrame) else annualized_vol
         impact = estimate_market_impact_series(tur, adv_mean.reindex(dates).ffill(), vol_mean.reindex(dates).ffill()).fillna(0.0)
         cos = cos + impact
+        net = net - impact
 
-    net = gross - cos
     eq = (1 + net).cumprod()
 
     # Portfolio-level drawdown stop
@@ -177,10 +169,10 @@ def run_backtest(
             risk_events.append({"type": "portfolio_max_drawdown", "max_dd": float(dd.min())})
 
     n_rebal = sum(1 for i in range(len(dates)) if i % hold_days == 0 and (w_long.iloc[i] != 0).any())
-    m = _metrics(eq, net)
+    result = to_backtest_result(net, eq, tur, {"cost_bp": cost_bp, "stamp_tax": stamp_tax}, None)
     return backtestRunResult(
-        total_return=m["total_return"], annual_return=m["annual_return"], sharpe=m["sharpe"],
-        max_drawdown=m["max_drawdown"], calmar=m["calmar"], win_rate=m["win_rate"],
+        total_return=result.total_return, annual_return=result.annual_return, sharpe=result.sharpe_ratio,
+        max_drawdown=result.max_drawdown, calmar=result.calmar_ratio, win_rate=result.win_rate,
         avg_turnover=tur.mean(), total_cost=cos.sum(), n_days=len(dates), n_rebalances=n_rebal,
         equity=eq, daily_return=net, turnover_series=tur, cost_series=cos,
         long_positions=(w_long != 0).sum(axis=1), short_positions=(w_short != 0).sum(axis=1),
