@@ -227,7 +227,7 @@ def _cmd_fetch_internal(args: argparse.Namespace) -> int:
 
         print(f"Fetching {table_name} via DataFetcher (symbols={symbols})...")
 
-        from analysis_v2.data_download.fetcher import DataFetcher
+        from analysis_v2.data_download import DataFetcher
 
         fetcher = DataFetcher()
         success = fetcher.fetch(
@@ -254,7 +254,7 @@ def _cmd_fetch_auto(args: argparse.Namespace) -> int:
     """自动补全模式：只写表名，自动查找并补充最近 N 年缺失数据"""
     try:
         from analysis_v2.core.schemas import TABLES
-        from analysis_v2.data_download.fetcher import DataFetcher
+        from analysis_v2.data_download import DataFetcher
 
         table_name = args.type
         if not TABLES.has(table_name):
@@ -766,8 +766,7 @@ def _cmd_availability(args: argparse.Namespace) -> int:
 def _cmd_sync_internal(args: argparse.Namespace) -> int:
     """同步数据（shared impl for sync and background paths）"""
     try:
-        from analysis_v2.data_download.downloader import DataDownloader
-        from analysis_v2.data_download.plans import PLANS
+        from analysis_v2.data_download import PLANS, DataDownloader
     except ImportError:
         print("Error: data_download module not available")
         return 1
@@ -911,7 +910,7 @@ def _cmd_sync(args: argparse.Namespace) -> int:
 def _cmd_staged_internal(args: argparse.Namespace) -> int:
     """分阶段下载数据（shared impl for sync and background paths）"""
     try:
-        from analysis_v2.data_download.fetcher import DataFetcher, _default_staged_plan
+        from analysis_v2.data_download import DataFetcher, default_staged_plan
     except ImportError:
         print("Error: data_download module not available")
         return 1
@@ -920,7 +919,7 @@ def _cmd_staged_internal(args: argparse.Namespace) -> int:
 
     today = _dt.now().strftime("%Y-%m-%d")
     fetcher = DataFetcher()
-    plan = _default_staged_plan(today)
+    plan = default_staged_plan(today)
 
     if args.dry_run:
         print("=== Staged Download Plan (dry run) ===")
@@ -991,7 +990,7 @@ def _cmd_phase1_internal(args: argparse.Namespace) -> int:
 
     _ensure_initialized()
     from analysis_v2.core.config import ALL_SYMBOLS_FILE, INDICES
-    from analysis_v2.data_download.fetcher import DataFetcher
+    from analysis_v2.data_download import DataFetcher
 
     fetcher = DataFetcher()
     stocks = [s.strip() for s in ALL_SYMBOLS_FILE.read_text().splitlines() if s.strip()]
@@ -1142,7 +1141,7 @@ def _cmd_phase2_internal(args: argparse.Namespace) -> int:
 
     _ensure_initialized()
     from analysis_v2.core.config import ALL_SYMBOLS_FILE
-    from analysis_v2.data_download.fetcher import DataFetcher
+    from analysis_v2.data_download import DataFetcher
 
     fetcher = DataFetcher()
     symbols = [
@@ -1413,7 +1412,7 @@ def _cmd_backfill(args: argparse.Namespace) -> int:
             return 0
 
         from analysis_v2.core.symbols import get_symbols_for_universe
-        from analysis_v2.data_download.fetcher import DataFetcher
+        from analysis_v2.data_download import DataFetcher
 
         universe = TABLES.get(table).universe
         symbols = get_symbols_for_universe(universe)
@@ -1459,7 +1458,7 @@ def _cmd_backfill(args: argparse.Namespace) -> int:
 def _cmd_auto_update_internal(args: argparse.Namespace) -> int:
     """Smart incremental update: only fill missing dates per table."""
     try:
-        from analysis_v2.data_download.fetcher import DataFetcher
+        from analysis_v2.data_download import DataFetcher
     except ImportError as e:
         print(f"Error: data_download module not available: {e}")
         return 1

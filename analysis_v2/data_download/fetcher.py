@@ -3487,7 +3487,7 @@ class DataFetcher:
 
 
 # ===== DEFAULT STAGED PLAN (based on download_all_final.py) =====
-def _default_staged_plan(today: str) -> list[dict]:
+def default_staged_plan(today: str) -> list[dict]:
     """生成默认分阶段下载计划，覆盖所有主要数据表。"""
     return [
         # Batch 1: Weekly/Monthly Kline

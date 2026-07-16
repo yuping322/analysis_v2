@@ -338,7 +338,9 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     "core.types",
     "data._error", "data.abstract_data_source", "data.event_live",
     "data.provider_registry", "data.router", "data.theme_provider",
-    "data_download.downloader", "data_download.fetcher", "data_download.plans",
+    # data_download.* fully migrated to root imports 2026-07-16 (§3.3) — do
+    # not re-add; cli_commands/data.py uses `from analysis_v2.data_download
+    # import X` now.
     "evaluation.pipeline.cmd_evaluate", "evaluation.pipeline.config",
     "evaluation.pipeline.discovery", "evaluation.pipeline.loader",
     "evaluation.pipeline.market_assessment",
