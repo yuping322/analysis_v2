@@ -319,8 +319,9 @@ _ANALYSIS_V2_PKGS = frozenset({
 # the corresponding line here — do NOT add new entries without a matching
 # public-API decision recorded in the design doc.
 _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
-    "attribution.backtest", "attribution.cli", "attribution.decomposition",
-    "attribution.judgment_log", "attribution.matrix", "attribution.reporting",
+    # attribution.* fully migrated to root imports 2026-07-16 (§3.15) — do
+    # not re-add; cli_commands/attribution.py and cli_commands/theme.py both
+    # use `from analysis_v2.attribution import X` now.
     "backtesting.chart_utils", "backtesting.data_prep", "backtesting.engine",
     "backtesting.etf_backtest", "backtesting.factor_strategy",
     "backtesting.metrics", "backtesting.risk_benchmark",
@@ -460,10 +461,11 @@ def test_no_parallel_cli_entrypoints():
     """analysis_v2/<pkg>/cli.py and __main__.py are parallel entry points to
     the single analysis-v2 CLI (analysis_v2/cli_commands/) and must not
     proliferate further while migration is in progress (§4, §7 P3 of the
-    design doc). This baseline records the known five; new packages must not
+    design doc). analysis_v2/attribution/cli.py was merged into
+    cli_commands/attribution.py and removed 2026-07-16 — do not re-add it.
+    This baseline records the remaining known five; new packages must not
     add their own cli.py/__main__.py."""
     known = {
-        "analysis_v2/attribution/cli.py",
         "analysis_v2/data_download/cli.py",
         "analysis_v2/factor_batch/cli.py",
         "analysis_v2/factor_batch/__main__.py",
