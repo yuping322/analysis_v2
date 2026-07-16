@@ -228,14 +228,12 @@ class TushareDataSource(AbstractDataSource):
                     )
                     batch_df["adj_factor"] = batch_df["adj_factor"].astype(float)
                     if adjust == "qfq":
-                        for col in ["open", "high", "low", "close"]:
-                            batch_df[col] = batch_df[col].astype(float)
-                            batch_df[col] = (
-                                batch_df[col]
-                                * batch_df["adj_factor"]
-                                / batch_df["adj_factor"].max()
-                            )
-                    else:
+                        # 单日批次锚到当日 = 最新交易日：qfq OHLC == raw OHLC（不缩放）
+                        # 旧实现 `price * adj_factor / adj_factor.max()` 是横截面缩放，
+                        # 不是标准前复权，并且 `adj_factor.max()` 在 adj 数据异常时
+                        # 会让 qfq/hfq 各只剩 1 行写入（07-02/07-03 已观察）。
+                        pass
+                    else:  # hfq
                         for col in ["open", "high", "low", "close"]:
                             batch_df[col] = (
                                 batch_df[col].astype(float) * batch_df["adj_factor"]
@@ -1770,9 +1768,7 @@ class TushareDataSource(AbstractDataSource):
         """
         try:
             self._ensure_pro()
-            df = self._pro.concept_detail(
-                trade_date=self._normalize_date(date)
-            )
+            df = self._pro.concept_detail(trade_date=self._normalize_date(date))
             if df is None or df.empty:
                 return pd.DataFrame()
             # Normalize columns: tushare returns [id, concept_name, ts_code,
@@ -2715,7 +2711,7 @@ class TushareDataSource(AbstractDataSource):
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取每日基础指标（全量 19 列：PE/PB/PS/PCF/MV/换手率/流通股等）。
-        
+
         与原 get_valuation() 不同：后者仅提取 PE/PB/MV 子集并做单位换算；
         本方法返回 tushare daily_basic API 的原始字段，
         用于 compute_derived_columns.py 的 post-sync 补全流水线。

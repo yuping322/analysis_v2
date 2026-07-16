@@ -548,12 +548,17 @@ class DataFetcher:
 
     @register_handler("stock_daily")
     def _fetch_stock_daily(self, ctx: FetchContext) -> int:
-        if self._should_skip("stock_daily", ctx):
-            logger.info("stock_daily %s: data already exists, skip", ctx.end_date_str)
-            return 0
+        # NOTE: do NOT call _should_skip here. It only checks partition existence,
+        # which would mask missing adjust types or missing symbols inside an
+        # existing partition. `_needed_stock_daily_adjusts()` already handles
+        # "no partition" by returning all 3 adjusts, and "all adjusts present"
+        # by returning [].
         if not ctx.symbols:
-            logger.info("stock_daily: no symbols, skip")
-            return 0
+            if ctx.symbols is None:
+                ctx.symbols = self._load_full_symbols()
+            else:
+                logger.info("stock_daily: no symbols, skip")
+                return 0
         needed = self._needed_stock_daily_adjusts(ctx)
         if not needed:
             logger.info(
@@ -564,8 +569,16 @@ class DataFetcher:
         total = 0
         for adj in needed:
             all_frames = []
-            for i in range(0, len(ctx.symbols), 30):
-                batch = ctx.symbols[i : i + 30]
+            # 单日模式：传完整 symbol 列表让 tushare_adapter 走 pro.daily(trade_date=...)
+            # 单 API 调用返回全市场（比 30-symbol 分批快 100+ 倍）。
+            # 范围模式仍按 30-symbol 分批（每个 symbol 一次 API）。
+            if ctx.is_single_day:
+                batches = [ctx.symbols]
+            else:
+                batches = [
+                    ctx.symbols[i : i + 30] for i in range(0, len(ctx.symbols), 30)
+                ]
+            for batch in batches:
                 raw = self._ds.get_stock_daily(
                     batch,
                     start_date=ctx.start_date_str,
