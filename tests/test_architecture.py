@@ -380,11 +380,17 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     "evaluation.statistics.regime.market_state",
     "evaluation.statistics.scoring", "evaluation.unified_types",
     "factor_batch.cli", "factor_batch.config",
-    "factors.api.core", "factors.api.result", "factors.base",
-    "factors.champion_factors", "factors.compound", "factors.expression",
-    "factors.expression.evaluator", "factors.expression.safe_eval",
-    "factors.external", "factors.external.panel_factor",
-    "factors.external.stored_factor",
+    # factors.api.core/api.result/champion_factors/compound/
+    # expression.evaluator/expression.safe_eval/external.panel_factor/
+    # external.stored_factor fully migrated to root imports 2026-07-16
+    # (§3.5) — do not re-add. factors.base stays only because of one
+    # pre-existing dead-code path (cli_commands/factor/_meta_cmds.py
+    # imports a `Factor` name that doesn't exist in factors.base, caught
+    # by a bare except ImportError — a latent bug predating this cleanup,
+    # left as-is). factors.expression and factors.external are declared
+    # public sub-APIs (design doc §3.5) — importing from them directly is
+    # fine and expected, not a violation.
+    "factors.base", "factors.expression", "factors.external",
     "mining.champion_registry", "mining.discovery", "mining.ensemble",
     "mining.explore.batch", "mining.explore.config", "mining.explore.runner",
     "mining.explore.seeds", "mining.factor_panel", "mining.orchestrator",
