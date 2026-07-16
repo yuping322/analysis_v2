@@ -47,7 +47,9 @@ def _load_family_config() -> dict:
         with open(_CONFIG_PATH, encoding="utf-8") as f:
             return json.load(f)
     except Exception as e:
-        logger.error(f"Failed to load family_map.json: {e}")
+        # 可选配置：全新环境（未跑过因子挖掘/分类）没有这个文件是正常情况，
+        # 有 FAMILY_MAP={} 的空回退，不应在每次 import 时以 ERROR 级别打扰用户。
+        logger.debug(f"family_map.json not loaded, falling back to empty map: {e}")
         return {"FAMILY_MAP": {}, "FAMILY_DECAY_SPEED": {}}
 
 _config_data = _load_family_config()

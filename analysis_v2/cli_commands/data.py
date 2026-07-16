@@ -2288,64 +2288,42 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="每个 QA 步骤的超时秒数（默认 600），超时后强制终止该步骤",
     )
     p_compare.set_defaults(handler=_cmd_compare)
+    def _add_spot_check_args(p: argparse.ArgumentParser) -> None:
+        """共享参数定义：spot 与 spot-check(别名) 必须完全一致，避免重复维护漂移。"""
+        p.add_argument(
+            "--mode", type=str, default="quick", choices=["quick", "full"], help="抽查模式"
+        )
+        p.add_argument("--date", type=str, help="抽查日期")
+        p.add_argument("--samples", type=int, default=5, help="抽样数量")
+        p.add_argument("--sources", type=str, help="指定数据源")
+        p.add_argument(
+            "--output-dir",
+            type=str,
+            default=DEFAULT_QA_OUTPUT_DIR,
+            dest="output_dir",
+            help="输出目录",
+        )
+        p.add_argument("--json", action="store_true", help="输出 JSON 格式")
+        p.add_argument(
+            "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+        )
+        p.add_argument(
+            "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+        )
+        p.add_argument(
+            "--step-timeout",
+            type=int,
+            default=600,
+            help="每个 QA 步骤的超时秒数（默认 600），超时后强制终止该步骤",
+        )
+        p.set_defaults(handler=_cmd_spot_check)
+
     p_spot = pq_sub.add_parser("spot", help="数据抽查")
-    p_spot.add_argument(
-        "--mode", type=str, default="quick", choices=["quick", "full"], help="抽查模式"
-    )
-    p_spot.add_argument("--date", type=str, help="抽查日期")
-    p_spot.add_argument("--samples", type=int, default=5, help="抽样数量")
-    p_spot.add_argument("--sources", type=str, help="指定数据源")
-    p_spot.add_argument(
-        "--output-dir",
-        type=str,
-        default=DEFAULT_QA_OUTPUT_DIR,
-        dest="output_dir",
-        help="输出目录",
-    )
-    p_spot.add_argument("--json", action="store_true", help="输出 JSON 格式")
-    p_spot.add_argument(
-        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
-    )
-    p_spot.add_argument(
-        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
-    )
-    p_spot.add_argument(
-        "--step-timeout",
-        type=int,
-        default=600,
-        help="每个 QA 步骤的超时秒数（默认 600），超时后强制终止该步骤",
-    )
-    p_spot.set_defaults(handler=_cmd_spot_check)
+    _add_spot_check_args(p_spot)
     p_scan = pq_sub.add_parser("scan", help="数据存储扫描")
-    # 向后兼容: spot-check 别名 (之前版本名为 spot-check)
+    # 别名：spot-check 是 spot 的旧名，保留向后兼容
     p_spot_check = pq_sub.add_parser("spot-check", help="数据抽查 (同 spot，向后兼容)")
-    p_spot_check.add_argument(
-        "--mode", type=str, default="quick", choices=["quick", "full"], help="抽查模式"
-    )
-    p_spot_check.add_argument("--date", type=str, help="抽查日期")
-    p_spot_check.add_argument("--samples", type=int, default=5, help="抽样数量")
-    p_spot_check.add_argument("--sources", type=str, help="指定数据源")
-    p_spot_check.add_argument(
-        "--output-dir",
-        type=str,
-        default=DEFAULT_QA_OUTPUT_DIR,
-        dest="output_dir",
-        help="输出目录",
-    )
-    p_spot_check.add_argument("--json", action="store_true", help="输出 JSON 格式")
-    p_spot_check.add_argument(
-        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
-    )
-    p_spot_check.add_argument(
-        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
-    )
-    p_spot_check.add_argument(
-        "--step-timeout",
-        type=int,
-        default=600,
-        help="每个 QA 步骤的超时秒数（默认 600），超时后强制终止该步骤",
-    )
-    p_spot_check.set_defaults(handler=_cmd_spot_check)
+    _add_spot_check_args(p_spot_check)
 
     p_scan.add_argument("--table", type=str, default=None, help="扫描指定表")
     p_scan.add_argument("--latest-only", action="store_true", help="只看最新分区")

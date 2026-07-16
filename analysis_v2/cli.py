@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """analysis_v2 CLI - Main entry point
 
-7 domains organized by 4-layer architecture:
-  data, factor, signal, backtest, timing, research, viz
+域清单见 cli_commands/__init__.py::_DOMAIN_SPECS（唯一数据源，勿在此重复列举）。
 
 Each run auto-generates a unique run_id and writes logs to logs/<run_id>/.
 """
