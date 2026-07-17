@@ -88,7 +88,7 @@ def run() -> bool:
             ),
             db AS (
                 SELECT symbol, date::DATE date, ps_ttm, pcf_ttm
-                FROM read_parquet('daily_basic/**/*.parquet', hive_partitioning=true)
+                FROM read_parquet('daily_basic/**/*.parquet', hive_partitioning=true, union_by_name=true)
             )
             SELECT
                 v.symbol, v.date,
@@ -105,7 +105,7 @@ def run() -> bool:
                 v.dv_ratio, v.dv_ttm, v.turnover_ratio,
                 v._source
             FROM val v
-            LEFT JOIN db ON v.symbol = db.symbol AND v.date = db.date
+            LEFT JOIN db ON LOWER(v.symbol) = LOWER(db.symbol) AND v.date = db.date
             LEFT JOIN fi_ranges fr ON v.symbol = fr.symbol
                 AND v.date >= fr.report_date
                 AND v.date < fr.next_report_date
@@ -135,13 +135,16 @@ def run() -> bool:
             SELECT
                 cl.symbol, cl.date::DATE date,
                 cl.open, cl.high, cl.low, cl.close, cl.pre_close,
-                cl.change, cl.change_pct, cl.amplitude,
+                CASE WHEN cl.amplitude IS NULL AND cl.pre_close IS NOT NULL AND cl.pre_close != 0
+                     THEN ROUND((cl.high - cl.low) / cl.pre_close * 100, 2)
+                     ELSE cl.amplitude
+                END AS amplitude,
                 cl.volume, cl.amount,
                 COALESCE(cl.turnover_rate, db.turnover_rate_f) AS turnover_rate,
                 cl.adjust, cl._source
-            FROM read_parquet('stock_daily/**/*.parquet', hive_partitioning=true) cl
-            LEFT JOIN read_parquet('daily_basic/**/*.parquet', hive_partitioning=true) db
-                ON cl.symbol = db.symbol AND cl.date = db.date
+            FROM read_parquet('stock_daily/**/*.parquet', hive_partitioning=true, union_by_name=true) cl
+            LEFT JOIN read_parquet('daily_basic/**/*.parquet', hive_partitioning=true, union_by_name=true) db
+                ON LOWER(cl.symbol) = LOWER(db.symbol) AND cl.date = db.date
         ) TO {dpath} (FORMAT PARQUET, PARTITION_BY (date), OVERWRITE_OR_IGNORE);
     """)
     logger.info("  stock_daily done (%s)", _elapsed(t0))

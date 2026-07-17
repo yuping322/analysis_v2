@@ -1247,14 +1247,16 @@ class FactorRegistry:
         include_analyst: bool = False,
     ):
         """_build_shared_panel_ctx 的缓存版本。"""
-        # 缓存键：纳入所有"影响 ctx 拉取范围"的字段——symbols/count/max_min_history/include_*。
-        # 不含 start_date/end_date：_build_shared_panel_ctx 按 count 从 end_date 往前拉全量数据，
-        # ctx 内的 panel 已覆盖整个区间；多 chunk 回填时 count 一致 → 共享 ctx，每个 chunk 自行做时间切片。
-        # 多 chunk 命中条件：同一回填任务跑多个 chunk，symbols/count/include_* 完全一致，只有 start/end 在变。
+        # 缓存键：symbols/count/start_date/end_date/include_*。
+        # start_date/end_date 会影响 _build_shared_panel_ctx 内按 count+end_date 反推的窗口，
+        # 不同 end_date 会拉到不同数据，跨 chunk 的 count 相同也不共享 ctx。
+
         cache_key_parts = [
             tuple(sorted(symbols)),
             max_min_history,
             count or "",
+            start_date or "",
+            end_date or "",
             include_financial,
             include_valuation,
             include_broadcast,
@@ -1263,8 +1265,7 @@ class FactorRegistry:
             include_analyst,
         ]
         cache_key = tuple(cache_key_parts)
-        with cls._panel_ctx_cache_lock:
-            if cache_key in cls._panel_ctx_cache:
+        if cache_key in cls._panel_ctx_cache:
                 return cls._panel_ctx_cache[cache_key]
 
         ctx = cls._build_shared_panel_ctx(

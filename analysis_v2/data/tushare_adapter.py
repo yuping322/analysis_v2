@@ -306,8 +306,8 @@ class TushareDataSource(AbstractDataSource):
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.stock_opening_price(
-                symbol=ts_symbol, trade_date=self._normalize_date(date)
+            df = self._pro.stk_auction(
+                ts_code=ts_symbol, trade_date=self._normalize_date(date)
             )
             if df is None or df.empty:
                 return pd.DataFrame()

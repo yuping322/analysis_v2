@@ -104,7 +104,7 @@ class TestFactorCacheKeySimplification:
             f"{self.FR._MAX_PANEL_CTX_CACHE_SIZE}"
         )
 
-    def test_cache_key_is_symbols_only(self):
+    def test_cache_key_includes_dates(self):
         """Cache key must contain symbols, count, include_* (not start/end dates)."""
         from analysis_v2.factors.base import FactorRegistry
 
@@ -119,15 +119,15 @@ class TestFactorCacheKeySimplification:
         assert "count" in parts_block, (
             "Cache key must include count (for fetch range)"
         )
-        assert "start_date" not in parts_block, (
-            "Cache key must NOT include start_date (same count = same panel range)"
+        assert "start_date" in parts_block, (
+            "Cache key must include start_date (different start = different window)"
         )
-        assert "end_date" not in parts_block, (
-            "Cache key must NOT include end_date (same count = same panel range)"
+        assert "end_date" in parts_block, (
+            "Cache key must include end_date (different end = different window)"
         )
 
-    def test_same_symbols_diff_dates_hit_cache(self):
-        """Same symbols + same count, different dates → cache hit."""
+    def test_same_symbols_diff_dates_cache_miss(self):
+        """Same symbols + same count, different dates → cache MISS (different window)."""
         with patch.object(self.FR, '_build_shared_panel_ctx') as mock_build:
             mock_ctx = MagicMock()
             mock_build.return_value = mock_ctx
@@ -141,15 +141,14 @@ class TestFactorCacheKeySimplification:
             )
             assert mock_build.call_count == 1, "First call must invoke build"
 
-            # Second call — same symbols/count/include_*, different dates → cache hit
+            # Second call — same symbols/count/include_*, different dates → cache MISS
             ctx2 = self.FR._build_shared_panel_ctx_cached(
                 symbols, "2025-06-01", "2025-12-31", 240,
                 include_financial=True, include_valuation=False,
             )
-            assert mock_build.call_count == 1, (
-                "Cache miss! Same symbols+count+include should hit cache even with different dates"
+            assert mock_build.call_count == 2, (
+                "Cache hit! Different dates must miss cache (window changes)"
             )
-            assert ctx2 is ctx1, "Cached ctx must be the same object"
 
     def test_diff_count_miss_cache(self):
         """Different count (different fetch range) → cache miss (should build new)."""

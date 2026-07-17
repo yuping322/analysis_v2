@@ -636,24 +636,36 @@ class DataFetcher:
         return [a for a in ADJUST_TYPES if a not in existing]
 
     def _existing_stock_daily_adjusts(self, ctx: FetchContext) -> set[str] | None:
-        """Read existing non-null adjust values from storage for target date(s).
+        """Read existing adjust values from storage for target date(s).
+
+        Only treats an adjust as "existing" when its symbol count is at least
+        70% of the none-adjust symbol count.  This prevents a single-digit qfq
+        batch from permanently locking out future re-fetches (the 116-day
+        adjust-imbalance bug).
+
         Returns None if no data exists (all adjusts needed)."""
         try:
-            if ctx.is_single_day:
-                if not self._manager.has_partition("stock_daily", ctx.end_date_str):
-                    return None
-                where = {"date": ctx.end_date.date()}
-            else:
-                latest = self._manager.latest_partition_value("stock_daily")
-                if latest is None or latest < ctx.end_date_str:
-                    return None
-                where = {"date": pd.Timestamp(latest).date()}
-            df = self._manager.read("stock_daily", where=where, columns=["adjust"])
+            target = ctx.end_date_str if ctx.is_single_day else self._manager.latest_partition_value("stock_daily")
+            if target is None:
+                return None
+            if not self._manager.has_partition("stock_daily", target):
+                return None
+            where = {"date": pd.Timestamp(target).date()}
+
+            df = self._manager.read("stock_daily", where=where, columns=["adjust", "symbol"])
             if df is None or df.empty:
                 return None
-            raw = set(df["adjust"].dropna().unique())
-            # Remove __NULL__ sentinel (StoreManager converts NaN to "__NULL__" in string PK columns)
-            exists = {v for v in raw if v != "__NULL__"}
+
+            symbol_counts = df.groupby("adjust")["symbol"].nunique()
+            none_count = symbol_counts.get("none", 0)
+            min_required = max(1, int(none_count * 0.70))
+
+            exists: set[str] = set()
+            for adj in ADJUST_TYPES:
+                cnt = symbol_counts.get(adj, 0)
+                if cnt >= min_required and adj != "__NULL__":
+                    exists.add(adj)
+
             return exists or None
         except Exception as e:
             logger.warning("Failed to check stock daily adjust types: %s", e)

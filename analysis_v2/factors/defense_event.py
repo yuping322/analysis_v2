@@ -647,8 +647,8 @@ def _load_margin_panel(
     if not rows:
         return None
     all_df = pd.concat(rows, ignore_index=True)
-    result = pd.DataFrame(index=sorted({r["date"] for r in rows}))
-    result.index = pd.to_datetime(result.index)
+    all_df["date"] = pd.to_datetime(all_df["date"])
+    result = pd.DataFrame(index=sorted(all_df["date"].unique()))
     if "margin_balance" in all_df.columns:
         s = all_df.groupby("date")["margin_balance"].mean()
         result["margin_balance"] = s.reindex(result.index).astype(float)

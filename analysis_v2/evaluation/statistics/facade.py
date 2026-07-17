@@ -417,7 +417,7 @@ class FactorEval:
                     if vals.std() > 0
                     else 0.0,
                     "n_dates": len(vals),
-                    "cum_return": float(np.cumprod(1 + vals / 100).prod() - 1),
+                    "cum_return": float(np.prod(1 + vals) - 1),
                 }
             )
 

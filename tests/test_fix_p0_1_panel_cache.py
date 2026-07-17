@@ -16,8 +16,8 @@ def clear_cache():
     FactorRegistry._panel_ctx_cache_lock = type(FactorRegistry._panel_ctx_cache_lock)()
 
 
-def test_cache_key_ignores_dates_only():
-    """Cache key ignores start/end dates when count+symbols match."""
+def test_cache_key_includes_dates():
+    """Cache key includes start/end dates - different dates with same count = cache MISS."""
     syms = ["000001.SZ", "000002.SZ"]
 
     with patch.object(
@@ -30,10 +30,10 @@ def test_cache_key_ignores_dates_only():
             syms,
             "2020-06-02",
             "2020-12-01",
-            252,  # same count → cached
+            252,  # same count but different dates → cache MISS
         )
-        assert mock_build.call_count == 1, (
-            f"Expected 1 build call (cache hit on same symbols+count), got {mock_build.call_count}"
+        assert mock_build.call_count == 2, (
+            f"Expected 2 build calls (cache miss on different dates with same count), got {mock_build.call_count}"
         )
 
 
