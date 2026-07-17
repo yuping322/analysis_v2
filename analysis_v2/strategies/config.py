@@ -21,12 +21,19 @@ Base fields (16 — pre-P0):
     created_at      — ISO timestamp of first registration
     updated_at      — ISO timestamp of last update
     status          — lifecycle: "active" | "archived"
-    stop_loss_config — serialized StopLossConfig or None
+    stop_loss_config — serialized StopLossConfig or None.
+                      NOTE: pass-through metadata — the declarative shell
+                      does NOT execute stop losses (consumed by engines
+                      such as backtesting/unified_bt only).
 
 P0 declarative shell fields (8 — I7 v2 frozen at P0-c1):
     directional_weights     — factor name -> signed weight (negative flips direction)
     negate_factors          — subset of factor names to multiply by -1 before blending
-    cross_section_weighting — equal | zscore | rank_pct (post-blend score aggregation)
+    cross_section_weighting — equal | zscore | rank_pct.
+                              RESERVED / INERT: no runtime consumer, and a
+                              post-blend monotonic transform cannot change
+                              top-K selection anyway (foundation audit C1).
+                              Kept for back-compat; do not wire it up.
     standardize             — raw | zscore | rank_pct (per-factor transformation)
     weight_compose          — WeightComposeSpec; equal / ic_weighted / ir_weighted /
                               rolling_ic[:Nd] / risk_parity / inverse_vol
@@ -43,7 +50,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from analysis_v2.core.config import CACHE_DIR, PROJECT_ROOT
-
 
 # ═══════════════════════════════════════════════════════════════════════════
 # WeightComposeSpec — required split (I7 v2 节制原则)
@@ -79,7 +85,7 @@ class WeightComposeSpec:
     clip_ic: float = 0.05
 
     @classmethod
-    def parse(cls, s: str | None) -> "WeightComposeSpec":
+    def parse(cls, s: str | None) -> WeightComposeSpec:
         """Parse ``"rolling_ic:60d"`` style strings.
 
         Forms:
@@ -232,8 +238,8 @@ DEFAULT_V4_CONFIG = V4Config()
 
 __all__ = [
     "DEFAULT_V4_CONFIG",
-    "StrategyMeta",
     "VALID_WEIGHT_COMPOSE_OPS",
+    "StrategyMeta",
     "V4Config",
     "WeightComposeSpec",
 ]
