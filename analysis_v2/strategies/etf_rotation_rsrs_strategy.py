@@ -33,24 +33,11 @@ import logging
 import numpy as np
 import pandas as pd
 
-from .registry import strategy_registry
 from .base import BaseStrategy
-from .registry import StrategyMetadata
+from .etf_common import DEFAULT_ETF_UNIVERSE, top_n_symbols, trailing_momentum
+from .registry import StrategyMetadata, strategy_registry
 
 logger = logging.getLogger(__name__)
-
-
-# ── Default ETF universe (symbol -> display name) ──────────────────────
-DEFAULT_ETF_UNIVERSE: dict[str, str] = {
-    "510300.SH": "沪深300ETF",
-    "510500.SH": "中证500ETF",
-    "512100.SH": "中证1000ETF",
-    "159915.SZ": "创业板ETF",
-    "588000.SH": "科创50ETF",
-    "512010.SH": "医药ETF",
-    "510150.SH": "消费ETF",
-    "516160.SH": "新能源ETF",
-}
 
 
 class ETFRotationRSRSStrategy(BaseStrategy):
@@ -102,11 +89,7 @@ class ETFRotationRSRSStrategy(BaseStrategy):
 
     def _topn_indices(self, mom: pd.Series) -> pd.Index:
         """Return the top-N symbols by momentum (deterministic tie-break)."""
-        n = min(int(self.top_n), len(mom))
-        if n <= 0:
-            return pd.Index([])
-        sorted_idx = mom.sort_values(ascending=False, kind="stable").index
-        return pd.Index(sorted_idx[:n])
+        return top_n_symbols(mom, self.top_n)
 
     @staticmethod
     def _rsrs_from_panel(
@@ -116,33 +99,11 @@ class ETFRotationRSRSStrategy(BaseStrategy):
     ) -> pd.Series:
         """Compute per-ETF RSRS slope (high vs low) over the last ``window`` bars.
 
-        Returns a Series indexed by symbol, computed on the *last* row of the
-        panel (assumed already aligned to the rebalance date).
+        Delegates to the shared panel primitive in ``signals.rsrs``.
         """
-        if high is None or low is None or high.empty or low.empty:
-            return pd.Series(dtype=float)
-        symbols = high.columns.intersection(low.columns)
-        out: dict[str, float] = {}
-        for sym in symbols:
-            h_vals = high[sym].dropna().tail(window).values
-            l_vals = low[sym].dropna().tail(window).values
-            if len(h_vals) < 5 or len(l_vals) < 5:
-                out[sym] = float("nan")
-                continue
-            # Align lengths
-            k = min(len(h_vals), len(l_vals))
-            x = l_vals[-k:]
-            y = h_vals[-k:]
-            # OLS slope = (X'X)^-1 X'y with intercept absorbed via demean
-            x_d = x - x.mean()
-            y_d = y - y.mean()
-            denom = float((x_d * x_d).sum())
-            if denom == 0.0:
-                out[sym] = 0.0
-                continue
-            slope = float((x_d * y_d).sum() / denom)
-            out[sym] = slope
-        return pd.Series(out, dtype=float)
+        from analysis_v2.signals.rsrs import compute_rsrs_slopes
+
+        return compute_rsrs_slopes(high, low, window)
 
     def _resolve_rsrs(
         self,
@@ -204,36 +165,9 @@ class ETFRotationRSRSStrategy(BaseStrategy):
                 idx = factor.index.union(idx)
             return pd.Series(0, index=idx, dtype=int)
 
-        # Slice close at latest available date <= kwargs.get('date')
-        date = kwargs.get("date")
-        if isinstance(close.index, pd.DatetimeIndex):
-            idx_all = close.index
-        else:
-            idx_all = pd.to_datetime(close.index, errors="coerce")
-        if date is None:
-            slice_loc = close.iloc[-1]
-        else:
-            ts = pd.to_datetime(date, errors="coerce")
-            eligible = idx_all[idx_all <= ts] if not pd.isna(ts) else idx_all
-            slice_loc = close.iloc[-1] if eligible.empty else close.loc[eligible[-1]]
-
-        # Restrict to universe
-        close_universe = slice_loc.reindex(pd.Index(symbols))
-        # Compute 20-day momentum — use the trailing mom_window+1 bars
-        tail_n = self.mom_window + 1
-        recent = (
-            close.reindex(columns=pd.Index(symbols))
-            .tail(tail_n)
-            if hasattr(close, "reindex")
-            else close
-        )
-        # Robustly compute per-symbol mom: last / first - 1 (NaN-safe)
-        if isinstance(recent, pd.DataFrame) and not recent.empty:
-            with np.errstate(divide="ignore", invalid="ignore"):
-                mom = (recent.iloc[-1] / recent.iloc[0] - 1.0).replace(
-                    [np.inf, -np.inf], np.nan
-                )
-        else:
+        # Compute 20-day momentum over the universe (shared primitive)
+        mom = trailing_momentum(close, self.mom_window, symbols)
+        if mom.empty:
             mom = pd.Series(np.nan, index=pd.Index(symbols), dtype=float)
 
         # Drop NaNs (insufficient history) before ranking

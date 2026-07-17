@@ -201,14 +201,19 @@ class CuratedComboStrategy(BaseStrategy):
             result["n_ic_days"] = len(ics)
 
         if len(ls_list) >= 5:
-            ls_arr = np.array(ls_list)
-            mean_d = float(ls_arr.mean())
-            std_d = float(ls_arr.std())
-            ann = mean_d * 252
-            vol = std_d * np.sqrt(252)
-            cum = np.cumsum(ls_arr)
-            dd = float((np.maximum.accumulate(cum) - cum).max())
-            result["ls_sharpe"] = (ann - 0.03) / vol if vol > 0 else 0
+            from analysis_v2.core.metrics import (
+                annualized_return,
+                annualized_vol,
+                max_drawdown,
+                sharpe_ratio,
+            )
+
+            ls_series = pd.Series(ls_list, dtype=float)
+            ann = annualized_return(ls_series)
+            vol = annualized_vol(ls_series)
+            # arithmetic drawdown reported as positive magnitude (legacy schema)
+            dd = -max_drawdown(ls_series, method="arithmetic")
+            result["ls_sharpe"] = sharpe_ratio(ls_series, rf=0.03)
             result["ls_annual"] = ann
             result["ls_vol"] = vol
             result["ls_max_dd"] = dd

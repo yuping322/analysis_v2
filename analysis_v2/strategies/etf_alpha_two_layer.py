@@ -25,9 +25,8 @@ import logging
 import numpy as np
 import pandas as pd
 
-from .registry import strategy_registry
 from .base import BaseStrategy
-from .registry import StrategyMetadata
+from .registry import StrategyMetadata, strategy_registry
 
 logger = logging.getLogger(__name__)
 
@@ -213,13 +212,16 @@ class ETFAlphaTwoLayer(BaseStrategy):
                 pos = np2
                 nav.iloc[i] *= 1 - comm * 4
 
-        # Compute metrics
+        # Compute metrics (sharpe/maxdd via core.metrics — audit case 1;
+        # annual return stays geometric, which core.metrics does not provide)
+        from analysis_v2.core.metrics import max_drawdown, sharpe_ratio
+
         r = nav.pct_change().dropna()
         ar = (nav.iloc[-1] / nav.iloc[0]) ** (252 / len(r)) - 1
-        sp = r.mean() / r.std() * np.sqrt(252) if r.std() > 0 else 0
-        dd = (nav / nav.cummax() - 1).min()
+        sp = sharpe_ratio(r)
+        dd = max_drawdown(r)
         cm = ar / abs(dd) if dd < 0 else 0
-        ir = (r.mean() / r.std()) * np.sqrt(252) if r.std() > 0 else 0
+        ir = sp
 
         # Benchmark: HS300
         bench = ec["510300.SH"] / ec["510300.SH"].iloc[0] if "510300.SH" in ec.columns else nav * 0 + 1
@@ -257,7 +259,7 @@ strategy_registry.register(
 
 
 __all__ = [
-    "DEFAULT_ETF_CODES",
     "DEFAULT_ETF2IND",
+    "DEFAULT_ETF_CODES",
     "ETFAlphaTwoLayer",
 ]
