@@ -145,8 +145,15 @@ def register(subparsers):
 
 
 def _collect_strategies(groups, names=None):
+    """Collect strategy definitions for compare_all.
+
+    Passes StrategyMeta objects through unflattened so declarative
+    strategies (directional_weights) survive — compare_all interprets
+    them via the compiler seam. Manual proxy dicts (LEGACY_WEIGHTS /
+    PRODUCTION_WEIGHT_OVERRIDES) stay as plain weight dicts.
+    """
     from analysis_v2.strategies.registry import (
-        LEGACY_STRATEGIES,
+        ALL_STRATEGIES,
         get_strategies_by_group,
     )
     if names:
@@ -154,8 +161,8 @@ def _collect_strategies(groups, names=None):
         for n in names:
             if n in LEGACY_WEIGHTS:
                 result[n] = dict(LEGACY_WEIGHTS[n])
-            elif n in LEGACY_STRATEGIES:
-                result[n] = dict(LEGACY_STRATEGIES[n].weights)
+            elif n in ALL_STRATEGIES:
+                result[n] = ALL_STRATEGIES[n]
             else:
                 err("Unknown strategy: " + n)
         return result
@@ -164,9 +171,9 @@ def _collect_strategies(groups, names=None):
         if g == "legacy":
             for name, w in LEGACY_WEIGHTS.items():
                 result[name] = dict(w)
-            for name, meta in LEGACY_STRATEGIES.items():
+            for name, meta in get_strategies_by_group("legacy").items():
                 if name not in result:
-                    result[name] = dict(meta.weights)
+                    result[name] = meta
         elif g == "screener":
             for name, meta in SCREENER_DEFS.items():
                 result[name] = dict.fromkeys(meta["factors"], 1.0)
@@ -175,7 +182,7 @@ def _collect_strategies(groups, names=None):
                 if name in PRODUCTION_WEIGHT_OVERRIDES:
                     result[name] = dict(PRODUCTION_WEIGHT_OVERRIDES[name])
                 else:
-                    result[name] = dict(meta.weights)
+                    result[name] = meta
     return result
 
 
@@ -252,7 +259,9 @@ def _cmd_run(args):
     if name in LEGACY_WEIGHTS:
         weights = dict(LEGACY_WEIGHTS[name])
     elif name in ALL_STRATEGIES:
-        weights = dict(ALL_STRATEGIES[name].weights)
+        # Pass the StrategyMeta unflattened: declarative strategies carry
+        # directional_weights, which a .weights flatten would drop.
+        weights = ALL_STRATEGIES[name]
     else:
         err("Unknown strategy: " + name)
         return 1

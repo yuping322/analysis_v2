@@ -82,6 +82,10 @@ overlay 配置一律放 `config`（**不加顶层字段**），门在调仓采�
    - RSRS：`signals/rsrs.py::compute_rsrs_slopes`
    - 横截面算子：`factors/cross_section_ops.py`；top-K/调仓：`_runtime/selection.py`
 4. 在 `docs/refactor/strategy_shell_shim_register.md` 登记为 REJECTED（算法类）并写一行原因。
+5. 需要 `close/high/low` 等面板 kwargs 的算法策略（如 ETF 族），**自带执行
+   入口**（自身 `run()` 或专用引擎调用），不要期望 `run_registered_strategy`
+   通用执行——`BaseStrategyAdapter` 只供给单因子截面，喂不了面板 kwargs
+   （foundation audit E3）。
 
 ## 三条不许做的事
 

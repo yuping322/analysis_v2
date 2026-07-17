@@ -63,6 +63,16 @@
 - **执行核心**：单一原语 execute_weights，架构测试强制 ML 委托 ✓
 - **comparison**：seam 守门 + 无配置零扰动 + 门按日生效，三层测试 ✓
 
+## E. 第二轮：入口层核查（CLI / 适配器 / 条件分派）
+
+| # | 项 | 分类 | 结论 |
+|---|----|------|------|
+| E1 | CLI `strategy run` / `compare` 把 meta 打平成 `.weights` dict | **[修]** | directional 策略打平后为空 → coverage 0 被 skip：**CLI 一直跑不了声明式新策略**。修复：`_collect_strategies` / `_cmd_run` 直传 `StrategyMeta`（compare_all 经 seam 解释）；LEGACY_WEIGHTS / PRODUCTION_WEIGHT_OVERRIDES 代理 dict 保留原样。回归测试 `tests/test_cli_strategy_meta_passthrough.py` |
+| E2 | CLI screener 路径 `_bt` 用 `run_factor_strategy_backtest` | [OK] | 单因子建仓便捷层是 ADR-0004 认可的合法薄壳（内部委托 `run_strategy_backtest`），screener 恰是单因子场景，非第二执行路径 |
+| E3 | `BaseStrategyAdapter` 对需要 `close/high/low` kwargs 的算法策略（ETF 族） | [语义] | 逐日单因子截面循环无法供给面板 kwargs → `run_registered_strategy` 对这类策略产出**静默全零权重**。封板立场：原型 C 策略自带执行入口（自身 `run()` / 专用引擎），不为此造通用 kwargs 桥（那正是"再填功能"）。已写入 add_strategy.md |
+| E4 | `CombinedStrategyAdapter` / `C7Adapter` | [OK] | 长表→权重矩阵转换，行和≈1；由 `test_strategy_registry_integrity` / e2e 覆盖 |
+| E5 | 条件分派 `conditional/dispatch.py`（I3） | [OK] | 按 label 分支批量调 op（4 分支=4 次而非逐日）；`test_conditional_dispatch` 覆盖 |
+
 ## 封板边界（防"不停填功能"的判断标准）
 
 以下诉求**不属于**基础层，出现时走原型 C（自写算法类）或独立模块，
