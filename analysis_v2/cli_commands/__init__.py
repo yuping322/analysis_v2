@@ -1,16 +1,9 @@
 """CLI domain modules — each exposes a `register(subparsers)` function.
 
-9 domains organized by 4-layer architecture:
-- data:     Layer 0 · 数据管理
-- factor:   Layer 1 · 因子计算/清单/导入
-- eval:     Layer 3 · 因子评估/认证/审计
-- mine:     Layer 3 · 遗传挖掘/ML/冠军
-- backtest: Layer 2 · 回测/组合/风控
-- timing:   Layer 2 · 择时引擎/信号
-- market:   Layer 3 · 市场状态/评分/新闻
-- viz:      Layer 3 · 可视化
-- beta:     Layer 2 · ETF Beta 轮动策略
-- cheatsheet: Agent 快速参考——现成设施查询
+域清单是 _DOMAIN_SPECS（下方），本 docstring 不重复列举、不写死数量，
+避免与实际注册的域再度漂移（历史上曾出现 docstring 写 7/9 个域、
+实际已有 23 个的漂移，见 docs/design/cli_capability_alignment_20260715.md）。
+新增/移除域只需改 _DOMAIN_SPECS 一处。
 """
 
 from __future__ import annotations

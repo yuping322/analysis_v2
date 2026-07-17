@@ -30,10 +30,7 @@ from analysis_v2.evaluation.pipeline.discovery import FactorDiscovery
 from analysis_v2.evaluation.pipeline.loader import DataLoader
 from analysis_v2.evaluation.reporting.factor_report import FactorReport
 from analysis_v2.evaluation.unified_types import UnifiedConfig
-from analysis_v2.factors.expression.evaluator import (
-    evaluate_panel_expression,
-    is_safe,
-)
+from analysis_v2.factors.expression import evaluate_panel_expression, is_safe
 
 if TYPE_CHECKING:
     import argparse

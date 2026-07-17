@@ -221,10 +221,7 @@ def _cmd_evaluate_expr(
     returns_dict = build_returns_panel(close_panel, periods=eval_periods)
 
     from analysis_v2.core.ic_core import cross_sectional_ic, ic_summary
-    from analysis_v2.factors.expression.safe_eval import (
-        eval_on_extended_panel,
-        is_safe,
-    )
+    from analysis_v2.factors.expression import evaluate_panel_expression, is_safe
 
     rows: list[dict] = []
     for pe in parsed:
@@ -233,7 +230,7 @@ def _cmd_evaluate_expr(
             continue
 
         try:
-            factor_panel = eval_on_extended_panel(pe.expr, close_panel, raw_columns)
+            factor_panel = evaluate_panel_expression(pe.expr, close_panel, raw_columns)
             if factor_panel.empty or factor_panel.isna().all():
                 logger.warning("Expression '%s' produced all-NaN — skipping", pe.expr)
                 continue
@@ -436,10 +433,7 @@ def _eval_and_cache_exprs(
 
     from analysis_v2.evaluation.pipeline.config import EvaluationConfig
     from analysis_v2.evaluation.pipeline.loader import DataLoader
-    from analysis_v2.factors.expression.evaluator import (
-        evaluate_panel_expression,
-        is_safe,
-    )
+    from analysis_v2.factors.expression import evaluate_panel_expression, is_safe
 
     config = EvaluationConfig.defaults()
     loader = DataLoader(

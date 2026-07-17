@@ -45,7 +45,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
 def _cmd_score_etf(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.scoring.etf import ETFEvaluator
+        from analysis_v2.scoring import ETFEvaluator
         import pandas as pd
 
         evaluator = ETFEvaluator(use_cached=True)
@@ -142,7 +142,7 @@ def _cmd_score_etf(args: argparse.Namespace) -> int:
 
 def _cmd_score_fund(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.scoring.fund import FundScorer
+        from analysis_v2.scoring import FundScorer
         scorer = FundScorer()
         scorer.load_achievement_data()
         category = getattr(args, "category", None)
@@ -163,13 +163,13 @@ def _cmd_score_fund(args: argparse.Namespace) -> int:
 
 def _cmd_score_portfolio(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.scoring.portfolio import evaluate_all, render_report
-        results = evaluate_all(
+        from analysis_v2.scoring import evaluate_portfolio, render_portfolio_report
+        results = evaluate_portfolio(
             start=getattr(args, "start", None),
             end=getattr(args, "end", None),
             pool=getattr(args, "pool", None),
         )
-        md = render_report(results)
+        md = render_portfolio_report(results)
         print(md)
         return 0
     except Exception as e:
@@ -180,7 +180,7 @@ def _cmd_score_portfolio(args: argparse.Namespace) -> int:
 
 def _cmd_score_crowding(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.scoring.crowding import (
+        from analysis_v2.scoring import (
             CrowdingConfig,
             compute_crowding_score,
             render_dashboard_ascii,

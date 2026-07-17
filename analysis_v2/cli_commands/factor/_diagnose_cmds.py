@@ -132,7 +132,7 @@ def _dependency_chain(name: str, seen: set[str] | None = None) -> dict[str, Any]
     expr = getattr(factor, "expression", None)
     if expr and not deps:
         try:
-            from analysis_v2.factors.compound import resolve_dependencies
+            from analysis_v2.factors import resolve_dependencies
             deps = resolve_dependencies(expr)
         except Exception:
             pass

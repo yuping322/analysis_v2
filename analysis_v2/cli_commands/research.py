@@ -17,7 +17,7 @@ from analysis_v2.core.config import (
     TEMP_BACKTEST_CHAMPIONS_DIR,
 )
 from analysis_v2.core.run_context import get_run_context, has_run_context
-from analysis_v2.factors.expression.safe_eval import eval_on_panel
+from analysis_v2.factors.expression import evaluate_panel_expression as eval_on_panel
 from analysis_v2.mining.discovery import compute_rank_ic
 
 logger = logging.getLogger(__name__)
@@ -95,18 +95,17 @@ def _run_champion_mine_impl(
 ) -> int:
     """Run GA mining pipeline (extracted for --background support)."""
     try:
-        from analysis_v2.factors.base import FactorRegistry
+        from analysis_v2.factors import FactorRegistry, get_dynamic_factors
         from analysis_v2.mining.factor_panel import build_factor_panel
         from analysis_v2.mining.orchestrator import run_mining_pipeline
 
         try:
-            from analysis_v2.factors.champion_factors import sync_champions_to_factors
+            from analysis_v2.factors import sync_champions_to_factors
         except ImportError:
             logger.warning(
                 "champion_factors module not available — skipping FactorRegistry sync"
             )
             sync_champions_to_factors = None
-        from analysis_v2.factors.base import get_dynamic_factors
     except ImportError as e:
         print(f"Error: champion-mining module not available: {e}")
         print("  Install with: pip install analysis-v2[mining]")
@@ -244,7 +243,7 @@ def _cmd_champions_sync(args: argparse.Namespace) -> int:
 
     当 champion_registry.json 被外部修改或新注册后, 用此命令同步。
     """
-    from analysis_v2.factors.base import FactorRegistry
+    from analysis_v2.factors import FactorRegistry
 
     path = args.file
     if not path:
@@ -252,7 +251,7 @@ def _cmd_champions_sync(args: argparse.Namespace) -> int:
 
         path = str(PROJECT_ROOT / "champions" / "champions_registry.json")
 
-    from analysis_v2.factors.champion_factors import sync_champions_to_factors
+    from analysis_v2.factors import sync_champions_to_factors
 
     synced = sync_champions_to_factors(path)
 
@@ -747,7 +746,7 @@ def _run_champion_backtest(
     def _std(s: pd.Series, w: int) -> pd.Series:
         return s.rolling(w, min_periods=1).std()
 
-    from analysis_v2.factors.expression.evaluator import is_safe
+    from analysis_v2.factors.expression import is_safe
 
     def _eval_expr(expression: str, panel: pd.DataFrame) -> pd.Series:
         """Evaluate expression on a single-day panel."""
