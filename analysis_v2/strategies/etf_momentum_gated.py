@@ -19,8 +19,8 @@ import numpy as np
 import pandas as pd
 
 from .base import BaseStrategy
-from .registry import strategy_registry
-from .registry import StrategyMetadata
+from .etf_common import top_n_symbols, trailing_momentum
+from .registry import StrategyMetadata, strategy_registry
 
 logger = logging.getLogger(__name__)
 
@@ -110,17 +110,15 @@ class ETFMomentumGatedStrategy(BaseStrategy):
     @staticmethod
     def _compute_momentum(close: pd.DataFrame, window: int) -> pd.Series:
         """计算单期动量: 最新收盘价相对 window 天前的涨幅。"""
-        if close.empty or len(close) < window + 1:
-            return pd.Series(dtype=float)
-        return (close.iloc[-1] / close.iloc[-(window + 1)] - 1.0).fillna(-np.inf)
+        mom = trailing_momentum(close, window, require_full_window=True)
+        if mom.empty:
+            return mom
+        return mom.fillna(-np.inf)
 
     @staticmethod
     def _top_n_indices(scores: pd.Series, n: int) -> list[str]:
         """Return the top-N symbols by score."""
-        n = min(n, len(scores))
-        if n <= 0:
-            return []
-        return scores.sort_values(ascending=False).head(n).index.tolist()
+        return list(top_n_symbols(scores, n))
 
     # ── 顶部门控 ────────────────────────────────────────────────────
 

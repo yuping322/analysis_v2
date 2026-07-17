@@ -30,24 +30,11 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .registry import strategy_registry
 from .base import BaseStrategy
-from .registry import StrategyMetadata
+from .etf_common import DEFAULT_ETF_UNIVERSE, top_n_symbols, trailing_momentum
+from .registry import StrategyMetadata, strategy_registry
 
 logger = logging.getLogger(__name__)
-
-
-# ── Default ETF universe (symbol -> display name) ──────────────────────
-DEFAULT_ETF_UNIVERSE: dict[str, str] = {
-    "510300.SH": "沪深300ETF",
-    "510500.SH": "中证500ETF",
-    "512100.SH": "中证1000ETF",
-    "159915.SZ": "创业板ETF",
-    "588000.SH": "科创50ETF",
-    "512010.SH": "医药ETF",
-    "510150.SH": "消费ETF",
-    "516160.SH": "新能源ETF",
-}
 
 
 class ETFKalmanRotationStrategy(BaseStrategy):
@@ -150,11 +137,7 @@ class ETFKalmanRotationStrategy(BaseStrategy):
 
     def _topn_indices(self, mom_smooth: pd.Series) -> pd.Index:
         """Return the top-N symbols by smoothed momentum (deterministic tie-break)."""
-        n = min(int(self.top_n), len(mom_smooth))
-        if n <= 0:
-            return pd.Index([])
-        sorted_idx = mom_smooth.sort_values(ascending=False, kind="stable").index
-        return pd.Index(sorted_idx[:n])
+        return top_n_symbols(mom_smooth, self.top_n)
 
     # ── Signal generation ──────────────────────────────────────────────
 
@@ -228,11 +211,8 @@ class ETFKalmanRotationStrategy(BaseStrategy):
         if sub.empty or len(sub) < 2:
             return pd.Series(0, index=pd.Index(symbols), dtype=int)
 
-        # Per-symbol raw momentum: last / first - 1
-        with np.errstate(divide="ignore", invalid="ignore"):
-            raw_mom = (sub.iloc[-1] / sub.iloc[0] - 1.0).replace(
-                [np.inf, -np.inf], np.nan
-            )
+        # Per-symbol raw momentum (shared primitive)
+        raw_mom = trailing_momentum(sub, self.mom_window)
 
         # To smooth with Kalman, we need per-symbol rolling momentum history.
         # Build a trailing momentum time series (date × symbol) for smoothing.

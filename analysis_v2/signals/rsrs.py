@@ -13,6 +13,54 @@ from scipy import stats
 from .base import SignalBase
 
 
+def compute_rsrs_slopes(
+    high: pd.DataFrame,
+    low: pd.DataFrame,
+    window: int,
+    min_bars: int = 5,
+) -> pd.Series:
+    """Per-symbol RSRS slope (OLS of high on low) over the trailing window.
+
+    Pure panel primitive shared by strategies and signal wrappers —
+    do not re-implement the regression inline (see
+    docs/refactor/strategy_reuse_execution_plan.md P2b).
+
+    Args:
+        high: date × symbol high-price panel.
+        low: date × symbol low-price panel.
+        window: number of trailing bars for the regression.
+        min_bars: minimum non-NaN bars per symbol; below this → NaN.
+
+    Returns:
+        Series indexed by symbol with the OLS slope on the panel's last
+        ``window`` bars. Zero-variance lows yield slope 0.0.
+    """
+    if high is None or low is None or high.empty or low.empty:
+        return pd.Series(dtype=float)
+    symbols = high.columns.intersection(low.columns)
+    out: dict[str, float] = {}
+    for sym in symbols:
+        h_vals = high[sym].dropna().tail(window).values
+        l_vals = low[sym].dropna().tail(window).values
+        if len(h_vals) < min_bars or len(l_vals) < min_bars:
+            out[sym] = float("nan")
+            continue
+        # Align lengths
+        k = min(len(h_vals), len(l_vals))
+        x = l_vals[-k:]
+        y = h_vals[-k:]
+        # OLS slope = (X'X)^-1 X'y with intercept absorbed via demean
+        x_d = x - x.mean()
+        y_d = y - y.mean()
+        denom = float((x_d * x_d).sum())
+        if denom == 0.0:
+            out[sym] = 0.0
+            continue
+        slope = float((x_d * y_d).sum() / denom)
+        out[sym] = slope
+    return pd.Series(out, dtype=float)
+
+
 class RSRSSignal(SignalBase):
     """
     RSRS择时信号

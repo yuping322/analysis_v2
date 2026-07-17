@@ -56,7 +56,23 @@ from .cross_sectional import (
     NorthFlowSignal,
     SectorRelativeSignal,
 )
+
+# 事件驱动决策规则 (v3 — 规则 = SignalBase 子类)
+from .decision_rules import (
+    ALL_RULE_SIGNAL_NAMES,
+    RuleR01ConsensusPositiveSentiment,
+    RuleR02NewsburstLlmDoubleConfirm,
+    RuleR03PolicyPlusIndustry,
+    RuleR04NewsIntensitySurge,
+    RuleR05EarningsAnalystDoubleConfirm,
+    RuleR06UnlockHighPB,
+    RuleR07PledgeBlacklist,
+    RuleR08LlmStrongNegative,
+    RuleR09NewsDroughtWeak,
+    RuleR10EventDensityAttack,
+)
 from .divergence import MACDDivergenceSignal, RSIDivergenceSignal
+from .dragon_tiger_timing import DragonTigerTimingSignal
 from .events import (
     CorpActionSignal,
     DividendExDateSignal,
@@ -67,11 +83,12 @@ from .events import (
     MarketAnomalySignal,
     PerformanceExpressSurpriseSignal,
     RestrictedUnlockSignal,
-    ShareRepurchaseSignal,
     ShareholderConcentrationChangeSignal,
+    ShareRepurchaseSignal,
 )
 from .extreme import BIASExtremeSignal, CCISignal, KDJSignal, WRSignal
-from .synergy import ThemeResonanceSignal
+from .fake_weak_high_open import FakeWeakHighOpenSignal
+from .first_board_low_open import FirstBoardLowOpenSignal
 from .fundamental import (
     AnalystUpgradeClusterSignal,
     AuditOpinionWarningSignal,
@@ -115,6 +132,7 @@ from .market_breadth import (
     StocksAboveMASignal,
     TRINSignal,
 )
+from .market_event_density import MarketEventDensitySignal
 from .minute_signals import (
     MinuteBollingerBreakoutSignal,
     MinuteMACDSignal,
@@ -148,30 +166,6 @@ from .news_signals import (
     SentimentReversalSignal,
     SentimentSurgeSignal,
 )
-from .realtime_news_signals import (
-    NewsFlashRateSignal,
-    SourceAnomalySignal,
-    NewsConsensusSignal,
-    RealtimeHotRankSignal,
-    StockNewsBurstSignal,
-    MarketNewsIntensitySignal,
-    NewsFlashSentimentSignal,
-)
-
-# 事件驱动决策规则 (v3 — 规则 = SignalBase 子类)
-from .decision_rules import (
-    ALL_RULE_SIGNAL_NAMES,
-    RuleR01ConsensusPositiveSentiment,
-    RuleR02NewsburstLlmDoubleConfirm,
-    RuleR03PolicyPlusIndustry,
-    RuleR04NewsIntensitySurge,
-    RuleR05EarningsAnalystDoubleConfirm,
-    RuleR06UnlockHighPB,
-    RuleR07PledgeBlacklist,
-    RuleR08LlmStrongNegative,
-    RuleR09NewsDroughtWeak,
-    RuleR10EventDensityAttack,
-)
 from .patterns import (
     BullishCandleSignal,
     DeathCrossSignal,
@@ -185,20 +179,31 @@ from .patterns import (
     ThreeRisingCandlesSignal,
     TriangleBreakoutSignal,
 )
-from .w_pattern import WPatternSignal
-from .market_event_density import MarketEventDensitySignal
+from .realtime_news_signals import (
+    MarketNewsIntensitySignal,
+    NewsConsensusSignal,
+    NewsFlashRateSignal,
+    NewsFlashSentimentSignal,
+    RealtimeHotRankSignal,
+    SourceAnomalySignal,
+    StockNewsBurstSignal,
+)
 from .regime import RegimeTrendSignal, RegimeVolatilitySignal
-from .rsrs import RSRSIndexSignal, RSRSSignal
+from .rsrs import RSRSIndexSignal, RSRSSignal, compute_rsrs_slopes
+
+# 打板/短线信号 (来自 testlixingren)
+from .second_board import SecondBoardSignal
+from .sector_top_bottom import SectorTopBottomSignal
 from .sentiment import (
     BelowNetRatioSignal,
     CrowdingRatioSignal,
-    FedModelSignal,
-    PremiumTimingSignal,
-    SealQualitySignal,
     DragonTigerSentimentSignal,
+    FedModelSignal,
     GISISignal,
     GrahamIndexSignal,
     NewHighRatioSignal,
+    PremiumTimingSignal,
+    SealQualitySignal,
     compute_below_net_ratio,
     compute_crowding_ratio,
     compute_fed_model,
@@ -208,23 +213,15 @@ from .sentiment import (
     get_all_sentiment_indicators,
 )
 
-# 打板/短线信号 (来自 testlixingren)
-from .second_board import SecondBoardSignal
-from .first_board_low_open import FirstBoardLowOpenSignal
-from .fake_weak_high_open import FakeWeakHighOpenSignal
-from .sector_top_bottom import SectorTopBottomSignal
-from .dragon_tiger_timing import DragonTigerTimingSignal
-
 # 情绪周期信号（基于真实涨停池数据）
 from .sentiment_cycle_akshare import (
-    SealQualityRealSignal,
     PremiumTimingRealSignal,
+    SealQualityRealSignal,
 )
 from .sentiment_cycle_tushare import (
-    TushareSealQualitySignal,
     TusharePremiumTimingSignal,
+    TushareSealQualitySignal,
 )
-
 from .smart_money import (
     BlockDealSignal,
     DragonTigerSignal,
@@ -240,6 +237,7 @@ from .support_resistance import (
     RoundNumberSignal,
     SupportBounceSignal,
 )
+from .synergy import ThemeResonanceSignal
 from .trend_signals import (
     ADXTrendSignal,
     AroonSignal,
@@ -268,6 +266,7 @@ from .volume_signals import (
     VolumePriceTrendSignal,
     VolumeRatioSignal,
 )
+from .w_pattern import WPatternSignal
 
 __all__ = [
     "SignalBase",
@@ -295,6 +294,7 @@ __all__ = [
     # RSRS 信号
     "RSRSSignal",
     "RSRSIndexSignal",
+    "compute_rsrs_slopes",
     # 市场情绪信号
     "CrowdingRatioSignal",
     "GISISignal",

@@ -19,10 +19,10 @@ imported into runtime production paths.
 from __future__ import annotations
 
 import threading
-from typing import Any, Callable, Protocol, runtime_checkable
+from collections.abc import Callable
+from typing import Any, Protocol, runtime_checkable
 
 import pandas as pd
-
 
 # ═══════════════════════════════════════════════════════════════════════════
 # ComposeOp protocol
@@ -53,8 +53,7 @@ class ComposeOp(Protocol):
         close_panel: pd.DataFrame,
         meta: Any,
         **kwargs: Any,
-    ) -> pd.DataFrame:
-        ...
+    ) -> pd.DataFrame: ...
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -76,8 +75,7 @@ class Overlay(Protocol):
         weights: pd.DataFrame,
         meta: Any,
         context: Any,
-    ) -> pd.DataFrame:
-        ...
+    ) -> pd.DataFrame: ...
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -100,8 +98,7 @@ class _Registry:
         with self._lock:
             if name not in self._items:
                 raise KeyError(
-                    f"operator {name!r} not registered; "
-                    f"known: {sorted(self._items)}"
+                    f"operator {name!r} not registered; known: {sorted(self._items)}"
                 )
             return self._items[name]
 
@@ -125,9 +122,7 @@ def register_compose(name: str) -> Callable[[type], type]:
     def deco(cls: type) -> type:
         instance = cls()
         if not isinstance(instance, ComposeOp):
-            raise TypeError(
-                f"{cls.__name__} does not satisfy ComposeOp protocol"
-            )
+            raise TypeError(f"{cls.__name__} does not satisfy ComposeOp protocol")
         ComposeOpRegistry.register(name, instance)
         return cls
 
@@ -140,9 +135,7 @@ def register_overlay(name: str) -> Callable[[type], type]:
     def deco(cls: type) -> type:
         instance = cls()
         if not isinstance(instance, Overlay):
-            raise TypeError(
-                f"{cls.__name__} does not satisfy Overlay protocol"
-            )
+            raise TypeError(f"{cls.__name__} does not satisfy Overlay protocol")
         OverlayRegistry.register(name, instance)
         return cls
 
@@ -158,10 +151,17 @@ def get_compose_op(name: str) -> ComposeOp:
     path in the calling convention).
 
     """
+    # Ops self-register at module import; ensure the module is loaded so
+    # lookups work for callers that never imported it (e.g. the compiler).
+    from analysis_v2.strategies._runtime.weight import compose  # noqa: F401
+
     return ComposeOpRegistry.get(name)
 
 
 def get_overlay(name: str) -> Overlay:
+    # Same self-registration guarantee as get_compose_op.
+    from analysis_v2.strategies._runtime import overlays  # noqa: F401
+
     return OverlayRegistry.get(name)
 
 
