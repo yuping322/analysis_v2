@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import pandas as pd
 
+from analysis_v2.strategies._runtime.overlays._config import overlay_config
 from analysis_v2.strategies._runtime.registry import register_overlay
 
 
@@ -29,7 +30,7 @@ class BreadthOverlay:
         meta: object,
         context: object,
     ) -> pd.DataFrame:
-        gate = getattr(meta, "breadth_gate", None) or {}
+        gate = overlay_config(meta, "breadth_gate") or {}
         if not gate:
             return weights
         metric_name = gate.get("metric")
@@ -42,7 +43,9 @@ class BreadthOverlay:
             return weights
 
         breadth_panel = getattr(context, "breadth_panels", None) or {}
-        series = breadth_panel.get(metric_name) if isinstance(breadth_panel, dict) else None
+        series = (
+            breadth_panel.get(metric_name) if isinstance(breadth_panel, dict) else None
+        )
         if series is None or series.empty:
             return weights
 

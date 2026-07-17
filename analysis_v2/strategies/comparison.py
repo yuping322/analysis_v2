@@ -213,6 +213,24 @@ def _rebalance_to_days(rebalance: str) -> int:
         ) from None
 
 
+def _slice_ctx_value(value: Any, ps: str, pe: str) -> Any:
+    """Slice a context extra to the comparison period where that makes sense.
+
+    Series/DataFrames are sliced on their (date) index; dicts are sliced
+    value-wise; providers and scalars pass through unchanged.
+    """
+    if not (ps and pe):
+        return value
+    if isinstance(value, (pd.Series, pd.DataFrame)):
+        try:
+            return value.loc[ps:pe]
+        except (KeyError, TypeError):
+            return value
+    if isinstance(value, dict):
+        return {k: _slice_ctx_value(v, ps, pe) for k, v in value.items()}
+    return value
+
+
 def _meta_for_run(meta: Any, available: set[str], top_k: int) -> Any:
     """Copy ``meta`` restricted to available factors, daily cadence, sweep top_k.
 
@@ -266,6 +284,7 @@ def compare_all(  # noqa: PLR0913
     cost_bp: float = 0.8,
     include_ic: bool = False,
     min_coverage: float = 0.3,
+    context_extras: dict[str, Any] | None = None,
 ) -> dict[str, dict[str, dict[str, Any]]]:
     """Run multi-strategy × multi-period × multi-rebalance comparison.
 
@@ -284,6 +303,10 @@ def compare_all(  # noqa: PLR0913
         min_coverage: Minimum fraction of strategy factors that must be
             available in factor_panels. Strategies below this threshold
             are skipped with a warning. Default 0.3 (30%).
+        context_extras: Extra ``StrategyContext`` kwargs (e.g.
+            ``regime_labels``, ``breadth_panels``, ``market_panels``) for
+            strategies whose overlays need them. Series/DataFrame values
+            are sliced per period.
 
     Returns:
         Nested dict: results[strategy_name][period_label][rebalance] -> metric_dict.
@@ -300,7 +323,7 @@ def compare_all(  # noqa: PLR0913
         This module must not build composites or run backtests on its own.
     """
     from analysis_v2.strategies._runtime.selection import apply_rebalance_mask
-    from analysis_v2.strategies.compiler import build_strategy
+    from analysis_v2.strategies.compiler import apply_overlays, build_strategy
     from analysis_v2.strategies.context import RuntimeProviders, StrategyContext
 
     if periods is None:
@@ -358,7 +381,13 @@ def compare_all(  # noqa: PLR0913
                 f: (factor_panels[f].loc[ps:pe] if ps and pe else factor_panels[f])
                 for f in available
             }
-            ctx = StrategyContext(factor_panels=f_slices, close_panel=c_slice)
+            extras = {
+                k: _slice_ctx_value(v, ps, pe)
+                for k, v in (context_extras or {}).items()
+            }
+            ctx = StrategyContext(
+                factor_panels=f_slices, close_panel=c_slice, **extras
+            )
             try:
                 strategy = build_strategy(run_meta, RuntimeProviders(context=ctx))
                 daily_weights = strategy.generate(
@@ -378,6 +407,8 @@ def compare_all(  # noqa: PLR0913
                 weights_df = apply_rebalance_mask(
                     daily_weights, rebalance_days[rebalance]
                 )
+                # Post-mask so declarative gates act daily on held positions
+                weights_df = apply_overlays(weights_df, run_meta, ctx)
                 bt = run_strategy_backtest(weights_df, c_slice, costs=costs)
                 results[sname][plabel][rebalance] = _btresult_to_dict(bt.result, bt)
 
@@ -623,6 +654,7 @@ class StrategyComparisonComponent(ComponentBase):
             cost_bp=self.cost_bp,
             include_ic=self.include_ic,
             min_coverage=self.min_coverage,
+            context_extras=ctx.metadata.get("strategy_context_extras"),
         )
         return results_to_dataframe(results)
 

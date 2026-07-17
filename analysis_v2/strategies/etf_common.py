@@ -58,10 +58,9 @@ def trailing_momentum(
     if recent.empty:
         return pd.Series(np.nan, index=panel.columns, dtype=float)
     with np.errstate(divide="ignore", invalid="ignore"):
-        mom = (recent.iloc[-1] / recent.iloc[0] - 1.0).replace(
+        return (recent.iloc[-1] / recent.iloc[0] - 1.0).replace(
             [np.inf, -np.inf], np.nan
         )
-    return mom
 
 
 def top_n_symbols(scores: pd.Series, n: int) -> pd.Index:

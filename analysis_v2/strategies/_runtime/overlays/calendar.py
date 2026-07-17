@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import pandas as pd
 
+from analysis_v2.strategies._runtime.overlays._config import overlay_config
 from analysis_v2.strategies._runtime.registry import register_overlay
 
 
 @register_overlay("calendar_cash")
 class CalendarCashOverlay:
-    """Zero weights on dates whose month is in ``meta.calendar_cash_months``."""
+    """Zero weights on dates whose month is in ``calendar_cash_months``."""
 
     def apply(
         self,
@@ -24,7 +25,7 @@ class CalendarCashOverlay:
         meta: object,
         context: object,
     ) -> pd.DataFrame:
-        months = getattr(meta, "calendar_cash_months", None) or []
+        months = overlay_config(meta, "calendar_cash_months") or []
         if not months:
             return weights
         cash_dates = weights.index[weights.index.month.isin(months)]
