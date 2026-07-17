@@ -4,10 +4,16 @@ Six operators per the v2 overview table:
 
     equal          — sum w * standardized factor, no returns required (P0-c1)
     ic_weighted    — full-period mean IC as weight, returns required (P0-c2)
+                     IN-SAMPLE: weights use the whole window's ICs (research
+                     mode; mirrors ml fusion). Use rolling_ic for live-style
+                     no-lookahead weighting.
     ir_weighted    — full-period IC / IC_std as weight, returns required (P0-c3)
-    rolling_ic     — rolling N-day IC as weight, returns required (P0-c4)
-    risk_parity    — risk-parity weighting via close volatility (P0-c5)
-    inverse_vol    — inverse-volatility weighting (P0-c5)
+                     IN-SAMPLE, same caveat as ic_weighted.
+    rolling_ic     — rolling N-day IC as weight, IC lagged 1 bar (no
+                     lookahead), returns required (P0-c4)
+    risk_parity    — factor-score inverse-vol proxy, full-sample score vol
+                     (NOT covariance-based risk parity) (P0-c5)
+    inverse_vol    — inverse-vol on the mean factor-score series (P0-c5)
 
 Per I2 v2 明文承认: this module **fully forks** the fusion combiners in
 ``analysis_v2.ml.platform.components.fusion``. Drift detection lives in

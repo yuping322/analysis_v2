@@ -120,6 +120,28 @@ def test_holdings_match_old_composite_ordering(panels) -> None:
     assert float(np.mean(jaccards)) >= 0.95
 
 
+def test_algo_with_weights_compared_as_weight_proxy(panels, period) -> None:
+    """Foundation audit A1: baseline entries carry both strategy_class and
+    weights; compare_all must use the historical weight-proxy semantics,
+    never instantiate the algorithm class."""
+    meta = StrategyMeta(
+        name="algo_w",
+        weights={"f1": 1.0},
+        # Nonexistent class: if compare_all tried to instantiate it,
+        # compilation would fail and the period would be missing.
+        strategy_class="no.such.module.NoSuchStrategy",
+    )
+    results = _compare(panels, period, {"algo_w": meta}, ["5d"])
+    assert "algo_w" in results
+    assert results["algo_w"]["all"]["5d"]["n_days"] > 0
+
+
+def test_empty_strategies_dict_compares_nothing(panels, period) -> None:
+    """Foundation audit A2: {} must not fall back to ALL_STRATEGIES."""
+    results = _compare(panels, period, {}, ["5d"])
+    assert [k for k in results if not k.startswith("_")] == []
+
+
 def test_comparison_module_does_not_bypass_seam() -> None:
     """Seam rule: comparison.py must not use the private composite path."""
     from analysis_v2.strategies import comparison

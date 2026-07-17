@@ -32,6 +32,19 @@
 
 自动获得：统一成本/指标口径回测、`compare_all` / CLI `strategy compare` 多周期多频率比较。
 
+**算子口径（选错口径 = 结果不可信，见 foundation audit B1-B3）**：
+
+| 算子 | 口径 | 用途 |
+|------|------|------|
+| `equal` | 无未来信息 | 默认；直接加权标准化因子 |
+| `rolling_ic[:Nd]` | 滚动 IC、滞后 1 日、无前视 | **实盘/严谨回测口径** |
+| `ic_weighted` / `ir_weighted` | **全期 IC（in-sample，权重含未来信息）** | 仅研究/因子结构比较 |
+| `risk_parity` / `inverse_vol` | 因子分数级逆波动代理（非协方差风险平价） | 稳健性参考 |
+
+另注意：`compare_all` 是**声明式权重面的代理比较**——带 `strategy_class`
+的条目在比较里也按其 weights 代理口径跑，算法真实执行走
+`run_registered_strategy`。
+
 ## 原型 B：声明式 + 门控（overlay 走 `config` dict）
 
 overlay 配置一律放 `config`（**不加顶层字段**），门在调仓采样之后按日生效
