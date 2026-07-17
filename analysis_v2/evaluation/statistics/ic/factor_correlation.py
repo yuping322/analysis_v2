@@ -18,6 +18,8 @@ from analysis_v2.core.factor_correlation import (
     effective_number_of_bets,
     partial_ic,
 )
+from analysis_v2.core.ic_core import cross_sectional_ic
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -26,10 +28,87 @@ __all__ = [
     "FactorCorrelationResult",
     "compute_factor_correlation",
     "compute_factor_orthogonality",
+    "compute_rank_ic",
+    "dedup_by_correlation",
     "effective_number_of_bets",
     "partial_ic",
     "run_correlation_report",
 ]
+
+
+def compute_rank_ic(factor_wide: pd.DataFrame, rets: pd.DataFrame) -> pd.Series:
+    """Compute daily cross-sectional rank IC between factor and forward returns.
+
+    Parameters
+    ----------
+    factor_wide : DataFrame with dates as index, symbols as columns
+    rets        : Forward return DataFrame with same index/column structure
+
+    Returns
+    -------
+    Series of daily rank IC values (indexed by date).
+    """
+    return cross_sectional_ic(factor_wide, rets, method="rank", min_stocks=30)
+
+
+def dedup_by_correlation(
+    factors: list[dict],
+    factor_values: dict[str, pd.Series],
+    threshold: float = 0.7,
+) -> tuple[list[dict], dict]:
+    """Greedily deduplicate factors by IC time-series correlation.
+
+    Starting from the highest-scored factor, keep it, then skip any
+    subsequent factor whose IC time-series has correlation > threshold
+    with any kept factor.
+
+    Args:
+        factors: Scored factors sorted descending by score.
+        factor_values: Mapping of factor name -> daily IC Series.
+        threshold: Correlation threshold (default 0.7).
+
+    Returns:
+        (selected_factors, redundant_map) where redundant_map maps
+        factor name -> {"correlated_with": <name>, "correlation": <value>}.
+    """
+    selected: list[dict] = []
+    redundant_map: dict[str, dict[str, Any]] = {}
+
+    kept_ic: dict[str, pd.Series] = {}
+
+    for factor in factors:
+        name = factor.get("name") or factor.get("factor_name", "")
+        if not name:
+            selected.append(factor)
+            continue
+        ic_series = factor_values.get(name)
+        if (
+            ic_series is None
+            or not isinstance(ic_series, pd.Series)
+            or ic_series.dropna().empty
+        ):
+            selected.append(factor)
+            continue
+
+        redundant = False
+        for kept_name, kept_ic_series in kept_ic.items():
+            common = ic_series.align(kept_ic_series, join="inner")
+            if len(common[0]) < 10:
+                continue
+            corr = float(common[0].corr(common[1]))
+            if corr > threshold:
+                redundant_map[name] = {
+                    "correlated_with": kept_name,
+                    "correlation": round(corr, 4),
+                }
+                redundant = True
+                break
+
+        if not redundant:
+            selected.append(factor)
+            kept_ic[name] = ic_series
+
+    return selected, redundant_map
 
 
 def run_correlation_report(

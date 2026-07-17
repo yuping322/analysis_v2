@@ -11,7 +11,7 @@
 ## 架构
 
 ```
-Layer 3   应用层    cli_commands, ml, mining, scoring, visualization
+Layer 3   应用层    cli_commands, ml, scoring, visualization
 Layer 2.5 策略层    strategies（策略定义/注册/模板的唯一家，可调用 backtesting 自跑回测）
 Layer 2   执行层    backtesting, timing_engine, signals, factor_batch
 Layer 1   计算层    factors, evaluation, indicators
@@ -31,6 +31,12 @@ Layer 0   基础层    core, data, data_download
    `run_strategy_backtest` 是其薄壳），不得重新实现同一套数学
    （见 ADR-0005；`tests/test_architecture.py::
    test_ml_backtest_components_delegate_execution_core` 强制执行）
+5. `analysis_v2/` 不得 import 独立的 qsearch 项目（因子发现/挖掘现在是
+   qsearch 的职责，两者只通过 `analysis_v2/api/`（门面）+ 因子文件契约
+   （见 `docs/reference/factor_file_contract.md`）通信，禁止 Python 级
+   耦合；见 ADR-0006、`tests/test_architecture.py::test_no_qsearch_import`
+   和 `test_no_mining_module`）。GA 挖掘/alpha-lab 管道已于 2026-07-17 退役，
+   历史代码见 git tag `pre-mining-retirement`
 
 ## 目录
 
@@ -53,8 +59,10 @@ analysis_v2/
 │                  # 全部策略只在此注册（ALL_STRATEGIES），无仓库根目录平行版本（ADR-0004）
 ├── evaluation/    # 因子评估（IC、FDR、Tear Sheet）
 ├── factor_batch/  # 批量因子计算（新引擎）
-├── mining/        # 遗传算法因子挖掘
 ├── ml/            # 机器学习（LightGBM、XGBoost）
+├── api/           # 面向外部消费方（qsearch 等）的稳定门面，唯一允许被
+│                  # 外部 import 的模块；见 ADR-0006、
+│                  # docs/design/foundation_consolidation_plan_20260717.md
 ├── cli_commands/  # CLI 子命令
 └── docs/          # 文档
     ├── reference/ # 知识/参考（系统全景、信号架构、数据字典等）
@@ -84,9 +92,7 @@ data_cache/
 │   ├── backtest/     # 回测输出
 │   ├── evaluation/   # 评估结果
 │   ├── reports/      # 报告输出
-│   ├── mining/       # 挖掘结果
-│   │   ├── ga_batch/ # GA 批次输出
-│   │   └── champions/# 冠军因子
+│   ├── mining/       # discover-groups 因子组发现管道输出（GA 挖掘已退役，见 ADR-0006）
 │   ├── audit/        # 审计日志
 │   └── ml/           # ML 实验
 │       ├── v2/       # v2 版本实验
@@ -103,7 +109,7 @@ data_cache/
 | 评估 | `temp/evaluation/` | 因子/信号评估结果 |
 | 报告 | `temp/reports/` | 分析报告输出 |
 | ML 实验 | `temp/ml/v2/`, `temp/ml/v3/` | 机器学习版本实验 |
-| 挖掘 | `temp/mining/` | 遗传算法挖掘结果 |
+| 因子组发现 | `temp/mining/` | `eval discover-groups` 管道输出 |
 | 审计 | `temp/audit/` | 流水线审计日志 |
 
 ### 路径常量
@@ -117,7 +123,6 @@ from analysis_v2.core.config import (
     # 临时数据
     TEMP_BACKTEST_DIR, TEMP_EVALUATION_DIR, TEMP_REPORTS_DIR,
     TEMP_MINING_DIR, TEMP_AUDIT_DIR,
-    TEMP_GA_BATCH_DIR, TEMP_CHAMPIONS_DIR,
     TEMP_ML_V2_DIR, TEMP_ML_V3_DIR,
 )
 ```
@@ -209,8 +214,6 @@ test_*.py         # 测试类（临时）
 当 `scripts/` 中的脚本需要复用时，按以下优先级迁移：
 
 1. **P1 - 数据管理**: `data backfill` → 复用 backfill_missing_columns.py
-2. **P3 - 研究挖掘**: `research mine eval` → 复用 eval_and_backtest_factors.py
-4. **P4 - ML因子**: `research ga-explore --ml-factors` → 复用 mining_from_ml_factors.py
 
 ## 环境变量
 

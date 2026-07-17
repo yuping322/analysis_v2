@@ -4,7 +4,7 @@
 - data:     Layer 0 · 数据管理
 - factor:   Layer 1 · 因子计算/清单/导入
 - eval:     Layer 3 · 因子评估/认证/审计
-- mine:     Layer 3 · 遗传挖掘/ML/冠军
+- mine:     Layer 3 · ML 训练/冠军因子同步
 - backtest: Layer 2 · 回测/组合/风控
 - timing:   Layer 2 · 择时引擎/信号
 - market:   Layer 3 · 市场状态/评分/新闻

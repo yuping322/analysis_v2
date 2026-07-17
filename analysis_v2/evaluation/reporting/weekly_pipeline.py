@@ -10,23 +10,16 @@ import logging
 import os
 import shutil
 from datetime import datetime
-from pathlib import Path
 
 import pandas as pd
 
+from analysis_v2.core.config import TEMP_EVALUATION_DIR
 from analysis_v2.evaluation.statistics.composite import run_composite_research
 from analysis_v2.evaluation.statistics.fast_batch_evaluator import run_factor_pool
 
 logger = logging.getLogger("pipeline_weekly")
 
-OUT_BASE = os.path.join(
-    Path(__file__).resolve().parent.parent.parent,
-    "data_cache",
-    "temp",
-    "evaluation",
-    "factor_pool_scan",
-)
-OUT_BASE = str(OUT_BASE)
+OUT_BASE = str(TEMP_EVALUATION_DIR / "factor_pool_scan")
 
 
 def find_previous_week(today_str):
