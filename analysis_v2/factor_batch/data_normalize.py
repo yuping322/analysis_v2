@@ -307,10 +307,13 @@ def resolve_trading_dates(
     start: str,
     end: str,
 ) -> list[str]:
-    """获取实际交易日列表。
+    """获取实际交易日列表（仅工作日，去重）。
 
     优先使用 DataSourceContext 中数据源的交易日历（内存缓存），
     不可用时回退到 DuckDB 扫描 parquet 文件。
+
+    交易日历可能包含周末（SessionDataSource 缓存聚合导致），
+    这里始终过滤周六/周日 + 去重，保证返回纯工作日。
 
     Parameters
     ----------
@@ -324,7 +327,7 @@ def resolve_trading_dates(
     Returns
     -------
     list[str]
-        排序后的交易日列表。
+        排序后的工作日列表。
     """
     from ..data.abstract_data_source import DataSourceContext
 
@@ -333,7 +336,9 @@ def resolve_trading_dates(
         try:
             cal = ds.get_trading_calendar(start_date=start, end_date=end)
             if cal is not None and len(cal) > 0:
-                return [str(d.date()) for d in cal]
+                filtered = _filter_weekdays_unique(cal)
+                if filtered:
+                    return filtered
         except Exception:
             pass
 
@@ -350,9 +355,26 @@ def resolve_trading_dates(
             """,
             [str(data_dir), start, end],
         ).fetchall()
-        return [str(row[0]) for row in result]
+        return _filter_weekdays_unique([row[0] for row in result])
     finally:
         con.close()
+
+
+def _filter_weekdays_unique(dates) -> list[str]:
+    """Filter out weekends (Sat/Sun) and deduplicate, preserving order."""
+    seen: set[str] = set()
+    result: list[str] = []
+    for d in dates:
+        try:
+            ts = pd.Timestamp(d.date() if hasattr(d, "date") else d)
+        except Exception:
+            continue
+        if ts.weekday() < 5:
+            date_str = str(ts.date())
+            if date_str not in seen:
+                seen.add(date_str)
+                result.append(date_str)
+    return result
 
 
 def normalize_panel_cross_sectional(

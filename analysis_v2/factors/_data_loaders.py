@@ -90,6 +90,11 @@ def _merge_financial_tables(
         framed = _financial_frame_with_pub(df)
         if framed is None or framed.empty:
             continue
+        # 同一 symbol 同一 pub_date 多行（季度财报多次更新/不同口径），
+        # 每列首个非 NaN 合并成一行；否则下游构造 DataFrame 时
+        # 同 index 会触发 "cannot reindex on an axis with duplicate labels"。
+        if framed["pub_date"].duplicated().any():
+            framed = _coalesce_duplicate_pub_dates(framed)
         prefix = prefix_map.get(table_name, f"{table_name}_")
         idx = pd.to_datetime(framed["pub_date"], errors="coerce")
         for col in framed.columns:
@@ -102,7 +107,25 @@ def _merge_financial_tables(
             all_parts[key] = pd.Series(framed[col].values, index=idx)
     if not all_parts:
         return None
-    return pd.DataFrame(all_parts).sort_index()
+    frame = pd.DataFrame(all_parts).sort_index()
+    # 跨 table 同一 pub_date 也可能产生重复 index（income/balance/cashflow
+    # 共享报告期但 column 不同）。groupby(level=0).first() 取每列首个非 NaN。
+    if frame.index.duplicated().any():
+        frame = frame.groupby(level=0).first()
+    return frame
+
+
+def _coalesce_duplicate_pub_dates(framed):
+    """把同一 pub_date 多行合并为单行：每列取首个非 NaN。"""
+    import numpy as np
+    def _first_non_null(s):
+        dropped = s.dropna()
+        if not dropped.empty:
+            return dropped.iloc[0]
+        return s.iloc[0] if not s.empty else np.nan
+
+    grouped = framed.groupby("pub_date", sort=False, as_index=False).agg(_first_non_null)
+    return grouped.reindex(columns=framed.columns)
 
 
 if TYPE_CHECKING:
@@ -257,7 +280,11 @@ def load_financial_columns(
             )
 
         if rm_series is not None:
-            rm_aligned, _ = _align_to_ref(rm_series.to_frame(), sym, daily_ref, ref_idx)
+            rm_df = rm_series.to_frame()
+            # 同 symbol 同一 pub_date 多行（财报多次更新）必须先 de-dup
+            if rm_df.index.duplicated().any():
+                rm_df = rm_df.groupby(level=0).first()
+            rm_aligned, _ = _align_to_ref(rm_df, sym, daily_ref, ref_idx)
             all_rm.append(pd.Series(rm_aligned.iloc[:, 0].values, index=sym_ref_idx))
 
     result: dict[str, np.ndarray] = {}

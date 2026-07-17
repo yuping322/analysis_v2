@@ -55,15 +55,18 @@ analysis_v2/
 ├── factor_batch/  # 批量因子计算（新引擎）
 ├── mining/        # 遗传算法因子挖掘
 ├── ml/            # 机器学习（LightGBM、XGBoost）
-└── cli_commands/  # CLI 子命令
+├── scoring/       # 投资评分（ETF / 主动基金 / 组合 / 拥挤度）
+├── attribution/   # 收益归因
+├── api/           # 统一 API 层（do / list_presets / quick_eval / evaluate_factors 等）
+├── cli_commands/  # CLI 子命令
+└── docs/          # 文档
+    ├── reference/ # 知识/参考（系统全景、信号架构、数据字典等）
+    ├── design/    # 设计文档（仍有后续工作）
+    ├── plans/     # 路线图 & 执行计划
+    ├── tasks/     # Claude agent playbooks（7 个任务模板）
+    └── adr/       # 架构决策记录
 
-根目录（docs/ 在此，不在 analysis_v2/ 下）
-├── docs/          # 文档
-│   ├── reference/ # 知识/参考（系统全景、信号架构、数据字典等）
-│   ├── design/    # 设计文档（仍有后续工作）
-│   ├── plans/     # 路线图 & 执行计划
-│   ├── tasks/     # Claude agent playbooks（7 个任务模板）
-│   └── adr/       # 架构决策记录
+根目录
 ├── data_cache/    # Parquet 数据缓存
 ├── tests/         # 测试（pytest）
 └── output/        # 分析报告输出
@@ -209,8 +212,8 @@ test_*.py         # 测试类（临时）
 当 `scripts/` 中的脚本需要复用时，按以下优先级迁移：
 
 1. **P1 - 数据管理**: `data backfill` → 复用 backfill_missing_columns.py
-2. **P3 - 研究挖掘**: `research mine eval` → 复用 eval_and_backtest_factors.py
-4. **P4 - ML因子**: `research ga-explore --ml-factors` → 复用 mining_from_ml_factors.py
+2. **P2 - 研究挖掘**: `research mine eval` → 复用 eval_and_backtest_factors.py
+3. **P3 - ML因子**: `research ga-explore --ml-factors` → 复用 mining_from_ml_factors.py
 
 ## 环境变量
 

@@ -322,3 +322,60 @@ def daily_ref():
     ]
     df = pd.DataFrame(rows)
     return df.sort_values(["symbol", "date"]).reset_index(drop=True)
+
+
+class TestMergeFinancialHandlesDuplicatePubDates:
+    """BugFix 2026-07-15: financial_balance/income/cashflow 的 (symbol, pub_date)
+    同一 symbol 同一 pub_date 多行（季度财报多次更新）会触发
+    "cannot reindex on an axis with duplicate labels"。
+    _coalesce_duplicate_pub_dates 必须把每列首个非 NaN 合并成一行。"""
+
+    def test_no_dup_passthrough(self):
+        from analysis_v2.factors._data_loaders import _coalesce_duplicate_pub_dates
+        import pandas as pd
+        df = pd.DataFrame({
+            "pub_date": pd.to_datetime(["2024-03-31", "2024-06-30"]),
+            "foo": [1.0, 2.0],
+        })
+        out = _coalesce_duplicate_pub_dates(df)
+        assert len(out) == 2
+        assert list(out["foo"]) == [1.0, 2.0]
+
+    def test_dup_collapsed_with_first_non_null(self):
+        from analysis_v2.factors._data_loaders import _coalesce_duplicate_pub_dates
+        import pandas as pd
+        df = pd.DataFrame({
+            "pub_date": pd.to_datetime(["2024-03-31"] * 3),
+            "foo": [1.0, float("nan"), 3.0],
+            "bar": [float("nan"), 5.0, float("nan")],
+        })
+        out = _coalesce_duplicate_pub_dates(df)
+        assert len(out) == 1
+        assert out["foo"].iloc[0] == 1.0
+        assert out["bar"].iloc[0] == 5.0
+
+    def test_merge_financial_tables_with_duplicate_pub_dates(self):
+        """End-to-end: _merge_financial_tables 同日多行不再抛异常。"""
+        import pandas as pd
+        from analysis_v2.factors._data_loaders import _merge_financial_tables
+        # single symbol balance with 2 rows for same pub_date
+        bal = pd.DataFrame({
+            "pub_date": pd.to_datetime(["2024-03-31", "2024-03-31"]),
+            "total_assets": [100.0, 200.0],
+            "total_equity": [float("nan"), 30.0],
+        })
+        inc = pd.DataFrame({
+            "pub_date": pd.to_datetime(["2024-03-31", "2024-03-31"]),
+            "net_profit": [10.0, float("nan")],
+        })
+        result = _merge_financial_tables(
+            {"balance": bal, "income": inc}, fields=None,
+        )
+        assert result is not None
+        assert len(result) == 1
+        # total_assets: 100 (first)
+        # total_equity: 30 (NaN + 30, first non-NaN)
+        # income_net_profit: 10
+        assert result["total_assets"].iloc[0] == 100.0
+        assert result["total_equity"].iloc[0] == 30.0
+        assert result["income_net_profit"].iloc[0] == 10.0
