@@ -23,8 +23,11 @@ Layer 0   基础层    core, data, data_download
 1. `backtesting/` 不得 import `analysis_v2.strategies` 或 `analysis_v2.ml`
 2. `strategies/` 不得 import `analysis_v2.ml`（组件协议在 `core/component.py`，
    横截面算子在 `factors/cross_section_ops.py`，均可直接使用）
-3. 策略内不执行 ML 模型推理——由 `ml/platform` 算好分数面板后以
-   `ml_score_panel` 传入（依赖倒置）
+3. `strategies/` 与 `ml/` **零耦合**（ADR-0009）：策略不 import ml，也不接收
+   ML 分数面板（`StrategyContext` 无 `ml_score_panel` 字段）。ml 是独立旁挂
+   包（分数工厂），其产物 ScorePanel/Weights 以文件落盘
+   （`ml.export_weights` → `data_cache/ml_data/`），由使用者**手动搬运**进
+   主链（`backtesting.execute_weights`）——不存在连接两者的代码路径
 4. `ml/` 不得自带执行核心——建仓（选股/调仓频率/止损覆盖层等）可以在 ml 侧
    实现，但收益/turnover/成本/指标计算必须委托给
    `backtesting/strategy_runner.py::execute_weights`（唯一执行原语，

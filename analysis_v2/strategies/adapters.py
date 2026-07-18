@@ -125,15 +125,10 @@ class CombinedStrategyAdapter:
         close_panel: pd.DataFrame,
         **kwargs: Any,
     ) -> pd.DataFrame:
-        ml_model = kwargs.pop("ml_model", None)
-        ml_factor_cols = kwargs.pop("ml_factor_cols", None)
-
         # CombinedStrategy.run expects close_panel optional; pass it through.
         result = self._strategy.run(
             factor_panels=factor_panels,
             close_panel=close_panel,
-            ml_model=ml_model,
-            ml_factor_cols=ml_factor_cols,
         )
         if result is None or result.empty:
             return pd.DataFrame()

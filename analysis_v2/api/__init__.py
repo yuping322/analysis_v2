@@ -947,9 +947,7 @@ def factor_pipeline(  # noqa: PLR0913
     baseline_panels: dict[str, pd.DataFrame] | None = None
     baseline_weights: dict[str, float] | None = None
     if baseline:
-        from analysis_v2.ml.platform.components.strategy.strategy_registry import (
-            ALL_STRATEGIES,
-        )
+        from analysis_v2.strategies.registry import ALL_STRATEGIES
 
         meta = ALL_STRATEGIES.get(baseline)
         if meta is None:
