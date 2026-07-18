@@ -15,6 +15,7 @@ import logging
 
 import pandas as pd
 
+from analysis_v2.strategies._runtime.overlays._config import overlay_config
 from analysis_v2.strategies._runtime.registry import register_overlay
 
 logger = logging.getLogger(__name__)
@@ -34,7 +35,7 @@ class UniverseOverlay:
         meta: object,
         context: object,
     ) -> pd.DataFrame:
-        flt = getattr(meta, "universe_filter", None) or {}
+        flt = overlay_config(meta, "universe_filter") or {}
         if not flt:
             return weights
         # M5 prerequisite: as-of universe provider

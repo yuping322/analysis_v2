@@ -60,8 +60,11 @@ analysis_v2/
 ├── evaluation/    # 因子评估（IC、FDR、Tear Sheet）
 ├── factor_batch/  # 批量因子计算（新引擎）
 ├── ml/            # 机器学习（LightGBM、XGBoost）
-├── api/           # 面向外部消费方（qsearch 等）的稳定门面，唯一允许被
-│                  # 外部 import 的模块；见 ADR-0006、
+├── scoring/       # 投资评分（ETF / 主动基金 / 组合 / 拥挤度）
+├── attribution/   # 收益归因
+├── api/           # 统一 API 层（do / quick_eval / evaluate_factors 等），同时是
+│                  # 面向外部消费方（qsearch 等）的稳定门面——唯一允许被外部
+│                  # import 的模块；见 ADR-0006、
 │                  # docs/design/foundation_consolidation_plan_20260717.md
 ├── cli_commands/  # CLI 子命令
 └── docs/          # 文档

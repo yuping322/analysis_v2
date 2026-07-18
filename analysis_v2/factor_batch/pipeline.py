@@ -487,32 +487,34 @@ def _resolve_trading_day(date: str) -> str:
 
 
 def _resolve_trading_days_batch(dates: list[str]) -> list[str]:
-    """Batch resolve: fetch calendar once, map all dates via O(1) lookup."""
+    """Batch resolve: fetch calendar once, map all dates via O(1) lookup.
+
+    始终对结果再过一遍 weekday filter，因为某些 calendar 源
+    （如 SessionDataSource 缓存）会混入周六/周日。
+    """
     try:
         from ..data.abstract_data_source import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
         if ds is None:
-            return dates
+            return _filter_weekends(dates)
         cal = ds.get_trading_calendar()
         if cal is None or len(cal) == 0:
-            return dates
+            return _filter_weekends(dates)
         cal_strs = set(str(d.date()) for d in cal)
-        resolved: list[str] = []
-        for d in dates:
-            if d in cal_strs:
-                resolved.append(d)
-                continue
-            target = pd.Timestamp(d)
-            while target.strftime("%Y-%m-%d") not in cal_strs:
-                target -= pd.Timedelta(days=1)
-            prev = target.strftime("%Y-%m-%d")
-            logger.debug("%s 非交易日 → %s", d, prev)
-            resolved.append(prev)
-        return resolved
+        # Defensive: 再过一遍 weekday filter 以兜底坏 calendar
+        return _filter_weekends([d for d in dates if d in cal_strs])
     except Exception as e:
-        logger.warning("resolve_trading_days_batch failed: %s, using raw dates", e)
-        return dates
+        logger.warning(
+            "resolve_trading_days_batch failed: %s, falling back to weekday filter",
+            e,
+        )
+        return _filter_weekends(dates)
+
+
+def _filter_weekends(dates: list[str]) -> list[str]:
+    """Drop Saturday/Sunday dates as minimum safety (calendar unavailable)."""
+    return [d for d in dates if pd.Timestamp(d).weekday() < 5]
 
 
 def _resolve_factors(config: BatchConfig) -> list[str]:

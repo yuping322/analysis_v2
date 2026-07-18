@@ -17,8 +17,8 @@ from analysis_v2.core.config import (
 )
 from analysis_v2.core.factor_cache import FactorCache
 from analysis_v2.core.run_context import get_run_context, has_run_context
-from analysis_v2.factors.expression.safe_eval import eval_on_panel
-from analysis_v2.evaluation.statistics.ic.factor_correlation import compute_rank_ic
+from analysis_v2.factors.expression import evaluate_panel_expression as eval_on_panel
+from analysis_v2.evaluation.statistics import compute_rank_ic
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +86,7 @@ def _cmd_champions_sync(args: argparse.Namespace) -> int:
 
     当 champion_registry.json 被外部修改或新注册后, 用此命令同步。
     """
-    from analysis_v2.factors.base import FactorRegistry
+    from analysis_v2.factors import FactorRegistry
 
     path = args.file
     if not path:
@@ -94,7 +94,7 @@ def _cmd_champions_sync(args: argparse.Namespace) -> int:
 
         path = str(PROJECT_ROOT / "champions" / "champions_registry.json")
 
-    from analysis_v2.factors.champion_factors import sync_champions_to_factors
+    from analysis_v2.factors import sync_champions_to_factors
 
     synced = sync_champions_to_factors(path)
 
@@ -141,9 +141,7 @@ def _dedup_specified_factors(args: argparse.Namespace) -> dict:
     from analysis_v2.evaluation.pipeline.discovery import FactorDiscovery
     from analysis_v2.evaluation.pipeline.loader import DataLoader
     from analysis_v2.core.panel import build_returns_panel
-    from analysis_v2.evaluation.statistics.ic.factor_correlation import (
-        dedup_by_correlation,
-    )
+    from analysis_v2.evaluation.statistics import dedup_by_correlation
 
     factor_names = [f.strip() for f in args.factors.split(",")]
     threshold = args.threshold

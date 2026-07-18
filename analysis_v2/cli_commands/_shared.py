@@ -62,7 +62,7 @@ def _print_table(df: pd.DataFrame) -> None:
 
 
 def _to_json(result: Any) -> str:
-    from analysis_v2.factors.api.result import FactorResult
+    from analysis_v2.factors import FactorResult
 
     if isinstance(result, pd.DataFrame):
         return result.reset_index().to_json(
@@ -90,7 +90,7 @@ def _to_json(result: Any) -> str:
 
 
 def _to_human(result: Any, title: str = "Result") -> None:
-    from analysis_v2.factors.api.result import FactorResult
+    from analysis_v2.factors import FactorResult
 
     out(f"\n{'=' * 60}")
     out(f" {title}")
@@ -122,7 +122,7 @@ def _to_human(result: Any, title: str = "Result") -> None:
 
 
 def list_available_factors(category: str | None = None) -> pd.DataFrame:
-    from analysis_v2.factors.api.core import FactorAPI
+    from analysis_v2.factors import FactorAPI
 
     api = FactorAPI()
     df = api.get_all_factors()

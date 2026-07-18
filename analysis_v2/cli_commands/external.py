@@ -61,7 +61,7 @@ def _cmd_import(args: argparse.Namespace) -> int:
 
 
 def _cmd_list(args: argparse.Namespace) -> int:
-    from analysis_v2.factors.base import FactorRegistry
+    from analysis_v2.factors import FactorRegistry
 
     try:
         names = FactorRegistry.list_factors()
@@ -76,8 +76,7 @@ def _cmd_list(args: argparse.Namespace) -> int:
             factor = FactorRegistry.get(name)
         except Exception:
             continue
-        from analysis_v2.factors.external.panel_factor import PanelExpressionFactor
-        from analysis_v2.factors.external.stored_factor import StoredValueFactor
+        from analysis_v2.factors.external import PanelExpressionFactor, StoredValueFactor
 
         if isinstance(factor, PanelExpressionFactor):
             ftype = "panel"
@@ -108,9 +107,8 @@ def _cmd_list(args: argparse.Namespace) -> int:
 
 
 def _cmd_unregister(args: argparse.Namespace) -> int:
-    from analysis_v2.factors.base import FactorRegistry
-    from analysis_v2.factors.external.panel_factor import PanelExpressionFactor
-    from analysis_v2.factors.external.stored_factor import StoredValueFactor
+    from analysis_v2.factors import FactorRegistry
+    from analysis_v2.factors.external import PanelExpressionFactor, StoredValueFactor
 
     all_names = FactorRegistry.list_factors() if not args.names else args.names
     to_remove = []

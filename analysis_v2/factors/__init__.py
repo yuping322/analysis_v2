@@ -289,10 +289,16 @@ def __getattr__(name: str):
 from .api import CachedFactorAPI, CachedQueryBuilder, FactorAPI, FactorResult
 
 # 基类与注册表
-from .base import FactorBase, FactorRegistry
+from .base import FactorBase, FactorRegistry, get_dynamic_factors
 
 # 注册惰性加载回调（必须在模块导入完成前设置）
 FactorRegistry.set_lazy_loader(_lazy_load_factor)
+
+# 冠军因子桥接（GA 挖掘 → FactorRegistry）
+from .champion_factors import sync_champions_to_factors
+
+# 复合表达式因子（依赖解析）
+from .compound import resolve_dependencies
 
 # 工厂模块
 from .factory import IndicatorFactor, create_factor, register_all_talib
@@ -318,8 +324,11 @@ __all__ = [
     "PostProcessStep",
     "Preprocessor",
     "create_factor",
+    "get_dynamic_factors",
     "rank_pct",
     "rank_standardize_with_fill",
     "register_all_talib",
+    "resolve_dependencies",
+    "sync_champions_to_factors",
     "zscore_cross_section",
 ]

@@ -14,6 +14,7 @@ import logging
 
 import pandas as pd
 
+from analysis_v2.strategies._runtime.overlays._config import overlay_config
 from analysis_v2.strategies._runtime.registry import register_overlay
 
 logger = logging.getLogger(__name__)
@@ -32,7 +33,7 @@ class IndustryCapOverlay:
         meta: object,
         context: object,
     ) -> pd.DataFrame:
-        cap = float(getattr(meta, "industry_cap_pct", 0.0) or 0.0)
+        cap = float(overlay_config(meta, "industry_cap_pct") or 0.0)
         if cap <= 0.0:
             return weights
         provider = getattr(context, "industry_provider", None)

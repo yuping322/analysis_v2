@@ -34,11 +34,16 @@ from .fetcher import DataFetcher
 
 
 def _get_default_symbols_for_backfill():
-    """获取backfill模式下的默认股票列表（商业900支）"""
+    """backfill 模式默认股票列表（商业 900 支）。
+
+    非 backfill 模式（--date / --start/--end / auto_update）调用方应传入 None，
+    由 fetcher 内部走 `_load_full_symbols()` 取全市场。
+    """
     try:
         from analysis_v2.core.symbols import get_commercial_symbols
 
-        return get_commercial_symbols()[:900]
+        syms = get_commercial_symbols()
+        return syms[:900] if syms else DEFAULT_SYMBOLS
     except Exception:
         return DEFAULT_SYMBOLS
 
@@ -98,6 +103,7 @@ def main():
     from analysis_v2.data.router import AutoDataSource
 
     _shutdown_flag = False
+
     def _shutdown(signum, frame):
         nonlocal _shutdown_flag
         if _shutdown_flag:
@@ -166,10 +172,16 @@ def main():
             return
 
         if not args.symbols:
-            symbols = _get_default_symbols_for_backfill()
             if args.backfill:
+                symbols = _get_default_symbols_for_backfill()
                 logging.info(
                     "Using commercial 900 symbols for backfill (override with --symbols)"
+                )
+            else:
+                # 非 backfill：传 None 让 fetcher 内部走 `_load_full_symbols()`
+                symbols = None
+                logging.info(
+                    "Using full-market symbols (use --symbols/--backfill to override)"
                 )
         else:
             symbols = args.symbols

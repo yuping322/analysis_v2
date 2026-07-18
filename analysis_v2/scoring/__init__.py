@@ -15,3 +15,21 @@ Architecture constraint:
     scoring.portfolio/   - 四维度组合评估
     scoring.crowding/    - 拥挤度分析与警报
 """
+
+from __future__ import annotations
+
+from .crowding import CrowdingConfig, compute_crowding_score, render_dashboard_ascii
+from .etf import ETFEvaluator
+from .fund import FundScorer
+from .portfolio import evaluate_all as evaluate_portfolio
+from .portfolio import render_report as render_portfolio_report
+
+__all__ = [
+    "CrowdingConfig",
+    "ETFEvaluator",
+    "FundScorer",
+    "compute_crowding_score",
+    "evaluate_portfolio",
+    "render_dashboard_ascii",
+    "render_portfolio_report",
+]

@@ -36,8 +36,18 @@ analysis_v2/
 ├── factor_batch/  # 批量因子计算（新引擎）
 ├── mining/        # 遗传算法因子挖掘
 ├── ml/            # 机器学习（LightGBM、XGBoost）
+├── scoring/       # 投资评分（ETF / 主动基金 / 组合 / 拥挤度）
+├── strategies/    # 策略唯一家：base/templates/registry + legacy/production/composite/regime
+│                  # 全部策略只在此注册（ALL_STRATEGIES），无仓库根目录平行版本（ADR-0004）
+├── attribution/   # 收益归因
+├── api/           # 统一 API 层（do / list_presets / quick_eval / evaluate_factors 等）
 ├── cli_commands/  # CLI 子命令
 └── docs/          # 设计文档
+    ├── reference/ # 知识/参考
+    ├── design/    # 设计文档
+    ├── plans/     # 路线图 & 执行计划
+    ├── tasks/     # Claude agent playbooks
+    └── adr/       # 架构决策记录（含 0003 策略层统一、0005 执行核心合并）
 
 根目录
 ├── data_cache/    # Parquet 数据缓存
@@ -188,8 +198,8 @@ test_*.py         # 测试类（临时）
 当 `scripts/` 中的脚本需要复用时，按以下优先级迁移：
 
 1. **P1 - 数据管理**: `data backfill` → 复用 backfill_missing_columns.py
-2. **P3 - 研究挖掘**: `research mine eval` → 复用 eval_and_backtest_factors.py
-4. **P4 - ML因子**: `research ga-explore --ml-factors` → 复用 mining_from_ml_factors.py
+2. **P2 - 研究挖掘**: `research mine eval` → 复用 eval_and_backtest_factors.py
+3. **P3 - ML因子**: `research ga-explore --ml-factors` → 复用 mining_from_ml_factors.py
 
 ## 统一 API 层 (analysis_v2.api)
 
@@ -239,7 +249,7 @@ uv run python3 scripts/_reference_script_eval.py
 - API 函数会缓存导入结果，多次调用不会重复加载
 - 数据加载类函数（load_factors, load_market_data, quick_eval）需读 Parquet 文件，首次调用可能较慢
 - 轻量级函数（list_presets, factor_availability）响应时间 < 1s
-- 参考脚本中的重数据操作（quick_eval, evaluate_factors）标记了 `@pytest.mark.slow`
+- 参考脚本 `scripts/_reference_script_eval.py` 以 `python3 scripts/_reference_script_eval.py` 直接运行，无 pytest mark；长操作（quick_eval, evaluate_factors）首次调用可能耗时数十秒
 
 
 ## 环境变量
@@ -551,26 +561,6 @@ PLANS 中已注册：`daily` / `bulk` / `event` / `ondemand`(别名) / `all` / `
   4. fixture 改 `@classmethod` 形态（pytest 9 class-scoped fixture 不再警告）
   5. 复跑命令：`uv run pytest tests/strategies/test_composite_factor.py -v --no-cov`
 
-- 2026-07-12 **composite_fscore_quality 契约测试 + OOS 绩效回归锁**:
-  1. 新增 `tests/strategies/test_composite_factor.py`（15 个用例，13 passed / 2 skipped）
-     - `TestRegistration`：注册名 / aliases / category / cross_sectional / depends_on / compute+compute_batch / 无 abstractmethods
-     - `TestOOSPerformanceBaseline`：params 锁住 `oos_sharpe_2y=1.060`、`oos_annual_return_2y=0.3005`、`oos_max_drawdown_2y=-0.3010`；面板形状合理性；横截面 z-score 行均值 ≈ 0
-     - `TestInternals`：`_REVERSED` 集合（`accrual` / `debt_to_equity_ratio`）/ 5 个 source factors / `_zscore_cross_section` 零均值单位方差
-  2. 数据相关用例 (`composite_panel` fixture) 在源因子未缓存时 `pytest.skip`，避免假阳；其余契约不依赖数据
-  3. 锁定基准：未来任何把 Sharpe 拉到 < 1.0、AnnRet < 25% 的回归都会在此 test 显形
-  4. fixture 改 `@classmethod` 形态（pytest 9 class-scoped fixture 不再警告）
-  5. 复跑命令：`uv run pytest tests/strategies/test_composite_factor.py -v --no-cov`
-
-- 2026-07-12 **composite_fscore_quality 契约测试 + OOS 绩效回归锁**:
-  1. 新增 `tests/strategies/test_composite_factor.py`（15 个用例，13 passed / 2 skipped）
-     - `TestRegistration`：注册名 / aliases / category / cross_sectional / depends_on / compute+compute_batch / 无 abstractmethods
-     - `TestOOSPerformanceBaseline`：params 锁住 `oos_sharpe_2y=1.060`、`oos_annual_return_2y=0.3005`、`oos_max_drawdown_2y=-0.3010`；面板形状合理性；横截面 z-score 行均值 ≈ 0
-     - `TestInternals`：`_REVERSED` 集合（`accrual` / `debt_to_equity_ratio`）/ 5 个 source factors / `_zscore_cross_section` 零均值单位方差
-  2. 数据相关用例 (`composite_panel` fixture) 在源因子未缓存时 `pytest.skip`，避免假阳；其余契约不依赖数据
-  3. 锁定基准：未来任何把 Sharpe 拉到 < 1.0、AnnRet < 25% 的回归都会在此 test 显形
-  4. fixture 改 `@classmethod` 形态（pytest 9 class-scoped fixture 不再警告）
-  5. 复跑命令：`uv run pytest tests/strategies/test_composite_factor.py -v --no-cov`
-
 - 2026-07-09 **事件驱动数据分层（按需实时拉）**:
   1. `data_download/plans.py` 新增 EVENT_PLAN（11 张表，8 个 stage），从 DAILY_PLAN 抽离 5 个事件型 stage：`block_deal_summary`、`limit_up_pool/limit_down_pool`、`call_auction`、`fund_portfolio`
   2. `data_download/plans.PLANS` 注册 `event` / `ondemand` 别名
@@ -631,12 +621,11 @@ PLANS 中已注册：`daily` / `bulk` / `event` / `ondemand`(别名) / `all` / `
   2. evaluate_factors() returns→close_panel + min_dates 参数（原 API 误导传参）
   3. factor_availability() 返回每因子可用性 dict（原为汇总计数）
 - 2026-07-04 compute_enhanced_metrics 默认 min_dates=15→10（匹配 quick_eval）
-- 2026-07-04 添加 scripts/template_research.py（FactorCache + FactorEval + CLI 输出模板）
 - 2026-07-04 pre-commit hook: 禁止直接 import akshare/tushare/baostock
 - 2026-07-06 修复 valuation 类因子（pe/pb/ps/pcf/market_cap/circulating_market_cap）`compute_batch` 增加 fast path：`_ctx=None` 时直接批量读 `stock_valuation`，绕过 PanelContext 构建。修复 `_phase_compute._phase2_multi_date` 在 `--categories valuation` 路径上构建 5500×250×1600 PanelContext 却只用 ~10 列的浪费。新增 `_should_skip_panel_ctx()` helper 让 `financial` file_group 中无 `_ctx` 参数依赖的因子组自动跳过 panel 构建。详见 AGENTS.md 第四条「资源受限场景的因子补算」。
 - 2026-07-03 修复 market_state.py 惰性导入 Bug（MarketState / compute_state_conditional_alpha / SentimentCycleRegimeSignal），修复 market state run 数据不存在时的崩溃
 - 2026-07-03 全面测试 12+ CLI 命令及其子命令，全部通过
-- 2026-07-03 AGENTS.md 修正 import 路径（FactorCacheManager→FactorCache, ExprEvaluator→compile_formula），修正 4 处 typo（analyse-v2→analysis-v2）
+- 2026-07-03 AGENTS.md 补充 FactorCache 高层 API 入口（`core/factor_cache.py`，与 `core/cache/manager.py` 的 FactorCacheManager 并存；前者面向因子面板读取，后者偏底层存取）；ExprEvaluator→compile_formula；修正 4 处 typo（analyse-v2→analysis-v2）
 - 2026-07-01 追加 3 章节（任务模式 / 输出约定 / 错误处理），来源 `docs/task_automation_plan_20260701.md` §3.2 / §3.5。配套 7 个任务模板见 `docs/tasks/`。
 
 ---
@@ -873,8 +862,8 @@ analysis-v2 eval tear-sheet --factor my_factor --start 2026-01-01
 ```
 
 ```python
-# 复用模块
-from analysis_v2.evaluation import evaluate_factor
+# 复用模块（注意：evaluate_factor 位于 ml.platform 下，不可从 evaluation 导入）
+from analysis_v2.ml.platform.evaluators.full_evaluator import evaluate_factor
 report = evaluate_factor(factor_name, start="2026-01-01", end="2026-07-03")
 ```
 
@@ -888,8 +877,8 @@ report = evaluate_factor(factor_name, start="2026-01-01", end="2026-07-03")
 | `analysis_v2.data.router` | `AutoDataSource` | 自动路由数据源 |
 | `analysis_v2.data.storage` | `StorageDataSource` | 读取本地缓存 |
 | `analysis_v2.factor_batch` | `FactorBatchEngine` | 批量因子计算 |
-| `analysis_v2.evaluation` | `evaluate_factor` | 因子评估 |
-| `analysis_v2.factors.registry` | `FactorRegistry` | 因子注册表 |
+| `analysis_v2.evaluation` | `FactorEval`, `UnifiedEvaluator` | 因子评估（statistics.FactorEval 门面、reporting.UnifiedEvaluator 全流程）；单因子 ML 评估用 `ml.platform.evaluators.full_evaluator.evaluate_factor` |
+| `analysis_v2.factors.base` | `FactorRegistry` | 因子注册表（亦经 `factors.__init__` re-export） |
 
 ### 第七条：走通一个完整的离线分析
 
