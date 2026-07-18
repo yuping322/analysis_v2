@@ -17,9 +17,6 @@ Also provides parametrized data factories for:
 
 from __future__ import annotations
 
-from typing import Any
-from unittest.mock import patch
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -375,65 +372,6 @@ def wide_factor_panel(mock_factor_panel: pd.DataFrame) -> dict[str, pd.DataFrame
     """Wide-format factor panel (dict of date x symbol DataFrames)."""
     pf = PanelFactory()
     return pf.to_wide(mock_factor_panel)
-
-
-# ---------------------------------------------------------------------------
-# Global mocks to prevent real data loading during tests
-# ---------------------------------------------------------------------------
-# grade_a_plus → evaluate_pools → get_pool_symbols triggers DuckDB init
-# which hangs when no real market data is configured.  We patch it to use
-# the panel's market_cap quantile fallback directly.
-# ---------------------------------------------------------------------------
-
-
-@pytest.fixture(autouse=True)
-def mock_pool_symbols(request: pytest.FixtureRequest) -> None:
-    """Prevent real pool data loading during tests — use panel cap quantiles."""
-    # Only apply when no explicit marker says "use real pool data"
-    if "use_real_pool_data" in request.keywords:
-        yield
-        return
-
-    with patch(
-        "analysis_v2.ml.platform.evaluators.pool_grader.get_pool_symbols"
-    ) as mock_get:
-
-        def _mock_get_pool_symbols(
-            pool: str,
-            panel: pd.DataFrame | None = None,
-            factors_root: Any = None,
-        ) -> set[str]:
-            pool_upper = pool.upper()
-            if panel is not None and isinstance(panel.index, pd.MultiIndex):
-                syms: set[str] = set(panel.index.get_level_values(1).unique())
-                if pool_upper == "ALL":
-                    return syms
-                if "market_cap" in panel.columns:
-                    cap_median = (
-                        panel["market_cap"]
-                        .groupby(level=1)
-                        .median()
-                        .reindex(list(syms))
-                        .dropna()
-                    )
-                    if not cap_median.empty:
-                        sorted_idx = cap_median.sort_values(ascending=False).index
-                        n = len(sorted_idx)
-                        if pool_upper == "HS300":
-                            return set(sorted_idx[: max(1, n // 4)])
-                        if pool_upper == "ZZ500":
-                            lo = max(0, n // 4)
-                            hi = min(len(sorted_idx), 3 * n // 4)
-                            return set(sorted_idx[lo:hi])
-                        if pool_upper == "ZZ1000":
-                            lo = max(0, n // 4)
-                            hi = min(len(sorted_idx), 3 * n // 4)
-                            return set(sorted_idx[lo:hi])
-                return syms
-            return set()
-
-        mock_get.side_effect = _mock_get_pool_symbols
-        yield
 
 
 @pytest.fixture

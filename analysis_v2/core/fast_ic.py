@@ -20,6 +20,54 @@ from analysis_v2.core.metrics import annualized_return, max_drawdown
 logger = logging.getLogger("factor_pool")
 
 
+def _vectorized_rank_ic(
+    factor: pd.DataFrame, returns: pd.DataFrame, min_stocks: int
+) -> pd.Series:
+    """Cross-sectional Spearman IC per date, vectorized across all dates.
+
+    Numerically equivalent to ``ic_core.cross_sectional_ic(factor, returns,
+    method="rank", min_stocks=min_stocks)`` (same rank-average tie-breaking,
+    same NaN/min_stocks handling) but avoids the per-date Python loop over
+    ``scipy.stats.spearmanr`` — that loop is the dominant cost of batch
+    screening hundreds of factors (see tests/api/test_api_contract.py::
+    test_screen_factors_throughput_benchmark, which this function exists to
+    satisfy). Kept local to this fast-path module rather than replacing
+    ic_core.cross_sectional_ic itself, to avoid any risk of numerical
+    drift in the many other call sites that depend on the canonical
+    (slower, scipy-based) implementation.
+
+    Args:
+        factor, returns: date x symbol panels, already aligned on the same
+            index and columns (caller's responsibility, matching how this
+            is invoked inside fast_ic_eval).
+        min_stocks: dates with fewer than this many jointly-valid
+            (non-NaN in both panels) stocks are set to NaN.
+
+    Returns:
+        Series indexed by date (NaN dropped is NOT done here — caller
+        drops as needed, matching cross_sectional_ic's contract of
+        returning NaN rather than omitting under-covered dates).
+    """
+    valid = factor.notna() & returns.notna()
+    n_valid = valid.sum(axis=1)
+
+    f_rank = factor.where(valid).rank(axis=1)
+    r_rank = returns.where(valid).rank(axis=1)
+
+    f_centered = f_rank.sub(f_rank.mean(axis=1), axis=0)
+    r_centered = r_rank.sub(r_rank.mean(axis=1), axis=0)
+
+    numerator = (f_centered * r_centered).sum(axis=1)
+    denom = np.sqrt((f_centered**2).sum(axis=1) * (r_centered**2).sum(axis=1))
+
+    with np.errstate(invalid="ignore", divide="ignore"):
+        ic = numerator / denom
+    ic = ic.where(denom > 1e-15)
+    # cross_sectional_ic uses a strict `>` (see ic_core.py) — match it.
+    ic = ic.where(n_valid > min_stocks)
+    return ic
+
+
 def fast_ic_eval(
     panels: dict[str, pd.DataFrame],
     rets: pd.DataFrame,
@@ -90,7 +138,7 @@ def fast_ic_eval(
             )
             rank_ic = rank_ic.dropna()
         else:
-            rank_ic = ic_core.cross_sectional_ic(f, r, method="rank", min_stocks=10).dropna()
+            rank_ic = _vectorized_rank_ic(f, r, min_stocks=10).dropna()
 
         if len(rank_ic) < min_dates:
             continue
