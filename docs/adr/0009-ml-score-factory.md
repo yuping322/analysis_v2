@@ -97,20 +97,41 @@ Deprecated 并指向本 ADR。platform 的组件框架（Component/PipelineBuild
 import 从 `analysis_v2.ml.platform`（根转发）改指 `analysis_v2.core.component`
 （协议本就定义在 Layer 0），使这些模块随时可整体搬迁而无 platform 依赖。
 
-**Phase 5（后续工作，按优先级）**：
+**Phase 5**：
 
-1. `components/rules/`（止损/风控/择时门控等覆盖层）→ `backtesting/rules/`，
-   与 `backtesting/risk_*.py` 家族合并去重；
-2. `components/portfolio/{optimizer,qp_optimizer}.py` → `backtesting/`，
-   与 `backtesting/optimization.py` 合并去重；
-3. `components/fusion/` 组合器 → 独立 fusion 门面（对应
+5A（已实施）— platform 内并行的**策略定义**收敛为单源：`jq_strategies`/
+`migrated_jq_strategies`/`production_strategies` 改为从 `strategies/` 薄再导出
+（30+ 调用点不动）。production 两份漂移已"先合并再收敛"：ml 独有的
+P14*/结构化 stop-loss 覆盖层/3 个因子表达式并入 `strategies/production`，
+strategies-only 的 E1/P13 补齐 stop-loss。`dedup_strategies` 为 ml 独有且零
+消费者，保持不动。`strategy_registry`/`config` 早已是 shim。
+
+5B（**审计后否决搬迁**，2026-07-18）— 原计划把 `components/rules/`、
+`components/portfolio/` 搬进 `backtesting/` 并与 `backtesting/risk_*.py`、
+`optimization.py` 合并去重。逐文件审计推翻了这个前提：
+
+- `rules/`（约 2187 行）是平台**原创** Component 逻辑（`stop_loss_rules`
+  自述 "zero offset from Strat11 source"，是门控/覆盖层），**不是**
+  `backtesting/risk_*.py`（`StopLossManager` 交易环集成）的重复实现；
+- `portfolio/` 是 `TopNEqualWeightOptimizer`（top-N 等权选股），与
+  `backtesting/optimization.py`（MVO/风险平价/Black-Litterman）算法完全不同，
+  也非重复；
+- 二者均**无任何 live 管线调用**（仅 `test_architecture` 深导入冻结清单引用），
+  属休眠的平台 Component 库。
+
+结论：搬进 backtesting 不消除任何重复（Phase 5 的初衷），反而要把平台
+`Context` 协议下沉到 core、把 Component 框架代码压进不使用 Component 的
+Layer 2 —— 净负收益。因此**不搬**。这些模块作为平台 Component 库保留在
+`ml.platform`（框架本就在 ml）；若确认长期不用，后续可直接**删除**（比搬迁
+更干净），但删除是独立决定。P4 已把它们的组件协议 import 指向
+`core.component`，无 platform 根依赖，保留此状态即可。
+
+**Phase 5 其余（后续，按优先级）**：
+
+1. `components/fusion/` 组合器 → 独立 fusion 门面（对应
    `docs/design/cli_capability_alignment_20260715.md` §9 动词 5 `combine`）；
-4. `platform/mining/ga_runner` 等 → `mining/`；
-5. platform 内 strategy shim 模块（`jq_strategies`/`production_strategies`/
-   `legacy_strategies`/`migrated_jq_strategies`/`dedup_strategies`/
-   `strategy_registry`）退役：先把 `tests/test_strategy_migration/` 与
-   `ml/quant_lab_pipeline.py` 的 import 改指 `strategies.registry`，再删除；
-6. `ml/` 顶层旧模块（`factor_combo`、`pipelines/`、`quant_lab_pipeline`）
+2. `platform/mining/ga_runner` 等 → `mining/`；
+3. `ml/` 顶层旧模块（`factor_combo`、`pipelines/`、`quant_lab_pipeline`）
    评估合并进 platform 或退役。
 
 ml **保留**且属于其护城河的能力：训练基础设施（feature/label、
