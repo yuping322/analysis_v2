@@ -32,6 +32,8 @@ from __future__ import annotations
 from analysis_v2.ml.contract import (
     SCORE_PANEL_DIR,
     WEIGHTS_DIR,
+    build_weights,
+    build_weights_from_file,
     export_weights,
     load_score_panel,
     load_weights,
@@ -52,6 +54,8 @@ __all__ = [
     "ModelEntry",
     "ModelRegistry",
     "PipelineBuilder",
+    "build_weights",
+    "build_weights_from_file",
     "export_weights",
     "load_score_panel",
     "load_weights",

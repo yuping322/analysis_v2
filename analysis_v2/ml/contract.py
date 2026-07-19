@@ -22,6 +22,7 @@ ml 侧建仓（选股/调仓频率等）合法，但收益/成本/指标数学�
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pandas as pd
 
@@ -32,12 +33,17 @@ from analysis_v2.core.contracts import (
     validate_weights,
 )
 
+if TYPE_CHECKING:
+    from analysis_v2.ml.build_weights import BuildWeightsResult
+
 SCORE_PANEL_DIR = ML_DATA_DIR / "score_panels"
 WEIGHTS_DIR = ML_DATA_DIR / "weights"
 
 __all__ = [
     "SCORE_PANEL_DIR",
     "WEIGHTS_DIR",
+    "build_weights",
+    "build_weights_from_file",
     "export_weights",
     "load_score_panel",
     "load_weights",
@@ -45,6 +51,28 @@ __all__ = [
     "to_score_panel",
     "train_and_score",
 ]
+
+
+def build_weights(
+    score_panel: pd.DataFrame,
+    **kwargs,
+) -> BuildWeightsResult:
+    """ScorePanel → gated portfolio → Weights panel (see ``ml.build_weights``)."""
+    from analysis_v2.ml.build_weights import build_weights as _build
+
+    return _build(score_panel, **kwargs)
+
+
+def build_weights_from_file(
+    score_name: str,
+    **kwargs,
+) -> BuildWeightsResult:
+    """Load saved ScorePanel and build weights (see ``ml.build_weights``)."""
+    from analysis_v2.ml.build_weights import (
+        build_weights_from_file as _build,
+    )
+
+    return _build(score_name, **kwargs)
 
 
 def to_score_panel(df: pd.DataFrame) -> pd.DataFrame:

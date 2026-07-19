@@ -236,7 +236,8 @@ def test_ml_root_exports_contract():
     from analysis_v2 import ml
 
     for name in ("train_and_score", "save_score_panel", "load_score_panel",
-                 "export_weights", "load_weights", "to_score_panel"):
+                 "export_weights", "load_weights", "to_score_panel",
+                 "build_weights", "build_weights_from_file"):
         assert hasattr(ml, name), f"ml.{name} missing from contract surface"
 
 
@@ -425,6 +426,7 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     "mining.explore.batch", "mining.explore.config", "mining.explore.runner",
     "mining.explore.seeds", "mining.factor_panel", "mining.orchestrator",
     "mining.pipeline", "mining.walk_forward", "mining.weekly_pipeline",
+    "ml.build_weights", "ml.contract",
     "ml.platform.data", "ml.platform.evaluators.a_plus_grader",
     "ml.platform.evaluators.backtest_runner", "ml.platform.evaluators.config",
     "ml.platform.ml.train_lightgbm", "ml.platform.pipeline.alpha_lab",
