@@ -236,10 +236,126 @@ class V4Config:
 
 DEFAULT_V4_CONFIG = V4Config()
 
+
+
+# ═════════════════════════════════════════════════════════════════════════
+#  Lifecycle / risk knobs (stored in StrategyMeta.config dict)
+#
+#  Foundation contract is frozen (I7 v2), so new StrategyMeta fields are
+#  forbidden. These knobs live in the existing \ dict and are read
+#  via the helpers below.
+# ═════════════════════════════════════════════════════════════════════════
+
+#: Possible values for \ lifecycle field.
+PRODUCTION_STATUS_DRAFT = "draft"
+PRODUCTION_STATUS_READY = "ready"
+PRODUCTION_STATUS_RETIRED = "retired"
+
+#: Default K for MinHoldingsWrapper. See strategies/risk/min_holdings.py.
+DEFAULT_MIN_HOLDINGS = 10
+
+#: Default decay-retire threshold. See strategies/risk/decay_monitor.py.
+DEFAULT_DECAY_RETIRE_RATIO = 0.3
+DEFAULT_DECAY_RETIRE_STREAK = 2
+
+#: Default min cash ratio for CashAllocator. See strategies/risk/cash_allocator.py.
+DEFAULT_MIN_CASH_RATIO = 0.0
+
+
+def _cfg_get(meta, key, default):
+    """Read key from meta.config with default. Safe on None / missing config."""
+    if meta is None:
+        return default
+    cfg = getattr(meta, "config", None) or {}
+    return cfg.get(key, default)
+
+
+def get_min_holdings(meta):
+    """Per-period minimum stocks to hold (K). Default 10."""
+    return int(_cfg_get(meta, "min_holdings", DEFAULT_MIN_HOLDINGS))
+
+
+def get_decay_config(meta):
+    """Return {ratio, streak} dict for DecayMonitor configuration."""
+    return {
+        "decay_retire_ratio": float(
+            _cfg_get(meta, "decay_retire_ratio", DEFAULT_DECAY_RETIRE_RATIO)
+        ),
+        "decay_retire_streak": int(
+            _cfg_get(meta, "decay_retire_streak", DEFAULT_DECAY_RETIRE_STREAK)
+        ),
+    }
+
+
+def get_min_cash_ratio(meta):
+    """Bear-market minimum cash ratio for CashAllocator. Default 0.0."""
+    return float(_cfg_get(meta, "min_cash_ratio", DEFAULT_MIN_CASH_RATIO))
+
+
+def get_production_status(meta):
+    """Lifecycle: 'draft' | 'ready' | 'retired'. Default 'draft'."""
+    return str(_cfg_get(meta, "production_status", PRODUCTION_STATUS_DRAFT))
+
+
+def get_oos_thresholds(meta):
+    """Optional OOSGateConfig override fields. Empty dict means use defaults."""
+    val = _cfg_get(meta, "oos_thresholds", {})
+    return dict(val) if isinstance(val, dict) else {}
+
+
+def set_lifecycle(
+    meta,
+    *,
+    production_status=None,
+    min_holdings=None,
+    decay_retire_ratio=None,
+    decay_retire_streak=None,
+    min_cash_ratio=None,
+    oos_thresholds=None,
+):
+    """Return a NEW StrategyMeta with requested knobs set in config.
+
+    StrategyMeta is NOT mutated in place — callers decide whether to keep
+    the old reference or replace the entry in the registry.
+    """
+    from dataclasses import replace as _dc_replace
+
+    cfg = dict(meta.config)
+    if production_status is not None:
+        cfg["production_status"] = production_status
+    if min_holdings is not None:
+        cfg["min_holdings"] = int(min_holdings)
+    if decay_retire_ratio is not None:
+        cfg["decay_retire_ratio"] = float(decay_retire_ratio)
+    if decay_retire_streak is not None:
+        cfg["decay_retire_streak"] = int(decay_retire_streak)
+    if min_cash_ratio is not None:
+        cfg["min_cash_ratio"] = float(min_cash_ratio)
+    if oos_thresholds is not None:
+        cfg["oos_thresholds"] = dict(oos_thresholds)
+    return _dc_replace(meta, config=cfg)
+
+
+# Alias for the dict-shaped decay config returned by get_decay_config.
+DecayConfigDict = dict
+
 __all__ = [
     "DEFAULT_V4_CONFIG",
     "VALID_WEIGHT_COMPOSE_OPS",
     "StrategyMeta",
     "V4Config",
     "WeightComposeSpec",
+    "PRODUCTION_STATUS_DRAFT",
+    "PRODUCTION_STATUS_READY",
+    "PRODUCTION_STATUS_RETIRED",
+    "DEFAULT_MIN_HOLDINGS",
+    "DEFAULT_DECAY_RETIRE_RATIO",
+    "DEFAULT_DECAY_RETIRE_STREAK",
+    "DEFAULT_MIN_CASH_RATIO",
+    "get_min_holdings",
+    "get_decay_config",
+    "get_min_cash_ratio",
+    "get_production_status",
+    "get_oos_thresholds",
+    "set_lifecycle",
 ]

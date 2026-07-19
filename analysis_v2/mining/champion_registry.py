@@ -29,6 +29,18 @@ class ChampionFactor:
     updated_at: str = ""
     metrics: dict[str, float] = field(default_factory=dict)
     status: str = "active"
+
+    # Schema v2 fields (all optional, backward compatible).
+    schema_version: int = 1
+    certificate_path: str | None = None
+    real_value_path: str | None = None
+    real_value_sha256: str | None = None
+    real_value_asof: str | None = None
+    ingested_at: str | None = None
+    graduation_status: str = "raw"  # raw | certified | graduated
+    citation_count: int = 0
+    graduated_at: str | None = None
+    graduation_path: str | None = None
     generation: int = 0
     parent_names: list[str] = field(default_factory=list)
     a_plus_score: float | None = None
@@ -100,6 +112,35 @@ class ChampionRegistry:
                 parent_names=list(parent_names) if parent_names else [],
             )
             self._champions[name] = champion
+            self._dirty = True
+            self._save()
+            return champion
+
+    def upsert(self, champion: ChampionFactor) -> ChampionFactor:
+        """Insert or update a ChampionFactor preserving created_at.
+
+        Used by the v2 ingestion/graduation pipeline where the caller
+        already has a fully-populated ChampionFactor instance.
+        """
+        with self._lock:
+            existing = self._champions.get(champion.name)
+            now = datetime.now(timezone.utc).isoformat()
+            if existing is not None:
+                # Preserve immutable audit fields; copy mutable updated
+                # fields from the incoming champion.
+                champion.version = existing.version + 1
+                champion.created_at = existing.created_at or now
+                champion.updated_at = now
+                self._champions[champion.name] = champion
+                self._dirty = True
+                self._save()
+                return champion
+
+            # New entry.
+            if not champion.created_at:
+                champion.created_at = now
+            champion.updated_at = now
+            self._champions[champion.name] = champion
             self._dirty = True
             self._save()
             return champion

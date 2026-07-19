@@ -213,6 +213,8 @@ ALL_STRATEGIES.update(PRODUCTION_STRATEGIES)
 from analysis_v2.strategies.jq.original import JQ_STRATEGIES
 ALL_STRATEGIES.update(JQ_STRATEGIES)
 from analysis_v2.strategies.jq.migrated import MIGRATED_JQ_STRATEGIES
+from analysis_v2.strategies.composite.quantgpt_peak_v19 import QUANTGPT_PEAK_V19
+ALL_STRATEGIES["QuantGPT_Peak_V19"] = QUANTGPT_PEAK_V19
 ALL_STRATEGIES.update(MIGRATED_JQ_STRATEGIES)
 ALL_STRATEGIES.update(LEGACY_STRATEGIES)
 from analysis_v2.strategies.production import get_fusion_strategies
@@ -443,6 +445,50 @@ class StrategyRegistry:
 
     def list_strategies(self, filters: dict | None = None) -> list[StrategyMeta]:
         return self.list(filters)
+
+    def all(self) -> dict[str, StrategyMeta]:
+        """Return the default metadata for every registered strategy."""
+        with self._lock:
+            result: dict[str, StrategyMeta] = {}
+            for name, versions in self._entries.items():
+                version = self._defaults.get(name)
+                if version is not None and version in versions:
+                    result[name] = versions[version]
+            for name, meta in ALL_STRATEGIES.items():
+                result.setdefault(name, meta)
+            return result
+
+    def list_active(self) -> list[StrategyMeta]:
+        """List non-archived strategies that have not been retired."""
+        from analysis_v2.strategies.config import (
+            PRODUCTION_STATUS_RETIRED,
+            get_production_status,
+        )
+
+        return [
+            meta
+            for meta in self.all().values()
+            if meta.status != "archived"
+            and get_production_status(meta) != PRODUCTION_STATUS_RETIRED
+        ]
+
+    def set_production_status(self, name: str, status: str) -> StrategyMeta:
+        """Persist a lifecycle status in the frozen StrategyMeta.config shell."""
+        from analysis_v2.strategies.config import set_lifecycle
+
+        with self._lock:
+            if name not in ALL_STRATEGIES:
+                raise KeyError(f"Strategy {name!r} not found")
+            old_meta = ALL_STRATEGIES[name]
+            new_meta = set_lifecycle(old_meta, production_status=status)
+            ALL_STRATEGIES[name] = new_meta
+            versions = self._entries.get(name)
+            if versions:
+                for version, meta in list(versions.items()):
+                    versions[version] = set_lifecycle(
+                        meta, production_status=status
+                    )
+            return new_meta
 
     def build(
         self,

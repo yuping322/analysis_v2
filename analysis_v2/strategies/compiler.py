@@ -34,7 +34,7 @@ from analysis_v2.strategies._runtime.registry import get_compose_op
 from analysis_v2.strategies._runtime.selection import apply_rebalance_mask
 from analysis_v2.strategies.adapters import BaseStrategyAdapter
 from analysis_v2.strategies.base import BaseStrategy
-from analysis_v2.strategies.config import StrategyMeta
+from analysis_v2.strategies.config import StrategyMeta, get_min_holdings
 from analysis_v2.strategies.context import RuntimeProviders, StrategyContext
 from analysis_v2.strategies.protocol import (
     Strategy,
@@ -80,16 +80,41 @@ def build_strategy(
     if meta.strategy_class and meta.directional_weights:
         # Composite: algorithm strategy + declarative overlays.
         algo = _instantiate_algorithm(meta)
-        return _DeclarativeCompositeAdapter(algo=algo, meta=meta)
+        strategy = _DeclarativeCompositeAdapter(algo=algo, meta=meta)
+        return _apply_risk_wrappers(strategy, meta)
 
     if meta.strategy_class:
-        return _instantiate_algorithm(meta)
+        return _apply_risk_wrappers(_instantiate_algorithm(meta), meta)
 
     if meta.directional_weights or meta.negate_factors:
-        return WeightedCompositeStrategy(meta=meta)
+        return _apply_risk_wrappers(WeightedCompositeStrategy(meta=meta), meta)
 
     # Legacy fallback: weights-only metadata
-    return WeightedCompositeStrategy(meta=meta)
+    return _apply_risk_wrappers(WeightedCompositeStrategy(meta=meta), meta)
+
+
+def _apply_risk_wrappers(strategy: Strategy, meta: StrategyMeta) -> Strategy:
+    """Apply deployment risk wrappers at the canonical generate() outlet."""
+    if meta.group != "production" and "min_holdings" not in meta.config:
+        return strategy
+
+    from analysis_v2.strategies.risk.min_holdings import (
+        MinHoldingsConfig,
+        MinHoldingsWrapper,
+    )
+
+    fill_strategy = str(meta.config.get("min_holdings_fill", "dilute"))
+    if fill_strategy not in {"dilute", "pad_cash", "strict"}:
+        raise CompileError(
+            f"strategy {meta.name!r}: invalid min_holdings_fill {fill_strategy!r}"
+        )
+    return MinHoldingsWrapper(
+        strategy,
+        MinHoldingsConfig(
+            min_holdings=get_min_holdings(meta),
+            fill_strategy=fill_strategy,
+        ),
+    )
 
 
 def _instantiate_algorithm(meta: StrategyMeta) -> Strategy:

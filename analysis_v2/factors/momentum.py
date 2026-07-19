@@ -28,6 +28,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from ..core.config import WARMUP_MARGIN
+from ..core.field_mapping import require_columns
 from ..core.utils import safe_divide
 from ..core.utils import trim_result as _trim_result
 from .base import FactorBase, FactorRegistry
@@ -844,7 +846,6 @@ class Price1mFactor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        from ..core.utils import safe_divide
 
         ma_21 = df["close"].rolling(window=21).mean()
         result = safe_divide(df["close"], ma_21) - 1
@@ -897,7 +898,6 @@ class Price3mFactor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        from ..core.utils import safe_divide
 
         ma_61 = df["close"].rolling(window=61).mean()
         result = safe_divide(df["close"], ma_61) - 1
@@ -951,7 +951,6 @@ class Price1yFactor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        from ..core.utils import safe_divide
 
         ma_250 = df["close"].rolling(window=250).mean()
         result = safe_divide(df["close"], ma_250) - 1
@@ -1634,3 +1633,59 @@ __all__ = [
     "TRIX5Factor",
     "TRIX10Factor",
 ]
+
+
+@FactorRegistry.register("vroc12_price_rev", aliases=["VROC12_PRICE_REV", "vroc12_price_reversal"])
+class VROC12PriceRevFactor(FactorBase):
+    name = "vroc12_price_rev"
+    category = "momentum"
+    description = "12日价格ROC反转 + 5日动量过滤（QuantGPT v19）"
+    detail = (
+        "数据来源：日线行情 close（qfq 前复权收盘价）\n"
+        "构造/计算方法：\n"
+        "1. roc_12d = (close[-1] / close[-13]) - 1.0\n"
+        "2. mom_5d  = (close[-1] / close[-6]) - 1.0\n"
+        "3. 若 mom_5d > -0.15：score = -roc_12d（跌得多得分高，反转买入）\n"
+        "4. 若 mom_5d <= -0.15：NaN（过滤掉持续暴跌，避免接飞刀）\n"
+        "注：每个交易日滚动计算；mom_5d <= -0.15 的日期为 NaN，\n"
+        "排名归一化 step 自动跳过 NaN。\n"
+        "经济含义：双窗口确认的反转策略——12日跌得多 + 5日不深跌，\n"
+        "避免在下跌趋势中抄底。\n"
+        "符号处理/解读：正值表示反转潜力大；NaN 表示动量过滤条件不满足\n"
+        "缺失处理：数据不足 18 日返回空 Series；NaN 由下游 rank 跳过\n"
+        "使用场景/局限：适用于动量反转选股，在横盘和弱趋势中有效；\n"
+        "mom_5d 阈值 -0.15 为经验参数，极端行情可能全部 NaN\n"
+    )
+    min_history = 18
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
+        if df.empty:
+            return pd.Series(dtype=float)
+        require_columns(df, "close")
+        close = df["close"].values.astype(float)
+        n = len(close)
+        if n < 18:
+            return pd.Series(dtype=float)
+
+        result = pd.Series(np.nan, index=df.index, dtype=float)
+        for t in range(17, n):
+            p_curr = close[t]
+            p_12d_ago = close[t - 12]
+            if p_12d_ago <= 0:
+                continue
+            roc_12d = (p_curr / p_12d_ago) - 1.0
+
+            p_5d_ago = close[t - 5]
+            mom_5d = (p_curr / p_5d_ago) - 1.0 if p_5d_ago > 0 else 0.0
+
+            if mom_5d > -0.15:
+                result.iloc[t] = -roc_12d
+
+        if count:
+            result = _trim_result(result, count)
+        return _trim_result(result, count)
