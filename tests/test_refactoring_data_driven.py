@@ -557,27 +557,13 @@ class TestPanelUtilsDataDriven:
 
 
 # ═══════════════════════════════════════════════════════════════════
-# 3. mining/factor_panel -> data/panel_loader 转发
+# 3. data/panel_loader 可用性
 # ═══════════════════════════════════════════════════════════════════
 
-class TestMiningFactorPanelForwarding:
-    """mining/factor_panel.py 是 data/panel_loader 的转发层。"""
-
-    def test_mining_factor_panel_is_thin_wrapper(self):
-        import analysis_v2.mining.factor_panel as mfp
-        import analysis_v2.data.panel_loader as dpl
-        assert mfp.build_factor_panel is dpl.build_factor_panel
-        assert mfp.FACTORS_TO_EXCLUDE is dpl.FACTORS_TO_EXCLUDE
-        assert callable(mfp.list_available_factors_in_range)
-
-    def test_mining_factor_panel_no_duplicate_code(self):
-        src = pathlib.Path("analysis_v2/mining/factor_panel.py").read_text()
-        assert "from analysis_v2.data.panel_loader import" in src
-
-    def test_data_panel_loader_importable(self):
-        mod = importlib.import_module("analysis_v2.data.panel_loader")
-        assert hasattr(mod, "build_factor_panel")
-        assert hasattr(mod, "FACTORS_TO_EXCLUDE")
+def test_data_panel_loader_importable():
+    mod = importlib.import_module("analysis_v2.data.panel_loader")
+    assert hasattr(mod, "build_factor_panel")
+    assert hasattr(mod, "FACTORS_TO_EXCLUDE")
 
 
 # ═══════════════════════════════════════════════════════════════════

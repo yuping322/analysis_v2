@@ -39,29 +39,6 @@ def test_ml_models_importable():
     assert callable(build_lgbm_regressor)
 
 
-def test_composite_optimizer_importable():
-    from analysis_v2.mining.composite_optimizer import (
-        perturb_weights,
-        build_composite,
-        evaluate_composite,
-        gated_composite,
-        ols_ensemble,
-        select_low_correlation,
-        optimize_composite,
-    )
-    assert callable(perturb_weights)
-
-
-def test_mining_init_exports():
-    import analysis_v2.mining as m
-    assert hasattr(m, "build_composite")
-    assert hasattr(m, "evaluate_composite")
-    assert hasattr(m, "optimize_composite")
-    assert hasattr(m, "perturb_weights")
-    assert hasattr(m, "ols_ensemble")
-    assert hasattr(m, "gated_composite")
-    assert hasattr(m, "select_low_correlation")
-
 
 def test_akshare_hk_normalize():
     from analysis_v2.data.akshare_adapter import _normalize_hk_symbol

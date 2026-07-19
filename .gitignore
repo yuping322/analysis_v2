@@ -191,7 +191,9 @@ tmp/
 
 other/demo_output
 test_results/
-tests/fixtures/
+tests/fixtures/*.parquet
+tests/fixtures/*.csv
+tests/fixtures/*.json
 
 # nohup log files
 nohup*.out

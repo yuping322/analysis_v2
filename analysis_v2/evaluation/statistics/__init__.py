@@ -86,6 +86,8 @@ from .ic import (
     compute_neutralized_ic,
     compute_orthogonality,
     compute_orthogonality_single,
+    compute_rank_ic,
+    dedup_by_correlation,
     effective_number_of_bets,
     partial_ic,
     print_returns_report,

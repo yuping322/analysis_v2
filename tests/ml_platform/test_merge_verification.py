@@ -220,7 +220,6 @@ class TestPrimitiveToSynthesisChain:
             "analysis_v2.ml.platform.primitives.percentile",
             "analysis_v2.ml.platform.primitives.returns",
             "analysis_v2.ml.platform.primitives.rolling_stats",
-            "analysis_v2.ml.platform.primitives.expression",
         ]
         for mod_name in mods:
             mod = importlib.import_module(mod_name)
@@ -384,11 +383,9 @@ class TestSubPackageCompleteness:
     SUBPACKAGES = [
         "analysis_v2.ml.platform.components.synthesis",
         "analysis_v2.ml.platform.evaluators",
-        "analysis_v2.ml.platform.mining",
         "analysis_v2.ml.platform.primitives",
         "analysis_v2.ml.platform.protocols",
         "analysis_v2.ml.platform.registry",
-        "analysis_v2.ml.platform.reporting",
         "analysis_v2.ml.platform.scenarios",
     ]
 

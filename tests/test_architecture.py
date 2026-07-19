@@ -30,17 +30,22 @@ SCAN_ROOTS: list[pathlib.Path] = [
 ALLOWED_SPEARMANR_FILES: frozenset[str] = frozenset({
     # ── evaluation/ ──────────────────────────────────────────────
     "evaluation/statistics/quality_gate.py",                     # monotonicity check of group means (not IC)
-    "evaluation/statistics/adversarial.py",                      # permutation test inner loop (per-shuffle IC)
-    "evaluation/statistics/anti_overfit.py",                     # permutation test inner loop (per-shuffle IC)
-    "evaluation/statistics/pit_audit.py",                        # pooled rolling window correlation (time × stocks)
+    "evaluation/statistics/robustness/adversarial.py",           # permutation test inner loop (per-shuffle IC)
+    "evaluation/statistics/robustness/anti_overfit.py",          # permutation test inner loop (per-shuffle IC)
+    "evaluation/statistics/audit/pit_audit.py",                  # pooled rolling window correlation (time × stocks)
     "evaluation/statistics/factor_quality/comprehensive.py",     # two-factor IC comparison (equiv test)
+    "evaluation/statistics/regime_conditional.py",               # per-regime IC on filtered date subsets (pre-dates this guard)
     # ── ml/ (pooled spearmanr for model training / evaluation; NOT cross-sectional IC) ──
     "ml/train_commercial_factors.py",
-    "ml/platform/evaluators/v2_metrics.py",  # factor-model rank correlation (not CS IC)
     "ml/platform/ml/v3_ml/model_training.py",  # pooled spearmanr for model training (not CS IC)
     "ml/platform/components/rules/rule_diagnostics.py",  # per-date IC for rule diagnostics (flat DF, not panel-based)
-    # ── ml/platform/evaluators/ (batch vector correlation, delegates panel IC to core/ic_core) ──
-    "ml/platform/evaluators/v2_metrics.py",  # compute_rank_ic: pairwise Spearman, NOT cross-sectional IC
+    "ml/monitoring/decay_tracker.py",  # pooled prediction-vs-return correlation for model decay monitoring
+    "ml/pipelines/evaluator.py",       # model y_pred vs y_true rank correlation (training eval, not CS IC)
+    "ml/pipelines/walk_forward.py",    # per-fold model prediction rank correlation (training eval, not CS IC)
+    # ── ml/platform/components/fusion/ — IC-weighted fusion internal helpers
+    #    (own docstring notes production should use FactorEval.ic(); pre-dates this guard) ──
+    "ml/platform/components/fusion/ic_weighted_synthesis.py",
+    "ml/platform/components/fusion/weighted_combiners.py",
     # ── ml/platform/components/optimization/ (parameter optimization, uses rank correlation, not CS IC) ──
     "ml/platform/components/optimization/utils.py",
 })
@@ -186,6 +191,39 @@ def test_no_root_strategies_package():
         "Root-level strategies/ package reappeared — strategies belong in "
         "analysis_v2/strategies/ (see analysis_v2/strategies/regime/ for S1-S4)."
     )
+
+
+def test_no_mining_module():
+    """analysis_v2/mining/ was retired 2026-07-17 — GA-based factor mining
+    now happens in the separate qsearch project (file-protocol boundary,
+    no Python import). See docs/design/foundation_consolidation_plan_20260717.md
+    and git tag pre-mining-retirement for history."""
+    assert not (_REPO_ROOT / "analysis_v2" / "mining").exists(), (
+        "analysis_v2/mining/ reappeared — factor mining belongs in the "
+        "separate qsearch project; analysis_v2 only consumes its output "
+        "via the api facade / file protocol, never via Python import."
+    )
+    assert not (_REPO_ROOT / "analysis_v2" / "ml" / "platform" / "mining").exists(), (
+        "analysis_v2/ml/platform/mining/ reappeared (retired alongside "
+        "analysis_v2/mining/)."
+    )
+    assert not (
+        _REPO_ROOT / "analysis_v2" / "ml" / "platform" / "pipeline" / "alpha_lab"
+    ).exists(), "analysis_v2/ml/platform/pipeline/alpha_lab/ reappeared (retired 2026-07-17)."
+
+
+def test_no_qsearch_import():
+    """analysis_v2 must never import qsearch — the two projects communicate
+    only through analysis_v2.api / the file protocol (qsearch reads analysis_v2
+    data_cache files directly; qsearch never becomes a Python dependency of
+    analysis_v2)."""
+    qsearch_import_re = _re.compile(r"^\s*(?:from|import)\s+qsearch\b")
+    offenders = []
+    for path in sorted((_REPO_ROOT / "analysis_v2").rglob("*.py")):
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if qsearch_import_re.match(line):
+                offenders.append(f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}")
+    assert not offenders, "analysis_v2/ must not import qsearch:\n" + "\n".join(offenders)
 
 
 def test_backtesting_does_not_import_strategies_or_ml():
@@ -391,17 +429,17 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     # public sub-APIs (design doc §3.5) — importing from them directly is
     # fine and expected, not a violation.
     "factors.base", "factors.expression", "factors.external",
-    "mining.champion_registry", "mining.discovery", "mining.ensemble",
-    "mining.explore.batch", "mining.explore.config", "mining.explore.runner",
-    "mining.explore.seeds", "mining.factor_panel", "mining.orchestrator",
-    "mining.pipeline", "mining.walk_forward", "mining.weekly_pipeline",
-    "ml.platform.data", "ml.platform.evaluators.a_plus_grader",
-    "ml.platform.evaluators.backtest_runner", "ml.platform.evaluators.config",
-    "ml.platform.ml.train_lightgbm", "ml.platform.pipeline.alpha_lab",
-    "ml.platform.primitives.expression",
-    "ml.platform.primitives.expression_utils",
-    "ml.platform.protocols.context", "ml.platform.registry.a_plus_registry",
-    "ml.platform.reporting",
+    # mining.* / ml.platform alpha-lab entries removed 2026-07-18 —
+    # those modules were retired (see ADR-0006 / pre-mining-retirement tag)
+    # and no CLI import reaches them anymore; baseline shrinks accordingly.
+    # evaluation.reporting.weekly_pipeline: weekly research orchestrator
+    # relocated out of retired mining/ — lazily imported by research.py
+    # (heavy module: pulls fast_batch_evaluator + composite at import time,
+    # so it is deliberately NOT eagerly re-exported from reporting's root).
+    "evaluation.reporting.weekly_pipeline",
+    "ml.platform.data",
+    "ml.platform.ml.train_lightgbm",
+    "ml.platform.protocols.context",
     "signals.base", "signals.entry_overlay", "signals.regime",
     "strategies.comparison", "strategies.etf_alpha_two_layer",
     "strategies.legacy.loader", "strategies.registry", "strategies.strategy_a",

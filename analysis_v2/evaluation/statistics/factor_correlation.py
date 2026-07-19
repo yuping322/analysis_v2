@@ -16,6 +16,8 @@ from analysis_v2.evaluation.statistics.ic.factor_correlation import (  # noqa: E
     FactorCorrelationResult,
     compute_factor_correlation,
     compute_factor_orthogonality,
+    compute_rank_ic,
+    dedup_by_correlation,
     effective_number_of_bets,
     partial_ic,
     run_correlation_report,
