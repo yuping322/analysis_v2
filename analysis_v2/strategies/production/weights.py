@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from analysis_v2.backtesting.risk_stop_loss import StopLossConfig
+
 
 @dataclass
 class ProductionEntry:
@@ -17,6 +19,7 @@ class ProductionEntry:
     description: str
     holding_periods: list[str] | None = None
     expressions: dict[str, str] | None = None
+    stop_loss: StopLossConfig | None = None
 
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -120,6 +123,41 @@ _P12_EXPRESSIONS = {
     "yoy_eps_q": "EPS同比增长率 (季频财务因子, FactorRegistry注册)",
     "dim_quality": "质量复合: defense_profitability + defense_quality_raw + defense_price_stability",
 }
+
+# ════════════════════════════════════════════════════════════════════════════
+# P14 — IntGrowthV1 (triple orthogonal alpha, merged from ml-side Phase 5)
+# ════════════════════════════════════════════════════════════════════════════
+
+_P14_WEIGHTS = {
+    "prod_low_close_var": 0.30 / 3,
+    "prod_low_volume_var": 0.25 / 3,
+    "prod_low_turnover_20d": 0.25 / 3,
+    "prod_close_rank_std": 0.20 / 3,
+    "yoy_eps_q": 1.0 / 3,
+    "dim_quality": 0.5 / 3,
+    "defense_profitability": 0.5 / 3,
+}
+_P14_EXPRESSIONS = {
+    "prod_low_close_var": "低收盘价方差: rank(-1 * Vari(close, 20))",
+    "prod_low_volume_var": "低成交量方差: rank(-1 * Vari(volume, 20))",
+    "prod_low_turnover_20d": "低换手率_20d: rank(-1 * ts_mean(volume / adv20, 20))",
+    "prod_close_rank_std": "收盘价排名Std: -1 * rank(ts_std(rank(close), 15))",
+    "yoy_eps_q": "EPS同比增长率 (季频财务因子, FactorRegistry注册)",
+    "dim_quality": "质量复合: 正收益频率+低波动率+价格平稳性",
+    "defense_profitability": "防御型盈利能力: 稳定盈利+低杠杆+低波动",
+}
+_P14_DESC = (
+    "INTEGRATED TRIPLE CORE V1: P6 low-vol (1/3) + YoyOnly earnings growth (1/3) "
+    "+ GrowthDefense quality (1/3) equal-weight composite.\n\n"
+    "Three orthogonal alpha families:\n"
+    "  1. P6 low-vol (4 factors)\n  2. YoyOnly growth: yoy_eps_q\n"
+    "  3. GrowthDefense quality: dim_quality + defense_profitability\n\n"
+    "Backtest (2018-2025, Top30, 20d, 3bp cost):\n"
+    "  Sharpe=1.272, AnnRet=+49.46%, MDD=-42.97%, WinRate=55.3%, IR=9.94.\n"
+    "Data note: yoy_eps_q/dim_quality/defense_profitability valid from 2024-01;\n"
+    "pre-2023 composite is NaN (holds cash). True effective sample 2024-01→2025-12.\n"
+    "Source: task07_integrated_portfolios, task08_integrated_evolved (2026-07)"
+)
 
 # ════════════════════════════════════════════════════════════════════════════
 # ALL PRODUCTION ENTRIES — table
@@ -513,9 +551,95 @@ ALL_PRODUCTION: list[ProductionEntry] = [
         "IS(2020-2024) Sharpe=0.82, MaxDD=-21.19%. OOS(2025-2026) Sharpe=2.38.",
         holding_periods=["20d"],
     ),
+    # ── P14 — IntGrowthV1 (merged from ml-side; ADR-0009 Phase 5) ────────
+    #   P6 low-vol (1/3) + YoyOnly earnings (1/3) + GrowthDefense quality (1/3)
+    ProductionEntry(
+        name="P14_IntGrowthV1",
+        display="三核集成版 P6+Yoy+Growth (等权20d)",
+        group="integrated",
+        weights=dict(_P14_WEIGHTS),
+        description=_P14_DESC,
+        holding_periods=["20d"],
+        expressions=dict(_P14_EXPRESSIONS),
+    ),
+    ProductionEntry(
+        name="P14a_IntGrowthV1_LowFreq",
+        display="三核集成低频版 (40d调仓)",
+        group="integrated",
+        weights=dict(_P14_WEIGHTS),
+        description=(
+            "INTEGRATED TRIPLE CORE LOW-FREQ: P14 base + 40d rebalance.\n\n"
+            "Same 7 factors as P14_IntGrowthV1, but rebalanced every 40 trading "
+            "days.\n\nBacktest (2018-2025, Top30, 40d, 3bp cost):\n"
+            "  Sharpe=1.288, AnnRet=+50.71%, MDD=-42.97% — best in task08 "
+            "variants. Turnover reduced by ~50% vs 20d base.\n\n"
+            "Source: task08_integrated_evolved variant C (2026-07)"
+        ),
+        holding_periods=["40d"],
+        expressions=dict(_P14_EXPRESSIONS),
+    ),
+    ProductionEntry(
+        name="P14b_IntGrowthV1_Trend",
+        display="三核集成趋滤版 (HS300 MA60)",
+        group="integrated",
+        weights=dict(_P14_WEIGHTS),
+        description=(
+            "INTEGRATED TRIPLE CORE TREND-FILTERED: P14 base + HS300 MA60 trend "
+            "filter.\n\nSame 7 factors as P14_IntGrowthV1, but when HS300 closes "
+            "below 60-day MA, position reduces to cash. Reduces MDD from -42.97% "
+            "to -36.82% (-6.15pp).\n\nBacktest (2018-2025, Top30, 20d, 3bp cost):\n"
+            "  Sharpe=1.254, AnnRet=+52.28%, MDD=-36.82%, WinRate=55.9%\n"
+            "  Active days: 665/1798 (37%) — filter active 63% of time.\n\n"
+            "Caveat: small active sample, may underperform in choppy markets.\n"
+            "Source: task08_integrated_evolved variant A (2026-07)"
+        ),
+        holding_periods=["20d"],
+        expressions=dict(_P14_EXPRESSIONS),
+    ),
 ]
 
 STRATEGY_BY_NAME: dict[str, ProductionEntry] = {e.name: e for e in ALL_PRODUCTION}
+
+# ════════════════════════════════════════════════════════════════════════════
+# Stop-loss overlay — structured per-strategy risk config (ADR-0009 Phase 5:
+# merged from the former ml-side production_strategies._STOP_LOSS_BY_NAME so
+# strategies/ is the single faithful source; consumed by backtesting engines).
+# ════════════════════════════════════════════════════════════════════════════
+
+_STOP_LOSS_BY_NAME: dict[str, StopLossConfig] = {
+    "P1_ConcentratedV1": StopLossConfig(0.15, portfolio_max_drawdown_pct=0.15),
+    "P2_ConcentratedV2": StopLossConfig(0.15, portfolio_max_drawdown_pct=0.15),
+    "P3_ConcentratedV3": StopLossConfig(0.15, portfolio_max_drawdown_pct=0.15),
+    "P4_BestV5": StopLossConfig(0.10, portfolio_max_drawdown_pct=0.15),
+    "P5_CleanV1": StopLossConfig(0.10, portfolio_max_drawdown_pct=0.15),
+    "P6_SecondSalaryV1": StopLossConfig(0.15, portfolio_max_drawdown_pct=0.20),
+    "P6v2_V5RiskControl": StopLossConfig(0.08, portfolio_max_drawdown_pct=0.30),
+    "P7_SizePremium": StopLossConfig(0.10, portfolio_max_drawdown_pct=0.15),
+    "P10_QualityValue": StopLossConfig(0.10, portfolio_max_drawdown_pct=0.20),
+    "P11_DividendLowVol": StopLossConfig(0.10, portfolio_max_drawdown_pct=0.15),
+    "P12_GrowthDefenseOpt": StopLossConfig(0.10, portfolio_max_drawdown_pct=0.20),
+    "P14_IntGrowthV1": StopLossConfig(0.10, portfolio_max_drawdown_pct=0.20),
+    "P14a_IntGrowthV1_LowFreq": StopLossConfig(0.10, portfolio_max_drawdown_pct=0.20),
+    "P14b_IntGrowthV1_Trend": StopLossConfig(0.10, portfolio_max_drawdown_pct=0.20),
+    "C1_VolumeFilter": StopLossConfig(0.10, portfolio_max_drawdown_pct=0.15),
+    "C2_EnhancedRegime": StopLossConfig(0.10, portfolio_max_drawdown_pct=0.15),
+    "C3_VFFactor": StopLossConfig(0.10, portfolio_max_drawdown_pct=0.15),
+    "C4_RegimeFactor": StopLossConfig(0.10, portfolio_max_drawdown_pct=0.15),
+    "C5_RegimeAlphaForge": StopLossConfig(0.10, portfolio_max_drawdown_pct=0.15),
+    "C6_CompositeAlpha": StopLossConfig(0.10, portfolio_max_drawdown_pct=0.15),
+    "C7_RegimeAdaptiveAlpha": StopLossConfig(0.10, portfolio_max_drawdown_pct=0.15),
+    "C7_Adaptive": StopLossConfig(0.10, portfolio_max_drawdown_pct=0.15),
+    "C7_Adaptive_IC": StopLossConfig(0.10, portfolio_max_drawdown_pct=0.15),
+    # strategies/-only entries (no former ml stop-loss) — assigned defaults
+    # matching their nearest siblings so the whole production set is uniformly
+    # risk-managed (ADR-0009 Phase 5 convergence).
+    "P13_GrowthQualityLowVol": StopLossConfig(0.10, portfolio_max_drawdown_pct=0.20),
+    "E1_ETFBetaAlpha": StopLossConfig(0.10, portfolio_max_drawdown_pct=0.15),
+}
+
+for _entry in ALL_PRODUCTION:
+    if _entry.stop_loss is None and _entry.name in _STOP_LOSS_BY_NAME:
+        _entry.stop_loss = _STOP_LOSS_BY_NAME[_entry.name]
 
 # ════════════════════════════════════════════════════════════════════════════
 # Expressions registry
@@ -530,12 +654,23 @@ _P10_EXPRESSIONS: dict[str, str] = {
     "prod_pb_inv": "低PB筛选: rank(-1 * pb_ratio) [已在 FactorRegistry 注册]",
 }
 
+# Extra expressions merged from ml-side (ADR-0009 Phase 5); referenced by
+# P4/P5 variants whose weights already live in ALL_PRODUCTION entries above.
+_EXTRA_EXPRESSIONS: dict[str, str] = {
+    "prod_amt_std": "成交额Std: -1 * rank(ts_std(amount, 10))",
+    "prod_indneut_ret_amt_std": (
+        "IndNeut收益额Std: rank(indneutralize(-ts_std(ret*amount, 10), industry))"
+    ),
+    "prod_intraday_ret_std": "日内收益Std: -1 * rank(ts_std(close/open-1, 15))",
+}
+
 _ALL_EXPRESSIONS: dict[str, str] = {}
 for entry in ALL_PRODUCTION:
     if entry.expressions:
         _ALL_EXPRESSIONS.update(entry.expressions)
 _ALL_EXPRESSIONS.update(_P7_EXPRESSIONS)
 _ALL_EXPRESSIONS.update(_P10_EXPRESSIONS)
+_ALL_EXPRESSIONS.update(_EXTRA_EXPRESSIONS)
 
 
 def get_production_factor_expressions() -> dict[str, str]:
