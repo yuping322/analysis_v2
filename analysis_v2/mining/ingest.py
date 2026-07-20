@@ -140,7 +140,7 @@ def _gather_regime_cross(
     factor_panel: pd.DataFrame, close_panel: pd.DataFrame,
 ) -> dict[str, float]:
     try:
-        from analysis_v2.evaluation.conditional_ic import regime_bucket_ic
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import regime_bucket_ic
 
         returns = close_panel.pct_change(fill_method=None).shift(-1)
         out = regime_bucket_ic(factor_panel, returns)

@@ -151,13 +151,8 @@ class TestCoreFactorCorrelation:
         result = compute_factor_correlation(panels)
         assert result.correlation_matrix.shape == (20, 20)
 
-    def test_re_export_from_statistics(self, two_factor_panels):
-        from analysis_v2.evaluation.statistics.factor_correlation import compute_factor_correlation as old_cfc
-        from analysis_v2.core.factor_correlation import compute_factor_correlation as new_cfc
-        assert old_cfc is new_cfc
-
     def test_run_correlation_report(self, two_factor_panels):
-        from analysis_v2.evaluation.statistics.factor_correlation import run_correlation_report
+        from analysis_v2.evaluation.statistics.ic.factor_correlation import run_correlation_report
         result = run_correlation_report(two_factor_panels, max_pairs=5)
         assert result.correlation_matrix.shape == (3, 3)
 
@@ -567,14 +562,6 @@ class TestMiscEdgeCases:
     def test_research_cli_importable(self):
         from analysis_v2.cli_commands import research
         assert research is not None
-
-    def test_factor_correlation_statistics_re_exports(self):
-        from analysis_v2.evaluation.statistics import factor_correlation
-        expected = ["FactorCorrelationResult", "compute_factor_correlation",
-                    "compute_factor_orthogonality", "effective_number_of_bets",
-                    "partial_ic", "run_correlation_report"]
-        for name in expected:
-            assert hasattr(factor_correlation, name), f"Missing re-export: {name}"
 
     def test_fast_batch_evaluator_imports_fast_ic_eval(self):
         from analysis_v2.evaluation.statistics import fast_batch_evaluator

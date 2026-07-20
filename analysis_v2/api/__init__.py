@@ -510,7 +510,7 @@ def evaluate_factors(
     from analysis_v2.evaluation.statistics.enhanced_metrics import (
         compute_enhanced_metrics,
     )
-    from analysis_v2.evaluation.statistics.factor_returns import (
+    from analysis_v2.evaluation.statistics.ic.factor_returns import (
         compute_factor_returns as _compute_factor_returns,
     )
 
@@ -537,7 +537,7 @@ def evaluate_factors(
     # Phase 3: Factor correlation (top N)
     top_factors = list(factor_panels.keys())[:top_n]
     if len(top_factors) >= 2:
-        from analysis_v2.evaluation.statistics.factor_correlation import (
+        from analysis_v2.evaluation.statistics.ic.factor_correlation import (
             compute_factor_correlation,
         )
 

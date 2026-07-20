@@ -1,7 +1,7 @@
 """滚动窗口 IC 测试 — 评估因子在不同时间窗口的预测能力衰减。
 
 用法：
-    from analysis_v2.evaluation.rolling_ic import RollingICTest
+    from analysis_v2.evaluation.statistics.ic.rolling_ic import RollingICTest
 
     test = RollingICTest(train_window=60, step=20)
     result = test.run(factor_panel, returns_panel)

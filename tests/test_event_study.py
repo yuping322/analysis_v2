@@ -33,14 +33,14 @@ def synthetic_factor_panel() -> pd.DataFrame:
 
 @pytest.fixture
 def event_study_analyzer():
-    from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+    from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
     config = EventStudyConfig(event_dates=pd.DataFrame())
     return EventStudyAnalyzer(config)
 
 
 class TestEventStudy:
     def test_event_study_basic(self, synthetic_returns, synthetic_factor_panel):
-        from analysis_v2.evaluation.event_study import (
+        from analysis_v2.evaluation.statistics.event_study import (
             EventStudyAnalyzer,
             EventStudyConfig,
             EventStudyResult,
@@ -93,12 +93,12 @@ class TestEventStudy:
 
 class TestConditionalIC:
     def test_conditional_ic_import(self):
-        from analysis_v2.evaluation.conditional_ic import compute_conditional_ic
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import compute_conditional_ic
 
         assert callable(compute_conditional_ic)
 
     def test_conditional_ic_basic(self):
-        from analysis_v2.evaluation.conditional_ic import compute_conditional_ic
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import compute_conditional_ic
 
         dates = pd.date_range("2024-01-01", periods=10, freq="B")
         symbols = ["A", "B", "C", "D", "E"]
@@ -118,7 +118,7 @@ class TestConditionalIC:
 
     def test_market_model(self):
         """OLS 回归能正确恢复 beta 和 alpha"""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
 
         np.random.seed(42)
         n = 120
@@ -147,7 +147,7 @@ class TestConditionalIC:
 
     def test_patell_z_test(self):
         """构造的 CAR 矩阵在正值时应给出显著 p 值"""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
 
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
@@ -167,7 +167,7 @@ class TestConditionalIC:
 
     def test_compare_groups(self):
         """真受益组 CAR 应显著大于伪暴露组"""
-        from analysis_v2.evaluation.event_study import (
+        from analysis_v2.evaluation.statistics.event_study import (
             EventStudyAnalyzer, EventStudyConfig, EventStudyResult,
         )
 

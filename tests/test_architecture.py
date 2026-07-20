@@ -427,7 +427,11 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     "evaluation.reporting.market_assessment.four_dim_report",
     "evaluation.reporting.market_assessment.run_all",
     "evaluation.reporting.oos_certificate",
-    "evaluation.reporting.package_protocol", "evaluation.reporting.unified",
+    "evaluation.reporting.unified",
+    # evaluation.protocol.package: canonical home of CandidatePackage/
+    # CertificatePackage/PackageIO after the reporting.package_protocol
+    # shim was removed 2026-07-20 (compatibility_cleanup_plan.md PR1).
+    "evaluation.protocol.package",
     "evaluation.statistics", "evaluation.statistics.audit",
     "evaluation.statistics.candidate", "evaluation.statistics.composite",
     "evaluation.statistics.data_quality.compare",
@@ -440,9 +444,12 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     "evaluation.statistics.dimension_mapping",
     "evaluation.statistics.eval_directory", "evaluation.statistics.facade",
     "evaluation.statistics.factor_comparison.full_compare",
-    "evaluation.statistics.factor_correlation",
     "evaluation.statistics.factor_quality",
-    "evaluation.statistics.factor_returns",
+    # evaluation.statistics.ic.factor_correlation / .factor_returns: canonical
+    # homes after the evaluation.statistics.factor_correlation /
+    # factor_returns shims were removed 2026-07-20 (compatibility_cleanup_plan.md PR1).
+    "evaluation.statistics.ic.factor_correlation",
+    "evaluation.statistics.ic.factor_returns",
     "evaluation.statistics.fast_batch_evaluator",
     "evaluation.statistics.ic_stability", "evaluation.statistics.ledger",
     "evaluation.statistics.quality_gate",
