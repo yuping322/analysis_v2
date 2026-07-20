@@ -87,6 +87,18 @@ universe 常量、同一 RSRS 原语、同一指标库，被多个策略消费�
 - 不动 `etf_momentum_gated` 的 27-ETF 池（单处定义，非重复）。
 - 不给 StrategyMeta 加字段；不动 `_runtime` 已冻结的 op/overlay 集合。
 
+## P3 — 基础封板（2026-07-17 追加并完成）
+
+之后基础层不再增量演进：能用就用，表达不了的策略自己写算法类（原型 C）。
+
+| # | 内容 | 验证 |
+|---|------|------|
+| 1 | overlay 配置统一从 `meta.config` dict 读取（`overlays/_config.py::overlay_config`），6 个 overlay 全部改造；I7 零新增顶层字段 | `test_foundation_contract.py::test_overlays_frozen` |
+| 2 | overlay 链单点化（`apply_overlay_chain`）并接入 `run_registered_strategy` 与 `compare_all`，应用时点定为 **rebalance mask 之后**（风控门按日对持仓生效，持仓期中也触发）；组合适配器不再自行跑 overlay（消除双重应用） | `test_declarative_regime_gate_acts_daily`（非调仓日门生效）+ `test_declarative_overlays_noop_without_config`（无配置零扰动，131 个存量声明式策略行为不变） |
+| 3 | `compare_all` 增加 `context_extras`（regime_labels / breadth_panels / market_panels，按 period 切片），带门策略可进比较 | seam 测试保持绿 |
+| 4 | 接口契约冻结：`tests/strategies/test_foundation_contract.py` 锁死 StrategyMeta 24 字段、6 算子、6 overlay + 顺序 + 配置键、5 个 seam 入口签名、Strategy 协议 | 改基础必须同一提交改契约测试 + `docs/tasks/add_strategy.md` 并说明理由 |
+| 5 | 开发者入口：`docs/tasks/add_strategy.md`（原型 A 纯声明式 / B 声明式+门控 / C 算法类，含三条禁令） | — |
+
 ## 总验收
 
 ```bash

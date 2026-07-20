@@ -743,3 +743,64 @@ class MoneyFlow20Factor(FactorBase):
             return pd.Series(dtype=float)
         result = ma(money, 20)
         return _trim_result(result, count)
+
+
+@FactorRegistry.register("money_flow_20_trend", aliases=["MONEYFLOW20_TREND", "moneyflow20_trend"])
+class MoneyFlow20TrendFactor(FactorBase):
+    name = "money_flow_20_trend"
+    category = "volume"
+    description = "20日累计成交额×5日涨家数趋势因子（QuantGPT v19）"
+    detail = (
+        "数据来源：日线行情 close × volume（qfq 收盘价 × 原始 volume）\n"
+        "构造/计算方法：\n"
+        "1. money[i] = close[i] * volume[i]（成交额代理，非实际资金流向）\n"
+        "2. total_money = sum(money[-20:])\n"
+        "3. up_days = 过去5日内 close[i] > close[i-1] 的天数\n"
+        "4. trend_factor = up_days / 5.0 if up_days >= 2 else 0.3\n"
+        "5. score = total_money * trend_factor\n"
+        "注：每个交易日滚动计算（非仅最后1日），返回完整 time series\n"
+        "经济含义：高成交额配合短期上涨趋势暗示资金主动流入；\n"
+        "trend_factor 在涨家数<2时退为 0.3 防止单一巨量但已转弱\n"
+        "符号处理/解读：score 越大越好（正向排序）；纯横截面对比用\n"
+        "缺失处理：数据不足 25 日返回空 Series\n"
+        "使用场景/局限：适用于资金流驱动的选股；\n"
+        "close*volume 为成交额代理，不代表净买入；CSI1000 回测验证有效\n"
+    )
+    min_history = 25
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
+        if df.empty:
+            return pd.Series(dtype=float)
+        require_columns(df, "amount")
+        n = len(df)
+        if n < 25:
+            return pd.Series(dtype=float)
+        close = df["close"].values.astype(float)
+        volume = df["volume"].values.astype(float)
+        if "money" in df.columns:
+            money_arr = df["money"].values.astype(float)
+        else:
+            money_arr = close * volume
+
+        result = pd.Series(np.nan, index=df.index, dtype=float)
+        for t in range(24, n):
+            money_window = money_arr[t - 19 : t + 1]
+            total_money = money_window.sum()
+            if total_money <= 0:
+                continue
+            close_window = close[t - 4 : t + 1]
+            up_days = 0
+            for i in range(1, 5):
+                if close_window[i] > close_window[i - 1]:
+                    up_days += 1
+            trend_factor = up_days / 5.0 if up_days >= 2 else 0.3
+            result.iloc[t] = total_money * trend_factor
+
+        if count:
+            result = _trim_result(result, count)
+        return _trim_result(result, count)

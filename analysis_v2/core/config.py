@@ -129,10 +129,6 @@ TEMP_AUDIT_DIR = TEMP_DIR / "audit"
 TEMP_PIPELINE_DIR = TEMP_DIR / "pipeline"
 TEMP_PLUGINS_RUN_DIR = TEMP_DIR / "plugins_run"  # 真实数据 plugin runner 输出
 
-# 挖掘专用子目录
-TEMP_GA_BATCH_DIR = TEMP_MINING_DIR / "ga_batch"
-TEMP_GA_OUTPUT_DIR = TEMP_GA_BATCH_DIR  # alias for backward compatibility
-TEMP_CHAMPIONS_DIR = TEMP_MINING_DIR / "champions"
 # 专项分析目录（Bug 19：补全缺失的常量定义）
 TEMP_BETA_DIR = TEMP_DIR / "beta"
 TEMP_THEME_DIR = TEMP_DIR / "theme"
@@ -162,8 +158,6 @@ TEMP_COMPARE_DIR = TEMP_DIR / "compare"
 TEMP_IC_ANALYSIS_DIR = TEMP_DIR / "ic_analysis"
 
 # 因子回测与评估
-TEMP_BACKTEST_CHAMPIONS_DIR = TEMP_DIR / "backtest_champions"
-TEMP_MINE_EVAL_DIR = TEMP_DIR / "mine_eval"
 TEMP_FACTOR_VERIFICATION_DIR = TEMP_DIR / "factor_verification"
 TEMP_FACTORS_2020_2024_DIR = TEMP_DIR / "factors_2020_2024"
 TEMP_WALK_FORWARD_DIR = TEMP_DIR / "walk_forward"
@@ -174,9 +168,6 @@ TEMP_ML_FACTOR_DAILY_DIR = TEMP_DIR / "ml_factor_daily"
 TEMP_ML_V2_RESEARCH_DIR = TEMP_ML_V2_DIR / "research"
 TEMP_ML_V2_RULE_SEARCH_DIR = TEMP_ML_V2_DIR / "rule_search"
 
-# 挖掘结果目录
-TEMP_MINING_RESULTS_V5_DIR = TEMP_DIR / "mining_v5"
-
 # 因子组合配置
 TEMP_PROFILES_DIR = TEMP_DIR / "profiles"
 
@@ -184,11 +175,9 @@ TEMP_PROFILES_DIR = TEMP_DIR / "profiles"
 ML_DATA_DIR = CACHE_DIR / "ml_data"
 ML_MODELS_DIR = CACHE_DIR / "ml_models"
 
-# Alpha Lab 目录（非 ML A+ 因子挖掘 + 评估）
+# 因子面板缓存（ml/platform/data/panel_loader.py 使用；alpha_lab 管道
+# 已退役，此目录名保留是为了不破坏磁盘上已有的缓存路径）
 TEMP_ALPHA_LAB_DIR = TEMP_DIR / "alpha_lab"
-TEMP_ALPHA_LAB_CHAMPIONS_DIR = TEMP_ALPHA_LAB_DIR / "champions"
-TEMP_ALPHA_LAB_REPORTS_DIR = TEMP_ALPHA_LAB_DIR / "reports"
-TEMP_ALPHA_LAB_LOGS_DIR = TEMP_ALPHA_LAB_DIR / "logs"
 TEMP_ALPHA_LAB_CACHE_DIR = TEMP_ALPHA_LAB_DIR / "cache"
 
 # factors_all 路径（273列商业因子 CSV）
@@ -1123,9 +1112,6 @@ __all__ = [
     "TEMP_MINING_DIR",
     "TEMP_AUDIT_DIR",
     "TEMP_PIPELINE_DIR",
-    "TEMP_GA_BATCH_DIR",
-    "TEMP_GA_OUTPUT_DIR",
-    "TEMP_CHAMPIONS_DIR",
     "TEMP_ML_V2_DIR",
     "TEMP_ML_V3_DIR",
     "TEMP_ML_V2_RESEARCH_DIR",
@@ -1134,19 +1120,13 @@ __all__ = [
     "TEMP_VALIDATION_DIR",
     "TEMP_COMPARE_DIR",
     "TEMP_IC_ANALYSIS_DIR",
-    "TEMP_BACKTEST_CHAMPIONS_DIR",
-    "TEMP_MINE_EVAL_DIR",
     "TEMP_FACTOR_VERIFICATION_DIR",
     "TEMP_FACTORS_2020_2024_DIR",
     "TEMP_WALK_FORWARD_DIR",
     "TEMP_ML_ENSEMBLE_DIR",
     "TEMP_ML_FACTOR_DAILY_DIR",
-    "TEMP_MINING_RESULTS_V5_DIR",
     "TEMP_PROFILES_DIR",
     "TEMP_ALPHA_LAB_DIR",
-    "TEMP_ALPHA_LAB_CHAMPIONS_DIR",
-    "TEMP_ALPHA_LAB_REPORTS_DIR",
-    "TEMP_ALPHA_LAB_LOGS_DIR",
     "TEMP_ALPHA_LAB_CACHE_DIR",
     "ML_FACTORS_ALL_DIR",
     "OUTPUT_DIR",

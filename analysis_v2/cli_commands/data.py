@@ -13,6 +13,7 @@ import time
 import uuid
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
@@ -1511,6 +1512,103 @@ def _cmd_auto_update(args: argparse.Namespace) -> int:
 
 
 
+def _run_pit_sample_check(
+    manifest: dict, start: str, end: str, sample_size: int,
+) -> dict:
+    """Sample a handful of factors and run the PIT (point-in-time / no
+    lookahead) audit against each, attaching a summary to the manifest.
+
+    Best-effort: this loads a close-price panel and the sampled factor
+    panels, which can fail or be slow in environments without a populated
+    data_cache — any failure degrades to a skipped result rather than
+    aborting manifest generation (the manifest's core value — the
+    coverage listing — must not depend on PIT audit succeeding).
+    """
+    import random
+
+    from analysis_v2.core.factor_cache import FactorCache
+    from analysis_v2.evaluation.statistics.audit import run_pit_audit
+
+    factor_names = list(manifest["factors"].keys())
+    if not factor_names:
+        return {"status": "skipped", "reason": "no factors in manifest"}
+
+    sample = random.sample(factor_names, min(sample_size, len(factor_names)))
+    cache = FactorCache()
+    try:
+        close_panels = cache.load_market_panel(start, end, columns=["close"])
+        close = close_panels.get("close")
+        if close is None or close.empty:
+            return {"status": "skipped", "reason": "no close panel available"}
+    except Exception as exc:
+        return {"status": "skipped", "reason": f"close panel load failed: {exc}"}
+
+    results: dict[str, Any] = {}
+    for name in sample:
+        try:
+            factor_panel = cache.get(name, start, end)
+            if factor_panel.empty:
+                results[name] = {"status": "skipped", "reason": "empty factor panel"}
+                continue
+            audit = run_pit_audit(factor_panel, close)
+            results[name] = audit.to_dict()
+        except Exception as exc:
+            results[name] = {"status": "error", "reason": str(exc)}
+
+    n_checked = sum(1 for r in results.values() if "pass_gate" in r)
+    n_passed = sum(1 for r in results.values() if r.get("pass_gate") is True)
+    return {
+        "status": "completed",
+        "n_sampled": len(sample),
+        "n_checked": n_checked,
+        "n_passed": n_passed,
+        "factors": results,
+    }
+
+
+def _cmd_manifest(args: argparse.Namespace) -> int:
+    """Generate a factor coverage manifest (schema-only scan, no data loaded).
+
+    Wraps analysis_v2.api.factor_manifest(). With --out, also writes the
+    result to disk (default: data_cache/factors/manifest.json) — this is
+    the same underlying scan qsearch's AnalysisCacheReader is expected to
+    consume; see docs/reference/factor_file_contract.md.
+    """
+    from analysis_v2.api import factor_manifest
+    from analysis_v2.core.config import FACTOR_CACHE_DIR
+
+    manifest = factor_manifest(args.start, args.end)
+
+    pit_sample = getattr(args, "pit_sample", 0)
+    if pit_sample > 0:
+        manifest["pit_check"] = _run_pit_sample_check(manifest, args.start, args.end, pit_sample)
+
+    out_path = args.out
+    if out_path is None and not args.no_save:
+        out_path = str(Path(FACTOR_CACHE_DIR) / "manifest.json")
+
+    if out_path:
+        Path(out_path).parent.mkdir(parents=True, exist_ok=True)
+        with open(out_path, "w", encoding="utf-8") as f:
+            json.dump(manifest, f, indent=2, ensure_ascii=False)
+
+    if getattr(args, "json", False):
+        print(json.dumps(manifest, indent=2, ensure_ascii=False))
+    else:
+        print(f"Factors: {manifest['n_factors']}")
+        print(f"Schema version: {manifest['schema_version']}")
+        print(f"Generated at: {manifest['generated_at']}")
+        if "pit_check" in manifest:
+            pc = manifest["pit_check"]
+            print(f"PIT check: {pc.get('status')} "
+                  f"({pc.get('n_passed', 0)}/{pc.get('n_checked', 0)} passed)"
+                  if pc.get("status") == "completed" else
+                  f"PIT check: {pc.get('status')} ({pc.get('reason', '')})")
+        if out_path:
+            print(f"Written to: {out_path}")
+    return 0
+
+
 def _cmd_freshness(args: argparse.Namespace) -> int:
     """Check data freshness: report which tables are stale."""
     from datetime import datetime
@@ -2491,6 +2589,22 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="输出 JSON 格式",
     )
     pfresh.set_defaults(handler=_cmd_freshness)
+
+    # ── manifest ───────────────────────────────────────────────────
+    pmf = sub.add_parser(
+        "manifest",
+        help="生成因子清单（schema-only 扫描：因子名/覆盖区间/更新日期，不加载数据）",
+    )
+    pmf.add_argument("--start", required=True, help="起始日期 YYYY-MM-DD")
+    pmf.add_argument("--end", required=True, help="结束日期 YYYY-MM-DD")
+    pmf.add_argument("--out", type=str, default=None, help="输出路径（默认 data_cache/factors/manifest.json）")
+    pmf.add_argument("--no-save", action="store_true", help="不写入磁盘，仅打印")
+    pmf.add_argument(
+        "--pit-sample", type=int, default=0,
+        help="抽样 N 个因子做 PIT（前视偏差）审计，写入 manifest 的 pit_check 字段（默认 0=跳过）",
+    )
+    pmf.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    pmf.set_defaults(handler=_cmd_manifest)
 
     # ── refresh-symbols ────────────────────────────────────────────
     prs = sub.add_parser(

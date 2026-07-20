@@ -16,7 +16,11 @@ do() 是统一入口，Agent 只需记住一个函数名：
               evaluate_factors, load_factors, load_market_data,
               compute_factors, list_presets, list_dimensions,
               fetch_event, list_event_tables,
-              factor_pipeline（生成→评测→合成 一条链跑完）
+              factor_pipeline（生成→评测→合成 一条链跑完）,
+              screen_factors（批量快评初筛）, walk_forward_ic（IC级walk-forward）,
+              fdr_select（多重检验校正）, certify_factor（OOS发证）,
+              backtest_weights（回测真值唯一入口）, eval_expression（表达式求值）,
+              factor_manifest（因子清单）
 
 具体函数（do() 内部调用它们）：
 
@@ -28,6 +32,11 @@ do() 是统一入口，Agent 只需记住一个函数名：
     load_market_data(start, end)                # 加载原始行情
     compute_factors(start, end)                 # 从行情算因子
     evaluate_factors(factor_panels, close, ...)  # 全面因子评估
+
+外部消费方（如 qsearch 项目）稳定面 — 见 ADR-0006：
+仅上述 task 集合（通过 do() 或直接 import）对外承诺签名稳定，签名变更
+须同步 bump __api_version__（见 tests/api/test_api_contract.py）。门面
+之外的模块（analysis_v2 内部实现细节）不承诺稳定。
 """
 
 from __future__ import annotations
@@ -44,6 +53,8 @@ from analysis_v2.data.event_live import fetch as _event_fetch
 from analysis_v2.data.event_live import supported_tables as _event_tables
 
 logger = logging.getLogger(__name__)
+
+__api_version__ = "1.0.0"
 
 
 def _load_specific_factors(
@@ -638,6 +649,13 @@ def do(what: str, **kwargs: Any) -> Any:
         "fetch_event": fetch_event,
         "list_event_tables": list_event_tables,
         "factor_pipeline": factor_pipeline,
+        "screen_factors": screen_factors,
+        "walk_forward_ic": run_walk_forward_ic,
+        "fdr_select": fdr_select,
+        "certify_factor": certify_factor,
+        "backtest_weights": backtest_weights,
+        "eval_expression": eval_expression,
+        "factor_manifest": factor_manifest,
     }
     fn = task_map.get(what)
     if fn is None:
@@ -1030,6 +1048,360 @@ def group_returns(
         returns = cache.daily_returns(start, end)
 
     return FactorEval.group_returns(factor_panel, returns, n_groups=n_groups)
+
+
+# ═══════════════════════════════════════════════════════════════════════
+# api facade v1 — the only tasks external consumers (e.g. the qsearch
+# project) may rely on for stability. See ADR-0006 and
+# docs/design/foundation_consolidation_plan_20260717.md.
+#
+# All seven are thin, stateless wrappers: pandas/dict in, dict out, no
+# implicit reads or writes to data_cache. Signatures are locked by
+# tests/api/test_api_contract.py — breaking changes require bumping
+# __api_version__ (major).
+# ═══════════════════════════════════════════════════════════════════════
+
+
+def screen_factors(
+    factors: dict[str, pd.DataFrame],
+    returns: pd.DataFrame,
+    *,
+    min_dates: int = 20,
+    min_stocks: int = 50,
+    top_k: int | None = None,
+    min_abs_ic_ir: float | None = None,
+) -> pd.DataFrame:
+    """Fast batch IC screening — the first-stage funnel for factor search.
+
+    Designed for throughput: evaluates hundreds of candidate factor panels
+    in memory with no disk I/O. Intended consumer: an external search
+    process (e.g. qsearch) narrowing thousands of candidates down to a
+    shortlist before requesting the slower, authoritative checks
+    (:func:`run_walk_forward_ic`, :func:`certify_factor`).
+
+    Args:
+        factors: {factor_name: date x symbol DataFrame}.
+        returns: Forward-return panel (date x symbol), same shape family.
+        min_dates: Minimum valid dates required for a factor to be scored.
+        min_stocks: Minimum stocks required per date.
+        top_k: If set, keep only the top-K rows by score (post-filter).
+        min_abs_ic_ir: If set, drop rows with |ic_ir| below this threshold.
+
+    Returns:
+        DataFrame, one row per factor, columns include ``factor``,
+        ``ic_mean``, ``ic_ir``, ``ic_pvalue``, ``ic_decay``,
+        ``spread_return``, ``turnover``, ``score`` — sorted by score
+        descending. Empty DataFrame if no factor passes the coverage
+        thresholds.
+
+    Raises:
+        ValueError: If ``factors`` is empty or ``returns`` is empty.
+    """
+    from analysis_v2.core.fast_ic import fast_ic_eval
+
+    if not factors:
+        raise ValueError("factors must be non-empty")
+    if returns.empty:
+        raise ValueError("returns must be non-empty")
+
+    result = fast_ic_eval(factors, returns, min_dates=min_dates, min_stocks=min_stocks)
+
+    if min_abs_ic_ir is not None and not result.empty:
+        result = result[result["ic_ir"].abs() >= min_abs_ic_ir]
+    if top_k is not None:
+        result = result.head(top_k)
+    return result.reset_index(drop=True)
+
+
+def run_walk_forward_ic(
+    factor: pd.DataFrame,
+    returns: pd.DataFrame,
+    *,
+    n_splits: int = 3,
+    train_days: int = 252,
+    test_days: int = 126,
+    embargo_days: int = 0,
+    gates: dict[str, float] | None = None,
+) -> dict[str, Any]:
+    """IC-level walk-forward validation — factor-selection-grade rigor.
+
+    Delegates to the canonical
+    :func:`analysis_v2.evaluation.statistics.robustness.walk_forward_ic.run_walk_forward_ic`.
+    Unlike :func:`walkforward` (which loads a cached factor by name), this
+    task operates directly on in-memory panels — the shape an external
+    caller like qsearch already has after its own search step.
+
+    Args:
+        factor: date x symbol wide factor panel.
+        returns: date x symbol forward-return panel, same shape family.
+        n_splits, train_days, test_days, embargo_days: splitter sizing.
+        gates: optional overrides for ``min_ic_ir`` / ``max_ic_drop`` /
+            ``consistency_threshold`` (unrecognized keys are ignored).
+
+    Returns:
+        dict — see ``WalkForwardICReport.to_dict()``: ``n_splits``,
+        ``avg_train_ic_ir``, ``avg_test_ic_ir``, ``overall_score``,
+        ``consistency``, ``passed``, ``windows_adjusted``, ``splits``,
+        ``error``.
+
+    Raises:
+        ValueError: If either panel is empty or they share no common
+            dates/symbols.
+    """
+    from analysis_v2.evaluation.statistics.robustness.walk_forward_ic import (
+        run_walk_forward_ic as _run_wf_ic,
+    )
+
+    gate_kwargs = {
+        k: v
+        for k, v in (gates or {}).items()
+        if k in ("min_ic_ir", "max_ic_drop", "consistency_threshold")
+    }
+    report = _run_wf_ic(
+        factor,
+        returns,
+        n_splits=n_splits,
+        train_days=train_days,
+        test_days=test_days,
+        embargo_days=embargo_days,
+        **gate_kwargs,  # type: ignore[arg-type]  # heterogeneous dict unpack, values filtered by key above
+    )
+    return report.to_dict()
+
+
+def fdr_select(
+    results: pd.DataFrame,
+    *,
+    alpha: float = 0.1,
+    pvalue_col: str = "ic_pvalue",
+) -> pd.DataFrame:
+    """False Discovery Rate multiple-testing correction over a factor pool.
+
+    Intended to run on the output of :func:`screen_factors` (or any
+    DataFrame with a p-value column) before promoting factors to
+    :func:`certify_factor`.
+
+    Args:
+        results: DataFrame containing at least ``pvalue_col``.
+        alpha: FDR significance level (Benjamini-Hochberg).
+        pvalue_col: Column name holding raw p-values in [0, 1].
+
+    Returns:
+        Copy of ``results`` with two columns appended: ``fdr_pvalue``
+        (corrected) and ``fdr_passed`` (bool).
+
+    Raises:
+        ValueError: If ``results`` is empty or missing ``pvalue_col``.
+    """
+    from analysis_v2.evaluation.statistics.significance.fdr import FDRController
+
+    if results.empty:
+        raise ValueError("results must be non-empty")
+    if pvalue_col not in results.columns:
+        raise ValueError(f"results missing required column {pvalue_col!r}")
+
+    controller = FDRController(config={"alpha": alpha})
+    fdr_result = controller.correct_multiple_testing(results[pvalue_col].to_numpy())
+
+    out = results.copy()
+    out["fdr_pvalue"] = fdr_result.corrected_pvalues
+    out["fdr_passed"] = fdr_result.rejected
+    return out
+
+
+def certify_factor(
+    factor: pd.DataFrame,
+    close: pd.DataFrame,
+    *,
+    horizon: int = 1,
+    gates: dict[str, float] | None = None,
+) -> dict[str, Any]:
+    """OOS certification — the authoritative pass/fail gate for a factor.
+
+    Delegates to :func:`analysis_v2.evaluation.reporting.oos_certificate.generate_oos_certificate`,
+    which runs a purged walk-forward backtest internally. This is the slow,
+    rigorous counterpart to :func:`screen_factors`: run it only on factors
+    that already survived the fast screen (+ optional FDR selection).
+
+    Args:
+        factor: date x symbol wide factor panel.
+        close: date x symbol close-price panel (NOT returns — the
+            certificate needs price levels to run its own backtest).
+        horizon: Forward-return horizon in trading days used for the IC
+            side of the certificate.
+        gates: optional overrides for ``min_windows`` / ``min_oos_sharpe`` /
+            ``max_decay`` / ``min_direction_consistency`` (unrecognized
+            keys are ignored).
+
+    Returns:
+        dict — see ``OOSCertificate.to_dict()``: ``pass_gate``,
+        ``n_windows``, ``oos_sharpe``, ``oos_return``, ``is_sharpe``,
+        ``sharpe_decay_rate``, ``oos_rank_ic``, ``ic_decay_rate``,
+        ``direction_consistency``, ``failure_reasons``, ``window_results``.
+    """
+    from analysis_v2.evaluation.reporting.oos_certificate import (
+        OOSGateConfig,
+        OOSValidationConfig,
+        generate_oos_certificate,
+    )
+
+    gate_kwargs = {
+        k: v
+        for k, v in (gates or {}).items()
+        if k in (
+            "min_windows", "min_oos_sharpe", "max_decay",
+            "min_direction_consistency",
+        )
+    }
+    config = OOSValidationConfig(
+        horizon=horizon,
+        gate_config=OOSGateConfig(**gate_kwargs),  # type: ignore[arg-type]  # heterogeneous dict unpack, values filtered by key above
+    )
+    cert = generate_oos_certificate(factor, close, config=config)
+    return cert.to_dict()
+
+
+def backtest_weights(
+    weights: pd.DataFrame,
+    returns: pd.DataFrame,
+    *,
+    costs: dict[str, float] | None = None,
+    execution_lag: int = 1,
+) -> dict[str, Any]:
+    """The single source of truth for backtest returns — delegates to the
+    shared execution core.
+
+    Wraps :func:`analysis_v2.backtesting.strategy_runner.execute_weights`
+    (ADR-0005's single low-level execution primitive underlying every
+    backtest engine in this repo). Any backtest number an external caller
+    needs must come from here, not a re-implementation.
+
+    Args:
+        weights: date x symbol decision-day target weights.
+        returns: date x symbol simple returns realized on the same date as
+            each row (e.g. ``close.pct_change()``) — not forward returns.
+        costs: optional overrides for ``commission`` / ``slippage`` /
+            ``stamp_tax`` / ``stamp_tax_direction`` / ``risk_free_rate``
+            (unrecognized keys are ignored). ``None`` uses
+            ``DEFAULT_COSTS``.
+        execution_lag: bars to delay a decision before it can trade
+            (``1`` reproduces historical ``enforce_t_plus_1=True``).
+
+    Returns:
+        dict with ``gross_returns``, ``net_returns``, ``cost``,
+        ``turnover`` (each a ``{iso_date: value}`` dict), ``executed_weights``
+        (``{iso_date: {symbol: value}}``), and a ``metrics`` summary dict
+        with ``ann_return``, ``sharpe``, ``max_dd``, ``turnover_ann``.
+    """
+    from analysis_v2.backtesting.cost_model import DEFAULT_COSTS, TradingCosts
+    from analysis_v2.backtesting.strategy_runner import execute_weights
+
+    cost_fields = (
+        "commission", "slippage", "stamp_tax", "stamp_tax_direction", "risk_free_rate",
+    )
+    cost_kwargs = {k: v for k, v in (costs or {}).items() if k in cost_fields}
+    trading_costs = (
+        TradingCosts(**cost_kwargs)  # type: ignore[arg-type]  # heterogeneous dict unpack, values filtered by key above
+        if cost_kwargs
+        else DEFAULT_COSTS
+    )
+
+    result = execute_weights(
+        weights, returns, costs=trading_costs, execution_lag=execution_lag,
+    )
+
+    net = result.net_returns.dropna()
+    ann_return = float(net.mean() * 252) if len(net) else 0.0
+    ann_vol = float(net.std() * (252 ** 0.5)) if len(net) > 1 else 0.0
+    sharpe = ann_return / ann_vol if ann_vol > 1e-12 else 0.0
+    cum = (1.0 + net).cumprod()
+    max_dd = float((cum / cum.cummax() - 1.0).min()) if len(cum) else 0.0
+    turnover_ann = float(result.turnover.mean() * 252) if len(result.turnover) else 0.0
+
+    def _series_to_dict(s: pd.Series) -> dict[str, float]:
+        return {d.isoformat(): float(v) for d, v in s.items()}
+
+    return {
+        "gross_returns": _series_to_dict(result.gross_returns),
+        "net_returns": _series_to_dict(result.net_returns),
+        "cost": _series_to_dict(result.cost),
+        "turnover": _series_to_dict(result.turnover),
+        "executed_weights": {
+            d.isoformat(): row.dropna().to_dict()
+            for d, row in result.executed_weights.iterrows()
+        },
+        "metrics": {
+            "ann_return": ann_return,
+            "sharpe": sharpe,
+            "max_dd": max_dd,
+            "turnover_ann": turnover_ann,
+        },
+    }
+
+
+def eval_expression(
+    expression: str,
+    panel: pd.DataFrame,
+    *,
+    raw_columns: dict[str, pd.DataFrame] | None = None,
+) -> pd.Series:
+    """Evaluate a factor expression against a MultiIndex (date, symbol) panel.
+
+    Delegates to the single canonical expression engine
+    (:func:`analysis_v2.factors.expression.evaluator.evaluate_panel_expression`).
+    Unlike the internal engine (which returns all-NaN on an unsafe
+    expression), this facade raises — a caller across the api boundary
+    should get an explicit failure, not a silently empty result.
+
+    Args:
+        expression: Factor expression string (whitelisted grammar only —
+            see ``factors/expression/evaluator.py::is_safe``).
+        panel: MultiIndex (date, symbol) DataFrame with the columns the
+            expression references.
+        raw_columns: Optional extra {name: DataFrame} columns available to
+            the expression beyond what's already in ``panel``.
+
+    Returns:
+        Series indexed like ``panel`` with the evaluated factor values.
+
+    Raises:
+        ValueError: If ``expression`` fails the safety whitelist check.
+    """
+    from analysis_v2.factors.expression.evaluator import evaluate_panel_expression, is_safe
+
+    if not is_safe(expression):
+        raise ValueError(f"unsafe or invalid expression: {expression!r}")
+    return evaluate_panel_expression(expression, panel, raw_columns=raw_columns)
+
+
+def factor_manifest(start: str, end: str) -> dict[str, Any]:
+    """因子清单 — per-factor coverage over a date range, no data loaded.
+
+    Delegates to :meth:`FactorCache.list_available_with_dates` (a schema-only
+    scan — reads parquet column names, not values). This is the in-memory
+    counterpart to ``analysis-v2 data manifest``, which calls the same
+    underlying scan and additionally writes the result to
+    ``data_cache/factors/manifest.json``.
+
+    Args:
+        start, end: Date range in ``YYYY-MM-DD`` format.
+
+    Returns:
+        dict with ``schema_version``, ``generated_at`` (UTC ISO8601),
+        ``factors`` ({name: {first_date, last_date, n_dates}}), and
+        ``n_factors``.
+    """
+    from datetime import datetime, timezone
+
+    cache = FactorCache()
+    factors = cache.list_available_with_dates(start, end)
+    return {
+        "schema_version": "1.0",
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "factors": factors,
+        "n_factors": len(factors),
+    }
+
 
 # ══ W6-MVP: Industry signal output ══
 from analysis_v2.api.industry_signal import (  # noqa: E402

@@ -21,7 +21,6 @@ dependencies = [
     "pytz>=2024.0",
     "jqdatasdk>=1.9.8",
     "matplotlib",
-    "deap>=1.4.4",
     "plotly>=6.7.0",
     "scikit-learn>=1.7.2",
     "tushare",
@@ -56,13 +55,12 @@ talib = ["TA-Lib>=0.4.24"]
 prod = ["ta>=0.10.0"]
 pyqlib = ["pyqlib; python_version < '3.13'"]
 
-# --- ML & mining ---
+# --- ML ---
 ml = [
     "lightgbm>=4.0",
     "xgboost>=2.0",
     "scikit-learn>=1.5",
 ]
-mining = ["deap>=1.4.4"]
 performance = ["numba>=0.58.0"]
 
 # --- Backtesting ---
@@ -82,7 +80,7 @@ dev = [
 
 # --- Composite: install everything ---
 all = [
-    "analysis_v2[akshare,tushare,efinance,oss,talib,prod,pyqlib,ml,mining,backtesting,viz,dev]",
+    "analysis_v2[akshare,tushare,efinance,oss,talib,prod,pyqlib,ml,backtesting,viz,dev]",
 ]
 
 [tool.setuptools.packages.find]
@@ -183,8 +181,6 @@ ignore = [
 "analysis_v2/timing_engine/out_of_sample.py" = ["T201"]
 "analysis_v2/cli_commands/_discover_groups.py" = ["PLC0415", "FBT001", "FBT002", "T201"]
 "analysis_v2/evaluation/data_quality/validation.py" = ["T201"]
-"analysis_v2/mining/ensemble.py" = ["T201"]
-"analysis_v2/mining/walk_forward.py" = ["T201"]
 "analysis_v2/ml/models/*.py" = ["N803", "N806", "PLC0415"]
 "analysis_v2/ml/v2/**/*" = ["T201"]
 "analysis_v2/ml/v3/scripts/**/*" = ["T201"]
@@ -220,6 +216,7 @@ ignore = [
 "stockdb/mcp/server.py" = ["INP001", "F401", "RUF100", "PLR0913"]
 "stockdb/tests/**/*" = ["S101", "F401", "ARG002", "E501", "PT018", "PLC0415", "RUF059", "FBT003"]
 "scripts/build_leveldb_macos.py" = ["S603", "S108"]
+"analysis_v2/evaluation/statistics/robustness/walk_forward_ic.py" = ["TRY003", "EM101", "EM102", "PLR0913"]
 
 [tool.mypy]
 python_version = "3.10"
@@ -264,7 +261,6 @@ module = [
     "analysis_v2.evaluation.*",
     "analysis_v2.factors.*",
     "analysis_v2.indicators.*",
-    "analysis_v2.mining.*",
     "analysis_v2.ml.*",
     "analysis_v2.scoring.*",
     "analysis_v2.signals.*",

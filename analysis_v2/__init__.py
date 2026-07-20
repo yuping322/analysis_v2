@@ -173,25 +173,10 @@ _ATTR_MAP: dict[str, tuple[str, bool]] = {
     "normalize_weight_scores": (".backtesting", True),
     "inverse_volatility_weights": (".backtesting", True),
     "inverse_covariance_weights": (".backtesting", True),
-    # ── mining (optional: DEAP) ──
-    "GeneticMiner": (".mining", True),
-    "RobustGeneticMiner": (".mining", True),
-    "FactorGenerator": (".mining", True),
-    "mine_and_evaluate": (".mining", True),
-    "mine_with_fdr": (".mining", True),
-    "run_mining_pipeline": (".mining", True),
-    "search_and_promote": (".mining", True),
-    "ChampionRegistry": (".mining", True),
-    "ChampionFactor": (".mining", True),
-    "detect_regime": (".mining", True),
-    "evaluate_ic": (".mining", True),
-    "discover_recent_factors": (".mining", True),
-    "dedup_by_correlation": (".mining", True),
-    "evaluate_mined_factors": (".mining", True),
-    "WalkForwardEvalResult": (".mining", True),
-    "build_factor_panel": (".mining", True),
     # ── core.types ──
     "MiningResult": (".core.types", False),
+    # ── factor correlation (dedup, moved from retired mining/) ──
+    "dedup_by_correlation": (".evaluation.statistics.ic.factor_correlation", False),
     # ── expression compiler ──
     "compile_formula": (".factors.expression.compiler", False),
     "validate_formula": (".factors.expression.compiler", False),

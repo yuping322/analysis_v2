@@ -1,0 +1,38 @@
+# qsearch parity contract — per-strategy configuration schema.
+#
+# Each strategy in qsearch's production set maps to one YAML file in
+# scripts/parity/fixtures/<strategy>.yaml. The CLI driver reads the file,
+# runs ``execute_weights`` over the weights/close panels, and compares the
+# resulting Sharpe / annual return / max drawdown / turnover against
+# qsearch's reported numbers under ``expected_results``.
+#
+# Exit codes:
+#     0 — all metrics within parity_tolerance (PASS)
+#     1 — one or more tolerance violations (FAIL)
+#     2 — configuration / I/O error
+
+strategy_name: <unique strategy identifier>
+period:
+  start: YYYY-MM-DD
+  end:   YYYY-MM-DD
+weights_source:
+  type: parquet
+  path: <relative path under scripts/parity/fixtures/>
+  symbol_filter: null      # null = all symbols in the parquet
+close_source:
+  type: parquet
+  path: <relative path under scripts/parity/fixtures/>
+costs:
+  commission: 0.0003
+  slippage:   0.0005
+  stamp_tax:  0.0005
+expected_results:
+  sharpe:        0.0
+  annual_return: 0.0
+  max_drawdown:  0.0
+  turnover_daily: 0.0
+parity_tolerance:
+  sharpe_abs:         0.05
+  annual_return_abs:  0.005
+  max_drawdown_abs:   0.01
+  turnover_abs:       0.05

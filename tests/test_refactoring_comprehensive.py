@@ -485,12 +485,6 @@ class TestBackwardCompatibility:
         assert eval_build.__name__ == "build_factor_panel"
         assert eval_p2m.__name__ == "panel_to_multiindex"
 
-    def test_mining_factor_panel_forwarding(self):
-        from analysis_v2.mining.factor_panel import build_factor_panel as mining_build
-        from analysis_v2.data.panel_loader import build_factor_panel as data_build
-        assert mining_build.__name__ == "build_factor_panel"
-        assert data_build.__name__ == "build_factor_panel"
-
 
 class TestCrossLayerIntegration:
     """跨模块调用链不产生 ImportError."""
@@ -507,7 +501,6 @@ class TestCrossLayerIntegration:
             "analysis_v2.evaluation.reporting",
             "analysis_v2.evaluation.panel_utils",
             "analysis_v2.evaluation.gates",
-            "analysis_v2.mining.factor_panel",
             "analysis_v2.factor_batch",
         ]
         for mod_name in modules:

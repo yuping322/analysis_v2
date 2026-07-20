@@ -282,6 +282,87 @@ def ic_newey_west_tstat(
     return float(t_stat), float(p_value)
 
 
+def block_bootstrap_ic_test(
+    ic_series: pd.Series,
+    block_size: int = 4,
+    n_bootstrap: int = 1000,
+    random_state: int = 42,
+) -> dict:
+    """Moving-block bootstrap 对 IC 序列做显著性检验。
+
+    与 ``ic_confidence_interval`` 的区别：后者逐日独立重采样（i.i.d.
+    bootstrap），会破坏 IC 序列的自相关结构；本函数按 ``block_size``
+    个连续观测为一块重采样（moving block bootstrap），保留自相关性，
+    因此更适合对具有自相关的 IC 时间序列做非参数显著性检验。若已知
+    自相关阶数，也可改用 ``ic_newey_west_tstat``（参数化 HAC 修正）。
+
+    Parameters
+    ----------
+    ic_series : pd.Series
+        IC 时间序列。
+    block_size : int
+        Bootstrap block 大小（默认 4）。
+    n_bootstrap : int
+        Bootstrap 重采样次数（默认 1000）。
+    random_state : int
+        随机种子。
+
+    Returns
+    -------
+    dict
+        - "mean_ic": 样本均值
+        - "std_ic": 样本标准差
+        - "t_stat": t 统计量
+        - "p_value": p 值（单侧，H0: IC <= 0）
+        - "bootstrap_p_value": block-bootstrap p 值
+        - "is_significant": 是否显著（p < 0.1）
+        - "n_periods": 有效样本数
+    """
+    clean = ic_series.dropna()
+    n = len(clean)
+
+    if n < 10:
+        return {
+            "mean_ic": float("nan"),
+            "std_ic": float("nan"),
+            "t_stat": float("nan"),
+            "p_value": float("nan"),
+            "bootstrap_p_value": float("nan"),
+            "is_significant": False,
+            "n_periods": n,
+        }
+
+    mean_ic = float(clean.mean())
+    std_ic = float(clean.std())
+
+    t_stat = mean_ic / (std_ic / np.sqrt(n) + 1e-8)
+    p_value = float(1 - stats.t.cdf(t_stat, df=n - 1))
+
+    rng = default_rng(random_state)
+    values = clean.to_numpy()
+    n_blocks = int(np.ceil(n / block_size))
+    bootstrap_means = []
+    for _ in range(n_bootstrap):
+        start_indices = rng.integers(0, max(1, n - block_size + 1), size=n_blocks)
+        bootstrap_sample = np.concatenate(
+            [values[i : i + block_size] for i in start_indices]
+        )[:n]
+        bootstrap_means.append(float(np.mean(bootstrap_sample)))
+
+    bootstrap_means_arr = np.array(bootstrap_means)
+    bootstrap_p_value = float(np.mean(bootstrap_means_arr <= 0))
+
+    return {
+        "mean_ic": mean_ic,
+        "std_ic": std_ic,
+        "t_stat": t_stat,
+        "p_value": p_value,
+        "bootstrap_p_value": bootstrap_p_value,
+        "is_significant": p_value < 0.1,
+        "n_periods": n,
+    }
+
+
 def cross_sectional_ic_long(
     df: pd.DataFrame,
     factor_col: str,

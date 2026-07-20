@@ -1,16 +1,13 @@
-"""共享 pytest fixtures — plugin pipeline 测试用。"""
+"""共享 pytest fixtures。"""
 from __future__ import annotations
 
-import shutil
 import sys
-import tempfile
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
-# 让 test_plugin_pipeline.py 的 helper 可被复用
 sys.path.insert(0, str(Path(__file__).parent))
 
 
@@ -66,13 +63,3 @@ def synthetic_with_financial():
     return df
 
 
-@pytest.fixture
-def temp_champions_dir():
-    tmp = Path(tempfile.mkdtemp(prefix="test_champions_"))
-    yield str(tmp)
-    shutil.rmtree(tmp, ignore_errors=True)
-
-
-@pytest.fixture
-def examples_dir():
-    return Path(__file__).parent.parent / "analysis_v2" / "plugins" / "_examples"

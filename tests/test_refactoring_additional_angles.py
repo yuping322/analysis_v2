@@ -168,12 +168,6 @@ class TestPanelForwardingConsistency:
         from analysis_v2.core.panel import build_factor_panel as core_build
         assert eval_build is core_build
 
-    def test_mining_factor_panel_is_data_loader(self):
-        """mining/factor_panel.build_factor_panel 是 data/panel_loader.build_factor_panel。"""
-        from analysis_v2.mining.factor_panel import build_factor_panel as mining_build
-        from analysis_v2.data.panel_loader import build_factor_panel as data_build
-        assert mining_build is data_build
-
     def test_core_panel_multiindex_roundtrip(self):
         """core/panel: panel → multiindex → panel 无损。"""
         from analysis_v2.core.panel import panel_to_multiindex, multiindex_to_panel
