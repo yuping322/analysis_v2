@@ -78,7 +78,6 @@ class StrategyContext:
         market_panels   — {panel_name: DataFrame(date x symbol)} for overlays
                           (e.g. near_limit_up, breadth)
         returns_panel   — forward-return panel (default: ``close.pct_change(-1).shift(-1)``)
-        ml_score_panel  — DataFrame(date x symbol) of ML composite scores (M6+)
         as_of_meta      — AsOfMeta snapshot for the run window
         regime_labels   — pd.Series(date -> label) for regime-cash overlay
         breadth_panels  — {metric_name: Series(date -> value)} for breadth overlay
@@ -90,7 +89,6 @@ class StrategyContext:
     close_panel: pd.DataFrame
     market_panels: dict[str, pd.DataFrame] = field(default_factory=dict)
     returns_panel: pd.DataFrame | None = None
-    ml_score_panel: pd.DataFrame | None = None
     as_of_meta: AsOfMeta | None = None
     regime_labels: pd.Series | None = None
     breadth_panels: dict[str, pd.Series] = field(default_factory=dict)

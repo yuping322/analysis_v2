@@ -1,9 +1,9 @@
-"""ML scoring adapter — runs MLPipeline to produce an ``ml_score_panel``.
+"""ML scoring adapter — runs MLPipeline to produce a model score frame.
 
-``CombinedStrategy.score_ml`` (strategies layer) no longer executes models:
-compute the score panel here and pass it to the strategy via
-``ml_score_panel=`` (dependency inversion — strategies must not depend on
-ml.platform).
+The ml-side consensus component (``strategy.CombinedStrategyComponent``)
+calls this to obtain the second score, then reuses the strategies-layer
+``CombinedStrategy.combine()`` (pure two-score math). Strategies never run
+models and never receive score panels (ADR-0009).
 """
 
 from __future__ import annotations
@@ -55,8 +55,8 @@ def run_ml_scoring(
     """Run MLPipeline scoring over factor panels.
 
     Returns a long DataFrame with ``instrument`` / ``ml_score`` /
-    ``score_pct`` columns, suitable for
-    ``CombinedStrategy.run(..., ml_score_panel=...)``.
+    ``score_pct`` columns, consumed by the ml-side consensus component as the
+    second score into ``CombinedStrategy.combine()``.
     Empty DataFrame when the pipeline yields nothing usable.
     """
     from analysis_v2.ml.platform.ml.model_pipeline import MLPipeline

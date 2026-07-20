@@ -55,6 +55,7 @@ _DOMAIN_SPECS: list[tuple[str, str]] = [
     ("strategy", f"{_PACKAGE}.strategy_commands"),
     ("fusion",   f"{_PACKAGE}.fusion"),
     ("score",    f"{_PACKAGE}.score"),
+    ("ml",       f"{_PACKAGE}.ml"),
 ]
 
 for _name, _path in _DOMAIN_SPECS:

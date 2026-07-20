@@ -11,14 +11,14 @@ from __future__ import annotations
 
 from analysis_v2.ml.platform.evaluators.metrics_daily import (
     compute_all_metrics,
+    compute_annualized_return,
     compute_ic_series,
     compute_ic_summary,
-    compute_annualized_return,
     compute_sharpe,
 )
 from analysis_v2.ml.platform.evaluators.stability import (
-    rolling_metrics,
     compute_stability_score,
+    rolling_metrics,
 )
 
 __all__ = [

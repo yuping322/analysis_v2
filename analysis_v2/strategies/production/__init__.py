@@ -32,6 +32,7 @@ def _make_meta(entry: ProductionEntry) -> StrategyMeta:
         description=entry.description,
         factors_needed=list(entry.weights.keys()) if entry.weights else [],
         holding_periods=entry.holding_periods,
+        stop_loss_config=entry.stop_loss,
     )
 
 

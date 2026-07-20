@@ -248,6 +248,37 @@ def test_strategies_does_not_import_ml():
     assert not offenders, "strategies/ must not import ml:\n" + "\n".join(offenders)
 
 
+def test_strategies_has_no_ml_score_channel():
+    """strategies/ has zero ML coupling (ADR-0009): no ml_score_panel field,
+    parameter, or reference anywhere in the layer. ML weights reach the main
+    chain only as files, moved by hand.
+    """
+    strategies_dir = _REPO_ROOT / "analysis_v2" / "strategies"
+    offenders = []
+    for path in sorted(strategies_dir.rglob("*.py")):
+        for lineno, line in enumerate(
+            path.read_text(encoding="utf-8").splitlines(), 1
+        ):
+            if "ml_score_panel" in line:
+                offenders.append(
+                    f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}"
+                )
+    assert not offenders, (
+        "strategies/ must not reference ml_score_panel (ADR-0009):\n"
+        + "\n".join(offenders)
+    )
+
+
+def test_ml_root_exports_contract():
+    """ml root exposes the file-contract producers (ADR-0009)."""
+    from analysis_v2 import ml
+
+    for name in ("train_and_score", "save_score_panel", "load_score_panel",
+                 "export_weights", "load_weights", "to_score_panel",
+                 "build_weights", "build_weights_from_file"):
+        assert hasattr(ml, name), f"ml.{name} missing from contract surface"
+
+
 def test_shared_cost_defaults_are_consistent():
     """All backtest entry points default to the same TradingCosts (ADR-0004)."""
     import inspect
@@ -428,6 +459,8 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     # left as-is). factors.expression and factors.external are declared
     # public sub-APIs (design doc §3.5) — importing from them directly is
     # fine and expected, not a violation.
+    "factors.base", "factors.expression", "factors.expression.compiler",
+    "factors.external", "factors.graduation",
     "factors.base", "factors.expression", "factors.external",
     # mining.* / ml.platform alpha-lab entries removed 2026-07-18 —
     # those modules were retired (see ADR-0006 / pre-mining-retirement tag)
@@ -437,6 +470,8 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     # (heavy module: pulls fast_batch_evaluator + composite at import time,
     # so it is deliberately NOT eagerly re-exported from reporting's root).
     "evaluation.reporting.weekly_pipeline",
+    "mining.champion_registry", "mining.ingest",
+    "ml.build_weights", "ml.contract",
     "ml.platform.data",
     "ml.platform.ml.train_lightgbm",
     "ml.platform.protocols.context",

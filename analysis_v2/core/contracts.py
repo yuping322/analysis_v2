@@ -13,9 +13,10 @@ invariants and return the frame unchanged.
 Contracts:
     MarketPanel   — date x symbol OHLCV/field wide table
     FactorPanel   — date x symbol factor values
-    ScorePanel    — date x symbol model scores (the ``ml_score_panel`` handed
-                    across the strategies/ml boundary per ADR's dependency
-                    inversion rule)
+    ScorePanel    — date x symbol model scores; the ml side-car's produced
+                    artifact (``ml.train_and_score`` / ``ml.save_score_panel``),
+                    handed to the main chain as a file, never via import
+                    (ADR-0009)
     Weights       — date x symbol target portfolio weights
     ReturnsPanel  — date x symbol returns; validate_returns_panel(forward=False)
                     is the default (same-day realized return, e.g.
@@ -76,11 +77,12 @@ def validate_factor_panel(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def validate_score_panel(df: pd.DataFrame) -> pd.DataFrame:
-    """Validate a ScorePanel: date x symbol model scores (``ml_score_panel``).
+    """Validate a ScorePanel: date x symbol model scores.
 
-    This is the contract at the strategies/ml dependency-inversion boundary
-    (CLAUDE.md rule 3): ML computes this panel, strategies consume it, no
-    model inference happens inside strategies/.
+    The ml side-car's produced artifact (ADR-0009): ``ml.train_and_score``
+    emits it, ``ml.save_score_panel`` persists it under
+    ``data_cache/ml_data/score_panels/``. It reaches the main chain as a
+    file, never via import — strategies/ has zero ML coupling.
     """
     _require_non_empty(df, "ScorePanel")
     _require_datetime_index(df, "ScorePanel")

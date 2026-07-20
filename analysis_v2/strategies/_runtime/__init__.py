@@ -19,8 +19,10 @@ Layering (top-down):
         overlays/       Calendar / regime-cash / breadth / universe / industry / limit-up
 
 The package **does not import** ``analysis_v2.ml.platform``: per tech spec
-§3.6, the strategy layer is forbidden from depending on the ML/Platform
-layer. ML score panels are injected via ``StrategyContext.ml_score_panel``.
+§3.6 and ADR-0009, the strategy layer has zero ML coupling — it neither
+imports ml nor receives ML score panels. ml is an independent side-car whose
+weights reach the main chain only as files (``ml.export_weights`` →
+``backtesting.execute_weights``), moved by hand.
 """
 
 from analysis_v2.strategies._runtime.fields import (
