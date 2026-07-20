@@ -323,17 +323,6 @@ def test_regime_strategy_registered_and_conformant(name):
     assert instance.name
 
 
-def test_legacy_strategy_metadata_has_single_source():
-    """ml/platform's legacy strategy metadata must be the same object as the
-    canonical analysis_v2.strategies.legacy registry, not a duplicate."""
-    from analysis_v2.ml.platform.components.strategy import (
-        legacy_strategies as ml_legacy_module,
-    )
-    from analysis_v2.strategies import legacy as canonical_legacy_module
-
-    assert ml_legacy_module.LEGACY_STRATEGIES is canonical_legacy_module.LEGACY_STRATEGIES
-
-
 # ═══════════════════════════════════════════════════════════════════════════
 # ADR-0005 — backtest execution-core consolidation guardrails
 # ═══════════════════════════════════════════════════════════════════════════

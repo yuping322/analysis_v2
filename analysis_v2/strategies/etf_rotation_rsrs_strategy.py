@@ -35,7 +35,7 @@ import pandas as pd
 
 from .base import BaseStrategy
 from .etf_common import DEFAULT_ETF_UNIVERSE, top_n_symbols, trailing_momentum
-from .registry import StrategyMetadata, strategy_registry
+from .registry import StrategyMeta, strategy_registry
 
 logger = logging.getLogger(__name__)
 
@@ -266,7 +266,7 @@ class ETFRotationRSRSStrategy(BaseStrategy):
 strategy_registry.register(
     ETFRotationRSRSStrategy,
     name=ETFRotationRSRSStrategy.name,
-    metadata=StrategyMetadata(
+    metadata=StrategyMeta(
         name=ETFRotationRSRSStrategy.name,
         version=ETFRotationRSRSStrategy.version,
         strategy_class=(

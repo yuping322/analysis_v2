@@ -26,7 +26,6 @@ from analysis_v2.strategies.templates import (
 )
 from analysis_v2.strategies.registry import (
     ALL_STRATEGIES,
-    StrategyMetadata,
     StrategyRegistry,
     get_factor_names,
     get_strategies_by_group,
@@ -72,7 +71,6 @@ __all__ = [
     "Strategy",
     "StrategyComparisonComponent",
     "StrategyMeta",
-    "StrategyMetadata",
     "StrategyRegistry",
     "TopKRankStrategy",
     "V4Config",

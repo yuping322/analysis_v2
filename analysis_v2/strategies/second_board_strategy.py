@@ -33,7 +33,7 @@ import pandas as pd
 
 from .registry import strategy_registry
 from .base import BaseStrategy
-from .registry import StrategyMetadata
+from .registry import StrategyMeta
 
 logger = logging.getLogger(__name__)
 
@@ -212,7 +212,7 @@ class SecondBoardStrategy(BaseStrategy):
 strategy_registry.register(
     SecondBoardStrategy,
     name=SecondBoardStrategy.name,
-    metadata=StrategyMetadata(
+    metadata=StrategyMeta(
         name=SecondBoardStrategy.name,
         version=SecondBoardStrategy.version,
         strategy_class=f"{SecondBoardStrategy.__module__}.{SecondBoardStrategy.__qualname__}",
