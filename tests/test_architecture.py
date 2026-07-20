@@ -461,6 +461,7 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     # fine and expected, not a violation.
     "factors.base", "factors.expression", "factors.expression.compiler",
     "factors.external", "factors.graduation",
+    "factors.base", "factors.expression", "factors.external",
     # mining.* / ml.platform alpha-lab entries removed 2026-07-18 —
     # those modules were retired (see ADR-0006 / pre-mining-retirement tag)
     # and no CLI import reaches them anymore; baseline shrinks accordingly.
