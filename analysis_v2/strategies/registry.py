@@ -794,5 +794,42 @@ def _register_builtin_strategies() -> None:
             pass
 
 
+
+# ── OOSDeployGate: demote any "ready" strategy that lacks a valid OOS certificate ──
+def _oos_deploy_guard() -> None:
+    """Run the OOS deploy gate against all "ready" strategies at registration time.
+
+    The guard runs once at module import. Strategies whose production_status
+    resolves to "ready" but lack a valid certificate (or fail threshold checks)
+    are demoted to "draft" with a warning. This implements the "hard gate" from
+    ADR-0007 and the strategy-hardening plan §1.2.
+    """
+    import logging
+
+    logger = logging.getLogger(__name__)
+    try:
+        from analysis_v2.strategies.config import (
+            PRODUCTION_STATUS_READY,
+            get_production_status,
+        )
+        from analysis_v2.strategies.risk.oos_deploy_gate import OOSDeployGate
+    except ImportError:
+        logger.debug("OOSDeployGate not available; skipping guard.")
+        return
+
+    gate = OOSDeployGate(auto_demote=True)
+    for name, meta in list(ALL_STRATEGIES.items()):
+        if get_production_status(meta) != PRODUCTION_STATUS_READY:
+            continue
+        result = gate.check(meta)
+        if not result.passed:
+            logger.warning(
+                "[OOSDeployGate] %s -> demoted to draft: %s",
+                name,
+                "; ".join(result.failures) or "(no failures recorded)",
+            )
+
 _register_builtin_strategies()
 _bridge_all_strategies()
+_oos_deploy_guard()
+

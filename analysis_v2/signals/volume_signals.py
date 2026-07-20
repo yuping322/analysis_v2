@@ -7,32 +7,8 @@ from ..indicators import cross_down, cross_up, ema, mfi, obv
 from .base import SignalBase
 
 
-def _find_local_extrema(
-    series: pd.Series, window: int = 5
-) -> tuple[pd.Series, pd.Series]:
-    if series.nunique() <= 1:
-        return pd.Series(False, index=series.index), pd.Series(
-            False, index=series.index
-        )
+from .divergence import _find_local_extrema
 
-    rolling_max = series.rolling(window=window, min_periods=window).max()
-    rolling_min = series.rolling(window=window, min_periods=window).min()
-
-    local_high = (
-        (series == rolling_max)
-        & (series > series.shift(1))
-        & (series >= series.shift(-1))
-    )
-    local_low = (
-        (series == rolling_min)
-        & (series < series.shift(1))
-        & (series <= series.shift(-1))
-    )
-
-    local_high.iloc[:window] = False
-    local_low.iloc[:window] = False
-
-    return local_high, local_low
 
 
 class OBVDivergenceSignal(SignalBase):

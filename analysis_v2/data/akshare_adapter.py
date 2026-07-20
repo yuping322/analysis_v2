@@ -3118,6 +3118,10 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             ak_symbol = self._normalize_symbol(symbol)
             if "symbol" in df.columns:
                 df = df[df["symbol"] == ak_symbol]
+            if "announce_date" in df.columns:
+                df["announce_date"] = pd.to_datetime(
+                    df["announce_date"], errors="coerce"
+                ).dt.normalize()
             if "announce_date" in df.columns and start_date:
                 df = df[df["announce_date"] >= pd.Timestamp(start_date)]
             if "announce_date" in df.columns and end_date:
@@ -4685,9 +4689,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         logger.warning("get_eco_calendar not available in AKShare; use Tushare")
         return pd.DataFrame()
 
-    @staticmethod
     def _fetch_policy_news_fallback(
-        start_date: str | None = None, end_date: str | None = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         """通过 stock_news_main_cx 获取政策相关新闻作为回退。
 
@@ -4713,6 +4716,15 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 result["pub_date"] = pd.to_datetime(
                     result["pub_date"], errors="coerce"
                 ).dt.normalize()
+            elif "url" in result.columns:
+                # Caixin URL contains /YYYY-MM-DD/ date stamp
+                extracted = result["url"].str.extract(r"/(\d{4}-\d{2}-\d{2})/")
+                result["pub_date"] = pd.to_datetime(
+                    extracted[0], errors="coerce"
+                ).dt.normalize()
+                # If no URL matched the pattern, all dates are NaT; fall back to today.
+                if extracted[0].isna().all():
+                    result["pub_date"] = pd.Timestamp.today().normalize()
             else:
                 result["pub_date"] = pd.Timestamp.today().normalize()
                 logger.warning("policy news fallback: no pub_date, using today")

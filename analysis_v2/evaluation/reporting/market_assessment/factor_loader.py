@@ -588,11 +588,23 @@ def _load_factor_panels(
                         except (ValueError, TypeError):
                             merged[col] = merged[col].astype(df[col].dtype)
                 # Drop overlapping columns from incoming df to avoid _x/_y suffixes
+                # BUT: compare absolute non-NaN count — keep the version with more valid rows.
+                # Using NaN ratio caused a bug: small batch files (46 rows, 0% NaN) would
+                # "beat" large production files (5537 rows, 13% NaN), dropping 4800+ valid
+                # values in favor of just 46. Absolute count prefers the source with more
+                # usable data regardless of file size.
                 existing = set(merged.columns) - {"date", "symbol"}
                 incoming = set(df.columns) - {"date", "symbol"}
                 overlap = existing & incoming
                 if overlap:
-                    df = df.drop(columns=list(overlap))
+                    bad_in_incoming = [c for c in overlap
+                                       if merged[c].notna().sum() >= df[c].notna().sum()]
+                    bad_in_merged = [c for c in overlap
+                                     if df[c].notna().sum() > merged[c].notna().sum()]
+                    if bad_in_merged:
+                        merged = merged.drop(columns=bad_in_merged)
+                    if bad_in_incoming:
+                        df = df.drop(columns=bad_in_incoming)
                 merged = merged.merge(df, on=["date", "symbol"], how="outer")
             merged_dfs.append(merged)
         except Exception as e:
@@ -1148,9 +1160,12 @@ def _load_ohlcv_for_dates(
     cache = FactorCache()
     start = min(dates) if dates else "2020-01-01"
     end = max(dates) if dates else pd.Timestamp.now().strftime("%Y-%m-%d")
-    ohlcv = cache.load_market_panel(start, end, columns=["open", "high", "low", "close", "volume", "amount", "change_pct"])
+    ohlcv = cache.load_market_panel(start, end, columns=["open", "high", "low", "close", "pre_close", "volume", "amount"])
     if not ohlcv or "close" not in ohlcv:
         return pd.DataFrame()
+    if "close" in ohlcv and "pre_close" in ohlcv:
+        change_pct = (ohlcv["close"] - ohlcv["pre_close"]) / ohlcv["pre_close"].replace(0, np.nan) * 100
+        ohlcv["change_pct"] = change_pct
     records = []
     ohlcv_cols = list(ohlcv.keys())
     for ds in dates:
@@ -1379,10 +1394,13 @@ def _compute_missing_factor_panels(
     all_date_strs = sorted(all_date_strs)
     start = all_date_strs[0] if all_date_strs else "2020-01-01"
     end = all_date_strs[-1] if all_date_strs else pd.Timestamp.now().strftime("%Y-%m-%d")
-    ohlcv = cache.load_market_panel(start, end, columns=["open", "high", "low", "close", "volume", "amount", "change_pct"])
+    ohlcv = cache.load_market_panel(start, end, columns=["open", "high", "low", "close", "pre_close", "volume", "amount"])
     if not ohlcv or "close" not in ohlcv:
         logger.warning("No OHLCV data found for missing factor dates: %s", missing_dates)
         return {}
+    if "close" in ohlcv and "pre_close" in ohlcv:
+        change_pct = (ohlcv["close"] - ohlcv["pre_close"]) / ohlcv["pre_close"].replace(0, np.nan) * 100
+        ohlcv["change_pct"] = change_pct
     all_ohlcv_records = []
     ohlcv_cols = list(ohlcv.keys())
     for ds in all_date_strs:
@@ -1696,11 +1714,12 @@ def forward_fill_factor_panels(
                 )
                 # Only keep dates where originally valid; forward-fill along axis 0
                 last_valid = np.where(valid_before, row_dates, np.datetime64("NaT"))
-                # Forward-fill NaT-valid array using int64 minimum.accumulate
+                # Forward-fill NaT-valid array using int64 maximum.accumulate
+                # (dates increase downward; we want the MOST-recent valid date)
                 i8_view = last_valid.view("i8")
-                i8_max = np.iinfo(np.int64).max
-                np.minimum.accumulate(
-                    np.where(np.isnat(last_valid), i8_max, i8_view),
+                i8_min = np.iinfo(np.int64).min
+                np.maximum.accumulate(
+                    np.where(np.isnat(last_valid), i8_min, i8_view),
                     axis=0, out=i8_view,
                 )
                 last_valid = last_valid.view("datetime64[ns]")

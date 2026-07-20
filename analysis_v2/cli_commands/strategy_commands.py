@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import logging
 from datetime import datetime
+import pathlib
 from pathlib import Path
 
 import numpy as np
@@ -109,7 +110,13 @@ def register(subparsers):
 
     list_p = sub.add_parser("list", help="列出所有可用策略")
     list_p.add_argument("--group", default="screener",
-                        choices=["screener", "legacy", "production", "all"])
+                        choices=[
+                            "screener", "legacy", "production", "all",
+                            # 扩展：让迁移自 JQ / QuantGPT 的策略也能被直接列出
+                            "combined", "baseline", "new_factor", "single_factor",
+                            "migrated_jq", "quantgpt_migrated",
+                            "migrated",  # 别名：migrated_jq + quantgpt_migrated
+                        ])
     list_p.add_argument("--format", default="table", choices=["table", "json"])
     list_p.set_defaults(handler=_cmd_list)
 
@@ -142,6 +149,33 @@ def register(subparsers):
     add_p.add_argument("--description", default="")
     add_p.add_argument("--group", default="legacy", choices=["legacy", "production", "composite"])
     add_p.set_defaults(handler=_cmd_add)
+    # ── certify ────────────────────
+    certify_p = sub.add_parser('certify', help='单策略生成 OOS 部署证书')
+    certify_p.add_argument('name', help='strategy name')
+    certify_p.add_argument('--cert-dir', default=None,
+                           help='证书目录 (默认 data_cache/strategy_certificates)')
+    certify_p.add_argument('--start', default=START)
+    certify_p.add_argument('--end', default=END)
+    certify_p.add_argument('--json', action='store_true', help='输出 JSON')
+    certify_p.set_defaults(handler=_cmd_certify)
+
+    # ── decay-check ────────────────
+    decay_p = sub.add_parser('decay-check', help='衰减下线检查：跑滚动 OOS 并对比证书基线')
+    decay_p.add_argument('--name', default='all', help='strategy name or "all"')
+    decay_p.add_argument('--cert-dir', default=None)
+    decay_p.add_argument('--state-dir', default=None)
+    decay_p.add_argument('--start', default=START)
+    decay_p.add_argument('--end', default=END)
+    decay_p.add_argument('--json', action='store_true')
+    decay_p.set_defaults(handler=_cmd_decay_check)
+
+    # ── parity ─────────────────────
+    parity_p = sub.add_parser('parity', help='qsearch parity 对照：execute_weights vs qsearch 自报数字')
+    parity_p.add_argument('--config', required=True, type=pathlib.Path,
+                          help='YAML path describing the strategy')
+    parity_p.add_argument('--json', action='store_true')
+    parity_p.set_defaults(handler=_cmd_parity)
+
 
 
 def _collect_strategies(groups, names=None):
@@ -200,7 +234,16 @@ def _get_strategy_groups():
 def _cmd_list(args):
     fmt = args.format
     group = args.group
-    if group == "all":
+    # "migrated" 是兼容别名，合并 migrated_jq + quantgpt_migrated 两组
+    if group == "migrated":
+        from analysis_v2.strategies.registry import get_strategies_by_group
+        merged: dict[str, list[str]] = {}
+        for _g in ("migrated_jq", "quantgpt_migrated"):
+            names = list(get_strategies_by_group(_g).keys())
+            if names:
+                merged[_g] = names
+        groups_data = merged
+    elif group == "all":
         groups_data = _get_strategy_groups()
     elif group == "screener":
         groups_data = {"screener": list(SCREENER_DEFS.keys())}
@@ -615,3 +658,133 @@ def _bt(close, fp, tk=30, rb="monthly"):
     bt = run_factor_strategy_backtest(close_panel=close, factor_panel=fp, config=cfg)
     r = bt.result
     return {"ann": r.annual_return, "sharpe": r.sharpe_ratio, "dd": r.max_drawdown, "tot": r.total_return}
+
+
+# ───────────────────────────────────────────────────────────────
+#  certify
+# ───────────────────────────────────────────────────────────────
+def _cmd_certify(args):
+    from analysis_v2.strategies.config import StrategyMeta
+    from analysis_v2.strategies.registry import ALL_STRATEGIES
+    from analysis_v2.strategies.risk.strategy_certificate import (
+        dump_strategy_oos_certificate,
+        generate_strategy_oos_certificate,
+    )
+    from analysis_v2.core import FactorCache
+
+    name = args.name
+    meta = ALL_STRATEGIES.get(name)
+    if meta is None:
+        err(f'strategy {name!r} not found in ALL_STRATEGIES')
+        return 1
+
+    cache = FactorCache()
+    close = cache.load_market_panel(args.start, args.end).get('close')
+    if close is None or close.empty:
+        err(f'empty close panel for {args.start}~{args.end}')
+        return 2
+
+    # Build a WeightedCompositeStrategy to generate weights.
+    from analysis_v2.strategies.compiler import _compile_weighted_composite
+    try:
+        strategy = _compile_weighted_composite(meta)
+    except Exception as exc:
+        err(f'compile failed: {exc!r}')
+        return 2
+
+    factor_panels = {}
+    if meta.factors_needed:
+        try:
+            loaded = cache.get_many(meta.factors_needed, args.start, args.end)
+            factor_panels = dict(loaded) if isinstance(loaded, dict) else loaded
+        except Exception as exc:
+            err(f'factor load failed: {exc!r}')
+            # continue with empty — weights generated from metadata.
+
+    cert = generate_strategy_oos_certificate(
+        strategy, factor_panels, close,
+    )
+    cert_dir = Path(args.cert_dir) if args.cert_dir else Path('data_cache/strategy_certificates')
+    out_path = dump_strategy_oos_certificate(name, cert, certificate_dir=cert_dir)
+    if args.json:
+        import json as _json
+        out(_json.dumps(cert.to_dict(), indent=2, ensure_ascii=False))
+    else:
+        out(f'Certificate for {name!r}:')
+        out(f'  path       : {out_path}')
+        out(f'  pass_gate  : {cert.pass_gate}')
+        out(f'  oos_sharpe : {cert.oos_sharpe:.4f}')
+        out(f'  is_sharpe  : {cert.is_sharpe:.4f}')
+        out(f'  decay      : {cert.sharpe_decay_rate:.4f}')
+        if cert.failure_reasons:
+            out(f'  failures   : {cert.failure_reasons}')
+    return 0
+
+
+# ───────────────────────────────────────────────────────────────
+#  decay-check
+# ───────────────────────────────────────────────────────────────
+def _cmd_decay_check(args):
+    from analysis_v2.core import FactorCache
+    from analysis_v2.strategies.config import StrategyMeta
+    from analysis_v2.strategies.registry import ALL_STRATEGIES
+    from analysis_v2.strategies.risk.decay_monitor import DecayConfig, DecayMonitor
+
+    names = [args.name] if args.name != 'all' else list(ALL_STRATEGIES)
+    cert_dir = Path(args.cert_dir) if args.cert_dir else Path('data_cache/strategy_certificates')
+    state_dir = Path(args.state_dir) if args.state_dir else Path('data_cache/temp/decay_state')
+    monitor = DecayMonitor(certificate_dir=cert_dir, state_dir=state_dir)
+    cache = FactorCache()
+
+    results = []
+    for name in names:
+        meta = ALL_STRATEGIES.get(name)
+        if meta is None:
+            err(f'unknown strategy: {name}')
+            continue
+        try:
+            close = cache.load_market_panel(args.start, args.end).get('close')
+            if close is None or close.empty:
+                continue
+            from analysis_v2.strategies.compiler import _compile_weighted_composite
+            strategy = _compile_weighted_composite(meta)
+            factor_panels = {}
+            if meta.factors_needed:
+                loaded = cache.get_many(meta.factors_needed, args.start, args.end)
+                factor_panels = dict(loaded) if isinstance(loaded, dict) else loaded
+            verdict = monitor.evaluate(
+                meta, strategy, factor_panels, close,
+            )
+            results.append(verdict)
+        except Exception as exc:
+            err(f'decay check failed for {name}: {exc!r}')
+
+    if args.json:
+        import json as _json
+        out(_json.dumps(
+            [{
+                'strategy_name': v.strategy_name,
+                'baseline_oos_sharpe': v.baseline_oos_sharpe,
+                'current_oos_sharpe': v.current_oos_sharpe,
+                'ratio': v.ratio, 'streak': v.streak,
+                'should_retire': v.should_retire,
+                'reason': v.reason,
+            } for v in results],
+            indent=2, ensure_ascii=False,
+        ))
+    else:
+        out(f'Decay check results ({len(results)} strategies):')
+        for v in results:
+            marker = 'RETIRE' if v.should_retire else 'OK'
+            out(f'  {v.strategy_name:40s} {marker:>6s}  '
+                f'ratio={v.ratio:.3f} streak={v.streak} '
+                f'cur={v.current_oos_sharpe:.3f} base={v.baseline_oos_sharpe:.3f}')
+    return 0
+
+
+# ───────────────────────────────────────────────────────────────
+#  parity
+# ───────────────────────────────────────────────────────────────
+def _cmd_parity(args):
+    from scripts.parity.check_qsearch_parity import run_check
+    return run_check(Path(args.config), json_out=bool(args.json))

@@ -181,6 +181,8 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     # Migrated JQ 因子集合（computed_rev5, computed_davol 等）
     "migrated_jq": ".migrated_jq",
     # Block 10 - 网络中心度因子（SCC / TCC / CC）
+    # Dragon Tiger (龙虎榜席位截面因子)
+    "dragon_tiger": ".dragon_tiger",
     "candlestick_shadow": ".candlestick_shadow",
     "network": ".stock_network_centrality",
     # Block 12 - ETF 轮动因子（VPT + Beta Score）

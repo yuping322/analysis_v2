@@ -360,7 +360,7 @@ class TransactionCostAttribution:
 
 _DEFAULT_COST_CONFIG = {
     "commission_rate": 0.0003,
-    "stamp_tax_rate": 0.001,
+    "stamp_tax_rate": 0.0005,
     "slippage_bps": 0.5,
     "impact_coefficient": 0.001,
     "liquidity_tiers": {

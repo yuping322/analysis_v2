@@ -618,6 +618,104 @@ def list_presets() -> dict[str, list[str]]:
     return {k: list(v) for k, v in PRESETS.items()}
 
 
+
+# ── Strategy risk / champion flow wrappers for do() ──────────────────
+
+def _api_factor_ingest(name, *, start, end, champions_dir=None):
+    """v2 ingestion for one champion."""
+    import pandas as pd
+    from analysis_v2.core import FactorCache
+    from analysis_v2.mining.ingest import enrich_champion_certificate
+    from analysis_v2.mining.champion_registry import (
+        DEFAULT_CHAMPIONS_DIR, ChampionRegistry,
+    )
+    storage = champions_dir or DEFAULT_CHAMPIONS_DIR
+    registry = ChampionRegistry(storage_path=storage)
+    cache = FactorCache()
+    close_panel = cache.load_market_panel(start, end).get("close")
+    factor_panel = pd.DataFrame(0.0, index=close_panel.index,
+                                 columns=close_panel.columns)
+    result = enrich_champion_certificate(
+        name, factor_panel=factor_panel, close_panel=close_panel,
+        registry=registry,
+    )
+    return {
+        "champion_name": result.champion_name,
+        "graduation_status": result.graduation_status,
+        "passed_gates": result.passed_gates,
+        "missing_gates": result.missing_gates,
+    }
+
+
+def _api_factor_graduate(name, *, target_module=None, factors_dir=None,
+                          tests_dir=None, champions_dir=None):
+    """Graduate a certified champion."""
+    from pathlib import Path
+    from analysis_v2.factors.graduation import graduate_champion
+    from analysis_v2.mining.champion_registry import (
+        DEFAULT_CHAMPIONS_DIR, ChampionRegistry,
+    )
+    storage = champions_dir or DEFAULT_CHAMPIONS_DIR
+    registry = ChampionRegistry(storage_path=storage)
+    result = graduate_champion(
+        name,
+        target_module=target_module,
+        factors_dir=Path(factors_dir) if factors_dir else None,
+        tests_dir=Path(tests_dir) if tests_dir else None,
+        registry=registry,
+    )
+    return {
+        "champion_name": result.champion_name,
+        "target_module": result.target_module,
+        "target_path": str(result.target_path),
+        "test_path": str(result.test_path),
+        "graduation_status": result.graduation_status,
+    }
+
+
+def _api_strategy_certify(name, *, start, end, cert_dir=None):
+    """Generate OOS deploy certificate for a strategy."""
+    from pathlib import Path
+    from analysis_v2.core import FactorCache
+    from analysis_v2.strategies.registry import ALL_STRATEGIES
+    from analysis_v2.strategies.compiler import _compile_weighted_composite
+    from analysis_v2.strategies.risk.strategy_certificate import (
+        generate_strategy_oos_certificate,
+        dump_strategy_oos_certificate,
+    )
+    meta = ALL_STRATEGIES.get(name)
+    if meta is None:
+        raise ValueError(f"strategy {name!r} not in ALL_STRATEGIES")
+    cache = FactorCache()
+    close = cache.load_market_panel(start, end).get("close")
+    strategy = _compile_weighted_composite(meta)
+    cert = generate_strategy_oos_certificate(strategy, {}, close)
+    cert_dir_p = Path(cert_dir) if cert_dir else Path("data_cache/strategy_certificates")
+    out_path = dump_strategy_oos_certificate(name, cert, certificate_dir=cert_dir_p)
+    return {"path": str(out_path), **cert.to_dict()}
+
+
+def _api_strategy_decay(name, *, current_oos_sharpe, cert_dir=None, state_dir=None):
+    """Run decay monitor against a strategy value."""
+    from pathlib import Path
+    from analysis_v2.strategies.registry import ALL_STRATEGIES
+    from analysis_v2.strategies.risk.decay_monitor import DecayMonitor
+    meta = ALL_STRATEGIES.get(name)
+    if meta is None:
+        raise ValueError(f"strategy {name!r} not in ALL_STRATEGIES")
+    monitor = DecayMonitor(
+        certificate_dir=Path(cert_dir) if cert_dir else Path("data_cache/strategy_certificates"),
+        state_dir=Path(state_dir) if state_dir else Path("data_cache/temp/decay_state"),
+    )
+    verdict = monitor.evaluate_against_value(meta, current_oos_sharpe)
+    return {
+        "strategy_name": verdict.strategy_name,
+        "should_retire": verdict.should_retire,
+        "ratio": verdict.ratio,
+        "streak": verdict.streak,
+        "reason": verdict.reason,
+    }
+
 def do(what: str, **kwargs: Any) -> Any:
     """Unified execution entry — Agent 只需记住这一个函数名。
 
@@ -649,6 +747,10 @@ def do(what: str, **kwargs: Any) -> Any:
         "fetch_event": fetch_event,
         "list_event_tables": list_event_tables,
         "factor_pipeline": factor_pipeline,
+        "factor_ingest": _api_factor_ingest,
+        "factor_graduate": _api_factor_graduate,
+        "strategy_certify": _api_strategy_certify,
+        "strategy_decay": _api_strategy_decay,
         "screen_factors": screen_factors,
         "walk_forward_ic": run_walk_forward_ic,
         "fdr_select": fdr_select,

@@ -93,6 +93,21 @@ def build_strategy(
     return _apply_risk_wrappers(WeightedCompositeStrategy(meta=meta), meta)
 
 
+def _compile_weighted_composite(meta: StrategyMeta) -> Strategy:
+    """Compile a declarative (weights-only) meta into a WeightedCompositeStrategy.
+
+    Thin convenience for callers that don't have a full StrategyContext
+    (certificates, decay checks, etc.).  Only works for declarative strategies
+    that use ``directional_weights`` / ``weights`` — callers using
+    ``strategy_class`` must go through :func:`build_strategy`.
+    """
+    if meta.directional_weights or meta.negate_factors or meta.weights:
+        return WeightedCompositeStrategy(meta=meta)
+    raise CompileError(
+        f"strategy {meta.name!r}: no directional_weights or weights; "
+        "use build_strategy() for strategy_class strategies"
+    )
+
 def _apply_risk_wrappers(strategy: Strategy, meta: StrategyMeta) -> Strategy:
     """Apply deployment risk wrappers at the canonical generate() outlet."""
     if meta.group != "production" and "min_holdings" not in meta.config:
