@@ -2,7 +2,7 @@
 import pytest
 
 from analysis_v2.backtesting.risk_stop_loss import StopLossConfig
-from analysis_v2.ml.platform.components.strategy.production_strategies import (
+from analysis_v2.strategies.production import (
     PRODUCTION_STRATEGIES,
 )
 

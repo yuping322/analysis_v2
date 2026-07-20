@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.ml.platform.components.strategy.comparison import (
+from analysis_v2.strategies.comparison import (
     StrategyComparisonComponent,
     compare_all,
     compute_ic,
@@ -24,7 +24,7 @@ from analysis_v2.ml.platform.components.strategy.comparison import (
     resolve_strategy_weights,
     results_to_dataframe,
 )
-from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+from analysis_v2.strategies.registry import (
     ALL_STRATEGIES,
     BT_PERIODS,
     StrategyMeta,
@@ -119,7 +119,7 @@ def test_resolve_strategy_weights_custom_dict():
 
 def test_resolve_strategy_weights_strategy_meta():
     """resolve_strategy_weights extracts weights from StrategyMeta dict."""
-    from analysis_v2.ml.platform.components.strategy.config import StrategyMeta
+    from analysis_v2.strategies.config import StrategyMeta
     sm = StrategyMeta(name="Test", display="Test", group="single",
                       weights={"f1": 1.0})
     resolved = resolve_strategy_weights({"Test": sm})

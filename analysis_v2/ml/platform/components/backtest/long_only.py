@@ -26,12 +26,12 @@ import pandas as pd
 
 from analysis_v2.backtesting.cost_model import TradingCosts
 from analysis_v2.backtesting.strategy_runner import execute_weights, to_backtest_result
-from analysis_v2.factors.cross_section_ops import build_composite
-from analysis_v2.ml.platform.protocols.component import (
+from analysis_v2.core.component import (
     ComponentBase,
     ComponentMeta,
     Lifecycle,
 )
+from analysis_v2.factors.cross_section_ops import build_composite
 
 logger = logging.getLogger(__name__)
 

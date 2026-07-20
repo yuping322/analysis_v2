@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Self
 
-from analysis_v2.ml.platform.protocols.component import (
+from analysis_v2.core.component import (
     Component,
     ComponentMeta,
     Lifecycle,

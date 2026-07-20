@@ -24,7 +24,7 @@ import pandas as pd
 if TYPE_CHECKING:
     from analysis_v2.ml.platform.protocols.context import Context
 
-from analysis_v2.ml.platform.protocols.component import (
+from analysis_v2.core.component import (
     ComponentBase,
     ComponentMeta,
     Lifecycle,

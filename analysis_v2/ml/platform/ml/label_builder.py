@@ -15,7 +15,7 @@ import pandas as pd
 if TYPE_CHECKING:
     from analysis_v2.ml.platform.protocols.context import Context
 
-from analysis_v2.ml.platform.protocols.component import ComponentBase, ComponentMeta
+from analysis_v2.core.component import ComponentBase, ComponentMeta
 from analysis_v2.ml.platform.ml.v3_ml.label_builder import build_labels as _build_labels
 
 

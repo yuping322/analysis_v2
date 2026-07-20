@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.ml.platform.evaluators.metrics_daily import (
+from analysis_v2.evaluation.robustness.metrics_daily import (
     compute_all_metrics,
     compute_annualized_return,
     compute_annualized_vol,
@@ -162,7 +162,7 @@ class TestStabilityAnalysis:
         return factor_panel[["close"]]
 
     def test_rolling_metrics(self, factor_panel: pd.DataFrame, close_panel: pd.DataFrame) -> None:
-        from analysis_v2.ml.platform.evaluators.stability import rolling_metrics
+        from analysis_v2.evaluation.robustness.stability import rolling_metrics
         dates = pd.bdate_range("2024-01-01", periods=252)
         ret = pd.Series(np.random.randn(252) * 0.01, index=dates)
         result = rolling_metrics(ret)
@@ -171,7 +171,7 @@ class TestStabilityAnalysis:
         assert len(result) > 0, "Expected non-empty result"
 
     def test_compute_stability_score(self) -> None:
-        from analysis_v2.ml.platform.evaluators.stability import compute_stability_score
+        from analysis_v2.evaluation.robustness.stability import compute_stability_score
         rolling_df = pd.DataFrame({
             "ann_return": [0.05, 0.04, 0.06, 0.03, 0.05],
             "sharpe": [1.2, 1.0, 1.5, 0.8, 1.3],
@@ -183,7 +183,7 @@ class TestStabilityAnalysis:
         assert "consistency" in score
 
     def test_year_by_year_analysis(self) -> None:
-        from analysis_v2.ml.platform.evaluators.stability import year_by_year_analysis
+        from analysis_v2.evaluation.robustness.stability import year_by_year_analysis
         dates = pd.date_range("2024-01-01", periods=252, freq="D")
         returns = pd.Series(np.random.randn(252) * 0.01, index=dates)
         result = year_by_year_analysis(returns)

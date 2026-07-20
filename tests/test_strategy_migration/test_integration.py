@@ -15,7 +15,7 @@ import logging
 import pandas as pd
 import pytest
 
-from analysis_v2.ml.platform.components.strategy.comparison import (
+from analysis_v2.strategies.comparison import (
     compare_all,
     compute_ic,
     print_summary,
@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 @pytest.mark.slow
 def test_compare_all_new_factors(old_factors_b, old_close_b):
     """Verify all new factor strategies produce reasonable comparison output."""
-    from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+    from analysis_v2.strategies.registry import (
         NEW_FACTOR_STRATEGIES,
     )
 
@@ -73,7 +73,7 @@ def test_compare_all_baseline(old_factors_b, old_close_b):
 
     Baseline factors from strategy_a's cache.
     """
-    from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+    from analysis_v2.strategies.registry import (
         BASELINE_STRATEGIES,
     )
     from tests.test_strategy_migration.conftest import STRATEGY_A_CACHE
@@ -288,10 +288,10 @@ def _make_synthetic_panels(
 
 def test_compare_all_jq_strategies():
     """All JQ + existing strategies produce valid comparison on synthetic data."""
-    from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+    from analysis_v2.strategies.registry import (
         ALL_STRATEGIES,
     )
-    from analysis_v2.ml.platform.components.strategy.comparison import (
+    from analysis_v2.strategies.comparison import (
         compare_all,
         results_to_dataframe,
     )
@@ -323,7 +323,7 @@ def test_compare_all_jq_strategies():
     assert not df.empty
     assert len(df) >= 10
 
-    from analysis_v2.ml.platform.components.strategy.jq_strategies import (
+    from analysis_v2.strategies.jq.original import (
         JQ_STRATEGIES,
     )
     strat_names = set(df["strategy"].unique())
@@ -336,12 +336,12 @@ def test_compare_all_existing_strategies_full():
 
     Uses 4 periods x 3 rebalance frequencies = 12 combos per strategy.
     """
-    from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+    from analysis_v2.strategies.registry import (
         BASELINE_STRATEGIES,
         NEW_FACTOR_STRATEGIES,
         BT_PERIODS,
     )
-    from analysis_v2.ml.platform.components.strategy.comparison import (
+    from analysis_v2.strategies.comparison import (
         compare_all,
         results_to_dataframe,
     )

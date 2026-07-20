@@ -1,8 +1,8 @@
 """Rolling statistics primitives."""
 import pandas as pd
 
+from analysis_v2.core.component import component
 from analysis_v2.ml.platform.primitives.returns import _per_inst_rolling
-from analysis_v2.ml.platform.protocols.component import component
 
 
 @component(name="rolling_mean", category="primitive", lifecycle="CORE")

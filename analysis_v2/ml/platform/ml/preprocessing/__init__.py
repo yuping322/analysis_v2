@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
-from analysis_v2.ml.platform.protocols.component import (
+from analysis_v2.core.component import (
     ComponentBase,
     ComponentMeta,
     Lifecycle,

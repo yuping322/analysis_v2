@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.ml.platform.components.strategy.comparison import (
+from analysis_v2.strategies.comparison import (
     StrategyComparisonComponent,
     compare_all,
     compute_ic,
@@ -18,7 +18,7 @@ from analysis_v2.ml.platform.components.strategy.comparison import (
     resolve_strategy_weights,
     results_to_dataframe,
 )
-from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+from analysis_v2.strategies.registry import (
     ALL_STRATEGIES,
     BT_PERIODS,
     get_weights,
