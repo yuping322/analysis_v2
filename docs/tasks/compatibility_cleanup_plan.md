@@ -7,6 +7,37 @@
 
 ---
 
+## 执行状态（2026-07-20）
+
+PR1–PR6 已按本文档执行完毕并推送到 `claude/compatibility-cleanup-review-431ms2`
+（commit `4ac62d2`..`93f2856`）。执行中发现的、与本版计划有出入之处：
+
+| PR | 状态 | 与计划的出入 |
+|---|---|---|
+| PR1 | ✅ 完成 | 按计划执行；额外扫描 `scripts/` 发现 `scripts/research/_shared_backtest.py` 引用被删的 `evaluation.unified`（被 `tests/scripts/test_position_turnover.py` 间接引用，属真实回归），已在 PR3 提交中一并修复 |
+| PR2 | ✅ 完成 | 按计划执行；调用方规模比预估大（`protocols.component` 单项就有 22 个调用文件，全部共 42 个文件）；漏改 `tests/test_architecture.py::test_legacy_strategy_metadata_has_single_source`（一个针对 `legacy_strategies` shim 等价性的测试），已在 PR5 提交中一并修复 |
+| PR3 | ✅ 完成 | 按计划执行 |
+| PR4 | ✅ 完成 | 范围比计划小得多：`factors/core.py` 核实后是**零调用方的死代码**（其设计目的从未被实际触发），直接删除即可，无需改写任何调用方 |
+| PR5 | ✅ 完成 | 5.2（`StrategyMetadata` 别名）实际影响面远超计划预估（9 个生产文件 + 顶层 `_ATTR_MAP` 公开入口），已就"是否连公开入口一起删"征求用户确认，用户选择彻底删除；5.3（`_LEGACY_PATH` 兜底）核实后是**零调用方死代码**，不需要先给 19 条 legacy strategy 补 `strategy_class` |
+| PR6 | ✅ 无需改动 | `factors/run_validation.py` 的硬编码路径已在更早的 commit（`256457a`）修复，现在用的就是 `core.config.TEMP_REPORTS_DIR` 常量 |
+| PR7 | ⏳ 未执行 | `evaluation/_compat.py`（~130 个懒加载符号）体量大，本次未做 |
+| PR8 | ⏳ 未执行 | 旧数据路径迁移不可逆，本次未做 |
+
+删除的每个 shim 都做了**全仓库调用方扫描**（含 `analysis_v2/`、`tests/`、`scripts/`），
+逐一核实目标路径确实导出了被引用的符号后才改写；每个 PR 都用
+`git stash` 对比过 pytest / ruff 结果，确认没有引入新的失败或新的 lint 问题
+（唯一例外是路径字符串变长/变短导致的 import 排序 `ruff --select I001 --fix`，
+纯格式调整，行为不变）。
+
+已知但未在本轮修复的历史问题（发现但不属于本次改动范围）：
+`evaluation/reporting/ingest.py` 与 `mining/ingest.py` 里的
+`_gather_regime_cross` 引用了一个从未真正存在过的 `regime_bucket_ic`
+函数（旧路径也没有），被外层 `except Exception` 静默吞掉，PR1 之前就是
+这个状态，PR1 之后行为不变（异常源从 `ModuleNotFoundError` 变成同类
+`ImportError`，效果一致）。
+
+---
+
 ## 0. 相对上一版的更正（务必先读）
 
 | # | 上一版说法 | 实际情况（已核实） | 本版处理 |
