@@ -20,7 +20,7 @@ import pandas as pd
 
 from .base import BaseStrategy
 from .etf_common import top_n_symbols, trailing_momentum
-from .registry import StrategyMetadata, strategy_registry
+from .registry import StrategyMeta, strategy_registry
 
 logger = logging.getLogger(__name__)
 
@@ -252,7 +252,7 @@ class ETFMomentumGatedStrategy(BaseStrategy):
 strategy_registry.register(
     ETFMomentumGatedStrategy,
     name=ETFMomentumGatedStrategy.name,
-    metadata=StrategyMetadata(
+    metadata=StrategyMeta(
         name=ETFMomentumGatedStrategy.name,
         version=ETFMomentumGatedStrategy.version,
         strategy_class=(

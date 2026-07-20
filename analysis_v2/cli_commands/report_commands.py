@@ -14,10 +14,9 @@ if TYPE_CHECKING:
 
 from analysis_v2 import api
 from analysis_v2.core.config import CACHE_DIR
+from analysis_v2.core.console import err, out
 from analysis_v2.core.factor_cache import FactorCache
 from analysis_v2.core.run_context import get_run_context
-
-from ._console import err, out
 
 
 def _now_str() -> str:

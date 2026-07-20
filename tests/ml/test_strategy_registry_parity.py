@@ -110,7 +110,7 @@ def old_strategies():
 @pytest.fixture(scope="module")
 def platform_strategies():
     """Strategies dict from platform's strategy_registry."""
-    from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+    from analysis_v2.strategies.registry import (
         ALL_STRATEGIES,
     )
     return {
@@ -179,7 +179,7 @@ class TestStrategyRegistryParity:
           or unnormalized weights (relative scoring).  All are valid as long as
           every individual weight is positive.
         """
-        from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+        from analysis_v2.strategies.registry import (
             JQ_STRATEGIES,
         )
         for name, meta in platform_strategies.items():
@@ -205,7 +205,7 @@ class TestStrategyRegistrySmoke:
     """Lightweight smoke tests that the platform registry is importable and well-formed."""
 
     def test_registry_importable(self):
-        from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+        from analysis_v2.strategies.registry import (
             ALL_STRATEGIES,
             get_weights,
             get_strategies_by_group,
@@ -220,12 +220,12 @@ class TestStrategyRegistrySmoke:
         assert abs(sum(weights.values()) - 1.0) < 0.001
 
     def test_get_weights_errors_on_unknown(self):
-        from analysis_v2.ml.platform.components.strategy.strategy_registry import get_weights
+        from analysis_v2.strategies.registry import get_weights
         with pytest.raises(KeyError):
             get_weights("NonExistentStrategy")
 
     def test_bt_periods_importable(self):
-        from analysis_v2.ml.platform.components.strategy.strategy_registry import BT_PERIODS
+        from analysis_v2.strategies.registry import BT_PERIODS
         assert len(BT_PERIODS) >= 3
         for label, start, end in BT_PERIODS:
             assert start < end, f"Period {label}: start {start} >= end {end}"

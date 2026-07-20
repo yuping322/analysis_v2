@@ -97,7 +97,7 @@ def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
         OOSValidationConfig,
         generate_oos_certificate,
     )
-    from analysis_v2.evaluation.reporting.package_protocol import (
+    from analysis_v2.evaluation.protocol.package import (
         CertificatePackage,
         PackageIO,
     )

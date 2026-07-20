@@ -77,7 +77,7 @@ class CostGate(Gate):
         from analysis_v2.evaluation.unified_types import GateResult as GR
 
         try:
-            from analysis_v2.evaluation.cost_adjustment import (
+            from analysis_v2.evaluation.statistics.cost_adjustment import (
                 GapCostConfig,
                 GapCostModel,
                 evaluate_signal_net_of_gap,

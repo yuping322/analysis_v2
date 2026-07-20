@@ -22,7 +22,7 @@ from analysis_v2.ml.platform.components.backtest.long_only import (
     backtest_all,
     run_bt,
 )
-from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+from analysis_v2.strategies.registry import (
     ALL_STRATEGIES,
     get_weights,
 )

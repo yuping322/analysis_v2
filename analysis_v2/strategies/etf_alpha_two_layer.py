@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 
 from .base import BaseStrategy
-from .registry import StrategyMetadata, strategy_registry
+from .registry import StrategyMeta, strategy_registry
 
 logger = logging.getLogger(__name__)
 
@@ -245,7 +245,7 @@ class ETFAlphaTwoLayer(BaseStrategy):
 strategy_registry.register(
     ETFAlphaTwoLayer,
     name=ETFAlphaTwoLayer.name,
-    metadata=StrategyMetadata(
+    metadata=StrategyMeta(
         name=ETFAlphaTwoLayer.name,
         version=ETFAlphaTwoLayer.version,
         strategy_class=(

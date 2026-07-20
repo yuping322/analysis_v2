@@ -22,8 +22,8 @@ from sklearn.cluster import KMeans
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
 
-from analysis_v2.cli_commands._console import err, out
 from analysis_v2.core.config import TEMP_EVALUATION_DIR
+from analysis_v2.core.console import err, out
 from analysis_v2.core.symbols import get_stock_pool
 
 logger = logging.getLogger(__name__)

@@ -590,7 +590,7 @@ def _run_eval_impl(
                     if not v.empty and not v.isna().all().all()
                 }
             if factor_panels and returns_panel is not None:
-                from analysis_v2.evaluation.statistics.factor_returns import (
+                from analysis_v2.evaluation.statistics.ic.factor_returns import (
                     compute_factor_returns,
                     print_returns_report,
                 )
@@ -638,7 +638,7 @@ def _run_eval_impl(
                         if not v.empty and not v.isna().all().all()
                     }
             if factor_panels and len(factor_panels) >= 2:
-                from analysis_v2.evaluation.statistics.factor_correlation import (
+                from analysis_v2.evaluation.statistics.ic.factor_correlation import (
                     run_correlation_report,
                 )
 

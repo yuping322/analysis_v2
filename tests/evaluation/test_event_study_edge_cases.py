@@ -35,7 +35,7 @@ def factor_panel() -> pd.DataFrame:
 
 
 def get_analyzer(**overrides):
-    from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+    from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
     params = dict(event_dates=pd.DataFrame(), pre_window=10, post_window=30, estimation_window=60)
     params.update(overrides)
     return EventStudyAnalyzer(EventStudyConfig(**params))
@@ -127,7 +127,7 @@ class TestThresholdCrossingViaEventDates:
     # --- 新增：验证 _filter_group_events ---
     def test_filter_group_events_detects_crossing(self, factor_panel):
         """_filter_group_events 应该正确筛选事件。"""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         analyzer = EventStudyAnalyzer(EventStudyConfig(event_dates=pd.DataFrame()))
         events = analyzer._filter_group_events(factor_panel, group_value=1)
         assert len(events) > 0, "应检测到交叉事件"
@@ -136,7 +136,7 @@ class TestThresholdCrossingViaEventDates:
 
     def test_filter_group_events_no_crossing(self):
         """因子值恒为0 → 无事件。"""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         dates = pd.date_range("2024-01-01", periods=100, freq="B")
         fp = pd.DataFrame(0.0, index=dates, columns=["A", "B"])
         analyzer = EventStudyAnalyzer(EventStudyConfig(event_dates=pd.DataFrame()))
@@ -145,7 +145,7 @@ class TestThresholdCrossingViaEventDates:
 
     def test_filter_group_events_always_one(self):
         """因子值恒为1 → 第一天计为事件（prev不存在），后续不重复。"""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         dates = pd.date_range("2024-01-01", periods=100, freq="B")
         fp = pd.DataFrame(1.0, index=dates, columns=["A"])
         analyzer = EventStudyAnalyzer(EventStudyConfig(event_dates=pd.DataFrame()))
@@ -172,7 +172,7 @@ class TestPatellZReturnType:
     """Patell Z test now returns ndarray, not Series with different index."""
 
     def test_patell_z_returns_ndarray(self):
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
         matrix = pd.DataFrame(
@@ -187,7 +187,7 @@ class TestPatellZReturnType:
 
     def test_patell_z_single_event(self):
         """Patell Z with single event should not crash."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
         matrix = pd.DataFrame(
@@ -200,7 +200,7 @@ class TestPatellZReturnType:
 
     def test_patell_z_empty(self):
         """Patell Z with empty matrix should not crash."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
         matrix = pd.DataFrame(dtype=float)

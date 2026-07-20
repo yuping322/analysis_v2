@@ -158,7 +158,7 @@ def _gather_regime_cross(
 ) -> dict[str, float]:
     """Advisory bull / bear / range IC; returns empty dict on failure."""
     try:
-        from analysis_v2.evaluation.conditional_ic import regime_bucket_ic
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import regime_bucket_ic
 
         returns = close_panel.pct_change(fill_method=None).shift(-1)
         out = regime_bucket_ic(factor_panel, returns)

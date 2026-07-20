@@ -11,7 +11,7 @@ import argparse  # noqa: TC003 — CLI framework convention in this repo
 import re
 from pathlib import Path
 
-from ._console import err, out
+from analysis_v2.core.console import err, out
 
 _ANTI_PATTERNS: list[tuple[str, str, str, str]] = [
     (

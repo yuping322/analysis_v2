@@ -16,7 +16,7 @@ from analysis_v2.factors.composite.dedup_research import (
     EQUAL_WEIGHTS_RsiGrowth,
     EQUAL_WEIGHTS_RsiOsc,
 )
-from analysis_v2.ml.platform.components.strategy.config import StrategyMeta
+from analysis_v2.strategies.config import StrategyMeta
 
 DEDUP_STRATEGIES: dict[str, StrategyMeta] = {}
 

@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.evaluation.quarterly_reeval import (
+from analysis_v2.evaluation.statistics.quarterly_reeval import (
     DEFAULT_CANDIDATES,
     QuarterlyFactorRefresh,
     QuarterlyResult,
@@ -106,7 +106,7 @@ class TestQuarterlyFactorRefresh:
 
     def test_windowed_score_status(self):
         """WindowedScore 的状态判定。"""
-        from analysis_v2.evaluation.quarterly_reeval import WindowScore
+        from analysis_v2.evaluation.statistics.quarterly_reeval import WindowScore
 
         ws_good = [
             WindowScore(window_id=1, train_start="2025-01-01", train_end="2025-06-30",

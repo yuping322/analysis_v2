@@ -31,7 +31,7 @@ from analysis_v2.core import FactorCache
 
 from .registry import strategy_registry
 from .base import BaseStrategy
-from .registry import StrategyMetadata
+from .registry import StrategyMeta
 
 logger = logging.getLogger(__name__)
 
@@ -523,7 +523,7 @@ def _safe_zscore(s: pd.Series) -> pd.Series:
 strategy_registry.register(
     RFScore7PB10Strategy,
     name=RFScore7PB10Strategy.name,
-    metadata=StrategyMetadata(
+    metadata=StrategyMeta(
         name=RFScore7PB10Strategy.name,
         version=RFScore7PB10Strategy.version,
         strategy_class=f"{RFScore7PB10Strategy.__module__}.{RFScore7PB10Strategy.__qualname__}",

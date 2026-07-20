@@ -193,7 +193,6 @@ _ATTR_MAP: dict[str, tuple[str, bool]] = {
     "SignalTimingStrategy": (".strategies", True),
     "TopKRankStrategy": (".strategies", True),
     "StrategyRegistry": (".strategies", True),
-    "StrategyMetadata": (".strategies", True),
     "FactorProfile": (".strategies", True),
     "ProfileManager": (".strategies", True),
     "profile_to_strategy": (".strategies", True),

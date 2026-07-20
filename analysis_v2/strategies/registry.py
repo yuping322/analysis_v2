@@ -550,43 +550,6 @@ strategy_registry = StrategyRegistry()
 # Auto-registers any StrategyMeta with a non-empty strategy_class that
 # exists only in ALL_STRATEGIES but not yet in the executable registry.
 
-_LEGACY_PATH = "analysis_v2.strategies.legacy."
-_LEGACY_FILE_CACHE: list[str] = []
-
-
-def _ensure_legacy_file_cache() -> None:
-    if _LEGACY_FILE_CACHE:
-        return
-    import pkgutil
-    try:
-        legacy_pkg = importlib.import_module(_LEGACY_PATH.rstrip("."))
-        _LEGACY_FILE_CACHE.extend(
-            name_
-            for _, name_, is_pkg_ in pkgutil.iter_modules(legacy_pkg.__path__)
-            if not is_pkg_ and name_.startswith("strat_")
-        )
-    except ImportError:
-        pass
-
-
-def _resolve_class_via_meta(name: str) -> type | None:
-    import re
-    m = re.match(r"^Strat(\d+)_", name)
-    if not m:
-        return None
-    num = m.group(1)
-    prefix = f"strat_{num}_"
-    _ensure_legacy_file_cache()
-    candidates = [n for n in _LEGACY_FILE_CACHE if n.startswith(prefix)]
-    for mod_name in candidates:
-        try:
-            mod = importlib.import_module(_LEGACY_PATH + mod_name)
-            return getattr(mod, name)
-        except (ImportError, AttributeError):
-            continue
-    return None
-
-
 def _bridge_all_strategies() -> None:
     """Auto-register metadata-only strategies that have an executable class."""
     existing = {m.name for m in strategy_registry.list()}
@@ -630,7 +593,7 @@ __all__ = [
     "FUSION_STRATEGIES", "INDUSTRY_ROTATION_STRATEGIES", "JQ_STRATEGIES",
     "LEGACY_STRATEGIES", "MIGRATED_JQ_STRATEGIES", "NEW_FACTOR_STRATEGIES",
     "PRODUCTION_STRATEGIES", "REGIME_STRATEGIES",
-    "SINGLE_FACTOR_STRATEGIES", "StrategyMetadata", "StrategyRegistry",
+    "SINGLE_FACTOR_STRATEGIES", "StrategyRegistry",
     "strategy_registry",
     "get_factor_names", "get_strategies_by_group", "get_strategy_display",
     "get_strategy_group", "get_strategy_names", "get_weights",
@@ -659,10 +622,6 @@ ALL_STRATEGIES.update(INDUSTRY_ROTATION_STRATEGIES)
 #  Built-in strategy registration
 #  (absorbed from the former analysis_v2/backtesting/strategies/__init__.py)
 # ═════════════════════════════════════════════════════════════════════════
-
-# Backward-compatible alias (old registry exported this name)
-StrategyMetadata = StrategyMeta
-
 
 def _register_builtin_strategies() -> None:
     """Register templates, Strategy A, Quant Lab, ETF, and value-defense strategies."""
@@ -725,7 +684,7 @@ def _register_builtin_strategies() -> None:
             strategy_registry.register(
                 _cls,
                 name=_name,
-                metadata=StrategyMetadata(
+                metadata=StrategyMeta(
                     name=_name,
                     version="1.0.0",
                     strategy_class=(f"analysis_v2.signals.quant_lab.{_cls.__name__}"),
@@ -781,7 +740,7 @@ def _register_builtin_strategies() -> None:
             _cls = getattr(_mod, _cls_name)
             strategy_registry.register(
                 _cls,
-                metadata=StrategyMetadata(
+                metadata=StrategyMeta(
                     name=_cls_name,
                     version="1.0.0",
                     strategy_class=f"{_mod_path}.{_cls_name}",

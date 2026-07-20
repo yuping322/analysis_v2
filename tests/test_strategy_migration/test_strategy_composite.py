@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+from analysis_v2.strategies.registry import (
     ALL_STRATEGIES,
     NEW_FACTOR_STRATEGIES,
     BASELINE_STRATEGIES,

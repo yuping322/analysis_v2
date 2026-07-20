@@ -17,7 +17,7 @@ import pandas as pd
 from analysis_v2.core import FactorCache
 from analysis_v2.ml.platform.protocols.context import Context
 
-from ._console import out, err
+from analysis_v2.core.console import out, err
 
 logger = logging.getLogger(__name__)
 

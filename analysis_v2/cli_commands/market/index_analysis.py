@@ -18,8 +18,8 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from analysis_v2.cli_commands._console import out
 from analysis_v2.core.config import MARKET_DATA_DIR
+from analysis_v2.core.console import out
 
 if TYPE_CHECKING:
     import argparse

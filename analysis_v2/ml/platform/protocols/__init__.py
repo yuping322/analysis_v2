@@ -1,6 +1,6 @@
 """Platform protocols — component/context/order types."""
 
-from analysis_v2.ml.platform.protocols.component import (
+from analysis_v2.core.component import (
     Component,
     ComponentBase,
     ComponentMeta,

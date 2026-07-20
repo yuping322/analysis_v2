@@ -6,7 +6,7 @@ from typing import Any
 
 import pandas as pd
 
-from analysis_v2.ml.platform.protocols.component import component
+from analysis_v2.core.component import component
 from analysis_v2.ml.platform.protocols.context import Context, PanelMeta
 
 

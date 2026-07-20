@@ -152,7 +152,7 @@ def test_factor_multi_rebalance(factor_name, old_factors_b, old_close_b):
     """Test backtest parity across multiple rebalance frequencies."""
     from tests.test_strategy_migration.conftest import run_old_backtest, assert_backtest_equality
     from analysis_v2.ml.platform.components.backtest.long_only import run_bt as run_bt_new
-    from analysis_v2.ml.platform.components.strategy.comparison import compare_all
+    from analysis_v2.strategies.comparison import compare_all
 
     old_factor = old_factors_b.get(factor_name)
     if old_factor is None:

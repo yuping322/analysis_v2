@@ -28,7 +28,7 @@ import pandas as pd
 from analysis_v2.core.config import TEMP_DIR, MARKET_DATA_DIR
 from analysis_v2.core.run_context import get_run_context
 
-from ._console import err, out
+from analysis_v2.core.console import err, out
 
 logger = logging.getLogger(__name__)
 

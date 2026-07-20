@@ -9,7 +9,7 @@
   -> 最近 N 个窗口的表现排序 -> 输出推荐因子集 + 权重
 
 用法:
-    from analysis_v2.evaluation.quarterly_reeval import QuarterlyFactorRefresh
+    from analysis_v2.evaluation.statistics.quarterly_reeval import QuarterlyFactorRefresh
 
     refresh = QuarterlyFactorRefresh(
         candidate_factors=["pb_ratio", "pe_ratio", "dim_quality", ...],

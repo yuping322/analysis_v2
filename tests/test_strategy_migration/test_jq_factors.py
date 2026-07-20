@@ -23,7 +23,7 @@ from analysis_v2.ml.platform.components.factors.jq_factors import (
     compute_jq_factor_panels,
     compute_jq_composite,
 )
-from analysis_v2.ml.platform.components.strategy.jq_strategies import (
+from analysis_v2.strategies.jq.original import (
     JQ_STRATEGIES,
     JQ_STRATEGY_NAMES,
     get_jq_weights,

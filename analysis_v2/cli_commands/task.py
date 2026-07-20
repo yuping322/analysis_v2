@@ -16,7 +16,7 @@ import argparse  # noqa: TC003 — CLI framework convention in this repo
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ._console import err, out
+from analysis_v2.core.console import err, out
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent.parent / "docs" / "tasks"
 SCRIPTS_DIR = Path(__file__).resolve().parent.parent.parent / "scripts" / "generated"

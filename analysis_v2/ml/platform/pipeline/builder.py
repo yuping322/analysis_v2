@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 
 import pandas as pd
 
-from analysis_v2.ml.platform.protocols.component import (
+from analysis_v2.core.component import (
     Component,
     ComponentMeta,
     Lifecycle,

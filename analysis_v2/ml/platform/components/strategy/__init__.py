@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from analysis_v2.ml.platform.components.strategy.comparison import (
+from analysis_v2.strategies.comparison import (
     StrategyComparisonComponent,
     BT_PERIODS,
     compare_all,
@@ -11,7 +11,7 @@ from analysis_v2.ml.platform.components.strategy.comparison import (
     print_summary,
     results_to_dataframe,
 )
-from analysis_v2.ml.platform.components.strategy.config import (
+from analysis_v2.strategies.config import (
     DEFAULT_V4_CONFIG,
     StrategyMeta,
     V4Config,
@@ -20,7 +20,7 @@ from analysis_v2.ml.platform.components.strategy.strategy import (
     CombinedStrategy,
     CombinedStrategyComponent,
 )
-from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+from analysis_v2.strategies.registry import (
     ALL_STRATEGIES,
     BASELINE_STRATEGIES,
     JQ_STRATEGIES,

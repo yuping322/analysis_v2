@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+from analysis_v2.strategies.registry import (
     ALL_STRATEGIES,
     PRODUCTION_STRATEGIES,
     JQ_STRATEGIES,
@@ -24,7 +24,7 @@ from analysis_v2.ml.platform.components.strategy.strategy_registry import (
     get_strategy_names,
     get_weights,
 )
-from analysis_v2.ml.platform.components.strategy.config import StrategyMeta
+from analysis_v2.strategies.config import StrategyMeta
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -34,8 +34,8 @@ from analysis_v2.ml.platform.components.strategy.config import StrategyMeta
 
 def test_all_strategies_merged():
     """ALL_STRATEGIES contains all strategies from all sub-groups."""
-    from analysis_v2.ml.platform.components.strategy.migrated_jq_strategies import MIGRATED_JQ_STRATEGIES
-    from analysis_v2.ml.platform.components.strategy.jq_strategies import JQ_STRATEGIES
+    from analysis_v2.strategies.jq.migrated import MIGRATED_JQ_STRATEGIES
+    from analysis_v2.strategies.jq.original import JQ_STRATEGIES
     total = (len(BASELINE_STRATEGIES) + len(NEW_FACTOR_STRATEGIES) +
               len(SINGLE_FACTOR_STRATEGIES) + len(COMBINED_STRATEGIES) +
               len(PRODUCTION_STRATEGIES) + len(JQ_STRATEGIES) +

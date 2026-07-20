@@ -14,8 +14,7 @@ import inspect
 from typing import Any
 
 from analysis_v2 import api as _api_module
-
-from ._console import out
+from analysis_v2.core.console import out
 
 TASK_DESCRIPTIONS: dict[str, str] = {
     "factor_availability": "Check per-factor availability (lightweight column scan)",

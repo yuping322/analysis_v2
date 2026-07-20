@@ -9,14 +9,14 @@ IC-level walk-forward now lives in
 
 from __future__ import annotations
 
-from analysis_v2.ml.platform.evaluators.metrics_daily import (
+from analysis_v2.evaluation.robustness.metrics_daily import (
     compute_all_metrics,
     compute_annualized_return,
     compute_ic_series,
     compute_ic_summary,
     compute_sharpe,
 )
-from analysis_v2.ml.platform.evaluators.stability import (
+from analysis_v2.evaluation.robustness.stability import (
     compute_stability_score,
     rolling_metrics,
 )
