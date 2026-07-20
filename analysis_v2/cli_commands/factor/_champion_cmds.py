@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from analysis_v2.cli_commands._console import err, out
+from analysis_v2.core.console import err, out
 
 logger = logging.getLogger(__name__)
 

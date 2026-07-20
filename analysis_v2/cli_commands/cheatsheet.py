@@ -29,7 +29,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
 
 def _cmd_cheatsheet(args: argparse.Namespace) -> int:
-    from analysis_v2.cli_commands._console import out
+    from analysis_v2.core.console import out
 
     topic = getattr(args, "topic", "all")
 

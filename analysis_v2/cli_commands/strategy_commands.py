@@ -22,7 +22,7 @@ import pyarrow.parquet as pq
 from analysis_v2.core import FactorCache
 from analysis_v2.core.run_context import get_run_context, has_run_context
 
-from ._console import err, out
+from analysis_v2.core.console import err, out
 
 logger = logging.getLogger(__name__)
 

@@ -11,7 +11,7 @@ import pandas as pd
 
 from analysis_v2.core import FactorCache
 from analysis_v2.core.cli_output import done
-from analysis_v2.evaluation.unified import FactorEval
+from analysis_v2.evaluation.statistics.facade import FactorEval
 
 MIN_STOCKS = 200
 

@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from ._console import err, out
+from analysis_v2.core.console import err, out
 
 if TYPE_CHECKING:
     import argparse

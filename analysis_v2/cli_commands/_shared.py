@@ -16,7 +16,7 @@ import pandas as pd
 from analysis_v2.core.config import DEFAULT_COUNT, FACTOR_CACHE_DIR
 from analysis_v2.data._error import API_EXCEPTIONS
 
-from ._console import out
+from analysis_v2.core.console import out
 
 def _ensure_str(v: Any) -> str:
     if isinstance(v, str):
