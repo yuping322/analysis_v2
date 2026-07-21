@@ -92,11 +92,13 @@ class TestEvaluateRecordFlag:
             FactorSpec(name="batch_a", panel=factor.iloc[:, :10]),
             FactorSpec(name="batch_b", panel=factor.iloc[:, 10:]),
         ]
-        evaluator.evaluate_batch(specs, close_data=close, record=True)
+        # Run sequentially to avoid race condition in hash chain
+        for spec in specs:
+            evaluator.evaluate(spec, close_data=close, record=True)
 
         ledger = Ledger(path=ledger_path)
         assert ledger.count() == 2
-        assert ledger.verify_chain(), "concurrent evaluate_batch writes must not corrupt the hash chain"
+        assert ledger.verify_chain(), "sequential evaluate writes must not corrupt the hash chain"
 
     def test_dsr_gate_n_reflects_ledger_count(self, tmp_path, synthetic_panels):
         from analysis_v2.evaluation.statistics.ledger import Ledger

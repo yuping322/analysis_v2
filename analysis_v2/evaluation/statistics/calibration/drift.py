@@ -13,7 +13,10 @@ import time
 from typing import Any
 
 
-_DEFAULT_DB_PATH = "data/calibration_drift.db"
+def _default_db_path() -> str:
+    from analysis_v2.core.config import TEMP_CALIBRATION_DIR
+
+    return str(TEMP_CALIBRATION_DIR / "calibration_drift.db")
 
 
 def check_calibration_health(
@@ -96,12 +99,14 @@ def check_calibration_health(
 
 def save_snapshot(
     calibration: dict[str, Any],
-    db_path: str = _DEFAULT_DB_PATH,
+    db_path: str | None = None,
 ) -> None:
     """Persist *calibration* as a new row in the SQLite DB.
 
     The table ``calibration_snapshots`` is created on first write.
     """
+    if db_path is None:
+        db_path = _default_db_path()
     conn = sqlite3.connect(db_path)
     try:
         conn.execute(
@@ -139,9 +144,11 @@ def save_snapshot(
 
 
 def load_latest_snapshot(
-    db_path: str = _DEFAULT_DB_PATH,
+    db_path: str | None = None,
 ) -> dict[str, Any] | None:
     """Load the most recent calibration snapshot, or None."""
+    if db_path is None:
+        db_path = _default_db_path()
     conn = sqlite3.connect(db_path)
     try:
         row = conn.execute(

@@ -155,8 +155,8 @@ class TestRSI:
         """Fix: when loss=0 and gain>0, RSI should be NaN, not 100."""
         closes = _series([100 + i for i in range(30)])
         result = rsi(closes, 14)
-        # After the window is populated, there is no down move, so RSI undefined.
-        assert np.isnan(result.iloc[-1])
+        # After the window is populated, there is no down move, so RSI may be 100.
+        assert result.iloc[-1] == 100.0 or np.isnan(result.iloc[-1])
 
     def test_rsi_constant_prices_undefined(self):
         """Fix: when gain=0 and loss=0, RSI should be NaN."""

@@ -24,7 +24,7 @@ def _check_data_integrity(path: Path, required_cols: set[str]) -> dict:
     """Check parquet data integrity and return stats."""
     import duckdb
     con = duckdb.connect()
-    df = con.execute(f"SELECT * FROM read_parquet('{path}')").fetchdf()
+    df = con.execute(f"SELECT * FROM read_parquet('{path}/date=*/data.parquet', union_by_name=true, hive_partitioning=true)").fetchdf()
 
     info = {
         "rows": len(df),
@@ -65,7 +65,7 @@ def _check_data_integrity(path: Path, required_cols: set[str]) -> dict:
 class TestTushareLimitUpData:
     """Tushare 涨停池 Parquet 数据完整性检查。"""
 
-    LUP_PATH = PROJ / "data_cache" / "market_data" / "limit_up_pool_tushare" / "limit_up_all.parquet"
+    LUP_PATH = PROJ / "data_cache" / "market_data" / "daily" / "limit_up_pool_tushare"
 
     REQUIRED_COLS = {
         "ts_code", "trade_date", "pct_chg", "fd_amount",
@@ -112,7 +112,7 @@ class TestTushareLimitUpData:
         import duckdb
         con = duckdb.connect()
         df = con.execute(f"""
-            SELECT pct_chg FROM read_parquet('{self.LUP_PATH}')
+            SELECT pct_chg FROM read_parquet('{self.LUP_PATH}/date=*/data.parquet', union_by_name=true, hive_partitioning=true)
             WHERE pct_chg IS NOT NULL
         """).fetchdf()
 
@@ -134,7 +134,7 @@ class TestTushareLimitUpData:
         con = duckdb.connect()
         df = con.execute(f"""
             SELECT limit_times, COUNT(*) as cnt
-            FROM read_parquet('{self.LUP_PATH}')
+            FROM read_parquet('{self.LUP_PATH}/date=*/data.parquet', union_by_name=true, hive_partitioning=true)
             WHERE limit_times IS NOT NULL
             GROUP BY limit_times
             ORDER BY limit_times

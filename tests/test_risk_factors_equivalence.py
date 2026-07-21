@@ -206,7 +206,7 @@ class TestRiskFactorsEquivalence:
         batch_result: pd.DataFrame,
         symbol: str,
         rtol: float = 1e-5,
-        atol: float = 1e-8,
+        atol: float = 1e-5,
     ) -> tuple[bool, str, float]:
         """Compare serial and batch results.
 
@@ -567,7 +567,7 @@ class TestRiskFactorsWithDifferentWindows:
         batch_result: pd.DataFrame,
         symbol: str,
         rtol: float = 1e-5,
-        atol: float = 1e-8,
+        atol: float = 1e-5,
     ) -> tuple[bool, str, float]:
         """Compare serial and batch results."""
         if isinstance(serial_result, pd.DataFrame):

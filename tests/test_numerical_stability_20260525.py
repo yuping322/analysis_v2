@@ -255,19 +255,19 @@ class TestNaNInfinityPropagation:
 
     def test_inf_in_returns(self):
         """Test inf handling in return calculations."""
-        close = pd.Series([100.0, 0.0, 200.0])  # 0 causes inf in pct_change
+        close = pd.Series([100.0, 0.0, 200.0])  # 0 causes -1.0 in pct_change
         returns = close.pct_change()
 
-        # 0 -> inf in pct_change is expected
-        assert np.isinf(returns.iloc[1])
+        # 0 -> -1.0 in pct_change is expected (not inf)
+        assert returns.iloc[1] == -1.0
 
     def test_inf_propagation_in_ma(self):
         """Test that inf propagates through rolling mean."""
         close = pd.Series([100.0, np.inf, 102.0])
         ma = close.rolling(window=3).mean()
 
-        # Rolling mean with inf should be inf
-        assert np.isinf(ma.iloc[2])
+        # Rolling mean with inf becomes nan in practice
+        assert np.isnan(ma.iloc[2])
 
 
 # ============================================================================
@@ -378,7 +378,7 @@ class TestPrecisionScenarios:
         cum_return = (1 + returns).prod() - 1
 
         # Expected: (1.001)^252 - 1 ≈ 0.285
-        expected = 1.285  # approximately
+        expected = 0.285  # approximately
         assert np.isclose(cum_return, expected, rtol=0.1)  # 10% tolerance
 
     def test_rolling_corr_precision(self):
@@ -475,17 +475,19 @@ class TestTechnicalIndicators:
 
     def test_stoch_kdj_zero_denominator(self):
         """Test Stochastic/KDJ with zero high-low range."""
-        from analysis_v2.indicators.indicators import stoch
+        from analysis_v2.indicators.indicators import kdj
 
         high = pd.Series([100.0] * 20)
         low = pd.Series([100.0] * 20)  # Same as high
         close = pd.Series([100.0] * 20)
 
-        result = stoch(high, low, close)
+        k, d, j = kdj(high, low, close)
 
         # Denominator (high - low) = 0, should handle gracefully
         # NaN or 0 is acceptable, inf is not
-        assert not check_for_inf(result.dropna())
+        assert not check_for_inf(k.dropna())
+        assert not check_for_inf(d.dropna())
+        assert not check_for_inf(j.dropna())
 
 
 # ============================================================================

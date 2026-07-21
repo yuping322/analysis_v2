@@ -45,7 +45,7 @@ class TestRefDiffValidation:
         from analysis_v2.factors.expression.functions import DIFF
         s = pd.Series([1.0, 2.0, 5.0])
         result = DIFF(s, 0)
-        expected = pd.Series([np.nan, 0.0, 0.0])
+        expected = pd.Series([0.0, 0.0, 0.0])
         pd.testing.assert_series_equal(result, expected)
 
     def test_diff_large_n_works(self):

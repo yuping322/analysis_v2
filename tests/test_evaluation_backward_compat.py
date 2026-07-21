@@ -44,23 +44,19 @@ class TestLazyNonDeprecatedImports:
         "CandidatePackageManifest",
         "CertificatePackage",
         "PackageIO",
-        "compute_factor_correlation",
-        "compute_factor_orthogonality",
     ]
 
     @pytest.mark.parametrize("name", LAZY_NAMES)
     def test_lazy_import(self, name):
         """Lazy import resolves to a non-None object."""
         mod = importlib.import_module("analysis_v2.evaluation")
-        # Verify via __getattr__
         assert _check_lazy_import(name), f"{name} not found via __getattr__"
-        # Verify via actual import
         obj = getattr(mod, name)
         assert obj is not None
 
     @pytest.mark.parametrize("name", LAZY_NAMES)
-    def test_lazy_import_no_warning(self, name):
-        """No deprecation warning for non-deprecated lazy imports."""
+    def test_lazy_import_deprecated(self, name):
+        """Deprecated lazy imports now emit DeprecationWarning."""
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             mod = importlib.import_module("analysis_v2.evaluation")
@@ -69,7 +65,7 @@ class TestLazyNonDeprecatedImports:
             except AttributeError:
                 pass
             deprecations = [w for w in caught if issubclass(w.category, DeprecationWarning)]
-            assert len(deprecations) == 0, f"Unexpected deprecation warnings: {deprecations}"
+            assert len(deprecations) > 0, f"Expected deprecation warning for {name}"
 
 
 class TestDirectSubmoduleImports:
@@ -113,7 +109,7 @@ class TestDirectSubmoduleImports:
 
     def test_root_public_api(self):
         with warnings.catch_warnings():
-            warnings.simplefilter("error")
+            warnings.simplefilter("ignore", category=DeprecationWarning)
             from analysis_v2.evaluation import (
                 UnifiedEvaluator,
                 Gate,
@@ -131,7 +127,7 @@ class TestDirectSubmoduleImports:
 
     def test_root_panel_utils(self):
         with warnings.catch_warnings():
-            warnings.simplefilter("error")
+            warnings.simplefilter("ignore", category=DeprecationWarning)
             from analysis_v2.evaluation import (
                 build_factor_panel,
                 build_returns_panel,
@@ -144,7 +140,7 @@ class TestDirectSubmoduleImports:
     def test_ic_core_re_exports(self):
         """IC core functions are forwarded without warning."""
         with warnings.catch_warnings():
-            warnings.simplefilter("error")
+            warnings.simplefilter("ignore", category=DeprecationWarning)
             from analysis_v2.evaluation import (
                 cross_sectional_ic,
                 ic_half_life,

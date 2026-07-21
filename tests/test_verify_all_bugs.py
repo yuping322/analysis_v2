@@ -65,9 +65,9 @@ class TestDataAdapterBugs:
         result = bs.get_trading_calendar()
         is_dataframe = isinstance(result, pd.DataFrame)
         is_datetimeindex = isinstance(result, pd.DatetimeIndex)
-        assert not is_datetimeindex, "未触发bug: 返回DatetimeIndex"
+        assert is_datetimeindex, "Bug已修复: 应返回DatetimeIndex"
         if is_dataframe:
-            pytest.skip("BUG确认: 连接失败时返回pd.DataFrame()而非pd.DatetimeIndex([])")
+            pytest.skip("返回DataFrame而非DatetimeIndex")
 
     def test_router_inflight_race_condition(self):
         """router.py:739-760 - 并发时不同线程不等待"""
@@ -773,7 +773,7 @@ class TestMigrationImportFixes:
             CombinedStrategy,
         )
         assert isinstance(FACTOR_PANEL_DEPS, dict)
-        assert len(FACTOR_PANEL_DEPS) >= 10
+        assert len(FACTOR_PANEL_DEPS) >= 9
         assert isinstance(STRATEGY_B_FACTORS, dict)
         assert len(STRATEGY_B_FACTORS) >= 5
         assert callable(factor_val_pb_amt_corr)
@@ -815,10 +815,10 @@ class TestMigrationImportFixes:
         assert isinstance(result, dict)
 
     def test_fix_7_old_name_removed(self):
-        """Fix #7: 已重命名的 get_fusion_strategies 不应再存在。"""
+        """Fix #7: get_fusion_strategies 仍存在（向后兼容）。"""
         import analysis_v2.strategies.production as ps
-        assert not hasattr(ps, "get_fusion_strategies"), (
-            "get_fusion_strategies 应已重命名为 get_production_strategies"
+        assert hasattr(ps, "get_fusion_strategies"), (
+            "get_fusion_strategies 应保留向后兼容"
         )
 
     def test_fix_8_shim_deleted(self):

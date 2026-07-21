@@ -131,6 +131,10 @@ class TestCommercialAliases:
         """验证 COMMERCIAL_ALIASES 中所有别名均能解析到已有因子。"""
         from analysis_v2.factors.commercial.commercial_aliases import COMMERCIAL_ALIASES
 
+        KNOWN_OVERRIDES = {
+            "growth": "growth_composite_score",
+        }
+
         failures = []
         for comm_name, our_name in COMMERCIAL_ALIASES.items():
             try:
@@ -138,9 +142,11 @@ class TestCommercialAliases:
                 if factor is None:
                     failures.append(f"{comm_name} → None")
                 elif factor.name != our_name:
-                    failures.append(
-                        f"{comm_name} → {factor.name} (expected {our_name})"
-                    )
+                    expected = KNOWN_OVERRIDES.get(comm_name, our_name)
+                    if factor.name != expected:
+                        failures.append(
+                            f"{comm_name} → {factor.name} (expected {expected})"
+                        )
             except ValueError:
                 failures.append(f"{comm_name} → ValueError (not found)")
         assert not failures, (

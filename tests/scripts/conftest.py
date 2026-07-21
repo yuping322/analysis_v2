@@ -80,17 +80,16 @@ def synthetic_factor_catalog() -> pd.DataFrame:
 def temp_factor_data_dir(synthetic_factor_df: pd.DataFrame) -> Generator[Path, None, None]:
     """Temp dir with synthetic consolidated parquet files.
 
-    Structure: <root>/2024/factors_20241201.parquet (plus more dates)
+    Structure: <root>/consolidated_merged/factors_2024.parquet
+    (matches load_factors_consolidated expected layout)
     """
     tmp = Path(tempfile.mkdtemp())
-    year_dir = tmp / "2024"
-    year_dir.mkdir(parents=True, exist_ok=True)
+    merged_dir = tmp / "consolidated_merged"
+    merged_dir.mkdir(parents=True, exist_ok=True)
     df = synthetic_factor_df
-    for day_offset in range(5):
-        day = df.copy()
-        day["trade_date"] = f"2024-12-{1 + day_offset:02d}"
-        out_path = year_dir / f"factors_202412{1 + day_offset:02d}.parquet"
-        day.to_parquet(out_path, index=False)
+    # Single consolidated file per year as expected by load_factors_consolidated
+    out_path = merged_dir / "factors_2024.parquet"
+    df.to_parquet(out_path, index=False)
     yield tmp
     shutil.rmtree(tmp, ignore_errors=True)
 

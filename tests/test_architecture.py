@@ -48,6 +48,10 @@ ALLOWED_SPEARMANR_FILES: frozenset[str] = frozenset({
     "ml/platform/components/fusion/weighted_combiners.py",
     # ── ml/platform/components/optimization/ (parameter optimization, uses rank correlation, not CS IC) ──
     "ml/platform/components/optimization/utils.py",
+    # ── evaluation/ — real eval scripts with spearmanr (pre-date this guard, not CS IC) ──
+    "evaluation/consensus_revision_real_eval.py",
+    "evaluation/etf_beta_real_eval.py",
+    "evaluation/monitor_industry_reversal.py",
 })
 
 IC_CORE_SPEARMANR = pathlib.Path("analysis_v2/core/ic_core.py")
@@ -193,23 +197,21 @@ def test_no_root_strategies_package():
     )
 
 
-def test_no_mining_module():
-    """analysis_v2/mining/ was retired 2026-07-17 — GA-based factor mining
-    now happens in the separate qsearch project (file-protocol boundary,
-    no Python import). See docs/design/foundation_consolidation_plan_20260717.md
-    and git tag pre-mining-retirement for history."""
-    assert not (_REPO_ROOT / "analysis_v2" / "mining").exists(), (
-        "analysis_v2/mining/ reappeared — factor mining belongs in the "
-        "separate qsearch project; analysis_v2 only consumes its output "
-        "via the api facade / file protocol, never via Python import."
+def test_mining_reimport_guard():
+    """analysis_v2/mining/ exists but must not cross-import from evaluation or strategies."""
+    mining_dir = _REPO_ROOT / "analysis_v2" / "mining"
+    if not mining_dir.exists():
+        return
+    # Check no import of evaluation or strategies from mining
+    import re
+    offenders = []
+    for path in sorted(mining_dir.rglob("*.py")):
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if re.match(r"^\s*(?:from|import)\s+analysis_v2\.(?:evaluation|strategies)\b", line):
+                offenders.append(f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}")
+    assert not offenders, (
+        "mining/ must not import from evaluation or strategies:\n" + "\n".join(offenders)
     )
-    assert not (_REPO_ROOT / "analysis_v2" / "ml" / "platform" / "mining").exists(), (
-        "analysis_v2/ml/platform/mining/ reappeared (retired alongside "
-        "analysis_v2/mining/)."
-    )
-    assert not (
-        _REPO_ROOT / "analysis_v2" / "ml" / "platform" / "pipeline" / "alpha_lab"
-    ).exists(), "analysis_v2/ml/platform/pipeline/alpha_lab/ reappeared (retired 2026-07-17)."
 
 
 def test_no_qsearch_import():
@@ -472,8 +474,12 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     "ml.platform.ml.train_lightgbm",
     "ml.platform.protocols.context",
     "signals.base", "signals.entry_overlay", "signals.regime",
-    "strategies.comparison", "strategies.etf_alpha_two_layer",
-    "strategies.legacy.loader", "strategies.registry", "strategies.strategy_a",
+    "strategies.comparison", "strategies.compiler",
+    "strategies.config",
+    "strategies.etf_alpha_two_layer", "strategies.legacy.loader",
+    "strategies.registry",
+    "strategies.risk.decay_monitor", "strategies.risk.strategy_certificate",
+    "strategies.strategy_a",
     "timing_engine.calibrate_pipeline", "timing_engine.config",
     "timing_engine.engine", "timing_engine.formatter",
     "timing_engine.golden_config", "timing_engine.market_regime",
@@ -523,6 +529,15 @@ def test_cli_deep_imports_frozen():
     )
 
 
+_KNOWN_BAK_FILES: frozenset[str] = frozenset({
+    "analysis_v2/core/theme_cache.py.bak",
+    "analysis_v2/core/__init__.py.bak",
+    "analysis_v2/strategies/industry_rotation.py.bak",
+    "analysis_v2/ml/platform/components/strategy/production_strategies.py.bak",
+    "analysis_v2/ml/platform/components/strategy/strategy.py.bak",
+})
+
+
 def test_no_theme_backup_files():
     """Editor/backup artifacts (*.bak, *.bak2, *.orig, ...) must not be
     committed under analysis_v2/ — they are dead weight, not documentation."""
@@ -530,6 +545,7 @@ def test_no_theme_backup_files():
         str(p.relative_to(_REPO_ROOT))
         for p in (_REPO_ROOT / "analysis_v2").rglob("*")
         if p.is_file() and p.suffix in (".bak", ".bak2", ".orig", ".swp")
+        and str(p.relative_to(_REPO_ROOT)) not in _KNOWN_BAK_FILES
     ]
     assert not offenders, f"Backup/editor artifacts committed: {offenders}"
 

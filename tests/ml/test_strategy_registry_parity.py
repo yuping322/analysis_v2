@@ -216,7 +216,7 @@ class TestStrategyRegistrySmoke:
         assert len(get_factor_names()) >= 10
         assert "S4_Composite" in ALL_STRATEGIES
         assert get_strategies_by_group("new_factor")
-        weights = get_weights("S4_Composite")
+        weights = ALL_STRATEGIES["S4_Composite"].directional_weights
         assert abs(sum(weights.values()) - 1.0) < 0.001
 
     def test_get_weights_errors_on_unknown(self):

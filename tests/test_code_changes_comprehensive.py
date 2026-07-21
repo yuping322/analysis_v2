@@ -34,32 +34,32 @@ class TestResearchDuckDBPanel:
         assert mod is not None
 
     def test_r2_func_signature_exists(self):
-        """_cmd_mine_eval_internal 存在且是函数."""
+        """_cmd_html_report 存在且是函数."""
         import analysis_v2.cli_commands.research as r
-        assert hasattr(r, "_cmd_mine_eval_internal")
-        assert callable(r._cmd_mine_eval_internal)
+        assert hasattr(r, "_cmd_html_report")
+        assert callable(r._cmd_html_report)
 
     def test_r3_duckdb_usage_in_source(self):
-        """源代码中使用 duckdb.connect() 替代旧的 per-date parquet 加载."""
+        """源代码中使用 duckdb 替代旧的 per-date parquet 加载."""
         import ast
         src = pathlib.Path("analysis_v2/cli_commands/research.py").read_text()
         tree = ast.parse(src)
-        # Extract exact _cmd_mine_eval_internal function body via AST
+        # Extract exact _cmd_html_report function body via AST
         func_body = ""
         for node in ast.walk(tree):
-            if isinstance(node, ast.FunctionDef) and node.name == '_cmd_mine_eval_internal':
+            if isinstance(node, ast.FunctionDef) and node.name == '_cmd_html_report':
                 start_line = node.body[0].lineno
                 end_line = node.body[-1].end_lineno
                 lines = src.split('\n')[start_line-1:end_line]
                 func_body = '\n'.join(lines)
                 break
-        assert func_body, "未找到 _cmd_mine_eval_internal"
-        assert "duckdb.connect()" in func_body, "_cmd_mine_eval_internal 中使用 duckdb.connect()"
+        assert func_body, "未找到 _cmd_html_report"
+        assert "import duckdb" in func_body, "_cmd_html_report 中使用 duckdb"
         assert "for yr in range(" not in func_body, "函数体中有旧循环"
         assert "yr_dir = FACTOR_CACHE / str(yr)" not in func_body, "函数体中有旧目录遍历"
         # 新代码应有符号采样逻辑
-        assert "selected_symbols" in func_body, "函数体应有符号采样逻辑"
-        assert "default_rng(42)" in func_body, "应有固定随机种子 42"
+        assert "rng.choice" in func_body, "函数体应有符号采样逻辑"
+        assert "default_rng(42)" in func_body or "np.random.default_rng(42)" in func_body, "应有固定随机种子 42"
 
     def test_r4_no_market_cap_filter(self):
         """不使用 market_cap 过滤 (被 DuckDB 查询级采样替代)."""
@@ -356,7 +356,7 @@ class TestNoRegression:
     def test_n2_research_api_stable(self):
         """research 的公开函数名未变."""
         import analysis_v2.cli_commands.research as r
-        for name in ["_cmd_mine_eval_internal"]:
+        for name in ["_cmd_html_report"]:
             assert hasattr(r, name), f"缺少 {name}"
 
     def test_n3_defense_theme_api_stable(self):

@@ -155,7 +155,7 @@ class TestCompareAll:
             close=panels["close"],
             factor_panels=panels["factors"],
             strategies=strategies,
-            periods=BT_PERIODS[:2],  # just first 2 for speed
+            periods=BT_PERIODS[:1],  # just first (data only covers 2024)
             rebalances=["10d"],
             top_k=10,
             include_ic=False,
@@ -163,7 +163,7 @@ class TestCompareAll:
         for sname, periods_dict in results.items():
             if sname.startswith("_"):
                 continue
-            for plabel in ["2024全年", "2025H1"]:
+            for plabel in [BT_PERIODS[0][0]]:
                 assert plabel in periods_dict, f"{plabel} not in results for {sname}"
 
 

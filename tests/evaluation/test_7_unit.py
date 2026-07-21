@@ -409,7 +409,7 @@ class TestDataUnit:
         assert s.empty
 
     def test_multiindex_to_panel_empty(self):
-        idx = pd.MultiIndex.from_tuples([], names=["date", "asset"])
+        idx = pd.MultiIndex.from_tuples([], names=["date", "symbol"])
         s = pd.Series([], dtype=float, index=idx)
         panel = multiindex_to_panel(s)
         assert panel.empty

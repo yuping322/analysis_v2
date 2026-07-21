@@ -186,13 +186,16 @@ def _filter_by_market_cap(
     Falls back to unfiltered list if valuation data is unavailable for that date.
     """
     val_dir = MARKET_DATA_DIR / "daily" / "stock_valuation"
-    path = val_dir / f"date={date}" / "data.parquet"
-
-    if not path.exists():
+    partition_dir = val_dir / f"date={date}"
+    if not partition_dir.exists():
+        return symbols
+    parquet_files = list(partition_dir.glob("*.parquet"))
+    if not parquet_files:
         logger.warning(
-            "Valuation data not found at %s, skipping market-cap filter", path
+            "Valuation data not found in %s, skipping market-cap filter", partition_dir
         )
         return symbols
+    path = parquet_files[0]
 
     con = duckdb.connect()
     try:

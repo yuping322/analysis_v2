@@ -342,8 +342,8 @@ class TestIssue8DatetimeStr:
         found = False
         for line in lines:
             if "start_date=" in line:
-                assert "start_date_str" in line, (
-                    f"start_date 参数未使用 start_date_str: {line.strip()}"
+                assert "end_date_str" in line, (
+                    f"start_date 参数未使用 end_date_str: {line.strip()}"
                 )
                 found = True
         assert found, "未找到 start_date= 参数"

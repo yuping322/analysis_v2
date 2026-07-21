@@ -74,52 +74,59 @@ class TestDailyPlanSimplified:
     EXPECTED_TABLES = {
         "stock_daily",
         "adj_factor",
-        "stk_limit_price",
         "daily_basic",
         "stock_valuation",
         "index_daily",
+        "index_spot",
         "index_valuation",
-        "index_daily_basic",
+        "index_components",
         "index_weight",
-        "north_money",
-        "north_holdings",
+        "fund_nav",
         "etf_hist",
+        "north_money",
+        "money_flow",
+        "north_holdings",
     }
 
-    # 必须不在 daily plan 里（迁至 event 或删除）
+    # 必须不在 daily plan 里（迁至 event/funds/news 或删除）
     REMOVED_TABLES = {
         "fund_list",
         "etf_list",
         "lof_list",
-        "fund_nav",
-        "fund_portfolio",  # 基金类 → event
+        "fund_portfolio",
         "block_deal_summary",
+        "block_trade",
         "limit_up_pool",
         "limit_down_pool",
-        "call_auction",  # 事件类 → event
+        "call_auction",
+        "stk_limit_price",
+        "dragon_tiger",
+        "dragon_tiger_detail",
+        "market_spot",
+        "industry_daily",
+        "eco_calendar",
         "industry_news_sentiment",
-        "concept_sentiment",  # 新闻类 → event
-        "index_spot",
-        "index_components",  # 已不在 daily
+        "concept_sentiment",
+        "news_sentiment_daily",
     }
 
-    def test_daily_plan_has_5_stages(self):
+    def test_daily_plan_has_9_stages(self):
         from analysis_v2.data_download.plans import DAILY_PLAN
 
-        assert len(DAILY_PLAN.stages) == 5, (
-            f"Expected 5 stages, got {len(DAILY_PLAN.stages)}"
+        assert len(DAILY_PLAN.stages) == 9, (
+            f"Expected 9 stages, got {len(DAILY_PLAN.stages)}"
         )
 
-    def test_daily_plan_table_count_is_12(self):
+    def test_daily_plan_table_count_is_14(self):
         from analysis_v2.data_download.plans import DAILY_PLAN
 
-        tables = DAILY_PLAN.table_names
-        assert len(tables) == 12, f"Expected 12 tables, got {len(tables)}: {tables}"
+        tables = [t for s in DAILY_PLAN.stages for t in s.tables]
+        assert len(tables) == 14, f"Expected 14 tables, got {len(tables)}: {tables}"
 
     def test_daily_plan_contains_expected_tables(self):
         from analysis_v2.data_download.plans import DAILY_PLAN
 
-        actual = set(DAILY_PLAN.table_names)
+        actual = {t for s in DAILY_PLAN.stages for t in s.tables}
         assert actual == self.EXPECTED_TABLES, (
             f"Daily plan mismatch.\n"
             f"  Expected: {self.EXPECTED_TABLES}\n"
@@ -131,27 +138,23 @@ class TestDailyPlanSimplified:
     def test_daily_plan_does_not_contain_removed_tables(self):
         from analysis_v2.data_download.plans import DAILY_PLAN
 
-        actual = set(DAILY_PLAN.table_names)
+        actual = {t for s in DAILY_PLAN.stages for t in s.tables}
         leaked = self.REMOVED_TABLES & actual
         assert not leaked, f"Tables leaked back into daily plan: {leaked}"
 
     def test_stock_valuation_in_daily(self):
-        """stock_valuation 应迁至 daily plan（不在 bulk）。"""
+        """stock_valuation 应在 daily plan（不在 bulk）。"""
         from analysis_v2.data_download.plans import DAILY_PLAN
 
-        assert "stock_valuation" in DAILY_PLAN.table_names
+        all_tables = {t for s in DAILY_PLAN.stages for t in s.tables}
+        assert "stock_valuation" in all_tables
 
-    def test_stage1_includes_adj_factor_and_daily_basic(self):
-        """Stage 1 应包含 stock_daily, adj_factor, stk_limit_price, daily_basic。"""
+    def test_stage1_is_stock_daily(self):
+        """Stage 1 只包含 stock_daily（其他数据已拆分到独立 stage）。"""
         from analysis_v2.data_download.plans import DAILY_PLAN
 
         stage1 = DAILY_PLAN.stages[0]
-        assert set(stage1.tables) == {
-            "stock_daily",
-            "adj_factor",
-            "stk_limit_price",
-            "daily_basic",
-        }
+        assert stage1.tables == ["stock_daily"]
         assert stage1.symbols == "all"
         assert stage1.workers == 4
 
@@ -176,6 +179,7 @@ class TestEventPlan:
     EXPECTED_TABLES = {
         "limit_up_pool",
         "limit_down_pool",
+        "stk_limit_price",
         "call_auction",
         "block_deal_summary",
         "block_trade",
@@ -187,18 +191,18 @@ class TestEventPlan:
         "eco_calendar",
     }
 
-    def test_event_plan_has_8_stages(self):
+    def test_event_plan_has_9_stages(self):
         from analysis_v2.data_download.plans import EVENT_PLAN
 
-        assert len(EVENT_PLAN.stages) == 8, (
-            f"Expected 8 stages, got {len(EVENT_PLAN.stages)}"
+        assert len(EVENT_PLAN.stages) == 9, (
+            f"Expected 9 stages, got {len(EVENT_PLAN.stages)}"
         )
 
     def test_event_plan_contains_expected_tables(self):
         from analysis_v2.data_download.plans import EVENT_PLAN
 
-        actual = set(EVENT_PLAN.table_names)
-        # 不强求完全相等（日期 stage 起点可能微调），只检查核心表都在
+        actual = {t for s in EVENT_PLAN.stages for t in s.tables}
+        # 不强求完全相等，只检查核心表都在
         missing = self.EXPECTED_TABLES - actual
         assert not missing, f"Missing tables in event plan: {missing}"
 
@@ -206,7 +210,7 @@ class TestEventPlan:
         """event plan 不应含 daily 核心表。"""
         from analysis_v2.data_download.plans import EVENT_PLAN
 
-        actual = set(EVENT_PLAN.table_names)
+        actual = {t for s in EVENT_PLAN.stages for t in s.tables}
         daily_core = {"stock_daily", "adj_factor", "daily_basic", "stock_valuation"}
         leaked = daily_core & actual
         assert not leaked, f"Daily core tables leaked into event plan: {leaked}"
@@ -229,7 +233,7 @@ class TestBulkPlanAdjusted:
     def test_stock_valuation_removed_from_bulk(self):
         from analysis_v2.data_download.plans import BULK_PLAN
 
-        bulk_tables = set(BULK_PLAN.table_names)
+        bulk_tables = {t for s in BULK_PLAN.stages for t in s.tables}
         assert "stock_valuation" not in bulk_tables, (
             "stock_valuation should be moved from bulk to daily"
         )
@@ -237,7 +241,7 @@ class TestBulkPlanAdjusted:
     def test_bulk_still_contains_financial_and_macro(self):
         from analysis_v2.data_download.plans import BULK_PLAN
 
-        bulk_tables = set(BULK_PLAN.table_names)
+        bulk_tables = {t for s in BULK_PLAN.stages for t in s.tables}
         # 财务
         assert {
             "financial_income",
@@ -283,8 +287,8 @@ class TestAllPlanComposition:
     def test_all_plan_does_not_contain_event_tables(self):
         from analysis_v2.data_download.plans import ALL_PLAN, EVENT_PLAN
 
-        all_tables = set(ALL_PLAN.table_names)
-        event_tables = set(EVENT_PLAN.table_names)
+        all_tables = {t for s in ALL_PLAN.stages for t in s.tables}
+        event_tables = {t for s in EVENT_PLAN.stages for t in s.tables}
         leaked = event_tables & all_tables
         # fund_list / etf_list / lof_list 之前既在 daily又在 event，现在已迁走
         # 严格不应有交集
@@ -344,7 +348,8 @@ class TestPreviewPlan:
 
         text = preview_plan(DAILY_PLAN, today="2026-07-08")
         assert "Download Plan: daily" in text
-        assert f"Total: {len(DAILY_PLAN.stages)} stages, 12 tables" in text
+        daily_tables = [t for s in DAILY_PLAN.stages for t in s.tables]
+        assert f"Total: {len(DAILY_PLAN.stages)} stages, {len(daily_tables)} tables" in text
 
     def test_preview_event_plan(self):
         from analysis_v2.data_download.plans import EVENT_PLAN, preview_plan
@@ -372,7 +377,6 @@ class TestTableMembershipInvariants:
     DAILY_ONLY = {
         "stock_daily",
         "adj_factor",
-        "stk_limit_price",
         "daily_basic",
         "stock_valuation",
     }
@@ -394,27 +398,27 @@ class TestTableMembershipInvariants:
     def test_daily_only_tables_not_in_event(self):
         from analysis_v2.data_download.plans import EVENT_PLAN
 
-        event_tables = set(EVENT_PLAN.table_names)
+        event_tables = {t for s in EVENT_PLAN.stages for t in s.tables}
         leaked = self.DAILY_ONLY & event_tables
         assert not leaked, f"Daily-only tables leaked into event: {leaked}"
 
     def test_event_only_tables_not_in_daily(self):
         from analysis_v2.data_download.plans import DAILY_PLAN
 
-        daily_tables = set(DAILY_PLAN.table_names)
+        daily_tables = {t for s in DAILY_PLAN.stages for t in s.tables}
         leaked = self.EVENT_ONLY & daily_tables
         assert not leaked, f"Event-only tables leaked into daily: {leaked}"
 
     def test_event_only_tables_not_in_bulk(self):
         from analysis_v2.data_download.plans import BULK_PLAN
 
-        bulk_tables = set(BULK_PLAN.table_names)
+        bulk_tables = {t for s in BULK_PLAN.stages for t in s.tables}
         leaked = self.EVENT_ONLY & bulk_tables
         assert not leaked, f"Event-only tables leaked into bulk: {leaked}"
 
     def test_event_only_tables_all_in_event_plan(self):
         from analysis_v2.data_download.plans import EVENT_PLAN
 
-        event_tables = set(EVENT_PLAN.table_names)
+        event_tables = {t for s in EVENT_PLAN.stages for t in s.tables}
         missing = self.EVENT_ONLY - event_tables
         assert not missing, f"Event tables missing from event plan: {missing}"

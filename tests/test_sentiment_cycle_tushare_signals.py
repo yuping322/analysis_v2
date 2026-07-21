@@ -31,9 +31,11 @@ from analysis_v2.signals.sentiment_cycle_tushare import (
     TusharePremiumTimingSignal,
     TushareSealQualitySignal,
     _seal_quality,
-    LUP_PATH,
-    DAILY_DIR,
 )
+
+PROJ = Path(__file__).resolve().parent.parent
+LUP_PATH = PROJ / "data_cache" / "market_data" / "daily" / "limit_up_pool_tushare"
+DAILY_DIR = PROJ / "data_cache" / "market_data" / "daily" / "stock_daily"
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -464,7 +466,8 @@ class TestWithRealData:
             pytest.skip("Tushare data not available")
         con = duckdb.connect()
         lup = con.sql(f'''SELECT ts_code, trade_date, fd_amount, float_mv, first_time, open_times
-FROM '{LUP_PATH}' WHERE "limit" IN ('U') ORDER BY trade_date, ts_code''').fetchdf()
+FROM read_parquet('{LUP_PATH}/date=*/data.parquet', union_by_name=true, hive_partitioning=true)
+WHERE "limit" IN ('U') ORDER BY trade_date, ts_code''').fetchdf()
         sd = con.sql(f'''SELECT symbol, date::DATE as d, change_pct
 FROM read_parquet('{DAILY_DIR}/*/data.parquet', union_by_name=true, hive_partitioning=true)
 WHERE change_pct IS NOT NULL AND change_pct > -50 AND change_pct < 50 ORDER BY symbol, d''').fetchdf()
@@ -548,7 +551,7 @@ class TestDataDirectoryIntegrity:
         if not LUP_PATH.exists():
             pytest.skip("Tushare data file not found")
         con = duckdb.connect()
-        info = con.sql(f"DESCRIBE '{LUP_PATH}'").fetchdf()
+        info = con.sql(f"SELECT column_name FROM (DESCRIBE SELECT * FROM read_parquet('{LUP_PATH}/date=*/data.parquet', union_by_name=true, hive_partitioning=true))").fetchdf()
         con.close()
         required = {"ts_code", "trade_date", "name", "fd_amount",
                      "float_mv", "first_time", "open_times", "limit_times"}
@@ -560,7 +563,7 @@ class TestDataDirectoryIntegrity:
         if not LUP_PATH.exists():
             pytest.skip("Tushare data file not found")
         con = duckdb.connect()
-        days = con.sql(f"SELECT COUNT(DISTINCT trade_date) FROM '{LUP_PATH}'").fetchone()[0]
+        days = con.sql(f"SELECT COUNT(DISTINCT trade_date) FROM read_parquet('{LUP_PATH}/date=*/data.parquet', union_by_name=true, hive_partitioning=true)").fetchone()[0]
         con.close()
         assert days >= 100, f"Expected >=100 trading days, got {days}"
 

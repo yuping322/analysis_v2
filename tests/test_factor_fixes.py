@@ -103,7 +103,7 @@ class TestQlibFactorFixes:
             # Qlib 可用，使用 Qlib 结果（可能是空或实际值）
             assert isinstance(result, pd.Series)
             # 测试通过 - Qlib 返回了结果
-        except ImportError:
+        except (ImportError, RuntimeError):
             # Qlib 不可用，验证 fallback 逻辑正确
             close = df["close"]
             result = (close - close.rolling(14).mean()) / (

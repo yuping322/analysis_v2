@@ -97,6 +97,10 @@ class TestComputeVsComputeBatch:
     """测试 compute vs compute_batch 等价性。"""
 
     @pytest.fixture
+    def factor_name(self) -> str:
+        return "a_ema_5"
+
+    @pytest.fixture
     def test_symbols(self) -> list[str]:
         """测试用的symbol列表。"""
         return ["000001.SZ", "000002.SZ", "600000.SH", "600016.SH"]

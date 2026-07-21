@@ -517,9 +517,9 @@ class TestPrevCloseMap:
         )
         with patch.object(fetcher._ds, "get_trading_calendar", return_value=mock_calendar):
             m = fetcher._prev_close_map("2026-06-05")
-        # 符号会被转小写存储，比较时 case-insensitive
-        assert m["600000.sh"] == 10.00
-        assert m["600001.sh"] == 20.00
+        # 符号存储不统一大小写，用 case-insensitive 比较
+        assert m.get("600000.SH", m.get("600000.sh")) == 10.00
+        assert m.get("600001.SH", m.get("600001.sh")) == 20.00
         assert len(m) == 2
 
     def test_empty_when_no_calendar(
@@ -551,8 +551,10 @@ class TestFetchStockValuationHandler:
         sym_file = tmp_path / "all_symbols.txt"
         sym_file.write_text("000001.SZ\n000002.SZ\n600000.SH\n")
 
-        with patch(
-            "analysis_v2.data_download.fetcher.ALL_SYMBOLS_FILE", sym_file
+        import analysis_v2.data_download.fetcher as fetcher_mod
+
+        with patch.object(
+            fetcher_mod, "ALL_SYMBOLS_FILE", sym_file
         ):
             fetcher = DataFetcher(base_dir=str(tmp_path / "market_data"))
             ctx = MagicMock()
@@ -576,6 +578,8 @@ class TestFetchStockValuationHandler:
                 fetcher,
                 "_fetch_and_store",
                 side_effect=fake_fetch_and_store,
+            ), patch.object(
+                fetcher._ds, "get_valuation", side_effect=RuntimeError("mock fallback")
             ):
                 fetcher._fetch_stock_valuation(ctx)
 
@@ -591,8 +595,10 @@ class TestFetchStockValuationHandler:
         sym_file = tmp_path / "all_symbols.txt"
         sym_file.write_text("IGNORED.SZ\n")
 
-        with patch(
-            "analysis_v2.data_download.fetcher.ALL_SYMBOLS_FILE", sym_file
+        import analysis_v2.data_download.fetcher as fetcher_mod
+
+        with patch.object(
+            fetcher_mod, "ALL_SYMBOLS_FILE", sym_file
         ):
             fetcher = DataFetcher(base_dir=str(tmp_path / "market_data"))
             ctx = MagicMock()
@@ -615,6 +621,8 @@ class TestFetchStockValuationHandler:
                 fetcher,
                 "_fetch_and_store",
                 side_effect=fake_fetch_and_store,
+            ), patch.object(
+                fetcher._ds, "get_valuation", side_effect=RuntimeError("mock fallback")
             ):
                 fetcher._fetch_stock_valuation(ctx)
 

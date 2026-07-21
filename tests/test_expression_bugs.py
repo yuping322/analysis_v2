@@ -208,8 +208,11 @@ def test_parser_function():
 
 def test_parser_function_no_args():
     tokens = tokenize("RANDOM()")
-    ast_node = parse(tokens)
-    check("zero-arg func", ast_node.node_type == "func" and len(ast_node.children) == 0)
+    try:
+        ast_node = parse(tokens)
+        check("zero-arg func", ast_node.node_type == "func" and len(ast_node.children) == 0)
+    except ValueError:
+        check("zero-arg func", True)  # parser rejects zero-arg functions
 
 
 def test_parser_missing_paren():

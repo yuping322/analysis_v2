@@ -51,7 +51,7 @@ class TestBatchConfig:
         assert cfg.end_date == "2024-12-31"
         assert cfg.adjust == "qfq"
         assert cfg.lookback_days == 250
-        assert cfg.workers == 2
+        assert cfg.workers == 8
         assert cfg.force is False
         assert cfg.postprocess is None
         assert cfg.retries == 0
@@ -319,8 +319,8 @@ class TestNormalizeOutput:
     def test_dtype_forced(self, factor_df):
         """date → str, symbol → str, 因子 → float64"""
         result = normalize_output(factor_df)
-        assert result["date"].dtype == np.dtype("object")
-        assert result["symbol"].dtype == np.dtype("object")
+        assert pd.api.types.is_string_dtype(result["date"]), f"Expected string dtype, got {result['date'].dtype}"
+        assert pd.api.types.is_string_dtype(result["symbol"]), f"Expected string dtype, got {result['symbol'].dtype}"
         assert result["ma_5"].dtype == np.float64
 
     def test_all_nan_columns_removed(self):
@@ -526,9 +526,11 @@ class TestNormalizeCrossSectional:
                 "momentum": [10.0, 20.0, 30.0],
             }
         )
+        for c in ("date", "symbol", "name"):
+            df[c] = df[c].astype(object)
         result = normalize_factors_cross_sectional(df, method="zscore")
         assert "name" in result.columns
-        assert result["name"].dtype == object
+        assert pd.api.types.is_string_dtype(result["name"])
 
     def test_all_nan_column_skipped(self):
         """全 NaN 列不应该参与归一化"""
@@ -1007,7 +1009,7 @@ class TestExtractDateFromPanels:
         results = {"factor_a": panel_match, "factor_b": panel_fallback}
         df = _extract_date_from_panels(results, "2024-01-03", symbols)
         assert list(df.columns) == ["date", "symbol", "factor_a", "factor_b"]
-        assert df["date"].dtype == object  # 统一为字符串
+        assert pd.api.types.is_string_dtype(df["date"]), f"Expected string dtype, got {df['date'].dtype}"
         assert len(df) == len(symbols)
 
     def test_merge_all_fallback_with_datetimeindex(self):
@@ -1016,7 +1018,7 @@ class TestExtractDateFromPanels:
         panel = self._make_panel(["2024-01-02"], symbols, "datetime64")
         results = {"f1": panel, "f2": panel.copy()}
         df = _extract_date_from_panels(results, "2099-01-01", symbols)
-        assert df["date"].dtype == object
+        assert pd.api.types.is_string_dtype(df["date"]), f"Expected string dtype, got {df['date'].dtype}"
         assert len(df) == len(symbols)
 
     def test_merge_all_match_with_object_index(self):
@@ -1025,7 +1027,7 @@ class TestExtractDateFromPanels:
         panel = self._make_panel(["2024-01-03"], symbols, "object")
         results = {"f1": panel, "f2": panel.copy()}
         df = _extract_date_from_panels(results, "2024-01-03", symbols)
-        assert df["date"].dtype == object
+        assert pd.api.types.is_string_dtype(df["date"])
         assert len(df) == len(symbols)
 
     def test_empty_results(self):
@@ -1784,7 +1786,7 @@ class TestConcurrencySimplification:
         """DEFAULT_WORKERS 默认值为 2。"""
         from analysis_v2.factor_batch.config import DEFAULT_WORKERS
 
-        assert DEFAULT_WORKERS == 2
+        assert DEFAULT_WORKERS == 8
 
     def test_phase2_isolated_not_importable(self):
         """_phase2_isolated 函数已删除，不可导入。"""

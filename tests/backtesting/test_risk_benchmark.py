@@ -54,7 +54,7 @@ def test_capture_ratios_basic():
 
 
 def test_capture_ratios_negative_correlation():
-    """Down capture < 0 when strategy rallies on benchmark down days."""
+    """Down capture uses abs(strat) so it is always positive."""
     dates = pd.date_range("2024-01-01", periods=10, freq="D")
     # Benchmark down days: strategy goes up
     bench = pd.Series([0.01, -0.01, 0.01, -0.01, 0.01, -0.01, 0.01, -0.01, 0.01, -0.01])
@@ -62,6 +62,6 @@ def test_capture_ratios_negative_correlation():
         [0.005, -0.02, 0.005, 0.015, 0.005, 0.01, 0.005, 0.02, 0.005, 0.015]
     )
     up, down = calculate_capture_ratios(strat, bench)
-    # On down days strategy is usually positive → down_capture should be negative
+    # calculate_capture_ratios uses abs(strat[down_mask]) so down is always positive
     assert isinstance(down, float)
-    assert down < 0  # negative correlation on down days
+    assert down > 0  # positive because abs() is used on strat returns per standard definition

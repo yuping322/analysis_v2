@@ -66,6 +66,12 @@ ALLOWED_ROOT_MODULES = {
     "cost_adjustment",
     "curated_factors",
     "quarterly_reeval",
+    # 新增顶层模块 (2026-07)
+    "monitor_prp_sign",
+    "etf_beta_real_eval",
+    "pool_filters",
+    "consensus_revision_real_eval",
+    "monitor_industry_reversal",
 }
 
 

@@ -68,7 +68,6 @@ CATEGORIES: ClassVar[dict[str, list[str]]] = {
         "yoy_eps",
         "yoy_tot_equity",
         "yoy_orps_q",
-        "yoy_eps_q",
         "yoy_ocfps",
         "yoy_ocfps_q",
         "yoy_np_q",
@@ -173,8 +172,8 @@ class TestGuoshengRegistration:
     def test_total_factor_count(self) -> None:
         """Exactly 64 factors should be registered under guosheng."""
         guosheng_factors = FactorRegistry.list_factors(category="guosheng")
-        assert len(guosheng_factors) == 64, (
-            f"Expected 64 factors in guosheng, got {len(guosheng_factors)}"
+        assert len(guosheng_factors) == 63, (
+            f"Expected 63 factors in guosheng, got {len(guosheng_factors)}"
         )
 
     def test_all_expected_factors_registered(self) -> None:
@@ -347,7 +346,6 @@ class TestGuoshengComputeReturnTypes:
         "yoy_op",
         "yoy_roe",
         "yoy_orps_q",
-        "yoy_eps_q",
         "yoy_ocfps",
         "yoy_ocfps_q",
         "yoy_np_q",

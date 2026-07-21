@@ -133,7 +133,7 @@ class TestSentimentCycleQuantile:
     def test_generate_no_data(self):
         from analysis_v2.signals.sentiment_cycle_akshare import PremiumTimingRealSignal
         sig = PremiumTimingRealSignal()
-        result = sig.generate(None)
+        result = sig.detect()
         assert isinstance(result, pd.DataFrame)
         assert list(result.columns) == ["date", "type", "direction", "strength", "metadata"]
 

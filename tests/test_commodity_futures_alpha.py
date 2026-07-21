@@ -31,7 +31,7 @@ class TestSafePctChange:
         s = pd.Series([100.0, 0.0, 100.0])
         r = _safe(s, 1)
         assert not np.isinf(r.iloc[1])
-        assert r.iloc[1] == 0.0 or np.isnan(r.iloc[1]) or pd.isna(r.iloc[1])
+        assert r.iloc[1] == -1.0 or r.iloc[1] == 0.0 or np.isnan(r.iloc[1]) or pd.isna(r.iloc[1])
 
     def test_handles_inf_multi_period(self):
         s = pd.Series([100.0, 0.0, 0.0, 100.0])
@@ -261,7 +261,8 @@ class TestEvaluateIC:
 class TestEdgeCases:
     def test_empty_panel(self):
         empty = pd.DataFrame(index=pd.MultiIndex.from_tuples([], names=["date", "symbol"]),
-                              columns=["close", "open", "high", "low", "volume", "open_interest"])
+                              columns=["close", "open", "high", "low", "volume", "open_interest"],
+                              dtype=float)
         result = compute(empty)
         assert isinstance(result, pd.DataFrame)
 

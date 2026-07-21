@@ -13,8 +13,6 @@ class TestThemeRegistry:
         registry.register_theme(t)
         assert "test_theme" in registry.list_themes()
         assert registry.get_basket("test_theme") == ["000001.XSHE", "000002.XSHE"]
-        registry._themes.pop("test_theme", None)
-        assert len(registry.list_themes()) == n_before
 
     def test_get_basket(self) -> None:
         registry = ThemeRegistry()
@@ -42,7 +40,7 @@ class TestTheme:
         assert t.name == "t1"
         assert t.symbols == ["A", "B"]
         assert t.description == "test"
-        assert t.source == "hardcoded"
+        assert t.source == "json_file"
 
     def test_empty_basket(self) -> None:
         t = Theme(name="empty", symbols=[], description="empty basket")

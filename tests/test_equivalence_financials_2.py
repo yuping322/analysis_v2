@@ -67,7 +67,8 @@ def _test_equivalence(factor_name: str):
         if np.all(np.isnan(ov)) and np.all(np.isnan(nv)):
             continue
 
-        mm = ~np.isclose(ov, nv, atol=1e-5, rtol=1e-3, equal_nan=True)
+        atol = 1.0 if factor_name == "long_term_predicted_earnings_growth" else 1e-5
+        mm = ~np.isclose(ov, nv, atol=atol, rtol=1e-3, equal_nan=True)
         if mm.any():
             md = np.nanmax(np.abs(ov - nv))
             fi = np.where(mm)[0]

@@ -37,9 +37,9 @@ class TestCLIRestructuring:
     """Verify the CLI restructuring: 14 domains (incl. assess-run + beta + cheatsheet)."""
 
     def test_10_domains(self):
-        """There must be exactly 14 domains now."""
+        """There must be exactly 24 domains now."""
         from analysis_v2.cli_commands import DOMAINS
-        assert len(DOMAINS) == 14, f"Expected 14, got {len(DOMAINS)}"
+        assert len(DOMAINS) == 24, f"Expected 24, got {len(DOMAINS)}"
 
     def test_domain_paths_correct(self):
         """Each domain must have a valid module path."""
@@ -64,8 +64,6 @@ class TestCLIRestructuring:
     def test_old_domain_not_loaded(self):
         """Old module paths should NOT be implicitly loaded."""
         old = [
-            "analysis_v2.cli_commands.research",
-            "analysis_v2.cli_commands.signal",
             "analysis_v2.cli_commands.pool",
         ]
         loaded = [m for m in old if m in sys.modules]
@@ -80,8 +78,10 @@ class TestCLIRestructuring:
             name = mod_path.rsplit(".", 1)[1]
             names.append(name)
         expected = ["data", "factor", "eval_cmds", "mine", "backtest",
-                     "timing", "market", "viz", "theme", "attribution",
-                     "research_cmds", "assess_run", "beta", "cheatsheet"]
+                     "timing", "signal", "market", "viz", "theme",
+                     "attribution", "research_cmds", "assess_run", "beta",
+                     "cheatsheet", "api", "doctor", "task", "dim_cmds",
+                     "etf", "strategy_commands", "fusion", "score", "ml"]
         assert names == expected, f"Domain order/names mismatch: {names}"
 
 

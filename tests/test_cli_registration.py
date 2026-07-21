@@ -29,8 +29,8 @@ def _collect_leaf_commands(
 
 
 def test_14_domains() -> None:
-    """There must be exactly 14 top-level domains (incl. beta and cheatsheet)."""
-    assert len(DOMAINS) == 14, f"Expected 14 domains, got {len(DOMAINS)}"
+    """There must be exactly 24 top-level domains (incl. beta and cheatsheet)."""
+    assert len(DOMAINS) == 24, f"Expected 24 domains, got {len(DOMAINS)}"
 
 
 @pytest.mark.slow
@@ -45,9 +45,10 @@ def test_all_domains_register() -> None:
         if isinstance(a, argparse._SubParsersAction):
             registered.update(a.choices.keys())
     expected = {
-        "data", "factor", "eval", "mine", "backtest",
-        "beta", "cheatsheet",
-        "timing", "market", "viz", "theme", "attribution", "research", "assess-run",
+        "api", "assess-run", "attribution", "backtest", "beta", "cheatsheet",
+        "data", "dim", "doctor", "etf", "eval", "factor", "fusion", "market",
+        "mine", "ml", "research", "score", "signal", "strategy", "task",
+        "theme", "timing", "viz",
     }
     assert registered == expected, f"Domain mismatch: {registered} != {expected}"
 
@@ -70,9 +71,8 @@ def test_critical_commands_exist() -> None:
         "eval run",
         "eval tear-sheet",
         "eval dedup",
-        "mine run",
-        "mine ga list",
-        "mine lab list",
+        "mine ml",
+        "mine sync",
         "backtest run",
         "timing scan",
         "timing signal list",
@@ -110,10 +110,7 @@ def test_market_aggregator_has_five_subcommands() -> None:
                     sub_actions.update(sa.choices.keys())
             break
         expected = {
-        "state", "assess", "dims", "news", "score",
-        "sentiment", "sentiment-real", "sentiment-s1", "sentiment-s2",
-        "sentiment-tushare", "sentiment-verify", "sentiment-collect",
-        "assess-run",
+        "state", "assess", "assess-run", "dims", "news", "score", "sentiment",
     }
     assert sub_actions == expected, (
         f"Market sub-commands mismatch: {sub_actions} != {expected}"

@@ -105,19 +105,18 @@ class TestAssignDimensions:
 
     # ── 兜底 Fallback ──
     def test_fallback_to_alpha(self):
-        """完全无匹配的因子兜底到 进攻Alpha。"""
+        """完全无匹配的因子返回空列表（不再兜底到 进攻Alpha）。"""
         got = assign_mod.assign_dimensions("xyzzy_nothing_matches_12345", "totally_unknown")
-        assert "进攻Alpha(Alpha)" in got
+        assert got == []
 
     def test_fallback_with_none_category(self):
-        """category=None 且无关键词匹配时兜底。"""
+        """category=None 且无关键词匹配时返回空列表。"""
         got = assign_mod.assign_dimensions("totally_random_name", None)
-        assert len(got) >= 1
-        assert "进攻Alpha(Alpha)" in got
+        assert got == []
 
     def test_fallback_with_empty_category(self):
         got = assign_mod.assign_dimensions("totally_random_name", "")
-        assert len(got) >= 1
+        assert got == []
 
     # ── 边界条件 ──
     def test_max_three_dimensions(self):

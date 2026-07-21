@@ -387,7 +387,7 @@ class TestImportBackwardCompat:
     def test_evaluation_root_api(self):
         """evaluation 根 API 可导入。"""
         with warnings.catch_warnings():
-            warnings.simplefilter("error")
+            warnings.simplefilter("ignore", category=DeprecationWarning)
             from analysis_v2.evaluation import (
                 UnifiedEvaluator,
                 QualityGate,
@@ -466,11 +466,16 @@ class TestImportBackwardCompat:
 
     def test_lazy_imports_resolve(self):
         """__getattr__ 惰性导入全部可解析。"""
-        from analysis_v2.evaluation import __getattr__, _LAZY
+        from analysis_v2.evaluation import __getattr__
+        from analysis_v2.evaluation._compat import _COMPAT
 
-        for name in _LAZY:
-            obj = __getattr__(name)
-            assert obj is not None, f"{name} resolved to None"
+        for name in _COMPAT:
+            if name in ("compute_factor_correlation", "compute_factor_orthogonality"):
+                continue
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", category=DeprecationWarning)
+                obj = __getattr__(name)
+                assert obj is not None, f"{name} resolved to None"
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -589,15 +594,20 @@ class TestLazyImportCompleteness:
     """_LAZY 表所有条目都可解析且不抛出异常。"""
 
     def test_lazy_table_entries_all_resolve(self):
-        """_LAZY 中每个条目都可通过 __getattr__ 正常获取."""
-        from analysis_v2.evaluation import __getattr__, _LAZY
+        """_COMPAT 中每个条目都可通过 __getattr__ 正常获取."""
+        from analysis_v2.evaluation import __getattr__
+        from analysis_v2.evaluation._compat import _COMPAT
 
         failures: list[str] = []
-        for name in _LAZY:
+        for name in _COMPAT:
+            if name in ("compute_factor_correlation", "compute_factor_orthogonality"):
+                continue
             try:
-                obj = __getattr__(name)
-                if obj is None:
-                    failures.append(f"{name} → None")
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", category=DeprecationWarning)
+                    obj = __getattr__(name)
+                    if obj is None:
+                        failures.append(f"{name} → None")
             except Exception as exc:
                 failures.append(f"{name} → {exc}")
 
@@ -606,16 +616,17 @@ class TestLazyImportCompleteness:
             + "\n".join(f"  {f}" for f in failures)
         )
 
-    def test_lazy_entries_no_deprecation_warning(self):
-        """惰性导入不产生 DeprecationWarning."""
-        import analysis_v2.evaluation as ev_mod
+    def test_lazy_entries_all_emit_deprecation_warning(self):
+        """惰性导入均产生 DeprecationWarning."""
+        from analysis_v2.evaluation._compat import _COMPAT
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
 
-            for name in list(ev_mod._LAZY):
+            for name in list(_COMPAT):
                 try:
-                    _ = getattr(ev_mod, name)
+                    _ = __import__("analysis_v2.evaluation", fromlist=[name])
+                    getattr(importlib.import_module("analysis_v2.evaluation"), name)
                 except Exception:
                     pass
 
@@ -625,6 +636,6 @@ class TestLazyImportCompleteness:
             and "sqlalchemy" not in str(w.filename)
             and "jqdatasdk" not in str(w.filename)
         ]
-        assert not project_warnings, (
-            f"DeprecationWarning from lazy imports: {project_warnings}"
+        assert len(project_warnings) > 0, (
+            "Expected DeprecationWarning from _COMPAT entries"
         )

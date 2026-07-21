@@ -225,7 +225,7 @@ class TestTushareSignalDetect:
         with patch.object(duckdb, "connect") as mock_conn:
             mock_con = MagicMock()
             mock_conn.return_value = mock_con
-            mock_df = pd.DataFrame()
+            mock_df = pd.DataFrame(columns=["symbol", "date", "change_pct"])
             mock_con.execute.return_value.fetchdf.return_value = mock_df
 
             result = s.detect()
@@ -248,14 +248,16 @@ class TestLimitUpDataFormat:
 
     def test_tushare_limit_up_schema(self):
         """如果 Tushare 涨停池文件存在，验证其 schema。"""
-        from analysis_v2.signals.sentiment_cycle_tushare import LUP_PATH
+        from pathlib import Path
+        PROJ = Path(__file__).resolve().parent.parent
+        LUP_PATH = PROJ / "data_cache" / "market_data" / "daily" / "limit_up_pool_tushare"
         if not LUP_PATH.exists():
             pytest.skip(f"Tushare limit-up data not found: {LUP_PATH}")
 
         import duckdb
         import pandas as pd
         con = duckdb.connect()
-        df = con.execute(f"SELECT * FROM read_parquet('{LUP_PATH}') LIMIT 5").fetchdf()
+        df = con.execute(f"SELECT * FROM read_parquet('{LUP_PATH}/date=*/data.parquet', union_by_name=true, hive_partitioning=true) LIMIT 5").fetchdf()
         expected_cols = {"ts_code", "trade_date", "pct_chg", "fd_amount", "first_time", "open_times", "limit_times"}
         missing = expected_cols - set(df.columns)
         assert not missing, f"Missing columns: {missing}"

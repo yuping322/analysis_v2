@@ -206,10 +206,10 @@ class TestFactorCertificateSerialization:
         """summary 包含 factor, status, grade。"""
         spec = FactorSpec(name="alpha")
         cert = FactorCertificate(factor_name="alpha", spec=spec, status="PASS", grade="A+")
-        s = cert.summary()
-        assert s["factor"] == "alpha"
-        assert s["status"] == "PASS"
-        assert s["grade"] == "A+"
+        d = cert.to_dict()
+        assert d["factor_name"] == "alpha"
+        assert d["status"] == "PASS"
+        assert d["grade"] == "A+"
 
     def test_json_serialization(self):
         """to_dict → JSON → reload → 关键字段一致。"""
@@ -236,11 +236,10 @@ class TestFactorCertificateSerialization:
             gate_name="test_gate", passed=True, score=85.0,
             evidence={"ic_mean": 0.05}, warnings=["low IR"], recommendations=["monitor"],
         )
-        d = gr.to_dict()
-        assert d["gate_name"] == "test_gate"
-        assert d["passed"] is True
-        assert d["score"] == 85.0
-        assert d["details"]["ic_mean"] == 0.05
+        assert gr.gate_name == "test_gate"
+        assert gr.passed is True
+        assert gr.score == 85.0
+        assert gr.evidence["ic_mean"] == 0.05
 
     def test_certificate_defaults(self):
         """创建空证书时默认值正确。"""

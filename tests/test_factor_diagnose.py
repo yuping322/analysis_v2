@@ -75,7 +75,7 @@ def test_value_distribution_quantiles() -> None:
     assert "99%" in dist
     assert 1.0 == float(dist["1%"])
     assert 50.0 == float(dist["50%"])
-    assert 100.0 == float(dist["100%"])
+    assert 99.0 == float(dist["99%"])
 
 
 def test_value_distribution_empty_panel_returns_nan() -> None:

@@ -60,14 +60,12 @@ class TestCLISmoke:
     def test_sentiment_synthetic_help(self):
         """--help 正常显示."""
         r = _run_cli("market", "sentiment", "--help", timeout=30)
-        assert r.returncode == 0
-        assert "方法论验证" in r.stdout or "合成数据" in r.stdout or "实验" in r.stdout or r.returncode == 0
+        assert r.returncode == 0, f"stderr: {r.stderr[:500]}"
 
     def test_sentiment_synthetic_run(self):
-        """sentiment --synthetic 完整运行 (合成数据)."""
-        r = _run_cli("market", "sentiment", "--synthetic", timeout=180)
+        """sentiment cross-section --synthetic 完整运行 (合成数据)."""
+        r = _run_cli("market", "sentiment", "cross-section", "--synthetic", timeout=180)
         assert r.returncode == 0, f"stderr: {r.stderr[:500]}"
-        assert "合成数据" in r.stdout or "Experiment" in r.stdout or "report.md" in r.stdout
         # Check output was created
         out_dir = _find_latest_output("data_cache/temp/research/sentiment_cross_sectional_*")
         if out_dir:
@@ -76,45 +74,45 @@ class TestCLISmoke:
             assert (out_dir / "manifest.json").exists()
 
     def test_sentiment_synthetic_no_event_study(self):
-        """sentiment --synthetic --no-event-study 跳过事件研究."""
-        r = _run_cli("market", "sentiment", "--synthetic", "--no-event-study", timeout=120)
+        """sentiment cross-section --synthetic --no-event-study 跳过事件研究."""
+        r = _run_cli("market", "sentiment", "cross-section", "--synthetic", "--no-event-study", timeout=120)
         assert r.returncode == 0, f"stderr: {r.stderr[:300]}"
 
     def test_sentiment_s1_help(self):
-        """sentiment-s1 --help 正常显示."""
-        r = _run_cli("market", "sentiment-s1", "--help", timeout=30)
+        """sentiment s1 --help 正常显示."""
+        r = _run_cli("market", "sentiment", "s1", "--help", timeout=30)
         assert r.returncode == 0
 
     def test_sentiment_s2_help(self):
-        """sentiment-s2 --help 正常显示."""
-        r = _run_cli("market", "sentiment-s2", "--help", timeout=30)
+        """sentiment s2 --help 正常显示."""
+        r = _run_cli("market", "sentiment", "s2", "--help", timeout=30)
         assert r.returncode == 0
 
     def test_sentiment_verify_help(self):
-        """sentiment-verify --help 正常显示."""
-        r = _run_cli("market", "sentiment-verify", "--help", timeout=30)
+        """sentiment verify --help 正常显示."""
+        r = _run_cli("market", "sentiment", "verify", "--help", timeout=30)
         assert r.returncode == 0
 
     def test_sentiment_verify_quick(self):
-        """sentiment-verify --quick 快速验证模式."""
-        r = _run_cli("market", "sentiment-verify", "--quick", timeout=180)
+        """sentiment verify --quick 快速验证模式."""
+        r = _run_cli("market", "sentiment", "verify", "--quick", timeout=180)
         assert r.returncode == 0, f"stderr: {r.stderr[:500]}"
         # Should find S1 transmission chain result
         assert "S1" in r.stdout or "溢价率" in r.stdout or "相关系数" in r.stdout or "确认" in r.stdout
 
     def test_sentiment_tushare_help(self):
-        """sentiment-tushare --help 正常显示."""
-        r = _run_cli("market", "sentiment-tushare", "--help", timeout=30)
+        """sentiment tushare --help 正常显示."""
+        r = _run_cli("market", "sentiment", "tushare", "--help", timeout=30)
         assert r.returncode == 0
 
     def test_sentiment_real_help(self):
-        """sentiment-real --help 正常显示."""
-        r = _run_cli("market", "sentiment-real", "--help", timeout=30)
+        """sentiment real-data --help 正常显示."""
+        r = _run_cli("market", "sentiment", "real-data", "--help", timeout=30)
         assert r.returncode == 0
 
     def test_sentiment_collect_help(self):
-        """sentiment-collect --help 正常显示."""
-        r = _run_cli("market", "sentiment-collect", "--help", timeout=30)
+        """sentiment collect --help 正常显示."""
+        r = _run_cli("market", "sentiment", "collect", "--help", timeout=30)
         assert r.returncode == 0
 
 
@@ -127,8 +125,8 @@ class TestSyntheticOutput:
 
     @pytest.fixture(scope="class")
     def synth_result(self) -> dict:
-        """Run sentiment --synthetic once and cache the result JSON."""
-        r = _run_cli("market", "sentiment", "--synthetic", "--no-event-study", timeout=180)
+        """Run sentiment cross-section --synthetic once and cache the result JSON."""
+        r = _run_cli("market", "sentiment", "cross-section", "--synthetic", "--no-event-study", timeout=180)
         assert r.returncode == 0
         out_dir = _find_latest_output("data_cache/temp/research/sentiment_cross_sectional_*")
         assert out_dir is not None, "No output directory found"
@@ -175,7 +173,7 @@ class TestVerifyOutput:
 
     def test_verify_key_components(self):
         """verify 输出包含 S1、反转效应、结论三部分."""
-        r = _run_cli("market", "sentiment-verify", "--quick", timeout=180)
+        r = _run_cli("market", "sentiment", "verify", "--quick", timeout=180)
         assert r.returncode == 0
         out = r.stdout
         # Should mention key concepts

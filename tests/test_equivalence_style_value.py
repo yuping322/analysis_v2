@@ -11,12 +11,17 @@ from analysis_v2.data.abstract_data_source import DataSourceContext
 from analysis_v2.data.mock_adapter import MockDataSource
 from analysis_v2.factors import FactorRegistry
 
+
+class _PatchedMockDataSource(MockDataSource):
+    def get_valuation(self, symbol, start_date=None, end_date=None, count=None, **kwargs):
+        return super().get_valuation(symbol, start_date, end_date)
+
 SYMBOLS = ["000001.SZ", "600000.SH"]
 END_DATE = "2026-05-15"
 
 
 def _test_factor_equivalence(factor_name: str):
-    ds = MockDataSource(seed=42)
+    ds = _PatchedMockDataSource(seed=42)
     DataSourceContext.set_data_source(ds)
 
     try:

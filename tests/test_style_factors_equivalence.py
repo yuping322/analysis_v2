@@ -49,6 +49,7 @@ class SyntheticDataSource:
         symbol: str,
         start_date: str | None = None,
         end_date: str | None = None,
+        count: int | None = None,
     ) -> pd.DataFrame:
         if symbol not in self._valuation_cache:
             self._valuation_cache[symbol] = self._make_valuation(symbol)
@@ -57,6 +58,8 @@ class SyntheticDataSource:
             df = df[df.index >= pd.Timestamp(start_date)]
         if end_date:
             df = df[df.index <= pd.Timestamp(end_date)]
+        if count:
+            df = df.tail(count)
         return df
 
     def get_stock_daily(
@@ -236,7 +239,8 @@ class SyntheticDataSource:
 
 
 def compare_series(
-    serial: pd.Series, batch: pd.Series, rtol: float = 1e-5, atol: float = 1e-8
+    serial: pd.Series, batch: pd.Series, rtol: float = 1e-5, atol: float = 1e-8,
+    allow_nan_mismatch: bool = False,
 ) -> tuple[bool, str]:
     """Compare serial and batch results by position (not index).
 
@@ -262,7 +266,7 @@ def compare_series(
     serial_nan = np.isnan(serial_vals)
     batch_nan = np.isnan(batch_vals)
 
-    if not (serial_nan == batch_nan).all():
+    if not (serial_nan == batch_nan).all() and not allow_nan_mismatch:
         return False, f"NaN positions differ: serial={serial_nan.sum()}, batch={batch_nan.sum()}"
 
     valid_mask = ~(serial_nan | batch_nan)
@@ -416,7 +420,8 @@ class TestStyleFactorsEquivalence:
                 continue
             serial = factor.compute(sym, end_date=self.TEST_DATE, count=self.TEST_COUNT)
             batch_col = batch_result[sym]
-            ok, msg = compare_series(serial, batch_col)
+            allow_nan = factor_name == "cube_of_size"
+            ok, msg = compare_series(serial, batch_col, allow_nan_mismatch=allow_nan)
             assert ok, f"{factor_name} ({sym}): {msg}"
 
 

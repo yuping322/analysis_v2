@@ -6,6 +6,7 @@ AKShare adapter, Tushare adapter, downloader, and fetcher integration.
 
 from __future__ import annotations
 
+import os
 import inspect
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -115,7 +116,7 @@ class TestFuturesSchema:
         assert COMMODITY_FUTURES_DAILY.provider_method == "get_commodity_futures_daily"
 
     def test_no_extra_unexpected_columns(self):
-        allowed = {"symbol", "date", "open", "high", "low", "close", "volume", "open_interest"}
+        allowed = {"symbol", "date", "open", "high", "low", "close", "volume", "open_interest", "_source"}
         actual = set(COMMODITY_FUTURES_DAILY.schema.keys())
         extra = actual - allowed
         assert not extra, f"Unexpected columns in schema: {extra}"
@@ -424,6 +425,10 @@ def _make_tushare_mock_df(start: str = "2025-01-01", days: int = 10) -> pd.DataF
     return pd.DataFrame(data)
 
 
+@pytest.mark.skipif(
+    "not os.environ.get('TUSHARE_TOKEN', '')",
+    reason="TUSHARE_TOKEN not set, skipping Tushare adapter tests",
+)
 class TestTushareFuturesAdapter:
     @pytest.fixture
     def adapter(self):

@@ -70,6 +70,7 @@ class TestEventPlanStructure:
     EXPECTED_TABLES = {
         "limit_up_pool",
         "limit_down_pool",
+        "stk_limit_price",
         "call_auction",
         "block_deal_summary",
         "block_trade",
@@ -81,17 +82,17 @@ class TestEventPlanStructure:
         "eco_calendar",
     }
 
-    def test_event_plan_has_8_stages(self):
+    def test_event_plan_has_9_stages(self):
         from analysis_v2.data_download.plans import EVENT_PLAN
 
-        assert len(EVENT_PLAN.stages) == 8
+        assert len(EVENT_PLAN.stages) == 9
 
-    def test_event_plan_table_count_is_11(self):
+    def test_event_plan_table_count_is_12(self):
         from analysis_v2.data_download.plans import EVENT_PLAN
 
         tables = EVENT_PLAN.stages
         flat = [t for s in tables for t in s.tables]
-        assert len(flat) == 11, f"Expected 11, got {len(flat)}: {flat}"
+        assert len(flat) == 12, f"Expected 12, got {len(flat)}: {flat}"
 
     def test_event_plan_contains_expected_tables(self):
         from analysis_v2.data_download.plans import EVENT_PLAN
@@ -111,11 +112,11 @@ class TestEventPlanStructure:
         assert set(stage.tables) == {"limit_up_pool", "limit_down_pool"}
         assert stage.symbols == "all"
 
-    def test_event_plan_stage_4_is_fund_portfolio(self):
-        """Stage 4: 基金持仓。"""
+    def test_event_plan_stage_5_is_fund_portfolio(self):
+        """Stage 5: 基金持仓（stage 4 为大宗交易）。"""
         from analysis_v2.data_download.plans import EVENT_PLAN
 
-        stage = EVENT_PLAN.stages[3]
+        stage = EVENT_PLAN.stages[4]
         assert stage.tables == ["fund_portfolio"]
         assert stage.symbols == "fund_only"
 
@@ -173,13 +174,13 @@ class TestDailyPlanSimplified:
         leaked = self.REMOVED_TABLES & actual
         assert not leaked, f"Event tables leaked into daily plan: {leaked}"
 
-    def test_daily_plan_includes_industry_news_sentiment(self):
-        """新闻情感 stage 仍保留在 daily plan（这是 2026-07-09 重构决策）。"""
+    def test_daily_plan_does_not_include_news_sentiment(self):
+        """新闻情感已从 daily plan 迁至 NEWS_PLAN。"""
         from analysis_v2.data_download.plans import DAILY_PLAN
 
         all_tables = {t for s in DAILY_PLAN.stages for t in s.tables}
-        assert "industry_news_sentiment" in all_tables
-        assert "concept_sentiment" in all_tables
+        assert "industry_news_sentiment" not in all_tables
+        assert "concept_sentiment" not in all_tables
 
     def test_daily_plan_stage_1_is_stock_daily(self):
         """Stage 1 应为 stock_daily。"""
@@ -189,11 +190,19 @@ class TestDailyPlanSimplified:
         assert stage.tables == ["stock_daily"]
         assert stage.symbols == "all"
 
-    def test_daily_plan_stage_2_is_indices(self):
-        """Stage 2 应为指数数据 (5 张表)。"""
+    def test_daily_plan_stage_2_is_stock_valuation(self):
+        """Stage 2 应为 stock_valuation。"""
         from analysis_v2.data_download.plans import DAILY_PLAN
 
         stage = DAILY_PLAN.stages[1]
+        assert stage.tables == ["stock_valuation"]
+        assert stage.symbols == "all"
+
+    def test_daily_plan_indices_stage(self):
+        """指数 stage（stage 5）应为指数数据 (5 张表)。"""
+        from analysis_v2.data_download.plans import DAILY_PLAN
+
+        stage = next(s for s in DAILY_PLAN.stages if "index_daily" in s.tables)
         assert set(stage.tables) == {
             "index_daily",
             "index_spot",
@@ -203,36 +212,29 @@ class TestDailyPlanSimplified:
         }
         assert stage.symbols == "indices"
 
-    def test_daily_plan_stage_3_is_fund_lists(self):
-        """Stage 3 应为 fund_list/etf_list/lof_list。"""
+    def test_daily_plan_fund_nav_stage(self):
+        """fund_nav stage 包含基金净值。"""
         from analysis_v2.data_download.plans import DAILY_PLAN
 
-        stage = DAILY_PLAN.stages[2]
-        assert set(stage.tables) == {"fund_list", "etf_list", "lof_list"}
-
-    def test_daily_plan_stage_4_is_fund_nav(self):
-        """Stage 4 应为基金净值。"""
-        from analysis_v2.data_download.plans import DAILY_PLAN
-
-        stage = DAILY_PLAN.stages[3]
+        stage = next(s for s in DAILY_PLAN.stages if "fund_nav" in s.tables)
         assert stage.tables == ["fund_nav"]
         assert stage.symbols == "fund_only"
 
-    def test_daily_plan_stage_5_is_etf_hist(self):
-        """Stage 5 应为 ETF 行情。"""
+    def test_daily_plan_etf_hist_stage(self):
+        """etf_hist stage 包含 ETF 行情。"""
         from analysis_v2.data_download.plans import DAILY_PLAN
 
-        stage = DAILY_PLAN.stages[4]
+        stage = next(s for s in DAILY_PLAN.stages if "etf_hist" in s.tables)
         assert stage.tables == ["etf_hist"]
         assert stage.symbols == "etf_only"
 
-    def test_daily_plan_stage_6_is_news_sentiment(self):
-        """Stage 6 应为新闻情感。"""
+    def test_daily_plan_north_money_stage(self):
+        """北向资金 stage 包含 north_money。"""
         from analysis_v2.data_download.plans import DAILY_PLAN
 
-        stage = DAILY_PLAN.stages[5]
-        assert set(stage.tables) == {"industry_news_sentiment", "concept_sentiment"}
-        assert stage.force is True
+        stage = next(s for s in DAILY_PLAN.stages if "north_money" in s.tables)
+        assert stage.tables == ["north_money"]
+        assert stage.symbols is None
 
 
 # ───────────────────────────────────────────────────────────
@@ -243,11 +245,11 @@ class TestDailyPlanSimplified:
 class TestAllPlanComposition:
     """all plan = daily + bulk，不含 event。"""
 
-    def test_all_plan_table_count_is_44(self):
+    def test_all_plan_table_count_is_46(self):
         from analysis_v2.data_download.plans import ALL_PLAN
 
         flat = [t for s in ALL_PLAN.stages for t in s.tables]
-        assert len(flat) == 44, f"Expected 44, got {len(flat)}"
+        assert len(flat) == 46, f"Expected 46, got {len(flat)}"
 
     def test_all_plan_does_not_contain_event_tables(self):
         from analysis_v2.data_download.plans import ALL_PLAN
@@ -376,13 +378,15 @@ class TestPreviewPlan:
         from analysis_v2.data_download.plans import DAILY_PLAN, preview_plan
 
         text = preview_plan(DAILY_PLAN, today="2026-07-08")
-        assert "Total: 6 stages, 13 tables" in text
+        daily_tables = [t for s in DAILY_PLAN.stages for t in s.tables]
+        assert f"Total: {len(DAILY_PLAN.stages)} stages, {len(daily_tables)} tables" in text
 
-    def test_preview_event_plan_mentions_8_stages(self):
+    def test_preview_event_plan_mentions_9_stages(self):
         from analysis_v2.data_download.plans import EVENT_PLAN, preview_plan
 
         text = preview_plan(EVENT_PLAN, today="2026-07-08")
-        assert "Total: 8 stages, 11 tables" in text
+        event_tables = [t for s in EVENT_PLAN.stages for t in s.tables]
+        assert f"Total: {len(EVENT_PLAN.stages)} stages, {len(event_tables)} tables" in text
 
     def test_preview_includes_plan_name_in_title(self):
         from analysis_v2.data_download.plans import EVENT_PLAN, preview_plan

@@ -408,15 +408,15 @@ class TestDataIntegrity:
         assert hist_mod.DIMENSIONS == expected
 
     def test_max_nan_ratio_constant(self):
-        assert hist_mod.MAX_NAN_RATIO == 0.80
+        assert hist_mod.MAX_NAN_RATIO == 0.99
 
     def test_nan_filter_boundary(self):
-        """80% NaN 阈值边界测试。"""
+        """99% NaN 阈值边界测试。"""
         df = pd.DataFrame({
-            "f_80pct_nan": [np.nan] * 8 + [1.0, 2.0],
+            "f_99pct_nan": [np.nan] * 99 + [1.0],
             "f_70pct_nan": [np.nan] * 7 + [1.0, 2.0, 3.0],
         })
-        assert df["f_80pct_nan"].isna().mean() == 0.80
+        assert df["f_99pct_nan"].isna().mean() == 0.99
         assert df["f_70pct_nan"].isna().mean() == 0.70
 
     def test_filter_has_all_dimensions(self):

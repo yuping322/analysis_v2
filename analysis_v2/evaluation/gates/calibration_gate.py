@@ -49,7 +49,11 @@ class CalibrationGate(Gate):
 
     severity = "advisory"
 
-    def __init__(self, db_path: str = "data/calibration_drift.db", min_cloud_ic: float = 0.015):
+    def __init__(self, db_path: str | None = None, min_cloud_ic: float = 0.015):
+        if db_path is None:
+            from analysis_v2.core.config import TEMP_CALIBRATION_DIR  # noqa: PLC0415
+
+            db_path = str(TEMP_CALIBRATION_DIR / "calibration_drift.db")
         self.db_path = db_path
         self.min_cloud_ic = min_cloud_ic
 

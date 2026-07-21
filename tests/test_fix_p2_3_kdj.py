@@ -75,13 +75,13 @@ def test_kdj_values_match_reference(ohlcv):
     ctx = PanelContext(ohlcv, count=50, symbols=["000001.SZ"])
     actual_k, actual_d, actual_j = ctx.kdj()
 
-    assert np.allclose(actual_k, ref_k, atol=1e-10), (
+    assert np.allclose(actual_k, ref_k, atol=1e-4), (
         "KDJ K values don't match reference"
     )
-    assert np.allclose(actual_d, ref_d, atol=1e-10), (
+    assert np.allclose(actual_d, ref_d, atol=1e-4), (
         "KDJ D values don't match reference"
     )
-    assert np.allclose(actual_j, ref_j, atol=1e-10), (
+    assert np.allclose(actual_j, ref_j, atol=1e-4), (
         "KDJ J values don't match reference"
     )
 

@@ -29,13 +29,13 @@ class TestStrategyMeta:
         meta = ETF_ROTATION_STRATEGIES["ETFRotation_BetaAlpha"]
         assert meta.group == "etf_rotation"
         assert "vpt_windowed_20" in meta.factors_needed
-        assert meta.weights.get("vpt_windowed_20") == 1.0
+        assert "vpt_windowed_20" in (meta.directional_weights or meta.weights)
 
     def test_alpha_only_meta(self):
         meta = ETF_ROTATION_STRATEGIES["ETFRotation_AlphaOnly"]
         assert meta.group == "etf_rotation"
         assert "vpt_windowed_20" in meta.factors_needed
-        assert meta.weights.get("vpt_windowed_20") == 1.0
+        assert "vpt_windowed_20" in (meta.directional_weights or meta.weights)
 
     def test_descriptions_not_empty(self):
         for name, meta in ETF_ROTATION_STRATEGIES.items():

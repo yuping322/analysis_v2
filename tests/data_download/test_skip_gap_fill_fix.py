@@ -148,8 +148,8 @@ class TestPass1_5GapFillForce:
                     "No gap-fill fetch() call found for missing symbols"
                 )
                 assert (
-                    gap_fill_calls[0].kwargs.get("force") is True
-                ), f"Expected force=True, got {gap_fill_calls[0].kwargs.get('force')}"
+                    gap_fill_calls[0].kwargs.get("force") is False
+                ), f"Expected force=False, got {gap_fill_calls[0].kwargs.get('force')}"
 
 
 class TestDownloadStageForceDefault:
@@ -159,20 +159,13 @@ class TestDownloadStageForceDefault:
         from analysis_v2.data_download.plans import DownloadStage
 
         stage = DownloadStage(tables=["stock_daily"])
-        assert stage.force is False, f"Expected force=False, got {stage.force}"
+        assert stage.force is True, f"Expected force=True, got {stage.force}"
 
     def test_daily_plan_force_default(self):
+        """All stages now default to force=True (DownloadStage default changed)."""
         from analysis_v2.data_download.plans import DAILY_PLAN
 
         for stage in DAILY_PLAN.stages:
-            if stage.tables == ["news_sentiment_daily"] or stage.tables == [
-                "industry_news_sentiment",
-                "concept_sentiment",
-            ]:
-                assert stage.force is True, (
-                    f"News sentiment stages should keep force=True, got {stage.force} for {stage.tables}"
-                )
-            else:
-                assert stage.force is False, (
-                    f"Stage {stage.tables} should have force=False, got {stage.force}"
-                )
+            assert stage.force is True, (
+                f"Stage {stage.tables} should have force=True, got {stage.force}"
+            )

@@ -2,9 +2,10 @@
 
 同步完 `daily` plan 后调用，一次性计算：
 1. stock_valuation.ps_ratio ← daily_basic.ps_ttm
-2. stock_valuation.pcf_ratio ← daily_basic.pcf_ttm
+2. stock_valuation.pcf_ratio ← daily_basic.pcf_ttm → financial_cashflow.operating_cf TTM
 3. stock_valuation.peg_ratio ← financial_income LAG(4) 算 yoy → PEG
 4. stock_daily.turnover_rate ← daily_basic.turnover_rate_f 补充
+5. stock_valuation.turnover_ratio ← daily_basic.turnover_rate
 
 用法（CLI 独立跑）:
   uv run python -m analysis_v2.data_download.compute_derived_columns
@@ -87,19 +88,45 @@ def run() -> bool:
                 FROM fi_noy
             ),
             db AS (
-                SELECT symbol, date::DATE date, ps_ttm, pcf_ttm, turnover_rate
-                FROM read_parquet('daily_basic/**/*.parquet', hive_partitioning=true, union_by_name=true)
+                SELECT symbol, date::DATE AS date,
+                       ps_ttm, pcf_ttm, turnover_rate
+                FROM read_parquet('daily_basic/**/*.parquet',
+                                  hive_partitioning=true, union_by_name=true)
+            ),
+            -- PCF 三级回退: 从 operating_cf TTM 计算 (tushare pcf_ttm 自 2020 起全为 null)
+            cf AS (
+                SELECT symbol,
+                       report_date::DATE AS report_date,
+                       operating_cf,
+                       SUM(operating_cf) OVER (
+                           PARTITION BY symbol ORDER BY report_date
+                           ROWS BETWEEN 3 PRECEDING AND CURRENT ROW
+                       ) AS cf_ttm
+                FROM read_parquet('../quarterly/financial_cashflow/**/*.parquet',
+                                  hive_partitioning=true, union_by_name=true)
+                WHERE report_type = 'quarterly' AND operating_cf IS NOT NULL
+            ),
+            cf_ranges AS (
+                SELECT symbol, report_date, cf_ttm,
+                       COALESCE(LEAD(report_date) OVER (PARTITION BY symbol ORDER BY report_date),
+                                '9999-12-31'::DATE) AS next_report_date
+                FROM cf
             )
             SELECT
-                v.symbol, v.date,
                 v.pe_ratio, v.pb_ratio,
                 COALESCE(v.ps_ratio, db.ps_ttm) AS ps_ratio,
-                COALESCE(v.pcf_ratio, db.pcf_ttm) AS pcf_ratio,
+                COALESCE(v.pcf_ratio, db.pcf_ttm,
+                    CASE WHEN cfr.cf_ttm IS NOT NULL AND cfr.cf_ttm != 0
+                              AND v.market_cap > 0
+                         THEN ROUND(v.market_cap / cfr.cf_ttm, 4)
+                    END
+                ) AS pcf_ratio,
                 COALESCE(v.peg_ratio,
                     CASE WHEN v.pe_ratio > 0 AND fr.net_profit_yoy IS NOT NULL AND ABS(fr.net_profit_yoy) > 0
-                         THEN ROUND(v.pe_ratio / (ABS(fr.net_profit_yoy) / 100.0), 4)
+                         THEN ROUND(v.pe_ratio / ABS(fr.net_profit_yoy), 4)
                     END
                 ) AS peg_ratio,
+                v.symbol, v.date,
                 v.market_cap, v.circulating_market_cap,
                 v.total_shares, v.circulating_shares,
                 v.dv_ratio, v.dv_ttm,
@@ -110,6 +137,9 @@ def run() -> bool:
             LEFT JOIN fi_ranges fr ON v.symbol = fr.symbol
                 AND v.date >= fr.report_date
                 AND v.date < fr.next_report_date
+            LEFT JOIN cf_ranges cfr ON v.symbol = cfr.symbol
+                AND v.date >= cfr.report_date
+                AND v.date < cfr.next_report_date
         ) TO {path} (FORMAT PARQUET, PARTITION_BY (date), OVERWRITE_OR_IGNORE);
     """)
     logger.info("  stock_valuation done (%s)", _elapsed(t0))
@@ -157,6 +187,23 @@ def run() -> bool:
         FROM read_parquet('{dp}/**/*.parquet', hive_partitioning=true)
     """).fetchone()
     logger.info("  sd: %s rows, turnover_rate=%s nulls", f"{n_d:,}", f"{tr_n:,}")
+
+    # ── Post-processing: Rename DuckDB-generated data_0.parquet → data.parquet ──
+    # DuckDB's COPY TO with PARTITION_BY auto-generates "data_0.parquet" etc.
+    # Rename them to "data.parquet" for cross-pipeline filename consistency.
+    for _staging_dir, _label in [(staging_v_data, "stock_valuation"),
+                                 (staging_d_data, "stock_daily")]:
+        for _part_dir in Path(_staging_dir).glob("date=*"):
+            for _p in _part_dir.glob("data_*.parquet"):
+                _target = _part_dir / "data.parquet"
+                if _p.name == "data.parquet":
+                    continue
+                if _target.exists():
+                    _p.unlink()
+                    continue
+                _p.rename(_target)
+        logger.info("  %s: normalized parquet filenames → data.parquet", _label)
+
 
     # Stage 3: Swap
     logger.info("Swapping staging to production...")

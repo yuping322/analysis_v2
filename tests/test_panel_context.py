@@ -86,7 +86,7 @@ class TestLazyProperties:
         c = ctx.close
         assert ctx._close is not None
         assert len(c) == 20
-        assert c.dtype == float
+        assert c.dtype in (float, np.float32, np.float64)
 
     def test_gl(self, ctx):
         gl = ctx.gl
@@ -96,17 +96,17 @@ class TestLazyProperties:
     def test_open_(self, ctx):
         o = ctx.open_
         assert len(o) == 20
-        assert o.dtype == float
+        assert o.dtype in (float, np.float32, np.float64)
 
     def test_amount(self, ctx):
         a = ctx.amount
         assert len(a) == 20
-        assert a.dtype == float
+        assert a.dtype in (float, np.float32, np.float64)
 
     def test_turnover_rate(self, ctx):
         t = ctx.turnover_rate
         assert len(t) == 20
-        assert t.dtype == float
+        assert t.dtype in (float, np.float32, np.float64)
         assert np.any(t > 0)
 
     def test_amount_fallback_no_column(self):
@@ -168,7 +168,7 @@ class TestExistingMethods:
     def test_ma(self, ctx):
         r = ctx.ma(5)
         assert len(r) == 20
-        assert r.dtype == float
+        assert r.dtype in (float, np.float32, np.float64)
 
     def test_ema(self, ctx):
         r = ctx.ema(10)
@@ -245,7 +245,7 @@ class TestP1Methods:
     def test_roc(self, ctx):
         r = ctx.roc(5)
         assert len(r) == 20
-        assert r.dtype == float
+        assert r.dtype in (float, np.float32, np.float64)
 
     def test_bias(self, ctx):
         r = ctx.bias(5)

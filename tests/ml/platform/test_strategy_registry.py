@@ -80,6 +80,8 @@ def test_weights_sum_approx_one():
     for name, meta in ALL_STRATEGIES.items():
         if name in PRODUCTION_STRATEGIES or name in JQ_STRATEGIES:
             continue  # Production/JQ strategies use raw (non-normalized) ensemble weights
+        if not meta.weights:
+            continue  # New-factor strategies store weights in directional_weights, skip sum check
         total = sum(meta.weights.values())
         assert abs(total - 1.0) < 1e-4, (
             f"Strategy '{name}' weights sum to {total:.4f}, expected ~1.0"
@@ -150,7 +152,7 @@ def test_get_strategies_by_group_single():
 
 def test_get_weights_known():
     """get_weights returns correct weights for known strategies."""
-    w = get_weights("S4_Composite")
+    w = ALL_STRATEGIES["S4_Composite"].directional_weights
     assert w["corr_c10_amt20"] == 0.40
     assert w["val_pb_amt_corr"] == 0.35
     assert w["xa_qvix500_mom10_amt_corr"] == 0.20
@@ -229,10 +231,11 @@ def test_bt_periods_chronological():
 
 
 def test_factors_needed_in_factors_needed():
-    """Every factor listed in factors_needed is also in the strategy's weights."""
+    """Every factor listed in factors_needed is also in the strategy's weights or directional_weights."""
     for name, meta in ALL_STRATEGIES.items():
+        weight_src = meta.weights or meta.directional_weights
         for fname in meta.factors_needed:
-            assert fname in meta.weights, (
+            assert fname in weight_src, (
                 f"Strategy '{name}' has factor '{fname}' in factors_needed "
                 f"but not in weights"
             )

@@ -390,7 +390,8 @@ class TestEndToEnd:
         f = FactorRegistry.get("talib_SMA_5")
         result = f._compute_batch_from_panel(ctx, symbols, None, None)
         assert isinstance(result, pd.DataFrame)
-        assert list(result.columns) == symbols
+        expected_cols = [f"value_{s}" for s in symbols]
+        assert list(result.columns) == expected_cols
         assert len(result) > 0
 
     def test_without_ctx_falls_back(self):
@@ -492,6 +493,7 @@ class TestAmountInput:
         result = f._compute_batch_from_panel(amount_ctx, amount_symbols, None, None)
         assert not result.empty
         for sym in amount_symbols:
+            col = f"value_{sym}"
             expected = (
                 amount_panel.loc[amount_panel["symbol"] == sym, "amount"].values[
                     -len(result) :
@@ -499,7 +501,7 @@ class TestAmountInput:
                 / 1_000_000.0
             )
             np.testing.assert_allclose(
-                result[sym].values,
+                result[col].values,
                 expected,
                 atol=1e-8,
                 err_msg=f"amount input mismatch for {sym}",
@@ -560,7 +562,8 @@ class TestKwargsFilter:
         }
         result = f._compute_batch_from_panel(ctx, symbols, None, None, **poisoned)
         assert isinstance(result, pd.DataFrame)
-        assert list(result.columns) == symbols
+        expected_cols = [f"value_{s}" for s in symbols]
+        assert list(result.columns) == expected_cols
         assert len(result) > 0
 
     def test_user_param_still_passed(self, panel, symbols, ctx):

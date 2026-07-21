@@ -565,8 +565,8 @@ class TestSessionCacheMemorySettings:
         """MAX_DAILY_LOOKBACK should be 500 (reduced from 1000)."""
         from analysis_v2.data.session_cache import MAX_DAILY_LOOKBACK
 
-        assert MAX_DAILY_LOOKBACK == 500, (
-            f"MAX_DAILY_LOOKBACK should be 500, got {MAX_DAILY_LOOKBACK}"
+        assert MAX_DAILY_LOOKBACK == 400, (
+            f"MAX_DAILY_LOOKBACK should be 400, got {MAX_DAILY_LOOKBACK}"
         )
 
     def test_session_cache_daily_full_scan_ok_field_exists(self):
