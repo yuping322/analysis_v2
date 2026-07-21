@@ -20,7 +20,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from ._vectorize import get_or_create_ctx, vec_to_wide
+from ._vectorize import get_or_create_ctx, panel_to_row_array, vec_to_wide
 from .base import FactorBase, FactorRegistry
 
 # ── 显式假设常数（EVA/WACC 需要，见各自 detail 说明）──
@@ -415,7 +415,7 @@ class WaccEstimateFactor(_DistressBatchFactor):
         beta_df = beta_factor.compute_batch(
             symbols, end_date=end_date, start_date=start_date, serial=serial, _ctx=ctx,
         )
-        beta_arr = self._panel_to_row_array(beta_df, ctx)
+        beta_arr = panel_to_row_array(beta_df, ctx)
 
         long_term_debt = ctx.fin("long_term_debt")
         bonds_payable = ctx.fin("bonds_payable")
@@ -438,20 +438,6 @@ class WaccEstimateFactor(_DistressBatchFactor):
             + weight_debt * np.nan_to_num(cost_of_debt_after_tax)
         )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
-
-    @staticmethod
-    def _panel_to_row_array(panel: pd.DataFrame, ctx) -> np.ndarray:
-        """把 date×symbol 的 wide 面板对齐回 ctx.daily 的行序，缺失填 NaN。"""
-        n = len(ctx.daily) if ctx.daily is not None else 0
-        if panel is None or panel.empty or n == 0:
-            return np.full(n, np.nan, dtype=float)
-        long = panel.reset_index().melt(id_vars=panel.index.name or "index", var_name="symbol", value_name="beta")
-        long = long.rename(columns={panel.index.name or "index": "date"})
-        long["date"] = pd.to_datetime(long["date"])
-        ref = ctx.daily[["date", "symbol"]].copy()
-        ref["date"] = pd.to_datetime(ref["date"])
-        merged = ref.merge(long, on=["date", "symbol"], how="left")
-        return merged["beta"].to_numpy(dtype=float)
 
 
 # =====================================================================
@@ -511,7 +497,7 @@ class EvaFactor(_DistressBatchFactor):
         wacc_df = wacc_factor.compute_batch(
             symbols, end_date=end_date, start_date=start_date, serial=serial, _ctx=ctx,
         )
-        wacc_arr = WaccEstimateFactor._panel_to_row_array(wacc_df, ctx)
+        wacc_arr = panel_to_row_array(wacc_df, ctx)
 
         result = nopat - wacc_arr * invested_capital
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)

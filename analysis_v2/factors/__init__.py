@@ -202,6 +202,8 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "distress_valuation": ".distress_valuation",
     # Block 14 - ESG 因子（综合/E/S/G分项/多源分歧度）
     "esg": ".esg",
+    # Block 15 - 股权发行代理因子（补齐 MGMT 六异象的净股票发行/复合股权发行等）
+    "equity_issuance": ".equity_issuance",
    }
 
 _loaded_modules: set[str] = set()

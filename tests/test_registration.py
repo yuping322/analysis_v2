@@ -177,6 +177,9 @@ class TestNewFactorRegistration:
         # ESG 因子（综合/E/S/G分项/多源分歧度）
         "esg_score", "esg_env_score", "esg_social_score",
         "esg_gov_score", "esg_dispersion",
+        # 股权发行代理因子（补齐 MGMT 六异象）
+        "net_stock_issuance", "composite_equity_issuance",
+        "net_operating_assets", "investment_to_assets", "mgmt_mispricing",
     ]
 
     if _INTRADAY_ENABLED:
