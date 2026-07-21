@@ -24,7 +24,8 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.stats import spearmanr
+
+from analysis_v2.core.ic_core import cross_sectional_ic
 
 _THIS = Path(__file__).resolve()
 _ANALYSIS_V2 = _THIS.parents[2]  # repo root (analysis_v2/)
@@ -142,25 +143,11 @@ def _compute_forward_returns(close_wide: pd.DataFrame, horizons: list[int]) -> d
 def _compute_daily_ic_series(
     factor_wide: pd.DataFrame, fwd_ret: pd.DataFrame, min_symbols: int = 10,
 ) -> pd.Series:
-    factor_stack = factor_wide.stack().reset_index()
-    factor_stack.columns = ["date", "symbol", "fv"]
-    factor_stack["date"] = pd.to_datetime(factor_stack["date"])
-    fwd_stack = fwd_ret.stack().reset_index()
-    fwd_stack.columns = ["date", "symbol", "forward_return"]
-    fwd_stack["date"] = pd.to_datetime(fwd_stack["date"])
-    merged = factor_stack.merge(fwd_stack, on=["date", "symbol"], how="inner")
-    if merged.empty:
-        return pd.Series(dtype=float)
-    daily_ic: list[dict] = []
-    for dt, grp in merged.groupby("date"):
-        valid = grp[["fv", "forward_return"]].dropna()
-        if len(valid) < min_symbols:
-            continue
-        ic, _ = spearmanr(valid["fv"], valid["forward_return"])
-        daily_ic.append({"date": dt, "ic": ic if not np.isnan(ic) else 0.0})
-    if not daily_ic:
-        return pd.Series(dtype=float)
-    return pd.DataFrame(daily_ic).set_index("date")["ic"].sort_index()
+    """逐日截面 Spearman IC，委托给 core/ic_core.cross_sectional_ic()。"""
+    ic_series = cross_sectional_ic(
+        factor_wide, fwd_ret, method="rank", min_stocks=min_symbols - 1,
+    )
+    return ic_series.dropna()
 
 
 def _rolling_stats(ic_series: pd.Series, window: int) -> pd.DataFrame:

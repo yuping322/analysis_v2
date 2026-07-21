@@ -25,6 +25,7 @@ _PROJECT = _ANALYSIS_V2  # production repo root (analysis_v2/)
 sys.path.insert(0, str(_ANALYSIS_V2))
 sys.path.insert(0, str(_PROJECT))
 
+from analysis_v2.core.ic_core import cross_sectional_ic
 from analysis_v2.factors import FactorRegistry
 
 # ---- Local helpers ----
@@ -80,29 +81,12 @@ def compute_rolling_ic(
     log_ret = np.log(close_w / close_w.shift(1))
     fwd_ret = log_ret.rolling(horizon).sum().shift(-horizon)
 
-    factor_stack = factor_df.stack().reset_index()
-    factor_stack.columns = ["date", "symbol", "fv"]
-    factor_stack["date"] = pd.to_datetime(factor_stack["date"])
-
-    fwd_stack = fwd_ret.stack().reset_index()
-    fwd_stack.columns = ["date", "symbol", "forward_return"]
-    fwd_stack["date"] = pd.to_datetime(fwd_stack["date"])
-
-    merged = factor_stack.merge(fwd_stack, on=["date", "symbol"], how="inner")
-    if merged.empty:
+    # 截面 Spearman IC 委托给 core/ic_core.cross_sectional_ic()（min_stocks=9
+    # 等价于原实现的 "len(grp) < 10: continue"）。
+    ic_df = cross_sectional_ic(factor_df, fwd_ret, method="rank", min_stocks=9).dropna()
+    if ic_df.empty:
         return pd.Series(dtype=float)
 
-    daily_ic = []
-    for date, grp in merged.groupby("date"):
-        if len(grp) < 10:
-            continue
-        ic = grp["fv"].corr(grp["forward_return"], method="spearman")
-        daily_ic.append({"date": date, "ic": ic if not np.isnan(ic) else 0.0})
-
-    if not daily_ic:
-        return pd.Series(dtype=float)
-
-    ic_df = pd.DataFrame(daily_ic).set_index("date")["ic"].sort_index()
     roll_mean = ic_df.rolling(window, min_periods=min(window // 2, 10)).mean()
     return roll_mean
 

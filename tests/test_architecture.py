@@ -35,10 +35,6 @@ ALLOWED_SPEARMANR_FILES: frozenset[str] = frozenset({
     "evaluation/statistics/audit/pit_audit.py",                  # pooled rolling window correlation (time × stocks)
     "evaluation/statistics/factor_quality/comprehensive.py",     # two-factor IC comparison (equiv test)
     "evaluation/statistics/regime_conditional.py",               # per-regime IC on filtered date subsets (pre-dates this guard)
-    # KNOWN-DEBT（非"结构不同"）：继承自 main 提交 9052208 的滚动 OOS IC 监控脚本，
-    # 计算的确实是截面 Spearman IC，本应收口到 core.ic_core.cross_sectional_ic()。
-    # 暂列入白名单解锁，作为后续迁移项跟踪，勿视作合法的差异化用法。
-    "evaluation/monitor_industry_reversal.py",
     # ── ml/ (pooled spearmanr for model training / evaluation; NOT cross-sectional IC) ──
     "ml/train_commercial_factors.py",
     "ml/platform/ml/v3_ml/model_training.py",  # pooled spearmanr for model training (not CS IC)
@@ -641,8 +637,13 @@ ALLOWED_READ_PARQUET_FILES: frozenset[str] = frozenset({
     "cli_commands/viz.py",
     "evaluation/consensus_revision_real_eval.py",
     "evaluation/etf_beta_real_eval.py",
-    # 继承自 main 提交 9052208（parquet 读取整合工作），落地本守卫时已存在的直连点，
-    # 一并冻结为基线，待后续按同一收口计划迁移到 FactorCache。
+    # 排查结论（非待收口债务）：两个监控脚本读的是 data/stocks/、data/industry/ —
+    # 一个不在 core/config.py 路径常量体系内、也不在 FactorCache.load_market_panel()
+    # 索引的 data_cache/market_data/daily/stock_daily/ 布局下的独立数据根。没有把握
+    # 验证两者数据等价（本沙箱内 data/ 目录本就不存在）前，强行改用 FactorCache 属于
+    # 对生产监控脚本（含自动清零 PRP 权重的决策路径）的盲改，风险不可控，故保留直连。
+    # monitor_prp_sign.py 的 read_parquet 实际位于死代码 _load_stock_wide()（未被调用；
+    # run() 引用的是根本不存在的 _load_stock_daily/_to_wide，另一个待跟进的独立 bug）。
     "evaluation/monitor_industry_reversal.py",
     "evaluation/monitor_prp_sign.py",
     "evaluation/gates/cross_pool_gate.py",
@@ -664,6 +665,9 @@ ALLOWED_READ_PARQUET_FILES: frozenset[str] = frozenset({
     "factor_batch/_phase_write.py",
     "factor_batch/backfill.py",
     "factor_batch/consolidation/merge.py",
+    # 排查结论（非待收口债务）：可转债（data/cb/）、CTA 期货（data_cache/futures_cta/）
+    # 是 FactorCache.load_market_panel() 完全不覆盖的资产类别（该方法只索引股票的
+    # market_data/daily/stock_daily/）——没有可迁移的统一入口，直连是合理例外。
     "factors/cb_factors.py",
     "factors/consensus_revision.py",
     "factors/cta_factors.py",
