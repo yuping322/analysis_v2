@@ -68,6 +68,8 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "financials": ".financials",
     "momentum": ".momentum",
     "money_flow": ".money_flow",
+    # 市场广度因子（涨停计数 / ADR / TRIN / McClellan，此前未挂载到 Registry）
+    "market_breadth": ".market_breadth",
     "northbound": ".northbound",
     "price_position": ".price_position",
     "qlib_alpha": ".qlib_alpha",

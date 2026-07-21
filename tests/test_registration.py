@@ -168,6 +168,9 @@ class TestNewFactorRegistration:
         "EQ_OFFSER", "DELTA_CATURN", "DELTA_TURN", "PBRATIO", "F_SCORE",
         "roe_q", "roa_q", "development_expenditure",
         "G_PER", "PB_ROE",
+        # 市场广度因子（此前 market_breadth 模块未挂载到 Registry）
+        "zt_count_full_a", "adv_decl_ratio", "adv_decl_line",
+        "trin", "mcclellan_osc", "mcclellan_summ",
     ]
 
     if _INTRADAY_ENABLED:
