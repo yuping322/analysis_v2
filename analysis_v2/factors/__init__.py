@@ -286,6 +286,18 @@ def __getattr__(name: str):
         if fn is not None:
             globals()[name] = fn
             return fn
+    # 冠军因子回流子包符号（惰性导入：champions 依赖 evaluation，为保持 factors
+    # 主层不静态依赖 evaluation，此处走函数内导入而非模块级 import）。
+    if name in ("DEFAULT_CHAMPIONS_DIR", "ChampionFactor", "ChampionRegistry"):
+        mod = importlib.import_module(".champions.champion_registry", __package__)
+        val = getattr(mod, name)
+        globals()[name] = val
+        return val
+    if name in ("IngestResult", "enrich_champion_certificate"):
+        mod = importlib.import_module(".champions.ingest", __package__)
+        val = getattr(mod, name)
+        globals()[name] = val
+        return val
     raise AttributeError(name)
 
 
@@ -303,6 +315,9 @@ FactorRegistry.set_lazy_loader(_lazy_load_factor)
 # 冠军因子桥接（GA 挖掘 → FactorRegistry）
 from .champion_factors import sync_champions_to_factors
 
+# 冠军因子登记表/证书/回流管线（DEFAULT_CHAMPIONS_DIR / ChampionFactor /
+# ChampionRegistry / IngestResult / enrich_champion_certificate）通过上方
+# __getattr__ 惰性导出 —— 见该函数中的说明。
 # 复合表达式因子（依赖解析）
 from .compound import resolve_dependencies
 
@@ -319,17 +334,22 @@ from .pipeline import FactorPipeline, PostProcessStep
 from .preprocess import Preprocessor
 
 __all__ = [
+    "DEFAULT_CHAMPIONS_DIR",
     "CachedFactorAPI",
     "CachedQueryBuilder",
+    "ChampionFactor",
+    "ChampionRegistry",
     "FactorAPI",
     "FactorBase",
     "FactorPipeline",
     "FactorRegistry",
     "FactorResult",
     "IndicatorFactor",
+    "IngestResult",
     "PostProcessStep",
     "Preprocessor",
     "create_factor",
+    "enrich_champion_certificate",
     "get_dynamic_factors",
     "rank_pct",
     "rank_standardize_with_fill",

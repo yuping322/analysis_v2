@@ -625,9 +625,8 @@ def _api_factor_ingest(name, *, start, end, champions_dir=None):
     """v2 ingestion for one champion."""
     import pandas as pd
     from analysis_v2.core import FactorCache
-    from analysis_v2.mining.ingest import enrich_champion_certificate
-    from analysis_v2.mining.champion_registry import (
-        DEFAULT_CHAMPIONS_DIR, ChampionRegistry,
+    from analysis_v2.factors import (
+        DEFAULT_CHAMPIONS_DIR, ChampionRegistry, enrich_champion_certificate,
     )
     storage = champions_dir or DEFAULT_CHAMPIONS_DIR
     registry = ChampionRegistry(storage_path=storage)
@@ -652,9 +651,7 @@ def _api_factor_graduate(name, *, target_module=None, factors_dir=None,
     """Graduate a certified champion."""
     from pathlib import Path
     from analysis_v2.factors.graduation import graduate_champion
-    from analysis_v2.mining.champion_registry import (
-        DEFAULT_CHAMPIONS_DIR, ChampionRegistry,
-    )
+    from analysis_v2.factors import DEFAULT_CHAMPIONS_DIR, ChampionRegistry
     storage = champions_dir or DEFAULT_CHAMPIONS_DIR
     registry = ChampionRegistry(storage_path=storage)
     result = graduate_champion(
@@ -677,18 +674,18 @@ def _api_strategy_certify(name, *, start, end, cert_dir=None):
     """Generate OOS deploy certificate for a strategy."""
     from pathlib import Path
     from analysis_v2.core import FactorCache
-    from analysis_v2.strategies.registry import ALL_STRATEGIES
-    from analysis_v2.strategies.compiler import _compile_weighted_composite
-    from analysis_v2.strategies.risk.strategy_certificate import (
-        generate_strategy_oos_certificate,
+    from analysis_v2.strategies import (
+        ALL_STRATEGIES,
+        compile_weighted_composite,
         dump_strategy_oos_certificate,
+        generate_strategy_oos_certificate,
     )
     meta = ALL_STRATEGIES.get(name)
     if meta is None:
         raise ValueError(f"strategy {name!r} not in ALL_STRATEGIES")
     cache = FactorCache()
     close = cache.load_market_panel(start, end).get("close")
-    strategy = _compile_weighted_composite(meta)
+    strategy = compile_weighted_composite(meta)
     cert = generate_strategy_oos_certificate(strategy, {}, close)
     cert_dir_p = Path(cert_dir) if cert_dir else Path("data_cache/strategy_certificates")
     out_path = dump_strategy_oos_certificate(name, cert, certificate_dir=cert_dir_p)

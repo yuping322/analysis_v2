@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from analysis_v2.mining.champion_certificate import (
+from analysis_v2.factors.champions.champion_certificate import (
     REQUIRED_GRADUATION_GATES,
     ChampionCertificate,
 )

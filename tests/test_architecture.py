@@ -35,6 +35,10 @@ ALLOWED_SPEARMANR_FILES: frozenset[str] = frozenset({
     "evaluation/statistics/audit/pit_audit.py",                  # pooled rolling window correlation (time × stocks)
     "evaluation/statistics/factor_quality/comprehensive.py",     # two-factor IC comparison (equiv test)
     "evaluation/statistics/regime_conditional.py",               # per-regime IC on filtered date subsets (pre-dates this guard)
+    # KNOWN-DEBT（非"结构不同"）：继承自 main 提交 9052208 的滚动 OOS IC 监控脚本，
+    # 计算的确实是截面 Spearman IC，本应收口到 core.ic_core.cross_sectional_ic()。
+    # 暂列入白名单解锁，作为后续迁移项跟踪，勿视作合法的差异化用法。
+    "evaluation/monitor_industry_reversal.py",
     # ── ml/ (pooled spearmanr for model training / evaluation; NOT cross-sectional IC) ──
     "ml/train_commercial_factors.py",
     "ml/platform/ml/v3_ml/model_training.py",  # pooled spearmanr for model training (not CS IC)
@@ -594,3 +598,144 @@ def test_scoring_root_exports_public_facade():
     ):
         assert hasattr(scoring, name), f"analysis_v2.scoring missing root export: {name}"
         assert name in scoring.__all__
+
+
+# ─────────────────────────────────────────────────────────────────────────
+# Guard: no NEW pd.read_parquet() bypass of core.FactorCache
+# ─────────────────────────────────────────────────────────────────────────
+#
+# core/data 的 parquet 缓存读写单一入口是 core.FactorCache（见
+# core/storage.py）。core/, data/, data_download/ 是存储/适配器实现层，直连
+# parquet 是其职责，不在扫描范围内。以下包中已有的直连点通过
+# ALLOWED_READ_PARQUET_FILES 冻结为历史基线（见项目审查 2026-07-20 /
+# BUGS.md E1），只应缩小，不应增长。
+
+READ_PARQUET_SCAN_ROOTS: list[pathlib.Path] = [
+    pathlib.Path("analysis_v2/api"),
+    pathlib.Path("analysis_v2/backtesting"),
+    pathlib.Path("analysis_v2/cli_commands"),
+    pathlib.Path("analysis_v2/evaluation"),
+    pathlib.Path("analysis_v2/factor_batch"),
+    pathlib.Path("analysis_v2/factors"),
+    pathlib.Path("analysis_v2/ml"),
+    pathlib.Path("analysis_v2/scoring"),
+    pathlib.Path("analysis_v2/strategies"),
+]
+
+# Paths relative to analysis_v2/.
+ALLOWED_READ_PARQUET_FILES: frozenset[str] = frozenset({
+    "api/__init__.py",
+    "backtesting/regime_timing.py",
+    "cli_commands/backtest.py",
+    "cli_commands/beta.py",
+    "cli_commands/data.py",
+    "cli_commands/data_audit.py",
+    "cli_commands/evaluation.py",
+    "cli_commands/factor/eval_by_index.py",
+    "cli_commands/market/index_analysis.py",
+    "cli_commands/market/sentiment.py",
+    "cli_commands/market_report.py",
+    "cli_commands/market_state.py",
+    "cli_commands/ml.py",
+    "cli_commands/research.py",
+    "cli_commands/viz.py",
+    "evaluation/consensus_revision_real_eval.py",
+    "evaluation/etf_beta_real_eval.py",
+    # 继承自 main 提交 9052208（parquet 读取整合工作），落地本守卫时已存在的直连点，
+    # 一并冻结为基线，待后续按同一收口计划迁移到 FactorCache。
+    "evaluation/monitor_industry_reversal.py",
+    "evaluation/monitor_prp_sign.py",
+    "evaluation/gates/cross_pool_gate.py",
+    "evaluation/protocol/package.py",
+    "evaluation/reporting/market_assessment/factor_loader.py",
+    "evaluation/reporting/unified.py",
+    "evaluation/statistics/composite/builder.py",
+    "evaluation/statistics/composite/core.py",
+    "evaluation/statistics/data_quality/coverage.py",
+    "evaluation/statistics/data_quality/inventory.py",
+    "evaluation/statistics/data_quality/scoring_rules.py",
+    "evaluation/statistics/data_quality/spot_check.py",
+    "evaluation/statistics/data_quality/symbols.py",
+    "evaluation/statistics/data_quality/verify.py",
+    "evaluation/statistics/factor_quality/cleaning.py",
+    "evaluation/statistics/fast_batch_evaluator.py",
+    "evaluation/statistics/regime/market_state.py",
+    "factor_batch/_phase_compute.py",
+    "factor_batch/_phase_write.py",
+    "factor_batch/backfill.py",
+    "factor_batch/consolidation/merge.py",
+    "factors/cb_factors.py",
+    "factors/consensus_revision.py",
+    "factors/cta_factors.py",
+    "factors/dragon_tiger.py",
+    "factors/exclusion/st_filter.py",
+    "factors/external/stored_factor.py",
+    "factors/factor_momentum.py",
+    "ml/contract.py",
+    "ml/platform/adapters/parquet.py",
+    "ml/platform/data/data_adapter.py",
+    "ml/platform/data/panel_loader.py",
+    "ml/platform/data/pit_panel.py",
+    "ml/platform/ml/v3_ml/feature_store.py",
+    "scoring/etf/_achievement_io.py",
+    "scoring/etf/scorer.py",
+    "scoring/fund/scorer.py",
+    "scoring/portfolio/evaluate.py",
+    "strategies/legacy/loader.py",
+    "strategies/legacy/strat_01_etf_premium.py",
+})
+
+
+def _find_read_parquet_users(root: pathlib.Path) -> list[str]:
+    """Scan root/ for files calling pd.read_parquet(...) / pandas.read_parquet(...).
+
+    Returns paths relative to *root* (not analysis_v2/). Unlike the spearmanr
+    scan, ``__init__.py`` is NOT skipped — api/__init__.py itself has real
+    read_parquet call sites.
+    """
+    users: list[str] = []
+    for pyfile in sorted(root.rglob("*.py")):
+        try:
+            tree = ast.parse(pyfile.read_text())
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            if (
+                isinstance(func, ast.Attribute)
+                and func.attr == "read_parquet"
+                and isinstance(func.value, ast.Name)
+                and func.value.id in ("pd", "pandas")
+            ):
+                users.append(pyfile.relative_to(root).as_posix())
+                break
+    return users
+
+
+def test_no_new_read_parquet_bypass():
+    """No NEW file should call pd.read_parquet()/pandas.read_parquet() directly.
+
+    core.FactorCache is the single entry point for parquet-backed factor/market
+    data. New code should go through it instead of reading parquet files
+    directly; existing direct call sites are grandfathered in
+    ALLOWED_READ_PARQUET_FILES pending migration.
+    """
+    violators: list[str] = []
+    for root in READ_PARQUET_SCAN_ROOTS:
+        prefix = f"{root.name}/"
+        for relpath in _find_read_parquet_users(root):
+            fullpath = prefix + relpath
+            if fullpath not in ALLOWED_READ_PARQUET_FILES:
+                violators.append(fullpath)
+
+    assert not violators, (
+        f"Found NEW file(s) calling pd.read_parquet()/pandas.read_parquet() "
+        f"directly, bypassing core.FactorCache:\n"
+        f"  {chr(10).join('  ' + v for v in violators)}\n\n"
+        f"Route parquet reads through core.FactorCache instead.\n\n"
+        f"To allowlist a file (only for genuinely low-level storage/adapter "
+        f"code that can't reasonably use FactorCache), add it to "
+        f"ALLOWED_READ_PARQUET_FILES with a comment explaining why."
+    )

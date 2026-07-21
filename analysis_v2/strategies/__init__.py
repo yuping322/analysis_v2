@@ -47,6 +47,27 @@ def __getattr__(name):
     if name == "BT_PERIODS":
         from analysis_v2.strategies.registry import BT_PERIODS
         return BT_PERIODS
+    if name == "compile_weighted_composite":
+        from analysis_v2.strategies.compiler import compile_weighted_composite
+        return compile_weighted_composite
+    if name in ("DecayConfig", "DecayMonitor"):
+        from analysis_v2.strategies.risk.decay_monitor import DecayConfig, DecayMonitor
+        return DecayConfig if name == "DecayConfig" else DecayMonitor
+    if name in (
+        "generate_strategy_oos_certificate",
+        "dump_strategy_oos_certificate",
+        "StrategyCertificateConfig",
+    ):
+        from analysis_v2.strategies.risk.strategy_certificate import (
+            StrategyCertificateConfig,
+            dump_strategy_oos_certificate,
+            generate_strategy_oos_certificate,
+        )
+        return {
+            "generate_strategy_oos_certificate": generate_strategy_oos_certificate,
+            "dump_strategy_oos_certificate": dump_strategy_oos_certificate,
+            "StrategyCertificateConfig": StrategyCertificateConfig,
+        }[name]
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -58,6 +79,8 @@ __all__ = [
     "C7Adapter",
     "CombinedStrategyAdapter",
     "DEFAULT_V4_CONFIG",
+    "DecayConfig",
+    "DecayMonitor",
     "EqualWeightStrategy",
     "FactorProfile",
     "MarketCapWeightStrategy",
@@ -69,6 +92,7 @@ __all__ = [
     "RegimeTimingStrategy",
     "SignalTimingStrategy",
     "Strategy",
+    "StrategyCertificateConfig",
     "StrategyComparisonComponent",
     "StrategyMeta",
     "StrategyRegistry",
@@ -76,6 +100,9 @@ __all__ = [
     "V4Config",
     "WeightedCompositeStrategy",
     "compare_all",
+    "compile_weighted_composite",
+    "dump_strategy_oos_certificate",
+    "generate_strategy_oos_certificate",
     "get_factor_names",
     "get_strategies_by_group",
     "get_strategy_display",

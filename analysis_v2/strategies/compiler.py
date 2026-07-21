@@ -93,7 +93,7 @@ def build_strategy(
     return _apply_risk_wrappers(WeightedCompositeStrategy(meta=meta), meta)
 
 
-def _compile_weighted_composite(meta: StrategyMeta) -> Strategy:
+def compile_weighted_composite(meta: StrategyMeta) -> Strategy:
     """Compile a declarative (weights-only) meta into a WeightedCompositeStrategy.
 
     Thin convenience for callers that don't have a full StrategyContext

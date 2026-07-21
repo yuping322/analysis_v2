@@ -215,6 +215,13 @@ issues_report.md
 *.bak
 backtest_results/
 
+# Root-level scratch scripts/output — should live in scratchpad or data_cache/temp/,
+# never committed (see CLAUDE.md「根目录写入需确认」)
+/tmp_*.py
+/tmp_*.json
+/my_factor.csv
+/fund_name_em.csv
+
 .playwright-mcp/
 # analysis_v2/output/ — research artifacts (moved to data_cache/temp/reports/)
 analysis_v2/output/

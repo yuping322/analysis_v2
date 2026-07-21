@@ -12,11 +12,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.mining.champion_certificate import (
+from analysis_v2.factors.champions.champion_certificate import (
     REQUIRED_GRADUATION_GATES,
     ChampionCertificate,
 )
-from analysis_v2.mining.champion_registry import (
+from analysis_v2.factors.champions.champion_registry import (
     ChampionFactor,
     ChampionRegistry,
 )

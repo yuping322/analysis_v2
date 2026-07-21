@@ -664,9 +664,8 @@ def _bt(close, fp, tk=30, rb="monthly"):
 #  certify
 # ───────────────────────────────────────────────────────────────
 def _cmd_certify(args):
-    from analysis_v2.strategies.config import StrategyMeta
-    from analysis_v2.strategies.registry import ALL_STRATEGIES
-    from analysis_v2.strategies.risk.strategy_certificate import (
+    from analysis_v2.strategies import (
+        ALL_STRATEGIES,
         dump_strategy_oos_certificate,
         generate_strategy_oos_certificate,
     )
@@ -685,9 +684,9 @@ def _cmd_certify(args):
         return 2
 
     # Build a WeightedCompositeStrategy to generate weights.
-    from analysis_v2.strategies.compiler import _compile_weighted_composite
+    from analysis_v2.strategies import compile_weighted_composite
     try:
-        strategy = _compile_weighted_composite(meta)
+        strategy = compile_weighted_composite(meta)
     except Exception as exc:
         err(f'compile failed: {exc!r}')
         return 2
@@ -726,9 +725,7 @@ def _cmd_certify(args):
 # ───────────────────────────────────────────────────────────────
 def _cmd_decay_check(args):
     from analysis_v2.core import FactorCache
-    from analysis_v2.strategies.config import StrategyMeta
-    from analysis_v2.strategies.registry import ALL_STRATEGIES
-    from analysis_v2.strategies.risk.decay_monitor import DecayConfig, DecayMonitor
+    from analysis_v2.strategies import ALL_STRATEGIES, DecayMonitor
 
     names = [args.name] if args.name != 'all' else list(ALL_STRATEGIES)
     cert_dir = Path(args.cert_dir) if args.cert_dir else Path('data_cache/strategy_certificates')
@@ -746,8 +743,8 @@ def _cmd_decay_check(args):
             close = cache.load_market_panel(args.start, args.end).get('close')
             if close is None or close.empty:
                 continue
-            from analysis_v2.strategies.compiler import _compile_weighted_composite
-            strategy = _compile_weighted_composite(meta)
+            from analysis_v2.strategies import compile_weighted_composite
+            strategy = compile_weighted_composite(meta)
             factor_panels = {}
             if meta.factors_needed:
                 loaded = cache.get_many(meta.factors_needed, args.start, args.end)

@@ -22,14 +22,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.mining.champion_certificate import (
+from analysis_v2.factors.champions.champion_certificate import (
     REQUIRED_GRADUATION_GATES,
     ChampionCertificate,
 )
-from analysis_v2.mining.champion_registry import (
+from analysis_v2.factors.champions.champion_registry import (
     ChampionRegistry,
 )
-from analysis_v2.mining.ingest import enrich_champion_certificate
+from analysis_v2.factors.champions.ingest import enrich_champion_certificate
 from analysis_v2.factors.graduation import graduate_champion
 
 
@@ -51,7 +51,7 @@ def _seeded_panel(n_dates: int = 60, n_symbols: int = 10, seed: int = 17):
 
 def _patch_gates(monkeypatch):
     monkeypatch.setattr(
-        "analysis_v2.mining.ingest._gather_oos_gate",
+        "analysis_v2.factors.champions.ingest._gather_oos_gate",
         lambda f, c: {
             "pass_gate": True, "n_windows": 4,
             "oos_sharpe": 0.9, "is_sharpe": 1.5,
@@ -60,17 +60,17 @@ def _patch_gates(monkeypatch):
         },
     )
     monkeypatch.setattr(
-        "analysis_v2.mining.ingest._gather_dsr_gate", lambda f, c: 0.8,
+        "analysis_v2.factors.champions.ingest._gather_dsr_gate", lambda f, c: 0.8,
     )
     monkeypatch.setattr(
-        "analysis_v2.mining.ingest._gather_pbo_gate", lambda f, c: 0.3,
+        "analysis_v2.factors.champions.ingest._gather_pbo_gate", lambda f, c: 0.3,
     )
     monkeypatch.setattr(
-        "analysis_v2.mining.ingest._gather_neutralized_ic_gate",
+        "analysis_v2.factors.champions.ingest._gather_neutralized_ic_gate",
         lambda f, c: {"score": 0.05, "evidence": {"ir": 0.5}},
     )
     monkeypatch.setattr(
-        "analysis_v2.mining.ingest._gather_regime_cross",
+        "analysis_v2.factors.champions.ingest._gather_regime_cross",
         lambda f, c: {"bull": 0.05, "bear": 0.02, "range": 0.01},
     )
 

@@ -26,6 +26,14 @@ depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}]
 path = "analysis_v2.factors"
 depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}]
 
+# 冠军因子回流子包：消费 qsearch 产出的冠军因子，跑 evaluation 门禁（OOS/DSR/PBO/
+# 中性IC）签发证书。作为 factors 下的独立 tach 模块声明——沿用退役的 analysis_v2.mining
+# 模块原有的 evaluation 依赖豁免（见 ADR-0006），使 factors 主层契约保持"不依赖
+# evaluation"的干净状态，仅此子包获得跨层豁免。
+[[modules]]
+path = "analysis_v2.factors.champions"
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.evaluation"}]
+
 [[modules]]
 path = "analysis_v2.evaluation"
 depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.indicators"}]
@@ -50,14 +58,10 @@ depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = 
 # Layer 3: 应用层
 [[modules]]
 path = "analysis_v2.cli_commands"
-depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}, {path = "analysis_v2.backtesting"}, {path = "analysis_v2.signals"}, {path = "analysis_v2.timing_engine"}, {path = "analysis_v2.factor_batch"}, {path = "analysis_v2.ml"}, {path = "analysis_v2.mining"}, {path = "analysis_v2.scoring"}, {path = "analysis_v2.visualization"}, {path = "analysis_v2.indicators"}]
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}, {path = "analysis_v2.backtesting"}, {path = "analysis_v2.signals"}, {path = "analysis_v2.timing_engine"}, {path = "analysis_v2.factor_batch"}, {path = "analysis_v2.ml"}, {path = "analysis_v2.scoring"}, {path = "analysis_v2.visualization"}, {path = "analysis_v2.indicators"}]
 
 [[modules]]
 path = "analysis_v2.ml"
-depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}]
-
-[[modules]]
-path = "analysis_v2.mining"
 depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}]
 
 [[modules]]

@@ -1,7 +1,7 @@
 """Factor champion CLI subcommands — ingest and graduate.
 
 These are thin wrappers over the library entry points in
-``analysis_v2.mining.ingest`` and ``analysis_v2.factors.graduation``.
+``analysis_v2.factors.champions.ingest`` and ``analysis_v2.factors.graduation``.
 
 Exposed as:
     analysis-v2 factor ingest <name>        --start 2024-01-01 --end 2024-12-31
@@ -64,11 +64,11 @@ def register(sub: argparse._SubParsersAction) -> None:
 
 def _cmd_ingest(args: argparse.Namespace) -> int:
     from analysis_v2.core import FactorCache
-    from analysis_v2.mining.champion_registry import (
+    from analysis_v2.factors import (
         DEFAULT_CHAMPIONS_DIR,
         ChampionRegistry,
+        enrich_champion_certificate,
     )
-    from analysis_v2.mining.ingest import enrich_champion_certificate
 
     name = args.name
     storage = args.champions_dir or DEFAULT_CHAMPIONS_DIR
@@ -144,13 +144,10 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
 
 
 def _cmd_graduate(args: argparse.Namespace) -> int:
+    from analysis_v2.factors import DEFAULT_CHAMPIONS_DIR, ChampionRegistry
     from analysis_v2.factors.graduation import (
         IneligibleForGraduation,
         graduate_champion,
-    )
-    from analysis_v2.mining.champion_registry import (
-        DEFAULT_CHAMPIONS_DIR,
-        ChampionRegistry,
     )
 
     storage = args.champions_dir or DEFAULT_CHAMPIONS_DIR

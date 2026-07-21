@@ -10,14 +10,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.mining.champion_certificate import (
+from analysis_v2.factors.champions.champion_certificate import (
     REQUIRED_GRADUATION_GATES,
     ChampionCertificate,
 )
-from analysis_v2.mining.champion_registry import (
+from analysis_v2.factors.champions.champion_registry import (
     ChampionRegistry,
 )
-from analysis_v2.mining.ingest import IngestResult, enrich_champion_certificate
+from analysis_v2.factors.champions.ingest import IngestResult, enrich_champion_certificate
 
 
 # ─── Helpers ─────────────────────────────────────────────────────────────
@@ -63,23 +63,23 @@ def _fake_oos_evidence() -> dict:
 def _patched_enrich(monkeypatch):
     """Patch ingest._gather_* helpers to deterministic values for tests."""
     monkeypatch.setattr(
-        "analysis_v2.mining.ingest._gather_oos_gate",
+        "analysis_v2.factors.champions.ingest._gather_oos_gate",
         lambda f, c: _fake_oos_evidence(),
     )
     monkeypatch.setattr(
-        "analysis_v2.mining.ingest._gather_dsr_gate",
+        "analysis_v2.factors.champions.ingest._gather_dsr_gate",
         lambda f, c: 0.8,
     )
     monkeypatch.setattr(
-        "analysis_v2.mining.ingest._gather_pbo_gate",
+        "analysis_v2.factors.champions.ingest._gather_pbo_gate",
         lambda f, c: 0.3,
     )
     monkeypatch.setattr(
-        "analysis_v2.mining.ingest._gather_neutralized_ic_gate",
+        "analysis_v2.factors.champions.ingest._gather_neutralized_ic_gate",
         lambda f, c: {"score": 0.05, "evidence": {"ir": 0.5}},
     )
     monkeypatch.setattr(
-        "analysis_v2.mining.ingest._gather_regime_cross",
+        "analysis_v2.factors.champions.ingest._gather_regime_cross",
         lambda f, c: {"bull": 0.05, "bear": 0.02, "range": 0.01},
     )
 
@@ -165,23 +165,23 @@ def test_ingest_real_value_sha256_detects_tampering(tmp_path, monkeypatch):
 def test_ingest_missing_gates_yields_raw_status(tmp_path, monkeypatch):
     """When DSR / PBO / neutralized_ic fail, graduation_status stays raw."""
     monkeypatch.setattr(
-        "analysis_v2.mining.ingest._gather_oos_gate",
+        "analysis_v2.factors.champions.ingest._gather_oos_gate",
         lambda f, c: _fake_oos_evidence(),
     )
     monkeypatch.setattr(
-        "analysis_v2.mining.ingest._gather_dsr_gate",
+        "analysis_v2.factors.champions.ingest._gather_dsr_gate",
         lambda f, c: 0.0,
     )
     monkeypatch.setattr(
-        "analysis_v2.mining.ingest._gather_pbo_gate",
+        "analysis_v2.factors.champions.ingest._gather_pbo_gate",
         lambda f, c: 1.0,
     )
     monkeypatch.setattr(
-        "analysis_v2.mining.ingest._gather_neutralized_ic_gate",
+        "analysis_v2.factors.champions.ingest._gather_neutralized_ic_gate",
         lambda f, c: {},
     )
     monkeypatch.setattr(
-        "analysis_v2.mining.ingest._gather_regime_cross",
+        "analysis_v2.factors.champions.ingest._gather_regime_cross",
         lambda f, c: {},
     )
 

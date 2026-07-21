@@ -104,34 +104,36 @@ FACTOR_FAMILIES = {
 
 # ── IC 计算 ────────────────────────────────────────────────────────
 
-def compute_rank_ic(factor_df, returns_df, horizon=20):
-    """Walk-forward Spearman rank IC."""
-    from scipy.stats import spearmanr
-    align = factor_df.align(returns_df, join="inner")
-    f, r_ret = align[0], align[1]
-    ic_list, ic_dates = [], []
-    for date in f.index:
-        f_row = f.loc[date].dropna()
-        if len(f_row) < 10: continue
-        future_dates = r_ret.index[r_ret.index > date]
-        if len(future_dates) == 0: continue
+def _build_walk_forward_return_panel(factor_index, returns_df, horizon):
+    """为每个因子日期匹配 walk-forward 目标收益行（date + horizon 后最近的未来日）。"""
+    rows = {}
+    for date in factor_index:
+        future_dates = returns_df.index[returns_df.index > date]
+        if len(future_dates) == 0:
+            continue
         target = date + pd.Timedelta(days=horizon)
         closest = future_dates[future_dates >= target]
-        if len(closest) == 0: closest = future_dates[-1:]
-        fwd_date = closest[0]
-        r_row = r_ret.loc[fwd_date].dropna()
-        common = f_row.index.intersection(r_row.index)
-        if len(common) < 10: continue
-        f_vals = f_row[common].values
-        r_vals = r_row[common].values
-        if np.std(f_vals) < 1e-10 or np.std(r_vals) < 1e-10: continue
-        ic = spearmanr(f_vals, r_vals)[0]
-        if not np.isnan(ic):
-            ic_list.append(ic)
-            ic_dates.append(date)
-    if not ic_list:
+        fwd_date = closest[0] if len(closest) else future_dates[-1]
+        rows[date] = returns_df.loc[fwd_date]
+    return pd.DataFrame.from_dict(rows, orient="index")
+
+
+def compute_rank_ic(factor_df, returns_df, horizon=20):
+    """Walk-forward Spearman rank IC — 截面相关性委托给 core/ic_core.cross_sectional_ic()。"""
+    from analysis_v2.core.ic_core import cross_sectional_ic
+
+    align = factor_df.align(returns_df, join="inner")
+    f = align[0]
+    fwd_returns = _build_walk_forward_return_panel(f.index, returns_df, horizon)
+    if fwd_returns.empty:
         return {"status": "no_data"}
-    ic_vals = np.array(ic_list)
+
+    ic_series = cross_sectional_ic(f, fwd_returns, method="rank", min_stocks=9).dropna()
+    if ic_series.empty:
+        return {"status": "no_data"}
+
+    ic_vals = ic_series.to_numpy()
+    ic_dates = ic_series.index
     split = int(len(ic_vals) * 0.7)  # 70% IS, 30% OOS
     is_ic = ic_vals[:split] if split > 0 else ic_vals
     oos_ic = ic_vals[split:] if split < len(ic_vals) else np.array([np.nan])
