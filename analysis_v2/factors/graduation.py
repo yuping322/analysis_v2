@@ -13,11 +13,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from analysis_v2.mining.champion_certificate import (
+from analysis_v2.factors.champions.champion_certificate import (
     REQUIRED_GRADUATION_GATES,
     ChampionCertificate,
 )
-from analysis_v2.mining.champion_registry import (
+from analysis_v2.factors.champions.champion_registry import (
     ChampionFactor,
     ChampionRegistry,
 )
@@ -165,7 +165,7 @@ from __future__ import annotations
 import pytest
 
 from analysis_v2.factors.base import FactorRegistry
-from analysis_v2.mining.champion_certificate import (
+from analysis_v2.factors.champions.champion_certificate import (
     REQUIRED_GRADUATION_GATES,
     ChampionCertificate,
 )

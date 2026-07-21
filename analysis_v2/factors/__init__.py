@@ -303,6 +303,14 @@ FactorRegistry.set_lazy_loader(_lazy_load_factor)
 # 冠军因子桥接（GA 挖掘 → FactorRegistry）
 from .champion_factors import sync_champions_to_factors
 
+# 冠军因子登记表、证书与回流管线（消费 qsearch 产出的冠军因子）
+from .champions.champion_registry import (
+    DEFAULT_CHAMPIONS_DIR,
+    ChampionFactor,
+    ChampionRegistry,
+)
+from .champions.ingest import IngestResult, enrich_champion_certificate
+
 # 复合表达式因子（依赖解析）
 from .compound import resolve_dependencies
 
@@ -319,17 +327,22 @@ from .pipeline import FactorPipeline, PostProcessStep
 from .preprocess import Preprocessor
 
 __all__ = [
+    "DEFAULT_CHAMPIONS_DIR",
     "CachedFactorAPI",
     "CachedQueryBuilder",
+    "ChampionFactor",
+    "ChampionRegistry",
     "FactorAPI",
     "FactorBase",
     "FactorPipeline",
     "FactorRegistry",
     "FactorResult",
     "IndicatorFactor",
+    "IngestResult",
     "PostProcessStep",
     "Preprocessor",
     "create_factor",
+    "enrich_champion_certificate",
     "get_dynamic_factors",
     "rank_pct",
     "rank_standardize_with_fill",
