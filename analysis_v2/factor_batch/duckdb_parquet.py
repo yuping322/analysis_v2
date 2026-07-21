@@ -113,16 +113,24 @@ def query_distinct_symbols(
     con: duckdb.DuckDBPyConnection,
     parquet_glob: str,
     symbols: list[str],
+    lookback_days: int = 60,
 ) -> list[str]:
-    """返回 ``symbols`` 中在 parquet 中存在的代码。"""
+    """返回 ``symbols`` 中在 parquet 中存在的代码（限制扫描最近 lookback_days 天）。
+
+    限制日期范围避免 DuckDB 遍历全部历史 parquet 文件（13年）。
+    利用 hive partitioning 的 date 列进行分区裁剪, 大幅加速。
+    """
     if not symbols:
         return []
+    from datetime import datetime, timedelta
+
+    start = (datetime.now() - timedelta(days=lookback_days)).strftime("%Y-%m-%d")
     rows = con.execute(
         """
         SELECT DISTINCT symbol
         FROM read_parquet(?, union_by_name=true, hive_partitioning=true)
-        WHERE symbol = any(?)
+        WHERE symbol = any(?) AND date >= ?
         """,
-        [parquet_glob, symbols],
+        [parquet_glob, symbols, start],
     ).fetchall()
     return [str(r[0]) for r in rows]

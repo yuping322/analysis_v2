@@ -60,28 +60,34 @@ def filter_valid_symbols(symbols: list[str], data_dir: str) -> list[str]:
     from ..data.session_cache import SessionDataSource
 
     ds = DataSourceContext.get_data_source()
+    session_cached: set[str] | None = None
     if isinstance(ds, SessionDataSource):
-        cached = set(ds.get_cached_symbols())
-        if len(cached) * 10 >= len(symbols):
-            return [s for s in symbols if s.lower() in cached]
-        logger.warning(
-            "Session cache too sparse (%d/%d symbols, %.0f%%), skipping cache-based filter",
-            len(cached), len(symbols),
-            len(cached) / len(symbols) * 100 if symbols else 0,
-        )
-        return symbols
+        session_cached = set(ds.get_cached_symbols())
+        if len(session_cached) * 10 >= len(symbols):
+            filtered = [s for s in symbols if s.lower() in session_cached]
+            if len(filtered) >= len(symbols) * 0.5:
+                return filtered
 
     import glob
 
     parquet_files = glob.glob(os.path.join(data_dir, "**/data.parquet"), recursive=True)
     if not parquet_files:
+        if session_cached and len(session_cached) * 10 >= len(symbols):
+            filtered = [s for s in symbols if s.lower() in session_cached]
+            if len(filtered) >= len(symbols) * 0.5:
+                return filtered
         return symbols
     con = get_shared_connection()
     try:
         found = query_distinct_symbols(con, data_dir + "/daily/stock_daily/**/data.parquet", symbols)
-        valid = {str(s) for s in found}
-        return [s for s in symbols if s in valid]
+        duckdb_valid = {str(s) for s in found}
+        filtered_by_duckdb = [s for s in symbols if s in duckdb_valid]
+        return filtered_by_duckdb
     except Exception:
+        if session_cached and len(session_cached) * 10 >= len(symbols):
+            filtered = [s for s in symbols if s.lower() in session_cached]
+            if len(filtered) >= len(symbols) * 0.5:
+                return filtered
         return symbols
 
 

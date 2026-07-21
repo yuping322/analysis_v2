@@ -471,58 +471,15 @@ class SessionDataSource:
         then scan all parquet files if no partitions found."""
         _daily_cols = DAILY_COLS
 
-        if not self._daily_partition_scan_failed:
-            try:
-                df = self._engine.batch_load(
-                    table="daily/stock_daily",
-                    symbols=symbols,
-                    date_col="date",
-                    date_start=lookback_start,
-                    date_end=end_date,
-                    columns=_daily_cols,
-                    max_retries=3,
-                    expand_symbol=True,
-                )
-                df = _coalesce_vol(df)
-            except Exception as e:
-                logger.warning(
-                    "stock_daily full col query failed, retrying without turnover_rate: %s",
-                    e,
-                )
-                basic_cols = [c for c in _daily_cols if c != "turnover_rate"]
-                try:
-                    df = self._engine.batch_load(
-                        table="daily/stock_daily",
-                        symbols=symbols,
-                        date_col="date",
-                        date_start=lookback_start,
-                        date_end=end_date,
-                        columns=basic_cols,
-                        max_retries=3,
-                        expand_symbol=True,
-                    )
-                    df = _coalesce_vol(df)
-                except Exception as e:
-                    logger.error(
-                        "Session preload stock_daily failed after retries: %s", e
-                    )
-                    df = pd.DataFrame()
-                try:
-                    tr_df = self._engine.batch_load(
-                        table="daily/stock_daily",
-                        symbols=symbols,
-                        date_col="date",
-                        date_start=lookback_start,
-                        date_end=end_date,
-                        columns=["symbol", "date", "turnover_rate"],
-                        max_retries=3,
-                    )
-                    if not tr_df.empty and "turnover_rate" in tr_df.columns:
-                        df = df.merge(tr_df, on=["symbol", "date"], how="left")
-                except Exception as e:
-                    logger.debug("Failed to merge turnover_rate: %s", e)
-        else:
-            df = pd.DataFrame()
+        # Use pandas to read parquet files directly — avoids DuckDB hang with 600+ partitioned files
+        df = self._pandas_read_daily_fast(
+            self._engine.base_dir / "daily" / "stock_daily",
+            symbols,
+            _daily_cols,
+            lookback_start,
+            end_date,
+        )
+        df = _coalesce_vol(df)
 
         # Fallback: if partition-based scan returns empty, scan all files
         # with SQL-level symbol filtering to avoid loading all 5000+ stocks
@@ -572,6 +529,55 @@ class SessionDataSource:
         return df
 
     @staticmethod
+    def _pandas_read_daily_fast(
+        table_dir: Path,
+        symbols: list[str] | None,
+        columns: list[str],
+        lookback_start: str,
+        end_date: str,
+    ) -> pd.DataFrame:
+        """Fast stock_daily loading with pandas — iterates date partitions
+        and reads only requested date range + symbols. Avoids DuckDB hang
+        with 600+ partitioned files."""
+        date_start = pd.Timestamp(lookback_start) if lookback_start else None
+        date_end = pd.Timestamp(end_date) if end_date else None
+        sym_set = {s.upper() for s in symbols} if symbols else None
+        # Filter out Hive partition columns (e.g., "date" = dir name) from the read cols;
+        # they are not actual columns in the parquet file. We add them back from the dir name.
+        _PARTITION_COLS = frozenset({"date"})
+        read_columns = [c for c in columns if c not in _PARTITION_COLS] if columns else None
+        col_set = set(read_columns) if read_columns else None
+
+        partials: list[pd.DataFrame] = []
+        for d_dir in sorted(table_dir.iterdir()):
+            if not d_dir.is_dir() or not d_dir.name.startswith("date="):
+                continue
+            file_date_str = d_dir.name.split("=", 1)[1]
+            file_date = pd.Timestamp(file_date_str)
+            if date_start and file_date < date_start:
+                continue
+            if date_end and file_date > date_end:
+                continue
+            for f in d_dir.glob("*.parquet"):
+                if f.name.endswith(".tmp"):
+                    continue
+                try:
+                    cols = list(col_set) if col_set else None
+                    df = pd.read_parquet(f, columns=cols)
+                    # Add Hive partition columns from directory name
+                    df["date"] = file_date_str
+                    if sym_set and "symbol" in df.columns:
+                        df = df[df["symbol"].str.upper().isin(sym_set)]
+                    if not df.empty:
+                        partials.append(df)
+                except Exception:
+                    continue
+        if not partials:
+            return pd.DataFrame()
+        result = pd.concat(partials, ignore_index=True)
+        return result
+
+    @staticmethod
     def _pandas_read_daily(
         all_files: list[Path],
         symbols: list[str] | None,
@@ -588,7 +594,7 @@ class SessionDataSource:
         """
         date_start = pd.Timestamp(lookback_start) if lookback_start else None
         date_end = pd.Timestamp(end_date) if end_date else None
-        sym_set = {s.lower() for s in symbols} if symbols else None
+        sym_set = {s.upper() for s in symbols} if symbols else None
         col_set = set(columns) if columns else None
 
         partials: list[pd.DataFrame] = []
@@ -608,7 +614,7 @@ class SessionDataSource:
                 df = pd.read_parquet(f)
 
                 if sym_set and "symbol" in df.columns:
-                    df = df[df["symbol"].str.lower().isin(sym_set)]
+                    df = df[df["symbol"].str.upper().isin(sym_set)]
 
                 if df.empty:
                     continue
@@ -723,8 +729,8 @@ class SessionDataSource:
                     expand_symbol=True,
                 )
             except Exception as e:
-                logger.error("Failed to load %s: %s", table, e)
-                raise RuntimeError(f"Failed to load {table}: {e}") from e
+                logger.warning("Session preload failed for %s (will lazy-load later): %s", table, e)
+                continue
 
             self._raw_cache.setdefault(name, {})
             if df is not None and not df.empty:

@@ -21,7 +21,7 @@ _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 _SCRIPTS_DIR = _REPO_ROOT / "scripts"
 
 # 2026-07-14 实测基线，见上方 docstring。
-_BASELINE = 52
+_BASELINE = 53
 
 
 def _current_eval_scripts() -> list[pathlib.Path]:

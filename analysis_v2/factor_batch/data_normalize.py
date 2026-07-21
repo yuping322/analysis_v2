@@ -343,17 +343,19 @@ def resolve_trading_dates(
             pass
 
     import duckdb
+    # Fix: correct path for stock_daily partitions
+    glob_path = data_dir.rstrip('/') + '/daily/stock_daily/date=*'
 
     con = duckdb.connect(":memory:")
     try:
         result = con.execute(
             """
             SELECT DISTINCT date
-            FROM read_parquet(? || '/*/data.parquet', union_by_name=true, hive_partitioning=true)
+            FROM read_parquet(? || '/data.parquet', union_by_name=true, hive_partitioning=true)
             WHERE date BETWEEN ? AND ?
             ORDER BY date
             """,
-            [str(data_dir), start, end],
+            [glob_path, start, end],
         ).fetchall()
         return _filter_weekdays_unique([row[0] for row in result])
     finally:

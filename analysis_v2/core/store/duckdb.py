@@ -551,23 +551,31 @@ class DuckDBEngine:
         if expand_symbol and symbols:
             # Expand to all possible symbol formats (bare code, with suffix, etc.)
             expanded = set()
-            for s in symbols:
-                if s is None:
-                    continue
-                expanded.add(s)
-                if "." in s:
-                    code, suffix = s.split(".", maxsplit=1)
-                    expanded.add(code)
-                    expanded.add(f"sz{code}")
-                    expanded.add(f"sh{code}")
-                    expanded.add(f"{code}.{suffix.upper()}")
-                    expanded.add(f"{code}.{suffix.lower()}")
-                elif len(s) <= 6:
-                    expanded.add(s.lower())
-                    expanded.add(f"sz{s}")
-                    expanded.add(f"sh{s}")
-                    expanded.add(f"{s}.sz")
-                    expanded.add(f"{s}.sh")
+            if len(symbols) > 500:
+                # Large symbol sets: UPPER() avoids 5x IN clause expansion
+                # that would create 55000+ entries and hang DuckDB.
+                for s in symbols:
+                    if s is None:
+                        continue
+                    expanded.add(s.upper())
+            else:
+                for s in symbols:
+                    if s is None:
+                        continue
+                    expanded.add(s)
+                    if "." in s:
+                        code, suffix = s.split(".", maxsplit=1)
+                        expanded.add(code)
+                        expanded.add(f"sz{code}")
+                        expanded.add(f"sh{code}")
+                        expanded.add(f"{code}.{suffix.upper()}")
+                        expanded.add(f"{code}.{suffix.lower()}")
+                    elif len(s) <= 6:
+                        expanded.add(s.lower())
+                        expanded.add(f"sz{s}")
+                        expanded.add(f"sh{s}")
+                        expanded.add(f"{s}.sz")
+                        expanded.add(f"{s}.sh")
             sym_list = ", ".join(self._fmt(x) for x in sorted(expanded, key=str))
         else:
             sym_list = (

@@ -348,7 +348,7 @@ def _load_default_symbols() -> list[str]:
 
     try:
         with open(ALL_SYMBOLS_FILE) as f:
-            return [line.strip() for line in f if line.strip()]
+            return [line.strip() for line in f if line.strip() and not line.startswith("#")]
     except Exception:
         return ["000001.SZ", "002415.SZ", "002594.SZ"]
 
