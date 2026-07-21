@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from analysis_v2.evaluation.statistics.dsr import compute_dsr
+from analysis_v2.evaluation.statistics.significance.dsr import compute_dsr
 
 ARCHIVE_RESULTS = Path(
     "research_old_backup/archive/etf_to_stock_beta_alpha/results"

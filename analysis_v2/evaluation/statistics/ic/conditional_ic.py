@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.core.ic_core import cross_sectional_ic, ic_newey_west_tstat
-from analysis_v2.evaluation.statistics.fdr import FDRController
+from analysis_v2.evaluation.statistics.significance.fdr import FDRController
 
 
 def compute_conditional_ic(

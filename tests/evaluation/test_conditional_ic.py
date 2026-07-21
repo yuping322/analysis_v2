@@ -53,7 +53,7 @@ def _make_synthetic_universe(
 
 class TestBuildEligibilityMask:
     def test_shape_and_dtype(self):
-        from analysis_v2.evaluation.conditional_ic import build_eligibility_mask
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import build_eligibility_mask
 
         dates = pd.date_range("2024-01-01", periods=10, freq="B")
         symbols = pd.Index(["A", "B", "C"])
@@ -64,7 +64,7 @@ class TestBuildEligibilityMask:
         assert mask.dtypes.unique().tolist() == [bool]
 
     def test_forward_fills_between_rebalance_dates(self):
-        from analysis_v2.evaluation.conditional_ic import build_eligibility_mask
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import build_eligibility_mask
 
         dates = pd.date_range("2024-01-01", periods=5, freq="D")
         symbols = pd.Index(["A", "B"])
@@ -80,7 +80,7 @@ class TestBuildEligibilityMask:
 
     def test_no_lookahead_before_first_rebalance(self):
         """Dates before the first rebalance date must have no eligible symbols."""
-        from analysis_v2.evaluation.conditional_ic import build_eligibility_mask
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import build_eligibility_mask
 
         dates = pd.date_range("2024-01-01", periods=5, freq="D")
         symbols = pd.Index(["A", "B"])
@@ -90,7 +90,7 @@ class TestBuildEligibilityMask:
         assert mask.loc["2024-01-03", "A"]
 
     def test_empty_eligible_by_date_returns_all_false(self):
-        from analysis_v2.evaluation.conditional_ic import build_eligibility_mask
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import build_eligibility_mask
 
         dates = pd.date_range("2024-01-01", periods=5, freq="D")
         symbols = pd.Index(["A", "B"])
@@ -105,7 +105,7 @@ class TestScanFactorLibraryRecoversKnownIC:
     factor scanned in the same batch."""
 
     def test_conditional_ic_exceeds_full_sample_ic(self):
-        from analysis_v2.evaluation.conditional_ic import (
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import (
             build_eligibility_mask,
             compute_conditional_ic,
         )
@@ -120,7 +120,7 @@ class TestScanFactorLibraryRecoversKnownIC:
         assert abs(result["ic_conditional_mean"]) > abs(result["ic_full_mean"])
 
     def test_signal_factor_more_significant_than_noise_factor(self):
-        from analysis_v2.evaluation.conditional_ic import (
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import (
             build_eligibility_mask,
             scan_factor_library,
         )
@@ -146,7 +146,7 @@ class TestScanFactorLibraryRecoversKnownIC:
         assert row_signal["p_value"] < row_noise["p_value"]
 
     def test_fdr_columns_present_and_bounded(self):
-        from analysis_v2.evaluation.conditional_ic import (
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import (
             build_eligibility_mask,
             scan_factor_library,
         )
@@ -162,7 +162,7 @@ class TestScanFactorLibraryRecoversKnownIC:
 
     def test_reference_panel_correlation_computed(self):
         """corr_with_reference should be populated when a reference_panel is given."""
-        from analysis_v2.evaluation.conditional_ic import (
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import (
             build_eligibility_mask,
             scan_factor_library,
         )
@@ -179,7 +179,7 @@ class TestScanFactorLibraryRecoversKnownIC:
         assert scan.loc[0, "corr_with_reference"] > 0.5
 
     def test_empty_factor_panels_returns_empty_frame(self):
-        from analysis_v2.evaluation.conditional_ic import scan_factor_library
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import scan_factor_library
 
         dates = pd.date_range("2024-01-01", periods=10, freq="B")
         symbols = pd.Index(["A", "B"])

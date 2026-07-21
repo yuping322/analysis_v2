@@ -6,7 +6,12 @@
 
 from __future__ import annotations
 
-from .conditional_ic import compute_conditional_ic
+from .conditional_ic import (
+    FactorScanResult,
+    build_eligibility_mask,
+    compute_conditional_ic,
+    scan_factor_library,
+)
 from .factor_correlation import (
     FactorCorrelationResult,
     compute_factor_correlation,
@@ -29,10 +34,12 @@ from .rolling_ic import RollingICResult, RollingICTest
 
 __all__ = [
     "FactorCorrelationResult",
+    "FactorScanResult",
     "NeutralizedICResult",
     "OrthogonalityResult",
     "RollingICResult",
     "RollingICTest",
+    "build_eligibility_mask",
     "compute_conditional_ic",
     "compute_factor_correlation",
     "compute_factor_orthogonality",
@@ -47,4 +54,5 @@ __all__ = [
     "print_returns_report",
     "run_correlation_report",
     "run_stability_audit",
+    "scan_factor_library",
 ]
