@@ -549,6 +549,66 @@ def evaluate_factors(
     return result
 
 
+def conditional_ic(
+    factors: list[str] | None = None,
+    start: str = "2020-01-01",
+    end: str = "2026-06-30",
+    reference: str | None = "vpt20",
+    fdr_alpha: float = 0.05,
+    return_csv: str | None = None,
+) -> pd.DataFrame:
+    """Beta+Alpha W1.2 行业内条件 IC 全库扫描（API 层入口）。
+
+    在 Beta 层选中行业 ∩ HS300 PIT 截面上对候选因子算条件 IC，FDR 多重检验校正，
+    按 |IC IR| 降序返回榜单。复用 cli_commands.eval_cmds._cmd_conditional_ic 逻辑。
+
+    Args:
+        factors: 候选因子名列表；省略则用 FactorCache.list_available 扫全库
+        start, end: YYYY-MM-DD 评估区间
+        reference: 参照因子名（默认 vpt20，与 W1.2 榜单口径一致）；None 跳过
+        fdr_alpha: FDR 显著性阈值（默认 0.05）
+        return_csv: 若给定，将榜单 CSV 落到该路径
+
+    Returns:
+        DataFrame: 列 = factor, ic_mean, ic_ir, n_dates, t_stat, p_value,
+                   corr_with_reference, p_value_fdr, fdr_significant，
+        按 |ic_ir| 降序。
+
+    Examples:
+        ranking = do("conditional_ic", start="2020-01-01", end="2026-06-30")
+        ranking = do("conditional_ic", factors=["pe_ratio", "pb_ratio", "vpt20"])
+    """
+    import argparse
+
+    # 复用 CLI handler 的全流程；构造一个最小 Namespace 走 defaults
+    from analysis_v2.cli_commands.eval_cmds import _cmd_conditional_ic
+
+    args = argparse.Namespace(
+        start=start,
+        end=end,
+        factor_list=",".join(factors) if factors else None,
+        reference=reference if reference else "none",
+        fdr_alpha=fdr_alpha,
+        output=return_csv,
+    )
+    rc = _cmd_conditional_ic(args)
+    if rc != 0:
+        raise RuntimeError(f"conditional_ic failed (exit {rc})")
+
+    # 拉回 CSV（_cmd_conditional_ic 落盘了）
+    import pathlib
+    from analysis_v2.core.run_context import get_run_context
+    from analysis_v2.core.config import TEMP_EVALUATION_DIR
+
+    ctx = get_run_context()
+    csv_path = (
+        pathlib.Path(return_csv)
+        if return_csv
+        else ctx.output_dir(TEMP_EVALUATION_DIR) / "conditional_ic_ranking.csv"
+    )
+    return pd.read_csv(csv_path)
+
+
 def eval_ic_decay(
     factor_panel: pd.DataFrame,
     close_panel: pd.DataFrame,
@@ -601,9 +661,7 @@ def fetch_event(
 
     Unsupported tables raise NotImplementedError (见 analysis_v2.data.event_live)。
     """
-    return _event_fetch(
-        table, date=date, write_cache=write_cache, **kwargs
-    )
+    return _event_fetch(table, date=date, write_cache=write_cache, **kwargs)
 
 
 def list_event_tables() -> list[str]:
@@ -618,24 +676,30 @@ def list_presets() -> dict[str, list[str]]:
     return {k: list(v) for k, v in PRESETS.items()}
 
 
-
 # ── Strategy risk / champion flow wrappers for do() ──────────────────
+
 
 def _api_factor_ingest(name, *, start, end, champions_dir=None):
     """v2 ingestion for one champion."""
     import pandas as pd
     from analysis_v2.core import FactorCache
     from analysis_v2.factors import (
-        DEFAULT_CHAMPIONS_DIR, ChampionRegistry, enrich_champion_certificate,
+        DEFAULT_CHAMPIONS_DIR,
+        ChampionRegistry,
+        enrich_champion_certificate,
     )
+
     storage = champions_dir or DEFAULT_CHAMPIONS_DIR
     registry = ChampionRegistry(storage_path=storage)
     cache = FactorCache()
     close_panel = cache.load_market_panel(start, end).get("close")
-    factor_panel = pd.DataFrame(0.0, index=close_panel.index,
-                                 columns=close_panel.columns)
+    factor_panel = pd.DataFrame(
+        0.0, index=close_panel.index, columns=close_panel.columns
+    )
     result = enrich_champion_certificate(
-        name, factor_panel=factor_panel, close_panel=close_panel,
+        name,
+        factor_panel=factor_panel,
+        close_panel=close_panel,
         registry=registry,
     )
     return {
@@ -646,12 +710,14 @@ def _api_factor_ingest(name, *, start, end, champions_dir=None):
     }
 
 
-def _api_factor_graduate(name, *, target_module=None, factors_dir=None,
-                          tests_dir=None, champions_dir=None):
+def _api_factor_graduate(
+    name, *, target_module=None, factors_dir=None, tests_dir=None, champions_dir=None
+):
     """Graduate a certified champion."""
     from pathlib import Path
     from analysis_v2.factors.graduation import graduate_champion
     from analysis_v2.factors import DEFAULT_CHAMPIONS_DIR, ChampionRegistry
+
     storage = champions_dir or DEFAULT_CHAMPIONS_DIR
     registry = ChampionRegistry(storage_path=storage)
     result = graduate_champion(
@@ -680,6 +746,7 @@ def _api_strategy_certify(name, *, start, end, cert_dir=None):
         dump_strategy_oos_certificate,
         generate_strategy_oos_certificate,
     )
+
     meta = ALL_STRATEGIES.get(name)
     if meta is None:
         raise ValueError(f"strategy {name!r} not in ALL_STRATEGIES")
@@ -687,7 +754,9 @@ def _api_strategy_certify(name, *, start, end, cert_dir=None):
     close = cache.load_market_panel(start, end).get("close")
     strategy = compile_weighted_composite(meta)
     cert = generate_strategy_oos_certificate(strategy, {}, close)
-    cert_dir_p = Path(cert_dir) if cert_dir else Path("data_cache/strategy_certificates")
+    cert_dir_p = (
+        Path(cert_dir) if cert_dir else Path("data_cache/strategy_certificates")
+    )
     out_path = dump_strategy_oos_certificate(name, cert, certificate_dir=cert_dir_p)
     return {"path": str(out_path), **cert.to_dict()}
 
@@ -697,11 +766,14 @@ def _api_strategy_decay(name, *, current_oos_sharpe, cert_dir=None, state_dir=No
     from pathlib import Path
     from analysis_v2.strategies.registry import ALL_STRATEGIES
     from analysis_v2.strategies.risk.decay_monitor import DecayMonitor
+
     meta = ALL_STRATEGIES.get(name)
     if meta is None:
         raise ValueError(f"strategy {name!r} not in ALL_STRATEGIES")
     monitor = DecayMonitor(
-        certificate_dir=Path(cert_dir) if cert_dir else Path("data_cache/strategy_certificates"),
+        certificate_dir=Path(cert_dir)
+        if cert_dir
+        else Path("data_cache/strategy_certificates"),
         state_dir=Path(state_dir) if state_dir else Path("data_cache/temp/decay_state"),
     )
     verdict = monitor.evaluate_against_value(meta, current_oos_sharpe)
@@ -712,6 +784,7 @@ def _api_strategy_decay(name, *, current_oos_sharpe, cert_dir=None, state_dir=No
         "streak": verdict.streak,
         "reason": verdict.reason,
     }
+
 
 def do(what: str, **kwargs: Any) -> Any:
     """Unified execution entry — Agent 只需记住这一个函数名。
@@ -731,6 +804,7 @@ def do(what: str, **kwargs: Any) -> Any:
         "eval_ic": quick_eval,
         "eval_ic_decay": eval_ic_decay,
         "evaluate_factors": evaluate_factors,
+        "conditional_ic": conditional_ic,
         "load_factors": load_factors,
         "load_market_data": load_market_data,
         "compute_factors": compute_factors,
@@ -1347,8 +1421,11 @@ def certify_factor(
     gate_kwargs = {
         k: v
         for k, v in (gates or {}).items()
-        if k in (
-            "min_windows", "min_oos_sharpe", "max_decay",
+        if k
+        in (
+            "min_windows",
+            "min_oos_sharpe",
+            "max_decay",
             "min_direction_consistency",
         )
     }
@@ -1396,7 +1473,11 @@ def backtest_weights(
     from analysis_v2.backtesting.strategy_runner import execute_weights
 
     cost_fields = (
-        "commission", "slippage", "stamp_tax", "stamp_tax_direction", "risk_free_rate",
+        "commission",
+        "slippage",
+        "stamp_tax",
+        "stamp_tax_direction",
+        "risk_free_rate",
     )
     cost_kwargs = {k: v for k, v in (costs or {}).items() if k in cost_fields}
     trading_costs = (
@@ -1406,12 +1487,15 @@ def backtest_weights(
     )
 
     result = execute_weights(
-        weights, returns, costs=trading_costs, execution_lag=execution_lag,
+        weights,
+        returns,
+        costs=trading_costs,
+        execution_lag=execution_lag,
     )
 
     net = result.net_returns.dropna()
     ann_return = float(net.mean() * 252) if len(net) else 0.0
-    ann_vol = float(net.std() * (252 ** 0.5)) if len(net) > 1 else 0.0
+    ann_vol = float(net.std() * (252**0.5)) if len(net) > 1 else 0.0
     sharpe = ann_return / ann_vol if ann_vol > 1e-12 else 0.0
     cum = (1.0 + net).cumprod()
     max_dd = float((cum / cum.cummax() - 1.0).min()) if len(cum) else 0.0
@@ -1466,7 +1550,10 @@ def eval_expression(
     Raises:
         ValueError: If ``expression`` fails the safety whitelist check.
     """
-    from analysis_v2.factors.expression.evaluator import evaluate_panel_expression, is_safe
+    from analysis_v2.factors.expression.evaluator import (
+        evaluate_panel_expression,
+        is_safe,
+    )
 
     if not is_safe(expression):
         raise ValueError(f"unsafe or invalid expression: {expression!r}")

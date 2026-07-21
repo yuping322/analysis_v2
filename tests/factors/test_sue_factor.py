@@ -54,7 +54,9 @@ class TestAlignToDisclosureDateWithData:
 
         assert len(aligned) == len(eps_series)
         assert not aligned.index.equals(eps_series.index)
-        for original_date, new_date in zip(eps_series.index, aligned.index, strict=True):
+        for original_date, new_date in zip(
+            eps_series.index, aligned.index, strict=True
+        ):
             assert new_date == original_date + pd.Timedelta(days=25)
         # Values themselves must be preserved, only the index moves.
         np.testing.assert_array_equal(aligned.to_numpy(), eps_series.to_numpy())
@@ -75,6 +77,56 @@ class TestAlignToDisclosureDateWithData:
         aligned = factor._align_to_disclosure_date("000001.SZ", eps_series, None)
         assert len(aligned) == len(eps_series)
         assert aligned.index[0] == eps_series.index[0] + pd.Timedelta(days=30)
+
+    def test_handles_tushare_native_schema_end_date_plus_ann_date(self, eps_series):
+        """tushare_adapter.L2836 调用 self._pro.disclosure() 返回的真实 schema 是
+        `end_date` (报告期末日) + `ann_date` (公告日)，文档里 abstract_data_source
+        契约是 `report_date` + `actual_date`。_align_to_disclosure_date 内部容错
+        按 ("report_date","end_date") / ("actual_date","disclosure_date","ann_date")
+        顺序匹配，必须能命中 tushare 原生列名而不是回退（W2.1 防御测试）。
+        """
+        factor = SUEFactor()
+        disclosure_df = pd.DataFrame(
+            {
+                "end_date": eps_series.index,
+                "ann_date": eps_series.index + pd.Timedelta(days=40),
+            }
+        )
+        mock_ds = MagicMock()
+        mock_ds.get_disclosure_date.return_value = disclosure_df
+        DataSourceContext.set_data_source(mock_ds)
+
+        aligned = factor._align_to_disclosure_date("000001.SZ", eps_series, None)
+        assert len(aligned) == len(eps_series)
+        # 每一行都应该被对齐到 ann_date（晚 40 天），而不是回退到 report_date
+        for orig, new in zip(eps_series.index, aligned.index, strict=True):
+            assert new == orig + pd.Timedelta(days=40), (
+                f"row {orig}: expected align to ann_date (+40d), got {new}"
+            )
+
+    def test_handles_abstract_contract_schema_report_plus_actual(self, eps_series):
+        """abstract_data_source.get_disclosure_date 文档承诺的 schema 是
+        `report_date` + `actual_date`。即使 tushare adapter 当前返回的不同，
+        其他 adapter（akshare/baostock/未来）按契约实现时也必须能被识别。
+        这是 W2.1 防御测试的最小契约保证。"""
+        factor = SUEFactor()
+        disclosure_df = pd.DataFrame(
+            {
+                "report_date": eps_series.index,
+                "actual_date": eps_series.index + pd.Timedelta(days=35),
+                "disclosure_date": eps_series.index + pd.Timedelta(days=35),
+                "report_type": ["1Q", "2Q", "3Q", "4Q"] * 4,
+            }
+        )
+        mock_ds = MagicMock()
+        mock_ds.get_disclosure_date.return_value = disclosure_df
+        DataSourceContext.set_data_source(mock_ds)
+
+        aligned = factor._align_to_disclosure_date("000001.SZ", eps_series, None)
+        assert len(aligned) == len(eps_series)
+        # actual_date 优先于 disclosure_date（events.py L613-620 顺序）
+        for orig, new in zip(eps_series.index, aligned.index, strict=True):
+            assert new == orig + pd.Timedelta(days=35)
 
     def test_drops_report_dates_missing_from_mapping(self, eps_series):
         """If disclosure data only covers some quarters, unmapped quarters

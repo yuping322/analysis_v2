@@ -76,7 +76,7 @@ def main():
             ),
             db AS (
                 SELECT symbol, date::DATE date, ps_ttm, pcf_ttm
-                FROM read_parquet('daily_basic/**/*.parquet', hive_partitioning=true)
+                FROM read_parquet('daily_basic/**/*.parquet', hive_partitioning=true, union_by_name=True)
             )
             SELECT
                 v.symbol, v.date,
@@ -127,8 +127,8 @@ def main():
                 cl.volume, cl.amount,
                 COALESCE(cl.turnover_rate, db.turnover_rate_f) AS turnover_rate,
                 cl.adjust, cl._source
-            FROM read_parquet('stock_daily/**/*.parquet', hive_partitioning=true) cl
-            LEFT JOIN read_parquet('daily_basic/**/*.parquet', hive_partitioning=true) db
+            FROM read_parquet('stock_daily/**/*.parquet', hive_partitioning=true, union_by_name=True) cl
+            LEFT JOIN read_parquet('daily_basic/**/*.parquet', hive_partitioning=true, union_by_name=True) db
                 ON cl.symbol = db.symbol AND cl.date = db.date
         ) TO '{staging_d_data}' (FORMAT PARQUET, PARTITION_BY (date), OVERWRITE_OR_IGNORE);
     """)
@@ -178,7 +178,7 @@ def main():
     nd2, tr = con.execute("""
         SELECT count(*),
                count(CASE WHEN turnover_rate IS NULL THEN 1 END)
-        FROM read_parquet('stock_daily/**/*.parquet', hive_partitioning=true)
+        FROM read_parquet('stock_daily/**/*.parquet', hive_partitioning=true, union_by_name=True)
     """).fetchone()
     print(f"\n  stock_valuation: {n:,} rows")
     print(f"    ps_ratio:   {ps/n*100:.1f}% null (before 34%)")

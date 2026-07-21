@@ -45,29 +45,56 @@ CASH_ETF = "511880.SH"
 
 # ── ETF definitions ──
 ETF_CODES: dict[str, str] = {
-    "510300.SH": "沪深300", "510050.SH": "上证50", "510500.SH": "中证500",
-    "512100.SH": "中证1000", "159915.SZ": "创业板", "512880.SH": "证券",
-    "512800.SH": "银行", "512200.SH": "房地产", "512690.SH": "酒",
-    "159928.SZ": "消费", "512010.SH": "医药", "512170.SH": "医疗",
-    "512760.SH": "芯片", "512480.SH": "半导体", "515700.SH": "新能源车",
-    "515030.SH": "新能源车2", "515050.SH": "通信", "159980.SZ": "有色",
-    "518880.SH": "黄金", "513100.SH": "纳指", "513500.SH": "标普500",
-    "513050.SH": "中概互联网", "513180.SH": "恒生科技",
+    "510300.SH": "沪深300",
+    "510050.SH": "上证50",
+    "510500.SH": "中证500",
+    "512100.SH": "中证1000",
+    "159915.SZ": "创业板",
+    "512880.SH": "证券",
+    "512800.SH": "银行",
+    "512200.SH": "房地产",
+    "512690.SH": "酒",
+    "159928.SZ": "消费",
+    "512010.SH": "医药",
+    "512170.SH": "医疗",
+    "512760.SH": "芯片",
+    "512480.SH": "半导体",
+    "515700.SH": "新能源车",
+    "515030.SH": "新能源车2",
+    "515050.SH": "通信",
+    "159980.SZ": "有色",
+    "518880.SH": "黄金",
+    "513100.SH": "纳指",
+    "513500.SH": "标普500",
+    "513050.SH": "中概互联网",
+    "513180.SH": "恒生科技",
 }
 
 ETF2IND: dict[str, str | list[str]] = {
-    "512010.SH": "医药生物", "512170.SH": "医药生物",
-    "512690.SH": "食品饮料", "512760.SH": "电子", "512480.SH": "电子",
-    "512880.SH": "非银金融", "512800.SH": "银行", "512200.SH": "房地产",
+    "512010.SH": "医药生物",
+    "512170.SH": "医药生物",
+    "512690.SH": "食品饮料",
+    "512760.SH": "电子",
+    "512480.SH": "电子",
+    "512880.SH": "非银金融",
+    "512800.SH": "银行",
+    "512200.SH": "房地产",
     "159928.SZ": ["食品饮料", "商贸零售", "家用电器"],
-    "515700.SH": "汽车", "515030.SH": "汽车",
-    "515050.SH": "通信", "159980.SZ": "有色金属",
+    "515700.SH": "汽车",
+    "515030.SH": "汽车",
+    "515050.SH": "通信",
+    "159980.SZ": "有色金属",
 }
 
 CASH_ETFS = {"511010.SH", "511220.SH", "511880.SH"}
-BROAD_ETFS = {"510300.SH", "510050.SH", "510500.SH", "512100.SH",
-              "159915.SZ", "588000.SH"}
-
+BROAD_ETFS = {
+    "510300.SH",
+    "510050.SH",
+    "510500.SH",
+    "512100.SH",
+    "159915.SZ",
+    "588000.SH",
+}
 
 
 def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
@@ -83,8 +110,13 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
     """
     import time as _time
     from analysis_v2.backtesting.etf_backtest import (
-        COMM, SLIP, STAMP_DUTY,
-        run_beta_only, run_beta_alpha, run_alpha_only, _compute_metrics,
+        COMM,
+        SLIP,
+        STAMP_DUTY,
+        run_beta_only,
+        run_beta_alpha,
+        run_alpha_only,
+        _compute_metrics,
     )
     from analysis_v2.core.config import TEMP_DIR
     from analysis_v2.core.run_context import get_run_context
@@ -116,19 +148,25 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
         FROM read_parquet('data_cache/market_data/daily/etf_hist/**/*.parquet', union_by_name=True)
         WHERE UPPER(etf_code) IN ({ec_str}) AND date >= '{start}' AND date <= '{end}'
     """).fetchdf()
-    etf_close = etf_close.drop_duplicates(["d", "s"]).pivot(
-        index="d", columns="s", values="close"
-    ).sort_index().astype(float)
-    out(f"  ETF close: {etf_close.shape} [{_time.time()-t_start:.0f}s]")
+    etf_close = (
+        etf_close.drop_duplicates(["d", "s"])
+        .pivot(index="d", columns="s", values="close")
+        .sort_index()
+        .astype(float)
+    )
+    out(f"  ETF close: {etf_close.shape} [{_time.time() - t_start:.0f}s]")
 
     etf_volume = conn.execute(f"""
         SELECT UPPER(etf_code) s, date::DATE d, volume
         FROM read_parquet('data_cache/market_data/daily/etf_hist/**/*.parquet', union_by_name=True)
         WHERE UPPER(etf_code) IN ({ec_str}) AND date >= '{start}' AND date <= '{end}'
     """).fetchdf()
-    etf_volume = etf_volume.drop_duplicates(["d", "s"]).pivot(
-        index="d", columns="s", values="volume"
-    ).sort_index().astype(float)
+    etf_volume = (
+        etf_volume.drop_duplicates(["d", "s"])
+        .pivot(index="d", columns="s", values="volume")
+        .sort_index()
+        .astype(float)
+    )
 
     # Industry → stock mapping
     idf = conn.execute("""
@@ -138,7 +176,7 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
     ind_map: dict[str, list[str]] = {}
     for _, r in idf.iterrows():
         ind_map.setdefault(str(r["industry_l1"]), []).append(str(r["s"]))
-    out(f"  Industries: {len(ind_map)} [{_time.time()-t_start:.0f}s]")
+    out(f"  Industries: {len(ind_map)} [{_time.time() - t_start:.0f}s]")
 
     # HS300 PIT
     hsn = conn.execute("""
@@ -149,7 +187,7 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
     hb_pit: dict[str, set[str]] = {}
     for _, r in hsn.iterrows():
         hb_pit.setdefault(str(r["date"])[:10], set()).add(str(r["s"]))
-    out(f"  PIT: {len(hb_pit)} dates [{_time.time()-t_start:.0f}s]")
+    out(f"  PIT: {len(hb_pit)} dates [{_time.time() - t_start:.0f}s]")
 
     # Stock close + volume (HS300 universe)
     latest_snap = max(hb_pit.keys())
@@ -157,35 +195,47 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
     scl_list = []
     stock_syms = list(hs300_all)
     for i in range(0, len(stock_syms), 50):
-        cs = ",".join(repr(s) for s in stock_syms[i:i + 50])
-        scl_list.append(conn.execute(f"""
+        cs = ",".join(repr(s) for s in stock_syms[i : i + 50])
+        scl_list.append(
+            conn.execute(f"""
             SELECT UPPER(symbol) s, date::DATE d, close
             FROM read_parquet('data_cache/market_data/daily/stock_daily/**/*.parquet', union_by_name=True)
             WHERE UPPER(symbol) IN ({cs}) AND date >= '{start}' AND date <= '{end}' AND adjust='none'
-        """).fetchdf())
+        """).fetchdf()
+        )
     dfc = pd.concat(scl_list, ignore_index=True)
-    stock_close = dfc.drop_duplicates(["d", "s"]).pivot(
-        index="d", columns="s", values="close"
-    ).sort_index().astype(float)
+    stock_close = (
+        dfc.drop_duplicates(["d", "s"])
+        .pivot(index="d", columns="s", values="close")
+        .sort_index()
+        .astype(float)
+    )
     gs = [s for s in stock_close.columns if stock_close[s].notna().sum() >= 250]
     stock_close = stock_close[gs]
-    out(f"  Stock close: {stock_close.shape} [{_time.time()-t_start:.0f}s]")
+    out(f"  Stock close: {stock_close.shape} [{_time.time() - t_start:.0f}s]")
 
     svl_list = []
     for i in range(0, len(stock_close.columns), 50):
-        cs = ",".join(repr(c) for c in list(stock_close.columns)[i:i + 50])
-        svl_list.append(conn.execute(f"""
+        cs = ",".join(repr(c) for c in list(stock_close.columns)[i : i + 50])
+        svl_list.append(
+            conn.execute(f"""
             SELECT UPPER(symbol) s, date::DATE d, volume
             FROM read_parquet('data_cache/market_data/daily/stock_daily/**/*.parquet', union_by_name=True)
             WHERE UPPER(symbol) IN ({cs}) AND date >= '{start}' AND date <= '{end}' AND adjust='none'
-        """).fetchdf())
+        """).fetchdf()
+        )
     dfv = pd.concat(svl_list, ignore_index=True)
-    stock_volume = dfv.drop_duplicates(["d", "s"]).pivot(
-        index="d", columns="s", values="volume"
-    ).sort_index().astype(float)[
-        [c for c in stock_close.columns if c in stock_volume.columns]
-    ]
-    out(f"  Stock volume: {stock_volume.shape} [{_time.time()-t_start:.0f}s]")
+    stock_volume = (
+        dfv.drop_duplicates(["d", "s"])
+        .pivot(index="d", columns="s", values="volume")
+        .sort_index()
+        .astype(float)
+    )
+    # 对齐 stock_volume 列到 stock_close（修 pre-existing bug：原代码在自家字面量里
+    # 引用尚未构造完的 stock_volume，触发 UnboundLocalError）
+    common_cols = [c for c in stock_close.columns if c in stock_volume.columns]
+    stock_volume = stock_volume[common_cols]
+    out(f"  Stock volume: {stock_volume.shape} [{_time.time() - t_start:.0f}s]")
     conn.close()
 
     # ── Run backtest ──
@@ -198,17 +248,30 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
         nav = run_alpha_only(stock_close, stock_volume, hb_pit)
     else:  # beta_alpha
         nav = run_beta_alpha(
-            etf_close, etf_volume, stock_close, stock_volume,
-            hb_pit, ind_map,
+            etf_close,
+            etf_volume,
+            stock_close,
+            stock_volume,
+            hb_pit,
+            ind_map,
         )
 
     elapsed = _time.time() - t_bk
-    benchmark = etf_close.get("510300.SH", etf_close.iloc[:, 0]) / etf_close.get("510300.SH", etf_close.iloc[:, 0]).iloc[0]
+    benchmark = (
+        etf_close.get("510300.SH", etf_close.iloc[:, 0])
+        / etf_close.get("510300.SH", etf_close.iloc[:, 0]).iloc[0]
+    )
     metrics = _compute_metrics(nav, benchmark)
     metrics["elapsed_seconds"] = round(elapsed, 1)
 
     # ── Save results ──
-    nav.to_parquet(out_dir / "nav.parquet")
+    # nav 是 pd.Series；to_parquet 在 Series 上不存在（pre-existing bug），转 DataFrame
+    nav.to_frame("nav").to_parquet(out_dir / "nav.parquet")
+    # 月度收益序列：DSR/PBO 校准脚本（scripts/eval_beta_alpha_v20_credibility.py）
+    # 与 v19 历史扫描可比对的输入。resample("ME") 对齐 v19 月末调仓口径。
+    nav.resample("ME").last().pct_change().dropna().to_frame("monthly_ret").to_csv(
+        out_dir / "monthly_returns.csv"
+    )
     (out_dir / "result.json").write_text(
         json.dumps(metrics, indent=2, ensure_ascii=False), encoding="utf-8"
     )
@@ -224,11 +287,11 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
 
 | Metric | Value |
 |:---|---:|
-| Annual Return | {metrics["annual_return"]*100:.2f}% |
+| Annual Return | {metrics["annual_return"] * 100:.2f}% |
 | Sharpe Ratio | {metrics["sharpe_ratio"]:.2f} |
-| Max Drawdown | {metrics["max_drawdown"]*100:.2f}% |
-| Total Return | {metrics["total_return"]*100:.2f}% |
-| Win Rate | {metrics["win_rate"]*100:.1f}% |
+| Max Drawdown | {metrics["max_drawdown"] * 100:.2f}% |
+| Total Return | {metrics["total_return"] * 100:.2f}% |
+| Win Rate | {metrics["win_rate"] * 100:.1f}% |
 | Calmar Ratio | {metrics["calmar_ratio"]:.2f} |
 | Information Ratio | {metrics["information_ratio"]:.2f} |
 | vs HS300 | benchmark |
@@ -252,9 +315,11 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
     (out_dir / "report.md").write_text(report, encoding="utf-8")
 
     out(f"  Done in {elapsed:.1f}s", style="green")
-    out(f"  Annual Return: {metrics['annual_return']*100:.2f}%", style="bold")
-    out(f"  Sharpe: {metrics['sharpe_ratio']:.2f}  MaxDD: {metrics['max_drawdown']*100:.2f}%")
-    out(f"  Total Return: {metrics['total_return']*100:.2f}%")
+    out(f"  Annual Return: {metrics['annual_return'] * 100:.2f}%", style="bold")
+    out(
+        f"  Sharpe: {metrics['sharpe_ratio']:.2f}  MaxDD: {metrics['max_drawdown'] * 100:.2f}%"
+    )
+    out(f"  Total Return: {metrics['total_return'] * 100:.2f}%")
     out(f"  Output: {out_dir}/")
 
     if args.json:
@@ -266,6 +331,7 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
         "metrics": metrics,
         "output_dir": str(out_dir),
     }
+
 
 def register(subparsers) -> None:
     """Register 'etf' subcommand."""
@@ -282,9 +348,13 @@ def register(subparsers) -> None:
     bp = sp.add_parser("backtest", help="跑 ETF 轮动策略回测（Beta+Alpha 全量）")
     bp.add_argument("--start", type=str, default=None, help="开始日期 (YYYY-MM-DD)")
     bp.add_argument("--end", type=str, default=None, help="结束日期 (YYYY-MM-DD)")
-    bp.add_argument("--mode", type=str, default="beta_alpha",
-                    choices=["beta", "beta_alpha", "alpha_only"],
-                    help="回测模式: beta=纯ETF轮动, beta_alpha=全量, alpha_only=纯个股")
+    bp.add_argument(
+        "--mode",
+        type=str,
+        default="beta_alpha",
+        choices=["beta", "beta_alpha", "alpha_only"],
+        help="回测模式: beta=纯ETF轮动, beta_alpha=全量, alpha_only=纯个股",
+    )
     bp.add_argument("--json", action="store_true", help="JSON 输出")
 
     p.set_defaults(handler=_dispatch)
@@ -321,12 +391,12 @@ def _compute_trend_r2(close: pd.DataFrame, window: int = 20) -> pd.DataFrame:
         vals = close[col].values
         ci = result.columns.get_loc(col)
         for i in range(window, n):
-            y = vals[i - window:i]
+            y = vals[i - window : i]
             mask = np.isfinite(y)
             if mask.sum() < 5:
                 continue
             yc = y[mask] - y[mask].mean()
-            xc = x_idx[i - window:i][mask] - x_idx[i - window:i][mask].mean()
+            xc = x_idx[i - window : i][mask] - x_idx[i - window : i][mask].mean()
             denom = np.sum(xc**2) * np.sum(yc**2)
             if denom < 1e-12:
                 continue
@@ -376,7 +446,7 @@ def _load_all_stock_data(
     chunk_size = 50
     all_dfs = []
     for i in range(0, len(symbols), chunk_size):
-        chunk = symbols[i:i + chunk_size]
+        chunk = symbols[i : i + chunk_size]
         cs = ", ".join(repr(s) for s in chunk)
         df = C.execute(f"""
             SELECT UPPER(symbol) AS s, date::DATE AS d, close, volume, high, low
@@ -386,11 +456,22 @@ def _load_all_stock_data(
         if len(df) > 0:
             all_dfs.append(df)
     if not all_dfs:
-        return {"close": pd.DataFrame(), "volume": pd.DataFrame(), "high": pd.DataFrame(), "low": pd.DataFrame()}
+        return {
+            "close": pd.DataFrame(),
+            "volume": pd.DataFrame(),
+            "high": pd.DataFrame(),
+            "low": pd.DataFrame(),
+        }
     raw = pd.concat(all_dfs, ignore_index=True)
     panels = {}
     for col in ["close", "volume", "high", "low"]:
-        sub = raw[["d", "s", col]].drop_duplicates(["d", "s"]).pivot(index="d", columns="s", values=col).sort_index().astype(float)
+        sub = (
+            raw[["d", "s", col]]
+            .drop_duplicates(["d", "s"])
+            .pivot(index="d", columns="s", values=col)
+            .sort_index()
+            .astype(float)
+        )
         panels[col] = sub
     panels["volume"] = panels["volume"].fillna(0)
     panels["high"] = panels["high"].ffill().bfill()
@@ -401,6 +482,7 @@ def _load_all_stock_data(
 # ══════════════════════════════════════════════════════════════════════
 # _cmd_run — Full ETF+Alpha daily signal
 # ══════════════════════════════════════════════════════════════════════
+
 
 def _cmd_run(args) -> dict[str, Any]:
     """Execute full ETF rotation + stock selection for a given date."""
@@ -421,18 +503,24 @@ def _cmd_run(args) -> dict[str, Any]:
         FROM read_parquet('data_cache/market_data/daily/etf_hist/**/*.parquet', union_by_name=True)
         WHERE UPPER(etf_code) IN ({ec_str}) AND date >= '{start_date}' AND date <= '{end_date}'
     """).fetchdf()
-    etf_close_p = etf_close.drop_duplicates(["d", "s"]).pivot(
-        index="d", columns="s", values="close"
-    ).sort_index().astype(float)
+    etf_close_p = (
+        etf_close.drop_duplicates(["d", "s"])
+        .pivot(index="d", columns="s", values="close")
+        .sort_index()
+        .astype(float)
+    )
 
     if len(etf_close_p) < 20:
         C.close()
-        return {"exit_code": 1, "error": f"Not enough ETF data: {len(etf_close_p)} rows < 20"}
+        return {
+            "exit_code": 1,
+            "error": f"Not enough ETF data: {len(etf_close_p)} rows < 20",
+        }
 
     # 2. Compute Beta scores (vol+trnd)
     vol_r = _compute_vol_rank(etf_close_p, BETA_WINDOW)
     trnd_r = _compute_trend_r2(etf_close_p, BETA_WINDOW)
-    beta_score = (vol_r * 0.5 + trnd_r * 0.5)
+    beta_score = vol_r * 0.5 + trnd_r * 0.5
 
     # 3. Pick top-3 ETFs
     latest_date = etf_close_p.index[-1]
@@ -480,8 +568,12 @@ def _cmd_run(args) -> dict[str, Any]:
                     ind_stocks.extend(ind2.get(ind, []))
             else:
                 ind_stocks = ind2.get(industry, [])
-            ind_stocks = [s for s in ind_stocks if s in pit_members and s in latest_vpt.index]
-            top_inds = latest_vpt[ind_stocks].sort_values(ascending=False).head(ALPHA_TOP_N)
+            ind_stocks = [
+                s for s in ind_stocks if s in pit_members and s in latest_vpt.index
+            ]
+            top_inds = (
+                latest_vpt[ind_stocks].sort_values(ascending=False).head(ALPHA_TOP_N)
+            )
             for sym in top_inds.index:
                 if sym not in selected_stocks:
                     selected_stocks.append(sym)
@@ -502,9 +594,23 @@ def _cmd_run(args) -> dict[str, Any]:
         score = latest_vpt.get(sym, 0.0)
         stock_picks.append({"symbol": sym, "vpt20_score": round(score, 4)})
 
-    top_etf_info = [{"code": c, "name": ETF_CODES.get(c, c), "beta_score": round(latest_scores[c], 4)} for c in top_etfs]
-    all_etf_rankings = [{"rank": i+1, "code": c, "name": ETF_CODES.get(c, c), "beta_score": round(s, 4)}
-                        for i, (c, s) in enumerate(latest_scores.items())]
+    top_etf_info = [
+        {
+            "code": c,
+            "name": ETF_CODES.get(c, c),
+            "beta_score": round(latest_scores[c], 4),
+        }
+        for c in top_etfs
+    ]
+    all_etf_rankings = [
+        {
+            "rank": i + 1,
+            "code": c,
+            "name": ETF_CODES.get(c, c),
+            "beta_score": round(s, 4),
+        }
+        for i, (c, s) in enumerate(latest_scores.items())
+    ]
 
     output = {
         "date": end_date,
@@ -516,11 +622,17 @@ def _cmd_run(args) -> dict[str, Any]:
 
     out_file = out_dir / "result.json"
     with open(out_file, "w") as f:
-        json.dump(output, f, indent=2, ensure_ascii=False, default=lambda x: float(x) if hasattr(x, 'item') else str(x))
+        json.dump(
+            output,
+            f,
+            indent=2,
+            ensure_ascii=False,
+            default=lambda x: float(x) if hasattr(x, "item") else str(x),
+        )
 
     # Print summary
     out(f"\nETF 轮动信号 ({end_date}):", style="bold")
-    out(f"  Top ETF: {', '.join(f'{c}({ETF_CODES.get(c,c)})' for c in top_etfs)}")
+    out(f"  Top ETF: {', '.join(f'{c}({ETF_CODES.get(c, c)})' for c in top_etfs)}")
     out(f"  选股: {len(stock_picks)} 只")
     out(f"  输出: {out_dir}/")
 
@@ -530,6 +642,7 @@ def _cmd_run(args) -> dict[str, Any]:
 # ══════════════════════════════════════════════════════════════════════
 # _cmd_score — Show ETF rankings only
 # ══════════════════════════════════════════════════════════════════════
+
 
 def _cmd_score(args) -> dict[str, Any]:
     """Show current ETF scores and rankings."""
@@ -549,12 +662,19 @@ def _cmd_score(args) -> dict[str, Any]:
     if close.empty:
         return {"exit_code": 0, "message": "No ETF data found", "scores": []}
 
-    close_p = close.drop_duplicates(["d", "s"]).pivot(
-        index="d", columns="s", values="close"
-    ).sort_index().astype(float)
+    close_p = (
+        close.drop_duplicates(["d", "s"])
+        .pivot(index="d", columns="s", values="close")
+        .sort_index()
+        .astype(float)
+    )
 
     if len(close_p) < 20:
-        return {"exit_code": 0, "message": f"Need >= 20 rows, have {len(close_p)}", "scores": []}
+        return {
+            "exit_code": 0,
+            "message": f"Need >= 20 rows, have {len(close_p)}",
+            "scores": [],
+        }
 
     vol_r = _compute_vol_rank(close_p)
     trnd_r = _compute_trend_r2(close_p)
@@ -567,7 +687,12 @@ def _cmd_score(args) -> dict[str, Any]:
     for i, (code, sc) in enumerate(score.items(), 1):
         name = ETF_CODES.get(code, code)
         out(f"  {i:>4} {code:<12} {name:<12} {sc:>7.3f}")
-        scores_list.append({"rank": i, "code": code, "name": name, "score": round(sc, 4)})
-    out(f"\n  推荐 ETF (Top-{BETA_TOP_N}): {', '.join(score.head(BETA_TOP_N).index)}", style="green")
+        scores_list.append(
+            {"rank": i, "code": code, "name": name, "score": round(sc, 4)}
+        )
+    out(
+        f"\n  推荐 ETF (Top-{BETA_TOP_N}): {', '.join(score.head(BETA_TOP_N).index)}",
+        style="green",
+    )
 
     return {"exit_code": 0, "scores": scores_list, "date": end_date}

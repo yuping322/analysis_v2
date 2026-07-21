@@ -33,17 +33,30 @@ STAMP_DUTY = 0.0005
 CASH_ETF = "511880.SH"
 
 # ── ETF definitions ──
-BROAD_ETFS: set[str] = {"510300.SH", "510050.SH", "510500.SH",
-                         "512100.SH", "159915.SZ", "588000.SH"}
+BROAD_ETFS: set[str] = {
+    "510300.SH",
+    "510050.SH",
+    "510500.SH",
+    "512100.SH",
+    "159915.SZ",
+    "588000.SH",
+}
 FIXED_INCOME_ETFS: set[str] = {"511010.SH", "511220.SH", "511880.SH"}
 
 ETF2IND: dict[str, str | list[str]] = {
-    "512010.SH": "医药生物", "512170.SH": "医药生物",
-    "512690.SH": "食品饮料", "512760.SH": "电子", "512480.SH": "电子",
-    "512880.SH": "非银金融", "512800.SH": "银行", "512200.SH": "房地产",
+    "512010.SH": "医药生物",
+    "512170.SH": "医药生物",
+    "512690.SH": "食品饮料",
+    "512760.SH": "电子",
+    "512480.SH": "电子",
+    "512880.SH": "非银金融",
+    "512800.SH": "银行",
+    "512200.SH": "房地产",
     "159928.SZ": ["食品饮料", "商贸零售", "家用电器"],
-    "515700.SH": "汽车", "515030.SH": "汽车",
-    "515050.SH": "通信", "159980.SZ": "有色金属",
+    "515700.SH": "汽车",
+    "515030.SH": "汽车",
+    "515050.SH": "通信",
+    "159980.SZ": "有色金属",
 }
 
 # ── Helpers ──
@@ -99,11 +112,91 @@ def _compute_beta_score(etf_close: pd.DataFrame, window: int = 20) -> pd.DataFra
 def _compute_vpt20(close: pd.DataFrame, volume: pd.DataFrame) -> pd.DataFrame:
     """Compute windowed VPT(20d), ranked cross-sectionally."""
     pct_chg = close.pct_change().fillna(0)
-    vpt = (pct_chg * volume).rolling(20).sum() / volume.rolling(20).sum().replace(0, np.nan)
+    vpt = (pct_chg * volume).rolling(20).sum() / volume.rolling(20).sum().replace(
+        0, np.nan
+    )
     return vpt.rank(axis=1, pct=True).fillna(0.5)
 
 
-def _compute_metrics(nav: pd.Series, benchmark: pd.Series | None = None) -> dict[str, float]:
+def compute_beta_alpha_eligibility(
+    etf_close: pd.DataFrame,
+    stock_close: pd.DataFrame,
+    hb_pit: dict[str, set[str]],
+    ind_map: dict[str, list[str]],
+    broad_top_n: int = 20,
+    alpha_top_n: int = 5,
+) -> dict[str, set[str]]:
+    """拼 Beta+Alpha 每月合格股票集合（W1.2 行业内条件 IC scan 的 mask 输入）。
+
+    复刻 run_beta_alpha 内部"月末选 top-3 ETF → 经 ETF2IND/ind_map 解析到行业
+    → ∩ HS300 PIT 成分"的拼装逻辑（etf_backtest.py L286-345），但**只输出每月
+    合格集合**、不算 NAV，常用于 evaluation/conditional_ic.py::build_eligibility_mask
+    的输入。算法口径与 run_beta_alpha 一致，但作为独立函数不修改后者，避免影响
+    v19 字节级锁定（tests/test_etf_backtest.py::TestRunBetaAlphaDefaultsReproduceV19）。
+
+    Args:
+        etf_close: ETF close 面板（date × etf_code），用于 Beta 层选 ETF
+        stock_close: 个股 close 面板（date × symbol），用于把候选池限定在
+            有行情覆盖的股票上（与 run_beta_alpha 内部 `s in stock_close.columns`
+            检查一致；过滤掉 PIT 进入但已退市/无数据的 symbol）
+        hb_pit: {date_str(YYYY-MM-DD): set(symbol)}，HS300 PIT 月度快照
+        ind_map: {industry_l1: [symbols]}，申万一级 → 成分
+        broad_top_n: 与 run_beta_alpha 同名参数一致（默认 20）
+        alpha_top_n: 仅用于精确选股数；本函数输出"行业内候选池"，
+            不做 top-n 截断（条件 IC 框架按截面算 IC，需保留全候选，而非只留 5 只）
+
+    Returns:
+        {date_str: set(symbol)}，每月末合格股票集合
+    """
+    beta_scores = _compute_beta_score(etf_close)
+    dates = etf_close.index.tolist()
+    rebal_dates = sorted(
+        set(pd.date_range(dates[0], dates[-1], freq="ME").intersection(dates))
+    )
+
+    eligible_by_date: dict[str, set[str]] = {}
+    for t in rebal_dates:
+        y = t  # 月末当日作为评估日
+        v = (
+            beta_scores.loc[y].dropna()
+            if y in beta_scores.index
+            else pd.Series(dtype=float)
+        )
+        if len(v) == 0:
+            continue
+        top3 = v.sort_values(ascending=False).head(3).index.tolist()
+
+        y_str = str(y)[:10]
+        snap_dates = sorted(d for d in hb_pit if d <= y_str)
+        pit_set = hb_pit.get(snap_dates[-1], set()) if snap_dates else set()
+
+        sel: set[str] = set()
+        for e in top3:
+            if e in BROAD_ETFS:
+                # 宽基：整个 PIT 池里在 stock_close 有行情覆盖的部分都是候选
+                # （run_beta_alpha L318-323 里用 alpha_scores 排序后截 broad_top_n，
+                #  这里保留全 PIT 让条件 IC 框架自己处理 min_stocks/截面 dropna）
+                sel |= {s for s in pit_set if s in stock_close.columns}
+            elif e in ETF2IND:
+                ind_s = ETF2IND[e]
+                iss: list[str] = []
+                if isinstance(ind_s, list):
+                    for i_ind in ind_s:
+                        iss.extend(ind_map.get(i_ind, []))
+                else:
+                    iss = ind_map.get(ind_s, [])
+                iss = [s for s in iss if s in pit_set and s in stock_close.columns]
+                sel.update(iss)
+            elif e in FIXED_INCOME_ETFS:
+                continue
+        if sel:
+            eligible_by_date[y_str] = sel
+    return eligible_by_date
+
+
+def _compute_metrics(
+    nav: pd.Series, benchmark: pd.Series | None = None
+) -> dict[str, float]:
     """Compute performance metrics from a NAV series."""
     rets = nav.pct_change().dropna()
     ar = (1 + rets.mean()) ** 252 - 1
@@ -139,7 +232,9 @@ def _compute_metrics(nav: pd.Series, benchmark: pd.Series | None = None) -> dict
 # ── Backtest implementations ──
 
 
-def run_beta_only(etf_close: pd.DataFrame, etf_volume: pd.DataFrame | None = None) -> pd.Series:
+def run_beta_only(
+    etf_close: pd.DataFrame, etf_volume: pd.DataFrame | None = None
+) -> pd.Series:
     """Pure ETF rotation Beta layer backtest.
 
     Returns NAV Series (same index as etf_close).
@@ -287,7 +382,11 @@ def run_beta_alpha(
         if t not in rebal_dates:
             continue
 
-        v = beta_scores.loc[y].dropna() if y in beta_scores.index else beta_scores.loc[t].dropna()
+        v = (
+            beta_scores.loc[y].dropna()
+            if y in beta_scores.index
+            else beta_scores.loc[t].dropna()
+        )
         if len(v) == 0:
             pos = [(CASH_ETF, 1.0)]
             continue
@@ -331,10 +430,18 @@ def run_beta_alpha(
                     iss = ind_map.get(ind_s, [])
                 iss = [s for s in iss if s in pit_set and s in stock_close.columns]
                 iss = _drop_reversal_tail(iss, as_of)
-                ia = alpha_scores.loc[y, [s for s in iss if s in alpha_scores.columns]].dropna() \
-                    if y in alpha_scores.index \
-                    else alpha_scores.loc[t, [s for s in iss if s in alpha_scores.columns]].dropna()
-                top_is = ia.sort_values(ascending=False).head(alpha_top_n).index.tolist()
+                ia = (
+                    alpha_scores.loc[
+                        y, [s for s in iss if s in alpha_scores.columns]
+                    ].dropna()
+                    if y in alpha_scores.index
+                    else alpha_scores.loc[
+                        t, [s for s in iss if s in alpha_scores.columns]
+                    ].dropna()
+                )
+                top_is = (
+                    ia.sort_values(ascending=False).head(alpha_top_n).index.tolist()
+                )
                 for s in top_is:
                     if s not in sel and s in stock_close.columns:
                         sel.append(s)
@@ -344,7 +451,9 @@ def run_beta_alpha(
                 sel.append(e)
 
             picked_this_slot = sel[before:]
-            if picked_this_slot and all(s in stock_close.columns for s in picked_this_slot):
+            if picked_this_slot and all(
+                s in stock_close.columns for s in picked_this_slot
+            ):
                 slot_stocks[e] = picked_this_slot
 
         # Fallback: pick top VPT20 stocks from full universe
@@ -356,7 +465,8 @@ def run_beta_alpha(
             )
             candidates = _drop_reversal_tail(at.index.tolist(), as_of)
             sel.extend(
-                s for s in candidates[:broad_top_n]
+                s
+                for s in candidates[:broad_top_n]
                 if s in stock_close.columns and s in pit_set
             )
             if not sel:
@@ -392,7 +502,9 @@ def run_beta_alpha(
                 per_stock = slot_share * stock_weight / len(picks)
                 for s in picks:
                     weighted[s] = weighted.get(s, 0.0) + per_stock
-                weighted[etf_code] = weighted.get(etf_code, 0.0) + slot_share * (1 - stock_weight)
+                weighted[etf_code] = weighted.get(etf_code, 0.0) + slot_share * (
+                    1 - stock_weight
+                )
             pos = list(weighted.items())
             sc_cnt_w = sum(w for s, w in pos if s in stock_close.columns)
             ef_cnt_w = sum(w for s, w in pos if s in etf_close.columns)
@@ -460,7 +572,11 @@ def run_alpha_only(
             else alpha_scores.loc[t].dropna().sort_values(ascending=False)
         )
         ranked = at.index.tolist()
-        if reversal_filter_pct is not None and mom20 is not None and as_of in mom20.index:
+        if (
+            reversal_filter_pct is not None
+            and mom20 is not None
+            and as_of in mom20.index
+        ):
             avail = [s for s in ranked if s in mom20.columns]
             m = mom20.loc[as_of, avail].dropna()
             if len(m) >= 5:

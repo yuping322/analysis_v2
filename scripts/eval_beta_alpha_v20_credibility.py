@@ -28,9 +28,7 @@ from scipy import stats
 
 from analysis_v2.evaluation.statistics.significance.dsr import compute_dsr
 
-ARCHIVE_RESULTS = Path(
-    "research_old_backup/archive/etf_to_stock_beta_alpha/results"
-)
+ARCHIVE_RESULTS = Path("research_old_backup/archive/etf_to_stock_beta_alpha/results")
 OUT_DIR = Path("data_cache/temp/evaluation/beta_alpha_v20")
 
 # 从 v11-v19 研究脚本用 AST 解析出的真实网格大小（见 PR 描述的核对过程）。
@@ -110,8 +108,12 @@ def is_oos_bootstrap_degradation(
     if len(is_rets) < 30 or len(oos_rets) < 15:
         return {"error": "insufficient data for IS/OOS split"}
 
-    is_m = is_rets.resample("ME").apply(lambda x: (1 + x).prod() - 1).dropna().to_numpy()
-    oos_m = oos_rets.resample("ME").apply(lambda x: (1 + x).prod() - 1).dropna().to_numpy()
+    is_m = (
+        is_rets.resample("ME").apply(lambda x: (1 + x).prod() - 1).dropna().to_numpy()
+    )
+    oos_m = (
+        oos_rets.resample("ME").apply(lambda x: (1 + x).prod() - 1).dropna().to_numpy()
+    )
 
     real_is_sh = _annualized_sharpe(is_m)
     real_oos_sh = _annualized_sharpe(oos_m)
@@ -141,7 +143,9 @@ def is_oos_bootstrap_degradation(
     }
 
 
-def expected_max_sharpe_under_noise(observed_sharpes: np.ndarray, n_trials: int) -> dict[str, Any]:
+def expected_max_sharpe_under_noise(
+    observed_sharpes: np.ndarray, n_trials: int
+) -> dict[str, Any]:
     """Bailey & de Prado (2014) E[max Sharpe] 闭式解，用于扫描型过拟合诊断。
 
     与 compute_dsr() 不同：compute_dsr 对单一策略自身的收益/IC 时间序列做
@@ -175,15 +179,29 @@ def expected_max_sharpe_under_noise(observed_sharpes: np.ndarray, n_trials: int)
 
 
 def main() -> None:
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    report: dict[str, Any] = {
-        "known_data_gap": (
-            "v19 最终配置（纯 VPT20 Alpha，README 报告 OOS Sharpe 1.82）的 NAV "
-            "时间序列未持久化到仓库，只有 README 汇总数字。以下 DSR/PBO 分析基于"
-            "确实留有 NAV 的早期/中间版本（作为可信度下界参考），并非直接对 1.82 "
-            "这个数字做校正。需要用真实 ETF/HS300 数据重跑 v19 脚本，把 NAV 落盘"
-            "后才能对 1.82 本身做直接校正。"
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        description="Beta+Alpha W0.1 可信度校准（DSR/PBO）"
+    )
+    parser.add_argument(
+        "--nav-path",
+        type=str,
+        default=None,
+        help=(
+            "真实 v19 NAV parquet 路径（通常来自 "
+            "analysis-v2 etf backtest --mode beta_alpha 落盘的 "
+            "data_cache/temp/research/etf_backtest_beta_alpha_*/nav.parquet）。"
+            "提供后会对该 NAV 跑真实 DSR 校正，输出文件名加 _v19_real 后缀。"
+            "省略时仅基于 research_old_backup/archive/ 内的归档 NAV 做下界代理。"
         ),
+    )
+    args = parser.parse_args()
+
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+
+    # trial 计数方法论：v1→v19 真实试验数（脚本顶部硬编码，含 alpha 层 136 + beta v3 576 + beta v4 297）
+    report: dict[str, Any] = {
         "trial_count_methodology": {
             "alpha_layer_breakdown": ALPHA_LAYER_TRIALS,
             "n_trials_alpha_layer": N_TRIALS_ALPHA_LAYER,
@@ -193,40 +211,82 @@ def main() -> None:
         },
     }
 
-    # ── 1. DSR：对确实留有 NAV 的版本做真实校正 ──
-    nav_files = {
-        "original_beta_alpha_v1": "nav.parquet",  # README: Sharpe 0.97 (原始版)
-        "fixed_beta_alpha": "nav_fixed.parquet",  # README: Sharpe 0.49 (修复版 IS)
-        "v3final_beta_alpha_hs300proxy": "nav_beta_alpha.parquet",  # Sharpe 0.65
-        "v3final_pure_beta_control": "nav_pure_beta.parquet",  # Sharpe 0.67
-        "v3_etf_aggressive": "nav_aggressive.parquet",  # Sharpe 0.73
-        "v3_etf_defensive": "nav_defensive.parquet",  # Sharpe 0.72
-    }
-    dsr_results = {}
-    for label, fname in nav_files.items():
-        nav = _load_nav(fname)
-        dsr_results[label] = {
-            "at_n_trials=alpha_layer": dsr_on_nav(nav, N_TRIALS_ALPHA_LAYER),
-            "at_n_trials=full_lineage": dsr_on_nav(nav, N_TRIALS_FULL_LINEAGE),
+    if args.nav_path:
+        # ── 真实 v19 NAV 校准：直接对 1.82 这个数字做 DSR ──
+        from pathlib import Path
+
+        nav_path = Path(args.nav_path)
+        if not nav_path.exists():
+            raise FileNotFoundError(
+                f"--nav-path 指定的文件不存在: {nav_path}\n"
+                f"先跑: analysis-v2 etf backtest --mode beta_alpha"
+            )
+        nav_df = pd.read_parquet(nav_path)
+        nav_real = nav_df.iloc[:, 0]
+        nav_real.index = pd.to_datetime(nav_real.index)
+        nav_real = nav_real.sort_index()
+
+        report["v19_real_nav_calibration"] = {
+            "nav_path": str(nav_path),
+            "n_obs": int(len(nav_real)),
+            "period": f"{nav_real.index[0]:%Y-%m-%d} → {nav_real.index[-1]:%Y-%m-%d}",
+            "dsr_at_n_trials=alpha_layer": dsr_on_nav(nav_real, N_TRIALS_ALPHA_LAYER),
+            "dsr_at_n_trials=full_lineage": dsr_on_nav(nav_real, N_TRIALS_FULL_LINEAGE),
+            "pbo_like_split_at_2025_01_01": is_oos_bootstrap_degradation(
+                nav_real, "2025-01-01"
+            ),
         }
-    report["dsr_by_version"] = dsr_results
+        # 用真实 NAV 的 Sharpe 替换"known_data_gap"——已不再有 gap
+        report["conclusion"] = (
+            f"v19 真实 NAV 校准完成，DSR 校正向后 Sharpe 见 v19_real_nav_calibration。"
+            f"该数字直接对应 README 报告的 OOS Sharpe 1.82，与历史扫描 N_trials="
+            f"{N_TRIALS_FULL_LINEAGE} 校正后比较，触发 Gate A 决策。"
+        )
+        out_path = OUT_DIR / "credibility_v19_real.json"
+    else:
+        # ── 归档代理校准：复用历史留盘的 NAV 做下界参考 ──
+        report["known_data_gap"] = (
+            "v19 最终配置（纯 VPT20 Alpha，README 报告 OOS Sharpe 1.82）的 NAV "
+            "时间序列未持久化到仓库，只有 README 汇总数字。以下 DSR/PBO 分析基于"
+            "确实留有 NAV 的早期/中间版本（作为可信度下界参考），并非直接对 1.82 "
+            "这个数字做校正。需要用真实 ETF/HS300 数据重跑 v19 脚本，把 NAV 落盘"
+            "后才能对 1.82 本身做直接校正。"
+        )
 
-    # ── 2. IS/OOS bootstrap 退化检验（PBO 类比） ──
-    pbo_like_results = {}
-    for label, fname in nav_files.items():
-        nav = _load_nav(fname)
-        # 与 README 一致的 IS/OOS 分界（2020-2024 / 2025-2026）
-        pbo_like_results[label] = is_oos_bootstrap_degradation(nav, "2025-01-01")
-    report["pbo_like_by_version"] = pbo_like_results
+        # ── 1. DSR：对确实留有 NAV 的版本做真实校正 ──
+        nav_files = {
+            "original_beta_alpha_v1": "nav.parquet",  # README: Sharpe 0.97 (原始版)
+            "fixed_beta_alpha": "nav_fixed.parquet",  # README: Sharpe 0.49 (修复版 IS)
+            "v3final_beta_alpha_hs300proxy": "nav_beta_alpha.parquet",  # Sharpe 0.65
+            "v3final_pure_beta_control": "nav_pure_beta.parquet",  # Sharpe 0.67
+            "v3_etf_aggressive": "nav_aggressive.parquet",  # Sharpe 0.73
+            "v3_etf_defensive": "nav_defensive.parquet",  # Sharpe 0.72
+        }
+        dsr_results = {}
+        for label, fname in nav_files.items():
+            nav = _load_nav(fname)
+            dsr_results[label] = {
+                "at_n_trials=alpha_layer": dsr_on_nav(nav, N_TRIALS_ALPHA_LAYER),
+                "at_n_trials=full_lineage": dsr_on_nav(nav, N_TRIALS_FULL_LINEAGE),
+            }
+        report["dsr_by_version"] = dsr_results
 
-    # ── 3. 576 组 v3 扫描的期望最大值诊断 ──
-    scan_csv = ARCHIVE_RESULTS / "param_scan_v3.csv"
-    scan_df = pd.read_csv(scan_csv)
-    report["v3_576_scan_noise_diagnostic"] = expected_max_sharpe_under_noise(
-        scan_df["sharpe_ratio"].to_numpy(), n_trials=len(scan_df)
-    )
+        # ── 2. IS/OOS bootstrap 退化检验（PBO 类比） ──
+        pbo_like_results = {}
+        for label, fname in nav_files.items():
+            nav = _load_nav(fname)
+            # 与 README 一致的 IS/OOS 分界（2020-2024 / 2025-2026）
+            pbo_like_results[label] = is_oos_bootstrap_degradation(nav, "2025-01-01")
+        report["pbo_like_by_version"] = pbo_like_results
 
-    out_path = OUT_DIR / "credibility.json"
+        # ── 3. 576 组 v3 扫描的期望最大值诊断 ──
+        scan_csv = ARCHIVE_RESULTS / "param_scan_v3.csv"
+        scan_df = pd.read_csv(scan_csv)
+        report["v3_576_scan_noise_diagnostic"] = expected_max_sharpe_under_noise(
+            scan_df["sharpe_ratio"].to_numpy(), n_trials=len(scan_df)
+        )
+        out_path = OUT_DIR / "credibility_archive.json"
+
     out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2))
     print(f"Written: {out_path}")
     print(json.dumps(report, ensure_ascii=False, indent=2))
