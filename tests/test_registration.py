@@ -180,6 +180,8 @@ class TestNewFactorRegistration:
         # 股权发行代理因子（补齐 MGMT 六异象）
         "net_stock_issuance", "composite_equity_issuance",
         "net_operating_assets", "investment_to_assets", "mgmt_mispricing",
+        # 高频/期权相关因子（Yang-Zhang波动率/跳跃风险代理/QVIX隐含波动率）
+        "yang_zhang_vol_20", "jump_risk_overnight_20", "qvix_300etf",
     ]
 
     if _INTRADAY_ENABLED:

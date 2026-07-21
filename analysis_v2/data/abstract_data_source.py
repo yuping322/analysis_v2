@@ -462,6 +462,19 @@ class MacroMixin(ABC):
         """获取国内商品期货日线数据（可选实现）"""
         raise NotImplementedError
 
+    def get_index_implied_vol(
+        self,
+        index: str = "300etf",
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """获取期权隐含波动率指数（QVIX系列，可选实现，默认返回空表）
+
+        Args:
+            index: 标的，可选 "50etf"/"300etf"/"500etf"/"1000index"/"cyb"
+        """
+        return pd.DataFrame()
+
     # -- 汇率 --
     @abstractmethod
     def get_currency_exchange_rate(
@@ -1760,6 +1773,15 @@ class AbstractDataSource(
     ) -> pd.DataFrame:
         """获取国内商品期货日线数据（可选实现）"""
         raise NotImplementedError
+
+    def get_index_implied_vol(
+        self,
+        index: str = "300etf",
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """获取期权隐含波动率指数（QVIX系列，可选实现，默认返回空表）"""
+        return pd.DataFrame()
 
     # -- 汇率 --
 

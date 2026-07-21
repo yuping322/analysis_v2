@@ -3788,6 +3788,57 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             log_api_error("get_crude_oil", e)
             return pd.DataFrame()
 
+    _QVIX_MAP = {
+        "50etf": "index_option_50etf_qvix",
+        "300etf": "index_option_300etf_qvix",
+        "500etf": "index_option_500etf_qvix",
+        "1000index": "index_option_1000index_qvix",
+        "cyb": "index_option_cyb_qvix",
+    }
+
+    def get_index_implied_vol(
+        self,
+        index: str = "300etf",
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """期权隐含波动率指数（QVIX系列，国内版VIX）
+
+        AKShare: index_option_{index}_qvix，如 index_option_300etf_qvix()
+        Schema: implied_vol（列名未在受限网络环境下核实真实返回列，
+        见下方 col_map 的防御式归一化；未命中列名时返回原始列，不丢数据）
+
+        Args:
+            index: 标的，可选 "50etf"/"300etf"/"500etf"/"1000index"/"cyb"
+        """
+        self._require_available()
+        try:
+            if index not in self._QVIX_MAP:
+                logger.warning(
+                    f"Unknown QVIX index: {index}, available: {list(self._QVIX_MAP.keys())}"
+                )
+                return pd.DataFrame()
+            func = getattr(ak, self._QVIX_MAP[index], None)
+            if func is None:
+                return pd.DataFrame()
+            df = func()
+            if df is None or df.empty:
+                return pd.DataFrame()
+            col_map = {"date": "date", "收盘": "implied_vol", "qvix": "implied_vol", "close": "implied_vol"}
+            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            if "date" in df.columns:
+                df["date"] = pd.to_datetime(df["date"], errors="coerce")
+                df = df.set_index("date").sort_index()
+                df.index = pd.DatetimeIndex(df.index)
+                if start_date:
+                    df = df[df.index >= pd.Timestamp(start_date)]
+                if end_date:
+                    df = df[df.index <= pd.Timestamp(end_date)]
+            return df
+        except Exception as e:
+            log_api_error(f"get_index_implied_vol {index}", e)
+            return pd.DataFrame()
+
     def get_commodity_futures_daily(
         self,
         symbol: str,
