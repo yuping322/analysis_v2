@@ -48,10 +48,6 @@ ALLOWED_SPEARMANR_FILES: frozenset[str] = frozenset({
     "ml/platform/components/fusion/weighted_combiners.py",
     # ── ml/platform/components/optimization/ (parameter optimization, uses rank correlation, not CS IC) ──
     "ml/platform/components/optimization/utils.py",
-    # ── evaluation/ — real eval scripts with spearmanr (pre-date this guard, not CS IC) ──
-    "evaluation/consensus_revision_real_eval.py",
-    "evaluation/etf_beta_real_eval.py",
-    "evaluation/monitor_industry_reversal.py",
 })
 
 IC_CORE_SPEARMANR = pathlib.Path("analysis_v2/core/ic_core.py")
@@ -197,21 +193,33 @@ def test_no_root_strategies_package():
     )
 
 
-def test_mining_reimport_guard():
-    """analysis_v2/mining/ exists but must not cross-import from evaluation or strategies."""
-    mining_dir = _REPO_ROOT / "analysis_v2" / "mining"
-    if not mining_dir.exists():
-        return
-    # Check no import of evaluation or strategies from mining
-    import re
-    offenders = []
-    for path in sorted(mining_dir.rglob("*.py")):
-        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            if re.match(r"^\s*(?:from|import)\s+analysis_v2\.(?:evaluation|strategies)\b", line):
-                offenders.append(f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}")
-    assert not offenders, (
-        "mining/ must not import from evaluation or strategies:\n" + "\n".join(offenders)
+def test_no_mining_module():
+    """analysis_v2/mining/ was retired 2026-07-17 — GA-based factor mining
+    now happens in the separate qsearch project (file-protocol boundary,
+    no Python import). See docs/design/foundation_consolidation_plan_20260717.md
+    and git tag pre-mining-retirement for history.
+
+    The champion registry/certificate/ingest pipeline that used to live here
+    was migrated to analysis_v2/factors/champions/ (2026-07-21) — it's a
+    legitimate qsearch-consumption flow, just parked under the wrong,
+    ADR-0006-forbidden path name. A less strict variant of this test
+    (test_mining_reimport_guard, only checking mining/ doesn't cross-import
+    evaluation/strategies) briefly existed on main from a parallel cleanup
+    pass; it's superseded by this stricter one, since mining/ not existing at
+    all is what ADR-0006 actually mandates, and this repo currently satisfies
+    that unconditionally."""
+    assert not (_REPO_ROOT / "analysis_v2" / "mining").exists(), (
+        "analysis_v2/mining/ reappeared — factor mining belongs in the "
+        "separate qsearch project; analysis_v2 only consumes its output "
+        "via the api facade / file protocol, never via Python import."
     )
+    assert not (_REPO_ROOT / "analysis_v2" / "ml" / "platform" / "mining").exists(), (
+        "analysis_v2/ml/platform/mining/ reappeared (retired alongside "
+        "analysis_v2/mining/)."
+    )
+    assert not (
+        _REPO_ROOT / "analysis_v2" / "ml" / "platform" / "pipeline" / "alpha_lab"
+    ).exists(), "analysis_v2/ml/platform/pipeline/alpha_lab/ reappeared (retired 2026-07-17)."
 
 
 def test_no_qsearch_import():
@@ -468,17 +476,14 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     # (heavy module: pulls fast_batch_evaluator + composite at import time,
     # so it is deliberately NOT eagerly re-exported from reporting's root).
     "evaluation.reporting.weekly_pipeline",
-    "mining.champion_registry", "mining.ingest",
     "ml.build_weights", "ml.contract",
     "ml.platform.data",
     "ml.platform.ml.train_lightgbm",
     "ml.platform.protocols.context",
     "signals.base", "signals.entry_overlay", "signals.regime",
-    "strategies.comparison", "strategies.compiler",
-    "strategies.config",
+    "strategies.comparison",
     "strategies.etf_alpha_two_layer", "strategies.legacy.loader",
     "strategies.registry",
-    "strategies.risk.decay_monitor", "strategies.risk.strategy_certificate",
     "strategies.strategy_a",
     "timing_engine.calibrate_pipeline", "timing_engine.config",
     "timing_engine.engine", "timing_engine.formatter",
