@@ -198,6 +198,8 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "etf_alpha_layer": ".etf_alpha_layer",
     # Block 11 - 原始估值因子（PB/PE/市值/股息率，从 stock_valuation 面板读取）
     "valuation": ".valuation",
+    # Block 13 - 学术困境/估值长尾因子（托宾Q/O-Score/Campbell/KZ/CAPE/EVA/WACC）
+    "distress_valuation": ".distress_valuation",
    }
 
 _loaded_modules: set[str] = set()

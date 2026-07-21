@@ -171,6 +171,9 @@ class TestNewFactorRegistration:
         # 市场广度因子（此前 market_breadth 模块未挂载到 Registry）
         "zt_count_full_a", "adv_decl_ratio", "adv_decl_line",
         "trin", "mcclellan_osc", "mcclellan_summ",
+        # 学术困境/估值长尾因子（O-Score/Campbell/KZ/CAPE/EVA/WACC/托宾Q）
+        "tobin_q", "o_score", "campbell_distress", "kz_index",
+        "cape_ratio", "wacc_estimate", "eva",
     ]
 
     if _INTRADAY_ENABLED:
