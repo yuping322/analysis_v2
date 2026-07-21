@@ -2,6 +2,11 @@
 
 compute_conditional_ic computes IC under a condition mask vs full-sample IC.
 Tests: 1D mask, 2D mask, edge cases, insufficient data.
+
+build_eligibility_mask / scan_factor_library (Beta+Alpha W1.1 industry-level
+conditional-IC scan) are tested below with synthetic panels that have a known
+injected IC, so the framework's numbers can be checked against ground truth
+rather than just "it runs".
 """
 
 import numpy as np
@@ -17,6 +22,171 @@ def panel_data():
     factor = pd.DataFrame(np.random.randn(20, 8), index=dates, columns=symbols)
     returns = pd.DataFrame(np.random.randn(20, 8), index=dates, columns=symbols)
     return factor, returns
+
+
+def _make_synthetic_universe(
+    n_dates: int = 240, n_symbols: int = 60, seed: int = 7
+):
+    """Synthetic date x symbol panels with a known injected IC on half the universe.
+
+    Symbols S00-S29 ("eligible") get returns partly driven by the factor
+    (true rank IC ~0.3); symbols S30-S59 ("ineligible") get pure noise so a
+    correct eligibility mask should recover a materially higher IC on the
+    restricted universe than on the full universe.
+    """
+    rng = np.random.RandomState(seed)
+    dates = pd.date_range("2024-01-01", periods=n_dates, freq="B")
+    symbols = [f"S{i:02d}" for i in range(n_symbols)]
+    factor = pd.DataFrame(rng.randn(n_dates, n_symbols), index=dates, columns=symbols)
+
+    noise = rng.randn(n_dates, n_symbols)
+    signal_weight = np.zeros(n_symbols)
+    signal_weight[: n_symbols // 2] = 0.5  # only the "eligible" half carries signal
+    returns = pd.DataFrame(
+        factor.to_numpy() * signal_weight + noise * 0.9,
+        index=dates,
+        columns=symbols,
+    )
+    eligible_symbols = set(symbols[: n_symbols // 2])
+    return factor, returns, dates, pd.Index(symbols), eligible_symbols
+
+
+class TestBuildEligibilityMask:
+    def test_shape_and_dtype(self):
+        from analysis_v2.evaluation.conditional_ic import build_eligibility_mask
+
+        dates = pd.date_range("2024-01-01", periods=10, freq="B")
+        symbols = pd.Index(["A", "B", "C"])
+        mask = build_eligibility_mask(
+            dates, symbols, {"2024-01-01": {"A", "B"}}
+        )
+        assert mask.shape == (10, 3)
+        assert mask.dtypes.unique().tolist() == [bool]
+
+    def test_forward_fills_between_rebalance_dates(self):
+        from analysis_v2.evaluation.conditional_ic import build_eligibility_mask
+
+        dates = pd.date_range("2024-01-01", periods=5, freq="D")
+        symbols = pd.Index(["A", "B"])
+        mask = build_eligibility_mask(
+            dates, symbols, {"2024-01-01": {"A"}, "2024-01-04": {"B"}}
+        )
+        # Days 1-3 should carry the 01-01 selection (A only)
+        assert mask.loc["2024-01-02", "A"]
+        assert not mask.loc["2024-01-02", "B"]
+        # Day 4 onward should switch to the 01-04 selection (B only)
+        assert mask.loc["2024-01-04", "B"]
+        assert not mask.loc["2024-01-04", "A"]
+
+    def test_no_lookahead_before_first_rebalance(self):
+        """Dates before the first rebalance date must have no eligible symbols."""
+        from analysis_v2.evaluation.conditional_ic import build_eligibility_mask
+
+        dates = pd.date_range("2024-01-01", periods=5, freq="D")
+        symbols = pd.Index(["A", "B"])
+        mask = build_eligibility_mask(dates, symbols, {"2024-01-03": {"A"}})
+        assert not mask.loc["2024-01-01"].any()
+        assert not mask.loc["2024-01-02"].any()
+        assert mask.loc["2024-01-03", "A"]
+
+    def test_empty_eligible_by_date_returns_all_false(self):
+        from analysis_v2.evaluation.conditional_ic import build_eligibility_mask
+
+        dates = pd.date_range("2024-01-01", periods=5, freq="D")
+        symbols = pd.Index(["A", "B"])
+        mask = build_eligibility_mask(dates, symbols, {})
+        assert not mask.to_numpy().any()
+
+
+class TestScanFactorLibraryRecoversKnownIC:
+    """The conditional-IC scan should recover a materially higher IC on the
+    eligible (signal-carrying) subset than on the full (half-noise) universe,
+    and flag it as more significant after FDR correction than a pure-noise
+    factor scanned in the same batch."""
+
+    def test_conditional_ic_exceeds_full_sample_ic(self):
+        from analysis_v2.evaluation.conditional_ic import (
+            build_eligibility_mask,
+            compute_conditional_ic,
+        )
+
+        factor, returns, dates, symbols, eligible = _make_synthetic_universe()
+        mask = build_eligibility_mask(
+            dates, symbols, {str(dates[0])[:10]: eligible}
+        )
+        result = compute_conditional_ic(factor, returns, mask)
+        # Full sample mixes half signal + half noise; conditional isolates
+        # the signal-carrying half, so it should show a clearly larger |IC|.
+        assert abs(result["ic_conditional_mean"]) > abs(result["ic_full_mean"])
+
+    def test_signal_factor_more_significant_than_noise_factor(self):
+        from analysis_v2.evaluation.conditional_ic import (
+            build_eligibility_mask,
+            scan_factor_library,
+        )
+
+        factor, returns, dates, symbols, eligible = _make_synthetic_universe()
+        mask = build_eligibility_mask(
+            dates, symbols, {str(dates[0])[:10]: eligible}
+        )
+        rng = np.random.RandomState(99)
+        noise_factor = pd.DataFrame(
+            rng.randn(*factor.shape), index=factor.index, columns=factor.columns
+        )
+        scan = scan_factor_library(
+            {"signal_factor": factor, "noise_factor": noise_factor},
+            returns,
+            mask,
+            fdr_alpha=0.05,
+        )
+        assert set(scan["factor"]) == {"signal_factor", "noise_factor"}
+        row_signal = scan[scan["factor"] == "signal_factor"].iloc[0]
+        row_noise = scan[scan["factor"] == "noise_factor"].iloc[0]
+        assert abs(row_signal["ic_ir"]) > abs(row_noise["ic_ir"])
+        assert row_signal["p_value"] < row_noise["p_value"]
+
+    def test_fdr_columns_present_and_bounded(self):
+        from analysis_v2.evaluation.conditional_ic import (
+            build_eligibility_mask,
+            scan_factor_library,
+        )
+
+        factor, returns, dates, symbols, eligible = _make_synthetic_universe()
+        mask = build_eligibility_mask(
+            dates, symbols, {str(dates[0])[:10]: eligible}
+        )
+        scan = scan_factor_library({"f1": factor}, returns, mask)
+        assert "p_value_fdr" in scan.columns
+        assert "fdr_significant" in scan.columns
+        assert (scan["p_value_fdr"] >= 0).all() and (scan["p_value_fdr"] <= 1).all()
+
+    def test_reference_panel_correlation_computed(self):
+        """corr_with_reference should be populated when a reference_panel is given."""
+        from analysis_v2.evaluation.conditional_ic import (
+            build_eligibility_mask,
+            scan_factor_library,
+        )
+
+        factor, returns, dates, symbols, eligible = _make_synthetic_universe()
+        mask = build_eligibility_mask(
+            dates, symbols, {str(dates[0])[:10]: eligible}
+        )
+        # Use the factor itself as the "reference" (e.g. VPT20 stand-in):
+        # correlation with itself should be strongly positive.
+        scan = scan_factor_library(
+            {"f1": factor}, returns, mask, reference_panel=factor
+        )
+        assert scan.loc[0, "corr_with_reference"] > 0.5
+
+    def test_empty_factor_panels_returns_empty_frame(self):
+        from analysis_v2.evaluation.conditional_ic import scan_factor_library
+
+        dates = pd.date_range("2024-01-01", periods=10, freq="B")
+        symbols = pd.Index(["A", "B"])
+        mask = pd.DataFrame(True, index=dates, columns=symbols)
+        returns = pd.DataFrame(0.0, index=dates, columns=symbols)
+        scan = scan_factor_library({}, returns, mask)
+        assert scan.empty
 
 
 class TestConditionalIC1DMask:
