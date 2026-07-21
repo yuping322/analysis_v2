@@ -168,6 +168,8 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     # Industry Reversal 行业反转效应
     "industry_reversal": ".industry_reversal",
     "top5_composite": ".top5_composite",
+    # jk2bt — JK2BT 研报复现因子集（Tier S 微观结构价量）
+    "jk2bt": ".jk2bt",
     # Block 9 - 筹码分布因子 (ASR / CYQK_C / CKDW / PRP)
     "chip": ".chip_distribution",
     # Smart Money 聪明钱因子 (机构订单流识别)
@@ -179,6 +181,8 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     # Migrated JQ 因子集合（computed_rev5, computed_davol 等）
     "migrated_jq": ".migrated_jq",
     # Block 10 - 网络中心度因子（SCC / TCC / CC）
+    # Dragon Tiger (龙虎榜席位截面因子)
+    "dragon_tiger": ".dragon_tiger",
     "candlestick_shadow": ".candlestick_shadow",
     "network": ".stock_network_centrality",
     # Block 12 - ETF 轮动因子（VPT + Beta Score）
@@ -188,8 +192,6 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "etf_alpha_layer": ".etf_alpha_layer",
     # Block 11 - 原始估值因子（PB/PE/市值/股息率，从 stock_valuation 面板读取）
     "valuation": ".valuation",
-    # jk2bt — JK2BT 研报复现因子集（Tier S 微观结构价量）
-    "jk2bt": ".jk2bt",
    }
 
 _loaded_modules: set[str] = set()
@@ -289,10 +291,16 @@ def __getattr__(name: str):
 from .api import CachedFactorAPI, CachedQueryBuilder, FactorAPI, FactorResult
 
 # 基类与注册表
-from .base import FactorBase, FactorRegistry
+from .base import FactorBase, FactorRegistry, get_dynamic_factors
 
 # 注册惰性加载回调（必须在模块导入完成前设置）
 FactorRegistry.set_lazy_loader(_lazy_load_factor)
+
+# 冠军因子桥接（GA 挖掘 → FactorRegistry）
+from .champion_factors import sync_champions_to_factors
+
+# 复合表达式因子（依赖解析）
+from .compound import resolve_dependencies
 
 # 工厂模块
 from .factory import IndicatorFactor, create_factor, register_all_talib
@@ -318,8 +326,11 @@ __all__ = [
     "PostProcessStep",
     "Preprocessor",
     "create_factor",
+    "get_dynamic_factors",
     "rank_pct",
     "rank_standardize_with_fill",
     "register_all_talib",
+    "resolve_dependencies",
+    "sync_champions_to_factors",
     "zscore_cross_section",
 ]

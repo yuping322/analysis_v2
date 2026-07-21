@@ -78,12 +78,84 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pd2 = sub.add_parser("dedup", help="因子去重 (IC相关性)")
     pd2.add_argument("--threshold", type=float, default=0.7, help="相关性阈值 (默认0.7)")
     pd2.add_argument("--date", type=str, help="去重参考日期")
-    pd2.add_argument("--full", action="store_true", help="全量: 构建面板+IC去重 (较慢)")
-    pd2.add_argument("--factors", type=str, help="逗号分隔因子名，对指定因子做 IC 去重")
+    pd2.add_argument("--factors", type=str, required=True, help="逗号分隔因子名，对指定因子做 IC 去重")
     pd2.add_argument("--json", action="store_true", help="输出 JSON 格式")
     pd2.add_argument("--background", action="store_true", help="作为后台任务提交")
     pd2.add_argument("--timeout", type=int, default=7200, help="后台任务超时秒数")
     pd2.set_defaults(handler=_cmd_dedup)
+
+    # ── weekly (moved from mine domain — evaluation-orbit code) ──
+    from analysis_v2.core.config import DEFAULT_POOL_START, DEFAULT_POOL_END
+    from .research import _cmd_weekly
+
+    pw = sub.add_parser("weekly", help="周度因子研究管道")
+    pw.add_argument("--cache-dir", default="data_cache")
+    pw.add_argument("--start", default=DEFAULT_POOL_START)
+    pw.add_argument("--end", default=DEFAULT_POOL_END)
+    pw.add_argument("--background", action="store_true", help="作为后台任务提交")
+    pw.add_argument("--timeout", type=int, default=7200)
+    pw.set_defaults(handler=_cmd_weekly)
+
+    # ── discover-groups (moved from mine domain — evaluation-orbit code) ──
+    from ._discover_groups import _cmd_discover_groups
+
+    pdg = sub.add_parser(
+        "discover-groups",
+        help="因子组发现6阶段管道: 类别发现→组内去重→组内合成→跨类去重→IC评估→回测",
+    )
+    pdg.add_argument("--start", default=DEFAULT_POOL_START, help="起始日期 YYYY-MM-DD")
+    pdg.add_argument("--end", default=DEFAULT_POOL_END, help="结束日期 YYYY-MM-DD")
+    pdg.add_argument(
+        "--intra-threshold",
+        type=float,
+        default=0.7,
+        help="组内去重相关性阈值 (默认 0.7)",
+    )
+    pdg.add_argument(
+        "--cross-thresholds",
+        type=str,
+        default="0.65,0.7,0.75",
+        help="跨类去重阈值列表 (逗号分隔, 默认 0.65,0.7,0.75)",
+    )
+    pdg.add_argument(
+        "--categories",
+        type=str,
+        default=None,
+        help="可选分类过滤 (逗号分隔, 如 momentum,volatility)",
+    )
+    pdg.add_argument(
+        "--run-all",
+        action="store_true",
+        help="运行全部 6 阶段 (默认只跑前 4 阶段)",
+    )
+    pdg.add_argument(
+        "--max-factors",
+        type=int,
+        default=10,
+        help="每类别最多加载因子数 (默认 10)",
+    )
+    pdg.add_argument(
+        "--min-dates",
+        type=int,
+        default=20,
+        help="因子最小覆盖天数 (默认 20)",
+    )
+    pdg.add_argument(
+        "--min-stocks",
+        type=int,
+        default=100,
+        help="截面最少股票数 (默认 100)",
+    )
+    pdg.add_argument("--factor-dir", type=str, default=None, help="因子目录 (默认 data_cache/factors)")
+    pdg.add_argument(
+        "--market-dir",
+        type=str,
+        default=None,
+        help="行情目录 (默认 data_cache/market_data/daily/stock_daily)",
+    )
+    pdg.add_argument("--output", type=str, default=None, help="输出目录 (默认 <TEMP_EVALUATION_DIR>/<run_id>)")
+    pdg.add_argument("--json", action="store_true", help="输出 JSON 到 stdout")
+    pdg.set_defaults(handler=_cmd_discover_groups)
 
     _register_evaluation(sub)
 

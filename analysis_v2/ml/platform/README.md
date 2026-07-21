@@ -1,8 +1,13 @@
-# Platform — Composable Strategy Component Framework
+# Platform — ML 分数工厂的组件框架
+
+> **定位（ADR-0009）**：platform 是 ml **分数工厂**内部的组件化框架，服务于
+> 模型训练、打分与生命周期管理，**不是**主链（strategies/backtesting）的替代品。
+> ml 与主链的唯一接口是文件契约（`ml/contract.py`：ScorePanel/Weights），不是
+> import。历史上"吞并主链"的 ROADMAP 已废止（见 `ROADMAP.md` 顶部说明）。
 
 ## Philosophy
 
-Replace monolithic strategy pipelines with **testable, composable Components**.
+Compose ML/scoring logic from **testable, composable Components**.
 Every piece of logic (factor, signal, risk check, report) is a Component.
 Components are zero-dependency: they receive a Context and return a DataFrame.
 The Platform handles composition, ordering, caching, and lifecycle management.

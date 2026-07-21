@@ -142,7 +142,12 @@ class TestEvaluateDictEdgeCases:
     """
 
     def test_empty_dict_returns_n_obs_zero(self):
-        """Empty dict -> evaluate returns GateResult with n_obs=0."""
+        """Empty dict -> evaluate returns a SKIPPED GateResult with n_obs=0.
+
+        Insufficient data to compute DSR is not the same as DSR being computed
+        and failing — it's skipped (not counted as a blocking failure). See
+        docs/design/eval-pipeline-coherence-design.md Phase 2.5.
+        """
         factor, _ = _make_panel()
         gate = DSRGate()
         ctx = GateContext(
@@ -153,7 +158,7 @@ class TestEvaluateDictEdgeCases:
         )
         result = gate.evaluate(ctx)
         assert result is not None
-        assert not result.passed
+        assert result.status == "SKIPPED"
         assert result.evidence.get("n_obs") == 0
 
     def test_single_period_evaluate_runs(self):

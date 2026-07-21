@@ -28,7 +28,7 @@ import pandas as pd
 from analysis_v2.core.config import TEMP_DIR, MARKET_DATA_DIR
 from analysis_v2.core.run_context import get_run_context
 
-from ._console import err, out
+from analysis_v2.core.console import err, out
 
 logger = logging.getLogger(__name__)
 
@@ -106,6 +106,7 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
     out(f"  Loading data...")
 
     # ── Load data ──
+    # allowlisted: ETF 历史行情读取（FactorCache 未覆盖 ETF 域，按 etf_code 过滤）
     conn = duckdb.connect()
 
     # ETF close + volume
@@ -407,9 +408,10 @@ def _cmd_run(args) -> dict[str, Any]:
     start_date = pd.Timestamp(end_date) - pd.Timedelta(days=365)
     start_date = start_date.strftime("%Y-%m-%d")
     ctx = get_run_context()
-    out_dir = Path(args.output) if args.output else Path('data_cache/temp/etf')
+    out_dir = Path(args.output) if args.output else TEMP_ETF_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    # allowlisted: ETF 历史行情读取（FactorCache 未覆盖 ETF 域）
     C = duckdb.connect()
 
     # 1. Load ETF close data
@@ -531,6 +533,7 @@ def _cmd_run(args) -> dict[str, Any]:
 
 def _cmd_score(args) -> dict[str, Any]:
     """Show current ETF scores and rankings."""
+    # allowlisted: ETF 历史行情读取（FactorCache 未覆盖 ETF 域）
     C = duckdb.connect()
     end_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     start_date = "2026-06-01"

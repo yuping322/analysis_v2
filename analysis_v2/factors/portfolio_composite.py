@@ -1,28 +1,20 @@
 """
-组合因子 — 四支柱复合得分（4 个）v2
-import pyarrow.parquet as pq
+组合因子 — 四支柱复合得分 v2
 
 将多个子因子通过 z-score 等权合成为单一复合得分。
 v2 修复: SUB_FACTORS 改用实际 cache 中的列名
 
-数据来源: data_cache/factors/2026/2026-05-29/ 中的 15 个 parquet 文件
-- factors_risk_factors: sharpe_ratio_60, variance_60/20/120
-- factors_raw: raw_valuation_pe_ratio_lag0, raw_valuation_pb_ratio_lag0,
-                raw_valuation_market_cap_lag0, raw_money_flow_net_inflow_lag0
-- factors_momentum: price_1m, price_3m, price_1y, trix_10, bbic, plrc_6
-- factors_sentiment: psy, vr, ar, br
-- factors_volume: cmf_20, force_index, obv_slope
-- factors_technical: close_location_value, body_ratio
+数据来源：FactorCache.get_many() 加载预计算因子面板（v2 重构后不再直读分区）。
 """
 
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from ..core import FactorCache
 from ..core.config import FACTOR_CACHE_DIR
 from .base import FactorBase, FactorRegistry
 
@@ -40,48 +32,6 @@ def _robust_zscore(s: pd.Series) -> pd.Series:
     return (capped - capped.mean()) / (capped.std() + 1e-12)
 
 
-def _read_factor_values(date_str: str, col_name: str, cache_dir: str) -> pd.Series | None:
-    base = Path(cache_dir)
-    date_dir = None
-    for yr in sorted(base.glob("*"), reverse=True):
-        if yr.is_dir() and yr.name.isdigit() and len(yr.name) == 4:
-            d = yr / date_str
-            if d.exists():
-                date_dir = d
-                break
-    if date_dir is None:
-        return None
-    for fp in sorted(date_dir.glob("factors_*.parquet")):
-        try:
-            import pyarrow.parquet as pq; cols = pq.read_schema(fp).names
-            target_col = None
-            if col_name in cols:
-                target_col = col_name
-            else:
-                for c in cols:
-                    if c.lower() == col_name.lower():
-                        target_col = c
-                        break
-            if target_col is None:
-                continue
-            read_cols = [target_col, "symbol"] if target_col != "symbol" else ["symbol"]
-            df = pd.read_parquet(fp, columns=read_cols)
-            ser = df.set_index("symbol")[target_col]
-            return ser.replace([np.inf, -np.inf], np.nan)
-        except Exception:
-            continue
-    return None
-
-
-def _read_date_panel(date_str: str, cache_dir: str, factor_names: list[str]) -> pd.DataFrame:
-    rows = []
-    for fn in factor_names:
-        ser = _read_factor_values(date_str, fn, cache_dir)
-        if ser is not None and not ser.empty:
-            rows.append(ser.to_frame(fn))
-    if not rows:
-        return pd.DataFrame()
-    return pd.concat(rows, axis=1)
 
 
 def _normalize_and_composite(df: pd.DataFrame, reverse_cols: list[str] | None = None) -> pd.Series:
@@ -100,39 +50,32 @@ def _normalize_and_composite(df: pd.DataFrame, reverse_cols: list[str] | None = 
     return comp.rank(pct=True)
 
 
-def _resolve_dates(cache_dir: str, start: str | None, end: str | None) -> list[str]:
-    base = Path(cache_dir)
-    found: set[str] = set()
-    for yr in sorted(base.glob("*"), reverse=True):
-        if yr.is_dir() and yr.name.isdigit() and len(yr.name) == 4:
-            for d in sorted(yr.glob("*")):
-                if d.is_dir() and any(f.name.startswith("factors_") for f in d.glob("*.parquet")):
-                    if start and d.name < start: continue
-                    if end and d.name > end: continue
-                    found.add(d.name)
-    return sorted(found)
-
 
 def _composite_batch(
     symbols: list[str], end_date: str | None, start_date: str | None,
     cache_dir: str, factor_names: list[str], reverse_cols: list[str],
 ) -> pd.DataFrame:
-    dates = _resolve_dates(cache_dir, start_date, end_date)
-    if not dates:
+    fc = FactorCache()
+    end = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
+    start = start_date or (pd.Timestamp(end) - pd.Timedelta(days=90)).strftime("%Y-%m-%d")
+    panels = fc.get_many(factor_names, start, end, ffill_days=0, return_format="dict")
+    if not panels:
         return pd.DataFrame()
-    if not start_date and end_date:
-        dates = [d for d in dates if d <= end_date]
-        if len(dates) > 5:
-            dates = dates[-5:]
+    all_dates = sorted(set.intersection(*[set(p.index) for p in panels.values()]))
     results = []
-    for dt in dates:
-        panel = _read_date_panel(dt, cache_dir, factor_names)
+    for dt_str in all_dates:
+        row_data = {}
+        for name in factor_names:
+            p = panels.get(name)
+            if p is not None and dt_str in p.index:
+                row_data[name] = p.loc[dt_str]
+        panel = pd.DataFrame(row_data)
         if panel.empty:
             continue
         sc = _normalize_and_composite(panel, reverse_cols)
         if sc.empty:
             continue
-        row = sc.to_frame(dt).T
+        row = sc.to_frame(dt_str).T
         row.index.name = "date"
         results.append(row)
     if not results:
@@ -193,7 +136,6 @@ class DefenseScoreFactor(FactorBase):
         return ser.sort_index().astype(float)
 
     def compute_batch(self, symbols, end_date=None, start_date=None, **kw):
-        from ..core.config import FACTOR_CACHE_DIR
         cd = str(FACTOR_CACHE_DIR)
         fn = [t[0] for t in self.SUB_FACTORS]
         rc = [t[0] for t in self.SUB_FACTORS if t[1]]
@@ -232,7 +174,6 @@ class AlphaCompositeFactor(FactorBase):
         return ser.sort_index().astype(float)
 
     def compute_batch(self, symbols, end_date=None, start_date=None, **kw):
-        from ..core.config import FACTOR_CACHE_DIR
         cd = str(FACTOR_CACHE_DIR)
         fn = [t[0] for t in self.SUB_FACTORS]
         rc = [t[0] for t in self.SUB_FACTORS if t[1]]
@@ -272,7 +213,6 @@ class ThemeTempCompositeFactor(FactorBase):
         return ser.sort_index().astype(float)
 
     def compute_batch(self, symbols, end_date=None, start_date=None, **kw):
-        from ..core.config import FACTOR_CACHE_DIR
         cd = str(FACTOR_CACHE_DIR)
         fn = [t[0] for t in self.SUB_FACTORS]
         rc = [t[0] for t in self.SUB_FACTORS if t[1]]
@@ -304,13 +244,11 @@ class SmbCompositeScoreFactor(FactorBase):
         return ser.sort_index().astype(float)
 
     def compute_batch(self, symbols, end_date=None, start_date=None, **kw):
-        from ..core.config import FACTOR_CACHE_DIR
         cd = str(FACTOR_CACHE_DIR)
         fn = [t[0] for t in self.SUB_FACTORS]
         rc = [t[0] for t in self.SUB_FACTORS if t[1]]
         return _composite_batch(symbols, end_date, start_date, cd, fn, rc)
 
-# ── end of portfolio_composite.py ──────────────────────────────────────────
 # ── growth_composite_score ────────────────────────────────────────
 
 @FactorRegistry.register("growth_composite_score", aliases=["成长得分", "GROWTH"])
@@ -344,7 +282,6 @@ class GrowthCompositeScoreFactor(FactorBase):
         return ser.sort_index().astype(float)
 
     def compute_batch(self, symbols, end_date=None, start_date=None, **kw):
-        from ..core.config import FACTOR_CACHE_DIR
         cd = str(FACTOR_CACHE_DIR)
         fn = [t[0] for t in self.SUB_FACTORS]
         rc = [t[0] for t in self.SUB_FACTORS if t[1]]

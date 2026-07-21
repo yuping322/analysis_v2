@@ -17,14 +17,13 @@
 
 from __future__ import annotations
 
-import glob
 import logging
-import pathlib
 import warnings
 
 import numpy as np
 import pandas as pd
 
+from ..core import FactorCache
 from ..core.config import FACTOR_CACHE_DIR
 from .base import FactorBase, FactorRegistry
 
@@ -297,33 +296,31 @@ class GrowthCompositeFactor(FactorBase):
     def compute(
         self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
-        # Simplified single-stock: load yoy data for symbol
+        """加载所有 yoy_* 因子并等权平均 (使用 FactorCache 替代目录扫描)."""
         count = kwargs.get("count") or 500
-        base = pathlib.Path(FACTOR_CACHE_DIR)
-        fin_fp = sorted(glob.glob(str(base / "**/factors_financial.parquet"), recursive=True))
-        if not fin_fp:
+        end = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
+        
+        cache = FactorCache()
+        yoy_factors = ["yoy_eps_q", "yoy_roe", "yoy_np_q", "yoy_orps", "yoy_ocfps"]
+        panels = cache.get_many(yoy_factors, "2000-01-01", end, ffill_days=0, ohlcv_fallback=False, return_format="dict")
+        if not panels:
             return pd.Series(dtype=float)
-        dfs = []
-        for f in fin_fp:
-            try:
-                df = pd.read_parquet(f)
-                if not df.empty and df["date"].dtype == "object":
-                    df["date"] = pd.to_datetime(df["date"])
-                dfs.append(df)
-            except Exception:
-                pass
-        if not dfs:
-            return pd.Series(dtype=float)
-        fdf = pd.concat(dfs, ignore_index=True)
-        yoy_cols = [c for c in fdf.columns if c.startswith("yoy_")]
-        if not yoy_cols:
-            return pd.Series(dtype=float)
-        fdf["symbol"] = fdf["symbol"].str.lower()
+        
         sym = symbol.lower().strip()
-        sub = fdf[fdf["symbol"] == sym].set_index("date").sort_index()
-        if sub.empty or sub[yoy_cols].dropna(how="all").empty:
+        series_list = []
+        for name, panel in panels.items():
+            sym_cols = [c for c in panel.columns if c.lower().strip() == sym]
+            if not sym_cols:
+                continue
+            s = panel[sym_cols[0]].dropna()
+            if not s.empty:
+                series_list.append(s)
+        
+        if not series_list:
             return pd.Series(dtype=float)
-        result = sub[yoy_cols].mean(axis=1)
+        
+        result = pd.concat(series_list, axis=1).mean(axis=1)
+        result = result.sort_index()
         if end_date is not None:
             result = result[result.index <= pd.Timestamp(end_date)]
         if count:

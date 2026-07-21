@@ -11,8 +11,11 @@ Usage:
 
 from __future__ import annotations
 
+import logging
+from collections import defaultdict
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from analysis_v2.backtesting.engine import single_factor_backtest as _quantile_backtest
@@ -22,6 +25,72 @@ from analysis_v2.backtesting.types import (
     TradeAnalysis,
     UnifiedBacktestResult,
 )
+
+
+def compute_var_capped_size(
+    returns_panel,
+    var_horizon_days: int = 5,
+    var_confidence: float = 0.95,
+    max_position_pct: float = 0.10,
+    budget_pct: float = 0.02,
+):
+    """Cap a position size so 1-day ``var_confidence`` VaR over ``var_horizon_days``
+    consumes at most ``budget_pct`` of portfolio NAV.
+
+    Returns ``None`` when no signal can be derived (empty input or no negative VaR).
+    Otherwise returns a float in ``(0, max_position_pct]``.
+    """
+    if returns_panel is None or len(returns_panel) < var_horizon_days + 1:
+        return None
+    if isinstance(returns_panel, pd.DataFrame):
+        rets = returns_panel.rolling(var_horizon_days).sum().dropna(how="all")
+    else:
+        rets = returns_panel
+    if rets.empty:
+        return None
+    var_95 = float(rets.stack().quantile(1.0 - var_confidence))  # noqa: PD013
+    if var_95 >= 0 or np.isnan(var_95):
+        return max_position_pct
+    return float(min(max_position_pct, budget_pct / abs(var_95)))
+
+
+def apply_industry_limit(weights, industry_map, limit_pct: float = 0.05):
+    """Scale down any industry whose aggregate exposure exceeds ``limit_pct``.
+
+    ``weights`` is a dict ``{symbol: weight}`` (may be 0/1-style or fractional).
+    ``industry_map`` is a dict ``{symbol: industry}``. Returns the modified
+    weights dict (mutated copy).
+    """
+    if not weights or not industry_map:
+        return weights
+    out = dict(weights)
+    by_industry = defaultdict(float)
+    for sym, w in out.items():
+        by_industry[industry_map.get(sym, "Other")] += float(w)
+    for ind, exp in by_industry.items():
+        if exp > limit_pct:
+            scale = limit_pct / exp
+            for sym in out:
+                if industry_map.get(sym, "Other") == ind:
+                    out[sym] *= scale
+    return out
+
+
+def _factor_to_signal_mask(factor, n_quantiles: int = 5, direction: str = "long"):
+    """Convert a (date × symbol) factor panel to a boolean signal mask for sparse engine."""
+    if factor is None or factor.empty:
+        return pd.DataFrame()
+    if not isinstance(factor, pd.DataFrame):
+        factor = factor.unstack("symbol") if isinstance(factor.index, pd.MultiIndex) else factor.to_frame()  # noqa: PD010
+    ranked = factor.rank(axis=1, pct=True)
+    if direction == "both":
+        return ((ranked >= (n_quantiles - 1) / n_quantiles) | (ranked <= 1.0 / n_quantiles)).fillna(False)  # noqa: FBT003
+    if direction == "short":
+        return (ranked <= 1.0 / n_quantiles).fillna(False)  # noqa: FBT003
+    return (ranked >= (n_quantiles - 1) / n_quantiles).fillna(False)  # noqa: FBT003
+
+
+logger = logging.getLogger(__name__)
 
 
 class BacktestRunner:
@@ -56,6 +125,13 @@ class BacktestRunner:
         """
         cfg = config or self.config
 
+        # Engine switch: if cfg.engine == "sparse" and factor is provided,
+        # convert factor → signal mask and use sparse backtest.
+        if cfg.engine == "sparse" and factor is not None:
+            direction = kwargs.pop("direction", "long")
+            mask = _factor_to_signal_mask(factor, n_quantiles, direction)
+            return self._run_sparse_backtest(ohlcv, mask, cfg, benchmark, **kwargs)
+
         if factor is not None:
             return self._run_quantile_backtest(ohlcv, factor, cfg, benchmark, n_quantiles, **kwargs)
         if signals is not None:
@@ -74,7 +150,39 @@ class BacktestRunner:
         n_quantiles: int = 5,
         **kwargs: Any,
     ) -> UnifiedBacktestResult:
-        """分档回测，适配 single_factor_backtest 的输出。"""
+        """分档回测，适配 single_factor_backtest 的输出。
+
+        Applies VaR cap on ``size`` when ``config.var_confidence`` is set and
+        the ohlcv panel has enough history to compute a returns matrix.
+        """
+        # ── VaR-driven position cap (Phase 2.11) ──
+        if "size" not in kwargs:
+            kwargs["size"] = 0.1
+        if config.var_confidence > 0:
+            try:
+                if isinstance(ohlcv.index, pd.MultiIndex) and "close" in ohlcv.columns:
+                    rets = ohlcv["close"].unstack(level="symbol").pct_change()  # noqa: PD010
+                elif "close" in getattr(ohlcv, "columns", []):
+                    rets = ohlcv[["close"]].pct_change()
+                else:
+                    rets = None
+                if rets is not None:
+                    cap = compute_var_capped_size(
+                        rets,
+                        var_horizon_days=config.var_horizon_days,
+                        var_confidence=config.var_confidence,
+                        max_position_pct=config.var_max_position_pct,
+                        budget_pct=config.var_budget_pct,
+                    )
+                    if cap is not None:
+                        kwargs["size"] = min(float(kwargs["size"]), float(cap))
+            except Exception as exc:
+                logger.debug("VaR cap compute failed (non-fatal): %s", exc)
+
+        # ── Phase 2.10: thread industry limit into engine ──
+        if config.industry_limit_pct > 0 and "industry_limit_pct" not in kwargs:
+            kwargs["industry_limit_pct"] = config.industry_limit_pct
+
         result = _quantile_backtest(
             ohlcv=ohlcv,
             factor=factor,

@@ -18,12 +18,11 @@ from typing import TYPE_CHECKING, Any, Callable
 import numpy as np
 import pandas as pd
 
+from analysis_v2.evaluation.robustness.metrics_daily import compute_all_metrics
 from analysis_v2.ml.platform import ComponentBase, ComponentMeta, Lifecycle
 from analysis_v2.ml.platform.components.backtest.daily_engine import (
     run_daily_backtest,
 )
-from analysis_v2.ml.platform.evaluators.metrics_daily import compute_all_metrics
-from analysis_v2.ml.platform.primitives.expression import safe_eval_factor
 
 if TYPE_CHECKING:
     from analysis_v2.ml.platform.protocols.context import Context

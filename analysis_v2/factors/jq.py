@@ -19,47 +19,47 @@ logger = logging.getLogger(__name__)
 
 
 def cross_rank(x):
-    from analysis_v2.ml.platform.primitives.cross_sectional import cross_rank
+    from analysis_v2.factors.cross_section_ops import cross_rank
     return cross_rank(x)
 
 
 def cross_zscore(x):
-    from analysis_v2.ml.platform.primitives.cross_sectional import cross_zscore
+    from analysis_v2.factors.cross_section_ops import cross_zscore
     return cross_zscore(x)
 
 
 def negate(x):
-    from analysis_v2.ml.platform.primitives.cross_sectional import negate
+    from analysis_v2.factors.cross_section_ops import negate
     return negate(x)
 
 
 def rolling_corr(a, b, w):
-    from analysis_v2.ml.platform.primitives.cross_sectional import rolling_corr
+    from analysis_v2.factors.cross_section_ops import rolling_corr
     return rolling_corr(a, b, w)
 
 
 def rolling_mean(x, w):
-    from analysis_v2.ml.platform.primitives.cross_sectional import rolling_mean
+    from analysis_v2.factors.cross_section_ops import rolling_mean
     return rolling_mean(x, w)
 
 
 def rolling_std(x, w, ddof=0):
-    from analysis_v2.ml.platform.primitives.cross_sectional import rolling_std
+    from analysis_v2.factors.cross_section_ops import rolling_std
     return rolling_std(x, w, ddof=ddof)
 
 
 def rolling_ewm(x, span):
-    from analysis_v2.ml.platform.primitives.cross_sectional import rolling_ewm
+    from analysis_v2.factors.cross_section_ops import rolling_ewm
     return rolling_ewm(x, span)
 
 
 def safe_rank(x):
-    from analysis_v2.ml.platform.primitives.cross_sectional import safe_rank
+    from analysis_v2.factors.cross_section_ops import safe_rank
     return safe_rank(x)
 
 
 def build_composite(fp, w, cp=None):
-    from analysis_v2.ml.platform.primitives.cross_sectional import build_composite
+    from analysis_v2.factors.cross_section_ops import build_composite
     return build_composite(fp, w, cp)
 
 

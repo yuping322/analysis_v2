@@ -6,7 +6,7 @@ This module registers them as StrategyMeta entries for discovery and backtesting
 
 from __future__ import annotations
 
-from analysis_v2.strategies.config import StrategyMeta
+from analysis_v2.strategies.config import StrategyMeta, WeightComposeSpec
 from analysis_v2.strategies.production.weights import (
     ALL_PRODUCTION,
     STRATEGY_BY_NAME,
@@ -24,10 +24,15 @@ def _make_meta(entry: ProductionEntry) -> StrategyMeta:
         name=entry.name,
         display=entry.display,
         group=entry.group,
-        weights=entry.weights,
+        weights={},
+        rebalance_days=1,
+        min_factors_required=1,
+        standardize="rank_pct",
+        directional_weights=dict(entry.weights) if entry.weights else {},
         description=entry.description,
         factors_needed=list(entry.weights.keys()) if entry.weights else [],
         holding_periods=entry.holding_periods,
+        stop_loss_config=entry.stop_loss,
     )
 
 
@@ -41,7 +46,12 @@ _FUSION_STRATEGIES: dict[str, StrategyMeta] = {
         name="F1_ICWeighted",
         display="IC加权融合 (8因子, 全期IC权重)",
         group="fusion",
-        weights=dict.fromkeys(
+        weights={},
+        rebalance_days=1,
+        min_factors_required=1,
+        standardize="rank_pct",
+        weight_compose=WeightComposeSpec.parse("ic_weighted"),
+        directional_weights=dict.fromkeys(
             [
                 "corr_c10_amt20",
                 "val_pb_amt_corr",
@@ -71,7 +81,12 @@ _FUSION_STRATEGIES: dict[str, StrategyMeta] = {
         name="F2_IRWeighted",
         display="IR加权融合 (8因子, 稳定性优先)",
         group="fusion",
-        weights=dict.fromkeys(
+        weights={},
+        rebalance_days=1,
+        min_factors_required=1,
+        standardize="rank_pct",
+        weight_compose=WeightComposeSpec.parse("ir_weighted"),
+        directional_weights=dict.fromkeys(
             [
                 "corr_c10_amt20",
                 "val_pb_amt_corr",
@@ -101,7 +116,12 @@ _FUSION_STRATEGIES: dict[str, StrategyMeta] = {
         name="F3_RiskParity",
         display="风险平价融合 (低相关因子等风险贡献)",
         group="fusion",
-        weights=dict.fromkeys(
+        weights={},
+        rebalance_days=1,
+        min_factors_required=1,
+        standardize="rank_pct",
+        weight_compose=WeightComposeSpec.parse("risk_parity"),
+        directional_weights=dict.fromkeys(
             [
                 "corr_c10_amt20",
                 "val_pb_amt_corr",
@@ -125,7 +145,12 @@ _FUSION_STRATEGIES: dict[str, StrategyMeta] = {
         name="F4_RollingIC",
         display="滚动IC加权 (60d动态适应)",
         group="fusion",
-        weights=dict.fromkeys(
+        weights={},
+        rebalance_days=1,
+        min_factors_required=1,
+        standardize="rank_pct",
+        weight_compose=WeightComposeSpec.parse("rolling_ic:60d"),
+        directional_weights=dict.fromkeys(
             [
                 "corr_c10_amt20",
                 "val_pb_amt_corr",

@@ -295,6 +295,46 @@ class FactorCache:
         min_dates = max(int(total_dates * min_pct), 1)
         return sorted(f for f, count in factor_count.items() if count >= min_dates)
 
+    def list_available_with_dates(
+        self, start: str, end: str,
+    ) -> dict[str, dict]:
+        """列出日期范围内每个因子的 first_date / last_date / n_dates。
+
+        轻量扫描：只读 parquet schema（列名），不加载任何数据。
+        返回 {factor_name: {first_date, last_date, n_dates}}。
+        """
+        s_dt, e_dt = pd.to_datetime(start), pd.to_datetime(end)
+        date_dirs = self._scan_date_dirs(s_dt, e_dt)
+        if not date_dirs:
+            return {}
+
+        records: dict[str, dict[str, str | int]] = {}
+        for d in date_dirs:
+            ds = d.name  # date dir name (YYYY-MM-DD)
+            for fp in sorted(d.glob("factors_*.parquet")):
+                try:
+                    schema = pq.read_schema(fp)
+                    for f in schema:
+                        name = f.name
+                        if name in ("date", "symbol"):
+                            continue
+                        rec = records.get(name)
+                        if rec is None:
+                            records[name] = {
+                                "first_date": ds,
+                                "last_date": ds,
+                                "n_dates": 1,
+                            }
+                        else:
+                            if ds < rec["first_date"]:  # type: ignore[operator]
+                                rec["first_date"] = ds
+                            if ds > rec["last_date"]:  # type: ignore[operator]
+                                rec["last_date"] = ds
+                            rec["n_dates"] = int(rec["n_dates"]) + 1  # type: ignore[operator]
+                except Exception:
+                    continue
+        return records
+
     def availability(
         self, names: list[str], start: str, end: str,
     ) -> dict[str, dict]:
@@ -421,6 +461,7 @@ class FactorCache:
         start: str | None = None,
         end: str | None = None,
         ignore_partition: bool = True,
+        partition_key: str = "date",
     ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         """加载 meta 数据面板（估值、行业等）。
 
@@ -428,6 +469,7 @@ class FactorCache:
             table: 表名，例如 ``stock_valuation``、``industry``
             start, end: 日期范围，仅对 date-partitioned 表生效
             ignore_partition: True → 返回 {date: DataFrame}; False → 返回 Path
+            partition_key: 分区键名，默认 ``date``；dividend 等用 ``ex_date``
 
         Returns:
             pd.DataFrame（快照型表）或 dict[str, pd.DataFrame]（按日期分区表）
@@ -435,13 +477,23 @@ class FactorCache:
         # ── 尝试 meta/ 路径（fetch_date=latest 快照型） ──
         meta_base = self._cache_dir / "market_data" / "meta" / table
         if meta_base.exists():
-            return self._load_meta_snapshot(meta_base, table)
+            # 先看是不是 fetch_date 快照
+            if any(meta_base.glob("fetch_date=*")):
+                return self._load_meta_snapshot(meta_base, table)
+            # 否则按自定义 partition_key 走日期分区
+            if ignore_partition:
+                return self._load_meta_partitions(
+                    meta_base, start, end, table, partition_key=partition_key,
+                )
+            return meta_base  # type: ignore[return-value]
 
         # ── 尝试 daily/ 路径（date= 分区型） ──
         daily_base = self._cache_dir / "market_data" / "daily" / table
         if daily_base.exists():
             if ignore_partition:
-                return self._load_meta_partitions(daily_base, start, end, table)
+                return self._load_meta_partitions(
+                    daily_base, start, end, table, partition_key=partition_key,
+                )
             return daily_base  # type: ignore[return-value]
 
         logger.warning("Meta table '%s' not found at %s or %s", table, meta_base, daily_base)
@@ -471,14 +523,15 @@ class FactorCache:
     def _load_meta_partitions(
         self, base: Path, start: str | None, end: str | None,
         table: str,
+        partition_key: str = "date",
     ) -> dict[str, pd.DataFrame]:
         """加载按日期分区的 meta 表，返回 {date_str: DataFrame}。"""
         s_dt = pd.to_datetime(start) if start else pd.Timestamp.min
         e_dt = pd.to_datetime(end) if end else pd.Timestamp.max
         result = {}
-        for pdir in sorted(base.glob("date=*")):
+        for pdir in sorted(base.glob(f"{partition_key}=*")):
             try:
-                dt_str = pdir.name.replace("date=", "")
+                dt_str = pdir.name.replace(f"{partition_key}=", "")
                 dt = pd.to_datetime(dt_str)
             except Exception:
                 continue

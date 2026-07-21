@@ -212,7 +212,7 @@ def test_ic_decay_no_extra_shift():
     """Bug 7: ic_decay forward return 公式正确，无多余 shift"""
     import numpy as np
     import pandas as pd
-    from analysis_v2.evaluation.unified.evaluator import FactorEval
+    from analysis_v2.evaluation.statistics.facade import FactorEval
 
     # 用 close 中构造已知 forward return
     dates = pd.date_range("2025-01-01", periods=30, freq="B")

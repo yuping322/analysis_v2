@@ -669,6 +669,18 @@ JQ_WEIGHT_STRATEGIES: dict[str, StrategyMeta] = {
 
 
 # ═════════════════════════════════════════════════════════════════════════
+# P0 declarative shell: convert weights → directional_weights for all JQ entries
+# ═════════════════════════════════════════════════════════════════════════
+
+for _name, _meta in JQ_WEIGHT_STRATEGIES.items():
+    if _meta.weights and not _meta.directional_weights:
+        object.__setattr__(_meta, "directional_weights", dict(_meta.weights))
+        object.__setattr__(_meta, "weights", {})
+        object.__setattr__(_meta, "rebalance_days", 1)
+        object.__setattr__(_meta, "min_factors_required", 1)
+        object.__setattr__(_meta, "standardize", "rank_pct")
+
+# ═════════════════════════════════════════════════════════════════════════
 # Merged Registry
 # ═════════════════════════════════════════════════════════════════════════
 

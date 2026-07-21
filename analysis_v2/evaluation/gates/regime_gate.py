@@ -18,7 +18,12 @@ if TYPE_CHECKING:
 
 
 class RegimeGate(Gate):
-    """市场体制分段评估 Gate。"""
+    """市场体制分段评估 Gate。
+
+    protocol/v1.yaml 未把体制分段列为强制检验项，定为 advisory。
+    """
+
+    severity = "advisory"
 
     def __init__(self, benchmark_col: str = "close"):
         self.benchmark_col = benchmark_col

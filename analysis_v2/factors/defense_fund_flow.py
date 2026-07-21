@@ -28,6 +28,7 @@ import numpy as np
 import pandas as pd
 
 from ..core.config import FACTOR_CACHE_DIR, WARMUP_MARGIN
+from .defense_panel_base import load_cached_factor_panel
 from .base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)
@@ -44,59 +45,44 @@ def _fetch_money_flow_all(
     *,
     n_days: int = 100,
 ) -> pd.DataFrame:
-    """从 Hive 分区 Parquet 读取单只股票的所有资金流列.
+    """从 FactorCache 加载单只股票的所有资金流列.
 
-    返回 DataFrame, 列: date, net_inflow, net_inflow_pct,
+    返回 DataFrame, 列: net_inflow, net_inflow_pct,
     super_large_net_inflow, large_net_inflow, medium_net_inflow,
     small_net_inflow.
     数据不足时返回空 DataFrame.
     """
-    if not _MONEY_FLOW_DIR.exists():
-        return pd.DataFrame()
+    from ..core import FactorCache
+
+    cache = FactorCache()
 
     if end_date is not None:
-        end = pd.Timestamp(end_date)
+        end_dt = pd.Timestamp(end_date)
     else:
-        end = pd.Timestamp.today()
-    start = end - pd.Timedelta(days=n_days * 1.5)
-    start_str = start.strftime("%Y-%m-%d")
-    end_str = end.strftime("%Y-%m-%d")
+        end_dt = pd.Timestamp.today()
+    start_dt = end_dt - pd.Timedelta(days=int(n_days * 1.5))
 
-    try:
-        import duckdb
-    except ImportError:
+    parts = cache.load_meta_panel("money_flow", start_dt.strftime("%Y-%m-%d"), end_dt.strftime("%Y-%m-%d"))
+    if not parts:
         return pd.DataFrame()
 
-    try:
-        con = duckdb.connect()
-        rel = con.execute(
-            f"""
-            SELECT date, net_inflow, net_inflow_pct,
-                   super_large_net_inflow, large_net_inflow,
-                   medium_net_inflow, small_net_inflow
-            FROM read_parquet('{_MONEY_FLOW_DIR}/date=*/*.parquet',
-                              hive_partitioning=true, filename=false)
-            WHERE LOWER(symbol) = LOWER(?)
-              AND date >= CAST(? AS DATE)
-              AND date <= CAST(? AS DATE)
-            ORDER BY date
-            """,
-            [symbol, start_str, end_str],
-        )
-        result = rel.fetchdf()
-        con.close()
-        if result.empty:
-            return pd.DataFrame()
-        result = result.set_index(pd.DatetimeIndex(result["date"])).sort_index()
-        result.index.name = "date"
-        # Drop the redundant 'date' column after setting index
-        result = result.drop(columns=["date"])
-        return result
-    except Exception:
-        logger.debug(
-            "Failed to read money flow for %s via DuckDB", symbol, exc_info=True
-        )
+    sym = symbol.lower().strip()
+    rows: list[dict] = []
+    for date_str, df in parts.items():
+        sub = df[df["symbol"].str.lower().str.strip() == sym]
+        if sub.empty:
+            continue
+        row: dict = {"date": pd.Timestamp(date_str)}
+        for col in ["net_inflow", "net_inflow_pct", "super_large_net_inflow",
+                     "large_net_inflow", "medium_net_inflow", "small_net_inflow"]:
+            row[col] = sub.iloc[0].get(col, float("nan"))
+        rows.append(row)
+
+    if not rows:
         return pd.DataFrame()
+    result = pd.DataFrame(rows).set_index("date").sort_index()
+    result.index.name = "date"
+    return result.astype(float)
 
 
 def _fetch_column(
@@ -479,67 +465,24 @@ def _cross_sectional_composite(
 def _resolve_dates(
     cache_dir: str, start: str | None, end: str | None
 ) -> list[str]:
-    """扫描 cache_dir 下的日期目录."""
-    base = pathlib.Path(cache_dir)
-    found: set[str] = set()
-    for yr in sorted(base.glob("*"), reverse=True):
-        if yr.is_dir() and yr.name.isdigit() and len(yr.name) == 4:
-            for d in sorted(yr.glob("*")):
-                if d.is_dir() and any(
-                    f.name.startswith("factors_")
-                    for f in d.glob("*.parquet")
-                ):
-                    if start and d.name < start:
-                        continue
-                    if end and d.name > end:
-                        continue
-                    found.add(d.name)
-    return sorted(found)
+    """生成日期范围（不再手动扫描目录，由 FactorCache 处理）。"""
+    s = pd.Timestamp(start) if start else pd.Timestamp("2020-01-01")
+    e = pd.Timestamp(end) if end else pd.Timestamp.today()
+    dates = pd.date_range(s, e, freq="D")
+    return [d.strftime("%Y-%m-%d") for d in dates]
 
 
 def _read_factor_values(
     cache_dir: str, date_str: str, col_name: str
 ) -> pd.Series | None:
-    """从 data_cache/factors/YYYY/YYYY-MM-DD/factors_*.parquet 读取单个因子截面值."""
-    base = pathlib.Path(cache_dir)
-    date_dir = None
-    for yr in sorted(base.glob("*"), reverse=True):
-        if yr.is_dir() and yr.name.isdigit() and len(yr.name) == 4:
-            d = yr / date_str
-            if d.exists():
-                date_dir = d
-                break
-    if date_dir is None:
-        return None
+    """从 FactorCache 读取单个因子截面值。"""
+    from ..core import FactorCache
 
-    for fp in sorted(date_dir.glob("factors_*.parquet")):
-        try:
-            import pyarrow.parquet as pq
-        except ImportError:
-            continue
-        try:
-            cols = pq.read_schema(fp).names
-        except Exception:
-            continue
-        target_col = None
-        if col_name in cols:
-            target_col = col_name
-        else:
-            for c in cols:
-                if c.lower() == col_name.lower():
-                    target_col = c
-                    break
-        if target_col is None:
-            continue
-        read_cols = (
-            [target_col, "symbol"]
-            if target_col != "symbol"
-            else ["symbol"]
-        )
-        try:
-            df = pd.read_parquet(fp, columns=read_cols)
-            ser = df.set_index("symbol")[target_col]
-            return ser.replace([np.inf, -np.inf], np.nan)
-        except Exception:
-            continue
-    return None
+    cache = FactorCache()
+    dt = pd.Timestamp(date_str)
+    start = (dt - pd.Timedelta(days=10)).strftime("%Y-%m-%d")
+    end = (dt + pd.Timedelta(days=10)).strftime("%Y-%m-%d")
+    panel = cache.get(col_name, start, end)
+    if panel.empty or date_str not in panel.index:
+        return None
+    return panel.loc[date_str].dropna()

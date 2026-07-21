@@ -74,6 +74,11 @@ def parse_args(argv=None):
         "--sqlite", default=None, help="SQLite 数据库路径 (持久化到本地数据库)"
     )
     parser.add_argument(
+        "--ledger",
+        action="store_true",
+        help="写入信号账本 (paper trading: 触发明细 + 事后归因, 见 attribution ledger-report)",
+    )
+    parser.add_argument(
         "--config", default=None, help="引擎配置文件 (calibrate 模式生成)"
     )
     # 实时/连接相关
@@ -224,6 +229,10 @@ def _build_output(args) -> OutputBus:
     bus.subscribe(JSONHandler() if args.json_output else PrintHandler())
     if args.sqlite:
         bus.subscribe(SQLiteHandler(args.sqlite))
+    if getattr(args, "ledger", False):
+        from .output import LedgerHandler
+
+        bus.subscribe(LedgerHandler())
     return bus
 
 
@@ -236,10 +245,11 @@ def _load_config_path(args):
     default_cal_dir = os.path.join(project_root, "data_cache", "calibration")
     cal_dir = getattr(args, "output", None) or default_cal_dir
     try:
-        import glob
-
-        pattern = os.path.join(cal_dir, "*_timing_config_*.json")
-        files = sorted(glob.glob(pattern), reverse=True)
+        from pathlib import Path
+        files = sorted(
+            (str(p) for p in Path(cal_dir).glob("*_timing_config_*.json")),
+            reverse=True,
+        )
         if files:
             import logging
 

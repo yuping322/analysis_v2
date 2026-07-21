@@ -9,9 +9,9 @@ Phases:
   5. Backtest   — long-short decile portfolio per threshold group
 
 Reuses:
-  - analysis_v2.evaluation.cli.discovery.FactorDiscovery  (existing, scan parquet)
-  - analysis_v2.evaluation.unified.FactorEval             (replaces scipy.stats.spearmanr)
-  - analysis_v2.evaluation.cli.loader.DataLoader          (load_factor_panels / close)
+  - analysis_v2.evaluation.pipeline.discovery.FactorDiscovery  (existing, scan parquet)
+  - analysis_v2.evaluation.statistics.FactorEval                (replaces scipy.stats.spearmanr)
+  - analysis_v2.evaluation.pipeline.loader.DataLoader           (load_factor_panels / close)
   - analysis_v2.cli_commands._shared.list_available_factors (registry categories)
 
 Output dir: data_cache/temp/mining/discover_groups_<run_id>/
@@ -61,7 +61,7 @@ def _discover_factor_categories(
 ) -> dict[str, list[str]]:
     """Cross-reference Registry categories with cache coverage."""
     from analysis_v2.cli_commands._shared import list_available_factors
-    from analysis_v2.evaluation.cli.discovery import FactorDiscovery
+    from analysis_v2.evaluation.pipeline.discovery import FactorDiscovery
 
     reg_df = list_available_factors()
     disc = FactorDiscovery(fdir)
@@ -100,7 +100,7 @@ def _daily_ic_series(
     min_stocks: int,
 ) -> pd.Series:
     """Daily cross-sectional IC — delegated to FactorEval.ic()."""
-    from analysis_v2.evaluation.unified import FactorEval
+    from analysis_v2.evaluation.statistics import FactorEval
 
     return FactorEval.ic(
         factor_panel, returns_panel, method="rank", min_stocks=min_stocks
@@ -155,7 +155,7 @@ def _intra_category_dedup(
     min_dates: int,
     min_stocks: int,
 ) -> tuple[dict[str, list[str]], pd.DataFrame]:
-    from analysis_v2.evaluation.cli.loader import DataLoader
+    from analysis_v2.evaluation.pipeline.loader import DataLoader
 
     loader = DataLoader(factor_dir=fdir, market_dir=mdir)
     close = loader.load_close_panel(start_date=start, end_date=end)
@@ -234,7 +234,7 @@ def _build_category_composites(
     mdir: str,
     min_stocks: int,
 ) -> dict[str, pd.Series]:
-    from analysis_v2.evaluation.cli.loader import DataLoader
+    from analysis_v2.evaluation.pipeline.loader import DataLoader
 
     loader = DataLoader(factor_dir=fdir, market_dir=mdir)
     out: dict[str, pd.Series] = {}
@@ -306,7 +306,7 @@ def _cross_category_dedup(
     min_dates: int,
     min_stocks: int,
 ) -> dict[float, list[str]]:
-    from analysis_v2.evaluation.cli.loader import DataLoader
+    from analysis_v2.evaluation.pipeline.loader import DataLoader
 
     loader = DataLoader(factor_dir=fdir, market_dir=mdir)
     close = loader.load_close_panel(start_date=start, end_date=end)
@@ -359,9 +359,9 @@ def _evaluate_groups(
     mdir: str,
     min_stocks: int,
 ) -> dict[str, dict]:
-    from analysis_v2.evaluation.unified import FactorEval
+    from analysis_v2.evaluation.statistics import FactorEval
 
-    from analysis_v2.evaluation.cli.loader import DataLoader
+    from analysis_v2.evaluation.pipeline.loader import DataLoader
 
     loader = DataLoader(factor_dir=fdir, market_dir=mdir)
     close = loader.load_close_panel(start_date=start, end_date=end)
@@ -438,7 +438,7 @@ def _backtest_groups(
     mdir: str,
     min_stocks: int,
 ) -> dict[str, dict]:
-    from analysis_v2.evaluation.cli.loader import DataLoader
+    from analysis_v2.evaluation.pipeline.loader import DataLoader
 
     loader = DataLoader(factor_dir=fdir, market_dir=mdir)
     close = loader.load_close_panel(start_date=start, end_date=end)

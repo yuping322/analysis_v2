@@ -4,16 +4,22 @@
 每个 Gate 继承自 Gate ABC, 在模块加载时自动注册。
 
 内置 Gate:
-  - quality_gate    ← 已有 QualityGate 封装
-  - oos             ← 已有 OOS certificate 封装
-  - fdr             ← FDR 多重比较校正
-  - regime          ← 市场体制分段评估
-  - calendar        ← 日历效应评估
-  - cross_pool      ← 跨股票池验证
-  - cross_asset     ← 跨资产验证
-  - wq              ← WQ Brain 桥接
-  - calibration     ← Local→Cloud 校准
-  - dsr             ← Deflated Sharpe Ratio 过拟合检验
+  - quality_gate    ← 已有 QualityGate 封装（scope=factor, blocking）
+  - oos             ← 已有 OOS certificate 封装（scope=factor, blocking）
+  - dsr             ← Deflated Sharpe Ratio 过拟合检验（scope=factor, blocking）
+  - pbo             ← Probability of Backtest Overfitting（scope=factor, blocking）
+  - neutralized_ic  ← 市值/行业中性化 IC 门控（scope=factor, blocking）
+  - fdr             ← FDR 多重比较校正（scope=batch —— 不在单因子管道里运行，
+                       由 UnifiedEvaluator.evaluate_batch() 调用其 evaluate_batch()）
+  - regime          ← 市场体制分段评估（scope=factor, advisory）
+  - calendar        ← 日历效应评估（scope=factor, advisory）
+  - cross_pool      ← 跨股票池验证（scope=factor, advisory）
+  - cross_asset     ← 跨资产验证（scope=factor, advisory）
+  - wq              ← WQ Brain 桥接（scope=factor, advisory）
+  - calibration     ← Local→Cloud 校准（scope=factor, advisory）
+  - cost            ← 费后信号存活检验（scope=factor, advisory）
+  - adversarial     ← 对抗验证（scope=factor, advisory）
+  - anti_overfit    ← 多维度过拟合统计电池（scope=factor, advisory）
 """
 
 from __future__ import annotations
@@ -34,6 +40,8 @@ from .wq_gate import WQGate as _WQ
 from .calibration_gate import CalibrationGate as _CALIB
 from .dsr_gate import DSRGate as _DSR
 from .pbo_gate import PBOGate as _PBO
+from .neutralized_ic_gate import NeutralizedICGate as _NEUTIC
+from .cost_gate import CostGate as _COST
 
 # 全部注册
 register_gate(_QGW)
@@ -49,6 +57,8 @@ register_gate(_WQ)
 register_gate(_CALIB)
 register_gate(_DSR)
 register_gate(_PBO)
+register_gate(_NEUTIC)
+register_gate(_COST)
 
 __all__ = [
     "Gate",
@@ -67,6 +77,8 @@ __all__ = [
     "CalibrationGate",
     "DSRGate",
     "PBOGate",
+    "NeutralizedICGate",
+    "CostGate",
 ]
 
 # ── 公开别名（可通过 gates 子包直接导入） ──
@@ -83,3 +95,5 @@ WQGate = _WQ
 CalibrationGate = _CALIB
 DSRGate = _DSR
 PBOGate = _PBO
+NeutralizedICGate = _NEUTIC
+CostGate = _COST

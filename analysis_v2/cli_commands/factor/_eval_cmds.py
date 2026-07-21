@@ -116,7 +116,7 @@ def _run_ic_impl(
     w = "auto" if workers == 0 else workers
     import argparse
 
-    from analysis_v2.evaluation.cli.cmd_evaluate import cmd_evaluate
+    from analysis_v2.evaluation.pipeline.cmd_evaluate import cmd_evaluate
 
     ns = argparse.Namespace(
         factors=factors_list,
@@ -190,8 +190,8 @@ def _cmd_evaluate_expr(
     try:
         import importlib
 
-        loader_mod = importlib.import_module("analysis_v2.evaluation.cli.loader")
-        config_mod = importlib.import_module("analysis_v2.evaluation.cli.config")
+        loader_mod = importlib.import_module("analysis_v2.evaluation.pipeline.loader")
+        config_mod = importlib.import_module("analysis_v2.evaluation.pipeline.config")
         DataLoader = loader_mod.DataLoader
         EvaluationConfig = config_mod.EvaluationConfig
 
@@ -216,15 +216,12 @@ def _cmd_evaluate_expr(
     else:
         eval_periods = [1, 5, 10, 20]
 
-    from analysis_v2.evaluation.panel_utils import build_returns_panel
+    from analysis_v2.core.panel import build_returns_panel
 
     returns_dict = build_returns_panel(close_panel, periods=eval_periods)
 
     from analysis_v2.core.ic_core import cross_sectional_ic, ic_summary
-    from analysis_v2.factors.expression.safe_eval import (
-        eval_on_extended_panel,
-        is_safe,
-    )
+    from analysis_v2.factors.expression import evaluate_panel_expression, is_safe
 
     rows: list[dict] = []
     for pe in parsed:
@@ -233,7 +230,7 @@ def _cmd_evaluate_expr(
             continue
 
         try:
-            factor_panel = eval_on_extended_panel(pe.expr, close_panel, raw_columns)
+            factor_panel = evaluate_panel_expression(pe.expr, close_panel, raw_columns)
             if factor_panel.empty or factor_panel.isna().all():
                 logger.warning("Expression '%s' produced all-NaN — skipping", pe.expr)
                 continue
@@ -365,9 +362,9 @@ def _load_panels(
     Discovers all available factor names, loads factor panels via DataLoader,
     and builds a 1-period forward returns panel from close prices.
     """
-    from analysis_v2.evaluation.cli.discovery import FactorDiscovery
-    from analysis_v2.evaluation.cli.loader import DataLoader
-    from analysis_v2.evaluation.panel_utils import build_returns_panel
+    from analysis_v2.evaluation.pipeline.discovery import FactorDiscovery
+    from analysis_v2.evaluation.pipeline.loader import DataLoader
+    from analysis_v2.core.panel import build_returns_panel
 
     fdir = factor_dir or str(
         Path(__file__).resolve().parents[3] / "data_cache" / "factors"
@@ -434,12 +431,9 @@ def _eval_and_cache_exprs(
         msg = "No expressions provided"
         raise ValueError(msg)
 
-    from analysis_v2.evaluation.cli.config import EvaluationConfig
-    from analysis_v2.evaluation.cli.loader import DataLoader
-    from analysis_v2.factors.expression.evaluator import (
-        evaluate_panel_expression,
-        is_safe,
-    )
+    from analysis_v2.evaluation.pipeline.config import EvaluationConfig
+    from analysis_v2.evaluation.pipeline.loader import DataLoader
+    from analysis_v2.factors.expression import evaluate_panel_expression, is_safe
 
     config = EvaluationConfig.defaults()
     loader = DataLoader(
@@ -596,7 +590,7 @@ def _run_eval_impl(
                     if not v.empty and not v.isna().all().all()
                 }
             if factor_panels and returns_panel is not None:
-                from analysis_v2.evaluation.statistics.factor_returns import (
+                from analysis_v2.evaluation.statistics.ic.factor_returns import (
                     compute_factor_returns,
                     print_returns_report,
                 )
@@ -644,7 +638,7 @@ def _run_eval_impl(
                         if not v.empty and not v.isna().all().all()
                     }
             if factor_panels and len(factor_panels) >= 2:
-                from analysis_v2.evaluation.statistics.factor_correlation import (
+                from analysis_v2.evaluation.statistics.ic.factor_correlation import (
                     run_correlation_report,
                 )
 
@@ -666,60 +660,75 @@ def _cmd_eval(args: argparse.Namespace) -> int:
         ctx = get_run_context()
         args.output = str(ctx.output_dir(TEMP_EVALUATION_DIR))
 
-    if getattr(args, "background", False):
-        from analysis_v2.cli_commands.pipeline import submit_callable
+    out_dir = Path(args.output) if getattr(args, "output", None) else None
+    sentinel = out_dir / ".started" if out_dir is not None else None
+    if sentinel is not None:
+        sentinel.touch()
+    try:
+        if getattr(args, "background", False):
+            from analysis_v2.cli_commands.pipeline import submit_callable
 
-        kwargs = {
-            k: getattr(args, k)
-            for k in (
-                "date",
-                "start",
-                "end",
-                "full",
-                "stability",
-                "compare",
-                "factors",
-                "periods",
-                "tolerance",
-                "output",
-                "expr_file",
-                "expr",
-                "correlation",
-                "skip_returns",
-                "factor_dir",
-                "workers",
-                "chunk_days",
-                "quick",
+            kwargs = {
+                k: getattr(args, k)
+                for k in (
+                    "date",
+                    "start",
+                    "end",
+                    "full",
+                    "stability",
+                    "compare",
+                    "factors",
+                    "periods",
+                    "tolerance",
+                    "output",
+                    "expr_file",
+                    "expr",
+                    "correlation",
+                    "skip_returns",
+                    "factor_dir",
+                    "workers",
+                    "chunk_days",
+                    "quick",
+                )
+            }
+            submit_callable(
+                name=f"eval:{args.date or 'today'}",
+                fn=_run_eval_impl,
+                kwargs=kwargs,
+                timeout=getattr(args, "timeout", 7200),
             )
-        }
-        submit_callable(
-            name=f"eval:{args.date or 'today'}",
-            fn=_run_eval_impl,
-            kwargs=kwargs,
-            timeout=getattr(args, "timeout", 7200),
-        )
-        return 0
+            return 0
 
-    return _run_eval_impl(
-        date=args.date,
-        start=args.start,
-        end=args.end,
-        full=args.full,
-        stability=args.stability,
-        compare=args.compare,
-        factors=args.factors,
-        periods=args.periods,
-        tolerance=args.tolerance,
-        output=args.output,
-        expr_file=getattr(args, "expr_file", None),
-        expr=getattr(args, "expr", None),
-        correlation=getattr(args, "correlation", False),
-        skip_returns=getattr(args, "skip_returns", False),
-        factor_dir=getattr(args, "factor_dir", None),
-        workers=getattr(args, "workers", 1),
-        chunk_days=getattr(args, "chunk_days", 0),
-        quick=getattr(args, "quick", False),
-    )
+        return _run_eval_impl(
+            date=args.date,
+            start=args.start,
+            end=args.end,
+            full=args.full,
+            stability=args.stability,
+            compare=args.compare,
+            factors=args.factors,
+            periods=args.periods,
+            tolerance=args.tolerance,
+            output=args.output,
+            expr_file=getattr(args, "expr_file", None),
+            expr=getattr(args, "expr", None),
+            correlation=getattr(args, "correlation", False),
+            skip_returns=getattr(args, "skip_returns", False),
+            factor_dir=getattr(args, "factor_dir", None),
+            workers=getattr(args, "workers", 1),
+            chunk_days=getattr(args, "chunk_days", 0),
+            quick=getattr(args, "quick", False),
+        )
+    except BaseException:
+        if out_dir is not None:
+            try:
+                if not any(out_dir.iterdir()):
+                    out_dir.rmdir()
+                elif sentinel is not None:
+                    sentinel.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise
 
 
 # ═══ Register ════════════════════════════════════════════════

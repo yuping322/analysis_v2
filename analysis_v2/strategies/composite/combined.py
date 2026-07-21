@@ -1,8 +1,12 @@
-"""Platform-native CombinedStrategy — v2/v3 adapter-free.
+"""CombinedStrategy — dual-score consensus stock selection (composite only).
 
-Combines factor-based (weekly) scoring with ML (daily) scoring
-for dual-threshold consensus stock selection.  Uses only platform
-components — no v2/v3 adapter imports.
+Builds two scores from the same factor panels (a weighted composite and a
+derived cross-sectional rank), then takes the dual-threshold intersection.
+The strategy layer has **zero ML coupling** (ADR-0009): it never imports,
+receives, or references ML score panels. The ``combine()`` method is pure
+two-score math and is reused by the ml side, which supplies a real model
+score as the second frame and hands the resulting weights back to the main
+chain as a file (``ml.export_weights``) — no code path connects the two.
 """
 
 from __future__ import annotations
@@ -19,11 +23,11 @@ from analysis_v2.strategies.config import (
 from analysis_v2.strategies.registry import (
     get_weights,
 )
-from analysis_v2.ml.platform.primitives.cross_sectional import (
+from analysis_v2.factors.cross_section_ops import (
     build_composite,
     safe_rank,
 )
-from analysis_v2.ml.platform.protocols.component import (
+from analysis_v2.core.component import (
     ComponentBase,
     ComponentMeta,
     Lifecycle,
@@ -91,7 +95,7 @@ class CombinedStrategy:
             return pd.DataFrame()
 
         # Pivot to long format: date, instrument, score
-        long = composite.stack(dropna=False).to_frame("composite_score")
+        long = composite.stack().to_frame("composite_score")
         long.index.names = ["date", "instrument"]
         long = long.reset_index()
 
@@ -101,56 +105,21 @@ class CombinedStrategy:
         )
         return long
 
-    # ── ML scoring ──────────────────────────────────────────────────────
+    # ── Second (derived) score ──────────────────────────────────────────
 
-    def score_ml(
+    def score_secondary(
         self,
         factor_panels: dict[str, pd.DataFrame],
-        ml_model: Any | None = None,
-        feature_cols: list[str] | None = None,
         close_panel: pd.DataFrame | None = None,
     ) -> pd.DataFrame:
-        """Score using an ML model.  Falls back to composite if no model.
+        """Second score for the dual-threshold consensus: equal-weighted
+        composite rank derived from the same factor panels.
 
-        Returns a DataFrame with instrument, ml_score, score_pct.
+        Returns a DataFrame with instrument, ml_score, score_pct. The column
+        name ``ml_score`` is kept only so ``combine()`` stays a generic
+        two-score merge — no model is involved here (ADR-0009); the ml side
+        substitutes a real model score when it reuses ``combine()``.
         """
-        if ml_model is not None:
-            # Use MLPipeline-style scoring
-            from analysis_v2.ml.platform.ml.model_pipeline import MLPipeline
-
-            pipeline = MLPipeline(
-                task="score",
-                feature_cols=feature_cols or list(factor_panels.keys()),
-            )
-            # Build a minimal mock context
-            ctx = _MockContext(
-                panels=factor_panels,
-                close=close_panel,
-            )
-            result = pipeline(ctx)
-            if result.empty:
-                return self._fallback_ml_score(factor_panels, close_panel)
-            ml_col = "ml_score"
-            if ml_col not in result.columns:
-                return self._fallback_ml_score(factor_panels, close_panel)
-            result = result.reset_index()
-            if "instrument" not in result.columns:
-                result = _normalize_instrument(result)
-            result = result.rename(
-                columns={ml_col: "ml_score"}
-            )
-            if "score_pct" not in result.columns:
-                result["score_pct"] = result["ml_score"].rank(pct=True)
-            return result[["instrument", "ml_score", "score_pct"]]
-
-        return self._fallback_ml_score(factor_panels, close_panel)
-
-    def _fallback_ml_score(
-        self,
-        factor_panels: dict[str, pd.DataFrame],
-        close_panel: pd.DataFrame | None = None,
-    ) -> pd.DataFrame:
-        """Fallback: use composite ranking as ML score (no model available)."""
         composite = build_composite(
             factor_panels,
             self._weights or {k: 1.0 / len(factor_panels) for k in factor_panels},
@@ -159,7 +128,7 @@ class CombinedStrategy:
         if composite.empty:
             return pd.DataFrame()
 
-        long = composite.stack(dropna=False).to_frame("ml_score")
+        long = composite.stack().to_frame("ml_score")
         long.index.names = ["date", "instrument"]
         long = long.reset_index()
         long["score_pct"] = (
@@ -254,22 +223,18 @@ class CombinedStrategy:
         self,
         factor_panels: dict[str, pd.DataFrame],
         close_panel: pd.DataFrame | None = None,
-        ml_model: Any | None = None,
-        ml_factor_cols: list[str] | None = None,
     ) -> pd.DataFrame:
-        """Score composites + ML → combine → return selected stocks.
+        """Score composite + derived second score → combine → selected stocks.
 
         Args:
             factor_panels: Factor name → wide panel (date × symbol).
             close_panel: Close prices (date × symbol), optional.
-            ml_model: Trained ML model (optional, fallback to composite-only).
-            ml_factor_cols: Feature column names for the ML model.
 
         Returns:
             DataFrame with selected stocks, scores, ranks, and weights.
             Empty DataFrame if no candidates pass the dual filter.
         """
-        # 1. Composite scoring (replaces v2 weekly)
+        # 1. Composite scoring (weighted composite rank)
         composite_result = self.score_composite(factor_panels, close_panel)
         if composite_result.empty:
             logger.warning("Composite scoring returned empty, skipping")
@@ -278,54 +243,16 @@ class CombinedStrategy:
             "Composite scoring passed: %d stocks", len(composite_result)
         )
 
-        # 2. ML scoring (replaces v3 daily)
-        ml_result = self.score_ml(
-            factor_panels, ml_model, ml_factor_cols, close_panel,
-        )
-        if ml_result.empty:
-            logger.warning("ML scoring returned empty, skipping combine")
+        # 2. Secondary scoring (equal-weighted derived rank)
+        secondary_result = self.score_secondary(factor_panels, close_panel)
+        if secondary_result.empty:
+            logger.warning("Secondary scoring returned empty, skipping combine")
             return pd.DataFrame()
-        logger.info("ML scoring passed: %d stocks", len(ml_result))
+        logger.info("Secondary scoring passed: %d stocks", len(secondary_result))
 
-        # 3. Combine
-        result = self.combine(composite_result, ml_result)
+        # 3. Combine (dual-threshold consensus)
+        result = self.combine(composite_result, secondary_result)
         return result
-
-
-# ═════════════════════════════════════════════════════════════════════════
-#  Minimal Mock Context for MLPipeline
-# ═════════════════════════════════════════════════════════════════════════
-
-
-class _MockContext:
-    """Minimal Context-like object for MLPipeline scoring."""
-
-    def __init__(
-        self,
-        panels: dict[str, pd.DataFrame],
-        close: pd.DataFrame | None = None,
-    ):
-        self._panels = {}
-        self._metadata: dict[str, Any] = {}
-
-        for name, panel in panels.items():
-            if isinstance(panel, pd.DataFrame):
-                self._panels[name] = panel
-
-        if close is not None:
-            self._panels["market_data"] = close
-
-    def panel(self, name: str) -> pd.DataFrame:
-        if name in self._panels:
-            return self._panels[name]
-        raise KeyError(f"Panel '{name}' not found in MockContext")
-
-    def has_panel(self, name: str) -> bool:
-        return name in self._panels
-
-    @property
-    def metadata(self) -> dict[str, Any]:
-        return self._metadata
 
 
 # ═════════════════════════════════════════════════════════════════════════
@@ -334,10 +261,11 @@ class _MockContext:
 
 
 class CombinedStrategyComponent(ComponentBase):
-    """Combined composite+ML strategy wrapped as a platform Component.
+    """Combined composite dual-score strategy wrapped as a Component.
 
-    Reads ``factor_panels`` and ``close_panel`` from Context,
-    plus optional ``ml_model`` / ``ml_factor_cols`` metadata.
+    Reads ``factor_panels`` and ``close_panel`` from Context. Model-free
+    (ADR-0009): the ml-side consensus variant lives in
+    ``ml.platform.components.strategy.strategy``.
     """
 
     meta = ComponentMeta(
@@ -346,7 +274,7 @@ class CombinedStrategyComponent(ComponentBase):
         lifecycle=Lifecycle.PERIPHERY,
         depends_on=(),
         description=(
-            "Combined factor (composite) + ML scoring strategy. "
+            "Combined factor composite dual-score strategy. "
             "Dual-threshold consensus stock selection."
         ),
     )
@@ -369,8 +297,6 @@ class CombinedStrategyComponent(ComponentBase):
         factor_panels: dict[str, pd.DataFrame] = ctx.metadata.get(
             "factor_panels", {}
         )
-        ml_model = ctx.metadata.get("ml_model", None)
-        ml_factor_cols = ctx.metadata.get("ml_factor_cols", None)
 
         if not factor_panels:
             logger.warning("No factor_panels in ctx.metadata, returning empty")
@@ -379,8 +305,6 @@ class CombinedStrategyComponent(ComponentBase):
         return self._strategy.run(
             factor_panels=factor_panels,
             close_panel=close_panel,
-            ml_model=ml_model,
-            ml_factor_cols=ml_factor_cols,
         )
 
 

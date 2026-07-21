@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
-from analysis_v2.ml.platform import ComponentBase, ComponentMeta, Lifecycle
+from analysis_v2.core.component import ComponentBase, ComponentMeta, Lifecycle
 
 if TYPE_CHECKING:
     from analysis_v2.ml.platform.protocols.context import Context

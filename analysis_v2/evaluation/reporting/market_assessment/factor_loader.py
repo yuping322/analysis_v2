@@ -458,6 +458,8 @@ def _find_factor_files(
         logger.warning("Factor cache not found at %s", base)
         return []
 
+    # FactorCache.list_available_with_dates 不返回文件路径，故此处仍用 glob 收集
+    # allowlisted: legacy 多源因子文件发现（cache.list_available 只暴露 factor name + 时间区间）
     patterns = ["**/factors.parquet", "**/factors_*.parquet"]
     all_fp: list[str] = []
     for pat in patterns:
@@ -541,7 +543,7 @@ def _load_factor_panels(
     merged_dfs = []
     for d in all_dirs:
         date_str = d.name
-        parquets = sorted(d.glob("factors_*.parquet"))
+        parquets = sorted(d.glob("*.parquet"))
         if not parquets:
             continue
 
@@ -549,7 +551,12 @@ def _load_factor_panels(
         date_dfs: list[pd.DataFrame] = []
         for fp in parquets:
             try:
+                # allowlisted: 多源因子文件合并（factors_financial/sentiment/volume/technical 各源 schema 不同；
+                # FactorCache.get_many 不覆盖此容错合并逻辑，参见 handoff_20260702）
                 df = pd.read_parquet(fp)
+                if "date" not in df.columns or "symbol" not in df.columns or df.empty:
+                    logger.debug("  Skipping empty/invalid file: %s", fp.name)
+                    continue
                 if "date" in df.columns:
                     df["date"] = pd.to_datetime(df["date"])
                 if "symbol" in df.columns:
@@ -563,16 +570,41 @@ def _load_factor_panels(
             logger.debug("  Skipping %s: no readable files", date_str)
             continue
 
+        # Sort by row count descending so full-universe files are merged FIRST.
+        # This prevents 942-symbol files (e.g. factors_alpha) from taking priority
+        # over 5513-symbol files (e.g. factors_momentum) via alphabetical ordering.
+        date_dfs.sort(key=len, reverse=True)
+        logger.debug("  Merging factor files for %s: %s", date_str,
+                     [f"{len(df)} rows" for df in date_dfs])
         # 3. Merge all files for this date
         try:
             merged = date_dfs[0]
             for df in date_dfs[1:]:
+                # Coerce dtypes before merge (e.g. datetime64[ns] vs [us], string vs object)
+                for col in ("date", "symbol"):
+                    if col in merged.columns and col in df.columns and merged[col].dtype != df[col].dtype:
+                        try:
+                            df[col] = df[col].astype(merged[col].dtype)
+                        except (ValueError, TypeError):
+                            merged[col] = merged[col].astype(df[col].dtype)
                 # Drop overlapping columns from incoming df to avoid _x/_y suffixes
+                # BUT: compare absolute non-NaN count — keep the version with more valid rows.
+                # Using NaN ratio caused a bug: small batch files (46 rows, 0% NaN) would
+                # "beat" large production files (5537 rows, 13% NaN), dropping 4800+ valid
+                # values in favor of just 46. Absolute count prefers the source with more
+                # usable data regardless of file size.
                 existing = set(merged.columns) - {"date", "symbol"}
                 incoming = set(df.columns) - {"date", "symbol"}
                 overlap = existing & incoming
                 if overlap:
-                    df = df.drop(columns=list(overlap))
+                    bad_in_incoming = [c for c in overlap
+                                       if merged[c].notna().sum() >= df[c].notna().sum()]
+                    bad_in_merged = [c for c in overlap
+                                     if df[c].notna().sum() > merged[c].notna().sum()]
+                    if bad_in_merged:
+                        merged = merged.drop(columns=bad_in_merged)
+                    if bad_in_incoming:
+                        df = df.drop(columns=bad_in_incoming)
                 merged = merged.merge(df, on=["date", "symbol"], how="outer")
             merged_dfs.append(merged)
         except Exception as e:
@@ -629,6 +661,47 @@ def _load_factor_panels(
             ds: files for ds, files in gap_dates.items()
             if s_dt <= pd.to_datetime(ds) <= e_dt
         }
+    # ── 4b. Detect partial gaps: dates where <40% of OHLCV-derivable factors
+    #       have valid data. These can be backfilled from market_data OHLCV.
+    if panels:
+        _PARTIAL_GAP_CHECK = {
+            "volatility_20", "volatility_60", "downside_risk", "var_95_20", "max_drawdown_20",
+            "price_1m", "price_3m", "plrc_6", "plrc_12", "plrc_24", "bull_power",
+            "body_ratio", "upper_shadow_ratio", "lower_shadow_ratio",
+            "close_open_ratio", "high_low_ratio", "close_location_value",
+            "cmf_20", "money_flow_20", "force_index", "volume_ratio_20",
+            "ar", "br", "psy",
+        }
+        available_ohlcv = [f for f in _PARTIAL_GAP_CHECK if f in panels]
+        if len(available_ohlcv) > 5:
+            new_gaps = 0
+            for d in all_dirs:
+                ds = d.name
+                dt = pd.to_datetime(ds)
+                if not (s_dt <= dt <= e_dt):
+                    continue
+                if ds in gap_dates:
+                    continue
+                valid_count = 0
+                for fname in available_ohlcv:
+                    panel = panels[fname]
+                    if dt in panel.index:
+                        row = panel.loc[dt]
+                        if row.notna().any():
+                            valid_count += 1
+                ratio = valid_count / len(available_ohlcv)
+                if ratio < 0.4:
+                    new_gaps += 1
+                    logger.info(
+                        "Partial gap: %s has %d/%d OHLCV factors (%.0f%%), queueing backfill",
+                        ds, valid_count, len(available_ohlcv), ratio * 100,
+                    )
+                    gap_dates[ds] = []
+            if new_gaps:
+                logger.warning(
+                    "Partial gap detection: %d dates with <40%% OHLCV factor coverage added for backfill",
+                    new_gaps,
+                )
     if gap_dates:
         missing_dates = sorted(gap_dates.keys())
         logger.warning(
@@ -744,6 +817,8 @@ def _detect_flat_dates_raw_v2(
     source_row_counts: dict[str, dict[str, int]] = {s: {} for s in parquet_sources}
 
     # Step 1: Compute hash of cross-sectional means per source per date
+    # allowlisted: 因子数据质量诊断——对每个 parquet 源在每个日期做 hash，检测"扁平日"（数据流水线故障）。
+    # 这是 meta-analysis，需要扫描 parquet 文件而非读因子；FactorCache 不暴露此接口。
     for d in all_date_dirs:
         ds = d.name
         for src in parquet_sources:
@@ -1080,22 +1155,28 @@ def _load_ohlcv_for_dates(
     if not base.exists():
         return pd.DataFrame()
     
+    # 走 FactorCache.load_market_panel（统一入口，避免遍历 date= 分区）
+    from analysis_v2.core import FactorCache
+    cache = FactorCache()
+    start = min(dates) if dates else "2020-01-01"
+    end = max(dates) if dates else pd.Timestamp.now().strftime("%Y-%m-%d")
+    ohlcv = cache.load_market_panel(start, end, columns=["open", "high", "low", "close", "pre_close", "volume", "amount"])
+    if not ohlcv or "close" not in ohlcv:
+        return pd.DataFrame()
+    if "close" in ohlcv and "pre_close" in ohlcv:
+        change_pct = (ohlcv["close"] - ohlcv["pre_close"]) / ohlcv["pre_close"].replace(0, np.nan) * 100
+        ohlcv["change_pct"] = change_pct
     records = []
+    ohlcv_cols = list(ohlcv.keys())
     for ds in dates:
-        pdir = base / f"date={ds}"
-        if not pdir.exists():
+        if ds not in ohlcv["close"].index:
             continue
-        fp = list(pdir.glob("*.parquet"))
-        if not fp:
-            continue
-        try:
-            df = pd.read_parquet(fp[0], columns=["symbol", "open", "high", "low", "close", "volume", "amount", "change_pct"])
-            df["date"] = ds
-            df["symbol"] = df["symbol"].str.lower()
-            records.append(df)
-        except Exception:
-            continue
-    
+        row = pd.DataFrame({col: ohlcv[col].loc[ds] for col in ohlcv_cols})
+        row.index.name = "symbol"
+        row = row.reset_index()
+        row["date"] = ds
+        row["symbol"] = row["symbol"].astype(str).str.lower()
+        records.append(row)
     if not records:
         return pd.DataFrame()
     
@@ -1307,22 +1388,30 @@ def _compute_missing_factor_panels(
         current += pd.Timedelta(days=1)
     
     # Load OHLCV for all needed dates
+    # 走 FactorCache.load_market_panel
+    from analysis_v2.core import FactorCache
+    cache = FactorCache()
+    all_date_strs = sorted(all_date_strs)
+    start = all_date_strs[0] if all_date_strs else "2020-01-01"
+    end = all_date_strs[-1] if all_date_strs else pd.Timestamp.now().strftime("%Y-%m-%d")
+    ohlcv = cache.load_market_panel(start, end, columns=["open", "high", "low", "close", "pre_close", "volume", "amount"])
+    if not ohlcv or "close" not in ohlcv:
+        logger.warning("No OHLCV data found for missing factor dates: %s", missing_dates)
+        return {}
+    if "close" in ohlcv and "pre_close" in ohlcv:
+        change_pct = (ohlcv["close"] - ohlcv["pre_close"]) / ohlcv["pre_close"].replace(0, np.nan) * 100
+        ohlcv["change_pct"] = change_pct
     all_ohlcv_records = []
-    for ds in sorted(all_date_strs):
-        pdir = base / f"date={ds}"
-        if not pdir.exists():
+    ohlcv_cols = list(ohlcv.keys())
+    for ds in all_date_strs:
+        if ds not in ohlcv["close"].index:
             continue
-        fp = list(pdir.glob("*.parquet"))
-        if not fp:
-            continue
-        try:
-            df = pd.read_parquet(fp[0], columns=["symbol", "open", "high", "low", "close", "volume", "amount", "change_pct"])
-            df["date"] = ds
-            df["symbol"] = df["symbol"].str.lower()
-            all_ohlcv_records.append(df)
-        except Exception:
-            continue
-    
+        row = pd.DataFrame({col: ohlcv[col].loc[ds] for col in ohlcv_cols})
+        row.index.name = "symbol"
+        row = row.reset_index()
+        row["date"] = ds
+        row["symbol"] = row["symbol"].astype(str).str.lower()
+        all_ohlcv_records.append(row)
     if not all_ohlcv_records:
         logger.warning("No OHLCV data found for missing factor dates: %s", missing_dates)
         return {}
@@ -1625,11 +1714,12 @@ def forward_fill_factor_panels(
                 )
                 # Only keep dates where originally valid; forward-fill along axis 0
                 last_valid = np.where(valid_before, row_dates, np.datetime64("NaT"))
-                # Forward-fill NaT-valid array using int64 minimum.accumulate
+                # Forward-fill NaT-valid array using int64 maximum.accumulate
+                # (dates increase downward; we want the MOST-recent valid date)
                 i8_view = last_valid.view("i8")
-                i8_max = np.iinfo(np.int64).max
-                np.minimum.accumulate(
-                    np.where(np.isnat(last_valid), i8_max, i8_view),
+                i8_min = np.iinfo(np.int64).min
+                np.maximum.accumulate(
+                    np.where(np.isnat(last_valid), i8_min, i8_view),
                     axis=0, out=i8_view,
                 )
                 last_valid = last_valid.view("datetime64[ns]")
@@ -1684,132 +1774,70 @@ def load_daily_returns(
         logger.warning("No partition dirs found in %s", base)
         return pd.DataFrame()
 
-    records = []
-    n_read = 0
-    for pdir in partition_dirs:
-        try:
-            dt_str = pdir.name.replace("date=", "")
-            dt = pd.to_datetime(dt_str)
-        except Exception:
-            continue
-        if dt < s_dt or dt > e_dt:
-            continue
-
-        parquets = list(pdir.glob("*.parquet"))
-        for fp in parquets:
-            try:
-                df = pd.read_parquet(fp, columns=["symbol", "change_pct"])
-                df["date"] = dt
-                df["symbol"] = df["symbol"].str.lower()
-                records.append(df[["date", "symbol", "change_pct"]])
-                n_read += 1
-                break  # Only one parquet per partition
-            except Exception:
-                continue
-
-    if not records:
-        logger.warning("No return data loaded from %s (%s → %s)",
-                       base, start_date, end_date)
-        return pd.DataFrame()
-
-    raw = pd.concat(records, ignore_index=True)
-    raw["date"] = pd.to_datetime(raw["date"])
-
-    # ── Fallback: compute returns from close prices when change_pct is too sparse ──
-    # 2026 data issue: pre_close column is 96%+ NaN, making change_pct unusable.
-    _non_null_change = int(raw["change_pct"].notna().sum())
-    _total_rows = int(len(raw))
-    if _non_null_change < _total_rows * 0.1 and _non_null_change < 500:
+    # 走 FactorCache.load_market_panel 加载 close + pre_close
+    # stock_daily schema: open/high/low/close/pre_close/amplitude/volume/amount/turnover_rate
+    # 没有 change_pct 列，需要从 close & pre_close 计算
+    from analysis_v2.core import FactorCache
+    cache = FactorCache()
+    ohlcv = cache.load_market_panel(start_date, end_date, columns=["close", "pre_close"])
+    if not ohlcv or "close" not in ohlcv or "pre_close" not in ohlcv:
         logger.warning(
-            "change_pct too sparse (%d/%d = %.1f%%), computing returns from close",
-            _non_null_change, _total_rows,
-            _non_null_change / max(_total_rows, 1) * 100,
+            "No close/pre_close data for %s → %s; trying close-only fallback",
+            start_date, end_date,
         )
-        # Re-read parquet files for close prices
-        close_records: list[pd.DataFrame] = []
-        for pdir in partition_dirs:
-            try:
-                dt_str = pdir.name.replace("date=", "")
-                dt = pd.to_datetime(dt_str)
-            except Exception:
-                continue
-            if dt < s_dt or dt > e_dt:
-                continue
-            parquets = list(pdir.glob("*.parquet"))
-            for fp in parquets:
-                try:
-                    df = pd.read_parquet(fp, columns=["symbol", "close"])
-                    df["date"] = dt
-                    df["symbol"] = df["symbol"].str.lower()
-                    close_records.append(df[["date", "symbol", "close"]])
-                    break
-                except Exception:
-                    continue
-        if close_records:
-            close_raw = pd.concat(close_records, ignore_index=True)
-            close_raw["date"] = pd.to_datetime(close_raw["date"])
-            close_panel = close_raw.pivot_table(
-                index="date", columns="symbol", values="close", aggfunc="first",
-            )
-            close_panel = close_panel.apply(pd.to_numeric, errors="coerce")
-            close_panel = close_panel.sort_index()
-            # Compute period-over-period returns from consecutive close prices
-            dates = close_panel.index.sort_values()
-            ret_rows = []
-            for i in range(1, len(dates)):
-                dt_curr = dates[i]
-                dt_prev = dates[i - 1]
-                prev_close = close_panel.loc[dt_prev]
-                curr_close = close_panel.loc[dt_curr]
-                ret_pct = (curr_close - prev_close) / prev_close * 100
-                ret_rows.append(ret_pct.to_frame(dt_curr).T)
-            if ret_rows:
-                ret_panel = pd.concat(ret_rows)
-                ret_panel.index.name = "date"
-                logger.info(
-                    "Computed returns from close: %d dates, %d symbols",
-                    len(ret_panel), len(ret_panel.columns),
-                )
-            else:
-                ret_panel = pd.DataFrame()
-                logger.warning("Fallback close-based returns produced no data")
-        else:
-            ret_panel = pd.DataFrame()
-            logger.warning("Fallback close-based returns: no close data found")
-    else:
-        # Normal path: use change_pct directly
-        ret_panel = raw.pivot_table(
-            index="date", columns="symbol", values="change_pct", aggfunc="first",
-        )
-        ret_panel = ret_panel.apply(pd.to_numeric, errors="coerce")
-        ret_panel = ret_panel.sort_index()
+        # 最后兜底：仅用 close 的链式 returns
+        close_ohlcv = cache.load_market_panel(start_date, end_date, columns=["close"])
+        if not close_ohlcv or "close" not in close_ohlcv:
+            logger.warning("No close data either for %s → %s", start_date, end_date)
+            return pd.DataFrame()
+        close_panel = close_ohlcv["close"].apply(pd.to_numeric, errors="coerce").sort_index()
+        dates = close_panel.index.sort_values()
+        ret_rows = []
+        for i in range(1, len(dates)):
+            dt_curr = dates[i]
+            dt_prev = dates[i - 1]
+            prev_close = close_panel.loc[dt_prev]
+            curr_close = close_panel.loc[dt_curr]
+            ret_pct = (curr_close - prev_close) / prev_close * 100
+            ret_rows.append(ret_pct.to_frame(dt_curr).T)
+        if not ret_rows:
+            return pd.DataFrame()
+        ret_panel = pd.concat(ret_rows)
+        ret_panel.index.name = "date"
+        logger.info("Computed returns from close chain: %d dates", len(ret_panel))
+        return ret_panel
 
-    # ── Data quality: filter corrupted dates ──
-    # Some dates may have only 1 row or very few unique change_pct values
-    # due to incomplete data sync. Remove those to avoid misleading results.
+    # 标准路径：用 close/pre_close 直接计算 returns（更精确，包含除权场景）
+    close_panel = ohlcv["close"].apply(pd.to_numeric, errors="coerce").sort_index()
+    pre_panel = ohlcv["pre_close"].apply(pd.to_numeric, errors="coerce").sort_index()
+    # 公式：ret_pct = (close - pre_close) / pre_close * 100
+    # 仅当 pre_close > 0 时计算（防 0 除）
+    safe_pre = pre_panel.where(pre_panel > 0)
+    ret_panel = (close_panel - safe_pre) / safe_pre * 100
+    ret_panel = ret_panel.where((ret_panel >= -50) & (ret_panel <= 50))  # 滤掉涨跌停外的异常值
+    ret_panel.index.name = "date"
+    logger.info(
+        "Computed returns from close/pre_close: %d dates, %d symbols",
+        len(ret_panel), len(ret_panel.columns),
+    )
+    # 数据质量过滤
     MIN_SYMBOLS_RET = 500
     MIN_UNIQUE_PCT = 50
     bad_dates = []
     for dt in ret_panel.index:
         row = ret_panel.loc[dt].dropna()
-        n_symbols = len(row)
-        n_unique = row.nunique()
-        if n_symbols < MIN_SYMBOLS_RET or n_unique < MIN_UNIQUE_PCT:
-            bad_dates.append((dt, n_symbols, n_unique))
-
+        if len(row) < MIN_SYMBOLS_RET or row.nunique() < MIN_UNIQUE_PCT:
+            bad_dates.append(dt)
     if bad_dates:
         logger.warning(
             "Return data quality: removing %d/%d dates with < %d symbols or < %d unique returns",
             len(bad_dates), len(ret_panel), MIN_SYMBOLS_RET, MIN_UNIQUE_PCT,
         )
-        for dt, ns, nu in bad_dates:
-            logger.info("  Removed %s: %d symbols, %d unique change_pct", dt.date(), ns, nu)
-        ret_panel = ret_panel.drop(index=[dt for dt, _, _ in bad_dates])
-
+        ret_panel = ret_panel.drop(index=bad_dates)
+    return ret_panel
 
     logger.info(
         "Loaded daily returns: %d dates, %d symbols (%.1fs)",
         len(ret_panel), len(ret_panel.columns), time.time() - t0,
     )
-
     return ret_panel

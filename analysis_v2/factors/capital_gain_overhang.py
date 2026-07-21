@@ -401,8 +401,185 @@ class CGOComputeBatchFactor(FactorBase):
         return df
 
 
+# ══════════════════════════════════════════════════════════════════════════════
+# CGO Variants — 扩展窗口 (120d / 250d) + TWAP 替代参考价
+# ══════════════════════════════════════════════════════════════════════════════
+
+
+@FactorRegistry.register(
+    "cgo_120",
+    aliases=["CGO_120", "cgo_refprice_120", "处置效应120日"],
+)
+class CGO120Factor(FactorBase):
+    """CGO — 120d turnover-weighted reference price variant.
+
+    与 capital_gain_overhang 同算法, window=120.
+    """
+
+    name = "cgo_120"
+    category = "behavioral"
+    description = "CGO (120d turnover加权参考价) = close/cost_price(120d) - 1"
+    detail = (
+        "数据来源：get_stock_daily(close, amount, volume, turnover_rate)\n"
+        "构造：同 CGO100, 窗口 120d\n"
+        "使用方向: weight=-1.0 (低CGO利好)\n"
+    )
+    min_history = 120
+    error_policy = "tolerant"
+
+    def compute(
+        self, symbol: str, end_date: str | None = None, **kwargs
+    ) -> pd.Series:
+        count = kwargs.get("count", 250)
+        fetch_count = max(count + 120, 370)
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
+        if df.empty:
+            return pd.Series(dtype=float)
+        required = {"close", "amount", "volume", "turnover_rate"}
+        if not required.issubset(df.columns):
+            return pd.Series(dtype=float)
+
+        avg_price = np.where(
+            df["volume"].values > 0,
+            df["amount"].values / df["volume"].values,
+            np.nan,
+        )
+        out = _cgo_core(
+            df["close"].values.astype(float),
+            avg_price,
+            df["turnover_rate"].values.astype(float),
+            window=120,
+        )
+        s = pd.Series(out, index=df.index, name=df.index.name or "cgo_120")
+        if count is not None and len(s) > count:
+            s = s.iloc[-count:]
+        return s
+
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, **kwargs
+    ) -> pd.DataFrame:
+        from .base import compute_batch_default
+        return compute_batch_default(self, symbols, end_date=end_date,
+                                     serial=serial, start_date=start_date, **kwargs)
+
+
+@FactorRegistry.register(
+    "cgo_250",
+    aliases=["CGO_250", "cgo_refprice_250", "处置效应250日"],
+)
+class CGO250Factor(FactorBase):
+    """CGO — 250d turnover-weighted reference price variant."""
+
+    name = "cgo_250"
+    category = "behavioral"
+    description = "CGO (250d turnover加权参考价) = close/cost_price(250d) - 1"
+    detail = (
+        "数据来源：get_stock_daily(close, amount, volume, turnover_rate)\n"
+        "构造：同 CGO100, 窗口 250d\n"
+        "使用方向: weight=-1.0 (低CGO利好)\n"
+    )
+    min_history = 250
+    error_policy = "tolerant"
+
+    def compute(
+        self, symbol: str, end_date: str | None = None, **kwargs
+    ) -> pd.Series:
+        count = kwargs.get("count", 250)
+        fetch_count = max(count + 250, 500)
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
+        if df.empty:
+            return pd.Series(dtype=float)
+        required = {"close", "amount", "volume", "turnover_rate"}
+        if not required.issubset(df.columns):
+            return pd.Series(dtype=float)
+
+        avg_price = np.where(
+            df["volume"].values > 0,
+            df["amount"].values / df["volume"].values,
+            np.nan,
+        )
+        out = _cgo_core(
+            df["close"].values.astype(float),
+            avg_price,
+            df["turnover_rate"].values.astype(float),
+            window=250,
+        )
+        s = pd.Series(out, index=df.index, name=df.index.name or "cgo_250")
+        if count is not None and len(s) > count:
+            s = s.iloc[-count:]
+        return s
+
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, **kwargs
+    ) -> pd.DataFrame:
+        from .base import compute_batch_default
+        return compute_batch_default(self, symbols, end_date=end_date,
+                                     serial=serial, start_date=start_date, **kwargs)
+
+
+@FactorRegistry.register(
+    "cgo_twap",
+    aliases=["CGO_TWAP", "cgo_refprice_twap", "处置效应TWAP"],
+)
+class CGOTWAPFactor(FactorBase):
+    """CGO — TWAP-based reference price variant.
+
+    Uses time-weighted average price (TWAP) instead of turnover-weighted
+    reference price. Simpler but less theoretically grounded than the
+    turnover-weighted approach.
+
+    TWAP_250 = mean(close[t-249:t])
+    CGO_TWAP = close / TWAP_250 - 1
+    """
+
+    name = "cgo_twap"
+    category = "behavioral"
+    description = "CGO (TWAP 250d参考价) = close / TWAP(250) - 1"
+    detail = (
+        "数据来源：get_stock_daily(close)\n"
+        "构造：ref_price = mean(close, 250), CGO = close/ref_price - 1\n"
+        "使用方向: weight=-1.0 (低CGO利好)\n"
+    )
+    min_history = 250
+    error_policy = "tolerant"
+
+    def compute(
+        self, symbol: str, end_date: str | None = None, **kwargs
+    ) -> pd.Series:
+        count = kwargs.get("count", 250)
+        fetch_count = max(count + 250, 500)
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
+        if df.empty:
+            return pd.Series(dtype=float)
+        if "close" not in df.columns:
+            return pd.Series(dtype=float)
+
+        close = df["close"].astype(float)
+        twap = close.rolling(window=250).mean()
+        cgo = close / twap - 1.0
+        if count is not None and len(cgo) > count:
+            cgo = cgo.iloc[-count:]
+        return cgo
+
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, **kwargs
+    ) -> pd.DataFrame:
+        from .base import compute_batch_default
+        return compute_batch_default(self, symbols, end_date=end_date,
+                                     serial=serial, start_date=start_date, **kwargs)
+
+
 __all__ = [
     "CapitalGainOverhangFactor",
     "StrSalienceFactor",
     "CGOComputeBatchFactor",
+    "CGO120Factor",
+    "CGO250Factor",
+    "CGOTWAPFactor",
 ]

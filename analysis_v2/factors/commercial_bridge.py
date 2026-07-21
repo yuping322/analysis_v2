@@ -799,28 +799,16 @@ def _register_data_bridge(FactorRegistry, ExpressionFactor):
                 "usage": "趋势位置判断、均值回归辅助；适合中线操作",
             },
         },
-        "daily_standard_deviation": {
-            "expr": "STD(close, 20) / AVE(close, 20)",
-            "detail": {
-                "data_source": "行情数据 close，通过表达式计算",
-                "formula": "daily_standard_deviation = STD(close, 20) / MEAN(close, 20)",
-                "economic_meaning": "日收益率标准差（年化），衡量价格波动风险",
-                "interpretation": "波动率越高表示风险越大；可用于风险控制",
-                "missing_handling": "窗口数据不足时返回 NaN",
-                "usage": "波动率策略、风险管理；常与收益指标配合使用",
-            },
-        },
-        "historical_sigma": {
-            "expr": "STD(close, 20) / AVE(close, 20)",
-            "detail": {
-                "data_source": "行情数据 close，通过表达式计算",
-                "formula": "historical_sigma = STD(close, 20) / MEAN(close, 20)",
-                "economic_meaning": "历史波动率（年化），衡量价格波动风险",
-                "interpretation": "波动率越高表示风险越大；可用于风险控制",
-                "missing_handling": "窗口数据不足时返回 NaN",
-                "usage": "波动率策略、风险管理；常与收益指标配合使用",
-            },
-        },
+        # 注：daily_standard_deviation / historical_sigma 不在此注册。
+        # historical_sigma 的权威实现在 barra.py::HistoricalSigmaFactor
+        # （252日收益率滚动标准差）；daily_standard_deviation 是它的别名，
+        # 已在 commercial/commercial_aliases.py::COMMERCIAL_ALIASES 中声明
+        # （daily_standard_deviation -> historical_sigma）。此前这里曾各自
+        # 注册一份公式为 STD(close,20)/AVE(close,20)（价格变异系数，不是
+        # 收益率波动率）的重复实现，文档还错误地标注"日收益率标准差（年化）"；
+        # 因为下面的注册循环遇到已注册的名字会跳过（见 FactorRegistry.get
+        # 早退），只要 barra.py 先加载这份重复定义就是死代码，但两个模块的
+        # 加载顺序并无保证，一旦反过来就会让错误公式静默生效。
         "bear_power": {
             "expr": "(low - EMA(close, 13)) / close",
             "detail": {

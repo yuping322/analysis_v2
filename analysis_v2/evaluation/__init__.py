@@ -1,164 +1,70 @@
 """analysis_v2.evaluation — 因子评估模块
 
-Sub-modules:
-    statistics  — Layer-1: IC, FDR, DSR, orthogonality, scoring (pure stats)
-    reporting   — Layer-1â2: factor report, certificate, evaluation backtest
-    gates       — Gate framework (quality-gate, OOS, FDR, DSR, â¦)
-    cli         — CLI tools
+五步流水线，每步一个子包:
 
-Prefer sub-module imports for new code:
-    from analysis_v2.evaluation.statistics import QualityGate
+    数据面板 (core/panel, data/panel_loader)
+       |
+    statistics/   "量" — 只算数字，输入面板、输出统计量，零副作用
+       |
+    gates/        "判" — 拿统计量对照阈值，输出 pass/fail
+       |
+    reporting/    "报" — 汇总成证书/报告/图表，唯一允许依赖 backtesting 的地方
+       |
+    pipeline/     "串" — 编排以上三层（原 evaluation/cli/）
+
+对外只有一个统一入口 UnifiedEvaluator（FactorSpec → FactorCertificate 全流程）；
+算单项指标（IC/IR/quality/...）用 statistics.FactorEval 门面。
+
+新代码请走子包路径:
+    from analysis_v2.evaluation.statistics import FactorEval, QualityGate
     from analysis_v2.evaluation.reporting import UnifiedEvaluator
 
-Backward-compatible re-exports from the package root are maintained below.
+本文件只保留核心符号（见 __all__）。其余历史导出经 _compat.py 惰性转发，
+访问时会有 DeprecationWarning 提示新路径。
 """
 
 from __future__ import annotations
 
-# ── 统一 API（推荐入口） ────────────────────────────────────
-from .reporting.unified import UnifiedEvaluator
+from . import _compat
 from .gates import Gate, GateRegistry, register_gate
-from .unified_types import FactorCertificate, FactorSpec, UnifiedConfig
-
-# ── 面板工具（旧式导入兼容，频繁使用） ─────────────────
-from .panel_utils import (
-    align_panels, build_factor_panel, build_returns_panel,
-    multiindex_to_panel, panel_to_multiindex,
-)
-
-# ── 统计类 ──────────────────────────────────────────────────
-from .statistics import (
-    # 类型
-    ICResult, GroupReturnResult, StabilityResult, CapacityResult,
-    QualityGateResult, FactorScore, FactorMetadata, EvaluationResult,
-    # 统计引擎
-    QualityGate, quantize_factor,
-    FactorScorer, FactorSelector, compute_ic_weight, rank_factors,
-    FactorMonitor, FactorRegistry, FDRController,
-    OverfittingDetector, AdversarialValidator, AntiOverfitDetector,
-    FactorCandidate, CapacityAnalysis,
-    # 审计
-    check_parquet_status, run_audit, verify_factors_registered,
-    BatchAuditResult, run_batch_audit,
-    PITAuditResult, run_pit_audit,
-    # IC / 正交
-    NeutralizedICResult, compute_neutralized_ic,
-    OrthogonalityResult, compute_orthogonality, compute_orthogonality_single,
-    run_stability_audit,
-    # 因子相关性 / 收益
-    FactorCorrelationResult, effective_number_of_bets, partial_ic,
-    run_correlation_report,
-    compute_factor_returns, print_returns_report,
-    # 因子家族
-    ALL_FACTORS, FACTOR_TO_FAMILY, FAMILY_MAP, FAMILY_DECAY_SPEED,
-    build_auto_family_map, classify_column, get_factor_family,
-    get_family_factors, merge_family_maps, validate_family_map,
-    # 市值分层 / 容量
-    analyze_cap_stratification, bt_cap_split, load_market_cap_from_cache,
-    estimate_strategy_capacity, estimate_trade_capacity_from_factor,
-    strategy_concentration_risk,
-    # 因子质量
-    run_basic_validation, run_comprehensive_validation,
-    run_factor_cleaning_verification, run_multi_date_comparison,
-    # 更多类型
-    AdversarialResult, AdvTestResult, AlertSeverity,
-    AntiOverfitStatsResult, AntiOverfitTestResult,
-    DataMiningResult, FDRResult, ICType, MonitoringAlert,
-    OutOfSampleResult, OverfittingResult,
-    PerformanceComparison, FeatureStability, EconomicRobustness,
-    RollingMonitorResult,
-)
-
+from .protocol import load_protocol
+from .reporting.oos_certificate import OOSCertificate, generate_oos_certificate
+from .reporting.unified import UnifiedEvaluator
+from .statistics import FactorEval
 from .unified_types import (
-    GateResult, GateContext,
+    FactorCertificate,
+    FactorSpec,
+    GateContext,
+    GateResult,
+    UnifiedConfig,
 )
 
-# ── 报告 / 证书 ─────────────────────────────────────────────
-from .reporting.oos_certificate import (
-    OOSCertificate, OOSGateConfig, OOSValidationConfig, generate_oos_certificate,
-)
-
-# ── IC 核心函数（从 core.ic_core 转发） ──────────────────
-from analysis_v2.core.ic_core import (
-    cross_sectional_ic, cross_sectional_ic_long,
-    ic_decay, ic_half_life, ic_ir, ic_mean,
-    ic_positive_ratio, ic_significance, ic_std, ic_summary,
-)
+__all__ = [
+    "FactorCertificate",
+    "FactorEval",
+    "FactorSpec",
+    "Gate",
+    "GateContext",
+    "GateRegistry",
+    "GateResult",
+    "OOSCertificate",
+    "UnifiedConfig",
+    "UnifiedEvaluator",
+    "generate_oos_certificate",
+    "load_protocol",
+    "register_gate",
+]
 
 
 # ── 图表渲染（懒加载，避免 module import 时触发 visualization 依赖） ──
 def _lazy_plot_ic_timeseries(*args, **kwargs):
     from analysis_v2.visualization.charts.factor_ic import plot_ic_timeseries as _f
+
     return _f(*args, **kwargs)
 
 
 plot_ic_timeseries = _lazy_plot_ic_timeseries
 
 
-# ════════════════════════════════════════════════════════════════
-# __all__ — 推荐公开 API
-# ════════════════════════════════════════════════════════════════
-__all__ = [
-    # 统一入口
-    "UnifiedEvaluator", "FactorSpec", "FactorCertificate", "UnifiedConfig",
-    # Gate 系统
-    "Gate", "GateRegistry", "register_gate",
-    # 常用统计类
-    "QualityGate", "quantize_factor", "FactorMonitor", "FactorScorer",
-    "FactorSelector", "compute_ic_weight", "rank_factors", "FactorRegistry",
-    "FDRController", "OverfittingDetector", "AdversarialValidator",
-    "AntiOverfitDetector", "FactorCandidate", "CapacityAnalysis",
-    # 常用类型
-    "ICResult", "GroupReturnResult", "StabilityResult", "CapacityResult",
-    "QualityGateResult", "FactorScore", "FactorMetadata", "EvaluationResult",
-    "GateResult", "GateContext",
-    # 面板工具
-    "align_panels", "build_factor_panel", "build_returns_panel",
-    "multiindex_to_panel", "panel_to_multiindex",
-    # 报告/证书
-    "OOSCertificate", "OOSGateConfig", "OOSValidationConfig", "generate_oos_certificate",
-]
-
-
-# ════════════════════════════════════════════════════════════════
-# Lazy imports — 后向兼容 + 重型依赖延迟加载
-# ════════════════════════════════════════════════════════════════
-#
-# NOTE: entries already in direct imports above are NOT duplicated here.
-# Python resolves ``from evaluation import X`` from the module namespace first,
-# so ``__getattr__`` below is only called for names NOT in ``globals()``.
-
-_LAZY: dict[str, tuple[str, str, bool]] = {
-    # ── 重型/可选依赖（不直接导入以避免引入重型依赖到模块加载路径） ──
-    "TraceResult": (".statistics.trace", "TraceResult", False),
-    "trace_snapshot": (".statistics.trace", "trace_snapshot", False),
-    # fast_batch_evaluator — 批量 IC 预筛快路径（路由到 UnifiedEvaluator）
-    "fast_ic_eval": (".statistics.fast_batch_evaluator", "fast_ic_eval", False),
-    "run_factor_pool": (".statistics.fast_batch_evaluator", "run_factor_pool", False),
-    "CandidatePackage": (".reporting.package_protocol", "CandidatePackage", False),
-    "CandidatePackageManifest": (".reporting.package_protocol", "CandidatePackageManifest", False),
-    "CertificatePackage": (".reporting.package_protocol", "CertificatePackage", False),
-    "PackageIO": (".reporting.package_protocol", "PackageIO", False),
-    "compute_factor_correlation": (".statistics.factor_correlation", "compute_factor_correlation", False),
-    "compute_factor_orthogonality": (".statistics.factor_correlation", "compute_factor_orthogonality", False),
-    # 事件研究
-    "EventStudyAnalyzer": (".event_study", "EventStudyAnalyzer", False),
-    "EventStudyConfig": (".event_study", "EventStudyConfig", False),
-    "EventStudyResult": (".event_study", "EventStudyResult", False),
-    # 季度滚动因子重估
-    "QuarterlyFactorRefresh": (".quarterly_reeval", "QuarterlyFactorRefresh", False),
-    "QuarterlyResult": (".quarterly_reeval", "QuarterlyResult", False),
-    "compute_quarterly_refresh": (".quarterly_reeval", "compute_quarterly_refresh", False),
-    "report": (".quarterly_reeval", "report", False),
-}
-
-
 def __getattr__(name: str):
-    import importlib
-
-    if name in _LAZY:
-        mod_path, attr_name, _ = _LAZY[name]
-        mod = importlib.import_module(mod_path, __package__)
-        return getattr(mod, attr_name)
-
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    return _compat.resolve(name)

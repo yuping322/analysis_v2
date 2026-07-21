@@ -22,12 +22,12 @@ from analysis_v2.ml.platform.components.backtest.long_only import (
     backtest_all,
     run_bt as run_bt_new,
 )
-from analysis_v2.ml.platform.components.strategy.comparison import (
+from analysis_v2.strategies.comparison import (
     compare_all,
     compute_returns_panel,
     results_to_dataframe,
 )
-from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+from analysis_v2.strategies.registry import (
     ALL_STRATEGIES,
     NEW_FACTOR_STRATEGIES,
     BASELINE_STRATEGIES,

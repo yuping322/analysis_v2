@@ -8,6 +8,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from ..cache.memory import DataCache
@@ -15,10 +16,33 @@ from ..config import FILE_LOCK_TIMEOUT
 from ..lock import FileLock
 from .duckdb import DuckDBEngine
 from .parquet import AtomicWriter, PartitionManager
+from .quality_gate import enforce_quality_gate
 
 logger = logging.getLogger(__name__)
 
 CACHE_KEY_VERSION = "sv2"
+
+
+
+_DTYPE_MAP: dict[str, type | str] = {
+    "string": str,
+    "float64": np.float64,
+    "int64": np.int64,
+    "date": "datetime64[ns]",
+    "bool": bool,
+}
+
+
+def _cast_column(series: pd.Series, dtype_str: str) -> pd.Series:
+    """按注册 schema 的 dtype 字符串强转列类型。"""
+    target = _DTYPE_MAP.get(dtype_str)
+    if target is None:
+        return series
+    if target is str:
+        return series.astype(str)
+    if target == "datetime64[ns]":
+        return pd.to_datetime(series, errors="coerce")
+    return series.astype(target, errors="ignore")
 
 
 class StoreManager:
@@ -42,6 +66,14 @@ class StoreManager:
         schema_def = self._get_table_meta(table)
         if schema_def is None:
             raise ValueError(f"Unknown table: {table}")
+
+        enforce_quality_gate(
+            data,
+            table,
+            schema=schema_def.schema,
+            primary_key=schema_def.primary_key,
+            partition=partition_value,
+        )
 
         lock_key = f"{table}_{partition_value or 'all'}"
         lock_path = self._partition.lock_path(lock_key)
@@ -123,6 +155,14 @@ class StoreManager:
         partition_col = schema_def.partition_by
         if partition_col is None:
             return self._upsert_write_meta(table, data)
+
+        enforce_quality_gate(
+            data,
+            table,
+            schema=schema_def.schema,
+            primary_key=schema_def.primary_key,
+            partition=partition_value,
+        )
 
         for col in schema_def.schema:
             if col not in data.columns:
@@ -295,6 +335,13 @@ class StoreManager:
             return 0
         schema_def = self._get_table_meta(table)
 
+        enforce_quality_gate(
+            data,
+            table,
+            schema=schema_def.schema,
+            primary_key=schema_def.primary_key,
+        )
+
         lock_key = f"{table}_meta"
         lock_path = self._partition.lock_path(lock_key)
         with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT, allowed_base=self.base_dir):
@@ -394,6 +441,9 @@ class StoreManager:
             order_by=order_by,
             limit=limit,
         )
+
+        # 读侧 schema 对齐：补分区键列 + 类型强转
+        df = self._align_read_schema(df, schema_def, where)
 
         if df is not None and not df.empty:
             self._cache.put(cache_key, df.copy())
@@ -625,6 +675,48 @@ class StoreManager:
     def clear_cache(self):
         self._cache.invalidate()
         logger.info("Cleared all memory cache")
+
+
+    def _align_read_schema(
+        self,
+        df: pd.DataFrame,
+        schema_def,
+        where: dict[str, Any] | None = None,
+    ) -> pd.DataFrame:
+        """读侧 schema 对齐：补缺失的分区键列 + 按注册类型强转。
+
+        修复 23 张表跨分区 schema 不一致导致的 KeyError / NaN 扩散 /
+        dtype 隐式转换问题。
+        """
+        if df is None or df.empty:
+            return df if df is not None else pd.DataFrame()
+
+        schema = schema_def.schema
+        partition_by = schema_def.partition_by
+
+        # 注入缺失的分区键列
+        if partition_by and where and partition_by not in df.columns:
+            val = where.get(partition_by)
+            if isinstance(val, str):
+                df[partition_by] = val
+
+        # 注入注册 schema 中磁盘缺失的列
+        for col in schema:
+            if col not in df.columns and col != partition_by:
+                df[col] = np.nan
+
+        # 类型强转
+        for col, dtype_str in schema.items():
+            if col in df.columns:
+                try:
+                    df[col] = _cast_column(df[col], dtype_str)
+                except Exception:
+                    logger.debug(
+                        "Schema cast failed: table=%s col=%s dtype=%s",
+                        schema_def.name, col, dtype_str,
+                    )
+
+        return df
 
     def _get_table_meta(self, table):
         if self._table_registry:

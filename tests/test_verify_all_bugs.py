@@ -798,7 +798,7 @@ class TestMigrationImportFixes:
 
     def test_fix_7_strategy_registry(self):
         """Fix #7: strategy_registry 中 PRODUCTION_STRATEGIES 来源正确。"""
-        from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+        from analysis_v2.strategies.registry import (
             ALL_STRATEGIES,
             PRODUCTION_STRATEGIES,
         )
@@ -808,7 +808,7 @@ class TestMigrationImportFixes:
 
     def test_fix_7_get_production_strategies_callable(self):
         """Fix #7: get_production_strategies 函数可调用。"""
-        from analysis_v2.ml.platform.components.strategy.production_strategies import (
+        from analysis_v2.strategies.production import (
             get_production_strategies,
         )
         result = get_production_strategies()
@@ -816,7 +816,7 @@ class TestMigrationImportFixes:
 
     def test_fix_7_old_name_removed(self):
         """Fix #7: 已重命名的 get_fusion_strategies 不应再存在。"""
-        import analysis_v2.ml.platform.components.strategy.production_strategies as ps
+        import analysis_v2.strategies.production as ps
         assert not hasattr(ps, "get_fusion_strategies"), (
             "get_fusion_strategies 应已重命名为 get_production_strategies"
         )
@@ -864,7 +864,7 @@ class TestMigrationImportFixes:
             CombinedStrategy,
         )
         from analysis_v2.factors.production import ProdAmtStdFactor
-        from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+        from analysis_v2.strategies.registry import (
             ALL_STRATEGIES,
             PRODUCTION_STRATEGIES,
         )

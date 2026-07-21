@@ -46,6 +46,7 @@ from analysis_v2.factors.qlib_alpha import (
     decay_linear,
     _ternary,
     ALPHA101_EXPR,
+    ALPHA191_EXPR,
 )
 from analysis_v2.core.utils import safe_divide
 
@@ -345,9 +346,20 @@ class TestTimeSeriesHelpers:
         assert result.iloc[-1] == 3.0
 
     def test_rank_basic(self):
+        # Series 分支为时点安全的扩展窗口百分位排名（见 P0-1）：
+        # 每个位置只在“该日及之前”排名，第4个位置(4.0)的历史窗口
+        # 是 [1,5,3,4]，排第3 -> 3/4。
         s = pd.Series([1.0, 5.0, 3.0, 4.0, 2.0])
         result = rank(s)
-        assert result.iloc[1] > result.iloc[0]
+        assert result.iloc[3] == pytest.approx(0.75)
+
+    def test_rank_point_in_time_invariant(self):
+        """rank() 在位置 T 的值不应依赖 T 之后追加的数据（回归测试，P0-1）。"""
+        s = pd.Series([1.0, 5.0, 3.0, 4.0, 2.0, 7.0, 6.0])
+        full = rank(s)
+        for t in range(len(s)):
+            truncated = rank(s.iloc[: t + 1])
+            assert full.iloc[t] == pytest.approx(truncated.iloc[-1])
 
     def test_signed_power_basic(self):
         s = pd.Series([-2.0, 2.0, -3.0, 3.0])
@@ -385,9 +397,20 @@ class TestTimeSeriesHelpers:
         assert list(result) == [-1.0, 0.0, 1.0]
 
     def test_scale_basic(self):
+        # 时点安全的扩展窗口归一化（见 P0-1）：每个位置只按“该日及之前”
+        # |x| 之和归一化，因此只有最后一个位置（此时扩展窗口=全样本）的
+        # 归一化分母等于全样本绝对值之和，与旧的全样本一次性归一化行为一致。
         s = pd.Series([1.0, 2.0, 3.0])
         result = scale(s, 1.0)
-        assert abs(result.sum() - 1.0) < 0.001
+        assert abs(result.iloc[-1] - 3.0 / 6.0) < 0.001
+
+    def test_scale_point_in_time_invariant(self):
+        """scale() 在位置 T 的值不应依赖 T 之后追加的数据（回归测试，P0-1）。"""
+        s = pd.Series([1.0, -2.0, 3.0, -4.0, 2.0])
+        full = scale(s, 1.0)
+        for t in range(len(s)):
+            truncated = scale(s.iloc[: t + 1], 1.0)
+            assert full.iloc[t] == pytest.approx(truncated.iloc[-1])
 
     def test_returns_basic(self):
         close = pd.Series([100.0, 105.0, 102.0, 110.0])
@@ -842,6 +865,147 @@ class TestIntegration:
 
             assert isinstance(result, pd.Series)
             assert len(result) <= 100
+
+
+# ============================================================================
+# Point-in-time invariance (regression test for P0: rank() look-ahead bias)
+# ============================================================================
+
+
+class FixedPointInTimeDataSource:
+    """Deterministic single price history shared across calls.
+
+    Unlike SyntheticDataSource (which redraws random values from a shared,
+    advancing RandomState on every call), this source generates ONE fixed
+    OHLCV history up front and slices it by end_date/count. This means the
+    historical prefix returned for a given end_date is identical no matter
+    how much data exists *after* that date — which is exactly what's needed
+    to test that compute() at day T does not depend on data after T.
+    """
+
+    def __init__(self, seed: int = 123, n_days: int = 400, end: str = "2024-12-31"):
+        rng = np.random.RandomState(seed)
+        dates = pd.date_range(end=end, periods=n_days, freq="B")
+
+        base_price = 100.0
+        volatility = 0.02
+        log_returns = rng.normal(0, volatility, n_days)
+        closes = base_price * np.exp(np.cumsum(log_returns))
+        closes = np.clip(closes, base_price * 0.2, base_price * 5.0)
+
+        daily_range = rng.uniform(0.005, 0.02, n_days)
+        intraday_range = closes * daily_range
+        highs = closes + rng.uniform(0, 1, n_days) * intraday_range
+        lows = closes - rng.uniform(0, 1, n_days) * intraday_range
+        opens = lows + rng.uniform(0, 1, n_days) * (highs - lows)
+        volumes = rng.uniform(1e6, 5e7, n_days)
+        amounts = volumes * closes
+
+        df = pd.DataFrame(
+            {
+                "open": opens,
+                "high": highs,
+                "low": lows,
+                "close": closes,
+                "volume": volumes,
+                "amount": amounts,
+            },
+            index=dates,
+        )
+        df.index.name = "date"
+        self.full_history = df
+
+    def get_stock_daily(
+        self,
+        symbol: str,
+        end_date: str | None = None,
+        count: int = 300,
+        adjust: str = "qfq",
+    ) -> pd.DataFrame:
+        df = self.full_history
+        if end_date is not None:
+            df = df[df.index <= pd.Timestamp(end_date)]
+        if count:
+            df = df.tail(count)
+        return df.copy()
+
+
+_ALL_ALPHA101_NAMES = FactorRegistry.list_factors("alpha101")
+_ALL_ALPHA191_NAMES = FactorRegistry.list_factors("alpha191")
+
+
+class TestAlphaExprReferenceTablesWellFormed:
+    """ALPHA101_EXPR / ALPHA191_EXPR 是文档参考表（get_alpha101_expr 等接口
+    使用），不是可执行代码，因此语法错误不会被 compute() 的调用暴露出来。
+    修复前 17/292 条括号不配平（见 issue #4）；本测试防止再次静默腐坏。
+    """
+
+    @pytest.mark.parametrize(("key", "expr"), sorted(ALPHA101_EXPR.items()))
+    def test_alpha101_expr_parens_balanced(self, key, expr):
+        assert expr.count("(") == expr.count(")"), (
+            f"{key}: unbalanced parens ({expr.count('(')} open, "
+            f"{expr.count(')')} close): {expr}"
+        )
+
+    @pytest.mark.parametrize(("key", "expr"), sorted(ALPHA191_EXPR.items()))
+    def test_alpha191_expr_parens_balanced(self, key, expr):
+        assert expr.count("(") == expr.count(")"), (
+            f"{key}: unbalanced parens ({expr.count('(')} open, "
+            f"{expr.count(')')} close): {expr}"
+        )
+
+
+class TestPointInTimeInvariance:
+    """Regression test for P0-1: qlib_alpha rank()/`.rank(pct=True)` used to
+    rank a Series against its ENTIRE history (including future rows), so the
+    value computed for day T changed depending on whether later data existed
+    — a look-ahead bug. After the fix (expanding().rank(pct=True)), the value
+    at day T must be identical whether or not data after T is available.
+    """
+
+    @classmethod
+    @pytest.fixture(scope="class")
+    def data_source(cls):
+        return FixedPointInTimeDataSource(seed=123, n_days=400)
+
+    def _check_invariance(self, factor_name, data_source):
+        factor = FactorRegistry.get(factor_name)
+        _set_data_source(factor, data_source)
+
+        full_history = data_source.full_history
+        mid_date = full_history.index[300]
+        last_date = full_history.index[-1]
+
+        full = factor.compute(
+            "000001.SZ", end_date=last_date.strftime("%Y-%m-%d"), count=380
+        )
+        truncated = factor.compute(
+            "000001.SZ", end_date=mid_date.strftime("%Y-%m-%d"), count=380
+        )
+
+        if not isinstance(full, pd.Series) or not isinstance(truncated, pd.Series):
+            pytest.skip(f"{factor_name}: compute() did not return a Series")
+        if full.empty or truncated.empty:
+            pytest.skip(f"{factor_name}: empty result, cannot check invariance")
+
+        common = full.index.intersection(truncated.index)
+        common = common[common <= mid_date]
+        if len(common) == 0:
+            pytest.skip(f"{factor_name}: no overlapping dates to compare")
+
+        a = full.loc[common]
+        b = truncated.loc[common]
+        pd.testing.assert_series_equal(
+            a, b, check_exact=False, rtol=1e-6, atol=1e-9, check_names=False
+        )
+
+    @pytest.mark.parametrize("factor_name", _ALL_ALPHA101_NAMES)
+    def test_alpha101_point_in_time_invariant(self, factor_name, data_source):
+        self._check_invariance(factor_name, data_source)
+
+    @pytest.mark.parametrize("factor_name", _ALL_ALPHA191_NAMES)
+    def test_alpha191_point_in_time_invariant(self, factor_name, data_source):
+        self._check_invariance(factor_name, data_source)
 
 
 # ============================================================================

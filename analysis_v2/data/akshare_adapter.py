@@ -19,13 +19,17 @@ import akshare as ak
 # Monkey-patch: AKShare's stock_research_report_em crashes with KeyError: 'infoCode'
 # for stocks without research reports (empty DataFrame has no 'infoCode' column).
 _orig_stock_research_report_em = ak.stock_research_report_em
-def _safe_stock_research_report_em(symbol: str = '000001') -> 'pd.DataFrame':
+
+
+def _safe_stock_research_report_em(symbol: str = "000001") -> "pd.DataFrame":
     try:
         return _orig_stock_research_report_em(symbol=symbol)
     except (KeyError, IndexError) as _e:
-        if 'infoCode' in str(_e) or 'index' in str(_e).lower():
+        if "infoCode" in str(_e) or "index" in str(_e).lower():
             return pd.DataFrame()
         raise
+
+
 ak.stock_research_report_em = _safe_stock_research_report_em
 
 
@@ -33,7 +37,12 @@ import pandas as pd
 
 from ..core.field_mapping import VOLUME_ALIASES, get_optional_columns, require_columns
 from ..core.utils import normalize_chinese_date
-from ._error import RETRYABLE_EXCEPTIONS, call_with_timeout, log_api_error, _MUST_RERAISE
+from ._error import (
+    RETRYABLE_EXCEPTIONS,
+    call_with_timeout,
+    log_api_error,
+    _MUST_RERAISE,
+)
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
@@ -563,18 +572,31 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         ed = self._normalize_date(end_date) if end_date else "20500101"
         adj = "" if adjust == "none" else adjust
         try:
-            df = ak.stock_hk_daily(symbol=code, period="daily", start_date=sd, end_date=ed, adjust=adj)
+            df = ak.stock_hk_daily(
+                symbol=code, period="daily", start_date=sd, end_date=ed, adjust=adj
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
-            col_map = {"日期": "date", "开盘": "open", "最高": "high", "最低": "low",
-                       "收盘": "close", "成交量": "volume", "成交额": "amount"}
-            df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+            col_map = {
+                "日期": "date",
+                "开盘": "open",
+                "最高": "high",
+                "最低": "low",
+                "收盘": "close",
+                "成交量": "volume",
+                "成交额": "amount",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
             if "date" not in df.columns:
                 return pd.DataFrame()
             df["date"] = pd.to_datetime(df["date"], errors="coerce")
             df = df.dropna(subset=["date"]).set_index("date")
             df.index = pd.DatetimeIndex(df.index)
-            df = self._to_numeric_cols(df, ["open", "high", "low", "close", "volume", "amount"])
+            df = self._to_numeric_cols(
+                df, ["open", "high", "low", "close", "volume", "amount"]
+            )
             df["symbol"] = hk_code
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
@@ -1945,7 +1967,9 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         indicator: "今日" | "3日" | "5日" | "10日"
         """
         self._require_available()
-        sector_label = {"industry": "行业资金流向", "concept": "概念资金流向"}.get(sector_type)
+        sector_label = {"industry": "行业资金流向", "concept": "概念资金流向"}.get(
+            sector_type
+        )
         if sector_label is None:
             logger.warning("get_sector_fund_flow: unknown sector_type=%s", sector_type)
             return pd.DataFrame()
@@ -2100,7 +2124,9 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return pd.DatetimeIndex(sessions)
         except ImportError:
-            logger.warning("exchange_calendars not installed, falling back to weekday calendar")
+            logger.warning(
+                "exchange_calendars not installed, falling back to weekday calendar"
+            )
             _start = start_date or "2018-01-01"
             _end = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
             sessions = pd.bdate_range(_start, _end)
@@ -2782,6 +2808,36 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df = ak.stock_dzjy_sctj()
             if df is None or df.empty:
                 return pd.DataFrame()
+            col_map = {
+                "交易日期": "date",
+                "上证指数": "index_close",
+                "指数": "index_close",
+                "上证涨跌幅": "index_change_pct",
+                "涨跌幅": "index_change_pct",
+                "成交总额": "total_amount",
+                "溢价成交总额": "premium_amount",
+                "溢价成交总额占比": "premium_ratio",
+                "折价成交总额": "discount_amount",
+                "折价成交总额占比": "discount_ratio",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
+            if "date" in df.columns:
+                df["date"] = pd.to_datetime(df["date"], errors="coerce")
+            keep_cols = [
+                "date",
+                "index_close",
+                "index_change_pct",
+                "total_amount",
+                "premium_amount",
+                "premium_ratio",
+                "discount_amount",
+                "discount_ratio",
+            ]
+            keep_cols = [c for c in keep_cols if c in df.columns]
+            df = df[keep_cols]
+            df["_source"] = "akshare"
             return df
         except Exception as e:
             log_api_error(f"get_block_deal_summary for {date}", e)
@@ -2829,7 +2885,9 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             log_api_error(f"get_limit_up_pool for {date}", e)
             return pd.DataFrame()
 
-    def get_limit_up_pool_detailed(self, date: str, pool_type: str = "today") -> pd.DataFrame:
+    def get_limit_up_pool_detailed(
+        self, date: str, pool_type: str = "today"
+    ) -> pd.DataFrame:
         """详细涨停板数据（涨停池/炸板池/强势股池）
 
         比 get_limit_up_pool 返回更多字段（含涨停原因、封板时间、封板资金等）。
@@ -3060,6 +3118,10 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             ak_symbol = self._normalize_symbol(symbol)
             if "symbol" in df.columns:
                 df = df[df["symbol"] == ak_symbol]
+            if "announce_date" in df.columns:
+                df["announce_date"] = pd.to_datetime(
+                    df["announce_date"], errors="coerce"
+                ).dt.normalize()
             if "announce_date" in df.columns and start_date:
                 df = df[df["announce_date"] >= pd.Timestamp(start_date)]
             if "announce_date" in df.columns and end_date:
@@ -4586,7 +4648,10 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             if symbol:
                 sym = self._normalize_symbol(symbol)
                 df = ak.stock_individual_notice_report(
-                    security=sym, symbol="全部", begin_date=start_date, end_date=end_date
+                    security=sym,
+                    symbol="全部",
+                    begin_date=start_date,
+                    end_date=end_date,
                 )
             else:
                 date_str = (end_date or start_date or "20250101")[:10].replace("-", "")
@@ -4624,9 +4689,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         logger.warning("get_eco_calendar not available in AKShare; use Tushare")
         return pd.DataFrame()
 
-    @staticmethod
     def _fetch_policy_news_fallback(
-        start_date: str | None = None, end_date: str | None = None
+        self, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
         """通过 stock_news_main_cx 获取政策相关新闻作为回退。
 
@@ -4652,6 +4716,15 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 result["pub_date"] = pd.to_datetime(
                     result["pub_date"], errors="coerce"
                 ).dt.normalize()
+            elif "url" in result.columns:
+                # Caixin URL contains /YYYY-MM-DD/ date stamp
+                extracted = result["url"].str.extract(r"/(\d{4}-\d{2}-\d{2})/")
+                result["pub_date"] = pd.to_datetime(
+                    extracted[0], errors="coerce"
+                ).dt.normalize()
+                # If no URL matched the pattern, all dates are NaT; fall back to today.
+                if extracted[0].isna().all():
+                    result["pub_date"] = pd.Timestamp.today().normalize()
             else:
                 result["pub_date"] = pd.Timestamp.today().normalize()
                 logger.warning("policy news fallback: no pub_date, using today")
@@ -5563,7 +5636,9 @@ def get_stock_daily_sina(
             thread_name_prefix="sina_daily",
         ) as ex:
             fut_to_sym = {
-                ex.submit(get_stock_daily_sina, s, start_date, end_date, count, adjust): s
+                ex.submit(
+                    get_stock_daily_sina, s, start_date, end_date, count, adjust
+                ): s
                 for s in symbol
             }
             for future in as_completed(fut_to_sym):

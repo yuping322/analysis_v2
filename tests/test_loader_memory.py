@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.evaluation.cli.loader import DataLoader
+from analysis_v2.evaluation.pipeline.loader import DataLoader
 
 
 # ── Fixtures ────────────────────────────────────────────────

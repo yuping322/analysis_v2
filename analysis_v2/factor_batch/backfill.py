@@ -12,12 +12,12 @@ from __future__ import annotations
 
 import logging
 import os
-import uuid
 
 import pandas as pd
 
 from ..core.schemas.factor_schemas import FACTOR_BASE_SCHEMA
 from ..core.store.normalize import normalize_for_storage
+from ..core.store.parquet import write_atomic_parquet
 from .config import (
     BACKFILL_CATEGORIES as _BACKFILL_CATEGORIES,
     get_file_group_for_category,
@@ -149,6 +149,4 @@ def _ffill_bfill_file_group(
             preserve_extra=True,
         )
         path = os.path.join(output_dir, date[:4], date, file_name)
-        tmp_path = path + ".tmp." + uuid.uuid4().hex
-        day.to_parquet(tmp_path, index=False)
-        os.replace(tmp_path, path)
+        write_atomic_parquet(day, path, schema=FACTOR_BASE_SCHEMA)

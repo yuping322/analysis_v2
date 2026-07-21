@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import ast
 import pathlib
+import re as _re
 import sys
+
+import pytest
 
 SCAN_ROOTS: list[pathlib.Path] = [
     pathlib.Path("analysis_v2/evaluation"),
@@ -27,17 +30,22 @@ SCAN_ROOTS: list[pathlib.Path] = [
 ALLOWED_SPEARMANR_FILES: frozenset[str] = frozenset({
     # ── evaluation/ ──────────────────────────────────────────────
     "evaluation/statistics/quality_gate.py",                     # monotonicity check of group means (not IC)
-    "evaluation/statistics/adversarial.py",                      # permutation test inner loop (per-shuffle IC)
-    "evaluation/statistics/anti_overfit.py",                     # permutation test inner loop (per-shuffle IC)
-    "evaluation/statistics/pit_audit.py",                        # pooled rolling window correlation (time × stocks)
+    "evaluation/statistics/robustness/adversarial.py",           # permutation test inner loop (per-shuffle IC)
+    "evaluation/statistics/robustness/anti_overfit.py",          # permutation test inner loop (per-shuffle IC)
+    "evaluation/statistics/audit/pit_audit.py",                  # pooled rolling window correlation (time × stocks)
     "evaluation/statistics/factor_quality/comprehensive.py",     # two-factor IC comparison (equiv test)
+    "evaluation/statistics/regime_conditional.py",               # per-regime IC on filtered date subsets (pre-dates this guard)
     # ── ml/ (pooled spearmanr for model training / evaluation; NOT cross-sectional IC) ──
     "ml/train_commercial_factors.py",
-    "ml/platform/evaluators/v2_metrics.py",  # factor-model rank correlation (not CS IC)
     "ml/platform/ml/v3_ml/model_training.py",  # pooled spearmanr for model training (not CS IC)
     "ml/platform/components/rules/rule_diagnostics.py",  # per-date IC for rule diagnostics (flat DF, not panel-based)
-    # ── ml/platform/evaluators/ (batch vector correlation, delegates panel IC to core/ic_core) ──
-    "ml/platform/evaluators/v2_metrics.py",  # compute_rank_ic: pairwise Spearman, NOT cross-sectional IC
+    "ml/monitoring/decay_tracker.py",  # pooled prediction-vs-return correlation for model decay monitoring
+    "ml/pipelines/evaluator.py",       # model y_pred vs y_true rank correlation (training eval, not CS IC)
+    "ml/pipelines/walk_forward.py",    # per-fold model prediction rank correlation (training eval, not CS IC)
+    # ── ml/platform/components/fusion/ — IC-weighted fusion internal helpers
+    #    (own docstring notes production should use FactorEval.ic(); pre-dates this guard) ──
+    "ml/platform/components/fusion/ic_weighted_synthesis.py",
+    "ml/platform/components/fusion/weighted_combiners.py",
     # ── ml/platform/components/optimization/ (parameter optimization, uses rank correlation, not CS IC) ──
     "ml/platform/components/optimization/utils.py",
 })
@@ -166,3 +174,407 @@ def test_scoring_no_evaluation_internals():
         f"  {chr(10).join(chr(32) * 4 + v for v in violators)}\n\n"
         f"Use the public API: from analysis_v2.evaluation import X"
     )
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# ADR-0004 — unified strategy comparability guardrails
+# ═══════════════════════════════════════════════════════════════════════════
+
+_REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
+_IMPORT_RE = _re.compile(r"^\s*(?:from|import)\s+analysis_v2\.(strategies|ml)\b")
+
+
+def test_no_root_strategies_package():
+    """The repo-root strategies/ package (self-contained registry + engine,
+    parallel to analysis_v2/strategies/) must not come back (ADR-0004)."""
+    assert not (_REPO_ROOT / "strategies").exists(), (
+        "Root-level strategies/ package reappeared — strategies belong in "
+        "analysis_v2/strategies/ (see analysis_v2/strategies/regime/ for S1-S4)."
+    )
+
+
+def test_no_mining_module():
+    """analysis_v2/mining/ was retired 2026-07-17 — GA-based factor mining
+    now happens in the separate qsearch project (file-protocol boundary,
+    no Python import). See docs/design/foundation_consolidation_plan_20260717.md
+    and git tag pre-mining-retirement for history."""
+    assert not (_REPO_ROOT / "analysis_v2" / "mining").exists(), (
+        "analysis_v2/mining/ reappeared — factor mining belongs in the "
+        "separate qsearch project; analysis_v2 only consumes its output "
+        "via the api facade / file protocol, never via Python import."
+    )
+    assert not (_REPO_ROOT / "analysis_v2" / "ml" / "platform" / "mining").exists(), (
+        "analysis_v2/ml/platform/mining/ reappeared (retired alongside "
+        "analysis_v2/mining/)."
+    )
+    assert not (
+        _REPO_ROOT / "analysis_v2" / "ml" / "platform" / "pipeline" / "alpha_lab"
+    ).exists(), "analysis_v2/ml/platform/pipeline/alpha_lab/ reappeared (retired 2026-07-17)."
+
+
+def test_no_qsearch_import():
+    """analysis_v2 must never import qsearch — the two projects communicate
+    only through analysis_v2.api / the file protocol (qsearch reads analysis_v2
+    data_cache files directly; qsearch never becomes a Python dependency of
+    analysis_v2)."""
+    qsearch_import_re = _re.compile(r"^\s*(?:from|import)\s+qsearch\b")
+    offenders = []
+    for path in sorted((_REPO_ROOT / "analysis_v2").rglob("*.py")):
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if qsearch_import_re.match(line):
+                offenders.append(f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}")
+    assert not offenders, "analysis_v2/ must not import qsearch:\n" + "\n".join(offenders)
+
+
+def test_backtesting_does_not_import_strategies_or_ml():
+    backtesting_dir = _REPO_ROOT / "analysis_v2" / "backtesting"
+    offenders = []
+    for path in sorted(backtesting_dir.rglob("*.py")):
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            m = _IMPORT_RE.match(line)
+            if m and m.group(1) in ("strategies", "ml"):
+                offenders.append(f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}")
+    assert not offenders, "backtesting/ must not import strategies/ml:\n" + "\n".join(offenders)
+
+
+def test_strategies_does_not_import_ml():
+    strategies_dir = _REPO_ROOT / "analysis_v2" / "strategies"
+    offenders = []
+    for path in sorted(strategies_dir.rglob("*.py")):
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            m = _IMPORT_RE.match(line)
+            if m and m.group(1) == "ml":
+                offenders.append(f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}")
+    assert not offenders, "strategies/ must not import ml:\n" + "\n".join(offenders)
+
+
+def test_strategies_has_no_ml_score_channel():
+    """strategies/ has zero ML coupling (ADR-0009): no ml_score_panel field,
+    parameter, or reference anywhere in the layer. ML weights reach the main
+    chain only as files, moved by hand.
+    """
+    strategies_dir = _REPO_ROOT / "analysis_v2" / "strategies"
+    offenders = []
+    for path in sorted(strategies_dir.rglob("*.py")):
+        for lineno, line in enumerate(
+            path.read_text(encoding="utf-8").splitlines(), 1
+        ):
+            if "ml_score_panel" in line:
+                offenders.append(
+                    f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}"
+                )
+    assert not offenders, (
+        "strategies/ must not reference ml_score_panel (ADR-0009):\n"
+        + "\n".join(offenders)
+    )
+
+
+def test_ml_root_exports_contract():
+    """ml root exposes the file-contract producers (ADR-0009)."""
+    from analysis_v2 import ml
+
+    for name in ("train_and_score", "save_score_panel", "load_score_panel",
+                 "export_weights", "load_weights", "to_score_panel",
+                 "build_weights", "build_weights_from_file"):
+        assert hasattr(ml, name), f"ml.{name} missing from contract surface"
+
+
+def test_shared_cost_defaults_are_consistent():
+    """All backtest entry points default to the same TradingCosts (ADR-0004)."""
+    import inspect
+
+    from analysis_v2.backtesting.cost_model import DEFAULT_COSTS
+    from analysis_v2.backtesting.engine import single_factor_backtest
+    from analysis_v2.backtesting.factor_strategy import FactorStrategyConfig
+    from analysis_v2.backtesting.types import BacktestConfig
+    from analysis_v2.backtesting.unified_bt import run_backtest
+
+    engine_sig = inspect.signature(single_factor_backtest)
+    unified_sig = inspect.signature(run_backtest)
+
+    assert engine_sig.parameters["commission"].default == DEFAULT_COSTS.commission
+    assert engine_sig.parameters["slippage"].default == DEFAULT_COSTS.slippage
+    assert engine_sig.parameters["stamp_tax"].default == DEFAULT_COSTS.stamp_tax
+    assert FactorStrategyConfig().commission == DEFAULT_COSTS.commission
+    assert FactorStrategyConfig().slippage == DEFAULT_COSTS.slippage
+    assert BacktestConfig().commission == DEFAULT_COSTS.commission
+    assert BacktestConfig().risk_free_rate == DEFAULT_COSTS.risk_free_rate
+    assert unified_sig.parameters["cost_bp"].default == pytest.approx(DEFAULT_COSTS.cost_bp)
+
+
+def test_run_strategy_backtest_is_exported():
+    from analysis_v2.backtesting import DEFAULT_COSTS, TradingCosts, run_strategy_backtest
+
+    assert callable(run_strategy_backtest)
+    assert isinstance(DEFAULT_COSTS, TradingCosts)
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["S1_RegimeConditional", "S2_DynamicWeights", "S3_FscoreQuality", "S4_LowVolDefensive"],
+)
+def test_regime_strategy_registered_and_conformant(name):
+    from analysis_v2.strategies.protocol import Strategy
+    from analysis_v2.strategies.registry import ALL_STRATEGIES, strategy_registry
+
+    assert name in ALL_STRATEGIES
+    instance = strategy_registry.get(name)
+    assert isinstance(instance, Strategy)
+    assert instance.name
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# ADR-0005 — backtest execution-core consolidation guardrails
+# ═══════════════════════════════════════════════════════════════════════════
+
+_ML_BACKTEST_DIR = _REPO_ROOT / "analysis_v2" / "ml" / "platform" / "components" / "backtest"
+_MODULES_REQUIRING_DELEGATION = ("daily_engine.py", "long_only.py")
+_DELEGATION_IMPORT_RE = _re.compile(
+    r"from analysis_v2\.backtesting\.(strategy_runner|cost_model) import"
+)
+
+
+def _delegates_to_strategy_runner(path: pathlib.Path) -> bool:
+    return bool(_DELEGATION_IMPORT_RE.search(path.read_text(encoding="utf-8")))
+
+
+def test_ml_backtest_components_delegate_execution_core():
+    """ml/platform/components/backtest/ must delegate return/cost math to
+    analysis_v2.backtesting.strategy_runner / cost_model, per ADR-0005,
+    instead of re-implementing the execution core locally."""
+    offenders = []
+    for name in _MODULES_REQUIRING_DELEGATION:
+        path = _ML_BACKTEST_DIR / name
+        if not path.exists():
+            continue
+        if not _delegates_to_strategy_runner(path):
+            offenders.append(str(path.relative_to(_REPO_ROOT)))
+    assert not offenders, (
+        "ml backtest components must import from "
+        "analysis_v2.backtesting.strategy_runner/cost_model instead of "
+        f"re-implementing execution math locally: {offenders}"
+    )
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# CLI ↔ package interface alignment guardrails
+# See docs/design/cli_capability_alignment_20260715.md §6-7.
+# ═══════════════════════════════════════════════════════════════════════════
+
+_CLI_COMMANDS_DIR = _REPO_ROOT / "analysis_v2" / "cli_commands"
+_ANALYSIS_V2_PKGS = frozenset({
+    "core", "data", "data_download", "indicators", "factors", "signals",
+    "timing_engine", "backtesting", "strategies", "evaluation", "factor_batch",
+    "mining", "ml", "scoring", "attribution", "visualization", "api",
+})
+
+# Snapshot taken 2026-07-16 (docs/design/cli_capability_alignment_20260715.md §1).
+# This is a "frozen baseline, only shrinks" list, same pattern as
+# ALLOWED_SPEARMANR_FILES above: cli_commands/ currently reaches these
+# internal submodules directly instead of each package's public root (or a
+# declared public sub-API). As each package's facade is completed (§3 of the
+# design doc) and cli_commands/ is switched to the public entry point, remove
+# the corresponding line here — do NOT add new entries without a matching
+# public-API decision recorded in the design doc.
+_CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
+    # attribution.* fully migrated to root imports 2026-07-16 (§3.15) — do
+    # not re-add; cli_commands/attribution.py and cli_commands/theme.py both
+    # use `from analysis_v2.attribution import X` now.
+    "backtesting.chart_utils", "backtesting.data_prep", "backtesting.engine",
+    "backtesting.etf_backtest", "backtesting.factor_strategy",
+    "backtesting.metrics", "backtesting.risk_benchmark",
+    "backtesting.risk_drawdown", "backtesting.risk_volatility",
+    "backtesting.runner", "backtesting.trace", "backtesting.types",
+    "backtesting.walk_forward",
+    "core.cache", "core.cli_output", "core.cli_utils", "core.config",
+    "core.console", "core.dim_score_cache", "core.eval_config",
+    "core.factor_cache", "core.field_mapping", "core.ic_core",
+    "core.logging_config", "core.panel", "core.run_context", "core.schemas",
+    "core.schemas.base", "core.schemas.daily", "core.schemas.factor_schemas",
+    "core.store.manager", "core.store.normalize", "core.store.parquet",
+    "core.symbols", "core.theme_cache", "core.theme_config", "core.transform",
+    "core.types",
+    "data._error", "data.abstract_data_source", "data.event_live",
+    "data.provider_registry", "data.router", "data.theme_provider",
+    # data_download.* fully migrated to root imports 2026-07-16 (§3.3) — do
+    # not re-add; cli_commands/data.py uses `from analysis_v2.data_download
+    # import X` now.
+    "evaluation.pipeline.cmd_evaluate", "evaluation.pipeline.config",
+    "evaluation.pipeline.discovery", "evaluation.pipeline.loader",
+    "evaluation.pipeline.market_assessment",
+    "evaluation.pipeline.market_assessment._presets",
+    "evaluation.reporting.eight_dimensions",
+    "evaluation.reporting.evaluate_defense_alpha_theme",
+    "evaluation.reporting.factor_report",
+    "evaluation.reporting.market_assessment",
+    "evaluation.reporting.market_assessment.analyst_supplement",
+    "evaluation.reporting.market_assessment.blind_spot",
+    "evaluation.reporting.market_assessment.charts",
+    "evaluation.reporting.market_assessment.dim_framework",
+    "evaluation.reporting.market_assessment.dim_significance",
+    "evaluation.reporting.market_assessment.factor_audit",
+    "evaluation.reporting.market_assessment.four_dim_report",
+    "evaluation.reporting.market_assessment.run_all",
+    "evaluation.reporting.oos_certificate",
+    "evaluation.reporting.unified",
+    # evaluation.protocol.package: canonical home of CandidatePackage/
+    # CertificatePackage/PackageIO after the reporting.package_protocol
+    # shim was removed 2026-07-20 (compatibility_cleanup_plan.md PR1).
+    "evaluation.protocol.package",
+    "evaluation.statistics", "evaluation.statistics.audit",
+    "evaluation.statistics.candidate", "evaluation.statistics.composite",
+    "evaluation.statistics.data_quality.compare",
+    "evaluation.statistics.data_quality.inventory",
+    "evaluation.statistics.data_quality.scan",
+    "evaluation.statistics.data_quality.scoring_core",
+    "evaluation.statistics.data_quality.source_check",
+    "evaluation.statistics.data_quality.spot_check",
+    "evaluation.statistics.data_quality.validation",
+    "evaluation.statistics.dimension_mapping",
+    "evaluation.statistics.eval_directory", "evaluation.statistics.facade",
+    "evaluation.statistics.factor_comparison.full_compare",
+    "evaluation.statistics.factor_quality",
+    # evaluation.statistics.ic.factor_correlation / .factor_returns: canonical
+    # homes after the evaluation.statistics.factor_correlation /
+    # factor_returns shims were removed 2026-07-20 (compatibility_cleanup_plan.md PR1).
+    "evaluation.statistics.ic.factor_correlation",
+    "evaluation.statistics.ic.factor_returns",
+    "evaluation.statistics.fast_batch_evaluator",
+    "evaluation.statistics.ic_stability", "evaluation.statistics.ledger",
+    "evaluation.statistics.quality_gate",
+    "evaluation.statistics.regime.market_state",
+    "evaluation.statistics.scoring", "evaluation.unified_types",
+    "factor_batch.cli", "factor_batch.config",
+    # factors.api.core/api.result/champion_factors/compound/
+    # expression.evaluator/expression.safe_eval/external.panel_factor/
+    # external.stored_factor fully migrated to root imports 2026-07-16
+    # (§3.5) — do not re-add. factors.base stays only because of one
+    # pre-existing dead-code path (cli_commands/factor/_meta_cmds.py
+    # imports a `Factor` name that doesn't exist in factors.base, caught
+    # by a bare except ImportError — a latent bug predating this cleanup,
+    # left as-is). factors.expression and factors.external are declared
+    # public sub-APIs (design doc §3.5) — importing from them directly is
+    # fine and expected, not a violation.
+    "factors.base", "factors.expression", "factors.expression.compiler",
+    "factors.external", "factors.graduation",
+    "factors.base", "factors.expression", "factors.external",
+    # mining.* / ml.platform alpha-lab entries removed 2026-07-18 —
+    # those modules were retired (see ADR-0006 / pre-mining-retirement tag)
+    # and no CLI import reaches them anymore; baseline shrinks accordingly.
+    # evaluation.reporting.weekly_pipeline: weekly research orchestrator
+    # relocated out of retired mining/ — lazily imported by research.py
+    # (heavy module: pulls fast_batch_evaluator + composite at import time,
+    # so it is deliberately NOT eagerly re-exported from reporting's root).
+    "evaluation.reporting.weekly_pipeline",
+    "mining.champion_registry", "mining.ingest",
+    "ml.build_weights", "ml.contract",
+    "ml.platform.data",
+    "ml.platform.ml.train_lightgbm",
+    "ml.platform.protocols.context",
+    "signals.base", "signals.entry_overlay", "signals.regime",
+    "strategies.comparison", "strategies.etf_alpha_two_layer",
+    "strategies.legacy.loader", "strategies.registry", "strategies.strategy_a",
+    "timing_engine.calibrate_pipeline", "timing_engine.config",
+    "timing_engine.engine", "timing_engine.formatter",
+    "timing_engine.golden_config", "timing_engine.market_regime",
+    "timing_engine.output", "timing_engine.position_monitor",
+    "timing_engine.replay_verifier", "timing_engine.runner",
+    "visualization.charts", "visualization.markdown_report",
+})
+
+
+def _scan_cli_deep_imports() -> set[str]:
+    """Collect `from analysis_v2.<pkg>.<sub...> import X` module paths used
+    anywhere under cli_commands/ (dotted path relative to analysis_v2, e.g.
+    "evaluation.pipeline.loader")."""
+    deep: set[str] = set()
+    for pyfile in sorted(_CLI_COMMANDS_DIR.rglob("*.py")):
+        try:
+            tree = ast.parse(pyfile.read_text(encoding="utf-8"))
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ImportFrom) or node.level or not node.module:
+                continue
+            parts = node.module.split(".")
+            if len(parts) < 3 or parts[0] != "analysis_v2" or parts[1] not in _ANALYSIS_V2_PKGS:
+                continue
+            deep.add(".".join(parts[1:]))
+    return deep
+
+
+def test_cli_deep_imports_frozen():
+    """cli_commands/ must not grow NEW deep imports into package internals.
+
+    Each package should expose a stable public root (or a declared public
+    sub-API — see docs/design/cli_capability_alignment_20260715.md §3) for
+    cli_commands/ to consume. The baseline above is the current (2026-07-16)
+    set of internal paths CLI already reaches into; it is expected to shrink
+    as each package's facade is completed, never grow.
+    """
+    current = _scan_cli_deep_imports()
+    new_violations = current - _CLI_DEEP_IMPORT_BASELINE
+    assert not new_violations, (
+        f"cli_commands/ imports NEW internal package paths not in the frozen "
+        f"baseline:\n  {chr(10).join('  ' + v for v in sorted(new_violations))}\n\n"
+        f"Either import from the package's public root/sub-API instead, or "
+        f"if this is an intentional new public sub-API, add it to "
+        f"_CLI_DEEP_IMPORT_BASELINE with a note in the design doc."
+    )
+
+
+def test_no_theme_backup_files():
+    """Editor/backup artifacts (*.bak, *.bak2, *.orig, ...) must not be
+    committed under analysis_v2/ — they are dead weight, not documentation."""
+    offenders = [
+        str(p.relative_to(_REPO_ROOT))
+        for p in (_REPO_ROOT / "analysis_v2").rglob("*")
+        if p.is_file() and p.suffix in (".bak", ".bak2", ".orig", ".swp")
+    ]
+    assert not offenders, f"Backup/editor artifacts committed: {offenders}"
+
+
+def test_no_parallel_cli_entrypoints():
+    """analysis_v2/<pkg>/cli.py and __main__.py are parallel entry points to
+    the single analysis-v2 CLI (analysis_v2/cli_commands/) and must not
+    proliferate further while migration is in progress (§4, §7 P3 of the
+    design doc). analysis_v2/attribution/cli.py was merged into
+    cli_commands/attribution.py and removed 2026-07-16 — do not re-add it.
+    This baseline records the remaining known five; new packages must not
+    add their own cli.py/__main__.py."""
+    known = {
+        "analysis_v2/data_download/cli.py",
+        "analysis_v2/factor_batch/cli.py",
+        "analysis_v2/factor_batch/__main__.py",
+        "analysis_v2/timing_engine/cli.py",
+        "analysis_v2/timing_engine/__main__.py",
+    }
+    found = {
+        str(p.relative_to(_REPO_ROOT))
+        for p in (_REPO_ROOT / "analysis_v2").rglob("*.py")
+        if p.name in ("cli.py", "__main__.py")
+        and p != _REPO_ROOT / "analysis_v2" / "cli.py"  # the real entry point
+        and "cli_commands" not in p.parts
+        and "evaluation" not in p.parts  # evaluation/cli/ is a subpackage, tracked separately
+    }
+    new_entrypoints = found - known
+    assert not new_entrypoints, (
+        f"New parallel CLI entry point(s) outside cli_commands/: "
+        f"{sorted(new_entrypoints)}. All CLI surface must go through "
+        f"analysis_v2/cli_commands/ (see design doc §4, §P3)."
+    )
+
+
+def test_scoring_root_exports_public_facade():
+    """analysis_v2.scoring must export its consumer-facing symbols at the
+    package root (fixed 2026-07-16 — previously __init__.py had zero exports
+    and every caller reached into scoring.etf/.fund/.portfolio/.crowding)."""
+    from analysis_v2 import scoring
+
+    for name in (
+        "ETFEvaluator", "FundScorer", "evaluate_portfolio",
+        "render_portfolio_report", "CrowdingConfig", "compute_crowding_score",
+        "render_dashboard_ascii",
+    ):
+        assert hasattr(scoring, name), f"analysis_v2.scoring missing root export: {name}"
+        assert name in scoring.__all__

@@ -450,7 +450,7 @@ class EqualWeightAllocator:
         self,
         initial_capital: float = 1_000_000,
         commission_rate: float = 0.0003,
-        stamp_tax_rate: float = 0.001,
+        stamp_tax_rate: float = 0.0005,
         min_cash_per_trade: float = 1000,
     ):
         self.initial_capital = initial_capital
@@ -537,7 +537,7 @@ def daily_hold_backtest(
     entry_offset: int = 0,
     initial_capital: float = 1_000_000,
     commission_rate: float = 0.0003,
-    stamp_tax_rate: float = 0.001,
+    stamp_tax_rate: float = 0.0005,
     min_cash_per_trade: float = 1000,
     benchmark: pd.Series | None = None,
     risk_free_rate: float = 0.03,

@@ -37,7 +37,7 @@ def run(args: argparse.Namespace) -> int:
 
     # ── 列出可用预设 ──
     if args.presets:
-        from analysis_v2.evaluation.market_assessment import list_presets
+        from analysis_v2.evaluation.pipeline.market_assessment import list_presets
         presets = list_presets()
         import pandas as pd
         from analysis_v2.core.cli_utils import _print_table
@@ -57,11 +57,11 @@ def run(args: argparse.Namespace) -> int:
     # 优先使用标准化模块 statistics/market_assessment
     # 回退到 reporting/market_assessment
     try:
-        from analysis_v2.evaluation.market_assessment import (
+        from analysis_v2.evaluation.pipeline.market_assessment import (
             assess,
             print_summary,
         )
-        from analysis_v2.evaluation.market_assessment._presets import (
+        from analysis_v2.evaluation.pipeline.market_assessment._presets import (
             PRESET_NAMES,
         )
         engine = "statistics (standardized)"

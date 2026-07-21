@@ -13,7 +13,13 @@ if TYPE_CHECKING:
 
 
 class AdversarialGate(Gate):
-    """对已有 AdversarialValidator 的 Gate 封装。"""
+    """对已有 AdversarialValidator 的 Gate 封装。
+
+    protocol/v1.yaml 未把对抗验证列为强制检验项，因此定为 advisory：
+    失败只会把证书降到 WEAK，不会单独导致 FAIL。
+    """
+
+    severity = "advisory"
 
     def __init__(self, **config: Any):
         self._config = config
@@ -30,11 +36,14 @@ class AdversarialGate(Gate):
             periods = ctx.config.get("periods", [1])
             returns = ctx.returns_panel.get(periods[0])
             if returns is None or not hasattr(returns, "shape") or returns.shape[0] < 10:
+                # passed=True so this doesn't block the pipeline on missing
+                # data, but score=0.0 (not 1.0) — a skipped check must not
+                # look like a "perfect" adversarial result.
                 return GR(
                     gate_name=self.name,
                     passed=True,
-                    score=1.0,
-                    evidence={},
+                    score=0.0,
+                    evidence={"skipped": True},
                     warnings=["Insufficient returns data for adversarial validation"],
                 )
 
@@ -53,11 +62,13 @@ class AdversarialGate(Gate):
                     "score": float(result.score),
                 },
                 warnings=[result.recommendation] if result.recommendation else [],
+                payload=result,
             )
         except Exception as e:
             return GR(
                 gate_name=self.name,
                 passed=False,
+                status="ERROR",
                 score=0.0,
                 evidence={},
                 warnings=[str(e)],

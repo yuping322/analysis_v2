@@ -19,11 +19,11 @@ from analysis_v2.ml.platform.components.factors.jq_factors import (
     FACTOR_PANEL_DEPS,
     compute_jq_factor_panels,
 )
-from analysis_v2.ml.platform.components.strategy.jq_strategies import JQ_STRATEGIES
-from analysis_v2.ml.platform.components.strategy.strategy_registry import ALL_STRATEGIES
-from analysis_v2.ml.platform.components.strategy.comparison import compare_all
+from analysis_v2.strategies.jq.original import JQ_STRATEGIES
+from analysis_v2.strategies.registry import ALL_STRATEGIES
+from analysis_v2.strategies.comparison import compare_all
 from analysis_v2.ml.platform.components.backtest.long_only import LongOnlyBacktest, run_bt
-from analysis_v2.ml.platform.primitives.cross_sectional import (
+from analysis_v2.factors.cross_section_ops import (
     build_composite as build_composite_fn,
     safe_rank,
 )

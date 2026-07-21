@@ -13,7 +13,7 @@ from analysis_v2.core.config import (
 )
 from analysis_v2.data_download.compute_derived_columns import run as compute_derived_columns
 from analysis_v2.data_download.compute_index_valuation import (
-    compute_valuation as compute_index_valuation,
+    compute_aggregation as compute_index_valuation,
 )
 from analysis_v2.data_download.fetcher import DataFetcher
 from analysis_v2.data_download.plans import PLANS, get_plan

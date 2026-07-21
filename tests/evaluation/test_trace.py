@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.evaluation.statistics.trace import (
+from analysis_v2.evaluation.statistics.audit.trace import (
     TraceResult,
     _compute_forward_returns,
     _compute_quantile_bins,

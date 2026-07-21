@@ -85,7 +85,7 @@ class BacktestFramework:
         entry_offset: int = 0,
         initial_capital: float = 1_000_000,
         commission_rate: float = 0.0003,
-        stamp_tax_rate: float = 0.001,
+        stamp_tax_rate: float = 0.0005,
         min_cash_per_trade: float = 1000,
         symbol_col: str = "股票代码",
         filter_col: str | None = None,

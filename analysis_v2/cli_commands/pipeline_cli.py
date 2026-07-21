@@ -72,14 +72,14 @@ def _cmd_run(args: argparse.Namespace) -> int:
         for i, step in enumerate(steps):
             print(f"  [{i + 1}/{len(steps)}] {step}...")
             if step == "data":
-                from analysis_v2.data_download.downloader import DataDownloader
+                from analysis_v2.data_download import DataDownloader
                 DataDownloader().sync_daily()
             elif step == "factor":
                 from analysis_v2.factor_batch import FactorBatchEngine
                 engine = FactorBatchEngine()
                 engine.compute_all(start=start, end=end)
             elif step == "eval":
-                from analysis_v2.evaluation.unified import FactorEval
+                from analysis_v2.evaluation.statistics import FactorEval
                 from analysis_v2.core import FactorCache
                 cache = FactorCache()
                 factors = cache.list_available(start, end)

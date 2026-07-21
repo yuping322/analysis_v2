@@ -427,3 +427,62 @@ __all__ = [
     "Volatility120Factor",
     "Volatility250Factor",
 ]
+
+
+@FactorRegistry.register("atr_6_norm", aliases=["ATR_6_NORM", "atr6_norm"])
+class ATR6NormFactor(FactorBase):
+    name = "atr_6_norm"
+    category = "volatility"
+    description = "6日 SMA-ATR / Close 标准化（QuantGPT v19）"
+    detail = (
+        "数据来源：日线行情 high, low, close（qfq 前复权）\n"
+        "构造/计算方法：\n"
+        "1. TR_i = max(H_i - L_i, |H_i - C_{i-1}|, |L_i - C_{i-1}|)\n"
+        "2. ATR_6 = mean(TR[-6:])  （简单移动平均，非 Wilder EWM）\n"
+        "3. score = ATR_6 / close[-1]  （越小越稳，用作低波因子）\n"
+        "注：与 atr_norm (14日 Wilder EWM) 不同，本实现使用 6 日 SMA，\n"
+        "与 QuantGPT v19 原始定义一致。\n"
+        "经济含义：短期平均真实波幅相对价格比率，衡量近期日内波动烈度；\n"
+        "值越小表示股票越平稳。\n"
+        "符号处理/解读：反向排序（越小分越高）；输出为比率值\n"
+        "缺失处理：数据不足 7 日返回空 Series\n"
+        "使用场景/局限：用于选股的低波动因子，OOS SR=1.41；\n"
+        "短期窗口对跳空敏感，极端低价股分母效应\n"
+    )
+    min_history = 7
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
+        if df.empty:
+            return pd.Series(dtype=float)
+        require_columns(df, ["high", "low", "close"])
+        high = df["high"].values.astype(float)
+        low = df["low"].values.astype(float)
+        close = df["close"].values.astype(float)
+        n = len(close)
+        if n < 7:
+            return pd.Series(dtype=float)
+
+        # SMA-style True Range (not Wilder EWM)
+        tr = np.full(n, np.nan)
+        for i in range(1, n):
+            tr[i] = max(
+                high[i] - low[i],
+                abs(high[i] - close[i - 1]),
+                abs(low[i] - close[i - 1]),
+            )
+
+        result = pd.Series(np.nan, index=df.index, dtype=float)
+        for t in range(6, n):
+            atr_sma = np.nanmean(tr[t - 5 : t + 1])
+            if np.isnan(atr_sma) or atr_sma <= 1e-10 or close[t] <= 0:
+                continue
+            result.iloc[t] = atr_sma / close[t]
+
+        if count:
+            result = _trim_result(result, count)
+        return _trim_result(result, count)

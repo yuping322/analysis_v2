@@ -45,7 +45,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
 def _cmd_score_etf(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.scoring.etf import ETFEvaluator
+        from analysis_v2.scoring import ETFEvaluator
         import pandas as pd
 
         evaluator = ETFEvaluator(use_cached=True)
@@ -142,15 +142,18 @@ def _cmd_score_etf(args: argparse.Namespace) -> int:
 
 def _cmd_score_fund(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.scoring.fund_scorer import FundScorer
+        from analysis_v2.scoring import FundScorer
         scorer = FundScorer()
-        results = scorer.run_all()
+        scorer.load_achievement_data()
         category = getattr(args, "category", None)
-        if category:
-            results = [r for r in results if r.get("category") == category]
         top = getattr(args, "top", 10)
-        report = scorer.generate_report(results[:top])
-        print(report)
+        if category:
+            results = scorer.batch_evaluate(category)
+            FundScorer.print_results(results, category, top_n=top)
+        else:
+            all_results = scorer.run_all()
+            for cat, results in all_results.items():
+                FundScorer.print_results(results, cat, top_n=top)
         return 0
     except Exception as e:
         logger.error("Fund scoring failed: %s", e)
@@ -160,13 +163,13 @@ def _cmd_score_fund(args: argparse.Namespace) -> int:
 
 def _cmd_score_portfolio(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.scoring.portfolio import evaluate_all, render_report
-        results = evaluate_all(
+        from analysis_v2.scoring import evaluate_portfolio, render_portfolio_report
+        results = evaluate_portfolio(
             start=getattr(args, "start", None),
             end=getattr(args, "end", None),
             pool=getattr(args, "pool", None),
         )
-        md = render_report(results)
+        md = render_portfolio_report(results)
         print(md)
         return 0
     except Exception as e:
@@ -177,7 +180,7 @@ def _cmd_score_portfolio(args: argparse.Namespace) -> int:
 
 def _cmd_score_crowding(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.scoring.crowding import (
+        from analysis_v2.scoring import (
             CrowdingConfig,
             compute_crowding_score,
             render_dashboard_ascii,

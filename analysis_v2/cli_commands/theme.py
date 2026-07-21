@@ -19,7 +19,8 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 # ── 数据路径常量 ──────────────────────────────────────────────────
-CACHE_DIR = Path("data_cache") / "temp" / "theme"
+from analysis_v2.core.config import TEMP_THEME_DIR
+CACHE_DIR = TEMP_THEME_DIR
 STOCK_DAILY_GLOB = "data_cache/market_data/daily/stock_daily/*/*.parquet"
 INDEX_DAILY_GLOB = "data_cache/market_data/daily/index_daily/*/*.parquet"
 
@@ -381,9 +382,12 @@ def _stage_attribution(judgment_date: str = "2025-12-31", limit: int = 200,
     import duckdb
     import pandas as pd
     from analysis_v2.core.theme_config import ThemeRegistry
-    from analysis_v2.attribution.judgment_log import JudgmentLog, JudgmentRecord
-    from analysis_v2.attribution.matrix import AttributionMatrix
-    from analysis_v2.attribution.reporting import generate_attribution_report
+    from analysis_v2.attribution import (
+        AttributionMatrix,
+        JudgmentLog,
+        JudgmentRecord,
+        generate_attribution_report,
+    )
 
     r = ThemeRegistry()
 
@@ -492,7 +496,7 @@ def _stage_attribution(judgment_date: str = "2025-12-31", limit: int = 200,
         print()
         # ── 收益分解 ──
         try:
-            from analysis_v2.attribution.decomposition import ReturnDecomposer
+            from analysis_v2.attribution import ReturnDecomposer
             bench = load_benchmark_returns()
             port_df = log.query_df(
                 "SELECT j.date, o.forward_return FROM judgments j "
@@ -613,8 +617,8 @@ def _stage_attribution(judgment_date: str = "2025-12-31", limit: int = 200,
 
     # ── 收益分解（Return Decomposition）───────────────────────────
     try:
-        from analysis_v2.attribution.decomposition import ReturnDecomposer
-        
+        from analysis_v2.attribution import ReturnDecomposer
+
         bench = load_benchmark_returns()
         port_df = log.query_df(
             "SELECT j.date, o.forward_return FROM judgments j "
@@ -670,7 +674,7 @@ def _stage_attribution(judgment_date: str = "2025-12-31", limit: int = 200,
 
 def _get_failure_classification(log) -> dict:
     """从 judgment_log 获取假阳性归因分类结果。"""
-    from analysis_v2.attribution.matrix import AttributionMatrix
+    from analysis_v2.attribution import AttributionMatrix
     try:
         fail_df = log.query_df("""
             SELECT o.excess_return, o.max_drawdown, o.confirmed,
@@ -895,7 +899,7 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         if args.force_recompute:
             print(hr("Force Recompute — 清空判断日志与 Outcomes", "="))
             try:
-                from analysis_v2.attribution.judgment_log import JudgmentLog
+                from analysis_v2.attribution import JudgmentLog
                 log = JudgmentLog()
                 log._conn.execute("DELETE FROM outcomes")
                 log._conn.execute("DELETE FROM judgments")
@@ -1351,7 +1355,7 @@ def _cmd_backtest(args: argparse.Namespace) -> int:
 
     结果写入 data_cache/theme/theme_backtest.duckdb
     """
-    from analysis_v2.attribution.backtest import ThemeBacktestRunner
+    from analysis_v2.attribution import ThemeBacktestRunner
     from pathlib import Path
     import json as _json
 

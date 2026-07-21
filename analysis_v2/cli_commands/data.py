@@ -13,12 +13,11 @@ import time
 import uuid
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
-DEFAULT_VALIDATION_OUTPUT_DIR = os.path.join(
-    PROJECT_ROOT, "data_cache", "temp", "validation"
-)
+DEFAULT_VALIDATION_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
 DEFAULT_QA_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "qa")
 
 from analysis_v2.core.run_context import get_run_context, has_run_context
@@ -229,7 +228,7 @@ def _cmd_fetch_internal(args: argparse.Namespace) -> int:
 
         print(f"Fetching {table_name} via DataFetcher (symbols={symbols})...")
 
-        from analysis_v2.data_download.fetcher import DataFetcher
+        from analysis_v2.data_download import DataFetcher
 
         fetcher = DataFetcher()
         success = fetcher.fetch(
@@ -256,7 +255,7 @@ def _cmd_fetch_auto(args: argparse.Namespace) -> int:
     """自动补全模式：只写表名，自动查找并补充最近 N 年缺失数据"""
     try:
         from analysis_v2.core.schemas import TABLES
-        from analysis_v2.data_download.fetcher import DataFetcher
+        from analysis_v2.data_download import DataFetcher
 
         table_name = args.type
         if not TABLES.has(table_name):
@@ -768,8 +767,7 @@ def _cmd_availability(args: argparse.Namespace) -> int:
 def _cmd_sync_internal(args: argparse.Namespace) -> int:
     """同步数据（shared impl for sync and background paths）"""
     try:
-        from analysis_v2.data_download.downloader import DataDownloader
-        from analysis_v2.data_download.plans import PLANS
+        from analysis_v2.data_download import PLANS, DataDownloader
     except ImportError:
         print("Error: data_download module not available")
         return 1
@@ -913,7 +911,7 @@ def _cmd_sync(args: argparse.Namespace) -> int:
 def _cmd_staged_internal(args: argparse.Namespace) -> int:
     """分阶段下载数据（shared impl for sync and background paths）"""
     try:
-        from analysis_v2.data_download.fetcher import DataFetcher, _default_staged_plan
+        from analysis_v2.data_download import DataFetcher, default_staged_plan
     except ImportError:
         print("Error: data_download module not available")
         return 1
@@ -922,7 +920,7 @@ def _cmd_staged_internal(args: argparse.Namespace) -> int:
 
     today = _dt.now().strftime("%Y-%m-%d")
     fetcher = DataFetcher()
-    plan = _default_staged_plan(today)
+    plan = default_staged_plan(today)
 
     if args.dry_run:
         print("=== Staged Download Plan (dry run) ===")
@@ -993,7 +991,7 @@ def _cmd_phase1_internal(args: argparse.Namespace) -> int:
 
     _ensure_initialized()
     from analysis_v2.core.config import ALL_SYMBOLS_FILE, INDICES
-    from analysis_v2.data_download.fetcher import DataFetcher
+    from analysis_v2.data_download import DataFetcher
 
     fetcher = DataFetcher()
     stocks = [s.strip() for s in ALL_SYMBOLS_FILE.read_text().splitlines() if s.strip()]
@@ -1144,7 +1142,7 @@ def _cmd_phase2_internal(args: argparse.Namespace) -> int:
 
     _ensure_initialized()
     from analysis_v2.core.config import ALL_SYMBOLS_FILE
-    from analysis_v2.data_download.fetcher import DataFetcher
+    from analysis_v2.data_download import DataFetcher
 
     fetcher = DataFetcher()
     symbols = [
@@ -1260,6 +1258,7 @@ def _cmd_backfill_internal(args: argparse.Namespace) -> int:
 
     # Find all year directories
     year_pattern = str(cache_dir / "*")
+    # allowlisted: data backfill 维护性命令，扫描因子缓存目录做列对齐（FactorCache 是只读消费层）
     year_dirs = sorted(glob.glob(year_pattern))
     years = [d for d in year_dirs if Path(d).is_dir() and Path(d).name.isdigit()]
 
@@ -1278,6 +1277,7 @@ def _cmd_backfill_internal(args: argparse.Namespace) -> int:
             continue
 
         date_pattern = str(cache_dir / year / "*" / "factors.parquet")
+        # allowlisted: data backfill 维护性命令，扫描因子缓存目录做列对齐
         parquet_files = glob.glob(date_pattern)
 
         for pf in parquet_files:
@@ -1301,6 +1301,7 @@ def _cmd_backfill_internal(args: argparse.Namespace) -> int:
     # Read baseline columns
     baseline_path = cache_dir / baseline_date[:4] / baseline_date / "factors.parquet"
     try:
+        # allowlisted: data backfill 维护性命令，读 baseline 因子文件
         baseline_df = pd.read_parquet(baseline_path)
         base_columns = set(baseline_df.columns) - {"date", "symbol"}
         print(f"Base columns (excluding date/symbol): {len(base_columns)}")
@@ -1319,6 +1320,7 @@ def _cmd_backfill_internal(args: argparse.Namespace) -> int:
 
         parquet_path = cache_dir / date_str[:4] / date_str / "factors.parquet"
         try:
+            # allowlisted: data backfill 维护性命令，逐日读因子文件并补列
             df = pd.read_parquet(parquet_path)
             existing_cols = set(df.columns) - {"date", "symbol"}
             missing_cols = base_columns - existing_cols
@@ -1411,7 +1413,7 @@ def _cmd_backfill(args: argparse.Namespace) -> int:
             return 0
 
         from analysis_v2.core.symbols import get_symbols_for_universe
-        from analysis_v2.data_download.fetcher import DataFetcher
+        from analysis_v2.data_download import DataFetcher
 
         universe = TABLES.get(table).universe
         symbols = get_symbols_for_universe(universe)
@@ -1457,7 +1459,7 @@ def _cmd_backfill(args: argparse.Namespace) -> int:
 def _cmd_auto_update_internal(args: argparse.Namespace) -> int:
     """Smart incremental update: only fill missing dates per table."""
     try:
-        from analysis_v2.data_download.fetcher import DataFetcher
+        from analysis_v2.data_download import DataFetcher
     except ImportError as e:
         print(f"Error: data_download module not available: {e}")
         return 1
@@ -1508,6 +1510,103 @@ def _cmd_auto_update(args: argparse.Namespace) -> int:
         return 0
     return _cmd_auto_update_internal(args)
 
+
+
+def _run_pit_sample_check(
+    manifest: dict, start: str, end: str, sample_size: int,
+) -> dict:
+    """Sample a handful of factors and run the PIT (point-in-time / no
+    lookahead) audit against each, attaching a summary to the manifest.
+
+    Best-effort: this loads a close-price panel and the sampled factor
+    panels, which can fail or be slow in environments without a populated
+    data_cache — any failure degrades to a skipped result rather than
+    aborting manifest generation (the manifest's core value — the
+    coverage listing — must not depend on PIT audit succeeding).
+    """
+    import random
+
+    from analysis_v2.core.factor_cache import FactorCache
+    from analysis_v2.evaluation.statistics.audit import run_pit_audit
+
+    factor_names = list(manifest["factors"].keys())
+    if not factor_names:
+        return {"status": "skipped", "reason": "no factors in manifest"}
+
+    sample = random.sample(factor_names, min(sample_size, len(factor_names)))
+    cache = FactorCache()
+    try:
+        close_panels = cache.load_market_panel(start, end, columns=["close"])
+        close = close_panels.get("close")
+        if close is None or close.empty:
+            return {"status": "skipped", "reason": "no close panel available"}
+    except Exception as exc:
+        return {"status": "skipped", "reason": f"close panel load failed: {exc}"}
+
+    results: dict[str, Any] = {}
+    for name in sample:
+        try:
+            factor_panel = cache.get(name, start, end)
+            if factor_panel.empty:
+                results[name] = {"status": "skipped", "reason": "empty factor panel"}
+                continue
+            audit = run_pit_audit(factor_panel, close)
+            results[name] = audit.to_dict()
+        except Exception as exc:
+            results[name] = {"status": "error", "reason": str(exc)}
+
+    n_checked = sum(1 for r in results.values() if "pass_gate" in r)
+    n_passed = sum(1 for r in results.values() if r.get("pass_gate") is True)
+    return {
+        "status": "completed",
+        "n_sampled": len(sample),
+        "n_checked": n_checked,
+        "n_passed": n_passed,
+        "factors": results,
+    }
+
+
+def _cmd_manifest(args: argparse.Namespace) -> int:
+    """Generate a factor coverage manifest (schema-only scan, no data loaded).
+
+    Wraps analysis_v2.api.factor_manifest(). With --out, also writes the
+    result to disk (default: data_cache/factors/manifest.json) — this is
+    the same underlying scan qsearch's AnalysisCacheReader is expected to
+    consume; see docs/reference/factor_file_contract.md.
+    """
+    from analysis_v2.api import factor_manifest
+    from analysis_v2.core.config import FACTOR_CACHE_DIR
+
+    manifest = factor_manifest(args.start, args.end)
+
+    pit_sample = getattr(args, "pit_sample", 0)
+    if pit_sample > 0:
+        manifest["pit_check"] = _run_pit_sample_check(manifest, args.start, args.end, pit_sample)
+
+    out_path = args.out
+    if out_path is None and not args.no_save:
+        out_path = str(Path(FACTOR_CACHE_DIR) / "manifest.json")
+
+    if out_path:
+        Path(out_path).parent.mkdir(parents=True, exist_ok=True)
+        with open(out_path, "w", encoding="utf-8") as f:
+            json.dump(manifest, f, indent=2, ensure_ascii=False)
+
+    if getattr(args, "json", False):
+        print(json.dumps(manifest, indent=2, ensure_ascii=False))
+    else:
+        print(f"Factors: {manifest['n_factors']}")
+        print(f"Schema version: {manifest['schema_version']}")
+        print(f"Generated at: {manifest['generated_at']}")
+        if "pit_check" in manifest:
+            pc = manifest["pit_check"]
+            print(f"PIT check: {pc.get('status')} "
+                  f"({pc.get('n_passed', 0)}/{pc.get('n_checked', 0)} passed)"
+                  if pc.get("status") == "completed" else
+                  f"PIT check: {pc.get('status')} ({pc.get('reason', '')})")
+        if out_path:
+            print(f"Written to: {out_path}")
+    return 0
 
 
 def _cmd_freshness(args: argparse.Namespace) -> int:
@@ -1715,6 +1814,7 @@ def _cmd_refresh_symbols(args: argparse.Namespace) -> int:
         print(f"ERROR: no parquet files found in {sym_dir}")
         return 1
 
+    # allowlisted: data refresh-symbols 维护性命令，读 stock_info 快照（meta 分区，非 FactorCache 范围）
     df = pd.concat([pd.read_parquet(p) for p in parquet_files], ignore_index=True)
     if "symbol" not in df.columns:
         print("ERROR: stock_info parquet files have no 'symbol' column")
@@ -1960,13 +2060,13 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pe.set_defaults(handler=_cmd_event)
 
     # ── sync ──────────────────────────────────────────────────────
-    ps = sub.add_parser("sync", help="同步数据：daily/bulk/event/all/concepts")
+    ps = sub.add_parser("sync", help="同步数据：daily/bulk/event/funds/news/static/concepts/all")
     ps.add_argument(
         "plan",
         nargs="?",
         default="all",
         # event/ondemand 为事件驱动数据，按需拉取（默认不在 daily）
-        choices=["daily", "bulk", "event", "ondemand", "all", "concepts"],
+        choices=["daily", "bulk", "event", "funds", "news", "static", "ondemand", "all", "concepts"],
         help="下载计划（默认 all）",
     )
     ps.add_argument("--dry-run", action="store_true", help="仅预览下载计划")
@@ -2285,64 +2385,42 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="每个 QA 步骤的超时秒数（默认 600），超时后强制终止该步骤",
     )
     p_compare.set_defaults(handler=_cmd_compare)
+    def _add_spot_check_args(p: argparse.ArgumentParser) -> None:
+        """共享参数定义：spot 与 spot-check(别名) 必须完全一致，避免重复维护漂移。"""
+        p.add_argument(
+            "--mode", type=str, default="quick", choices=["quick", "full"], help="抽查模式"
+        )
+        p.add_argument("--date", type=str, help="抽查日期")
+        p.add_argument("--samples", type=int, default=5, help="抽样数量")
+        p.add_argument("--sources", type=str, help="指定数据源")
+        p.add_argument(
+            "--output-dir",
+            type=str,
+            default=DEFAULT_QA_OUTPUT_DIR,
+            dest="output_dir",
+            help="输出目录",
+        )
+        p.add_argument("--json", action="store_true", help="输出 JSON 格式")
+        p.add_argument(
+            "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
+        )
+        p.add_argument(
+            "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+        )
+        p.add_argument(
+            "--step-timeout",
+            type=int,
+            default=600,
+            help="每个 QA 步骤的超时秒数（默认 600），超时后强制终止该步骤",
+        )
+        p.set_defaults(handler=_cmd_spot_check)
+
     p_spot = pq_sub.add_parser("spot", help="数据抽查")
-    p_spot.add_argument(
-        "--mode", type=str, default="quick", choices=["quick", "full"], help="抽查模式"
-    )
-    p_spot.add_argument("--date", type=str, help="抽查日期")
-    p_spot.add_argument("--samples", type=int, default=5, help="抽样数量")
-    p_spot.add_argument("--sources", type=str, help="指定数据源")
-    p_spot.add_argument(
-        "--output-dir",
-        type=str,
-        default=DEFAULT_QA_OUTPUT_DIR,
-        dest="output_dir",
-        help="输出目录",
-    )
-    p_spot.add_argument("--json", action="store_true", help="输出 JSON 格式")
-    p_spot.add_argument(
-        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
-    )
-    p_spot.add_argument(
-        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
-    )
-    p_spot.add_argument(
-        "--step-timeout",
-        type=int,
-        default=600,
-        help="每个 QA 步骤的超时秒数（默认 600），超时后强制终止该步骤",
-    )
-    p_spot.set_defaults(handler=_cmd_spot_check)
+    _add_spot_check_args(p_spot)
     p_scan = pq_sub.add_parser("scan", help="数据存储扫描")
-    # 向后兼容: spot-check 别名 (之前版本名为 spot-check)
+    # 别名：spot-check 是 spot 的旧名，保留向后兼容
     p_spot_check = pq_sub.add_parser("spot-check", help="数据抽查 (同 spot，向后兼容)")
-    p_spot_check.add_argument(
-        "--mode", type=str, default="quick", choices=["quick", "full"], help="抽查模式"
-    )
-    p_spot_check.add_argument("--date", type=str, help="抽查日期")
-    p_spot_check.add_argument("--samples", type=int, default=5, help="抽样数量")
-    p_spot_check.add_argument("--sources", type=str, help="指定数据源")
-    p_spot_check.add_argument(
-        "--output-dir",
-        type=str,
-        default=DEFAULT_QA_OUTPUT_DIR,
-        dest="output_dir",
-        help="输出目录",
-    )
-    p_spot_check.add_argument("--json", action="store_true", help="输出 JSON 格式")
-    p_spot_check.add_argument(
-        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
-    )
-    p_spot_check.add_argument(
-        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
-    )
-    p_spot_check.add_argument(
-        "--step-timeout",
-        type=int,
-        default=600,
-        help="每个 QA 步骤的超时秒数（默认 600），超时后强制终止该步骤",
-    )
-    p_spot_check.set_defaults(handler=_cmd_spot_check)
+    _add_spot_check_args(p_spot_check)
 
     p_scan.add_argument("--table", type=str, default=None, help="扫描指定表")
     p_scan.add_argument("--latest-only", action="store_true", help="只看最新分区")
@@ -2512,6 +2590,22 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     pfresh.set_defaults(handler=_cmd_freshness)
 
+    # ── manifest ───────────────────────────────────────────────────
+    pmf = sub.add_parser(
+        "manifest",
+        help="生成因子清单（schema-only 扫描：因子名/覆盖区间/更新日期，不加载数据）",
+    )
+    pmf.add_argument("--start", required=True, help="起始日期 YYYY-MM-DD")
+    pmf.add_argument("--end", required=True, help="结束日期 YYYY-MM-DD")
+    pmf.add_argument("--out", type=str, default=None, help="输出路径（默认 data_cache/factors/manifest.json）")
+    pmf.add_argument("--no-save", action="store_true", help="不写入磁盘，仅打印")
+    pmf.add_argument(
+        "--pit-sample", type=int, default=0,
+        help="抽样 N 个因子做 PIT（前视偏差）审计，写入 manifest 的 pit_check 字段（默认 0=跳过）",
+    )
+    pmf.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    pmf.set_defaults(handler=_cmd_manifest)
+
     # ── refresh-symbols ────────────────────────────────────────────
     prs = sub.add_parser(
         "refresh-symbols",
@@ -2528,4 +2622,3 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     # ── audit ──────────────────────────────────────────────────
     from analysis_v2.cli_commands.data_audit import register as _register_audit
     _register_audit(sub)
-

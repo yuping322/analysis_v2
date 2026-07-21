@@ -69,7 +69,7 @@ class TestCoreLazyLoading:
     def test_circular_import_with_evaluation_modules(self):
         """Verify that evaluation modules (which import event_study) don't cause circular imports."""
         # This should not raise any ImportError
-        importlib.import_module("analysis_v2.evaluation.event_study")
+        importlib.import_module("analysis_v2.evaluation.statistics.event_study")
         # And core should still import fine
         import analysis_v2.core
         assert hasattr(analysis_v2.core, "AbstractDataSource")
@@ -122,7 +122,7 @@ def factor_panel():
 
 
 def get_analyzer(**overrides):
-    from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+    from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
     params = dict(event_dates=pd.DataFrame(), pre_window=10, post_window=30, estimation_window=60)
     params.update(overrides)
     return EventStudyAnalyzer(EventStudyConfig(**params))
@@ -138,7 +138,7 @@ class TestEventStudyFilterGroupEvents:
 
     def test_filter_nan_values(self):
         """_filter_group_events with NaN values should not crash."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         analyzer = EventStudyAnalyzer(EventStudyConfig(event_dates=pd.DataFrame()))
         dates = pd.date_range("2024-01-01", periods=20, freq="B")
         fp = pd.DataFrame({
@@ -151,7 +151,7 @@ class TestEventStudyFilterGroupEvents:
 
     def test_filter_empty_columns(self):
         """_filter_group_events with no columns should return empty DataFrame."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         analyzer = EventStudyAnalyzer(EventStudyConfig(event_dates=pd.DataFrame()))
         dates = pd.date_range("2024-01-01", periods=10, freq="B")
         fp = pd.DataFrame(index=dates)  # no columns
@@ -161,7 +161,7 @@ class TestEventStudyFilterGroupEvents:
 
     def test_filter_all_nan(self):
         """_filter_group_events with all NaN should return empty DataFrame."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         analyzer = EventStudyAnalyzer(EventStudyConfig(event_dates=pd.DataFrame()))
         dates = pd.date_range("2024-01-01", periods=10, freq="B")
         fp = pd.DataFrame(np.nan, index=dates, columns=["A", "B"])
@@ -170,7 +170,7 @@ class TestEventStudyFilterGroupEvents:
 
     def test_filter_multiple_crossings_per_symbol(self):
         """Multiple crossings per symbol should all be detected."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         analyzer = EventStudyAnalyzer(EventStudyConfig(event_dates=pd.DataFrame()))
         dates = pd.date_range("2024-01-01", periods=20, freq="B")
         fp = pd.DataFrame({
@@ -182,7 +182,7 @@ class TestEventStudyFilterGroupEvents:
 
     def test_filter_never_reaches_target(self):
         """Never reaching the target value should yield no events."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         analyzer = EventStudyAnalyzer(EventStudyConfig(event_dates=pd.DataFrame()))
         dates = pd.date_range("2024-01-01", periods=10, freq="B")
         fp = pd.DataFrame(0, index=dates, columns=["A", "B"])
@@ -191,7 +191,7 @@ class TestEventStudyFilterGroupEvents:
 
     def test_filter_starts_at_target_then_stays(self):
         """If first value is target and stays, only first crossing is detected."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         analyzer = EventStudyAnalyzer(EventStudyConfig(event_dates=pd.DataFrame()))
         dates = pd.date_range("2024-01-01", periods=10, freq="B")
         fp = pd.DataFrame({
@@ -207,7 +207,7 @@ class TestEventStudyComputeCarBhar:
 
     def test_compute_car_normal(self):
         """compute_car with normal AR series."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
         ar = pd.Series([0.01, 0.02, -0.01, 0.005], index=pd.RangeIndex(-2, 2))
@@ -216,7 +216,7 @@ class TestEventStudyComputeCarBhar:
 
     def test_compute_car_with_nan(self):
         """compute_car with NaN in AR series — NaN propagation."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
         ar = pd.Series([0.01, np.nan, 0.02, 0.03])
@@ -227,7 +227,7 @@ class TestEventStudyComputeCarBhar:
 
     def test_compute_car_empty(self):
         """compute_car with empty series."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
         ar = pd.Series(dtype=float)
@@ -236,7 +236,7 @@ class TestEventStudyComputeCarBhar:
 
     def test_compute_bhar_normal(self):
         """compute_bhar with normal returns."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
         stock_rets = np.array([0.01, 0.02, -0.01])
@@ -250,7 +250,7 @@ class TestEventStudyComputeCarBhar:
 
     def test_compute_bhar_all_zero(self):
         """compute_bhar with all zero returns."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
         stock_rets = np.array([0.0, 0.0, 0.0])
@@ -260,7 +260,7 @@ class TestEventStudyComputeCarBhar:
 
     def test_compute_bhar_with_nan(self):
         """compute_bhar with NaN — NaN should propagate via np.prod."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
         stock_rets = np.array([0.01, np.nan, -0.01])
@@ -329,7 +329,7 @@ class TestEventStudyOverlappingEvents:
 
     def test_run_with_no_benchmark_raises_value_error(self, returns_panel, factor_panel):
         """Market method with no benchmark should raise ValueError."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         analyzer = get_analyzer(benchmark_method="market", estimation_window=30,
                                 min_estimation_days=5, pre_window=2)
         with pytest.raises(ValueError, match="benchmark_returns"):
@@ -373,7 +373,7 @@ class TestEventStudyComputeAbnormalReturns:
 
     def test_ar_all_identical_estimation(self):
         """All identical returns in estimation window (zero variance)."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame(), benchmark_method="market")
         analyzer = EventStudyAnalyzer(config)
         est_ret = np.array([0.01, 0.01, 0.01, 0.01])  # zero variance
@@ -386,7 +386,7 @@ class TestEventStudyComputeAbnormalReturns:
 
     def test_ar_single_observation_with_no_benchmark(self):
         """Single estimation point with no benchmark should use constant mean."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame(), benchmark_method="market")
         analyzer = EventStudyAnalyzer(config)
         est_ret = np.array([0.001])
@@ -400,7 +400,7 @@ class TestEventStudyComputeAbnormalReturns:
 
     def test_ar_with_nan_in_estimation(self):
         """NaN in estimation returns should not crash."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame(), benchmark_method="market")
         analyzer = EventStudyAnalyzer(config)
         est_ret = np.array([0.001, np.nan, -0.002, 0.003])
@@ -412,7 +412,7 @@ class TestEventStudyComputeAbnormalReturns:
 
     def test_ar_with_nan_in_all_estimation(self):
         """All NaN in estimation returns — should return None or handle gracefully."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame(), benchmark_method="market")
         analyzer = EventStudyAnalyzer(config)
         est_ret = np.array([np.nan, np.nan, np.nan])
@@ -424,7 +424,7 @@ class TestEventStudyComputeAbnormalReturns:
 
     def test_ar_empty_estimation(self):
         """Empty estimation returns — should return None."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame(), benchmark_method="market")
         analyzer = EventStudyAnalyzer(config)
         est_ret = np.array([])
@@ -438,7 +438,7 @@ class TestEventStudyCompareGroups:
 
     def test_compare_groups_insufficient_data(self):
         """compare_groups with < 2 data points after dropna."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
         result = type("MockResult", (), {
@@ -453,7 +453,7 @@ class TestEventStudyCompareGroups:
 
     def test_compare_groups_valid_separation(self):
         """Two groups with clear separation should give significant result."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
         result = type("MockResult", (), {
@@ -469,7 +469,7 @@ class TestEventStudyCompareGroups:
 
     def test_compare_groups_default_before_empty(self):
         """compare_groups returns empty dict when group_b is missing string."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
         result = type("MockResult", (), {
@@ -485,7 +485,7 @@ class TestEventStudyBMPTest:
 
     def test_bmp_with_nan_values(self):
         """BMP test with NaN values should not crash."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
         ar_data = pd.DataFrame(
@@ -501,7 +501,7 @@ class TestEventStudyBMPTest:
 
     def test_bmp_two_columns_minimal(self):
         """BMP test with only 2 columns (minimal df for t-dist)."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
         ar_data = pd.DataFrame(
@@ -515,7 +515,7 @@ class TestEventStudyBMPTest:
 
     def test_bmp_all_nan_returns(self):
         """BMP test with all NaN returns should not crash."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
         ar_data = pd.DataFrame(
@@ -528,7 +528,7 @@ class TestEventStudyBMPTest:
 
     def test_bmp_negative_ar(self):
         """BMP test with consistent negative AR should produce negative t_stats."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
         ar_data = pd.DataFrame(
@@ -544,7 +544,7 @@ class TestEventStudyPatellZ:
 
     def test_patell_z_with_nan(self):
         """Patell Z test with NaN values should not crash."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
         matrix = pd.DataFrame(
@@ -559,7 +559,7 @@ class TestEventStudyPatellZ:
 
     def test_patell_z_constant_car(self):
         """Patell Z with constant CAR values."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
         matrix = pd.DataFrame(
@@ -572,7 +572,7 @@ class TestEventStudyPatellZ:
 
     def test_patell_z_all_nan(self):
         """Patell Z with all NaN should not crash."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
         matrix = pd.DataFrame(
@@ -585,7 +585,7 @@ class TestEventStudyPatellZ:
 
     def test_patell_z_with_explicit_std(self):
         """Patell Z with explicit ar_std parameter."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         config = EventStudyConfig(event_dates=pd.DataFrame())
         analyzer = EventStudyAnalyzer(config)
         matrix = pd.DataFrame(
@@ -597,111 +597,6 @@ class TestEventStudyPatellZ:
         assert isinstance(z_stat, np.ndarray)
         assert isinstance(p_value, np.ndarray)
 
-
-# ══════════════════════════════════════════════════════════════════
-# Part 3: WalkForwardSummary (ML platform) verification
-# ══════════════════════════════════════════════════════════════════
-
-class TestWalkForwardSummary:
-    """Verify WalkForwardSummary ic_mean edge cases."""
-
-    def test_walk_forward_summary_val_results_ic_mean(self):
-        """ic_mean computed from val_results should work."""
-        from analysis_v2.ml.platform.evaluators.walk_forward import WalkForwardSummary
-        summary = WalkForwardSummary(
-            factor_name="test",
-            expression="test",
-            n_splits=2,
-            avg_train_ic_ir=0.3,
-            avg_val_ic_ir=0.2,
-            overall_ic_ir=0.25,
-            consistency_score=0.6,
-            passed=True,
-            val_results=[
-                {"ic_mean": 0.05, "ic_ir": 0.2},
-                {"ic_mean": 0.03, "ic_ir": 0.15},
-            ],
-        )
-        val_ic_means = [r["ic_mean"] for r in summary.val_results]
-        assert len(val_ic_means) == 2
-        assert abs(float(np.mean(val_ic_means)) - 0.04) < 1e-10
-
-    def test_walk_forward_summary_empty_val_results(self):
-        """Empty val_results should handle gracefully (default to [0.0])."""
-        from analysis_v2.ml.platform.evaluators.walk_forward import WalkForwardSummary
-        summary = WalkForwardSummary(
-            factor_name="test",
-            expression="test",
-            n_splits=0,
-            avg_train_ic_ir=0.0,
-            avg_val_ic_ir=0.0,
-            overall_ic_ir=0.0,
-            consistency_score=0.0,
-            passed=False,
-            val_results=[],
-        )
-        val_ic_means = [r["ic_mean"] for r in summary.val_results] if summary.val_results else [0.0]
-        assert val_ic_means == [0.0]
-
-    def test_walk_forward_summary_missing_ic_mean_key(self):
-        """val_results with missing 'ic_mean' key should raise KeyError (design intent)."""
-        from analysis_v2.ml.platform.evaluators.walk_forward import WalkForwardSummary
-        summary = WalkForwardSummary(
-            factor_name="test",
-            expression="test",
-            n_splits=1,
-            avg_train_ic_ir=0.0,
-            avg_val_ic_ir=0.0,
-            overall_ic_ir=0.0,
-            consistency_score=0.0,
-            passed=False,
-            val_results=[{"ic_ir": 0.1}],  # missing ic_mean key
-        )
-        with pytest.raises(KeyError):
-            _ = [r["ic_mean"] for r in summary.val_results]
-
-    def test_walk_forward_summary_to_dict(self):
-        """WalkForwardSummary.to_dict() should serialize correctly."""
-        from analysis_v2.ml.platform.evaluators.walk_forward import WalkForwardSummary
-        summary = WalkForwardSummary(
-            factor_name="test_factor",
-            expression="rank(close)",
-            n_splits=3,
-            avg_train_ic_ir=0.35,
-            avg_val_ic_ir=0.28,
-            overall_ic_ir=0.3,
-            consistency_score=0.75,
-            passed=True,
-            train_results=[{"ic_mean": 0.1, "ic_ir": 0.4}],
-            val_results=[{"ic_mean": 0.08, "ic_ir": 0.3}],
-            ic_drops=[0.02, 0.01],
-        )
-        d = summary.to_dict()
-        assert d["factor_name"] == "test_factor"
-        assert d["n_splits"] == 3
-        assert d["passed"] is True
-
-    def test_walk_forward_summary_with_error(self):
-        """WalkForwardSummary with error."""
-        from analysis_v2.ml.platform.evaluators.walk_forward import WalkForwardSummary
-        summary = WalkForwardSummary(
-            factor_name="bad",
-            expression="bad",
-            n_splits=0,
-            avg_train_ic_ir=0.0,
-            avg_val_ic_ir=0.0,
-            overall_ic_ir=0.0,
-            consistency_score=0.0,
-            passed=False,
-            error="insufficient IC series (10 days)",
-        )
-        assert summary.error is not None
-        assert "insufficient" in summary.error
-
-
-# ══════════════════════════════════════════════════════════════════
-# Part 4: AttributionMatrix verification
-# ══════════════════════════════════════════════════════════════════
 
 class TestAttributionMatrixDbPath:
     """Verify AttributionMatrix with db_path=':memory:'."""
@@ -775,7 +670,7 @@ class TestCircularImportProtection:
         """Import chain: core → data → evaluation should not cause circular imports."""
         from analysis_v2.core import AbstractDataSource
         from analysis_v2.data.abstract_data_source import AbstractDataSource as DirectDS
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer, EventStudyConfig
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         assert AbstractDataSource is DirectDS
         assert EventStudyAnalyzer is not None
 
@@ -783,14 +678,14 @@ class TestCircularImportProtection:
         """Import chain: data → core → evaluation should not cause circular imports."""
         from analysis_v2.data.abstract_data_source import AbstractDataSource
         from analysis_v2.core import DataSourceContext
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer
         assert AbstractDataSource is not None
         assert DataSourceContext is not None
         assert EventStudyAnalyzer is not None
 
     def test_circular_import_eval_to_core_to_data(self):
         """Import chain: evaluation → core → data should not cause circular imports."""
-        from analysis_v2.evaluation.event_study import EventStudyAnalyzer
+        from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer
         from analysis_v2.core import AbstractDataSource
         from analysis_v2.data.abstract_data_source import AbstractDataSource as DirectDS
         assert AbstractDataSource is DirectDS

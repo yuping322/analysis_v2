@@ -193,7 +193,7 @@ class TestConditionalIC1DMask:
     """1-D Series mask (date-level) filtering."""
 
     def test_full_mask_equals_full_ic(self, panel_data):
-        from analysis_v2.evaluation.conditional_ic import compute_conditional_ic
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import compute_conditional_ic
         factor, returns = panel_data
         mask = pd.Series(True, index=factor.index)
         result = compute_conditional_ic(factor, returns, mask)
@@ -205,7 +205,7 @@ class TestConditionalIC1DMask:
         )
 
     def test_empty_mask_no_valid_dates(self, panel_data):
-        from analysis_v2.evaluation.conditional_ic import compute_conditional_ic
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import compute_conditional_ic
         factor, returns = panel_data
         mask = pd.Series(False, index=factor.index)
         result = compute_conditional_ic(factor, returns, mask)
@@ -214,7 +214,7 @@ class TestConditionalIC1DMask:
         assert result["n_conditional"] == 0
 
     def test_half_mask(self, panel_data):
-        from analysis_v2.evaluation.conditional_ic import compute_conditional_ic
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import compute_conditional_ic
         factor, returns = panel_data
         mask = pd.Series(
             [True] * 10 + [False] * 10, index=factor.index
@@ -224,14 +224,14 @@ class TestConditionalIC1DMask:
         assert result["conditional_pct"] < 0.7
 
     def test_condition_name_present(self, panel_data):
-        from analysis_v2.evaluation.conditional_ic import compute_conditional_ic
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import compute_conditional_ic
         factor, returns = panel_data
         mask = pd.Series(True, index=factor.index)
         result = compute_conditional_ic(factor, returns, mask, condition_name="bullish")
         assert result["condition_name"] == "bullish"
 
     def test_default_condition_name(self, panel_data):
-        from analysis_v2.evaluation.conditional_ic import compute_conditional_ic
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import compute_conditional_ic
         factor, returns = panel_data
         mask = pd.Series(True, index=factor.index)
         result = compute_conditional_ic(factor, returns, mask)
@@ -242,7 +242,7 @@ class TestConditionalIC2DMask:
     """2-D DataFrame mask (cell-level) filtering."""
 
     def test_2d_mask_half_cells(self, panel_data):
-        from analysis_v2.evaluation.conditional_ic import compute_conditional_ic
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import compute_conditional_ic
         factor, returns = panel_data
         mask = pd.DataFrame(
             np.random.default_rng(42).random((20, 8)) > 0.5,
@@ -254,7 +254,7 @@ class TestConditionalIC2DMask:
         assert result["n_conditional"] > 0
 
     def test_2d_mask_all_false(self, panel_data):
-        from analysis_v2.evaluation.conditional_ic import compute_conditional_ic
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import compute_conditional_ic
         factor, returns = panel_data
         mask = pd.DataFrame(False, index=factor.index, columns=factor.columns)
         result = compute_conditional_ic(factor, returns, mask)
@@ -262,7 +262,7 @@ class TestConditionalIC2DMask:
 
     def test_2d_mask_partial_columns(self, panel_data):
         """Mask with fewer columns than panel should work."""
-        from analysis_v2.evaluation.conditional_ic import compute_conditional_ic
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import compute_conditional_ic
         factor, returns = panel_data
         mask = pd.DataFrame(True, index=factor.index, columns=factor.columns[:4])
         result = compute_conditional_ic(factor, returns, mask)
@@ -270,7 +270,7 @@ class TestConditionalIC2DMask:
 
     def test_2d_mask_partial_dates(self, panel_data):
         """Mask with fewer dates than panel should work."""
-        from analysis_v2.evaluation.conditional_ic import compute_conditional_ic
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import compute_conditional_ic
         factor, returns = panel_data
         mask = pd.DataFrame(
             True, index=factor.index[:10], columns=factor.columns,
@@ -284,7 +284,7 @@ class TestInsufficientData:
 
     def test_min_stocks_filter(self):
         """Condition with fewer stocks than min_stocks returns NaN."""
-        from analysis_v2.evaluation.conditional_ic import compute_conditional_ic
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import compute_conditional_ic
         dates = pd.date_range("2024-01-01", periods=5, freq="B")
         symbols = ["A", "B"]
         factor = pd.DataFrame(np.random.randn(5, 2), index=dates, columns=symbols)
@@ -298,7 +298,7 @@ class TestInsufficientData:
 
     def test_no_common_dates(self):
         """No overlapping dates between factor and returns -> empty."""
-        from analysis_v2.evaluation.conditional_ic import compute_conditional_ic
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import compute_conditional_ic
         f_dates = pd.date_range("2024-01-01", periods=5, freq="B")
         r_dates = pd.date_range("2024-02-01", periods=5, freq="B")
         symbols = ["A", "B", "C"]
@@ -314,7 +314,7 @@ class TestPearsonMethod:
     """Pearson method should also work."""
 
     def test_pearson_works(self, panel_data):
-        from analysis_v2.evaluation.conditional_ic import compute_conditional_ic
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import compute_conditional_ic
         factor, returns = panel_data
         mask = pd.Series(True, index=factor.index)
         result = compute_conditional_ic(factor, returns, mask, method="pearson")
@@ -326,7 +326,7 @@ class TestSeriesReturn:
     """Result includes series for time-series analysis."""
 
     def test_series_in_result(self, panel_data):
-        from analysis_v2.evaluation.conditional_ic import compute_conditional_ic
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import compute_conditional_ic
         factor, returns = panel_data
         mask = pd.Series(True, index=factor.index)
         result = compute_conditional_ic(factor, returns, mask)
@@ -335,7 +335,7 @@ class TestSeriesReturn:
         assert len(result["ic_full_series"]) > 0
 
     def ic_diff_not_nan_for_valid(self, panel_data):
-        from analysis_v2.evaluation.conditional_ic import compute_conditional_ic
+        from analysis_v2.evaluation.statistics.ic.conditional_ic import compute_conditional_ic
         factor, returns = panel_data
         mask = pd.Series(True, index=factor.index)
         result = compute_conditional_ic(factor, returns, mask)

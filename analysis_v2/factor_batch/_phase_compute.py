@@ -13,7 +13,6 @@
 from __future__ import annotations
 
 import gc
-import uuid
 import logging
 import os
 import threading
@@ -29,6 +28,7 @@ from ._audit import _log_memory
 
 from ..core.schemas.factor_schemas import FACTOR_BASE_SCHEMA
 from ..core.store.normalize import normalize_for_storage
+from ..core.store.parquet import write_atomic_parquet
 from ._phase_write import (
     _filter_existing_factors,
     _write_factor_result,
@@ -128,7 +128,9 @@ def _phase2_individual(
     Parameters
     ----------
     slow_groups : set[str] | None
-        需要回填的文件组集合。慢因子写入时做 ffill+bfill（消除独立回填阶段）。
+        需要回填的文件组集合。慢因子写入时按 chunk 做 ffill（避免内存峰值）；
+        跨 chunk/跨日期的完整传播由 Phase 6 _phase6_backfill 统一做 ffill-only 回填，
+        不在此处做 bfill（bfill 会引入未来函数，见 backfill.py 模块文档）。
     """
     if slow_groups is None:
         slow_groups = set()
@@ -436,10 +438,10 @@ def _phase2_multi_date(
             t = time.time()
             for name, panel in res.items():
                 if panel is not None and not panel.empty:
-                    if backfill:
-                        res[name] = panel.ffill().bfill()
-                    else:
-                        res[name] = panel.ffill()
+                    # 仅 ffill：bfill 会用尚未公布的未来财报值回填历史空白，
+                    # 属于前视偏差（见 backfill.py 模块文档）。跨 chunk 的连续性
+                    # 由 Phase 6 _phase6_backfill / backfill_slow_factors 统一处理。
+                    res[name] = panel.ffill()
             s2_fillna += time.time() - t
 
             # Streaming write: write each sub-batch immediately, free memory
@@ -988,9 +990,7 @@ def _phase_cross_sectional(
             primary_key=["symbol", "date"],
             preserve_extra=True,
         )
-        tmp_path = cross_path + ".tmp." + uuid.uuid4().hex
-        df_new.to_parquet(tmp_path, index=False)
-        os.replace(tmp_path, cross_path)
+        write_atomic_parquet(df_new, cross_path, schema=FACTOR_BASE_SCHEMA)
         gc.collect()
         s2cross_write += time.time() - t
 

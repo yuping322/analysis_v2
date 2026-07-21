@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 from .base import FactorRegistry
-from .defense_panel_base import DefenseBatchFactor, load_ohlcv_panels, safe_div
+from .defense_panel_base import DefenseBatchFactor, load_ohlcv_panels_v2, safe_div
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +30,7 @@ def compute_vpin_panels(
     命名与 evaluate_defense_alpha_theme.add_vpin_factors 一致: vpin_* 前缀。
     """
     if c is None:
-        c, o, h, l, v, a, rets, _, _, _ = load_ohlcv_panels(
+        c, o, h, l, v, a, rets, _, _, _ = load_ohlcv_panels_v2(
             start_date=kwargs.get("warmup_start", "2025-07-01"),
             end_date=kwargs.get("end_date", "2026-06-30"),
         )

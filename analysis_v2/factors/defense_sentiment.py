@@ -370,8 +370,8 @@ def compute_sentiment_panels(
     命名规则: sent_<name> (与 source 一致)。
     """
     if c is None:
-        from .defense_panel_base import load_ohlcv_panels
-        c, o, h, l, v, a, rets, _, _, _ = load_ohlcv_panels(
+        from .defense_panel_base import load_ohlcv_panels_v2
+        c, o, h, l, v, a, rets, _, _, _ = load_ohlcv_panels_v2(
             start_date=kwargs.get("warmup_start", "2025-07-01"),
             end_date=kwargs.get("end_date", "2026-06-30"),
         )

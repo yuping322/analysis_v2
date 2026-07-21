@@ -19,7 +19,7 @@ Layer 1  计算层
   纯函数：技术指标、公式编译求值、因子计算、因子评估
 
 Layer 0  基础层
-  core(←store+types_integration), data, data_fetch
+  core(←store+types_integration), data, data_download
   类型定义、配置、数据存取、数据下载
 ```
 
@@ -28,7 +28,7 @@ Layer 0  基础层
 ## 数据流
 
 ```
-data_fetch → core/store → data → indicators → factors/expression
+data_download → core/store → data → indicators → factors/expression
                                                       ↓
                                                ┌──── factors ────┐
                                                │    ↓            │
@@ -46,7 +46,7 @@ data_fetch → core/store → data → indicators → factors/expression
 
 | 阶段 | 路径 | 说明 |
 |------|------|------|
-| **数据获取** | `data_fetch` → `core/store`(Parquet) → `data`(DataSource) | 离线下载 → 存储 → 统一读取接口 |
+| **数据获取** | `data_download` → `core/store`(Parquet) → `data`(DataSource) | 离线下载 → 存储 → 统一读取接口 |
 | **因子计算** | `data` → `indicators` → `factors/expression` → `factors` | 原始数据 → 技术指标 → 公式编译求值 → 30+因子模块 |
 | **信号检测** | `factors` → `signals` → `timing_engine` | 因子值 → 交易信号 → 择时引擎 |
 | **回测分析** | `signals/factors` → `backtesting` → `evaluation` | 信号 → 回测(含组合优化+风控) → 评估 |
@@ -70,7 +70,7 @@ analysis_v2/
 │   ├── storage.py        #   StorageDataSource (本地Parquet读取)
 │   ├── *_adapter.py      #   18+数据源适配器 (akshare, tushare, ...)
 │   └── ...
-├── data_fetch/           # Layer 0: 离线数据下载
+├── data_download/         # Layer 0: 离线数据下载
 │   ├── fetcher.py        #   数据下载器
 │   ├── normalizers.py    #   标准化
 │   └── schemas/          #   表定义 (daily, quarterly, ...)
@@ -165,11 +165,23 @@ analysis_v2/
 │   ├── champion_registry.py # 冠军因子注册表
 │   ├── discovery.py      #   批量因子发现
 │   ├── walk_forward_eval.py # 滚动评估
-│   └── strategies/       #   策略系统 (原strategies/)
-│       ├── base.py       #     BaseStrategy ABC
-│       ├── templates.py  #     预置策略模板
-│       ├── registry.py   #     策略注册表
-│       └── profiles.py   #     因子画像
+│   └── strategies/       #   已升格为顶层 analysis_v2/strategies/，此处仅 historical DAG 节点
+│
+├── strategies/           # Layer 2.5: 策略唯一家（顶层独立包，非 mining 子模块）
+│   ├── base.py           #   BaseStrategy ABC
+│   ├── templates.py      #   预置策略模板
+│   ├── registry.py       #   策略注册表（ALL_STRATEGIES 在此注册）
+│   ├── comparison.py     #   策略对比
+│   ├── composite/        #   组合策略
+│   ├── etf_*.py          #   ETF 系列策略
+│   ├── fscore_quality.py #   F-score 质量策略
+│   ├── hybrid_rotation.py
+│   ├── industry_rotation.py
+│   └── ...
+│
+├── scoring/              # Layer 3: 投资评分（ETF / 主动基金 / 组合 / 拥挤度）
+├── attribution/          # Layer 3: 收益归因
+├── api/                  # 统一 API 层（do / list_presets / quick_eval / evaluate_factors 等）
 │
 ├── ml/                   # Layer 3: 机器学习
 │   ├── bridge.py         #   FactorAPI → ML 桥接
@@ -177,8 +189,12 @@ analysis_v2/
 │   └── v3/               #   日频ML策略
 │
 ├── visualization/        # Layer 3: 图表+报告
-│   ├── charts.py         #   matplotlib 图表
-│   ├── reports.py        #   Tear Sheet 报告
+│   ├── charts/            #   matplotlib 图表（子包）
+│   ├── core.py            #   可视化核心
+│   ├── easy_plot.py       #   简易绘图
+│   ├── plotly_charts.py   #   Plotly 交互图
+│   ├── html_report.py     #   HTML 报告
+│   ├── reports.py         #   Tear Sheet 报告
 │   └── markdown_report.py#   Markdown回测报告 (原reporting/)
 │
 └── cli_commands/         # CLI命令 (薄胶水层，按4层架构7领域)
@@ -224,85 +240,90 @@ Layer 0 ┌───────────────────────
          │ core           → data (仅DataSource re-export)
          │ core/store     → core                       │
          │ data           → core, core/store           │
-         │ data_fetch     → core, data, core/store     │
+          │ data_download  → core, data, core/store     │
          └──────────────────────────────────────────────┘
 ```
 
 ## 命令行工具
 
-### 7大领域（按4层架构组织）
+### 命令域（按4层架构组织，实测自 `analysis-v2 --help`）
+
+CLI 已从最初 7 大域扩展为 23 个域。下表主域为核心 7 个，扩展域见其后：
 
 ```
 analysis-v2                        4层架构CLI
-├── data                        Layer 0 · 数据管理
-│   ├── meta list-sources       列出所有可用数据适配器
-│   ├── meta list-providers     列出各适配器提供的方法
-│   ├── fetch                   获取数据
-│   ├── fetch --test            获取数据 + 连通检测
-│   ├── qa quality              五维数据质量评分卡
-│   ├── qa validate             数据质量定时校验
-│   ├── qa compare              多源交叉对比
-│   ├── qa spot-check           随机数据抽查
-│   └── qa scan                 扫描表的 null 率
-│
-├── factor                      Layer 1 · 因子计算与评估
-│   ├── compute                 离线批量算因子
-│   ├── evaluate                因子评估打分
-│   ├── pool                    因子池：向量化90+因子+IC评估
-│   ├── composite               因子组合：聚类去重+枚举寻优
-│   ├── recompute               增量补算缺失因子列
-│   ├── expr                    表达式引擎 (compile/compute/functions)
-│   ├── validate                因子校验
-│   ├── list                    列出因子
-│   ├── cache                   查看缓存因子
-│   ├── series                  单因子时序
-│   ├── api                     FactorAPI实时查询
-│   └── stability               多年滚动IC_IR稳定性分析
-│
-├── signal                      Layer 2 · 信号检测
-│   ├── list                    列出所有信号
-│   ├── detect                  检测单个信号
-│   └── scan                    扫描标的上的所有信号
-│
-├── backtest                    Layer 2 · 回测+组合+风控
-│   ├── run                     单因子回测
-│   ├── batch                   批量回测
-│   ├── compare                 因子对比
-│   ├── walk-forward            步进优化回测
-│   ├── optimize                组合优化 (mean_variance/risk_parity/black_litterman)
-│   ├── analyze                 组合分析 (行业/因子暴露/集中度)
-│   ├── risk                    风控分析 (波动率/回撤/凯利/基准对比)
-│   └── strategy                策略管理
-│
-├── timing                      Layer 2 · 择时引擎
-│   ├── scan                    单次扫描 (pre_market/minute/daily/cross)
-│   ├── live                    持续扫描/实盘 (timer/realtime触发)
-│   ├── calibrate               信号校准流水线
-│   ├── golden                  生成引擎配置
-│   └── replay                  回放验证
-│
-├── research                    Layer 3 · 研究挖掘
-│   ├── weekly                  周度因子研究管道
-│   ├── mine                    GA因子挖掘
-│   ├── champions               列出冠军因子
-│   ├── dedup                   因子去重
-│   ├── tear-sheet              生成因子Tear Sheet
-│   ├── report                  生成回测Markdown报告
-│   ├── explore                 GA网格搜索×多期OOS验证
-│   ├── validate                训练→OOS验证
-│   ├── ensemble                低相关因子组合回测
-│   ├── ml                      ML因子组合训练 (LightGBM)
-│   └── full-run                完整研究管道 (weekly→explore→validate→ensemble→ml)
-│
-└── viz                         Layer 3 · 可视化
-    └── chart                   生成图表 (equity-curve/ic/radar/...)
+├── data                        Layer 0 · 数据管理（meta/fetch/sync/qa/backfill/pool/...）
+├── factor                      Layer 1 · 因子（compute/list/pool/external/composite/series/...）
+├── signal                      Layer 2 · 信号检测（list/detect/scan）
+├── backtest                    Layer 2 · 回测+组合+风控（run/batch/compare/walk-forward/optimize/report）
+├── timing                      Layer 2 · 择时引擎（scan/live/calibrate/golden/replay）
+├── research                    Layer 3 · 因子研究（html-report/tear-sheet/dedup/pipeline）
+└── viz                         Layer 3 · 可视化（chart）
+
+扩展域（不在原 7 大域中）：
+├── eval                        因子评估：IC/IR / 报告 / Tear Sheet / 认证 / 去重
+├── mine                        因子挖掘：遗传算法 / 冠军 / ML 训练 / Alpha Lab
+├── market                      市场分析：状态/评估/维度/新闻/评分/情绪周期
+├── theme                       主题验证系统
+├── attribution                 成败归因
+├── assess-run                  市场评估（4d/8d/15d 预设）
+├── beta                        ETF Beta 轮动策略
+├── cheatsheet                  Agent 快速参考
+├── api                         浏览 analysis_v2.api 函数
+├── doctor                      反模式扫描
+├── task                        从任务模板生成脚本
+├── dim                         13 维 Alpha 维度 z-score 管理
+├── etf                         ETF 轮动策略（Beta+Alpha）
+├── strategy                    策略筛选器：对比回测
+├── fusion                      多因子融合（IC/IR 加权 / 风险平价）
+└── score                       评分：ETF / 主动基金 / 组合 / 拥挤度
+```
+
+> 注：原 README 列出 `research weekly/mine/champions/explore/validate/ensemble/ml/full-run` 等子命令已**迁移到** `mine`、`alpha_lab` 等域。当前 `research` 仅剩 `html-report / tear-sheet / dedup / pipeline` 四个子命令（见 `cli_commands/research_cmds.py`）。
+
+### 各域子命令（核心 7 域）
+
+```
+analysis-v2 data
+├── meta list-sources           列出所有可用数据适配器
+├── meta list-providers        列出各适配器提供的方法
+├── fetch                      获取数据
+├── sync                       同步数据：daily/bulk/event/funds/news/static/concepts/all
+├── qa quality|validate|compare|spot|scan|inventory
+├── backfill                   回填因子 parquet 的缺失列
+└── pool / freshness           股票池 / 数据新鲜度
+
+analysis-v2 factor
+├── compute / list / pool / cache / series
+├── external                   外部因子导入
+├── composite / validate / stability / expr
+└── ...
+
+analysis-v2 signal
+└── list / detect / scan
+
+analysis-v2 backtest
+├── run / batch / compare / walk-forward / optimize / analyze / report
+└── strategy                   策略管理
+
+analysis-v2 timing
+└── scan / live / calibrate / golden / replay
+
+analysis-v2 research
+├── html-report                交互式 HTML 因子报告（Plotly）
+├── tear-sheet                 Tear Sheet
+├── dedup                      因子去重（IC 相关性）
+└── pipeline                   因子流水线：IC初筛→逐年稳定→WFO→单因子回测→冗余度→组合对比
+
+analysis-v2 viz
+└── chart                      生成图表（equity-curve/ic/radar/...）
 ```
 
 ### 架构对应关系
 
 | CLI 领域 | 架构层 | 对应模块 |
 |----------|--------|----------|
-| `data` | Layer 0 基础层 | data, data_fetch |
+| `data` | Layer 0 基础层 | data, data_download |
 | `factor` | Layer 1 计算层 | factors, evaluation, indicators, expression |
 | `signal` | Layer 2 执行层 | signals |
 | `backtest` | Layer 2 执行层 | backtesting (含portfolio+risk) |
@@ -312,24 +333,27 @@ analysis-v2                        4层架构CLI
 
 ## 合并历史
 
-本架构经过以下合并（原17包 → 现14包）：
+本架构经过以下合并与升格（原17包 → 现18包）：
 
-| 合并 | 说明 |
+| 合并 / 升格 | 说明 |
 |------|------|
 | `formula/` → `factors/expression/` | MyLanguage公式编译器并入表达式引擎 |
 | `types_integration.py` → `core/types.py` | 整合类型定义，去掉reporting依赖 |
 | `realtime/` → `timing_engine/` | 实时管道并入择时引擎 |
 | `portfolio/` + `risk/` → `backtesting/` | 组合+风控并入回测 |
 | `store/` → `core/store/` | 持久存储放入基础层 |
-| `strategies/` → `mining/strategies/` | 策略系统并入挖掘模块 |
+| `strategies/` 升格为顶层包 | 历次合并中曾入 `mining/strategies/`；现升格为顶层 `analysis_v2/strategies/`（策略唯一家，ADR-0003/0004） |
 | `reporting/` → `visualization/` | Markdown报告并入可视化 |
 | `core/pipeline.py` → `timing_engine/pipeline.py` | 修复Layer 0→2违规 |
 | CLI: `select.py` → `factor.py` + `backtest.py` | 按架构层拆分 (Layer 1 / Layer 2) |
 | CLI: `timing.py` → `signal.py` + `timing.py` | 信号检测 / 择时引擎分离 |
 | Standalone CLI → `cli_commands/*` bridge | factor_batch/cli, timing_engine/cli 桥接 |
 | `run_*.py` scripts → CLI wrappers + LEGACY | 16个脚本标记废弃/包装 |
+| 新增 `api/` | 统一 API 层（do / list_presets / quick_eval / evaluate_factors 等） |
+| 新增 `scoring/` | 投资评分域（ETF / 主动基金 / 组合 / 拥挤度） |
+| 新增 `attribution/` | 收益归因域 |
 
-已删除的兼容包：`formula/`, `realtime/`, `portfolio/`, `risk/`, `store/`, `strategies/`, `reporting/`, `types_integration.py`
+已删除的兼容包：`formula/`, `realtime/`, `portfolio/`, `risk/`, `store/`, `reporting/`, `types_integration.py`（注：`strategies/` 已升格为顶层包，非删除）
 
 ## Quick Start
 
@@ -381,32 +405,6 @@ analysis-v2 timing calibrate --symbol 000001 --days 20
 # 生成配置文件
 analysis-v2 timing golden --input data/pipeline_result.json
 ```
-
-### Python 端到端回测
-
-项目根目录提供 `run_backtest.py`，直接运行：
-
-```bash
-python run_backtest.py
-```
-
-修改文件顶部 `CONFIG` 即可更换参数：
-
-```python
-CONFIG = {
-    "symbols":    ["600000.SH", "000002.SZ", "000001.SZ"],
-    "factors":    ["rsi_14", "ma_5", "ma_10", "ma_20"],
-    "factor":     "rsi_14",
-    "start":      "2024-01-01",
-    "end":        "2025-12-31",
-    "n_quantiles": 5,
-    "direction":  "long",
-    "capital":    1_000_000,
-    "commission": 0.0003,
-}
-```
-
-支持四个入口：单因子回测、批量回测、因子对比、Walk-Forward 验证。
 
 ### Python API 直接调用
 
@@ -462,18 +460,4 @@ print(f"交易次数: {r.trades}")
 | **仓位计算** | `size=0.1` 表示 10% 仓位（引擎自动换算为 vectorbt 的百分比模式）|
 | **信号退出** | 当因子不再位于目标分位数时自动生成退出信号 |
 | **平行数据** | 多只股票的因子值可能因停牌等原因日期不齐，引擎自动对齐公共交易日并去重 |
-
-
-curl https://taigw-internal.ctyun.cn:7443/ai/v1/chat/completions \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbnRlcnByaXNlVXVpZCI6ImVzLWQyNDNvbDU1dTByNWtnMWY5dnZnIiwiZXhwIjoxODcyMzQ1NTk5LCJpYXQiOjE3Nzg3MzEyMDAsIm5hbWVzcGFjZSI6ImFpZ3ciLCJ1c2VyR3JvdXBVdWlkIjoidWctZGVmYXVsdC1kN3RndDlkNjdvaDQzbTgzMmpqZyIsInVzZXJJZCI6ImRjNDQ4NDhhYjFkYzQwOTQyMDg0ZjQ5MzM3OWIwZjQ4Iiwid29ya3NwYWNlVXVpZCI6IndzLWQ3dGd0OWQ2N29oNDNtODMyamhnIn0.I3_3vS43Qw2XzYFL4C5vtNbcZx7exbS7i45ve6jcNPM" \
-  -d '{
-    "model": "glm-5.1",
-    "messages": [
-      {
-        "role": "user",
-        "content": "Hello!"
-      }
-    ]
-  }'
 

@@ -6,10 +6,12 @@ CrossAssetGate — 跨资产验证。
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
+from analysis_v2.core.config import MARKET_DATA_DIR
 from analysis_v2.evaluation.gates.base import Gate
 
 if TYPE_CHECKING:
@@ -17,9 +19,23 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# Only asset types with an actual data pipeline (downloader + cache directory)
+# can be checked for real. convertible_bond / index_futures have no adapter or
+# cache convention anywhere in the codebase yet, so they always report
+# unavailable rather than pretending to check them.
+_ASSET_DAILY_DIRS: dict[str, str] = {
+    "stock": "stock_daily",
+    "etf": "etf_hist",
+}
+
 
 class CrossAssetGate(Gate):
-    """跨资产类别验证 Gate。"""
+    """跨资产类别验证 Gate。
+
+    protocol/v1.yaml 只覆盖股票资产，跨资产验证是补充信号，定为 advisory。
+    """
+
+    severity = "advisory"
 
     DEFAULT_ASSETS = ["stock", "convertible_bond", "index_futures", "etf"]
 
@@ -31,12 +47,39 @@ class CrossAssetGate(Gate):
         return "cross_asset"
 
     def _try_load_asset_data(self, asset_type: str) -> dict[str, Any]:
-        # Cross-asset data loading not yet implemented - return unavailable
+        dir_name = _ASSET_DAILY_DIRS.get(asset_type)
+        if dir_name is None:
+            return {
+                "available": False,
+                "n_symbols": 0,
+                "date_range": None,
+                "error": "no_data_pipeline_for_asset_type",
+            }
+
+        asset_dir = Path(MARKET_DATA_DIR) / "daily" / dir_name
+        if not asset_dir.is_dir():
+            return {
+                "available": False,
+                "n_symbols": 0,
+                "date_range": None,
+                "error": "cache_dir_not_found",
+            }
+
+        partitions = sorted(p.name for p in asset_dir.iterdir() if p.is_dir())
+        n_files = sum(1 for _ in asset_dir.glob("*/*.parquet"))
+        if n_files == 0:
+            return {
+                "available": False,
+                "n_symbols": 0,
+                "date_range": None,
+                "error": "no_parquet_files",
+            }
+
         return {
-            "available": False,
-            "n_symbols": 0,
-            "date_range": None,
-            "error": "data_not_available",
+            "available": True,
+            "n_symbols": n_files,
+            "date_range": (partitions[0], partitions[-1]) if partitions else None,
+            "error": None,
         }
 
     def evaluate(self, ctx: GateContext) -> GateResult:
@@ -71,7 +114,7 @@ class CrossAssetGate(Gate):
 
         return GateResult(
             gate_name=self.name,
-            passed=True,
+            passed=multi_asset_available,
             score=1.0 if multi_asset_available else 0.5,
             evidence={
                 "asset_availability": asset_availability,

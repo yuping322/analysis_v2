@@ -1,0 +1,25 @@
+strategy_name: qsearch_prod_p1
+period:
+  start: 2024-01-01
+  end:   2024-12-31
+weights_source:
+  type: parquet
+  path: scripts/parity/fixtures/qsearch_prod_p1_weights.parquet
+  symbol_filter: null
+close_source:
+  type: parquet
+  path: scripts/parity/fixtures/close_panel.parquet
+costs:
+  commission: 0.0003
+  slippage:   0.0005
+  stamp_tax:  0.0005
+expected_results:
+  sharpe: 0.85
+  annual_return: 0.20
+  max_drawdown: -0.46
+  turnover_daily: 0.18
+parity_tolerance:
+  sharpe_abs: 0.10
+  annual_return_abs: 0.05
+  max_drawdown_abs: 0.05
+  turnover_abs: 0.05

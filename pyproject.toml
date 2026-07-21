@@ -21,7 +21,6 @@ dependencies = [
     "pytz>=2024.0",
     "jqdatasdk>=1.9.8",
     "matplotlib",
-    "deap>=1.4.4",
     "plotly>=6.7.0",
     "scikit-learn>=1.7.2",
     "tushare",
@@ -30,7 +29,6 @@ dependencies = [
     "exchange-calendars>=4.13.2",
     "lightgbm>=4.6.0",
     "pytest-cov>=7.1.0",
-    "quantgpt",
     "qlib>=0.0.2.dev20",
     "pyqlib>=0.9.7",
     "pyqlib>=0.9.7 ; python_full_version < '3.13'",
@@ -57,13 +55,12 @@ talib = ["TA-Lib>=0.4.24"]
 prod = ["ta>=0.10.0"]
 pyqlib = ["pyqlib; python_version < '3.13'"]
 
-# --- ML & mining ---
+# --- ML ---
 ml = [
     "lightgbm>=4.0",
     "xgboost>=2.0",
     "scikit-learn>=1.5",
 ]
-mining = ["deap>=1.4.4"]
 performance = ["numba>=0.58.0"]
 
 # --- Backtesting ---
@@ -83,7 +80,7 @@ dev = [
 
 # --- Composite: install everything ---
 all = [
-    "analysis_v2[akshare,tushare,efinance,oss,talib,prod,pyqlib,ml,mining,backtesting,viz,dev]",
+    "analysis_v2[akshare,tushare,efinance,oss,talib,prod,pyqlib,ml,backtesting,viz,dev]",
 ]
 
 [tool.setuptools.packages.find]
@@ -156,6 +153,9 @@ ignore = [
 "analysis_v2/factors/return_derived.py" = ["RUF012", "PD011", "E501", "PLR2004"]
 "analysis_v2/factors/smart_money_20.py" = ["FBT001", "FBT002", "PLC0415", "C901", "PLR0912", "N806", "PERF203"]
 "analysis_v2/factors/defense_rfscore7.py" = ["FBT001", "FBT002", "PLC0415", "C901", "PLR0912", "PLR0915", "TID252"]
+"analysis_v2/attribution/signal_ledger.py" = ["PLR0913", "PLC0415"]
+"analysis_v2/ml/contract.py" = ["PLC0415"]  # lazy ml.platform imports keep `import analysis_v2.ml` cheap
+"analysis_v2/data/news/raw_collector.py" = ["PLC0415", "S324"]
 "analysis_v2/factor_batch/pipeline.py" = ["PLR0912", "PLR0915", "C901"]
 "analysis_v2/factor_batch/batch_engine.py" = [
     "BLE001",
@@ -181,8 +181,6 @@ ignore = [
 "analysis_v2/timing_engine/out_of_sample.py" = ["T201"]
 "analysis_v2/cli_commands/_discover_groups.py" = ["PLC0415", "FBT001", "FBT002", "T201"]
 "analysis_v2/evaluation/data_quality/validation.py" = ["T201"]
-"analysis_v2/mining/ensemble.py" = ["T201"]
-"analysis_v2/mining/walk_forward.py" = ["T201"]
 "analysis_v2/ml/models/*.py" = ["N803", "N806", "PLC0415"]
 "analysis_v2/ml/v2/**/*" = ["T201"]
 "analysis_v2/ml/v3/scripts/**/*" = ["T201"]
@@ -198,6 +196,11 @@ ignore = [
 "analysis_v2/data/__init__.py" = ["T201"]
 "examples/**/*" = ["T201"]
 "scripts/**/*" = ["T201"]
+"scripts/migrate/rebuild_stock_info.py" = ["INP001", "DTZ006", "DTZ007", "RET504", "F401"]
+"scripts/migrate/clean_fund_and_block_deal.py" = ["INP001"]
+"scripts/migrate/clean_financial_extras.py" = ["INP001"]
+"scripts/migrate/normalize_dividend_detail.py" = ["INP001"]
+"scripts/migrate/backfill_pub_date_column.py" = ["INP001"]
 
 # ── stockdb standalone package (different style from analysis_v2) ──
 "stockdb/__init__.py" = ["F401", "E402"]
@@ -213,6 +216,7 @@ ignore = [
 "stockdb/mcp/server.py" = ["INP001", "F401", "RUF100", "PLR0913"]
 "stockdb/tests/**/*" = ["S101", "F401", "ARG002", "E501", "PT018", "PLC0415", "RUF059", "FBT003"]
 "scripts/build_leveldb_macos.py" = ["S603", "S108"]
+"analysis_v2/evaluation/statistics/robustness/walk_forward_ic.py" = ["TRY003", "EM101", "EM102", "PLR0913"]
 
 [tool.mypy]
 python_version = "3.10"
@@ -256,10 +260,7 @@ module = [
     "analysis_v2.data_download.*",
     "analysis_v2.evaluation.*",
     "analysis_v2.factors.*",
-    "analysis_v2.failure_kb.*",
     "analysis_v2.indicators.*",
-    "analysis_v2.integrations.*",
-    "analysis_v2.mining.*",
     "analysis_v2.ml.*",
     "analysis_v2.scoring.*",
     "analysis_v2.signals.*",
@@ -269,9 +270,6 @@ module = [
 disallow_untyped_defs = false
 disallow_incomplete_defs = false
 warn_return_any = false
-
-[tool.uv.sources]
-quantgpt = { path = "../QuantGPT", editable = true }
 
 [dependency-groups]
 dev = [

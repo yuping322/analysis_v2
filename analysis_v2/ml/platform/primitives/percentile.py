@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-from analysis_v2.ml.platform.protocols.component import component
+from analysis_v2.core.component import component
 
 
 @component(name="rolling_rank", category="primitive", lifecycle="CORE")

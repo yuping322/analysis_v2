@@ -262,7 +262,7 @@ def build_composite_2state(
     rev_name = ALPHA_FAMILIES["reversal"]["factor"]
     panels[rev_name] = reversal_panel
 
-    from analysis_v2.ml.platform.primitives.cross_sectional import safe_rank
+    from analysis_v2.factors.cross_section_ops import safe_rank
 
     ranked: dict[str, pd.DataFrame] = {}
     for fname, fp in panels.items():

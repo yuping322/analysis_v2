@@ -24,6 +24,7 @@ import duckdb
 import numpy as np
 import pandas as pd
 
+from analysis_v2.core.config import TEMP_BETA_DIR, TEMP_HSN300_INDUSTRY
 from analysis_v2.core.run_context import get_run_context
 
 logger = logging.getLogger(__name__)
@@ -31,38 +32,114 @@ logger = logging.getLogger(__name__)
 # ── Constants ──────────────────────────────────────────────────────────────────
 
 ETF_CODES: dict[str, str] = {
-    "510300.SH": "沪深300", "510050.SH": "上证50", "510500.SH": "中证500",
-    "512100.SH": "中证1000", "159915.SZ": "创业板", "588000.SH": "科创50",
-    "512880.SH": "证券", "512800.SH": "银行", "512200.SH": "房地产",
-    "512690.SH": "酒", "159928.SZ": "消费", "512010.SH": "医药", "512170.SH": "医疗",
-    "512760.SH": "芯片", "512480.SH": "半导体", "515700.SH": "新能源车",
-    "515030.SH": "新能源车2", "515050.SH": "通信", "159980.SZ": "有色",
-    "518880.SH": "黄金", "513100.SH": "纳指", "513500.SH": "标普500",
-    "513050.SH": "中概互联网", "513180.SH": "恒生科技",
-    "511010.SH": "国债", "511220.SH": "城投债", "511880.SH": "货币",
+    "510300.SH": "沪深300",
+    "510050.SH": "上证50",
+    "510500.SH": "中证500",
+    "512100.SH": "中证1000",
+    "159915.SZ": "创业板",
+    "588000.SH": "科创50",
+    "512880.SH": "证券",
+    "512800.SH": "银行",
+    "512200.SH": "房地产",
+    "512690.SH": "酒",
+    "159928.SZ": "消费",
+    "512010.SH": "医药",
+    "512170.SH": "医疗",
+    "512760.SH": "芯片",
+    "512480.SH": "半导体",
+    "515700.SH": "新能源车",
+    "515030.SH": "新能源车2",
+    "515050.SH": "通信",
+    "159980.SZ": "有色",
+    "518880.SH": "黄金",
+    "513100.SH": "纳指",
+    "513500.SH": "标普500",
+    "513050.SH": "中概互联网",
+    "513180.SH": "恒生科技",
+    "511010.SH": "国债",
+    "511220.SH": "城投债",
+    "511880.SH": "货币",
 }
 
 # COMM*2 + SLIP_E*2 = 0.002 = 20bps/roundtrip
 ETF_COST = 0.0005 * 2 + 0.0005 * 2
 
-BETA_CONFIGS: OrderedDict[str, OrderedDict[str, float]] = OrderedDict([
-    ("risk_mom_dom", OrderedDict([("risk_mom20", 0.50), ("rel_strength", 0.25), ("r2_20d", 0.25)])),
-    ("v3_simple", OrderedDict([("risk_mom20", 1.0)])),
-    ("trend_boosted", OrderedDict([("mom20", 0.35), ("rel_strength", 0.20), ("r2_20d", 0.25), ("lowvol_20d", 0.20)])),
-    ("r2_20d_alone", OrderedDict([("r2_20d", 1.0)])),
-    ("mom20", OrderedDict([("mom20", 1.0)])),
-    ("mom60", OrderedDict([("mom60", 1.0)])),
-    ("mom10", OrderedDict([("mom10", 1.0)])),
-    ("lowvol_20d", OrderedDict([("lowvol_20d", 1.0)])),
-    ("lowvol_60d", OrderedDict([("lowvol_60d", 1.0)])),
-    ("rel_strength", OrderedDict([("rel_strength", 1.0)])),
-    ("rsi_14", OrderedDict([("rsi_14", 1.0)])),
-    ("volume_20d", OrderedDict([("volume_20d", 1.0)])),
-    ("stability_plus", OrderedDict([("lowvol_20d", 0.30), ("vol_regime", 0.20), ("r2_20d", 0.25), ("rel_strength", 0.25)])),
-    ("trend_divergence", OrderedDict([("r2_20d", 0.30), ("pv_corr_20d", 0.25), ("risk_mom20", 0.25), ("vol_trend_20d", 0.20)])),
-    ("all_trend", OrderedDict([("risk_mom20", 0.30), ("r2_20d", 0.25), ("skew_20d", 0.15), ("pv_corr_20d", 0.15), ("vol_trend_20d", 0.15)])),
-    ("volume_momentum", OrderedDict([("risk_mom20", 0.30), ("volume_20d", 0.25), ("vol_trend_20d", 0.25), ("pv_corr_20d", 0.20)])),
-])
+BETA_CONFIGS: OrderedDict[str, OrderedDict[str, float]] = OrderedDict(
+    [
+        (
+            "risk_mom_dom",
+            OrderedDict(
+                [("risk_mom20", 0.50), ("rel_strength", 0.25), ("r2_20d", 0.25)]
+            ),
+        ),
+        ("v3_simple", OrderedDict([("risk_mom20", 1.0)])),
+        (
+            "trend_boosted",
+            OrderedDict(
+                [
+                    ("mom20", 0.35),
+                    ("rel_strength", 0.20),
+                    ("r2_20d", 0.25),
+                    ("lowvol_20d", 0.20),
+                ]
+            ),
+        ),
+        ("r2_20d_alone", OrderedDict([("r2_20d", 1.0)])),
+        ("mom20", OrderedDict([("mom20", 1.0)])),
+        ("mom60", OrderedDict([("mom60", 1.0)])),
+        ("mom10", OrderedDict([("mom10", 1.0)])),
+        ("lowvol_20d", OrderedDict([("lowvol_20d", 1.0)])),
+        ("lowvol_60d", OrderedDict([("lowvol_60d", 1.0)])),
+        ("rel_strength", OrderedDict([("rel_strength", 1.0)])),
+        ("rsi_14", OrderedDict([("rsi_14", 1.0)])),
+        ("volume_20d", OrderedDict([("volume_20d", 1.0)])),
+        (
+            "stability_plus",
+            OrderedDict(
+                [
+                    ("lowvol_20d", 0.30),
+                    ("vol_regime", 0.20),
+                    ("r2_20d", 0.25),
+                    ("rel_strength", 0.25),
+                ]
+            ),
+        ),
+        (
+            "trend_divergence",
+            OrderedDict(
+                [
+                    ("r2_20d", 0.30),
+                    ("pv_corr_20d", 0.25),
+                    ("risk_mom20", 0.25),
+                    ("vol_trend_20d", 0.20),
+                ]
+            ),
+        ),
+        (
+            "all_trend",
+            OrderedDict(
+                [
+                    ("risk_mom20", 0.30),
+                    ("r2_20d", 0.25),
+                    ("skew_20d", 0.15),
+                    ("pv_corr_20d", 0.15),
+                    ("vol_trend_20d", 0.15),
+                ]
+            ),
+        ),
+        (
+            "volume_momentum",
+            OrderedDict(
+                [
+                    ("risk_mom20", 0.30),
+                    ("volume_20d", 0.25),
+                    ("vol_trend_20d", 0.25),
+                    ("pv_corr_20d", 0.20),
+                ]
+            ),
+        ),
+    ]
+)
 
 CONFIG_DESCRIPTIONS: dict[str, str] = {
     "risk_mom_dom": "[Best] Risk-adjusted momentum + relative strength + trend quality (OOS Sharpe +0.80)",
@@ -87,6 +164,7 @@ DEFAULT_TOP_N = 3
 
 
 # ── Factor Functions ──────────────────────────────────────────────────────────
+
 
 def _risk_mom(arr: np.ndarray) -> float:
     """Risk-adjusted momentum: growth rate * R²."""
@@ -204,10 +282,14 @@ def compute_beta_scores(
             fv = close / close.shift(10) - 1
             fv = fv.clip(-1, 10)
         elif factor == "lowvol_20d":
-            vol = np.log(close / close.shift(1)).rolling(20, min_periods=10).std() * np.sqrt(250)
+            vol = np.log(close / close.shift(1)).rolling(
+                20, min_periods=10
+            ).std() * np.sqrt(250)
             fv = vol
         elif factor == "lowvol_60d":
-            vol = np.log(close / close.shift(1)).rolling(60, min_periods=20).std() * np.sqrt(250)
+            vol = np.log(close / close.shift(1)).rolling(
+                60, min_periods=20
+            ).std() * np.sqrt(250)
             fv = vol
         elif factor == "r2_20d":
             fv = close.rolling(20, min_periods=5).apply(_r2, raw=True)
@@ -261,7 +343,9 @@ def compute_beta_scores(
     return score, result
 
 
-def run_beta_backtest(etf_close: pd.DataFrame, beta_scores: pd.DataFrame, top_n: int = 3) -> pd.Series:
+def run_beta_backtest(
+    etf_close: pd.DataFrame, beta_scores: pd.DataFrame, top_n: int = 3
+) -> pd.Series:
     """Simple Beta backtest using pre-computed scores.
 
     Monthly rebalance, top-N equal-weight, 1-day lag on score.
@@ -279,17 +363,25 @@ def run_beta_backtest(etf_close: pd.DataFrame, beta_scores: pd.DataFrame, top_n:
             dret = 0.0
             for item, weight in positions:
                 if today in etf_close.index and yesterday in etf_close.index:
-                    p_ret = etf_close.loc[today, item] / etf_close.loc[yesterday, item] - 1
+                    p_ret = (
+                        etf_close.loc[today, item] / etf_close.loc[yesterday, item] - 1
+                    )
                     dret += weight * p_ret if np.isfinite(p_ret) else 0.0
             nav.iloc[i] = nav.iloc[i - 1] * (1 + dret)
         else:
             nav.iloc[i] = nav.iloc[i - 1]
         if today in rebal_dates:
-            top = beta_scores.loc[yesterday].dropna().sort_values(ascending=False).head(top_n).index.tolist()
+            top = (
+                beta_scores.loc[yesterday]
+                .dropna()
+                .sort_values(ascending=False)
+                .head(top_n)
+                .index.tolist()
+            )
             if top:
                 w = 1.0 / len(top)
                 if positions:
-                    nav.iloc[i] *= (1 - ETF_COST)
+                    nav.iloc[i] *= 1 - ETF_COST
                 positions = [(e, w) for e in top]
     return nav
 
@@ -337,8 +429,15 @@ def compute_metrics(nav: pd.Series, bench: pd.Series | None = None) -> dict:
     return result
 
 
-def _generate_report(config_name: str, config: dict, start: str, end: str,
-                     top_n: int, metrics: dict, bench_metrics: dict) -> str:
+def _generate_report(
+    config_name: str,
+    config: dict,
+    start: str,
+    end: str,
+    top_n: int,
+    metrics: dict,
+    bench_metrics: dict,
+) -> str:
     """Generate text report."""
     ar = metrics.get("ann_ret", 0) * 100
     sp = metrics.get("sharpe", 0)
@@ -352,7 +451,7 @@ def _generate_report(config_name: str, config: dict, start: str, end: str,
     lines = [
         f"# Beta Rotation Report: {config_name}",
         "",
-        f"**Period:** {start} → {end} | **Top-N:** {top_n} | **Cost:** {ETF_COST*10000:.1f} bps/rt",
+        f"**Period:** {start} → {end} | **Top-N:** {top_n} | **Cost:** {ETF_COST * 10000:.1f} bps/rt",
         "",
         "## Strategy",
         "| Metric | Value |",
@@ -375,7 +474,7 @@ def _generate_report(config_name: str, config: dict, start: str, end: str,
         "|---|---|",
     ]
     for y, yr_val in sorted(metrics.get("year_ret", {}).items()):
-        lines.append(f"| {y} | {yr_val*100:+.2f}% |")
+        lines.append(f"| {y} | {yr_val * 100:+.2f}% |")
     lines.append("")
     lines.append("## Factor Weights")
     for fn, fw in config.items():
@@ -384,6 +483,7 @@ def _generate_report(config_name: str, config: dict, start: str, end: str,
 
 
 # ── CLI Handlers ──────────────────────────────────────────────────────────────
+
 
 def _cmd_run(args: argparse.Namespace) -> int:
     """Run Beta rotation backtest."""
@@ -400,16 +500,29 @@ def _cmd_run(args: argparse.Namespace) -> int:
 
     # 1. Load ETF data
     codes_str = ", ".join(repr(c) for c in ETF_CODES)
+    # allowlisted: ETF 历史行情读取（FactorCache 未覆盖 ETF 域）
     con = duckdb.connect()
-    df = con.execute(f"""
+    df = (
+        con.execute(f"""
         SELECT etf_code AS symbol, date, close, volume
         FROM read_parquet('data_cache/market_data/daily/etf_hist/**/*.parquet', union_by_name=True)
         WHERE etf_code IN ({codes_str}) AND date >= '{start}' AND date <= '{end}'
-    """).fetchdf().drop_duplicates(["date", "symbol"])
+    """)
+        .fetchdf()
+        .drop_duplicates(["date", "symbol"])
+    )
     con.close()
 
-    close = df.pivot(index="date", columns="symbol", values="close").sort_index().astype(float)
-    volume = df.pivot(index="date", columns="symbol", values="volume").sort_index().astype(float)
+    close = (
+        df.pivot(index="date", columns="symbol", values="close")
+        .sort_index()
+        .astype(float)
+    )
+    volume = (
+        df.pivot(index="date", columns="symbol", values="volume")
+        .sort_index()
+        .astype(float)
+    )
     hs300_close = close.get("510300.SH")
 
     print(f"  ETF panel: {close.shape} | Dates: {close.index[0]} → {close.index[-1]}")
@@ -432,7 +545,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
     bm = compute_metrics(bench_nav) if bench_nav is not None else {}
 
     # 6. Output directory
-    output_dir = ctx.output_dir(Path("data_cache/temp") / "beta")
+    output_dir = ctx.output_dir(TEMP_BETA_DIR)
     elapsed = time.time() - t0
 
     # Manifest
@@ -464,19 +577,25 @@ def _cmd_run(args: argparse.Namespace) -> int:
         "benchmark": bm,
     }
 
-    (output_dir / "result.json").write_text(json.dumps(result_data, indent=2, ensure_ascii=False, default=str))
-    (output_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False, default=str))
+    (output_dir / "result.json").write_text(
+        json.dumps(result_data, indent=2, ensure_ascii=False, default=str)
+    )
+    (output_dir / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False, default=str)
+    )
     (output_dir / "report.md").write_text(
         _generate_report(config_name, config, start, end, top_n, m, bm)
     )
 
     # Console summary
-    print(f"\n  [{config_name}] Sharpe={m.get('sharpe',0):+.3f}  "
-          f"AnnRet={m.get('ann_ret',0)*100:+.2f}%  "
-          f"DD={m.get('max_dd',0)*100:.2f}%  "
-          f"Calmar={m.get('calmar',0):.3f}  "
-          f"IR={m.get('ir',0):+.3f}")
-    print(f"  HS300: {bm.get('ann_ret',0)*100:+.2f}%")
+    print(
+        f"\n  [{config_name}] Sharpe={m.get('sharpe', 0):+.3f}  "
+        f"AnnRet={m.get('ann_ret', 0) * 100:+.2f}%  "
+        f"DD={m.get('max_dd', 0) * 100:.2f}%  "
+        f"Calmar={m.get('calmar', 0):.3f}  "
+        f"IR={m.get('ir', 0):+.3f}"
+    )
+    print(f"  HS300: {bm.get('ann_ret', 0) * 100:+.2f}%")
     print(f"\nOutput: {output_dir}")
     print(f"Time: {elapsed:.0f}s")
 
@@ -509,6 +628,7 @@ def _cmd_list(args: argparse.Namespace) -> int:
 
 # ── ETF+Alpha subcommand ──────────────────────────────────────────────────────
 
+
 def _cmd_etf_alpha(args: argparse.Namespace) -> int:
     """Run ETF+Alpha two-layer backtest."""
     import time
@@ -516,58 +636,75 @@ def _cmd_etf_alpha(args: argparse.Namespace) -> int:
 
     import duckdb
 
-    from analysis_v2.backtesting.strategies.etf_alpha_two_layer import (
-        DEFAULT_ETF_CODES, DEFAULT_ETF2IND, ETFAlphaTwoLayer,
+    from analysis_v2.strategies.etf_alpha_two_layer import (
+        DEFAULT_ETF_CODES,
+        DEFAULT_ETF2IND,
+        ETFAlphaTwoLayer,
     )
+    from analysis_v2.core.config import TEMP_BETA_DIR, TEMP_HSN300_INDUSTRY
     from analysis_v2.core.run_context import get_run_context
 
     ctx = get_run_context()
     t0 = time.time()
     start, end = args.start, args.end
 
+    # allowlisted: ETF + 股票历史行情读取（FactorCache 未覆盖 ETF 域；hs300_industry 为 ETF alpha 输入）
     C = duckdb.connect()
     cs = ",".join(repr(c) for c in DEFAULT_ETF_CODES)
     df = C.execute(f"""SELECT etf_code AS s,date AS d,close
         FROM read_parquet('data_cache/market_data/daily/etf_hist/**/*.parquet',union_by_name=True)
         WHERE etf_code IN ({cs}) AND date>='{start}' AND date<='{end}'""").fetchdf()
-    ec = df.drop_duplicates(["d","s"]).pivot(index="d",columns="s",values="close").sort_index().ffill()
+    ec = (
+        df.drop_duplicates(["d", "s"])
+        .pivot(index="d", columns="s", values="close")
+        .sort_index()
+        .ffill()
+    )
     ec.index = pd.to_datetime(ec.index)
 
-    ind_df = pd.read_parquet("data_cache/temp/hs300_industry.parquet")
+    # allowlisted: ETF alpha 计算读 hs300_industry 单文件产物（CLI 已生成）
+    ind_df = pd.read_parquet(str(TEMP_HSN300_INDUSTRY))
     im = {k: v for k, v in zip(ind_df["symbol"], ind_df["industry_l1"]) if pd.notna(v)}
     ss = ",".join(repr(s.upper()) for s in sorted(im))
     df = C.execute(f"""SELECT UPPER(symbol) AS s,date AS d,close
         FROM read_parquet('data_cache/market_data/daily/stock_daily/**/*.parquet',union_by_name=True)
         WHERE UPPER(symbol) IN ({ss}) AND date>='{start}' AND date<='{end}'""").fetchdf()
-    sc = df.drop_duplicates(["d","s"]).pivot(index="d",columns="s",values="close").sort_index().ffill()
+    sc = (
+        df.drop_duplicates(["d", "s"])
+        .pivot(index="d", columns="s", values="close")
+        .sort_index()
+        .ffill()
+    )
     sc = sc.reindex(ec.index).ffill()
     sc.index = pd.to_datetime(sc.index)
 
     strategy = ETFAlphaTwoLayer()
-    strategy.on_init({
-        "etf_close": ec,
-        "stock_close": sc,
-        "hs300_industry": im,
-        "top_n_etf": args.top_n_etf,
-        "top_n_stock": args.top_n_stock,
-        "stop_loss": args.stop_loss,
-    })
+    strategy.on_init(
+        {
+            "etf_close": ec,
+            "stock_close": sc,
+            "hs300_industry": im,
+            "top_n_etf": args.top_n_etf,
+            "top_n_stock": args.top_n_stock,
+            "stop_loss": args.stop_loss,
+        }
+    )
     result = strategy.run()
     t = time.time() - t0
 
-    output_dir = ctx.output_dir(Path("data_cache/temp") / "beta")
+    output_dir = ctx.output_dir(TEMP_BETA_DIR)
     from datetime import datetime
 
     m = result
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"ETF+Alpha 两层策略 (止损{args.stop_loss:.0%})")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
     print(f"  AnnRet:     {m['annual_return']:.2%}")
     print(f"  Sharpe:     {m['sharpe_ratio']:.2f}")
     print(f"  MaxDD:      {m['max_drawdown']:.2%}")
     print(f"  Calmar:     {m['calmar_ratio']:.2f}")
     print(f"  IR:         {m['ir']:.2f}")
-    print(f"  HS300:      {m.get('benchmark_return',0):.2%}")
+    print(f"  HS300:      {m.get('benchmark_return', 0):.2%}")
     nav_series = m.get("nav")
     if nav_series is not None and len(nav_series) > 0:
         print(f"  NAV:        {nav_series.iloc[-1]:.2f}")
@@ -576,8 +713,10 @@ def _cmd_etf_alpha(args: argparse.Namespace) -> int:
     result_data = {
         "strategy": "etf_alpha_two_layer",
         "config": {
-            "start": start, "end": end,
-            "top_n_etf": args.top_n_etf, "top_n_stock": args.top_n_stock,
+            "start": start,
+            "end": end,
+            "top_n_etf": args.top_n_etf,
+            "top_n_stock": args.top_n_stock,
             "stop_loss": args.stop_loss,
         },
         "metrics": {
@@ -622,6 +761,7 @@ def _cmd_etf_alpha(args: argparse.Namespace) -> int:
 
 # ── Registration ──────────────────────────────────────────────────────────────
 
+
 def register(subparsers: argparse._SubParsersAction) -> None:
     """Register beta subcommands."""
     p = subparsers.add_parser("beta", help="ETF Beta 轮动策略：多因子动量评分轮动")
@@ -629,36 +769,43 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
     # run
     r = sub.add_parser("run", help="运行 Beta 轮动回测")
-    r.add_argument("--config", default="risk_mom_dom", choices=list(BETA_CONFIGS.keys()),
-                   help="Beta 配置名 (default: risk_mom_dom)")
-    r.add_argument("--top-n", type=int, default=3,
-                   help="Top-N 持仓数 (default: 3)")
-    r.add_argument("--start", default="2020-01-01",
-                   help="回测起始日期 (default: 2020-01-01)")
-    r.add_argument("--end", default="2026-06-30",
-                   help="回测结束日期 (default: 2026-06-30)")
-    r.add_argument("--json", action="store_true",
-                   help="同时输出 JSON 到 stdout")
+    r.add_argument(
+        "--config",
+        default="risk_mom_dom",
+        choices=list(BETA_CONFIGS.keys()),
+        help="Beta 配置名 (default: risk_mom_dom)",
+    )
+    r.add_argument("--top-n", type=int, default=3, help="Top-N 持仓数 (default: 3)")
+    r.add_argument(
+        "--start", default="2020-01-01", help="回测起始日期 (default: 2020-01-01)"
+    )
+    r.add_argument(
+        "--end", default="2026-06-30", help="回测结束日期 (default: 2026-06-30)"
+    )
+    r.add_argument("--json", action="store_true", help="同时输出 JSON 到 stdout")
     r.set_defaults(handler=_cmd_run)
 
     # list
     l = sub.add_parser("list", help="列出可用 Beta 配置")
-    l.add_argument("--json", action="store_true",
-                   help="JSON 格式输出")
+    l.add_argument("--json", action="store_true", help="JSON 格式输出")
     l.set_defaults(handler=_cmd_list)
 
     # etf-alpha
-    ea = sub.add_parser("etf-alpha", help="ETF+Alpha 两层策略回测 (ETF轮动→行业→选股+止损)")
-    ea.add_argument("--start", default="2020-06-01",
-                    help="回测起始日期 (default: 2020-06-01)")
-    ea.add_argument("--end", default="2026-06-30",
-                    help="回测结束日期 (default: 2026-06-30)")
-    ea.add_argument("--top-n-etf", type=int, default=3,
-                    help="ETF Top-N (default: 3)")
-    ea.add_argument("--top-n-stock", type=int, default=5,
-                    help="个股 Top-K/行业 (default: 5)")
-    ea.add_argument("--stop-loss", type=float, default=0.10,
-                    help="个股止损比例 (default: 0.10)")
-    ea.add_argument("--json", action="store_true",
-                    help="同时输出 JSON 到 stdout")
+    ea = sub.add_parser(
+        "etf-alpha", help="ETF+Alpha 两层策略回测 (ETF轮动→行业→选股+止损)"
+    )
+    ea.add_argument(
+        "--start", default="2020-06-01", help="回测起始日期 (default: 2020-06-01)"
+    )
+    ea.add_argument(
+        "--end", default="2026-06-30", help="回测结束日期 (default: 2026-06-30)"
+    )
+    ea.add_argument("--top-n-etf", type=int, default=3, help="ETF Top-N (default: 3)")
+    ea.add_argument(
+        "--top-n-stock", type=int, default=5, help="个股 Top-K/行业 (default: 5)"
+    )
+    ea.add_argument(
+        "--stop-loss", type=float, default=0.10, help="个股止损比例 (default: 0.10)"
+    )
+    ea.add_argument("--json", action="store_true", help="同时输出 JSON 到 stdout")
     ea.set_defaults(handler=_cmd_etf_alpha)

@@ -51,39 +51,6 @@ class TestFileLock:
 
 
 # ═══════════════════════════════════════════════════════════════════
-# Bug 3: champion_registry — compare() 遇到 None metric 不崩溃
-# ═══════════════════════════════════════════════════════════════════
-
-class TestChampionCompareNone:
-    def test_compare_with_none_metric(self):
-        from analysis_v2.mining.champion_registry import ChampionRegistry
-        with tempfile.TemporaryDirectory() as tmp:
-            reg = ChampionRegistry(storage_path=tmp)
-            reg.register("a", "close", metrics={"ic": 0.05})
-            reg.register("b", "volume", metrics={"ic": None})
-            comp = reg.compare("a", "b")
-            assert "winner" in comp["summary"]
-
-    def test_compare_all_none(self):
-        from analysis_v2.mining.champion_registry import ChampionRegistry
-        with tempfile.TemporaryDirectory() as tmp:
-            reg = ChampionRegistry(storage_path=tmp)
-            reg.register("a", "close", metrics={"ic": None, "ir": None})
-            reg.register("b", "volume", metrics={"ic": None, "ir": None})
-            comp = reg.compare("a", "b")
-            assert comp["summary"]["winner"] in ("a", "b")
-
-    def test_compare_mixed(self):
-        from analysis_v2.mining.champion_registry import ChampionRegistry
-        with tempfile.TemporaryDirectory() as tmp:
-            reg = ChampionRegistry(storage_path=tmp)
-            reg.register("a", "close", metrics={"ic": 0.05, "ir": None})
-            reg.register("b", "volume", metrics={"ic": 0.03, "ir": None})
-            comp = reg.compare("a", "b")
-            assert comp["summary"]["winner"] == "a"
-
-
-# ═══════════════════════════════════════════════════════════════════
 # Bug 4: context.py — Context.derive() 运行时正常
 # ═══════════════════════════════════════════════════════════════════
 
@@ -102,7 +69,7 @@ class TestContextDerive:
 
 class TestRegistryListStrategies:
     def test_has_method(self):
-        from analysis_v2.backtesting.strategies.registry import StrategyRegistry
+        from analysis_v2.strategies.registry import StrategyRegistry
         reg = StrategyRegistry()
         assert hasattr(reg, "list_strategies")
         assert callable(reg.list_strategies)
@@ -129,7 +96,7 @@ class TestPlansSymbolsNone:
 
 class TestIcDecay:
     def test_forward_return_correctness(self):
-        from analysis_v2.evaluation.unified.evaluator import FactorEval
+        from analysis_v2.evaluation.statistics.facade import FactorEval
         dates = pd.date_range("2025-01-01", periods=60, freq="B")
         symbols = ["A", "B", "C", "D", "E", "F"]
         data = np.arange(60 * 6, dtype=float).reshape(60, 6)

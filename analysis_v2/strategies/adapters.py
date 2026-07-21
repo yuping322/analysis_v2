@@ -2,7 +2,7 @@
 
 Three adapters are provided:
 
-  - ``BaseStrategyAdapter``    -- wraps ``backtesting.strategies.base.BaseStrategy``
+  - ``BaseStrategyAdapter``    -- wraps ``strategies.base.BaseStrategy``
   - ``CombinedStrategyAdapter`` -- wraps ``strategies.composite.combined.CombinedStrategy``
   - ``C7Adapter``                -- wraps ``strategies.production.c7.C7_RegimeAdaptiveAlpha``
 
@@ -19,7 +19,7 @@ import pandas as pd
 from analysis_v2.strategies.protocol import _row_topk_equal_weights
 
 if TYPE_CHECKING:
-    from analysis_v2.backtesting.strategies.base import BaseStrategy
+    from analysis_v2.strategies.base import BaseStrategy
     from analysis_v2.strategies.composite.combined import CombinedStrategy
     from analysis_v2.strategies.production.c7 import C7_RegimeAdaptiveAlpha
 
@@ -125,15 +125,10 @@ class CombinedStrategyAdapter:
         close_panel: pd.DataFrame,
         **kwargs: Any,
     ) -> pd.DataFrame:
-        ml_model = kwargs.pop("ml_model", None)
-        ml_factor_cols = kwargs.pop("ml_factor_cols", None)
-
         # CombinedStrategy.run expects close_panel optional; pass it through.
         result = self._strategy.run(
             factor_panels=factor_panels,
             close_panel=close_panel,
-            ml_model=ml_model,
-            ml_factor_cols=ml_factor_cols,
         )
         if result is None or result.empty:
             return pd.DataFrame()

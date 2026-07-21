@@ -106,21 +106,33 @@ class BaoStockDataSource(AbstractDataSource):
     # ==================== 辅助方法 ====================
 
     def _normalize_symbol(self, symbol: str) -> str:
-        """标准化为 BaoStock 格式: sh.600000 / sz.000001"""
-        code = symbol
-        if "." in code:
-            code = code.split(".")[0]
+        """标准化为 BaoStock 格式: sh.600000 / sz.000001
+
+        入参可为多种形态（依赖 core.field_mapping.normalize_symbol canonical 化）：
+        - 000001 / 000001.SZ / sz000001 / sh.600000 / 000001.XSHE / 600000.XSHG 等
+        """
+        from ..core.field_mapping import normalize_symbol
+
+        canonical = normalize_symbol(symbol)  # 000001.SZ
+        code = canonical.split(".", maxsplit=1)[0]
         if code.startswith("6"):
             return f"sh.{code}"
-        if code.startswith("0") or code.startswith("3"):
+        if code.startswith(("0", "3")):
             return f"sz.{code}"
-        return code
+        if code.startswith("8"):
+            return f"bj.{code}"
+        return f"sz.{code}"
 
     def _normalize_index_symbol(self, symbol: str) -> str:
         """指数代码标准化"""
-        code = symbol
-        if "." in code:
-            code = code.split(".")[0]
+        from ..core.field_mapping import normalize_symbol
+
+        canonical = normalize_symbol(symbol)
+        code = canonical.split(".", maxsplit=1)[0]
+        # 指数代码：000001=上证综指其实是 sh.000001，399001=深成指 sz.399001，
+        # 简化处理：sh 系指数代码以 000/880 开头，sz 系以 399 开头
+        if code.startswith("399"):
+            return f"sz.{code}"
         return f"sh.{code}"
 
     # ==================== 1. 行情数据 ====================

@@ -501,12 +501,19 @@ class PanelContext:
         return self._lazy(f"willr_{window}", _compute)
 
     def aroon(self, window: int) -> tuple[np.ndarray, np.ndarray]:
-        """Aroon: (up, down) both in 0-100"""
+        """Aroon: (up, down) both in 0-100
+
+        分母用 window（非 window-1），与 momentum.py 的
+        AroonUp25Factor/AroonDown25Factor.compute() 逐股实现保持一致：
+        AroonUp = (window - DaysSinceHigh) / window * 100。
+        修复前分母用 window-1，两条路径（compute vs compute_batch）
+        对同一因子给出不同数值。
+        """
 
         def _compute():
             arg_high = _rargmax(self.high, self.gl, window).to_numpy(dtype=np.float32)
             arg_low = _rargmin(self.low, self.gl, window).to_numpy(dtype=np.float32)
-            w = float(window - 1)
+            w = float(window)
             aroon_up = np.where(w != 0, (w - arg_high) / w * 100.0, 0.0)
             aroon_down = np.where(w != 0, (w - arg_low) / w * 100.0, 0.0)
             return aroon_up, aroon_down

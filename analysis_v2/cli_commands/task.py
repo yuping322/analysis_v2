@@ -16,7 +16,7 @@ import argparse  # noqa: TC003 — CLI framework convention in this repo
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ._console import err, out
+from analysis_v2.core.console import err, out
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent.parent / "docs" / "tasks"
 SCRIPTS_DIR = Path(__file__).resolve().parent.parent.parent / "scripts" / "generated"
@@ -71,7 +71,7 @@ do("load_market_data", start="{start}", end="{end}")
 do("eval_ic", factors=["{factor}"], start="{start}", end="{end}")
 """,
         "factor_eval": f"""from analysis_v2.core import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
+from analysis_v2.evaluation.statistics import FactorEval
 
 cache = FactorCache()
 factor = cache.get("{factor}", "{start}", "{end}")

@@ -1,5 +1,17 @@
 # Platform Roadmap — 从 v2/v3/v4 到 platform 的能力迁移
 
+> **⚠️ 已废止（Deprecated）— 见 ADR-0009。**
+>
+> 本路线图规划"platform 吞并 evaluation/backtesting/timing 等主链能力、
+> 最终自成体系"，与 ADR-0003（策略唯一家）、ADR-0005（唯一执行核心）方向
+> 相反，已作废。ml 的正确定位是**独立分数工厂**：训练模型、产出
+> ScorePanel/Weights（以文件契约交付主链，见 `ml/contract.py`）、管理模型
+> 生命周期（训练→注册→打分→监控→再训练）。platform 的组件框架
+> （Component/PipelineBuilder）继续为分数工厂服务，不再以替代主链为目标。
+>
+> 通用能力的迁出方向与进度见 ADR-0009 Phase 4/5（例如通用评估数学已迁至
+> `evaluation/robustness/`）。以下内容仅作历史记录保留。
+
 ## 现状
 
 ```

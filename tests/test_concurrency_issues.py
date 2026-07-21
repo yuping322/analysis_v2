@@ -529,56 +529,6 @@ class TestDataSourceContextGlobalState:
         assert len(errors) == 0, f"DataSourceContext race condition: {errors[:5]}"
 
 
-class TestChampionRegistryThreadSafety:
-    """Issue: ChampionRegistry modifies _champions without locks."""
-
-    def test_concurrent_register_promote(self):
-        """Verify that concurrent register/promote causes file corruption."""
-        from analysis_v2.mining.champion_registry import ChampionRegistry
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            registry = ChampionRegistry(storage_path=tmpdir)
-
-            errors = []
-
-            def register_work(thread_id):
-                try:
-                    for i in range(20):
-                        registry.register(
-                            name=f"factor_{thread_id}_{i}",
-                            factor_type="test",
-                            config={"thread": thread_id},
-                        )
-                except Exception as e:
-                    errors.append(f"register_{thread_id}: {e}")
-
-            def promote_work(thread_id):
-                try:
-                    for i in range(20):
-                        registry.promote(f"factor_{thread_id}_{i}")
-                except Exception as e:
-                    errors.append(f"promote_{thread_id}: {e}")
-
-            threads = []
-            for i in range(5):
-                threads.append(threading.Thread(target=register_work, args=(i,)))
-                threads.append(threading.Thread(target=promote_work, args=(i,)))
-
-            for t in threads:
-                t.start()
-            for t in threads:
-                t.join()
-
-            file_errors = [
-                e
-                for e in errors
-                if "json" in str(e).lower() or "corrupt" in str(e).lower()
-            ]
-            assert len(file_errors) == 0, (
-                f"ChampionRegistry file corruption: {file_errors[:3]}"
-            )
-
-
 class TestVROCCalculationError:
     """Issue: VROC uses wrong shift period (shift(6) instead of shift(5) for VROC6)."""
 
@@ -607,55 +557,6 @@ class TestVROCCalculationError:
         assert not pd.isna(vroc6_fixed.iloc[5]), (
             "VROC6 with shift(5) should have value at index 5"
         )
-
-
-class TestDEAPGlobalCreatorContamination:
-    """Issue: DEAP creator.create() is called globally, causing cross-contamination."""
-
-    def test_multiple_genetic_miners_interference(self):
-        """Verify multiple GeneticMiner instances share DEAP global state."""
-        try:
-            import random
-
-            from deap import base, creator, tools
-
-            has_fitness_before = hasattr(creator, "FitnessMax")
-            has_individual_before = hasattr(creator, "Individual")
-
-            from analysis_v2.mining.genetic import GeneticMiner
-
-            config1 = {
-                "name": "miner1",
-                "population_size": 10,
-                "generations": 2,
-                "base_factors": ["close", "open", "high", "low"],
-            }
-
-            config2 = {
-                "name": "miner2",
-                "population_size": 10,
-                "generations": 2,
-                "base_factors": ["volume", "amount"],
-            }
-
-            try:
-                miner1 = GeneticMiner(config1)
-                miner2 = GeneticMiner(config2)
-            except Exception:
-                pytest.skip("GeneticMiner requires full setup")
-
-            has_fitness_after = hasattr(creator, "FitnessMax")
-            has_individual_after = hasattr(creator, "Individual")
-
-            assert (
-                has_fitness_before == has_fitness_after
-                and has_individual_before == has_individual_after
-            ), (
-                "DEAP global creator state should not change when creating GeneticMiner instances"
-            )
-
-        except ImportError:
-            pytest.skip("DEAP not installed")
 
 
 class TestOutputBusHandlerListThreadSafety:

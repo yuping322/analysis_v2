@@ -1,0 +1,65 @@
+# Industry Rotation V1 — Frozen Configuration
+# Locked: 2026-07-13 (W1 walk-forward validated)
+#
+# DO NOT MODIFY parameters without:
+#   1. New W1 walk-forward validation on extended holdout
+#   2. Documented parameter change proposal
+#   3. Approval and version bump
+
+strategy:
+  name: "industry_rotation_v1"
+  version: "1.0.0"
+  frozen_date: "2026-07-13"
+  class: "analysis_v2.strategies.industry_rotation.IndustryRotationV1"
+
+  industry_layer:
+    signal: "composite_3f"
+    formula: "z(momentum_60d) - z(crowding_davol20) + 0.5 * z(prosperity_yoy)"
+    direction: "bottom"
+    n_industries: 4
+
+  stock_layer:
+    primary_factor: "dmi"
+    secondary_factor: "yoy_eps"
+    blend_weight_eps: 0.5
+    rank: "cross_sectional"
+
+  portfolio:
+    stocks_per_industry: 5
+    rebalance_days: 10
+    weighting: "equal"
+    max_positions: 20
+
+  filters:
+    min_price: 2.0
+    liquidity_pct: 0.7
+    st_removal: true
+    new_stock_embargo: 60
+
+  costs:
+    commission: 0.0003
+    stamp_duty: 0.0005
+    slippage_model: "almgren_chriss"
+    slippage_params:
+      eta: 0.142
+      sigma: 0.01
+      volume_profile: "adv_20d"
+
+  risk_controls:
+    max_drawdown_exit: 0.25
+    drawdown_reduce_50: 0.15
+    volatility_target: 0.20
+    max_sector_exposure: 0.40
+
+  walk_forward_baseline:
+    # W1v2 (2026-07-14): per-window grid search with regime gate ON, V1 frozen params
+    # avg_oos_sharpe lifts from 0.725 → 0.847; stability 62.5% → 87.5%; CONDITIONAL → PASS
+    # Strategy params above are FROZEN; only baseline fields updated.
+    avg_oos_sharpe: 0.847
+    oos_sharpe_std: 0.640
+    sharpe_drop: -0.115
+    stability: 0.875
+    decision: "PASS"
+    run_id: "industry_wf_20260714_022621"
+    use_market_gate: true
+    fixed_params: true

@@ -35,21 +35,22 @@ Usage::
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
-from analysis_v2.backtesting import (
-    FactorStrategyConfig,
-    run_factor_strategy_backtest,
-)
-from analysis_v2.core.types import BacktestResult
-from analysis_v2.ml.platform.primitives.cross_sectional import build_composite, safe_rank
-from analysis_v2.ml.platform.protocols.component import (
+from analysis_v2.backtesting.cost_model import DEFAULT_COSTS, TradingCosts
+from analysis_v2.backtesting.strategy_runner import run_strategy_backtest
+from analysis_v2.core.component import (
     ComponentBase,
     ComponentMeta,
     Lifecycle,
+)
+from analysis_v2.core.types import BacktestResult
+from analysis_v2.strategies.registry import (
+    BT_PERIODS,
 )
 
 logger = logging.getLogger(__name__)
@@ -60,16 +61,23 @@ logger = logging.getLogger(__name__)
 
 def _get_ALL_STRATEGIES():
     from analysis_v2.strategies.registry import ALL_STRATEGIES
+
     return ALL_STRATEGIES
 
 
 def _get_BT_PERIODS():
-    from analysis_v2.strategies.registry import BT_PERIODS
     return BT_PERIODS
+
+
+def __getattr__(name: str):
+    if name == "BT_PERIODS":
+        return _get_BT_PERIODS()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _get_StrategyMeta():
     from analysis_v2.strategies.config import StrategyMeta
+
     return StrategyMeta
 
 
@@ -94,8 +102,11 @@ def compute_ic(
     common_cols = sorted(set(factor.columns) & set(rets.columns))
     if not common_cols:
         return {
-            "ic_mean": 0.0, "ic_std": 0.0, "ic_ir": 0.0,
-            "ic_positive_pct": 0.0, "n_days": 0,
+            "ic_mean": 0.0,
+            "ic_std": 0.0,
+            "ic_ir": 0.0,
+            "ic_positive_pct": 0.0,
+            "n_days": 0,
         }
 
     f_aligned = factor[common_cols]
@@ -104,8 +115,11 @@ def compute_ic(
     daily_ic = f_aligned.corrwith(r_aligned, axis=1, method=method).dropna()
     if len(daily_ic) == 0:
         return {
-            "ic_mean": 0.0, "ic_std": 0.0, "ic_ir": 0.0,
-            "ic_positive_pct": 0.0, "n_days": 0,
+            "ic_mean": 0.0,
+            "ic_std": 0.0,
+            "ic_ir": 0.0,
+            "ic_positive_pct": 0.0,
+            "n_days": 0,
         }
 
     ic_mean = float(daily_ic.mean())
@@ -128,10 +142,17 @@ def compute_ic(
 def compute_returns_panel(
     close: pd.DataFrame,
     shift: int = -1,
-    fillna: float = 0.0,
+    fillna: float | None = None,
 ) -> pd.DataFrame:
-    """Compute forward returns from close prices."""
-    return close.pct_change(fill_method=None).shift(shift).fillna(fillna)
+    """Compute forward returns from close prices.
+
+    NaN returns (suspensions, last day) are kept as NaN by default so IC
+    computation drops them pairwise instead of treating them as 0.
+    """
+    rets = close.pct_change(fill_method=None).shift(shift)
+    if fillna is not None:
+        rets = rets.fillna(fillna)
+    return rets
 
 
 # ── Strategy Utilities ─────────────────────────────────────────────────
@@ -143,6 +164,13 @@ def resolve_strategy_weights(
     """Resolve strategy definitions to weight dicts.
 
     Accepts either StrategyMeta objects or raw weight dicts.
+
+    .. deprecated::
+        ``compare_all`` no longer interprets weight dicts itself — it
+        compiles each ``StrategyMeta`` via ``strategies.compiler``. This
+        helper is kept for external callers that want a flat
+        factor-weight view (``directional_weights`` preferred over
+        legacy ``weights``).
     """
     if strategies is None:
         strategies = _get_ALL_STRATEGIES()
@@ -151,7 +179,7 @@ def resolve_strategy_weights(
     resolved: dict[str, dict[str, float]] = {}
     for sname, sdef in strategies.items():
         if isinstance(sdef, StrategyMeta):
-            resolved[sname] = dict(sdef.weights)
+            resolved[sname] = dict(sdef.directional_weights or sdef.weights)
         elif isinstance(sdef, dict):
             resolved[sname] = dict(sdef)
         else:
@@ -159,11 +187,81 @@ def resolve_strategy_weights(
     return resolved
 
 
+def _coerce_meta(sname: str, sdef: Any) -> Any | None:
+    """Normalize a strategy definition (StrategyMeta or weight dict) to StrategyMeta."""
+    StrategyMeta = _get_StrategyMeta()
+    if isinstance(sdef, StrategyMeta):
+        return sdef
+    if isinstance(sdef, dict):
+        return StrategyMeta(name=sname, weights=dict(sdef))
+    logger.warning("Unknown strategy type for '%s': %s", sname, type(sdef))
+    return None
+
+
+def _rebalance_to_days(rebalance: str) -> int:
+    """Parse a rebalance frequency string ("5d" / daily / weekly / monthly) to days."""
+    s = str(rebalance).strip().lower()
+    named = {"daily": 1, "weekly": 5, "monthly": 21}
+    if s in named:
+        return named[s]
+    s = s.removesuffix("d")
+    try:
+        return max(1, int(s))
+    except ValueError:
+        raise ValueError(
+            f"unrecognized rebalance {rebalance!r}; use 'Nd', daily, weekly or monthly"
+        ) from None
+
+
+def _slice_ctx_value(value: Any, ps: str, pe: str) -> Any:
+    """Slice a context extra to the comparison period where that makes sense.
+
+    Series/DataFrames are sliced on their (date) index; dicts are sliced
+    value-wise; providers and scalars pass through unchanged.
+    """
+    if not (ps and pe):
+        return value
+    if isinstance(value, (pd.Series, pd.DataFrame)):
+        try:
+            return value.loc[ps:pe]
+        except (KeyError, TypeError):
+            return value
+    if isinstance(value, dict):
+        return {k: _slice_ctx_value(v, ps, pe) for k, v in value.items()}
+    return value
+
+
+def _meta_for_run(meta: Any, available: set[str], top_k: int) -> Any:
+    """Copy ``meta`` restricted to available factors, daily cadence, sweep top_k.
+
+    ``rebalance_days=1`` so ``generate()`` emits daily weights; the sweep
+    applies its own rebalance mask per frequency afterwards.
+
+    ``strategy_class`` is stripped: compare_all is defined as the
+    horizontal comparison of the declarative weight surface (the
+    historical "weight proxy" semantics for algo+weights entries such as
+    the baseline group). Real algorithm execution belongs to
+    ``run_registered_strategy``.
+    """
+    kwargs: dict[str, Any] = {
+        "top_k": top_k,
+        "rebalance_days": 1,
+        "strategy_class": "",
+    }
+    if meta.directional_weights:
+        kwargs["directional_weights"] = {
+            f: w for f, w in meta.directional_weights.items() if f in available
+        }
+    else:
+        kwargs["weights"] = {f: w for f, w in meta.weights.items() if f in available}
+    return replace(meta, **kwargs)
+
+
 def _btresult_to_dict(
     r: BacktestResult,
     bt: Any,
 ) -> dict[str, Any]:
-    """Convert canonical BacktestResult + FactorStrategyBacktest to dict."""
+    """Convert canonical BacktestResult + StrategyBacktest to dict."""
     return {
         "total_return": r.total_return,
         "annual_return": r.annual_return,
@@ -171,8 +269,12 @@ def _btresult_to_dict(
         "max_drawdown": r.max_drawdown,
         "calmar_ratio": r.calmar_ratio or 0.0,
         "win_rate": r.win_rate,
-        "avg_turnover": bt.diagnostics.get("avg_turnover", 0.0) if hasattr(bt, "diagnostics") else 0.0,
-        "avg_names": bt.diagnostics.get("avg_names", 0.0) if hasattr(bt, "diagnostics") else 0.0,
+        "avg_turnover": bt.diagnostics.get("avg_turnover", 0.0)
+        if hasattr(bt, "diagnostics")
+        else 0.0,
+        "avg_names": bt.diagnostics.get("avg_names", 0.0)
+        if hasattr(bt, "diagnostics")
+        else 0.0,
         "total_trades": r.trades or 0,
         "n_days": len(getattr(r, "daily_returns", [])),
         "total_cost": 0.0,
@@ -192,6 +294,7 @@ def compare_all(  # noqa: PLR0913
     cost_bp: float = 0.8,
     include_ic: bool = False,
     min_coverage: float = 0.3,
+    context_extras: dict[str, Any] | None = None,
 ) -> dict[str, dict[str, dict[str, Any]]]:
     """Run multi-strategy × multi-period × multi-rebalance comparison.
 
@@ -210,6 +313,10 @@ def compare_all(  # noqa: PLR0913
         min_coverage: Minimum fraction of strategy factors that must be
             available in factor_panels. Strategies below this threshold
             are skipped with a warning. Default 0.3 (30%).
+        context_extras: Extra ``StrategyContext`` kwargs (e.g.
+            ``regime_labels``, ``breadth_panels``, ``market_panels``) for
+            strategies whose overlays need them. Series/DataFrame values
+            are sliced per period.
 
     Returns:
         Nested dict: results[strategy_name][period_label][rebalance] -> metric_dict.
@@ -218,72 +325,114 @@ def compare_all(  # noqa: PLR0913
         Special keys:
             "_skipped": {sname -> {coverage, available, needed}} for skipped strategies.
             "_ic_meta": {factor -> ic_metrics} when include_ic=True.
+
+    Note:
+        Every strategy is interpreted through ``strategies.compiler.build_strategy``
+        (the single seam, tech spec §3.1) and executed through
+        ``backtesting.strategy_runner.run_strategy_backtest`` (ADR-0004/0005).
+        This module must not build composites or run backtests on its own.
     """
+    from analysis_v2.strategies._runtime.selection import apply_rebalance_mask
+    from analysis_v2.strategies.compiler import apply_overlays, build_strategy
+    from analysis_v2.strategies.context import RuntimeProviders, StrategyContext
+
     if periods is None:
         periods = _get_BT_PERIODS()
     if rebalances is None:
         rebalances = ["10d"]
 
-    weight_map = resolve_strategy_weights(strategies)
+    costs = TradingCosts(
+        commission=cost_bp / 10000,
+        slippage=cost_bp / 10000,
+        stamp_tax=DEFAULT_COSTS.stamp_tax,
+        risk_free_rate=DEFAULT_COSTS.risk_free_rate,
+    )
+    rebalance_days = {rb: _rebalance_to_days(rb) for rb in rebalances}
+
+    # Empty dict means "compare nothing" — only None falls back to the registry
+    if strategies is None:
+        strategies = _get_ALL_STRATEGIES()
+    metas: dict[str, Any] = {}
+    for sname, sdef in strategies.items():
+        meta = _coerce_meta(sname, sdef)
+        if meta is not None:
+            metas[sname] = meta
+
     results: dict[str, dict[str, dict[str, Any]]] = {}
     skipped: list[tuple[str, float, int, int]] = []
 
-    for sname, weights in weight_map.items():
-        # Coverage check — skip strategies where most factors are unavailable
-        needed = len(weights)
-        available_in_pool = sum(1 for f in weights if f in factor_panels)
-        cov = available_in_pool / needed if needed > 0 else 0.0
+    for sname, meta in metas.items():
+        # Coverage check — skip strategies where most factors are unavailable.
+        # Metadata-only / algorithm entries (no factor weights) resolve to
+        # coverage 0.0 and are skipped, matching historical behavior.
+        declared = list(meta.directional_weights or meta.weights)
+        available = {f for f in declared if f in factor_panels}
+        needed = len(declared)
+        cov = len(available) / needed if needed > 0 else 0.0
 
         if cov < min_coverage:
-            skipped.append((sname, cov, available_in_pool, needed))
+            skipped.append((sname, cov, len(available), needed))
             logger.info(
                 "Skipping '%s': coverage %.0f%% (%d/%d factors available) < %.0f%%",
-                sname, cov * 100, available_in_pool, needed, min_coverage * 100,
+                sname,
+                cov * 100,
+                len(available),
+                needed,
+                min_coverage * 100,
             )
             continue
 
         logger.info("Comparing strategy: %s (coverage %.0f%%)", sname, cov * 100)
-        try:
-            composite = build_composite(factor_panels, weights, close)
-        except Exception as e:
-            logger.warning("Failed to build composite for '%s': %s", sname, e)
-            continue
-        if composite is None or composite.empty:
-            logger.warning("Empty composite for '%s'", sname)
-            continue
+        run_meta = _meta_for_run(meta, available, top_k)
 
         results[sname] = {}
         for plabel, ps, pe in periods:
             c_slice = close.loc[ps:pe] if ps and pe else close
-            f_slice = composite.loc[ps:pe] if ps and pe else composite
-            if f_slice.empty:
+            if c_slice.empty:
                 continue
-            results[sname][plabel] = {}
+            f_slices = {
+                f: (factor_panels[f].loc[ps:pe] if ps and pe else factor_panels[f])
+                for f in available
+            }
+            extras = {
+                k: _slice_ctx_value(v, ps, pe)
+                for k, v in (context_extras or {}).items()
+            }
+            ctx = StrategyContext(factor_panels=f_slices, close_panel=c_slice, **extras)
+            try:
+                strategy = build_strategy(run_meta, RuntimeProviders(context=ctx))
+                daily_weights = strategy.generate(
+                    f_slices,
+                    c_slice,
+                    context=ctx,
+                    returns_panel=ctx.derived_returns(),
+                )
+            except Exception as e:
+                logger.warning(
+                    "Failed to compile/generate '%s' (%s): %s", sname, plabel, e
+                )
+                continue
 
+            results[sname][plabel] = {}
             for rebalance in rebalances:
-                commission = cost_bp / 10000
-                slippage = cost_bp / 10000
-                config = FactorStrategyConfig(
-                    top_k=top_k,
-                    direction="long",
-                    rebalance=rebalance,
-                    commission=commission,
-                    slippage=slippage,
+                weights_df = apply_rebalance_mask(
+                    daily_weights, rebalance_days[rebalance]
                 )
-                bt = run_factor_strategy_backtest(
-                    close_panel=c_slice,
-                    factor_panel=f_slice,
-                    config=config,
-                )
-                r = bt.result
-                results[sname][plabel][rebalance] = _btresult_to_dict(r, bt)
+                # Post-mask so declarative gates act daily on held positions
+                weights_df = apply_overlays(weights_df, run_meta, ctx)
+                bt = run_strategy_backtest(weights_df, c_slice, costs=costs)
+                results[sname][plabel][rebalance] = _btresult_to_dict(bt.result, bt)
 
     # Record skipped strategies for reporting
     if skipped:
         logger.info("Skipped %d strategies due to low factor coverage:", len(skipped))
         for sname, cov, avail, needed in sorted(skipped, key=lambda x: x[1]):
             logger.info(
-                "  %s: %.0f%% coverage (%d/%d)", sname, cov * 100, avail, needed,
+                "  %s: %.0f%% coverage (%d/%d)",
+                sname,
+                cov * 100,
+                avail,
+                needed,
             )
         results["_skipped"] = {
             sname: {"coverage": cov, "available": avail, "needed": needed}
@@ -295,8 +444,8 @@ def compare_all(  # noqa: PLR0913
         rets = compute_returns_panel(close)
         if "_ic_meta" not in results:
             results["_ic_meta"] = {}
-        for sname, weights in weight_map.items():
-            for fname in weights:
+        for meta in metas.values():
+            for fname in meta.directional_weights or meta.weights:
                 if fname in factor_panels and fname not in results["_ic_meta"]:
                     ic_metrics = compute_ic(factor_panels[fname], rets)
                     results["_ic_meta"][fname] = ic_metrics
@@ -354,14 +503,15 @@ def print_summary(
     if strategies is None:
         strategies = _get_ALL_STRATEGIES()
 
-    # Extract skipped info before iterating results
-    skipped_info = results.pop("_skipped", {})
+    # Reserved keys that are metadata, not strategy results
+    _meta_keys = ("_ic_meta", "_skipped")
+    skipped_info = results.get("_skipped", {})
     StrategyMeta = _get_StrategyMeta()
 
     # Collect all period labels
     period_labels: list[str] = []
     for sname in sorted(results):
-        if sname == "_ic_meta":
+        if sname in _meta_keys:
             continue
         period_labels = list(results[sname].keys())
         break
@@ -369,7 +519,7 @@ def print_summary(
     # Collect all rebalance frequencies
     rebalance_freqs: set[str] = set()
     for sname in sorted(results):
-        if sname == "_ic_meta":
+        if sname in _meta_keys:
             continue
         for plabel in period_labels:
             rebalance_freqs.update(results[sname].get(plabel, {}).keys())
@@ -377,7 +527,7 @@ def print_summary(
     if rebalance:
         rebalance_freqs = {rebalance}
 
-    n_run = len([s for s in results if s != "_ic_meta"])
+    n_run = len([s for s in results if s not in _meta_keys])
     print(f"\n{'=' * 80}")
     print(f"  Strategies run: {n_run} | Skipped: {len(skipped_info)}")
     print(f"{'=' * 80}")
@@ -416,7 +566,7 @@ def print_summary(
         print()
 
     # Print IC summary if available
-    if "_ic_meta" in results and results["_ic_meta"]:
+    if results.get("_ic_meta"):
         print(f"\n{'─' * 60}")
         print("  IC Summary")
         print(f"{'─' * 60}")
@@ -492,7 +642,9 @@ class StrategyComparisonComponent(ComponentBase):
         try:
             close = ctx.panel("close_panel")
         except KeyError:
-            logger.exception("StrategyComparisonComponent requires 'close_panel' in ctx")
+            logger.exception(
+                "StrategyComparisonComponent requires 'close_panel' in ctx"
+            )
             return pd.DataFrame()
 
         factor_panels_meta = ctx.metadata.get("factor_panels", {})
@@ -500,10 +652,9 @@ class StrategyComparisonComponent(ComponentBase):
             logger.warning("No factor_panels found in ctx.metadata")
             return pd.DataFrame()
 
-        strategies = ctx.metadata.get(
-            "strategies",
-            resolve_strategy_weights(None),
-        )
+        # None -> compare_all defaults to ALL_STRATEGIES with full StrategyMeta
+        # (including directional_weights), not a flattened weight-dict view.
+        strategies = ctx.metadata.get("strategies")
 
         results = compare_all(
             close=close,
@@ -514,6 +665,7 @@ class StrategyComparisonComponent(ComponentBase):
             cost_bp=self.cost_bp,
             include_ic=self.include_ic,
             min_coverage=self.min_coverage,
+            context_extras=ctx.metadata.get("strategy_context_extras"),
         )
         return results_to_dataframe(results)
 

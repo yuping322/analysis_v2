@@ -58,34 +58,6 @@ class TestLockBasic:
                 assert lock is not None
 
 
-# ── Bug 3: champion_registry None metric ──────────────────────
-
-class TestChampionCompareNone:
-    def test_compare_with_none(self):
-        # 绕过 analysis_v2.core.lock 的 io.IO 错误（Bug 2 范畴），预注入 stub
-        import sys
-        import types
-        lock_name = "analysis_v2.core.lock"
-        if lock_name not in sys.modules:
-            stub = types.ModuleType(lock_name)
-            class _StubLock:
-                def __init__(self, *a, **kw): pass
-                def acquire(self): return True
-                def release(self): pass
-                def __enter__(self): return self
-                def __exit__(self, *a): return False
-            stub.FileLock = _StubLock
-            stub.LockTimeoutError = type("LockTimeoutError", (Exception,), {})
-            sys.modules[lock_name] = stub
-        from analysis_v2.mining.champion_registry import ChampionRegistry
-        with tempfile.TemporaryDirectory() as tmp:
-            reg = ChampionRegistry(storage_path=tmp)
-            reg.register("a", "close", metrics={"ic": 0.05})
-            reg.register("b", "volume", metrics={"ic": None})
-            comp = reg.compare("a", "b")
-            assert "winner" in comp["summary"]
-
-
 # ── Bug 4: context.py derive ──────────────────────────────────
 
 class TestContextDerive:
@@ -101,7 +73,7 @@ class TestContextDerive:
 
 class TestRegistryListStrategies:
     def test_has_method(self):
-        from analysis_v2.backtesting.strategies.registry import StrategyRegistry
+        from analysis_v2.strategies.registry import StrategyRegistry
         reg = StrategyRegistry()
         assert hasattr(reg, "list_strategies")
         assert callable(reg.list_strategies)
@@ -124,7 +96,7 @@ class TestPlansSymbolsNone:
 
 class TestIcDecay:
     def test_forward_return_correctness(self):
-        from analysis_v2.evaluation.unified.evaluator import FactorEval
+        from analysis_v2.evaluation.statistics.facade import FactorEval
         dates = pd.date_range("2025-01-01", periods=60, freq="B")
         symbols = ["A", "B", "C", "D", "E", "F"]
         data = np.arange(60 * 6, dtype=float).reshape(60, 6)
@@ -136,7 +108,7 @@ class TestIcDecay:
         assert not decay["ic_mean"].isna().all()
 
     def test_lag1_value(self):
-        from analysis_v2.evaluation.unified.evaluator import FactorEval
+        from analysis_v2.evaluation.statistics.facade import FactorEval
         dates = pd.date_range("2025-01-01", periods=10, freq="B")
         symbols = ["A", "B"]
         close = pd.DataFrame(
@@ -218,7 +190,7 @@ class TestBaseMultiColumnContinue:
 
 class TestIcDecay:
     def test_forward_return_correctness(self):
-        from analysis_v2.evaluation.unified.evaluator import FactorEval
+        from analysis_v2.evaluation.statistics.facade import FactorEval
 
         import numpy as np
         import pandas as pd

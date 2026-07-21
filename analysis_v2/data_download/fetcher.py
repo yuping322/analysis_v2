@@ -43,7 +43,7 @@ from ..core.schemas import (
 )
 from ..core.store import StoreManager
 from ..core.symbols import get_symbols_for_universe
-from ..data.router import AutoDataSource
+from ..data.router import AutoDataSource, ErrorType, classify_error
 from .config import (
     ADJUST_TYPES,
     BACKFILL_MAX_WORKERS,
@@ -548,12 +548,17 @@ class DataFetcher:
 
     @register_handler("stock_daily")
     def _fetch_stock_daily(self, ctx: FetchContext) -> int:
-        if self._should_skip("stock_daily", ctx):
-            logger.info("stock_daily %s: data already exists, skip", ctx.end_date_str)
-            return 0
+        # NOTE: do NOT call _should_skip here. It only checks partition existence,
+        # which would mask missing adjust types or missing symbols inside an
+        # existing partition. `_needed_stock_daily_adjusts()` already handles
+        # "no partition" by returning all 3 adjusts, and "all adjusts present"
+        # by returning [].
         if not ctx.symbols:
-            logger.info("stock_daily: no symbols, skip")
-            return 0
+            if ctx.symbols is None:
+                ctx.symbols = self._load_full_symbols()
+            else:
+                logger.info("stock_daily: no symbols, skip")
+                return 0
         needed = self._needed_stock_daily_adjusts(ctx)
         if not needed:
             logger.info(
@@ -564,8 +569,16 @@ class DataFetcher:
         total = 0
         for adj in needed:
             all_frames = []
-            for i in range(0, len(ctx.symbols), 30):
-                batch = ctx.symbols[i : i + 30]
+            # 单日模式：传完整 symbol 列表让 tushare_adapter 走 pro.daily(trade_date=...)
+            # 单 API 调用返回全市场（比 30-symbol 分批快 100+ 倍）。
+            # 范围模式仍按 30-symbol 分批（每个 symbol 一次 API）。
+            if ctx.is_single_day:
+                batches = [ctx.symbols]
+            else:
+                batches = [
+                    ctx.symbols[i : i + 30] for i in range(0, len(ctx.symbols), 30)
+                ]
+            for batch in batches:
                 raw = self._ds.get_stock_daily(
                     batch,
                     start_date=ctx.start_date_str,
@@ -623,24 +636,36 @@ class DataFetcher:
         return [a for a in ADJUST_TYPES if a not in existing]
 
     def _existing_stock_daily_adjusts(self, ctx: FetchContext) -> set[str] | None:
-        """Read existing non-null adjust values from storage for target date(s).
+        """Read existing adjust values from storage for target date(s).
+
+        Only treats an adjust as "existing" when its symbol count is at least
+        70% of the none-adjust symbol count.  This prevents a single-digit qfq
+        batch from permanently locking out future re-fetches (the 116-day
+        adjust-imbalance bug).
+
         Returns None if no data exists (all adjusts needed)."""
         try:
-            if ctx.is_single_day:
-                if not self._manager.has_partition("stock_daily", ctx.end_date_str):
-                    return None
-                where = {"date": ctx.end_date.date()}
-            else:
-                latest = self._manager.latest_partition_value("stock_daily")
-                if latest is None or latest < ctx.end_date_str:
-                    return None
-                where = {"date": pd.Timestamp(latest).date()}
-            df = self._manager.read("stock_daily", where=where, columns=["adjust"])
+            target = ctx.end_date_str if ctx.is_single_day else self._manager.latest_partition_value("stock_daily")
+            if target is None:
+                return None
+            if not self._manager.has_partition("stock_daily", target):
+                return None
+            where = {"date": pd.Timestamp(target).date()}
+
+            df = self._manager.read("stock_daily", where=where, columns=["adjust", "symbol"])
             if df is None or df.empty:
                 return None
-            raw = set(df["adjust"].dropna().unique())
-            # Remove __NULL__ sentinel (StoreManager converts NaN to "__NULL__" in string PK columns)
-            exists = {v for v in raw if v != "__NULL__"}
+
+            symbol_counts = df.groupby("adjust")["symbol"].nunique()
+            none_count = symbol_counts.get("none", 0)
+            min_required = max(1, int(none_count * 0.70))
+
+            exists: set[str] = set()
+            for adj in ADJUST_TYPES:
+                cnt = symbol_counts.get(adj, 0)
+                if cnt >= min_required and adj != "__NULL__":
+                    exists.add(adj)
+
             return exists or None
         except Exception as e:
             logger.warning("Failed to check stock daily adjust types: %s", e)
@@ -933,8 +958,16 @@ class DataFetcher:
                     else df
                 )
             if not df.empty:
-                self._upsert_write("bond_yield", df)
-                return len(df)
+                try:
+                    self._upsert_write("bond_yield", df)
+                    return len(df)
+                except Exception as e:
+                    msg = str(e)
+                    # DuckDB merge_storage 路径下偶发主键冲突（同日重复写入），降级为 debug
+                    if "already exists" in msg or "cannot insert" in msg:
+                        logger.debug("  bond_yield: skip duplicate write for %s: %s", ctx.end_date_str, msg)
+                        return 0
+                    raise
         return 0
 
     @register_handler("macro_indicator")
@@ -1052,6 +1085,7 @@ class DataFetcher:
 
         total = 0
         _MAX_RETRIES = 2
+        failed_syms: list[str] = []
         for sym in symbols:
             for attempt in range(_MAX_RETRIES + 1):
                 try:
@@ -1062,7 +1096,9 @@ class DataFetcher:
                         total += len(df)
                     break
                 except Exception as e:
-                    if attempt < _MAX_RETRIES:
+                    # 只重试瞬态错误（网络/限频）；解析类错误重试无意义
+                    retryable = classify_error(e) is ErrorType.RETRYABLE
+                    if retryable and attempt < _MAX_RETRIES:
                         delay = 1.0 + attempt
                         logger.debug(
                             "  %s: %s failed (attempt %d/%d), retrying in %.1fs: %s",
@@ -1070,10 +1106,17 @@ class DataFetcher:
                         )
                         time.sleep(delay)
                     else:
+                        failed_syms.append(sym)
                         logger.debug(
-                            "  %s: %s failed after %d attempts: %s",
-                            table_name, sym, _MAX_RETRIES + 1, e,
+                            "  %s: %s failed (%s, attempt %d): %s",
+                            table_name, sym, type(e).__name__, attempt + 1, e,
                         )
+                        break
+        if failed_syms:
+            logger.warning(
+                "  %s: %d/%d symbols failed (e.g. %s)",
+                table_name, len(failed_syms), len(symbols), failed_syms[:5],
+            )
         if total:
             logger.info(
                 "  %s: stored %d rows (%d symbols)",
@@ -1103,6 +1146,7 @@ class DataFetcher:
         all_rows: list[pd.DataFrame] = []
         done = 0
         failed = 0
+        failed_syms: list[str] = []
 
         _TIMEOUT = 120
         _MAX_RETRIES = 2
@@ -1112,8 +1156,12 @@ class DataFetcher:
                 try:
                     _rate_limit()
                     return fn(sym, sd, ed)
-                except Exception:
-                    if attempt < _MAX_RETRIES:
+                except Exception as e:
+                    # 只重试瞬态错误（网络/限频）；解析类错误重试无意义
+                    if (
+                        attempt < _MAX_RETRIES
+                        and classify_error(e) is ErrorType.RETRYABLE
+                    ):
                         delay = 1.0 + attempt
                         time.sleep(delay)
                     else:
@@ -1152,9 +1200,11 @@ class DataFetcher:
                             "  %s: %s timed out after %ds", table_name, sym, _TIMEOUT
                         )
                         failed += 1
+                        failed_syms.append(sym)
                     except Exception as e:
                         logger.debug("  %s: %s failed: %s", table_name, sym, e)
                         failed += 1
+                        failed_syms.append(sym)
                     done += 1
 
                 elapsed = time.time() - t0
@@ -1169,6 +1219,12 @@ class DataFetcher:
                     done / elapsed if elapsed > 0 else 0,
                     f", {failed} failed" if failed else "",
                 )
+
+        if failed_syms:
+            logger.warning(
+                "  %s: %d/%d symbols failed (e.g. %s)",
+                table_name, len(failed_syms), len(symbols), failed_syms[:5],
+            )
 
         if not all_rows:
             return 0
@@ -3456,7 +3512,7 @@ class DataFetcher:
 
 
 # ===== DEFAULT STAGED PLAN (based on download_all_final.py) =====
-def _default_staged_plan(today: str) -> list[dict]:
+def default_staged_plan(today: str) -> list[dict]:
     """生成默认分阶段下载计划，覆盖所有主要数据表。"""
     return [
         # Batch 1: Weekly/Monthly Kline
@@ -3474,6 +3530,14 @@ def _default_staged_plan(today: str) -> list[dict]:
         # Batch 2: adj_factor / index_weight
         {
             "tables": ["adj_factor"],
+            "symbols": 500,
+            "start_date": "2020-01-01",
+            "workers": 2,
+        },
+
+        # Batch 2.5: daily_basic (基础指标：换手率/量比/流通股等 19 列)
+        {
+            "tables": ["daily_basic"],
             "symbols": 500,
             "start_date": "2020-01-01",
             "workers": 2,

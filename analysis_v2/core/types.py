@@ -402,7 +402,7 @@ class SharedAnalysisConfig:
     rolling_window: int = 60
     periods: list[int] = field(default_factory=lambda: [1, 5, 10, 20])
     commission: float = 0.0003
-    stamp_tax: float = 0.001
+    stamp_tax: float = 0.0005
     slippage: float = 0.0
 
 

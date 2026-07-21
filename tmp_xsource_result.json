@@ -1,0 +1,225 @@
+{
+  "get_stock_daily.akshare": {
+    "name": "akshare.stock_daily",
+    "type": "DataFrame",
+    "shape": [
+      1,
+      6
+    ],
+    "index_type": "DatetimeIndex",
+    "index_name": "date",
+    "columns": [
+      "amount",
+      "close",
+      "high",
+      "low",
+      "open",
+      "volume"
+    ],
+    "first_row": {
+      "open": 10.05,
+      "close": 10.16,
+      "high": 10.18,
+      "low": 9.99,
+      "volume": 90689000.0,
+      "amount": 921400240.0
+    }
+  },
+  "get_stock_daily.tushare": {
+    "name": "tushare.stock_daily",
+    "type": "DataFrame",
+    "shape": [
+      1,
+      10
+    ],
+    "index_type": "DatetimeIndex",
+    "index_name": "date",
+    "columns": [
+      "amount",
+      "change",
+      "change_pct",
+      "close",
+      "high",
+      "low",
+      "open",
+      "pre_close",
+      "ts_code",
+      "volume"
+    ],
+    "first_row": {
+      "ts_code": "000001.SZ",
+      "open": 10.05,
+      "high": 10.18,
+      "low": 9.99,
+      "close": 10.16,
+      "pre_close": 10.05,
+      "change": 0.10999999999999943,
+      "change_pct": 1.09,
+      "volume": 90688982.0,
+      "amount": 915838549.12
+    }
+  },
+  "get_limit_up_pool.akshare": {
+    "name": "akshare.limit_up_pool",
+    "type": "DataFrame",
+    "shape": [
+      152,
+      16
+    ],
+    "index_type": "RangeIndex",
+    "index_name": null,
+    "columns": [
+      "change_pct",
+      "close",
+      "first_limit_time",
+      "last_limit_time",
+      "limit_amount",
+      "limit_count",
+      "name",
+      "symbol",
+      "\u5e8f\u53f7",
+      "\u603b\u5e02\u503c",
+      "\u6210\u4ea4\u989d",
+      "\u6240\u5c5e\u884c\u4e1a",
+      "\u6362\u624b\u7387",
+      "\u6d41\u901a\u5e02\u503c",
+      "\u6da8\u505c\u7edf\u8ba1",
+      "\u70b8\u677f\u6b21\u6570"
+    ],
+    "first_row": {
+      "\u5e8f\u53f7": 1,
+      "symbol": "000004",
+      "name": "\u56fd\u534e\u9000",
+      "change_pct": 8.823529243469238,
+      "close": 0.37,
+      "\u6210\u4ea4\u989d": 4161907,
+      "\u6d41\u901a\u5e02\u503c": 46726955.16,
+      "\u603b\u5e02\u503c": 48980704.339999996,
+      "\u6362\u624b\u7387": 9.114421844482422,
+      "limit_amount": 126421,
+      "first_limit_time": "092500",
+      "last_limit_time": "145206",
+      "\u70b8\u677f\u6b21\u6570": 5,
+      "\u6da8\u505c\u7edf\u8ba1": "3/3",
+      "limit_count": 3,
+      "\u6240\u5c5e\u884c\u4e1a": "\u8f6f\u4ef6\u5f00\u53d1"
+    }
+  },
+  "get_limit_up_pool.tushare": {
+    "name": "tushare.limit_up_pool",
+    "type": "DataFrame",
+    "shape": [
+      232,
+      18
+    ],
+    "index_type": "RangeIndex",
+    "index_name": null,
+    "columns": [
+      "amount",
+      "close",
+      "date",
+      "fd_amount",
+      "first_time",
+      "float_mv",
+      "industry",
+      "last_time",
+      "limit",
+      "limit_amount",
+      "limit_times",
+      "name",
+      "open_times",
+      "pct_chg",
+      "total_mv",
+      "ts_code",
+      "turnover_ratio",
+      "up_stat"
+    ],
+    "first_row": {
+      "date": "2026-07-01 00:00:00",
+      "ts_code": "000004.SZ",
+      "industry": "\u8f6f\u4ef6\u5f00\u53d1",
+      "name": "\u56fd\u534e\u9000",
+      "close": 0.37,
+      "pct_chg": 8.82,
+      "amount": 4161907.0,
+      "limit_amount": NaN,
+      "float_mv": 46726955.16,
+      "total_mv": 48980704.34,
+      "turnover_ratio": 9.11,
+      "fd_amount": 126421.0,
+      "first_time": "92500",
+      "last_time": "145206",
+      "open_times": 5,
+      "up_stat": "3/3",
+      "limit_times": 3.0,
+      "limit": "U"
+    }
+  },
+  "get_index_components.akshare": {
+    "type": "list",
+    "len": 288,
+    "first3": [
+      "600118",
+      "002532",
+      "000988"
+    ]
+  },
+  "get_index_components.tushare": {
+    "type": "list",
+    "len": 0,
+    "first3": []
+  },
+  "get_daily_basic.akshare": {
+    "error": ""
+  },
+  "get_daily_basic.tushare": {
+    "name": "tushare.daily_basic",
+    "type": "DataFrame",
+    "shape": [
+      1,
+      18
+    ],
+    "index_type": "DatetimeIndex",
+    "index_name": "date",
+    "columns": [
+      "_source",
+      "circ_mv",
+      "close",
+      "dv_ratio",
+      "dv_ttm",
+      "float_share",
+      "free_share",
+      "pb",
+      "pe",
+      "pe_ttm",
+      "ps",
+      "ps_ttm",
+      "total_mv",
+      "total_share",
+      "ts_code",
+      "turnover_rate",
+      "turnover_rate_f",
+      "volume_ratio"
+    ],
+    "first_row": {
+      "ts_code": "000001.SZ",
+      "close": 10.16,
+      "turnover_rate": 0.4673,
+      "turnover_rate_f": 1.1113,
+      "volume_ratio": 0.8,
+      "pe": 4.6247,
+      "pe_ttm": 4.5788,
+      "pb": 0.4248,
+      "ps": 1.5,
+      "ps_ttm": 1.4823,
+      "dv_ratio": 5.886,
+      "dv_ttm": 5.8662,
+      "total_share": 1940591.8198,
+      "float_share": 1940560.0653,
+      "free_share": 816048.1215,
+      "total_mv": 19716412.8912,
+      "circ_mv": 19716090.3112,
+      "_source": "tushare"
+    }
+  }
+}

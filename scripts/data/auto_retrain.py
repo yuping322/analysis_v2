@@ -5,24 +5,33 @@
         --model-name lgb_alpha158 \\
         --factor-names ma5,ma10,mom5 \\
         --start 2026-01-01
+
+Calendar trigger (用于挂 cron):
+    uv run python3 scripts/data/auto_retrain.py \\
+        --model-name lgb_alpha158 \\
+        --factor-names ma5,ma10 \\
+        --start 2026-01-01 \\
+        --calendar-only \\
+        --retrain-every-days 30
 """
 
 from __future__ import annotations
 
 import argparse
 import logging
+from pathlib import Path
 
 import pandas as pd
 
 from analysis_v2.core import FactorCache
+from analysis_v2.ml.model_registry import ModelRegistry
 from analysis_v2.ml.monitoring.decay_tracker import ICSpy
 from analysis_v2.ml.monitoring.drift_detector import FactorDriftDetector
-from analysis_v2.ml.model_registry import ModelRegistry
 
 logger = logging.getLogger(__name__)
 
 
-def check_and_retrain(
+def check_and_retrain(  # noqa: C901
     model_name: str,
     factor_names: list[str],
     start: str,
@@ -31,7 +40,23 @@ def check_and_retrain(
     val_window: int = 60,
     drift_threshold: float = 0.05,
     ic_decay_threshold: float = 0.40,
+    calendar_only: bool = False,
+    retrain_every_days: int = 30,
+    last_retrain_marker_path: str | None = None,
 ) -> bool:
+    """检查漂移+衰减，需要时触发重训。
+
+    Parameters
+    ----------
+    calendar_only : bool
+        Skip drift / IC-decay checks; only retrain on cadence. Suitable for
+        cron-driven weekly/monthly schedules.
+    retrain_every_days : int
+        Cadence in days when ``calendar_only`` is True.
+    last_retrain_marker_path : str, optional
+        Path to a marker file (mtime used). Defaults to
+        ``data_cache/temp/ml/auto_retrain/<model_name>.lastretrain``.
+    """
     """检查漂移+衰减，需要时触发重训。
 
     Returns
@@ -40,6 +65,30 @@ def check_and_retrain(
     """
     registry = ModelRegistry()
     cache = FactorCache()
+
+    # Calendar-only fast path: retrain on cadence regardless of drift.
+    if calendar_only:
+        marker = Path(last_retrain_marker_path) if last_retrain_marker_path else (
+            Path(__file__).resolve().parent.parent
+            / "data_cache" / "temp" / "ml" / "auto_retrain" / f"{model_name}.lastretrain"
+        )
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        last_ts = marker.stat().st_mtime if marker.exists() else 0.0
+        import time as _time
+        if (_time.time() - last_ts) < retrain_every_days * 86400:
+            logger.info(
+                "Calendar-only: last retrain of '%s' was %.1f days ago (cadence=%d), skipping",
+                model_name, (_time.time() - last_ts) / 86400, retrain_every_days,
+            )
+            return False
+        logger.warning(
+            "Calendar-only: retrain due (>= %d days) for '%s'",
+            retrain_every_days, model_name,
+        )
+        retrained = _do_retrain(model_name, factor_names, start, end)
+        if retrained:
+            marker.touch()
+        return retrained
 
     try:
         _, meta = registry.load_model(model_name)
@@ -173,10 +222,29 @@ if __name__ == "__main__":
     parser.add_argument("--factor-names", required=True, help="comma-separated")
     parser.add_argument("--start", default="2025-01-01")
     parser.add_argument("--end", default="2026-07-08")
+    parser.add_argument(
+        "--calendar-only",
+        action="store_true",
+        help="Skip drift/IC-decay checks; retrain only on cadence (--retrain-every-days).",
+    )
+    parser.add_argument(
+        "--retrain-every-days",
+        type=int,
+        default=30,
+        help="Calendar cadence in days (used with --calendar-only). Default 30.",
+    )
+    parser.add_argument(
+        "--last-retrain-marker",
+        default=None,
+        help="Path to marker file (mtime used to track last retrain).",
+    )
     args = parser.parse_args()
     check_and_retrain(
         args.model_name,
         [f.strip() for f in args.factor_names.split(",")],
         args.start,
         args.end,
+        calendar_only=args.calendar_only,
+        retrain_every_days=args.retrain_every_days,
+        last_retrain_marker_path=args.last_retrain_marker,
     )

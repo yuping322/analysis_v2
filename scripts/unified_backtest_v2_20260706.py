@@ -100,7 +100,7 @@ def corrected_run_bt(close, factor, top_k=30, rebalance="20d", cost_bp=0.8, min_
     }
 
 # ── Build composite scores & backtest ──
-from analysis_v2.ml.platform.primitives.cross_sectional import build_composite
+from analysis_v2.factors.cross_section_ops import build_composite
 
 PS = CORRECTED_PERIOD
 ps, pe = "2018-01-02", "2025-12-31"

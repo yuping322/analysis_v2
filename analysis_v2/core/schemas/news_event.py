@@ -50,10 +50,8 @@ ANALYST_REPORT = CacheTable(
         "symbol": "string",
         "pub_date": "date",
         "title": "string",
-        "author": "string",
         "broker": "string",
         "rating": "string",
-        "target_price": "float64",
         "url": "string",
         "_source": "string",
     }
@@ -289,6 +287,30 @@ STOCK_HOT_RANK = CacheTable(
     concurrent_fetch=False,
 )
 
+NEWS_RAW = CacheTable(
+    name="news_raw",
+    partition_by="date",
+    ttl_hours=1,
+    schema={
+        "date": "date",
+        "content_hash": "string",
+        "cluster_id": "string",
+        "source_id": "string",
+        "source": "string",
+        "title": "string",
+        "content": "string",
+        "url": "string",
+        "pub_ts": "timestamp",
+        "first_seen_at": "timestamp",
+    },
+    primary_key=["content_hash"],
+    priority="P1",
+    storage_layer="daily",
+    frequency="daily",
+    provider_method=None,
+    storage_entity_col=None,
+)
+
 TABLES.register(STOCK_NEWS)
 TABLES.register(NEWS_FLASH)
 TABLES.register(ANALYST_REPORT)
@@ -302,3 +324,4 @@ TABLES.register(NEWS_SENTIMENT_DAILY)
 TABLES.register(INDUSTRY_NEWS_SENTIMENT)
 TABLES.register(CONCEPT_SENTIMENT)
 TABLES.register(STOCK_HOT_RANK)
+TABLES.register(NEWS_RAW)

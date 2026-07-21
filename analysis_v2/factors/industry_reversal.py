@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import pandas as pd
 
+from ..core import FactorCache
 from .base import FactorBase, FactorRegistry
 from .industry import normalize_industry_name
 
@@ -22,25 +23,17 @@ logger = __import__("logging").getLogger(__name__)
 
 
 def _industry_classification_map(level: str = "sw_l1") -> dict[str, str]:
-    """Build symbol → industry name mapping from the meta directory.
+    """Build symbol → industry name mapping from FactorCache.
 
     Returns {symbol: industry_name} where industry_name is Chinese
     (e.g., "银行I", "医药生物I").
     """
-    from ..core.config import CACHE_DIR
-
-    ind_dir = CACHE_DIR / "market_data" / "meta" / "industry"
-    if not ind_dir.exists():
-        logger.warning("Industry meta directory %s not found", ind_dir)
+    cache = FactorCache()
+    meta = cache.load_meta_panel("industry")
+    if meta is None or meta.empty:
+        logger.warning("Industry meta not available via FactorCache")
         return {}
-    fetch_dirs = sorted(ind_dir.glob("fetch_date=*"))
-    if not fetch_dirs:
-        return {}
-    latest = fetch_dirs[-1]
-    parquet_files = sorted(latest.glob("*.parquet"))
-    if not parquet_files:
-        return {}
-    meta = pd.read_parquet(parquet_files[0])
+    meta = meta.copy()
     meta["symbol"] = meta["symbol"].str.lower()
     # Map l2 code to industry name using SHENWAN_L1_INDUSTRIES lookup
     if "industry_l2" in meta.columns:

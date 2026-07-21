@@ -286,7 +286,7 @@ class TestEdgeCases:
 class TestStrategyWeights:
     def test_migrated_jq_strategies_weights_ok(self):
         """Every factor mentioned in strategy weights is now registered."""
-        from analysis_v2.ml.platform.components.strategy.migrated_jq_strategies import (
+        from analysis_v2.strategies.jq.migrated import (
             MIGRATED_JQ_STRATEGIES,
         )
 

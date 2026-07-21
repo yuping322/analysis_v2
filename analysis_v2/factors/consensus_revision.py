@@ -8,15 +8,20 @@
     consensus_dispersion_change_20d 分析师分歧度变化
 
 数据来源：data_download/consensus_snapshot.py 生成的每日快照 Parquet
+单文件读取（date=YYYY-MM-DD/analyst_forecast.parquet），不走分区遍历。
+
+注：consensus_snapshots 暂未接入 FactorCache.load_meta_panel，
+    文件存在性检查通过一次性 _prime_snapshot_index() 索引缓存，
+    避免每次 compute_batch 都 .exists() 探盘。后续接入 FactorCache 后可删。
 """
 
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import ClassVar
 
-import duckdb
 import numpy as np
 import pandas as pd
 
@@ -27,60 +32,98 @@ logger = logging.getLogger(__name__)
 
 
 def _load_consensus_snapshot(date: str) -> pd.DataFrame:
-    """用 DuckDB 读取指定日期的分析师预期快照
+    """读取指定日期的分析师预期快照。
 
     格式: data_cache/consensus_snapshots/date=YYYY-MM-DD/analyst_forecast.parquet
 
     返回 DataFrame: symbol, eps_mean, eps_min, eps_max, num_analysts
     快照不存在时返回空 DataFrame。
+    注：单文件读取（非分区遍历），用 pd.read_parquet 而非 DuckDB。
     """
     snap_dir = Path(CONSENSUS_SNAPSHOT_DIR)
-    date_partition = f"date={date}"
-    snap_path = snap_dir / date_partition / "analyst_forecast.parquet"
+    snap_path = snap_dir / f"date={date}" / _SNAPSHOT_FILENAME
 
-    if not snap_path.exists():
+    if date not in _list_snapshot_dates(snap_dir):
         return pd.DataFrame()
 
     try:
-        con = duckdb.connect()
-        result = con.execute(
-            "SELECT symbol, eps_mean, eps_min, eps_max, num_analysts "
-            f"FROM read_parquet('{snap_path}')"
-        ).fetchdf()
-        con.close()
-        return result
+        return pd.read_parquet(
+            snap_path,
+            columns=["symbol", "eps_mean", "eps_min", "eps_max", "num_analysts"],
+        )
     except Exception as e:
         logger.debug("Failed to read snapshot %s: %s", snap_path, e)
         return pd.DataFrame()
 
 
-def _find_nearest_snapshot_date(target_date: str, max_lookback_days: int = 5) -> str | None:
-    """向前查找最近（含 target_date）的快照日期"""
-    from datetime import datetime, timedelta
+_SNAPSHOT_FILENAME = "analyst_forecast.parquet"
 
+
+def _list_snapshot_dates(snap_dir: Path | None = None) -> set[str]:
+    """返回快照根目录下已存在快照的日期集合。
+
+    注意：仅扫描顶层 date=YYYY-MM-DD 目录，不深入子目录；
+    每次现算以尊重 monkeypatch（测试用 tmp_path 替换 CONSENSUS_SNAPSHOT_DIR）。
+    调用方命中日期后再 pd.read_parquet 读单文件（不走分区遍历）。
+    """
+    if snap_dir is None:
+        snap_dir = Path(CONSENSUS_SNAPSHOT_DIR)
+    if not snap_dir.exists():
+        return set()
+    index: set[str] = set()
+    for child in snap_dir.iterdir():
+        if child.is_dir() and child.name.startswith("date="):
+            ds = child.name[len("date=") :]
+            if (child / _SNAPSHOT_FILENAME).exists():
+                index.add(ds)
+    return index
+
+
+def _find_snapshot_date(
+    target_date: str,
+    direction: str = "backward",
+    window_days: int = 5,
+) -> str | None:
+    """在窗口内查找已存在的快照日期。
+
+    Args:
+        target_date: 锚点日期 YYYY-MM-DD
+        direction: ``"backward"``（向前回溯）或 ``"forward"``（向后看）
+        window_days: 搜索窗口天数
+    """
     target = datetime.strptime(target_date, "%Y-%m-%d")
-    snap_dir = Path(CONSENSUS_SNAPSHOT_DIR)
-    for offset in range(max_lookback_days + 1):
-        check = target - timedelta(days=offset)
+    index = _list_snapshot_dates()
+    step = 1 if direction == "forward" else -1
+    for offset in range(window_days + 1):
+        check = target + timedelta(days=offset * step)
         ds = check.strftime("%Y-%m-%d")
-        if (snap_dir / f"date={ds}" / "analyst_forecast.parquet").exists():
+        if ds in index:
             return ds
     return None
 
 
-def _find_past_snapshot_date(base_date: str, lookback_days: int) -> str | None:
-    """查找过去 lookback_days 附近存在的快照日期"""
-    from datetime import datetime, timedelta
+def _find_nearest_snapshot_date(
+    target_date: str, max_lookback_days: int = 5
+) -> str | None:
+    """向前查找最近（含 target_date）的快照日期（向后兼容包装）"""
+    return _find_snapshot_date(
+        target_date, direction="backward", window_days=max_lookback_days
+    )
 
-    target = datetime.strptime(base_date, "%Y-%m-%d") - timedelta(days=lookback_days)
-    # 在 target -2 ~ +2 范围内找
-    snap_dir = Path(CONSENSUS_SNAPSHOT_DIR)
-    for offset in range(-2, 3):
-        check = target + timedelta(days=offset)
-        ds = check.strftime("%Y-%m-%d")
-        if (snap_dir / f"date={ds}" / "analyst_forecast.parquet").exists():
-            return ds
-    return _find_nearest_snapshot_date(target.strftime("%Y-%m-%d"), max_lookback_days=5)
+
+def _find_past_snapshot_date(base_date: str, lookback_days: int) -> str | None:
+    """查找过去 lookback_days 附近存在的快照日期（向后兼容包装）
+
+    先在 [lookback-2, lookback+2] 范围内精确匹配；找不到再向前回溯 5 天。
+    """
+    target = (
+        datetime.strptime(base_date, "%Y-%m-%d") - timedelta(days=lookback_days)
+    ).strftime("%Y-%m-%d")
+    # 先 ±2 天精确匹配
+    found = _find_snapshot_date(target, direction="backward", window_days=2)
+    if found is not None:
+        return found
+    return _find_snapshot_date(target, direction="backward", window_days=5)
 
 
 class ConsensusRevisionFactor(FactorBase):
@@ -141,7 +184,9 @@ class ConsensusRevisionFactor(FactorBase):
         past_date = _find_past_snapshot_date(now_date, self._lookback)
         if past_date is None:
             logger.debug(
-                "No past snapshot %d days before %s", self._lookback, now_date,
+                "No past snapshot %d days before %s",
+                self._lookback,
+                now_date,
             )
             return pd.DataFrame()
 
@@ -176,14 +221,12 @@ class ConsensusRevisionFactor(FactorBase):
         elif self._metric == "dispersion_change":
             # dispersion_t - dispersion_{t-past}
             # dispersion = (eps_max - eps_min) / |eps_mean|
-            disp_now = (
-                (merged["eps_max_now"] - merged["eps_min_now"])
-                / merged["eps_mean_now"].abs().replace(0, np.nan)
-            )
-            disp_past = (
-                (merged["eps_max_past"] - merged["eps_min_past"])
-                / merged["eps_mean_past"].abs().replace(0, np.nan)
-            )
+            disp_now = (merged["eps_max_now"] - merged["eps_min_now"]) / merged[
+                "eps_mean_now"
+            ].abs().replace(0, np.nan)
+            disp_past = (merged["eps_max_past"] - merged["eps_min_past"]) / merged[
+                "eps_mean_past"
+            ].abs().replace(0, np.nan)
             values = disp_now - disp_past
 
         else:
@@ -191,7 +234,10 @@ class ConsensusRevisionFactor(FactorBase):
             return pd.DataFrame()
 
         result = pd.DataFrame(
-            {row["symbol"]: values.iloc[i] for i, (_, row) in enumerate(merged.iterrows())},
+            {
+                row["symbol"]: values.iloc[i]
+                for i, (_, row) in enumerate(merged.iterrows())
+            },
             index=[pd.Timestamp(now_date)],
         )
         # 填充缺失 symbols（不在快照中的）为 NaN
@@ -209,6 +255,7 @@ class ConsensusRevisionFactor(FactorBase):
 
 # ── 注册 4 个因子 ───────────────────────────────────────────────────
 
+
 @FactorRegistry.register("consensus_eps_revision_5d")
 class ConsensusEpsRevision5d(ConsensusRevisionFactor):
     name = "consensus_eps_revision_5d"
@@ -222,7 +269,9 @@ class ConsensusEpsRevision5d(ConsensusRevisionFactor):
     )
 
     def __init__(self):
-        super().__init__(name="consensus_eps_revision_5d", lookback_days=5, metric="eps_revision")
+        super().__init__(
+            name="consensus_eps_revision_5d", lookback_days=5, metric="eps_revision"
+        )
 
 
 @FactorRegistry.register("consensus_eps_revision_20d")
@@ -233,7 +282,9 @@ class ConsensusEpsRevision20d(ConsensusRevisionFactor):
 
     def __init__(self):
         super().__init__(
-            name="consensus_eps_revision_20d", lookback_days=20, metric="eps_revision",
+            name="consensus_eps_revision_20d",
+            lookback_days=20,
+            metric="eps_revision",
         )
 
 

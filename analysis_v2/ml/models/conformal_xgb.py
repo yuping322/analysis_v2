@@ -17,7 +17,7 @@ import pandas as pd
 if TYPE_CHECKING:
     from analysis_v2.ml.platform.protocols.context import Context
 
-from analysis_v2.ml.platform.protocols.component import ComponentBase, ComponentMeta
+from analysis_v2.core.component import ComponentBase, ComponentMeta
 
 logger = logging.getLogger(__name__)
 
@@ -112,6 +112,48 @@ class ConformalXGBTrainer:
             )
 
         return results
+
+    def track_coverage(
+        self,
+        y_true: np.ndarray,
+        y_pred: pd.DataFrame,
+        target_coverage: float | None = None,
+        coverage_warn_gap: float = 0.05,
+    ) -> dict[str, Any]:
+        """Track realised coverage of a conformal prediction interval.
+
+        Parameters
+        ----------
+        y_true : np.ndarray, shape (n_samples,)
+            Realised forward returns / labels.
+        y_pred : pd.DataFrame
+            Output of :meth:`predict`. Must have ``lower`` and ``upper`` columns.
+        target_coverage : float, optional
+            Desired coverage (e.g. 0.95). Defaults to ``1 - config.significance``.
+        coverage_warn_gap : float
+            Tolerated gap below target before triggering ``alert``.
+
+        Returns
+        -------
+        dict with keys ``coverage_rate``, ``target``, ``n``, ``gap``, ``alert``.
+        """
+        if y_pred is None or len(y_pred) == 0 or len(y_true) == 0:
+            return {"coverage_rate": float("nan"), "n": 0, "alert": False}
+        if target_coverage is None:
+            target_coverage = 1.0 - self.config.significance
+        lower = y_pred["lower"].to_numpy()
+        upper = y_pred["upper"].to_numpy()
+        n = min(len(y_true), len(lower))
+        inside = (y_true[:n] >= lower[:n]) & (y_true[:n] <= upper[:n])
+        coverage = float(inside.mean()) if n > 0 else float("nan")
+        gap = target_coverage - coverage
+        return {
+            "coverage_rate": coverage,
+            "target": float(target_coverage),
+            "gap": float(gap),
+            "alert": bool(gap > coverage_warn_gap),
+            "n": int(n),
+        }
 
     def predict(
         self,

@@ -175,7 +175,7 @@ def _cmd_list_cached(args) -> int:
 
 
 def _cmd_rank(args) -> int:
-    from analysis_v2.evaluation.unified import FactorEval
+    from analysis_v2.evaluation.statistics import FactorEval
 
     cache, s, e = _get_cache(args.start, args.end)
     available = cache.list_available(s, e)

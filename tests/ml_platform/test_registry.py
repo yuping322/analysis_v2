@@ -4,7 +4,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from analysis_v2.ml.platform.protocols.component import ComponentBase, ComponentMeta, Lifecycle
+from analysis_v2.core.component import ComponentBase, ComponentMeta, Lifecycle
 from analysis_v2.ml.platform.registry import ComponentRegistry, RegistryError
 
 

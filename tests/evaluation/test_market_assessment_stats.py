@@ -16,16 +16,16 @@ import pytest
 from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
     DIMENSION_FACTOR_MAP,
 )
-from analysis_v2.evaluation.market_assessment import (
+from analysis_v2.evaluation.pipeline.market_assessment import (
     get_preset_dimensions,
     list_presets,
     print_summary,
 )
-from analysis_v2.evaluation.market_assessment._pipeline import (
+from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
     _analyze_market_state,
     get_resolved_preset,
 )
-from analysis_v2.evaluation.market_assessment._presets import (
+from analysis_v2.evaluation.pipeline.market_assessment._presets import (
     PRESETS,
     PRESET_4D,
     PRESET_8D,

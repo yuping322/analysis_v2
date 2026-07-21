@@ -1,10 +1,22 @@
-"""EvalProtocol 加载器。"""
+"""EvalProtocol — 评估协议契约。
+
+load_protocol() 加载阈值/口径配置（v1.yaml）；package.py 是该协议的
+序列化打包格式（CandidatePackage/CertificatePackage/PackageIO，原
+reporting/package_protocol.py 迁入）。
+"""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 import yaml
+
+from .package import (
+    CandidatePackage,
+    CandidatePackageManifest,
+    CertificatePackage,
+    PackageIO,
+)
 
 
 def load_protocol(version: str = "v1") -> dict:
@@ -15,3 +27,12 @@ def load_protocol(version: str = "v1") -> dict:
         raise FileNotFoundError(msg)
     with open(path) as f:
         return yaml.safe_load(f)
+
+
+__all__ = [
+    "CandidatePackage",
+    "CandidatePackageManifest",
+    "CertificatePackage",
+    "PackageIO",
+    "load_protocol",
+]

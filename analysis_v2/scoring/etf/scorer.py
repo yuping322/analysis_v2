@@ -5,34 +5,35 @@ from __future__ import annotations
 import os
 import time
 from datetime import datetime
-from typing import Optional
 
 import pandas as pd
 
-from .config import SCORE_ADJUSTMENTS, MIN_TRADING_DAYS
-from .categories import classify_etf, get_weights, get_star_rating, get_star_label
-from .filters import hard_filters
+from analysis_v2.core.config import TEMP_EVALUATION_DIR
+from analysis_v2.core.store.normalize import normalize_for_storage
+
+from .categories import classify_etf, get_star_label, get_star_rating, get_weights
+from .config import MIN_TRADING_DAYS, SCORE_ADJUSTMENTS
 from .dimensions import (
-    score_return_from_hist,
-    score_return_from_achievement,
-    compute_risk_metrics_from_daily,
-    score_risk,
     compute_liquidity_metrics,
-    score_liquidity,
-    score_cost,
-    score_stability_from_achievement,
+    compute_risk_metrics_from_daily,
     compute_tracking_quality,
     liquidity_grade,
+    score_cost,
+    score_liquidity,
+    score_return_from_achievement,
+    score_return_from_hist,
+    score_risk,
+    score_stability_from_achievement,
 )
-from .tags import assign_tags
+from .filters import hard_filters
 from .report import generate_markdown_report
-from analysis_v2.core.store.normalize import normalize_for_storage
+from .tags import assign_tags
 
 
 class ETFEvaluator:
     """ETF/基金综合评价器"""
 
-    EVAL_CACHE_DIR = "data_cache/temp/evaluation"
+    EVAL_CACHE_DIR = str(TEMP_EVALUATION_DIR)
 
     def __init__(self, use_cached=True, api_delay=0.3):
         self.use_cached = use_cached
@@ -50,7 +51,6 @@ class ETFEvaluator:
     def _load_cached_data(self):
         """加载已缓存的数据"""
         # 已非常慢，不预加载
-        pass
 
     def load_all_etfs(self) -> pd.DataFrame:
         """加载ETF列表并分类"""
@@ -67,7 +67,7 @@ class ETFEvaluator:
         el["category"] = el["name"].apply(classify_etf)
         return el
 
-    def load_etf_hist(self, code: str) -> Optional[pd.DataFrame]:
+    def load_etf_hist(self, code: str) -> pd.DataFrame | None:
         """加载ETF日行情（从分区路径补 date 列）"""
         if code in self._hist_cache:
             return self._hist_cache[code]
@@ -100,7 +100,7 @@ class ETFEvaluator:
 
     def load_etf_panel(
         self, lookback_days: int = 260
-    ) -> Optional[pd.DataFrame]:
+    ) -> pd.DataFrame | None:
         """批量加载ETF日行情面板（CLI 用，pyarrow dataset 分区下推，~0.2s 取一年）。
 
         返回 DataFrame 的列为：
@@ -123,7 +123,7 @@ class ETFEvaluator:
         df["date"] = pd.to_datetime(df["date"])
         return df
 
-    def fetch_achievement(self, code: str) -> Optional[pd.DataFrame]:
+    def fetch_achievement(self, code: str) -> pd.DataFrame | None:
         """获取成就数据（带缓存）"""
         if code in self._achievement_cache:
             return self._achievement_cache[code]
@@ -170,8 +170,8 @@ class ETFEvaluator:
         code: str,
         name: str,
         category: str,
-        hist_df: Optional[pd.DataFrame] = None,
-        ach_df: Optional[pd.DataFrame] = None,
+        hist_df: pd.DataFrame | None = None,
+        ach_df: pd.DataFrame | None = None,
     ) -> dict:
         """单只ETF/基金评价"""
         # --- Step 1: 数据准备 ---
@@ -332,7 +332,7 @@ class ETFEvaluator:
         return valid
 
     def evaluate_all(
-        self, max_per_category: Optional[int] = None, output: str = "markdown"
+        self, max_per_category: int | None = None, output: str = "markdown"
     ):
         """全量评价"""
         print("Loading ETF list...")
@@ -409,11 +409,11 @@ class ETFEvaluator:
 
     def run_quick_panel(
         self,
-        etfs: Optional[pd.DataFrame] = None,
-        panel: Optional[pd.DataFrame] = None,
+        etfs: pd.DataFrame | None = None,
+        panel: pd.DataFrame | None = None,
         lookback_days: int = 260,
-        category: Optional[str] = None,
-        top: Optional[int] = None,
+        category: str | None = None,
+        top: int | None = None,
     ) -> list[dict]:
         """快速评分（CLI 入口）。
 

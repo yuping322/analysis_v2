@@ -63,6 +63,8 @@ _SOURCE_CALL_TIMEOUT_OVERRIDES: dict[str, float] = {
     "get_institutional_research": 30.0,
     "get_margin_trading": 120.0,
     "get_dragon_tiger_summary": 600.0,
+    # 集合竞价获取 tick 数据需要更长时间（AKShare 逐笔 HTTP）
+    "get_call_auction": 20.0,
     # 新闻类接口需要更长时间（akshare 5 源并发 HTTP）
     "get_news_flash": 30.0,
 }
@@ -77,14 +79,33 @@ class ErrorType(Enum):
 API_ERROR_EXCEPTIONS = (KeyError, ValueError, TypeError, IndexError)
 
 
+# 消息级瞬态错误特征：部分数据源抛通用 Exception 但携带可重试的错误信息
+_RETRYABLE_MSG_SIGNALS = (
+    "rate limit",
+    "timeout",
+    "timed out",
+    "connection",
+    "temporarily",
+    "too many requests",
+    "429",
+    "502",
+    "503",
+    "504",
+    "频率超限",
+    "超时",
+    "连接",
+    "重试",
+)
+
+
 def classify_error(e: Exception) -> ErrorType:
-    msg = str(e)
     if isinstance(e, RETRYABLE_EXCEPTIONS):
+        return ErrorType.RETRYABLE
+    msg = str(e).lower()
+    if any(sig in msg for sig in _RETRYABLE_MSG_SIGNALS):
         return ErrorType.RETRYABLE
     if isinstance(e, API_ERROR_EXCEPTIONS):
         return ErrorType.API_ERROR
-    if "频率超限" in msg or "rate limit" in msg.lower():
-        return ErrorType.RETRYABLE
     return ErrorType.FATAL
 
 
@@ -117,6 +138,7 @@ _RETRY_CONFIG = {
     "get_stock_daily": {"max_retries": 0, "backoff": 0.5, "backoff_factor": 1.0},
     "get_index_daily": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
     "get_valuation": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
+    "get_daily_basic": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
     "get_financial": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
     "get_finance_indicators": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
     "get_dividend": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
@@ -215,6 +237,7 @@ _METHOD_PRIORITY = {
     "get_index_spot": ["eastmoney", "akshare", "baostock"],
     "get_index_minute": ["akshare", "eastmoney", "baostock", "tushare"],
     "get_valuation": ["akshare", "eastmoney", "joinquant", "tushare", "lixinger"],
+    "get_daily_basic": ["tushare", "akshare", "eastmoney"],
     "get_financial": ["joinquant", "akshare", "eastmoney", "baostock"],
     "get_finance_indicators": ["eastmoney", "akshare", "baostock"],
     "get_north_money": ["eastmoney"],
@@ -405,6 +428,7 @@ _ROUTER_CATEGORY: dict[str, tuple] = {
     "get_stock_minute": ("daily_ohlcv", {}),
     "get_call_auction": ("trading_events", {}),
     "get_valuation": ("valuation", {}),
+    "get_daily_basic": ("daily", {}),
     "get_index_valuation": ("valuation", {}),
     "get_financial": ("financials", {}),
     "get_finance_indicators": ("financials", {}),

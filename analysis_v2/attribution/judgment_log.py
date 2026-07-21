@@ -8,15 +8,17 @@
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
 import duckdb
-import numpy as np
 import pandas as pd
 
 from analysis_v2.core.config import JUDGMENT_LOG_PATH
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -354,20 +356,12 @@ class JudgmentLog:
                         "confirmed": 1 if excess > 0 else 0,
                     })
         else:
-            # ── Simulated data fallback ──
-            for _, row in judgments_df.iterrows():
-                for horizon in horizon_days:
-                    np.random.seed(hash(f"{row['id']}_{horizon}") % (2**31))
-                    fwd_ret = float(np.random.randn() * 0.05)
-                    rows.append({
-                        "judgment_id": row["id"],
-                        "horizon_days": horizon,
-                        "forward_return": fwd_ret,
-                        "benchmark_return": 0.0,
-                        "excess_return": fwd_ret,
-                        "max_drawdown": 0.0,
-                        "confirmed": 1 if fwd_ret > 0 else 0,
-                    })
+            # ── 无行情数据: 不写模拟/随机结果，判断保持未回填状态 ──
+            logger.warning(
+                "compute_outcomes: no market_data_glob provided; "
+                "%d judgment(s) left unfilled (no simulated data written)",
+                len(judgments_df),
+            )
 
         outcomes_df = pd.DataFrame(rows)
         if not outcomes_df.empty:

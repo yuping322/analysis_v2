@@ -31,7 +31,7 @@ print(f"Loaded: {len(loaded)} factors")
 close = cache.load_market_panel("2018-01-01", "2025-12-31")["close"]
 print(f"Close: {close.shape}")
 
-from analysis_v2.ml.platform.primitives.cross_sectional import build_composite
+from analysis_v2.factors.cross_section_ops import build_composite
 
 def corrected_bt(close, factor, top_k=30, rebalance="20d", cost_bp=0.8, min_stocks=10):
     idx = factor.index.intersection(close.index).sort_values()

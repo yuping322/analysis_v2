@@ -707,20 +707,19 @@ class DragonTigerAlphaSignal(SignalBase):
 
         # Fallback: read parquet directly
         try:
-            import duckdb
-            con = duckdb.connect()
-            dt_df = con.execute(f"""
-                SELECT symbol, date, SUM(net_amount) as net_amount
-                FROM read_parquet('data_cache/market_data/daily/dragon_tiger/*/data.parquet',
-                                  union_by_name=true)
-                WHERE date = '{end_date}'::DATE
-                GROUP BY symbol, date
-                ORDER BY net_amount DESC
-            """).fetchdf()
-            if not dt_df.empty:
-                return dt_df
+            from analysis_v2.data.event_live import fetch as _fetch_event
+            dt_df = _fetch_event("dragon_tiger", date=end_date)
+            if dt_df is None or dt_df.empty:
+                return None
+            if "net_amount" in dt_df.columns:
+                agg = (
+                    dt_df.groupby(["symbol", "date"], as_index=False)["net_amount"]
+                    .sum()
+                    .sort_values("net_amount", ascending=False)
+                )
+                return agg
+            return dt_df
         except Exception as e:
             logger.debug("DragonTigerAlphaSignal: parquet fallback failed: %s", e)
 
         return None
-

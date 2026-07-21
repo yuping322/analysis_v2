@@ -14,9 +14,10 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-import duckdb
 import numpy as np
 import pandas as pd
+
+from analysis_v2.core import FactorCache
 
 from .base import SignalBase, SignalRegistry
 
@@ -123,36 +124,43 @@ class SealQualityRealSignal(SignalBase):
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
 
-        con = duckdb.connect()
-
-        # 1. 加载涨停池数据
-        where_date = ""
-        if end_date:
-            where_date = f"AND date::DATE <= '{end_date}'"
-
-        lup = con.sql(f"""
-            SELECT *, date::DATE as d
-            FROM read_parquet('{lup_dir}/date=*/limit_up.parquet', union_by_name=true)
-            WHERE 1=1 {where_date}
-            ORDER BY d, 代码
-        """).fetchdf()
-        if len(lup) == 0:
-            con.close()
+        from datetime import datetime as _dt
+        if end_date is None:
+            end_date = _dt.now().strftime("%Y-%m-%d")
+        cache = FactorCache()
+        # 1. 加载涨停池数据（新位置 daily/limit_up_pool/）
+        lup_panels = cache.load_meta_panel(
+            "limit_up_pool", "2015-01-01", end_date, ignore_partition=True,
+        )
+        if not isinstance(lup_panels, dict) or not lup_panels:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
-
+        lup_rows: list[pd.DataFrame] = []
+        for dt, df_dt in lup_panels.items():
+            if df_dt is None or df_dt.empty or "symbol" not in df_dt.columns:
+                continue
+            df_dt = df_dt.copy()
+            df_dt["d"] = pd.to_datetime(dt)
+            lup_rows.append(df_dt)
+        if not lup_rows:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+        lup = pd.concat(lup_rows, ignore_index=True)
+        # 新缓存列名英文：代码→symbol, 流通市值→float_mkt_cap,
+        # 首次封板时间→first_limit_time, 炸板次数→open_times, 封板资金→缺省 0
+        if "封板资金" not in lup.columns:
+            lup["封板资金"] = 0.0
         # 2. 加载 stock_daily 用于 premium 计算
-        sd = con.sql(f"""
-            SELECT SPLIT_PART(symbol, '.', 1) as code,
-                   date::DATE as d, change_pct
-            FROM read_parquet('{daily_dir}/*/data.parquet',
-                              union_by_name=true, hive_partitioning=true)
-            WHERE change_pct IS NOT NULL
-              AND change_pct > -50 AND change_pct < 50
-              {where_date.replace('date', 'date::DATE') if end_date else ''}
-            ORDER BY code, d
-        """).fetchdf()
-
-        con.close()
+        panels = cache.load_market_panel(
+            "2015-01-01", end_date, columns=["change_pct"],
+        )
+        change_pct = panels.get("change_pct")
+        if change_pct is None or change_pct.empty:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+        long_cp = change_pct.stack().rename("change_pct").reset_index()
+        long_cp = long_cp[long_cp["change_pct"].notna()]
+        long_cp = long_cp[long_cp["change_pct"].between(-50, 50)]
+        long_cp["code"] = long_cp["symbol"].str.split(".").str[0]
+        long_cp["d"] = pd.to_datetime(long_cp["date"])
+        sd = long_cp[["code", "d", "change_pct"]].sort_values(["code", "d"])
 
         if len(sd) == 0:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
@@ -270,34 +278,39 @@ class PremiumTimingRealSignal(SignalBase):
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
 
 
-        con = duckdb.connect()
-
-        where_date = ""
-        if end_date:
-            where_date = f"AND d <= '{end_date}'"
-
-        lup = con.sql(f"""
-            SELECT *, date::DATE as d
-            FROM read_parquet('{lup_dir}/date=*/limit_up.parquet', union_by_name=true)
-            WHERE 1=1 {where_date}
-            ORDER BY d, 代码
-        """).fetchdf()
-
-        if len(lup) == 0:
-            con.close()
+        from datetime import datetime as _dt
+        if end_date is None:
+            end_date = _dt.now().strftime("%Y-%m-%d")
+        cache = FactorCache()
+        lup_panels = cache.load_meta_panel(
+            "limit_up_pool", "2015-01-01", end_date, ignore_partition=True,
+        )
+        if not isinstance(lup_panels, dict) or not lup_panels:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
-
-        sd = con.sql(f"""
-            SELECT SPLIT_PART(symbol, '.', 1) as code,
-                   date::DATE as d, change_pct
-            FROM read_parquet('{daily_dir}/*/data.parquet',
-                              union_by_name=true, hive_partitioning=true)
-            WHERE change_pct IS NOT NULL AND change_pct > -50 AND change_pct < 50
-              {where_date.replace('d', 'date::DATE') if end_date else ''}
-            ORDER BY code, d
-        """).fetchdf()
-
-        con.close()
+        lup_rows: list[pd.DataFrame] = []
+        for dt, df_dt in lup_panels.items():
+            if df_dt is None or df_dt.empty or "symbol" not in df_dt.columns:
+                continue
+            df_dt = df_dt.copy()
+            df_dt["d"] = pd.to_datetime(dt)
+            lup_rows.append(df_dt)
+        if not lup_rows:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+        lup = pd.concat(lup_rows, ignore_index=True)
+        if "封板资金" not in lup.columns:
+            lup["封板资金"] = 0.0
+        panels = cache.load_market_panel(
+            "2015-01-01", end_date, columns=["change_pct"],
+        )
+        change_pct = panels.get("change_pct")
+        if change_pct is None or change_pct.empty:
+            return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])
+        long_cp = change_pct.stack().rename("change_pct").reset_index()
+        long_cp = long_cp[long_cp["change_pct"].notna()]
+        long_cp = long_cp[long_cp["change_pct"].between(-50, 50)]
+        long_cp["code"] = long_cp["symbol"].str.split(".").str[0]
+        long_cp["d"] = pd.to_datetime(long_cp["date"])
+        sd = long_cp[["code", "d", "change_pct"]].sort_values(["code", "d"])
 
         if len(sd) == 0:
             return pd.DataFrame(columns=["date", "type", "direction", "strength", "metadata"])

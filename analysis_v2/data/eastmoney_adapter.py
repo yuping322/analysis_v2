@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import socket
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -35,6 +36,10 @@ logger = logging.getLogger(__name__)
 _NETWORK_TIMEOUT = 10
 _CIRCUIT_THRESHOLD = 5
 _CIRCUIT_COOLDOWN = 300
+
+# Stray Chinese column detection — used by get_financial to drop original Sina API
+# columns after mapping to English names, preventing extra columns leaking into storage.
+_CHINESE_RE = re.compile(r"[\u4e00-\u9fff]")
 
 
 @contextmanager
@@ -449,47 +454,79 @@ class EastMoneyDataSource(AbstractDataSource):
     def get_call_auction(self, symbol: str, date: str) -> pd.DataFrame:
         """集合竞价
 
+        从腾讯财经分笔API取第一页（包含集合竞价成交记录）。
+        AKShare 的 `stock_zh_a_tick_tx_js` 会遍历全部分页，对活跃标的耗时过长
+        （100+ HTTP 请求），故改为直接 HTTP 请求取第 0 页，仅返回集合竞价时段
+        （09:25-09:30, 14:57-15:00）的成交记录，匹配后索引。
+
         东方财富页面: https://gu.qq.com
         API: https://web.sqt.gtimg.cn/q=sh600519
         """
         self._require_available()
         try:
-            ak_symbol = self._normalize_symbol(symbol)
-            try:
-                # akshare >= 1.14 renamed stock_zh_a_tick_txjs -> stock_zh_a_tick_tx_js
-                df = ak.stock_zh_a_tick_tx_js(symbol=ak_symbol)
-                col_map = {
-                    "成交时间": "time",
-                    "成交价格": "price",
-                    "成交量": "volume",
-                    "成交金额": "amount",
-                    "性质": "trade_type",
-                }
-            except AttributeError:
-                # Fallback for older akshare (pre-1.14)
-                fmt_date = self._normalize_date(date)
-                try:
-                    df = ak.stock_zh_a_tick_txjs(symbol=ak_symbol, trade_date=fmt_date)
-                    col_map = {
-                        "时间": "time",
-                        "价格": "price",
-                        "成交量": "volume",
-                        "成交额": "amount",
-                        "买盘量": "bid_volume",
-                        "卖盘量": "ask_volume",
-                    }
-                except (AttributeError, Exception):
-                    # akshare removed both tx_js and txjs tick APIs — return empty gracefully
-                    return pd.DataFrame()
-            if df is None or df.empty:
+            code = self._normalize_symbol(symbol)
+            if not code:
                 return pd.DataFrame()
+            prefix = "sh" if code.startswith(("6", "68")) else "sz"
+            tx_symbol = f"{prefix}{code}"
+
+            # 直接 HTTP 请求，只取第 0 页（含集合竞价），避免 AKShare 遍历全部分页
+            url = "http://stock.gtimg.cn/data/index.php"
+            params = {"appn": "detail", "action": "data", "c": tx_symbol, "p": 0}
+            r = requests.get(url, params=params, timeout=10)
+            r.raise_for_status()
+
+            text_data = r.text
+            if "=" not in text_data:
+                return pd.DataFrame()
+
+            # 解析响应：v_detail_data_XXXX=[0,"rec1|rec2|..."]
+            bracket_idx = text_data.find("[")
+            if bracket_idx < 0:
+                return pd.DataFrame()
+
+            # 安全解析 JavaScript 数组字面量
+            import ast
+
+            arr_text = text_data[bracket_idx:].rstrip().rstrip(";")
+            arr = ast.literal_eval(arr_text)
+            if not isinstance(arr, (list, tuple)) or len(arr) < 2:
+                return pd.DataFrame()
+
+            records_str = str(arr[1])
+            records = records_str.split("|")
+
+            rows = []
+            for rec in records:
+                parts = rec.split("/")
+                if len(parts) >= 6:
+                    t = parts[1]
+                    # 只保留集合竞价时段（开盘 < 09:30，收盘 > 14:57）
+                    if t < "09:30:00" or t > "14:57:00":
+                        rows.append({
+                            "成交时间": t,
+                            "成交价格": parts[2],
+                            "成交量": parts[4],
+                            "成交金额": parts[5],
+                            "性质": parts[6] if len(parts) > 6 else "",
+                        })
+
+            if not rows:
+                return pd.DataFrame()
+
+            df = pd.DataFrame(rows)
+            col_map = {
+                "成交时间": "time",
+                "成交价格": "price",
+                "成交量": "volume",
+                "成交金额": "amount",
+                "性质": "trade_type",
+            }
             df = self._normalize_df_columns(df, col_map)
-            if "time" in df.columns:
-                df["datetime"] = pd.to_datetime(date + " " + df["time"].astype(str))
-                df = df.set_index("datetime")
-                df.index = pd.DatetimeIndex(df.index)
-            numeric_cols = [c for c in ["price", "volume", "amount", "bid_volume", "ask_volume"] if c in df.columns]
-            df = self._to_numeric_cols(df, numeric_cols)
+            df["datetime"] = pd.to_datetime(date + " " + df["time"].astype(str))
+            df = df.set_index("datetime")
+            df.index = pd.DatetimeIndex(df.index)
+            df = self._to_numeric_cols(df, ["price", "volume", "amount"])
             return df.sort_index()
         except Exception as e:
             log_api_error(f"get_call_auction for {symbol} on {date}", e)
@@ -828,6 +865,23 @@ class EastMoneyDataSource(AbstractDataSource):
                 for old, new in field_map.items():
                     if old in df.columns:
                         df[new] = df[old]
+            # Drop original Chinese columns (mapped to English above) so they
+            # don't leak into storage as duplicate extras.
+            df = df.drop(
+                columns=[c for c in field_map if c in df.columns], errors="ignore"
+            )
+            # Drop the exclude_cols (data-source metadata) after numeric
+            # conversion — they served their purpose during parsing.
+            df = df.drop(columns=list(exclude_cols), errors="ignore")
+            # Final whitelist: drop any remaining stray Chinese-named columns
+            # (e.g. fields we didn't map, or new fields Sina adds in the future).
+            _stray_chinese = [
+                c
+                for c in df.columns
+                if isinstance(c, str) and _CHINESE_RE.search(c)
+            ]
+            if _stray_chinese:
+                df = df.drop(columns=_stray_chinese, errors="ignore")
             return df.sort_index()
         except Exception as e:
             log_api_error(f"get_financial for {symbol}, table={table}", e)

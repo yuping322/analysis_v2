@@ -138,6 +138,20 @@ def align_panels(
             common_dates = common_dates.intersection(cd)
             common_cols = common_cols.intersection(cs)
 
+        # Normalize column case to uppercase for cross-source alignment
+        # (FactorCache stores lowercase .sz/.sh, close data uses uppercase .SZ/.SH)
+        if hasattr(factor_panel.columns, 'str'):
+            factor_panel.columns = factor_panel.columns.str.upper()
+        for p in periods:
+            rp = returns_panel[p]
+            if hasattr(rp.columns, 'str'):
+                rp.columns = rp.columns.str.upper()
+            returns_panel[p] = rp
+        # Recompute common_cols after normalization
+        common_cols = factor_panel.columns
+        for p in periods:
+            common_cols = common_cols.intersection(returns_panel[p].columns).unique()
+
         if len(common_cols) < 1 or len(common_dates) < min_dates:
             return None, None
 

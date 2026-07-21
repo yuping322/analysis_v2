@@ -95,7 +95,7 @@ def _cmd_chart(args: argparse.Namespace) -> int:
             from pathlib import Path
 
             proj_root = Path(__file__).parent.parent.parent
-            cache_dir = proj_root / "data_cache" / "temp" / "reports"
+            cache_dir = TEMP_REPORTS_DIR
             os.makedirs(cache_dir, exist_ok=True)
             output = str(cache_dir / f"chart_{args.type}.html")
         if args.type == "equity-curve":

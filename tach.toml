@@ -17,10 +17,6 @@ depends_on = [{path = "analysis_v2.core"}]
 path = "analysis_v2.data_download"
 depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}]
 
-[[modules]]
-path = "analysis_v2.integrations"
-depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}]
-
 # Layer 1: 计算层
 [[modules]]
 path = "analysis_v2.indicators"
@@ -33,10 +29,6 @@ depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = 
 [[modules]]
 path = "analysis_v2.evaluation"
 depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.indicators"}]
-
-[[modules]]
-path = "analysis_v2.failure_kb"
-depends_on = [{path = "analysis_v2.evaluation"}]
 
 # Layer 2: 执行层
 [[modules]]

@@ -1,4 +1,29 @@
-"""Backtesting module — backtesting, portfolio analysis, and risk management."""
+"""Backtesting module — backtesting, portfolio analysis, and risk management.
+
+Primary execution path (ADR-0004/0005) — start here for any new strategy
+backtest::
+
+    from analysis_v2.backtesting import run_strategy_backtest, DEFAULT_COSTS
+
+    weights = strategy.generate(factor_panels, close_panel)
+    bt = run_strategy_backtest(weights, close_panel, costs=DEFAULT_COSTS)
+    print(bt.result.sharpe_ratio)
+
+``run_strategy_backtest`` (and the lower-level ``execute_weights`` it wraps)
+is the single execution core every engine in this package now delegates to:
+``run_factor_strategy_backtest`` (single-factor weight construction),
+``unified_bt.run_backtest`` (topk/quantile/signal, long/short, stop-loss
+overlays), and ``analysis_v2.ml.platform.components.backtest.{long_only,
+daily_engine}`` all build weights their own way but execute through this
+shared core, so the same trades cost the same and report the same metrics
+regardless of which engine ran them. ``engine.single_factor_backtest`` is the
+one exception — a distinct vectorbt-backed event-driven quantile engine, not
+a duplicate of the above (see docs/adr/0005-backtest-execution-core-consolidation.md).
+
+Everything else exported below (portfolio analysis, risk/drawdown/stop-loss,
+attribution, walk-forward, optimization, ...) is a library of independent
+analysis utilities, not part of the execution core.
+"""
 
 from __future__ import annotations
 
@@ -19,6 +44,14 @@ from analysis_v2.backtesting.attribution import (
     brinson_attribution,
     compute_sector_weights_from_holdings,
     factor_attribution,
+)
+from analysis_v2.backtesting.cost_model import DEFAULT_COSTS, TradingCosts, apply_costs
+from analysis_v2.backtesting.unified_bt import run_backtest as run_unified_backtest
+from analysis_v2.backtesting.strategy_runner import (
+    ExecutionResult,
+    StrategyBacktest,
+    execute_weights,
+    run_strategy_backtest,
 )
 from analysis_v2.backtesting.comparison import (
     BatchResult,
@@ -130,20 +163,16 @@ from analysis_v2.backtesting.risk_volatility import (
 from analysis_v2.backtesting.types import (
     BacktestConfig,
     BenchmarkComparison,
+    HoldingEntry,
+    HoldingSnapshot,
     PeriodBreakdown,
+    QuantileSignalGenerator,
     RollingMetrics,
     TradeAnalysis,
+    TradeRecord,
     UnifiedBacktestResult,
 )
 
-# Strategy parameter search
-from analysis_v2.backtesting.search_strategy import (
-    SearchConfig,
-    SearchResult,
-    enumerate_templates,
-    forward_selection,
-    random_search,
-)
 from analysis_v2.backtesting.signal_loader import (
     SignalLoader,
     SignalLoaderWithFilter,
@@ -175,24 +204,6 @@ from analysis_v2.backtesting.statistical_tests import (
     sensitivity_analysis,
 )
 
-# Strategy templates and registry
-from analysis_v2.backtesting.strategies import (
-    BaseStrategy,
-    EqualWeightStrategy,
-    FactorProfile,
-    MarketCapWeightStrategy,
-    MeanReversionStrategy,
-    MomentumStrategy,
-    MultiFactorLayeredStrategy,
-    ProfileManager,
-    RegimeAwareStrategy,
-    SignalTimingStrategy,
-    StrategyMetadata,
-    StrategyRegistry,
-    TopKRankStrategy,
-    profile_to_strategy,
-    strategy_registry,
-)
 from analysis_v2.backtesting.structure_evolution import (
     StructureEvolution,
     calculate_hhi_time_series,
@@ -205,21 +216,6 @@ from analysis_v2.backtesting.trade_analyzer import (
     rebuild_round_trips,
 )
 
-
-# Runner types (unified backtest result types for BacktestRunner)
-# New exports from refactored modules
-from analysis_v2.backtesting.types import (
-    BacktestConfig,
-    BenchmarkComparison,
-    HoldingEntry,
-    HoldingSnapshot,
-    PeriodBreakdown,
-    QuantileSignalGenerator,
-    RollingMetrics,
-    TradeAnalysis,
-    TradeRecord,
-    UnifiedBacktestResult,
-)
 from analysis_v2.backtesting.validation import BacktestValidator, ValidationError
 from analysis_v2.backtesting.walk_forward import (
     PurgedWalkForwardConfig,
@@ -252,6 +248,15 @@ from analysis_v2.core.types import (
 )
 
 __all__ = [
+    # Cost model (shared defaults across all engines)
+    "DEFAULT_COSTS",
+    "TradingCosts",
+    "apply_costs",
+    "run_unified_backtest",
+    "run_strategy_backtest",
+    "StrategyBacktest",
+    "execute_weights",
+    "ExecutionResult",
     # Runner types
     "combine_with_timing",
     "evaluate_timing_improvement",
@@ -266,18 +271,15 @@ __all__ = [
     # Validation
     "BacktestValidator",
     # Strategy templates and registry
-    "BaseStrategy",
     "BatchResult",
     "BenchmarkComparison",
     # Attribution
     "BrinsonAttribution",
     "DirectSignalGenerator",
     "EqualWeightAllocator",
-    "EqualWeightStrategy",
     # Execution
     "ExecutionConfig",
     "FactorAttribution",
-    "FactorProfile",
     "FactorStrategyBacktest",
     "FactorStrategyConfig",
     # Shared types
@@ -285,46 +287,34 @@ __all__ = [
     "HoldingEntry",
     "HoldingRecord",
     "HoldingSnapshot",
-    "MarketCapWeightStrategy",
-    "MeanReversionStrategy",
-    "MomentumStrategy",
-    "MultiFactorLayeredStrategy",
     "OptimizationConstraints",
     "OptimizationResult",
     "PeriodBreakdown",
     "PortfolioState",
     # Position
     "PositionAnalysisResult",
-    "ProfileManager",
     "PurgedWalkForwardConfig",
     "PurgedWalkForwardResult",
     "QuantileSignalGenerator",
     "RebalancingConfig",
     "RebalancingResult",
     "RebalancingTrade",
-    "RegimeAwareStrategy",
     "RiskDecomposition",
     "RollingMetrics",
     # Trade analysis
     "RoundTrip",
     # Strategy parameter search
-    "SearchConfig",
-    "SearchResult",
     "SharedAnalysisConfig",
     # Signal loading
     "SignalLoader",
     "SignalLoaderWithFilter",
-    "SignalTimingStrategy",
     # Statistical tests
     "SignificanceResult",
     "SparseBacktestAnalysis",
     # Sparse signal backtesting
     "SparseSignalGenerator",
-    "StrategyMetadata",
-    "StrategyRegistry",
     "StressTestResult",
     "StructureEvolution",
-    "TopKRankStrategy",
     "TradeAnalysis",
     "TradeAnalysisResult",
     # New types
@@ -390,7 +380,6 @@ __all__ = [
     "daily_hold_backtest",
     "decompose_risk",
     "decompose_signal_timing",
-    "enumerate_templates",
     "equal_weights",
     # Market impact
     "estimate_market_impact",
@@ -398,7 +387,6 @@ __all__ = [
     "extract_close_from_ohlcv",
     "factor_attribution",
     "factor_risk_decomposition",
-    "forward_selection",
     "identify_stock_type",
     "inverse_covariance_weights",
     "inverse_volatility_weights",
@@ -411,10 +399,8 @@ __all__ = [
     "optimize_weights",
     "prepare_close",
     "prepare_factor_wide",
-    "profile_to_strategy",
     "purged_walk_forward_backtest",
     "purged_walk_forward_validation_report",
-    "random_search",
     "read_strategy_csvs",
     "rebuild_round_trips",
     "risk_parity_optimization",
@@ -430,7 +416,6 @@ __all__ = [
     # Backtesting engine
     "single_factor_backtest",
     "strategies_to_dataframe",
-    "strategy_registry",
     "threshold_rebalance",
     "walk_forward_backtest",
     "walk_forward_validation_report",

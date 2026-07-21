@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
-from analysis_v2.ml.platform import ComponentBase, ComponentMeta, Lifecycle
+from analysis_v2.core.component import ComponentBase, ComponentMeta, Lifecycle
 from analysis_v2.ml.platform.components.rules.risk_guard_rules import (
     apply_enhanced_risk_guard_rules,
     apply_risk_guard_rules,

@@ -129,7 +129,7 @@ def _run_simulation(bar_builder, tick_buffer, duration=10):
     """Run with simulated tick data when no connection."""
     from datetime import timedelta
 
-    from .types import TickEvent
+    from analysis_v2.core.types import TickEvent
 
     symbols = ["000001", "600036"]
     base_time = datetime.now().replace(minute=0, second=0, microsecond=0)
@@ -186,10 +186,11 @@ def replay_history(
     Returns:
         统计信息 dict
     """
+    from analysis_v2.core.types import TickEvent
+
     from ..data.abstract_data_source import DataSourceContext
     from .bar_builder import BarBuilder
     from .tick_buffer import TickBuffer
-    from .types import TickEvent
 
     ds = DataSourceContext.create_realtime_source(
         bestip=False,

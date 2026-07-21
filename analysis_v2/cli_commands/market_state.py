@@ -9,11 +9,13 @@ import pandas as pd
 # Lazy imports: pandas, MarketState, SentimentCycleRegimeSignal are inside functions
 logger = logging.getLogger(__name__)
 
+from analysis_v2.core.store.parquet import write_atomic_parquet
 ROOT = Path(__file__).resolve().parents[2]
-HISTORY_FILE = ROOT / "data_cache" / "temp" / "research" / "market_state" / "oos_validation.parquet"
-ALPHA_FILE = ROOT / "data_cache" / "temp" / "evaluation" / "market_analysis" / "merged_daily_alpha.csv"
-STATE_PANEL = ROOT / "data_cache" / "temp" / "research" / "market_state" / "state_panel.parquet"
-SENTIMENT_CACHE = ROOT / "data_cache" / "temp" / "research" / "market_state" / "sentiment_cycle.parquet"
+from analysis_v2.core.config import TEMP_MARKET_STATE_DIR, TEMP_MARKET_ANALYSIS_DIR
+HISTORY_FILE = TEMP_MARKET_STATE_DIR / "oos_validation.parquet"
+ALPHA_FILE = TEMP_MARKET_ANALYSIS_DIR / "merged_daily_alpha.csv"
+STATE_PANEL = TEMP_MARKET_STATE_DIR / "state_panel.parquet"
+SENTIMENT_CACHE = TEMP_MARKET_STATE_DIR / "sentiment_cycle.parquet"
 
 REGIME_CN = {
     "ice": "冰点",
@@ -37,6 +39,7 @@ def _cmd_report(args: argparse.Namespace) -> int:
         logger.error("No state history found. Run `python -m analysis_v2.evaluation.regime.market_state` first.")
         return 1
 
+    # allowlisted: 单文件产物读取（market_state 模块写入的 state history）
     states = pd.read_parquet(HISTORY_FILE)
 
     # Current state
@@ -115,6 +118,7 @@ def _detect_sentiment_cycle(refresh: bool = False) -> pd.DataFrame | None:
         mod_time = datetime.fromtimestamp(SENTIMENT_CACHE.stat().st_mtime)
         if (now - mod_time) < timedelta(hours=4):
             try:
+                # allowlisted: 单文件产物读取（SentimentCycleRegimeSignal 写出的 cache）
                 return pd.read_parquet(SENTIMENT_CACHE)
             except Exception:
                 pass
@@ -124,9 +128,8 @@ def _detect_sentiment_cycle(refresh: bool = False) -> pd.DataFrame | None:
         if result is not None and not result.empty:
             SENTIMENT_CACHE.parent.mkdir(parents=True, exist_ok=True)
             from analysis_v2.core.store.normalize import normalize_for_storage
-            tmp_path = SENTIMENT_CACHE.with_suffix(".tmp." + __import__("uuid").uuid4().hex)
-            normalize_for_storage(result, preserve_extra=True).to_parquet(tmp_path)
-            os.replace(tmp_path, SENTIMENT_CACHE)
+            normalized = normalize_for_storage(result, preserve_extra=True)
+            write_atomic_parquet(normalized, SENTIMENT_CACHE)
         return result
     except Exception as e:
         logger.debug("Sentiment cycle detection failed: %s", e)

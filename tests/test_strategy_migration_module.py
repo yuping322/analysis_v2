@@ -39,7 +39,7 @@ from analysis_v2.ml.platform.components.factors.strategy_b_factors import (
     factor_v34a_simple,
     factor_xa_qvix500_mom10_amt_corr,
 )
-from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+from analysis_v2.strategies.registry import (
     ALL_STRATEGIES,
     BASELINE_STRATEGIES,
     NEW_FACTOR_STRATEGIES,
@@ -51,7 +51,7 @@ from analysis_v2.ml.platform.components.strategy.strategy_registry import (
     get_strategy_names,
     get_weights,
 )
-from analysis_v2.ml.platform.primitives.cross_sectional import (
+from analysis_v2.factors.cross_section_ops import (
     build_composite,
     cross_rank,
     cross_zscore,
@@ -708,7 +708,7 @@ class TestParityWithOldCode:
         # Use old reference for factors if both exist
         if len(reference_factors) < 2:
             pytest.skip("Not enough reference factors")
-        from analysis_v2.ml.platform.components.strategy.strategy_registry import (
+        from analysis_v2.strategies.registry import (
             get_weights,
         )
         weights = get_weights("S4_Composite")

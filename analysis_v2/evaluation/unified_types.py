@@ -8,6 +8,14 @@ GateContext → Gate 运行时上下文
 UnifiedConfig → 运行时配置
 
 统计专用类型见 statistics._types（ICResult, QualityGateResult, EvaluationResult 等）。
+
+三个"证书"的关系：
+    FactorCertificate（本文件，总证书，UnifiedEvaluator 的最终输出）
+        ⊃ OOSCertificate（reporting/oos_certificate.py，OOS 环节的子证书，
+          是 FactorCertificate 里 OOS gate 那部分结果的详细版）
+        → CertificatePackage（evaluation/protocol/package.py，落盘打包格式，
+          把证书 + 因子面板一起序列化成可分发的文件）
+protocol/v1.yaml 是这些证书评判口径（阈值、benchmark、成本模型等）的契约来源。
 """
 
 from __future__ import annotations
@@ -42,19 +50,43 @@ class FactorSpec:
     universe: str = "csi500"
     direction: int = 1
     horizon: int = 1
+    start: str | None = None  # 数据起始日期，None 时默认近 3 个月
+    end: str | None = None    # 数据结束日期，None 时默认昨天
     meta: dict[str, Any] = field(default_factory=dict)
 
     def resolve(self) -> Any:
         """将 spec 解析为 factor_data (pd.DataFrame, date×symbol)。"""
         import pandas as pd
+        from datetime import date, timedelta
+
+        # 默认日期范围：近 3 个月
+        _end = self.end or date.today().isoformat()
+        _start = self.start or (date.today() - timedelta(days=92)).isoformat()
+
         if self.panel is not None:
             return self.panel
         if self.expression is not None:
             from analysis_v2.core import FactorCache
-            from analysis_v2.factors.expression.evaluator import evaluate_expression
+            from analysis_v2.factors.base import FactorRegistry
 
+            # 优先从 FactorCache 加载已注册因子
+            if FactorRegistry.get_meta(self.expression) is not None:
+                cache = FactorCache()
+                panel = cache.get(self.expression, _start, _end)
+                if panel is not None and not panel.empty:
+                    return panel
+                # 因子已注册但缓存无数据 → 报错，引导用户补算
+                msg = (
+                    f"因子 '{self.expression}' 已注册但缓存中无数据 "
+                    f"({_start} ~ {_end})。"
+                    f"请先运行: analysis-v2 factor compute --name {self.expression}"
+                )
+                raise ValueError(msg)
+
+            # 未注册 → 作为表达式求值
             cache = FactorCache()
-            ohlcv = cache.load_market_panel("2018-01-01", "2026-06-11")
+            from analysis_v2.factors.expression.evaluator import evaluate_expression
+            ohlcv = cache.load_market_panel(_start, _end)
             if not ohlcv:
                 raise ValueError(
                     f"FactorCache.load_market_panel() returned empty data. "
@@ -103,7 +135,7 @@ class FactorSpec:
             from analysis_v2.factor_batch.batch_engine import compute_factor
 
             cache = FactorCache()
-            ohlcv = cache.load_market_panel("2018-01-01", "2026-06-11")
+            ohlcv = cache.load_market_panel(_start, _end)
             if not ohlcv:
                 raise ValueError(
                     f"FactorCache.load_market_panel() returned empty data. "
@@ -140,15 +172,37 @@ class FactorSpec:
 # ═══════════════════════════════════════════════════════════════
 
 
+#: Gate 的最终判定态。PASSED/SKIPPED 不影响裁决；WARNED 总是产生 WEAK 级别的
+#: 影响；FAILED/ERROR 的影响取决于 Gate.severity（blocking → FAIL，advisory → WEAK）。
+GateStatus = str  # "PASSED" | "WARNED" | "FAILED" | "SKIPPED" | "ERROR"
+
+#: Gate 的阻塞级别。blocking 的 FAILED/ERROR 会让证书 FAIL；advisory 的只降到 WEAK。
+GateSeverity = str  # "blocking" | "advisory"
+
+
 @dataclass
 class GateResult:
-    """单个 Gate 的评估结果。"""
+    """单个 Gate 的评估结果。
+
+    status/severity 是裁决的唯一依据（见 UnifiedEvaluator._consolidate）。
+    status 为空时按 passed 自动推导，兼容只传 passed 的旧调用方式。
+    severity 为空时由 UnifiedEvaluator 从 Gate 类的 `severity` 属性回填。
+    payload 承载 Gate 内部产出的原始领域对象（QualityGateResult / OOSCertificate 等），
+    供 UnifiedEvaluator 在证书回填阶段读取，取代此前 ctx.cache 的魔法字符串键。
+    """
     gate_name: str
     passed: bool
     score: float = 0.0
     evidence: dict[str, Any] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     recommendations: list[str] = field(default_factory=list)
+    status: GateStatus = ""
+    severity: GateSeverity = ""
+    payload: Any = None
+
+    def __post_init__(self) -> None:
+        if not self.status:
+            self.status = "PASSED" if self.passed else "FAILED"
 
 
 @dataclass
@@ -158,6 +212,7 @@ class GateContext:
     close_data: Any   # pd.DataFrame
     returns_panel: dict[int, Any]  # {period: pd.DataFrame}
     universe: str
+    factor_name: str = ""
     config: dict[str, Any] = field(default_factory=dict)
     cache: dict[str, Any] = field(default_factory=dict)
 
@@ -173,10 +228,13 @@ class FactorCertificate:
     factor_name: str
     spec: FactorSpec
 
-    # 状态
-    status: str = "PENDING"       # PASS / WATCH / FAIL
+    # 状态（与 protocol/v1.yaml 的 certificate.levels 一致）
+    status: str = "PENDING"       # PASS / WEAK / FAIL
     grade: str = ""               # A+ / A / A- / ... / D
     score: float = 0.0
+
+    # 账本回执（record=True 时由 UnifiedEvaluator.evaluate 写入）
+    ledger_hash: str | None = None
 
     # 核心 IC / 分组分析（来自 QualityGate）
     quality_gate_result: Any = None   # QualityGateResult
@@ -230,26 +288,36 @@ class FactorCertificate:
         }
         return d
 
-    def summary(self) -> dict[str, Any]:
-        """简要摘要卡片。"""
-        gate_summary = {
-            name: "\u2705" if g.passed else "\u274c"
-            for name, g in self.gates.items()
-        }
-        return {
-            "factor": self.factor_name,
-            "status": self.status,
-            "grade": self.grade,
-            "score": self.score,
-            "gates": gate_summary,
-            "n_warnings": len(self.warnings),
-            "n_recommendations": len(self.recommendations),
-        }
-
-
+    def summary(self) -> str:
+        """简要摘要卡片（返回格式化字符串）。"""
+        lines = [
+            f"Factor: {self.factor_name}",
+            f"Status: {self.status}  Grade: {self.grade}  Score: {self.score:.2f}",
+            f"Gates ({len(self.gates)} total):",
+        ]
+        for name, g in self.gates.items():
+            icon = "\u2705" if g.passed else "\u274c"
+            detail = ""
+            if g.warnings:
+                detail = f" - {g.warnings[0][:80]}"
+            lines.append(f"  {icon} {name}{detail}")
+        return "\n".join(lines)
 # ═══════════════════════════════════════════════════════════════
 # 配置
 # ═══════════════════════════════════════════════════════════════
+
+
+#: 协议 window.walk_forward 用"月"表述训练/测试/embargo 窗口；
+#: Gate 层运行在交易日粒度，这里用整数月-日换算做唯一的转换点。
+_TRADING_DAYS_PER_MONTH = 21
+
+#: protocol fdr.method → FDRController correction_method 的映射。
+_FDR_METHOD_MAP = {
+    "BH": "benjamini_hochberg",
+    "BHY": "benjamini_yekutieli",
+    "bonferroni": "bonferroni",
+    "holm": "holm",
+}
 
 
 class UnifiedConfig(BaseModel):
@@ -269,6 +337,49 @@ class UnifiedConfig(BaseModel):
     oos_cfg: dict[str, Any] = Field(default_factory=dict)
     # 回测配置覆盖
     backtest_cfg: dict[str, Any] = Field(default_factory=dict)
+    # 按 gate 名的构造参数覆盖（由 from_protocol 填充，供 GateRegistry.instantiate_all 使用）
+    gate_configs: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    # 账本路径覆盖（测试/隔离场景用；None = Ledger 默认路径）
+    ledger_path: str | None = None
+    # 来源协议版本（None = 未从协议构造）
+    protocol_version: str | None = None
+
+    @classmethod
+    def from_protocol(cls, version: str = "v1", **overrides: Any) -> "UnifiedConfig":
+        """从冻结的 EvalProtocol（protocol/<version>.yaml）构造运行时配置。
+
+        这是 Gate 阈值的唯一来源：train/test/embargo 窗口、DSR 阈值、FDR alpha/method、
+        中性化 IC 因子与阈值、成本模型，均从协议文件解析，不在各 Gate 里手写默认值。
+        """
+        from analysis_v2.evaluation.protocol import load_protocol
+
+        proto = load_protocol(version)
+        wf = proto["window"]["walk_forward"]
+        st = proto["statistical_tests"]
+
+        gate_configs: dict[str, dict[str, Any]] = {
+            "oos": {
+                "train_days": int(wf["train_months"]) * _TRADING_DAYS_PER_MONTH,
+                "test_days": int(wf["test_months"]) * _TRADING_DAYS_PER_MONTH,
+                "embargo_days": int(wf["embargo_months"]) * _TRADING_DAYS_PER_MONTH,
+            },
+            "dsr": {
+                "threshold": float(st["overfitting"]["dsr_threshold"]),
+            },
+            "fdr": {
+                "alpha": float(st["fdr"]["max_q"]),
+                "correction_method": _FDR_METHOD_MAP.get(
+                    st["fdr"]["method"], "benjamini_yekutieli"
+                ),
+            },
+            "neutralized_ic": {
+                "min_ic": float(st["neutralized_ic"]["min_ic"]),
+                "factors": list(st["neutralized_ic"]["factors"]),
+            },
+            "cost": dict(proto["cost"]),
+        }
+        merged = {**gate_configs, **overrides.pop("gate_configs", {})}
+        return cls(gate_configs=merged, protocol_version=version, **overrides)
 
     @model_validator(mode='after')
     def _sync_periods(self) -> 'UnifiedConfig':

@@ -151,13 +151,8 @@ class TestCoreFactorCorrelation:
         result = compute_factor_correlation(panels)
         assert result.correlation_matrix.shape == (20, 20)
 
-    def test_re_export_from_statistics(self, two_factor_panels):
-        from analysis_v2.evaluation.statistics.factor_correlation import compute_factor_correlation as old_cfc
-        from analysis_v2.core.factor_correlation import compute_factor_correlation as new_cfc
-        assert old_cfc is new_cfc
-
     def test_run_correlation_report(self, two_factor_panels):
-        from analysis_v2.evaluation.statistics.factor_correlation import run_correlation_report
+        from analysis_v2.evaluation.statistics.ic.factor_correlation import run_correlation_report
         result = run_correlation_report(two_factor_panels, max_pairs=5)
         assert result.correlation_matrix.shape == (3, 3)
 
@@ -234,16 +229,16 @@ class TestBacktestStrategyConfig:
     """Test the Strategy A config detection logic in backtest _cmd_strategy."""
 
     def test_strategy_registry_importable(self):
-        from analysis_v2.backtesting.strategies import strategy_registry
+        from analysis_v2.strategies import strategy_registry
         assert strategy_registry is not None
 
     def test_strategy_a_configs_defined(self):
-        from analysis_v2.ml.platform.components.strategy.strategy_a import STRATEGY_A_CONFIGS
+        from analysis_v2.strategies.strategy_a import STRATEGY_A_CONFIGS
         assert isinstance(STRATEGY_A_CONFIGS, dict)
         assert len(STRATEGY_A_CONFIGS) > 0
 
     def test_strategy_a_base_importable(self):
-        from analysis_v2.ml.platform.components.strategy.strategy_a import StrategyA_Base
+        from analysis_v2.strategies.strategy_a import StrategyA_Base
         assert StrategyA_Base is not None
 
     def test_strategy_a_factor_panel_loading(self, tmp_path):
@@ -567,14 +562,6 @@ class TestMiscEdgeCases:
     def test_research_cli_importable(self):
         from analysis_v2.cli_commands import research
         assert research is not None
-
-    def test_factor_correlation_statistics_re_exports(self):
-        from analysis_v2.evaluation.statistics import factor_correlation
-        expected = ["FactorCorrelationResult", "compute_factor_correlation",
-                    "compute_factor_orthogonality", "effective_number_of_bets",
-                    "partial_ic", "run_correlation_report"]
-        for name in expected:
-            assert hasattr(factor_correlation, name), f"Missing re-export: {name}"
 
     def test_fast_batch_evaluator_imports_fast_ic_eval(self):
         from analysis_v2.evaluation.statistics import fast_batch_evaluator

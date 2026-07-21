@@ -1,7 +1,6 @@
-"""platform.registry — platform-specific registry extensions.
+"""platform.registry — Component registry singleton.
 
-``ComponentRegistry`` lives at ``analysis_v2.ml.platform.registry`` (module).
-This package holds domain-specific registries like ``APlusChampionRegistry``.
+``ComponentRegistry`` is the L0 registry for platform Components.
 """
 
 # --- ComponentRegistry (copied from registry.py, module deleted) ---
@@ -10,7 +9,7 @@ from __future__ import annotations
 
 from typing import Self
 
-from analysis_v2.ml.platform.protocols.component import (
+from analysis_v2.core.component import (
     Component,
     ComponentMeta,
     Lifecycle,
@@ -116,29 +115,7 @@ def _lifecycle_of(comp: Component) -> Lifecycle:
 registry = ComponentRegistry()
 
 
-# --- Domain-specific registries ---
-
-
-# ── Domain-specific registries ───────────────────────────────────────
-# Import champion_registry first (a_plus_registry depends on it)
-
-from analysis_v2.ml.platform.registry.champion_registry import (
-    ChampionFactor,
-    ChampionRegistry,
-    ChampionRegistrySnapshot,
-)
-from analysis_v2.ml.platform.registry.a_plus_registry import (
-    ALChampionRegistry,
-    APlusChampionFactor,
-)
-
-
 __all__ = [
-    "ALChampionRegistry",
-    "APlusChampionFactor",
-    "ChampionFactor",
-    "ChampionRegistry",
-    "ChampionRegistrySnapshot",
     "ComponentRegistry",
     "RegistryError",
     "registry",

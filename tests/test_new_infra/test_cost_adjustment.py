@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.evaluation.cost_adjustment import (
+from analysis_v2.evaluation.statistics.cost_adjustment import (
     GapCostConfig,
     GapCostModel,
     evaluate_signal_net_of_gap,
