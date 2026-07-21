@@ -168,6 +168,20 @@ class TestNewFactorRegistration:
         "EQ_OFFSER", "DELTA_CATURN", "DELTA_TURN", "PBRATIO", "F_SCORE",
         "roe_q", "roa_q", "development_expenditure",
         "G_PER", "PB_ROE",
+        # 市场广度因子（此前 market_breadth 模块未挂载到 Registry）
+        "zt_count_full_a", "adv_decl_ratio", "adv_decl_line",
+        "trin", "mcclellan_osc", "mcclellan_summ",
+        # 学术困境/估值长尾因子（O-Score/Campbell/KZ/CAPE/EVA/WACC/托宾Q）
+        "tobin_q", "o_score", "campbell_distress", "kz_index",
+        "cape_ratio", "wacc_estimate", "eva",
+        # ESG 因子（综合/E/S/G分项/多源分歧度）
+        "esg_score", "esg_env_score", "esg_social_score",
+        "esg_gov_score", "esg_dispersion",
+        # 股权发行代理因子（补齐 MGMT 六异象）
+        "net_stock_issuance", "composite_equity_issuance",
+        "net_operating_assets", "investment_to_assets", "mgmt_mispricing",
+        # 高频/期权相关因子（Yang-Zhang波动率/跳跃风险代理/QVIX隐含波动率）
+        "yang_zhang_vol_20", "jump_risk_overnight_20", "qvix_300etf",
     ]
 
     if _INTRADAY_ENABLED:

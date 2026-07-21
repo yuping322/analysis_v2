@@ -68,6 +68,8 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "financials": ".financials",
     "momentum": ".momentum",
     "money_flow": ".money_flow",
+    # 市场广度因子（涨停计数 / ADR / TRIN / McClellan，此前未挂载到 Registry）
+    "market_breadth": ".market_breadth",
     "northbound": ".northbound",
     "price_position": ".price_position",
     "qlib_alpha": ".qlib_alpha",
@@ -196,6 +198,12 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "etf_alpha_layer": ".etf_alpha_layer",
     # Block 11 - 原始估值因子（PB/PE/市值/股息率，从 stock_valuation 面板读取）
     "valuation": ".valuation",
+    # Block 13 - 学术困境/估值长尾因子（托宾Q/O-Score/Campbell/KZ/CAPE/EVA/WACC）
+    "distress_valuation": ".distress_valuation",
+    # Block 14 - ESG 因子（综合/E/S/G分项/多源分歧度）
+    "esg": ".esg",
+    # Block 15 - 股权发行代理因子（补齐 MGMT 六异象的净股票发行/复合股权发行等）
+    "equity_issuance": ".equity_issuance",
    }
 
 _loaded_modules: set[str] = set()

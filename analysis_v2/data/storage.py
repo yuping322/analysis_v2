@@ -1569,7 +1569,9 @@ class StorageDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_esg_rating(self, source: str = "sina") -> pd.DataFrame:
+    def get_esg_rating(
+        self, source: str = "sina", date: str | None = None
+    ) -> pd.DataFrame:
         return pd.DataFrame()
 
     def get_management_holdings(self, symbol: str) -> pd.DataFrame:

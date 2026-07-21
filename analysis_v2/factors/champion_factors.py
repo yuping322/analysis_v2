@@ -33,7 +33,6 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_CHAMPIONS_PATH = (
     Path(__file__).resolve().parent.parent.parent
-    / "data_cache"
     / "champions"
     / "champions_registry.json"
 )

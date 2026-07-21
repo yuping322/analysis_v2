@@ -168,3 +168,24 @@ def vec_to_wide(
         frame = frame.tail(int(_count))
 
     return frame
+
+
+def panel_to_row_array(panel: pd.DataFrame, ctx: Any) -> np.ndarray:
+    """把 compute_batch() 返回的 date×symbol wide 面板对齐回 ctx.daily 的行序。
+
+    用于在一个因子的 compute_batch 内部复用另一个已注册因子的批量计算结果
+    （如复用 beta/wacc_estimate），缺失位置填 NaN。
+    """
+    n = len(ctx.daily) if ctx.daily is not None else 0
+    if panel is None or panel.empty or n == 0:
+        return np.full(n, np.nan, dtype=float)
+    index_name = panel.index.name or "index"
+    long = panel.reset_index().melt(
+        id_vars=index_name, var_name="symbol", value_name="_value"
+    )
+    long = long.rename(columns={index_name: "date"})
+    long["date"] = pd.to_datetime(long["date"])
+    ref = ctx.daily[["date", "symbol"]].copy()
+    ref["date"] = pd.to_datetime(ref["date"])
+    merged = ref.merge(long, on=["date", "symbol"], how="left")
+    return merged["_value"].to_numpy(dtype=float)

@@ -46,6 +46,7 @@ _TABLE_TO_METHOD: dict[str, str] = {
     "market_spot": "get_market_spot",
     "industry_daily": "get_industry_daily",
     "eco_calendar": "get_eco_calendar",
+    "esg_rating": "get_esg_rating",
 }
 
 
