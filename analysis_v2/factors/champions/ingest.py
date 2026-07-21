@@ -139,15 +139,13 @@ def _gather_neutralized_ic_gate(
 def _gather_regime_cross(
     factor_panel: pd.DataFrame, close_panel: pd.DataFrame,
 ) -> dict[str, float]:
-    try:
-        from analysis_v2.evaluation.statistics.ic.conditional_ic import regime_bucket_ic
-
-        returns = close_panel.pct_change(fill_method=None).shift(-1)
-        out = regime_bucket_ic(factor_panel, returns)
-        return {k: float(out.get(k, 0.0)) for k in ("bull", "bear", "range")}
-    except Exception as exc:
-        logger.warning("regime_cross failed: %r", exc)
-        return {}
+    # regime_cross（bull/bear/range 分桶 IC）是 advisory 证据。原实现依赖
+    # evaluation.statistics.ic.conditional_ic.regime_bucket_ic，该函数在
+    # evaluation/statistics IC 子包重构（PR #30, 2026-07-20）中被移除，新的
+    # compute_conditional_ic 需要外部传入 condition_mask、不再自带 regime 定义。
+    # 在用新 API + statistics/regime/market_state 的分类重建分桶逻辑之前，此项
+    # 暂返回空（证书中 regime_cross 字段留空，不影响硬门禁）。
+    return {}
 
 
 def _cost_adjusted_pass(oos_evidence: dict[str, Any]) -> bool:
