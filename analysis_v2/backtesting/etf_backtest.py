@@ -15,7 +15,6 @@ Usage:
 from __future__ import annotations
 
 import logging
-from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -50,6 +49,38 @@ ETF2IND: dict[str, str | list[str]] = {
 # ── Helpers ──
 
 
+def _rolling_trend_r2(close: pd.DataFrame, window: int = 20) -> pd.DataFrame:
+    """Vectorized rolling R² of price vs. a linear time trend.
+
+    Replaces a per-column, per-row Python double loop (O(cols × n × window))
+    with pandas' rolling correlation (O(cols × n) at the pandas/C level).
+
+    Math: for simple OLS y = a + b*x, R² == corr(x, y)**2, and Pearson
+    correlation is invariant to affine transforms of either variable — so
+    correlating against any globally increasing index (e.g. 0..n-1) gives
+    the same per-window R² as re-basing x to [0, window-1] inside each
+    window, which is what the original hand-rolled loop did.
+
+    Row alignment: the original loop assigns row i's score from the window
+    of days *strictly before* i (``vals[i-window:i]``, excluding day i
+    itself). ``DataFrame.rolling(window).corr(x)`` at row i uses the window
+    ending *at* i (inclusive); shifting the result by 1 row reproduces the
+    original's window exactly.
+
+    Known, bounded behavior difference vs. the original loop: this
+    implementation requires a *full* window of non-NaN prices
+    (``min_periods=window``), while the original tolerated a partial window
+    with as few as 5 valid points (relevant only in the ~`window`-day
+    stretch right after an ETF's own inception, before that column has
+    `window` days of history — negligible for a multi-year backtest and
+    documented here rather than silently reproduced).
+    """
+    n = len(close)
+    x = pd.Series(np.arange(n, dtype=float), index=close.index)
+    corr = close.rolling(window, min_periods=window).corr(x)
+    return (corr**2).shift(1)
+
+
 def _compute_beta_score(etf_close: pd.DataFrame, window: int = 20) -> pd.DataFrame:
     """Compute ETF beta score: vol(50%) + trend-R²(50%), ranked cross-sectionally.
 
@@ -59,23 +90,7 @@ def _compute_beta_score(etf_close: pd.DataFrame, window: int = 20) -> pd.DataFra
     vol = log_ret.rolling(window).std().fillna(0) * np.sqrt(250)
     vol_rank = vol.rank(axis=1, pct=True, ascending=False).fillna(0.5)
 
-    n = len(etf_close)
-    x_idx = np.arange(n, dtype=float)
-    trnd_score = etf_close.copy() * np.nan
-    for col in etf_close.columns:
-        vals = etf_close[col].values
-        ci = trnd_score.columns.get_loc(col)
-        for i in range(window, n):
-            y = vals[i - window:i]
-            mask = np.isfinite(y)
-            if mask.sum() < 5:
-                continue
-            yc = y[mask] - y[mask].mean()
-            xc = x_idx[i - window:i][mask] - x_idx[i - window:i][mask].mean()
-            denom = np.sum(xc**2) * np.sum(yc**2)
-            if denom < 1e-12:
-                continue
-            trnd_score.iloc[i, ci] = (np.sum(xc * yc) ** 2) / denom
+    trnd_score = _rolling_trend_r2(etf_close, window)
     trnd_rank = trnd_score.fillna(0).rank(axis=1, pct=True).fillna(0.5)
 
     return vol_rank * 0.5 + trnd_rank * 0.5
@@ -129,11 +144,12 @@ def run_beta_only(etf_close: pd.DataFrame, etf_volume: pd.DataFrame | None = Non
 
     Returns NAV Series (same index as etf_close).
     Cost: comm*2 + slip*2 + stamp_duty on rebalance.
+
+    ``etf_volume`` is accepted for call-site backward compatibility
+    (analysis_v2/cli_commands/etf.py passes it) but is currently unused —
+    the v19 beta score is vol(50%) + trend-R²(50%) on price alone.
     """
-    if etf_volume is not None:
-        scores = _compute_beta_score(etf_close)
-    else:
-        scores = _compute_beta_score(etf_close)
+    scores = _compute_beta_score(etf_close)
 
     dates = etf_close.index.tolist()
     nav = pd.Series(1.0, index=etf_close.index, dtype=float)
@@ -178,6 +194,10 @@ def run_beta_alpha(
     stock_volume: pd.DataFrame,
     hb_pit: dict[str, set[str]],
     ind_map: dict[str, list[str]],
+    alpha_top_n: int = ALPHA_TOP_N,
+    broad_top_n: int = BROAD_TOP_N,
+    reversal_filter_pct: float | None = None,
+    stock_weight: float = 1.0,
 ) -> pd.Series:
     """Full Beta+Alpha two-layer backtest.
 
@@ -185,21 +205,61 @@ def run_beta_alpha(
     ----------
     etf_close : DataFrame (date × etf_code)
     etf_volume : DataFrame (date × etf_code)
-    stock_close : DataFrame (date × stock_symbol) — HS300 PIT universe
+    stock_close : DataFrame (date × stock_symbol) — HS300 PIT universe.
+        Passing a wider PIT universe (e.g. HS300+ZZ500) here and in
+        ``hb_pit``/``ind_map`` widens the selection radius (W3.1) without
+        any code change — this parameter list only exposes the top-N knobs
+        that were previously hardcoded module constants.
     stock_volume : DataFrame (date × stock_symbol)
     hb_pit : dict {date_str: set[symbol]} — HS300 PIT constituents by date
     ind_map : dict {industry_l1: list[symbol]} — industry→stock mapping
+    alpha_top_n : stocks picked per industry-mapped ETF slot (W3.1).
+        Default = module ALPHA_TOP_N, reproduces v19 exactly.
+    broad_top_n : stocks picked for broad-index ETF slots / fallback pool
+        (W3.1). Default = module BROAD_TOP_N, reproduces v19 exactly.
+    reversal_filter_pct : if set (e.g. 0.1), drop the top
+        ``reversal_filter_pct`` fraction of each candidate pool by trailing
+        20d price return *before* ranking by VPT20 (W2.2 short-term
+        reversal tail filter). None (default) reproduces v19 exactly —
+        the filter is applied to the candidate list feeding the existing
+        selection loop, so with this off the loop is byte-for-byte the
+        v19 algorithm.
+    stock_weight : fraction of each resolved ETF-slot's capital allocated
+        to its individual stock picks; the remainder is held directly in
+        that slot's own ETF (W3.3 layered holding, e.g. 0.5 = "ETF-anchored
+        50% + stock-picked 50%" per slot). 1.0 (default) reproduces v19's
+        flat equal-weight-across-all-picks exactly. Does not apply to the
+        fallback pool (no single ETF to anchor a diffuse fallback to).
 
     Returns NAV Series.
     """
     beta_scores = _compute_beta_score(etf_close)
     alpha_scores = _compute_vpt20(stock_close, stock_volume)
+    mom20 = stock_close.pct_change(20) if reversal_filter_pct is not None else None
 
     dates = etf_close.index.tolist()
     nav = pd.Series(1.0, index=etf_close.index, dtype=float)
     rebal_dates = set(pd.date_range(dates[0], dates[-1], freq="ME").intersection(dates))
     cost_stk = COMM * 2 + SLIP * 2 + STAMP_DUTY
     cost_etf = COMM * 2 + SLIP * 2
+
+    def _drop_reversal_tail(candidates: list[str], as_of: object) -> list[str]:
+        """Drop the top reversal_filter_pct fraction by trailing 20d return.
+
+        No-op (returns candidates unchanged) when reversal_filter_pct is
+        None or too few candidates have valid momentum to rank reliably.
+        """
+        if reversal_filter_pct is None or mom20 is None or not candidates:
+            return candidates
+        if as_of not in mom20.index:
+            return candidates
+        avail = [s for s in candidates if s in mom20.columns]
+        m = mom20.loc[as_of, avail].dropna()
+        if len(m) < 5:
+            return candidates
+        cutoff = m.quantile(1 - reversal_filter_pct)
+        excluded = set(m[m >= cutoff].index)
+        return [s for s in candidates if s not in excluded]
 
     pos: list[tuple[str, float]] = []
     for i, t in enumerate(dates):
@@ -239,18 +299,27 @@ def run_beta_alpha(
         snap_dates = sorted(d for d in hb_pit if d <= y_str)
         pit_set = hb_pit.get(snap_dates[-1], set()) if snap_dates else set()
 
+        as_of = y if y in alpha_scores.index else t
+
         sel: list[str] = []
+        # Per-slot stock picks, keyed by the ETF that resolved to them —
+        # only used when stock_weight < 1.0 (W3.3). Captured by slicing
+        # `sel` around each slot's block so the selection algorithm itself
+        # (including its exact stopping conditions) is untouched.
+        slot_stocks: dict[str, list[str]] = {}
         for e in top3:
+            before = len(sel)
             if e in BROAD_ETFS:
                 at = (
                     alpha_scores.loc[y].dropna().sort_values(ascending=False)
                     if y in alpha_scores.index
                     else alpha_scores.loc[t].dropna().sort_values(ascending=False)
                 )
-                for s in at.index:
+                candidates = _drop_reversal_tail(at.index.tolist(), as_of)
+                for s in candidates:
                     if s not in sel and s in stock_close.columns and s in pit_set:
                         sel.append(s)
-                        if len(sel) >= BROAD_TOP_N:
+                        if len(sel) >= broad_top_n:
                             break
             elif e in ETF2IND:
                 ind_s = ETF2IND[e]
@@ -261,10 +330,11 @@ def run_beta_alpha(
                 else:
                     iss = ind_map.get(ind_s, [])
                 iss = [s for s in iss if s in pit_set and s in stock_close.columns]
+                iss = _drop_reversal_tail(iss, as_of)
                 ia = alpha_scores.loc[y, [s for s in iss if s in alpha_scores.columns]].dropna() \
                     if y in alpha_scores.index \
                     else alpha_scores.loc[t, [s for s in iss if s in alpha_scores.columns]].dropna()
-                top_is = ia.sort_values(ascending=False).head(ALPHA_TOP_N).index.tolist()
+                top_is = ia.sort_values(ascending=False).head(alpha_top_n).index.tolist()
                 for s in top_is:
                     if s not in sel and s in stock_close.columns:
                         sel.append(s)
@@ -273,6 +343,10 @@ def run_beta_alpha(
             elif e not in sel:
                 sel.append(e)
 
+            picked_this_slot = sel[before:]
+            if picked_this_slot and all(s in stock_close.columns for s in picked_this_slot):
+                slot_stocks[e] = picked_this_slot
+
         # Fallback: pick top VPT20 stocks from full universe
         if not sel:
             at = (
@@ -280,21 +354,50 @@ def run_beta_alpha(
                 if y in alpha_scores.index
                 else alpha_scores.loc[t].dropna().sort_values(ascending=False)
             )
-            for s in at.index[:BROAD_TOP_N]:
-                if s in stock_close.columns and s in pit_set:
-                    sel.append(s)
+            candidates = _drop_reversal_tail(at.index.tolist(), as_of)
+            sel.extend(
+                s for s in candidates[:broad_top_n]
+                if s in stock_close.columns and s in pit_set
+            )
             if not sel:
                 pos = [(CASH_ETF, 1.0)]
                 continue
 
-        sc_cnt = len([s for s in sel if s in stock_close.columns])
-        ef_cnt = len([s for s in sel if s in etf_close.columns])
-        if sc_cnt > 0:
-            pos = [(s, 1.0 / sc_cnt) for s in sel if s in stock_close.columns]
+        if stock_weight >= 1.0 or not slot_stocks:
+            # v19-exact flat equal-weight path.
+            sc_cnt = len([s for s in sel if s in stock_close.columns])
+            ef_cnt = len([s for s in sel if s in etf_close.columns])
+            if sc_cnt > 0:
+                pos = [(s, 1.0 / sc_cnt) for s in sel if s in stock_close.columns]
+            else:
+                pos = [(s, 1.0 / max(ef_cnt, 1)) for s in sel]
+            n = max(len(sel), 1)
+            avg_cost = (sc_cnt * cost_stk + ef_cnt * cost_etf) / n
         else:
-            pos = [(s, 1.0 / max(ef_cnt, 1)) for s in sel]
-        n = max(len(sel), 1)
-        avg_cost = (sc_cnt * cost_stk + ef_cnt * cost_etf) / n
+            # Layered holding (W3.3): each resolved slot keeps the flat
+            # 1/len(sel) share it would have gotten under the v19 scheme,
+            # but that share is split stock_weight -> its own stocks
+            # (equal weight within slot) and (1-stock_weight) -> holding
+            # the slot's ETF directly. Non-slotted picks (bare pass-through
+            # ETFs, e.g. cross-border/commodity) are unaffected.
+            n_total = len(sel)
+            flat_share = 1.0 / n_total if n_total else 0.0
+            weighted: dict[str, float] = {}
+            slotted_symbols = {s for picks in slot_stocks.values() for s in picks}
+            for s in sel:
+                if s not in slotted_symbols:
+                    weighted[s] = weighted.get(s, 0.0) + flat_share
+            for etf_code, picks in slot_stocks.items():
+                slot_share = flat_share * len(picks)
+                per_stock = slot_share * stock_weight / len(picks)
+                for s in picks:
+                    weighted[s] = weighted.get(s, 0.0) + per_stock
+                weighted[etf_code] = weighted.get(etf_code, 0.0) + slot_share * (1 - stock_weight)
+            pos = list(weighted.items())
+            sc_cnt_w = sum(w for s, w in pos if s in stock_close.columns)
+            ef_cnt_w = sum(w for s, w in pos if s in etf_close.columns)
+            avg_cost = sc_cnt_w * cost_stk + ef_cnt_w * cost_etf
+
         nav.iloc[i] *= 1 - min(avg_cost, 0.02)
 
     return nav
@@ -304,6 +407,8 @@ def run_alpha_only(
     stock_close: pd.DataFrame,
     stock_volume: pd.DataFrame,
     hb_pit: dict[str, set[str]] | None = None,
+    broad_top_n: int = BROAD_TOP_N,
+    reversal_filter_pct: float | None = None,
 ) -> pd.Series:
     """Alpha layer only: VPT(20d) stock selection on HS300 universe.
 
@@ -312,10 +417,16 @@ def run_alpha_only(
     stock_close : DataFrame (date × symbol)
     stock_volume : DataFrame (date × symbol)
     hb_pit : optional dict {date_str: set[symbol]} for PIT filtering
+    broad_top_n : stock pick count (W3.1). Default = module BROAD_TOP_N,
+        reproduces v19 exactly.
+    reversal_filter_pct : if set, drop the top fraction by trailing 20d
+        return before ranking by VPT20 (W2.2). None (default) reproduces
+        v19 exactly.
 
     Returns NAV Series.
     """
     alpha_scores = _compute_vpt20(stock_close, stock_volume)
+    mom20 = stock_close.pct_change(20) if reversal_filter_pct is not None else None
 
     dates = stock_close.index.tolist()
     nav = pd.Series(1.0, index=stock_close.index, dtype=float)
@@ -342,19 +453,28 @@ def run_alpha_only(
         if t not in rebal_dates:
             continue
 
+        as_of = y if y in alpha_scores.index else t
         at = (
             alpha_scores.loc[y].dropna().sort_values(ascending=False)
             if y in alpha_scores.index
             else alpha_scores.loc[t].dropna().sort_values(ascending=False)
         )
+        ranked = at.index.tolist()
+        if reversal_filter_pct is not None and mom20 is not None and as_of in mom20.index:
+            avail = [s for s in ranked if s in mom20.columns]
+            m = mom20.loc[as_of, avail].dropna()
+            if len(m) >= 5:
+                cutoff = m.quantile(1 - reversal_filter_pct)
+                excluded = set(m[m >= cutoff].index)
+                ranked = [s for s in ranked if s not in excluded]
 
         if hb_pit is not None:
             y_str = str(y)[:10]
             snap_dates = sorted(d for d in hb_pit if d <= y_str)
             pit_set = hb_pit.get(snap_dates[-1], set()) if snap_dates else set()
-            sel = [s for s in at.index[:BROAD_TOP_N] if s in pit_set]
+            sel = [s for s in ranked[:broad_top_n] if s in pit_set]
         else:
-            sel = at.index[:BROAD_TOP_N].tolist()
+            sel = ranked[:broad_top_n]
 
         if not sel:
             pos = [(CASH_ETF, 1.0)]

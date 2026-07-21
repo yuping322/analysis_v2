@@ -536,9 +536,12 @@ class SUEFactor(FactorBase):
         "符号处理/解读：正值表示正向意外（超预期），负值表示负向意外（不及预期）\n"
         "缺失处理：EPS 数据不足 12 个季度时返回空 float Series\n"
         "使用场景/局限：经典盈余公告后漂移(PEAD)因子，A股市场 3-6 个月有效\n"
-        "PIT 说明：EPS 按财报日(report_date)对齐而非公告日(ann_date)，\n"
-        "       存在平均约 30 天的前视窗口。如需严格 PIT，需接入 ann_date 重新对齐。\n"
-        "       当前实现按 report_date 对齐，在月频调仓场景下影响可控。\n"
+        "PIT 说明：优先用 data_source.get_disclosure_date() 把 EPS 索引从财报期末日\n"
+        "       (report_date) 换成实际披露日 (ann_date/actual_date)，消除约 30 天\n"
+        "       的前视窗口。若数据源未实现该可选接口（如 MockDataSource、部分\n"
+        "       akshare/baostock 适配器）或返回为空，回退到 report_date 对齐并记录\n"
+        "       一次 warning——回退路径仍带前视风险，不应用于最终的可信度校准，\n"
+        "       只保证不因缺少该接口的老数据源而直接报错。\n"
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -546,6 +549,10 @@ class SUEFactor(FactorBase):
         if eps_factor is None:
             return pd.Series(dtype=float)
         eps_series = eps_factor.compute(symbol, end_date=end_date, **kwargs)
+        if eps_series.empty or len(eps_series) < 8:
+            return pd.Series(dtype=float)
+
+        eps_series = self._align_to_disclosure_date(symbol, eps_series, end_date)
         if eps_series.empty or len(eps_series) < 8:
             return pd.Series(dtype=float)
 
@@ -558,6 +565,84 @@ class SUEFactor(FactorBase):
 
         result = safe_divide(eps_series - expected, sigma)
         return result.dropna()
+
+    def _align_to_disclosure_date(
+        self, symbol: str, eps_series: pd.Series, end_date: str | None
+    ) -> pd.Series:
+        """把 eps_series 的索引从财报期末日(report_date)换成实际披露日(ann_date)。
+
+        eps_series 的索引是财报所属期间的期末日，但市场直到披露日才知道这个
+        数字——用 report_date 直接对齐等于假设"财报一结束市场就知道了"，是
+        约 30 天的前视偏差（详见 class docstring）。
+
+        用 data_source.get_disclosure_date(symbol) 取得
+        report_date -> 实际披露日 的映射，重建索引。该接口是 AbstractDataSource
+        上的可选实现（多数数据源未实现，含测试用 MockDataSource），未实现或
+        返回结果里找不到可用的期末日/披露日列时，记录一次 warning 并原样返回
+        输入序列——保留旧行为，不让缺少该接口的数据源直接报错，但也不会
+        静默假装已经做了 PIT 对齐。
+        """
+        try:
+            disclosure_df = self.data_source.get_disclosure_date(
+                symbol, end_date=end_date
+            )
+        except NotImplementedError:
+            disclosure_df = pd.DataFrame()
+        except Exception:
+            logger.warning(
+                "SUEFactor(%s): get_disclosure_date raised an error; falling back "
+                "to report_date alignment (has ~30d lookahead window).",
+                symbol,
+                exc_info=True,
+            )
+            disclosure_df = pd.DataFrame()
+
+        if disclosure_df.empty:
+            logger.warning(
+                "SUEFactor(%s): data source has no disclosure-date data; falling "
+                "back to report_date alignment (has ~30d lookahead window). Do not "
+                "trust this symbol's SUE for point-in-time-sensitive evaluation.",
+                symbol,
+            )
+            return eps_series
+
+        report_col = next(
+            (c for c in ("report_date", "end_date") if c in disclosure_df.columns),
+            None,
+        )
+        ann_col = next(
+            (
+                c
+                for c in ("actual_date", "disclosure_date", "ann_date")
+                if c in disclosure_df.columns
+            ),
+            None,
+        )
+        if report_col is None or ann_col is None:
+            logger.warning(
+                "SUEFactor(%s): get_disclosure_date returned an unrecognized "
+                "schema (columns=%s); falling back to report_date alignment "
+                "(has ~30d lookahead window).",
+                symbol,
+                list(disclosure_df.columns),
+            )
+            return eps_series
+
+        mapping = (
+            disclosure_df[[report_col, ann_col]]
+            .dropna()
+            .assign(**{report_col: lambda d: pd.to_datetime(d[report_col])})
+            .assign(**{ann_col: lambda d: pd.to_datetime(d[ann_col])})
+            .drop_duplicates(subset=[report_col], keep="last")
+            .set_index(report_col)[ann_col]
+        )
+        if mapping.empty:
+            return eps_series
+
+        aligned_index = eps_series.index.to_series().map(mapping)
+        aligned = pd.Series(eps_series.to_numpy(), index=pd.DatetimeIndex(aligned_index))
+        aligned = aligned[aligned.index.notna()].sort_index()
+        return aligned if len(aligned) >= 8 else eps_series
 
     def compute_batch(
         self,
