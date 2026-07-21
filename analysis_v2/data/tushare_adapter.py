@@ -339,6 +339,8 @@ class TushareDataSource(AbstractDataSource):
                             batch = batch.rename(
                                 columns={
                                     "trade_date": "date",
+                                    "turnover_rate": "turnover_ratio",
+                                    "pcf_ttm": "pcf_ratio",
                                     "pe": "pe_ratio_static",
                                     "pe_ttm": "pe_ratio",
                                     "pb": "pb_ratio",
@@ -371,7 +373,7 @@ class TushareDataSource(AbstractDataSource):
                 ts_code=ts_symbol,
                 start_date=self._normalize_date(start_date) if start_date else None,
                 end_date=self._normalize_date(end_date) if end_date else None,
-                fields="trade_date,pe,pe_ttm,pb,ps,ps_ttm,total_mv,circ_mv,turnover_rate,dv_ratio,dv_ttm",
+                fields="trade_date,pe,pe_ttm,pb,ps,ps_ttm,pcf_ttm,total_mv,circ_mv,turnover_rate,dv_ratio,dv_ttm",
             )
             if df is None or df.empty:
                 return pd.DataFrame()
@@ -387,6 +389,7 @@ class TushareDataSource(AbstractDataSource):
                     "circ_mv": "circulating_market_cap",
                     "dv_ratio": "dv_ratio",
                     "dv_ttm": "dv_ttm",
+                                    "pcf_ttm": "pcf_ratio",
                 }
             )
             if "market_cap" in df.columns:

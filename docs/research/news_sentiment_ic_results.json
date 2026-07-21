@@ -1,0 +1,143 @@
+[
+  {
+    "factor": "daily_sentiment",
+    "horizons": {
+      "5": {
+        "n_dates": 11,
+        "is": {
+          "mean_ic": 0.056876,
+          "ic_ir": 0.446,
+          "win_rate": 0.5714,
+          "n": 7
+        },
+        "oos": {
+          "mean_ic": 0.044113,
+          "ic_ir": 0.6519,
+          "win_rate": 0.75,
+          "n": 4
+        },
+        "full": {
+          "mean_ic": 0.052235,
+          "ic_ir": 0.4942,
+          "win_rate": 0.6364,
+          "n": 11
+        }
+      },
+      "20": {
+        "n_dates": 0,
+        "is": {
+          "mean_ic": NaN,
+          "ic_ir": NaN,
+          "win_rate": NaN,
+          "n": 0
+        },
+        "oos": {
+          "mean_ic": NaN,
+          "ic_ir": NaN,
+          "win_rate": NaN,
+          "n": 0
+        },
+        "full": {
+          "mean_ic": NaN,
+          "ic_ir": NaN,
+          "win_rate": NaN,
+          "n": 0
+        }
+      }
+    }
+  },
+  {
+    "factor": "sentiment_5d_ma",
+    "horizons": {
+      "5": {
+        "n_dates": 10,
+        "is": {
+          "mean_ic": 0.020889,
+          "ic_ir": 0.1812,
+          "win_rate": 0.5714,
+          "n": 7
+        },
+        "oos": {
+          "mean_ic": 0.086683,
+          "ic_ir": 1.2921,
+          "win_rate": 1.0,
+          "n": 3
+        },
+        "full": {
+          "mean_ic": 0.040627,
+          "ic_ir": 0.3896,
+          "win_rate": 0.7,
+          "n": 10
+        }
+      },
+      "20": {
+        "n_dates": 0,
+        "is": {
+          "mean_ic": NaN,
+          "ic_ir": NaN,
+          "win_rate": NaN,
+          "n": 0
+        },
+        "oos": {
+          "mean_ic": NaN,
+          "ic_ir": NaN,
+          "win_rate": NaN,
+          "n": 0
+        },
+        "full": {
+          "mean_ic": NaN,
+          "ic_ir": NaN,
+          "win_rate": NaN,
+          "n": 0
+        }
+      }
+    }
+  },
+  {
+    "factor": "sentiment_5d_change",
+    "horizons": {
+      "5": {
+        "n_dates": 6,
+        "is": {
+          "mean_ic": -0.03178,
+          "ic_ir": -0.3192,
+          "win_rate": 0.5,
+          "n": 4
+        },
+        "oos": {
+          "mean_ic": -0.120452,
+          "ic_ir": -1.6957,
+          "win_rate": 0.0,
+          "n": 2
+        },
+        "full": {
+          "mean_ic": -0.061337,
+          "ic_ir": -0.6446,
+          "win_rate": 0.3333,
+          "n": 6
+        }
+      },
+      "20": {
+        "n_dates": 0,
+        "is": {
+          "mean_ic": NaN,
+          "ic_ir": NaN,
+          "win_rate": NaN,
+          "n": 0
+        },
+        "oos": {
+          "mean_ic": NaN,
+          "ic_ir": NaN,
+          "win_rate": NaN,
+          "n": 0
+        },
+        "full": {
+          "mean_ic": NaN,
+          "ic_ir": NaN,
+          "win_rate": NaN,
+          "n": 0
+        }
+      }
+    }
+  }
+]

@@ -217,9 +217,9 @@ class SmallcapValueUniverseFactor(FactorBase):
         for d in dates:
             df = val[d]
             if "pb_ratio" in df.columns and "pe_ratio" in df.columns and "market_cap" in df.columns:
-                pb_list.append(df[["symbol", "pb_ratio"]].set_index("symbol").rename(columns={"pb_ratio": d.strftime("%Y-%m-%d")}))
-                pe_list.append(df[["symbol", "pe_ratio"]].set_index("symbol").rename(columns={"pe_ratio": d.strftime("%Y-%m-%d")}))
-                mcap_list.append(df[["symbol", "market_cap"]].set_index("symbol").rename(columns={"market_cap": d.strftime("%Y-%m-%d")}))
+                pb_list.append(df[["symbol", "pb_ratio"]].set_index("symbol").rename(columns={"pb_ratio": str(d)[:10]}))
+                pe_list.append(df[["symbol", "pe_ratio"]].set_index("symbol").rename(columns={"pe_ratio": str(d)[:10]}))
+                mcap_list.append(df[["symbol", "market_cap"]].set_index("symbol").rename(columns={"market_cap": str(d)[:10]}))
 
         pb_panel = pd.concat(pb_list, axis=1).T if pb_list else pd.DataFrame()
         pe_panel = pd.concat(pe_list, axis=1).T if pe_list else pd.DataFrame()
@@ -288,8 +288,8 @@ class SmallcapValueScoreFactor(FactorBase):
         for d in dates:
             df = val[d]
             if "pb_ratio" in df.columns and "pe_ratio" in df.columns:
-                pb_list.append(df[["symbol", "pb_ratio"]].set_index("symbol").rename(columns={"pb_ratio": d.strftime("%Y-%m-%d")}))
-                pe_list.append(df[["symbol", "pe_ratio"]].set_index("symbol").rename(columns={"pe_ratio": d.strftime("%Y-%m-%d")}))
+                pb_list.append(df[["symbol", "pb_ratio"]].set_index("symbol").rename(columns={"pb_ratio": str(d)[:10]}))
+                pe_list.append(df[["symbol", "pe_ratio"]].set_index("symbol").rename(columns={"pe_ratio": str(d)[:10]}))
 
         pb_panel = pd.concat(pb_list, axis=1).T if pb_list else pd.DataFrame()
         pe_panel = pd.concat(pe_list, axis=1).T if pe_list else pd.DataFrame()

@@ -91,6 +91,10 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "champion_factors": ".champion_factors",
     "commercial": ".commercial",
     "commercial_bridge": ".commercial_bridge",
+    # Convertible Bond factors (8 alpha factors)
+    "cb_factors": ".cb_factors",
+    # CTA futures factors (roll proxy, OI signal, basis z-score)
+    "cta_factors": ".cta_factors",
     "compound": ".compound",
     "events": ".events",
     "gs_quant_factors": ".gs_quant_factors",

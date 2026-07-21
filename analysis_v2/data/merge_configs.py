@@ -35,12 +35,12 @@ STOCK_VALUATION_MERGE = TableMergeConfig(
     field_configs={
         "peg_ratio": FieldSourceConfig(
             field_name="peg_ratio",
-            available_sources=("akshare",),
+            available_sources=("akshare", "eastmoney", "tushare"),
             preferred_source="akshare",
         ),
         "pcf_ratio": FieldSourceConfig(
             field_name="pcf_ratio",
-            available_sources=("akshare", "joinquant"),
+            available_sources=("akshare", "eastmoney", "tushare", "joinquant"),
             preferred_source="akshare",
         ),
         "pb_ratio": FieldSourceConfig(
@@ -66,6 +66,11 @@ STOCK_VALUATION_MERGE = TableMergeConfig(
         "circulating_shares": FieldSourceConfig(
             field_name="circulating_shares",
             available_sources=("akshare", "eastmoney", "joinquant"),
+            preferred_source="akshare",
+        ),
+        "turnover_ratio": FieldSourceConfig(
+            field_name="turnover_ratio",
+            available_sources=("akshare", "eastmoney", "tushare", "joinquant"),
             preferred_source="akshare",
         ),
     },

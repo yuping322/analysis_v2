@@ -438,12 +438,13 @@ def normalize_for_storage(
             if src in result.columns and tgt not in result.columns:
                 result = result.rename(columns={src: tgt})
 
-        # 2d. 警告：未映射的中文列名
+        # 2d. 删除未映射的中文列名
         _cjk_detected = [c for c in result.columns if _has_cjk_chars(c)]
         if _cjk_detected:
+            result = result.drop(columns=_cjk_detected, errors="ignore")
             logger.warning(
-                "Normalize: %d unmapped Chinese column(s): %s "
-                "(add to _CHINESE_TO_ENGLISH or _FIELD_ALIASES)",
+                "Normalize: dropped %d unmapped Chinese column(s): %s "
+                "(English equivalents already exist)",
                 len(_cjk_detected), _cjk_detected[:10],
             )
 

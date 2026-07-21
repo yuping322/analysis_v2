@@ -359,3 +359,96 @@ def compute_chip_panels(
 
 class ChipBatch:
     _compute_panels = staticmethod(compute_chip_panels)
+
+# =============================================================================
+# Chip VWAP / Cost Depth factors (QuantGPT research, B+1 practical alternative)
+# =============================================================================
+# OOS results (2026-01~2026-06, up to 500 stocks):
+#   chip_cost_depth    5d IC=-0.060  10d IC=-0.091   (negative signal)
+#   chip_vwap_gap_20d  5d IC=+0.071   (N=6 only)
+
+import numpy as np  # noqa: E402 (already imported, safe)
+
+@FactorRegistry.register("chip_cost_depth", aliases=["CHIP_COST_DEPTH"])
+class ChipCostDepthFactor(FactorBase):
+    """VWAP cost position within 20-day price range. OOS 5d IC=-0.060."""
+    name = "chip_cost_depth"
+    category = "chip"
+    description = "VWAP成本深度（VWAP在20日区间位置）"
+    min_history = 60
+
+    def compute(self, symbol, end_date=None, **kwargs):
+        from ..data import get_stock_daily
+        df = get_stock_daily(symbol, end_date=end_date,
+                             count=kwargs.get("count", 252))
+        if df is None or df.empty or "close" not in df.columns:
+            return pd.Series(dtype=float)
+        close = df["close"].astype(float)
+        vwap = df["vwap"].astype(float) if "vwap" in df.columns else close
+        c_min = close.rolling(20, min_periods=10).min()
+        c_max = close.rolling(20, min_periods=10).max()
+        return (vwap - c_min) / (c_max - c_min).replace(0, np.nan)
+
+
+@FactorRegistry.register("chip_vwap_gap_20d", aliases=["CHIP_VWAP_GAP_20D"])
+class ChipVwapGap20dFactor(FactorBase):
+    """Price-VWAP gap 20d. Negated: high gap = overbought = sell."""
+    name = "chip_vwap_gap_20d"
+    category = "chip"
+    description = "VWAP偏离20日（负向，偏离越大=超买）"
+    min_history = 60
+
+    def compute(self, symbol, end_date=None, **kwargs):
+        from ..data import get_stock_daily
+        df = get_stock_daily(symbol, end_date=end_date,
+                             count=kwargs.get("count", 252))
+        if df is None or df.empty or "close" not in df.columns:
+            return pd.Series(dtype=float)
+        close = df["close"].astype(float)
+        vwap = df["vwap"].astype(float) if "vwap" in df.columns else close
+        vwap_sma = vwap.rolling(20, min_periods=5).mean()
+        gap = (close - vwap_sma) / vwap_sma.replace(0, np.nan)
+        return -gap
+
+
+@FactorRegistry.register("chip_vwap_gap_60d", aliases=["CHIP_VWAP_GAP_60D"])
+class ChipVwapGap60dFactor(FactorBase):
+    """Price-VWAP gap 60d. Longer-horizon mean reversion."""
+    name = "chip_vwap_gap_60d"
+    category = "chip"
+    description = "VWAP偏离60日（负向，偏离越大=超买）"
+    min_history = 120
+
+    def compute(self, symbol, end_date=None, **kwargs):
+        from ..data import get_stock_daily
+        df = get_stock_daily(symbol, end_date=end_date,
+                             count=kwargs.get("count", 252))
+        if df is None or df.empty or "close" not in df.columns:
+            return pd.Series(dtype=float)
+        close = df["close"].astype(float)
+        vwap = df["vwap"].astype(float) if "vwap" in df.columns else close
+        vwap_sma = vwap.rolling(60, min_periods=20).mean()
+        gap = (close - vwap_sma) / vwap_sma.replace(0, np.nan)
+        return -gap
+
+
+@FactorRegistry.register("chip_turnover_z", aliases=["CHIP_TURNOVER_Z"])
+class ChipTurnoverZFactor(FactorBase):
+    """Turnover z-score: (turnover - sma20) / std20."""
+    name = "chip_turnover_z"
+    category = "chip"
+    description = "换手率Z分数（20日滚动标准化）"
+    min_history = 60
+
+    def compute(self, symbol, end_date=None, **kwargs):
+        from ..data import get_stock_daily
+        df = get_stock_daily(symbol, end_date=end_date,
+                             count=kwargs.get("count", 252))
+        if df is None or df.empty:
+            return pd.Series(dtype=float)
+        turnover = df["turnover"].astype(float) if "turnover" in df.columns else None
+        if turnover is None:
+            return pd.Series(dtype=float)
+        t_sma = turnover.rolling(20, min_periods=10).mean()
+        t_std = turnover.rolling(20, min_periods=10).std()
+        return (turnover - t_sma) / t_std.replace(0, np.nan)

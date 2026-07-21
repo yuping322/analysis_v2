@@ -87,7 +87,7 @@ def run() -> bool:
                 FROM fi_noy
             ),
             db AS (
-                SELECT symbol, date::DATE date, ps_ttm, pcf_ttm
+                SELECT symbol, date::DATE date, ps_ttm, pcf_ttm, turnover_rate
                 FROM read_parquet('daily_basic/**/*.parquet', hive_partitioning=true, union_by_name=true)
             )
             SELECT
@@ -102,7 +102,8 @@ def run() -> bool:
                 ) AS peg_ratio,
                 v.market_cap, v.circulating_market_cap,
                 v.total_shares, v.circulating_shares,
-                v.dv_ratio, v.dv_ttm, v.turnover_ratio,
+                v.dv_ratio, v.dv_ttm,
+                COALESCE(v.turnover_ratio, db.turnover_rate) AS turnover_ratio,
                 v._source
             FROM val v
             LEFT JOIN db ON LOWER(v.symbol) = LOWER(db.symbol) AND v.date = db.date
@@ -114,15 +115,16 @@ def run() -> bool:
     logger.info("  stock_valuation done (%s)", _elapsed(t0))
 
     vpath = f"{abspath}{staging_v_data}"
-    n_v, ps_n, pcf_n, peg_n = con.execute(f"""
+    n_v, ps_n, pcf_n, peg_n, tr_n = con.execute(f"""
         SELECT count(*),
                count(CASE WHEN ps_ratio   IS NULL THEN 1 END),
                count(CASE WHEN pcf_ratio  IS NULL THEN 1 END),
-               count(CASE WHEN peg_ratio  IS NULL THEN 1 END)
+               count(CASE WHEN peg_ratio  IS NULL THEN 1 END),
+               count(CASE WHEN turnover_ratio IS NULL THEN 1 END)
         FROM read_parquet('{vpath}/**/*.parquet', hive_partitioning=true)
     """).fetchone()
-    logger.info("  sv: %s rows, ps=%s pcf=%s peg=%s nulls",
-                f"{n_v:,}", f"{ps_n:,}", f"{pcf_n:,}", f"{peg_n:,}")
+    logger.info("  sv: %s rows, ps=%s pcf=%s peg=%s tr=%s nulls",
+                f"{n_v:,}", f"{ps_n:,}", f"{pcf_n:,}", f"{peg_n:,}", f"{tr_n:,}")
 
     # Stage 2: stock_daily.turnover_rate ← daily_basic.turnover_rate_f
     staging_d = _staging("stock_daily", TMP)

@@ -13,8 +13,8 @@
 from __future__ import annotations
 
 import argparse
-
 from pathlib import Path
+
 
 import pandas as pd
 from analysis_v2.core.store.normalize import normalize_for_storage
@@ -89,7 +89,7 @@ def load_factor_panel(factor_root: str, date: str) -> pd.DataFrame | None:
                     df[k] = pd.to_datetime(df[k], errors="coerce")
                     df[k] = df[k].dt.strftime("%Y-%m-%d")
                 else:
-                    df[k] = df[k].astype(str)
+                    df[k] = df[k].astype(str).str.upper()
         return df
 
     base = _ensure_key_dtype(dfs[0])
@@ -136,8 +136,13 @@ def write_consolidated(
     year_dir.mkdir(parents=True, exist_ok=True)
 
     out_path = year_dir / f"factors_{date_compact}.parquet"
-    normalized = normalize_for_storage(df, schema=FACTOR_BASE_SCHEMA)
-    write_atomic_parquet(normalized, out_path, schema=FACTOR_BASE_SCHEMA)
+    normalized = normalize_for_storage(
+        df,
+        schema=FACTOR_BASE_SCHEMA,
+        primary_key=["symbol", "date"],
+        preserve_extra=True,
+    )
+    write_atomic_parquet(normalized, out_path)
     return str(out_path.resolve())
 
 
@@ -157,16 +162,25 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> None:
     args = _parse_args(argv)
-    dates = pd.date_range(args.start_date, args.end_date, freq="B")
 
-    for d in dates:
+    # 改为扫描实际存在的因子目录，避免 freq="B" 包含节假日
+    factor_root = Path(args.factor_root)
+    all_dates: list[pd.Timestamp] = []
+    for year_dir in sorted(factor_root.iterdir()):
+        if not year_dir.is_dir() or not year_dir.name.isdigit():
+            continue
+        for date_dir in sorted(year_dir.iterdir()):
+            if not date_dir.is_dir():
+                continue
+            if args.start_date <= date_dir.name <= args.end_date:
+                all_dates.append(pd.Timestamp(date_dir.name))
+
+    for d in all_dates:
         date_str = d.strftime("%Y-%m-%d")
         df = load_factor_panel(args.factor_root, date_str)
         if df is None:
             continue
         write_consolidated(df, args.output_dir, str(d.year), date_str)
         print(f"Merged: {date_str} -> {args.output_dir}/{d.year}/factors_{d.strftime('%Y%m%d')}.parquet")
-
-
 if __name__ == "__main__":
     main()

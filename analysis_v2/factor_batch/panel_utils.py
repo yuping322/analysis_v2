@@ -1887,7 +1887,8 @@ def compute_talib_factors(
         import talib
     except ImportError:
         logger.warning("TA-Lib not installed, skipping talib factors")
-        return _prune_engine_columns(result, only_columns)
+        # 返回空 DataFrame，下游写文件时会跳过
+        return result.iloc[:0]
 
     close = daily["close"].values
     open_ = daily.get("open")

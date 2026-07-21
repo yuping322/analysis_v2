@@ -1,0 +1,12 @@
+[
+  {
+    "type": "SIGN_FLIP",
+    "factor": "ind_rev_60d",
+    "horizon": 5,
+    "severity": "INFO",
+    "message": "Rolling IC sign flipped from +1 to -1 within 10 days",
+    "latest_mean_ic": -0.003673,
+    "midpoint_mean_ic": 0.01525,
+    "timestamp": "2026-07-20T16:29:56.355084"
+  }
+]

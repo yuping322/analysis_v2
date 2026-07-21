@@ -21,13 +21,13 @@ def register(subparsers) -> None:
 
     # dim list
     p_list = sub.add_parser("list", help="列出 13 个维度")
-    p_list.set_defaults(fn=cmd_list)
+    p_list.set_defaults(handler=cmd_list)
 
     # dim build
     p_build = sub.add_parser("build", help="全量构建 dim_scores 缓存")
     p_build.add_argument("--start", default=None, help="起始日期 (YYYY-MM-DD)")
     p_build.add_argument("--end", default=None, help="结束日期 (YYYY-MM-DD)")
-    p_build.set_defaults(fn=cmd_build)
+    p_build.set_defaults(handler=cmd_build)
 
     # dim scores
     p_scores = sub.add_parser("scores", help="导出某维度的 z-score 时序")
@@ -35,7 +35,7 @@ def register(subparsers) -> None:
     p_scores.add_argument("--start", default="2017-01-01", help="起始日期")
     p_scores.add_argument("--end", default="2026-07-07", help="结束日期")
     p_scores.add_argument("--output", "-o", default=None, help="输出 CSV 路径")
-    p_scores.set_defaults(fn=cmd_scores)
+    p_scores.set_defaults(handler=cmd_scores)
 
 
 def cmd_list(args: argparse.Namespace) -> None:
