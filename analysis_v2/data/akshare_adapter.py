@@ -4279,7 +4279,51 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         "hz": "stock_esg_hz_sina",
     }
 
-    def get_esg_rating(self, source: str = "sina") -> pd.DataFrame:
+    # 列名归一化：基于akshare同类接口的通用命名习惯归纳，未在受限网络环境下
+    # 逐一核对5个ESG源的真实返回列（见 get_esg_rating 说明）。只重命名存在的列，
+    # 未命中时保留原始列名，不会因归一化而丢数据。
+    _ESG_COL_MAP = {
+        "股票代码": "symbol",
+        "证券代码": "symbol",
+        "代码": "symbol",
+        "股票简称": "name",
+        "证券简称": "name",
+        "名称": "name",
+        "简称": "name",
+        "ESG评级": "esg_rating",
+        "评级": "esg_rating",
+        "总评级": "esg_rating",
+        "ESG得分": "esg_score",
+        "ESG综合得分": "esg_score",
+        "综合得分": "esg_score",
+        "总分": "esg_score",
+        "得分": "esg_score",
+        "环境": "env_score",
+        "环境得分": "env_score",
+        "E": "env_score",
+        "社会": "social_score",
+        "社会得分": "social_score",
+        "S": "social_score",
+        "治理": "gov_score",
+        "治理得分": "gov_score",
+        "G": "gov_score",
+    }
+
+    def get_esg_rating(
+        self, source: str = "sina", date: str | None = None
+    ) -> pd.DataFrame:
+        """获取ESG评级数据（全市场快照，不支持按 date 过滤）。
+
+        Args:
+            source: 评级来源，可选 "sina" / "msci" / "rft" / "zd" / "hz"
+            date: 保留参数，仅用于与 event_live.fetch() 签名对齐，不影响返回内容
+
+        Returns:
+            DataFrame，尽力归一化出 symbol/name/esg_rating/esg_score/env_score/
+            social_score/gov_score 列（命中与否取决于各源真实返回列名，见
+            _ESG_COL_MAP 顶部注释的核实提醒），另附加 source/fetch_date 列。
+            无法归一化的原始列会保留，不会丢失。
+        """
         try:
             self._require_available()
             if source not in self._ESG_MAP:
@@ -4294,6 +4338,15 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df = func()
             if df is None or df.empty:
                 return pd.DataFrame()
+            df = df.rename(
+                columns={
+                    k: v for k, v in self._ESG_COL_MAP.items() if k in df.columns
+                }
+            )
+            if "symbol" in df.columns:
+                df["symbol"] = df["symbol"].apply(self._normalize_symbol)
+            df["source"] = source
+            df["fetch_date"] = date or pd.Timestamp.today().strftime("%Y-%m-%d")
             return df
         except Exception as e:
             log_api_error(f"get_esg_rating {source}", e)

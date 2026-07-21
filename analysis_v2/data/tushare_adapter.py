@@ -3022,7 +3022,10 @@ class TushareDataSource(AbstractDataSource):
         return pd.DataFrame()
 
     def get_esg_rating(
-        self, source: str = "sina", symbol: str | None = None
+        self,
+        source: str = "sina",
+        symbol: str | None = None,
+        date: str | None = None,
     ) -> pd.DataFrame:
         logger.warning("get_esg_rating not available in Tushare Pro")
         return pd.DataFrame()

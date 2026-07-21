@@ -174,6 +174,9 @@ class TestNewFactorRegistration:
         # 学术困境/估值长尾因子（O-Score/Campbell/KZ/CAPE/EVA/WACC/托宾Q）
         "tobin_q", "o_score", "campbell_distress", "kz_index",
         "cape_ratio", "wacc_estimate", "eva",
+        # ESG 因子（综合/E/S/G分项/多源分歧度）
+        "esg_score", "esg_env_score", "esg_social_score",
+        "esg_gov_score", "esg_dispersion",
     ]
 
     if _INTRADAY_ENABLED:

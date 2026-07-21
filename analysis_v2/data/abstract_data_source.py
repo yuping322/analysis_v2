@@ -817,7 +817,9 @@ class ESGMixin(ABC):
     """
 
     @abstractmethod
-    def get_esg_rating(self, source: str = "sina") -> pd.DataFrame: ...
+    def get_esg_rating(
+        self, source: str = "sina", date: str | None = None
+    ) -> pd.DataFrame: ...
 
 
 class NewsEventMixin(ABC):
@@ -2345,15 +2347,19 @@ class AbstractDataSource(
     def get_esg_rating(
         self,
         source: str = "sina",
+        date: str | None = None,
     ) -> pd.DataFrame:
         """获取ESG评级数据
 
         Args:
             source: 评级来源，可选 "sina" / "msci" / "rft" / "zd" / "hz"
+            date: 保留参数，与 event_live.fetch() 的调用签名对齐；ESG评级为
+                  全市场快照，上游接口不支持按日期过滤，此参数不影响返回内容，
+                  仅影响调用方（如 event_live._write_to_cache）的本地缓存分区键
 
         Returns:
             DataFrame 列: symbol, name, esg_score, esg_rating, env_score,
-                          social_score, gov_score, source
+                          social_score, gov_score, source, fetch_date
         """
         return pd.DataFrame()
 

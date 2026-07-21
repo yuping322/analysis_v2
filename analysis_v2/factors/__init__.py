@@ -200,6 +200,8 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "valuation": ".valuation",
     # Block 13 - 学术困境/估值长尾因子（托宾Q/O-Score/Campbell/KZ/CAPE/EVA/WACC）
     "distress_valuation": ".distress_valuation",
+    # Block 14 - ESG 因子（综合/E/S/G分项/多源分歧度）
+    "esg": ".esg",
    }
 
 _loaded_modules: set[str] = set()
