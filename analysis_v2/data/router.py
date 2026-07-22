@@ -67,6 +67,9 @@ _SOURCE_CALL_TIMEOUT_OVERRIDES: dict[str, float] = {
     "get_call_auction": 20.0,
     # 新闻类接口需要更长时间（akshare 5 源并发 HTTP）
     "get_news_flash": 30.0,
+    # 千股千评全市场快照，分页抓取约5000只股票（11页HTTP请求，实测约25-30秒），
+    # 默认8秒超时下恒失败重试无效（见 factors/investor_attention.py 消费方）
+    "get_stock_comment": 60.0,
 }
 
 
