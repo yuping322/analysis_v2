@@ -111,7 +111,9 @@ class TestRollingTrendR2MatchesReference:
         log_ret = np.log(close / close.shift(1))
         vol = log_ret.rolling(20).std().fillna(0) * np.sqrt(250)
         vol_rank = vol.rank(axis=1, pct=True, ascending=False).fillna(0.5)
-        trnd_rank = _reference_trend_r2(close, 20).fillna(0).rank(axis=1, pct=True).fillna(0.5)
+        trnd_rank = (
+            _reference_trend_r2(close, 20).fillna(0).rank(axis=1, pct=True).fillna(0.5)
+        )
         expected = vol_rank * 0.5 + trnd_rank * 0.5
 
         np.testing.assert_allclose(actual.to_numpy(), expected.to_numpy(), rtol=1e-9)
@@ -147,7 +149,9 @@ class TestRollingTrendR2MatchesReference:
         for col in close.columns[:-1]:
             both = vectorized[col].notna() & reference[col].notna()
             np.testing.assert_allclose(
-                vectorized[col][both].to_numpy(), reference[col][both].to_numpy(), rtol=1e-9
+                vectorized[col][both].to_numpy(),
+                reference[col][both].to_numpy(),
+                rtol=1e-9,
             )
 
 
@@ -171,11 +175,13 @@ def _make_synthetic_universe(n_dates=260, seed=11):
     etf_cols = [*industry_etfs, broad_etf, fixed_income_etf]
     etf_close = pd.DataFrame(
         100 * np.cumprod(1 + rng.randn(n_dates, len(etf_cols)) * 0.01, axis=0),
-        index=dates, columns=etf_cols,
+        index=dates,
+        columns=etf_cols,
     )
     etf_volume = pd.DataFrame(
         rng.randint(1_000_000, 5_000_000, (n_dates, len(etf_cols))),
-        index=dates, columns=etf_cols,
+        index=dates,
+        columns=etf_cols,
     )
 
     industries = {
@@ -188,11 +194,13 @@ def _make_synthetic_universe(n_dates=260, seed=11):
 
     stock_close = pd.DataFrame(
         100 * np.cumprod(1 + rng.randn(n_dates, len(all_stocks)) * 0.015, axis=0),
-        index=dates, columns=all_stocks,
+        index=dates,
+        columns=all_stocks,
     )
     stock_volume = pd.DataFrame(
         rng.randint(100_000, 2_000_000, (n_dates, len(all_stocks))),
-        index=dates, columns=all_stocks,
+        index=dates,
+        columns=all_stocks,
     )
 
     hb_pit = {str(dates[0])[:10]: set(all_stocks)}
@@ -215,9 +223,16 @@ class TestRunBetaAlphaDefaultsReproduceV19:
             etf_close, etf_volume, stock_close, stock_volume, hb_pit, ind_map
         )
         nav_explicit = run_beta_alpha(
-            etf_close, etf_volume, stock_close, stock_volume, hb_pit, ind_map,
-            alpha_top_n=ALPHA_TOP_N, broad_top_n=BROAD_TOP_N,
-            reversal_filter_pct=None, stock_weight=1.0,
+            etf_close,
+            etf_volume,
+            stock_close,
+            stock_volume,
+            hb_pit,
+            ind_map,
+            alpha_top_n=ALPHA_TOP_N,
+            broad_top_n=BROAD_TOP_N,
+            reversal_filter_pct=None,
+            stock_weight=1.0,
         )
         pd.testing.assert_series_equal(nav_default, nav_explicit)
 
@@ -225,7 +240,9 @@ class TestRunBetaAlphaDefaultsReproduceV19:
         etf_close, etf_volume, stock_close, stock_volume, hb_pit, ind_map = (
             _make_synthetic_universe()
         )
-        nav = run_beta_alpha(etf_close, etf_volume, stock_close, stock_volume, hb_pit, ind_map)
+        nav = run_beta_alpha(
+            etf_close, etf_volume, stock_close, stock_volume, hb_pit, ind_map
+        )
         assert len(nav) == len(etf_close)
         assert nav.iloc[0] == pytest.approx(1.0)
         assert (nav > 0).all()
@@ -234,8 +251,11 @@ class TestRunBetaAlphaDefaultsReproduceV19:
         _, _, stock_close, stock_volume, hb_pit, _ = _make_synthetic_universe()
         nav_default = run_alpha_only(stock_close, stock_volume, hb_pit)
         nav_explicit = run_alpha_only(
-            stock_close, stock_volume, hb_pit,
-            broad_top_n=BROAD_TOP_N, reversal_filter_pct=None,
+            stock_close,
+            stock_volume,
+            hb_pit,
+            broad_top_n=BROAD_TOP_N,
+            reversal_filter_pct=None,
         )
         pd.testing.assert_series_equal(nav_default, nav_explicit)
 
@@ -246,11 +266,21 @@ class TestReversalFilter:
             _make_synthetic_universe()
         )
         nav_off = run_beta_alpha(
-            etf_close, etf_volume, stock_close, stock_volume, hb_pit, ind_map,
+            etf_close,
+            etf_volume,
+            stock_close,
+            stock_volume,
+            hb_pit,
+            ind_map,
             reversal_filter_pct=None,
         )
         nav_on = run_beta_alpha(
-            etf_close, etf_volume, stock_close, stock_volume, hb_pit, ind_map,
+            etf_close,
+            etf_volume,
+            stock_close,
+            stock_volume,
+            hb_pit,
+            ind_map,
             reversal_filter_pct=0.3,
         )
         # A materially different candidate pool must show up somewhere in
@@ -260,8 +290,12 @@ class TestReversalFilter:
 
     def test_alpha_only_reversal_filter_changes_selection(self):
         _, _, stock_close, stock_volume, hb_pit, _ = _make_synthetic_universe()
-        nav_off = run_alpha_only(stock_close, stock_volume, hb_pit, reversal_filter_pct=None)
-        nav_on = run_alpha_only(stock_close, stock_volume, hb_pit, reversal_filter_pct=0.3)
+        nav_off = run_alpha_only(
+            stock_close, stock_volume, hb_pit, reversal_filter_pct=None
+        )
+        nav_on = run_alpha_only(
+            stock_close, stock_volume, hb_pit, reversal_filter_pct=0.3
+        )
         assert not nav_off.equals(nav_on)
 
     def test_filter_actually_excludes_top_return_names(self):
@@ -278,10 +312,17 @@ class TestReversalFilter:
         stock_close.loc[stock_close.index[-25:], runup_symbol] *= np.linspace(1, 3, 25)
 
         nav_on = run_beta_alpha(
-            etf_close, etf_volume, stock_close, stock_volume, hb_pit, ind_map,
+            etf_close,
+            etf_volume,
+            stock_close,
+            stock_volume,
+            hb_pit,
+            ind_map,
             reversal_filter_pct=0.5,
         )
-        assert isinstance(nav_on, pd.Series)  # smoke: must not raise on the engineered spike
+        assert isinstance(
+            nav_on, pd.Series
+        )  # smoke: must not raise on the engineered spike
 
 
 class TestTopNParameterization:
@@ -290,18 +331,30 @@ class TestTopNParameterization:
             _make_synthetic_universe()
         )
         nav_default = run_beta_alpha(
-            etf_close, etf_volume, stock_close, stock_volume, hb_pit, ind_map,
+            etf_close,
+            etf_volume,
+            stock_close,
+            stock_volume,
+            hb_pit,
+            ind_map,
             alpha_top_n=ALPHA_TOP_N,
         )
         nav_wide = run_beta_alpha(
-            etf_close, etf_volume, stock_close, stock_volume, hb_pit, ind_map,
+            etf_close,
+            etf_volume,
+            stock_close,
+            stock_volume,
+            hb_pit,
+            ind_map,
             alpha_top_n=ALPHA_TOP_N + 3,
         )
         assert not nav_default.equals(nav_wide)
 
     def test_alpha_only_broad_top_n_changes_result(self):
         _, _, stock_close, stock_volume, hb_pit, _ = _make_synthetic_universe()
-        nav_default = run_alpha_only(stock_close, stock_volume, hb_pit, broad_top_n=BROAD_TOP_N)
+        nav_default = run_alpha_only(
+            stock_close, stock_volume, hb_pit, broad_top_n=BROAD_TOP_N
+        )
         nav_narrow = run_alpha_only(stock_close, stock_volume, hb_pit, broad_top_n=3)
         assert not nav_default.equals(nav_narrow)
 
@@ -315,7 +368,12 @@ class TestLayeredHolding:
             etf_close, etf_volume, stock_close, stock_volume, hb_pit, ind_map
         )
         nav_explicit_one = run_beta_alpha(
-            etf_close, etf_volume, stock_close, stock_volume, hb_pit, ind_map,
+            etf_close,
+            etf_volume,
+            stock_close,
+            stock_volume,
+            hb_pit,
+            ind_map,
             stock_weight=1.0,
         )
         pd.testing.assert_series_equal(nav_default, nav_explicit_one)
@@ -331,11 +389,21 @@ class TestLayeredHolding:
             _make_synthetic_universe()
         )
         nav_full_stock = run_beta_alpha(
-            etf_close, etf_volume, stock_close, stock_volume, hb_pit, ind_map,
+            etf_close,
+            etf_volume,
+            stock_close,
+            stock_volume,
+            hb_pit,
+            ind_map,
             stock_weight=1.0,
         )
         nav_full_etf = run_beta_alpha(
-            etf_close, etf_volume, stock_close, stock_volume, hb_pit, ind_map,
+            etf_close,
+            etf_volume,
+            stock_close,
+            stock_volume,
+            hb_pit,
+            ind_map,
             stock_weight=0.0,
         )
         assert not nav_full_stock.equals(nav_full_etf)
@@ -348,13 +416,31 @@ class TestLayeredHolding:
             _make_synthetic_universe()
         )
         nav_stock = run_beta_alpha(
-            etf_close, etf_volume, stock_close, stock_volume, hb_pit, ind_map, stock_weight=1.0
+            etf_close,
+            etf_volume,
+            stock_close,
+            stock_volume,
+            hb_pit,
+            ind_map,
+            stock_weight=1.0,
         )
         nav_etf = run_beta_alpha(
-            etf_close, etf_volume, stock_close, stock_volume, hb_pit, ind_map, stock_weight=0.0
+            etf_close,
+            etf_volume,
+            stock_close,
+            stock_volume,
+            hb_pit,
+            ind_map,
+            stock_weight=0.0,
         )
         nav_half = run_beta_alpha(
-            etf_close, etf_volume, stock_close, stock_volume, hb_pit, ind_map, stock_weight=0.5
+            etf_close,
+            etf_volume,
+            stock_close,
+            stock_volume,
+            hb_pit,
+            ind_map,
+            stock_weight=0.5,
         )
         assert not nav_half.equals(nav_stock)
         assert not nav_half.equals(nav_etf)
@@ -371,20 +457,31 @@ class TestLayeredHolding:
         etf_cols = ["512010.SH", "512760.SH", "512880.SH"]
         etf_close = pd.DataFrame(
             100 * np.cumprod(1 + rng.randn(n_dates, 3) * 0.01, axis=0),
-            index=dates, columns=etf_cols,
+            index=dates,
+            columns=etf_cols,
         )
         etf_volume = pd.DataFrame(1_000_000, index=dates, columns=etf_cols)
         stocks = ["MED00.SZ", "ELEC00.SZ", "FIN00.SZ"]
         stock_close = pd.DataFrame(
             100 * np.cumprod(1 + rng.randn(n_dates, 3) * 0.01, axis=0),
-            index=dates, columns=stocks,
+            index=dates,
+            columns=stocks,
         )
         stock_volume = pd.DataFrame(500_000, index=dates, columns=stocks)
-        ind_map = {"医药生物": ["MED00.SZ"], "电子": ["ELEC00.SZ"], "非银金融": ["FIN00.SZ"]}
+        ind_map = {
+            "医药生物": ["MED00.SZ"],
+            "电子": ["ELEC00.SZ"],
+            "非银金融": ["FIN00.SZ"],
+        }
         hb_pit = {str(dates[0])[:10]: set(stocks)}
 
         nav = run_beta_alpha(
-            etf_close, etf_volume, stock_close, stock_volume, hb_pit, ind_map,
+            etf_close,
+            etf_volume,
+            stock_close,
+            stock_volume,
+            hb_pit,
+            ind_map,
             stock_weight=0.4,
         )
         assert isinstance(nav, pd.Series)
@@ -394,7 +491,71 @@ class TestLayeredHolding:
 class TestRunBetaOnlyUnchanged:
     def test_etf_volume_param_accepted_and_ignored(self):
         etf_close = _make_price_panel(n_dates=80, n_cols=4)
-        etf_volume = pd.DataFrame(1_000_000, index=etf_close.index, columns=etf_close.columns)
+        etf_volume = pd.DataFrame(
+            1_000_000, index=etf_close.index, columns=etf_close.columns
+        )
         nav_with_volume = run_beta_only(etf_close, etf_volume)
         nav_without_volume = run_beta_only(etf_close, None)
         pd.testing.assert_series_equal(nav_with_volume, nav_without_volume)
+
+
+class TestUniverseMergeHelpers:
+    """W3.1 wide-universe support: _load_index_pit / _merge_pit helpers."""
+
+    def test_merge_pit_union_disjoint_dates(self):
+        from analysis_v2.cli_commands.etf import _merge_pit
+
+        pit_a = {"2020-01-31": {"A.SH", "B.SH"}, "2020-02-29": {"A.SH", "C.SH"}}
+        pit_b = {"2020-02-29": {"D.SH"}, "2020-03-31": {"E.SH"}}
+        merged = _merge_pit(pit_a, pit_b)
+        assert set(merged.keys()) == {"2020-01-31", "2020-02-29", "2020-03-31"}
+        assert merged["2020-01-31"] == {"A.SH", "B.SH"}
+        assert merged["2020-02-29"] == {"A.SH", "C.SH", "D.SH"}
+        assert merged["2020-03-31"] == {"E.SH"}
+
+    def test_merge_pit_idempotent_single_arg(self):
+        from analysis_v2.cli_commands.etf import _merge_pit
+
+        pit = {"2020-01-31": {"A.SH", "B.SH"}}
+        assert _merge_pit(pit) == pit
+
+    def test_merge_pit_empty_args(self):
+        from analysis_v2.cli_commands.etf import _merge_pit
+
+        assert _merge_pit() == {}
+
+    def test_merge_pit_overlapping_symbols_dedup(self):
+        from analysis_v2.cli_commands.etf import _merge_pit
+
+        pit_a = {"2020-01-31": {"A.SH", "B.SH"}}
+        pit_b = {"2020-01-31": {"A.SH", "C.SH"}}
+        merged = _merge_pit(pit_a, pit_b)
+        assert merged["2020-01-31"] == {"A.SH", "B.SH", "C.SH"}
+
+    def test_load_index_pit_groups_by_date(self, monkeypatch):
+        """_load_index_pit 应按日期分组返回 dict[date, set[symbol]]。
+        用 monkeypatch 替换 duckdb execute 返回合成 DataFrame，避免依赖真实 parquet。"""
+        from analysis_v2.cli_commands import etf as etf_mod
+
+        class _StubResult:
+            def __init__(self, df):
+                self._df = df
+
+            def fetchdf(self):
+                return self._df
+
+        class _StubConn:
+            def execute(self, sql: str):
+                rows = [
+                    {"date": "2020-01-31", "s": "000001.SZ"},
+                    {"date": "2020-01-31", "s": "000002.SZ"},
+                    {"date": "2020-02-29", "s": "000001.SZ"},
+                ]
+                return _StubResult(pd.DataFrame(rows))
+
+        pit = etf_mod._load_index_pit(_StubConn(), "000905.SH", since="2019-01-01")
+        assert isinstance(pit, dict)
+        assert "2020-01-31" in pit
+        assert "2020-02-29" in pit
+        assert pit["2020-01-31"] == {"000001.SZ", "000002.SZ"}
+        assert pit["2020-02-29"] == {"000001.SZ"}

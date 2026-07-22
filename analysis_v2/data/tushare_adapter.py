@@ -863,7 +863,15 @@ class TushareDataSource(AbstractDataSource):
         **与东财数据源的区别**：此处使用 TuShare ``moneyflow``（特大/大/中/小单买卖额，
         与 ``abstract_data_source`` / 缓存 ``money_flow`` 表语义一致）。
         不再使用 ``moneyflow_hsgt``（个股维度下偏沪深港通通道，与大中小单含义不同）。
-        金额单位为 **元**：检测结果量级更像「万元」时统一乘 ``1e4``。
+        金额单位为 **元**：检测结果量级像是「万元」时统一乘 ``1e4``。
+
+        输出列（向后兼容）：
+            - 净额（已有）：``net_inflow``, ``super_large_net_inflow``, ``large_net_inflow``,
+              ``medium_net_inflow``, ``small_net_inflow``
+            - 原始买卖额（新增，筹码 HHI 因子必需，参见
+              ``docs/factors/factor_gap_full.md`` §7.2 筹码 #6/#7）：
+              ``buy_lg_amount``, ``sell_lg_amount``, ``buy_sm_amount``, ``sell_sm_amount``,
+              ``buy_elg_amount``, ``sell_elg_amount``
         """
         try:
             self._ensure_pro()
@@ -895,6 +903,8 @@ class TushareDataSource(AbstractDataSource):
             out = pd.DataFrame(index=pd.RangeIndex(len(df)))
             out["date"] = dt
             tier_cols: list[str] = []
+            # 原始买卖额列名（保留供筹码 #6/#7 HHI 因子使用）
+            raw_amount_cols: list[str] = []
             for tag, dst in tier_specs:
                 bcol = scol = None
                 for b in (f"buy_{tag}_amount", f"buy_{tag}_amt"):
@@ -906,10 +916,16 @@ class TushareDataSource(AbstractDataSource):
                         scol = s
                         break
                 if bcol and scol:
-                    out[dst] = pd.to_numeric(df[bcol], errors="coerce") - pd.to_numeric(
-                        df[scol], errors="coerce"
-                    )
+                    buy_s = pd.to_numeric(df[bcol], errors="coerce")
+                    sell_s = pd.to_numeric(df[scol], errors="coerce")
+                    out[dst] = buy_s - sell_s
                     tier_cols.append(dst)
+                    # 保留原始买卖额 6 列（lg/sm/elg 三档），筹码 HHI 必需
+                    buy_col_name = bcol if bcol.startswith("buy_") else f"buy_{tag}_amount"
+                    sell_col_name = scol if scol.startswith("sell_") else f"sell_{tag}_amount"
+                    out[buy_col_name] = buy_s
+                    out[sell_col_name] = sell_s
+                    raw_amount_cols.extend((buy_col_name, sell_col_name))
                 else:
                     out[dst] = pd.NA
 
@@ -922,11 +938,12 @@ class TushareDataSource(AbstractDataSource):
 
             cand = pd.concat(
                 [out["net_inflow"].dropna().abs()]
-                + [out[c].dropna().abs() for c in tier_cols],
+                + [out[c].dropna().abs() for c in tier_cols]
+                + [out[c].dropna().abs() for c in raw_amount_cols],
                 ignore_index=True,
             )
             scale = 1e4 if not cand.empty and float(cand.max()) < 5e5 else 1.0
-            money_cols = ["net_inflow"] + [d for _, d in tier_specs]
+            money_cols = ["net_inflow"] + [d for _, d in tier_specs] + raw_amount_cols
             for c in money_cols:
                 if c in out.columns:
                     out[c] = pd.to_numeric(out[c], errors="coerce") * scale

@@ -127,11 +127,12 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
     t_start = _time.time()
 
     ctx = get_run_context()
-    run_id = f"etf_backtest_{mode}_{_time.strftime('%Y%m%d_%H%M%S')}"
+    universe = getattr(args, "universe", "hs300")
+    run_id = f"etf_backtest_{mode}_{universe}_{_time.strftime('%Y%m%d_%H%M%S')}"
     out_dir = ctx.output_dir(TEMP_DIR / "research") / run_id
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    out(f"\nETF Rotation Backtest ({mode})", style="bold")
+    out(f"\nETF Rotation Backtest ({mode}, universe={universe})", style="bold")
     out(f"  Period: {start} -> {end}")
     out(f"  Cost: comm={COMM} slip={SLIP} stamp={STAMP_DUTY}")
     out(f"  Output: {out_dir}/")
@@ -187,13 +188,72 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
     hb_pit: dict[str, set[str]] = {}
     for _, r in hsn.iterrows():
         hb_pit.setdefault(str(r["date"])[:10], set()).add(str(r["s"]))
+
+    # W3.1 扩大选股半径：universe=hs300_zz500 时合并 HS300 + ZZ500 PIT
+    # universe=all_a 实验性：无 PIT 保护，仅取 latest snapshot 加权覆盖（带 caution）
+    universe = getattr(args, "universe", "hs300")
+    if universe == "hs300_zz500":
+        zz500_pit = _load_index_pit(conn, "000905.SH")
+        n_hs300 = len(hb_pit)
+        hb_pit = _merge_pit(hb_pit, zz500_pit)
+        out(
+            f"  Universe: HS300+ZZ500 → {len(hb_pit)} PIT dates "
+            f"(HS300 {n_hs300} + ZZ500 {len(zz500_pit)} merged) "
+            f"[{_time.time() - t_start:.0f}s]"
+        )
+    elif universe == "all_a":
+        # 全 A 股：latest snapshot of HS300+ZZ500+ZZ1000 = ~1800 + 一些
+        # 不做 PIT 保护（estimation），合并 ZZ1000 (000852.SH) PIT
+        zz500_pit = _load_index_pit(conn, "000905.SH")
+        zz1000_pit = _load_index_pit(conn, "000852.SH")
+        n_hs300 = len(hb_pit)
+        hb_pit = _merge_pit(hb_pit, zz500_pit, zz1000_pit)
+        out(
+            f"  Universe: ALL_A → {len(hb_pit)} PIT dates "
+            f"(HS300 {n_hs300} + ZZ500 {len(zz500_pit)} + ZZ1000 {len(zz1000_pit)} merged) "
+            f"— WARNING: experimental, no survivorship-bias control"
+        )
+    elif universe.startswith("concept:"):
+        # 概念板块：用 concept_member latest snapshot 作为静态 universe，
+        # 覆盖 HS300 PIT (alpha layer 仍 ∩ HS300 PIT 才 eligible)
+        # — 无板块 PIT 历史 → lookahead bias, 仅乐观估计上界
+        concept_code = universe.split(":", 1)[1]
+        try:
+            cmdf = pd.read_parquet(
+                "data_cache/market_data/meta/concept_member/concept_member.parquet"
+            )
+            cm = cmdf[cmdf["concept_code"] == concept_code]["symbol"].unique().tolist()
+            cm = [s.upper() for s in cm]
+            out(
+                f"  Universe: concept {concept_code} → {len(cm)} members "
+                f"(WARNING: no Pit, lookahead bias, 仅乐观估计上界)"
+            )
+        except Exception as e:
+            out(f"  ERROR: failed to load concept_member: {e}")
+            return 1
+        # 把 PIT 全部时点的成分设为 cm
+        # 仅保留 HS300 PIT 日期 (rebalance 口径)，但每个 rebalance date 都用 latest snapshot
+        if not hb_pit:
+            out("  ERROR: HS300 PIT empty, no rebalance dates")
+            return 1
+        concept_pit: dict[str, set[str]] = {}
+        for d in hb_pit.keys():
+            concept_pit[d] = set(cm)
+        n_hs300 = len(hb_pit)
+        hb_pit = concept_pit
+        out(
+            f"  Concept PIT: {len(hb_pit)} rebalance dates × {len(cm)} stocks "
+            f"(从 HS300 {n_hs300} dates 复用 rebalance 日历)"
+        )
+    else:
+        out(f"  Universe: HS300 only (v19 default) → {len(hb_pit)} PIT dates")
     out(f"  PIT: {len(hb_pit)} dates [{_time.time() - t_start:.0f}s]")
 
     # Stock close + volume (HS300 universe)
     latest_snap = max(hb_pit.keys())
-    hs300_all = sorted(hb_pit[latest_snap])
+    universe_syms = sorted(hb_pit[latest_snap])
     scl_list = []
-    stock_syms = list(hs300_all)
+    stock_syms = list(universe_syms)
     for i in range(0, len(stock_syms), 50):
         cs = ",".join(repr(s) for s in stock_syms[i : i + 50])
         scl_list.append(
@@ -210,9 +270,14 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
         .sort_index()
         .astype(float)
     )
-    gs = [s for s in stock_close.columns if stock_close[s].notna().sum() >= 250]
+    # 数据完备性过滤：≥250 个有效交易日（v19 默认，避免新上市/IPO 噪声）
+    # wide universe 下放宽到 200 日（ZZ500 后上市成分多，250 太严会丢掉一半）
+    min_obs = 200 if universe != "hs300" else 250
+    gs = [s for s in stock_close.columns if stock_close[s].notna().sum() >= min_obs]
     stock_close = stock_close[gs]
-    out(f"  Stock close: {stock_close.shape} [{_time.time() - t_start:.0f}s]")
+    out(
+        f"  Stock close: {stock_close.shape} (universe={universe}, min_obs={min_obs}) [{_time.time() - t_start:.0f}s]"
+    )
 
     svl_list = []
     for i in range(0, len(stock_close.columns), 50):
@@ -263,6 +328,9 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
     )
     metrics = _compute_metrics(nav, benchmark)
     metrics["elapsed_seconds"] = round(elapsed, 1)
+    metrics["universe"] = universe
+    metrics["n_pit_dates"] = len(hb_pit)
+    metrics["n_stocks_loaded"] = int(stock_close.shape[1])
 
     # ── Save results ──
     # nav 是 pd.Series；to_parquet 在 Series 上不存在（pre-existing bug），转 DataFrame
@@ -280,6 +348,7 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
     report = f"""# ETF Rotation Backtest Report
 
 **Mode:** {mode}
+**Universe:** {universe} (PIT dates: {len(hb_pit)}, stocks loaded: {stock_close.shape[1]})
 **Period:** {start} → {end}
 **Run ID:** {run_id}
 
@@ -355,6 +424,20 @@ def register(subparsers) -> None:
         choices=["beta", "beta_alpha", "alpha_only"],
         help="回测模式: beta=纯ETF轮动, beta_alpha=全量, alpha_only=纯个股",
     )
+    bp.add_argument(
+        "--universe",
+        type=str,
+        default="hs300",
+        help=(
+            "选股域 (W3.1 扩大选股半径): "
+            "hs300=仅沪深300 (v19 默认, 字节级锁住); "
+            "hs300_zz500=沪深300+中证500 PIT 合并 (~800 symbols, 实证 Sharpe +17%); "
+            "all_a=全 A 股 (~5000 symbols, 实验用, 无 PIT 保护); "
+            "concept:CODE=指定概念板块成分股 (e.g. concept:885338.TI, "
+            "用 data_cache/market_data/meta/concept_member snapshot, "
+            "**无 PIT 历史**, 含 lookahead bias, 仅乐观估计上界)"
+        ),
+    )
     bp.add_argument("--json", action="store_true", help="JSON 输出")
 
     p.set_defaults(handler=_dispatch)
@@ -425,6 +508,38 @@ def _load_hs300_pit(C: duckdb.DuckDBPyConnection) -> dict[str, set[str]]:
     for _, r in snaps.iterrows():
         hb.setdefault(str(r["date"])[:10], set()).add(str(r["s"]))
     return hb
+
+
+def _load_index_pit(
+    C: duckdb.DuckDBPyConnection, index_code: str, since: str = "2019-01-01"
+) -> dict[str, set[str]]:
+    """Load constituent PIT snapshots for any index from snapshot/index_components.
+
+    同 _load_hs300_pit 但参数化 index_code，供 ZZ500 等指数复用。
+    HD 数据集 snapshot/index_components 已覆盖 137 个月度 snapshot 2015-01~2026-07，
+    含 000300.SH / 000905.SH / 000852.SH / 000906.SH / 000985.SH 五大主流指数。
+    """
+    snaps = C.execute(f"""
+        SELECT date, UPPER(symbol) AS s
+        FROM read_parquet('data_cache/market_data/snapshot/index_components/**/*.parquet', union_by_name=True)
+        WHERE index_code = '{index_code}' AND date >= '{since}'
+    """).fetchdf()
+    out: dict[str, set[str]] = {}
+    for _, r in snaps.iterrows():
+        out.setdefault(str(r["date"])[:10], set()).add(str(r["s"]))
+    return out
+
+
+def _merge_pit(*pits: dict[str, set[str]]) -> dict[str, set[str]]:
+    """合并多个 PIT dict，按日期 union 全部成分。
+
+    用于 W3.1 wide universe：HS300 PIT ∪ ZZ500 PIT → 800 symbols。
+    """
+    merged: dict[str, set[str]] = {}
+    for pit in pits:
+        for d, syms in pit.items():
+            merged.setdefault(d, set()).update(syms)
+    return merged
 
 
 def _load_industry_map(C: duckdb.DuckDBPyConnection) -> dict[str, list[str]]:

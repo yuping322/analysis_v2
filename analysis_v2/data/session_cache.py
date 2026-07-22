@@ -141,6 +141,13 @@ def _coalesce_vol(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
+# 复权方式回退链：qfq 历史覆盖严重残缺（多数 symbol 仅 ~15 天），
+# 自动回退到 hfq（~385 天）；hfq 仍不足时回退到 none（~2648 天完整历史）。
+# 阈值取 60：覆盖 TA-Lib 默认最长窗口（SMA_60 / CMO_60 / ATR_21 + 预热）。
+_ADJUST_FALLBACK_CHAIN: dict[str, str] = {"qfq": "hfq", "hfq": "none"}
+_FALLBACK_MIN_DAYS = 60
+
+
 class SessionDataSource:
     """因子计算会话缓存层。
 
@@ -959,6 +966,37 @@ class SessionDataSource:
            return next(iter(cached_dict.values()))
        return None
 
+    def _resolve_effective_adjust(
+        self, sym_str: str, adj_key: str
+    ) -> tuple[str, str | None]:
+        """Resolve the effective adjust key for a symbol, applying fallback when
+        the requested adjust has insufficient history.
+
+        Background: ``stock_daily`` qfq coverage is severely sparse (most
+        symbols have only ~15 days; ``000001.SZ`` hfq/none have 385/2648).
+        Without fallback, panel-ctx-based factor batches (e.g. TA-Lib) compute
+        on a tiny window and produce all-NaN outputs that overwrite existing
+        good data with empty skeletons.
+
+        Returns ``(effective_adj_key, fallback_reason)`` where ``fallback_reason``
+        is ``None`` when no fallback was applied (caller may log/track).
+        """
+        if adj_key not in _ADJUST_FALLBACK_CHAIN:
+            return adj_key, None
+        cached = self._find_daily_in_cache(sym_str, adj_key)
+        if cached is not None and not cached.empty and len(cached) >= _FALLBACK_MIN_DAYS:
+            return adj_key, None
+        fallback = _ADJUST_FALLBACK_CHAIN[adj_key]
+        fb_cached = self._find_daily_in_cache(sym_str, fallback)
+        if (
+            fb_cached is not None
+            and not fb_cached.empty
+            and len(fb_cached) >= _FALLBACK_MIN_DAYS
+        ):
+            return fallback, f"{adj_key}->{fallback} ({len(cached) if cached is not None else 0}->{len(fb_cached)} days)"
+        # 都不足：原 key 走 reload；保留 fallback_reason 让上层告警
+        return adj_key, f"{adj_key} sparse (qfq={len(cached) if cached is not None else 0}, fallback {fallback}={len(fb_cached) if fb_cached is not None else 0})"
+
     def _find_daily_in_cache(self, sym_str: str, adj_key: str) -> pd.DataFrame | None:
         """Look up cached daily data, trying variant symbol formats.
 
@@ -1339,6 +1377,9 @@ class SessionDataSource:
 
         sym_str = str(symbol).lower()
         adj_key = str(adjust).lower()
+
+        # ── qfq 历史回退（qfq 残缺时自动用 hfq / none） ──
+        adj_key, _fb_reason = self._resolve_effective_adjust(sym_str, adj_key)
 
         cached = self._find_daily_in_cache(sym_str, adj_key)
         if cached is not None:

@@ -6,13 +6,20 @@
 3. stock_valuation.peg_ratio ← financial_income LAG(4) 算 yoy → PEG
 4. stock_daily.turnover_rate ← daily_basic.turnover_rate_f 补充
 5. stock_valuation.turnover_ratio ← daily_basic.turnover_rate
+6. stock_valuation.dv_ratio / dv_ttm ← meta/dividend 自算回填 (Bug 23)
+
+Bug 23 修复：tushare daily_basic 在新股、亏损股、未股息股票上 dv_ratio / dv_ttm 大量返回 NaN
+（实测最新日期 32% / 34% NaN）。从 meta/dividend 表按 ex_date 滚动 365d 求和 cash_dividend，
+配合 stock_valuation.market_cap / total_shares 自算股息率回填：
+  dv_per_share_1y = SUM(cash_dividend) OVER past 365 days by ex_date
+  dv_ratio = dv_per_share_1y × total_shares / market_cap × 100  (单位%)
+  dv_ttm ≈ dv_ratio（tushare 的 dv_ttm 同样基于过去 4 季度滚动 ≈ 365d）
 
 用法（CLI 独立跑）:
   uv run python -m analysis_v2.data_download.compute_derived_columns
 
 用法（管道内）:
   from analysis_v2.data_download.compute_derived_columns import run
-  run()
 """
 
 from __future__ import annotations
@@ -111,6 +118,31 @@ def run() -> bool:
                        COALESCE(LEAD(report_date) OVER (PARTITION BY symbol ORDER BY report_date),
                                 '9999-12-31'::DATE) AS next_report_date
                 FROM cf
+            ),
+            -- Bug 23 修复：dv_ratio / dv_ttm 自算回填
+            -- 从 meta/dividend 按每条记录的 ex_date 聚合：对每个 (symbol, date)，
+            -- 求过去 365 天内（ex_date ∈ [date-365, date]）的 cash_dividend 滚动求和。
+            -- 注意：cash_dividend 是每股派息（元），dv_ratio/dv_ttm 单位是百分数
+            dv AS (
+                SELECT
+                    d.symbol AS symbol,
+                    d.ex_date::DATE AS ex_date,
+                    d.cash_dividend AS cash_dividend
+                FROM read_parquet('../meta/dividend/ex_date=*/data.parquet',
+                                  hive_partitioning=true, union_by_name=true) d
+                WHERE d.cash_dividend IS NOT NULL AND d.cash_dividend > 0
+            ),
+            -- 对每个 (symbol, date)，找过去 365d 落入的分红总额
+            dv_1y AS (
+                SELECT
+                    v.symbol, v.date,
+                    SUM(d.cash_dividend) AS dv_per_share_1y
+                FROM val v
+                LEFT JOIN dv d
+                    ON LOWER(v.symbol) = LOWER(d.symbol)
+                    AND d.ex_date <= v.date
+                    AND d.ex_date >= v.date - 365
+                GROUP BY v.symbol, v.date
             )
             SELECT
                 v.pe_ratio, v.pb_ratio,
@@ -129,7 +161,22 @@ def run() -> bool:
                 v.symbol, v.date,
                 v.market_cap, v.circulating_market_cap,
                 v.total_shares, v.circulating_shares,
-                v.dv_ratio, v.dv_ttm,
+                COALESCE(
+                    v.dv_ratio,
+                    CASE WHEN d1y.dv_per_share_1y IS NOT NULL
+                              AND d1y.dv_per_share_1y > 0
+                              AND v.market_cap > 0 AND v.total_shares > 0
+                         THEN ROUND(d1y.dv_per_share_1y * v.total_shares / v.market_cap * 100, 4)
+                    END
+                ) AS dv_ratio,
+                COALESCE(
+                    v.dv_ttm,
+                    CASE WHEN d1y.dv_per_share_1y IS NOT NULL
+                              AND d1y.dv_per_share_1y > 0
+                              AND v.market_cap > 0 AND v.total_shares > 0
+                         THEN ROUND(d1y.dv_per_share_1y * v.total_shares / v.market_cap * 100, 4)
+                    END
+                ) AS dv_ttm,
                 COALESCE(v.turnover_ratio, db.turnover_rate) AS turnover_ratio,
                 v._source
             FROM val v
@@ -140,21 +187,25 @@ def run() -> bool:
             LEFT JOIN cf_ranges cfr ON v.symbol = cfr.symbol
                 AND v.date >= cfr.report_date
                 AND v.date < cfr.next_report_date
+            LEFT JOIN dv_1y d1y ON LOWER(v.symbol) = LOWER(d1y.symbol) AND v.date = d1y.date
         ) TO {path} (FORMAT PARQUET, PARTITION_BY (date), OVERWRITE_OR_IGNORE);
     """)
     logger.info("  stock_valuation done (%s)", _elapsed(t0))
 
     vpath = f"{abspath}{staging_v_data}"
-    n_v, ps_n, pcf_n, peg_n, tr_n = con.execute(f"""
+    n_v, ps_n, pcf_n, peg_n, dv_n, dvttm_n, tr_n = con.execute(f"""
         SELECT count(*),
                count(CASE WHEN ps_ratio   IS NULL THEN 1 END),
                count(CASE WHEN pcf_ratio  IS NULL THEN 1 END),
                count(CASE WHEN peg_ratio  IS NULL THEN 1 END),
+               count(CASE WHEN dv_ratio   IS NULL THEN 1 END),
+               count(CASE WHEN dv_ttm     IS NULL THEN 1 END),
                count(CASE WHEN turnover_ratio IS NULL THEN 1 END)
         FROM read_parquet('{vpath}/**/*.parquet', hive_partitioning=true)
     """).fetchone()
-    logger.info("  sv: %s rows, ps=%s pcf=%s peg=%s tr=%s nulls",
-                f"{n_v:,}", f"{ps_n:,}", f"{pcf_n:,}", f"{peg_n:,}", f"{tr_n:,}")
+    logger.info("  sv: %s rows, ps=%s pcf=%s peg=%s dv_ratio=%s dv_ttm=%s tr=%s nulls",
+                f"{n_v:,}", f"{ps_n:,}", f"{pcf_n:,}", f"{peg_n:,}",
+                f"{dv_n:,}", f"{dvttm_n:,}", f"{tr_n:,}")
 
     # Stage 2: stock_daily.turnover_rate ← daily_basic.turnover_rate_f
     staging_d = _staging("stock_daily", TMP)

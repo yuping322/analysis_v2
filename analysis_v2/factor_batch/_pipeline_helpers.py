@@ -70,7 +70,7 @@ def filter_valid_symbols(symbols: list[str], data_dir: str) -> list[str]:
 
     import glob
 
-    parquet_files = glob.glob(os.path.join(data_dir, "**/data.parquet"), recursive=True)
+    parquet_files = glob.glob(os.path.join(data_dir, "**/data*.parquet"), recursive=True)
     if not parquet_files:
         if session_cached and len(session_cached) * 10 >= len(symbols):
             filtered = [s for s in symbols if s.lower() in session_cached]
@@ -79,7 +79,7 @@ def filter_valid_symbols(symbols: list[str], data_dir: str) -> list[str]:
         return symbols
     con = get_shared_connection()
     try:
-        found = query_distinct_symbols(con, data_dir + "/daily/stock_daily/**/data.parquet", symbols)
+        found = query_distinct_symbols(con, data_dir + "/daily/stock_daily/**/data*.parquet", symbols)
         duckdb_valid = {str(s) for s in found}
         filtered_by_duckdb = [s for s in symbols if s in duckdb_valid]
         return filtered_by_duckdb

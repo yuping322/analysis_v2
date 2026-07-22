@@ -65,7 +65,7 @@ class TestPlansRegistry:
 
 
 class TestEventPlanStructure:
-    """事件 plan 含 8 个 stage / 11 个表，覆盖所有按需拉取的事件型数据。"""
+    """事件 plan 含 11 个 stage / 14 个表，覆盖所有按需拉取的事件型数据。"""
 
     EXPECTED_TABLES = {
         "limit_up_pool",
@@ -80,19 +80,21 @@ class TestEventPlanStructure:
         "market_spot",
         "industry_daily",
         "eco_calendar",
+        "news_sentiment",
+        "consensus_snapshot",
     }
 
-    def test_event_plan_has_9_stages(self):
+    def test_event_plan_has_11_stages(self):
         from analysis_v2.data_download.plans import EVENT_PLAN
 
-        assert len(EVENT_PLAN.stages) == 9
+        assert len(EVENT_PLAN.stages) == 11
 
-    def test_event_plan_table_count_is_12(self):
+    def test_event_plan_table_count_is_14(self):
         from analysis_v2.data_download.plans import EVENT_PLAN
 
         tables = EVENT_PLAN.stages
         flat = [t for s in tables for t in s.tables]
-        assert len(flat) == 12, f"Expected 12, got {len(flat)}: {flat}"
+        assert len(flat) == 14, f"Expected 14, got {len(flat)}: {flat}"
 
     def test_event_plan_contains_expected_tables(self):
         from analysis_v2.data_download.plans import EVENT_PLAN

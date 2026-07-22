@@ -303,6 +303,24 @@ EVENT_PLAN = DownloadPlan(
             start_date="2024-01-01",
             workers=1,
         ),
+        # 新闻情绪聚合（股票级，每日积累；替代旧 cron_news_sentiment_daily.py）
+        DownloadStage(
+            tables=["news_sentiment"],
+            symbols="all",
+            start_date=(datetime.now(timezone.utc) - timedelta(days=30)).strftime(
+                "%Y-%m-%d"
+            ),
+            workers=2,
+        ),
+        # 分析师一致预期快照（每日积累；替代旧 cron_consensus_snapshot_daily.py）
+        DownloadStage(
+            tables=["consensus_snapshot"],
+            symbols="all",
+            start_date=(datetime.now(timezone.utc) - timedelta(days=30)).strftime(
+                "%Y-%m-%d"
+            ),
+            workers=2,
+        ),
     ],
     default_workers=1,
 )

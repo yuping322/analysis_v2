@@ -555,6 +555,28 @@ def _write_multi_date_slices(
                     vals = row.values.flatten()
                     cols = row.columns.values
 
+                    # Wide format 兼容: IndicatorFactor 走向量化路径后 panel 列名形如
+                    # "<output>_<symbol>"（如 "value_000001.SZ" 或 "dif_600000.SH"）。
+                    # 这种列不在 symbol_set 里，旧的 c-in-symbol_set 校验会把整列
+                    # 当作非法值丢弃，最终写入 0 行（参见 2026-07-21 factors_talib 0 行）。
+                    # 此处按 "_" 拆分：suffix 命中 symbol_set 时拆为 (output, symbol)，
+                    # 按 output 分组写入 row_data，key 形如 "<factor>_<output>"。
+                    if cols.size and not all(c in symbol_set for c in cols):
+                        wide_split = _split_wide_panel_cols(cols, vals, symbol_set)
+                        if wide_split is not None:
+                            for output_name, (v_arr, s_arr) in wide_split.items():
+                                # 单输出因子默认 output="value" 视为占位符，
+                                # 直接用 factor_name 作为最终列名。
+                                if (
+                                    output_name
+                                    and output_name not in {"value", "_"}
+                                ):
+                                    new_key = f"{factor_name}_{output_name}"
+                                else:
+                                    new_key = factor_name
+                                row_data[new_key] = (v_arr, s_arr)
+                            continue
+
                     valid = np.array([c in symbol_set for c in cols])
                     row_data[factor_name] = (vals[valid], cols[valid])
                 except Exception as e:
@@ -622,6 +644,52 @@ def _write_multi_date_slices(
             )
 
     return ok, fail
+
+
+def _split_wide_panel_cols(
+    cols: np.ndarray,
+    vals: np.ndarray,
+    symbol_set: set[str],
+) -> dict[str, tuple[np.ndarray, np.ndarray]] | None:
+    """识别并拆分 wide-format panel 列名。
+
+    列名形如 ``"<output>_<symbol>"`` 时按 ``_`` 拆分；output 维度支持多层
+    命名（如 ``talib_BBANDS_20_upper_000001.SZ``）。仅当**所有列**都能拆出
+    一个在 ``symbol_set`` 内的后缀时返回拆分结果；否则返回 ``None``，
+    调用方继续走 long-format 处理路径。
+
+    Returns:
+        ``{output_name: (vals_arr, syms_arr)}``；output_name 为 ``factor_name``
+        之外的维度后缀（如 ``upper`` / ``value``）。每个 arr 长度等于该 output
+        出现的 symbol 数。
+    """
+    if cols.size == 0:
+        return None
+    parsed: dict[str, tuple[list, list]] = {}
+    matched = 0
+    for c, v in zip(cols, vals):
+        c_str = str(c)
+        parts = c_str.split("_")
+        found = False
+        # 从最长 suffix 开始尝试（处理多层 _ 前缀）
+        for i in range(len(parts) - 1, 0, -1):
+            suffix = "_".join(parts[i:])
+            if suffix in symbol_set:
+                prefix = "_".join(parts[:i])
+                bucket = parsed.setdefault(prefix, ([], []))
+                bucket[0].append(v)
+                bucket[1].append(suffix)
+                matched += 1
+                found = True
+                break
+        if not found:
+            return None
+    if matched != cols.size:
+        return None
+    return {
+        prefix: (np.array(vs, dtype=float), np.array(ss, dtype=object))
+        for prefix, (vs, ss) in parsed.items()
+    }
 
 
 # ═══════════════════════════════════════════════════════════════

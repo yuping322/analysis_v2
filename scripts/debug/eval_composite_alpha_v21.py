@@ -74,6 +74,14 @@ def main(start: str = "2020-01-01", end: str = "2026-06-30"):
     etf_volume = (etf_close_df.drop_duplicates(["d","s"]).drop(columns=["close"])
                   .pivot(index="d", columns="s", values="volume").sort_index().astype(float)
                   if "volume" in etf_close_df.columns else etf_close * 1000)
+    # v19 latent bug: CASH_ETF="511880.SH" 不在 ETF_CODES，etf_close 没这列。
+    # 当某 rebal 走 fallback `pos=[(CASH_ETF, 1.0)]` 时，daily P&L 走 else 分支
+    # 调 stock_close.loc[t, CASH_ETF] KeyError。塞一个全 NaN 列让 if-branch 命中，
+    # NaN close 自动被 pd.notna 跳过。baseline 不触发是因 vpt20 早期没 fallback。
+    if "511880.SH" not in etf_close.columns:
+        etf_close["511880.SH"] = np.nan
+    if "511880.SH" not in etf_volume.columns:
+        etf_volume["511880.SH"] = np.nan
 
     hb_pit = _load_hs300_pit(conn)
     ind_map = _load_industry_map(conn)
@@ -142,18 +150,39 @@ def main(start: str = "2020-01-01", end: str = "2026-06-30"):
     # 用 monkey-patch 一次性测试。
     import analysis_v2.backtesting.etf_backtest as eb
 
+    # 用 conditional-IC 扫描拿到的 IC IR 加权：vpt20=baseline 用 1.0，
+    # rev5/bbic 比 vpt20 真实贡献多少由 |IC IR| 决定（已从 50 因子扫描知道）。
+    # 注意：rank 化会丢失 z-score 的极端值信号；run_beta_alpha 内的 .sort_values
+    # 已经能处理 z-score，不要再 .rank 一次。
+    # 但 v19 baseline 的 _compute_vpt20 返回 .rank(axis=1, pct=True) —— 那是 v19
+    # 字节锁的口径。我们 break 这个口径（去 rank）是为了让 z-score 复合更准确，
+    # 但代价是不能再用 v19 锁的 nav_baseline 做对比（所以保留 baseline 跑一次）。
+    ic_ir_vpt = 1.0  # baseline 占位
+    ic_ir_rev5 = 4.65  # |IC IR| from scan
+    ic_ir_bbic = 1.48
+    w_vpt = ic_ir_vpt / (ic_ir_vpt + 0.5 * ic_ir_rev5 + 0.5 * ic_ir_bbic)
+    w_rev5 = (0.5 * ic_ir_rev5) / (ic_ir_vpt + 0.5 * ic_ir_rev5 + 0.5 * ic_ir_bbic)
+    w_bbic = (0.5 * ic_ir_bbic) / (ic_ir_vpt + 0.5 * ic_ir_rev5 + 0.5 * ic_ir_bbic)
+    print(f"[v21-eval] weights: vpt={w_vpt:.3f}, rev5={w_rev5:.3f}, bbic={w_bbic:.3f}")
+
     composite_panels = {
-        "v21a_vpt20_plus_rev5":       vpt_z + (-1.0) * rev5_z * 0.5,
-        "v21b_vpt20_plus_bbic":       vpt_z + (-1.0) * bbic_z * 0.5,
-        "v21c_vpt20_plus_rev5_bbic":  vpt_z + (-1.0) * rev5_z * 0.5 + (-1.0) * bbic_z * 0.5,
+        # 直接用 z-score 等权（不二次 rank）
+        "v21a_z_equal":        vpt_z + (-1.0) * rev5_z * 0.5,
+        "v21b_z_equal_bbic":   vpt_z + (-1.0) * bbic_z * 0.5,
+        "v21c_z_ir_weighted":  w_vpt * vpt_z + (-w_rev5) * rev5_z + (-w_bbic) * bbic_z,
+        # 强 rev5 主导：让 rev5 权重高于 vpt20
+        "v21d_rev5_dominant":  0.5 * vpt_z + (-1.5) * rev5_z,
+        # 只用 rev5 不用 vpt20
+        "v21e_rev5_only":      (-1.0) * rev5_z,
+        # vpt 用 v19 口径（rank pct），叠加 z-score 因子
+        "v21f_vpt_rank_plus":  _compute_vpt20(stock_close, stock_volume).rank(axis=1, pct=True).fillna(0.5) \
+                                + (-0.3) * rev5_z,
     }
 
     results = {"baseline_v19": {"metrics": metrics_b, "nav_path": str(output_dir / "nav_baseline_v19.parquet")}}
     for name, comp_panel in composite_panels.items():
-        # monkey-patch _compute_vpt20 让 run_beta_alpha 内部用我们的复合分
         original = eb._compute_vpt20
         eb._compute_vpt20 = lambda c, v, _cp=comp_panel: _cp
-        
         try:
             nav = run_beta_alpha(
                 etf_close, etf_volume, stock_close, stock_volume,
@@ -165,6 +194,13 @@ def main(start: str = "2020-01-01", end: str = "2026-06-30"):
             print(f"[v21-eval] {name}: Sharpe={m['sharpe_ratio']:.4f}, "
                   f"AnnRet={m['annual_return']:.4f}, MaxDD={m['max_drawdown']:.4f} "
                   f"[{time.time()-t0:.0f}s]")
+        except Exception as exc:
+            print(f"[v21-eval] {name} FAILED: {type(exc).__name__}: {exc}")
+            import traceback as _tb
+            _tb.print_exc()
+            results[name] = {"metrics": {"sharpe_ratio": float("nan"), "annual_return": float("nan"),
+                                          "max_drawdown": float("nan")},
+                             "nav_path": None, "error": str(exc)}
         finally:
             eb._compute_vpt20 = original
 
@@ -173,6 +209,9 @@ def main(start: str = "2020-01-01", end: str = "2026-06-30"):
     print(f"{'Config':<32} {'Sharpe':>8} {'AnnRet':>8} {'MaxDD':>8}")
     for name, r in results.items():
         m = r["metrics"]
+        if m is None:
+            print(f"{name:<32} {'-':>8} {'-':>8} {'-':>8}")
+            continue
         print(f"{name:<32} {m['sharpe_ratio']:>8.4f} {m['annual_return']:>8.4f} {m['max_drawdown']:>8.4f}")
 
     out = {

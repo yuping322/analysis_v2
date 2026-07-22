@@ -129,6 +129,11 @@ TEMP_AUDIT_DIR = TEMP_DIR / "audit"
 TEMP_PIPELINE_DIR = TEMP_DIR / "pipeline"
 TEMP_PLUGINS_RUN_DIR = TEMP_DIR / "plugins_run"  # 真实数据 plugin runner 输出
 
+# Sync manifest & webhook（每次 data sync 自动写 manifest，失败可上报 webhook）
+SYNC_WEBHOOK_URL = get_env("SYNC_WEBHOOK_URL", "")
+# fail | always | never：fail 只在失败时上报；always 每次都上报；never 关闭
+SYNC_WEBHOOK_LEVEL = get_env("SYNC_WEBHOOK_LEVEL", "fail")
+
 # 专项分析目录（Bug 19：补全缺失的常量定义）
 TEMP_BETA_DIR = TEMP_DIR / "beta"
 TEMP_THEME_DIR = TEMP_DIR / "theme"
@@ -1112,6 +1117,8 @@ __all__ = [
     "TEMP_MINING_DIR",
     "TEMP_AUDIT_DIR",
     "TEMP_PIPELINE_DIR",
+    "SYNC_WEBHOOK_URL",
+    "SYNC_WEBHOOK_LEVEL",
     "TEMP_ML_V2_DIR",
     "TEMP_ML_V3_DIR",
     "TEMP_ML_V2_RESEARCH_DIR",

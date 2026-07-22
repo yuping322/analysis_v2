@@ -270,6 +270,11 @@ class Rank1mFactor(FactorBase):
             daily = df if isinstance(df, pd.DataFrame) else pd.DataFrame()
         if daily.empty:
             return pd.DataFrame()
+        # parquet 读出的 date 列是 str（session_cache 经 DuckDB 读 parquet
+        # 不做类型推断，保留原始字符串），把它一次性转成 datetime 后再与
+        # Timestamp 比较，避免 ``str >= Timestamp`` 抛 TypeError。
+        if "date" in daily.columns and not pd.api.types.is_datetime64_any_dtype(daily["date"]):
+            daily["date"] = pd.to_datetime(daily["date"])
         daily = daily.sort_values(["symbol", "date"]).reset_index(drop=True)
         daily["_ret_20d"] = daily.groupby("symbol")["close"].transform(
             lambda x: x.pct_change(20)

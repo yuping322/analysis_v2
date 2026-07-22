@@ -12,6 +12,7 @@ import signal
 import time
 import uuid
 from datetime import date
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -764,6 +765,124 @@ def _cmd_availability(args: argparse.Namespace) -> int:
     return 0  # 检查本身成功，部分源不可用不是错误
 
 
+def _git_sha() -> str:
+    """返回当前仓库 HEAD 的短 SHA；不可用时返回 'unknown'。"""
+    import subprocess
+
+    try:
+        return subprocess.check_output(
+            ["git", "rev-parse", "--short", "HEAD"],
+            stderr=subprocess.DEVNULL,
+            cwd=os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
+        ).decode().strip()
+    except Exception:
+        return "unknown"
+
+
+def _send_webhook(level: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """发送 sync 结果 webhook；未配置 URL 时静默跳过。
+
+    返回值记录在 manifest 内便于审计：{"sent": bool, "reason": str}
+    """
+    from analysis_v2.core.config import SYNC_WEBHOOK_LEVEL, SYNC_WEBHOOK_URL
+
+    if not SYNC_WEBHOOK_URL:
+        return {"sent": False, "reason": "ANALYSIS_SYNC_WEBHOOK_URL unset"}
+
+    if SYNC_WEBHOOK_LEVEL == "never":
+        return {"sent": False, "reason": "SYNC_WEBHOOK_LEVEL=never"}
+
+    is_fail = level == "fail"
+    if is_fail and SYNC_WEBHOOK_LEVEL == "always":
+        level_to_send = "fail"
+    elif not is_fail and SYNC_WEBHOOK_LEVEL == "fail":
+        return {"sent": False, "reason": f"level={level} but SYNC_WEBHOOK_LEVEL=fail"}
+
+    import json as _json
+    import urllib.error
+    import urllib.request
+
+    body = _json.dumps(
+        {
+            "event": "analysis_v2.data.sync",
+            "level": level_to_send,
+            "payload": payload,
+        },
+        ensure_ascii=False,
+        default=str,
+    ).encode("utf-8")
+
+    req = urllib.request.Request(
+        SYNC_WEBHOOK_URL,
+        data=body,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            resp.read()
+        return {"sent": True, "status": resp.status}
+    except urllib.error.URLError as e:
+        return {"sent": False, "reason": f"URLError: {e}"}
+    except Exception as e:
+        return {"sent": False, "reason": f"{type(e).__name__}: {e}"}
+
+
+def _write_sync_manifest(
+    plan_name: str,
+    started_at: str,
+    finished_at: str,
+    duration_sec: float,
+    exit_code: int,
+    params: dict[str, Any],
+    result: dict[str, Any],
+) -> Path:
+    """写 sync manifest 到 data_cache/temp/audit/sync_<plan>_<ts>.json。
+
+    返回 manifest 路径。失败时只 log，不抛。
+    """
+    from analysis_v2.core.config import TEMP_AUDIT_DIR
+
+    ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    uid = uuid.uuid4().hex[:6]
+    fname = f"sync_{plan_name}_{ts}_{uid}.json"
+    out_path = TEMP_AUDIT_DIR / fname
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    webhook_result = _send_webhook(
+        level="fail" if exit_code != 0 else "ok",
+        payload={
+            "plan": plan_name,
+            "ok": result.get("ok", 0),
+            "fail": result.get("fail", 0),
+            "duration_sec": round(duration_sec, 2),
+            "exit_code": exit_code,
+        },
+    )
+
+    manifest = {
+        "run_id": fname.removesuffix(".json"),
+        "plan": plan_name,
+        "started_at": started_at,
+        "finished_at": finished_at,
+        "duration_sec": round(duration_sec, 2),
+        "exit_code": exit_code,
+        "ok": result.get("ok", 0),
+        "fail": result.get("fail", 0),
+        "params": params,
+        "git_sha": _git_sha(),
+        "stages": result.get("details", {}),
+        "post_process": result.get("post_process", {}),
+        "webhook": webhook_result,
+    }
+    try:
+        with open(out_path, "w", encoding="utf-8") as f:
+            json.dump(manifest, f, ensure_ascii=False, default=str, indent=2)
+    except Exception as e:
+        logger.warning("Failed to write sync manifest %s: %s", out_path, e)
+    return out_path
+
+
 def _cmd_sync_internal(args: argparse.Namespace) -> int:
     """同步数据（shared impl for sync and background paths）"""
     try:
@@ -778,24 +897,69 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:
         print(f"Available plans: {', '.join(PLANS.keys())}")
         return 1
 
+    dry_run = bool(getattr(args, "dry_run", False))
+    started_at = datetime.now(timezone.utc).isoformat()
+    t0 = time.time()
+
     downloader = DataDownloader()
     result = downloader.download(
         plan_name=plan_name,
-        dry_run=args.dry_run,
+        dry_run=dry_run,
         symbols=getattr(args, 'symbols', None),
         start_date=getattr(args, 'start', None),
         end_date=getattr(args, 'end', None),
         workers=args.workers,
     )
 
-    if args.dry_run:
+    if dry_run:
         print("\n(dry-run mode: no data was downloaded)")
+        # dry-run 也写 manifest，便于审计历史 dry-run 记录
+        duration = time.time() - t0
+        manifest_path = _write_sync_manifest(
+            plan_name=plan_name,
+            started_at=started_at,
+            finished_at=datetime.now(timezone.utc).isoformat(),
+            duration_sec=duration,
+            exit_code=0,
+            params={
+                "symbols": getattr(args, 'symbols', None),
+                "start": getattr(args, 'start', None),
+                "end": getattr(args, 'end', None),
+                "workers": getattr(args, 'workers', None),
+                "dry_run": True,
+                "background": bool(getattr(args, 'background', False)),
+            },
+            result=result,
+        )
+        print(f"Manifest: {manifest_path}")
         return 0
 
     ok = result.get("ok", 0)
     fail = result.get("fail", 0)
     print(f"\nSync complete: {ok} ok, {fail} fail")
-    return 0 if fail == 0 else 1
+
+    duration = time.time() - t0
+    finished_at = datetime.now(timezone.utc).isoformat()
+    exit_code = 0 if fail == 0 else 1
+
+    manifest_path = _write_sync_manifest(
+        plan_name=plan_name,
+        started_at=started_at,
+        finished_at=finished_at,
+        duration_sec=duration,
+        exit_code=exit_code,
+        params={
+            "symbols": getattr(args, 'symbols', None),
+            "start": getattr(args, 'start', None),
+            "end": getattr(args, 'end', None),
+            "workers": getattr(args, 'workers', None),
+            "dry_run": dry_run,
+            "background": bool(getattr(args, 'background', False)),
+        },
+        result=result,
+    )
+    print(f"Manifest: {manifest_path}")
+    return exit_code
 
 
 def _cmd_event(args: argparse.Namespace) -> int:

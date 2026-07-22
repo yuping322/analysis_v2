@@ -189,13 +189,15 @@ class TestEventPlan:
         "market_spot",
         "industry_daily",
         "eco_calendar",
+        "news_sentiment",
+        "consensus_snapshot",
     }
 
-    def test_event_plan_has_9_stages(self):
+    def test_event_plan_has_11_stages(self):
         from analysis_v2.data_download.plans import EVENT_PLAN
 
-        assert len(EVENT_PLAN.stages) == 9, (
-            f"Expected 9 stages, got {len(EVENT_PLAN.stages)}"
+        assert len(EVENT_PLAN.stages) == 11, (
+            f"Expected 11 stages, got {len(EVENT_PLAN.stages)}"
         )
 
     def test_event_plan_contains_expected_tables(self):

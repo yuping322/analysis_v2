@@ -37,7 +37,7 @@ import pyarrow.parquet as pq
 
 from analysis_v2.core.field_mapping import normalize_symbol as _norm_symbol
 from analysis_v2.core.schemas import TABLES
-from analysis_v2.core.config import MARKET_DATA_DIR
+from analysis_v2.core.config import MARKET_DATA_DIR, TEMP_AUDIT_DIR
 
 logger = logging.getLogger(__name__)
 
@@ -353,6 +353,235 @@ def _write_report(audits: list[TableAudit], path: Path, *, today_str: str,
 
 
 # ======================================================================
+# Weekly gap report
+# ======================================================================
+
+def _parse_iso(ts: str) -> "datetime | None":
+    """解析 ISO 字符串为 aware datetime；失败或空时返回 None。"""
+    if not ts:
+        return None
+    try:
+        d = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if d.tzinfo is None:
+        from datetime import timezone
+        d = d.replace(tzinfo=timezone.utc)
+    return d
+
+
+def _collect_sync_manifests(week_ago: "datetime") -> list[dict[str, Any]]:
+    """扫描 TEMP_AUDIT_DIR 下 sync_*.json，返回过去 7 天内的 manifest。"""
+    manifests: list[dict[str, Any]] = []
+    if not TEMP_AUDIT_DIR.exists():
+        return manifests
+    if week_ago.tzinfo is None:
+        from datetime import timezone
+        week_ago = week_ago.replace(tzinfo=timezone.utc)
+    for p in sorted(TEMP_AUDIT_DIR.glob("sync_*.json")):
+        try:
+            with open(p, encoding="utf-8") as f:
+                data = json.load(f)
+            d = _parse_iso(data.get("started_at", ""))
+            if d and d >= week_ago:
+                manifests.append(data)
+        except Exception:
+            continue
+    return manifests
+
+
+def _collect_audit_entries(week_ago: "datetime") -> list[dict[str, Any]]:
+    """读 audit_log.jsonl，返回过去 7 天内的条目。"""
+    entries: list[dict[str, Any]] = []
+    log_path = TEMP_AUDIT_DIR / "audit_log.jsonl"
+    if not log_path.exists():
+        return entries
+    if week_ago.tzinfo is None:
+        from datetime import timezone
+        week_ago = week_ago.replace(tzinfo=timezone.utc)
+    with open(log_path, encoding="utf-8") as f:
+        for line in f:
+            try:
+                e = json.loads(line)
+                d = _parse_iso(e.get("timestamp", ""))
+                if d and d >= week_ago:
+                    entries.append(e)
+            except Exception:
+                continue
+    return entries
+
+
+def _compute_missing_sync_dates(
+    manifests: list[dict[str, Any]],
+    week_ago: "datetime",
+    today: "datetime",
+) -> tuple[list[str], list[str]]:
+    """返回 (missing_daily, missing_event)：最近 7 个 weekday 中应有但缺 manifest 的日期。"""
+    expected_plans: dict[str, set[str]] = {"daily": set(), "event": set()}
+    for m in manifests:
+        plan = m.get("plan")
+        started = m.get("started_at", "")[:10]
+        if plan in expected_plans and started:
+            expected_plans[plan].add(started)
+    weekdays_7d: set[str] = set()
+    cur = week_ago
+    while cur <= today:
+        if cur.weekday() < 5:  # Mon-Fri
+            weekdays_7d.add(cur.strftime("%Y-%m-%d"))
+        cur = timedelta_add_day(cur)
+    missing_daily = sorted(weekdays_7d - expected_plans["daily"])
+    missing_event = sorted(weekdays_7d - expected_plans["event"])
+    return missing_daily, missing_event
+
+
+def timedelta_add_day(d: "datetime") -> "datetime":
+    from datetime import timedelta
+    return d + timedelta(days=1)
+
+
+def _extract_sample_error(stages: Any) -> str:
+    """从 stages 字典中提取第一条 fail 的 sample error。"""
+    if not isinstance(stages, dict):
+        return ""
+    for s in stages.values():
+        if not isinstance(s, dict):
+            continue
+        fails_in_stage = s.get("fail", [])
+        if not fails_in_stage:
+            continue
+        fe = fails_in_stage[0]
+        if isinstance(fe, dict):
+            return fe.get("error", "")[:80]
+        return str(fe)[:80]
+    return ""
+
+
+def _format_weekly_report(
+    today_str: str,
+    week_ago_str: str,
+    manifests: list[dict[str, Any]],
+    audit_entries: list[dict[str, Any]],
+    by_plan: dict[str, list[dict[str, Any]]],
+    by_check: dict[str, list[dict[str, Any]]],
+    missing_daily: list[str],
+    missing_event: list[str],
+) -> list[str]:
+    """构造 weekly gap report 的全部行。"""
+    lines = [
+        "# Weekly Data Gap Report",
+        f"- Generated: {today_str}",
+        f"- Window: last 7 days (since {week_ago_str})",
+        f"- Sync manifests in window: {len(manifests)}",
+        f"- Audit entries in window: {len(audit_entries)}",
+        "",
+        "## Sync Summary by Plan",
+        "| Plan | Runs | Fail | Total OK | Total Fail | Avg Duration (s) |",
+        "|---|---|---|---|---|---|",
+    ]
+    for plan, items in sorted(by_plan.items()):
+        runs = len(items)
+        fails = sum(1 for m in items if m.get("exit_code", 0) != 0)
+        ok_sum = sum(m.get("ok", 0) for m in items)
+        fail_sum = sum(m.get("fail", 0) for m in items)
+        durs = [m.get("duration_sec", 0) for m in items]
+        avg_dur = sum(durs) / len(durs) if durs else 0
+        lines.append(
+            f"| {plan} | {runs} | {fails} | {ok_sum} | {fail_sum} | {avg_dur:.1f} |"
+        )
+    lines.append("")
+
+    if missing_daily or missing_event:
+        lines.append("## Missing Sync Dates (weekdays expected)")
+        if missing_daily:
+            lines.append(f"- daily: {', '.join(missing_daily) if missing_daily else '—'}")
+        if missing_event:
+            lines.append(f"- event: {', '.join(missing_event) if missing_event else '—'}")
+        lines.append("")
+
+    failed_runs = [m for m in manifests if m.get("exit_code", 0) != 0]
+    if failed_runs:
+        lines.append("## Failed Sync Runs")
+        lines.append("| Run ID | Plan | Started | OK | Fail | Sample Error |")
+        lines.append("|---|---|---|---|---|---|")
+        for m in failed_runs[:20]:
+            sample_err = _extract_sample_error(m.get("stages", {}))
+            lines.append(
+                f"| {m.get('run_id', '')} | {m.get('plan', '')} | "
+                f"{m.get('started_at', '')[:19]} | {m.get('ok', 0)} | "
+                f"{m.get('fail', 0)} | {sample_err} |"
+            )
+        lines.append("")
+
+    if audit_entries:
+        lines.append("## Audit Issue Distribution (by check)")
+        lines.append("| Check | Severity | Count | Sample Detail |")
+        lines.append("|---|---|---|---|")
+        for ck, items in sorted(by_check.items()):
+            sev = items[0].get("severity", "")
+            sample = items[0].get("detail", "")[:60]
+            lines.append(f"| {ck} | {sev} | {len(items)} | {sample} |")
+        lines.append("")
+    return lines
+
+
+def _cmd_audit_weekly(args: argparse.Namespace) -> int:
+    """生成 weekly gap report：聚合最近 7 天 sync manifest + audit_log。"""
+    from datetime import timedelta
+
+    today = datetime.now()
+    today_str = today.strftime("%Y-%m-%d")
+    week_ago = today - timedelta(days=7)
+
+    manifests = _collect_sync_manifests(week_ago)
+    audit_entries = _collect_audit_entries(week_ago)
+
+    by_plan: dict[str, list[dict[str, Any]]] = {}
+    for m in manifests:
+        by_plan.setdefault(m.get("plan", "unknown"), []).append(m)
+
+    missing_daily, missing_event = _compute_missing_sync_dates(manifests, week_ago, today)
+
+    by_check: dict[str, list[dict[str, Any]]] = {}
+    for e in audit_entries:
+        by_check.setdefault(e.get("check", "unknown"), []).append(e)
+
+    monday = (today - timedelta(days=today.weekday())).strftime("%Y-%m-%d")
+    out_path = Path(args.output) if getattr(args, "output", None) else (
+        TEMP_AUDIT_DIR / f"weekly_gap_{monday}.md"
+    )
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    lines = _format_weekly_report(
+        today_str=today_str,
+        week_ago_str=week_ago.strftime("%Y-%m-%d"),
+        manifests=manifests,
+        audit_entries=audit_entries,
+        by_plan=by_plan,
+        by_check=by_check,
+        missing_daily=missing_daily,
+        missing_event=missing_event,
+    )
+    out_path.write_text("\n".join(lines), encoding="utf-8")
+    print(f"Weekly gap report: {out_path}")
+
+    if getattr(args, "json", False):
+        failed_runs = sum(1 for m in manifests if m.get("exit_code", 0) != 0)
+        print(json.dumps({
+            "manifests": len(manifests),
+            "audits": len(audit_entries),
+            "failed_runs": failed_runs,
+            "missing_daily": missing_daily,
+            "missing_event": missing_event,
+            "report": str(out_path),
+        }, ensure_ascii=False, indent=2))
+
+    has_gap = bool(missing_daily or missing_event or any(
+        m.get("exit_code", 0) != 0 for m in manifests
+    ))
+    return 0 if not has_gap else 2
+
+
+# ======================================================================
 # CLI handler
 # ======================================================================
 
@@ -434,3 +663,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
                    help=f"每表采样分区数（默认{_SAMPLE_LIMIT}）")
     p.add_argument("--quiet", action="store_true", help="只输出汇总")
     p.set_defaults(handler=_cmd_data_audit)
+
+    # weekly 作为 audit 的子命令
+    p_sub = p.add_subparsers(dest="audit_action")
+    pw = p_sub.add_parser(
+        "weekly", help="生成周度 gap report：聚合最近 7 天 sync manifest + audit_log"
+    )
+    pw.add_argument("--output", "-o", type=str, default=None, help="输出 .md 路径")
+    pw.add_argument("--json", action="store_true", help="附加 JSON 摘要到 stdout")
+    pw.set_defaults(handler=_cmd_audit_weekly)
