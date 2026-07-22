@@ -195,6 +195,8 @@ class TestNewFactorRegistration:
         "institution_holder_count",
         # 质量/派息复合因子
         "sustainable_growth", "net_payout_yield", "qmj_quality_minus_junk",
+        # 行业相对估值（复用 pe_ratio + 行业分类，不新增数据源）
+        "industry_relative_pe", "industry_pe_percentile",
     ]
 
     if _INTRADAY_ENABLED:

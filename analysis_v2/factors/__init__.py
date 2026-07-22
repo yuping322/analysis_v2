@@ -216,6 +216,8 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "shareholder_structure": ".shareholder_structure",
     # Block 19 - 质量/派息复合因子（可持续增长率/净股东收益率/QMJ）
     "quality_composite": ".quality_composite",
+    # Block 20 - 行业相对估值（复用 pe_ratio + 行业分类，不新增数据源）
+    "industry_relative_valuation": ".industry_relative_valuation",
    }
 
 _loaded_modules: set[str] = set()
