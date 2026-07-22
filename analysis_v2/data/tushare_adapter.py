@@ -47,6 +47,10 @@ class TushareDataSource(AbstractDataSource):
             self._ts = ts
             ts.set_token(self._token)
             self._pro = ts.pro_api(timeout=30)
+            # SDK 硬编码走 http://api.waditu.com/dataapi；部分网络出口只放行 https，
+            # 会被 403 静默吞成空 DataFrame（DataApi.query 的 `if res: ... else: return
+            # pd.DataFrame()`）。强制 https 是 http 的严格超集，两种网络环境都兼容。
+            self._pro._DataApi__http_url = "https://api.waditu.com/dataapi"
         except ImportError:
             raise RuntimeError("tushare 未安装。运行: pip install tushare")
 
