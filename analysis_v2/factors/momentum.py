@@ -232,7 +232,9 @@ class MASSFactor(FactorBase):
 class Rank1mFactor(FactorBase):
     name = "rank_1m"
     category = "momentum"
-    description = "截面排名：过去20日收益率在所有股票中的百分位（反转，数值越低动量越强）"
+    description = (
+        "截面排名：过去20日收益率在所有股票中的百分位（反转，数值越低动量越强）"
+    )
     detail = (
         "数据来源：从 self.data_source.get_stock_daily 获取多只股票前复权日K线（close）\n"
         "构造/计算方法：\n"
@@ -273,7 +275,9 @@ class Rank1mFactor(FactorBase):
         # parquet 读出的 date 列是 str（session_cache 经 DuckDB 读 parquet
         # 不做类型推断，保留原始字符串），把它一次性转成 datetime 后再与
         # Timestamp 比较，避免 ``str >= Timestamp`` 抛 TypeError。
-        if "date" in daily.columns and not pd.api.types.is_datetime64_any_dtype(daily["date"]):
+        if "date" in daily.columns and not pd.api.types.is_datetime64_any_dtype(
+            daily["date"]
+        ):
             daily["date"] = pd.to_datetime(daily["date"])
         daily = daily.sort_values(["symbol", "date"]).reset_index(drop=True)
         daily["_ret_20d"] = daily.groupby("symbol")["close"].transform(
@@ -1640,7 +1644,9 @@ __all__ = [
 ]
 
 
-@FactorRegistry.register("vroc12_price_rev", aliases=["VROC12_PRICE_REV", "vroc12_price_reversal"])
+@FactorRegistry.register(
+    "vroc12_price_rev", aliases=["VROC12_PRICE_REV", "vroc12_price_reversal"]
+)
 class VROC12PriceRevFactor(FactorBase):
     name = "vroc12_price_rev"
     category = "momentum"

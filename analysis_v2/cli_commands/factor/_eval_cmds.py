@@ -394,6 +394,25 @@ def _load_panels(
     d_end = end or date
 
     factor_panels = loader.load_factor_panels(names, start_date=d_start, end_date=d_end)
+
+    # Fallback: 若 DataLoader 在指定 factor_dir 找不到（如该因子仅存在于 FactorCache
+    # 注册的 consolidated_v3 中），尝试从 FactorCache 读
+    if not factor_panels and factors_filter:
+        try:
+            from analysis_v2.core import FactorCache
+            cache = FactorCache()
+            requested = [f.strip() for f in factors_filter.split(",")]
+            factor_panels = {}
+            for n in requested:
+                try:
+                    fp = cache.get(n, d_start, d_end)
+                    if fp is not None and not fp.empty:
+                        factor_panels[n] = fp
+                except Exception as e:
+                    logger.warning("FactorCache fallback for '%s' failed: %s", n, e)
+        except Exception as e:
+            logger.warning("FactorCache fallback unavailable: %s", e)
+
     if not factor_panels:
         return None, None
 
@@ -663,6 +682,7 @@ def _cmd_eval(args: argparse.Namespace) -> int:
     out_dir = Path(args.output) if getattr(args, "output", None) else None
     sentinel = out_dir / ".started" if out_dir is not None else None
     if sentinel is not None:
+        out_dir.mkdir(parents=True, exist_ok=True)
         sentinel.touch()
     try:
         if getattr(args, "background", False):

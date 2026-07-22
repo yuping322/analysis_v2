@@ -1158,7 +1158,6 @@ __all__ = [
     "THEME_DATA_DIR",
     "JUDGMENT_LOG_PATH",
     "SIGNAL_LEDGER_PATH",
-
     "ALL_SYMBOLS_FILE",
     # 交易日历
     "TRADING_DAYS_PER_YEAR",

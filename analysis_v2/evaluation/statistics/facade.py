@@ -56,11 +56,15 @@ class FactorEval:
 
     @staticmethod
     def ir(ic_series: pd.Series, window: int = 60) -> pd.Series:
-        """滚动 IR = rolling_mean(IC) / rolling_std(IC) * sqrt(window)。"""
+        """滚动 IR = rolling_mean(IC) / rolling_std(IC) * sqrt(window)。
+
+        min_periods 自适应：window>=20 用 window//4，否则用 window//2，保证短窗口也有值。
+        """
         if window < 2:
             raise ValueError(f"window must be >= 2, got {window}")
-        rm = ic_series.rolling(window, min_periods=window // 2).mean()
-        rs = ic_series.rolling(window, min_periods=window // 2).std()
+        min_periods = max(2, window // 4) if window >= 20 else max(2, window // 2)
+        rm = ic_series.rolling(window, min_periods=min_periods).mean()
+        rs = ic_series.rolling(window, min_periods=min_periods).std()
         ir_series = rm / rs.replace(0, np.nan) * np.sqrt(window)
         return ir_series.clip(lower=-1e6, upper=1e6)
 
@@ -69,7 +73,11 @@ class FactorEval:
         """IC 统计摘要。
 
         Returns:
-            {mean_ic, std_ic, ir, t_stat, p_value, pos_pct, n_days}
+            主键 (facade 风格):
+                {mean_ic, std_ic, ir, t_stat, p_value, pos_pct, n_days}
+            兼容键 (与 analysis_v2.core.ic_core.ic_summary 对齐):
+                {ic_mean, ic_std, ic_ir, ic_positive_ratio, ic_significance}
+            两套键共存，调用方读哪一套都能用。
         """
         ic_clean = ic_series.dropna()
         if len(ic_clean) < 5:
@@ -81,6 +89,11 @@ class FactorEval:
                 "p_value": np.nan,
                 "pos_pct": np.nan,
                 "n_days": 0,
+                "ic_mean": np.nan,
+                "ic_std": np.nan,
+                "ic_ir": np.nan,
+                "ic_positive_ratio": np.nan,
+                "ic_significance": np.nan,
             }
         mean_ic = float(ic_clean.mean())
         std_ic = float(ic_clean.std())
@@ -97,6 +110,12 @@ class FactorEval:
             "p_value": round(float(p_val), 6),
             "pos_pct": round(pos_pct, 4),
             "n_days": len(ic_clean),
+            # 兼容键（与 core.ic_core.ic_summary 对齐，方便第三方脚本迁移）
+            "ic_mean": round(mean_ic, 6),
+            "ic_std": round(std_ic, 6),
+            "ic_ir": round(ir_val, 4),
+            "ic_positive_ratio": round(pos_pct, 4),
+            "ic_significance": round(float(p_val), 6),
         }
 
     @staticmethod

@@ -564,9 +564,10 @@ PLANS 中已注册：`daily` / `bulk` / `event` / `ondemand`(别名) / `all` / `
      uv run python3 scripts/migrate/cleanup_free_parquets.py --delete-backup
      ```
   7. **风险与未做**：
-     - **未做**：CI audit gate（pre-commit data_quality scan）—— 下次触发修复时建议加上，避免再退化。
-     - **未做**：把 schema 改动落地到旧数据（`analyst_report` / `stock_valuation` / `daily_basic`）—— 需要 backfill 触发。
-     - **脚本校准 bug**：audit 脚本 `_DTYPE_ALIASES` 缺 `"str"`，下次修脚本时一并加。
+     - ✅ **已完成（2026-07-22 第二轮）**：
+     - **CI audit gate**：仍**未做**（低优）。
+     - **数据回填**：✅ **完成**。`analysis-v2 data fix` 把 stock_valuation 3286/3288 分区重写（score 50→100）；新增 `scripts/migrate/strip_orphan_columns.py` 把 analyst_report 960 + daily_basic 2066 分区的多余列删掉（score 73/69→100）。共重写 6574 分区，0 错误。
+     - **脚本校准**：✅ **完成**。`run_audit.py:34` 加 `"str": "string"` alias，phantom dtype_issue 从 99 降到 59，均分 67.6→78.3，HEALTHY 38→86。
 
 - 2026-07-21 **W3.1 wide-universe 落地 + v21 复合 alpha 负面结果 + conditional-ic CLI 上线**:
   1. **W3.1 wide universe 实证拿到正结果**：`analysis-v2 etf backtest` 新增 `--universe {hs300,hs300_zz500,all_a,concept:CODE}` flag（`analysis_v2/cli_commands/etf.py`）。默认 `hs300` 字节锁住 v19 行为；`hs300_zz500` 合并 HS300 PIT + ZZ500 PIT 89 个月度 snapshot（从 `data_cache/market_data/snapshot/index_components/`，**不是 `index_weight` 的 14 dates**）→ 800-symbols wide universe。新增 5 个单元测试 `tests/test_etf_backtest.py::TestUniverseMergeHelpers`（21 测试全过）。

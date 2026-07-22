@@ -310,23 +310,18 @@ def _compute_ic_on_the_fly(
     factor_wide = factor_wide.sort_index()
 
     # 2. Load close prices from market data (Hive-partitioned parquet)
-    market_dir = (
-        _PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_daily"
-    )
+    market_dir = _PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_daily"
     if not market_dir.exists():
         return ic_data, ic_series, group_returns
 
     symbols = list(factor_wide.columns)
-    start_full = (factor_wide.index[0] - pd.Timedelta(days=10)).strftime(
-        "%Y-%m-%d"
-    )
-    end_full = (factor_wide.index[-1] + pd.Timedelta(days=10)).strftime(
-        "%Y-%m-%d"
-    )
+    start_full = (factor_wide.index[0] - pd.Timedelta(days=10)).strftime("%Y-%m-%d")
+    end_full = (factor_wide.index[-1] + pd.Timedelta(days=10)).strftime("%Y-%m-%d")
 
     import pyarrow as pa
     import pyarrow.compute as pc
     import pyarrow.types as pat
+
     dataset_m = ds.dataset(str(market_dir), format="parquet", partitioning="hive")
     tbl = dataset_m.to_table(
         columns=["symbol", "date", "close"],
@@ -346,9 +341,7 @@ def _compute_ic_on_the_fly(
     if price_df.empty:
         return ic_data, ic_series, group_returns
     price_df["date"] = pd.to_datetime(price_df["date"])
-    close_wide = price_df.pivot_table(
-        index="date", columns="symbol", values="close"
-    )
+    close_wide = price_df.pivot_table(index="date", columns="symbol", values="close")
 
     # 3. Forward returns (5-day)
     fwd_ret = close_wide.pct_change(5).shift(-5)
@@ -376,7 +369,9 @@ def _compute_ic_on_the_fly(
 
     ic_data["ic_mean"] = float(ic_df["ic"].mean())
     ic_data["ic_std"] = float(ic_df["ic"].std())
-    ic_data["ic_ir"] = float(ic_df["ic"].mean() / ic_df["ic"].std()) if ic_df["ic"].std() > 0 else 0.0
+    ic_data["ic_ir"] = (
+        float(ic_df["ic"].mean() / ic_df["ic"].std()) if ic_df["ic"].std() > 0 else 0.0
+    )
     ic_data["ic_pos_ratio"] = float((ic_df["ic"] > 0).mean())
 
     # 5. Group returns (decile)
@@ -388,7 +383,9 @@ def _compute_ic_on_the_fly(
         if valid.sum() > 10:
             fv_v, rv_v = fv[valid], rv[valid]
             try:
-                q = pd.qcut(fv_v.rank(method="first"), 10, labels=False, duplicates="drop")
+                q = pd.qcut(
+                    fv_v.rank(method="first"), 10, labels=False, duplicates="drop"
+                )
                 for g in range(10):
                     grp = rv_v[q == g]
                     if len(grp) > 0:
@@ -411,8 +408,12 @@ def _compute_ic_on_the_fly(
         if spread_values:
             spread_s = pd.Series(spread_values)
             ic_data["annualized_spread"] = float(spread_s.mean() * 252)
-            ic_data["spread_t_stat"] = float(spread_s.mean() / spread_s.std()) if spread_s.std() > 0 else 0.0
-        group_returns = [float(gr_df[gr_df.group == g]["ret"].mean()) for g in range(10)]
+            ic_data["spread_t_stat"] = (
+                float(spread_s.mean() / spread_s.std()) if spread_s.std() > 0 else 0.0
+            )
+        group_returns = [
+            float(gr_df[gr_df.group == g]["ret"].mean()) for g in range(10)
+        ]
         group_returns = [0 if pd.isna(x) else x for x in group_returns]
 
     return ic_data, ic_series, group_returns
@@ -445,12 +446,15 @@ def _cmd_report_tear_sheet(args: argparse.Namespace) -> int:
                 ic_data["ic_std"] = float(r.ic_std) if "ic_std" in r.index else 0.0
                 found_in_cache = True
 
-
     # If not found in cache, compute on the fly
     if not found_in_cache:
-        print(f"[Tear Sheet] Factor '{args.factor}' not found in cache, computing on-the-fly...")
+        print(
+            f"[Tear Sheet] Factor '{args.factor}' not found in cache, computing on-the-fly..."
+        )
         ic_data, ic_series, group_returns = _compute_ic_on_the_fly(
-            args.factor, args.start, args.end,
+            args.factor,
+            args.start,
+            args.end,
         )
     try:
         sheet = FactorTearSheet(
@@ -548,7 +552,10 @@ def _run_ml_impl(
         from analysis_v2.backtesting.runner import BacktestRunner
         from analysis_v2.backtesting.types import BacktestConfig
         from analysis_v2.core import FactorCache
-        from analysis_v2.ml.platform.ml.train_lightgbm import OUT_DIR, train_lightgbm_model
+        from analysis_v2.ml.platform.ml.train_lightgbm import (
+            OUT_DIR,
+            train_lightgbm_model,
+        )
 
         result = train_lightgbm_model(
             train_end=train_end,
@@ -567,7 +574,9 @@ def _run_ml_impl(
                 return 1
             # allowlisted: 单文件产物读取（ML 训练刚写出的 pred_panel）
             pred_panel = pd.read_parquet(pred_path)
-            print(f"\n[9] Running backtest on ML predictions ({len(pred_panel)} dates)...")
+            print(
+                f"\n[9] Running backtest on ML predictions ({len(pred_panel)} dates)..."
+            )
 
             cache = FactorCache()
             ohlcv = cache.load_market_panel(
@@ -577,7 +586,9 @@ def _run_ml_impl(
             close = ohlcv.get("close", ohlcv.get("adjclose", ohlcv.get("open")))
             common_syms = pred_panel.columns.intersection(close.columns)
             if len(common_syms) < 10:
-                print(f"Warning: only {len(common_syms)} common symbols, backtest may be unreliable")
+                print(
+                    f"Warning: only {len(common_syms)} common symbols, backtest may be unreliable"
+                )
             runner = BacktestRunner()
             bt_result = runner.run(
                 ohlcv=close,
@@ -1189,7 +1200,9 @@ def _cmd_html_report(args: argparse.Namespace) -> int:
         panel = FactorCache().get(factor_name, start_date, end_date)
         if panel is not None and not panel.empty:
             for dt, row in panel.iterrows():
-                day_str = dt.strftime("%Y-%m-%d") if hasattr(dt, "strftime") else str(dt)
+                day_str = (
+                    dt.strftime("%Y-%m-%d") if hasattr(dt, "strftime") else str(dt)
+                )
                 found[day_str] = row.dropna()
     except Exception:
         pass
@@ -1200,7 +1213,7 @@ def _cmd_html_report(args: argparse.Namespace) -> int:
 
     print(f"  Found {len(found)} dates with factor '{factor_name}'")
     # Deduplicate symbols within each date (parquet may have mixed .SZ/.sz entries)
-    found_dedup = {k: v[~v.index.duplicated(keep='last')] for k, v in found.items()}
+    found_dedup = {k: v[~v.index.duplicated(keep="last")] for k, v in found.items()}
     factor_wide = pd.DataFrame(found_dedup).T
     factor_wide.index = pd.to_datetime(factor_wide.index)
     factor_wide = factor_wide.sort_index()
@@ -1247,7 +1260,9 @@ def _cmd_html_report(args: argparse.Namespace) -> int:
     print("  Loading price data...")
     close_wide = None
     try:
-        date_range = pd.date_range(factor_wide.index[0], factor_wide.index[-1], freq="B")
+        date_range = pd.date_range(
+            factor_wide.index[0], factor_wide.index[-1], freq="B"
+        )
         date_strs = [d.strftime("%Y-%m-%d") for d in date_range]
         close_df = _load_close_from_market_data(date_strs)
         # Normalize symbol case to lowercase to match factor_wide columns
@@ -1258,7 +1273,9 @@ def _cmd_html_report(args: argparse.Namespace) -> int:
         if not close_df.empty:
             common_syms = factor_wide.columns.intersection(close_df.columns)
             close_wide = close_df[common_syms]
-            print(f"  Price panel: {close_wide.shape[0]} dates x {close_wide.shape[1]} symbols")
+            print(
+                f"  Price panel: {close_wide.shape[0]} dates x {close_wide.shape[1]} symbols"
+            )
             # Align
             common_dates = factor_wide.index.intersection(close_wide.index)
             common_syms = factor_wide.columns.intersection(close_wide.columns)

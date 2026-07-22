@@ -26,10 +26,18 @@ import pandas as pd
 # ── 复用 v19 核心模块 ──
 from analysis_v2.backtesting.etf_backtest import (
     run_beta_alpha, _compute_vpt20, _compute_beta_score,
-    BROAD_ETFS, ETF2IND, FIXED_INCOME_ETFS, CASH_ETF,
+    BROAD_ETFS, ETF2IND as ETF2IND_BACKTEST,
+    FIXED_INCOME_ETFS, CASH_ETF,
     ALPHA_TOP_N, BROAD_TOP_N, COMM, SLIP, STAMP_DUTY,
 )
-from analysis_v2.cli_commands.etf import ETF_CODES, _load_hs300_pit, _load_industry_map
+from analysis_v2.cli_commands.etf import (
+    ETF_CODES as ETF_CODES_DICT,  # dict[str, str] with 24 ETFs
+    ETF2IND,  # 从 cli 来, 跟 backtesting 模块的 ETF2IND 应一致
+    _load_hs300_pit, _load_industry_map, _load_index_pit, _merge_pit,
+)
+
+# 用 cli 的 ETF list (dict 的 keys), 确保与 cli baseline 完全一致
+ETF_CODES = sorted(ETF_CODES_DICT.keys())
 
 START = "2020-01-01"
 END = "2026-06-30"
@@ -41,20 +49,11 @@ OUT_BASE = Path("data_cache/temp/backtest/w32_r4_v19mix")
 # Data
 # ─────────────────────────────────────────────────────────────────────
 def load_universe_pit(conn):
-    """HS300+ZZ500 PIT 合并 (用 cli_commands.etf 的 _load_hs300_pit)."""
-    hs300_pit = _load_hs300_pit(conn)  # {date: set[symbol]} already-normalized
-    snaps = conn.execute("""
-        SELECT date, UPPER(symbol) AS s
-        FROM read_parquet('data_cache/market_data/snapshot/index_components/**/*.parquet', union_by_name=True)
-        WHERE index_code = '000905.SH' AND date >= '2019-01-01'
-    """).fetchdf()
-    zz500_pit: dict[str, set[str]] = {}
-    for _, r in snaps.iterrows():
-        zz500_pit.setdefault(str(r["date"])[:10], set()).add(str(r["s"]))
-
-    all_dates = set(hs300_pit.keys()) | set(zz500_pit.keys())
-    pit = {d: hs300_pit.get(d, set()) | zz500_pit.get(d, set()) for d in all_dates}
-    print(f"  HS300+ZZ500 PIT: {len(pit)} dates, {sum(len(v) for v in pit.values())} rows")
+    """HS300+ZZ500 PIT 合并 (直接调 cli 函数确保口径一致)."""
+    hs300_pit = _load_hs300_pit(conn)
+    zz500_pit = _load_index_pit(conn, "000905.SH")
+    pit = _merge_pit(hs300_pit, zz500_pit)
+    print(f"  HS300+ZZ500 PIT (cli fn): {len(pit)} dates, {sum(len(v) for v in pit.values())} rows")
     return pit
 
 
@@ -63,64 +62,64 @@ def load_industry_map(conn):
 
 
 def load_etf_panels(conn):
-    """v19 全量 ETF close/volume.
-    
-    IMPORTANT: 必须注入 CASH_ETF (511880.SH) 作为 NaN 列, 否则当 run_beta_alpha
-    fallback 走 `pos = [(CASH_ETF, 1.0)]` 时, daily P&L 取 close.loc[t, '511880.SH']
-    会 KeyError (511880.SH 通常不在 ETF_CODES 列表里).
-    """
+    """v19 全量 ETF close/volume. 完全等价 cli_baseline 口径."""
     cs = ", ".join(repr(c) for c in ETF_CODES)
     ec = conn.execute(f"""
         SELECT UPPER(etf_code) s, date::DATE d, close, volume
-        FROM read_parquet('data_cache/market_data/daily/etf_hist/**/*.parquet', union_by_name=True, hive_partitioning=True)
+        FROM read_parquet('data_cache/market_data/daily/etf_hist/**/*.parquet', union_by_name=True)
         WHERE UPPER(etf_code) IN ({cs}) AND date >= '{START}' AND date <= '{END}'
     """).fetchdf()
     etf_close = ec.drop_duplicates(["d", "s"]).pivot(index="d", columns="s", values="close").sort_index().astype(float)
     etf_volume = ec.drop_duplicates(["d", "s"]).pivot(index="d", columns="s", values="volume").sort_index().astype(float)
-
-    # 注入 511880.SH (CASH_ETF) 作为 NaN 列, 单边对齐到 close 索引
-    if CASH_ETF not in etf_close.columns:
-        etf_close[CASH_ETF] = np.nan
-    if CASH_ETF not in etf_volume.columns:
-        etf_volume[CASH_ETF] = np.nan
-    print(f"  etf_close: {etf_close.shape}")
+    print(f"  etf_close: {etf_close.shape}, etf_volume: {etf_volume.shape}")
     return etf_close, etf_volume
 
 
-def load_stock_panels(conn, universe):
-    """HS300+ZZ500 universe 的 stock close/volume.
-    
-    IMPORTANT: 走 cli_commands.etf 的同样口径, 含 min_obs >= 200 数据完备性过滤.
-    wide universe 下 ZZ500 后上市成分多, 250 太严丢股; 用 200.
+def load_stock_panels(conn, pit, min_obs=200):
+    """完全等价 cli_commands.etf._cmd_backtest 的 stock 加载口径.
+
+    IMPORTANT: cli 用 latest snapshot 的 universe (~790 stocks), 不是 PIT 累计 union (~1318).
+    这影响 _compute_vpt20 的 cross-sectional rank. 必须严格 match.
     """
-    print(f"  Loading stock_daily for {len(universe)} symbols...")
+    latest_snap = max(pit.keys())
+    universe_syms = sorted(pit[latest_snap])
+    print(f"  Loading stock_close for {len(universe_syms)} symbols (latest PIT snap @ {latest_snap})...")
     t0 = time.time()
-    sd_dfs = []
-    for i in range(0, len(universe), 80):
-        chunk = universe[i : i + 80]
+    sl_c = []
+    for i in range(0, len(universe_syms), 50):
+        chunk = universe_syms[i : i + 50]
         cs = ", ".join(repr(s) for s in chunk)
         df = conn.execute(f"""
-            SELECT UPPER(symbol) AS s, date::DATE d, close, volume
+            SELECT UPPER(symbol) AS s, date::DATE d, close
             FROM read_parquet('data_cache/market_data/daily/stock_daily/**/*.parquet', union_by_name=True)
             WHERE UPPER(symbol) IN ({cs}) AND date >= '{START}' AND date <= '{END}' AND adjust='none'
         """).fetchdf()
         if len(df) > 0:
-            sd_dfs.append(df)
-    raw = pd.concat(sd_dfs, ignore_index=True)
+            sl_c.append(df)
+    dfc = pd.concat(sl_c, ignore_index=True)
+    close = (dfc.drop_duplicates(["d", "s"]).pivot(index="d", columns="s", values="close").sort_index().astype(float))
 
-    def _pivot(col):
-        return (raw[["d", "s", col]].drop_duplicates(["d", "s"]).pivot(index="d", columns="s", values=col).sort_index().astype(float))
-
-    close = _pivot("close")
-    volume = _pivot("volume").fillna(0)
-
-    # 数据完备性过滤: ≥200 个有效交易日 (与 cli_commands.etf wide universe 同口径)
-    min_obs = 200
     gs = [s for s in close.columns if close[s].notna().sum() >= min_obs]
     close = close[gs]
-    volume = volume[gs]
-    print(f"  after min_obs={min_obs} filter: stock_close={close.shape}  "
-          f"stock_volume={volume.shape}  [{time.time()-t0:.1f}s]")
+    print(f"  after min_obs={min_obs} filter: stock_close={close.shape}  [{time.time()-t0:.1f}s]")
+
+    sl_v = []
+    for i in range(0, len(close.columns), 50):
+        chunk = list(close.columns)[i : i + 50]
+        cs = ", ".join(repr(s) for s in chunk)
+        df = conn.execute(f"""
+            SELECT UPPER(symbol) AS s, date::DATE d, volume
+            FROM read_parquet('data_cache/market_data/daily/stock_daily/**/*.parquet', union_by_name=True)
+            WHERE UPPER(symbol) IN ({cs}) AND date >= '{START}' AND date <= '{END}' AND adjust='none'
+        """).fetchdf()
+        if len(df) > 0:
+            sl_v.append(df)
+    dfv = pd.concat(sl_v, ignore_index=True)
+    volume = (dfv.drop_duplicates(["d", "s"]).pivot(index="d", columns="s", values="volume").sort_index().astype(float))
+
+    common_cols = [c for c in close.columns if c in volume.columns]
+    volume = volume[common_cols]
+    print(f"  stock_volume: {volume.shape}  [{time.time()-t0:.1f}s]")
     return close, volume
 
 
@@ -473,7 +472,8 @@ def main():
     etf_close, etf_volume = load_etf_panels(conn)
 
     universe = sorted(set().union(*pit.values()))
-    stock_close, stock_volume = load_stock_panels(conn, universe)
+    print(f"  wide PIT union: {len(universe)} symbols (not for stock loading)")
+    stock_close, stock_volume = load_stock_panels(conn, pit)
 
     print("\n[2] 板块信号...")
     limup_cnt = build_industry_limup(stock_close, ind_map)

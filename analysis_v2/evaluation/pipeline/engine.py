@@ -74,6 +74,15 @@ def _evaluate_single(
 
     这是核心评估函数，被串行和并行两种模式共用。
     """
+    # 列名大小写归一化（factor panel 常为小写 000001.sz，close panel 常为大写 000001.SZ）
+    # 不归一化会导致 intersection 返回 0 stocks，参见 Bug 23 / deep_dive 报告
+    # 注：pandas 9 / Python 3.12 中字符串列 dtype 可能是 str 或 object，二者都需处理
+    if (str(factor_panel.columns.dtype) in {"object", "str"}
+            and str(close_panel.columns.dtype) in {"object", "str"}):
+        factor_panel = factor_panel.copy()
+        factor_panel.columns = factor_panel.columns.str.upper()
+        close_panel = close_panel.copy()
+        close_panel.columns = close_panel.columns.str.upper()
 
     # 对齐数据
     common_dates = factor_panel.index.intersection(close_panel.index)

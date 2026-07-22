@@ -144,7 +144,8 @@ class FactorBase(ABC):
                 logger.warning(
                     "compute_batch received start_date both as positional arg (%s) "
                     "and in **kwargs (%s). Using positional value.",
-                    start_date, kw_start,
+                    start_date,
+                    kw_start,
                 )
             else:
                 start_date = kw_start
@@ -309,7 +310,6 @@ class FactorBase(ABC):
             finally:
                 ex.shutdown(wait=False, cancel_futures=True)
 
-
             # Serial fallback for expired symbols (timeout recovery)
             if _timeout_remaining:
                 remaining = [s for s in _timeout_remaining if s not in computed]
@@ -327,7 +327,9 @@ class FactorBase(ABC):
                         except Exception as e:
                             logger.warning(
                                 "      %s: symbol %s fallback failed: %s",
-                                self.name, s, e,
+                                self.name,
+                                s,
+                                e,
                             )
                             computed[s] = pd.Series(dtype=float)
                         if (i + 1) % 100 == 0:
@@ -341,7 +343,9 @@ class FactorBase(ABC):
                 else:
                     logger.info(
                         "      %s: all %d timed-out symbols already computed",
-                        self.name, len(_timeout_remaining))
+                        self.name,
+                        len(_timeout_remaining),
+                    )
 
             if _pool_poisoned:
                 remaining = [s for s in symbols if s not in computed]
@@ -382,7 +386,7 @@ class FactorBase(ABC):
                 if result.columns.tolist() != sub_columns:
                     raise FactorComputeError(
                         f'Factor "{self.name}" multi-column output mismatch: '
-                        f'symbol {symbol} has columns {list(result.columns)} but expected {sub_columns}'
+                        f"symbol {symbol} has columns {list(result.columns)} but expected {sub_columns}"
                     )
                 for col in sub_columns:
                     if col not in results:
@@ -836,12 +840,14 @@ class FactorRegistry:
         existing = cls.__aliases.get(alias_lower)
         if existing is not None and existing != canonical:
             # 别名已经被映射到另一个 canonical，现在是 remap
-            cls._alias_conflicts.append({
-                "alias": alias_lower,
-                "existing": existing,
-                "new": canonical,
-                "kind": "remap",
-            })
+            cls._alias_conflicts.append(
+                {
+                    "alias": alias_lower,
+                    "existing": existing,
+                    "new": canonical,
+                    "kind": "remap",
+                }
+            )
             if cls._strict_alias_check:
                 raise AliasConflictError(alias_lower, existing, canonical, "remap")
             logger.warning(
@@ -852,16 +858,16 @@ class FactorRegistry:
             )
         if alias_lower in cls.__factors:
             # 别名会遮蔽同名已注册的因子——get() 会拿到 canonical 而非原 factor
-            cls._alias_conflicts.append({
-                "alias": alias_lower,
-                "existing": alias_lower,
-                "new": canonical,
-                "kind": "shadow",
-            })
+            cls._alias_conflicts.append(
+                {
+                    "alias": alias_lower,
+                    "existing": alias_lower,
+                    "new": canonical,
+                    "kind": "shadow",
+                }
+            )
             if cls._strict_alias_check:
-                raise AliasConflictError(
-                    alias_lower, alias_lower, canonical, "shadow"
-                )
+                raise AliasConflictError(alias_lower, alias_lower, canonical, "shadow")
             logger.warning(
                 "Alias '%s' (-> '%s') shadows an already-registered factor of "
                 "the same name; FactorRegistry.get('%s') will now resolve to "
@@ -1123,7 +1129,9 @@ class FactorRegistry:
         # 注意: plugin 的 @register_plugin 已 Phase 2 改造, 会同时注册到 FactorRegistry
         logger.info(
             "FactorRegistry.auto_discover(%s): loaded %d new plugins (total %d in _PLUGINS)",
-            directory, n_new, n_after,
+            directory,
+            n_new,
+            n_after,
         )
         return n_new
 
@@ -1362,7 +1370,7 @@ class FactorRegistry:
         ]
         cache_key = tuple(cache_key_parts)
         if cache_key in cls._panel_ctx_cache:
-                return cls._panel_ctx_cache[cache_key]
+            return cls._panel_ctx_cache[cache_key]
 
         ctx = cls._build_shared_panel_ctx(
             symbols,
@@ -1618,7 +1626,9 @@ class FactorRegistry:
                 from concurrent.futures import FIRST_COMPLETED
                 from concurrent.futures import wait as fut_wait
 
-                _factor_timeout = max(120, len(names) * 120)  # 120s per factor for slow factors like alpha101/191
+                _factor_timeout = max(
+                    120, len(names) * 120
+                )  # 120s per factor for slow factors like alpha101/191
                 if factor_workers is not None and factor_workers > 0:
                     nw = min(n, factor_workers)
                 else:
@@ -1734,9 +1744,7 @@ class FactorRegistry:
             if category:
                 factors = [f for f in factors if cls.__factors[f].category == category]
             if status:
-                factors = [
-                    f for f in factors if cls.__factors[f].status == status
-                ]
+                factors = [f for f in factors if cls.__factors[f].status == status]
             return factors
 
     @classmethod

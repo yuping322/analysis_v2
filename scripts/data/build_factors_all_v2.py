@@ -41,14 +41,44 @@ OUT_DIR = ROOT / "ml_data" / "factors_all"
 
 
 def _read_partition(table_dir: Path, date_str: str, cols: list[str] | None = None) -> pd.DataFrame:
+    """读 parquet 分区, 保证有 date 列。
+
+    stock_valuation 的 parquet 没有 date 列 (Tushare 接口只回 pub_date,
+    早期 backfill 没存), 需要 fallback:
+      1. 文件含 date 列 -> 直接用
+      2. 文件含 pub_date 列 -> 用 pub_date
+      3. 都没有 -> 用 partition 目录名
+    """
     p = table_dir / f"date={date_str}" / "data.parquet"
     if not p.exists():
         return pd.DataFrame()
-    df = pd.read_parquet(p, columns=cols)
-    if "date" in df.columns:
+    try:
+        import pyarrow.parquet as pq
+        schema_names = pq.read_schema(p).names
+    except Exception:
+        return pd.DataFrame()
+    load_cols = set(cols or [])
+    # 兜底1: date 字段 (Tushare 接口只回 pub_date / 早期 backfill 缺失)
+    if "date" in load_cols and "date" not in schema_names:
+        load_cols.discard("date")
+        if "pub_date" in schema_names:
+            load_cols.add("pub_date")
+    # 兜底2: 过滤掉 schema 里不存在的列 (pd.read_parquet 会报 ArrowInvalid)
+    load_cols = load_cols & set(schema_names)
+    if "symbol" in (cols or []) and "symbol" not in load_cols:
+        load_cols.add("symbol")
+    try:
+        df = pd.read_parquet(p, columns=list(load_cols))
+    except Exception:
+        return pd.DataFrame()
+    if "date" in df.columns and df["date"].notna().any():
         df["date"] = pd.to_datetime(df["date"]).dt.strftime("%Y-%m-%d")
+    elif "pub_date" in df.columns and df["pub_date"].notna().any():
+        df["date"] = pd.to_datetime(df["pub_date"]).dt.strftime("%Y-%m-%d")
+    else:
+        # 兜底: 用 partition 目录名 (stock_valuation 早期 backfill 无日期字段时)
+        df["date"] = date_str
     return df
-
 
 def build_one_date(date_str: str, dry_run: bool) -> Path | None:
     """重建单个日期的 factors_all，返回输出路径。"""
@@ -104,23 +134,7 @@ def build_one_date(date_str: str, dry_run: bool) -> Path | None:
         base = base.merge(db, on=["symbol", "date"], how="left")
         logger.info("  merged daily_basic: +%d cols", len(db.columns) - 2)
 
-    # 3. 合并 industry（行业 dummy）
-    ind = _read_partition(
-        ROOT / "market_data" / "daily" / "stock_basic" or
-        ROOT / "market_data" / "daily" / "industry",
-        date_str,
-        cols=["symbol", "date", "industry"],
-    )
-    if not ind.empty and "industry" in ind.columns:
-        ind_dummies = pd.get_dummies(ind["industry"], prefix="industry").astype(int)
-        ind_dummies["symbol"] = ind["symbol"].values
-        ind_dummies["date"] = ind["date"].values
-        # 删除 base 中已存在的 industry_* 列
-        existing_ind = [c for c in base.columns if c.startswith("industry_")]
-        if existing_ind:
-            base = base.drop(columns=existing_ind)
-        base = base.merge(ind_dummies, on=["symbol", "date"], how="left")
-        logger.info("  merged industry: +%d cols", len(ind_dummies.columns) - 2)
+    # 3. industry dummy 已在 consolidated_v3 里 (raw_industry_industry 等), 跳过
 
     out_dir = OUT_DIR / year
     out_path = out_dir / f"factors_{date_str.replace('-', '')}.parquet"
