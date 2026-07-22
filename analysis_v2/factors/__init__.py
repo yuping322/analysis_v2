@@ -218,6 +218,9 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "quality_composite": ".quality_composite",
     # Block 20 - 行业相对估值（复用 pe_ratio + 行业分类，不新增数据源）
     "industry_relative_valuation": ".industry_relative_valuation",
+    # Block 21 - 投资者关注/情绪明细（千股千评 machine 参与度/关注指数，修复
+    # get_stock_comment 的 symbol 参数 TypeError bug 后可用；快照广播，非真实历史序列）
+    "investor_attention": ".investor_attention",
    }
 
 _loaded_modules: set[str] = set()

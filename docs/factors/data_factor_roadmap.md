@@ -54,8 +54,8 @@ ESG历史序列**。
 | B3 | **股东户数** | `stock_zh_a_gdhs`（明细 `_detail_em` 已部分用） | 流通股东户数、户均持股、户数变化、散户占比代理 |
 | B4 | **十大(流通)股东** | `stock_gdfx_free_holding_*_em`、`stock_gdfx_holding_*_em` | Top3集中度、自由流通集中度、持股分散度、大股东增减 |
 | B5 | **机构/基金持股** | `stock_institute_hold`、`stock_report_fund_hold`、`stock_fund_stock_holder` | 机构持股比例、机构持仓家数、基金持仓网络牵引 |
-| B6 | **大单/主力资金** | `stock_fund_flow_big_deal`、`stock_individual_fund_flow_rank`、`stock_main_fund_flow` | 主动成交额净额比率、大单动向、DDX 系列 |
-| B7 | **投资者关注/情绪明细** | `stock_hot_keyword_em`、`stock_hot_search_baidu`、`stock_zh_vote_baidu`、`stock_comment_detail_scrd_desire_em`(意愿)、`stock_comment_detail_zlkp_jgcyd_em`(机构参与度) | 关注度占比、相对点击量、关注度校正预期、机构参与度 |
+| B6 | **大单/主力资金** ✅已实现 | 修复 `get_money_flow` 的 `*_pct` 列过滤 bug（已有数据未生效） | 主动成交额净额比率、大单动向、DDX 系列 |
+| B7 | **投资者关注/情绪明细** ⚠️部分实现 | 修复 `get_stock_comment` 的 symbol 参数 TypeError bug；`stock_hot_keyword_em` 等其余接口未核实暂不做 | 机构参与度、投资者关注指数（快照广播，非真实历史） |
 | B8 | **行业估值** ✅已实现 | 改走 A 类：复用 `pe_ratio` + `get_industry_classification` | 行业相对估值、行业PE分位 |
 | B9 | **北向个股持股明细** ❌不推进 | `stock_hsgt_hold_stock_em`、`stock_hsgt_individual_detail_em`（同类接口 `stock_hsgt_individual_em` 已确认 2024-08-16 停更，风险未消除前搁置） | 北向持股比例、北向交易行为、陆股通强度（增强现有 northbound） |
 
@@ -130,11 +130,27 @@ ESG历史序列**。
   （见 `akshare_adapter.py::get_money_flow`），即让已注册的 DDX 类因子重新生效。
   未再引入新 akshare 函数（`stock_fund_flow_big_deal` 等未联网核实的接口不再需要）。
 
-### B7 投资者关注/情绪明细
-- 投资者关注度占比 / 相对新闻点击量 / 个股相对点击量 / 关注度校正预期收益 ← 情绪72,104,114,83
-- 机构参与度 / 市场参与意愿 ← `stock_comment_detail_zlkp_jgcyd_em` / `_scrd_desire_em`
-- **数据**：`stock_hot_keyword_em`、`stock_hot_search_baidu`、`stock_zh_vote_baidu`、`stock_comment_detail_*`
-- **adapter**：`get_stock_attention()` / 扩展 `get_stock_comment`
+### B7 投资者关注/情绪明细 ⚠️ 部分实现（机构参与度/关注指数已接，快照广播非真实历史）
+- 机构参与度 / 投资者关注指数 ← 情绪72,104,114,83,86,101
+- **复核发现**：`get_stock_comment()`（千股千评，已接入）本身就直接返回
+  `机构参与度`/`关注指数`/`综合得分`/`目前排名`/`上升` 等字段，且发现
+  `ak.stock_comment_em()` 真实签名**不接受 symbol 参数**——原 adapter 代码
+  `ak.stock_comment_em(symbol=sym)` 每次带 symbol 调用都因 TypeError 被静默吞掉、
+  恒返回空表（经本地 akshare 1.18.64 源码静态核实，非网络请求）。
+  已修复：改为不带参数拉取全市场快照后本地按 symbol 过滤/规范列名。
+- **限制**：`stock_comment_em()` 只返回"当前最新交易日"的全市场快照，无
+  symbol/date 查询参数，无法回溯历史。已实现的
+  `institution_participation_degree`/`stock_attention_index` 两个因子沿用
+  `esg.py` 建立的"快照广播"模式（拉取一次最新截面值，广播到请求日期区间）——
+  **不是真实历史时间序列**，仅可用于截面排序，不能用于时序回测。见
+  `analysis_v2/factors/investor_attention.py` 模块 docstring。
+  要变成真实可回测因子，需要新增一个不依赖 per-symbol 循环的全市场快照落盘
+  handler（每日 sync 跑一次、逐日积累历史），当前未做（标准 CacheTable
+  provider_method 模式假设 per-symbol 拉取，这里不适用，需要专门 handler，
+  可参考 `fetcher.py::_fetch_north_money` 的单次调用写法）。
+- **未接入**：相对新闻点击量 / 个股相对点击量 / 关注度校正预期收益
+  （`stock_hot_keyword_em`、`stock_hot_search_baidu`、`stock_zh_vote_baidu`
+  等接口本次未联网核实真实 schema，风险与 B9 类似，暂不实现，留待后续核实）
 
 ### B8 行业估值 ✅ 已实现（改走 A 类路径）
 - 行业相对估值 / 行业PE分位 ← 派生

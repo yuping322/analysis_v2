@@ -2036,16 +2036,54 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             return pd.DataFrame()
 
     def get_stock_comment(self, symbol: str | None = None) -> pd.DataFrame:
+        """千股千评（东方财富）— 全市场单日快照，不支持按 symbol/date 查询。
+
+        akshare 的 `stock_comment_em()` 签名不接受 symbol 参数（此前
+        `ak.stock_comment_em(symbol=sym)` 会因参数不匹配抛 TypeError，
+        被外层 except 静默吞掉，导致传 symbol 调用恒返回空表）；
+        传入 symbol 时改为拉取全市场快照后本地过滤。
+        """
         try:
             self._require_available()
-            if symbol is not None:
-                sym = self._normalize_symbol(symbol)
-                df = ak.stock_comment_em(symbol=sym)
-            else:
+            with bypass_proxy():
                 df = ak.stock_comment_em()
             if df is None or df.empty:
                 return pd.DataFrame()
-            return df
+
+            col_map = {
+                "代码": "symbol",
+                "名称": "name",
+                "最新价": "close",
+                "涨跌幅": "change_pct",
+                "换手率": "turnover_rate",
+                "市盈率": "pe_ratio",
+                "主力成本": "main_cost",
+                "机构参与度": "institution_participation",
+                "综合得分": "composite_score",
+                "上升": "rank_change",
+                "目前排名": "current_rank",
+                "关注指数": "attention_index",
+                "交易日": "date",
+            }
+            df = self._normalize_df_columns(df, col_map)
+            if "symbol" in df.columns:
+                df["symbol"] = df["symbol"].astype(str).str.zfill(6)
+            if symbol is not None:
+                sym = self._normalize_symbol(symbol)
+                df = df[df["symbol"] == sym]
+                if df.empty:
+                    return pd.DataFrame()
+
+            numeric_cols = [
+                "close", "change_pct", "turnover_rate", "pe_ratio", "main_cost",
+                "institution_participation", "composite_score", "rank_change",
+                "current_rank", "attention_index",
+            ]
+            df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
+            if "date" in df.columns:
+                df["date"] = pd.to_datetime(df["date"], errors="coerce")
+            df["_source"] = "akshare"
+            return df.reset_index(drop=True)
         except Exception as e:
             log_api_error("get_stock_comment", e)
             return pd.DataFrame()

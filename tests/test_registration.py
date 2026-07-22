@@ -197,6 +197,8 @@ class TestNewFactorRegistration:
         "sustainable_growth", "net_payout_yield", "qmj_quality_minus_junk",
         # 行业相对估值（复用 pe_ratio + 行业分类，不新增数据源）
         "industry_relative_pe", "industry_pe_percentile",
+        # 投资者关注/情绪明细（千股千评快照广播）
+        "institution_participation_degree", "stock_attention_index",
     ]
 
     if _INTRADAY_ENABLED:
