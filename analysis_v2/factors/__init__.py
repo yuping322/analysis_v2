@@ -204,6 +204,23 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "esg": ".esg",
     # Block 15 - 股权发行代理因子（补齐 MGMT 六异象的净股票发行/复合股权发行等）
     "equity_issuance": ".equity_issuance",
+    # Block 16 - 经济学完备性补齐（无需新数据）：高阶矩/流动性价差/季节性
+    "higher_moment_risk": ".higher_moment_risk",
+    "liquidity_spread": ".liquidity_spread",
+    "seasonality": ".seasonality",
+    # Block 17 - 动量精细化 + 企业价值倍数补齐
+    "momentum_extended": ".momentum_extended",
+    "value_extended": ".value_extended",
+    # Block 18 - 分析师预期扩展 + 股东结构（akshare 数据已在 adapter 落地，此前无因子消费）
+    "analyst_forecast_extended": ".analyst_forecast_extended",
+    "shareholder_structure": ".shareholder_structure",
+    # Block 19 - 质量/派息复合因子（可持续增长率/净股东收益率/QMJ）
+    "quality_composite": ".quality_composite",
+    # Block 20 - 行业相对估值（复用 pe_ratio + 行业分类，不新增数据源）
+    "industry_relative_valuation": ".industry_relative_valuation",
+    # Block 21 - 投资者关注/情绪明细（千股千评 machine 参与度/关注指数，修复
+    # get_stock_comment 的 symbol 参数 TypeError bug 后可用；快照广播，非真实历史序列）
+    "investor_attention": ".investor_attention",
    }
 
 _loaded_modules: set[str] = set()

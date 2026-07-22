@@ -260,10 +260,12 @@ class TestBulkPlanAdjusted:
             "m2_supply",
         } <= bulk_tables
 
-    def test_bulk_has_6_stages(self):
+    def test_bulk_has_7_stages(self):
         from analysis_v2.data_download.plans import BULK_PLAN
 
-        assert len(BULK_PLAN.stages) == 6
+        # Stage 4b (analyst_forecast + shareholder) added: adapter+CacheTable
+        # schema already existed but was never scheduled in any sync plan.
+        assert len(BULK_PLAN.stages) == 7
 
 
 # ────────────────────────────────────────────────────────────
