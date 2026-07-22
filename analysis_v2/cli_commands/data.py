@@ -118,6 +118,30 @@ def _cmd_list_providers(args: argparse.Namespace) -> int:
         return 1
 
 
+def _cmd_method_audit(args: argparse.Namespace) -> int:
+    """Adapter 方法实现质量审计：real / notimpl / 静默空壳 + 单源支撑 + md 契约漂移。"""
+    from analysis_v2.evaluation.statistics.data_quality.adapter_audit import (
+        to_json_result,
+        to_table,
+    )
+
+    sources = (
+        [s.strip() for s in args.sources.split(",") if s.strip()]
+        if getattr(args, "sources", None)
+        else None
+    )
+    if sources is None:
+        all_adapters = _get_all_adapter_classes()
+        sources = sorted(
+            name.removesuffix("DataSource").lower() for name in all_adapters
+        )
+    if getattr(args, "json", False):
+        print(json.dumps(to_json_result(sources), indent=2, ensure_ascii=False))
+    else:
+        print(to_table(sources))
+    return 0
+
+
 def _parse_value(v: str):
     """解析字符串为合适类型"""
     if v is None or v.lower() == "none":
@@ -1995,6 +2019,16 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
     pp = pm_sub.add_parser("list-providers", help="列出各数据适配器提供的方法")
     pp.set_defaults(handler=_cmd_list_providers)
+
+    pma = pm_sub.add_parser(
+        "method-audit",
+        help="方法实现质量审计：real/notimpl/静默空壳 + 单源支撑 + md 契约漂移",
+    )
+    pma.add_argument(
+        "--sources", type=str, default=None, help="逗号分隔的源名（默认全部）"
+    )
+    pma.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    pma.set_defaults(handler=_cmd_method_audit)
 
     # ── fetch ────────────────────────────────────────────────────
     pf = sub.add_parser("fetch", help="获取数据")
