@@ -29,8 +29,8 @@ class _PendingDataFactor(FactorBase):
     #: 说明该因子等待的数据源（子类覆盖）
     pending_source = ""
 
-    def compute(  # noqa: ARG002  占位签名需与基类一致，参数暂未使用
-        self, symbol: str, end_date: str | None = None, **kwargs
+    def compute(
+        self, symbol: str, end_date: str | None = None, **kwargs  # noqa: ARG002
     ) -> pd.Series:
         # 占位：数据源接入前始终返回空。数据到位后替换为真实实现。
         return pd.Series(dtype=float)
