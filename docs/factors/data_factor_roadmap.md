@@ -56,8 +56,8 @@ ESG历史序列**。
 | B5 | **机构/基金持股** | `stock_institute_hold`、`stock_report_fund_hold`、`stock_fund_stock_holder` | 机构持股比例、机构持仓家数、基金持仓网络牵引 |
 | B6 | **大单/主力资金** | `stock_fund_flow_big_deal`、`stock_individual_fund_flow_rank`、`stock_main_fund_flow` | 主动成交额净额比率、大单动向、DDX 系列 |
 | B7 | **投资者关注/情绪明细** | `stock_hot_keyword_em`、`stock_hot_search_baidu`、`stock_zh_vote_baidu`、`stock_comment_detail_scrd_desire_em`(意愿)、`stock_comment_detail_zlkp_jgcyd_em`(机构参与度) | 关注度占比、相对点击量、关注度校正预期、机构参与度 |
-| B8 | **行业估值** | `stock_industry_pe_ratio_cninfo` | 行业相对估值、行业PE分位、估值行业中性化 |
-| B9 | **北向个股持股明细** | `stock_hsgt_hold_stock_em`、`stock_hsgt_individual_detail_em` | 北向持股比例、北向交易行为、陆股通强度（增强现有 northbound） |
+| B8 | **行业估值** ✅已实现 | 改走 A 类：复用 `pe_ratio` + `get_industry_classification` | 行业相对估值、行业PE分位 |
+| B9 | **北向个股持股明细** ❌不推进 | `stock_hsgt_hold_stock_em`、`stock_hsgt_individual_detail_em`（同类接口 `stock_hsgt_individual_em` 已确认 2024-08-16 停更，风险未消除前搁置） | 北向持股比例、北向交易行为、陆股通强度（增强现有 northbound） |
 
 ### 1.3 akshare 也没有 🔴（→ §4-C）
 - **专利**（数量/权利要求/审查周期/寿命）：akshare 无任何 stock 专利函数
@@ -128,15 +128,25 @@ ESG历史序列**。
 - **数据**：`stock_hot_keyword_em`、`stock_hot_search_baidu`、`stock_zh_vote_baidu`、`stock_comment_detail_*`
 - **adapter**：`get_stock_attention()` / 扩展 `get_stock_comment`
 
-### B8 行业估值
-- 行业相对估值 / 行业PE分位 / 估值行业中性化增强 ← 派生
-- **数据**：`stock_industry_pe_ratio_cninfo`
-- **adapter**：`get_industry_valuation()`
+### B8 行业估值 ✅ 已实现（改走 A 类路径）
+- 行业相对估值 / 行业PE分位 ← 派生
+- 原计划数据：`stock_industry_pe_ratio_cninfo`（新 akshare 函数，未经网络验证 schema）
+- **实际实现**：未新增 adapter，直接复用已注册且已验证的 `pe_ratio` 因子 +
+  `get_industry_classification()`（申万一级），按日期×行业分组做中位数比值/
+  截面分位排名 —— 规避新数据源 schema 无法在本沙箱联网核实的风险。
+  见 `analysis_v2/factors/industry_relative_valuation.py`
+  （`industry_relative_pe`、`industry_pe_percentile`）
 
-### B9 北向个股持股明细（增强）
-- 北向持股比例(个股) / 北向交易行为量化 / 陆股通净流入强度 ← 情绪95,99,100
+### B9 北向个股持股明细（增强）—— ❌ 不再推进，已确认数据源停更
+- 原计划：北向持股比例(个股) / 北向交易行为量化 / 陆股通净流入强度 ← 情绪95,99,100
 - **数据**：`stock_hsgt_hold_stock_em`、`stock_hsgt_individual_detail_em`
-- **adapter**：扩展 `northbound` 增加个股持股比例
+- **结论（本次复核确认）**：`analysis_v2/data/*northbound*` 现有代码注释已注明
+  akshare 个股层面北向持股接口 `stock_hsgt_individual_em` 自 2024-08-16 起
+  停止更新（数据源侧停更，非本仓库 bug）。`stock_hsgt_hold_stock_em` /
+  `stock_hsgt_individual_detail_em` 与其同属一类个股粒度北向持仓接口，
+  未联网核实前不能排除同样受影响。在此数据源换源（如改用东方财富官方
+  陆股通持股页或 Wind）之前，继续在此接口上扩展个股级北向因子价值有限——
+  **不再纳入本轮实现范围**。若后续切换数据源，可重新评估此项。
 
 ---
 
