@@ -20,7 +20,7 @@ import requests
 
 from ..core.field_mapping import VOLUME_ALIASES, get_optional_columns, require_columns
 from ..core.utils import normalize_chinese_date
-from ._error import call_with_timeout, log_api_error
+from ._error import call_akshare_in_subprocess, call_with_timeout, log_api_error
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
@@ -444,9 +444,9 @@ class EastMoneyDataSource(AbstractDataSource):
                 "60min": "60",
             }
             period = freq_map.get(freq, "5")
-            df = pd.DataFrame()
-            with _network_timeout():
-                df = ak.stock_zh_a_minute(symbol=tx_symbol, period=period, adjust="")
+            df = call_akshare_in_subprocess(
+                "stock_zh_a_minute", 20.0, symbol=tx_symbol, period=period, adjust=""
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             df = df.rename(

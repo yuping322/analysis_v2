@@ -39,6 +39,7 @@ from ..core.field_mapping import VOLUME_ALIASES, get_optional_columns, require_c
 from ..core.utils import normalize_chinese_date
 from ._error import (
     RETRYABLE_EXCEPTIONS,
+    call_akshare_in_subprocess,
     call_with_timeout,
     log_api_error,
     _MUST_RERAISE,
@@ -315,7 +316,9 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             }
             period = freq_map.get(freq, "5")
 
-            df = ak.stock_zh_a_minute(symbol=tx_symbol, period=period, adjust="")
+            df = call_akshare_in_subprocess(
+                "stock_zh_a_minute", 20.0, symbol=tx_symbol, period=period, adjust=""
+            )
 
             if df is None or df.empty:
                 return pd.DataFrame()
@@ -753,14 +756,14 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             # 获取 PE 数据
             try:
-                df_pe = ak.stock_index_pe_lg(symbol=index_name)
+                df_pe = call_akshare_in_subprocess("stock_index_pe_lg", 20.0, symbol=index_name)
             except Exception as e:
                 logger.warning(f"AKShare stock_index_pe_lg 失败: {index_name}, {e}")
                 df_pe = pd.DataFrame()
 
             # 获取 PB 数据
             try:
-                df_pb = ak.stock_index_pb_lg(symbol=index_name)
+                df_pb = call_akshare_in_subprocess("stock_index_pb_lg", 20.0, symbol=index_name)
             except Exception as e:
                 logger.warning(f"AKShare stock_index_pb_lg 失败: {index_name}, {e}")
                 df_pb = pd.DataFrame()
@@ -1575,7 +1578,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         self._require_available()
         try:
             # 使用同花顺行业列表
-            df_names = ak.stock_board_industry_name_ths()
+            df_names = call_akshare_in_subprocess("stock_board_industry_name_ths", 20.0)
 
             if df_names is None or df_names.empty:
                 return pd.DataFrame()
@@ -1594,7 +1597,9 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
 
             # 获取行业历史数据
-            df_hist = ak.stock_board_industry_index_ths(
+            df_hist = call_akshare_in_subprocess(
+                "stock_board_industry_index_ths",
+                20.0,
                 symbol=industry_name,
                 start_date=self._normalize_date(start_date)
                 if start_date
@@ -1652,7 +1657,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         """
         self._require_available()
         try:
-            df = ak.stock_board_industry_name_ths()
+            df = call_akshare_in_subprocess("stock_board_industry_name_ths", 20.0)
 
             if df is None or df.empty:
                 return []
@@ -1680,7 +1685,9 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             for symbol in symbols:
                 ak_symbol = self._normalize_symbol(symbol)
                 try:
-                    info = ak.stock_profile_cninfo(symbol=ak_symbol)
+                    info = call_akshare_in_subprocess(
+                        "stock_profile_cninfo", 20.0, symbol=ak_symbol
+                    )
 
                     if info is not None and not info.empty:
                         industry = None
@@ -2079,11 +2086,10 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 )
                 return pd.DataFrame()
             func_name = self._TECH_RANKING_MAP[ranking_type]
-            func = getattr(ak, func_name, None)
-            if func is None:
+            if getattr(ak, func_name, None) is None:
                 return pd.DataFrame()
             today = pd.Timestamp.today().strftime("%Y%m%d")
-            df = func(symbol=today)
+            df = call_akshare_in_subprocess(func_name, 20.0, symbol=today)
             if df is None or df.empty:
                 return pd.DataFrame()
             return df
@@ -2157,7 +2163,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         try:
             ak_symbol = self._normalize_symbol(symbol)
 
-            info_df = ak.stock_profile_cninfo(symbol=ak_symbol)
+            info_df = call_akshare_in_subprocess("stock_profile_cninfo", 20.0, symbol=ak_symbol)
 
             if info_df is None or info_df.empty:
                 return {}
@@ -5355,7 +5361,7 @@ def get_etf_hist_sina(
         sd = start_date.replace("-", "")[:8] if start_date else "20200101"
         ed = end_date.replace("-", "")[:8] if end_date else "20500101"
 
-        df = ak.fund_etf_hist_sina(symbol=sina_symbol)
+        df = call_akshare_in_subprocess("fund_etf_hist_sina", 20.0, symbol=sina_symbol)
 
         if df is None or df.empty:
             return pd.DataFrame()
@@ -5459,7 +5465,7 @@ def get_concept_list_ths() -> pd.DataFrame:
     返回字段: 板块代码, 板块名称, 涨跌幅, 领涨股票等
     """
     try:
-        df = ak.stock_board_concept_info_ths()
+        df = call_akshare_in_subprocess("stock_board_concept_info_ths", 20.0)
 
         if df is None or df.empty:
             return pd.DataFrame()
@@ -5749,12 +5755,23 @@ def get_social_financing_shrzgm(
 
 
 def _is_py_mini_racer_broken() -> bool:
-    """检测 py_mini_racer 在当前环境是否可用（ARM macOS / Python 3.12 常见崩溃）"""
-    try:
-        import py_mini_racer
+    """检测 py_mini_racer 在当前环境是否可用（ARM macOS / Python 3.12 常见崩溃）。
 
-        py_mini_racer.MiniRacer()
-        return False
+    只探测 MiniRacer() 构造 + trivial eval 不够：本环境实测构造和 trivial
+    eval 均能成功，但真实的新浪日线解密调用仍会以 SIGSEGV 崩溃整个进程
+    （C 级致命错误，无法被 except 捕获）。改为在子进程里做一次真实的代表性
+    调用——段错误只会杀死子进程，父进程能安全地把这次探测判定为"broken"。
+    """
+    try:
+        df = call_akshare_in_subprocess(
+            "stock_zh_a_daily",
+            15.0,
+            symbol="sh600000",
+            start_date="20260101",
+            end_date="20260110",
+            adjust="qfq",
+        )
+        return df is None
     except Exception:
         return True
 
