@@ -214,6 +214,8 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     # Block 18 - 分析师预期扩展 + 股东结构（akshare 数据已在 adapter 落地，此前无因子消费）
     "analyst_forecast_extended": ".analyst_forecast_extended",
     "shareholder_structure": ".shareholder_structure",
+    # Block 19 - 质量/派息复合因子（可持续增长率/净股东收益率/QMJ）
+    "quality_composite": ".quality_composite",
    }
 
 _loaded_modules: set[str] = set()

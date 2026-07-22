@@ -193,6 +193,8 @@ class TestNewFactorRegistration:
         "shareholder_avg_holding_ratio", "top3_shareholder_concentration",
         "shareholder_herfindahl", "institution_ownership_ratio",
         "institution_holder_count",
+        # 质量/派息复合因子
+        "sustainable_growth", "net_payout_yield", "qmj_quality_minus_junk",
     ]
 
     if _INTRADAY_ENABLED:
