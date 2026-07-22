@@ -327,19 +327,25 @@ class CapeRatioFactor(_DistressBatchFactor):
     """周期调整市盈率(CAPE/Shiller PE) — 10期可比EPS均值版，未做CPI平减。"""
 
     name = "cape_ratio"
-    description = "周期调整市盈率 = 收盘价 / 过去10个可比报告期EPS均值（未做通胀调整）"
-    min_history = 20
+    description = "周期调整市盈率 = 总市值 / 过去10年TTM净利润均值（未做通胀调整）"
+    min_history = 2520
     detail = (
-        "数据来源：get_stock_daily(close)，get_financial(income: eps)\n"
+        "数据来源：get_valuation(market_cap)，get_financial(income: net_profit)\n"
         "构造/计算方法：\n"
-        "对 k=0..9，取 fin_lag('eps', 4k)（与本期同一报告期口径，逐年回溯10期）；\n"
-        "EPS_avg = 10期的算数平均（忽略缺失期）；CAPE = close / EPS_avg\n"
-        "近似说明：经典CAPE需将历史EPS按CPI调整到当前价格水平后再取均值，"
-        "本地财务面板（PanelContext.bcast）未提供可直接按行对齐的CPI价格指数"
-        '序列，因此本因子是CAPE的"名义(未平减)版"——过去10期EPS未做通胀调整；'
-        "在通胀率较低/稳定的区间对排序影响有限，但绝对数值会偏离经典CAPE\n"
-        "经济含义：以多年平均盈利平滑单期波动后的估值水平，用于判断周期性错杀/高估\n"
-        "缺失处理：10期EPS全部缺失或close缺失时返回 NaN"
+        "1. 用系统 TTM 机理算滚动12个月净利润 ttm_np = fin_ttm('net_profit')"
+        "（无论最新报告期是一季/半年/三季/年报，始终是完整12个月口径）；\n"
+        "2. 对 k=0..9，把 ttm_np 按 252×k 个交易日回溯（≈每年一个采样点），"
+        "取10个采样点的算数平均 E10（忽略缺失期）；\n"
+        "3. CAPE = 总市值 / E10\n"
+        "口径说明：用 TTM 净利润（而非利润表'每股收益'字段）是刻意为之——A股利润表"
+        "的'每股收益'常为年初至今累计口径，在非年报期会低估全年盈利，"
+        "直接按报告期滞后会把一季/半年 EPS 和全年 EPS 混在一起；改用 TTM 净利润后"
+        "每个采样点都是完整12个月，避免该偏差。用总市值/盈利等价于经典 P/E10"
+        "（分子分母同乘总股本），且规避了历史股本变动对每股口径的干扰\n"
+        "近似说明：经典CAPE需把历史盈利按CPI平减到当前价格水平后再取均值，"
+        '本因子未做通胀平减，是CAPE的"名义版"，通胀平稳区间对排序影响有限\n'
+        "经济含义：以多年平均盈利平滑单期波动后的估值水平，判断周期性错杀/高估\n"
+        "缺失处理：不足约10年历史（10个年度采样点全缺）或市值缺失时返回 NaN"
     )
 
     def compute_batch(
@@ -353,13 +359,19 @@ class CapeRatioFactor(_DistressBatchFactor):
     ) -> pd.DataFrame:
         ctx = get_or_create_ctx(
             _ctx, symbols, end_date, start_date, self.data_source, self.min_history,
-            include_financial=True, **kwargs,
+            include_financial=True, include_valuation=True, **kwargs,
         )
-        eps_snapshots = [ctx.fin_lag("eps", 4 * k) for k in range(10)]
-        stacked = np.vstack(eps_snapshots)
+        from analysis_v2.indicators.kernels.group_rolling import shift as _rshift
+
+        ttm_np = ctx.fin_ttm("net_profit")
+        snapshots = [
+            _rshift(ttm_np, ctx.gl, 252 * k).to_numpy(dtype=float) if k > 0 else ttm_np
+            for k in range(10)
+        ]
+        stacked = np.vstack(snapshots)
         with np.errstate(invalid="ignore"):
-            eps_avg = np.nanmean(stacked, axis=0)
-        result = _safe_div(ctx.close, eps_avg)
+            earnings_avg = np.nanmean(stacked, axis=0)
+        result = _safe_div(ctx.val("market_cap"), earnings_avg)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 
@@ -453,15 +465,18 @@ class EvaFactor(_DistressBatchFactor):
     description = "经济增加值(EVA) = NOPAT - WACC×投入资本"
     min_history = 70
     detail = (
-        "数据来源：get_financial(income: total_profit/income_tax_expense；"
+        "数据来源：get_financial(income: net_profit/income_tax_expense/interest_expense；"
         "balance: total_equity/total_liabilities/accounts_payable)，"
         "复用本模块 wacc_estimate 因子\n"
         "构造/计算方法：\n"
+        "EBIT = 净利润 + 所得税费用 + 利息支出（与系统 ebit 因子"
+        "financials.py::EbitFactor 完全一致的口径，税/息缺失时取0）\n"
         "投入资本(IC) = 股东权益 + 负债合计 - 应付账款"
         "（与 financials/profitability.py 中 ROIC 计算使用的口径保持一致，"
         "避免同一概念在系统内出现两个不同定义）\n"
         "有效税率 = 所得税费用/利润总额，裁剪到 [0, 0.33] 避免利润总额接近0时的极端值；\n"
-        "NOPAT = 利润总额×(1-有效税率)\n"
+        "NOPAT = EBIT×(1-有效税率)（用税前息前的 EBIT 做税后调整，"
+        "避免用含息的利润总额导致 EVA 对债务成本重复扣减）\n"
         "EVA = NOPAT - WACC × IC（WACC 见 wacc_estimate 因子的假设与局限）\n"
         "经济含义：扣除资本机会成本后的真实经济利润，EVA>0表示为股东创造增量价值\n"
         "局限：继承 wacc_estimate 的显式假设（固定无风险利率/风险溢价/税率、"
@@ -482,15 +497,23 @@ class EvaFactor(_DistressBatchFactor):
             include_valuation=True, include_financial=True, include_broadcast=True,
             **kwargs,
         )
+        net_profit = ctx.fin("net_profit")
         total_profit = ctx.fin("total_profit")
         income_tax = ctx.fin("income_tax_expense")
+        interest_expense = ctx.fin("interest_expense")
         total_equity = ctx.fin("total_equity")
         total_liab = ctx.fin("total_liabilities")
         accounts_payable = ctx.fin("accounts_payable")
 
+        # EBIT = 净利润 + 所得税 + 利息支出（同 financials.py::EbitFactor 口径，缺失取0）
+        ebit = (
+            net_profit
+            + np.nan_to_num(income_tax)
+            + np.nan_to_num(interest_expense)
+        )
         effective_tax_rate = np.clip(_safe_div(income_tax, total_profit), 0.0, 0.33)
         effective_tax_rate = np.nan_to_num(effective_tax_rate, nan=_TAX_RATE)
-        nopat = total_profit * (1 - effective_tax_rate)
+        nopat = ebit * (1 - effective_tax_rate)
         invested_capital = total_equity + total_liab - np.nan_to_num(accounts_payable)
 
         wacc_factor = FactorRegistry.get("wacc_estimate")

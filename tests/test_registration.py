@@ -182,6 +182,23 @@ class TestNewFactorRegistration:
         "net_operating_assets", "investment_to_assets", "mgmt_mispricing",
         # 高频/期权相关因子（Yang-Zhang波动率/跳跃风险代理/QVIX隐含波动率）
         "yang_zhang_vol_20", "jump_risk_overnight_20", "qvix_300etf",
+        # 经济学完备性补齐（无需新数据）：高阶矩/流动性价差/季节性/隔夜
+        "coskewness_60", "downside_beta_252", "idiosyncratic_skewness_60",
+        "corwin_schultz_spread", "roll_spread", "zero_return_ratio",
+        "return_seasonality", "overnight_return_20",
+        # 动量精细化 + 企业价值倍数
+        "residual_momentum_12_1", "info_discreteness_12_1", "sales_to_ev",
+        # 分析师预期扩展 + 股东结构（akshare adapter 已有数据，此前无因子消费）
+        "analyst_eps_dispersion", "analyst_coverage_count",
+        "shareholder_avg_holding_ratio", "top3_shareholder_concentration",
+        "shareholder_herfindahl", "institution_ownership_ratio",
+        "institution_holder_count",
+        # 质量/派息复合因子
+        "sustainable_growth", "net_payout_yield", "qmj_quality_minus_junk",
+        # 行业相对估值（复用 pe_ratio + 行业分类，不新增数据源）
+        "industry_relative_pe", "industry_pe_percentile",
+        # 投资者关注/情绪明细（千股千评快照广播）
+        "institution_participation_degree", "stock_attention_index",
     ]
 
     if _INTRADAY_ENABLED:
