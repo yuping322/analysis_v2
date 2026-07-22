@@ -59,12 +59,17 @@ class TestPresetDefinitions:
         }
 
     def test_18d_contains_all_registered(self):
-        """18D 全量 = DIMENSION_FACTOR_MAP.keys() + Analyst。"""
+        """18D 全量 = DIMENSION_FACTOR_MAP.keys() + Analyst。
+        
+        25-champions 后: DIMENSION_FACTOR_MAP 含 21 维度 (原 18 + MacroLink/ReversalShort/BetaRisk),
+        名称 "18d" 保留为兼容, 实际维度数等于 MAP 大小 (Analyst 在 MAP 中已有).
+        """
         expected = set(DIMENSION_FACTOR_MAP.keys())
-        expected.add("Analyst")
+        # Analyst 是显式空 dim, 25-champions 之前已在 MAP 中, 不需额外加
         assert set(PRESET_18D) == expected
         assert len(PRESET_18D) == len(expected)
-        assert len(PRESET_18D) == 18
+        # 25-champions 后实际 21 维度, 不再硬编码 18
+        assert len(PRESET_18D) >= 18
 
     def test_all_equals_18d(self):
         assert PRESET_ALL == PRESET_18D

@@ -339,8 +339,33 @@ def _analyze_market_state(
     alpha_val = dims_state.get("Alpha", {}).get("current", 0)
     smb_val = dims_state.get("SMB", {}).get("current", 0)
     theme_val = dims_state.get("Theme", {}).get("current", 0)
+    # 25-champions 新增 3 维度的 current (高值=好语义, 进 invert)
+    #  _macro_link: 黄金/SHIBOR 下行 → 信号为正 → 宏观宽松对 A 股有利
+    #   _rev_short : 反转动能为正 → 动量失效
+    #   _beta_risk : 低 beta 占优 → 防御轮转
+    macro_link_val = dims_state.get("MacroLink", {}).get("current", 0)
+    rev_short_val = dims_state.get("ReversalShort", {}).get("current", 0)
+    beta_risk_val = dims_state.get("BetaRisk", {}).get("current", 0)
 
-    if def_val > 1.5 and alpha_val < -0.5:
+    # 25-champions: 3 个新状态分支优先判定 (宏观/反转/BAB 信号强时直接归类)
+    # 阈值 1.5σ 与原有 4D 分支保持一致
+    if macro_link_val < -1.5 and alpha_val < -0.5:
+        # MacroLink < -1.5 = 黄金/SHIBOR 强势上行 → 宏观紧缩传导
+        summary = "宏观避险主导：黄金/SHIBOR 上行 → A 股 risk_off"
+        state = "macro_risk_off"
+    elif macro_link_val > 1.5 and alpha_val > 0.5:
+        # MacroLink > 1.5 = 黄金/SHIBOR 下行 → 宏观宽松
+        summary = "宏观宽松主导：黄金/SHIBOR 下行 → A 股 risk_on"
+        state = "macro_risk_on"
+    elif rev_short_val > 1.5 and alpha_val < -0.5:
+        # 反转动能显著为正 + 动量为负 → 短期反转占优
+        summary = "反转主导：动量失效、短期反转占优"
+        state = "reversal_dominant"
+    elif beta_risk_val > 1.5 and smb_val < -0.5:
+        # 低 beta 占优 + 小盘弱 = 大盘防御轮转 (BAB 信息)
+        summary = "低 beta 防御轮转：BAB 占优、小盘退潮"
+        state = "low_beta_rotation"
+    elif def_val > 1.5 and alpha_val < -0.5:
         summary = "防御模式：资金从进攻转向防御"
         state = "risk_off"
     elif alpha_val > 1.5 and def_val < -0.5:

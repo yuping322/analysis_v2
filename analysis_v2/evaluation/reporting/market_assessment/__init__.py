@@ -100,6 +100,8 @@ PRESET_18D: list[str] = [
     "CashFlow", "Leverage", "Efficiency", "Liquidity",
     "VolumePrice", "VolatilityRisk", "Trend", "Pattern",
     "Dividend", "Growth", "Macro", "Sector", "Flow", "Analyst",
+    # 25-champions 新增 3 维度 (决策 I: 直接扩 18D)
+    "MacroLink", "ReversalShort", "BetaRisk",
 ]
 PRESET_ALL: list[str] = list(PRESET_18D)
 # 活跃维度预设（排除无因子数据的占位维度）
@@ -108,6 +110,8 @@ PRESET_ACTIVE: list[str] = list(PRESET_4D) + [
     "Dividend", "Sector",
     "CashFlow", "Leverage", "Efficiency", "Growth",
     "Trend", "Liquidity",
+    # 25-champions 新增 3 维度 (active 默认全收, 实际是否跑看 cache 检测)
+    "MacroLink", "ReversalShort", "BetaRisk",
 ]
 
 
@@ -116,9 +120,9 @@ PRESET_NAMES: dict[str, str] = {
     "4d": "四维度核心（Defense/Alpha/SMB/Theme）",
     "8d": "八维度精简（4D + 量价/风险/形态/资金流）",
     "15d": "十五维度全量（含财务面占位维度，部分因子数据为空）",
-    "18d": "十八维度全量（所有注册维度，含空因子）",
-    "all": "十八维度全量（同18d）",
-    "active": "活跃维度（跳过无因子的Macro/Analyst）",
+    "18d": "全量维度（18 原维度 + 25-champions 新增 MacroLink/ReversalShort/BetaRisk，共 21 维度）",
+    "all": "同 18d（全量 21 维度）",
+    "active": "活跃维度（含 25-champions 新增 3 维度）",
 }
 
 # 预设名称 → 维度列表映射

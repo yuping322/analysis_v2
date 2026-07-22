@@ -219,6 +219,10 @@ def main() -> int:
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--top-n", type=int, default=TOP_N)
     ap.add_argument("--chunk-size", type=int, default=CHUNK)
+    ap.add_argument("--min-dates", type=int, default=50,
+                    help="P1 排序时仅保留 n_dates >= 该值的因子进入 Top-N；"
+                    "防止稀疏因子（小样本 → IR 虚高）占走 top30。"
+                    "默认 50：约 50 个交易日的 IC 才被认为可比较。")
     args = ap.parse_args()
 
     START = args.start
@@ -227,6 +231,7 @@ def main() -> int:
     N_WORKERS = max(1, args.workers)
     CHUNK_SIZE = max(1, args.chunk_size)
     TOPN = args.top_n
+    MIN_DATES = max(0, args.min_dates)
 
     started_at = time.time()
     cache = FactorCache()
@@ -334,7 +339,22 @@ def main() -> int:
         # Drop helper col from sort key (kept in csv for audit)
         results = results.sort_values("ic_ir", key=abs, ascending=False).reset_index(drop=True)
         results.to_csv(out_dir / "results_p1.csv", index=False)
-        n_p1 = len(results)
+        n_p1_all = len(results)
+        # Apply min-dates filter for Top-N ranking (Bug 18)
+        if MIN_DATES > 0:
+            results_top = results[results["n_dates"] >= MIN_DATES].reset_index(drop=True)
+            logger.info(
+                f"P1 min-dates filter (>= {MIN_DATES}): {n_p1_all} → {len(results_top)}"
+            )
+        else:
+            results_top = results
+        n_p1 = len(results_top)
+        if n_p1 == 0:
+            logger.error(f"Top-N filter: empty after min_dates={MIN_DATES}")
+            ctx.set_exit_code(1)
+            return 1
+        # Save the filtered (Top-N eligible) results separately
+        results_top.to_csv(out_dir / "results_p1_top.csv", index=False)
         if chunk_errors:
             pd.DataFrame(chunk_errors).to_csv(out_dir / "chunk_errors.csv", index=False)
             logger.warning(f"  P1 chunk errors: {len(chunk_errors)}/{len(tasks)}")
@@ -343,8 +363,10 @@ def main() -> int:
         ctx.set_result({
             "stage": "p1_done",
             "n_factors_target": n_target,
-            "n_factors_valid": n_p1,
+            "n_factors_valid_all": n_p1_all,
+            "n_factors_valid_filtered": n_p1,
             "min_files": MIN_FILES,
+            "min_dates": MIN_DATES,
             "start": START,
             "end": END,
             "n_workers": N_WORKERS,
@@ -353,8 +375,8 @@ def main() -> int:
 
         # ── P2: Gate evaluation ──
         t_p2 = time.time()
-        top = results.head(TOPN).copy()
-        logger.info(f"P2: Gate eval for top {TOPN} factors")
+        top = results_top.head(TOPN).copy()
+        logger.info(f"P2: Gate eval for top {TOPN} factors (post min-dates={MIN_DATES})")
         try:
             from analysis_v2.evaluation.statistics.facade import FactorEval
             evaluator = FactorEval()
@@ -486,16 +508,17 @@ def main() -> int:
             f"**Period**: {START} ~ {END}\n",
             f"**Min-files threshold**: {MIN_FILES} (out of N factor files in window)\n",
             f"**Target factors scanned**: {n_target}\n",
-            f"**Valid IC results**: {n_p1}\n",
+            f"**Valid IC results (all)**: {n_p1_all}\n",
+            f"**Valid IC results (after min-dates={MIN_DATES})**: {n_p1}\n",
             f"**Workers**: {N_WORKERS}, chunk size: {CHUNK_SIZE}\n",
             f"**Time**: P1 {time.time()-t_p1:.0f}s, P2 {time.time()-t_p2:.0f}s, "
             f"total {time.time()-started_at:.0f}s\n",
             f"**Chunk errors**: {len(chunk_errors)}\n\n",
-            "## Top 30 by |IC_IR|\n\n",
+            "## Top 30 by |IC_IR| (after min-dates filter)\n\n",
             "| Rank | Factor | IC Mean | IC IR | n_dates | Score |\n",
             "|------|--------|----------|--------|---------|-------|\n",
         ]
-        for i, row in results.head(30).iterrows():
+        for i, row in results_top.head(30).iterrows():
             md.append(
                 f"| {i+1} | {row['factor']} | {row['ic_mean']:.4f} | "
                 f"{row['ic_ir']:.3f} | {int(row.get('n_dates', 0))} | "

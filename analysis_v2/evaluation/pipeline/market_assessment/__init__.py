@@ -16,7 +16,7 @@ reporting/market_assessment/ 才是真正的计算内核）。
   - "4d"     : 四维度核心（Defense, Alpha, SMB, Theme）
   - "8d"     : 8维度精简（4D + VolumePrice, VolatilityRisk, Pattern, Flow）
   - "15d"    : 15维度（全部有实际因子的维度）
-  - "18d"    : 18维度全量（所有注册维度，含空因子维度）
+  - "18d"    : 25-champions 后扩为 21 维度（原 18D + MacroLink/ReversalShort/BetaRisk）
   - "active" : 自动检测有实际因子的维度
   - "all"    : 同 "18d"
 """
@@ -37,9 +37,9 @@ def list_presets() -> dict[str, str]:
         "4d": "四维度核心（好公司+便宜+稳定+分红 → 防御, 趋势+信息 → 进攻, 小盘, 短线题材）",
         "8d": "八维度精简（4D + VolumePrice, VolatilityRisk, Pattern, Flow）",
         "15d": "十五维度全量（全部有实际因子的维度）",
-        "18d": "十八维度全量（所有注册维度，含空因子维度）",
+        "18d": "全量维度（18 原维度 + 25-champions 新增 MacroLink/ReversalShort/BetaRisk，共 21 维度）",
         "active": "自动检测——仅使用有实际因子的维度",
-        "all": "同 18d——所有注册维度（含空因子）",
+        "all": "同 18d——全量 21 维度",
     }
 
 

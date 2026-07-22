@@ -36,7 +36,7 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
     "Defense": {
         # Quality 因子（ACCRUAL, retained_earnings, peg_ratio）不在缓存中
         # Dividend 稳定性（dividend_consistency_3y）不在缓存中
-        # volatility_120 仅批处理（46 stocks），beta_raw_extra 仅 5 notna
+        # 25-champions 增强: 新增 atr_6 (#23 短期波动率簇代表, 296 成员)
         "factors": [
             # Value — 估值便宜（生产级 5500+ stocks）
             "pb_ratio",
@@ -50,11 +50,13 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
             "downside_risk",
             "var_95_20",
             "max_drawdown_20",
+            # 25-champions: ATR 短期波动率族代表 (#23)
+            "atr_6",
         ],
         "invert": [
             "volatility_20", "volatility_60",
             "downside_risk", "var_95_20",
-            "max_drawdown_20",
+            "max_drawdown_20", "atr_6",
         ],
         "min_factors": 3,
     },
@@ -76,9 +78,8 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
         "min_factors": 3,
     },
     "SMB": {
-        # size / non_linear_size_cs 在生产层不可用；
-        # 使用 natural_log_of_market_cap / non_linear_size / cube_of_size
-        # 作为市值代理（5500+ stocks，全覆盖）
+        # 25-champions: raw_valuation_market_cap_lag0 计划新增但未单独注册, 暂不加入
+        # 保留原有 3 个 SMB 因子 (natural_log_of_market_cap, non_linear_size, cube_of_size)
         "factors": [
             "natural_log_of_market_cap",
             "non_linear_size",
@@ -89,6 +90,7 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
     },
     "Theme": {
         # obv_slope（109 notna）和 vmacd（7 notna）覆盖过低，移除
+        # 25-champions 增强: 新增 corr_close_turnover (#2 singleton, 量价共振强度)
         "factors": [
             # 情绪指标（生产级 4300+ stocks）
             "ar", "br",
@@ -105,6 +107,8 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
             "upper_shadow_ratio",
             "lower_shadow_ratio",
             "close_location_value",
+            # 25-champions: 量价共振 singleton (#2, IC=+0.120, IR=+2.087)
+            "corr_close_turnover",
         ],
         "invert": [],
         "min_factors": 3,
@@ -174,19 +178,28 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
         "min_factors": 2,
     },
     "VolatilityRisk": {
+        # 25-champions 增强: 加 atr_6 (#23 cluster 296 代表) + vol_10 (#18 短窗口) + gs_average_drawdown (#17 风险补偿)
         "factors": [
             "volatility_20",
             "var_95_20",
             "max_drawdown_20",
+            # 25-champions 风险溢价反向族代表
+            "atr_6",
+            "vol_10",
+            "gs_average_drawdown",
         ],
         "invert": [
             "volatility_20",
             "var_95_20",
             "max_drawdown_20",
+            "atr_6",
+            "vol_10",
+            "gs_average_drawdown",
         ],
         "min_factors": 2,
     },
     "Trend": {
+        # 25-champions 增强: 加 talib_adx_14 (#21) + talib_dx_21 (#14) 趋势强度两族代表
         "factors": [
             "momentum",
             "mom_1y",
@@ -200,6 +213,9 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
             "relative_strength",
             "cumulative_range",
             "gs_ret_std_20",
+            # 25-champions 趋势强度族
+            "talib_adx_14",
+            "talib_dx_21",
         ],
         "invert": [],
         "min_factors": 3,
@@ -374,6 +390,14 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
         "min_factors": 5,
     },
     "Flow": {
+        # 25-champions 增强: 加 6 个成交量放量反转族代表
+        #   - amt_1m_3m    (#5  1月/3月成交量比, IC=-0.077 IR=-1.846)
+        #   - davol_5     (#12 5日量比, IC=-0.045)
+        #   - davol_20    (#15 20日量比, IC=-0.033)
+        #   - volume_zscore_20 (#13 量异常 z-score, IC=-0.037)
+        #   - tvstd_6     (#16 6日成交量标准差, IC=-0.052, cluster 131 成员代表)
+        #   - vema_26     (#20 26日成交量 EMA, IC=-0.047)
+        #   - ln_volume_mean_1m (#8 对数成交量反向, IC=-0.070 IR=-1.502)
         "factors": [
             "force_index",
             "money_flow_20",
@@ -381,9 +405,64 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
             "mawvad",
             "wvad",
             "volume_ratio_20",
+            # 25-champions 成交量族代表 (全部高值→跑输, 进 invert)
+            "amt_1m_3m",
+            "davol_5",
+            "davol_20",
+            "volume_zscore_20",
+            "tvstd_6",
+            "vema_26",
+            "ln_volume_mean_1m",
         ],
-        "invert": [],
+        "invert": [
+            "amt_1m_3m",
+            "davol_5",
+            "davol_20",
+            "volume_zscore_20",
+            "tvstd_6",
+            "vema_26",
+            "ln_volume_mean_1m",
+        ],
         "min_factors": 2,
+    },
+    # ═══ 25-champions 新增维度（宏观经济 + 短期反转 + BAB，三族真空补缺） ═══
+    "MacroLink": {
+        # 25-champions §3.1: gold_ts_momentum (#1) + shibor_ts_momentum (#6) 两 singleton 强效宏观信号
+        #   - gold_ts_momentum    IC=-0.121 IR=-3.197 (singleton, 25 报告 IR 最强)
+        #   - shibor_ts_momentum  IC=-0.087 IR=-1.701 (singleton)
+        # 经济先验: 黄金/SHIBOR 上行 → 避险情绪/流动性收紧 → A 股跑输
+        # 高值→跑输, 进 invert 让"高值=好"统一语义, ReversalShort / BetaRisk 同理
+        "factors": [
+            "gold_ts_momentum",
+            "shibor_ts_momentum",
+        ],
+        "invert": ["gold_ts_momentum", "shibor_ts_momentum"],
+        "min_factors": 1,
+    },
+    "ReversalShort": {
+        # 25-champions §3.2/#4: A 股短期反转族, 与 Alpha 动量互斥
+        #   - reverse_1m         IC=-0.061 IR=-1.161 (cluster 6, 短期反转 JT1993)
+        #   - return_max_1m      IC=-0.070 IR=-1.537 (cluster 27, 涨幅极值反转)
+        #   - clo_5d_60d         IC=-0.081 IR=-2.097 (cluster 62, 5/60 日均线对比)
+        #   - distance_to_low_20 IC=-0.034 IR=-0.213 (cluster 29, bias/dis 族代表)
+        "factors": [
+            "reverse_1m",
+            "return_max_1m",
+            "clo_5d_60d",
+            "distance_to_low_20",
+        ],
+        "invert": ["reverse_1m", "return_max_1m", "clo_5d_60d", "distance_to_low_20"],
+        "min_factors": 1,
+    },
+    "BetaRisk": {
+        # 25-champions §3.1 #9: BAB 低 beta 异常 (Frazzini-Pedersen 2014)
+        #   - beta_raw_extra    IC=-0.085 IR=-1.338 (cluster 13, coverage 91%)
+        # 高 beta → 跑输 (CAPM 反例), 高值进 invert
+        "factors": [
+            "beta_raw_extra",
+        ],
+        "invert": ["beta_raw_extra"],
+        "min_factors": 1,
     },
     # ── 新增空维度（用于 18d 预设完整性） ──
     "Analyst": {
@@ -413,6 +492,8 @@ PRESETS: dict[str, list[str]] = {
         "Dividend", "Sector",
         "CashFlow", "Leverage", "Efficiency", "Growth",
         "Trend", "Liquidity", "Macro", "Analyst",
+        # 25-champions 新增 3 维度 (决策 II: 直接扩 18d)
+        "MacroLink", "ReversalShort", "BetaRisk",
     ],
     "all": [
         "Defense", "Alpha", "SMB", "Theme",
@@ -420,6 +501,8 @@ PRESETS: dict[str, list[str]] = {
         "Dividend", "Sector",
         "CashFlow", "Leverage", "Efficiency", "Growth",
         "Trend", "Liquidity", "Macro", "Analyst",
+        # 25-champions 新增 3 维度
+        "MacroLink", "ReversalShort", "BetaRisk",
     ],
     "active": [
         "Defense", "Alpha", "SMB", "Theme",
@@ -427,6 +510,8 @@ PRESETS: dict[str, list[str]] = {
         "Dividend", "Sector",
         "CashFlow", "Leverage", "Efficiency", "Growth",
         "Trend", "Liquidity",
+        # 25-champions 新增 3 维度 (active 默认全收, 实际能否跑看 cache 检测)
+        "MacroLink", "ReversalShort", "BetaRisk",
     ],
 }
 
