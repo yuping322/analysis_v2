@@ -182,6 +182,10 @@ class TestNewFactorRegistration:
         "net_operating_assets", "investment_to_assets", "mgmt_mispricing",
         # 高频/期权相关因子（Yang-Zhang波动率/跳跃风险代理/QVIX隐含波动率）
         "yang_zhang_vol_20", "jump_risk_overnight_20", "qvix_300etf",
+        # 经济学完备性补齐（无需新数据）：高阶矩/流动性价差/季节性/隔夜
+        "coskewness_60", "downside_beta_252", "idiosyncratic_skewness_60",
+        "corwin_schultz_spread", "roll_spread", "zero_return_ratio",
+        "return_seasonality", "overnight_return_20",
     ]
 
     if _INTRADAY_ENABLED:

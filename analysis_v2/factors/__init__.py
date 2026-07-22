@@ -204,6 +204,10 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "esg": ".esg",
     # Block 15 - 股权发行代理因子（补齐 MGMT 六异象的净股票发行/复合股权发行等）
     "equity_issuance": ".equity_issuance",
+    # Block 16 - 经济学完备性补齐（无需新数据）：高阶矩/流动性价差/季节性
+    "higher_moment_risk": ".higher_moment_risk",
+    "liquidity_spread": ".liquidity_spread",
+    "seasonality": ".seasonality",
    }
 
 _loaded_modules: set[str] = set()
