@@ -37,6 +37,7 @@ import json
 import logging
 import multiprocessing as mp
 import os
+import resource
 import sys
 import time
 import traceback
@@ -84,8 +85,12 @@ _WORKER_RETS: pd.DataFrame | None = None
 def _worker_init(start: str, end: str) -> None:
     """每个 worker 进程初始化一次：预加载 forward returns（共享给所有 chunk）。
 
-    forward returns ~131 天 × 5500 标的 ≈ 7M 单元 ~50MB，共享比 chunk 内重算快得多。
+    forward returns ~611 天 × 5628 标的 ≈ 85M 单元 ~700MB，共享比 chunk 内重算快得多。
     FactorCache 进程内单例，避免重复打开 parquet。
+
+    Note: macOS Python 3.12 默认 spawn 模式，不能复用主进程对象。
+    这里仍保留预加载以提速；若内存吃紧可改 --workers 1 或每个 chunk
+    现场加载（用 _worker_eval_chunk_lazy 版本）。
     """
     global _WORKER_CACHE, _WORKER_RETS
     _WORKER_CACHE = FactorCache()
@@ -97,6 +102,10 @@ def _worker_init(start: str, end: str) -> None:
 def _worker_eval_chunk(task: dict[str, Any]) -> dict[str, Any]:
     """子进程内对一批因子做 fast_ic_eval。
 
+    v5: 不依赖 _worker_init 预加载（macOS spawn 模式下 worker 各自加载
+    ~700MB close 会引爆内存）。改为每个 chunk 内按需加载 close + rets。
+    FactorCache 内有 LRU 缓存 parquet 句柄，不重复读盘。
+
     Returns dict with: chunk_id, n_factors, factor_first, factor_last,
         rows (list of dict), error (str or None), elapsed_s
     """
@@ -106,6 +115,28 @@ def _worker_eval_chunk(task: dict[str, Any]) -> dict[str, Any]:
     start = task["start"]
     end = task["end"]
     t_chunk = time.time()
+    print(f"[worker pid={os.getpid()}] chunk={chunk_id} start, lazy load...", flush=True)
+
+    # Lazy load close/rets on first chunk in this worker
+    try:
+        if _WORKER_CACHE is None:
+            _WORKER_CACHE = FactorCache()
+        if _WORKER_RETS is None:
+            ohlcv = _WORKER_CACHE.load_market_panel(start, end)
+            c = ohlcv["close"]
+            _WORKER_RETS = c.shift(-1) / c - 1  # Bug 1 (v3): forward return
+    except Exception as e:  # noqa: BLE001
+        return {
+            "chunk_id": chunk_id,
+            "n_factors": 0,
+            "factor_first": names[0] if names else None,
+            "factor_last": names[-1] if names else None,
+            "rows": [],
+            "error": f"worker_load_failed: {type(e).__name__}: {e}",
+            "elapsed_s": time.time() - t_chunk,
+        }
+    rss_mb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024 / 1024
+    print(f"[worker pid={os.getpid()}] chunk={chunk_id} loaded (rss={rss_mb:.1f}MB), n_factors={len(names)}", flush=True)
 
     pan: dict[str, pd.DataFrame] = {}
     chunk_factor_names: list[str] = []
@@ -131,7 +162,11 @@ def _worker_eval_chunk(task: dict[str, Any]) -> dict[str, Any]:
 
     first, last = chunk_factor_names[0], chunk_factor_names[-1]
     try:
+        rss_pre = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024 / 1024
+        print(f"[worker pid={os.getpid()}] chunk={chunk_id} pre fast_ic (rss={rss_pre:.1f}MB, pan={len(pan)} factors)", flush=True)
         r = fast_ic_eval(pan, _WORKER_RETS, min_dates=10, min_stocks=30)  # type: ignore[arg-type]
+        rss_post = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024 / 1024
+        print(f"[worker pid={os.getpid()}] chunk={chunk_id} post fast_ic (rss={rss_post:.1f}MB, rows={0 if r.empty else len(r)})", flush=True)
         rows = r.to_dict("records") if not r.empty else []
         return {
             "chunk_id": chunk_id,
@@ -305,9 +340,10 @@ def main() -> int:
         chunk_errors: list[dict] = []
         n_chunks_done = 0
 
-        # Note:_FACTOR_CACHE in child = init by _worker_init once per worker
-        with mp.Pool(N_WORKERS, initializer=_worker_init,
-                     initargs=(START, END)) as pool:
+        # Note: worker lazy-loads close/rets on first chunk (v5 —
+        # macOS spawn 模式下 init 阶段就预加载 ~700MB close 容易爆 RAM，
+        # 改为 chunk 内 lazy init 可让 OS 在 chunk 间 GC 释放)
+        with mp.Pool(N_WORKERS) as pool:
             tasks = [
                 {"chunk_id": i, "factor_names": c, "start": START, "end": END}
                 for i, c in enumerate(chunks)

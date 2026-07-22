@@ -152,7 +152,15 @@ class CrossAssetVolFactor(MacroFactorBase):
                 logger.debug("cross_asset_vol: skipping %s", name)
         if not vols:
             return pd.Series(dtype=float)
-        aligned = pd.concat(vols, axis=1).dropna()
+        # 子因子 series 索引可能含重复日（macro 序列拼接常见），pd.concat axis=1
+        # 会用第一个 series 的 index 当基准 reindex 其它列，重复索引会直接抛
+        # "cannot reindex on an axis with duplicate labels"。先逐列 dedup。
+        deduped = []
+        for s in vols:
+            if s.index.has_duplicates:
+                s = s[~s.index.duplicated(keep="last")]
+            deduped.append(s)
+        aligned = pd.concat(deduped, axis=1).dropna()
         if aligned.empty or aligned.shape[1] < 2:
             return pd.Series(dtype=float)
         return aligned.mean(axis=1, skipna=True)
@@ -198,7 +206,13 @@ class SafeHavenFlowFactor(MacroFactorBase):
                 logger.debug("safe_haven: skipping %s", name)
         if not signals:
             return pd.Series(dtype=float)
-        aligned = pd.concat(signals, axis=1).dropna()
+        # 子 macro 序列可能含重复索引（pd.concat axis=1 会 reindex 抛错）。
+        deduped = []
+        for s in signals:
+            if s.index.has_duplicates:
+                s = s[~s.index.duplicated(keep="last")]
+            deduped.append(s)
+        aligned = pd.concat(deduped, axis=1).dropna()
         if aligned.empty:
             return pd.Series(dtype=float)
         return aligned.sum(axis=1, skipna=True)

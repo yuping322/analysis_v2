@@ -142,6 +142,7 @@ class AdvDeclRatioFactor(FactorBase):
         if base.empty:
             return pd.DataFrame()
         ratio = base["advances"] / base["declines"].replace(0, pd.NA)
+        ratio = pd.to_numeric(ratio, errors="coerce")
         return pd.DataFrame({"adv_decl_ratio": ratio.astype(float)})
 
 
@@ -188,7 +189,9 @@ class TrinFactor(FactorBase):
             return pd.DataFrame()
         adr = base["advances"] / base["declines"].replace(0, pd.NA)
         vol_ratio = base["adv_vol"] / base["decl_vol"].replace(0, pd.NA)
-        trin = (adr / vol_ratio).astype(float)
+        trin = adr / vol_ratio
+        trin = pd.to_numeric(trin, errors="coerce")
+        trin = trin.astype(float)
         return pd.DataFrame({"trin": trin})
 
 

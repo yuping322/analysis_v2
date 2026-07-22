@@ -157,6 +157,11 @@ class MacroFactorBase(FactorBase):
             return pd.DataFrame(index=pd.DatetimeIndex([]), columns=symbols)
 
         if isinstance(series, pd.Series):
+            # _broadcast_to_all=True 的因子需要把单一宏观序列广播到所有 symbols。
+            # 上游宏观序列（shibor / bond_yield / FX 等）跨日索引可能含重复日，先 dedup
+            # 防止后续 reindex / join 时抛 "cannot reindex on an axis with duplicate labels"。
+            if series.index.has_duplicates:
+                series = series[~series.index.duplicated(keep="first")]
             return pd.DataFrame(dict.fromkeys(symbols, series))
         return super().compute_batch(
             symbols, end_date=end_date, serial=serial, **kwargs
