@@ -1694,3 +1694,70 @@ class VROC12PriceRevFactor(FactorBase):
         if count:
             result = _trim_result(result, count)
         return _trim_result(result, count)
+
+
+@FactorRegistry.register(
+    "reversal_5y",
+    aliases=["REVERSAL_5Y", "long_term_reversal_5y", "long_term_reversal"],
+)
+class Reversal5YTrueFactor(FactorBase):
+    """5 年长期反转因子（真 5y，n=504 交易日）。
+
+    与 reversal_2y（shift 400，约 1.6y）不同，本因子使用 504 个交易日 ≈ 5 年，
+    对应 quant_lab/momentum.py::long_term_reversal(close, n=504) 的默认实现。
+    经典学术长期反转（De Bondt & Thaler, 1985）用的是 3-5 年窗口。
+    """
+
+    name = "reversal_5y"
+    category = "momentum"
+    description = "5 年长期反转因子 (n=504 交易日)"
+    detail = (
+        "数据来源：从 self.data_source.get_stock_daily 获取前复权日 K 线 (close)\n"
+        "构造/计算方法：\n"
+        "1. Ret_5Y = -Close.pct_change(504)\n"
+        "2. 取相反号，使得过去 5 年涨幅大的股票因子值小（更可能反转下跌）\n"
+        "注：504 个交易日 ≈ 5 年（A 股每年约 244 个交易日）\n"
+        "经济含义：De Bondt & Thaler (1985) 长期反转效应，过去 3-5 年赢家未来 1-3 年\n"
+        "             倾向跑输 past losers；与短期反转 (1M) 和中期动量 (12M) 不同周期长度\n"
+        "符号处理/解读：正值表示过去 5 年下跌，负值表示过去 5 年上涨\n"
+        "缺失处理：数据不足 504+ 个交易日返回空 float Series\n"
+        "使用场景/局限：长期反转噪音大、回撤周期长，需配合估值/质量因子使用\n"
+    )
+    min_history = 504
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + 504, 1000) if count else 1000
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
+        if df.empty:
+            return pd.Series(dtype=float)
+        require_columns(df, "close")
+        result = -df["close"].pct_change(504, fill_method=None)
+        return _trim_result(result, count)
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+
+        opts = dict(kwargs)
+        opts.setdefault("count", 2000)
+        ctx = get_or_create_ctx(
+            _ctx, symbols, end_date, None, self.data_source, 504, **opts
+        )
+        if ctx.daily.empty:
+            return pd.DataFrame()
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
+
+        ng = int(ctx.gl.max()) + 1 if len(ctx.gl) > 0 else 0
+        shifted = group_shift_n(ctx.close, ctx.gl, ng, 504)
+        result = -(safe_divide(ctx.close, shifted) - 1.0)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)

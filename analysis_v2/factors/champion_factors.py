@@ -34,7 +34,12 @@ from .compound import (
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_CHAMPIONS_PATH = _DEFAULT_CHAMPIONS_PATH
+DEFAULT_CHAMPIONS_PATH = (
+    Path(__file__).resolve().parent.parent.parent
+    / "data_cache"
+    / "champions"
+    / "champions_registry.json"
+)
 
 
 def sync_champions_to_factors(champions_path: str | None = None) -> int:

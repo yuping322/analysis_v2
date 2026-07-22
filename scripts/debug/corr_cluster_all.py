@@ -62,15 +62,24 @@ def compute_corr_aligned(
         rank_mats.append(r.values)
 
     n_dates = len(sample_dates)
+    # 累加每日 corr 矩阵;对 NaN 用 0 替代(即该 pair 在该日无贡献),
+    # 同时累加计数,最后用 count 做平均。
     corr_sum = np.zeros((n, n))
+    cnt = np.zeros((n, n), dtype=int)
     for d in range(n_dates):
-        x = np.array([rm[d] for rm in rank_mats], dtype=float)
-        x_std = (x - x.mean(axis=1, keepdims=True)) / (
-            x.std(axis=1, keepdims=True) + 1e-10
-        )
-        corr_sum += x_std @ x_std.T / (x.shape[1] - 1)
+        x = np.array([rm[d] for rm in rank_mats], dtype=float)  # (n_factors, n_stocks)
+        # 至少要有 2 个因子有 ≥ 30 个非 NaN 值,才计算该日 corr
+        valid_per_factor = (~np.isnan(x)).sum(axis=1)
+        if (valid_per_factor >= 30).sum() < 2:
+            continue
+        df_d = pd.DataFrame(x.T, columns=names)
+        corr_d = df_d.corr(method="pearson").values  # rank 已算,pandas 自动 pairwise NaN
+        finite = np.isfinite(corr_d)
+        corr_sum = corr_sum + np.where(finite, corr_d, 0.0)
+        cnt = cnt + finite.astype(int)
 
-    corr = corr_sum / n_dates
+    with np.errstate(invalid="ignore"):
+        corr = np.where(cnt > 0, corr_sum / np.maximum(cnt, 1), 0.0)
     np.fill_diagonal(corr, 1.0)
     corr = (corr + corr.T) / 2
     return names, corr
@@ -165,7 +174,10 @@ def main() -> None:
         pd.DataFrame(rows).to_csv(OUT / f"cluster_summary_{thr}.csv", index=False)
 
     sym = (corr + corr.T) / 2
-    eigvals = np.linalg.eigvalsh(sym)
+    try:
+        eigvals = np.linalg.eigvalsh(sym)
+    except np.linalg.LinAlgError:
+        eigvals = np.array([])
     eigvals_pos = eigvals[eigvals > 1e-10]
     if len(eigvals_pos) > 0:
         w = eigvals_pos / eigvals_pos.sum()

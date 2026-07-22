@@ -712,6 +712,23 @@ class CrossSectionalFactor(FactorBase):
         return result
 
 
+class AliasConflictError(ValueError):
+    """别名冲突——同别名已映射到另一因子，或别名会遮蔽已注册因子。"""
+
+    def __init__(self, alias: str, existing: str, new: str, kind: str) -> None:
+        self.alias = alias
+        self.existing = existing
+        self.new = new
+        self.kind = kind  # "remap" | "shadow"
+        msg = (
+            f"Alias conflict ({kind}): alias '{alias}' was mapped to "
+            f"'{existing}', now overwritten by '{new}'. "
+            f"Call FactorRegistry.set_strict_alias_check(False) to demote "
+            f"to a warning, or fix the conflicting register() call."
+        )
+        super().__init__(msg)
+
+
 class FactorRegistry:
     """
     因子注册表（线程安全）
@@ -742,6 +759,14 @@ class FactorRegistry:
     _lock = threading.RLock()
     _lazy_loader: Callable[[str], bool] | None = None
     _fully_loaded: bool = False
+
+    # 别名冲突严格模式开关（默认 False 保持向后兼容）。
+    # set_strict_alias_check(True) 后，任何新增冲突将直接 raise AliasConflictError，
+    # 而不是只写 warning log。CI / pre-commit 可调用此 API 校验全 registry 无冲突。
+    _strict_alias_check: bool = False
+    # 已记录的冲突列表（每次冲突追加一条 {"alias","existing","new"} 字典），
+    # 供 import 后做一次性审计。不会自动清空。
+    _alias_conflicts: list[dict[str, str]] = []
 
     # PanelContext 跨调用缓存（避免重复加载/对齐财务/估值/分析师数据）
     _panel_ctx_cache: dict = {}
@@ -779,12 +804,46 @@ class FactorRegistry:
             return cls._register_direct(name, factor_or_cls, aliases, **kwargs)
 
     @classmethod
+    def set_strict_alias_check(cls, enabled: bool = True) -> None:
+        """切换别名冲突严格模式。
+
+        - True:  遇到冲突直接 raise AliasConflictError，注册中止
+        - False: 只写 warning log，注册继续（旧行为，默认）
+        """
+        with cls._lock:
+            cls._strict_alias_check = enabled
+
+    @classmethod
+    def get_alias_conflicts(cls) -> list[dict[str, str]]:
+        """返回自模块导入以来累积的别名冲突列表（不会自动清空）。
+
+        每条: {"alias": str, "existing": str, "new": str, "kind": "remap"|"shadow"}
+        """
+        with cls._lock:
+            return list(cls._alias_conflicts)
+
+    @classmethod
+    def clear_alias_conflicts(cls) -> None:
+        """手工清空累积的别名冲突日志。"""
+        with cls._lock:
+            cls._alias_conflicts.clear()
+
+    @classmethod
     def _register_alias_locked(cls, alias_lower: str, canonical: str):
         """线程安全的别名注册，检测并警告冲突，跳过自我引用"""
         if alias_lower == canonical:
             return  # 自我引用（别名键与因子名完全相同），避免冗余
         existing = cls.__aliases.get(alias_lower)
         if existing is not None and existing != canonical:
+            # 别名已经被映射到另一个 canonical，现在是 remap
+            cls._alias_conflicts.append({
+                "alias": alias_lower,
+                "existing": existing,
+                "new": canonical,
+                "kind": "remap",
+            })
+            if cls._strict_alias_check:
+                raise AliasConflictError(alias_lower, existing, canonical, "remap")
             logger.warning(
                 "Alias conflict: '%s' was mapped to '%s', now overwritten by '%s'",
                 alias_lower,
@@ -792,9 +851,17 @@ class FactorRegistry:
                 canonical,
             )
         if alias_lower in cls.__factors:
-            # get() 先查 __aliases 再查 __factors，因此此别名注册后会
-            # 完全屏蔽同名的已注册因子——FactorRegistry.get(alias_lower)
-            # 从此再也拿不到那个因子，而是静默拿到 canonical 指向的因子。
+            # 别名会遮蔽同名已注册的因子——get() 会拿到 canonical 而非原 factor
+            cls._alias_conflicts.append({
+                "alias": alias_lower,
+                "existing": alias_lower,
+                "new": canonical,
+                "kind": "shadow",
+            })
+            if cls._strict_alias_check:
+                raise AliasConflictError(
+                    alias_lower, alias_lower, canonical, "shadow"
+                )
             logger.warning(
                 "Alias '%s' (-> '%s') shadows an already-registered factor of "
                 "the same name; FactorRegistry.get('%s') will now resolve to "

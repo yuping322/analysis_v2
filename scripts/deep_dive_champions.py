@@ -46,7 +46,7 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.core import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
+from analysis_v2.evaluation.statistics.facade import FactorEval
 
 START = "2026-01-05"
 END = "2026-06-30"
@@ -114,29 +114,28 @@ def evaluate_one(cache: FactorCache, evaluator: FactorEval,
         logger.warning(f"{name}: group returns failed - {e}")
         groups = pd.DataFrame()
 
-    # ── Long-short ──
+    # ── Long-short (already daily returns) ──
     try:
         ls = evaluator.long_short(f_aligned, r_aligned)
-        if hasattr(ls, "dropna"):
-            ls = ls.dropna()
+        ls = ls.dropna() if hasattr(ls, "dropna") else ls
     except Exception as e:
         logger.warning(f"{name}: long-short failed - {e}")
         ls = pd.Series(dtype=float)
 
-    # ── Sharpe / MaxDD on long-short ──
+    # ── Sharpe / MaxDD on long-short daily returns ──
     sharpe = float("nan")
     max_dd = float("nan")
     ann_ret = float("nan")
     if not ls.empty and len(ls) > 5:
-        daily_ret = ls.diff().dropna() if ls.iloc[0] == 0 else ls.pct_change().dropna()
+        daily_ret = ls  # long_short returns daily returns directly
         if daily_ret.std() > 0:
             sharpe = float(daily_ret.mean() / daily_ret.std() * np.sqrt(252))
-        cum = ls.dropna()
+        cum = (1 + daily_ret).cumprod()
         if len(cum) > 0:
             running_max = cum.expanding().max()
             drawdown = (cum - running_max) / running_max.replace(0, np.nan)
             max_dd = float(drawdown.min())
-            ann_ret = float((cum.iloc[-1] / cum.iloc[0]) ** (252 / len(cum)) - 1) if cum.iloc[0] != 0 and len(cum) > 1 else float("nan")
+            ann_ret = float(cum.iloc[-1] ** (252 / len(cum)) - 1) if cum.iloc[-1] > 0 and len(cum) > 1 else float("nan")
 
     # ── Rolling IC IR (60d) ──
     rolling_ir_60d = float("nan")
@@ -165,14 +164,17 @@ def evaluate_one(cache: FactorCache, evaluator: FactorEval,
     grp_summary = {}
     if not groups.empty:
         try:
-            if isinstance(groups, pd.DataFrame):
-                # 期望列: q1..q5 或 0..4
-                cols = [c for c in groups.columns if str(c) in {"q1","q2","q3","q4","q5","0","1","2","3","4"}]
-                if cols:
-                    grp_means = groups[cols].mean()
-                    grp_summary = {str(c): float(v) for c, v in grp_means.items()}
-                    if len(grp_means) >= 2:
-                        grp_summary["long_short"] = float(grp_means.iloc[-1] - grp_means.iloc[0])
+            if isinstance(groups, pd.DataFrame) and "mean" in groups.columns:
+                # facade.group_returns returns DataFrame with index=group, columns=[mean,std,sharpe,...]
+                grp_summary = {
+                    str(g): float(groups.loc[g, "mean"])
+                    for g in groups.index
+                }
+                if len(groups) >= 2:
+                    grp_summary["long_short"] = float(
+                        groups.loc[groups.index[-1], "mean"]
+                        - groups.loc[groups.index[0], "mean"]
+                    )
         except Exception as e:
             logger.warning(f"{name}: group summary failed - {e}")
 
@@ -233,9 +235,9 @@ def evaluate_one(cache: FactorCache, evaluator: FactorEval,
     md.append(f"| 因子 | Spearman 相关 |\n|---|---|\n")
     md.append(f"| close | {metrics['corr_with_close']:.4f} |\n")
     md.append(f"| volume | {metrics['corr_with_volume']:.4f} |\n\n")
-    md.append("## 6. 分组收益\n\n")
+    md.append("\n## 6. 分组收益\n\n")
     if grp_summary:
-        md.append("| 分组 | 平均收益 |\n|---|---|\n")
+        md.append("| 分组 | 平均日收益 |\n|---|---|\n")
         for k, v in grp_summary.items():
             md.append(f"| {k} | {v:.4%} |\n")
     else:

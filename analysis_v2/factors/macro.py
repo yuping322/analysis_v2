@@ -316,6 +316,14 @@ def _read_cpi_ppi_gap(ds) -> pd.Series:
     return gap.dropna()
 
 
+def _read_qvix_300etf(ds) -> pd.Series:
+    """沪深300ETF期权隐含波动率指数(QVIX)，国内版VIX，仅 akshare 实现。"""
+    df = ds.get_index_implied_vol(index="300etf")
+    if df is None or df.empty:
+        return pd.Series(dtype=float)
+    return _read_col(df, "implied_vol")
+
+
 def _read_m1_m2_gap(ds) -> pd.Series:
     m2 = ds.get_m2_supply()
     if m2 is None or m2.empty:
@@ -367,6 +375,18 @@ _DERIVED_DEFS: list[tuple] = [
         ["期限利差", "10Y-1Y利差"],
         "10 年与 1 年国债收益率之差",
         "期限利差衡量经济预期。利差走阔=经济改善预期；倒挂=衰退预期。",
+    ),
+    (
+        "qvix_300etf",
+        _read_qvix_300etf,
+        "daily",
+        0,
+        ["QVIX300", "沪深300隐含波动率", "国内VIX"],
+        "沪深300ETF期权隐含波动率指数(QVIX)",
+        "国内版恐慌指数，反映期权市场对未来波动的预期。仅 akshare 实现"
+        "（index_option_300etf_qvix），列名归一化未在受限网络环境下核实"
+        "真实返回列，见 akshare_adapter.py::get_index_implied_vol 说明；"
+        "数据源不可用/列名未命中时返回空 Series。",
     ),
 ]
 

@@ -327,6 +327,7 @@ _API_METHODS = [
     "get_below_net_asset_stat",
     "get_market_anomalies",
     "get_esg_rating",
+    "get_index_implied_vol",
     "get_stock_comment",
     "get_technical_ranking",
     "get_stock_news",

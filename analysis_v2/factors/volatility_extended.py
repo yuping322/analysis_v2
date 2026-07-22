@@ -132,6 +132,100 @@ class GarmanKlassVol20Factor(FactorBase):
         return _trim_result(result, count)
 
 
+@FactorRegistry.register("yang_zhang_vol_20", aliases=["YANG_ZHANG_VOL_20", "YZ_VOL_20"])
+class YangZhangVol20Factor(FactorBase):
+    name = "yang_zhang_vol_20"
+    category = "volatility"
+    description = "Yang-Zhang波动率（隔夜+日内+Rogers-Satchell三分量最优估计）"
+    detail = (
+        "数据来源：日线行情 (stock_daily: open, high, low, close)\n"
+        "构造/计算方法（Yang & Zhang 2000）：\n"
+        "1. 隔夜收益：o_i = ln(Open_i/Close_{i-1})；20日滚动方差 σ²_overnight\n"
+        "2. 日内收益：c_i = ln(Close_i/Open_i)；20日滚动方差 σ²_oc\n"
+        "3. Rogers-Satchell项：rs_i = ln(H_i/C_i)ln(H_i/O_i) + ln(L_i/C_i)ln(L_i/O_i)；"
+        "20日滚动均值 σ²_rs\n"
+        "4. k = 0.34/(1.34+(n+1)/(n-1))，n=20\n"
+        "5. σ²_YZ = σ²_overnight + k×σ²_oc + (1-k)×σ²_rs；年化：σ = √max(σ²_YZ,0) × √252\n"
+        "经济含义：同时利用隔夜跳空、日内收益与OHLC信息的最小方差波动率估计量，"
+        "理论上比Parkinson/Garman-Klass更能应对隔夜跳空导致的低估\n"
+        "符号处理/解读：输出为年化波动率（小数形式）\n"
+        "缺失处理：不足21笔数据时返回NaN；返回时截断至请求长度\n"
+        "使用场景/局限：跳空频繁（如A股涨跌停后开盘）的市场中比纯日内估计量更稳健；"
+        "计算窗口固定20日，短期噪音仍可能影响估计"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
+        if df.empty:
+            return pd.Series(dtype=float)
+
+        window = 20
+        prev_close = df["close"].shift(1)
+        overnight = np.log(safe_divide(df["open"], prev_close).clip(lower=1e-10))
+        open_to_close = np.log(safe_divide(df["close"], df["open"]).clip(lower=1e-10))
+        log_ho = np.log(safe_divide(df["high"], df["open"]).clip(lower=1e-10))
+        log_hc = np.log(safe_divide(df["high"], df["close"]).clip(lower=1e-10))
+        log_lo = np.log(safe_divide(df["low"], df["open"]).clip(lower=1e-10))
+        log_lc = np.log(safe_divide(df["low"], df["close"]).clip(lower=1e-10))
+        rs = log_hc * log_ho + log_lc * log_lo
+
+        var_overnight = overnight.rolling(window=window).var()
+        var_oc = open_to_close.rolling(window=window).var()
+        var_rs = rs.rolling(window=window).mean()
+
+        k = 0.34 / (1.34 + (window + 1) / (window - 1))
+        var_yz = var_overnight + k * var_oc + (1 - k) * var_rs
+        result = np.sqrt(np.maximum(var_yz, 0)) * np.sqrt(252)
+        return _trim_result(result, count)
+
+
+@FactorRegistry.register(
+    "jump_risk_overnight_20", aliases=["JUMP_RISK_OVERNIGHT_20", "跳跃风险"]
+)
+class JumpRiskOvernightFactor(FactorBase):
+    name = "jump_risk_overnight_20"
+    category = "volatility"
+    description = "跳跃风险（隔夜跳空日频代理，超过3倍日收益标准差的次数占比）"
+    detail = (
+        "数据来源：日线行情 (stock_daily: open, close)\n"
+        "构造/计算方法：\n"
+        "1. 隔夜跳空收益：gap_i = ln(Open_i/Close_{i-1})\n"
+        "2. 20日滚动窗口内日收益率标准差 σ_ret\n"
+        "3. 跳跃日计数：1{|gap_i| > 3×σ_ret}，窗口内求和\n"
+        "4. 跳跃风险 = 跳跃日计数 / 20\n"
+        "近似说明：用户清单原始定义基于分钟级日内收益的3σ跳跃次数占比"
+        "（需要 stock_minute 数据，本地未同步）。本因子改用隔夜跳空收益"
+        "（open/前收盘）作为日频可得的跳跃代理——隔夜跳空是A股最主要的"
+        "跳跃来源之一（涨跌停/隔夜消息），但不捕捉日内分钟级跳跃\n"
+        "经济含义：跳跃风险越高，价格路径越不连续，尾部风险越大\n"
+        "缺失处理：不足21笔数据时返回NaN；返回时截断至请求长度\n"
+        "使用场景/局限：日频代理，无法替代真正的高频已实现跳跃检测"
+        "（需要 stock_minute 数据支持时可扩展为分钟级版本）"
+    )
+
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=fetch_count, adjust="qfq"
+        )
+        if df.empty:
+            return pd.Series(dtype=float)
+
+        window = 20
+        prev_close = df["close"].shift(1)
+        gap = np.log(safe_divide(df["open"], prev_close).clip(lower=1e-10))
+        daily_ret = safe_divide(df["close"] - prev_close, prev_close)
+        rolling_std = daily_ret.rolling(window=window).std()
+        is_jump = (gap.abs() > 3 * rolling_std).astype(float)
+        result = is_jump.rolling(window=window).sum() / window
+        return _trim_result(result, count)
+
+
 @FactorRegistry.register("downside_risk", aliases=["DOWNSIDE_RISK"])
 class DownsideRiskFactor(FactorBase):
     name = "downside_risk"
