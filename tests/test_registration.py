@@ -186,6 +186,8 @@ class TestNewFactorRegistration:
         "coskewness_60", "downside_beta_252", "idiosyncratic_skewness_60",
         "corwin_schultz_spread", "roll_spread", "zero_return_ratio",
         "return_seasonality", "overnight_return_20",
+        # 动量精细化 + 企业价值倍数
+        "residual_momentum_12_1", "info_discreteness_12_1", "sales_to_ev",
     ]
 
     if _INTRADAY_ENABLED:

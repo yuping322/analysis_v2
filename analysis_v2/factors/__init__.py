@@ -208,6 +208,9 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "higher_moment_risk": ".higher_moment_risk",
     "liquidity_spread": ".liquidity_spread",
     "seasonality": ".seasonality",
+    # Block 17 - 动量精细化 + 企业价值倍数补齐
+    "momentum_extended": ".momentum_extended",
+    "value_extended": ".value_extended",
    }
 
 _loaded_modules: set[str] = set()

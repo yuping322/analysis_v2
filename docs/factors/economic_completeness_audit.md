@@ -50,11 +50,14 @@
 - ✅ 已有：`pe_ratio`/`pb_ratio`/`ps_ratio`/`pcf_ratio`、`ep`/`bp`/`sp`/`cfp`/`ocfp`/`fcffp`、
   `ebit_to_ev`、`dividend_yield_ttm`、`tobin_q`、`value_composite`、`PEG`、`cs_value_residual`（行业/规模中性残差）
 - 🟢 缺口（现有数据可建）：
-  - **EV/EBITDA、EV/Sales(S/EV)** —— 分子 `ebitda`/营收已有，EV = 市值+有息负债-货币资金全部可组合
+  - **EV/Sales (S/EV)** —— 分子营收(`operating_revenue_ttm`)、EV=市值+`net_debt` 全部现成
+    → **已实现 `sales_to_ev`**
   - **净股东收益率 / 总回报率 (Net Payout Yield)** = (现金分红+回购-增发)/市值 —— 
-    分红(`dividend_yield_ttm`)、回购(`repurchase_intensity`)、增发(`net_stock_issuance`)现已齐备，
-    此前无数据的两项已补，现可合成
-- 🔴 无（价值维度数据完备）
+    分红/回购/增发原料已齐，但需合成（含增发的美元口径近似）；**待设计确认**（见 §二）
+- ⚠️ **EV/EBITDA 更正**：EV/EBIT 已由现有 `ebit_to_ev` 覆盖；EV/EBITDA 需折旧摊销(D&A)，
+  经核实 `core/fin_normalize.py` **未暴露 D&A 字段**，向量化 `ebitda` 因子在批量路径下实为
+  EBIT——故 EV/EBITDA **实际需要新字段映射**，从 🟢 下调为 🔴（本轮不做，避免误标）
+- 🔴 无（除上述 EV/EBITDA 的字段限制外，价值维度完备）
 
 ### 2. 质量/盈利 (Quality/Profitability)
 - ✅ 已有：`roe_ttm`/`roa_ttm`/`roic_ttm`/`rnoa_ttm`、`gross_profitability`(GP/A)、各类利润率、
@@ -154,28 +157,35 @@ Alpha101/191 全量、qlib158、70+ 技术因子。
 
 ---
 
-## 二、🟢 现有数据可建的经济学缺口 —— 本轮补齐清单
+## 二、🟢 现有数据可建的经济学缺口 —— 实施状态
 
-按经济学重要性与信息增量排序（全部无需新数据）：
+按经济学重要性排序（全部无需新数据）。状态：✔已实现 / ⏸待设计确认 / ⏳后续。
 
-| 优先级 | 因子 | 经济学依据 | 数据 |
-|:---:|------|-----------|------|
-| P0 | 协偏度 coskewness | Harvey-Siddique(2000) 三阶矩定价 | 个股+指数收益 |
-| P0 | 下行 beta downside_beta | Ang-Chen-Xing(2006) 下行风险溢价 | 个股+指数收益 |
-| P0 | 特质偏度 idiosyncratic_skewness | Boyer-Mitton-Vorkink(2010) | FF3 残差(框架已有) |
-| P0 | Corwin-Schultz 价差 | Corwin-Schultz(2012) 流动性 | high/low |
-| P0 | Roll 有效价差 | Roll(1984) 流动性 | 日收益 |
-| P0 | 零收益比率 zero_return_ratio | LOT(1999) 流动性 | 日收益 |
-| P1 | 同月收益季节性 return_seasonality | Heston-Sadka(2008) | 价格历史 |
-| P1 | EV/EBITDA、EV/Sales | 企业价值倍数 | 估值+资产负债 |
-| P1 | 净股东收益率 net_payout_yield | 总回报价值 | 分红+回购+增发(已齐) |
-| P1 | 残差动量 residual_momentum | Blitz(2011) | FF3 残差(框架已有) |
-| P1 | 信息离散度 info_discreteness | Da-Gurun-Warachka(2014) | 价格 |
-| P1 | 隔夜收益 overnight_return | 隔夜/日内收益分解异象 | open/pre_close |
-| P2 | QMJ 质量减垃圾 | Asness-Frazzini-Pedersen | 质量四维(已齐) |
-| P2 | 现金流经营盈利 cash_based_op_profit | Ball(2016) | 现金流+资产 |
-| P2 | 可持续增长率 sustainable_growth | ROE×留存率 | ROE+派息 |
-| P3(可选) | Ichimoku/Donchian/Keltner 通道 | 技术完备 | OHLC |
+| 优先级 | 因子 | 经济学依据 | 状态 |
+|:---:|------|-----------|:---:|
+| P0 | 协偏度 `coskewness_60` | Harvey-Siddique(2000) 三阶矩定价 | ✔ |
+| P0 | 下行 beta `downside_beta_252` | Ang-Chen-Xing(2006) 下行风险溢价 | ✔ |
+| P0 | 特质偏度 `idiosyncratic_skewness_60` | Boyer-Mitton-Vorkink(2010) | ✔ |
+| P0 | Corwin-Schultz 价差 `corwin_schultz_spread` | Corwin-Schultz(2012) 流动性 | ✔ |
+| P0 | Roll 有效价差 `roll_spread` | Roll(1984) 流动性 | ✔ |
+| P0 | 零收益比率 `zero_return_ratio` | LOT(1999) 流动性 | ✔ |
+| P1 | 同月收益季节性 `return_seasonality` | Heston-Sadka(2008) | ✔ |
+| P1 | 隔夜收益 `overnight_return_20` | 隔夜/日内收益分解异象 | ✔ |
+| P1 | 残差动量 `residual_momentum_12_1` | Blitz(2011) 单因子版 | ✔ |
+| P1 | 信息离散度 `info_discreteness_12_1` | Da-Gurun-Warachka(2014) | ✔ |
+| P1 | 营收企业价值比 `sales_to_ev` | 企业价值倍数 | ✔ |
+| P1 | 净股东收益率 net_payout_yield | 总回报价值 | ⏸ 需确认口径(见下) |
+| P2 | QMJ 质量减垃圾 | Asness-Frazzini-Pedersen | ⏸ 需确认加权 |
+| P2 | 可持续增长率 sustainable_growth | ROE×留存率 | ⏳ 需接分红字段(payout 未向量化) |
+| P2 | 现金流经营盈利 cash_based_op_profit | Ball(2016) | ⏳ 简版≈已有 `net_operate_cash_flow_to_asset`，完整版需营运资本明细 |
+| P3(可选) | Ichimoku/Donchian/Keltner 通道 | 技术完备 | ⏳ 纯 OHLC，信息增量有限 |
+
+**⏸ 待设计确认的两个复合因子**（涉及构造选择，不宜默认硬编码）：
+- **net_payout_yield**：`dividend_yield_ttm` 未向量化、增发无美元金额（仅有 `net_stock_issuance`
+  对数股本变化代理）。需确认：(a) 是否接受"分红收益率 + 回购强度 − 净股本增发比例代理"
+  的合成口径；(b) 三分量权重
+- **QMJ**：需确认盈利/成长/安全/派息四维的具体分量与合成方式（等权 z-score vs 排名均值），
+  且派息维依赖上面的 payout 口径
 
 ---
 
