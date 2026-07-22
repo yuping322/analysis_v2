@@ -211,6 +211,9 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     # Block 17 - 动量精细化 + 企业价值倍数补齐
     "momentum_extended": ".momentum_extended",
     "value_extended": ".value_extended",
+    # Block 18 - 分析师预期扩展 + 股东结构（akshare 数据已在 adapter 落地，此前无因子消费）
+    "analyst_forecast_extended": ".analyst_forecast_extended",
+    "shareholder_structure": ".shareholder_structure",
    }
 
 _loaded_modules: set[str] = set()

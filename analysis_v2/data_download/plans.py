@@ -183,6 +183,13 @@ BULK_PLAN = DownloadPlan(
             start_date="2024-01-01",
             workers=2,
         ),
+        # Stage 4b: 分析师一致预期 + 股东户数（adapter 已实现，此前未排入任何 sync 计划）
+        DownloadStage(
+            tables=["analyst_forecast", "shareholder"],
+            symbols="all",
+            start_date="2024-01-01",
+            workers=2,
+        ),
         # Stage 5: 股权变动相关
         DownloadStage(
             tables=[

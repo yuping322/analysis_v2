@@ -188,6 +188,11 @@ class TestNewFactorRegistration:
         "return_seasonality", "overnight_return_20",
         # 动量精细化 + 企业价值倍数
         "residual_momentum_12_1", "info_discreteness_12_1", "sales_to_ev",
+        # 分析师预期扩展 + 股东结构（akshare adapter 已有数据，此前无因子消费）
+        "analyst_eps_dispersion", "analyst_coverage_count",
+        "shareholder_avg_holding_ratio", "top3_shareholder_concentration",
+        "shareholder_herfindahl", "institution_ownership_ratio",
+        "institution_holder_count",
     ]
 
     if _INTRADAY_ENABLED:

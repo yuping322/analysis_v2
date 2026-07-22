@@ -245,11 +245,13 @@ class TestDailyPlanSimplified:
 class TestAllPlanComposition:
     """all plan = daily + bulk，不含 event。"""
 
-    def test_all_plan_table_count_is_46(self):
+    def test_all_plan_table_count_is_48(self):
         from analysis_v2.data_download.plans import ALL_PLAN
 
+        # +2 (analyst_forecast, shareholder): adapter+CacheTable schema already
+        # existed but was never scheduled in any sync plan.
         flat = [t for s in ALL_PLAN.stages for t in s.tables]
-        assert len(flat) == 46, f"Expected 46, got {len(flat)}"
+        assert len(flat) == 48, f"Expected 48, got {len(flat)}"
 
     def test_all_plan_does_not_contain_event_tables(self):
         from analysis_v2.data_download.plans import ALL_PLAN
