@@ -117,10 +117,18 @@ ESG历史序列**。
 - **数据**：`stock_institute_hold`、`stock_report_fund_hold`、`stock_fund_stock_holder`
 - **adapter**：`get_institution_holdings(symbol)`
 
-### B6 大单/主力资金
-- 主动成交额净额比率 / 大单动向 / DDX短长比 / DDX超阈值次数 ← 技术104 / 情绪1-4
-- **数据**：`stock_fund_flow_big_deal`(大单)、`stock_individual_fund_flow_rank`(主力净额排名)
-- **adapter**：扩展 `get_money_flow` 增加大单分档明细字段
+### B6 大单/主力资金 ✅ 已实现（发现是 adapter bug 而非缺数据）
+- 主动成交额净额比率 / 大单动向 / 超大单占比 / 散户主导度 / 资金流综合得分
+  ← 技术104 / 情绪1-4
+- **复核发现**：`stock_individual_fund_flow`（已接入，`get_money_flow`）本身就返回
+  `大单/超大单净流入-净占比` 等 DDX 风格分档比率字段，且
+  `core/schemas/daily.py::MONEY_FLOW` 的 schema 也已声明这些 `*_pct` 列，
+  `defense_fund_flow.py` 也已基于这些列注册了 `flow_net_pct`/`flow_super_ratio`/
+  `flow_retail_dominance`/`flow_composite` 等因子 —— 但 `get_money_flow` 内部的
+  `standard_cols` 列过滤在 `_to_numeric_cols` 之前就把所有 `*_pct` 列丢弃了，
+  导致这些因子长期恒为 NaN。**未新增 adapter 方法**，只修复了这一处列过滤 bug
+  （见 `akshare_adapter.py::get_money_flow`），即让已注册的 DDX 类因子重新生效。
+  未再引入新 akshare 函数（`stock_fund_flow_big_deal` 等未联网核实的接口不再需要）。
 
 ### B7 投资者关注/情绪明细
 - 投资者关注度占比 / 相对新闻点击量 / 个股相对点击量 / 关注度校正预期收益 ← 情绪72,104,114,83

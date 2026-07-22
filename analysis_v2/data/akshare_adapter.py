@@ -1882,16 +1882,6 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             }
 
             df = self._normalize_df_columns(df, col_map)
-            standard_cols = [
-                "date",
-                "net_inflow",
-                "small_net_inflow",
-                "medium_net_inflow",
-                "large_net_inflow",
-                "super_large_net_inflow",
-            ]
-            df = df[[c for c in standard_cols if c in df.columns]]
-            df = self._set_datetime_index(df, "date")
             numeric_cols = [
                 "net_inflow",
                 "net_inflow_pct",
@@ -1904,6 +1894,12 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 "super_large_net_inflow",
                 "super_large_net_inflow_pct",
             ]
+            # 保留 *_pct 列（CacheTable(money_flow) schema 要求，DDX 类大单占比
+            # 因子依赖此字段，此前在此处被 standard_cols 过滤误删导致恒为空，
+            # 见 core/schemas/daily.py::MONEY_FLOW 与 defense_fund_flow.py::FlowNetPctFactor）
+            standard_cols = ["date", *numeric_cols]
+            df = df[[c for c in standard_cols if c in df.columns]]
+            df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
 
             if start_date:
