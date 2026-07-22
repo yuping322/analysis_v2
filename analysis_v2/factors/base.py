@@ -51,6 +51,16 @@ class FactorBase(ABC):
     detail: str = ""
     aliases: list[str] | None = None
 
+    # ── 生命周期 ──
+    # Lifecycle status of this factor inside the registry.
+    #   - "active":     默认；正常参与计算/评估/挖掘
+    #   - "deprecated": 仅保留供历史回测可复现；不进入新挖掘 / 不写 catalog
+    #   - "retired":    已下线；list_factors(status=None) 才会看到
+    # FactorRegistry.list_factors 默认只返回 status == "active" 的因子。
+    # 注册时可在 register(..., status="deprecated") 显式指定；不传则取 factor 实例
+    # 自带的 status，再无则 "active"。
+    status: Literal["active", "deprecated", "retired"] = "active"
+
     def __init__(self, **kwargs):
         super().__init__()
 
@@ -753,7 +763,11 @@ class FactorRegistry:
             name: 因子唯一标识
             factor_or_cls: 因子实例 / 因子类 / 可调用函数 / None（装饰器模式）
             aliases: 别名列表
-            **kwargs: 函数注册时的额外参数（inputs, params, output_names, category, description, default_count）
+            **kwargs: 函数注册时的额外参数
+                - inputs, params, output_names, category, description, default_count
+                - status: 因子生命周期状态（"active" / "deprecated" / "retired"），
+                  覆盖实例自带 status；不传则沿用实例 status，再无则 "active"。
+                  装饰器模式不支持（请直接在类体里覆盖 ``status``）。
 
         Returns:
             - 装饰器模式: 返回装饰器函数
@@ -846,6 +860,18 @@ class FactorRegistry:
         cls, name: str, factor_or_cls, aliases: list[str] | None = None, **kwargs
     ):
         """直接调用模式：根据类型自动分发"""
+        # Lifecycle status override (kwargs 优先于实例自带，留下游显式 deprecated 注册)
+        status_override = kwargs.pop("status", None)
+        if status_override is not None and status_override not in (
+            "active",
+            "deprecated",
+            "retired",
+        ):
+            raise ValueError(
+                f"Invalid status={status_override!r} for factor '{name}'. "
+                "Expected one of: 'active', 'deprecated', 'retired'."
+            )
+
         if isinstance(factor_or_cls, type) and issubclass(factor_or_cls, FactorBase):
             instance = factor_or_cls()
             instance.name = name
@@ -866,6 +892,9 @@ class FactorRegistry:
         else:
             instance = factor_or_cls
             instance.name = name
+
+        if status_override is not None:
+            instance.status = status_override
 
         if instance.aliases is None:
             instance.aliases = []
@@ -1614,12 +1643,20 @@ class FactorRegistry:
             cls._fully_loaded = True
 
     @classmethod
-    def list_factors(cls, category: str | None = None) -> list[str]:
+    def list_factors(
+        cls,
+        category: str | None = None,
+        status: str | None = None,
+    ) -> list[str]:
         """
         列出所有因子
 
         Args:
             category: 按类别筛选
+            status:   按生命周期筛选 ("active" / "deprecated" / "retired")。
+                      默认 ``None`` 返回所有状态的因子，向后兼容。
+                      下游新代码（mining / ml / catalog 生成）应显式传
+                      ``status="active"`` 以避免退役因子混入。
 
         Returns:
             因子名称列表
@@ -1629,6 +1666,10 @@ class FactorRegistry:
             factors = list(cls.__factors.keys())
             if category:
                 factors = [f for f in factors if cls.__factors[f].category == category]
+            if status:
+                factors = [
+                    f for f in factors if cls.__factors[f].status == status
+                ]
             return factors
 
     @classmethod

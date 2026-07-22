@@ -63,6 +63,17 @@ def main() -> None:
         default=None,
         help="回溯交易日数，调小降内存（默认 250）",
     )
+    parser.add_argument(
+        "--adjust",
+        choices=("none", "qfq", "hfq"),
+        default=None,
+        help="行情复权类型；全市场批算默认使用 none，避免多复权分区混用",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="忽略已有分区，强制重算并覆盖目标日期的因子文件",
+    )
 
     parser.add_argument(
         "--window-months",
@@ -124,6 +135,17 @@ def register(subparsers) -> None:
         type=int,
         default=None,
         help="回溯交易日数，调小降内存（默认 250）",
+    )
+    parser.add_argument(
+        "--adjust",
+        choices=("none", "qfq", "hfq"),
+        default=None,
+        help="行情复权类型；全市场批算默认使用 none，避免多复权分区混用",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="忽略已有分区，强制重算并覆盖目标日期的因子文件",
     )
 
     parser.add_argument(
@@ -245,6 +267,8 @@ def _run_cli(args: argparse.Namespace) -> int:
             "end_date": we,
             "categories": categories,
             "output_dir": args.output_dir,
+            "adjust": args.adjust or "none",
+            "force": bool(args.force),
         }
         if args.chunk_days is not None:
             config_kwargs["chunk_days"] = args.chunk_days

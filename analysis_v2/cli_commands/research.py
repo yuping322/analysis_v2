@@ -90,9 +90,9 @@ def _cmd_champions_sync(args: argparse.Namespace) -> int:
 
     path = args.file
     if not path:
-        from analysis_v2.core.config import PROJECT_ROOT
+        from analysis_v2.core.config import CHAMPIONS_REGISTRY_PATH
 
-        path = str(PROJECT_ROOT / "champions" / "champions_registry.json")
+        path = str(CHAMPIONS_REGISTRY_PATH)
 
     from analysis_v2.factors import sync_champions_to_factors
 

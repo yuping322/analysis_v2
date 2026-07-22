@@ -1820,15 +1820,53 @@ class _Reverse1mFactor(FactorBase):
     name = "reverse_1m"
     category = "guosheng"
     description = "20 日收益率（guosheng 反转因子，负值为反转）"
+    detail = "过去 20 日收盘价的百分比变化，反转因子。"
+    min_history = 60
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=60)
+        # 多取足够历史以算出最早一天的 20 日反转值, 最后 tail(60) 与原签名一致.
+        # 旧版 count=60 时前 20 个交易日必为 NaN, 与 compute_batch 不一致.
+        count = kwargs.get("count", 60)
+        fetch = max(int(count) + _WINDOW_REVERSAL, 60)
+        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=fetch)
         if df is None or df.empty or len(df) < _WINDOW_VOLATILITY:
             return pd.Series(dtype=float)
 
         close = df["close"]
         result = close / close.shift(_WINDOW_REVERSAL) - 1
-        return _apply_filter(result, end_date, **kwargs)
+        result = _apply_filter(result, end_date, **kwargs)
+        return result.tail(int(count)) if count and not result.empty else result
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        # 向量化实现：避免 _ohlcv_fallback + ffill 副作用导致 P1/P2 拿到不同版本 cache.
+        # 与 compute() 等价：close / close.shift(20) - 1, 并按 count=60 截断 (与 compute() 一致)
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+        from analysis_v2.indicators.kernels.group_rolling import pct_change as _rpct
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            **kwargs,
+        )
+        result = _rpct(ctx.close, ctx.gl, _WINDOW_REVERSAL).to_numpy(dtype=float)
+        out = vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+        # 与 compute() 一致: tail(count=60) 截断到 end_date 之前 60 个交易日
+        count = kwargs.get("count", 60)
+        if count and not out.empty:
+            out = out.tail(int(count))
+        return out
 
 
 # ─────────────────────────────────────────────────────────────────

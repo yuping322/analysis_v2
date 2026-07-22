@@ -1,7 +1,8 @@
 """Champion factor bridge — sync ChampionRegistry → FactorRegistry.
 
 Reads champion factors discovered by the GA mining pipeline from
-``champions/champions_registry.json`` and registers them as
+``CHAMPIONS_REGISTRY_PATH`` (defined in ``core.config``; resolves to
+``data_cache/champions/champions_registry.json``) and registers them as
 :class:`CompoundExpressionFactor` instances in :class:`FactorRegistry`.
 
 This closes the feedback loop::
@@ -20,6 +21,8 @@ import json
 import logging
 from pathlib import Path
 
+from analysis_v2.core.config import CHAMPIONS_REGISTRY_PATH as _DEFAULT_CHAMPIONS_PATH
+
 from .base import FactorRegistry
 from .compound import (
     CompoundExpressionFactor,
@@ -31,12 +34,7 @@ from .compound import (
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_CHAMPIONS_PATH = (
-    Path(__file__).resolve().parent.parent.parent
-    / "data_cache"
-    / "champions"
-    / "champions_registry.json"
-)
+DEFAULT_CHAMPIONS_PATH = _DEFAULT_CHAMPIONS_PATH
 
 
 def sync_champions_to_factors(champions_path: str | None = None) -> int:
@@ -47,7 +45,8 @@ def sync_champions_to_factors(champions_path: str | None = None) -> int:
 
     Args:
         champions_path: Path to ``champions_registry.json``.
-                        Defaults to ``<project_root>/champions/champions_registry.json``.
+                        Defaults to ``CHAMPIONS_REGISTRY_PATH`` from
+                        ``core.config`` (``data_cache/champions/champions_registry.json``).
 
     Returns:
         Number of champion factors successfully registered.

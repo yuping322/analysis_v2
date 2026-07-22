@@ -61,6 +61,11 @@ MARKET_DATA_DIR = CACHE_DIR / "market_data"
 INDEX_DATA_DIR = CACHE_DIR / "market_data" / "daily" / "index_daily"
 FAMILY_MAP_PATH = CACHE_DIR / "config" / "family_map.json"
 
+# Champion registry — single source of truth.
+# Used by factors/champion_factors.py (auto-sync on import) and
+# cli_commands/research.py::_cmd_champions_sync. Don't duplicate this path.
+CHAMPIONS_REGISTRY_PATH = CACHE_DIR / "champions" / "champions_registry.json"
+
 # 外部因子默认导入路径（由 register_external_factors 在模块加载时自动读取）
 # 可通过环境变量 ANALYSIS_EXTERNAL_FACTORS_PATH 覆盖
 EXTERNAL_FACTORS_DEFAULT_PATH = get_env("EXTERNAL_FACTORS_PATH", "")

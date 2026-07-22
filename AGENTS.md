@@ -531,6 +531,43 @@ PLANS 中已注册：`daily` / `bulk` / `event` / `ondemand`(别名) / `all` / `
 
 ## 变更历史
 
+- 2026-07-22 **数据质量加固落地 + 重跑全表扫描验证 (PR #20 + 本次补完)**:
+  1. **PR #20 数据质量加固 (claude/data-quality-robustness-9v479j, 2026-07-15)**：基于 2026-07-08 全表扫描（108 张表，25 张非 HEALTHY）落地 6 项 fix + 1 项 write-side gate，共 845 行新增/334 行删除：
+     - **Fix 1 — 读侧 schema 对齐**：`analysis_v2/core/store/manager.py:680 _align_read_schema` + `:36 _cast_column`。从磁盘读出的 DataFrame 自动补齐注册 schema 中缺失的列（填默认值）、注入分区键列、按注册类型做 dtype 强转。**单点修改，下游所有 CLI/API/FactorCache 自动受益**。
+     - **Fix 2 — 写入侧 stale 文件清理**：`analysis_v2/core/store/parquet.py:395-397`，`AtomicWriter.write` 末尾清理同分区目录里除新文件外的 `.parquet`，**新分区不会再累积 dual-write 碎片**。
+     - **Fix 3 — 写入侧质量门 (新增 quality_gate.py, 394 行)**：`analysis_v2/core/store/quality_gate.py` 提供 `QualityGate.run()`，对每张表写入前/后做 PK 唯一性、关键列空值率、schema 漂移、分区键列存在性等结构化校验。`data_download/fetcher.py`、`data/router.py`、`data_download/normalizers.py` 全部接入。
+     - **Fix 4 — `fund_portfolio` 列映射修正**：`data/tushare_adapter.py:2022-2050 get_fund_portfolio` 加 col_map，把 tushare 实际返回的 `ann_date→date, mkv→market_value, amount→shares, stk_mkv_ratio→weight` 重新映射成注册 schema 的命名。**修复效果**：表评分 65 WARN → 80 (EXACT MATCH)。
+     - **Fix 5 — `ANALYST_REPORT` schema 清理**：`core/schemas/news_event.py:45-66` 从 schema 字典移除 `target_price` (100% 空) 和 `author` (99.7% 空) 两个无意义字段。
+     - **Fix 6 — normalize_symbol method-not-function bug 修复**：`data/tushare_adapter.py::get_dividend_detail` 内部原调用裸 `normalize_symbol(ts_code)` 改为 `self._normalize_symbol(ts_code)`，避免 unbound method 错误。
+     - **Fix 7 — 字段映射单一来源**：所有 adapter 的列重命名收敛到 `data_download/normalizers.py`（340 行重构），从 adapter 内散落的 rename 提到一个统一入口。
+  2. **本次 (2026-07-22) 重跑全表扫描验证**：`data_cache/temp/research/audit_20260722/`（重跑 `run_audit.py`，对比基线 2026-07-08）。脚本发现 calibration bug（`str` ≠ `string` 误判）后给出"调整分"列。结论：
+     - **CRITICAL 表: 2 → 0（-100%）**。`financial_income` (0→74) / `financial_balance` (0→68) / `fund_list` (9→75) / `stock_info` (61→75) 全部从失败/退化桶救出。
+     - **整体均值 67.6 → 81.8 (+14.2)**。HEALTHY 表 83→62（被 calibration bug 误降分，adj 后实际是 62），但均值大幅上升。
+     - **Dual-write 实测归零**：`stock_valuation` 0/3288 多文件分区（基线 2432/3275 = 74% × 2.6 avg），`stock_daily` 0/3288（基线 1069/3274 = 33%）。
+     - **未完成**：① `analyst_report` / `stock_valuation` / `daily_basic` schema 改了但旧数据未重写（仍以多列/缺列形式存在），需 `data sync bulk --re-download` 触发 backfill；② `share_structure` / `stock_pledge_detail` 部分映射不完整；③ 9 张无数据表 (`call_auction` / `index_minute` / `stock_minute` / `macro_series` / `stock_hot_rank` / `stock_news` / `policy_news` / `interactive_qa` / `news_flash`) 仍 NO_DATA，需用户决策后再补 adapter。
+     - 复跑命令：`uv run python3 data_cache/temp/research/audit_20260722/run_audit.py`；对比报告：`data_cache/temp/research/audit_20260722/comparison_report.md`。
+  3. **5 张高优先级表 `pd.concat` 列数验证** (2026-07-22)：`fund_portfolio` EXACT MATCH (7/7) ✓；`financial_income` 40 cols (vs schema 38, 多了 announce_date/type) ✓；`stock_valuation` 14 cols (缺 date/pe_ttm/pub_date，需 backfill)；`stock_daily` 12 cols (缺 change/change_pct/date，需 backfill)；`analyst_report` 存在 2 个不同 col set (8 vs 9)，drift 未完全消除。
+  4. **游离文件清理脚本 (本次新增)**：`scripts/migrate/cleanup_free_parquets.py` (222 行)，按 plan §6.3 流程备份到 `data_cache/tmp/legacy_free_parquet_backup/`，7 天观察期过后用 `--delete-backup` 删。**本次已执行**：11 个游离文件 moved，4 个 already missing，0 错误。MANIFEST.txt 记录每次操作。脚本支持的 flag：`--dry-run` / `--yes` / `--list-backup` / `--delete-backup`。
+  5. **新增 28 个回归测试**：`tests/test_data_quality_fixes.py` (580 行) 覆盖 6 项 fix + `_cast_column` 的 7 种 dtype，**28 passed in 0.51s**。该测试文件是 PR #20 修复的回归保护。
+  6. **复跑命令汇总**：
+     ```bash
+     # 1) 重跑扫描
+     uv run python3 data_cache/temp/research/audit_20260722/run_audit.py
+     # 2) 验证 6 项 fix 仍工作
+     uv run pytest tests/test_data_quality_fixes.py -v --no-cov   # 28 passed
+     # 3) 验证 dual-write 归零
+     for d in data_cache/market_data/daily/{stock_valuation,stock_daily}/date=*; do
+       cnt=$(ls "$d"/*.parquet 2>/dev/null | wc -l)
+       [ "$cnt" -gt 1 ] && echo "$cnt $d"
+     done
+     # 4) 7 天后删游离文件备份
+     uv run python3 scripts/migrate/cleanup_free_parquets.py --delete-backup
+     ```
+  7. **风险与未做**：
+     - **未做**：CI audit gate（pre-commit data_quality scan）—— 下次触发修复时建议加上，避免再退化。
+     - **未做**：把 schema 改动落地到旧数据（`analyst_report` / `stock_valuation` / `daily_basic`）—— 需要 backfill 触发。
+     - **脚本校准 bug**：audit 脚本 `_DTYPE_ALIASES` 缺 `"str"`，下次修脚本时一并加。
+
 - 2026-07-21 **W3.1 wide-universe 落地 + v21 复合 alpha 负面结果 + conditional-ic CLI 上线**:
   1. **W3.1 wide universe 实证拿到正结果**：`analysis-v2 etf backtest` 新增 `--universe {hs300,hs300_zz500,all_a,concept:CODE}` flag（`analysis_v2/cli_commands/etf.py`）。默认 `hs300` 字节锁住 v19 行为；`hs300_zz500` 合并 HS300 PIT + ZZ500 PIT 89 个月度 snapshot（从 `data_cache/market_data/snapshot/index_components/`，**不是 `index_weight` 的 14 dates**）→ 800-symbols wide universe。新增 5 个单元测试 `tests/test_etf_backtest.py::TestUniverseMergeHelpers`（21 测试全过）。
   2. **wide universe 实证 (2020-01 ~ 2026-06)**：baseline HS300 Sharpe=1.110 AnnRet=28.5% MaxDD=-35.3%；**wide HS300+ZZ500 Sharpe=1.301 （+17.3%）AnnRet=35.9% MaxDD=-27.2%**。**IS (2020-2024)**：baseline 0.917 → wide **0.991**（+8.0%）。**OOS (2025-2026)**：baseline 1.902 → wide **2.522**（+32.6%）。三段全面碾压。关键：universe 宽度是 v19 输入参数、不增加 DSR trial 校正严苛度。结果可复现命令：`analysis-v2 etf backtest --mode beta_alpha --universe hs300_zz500 --start 2020-01-01 --end 2026-06-30 --json`。
