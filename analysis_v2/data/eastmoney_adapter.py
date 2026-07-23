@@ -20,7 +20,7 @@ import requests
 
 from ..core.field_mapping import VOLUME_ALIASES, get_optional_columns, require_columns
 from ..core.utils import normalize_chinese_date
-from ._error import call_with_timeout, log_api_error
+from ._error import call_akshare_in_subprocess, call_with_timeout, log_api_error
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
@@ -104,6 +104,7 @@ class EastMoneyDataSource(AbstractDataSource):
         self._probe_ok: bool | None = None
         self._probe_last_time: float = 0.0
         self._probe_ttl: float = 30.0
+        self._probe_fail_reason: str = ""
         socket.setdefaulttimeout(_NETWORK_TIMEOUT)
 
     @staticmethod
@@ -116,10 +117,15 @@ class EastMoneyDataSource(AbstractDataSource):
 
     def is_available(self) -> bool:
         if not self._available:
+            self._probe_fail_reason = "akshare 未安装"
             return False
         if self._consecutive_failures >= _CIRCUIT_THRESHOLD:
             remaining = self._circuit_open_until - time.time()
             if remaining > 0:
+                self._probe_fail_reason = (
+                    f"熔断中：连续失败 {self._consecutive_failures} 次，"
+                    f"{remaining:.0f}s 后恢复探测"
+                )
                 return False
         now = time.time()
         if self._probe_ok is not None and (now - self._probe_last_time) < self._probe_ttl:
@@ -134,6 +140,7 @@ class EastMoneyDataSource(AbstractDataSource):
                  {"pn": "1", "pz": "1", "fs": "m:0+t:6", "fields": "f2"}),
             ]
             self._probe_ok = False
+            last_err = ""
             for url, params in _urls:
                 try:
                     with bypass_proxy():
@@ -145,12 +152,24 @@ class EastMoneyDataSource(AbstractDataSource):
                         if r.status_code == 200 and "data" in r.json():
                             self._probe_ok = True
                             break
-                except Exception:
+                        last_err = f"HTTP {r.status_code} from {url}"
+                except Exception as e:
+                    last_err = f"{type(e).__name__} from {url}: {str(e)[:120]}"
                     continue
-        except Exception:
+            if not self._probe_ok:
+                self._probe_fail_reason = f"网络探测失败: {last_err}"
+        except Exception as e:
             self._probe_ok = False
+            self._probe_fail_reason = f"探测异常: {type(e).__name__}: {str(e)[:120]}"
         self._probe_last_time = now
         return self._probe_ok
+
+    def _require_available(self):
+        if not self.is_available():
+            msg = f"EastMoneyDataSource 不可用：{self._probe_fail_reason or '原因未知'}"
+            from analysis_v2.core.exceptions import DataSourceUnavailableError
+
+            raise DataSourceUnavailableError(msg)
 
     def _safe_ak_call(fn, *args, **kwargs):
         with _network_timeout():
@@ -425,9 +444,9 @@ class EastMoneyDataSource(AbstractDataSource):
                 "60min": "60",
             }
             period = freq_map.get(freq, "5")
-            df = pd.DataFrame()
-            with _network_timeout():
-                df = ak.stock_zh_a_minute(symbol=tx_symbol, period=period, adjust="")
+            df = call_akshare_in_subprocess(
+                "stock_zh_a_minute", 20.0, symbol=tx_symbol, period=period, adjust=""
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
             df = df.rename(

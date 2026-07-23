@@ -47,6 +47,10 @@ class TushareDataSource(AbstractDataSource):
             self._ts = ts
             ts.set_token(self._token)
             self._pro = ts.pro_api(timeout=30)
+            # SDK 硬编码走 http://api.waditu.com/dataapi；部分网络出口只放行 https，
+            # 会被 403 静默吞成空 DataFrame（DataApi.query 的 `if res: ... else: return
+            # pd.DataFrame()`）。强制 https 是 http 的严格超集，两种网络环境都兼容。
+            self._pro._DataApi__http_url = "https://api.waditu.com/dataapi"
         except ImportError:
             raise RuntimeError("tushare 未安装。运行: pip install tushare")
 
@@ -279,7 +283,7 @@ class TushareDataSource(AbstractDataSource):
                 "60min": "60",
             }
             period = freq_map.get(freq, "5")
-            df = self._pro.mindex_bar(
+            df = self._pro.stk_mins(
                 ts_code=ts_symbol,
                 start_date=self._normalize_date(date),
                 end_date=self._normalize_date(date),
@@ -828,7 +832,7 @@ class TushareDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         try:
             self._ensure_pro()
-            df = self._pro.china_bond_yield(
+            df = self._pro.cb_rate(
                 start_date=self._normalize_date(start_date),
                 end_date=self._normalize_date(end_date),
             )
@@ -1138,7 +1142,7 @@ class TushareDataSource(AbstractDataSource):
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.stk_holdernum(
+            df = self._pro.stk_holdernumber(
                 ts_code=ts_symbol,
                 start_date=self._normalize_date(start_date),
                 end_date=self._normalize_date(end_date),
@@ -1197,21 +1201,21 @@ class TushareDataSource(AbstractDataSource):
             }
             api_field = indicator_map.get(indicator_type.lower(), indicator_type)
             if api_field == "cpi":
-                df = self._pro.cpi(
+                df = self._pro.cn_cpi(
                     start_month=self._normalize_date(start_date)[:6]
                     if start_date
                     else None,
                     end_month=self._normalize_date(end_date)[:6] if end_date else None,
                 )
             elif api_field == "ppi":
-                df = self._pro.ppi(
+                df = self._pro.cn_ppi(
                     start_month=self._normalize_date(start_date)[:6]
                     if start_date
                     else None,
                     end_month=self._normalize_date(end_date)[:6] if end_date else None,
                 )
             elif api_field == "pmi":
-                df = self._pro.pmi(
+                df = self._pro.cn_pmi(
                     start_month=self._normalize_date(start_date)[:6]
                     if start_date
                     else None,
@@ -1223,28 +1227,28 @@ class TushareDataSource(AbstractDataSource):
                     end_date=self._normalize_date(end_date),
                 )
             elif api_field == "gdp":
-                df = self._pro.gdp(
+                df = self._pro.cn_gdp(
                     start_year=self._normalize_date(start_date)[:4]
                     if start_date
                     else None,
                     end_year=self._normalize_date(end_date)[:4] if end_date else None,
                 )
             elif api_field == "m2":
-                df = self._pro.m2(
+                df = self._pro.cn_m(
                     start_month=self._normalize_date(start_date)[:6]
                     if start_date
                     else None,
                     end_month=self._normalize_date(end_date)[:6] if end_date else None,
                 )
             elif api_field == "tfinancing":
-                df = self._pro.tfinancing(
+                df = self._pro.sf_month(
                     start_month=self._normalize_date(start_date)[:6]
                     if start_date
                     else None,
                     end_month=self._normalize_date(end_date)[:6] if end_date else None,
                 )
             elif api_field == "gold":
-                df = self._pro.gold(
+                df = self._pro.sge_daily(
                     start_date=self._normalize_date(start_date),
                     end_date=self._normalize_date(end_date),
                 )
@@ -1254,7 +1258,7 @@ class TushareDataSource(AbstractDataSource):
                     end_date=self._normalize_date(end_date),
                 )
             elif api_field == "currency":
-                df = self._pro.currency(
+                df = self._pro.fx_daily(
                     start_date=self._normalize_date(start_date),
                     end_date=self._normalize_date(end_date),
                 )
@@ -1548,13 +1552,13 @@ class TushareDataSource(AbstractDataSource):
             self._ensure_pro()
             if symbol is not None:
                 ts_symbol = self._normalize_symbol(symbol)
-                df = self._pro.shares_chg(
+                df = self._pro.share_float(
                     ts_code=ts_symbol,
                     start_date=self._normalize_date(start_date),
                     end_date=self._normalize_date(end_date),
                 )
             else:
-                df = self._pro.shares_chg(
+                df = self._pro.share_float(
                     start_date=self._normalize_date(start_date),
                     end_date=self._normalize_date(end_date),
                 )
@@ -1717,10 +1721,8 @@ class TushareDataSource(AbstractDataSource):
     def get_broker_recommend(self, report_date: str | None = None) -> pd.DataFrame:
         try:
             self._ensure_pro()
-            norm_date = self._normalize_date(report_date) if report_date else None
-            # Note: brokerRecommend is Tushare Pro's camelCase API name;
-            # verify against actual tushare pro_api documentation if this fails.
-            df = self._pro.brokerRecommend(report_date=norm_date)
+            norm_month = self._normalize_date(report_date)[:6] if report_date else None
+            df = self._pro.broker_recommend(month=norm_month)
             if df is None or df.empty:
                 return pd.DataFrame()
             return df
@@ -1736,7 +1738,7 @@ class TushareDataSource(AbstractDataSource):
             ts_symbol = self._normalize_symbol(symbol)
             norm_start = self._normalize_date(start_date) if start_date else None
             norm_end = self._normalize_date(end_date) if end_date else None
-            df = self._pro.stk_chipinfo(
+            df = self._pro.cyq_chips(
                 ts_code=ts_symbol, start_date=norm_start, end_date=norm_end
             )
             if df is None or df.empty:
@@ -1755,7 +1757,7 @@ class TushareDataSource(AbstractDataSource):
     def get_concept_list(self) -> pd.DataFrame:
         try:
             self._ensure_pro()
-            df = self._pro.concept()
+            df = self._pro.ths_index()
             if df is None or df.empty:
                 return pd.DataFrame()
             return df
@@ -2141,7 +2143,7 @@ class TushareDataSource(AbstractDataSource):
             self._ensure_pro()
             start_month = self._normalize_date(start_date)[:6] if start_date else None
             end_month = self._normalize_date(end_date)[:6] if end_date else None
-            df = self._pro.cpi(start_month=start_month, end_month=end_month)
+            df = self._pro.cn_cpi(start_month=start_month, end_month=end_month)
             if df is None or df.empty:
                 return pd.DataFrame()
             return df
@@ -2156,7 +2158,7 @@ class TushareDataSource(AbstractDataSource):
             self._ensure_pro()
             start_month = self._normalize_date(start_date)[:6] if start_date else None
             end_month = self._normalize_date(end_date)[:6] if end_date else None
-            df = self._pro.ppi(start_month=start_month, end_month=end_month)
+            df = self._pro.cn_ppi(start_month=start_month, end_month=end_month)
             if df is None or df.empty:
                 return pd.DataFrame()
             return df
@@ -2171,7 +2173,7 @@ class TushareDataSource(AbstractDataSource):
             self._ensure_pro()
             start_month = self._normalize_date(start_date)[:6] if start_date else None
             end_month = self._normalize_date(end_date)[:6] if end_date else None
-            df = self._pro.pmi(start_month=start_month, end_month=end_month)
+            df = self._pro.cn_pmi(start_month=start_month, end_month=end_month)
             if df is None or df.empty:
                 return pd.DataFrame()
             return df
@@ -2186,7 +2188,7 @@ class TushareDataSource(AbstractDataSource):
             self._ensure_pro()
             start_month = self._normalize_date(start_date)[:6] if start_date else None
             end_month = self._normalize_date(end_date)[:6] if end_date else None
-            df = self._pro.m2(start_month=start_month, end_month=end_month)
+            df = self._pro.cn_m(start_month=start_month, end_month=end_month)
             if df is None or df.empty:
                 return pd.DataFrame()
             return df
@@ -2201,7 +2203,7 @@ class TushareDataSource(AbstractDataSource):
             self._ensure_pro()
             start_year = self._normalize_date(start_date)[:4] if start_date else None
             end_year = self._normalize_date(end_date)[:4] if end_date else None
-            df = self._pro.gdp(start_year=start_year, end_year=end_year)
+            df = self._pro.cn_gdp(start_year=start_year, end_year=end_year)
             if df is None or df.empty:
                 return pd.DataFrame()
             return df
@@ -2214,7 +2216,7 @@ class TushareDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         try:
             self._ensure_pro()
-            df = self._pro.gold(
+            df = self._pro.sge_daily(
                 start_date=self._normalize_date(start_date),
                 end_date=self._normalize_date(end_date),
             )
@@ -2254,7 +2256,7 @@ class TushareDataSource(AbstractDataSource):
         """
         try:
             self._ensure_pro()
-            df = self._pro.futures_daily(
+            df = self._pro.fut_daily(
                 ts_code=symbol,
                 start_date=self._normalize_date(start_date),
                 end_date=self._normalize_date(end_date),
@@ -2308,7 +2310,7 @@ class TushareDataSource(AbstractDataSource):
             self._ensure_pro()
             start_month = self._normalize_date(start_date)[:6] if start_date else None
             end_month = self._normalize_date(end_date)[:6] if end_date else None
-            df = self._pro.tfinancing(start_month=start_month, end_month=end_month)
+            df = self._pro.sf_month(start_month=start_month, end_month=end_month)
             if df is None or df.empty:
                 return pd.DataFrame()
             return df
@@ -2337,7 +2339,7 @@ class TushareDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         try:
             self._ensure_pro()
-            df = self._pro.currency(
+            df = self._pro.fx_daily(
                 start_date=self._normalize_date(start_date),
                 end_date=self._normalize_date(end_date),
             )
@@ -2360,7 +2362,7 @@ class TushareDataSource(AbstractDataSource):
             for indicator in indicators:
                 indicator_lower = indicator.lower()
                 if indicator_lower == "cpi":
-                    df = self._pro.cpi(
+                    df = self._pro.cn_cpi(
                         start_month=self._normalize_date(start_date)[:6]
                         if start_date
                         else None,
@@ -2369,7 +2371,7 @@ class TushareDataSource(AbstractDataSource):
                         else None,
                     )
                 elif indicator_lower == "ppi":
-                    df = self._pro.ppi(
+                    df = self._pro.cn_ppi(
                         start_month=self._normalize_date(start_date)[:6]
                         if start_date
                         else None,
@@ -2378,7 +2380,7 @@ class TushareDataSource(AbstractDataSource):
                         else None,
                     )
                 elif indicator_lower == "pmi":
-                    df = self._pro.pmi(
+                    df = self._pro.cn_pmi(
                         start_month=self._normalize_date(start_date)[:6]
                         if start_date
                         else None,
@@ -2387,7 +2389,7 @@ class TushareDataSource(AbstractDataSource):
                         else None,
                     )
                 elif indicator_lower == "m2":
-                    df = self._pro.m2(
+                    df = self._pro.cn_m(
                         start_month=self._normalize_date(start_date)[:6]
                         if start_date
                         else None,
@@ -2396,7 +2398,7 @@ class TushareDataSource(AbstractDataSource):
                         else None,
                     )
                 elif indicator_lower == "gdp":
-                    df = self._pro.gdp(
+                    df = self._pro.cn_gdp(
                         start_year=self._normalize_date(start_date)[:4]
                         if start_date
                         else None,
@@ -2405,7 +2407,7 @@ class TushareDataSource(AbstractDataSource):
                         else None,
                     )
                 elif indicator_lower == "gold":
-                    df = self._pro.gold(
+                    df = self._pro.sge_daily(
                         start_date=self._normalize_date(start_date),
                         end_date=self._normalize_date(end_date),
                     )
@@ -2420,7 +2422,7 @@ class TushareDataSource(AbstractDataSource):
                         end_date=self._normalize_date(end_date),
                     )
                 elif indicator_lower == "social_financing":
-                    df = self._pro.tfinancing(
+                    df = self._pro.sf_month(
                         start_month=self._normalize_date(start_date)[:6]
                         if start_date
                         else None,
@@ -2434,7 +2436,7 @@ class TushareDataSource(AbstractDataSource):
                         end_date=self._normalize_date(end_date),
                     )
                 elif indicator_lower == "currency":
-                    df = self._pro.currency(
+                    df = self._pro.fx_daily(
                         start_date=self._normalize_date(start_date),
                         end_date=self._normalize_date(end_date),
                     )
@@ -2489,7 +2491,7 @@ class TushareDataSource(AbstractDataSource):
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.top10_float_holders(
+            df = self._pro.top10_floatholders(
                 ts_code=ts_symbol,
                 start_date=self._normalize_date(start_date),
                 end_date=self._normalize_date(end_date),
@@ -2551,7 +2553,7 @@ class TushareDataSource(AbstractDataSource):
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.stk_holdernum(
+            df = self._pro.stk_holdernumber(
                 ts_code=ts_symbol,
                 start_date=self._normalize_date(start_date),
                 end_date=self._normalize_date(end_date),
@@ -2881,7 +2883,7 @@ class TushareDataSource(AbstractDataSource):
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.disclosure(
+            df = self._pro.disclosure_date(
                 ts_code=ts_symbol,
                 start_date=self._normalize_date(start_date) if start_date else None,
                 end_date=self._normalize_date(end_date) if end_date else None,
@@ -3176,7 +3178,7 @@ class TushareDataSource(AbstractDataSource):
                 "60min": "60",
             }
             period = freq_map.get(freq, "5")
-            df = self._pro.index_minut(
+            df = self._pro.stk_mins(
                 ts_code=ts_symbol,
                 period=period,
                 start_date=self._normalize_date(start_date),

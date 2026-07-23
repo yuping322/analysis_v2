@@ -39,6 +39,7 @@ from ..core.field_mapping import VOLUME_ALIASES, get_optional_columns, require_c
 from ..core.utils import normalize_chinese_date
 from ._error import (
     RETRYABLE_EXCEPTIONS,
+    call_akshare_in_subprocess,
     call_with_timeout,
     log_api_error,
     _MUST_RERAISE,
@@ -315,7 +316,9 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             }
             period = freq_map.get(freq, "5")
 
-            df = ak.stock_zh_a_minute(symbol=tx_symbol, period=period, adjust="")
+            df = call_akshare_in_subprocess(
+                "stock_zh_a_minute", 20.0, symbol=tx_symbol, period=period, adjust=""
+            )
 
             if df is None or df.empty:
                 return pd.DataFrame()
@@ -753,14 +756,14 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             # 获取 PE 数据
             try:
-                df_pe = ak.stock_index_pe_lg(symbol=index_name)
+                df_pe = call_akshare_in_subprocess("stock_index_pe_lg", 20.0, symbol=index_name)
             except Exception as e:
                 logger.warning(f"AKShare stock_index_pe_lg 失败: {index_name}, {e}")
                 df_pe = pd.DataFrame()
 
             # 获取 PB 数据
             try:
-                df_pb = ak.stock_index_pb_lg(symbol=index_name)
+                df_pb = call_akshare_in_subprocess("stock_index_pb_lg", 20.0, symbol=index_name)
             except Exception as e:
                 logger.warning(f"AKShare stock_index_pb_lg 失败: {index_name}, {e}")
                 df_pb = pd.DataFrame()
@@ -1418,7 +1421,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         try:
             ak_symbol = self._normalize_symbol(index_symbol)
 
-            df = ak.index_stock_cons(symbol=ak_symbol)
+            with _network_timeout(15.0):
+                df = call_with_timeout(ak.index_stock_cons, 15.0, symbol=ak_symbol)
 
             if df is None or df.empty:
                 return []
@@ -1574,7 +1578,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         self._require_available()
         try:
             # 使用同花顺行业列表
-            df_names = ak.stock_board_industry_name_ths()
+            df_names = call_akshare_in_subprocess("stock_board_industry_name_ths", 20.0)
 
             if df_names is None or df_names.empty:
                 return pd.DataFrame()
@@ -1593,7 +1597,9 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
 
             # 获取行业历史数据
-            df_hist = ak.stock_board_industry_index_ths(
+            df_hist = call_akshare_in_subprocess(
+                "stock_board_industry_index_ths",
+                20.0,
                 symbol=industry_name,
                 start_date=self._normalize_date(start_date)
                 if start_date
@@ -1651,7 +1657,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         """
         self._require_available()
         try:
-            df = ak.stock_board_industry_name_ths()
+            df = call_akshare_in_subprocess("stock_board_industry_name_ths", 20.0)
 
             if df is None or df.empty:
                 return []
@@ -1679,7 +1685,9 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             for symbol in symbols:
                 ak_symbol = self._normalize_symbol(symbol)
                 try:
-                    info = ak.stock_profile_cninfo(symbol=ak_symbol)
+                    info = call_akshare_in_subprocess(
+                        "stock_profile_cninfo", 20.0, symbol=ak_symbol
+                    )
 
                     if info is not None and not info.empty:
                         industry = None
@@ -1734,7 +1742,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         """获取国债收益率曲线数据"""
         self._require_available()
         try:
-            df = ak.bond_zh_us_rate()
+            with _network_timeout(15.0):
+                df = call_with_timeout(ak.bond_zh_us_rate, 15.0)
 
             if df is None or df.empty:
                 return pd.DataFrame()
@@ -2111,11 +2120,10 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 )
                 return pd.DataFrame()
             func_name = self._TECH_RANKING_MAP[ranking_type]
-            func = getattr(ak, func_name, None)
-            if func is None:
+            if getattr(ak, func_name, None) is None:
                 return pd.DataFrame()
             today = pd.Timestamp.today().strftime("%Y%m%d")
-            df = func(symbol=today)
+            df = call_akshare_in_subprocess(func_name, 20.0, symbol=today)
             if df is None or df.empty:
                 return pd.DataFrame()
             return df
@@ -2189,7 +2197,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         try:
             ak_symbol = self._normalize_symbol(symbol)
 
-            info_df = ak.stock_profile_cninfo(symbol=ak_symbol)
+            info_df = call_akshare_in_subprocess("stock_profile_cninfo", 20.0, symbol=ak_symbol)
 
             if info_df is None or info_df.empty:
                 return {}
@@ -2236,7 +2244,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         """
         self._require_available()
         try:
-            df = ak.stock_zh_ah_spot_em()
+            with _network_timeout(15.0):
+                df = call_with_timeout(ak.stock_zh_ah_spot_em, 15.0)
 
             if df is None or df.empty:
                 return pd.DataFrame()
@@ -2317,13 +2326,15 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 ed = pd.Timestamp.today().strftime("%Y%m%d")
 
             if is_sh:
-                df = call_with_timeout(
-                    ak.stock_margin_detail_sse, timeout=30.0, date=sd
-                )
+                with _network_timeout(30.0):
+                    df = call_with_timeout(
+                        ak.stock_margin_detail_sse, timeout=30.0, date=sd
+                    )
             else:
-                df = call_with_timeout(
-                    ak.stock_margin_detail_szse, timeout=30.0, date=sd
-                )
+                with _network_timeout(30.0):
+                    df = call_with_timeout(
+                        ak.stock_margin_detail_szse, timeout=30.0, date=sd
+                    )
 
             if df is None or df.empty:
                 return pd.DataFrame()
@@ -2699,12 +2710,26 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             cal = self.get_trading_calendar(start_date=start_date, end_date=end_date)
             all_detail: list[pd.DataFrame] = []
 
+            # 双重循环(最多60天×20股×2方向)单靠逐次超时不够——最坏情况仍可能
+            # 累积到几十分钟。加一个总时长预算，超时即停止继续拉新日期，
+            # 已拉到的数据正常返回。
+            _budget_start = time.monotonic()
+            _TOTAL_BUDGET_SECONDS = 45.0
+
             for d in cal[-60:]:  # 最多 60 天
+                if time.monotonic() - _budget_start > _TOTAL_BUDGET_SECONDS:
+                    logger.warning(
+                        "get_dragon_tiger_detail: 总时长预算 %.0fs 已用完，提前返回已拉取部分",
+                        _TOTAL_BUDGET_SECONDS,
+                    )
+                    break
                 date_str = d.strftime("%Y%m%d")
                 try:
-                    df_list = ak.stock_lhb_detail_em(
-                        start_date=date_str, end_date=date_str
-                    )
+                    with _network_timeout(15.0):
+                        df_list = call_with_timeout(
+                            ak.stock_lhb_detail_em, 15.0,
+                            start_date=date_str, end_date=date_str
+                        )
                     if df_list is None or df_list.empty:
                         continue
                     stocks = df_list["代码"].dropna().unique().tolist()
@@ -2715,9 +2740,11 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                     for stk in stocks[:20]:
                         for flag in ["买入", "卖出"]:
                             try:
-                                df_det = ak.stock_lhb_stock_detail_em(
-                                    symbol=stk, date=date_str, flag=flag
-                                )
+                                with _network_timeout(10.0):
+                                    df_det = call_with_timeout(
+                                        ak.stock_lhb_stock_detail_em, 10.0,
+                                        symbol=stk, date=date_str, flag=flag
+                                    )
                                 if df_det is not None and not df_det.empty:
                                     df_det["type"] = flag
                                     df_det["date"] = pd.to_datetime(date_str)
@@ -2800,16 +2827,20 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             for d in dates:
                 date_str = d.strftime("%Y%m%d")
                 try:
-                    df_buy = ak.stock_lhb_stock_detail_em(
-                        symbol=symbol_code, date=date_str, flag="买入"
-                    )
+                    with _network_timeout(10.0):
+                        df_buy = call_with_timeout(
+                            ak.stock_lhb_stock_detail_em, 10.0,
+                            symbol=symbol_code, date=date_str, flag="买入"
+                        )
                     if df_buy is not None and not df_buy.empty:
                         df_buy["type"] = "买入"
                         df_buy["date"] = pd.to_datetime(date_str)
                         all_data.append(df_buy)
-                    df_sell = ak.stock_lhb_stock_detail_em(
-                        symbol=symbol_code, date=date_str, flag="卖出"
-                    )
+                    with _network_timeout(10.0):
+                        df_sell = call_with_timeout(
+                            ak.stock_lhb_stock_detail_em, 10.0,
+                            symbol=symbol_code, date=date_str, flag="卖出"
+                        )
                     if df_sell is not None and not df_sell.empty:
                         df_sell["type"] = "卖出"
                         df_sell["date"] = pd.to_datetime(date_str)
@@ -3042,7 +3073,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
-            df = ak.stock_gpzy_pledge_ratio_detail_em()
+            with _network_timeout(15.0):
+                df = call_with_timeout(ak.stock_gpzy_pledge_ratio_detail_em, 15.0)
             if df is None or df.empty:
                 return pd.DataFrame()
             if "代码" in df.columns:
@@ -3116,7 +3148,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         self._require_available()
         try:
             # stock_repurchase_em 不支持 symbol 参数，返回全量数据
-            df = ak.stock_repurchase_em()
+            with _network_timeout(15.0):
+                df = call_with_timeout(ak.stock_repurchase_em, 15.0)
             if df is None or df.empty:
                 return pd.DataFrame()
             # 按 symbol 过滤
@@ -3285,7 +3318,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         self._require_available()
         try:
             ak_symbol = self._normalize_symbol(symbol)
-            df = ak.stock_board_industry_cons_ths(symbol=ak_symbol)
+            with _network_timeout(15.0):
+                df = call_with_timeout(ak.stock_board_industry_cons_ths, 15.0, symbol=ak_symbol)
             if df is None or df.empty:
                 info = self.get_stock_info(symbol)
                 info["concept"] = []
@@ -3328,7 +3362,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             code = symbol.rsplit(".", maxsplit=1)[-1] if "." in symbol else symbol
             code = code.zfill(6)
 
-            df = call_with_timeout(ak.stock_info_sz_change_name, timeout=30.0)
+            with _network_timeout(30.0):
+                df = call_with_timeout(ak.stock_info_sz_change_name, timeout=30.0)
             if df is not None and not df.empty:
                 df_sym = df[df["证券代码"].astype(str).str.zfill(6) == code]
                 if not df_sym.empty:
@@ -3351,9 +3386,10 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                         df = df.set_index("date")
                         return df.sort_index()
 
-            df = call_with_timeout(
-                ak.stock_info_change_name, timeout=30.0, symbol=ak_symbol
-            )
+            with _network_timeout(30.0):
+                df = call_with_timeout(
+                    ak.stock_info_change_name, timeout=30.0, symbol=ak_symbol
+                )
             if df is None or df.empty or len(df) < 2:
                 return pd.DataFrame()
             rows = []
@@ -3486,7 +3522,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         self._require_available()
         try:
             fund_code = self._normalize_symbol(symbol)
-            df = ak.fund_etf_fund_info_em(fund=fund_code)
+            with _network_timeout(15.0):
+                df = call_with_timeout(ak.fund_etf_fund_info_em, 15.0, fund=fund_code)
             if df is None or df.empty:
                 return pd.DataFrame()
             col_map = {
@@ -3903,9 +3940,11 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         try:
             sd = start_date.replace("-", "") if start_date else "20100101"
             ed = end_date.replace("-", "") if end_date else "20500101"
-            df = ak.futures_hist_em(
-                symbol=symbol, period="daily", start_date=sd, end_date=ed
-            )
+            with _network_timeout(15.0):
+                df = call_with_timeout(
+                    ak.futures_hist_em, 15.0,
+                    symbol=symbol, period="daily", start_date=sd, end_date=ed
+                )
             if df is None or df.empty:
                 return pd.DataFrame()
 
@@ -3957,7 +3996,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         self._require_available()
         try:
             # 先尝试新 API（数据更新）
-            df = ak.macro_china_new_financial_credit()
+            with _network_timeout(15.0):
+                df = call_with_timeout(ak.macro_china_new_financial_credit, 15.0)
             if df is not None and not df.empty:
                 col_map = {
                     "月份": "date",
@@ -3981,7 +4021,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df.sort_index()
                 # 尝试用旧 API 补充 new_rmb_loans
                 try:
-                    df_old = ak.macro_china_shrzgm()
+                    with _network_timeout(15.0):
+                        df_old = call_with_timeout(ak.macro_china_shrzgm, 15.0)
                     if df_old is not None and not df_old.empty:
                         old_map = {"月份": "date", "其中-人民币贷款": "new_rmb_loans"}
                         df_old = self._normalize_df_columns(df_old, old_map)
@@ -4001,7 +4042,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[[c for c in schema_cols if c in df.columns]]
             else:
                 # 回退到旧 API
-                df = ak.macro_china_shrzgm()
+                with _network_timeout(15.0):
+                    df = call_with_timeout(ak.macro_china_shrzgm, 15.0)
                 if df is None or df.empty:
                     return pd.DataFrame()
                 col_map = {
@@ -4433,7 +4475,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             func = getattr(ak, func_name, None)
             if func is None:
                 return pd.DataFrame()
-            df = func()
+            with _network_timeout(15.0):
+                df = call_with_timeout(func, 15.0)
             if df is None or df.empty:
                 return pd.DataFrame()
             df = df.rename(
@@ -4529,7 +4572,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 if fn is None:
                     continue
                 try:
-                    df = fn()
+                    with _network_timeout(10.0):
+                        df = call_with_timeout(fn, 10.0)
                 except Exception:
                     continue
                 if df is None or df.empty:
@@ -4715,7 +4759,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             sym = self._normalize_symbol(symbol)
             frames = []
             try:
-                df_irm = ak.stock_irm_cninfo(symbol=sym)
+                with _network_timeout(10.0):
+                    df_irm = call_with_timeout(ak.stock_irm_cninfo, 10.0, symbol=sym)
                 if df_irm is not None and not df_irm.empty:
                     df_irm = df_irm.rename(
                         columns={
@@ -4730,7 +4775,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             except Exception:
                 pass
             try:
-                df_sse = ak.stock_sns_sseinfo(symbol=sym)
+                with _network_timeout(10.0):
+                    df_sse = call_with_timeout(ak.stock_sns_sseinfo, 10.0, symbol=sym)
                 if df_sse is not None and not df_sse.empty:
                     df_sse = df_sse.rename(
                         columns={
@@ -4916,7 +4962,10 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             from .news.news_sentiment_pipeline import NewsSentimentPipeline
 
             pipeline = NewsSentimentPipeline()
-            df = pipeline.fetch_and_link(limit_per_source=limit_per_source)
+            with _network_timeout(15.0):
+                df = call_with_timeout(
+                    pipeline.fetch_and_link, 15.0, limit_per_source=limit_per_source
+                )
             return df if df is not None else pd.DataFrame()
         except Exception as e:
             log_api_error("get_realtime_news", e)
@@ -4960,7 +5009,8 @@ def get_market_spot_em(
               change_5min, change_60d, change_ytd
     """
     try:
-        df = ak.stock_zh_a_spot_em()
+        with _network_timeout(15.0):
+            df = call_with_timeout(ak.stock_zh_a_spot_em, 15.0)
 
         if df is None or df.empty:
             return pd.DataFrame()
@@ -5043,7 +5093,8 @@ def get_index_daily_tx(
         prefix = "sh" if code.startswith("000") else "sz"
         tx_symbol = f"{prefix}{code}"
 
-        df = ak.stock_zh_index_daily_tx(symbol=tx_symbol)
+        with _network_timeout(15.0):
+            df = call_with_timeout(ak.stock_zh_index_daily_tx, 15.0, symbol=tx_symbol)
 
         if df is None or df.empty:
             return pd.DataFrame()
@@ -5325,7 +5376,8 @@ def get_etf_list_em() -> pd.DataFrame:
     返回字段: 代码, 名称, 最新价, 涨跌幅, 成交量, 成交额, 开盘价, 最高价, 最低价, 昨收等
     """
     try:
-        df = ak.fund_etf_spot_em()
+        with _network_timeout(15.0):
+            df = call_with_timeout(ak.fund_etf_spot_em, 15.0)
 
         if df is None or df.empty:
             return pd.DataFrame()
@@ -5356,7 +5408,7 @@ def get_etf_hist_sina(
         sd = start_date.replace("-", "")[:8] if start_date else "20200101"
         ed = end_date.replace("-", "")[:8] if end_date else "20500101"
 
-        df = ak.fund_etf_hist_sina(symbol=sina_symbol)
+        df = call_akshare_in_subprocess("fund_etf_hist_sina", 20.0, symbol=sina_symbol)
 
         if df is None or df.empty:
             return pd.DataFrame()
@@ -5407,7 +5459,8 @@ def get_name_history_sina(symbol: str) -> pd.DataFrame:
         ak_symbol = symbol.split(".", maxsplit=1)[0] if "." in symbol else symbol
         code = ak_symbol.zfill(6)
 
-        df_all = call_with_timeout(ak.stock_info_sz_change_name, timeout=30.0)
+        with _network_timeout(30.0):
+            df_all = call_with_timeout(ak.stock_info_sz_change_name, timeout=30.0)
         if df_all is not None and not df_all.empty:
             df_sym = df_all[df_all["证券代码"].astype(str).str.zfill(6) == code]
             if not df_sym.empty:
@@ -5431,9 +5484,10 @@ def get_name_history_sina(symbol: str) -> pd.DataFrame:
                     df.index = pd.DatetimeIndex(df.index)
                     return df.sort_index()
 
-        df = call_with_timeout(
-            ak.stock_info_change_name, timeout=30.0, symbol=ak_symbol
-        )
+        with _network_timeout(30.0):
+            df = call_with_timeout(
+                ak.stock_info_change_name, timeout=30.0, symbol=ak_symbol
+            )
         if df is None or df.empty or len(df) < 2:
             return pd.DataFrame()
 
@@ -5458,7 +5512,7 @@ def get_concept_list_ths() -> pd.DataFrame:
     返回字段: 板块代码, 板块名称, 涨跌幅, 领涨股票等
     """
     try:
-        df = ak.stock_board_concept_info_ths()
+        df = call_akshare_in_subprocess("stock_board_concept_info_ths", 20.0)
 
         if df is None or df.empty:
             return pd.DataFrame()
@@ -5748,12 +5802,23 @@ def get_social_financing_shrzgm(
 
 
 def _is_py_mini_racer_broken() -> bool:
-    """检测 py_mini_racer 在当前环境是否可用（ARM macOS / Python 3.12 常见崩溃）"""
-    try:
-        import py_mini_racer
+    """检测 py_mini_racer 在当前环境是否可用（ARM macOS / Python 3.12 常见崩溃）。
 
-        py_mini_racer.MiniRacer()
-        return False
+    只探测 MiniRacer() 构造 + trivial eval 不够：本环境实测构造和 trivial
+    eval 均能成功，但真实的新浪日线解密调用仍会以 SIGSEGV 崩溃整个进程
+    （C 级致命错误，无法被 except 捕获）。改为在子进程里做一次真实的代表性
+    调用——段错误只会杀死子进程，父进程能安全地把这次探测判定为"broken"。
+    """
+    try:
+        df = call_akshare_in_subprocess(
+            "stock_zh_a_daily",
+            15.0,
+            symbol="sh600000",
+            start_date="20260101",
+            end_date="20260110",
+            adjust="qfq",
+        )
+        return df is None
     except Exception:
         return True
 
