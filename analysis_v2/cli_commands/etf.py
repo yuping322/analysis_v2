@@ -381,7 +381,9 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
 | Rebalance | Monthly (ME) |
 | Cash ETF | {CASH_ETF} |
 """
-    (out_dir / "report.md").write_text(report, encoding="utf-8")
+    from analysis_v2.core.md2html import write_md_and_html
+
+    write_md_and_html(out_dir / "report.md", report)
 
     out(f"  Done in {elapsed:.1f}s", style="green")
     out(f"  Annual Return: {metrics['annual_return'] * 100:.2f}%", style="bold")

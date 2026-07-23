@@ -91,11 +91,13 @@ class RunContext:
         )
 
     def write_report(self, category_dir: Path) -> None:
-        """写入 report.md — 供 __exit__ 或手动调用。"""
+        """写入 report.md + report.html — 供 __exit__ 或手动调用。"""
         if self._report_text is None:
             return
+        from .md2html import write_md_and_html
+
         out = self.output_dir(category_dir)
-        (out / "report.md").write_text(self._report_text, encoding="utf-8")
+        write_md_and_html(out / "report.md", self._report_text, title=self.command)
 
     def write_manifest(
         self,
@@ -118,6 +120,7 @@ class RunContext:
             "finished_at": now,
             "exit_code": ec,
             "elapsed_seconds": round(el, 3),
+            "outputs": ["report.md", "report.html", "result.json", "manifest.json"],
         }
         if extras:
             manifest.update(extras)

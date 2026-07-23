@@ -1143,7 +1143,18 @@ class SessionDataSource:
                         if len(s_df) < count:
                             self._pop_daily_variants(s_low)
 
-            uncached = [s for s in self._symbols if s not in self._daily]
+            # Empty guard entries are placeholders created by _preload_daily;
+            # they must not prevent the first batch reload from including the
+            # corresponding symbols.
+            uncached = [
+                s
+                for s in self._symbols
+                if s not in self._daily
+                or not any(
+                    isinstance(frame, pd.DataFrame) and not frame.empty
+                    for frame in self._daily.get(s, {}).values()
+                )
+            ]
             if sym_str not in self._daily and sym_str not in uncached:
                 uncached.append(sym_str)
             if not uncached:

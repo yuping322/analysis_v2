@@ -2035,7 +2035,7 @@ class TushareDataSource(AbstractDataSource):
         try:
             self._ensure_pro()
             df = self._pro.cb_daily(
-                ts_code=symbol,
+                ts_code=symbol or None,
                 start_date=self._normalize_date(start_date) if start_date else None,
                 end_date=self._normalize_date(end_date) if end_date else None,
             )

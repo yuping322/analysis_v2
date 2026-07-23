@@ -753,13 +753,24 @@ def _build_meta_rows() -> list[dict[str, str]]:
 def register_all() -> int:
     """注册所有外置元数据因子到 registry。
 
-    幂等语义：若 registry 已有同名因子 *且* 该因子定义了 ``compute_batch``（真实
-    计算因子），则跳过注册（保留强实现）。详见 ``FactorRegistry._register_direct``。
+    幂等语义：若 registry 已有同名因子 *且* 该因子不是 CachedPanelFactor
+    （即非空壳的强实现，定义了真实的 compute/compute_batch 逻辑），则跳过
+    注册保留强实现。详见 ``FactorRegistry._register_direct``。
     """
     rows = _build_meta_rows()
     n_new = 0
+    n_skipped = 0
+    existing = FactorRegistry.list_factors()
     for r in rows:
         name = r["factor"]
+        if name in existing:
+            try:
+                cur = FactorRegistry.get(name)
+            except ValueError:
+                cur = None
+            if cur is not None and not isinstance(cur, CachedPanelFactor):
+                n_skipped += 1
+                continue
         instance = CachedPanelFactor(
             name=name,
             category=r["category"],
@@ -769,8 +780,10 @@ def register_all() -> int:
         FactorRegistry.register(name, instance)
         n_new += 1
     logger.info(
-        "external_meta: registered %d CachedPanelFactor instances (raw_* + talib_* + misc)",
+        "external_meta: registered %d CachedPanelFactor instances "
+        "(raw_* + talib_* + misc); skipped %d strong-impl",
         n_new,
+        n_skipped,
     )
     return n_new
 

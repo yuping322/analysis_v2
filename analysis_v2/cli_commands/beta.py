@@ -583,8 +583,11 @@ def _cmd_run(args: argparse.Namespace) -> int:
     (output_dir / "manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False, default=str)
     )
-    (output_dir / "report.md").write_text(
-        _generate_report(config_name, config, start, end, top_n, m, bm)
+    from analysis_v2.core.md2html import write_md_and_html
+
+    write_md_and_html(
+        output_dir / "report.md",
+        _generate_report(config_name, config, start, end, top_n, m, bm),
     )
 
     # Console summary
@@ -743,15 +746,18 @@ def _cmd_etf_alpha(args: argparse.Namespace) -> int:
     (output_dir / "manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False, default=str)
     )
-    (output_dir / "report.md").write_text(
+    from analysis_v2.core.md2html import write_md_and_html
+
+    write_md_and_html(
+        output_dir / "report.md",
         f"# ETF+Alpha Two-Layer\n\n"
-        f"Period: {start} → {end}\n\n"
+        f"Period: {start} \u2192 {end}\n\n"
         f"| Metric | Value |\n|--------|------|\n"
         f"| AnnRet | {m['annual_return']:.2%} |\n"
         f"| Sharpe | {m['sharpe_ratio']:.2f} |\n"
         f"| MaxDD  | {m['max_drawdown']:.2%} |\n"
         f"| Calmar | {m['calmar_ratio']:.2f} |\n"
-        f"| IR     | {m['ir']:.2f} |\n"
+        f"| IR     | {m['ir']:.2f} |\n",
     )
     print(f"\nOutput: {output_dir}")
     if args.json:

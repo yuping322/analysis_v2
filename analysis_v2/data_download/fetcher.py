@@ -1860,6 +1860,29 @@ class DataFetcher:
             end_date=ctx.end_date_str,
         )
 
+    @register_handler("convert_bond_hist")
+    def _fetch_convert_bond_hist(self, ctx: FetchContext) -> int:
+        """可转债日线；不得使用股票全集作为债券代码。"""
+        symbols = ctx.symbols
+        try:
+            bonds = self._manager.read("convert_bond_list")
+            if bonds is not None and not bonds.empty:
+                code_col = "symbol" if "symbol" in bonds.columns else "bond_code"
+                if code_col in bonds.columns:
+                    symbols = bonds[code_col].dropna().astype(str).unique().tolist()
+        except Exception as e:
+            logger.warning("读取 convert_bond_list 失败，沿用传入代码: %s", e)
+        return self._fetch_and_store(
+            "convert_bond_hist",
+            lambda s, sd, ed: self._ds.get_convert_bond_hist(
+                symbol=s, start_date=sd, end_date=ed
+            ),
+            symbols,
+            context_key="symbol",
+            start_date=ctx.start_date_str,
+            end_date=ctx.end_date_str,
+        )
+
     @register_handler("fund_portfolio")
     def _fetch_fund_portfolio(self, ctx: FetchContext) -> int:
         """基金持仓"""

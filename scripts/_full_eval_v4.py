@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import gc
 import glob
+import html
 import json
 import logging
 import multiprocessing as mp
@@ -208,7 +209,260 @@ def _build_factor_list(start: str, end: str, min_files: int) -> tuple[list[str],
     return factors, dict(factor_file_count)
 
 
+
 # ── Main pipeline ───────────────────────────────────────────────────
+
+def _build_category_lookup() -> dict[str, str]:
+    """Build {factor_name: category} lookup from FactorRegistry."""
+    try:
+        from analysis_v2.factors import FactorRegistry
+        reg = FactorRegistry()
+        f2c: dict[str, str] = {}
+        for c in reg.list_categories():
+            for f in reg.list_factors(category=c):
+                f2c[f] = c
+        return f2c
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def _category_top_picks(
+    p1_top: pd.DataFrame,
+    gate_df: pd.DataFrame,
+    f2c: dict[str, str],
+    min_ir: float = 0.30,
+) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
+    """For each registered category, return top factors by |ic_ir| >= min_ir.
+
+    Returns (per_category_top1, per_category_top3).
+    """
+    if p1_top.empty:
+        return [], {}
+    df = p1_top.copy()
+    df["category"] = df["factor"].map(
+        lambda n: f2c.get(n) or next(
+            (f2c[k] for k in f2c if k.lower() == n.lower()), None
+        )
+    )
+    gate_pass_set = set()
+    if not gate_df.empty and "gate_pass" in gate_df.columns:
+        gate_pass_set = set(gate_df.loc[gate_df["gate_pass"].astype(bool), "factor"])
+
+    top1: list[dict[str, Any]] = []
+    top3: dict[str, list[dict[str, Any]]] = {}
+    for cat, g in df.groupby("category"):
+        if cat is None or pd.isna(cat):
+            continue
+        g_sorted = g.reindex(g["ic_ir"].abs().sort_values(ascending=False).index)
+        picks: list[dict[str, Any]] = []
+        for _, r in g_sorted.head(3).iterrows():
+            if abs(r["ic_ir"]) < min_ir:
+                continue
+            picks.append({
+                "factor": r["factor"],
+                "ic_mean": float(r["ic_mean"]),
+                "ic_ir": float(r["ic_ir"]),
+                "n_dates": int(r.get("n_dates", 0)),
+                "gate_pass": r["factor"] in gate_pass_set,
+            })
+        if not picks:
+            continue
+        top3[str(cat)] = picks
+        top1.append({**picks[0], "category": str(cat)})
+    top1.sort(key=lambda d: -abs(d["ic_ir"]))
+    return top1, top3
+
+
+def _render_html_report(
+    *,
+    out_dir: Path,
+    start: str,
+    end: str,
+    min_files: int,
+    min_dates: int,
+    n_target: int,
+    n_p1_all: int,
+    n_p1: int,
+    workers: int,
+    chunk_size: int,
+    elapsed_p1: float,
+    elapsed_p2: float,
+    elapsed_total: float,
+    n_chunk_errors: int,
+    results_top: pd.DataFrame,
+    gate_df: pd.DataFrame,
+    champions: list[dict[str, Any]],
+    v3_pass: set[str] | None,
+    f2c: dict[str, str],
+) -> str:
+    """Render report.html with summary, top-30, gate results, v3 overlap, category picks."""
+    rows_top30 = results_top.head(30).copy() if not results_top.empty else pd.DataFrame()
+    n_pass = int((gate_df["gate_pass"].astype(bool).sum()) if not gate_df.empty and "gate_pass" in gate_df.columns else 0)
+    n_gate_total = len(gate_df)
+
+    # Category picks
+    per_cat_top1, per_cat_top3 = _category_top_picks(results_top, gate_df, f2c, min_ir=0.30)
+
+    # v3 overlap
+    v4_pass = {c["name"] for c in champions}
+    overlap = sorted(v3_pass & v4_pass) if v3_pass else []
+    v3_only = sorted(v3_pass - v4_pass) if v3_pass else []
+    v4_only = sorted(v4_pass - v3_pass) if v3_pass else []
+
+    parts: list[str] = []
+    parts.append("<!doctype html>")
+    parts.append("<html lang='zh-CN'><head><meta charset='utf-8'>")
+    parts.append("<title>Full Factor IC Scan Report (v4)</title>")
+    parts.append("<style>")
+    parts.append(
+        "body{font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;"
+        "margin:0;padding:0;color:#1a1a1a;background:#fafafa;line-height:1.55}"
+    )
+    parts.append("main{max-width:1200px;margin:24px auto;padding:0 20px}")
+    parts.append("h1{font-size:22px;margin:0 0 4px}")
+    parts.append("h2{font-size:18px;margin:28px 0 10px;border-bottom:1px solid #ddd;padding-bottom:4px}")
+    parts.append("h3{font-size:15px;margin:20px 0 8px;color:#444}")
+    parts.append(".meta{color:#555;font-size:13px;margin-bottom:12px}")
+    parts.append("table{border-collapse:collapse;width:100%;font-size:13px;background:#fff}")
+    parts.append("th,td{padding:6px 10px;border:1px solid #e0e0e0;text-align:left;vertical-align:top}")
+    parts.append("th{background:#f0f0f0;font-weight:600}")
+    parts.append("tr:nth-child(even) td{background:#fafafa}")
+    parts.append(".pass{color:#0a7d20;font-weight:600}")
+    parts.append(".fail{color:#c0392b;font-weight:600}")
+    parts.append(".pill{display:inline-block;padding:2px 8px;border-radius:11px;font-size:11px;background:#eee;margin-right:4px}")
+    parts.append(".pill.ok{background:#d6f5d6;color:#0a7d20}")
+    parts.append(".pill.no{background:#f8d7da;color:#7a1b25}")
+    parts.append(".pill.warn{background:#fff3cd;color:#7a5b00}")
+    parts.append(".grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;margin-top:10px}")
+    parts.append(".card{background:#fff;border:1px solid #e0e0e0;border-radius:6px;padding:12px}")
+    parts.append(".card h4{margin:0 0 6px;font-size:13px;color:#666}")
+    parts.append(".card .big{font-size:20px;font-weight:600;margin:2px 0}")
+    parts.append(".cat-section{margin:8px 0 14px;padding:10px;background:#fff;border:1px solid #e0e0e0;border-radius:6px}")
+    parts.append(".cat-title{font-weight:600;font-size:14px;margin-bottom:4px;color:#333}")
+    parts.append("code{background:#f4f4f4;padding:1px 4px;border-radius:3px;font-size:12px}")
+    parts.append("</style></head><body><main>")
+
+    parts.append("<h1>Full Factor IC Scan Report (v4)</h1>")
+    parts.append("<div class='meta'>")
+    parts.append(
+        f"<span class='pill ok'>{html.escape(start)} ~ {html.escape(end)}</span>"
+        f"<span class='pill'>min-files={min_files}</span>"
+        f"<span class='pill'>min-dates={min_dates}</span>"
+        f"<span class='pill'>workers={workers}, chunk={chunk_size}</span>"
+    )
+    parts.append("</div>")
+
+    # Summary cards
+    parts.append("<div class='grid'>")
+    parts.append(f"<div class='card'><h4>Target scanned</h4><div class='big'>{n_target}</div></div>")
+    parts.append(f"<div class='card'><h4>Valid IC (all)</h4><div class='big'>{n_p1_all}</div></div>")
+    parts.append(f"<div class='card'><h4>Valid IC (filtered)</h4><div class='big'>{n_p1}</div></div>")
+    parts.append(f"<div class='card'><h4>Gate pass</h4><div class='big'>{n_pass}/{n_gate_total}</div></div>")
+    parts.append(f"<div class='card'><h4>Champions</h4><div class='big'>{len(champions)}</div></div>")
+    parts.append(f"<div class='card'><h4>Chunk errors</h4><div class='big'>{n_chunk_errors}</div></div>")
+    parts.append(
+        f"<div class='card'><h4>Time</h4><div class='big'>{elapsed_total:.0f}s</div>"
+        f"<div style='font-size:11px;color:#666'>P1 {elapsed_p1:.0f}s · P2 {elapsed_p2:.0f}s</div></div>"
+    )
+    parts.append("</div>")
+
+    # Top 30
+    parts.append("<h2>Top 30 by |IC_IR| (after min-dates filter)</h2>")
+    if not rows_top30.empty:
+        parts.append("<table><thead><tr><th>#</th><th>Factor</th><th>IC Mean</th><th>IC IR</th><th>n_dates</th><th>Score</th></tr></thead><tbody>")
+        for i, (_, row) in enumerate(rows_top30.iterrows(), 1):
+            parts.append(
+                f"<tr><td>{i}</td><td><code>{html.escape(str(row['factor']))}</code></td>"
+                f"<td>{row['ic_mean']:.4f}</td><td>{row['ic_ir']:.3f}</td>"
+                f"<td>{int(row.get('n_dates', 0))}</td>"
+                f"<td>{row.get('score', 0):.1f}</td></tr>"
+            )
+        parts.append("</tbody></table>")
+    else:
+        parts.append("<p><em>No valid IC results.</em></p>")
+
+    # Gate results
+    parts.append(f"<h2>Gate Results ({n_pass}/{n_gate_total} passed)</h2>")
+    if not gate_df.empty:
+        parts.append("<table><thead><tr><th>Factor</th><th>IC</th><th>IR</th><th>t_stat</th><th>Coverage</th><th>Pass</th></tr></thead><tbody>")
+        for _, row in gate_df.iterrows():
+            ok = bool(row.get("gate_pass", False))
+            cls = "pass" if ok else "fail"
+            sym = "✓" if ok else "✗"
+            parts.append(
+                f"<tr><td><code>{html.escape(str(row['factor']))}</code></td>"
+                f"<td>{(row.get('ic_mean', 0) or 0):.4f}</td>"
+                f"<td>{(row.get('ic_ir', 0) or 0):.3f}</td>"
+                f"<td>{(row.get('t_stat', 0) or 0):.3f}</td>"
+                f"<td>{(row.get('coverage', 0) or 0):.2f}</td>"
+                f"<td class='{cls}'>{sym}</td></tr>"
+            )
+        parts.append("</tbody></table>")
+
+    # Champions
+    parts.append(f"<h2>Champions ({len(champions)})</h2>")
+    if champions:
+        parts.append("<table><thead><tr><th>Factor</th><th>IC</th><th>IR</th><th>t_stat</th><th>Coverage</th></tr></thead><tbody>")
+        for c in champions:
+            parts.append(
+                f"<tr><td><code>{html.escape(str(c['name']))}</code></td>"
+                f"<td>{c.get('ic_mean', 0):.4f}</td>"
+                f"<td>{c.get('ic_ir', 0):.3f}</td>"
+                f"<td>{c.get('t_stat', 0):.3f}</td>"
+                f"<td>{c.get('coverage', 0):.2f}</td></tr>"
+            )
+        parts.append("</tbody></table>")
+
+    # v3 vs v4 overlap
+    if v3_pass is not None:
+        parts.append("<h2>v3 vs v4 Champion Overlap</h2>")
+        parts.append(
+            f"<div class='meta'>v3 passed: <b>{len(v3_pass)}</b> · "
+            f"v4 passed: <b>{len(v4_pass)}</b> · overlap: <b>{len(overlap)}</b></div>"
+        )
+        if overlap:
+            parts.append("<h3>Overlap</h3><div>")
+            for f in overlap:
+                parts.append(f"<span class='pill ok'><code>{html.escape(f)}</code></span>")
+            parts.append("</div>")
+        if v3_only:
+            parts.append("<h3>v3-only dropped</h3><div>")
+            for f in v3_only:
+                parts.append(f"<span class='pill no'><code>{html.escape(f)}</code></span>")
+            parts.append("</div>")
+        if v4_only:
+            parts.append("<h3>v4-only new</h3><div>")
+            for f in v4_only:
+                parts.append(f"<span class='pill warn'><code>{html.escape(f)}</code></span>")
+            parts.append("</div>")
+
+    # Per-category picks
+    parts.append("<h2>Per-Category Picks (|IR| ≥ 0.30)</h2>")
+    if per_cat_top3:
+        for cat, picks in sorted(per_cat_top3.items()):
+            top_pick = picks[0]
+            parts.append(f"<div class='cat-section'>")
+            parts.append(
+                f"<div class='cat-title'>{html.escape(cat)} "
+                f"<span class='pill {('ok' if top_pick['gate_pass'] else 'no')}'>"
+                f"{'gate ✓' if top_pick['gate_pass'] else 'gate ✗'}</span></div>"
+            )
+            parts.append("<table><thead><tr><th>Factor</th><th>IC</th><th>IR</th><th>n_dates</th><th>Gate</th></tr></thead><tbody>")
+            for p in picks:
+                parts.append(
+                    f"<tr><td><code>{html.escape(p['factor'])}</code></td>"
+                    f"<td>{p['ic_mean']:.4f}</td><td>{p['ic_ir']:.3f}</td>"
+                    f"<td>{p['n_dates']}</td>"
+                    f"<td class='{('pass' if p['gate_pass'] else 'fail')}'>"
+                    f"{'✓' if p['gate_pass'] else '✗'}</td></tr>"
+                )
+            parts.append("</tbody></table></div>")
+    else:
+        parts.append("<p><em>No factor above |IR| ≥ 0.30 in any registered category.</em></p>")
+
+    parts.append("</main></body></html>")
+    return "".join(parts)
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Full factor IC scan v4")

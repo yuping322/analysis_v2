@@ -87,7 +87,29 @@ def load_factor_list(path: Path) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def render_html(df: pd.DataFrame) -> str:
+def render_html(df: pd.DataFrame, trend_df: "pd.DataFrame | None" = None) -> str:
+    has_trend = trend_df is not None and not trend_df.empty
+    if has_trend:
+        df = df.merge(trend_df, on="factor", how="left")
+
+    def _trend_cell(row, col: str, fmt_ndig: int = 3) -> str:
+        if not has_trend or col not in row:
+            return "<td class='num'>—</td>"
+        v = row.get(col)
+        if v is None or (isinstance(v, float) and pd.isna(v)):
+            return "<td class='num nan'>—</td>"
+        cls = "num"
+        if col == "delta_ir":
+            try:
+                fv = float(v)
+                if fv > 0.05:
+                    cls = "num trend-up"
+                elif fv < -0.05:
+                    cls = "num trend-down"
+            except Exception:
+                pass
+        return f"<td class='{cls}'>{fmt(v, fmt_ndig)}</td>"
+
     rows_html = []
     for _, row in df.iterrows():
         cls = ""
@@ -127,7 +149,10 @@ def render_html(df: pd.DataFrame) -> str:
             f"<td class='desc'>{detail_cell}</td>"
             f"<td class='num'>{fmt(row.get('ic_mean'))}</td>"
             f"<td class='num'>{fmt(row.get('ic_ir'))}</td>"
-            f"<td class='num'>{fmt(row.get('ic_t_stat'))}</td>"
+            + (_trend_cell(row, "ic_h1") + _trend_cell(row, "ir_h1")
+               + _trend_cell(row, "ic_h2") + _trend_cell(row, "ir_h2")
+               + _trend_cell(row, "delta_ir") if has_trend else "")
+            + f"<td class='num'>{fmt(row.get('ic_t_stat'))}</td>"
             f"<td class='num'>{fmt(row.get('ic_p_value'), 4)}</td>"
             f"<td class='num'>{fmt_int(row.get('n_dates_ic'))}</td>"
             f"<td class='num'>{fmt(row.get('coverage'), 3)}</td>"
@@ -180,6 +205,10 @@ tr.champion {{ background: #fff7e6; }}
 tr.champion:hover {{ background: #fff1d6; }}
 tr.pass {{ background: #f0faef; }}
 tr.dropped {{ opacity: 0.55; }}
+td.trend-up {{ color: #389e0d; font-weight: 500; }}
+td.trend-down {{ color: #cf1322; font-weight: 500; }}
+.legend .trend-up {{ background: #f6ffed; border: 1px solid #b7eb8f; color: #389e0d; }}
+.legend .trend-down {{ background: #fff1f0; border: 1px solid #ffa39e; color: #cf1322; }}
 .num.nan {{ color: #aaa; }}
 .legend {{ margin: 10px 0; font-size: 12px; color: #555; }}
 .legend span {{ display: inline-block; padding: 2px 6px; margin-right: 8px; border-radius: 3px; }}
@@ -195,6 +224,8 @@ tr.dropped {{ opacity: 0.55; }}
   <span class='champion'>★ Champion</span>
   <span class='pass'>✓ Gate pass</span>
   <span class='dropped'>Dedup dropped</span>
+  <span class='trend-up'>↑ 后半段 IC-IR 增强</span>
+  <span class='trend-down'>↓ 后半段 IC-IR 衰减</span>
   <span>共 {len(df)} 个因子</span>
 </div>
 <table id='t'>
@@ -204,6 +235,7 @@ tr.dropped {{ opacity: 0.55; }}
   <th class='desc'>Intro & Detail</th>
   <th>IC Mean</th>
   <th>IC IR</th>
+  {"<th>IC H1</th><th>IR H1</th><th>IC H2</th><th>IR H2</th><th>Δ IR</th>" if has_trend else ""}
   <th>IC t</th>
   <th>IC p</th>
   <th>n_days_IC</th>
@@ -286,6 +318,12 @@ def main() -> int:
         default=None,
         help="HTML 输出路径（默认 = <eval_dir>/full_eval_with_meta.html）",
     )
+    ap.add_argument(
+        "--trend-csv",
+        default=None,
+        help="可选 trend_half_split.csv (cols: factor, ic_h1, ir_h1, ic_h2, "
+             "ir_h2, delta_ir, n_h1, n_h2)",
+    )
     args = ap.parse_args()
 
     eval_dir = Path(args.eval_dir)
@@ -367,9 +405,14 @@ def main() -> int:
 
     merged = merged.drop(columns=["_fl_exact", "_factor_lower"])
 
+    trend_df = None
+    if args.trend_csv:
+        trend_df = pd.read_csv(args.trend_csv)
+        print(f"Loaded trend: {len(trend_df)} rows from {args.trend_csv}")
+
     out_path = Path(args.out) if args.out else eval_dir / "full_eval_with_meta.html"
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    html = render_html(merged)
+    html = render_html(merged, trend_df=trend_df)
     out_path.write_text(html, encoding="utf-8")
     print(f"HTML → {out_path} ({len(html) / 1024:.0f} KB)")
     return 0

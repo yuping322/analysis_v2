@@ -340,7 +340,9 @@ def main() -> int:
         report = f"# S2 分析失败\n\n```\n{e}\n```"
         (out_dir / "error.txt").write_text(str(e))
 
-    (out_dir / "report.md").write_text(report, encoding="utf-8")
+    from analysis_v2.core.md2html import write_md_and_html
+
+    write_md_and_html(out_dir / "report.md", report)
     manifest = {
         "run_id": run_id,
         "command": "sentiment-s2",

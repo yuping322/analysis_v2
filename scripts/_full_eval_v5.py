@@ -675,9 +675,13 @@ def main() -> int:
                 f"P3 dedup (|corr| > {DEDUP_CORR}): "
                 f"{len(champions_raw)} → {len(champions)} (dropped {len(dropped)})"
             )
+            # 长度对齐：kept/dropped 数量可能不等，对齐到 max(len(kept), len(dropped))
+            n_kept = len(champions)
+            n_dropped = len(dropped)
+            n_row = max(n_kept, n_dropped)
             pd.DataFrame(
-                {"kept": [c["name"] for c in champions],
-                 "dropped": dropped + [""] * (len(champions) - len(dropped))}
+                {"kept": [c["name"] for c in champions] + [""] * (n_row - n_kept),
+                 "dropped": dropped + [""] * (n_row - n_dropped)}
             ).to_csv(out_dir / "champions_dedup.csv", index=False)
         else:
             champions = champions_raw

@@ -271,8 +271,38 @@ def main() -> int:
     return 0
 
 
-def render_html(df: pd.DataFrame) -> str:
-    """Total summary table HTML — sortable, no external deps."""
+def render_html(df: pd.DataFrame, trend_df: pd.DataFrame | None = None) -> str:
+    """Total summary table HTML — sortable, no external deps.
+
+    Args:
+        df: full_eval 主表
+        trend_df: 可选前/后半段 IC-IR 趋势数据
+            cols: factor, ic_h1, ir_h1, ic_h2, ir_h2, delta_ir, n_h1, n_h2
+    """
+    # trend merge
+    if trend_df is not None and not trend_df.empty:
+        df = df.merge(trend_df, on="factor", how="left")
+    has_trend = trend_df is not None and not trend_df.empty
+
+    def _trend_cell(row, col: str, fmt_ndig: int = 3) -> str:
+        """trend cell + 着色。"""
+        if not has_trend or col not in row:
+            return "<td class='num'>—</td>"
+        v = row.get(col)
+        if v is None or pd.isna(v):
+            return "<td class='num nan'>—</td>"
+        cls = "num"
+        if col == "delta_ir":
+            try:
+                fv = float(v)
+                if fv > 0.05:
+                    cls = "num trend-up"
+                elif fv < -0.05:
+                    cls = "num trend-down"
+            except Exception:
+                pass
+        return f"<td class='{cls}'>{fmt(v, fmt_ndig)}</td>"
+
     rows_html = []
     for _, row in df.iterrows():
         cls = ""
@@ -287,14 +317,17 @@ def render_html(df: pd.DataFrame) -> str:
             f"<td>{row['factor']}</td>"
             f"<td class='num'>{fmt(row.get('ic_mean'))}</td>"
             f"<td class='num'>{fmt(row.get('ic_ir'))}</td>"
-            f"<td class='num'>{fmt(row.get('ic_t_stat'))}</td>"
+            + (_trend_cell(row, "ic_h1") + _trend_cell(row, "ir_h1")
+               + _trend_cell(row, "ic_h2") + _trend_cell(row, "ir_h2")
+               + _trend_cell(row, "delta_ir") if has_trend else "")
+            +             f"<td class='num'>{fmt(row.get('ic_t_stat'))}</td>"
             f"<td class='num'>{fmt(row.get('ic_p_value'), 4)}</td>"
-            f"<td class='num'>{int(row.get('n_dates_ic', 0) or 0)}</td>"
+            f"<td class='num'>{_safe_int(row.get('n_dates_ic'))}</td>"
             f"<td class='num'>{fmt(row.get('coverage'), 3)}</td>"
-            f"<td class='num'>{int(row.get('n_symbols', 0) or 0)}</td>"
+            f"<td class='num'>{_safe_int(row.get('n_symbols'))}</td>"
             f"<td class='num'>{fmt(row.get('ls_mean'), 6)}</td>"
             f"<td class='num'>{fmt(row.get('ls_sharpe'), 3)}</td>"
-            f"<td class='num'>{int(row.get('ls_n_days', 0) or 0)}</td>"
+            f"<td class='num'>{_safe_int(row.get('ls_n_days'))}</td>"
             f"<td class='num'>{fmt(row.get('ls_t_stat'))}</td>"
             f"<td class='num'>{fmt(row.get('ls_p_value'), 4)}</td>"
             f"<td class='num'>{fmt(row.get('grp_top_mean'), 6)}</td>"
@@ -329,6 +362,10 @@ tr.champion {{ background: #fff7e6; }}
 tr.champion:hover {{ background: #fff1d6; }}
 tr.pass {{ background: #f0faef; }}
 tr.dropped {{ opacity: 0.55; }}
+td.trend-up {{ color: #389e0d; font-weight: 500; }}
+td.trend-down {{ color: #cf1322; font-weight: 500; }}
+.legend .trend-up {{ background: #f6ffed; border: 1px solid #b7eb8f; color: #389e0d; }}
+.legend .trend-down {{ background: #fff1f0; border: 1px solid #ffa39e; color: #cf1322; }}
 .num.nan {{ color: #aaa; }}
 .legend {{ margin: 10px 0; font-size: 12px; color: #555; }}
 .legend span {{ display: inline-block; padding: 2px 6px; margin-right: 8px; border-radius: 3px; }}
@@ -344,6 +381,8 @@ tr.dropped {{ opacity: 0.55; }}
   <span class='champion'>★ Champion</span>
   <span class='pass'>✓ Gate pass</span>
   <span class='dropped'>Dedup dropped</span>
+  <span class='trend-up'>↑ 后半段 IC-IR 增强</span>
+  <span class='trend-down'>↓ 后半段 IC-IR 衰减</span>
   <span>共 {len(df)} 个因子</span>
 </div>
 <table id='t'>
@@ -351,6 +390,7 @@ tr.dropped {{ opacity: 0.55; }}
   <th>Factor</th>
   <th>IC Mean</th>
   <th>IC IR</th>
+  {"<th>IC H1</th><th>IR H1</th><th>IC H2</th><th>IR H2</th><th>Δ IR</th>" if has_trend else ""}
   <th>IC t</th>
   <th>IC p</th>
   <th>n_days_IC</th>
@@ -413,6 +453,21 @@ def fmt(v, ndigits=4) -> str:
     if isinstance(v, (float, np.floating)):
         return f"{v:.{ndigits}f}"
     return str(v)
+
+
+def _safe_int(v) -> str:
+    """int() 容错：NaN / None / 不能转的返回 '—'。"""
+    if v is None:
+        return "—"
+    try:
+        if pd.isna(v):
+            return "—"
+    except Exception:
+        pass
+    try:
+        return str(int(v))
+    except Exception:
+        return str(v)
 
 
 if __name__ == "__main__":

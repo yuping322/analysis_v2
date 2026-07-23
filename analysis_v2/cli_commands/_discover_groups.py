@@ -605,7 +605,9 @@ def _write_report(
                 f"{r['sharpe']} | {r['max_drawdown']} | {r['win_rate']} |"
             )
 
-    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    from analysis_v2.core.md2html import write_md_and_html
+
+    write_md_and_html(out_dir / "report.md", "\n".join(lines))
 
 
 def _write_result_json(

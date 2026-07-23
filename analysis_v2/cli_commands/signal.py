@@ -345,8 +345,9 @@ def _cmd_entry_overlay(args: argparse.Namespace) -> int:
                 lines.append("|------|-----|")
                 for fname, fval in factors.items():
                     lines.append(f"| {fname} | {fval:.4f} |")
-        with open(out_dir / "report.md", "w", encoding="utf-8") as f:
-            f.write("\n".join(lines))
+        from analysis_v2.core.md2html import write_md_and_html
+
+        write_md_and_html(out_dir / "report.md", "\n".join(lines))
 
         manifest = {
             "run_id": ctx.run_id,

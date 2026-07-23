@@ -733,7 +733,9 @@ def _run_backtest_batch_impl(
                 rel = str(p.relative_to(out_dir))
                 name = p.stem.replace("_", " ").title()
                 report_lines.append(f"![{name}]({rel})\n")
-        (out_dir / "report.md").write_text("\n".join(report_lines), encoding="utf-8")
+        from analysis_v2.core.md2html import write_md_and_html
+
+        write_md_and_html(out_dir / "report.md", "\n".join(report_lines))
 
         logger.info("batch results saved to %s/", out_dir)
         if has_run_context():
@@ -977,7 +979,9 @@ def _run_backtest_compare_impl(**kwargs) -> int:
                 rel = str(p.relative_to(out_dir))
                 name = p.stem.replace("_", " ").title()
                 report_lines.append(f"![{name}]({rel})\n")
-        (out_dir / "report.md").write_text("\n".join(report_lines), encoding="utf-8")
+        from analysis_v2.core.md2html import write_md_and_html
+
+        write_md_and_html(out_dir / "report.md", "\n".join(report_lines))
 
         logger.info("compare results saved to %s/", out_dir)
         if has_run_context():
@@ -1148,7 +1152,9 @@ def _cmd_backtest_compare(args: argparse.Namespace) -> int:
                 rel = str(p.relative_to(out_dir))
                 name = p.stem.replace("_", " ").title()
                 report_lines.append(f"![{name}]({rel})\n")
-        (out_dir / "report.md").write_text("\n".join(report_lines), encoding="utf-8")
+        from analysis_v2.core.md2html import write_md_and_html
+
+        write_md_and_html(out_dir / "report.md", "\n".join(report_lines))
 
         logger.info("compare results saved to %s/", out_dir)
         if has_run_context():
@@ -1786,7 +1792,9 @@ def _write_regime_timing_report(
         ]
     )
 
-    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    from analysis_v2.core.md2html import write_md_and_html
+
+    write_md_and_html(out_dir / "report.md", "\n".join(lines))
 
 
 # ═══ Unified run dispatch ═══════════════════════════════════════

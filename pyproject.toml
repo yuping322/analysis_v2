@@ -197,7 +197,7 @@ ignore = [
 "analysis_v2/data/__init__.py" = ["T201"]
 "examples/**/*" = ["T201"]
 "scripts/**/*" = ["T201"]
-"scripts/wip_etf_timing/**/*" = [
+"analysis_v2/factors/etf_timing/**/*" = [
     "TID252",      # 相对导入（包内一致风格）
     "PLC0415",     # lazy import (避免循环 / 数据源 lazy 装载)
     "S110",        # try-except-pass
@@ -213,7 +213,6 @@ ignore = [
     "E501",
     "PLR2004",
     "PD011",
-    "INP001",      # 隐式 namespace 包
     "BLE001",      # blind except
     "N806",        # 非 UPPER_CASE 全局常量
     "T201",

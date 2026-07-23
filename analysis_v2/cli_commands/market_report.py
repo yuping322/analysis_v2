@@ -149,7 +149,9 @@ def _cmd_report(args: argparse.Namespace) -> int:
         from analysis_v2.core.config import TEMP_REPORTS_DIR
         out_path = TEMP_REPORTS_DIR / f"market_report_{latest_date.strftime('%Y%m%d')}.md"
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(md_text, encoding="utf-8")
+    from analysis_v2.core.md2html import write_md_and_html
+
+    write_md_and_html(out_path, md_text)
 
     if args.json:
         import json

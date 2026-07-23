@@ -22,6 +22,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from scipy.stats import pearsonr, spearmanr
 
 # ─────────────────── 常量 ───────────────────
 
@@ -115,44 +116,36 @@ class LookaheadAuditResult:
 
 # ─────────────────── 公开 API ───────────────────
 
-def classify_factor(name: str, registry_meta: dict | None = None) -> tuple[str, str]:
-    """根据因子名字与 registry meta 归 class / subclass。
-
-    与批量脚本里的同名函数保持一致；这里抽出供调用者复用。
-    """
-    if name in LABEL_NAMES or name.startswith("label_") or name.startswith("target_"):
+def classify_factor(  # noqa: C901, PLR0911
+    name: str, registry_meta: dict | None = None,
+) -> tuple[str, str]:
+    """根据因子名字与 registry meta 归 class / subclass。"""
+    # 1. label
+    if name in LABEL_NAMES or name.startswith(("label_", "target_")):
         return "label", name.split("_")[0] if "_" in name else "label"
+    # 2. meta_data
     if name in META_NAMES:
         return "meta_data", name
-    if name.startswith("dt_") or name.startswith("block_deal_") or name.startswith("dragon_tiger_"):
+    # 3. event_flow
+    if name.startswith(("dt_", "block_deal_", "dragon_tiger_")):
         return "event_flow", "dragon_tiger" if name.startswith("dt_") else "block_deal"
     if name.startswith("raw_money_flow_"):
         return "event_flow", "money_flow"
+    # 4. raw_price_volume (lag + today)
     if re.match(r"^raw_[a-z_]+_lag\d+$", name):
         base = re.match(r"^raw_(.*?)_lag\d+$", name)
         return "raw_price_volume", f"raw_{base.group(1)}_lag" if base else "raw_pv_lag"
-    if name in {"close", "open", "high", "low", "amount", "volume", "vwap",
-                 "pe", "pb", "ps", "pcf", "market_cap",
-                 "circulating_cap", "capitalization", "total_share"}:
+    if name in _RAW_TODAY_NAMES:
         return "raw_price_volume", "raw_today"
-    if name.startswith("alpha101_"):
-        return "derived_alpha", "alpha101"
-    if name.startswith("qlib_alpha158_"):
-        return "derived_alpha", "qlib_alpha158"
-    if name.startswith("talib_"):
-        return "derived_alpha", "talib"
-    if name.startswith("prod_"):
-        return "derived_alpha", "production_pool"
-    if name.startswith("emac_") or name in {"mac60", "mac120", "mac20", "mac26"}:
-        return "derived_alpha", "emac"
-    if name.startswith("cr_") or name in {"cr10", "cr20", "cr60"}:
-        return "derived_alpha", "cr"
-    if name in {"rsi", "mfi14", "mfi", "obv_slope"} or name.startswith("rsi"):
-        return "derived_alpha", "classic_ta"
-    if name in {"gold_vol", "gold_ts_momentum", "fx_vol", "oil_vol",
-                 "agriculture_forestry_fishery", "cpi_yoy", "pmi"} or \
-       name.startswith(("gold_", "oil_", "fx_", "agriculture_", "cpi_", "pmi_", "gdp_")):
+    # 5. derived_alpha (按 prefix 分)
+    cls_sub, matched = _classify_derived_alpha_by_prefix(name)
+    if matched:
+        return cls_sub
+    # 6. macro_factor
+    if name.startswith(("gold_", "oil_", "fx_", "agriculture_", "cpi_", "pmi_", "gdp_")) or \
+       name in _MACRO_NAMES:
         return "macro_factor", "macro"
+    # 7. registry_meta 兜底
     cat = (registry_meta or {}).get("category", "")
     if cat == "defense_event":
         return "event_flow", "defense_event"
@@ -163,7 +156,43 @@ def classify_factor(name: str, registry_meta: dict | None = None) -> tuple[str, 
     return "derived_alpha", "other"
 
 
-def run_lookahead_audit(
+_RAW_TODAY_NAMES = frozenset({
+    "close", "open", "high", "low", "amount", "volume", "vwap",
+    "pe", "pb", "ps", "pcf", "market_cap",
+    "circulating_cap", "capitalization", "total_share",
+})
+
+_MACRO_NAMES = frozenset({
+    "gold_vol", "gold_ts_momentum", "fx_vol", "oil_vol",
+    "agriculture_forestry_fishery", "cpi_yoy", "pmi",
+})
+
+_DERIVED_PREFIX_MAP: tuple[tuple[str, str, str], ...] = (
+    ("alpha101_",     "derived_alpha", "alpha101"),
+    ("qlib_alpha158_", "derived_alpha", "qlib_alpha158"),
+    ("talib_",        "derived_alpha", "talib"),
+    ("prod_",         "derived_alpha", "production_pool"),
+    ("emac_",         "derived_alpha", "emac"),
+    ("cr_",           "derived_alpha", "cr"),
+)
+
+
+def _classify_derived_alpha_by_prefix(name: str) -> tuple[tuple[str, str], bool]:
+    """按 prefix 归 derived_alpha 的 subclass；matched=False 表示未命中."""
+    for prefix, cls, sub in _DERIVED_PREFIX_MAP:
+        if name.startswith(prefix):
+            return (cls, sub), True
+    # mac10/mac20/mac26/mac60/mac120 → emac
+    if name in {"mac60", "mac120", "mac20", "mac26"}:
+        return ("derived_alpha", "emac"), True
+    if name in {"cr10", "cr20", "cr60"}:
+        return ("derived_alpha", "cr"), True
+    if name in {"rsi", "mfi14", "mfi", "obv_slope"} or name.startswith("rsi"):
+        return ("derived_alpha", "classic_ta"), True
+    return ("derived_alpha", "other"), False
+
+
+def run_lookahead_audit(  # noqa: PLR0913
     factor_panel: pd.DataFrame,
     close_panel: pd.DataFrame,
     *,
@@ -292,7 +321,7 @@ def _detector_1(name: str, expr_str: str | None) -> tuple[int, str]:
     return 0, ""
 
 
-def _detector_2(
+def _detector_2(  # noqa: PLR0913
     factor_panel: pd.DataFrame,
     rets_t1: pd.DataFrame,
     rets_t0: pd.DataFrame,
@@ -381,13 +410,9 @@ def _series_ic(
     rets: pd.DataFrame,
     method: str = "spearman",
 ) -> float:
-    """逐截面算 IC，返回均值。复用 FactorEval 时会引入循环依赖，这里就地用 scipy/pandas."""
-    if method == "pearson":
-        from scipy.stats import pearsonr  # type: ignore
-        ic_series = _cross_sectional_corr(factor, rets, pearsonr)
-    else:
-        from scipy.stats import spearmanr  # type: ignore
-        ic_series = _cross_sectional_corr(factor, rets, spearmanr)
+    """逐截面算 IC，返回均值。就地用 scipy/pandas (避免 FactorEval 循环依赖)."""
+    corr_func = pearsonr if method == "pearson" else spearmanr
+    ic_series = _cross_sectional_corr(factor, rets, corr_func)
     if ic_series.empty:
         return float("nan")
     return float(np.nanmean(ic_series))
@@ -413,5 +438,6 @@ def _cross_sectional_corr(
             out_vals.append(float(c) if np.isfinite(c) else float("nan"))
             out_idx.append(d)
         except Exception:
-            continue
+            out_vals.append(float("nan"))
+            out_idx.append(d)
     return pd.Series(out_vals, index=out_idx)

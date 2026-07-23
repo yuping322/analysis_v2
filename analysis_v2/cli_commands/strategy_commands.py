@@ -431,7 +431,9 @@ def _write_report(results, out_dir, args):
         for name, info in sorted(skipped.items()):
             lines.append("- " + name + ": " + format(info["coverage"], ".0%"))
         lines.append("")
-    (out_dir / "report.md").write_text("\n".join(lines), encoding="utf-8")
+    from analysis_v2.core.md2html import write_md_and_html
+
+    write_md_and_html(out_dir / "report.md", "\n".join(lines))
 
 
 def _cmd_add(args):

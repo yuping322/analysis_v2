@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 
 from ..core.config import WARMUP_MARGIN
+from ..core.field_mapping import require_columns
 from ..core.utils import safe_divide
 from ..core.utils import trim_result as _trim_result
 from ..indicators.indicators import volatility

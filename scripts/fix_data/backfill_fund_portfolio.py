@@ -2,6 +2,7 @@
 自动备份旧分区，写完后验证。
 """
 import time
+import signal
 from pathlib import Path
 import shutil
 import pandas as pd
@@ -42,7 +43,14 @@ def main():
             offset = 0
             period_rows = []
             while True:
-                df = pro.fund_portfolio(period=period, limit=5000, offset=offset)
+                signal.setitimer(signal.ITIMER_REAL, 90)
+                try:
+                    df = pro.fund_portfolio(period=period, limit=5000, offset=offset)
+                except _ApiTimeout as e:
+                    print(f"  {period}: timeout at offset={offset}: {e}")
+                    break
+                finally:
+                    signal.setitimer(signal.ITIMER_REAL, 0)
                 if df is None or df.empty:
                     break
                 period_rows.append(df)
@@ -97,5 +105,17 @@ def main():
     print(f"verify: total={r[0]:,}, null_ratio={r[1]:,}, null_shares={r[2]:,}")
 
 _t0 = time.time()
+
+
+class _ApiTimeout(Exception):
+    pass
+
+
+def _timeout_handler(signum, frame):
+    raise _ApiTimeout("Tushare fund_portfolio request timed out")
+
+
+signal.signal(signal.SIGALRM, _timeout_handler)
+
 if __name__ == "__main__":
     main()

@@ -12,13 +12,9 @@
 
 继承 :class:`BaseStrategy`,遵循 ``generate_signals`` / ``get_weights`` 契约。
 
-注意 — 2026-07-23 暂时状态:
-    ``analysis_v2.factors.etf_timing`` 包已临时移至 ``scripts/wip_etf_timing/``,
-    函数体内 6 处 ``from analysis_v2.factors.etf_timing.*`` lazy import 在迁移完成前
-    会触发 ``ImportError``。详见
-    ``docs/tasks/migration_specs/B11-etf_timing-register-migration.md``。
-    待 24 个 etf_timing 因子全部 ``@FactorRegistry.register`` 后,
-    本文件按文档 §6 改为 ``FactorRegistry.get(...)`` 调用。
+    ``analysis_v2.factors.etf_timing`` 包已迁移回归 (2026-07-23),
+    23 个因子通过 ``@FactorRegistry.register`` 注册,可直接 ``FactorRegistry.get(...)`` 调用。
+    详见 ``docs/tasks/migration_specs/B11-etf_timing-register-migration.md``。
 """
 from __future__ import annotations
 

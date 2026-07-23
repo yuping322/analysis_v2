@@ -196,6 +196,8 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "etf_beta_score": ".etf_beta_score",
     # ETF+Alpha 两层策略因子
     "etf_alpha_layer": ".etf_alpha_layer",
+    # ETF 择时因子 (23 个维度 D1-D10, scripts/wip_etf_timing → analysis_v2/factors/etf_timing)
+    "etf_timing": ".etf_timing",
     # Block 11 - 原始估值因子（PB/PE/市值/股息率，从 stock_valuation 面板读取）
     "valuation": ".valuation",
     # Block 13 - 学术困境/估值长尾因子（托宾Q/O-Score/Campbell/KZ/CAPE/EVA/WACC）

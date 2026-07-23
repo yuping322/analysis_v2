@@ -216,7 +216,9 @@ def _cmd_afterhours_scan(args: argparse.Namespace) -> int:
             f"| {row.get('symbol','')} | {row.get('name','')} | "
             f"{row['llm_emotional_score']:+.2f} | {str(row.get('title',''))[:60]} |\n"
         )
-    out_path.write_text("".join(lines), encoding="utf-8")
+    from analysis_v2.core.md2html import write_md_and_html
+
+    write_md_and_html(out_path, "".join(lines))
     print(f"  报告已写入: {out_path}")
     print("  已记入信号账本 (source=afterhours)，次日可用 attribution ledger-backfill 回填")
     return 0
