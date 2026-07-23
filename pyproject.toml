@@ -153,6 +153,7 @@ ignore = [
 "analysis_v2/factors/return_derived.py" = ["RUF012", "PD011", "E501", "PLR2004"]
 "analysis_v2/factors/smart_money_20.py" = ["FBT001", "FBT002", "PLC0415", "C901", "PLR0912", "N806", "PERF203"]
 "analysis_v2/factors/defense_rfscore7.py" = ["FBT001", "FBT002", "PLC0415", "C901", "PLR0912", "PLR0915", "TID252"]
+"analysis_v2/factors/external_meta.py" = ["FBT001", "FBT002", "PLC0415"]  # 兼容 FactorBase.compute_batch 协议签名 + 延迟 import 防循环
 "analysis_v2/attribution/signal_ledger.py" = ["PLR0913", "PLC0415"]
 "analysis_v2/ml/contract.py" = ["PLC0415"]  # lazy ml.platform imports keep `import analysis_v2.ml` cheap
 "analysis_v2/data/news/raw_collector.py" = ["PLC0415", "S324"]
@@ -196,6 +197,27 @@ ignore = [
 "analysis_v2/data/__init__.py" = ["T201"]
 "examples/**/*" = ["T201"]
 "scripts/**/*" = ["T201"]
+"scripts/wip_etf_timing/**/*" = [
+    "TID252",      # 相对导入（包内一致风格）
+    "PLC0415",     # lazy import (避免循环 / 数据源 lazy 装载)
+    "S110",        # try-except-pass
+    "S112",        # try-except-continue
+    "PERF203",     # try-except in loop (按日容错加载)
+    "PLR0913",     # too many args (兼容旧 API)
+    "C901",        # too complex
+    "FBT003",      # boolean positional
+    "F821",        # forward ref (eyby compat helper defined later)
+    "ARG001",      # unused fn arg (slope_th 在兼容旧 API 留着)
+    "ARG002",      # unused method arg
+    "RUF012",      # mutable class attr
+    "E501",
+    "PLR2004",
+    "PD011",
+    "INP001",      # 隐式 namespace 包
+    "BLE001",      # blind except
+    "N806",        # 非 UPPER_CASE 全局常量
+    "T201",
+]
 "scripts/migrate/rebuild_stock_info.py" = ["INP001", "DTZ006", "DTZ007", "RET504", "F401"]
 "scripts/migrate/clean_fund_and_block_deal.py" = ["INP001"]
 "scripts/migrate/clean_financial_extras.py" = ["INP001"]

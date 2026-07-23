@@ -4,8 +4,12 @@ R² >= 0.6 且斜率为正 → 1, 否则 0; 同时返回连续 R² 分数用于 
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import numpy as np
-import pandas as pd
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 
 def compute_trend_r2_score(close: pd.DataFrame, window: int = 60) -> pd.DataFrame:
@@ -28,7 +32,7 @@ def compute_trend_r2_score(close: pd.DataFrame, window: int = 60) -> pd.DataFram
             d2 = float(np.sum(xc ** 2)) * float(np.sum(yc ** 2))
             if d2 < 1e-12:
                 continue
-            out.iat[i, j] = (float(np.sum(xc * yc)) ** 2) / d2
+            out.iloc[i, j] = (float(np.sum(xc * yc)) ** 2) / d2
     return out
 
 

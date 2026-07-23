@@ -36,5 +36,4 @@ def compute_advance_ratio(start: str, end: str, ma_window: int = 5,
     from pathlib import Path
     root = Path(cache_root) if cache_root else Path("data_cache/market_data/daily")
     daily = _load_daily_change(root, start, end)
-    ma = daily.rolling(ma_window, min_periods=1).mean()
-    return ma
+    return daily.rolling(ma_window, min_periods=1).mean()

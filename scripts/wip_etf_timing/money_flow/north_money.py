@@ -10,7 +10,7 @@ import pandas as pd
 
 
 def _load_north(cache_root, start: str, end: str) -> pd.Series:
-    
+
 
     base = cache_root / "north_money"
     dates = sorted(

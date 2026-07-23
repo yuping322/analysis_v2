@@ -10,7 +10,7 @@ import pandas as pd
 
 
 def _load_ah(cache_root, start: str, end: str) -> pd.Series:
-    
+
 
     base = cache_root / "ah_premium"
     if not base.exists():

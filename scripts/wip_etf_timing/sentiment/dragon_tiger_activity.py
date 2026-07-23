@@ -9,7 +9,7 @@ import pandas as pd
 
 
 def _load_dragon_count(cache_root, start: str, end: str) -> pd.Series:
-    
+
 
     base = cache_root / "dragon_tiger"
     if not base.exists():

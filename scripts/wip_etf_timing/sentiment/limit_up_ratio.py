@@ -10,7 +10,7 @@ import pandas as pd
 
 
 def _load_count(cache_root, sub: str, start: str, end: str) -> pd.Series:
-    
+
 
     base = cache_root / sub
     if not base.exists():

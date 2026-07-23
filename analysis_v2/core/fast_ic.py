@@ -109,12 +109,24 @@ def fast_ic_eval(
         if f.notna().sum().sum() < min_stocks:
             continue
 
-        per_row_std = f.std(axis=1)
-        per_row_mean = f.abs().mean(axis=1).replace(0, np.nan)
-        is_market_level = bool(
-            per_row_mean.notna().any()
-            and (per_row_std / per_row_mean).fillna(0).median() < 1e-6
-        )
+        # is_market_level 判断: 仅对"足够非空"的行计算 std/abs_mean,
+        # 否则会因稀疏因子多数行全 NaN (per_row_std/mean 都 NaN, fillna(0)=0)
+        # 把中位数塌到 0, 误触 market_level 分支并用市场级 60d rolling IC
+        # 替代截面 IC — 截面信息被完全丢失。
+        # 修复: 只取 n_valid_per_row >= max(min_stocks, 2) 的行参与中位数判断,
+        # 当有效行数 < 30 时直接否定 market_level (避免 fallback 误算),
+        # 因为真正截面级别的因子也应有足够多非空行支持判断。
+        n_valid_per_row = f.notna().sum(axis=1)
+        eligible_rows = n_valid_per_row[n_valid_per_row >= max(min_stocks, 2)]
+        is_market_level = False
+        if len(eligible_rows) >= 30:
+            std_eligible = f.std(axis=1).loc[eligible_rows.index]
+            mean_eligible = (
+                f.abs().mean(axis=1).replace(0, np.nan).loc[eligible_rows.index]
+            )
+            ratio = (std_eligible / mean_eligible).dropna()
+            if len(ratio) >= 30:
+                is_market_level = bool(ratio.median() < 1e-6)
 
         if is_market_level:
             f_daily = f.mean(axis=1)

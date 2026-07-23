@@ -4,8 +4,12 @@
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import numpy as np
-import pandas as pd
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 
 def compute_realized_vol_percentile(close: pd.DataFrame,

@@ -40,6 +40,7 @@ class FactorEval:
         returns: pd.DataFrame,
         method: str = "rank",
         min_stocks: int = 30,
+        signal_delay: int = 0,
     ) -> pd.Series:
         """计算每日截面 IC。
 
@@ -48,10 +49,23 @@ class FactorEval:
             returns: date×symbol 日收益率面板
             method: "rank" → Spearman, "pearson" → Pearson
             min_stocks: 每日最少股票数，低于此返回 NaN
+            signal_delay: 信号延迟天数 (默认 0)。
+                - 0: factor 在 T 收盘可观察 → 用 returns[T+1] 算 forward return
+                  (适合 close-to-close 已知的量价/估值因子)
+                - 1: factor 在 T 收盘后发布 → 实际只能在 T+1 收盘成交,
+                  应使用 returns[T+2] 与 factor[T] 对齐 (避免 1-day 前视偏差)
+                  (适合龙虎榜 / 跌停池 / 大宗交易 / T 收盘后公告类因子)
 
         Returns:
             Series(index=date, values=day IC)
         """
+        if signal_delay < 0:
+            raise ValueError(f"signal_delay must be >= 0, got {signal_delay}")
+        if signal_delay > 0:
+            # 因子发布日 T 与 forward return T+1+delay 对齐: 把 factor 向前 shift delay 天
+            # factor[T] 对应 returns[T+1+delay], 等价于把 factor.shift(signal_delay)[T+delay]
+            # 与 returns[T+delay] 配对 — 即先把 factor 向后移动, IC 用未延迟的 returns
+            factor = factor.shift(signal_delay)
         return cross_sectional_ic(factor, returns, method=method, min_stocks=min_stocks)
 
     @staticmethod
@@ -74,10 +88,19 @@ class FactorEval:
 
         Returns:
             主键 (facade 风格):
-                {mean_ic, std_ic, ir, t_stat, p_value, pos_pct, n_days}
+                {mean_ic, std_ic, ir, true_ir, t_stat, p_value, pos_pct, n_days}
             兼容键 (与 analysis_v2.core.ic_core.ic_summary 对齐):
-                {ic_mean, ic_std, ic_ir, ic_positive_ratio, ic_significance}
-            两套键共存，调用方读哪一套都能用。
+                {ic_mean, ic_std, ic_ir, true_ic_ir, ic_positive_ratio, ic_significance}
+
+        字段语义说明:
+            - ``ir`` / ``ic_ir``: 兼容旧调用方的"IR-t-stat 复合指标",
+              实际值 = ``mean/std * sqrt(N)`` 即 t 统计量。
+              保留此字段以避免破坏 ~30 个已有调用点的阈值逻辑,
+              **不应**再用于新代码 — 新代码请用 ``t_stat`` 或 ``true_ir``。
+            - ``true_ir`` / ``true_ic_ir``: 真正的 IC Information Ratio = ``mean/std``,
+              无样本量放大, 跨样本可比。推荐用作因子排序的稳定性指标。
+            - ``t_stat``: scipy ttest_1samp 返回的 t 统计量, 与 ``ir`` 数值等价
+              (仅 round 4 精度差异), 显式字段供新代码使用。
         """
         ic_clean = ic_series.dropna()
         if len(ic_clean) < 5:
@@ -85,6 +108,7 @@ class FactorEval:
                 "mean_ic": np.nan,
                 "std_ic": np.nan,
                 "ir": np.nan,
+                "true_ir": np.nan,
                 "t_stat": np.nan,
                 "p_value": np.nan,
                 "pos_pct": np.nan,
@@ -92,12 +116,17 @@ class FactorEval:
                 "ic_mean": np.nan,
                 "ic_std": np.nan,
                 "ic_ir": np.nan,
+                "true_ic_ir": np.nan,
                 "ic_positive_ratio": np.nan,
                 "ic_significance": np.nan,
             }
         mean_ic = float(ic_clean.mean())
         std_ic = float(ic_clean.std())
+        # legacy ir 字段: mean/std * sqrt(N), 实际是 t-stat 的近似。
+        # 旧调用方依赖此值做阈值筛选 (>=2.0 / 3.0), 保留语义不动。
         ir_val = float(mean_ic / std_ic * np.sqrt(len(ic_clean))) if std_ic > 0 else 0.0
+        # 新增 true_ir: 真 IR = mean/std, 无 sqrt(N) 放大, 跨样本可比。
+        true_ir_val = float(mean_ic / std_ic) if std_ic > 0 else 0.0
         from scipy import stats as sp_stats
 
         t_stat, p_val = sp_stats.ttest_1samp(ic_clean, 0)
@@ -106,6 +135,7 @@ class FactorEval:
             "mean_ic": round(mean_ic, 6),
             "std_ic": round(std_ic, 6),
             "ir": round(ir_val, 4),
+            "true_ir": round(true_ir_val, 4),
             "t_stat": round(float(t_stat), 4),
             "p_value": round(float(p_val), 6),
             "pos_pct": round(pos_pct, 4),
@@ -114,6 +144,7 @@ class FactorEval:
             "ic_mean": round(mean_ic, 6),
             "ic_std": round(std_ic, 6),
             "ic_ir": round(ir_val, 4),
+            "true_ic_ir": round(true_ir_val, 4),
             "ic_positive_ratio": round(pos_pct, 4),
             "ic_significance": round(float(p_val), 6),
         }
@@ -125,6 +156,7 @@ class FactorEval:
         max_lag: int = 5,
         method: str = "rank",
         min_stocks: int = 5,
+        signal_delay: int = 0,
     ) -> pd.DataFrame:
         """IC 衰减 — 不同 forward lag 下因子对收益的预测能力。
 
@@ -134,12 +166,16 @@ class FactorEval:
             max_lag: 最大前瞻 lag 天数
             method: IC 计算方法 ("rank" / "pearson")
             min_stocks: 每日截面最少股票数
+            signal_delay: 信号延迟天数 (默认 0)。``FactorEval.ic`` 文档同义;
+                lag k 处的 forward return 仍为 ``close.shift(-(k+signal_delay))/close - 1``。
 
         Returns:
             DataFrame(index=1..max_lag, columns=[ic_mean, ic_std, ic_pos_pct, n_days])
         """
         if max_lag < 1:
             raise ValueError(f"max_lag must be >= 1, got {max_lag}")
+        if signal_delay < 0:
+            raise ValueError(f"signal_delay must be >= 0, got {signal_delay}")
 
         common_dates = factor.index.intersection(close.index)
         common_symbols = factor.columns.intersection(close.columns).unique()
@@ -157,11 +193,11 @@ class FactorEval:
 
         rows: list[dict[str, float | int]] = []
         for lag in range(1, max_lag + 1):
-            # Bug 7: forward return = close[t+lag]/close[t] - 1
-            # = close.shift(-lag) / close - 1
-            # 注：close.pct_change(-lag) 是 backward return（close[t]/close[t+lag]-1），
-            # 不是 forward return
-            fwd_ret = close.shift(-lag) / close - 1
+            # Bug 7: forward return = close[t+lag+delay]/close[t] - 1
+            # signal_delay=0 时, 等价 close.shift(-lag)/close - 1
+            # signal_delay>0 时, 因子发布后须延迟 delay 天成交, forward return 整体后移
+            effective_lag = lag + signal_delay
+            fwd_ret = close.shift(-effective_lag) / close - 1
             ic_series = cross_sectional_ic(
                 factor, fwd_ret, method=method, min_stocks=actual_min_stocks
             )
@@ -275,6 +311,7 @@ class FactorEval:
         factor: pd.DataFrame,
         returns: pd.DataFrame,
         n_groups: int = 10,
+        signal_delay: int = 0,
     ) -> pd.Series:
         """Long-Short 组合日收益（多 - 空）。
 
@@ -282,10 +319,34 @@ class FactorEval:
             factor: date×symbol 因子面板
             returns: date×symbol 日收益率面板
             n_groups: 分组数（默认 10 = 十分位）
+            signal_delay: 信号延迟天数 (默认 0)。``FactorEval.ic`` 文档同义。
 
         Returns:
             Series(index=date, values=long_short_daily_return)
+
+        Notes:
+            ``ls_cum_return`` / ``ls_mean`` 等下游统计是 ``paper PnL``: 不计交易成本、
+            借券费用、停牌 / T+1 限制、冲击成本。对稀疏因子 (如龙虎榜) 或 alpha decay
+            快的因子, 净值复利会给出不可达的天文数字, 仅用于排序/筛选, **不可直接
+            作为实盘预期收益**。请用 ``backtesting/`` 下完整引擎做实盘可执行性验证。
         """
+        if signal_delay < 0:
+            raise ValueError(f"signal_delay must be >= 0, got {signal_delay}")
+        if signal_delay > 0:
+            factor = factor.shift(signal_delay)
+        # 稀疏因子的自适应降级: 当每日非 NaN 中位数 < n_groups*2 时, 减少分组数,
+        # 避免每组 < 2 只股票导致 long/short 集中风险被放大。
+        n_per_day_median = int(factor.notna().sum(axis=1).median())
+        effective_n_groups = n_groups
+        # 至少 2 组, 至多保持调用方指定的 n_groups
+        while effective_n_groups > 2 and n_per_day_median < effective_n_groups * 4:
+            effective_n_groups -= 1
+        if effective_n_groups != n_groups:
+            logger.info(
+                f"long_short: n_groups auto {n_groups}→{effective_n_groups} "
+                f"(median non-NaN per day = {n_per_day_median})"
+            )
+
         common_dates = factor.index.intersection(returns.index)
         common_symbols = factor.columns.intersection(returns.columns)
         factor = factor.loc[common_dates, common_symbols]
@@ -295,10 +356,10 @@ class FactorEval:
         for dt in common_dates:
             f = factor.loc[dt].dropna().sort_values()
             r = returns.loc[dt]
-            if len(f) < n_groups * 2:
+            if len(f) < effective_n_groups * 2:
                 ls_returns.append(np.nan)
                 continue
-            n_per_group = len(f) // n_groups
+            n_per_group = len(f) // effective_n_groups
             long_idx = f.index[-n_per_group:]
             short_idx = f.index[:n_per_group]
             ls_returns.append(float(r[long_idx].mean() - r[short_idx].mean()))
@@ -381,6 +442,7 @@ class FactorEval:
         factor: pd.DataFrame,
         returns: pd.DataFrame,
         n_groups: int = 5,
+        signal_delay: int = 0,
     ) -> pd.DataFrame:
         """分组收益分析（五分位/十分位）。
 
@@ -388,10 +450,19 @@ class FactorEval:
             factor: date×symbol 因子面板
             returns: date×symbol 日收益率面板
             n_groups: 分组数
+            signal_delay: 信号延迟天数 (默认 0)。``FactorEval.ic`` 文档同义。
 
         Returns:
             DataFrame(index=group, columns=[mean, std, sharpe, n_dates, ...])
+
+        Notes:
+            ``cum_return`` 字段为 ``paper PnL``: 不计交易成本/停牌/冲击成本,
+            仅作因子单调性可视化用, 不可作为实盘预期收益。
         """
+        if signal_delay < 0:
+            raise ValueError(f"signal_delay must be >= 0, got {signal_delay}")
+        if signal_delay > 0:
+            factor = factor.shift(signal_delay)
         common_dates = factor.index.intersection(returns.index)
         common_symbols = factor.columns.intersection(returns.columns)
         factor = factor.loc[common_dates, common_symbols]
@@ -560,6 +631,7 @@ class FactorEval:
         returns: pd.DataFrame,
         sector_panel: pd.DataFrame,
         method: str = "rank",
+        signal_delay: int = 0,
     ) -> pd.Series:
         """行业中性化后的截面 IC。
 
@@ -571,6 +643,7 @@ class FactorEval:
             returns: date×symbol forward returns 面板
             sector_panel: date×symbol 行业代码面板 (字符串/类别)
             method: "rank" → Spearman, "pearson" → Pearson
+            signal_delay: 信号延迟天数 (默认 0)。``FactorEval.ic`` 文档同义。
 
         Returns:
             Series(index=date, values=neutralized IC per date)
@@ -578,6 +651,10 @@ class FactorEval:
         Examples:
             >>> ic = FactorEval.neutralized_ic(factor, returns, sector)
         """
+        if signal_delay < 0:
+            raise ValueError(f"signal_delay must be >= 0, got {signal_delay}")
+        if signal_delay > 0:
+            factor = factor.shift(signal_delay)
         common_dates = factor.index.intersection(returns.index).intersection(
             sector_panel.index
         )
@@ -622,6 +699,7 @@ class FactorEval:
         condition_panel: pd.DataFrame,
         condition: str = ">0",
         method: str = "rank",
+        signal_delay: int = 0,
     ) -> pd.Series:
         """条件子集上的截面 IC。
 
@@ -634,6 +712,7 @@ class FactorEval:
             condition_panel: date×symbol 条件值面板
             condition: 比较表达式 (如 ">0", "<=0.5")
             method: "rank" → Spearman, "pearson" → Pearson
+            signal_delay: 信号延迟天数 (默认 0)。``FactorEval.ic`` 文档同义。
 
         Returns:
             Series(index=date, values=conditional IC per date)
@@ -645,6 +724,10 @@ class FactorEval:
             op in condition for op in (">", "<", "=", "!")
         ):
             raise ValueError(f"invalid condition: {condition!r}")
+        if signal_delay < 0:
+            raise ValueError(f"signal_delay must be >= 0, got {signal_delay}")
+        if signal_delay > 0:
+            factor = factor.shift(signal_delay)
 
         common_dates = factor.index.intersection(returns.index).intersection(
             condition_panel.index

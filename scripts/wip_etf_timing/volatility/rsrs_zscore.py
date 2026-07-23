@@ -49,5 +49,4 @@ def compute_rsrs_zscore(high: pd.Series, low: pd.Series,
     s = pd.Series(slopes, index=high.index)
     roll_mean = s.rolling(z_window, min_periods=int(z_window * 0.5)).mean()
     roll_std = s.rolling(z_window, min_periods=int(z_window * 0.5)).std()
-    z = (s - roll_mean) / roll_std.replace(0, np.nan)
-    return z
+    return (s - roll_mean) / roll_std.replace(0, np.nan)

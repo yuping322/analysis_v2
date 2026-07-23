@@ -96,7 +96,9 @@ def run() -> bool:
             ),
             db AS (
                 SELECT symbol, date::DATE AS date,
-                       ps_ttm, pcf_ttm, turnover_rate
+                       ps_ttm,
+                       TRY_CAST(NULL AS DOUBLE) AS pcf_ttm,
+                       turnover_rate
                 FROM read_parquet('daily_basic/**/*.parquet',
                                   hive_partitioning=true, union_by_name=true)
             ),

@@ -10,16 +10,20 @@
     from analysis_v2.factor_batch.consolidation import merge_factors
     merge_factors(["--factor-root", ..., "--output-dir", ...])
 """
+
 from __future__ import annotations
 
 import argparse
+import logging
 from pathlib import Path
 
-
 import pandas as pd
+
 from analysis_v2.core.store.normalize import normalize_for_storage
-from analysis_v2.core.store.parquet import write_atomic_parquet
+
+logger = logging.getLogger(__name__)
 from analysis_v2.core.schemas.factor_schemas import FACTOR_BASE_SCHEMA
+from analysis_v2.core.store.parquet import write_atomic_parquet
 
 
 def parse_date_from_dir(date_dir: str) -> str:
@@ -96,9 +100,17 @@ def load_factor_panel(factor_root: str, date: str) -> pd.DataFrame | None:
     for extra_df in dfs[1:]:
         extra = _ensure_key_dtype(extra_df)
         common_keys = [k for k in join_keys if k in base.columns and k in extra.columns]
-        # Drop duplicate non-key columns from extra before merging
-        dup_cols = [c for c in extra.columns if c not in common_keys and c in base.columns]
-        extra = extra.drop(columns=dup_cols)
+        # 同名列的合并策略：base 全 NaN 时用 extra 填充；base 有数据则保留 base。
+        # 原实现直接 drop(columns=dup_cols) 会丢整列，导致 v3 schema 列只
+        # 有 ~1405 列而非理论上的 ~1906 列。详见 docs/plans/missing_factors_root_cause_20260723.md
+        dup_cols = [
+            c for c in extra.columns if c not in common_keys and c in base.columns
+        ]
+        if dup_cols:
+            for c in dup_cols:
+                if base[c].isna().all():
+                    base[c] = extra[c].reindex(base.index)
+            extra = extra.drop(columns=dup_cols)
         if common_keys:
             base = base.merge(extra, on=common_keys, how="outer")
         else:
@@ -106,11 +118,11 @@ def load_factor_panel(factor_root: str, date: str) -> pd.DataFrame | None:
             base = pd.concat([base, extra], axis=1, ignore_index=False)
 
     if base.empty:
-        return None
+        return base
 
-    # Drop fully-NaN columns: schema-defined factors without data for this
-    # date (e.g. factors_alpha101.parquet absent) would otherwise be all-NaN.
-    base = base.dropna(axis=1, how="all")
+    # 保留全 NaN 列：schema-defined factors 即使当日无数据，列名仍应保留在
+    # consolidated 文件中，便于下游 _scan_all_factors() 列扫发现因子名。
+    # Parquet 列式压缩使全 NaN 列几乎不占空间。
     return base
 
 
@@ -138,10 +150,9 @@ def write_consolidated(
     year_dir = Path(output_dir) / year
     year_dir.mkdir(parents=True, exist_ok=True)
 
-    # Drop fully-NaN columns before write: schema-defined factors that
-    # have no actual data for this date should not pollute downstream
-    # readers with empty columns.
-    df = df.dropna(axis=1, how="all")
+    # 保留全 NaN 列：schema-defined factors 即使当日无数据，列名仍应出现在
+    # consolidated 文件中，便于下游 _scan_all_factors() 列扫发现因子名。
+    # Parquet 列式压缩使全 NaN 列几乎不占空间。
     out_path = year_dir / f"factors_{date_compact}.parquet"
     normalized = normalize_for_storage(
         df,
@@ -188,6 +199,10 @@ def main(argv: list[str] | None = None) -> None:
         if df is None:
             continue
         write_consolidated(df, args.output_dir, str(d.year), date_str)
-        print(f"Merged: {date_str} -> {args.output_dir}/{d.year}/factors_{d.strftime('%Y%m%d')}.parquet")
+        print(
+            f"Merged: {date_str} -> {args.output_dir}/{d.year}/factors_{d.strftime('%Y%m%d')}.parquet"
+        )
+
+
 if __name__ == "__main__":
     main()

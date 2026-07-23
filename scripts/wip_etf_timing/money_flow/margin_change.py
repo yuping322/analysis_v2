@@ -9,7 +9,7 @@ import pandas as pd
 
 
 def _load_margin_total(cache_root, start: str, end: str) -> pd.Series:
-    
+
 
     base = cache_root / "margin_trading"
     dates = sorted(

@@ -11,6 +11,7 @@ from .audit import check_parquet_status, run_audit, verify_factors_registered
 from .batch_audit import BatchAuditResult, run_batch_audit
 from .eval_directory import BatchState, EvalDirectory
 from .ledger import Ledger
+from .lookahead_audit import LookaheadAuditResult, classify_factor, run_lookahead_audit
 from .pit_audit import PITAuditResult, run_pit_audit
 from .trace import TraceResult, trace_snapshot
 
@@ -19,11 +20,14 @@ __all__ = [
     "BatchState",
     "EvalDirectory",
     "Ledger",
+    "LookaheadAuditResult",
     "PITAuditResult",
     "TraceResult",
     "check_parquet_status",
+    "classify_factor",
     "run_audit",
     "run_batch_audit",
+    "run_lookahead_audit",
     "run_pit_audit",
     "trace_snapshot",
     "verify_factors_registered",

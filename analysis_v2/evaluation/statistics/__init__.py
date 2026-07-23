@@ -41,10 +41,12 @@ from ._types import (
 # ── 审计（见 audit/ 子包） ─────────────────────────────────────
 from .audit import (
     BatchAuditResult,
+    LookaheadAuditResult,
     PITAuditResult,
     check_parquet_status,
     run_audit,
     run_batch_audit,
+    run_lookahead_audit,
     run_pit_audit,
     verify_factors_registered,
 )

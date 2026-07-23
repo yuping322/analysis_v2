@@ -221,6 +221,11 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     # Block 21 - 投资者关注/情绪明细（千股千评 machine 参与度/关注指数，修复
     # get_stock_comment 的 symbol 参数 TypeError bug 后可用；快照广播，非真实历史序列）
     "investor_attention": ".investor_attention",
+    # Block 22 - production 策略派生因子（28 个，prod_* 前缀，原先漏挂载到 lazy 列表）
+    "production": ".production",
+    # Block 23 - 评估表外置元数据因子（raw_* 由 schemas 派生 + talib_* + 零散）
+    # 这些因子的计算代码在 factor_batch/（不走 compute(symbol) 范式），本模块只挂元数据
+    "external_meta": ".external_meta",
    }
 
 _loaded_modules: set[str] = set()
