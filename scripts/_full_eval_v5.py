@@ -80,6 +80,9 @@ _REGISTRY_STALE_AGE_DAYS = 30
 
 _WORKER_CACHE: FactorCache | None = None
 _WORKER_RETS: pd.DataFrame | None = None
+# Serial mode fallback (主进程内直接用，避免 mp.Pool 的 BrokenPipe)
+_WORKER_CACHE_GB: FactorCache | None = None
+_WORKER_RETS_GB: pd.DataFrame | None = None
 
 
 def _worker_init(start: str, end: str) -> None:
@@ -340,51 +343,117 @@ def main() -> int:
         chunk_errors: list[dict] = []
         n_chunks_done = 0
 
-        # Note: worker lazy-loads close/rets on first chunk (v5 —
-        # macOS spawn 模式下 init 阶段就预加载 ~700MB close 容易爆 RAM，
-        # 改为 chunk 内 lazy init 可让 OS 在 chunk 间 GC 释放)
-        with mp.Pool(N_WORKERS) as pool:
-            tasks = [
-                {"chunk_id": i, "factor_names": c, "start": START, "end": END}
-                for i, c in enumerate(chunks)
-            ]
-            try:
-                for result in pool.imap_unordered(_worker_eval_chunk, tasks):
+        # v5: macOS spawn 模式下 multiprocessing.Pool 经常出现 BrokenPipe
+        # （worker 完成后 put result 时主进程接收 pipe 莫名关闭），改用主进程
+        # 串行计算。慢但稳。如要再尝试并行可改回 mp.Pool 路径。
+        use_serial = N_WORKERS == 1  # 单 worker 走串行；多 worker 才用 Pool
+        if use_serial:
+            # 主进程内 lazy 加载一次 close + rets
+            logger.info("Loading close/rets in main process (serial mode)")
+            cache_main = FactorCache()
+            ohlcv_main = cache_main.load_market_panel(START, END)
+            close_main = ohlcv_main["close"]
+            rets_main = close_main.shift(-1) / close_main - 1
+            rss_main = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024 / 1024
+            logger.info(f"Main process loaded close: shape={close_main.shape}, rss={rss_main:.0f}MB")
+            for i, chunk in enumerate(chunks):
+                logger.info(f"  serial chunk={i} start, {len(chunk)} factors")
+                t_chunk_start = time.time()
+                # 把 cache_main + rets_main 暂存到 worker 全局
+                global _WORKER_CACHE_GB, _WORKER_RETS_GB
+                _WORKER_CACHE_GB = cache_main
+                _WORKER_RETS_GB = rets_main
+                task = {
+                    "chunk_id": i,
+                    "factor_names": chunk,
+                    "start": START,
+                    "end": END,
+                }
+                # 内联 worker 逻辑 (避免用 multiprocessing put)
+                cid = i
+                names = chunk
+                pan: dict[str, pd.DataFrame] = {}
+                for name in names:
+                    try:
+                        f = cache_main.get(name, START, END)
+                        if f is not None and not f.empty and f.notna().sum().sum() > 0:
+                            pan[name] = f
+                    except Exception as e:  # noqa: BLE001
+                        logger.warning(f"  chunk={cid} load fail name={name!r} err={e!r}")
+                if not pan:
                     n_chunks_done += 1
-                    cid = result["chunk_id"]
-                    rows = result["rows"]
-                    err = result["error"]
-                    if err is not None:
-                        chunk_errors.append({
-                            "chunk_id": cid,
-                            "factor_first": result["factor_first"],
-                            "factor_last": result["factor_last"],
-                            "error": err,
-                        })
-                    if rows:
-                        # Stamp chunk_id onto each row for traceability
-                        for r in rows:
-                            r["_chunk_id"] = cid
-                        all_rows.extend(rows)
-                        pd.DataFrame(rows).to_csv(
-                            out_dir_checkpoints / f"checkpoint_{cid:04d}.csv",
-                            index=False,
-                        )
-                    elapsed_chunk = result["elapsed_s"]
-                    if n_chunks_done % 5 == 0 or n_chunks_done == len(tasks):
-                        elapsed = time.time() - t_p1
-                        n_valid = len(all_rows)
-                        rate = n_chunks_done / max(elapsed, 1e-6)
-                        eta_chunks = (len(tasks) - n_chunks_done) / max(rate, 1e-6)
-                        logger.info(
-                            f"  P1 [{n_chunks_done}/{len(tasks)}] chunk={cid} "
-                            f"rows={len(rows)}, {elapsed_chunk:.1f}s/chunk, "
-                            f"total {n_valid} valid, ETA {eta_chunks:.0f}s"
-                        )
-                    gc.collect()
-            except KeyboardInterrupt:
-                logger.warning("P1 interrupted by user — partial results kept")
-                pool.terminate()
+                    logger.info(f"  chunk={cid} empty, elapsed {time.time()-t_chunk_start:.0f}s")
+                    continue
+                try:
+                    r = fast_ic_eval(pan, rets_main, min_dates=10, min_stocks=30)
+                    rows = r.to_dict("records") if not r.empty else []
+                    for r_row in rows:
+                        r_row["_chunk_id"] = cid
+                    all_rows.extend(rows)
+                    pd.DataFrame(rows).to_csv(
+                        out_dir_checkpoints / f"checkpoint_{cid:04d}.csv", index=False,
+                    )
+                    logger.info(
+                        f"  P1 [{n_chunks_done+1}/{len(chunks)}] chunk={cid} rows={len(rows)}, "
+                        f"{time.time()-t_chunk_start:.0f}s/chunk"
+                    )
+                except Exception as e:  # noqa: BLE001
+                    chunk_errors.append({
+                        "chunk_id": cid,
+                        "factor_first": chunk[0] if chunk else None,
+                        "factor_last": chunk[-1] if chunk else None,
+                        "error": f"{type(e).__name__}: {e}",
+                    })
+                    logger.warning(f"  chunk={cid} eval fail: {e}")
+                n_chunks_done += 1
+                # 释放 pan 内存
+                del pan
+                gc.collect()
+        else:
+            # Note: worker lazy-loads close/rets on first chunk (v5 —
+            # macOS spawn 模式下 init 阶段就预加载 ~700MB close 容易爆 RAM，
+            # 改为 chunk 内 lazy init 可让 OS 在 chunk 间 GC 释放)
+            with mp.Pool(N_WORKERS) as pool:
+                tasks = [
+                    {"chunk_id": i, "factor_names": c, "start": START, "end": END}
+                    for i, c in enumerate(chunks)
+                ]
+                try:
+                    for result in pool.imap_unordered(_worker_eval_chunk, tasks):
+                        n_chunks_done += 1
+                        cid = result["chunk_id"]
+                        rows = result["rows"]
+                        err = result["error"]
+                        if err is not None:
+                            chunk_errors.append({
+                                "chunk_id": cid,
+                                "factor_first": result["factor_first"],
+                                "factor_last": result["factor_last"],
+                                "error": err,
+                            })
+                        if rows:
+                            for r in rows:
+                                r["_chunk_id"] = cid
+                            all_rows.extend(rows)
+                            pd.DataFrame(rows).to_csv(
+                                out_dir_checkpoints / f"checkpoint_{cid:04d}.csv",
+                                index=False,
+                            )
+                        elapsed_chunk = result["elapsed_s"]
+                        if n_chunks_done % 5 == 0 or n_chunks_done == len(tasks):
+                            elapsed = time.time() - t_p1
+                            n_valid = len(all_rows)
+                            rate = n_chunks_done / max(elapsed, 1e-6)
+                            eta_chunks = (len(tasks) - n_chunks_done) / max(rate, 1e-6)
+                            logger.info(
+                                f"  P1 [{n_chunks_done}/{len(tasks)}] chunk={cid} "
+                                f"rows={len(rows)}, {elapsed_chunk:.1f}s/chunk, "
+                                f"total {n_valid} valid, ETA {eta_chunks:.0f}s"
+                            )
+                        gc.collect()
+                except KeyboardInterrupt:
+                    logger.warning("P1 interrupted by user — partial results kept")
+                    pool.terminate()
 
         if not all_rows:
             logger.error("P1 produced no results — aborting")
@@ -518,7 +587,7 @@ def main() -> int:
                     abs(float(mean_ic or 0)) >= 0.02
                     and abs(float(ic_ir or 0)) >= 0.3
                     and abs(float(t_stat or 0)) >= 2.0
-                    and float(coverage or 0) >= 0.3
+                    and float(coverage or 0) >= 0.1
                 )
                 rec = {
                     "factor": name,

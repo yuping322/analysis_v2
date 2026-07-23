@@ -1624,6 +1624,10 @@ class EastMoneyDataSource(AbstractDataSource):
         """
         self._require_available()
         try:
+            # HK 代码不适合 eastmoney 的 _normalize_symbol (它仅支持 A 股 SH/SZ/BJ)
+            # eastmoney 不支持 HK 个股北向持股(已自 2024-08-16 停更),直接返回空
+            if symbol.upper().endswith(".HK"):
+                return pd.DataFrame()
             ak_symbol = self._normalize_symbol(symbol)
             with bypass_proxy():
                 df = ak.stock_hsgt_individual_em(symbol=ak_symbol)

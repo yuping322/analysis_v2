@@ -1,6 +1,6 @@
 """Backfill missing factor categories for 2023.
 
-2023-01-16 缺 10 个 category（vs 2024-01-16）:
+2023 年多个日期缺 9 个 category（vs 2024 同期）:
 alpha, buy_pressure, defense_sector, defense_sentiment,
 industry, macro, momentum, sentiment, strategy_a, strategy_a_novel
 
@@ -21,7 +21,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("backfill_2023")
 
-# 2024-01-16 vs 2023-01-16 缺的 10 个 category
+# 2024 同期 vs 2023 缺的 category
 # alpha category 在 registry 中为 0 因子（pipeline fallback 到 raw），
 # 所以跳过它。剩下 9 个 category 是 dim_scores 解锁的关键。
 MISSING_CATEGORIES = [
@@ -36,7 +36,7 @@ MISSING_CATEGORIES = [
     "strategy_a_novel",
 ]
 
-# 分 4 段：每段 3 个月
+# 分 4 段：每段 3 个月；窗口内部再由 pipeline 按小块处理。
 WINDOWS = [
     ("2023-01-01", "2023-03-31"),
     ("2023-04-01", "2023-06-30"),
@@ -55,7 +55,9 @@ def run_one_window(ws: str, we: str) -> dict:
     from analysis_v2.factor_batch.pipeline import run
     from analysis_v2.factor_batch.types import BatchConfig
 
-    lookback_days = 250
+    # 2023 年全市场行情体量较大。小回溯窗口和单 worker 避免一次性
+    # 建立多个全市场 panel，代价是每个窗口会多做一些边界预热计算。
+    lookback_days = 120
     lb_start = (
         datetime.strptime(ws, "%Y-%m-%d") - timedelta(days=lookback_days * 2)
     ).strftime("%Y-%m-%d")
@@ -85,9 +87,9 @@ def run_one_window(ws: str, we: str) -> dict:
         output_dir=OUTPUT_DIR,
         adjust="none",
         force=False,
-        chunk_days=60,
+        chunk_days=10,
         lookback_days=lookback_days,
-        workers=8,
+        workers=1,
     )
 
     t0 = time.time()

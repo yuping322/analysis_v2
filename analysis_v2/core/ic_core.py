@@ -58,7 +58,7 @@ def cross_sectional_ic(
         common_idx = fv.index.intersection(rv.index)
         fv = fv[common_idx]
         rv = rv[common_idx]
-        if len(fv) > min_stocks:
+        if len(fv) >= min_stocks:
             if np.std(fv.to_numpy()) < 1e-15 or np.std(rv.to_numpy()) < 1e-15:
                 ic_values.append(np.nan)
                 continue

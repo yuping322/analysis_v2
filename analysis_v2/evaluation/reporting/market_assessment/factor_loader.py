@@ -145,12 +145,13 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
         "min_factors": 1,
     },
     "Efficiency": {
+        # NOTE: batch 落盘时把因子列名小写化, 所以这里要用小写
         "factors": [
             "turnover_ratio",
             "capitalization",
             "operating_assets",
             "safexp_operrev",
-            "DELTA_TURN",
+            "delta_turn",  # registered as DELTA_TURN, persisted as delta_turn
         ],
         "invert": [],
         "min_factors": 1,
@@ -163,7 +164,7 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
             "liquidity",
             "turnover_mean_1m",
             "corr_close_turnover",
-            "DLTA_LIQUID",
+            "dlta_liquid",  # registered as DLTA_LIQUID, persisted as dlta_liquid
             "average_share_turnover_quarterly",
         ],
         "invert": ["liquidity_amihud"],
@@ -214,8 +215,8 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
             "cumulative_range",
             "gs_ret_std_20",
             # 25-champions 趋势强度族
-            "talib_adx_14",
-            "talib_dx_21",
+            "talib_ADX_14",  # persisted as uppercase per talib naming
+            "talib_DX_21",
         ],
         "invert": [],
         "min_factors": 3,
@@ -256,135 +257,37 @@ DIMENSION_FACTOR_MAP: dict[str, dict[str, Any]] = {
         "min_factors": 0,
     },
     "Sector": {
+        # NOTE: 申万一级行业, 28 个英文 key (factors_industry.parquet 实际列名)
+        # 已通过 factor-batch --categories industry 跑通
         "factors": [
-            "IT设备",
-            "专用机械",
-            "中成药",
-            "乳制品",
-            "互联网",
-            "交通运输",
-            "仓储物流",
-            "传媒",
-            "供气供热",
-            "元器件",
-            "全国地产",
-            "公共交通",
-            "公用事业",
-            "其他商业",
-            "其他建材",
-            "农业综合",
-            "农林牧渔",
-            "农用机械",
-            "农药化肥",
-            "出版业",
-            "化学制药",
-            "化工原料",
-            "化工机械",
-            "化纤",
-            "区域地产",
-            "医疗保健",
-            "医药商业",
-            "医药生物",
-            "半导体",
-            "商贸代理",
-            "商贸零售",
-            "啤酒",
-            "园区开发",
-            "国防军工",
-            "基础化工",
-            "塑料",
-            "多元金融",
-            "家居用品",
-            "家用电器",
-            "小金属",
-            "工程机械",
-            "广告包装",
-            "建筑工程",
-            "建筑材料",
-            "建筑装饰",
-            "影视音像",
-            "房产服务",
-            "房地产",
-            "批发业",
-            "摩托车",
-            "文教休闲",
-            "新型电力",
-            "旅游景点",
-            "旅游服务",
-            "日用化工",
-            "普钢",
-            "有色金属",
-            "服饰",
-            "机场",
-            "机床制造",
-            "机械基件",
-            "机械设备",
-            "染料涂料",
-            "橡胶",
-            "水力发电",
-            "水泥",
-            "水运",
-            "汽车",
-            "汽车整车",
-            "汽车服务",
-            "汽车配件",
-            "渔业",
-            "港口",
-            "火力发电",
-            "煤炭",
-            "煤炭开采",
-            "特种钢",
-            "环保",
-            "环境保护",
-            "玻璃",
-            "生物制药",
-            "电力设备",
-            "电器仪表",
-            "电器连锁",
-            "电子",
-            "电气设备",
-            "白酒",
-            "百货",
-            "石油加工",
-            "石油开采",
-            "石油石化",
-            "矿物制品",
-            "社会服务",
-            "种植业",
-            "红黄酒",
-            "纺织",
-            "纺织服饰",
-            "纺织机械",
-            "综合",
-            "综合类",
-            "美容护理",
-            "航空",
-            "船舶",
-            "装修装饰",
-            "计算机",
-            "证券",
-            "超市连锁",
-            "路桥",
-            "软件服务",
-            "软饮料",
-            "轻工制造",
-            "轻工机械",
-            "运输设备",
-            "通信",
-            "通信设备",
-            "造纸",
-            "钢加工",
-            "钢铁",
-            "铁路",
-            "铅锌",
-            "铜",
-            "铝",
-            "银行",
-            "非银金融",
-            "食品",
-            "食品饮料",
-            "饲料",
-            "黄金",
+            "agriculture_forestry_fishery",  # 农林牧渔
+            "mining",                         # 采掘
+            "chemical",                       # 化工
+            "steel",                          # 钢铁
+            "nonferrous_metals",              # 有色金属
+            "electronics",                    # 电子
+            "automobile",                     # 汽车
+            "household_appliances",           # 家用电器
+            "food_beverage",                  # 食品饮料
+            "textile_apparel",                # 纺织服装
+            "light_manufacturing",            # 轻工制造
+            "building_materials",             # 建筑材料
+            "building_decoration",            # 建筑装饰
+            "power_equipment",                # 电力设备
+            "machinery",                      # 机械设备
+            "national_defense",               # 国防军工
+            "computer",                       # 计算机
+            "media",                          # 传媒
+            "communications",                 # 通信
+            "banking",                        # 银行
+            "nonbank_finance",                # 非银金融
+            "real_estate",                    # 房地产
+            "utilities",                      # 公用事业
+            "transportation",                 # 交通运输
+            "retail_trade",                   # 商业贸易
+            "pharmaceutical_biotech",        # 医药生物
+            "social_services",                # 社会服务
+            "environmental_protection",       # 环保
         ],
         "invert": [],
         "min_factors": 5,

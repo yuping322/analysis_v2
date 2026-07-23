@@ -1472,6 +1472,7 @@ class FactorRegistry:
             "financial": {"financial", "valuation"},
             "quality": {"financial", "valuation"},
             "valuation": {"valuation"},
+            "defense_value": {"valuation"},
             "growth": {"financial", "valuation"},
             "guosheng": {"financial", "valuation"},
             "barra": {"financial", "valuation", "broadcast"},

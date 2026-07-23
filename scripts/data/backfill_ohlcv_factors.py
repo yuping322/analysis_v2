@@ -71,8 +71,8 @@ def _load_ohlcv_all(start: str, end: str) -> pd.DataFrame:
 def main():
     t0 = time.time()
     
-    logger.info("Loading OHLCV data (2025-11-01 → 2026-07-15)...")
-    ohlcv_raw = _load_ohlcv_all("2025-11-01", "2026-07-15")
+    logger.info("Loading OHLCV data (2025-11-01 → 2026-07-23)...")
+    ohlcv_raw = _load_ohlcv_all("2025-11-01", "2026-07-23")
     if ohlcv_raw.empty:
         logger.error("No OHLCV data loaded, aborting")
         return
@@ -89,7 +89,7 @@ def main():
             ds = ddir.name
             if ds not in ohlcv_dates:
                 continue
-            if ds < "2026-04-01" or ds > "2026-07-15":
+            if ds < "2026-04-01" or ds > "2026-07-23":
                 continue
             if (ddir / "_ohlcv_backfill.parquet").exists():
                 continue

@@ -1,0 +1,186 @@
+"""ETL: ETF 申赎 (D10) — fund_share 历史 backfill。
+
+数据源: tushare ``fund_share`` (按 ts_code + start/end 查询)
+  返回字段: ts_code, trade_date, fd_share (份额), fund_type
+
+Adapter: ``TushareDataSource.get_fund_share`` (本轮新增,见
+         ``analysis_v2/data/tushare_adapter.py``).
+
+目标 cache: ``data_cache/market_data/daily/fund_share/date=<YYYY-MM-DD>/data.parquet``
+  每行: date, fund_code, fd_share, fund_type, _source
+
+**注意**: tushare ``fund_share`` 接口对单只 ETF 通常按月/季披露一次 (非日频),
+         不像场内资金流那么密。``n_days`` 一般显著少于交易日数。
+         本脚本按月粒度尝试拉取,每只基金去重写入。
+
+用法::
+
+    uv run python3 scripts/research/etf_timing/etl_d10_fund_share.py \\
+        --start 2020-01-01 --end 2026-07-22
+
+    uv run python3 scripts/research/etf_timing/etl_d10_fund_share.py --dry-run
+
+    uv run python3 scripts/research/etf_timing/etl_d10_fund_share.py --pool all
+
+依赖: TUSHARE_TOKEN 环境变量
+"""
+from __future__ import annotations
+
+import argparse
+import logging
+import os
+import sys
+from datetime import datetime
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(PROJECT_ROOT))
+
+import pandas as pd
+
+CACHE_DIR = PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "fund_share"
+SCHEMA_COLS = ["date", "fund_code", "fd_share", "fund_type", "_source"]
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logger = logging.getLogger("etl_d10_fund_share")
+
+
+def _check_token() -> str:
+    token = os.environ.get("TUSHARE_TOKEN", "")
+    if not token:
+        raise SystemExit(
+            "ERROR: TUSHARE_TOKEN 环境变量未设置。\n"
+            "  export TUSHARE_TOKEN=your_token"
+        )
+    return token
+
+
+def _load_default_pool() -> list[str]:
+    try:
+        from analysis_v2.strategies.etf_momentum_gated import DEFAULT_ETF_POOL
+        return list(DEFAULT_ETF_POOL)
+    except Exception:
+        from analysis_v2.strategies.etf_momentum_gated import DEFAULT_ETF_POOL_17
+        return list(DEFAULT_ETF_POOL_17)
+
+
+def _fetch_all_a_pool(pro) -> list[str]:
+    try:
+        df = pro.fund_basic(market="E", fields="ts_code")
+        if df is None or df.empty:
+            return []
+        return df["ts_code"].astype(str).tolist()
+    except Exception as e:
+        logger.warning("fund_basic failed: %s", e)
+        return []
+
+
+def _normalize(raw: pd.DataFrame, fund_code: str) -> pd.DataFrame:
+    if raw is None or raw.empty:
+        return pd.DataFrame(columns=SCHEMA_COLS)
+    df = raw.copy()
+    rename = {
+        "trade_date": "date",
+        "ts_code": "fund_code",
+    }
+    df = df.rename(columns=rename)
+    if "date" in df.columns:
+        df["date"] = pd.to_datetime(df["date"]).dt.strftime("%Y-%m-%d")
+    if "fund_code" not in df.columns:
+        df["fund_code"] = fund_code
+    df["_source"] = "tushare_fund_share"
+    for col in SCHEMA_COLS:
+        if col not in df.columns:
+            df[col] = pd.NA
+    df = df.dropna(subset=["date"])
+    return df[SCHEMA_COLS]
+
+
+def _merge_into_partition(date_str: str, df_new: pd.DataFrame) -> None:
+    target = CACHE_DIR / f"date={date_str}"
+    target.mkdir(parents=True, exist_ok=True)
+    out = target / "data.parquet"
+    if out.exists():
+        existing = pd.read_parquet(out)
+        existing = existing[~existing["fund_code"].isin(df_new["fund_code"].unique())]
+        merged = pd.concat([existing, df_new], ignore_index=True)
+    else:
+        merged = df_new
+    merged.to_parquet(out, index=False)
+
+
+def _existing_dates() -> set[str]:
+    if not CACHE_DIR.exists():
+        return set()
+    return {
+        d.name.split("=")[1]
+        for d in CACHE_DIR.iterdir()
+        if d.is_dir() and d.name.startswith("date=")
+    }
+
+
+def fetch_one_fund(adapter, ts_code: str, start: str, end: str) -> pd.DataFrame:
+    try:
+        raw = adapter.get_fund_share(ts_code, start_date=start, end_date=end)
+        # raw has DatetimeIndex from adapter
+        if raw is None or raw.empty:
+            return pd.DataFrame(columns=SCHEMA_COLS)
+        # 还原 date 列
+        out = raw.reset_index()
+        return _normalize(out, ts_code)
+    except Exception as e:
+        logger.warning("fund_share %s failed: %s", ts_code, e)
+        return pd.DataFrame(columns=SCHEMA_COLS)
+
+
+def main(argv: list[str] | None = None):
+    parser = argparse.ArgumentParser(description="ETF 申赎 (fund_share) backfill")
+    parser.add_argument("--start", default="2020-01-01")
+    parser.add_argument("--end", default=datetime.now().strftime("%Y-%m-%d"))
+    parser.add_argument("--pool", choices=["default", "all"], default="default")
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args(argv)
+
+    if args.pool == "default":
+        pool = _load_default_pool()
+    else:
+        if args.dry_run:
+            pool = []
+        else:
+            _check_token()
+            import tushare as ts
+            pro = ts.pro_api(os.environ["TUSHARE_TOKEN"])
+            pool = _fetch_all_a_pool(pro)
+    logger.info("pool: %d ETFs (%s)", len(pool), args.pool)
+
+    if args.dry_run:
+        logger.info("DRY-RUN: would fetch %d ETFs × range %s ~ %s via get_fund_share",
+                    len(pool), args.start, args.end)
+        return
+
+    if not pool:
+        raise SystemExit("ERROR: empty ETF pool")
+
+    _check_token()
+    from analysis_v2.data.tushare_adapter import TushareDataSource
+    adapter = TushareDataSource()
+
+    n_filled = 0
+    n_zero = 0
+    for i, ts_code in enumerate(pool):
+        df = fetch_one_fund(adapter, ts_code, args.start, args.end)
+        if df.empty:
+            n_zero += 1
+            continue
+        for date_str, sub in df.groupby("date"):
+            _merge_into_partition(date_str, sub)
+            n_filled += 1
+        if (i + 1) % 10 == 0:
+            logger.info("progress: %d/%d ETFs, %d rows filled, %d zero-data",
+                        i + 1, len(pool), n_filled, n_zero)
+    logger.info("DONE: filled %d rows across %d dates; %d ETFs returned empty",
+                n_filled, len(set()), n_zero)
+
+
+if __name__ == "__main__":
+    main()

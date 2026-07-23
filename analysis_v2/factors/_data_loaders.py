@@ -146,8 +146,12 @@ def _align_to_ref(
     daily_ref: pd.DataFrame,
     ref_idx: pd.MultiIndex,
 ) -> tuple[pd.DataFrame, pd.MultiIndex]:
-    """Align a date-indexed DataFrame to the daily_ref grid for one symbol."""
-    sym_mask = daily_ref["symbol"] == sym
+    """Align a date-indexed DataFrame to the daily_ref grid for one symbol.
+
+    Symbol comparison is case-insensitive — daily_ref may carry either case
+    depending on which loader populated it, so we lowercase both sides.
+    """
+    sym_mask = daily_ref["symbol"].str.lower() == str(sym).lower()
     sym_dates = pd.DatetimeIndex(daily_ref.loc[sym_mask, "date"].values)
     sym_ref_idx = ref_idx[sym_mask.values]
     union_idx = df.index.union(sym_dates).sort_values()

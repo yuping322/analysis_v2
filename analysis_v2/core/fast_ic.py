@@ -63,8 +63,7 @@ def _vectorized_rank_ic(
     with np.errstate(invalid="ignore", divide="ignore"):
         ic = numerator / denom
     ic = ic.where(denom > 1e-15)
-    # cross_sectional_ic uses a strict `>` (see ic_core.py) — match it.
-    ic = ic.where(n_valid > min_stocks)
+    ic = ic.where(n_valid >= min_stocks)
     return ic
 
 
@@ -138,7 +137,7 @@ def fast_ic_eval(
             )
             rank_ic = rank_ic.dropna()
         else:
-            rank_ic = _vectorized_rank_ic(f, r, min_stocks=10).dropna()
+            rank_ic = _vectorized_rank_ic(f, r, min_stocks=min_stocks).dropna()
 
         if len(rank_ic) < min_dates:
             continue
@@ -201,6 +200,7 @@ def fast_ic_eval(
                 "ic_mean": ic_mean,
                 "ic_std": ic_std,
                 "ic_ir": ic_ir,
+                "p1_ic_ir": ic_ir,
                 "ic_pos_ratio": ic_pos,
                 "ic_pvalue": round(ic_pval, 6),
                 "ic_decay": ic_decay,

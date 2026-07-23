@@ -1346,6 +1346,15 @@ class StorageDataSource(AbstractDataSource):
         if not date_parts:
             return pd.DataFrame()
 
+        keep_cols = [
+            "etf_code",
+            "open",
+            "high",
+            "low",
+            "close",
+            "volume",
+            "amount",
+        ]
         for _code in etf_codes:
             frames = []
             for dt_str in date_parts:
@@ -1353,19 +1362,13 @@ class StorageDataSource(AbstractDataSource):
                 parq = sorted(glob.glob(os.path.join(part_dir, "*.parquet")))
                 if not parq:
                     continue
-                seg = pd.read_parquet(
-                    parq[0],
-                    columns=[
-                        "etf_code",
-                        "date",
-                        "open",
-                        "high",
-                        "low",
-                        "close",
-                        "volume",
-                        "amount",
-                    ],
-                )
+                # 不传 columns=[...]: parquet 文件本身不发包含 date 列
+                # (parquet.py:373-378 在写入时 drop 分区键列)。这里读出后
+                # 从路径注入 date，避免 "No match for FieldRef.Name(date)" 错误。
+                seg = pd.read_parquet(parq[0])
+                keep = [c for c in keep_cols if c in seg.columns]
+                seg = seg[keep].copy()
+                seg["date"] = dt_str
                 m = seg["etf_code"].isin(etf_codes)
                 if not m.any():
                     continue

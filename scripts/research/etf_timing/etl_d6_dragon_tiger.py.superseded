@@ -1,0 +1,179 @@
+"""ETL: 龙虎榜 (D6) 历史 backfill。
+
+数据源: tushare ``top_inst`` (按 trade_date 拉取每日上榜机构)
+  返回字段: trade_date, ts_code, exalter, side, buy, buy_rate, sell, sell_rate,
+           net_buy, reason, net_buy_rate
+
+目标 cache: ``data_cache/market_data/daily/dragon_tiger/date=<YYYY-MM-DD>/data.parquet``
+
+用法::
+
+    # 默认: 仅补缺失日期 (基于现有 cache 推断)
+    uv run python3 scripts/research/etf_timing/etl_d6_dragon_tiger.py
+
+    # 全量 (2017-01-01 ~ 今天)
+    uv run python3 scripts/research/etf_timing/etl_d6_dragon_tiger.py --start 2017-01-01
+
+    # 干跑 (只打印计划, 不写入)
+    uv run python3 scripts/research/etf_timing/etl_d6_dragon_tiger.py --dry-run
+
+    # 强制重写 (覆盖现有)
+    uv run python3 scripts/research/etf_timing/etl_d6_dragon_tiger.py --overwrite
+
+依赖: TUSHARE_TOKEN 环境变量; 缺失时立即报错退出。
+"""
+from __future__ import annotations
+
+import argparse
+import logging
+import os
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(PROJECT_ROOT))
+
+import pandas as pd
+
+CACHE_DIR = PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "dragon_tiger"
+SCHEMA_COLS = [
+    "date", "symbol", "exalter", "side", "buy", "sell", "net_buy",
+    "buy_rate", "sell_rate", "reason", "net_buy_rate", "_source",
+]
+MAX_CALLS_PER_MIN = 50  # tushare limit ~200/min for free tier
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logger = logging.getLogger("etl_d6_dragon_tiger")
+
+
+def _check_token() -> str:
+    token = os.environ.get("TUSHARE_TOKEN", "")
+    if not token:
+        raise SystemExit(
+            "ERROR: TUSHARE_TOKEN 环境变量未设置。\n"
+            "  export TUSHARE_TOKEN=your_token\n"
+            "  或在 .env 中配置后用 `set -a; source .env; set +a` 注入。"
+        )
+    return token
+
+
+def _existing_dates() -> set[str]:
+    if not CACHE_DIR.exists():
+        return set()
+    return {
+        d.name.split("=")[1]
+        for d in CACHE_DIR.iterdir()
+        if d.is_dir() and d.name.startswith("date=")
+    }
+
+
+def _weekday_range(start: str, end: str) -> list[str]:
+    s = datetime.strptime(start, "%Y-%m-%d")
+    e = datetime.strptime(end, "%Y-%m-%d")
+    out = []
+    cur = s
+    while cur <= e:
+        if cur.weekday() < 5:
+            out.append(cur.strftime("%Y-%m-%d"))
+        cur += timedelta(days=1)
+    return out
+
+
+def _normalize_df(raw: pd.DataFrame, trade_date: str) -> pd.DataFrame:
+    """把 tushare top_inst 返回标准化到 cache schema。"""
+    if raw is None or raw.empty:
+        return pd.DataFrame(columns=SCHEMA_COLS)
+    df = raw.copy()
+    rename = {
+        "trade_date": "date",
+        "ts_code": "symbol",
+        "buy": "buy",
+        "sell": "sell",
+        "net_buy": "net_buy",
+        "buy_rate": "buy_rate",
+        "sell_rate": "sell_rate",
+    }
+    df = df.rename(columns=rename)
+    if "date" in df.columns:
+        df["date"] = pd.to_datetime(df["date"]).dt.strftime("%Y-%m-%d")
+    elif "trade_date" in df.columns:
+        df["date"] = pd.to_datetime(df["trade_date"]).dt.strftime("%Y-%m-%d")
+    df["_source"] = "tushare_top_inst"
+    for col in SCHEMA_COLS:
+        if col not in df.columns:
+            df[col] = pd.NA
+    return df[SCHEMA_COLS]
+
+
+def _write_partition(date_str: str, df: pd.DataFrame) -> Path:
+    target = CACHE_DIR / f"date={date_str}"
+    target.mkdir(parents=True, exist_ok=True)
+    # 清理同分区旧文件 (避免 dual-write)
+    for old in target.glob("*.parquet"):
+        old.unlink()
+    out = target / "data.parquet"
+    df.to_parquet(out, index=False)
+    return out
+
+
+def fetch_one(pro, trade_date: str) -> pd.DataFrame:
+    """拉一天龙虎榜; tushare top_inst 支持 trade_date 单日查询。"""
+    try:
+        df = pro.top_inst(trade_date=trade_date.replace("-", ""))
+        return _normalize_df(df, trade_date)
+    except Exception as e:
+        logger.warning("top_inst failed at %s: %s", trade_date, e)
+        return pd.DataFrame(columns=SCHEMA_COLS)
+
+
+def main(argv: list[str] | None = None):
+    parser = argparse.ArgumentParser(description="龙虎榜 backfill")
+    parser.add_argument("--start", default="2020-01-01")
+    parser.add_argument("--end", default=datetime.now().strftime("%Y-%m-%d"))
+    parser.add_argument("--dry-run", action="store_true", help="只打印计划")
+    parser.add_argument("--overwrite", action="store_true", help="覆盖已有日期")
+    parser.add_argument("--limit", type=int, default=0, help="最多处理 N 天 (0=全部)")
+    args = parser.parse_args(argv)
+
+    existing = _existing_dates()
+    all_dates = _weekday_range(args.start, args.end)
+    if args.overwrite:
+        todo = all_dates
+    else:
+        todo = [d for d in all_dates if d not in existing]
+    if args.limit:
+        todo = todo[: args.limit]
+    logger.info(
+        "plan: %d dates to fetch (range %s ~ %s, existing %d)",
+        len(todo), args.start, args.end, len(existing),
+    )
+    if args.dry_run:
+        if todo:
+            logger.info("first 5 missing: %s", todo[:5])
+            logger.info("last 5 missing:  %s", todo[-5:])
+        return
+
+    _check_token()
+    import tushare as ts
+    pro = ts.pro_api(os.environ["TUSHARE_TOKEN"])
+
+    success = 0
+    empty = 0
+    error = 0
+    for i, d in enumerate(todo):
+        df = fetch_one(pro, d)
+        if df.empty:
+            empty += 1
+        else:
+            _write_partition(d, df)
+            success += 1
+        if (i + 1) % 50 == 0:
+            logger.info("progress: %d/%d (success=%d empty=%d error=%d)",
+                        i + 1, len(todo), success, empty, error)
+    logger.info("DONE: success=%d empty=%d error=%d total=%d",
+                success, empty, error, len(todo))
+
+
+if __name__ == "__main__":
+    main()

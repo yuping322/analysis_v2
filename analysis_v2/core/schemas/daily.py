@@ -178,8 +178,10 @@ NORTH_HOLDINGS = CacheTable(
     schema={
         "symbol": "string",
         "date": "date",
-        "hold_shares": "float64",
-        "hold_ratio": "float64",
+        # 北向个股持股: 与 FIELD_ALIASES 的 hold_shares->holding_shares 一致
+        # (历史 partition 的 hold_shares 列恒为 NaN, holding_shares 才是真实值)
+        "holding_shares": "float64",
+        "holding_ratio": "float64",
         "hold_amount": "float64",
         "change_ratio": "float64",
         "_source": "string",

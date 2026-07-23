@@ -108,6 +108,9 @@ def load_factor_panel(factor_root: str, date: str) -> pd.DataFrame | None:
     if base.empty:
         return None
 
+    # Drop fully-NaN columns: schema-defined factors without data for this
+    # date (e.g. factors_alpha101.parquet absent) would otherwise be all-NaN.
+    base = base.dropna(axis=1, how="all")
     return base
 
 
@@ -135,6 +138,10 @@ def write_consolidated(
     year_dir = Path(output_dir) / year
     year_dir.mkdir(parents=True, exist_ok=True)
 
+    # Drop fully-NaN columns before write: schema-defined factors that
+    # have no actual data for this date should not pollute downstream
+    # readers with empty columns.
+    df = df.dropna(axis=1, how="all")
     out_path = year_dir / f"factors_{date_compact}.parquet"
     normalized = normalize_for_storage(
         df,

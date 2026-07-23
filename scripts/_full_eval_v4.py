@@ -334,9 +334,10 @@ def main() -> int:
             ctx.set_exit_code(1)
             return 1
 
-        # Sort by |ic_ir| descending (matches v3 semantics)
+        # P1 `ic_ir` is mean(IC) / std(IC), without sqrt(n). Keep the legacy
+        # column for compatibility, but expose its meaning explicitly.
         results = pd.DataFrame(all_rows)
-        # Drop helper col from sort key (kept in csv for audit)
+        results["p1_ic_ir"] = results["ic_ir"]
         results = results.sort_values("ic_ir", key=abs, ascending=False).reset_index(drop=True)
         results.to_csv(out_dir / "results_p1.csv", index=False)
         n_p1_all = len(results)
@@ -448,6 +449,7 @@ def main() -> int:
                 rec = {
                     "factor": name,
                     "ic_mean": mean_ic,
+                    "p2_ir": ic_ir,
                     "ic_ir": ic_ir,
                     "t_stat": t_stat,
                     "p_value": p_value,
@@ -475,6 +477,7 @@ def main() -> int:
             champions.append({
                 "name": row["factor"],
                 "ic_mean": float(row.get("ic_mean", 0) or 0),
+                "p2_ir": float(row.get("p2_ir", row.get("ic_ir", 0)) or 0),
                 "ic_ir": float(row.get("ic_ir", 0) or 0),
                 "t_stat": float(row.get("t_stat", 0) or 0),
                 "p_value": float(row.get("p_value", 0) or 0),
@@ -514,8 +517,8 @@ def main() -> int:
             f"**Time**: P1 {time.time()-t_p1:.0f}s, P2 {time.time()-t_p2:.0f}s, "
             f"total {time.time()-started_at:.0f}s\n",
             f"**Chunk errors**: {len(chunk_errors)}\n\n",
-            "## Top 30 by |IC_IR| (after min-dates filter)\n\n",
-            "| Rank | Factor | IC Mean | IC IR | n_dates | Score |\n",
+            "## Top 30 by |P1 normalized IC_IR| (after min-dates filter)\n\n",
+            "| Rank | Factor | IC Mean | P1 normalized IC IR | n_dates | Score |\n",
             "|------|--------|----------|--------|---------|-------|\n",
         ]
         for i, row in results_top.head(30).iterrows():
@@ -527,7 +530,7 @@ def main() -> int:
 
         md.append(f"\n## Gate Results ({n_pass}/{len(gate_df)} passed)\n\n")
         if not gate_df.empty:
-            md.append("| Factor | IC | IR | t_stat | Coverage | Pass? |\n|--------|-----|-----|-----|----------|-------|\n")
+            md.append("| Factor | IC | P2 IR | t_stat | Coverage | Pass? |\n|--------|-----|-------|-----|----------|-------|\n")
             for _, row in gate_df.iterrows():
                 md.append(
                     f"| {row['factor']} | "

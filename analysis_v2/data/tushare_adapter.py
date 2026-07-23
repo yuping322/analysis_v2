@@ -1046,7 +1046,11 @@ class TushareDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         try:
             self._ensure_pro()
-            ts_symbol = self._normalize_symbol(symbol)
+            # HK 代码直接使用,不通过 _normalize_symbol (它仅支持 A 股 SH/SZ/BJ)
+            if symbol.upper().endswith(".HK"):
+                ts_symbol = symbol.upper()
+            else:
+                ts_symbol = self._normalize_symbol(symbol)
             df = self._pro.hk_hold(
                 ts_code=ts_symbol,
                 start_date=self._normalize_date(start_date),
@@ -1054,34 +1058,30 @@ class TushareDataSource(AbstractDataSource):
             )
             if df is None or df.empty:
                 return pd.DataFrame()
+            # hk_hold 返回列: [code, trade_date, ts_code, name, vol, ratio, exchange]
+            rename = {}
             if "trade_date" in df.columns:
-                df = df.rename(
-                    columns={
-                        "trade_date": "date",
-                        "vol": "hold_shares",
-                        "amount": "hold_amount",
-                    }
-                )
-                df["date"] = pd.to_datetime(df["date"])
-                df = df.set_index("date")
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "date"})
+                rename["trade_date"] = "date"
+            elif "end_date" in df.columns:
+                rename["end_date"] = "date"
                 if "ann_date" in df.columns:
                     df = df.drop(columns=["ann_date"])
             elif "ann_date" in df.columns:
-                df = df.rename(columns={"ann_date": "date"})
-            if "date" in df.columns or "date" in df.index.names:
-                df = df.rename(
-                    columns={
-                        "ann_date": "date",
-                        "vol": "hold_shares",
-                        "amount": "hold_amount",
-                    }
-                )
+                rename["ann_date"] = "date"
+            if "vol" in df.columns:
+                rename["vol"] = "hold_shares"
+            if "amount" in df.columns:
+                rename["amount"] = "hold_amount"
+            # hk_hold 返回 ratio; 字段对齐 schema 的 holding_ratio (经别名映射)
+            if "ratio" in df.columns and "hold_ratio" not in df.columns:
+                rename["ratio"] = "hold_ratio"
+            if rename:
+                df = df.rename(columns=rename)
+            if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
-            df.index = pd.DatetimeIndex(df.index)
-            return df.sort_index()
+                df.index = pd.DatetimeIndex(df.index)
+                return df.sort_index()
         except Exception as e:
             logger.error(f"get_north_money_holdings for {symbol}: {e}")
             return pd.DataFrame()
@@ -1949,6 +1949,37 @@ class TushareDataSource(AbstractDataSource):
             return df
         except Exception as e:
             logger.error(f"get_fund_nav for {symbol}: {e}")
+            return pd.DataFrame()
+
+    def get_fund_share(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        """ETF/基金 份额变化 (D10 申赎数据源)。
+
+        Returns:
+            DataFrame 索引 date, 列 ts_code/fd_share/fund_type/_source。
+            empty if API 未配置或无数据。
+        """
+        try:
+            self._ensure_pro()
+            ts_symbol = self._normalize_symbol(symbol)
+            df = self._pro.fund_share(
+                ts_code=ts_symbol,
+                start_date=self._normalize_date(start_date),
+                end_date=self._normalize_date(end_date),
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
+            if "trade_date" in df.columns and "date" not in df.columns:
+                df = df.rename(columns={"trade_date": "date"})
+            if "date" in df.columns:
+                df["date"] = pd.to_datetime(df["date"])
+                df = df.set_index("date")
+                df.index = pd.DatetimeIndex(df.index)
+                df = df.sort_index()
+            return df
+        except Exception as e:
+            logger.error(f"get_fund_share for {symbol}: {e}")
             return pd.DataFrame()
 
     def get_option_list(self, exchange: str = "SSE") -> pd.DataFrame:

@@ -427,16 +427,22 @@ class FactorEval:
             vals = np.array(group_returns[g])
             if len(vals) < 3:
                 continue
+            # Skip NaN daily returns (e.g. halted stock); use nanmean for robustness.
+            n_valid = int(np.sum(~np.isnan(vals)))
+            if n_valid < 3:
+                continue
+            valid_vals = vals[~np.isnan(vals)]
+            std_val = float(valid_vals.std())
             rows.append(
                 {
                     "group": g,
-                    "mean": float(vals.mean()),
-                    "std": float(vals.std()),
-                    "sharpe": float(vals.mean() / vals.std() * np.sqrt(252))
-                    if vals.std() > 0
+                    "mean": float(valid_vals.mean()),
+                    "std": std_val,
+                    "sharpe": float(valid_vals.mean() / std_val * np.sqrt(252))
+                    if std_val > 0
                     else 0.0,
-                    "n_dates": len(vals),
-                    "cum_return": float(np.prod(1 + vals) - 1),
+                    "n_dates": len(valid_vals),
+                    "cum_return": float(np.prod(1 + valid_vals) - 1),
                 }
             )
 

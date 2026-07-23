@@ -578,3 +578,246 @@ class TestCastColumn:
         s = pd.Series([1, 2, 3])
         result = _cast_column(s, "unknown_type")
         assert result.equals(s)
+
+
+# ====================================================================
+# Fix 8 — market_breadth / etf_timing breadth / cb_factors pd.NA 传染
+# ====================================================================
+#
+# Bug: TrinFactor / AdvDeclRatioFactor / advance_ratio / ad_line /
+# cb_dist_to_conv 中使用 `series.replace(0, pd.NA)`，pd.NA 是 nullable
+# 类型的 NA 标记。当与 int/float Series 做算术运算时，结果 dtype 退化为
+# object；后续 `.astype(float)` 在含 pd.NA 的 Series 上抛
+# `TypeError: float() argument must be a string or a real number, not 'NAType'`。
+#
+# 修复: 把 `pd.NA` 换成 `np.nan`，浮点路径上 NaN 不会污染 dtype。
+#
+# 回归保护: 构造含 zero-vol / zero-decline / zero-price 的输入，确保
+# compute_batch 不抛错且输出列 dtype 为 float64。
+
+
+class _MockMarketBreadthPatch:
+    """Context manager: monkey-patch _load_breadth_base 走固定面板。
+
+    factor_batch 调用 TrinFactor.compute_batch(symbols=[...], end_date, start_date)
+    时内部走 `_load_breadth_base(start_date, end_date)` 从 FactorCache 拉 close/volume。
+    测试中用固定面板替换，避免触发 I/O。
+    """
+
+    def __init__(self, close: pd.DataFrame, volume: pd.DataFrame):
+        self.close = close
+        self.volume = volume
+        self._orig = None
+        self._mod = None
+
+    def __enter__(self):
+        from analysis_v2.factors import market_breadth
+
+        self._mod = market_breadth
+        self._orig = market_breadth._load_breadth_base
+
+        close = self.close
+        volume = self.volume
+
+        def mock_load(start_date, end_date):
+            rets = close.pct_change()
+            up_mask = rets > 0
+            down_mask = rets < 0
+            rows = []
+            for dt in rets.index:
+                up = up_mask.loc[dt]
+                down = down_mask.loc[dt]
+                advances = int(up.sum())
+                declines = int(down.sum())
+                if not volume.empty and dt in volume.index:
+                    vol = volume.loc[dt]
+                    adv_vol = float(vol[up.reindex(vol.index, fill_value=False)].sum())
+                    decl_vol = float(vol[down.reindex(vol.index, fill_value=False)].sum())
+                else:
+                    adv_vol = float("nan")
+                    decl_vol = float("nan")
+                rows.append(
+                    {
+                        "date": dt,
+                        "advances": advances,
+                        "declines": declines,
+                        "adv_vol": adv_vol,
+                        "decl_vol": decl_vol,
+                        "net_advances": advances - declines,
+                    }
+                )
+            return pd.DataFrame(rows).set_index("date").sort_index()
+
+        market_breadth._load_breadth_base = mock_load
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self._mod._load_breadth_base = self._orig
+        return False
+
+
+class TestMarketBreadthNAPollution:
+    """trin / adv_decl_ratio 不再因 pd.NA 抛 TypeError。"""
+
+    def _make_panels(self):
+        dates = pd.date_range("2025-01-01", periods=20, freq="B")
+        symbols = [f"{i:06d}.SZ" for i in range(1, 51)]
+        rng = np.random.default_rng(42)
+        close = pd.DataFrame(rng.uniform(10, 100, (20, 50)), index=dates, columns=symbols)
+        volume = pd.DataFrame(rng.uniform(1e6, 1e8, (20, 50)), index=dates, columns=symbols)
+        # 制造一些极端场景：跌停(close=0)、零成交量
+        close.iloc[0, :] = 100.0
+        close.iloc[5, 0:5] = 0.0
+        volume.iloc[7, :] = 0.0
+        return close, volume
+
+    def test_trin_no_nat(self):
+        from analysis_v2.factors.market_breadth import TrinFactor
+
+        close, volume = self._make_panels()
+        with _MockMarketBreadthPatch(close, volume):
+            df = TrinFactor().compute_batch(
+                symbols=[], end_date="2025-02-01", start_date="2025-01-01"
+            )
+        assert not df.empty, "trin 输出不应为空"
+        assert df["trin"].dtype == np.float64, f"trin dtype 应为 float64，实际 {df['trin'].dtype}"
+        # 至少 80% 行有值（极个别极端 NaN 允许）
+        non_null = df["trin"].notna().sum()
+        assert non_null >= len(df) * 0.8, f"trin NaN 过多: {len(df) - non_null}/{len(df)}"
+
+    def test_adv_decl_ratio_no_nat(self):
+        from analysis_v2.factors.market_breadth import AdvDeclRatioFactor
+
+        close, volume = self._make_panels()
+        with _MockMarketBreadthPatch(close, volume):
+            df = AdvDeclRatioFactor().compute_batch(
+                symbols=[], end_date="2025-02-01", start_date="2025-01-01"
+            )
+        assert not df.empty
+        assert df["adv_decl_ratio"].dtype == np.float64
+
+    def test_trin_with_all_declines(self):
+        """极端场景：某日所有股票全部下跌 → decl_vol=0 → pd.NA 路径必触发。"""
+        from analysis_v2.factors.market_breadth import TrinFactor
+
+        dates = pd.date_range("2025-01-01", periods=5, freq="B")
+        symbols = [f"{i:06d}.SZ" for i in range(1, 11)]
+        close = pd.DataFrame(
+            [
+                [100.0] * 10,
+                [90.0] * 10,   # 全部下跌 → 全部 decl_vol=full vol
+                [100.0] * 10,
+                [80.0] * 10,
+                [100.0] * 10,
+            ],
+            index=dates,
+            columns=symbols,
+        )
+        volume = pd.DataFrame(
+            [[1e7] * 10] * 5, index=dates, columns=symbols
+        )
+        with _MockMarketBreadthPatch(close, volume):
+            df = TrinFactor().compute_batch(
+                symbols=[], end_date="2025-01-10", start_date="2025-01-01"
+            )
+        assert df["trin"].dtype == np.float64
+        # 全跌日 trin 是 NaN（decl=10, adv=0, ratio=0/0 → NaN），不应抛错
+        assert df["trin"].iloc[1:2].isna().all() or np.isnan(df["trin"].iloc[1])
+
+    def test_adv_decl_line_no_nat(self):
+        """adv_decl_line 也走同 _load_breadth_base，确认整模块没问题。"""
+        from analysis_v2.factors.market_breadth import AdvDeclLineFactor
+
+        close, volume = self._make_panels()
+        with _MockMarketBreadthPatch(close, volume):
+            df = AdvDeclLineFactor().compute_batch(
+                symbols=[], end_date="2025-02-01", start_date="2025-01-01"
+            )
+        assert df["adv_decl_line"].dtype == np.float64
+
+
+class TestEtfTimingBreadthNAPollution:
+    """etf_timing/breadth/{ad_line,advance_ratio} 不再因 pd.NA 抛 TypeError。"""
+
+    def test_ad_line_with_zero_pre_close(self):
+        """注入 pre_close=0 触发 replace(0, pd.NA) 路径。"""
+        from analysis_v2.factors.etf_timing.breadth.ad_line import _load_adv_dec
+        import tempfile, pyarrow.parquet as pq
+
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td) / "stock_daily"
+            for i, d in enumerate(["2025-01-01", "2025-01-02"]):
+                (base / f"date={d}").mkdir(parents=True)
+                # 第一天 pre_close=0，第二天正常
+                pre_close = [0.0] * 5 + [10.0] * 5 if i == 0 else [10.0] * 10
+                df = pd.DataFrame(
+                    {
+                        "symbol": [f"{j:06d}.SZ" for j in range(10)],
+                        "close": [11.0] * 10,
+                        "pre_close": pre_close,
+                    }
+                )
+                df.to_parquet(base / f"date={d}" / "data.parquet", index=False)
+            ser = _load_adv_dec(Path(td), "2025-01-01", "2025-01-02")
+            assert ser.dtype == np.float64
+            assert not ser.isna().all(), "至少应有非 NaN 行"
+
+    def test_advance_ratio_with_zero_pre_close(self):
+        from analysis_v2.factors.etf_timing.breadth.advance_ratio import _load_daily_change
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td) / "stock_daily"
+            for d in ["2025-01-01", "2025-01-02"]:
+                (base / f"date={d}").mkdir(parents=True)
+                df = pd.DataFrame(
+                    {
+                        "symbol": [f"{j:06d}.SZ" for j in range(10)],
+                        "close": [11.0] * 10,
+                        "pre_close": [0.0] * 5 + [10.0] * 5,  # 前 5 只 pre_close=0
+                    }
+                )
+                df.to_parquet(base / f"date={d}" / "data.parquet", index=False)
+            ser = _load_daily_change(Path(td), "2025-01-01", "2025-01-02")
+            assert ser.dtype == np.float64
+
+
+class TestCbFactorsNAPollution:
+    """cb_factors._compute_cb_dist_to_conv_panel 不再因 pd.NA 污染 _cs_rank。"""
+
+    def test_dist_to_conv_arithmetic_no_nat(self):
+        """直接验证修复后的算术：wide_underlying / wide_conv_price.replace(0, np.nan) - 1。
+
+        修复前用 pd.NA 会让整个 Series dtype 退化为 object，
+        _cs_rank 内 .rank() 在 object Series 上行为不稳定。
+        修复后 dtype 保持 float64，rank 干净。
+        """
+        idx = pd.date_range("2025-01-01", periods=3, freq="B")
+        syms = ["113001.SH", "113002.SH", "113003.SH"]
+        wide_underlying = pd.DataFrame(
+            [[10.0, 8.0, 9.0], [11.0, 7.5, 9.5], [10.5, 8.5, 9.2]],
+            index=idx, columns=syms,
+        )
+        wide_conv_price = pd.DataFrame(
+            [[0.0, 5.0, 5.0], [5.0, 0.0, 5.0], [5.0, 5.0, 0.0]],
+            index=idx, columns=syms,
+        )
+        # 修复后的表达式（与 cb_factors.py:344 一致）
+        dist_raw = wide_underlying / wide_conv_price.replace(0, np.nan) - 1.0
+        assert all(dist_raw.dtypes == np.float64), f"应保持 float64，实际 {dist_raw.dtypes}"
+        assert dist_raw.notna().sum().sum() == 6
+        assert dist_raw.isna().sum().sum() == 3
+
+    def test_dist_to_conv_rank_works(self):
+        """_cs_rank 接受 float64 wide DataFrame 正常返回。"""
+        from analysis_v2.factors.cb_factors import _cs_rank
+
+        idx = pd.date_range("2025-01-01", periods=2, freq="B")
+        syms = ["113001.SH", "113002.SH"]
+        wide = pd.DataFrame(
+            [[0.5, float("nan")], [0.3, 0.4]],
+            index=idx, columns=syms,
+        )
+        rank = _cs_rank(wide)
+        assert rank is not None
+        assert rank.notna().any().any()

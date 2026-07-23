@@ -27,6 +27,40 @@ from .base import FactorBase, FactorRegistry
 logger = logging.getLogger(__name__)
 
 
+class _ValuePanelFactor(FactorBase):
+    """Shared vectorized batch path for valuation-derived factors."""
+
+    valuation_column = ""
+
+    def _transform_values(self, values: np.ndarray) -> np.ndarray:
+        return values
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from ._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_valuation=True,
+            **kwargs,
+        )
+        values = np.asarray(ctx.val(self.valuation_column), dtype=float)
+        result = self._transform_values(values)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
+
+
 
 def _load_valuation_panel(
     symbol: str,
@@ -69,13 +103,20 @@ def _load_valuation_panel(
 
 
 @FactorRegistry.register("value_earnings_yield", aliases=["VALUE_EARNINGS_YIELD", "EP"])
-class ValueEarningsYieldFactor(FactorBase):
+class ValueEarningsYieldFactor(_ValuePanelFactor):
     """E/P 比率 — 1/PE，盈利收益率。"""
 
     name = "value_earnings_yield"
     category = "defense_value"
     description = "盈利收益率 — 1/PE"
     min_history = 20
+    valuation_column = "pe_ratio"
+
+    def _transform_values(self, values: np.ndarray) -> np.ndarray:
+        denominator = np.clip(values, 1e-10, None)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            result = 1.0 / denominator
+        return np.where(np.isfinite(result), result, np.nan)
 
     def compute(
         self, symbol: str, end_date: str | None = None, **kwargs
@@ -92,13 +133,19 @@ class ValueEarningsYieldFactor(FactorBase):
 
 
 @FactorRegistry.register("value_book_to_price", aliases=["VALUE_BOOK_TO_PRICE", "BP"])
-class ValueBookToPriceFactor(FactorBase):
+class ValueBookToPriceFactor(_ValuePanelFactor):
     """B/P 比率 — 1/PB，市净率倒数。"""
 
     name = "value_book_to_price"
     category = "defense_value"
     description = "市净率倒数 — 1/PB"
     min_history = 20
+    valuation_column = "pb_ratio"
+
+    def _transform_values(self, values: np.ndarray) -> np.ndarray:
+        denominator = np.where(values == 0, np.nan, values)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return 1.0 / denominator
 
     def compute(
         self, symbol: str, end_date: str | None = None, **kwargs
@@ -115,13 +162,19 @@ class ValueBookToPriceFactor(FactorBase):
 
 
 @FactorRegistry.register("value_pb_raw", aliases=["VALUE_PB_RAW"])
-class ValuePbRawFactor(FactorBase):
+class ValuePbRawFactor(_ValuePanelFactor):
     """log(PB) — 对数市净率。"""
 
     name = "value_pb_raw"
     category = "defense_value"
     description = "对数市净率 — log(PB)"
     min_history = 20
+    valuation_column = "pb_ratio"
+
+    def _transform_values(self, values: np.ndarray) -> np.ndarray:
+        cleaned = np.where(values == 0, np.nan, values)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return np.log(np.clip(cleaned, 1.0, None))
 
     def compute(
         self, symbol: str, end_date: str | None = None, **kwargs
@@ -138,13 +191,19 @@ class ValuePbRawFactor(FactorBase):
 
 
 @FactorRegistry.register("value_ps_inv", aliases=["VALUE_PS_INV"])
-class ValuePsInvFactor(FactorBase):
+class ValuePsInvFactor(_ValuePanelFactor):
     """市销率倒数 — 1/PS。"""
 
     name = "value_ps_inv"
     category = "defense_value"
     description = "市销率倒数 — 1/PS"
     min_history = 20
+    valuation_column = "ps_ratio"
+
+    def _transform_values(self, values: np.ndarray) -> np.ndarray:
+        denominator = np.where(values == 0, np.nan, values)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return 1.0 / denominator
 
     def compute(
         self, symbol: str, end_date: str | None = None, **kwargs
@@ -161,13 +220,19 @@ class ValuePsInvFactor(FactorBase):
 
 
 @FactorRegistry.register("value_pcf_inv", aliases=["VALUE_PCF_INV"])
-class ValuePcfInvFactor(FactorBase):
+class ValuePcfInvFactor(_ValuePanelFactor):
     """市现率倒数 — 1/PCF。"""
 
     name = "value_pcf_inv"
     category = "defense_value"
     description = "市现率倒数 — 1/PCF"
     min_history = 20
+    valuation_column = "pcf_ratio"
+
+    def _transform_values(self, values: np.ndarray) -> np.ndarray:
+        denominator = np.where(values == 0, np.nan, values)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return 1.0 / denominator
 
     def compute(
         self, symbol: str, end_date: str | None = None, **kwargs
@@ -195,6 +260,46 @@ class ValueCompositeFactor(FactorBase):
     category = "defense_value"
     description = "综合估值得分 — 等权排名合成"
     min_history = 20
+
+    def compute_batch(
+        self,
+        symbols: list[str],
+        end_date: str | None = None,
+        serial: bool = False,
+        start_date: str | None = None,
+        _ctx: object | None = None,
+        **kwargs,
+    ) -> pd.DataFrame:
+        from ._vectorize import get_or_create_ctx, vec_to_wide
+
+        ctx = get_or_create_ctx(
+            _ctx,
+            symbols,
+            end_date,
+            start_date,
+            self.data_source,
+            self.min_history,
+            include_valuation=True,
+            **kwargs,
+        )
+        pe = ValueEarningsYieldFactor()._transform_values(ctx.val("pe_ratio"))
+        pb = ValueBookToPriceFactor()._transform_values(ctx.val("pb_ratio"))
+        ps = ValuePsInvFactor()._transform_values(ctx.val("ps_ratio"))
+        pcf = ValuePcfInvFactor()._transform_values(ctx.val("pcf_ratio"))
+        values = pd.DataFrame(
+            {
+                "date": pd.to_datetime(ctx.daily["date"]).to_numpy(),
+                "ep": pe,
+                "bp": pb,
+                "sp": ps,
+                "cfp": pcf,
+            }
+        )
+        ranked = values.groupby("date", sort=False)[["ep", "bp", "sp", "cfp"]].rank(
+            pct=True
+        )
+        result = ranked.mean(axis=1, skipna=True).to_numpy(dtype=float)
+        return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
     def compute(
         self, symbol: str, end_date: str | None = None, **kwargs

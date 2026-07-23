@@ -330,6 +330,9 @@ class DataNormalizer:
                 s = str(x).strip()
                 if not s or s in ("<NA>", "nan", "None", "NaN", "null"):
                     return pd.NA
+                # HK 个股代码直接保留 (normalize_symbol 仅支持 A 股)
+                if s.upper().endswith(".HK"):
+                    return s.upper()
                 return normalize_symbol(s)
 
             result["symbol"] = result["symbol"].map(_norm_sym)

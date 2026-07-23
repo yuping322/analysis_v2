@@ -340,7 +340,8 @@ def _compute_cb_dist_to_conv_panel():
     wide_conv_price = _to_wide(df, "convert_price")
     if wide_underlying.empty or wide_conv_price.empty:
         return None
-    dist_raw = wide_underlying / wide_conv_price.replace(0, pd.NA) - 1.0
+    # 使用 np.nan 替代 pd.NA，避免 nullable 类型传染到下游 _cs_rank
+    dist_raw = wide_underlying / wide_conv_price.replace(0, np.nan) - 1.0
     return _cs_rank(dist_raw)
 
 

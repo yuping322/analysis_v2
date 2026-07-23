@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import logging
 
 import pandas as pd
@@ -141,8 +142,9 @@ class AdvDeclRatioFactor(FactorBase):
         base = _load_breadth_base(start_date, end_date)
         if base.empty:
             return pd.DataFrame()
-        ratio = base["advances"] / base["declines"].replace(0, pd.NA)
-        ratio = pd.to_numeric(ratio, errors="coerce")
+        # 使用 np.nan 替代 pd.NA，避免 nullable 类型跨 dtype 边界时的 NAType 污染
+        declines = base["declines"].replace(0, np.nan).astype(float)
+        ratio = base["advances"].astype(float) / declines
         return pd.DataFrame({"adv_decl_ratio": ratio.astype(float)})
 
 
@@ -187,12 +189,13 @@ class TrinFactor(FactorBase):
         base = _load_breadth_base(start_date, end_date)
         if base.empty:
             return pd.DataFrame()
-        adr = base["advances"] / base["declines"].replace(0, pd.NA)
-        vol_ratio = base["adv_vol"] / base["decl_vol"].replace(0, pd.NA)
+        # 使用 np.nan 替代 pd.NA，避免 nullable 类型跨 dtype 边界时的 NAType 污染
+        declines = base["declines"].replace(0, np.nan).astype(float)
+        decl_vol = base["decl_vol"].replace(0, np.nan).astype(float)
+        adr = base["advances"].astype(float) / declines
+        vol_ratio = base["adv_vol"].astype(float) / decl_vol
         trin = adr / vol_ratio
-        trin = pd.to_numeric(trin, errors="coerce")
-        trin = trin.astype(float)
-        return pd.DataFrame({"trin": trin})
+        return pd.DataFrame({"trin": trin.astype(float)})
 
 
 @FactorRegistry.register("mcclellan_osc", aliases=["MCCLELLAN_OSC", "MCCLELLAN_OSCILLATOR"])

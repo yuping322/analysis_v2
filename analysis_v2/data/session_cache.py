@@ -188,10 +188,12 @@ class SessionDataSource:
         # Clear financial compute cache from previous session
         _clear_fin_cache()
 
-        # Normalize to lowercase — parquet stores lowercase (e.g., 000001.sz)
-        # while all_symbols.txt may contain uppercase (e.g., 000001.SZ).
-        # DuckDB/pandas comparisons are case-sensitive, match the data side.
-        symbols = [s.lower() if isinstance(s, str) else s for s in symbols]
+        # Normalize to UPPER — market_data/daily/* parquet stores UPPERCASE symbols
+        # (e.g. 000001.SZ, 000300.SH). DuckDB IN-clause comparisons are
+        # case-sensitive, so callers must hand the same case as on disk.
+        # all_symbols.txt may contain lowercase — normalize here so downstream
+        # batch_load IN-clause matches the parquet symbol column.
+        symbols = [s.upper() if isinstance(s, str) else s for s in symbols]
 
         mgr = getattr(base_ds, "_manager", None)
         if mgr is not None and hasattr(mgr, "base_dir"):
@@ -340,8 +342,11 @@ class SessionDataSource:
                 date_col="date",
                 date_start=lookback_start,
                 date_end=end_date,
-                columns=["index_code", "date", "close"],
-                symbol_col="index_code",
+                # New schema has ts_code (was index_code in old). Filter
+                # by ts_code in the loader; we'll rename ts_code→symbol
+                # downstream so the cache key matches expected.
+                columns=["ts_code", "date", "close"],
+                symbol_col="ts_code",
                 skip_recent_seconds=30.0,
             )
         except Exception as e:
@@ -379,7 +384,7 @@ class SessionDataSource:
                 df = pd.concat(fallback_dfs).reset_index()
         if df.empty:
             return
-        df = df.rename(columns={"index_code": "symbol"})
+        df = df.rename(columns={"ts_code": "symbol"})
         for sym, grp in df.groupby("symbol", sort=False):
             processed = grp.reset_index(drop=True).set_index(
                 pd.to_datetime(grp["date"], )
@@ -1338,7 +1343,7 @@ class SessionDataSource:
                 return
 
         if not df.empty:
-            df = df.rename(columns={"index_code": "symbol"})
+            df = df.rename(columns={"ts_code": "symbol"})
             for sym, grp in df.groupby("symbol", sort=False):
                 processed = grp.reset_index(drop=True).set_index(
                     pd.to_datetime(grp["date"], )
@@ -1491,11 +1496,13 @@ class SessionDataSource:
         ).strftime("%Y-%m-%d")
 
         try:
+            # Parquet stores UPPERCASE symbols (e.g., 000001.SZ). DuckDB
+            # IN-clause is case-sensitive — pass uppercase to match.
             df = self._engine.batch_load(
-                "stock_valuation",
-                symbols=missing,
-                start_date=lookback_start,
-                end_date=end_date,
+                "daily/stock_valuation",
+                symbols=[s.upper() for s in missing],
+                date_start=lookback_start,
+                date_end=end_date,
             )
         except Exception:
             logger.warning("batch_load stock_valuation failed, falling back")
