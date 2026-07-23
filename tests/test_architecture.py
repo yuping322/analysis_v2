@@ -433,6 +433,7 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     "evaluation.protocol.package",
     "evaluation.statistics", "evaluation.statistics.audit",
     "evaluation.statistics.candidate", "evaluation.statistics.composite",
+    "evaluation.statistics.data_quality.adapter_audit",
     "evaluation.statistics.data_quality.compare",
     "evaluation.statistics.data_quality.inventory",
     "evaluation.statistics.data_quality.scan",
