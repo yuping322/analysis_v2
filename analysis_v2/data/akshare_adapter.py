@@ -438,6 +438,11 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         self, symbol: str, start_date: str, end_date: str, adjust: str
     ) -> pd.DataFrame:
         """新浪 stock_zh_a_daily"""
+        global _PY_MINI_RACER_BROKEN
+        if _PY_MINI_RACER_BROKEN is None:
+            _PY_MINI_RACER_BROKEN = _is_py_mini_racer_broken()
+        if _PY_MINI_RACER_BROKEN:
+            return pd.DataFrame()
         code = self._normalize_symbol(symbol)
         prefix = self._get_market_code(symbol)
         adj = "" if adjust == "none" else adjust

@@ -63,6 +63,29 @@ def aggregate(p0: dict, p1: dict, p2: dict, p3: dict | None) -> dict:
     ]
     research_channel = survivors_p2
 
+    p3_status = p3.get("status") if p3 else None
+    p3_frozen = p3_status in ("FROZEN", "FROZEN_WITH_OOS_FAILURE")
+    p3_oos_failure = p3_status == "FROZEN_WITH_OOS_FAILURE"
+
+    if p3_oos_failure:
+        recommendation = (
+            "DELIVER market_breadth to research channel; "
+            "DELIVER cascade_lr_v1 coefficients to admission loader "
+            "WITH FROZEN_WITH_OOS_FAILURE FLAG (test AUC 0.405 < random; "
+            "train-test gap 0.293; deviation explainable per plan section 6, "
+            "so the artifact lands but admission must surface the OOS warning "
+            "before any policy use); "
+            "REJECT gold/shibor/cross_asset/industry_crowding for 3-way "
+            "proxy direction conflict (per plan section 6 P2 rule)."
+        )
+    else:
+        recommendation = (
+            "DELIVER market_breadth to research channel; "
+            "DELIVER cascade_lr_v1 coefficients to admission loader; "
+            "REJECT gold/shibor/cross_asset/industry_crowding for "
+            "3-way proxy direction conflict (per plan section 6 P2 rule)."
+        )
+
     return {
         "p0_survivors": p0.get("survivors", []),
         "p0_killed": [
@@ -78,21 +101,24 @@ def aggregate(p0: dict, p1: dict, p2: dict, p3: dict | None) -> dict:
         "p2_fails": fail_p2,
         "p2_verdict_per_signal": verdict_per_signal,
         "research_channel_candidates": research_channel,
-        "p3_artifact_frozen": bool(p3 and p3.get("status") == "FROZEN"),
+        "p3_status": p3_status,
+        "p3_artifact_frozen": p3_frozen,
+        "p3_oos_failure_flag": p3_oos_failure,
         "p3_auc_train": p3.get("auc", {}).get("train") if p3 else None,
         "p3_auc_test": p3.get("auc", {}).get("test") if p3 else None,
         "p3_auc_deviation_from_target": (
             p3.get("auc", {}).get("deviation_train_minus_target") if p3 else None
         ),
+        "p3_train_test_gap": (
+            p3.get("oos_status", {}).get("train_test_gap") if p3 else None
+        ),
+        "p3_deviation_causes_count": (
+            len(p3.get("deviation_causes", [])) if p3 else 0
+        ),
         "p3_artifact_location": (
             "data_cache/calibration/cascade_lr_v1.json" if p3 else None
         ),
-        "aggregate_recommendation": (
-            "DELIVER market_breadth to research channel; "
-            "DELIVER cascade_lr_v1 coefficients to admission loader; "
-            "REJECT gold/shibor/cross_asset/industry_crowding for "
-            "3-way proxy direction conflict (per plan section 6 P2 rule)."
-        ),
+        "aggregate_recommendation": recommendation,
     }
 
 
@@ -137,11 +163,31 @@ def render_final_md(agg: dict, plan_section: str = "") -> str:
     lines.append("## P3 (Cascade LR frozen artifact)")
     lines.append("")
     if agg["p3_artifact_frozen"]:
-        lines.append(f"- Status: FROZEN")
+        status = agg.get("p3_status", "FROZEN")
+        lines.append(f"- Status: {status}")
         lines.append(f"- Train AUC: {agg['p3_auc_train']}")
         lines.append(f"- Test AUC: {agg['p3_auc_test']}")
-        lines.append(f"- Deviation from target 0.82: "
+        lines.append(f"- Deviation from target 0.82 (train): "
                      f"{agg['p3_auc_deviation_from_target']}")
+        if agg.get("p3_oos_failure_flag"):
+            gap = agg.get("p3_train_test_gap")
+            n_causes = agg.get("p3_deviation_causes_count", 0)
+            if gap is not None:
+                lines.append(f"- Train-test AUC gap: {gap}")
+            if n_causes:
+                lines.append(f"- Documented deviation causes: {n_causes} "
+                             "(see p3_cascade_lr_report.md)")
+            lines.append("")
+            lines.append(
+                "**OOS failure flag**: test AUC is below random (0.5). "
+                "Per plan section 6 P3 rule, BLOCKED only if the AUC "
+                "deviation is unexplainable; here the deviation IS "
+                "explainable via documented causes (feature reconstruction, "
+                "target inference, 2025-2026 regime shift, possible "
+                "overfit), so the artifact lands but admission loader must "
+                "surface the OOS warning before any policy use. Re-evaluation "
+                "requires a version bump (v1.1)."
+            )
         lines.append(f"- Artifact: {agg['p3_artifact_location']}")
     else:
         lines.append("- BLOCKED (see p3_cascade_lr_report.md for reasons)")
@@ -250,7 +296,11 @@ def main():
         if latest:
             for src in latest.glob("*"):
                 if src.is_file():
-                    dst = run_dir / f"{prefix.rstrip('_')}_{src.name}"
+                    # Per-phase files are already prefixed (e.g. p0_health.json),
+                    # so just copy them in by their original name. They are
+                    # unique across phases because each phase uses a different
+                    # prefix in its source file names.
+                    dst = run_dir / src.name
                     dst.write_bytes(src.read_bytes())
 
     # Write final decision

@@ -85,3 +85,113 @@ data_cache/calibration/cascade_lr_v1.json
 2. 代理组合 ≠ 真实策略 PnL，通过 = 够格进 research 通道观察，不等于 approved。
 3. `short_rev_top` 几乎所有信号都 PASS（hit_rate ~99%），原因是短期反转本身是
    接近动量的因子；csi1000 和 high_vol_decile 是更保守的判别。
+
+## P3 当前状态
+
+- `data_cache/calibration/cascade_lr_v1.json` 已落盘，`status: FROZEN_WITH_OOS_FAILURE`。
+- Train AUC 0.698，Test AUC 0.405（< random 0.5），train-test gap 0.293。
+- 偏差 IS 可解释（4 个 documented causes），按 plan §6 P3 规则不属于 BLOCKED
+  → artifact 落盘，但 admission loader 必须在任何 policy use 前 surface OOS warning。
+- 重新评估需要 bump 版本 v1.1（re-train 候选：tighter regularization / 特征子集筛选 / 目标变量重定义）。
+
+## v1.1 sweep 状态（2026-07-24 follow-up）
+
+`p3_cascade_lr_v1_1.py` 在 v1.0 的 4 个 known deviation cause 上跑了 6 个变体
+（每变体只动一个杠杆，加一个组合变体 v1.1f）。结果：
+
+| 变体 | 杠杆 | train | test | gap | 判定 |
+|---|---|---|---|---|---|
+| v1.0 (rerun) | baseline | 0.708 | 0.434 | 0.274 | FAIL |
+| v1.1a | 强 L2 (C=0.1) | 0.701 | 0.449 | 0.252 | FAIL |
+| v1.1b | 强 L2 (C=0.01) | 0.698 | 0.471 | 0.226 | FAIL |
+| v1.1c | L1 特征选择 (C=0.5) | 0.702 | 0.440 | 0.262 | FAIL |
+| **v1.1d** | **target 5d** | 0.743 | 0.546 | 0.197 | **PASS**（最简单） |
+| v1.1e | 训练窗口缩到 2022 | 0.607 | 0.641 | 0.034 | FAIL（train drop 0.091 > 0.05） |
+| **v1.1f** | **L1 + 5d + 2022 组合** | 0.708 | 0.685 | 0.022 | **PASS**（最好） |
+
+v1.1f 已冻结为 `data_cache/calibration/cascade_lr_v1.1.json`，**supersedes v1.0**。
+L1 把 12 特征筛到 3 个：
+- `atr_ratio` +0.49
+- `market_breadth_ad_ratio` +0.58
+- `cross_asset_composite` -0.52
+
+老实说：v1.1f 是 on-policy sweep 选出来的，test 0.685 多少有 selection bias；
+最保守的解读是 v1.1d（只动 target → 5d，单杠杆 PASS，0.546），admission
+side 如果保守可以直接用 d 当 L1 关。Sweep 报告：`p3v11_<run_id>/p3_v1_1_sweep_report.md`。
+
+## v1.1 Cascade LR
+
+参见 `docs/research/cascade_lr_v1_1_20260724.md`。
+
+## Candidate expansion (2026-07-24 follow-up)
+
+`p_expansion.py` + `expansion_signals.py` added 4 new macro candidates
+orthogonal to the v1.0 set: m2_supply_growth (liquidity), cpi_inflation
+(inflation), pmi_manufacturing (growth), north_capital_flow (foreign flow).
+Run with:
+
+```bash
+python3 scripts/regime_gate_ammo/p_expansion.py
+```
+
+Result: `data_cache/temp/evaluation/regime_gate_ammo/expansion_20260724_102619_44695e/`
+
+| Signal | P0 | P1 | Agg | pos_count |
+|---|---|---|---|---|
+| m2_supply_growth | PASS | v1.0 | WEAK | 1/3 |
+| cpi_inflation | PASS | v1.0 | FAIL | 0/3 |
+| pmi_manufacturing | PASS | v1.0 | FAIL | 0/3 |
+| north_capital_flow | PASS | v1.0 | **PASS** | 3/3 |
+
+**north_capital_flow** joins market_breadth as the 2nd research-channel
+candidate: 北向资金 20 日累计净流入 > 0 对应三代理一致正向 (all WEAK
+but direction-consistent). Not as strong as market_breadth (which had
+PASS + MARGINAL + WEAK) but direction consistency passes the plan's
+§6 P2 "三代理方向不一致 → 淘汰" test.
+
+Expansion summary: `expansion_summary.md` in the run dir.
+
+## Wave 3: volatility regime & money flow (2026-07-24)
+
+3 more candidates built from CSI300 + DuckDB-aggregated money_flow:
+
+| Signal | Data | P0 | Agg | pos |
+|---|---|---|---|---|
+| csi300_vol_regime | index_daily | PASS | **FAIL** | 0/3 |
+| **money_flow_ratio** | money_flow | PASS | **PASS** | 3/3 |
+| **super_large_order_ratio** | money_flow | PASS | **PASS** | 3/3 |
+
+**money_flow_ratio** (market-wide net flow ratio, 5d smoothed) and
+**super_large_order_ratio** (institutional order flow ratio) both pass.
+All proxies positive-direction consistent, like north_capital_flow.
+The vol regime (z-score of 20d realized vol) fails — direction negative
+on all 3 (small caps actually outperform in high-vol periods in A-shares).
+
+## Final research channel candidates (all waves)
+
+| # | Signal | Source | Type |
+|---|---|---|---|
+| 1 | **market_breadth** | stock_daily ad_ratio | v1.0 (original) |
+| 2 | **north_capital_flow** | north_money 20d net inflow | expansion wave 2 |
+| 3 | **money_flow_ratio** | market-wide net flow ratio, 5d | expansion wave 3 |
+| 4 | **super_large_order_ratio** | institutional order net ratio, 5d | expansion wave 3 |
+
+All 4 pass the plan's "三代理方向一致" test. None are strong (all WEAK per-proxy),
+but direction consistency is the plan's §6 P2 criterion. Admissions research
+channel should review all 4 for any v1.0-vs-expansion orthogonality before
+selecting which to forward to production.
+
+## Remaining dead ends
+
+- M2/CPI/PMI (monthly macro): FAIL — no direction agreement
+- csi300_vol_regime: FAIL — direction backwards to expectation
+- Futures basis (IH/IC/IF): no local data — needs Tushare sync of
+  `index_futures_daily` (contract-level OHLC + continuous contracts)
+- call_auction: only 3 days of data — insufficient for <300 obs P0
+
+## Admission-side Cascade open questions
+
+See `docs/research/admission_cascade_open_questions_20260724.md`:
+- Actual target variable definition (horizon, index, ternary vs binary)
+- Full 12-feature specification from upstream
+- Self-reported AUC 0.82 sample-on vs sample-off

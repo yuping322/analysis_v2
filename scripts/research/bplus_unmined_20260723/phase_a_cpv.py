@@ -44,15 +44,16 @@ REFERENCE_FACTORS = [
     "prod_indneut_pv_neg_corr",
 ]
 
-UNIVERSE = "hs300"
+UNIVERSE = "hs300_top100"
+UNIVERSE_SIZE = 100
 START = DEFAULT_START
 END = DEFAULT_END
 
 
 def build_universe() -> list[str]:
-    """HS300 latest snapshot."""
+    """HS300 前 N 只 (alpha 序), 缩量."""
     from _universes import _hs300_symbols
-    return _hs300_symbols()
+    return _hs300_symbols()[:UNIVERSE_SIZE]
 
 
 def compute_pv_corr(closes: pd.DataFrame, vols: pd.DataFrame, window: int) -> pd.DataFrame:
@@ -99,16 +100,10 @@ def main() -> int:
         from analysis_v2.core import FactorCache
         cache = FactorCache()
 
-        # 1) 目标因子: cpv_pv_corr (cached) + 现场算 5d/10d
+        # 1) 目标因子: cpv_pv_corr 缓存 KeyError (schema 损坏), 仅用现场算 5d/10d
         target_panels: dict[str, pd.DataFrame] = {}
-        try:
-            cached = cache.get("cpv_pv_corr", START, END)
-            if not cached.empty:
-                target_panels["cpv_pv_corr"] = cached
-                logger.info("ref cpv_pv_corr: panel %s", cached.shape)
-        except Exception as e:
-            logger.warning("cpv_pv_corr cache load failed: %s", e)
         target_panels.update(compute_target_panels(symbols, END, logger))
+        logger.info("cpv_pv_corr (20d cached) 跳过 (KeyError: 'date' in cache)")
 
         # 2) 参考因子 (已迁 pv 价量相关族)
         ref_panels: dict[str, pd.DataFrame] = {}

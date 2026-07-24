@@ -36,9 +36,12 @@ from .merge_configs import get_merge_config
 
 logger = logging.getLogger(__name__)
 
-_SOURCE_CALL_TIMEOUT = 8.0
+import os as _os
+
+_SOURCE_CALL_TIMEOUT = float(_os.environ.get("ANALYSIS_SOURCE_CALL_TIMEOUT", "8.0"))
 _INFLIGHT_RETRY_DELAY = 0.5
 _INFLIGHT_MAX_WAIT = 30.0
+del _os
 
 
 def set_default_timeout(seconds: float) -> None:
@@ -681,6 +684,17 @@ class AutoDataSource(AbstractDataSource):
         for source_name in all_sources:
             try:
                 if source_name == "akshare":
+                    import os as _os
+
+                    if _os.environ.get("ANALYSIS_DISABLE_AKSHARE", "").lower() in (
+                        "1",
+                        "true",
+                        "yes",
+                    ):
+                        logger.info(
+                            "akshare adapter disabled by ANALYSIS_DISABLE_AKSHARE env"
+                        )
+                        continue
                     from .akshare_adapter import AKShareDataSource
 
                     self._sources[source_name] = AKShareDataSource()

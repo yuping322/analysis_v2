@@ -8,7 +8,7 @@ import json
 import subprocess
 import sys
 from datetime import datetime, time, timedelta, timezone
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pandas as pd
 
@@ -302,7 +302,7 @@ def run(
         json.dumps(manifest, ensure_ascii=False, indent=2, default=str),
         encoding="utf-8",
     )
-    return output
+    return cast("Path", output)
 
 
 def main(argv: list[str] | None = None) -> int:

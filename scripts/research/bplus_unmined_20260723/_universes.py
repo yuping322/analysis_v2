@@ -35,3 +35,21 @@ def _wide_symbols() -> list[str]:
     keep = df["index_code"].str.upper().isin({"000300.SH", "000905.SH"})
     merged = df[keep]
     return sorted(merged["symbol"].astype(str).str.upper().unique().tolist())
+
+
+def _csi1000_symbols() -> list[str]:
+    """CSI1000 成分股 (latest snapshot, 000852.SH)."""
+    import pandas as pd
+    from pathlib import Path
+    base = Path("data_cache/market_data/snapshot/index_components")
+    if not base.exists():
+        raise FileNotFoundError(f"index_components snapshot missing: {base}")
+    partitions = sorted([p for p in base.glob("date=*") if p.is_dir()],
+                        key=lambda p: p.name)
+    if not partitions:
+        raise FileNotFoundError(f"no date= partitions under {base}")
+    df = pd.read_parquet(partitions[-1] / "data.parquet")
+    keep = df[df["index_code"].str.upper() == "000852.SH"]
+    if keep.empty:
+        raise RuntimeError("CSI1000 (000852.SH) not in snapshot")
+    return sorted(keep["symbol"].astype(str).str.upper().unique().tolist())

@@ -218,9 +218,9 @@ class TushareDataSource(AbstractDataSource):
             columns={k: v for k, v in col_map.items() if k in batch_df.columns}
         )
         batch_df["date"] = _pd.to_datetime(batch_df["date"])
-        # ts_code -> symbol: 000001.SZ -> 000001.sz
+        # ts_code -> symbol: 000001.SZ -> 000001.SZ (大写以匹配 _read_all_symbols_txt)
         batch_df["symbol"] = batch_df["ts_code"].apply(
-            lambda x: f"{x.split('.')[0].lower()}.{x.split('.')[1].lower()}"
+            lambda x: f"{x.split('.')[0].upper()}.{x.split('.')[1].upper()}"
         )
         # 复权处理
         if adjust in ("qfq", "hfq"):

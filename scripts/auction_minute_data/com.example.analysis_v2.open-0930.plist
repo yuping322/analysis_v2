@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  macOS launchd plist example for the open-0930 capture (工作日 09:30:30 Asia/Shanghai).
+  复制本文件到 ~/Library/LaunchAgents/com.example.analysis_v2.open-0930.plist 然后
+    launchctl load -w ~/Library/LaunchAgents/com.example.analysis_v2.open-0930.plist
+  与 auction-0925 plist 的区别仅 Label / StartCalendarInterval / 日志文件名，
+  以及 ProgramArguments 指向 run_open_0930.sh。
+  09:30:30 的 :30 秒部分在 launchd 用 StartCalendarInterval.Second=30 表达
+  （10.15+ Catalina 起支持 Second 字段；旧系统请把命令写到外部 .sh 文件）。
+  ProgramArguments 走外部 run_open_0930.sh，避免在 plist 内做 shell 转义。
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.example.analysis_v2.open-0930</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>/Users/fengzhi/Downloads/git2/analysis_v2/scripts/auction_minute_data/run_open_0930.sh</string>
+  </array>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>TZ</key>
+    <string>Asia/Shanghai</string>
+  </dict>
+
+  <!-- 工作日 09:30:30；Weekday 1=周一 ... 5=周五；Second 字段 macOS 10.15+ 支持 -->
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict>
+      <key>Weekday</key><integer>1</integer>
+      <key>Hour</key><integer>9</integer>
+      <key>Minute</key><integer>30</integer>
+      <key>Second</key><integer>30</integer>
+    </dict>
+    <dict>
+      <key>Weekday</key><integer>2</integer>
+      <key>Hour</key><integer>9</integer>
+      <key>Minute</key><integer>30</integer>
+      <key>Second</key><integer>30</integer>
+    </dict>
+    <dict>
+      <key>Weekday</key><integer>3</integer>
+      <key>Hour</key><integer>9</integer>
+      <key>Minute</key><integer>30</integer>
+      <key>Second</key><integer>30</integer>
+    </dict>
+    <dict>
+      <key>Weekday</key><integer>4</integer>
+      <key>Hour</key><integer>9</integer>
+      <key>Minute</key><integer>30</integer>
+      <key>Second</key><integer>30</integer>
+    </dict>
+    <dict>
+      <key>Weekday</key><integer>5</integer>
+      <key>Hour</key><integer>9</integer>
+      <key>Minute</key><integer>30</integer>
+      <key>Second</key><integer>30</integer>
+    </dict>
+  </array>
+
+  <key>StandardOutPath</key>
+  <string>/Users/fengzhi/Downloads/git2/analysis_v2/logs/open-0930.out</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/fengzhi/Downloads/git2/analysis_v2/logs/open-0930.err</string>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>KeepAlive</key>
+  <false/>
+</dict>
+</plist>

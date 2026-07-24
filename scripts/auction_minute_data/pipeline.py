@@ -9,8 +9,10 @@ import argparse
 import concurrent.futures
 import json
 import logging
+import re
 import time
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pandas as pd
@@ -25,7 +27,6 @@ from analysis_v2.data.tushare_adapter import TushareDataSource
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
 SH_TZ = timezone(timedelta(hours=8), name="Asia/Shanghai")
 AUCTION_DIR = MARKET_DATA_DIR / "auction_snapshot"
@@ -38,6 +39,63 @@ _EM_PARAMS = {
     "fs": "m:0 t:6,m:0 t:80,m:1 t:2,m:1 t:23,m:0 t:81 s:2048",
     "fields": "f2,f3,f4,f5,f6,f12,f13,f14,f17,f18",
 }
+_TENCENT_URL = "https://qt.gtimg.cn/q="
+_TENCENT_HEADERS = {"Referer": "https://gu.qq.com/"}
+
+
+def _quote_symbols() -> list[str]:
+    """读取全 A 清单并转换为腾讯行情前缀。"""
+    if not ALL_SYMBOLS_FILE.exists():
+        return []
+    prefixes = {"SH": "sh", "SZ": "sz", "BJ": "bj"}
+    symbols = set()
+    for line in ALL_SYMBOLS_FILE.read_text().splitlines():
+        value = line.strip().upper()
+        if not value or value.startswith("#") or "." not in value:
+            continue
+        code, exchange = value.split(".", maxsplit=1)
+        if exchange in prefixes:
+            symbols.add(prefixes[exchange] + code)
+    return sorted(symbols)
+
+
+def fetch_tencent_batch(
+    *, date: str, batch_size: int = 500, workers: int = 12, timeout: float = 8.0,
+) -> pd.DataFrame:
+    """通过腾讯批量报价接口并发拉取沪深京全市场快照。"""
+    del date  # endpoint is real-time; date is retained for the provider contract
+    symbols = _quote_symbols()
+    batches = [symbols[i:i + batch_size] for i in range(0, len(symbols), batch_size)]
+
+    def fetch_batch(batch: list[str]) -> list[dict[str, Any]]:
+        response = requests.get(_TENCENT_URL + ",".join(batch), timeout=timeout,
+                                headers=_TENCENT_HEADERS)
+        response.raise_for_status()
+        text = response.content.decode("gbk", errors="replace")
+        rows = []
+        for match in re.finditer(r'v_(?:sh|sz|bj)\d+="([^"]*)";', text):
+            fields = match.group(1).split("~")
+            if len(fields) <= 48 or not fields[2]:
+                continue
+            code = fields[2].zfill(6)
+            exchange = "SH" if code.startswith(("6", "68")) else (
+                "BJ" if code.startswith(("4", "8", "92")) else "SZ"
+            )
+            rows.append({
+                "symbol": f"{code}.{exchange}", "name": fields[1],
+                "price": fields[3], "prev_close": fields[4], "open_price": fields[5],
+                "volume": pd.to_numeric(fields[36], errors="coerce") * 100,
+                "amount": pd.to_numeric(fields[57], errors="coerce") * 10_000
+                if len(fields) > 57 else pd.NA,
+                "quote_time": fields[30], "change": fields[31], "pct_change": fields[32],
+                "high": fields[33], "low": fields[34], "limit_up": fields[47],
+                "limit_down": fields[48],
+            })
+        return rows
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
+        batch_rows = list(executor.map(fetch_batch, batches))
+    return pd.DataFrame([row for rows in batch_rows for row in rows])
 
 
 def fetch_eastmoney_fast(*, date: str, workers: int = 8, timeout: float = 5.0) -> pd.DataFrame:
@@ -90,13 +148,15 @@ def normalize_snapshot(frame: pd.DataFrame, *, trade_date: str,
         "pct_chg": "pct_change", "change_pct": "pct_change", "涨跌幅": "pct_change", "涨跌": "change",
         "涨停价": "limit_up",
         "跌停价": "limit_down", "open": "open_price", "开盘": "open_price",
+        "quote_time": "source_quote_time",
     }
     df = frame.rename(columns={k: v for k, v in aliases.items() if k in frame})
     if "symbol" not in df:
         return pd.DataFrame()
     df = df.copy()
     df["symbol"] = df["symbol"].astype(str).str.strip().str.upper()
-    for col in ("price", "volume", "amount", "pct_change", "change", "limit_up", "limit_down", "open_price"):
+    for col in ("price", "prev_close", "open_price", "high", "low", "volume", "amount",
+                "pct_change", "change", "limit_up", "limit_down"):
         if col in df:
             df[col] = pd.to_numeric(df[col], errors="coerce")
     df["trade_date"] = trade_date
@@ -208,6 +268,151 @@ def audit_sources() -> dict[str, Any]:
             "decision": "forward_go; historical_go_no_go_pending_live_probe"}
 
 
+def preflight() -> dict[str, Any]:
+    """开盘前 30 分钟可调用：tencent reachability + 写盘目标可用性。"""
+    checks: dict[str, Any] = {"generated_at": datetime.now(SH_TZ).isoformat()}
+    quote_count = len(_quote_symbols())
+    checks["all_symbols"] = {
+        "path": str(ALL_SYMBOLS_FILE),
+        "quote_symbols": quote_count,
+        "ok": bool(ALL_SYMBOLS_FILE.exists()) and quote_count > 0,
+    }
+    target = AUCTION_DIR
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+        probe = target / ".preflight_probe.tmp"
+        probe.write_text("ok")
+        probe.unlink()
+        writable = True
+    except OSError as exc:
+        writable = False
+        checks["write_error"] = str(exc)
+    checks["auction_snapshot_dir"] = {"path": str(target), "writable": writable, "ok": writable}
+    tencent_started = time.time()
+    try:
+        sample = requests.get(
+            _TENCENT_URL + "sh600000,sz000001,bj920001", timeout=5.0,
+            headers=_TENCENT_HEADERS,
+        )
+        sample.raise_for_status()
+        body = sample.content.decode("gbk", errors="replace")
+        rows = re.findall(r'v_(?:sh|sz|bj)\d+="[^"]*";', body)
+        tencent_ok = len(rows) >= 3 and "v_sh600000" in body
+    except Exception as exc:  # preflight must report network issues, not abort
+        tencent_ok = False
+        checks["tencent_error"] = type(exc).__name__ + ": " + str(exc)
+        rows = []
+    checks["tencent"] = {
+        "url": _TENCENT_URL,
+        "referer": _TENCENT_HEADERS["Referer"],
+        "rows_returned": len(rows),
+        "elapsed_seconds": round(time.time() - tencent_started, 2),
+        "ok": tencent_ok,
+    }
+    checks["ready"] = all(
+        checks[key]["ok"] for key in ("all_symbols", "auction_snapshot_dir", "tencent")
+    )
+    return checks
+
+
+# 期望每日采集的两个标签；缺任一即视为 partial
+EXPECTED_LABELS = ("auction_0925", "open_0930")
+
+
+def _expected_trading_days(start: str, end: str) -> list[str]:
+    """周一~周五视为交易日；不剔除节假日，简单近似。"""
+    span = pd.date_range(start=start, end=end, freq="B")
+    return [d.strftime("%Y-%m-%d") for d in span]
+
+
+def daily_check(
+    *, start: str | None = None, end: str | None = None,
+    expected_coverage: float = 0.95, root: Path | None = None,
+) -> dict[str, Any]:
+    """扫描 auction_snapshot 分区，输出缺日/部分采集的清单。"""
+    root = root or AUCTION_DIR
+    if not root.exists():
+        return {"generated_at": datetime.now(SH_TZ).isoformat(),
+                "status": "no_data", "range": {"start": None, "end": None,
+                "expected_trading_days": 0},
+                "expected_coverage": expected_coverage,
+                "captured_full_ratio": 0.0,
+                "captured_full": [], "captured_partial": [],
+                "missing": [], "out_of_range_dates": []}
+    partitions: dict[str, list[str]] = {}
+    for child in sorted(root.iterdir()):
+        if not child.is_dir() or not child.name.startswith("trade_date="):
+            continue
+        date_str = child.name.replace("trade_date=", "")
+        labels = sorted(p.stem for p in child.glob("*.parquet"))
+        partitions[date_str] = labels
+    all_dates = sorted(partitions)
+    if start is None:
+        start = all_dates[0] if all_dates else "1900-01-01"
+    if end is None:
+        end = all_dates[-1] if all_dates else "2999-12-31"
+    expected = _expected_trading_days(start, end)
+    full, partial, missing = [], [], []
+    for date_str in expected:
+        labels = partitions.get(date_str, [])
+        present = [label for label in EXPECTED_LABELS if label in labels]
+        if len(present) == len(EXPECTED_LABELS):
+            full.append(date_str)
+        elif present:
+            partial.append({"date": date_str, "present": present,
+                            "missing": [lbl for lbl in EXPECTED_LABELS if lbl not in present]})
+        else:
+            missing.append(date_str)
+    captured_full_ratio = len(full) / len(expected) if expected else 0.0
+    return {
+        "generated_at": datetime.now(SH_TZ).isoformat(),
+        "range": {"start": start, "end": end, "expected_trading_days": len(expected)},
+        "status": "ok" if captured_full_ratio >= expected_coverage else "below_threshold",
+        "expected_coverage": expected_coverage,
+        "captured_full_ratio": round(captured_full_ratio, 4),
+        "captured_full": full,
+        "captured_partial": partial,
+        "missing": missing,
+        "out_of_range_dates": [d for d in all_dates if d < start or d > end],
+    }
+
+
+def _write_daily_check_run(summary: dict[str, Any], output: Path) -> None:
+    """把 daily_check 摘要写入 result.json / report.md / manifest.json。"""
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "result.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2))
+    lines = [
+        "# 竞价采集覆盖率日报", "",
+        f"- 区间: {summary.get('range', {}).get('start', '?')} ~ "
+        f"{summary.get('range', {}).get('end', '?')}",
+        f"- 期望交易日: {summary.get('range', {}).get('expected_trading_days', 0)}",
+        f"- 完整覆盖: {len(summary.get('captured_full', []))} 天",
+        f"- 部分采集: {len(summary.get('captured_partial', []))} 天",
+        f"- 完全缺日: {len(summary.get('missing', []))} 天",
+        f"- 实际完整率: {summary.get('captured_full_ratio', 0):.2%}",
+        f"- 状态: {summary.get('status', '?')}",
+    ]
+    if summary.get("missing"):
+        lines.extend(["", "## 完全缺日（按方案不补写）"] +
+                     [f"- {d}" for d in summary["missing"][:30]])
+        if len(summary["missing"]) > 30:
+            lines.append(f"- ... 还有 {len(summary['missing']) - 30} 天")
+    if summary.get("captured_full"):
+        lines.extend(["", "## 完整覆盖（captured_full 头 30 天）"] +
+                     [f"- {d}" for d in summary["captured_full"][:30]])
+        if len(summary["captured_full"]) > 30:
+            lines.append(f"- ... 还有 {len(summary['captured_full']) - 30} 天")
+    if summary.get("captured_partial"):
+        lines.extend(["", "## 部分采集（建议查 launchd 日志）"] +
+                     [f"- {d['date']}: 缺 {','.join(d['missing'])}"
+                      for d in summary["captured_partial"][:30]])
+    (output / "report.md").write_text("\n".join(lines) + "\n")
+    manifest = {"created_at": datetime.now(SH_TZ).isoformat(),
+                "command": "daily-check",
+                "status": summary.get("status", "?")}
+    (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
+
+
 def _probe_one(fetcher: Callable[..., pd.DataFrame], **kwargs: Any) -> dict[str, Any]:
     """运行单个源探测并把异常转成报告数据。"""
     started = datetime.now(SH_TZ)
@@ -281,6 +486,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="集合竞价/分钟数据管道工具")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("audit", help="输出 D0 源能力盘点")
+    sub.add_parser("preflight", help="开盘前 live readiness check (tencent + 写盘目标)")
+    daily_check_cmd = sub.add_parser("daily-check", help="扫描已采集分区，输出缺日/部分采集清单")
+    daily_check_cmd.add_argument("--start", help="起始日期 YYYY-MM-DD（默认 = 最早分区）")
+    daily_check_cmd.add_argument("--end", help="结束日期 YYYY-MM-DD（默认 = 最晚分区）")
+    daily_check_cmd.add_argument("--expected-coverage", type=float, default=0.95,
+                                  help="达标覆盖率（默认 0.95）")
+    daily_check_cmd.add_argument("--output", type=Path,
+                                  help="落盘目录（同时写 result.json / report.md / manifest.json）")
     probe = sub.add_parser("probe", help="小样本实测数据源，不写缓存")
     probe.add_argument("--date", required=True, help="交易日 YYYY-MM-DD")
     history = sub.add_parser("history-probe", help="探测分钟接口实际历史日期范围，不写缓存")
@@ -289,11 +502,22 @@ def main() -> int:
     collect = sub.add_parser("collect", help="采集一次全市场快照")
     collect.add_argument("--date", required=True, help="交易日 YYYY-MM-DD")
     collect.add_argument("--label", choices=("auction_0925", "open_0930"), required=True)
-    collect.add_argument("--provider", choices=("router", "eastmoney_fast", "eastmoney_em"), default="eastmoney_fast")
+    collect.add_argument(
+        "--provider",
+        choices=("router", "tencent", "eastmoney_fast", "eastmoney_em"),
+        default="tencent",
+    )
     collect.add_argument("--retry-delay", type=float, default=5.0, help="失败重试间隔秒数")
     args = parser.parse_args()
     if args.command == "audit":
         result = audit_sources()
+    elif args.command == "preflight":
+        result = preflight()
+    elif args.command == "daily-check":
+        result = daily_check(start=args.start, end=args.end,
+                             expected_coverage=args.expected_coverage)
+        if args.output:
+            _write_daily_check_run(result, args.output)
     elif args.command == "probe":
         result = probe_sources(args.date)
     elif args.command == "history-probe":
@@ -301,7 +525,8 @@ def main() -> int:
         result = probe_minute_history(provider, requested_dates=tuple(args.dates))
     else:
         fetch = (
-            fetch_eastmoney_fast if args.provider == "eastmoney_fast"
+            fetch_tencent_batch if args.provider == "tencent"
+            else fetch_eastmoney_fast if args.provider == "eastmoney_fast"
             else get_market_spot_em if args.provider == "eastmoney_em" else None
         )
         result = collect_snapshot(args.date, capture_label=args.label,

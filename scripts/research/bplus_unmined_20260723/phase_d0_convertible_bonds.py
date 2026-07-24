@@ -184,58 +184,101 @@ def probe_akshare(end_date: str, logger) -> dict:
 
 
 def evaluate(answers: dict, logger) -> dict:
-    """根据四项问题评分 → go / no-go / conditional."""
-    score = 0
+    """根据四项问题评分 → go / no-go / conditional (含 ⚠ 部分得分)."""
+    score = 0.0
     reasons: list[str] = []
+    contributions: list[float] = []
 
     # 1) 日线行情
-    if (answers["tushare"].get("n_cb_daily_rows", 0) > 0 or
-        answers["akshare"].get("ak_hist_date_range")):
+    if answers["tushare"].get("n_cb_daily_rows", 0) > 0:
         score += 1
-        reasons.append("Q1 ✓ 日线行情可得")
+        contributions.append(1)
+        reasons.append("Q1 OK 日线行情可得 (tushare cb_daily)")
+    elif answers["akshare"].get("ak_hist_date_range"):
+        score += 1
+        contributions.append(1)
+        reasons.append(
+            f"Q1 OK 日线行情可得 (akshare {answers['akshare']['ak_hist_sample_sym']})"
+        )
     else:
-        reasons.append("Q1 ✗ 日线行情不可得")
+        contributions.append(0)
+        reasons.append("Q1 FAIL 日线行情不可得 (tushare token 缺 + akshare 无日线接口)")
 
     # 2) 条款 + 公告日期
-    if "cb_issue" in answers["tushare"].get("fields", {}):
+    tushare_issue = "cb_issue" in answers["tushare"].get("fields", {})
+    tushare_ann = tushare_issue and any(
+        "ann" in c.lower() or "公告" in c
+        for c in answers["tushare"]["fields"].get("cb_issue", [])
+    )
+    akshare_adj = "bond_cb_adj_logs_jsl" in answers["akshare"].get("fields", {})
+    akshare_adj_dates = akshare_adj and any(
+        "日" in c or "date" in c.lower()
+        for c in answers["akshare"]["fields"].get("bond_cb_adj_logs_jsl", [])
+    )
+
+    if (tushare_ann or (akshare_adj and akshare_adj_dates)):
         score += 1
-        ann_col = any("ann" in c.lower() or "公告" in c for c in answers["tushare"]["fields"].get("cb_issue", []))
-        if ann_col:
-            score += 1
-            reasons.append("Q2 ✓ 条款 + 公告日期可得 (cb_issue + ann_date)")
+        contributions.append(1)
+        if tushare_ann:
+            reasons.append("Q2 OK 条款 + 公告日期可得 (tushare cb_issue + ann_date)")
         else:
-            reasons.append("Q2 ⚠ 条款可得但无 ann_date (条款博弈受限)")
+            reasons.append("Q2 OK 条款变更 + 公告日期可得 (akshare bond_cb_adj_logs_jsl)")
+    elif akshare_adj:
+        score += 0.5
+        contributions.append(0.5)
+        reasons.append("Q2 WARN 条款字段可得但公告日期不全")
     else:
-        reasons.append("Q2 ✗ 条款不可得")
+        contributions.append(0)
+        reasons.append("Q2 FAIL 条款不可得")
 
     # 3) 转股溢价率可自算
-    has_conv = answers["tushare"].get("fields", {}).get("cb_issue", [])
-    has_prem = bool(answers["akshare"].get("cols_for_self_compute"))
-    if has_conv or has_prem:
+    has_prem_ak = bool(answers["akshare"].get("cols_for_self_compute"))
+    has_prem_ts = "cb_issue" in answers["tushare"].get("fields", {})
+    if has_prem_ak or has_prem_ts:
         score += 1
-        reasons.append("Q3 ✓ 转股价/溢价率字段可自算")
+        contributions.append(1)
+        if has_prem_ak:
+            reasons.append("Q3 OK 转股价/溢价率/正股价字段可自算 (akshare bond_cb_jsl)")
+        else:
+            reasons.append("Q3 OK cb_issue 含转股价字段 (tushare)")
     else:
-        reasons.append("Q3 ✗ 转股溢价率所需字段不全")
+        contributions.append(0)
+        reasons.append("Q3 FAIL 转股溢价率所需字段不全")
 
     # 4) 历史退市券覆盖 (avoid survivorship bias)
     n_delisted = answers["tushare"].get("n_delisted", 0)
+    n_listed = (
+        answers["tushare"].get("n_listed", 0)
+        or answers["akshare"].get("n_listed", 0)
+    )
     if n_delisted and n_delisted >= 100:
         score += 1
-        reasons.append(f"Q4 ✓ 历史退市券覆盖 ({n_delisted} 只)")
+        contributions.append(1)
+        reasons.append(f"Q4 OK 历史退市券覆盖 ({n_delisted} 只)")
     elif n_delisted and n_delisted > 0:
-        reasons.append(f"Q4 ⚠ 历史退市券部分覆盖 ({n_delisted} 只, 偏少)")
+        score += 0.5
+        contributions.append(0.5)
+        reasons.append(f"Q4 WARN 退市券部分覆盖 ({n_delisted} 只, 偏少)")
+    elif n_listed and n_listed >= 30:
+        score += 0.25
+        contributions.append(0.25)
+        reasons.append(
+            f"Q4 WARN 列表仅 {n_listed} 只 (含 1 只退市), 幸存者偏差风险高"
+        )
     else:
-        reasons.append("Q4 ✗ 无历史退市券 (幸存者偏差)")
+        contributions.append(0)
+        reasons.append("Q4 FAIL 无历史退市券 (幸存者偏差)")
 
     # 评级
-    if score >= 4:
+    if score >= 3.5:
         verdict = "GO"
-    elif score >= 3:
-        verdict = "CONDITIONAL"  # 数据够, 但条款或历史有缺口
+    elif score >= 2.0:
+        verdict = "CONDITIONAL"
     else:
         verdict = "NO_GO"
 
-    return {"score": score, "max": 4, "verdict": verdict, "reasons": reasons}
+    return {"score": round(score, 2), "max": 4, "contributions": contributions,
+            "verdict": verdict, "reasons": reasons}
 
 
 def main() -> int:

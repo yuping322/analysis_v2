@@ -36,8 +36,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from analysis_v2.data_download import DataFetcher  # noqa: E402
-from analysis_v2.data_download.config import INDEX_VALUATION_CODES  # noqa: E402
+from analysis_v2.data_download import DataFetcher
+from analysis_v2.data_download.config import INDEX_VALUATION_CODES
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
@@ -58,7 +58,11 @@ def main(argv: list[str] | None = None) -> int:
     symbols = list(INDEX_VALUATION_CODES)
     logger.info(
         "准备重拉 %s: %d 个指数 × [%s ~ %s], force=True, workers=%d",
-        TABLE, len(symbols), args.start, args.end, args.workers,
+        TABLE,
+        len(symbols),
+        args.start,
+        args.end,
+        args.workers,
     )
     logger.info("指数列表: %s", symbols)
 
@@ -81,6 +85,7 @@ def main(argv: list[str] | None = None) -> int:
 
     logger.info("重拉完成. 验证 dividend_yield 列非空率...")
     from analysis_v2.factors.etf_timing._data_loader import load_index_valuation_panel
+
     df = load_index_valuation_panel(args.start, args.end)
     if df.empty:
         logger.error("加载验证失败: 空 DataFrame")
@@ -88,7 +93,9 @@ def main(argv: list[str] | None = None) -> int:
     nn = df["dividend_yield"].notna().sum() if "dividend_yield" in df.columns else 0
     logger.info(
         "dividend_yield 非空: %d / %d (%.1f%%)",
-        nn, len(df), 100.0 * nn / max(len(df), 1),
+        nn,
+        len(df),
+        100.0 * nn / max(len(df), 1),
     )
     return 0 if nn > 0 else 1
 
