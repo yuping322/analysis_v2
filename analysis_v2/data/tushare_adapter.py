@@ -1086,6 +1086,7 @@ class TushareDataSource(AbstractDataSource):
                 df = df.set_index("date")
                 df.index = pd.DatetimeIndex(df.index)
                 return df.sort_index()
+            return pd.DataFrame()
         except Exception as e:
             logger.error(f"get_north_money_holdings for {symbol}: {e}")
             return pd.DataFrame()

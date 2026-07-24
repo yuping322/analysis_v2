@@ -219,9 +219,10 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
         # — 无板块 PIT 历史 → lookahead bias, 仅乐观估计上界
         concept_code = universe.split(":", 1)[1]
         try:
-            cmdf = pd.read_parquet(
-                "data_cache/market_data/meta/concept_member/concept_member.parquet"
-            )
+            cmdf = conn.execute("""
+                SELECT concept_code, symbol
+                FROM read_parquet('data_cache/market_data/meta/concept_member/concept_member.parquet')
+            """).fetchdf()
             cm = cmdf[cmdf["concept_code"] == concept_code]["symbol"].unique().tolist()
             cm = [s.upper() for s in cm]
             out(
