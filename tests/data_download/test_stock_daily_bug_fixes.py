@@ -116,12 +116,12 @@ class TestProcessBatchDailyQfqIdentity:
 
         result = adapter._process_batch_daily(
             batch_df=raw,
-            symbols=["000001.sz", "600519.sh"],
+            symbols=["000001.SZ", "600519.SH"],
             date="2026-07-08",
             adjust="qfq",
         )
 
-        for sym, expected_close in [("000001.sz", 10.60), ("600519.sh", 1199.30)]:
+        for sym, expected_close in [("000001.SZ", 10.60), ("600519.SH", 1199.30)]:
             df = result[sym]
             assert abs(df["close"].iloc[0] - expected_close) < 1e-6, (
                 f"{sym} qfq close should equal raw close {expected_close}, "
@@ -158,12 +158,12 @@ class TestProcessBatchDailyQfqIdentity:
 
         result = adapter._process_batch_daily(
             batch_df=raw,
-            symbols=["000001.sz"],
+            symbols=["000001.SZ"],
             date="2026-07-08",
             adjust="hfq",
         )
 
-        df = result["000001.sz"]
+        df = result["000001.SZ"]
         # hfq = raw * adj_factor
         assert abs(df["close"].iloc[0] - 10.5 * 200.0) < 1e-6
         assert abs(df["open"].iloc[0] - 10.0 * 200.0) < 1e-6

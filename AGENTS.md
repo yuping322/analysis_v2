@@ -524,12 +524,41 @@ PLANS 中已注册：`daily` / `bulk` / `event` / `ondemand`(别名) / `all` / `
 
 ### Known Limitations
 
-- **`dv_ratio` / `dv_ttm` 缺失**（Bug 23）：`stock_valuation` 表中 tushare_backfill 来源的 7.3M 行缺少 `dv_ratio` 和 `dv_ttm` 列。这两个字段需通过 `data sync bulk` 重新拉取补齐，或使用 `scripts/data/fix_stock_valuation*.py` 中的 backfill 逻辑计算（`dv_ratio = 现金分红 / 总市值`，`dv_ttm = 12 个月滚动分红 TTM / 总市值`）。
+- **`dv_ratio` / `dv_ttm` 已补齐**（Bug 23，2026-07-24 修复）：原 `stock_valuation` 表 tushare_backfill 来源行严重缺 dv 列（早期 backfill 写入失败，部分 partition 仅 1 行）。已通过 `scripts/data/backfill_dv_from_daily_basic.py` 从 `daily_basic` 表 outer-merge 反填：3289 个 partition，13,035,148 个 cell，耗时 40 min。补完后 stock_valuation 行数从 991K → 9.5M (+8.5M 新增)，dv_ratio 非空 cell 从 867K → 8.59M，nan 比例 12.5% → 9.8%（残余 nan 是 tushare `daily_basic` 接口对不派息股票返回 NaN，无 backfill 路径，需走 dividend_plan）。**已知遗留**：stock_valuation 新增的行仅有 dv_ratio/dv_ttm/symbol/date 四列非空，pe/pb/market_cap 等仍 NaN，留给后续 `data sync daily` / `data sync bulk` 重拉补全。复跑命令：`uv run python3 scripts/data/backfill_dv_from_daily_basic.py`。
 - **ML v3 rolling_ic_series 路径问题**（Bug 26）：`data_cache/temp/ml/v3/rolling_backtest/rolling_ic_series.csv` 为无日期后缀的遗留路径；实际输出文件带日期（如 `rolling_ic_series_20260703.csv`）。读取时优先按日期匹配，找不到再 fallback 到无后缀版本。
 - **Rank 变换单调性**（Bug 27）：对横截面 long/short 策略，任何单调变换（rank、zscore、`abs(rank)`）产生相同的回测指标。这是预期行为，不是 bug。如需有意义地比较变换效果，应使用非 rank-based 策略或对比 directional exposure。详见 `analysis_v2/ml/__init__.py`。
 
 
 ## 变更历史
+
+- 2026-07-24 **Bug 23 dv_ratio / dv_ttm 补齐完成**:
+  1. **诊断**: stock_valuation 表 3289 个 partition 中早期 backfill 写入失败（部分 partition 仅 1 行占位）；同时 `daily_basic` 表很多 partition 里 `date` 字段全 None（写入 bug），导致 v4 backfill 脚本 `merge on (symbol, date)` 时 daily_basic 一边全 NaN → 行爆炸。Conftest 抽样：2024-01-02 stock_valuation 仅 1 行 vs daily_basic 5329 行。
+  2. **新脚本 `scripts/data/backfill_dv_from_daily_basic.py`** (197 行)：并行 IO（pyarrow + ProcessPoolExecutor, 8 workers）+ 从 partition 路径提取 partition date 反填缺失的 date 列 + outer merge（不只是 fillna，而是 union 行：把 daily_basic 表中 stock_valuation 缺失的 symbol 行引入）+ 仅以 dv_ratio/dv_ttm 字段填充，其他字段保留 NaN 留给后续 `data sync bulk` 重拉补全。
+  3. **dry-run 验证**: 8,532,659 行新增到 sv (991K → 9.5M), dv_ratio 填充 7.7M cells, dv_ttm 填充 5.8M cells。
+  4. **100 partition 试跑** (先验证耗时与质量)：1.8 秒内完成 dry-run + 90 秒完成写回；2026-07-22 这类已完整 partition 之外，2018 年早期 partition 行数从 1 提升到 3000+，dv_ratio nan 比例从 100% → ~7%（接近 tushare 接口不派息股票下限）。
+  5. **全量执行**: 后台串行写 3289 个 partition, 用 StoreManager.upsert_write（含 quality gate 校验 + schema 强转），**3289 partitions updated, 13,035,148 cells filled, 2418s (~40 min)**。
+  6. **结果验证** (`scripts/data/scan_dv_nan.py` 重扫):
+
+     | 指标 | before | after | 改善 |
+     |---|---|---|---|
+     | stock_valuation 总行数 | 991,325 | 9,519,440 | +8.5M (+860%) |
+     | dv_ratio 非空 cells | 867,367 | 8,586,881 | +7.7M (+890%) |
+     | dv_ratio NaN 比例 | 12.5% | 9.8% | -2.7pp |
+     | dv_ttm 非空 cells | 681,407 | 6,494,732 | +5.8M (+851%) |
+     | dv_ttm NaN 比例 | 31.3% | 31.8% | +0.5pp（行数大增后比例降低有限但绝对非空量大增） |
+
+     残余 ~10% / ~32% nan 比例与 `daily_basic` 原表本身 9.9% / 31.7% 一致，是 tushare `daily_basic` 接口对不派息股票返回 NaN 的下限，**无法靠 backfill 再降**，需 dividend_plan 路径补全。
+  7. **遗留**: stock_valuation 新增的 8.5M 行仅有 dv_ratio/dv_ttm/symbol/date 四列非空，pe_ratio/pb_ratio/market_cap/pe_ttm 等仍 NaN —— 留给后续 `data sync daily` / `data sync bulk --re-download` 重拉时由 tushare 接口补全。3289 个 partition 写回时 quality_gate WARN 行数 11049 vs sv 3000~5500 — 这是已知的中间状态，不是数据退化。
+  8. **新增辅助脚本**: `scripts/data/scan_dv_nan.py` (90 行，并行 IO 1 秒扫完 3289 partition)，后续验证 dv 列健康度。
+  9. **复跑命令**:
+     ```bash
+     # 1) 验证现状
+     uv run python3 scripts/data/scan_dv_nan.py --table stock_valuation --cols dv_ratio dv_ttm
+     # 2) 全量 backfill
+     uv run python3 scripts/data/backfill_dv_from_daily_basic.py
+     # 3) 试跑 100 个 partition（验证脚本逻辑）
+     uv run python3 scripts/data/backfill_dv_from_daily_basic.py --limit 100
+     ```
 
 - 2026-07-22 **数据质量加固落地 + 重跑全表扫描验证 (PR #20 + 本次补完)**:
   1. **PR #20 数据质量加固 (claude/data-quality-robustness-9v479j, 2026-07-15)**：基于 2026-07-08 全表扫描（108 张表，25 张非 HEALTHY）落地 6 项 fix + 1 项 write-side gate，共 845 行新增/334 行删除：

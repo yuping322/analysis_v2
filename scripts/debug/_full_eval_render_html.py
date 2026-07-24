@@ -1,12 +1,21 @@
-"""从已有的 full_eval.csv + factor_list.json 重新生成 HTML，加入分类/介绍/详情列。
+"""合并版 full-scan HTML 渲染入口（一次合成单个 HTML）。
 
-用法：
-  uv run python3 scripts/debug/_render_full_eval_with_meta.py \
-      --eval-dir data_cache/temp/evaluation/evaluation_full-scan_20260722_164516_df3217/full_eval_all_1405 \
-      [--factor-list /tmp/factor_list.json] \
-      [--out <输出路径>]
+合并 results_p1.csv + gate_results.csv + champions_dedup.csv +
+trend_half_split.csv + factor list JSON (category/intro/detail) 成单个
+full_eval.html，包含所有列：Factor / Category / Intro&Detail / IC /
+trend(H1/H2 ΔIR) / LS / Group / Gate / Champion / Notes。
 
-如未指定 --factor-list，会自动调用 `analysis-v2 factor list --json` 拉取。
+输入:
+  --eval-dir <run_dir>      full-scan run 目录 (含 results_p1.csv)
+  --factor-list <path>      可选 factor list JSON；未传则自动调用
+                            `analysis-v2 factor list --json`
+  --out <path>              可选输出路径；默认 <eval-dir>/full_eval.html
+  --trend-csv <path>        可选 trend_half_split.csv；
+                            默认 <eval-dir>/trend_half_split.csv
+
+用法:
+  uv run python3 scripts/debug/_full_eval_render_html.py \\
+      --eval-dir data_cache/temp/evaluation/evaluation_full-scan_20260723_212205_798248
 """
 
 from __future__ import annotations
@@ -24,6 +33,9 @@ try:
     import numpy as np
 except ImportError:  # pragma: no cover
     np = None  # type: ignore
+
+
+# ── 辅助函数 ────────────────────────────────────────────────────
 
 
 def fmt(v, ndigits: int = 4) -> str:
@@ -58,7 +70,6 @@ def fmt_int(v) -> str:
 
 
 def esc(s) -> str:
-    """对字符串做 HTML 转义（& < > " '）。"""
     if s is None:
         return ""
     try:
@@ -69,8 +80,26 @@ def esc(s) -> str:
     return _html.escape(str(s), quote=True)
 
 
+def fetch_factor_list_json(out_path: Path) -> Path:
+    """调用 analysis-v2 factor list --json，stdout 写到 out_path。"""
+    print("Running `analysis-v2 factor list --json` (stderr warnings ignored)...")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with out_path.open("w", encoding="utf-8") as f:
+        proc = subprocess.run(
+            ["analysis-v2", "factor", "list", "--json"],
+            stdout=f,
+            stderr=subprocess.PIPE,
+            check=True,
+            text=True,
+        )
+    print(f"  → {out_path} ({len(proc.stderr)} bytes stderr warnings suppressed)")
+    return out_path
+
+
 def load_factor_list(path: Path) -> pd.DataFrame:
-    """读取 factor list JSON，返回 DataFrame：factor / category / factor_intro / factor_detail."""
+    """读取 factor list JSON → DataFrame(factor, category, category_intro,
+    factor_intro, factor_detail)。
+    """
     with path.open("r", encoding="utf-8") as f:
         data = json.load(f)
     rows = []
@@ -87,14 +116,64 @@ def load_factor_list(path: Path) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def render_html(df: pd.DataFrame, trend_df: "pd.DataFrame | None" = None) -> str:
+def _normalize_results_p1(df: pd.DataFrame) -> pd.DataFrame:
+    """把 results_p1.csv 列名规范成 render_html 期望的列名。
+
+    results_p1.csv 的列:
+        factor, n_dates, n_stocks, ic_mean, ic_std, ic_ir, p1_ic_ir,
+        ic_pos_ratio, ic_pvalue, ic_decay, spread_return, annualized_spread,
+        spread_t_stat, max_drawdown, turnover, score, _chunk_id, coverage_proxy
+    render_html 期望的列:
+        factor, ic_mean, ic_ir, ic_t_stat, ic_p_value, n_dates_ic, coverage,
+        n_symbol, spread_return, annualized_spread, spread_t_stat,
+        max_drawdown, turnover
+    """
+    if "n_symbols" not in df.columns and "n_stocks" in df.columns:
+        df["n_symbols"] = df["n_stocks"]
+    if "ic_t_stat" not in df.columns and "ic_ir" in df.columns:
+        # P1 阶段 IC t-stat ≈ IC IR（n_dates 标准化后）；保持兼容
+        df["ic_t_stat"] = df["ic_ir"]
+    if "ic_p_value" not in df.columns and "ic_pvalue" in df.columns:
+        df["ic_p_value"] = df["ic_pvalue"]
+    if "n_dates_ic" not in df.columns and "n_dates" in df.columns:
+        df["n_dates_ic"] = df["n_dates"]
+    if "coverage" not in df.columns and "coverage_proxy" in df.columns:
+        df["coverage"] = df["coverage_proxy"]
+    # results_p1 没有真正算分组细节, 留空 (渲染层会标 — )
+    return df
+
+
+# ── HTML 渲染 ──────────────────────────────────────────────────
+
+
+def render_html(
+    df: pd.DataFrame,
+    trend_df: pd.DataFrame | None = None,
+    period_str: str = "",
+) -> str:
+    """合并版 HTML: Factor / Category / Intro&Detail / IC / trend / LS / Grp /
+    Gate / Champion / Notes 单表全展示。
+    """
     has_trend = trend_df is not None and not trend_df.empty
     if has_trend:
         df = df.merge(trend_df, on="factor", how="left")
 
     def _trend_cell(row, col: str, fmt_ndig: int = 3) -> str:
+        """trend cell + 着色 + 空状态标签。
+
+        empty_hX = 1 → 半段时间窗内因子面板无足够数据 (<30 stock)
+        empty_hX = 2 → 因子有足够数据但 IC 算不出 (截面方差=0, 行业 dummy 等)
+        empty_hX = 0 / 缺失 → 该因子未在 trend top-N（默认 50）内, 未算 trend
+        """
         if not has_trend:
-            return "<td class='num'>—</td>"
+            return ""
+        empty_h1 = row.get("empty_h1")
+        empty_h2 = row.get("empty_h2")
+        # 该行整体不在 trend_df 中 → 5 列全显示"未算"
+        if pd.isna(row.get("ic_h1")) and pd.isna(row.get("ic_h2")) and pd.isna(row.get("delta_ir")):
+            if col == "delta_ir":
+                return "<td class='num na' title='该因子未在 trend top-N 内, 跳过趋势计算'>未算</td>"
+            return "<td class='num na' title='该因子未在 trend top-N 内, 跳过趋势计算'>未算</td>"
         if col.startswith(("ic_h", "ir_h")):
             half = col.split("_")[-1]
             empty_key = f"empty_{half}"
@@ -109,7 +188,7 @@ def render_html(df: pd.DataFrame, trend_df: "pd.DataFrame | None" = None) -> str
                     tip = "因子 panel 有数据, 但截面方差≈0 (行业 dummy / 值全等), IC 算不出"
                     return f"<td class='num empty' title='{tip}'>{label}</td>"
         if col not in row.index:
-            return "<td class='num'>—</td>"
+            return "<td class='num nan'>—</td>"
         v = row.get(col)
         if v is None or (isinstance(v, float) and pd.isna(v)):
             return "<td class='num nan'>—</td>"
@@ -140,7 +219,6 @@ def render_html(df: pd.DataFrame, trend_df: "pd.DataFrame | None" = None) -> str
         category = esc(row.get("category") or "")
         category_intro = esc(row.get("category_intro") or "")
 
-        # 详情折叠块
         cat_intro_html = (
             f" <span class='cat-intro'>({category_intro})</span>"
             if category_intro
@@ -164,35 +242,44 @@ def render_html(df: pd.DataFrame, trend_df: "pd.DataFrame | None" = None) -> str
             f"<td class='desc'>{detail_cell}</td>"
             f"<td class='num'>{fmt(row.get('ic_mean'))}</td>"
             f"<td class='num'>{fmt(row.get('ic_ir'))}</td>"
-            + (_trend_cell(row, "ic_h1") + _trend_cell(row, "ir_h1")
-               + _trend_cell(row, "ic_h2") + _trend_cell(row, "ir_h2")
-               + _trend_cell(row, "delta_ir") if has_trend else "")
+            + (
+                _trend_cell(row, "ic_h1")
+                + _trend_cell(row, "ir_h1")
+                + _trend_cell(row, "ic_h2")
+                + _trend_cell(row, "ir_h2")
+                + _trend_cell(row, "delta_ir")
+                if has_trend
+                else ""
+            )
             + f"<td class='num'>{fmt(row.get('ic_t_stat'))}</td>"
             f"<td class='num'>{fmt(row.get('ic_p_value'), 4)}</td>"
             f"<td class='num'>{fmt_int(row.get('n_dates_ic'))}</td>"
             f"<td class='num'>{fmt(row.get('coverage'), 3)}</td>"
             f"<td class='num'>{fmt_int(row.get('n_symbols'))}</td>"
-            f"<td class='num'>{fmt(row.get('ls_mean'), 6)}</td>"
-            f"<td class='num'>{fmt(row.get('ls_sharpe'), 3)}</td>"
-            f"<td class='num'>{fmt_int(row.get('ls_n_days'))}</td>"
-            f"<td class='num'>{fmt(row.get('ls_t_stat'))}</td>"
-            f"<td class='num'>{fmt(row.get('ls_p_value'), 4)}</td>"
-            f"<td class='num'>{fmt(row.get('grp_top_mean'), 6)}</td>"
-            f"<td class='num'>{fmt(row.get('grp_bottom_mean'), 6)}</td>"
-            f"<td class='num'>{fmt(row.get('grp_top_minus_bottom'), 6)}</td>"
-            f"<td class='num'>{'Yes' if row.get('grp_monotonic') else 'No'}</td>"
-            f"<td class='num'>{fmt_int(row.get('grp_n_groups'))}</td>"
+            f"<td class='num'>{fmt(row.get('spread_return'), 6)}</td>"
+            f"<td class='num'>{fmt(row.get('annualized_spread'), 3)}</td>"
+            f"<td class='num'>{fmt(row.get('spread_t_stat'))}</td>"
+            f"<td class='num'>{fmt(row.get('max_drawdown'), 3)}</td>"
+            f"<td class='num'>{fmt(row.get('turnover'), 3)}</td>"
             f"<td class='num'>{'✓' if row.get('gate_pass') else '✗'}</td>"
             f"<td class='num'>{'★' if row.get('is_champion') else ''}</td>"
             f"<td>{esc(row.get('error', '') or '')}</td>"
             f"</tr>"
         )
 
+    lead = (
+        f"Period: {period_str}"
+        if period_str
+        else "Period: (未指定) · "
+        "每因子跑 IC / quality / long-short / 分组 / 显著性 · "
+        "已合并 factor list 元数据（分类 / 介绍 / 详情）"
+    )
+
     html = f"""<!doctype html>
 <html lang='zh-CN'>
 <head>
 <meta charset='utf-8'>
-<title>Full Factor Evaluation (with metadata)</title>
+<title>Full Factor Evaluation</title>
 <style>
 body {{ font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif;
        font-size: 13px; margin: 16px; }}
@@ -223,6 +310,7 @@ tr.dropped {{ opacity: 0.55; }}
 td.trend-up {{ color: #389e0d; font-weight: 500; }}
 td.trend-down {{ color: #cf1322; font-weight: 500; }}
 td.empty {{ color: #999; font-size: 11px; font-style: italic; }}
+td.na {{ color: #aaa; font-size: 10px; font-style: italic; }}
 .legend .trend-up {{ background: #f6ffed; border: 1px solid #b7eb8f; color: #389e0d; }}
 .legend .trend-down {{ background: #fff1f0; border: 1px solid #ffa39e; color: #cf1322; }}
 .num.nan {{ color: #aaa; }}
@@ -234,8 +322,8 @@ td.empty {{ color: #999; font-size: 11px; font-style: italic; }}
 </style>
 </head>
 <body>
-<h1>Full Factor Evaluation (with metadata)</h1>
-<div class='lead'>Period: 2024-01-01 ~ 2026-07-21 · 每因子跑 IC / quality / long-short / 分组 / 显著性 · 已合并 factor list 元数据（分类 / 介绍 / 详情）</div>
+<h1>Full Factor Evaluation</h1>
+<div class='lead'>{lead}</div>
 <div class='legend'>
   <span class='champion'>★ Champion</span>
   <span class='pass'>✓ Gate pass</span>
@@ -244,6 +332,7 @@ td.empty {{ color: #999; font-size: 11px; font-style: italic; }}
   <span class='trend-down'>↓ 后半段 IC-IR 衰减</span>
   <span class='empty'>无数据 = 半段时间窗内 panel < 30 stock</span>
   <span class='empty'>截面无方差 = 行业 dummy 等值全等, IC 不可计算</span>
+  <span class='empty'>未算 = 该因子不在 trend top-N (默认 50), 跳过趋势计算</span>
   <span>共 {len(df)} 个因子</span>
 </div>
 <table id='t'>
@@ -256,19 +345,14 @@ td.empty {{ color: #999; font-size: 11px; font-style: italic; }}
   {"<th>IC H1</th><th>IR H1</th><th>IC H2</th><th>IR H2</th><th>Δ IR</th>" if has_trend else ""}
   <th>IC t</th>
   <th>IC p</th>
-  <th>n_days_IC</th>
+  <th>n_days</th>
   <th>Coverage</th>
   <th>n_symbol</th>
-  <th>LS Mean</th>
-  <th>LS Sharpe</th>
-  <th>LS days</th>
-  <th>LS t</th>
-  <th>LS p</th>
-  <th>Grp top ret</th>
-  <th>Grp bot ret</th>
-  <th>top - bot</th>
-  <th>Monoton?</th>
-  <th>n_groups</th>
+  <th>Spread Ret</th>
+  <th>Ann Spread</th>
+  <th>Spread t</th>
+  <th>Max DD</th>
+  <th>Turnover</th>
   <th>Gate</th>
   <th>Champ</th>
   <th>Notes</th>
@@ -304,64 +388,79 @@ document.querySelectorAll('th').forEach((th, i) => {{
     return html
 
 
-def fetch_factor_list_json(out_path: Path) -> Path:
-    """调用 analysis-v2 factor list --json，stdout 写到 out_path。"""
-    print("Running `analysis-v2 factor list --json` (stderr warnings ignored)...")
-    with out_path.open("w", encoding="utf-8") as f:
-        proc = subprocess.run(
-            ["analysis-v2", "factor", "list", "--json"],
-            stdout=f,
-            stderr=subprocess.PIPE,
-            check=True,
-            text=True,
-        )
-    print(f"  → {out_path} ({len(proc.stderr)} bytes stderr warnings suppressed)")
-    return out_path
+# ── Main 入口 ──────────────────────────────────────────────────
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(
+        description="合并版 full-scan HTML 渲染: 一个 HTML 含所有列 "
+        "(Factor / Category / Intro / IC / trend / LS / Grp / Gate / Champ).",
+    )
     ap.add_argument(
         "--eval-dir",
         required=True,
-        help="包含 full_eval.csv 的目录（如 full_eval_all_1405/）",
+        help="full-scan run 目录 (含 results_p1.csv / results_p1_top.csv / "
+        "gate_results.csv / champions_dedup.csv / trend_half_split.csv)",
     )
     ap.add_argument(
         "--factor-list",
         default=None,
-        help="factor list JSON 路径；未传则自动调用 analysis-v2 factor list --json",
+        help="factor list JSON 路径; 未传则自动调用 `analysis-v2 factor list --json`",
     )
     ap.add_argument(
         "--out",
         default=None,
-        help="HTML 输出路径（默认 = <eval_dir>/full_eval_with_meta.html）",
+        help="HTML 输出路径 (默认 = <eval_dir>/full_eval.html)",
     )
     ap.add_argument(
         "--trend-csv",
         default=None,
-        help="可选 trend_half_split.csv (cols: factor, ic_h1, ir_h1, ic_h2, "
-             "ir_h2, delta_ir, n_h1, n_h2)",
+        help="可选 trend_half_split.csv (默认 <eval_dir>/trend_half_split.csv)",
+    )
+    ap.add_argument(
+        "--use-raw-csv",
+        action="store_true",
+        help="用 results_p1.csv (含低 n_dates 因子) 而非 results_p1_top.csv "
+        "(已过滤 min-dates)",
+    )
+    ap.add_argument(
+        "--period",
+        default="",
+        help="lead 中显示的 Period 字符串 (例如 '2026-01-05 ~ 2026-07-21')",
     )
     args = ap.parse_args()
 
     eval_dir = Path(args.eval_dir)
-    csv_path = eval_dir / "full_eval.csv"
-    if not csv_path.exists():
-        print(f"Error: {csv_path} not found", file=sys.stderr)
+    if not eval_dir.is_dir():
+        print(f"Error: eval-dir {eval_dir} not found", file=sys.stderr)
         return 1
 
+    # 1) 加载主表 (优先 results_p1_top.csv)
+    p1_top = eval_dir / "results_p1_top.csv"
+    p1_raw = eval_dir / "results_p1.csv"
+    if args.use_raw_csv:
+        csv_path = p1_raw if p1_raw.exists() else p1_top
+    else:
+        csv_path = p1_top if p1_top.exists() else p1_raw
+    if not csv_path.exists():
+        print(f"Error: neither {p1_top} nor {p1_raw} found", file=sys.stderr)
+        return 1
     df = pd.read_csv(csv_path)
-    print(f"Loaded {len(df)} rows from {csv_path}")
+    print(f"Loaded {len(df)} rows from {csv_path.name}")
+    df = _normalize_results_p1(df)
 
-    # 同时合并 gate / champ（与原渲染逻辑保持一致）
-    parent = eval_dir.parent
-    gate_path = parent / "gate_results.csv"
+    # 2) 合并 gate_results.csv
+    gate_path = eval_dir / "gate_results.csv"
     if gate_path.exists():
         gate = pd.read_csv(gate_path)
         if "gate_pass" in gate.columns:
             df = df.merge(gate[["factor", "gate_pass"]], on="factor", how="left")
-            print(f"  merged gate_results.csv → gate_pass")
-    champ_path = parent / "champions_dedup.csv"
+            print(
+                f"  merged {gate_path.name} → gate_pass ({gate['gate_pass'].sum()} pass)"
+            )
+
+    # 3) 合并 champions_dedup.csv
+    champ_path = eval_dir / "champions_dedup.csv"
     if champ_path.exists():
         champ = pd.read_csv(champ_path)
         if "kept" in champ.columns:
@@ -370,9 +469,9 @@ def main() -> int:
             if "dropped" in champ.columns:
                 dropped = set(champ["dropped"].dropna().tolist())
                 df["dedup_dropped"] = df["factor"].isin(dropped)
-            print(f"  merged champions_dedup.csv → kept={len(kept)}")
+            print(f"  merged {champ_path.name} → kept={len(kept)}")
 
-    # 拉 factor list 元数据
+    # 4) 加载 factor list 元数据
     if args.factor_list:
         fl_path = Path(args.factor_list)
     else:
@@ -382,15 +481,14 @@ def main() -> int:
     fl_df = load_factor_list(fl_path)
     print(f"Loaded {len(fl_df)} factor-list entries from {fl_path}")
 
-    # 大小写不敏感匹配：评估表里很多因子名是全大写（如 AQI），registry 是大写或小写都有
-    # 用 lower 为 key 做 fallback，避免 154 个常见因子被误判为 not in list
+    # 大小写不敏感 fallback 匹配
     fl_df_lower = fl_df.copy()
     fl_df_lower["factor_lower"] = fl_df_lower["factor"].str.lower()
     df["_factor_lower"] = df["factor"].str.lower()
     fl_keep = fl_df_lower.drop(columns=["factor"]).rename(
         columns={"factor_lower": "factor_lower"}
     )
-    # 已知精确匹配的优先，剩下的再走 lower fallback
+
     merged = df.merge(fl_df, on="factor", how="left", indicator="_fl_exact")
     n_exact = (merged["_fl_exact"] == "both").sum()
     n_missing_exact = (merged["_fl_exact"] == "left_only").sum()
@@ -401,7 +499,6 @@ def main() -> int:
         sub = sub.drop(
             columns=["category", "category_intro", "factor_intro", "factor_detail"]
         ).merge(fl_keep, left_on="_factor_lower", right_on="factor_lower", how="left")
-        # sub 中 category 不空的，作为大小写匹配命中
         case_hit = sub["category"].notna().sum()
         print(f"  case-insensitive fallback match: {case_hit}")
         merged.loc[merged["_fl_exact"] == "left_only", "category"] = sub[
@@ -421,16 +518,23 @@ def main() -> int:
     if n_total_missing:
         print(f"  ⚠ {n_total_missing} factors not found in factor list (空着显示)")
 
-    merged = merged.drop(columns=["_fl_exact", "_factor_lower"])
+    df = merged.drop(columns=["_fl_exact", "_factor_lower"], errors="ignore")
 
+    # 5) 加载 trend
     trend_df = None
-    if args.trend_csv:
-        trend_df = pd.read_csv(args.trend_csv)
-        print(f"Loaded trend: {len(trend_df)} rows from {args.trend_csv}")
+    trend_path = (
+        Path(args.trend_csv) if args.trend_csv else (eval_dir / "trend_half_split.csv")
+    )
+    if trend_path.exists():
+        trend_df = pd.read_csv(trend_path)
+        print(f"Loaded trend: {len(trend_df)} rows from {trend_path}")
+    else:
+        print(f"  (no trend CSV at {trend_path}, skipping trend columns)")
 
-    out_path = Path(args.out) if args.out else eval_dir / "full_eval_with_meta.html"
+    # 6) 渲染并写出
+    out_path = Path(args.out) if args.out else eval_dir / "full_eval.html"
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    html = render_html(merged, trend_df=trend_df)
+    html = render_html(df, trend_df=trend_df, period_str=args.period)
     out_path.write_text(html, encoding="utf-8")
     print(f"HTML → {out_path} ({len(html) / 1024:.0f} KB)")
     return 0

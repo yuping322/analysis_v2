@@ -1,0 +1,336 @@
+"""S4: Validators - FDR / Bootstrap / 稳定性 / OOS 验证套件.
+
+设计：
+
+1. **FDR (BH)**：跨所有 (factor, slice) 多重检验校正
+2. **Bootstrap**：对子样本重抽 100 次，看 IC 是否稳定
+3. **稳定性**：前后两段（如前 60% vs 后 40% 时间）IC 是否一致
+4. **OOS**：用前 60% 选因子，后 40% 验证（数据短，仅做示意性 OOS）
+
+输入：cond_ic_v1.csv（来自 explorer.py）
+输出：validators_v1.csv，包含每个 (factor, slicer, slice) 的：
+- ic_p_value_in, fdr_q_value, fdr_significant
+- bootstrap_mean, bootstrap_ci_low, bootstrap_ci_high, bootstrap_stable_frac
+- stability_first_half_ic, stability_second_half_ic, stability_diff
+- oos_train_ic, oos_test_ic, oos_decay_ratio
+
+用法：
+    uv run python3 scripts/cond_ic/validators.py \
+        --in scripts/cond_ic/output/cond_ic_v1.csv \
+        --out scripts/cond_ic/output/validators_v1.csv
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from scipy import stats
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts/cond_ic"))
+
+from analysis_v2.core import FactorCache
+from slicers import build_all_slicers, CategoricalSlicer
+
+
+# ---------------- FDR (BH) ----------------
+
+def bh_fdr_qvalues(p_values: np.ndarray) -> np.ndarray:
+    """返回 BH-FDR q-values（按标准 BH 步骤）。"""
+    n = len(p_values)
+    if n == 0:
+        return np.array([])
+    order = np.argsort(p_values)
+    p_sorted = p_values[order]
+    # q[i] = min over k>=i of (p_k * n / k)
+    q = np.zeros(n)
+    q[-1] = p_sorted[-1] * n / n
+    for i in range(n - 2, -1, -1):
+        q[i] = min(p_sorted[i] * n / (i + 1), q[i + 1])
+    q = np.minimum(1, q)
+    # 把 q 按 original order 还原
+    out = np.zeros(n)
+    out[order] = q
+    return out
+
+
+# ---------------- Bootstrap ----------------
+
+def bootstrap_ic_mean(
+    factor_df: pd.DataFrame,
+    returns_df: pd.DataFrame,
+    mask_df: pd.DataFrame,
+    n_iter: int = 100,
+    seed: int = 42,
+    sample_frac: float = 0.7,
+) -> dict:
+    """对日期子样本重抽，估计 IC mean 的稳定性。"""
+    rng = np.random.default_rng(seed)
+    n_dates = len(factor_df.index)
+    if n_dates < 30:
+        return {"mean": np.nan, "ci_low": np.nan, "ci_high": np.nan,
+                "frac_positive": np.nan, "n_iter": 0}
+    n_iter = min(n_iter, 100)
+    sample_size = max(20, int(n_dates * sample_frac))
+    
+    means = []
+    for it in range(n_iter):
+        idx = rng.choice(n_dates, size=sample_size, replace=True)
+        sub_f = factor_df.iloc[idx]
+        sub_r = returns_df.iloc[idx]
+        sub_m = mask_df.iloc[idx] if not mask_df.empty else mask_df
+        ics = []
+        for i in range(sample_size):
+            f_row = sub_f.iloc[i]
+            r_row = sub_r.iloc[i]
+            if not mask_df.empty:
+                m_row = sub_m.iloc[i].astype(bool) if i < len(sub_m) else pd.Series(True, index=f_row.index)
+            else:
+                m_row = pd.Series(True, index=f_row.index)
+            valid = f_row.notna() & r_row.notna() & m_row
+            n_valid = int(valid.sum())
+            if n_valid < 30:
+                continue
+            f = f_row[valid].rank()
+            r = r_row[valid].rank()
+            if f.std() == 0 or r.std() == 0:
+                continue
+            ics.append(f.corr(r))
+        if len(ics) >= 5:
+            means.append(float(np.mean(ics)))
+    
+    if not means:
+        return {"mean": np.nan, "ci_low": np.nan, "ci_high": np.nan,
+                "frac_positive": np.nan, "n_iter": 0}
+    arr = np.array(means)
+    return {
+        "mean": float(np.mean(arr)),
+        "ci_low": float(np.percentile(arr, 2.5)),
+        "ci_high": float(np.percentile(arr, 97.5)),
+        "frac_positive": float((arr > 0).mean()) if np.mean(arr) > 0 else float((arr < 0).mean()),
+        "n_iter": len(means),
+    }
+
+
+# ---------------- Stability ----------------
+
+def split_stability(
+    factor_df: pd.DataFrame,
+    returns_df: pd.DataFrame,
+    mask_df: pd.DataFrame,
+    split: float = 0.6,
+    min_dates: int = 20,
+) -> dict:
+    """前后两段 IC 比较。"""
+    if mask_df.empty:
+        return {"first_ic": np.nan, "second_ic": np.nan, "diff": np.nan}
+    n = len(factor_df.index)
+    if n < 2 * min_dates:
+        return {"first_ic": np.nan, "second_ic": np.nan, "diff": np.nan}
+    n_split = int(n * split)
+    
+    def compute_ic_panel(f_df, r_df, m_df):
+        ics = []
+        for i in range(len(f_df)):
+            f_row = f_df.iloc[i]
+            r_row = r_df.iloc[i]
+            m_row = m_df.iloc[i].astype(bool) if i < len(m_df) else pd.Series(True, index=f_row.index)
+            valid = f_row.notna() & r_row.notna() & m_row
+            if int(valid.sum()) < 30:
+                continue
+            f = f_row[valid].rank()
+            r = r_row[valid].rank()
+            if f.std() == 0 or r.std() == 0:
+                continue
+            ics.append(f.corr(r))
+        return float(np.mean(ics)) if len(ics) >= 5 else np.nan
+    
+    first_ic = compute_ic_panel(factor_df.iloc[:n_split], returns_df.iloc[:n_split], mask_df.iloc[:n_split] if not mask_df.empty else mask_df)
+    second_ic = compute_ic_panel(factor_df.iloc[n_split:], returns_df.iloc[n_split:], mask_df.iloc[n_split:] if not mask_df.empty else mask_df)
+    diff = second_ic - first_ic if not (np.isnan(first_ic) or np.isnan(second_ic)) else np.nan
+    return {"first_ic": first_ic, "second_ic": second_ic, "diff": diff}
+
+
+# ---------------- OOS ----------------
+
+def oos_split(
+    factor_df: pd.DataFrame,
+    returns_df: pd.DataFrame,
+    mask_df: pd.DataFrame,
+    train_split: float = 0.6,
+    min_dates: int = 20,
+) -> dict:
+    """OOS：前 60% 训练 → 后 40% 测试。"""
+    # 在条件 IC 内只是把日期切两段，看 IC 一致性
+    res = split_stability(factor_df, returns_df, mask_df, split=train_split, min_dates=min_dates)
+    train_ic = res["first_ic"]
+    test_ic = res["second_ic"]
+    decay = (test_ic - train_ic) / abs(train_ic) if (train_ic and not np.isnan(train_ic) and not np.isnan(test_ic)) else np.nan
+    return {
+        "train_ic": train_ic,
+        "test_ic": test_ic,
+        "decay_ratio": decay,
+        "consistent_sign": (
+            bool(np.sign(train_ic) == np.sign(test_ic))
+            if not (np.isnan(train_ic) or np.isnan(test_ic))
+            else False
+        ),
+    }
+
+
+# ---------------- Main ----------------
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--in", dest="inp", default="scripts/cond_ic/output/cond_ic_v1.csv")
+    ap.add_argument("--out", default="scripts/cond_ic/output/validators_v1.csv")
+    ap.add_argument("--start", default="2026-01-01")
+    ap.add_argument("--end", default="2026-07-31")
+    ap.add_argument("--bootstrap-iter", type=int, default=50,
+                    help="Bootstrap 迭代次数（默认 50，节省时间）")
+    ap.add_argument("--limit", type=int, default=0,
+                    help="只跑 Top N (by |ic_ir_in|)，0 = 跑全部")
+    args = ap.parse_args()
+    
+    cond_path = ROOT / args.inp
+    if not cond_path.exists():
+        print(f"ERROR: cond_ic csv not found: {cond_path}")
+        return
+    
+    cond_df = pd.read_csv(cond_path)
+    cond_df = cond_df[cond_df["slicer"] != "_GLOBAL_"].copy()
+    print(f"loaded {len(cond_df)} (factor, slicer, slice) rows")
+    
+    # 限制：只对 top N by |ic_ir_in| 跑 validator (bootstrap)
+    if args.limit > 0 and "ic_ir_in" in cond_df.columns:
+        cond_df = cond_df.dropna(subset=["ic_ir_in"]).copy()
+        cond_df["abs_ir"] = cond_df["ic_ir_in"].abs()
+        cond_df = cond_df.sort_values("abs_ir", ascending=False).head(args.limit).reset_index(drop=True)
+        print(f"limited to top {len(cond_df)} by |ic_ir_in|")
+    
+    cache = FactorCache()
+    print("loading returns panel...", flush=True)
+    ohlcv = cache.load_market_panel(start=args.start, end=args.end)
+    close = ohlcv["close"]
+    returns_panel = np.log(close / close.shift(1)).iloc[1:]
+    
+    print("building slicers...", flush=True)
+    slicers = build_all_slicers(args.start, args.end)
+    
+    # 预计算所有 slicer 的 masks（与 explorer 同样逻辑）
+    slicer_masks: dict[str, dict[str, pd.DataFrame]] = {}
+    for sname, slicer in slicers.items():
+        if slicer is None:
+            continue
+        try:
+            if isinstance(slicer, CategoricalSlicer):
+                masks = slicer.slice_panel(reference_panel=close)
+            else:
+                masks = slicer.slice_panel()
+            if not masks:
+                continue
+            for lname, m in masks.items():
+                if isinstance(m, pd.DataFrame):
+                    masks[lname] = m.reindex(index=returns_panel.index, columns=returns_panel.columns, fill_value=False)
+            slicer_masks[sname] = masks
+            print(f"  {sname}: {len(masks)} slices")
+        except Exception as e:
+            print(f"  {sname} ERR: {type(e).__name__}: {e}")
+    
+    # 全部 p_value 取出做 BH FDR
+    ps = cond_df["ic_p_value_in"].dropna().values
+    qs = bh_fdr_qvalues(ps)
+    cond_df["fdr_q_value"] = np.nan
+    valid_idx = cond_df["ic_p_value_in"].notna()
+    cond_df.loc[valid_idx, "fdr_q_value"] = qs
+    cond_df["fdr_significant"] = cond_df["fdr_q_value"] < 0.05
+    
+    # 每个 (factor, slicer, slice) 跑 bootstrap + stability + oos
+    out_rows = []
+    factor_cache_get_cache: dict[str, pd.DataFrame] = {}
+    
+    t0 = time.time()
+    for i, row in cond_df.iterrows():
+        fname = row["factor"]
+        sname = row["slicer"]
+        lname = row["slice"]
+        
+        try:
+            if fname not in factor_cache_get_cache:
+                fdf = cache.get(fname, start=args.start, end=args.end)
+                if fdf is None or fdf.empty:
+                    continue
+                factor_cache_get_cache[fname] = fdf
+            fdf = factor_cache_get_cache[fname].copy()
+            
+            common_dates = fdf.index.intersection(returns_panel.index)
+            common_syms = fdf.columns.intersection(returns_panel.columns)
+            fdf = fdf.loc[common_dates, common_syms]
+            rdt = returns_panel.loc[common_dates, common_syms]
+            
+            mask_df = slicer_masks.get(sname, {}).get(lname, pd.DataFrame())
+            if mask_df.empty:
+                continue
+            mask_df = mask_df.loc[common_dates, common_syms]
+            
+            # Bootstrap
+            bs = bootstrap_ic_mean(fdf, rdt, mask_df, n_iter=args.bootstrap_iter)
+            
+            # Stability
+            st = split_stability(fdf, rdt, mask_df)
+            
+            # OOS
+            oos = oos_split(fdf, rdt, mask_df)
+            
+            new_row = {
+                "factor": fname,
+                "slicer": sname,
+                "slice": lname,
+                "fdr_q_value": row.get("fdr_q_value", np.nan),
+                "fdr_significant": row.get("fdr_significant", False),
+                "ic_mean_in": row.get("ic_mean_in", np.nan),
+                "ic_ir_in": row.get("ic_ir_in", np.nan),
+                "bootstrap_mean": bs["mean"],
+                "bootstrap_ci_low": bs["ci_low"],
+                "bootstrap_ci_high": bs["ci_high"],
+                "bootstrap_stable_frac": bs["frac_positive"],
+                "stability_first_ic": st["first_ic"],
+                "stability_second_ic": st["second_ic"],
+                "stability_diff": st["diff"],
+                "oos_train_ic": oos["train_ic"],
+                "oos_test_ic": oos["test_ic"],
+                "oos_decay_ratio": oos["decay_ratio"],
+                "oos_consistent_sign": oos["consistent_sign"],
+                "n_dates_in": row.get("n_dates", 0),
+            }
+            out_rows.append(new_row)
+            if (len(out_rows) % 10) == 0:
+                el = time.time() - t0
+                print(f"  [{len(out_rows)}/{len(cond_df)}] {fname[:18]:<18} {sname[:15]:<15} {lname[:10]::<10}  bs={bs['mean']:+.4f} oos={oos['test_ic']:+.4f}  ({el:.1f}s)", flush=True)
+        except Exception as e:
+            print(f"  [ERR] {fname} {sname} {lname}: {type(e).__name__}: {e}", flush=True)
+    
+    out_df = pd.DataFrame(out_rows)
+    out_path = ROOT / args.out
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_df.to_csv(out_path, index=False)
+    print(f"\n[OK] saved {out_path} rows={len(out_df)}")
+    
+    if not out_df.empty:
+        print("\n=== Top 10 by bootstrap mean IC (stable) ===")
+        top = out_df.dropna(subset=["bootstrap_mean"]).copy()
+        top["abs_bs"] = top["bootstrap_mean"].abs()
+        top = top.sort_values("abs_bs", ascending=False).head(10)
+        cols = ["factor", "slicer", "slice", "ic_ir_in", "bootstrap_mean",
+                "bootstrap_ci_low", "bootstrap_ci_high", "bootstrap_stable_frac",
+                "fdr_significant", "oos_test_ic", "oos_consistent_sign"]
+        print(top[cols].to_string(index=False))
+
+
+if __name__ == "__main__":
+    main()

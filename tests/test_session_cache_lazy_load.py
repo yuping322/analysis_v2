@@ -135,6 +135,72 @@ class TestLazyLoadDailyThreadSafety:
             assert mock_load.call_count == 1
 
 
+class TestLazyLoadDailyNoLoopOnEmpty:
+    """Regression: symbols whose data source returns no rows must not
+    trigger lazy-load loops on every call.
+
+    Bug origin (2026-07-24): running ``factor factor-batch`` on
+    2026-07-22..2026-07-23 with category ``industry`` entered an
+    infinite ``Session cache: lazy-load daily for ... + 11047 others
+    (should happen once)`` loop. Each of 5511 symbols took ~11s because
+    the empty-data symbols were never recorded as exhausted — every
+    subsequent lazy-load kept re-including them in ``uncached``.
+
+    Fix: after a lazy-load completes with no data for a symbol, record
+    ``_daily_exhausted[symbol] = end_date`` so batch_pop and the next
+    lazy-load skip it.
+    """
+
+    def test_empty_symbol_does_not_re_trigger_lazy_load(self):
+        """Symbol whose data source returns empty must only lazy-load once."""
+        ds = _build_session(
+            MagicMock(),
+            symbols=["920982.bj", "000001.sz"],  # 北交所空数据 + 一个有数据的
+        )
+
+        with patch.object(
+            ds,
+            "_load_daily_fallback",
+            return_value=_SAMPLE_DAILY,  # 只返回 000001.sz 的数据
+        ) as mock_load:
+            # 首次请求空数据 symbol — 触发 lazy-load
+            ds.get_stock_daily("920982.bj")
+            assert mock_load.call_count == 1
+
+            # 再次请求同一个空数据 symbol — 不应再触发 lazy-load
+            ds.get_stock_daily("920982.bj")
+            assert mock_load.call_count == 1, (
+                f"empty symbol lazy-loaded {mock_load.call_count} times, "
+                "expected 1 — loop regression"
+            )
+
+            # 触发 batch_pop 路径 (另一个 symbol row 数不足)
+            ds.get_stock_daily("920982.bj", count=10)
+            assert mock_load.call_count == 1, (
+                "batch_pop re-triggered lazy-load for symbol already known empty"
+            )
+
+    def test_exhausted_marker_set_for_empty_symbol(self):
+        """Empty symbol gets ``_daily_exhausted[sym] = end_date`` marker."""
+        ds = _build_session(
+            MagicMock(),
+            symbols=["920982.bj", "000001.sz"],
+        )
+
+        with patch.object(
+            ds,
+            "_load_daily_fallback",
+            return_value=_SAMPLE_DAILY,
+        ):
+            ds.get_stock_daily("920982.bj")
+
+        # 920982.bj 应被标记为 exhausted (无数据 marker)
+        assert "920982.bj" in ds._daily_exhausted
+        # 000001.sz 有数据，应被标记为最早数据点（real earliest）
+        assert "000001.sz" in ds._daily_exhausted
+        assert ds._daily_exhausted["000001.sz"] == pd.Timestamp("2024-01-02")
+
+
 class TestLazyLoadValuationThreadSafety:
     """_reload_valuation_for_symbol — concurrent threads must not duplicate DuckDB."""
 

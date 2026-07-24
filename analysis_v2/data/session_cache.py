@@ -1132,11 +1132,14 @@ class SessionDataSource:
                         continue
                     # 跳过已耗尽的数据 — 数据源没有更多的历史数据了
                     exhausted_ts = self._daily_exhausted.get(s_low)
-                    if exhausted_ts is not None:
+                    if exhausted_ts is not None and exhausted_ts >= ref_ts:
+                        # 已尝试过 ref_ts 这一段且无更早数据
+                        # (含数据源无数据时记录的 ref_ts marker)。
                         cached_earliest = self._find_daily_in_cache(s_low, "qfq")
-                        if cached_earliest is not None and not cached_earliest.empty:
-                            if cached_earliest.index.min() >= exhausted_ts:
-                                continue
+                        if cached_earliest is None or cached_earliest.empty:
+                            continue
+                        if cached_earliest.index.min() >= exhausted_ts:
+                            continue
                     s_cached = self._find_daily_in_cache(s_low, "qfq")
                     if s_cached is not None and not s_cached.empty:
                         s_df = s_cached[s_cached.index <= ref_ts]
@@ -1204,15 +1207,28 @@ class SessionDataSource:
 
             # Record the earliest known data date for ALL reloaded symbols so
             # subsequent calls won't trigger futile reloads for any of them.
-            if end_date is not None:
-                for s in self._symbols:
-                    s_low = str(s).lower()
-                    s_cached = self._find_daily_in_cache(s_low, "qfq")
-                    if s_cached is not None and not s_cached.empty:
-                        earliest = s_cached.index.min()
-                        old = self._daily_exhausted.get(s_low)
-                        if old is None or earliest < old:
-                            self._daily_exhausted[s_low] = earliest
+            # Also mark symbols with no data so we don't repeatedly try them.
+            # ref_date always has a value (defaults to self._end_date).
+            # uncached 是 self._symbols 的子集 (原始大小写)；sym_str 已经 lowercase。
+            ref_ts_record = pd.Timestamp(ref_date)
+            uncached_lower = {str(s).lower() for s in uncached}
+            for s in self._symbols:
+                s_low = str(s).lower()
+                # 只有真正被 batch pop 的 symbol 我们才更新；
+                # 否则会把从未请求过的 symbol 也标记为 exhausted。
+                if s_low not in uncached_lower and s_low != sym_str:
+                    continue
+                s_cached = self._find_daily_in_cache(s_low, "qfq")
+                if s_cached is not None and not s_cached.empty:
+                    earliest = s_cached.index.min()
+                    old = self._daily_exhausted.get(s_low)
+                    if old is None or earliest < old:
+                        self._daily_exhausted[s_low] = earliest
+                else:
+                    # 数据源无数据：标记为 ref_ts 让下次相同/更晚 ref_ts 跳过。
+                    old = self._daily_exhausted.get(s_low)
+                    if old is None or ref_ts_record > old:
+                        self._daily_exhausted[s_low] = ref_ts_record
 
     def _precheck_batch_reload(
         self,

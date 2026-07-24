@@ -2681,6 +2681,12 @@ class DataFetcher:
 
         sig = _inspect.signature(method)
         params = set(sig.parameters.keys())
+        # AutoDataSource 的路由方法是动态生成的 _dispatch(*args, **kwargs)，
+        # 签名里没有 symbol/start_date — 检测到 VAR_POSITIONAL 时按位置传 symbol
+        has_varargs = any(
+            p.kind == _inspect.Parameter.VAR_POSITIONAL
+            for p in sig.parameters.values()
+        )
 
         def handler(_, ctx: FetchContext) -> int:
             if self._should_skip(table_name, ctx):
@@ -2692,13 +2698,17 @@ class DataFetcher:
                 if "end_date" in params:
                     kwargs["end_date"] = ctx.end_date_str
 
-                if "symbol" in params:
-                    return self._fetch_and_store(
-                        table_name,
-                        lambda s, sd, ed: method(
+                if "symbol" in params or has_varargs:
+                    if "symbol" in params:
+                        fetch_fn = lambda s, sd, ed: method(  # noqa: E731
                             symbol=s,
                             **{k: v for k, v in kwargs.items() if k != "symbol"},
-                        ),
+                        )
+                    else:
+                        fetch_fn = lambda s, sd, ed: method(s, **kwargs)  # noqa: E731
+                    return self._fetch_and_store(
+                        table_name,
+                        fetch_fn,
                         ctx.symbols,
                         start_date=ctx.start_date_str,
                         end_date=ctx.end_date_str,

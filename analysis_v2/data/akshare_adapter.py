@@ -4503,11 +4503,42 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
     def get_share_structure(self, symbol: str) -> pd.DataFrame:
         try:
             self._require_available()
-            sym = self._normalize_symbol(symbol)
-            df = ak.stock_zh_a_gbjg_em(symbol=sym)
+            from ..core.field_mapping import normalize_symbol
+
+            try:
+                out_symbol = normalize_symbol(symbol)
+            except ValueError:
+                out_symbol = symbol
+            code = self._normalize_symbol(symbol)
+            df = ak.stock_share_change_cninfo(
+                symbol=code, start_date="19900101", end_date="20991231"
+            )
             if df is None or df.empty:
                 return pd.DataFrame()
-            return df
+            total = pd.to_numeric(df["总股本"], errors="coerce")
+            parts = {
+                "total": total,
+                "circulating": pd.to_numeric(df["已流通股份"], errors="coerce"),
+                "restricted": pd.to_numeric(df["流通受限股份"], errors="coerce"),
+            }
+            frames = []
+            for share_type, count in parts.items():
+                part = pd.DataFrame(
+                    {
+                        "symbol": out_symbol,
+                        "fetch_date": pd.to_datetime(
+                            df["变动日期"], errors="coerce"
+                        ),
+                        "share_type": share_type,
+                        "share_count": count,
+                        "share_ratio": count / total,
+                    }
+                )
+                frames.append(part)
+            result = pd.concat(frames, ignore_index=True)
+            result = result.dropna(subset=["fetch_date", "share_count"])
+            result["_source"] = "akshare"
+            return result
         except Exception as e:
             log_api_error(f"get_share_structure for {symbol}", e)
             return pd.DataFrame()

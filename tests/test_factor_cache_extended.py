@@ -22,7 +22,9 @@ import pandas as pd
 import pytest
 
 # 短区间快速测试
-SHORT_START = "2026-06-24"
+# 注意：区间需 ≥ 7 个交易日，因 with_returns 会扣 1d 欠覆盖 + ic_summary 硬要求 ≥ 5d。
+# 06-22(周一) ~ 06-30 共 8 个交易日，扣 1d 剩 7d，足够 ic_summary 阈值。
+SHORT_START = "2026-06-22"
 SHORT_END = "2026-06-30"
 TINY_START = "2026-06-29"
 TINY_END = "2026-06-30"

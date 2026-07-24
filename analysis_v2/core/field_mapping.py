@@ -75,6 +75,19 @@ SINA_API_MAPPING: dict[str, str] = {
 VOLUME_ALIASES = {"volume", "vol"}
 AMOUNT_ALIASES = {"amount", "money"}
 
+# 估值字段读侧别名（MC-021）：registered schema 列 -> 磁盘上可能出现的替代列名。
+# 用于统一 daily_basic（tushare 命名）与 stock_valuation（canonical 命名）两套
+# 列名规范，StoreManager._align_read_schema 读数据时自动对齐。
+VALUATION_FIELD_ALIASES: dict[str, tuple[str, ...]] = {
+    "pe_ratio": ("pe",),
+    "pb_ratio": ("pb",),
+    "ps_ratio": ("ps", "ps_ttm"),
+    "pcf_ratio": ("pcf", "pcf_ttm"),
+    "market_cap": ("total_mv",),
+    "circulating_market_cap": ("circ_mv",),
+    "turnover_ratio": ("turnover_rate",),
+}
+
 
 def normalize_symbol(s: str) -> str:
     """标准化 symbol 格式：统一为 000001.SZ / 600000.SH / 600000.BJ 格式

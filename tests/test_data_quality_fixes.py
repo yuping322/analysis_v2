@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pandas as pd
@@ -737,49 +737,59 @@ class TestMarketBreadthNAPollution:
 
 
 class TestEtfTimingBreadthNAPollution:
-    """etf_timing/breadth/{ad_line,advance_ratio} 不再因 pd.NA 抛 TypeError。"""
+    """etf_timing/breadth/{ad_line,advance_ratio} 不再因 pd.NA 抛 TypeError。
+
+    _load_adv_dec / _load_daily_change 在 PR #20 重构后签名是 ``(start, end)``，
+    内部走 ``load_stock_daily_panel`` 从 StoreManager 读真数据，不再接受临时目录参数。
+    测试改成 mock ``load_stock_daily_panel`` 注入 pre_close=0 的 DataFrame。
+    """
+
+    @staticmethod
+    def _build_panel_with_zero_pre_close() -> pd.DataFrame:
+        """两天 × 10 只，第一天前 5 只 pre_close=0 触发 replace(0, pd.NA) 路径。"""
+        rows = []
+        for i, d in enumerate(["2025-01-01", "2025-01-02"]):
+            pre_close = [0.0] * 5 + [10.0] * 5 if i == 0 else [10.0] * 10
+            for j in range(10):
+                rows.append(
+                    {
+                        "date": pd.Timestamp(d),
+                        "symbol": f"{j:06d}.SZ",
+                        "close": 11.0,
+                        "pre_close": pre_close[j],
+                    }
+                )
+        return pd.DataFrame(rows)
 
     def test_ad_line_with_zero_pre_close(self):
-        """注入 pre_close=0 触发 replace(0, pd.NA) 路径。"""
-        from analysis_v2.factors.etf_timing.breadth.ad_line import _load_adv_dec
-        import tempfile, pyarrow.parquet as pq
+        """注入 pre_close=0 触发 replace(0, pd.NA) 路径，验证 dtype 与非全 NaN。"""
+        from analysis_v2.factors.etf_timing.breadth import ad_line
 
-        with tempfile.TemporaryDirectory() as td:
-            base = Path(td) / "stock_daily"
-            for i, d in enumerate(["2025-01-01", "2025-01-02"]):
-                (base / f"date={d}").mkdir(parents=True)
-                # 第一天 pre_close=0，第二天正常
-                pre_close = [0.0] * 5 + [10.0] * 5 if i == 0 else [10.0] * 10
-                df = pd.DataFrame(
-                    {
-                        "symbol": [f"{j:06d}.SZ" for j in range(10)],
-                        "close": [11.0] * 10,
-                        "pre_close": pre_close,
-                    }
-                )
-                df.to_parquet(base / f"date={d}" / "data.parquet", index=False)
-            ser = _load_adv_dec(Path(td), "2025-01-01", "2025-01-02")
-            assert ser.dtype == np.float64
-            assert not ser.isna().all(), "至少应有非 NaN 行"
+        panel = self._build_panel_with_zero_pre_close()
+        with patch(
+            "analysis_v2.factors.etf_timing.breadth.ad_line.load_stock_daily_panel",
+            return_value=panel,
+        ):
+            ser = ad_line._load_adv_dec("2025-01-01", "2025-01-02")
+        assert ser.dtype == np.float64
+        assert not ser.isna().all(), "至少应有非 NaN 行"
+        # 第一天 5 只 pre_close=0 被剔除；剩 5 只中 close=11, pre_close=10 全涨
+        # adv - dec = 5 - 0 = 5, cnt = 5, ratio = 1.0
+        assert abs(ser.loc[pd.Timestamp("2025-01-01")] - 1.0) < 1e-9
 
     def test_advance_ratio_with_zero_pre_close(self):
-        from analysis_v2.factors.etf_timing.breadth.advance_ratio import _load_daily_change
-        import tempfile
+        """同构造，验证 advance_ratio._load_daily_change 不被 pd.NA 污染。"""
+        from analysis_v2.factors.etf_timing.breadth import advance_ratio
 
-        with tempfile.TemporaryDirectory() as td:
-            base = Path(td) / "stock_daily"
-            for d in ["2025-01-01", "2025-01-02"]:
-                (base / f"date={d}").mkdir(parents=True)
-                df = pd.DataFrame(
-                    {
-                        "symbol": [f"{j:06d}.SZ" for j in range(10)],
-                        "close": [11.0] * 10,
-                        "pre_close": [0.0] * 5 + [10.0] * 5,  # 前 5 只 pre_close=0
-                    }
-                )
-                df.to_parquet(base / f"date={d}" / "data.parquet", index=False)
-            ser = _load_daily_change(Path(td), "2025-01-01", "2025-01-02")
-            assert ser.dtype == np.float64
+        panel = self._build_panel_with_zero_pre_close()
+        with patch(
+            "analysis_v2.factors.etf_timing.breadth.advance_ratio.load_stock_daily_panel",
+            return_value=panel,
+        ):
+            ser = advance_ratio._load_daily_change("2025-01-01", "2025-01-02")
+        assert ser.dtype == np.float64
+        # 2025-01-01: 5 只 pre_close=0 被剔除, 剩 5 只全涨 → ratio=1.0
+        assert abs(ser.loc[pd.Timestamp("2025-01-01")] - 1.0) < 1e-9
 
 
 class TestCbFactorsNAPollution:

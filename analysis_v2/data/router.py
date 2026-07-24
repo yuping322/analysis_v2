@@ -278,6 +278,7 @@ _METHOD_PRIORITY = {
     "get_theme_basket": ["eastmoney"],
     "resolve_symbol_themes": ["eastmoney"],
     "get_share_structure": ["akshare", "tushare"],
+    "get_pledge_detail": ["tushare"],
     "get_new_high_low_stat": ["akshare"],
     "get_below_net_asset_stat": ["akshare"],
     "get_market_anomalies": ["akshare"],
@@ -389,6 +390,10 @@ _METHOD_SOURCE_STRATEGY: dict[str, dict] = {
     "get_equity_pledge": {
         "primary": ["eastmoney"],
         "backup": ["lixinger"],
+        "degrade_gracefully": True,
+    },
+    "get_pledge_detail": {
+        "primary": ["tushare"],
         "degrade_gracefully": True,
     },
     "get_restricted_release": {
@@ -513,6 +518,7 @@ _ROUTER_CATEGORY: dict[str, tuple] = {
     "get_peer_comparison": ("valuation", {}),
     "get_management_holdings": ("auxiliary", {}),
     "get_share_structure": ("auxiliary", {}),
+    "get_pledge_detail": ("auxiliary", {}),
     "get_new_high_low_stat": ("auxiliary", {}),
     "get_below_net_asset_stat": ("auxiliary", {}),
     "get_market_anomalies": ("trading_events", {}),

@@ -1,0 +1,24 @@
+Alias 'sales_growth' (-> 'revenue_growth') shadows an already-registered factor of the same name; FactorRegistry.get('sales_growth') will now resolve to 'revenue_growth' instead of the previously registered factor.
+Alias 'asset_turnover_ttm' (-> 'total_asset_turnover_rate') shadows an already-registered factor of the same name; FactorRegistry.get('asset_turnover_ttm') will now resolve to 'total_asset_turnover_rate' instead of the previously registered factor.
+Alias 'net_profit_to_total_operate_revenue_ttm' (-> 'profit_margin_ttm') shadows an already-registered factor of the same name; FactorRegistry.get('net_profit_to_total_operate_revenue_ttm') will now resolve to 'profit_margin_ttm' instead of the previously registered factor.
+Alias 'net_operate_cash_flow_to_operate_income' (-> 'ocf_to_op_profit') shadows an already-registered factor of the same name; FactorRegistry.get('net_operate_cash_flow_to_operate_income') will now resolve to 'ocf_to_op_profit' instead of the previously registered factor.
+Alias 'cash_rate_of_sales' (-> 'goods_service_cash_to_operating_revenue_ttm') shadows an already-registered factor of the same name; FactorRegistry.get('cash_rate_of_sales') will now resolve to 'goods_service_cash_to_operating_revenue_ttm' instead of the previously registered factor.
+Alias 'liquidity' (-> 'liquidity_barra') shadows an already-registered factor of the same name; FactorRegistry.get('liquidity') will now resolve to 'liquidity_barra' instead of the previously registered factor.
+Alias 'inc_net_profit_yoy' (-> 'earnings_growth') shadows an already-registered factor of the same name; FactorRegistry.get('inc_net_profit_yoy') will now resolve to 'earnings_growth' instead of the previously registered factor.
+Alias 'inc_revenue_yoy' (-> 'revenue_growth') shadows an already-registered factor of the same name; FactorRegistry.get('inc_revenue_yoy') will now resolve to 'revenue_growth' instead of the previously registered factor.
+Alias 'inc_total_revenue_yoy' (-> 'revenue_growth') shadows an already-registered factor of the same name; FactorRegistry.get('inc_total_revenue_yoy') will now resolve to 'revenue_growth' instead of the previously registered factor.
+Alias 'gross_profit_margin_pct' (-> 'gross_income_ratio') shadows an already-registered factor of the same name; FactorRegistry.get('gross_profit_margin_pct') will now resolve to 'gross_income_ratio' instead of the previously registered factor.
+Alias 'net_profit_margin_pct' (-> 'profit_margin_ttm') shadows an already-registered factor of the same name; FactorRegistry.get('net_profit_margin_pct') will now resolve to 'profit_margin_ttm' instead of the previously registered factor.
+Alias 'net_assets_per_share' (-> 'net_asset_per_share') shadows an already-registered factor of the same name; FactorRegistry.get('net_assets_per_share') will now resolve to 'net_asset_per_share' instead of the previously registered factor.
+Alias 'total_asset_turnover' (-> 'total_asset_turnover_rate') shadows an already-registered factor of the same name; FactorRegistry.get('total_asset_turnover') will now resolve to 'total_asset_turnover_rate' instead of the previously registered factor.
+Alias 'share_turnover_monthly' (-> 'average_share_turnover_annual') shadows an already-registered factor of the same name; FactorRegistry.get('share_turnover_monthly') will now resolve to 'average_share_turnover_annual' instead of the previously registered factor.
+Alias 'growth' (-> 'growth_composite_score') shadows an already-registered factor of the same name; FactorRegistry.get('growth') will now resolve to 'growth_composite_score' instead of the previously registered factor.
+Alias 'ep' (-> 'value_earnings_yield') shadows an already-registered factor of the same name; FactorRegistry.get('ep') will now resolve to 'value_earnings_yield' instead of the previously registered factor.
+Alias 'bp' (-> 'value_book_to_price') shadows an already-registered factor of the same name; FactorRegistry.get('bp') will now resolve to 'value_book_to_price' instead of the previously registered factor.
+Alias 'vpin_20' (-> 'defense_vpin_20') shadows an already-registered factor of the same name; FactorRegistry.get('vpin_20') will now resolve to 'defense_vpin_20' instead of the previously registered factor.
+Alias conflict: 'cgo_real' was mapped to 'capital_gain_overhang', now overwritten by 'cgo_capital_gain_overhang'
+Alias conflict: 'cgo_panel' was mapped to 'capital_gain_overhang', now overwritten by 'cgo_capital_gain_overhang'
+Alias conflict: '真实cgo' was mapped to 'capital_gain_overhang', now overwritten by 'cgo_capital_gain_overhang'
+Alias conflict: 'cgo' was mapped to 'capital_gain_overhang', now overwritten by 'cgo_capital_gain_overhang'
+Alias conflict: '处置效应' was mapped to 'capital_gain_overhang', now overwritten by 'cgo_capital_gain_overhang'
+Alias conflict: 'str' was mapped to 'str_salience', now overwritten by 'salience_str'

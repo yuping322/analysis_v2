@@ -700,10 +700,17 @@ class StoreManager:
             if isinstance(val, str):
                 df[partition_by] = val
 
-        # 注入注册 schema 中磁盘缺失的列
+        # 注入注册 schema 中磁盘缺失的列；缺失时先尝试读侧别名（MC-021，
+        # 如 stock_valuation.pb_ratio 可从磁盘上的 pb 列恢复）
+        from ..field_mapping import VALUATION_FIELD_ALIASES
+
         for col in schema:
             if col not in df.columns and col != partition_by:
-                df[col] = np.nan
+                alias_hit = next(
+                    (a for a in VALUATION_FIELD_ALIASES.get(col, ()) if a in df.columns),
+                    None,
+                )
+                df[col] = df[alias_hit] if alias_hit is not None else np.nan
 
         # 类型强转
         for col, dtype_str in schema.items():

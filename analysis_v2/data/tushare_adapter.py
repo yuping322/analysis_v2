@@ -3004,41 +3004,45 @@ class TushareDataSource(AbstractDataSource):
     def get_share_structure(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
-        # 股本结构: 使用 Tushare stk_holdernumber API 获取股东户数/股本信息
-        # 再使用 fina_mainbz 或 akshare 获取详细股本结构
+        # 股本结构: Tushare Pro 无对应接口, 走 cninfo 股本变动 (与 akshare adapter 一致)
         try:
-            self._ensure_pro()
-            # Try stk_holdernumber first (shareholder count)
             import akshare as ak
 
-            df = ak.stock_individual_info_em(symbol=symbol.split(".")[0])
-            if df is not None and not df.empty:
-                rows = []
-                for _, row in df.iterrows():
-                    item = str(row.get("item", ""))
-                    value = row.get("value", None)
-                    if "总股本" in item:
-                        rows.append(
-                            {
-                                "share_type": "total",
-                                "share_count": float(value),
-                                "share_ratio": 1.0,
-                            }
-                        )
-                    elif "流通股" in item:
-                        rows.append(
-                            {
-                                "share_type": "circulating",
-                                "share_count": float(value),
-                                "share_ratio": 1.0,
-                            }
-                        )
-                if rows:
-                    result = pd.DataFrame(rows)
-                    result["symbol"] = symbol
-                    result["fetch_date"] = pd.Timestamp.now().normalize()
-                    return result
-            return pd.DataFrame()
+            code = symbol.split(".")[0]
+            df = ak.stock_share_change_cninfo(
+                symbol=code, start_date="19900101", end_date="20991231"
+            )
+            if df is None or df.empty:
+                return pd.DataFrame()
+            total = pd.to_numeric(df["总股本"], errors="coerce")
+            parts = {
+                "total": total,
+                "circulating": pd.to_numeric(df["已流通股份"], errors="coerce"),
+                "restricted": pd.to_numeric(df["流通受限股份"], errors="coerce"),
+            }
+            frames = []
+            for share_type, count in parts.items():
+                frames.append(
+                    pd.DataFrame(
+                        {
+                            "symbol": symbol,
+                            "fetch_date": pd.to_datetime(
+                                df["变动日期"], errors="coerce"
+                            ),
+                            "share_type": share_type,
+                            "share_count": count,
+                            "share_ratio": count / total,
+                        }
+                    )
+                )
+            result = pd.concat(frames, ignore_index=True)
+            result = result.dropna(subset=["fetch_date", "share_count"])
+            result["_source"] = "tushare"
+            if start_date:
+                result = result[result["fetch_date"] >= pd.Timestamp(start_date)]
+            if end_date:
+                result = result[result["fetch_date"] <= pd.Timestamp(end_date)]
+            return result
         except Exception as e:
             logger.error(f"get_share_structure for {symbol}: {e}", exc_info=True)
             return pd.DataFrame()
@@ -3546,7 +3550,7 @@ class TushareDataSource(AbstractDataSource):
 
     # ══════════════════════════════════════════════════════════════
     # 股权质押明细 (stock_pledge_detail)
-    # Tushare API: pro.pledge_stat()
+    # Tushare API: pro.pledge_detail()
     # ══════════════════════════════════════════════════════════════
 
     def get_pledge_detail(
@@ -3555,24 +3559,34 @@ class TushareDataSource(AbstractDataSource):
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.pledge_stat(
+            df = self._pro.pledge_detail(
                 ts_code=ts_symbol,
                 start_date=self._normalize_date(start_date) if start_date else None,
                 end_date=self._normalize_date(end_date) if end_date else None,
             )
             if df is None or df.empty:
                 return pd.DataFrame()
+            # pledge_detail 字段: ts_code, ann_date, holder_name(股东/出质人),
+            # pledge_amount(本次质押/万股), start_date, end_date, is_release,
+            # release_date, pledgor(质权方), holding_amount(持股总数/万股),
+            # pledged_amount(累计质押/万股), p_total_ratio, h_total_ratio, is_buyback
             col_map = {
                 "ts_code": "symbol",
-                "end_date": "announce_date",
-                "pledge_item": "pledge_shares",
-                "pledge_amount": "pledge_ratio",
-                "pledgor_name": "pledgor",
-                "pledgee_name": "pledgee",
+                "ann_date": "announce_date",
+                "holder_name": "pledgor",
+                "pledgor": "pledgee",
+                "pledged_amount": "total_shares_pledged",
+                "pledge_amount": "pledge_shares",
+                "holding_amount": "total_shares",
+                "p_total_ratio": "pledge_ratio",
             }
             df = df.rename(
                 columns={k: v for k, v in col_map.items() if k in df.columns}
             )
+            df["announce_date"] = pd.to_datetime(
+                df["announce_date"], format="%Y%m%d", errors="coerce"
+            )
+            df = df.dropna(subset=["announce_date"])
             return df
         except Exception as e:
             logger.error(f"get_pledge_detail for {symbol}: {e}")
