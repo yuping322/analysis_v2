@@ -575,21 +575,15 @@ class StorageDataSource(AbstractDataSource):
                 if not parq:
                     continue
                 # 适配 tushare dump 的 ts_code 列名（schema 期望 index_code，
-                # 但历史分区里实际是 ts_code 或 symbol）
-                seg = pd.read_parquet(
-                    parq[0],
-                    columns=[
-                        "ts_code",
-                        "symbol",
-                        "index_code",
-                        "open",
-                        "high",
-                        "low",
-                        "close",
-                        "volume",
-                        "amount",
-                    ],
-                )
+                # 但历史分区里实际是 ts_code 或 symbol）。先尝试读全部必需列，
+                # 若文件不包含 index_code 列则降级为读 ts_code/symbol。
+                want_cols = ["index_code", "ts_code", "symbol",
+                             "open", "high", "low", "close", "volume", "amount"]
+                try:
+                    seg = pd.read_parquet(parq[0], columns=want_cols)
+                except (KeyError, ValueError, Exception):
+                    # 文件缺少部分 columns — 用更宽松的 read 再补
+                    seg = pd.read_parquet(parq[0])
                 seg["date"] = pd.Timestamp(dt_str)
                 # 统一列名到 index_code
                 if "index_code" not in seg.columns or seg["index_code"].isna().all():

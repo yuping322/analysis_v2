@@ -250,7 +250,7 @@ _METHOD_PRIORITY = {
     "get_index_components": ["eastmoney", "akshare", "tushare", "baostock", "efinance"],
     "get_industry_daily": ["eastmoney"],
     "get_industry_list": ["eastmoney"],
-    "get_index_valuation": ["akshare", "eastmoney", "joinquant"],
+    "get_index_valuation": ["lixinger", "akshare", "eastmoney", "joinquant"],
     "get_index_weight": ["tushare"],
     "get_industry_classification": ["tushare", "akshare"],
     "get_dragon_tiger_list": ["eastmoney"],

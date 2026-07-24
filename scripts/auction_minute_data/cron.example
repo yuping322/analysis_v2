@@ -1,0 +1,5 @@
+# 每个交易日使用系统时区 Asia/Shanghai，在 09:25 和 09:30 各采一次；若要求秒级，
+# 请把同样的两个命令交给 launchd/systemd timer，在 :30 秒触发。
+# DATE 由调用器提供；建议先用项目交易日历过滤周末和节假日。
+25 9 * * 1-5 DATE=$(date +\%F); cd /Users/fengzhi/Downloads/git2/analysis_v2 && mkdir -p logs && uv run python scripts/auction_minute_data/pipeline.py collect --date "$DATE" --label auction_0925 >> logs/auction_minute_data.log 2>&1
+30 9 * * 1-5 DATE=$(date +\%F); cd /Users/fengzhi/Downloads/git2/analysis_v2 && mkdir -p logs && uv run python scripts/auction_minute_data/pipeline.py collect --date "$DATE" --label open_0930 >> logs/auction_minute_data.log 2>&1

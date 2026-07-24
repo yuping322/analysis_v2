@@ -595,7 +595,7 @@ class LixingerDataSource(AbstractDataSource):
             code = self._normalize_symbol(index_symbol)
             params = {
                 "stockCodes": [code],
-                "metricsList": ["pe_ttm.mcw", "pb.mcw"],
+                "metricsList": ["pe_ttm.mcw", "pb.mcw", "dyr.mcw"],
             }
 
             if start_date:
@@ -618,12 +618,14 @@ class LixingerDataSource(AbstractDataSource):
             df = pd.json_normalize(data)
 
             col_map = {"date": "date"}
-            # 理杏仁指数估值字段：pe_ttm.mcw -> pe, pb.mcw -> pb
+            # 理杏仁指数估值字段: pe_ttm.mcw -> pe, pb.mcw -> pb, dyr.mcw -> dividend_yield
             for col in df.columns:
                 if "pe_ttm" in col:
                     col_map[col] = "pe"
                 elif col == "pb.mcw" or col == "pb":
                     col_map[col] = "pb"
+                elif col == "dyr.mcw" or col == "dyr":
+                    col_map[col] = "dividend_yield"
 
             df = df.rename(
                 columns={k: v for k, v in col_map.items() if k in df.columns}
@@ -633,6 +635,7 @@ class LixingerDataSource(AbstractDataSource):
                 return pd.DataFrame()
 
             df = self._set_datetime_index(df, "date")
+            # dyr.mcw 已经是小数形式 (0.0269 表示 2.69%), 不再除以 100
             df = self._to_numeric_cols(df, ["pe", "pb"])
 
             if start_date:

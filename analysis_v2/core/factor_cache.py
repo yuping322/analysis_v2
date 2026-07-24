@@ -669,11 +669,33 @@ class FactorCache:
                     avail_cols = {f.name for f in schema}
                     needed = factors & (avail_cols - {"date", "symbol"})
                     if not needed:
-                        continue
-                    cols = ["date", "symbol"] + sorted(needed)
-                    df = pd.read_parquet(fp, columns=cols)
+                        # 大小写不敏感 fallback：talib 因子早期入库用 mixed-case
+                        # (talib_RSI_14), 后期才统一下划线小写 (talib_rsi_14).
+                        # 把请求名小写化匹配 mixed-case 列，命中则读出后 rename.
+                        factors_lower = {f.lower() for f in factors}
+                        avail_lower = {c.lower(): c for c in avail_cols
+                                        if c not in ("date", "symbol")}
+                        needed_lower = factors_lower & set(avail_lower.keys())
+                        if not needed_lower:
+                            continue
+                        # 真实列名 (原拼写)
+                        real_cols = [avail_lower[c] for c in needed_lower]
+                        cols = ["date", "symbol"] + sorted(real_cols)
+                        df = pd.read_parquet(fp, columns=cols)
+                        # 把 mixed-case 列名规范成小写, 与后期 reg 期望一致
+                        rename_map = {rc: rc.lower() for rc in real_cols
+                                      if rc != rc.lower()}
+                        if rename_map:
+                            df = df.rename(columns=rename_map)
+                    else:
+                        df = pd.read_parquet(fp)
                 else:
                     df = pd.read_parquet(fp)
+                    # 全量加载也做大小写规范化（talib_RSI_14 → talib_rsi_14）
+                    talib_rename = {c: c.lower() for c in df.columns
+                                    if c.startswith("talib_") and c != c.lower()}
+                    if talib_rename:
+                        df = df.rename(columns=talib_rename)
                 if "date" in df.columns:
                     df["date"] = pd.to_datetime(df["date"])
                 if "symbol" in df.columns:

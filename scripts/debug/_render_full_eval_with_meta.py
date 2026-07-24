@@ -93,7 +93,22 @@ def render_html(df: pd.DataFrame, trend_df: "pd.DataFrame | None" = None) -> str
         df = df.merge(trend_df, on="factor", how="left")
 
     def _trend_cell(row, col: str, fmt_ndig: int = 3) -> str:
-        if not has_trend or col not in row:
+        if not has_trend:
+            return "<td class='num'>—</td>"
+        if col.startswith(("ic_h", "ir_h")):
+            half = col.split("_")[-1]
+            empty_key = f"empty_{half}"
+            if empty_key in row.index:
+                empty_flag = row.get(empty_key)
+                if empty_flag == 1:
+                    label = "无数据"
+                    tip = "该因子在半段时间窗内非 NaN stock < 30, 截面 IC 不可计算"
+                    return f"<td class='num empty' title='{tip}'>{label}</td>"
+                if empty_flag == 2:
+                    label = "截面无方差"
+                    tip = "因子 panel 有数据, 但截面方差≈0 (行业 dummy / 值全等), IC 算不出"
+                    return f"<td class='num empty' title='{tip}'>{label}</td>"
+        if col not in row.index:
             return "<td class='num'>—</td>"
         v = row.get(col)
         if v is None or (isinstance(v, float) and pd.isna(v)):
@@ -207,6 +222,7 @@ tr.pass {{ background: #f0faef; }}
 tr.dropped {{ opacity: 0.55; }}
 td.trend-up {{ color: #389e0d; font-weight: 500; }}
 td.trend-down {{ color: #cf1322; font-weight: 500; }}
+td.empty {{ color: #999; font-size: 11px; font-style: italic; }}
 .legend .trend-up {{ background: #f6ffed; border: 1px solid #b7eb8f; color: #389e0d; }}
 .legend .trend-down {{ background: #fff1f0; border: 1px solid #ffa39e; color: #cf1322; }}
 .num.nan {{ color: #aaa; }}
@@ -226,6 +242,8 @@ td.trend-down {{ color: #cf1322; font-weight: 500; }}
   <span class='dropped'>Dedup dropped</span>
   <span class='trend-up'>↑ 后半段 IC-IR 增强</span>
   <span class='trend-down'>↓ 后半段 IC-IR 衰减</span>
+  <span class='empty'>无数据 = 半段时间窗内 panel < 30 stock</span>
+  <span class='empty'>截面无方差 = 行业 dummy 等值全等, IC 不可计算</span>
   <span>共 {len(df)} 个因子</span>
 </div>
 <table id='t'>

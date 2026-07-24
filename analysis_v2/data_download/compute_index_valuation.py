@@ -81,7 +81,17 @@ def fetch_tushare_valuation(
             "date": df.index if isinstance(df.index, pd.DatetimeIndex) else pd.to_datetime(df["date"]),
             "pe": df.get("pe", np.nan).astype(float),
             "pb": df.get("pb", np.nan).astype(float),
-            "dividend_yield": np.nan,
+            # Tushare index_dailybasic 返回 dv_ratio (股息率) / dv_ttm (TTM 股息率)
+            # 均以百分比为单位 (例如 2.5 表示 2.5%). 这里转换为小数 (0.025) 与下游一致.
+            "dividend_yield": (
+                df.get("dv_ttm", pd.Series(dtype=float)).astype(float).replace({np.nan: np.nan}) / 100.0
+                if "dv_ttm" in df.columns
+                else (
+                    df.get("dv_ratio", pd.Series(dtype=float)).astype(float).replace({np.nan: np.nan}) / 100.0
+                    if "dv_ratio" in df.columns
+                    else np.nan
+                )
+            ),
         })
         result = result.dropna(subset=["pe", "pb"], how="all").reset_index(drop=True)
         if not result.empty:

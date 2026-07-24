@@ -949,6 +949,16 @@ def compute_missing_derived_fields(
         result.loc[pct_mask, "change_pct"] = computed_pct[pct_mask].round(2)
     result.loc[bad_pre_close, "change_pct"] = np.nan
 
+    # 异常涨跌幅过滤：A 股正常涨跌停为 ±10%，科创板/创业板 ±20%，
+    # 北交所 ±30%。|change_pct| > 60% 视为脏数据 (常见于新股上市首日
+    # tushare 给的 pre_close 是发行价，导致 close/pre_close 比值巨大)
+    # → 设为 NaN，避免污染后续 IC / 回测年化指标
+    if "change_pct" in result.columns:
+        abnormal = result["change_pct"].abs() > 60
+        if abnormal.any():
+            result.loc[abnormal, "change_pct"] = np.nan
+            result.loc[abnormal, "change"] = np.nan
+
     # 计算 amplitude（振幅），只填充缺失的
     if "high" in result.columns and "low" in result.columns:
         amp_mask = result["amplitude"].isna()

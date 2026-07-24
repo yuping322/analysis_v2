@@ -119,9 +119,23 @@ def compute_trend_for_factors(
             common_d = panel.index.intersection(rets_h.index)
             common_s = panel.columns.intersection(rets_h.columns)
             if len(common_d) < 5 or len(common_s) < 10:
+                rec[f"n_{half_label}"] = len(common_d)
+                rec[f"empty_{half_label}"] = 1
                 continue
             f_aligned = panel.loc[common_d, common_s]
             r_aligned = rets_h.loc[common_d, common_s]
+
+            # 记录截面有效统计：每日 non-NaN stock 数的中位数 + 截面方差 0 的天数
+            daily_counts = f_aligned.notna().sum(axis=1)
+            median_stocks = int(daily_counts.median()) if len(daily_counts) else 0
+            rec[f"med_stocks_{half_label}"] = median_stocks
+            rec[f"n_{half_label}"] = int(len(common_d))
+
+            # 全段 panel 完全空 / 极稀疏 (<30 stock): 直接标 empty，跳过 IC 计算
+            if median_stocks < 30:
+                rec[f"empty_{half_label}"] = 1
+                continue
+
             try:
                 ic_series = evaluator.ic(f_aligned, r_aligned)
             except Exception as e:
@@ -130,7 +144,12 @@ def compute_trend_for_factors(
             mean_ic, ir = _safe_ic_stats(ic_series)
             rec[f"ic_{half_label}"] = mean_ic
             rec[f"ir_{half_label}"] = ir
-            rec[f"n_{half_label}"] = int(len(common_d))
+            # IC 序列有效截面数（FactorEval 可能因截面方差=0 丢弃某些日）
+            valid_ic = int(ic_series.notna().sum()) if hasattr(ic_series, "notna") else 0
+            rec[f"valid_ic_{half_label}"] = valid_ic
+            if valid_ic < 5:
+                # IC 算不出（行业 dummy 截面方差 0 / min_stocks 不够）
+                rec[f"empty_{half_label}"] = 2
 
         if "ir_h1" in rec and "ir_h2" in rec:
             rec["delta_ir"] = rec["ir_h2"] - rec["ir_h1"]
@@ -149,20 +168,29 @@ def main() -> int:
     )
     ap = argparse.ArgumentParser()
     ap.add_argument("--eval-dir", required=True,
-                    help="full-scan run 目录 (含 results_p1.csv)")
+                    help="full-scan run 目录 (含 results_p1_top.csv)")
     ap.add_argument("--top-n", type=int, default=50,
                     help="仅对前 N 个因子算趋势 (默认 50)")
     ap.add_argument("--start", default=DEFAULT_START)
     ap.add_argument("--end", default=DEFAULT_END)
     ap.add_argument("--out", default=None,
                     help="输出 CSV (默认 <eval-dir>/trend_half_split.csv)")
+    ap.add_argument("--use-raw-csv", action="store_true",
+                    help="用 results_p1.csv (含低 n_dates 因子) 而非 results_p1_top.csv")
     args = ap.parse_args()
 
     eval_dir = Path(args.eval_dir)
-    p1_csv = eval_dir / "results_p1.csv"
+    # 优先用 results_p1_top.csv (已过滤 min-dates & coverage, 比 raw 干净得多)
+    p1_csv = eval_dir / "results_p1_top.csv" if not args.use_raw_csv else eval_dir / "results_p1.csv"
     if not p1_csv.exists():
-        print(f"Error: {p1_csv} not found", file=sys.stderr)
-        return 1
+        # fallback to raw if _top not present
+        fallback = eval_dir / "results_p1.csv"
+        if fallback.exists():
+            print(f"Warning: {p1_csv} not found, fall back to {fallback}", file=sys.stderr)
+            p1_csv = fallback
+        else:
+            print(f"Error: neither {p1_csv} nor {fallback} found", file=sys.stderr)
+            return 1
     p1 = pd.read_csv(p1_csv)
     # 用 P1 已有 |IC-IR| 排序选 top-n
     p1["_abs_ir"] = p1.get("ic_ir", pd.Series([0] * len(p1))).abs()

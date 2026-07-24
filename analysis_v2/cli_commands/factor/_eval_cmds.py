@@ -425,6 +425,11 @@ def _load_panels(
     if returns_panel is None or returns_panel.empty:
         return factor_panels, None
 
+    # 与 factor_panels 对齐：columns 大写（loader._load_factor_panels_from_parquet
+    # 把因子列名 upper() 了，但 close_panel 走 FactorCache.load_market_panel 不 upper()，
+    # 导致 returns/factor columns 大小写不匹配 → IC 算不出）
+    returns_panel.columns = returns_panel.columns.str.upper().str.strip()
+
     return factor_panels, returns_panel
 
 
