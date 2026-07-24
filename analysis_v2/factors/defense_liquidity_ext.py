@@ -117,10 +117,7 @@ def _load_daily_turnover(symbol, end_date=None, count=500):
                 s = s.iloc[-count:]
             return s
     return None
-<<<<<<< Updated upstream
 
-=======
->>>>>>> Stashed changes
 
 
 # ── 2. liquidity_turnover_ma5 ──────────────────────────────────

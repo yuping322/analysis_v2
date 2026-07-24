@@ -266,7 +266,12 @@ class DataFetcher:
         self._manager.upsert_write_meta(table_name, data)
 
     def _should_skip(self, table_name: str, ctx: FetchContext) -> bool:
-        """判断是否需要跳过（已有数据且不强制刷新）。"""
+        """判断是否需要跳过（已有数据且不强制刷新）。
+
+        范围模式语义（last-mile 增量）：
+        - 已有 partitions 中最新日期 >= 范围内最新交易日 → 跳过
+        - 缺口日（历史少量缺失）不会触发全量重拉，应由 `data backfill` / `--force` 补
+        """
         if ctx.force:
             return False
         schema = get_table_schema(table_name)
@@ -274,10 +279,12 @@ class DataFetcher:
             return self._manager.exists(table_name)
         if ctx.is_single_day:
             return self._manager.has_partition(table_name, ctx.end_date_str)
-        # 范围模式：检查范围内所有交易日分区是否都存在
+        # 范围模式：last-mile 增量——只比较 latest_expected vs latest_existing
         if ctx.start_date is None:
             return False
         existing = set(self._manager.list_partitions(table_name))
+        if not existing:
+            return False
         trading_days = self._get_trading_day_set()
         start_str = ctx.start_date.strftime("%Y-%m-%d")
         if trading_days:
@@ -288,9 +295,11 @@ class DataFetcher:
             # 无日历时退化为工作日（包含法定假日，可能导致重复拉取）
             expected = pd.bdate_range(ctx.start_date, ctx.end_date)
             expected_str = {d.strftime("%Y-%m-%d") for d in expected}
-        if expected_str and expected_str.issubset(existing):
-            return True
-        return False
+        if not expected_str:
+            return False
+        latest_expected = max(expected_str)
+        latest_existing = max(existing)
+        return latest_existing >= latest_expected
 
     def _get_trading_day_set(self) -> set[str]:
         """交易日历（YYYY-MM-DD 集合），进程内缓存；获取失败返回空集。"""
