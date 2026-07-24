@@ -24,8 +24,15 @@ import sys
 import time
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
+
+from analysis_v2.core.data_quality_constants import (
+    MIN_COMMON_DATES,
+    MIN_HALF_DATES,
+    MIN_MEDIAN_STOCKS_PER_DATE,
+    MIN_STOCKS_PER_IC_DATE,
+    MIN_VALID_IC_DAYS,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +44,7 @@ DEFAULT_END = "2026-07-21"
 def _safe_ic_stats(ic_series: pd.Series) -> tuple[float, float]:
     """从 IC 序列算 (mean_ic, ic_ir)。空或全 NaN → (nan, nan)。"""
     s = ic_series.dropna()
-    if len(s) < 5:
+    if len(s) < MIN_VALID_IC_DAYS:
         return float("nan"), float("nan")
     mean = float(s.mean())
     std = float(s.std(ddof=1))
@@ -54,8 +61,10 @@ def compute_trend_for_factors(
     cache=None,
     rets_panel: pd.DataFrame | None = None,
     close_panel: pd.DataFrame | None = None,
+    out_path: Path | None = None,
+    checkpoint_every: int = 5,
 ) -> pd.DataFrame:
-    """对前 top_n 个因子算前/后半段 IC-IR。
+    """对前 top_n 个因子算前/后半段 IC-IR，支持 checkpoint resume。
 
     factor_names: 要算的因子清单（按 results_p1 排序后取 top_n）
     results_p1_df: P1 输出，至少有 factor / ic_ir 列；用于排序后取 top_n
@@ -63,6 +72,9 @@ def compute_trend_for_factors(
     top_n: 仅对前 N 个因子计算（避免长跑）
     cache: 可选 FactorCache；不传就内部新建
     rets_panel / close_panel: 可选预加载面板；不传就从 cache 加载
+    out_path: 可选 CSV 路径；若提供则每 checkpoint_every 个因子增量写盘，
+              且启动时若文件存在会加载已完成的因子跳过 (resume)
+    checkpoint_every: 每多少个因子写一次 CSV（默认 5）
 
     Returns:
         DataFrame(factor, ic_h1, ir_h1, ic_h2, ir_h2, delta_ir, n_h1, n_h2)
@@ -88,22 +100,44 @@ def compute_trend_for_factors(
     else:
         top_list = list(factor_names)[:top_n] if top_n > 0 else list(factor_names)
 
-    # 日期中点
+    # 日期中点 — BUG 4 修复：H2 起点用 mid + 1 day，避免 mid 在 H1/H2 各算一遍
     dates = rets_panel.index
     if len(dates) < 10:
         raise RuntimeError(f"returns panel too few dates: {len(dates)}")
     mid = dates[len(dates) // 2]
+    mid_next = mid + pd.Timedelta(days=1)
     rets_h1 = rets_panel.loc[:mid]
-    rets_h2 = rets_panel.loc[mid:]
-    if len(rets_h1) < 5 or len(rets_h2) < 5:
+    rets_h2 = rets_panel.loc[mid_next:]
+    if len(rets_h1) < MIN_HALF_DATES or len(rets_h2) < MIN_HALF_DATES:
         raise RuntimeError(f"halves too short: h1={len(rets_h1)}, h2={len(rets_h2)}")
 
     from analysis_v2.evaluation import FactorEval
     evaluator = FactorEval()
 
+    # Resume: 若 out_path 存在则加载已完成的因子，跳过它们
     rows: list[dict] = []
+    done_factors: set[str] = set()
+    if out_path is not None and out_path.exists():
+        try:
+            prev_df = pd.read_csv(out_path)
+            if "factor" in prev_df.columns:
+                # 只算"已经完整跑过"的（至少有 ir_h1 / ir_h2 / empty_h1 之一）
+                done = prev_df[prev_df.get("ir_h1", pd.Series(dtype=float)).notna()
+                              | prev_df.get("empty_h1", pd.Series(dtype=float)).notna()
+                              | prev_df.get("n_h1", pd.Series(dtype=float)).notna()]
+                done_factors = set(done["factor"].tolist())
+                rows = prev_df.to_dict("records")
+                logger.info(f"Resume: {len(done_factors)} factors already done, "
+                            f"skipping them")
+        except Exception as e:
+            logger.warning(f"Resume load failed: {e}; starting from scratch")
+
     t0 = time.time()
-    for i, name in enumerate(top_list):
+    n_already = len(done_factors)
+    todo = [name for name in top_list if name not in done_factors]
+    logger.info(f"Total {len(top_list)} factors, {n_already} already done, "
+                f"{len(todo)} to compute")
+    for i, name in enumerate(todo):
         try:
             panel = cache.get(name, start, end)
         except Exception as e:
@@ -118,8 +152,9 @@ def compute_trend_for_factors(
         for half_label, rets_h in (("h1", rets_h1), ("h2", rets_h2)):
             common_d = panel.index.intersection(rets_h.index)
             common_s = panel.columns.intersection(rets_h.columns)
-            if len(common_d) < 5 or len(common_s) < 10:
-                rec[f"n_{half_label}"] = len(common_d)
+            n_d, n_s = len(common_d), len(common_s)
+            if n_d < MIN_COMMON_DATES or n_s < MIN_STOCKS_PER_IC_DATE:
+                rec[f"n_{half_label}"] = n_d
                 rec[f"empty_{half_label}"] = 1
                 continue
             f_aligned = panel.loc[common_d, common_s]
@@ -128,26 +163,50 @@ def compute_trend_for_factors(
             # 记录截面有效统计：每日 non-NaN stock 数的中位数 + 截面方差 0 的天数
             daily_counts = f_aligned.notna().sum(axis=1)
             median_stocks = int(daily_counts.median()) if len(daily_counts) else 0
-            rec[f"med_stocks_{half_label}"] = median_stocks
-            rec[f"n_{half_label}"] = int(len(common_d))
+            rec[f"n_{half_label}"] = int(n_d)
 
             # 全段 panel 完全空 / 极稀疏 (<30 stock): 直接标 empty，跳过 IC 计算
-            if median_stocks < 30:
+            if median_stocks < MIN_MEDIAN_STOCKS_PER_DATE:
+                # BUG 6 修复：跳过 IC 时清掉 med_stocks，避免下游 CSV
+                # 看到 `med_stocks=5009, empty_h2=1` 这种自相矛盾的行
+                rec.pop(f"med_stocks_{half_label}", None)
                 rec[f"empty_{half_label}"] = 1
                 continue
+            rec[f"med_stocks_{half_label}"] = median_stocks
 
             try:
                 ic_series = evaluator.ic(f_aligned, r_aligned)
+            except KeyError as e:
+                # BUG 7 修复 a：面板对齐问题 / 列缺失 — 显式标 empty=3
+                logger.debug(f"ic align fail {name}/{half_label}: {e}")
+                rec.pop(f"med_stocks_{half_label}", None)
+                rec[f"empty_{half_label}"] = 3
+                continue
+            except ValueError as e:
+                # BUG 7 修复 b：截面方差 0 / min_stocks 不够 — 显式标 empty=2
+                logger.debug(f"ic value fail {name}/{half_label}: {e}")
+                rec.pop(f"med_stocks_{half_label}", None)
+                rec[f"empty_{half_label}"] = 2
+                continue
             except Exception as e:
-                logger.debug(f"ic fail {name}/{half_label}: {e}")
+                # BUG 7 修复 c：真未知异常 — 记下来不要静默
+                ename = type(e).__name__
+                logger.warning(
+                    f"ic unexpected {name}/{half_label}: {ename}: {e}"
+                )
+                rec.pop(f"med_stocks_{half_label}", None)
+                rec[f"empty_{half_label}"] = 3
                 continue
             mean_ic, ir = _safe_ic_stats(ic_series)
             rec[f"ic_{half_label}"] = mean_ic
             rec[f"ir_{half_label}"] = ir
             # IC 序列有效截面数（FactorEval 可能因截面方差=0 丢弃某些日）
-            valid_ic = int(ic_series.notna().sum()) if hasattr(ic_series, "notna") else 0
+            if hasattr(ic_series, "notna"):
+                valid_ic = int(ic_series.notna().sum())
+            else:
+                valid_ic = 0
             rec[f"valid_ic_{half_label}"] = valid_ic
-            if valid_ic < 5:
+            if valid_ic < MIN_VALID_IC_DAYS:
                 # IC 算不出（行业 dummy 截面方差 0 / min_stocks 不够）
                 rec[f"empty_{half_label}"] = 2
 
@@ -155,9 +214,18 @@ def compute_trend_for_factors(
             rec["delta_ir"] = rec["ir_h2"] - rec["ir_h1"]
         rows.append(rec)
 
-        if (i + 1) % 10 == 0 or (i + 1) == len(top_list):
+        done_count = i + 1
+        if done_count % checkpoint_every == 0 or done_count == len(todo):
             elapsed = time.time() - t0
-            logger.info(f"  trend [{i+1}/{len(top_list)}] {elapsed:.0f}s")
+            total_done = n_already + done_count
+            logger.info(f"  trend [{total_done}/{len(top_list)}]"
+                        f" (+{done_count}/{len(todo)} this session) {elapsed:.0f}s")
+            # 增量写盘
+            if out_path is not None:
+                try:
+                    pd.DataFrame(rows).to_csv(out_path, index=False)
+                except Exception as e:
+                    logger.warning(f"checkpoint write failed: {e}")
 
     return pd.DataFrame(rows)
 
@@ -177,6 +245,8 @@ def main() -> int:
                     help="输出 CSV (默认 <eval-dir>/trend_half_split.csv)")
     ap.add_argument("--use-raw-csv", action="store_true",
                     help="用 results_p1.csv (含低 n_dates 因子) 而非 results_p1_top.csv")
+    ap.add_argument("--checkpoint-every", type=int, default=5,
+                    help="每多少个因子写一次 CSV (默认 5, 支持中断 resume)")
     args = ap.parse_args()
 
     eval_dir = Path(args.eval_dir)
@@ -203,6 +273,8 @@ def main() -> int:
         start=args.start,
         end=args.end,
         top_n=args.top_n,
+        out_path=Path(args.out) if args.out else eval_dir / "trend_half_split.csv",
+        checkpoint_every=args.checkpoint_every,
     )
     out_path = Path(args.out) if args.out else eval_dir / "trend_half_split.csv"
     trend.to_csv(out_path, index=False)

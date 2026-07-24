@@ -22,7 +22,9 @@ class DownloadStage:
     start_date: str = "2020-01-01"
     end_date: str | None = None  # 默认今天
     workers: int = 2
-    force: bool = True
+    # 默认 False：daily sync 走增量跳过路径（_needed_stock_daily_adjusts 等.），
+    # 已存在的分区不再重读重写。需要强制重拉历史时由 CLI --force 显式启用。
+    force: bool = False
 
     def to_dict(self, today: str) -> dict[str, Any]:
         return {

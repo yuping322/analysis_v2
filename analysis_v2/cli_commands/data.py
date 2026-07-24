@@ -933,6 +933,7 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:
         start_date=getattr(args, 'start', None),
         end_date=getattr(args, 'end', None),
         workers=args.workers,
+        force=getattr(args, 'force', None),
     )
 
     if dry_run:
@@ -952,6 +953,7 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:
                 "workers": getattr(args, 'workers', None),
                 "dry_run": True,
                 "background": bool(getattr(args, 'background', False)),
+                "force": bool(getattr(args, 'force', False)),
             },
             result=result,
         )
@@ -979,6 +981,7 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:
             "workers": getattr(args, 'workers', None),
             "dry_run": dry_run,
             "background": bool(getattr(args, 'background', False)),
+            "force": bool(getattr(args, 'force', False)),
         },
         result=result,
     )
@@ -1088,6 +1091,7 @@ def _cmd_sync(args: argparse.Namespace) -> int:
                 "start_date": getattr(args, "start", None),
                 "end_date": getattr(args, "end", None),
                 "workers": args.workers,
+                "force": getattr(args, "force", None),
             },
             timeout=getattr(args, "timeout", 7200),
         )
@@ -2285,6 +2289,11 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     ps.add_argument(
         "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
+    )
+    ps.add_argument(
+        "--force",
+        action="store_true",
+        help="强制重拉历史（跳过增量判断；默认走增量跳过，已存在分区不重写）",
     )
     ps.set_defaults(handler=_cmd_sync)
 

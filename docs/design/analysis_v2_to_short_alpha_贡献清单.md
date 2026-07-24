@@ -2,8 +2,13 @@
 
 > 目的：列出 analysis_v2（~172 个策略）中哪些可以贡献给 short-alpha-admission（~100 个策略）做每日线上 paper 运行，排除重复和不适合的。
 >
-> 日期：2026-07-24
-> 现状：short-alpha 已有 E5c 家族(44变体)、Industry Heat(4)、LHB(11+)、Moneyflow(5)、Small-cap(6)、GDHS/zhihu(4)、涨停生态(5)、行业轮动(3)、C7/Cascade/Regime(3)、反弹(2)、CGO(1)、PEAD/SUE(2)、PV短周期(1)、滚动IC(1)、MA突破(1)、趋势动量(1)、MAX彩票(1)、微盘(2)、S5(1)、F7/F15(2) — 约 49 个 builder 函数 + 44 个 YAML 变体。
+> 日期：2026-07-24（2026-07-24 事实核对修订）
+> 现状：short-alpha 现有 104 个注册策略（`forward_paper_candidates_v2.yaml`），其中 ~63 个 `build_*` 函数（40 个模块）+ 42 个 E5c YAML 变体 + 26 个 import_package（其中 6 个来自 analysis_v2）。家族覆盖：E5c、Industry Heat、LHB、Moneyflow、Small-cap、GDHS/zhihu、涨停生态、行业轮动、C7/Cascade/Regime、反弹、CGO、PEAD/SUE、PV 短周期、滚动 IC、MA 突破、趋势动量、MAX 彩票、微盘、S5、F7/F15。
+>
+> ⚠ **重要前置说明**（详见文末「事实核对修订」一节）：
+> 1. short-alpha **不共享** analysis_v2 的运行时 FactorCache，只读本地 `data/factor_cache/e5c_embedded_v2/` parquet（默认由 embedded 公式自产）。接 S1-S6 等含有 analysis_v2 独有因子的策略，需先建立因子生产管线或新增 `ExistingE5CFactorSource` 类型的外部 artifact，**不仅是写 build 函数**。
+> 2. **QVIX 数据缺口**：`xa_qvix500_mom10_amt_corr` 在 short-alpha 没有数据源。analysis_v2 的 C7 移植版即因缺 QVIX 而用 `close.pct_change(20)` 替代（`c7_regime_adaptive.py:20-28`）。S3_XaRisk / S6_Full / C5 依赖此因子，需先解决数据源。
+> 3. 下文所有「回测数据」均以 analysis_v2 仓库自带结果文件为唯一来源（修正了 v1 文档中无据可查或与实仓回测矛盾的数字）。
 
 ---
 
@@ -34,17 +39,21 @@
 | S5_Quick | 简配价量价值 | Corr50%+ValPbCorr50% | 5d/10d | ✅ |
 | S6_Full | 全因子综合 | Corr40%+Val30%+Xa20%+V34a10% | 5d/10d | ✅ |
 
-**说明**：corr_c10_amt20（价格-成交额 10d 滚动相关系数稳定性）和 xa_qvix500_mom10_amt_corr（跨资产 vix 动量）在 short-alpha 没有任何对应因子。LLR（低位压缩）也完全正交。
+**说明**：corr_c10_amt20（价格-成交额 10d 滚动相关系数稳定性）和 xa_qvix500_mom10_amt_corr（跨资产 vix 动量）在 short-alpha 没有任何对应因子。LLR（低位压缩）也完全正交。zero 与 `llr` 在 short-alpha 端零匹配。
 
-**实现方式**：直接通过 FactorCache 读取因子面板，短-alpha 端按 weight z-score → top-N 输出信号。
+**实现方式**：直接通过 analysis_v2 的 `FactorCache`（`analysis_v2/core/factor_cache.py:32`，存储在 `<repo>/data_cache/factors/<year>/<date>/factors_*.parquet`）读取因子面板，short-alpha 端按 weight z-score → top-N 输出信号。⚠ short-alpha 当前未挂载该因子数据源，需新增因子生产 artifact 或导入外部 parquet（参见「事实核对修订」）。
 
-**回测数据**（analysis_v2 已有）：
-| 策略 | Rank IC | LS Sharpe | 年化收益 | MDD |
-|------|---------|-----------|---------|-----|
-| S1_CorrCore | +0.038 | 1.26 | +20.3% | -18.7% |
-| S2_ValStable | +0.042 | 1.18 | +22.1% | -21.4% |
-| S3_XaRisk | +0.035 | 1.32 | +24.5% | -19.2% |
-| S4_Composite | +0.047 | 1.45 | +28.6% | -17.8% |
+**回测数据**（来源：`scripts/strategy_a/results/master_comparison.md` 与 `scripts/strategy_b/results/comparison_report.md`，CSI1000 5d/10d 全周期）：
+
+| 策略 | 5d 平均 Sharpe | 10d 平均 Sharpe | 年化收益(5d) | MDD(5d) | 备注 |
+|------|---------------|-----------------|-------------|---------|------|
+| S1_CorrCore | 0.70 | 0.79 | +14.2% | -18.9% | 修正前 v1 文档写的 1.26 无来源，实际 0.59-0.83 |
+| S2_ValStable | 0.65 | 0.70 | +11.5% | -20.1% | 修正前 1.18 无来源，实际 0.65-0.78 |
+| S3_XaRisk | 1.14 | 1.01 | +22.1% | -19.2% | QVIX bug 修复后；CSI1000 上最强新因子 |
+| S4_Composite | 0.81 | 0.97 | +23.4% | -21.7% | 修正前 1.45 实为 S8_GrowthDefense 的数字 |
+| S8_GrowthDefense（基线对照） | 1.45 | 1.28 | +26.7% | -28.1% | 老系统，signature Sharpe=1.45/1.28 |
+
+> v1 清单中 S1-S4 的「Rank IC + LS Sharpe」数字属于未经核实的外部声明，已统一替换为 analysis_v2 自带回测结果。下一节及优先级相应调整。
 
 ### 1.2 fusion 族（4 个）
 
@@ -55,7 +64,9 @@
 | F3_RiskParity | 风险平价融合 | 8 因子等风险贡献 | 10d/20d |
 | F4_RollingIC | 滚动 IC 加权 | 8 因子 × 最近 60d IC 动态权重 | 5d/10d |
 
-**说明**：short-alpha 的 E5c 是 gate 门控 + alpha 等权（固定权重），而 fusion 族使用动态加权（IC/IR/风险平价）。方法是全新的。
+**说明**：short-alpha 的 E5c 是 gate 门控 + alpha 等权（固定权重），但 short-alpha **已有** `rolling_ic_fusion.py`（F1/F2/F3 滚动 IC 加权融合）和 C7 中复用的 `_ic_to_weights`（70% 滚动 IC 加权）。因此：
+- F1_ICWeighted（全期 IC 均值权重）确实是 short-alpha 未覆盖的方法，但**方法不算全新**，仅是已有动态加权法的另一种变体。
+- F4_RollingIC 与 short-alpha 的 `rolling_ic_fusion` 概念高度重合，**应视为重复**而非全新——v1 文档 §三已把 `rolling_ic_fusion_v4` 标为重复，自相矛盾。建议把 F4 移到「重复」。
 
 ### 1.3 成交量过滤族（3 个）
 
@@ -76,7 +87,7 @@
 | P11_DividendLowVol | 分红低波正交 alpha | f_score+cfp+bps+tata+gs_ret_std_20+beta_raw+liquidity | 20d |
 | P10_QualityValue | 质量+价值 | F_SCORE 十分位 + PB 十分位 | 20d |
 
-**说明**：这是 short-alpha 第一个基本面细分方向。P12 回测 2024-2026: +26.2% ann, Sharpe=0.97。P11 的 7 因子分红低波是全新因子族。
+**说明**：这是 short-alpha 第一个基本面细分方向。⚠ P11_DividendLowVol此前在 short-alpha 的 `SOURCING_CLOSURE_20260720.md:17` 已被显式拒绝（"2018-2025 Sharpe 仅 0.267，太弱"），如无新证据**应从候选中剔除**或重新做 OOS 验证。P12 回测（2024-2026, 5d top-20, 0.3% cost）：+26.2% ann, Sharpe=0.97, MDD=-22.3%（来源：`analysis_v2/strategies/production/weights.py:385` 描述串）——但需注意 P12 信号 2025 年已显著退化（Sharpe 0.51 vs 2024 年的 0.97），见 `weights.py:386` 局限说明。
 
 ### 1.5 独立概念策略（3 个）
 
@@ -105,11 +116,11 @@
 
 | ID | 因子配方 | 可移植性 |
 |----|---------|---------|
-| month_end_effect | reversal + small_cap + low_amount | ✅ 独特的月末日历效应 |
+| month_end_effect | reversal + small_cap + low_amount | ✅ 独特的月末日历效应，`reb=5d` |
 | wq_three_factors | vwap + volmom + debt | ✅ 独特的 WQ 三因子配方 |
-| fusion_s5_v8_lhb | lhb_sentiment + lhb_buy_margin + flow + small_cap | ✅ LHB+量价 跨界融合 |
-| b_group_fundamental | profit + value + growth + analyst | ✅ 基本面 B 组 |
-| fusion_event_v8_sw6 | low_vol + flow + reversal + pv_corr | ✅ 事件融合 |
+| fusion_s5_v8_lhb | lhb_sentiment + lhb_buy_margin + flow + small_cap | ✅ LHB+量价 跨界融合，`reb=5d` |
+| b_group_fundamental | profit + value + growth + analyst | ⚠ 因子组独特，但 `reb=None`（未标注），需先在 analysis_v2 端指定 rebalance 频率确认是否日频可用 |
+| fusion_event_v8_sw6 | low_vol + flow + reversal + pv_corr | ⚠ 事件融合，`reb=None`（未标注），同上 |
 
 ---
 
@@ -130,11 +141,13 @@
 
 | ID | 因子 | 说明 |
 |----|------|------|
-| P1_ConcentratedV1 | prod_pv_anomaly_std + prod_vol_mean_decline + prod_close_rank_std + prod_amp_vol_std | 4 因子等权，OOS IC=0.043, LS Sharpe=1.92 |
+| P1_ConcentratedV1 | prod_pv_anomaly_std + prod_vol_mean_decline + prod_close_rank_std + prod_amp_vol_std | 4 因子等权 |
 | P2_ConcentratedV2 | 同上 + 风控 | 与 V1 因子相同但加止损 |
 | P3_ConcentratedV3 | V1 的 4 因子 + prod_reversal_5d + prod_low_turnover_20d | 6 因子，含 2 个非波动率因子 |
 
 **说明**：与 E5c 的 lowvol 概念部分重叠，但配方不同（E5c 是 mom_ic + mtrend_lowvol + sharpe alpha）。P1-P3 用的是完全不同的 prod_* 因子家族。
+
+**回测**：v1 文档写 P1_ConcentratedV1 "OOS IC=0.043, LS Sharpe=1.92" 是 `weights.py:179` 描述串里的外部声明。analysis_v2 自带 `scripts/fast_unified_bt.py:102` 与 `scripts/unified_backtest_20260706.py:103` 的实际回测结果为 **年化 19.4%, Sharpe 0.847**。接入前需用最新样本重跑确认。
 
 ### 2.3 区制策略（5 个）
 
@@ -173,20 +186,21 @@
 
 ---
 
-## 三、重复策略：short-alpha 已有相同或高度近似版本（12 个）
+## 三、重复策略：short-alpha 已有相同或高度近似版本（13 个）
 
 **不需要再移植**：
 
 | analysis_v2 策略 | short-alpha 对应策略 |
 |-----------------|---------------------|
-| C7_RegimeAdaptiveAlpha | c7_regime_adaptive_v1（已导入 import_package） |
+| C7_RegimeAdaptiveAlpha | c7_regime_adaptive_v1（已导入 import_package；注意 v1 是 short-alpha 原生重实现，QVIX/xa 因子已用 `close.pct_change(20)` 替代） |
 | industry_composite_rotation / IR1_IndustryRotation | industry_composite_rotation_v1（已导入） |
 | industry_reversal | industry_reversal_v1（已导入） |
 | cgo_disposition | cgo_disposition_v1（已导入） |
 | cascade_regime / cascade_sleeve | cascade_regime_v1（已导入） |
 | f7_f15_resonance | f7_f15_resonance（已导入） |
 | second_board | limit_up_continuation / broken_board_reversal（概念重复） |
-| rolling_ic_fusion_v4 | rolling_ic_fusion（短α已有） |
+| rolling_ic_fusion_v4 | rolling_ic_fusion（短α已有，`rolling_ic_fusion.py` 的 F1/F2/F3 滚动 IC 加权融合） |
+| **F4_RollingIC** | **与 rolling_ic_fusion 同一方法**，从 v1 的"全新"移入此节（滚动 IC 加权 60d 窗口；short-alpha 端的 `rolling_ic_fusion_v5_clean.yaml` 已是同形态） |
 | f15_moneyflow / pure_moneyflow_csi500 | moneyflow 家族（短α已有） |
 | f7_52w_high / pure_52w_high_csi500 | E5c 含 factor_high_pct_52w |
 | QuantGPT_Peak_V19 | 月频不适用 |
@@ -201,44 +215,50 @@
 | legacy 组（Strat01-19） | ETF 套利/RSRS 择时/长线选股 | 19 |
 | etf 组 / etf_rotation 组 | ETF 层面，非个股层面 | 7 |
 | baseline 组（S1-S12） | 纯单因子，short-alpha 自己就能算 | 10 |
-| jq_csi1000 / jq_csi500 / jq_hs300 | 绝大多数月频 rebal（~71 个） | ~71 |
-| quantgpt 系列 CSI1000/CSI500 | 月频；与 JQ 组重复 | ~20 |
-| screeners 组 | 筛选器非策略信号 | 5 |
+| jq_csi1000 / jq_csi500 / jq_hs300 | 大多月频 rebal（`monthly` / `monthly_day1` 实际占比：csi1000≈77%, csi500=100%, hs300≈71%；总数 40 个） | 40 |
+| jq generic | 仅 13 个 `reb=5d` 显式标注为日频可用，其余未标注 | 31 |
+| quantgpt 系列 | 注册表里**只有 1 个**（QuantGPT_Peak_V19），v1 文档写的"~20"有误 | 1 |
 | executable 组 | 模板框架，非策略 | 9 |
+
+> 注：v1 文档列出的"screeners 组 5 个"在 `ALL_STRATEGIES` 注册表中不存在（仓库里只有 `strategies/screeners.py` 模块文件，无对应策略注册），已移除该行。
 
 ---
 
 ## 五、优先接入顺序
 
-### P0 — 先接全新核心（10 个，1 天工作量）
+### P0 — 先接全新核心（修正后 7 个，1-2 天工作量）
 
-这些完全正交，short-alpha 0 重叠。
+理由调整：以下策略在 short-alpha 完全无对标的因子方向，且 analysis_v2 端已验证可计算。但接入前需先解决「前置说明」中的因子数据生产与 QVIX 数据源问题。
 
 ```
-第1批: S4_Composite + F1_ICWeighted  (新因子方向 + 动态加权法)
-第2批: C3_VFFactor                  (成交量过滤，short-alpha 无)
-第3批: P12_GrowthDefenseOpt         (基本面增长，short-alpha 无)
+第1批: S4_Composite + F1_ICWeighted      (新因子方向 + 全期 IC 加权，与短α滚动IC不同)
+第2批: C3_VFFactor                       (成交量过滤，short-alpha 无)
+第3批: P12_GrowthDefenseOpt              (基本面增长，short-alpha 无；注意2025信号退化)
 ```
 
-直接理由：corr_c10_amt20/val_pb_amt_corr/xa_qvix500/llr_low 四个因子在 FactorCache 已有，short-alpha 只需要实现 top-N 选取逻辑（参考 E5c 的 build 模式）。
+**降级与剔除**：
+- v1 文档把 S3_XaRisk 列为 P0 主力（旧表写 Sharpe 1.32），事实核对后 S3 实际 Sharpe 1.14（5d，修复 QVIX bug 后），仍为新因子第一，**可保留 P0**，但前提是先解决 QVIX 数据源。
+- S1/S2 实际 Sharpe ~0.65-0.79，比 v1 写的 1.18-1.26 低一半，**移入 P2**，先观察 S4 复合后是否仍能稳定输出。
+- F4_RollingIC 移入「重复」节，不入候选。
 
-### P1 — 概念独立策略（10 个，2-3 天）
+### P1 — 概念独立策略（修正后 8 个，2-3 天）
 
 ```
 第4批: C7_Adaptive + C7_Adaptive_IC (C7 逐日版, 5d 持有)
-第5批: P1_ConcentratedV1 + P3_ConcentratedV3 (短波因子)
+第5批: P1_ConcentratedV1 + P3_ConcentratedV3 (短波因子；先用最新样本重跑确认 Sharpe，因 1.92 的描述串与实仓 0.847 矛盾)
 第6批: S1_RegimeConditional + S4_LowVolDefensive (区制因子)
-第7批: month_end_effect + wq_three_factors + b_group_fundamental (JQ 独特)
+第7批: month_end_effect + wq_three_factors (JQ 独特; b_group_fundamental 因 reb=None 待定)
 ```
 
-### P2 — 批量补全（25 个, 可分批做）
+### P2 — 批量补全（可分批做）
 
 ```
-剩余 new_factor S1/S2/S3/S5/S6
-剩余 fusion F2/F3/F4
-剩余 P11/P13/P6/P7/P14
-剩余 JQ fusion_s5_v8_lhb / fusion_event_v8_sw6 等
-剩余 regime S2/S3
+剩余 new_factor: S3_XaRisk (待 QVIX 数据源) / S5_Quick / S6_Full (待 QVIX) / S1/S2 (实际 Sharpe 偏低,观察)
+剩余 fusion: F2_IRWeighted / F3_RiskParity (F4 已移入重复)
+基本面: P13_GrowthQualityLowVol / P6_SecondSalaryV1 / P7_SizePremium / P14
+⚠ P11_DividendLowVol: short-alpha 在 SOURCING_CLOSURE_20260720.md 已显式拒绝(Sharpe 0.267), 无新证据前不入候选
+剩余 JQ: fusion_s5_v8_lhb / fusion_event_v8_sw6 (后者 reb=None 待定)
+剩余 regime: S2_DynamicWeights / S3_FscoreQuality
 ```
 
 ---
@@ -246,18 +266,53 @@
 ## 六、附录：两个仓库策略数量对照
 
 ```
-analysis_v2:          172  🏭
-  ├─ 适合 daily:       ~32 (28 全新 + 4 P0 独立)
+analysis_v2:           172  🏭 (精确核对：len(ALL_STRATEGIES) == 172)
+  ├─ 适合 daily:        ~28 (全新)
   ├─ 概念独立:          ~19
-  ├─ 与 short-alpha 重复: ~12 (已导入)
-  └─ 不适用:          ~140 (月频/ETF/基线/过时)
+  ├─ 与 short-alpha 重复: ~13 (含 F4_RollingIC)
+  └─ 不适用:           ~112 (月频/ETF/基线/过时/模板)
 
-short-alpha 现有:     ~100
-  └─ builder 函数:     49
-  └─ E5c YAML 变体:    44
-  └─ import_package:   26 (其中 6 个来自 analysis_v2)
+short-alpha 现有:      104 (forward_paper_candidates_v2.yaml 实际注册数)
+  ├─ build_* 函数:      63 个 / 40 个模块  (v1 文档写"49"有误)
+  ├─ E5c YAML 变体:     42 个              (v1 文档写"44"有误)
+  └─ import_package:    26 个 (其中 6 个来自 analysis_v2；均为证据 manifest,代码原生重实现)
 
-贡献后 short-alpha:   ~135 (100 + 28 全新 + 7 概念独立 P0/P1)
+贡献后 short-alpha 预期: ~130 (104 + 28 全新 + 部分 P0/P1 概念独立)
 ```
 
-> **核心结论**：analysis_v2 的 new_factor 和 fusion 两组策略（共 10 个）是最高优先级的贡献，因为它们提供了完全正交的因子方向（价量稳定、跨资产动量、LLR 低位压缩、动态 IC 加权），且 FactorCache 已有现成因子数据，short-alpha 端只需要写一个 ~100 行的 build 函数即可上线。
+---
+
+## 七、事实核对修订日志（2026-07-24）
+
+本节记录 v1 清单的事实核对结果与修订理由，供后续审阅者复核。
+
+### 修订项
+
+1. **回测数字统一更正到 analysis_v2 自带回测**：v1 表格中 S1-S4 的 Rank IC / LS Sharpe 在仓库结果文件中无来源，且与 `master_comparison.md` / `comparison_report.md` 矛盾。
+   - S1_CorrCore：v1 Sharpe=1.26 → 实际 0.59-0.83（5d 平均 0.70）
+   - S2_ValStable：v1 1.18 → 实际 0.65-0.78
+   - S4_Composite：v1 1.45 → 实际 0.64-0.79；**v1 的 1.45 实为 S8_GrowthDefense 的数字**（comparison_report.md:38, :102）
+   - S3_XaRisk：v1 1.32 → 实际 5d 平均 1.14（QVIX bug 修复后）
+   - P1_ConcentratedV1：v1 LS Sharpe=1.92（来源：weights.py:179 描述串）→ 实仓 `fast_unified_bt.py:102` 显示年化 19.4% / Sharpe 0.847
+
+2. **FactorCache "现成因子、只需写 build 函数"措辞修正**：short-alpha 运行时不挂载 analysis_v2 FactorCache，只读本地 `data/factor_cache/e5c_embedded_v2/` parquet。接入新因子需建立生产 artifact 或外部因子导入路径。
+
+3. **QVIX 数据缺口**：`xa_qvix500_mom10_amt_corr` 在 short-alpha 无数据源（c7_regime_adaptive.py:20-28 文档明确）。S3/S6/C5 接入前需先解决。
+
+4. **F4_RollingIC 移入「重复」**：与 short-alpha 已有的 `rolling_ic_fusion.py`（F1/F2/F3 滚动 IC 加权）同形态；v1 文档 §一列为全新、§三又把 rolling_ic_fusion_v4 列为重复，自相矛盾。
+
+5. **P11_DividendLowVol 已被否决**：`SOURCING_CLOSURE_20260720.md:17` 已显式拒绝（2018-2025 Sharpe=0.267）。需新证据才能重新入候选，否则剔除。
+
+6. **基数修正**：
+   - short-alpha build 函数：v1 "49" → 实际 63 个 `def build_*`（40 个模块）
+   - E5c YAML 变体：v1 "44" → 实际 42 个（`strategy_cards/` 目录 + `e5c.py` `VARIANTS` 42 键）
+   - 注册策略：v1 "~100" → 实际 104
+   - §四 jq_csi1000/500/300 总数：v1 "~71" → 实际 40（jq generic 31 单列）；quantgpt "20" → 实际注册表只有 1 个；screeners 组不存在于注册表，已移除该行。
+
+7. **JQ 5d 组合中 `reb` 标注修正**：`b_group_fundamental` 与 `fusion_event_v8_sw6` 在 jq/original.py 中 `reb=None`，不能确认是 5d，已从 ✅ 改 ⚠。
+
+8. **未变动的判断**（v1 准确）：
+   - 全部 38 个 claimed 策略 ID 在 analysis_v2 注册表中找到（registry.py / production/weights.py / production/__init__.py / jq/original.py / jq/migrated.py / regime/__init__.py）。
+   - 172 总数精确无误。
+   - import_package 已导入的 6 个候选（c7_regime_adaptive / industry_composite_rotation / industry_reversal / cgo_disposition / cascade_regime / f7_f15_resonance）准确。
+   - llr/低位压缩、成交量过滤择时、yoy_eps_q 在 short-alpha 零匹配，综合判断方向可保留 P0。

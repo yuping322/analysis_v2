@@ -1,4 +1,4 @@
-"""Full factor IC scan v5 — v4 + coverage 过滤 + 相关性去重。
+"""Full factor IC scan v6 — v5 + Gate 覆盖度对齐 + 非因子列过滤 + 健壮性加固。
 
 Improvements over v4:
   - Bug 18: Top-N 排序按 coverage 过滤（n_stocks / market_total），
@@ -13,6 +13,13 @@ Improvements over v3 (inherited all v3 bug fixes 1-11):
   - Bug 15: --min-files 阈值过滤稀疏因子（默认 100/135 文件）
   - Bug 16: 接受 --start/--end CLI 参数
   - Bug 17: 单 chunk worker 异常不污染主流程，记录到 chunk_errors.csv
+
+v6 fixes over v5:
+  - Bug A: Gate 覆盖度指标改用 n_stocks/n_market_stocks（与 P1 一致）
+  - Bug B: 非因子列过滤（行业哑变量 + etf_ 前缀）
+  - Bug C: --min-files 默认值 100→50 
+  - Bug D: signal handler 清理孤儿 worker
+  - Bug E: MemoryError 守卫 + RSS 启动检查
 
 Usage:
     uv run python3 scripts/_full_eval_v5.py \\
@@ -30,11 +37,37 @@ Output → data_cache/temp/evaluation/evaluation_full-scan_<ts>_<uid>/
 """
 from __future__ import annotations
 
+
+# ── 非因子列过滤（Bug B）：行业哑变量 + ETF 专属因子 ──────────────
+_INDUSTRY_COLUMNS: set[str] = {
+    "agriculture_forestry_fishery", "automobile", "banking",
+    "building_decoration", "building_materials", "chemical",
+    "communications", "computer", "electronics",
+    "environmental_protection", "food_beverage", "household_appliances",
+    "light_manufacturing", "machinery", "media", "mining",
+    "national_defense", "nonbank_finance", "nonferrous_metals",
+    "pharmaceutical_biotech", "power_equipment", "real_estate",
+    "retail_trade", "social_services", "steel", "textile_apparel",
+    "transportation", "utilities",
+}
+_NON_FACTOR_PREFIXES: tuple[str, ...] = ("etf_",)
+
+
+def _is_meaningful_factor(name: str) -> bool:
+    if name in _INDUSTRY_COLUMNS:
+        return False
+    for prefix in _NON_FACTOR_PREFIXES:
+        if name.startswith(prefix):
+            return False
+    return True
+
+
 import argparse
 import gc
 import glob
 import json
 import logging
+import signal
 import multiprocessing as mp
 import os
 import resource
@@ -83,6 +116,31 @@ _WORKER_RETS: pd.DataFrame | None = None
 # Serial mode fallback (主进程内直接用，避免 mp.Pool 的 BrokenPipe)
 _WORKER_CACHE_GB: FactorCache | None = None
 _WORKER_RETS_GB: pd.DataFrame | None = None
+
+
+
+# ── 孤儿 worker 保护（Bug D）：主进程意外退出时清理 worker pool ──
+_SIGNAL_HANDLER_INSTALLED: bool = False
+
+
+def _install_worker_cleanup(pool_ref: list | None = None) -> None:
+    """安装信号处理器，主进程退出时终止 worker pool。"""
+    global _SIGNAL_HANDLER_INSTALLED
+    if _SIGNAL_HANDLER_INSTALLED:
+        return
+
+    def _handler(signum, frame):
+        logging.getLogger(__name__).warning(
+            "Received signal %s, cleaning up workers...", signum
+        )
+        if pool_ref and isinstance(pool_ref[0], mp.pool.Pool):
+            pool_ref[0].terminate()
+        sys.exit(128 + signum)
+
+    signal.signal(signal.SIGTERM, _handler)
+    signal.signal(signal.SIGINT, _handler)
+    _SIGNAL_HANDLER_INSTALLED = True
+
 
 
 def _worker_init(start: str, end: str) -> None:
@@ -250,7 +308,11 @@ def _build_factor_list(start: str, end: str, min_files: int) -> tuple[list[str],
         for c in cols:
             factor_file_count[c] += 1
 
-    factors = sorted([k for k, v in factor_file_count.items() if v >= min_files])
+    # Bug B: 过滤非因子列（行业哑变量、ETF 专属因子等）
+    factors = sorted([
+        k for k, v in factor_file_count.items()
+        if v >= min_files and _is_meaningful_factor(k)
+    ])
     return factors, dict(factor_file_count)
 
 
@@ -260,7 +322,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Full factor IC scan v4")
     ap.add_argument("--start", default="2026-01-05")
     ap.add_argument("--end", default="2026-07-21")
-    ap.add_argument("--min-files", type=int, default=100,
+    ap.add_argument("--min-files", type=int, default=50,
                     help="因子至少出现在 N 个文件中（默认 100/135 ≈ 稳健子集）")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--top-n", type=int, default=TOP_N)
@@ -294,6 +356,15 @@ def main() -> int:
     # ── Build factor list (Bug 12) ──
     all_names, file_counts = _build_factor_list(START, END, MIN_FILES)
     n_target = len(all_names)
+    # Bug E: 启动时 RSS 检查
+    import resource as _res
+    _rss_mb = _res.getrusage(_res.RUSAGE_SELF).ru_maxrss / 1024 / 1024
+    logger.info(f"Startup RSS: {_rss_mb:.0f} MB (workers={N_WORKERS}, factors={n_target})")
+    if _rss_mb > 4096:
+        logger.warning("RSS > 4 GB at startup — may OOM. Consider --workers 2")
+    # Bug D: 安装信号处理器
+    _install_worker_cleanup(pool_ref := [None])
+
     logger.info(f"Factor target set: {n_target} (min_files >= {MIN_FILES})")
     if n_target == 0:
         logger.error("No factors met min-files threshold — aborting")
@@ -414,6 +485,7 @@ def main() -> int:
             # macOS spawn 模式下 init 阶段就预加载 ~700MB close 容易爆 RAM，
             # 改为 chunk 内 lazy init 可让 OS 在 chunk 间 GC 释放)
             with mp.Pool(N_WORKERS) as pool:
+                pool_ref[0] = pool  # Bug D: wire pool ref for signal handler
                 tasks = [
                     {"chunk_id": i, "factor_names": c, "start": START, "end": END}
                     for i, c in enumerate(chunks)
@@ -555,15 +627,18 @@ def main() -> int:
                         evaluator.ic_summary(ic_series)
                         if callable(getattr(evaluator, "ic_summary", None)) else {}
                     )
-                    quality = (
-                        evaluator.quality(f_aligned)
-                        if callable(getattr(evaluator, "quality", None)) else {}
-                    )
+                    # Bug A: 用 P1 一致的覆盖度（n_stocks / n_market_stocks）
+                    # 代替 quality.get("coverage") 的 1.0-nan_ratio
+                    # 避免 dt_strength 等稀疏但高 IC 因子的矩阵密度 0.08 误拦
                     mean_ic = ic_summary.get("mean_ic")
                     ic_ir = ic_summary.get("ir")
                     t_stat = ic_summary.get("t_stat")
                     p_value = ic_summary.get("p_value")
-                    coverage = quality.get("coverage")
+                    # 覆盖度直接用 P1 的 n_stocks / market_total
+                    coverage = (
+                        float(row.get("n_stocks", 0)) / n_market_stocks
+                        if n_market_stocks > 0 else 1.0
+                    )
 
                     if mean_ic is None or (isinstance(mean_ic, float) and np.isnan(mean_ic)):
                         mean_ic = float(row.get("ic_mean", 0) or 0)
@@ -573,15 +648,16 @@ def main() -> int:
                         t_stat = float(row.get("ic_t_stat", 0) or 0)
                     if p_value is None or (isinstance(p_value, float) and np.isnan(p_value)):
                         p_value = float(row.get("ic_pvalue", 0) or 0)
-                    if coverage is None or (isinstance(coverage, float) and np.isnan(coverage)):
-                        coverage = 1.0 - float(f_aligned.isna().mean().mean())
                 except Exception as e:  # noqa: BLE001
                     error_msg = str(e)[:80]
                     mean_ic = float(row.get("ic_mean", 0) or 0)
                     ic_ir = float(row.get("ic_ir", 0) or 0)
                     t_stat = float(row.get("ic_t_stat", 0) or 0)
                     p_value = float(row.get("ic_pvalue", 0) or 0)
-                    coverage = 1.0 - float(f_aligned.isna().mean().mean())
+                    coverage = (
+                        float(row.get("n_stocks", 0)) / n_market_stocks
+                        if n_market_stocks > 0 else 1.0
+                    )
 
                 gate_pass = (
                     abs(float(mean_ic or 0)) >= 0.02
@@ -789,4 +865,16 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except MemoryError as e:
+        logger = logging.getLogger(__name__)
+        logger.error(
+            "OOM (Bug E): Out of memory — try --workers 2 or reduce date range. "
+            "Error: %s", e
+        )
+        sys.exit(2)
+    except KeyboardInterrupt:
+        logger = logging.getLogger(__name__)
+        logger.warning("Interrupted by user.")
+        sys.exit(130)

@@ -30,6 +30,7 @@ class DataDownloader:
         self._user_symbols: set[str] | None = None
         self._user_start_date: str | None = None
         self._user_end_date: str | None = None
+        self._user_force: bool | None = None
 
     def _get_fund_codes(self) -> list[str]:
         """基金 universe（fund_list ∪ etf_list，ETF 也是基金）。"""
@@ -93,12 +94,15 @@ class DataDownloader:
         start_date = self._user_start_date or stage.start_date
         end_date = self._user_end_date or stage.end_date or today
 
+        # CLI --force 覆盖 stage.force；None=保留 stage 设定
+        force = stage.force if self._user_force is None else self._user_force
+
         return {
             "symbols": stage_symbols,
             "start_date": start_date,
             "end_date": end_date,
             "tables": stage.tables,
-            "force": stage.force,
+            "force": force,
             "max_workers": stage.workers,
         }
 
@@ -110,6 +114,7 @@ class DataDownloader:
         start_date: str | None = None,
         end_date: str | None = None,
         workers: int | None = None,
+        force: bool | None = None,
     ) -> dict[str, Any]:
         """执行下载计划
 
@@ -120,6 +125,7 @@ class DataDownloader:
             start_date: 开始日期 YYYY-MM-DD
             end_date: 结束日期 YYYY-MM-DD
             workers: 覆盖默认 workers 数量
+            force: 覆盖 stage.force；None=保留 stage 设定，True/False=强制覆盖全部 stage
 
         Returns:
             下载结果统计
@@ -128,6 +134,7 @@ class DataDownloader:
         self._user_symbols = set(symbols.split(",")) if symbols else None
         self._user_start_date = start_date
         self._user_end_date = end_date
+        self._user_force = force
 
         today = datetime.now().strftime("%Y-%m-%d")
 

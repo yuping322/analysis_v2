@@ -20,11 +20,18 @@ from __future__ import annotations
 import hashlib
 import logging
 import time
-import pyarrow.parquet as pq
+from collections import OrderedDict
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
+
+from analysis_v2.core.data_quality_constants import (
+    DEFAULT_PANELS_CACHE_MAXSIZE,
+    MIN_SYMBOLS_PER_DATE,
+    MIN_UNIQUE_RETURN_PER_DATE,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -36,10 +43,19 @@ class FactorCache:
     返回格式：DataFrame(date × symbol)。
     """
 
-    def __init__(self, cache_dir: str = "data_cache"):
+    def __init__(
+        self,
+        cache_dir: str = "data_cache",
+        panels_cache_maxsize: int = DEFAULT_PANELS_CACHE_MAXSIZE,
+    ):
         self._cache_dir = Path(cache_dir)
-        self._panels_cache: dict[str, dict[str, pd.DataFrame]] = {}
+        # LRU 缓存：插入即淘汰最旧。避免长循环 (e.g. _trend_half_split --top-n=919)
+        # 把每个因子面板永久驻留导致内存爆炸。
+        self._panels_cache: OrderedDict[str, dict[str, pd.DataFrame]] = OrderedDict()
+        self._panels_cache_maxsize = panels_cache_maxsize
         self._returns_cache: dict[str, pd.DataFrame] = {}
+        # BUG 8 修复：缓存 _scan_date_dirs 结果，避免每次 get() 都重新 glob
+        self._scan_cache: dict[tuple[pd.Timestamp, pd.Timestamp], list[Path]] = {}
 
     # ── Factor name resolution (case-insensitive) ──────────────────
 
@@ -202,7 +218,13 @@ class FactorCache:
     def daily_returns(self, start: str, end: str) -> pd.DataFrame:
         """获取日收益率（change_pct 转为小数），返回 date × symbol 面板。
 
-        内部缓存结果，多次调用不重复扫描 parquet。
+        与 ``load_market_panel()["close"].shift(-1) / close - 1`` 的区别：
+        - 读 stock_daily 中的 change_pct 列，是 tushare/akshare 已经做了
+          前复权处理的官方日收益率；用 close.shift 算出的是后复权，不匹配
+        - 内部缓存结果，多次调用不会重复扫描 parquet
+        - 自动过滤低质量日期（MIN_SYMBOLS=500, MIN_UNIQUE=50）
+
+        用于「需要日收益率面板时」的统一入口：因子 IC 评估、回测、分组收益等。
         """
         cache_key = f"returns|{start}|{end}"
         if cache_key in self._returns_cache:
@@ -249,11 +271,12 @@ class FactorCache:
         panel = panel.sort_index()
 
         # 过滤低质量日期
-        MIN_SYMBOLS, MIN_UNIQUE = 500, 50
         bad_dates = []
         for dt in panel.index:
             row = panel.loc[dt].dropna()
-            if len(row) < MIN_SYMBOLS or row.nunique() < MIN_UNIQUE:
+            if len(row) < MIN_SYMBOLS_PER_DATE:
+                bad_dates.append(dt)
+            elif row.nunique() < MIN_UNIQUE_RETURN_PER_DATE:
                 bad_dates.append(dt)
         if bad_dates:
             logger.warning(
@@ -402,6 +425,11 @@ class FactorCache:
         min_symbols: int = 500,
     ) -> dict[str, pd.DataFrame]:
         """加载行情面板（OHLCV 等），返回 {column: DataFrame(date×symbol)}。
+
+        用于「需要原始 OHLCV / turnover / volume 时」的统一入口，比如因子计算、
+        信号生成、回测起价的 close 面板。若你只需要日收益率序列，应该改用
+        ``daily_returns()`` —— 它读 stock_daily 中的 change_pct 列，避免重复扫
+        描 daily 目录；也避免 close→shift 重算导致的除权除息口径不一致。
 
         Args:
             start, end: 日期范围，格式 YYYY-MM-DD
@@ -622,6 +650,8 @@ class FactorCache:
         else:
             cache_key = f"panels|{start}|{end}"
         if cache_key in self._panels_cache:
+            # LRU 命中：移到末尾（最近使用）
+            self._panels_cache.move_to_end(cache_key)
             return self._panels_cache[cache_key]
 
         t0 = time.time()
@@ -686,6 +716,9 @@ class FactorCache:
         )
 
         self._panels_cache[cache_key] = panels
+        # LRU 淘汰：超出容量则弹出最旧条目
+        while len(self._panels_cache) > self._panels_cache_maxsize:
+            self._panels_cache.popitem(last=False)
         return panels
 
     def _scan_date_dirs(
@@ -693,7 +726,15 @@ class FactorCache:
         s_dt: pd.Timestamp,
         e_dt: pd.Timestamp,
     ) -> list[Path]:
-        """扫描日期范围内的因子缓存目录。"""
+        """扫描日期范围内的因子缓存目录。
+
+        结果按 (s_dt, e_dt) 缓存在实例上，避免每次 get() 都重新 glob。
+        """
+        cache_key = (s_dt, e_dt)
+        cached = self._scan_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
         base = self._cache_dir / "factors"
         if not base.exists():
             logger.warning("Factor cache not found at %s", base)
@@ -712,6 +753,7 @@ class FactorCache:
                         dirs.append(subdir)
                 except Exception:
                     continue
+        self._scan_cache[cache_key] = dirs
         return dirs
 
     def _load_date_parquet(

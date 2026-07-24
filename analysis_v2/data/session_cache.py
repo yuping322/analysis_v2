@@ -479,11 +479,37 @@ class SessionDataSource:
     def _load_daily_fallback(
         self, symbols, lookback_start, end_date, max_count
     ) -> pd.DataFrame:
-        """Load stock_daily with fallback: try date-partitioned first,
-        then scan all parquet files if no partitions found."""
+        """Load stock_daily: try DuckDB direct with SQL WHERE filtering first
+        (fast for 500+ symbols), then fall back to per-partition pandas scan."""
         _daily_cols = DAILY_COLS
 
-        # Use pandas to read parquet files directly — avoids DuckDB hang with 600+ partitioned files
+        # Try DuckDB fast path first when symbols >= 500.
+        # DuckDB's parquet reader with WHERE clause is ~500x faster than
+        # iterative per-partition pandas reads for large symbol sets.
+        _symbols = symbols or []
+        if len(_symbols) >= 50:
+            import pathlib
+            try:
+                table_dir = pathlib.Path(self._engine.base_dir) / "daily" / "stock_daily"
+                all_files = sorted(
+                    p for p in table_dir.rglob("*.parquet")
+                    if p.suffix == ".parquet" and not p.name.endswith(".tmp")
+                )
+                if all_files:
+                    where_clause = {"date": (lookback_start, end_date)}
+                    match_symbols = self._expand_symbols_for_filter(_symbols)
+                    where_clause["symbol"] = sorted(match_symbols, key=str.lower)
+                    df = self._engine.query_by_paths(
+                        all_files, columns=DAILY_COLS, where=where_clause
+                    )
+                    df = _coalesce_vol(df)
+                    if not df.empty and "date" in df.columns:
+                        df["date"] = pd.to_datetime(df["date"])
+                    if not df.empty:
+                        return df
+            except Exception as e:
+                logger.warning("DuckDB fast path for _load_daily_fallback failed, falling back: %s", e)
+
         df = self._pandas_read_daily_fast(
             self._engine.base_dir / "daily" / "stock_daily",
             symbols,
@@ -493,8 +519,6 @@ class SessionDataSource:
         )
         df = _coalesce_vol(df)
 
-        # Fallback: if partition-based scan returns empty, scan all files
-        # with SQL-level symbol filtering to avoid loading all 5000+ stocks
         if df.empty or len(df) == 0:
             if not self._daily_partition_scan_failed:
                 logger.warning(

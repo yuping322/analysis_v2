@@ -69,6 +69,7 @@ def main() -> None:
         "pledge_amount": "pledge_shares",
         "holding_amount": "total_shares",
         "p_total_ratio": "pledge_ratio",
+        "end_date": "pledge_end_date",
     }
     df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
     df["announce_date"] = pd.to_datetime(

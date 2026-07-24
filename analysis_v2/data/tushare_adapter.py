@@ -3579,6 +3579,9 @@ class TushareDataSource(AbstractDataSource):
                 "pledge_amount": "pledge_shares",
                 "holding_amount": "total_shares",
                 "p_total_ratio": "pledge_ratio",
+                # end_date 是质押结束日，不是 report_date 的别名；
+                # 使用独立列名以避开 store/normalize.py:72 的 end_date→report_date 别名
+                "end_date": "pledge_end_date",
             }
             df = df.rename(
                 columns={k: v for k, v in col_map.items() if k in df.columns}

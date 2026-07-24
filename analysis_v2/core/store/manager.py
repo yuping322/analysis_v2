@@ -172,7 +172,9 @@ class StoreManager:
         lock_path = self._partition.lock_path(lock_key)
         total = 0
         with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT, allowed_base=self.base_dir):
-            existing = self.read(table, where={partition_col: partition_value})
+            existing = self.read(
+                table, where={partition_col: partition_value}, partition_value=partition_value
+            )
             for col in schema_def.schema:
                 if col not in existing.columns:
                     existing[col] = None
@@ -417,6 +419,7 @@ class StoreManager:
         columns: list[str] | None = None,
         order_by: list[str] | None = None,
         limit: int | None = None,
+        partition_value: str | None = None,
     ) -> pd.DataFrame:
         schema_def = self._get_table_meta(table)
         if schema_def is None:
@@ -436,6 +439,7 @@ class StoreManager:
             table=table,
             storage_layer=schema_def.storage_layer,
             partition_by=schema_def.partition_by,
+            partition_value=partition_value,
             where=where,
             columns=columns,
             order_by=order_by,
@@ -613,7 +617,7 @@ class StoreManager:
             fixed.append({"partition": pv, "missing_columns": missing})
 
             if not dry_run:
-                df = self.read(table, where={partition_by: pv})
+                df = self.read(table, where={partition_by: pv}, partition_value=pv)
                 for col in missing:
                     df[col] = pd.NA
                 self._writer.write(
