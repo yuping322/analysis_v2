@@ -9,38 +9,33 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from analysis_v2.factors.etf_timing._data_loader import load_limit_pool_count
 
-def _load_count(cache_root, sub: str, start: str, end: str) -> pd.Series:
-    base = cache_root / sub
-    if not base.exists():
-        return pd.Series(dtype=float)
-    dates = sorted(
-        d.name.split("=")[1]
-        for d in base.iterdir()
-        if d.is_dir() and d.name.startswith("date=")
-    )
-    dates = [d for d in dates if start <= d <= end]
-    rows = {}
-    for d in dates:
-        try:
-            t = pd.read_parquet(base / f"date={d}" / "data.parquet")
-            rows[d] = len(t.to_pandas())
-        except Exception:
-            continue
-    s = pd.Series(rows).sort_index()
-    s.index = pd.to_datetime(s.index)
-    return s
+
+def _load_count(sub: str, start: str, end: str) -> pd.Series:
+    """涨停/跌停池每日家数 (storage 优先 → EventLive fallback).
+
+    Args:
+        sub: ``"limit_up_pool"`` 或 ``"limit_down_pool"``
+    """
+    return load_limit_pool_count(start, end, sub)
 
 
 def compute_limit_up_ratio(
     start: str, end: str, ma_window: int = 5, cache_root: str | None = None
 ) -> pd.Series:
-    """涨停 / (涨停 + 跌停) 5d 均值, 高 → 投机活跃。"""
-    from pathlib import Path
+    """涨停 / (涨停 + 跌停) 5d 均值, 高 → 投机活跃。
 
-    root = Path(cache_root) if cache_root else Path("data_cache/market_data/daily")
-    up = _load_count(root, "limit_up_pool", start, end)
-    dn = _load_count(root, "limit_down_pool", start, end)
+    Args:
+        start/end: 日期区间 (含端点)
+        ma_window: 滚动均值窗口
+        cache_root: **已废弃**, 保留参数仅为向后兼容; 数据现在走 ``StoreManager`` /
+            ``EventLive`` (AGENTS.md "11 类按需实时拉")
+    """
+    up = _load_count("limit_up_pool", start, end)
+    dn = _load_count("limit_down_pool", start, end)
+    if up.empty and dn.empty:
+        return pd.Series(dtype=float)
     s = up / (up + dn.reindex(up.index).fillna(0)).replace(0, np.nan)
     ma = s.rolling(ma_window, min_periods=1).mean()
     return ma.fillna(0.5)

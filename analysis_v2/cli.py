@@ -57,7 +57,9 @@ def main() -> int:
     command = cmd_str[len(domain) + 1:] if cmd_str.startswith(domain + " ") else cmd_str
 
     # Initialize RunContext (generates unique run_id)
-    init_run_context(domain, command, log_dir_override=args.log_dir)
+    # domain 内的 "-" 替换为 "_" 以满足 _DOMAIN_RE `^[a-z][a-z0-9_]*$`
+    safe_domain = domain.replace("-", "_")
+    init_run_context(safe_domain, command, log_dir_override=args.log_dir)
     ctx = get_run_context()
 
     # Setup logging: console always, file logs to logs/<run_id>/ by default

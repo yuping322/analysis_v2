@@ -8,36 +8,23 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-
-def _load_yield(cache_root, start: str, end: str) -> pd.Series:
-    base = cache_root / "bond_yield"
-    dates = sorted(
-        d.name.split("=")[1]
-        for d in base.iterdir()
-        if d.is_dir() and d.name.startswith("date=")
-    )
-    dates = [d for d in dates if start <= d <= end]
-    rows = {}
-    for d in dates:
-        try:
-            t = pd.read_parquet(
-                base / f"date={d}" / "data.parquet", columns=["yield_cn_10y"]
-            )
-            df = t.drop_duplicates()
-            v = float(df["yield_cn_10y"].iloc[0])
-            if np.isfinite(v):
-                rows[d] = v
-        except Exception:
-            continue
-    s = pd.Series(rows).sort_index()
-    s.index = pd.to_datetime(s.index)
-    return s
+from analysis_v2.factors.etf_timing._data_loader import load_bond_yield
 
 
-def _load_pe(cache_root, start: str, end: str) -> pd.Series:
+def _load_yield(start: str, end: str) -> pd.Series:
+    bond = load_bond_yield(start, end)
+    if isinstance(bond, pd.Series):
+        return bond  # 空
+    if bond.empty or "yield_cn_10y" not in bond.columns:
+        return pd.Series(dtype=float)
+    s = bond["yield_cn_10y"].astype(float).replace([np.inf, -np.inf], np.nan).dropna()
+    return s.sort_index()
+
+
+def _load_pe(start: str, end: str) -> pd.Series:
     from .index_pe_percentile import _load_index_pe
 
-    wide = _load_index_pe(cache_root, start, end)
+    wide = _load_index_pe(start, end)
     if wide.empty:
         return pd.Series(dtype=float)
     return wide.median(axis=1)
@@ -46,12 +33,15 @@ def _load_pe(cache_root, start: str, end: str) -> pd.Series:
 def compute_eyby(
     start: str, end: str, z_window: int = 252 * 3, cache_root: str | None = None
 ) -> pd.Series:
-    """EYBY = 1/median_PE - 10Y_Yield/100, 高 → 加仓。"""
-    from pathlib import Path
+    """EYBY = 1/median_PE - 10Y_Yield/100, 高 → 加仓。
 
-    root = Path(cache_root) if cache_root else Path("data_cache/market_data/daily")
-    pe = _load_pe(root, start, end)
-    y = _load_yield(root, start, end)
+    Args:
+        start/end: 日期区间 (含端点)
+        z_window: 滚动分位窗口
+        cache_root: **已废弃**, 保留参数仅为向后兼容; 数据现在走 ``StoreManager``
+    """
+    pe = _load_pe(start, end)
+    y = _load_yield(start, end)
     if pe.empty or y.empty:
         return pd.Series(dtype=float)
     pe = pe.reindex(y.index).ffill()

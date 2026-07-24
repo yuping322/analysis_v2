@@ -8,27 +8,12 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from analysis_v2.factors.etf_timing._data_loader import load_dragon_tiger_count
 
-def _load_dragon_count(cache_root, start: str, end: str) -> pd.Series:
-    base = cache_root / "dragon_tiger"
-    if not base.exists():
-        return pd.Series(dtype=float)
-    dates = sorted(
-        d.name.split("=")[1]
-        for d in base.iterdir()
-        if d.is_dir() and d.name.startswith("date=")
-    )
-    dates = [d for d in dates if start <= d <= end]
-    rows = {}
-    for d in dates:
-        try:
-            t = pd.read_parquet(base / f"date={d}" / "data.parquet")
-            rows[d] = len(t.to_pandas())
-        except Exception:
-            continue
-    s = pd.Series(rows).sort_index()
-    s.index = pd.to_datetime(s.index)
-    return s
+
+def _load_dragon_count(start: str, end: str) -> pd.Series:
+    """龙虎榜每日上榜家数 (storage 优先 → EventLive fallback)."""
+    return load_dragon_tiger_count(start, end)
 
 
 def compute_dragon_tiger_activity(
@@ -38,11 +23,17 @@ def compute_dragon_tiger_activity(
     long_w: int = 60,
     cache_root: str | None = None,
 ) -> pd.Series:
-    """龙虎榜活跃度 (5d MA / 60d MA - 1)。"""
-    from pathlib import Path
+    """龙虎榜活跃度 (5d MA / 60d MA - 1)。
 
-    root = Path(cache_root) if cache_root else Path("data_cache/market_data/daily")
-    daily = _load_dragon_count(root, start, end)
+    Args:
+        start/end: 日期区间 (含端点)
+        short_w/long_w: 短/长滚动均值窗口
+        cache_root: **已废弃**, 保留参数仅为向后兼容; 数据现在走 ``StoreManager`` /
+            ``EventLive`` (AGENTS.md "11 类按需实时拉")
+    """
+    daily = _load_dragon_count(start, end)
+    if daily.empty:
+        return pd.Series(dtype=float)
     short_ma = daily.rolling(short_w, min_periods=1).mean()
     long_ma = daily.rolling(long_w, min_periods=long_w).mean()
     ratio = (short_ma / long_ma.replace(0, np.nan)) - 1

@@ -13,20 +13,28 @@ if TYPE_CHECKING:
     import pandas as pd
 
 
-def _load_industry_pivot(cache_root, start: str, end: str) -> pd.DataFrame:
+def _load_industry_pivot(start: str, end: str) -> pd.DataFrame:
+    """复用 industry_momentum._load_industry_pivot (read industry_daily)."""
     from .industry_momentum import _load_industry_pivot
 
-    return _load_industry_pivot(cache_root, start, end)
+    return _load_industry_pivot(start, end)
 
 
 def compute_industry_mansfield_rs(
     start: str, end: str, window: int = 240, cache_root: str | None = None
 ) -> pd.Series:
-    """截面 Mansfield RS: 每行业相对强弱 → 取平均 → 日频时序。"""
-    from pathlib import Path
+    """截面 Mansfield RS: 每行业相对强弱 → 取平均 → 日频时序。
 
-    root = Path(cache_root) if cache_root else Path("data_cache/market_data/daily")
-    wide = _load_industry_pivot(root, start, end)
+    Args:
+        start/end: 日期区间 (含端点)
+        window: 滚动相对强弱窗口 (默认 240)
+        cache_root: **已废弃**, 保留参数仅为向后兼容; 数据现在走 ``StoreManager``
+    """
+    import pandas as pd
+
+    wide = _load_industry_pivot(start, end)
+    if wide.empty:
+        return pd.Series(dtype=float)
     ret = wide / wide.shift(window) - 1
     avg = ret.mean(axis=1)
     rs = ret.sub(avg, axis=0)

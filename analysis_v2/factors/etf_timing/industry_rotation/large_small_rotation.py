@@ -9,29 +9,20 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from analysis_v2.factors.etf_timing._data_loader import load_index_daily_panel
 
-def _load_index_close(cache_root, ts_code: str, start: str, end: str) -> pd.Series:
-    base = cache_root / "index_daily"
-    dates = sorted(
-        d.name.split("=")[1]
-        for d in base.iterdir()
-        if d.is_dir() and d.name.startswith("date=")
+
+def _load_index_close(ts_code: str, start: str, end: str) -> pd.Series:
+    """读 index_daily, 过滤 ts_code, 返回 date-indexed close series。"""
+    df = load_index_daily_panel(
+        start, end, index_codes=[ts_code], columns=["date", "index_code", "close"]
     )
-    dates = [d for d in dates if start <= d <= end]
-    rows = {}
-    for d in dates:
-        try:
-            t = pd.read_parquet(
-                base / f"date={d}" / "data.parquet", columns=["index_code", "close"]
-            )
-            df = t.drop_duplicates("index_code")
-            sub = df[df["index_code"] == ts_code]
-            if not sub.empty:
-                rows[d] = float(sub["close"].iloc[0])
-        except Exception:
-            continue
-    s = pd.Series(rows).sort_index()
-    s.index = pd.to_datetime(s.index)
+    if df.empty:
+        return pd.Series(dtype=float)
+    if "close" not in df.columns or "date" not in df.columns:
+        return pd.Series(dtype=float)
+    df = df.dropna(subset=["close"]).drop_duplicates(subset=["date"])
+    s = df.set_index("date")["close"].astype(float).sort_index()
     return s
 
 
@@ -43,12 +34,18 @@ def compute_large_small_rotation(
     z_window: int = 60,
     cache_root: str | None = None,
 ) -> pd.Series:
-    """HS300 / CSI1000 比率 60d z-score; 高 → 大盘强势。"""
-    from pathlib import Path
+    """HS300 / CSI1000 比率 60d z-score; 高 → 大盘强势。
 
-    root = Path(cache_root) if cache_root else Path("data_cache/market_data/daily")
-    hs = _load_index_close(root, hs300_code, start, end)
-    cs = _load_index_close(root, csi1000_code, start, end)
+    Args:
+        start/end: 日期区间 (含端点)
+        hs300_code/csi1000_code: 大/小盘指数代码
+        z_window: z-score 滚动窗口
+        cache_root: **已废弃**, 保留参数仅为向后兼容; 数据现在走 ``StoreManager``
+    """
+    hs = _load_index_close(hs300_code, start, end)
+    cs = _load_index_close(csi1000_code, start, end)
+    if hs.empty or cs.empty:
+        return pd.Series(dtype=float)
     ratio = hs / cs
     roll_mean = ratio.rolling(z_window, min_periods=int(z_window * 0.3)).mean()
     roll_std = ratio.rolling(z_window, min_periods=int(z_window * 0.3)).std()

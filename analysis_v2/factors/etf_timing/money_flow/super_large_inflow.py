@@ -8,28 +8,11 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from analysis_v2.factors.etf_timing._data_loader import load_money_flow_super_large
 
-def _load_super_large(cache_root, start: str, end: str) -> pd.Series:
-    base = cache_root / "money_flow"
-    dates = sorted(
-        d.name.split("=")[1]
-        for d in base.iterdir()
-        if d.is_dir() and d.name.startswith("date=")
-    )
-    dates = [d for d in dates if start <= d <= end]
-    rows = {}
-    for d in dates:
-        try:
-            t = pd.read_parquet(
-                base / f"date={d}" / "data.parquet", columns=["super_large_net_inflow"]
-            )
-            df = t
-            rows[d] = float(df["super_large_net_inflow"].sum())
-        except Exception:
-            continue
-    s = pd.Series(rows).sort_index()
-    s.index = pd.to_datetime(s.index)
-    return s
+
+def _load_super_large(start: str, end: str) -> pd.Series:
+    return load_money_flow_super_large(start, end)
 
 
 def compute_super_large_inflow_ratio(
@@ -39,11 +22,15 @@ def compute_super_large_inflow_ratio(
     z_window: int = 252,
     cache_root: str | None = None,
 ) -> pd.Series:
-    """超大单净流入 20d 均值 z-score。"""
-    from pathlib import Path
+    """超大单净流入 20d 均值 z-score。
 
-    root = Path(cache_root) if cache_root else Path("data_cache/market_data/daily")
-    daily = _load_super_large(root, start, end)
+    Args:
+        start/end: 日期区间 (含端点)
+        ma_window: 滚动均值窗口
+        z_window: z-score 滚动窗口
+        cache_root: **已废弃**, 保留参数仅为向后兼容; 数据现在走 ``StoreManager``
+    """
+    daily = _load_super_large(start, end)
     if daily.empty:
         return pd.Series(dtype=float)
     ma = daily.rolling(ma_window, min_periods=1).mean()

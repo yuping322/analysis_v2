@@ -823,6 +823,41 @@ def main() -> int:
         (out_dir / "report.md").write_text(report_text, encoding="utf-8")
         ctx.set_report(report_text)
 
+        # ── HTML report (richer: summary cards, champion dedup, per-category picks) ──
+        v3_report = Path("data_cache/temp/evaluation/full_scan_20260708/gate_results.csv")
+        v3_pass_set: set[str] | None = None
+        if v3_report.exists():
+            try:
+                v3_df = pd.read_csv(v3_report)
+                v3_pass_set = set(v3_df.loc[v3_df.get("gate_pass", False) == True, "factor"])  # noqa: E712
+            except Exception:  # noqa: BLE001
+                v3_pass_set = None
+
+        f2c = _build_category_lookup()
+        html_text = _render_html_report(
+            out_dir=out_dir,
+            start=START,
+            end=END,
+            min_files=MIN_FILES,
+            min_dates=MIN_DATES,
+            n_target=n_target,
+            n_p1_all=n_p1_all,
+            n_p1=n_p1,
+            workers=N_WORKERS,
+            chunk_size=CHUNK_SIZE,
+            elapsed_p1=time.time() - t_p1,
+            elapsed_p2=time.time() - t_p2,
+            elapsed_total=time.time() - started_at,
+            n_chunk_errors=len(chunk_errors),
+            results_top=results_top,
+            gate_df=gate_df,
+            champions=champions,
+            v3_pass=v3_pass_set,
+            f2c=f2c,
+        )
+        (out_dir / "report.html").write_text(html_text, encoding="utf-8")
+        logger.info(f"HTML report → {out_dir / 'report.html'}")
+
         ctx.set_exit_code(0)
         logger.info(f"=== DONE v4 ===")
         logger.info(f"  out_dir = {out_dir}")

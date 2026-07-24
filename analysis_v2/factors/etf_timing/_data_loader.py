@@ -1,7 +1,7 @@
 """统一数据加载入口 — etf_timing 因子专用。
 
 设计目标:
-- 替换 18 个 module 中 ``pd.read_parquet(.../date=*/data.parquet)`` 反模式
+- 替换 18 个 module 中直读 parquet 分区的反模式 (``.../date=*/data.parquet``)
 - 走 :class:`AutoDataSource` / :class:`StoreManager` 统一路径,享受:
   * schema 对齐 (PR #20 _align_read_schema)
   * AutoDataSource 多源路由 (storage → akshare/efinance/tushare fallback)
@@ -19,22 +19,22 @@ from typing import Any
 import pandas as pd
 
 __all__ = [
-    "load_stock_daily_panel",
-    "load_industry_daily_panel",
-    "load_index_daily_panel",
-    "load_etf_hist_panel",
     "load_ah_premium_series",
-    "load_index_valuation_panel",
     "load_bond_yield",
-    "load_pmi",
-    "load_m2_yoy",
-    "load_social_financing_yoy",
     "load_currency_exchange_rate",
+    "load_dragon_tiger_count",
+    "load_etf_hist_panel",
+    "load_index_daily_panel",
+    "load_index_valuation_panel",
+    "load_industry_daily_panel",
+    "load_limit_pool_count",
+    "load_m2_yoy",
     "load_margin_trading_total",
     "load_money_flow_super_large",
     "load_north_money_series",
-    "load_dragon_tiger_count",
-    "load_limit_pool_count",
+    "load_pmi",
+    "load_social_financing_yoy",
+    "load_stock_daily_panel",
 ]
 
 
@@ -47,16 +47,17 @@ def _store_manager() -> Any:
     Returns:
         analysis_v2.core.store.manager.StoreManager
     """
-    from analysis_v2.core.store import StoreManager
     from analysis_v2.core.schemas import TABLES as _T
+    from analysis_v2.core.store import StoreManager
 
     return StoreManager(str(_module_cache_root()), table_registry=_T)
 
 
 def _module_cache_root() -> Any:
+    """StoreManager base_dir — 与 StorageDataSource 默认一致 (data_cache/market_data)."""
     from analysis_v2.core.config import MARKET_DATA_DIR
 
-    return MARKET_DATA_DIR.parent  # data_cache/, 与 StoreManager 的 base_dir 对齐
+    return MARKET_DATA_DIR  # data_cache/market_data, storage_layer="daily" 自动加 daily/ 子目录
 
 
 def _data_source() -> Any:
@@ -99,6 +100,8 @@ def load_stock_daily_panel(start: str, end: str, columns: list[str] | None = Non
         return df
     if "date" in df.columns:
         df["date"] = pd.to_datetime(df["date"])
+    if "symbol" in df.columns:
+        df["symbol"] = df["symbol"].astype(str).str.upper()
     return df
 
 
@@ -113,6 +116,8 @@ def load_industry_daily_panel(start: str, end: str, columns: list[str] | None = 
         return df
     if "date" in df.columns:
         df["date"] = pd.to_datetime(df["date"])
+    if "industry_code" in df.columns:
+        df["industry_code"] = df["industry_code"].astype(str).str.upper()
     return df
 
 
@@ -126,15 +131,33 @@ def load_index_daily_panel(
 
     Args:
         index_codes: 若给定,只取这些指数 (如 ``["000300.SH", "000852.SH"]``)
+        columns: 自定义列名 (兼容旧分区 ts_code alias → 自动改名为 index_code)
+
+    Returns:
+        DataFrame, 含 ``date`` / ``index_code`` / ``close`` 列;
+        若磁盘是旧 schema (``ts_code``) 自动重命名。
     """
-    cols = columns or ["date", "index_code", "close"]
-    df = _read_full_market("index_daily", start, end, columns=cols)
+    df = _read_full_market("index_daily", start, end)
     if df.empty:
         return df
+    # 兼容旧分区 schema drift: ts_code → index_code, 或 symbol 列存了指数代码
+    if "ts_code" in df.columns and "index_code" not in df.columns:
+        df = df.rename(columns={"ts_code": "index_code"})
+    if "index_code" not in df.columns or df["index_code"].isna().all():
+        # 旧分区数据存在 symbol 列
+        if "symbol" in df.columns and df["symbol"].notna().any():
+            df["index_code"] = df["symbol"]
+    if "index_code" in df.columns:
+        # 规范化大小写 (磁盘可能是 000300.sh, 业务用 000300.SH)
+        df["index_code"] = df["index_code"].astype(str).str.upper()
     if "date" in df.columns:
         df["date"] = pd.to_datetime(df["date"])
     if index_codes and "index_code" in df.columns:
-        df = df[df["index_code"].isin(index_codes)].reset_index(drop=True)
+        codes_norm = [c.upper() for c in index_codes]
+        df = df[df["index_code"].isin(codes_norm)].reset_index(drop=True)
+    if columns:
+        keep = [c for c in columns if c in df.columns]
+        df = df[keep]
     return df
 
 
@@ -149,6 +172,8 @@ def load_etf_hist_panel(start: str, end: str, columns: list[str] | None = None) 
         return df
     if "date" in df.columns:
         df["date"] = pd.to_datetime(df["date"])
+    if "etf_code" in df.columns:
+        df["etf_code"] = df["etf_code"].astype(str).str.upper()
     return df
 
 
@@ -352,7 +377,7 @@ def _load_dragon_tiger_via_eventlive(start: str, end: str) -> pd.Series:
                 continue
             if df is None or df.empty:
                 continue
-            out[d.strftime("%Y-%m-%d")] = int(len(df))
+            out[d.strftime("%Y-%m-%d")] = len(df)
         s = pd.Series(out).sort_index()
         s.index = pd.to_datetime(s.index)
         return s
@@ -392,7 +417,7 @@ def _load_limit_pool_via_eventlive(start: str, end: str, sub: str) -> pd.Series:
                 continue
             if df is None or df.empty:
                 continue
-            out[d.strftime("%Y-%m-%d")] = int(len(df))
+            out[d.strftime("%Y-%m-%d")] = len(df)
         s = pd.Series(out).sort_index()
         s.index = pd.to_datetime(s.index)
         return s

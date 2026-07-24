@@ -5,38 +5,33 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from analysis_v2.factors.etf_timing._data_loader import load_etf_hist_panel
 
-def _load_etf_close_wide(cache_root, start: str, end: str) -> pd.DataFrame:
-    base = cache_root / "etf_hist"
-    dates = sorted(
-        d.name.split("=")[1]
-        for d in base.iterdir()
-        if d.is_dir() and d.name.startswith("date=")
-    )
-    dates = [d for d in dates if start <= d <= end]
-    rows = {}
-    for d in dates:
-        try:
-            t = pd.read_parquet(
-                base / f"date={d}" / "data.parquet", columns=["etf_code", "close"]
-            )
-            df = t.drop_duplicates("etf_code")
-            rows[d] = df.set_index("etf_code")["close"]
-        except Exception:
-            continue
-    wide = pd.DataFrame(rows).T
-    wide.index = pd.to_datetime(wide.index)
+
+def _load_etf_close_wide(start: str, end: str) -> pd.DataFrame:
+    """读 etf_hist 转宽表 (date × etf_code), 值为 close。"""
+    df = load_etf_hist_panel(start, end, columns=["date", "etf_code", "close"])
+    if df.empty:
+        return pd.DataFrame()
+    df = df.drop_duplicates(subset=["date", "etf_code"])
+    df["date"] = pd.to_datetime(df["date"])
+    wide = df.pivot(index="date", columns="etf_code", values="close").sort_index()
     return wide
 
 
 def compute_etf_dispersion(
     start: str, end: str, ret_window: int = 20, cache_root: str | None = None
 ) -> pd.Series:
-    """ETF 横截面 20d 涨幅 std/mean。"""
-    from pathlib import Path
+    """ETF 横截面 20d 涨幅 std/mean。
 
-    root = Path(cache_root) if cache_root else Path("data_cache/market_data/daily")
-    wide = _load_etf_close_wide(root, start, end)
+    Args:
+        start/end: 日期区间 (含端点)
+        ret_window: 涨跌回看窗口
+        cache_root: **已废弃**, 保留参数仅为向后兼容; 数据现在走 ``StoreManager``
+    """
+    wide = _load_etf_close_wide(start, end)
+    if wide.empty:
+        return pd.Series(dtype=float)
     ret = wide / wide.shift(ret_window) - 1
     std = ret.std(axis=1)
     mean = ret.mean(axis=1)

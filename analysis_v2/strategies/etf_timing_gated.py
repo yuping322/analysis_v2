@@ -26,7 +26,11 @@ import pandas as pd
 
 from .base import BaseStrategy
 from .etf_common import top_n_symbols, trailing_momentum
-from .etf_momentum_gated import DEFAULT_CASH_SYMBOL, DEFAULT_ETF_POOL, DEFAULT_ETF_POOL_17
+from .etf_momentum_gated import (
+    DEFAULT_CASH_SYMBOL,
+    DEFAULT_ETF_POOL,
+    DEFAULT_ETF_POOL_17,
+)
 from .registry import StrategyMeta, strategy_registry
 
 logger = logging.getLogger(__name__)
@@ -75,91 +79,83 @@ def _compute_gate_signal(gate_name: str, start: str, end: str) -> pd.Series:
 
     高信号 = 允许持仓, 低信号 = 减仓。
     """
-    from analysis_v2.factors.etf_timing.trend.donchian_breakout import compute_donchian_breakout
-    from analysis_v2.factors.etf_timing.trend.adx import compute_adx
-    from analysis_v2.factors.etf_timing.money_flow.north_money import compute_north_money_signal
     from analysis_v2.factors.etf_timing.industry_rotation.large_small_rotation import (
         compute_large_small_rotation,
+    )
+    from analysis_v2.factors.etf_timing.macro.usd_index_trend import (
+        compute_usd_index_trend,
+    )
+    from analysis_v2.factors.etf_timing.money_flow.north_money import (
+        compute_north_money_signal,
     )
     from analysis_v2.factors.etf_timing.valuation.index_pe_percentile import (
         compute_index_pe_percentile,
     )
-    from analysis_v2.factors.etf_timing.macro.usd_index_trend import compute_usd_index_trend
 
     if gate_name == "D1_donchian":
         # 对 HS300 ETF 510300.SH 计算 Donchian 20d 突破
-        from pathlib import Path
-        base = Path("data_cache/market_data/daily/etf_hist")
-        dates = sorted(
-            d.name.split("=")[1] for d in base.iterdir() if d.is_dir() and d.name.startswith("date=")
+        from analysis_v2.factors.etf_timing._data_loader import load_etf_hist_panel
+
+        df = load_etf_hist_panel(
+            start, end, columns=["date", "etf_code", "close", "_source"]
         )
-        dates = [d for d in dates if start <= d <= end]
-        rows = {}
-        for d in dates:
-            try:
-                df = pd.read_parquet(base / f"date={d}" / "data.parquet",
-                                     columns=["etf_code", "close", "_source"])
-            except Exception:
-                continue
-            df = df[df["etf_code"] == "510300.SH"]
-            if df.empty:
-                continue
-            df = df.sort_values("_source", ascending=False).drop_duplicates("etf_code", keep="first")
-            rows[d] = float(df["close"].iloc[0])
-        s = pd.Series(rows).sort_index()
-        s.index = pd.to_datetime(s.index)
+        if df.empty or "close" not in df.columns:
+            return pd.Series(dtype=float)
+        df = df[df["etf_code"] == "510300.SH"]
+        if df.empty:
+            return pd.Series(dtype=float)
+        if "_source" in df.columns:
+            df = df.sort_values("_source", ascending=False).drop_duplicates(
+                ["date", "etf_code"], keep="first"
+            )
+        else:
+            df = df.drop_duplicates(subset=["date", "etf_code"])
+        s = df.set_index("date")["close"].astype(float).sort_index()
         # 20d 高点突破
         prev_high = s.shift(1).rolling(20, min_periods=20).max()
         sig = (s > prev_high).astype(float)
         # 用 ffill 而非 bfill: warmup 期间无知 -> 默认空仓 (0.0), 避免 bfill 用未来信号
         return sig.ffill().fillna(0.0)
-    elif gate_name == "D1_adx":
+    if gate_name == "D1_adx":
         # V2 dual-MA 趋势门控: HS300 close > MA60 AND MA20 > MA60 (多头排列)
         # 子期间 sub_std 从 V0 的 1.01 降到 0.30 (5 段全 >= 0.12), 显著稳健。
         # 2026-07-22 变体对比验证 (/tmp/d1_adx_variants.py):
         #   V0 (close>MA20)        sub_std=1.01 (含 -0.68 子段)
         #   V1 (close>MA60)        sub_std=0.40 (IS Sharpe 0.57)
         #   V2 (close>MA60 & MA20>MA60) sub_std=0.30 (Full Sharpe 0.63, 全段稳健) <-- 本实现
-        from pathlib import Path
-        base = Path("data_cache/market_data/daily/index_daily")
-        dates = sorted(
-            d.name.split("=")[1] for d in base.iterdir() if d.is_dir() and d.name.startswith("date=")
+        from analysis_v2.factors.etf_timing._data_loader import load_index_daily_panel
+
+        df = load_index_daily_panel(
+            start,
+            end,
+            index_codes=["000300.SH"],
+            columns=["date", "index_code", "close"],
         )
-        dates = [d for d in dates if start <= d <= end]
-        rows = {}
-        for d in dates:
-            try:
-                df = pd.read_parquet(base / f"date={d}" / "data.parquet",
-                                     columns=["index_code", "close"])
-            except Exception:
-                continue
-            df = df.drop_duplicates("index_code")
-            sub = df[df["index_code"] == "000300.SH"]
-            if not sub.empty:
-                rows[d] = float(sub["close"].iloc[0])
-        s = pd.Series(rows).sort_index()
-        s.index = pd.to_datetime(s.index)
+        if df.empty or "close" not in df.columns:
+            return pd.Series(dtype=float)
+        df = df.dropna(subset=["close"]).drop_duplicates(subset=["date"])
+        s = df.set_index("date")["close"].astype(float).sort_index()
         ma20 = s.rolling(20, min_periods=20).mean()
         ma60 = s.rolling(60, min_periods=60).mean()
         trend = ((s > ma60) & (ma20 > ma60)).astype(float)
         # 用 ffill 而非 bfill: warmup 期间无知 -> 默认空仓 (0.0), 避免 bfill 用未来信号
         return trend.ffill().fillna(0.0)
-    elif gate_name == "D4_north":
+    if gate_name == "D4_north":
         z = compute_north_money_signal(start, end)
         return (z > 0).astype(float).reindex(z.index).fillna(0.0)
-    elif gate_name == "D5_large_small":
+    if gate_name == "D5_large_small":
         # V1_strict: z > 0.5 (强趋势过滤; 仅在大盘明显占优时允许)
         # 2026-07-22 变体对比: V0 (z>0) Full=0.34 SubStd=0.71; V1 (z>0.5) Full=0.51 SubStd=0.69
         z = compute_large_small_rotation(start, end)
         return (z > 0.5).astype(float).reindex(z.index).fillna(0.0)
-    elif gate_name == "D7_pe":
+    if gate_name == "D7_pe":
         # V2_falling: pct < 0.7 AND pct < pct.shift(60) (PE 在下行 → 加仓)
         # 2026-07-22 变体对比: V0 (<0.7) Full=0.53 SubStd=0.88 含负段; V2 Full=0.71 SubStd=0.48 全段≥0.11
         pct = compute_index_pe_percentile(start, end)
         sig = ((pct < 0.7) & (pct < pct.shift(60))).astype(float)
         # 用 ffill 而非 bfill: warmup 期间无知 -> 默认中性 (0.5), 避免 bfill 用未来信号
         return sig.ffill().fillna(0.5)
-    elif gate_name == "D8_usd":
+    if gate_name == "D8_usd":
         # V1_strict: z > 0.5 (USD 明显走弱时才加仓 QDII)
         # 2026-07-22 变体对比: V0 (z>0) Full=0.47 SubStd=0.71; V1 (z>0.5) Full=0.51 SubStd=0.56
         z = compute_usd_index_trend(start, end)
@@ -449,7 +445,7 @@ class ETFTimingCompositeStrategy(BaseStrategy):
             ts_norm = pd.to_datetime(date_str).normalize()
             total_w = sum(self.gate_weights)
             vote = 0.0
-            for g, w in zip(self.gates, self.gate_weights):
+            for g, w in zip(self.gates, self.gate_weights, strict=False):
                 gate = gates.get(g, pd.Series(dtype=float))
                 if gate is None or gate.empty:
                     continue

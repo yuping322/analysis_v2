@@ -5,38 +5,35 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from analysis_v2.factors.etf_timing._data_loader import load_stock_daily_panel
 
-def _load_daily_change(cache_root, start: str, end: str) -> pd.Series:
-    """加载全 A 日 change_pct, 计算每日上涨占比。"""
-    dates = sorted(
-        d.name.split("=")[1]
-        for d in (cache_root / "stock_daily").iterdir()
-        if d.is_dir() and d.name.startswith("date=")
-    )
-    dates = [d for d in dates if start <= d <= end]
-    out = {}
-    for d in dates:
-        try:
-            t = pd.read_parquet(
-                cache_root / "stock_daily" / f"date={d}" / "data.parquet",
-                columns=["symbol", "close", "pre_close"],
-            )
-        except Exception:
-            continue
-        df = t.drop_duplicates("symbol")
-        chg = (df["close"] - df["pre_close"]) / df["pre_close"].replace(0, pd.NA)
-        # 改 np.nan 避免 NAType 污染
-        chg = (df["close"] - df["pre_close"]) / df["pre_close"].replace(0, np.nan)
-        out[d] = float((chg > 0).sum()) / max(len(chg), 1)
-    return pd.Series(out).sort_index()
+
+def _load_daily_change(start: str, end: str) -> pd.Series:
+    """每日上涨股票占比 (全 A)."""
+    df = load_stock_daily_panel(start, end, columns=["date", "symbol", "close", "pre_close"])
+    if df.empty:
+        return pd.Series(dtype=float)
+    df = df.drop_duplicates(subset=["date", "symbol"])
+    chg = (df["close"] - df["pre_close"]) / df["pre_close"].replace(0, np.nan)
+    df = df.loc[chg.dropna().index].copy()
+    df["chg"] = chg.dropna()
+    df["date"] = pd.to_datetime(df["date"])
+    grp = df.groupby("date")["chg"]
+    out = grp.apply(lambda s: float((s > 0).sum()) / max(len(s), 1))
+    return out.sort_index()
 
 
 def compute_advance_ratio(
     start: str, end: str, ma_window: int = 5, cache_root: str | None = None
 ) -> pd.Series:
-    """每日上涨占比 (全 A), 然后滚动 ma_window 日平均。"""
-    from pathlib import Path
+    """每日上涨占比 (全 A), 然后滚动 ma_window 日平均。
 
-    root = Path(cache_root) if cache_root else Path("data_cache/market_data/daily")
-    daily = _load_daily_change(root, start, end)
+    Args:
+        start/end: 日期区间 (含端点)
+        ma_window: 滚动均值窗口
+        cache_root: **已废弃**, 保留参数仅为向后兼容; 数据现在走 ``StoreManager``
+    """
+    daily = _load_daily_change(start, end)
+    if daily.empty:
+        return pd.Series(dtype=float)
     return daily.rolling(ma_window, min_periods=1).mean()

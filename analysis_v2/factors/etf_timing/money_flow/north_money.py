@@ -9,32 +9,12 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from analysis_v2.factors.etf_timing._data_loader import load_north_money_series
 
-def _load_north(cache_root, start: str, end: str) -> pd.Series:
-    base = cache_root / "north_money"
-    dates = sorted(
-        d.name.split("=")[1]
-        for d in base.iterdir()
-        if d.is_dir() and d.name.startswith("date=")
-    )
-    dates = [d for d in dates if start <= d <= end]
-    rows = {}
-    for d in dates:
-        try:
-            t = pd.read_parquet(base / f"date={d}" / "data.parquet")
-            df = t
-            if "north_net_inflow" in df.columns:
-                val = float(df["north_net_inflow"].sum())
-            elif "net_inflow" in df.columns:
-                val = float(df["net_inflow"].sum())
-            else:
-                val = 0.0
-            rows[d] = val
-        except Exception:
-            continue
-    s = pd.Series(rows).sort_index()
-    s.index = pd.to_datetime(s.index)
-    return s
+
+def _load_north(start: str, end: str) -> pd.Series:
+    """北向每日净流入 (storage 优先 → EventLive fallback)."""
+    return load_north_money_series(start, end)
 
 
 def compute_north_money_signal(
@@ -44,11 +24,18 @@ def compute_north_money_signal(
     z_window: int = 252,
     cache_root: str | None = None,
 ) -> pd.Series:
-    """北向 10d 累计净流入 z-score, 高 → 强资金。"""
-    from pathlib import Path
+    """北向 10d 累计净流入 z-score, 高 → 强资金。
 
-    root = Path(cache_root) if cache_root else Path("data_cache/market_data/daily")
-    daily = _load_north(root, start, end)
+    Args:
+        start/end: 日期区间 (含端点)
+        lookback: 累计净流入回看窗口
+        z_window: z-score 滚动窗口
+        cache_root: **已废弃**, 保留参数仅为向后兼容; 数据现在走 ``StoreManager`` /
+            ``EventLive`` (AGENTS.md "11 类按需实时拉")
+    """
+    daily = _load_north(start, end)
+    if daily.empty:
+        return pd.Series(dtype=float)
     cum = daily.rolling(lookback, min_periods=1).sum()
     roll_mean = cum.rolling(z_window, min_periods=int(z_window * 0.3)).mean()
     roll_std = cum.rolling(z_window, min_periods=int(z_window * 0.3)).std()

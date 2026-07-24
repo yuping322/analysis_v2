@@ -574,9 +574,13 @@ class StorageDataSource(AbstractDataSource):
                 parq = sorted(glob.glob(os.path.join(part_dir, "*.parquet")))
                 if not parq:
                     continue
+                # 适配 tushare dump 的 ts_code 列名（schema 期望 index_code，
+                # 但历史分区里实际是 ts_code 或 symbol）
                 seg = pd.read_parquet(
                     parq[0],
                     columns=[
+                        "ts_code",
+                        "symbol",
                         "index_code",
                         "open",
                         "high",
@@ -587,6 +591,12 @@ class StorageDataSource(AbstractDataSource):
                     ],
                 )
                 seg["date"] = pd.Timestamp(dt_str)
+                # 统一列名到 index_code
+                if "index_code" not in seg.columns or seg["index_code"].isna().all():
+                    for alt in ("ts_code", "symbol"):
+                        if alt in seg.columns and not seg[alt].isna().all():
+                            seg["index_code"] = seg[alt]
+                            break
                 m = seg["index_code"].isin(index_codes)
                 if not m.any():
                     continue

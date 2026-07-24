@@ -8,28 +8,11 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from analysis_v2.factors.etf_timing._data_loader import load_margin_trading_total
 
-def _load_margin_total(cache_root, start: str, end: str) -> pd.Series:
-    base = cache_root / "margin_trading"
-    dates = sorted(
-        d.name.split("=")[1]
-        for d in base.iterdir()
-        if d.is_dir() and d.name.startswith("date=")
-    )
-    dates = [d for d in dates if start <= d <= end]
-    rows = {}
-    for d in dates:
-        try:
-            t = pq.read_table(
-                base / f"date={d}" / "data.parquet", columns=["margin_balance"]
-            )
-            df = t
-            rows[d] = float(df["margin_balance"].sum())
-        except Exception:
-            continue
-    s = pd.Series(rows).sort_index()
-    s.index = pd.to_datetime(s.index)
-    return s
+
+def _load_margin_total(start: str, end: str) -> pd.Series:
+    return load_margin_trading_total(start, end)
 
 
 def compute_margin_balance_change(
@@ -39,11 +22,17 @@ def compute_margin_balance_change(
     z_window: int = 60,
     cache_root: str | None = None,
 ) -> pd.Series:
-    """融资余额 5d 变化率 z-score。"""
-    from pathlib import Path
+    """融资余额 5d 变化率 z-score。
 
-    root = Path(cache_root) if cache_root else Path("data_cache/market_data/daily")
-    daily = _load_margin_total(root, start, end)
+    Args:
+        start/end: 日期区间 (含端点)
+        lookback: 变化率回看窗口
+        z_window: z-score 滚动窗口
+        cache_root: **已废弃**, 保留参数仅为向后兼容; 数据现在走 ``StoreManager``
+    """
+    daily = _load_margin_total(start, end)
+    if daily.empty:
+        return pd.Series(dtype=float)
     pct = daily.pct_change(lookback)
     roll_mean = pct.rolling(z_window, min_periods=int(z_window * 0.3)).mean()
     roll_std = pct.rolling(z_window, min_periods=int(z_window * 0.3)).std()

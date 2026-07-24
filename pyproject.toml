@@ -216,6 +216,23 @@ ignore = [
     "BLE001",      # blind except
     "N806",        # 非 UPPER_CASE 全局常量
     "T201",
+    "RET504",      # return var (style)
+    "PD010",       # pivot vs pivot_table (向量化因子需 pivot)
+    "TRY300",      # try-else style
+    "PLR0912",     # too many branches
+    "PLR0915",     # too many statements
+    "PLW2901",     # loop var overwritten
+]
+"analysis_v2/strategies/etf_timing_gated.py" = [
+    "PLC0415",     # lazy import (避免循环 / 数据源 lazy 装载)
+    "PLR0911",     # too many return statements (gate dispatcher)
+    "PLR0912",     # too many branches
+    "PLR0915",     # too many statements
+    "PERF203",     # try-except in loop (按日容错加载)
+    "TRY003",      # exception msg style
+    "EM102",       # f-string exception
+    "RET505",      # else after return (dispatch chain)
+    "C901",        # too complex (gate dispatcher + ChainManager)
 ]
 "scripts/migrate/rebuild_stock_info.py" = ["INP001", "DTZ006", "DTZ007", "RET504", "F401"]
 "scripts/migrate/clean_fund_and_block_deal.py" = ["INP001"]

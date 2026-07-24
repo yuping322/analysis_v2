@@ -3578,9 +3578,11 @@ def default_staged_plan(today: str) -> list[dict]:
             "start_date": "2026-01-01",
             "workers": 1,
         },
-        # Batch 4: call_auction
+        # Batch 4: call_auction -- disabled. EastMoney/AKShare 集合竞价接口对单标的可用，
+        # 对全市场只有 7% 覆盖率，加 2 个 schema-外字段 (datetime/trade_type)，
+        # 默认 daily sync 会死循环。推荐按需 (analysis-v2 data event call_auction --symbol X --date D)。
         {
-            "tables": ["call_auction"],
+            "tables": [],
             "symbols": 200,
             "start_date": "2026-04-01",
             "workers": 1,
