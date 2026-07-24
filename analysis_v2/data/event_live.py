@@ -19,6 +19,7 @@
     from analysis_v2.data.event_live import EventLive
     df = EventLive().limit_up_pool("2026-07-08", write_cache=True)
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -91,9 +92,7 @@ def fetch(
         if table in _UNSUPPORTED:
             err_msg = _UNSUPPORTED[table]
             raise NotImplementedError(err_msg)
-        err_msg = (
-            f"Unknown event table {table!r}. Supported: {supported_tables()}"
-        )
+        err_msg = f"Unknown event table {table!r}. Supported: {supported_tables()}"
         raise ValueError(err_msg)
 
     ds = source or AutoDataSource()
@@ -109,6 +108,66 @@ def fetch(
         cache_date = date or datetime.now(_SH_TZ).strftime("%Y-%m-%d")
         _write_to_cache(table, cache_date, df)
     return df
+
+
+def load_event_panel(  # noqa: C901
+    subdir: str,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    columns: list[str] | None = None,
+) -> pd.DataFrame | None:
+    """从缓存的事件 Parquet 分区加载面板数据，返回 (date, symbol, ...) DataFrame。
+
+    这是上层（factors, evaluation）读取事件缓存的标准入口。
+    替代直接 pd.read_parquet / glob / pathlib 遍历 date=* 目录的反模式。
+
+    Args:
+        subdir: 子目录名（如 block_trade, dragon_tiger, margin_trading）
+        start_date: 起始日期 YYYY-MM-DD，None = 不限制
+        end_date: 截止日期 YYYY-MM-DD，None = 不限制
+        columns: 需要读取的额外业务列（symbol 和 date 自动添加）
+
+    Returns:
+        DataFrame 包含 date, symbol, <columns>；无可读数据时返回 None
+    """
+    base = CACHE_DIR / "market_data" / "daily" / subdir
+    if not base.exists():
+        return None
+
+    dirs = sorted(d for d in base.glob("date=*"))
+    if start_date:
+        dirs = [d for d in dirs if d.name.split("=")[1] >= start_date]
+    if end_date:
+        dirs = [d for d in dirs if d.name.split("=")[1] <= end_date]
+    if not dirs:
+        return None
+
+    read_cols = ["symbol"]
+    if columns:
+        for c in columns:
+            if c not in read_cols:
+                read_cols.append(c)
+
+    pieces: list[pd.DataFrame] = []
+    for d in dirs:
+        date_str = d.name.split("=")[1]
+        for fn in ("data.parquet", "part_0000.parquet", "data_0.parquet"):
+            fpath = d / fn
+            if fpath.exists():
+                try:
+                    df = pd.read_parquet(fpath, columns=read_cols)
+                    df["date"] = pd.to_datetime(date_str)
+                    pieces.append(df)
+                except Exception:  # noqa: S110
+                    pass  # corrupt/missing file, skip silently
+                break
+
+    if not pieces:
+        return None
+
+    result = pd.concat(pieces, ignore_index=True)
+    result["symbol"] = result["symbol"].str.lower().str.strip()
+    return result
 
 
 class EventLive:

@@ -668,7 +668,7 @@ class SessionDataSource:
                 processed = processed.drop_duplicates(subset="date", keep="last")
                 processed.index = pd.to_datetime(processed["date"])
                 processed.index.name = None
-                self._valuation[str(sym)] = processed
+                self._valuation[str(sym).lower()] = processed
 
             logger.info(
                 "Cached stock_valuation: %d symbols (%d rows, %.1f MB)",
@@ -678,9 +678,11 @@ class SessionDataSource:
             )
 
         # 对未预加载到的 symbol 填充空 DataFrame，避免回退到全表扫
+        # 注意：占位 key 也用 lower-case，与 get_valuation() 的 lookup 路径保持一致
         for sym in symbols:
-            if sym not in self._valuation:
-                self._valuation[sym] = pd.DataFrame()
+            sym_l = str(sym).lower()
+            if sym_l not in self._valuation:
+                self._valuation[sym_l] = pd.DataFrame()
 
     def _preload_raw_data(self, symbols, end_date, lookback_start):
         # Tables already preloaded by dedicated methods — skip them here
@@ -783,8 +785,9 @@ class SessionDataSource:
 
             # 对未预加载到的 symbol 填充空 DataFrame，避免后续回退到全表扫
             for sym in symbols:
-                if sym not in self._raw_cache[name]:
-                    self._raw_cache[name][sym] = pd.DataFrame()
+                sym_l = str(sym).lower()
+                if sym_l not in self._raw_cache[name]:
+                    self._raw_cache[name][sym_l] = pd.DataFrame()
             logger.info(
                 "  %s cached: %d symbols (+%d empty fill)",
                 name,
@@ -1297,7 +1300,7 @@ class SessionDataSource:
             if sym_str in self._valuation:
                 return
 
-            uncached = [s for s in self._symbols if s not in self._valuation]
+            uncached = [s for s in self._symbols if str(s).lower() not in self._valuation]
             if not uncached:
                 return
 
@@ -1308,7 +1311,7 @@ class SessionDataSource:
             )
 
             for s in uncached:
-                self._valuation[s] = pd.DataFrame()
+                self._valuation[str(s).lower()] = pd.DataFrame()
 
             try:
                 df = self._engine.batch_load(
@@ -1719,7 +1722,7 @@ class SessionDataSource:
             cache_dict[symbol_key] = pd.DataFrame()
             return pd.DataFrame()
 
-        uncached = [s for s in self._symbols if s not in cache_dict]
+        uncached = [s for s in self._symbols if str(s).lower() not in cache_dict]
         if not uncached:
             return cache_dict.get(symbol_key)
 
@@ -1760,8 +1763,9 @@ class SessionDataSource:
                 cache_dict[str(sym).lower()] = processed
 
         for s in uncached:
-            if s not in cache_dict:
-                cache_dict[s] = pd.DataFrame()
+            sl = str(s).lower()
+            if sl not in cache_dict:
+                cache_dict[sl] = pd.DataFrame()
 
         logger.info(
             "Batch-loaded %s: %d/%d symbols cached",

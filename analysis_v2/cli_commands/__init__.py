@@ -56,6 +56,7 @@ _DOMAIN_SPECS: list[tuple[str, str]] = [
     ("fusion",   f"{_PACKAGE}.fusion"),
     ("score",    f"{_PACKAGE}.score"),
     ("ml",       f"{_PACKAGE}.ml"),
+    ("news",     f"{_PACKAGE}.news"),  # 2026-07-24: 注册 cli_commands/news.py（discover-concepts / sector-rank / concept-heat / collect-raw / afterhours-scan）
 ]
 
 for _name, _path in _DOMAIN_SPECS:

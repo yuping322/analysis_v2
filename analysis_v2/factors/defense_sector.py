@@ -22,6 +22,10 @@ Industry Factors:
 from __future__ import annotations
 
 import logging
+<<<<<<< Updated upstream
+=======
+import time
+>>>>>>> Stashed changes
 
 import pandas as pd
 
@@ -33,6 +37,7 @@ from .defense_panel_base import load_industry_close_panel
 
 logger = logging.getLogger(__name__)
 
+<<<<<<< Updated upstream
 # 走配置常量，禁止 FACTOR_CACHE_DIR.parent 拼接路径
 _META_INDUSTRY_DIR = MARKET_DATA_DIR / "meta" / "industry"
 _INDUSTRY_DAILY_DIR = MARKET_DATA_DIR / "daily" / "industry_daily"
@@ -46,6 +51,18 @@ def _load_industry_map() -> dict[str, str] | None:
         if meta is None or meta.empty or "industry_l1" not in meta.columns:
             return None
         return dict(zip(meta["symbol"].str.lower(), meta["industry_l1"]))
+=======
+
+def _load_industry_map() -> dict[str, str] | None:
+    """加载最新的 stock→industry 映射（走 FactorCache）。"""
+    try:
+        from analysis_v2.core.factor_cache import FactorCache
+        cache = FactorCache()
+        df = cache.load_meta_panel("industry")
+        if df is None or df.empty:
+            return None
+        return df.set_index("symbol")["industry_l1"].to_dict()
+>>>>>>> Stashed changes
     except Exception:
         return None
 
@@ -55,11 +72,29 @@ def _load_industry_daily(
     end_date: str | None,
     count: int = 250,
 ) -> pd.DataFrame | None:
+<<<<<<< Updated upstream
     """加载行业指数日线 close panel。"""
     parent = str(FACTOR_CACHE_DIR.parent)
     sd = start_date or "2000-01-01"
     ed = end_date or "2030-12-31"
     return load_industry_close_panel(parent, sd, ed)
+=======
+    """加载行业指数日线 close panel（走 EventLive）。"""
+    from analysis_v2.data.event_live import load_event_panel
+    panel = load_event_panel(
+        "industry_daily",
+        start_date=start_date,
+        end_date=end_date,
+        columns=["industry_code", "close"],
+    )
+    if panel is None or panel.empty:
+        return None
+    pivot = panel.pivot_table(index="date", columns="industry_code", values="close", aggfunc="first")
+    pivot = pivot.sort_index().astype(float)
+    if not isinstance(pivot.index, pd.DatetimeIndex):
+        pivot.index = pd.to_datetime(pivot.index)
+    return pivot
+>>>>>>> Stashed changes
 
 
 # ── Sector Rotation 行业轮动 ──────────────────────────────────

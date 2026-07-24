@@ -153,7 +153,9 @@ class FactorCache:
                 if ohlcv_fallback:
                     panel = self._ohlcv_fallback(name, start, end)
                 if panel is None or panel.empty:
-                    logger.debug("Factor '%s' not available in %s → %s", name, start, end)
+                    logger.debug(
+                        "Factor '%s' not available in %s → %s", name, start, end
+                    )
                     continue
             if ffill_days > 0:
                 panel = self._forward_fill(panel, start, end, max_gap=ffill_days)
@@ -177,8 +179,11 @@ class FactorCache:
             (factors_dict, returns_panel) 日期索引已对齐
         """
         factors = self.get_many(
-            names, start, end,
-            ffill_days=ffill_days, ohlcv_fallback=ohlcv_fallback,
+            names,
+            start,
+            end,
+            ffill_days=ffill_days,
+            ohlcv_fallback=ohlcv_fallback,
             return_format="dict",
         )
         returns = self.daily_returns(start, end)
@@ -235,7 +240,10 @@ class FactorCache:
         raw = pd.concat(records, ignore_index=True)
         raw["date"] = pd.to_datetime(raw["date"])
         panel = raw.pivot_table(
-            index="date", columns="symbol", values="change_pct", aggfunc="first",
+            index="date",
+            columns="symbol",
+            values="change_pct",
+            aggfunc="first",
         )
         panel = panel.apply(pd.to_numeric, errors="coerce")
         panel = panel.sort_index()
@@ -249,7 +257,9 @@ class FactorCache:
                 bad_dates.append(dt)
         if bad_dates:
             logger.warning(
-                "Returns: removing %d/%d low-coverage dates", len(bad_dates), len(panel),
+                "Returns: removing %d/%d low-coverage dates",
+                len(bad_dates),
+                len(panel),
             )
             panel = panel.drop(index=bad_dates)
 
@@ -259,13 +269,17 @@ class FactorCache:
 
         logger.info(
             "Loaded daily returns: %d dates, %d symbols",
-            len(panel), len(panel.columns),
+            len(panel),
+            len(panel.columns),
         )
         self._returns_cache[cache_key] = panel
         return panel
 
     def list_available(
-        self, start: str, end: str, min_pct: float = 0.1,
+        self,
+        start: str,
+        end: str,
+        min_pct: float = 0.1,
     ) -> list[str]:
         """列出日期范围内至少 *min_pct* 比例的日期有数据的因子。
 
@@ -296,7 +310,9 @@ class FactorCache:
         return sorted(f for f, count in factor_count.items() if count >= min_dates)
 
     def list_available_with_dates(
-        self, start: str, end: str,
+        self,
+        start: str,
+        end: str,
     ) -> dict[str, dict]:
         """列出日期范围内每个因子的 first_date / last_date / n_dates。
 
@@ -336,7 +352,10 @@ class FactorCache:
         return records
 
     def availability(
-        self, names: list[str], start: str, end: str,
+        self,
+        names: list[str],
+        start: str,
+        end: str,
     ) -> dict[str, dict]:
         """检查每个因子的数据可用性详情。
 
@@ -373,7 +392,6 @@ class FactorCache:
             }
         return result
 
-    
     # ── 行情面板加载 ────────────────────────────────────────────
 
     def load_market_panel(
@@ -395,7 +413,15 @@ class FactorCache:
             {col: DataFrame(date×symbol)}
         """
         if columns is None:
-            columns = ["close", "open", "high", "low", "volume", "amount", "turnover_rate"]
+            columns = [
+                "close",
+                "open",
+                "high",
+                "low",
+                "volume",
+                "amount",
+                "turnover_rate",
+            ]
 
         base = self._cache_dir / "market_data" / "daily" / "stock_daily"
         if not base.exists():
@@ -435,7 +461,10 @@ class FactorCache:
                 logger.debug("Column '%s' not in market data, skipping", col)
                 continue
             panel = raw.pivot_table(
-                index="date", columns="symbol", values=col, aggfunc="first",
+                index="date",
+                columns="symbol",
+                values=col,
+                aggfunc="first",
             )
             panel = panel.apply(pd.to_numeric, errors="coerce").sort_index()
             # 低质量日期过滤
@@ -449,7 +478,9 @@ class FactorCache:
 
         logger.info(
             "Loaded market panel: %d columns, %d dates, %d symbols",
-            len(panels), len(panels.get("close", pd.DataFrame())), len(panels.get("close", pd.DataFrame()).columns),
+            len(panels),
+            len(panels.get("close", pd.DataFrame())),
+            len(panels.get("close", pd.DataFrame()).columns),
         )
         return panels
 
@@ -483,7 +514,11 @@ class FactorCache:
             # 否则按自定义 partition_key 走日期分区
             if ignore_partition:
                 return self._load_meta_partitions(
-                    meta_base, start, end, table, partition_key=partition_key,
+                    meta_base,
+                    start,
+                    end,
+                    table,
+                    partition_key=partition_key,
                 )
             return meta_base  # type: ignore[return-value]
 
@@ -492,15 +527,23 @@ class FactorCache:
         if daily_base.exists():
             if ignore_partition:
                 return self._load_meta_partitions(
-                    daily_base, start, end, table, partition_key=partition_key,
+                    daily_base,
+                    start,
+                    end,
+                    table,
+                    partition_key=partition_key,
                 )
             return daily_base  # type: ignore[return-value]
 
-        logger.warning("Meta table '%s' not found at %s or %s", table, meta_base, daily_base)
+        logger.warning(
+            "Meta table '%s' not found at %s or %s", table, meta_base, daily_base
+        )
         return pd.DataFrame()
 
     def _load_meta_snapshot(
-        self, base: Path, table: str,
+        self,
+        base: Path,
+        table: str,
     ) -> pd.DataFrame:
         """加载单快照 meta 表（例如 industry 的 fetch_date=latest）。"""
         dirs = sorted(base.glob("fetch_date=*"))
@@ -514,14 +557,22 @@ class FactorCache:
             df = pd.read_parquet(parquets[0])
             if "symbol" in df.columns:
                 df["symbol"] = df["symbol"].str.lower()
-            logger.info("Loaded meta snapshot '%s': %d rows from %s", table, len(df), latest.name)
+            logger.info(
+                "Loaded meta snapshot '%s': %d rows from %s",
+                table,
+                len(df),
+                latest.name,
+            )
             return df
         except Exception as e:
             logger.warning("Failed to load meta snapshot '%s': %s", table, e)
             return pd.DataFrame()
 
     def _load_meta_partitions(
-        self, base: Path, start: str | None, end: str | None,
+        self,
+        base: Path,
+        start: str | None,
+        end: str | None,
         table: str,
         partition_key: str = "date",
     ) -> dict[str, pd.DataFrame]:
@@ -546,12 +597,19 @@ class FactorCache:
                     break
                 except Exception:
                     continue
-        logger.info("Loaded meta partitions '%s': %d dates (sample: %s)", table, len(result), base)
+        logger.info(
+            "Loaded meta partitions '%s': %d dates (sample: %s)",
+            table,
+            len(result),
+            base,
+        )
         return result
 
-# ── Internal: 因子面板加载 ─────────────────────────────────────
+    # ── Internal: 因子面板加载 ─────────────────────────────────────
 
-    def _load_panels(self, start: str, end: str, factors: list[str] | None = None) -> dict[str, pd.DataFrame]:
+    def _load_panels(
+        self, start: str, end: str, factors: list[str] | None = None
+    ) -> dict[str, pd.DataFrame]:
         """加载并缓存因子面板（质量检查自动执行）。
 
         Args:
@@ -606,7 +664,7 @@ class FactorCache:
                 raw = raw[~raw["date"].isin(pd.to_datetime(zero))]
 
         # 构建面板
-        panels = self._build_panels(raw)
+        panels = self._build_panels(raw, factors=factor_set)
         del raw  # 释放中间数据（约 17 GB）
 
         # 克隆日期检查只在全量加载时做
@@ -615,11 +673,15 @@ class FactorCache:
             if clones:
                 logger.warning("Clone dates removed: %d dates", len(clones))
                 for key in list(panels.keys()):
-                    panels[key] = panels[key][~panels[key].index.isin(pd.to_datetime(clones))]
+                    panels[key] = panels[key][
+                        ~panels[key].index.isin(pd.to_datetime(clones))
+                    ]
 
         logger.info(
             "Loaded %d factor panels, %d dates, %d symbols (%.1fs)",
-            len(panels), n_dates, n_symbols,
+            len(panels),
+            n_dates,
+            n_symbols,
             time.time() - t0,
         )
 
@@ -627,7 +689,9 @@ class FactorCache:
         return panels
 
     def _scan_date_dirs(
-        self, s_dt: pd.Timestamp, e_dt: pd.Timestamp,
+        self,
+        s_dt: pd.Timestamp,
+        e_dt: pd.Timestamp,
     ) -> list[Path]:
         """扫描日期范围内的因子缓存目录。"""
         base = self._cache_dir / "factors"
@@ -650,7 +714,9 @@ class FactorCache:
                     continue
         return dirs
 
-    def _load_date_parquet(self, d: Path, factors: set[str] | None = None) -> pd.DataFrame | None:
+    def _load_date_parquet(
+        self, d: Path, factors: set[str] | None = None
+    ) -> pd.DataFrame | None:
         """加载一个日期目录下的所有 parquet 文件并合并。
 
         Args:
@@ -667,33 +733,38 @@ class FactorCache:
                 if factors is not None:
                     schema = pq.read_schema(fp)
                     avail_cols = {f.name for f in schema}
-                    needed = factors & (avail_cols - {"date", "symbol"})
-                    if not needed:
-                        # 大小写不敏感 fallback：talib 因子早期入库用 mixed-case
-                        # (talib_RSI_14), 后期才统一下划线小写 (talib_rsi_14).
-                        # 把请求名小写化匹配 mixed-case 列，命中则读出后 rename.
-                        factors_lower = {f.lower() for f in factors}
-                        avail_lower = {c.lower(): c for c in avail_cols
-                                        if c not in ("date", "symbol")}
-                        needed_lower = factors_lower & set(avail_lower.keys())
-                        if not needed_lower:
-                            continue
-                        # 真实列名 (原拼写)
-                        real_cols = [avail_lower[c] for c in needed_lower]
-                        cols = ["date", "symbol"] + sorted(real_cols)
-                        df = pd.read_parquet(fp, columns=cols)
-                        # 把 mixed-case 列名规范成小写, 与后期 reg 期望一致
-                        rename_map = {rc: rc.lower() for rc in real_cols
-                                      if rc != rc.lower()}
-                        if rename_map:
-                            df = df.rename(columns=rename_map)
-                    else:
-                        df = pd.read_parquet(fp)
+                    data_cols = avail_cols - {"date", "symbol"}
+                    # 精确命中 + 大小写不敏感 fallback (talib 早期 mixed-case 入库):
+                    #   1) factors 中精确匹配 data_cols 的, 直接采用
+                    #   2) 剩余未命中的, 走 lower() 匹配 mixed-case 列
+                    # 两路都做列剪枝, 只读请求的列, 不读整个 parquet 文件
+                    exact = factors & data_cols
+                    real_cols: set[str] = set(exact)
+                    remaining = factors - exact
+                    if remaining:
+                        avail_lower = {c.lower(): c for c in data_cols}
+                        for f in remaining:
+                            rc = avail_lower.get(f.lower())
+                            if rc is not None:
+                                real_cols.add(rc)
+                    if not real_cols:
+                        continue
+                    cols = ["date", "symbol"] + sorted(real_cols)
+                    df = pd.read_parquet(fp, columns=cols)
+                    # mixed-case 列名规范成小写, 与后期 reg 期望一致
+                    rename_map = {
+                        rc: rc.lower() for rc in real_cols if rc != rc.lower()
+                    }
+                    if rename_map:
+                        df = df.rename(columns=rename_map)
                 else:
                     df = pd.read_parquet(fp)
                     # 全量加载也做大小写规范化（talib_RSI_14 → talib_rsi_14）
-                    talib_rename = {c: c.lower() for c in df.columns
-                                    if c.startswith("talib_") and c != c.lower()}
+                    talib_rename = {
+                        c: c.lower()
+                        for c in df.columns
+                        if c.startswith("talib_") and c != c.lower()
+                    }
                     if talib_rename:
                         df = df.rename(columns=talib_rename)
                 if "date" in df.columns:
@@ -716,14 +787,29 @@ class FactorCache:
             merged = merged.merge(df, on=["date", "symbol"], how="outer")
         return merged
 
-    def _build_panels(self, raw: pd.DataFrame) -> dict[str, pd.DataFrame]:
-        """从合并后数据构建 {name: DataFrame(date×symbol)} 字典。"""
+    def _build_panels(
+        self,
+        raw: pd.DataFrame,
+        factors: set[str] | None = None,
+    ) -> dict[str, pd.DataFrame]:
+        """从合并后数据构建 {name: DataFrame(date×symbol)} 字典。
+
+        Args:
+            raw: 合并后的长表, 至少含 date / symbol 列 + 任意因子列
+            factors: 仅构建这些因子对应的面板（大小写不敏感）; None 表示全部
+        """
         panels: dict[str, pd.DataFrame] = {}
         factor_cols = [c for c in raw.columns if c not in ("date", "symbol")]
+        if factors is not None:
+            wanted_lower = {f.lower() for f in factors}
+            factor_cols = [c for c in factor_cols if c.lower() in wanted_lower]
         for col in factor_cols:
             try:
                 panel = raw.pivot_table(
-                    index="date", columns="symbol", values=col, aggfunc="first",
+                    index="date",
+                    columns="symbol",
+                    values=col,
+                    aggfunc="first",
                 )
                 panel = panel.apply(pd.to_numeric, errors="coerce")
                 panel.index = pd.to_datetime(panel.index)
@@ -736,15 +822,19 @@ class FactorCache:
     # ── 质量检查 ──────────────────────────────────────────────────
 
     def _detect_flat_dates(
-        self, date_dirs: list[Path], n_consecutive: int = 3,
+        self,
+        date_dirs: list[Path],
+        n_consecutive: int = 3,
     ) -> list[str]:
         """检测平板日期：连续 *n_consecutive* 天截面均值完全一致。
 
         仅当 ≥2 个核心源同时平板才标记。
         """
         sources = [
-            "factors_financial.parquet", "factors_risk_factors.parquet",
-            "factors_sentiment.parquet", "factors_volume.parquet",
+            "factors_financial.parquet",
+            "factors_risk_factors.parquet",
+            "factors_sentiment.parquet",
+            "factors_volume.parquet",
             "factors_technical.parquet",
         ]
 
@@ -759,14 +849,19 @@ class FactorCache:
                 try:
                     df = pd.read_parquet(fp)
                     num_cols = [
-                        c for c in df.columns
+                        c
+                        for c in df.columns
                         if df[c].dtype in ("float64", "float32", "int64", "int32")
                         and c not in ("symbol", "date")
                     ]
                     if not num_cols:
                         continue
-                    means = tuple(round(float(df[c].dropna().mean()), 8) for c in num_cols)
-                    source_hashes[src][ds] = hashlib.md5(str(means).encode()).hexdigest()
+                    means = tuple(
+                        round(float(df[c].dropna().mean()), 8) for c in num_cols
+                    )
+                    source_hashes[src][ds] = hashlib.md5(
+                        str(means).encode()
+                    ).hexdigest()
                 except Exception:
                     continue
 
@@ -789,7 +884,11 @@ class FactorCache:
                 source_flat[src].update(cur)
 
         # 仅当 ≥2 个核心源同时平板
-        core = ["factors_financial.parquet", "factors_sentiment.parquet", "factors_volume.parquet"]
+        core = [
+            "factors_financial.parquet",
+            "factors_sentiment.parquet",
+            "factors_volume.parquet",
+        ]
         flat_dates = set()
         for ds in set().union(*source_flat.values()):
             n_core_flat = sum(1 for s in core if ds in source_flat[s])
@@ -804,7 +903,8 @@ class FactorCache:
         if raw.empty or "date" not in raw.columns:
             return []
         num_cols = [
-            c for c in raw.columns
+            c
+            for c in raw.columns
             if c not in ("date", "symbol")
             and raw[c].dtype in ("float64", "float32", "int64", "int32")
         ]
@@ -815,7 +915,9 @@ class FactorCache:
         return [str(dt.date()) for dt in all_zero.index]
 
     def _find_clone_dates(
-        self, panels: dict[str, pd.DataFrame], match_frac: float = 0.95,
+        self,
+        panels: dict[str, pd.DataFrame],
+        match_frac: float = 0.95,
     ) -> list[str]:
         """检测连续克隆日期：相邻日期 ≥95% 的因子截面均值一致。"""
         if not panels:
@@ -844,7 +946,10 @@ class FactorCache:
 
     @staticmethod
     def _forward_fill(
-        panel: pd.DataFrame, start: str, end: str, max_gap: int = 5,
+        panel: pd.DataFrame,
+        start: str,
+        end: str,
+        max_gap: int = 5,
     ) -> pd.DataFrame:
         """前向填充，超出 *max_gap* 天的填充值置为 NaN。"""
         target = pd.date_range(start=start, end=end, freq="D")
@@ -874,7 +979,10 @@ class FactorCache:
     # ── OHLCV fallback ────────────────────────────────────────────
 
     def _ohlcv_fallback(
-        self, name: str, start: str, end: str,
+        self,
+        name: str,
+        start: str,
+        end: str,
     ) -> pd.DataFrame | None:
         """从行情数据计算缺失因子的简化回退。"""
         logger.info("OHLCV fallback: %s (%s → %s) — 暂未实现", name, start, end)

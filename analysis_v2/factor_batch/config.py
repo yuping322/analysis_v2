@@ -102,6 +102,7 @@ BATCH_CATEGORIES: set[str] = {
     "gs_quant",
     "chip",
     "smart_money",
+    "news",  # 2026-07-24: news 因子均有 compute_batch 实现，按行业/概念聚合后批量回填到 symbol 面板
 }
 
 # 自动回填: 慢变因子分类（季报/年报驱动）

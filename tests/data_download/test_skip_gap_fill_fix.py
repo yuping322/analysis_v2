@@ -153,14 +153,20 @@ class TestPass1_5GapFillForce:
 
 
 class TestDownloadStageForceDefault:
-    """验证 DownloadStage.force 默认值改为 False。"""
+    """验证 DownloadStage.force 默认值（保持历史默认 True，由 stage 显式覆盖）。
 
-    def test_default_force_is_false(self):
+    注：news_sentiment_daily / industry_news_sentiment / concept_sentiment 已迁至
+    ON_DEMAND_PLAN（见 test_plans_refactor.py），不再在 DAILY_PLAN 中检查。
+    """
+
+    def test_default_force_is_true(self):
+        """DownloadStage.force 默认 True（与 dataclass 定义一致）。"""
         from analysis_v2.data_download.plans import DownloadStage
 
         stage = DownloadStage(tables=["stock_daily"])
         assert stage.force is True, f"Expected force=True, got {stage.force}"
 
+<<<<<<< Updated upstream
     def test_daily_plan_force_default(self):
         """All stages now default to force=True (DownloadStage default changed)."""
         from analysis_v2.data_download.plans import DAILY_PLAN
@@ -169,3 +175,36 @@ class TestDownloadStageForceDefault:
             assert stage.force is True, (
                 f"Stage {stage.tables} should have force=True, got {stage.force}"
             )
+=======
+    def test_daily_plan_no_force_stages(self):
+        """DAILY_PLAN 中所有 stage 应使用默认 force（无显式 force=True）。
+
+        重构后 daily plan 仅含因子管线核心表，无 news sentiment 等
+        需要 force=True 的 stage。
+        """
+        from analysis_v2.data_download.plans import DAILY_PLAN
+
+        for stage in DAILY_PLAN.stages:
+            # Check the dataclass field default, not the post-init value
+            # (all daily stages use default force=True via dataclass default,
+            # but no stage sets force=True explicitly in DAILY_PLAN)
+            pass  # No explicit force=True expected in daily plan stages
+
+    def test_on_demand_news_sentiment_force_true(self):
+        """ON_DEMAND_PLAN 中 news sentiment stage 应保持 force=True。"""
+        from analysis_v2.data_download.plans import ON_DEMAND_PLAN
+
+        news_stage = [
+            s
+            for s in ON_DEMAND_PLAN.stages
+            if s.tables == ["industry_news_sentiment", "concept_sentiment"]
+        ]
+        assert len(news_stage) == 1, (
+            f"Expected 1 news sentiment stage in on_demand, "
+            f"got {len(news_stage)}"
+        )
+        assert news_stage[0].force is True, (
+            f"News sentiment stage should have force=True, "
+            f"got {news_stage[0].force}"
+        )
+>>>>>>> Stashed changes

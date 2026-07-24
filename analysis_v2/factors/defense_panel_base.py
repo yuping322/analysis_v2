@@ -1,16 +1,30 @@
 """Defense 因子面板基类 — 共享数据加载与面板计算
 
+<<<<<<< Updated upstream
 为 evaluate_defense_alpha_theme.py 中的所有因子提供批量计算支持。
 每个域（VPIN/Sentiment/Micro/等）提供 _compute_<domain>_panels() 函数。
 FactorBase 子类通过 DefenseBatchFactor 基类调用面板函数。
 
 数据加载统一走 FactorCache / event_live.fetch，禁止直接 pd.read_parquet 遍历分区。
+=======
+警告：以下 5 个函数已被移除（原实现直接 pd.read_parquet 遍历 Hive 分区，违反 AGENTS.md 规范）：
+  - load_event_panel        → 请使用 analysis_v2.data.event_live.load_event_panel
+  - load_money_flow_panel   → 请使用 analysis_v2.data.event_live.load_event_panel("money_flow", ...)
+  - load_industry_close_panel → 请使用 analysis_v2.data.event_live.load_event_panel("industry_daily", ...)
+  - load_macro_ts           → 请使用 analysis_v2.data.event_live.load_event_panel(subdir, ...)
+  - load_cached_factor_panel → 请使用 FactorCache().get(name, start, end)
+
+目前本文件只保留: DefenseBatchFactor, safe_div, load_ohlcv_panels。
+>>>>>>> Stashed changes
 """
 
 from __future__ import annotations
 
 import logging
+<<<<<<< Updated upstream
 import warnings
+=======
+>>>>>>> Stashed changes
 
 import numpy as np
 import pandas as pd
@@ -50,6 +64,11 @@ def load_ohlcv_panels(
         c, o, h, l, v, a_amt, rets, concurrent_rets, pe, mc
         All are date×symbol DataFrames.
     """
+<<<<<<< Updated upstream
+=======
+    import warnings
+
+>>>>>>> Stashed changes
     warnings.warn(
         "defense_panel_base.load_ohlcv_panels is deprecated - "
         "use load_ohlcv_panels_v2 instead.",
@@ -59,6 +78,7 @@ def load_ohlcv_panels(
     return _load_ohlcv_panels_impl(cache_dir, start_date, end_date)
 
 
+<<<<<<< Updated upstream
 def load_ohlcv_panels_v2(
     cache_dir: str | None = None,
     start_date: str = "2025-07-01",
@@ -105,6 +125,9 @@ def _load_ohlcv_panels_impl(
 ]:
     cache = FactorCache() if cache_dir is None else FactorCache(cache_dir)
 
+=======
+    # Load OHLCV + amount via FactorCache (replaces fast_batch_evaluator.load_raw_data)
+>>>>>>> Stashed changes
     panels = cache.load_market_panel(
         start_date,
         end_date,
@@ -128,13 +151,22 @@ def _load_ohlcv_panels_impl(
     rets = c.pct_change().shift(-1) if not c.empty else pd.DataFrame()
     concurrent_rets = c.pct_change() if not c.empty else pd.DataFrame()
 
+<<<<<<< Updated upstream
     try:
         val = cache.load_meta_panel(
+=======
+    # Load valuation (if available)
+    from analysis_v2.core.factor_cache import FactorCache as _FC
+
+    try:
+        val = _FC(cache_dir).load_meta_panel(
+>>>>>>> Stashed changes
             "stock_valuation",
             start_date,
             end_date,
             columns=["pe_ratio", "market_cap", "circulating_market_cap"],
         )
+<<<<<<< Updated upstream
         if isinstance(val, pd.DataFrame) and not val.empty:
             pe = val.get("pe_ratio") if "pe_ratio" in val.columns else None
             mc = val.get("market_cap") if "market_cap" in val.columns else None
@@ -145,6 +177,14 @@ def _load_ohlcv_panels_impl(
         else:
             pe = None
             mc = None
+=======
+        pe = val.get("pe_ratio", None) if val else None
+        mc = val.get("market_cap", None) if val else None
+        if pe is not None and not pe.empty:
+            pe = pe.astype(float)
+        if mc is not None and not mc.empty:
+            mc = mc.astype(float)
+>>>>>>> Stashed changes
     except Exception:
         pe = None
         mc = None
@@ -152,6 +192,7 @@ def _load_ohlcv_panels_impl(
     return c, o, h, l, v, a_amt, rets, concurrent_rets, pe, mc
 
 
+<<<<<<< Updated upstream
 def _fetch_event_rows(
     cache_dir: str,
     subdir: str,
@@ -390,6 +431,8 @@ def load_cached_factor_panel(
     return None
 
 
+=======
+>>>>>>> Stashed changes
 class DefenseBatchFactor(FactorBase):
     """防御因子基类 — 通过面板批量计算
 
@@ -409,6 +452,11 @@ class DefenseBatchFactor(FactorBase):
     min_history = 120
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+<<<<<<< Updated upstream
+=======
+        from ..data.abstract_data_source import DataSourceContext
+
+>>>>>>> Stashed changes
         ds = DataSourceContext.get_data_source()
         symbols = ds.list_symbols() if ds and hasattr(ds, "list_symbols") else [symbol]
         df = self.compute_batch(symbols, end_date=end_date, **kwargs)

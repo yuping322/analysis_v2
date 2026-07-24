@@ -298,6 +298,7 @@ class GrowthCompositeFactor(FactorBase):
     ) -> pd.Series:
         """加载所有 yoy_* 因子并等权平均 (使用 FactorCache 替代目录扫描)."""
         count = kwargs.get("count") or 500
+<<<<<<< Updated upstream
         end = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
         
         cache = FactorCache()
@@ -321,11 +322,33 @@ class GrowthCompositeFactor(FactorBase):
         
         result = pd.concat(series_list, axis=1).mean(axis=1)
         result = result.sort_index()
+=======
+        # Load yoy_* factors via FactorCache (replaces glob.glob + pd.read_parquet)
+        from analysis_v2.core.factor_cache import FactorCache
+        cache = FactorCache(str(FACTOR_CACHE_DIR))
+        # Get all available yoy factors
+        trial_yoy = ["yoy_eps", "yoy_roe", "yoy_np_q", "yoy_orps", "yoy_ocfps"]
+        # Filter start date
+        est_start = pd.Timestamp(end_date) - pd.Timedelta(days=count * 2) if end_date else "2018-01-01"
+        factors = cache.get_many(trial_yoy, start_date=str(est_start.date()), end_date=end_date)
+        if factors is None or factors.empty:
+            return pd.Series(dtype=float)
+        # MultiIndex columns: top level = factor name, bottom level = symbol
+        if isinstance(factors.columns, pd.MultiIndex):
+            # Get only columns for this symbol
+            sym = symbol.lower().strip()
+            avail = [c for c in factors.columns if isinstance(c, tuple) and c[1].lower() == sym]
+            if not avail:
+                return pd.Series(dtype=float)
+            result = factors[avail].mean(axis=1)
+        else:
+            return pd.Series(dtype=float)
+>>>>>>> Stashed changes
         if end_date is not None:
             result = result[result.index <= pd.Timestamp(end_date)]
-        if count:
+        if count and len(result) > count:
             result = result.iloc[-count:]
-        return result
+        return result.astype(float)
 
 
 # ── 4. growth_composite_z ─────────────────────────────────────

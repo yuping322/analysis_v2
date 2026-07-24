@@ -2,11 +2,15 @@
 事件因子 — 大宗交易、龙虎榜、涨跌停、融资融券
 来自 evaluate_defense_alpha_theme.py add_blocktrade/dragontiger/limitup_factors
 
+<<<<<<< Updated upstream
 数据源：
   * 11 类事件表（block_trade / dragon_tiger / limit_*_pool …）→ analysis_v2.data.event_live.fetch_event()
   * 融资融券 (margin_trading) → FactorCache.load_meta_panel()（非事件表，走稳定数据层）
 
 AGENTS.md "事件驱动数据按需实时拉" 规范：事件表全部 fetch_event() 实时拉取。
+=======
+使用 load_event_panel 统一访问缓存（替代直接 pd.read_parquet）
+>>>>>>> Stashed changes
 """
 
 from __future__ import annotations
@@ -16,8 +20,14 @@ import logging
 import numpy as np
 import pandas as pd
 
+<<<<<<< Updated upstream
 from ..core.utils import trim_result as _trim_result
 from ..data.event_live import fetch as _fetch_event
+=======
+from analysis_v2.core.utils import trim_result as _trim_result
+from analysis_v2.data.event_live import load_event_panel
+
+>>>>>>> Stashed changes
 from .base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)
@@ -85,6 +95,7 @@ def _fetch_event_series(
     agg_col: str | None = None,
     agg_func: str = "sum",
 ) -> pd.Series | None:
+<<<<<<< Updated upstream
     """单 symbol 时序：经 _build_event_panel → fetch_event() 拉取后切片。"""
     panel = _build_event_panel(
         subdir,
@@ -102,6 +113,35 @@ def _fetch_event_series(
     if count and len(result) > count:
         result = result.iloc[-count:]
     return result
+=======
+    """通过 load_event_panel 加载单个 symbol 的事件时序。"""
+    all_columns = list(columns) if columns else []
+    if agg_col and agg_col not in all_columns:
+        all_columns.append(agg_col)
+    cols_for_panel = all_columns or None
+
+    panel = load_event_panel(
+        subdir, start_date=None, end_date=end_date, columns=cols_for_panel
+    )
+    if panel is None or panel.empty:
+        return None
+
+    dates = sorted(panel["date"].unique())
+    if len(dates) > count:
+        panel = panel[panel["date"] >= dates[-count]]
+
+    sym = symbol.lower().strip()
+    sub = panel[panel["symbol"] == sym]
+    if sub.empty:
+        return None
+
+    if agg_col:
+        grp = sub.groupby("date")[agg_col].agg(agg_func)
+    else:
+        grp = sub.groupby("date").size().astype(float)
+
+    return _trim_result(grp.sort_index(), count)
+>>>>>>> Stashed changes
 
 
 # ── Block Trade 大宗交易 ─────────────────────────────────────
@@ -118,7 +158,11 @@ class BlockPremiumRateFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
+<<<<<<< Updated upstream
         s = _fetch_event_series(
+=======
+        s = _read_event_parquet(
+>>>>>>> Stashed changes
             "block_trade",
             symbol,
             end_date,
@@ -143,7 +187,11 @@ class BlockAmountFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
+<<<<<<< Updated upstream
         s = _fetch_event_series(
+=======
+        s = _read_event_parquet(
+>>>>>>> Stashed changes
             "block_trade",
             symbol,
             end_date,
@@ -168,7 +216,11 @@ class BlockVolumeFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
+<<<<<<< Updated upstream
         s = _fetch_event_series(
+=======
+        s = _read_event_parquet(
+>>>>>>> Stashed changes
             "block_trade",
             symbol,
             end_date,
@@ -213,7 +265,11 @@ class DtBuyAmountFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
+<<<<<<< Updated upstream
         s = _fetch_event_series(
+=======
+        s = _read_event_parquet(
+>>>>>>> Stashed changes
             "dragon_tiger",
             symbol,
             end_date,
@@ -238,7 +294,11 @@ class DtSellAmountFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
+<<<<<<< Updated upstream
         s = _fetch_event_series(
+=======
+        s = _read_event_parquet(
+>>>>>>> Stashed changes
             "dragon_tiger",
             symbol,
             end_date,
@@ -263,7 +323,11 @@ class DtNetAmountFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
+<<<<<<< Updated upstream
         s = _fetch_event_series(
+=======
+        s = _read_event_parquet(
+>>>>>>> Stashed changes
             "dragon_tiger",
             symbol,
             end_date,
@@ -342,11 +406,16 @@ class LimitDownTimesFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
+<<<<<<< Updated upstream
         s = _fetch_event_series(
+=======
+        return _read_event_parquet(
+>>>>>>> Stashed changes
             "limit_down_pool",
             symbol,
             end_date,
             count or 250,
+<<<<<<< Updated upstream
             columns=["symbol", "limit_times"],
             agg_col="limit_times",
             agg_func="max",
@@ -354,6 +423,12 @@ class LimitDownTimesFactor(FactorBase):
         if s is None:
             return pd.Series(dtype=float)
         return _trim_result(s, count)
+=======
+            columns=["limit_times"],
+            agg_col="limit_times",
+            agg_func="max",
+        )
+>>>>>>> Stashed changes
 
 
 @FactorRegistry.register("limit_up_times", aliases=["LIMIT_UP_TIMES"])
@@ -367,11 +442,16 @@ class LimitUpTimesFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
+<<<<<<< Updated upstream
         s = _fetch_event_series(
+=======
+        return _read_event_parquet(
+>>>>>>> Stashed changes
             "limit_up_pool",
             symbol,
             end_date,
             count or 250,
+<<<<<<< Updated upstream
             columns=["symbol", "limit_times"],
             agg_col="limit_times",
             agg_func="max",
@@ -379,6 +459,12 @@ class LimitUpTimesFactor(FactorBase):
         if s is None:
             return pd.Series(dtype=float)
         return _trim_result(s, count)
+=======
+            columns=["limit_times"],
+            agg_col="limit_times",
+            agg_func="max",
+        )
+>>>>>>> Stashed changes
 
 
 @FactorRegistry.register("limit_up_20d_count", aliases=["LIMIT_UP_20D_COUNT"])
@@ -439,7 +525,11 @@ class BlockVolumeRatioFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
+<<<<<<< Updated upstream
         block_vol = _fetch_event_series(
+=======
+        block_vol = _read_event_parquet(
+>>>>>>> Stashed changes
             "block_trade",
             symbol,
             end_date,
@@ -478,7 +568,11 @@ class BlockSignalFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
+<<<<<<< Updated upstream
         pr = _fetch_event_series(
+=======
+        pr = _read_event_parquet(
+>>>>>>> Stashed changes
             "block_trade",
             symbol,
             end_date,
@@ -510,7 +604,11 @@ class DtBuySellRatioFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
+<<<<<<< Updated upstream
         buy = _fetch_event_series(
+=======
+        buy = _read_event_parquet(
+>>>>>>> Stashed changes
             "dragon_tiger",
             symbol,
             end_date,
@@ -519,7 +617,11 @@ class DtBuySellRatioFactor(FactorBase):
             agg_col="buy_amount",
             agg_func="sum",
         )
+<<<<<<< Updated upstream
         sell = _fetch_event_series(
+=======
+        sell = _read_event_parquet(
+>>>>>>> Stashed changes
             "dragon_tiger",
             symbol,
             end_date,
@@ -550,7 +652,11 @@ class DtStrengthFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
+<<<<<<< Updated upstream
         net = _fetch_event_series(
+=======
+        net = _read_event_parquet(
+>>>>>>> Stashed changes
             "dragon_tiger",
             symbol,
             end_date,
@@ -559,7 +665,11 @@ class DtStrengthFactor(FactorBase):
             agg_col="net_amount",
             agg_func="sum",
         )
+<<<<<<< Updated upstream
         buy = _fetch_event_series(
+=======
+        buy = _read_event_parquet(
+>>>>>>> Stashed changes
             "dragon_tiger",
             symbol,
             end_date,
@@ -590,7 +700,11 @@ class DtAppearances20dFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
+<<<<<<< Updated upstream
         appearances = _fetch_event_series(
+=======
+        appearances = _read_event_parquet(
+>>>>>>> Stashed changes
             "dragon_tiger",
             symbol,
             end_date,
@@ -610,6 +724,7 @@ def _load_margin_panel(
     end_date: str | None = None,
     count: int = 250,
 ) -> pd.DataFrame | None:
+<<<<<<< Updated upstream
     """加载单只股票的融资融券时序。
 
     margin_trading 不属于 AGENTS.md 11 类事件表，按日期分区落本地 parquet。
@@ -662,6 +777,29 @@ def _load_margin_panel(
     if result.empty:
         return None
     return result.astype(float)
+=======
+    """通过 load_event_panel 加载融资融券数据。"""
+    panel = load_event_panel(
+        "margin_trading",
+        start_date=None,
+        end_date=end_date,
+        columns=["margin_balance", "margin_buy", "margin_repay"],
+    )
+    if panel is None or panel.empty:
+        return None
+
+    dates = sorted(panel["date"].unique())
+    if len(dates) > count:
+        panel = panel[panel["date"] >= dates[-count]]
+
+    sym = symbol.lower().strip()
+    sub = panel[panel["symbol"] == sym]
+    if sub.empty:
+        return None
+
+    result = sub.set_index("date")[["margin_balance", "margin_buy", "margin_repay"]]
+    return result.sort_index().astype(float)
+>>>>>>> Stashed changes
 
 
 @FactorRegistry.register("mt_balance_chg_1d", aliases=["MT_BALANCE_CHG_1D"])
@@ -760,7 +898,11 @@ class DtNetAmountRankFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
+<<<<<<< Updated upstream
         s = _fetch_event_series(
+=======
+        s = _read_event_parquet(
+>>>>>>> Stashed changes
             "dragon_tiger",
             symbol,
             end_date,
@@ -781,6 +923,7 @@ class DtNetAmountRankFactor(FactorBase):
         start_date: str | None = None,
         **kwargs,
     ) -> pd.DataFrame:
+<<<<<<< Updated upstream
         """批量计算: 通过 _build_event_panel 拉 dragon_tiger 截面 rank。"""
         ed = end_date or start_date or pd.Timestamp.today().strftime("%Y-%m-%d")
         end_dt = pd.Timestamp(ed)
@@ -791,10 +934,19 @@ class DtNetAmountRankFactor(FactorBase):
             count=250,
             agg_col="net_amount",
             agg_func="sum",
+=======
+        """批量计算: 全量读 dragon_tiger 分区做截面 rank。"""
+        panel = load_event_panel(
+            "dragon_tiger",
+            start_date=None,
+            end_date=end_date,
+            columns=["net_amount"],
+>>>>>>> Stashed changes
         )
         if panel is None or panel.empty:
             return pd.DataFrame(columns=["date", "symbol", self.name])
 
+<<<<<<< Updated upstream
         # rank [0, 1] cross-sectionally
         ranks = panel.rank(axis=1, method="average")
         normalized = (
@@ -806,5 +958,22 @@ class DtNetAmountRankFactor(FactorBase):
         result = normalized.stack().reset_index()
         result.columns = ["date", "symbol", self.name]
         result["date"] = pd.to_datetime(result["date"])
+=======
+        records = []
+        for dt, grp in panel.groupby("date"):
+            aggr = grp.groupby("symbol")["net_amount"].sum()
+            if aggr.empty:
+                continue
+            ranks = aggr.rank(method="average")
+            normalized = (
+                (ranks - 1) / (len(ranks) - 1) if len(ranks) > 1 else ranks * 0.0
+            )
+            for sym, val in normalized.items():
+                records.append({"date": dt, "symbol": sym, self.name: float(val)})
+
+        if not records:
+            return pd.DataFrame(columns=["date", "symbol", self.name])
+        result = pd.DataFrame(records)
+>>>>>>> Stashed changes
         result = result[result["symbol"].isin(symbols)]
         return result
