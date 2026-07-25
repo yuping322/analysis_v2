@@ -11,6 +11,7 @@ from analysis_v2.core.config import (
     COMMODITY_FUTURES_AKS_CODES,
     INDICES,
 )
+from analysis_v2.data_download.config import INDEX_VALUATION_CODES
 from analysis_v2.data_download.compute_derived_columns import run as compute_derived_columns
 from analysis_v2.data_download.compute_index_valuation import (
     compute_aggregation as compute_index_valuation,
@@ -115,6 +116,7 @@ class DataDownloader:
         end_date: str | None = None,
         workers: int | None = None,
         force: bool | None = None,
+        tables: list[str] | None = None,
     ) -> dict[str, Any]:
         """执行下载计划
 
@@ -210,7 +212,17 @@ class DataDownloader:
                 results[i] = stage_result
                 continue
 
-            for table in kwargs["tables"]:
+            # Apply --tables filter from CLI
+            stage_tables = kwargs["tables"]
+            if tables is not None:
+                stage_tables = [t for t in stage_tables if t in tables]
+                if not stage_tables:
+                    logger.info("  [SKIP] Stage %d/%d: no matching tables (--tables filter)", i + 1, len(plan.stages))
+                    stage_result["ok"].extend(kwargs["tables"])
+                    results[i] = stage_result
+                    continue
+
+            for table in stage_tables:
                 try:
                     self._fetcher.fetch(
                         symbols=kwargs["symbols"],
@@ -237,7 +249,12 @@ class DataDownloader:
         if plan.name == "daily":
             logger.info("Post-processing: computing index valuation...")
             try:
-                compute_index_valuation(end=today)
+                compute_index_valuation(
+                    indices=INDEX_VALUATION_CODES,
+                    start_date=today,
+                    end_date=today,
+                    manager=self._fetcher._manager,
+                )
             except Exception:
                 logger.exception("Index valuation computation failed")
 
