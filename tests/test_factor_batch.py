@@ -1721,7 +1721,7 @@ class TestPhase2MultiDate:
                 processed_dates,
             )
 
-            # 应为每个日期调一次 _write_factors
+            # 应为每个日期调一次 _write_factors_merge
             assert mock_write.call_count == len(dates)
             assert ok == len(dates)
             assert fail == 0

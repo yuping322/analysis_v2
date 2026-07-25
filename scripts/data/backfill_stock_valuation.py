@@ -1,206 +1,238 @@
-"""Forward-fill stock_valuation + daily_basic 源数据, 修复两个结构问题:
+"""Backfill stock_valuation.pe_ratio / pb_ratio / market_cap from tushare daily_basic。
 
-1. **stock_valuation 是 Tushare 逐日增量接口** (每日只有当日变动的 symbol),
-   用户期望"截至该日的全市场估值快照".
-   修复: 对每个 date, 拼截至该日(含)的所有 (symbol, ...) 记录, 按 symbol 取最后一条.
+策略：逐日期从 tushare daily_basic 批拉全市场数据，写入 stock_valuation 缓存。
 
-2. **date / pub_date 列 100% 为空** (Tushare 接口只回 snapshot, 不带日期).
-   修复: 用 partition 目录名 (date=YYYY-MM-DD) 填 date 列,
-        pub_date 同样填 partition 名 (无更精确信息).
-
-3. **pe_ttm 字段空**: Tushare stock_valuation 本身没有 pe_ttm, 从 daily_basic 拼接.
+需要先删旧分区再写新数据（pyarrow 无法合并 timestamp 与 dictionary 两种 date schema）。
 
 用法:
-    # Dry-run: 报告需要修改的文件数和覆盖范围
-    uv run python3 scripts/data/backfill_stock_valuation.py --dry-run
+  # 验证 5 天
+  uv run python3 scripts/data/backfill_stock_valuation.py --limit 5
 
-    # 跑 2023 全年
-    uv run python3 scripts/data/backfill_stock_valuation.py --start 2023-01-01 --end 2023-12-31
+  # 全量回填（后台，3 天内的 diff only）
+  uv run python3 scripts/data/backfill_stock_valuation.py --mode diff
 
-    # 跑全量 (会跑很久, ~3300 个文件)
-    uv run python3 scripts/data/backfill_stock_valuation.py
+  # 全量回填（全部 3291 天，耗时 ~30min）
+  uv run python3 scripts/data/backfill_stock_valuation.py
+
+  # 仅预览
+  uv run python3 scripts/data/backfill_stock_valuation.py --dry-run
 """
 
 from __future__ import annotations
 
 import argparse
 import logging
+import os
 import shutil
 import sys
-from datetime import datetime
+import time
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
-)
+from analysis_v2.core.config import MARKET_DATA_DIR
+from analysis_v2.core.schemas.base import TABLES
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("backfill_sv")
 
-ROOT = Path("data_cache/market_data/daily")
-SV_DIR = ROOT / "stock_valuation"
-DB_DIR = ROOT / "daily_basic"
+TARGET_TABLE = "stock_valuation"
+TUSHARE_TOKEN = "4b33969578cd316eb788f60605711745360834aded78ac672f2a0537"
+
+# tushare daily_basic 字段 → stock_valuation schema 列名映射
+COL_MAP: dict[str, str] = {
+    "trade_date": "date",
+    "pe": "pe_ratio_static",
+    "pe_ttm": "pe_ratio",
+    "pb": "pb_ratio",
+    "ps": "ps_ratio_static",
+    "ps_ttm": "ps_ratio",
+    "pcf_ttm": "pcf_ratio",
+    "total_mv": "market_cap",
+    "circ_mv": "circulating_market_cap",
+    "turnover_rate": "turnover_ratio",
+    "dv_ratio": "dv_ratio",
+    "dv_ttm": "dv_ttm",
+}
+
+UNIT_CONVERT_COLS = {"market_cap", "circulating_market_cap"}  # 万→元
+
+# schema 中需要补齐的列（从 schema 自动检测）
+SCHEMA = TABLES.get_or_none(TARGET_TABLE)
+if SCHEMA and SCHEMA.schema:
+    SCHEMA_COLS = set(SCHEMA.schema.keys())
+else:
+    SCHEMA_COLS = set()
 
 
-def list_dates(table_dir: Path) -> list[str]:
-    return sorted(p.name.replace("date=", "") for p in table_dir.glob("date=*"))
+def fetch_and_write_date(date_str: str, dry_run: bool = False) -> tuple[str, int, int]:
+    """抓取单日 daily_basic 并写入 stock_valuation 缓存。
 
+    Returns:
+        (date_str, rows_written, api_rows) 或 (date_str, -1, 0) on failure
+    """
+    import tushare as ts
 
-def load_partition(table_dir: Path, date_str: str) -> pd.DataFrame:
-    p = table_dir / f"date={date_str}" / "data.parquet"
-    if not p.exists():
-        return pd.DataFrame()
     try:
-        return pd.read_parquet(p)
-    except Exception as e:
-        logger.warning("read %s failed: %s", p, e)
-        return pd.DataFrame()
+        pro = ts.pro_api(TUSHARE_TOKEN)
+        ts_date = date_str.replace("-", "")
 
+        # 1. 拉取
+        df = pro.daily_basic(
+            trade_date=ts_date,
+            fields="ts_code,trade_date,pe,pe_ttm,pb,ps,ps_ttm,pcf_ttm,total_mv,circ_mv,turnover_rate,dv_ratio,dv_ttm",
+        )
+        if df is None or df.empty:
+            logger.warning("  [%s] tushare returned empty", date_str)
+            return (date_str, -1, 0)
 
-def backfill_stock_valuation(
-    start: str, end: str, dry_run: bool, backup: bool
-) -> dict:
-    """Forward-fill stock_valuation: 截至 date 的全市场估值快照 + 填 date 列 + 拼 pe_ttm."""
-    all_dates = list_dates(SV_DIR)
-    target_dates = [d for d in all_dates if start <= d <= end]
-    if not target_dates:
-        return {"dates": 0, "files_written": 0}
+        n = len(df)
+        has_pe = int(df["pe_ttm"].notna().sum())
+        has_pb = int(df["pb"].notna().sum())
 
-    logger.info("stock_valuation: processing %d dates [%s ~ %s]",
-                len(target_dates), target_dates[0], target_dates[-1])
+        # 2. 列映射
+        df = df.rename(columns=COL_MAP)
+        for col in UNIT_CONVERT_COLS:
+            if col in df.columns:
+                df[col] = df[col] * 10000
 
-    if backup and not dry_run:
-        ts = int(datetime.now().timestamp())
-        bk = SV_DIR.parent / f"stock_valuation.bak.{ts}"
-        logger.info("backup stock_valuation -> %s", bk)
-        shutil.copytree(SV_DIR, bk, dirs_exist_ok=False)
-        backup = False
+        df["symbol"] = df["ts_code"]  # 保持大写：000001.SZ
+        df = df.drop(columns=["ts_code"])
+        df["date"] = pd.to_datetime(df["date"])
+        df["_source"] = "tushare"
 
-    pre_dates = [d for d in all_dates if d < start]
-    all_target_dates = pre_dates + target_dates
+        # 补齐 schema 中缺失的列
+        for col in SCHEMA_COLS:
+            if col not in df.columns:
+                df[col] = None
 
-    state: dict[str, dict] = {}
-
-    db_all: dict[str, dict] = {}
-    for d in all_target_dates:
-        db = load_partition(DB_DIR, d)
-        if not db.empty and "symbol" in db.columns and "pe_ttm" in db.columns:
-            db_all[d] = db.set_index("symbol")["pe_ttm"].to_dict()
-
-    files_written = 0
-    files_skipped = 0
-    snapshot_sizes: list[int] = []
-
-    for d in all_target_dates:
-        new_rows = load_partition(SV_DIR, d)
-        if new_rows.empty or "symbol" not in new_rows.columns:
-            files_skipped += 1
-            continue
-        for _, r in new_rows.iterrows():
-            state[r["symbol"]] = r.to_dict()
-
-        if d not in target_dates:
-            continue
-
-        snap = pd.DataFrame(list(state.values()))
-        if snap.empty:
-            continue
-        snap["date"] = d
-        if "pub_date" in snap.columns:
-            snap["pub_date"] = d
-        if d in db_all:
-            snap["pe_ttm"] = snap["symbol"].map(db_all[d])
-        cols_first = ["symbol", "date", "pub_date"]
-        other_cols = [c for c in snap.columns if c not in cols_first]
-        snap = snap[cols_first + other_cols]
-
-        snapshot_sizes.append(len(snap))
-
+        # 3. 写缓存
         if dry_run:
-            continue
+            return (date_str, n, has_pe)
 
-        out_dir = SV_DIR / f"date={d}"
-        out_dir.mkdir(parents=True, exist_ok=True)
-        snap.to_parquet(out_dir / "data.parquet", index=False)
-        files_written += 1
+        partition_dir = MARKET_DATA_DIR / "daily" / TARGET_TABLE / f"date={date_str}"
+        if partition_dir.exists():
+            shutil.rmtree(partition_dir)
+        partition_dir.mkdir(parents=True, exist_ok=True)
 
-    logger.info("stock_valuation: %d files written, %d skipped, snapshot sizes: min=%d max=%d median=%d",
-                files_written, files_skipped,
-                min(snapshot_sizes) if snapshot_sizes else 0,
-                max(snapshot_sizes) if snapshot_sizes else 0,
-                sorted(snapshot_sizes)[len(snapshot_sizes)//2] if snapshot_sizes else 0)
-    return {"dates": len(target_dates), "files_written": files_written,
-            "files_skipped": files_skipped,
-            "snapshot_min": min(snapshot_sizes) if snapshot_sizes else 0,
-            "snapshot_max": max(snapshot_sizes) if snapshot_sizes else 0}
+        fp = partition_dir / "data.parquet"
+        table = pa.Table.from_pandas(df)
+        pq.write_table(table, fp)
 
+        return (date_str, n, has_pe)
 
-def fill_daily_basic_dates(start: str, end: str, dry_run: bool) -> dict:
-    """修 daily_basic 的 date 列 (100% 为空) —— 用 partition 名填."""
-    all_dates = list_dates(DB_DIR)
-    target_dates = [d for d in all_dates if start <= d <= end]
-    if not target_dates:
-        return {"dates": 0, "files_written": 0}
-
-    logger.info("daily_basic: processing %d dates for date column fill", len(target_dates))
-
-    files_written = 0
-    for d in target_dates:
-        p = DB_DIR / f"date={d}" / "data.parquet"
-        if not p.exists():
-            continue
-        df = pd.read_parquet(p)
-        if "date" not in df.columns:
-            df["date"] = d
-            if not dry_run:
-                df.to_parquet(p, index=False)
-            files_written += 1
-            continue
-        if df["date"].isna().all():
-            df["date"] = d
-            if not dry_run:
-                df.to_parquet(p, index=False)
-            files_written += 1
-
-    logger.info("daily_basic: %d files patched (date column filled)", files_written)
-    return {"dates": len(target_dates), "files_written": files_written}
+    except Exception as e:
+        logger.error("  [%s] FAILED: %s: %s", date_str, type(e).__name__, e)
+        return (date_str, -1, 0)
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--start", default="2013-01-04")
-    parser.add_argument("--end", default="2099-12-31")
-    parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--no-backup", action="store_true",
-                        help="跳过 .bak 备份 (重跑场景, 备份已存在)")
-    parser.add_argument("--skip-db", action="store_true",
-                        help="跳过 daily_basic date 列填充")
-    parser.add_argument("--skip-sv", action="store_true",
-                        help="跳过 stock_valuation forward-fill (仅修 date 列)")
+def get_all_dates() -> list[str]:
+    """获取所有已有 stock_valuation 分区的日期（按时间排序）。"""
+    base = MARKET_DATA_DIR / "daily" / TARGET_TABLE
+    if not base.exists():
+        return []
+    dates = []
+    for d in sorted(base.iterdir()):
+        if d.is_dir() and d.name.startswith("date="):
+            dates.append(d.name.split("=", 1)[1])
+    return dates
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Backfill stock_valuation PE/PB/market_cap from tushare daily_basic"
+    )
+    parser.add_argument("--dry-run", action="store_true", help="仅预览，不写入")
+    parser.add_argument("--limit", type=int, default=None, help="处理日期数上限")
+    parser.add_argument("--workers", type=int, default=4, help="并行 worker 数")
+    parser.add_argument(
+        "--after", type=str, default=None,
+        help="起始日期 (YYYY-MM-DD): 跳过该日期之前的所有分区",
+    )
+    parser.add_argument(
+        "--skip-done", action="store_true",
+        help="跳过已有 _source='tushare' 数据的日期（避免重跑已完成的）",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=["all", "diff"],
+        default="all",
+        help="all=全部重拉, diff=只拉最近 3 天（增量验证用）",
+    )
     args = parser.parse_args()
 
-    if args.start > args.end:
-        print("Error: --start > --end")
-        return 1
+    dates = get_all_dates()
+    if not dates:
+        logger.error("No stock_valuation partitions found")
+        sys.exit(1)
 
-    backup = not args.no_backup
-    summary = {}
+    logger.info("Found %d stock_valuation partitions: %s ~ %s", len(dates), dates[0], dates[-1])
 
-    if not args.skip_sv:
-        summary["stock_valuation"] = backfill_stock_valuation(
-            args.start, args.end, args.dry_run, backup
-        )
+    if args.skip_done:
+        import pandas as pd
+        def _is_done(d):
+            fp = MARKET_DATA_DIR / "daily" / TARGET_TABLE / f"date={d}" / "data.parquet"
+            if not fp.exists(): return False
+            try:
+                df = pd.read_parquet(fp, columns=['_source','pe_ratio'])
+                return df['_source'].notna().sum() > len(df)*0.5 and df['pe_ratio'].notna().sum() > len(df)*0.3
+            except: return False
+        pending = [d for d in dates if not _is_done(d)]
+        logger.info("Skip-done: %d/%d dates remaining", len(pending), len(dates))
+        dates = pending
+    if args.after:
+        dates = [d for d in dates if d >= args.after]
+        logger.info("After mode: processing %d dates from %s", len(dates), args.after)
+    elif args.mode == "diff":
+        dates = dates[-3:]
+        logger.info("Diff mode: processing %d dates", len(dates))
+    elif args.limit:
+        dates = dates[: args.limit]
+        logger.info("Limited to %d dates", len(dates))
 
-    if not args.skip_db:
-        summary["daily_basic"] = fill_daily_basic_dates(
-            args.start, args.end, args.dry_run
-        )
+    if args.dry_run:
+        logger.info("DRY RUN — would process %d dates", len(dates))
+        for d in dates:
+            logger.info("  would fetch + rewrite %s", d)
+        logger.info("[OK] dry-run complete")
+        return
 
-    print(f"\nSummary: {summary}")
-    return 0
+    # 并行执行
+    t0 = time.time()
+    total_rows = 0
+    total_api_rows = 0
+    ok = 0
+    fail = 0
+
+    with ProcessPoolExecutor(max_workers=args.workers) as ex:
+        fut_map = {ex.submit(fetch_and_write_date, d, False): d for d in dates}
+
+        for fut in as_completed(fut_map):
+            d, rows, api_rows = fut.result()
+            if rows >= 0:
+                ok += 1
+                total_rows += rows
+                total_api_rows += api_rows
+                logger.info("  [%s] OK: %d rows (pe=%d/%d)", d, rows, api_rows, rows)
+            else:
+                fail += 1
+                logger.warning("  [%s] FAIL", d)
+
+    elapsed = time.time() - t0
+    logger.info("")
+    logger.info("=" * 60)
+    logger.info(
+        "Done: %d OK, %d FAIL, %d total rows, %d api rows, %.1fs",
+        ok, fail, total_rows, total_api_rows, elapsed,
+    )
+    logger.info("[OK] script complete")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

@@ -108,6 +108,48 @@ def rolling_window_ic(
     return out
 
 
+def rolling_window_ic_from_series(
+    ic_series: pd.Series,
+    window: int,
+    step: int = 5,
+) -> dict:
+    """与 rolling_window_ic 数值恒等，但输入是预计算的逐日 IC 序列。
+
+    统计公式与 rolling_window_ic 完全一致（mean/std/t_stat/sign_frac），
+    只是跳过窗口内重复的单截面 Spearman。
+    """
+    vals = ic_series.values
+    dates = ic_series.index
+    n = len(vals)
+    out = {}
+    wid = 0
+    for start_idx in range(0, n - window + 1, step):
+        end_idx = start_idx + window
+        if end_idx > n:
+            break
+        sub = vals[start_idx:end_idx]
+        ics_arr = sub[~np.isnan(sub)]
+        if len(ics_arr) < 5:
+            continue
+        mean_ic = float(np.mean(ics_arr))
+        std_ic = float(np.std(ics_arr, ddof=1)) if len(ics_arr) > 1 else 0.0
+        n_dates = len(ics_arr)
+        t_stat = mean_ic / (std_ic / np.sqrt(n_dates)) if std_ic > 0 else 0.0
+        sign_frac = float((np.sign(ics_arr) == np.sign(mean_ic)).mean()) if mean_ic != 0 else 0.0
+        out[wid] = {
+            "start": str(dates[start_idx]),
+            "end": str(dates[end_idx - 1]),
+            "mean_ic": mean_ic,
+            "std_ic": std_ic,
+            "n_dates": n_dates,
+            "t_stat": t_stat,
+            "sign_frac": sign_frac,
+            "abs_ic": abs(mean_ic),
+        }
+        wid += 1
+    return out
+
+
 # ---------------- RobustScore ----------------
 
 def robust_score(window_results: dict) -> dict:
@@ -190,15 +232,16 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sample", type=int, default=30, help="抽样因子数（含 champion）")
     ap.add_argument("--full", action="store_true", help="跑全库")
-    ap.add_argument("--start", default="2026-01-01")
+    ap.add_argument("--start", default="2024-01-01")
     ap.add_argument("--end", default="2026-07-31")
-    ap.add_argument("--windows", default="20,40", help="滑窗长度列表")
-    ap.add_argument("--step", type=int, default=10)
-    ap.add_argument("--out", default="scripts/cond_ic/output/robust_score.csv")
+    ap.add_argument("--windows", default="20,40,60", help="滑窗长度列表")
+    ap.add_argument("--step", type=int, default=5)
+    ap.add_argument("--out", default="scripts/cond_ic/output/robust_score_v2.csv")
     ap.add_argument(
         "--prefilter", default="",
         help="使用既有 full_eval.csv 预筛，输入文件路径，仅对该表中 p_value < 0.05 的因子打分",
     )
+    ap.add_argument("--resume", action="store_true", help="读已有 --out CSV，跳过已完成因子续跑")
     args = ap.parse_args()
 
     print(f"=== S1 RobustScore | window={args.windows} step={args.step} ===")
@@ -263,6 +306,13 @@ def main():
     t0 = time.time()
     out_path = ROOT / args.out
     out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    if args.resume and out_path.exists():
+        prev = pd.read_csv(out_path)
+        done = set(prev["factor"])
+        rows = prev.to_dict("records")
+        factors = [f for f in factors if f not in done]
+        print(f"resume: skip {len(done)} done, {len(factors)} remaining")
     
     # 增量保存：每完成一个因子就 flush
     def save_incremental(rows_so_far):
@@ -287,10 +337,11 @@ def main():
             fdf = fdf.loc[common_dates, common_syms]
             rdt = returns_panel.loc[common_dates, common_syms]
 
-            # 跑每个窗口
+            # 逐日 IC 只算一遍（612 次 Spearman），窗口统计从序列切片
+            daily_ic = factor_cum_ic_series(fdf, rdt)
             per_window = {}
             for w in windows:
-                per_window[w] = rolling_window_ic(fdf, rdt, window=w, step=args.step)
+                per_window[w] = rolling_window_ic_from_series(daily_ic, window=w, step=args.step)
 
             # 综合：3 个窗口结果取平均
             all_results = {}

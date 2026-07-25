@@ -443,8 +443,12 @@ class StorageDataSource(AbstractDataSource):
 
         def _one(sym):
             where = _add_symbol_where({}, sym)
-            if end_date:
+            if start_date and end_date:
+                where["date"] = (start_date, end_date)
+            elif end_date:
                 where["date"] = (None, end_date)
+            elif start_date:
+                where["date"] = (start_date, None)
             df = self._manager.read(
                 "stock_valuation", where=where, order_by=["date DESC"]
             )

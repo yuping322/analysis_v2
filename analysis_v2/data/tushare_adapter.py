@@ -334,7 +334,10 @@ class TushareDataSource(AbstractDataSource):
                 try:
                     self._ensure_pro()
                     ts_date = self._normalize_date(start_date)
-                    batch = self._pro.daily_basic(trade_date=ts_date)
+                    batch = self._pro.daily_basic(
+                        trade_date=ts_date,
+                        fields="trade_date,pe,pe_ttm,pb,ps,ps_ttm,pcf_ttm,total_mv,circ_mv,turnover_rate,dv_ratio,dv_ttm",
+                    )
                     if batch is not None and not batch.empty:
                         ts_symbols = {self._normalize_symbol(s): s for s in symbol}
                         batch = batch[batch["ts_code"].isin(ts_symbols)].copy()
@@ -359,6 +362,18 @@ class TushareDataSource(AbstractDataSource):
                                     batch[col] = batch[col] * 10000  # 万→元
                             batch["date"] = pd.to_datetime(batch["date"])
                             batch["_source"] = "tushare"
+
+                            # 丢弃与 per-symbol 路径不一致的多余列（防止 schema 漂移）
+                            expected_cols = {
+                                "date", "pe_ratio_static", "pe_ratio", "pb_ratio",
+                                "ps_ratio_static", "ps_ratio", "pcf_ratio", "market_cap",
+                                "circulating_market_cap", "dv_ratio", "dv_ttm", "turnover_ratio",
+                                "_source", "ts_code",
+                            }
+                            extra = set(batch.columns) - expected_cols
+                            if extra:
+                                batch = batch.drop(columns=list(extra))
+
                             result = {}
                             for ts_code, grp in batch.groupby("ts_code"):
                                 grp = grp.drop(columns=["ts_code"]).set_index("date")
@@ -1087,7 +1102,10 @@ class TushareDataSource(AbstractDataSource):
                 df.index = pd.DatetimeIndex(df.index)
                 return df.sort_index()
         except Exception as e:
-            logger.error(f"get_north_money_holdings for {symbol}: {e}")
+            if isinstance(e, (TypeError, AttributeError)):
+                logger.debug("get_north_money_holdings for %s: %s (expected for non-HK symbols)", symbol, e)
+            else:
+                logger.error(f"get_north_money_holdings for {symbol}: {e}")
             return pd.DataFrame()
 
     def get_analyst_forecast(
@@ -2776,6 +2794,7 @@ class TushareDataSource(AbstractDataSource):
                 ts_code=ts_symbol,
                 start_date=self._normalize_date(start_date) if start_date else None,
                 end_date=self._normalize_date(end_date) if end_date else None,
+                fields="trade_date,pe_ttm,pb,ps_ttm,pcf_ttm,total_mv,circ_mv,turnover_rate,turnover_rate_f,volume_ratio,total_share,circulating_shares,free_share,dv_ratio,dv_ttm",
             )
             if df is None or df.empty:
                 return pd.DataFrame()
@@ -2785,6 +2804,15 @@ class TushareDataSource(AbstractDataSource):
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
             df = df.sort_index()
+            # 丢弃不在 schema 中的多余列（防止 close / change_pct 等泄漏）
+            from ..core.schemas import get_table_schema
+            schema_def = get_table_schema("daily_basic")
+            if schema_def and schema_def.schema:
+                expected = set(schema_def.schema.keys()) | {"date", "symbol"}
+                extra = set(df.columns) - expected
+                if extra:
+                    logger.debug("  get_daily_basic: dropping extra columns: %s", extra)
+                    df = df.drop(columns=list(extra))
             df["_source"] = "tushare"
             return df
         except Exception as e:
@@ -3559,11 +3587,10 @@ class TushareDataSource(AbstractDataSource):
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.pledge_detail(
-                ts_code=ts_symbol,
-                start_date=self._normalize_date(start_date) if start_date else None,
-                end_date=self._normalize_date(end_date) if end_date else None,
-            )
+            # tushare pledge_detail 的 start_date/end_date 参数实际不限制 ann_date
+            # 范围（接口 bug，传 date 偶发返空）。直接拉全量 ts_code，再在前端按
+            # announce_date 过滤。
+            df = self._pro.pledge_detail(ts_code=ts_symbol)
             if df is None or df.empty:
                 return pd.DataFrame()
             # pledge_detail 字段: ts_code, ann_date, holder_name(股东/出质人),
@@ -3590,6 +3617,10 @@ class TushareDataSource(AbstractDataSource):
                 df["announce_date"], format="%Y%m%d", errors="coerce"
             )
             df = df.dropna(subset=["announce_date"])
+            if start_date:
+                df = df[df["announce_date"] >= pd.Timestamp(start_date)]
+            if end_date:
+                df = df[df["announce_date"] <= pd.Timestamp(end_date)]
             return df
         except Exception as e:
             logger.error(f"get_pledge_detail for {symbol}: {e}")

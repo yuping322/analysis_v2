@@ -52,6 +52,12 @@ _INDUSTRY_COLUMNS: set[str] = {
 }
 _NON_FACTOR_PREFIXES: tuple[str, ...] = ("etf_",)
 
+# Bug B3: talib_rocp / talib_rocr / talib_rocr100 三个系数学等价（百分位变换），
+# talib_rocr_50 == rocr100_50 == rocp_50 (只差单位)；保留 _rocp_ 作主名，其余作 alias 跳过。
+# 同理 emac_n / mac_n / trix_n 也属同类运算（仅归一方式不同），交给 P3 dedup 合并。
+_TALIB_REDUNDANT_PREFIXES: tuple[str, ...] = ("talib_rocr_", "talib_rocr100_")
+_TALIB_REDUNDANT_EXACT: set[str] = {"talib_rocp_30", "talib_rocp_120"}
+
 
 def _is_meaningful_factor(name: str) -> bool:
     if name in _INDUSTRY_COLUMNS:
@@ -59,6 +65,12 @@ def _is_meaningful_factor(name: str) -> bool:
     for prefix in _NON_FACTOR_PREFIXES:
         if name.startswith(prefix):
             return False
+    # Bug B3: 跳过数学等价的 talib 变体
+    for prefix in _TALIB_REDUNDANT_PREFIXES:
+        if name.startswith(prefix):
+            return False
+    if name in _TALIB_REDUNDANT_EXACT:
+        return False
     return True
 
 
@@ -133,7 +145,7 @@ def _install_worker_cleanup(pool_ref: list | None = None) -> None:
         logging.getLogger(__name__).warning(
             "Received signal %s, cleaning up workers...", signum
         )
-        if pool_ref and isinstance(pool_ref[0], mp.pool.Pool):
+        if pool_ref and isinstance(pool_ref[0], mp.Pool):
             pool_ref[0].terminate()
         sys.exit(128 + signum)
 
@@ -175,6 +187,7 @@ def _worker_eval_chunk(task: dict[str, Any]) -> dict[str, Any]:
     names = task["factor_names"]
     start = task["start"]
     end = task["end"]
+    min_dates = task.get("min_dates", 10)
     t_chunk = time.time()
     print(f"[worker pid={os.getpid()}] chunk={chunk_id} start, lazy load...", flush=True)
 
@@ -225,7 +238,7 @@ def _worker_eval_chunk(task: dict[str, Any]) -> dict[str, Any]:
     try:
         rss_pre = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024 / 1024
         print(f"[worker pid={os.getpid()}] chunk={chunk_id} pre fast_ic (rss={rss_pre:.1f}MB, pan={len(pan)} factors)", flush=True)
-        r = fast_ic_eval(pan, _WORKER_RETS, min_dates=10, min_stocks=30)  # type: ignore[arg-type]
+        r = fast_ic_eval(pan, _WORKER_RETS, min_dates=max(min_dates, 10), min_stocks=30)  # type: ignore[arg-type]
         rss_post = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024 / 1024
         print(f"[worker pid={os.getpid()}] chunk={chunk_id} post fast_ic (rss={rss_post:.1f}MB, rows={0 if r.empty else len(r)})", flush=True)
         rows = r.to_dict("records") if not r.empty else []
@@ -333,11 +346,18 @@ def main() -> int:
                     "默认 50：约 50 个交易日的 IC 才被认为可比较。")
     ap.add_argument("--min-coverage", type=float, default=0.3,
                     help="Top-N 候选需 coverage = n_stocks/market_total >= 该值；"
-                    "防止仅覆盖少数股票的因子（dt_strength ~8%）顶上来。"
-                    "默认 0.3：约 30% 全市场股票有值。")
-    ap.add_argument("--dedup-corr", type=float, default=0.7,
-                    help="champions 阶段相关性去重阈值 (|corr| > 该值 留最高 |IR|)；"
-                    "设为 0 跳过去重。默认 0.7。")
+                    "防止仅覆盖少数股票的因子（dt_strength ~8%%）顶上来。"
+                    "默认 0.3：约 30%% 全市场股票有值。")
+    ap.add_argument("--dedup-corr", type=float, default=0.70,
+                    help="champions 阶段相关性阈值：|corr| >= 0.95 自动 drop（数学等价），"
+                    "|corr| >= 该值(默认 0.85) 仅在 high_corr_pairs.csv 标记，不 drop；"
+                    "设为 0 跳过整个 dedup。")
+    ap.add_argument("--skip-trend", action="store_true",
+                    help="跳过 P5 trend_half_split (前后半段 IC-IR)")
+    ap.add_argument("--skip-render", action="store_true",
+                    help="跳过 P6 full_eval.html 渲染")
+    ap.add_argument("--trend-top-n", type=int, default=50,
+                    help="trend 计算只取 top-N 因子 (默认 50; 越大越慢)")
     args = ap.parse_args()
 
     START = args.start
@@ -434,12 +454,6 @@ def main() -> int:
                 global _WORKER_CACHE_GB, _WORKER_RETS_GB
                 _WORKER_CACHE_GB = cache_main
                 _WORKER_RETS_GB = rets_main
-                task = {
-                    "chunk_id": i,
-                    "factor_names": chunk,
-                    "start": START,
-                    "end": END,
-                }
                 # 内联 worker 逻辑 (避免用 multiprocessing put)
                 cid = i
                 names = chunk
@@ -456,7 +470,7 @@ def main() -> int:
                     logger.info(f"  chunk={cid} empty, elapsed {time.time()-t_chunk_start:.0f}s")
                     continue
                 try:
-                    r = fast_ic_eval(pan, rets_main, min_dates=10, min_stocks=30)
+                    r = fast_ic_eval(pan, rets_main, min_dates=max(MIN_DATES, 10), min_stocks=30)
                     rows = r.to_dict("records") if not r.empty else []
                     for r_row in rows:
                         r_row["_chunk_id"] = cid
@@ -487,7 +501,8 @@ def main() -> int:
             with mp.Pool(N_WORKERS) as pool:
                 pool_ref[0] = pool  # Bug D: wire pool ref for signal handler
                 tasks = [
-                    {"chunk_id": i, "factor_names": c, "start": START, "end": END}
+                    {"chunk_id": i, "factor_names": c, "start": START,
+                     "end": END, "min_dates": MIN_DATES}
                     for i, c in enumerate(chunks)
                 ]
                 try:
@@ -526,6 +541,22 @@ def main() -> int:
                 except KeyboardInterrupt:
                     logger.warning("P1 interrupted by user — partial results kept")
                     pool.terminate()
+
+            # Bug B7: 检查 chunk 完成度 — imap_unordered 在 worker 异常时
+            # 可能 silent 提前 end，导致部分 chunk 丢失但 exit_code 仍 0
+            if n_chunks_done < len(chunks):
+                logger.error(
+                    f"P1 incomplete: {n_chunks_done}/{len(chunks)} chunks done "
+                    f"({len(chunks) - n_chunks_done} missing) — aborting"
+                )
+                ctx.set_exit_code(1)
+                ctx.set_result({
+                    "stage": "p1_incomplete",
+                    "n_chunks_done": n_chunks_done,
+                    "n_chunks_total": len(chunks),
+                    "n_chunk_errors": len(chunk_errors),
+                })
+                return 1
 
         if not all_rows:
             logger.error("P1 produced no results — aborting")
@@ -601,6 +632,9 @@ def main() -> int:
             ctx.set_exit_code(1)
             return 1
 
+        # Fix 5: FDR (Bonferroni) — 多重检验校正
+        fdr_alpha = 0.05 / max(1, n_p1)
+        logger.info(f"  Gate FDR alpha (Bonferroni): {fdr_alpha:.6f} (n_tests={n_p1})")
         gate_rows: list[dict] = []
         for _, row in top.iterrows():
             name = row["factor"]
@@ -631,14 +665,14 @@ def main() -> int:
                     # 代替 quality.get("coverage") 的 1.0-nan_ratio
                     # 避免 dt_strength 等稀疏但高 IC 因子的矩阵密度 0.08 误拦
                     mean_ic = ic_summary.get("mean_ic")
-                    ic_ir = ic_summary.get("ir")
+                    # Bug C1: facade.ic_summary 里 "ir" = mean/std*sqrt(N) (伪 IR = t-stat)
+                    # 真 IR 是 "true_ir" = mean/std, 跨样本可比
+                    ic_ir = ic_summary.get("true_ir")
                     t_stat = ic_summary.get("t_stat")
                     p_value = ic_summary.get("p_value")
-                    # 覆盖度直接用 P1 的 n_stocks / market_total
-                    coverage = (
-                        float(row.get("n_stocks", 0)) / n_market_stocks
-                        if n_market_stocks > 0 else 1.0
-                    )
+                    # Bug A: 覆盖度直接复用 P1 算好的 coverage_proxy (n_stocks/n_market)
+                    # 单一来源 — 避免 P1/P2 用不同公式产生不一致
+                    coverage = float(row.get("coverage_proxy", 0) or 0)
 
                     if mean_ic is None or (isinstance(mean_ic, float) and np.isnan(mean_ic)):
                         mean_ic = float(row.get("ic_mean", 0) or 0)
@@ -654,16 +688,16 @@ def main() -> int:
                     ic_ir = float(row.get("ic_ir", 0) or 0)
                     t_stat = float(row.get("ic_t_stat", 0) or 0)
                     p_value = float(row.get("ic_pvalue", 0) or 0)
-                    coverage = (
-                        float(row.get("n_stocks", 0)) / n_market_stocks
-                        if n_market_stocks > 0 else 1.0
-                    )
+                    coverage = float(row.get("coverage_proxy", 0) or 0)
 
+                # Bug A: gate 阈值与 P1 同步用 MIN_COVERAGE，不再固定 0.1
+                # Bug C1: ic_ir 现在拿真 IR (mean/std); 阈值 0.5 ≈ t-stat 5 / sqrt(100)
                 gate_pass = (
                     abs(float(mean_ic or 0)) >= 0.02
-                    and abs(float(ic_ir or 0)) >= 0.3
+                    and abs(float(ic_ir or 0)) >= 0.5
                     and abs(float(t_stat or 0)) >= 2.0
-                    and float(coverage or 0) >= 0.1
+                    and float(coverage or 0) >= MIN_COVERAGE
+                    and float(p_value or 1) <= fdr_alpha
                 )
                 rec = {
                     "factor": name,
@@ -671,14 +705,15 @@ def main() -> int:
                     "ic_ir": ic_ir,
                     "t_stat": t_stat,
                     "p_value": p_value,
-                    "coverage": coverage,
+                    "coverage_stock": coverage,
                     "gate_pass": gate_pass,
+                    "fdr_alpha": fdr_alpha,
                 }
                 if error_msg is not None:
                     rec["error"] = error_msg
                 gate_rows.append(rec)
             except Exception as e:  # noqa: BLE001
-                gate_rows.append({"factor": name, "gate_pass": False, "error": str(e)[:80]})
+                gate_rows.append({"factor": name, "gate_pass": False, "fdr_alpha": fdr_alpha, "error": str(e)[:80]})
 
         gate_df = pd.DataFrame(gate_rows)
         gate_df.to_csv(out_dir / "gate_results.csv", index=False)
@@ -699,16 +734,22 @@ def main() -> int:
                 "ic_ir": float(row.get("ic_ir", 0) or 0),
                 "t_stat": float(row.get("t_stat", 0) or 0),
                 "p_value": float(row.get("p_value", 0) or 0),
-                "coverage": float(row.get("coverage", 0) or 0),
+                "coverage_stock": float(row.get("coverage_stock", 0) or 0),
                 "promoted_at": pd.Timestamp.now().isoformat(),
                 "period": f"{START}~{END}",
                 "batch": out_dir.name,
             })
 
         if DEDUP_CORR > 0 and len(champions_raw) >= 2:
+            # Bug B4: 两档阈值
+            #   >= 0.95  → 数学等价，自动 drop（如 rocp_50 vs rocr_50）
+            #   >= DEDUP_CORR (默认 0.85) → 高度相关；不再 auto-drop，
+            #   标记 high_corr_pair 报告并列，保留两份供后续 grilling
+            EQUIV_CORR = 0.95
             champions_raw.sort(key=lambda c: abs(c["ic_ir"]), reverse=True)
             kept: list[dict] = []
             kept_panels: dict[str, pd.DataFrame] = {}
+            high_corr_pairs: list[tuple[str, str, float]] = []
             for champ in champions_raw:
                 name = champ["name"]
                 try:
@@ -735,21 +776,29 @@ def main() -> int:
                     stacked = stacked.dropna()
                     if len(stacked) < 500:
                         continue
-                    c = float(stacked["a"].corr(stacked["b"]))
-                    if abs(c) > DEDUP_CORR:
+                    # Bug C3: 用 Spearman 而非 Pearson — 排除单调变换的标度同因子
+                    # Pearson 把 a vs k*a 当 corr=1.0 误判为等价；Spearman 看 rank
+                    # 只把方向型等价判同，保留量级不同的同因子兄弟
+                    c = float(stacked["a"].corr(stacked["b"], method="spearman"))
+                    if abs(c) >= EQUIV_CORR:
                         logger.info(
-                            f"  dedup: drop {name!r} (corr={c:+.3f} vs {kept_name!r})"
+                            f"  dedup: drop {name!r} (corr={c:+.3f} vs {kept_name!r}, EQUIV)"
                         )
                         dup = True
                         break
+                    if abs(c) >= DEDUP_CORR:
+                        # 不 drop，仅记录并列
+                        high_corr_pairs.append((name, kept_name, c))
                 if not dup:
                     kept.append(champ)
                     kept_panels[name] = f
             dropped = [c["name"] for c in champions_raw if c not in kept]
             champions = kept
             logger.info(
-                f"P3 dedup (|corr| > {DEDUP_CORR}): "
-                f"{len(champions_raw)} → {len(champions)} (dropped {len(dropped)})"
+                f"P3 dedup (EQUIV≥{EQUIV_CORR} auto-drop, "
+                f"high-corr≥{DEDUP_CORR} report-only): "
+                f"{len(champions_raw)} → {len(champions)} (dropped {len(dropped)}), "
+                f"high-corr pairs flagged: {len(high_corr_pairs)}"
             )
             # 长度对齐：kept/dropped 数量可能不等，对齐到 max(len(kept), len(dropped))
             n_kept = len(champions)
@@ -759,6 +808,11 @@ def main() -> int:
                 {"kept": [c["name"] for c in champions] + [""] * (n_row - n_kept),
                  "dropped": dropped + [""] * (n_row - n_dropped)}
             ).to_csv(out_dir / "champions_dedup.csv", index=False)
+            # Bug B4: high-corr pairs 单独输出，供后续 grill
+            if high_corr_pairs:
+                pd.DataFrame(
+                    high_corr_pairs, columns=["factor_a", "factor_b", "corr"]
+                ).to_csv(out_dir / "high_corr_pairs.csv", index=False)
         else:
             champions = champions_raw
             pd.DataFrame({"kept": [c["name"] for c in champions]}).to_csv(
@@ -796,7 +850,9 @@ def main() -> int:
             f"**Time**: P1 {time.time()-t_p1:.0f}s, P2 {time.time()-t_p2:.0f}s, "
             f"total {time.time()-started_at:.0f}s\n",
             f"**Chunk errors**: {len(chunk_errors)}\n",
-            f"**Dedup corr threshold**: {DEDUP_CORR}\n\n",
+            f"**Dedup corr threshold**: {DEDUP_CORR}\n",
+            f"**FDR alpha**: {fdr_alpha:.3e} (Bonferroni, n_tests={n_p1})\n",
+            "**Gate criteria**: |IC_mean| >= 0.02, |true_IR| >= 0.5, |t_stat| >= 2.0, coverage >= MIN_COVERAGE, p_value <= FDR alpha\n\n",
             "## Top 30 by |IC_IR| (after min-dates & min-coverage filter)\n\n",
             "| Rank | Factor | IC Mean | IC IR | n_dates | n_stocks | coverage | Score |\n",
             "|------|--------|----------|--------|---------|----------|----------|-------|\n",
@@ -812,14 +868,16 @@ def main() -> int:
 
         md.append(f"\n## Gate Results ({n_pass}/{len(gate_df)} passed)\n\n")
         if not gate_df.empty:
-            md.append("| Factor | IC | IR | t_stat | Coverage | Pass? |\n|--------|-----|-----|-----|----------|-------|\n")
+            md.append("| Factor | IC | IR | t_stat | p_value | FDR alpha | Coverage | Pass? |\n|--------|-----|-----|-----|----------|-----------|----------|-------|\n")
             for _, row in gate_df.iterrows():
                 md.append(
                     f"| {row['factor']} | "
                     f"{row.get('ic_mean', 0) or 0:.4f} | "
                     f"{row.get('ic_ir', 0) or 0:.3f} | "
                     f"{row.get('t_stat', 0) or 0:.3f} | "
-                    f"{row.get('coverage', 0) or 0:.2f} | "
+                    f"{row.get('p_value', 0) or 0:.2e} | "
+                    f"{row.get('fdr_alpha', 0) or 0:.2e} | "
+                    f"{row.get('coverage_stock', 0) or 0:.2f} | "
                     f"{'✓' if row.get('gate_pass') else '✗'} |\n"
                 )
 
@@ -829,12 +887,41 @@ def main() -> int:
                 f"_After dedup: {len(champions_raw)} passing → "
                 f"{len(champions)} kept (|corr| > {DEDUP_CORR})_\n\n"
             )
+        low_cov_factors = []
         for c in champions:
+            cov = c.get('coverage_stock', 0) or 0
+            warn = ' ⚠️' if cov < 0.5 else ''
+            if cov < 0.5:
+                low_cov_factors.append(c['name'])
             md.append(
                 f"- {c['name']}: IC={c['ic_mean']:.4f}, "
-                f"IR={c['ic_ir']:.3f}, cov={c['coverage']:.2f}\n"
+                f"IR={c['ic_ir']:.3f}, cov={cov:.2f}{warn}\n"
+            )
+        if low_cov_factors:
+            md.append(
+                "\n**Coverage note**: factors with coverage < 0.5 only have data "
+                "for a subset of stocks, which may carry selection bias: "
+                + ", ".join(low_cov_factors) + "\n"
             )
 
+        # Fix 1: P1 vs Gate IC comparison diagnostic
+        if not gate_df.empty:
+            p1_vs_gate = results_top.merge(
+                gate_df[["factor", "ic_ir", "t_stat", "p_value", "fdr_alpha", "gate_pass"]],
+                on="factor", how="inner", suffixes=("_p1", "_gate")
+            )
+            if "ic_ir_p1" in p1_vs_gate.columns and "ic_ir_gate" in p1_vs_gate.columns:
+                p1_vs_gate["delta_ir"] = p1_vs_gate["ic_ir_gate"] - p1_vs_gate["ic_ir_p1"]
+                unstable = p1_vs_gate[p1_vs_gate["delta_ir"].abs() > 0.3].sort_values("delta_ir", key=abs, ascending=False)
+                md.append("\n## P1 vs Gate IC Comparison\n\n")
+                if len(unstable):
+                    md.append(f"**{len(unstable)} factors with large IC-IR change (|ΔIR| > 0.3):**\n\n")
+                    md.append("| Factor | P1 IR | Gate IR | ΔIR | Gate |\n|--------|-------|---------|------|-------|\n")
+                    for _, r in unstable.iterrows():
+                        md.append(f"| {r['factor']} | {r['ic_ir_p1']:.3f} | {r['ic_ir_gate']:.3f} | {r['delta_ir']:+.3f} | {'✓' if r.get('gate_pass') else '✗'} |\n")
+                else:
+                    md.append("No factors show significant IC-IR change between P1 and Gate.\n")
+        
         # v3 comparison block
         v3_report = Path("data_cache/temp/evaluation/full_scan_20260708/gate_results.csv")
         if v3_report.exists():
@@ -856,6 +943,120 @@ def main() -> int:
         (out_dir / "report.md").write_text(report_text, encoding="utf-8")
         ctx.set_report(report_text)
 
+        # ── P5: trend_half_split (前后半段 IC-IR 趋势) ──
+        # 对 top-N 因子算前/后半段 IC-IR，输出 trend_half_split.csv
+        # 失败不致命：HTML 渲染时缺 trend 列也能跑
+        # 路径基于脚本位置，避免依赖 cwd
+        repo_root = Path(__file__).resolve().parent.parent
+
+        # 在 P5/P6 之前先 set 一份 result，避免子进程异常或被信号杀掉时 result.json 仍是 P1 状态
+        # P5/P6 完成后会再次 set 覆盖；如果 P5/P6 异常或主进程被杀，至少保留了 P2/P3 的成果
+        ctx.set_result({
+            "stage": "p3_done",
+            "n_factors_target": n_target,
+            "n_factors_valid_all": n_p1_all,
+            "n_factors_valid_filtered": n_p1,
+            "n_gate_pass": n_pass,
+            "n_champions": len(champions),
+            "trend_computed": False,
+            "html_computed": False,
+            "min_files": args.min_files,
+            "min_dates": args.min_dates,
+            "min_coverage": args.min_coverage,
+            "dedup_corr": args.dedup_corr,
+            "n_market_stocks": n_market_stocks,
+            "start": START,
+            "end": END,
+            "n_workers": args.workers,
+            "n_chunk_errors": len(chunk_errors),
+            "outputs": sorted(p.name for p in out_dir.iterdir() if p.is_file()),
+        })
+        if not args.skip_trend:
+            try:
+                import subprocess as _sp  # noqa: PLC0415
+                trend_script = repo_root / "scripts" / "debug" / "_trend_half_split.py"
+                if trend_script.exists():
+                    t_p5 = time.time()
+                    logger.info(f"P5: trend_half_split for top-{args.trend_top_n} factors")
+                    cmd = [
+                        sys.executable, str(trend_script),
+                        "--eval-dir", str(out_dir.resolve()),
+                        "--top-n", str(args.trend_top_n),
+                        "--start", START, "--end", END,
+                    ]
+                    # 不 capture: 子进程进度透传到主 log
+                    proc = _sp.run(cmd, cwd=str(repo_root))  # noqa: S603
+                    if proc.returncode == 0:
+                        logger.info(f"P5 done: trend_half_split.csv, {time.time()-t_p5:.0f}s")
+                    else:
+                        logger.warning(
+                            f"P5 FAIL (rc={proc.returncode})"
+                        )
+                else:
+                    logger.warning(f"P5 SKIP: {trend_script} not found")
+            except Exception as e:  # noqa: BLE001
+                logger.warning(f"P5 exception (non-fatal): {type(e).__name__}: {e}")
+
+        # ── P6: 渲染 full_eval.html (合并所有 CSV + trend) ──
+        # 输出单个 HTML，包含 Factor / Category / IC / trend / Gate / Champion
+        if not args.skip_render:
+            try:
+                import subprocess as _sp  # noqa: PLC0415
+                render_script = repo_root / "scripts" / "debug" / "_full_eval_render_html.py"
+                if render_script.exists():
+                    t_p6 = time.time()
+                    period_str = f"{START} ~ {END}"
+                    logger.info(f"P6: render full_eval.html (period={period_str})")
+                    cmd = [
+                        sys.executable, str(render_script),
+                        "--eval-dir", str(out_dir.resolve()),
+                        "--period", period_str,
+                    ]
+                    proc = _sp.run(cmd, cwd=str(repo_root))  # noqa: S603
+                    if proc.returncode == 0:
+                        html_path = out_dir / "full_eval.html"
+                        size_kb = html_path.stat().st_size / 1024 if html_path.exists() else 0
+                        logger.info(
+                            f"P6 done: full_eval.html ({size_kb:.0f} KB), {time.time()-t_p6:.0f}s"
+                        )
+                    else:
+                        logger.warning(
+                            f"P6 FAIL (rc={proc.returncode})"
+                        )
+                else:
+                    logger.warning(f"P6 SKIP: {render_script} not found")
+            except Exception as e:  # noqa: BLE001
+                logger.warning(f"P6 exception (non-fatal): {type(e).__name__}: {e}")
+
+        # 最终 result.json：覆盖 P1 阶段的初始结果，记录全流程产出
+        champions_path = out_dir / "champions_dedup.csv"
+        gate_path = out_dir / "gate_results.csv"
+        trend_path = out_dir / "trend_half_split.csv"
+        html_path = out_dir / "full_eval.html"
+        outputs = ["report.md", "result.json", "manifest.json", "run.log"]
+        for p in (gate_path, champions_path, trend_path, html_path):
+            if p.exists():
+                outputs.append(p.name)
+        ctx.set_result({
+            "stage": "all_done",
+            "n_factors_target": n_target,
+            "n_factors_valid_all": n_p1_all,
+            "n_factors_valid_filtered": n_p1,
+            "n_gate_pass": n_pass,
+            "n_champions": len(champions),
+            "trend_computed": trend_path.exists(),
+            "html_computed": html_path.exists(),
+            "min_files": args.min_files,
+            "min_dates": args.min_dates,
+            "min_coverage": args.min_coverage,
+            "dedup_corr": args.dedup_corr,
+            "n_market_stocks": n_market_stocks,
+            "start": START,
+            "end": END,
+            "n_workers": args.workers,
+            "n_chunk_errors": len(chunk_errors),
+            "outputs": outputs,
+        })
         ctx.set_exit_code(0)
         logger.info(f"=== DONE v5 ===")
         logger.info(f"  out_dir = {out_dir}")

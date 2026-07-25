@@ -1,0 +1,16 @@
+factor,status,time_s
+cr_20,ERR:KeyError,3.412276268005371
+bear_power,ERR:KeyError,3.429635763168335
+dt_strength,ERR:KeyError,6.281545877456665
+boll_pct_b,ERR:KeyError,6.581424951553345
+talib_rsi_14,ERR:KeyError,5.994544267654419
+pb_ratio,ERR:KeyError,7.07354211807251
+market_cap,ERR:KeyError,6.556746959686279
+pe_ratio,ERR:KeyError,6.709710121154785
+prod_close_std,ERR:KeyError,7.6978559494018555
+prod_amt_std,ERR:KeyError,7.409402132034302
+cci_88,ERR:KeyError,3.1940598487854004
+kdj,EMPTY,
+cross_asset_momentum,ERR:KeyError,5.160650014877319
+cycle_phase,ERR:KeyError,5.3955771923065186
+price_3m,ERR:KeyError,4.843106985092163

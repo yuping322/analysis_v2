@@ -354,13 +354,27 @@ def write_factor_file(df: pd.DataFrame, target_date: str, file_name: str):
     fn = d / file_name
     df = df.reset_index(drop=True)
 
-    # 如果有同名文件，合并
+    # 如果有同名文件，按列合并（outer merge on date+symbol），
+    # 绝不用 concat+dedup：薄新行会把旧行的其他列全冲成 NaN
     if fn.exists():
         try:
             existing = pd.read_parquet(fn)
-            merged = pd.concat([existing, df], ignore_index=True)
-            # 去重，同 symbol 取最新
-            merged = merged.drop_duplicates(subset=["date", "symbol"], keep="last")
+            new_cols = [c for c in df.columns if c not in ("date", "symbol")]
+            merged = existing.merge(
+                df,
+                on=["date", "symbol"],
+                how="outer",
+                suffixes=("", "__new"),
+            )
+            for col in new_cols:
+                new_col = col + "__new"
+                if new_col in merged.columns:
+                    if col in merged.columns:
+                        mask = merged[new_col].notna()
+                        merged.loc[mask, col] = merged.loc[mask, new_col]
+                        merged = merged.drop(columns=[new_col])
+                    else:
+                        merged = merged.rename(columns={new_col: col})
             merged = merged.sort_values(["symbol"]).reset_index(drop=True)
             merged.to_parquet(fn, index=False)
             logger.info("  合并写入 %s: %d rows (已有 + 新增)", fn.name, len(merged))

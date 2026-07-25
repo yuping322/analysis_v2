@@ -49,8 +49,12 @@ def _financial_frame_with_pub(df: pd.DataFrame | None) -> pd.DataFrame | None:
         return None
     if "pub_date" in df.columns:
         out = df.copy()
-        out["pub_date"] = pd.to_datetime(out["pub_date"], errors="coerce")
-        return out
+        pub = pd.to_datetime(out["pub_date"], errors="coerce")
+        if pub.notna().any():  # pub_date may be all NaT (data quality)
+            out["pub_date"] = pub
+            return out
+        # pub_date all NaT, fall through to reset_index path
+        df = out.drop(columns=["pub_date"])
     idx_name = df.index.name
     if idx_name is not None and idx_name in df.columns:
         df = df.rename_axis(index="_idx_renamed")
@@ -242,16 +246,13 @@ def load_financial_columns(
         # Extract report_month from raw data (before normalization)
         rm_series: pd.Series | None = None
         for tbl in sym_data.values():
-            if "report_date" in tbl.columns:
-                framed = _financial_frame_with_pub(tbl)
-                if framed is not None:
-                    pub = pd.to_datetime(framed["pub_date"], errors="coerce")
-                    rd = pd.to_datetime(framed["report_date"], errors="coerce")
-                    rm = pd.Series(
-                        rd.dt.month.astype(float).values, index=pub
-                    ).sort_index()
-                    rm_series = rm
-                    break
+            framed = _financial_frame_with_pub(tbl)
+            if framed is not None and "report_date" in framed.columns:
+                pub = pd.to_datetime(framed["pub_date"], errors="coerce")
+                rd = pd.to_datetime(framed["report_date"], errors="coerce")
+                rm = pd.Series(rd.dt.month.astype(float).values, index=pub).sort_index()
+                rm_series = rm
+                break
 
         if normalize_tables and traders is not None:
             for lbl in ("income", "balance", "cashflow"):

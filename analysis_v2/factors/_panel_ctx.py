@@ -181,6 +181,18 @@ class PanelContext:
         )
         self._fin_cache = result
 
+        # Add bare-name aliases for income_ / cf_ prefixed keys
+        # so ctx.fin("net_profit") finds income_net_profit
+        for key in list(self._fin_cache.keys()):
+            if key.startswith("_"):
+                continue
+            for prefix in ("balance_", "income_", "cf_"):
+                if key.startswith(prefix):
+                    bare = key[len(prefix):]
+                    if bare not in self._fin_cache:
+                        self._fin_cache[bare] = self._fin_cache[key]
+                    break
+
     def _load_valuation(self, symbols, start_dt, end_dt, data_source):
         if self.daily is None or self.daily.empty:
             self._val_cache = {}

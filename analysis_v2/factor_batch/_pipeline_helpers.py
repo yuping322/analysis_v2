@@ -36,6 +36,8 @@ def get_write_lock(file_path: str) -> threading.Lock:
 
 
 def validate_config(config: BatchConfig) -> None:
+    if config.symbols is None:
+        config.symbols = _load_default_symbols()
     if not config.symbols:
         raise ValueError("symbols must not be empty")
     if not config.start_date or not config.end_date:
@@ -252,3 +254,14 @@ def needs_recompute(date: str, factor_names: list[str], output_dir: str) -> list
 
 
 from .data import DEFAULT_DATA_DIR
+
+def _load_default_symbols() -> list[str]:
+    """Load symbols from all_symbols.txt."""
+    try:
+        from analysis_v2.core.config import ALL_SYMBOLS_FILE
+        with open(ALL_SYMBOLS_FILE) as f:
+            return [line.strip() for line in f if line.strip() and not line.startswith('#')]
+    except Exception:
+        return ["000001.SZ", "002415.SZ", "002594.SZ"]
+
+

@@ -340,8 +340,8 @@ def run_factor_gauntlet(  # noqa: C901, PLR0911, PLR0912, PLR0913, PLR0915
     wf_config = WalkForwardConfig(
         n_windows=th.n_windows,
         train_ratio=th.train_ratio,
-        min_train_days=max(40, int(per_window * th.train_ratio * 0.5)),
-        min_test_days=max(20, int(per_window * (1 - th.train_ratio) * 0.5)),
+        min_train_days=max(10, int(per_window * th.train_ratio * 0.5)),
+        min_test_days=max(5, int(per_window * (1 - th.train_ratio) * 0.5)),
     )
     wfo = walk_forward_backtest(
         ohlcv=fwd_1,

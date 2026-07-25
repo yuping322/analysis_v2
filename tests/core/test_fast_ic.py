@@ -65,7 +65,7 @@ class TestFastICEvalBasic:
         assert isinstance(result, pd.DataFrame)
         expected = {
             "factor", "n_dates", "n_stocks", "ic_mean", "ic_std", "ic_ir",
-            "ic_pos_ratio", "ic_pvalue", "ic_decay", "spread_return",
+            "ic_t_stat", "ic_pos_ratio", "ic_pvalue", "ic_decay", "spread_return",
             "annualized_spread", "spread_t_stat", "max_drawdown", "turnover", "score",
         }
         assert expected.issubset(set(result.columns))
@@ -241,6 +241,41 @@ class TestFastICEvalScoreComposite:
         result = fast_ic_eval(panels, rets)
         if len(result) > 0:
             assert result.iloc[0]["turnover"] == 0.0
+
+    def test_score_punishes_small_sample(self):
+        """Bug B2/C2: n_dates 太小 → score 应远低于大样本."""
+        big, big_rets = _make_panel(n_dates=130, n_factors=1, seed=42)
+        short = {"factor_small": big["factor_0"].iloc[:25].copy()}
+        short_rets = big_rets.iloc[:25].copy()
+        r_big = fast_ic_eval(big, big_rets, min_dates=10, min_stocks=30)
+        r_small = fast_ic_eval(short, short_rets, min_dates=10, min_stocks=30)
+        if len(r_big) and len(r_small):
+            # n=130: _sample=1.0 (满分系数); n=25: _sample=0
+            assert r_small.iloc[0]["score"] < r_big.iloc[0]["score"]
+            assert r_small.iloc[0]["score"] == 0.0  # (25-30)/120 clamp 到 0
+
+    def test_score_sample_size_formula(self):
+        """Bug B2/C2: 公式 _sample = (n_dates - 30) / 120, clamp [0,1].
+        n=30 → 0; n=60 → 0.25; n=90 → 0.5; n=150 → 1.0.
+        """
+        panels_60, rets_60 = _make_panel(n_dates=60, n_factors=1, seed=42)
+        panels_130, rets_130 = _make_panel(n_dates=130, n_factors=1, seed=42)
+        r_60 = fast_ic_eval(panels_60, rets_60, min_dates=10, min_stocks=30)
+        r_130 = fast_ic_eval(panels_130, rets_130, min_dates=10, min_stocks=30)
+        if len(r_60) and len(r_130):
+            assert r_130.iloc[0]["score"] >= r_60.iloc[0]["score"]
+
+    def test_t_stat_independent_of_ir(self):
+        """Bug C1: t_stat = mean/std*sqrt(N), 真 IR = mean/std.
+        二者不应相等（除非 N=1）。
+        """
+        panels, rets = _make_panel(n_dates=100, n_factors=1, seed=42)
+        r = fast_ic_eval(panels, rets, min_dates=10, min_stocks=30)
+        if len(r):
+            row = r.iloc[0]
+            # t_stat = ir * sqrt(N), 数学上必严格大于 ir（N>1）
+            if row["ic_std"] > 0 and row["n_dates"] > 1:
+                assert abs(row["ic_t_stat"]) > abs(row["ic_ir"])
 
 
 class TestFastICEvalDeterminism:

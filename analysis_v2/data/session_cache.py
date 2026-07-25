@@ -109,6 +109,9 @@ def _should_lazy_cache(df) -> bool:
 
 
 # 无 symbol 列的宏数据方法（预加载+懒缓存，避免逐因子重复 DuckDB 查询）
+# 注意：仅包含无必需 positional 参数的 "纯时序" 方法（start_date/end_date 即可拉取）。
+# `get_macro_indicator` / `get_macro_series` 因需 `indicator_type` / `indicators` 参数，
+# 无法用统一的 (start_date, end_date) 批量预热，下游应直接调 router 透传，不入此 list。
 _KNOWN_MACRO_NO_SYMBOL = {
     "get_bond_yield",
     "get_cpi_data",
@@ -122,8 +125,6 @@ _KNOWN_MACRO_NO_SYMBOL = {
     "get_gold_price",
     "get_crude_oil",
     "get_currency_exchange_rate",
-    "get_macro_indicator",
-    "get_macro_series",
     "get_industrial_production",
 }
 
@@ -375,6 +376,7 @@ class SessionDataSource:
                     )
                     if idf is not None and not idf.empty and "close" in idf.columns:
                         idf = idf[["close"]].copy()
+                        idf["date"] = idf.index
                         idf["index_code"] = ic.lower()
                         idf.index.name = None
                         fallback_dfs.append(idf)
@@ -385,6 +387,20 @@ class SessionDataSource:
         if df.empty:
             return
         df = df.rename(columns={"ts_code": "symbol"})
+        if "symbol" not in df.columns and "index_code" in df.columns:
+            df = df.rename(columns={"index_code": "symbol"})
+        if "symbol" not in df.columns:
+            logger.warning(
+                "_preload_index_daily: no symbol/index_code column "
+                f"(cols={list(df.columns)[:8]}), skipping preload"
+            )
+            return
+        if "date" not in df.columns:
+            logger.warning(
+                "_preload_index_daily: no date column "
+                f"(cols={list(df.columns)[:8]}), skipping preload"
+            )
+            return
         for sym, grp in df.groupby("symbol", sort=False):
             processed = grp.reset_index(drop=True).set_index(
                 pd.to_datetime(grp["date"], )
@@ -1742,11 +1758,15 @@ class SessionDataSource:
             return cached
 
         table_info = self._table_info.get(raw_table)
-        if not table_info or not table_info.get("flat_file"):
+        if not table_info:  # support partitioned financial tables (financial_income/balance/cashflow)
             cache_dict[symbol_key] = pd.DataFrame()
             return pd.DataFrame()
 
         uncached = [s for s in self._symbols if str(s).lower() not in cache_dict]
+        # Also include the specific symbol that triggered the miss (may not be in self._symbols)
+        sk_lower = str(symbol_key).lower()
+        if sk_lower not in (str(s).lower() for s in uncached):
+            uncached.append(symbol_key)
         if not uncached:
             return cache_dict.get(symbol_key)
 

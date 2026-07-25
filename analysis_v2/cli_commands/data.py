@@ -934,6 +934,7 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:
         end_date=getattr(args, 'end', None),
         workers=args.workers,
         force=getattr(args, 'force', None),
+        tables=getattr(args, 'tables', None),
     )
 
     if dry_run:

@@ -113,3 +113,119 @@ def test_needed_stock_daily_adjusts_all_when_no_partition(monkeypatch):
     )
     needed = fetcher._needed_stock_daily_adjusts(ctx)
     assert needed == list(ADJUST_TYPES)
+
+
+# ─── _should_skip 范围模式：last-mile 增量语义 ──────────────────────────────
+
+
+def _ctx(force=False, start="2020-01-01", end="2026-07-24"):
+    """Helper：构造 FetchContext.
+    
+    is_single_day 由 property 自动判断 (start_date == end_date)。
+    """
+    from datetime import datetime as _dt
+
+    return FetchContext(
+        symbols=["000001.SZ"],
+        start_date=_dt.strptime(start, "%Y-%m-%d"),
+        end_date=_dt.strptime(end, "%Y-%m-%d"),
+        force=force,
+    )
+
+
+def test_should_skip_returns_false_when_force(monkeypatch):
+    """ctx.force=True 时 _should_skip 始终 False（强制重拉能力保留）."""
+    fetcher = DataFetcher()
+    monkeypatch.setattr(fetcher._manager, "list_partitions", lambda t: ["2026-07-22"])
+    monkeypatch.setattr(fetcher, "_get_trading_day_set", lambda: {"2026-07-23", "2026-07-24"})
+    assert fetcher._should_skip("stock_valuation", _ctx(force=True)) is False
+
+
+def test_should_skip_returns_false_when_no_partitions(monkeypatch):
+    """冷启动时（无 partition）不跳——给 handler 拉数据机会."""
+    fetcher = DataFetcher()
+    monkeypatch.setattr(fetcher._manager, "list_partitions", lambda t: [])
+    monkeypatch.setattr(fetcher, "_get_trading_day_set", lambda: {"2026-07-23"})
+    assert fetcher._should_skip("stock_valuation", _ctx()) is False
+
+
+def test_should_skip_returns_true_when_latest_partition_covers_latest_expected(monkeypatch):
+    """last-mile 跳过：latest_existing >= latest_expected 即跳，不限全包含."""
+    fetcher = DataFetcher()
+    # 历史 810 个缺口日，但 latest=2026-07-24（= latest_expected）→ 应跳
+    monkeypatch.setattr(
+        fetcher._manager,
+        "list_partitions",
+        lambda t: ["2020-01-15", "2024-06-01", "2026-07-22", "2026-07-24"],
+    )
+    monkeypatch.setattr(
+        fetcher,
+        "_get_trading_day_set",
+        lambda: {"2026-07-22", "2026-07-23", "2026-07-24"},
+    )
+    assert fetcher._should_skip("stock_valuation", _ctx()) is True
+
+
+def test_should_skip_returns_false_when_latest_partition_older_than_latest_expected(
+    monkeypatch,
+):
+    """latest_existing=2026-07-22 < latest_expected=2026-07-24 → 跳不过，handler 拉新."""
+    fetcher = DataFetcher()
+    monkeypatch.setattr(
+        fetcher._manager,
+        "list_partitions",
+        lambda t: ["2020-01-15", "2026-07-22"],
+    )
+    monkeypatch.setattr(
+        fetcher,
+        "_get_trading_day_set",
+        lambda: {"2026-07-22", "2026-07-23", "2026-07-24"},
+    )
+    assert fetcher._should_skip("stock_valuation", _ctx()) is False
+
+
+# ─── _incremental_range：handler 增量 fetch 起点裁剪 ───────────────────────
+
+
+def test_incremental_range_returns_original_when_force(monkeypatch):
+    """force=True 时不裁剪——返回原始 [start, end]."""
+    fetcher = DataFetcher()
+    monkeypatch.setattr(fetcher._manager, "list_partitions", lambda t: ["2026-07-22"])
+    s, e = fetcher._incremental_range("stock_valuation", _ctx(force=True))
+    assert s == "2020-01-01"
+    assert e == "2026-07-24"
+
+
+def test_incremental_range_returns_original_when_no_partitions(monkeypatch):
+    """冷启动时保留原始 [start, end]."""
+    fetcher = DataFetcher()
+    monkeypatch.setattr(fetcher._manager, "list_partitions", lambda t: [])
+    s, e = fetcher._incremental_range("stock_valuation", _ctx())
+    assert s == "2020-01-01"
+    assert e == "2026-07-24"
+
+
+def test_incremental_range_clips_start_to_latest_existing_plus_one(monkeypatch):
+    """latest_existing=2026-07-22 → 增量 start=2026-07-23."""
+    fetcher = DataFetcher()
+    monkeypatch.setattr(
+        fetcher._manager,
+        "list_partitions",
+        lambda t: ["2020-01-15", "2026-03-01", "2026-07-22"],
+    )
+    s, e = fetcher._incremental_range("stock_valuation", _ctx())
+    assert s == "2026-07-23"
+    assert e == "2026-07-24"
+
+
+def test_incremental_range_never_earlier_than_original_start(monkeypatch):
+    """latest_existing 比 ctx.start_date 还早时不前移到原起点之前."""
+    fetcher = DataFetcher()
+    monkeypatch.setattr(
+        fetcher._manager,
+        "list_partitions",
+        lambda t: ["2019-12-30"],
+    )
+    s, e = fetcher._incremental_range("stock_valuation", _ctx(start="2020-01-01"))
+    assert s == "2020-01-01"  # 不回到 2019-12-31
+    assert e == "2026-07-24"

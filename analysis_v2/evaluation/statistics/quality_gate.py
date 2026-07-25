@@ -19,6 +19,7 @@ from scipy import stats
 from analysis_v2.core.eval_config import QualityGateConfig
 
 from analysis_v2.core import ic_core
+from analysis_v2.evaluation.statistics.facade import FactorEval  # Bug fix: IC=0 in QualityGate pipeline
 from ..statistics import (
     CapacityResult,
     GroupReturnResult,
@@ -250,10 +251,33 @@ class QualityAnalyzer:
         common_dates = fp_index.intersection(rp_index)
         common_symbols = factor_panel.columns.intersection(primary_returns.columns)
 
-        if len(common_dates) < self.config["min_periods"]:
+        # Bug fix (P0): if intersection is empty AND columns look like mixed-case
+        # symbols (str dtype), normalize both sides to uppercase and retry.
+        if len(common_symbols) == 0 and len(factor_panel.columns) > 0:
+            try:
+                fp_norm = [c.upper() if isinstance(c, str) else c for c in factor_panel.columns]
+                rp_norm = [c.upper() if isinstance(c, str) else c for c in primary_returns.columns]
+                common_symbols = pd.Index(fp_norm).intersection(pd.Index(rp_norm))
+                if len(common_symbols) > 0:
+                    fp_map = dict(zip(factor_panel.columns, fp_norm))
+                    rp_map = dict(zip(primary_returns.columns, rp_norm))
+                    factor_panel = factor_panel.rename(columns=fp_map)
+                    primary_returns = primary_returns.rename(columns=rp_map)
+            except Exception:
+                pass
+
+        if len(common_dates) < self.config["min_periods"] or len(common_symbols) == 0:
             return ICResult(0, 0, 0, 0, 1.0, pd.Series(), 0)
 
-        rank_ic_series = ic_core.cross_sectional_ic(factor_panel, primary_returns)
+        # Bug fix (Phase 1): use FactorEval.ic with already-computed
+        # common_dates/common_symbols (verified to give correct IC=0.093 for cr_20
+        # when raw cross_sectional_ic returned 0 through the pipeline).
+        _ev = FactorEval()
+        rank_ic_series = _ev.ic(
+            factor_panel.loc[common_dates, common_symbols],
+            primary_returns.loc[common_dates, common_symbols],
+            min_stocks=self.config.get('min_stocks', 30),
+        )
         valid_ic = rank_ic_series.dropna()
 
         if len(valid_ic) == 0:

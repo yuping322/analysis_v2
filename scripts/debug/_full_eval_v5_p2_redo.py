@@ -34,12 +34,35 @@ def main() -> int:
     ap.add_argument("--min-coverage", type=float, default=MIN_COVERAGE)
     ap.add_argument("--dedup-corr", type=float, default=DEDUP_CORR)
     ap.add_argument("--top-n", type=int, default=TOPN)
+    # Bug fix (2026-07-25): 窗口必须与被 redo 的 run 的 P1 窗口一致，
+    # 否则 gate 统计 (IC/t/coverage) 与 P1 不可比，champions 会漂移。
+    # 旧版硬编码 2024-01-01 ~ 2026-07-21。
+    ap.add_argument("--start", default=None,
+                    help="评估窗口起点；默认读 <src>/result.json 的 start，"
+                    " fallback 到硬编码 START")
+    ap.add_argument("--end", default=None,
+                    help="评估窗口终点；默认读 <src>/result.json 的 end，"
+                    " fallback 到硬编码 END")
     args = ap.parse_args()
 
     src = Path(args.src)
     if not src.exists():
         print(f"Error: {src} not found", file=sys.stderr)
         return 1
+
+    start, end = args.start, args.end
+    if start is None or end is None:
+        result_json = src / "result.json"
+        if result_json.exists():
+            try:
+                meta = json.loads(result_json.read_text())
+                start = start or meta.get("start")
+                end = end or meta.get("end")
+            except Exception:
+                pass
+    start = start or START
+    end = end or END
+    print(f"Window: {start} ~ {end}")
 
     out_dir = src  # 直接覆盖原目录
     results_top = pd.read_csv(out_dir / "results_p1_top.csv")
@@ -48,7 +71,7 @@ def main() -> int:
 
     cache = FactorCache()
     print("Loading market panel...")
-    ohlcv = cache.load_market_panel(START, END)
+    ohlcv = cache.load_market_panel(start, end)
     close = ohlcv["close"]
     rets = close.shift(-1) / close - 1
     print(f"  close shape={close.shape}")
@@ -62,7 +85,7 @@ def main() -> int:
     for i, (_, row) in enumerate(top.iterrows()):
         name = row["factor"]
         try:
-            f = cache.get(name, START, END)
+            f = cache.get(name, start, end)
             if f is None or f.empty:
                 gate_rows.append({"factor": name, "gate_pass": False, "reason": "no_data"})
                 continue
@@ -82,7 +105,11 @@ def main() -> int:
                     if callable(getattr(evaluator, "quality", None)) else {}
                 )
                 mean_ic = ic_summary.get("mean_ic")
-                ic_ir = ic_summary.get("ir")
+                # Bug fix (2026-07-25): 用 true_ir (mean/std 真 IR)，而非 "ir"
+                # (facade 兼容字段 = mean/std*sqrt(N)，实为 t-stat)。旧版把
+                # t-stat 写进 ic_ir 列，导致 gate_results.csv 的 ic_ir 与
+                # t_stat 两列数值相同、名不副实。
+                ic_ir = ic_summary.get("true_ir")
                 t_stat = ic_summary.get("t_stat")
                 p_value = ic_summary.get("p_value")
                 coverage = quality.get("coverage")
@@ -110,7 +137,7 @@ def main() -> int:
                     "ic_ir": ic_ir,
                     "t_stat": t_stat,
                     "p_value": p_value,
-                    "coverage": coverage,
+                    "coverage_density": coverage,
                     "gate_pass": False,
                     "error": err_msg,
                 }
@@ -119,7 +146,7 @@ def main() -> int:
 
             gate_pass = (
                 abs(float(mean_ic or 0)) >= 0.02
-                and abs(float(ic_ir or 0)) >= 0.3
+                and abs(float(ic_ir or 0)) >= 0.3  # true IR (mean/std), 非 t-stat
                 and abs(float(t_stat or 0)) >= 2.0
                 and float(coverage or 0) >= args.min_coverage
             )
@@ -129,7 +156,7 @@ def main() -> int:
                 "ic_ir": ic_ir,
                 "t_stat": t_stat,
                 "p_value": p_value,
-                "coverage": coverage,
+                "coverage_density": coverage,
                 "gate_pass": gate_pass,
             }
             gate_rows.append(rec)
@@ -156,9 +183,9 @@ def main() -> int:
             "ic_ir": float(row.get("ic_ir", 0) or 0),
             "t_stat": float(row.get("t_stat", 0) or 0),
             "p_value": float(row.get("p_value", 0) or 0),
-            "coverage": float(row.get("coverage", 0) or 0),
+            "coverage_density": float(row.get("coverage_density", 0) or 0),
             "promoted_at": pd.Timestamp.now().isoformat(),
-            "period": f"{START}~{END}",
+            "period": f"{start}~{end}",
             "batch": out_dir.name,
         })
 
@@ -169,7 +196,7 @@ def main() -> int:
         for champ in champions_raw:
             name = champ["name"]
             try:
-                f = cache.get(name, START, END)
+                f = cache.get(name, start, end)
             except Exception:
                 f = None
             if f is None or f.empty:
@@ -217,7 +244,7 @@ def main() -> int:
             existing = {}
     existing[out_dir.name] = {
         "promoted_at": pd.Timestamp.now().isoformat(),
-        "period": f"{START}~{END}",
+        "period": f"{start}~{end}",
         "n_champions": len(champions),
         "champions": champions,
     }
@@ -226,7 +253,7 @@ def main() -> int:
 
     md = [
         "# Full Factor IC Scan Report (v5 — P2 redrive)\n",
-        f"**Period**: {START} ~ {END}\n",
+        f"**Period**: {start} ~ {end}\n",
         f"**Gate coverage threshold**: {args.min_coverage}\n",
         f"**Dedup corr threshold**: {args.dedup_corr}\n",
         f"**Source P1**: {out_dir.name}\n\n",
@@ -251,7 +278,7 @@ def main() -> int:
                 f"{row.get('ic_mean', 0) or 0:.4f} | "
                 f"{row.get('ic_ir', 0) or 0:.3f} | "
                 f"{row.get('t_stat', 0) or 0:.3f} | "
-                f"{row.get('coverage', 0) or 0:.3f} | "
+                f"{row.get('coverage_density', 0) or 0:.3f} | "
                 f"{'✓' if row.get('gate_pass') else '✗'} |\n"
             )
 
@@ -264,7 +291,7 @@ def main() -> int:
     for c in champions:
         md.append(
             f"- {c['name']}: IC={c['ic_mean']:.4f}, "
-            f"IR={c['ic_ir']:.3f}, cov={c['coverage']:.3f}\n"
+            f"IR={c['ic_ir']:.3f}, cov={c['coverage_density']:.3f}\n"
         )
 
     (out_dir / "report.md").write_text("".join(md), encoding="utf-8")

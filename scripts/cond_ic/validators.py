@@ -68,8 +68,14 @@ def bootstrap_ic_mean(
     n_iter: int = 100,
     seed: int = 42,
     sample_frac: float = 0.7,
+    precomputed_ics: np.ndarray | None = None,
 ) -> dict:
-    """对日期子样本重抽，估计 IC mean 的稳定性。"""
+    """对日期子样本重抽，估计 IC mean 的稳定性。
+
+    先预计算每日截面 IC 序列，再对日期索引做 bootstrap 重抽样。
+    比逐迭代重新计算 IC 快 ~100x。
+    可接收外部 precomputed_ics 避免重复计算。
+    """
     rng = np.random.default_rng(seed)
     n_dates = len(factor_df.index)
     if n_dates < 30:
@@ -78,31 +84,23 @@ def bootstrap_ic_mean(
     n_iter = min(n_iter, 100)
     sample_size = max(20, int(n_dates * sample_frac))
     
+    # Step 1: Pre-compute daily IC series (一次 O(n_dates) 计算)
+    if precomputed_ics is not None:
+        daily_ics = precomputed_ics
+    else:
+        daily_ics = _compute_daily_ic_series(factor_df, returns_df, mask_df)
+    
+    valid_ics = daily_ics[~np.isnan(daily_ics)]
+    if len(valid_ics) < 5:
+        return {"mean": np.nan, "ci_low": np.nan, "ci_high": np.nan,
+                "frac_positive": np.nan, "n_iter": 0}
+    
+    # Step 2: Bootstrap from pre-computed IC series (O(n_iter * sample_size), 无 IC 重算)
+    indices = np.arange(len(valid_ics))
     means = []
-    for it in range(n_iter):
-        idx = rng.choice(n_dates, size=sample_size, replace=True)
-        sub_f = factor_df.iloc[idx]
-        sub_r = returns_df.iloc[idx]
-        sub_m = mask_df.iloc[idx] if not mask_df.empty else mask_df
-        ics = []
-        for i in range(sample_size):
-            f_row = sub_f.iloc[i]
-            r_row = sub_r.iloc[i]
-            if not mask_df.empty:
-                m_row = sub_m.iloc[i].astype(bool) if i < len(sub_m) else pd.Series(True, index=f_row.index)
-            else:
-                m_row = pd.Series(True, index=f_row.index)
-            valid = f_row.notna() & r_row.notna() & m_row
-            n_valid = int(valid.sum())
-            if n_valid < 30:
-                continue
-            f = f_row[valid].rank()
-            r = r_row[valid].rank()
-            if f.std() == 0 or r.std() == 0:
-                continue
-            ics.append(f.corr(r))
-        if len(ics) >= 5:
-            means.append(float(np.mean(ics)))
+    for _ in range(n_iter):
+        idx = rng.choice(indices, size=sample_size, replace=True)
+        means.append(float(np.mean(valid_ics[idx])))
     
     if not means:
         return {"mean": np.nan, "ci_low": np.nan, "ci_high": np.nan,
@@ -125,14 +123,25 @@ def split_stability(
     mask_df: pd.DataFrame,
     split: float = 0.6,
     min_dates: int = 20,
+    precomputed_ics: np.ndarray | None = None,
 ) -> dict:
     """前后两段 IC 比较。"""
-    if mask_df.empty:
+    if mask_df.empty and precomputed_ics is None:
         return {"first_ic": np.nan, "second_ic": np.nan, "diff": np.nan}
     n = len(factor_df.index)
     if n < 2 * min_dates:
         return {"first_ic": np.nan, "second_ic": np.nan, "diff": np.nan}
     n_split = int(n * split)
+    
+    if precomputed_ics is not None:
+        n_pre = len(precomputed_ics)
+        n_pre_split = int(n_pre * split)
+        first_ics = precomputed_ics[:n_pre_split]
+        second_ics = precomputed_ics[n_pre_split:]
+        first_ic = float(np.nanmean(first_ics)) if len(first_ics) > 0 else np.nan
+        second_ic = float(np.nanmean(second_ics)) if len(second_ics) > 0 else np.nan
+        diff = second_ic - first_ic if not (np.isnan(first_ic) or np.isnan(second_ic)) else np.nan
+        return {"first_ic": first_ic, "second_ic": second_ic, "diff": diff}
     
     def compute_ic_panel(f_df, r_df, m_df):
         ics = []
@@ -164,10 +173,11 @@ def oos_split(
     mask_df: pd.DataFrame,
     train_split: float = 0.6,
     min_dates: int = 20,
+    precomputed_ics: np.ndarray | None = None,
 ) -> dict:
     """OOS：前 60% 训练 → 后 40% 测试。"""
     # 在条件 IC 内只是把日期切两段，看 IC 一致性
-    res = split_stability(factor_df, returns_df, mask_df, split=train_split, min_dates=min_dates)
+    res = split_stability(factor_df, returns_df, mask_df, split=train_split, min_dates=min_dates, precomputed_ics=precomputed_ics)
     train_ic = res["first_ic"]
     test_ic = res["second_ic"]
     decay = (test_ic - train_ic) / abs(train_ic) if (train_ic and not np.isnan(train_ic) and not np.isnan(test_ic)) else np.nan
@@ -183,16 +193,49 @@ def oos_split(
     }
 
 
+
+# ---------------- Shared IC helper ----------------
+
+def _compute_daily_ic_series(
+    factor_df: pd.DataFrame,
+    returns_df: pd.DataFrame,
+    mask_df: pd.DataFrame,
+    min_n_per_dt: int = 30,
+) -> np.ndarray:
+    """预计算每日截面 IC 序列。返回 np.array，NaN 表示无效日期。"""
+    ics = []
+    for dt in factor_df.index:
+        f_row = factor_df.loc[dt]
+        r_row = returns_df.loc[dt]
+        if not mask_df.empty:
+            m_row = mask_df.loc[dt].astype(bool) if dt in mask_df.index else pd.Series(True, index=f_row.index)
+        else:
+            m_row = pd.Series(True, index=f_row.index)
+        valid = f_row.notna() & r_row.notna() & m_row
+        n_valid = int(valid.sum())
+        if n_valid < min_n_per_dt:
+            ics.append(np.nan)
+            continue
+        f = f_row[valid].rank()
+        r = r_row[valid].rank()
+        if f.std() == 0 or r.std() == 0:
+            ics.append(np.nan)
+            continue
+        ics.append(f.corr(r))
+    return np.array(ics, dtype=float)
+
+
+
 # ---------------- Main ----------------
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--in", dest="inp", default="scripts/cond_ic/output/cond_ic_v1.csv")
-    ap.add_argument("--out", default="scripts/cond_ic/output/validators_v1.csv")
-    ap.add_argument("--start", default="2026-01-01")
+    ap.add_argument("--in", dest="inp", default="scripts/cond_ic/output/cond_ic_v1_full.csv")
+    ap.add_argument("--out", default="scripts/cond_ic/output/validators_v2.csv")
+    ap.add_argument("--start", default="2024-01-01")
     ap.add_argument("--end", default="2026-07-31")
-    ap.add_argument("--bootstrap-iter", type=int, default=50,
-                    help="Bootstrap 迭代次数（默认 50，节省时间）")
+    ap.add_argument("--bootstrap-iter", type=int, default=1000,
+                    help="Bootstrap 迭代次数（v3 设计 1000）")
     ap.add_argument("--limit", type=int, default=0,
                     help="只跑 Top N (by |ic_ir_in|)，0 = 跑全部")
     args = ap.parse_args()
@@ -278,14 +321,18 @@ def main():
                 continue
             mask_df = mask_df.loc[common_dates, common_syms]
             
+            # Pre-compute daily IC series once, share across all three validations
+            daily_ics = _compute_daily_ic_series(fdf, rdt, mask_df)
+            
             # Bootstrap
-            bs = bootstrap_ic_mean(fdf, rdt, mask_df, n_iter=args.bootstrap_iter)
+            bs = bootstrap_ic_mean(fdf, rdt, mask_df, n_iter=args.bootstrap_iter,
+                                   precomputed_ics=daily_ics)
             
             # Stability
-            st = split_stability(fdf, rdt, mask_df)
+            st = split_stability(fdf, rdt, mask_df, precomputed_ics=daily_ics)
             
             # OOS
-            oos = oos_split(fdf, rdt, mask_df)
+            oos = oos_split(fdf, rdt, mask_df, precomputed_ics=daily_ics)
             
             new_row = {
                 "factor": fname,

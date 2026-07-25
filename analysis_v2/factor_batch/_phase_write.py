@@ -6,7 +6,7 @@
 - Phase 4: 归一化 & 写入 (_phase4_normalize_write)
 - Phase 5: 后处理 (_apply_postprocess)
 - Phase 6: 慢变因子回填 (_phase6_backfill)
-- 写入工具: _write_factor_result, _write_factors, _write_factors_merge
+- 写入工具: _write_factor_result, _write_factors_merge
 - 检查工具: _get_existing_cols, _filter_existing_factors
 """
 
@@ -28,7 +28,7 @@ from ..core.config import FACTOR_CACHE_DIR
 from ..core.schemas.factor_schemas import FACTOR_BASE_SCHEMA
 from ..core.store.normalize import normalize_for_storage
 from ..core.store.parquet import write_atomic_parquet
-from ._audit import _detect_nan_columns, _write_audit_log
+from ._audit import _detect_nan_columns, _detect_sparse_columns, _write_audit_log
 from ._pipeline_helpers import get_write_lock
 from .data_normalize import normalize_factors_cross_sectional
 from .types import BatchConfig, BatchResult
@@ -41,19 +41,32 @@ logger = logging.getLogger(__name__)
 # ═══════════════════════════════════════════════════════════════
 
 
-# 新写入列数低于旧文件此比例时视为"瘦身覆盖"，改为写 _partial_<ts>.parquet
+# 新写入列数低于旧文件此比例时视为"瘦身覆盖"，改为写 _partial 路径
 # 防止增量任务只注册少量因子时把 100+ 列的 factors_<category>.parquet 覆盖成 3 列。
 _THIN_OVERWRITE_RATIO = 0.5
+
+
+def _partial_write_path(file_path: str) -> str:
+    """生成护栏重定向路径：_partial_factors_<cat>_<ts>.parquet（前导下划线）。
+
+    读侧 glob 模式是 "factors_*.parquet"，前导下划线保证 partial 文件
+    不会被 FactorCache 当成正式组文件读取。
+    """
+    ts = time.strftime("%Y%m%d_%H%M%S")
+    stem = os.path.basename(file_path).replace(".parquet", "")
+    return os.path.join(
+        os.path.dirname(file_path), f"_partial_{stem}_{ts}.parquet"
+    )
 
 
 def _resolve_guarded_write_path(
     file_path: str, new_factor_cols: set[str]
 ) -> tuple[str, int, int]:
-    """若目标 parquet 已存在且新列数显著少于旧列数，改为带时间戳的 _partial 路径。
+    """若目标 parquet 已存在且新列数显著少于旧列数，改为 _partial 路径。
 
     返回 (target_path, old_factor_count, new_factor_count)。
     - target_path == file_path 表示可直接覆盖写（安全）
-    - target_path 形如 "<base>_partial_<ts>.parquet" 表示瘦身覆盖场景，原始文件保留
+    - target_path 为 _partial 路径表示瘦身覆盖场景，原始文件保留
     """
     if not os.path.exists(file_path):
         return file_path, 0, len(new_factor_cols)
@@ -66,12 +79,7 @@ def _resolve_guarded_write_path(
         return file_path, len(old_factor_cols), len(new_factor_cols)
     if len(new_factor_cols) >= int(len(old_factor_cols) * _THIN_OVERWRITE_RATIO):
         return file_path, len(old_factor_cols), len(new_factor_cols)
-    ts = time.strftime("%Y%m%d_%H%M%S")
-    return (
-        file_path.replace(".parquet", f"_partial_{ts}.parquet"),
-        len(old_factor_cols),
-        len(new_factor_cols),
-    )
+    return _partial_write_path(file_path), len(old_factor_cols), len(new_factor_cols)
 
 
 def _write_factor_result(
@@ -97,6 +105,15 @@ def _write_factor_result(
             os.path.basename(target),
         )
     write_atomic_parquet(normalized, target, schema=FACTOR_BASE_SCHEMA)
+    _write_audit_log(
+        "factor_write",
+        {
+            "path": target,
+            "rows": len(normalized),
+            "factor_cols": len(new_factor_cols),
+            "redirected": target != file_path,
+        },
+    )
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -134,6 +151,8 @@ def _phase4_normalize_write(
         entries = [
             (p, pd.read_parquet(p))
             for p in _glob.glob(os.path.join(date_dir, "*.parquet"))
+            # _partial_* 是护栏重定向的暂存文件，不参与归一化/回写
+            if not os.path.basename(p).startswith("_partial_")
         ]
         _read = time.time() - t
 
@@ -149,15 +168,24 @@ def _phase4_normalize_write(
 
                 t = time.time()
 
-                # 列消歧：data_normalize 已做基础归一化，此处只做别名去重
-                seen_keys: set = set()
-                dedup_cols: list[str] = ["date", "symbol"]
+                # 列消歧：data_normalize 已做基础归一化，此处只做别名去重。
+                # 名称归一化后冲突的变体（如 gross_profit_ttm vs grossprofitt tm），
+                # 保留非 NaN 最多的列，避免字母序碰巧留下全 NaN 变体。
+                groups: dict[str, list[str]] = {}
                 for c in sorted(factor_cols):
-                    key = c.lower().replace("_", "")
-                    if key in seen_keys:
+                    groups.setdefault(c.lower().replace("_", ""), []).append(c)
+                dedup_cols: list[str] = ["date", "symbol"]
+                for key, variants in groups.items():
+                    if len(variants) == 1:
+                        dedup_cols.append(variants[0])
                         continue
-                    seen_keys.add(key)
-                    dedup_cols.append(c)
+                    best = max(variants, key=lambda c: int(df[c].notna().sum()))
+                    dropped = [v for v in variants if v != best]
+                    logger.info(
+                        "[%s] dedup %s: keep %s (non-NaN %d), drop %s",
+                        date, key, best, int(df[best].notna().sum()), dropped,
+                    )
+                    dedup_cols.append(best)
 
                 processed = df
                 if len(dedup_cols) < len(processed.columns):
@@ -179,25 +207,10 @@ def _phase4_normalize_write(
                         primary_key=["symbol", "date"],
                         preserve_extra=True,
                     )
-                    new_factor_cols = {
-                        c for c in processed.columns
-                        if c not in ("date", "symbol")
-                    }
-                    actual_path, old_n, new_n = _resolve_guarded_write_path(
-                        parquet_file, new_factor_cols
-                    )
-                    if actual_path != parquet_file:
-                        logger.warning(
-                            "Thin overwrite guard (Phase 4): %s has %d "
-                            "factor cols, new has %d (< %.0f%%). "
-                            "Redirecting postprocess write to %s",
-                            os.path.basename(parquet_file),
-                            old_n,
-                            new_n,
-                            _THIN_OVERWRITE_RATIO * 100,
-                            os.path.basename(actual_path),
-                        )
-                    write_atomic_parquet(processed, actual_path, schema=FACTOR_BASE_SCHEMA)
+                    # 原地回写，不走瘦身护栏：本阶段内容源自同一文件
+                    # （新列集 ⊆ 旧列集），去重已按非 NaN 最多保留变体，
+                    # 回写是持久化去重的唯一途径；重定向只会累积 _partial 垃圾。
+                    write_atomic_parquet(processed, parquet_file, schema=FACTOR_BASE_SCHEMA)
                     _write += time.time() - t
 
                     t = time.time()
@@ -381,8 +394,10 @@ def _get_existing_cols(
 
         if exclude_nan and cols:
             nan_cols = _detect_nan_columns(date, parquet_file, cols)
-            all_cols.update(c for c in cols if c not in nan_cols)
-            all_nan.update(nan_cols)
+            sparse_cols = _detect_sparse_columns(date, parquet_file, cols)
+            bad_cols = nan_cols | sparse_cols
+            all_cols.update(c for c in cols if c not in bad_cols)
+            all_nan.update(bad_cols)
         else:
             all_cols.update(cols)
 
@@ -409,33 +424,6 @@ def _filter_existing_factors(
 # ═══════════════════════════════════════════════════════════════
 
 
-def _write_factors(
-    df: pd.DataFrame,
-    date: str,
-    category: str,
-    result: BatchResult | None,
-    output_dir: str | None = None,
-) -> None:
-    """将因子 DataFrame 写入 parquet 文件。"""
-    if output_dir is None:
-        output_dir = str(FACTOR_CACHE_DIR)
-
-    year = date[:4]
-    date_dir = os.path.join(output_dir, year, date)
-    os.makedirs(date_dir, exist_ok=True)
-
-    file_name = (
-        f"factors_{category}.parquet" if category != "factors" else "factors.parquet"
-    )
-    file_path = os.path.join(date_dir, file_name)
-
-    lock = get_write_lock(file_path)
-    with lock:
-        _write_factor_result(df, file_path)
-        if result:
-            result.rows_written += len(df)
-
-
 def _write_factors_merge(
     df: pd.DataFrame,
     date: str,
@@ -445,8 +433,8 @@ def _write_factors_merge(
 ) -> None:
     """将因子 DataFrame 写入 parquet 文件，与已有数据合并。
 
-    与 _write_factors 的区别：如果目标文件已存在且有不在 df 中的列，
-    先读取已有数据 merge 进去再写入，避免增量模式下覆写丢列。
+    如果目标文件已存在且有不在 df 中的列，先读取已有数据 merge 进去
+    再写入，避免增量模式下覆写丢列。
     """
     if output_dir is None:
         output_dir = str(FACTOR_CACHE_DIR)
@@ -459,6 +447,21 @@ def _write_factors_merge(
         f"factors_{category}.parquet" if category != "factors" else "factors.parquet"
     )
     file_path = os.path.join(date_dir, file_name)
+
+    # 小宇宙护栏：目标文件不存在时，pool 运行 (行数远少于全市场)
+    # 直写会让该日期文件看起来"完整"，后续运行把它当全量数据跳过。
+    # 重定向到 _partial 路径（前导下划线，读侧 glob 不可见），
+    # 由全量运行正规建立首版文件。
+    min_new_file_rows = 1000
+    if not os.path.exists(file_path) and 0 < len(df) < min_new_file_rows:
+        partial_path = _partial_write_path(file_path)
+        logger.warning(
+            "Small-universe guard: %s does not exist and new df has only %d rows "
+            "(< %d). Redirecting write to %s",
+            os.path.basename(file_path), len(df), min_new_file_rows,
+            os.path.basename(partial_path),
+        )
+        file_path = partial_path
 
     lock = get_write_lock(file_path)
     with lock:

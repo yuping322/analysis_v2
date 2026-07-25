@@ -531,6 +531,18 @@ PLANS 中已注册：`daily` / `bulk` / `event` / `ondemand`(别名) / `all` / `
 
 ## 变更历史
 
+- 2026-07-25 **full-scan 评估链 10 项修复 + stock_daily 三复权行读侧加固**:
+  1. **`ic_t_stat` 错列 (P0)**: `scripts/debug/_full_eval_render_html.py::_normalize_results_p1` 旧版把 `ic_ir` 直接复制进 `ic_t_stat`（1124/1124 行全错）；现改为推导 `t = ic_ir × √n_dates`（与 scipy ttest 数值等价），新版 `fast_ic_eval` 已直接输出真 t-stat。
+  2. **gate_results.csv `ic_ir` 名不副实 (P0)**: `scripts/debug/_full_eval_v5_p2_redo.py` 用 facade `ic_summary["ir"]`（= t-stat 的兼容字段）填 `ic_ir` 列；改用 `true_ir`（mean/std 真 IR）。同时 p2_redo 窗口从硬编码 2024-01-01 改为读 `<src>/result.json` 的 start/end（可用 --start/--end 覆盖），修掉 gate 统计与 P1 窗口不一致导致的 champions 漂移。
+  3. **HTML 静默丢 205 因子**: render 基表从 `results_p1_top.csv`（919 行，过滤后）改为 `results_p1.csv`（全量），被 min-dates/min-coverage 过滤的因子以 `filtered` 灰显样式展示并计入图例，不再消失。
+  4. **coverage 一名两义**: P1 `coverage_proxy`（n_stocks/全市场）与 gate density（panel 非空率）拆成两列：HTML 显示 `Cov(stock)` + `Gate Cov`（带口径 tooltip）；gate 输出列显式命名 `coverage_stock`（`_full_eval_v5.py`）/ `coverage_density`（p2_redo）；render 不再用 gate coverage 覆盖 P1 列。
+  5. **grp_* 全空**: `analysis_v2/core/fast_ic.py::fast_ic_eval` 新增向量化 5 分位分组收益导出（`grp_n_groups/grp_bottom_mean/grp_top_mean/grp_top_minus_bottom/grp_monotonic`），复用同一 pct-rank 矩阵。
+  6. **score 小样本满分**: 已有未提交修复（`_sample = clamp((n-30)/120)`）随本次重跑生效；n=10 因子不再拿 100 分。
+  7. **full_eval.csv 变为正式产物**: 由 `_full_eval_render_html.py` 统一写出（P1 + gate + champions + trend 合并），删掉 `p1_ic_ir`/`ic_pvalue` 重复列和从未计算的 `ls_*` 占位列；下游 cond_ic / audit 依赖的 `factor/ic_ir/ic_p_value/n_dates/n_dates_ic/coverage` 全保留。
+  8. **stock_daily 三复权行读侧加固 (P0, 数据腐败)**: 2026-05-28 起的 stock_daily 分区被 sync 写成每股 3 行（adjust = none/hfq/qfq），`load_market_panel` 的 `pivot_table(aggfunc="first")` 靠行序碰运气，07-08 / 07-15 两天为 ~920 只股票选中 hfq（价格 ×1e4）或错尺度 qfq 行 → close 面板 1000x 尖刺 → 当日 mean |ret| 达 6.4~8.8，spread/score 全被污染（IC rank 不受影响）。修复：`factor_cache.py::load_market_panel` 读取 `adjust` 列并按 none > qfq > hfq 优先级确定性去重。新增 3 个回归测试 `tests/test_factor_cache_extended.py::TestLoadMarketPanelAdjustDedup`。**注意**: 三复权行是写入侧现状，适配器是否应只写单变体留待后续决策。
+  9. **旧 run 就地修复 + 全新重跑**: `evaluation_full-scan_20260723_212205_798248` 的 full_eval.{html,csv} + gate_results.csv 已用修复后脚本重生成（champions 11→10，因阈值语义修正）；sync 结束后全新重跑产物在 `evaluation_full-scan_20260725_135332_1241f4`（932 因子全量，trend 复用旧 919 行文件，875 行命中）。
+  10. **验证**: `tests/core/test_fast_ic.py` 48 + `TestLoadMarketPanelAdjustDedup` 3 + factor_cache 套件共 79 passed。复跑命令：`uv run python3 scripts/_full_eval_v5.py --start 2026-01-05 --end 2026-07-21 --min-files 1 --workers 2 --min-dates 50 --min-coverage 0.3 --skip-trend && cp <旧run>/trend_half_split.csv <新run>/ && uv run python3 scripts/debug/_full_eval_render_html.py --eval-dir <新run> --period "2026-01-05 ~ 2026-07-21"`。
+
 - 2026-07-24 **Bug 23 dv_ratio / dv_ttm 补齐完成**:
   1. **诊断**: stock_valuation 表 3289 个 partition 中早期 backfill 写入失败（部分 partition 仅 1 行占位）；同时 `daily_basic` 表很多 partition 里 `date` 字段全 None（写入 bug），导致 v4 backfill 脚本 `merge on (symbol, date)` 时 daily_basic 一边全 NaN → 行爆炸。Conftest 抽样：2024-01-02 stock_valuation 仅 1 行 vs daily_basic 5329 行。
   2. **新脚本 `scripts/data/backfill_dv_from_daily_basic.py`** (197 行)：并行 IO（pyarrow + ProcessPoolExecutor, 8 workers）+ 从 partition 路径提取 partition date 反填缺失的 date 列 + outer merge（不只是 fillna，而是 union 行：把 daily_basic 表中 stock_valuation 缺失的 symbol 行引入）+ 仅以 dv_ratio/dv_ttm 字段填充，其他字段保留 NaN 留给后续 `data sync bulk` 重拉补全。

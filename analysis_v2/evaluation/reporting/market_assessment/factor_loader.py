@@ -558,6 +558,20 @@ def _load_factor_panels(
             logger.debug("  Skipping %s: no readable files", date_str)
             continue
 
+        # ── Filter out small-universe partitions (e.g. 300-stock HS300-only output) ──
+        # When batch factor computation is interrupted or partially run, a date may
+        # have only factors_financial with ~300 stocks. Including such a partition
+        # inflates NaN ratio for the whole universe (5400/5700 NaN) and corrupts
+        # cross-sectional ranking for that date. Threshold matches returns filter
+        # (MIN_SYMBOLS_RET = 500).
+        max_stocks = max((df["symbol"].nunique() for df in date_dfs if "symbol" in df.columns), default=0)
+        if max_stocks < 500:
+            logger.warning(
+                "Skipping %s: small factor partition (%d stocks < 500), likely partial batch run",
+                date_str, max_stocks,
+            )
+            continue
+
         # Sort by row count descending so full-universe files are merged FIRST.
         # This prevents 942-symbol files (e.g. factors_alpha) from taking priority
         # over 5513-symbol files (e.g. factors_momentum) via alphabetical ordering.
@@ -704,8 +718,12 @@ def _load_factor_panels(
                     continue
                 if fname in panels:
                     existing = panels[fname]
+                    # keep="first": preserve existing factor cache values; only fill dates
+                    # that are truly missing. With keep="last" the fallback (24 OHLCV-derived
+                    # factors) would overwrite values that already exist in factors_financial
+                    # etc., clobbering valuation/size factors that fallback cannot recompute.
                     merged = pd.concat([existing, fb_panel])
-                    merged = merged[~merged.index.duplicated(keep="last")]
+                    merged = merged[~merged.index.duplicated(keep="first")]
                     merged = merged.sort_index()
                     panels[fname] = merged
                 else:

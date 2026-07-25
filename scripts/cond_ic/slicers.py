@@ -251,27 +251,110 @@ def build_pb_slicer(
     cache: FactorCache, start: str, end: str, n_q: int = 5,
 ) -> QuantileSlicer:
     """PB 5 分位（剔除负 PB）。"""
+    return _build_valuation_quantile_slicer(
+        cache, start, end, col="pb_ratio", n_q=n_q, name="pb_q5", drop_negative=True,
+    )
+
+
+def _build_valuation_quantile_slicer(
+    cache: FactorCache, start: str, end: str,
+    col: str, name: str, n_q: int = 5, drop_negative: bool = False,
+) -> QuantileSlicer:
+    """通用估值分位切片器，复用 stock_valuation 表。"""
     val = cache.load_meta_panel("stock_valuation", start=start, end=end)
     if not val or not isinstance(val, dict):
-        return QuantileSlicer(pd.DataFrame(), n_q=n_q, name="pb_q5")
+        return QuantileSlicer(pd.DataFrame(), n_q=n_q, name=name)
     rows = []
     for dt_, sub in val.items():
+        if col not in sub.columns:
+            continue
         sub_dedup = sub.drop_duplicates(subset="symbol", keep="last")
-        if "pb_ratio" in sub_dedup.columns:
-            row = sub_dedup.set_index("symbol")["pb_ratio"]
-            row.name = pd.to_datetime(dt_)
-            rows.append(row)
+        row = sub_dedup.set_index("symbol")[col]
+        row.name = pd.to_datetime(dt_)
+        rows.append(row)
     if not rows:
-        return QuantileSlicer(pd.DataFrame(), n_q=n_q, name="pb_q5")
+        return QuantileSlicer(pd.DataFrame(), n_q=n_q, name=name)
     df = pd.DataFrame(rows)
     if df.empty:
-        return QuantileSlicer(pd.DataFrame(), n_q=n_q, name="pb_q5")
+        return QuantileSlicer(pd.DataFrame(), n_q=n_q, name=name)
     df.index = pd.to_datetime(df.index)
     df = df.sort_index()
     df.columns = df.columns.str.lower()
-    # 剔除负 PB
-    df = df.where(df > 0)
-    return QuantileSlicer(df, n_q=n_q, name="pb_q5")
+    if drop_negative:
+        df = df.where(df > 0)
+    return QuantileSlicer(df, n_q=n_q, name=name)
+
+
+def build_pe_slicer(cache, start, end, n_q=5):
+    return _build_valuation_quantile_slicer(cache, start, end, "pe_ratio", "pe_q5", n_q, drop_negative=True)
+
+
+def build_ps_slicer(cache, start, end, n_q=5):
+    return _build_valuation_quantile_slicer(cache, start, end, "ps_ratio", "ps_q5", n_q, drop_negative=True)
+
+
+def build_pcf_slicer(cache, start, end, n_q=5):
+    return _build_valuation_quantile_slicer(cache, start, end, "pcf_ratio", "pcf_q5", n_q, drop_negative=True)
+
+
+def build_peg_slicer(cache, start, end, n_q=5):
+    return _build_valuation_quantile_slicer(cache, start, end, "peg_ratio", "peg_q5", n_q)
+
+
+def build_dv_ttm_slicer(cache, start, end, n_q=5):
+    return _build_valuation_quantile_slicer(cache, start, end, "dv_ttm", "dv_ttm_q5", n_q)
+
+
+def build_amount_slicer(
+    cache: FactorCache, start: str, end: str, window: int = 30, n_q: int = 5,
+) -> QuantileSlicer:
+    """近 30 日成交额均值分位。"""
+    sd = cache.load_meta_panel("stock_daily", start=start, end=end)
+    if not sd or not isinstance(sd, dict):
+        return QuantileSlicer(pd.DataFrame(), n_q=n_q, name=f"amount_{window}d_q{n_q}")
+    rows = []
+    for dt_, sub in sd.items():
+        if "amount" in sub.columns:
+            sub_dedup = sub.drop_duplicates(subset="symbol", keep="last")
+            row = sub_dedup.set_index("symbol")["amount"]
+            row.name = pd.to_datetime(dt_)
+            rows.append(row)
+    if not rows:
+        return QuantileSlicer(pd.DataFrame(), n_q=n_q, name=f"amount_{window}d_q{n_q}")
+    df = pd.DataFrame(rows)
+    if df.empty:
+        return QuantileSlicer(pd.DataFrame(), n_q=n_q, name=f"amount_{window}d_q{n_q}")
+    df.index = pd.to_datetime(df.index)
+    df = df.sort_index()
+    df.columns = df.columns.str.lower()
+    df = df.rolling(window).mean()
+    return QuantileSlicer(df, n_q=n_q, name=f"amount_{window}d_q{n_q}")
+
+
+def build_amplitude_slicer(
+    cache: FactorCache, start: str, end: str, window: int = 20, n_q: int = 5,
+) -> QuantileSlicer:
+    """近 20 日振幅均值分位。"""
+    sd = cache.load_meta_panel("stock_daily", start=start, end=end)
+    if not sd or not isinstance(sd, dict):
+        return QuantileSlicer(pd.DataFrame(), n_q=n_q, name=f"amp_{window}d_q{n_q}")
+    rows = []
+    for dt_, sub in sd.items():
+        if "amplitude" in sub.columns:
+            sub_dedup = sub.drop_duplicates(subset="symbol", keep="last")
+            row = sub_dedup.set_index("symbol")["amplitude"]
+            row.name = pd.to_datetime(dt_)
+            rows.append(row)
+    if not rows:
+        return QuantileSlicer(pd.DataFrame(), n_q=n_q, name=f"amp_{window}d_q{n_q}")
+    df = pd.DataFrame(rows)
+    if df.empty:
+        return QuantileSlicer(pd.DataFrame(), n_q=n_q, name=f"amp_{window}d_q{n_q}")
+    df.index = pd.to_datetime(df.index)
+    df = df.sort_index()
+    df.columns = df.columns.str.lower()
+    df = df.rolling(window).mean()
+    return QuantileSlicer(df, n_q=n_q, name=f"amp_{window}d_q{n_q}")
 
 
 def build_price_slicer(
@@ -405,7 +488,20 @@ def build_all_slicers(start: str, end: str, n_q: int = 5) -> dict[str, Any]:
     # 5. 估值桩
     print("  - pb_q5")
     slicers["pb_q5"] = build_pb_slicer(cache, start, end, n_q=n_q)
-    
+
+    # 5b-5f. 估值扩展维度
+    print("  - pe_q5 / ps_q5 / pcf_q5 / peg_q5 / dv_ttm_q5")
+    slicers["pe_q5"] = build_pe_slicer(cache, start, end, n_q=n_q)
+    slicers["ps_q5"] = build_ps_slicer(cache, start, end, n_q=n_q)
+    slicers["pcf_q5"] = build_pcf_slicer(cache, start, end, n_q=n_q)
+    slicers["peg_q5"] = build_peg_slicer(cache, start, end, n_q=n_q)
+    slicers["dv_ttm_q5"] = build_dv_ttm_slicer(cache, start, end, n_q=n_q)
+
+    # 5g. 量价扩展
+    print("  - amount_30d_q5 / amp_20d_q5")
+    slicers["amount_30d_q5"] = build_amount_slicer(cache, start, end, window=30, n_q=n_q)
+    slicers["amp_20d_q5"] = build_amplitude_slicer(cache, start, end, window=20, n_q=n_q)
+
     # 6. 价格区间
     print("  - price_band")
     slicers["price_band"] = build_price_slicer(cache, start, end)

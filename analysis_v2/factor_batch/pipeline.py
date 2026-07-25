@@ -50,7 +50,6 @@ from ._phase_write import (
     _phase4_normalize_write,
     _phase6_backfill,
     _write_factor_result,
-    _write_factors,
     _write_factors_merge,
 )
 from ._pipeline_helpers import filter_valid_symbols
@@ -409,6 +408,13 @@ def _run_impl(
     _write_output(ctx, result)
     _phase6_backfill(ctx.dates, ctx.output_dir)
 
+    try:
+        from ._audit import _audit_coverage
+
+        _audit_coverage(ctx.dates, ctx.file_groups, ctx.output_dir, result)
+    except Exception:
+        logger.exception("Coverage audit failed (non-fatal)")
+
     result.dates_processed = len(ctx.processed_dates)
     result.peak_memory_mb = _get_peak_memory_mb()
     result.elapsed_seconds = time.time() - start_time
@@ -428,8 +434,21 @@ def _run_impl(
 # ═══════════════════════════════════════════════════════════════
 
 
+
+def _load_default_symbols() -> list[str]:
+    """从 all_symbols.txt 加载默认股票池。"""
+    try:
+        from analysis_v2.core.config import ALL_SYMBOLS_FILE
+        with open(ALL_SYMBOLS_FILE) as f:
+            return [line.strip() for line in f if line.strip() and not line.startswith('#')]
+    except Exception:
+        return ["000001.SZ", "002415.SZ", "002594.SZ"]
+
+
 def _validate_config(config: BatchConfig) -> None:
     """验证配置参数。"""
+    if config.symbols is None:
+        config.symbols = _load_default_symbols()
     if not config.symbols:
         raise ValueError("symbols must not be empty")
     if not config.start_date or not config.end_date:

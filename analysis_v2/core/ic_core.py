@@ -136,7 +136,6 @@ def ic_significance(
         return float(t_stat), float(p_val)
     return float(p_val)
 
-
 def ic_decay(ic_series: pd.Series, max_lag: int = 5) -> float:
     """IC自相关衰减 — 前max_lag阶自相关的均值"""
     valid = ic_series.dropna()

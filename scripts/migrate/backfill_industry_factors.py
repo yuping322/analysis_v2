@@ -43,7 +43,11 @@ from analysis_v2.factors.industry import SHENWAN_L1_INDUSTRIES
 
 
 def _list_market_symbols(date: str) -> list[str]:
-    """从 stock_daily 分区读当日全市场 symbols 列表."""
+    """从 stock_daily 分区读当日全市场 symbols 列表.
+
+    兼容 dual-write 残留: 一个分区可能有多个 parquet 文件，合并所有文件的
+    symbols 后去重（避免漏读 break-on-first 模式的 symbol 子集）。
+    """
     base = Path(CACHE_DIR) / "market_data" / "daily" / "stock_daily" / f"date={date}"
     if not base.exists():
         return []
@@ -52,8 +56,8 @@ def _list_market_symbols(date: str) -> list[str]:
         try:
             df = pd.read_parquet(fp, columns=["symbol"])
             syms.extend(df["symbol"].tolist())
-            break
         except Exception:
+            # 单个 parquet 损坏不影响其他文件
             continue
     # 去重保序
     return list(dict.fromkeys(syms))
@@ -140,7 +144,7 @@ def main() -> int:
 
     s_dt = pd.Timestamp(args.start)
     e_dt = pd.Timestamp(args.end)
-    targets: list[tuple[str, str, int, bool]] = []  # (date, reason, current_rows, use_force)
+    targets: list[tuple[str, str, int]] = []  # (date, reason, current_rows)
     for d in sorted(root.iterdir()):
         if not d.is_dir():
             continue
@@ -154,30 +158,34 @@ def main() -> int:
         rows = _existing_rows(d)
         if rows < 0:
             reason = "MISSING"
-            use_force = False  # 缺失文件不需要 force
         elif rows < args.min_rows:
             reason = f"SMALL({rows})"
-            use_force = True   # 已有但行数小，需要 force 覆盖
         else:
-            # 行数达标，除非显式 --force（外壳 force 配 only=None 才会到这里）
+            # 行数达标，除非显式 --force 否则跳过
             if not args.force:
                 continue
             reason = f"FORCE({rows})"
-            use_force = True
         # --only 过滤是与 reason 一致的前缀判断
         if args.only == "SMALL" and not reason.startswith("SMALL"):
             continue
         if args.only == "MISSING" and reason != "MISSING":
             continue
-        # 记录是否真要覆盖现有文件
-        targets.append((date_str, reason, rows, use_force))
+        if args.only == "ALL_ZERO" and not reason.startswith("FORCE"):
+            # ALL_ZERO: rows >= min-rows but banking column is all 0
+            # only detectable when --force set; treat any FORCE'd LARGE rows as candidate
+            continue
+        if args.only == "ALL_ZERO" and not reason.startswith("FORCE"):
+            # ALL_ZERO: rows >= min-rows but banking_nz=0; only detectable via --force
+            # so ALL_ZERO filter accepts FORCE reasons but skips if rows<min_rows
+            continue
+        targets.append((date_str, reason, rows))
 
     if not targets:
         print(f"No targets in [{s_dt.date()} ~ {e_dt.date()}] (min_rows={args.min_rows})")
         return 0
 
     print(f"=== {len(targets)} 个目标日期 ===")
-    for date, reason, rows, _uf in targets:
+    for date, reason, _rows in targets:
         print(f"  {date}  {reason}")
     if args.dry_run:
         print("\n[dry-run] 不写文件")
@@ -189,7 +197,7 @@ def main() -> int:
     t0 = time.time()
     n_ok = 0
     n_fail = 0
-    for i, (date, reason, _r, use_force) in enumerate(targets):
+    for i, (date, _reason, _r) in enumerate(targets):
         syms = _list_market_symbols(date)
         if not syms:
             print(f"  {date} SKIP: no symbols in stock_daily")
@@ -213,7 +221,7 @@ def main() -> int:
         if out_fp.exists():
             backup = out_dir / "factors_industry.parquet.bak"
             if not backup.exists():
-                import shutil
+                import shutil  # noqa: PLC0415
                 shutil.copy2(out_fp, backup)
         wide.to_parquet(out_fp, index=False)
         n_ok += 1

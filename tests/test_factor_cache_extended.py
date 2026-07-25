@@ -40,11 +40,81 @@ NONEXISTENT_FACTOR = "this_factor_does_not_exist_xyz"
 # ══════════════════════════════════════════════════════════════════
 
 
+class TestLoadMarketPanelAdjustDedup:
+    """Bug fix (2026-07-25): stock_daily 分区被 sync 写成每股 3 行
+    (adjust = none/hfq/qfq) 时，load_market_panel 必须确定性优先 'none' 行，
+    不能靠 pivot aggfunc='first' 的行序碰运气（曾导致 close 面板 1000x 尖刺）。
+    """
+
+    def _write_partition(self, base: Path, day: str, rows: list[dict]) -> None:
+        pdir = base / "market_data" / "daily" / "stock_daily" / f"date={day}"
+        pdir.mkdir(parents=True, exist_ok=True)
+        pd.DataFrame(rows).to_parquet(pdir / "data.parquet", index=False)
+
+    def test_prefers_none_adjust_variant(self, tmp_path):
+        from analysis_v2.core.factor_cache import FactorCache
+
+        for day in ("2026-07-07", "2026-07-08"):
+            # hfq 行故意排在最前：旧 aggfunc='first' 会选中它 → 10000x 尖刺
+            self._write_partition(
+                tmp_path,
+                day,
+                [
+                    {"symbol": "600653.SH", "close": 15586.0, "adjust": "hfq"},
+                    {"symbol": "600653.SH", "close": 1.55, "adjust": "none"},
+                    {"symbol": "600653.SH", "close": 0.000155, "adjust": "qfq"},
+                    {"symbol": "000001.SZ", "close": 12.3, "adjust": "none"},
+                ],
+            )
+        cache = FactorCache(cache_dir=str(tmp_path))
+        panels = cache.load_market_panel(
+            "2026-07-07", "2026-07-08", columns=["close"], min_symbols=1
+        )
+        close = panels["close"]
+        assert close.loc["2026-07-08", "600653.sh"] == pytest.approx(1.55)
+        assert close.loc["2026-07-08", "000001.sz"] == pytest.approx(12.3)
+
+    def test_single_row_partitions_unaffected(self, tmp_path):
+        from analysis_v2.core.factor_cache import FactorCache
+
+        self._write_partition(
+            tmp_path,
+            "2026-07-07",
+            [
+                {"symbol": "600653.SH", "close": 1.55, "adjust": "none"},
+                {"symbol": "000001.SZ", "close": 12.3, "adjust": "none"},
+            ],
+        )
+        cache = FactorCache(cache_dir=str(tmp_path))
+        panels = cache.load_market_panel(
+            "2026-07-07", "2026-07-07", columns=["close"], min_symbols=1
+        )
+        assert panels["close"].loc["2026-07-07", "600653.sh"] == pytest.approx(1.55)
+
+    def test_missing_adjust_column_tolerated(self, tmp_path):
+        from analysis_v2.core.factor_cache import FactorCache
+
+        self._write_partition(
+            tmp_path,
+            "2026-07-07",
+            [
+                {"symbol": "600653.SH", "close": 1.55},
+                {"symbol": "000001.SZ", "close": 12.3},
+            ],
+        )
+        cache = FactorCache(cache_dir=str(tmp_path))
+        panels = cache.load_market_panel(
+            "2026-07-07", "2026-07-07", columns=["close"], min_symbols=1
+        )
+        assert panels["close"].loc["2026-07-07", "600653.sh"] == pytest.approx(1.55)
+
+
 class TestFactorCacheBasic:
     """FactorCache: get / get_many / with_returns / daily_returns / load_market_panel / load_meta_panel"""
 
     def test_get_single_factor(self):
         from analysis_v2.core import FactorCache
+
         cache = FactorCache()
         panel = cache.get(KNOWN_FACTOR, SHORT_START, SHORT_END)
         assert isinstance(panel, pd.DataFrame)
@@ -54,8 +124,11 @@ class TestFactorCacheBasic:
 
     def test_get_multiple_factors(self):
         from analysis_v2.core import FactorCache
+
         cache = FactorCache()
-        panels = cache.get_many(KNOWN_FACTORS, SHORT_START, SHORT_END, return_format="dict")
+        panels = cache.get_many(
+            KNOWN_FACTORS, SHORT_START, SHORT_END, return_format="dict"
+        )
         assert isinstance(panels, dict)
         for name in KNOWN_FACTORS:
             assert name in panels
@@ -63,8 +136,11 @@ class TestFactorCacheBasic:
 
     def test_get_multipanel_format(self):
         from analysis_v2.core import FactorCache
+
         cache = FactorCache()
-        mp = cache.get_many(KNOWN_FACTORS, SHORT_START, SHORT_END, return_format="multipanel")
+        mp = cache.get_many(
+            KNOWN_FACTORS, SHORT_START, SHORT_END, return_format="multipanel"
+        )
         assert isinstance(mp, pd.DataFrame)
         assert isinstance(mp.index, pd.MultiIndex)
         assert mp.index.names == ["date", "symbol"]
@@ -73,6 +149,7 @@ class TestFactorCacheBasic:
 
     def test_with_returns(self):
         from analysis_v2.core import FactorCache
+
         cache = FactorCache()
         factors, returns = cache.with_returns(KNOWN_FACTORS, SHORT_START, SHORT_END)
         assert isinstance(factors, dict)
@@ -88,6 +165,7 @@ class TestFactorCacheBasic:
 
     def test_daily_returns(self):
         from analysis_v2.core import FactorCache
+
         cache = FactorCache()
         ret = cache.daily_returns(SHORT_START, SHORT_END)
         assert isinstance(ret, pd.DataFrame)
@@ -101,6 +179,7 @@ class TestFactorCacheBasic:
 
     def test_list_available(self):
         from analysis_v2.core import FactorCache
+
         cache = FactorCache()
         lst = cache.list_available(SHORT_START, SHORT_END, min_pct=0.1)
         assert isinstance(lst, list)
@@ -109,8 +188,11 @@ class TestFactorCacheBasic:
 
     def test_availability(self):
         from analysis_v2.core import FactorCache
+
         cache = FactorCache()
-        info = cache.availability([KNOWN_FACTOR, NONEXISTENT_FACTOR], SHORT_START, SHORT_END)
+        info = cache.availability(
+            [KNOWN_FACTOR, NONEXISTENT_FACTOR], SHORT_START, SHORT_END
+        )
         assert KNOWN_FACTOR in info
         assert NONEXISTENT_FACTOR in info
         assert info[KNOWN_FACTOR]["matched"] > 0
@@ -121,6 +203,7 @@ class TestFactorCacheBasic:
 
     def test_load_market_panel_default(self):
         from analysis_v2.core import FactorCache
+
         cache = FactorCache()
         panels = cache.load_market_panel(SHORT_START, SHORT_END)
         assert isinstance(panels, dict)
@@ -133,13 +216,17 @@ class TestFactorCacheBasic:
 
     def test_load_market_panel_custom_columns(self):
         from analysis_v2.core import FactorCache
+
         cache = FactorCache()
-        panels = cache.load_market_panel(SHORT_START, SHORT_END, columns=["close", "volume"])
+        panels = cache.load_market_panel(
+            SHORT_START, SHORT_END, columns=["close", "volume"]
+        )
         assert list(panels.keys()) == ["close", "volume"]
         assert panels["close"].shape == panels["volume"].shape
 
     def test_load_market_panel_min_symbols(self):
         from analysis_v2.core import FactorCache
+
         cache = FactorCache()
         # very high threshold → no data
         panels = cache.load_market_panel(SHORT_START, SHORT_END, min_symbols=9_999_999)
@@ -147,6 +234,7 @@ class TestFactorCacheBasic:
 
     def test_load_meta_panel_industry(self):
         from analysis_v2.core import FactorCache
+
         cache = FactorCache()
         ind = cache.load_meta_panel("industry")
         assert isinstance(ind, pd.DataFrame)
@@ -157,6 +245,7 @@ class TestFactorCacheBasic:
 
     def test_load_meta_panel_valuation(self):
         from analysis_v2.core import FactorCache
+
         cache = FactorCache()
         val = cache.load_meta_panel("stock_valuation", SHORT_START, SHORT_END)
         assert isinstance(val, dict)
@@ -170,6 +259,7 @@ class TestFactorCacheBasic:
 
     def test_load_meta_panel_nonexistent(self):
         from analysis_v2.core import FactorCache
+
         cache = FactorCache()
         result = cache.load_meta_panel("nonexistent_table_999")
         assert isinstance(result, pd.DataFrame)
@@ -187,12 +277,14 @@ class TestFactorEvalBasic:
     @pytest.fixture(scope="class")
     def cache_and_factors(self):
         from analysis_v2.core import FactorCache
+
         cache = FactorCache()
         factors, returns = cache.with_returns(KNOWN_FACTORS, SHORT_START, SHORT_END)
         return cache, factors, returns
 
     def test_ic(self, cache_and_factors):
         from analysis_v2.evaluation.statistics import FactorEval
+
         _, factors, returns = cache_and_factors
         eval_api = FactorEval()
         ic = eval_api.ic(factors["pb_ratio"], returns)
@@ -206,6 +298,7 @@ class TestFactorEvalBasic:
 
     def test_ic_summary(self, cache_and_factors):
         from analysis_v2.evaluation.statistics import FactorEval
+
         _, factors, returns = cache_and_factors
         eval_api = FactorEval()
         ic = eval_api.ic(factors["pb_ratio"], returns)
@@ -213,13 +306,22 @@ class TestFactorEvalBasic:
             pytest.skip("Not enough overlapping data for IC summary")
         summary = eval_api.ic_summary(ic)
         assert isinstance(summary, dict)
-        for key in ["mean_ic", "std_ic", "ir", "t_stat", "p_value", "pos_pct", "n_days"]:
+        for key in [
+            "mean_ic",
+            "std_ic",
+            "ir",
+            "t_stat",
+            "p_value",
+            "pos_pct",
+            "n_days",
+        ]:
             assert key in summary, f"Missing key: {key}"
         assert summary["n_days"] >= 1
         assert -1 <= summary["mean_ic"] <= 1
 
     def test_ir(self, cache_and_factors):
         from analysis_v2.evaluation.statistics import FactorEval
+
         _, factors, returns = cache_and_factors
         eval_api = FactorEval()
         ic = eval_api.ic(factors["pb_ratio"], returns)
@@ -230,6 +332,7 @@ class TestFactorEvalBasic:
 
     def test_long_short(self, cache_and_factors):
         from analysis_v2.evaluation.statistics import FactorEval
+
         _, factors, returns = cache_and_factors
         eval_api = FactorEval()
         ls = eval_api.long_short(factors["pb_ratio"], returns)
@@ -239,6 +342,7 @@ class TestFactorEvalBasic:
 
     def test_group_returns(self, cache_and_factors):
         from analysis_v2.evaluation.statistics import FactorEval
+
         _, factors, returns = cache_and_factors
         eval_api = FactorEval()
         grp = eval_api.group_returns(factors["pb_ratio"], returns, n_groups=5)
@@ -253,11 +357,20 @@ class TestFactorEvalBasic:
 
     def test_quality(self, cache_and_factors):
         from analysis_v2.evaluation.statistics import FactorEval
+
         _, factors, _ = cache_and_factors
         eval_api = FactorEval()
         q = eval_api.quality(factors["pb_ratio"])
         assert isinstance(q, dict)
-        for key in ["coverage", "nan_ratio", "n_symbols", "n_dates", "has_inf", "mean", "std"]:
+        for key in [
+            "coverage",
+            "nan_ratio",
+            "n_symbols",
+            "n_dates",
+            "has_inf",
+            "mean",
+            "std",
+        ]:
             assert key in q, f"Missing key: {key}"
         assert q["n_symbols"] > 100
         assert q["n_dates"] >= 2
@@ -265,6 +378,7 @@ class TestFactorEvalBasic:
 
     def test_significance(self, cache_and_factors):
         from analysis_v2.evaluation.statistics import FactorEval
+
         _, factors, returns = cache_and_factors
         eval_api = FactorEval()
         # build a DataFrame of long-short returns for multiple factors
@@ -280,6 +394,7 @@ class TestFactorEvalBasic:
 
     def test_significance_fdr(self, cache_and_factors):
         from analysis_v2.evaluation.statistics import FactorEval
+
         _, factors, returns = cache_and_factors
         eval_api = FactorEval()
         ls_data = {}
@@ -292,6 +407,7 @@ class TestFactorEvalBasic:
 
     def test_quality_empty_factor(self):
         from analysis_v2.evaluation.statistics import FactorEval
+
         eval_api = FactorEval()
         empty = pd.DataFrame()
         q = eval_api.quality(empty)
@@ -407,7 +523,9 @@ class TestCombinedPipeline:
         eval_api = FactorEval()
 
         # 1) 加载行情
-        ohlcv = cache.load_market_panel(SHORT_START, SHORT_END, columns=["close", "volume"])
+        ohlcv = cache.load_market_panel(
+            SHORT_START, SHORT_END, columns=["close", "volume"]
+        )
         assert "close" in ohlcv
 
         # 2) 加载因子
@@ -427,6 +545,7 @@ class TestCombinedPipeline:
 
     def test_edge_empty_date_range(self):
         from analysis_v2.core import FactorCache
+
         cache = FactorCache()
         panel = cache.get(KNOWN_FACTOR, "2099-01-01", "2099-12-31")
         assert panel.empty
@@ -461,6 +580,7 @@ class TestCombinedPipeline:
     def test_forward_fill_behavior(self):
         """ffill_days 参数是否生效"""
         from analysis_v2.core import FactorCache
+
         cache = FactorCache()
 
         panel_no_ffill = cache.get(KNOWN_FACTOR, TINY_START, TINY_END, ffill_days=0)
@@ -492,6 +612,7 @@ class TestRunEndVerification:
     def test_edge_no_symbol_filter(self):
         """确保 `get` 在无股票池过滤下正常运行"""
         from analysis_v2.core import FactorCache
+
         cache = FactorCache()
         # 不加任何符号过滤
         panel = cache.get(KNOWN_FACTOR, SHORT_START, SHORT_END)
@@ -501,9 +622,11 @@ class TestRunEndVerification:
     def test_cache_caching_works(self):
         """二次调用应命中缓存"""
         from analysis_v2.core import FactorCache
+
         cache = FactorCache()
 
         import time
+
         t0 = time.time()
         p1 = cache.get(KNOWN_FACTOR, SHORT_START, SHORT_END)
         t1 = time.time()
@@ -521,6 +644,7 @@ class TestRunEndVerification:
         """FactorEval 可反复调用无副作用"""
         from analysis_v2.core import FactorCache
         from analysis_v2.evaluation.statistics import FactorEval
+
         cache = FactorCache()
         eval_api = FactorEval()
 

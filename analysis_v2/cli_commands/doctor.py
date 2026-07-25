@@ -56,6 +56,22 @@ _ANTI_PATTERNS: list[tuple[str, str, str, str]] = [
         "Use `FactorEval.ic_decay(factor, close, max_lag=N)` or `FactorEval.rolling_ic_stats(ic, window=N)`",
         "medium",
     ),
+    (
+        "direct write into factor cache",
+        r"(?:to_parquet|pq\.write_table|write_atomic_parquet)\s*\([\s\S]{0,150}?(?:data_cache/factors|FACTOR_CACHE_DIR)"
+        r"|(?:data_cache/factors|FACTOR_CACHE_DIR)[\s\S]{0,150}?(?:to_parquet|pq\.write_table|write_atomic_parquet)\s*\(",
+        "Use `analysis_v2.factor_batch._phase_write._write_factors_merge` (column-level merge); "
+        "direct writes into data_cache/factors bypass thin/small-universe guards "
+        "(2026-07-04 incident: factors_technical 72 cols clobbered to 3 cols)",
+        "high",
+    ),
+    (
+        "concat+dedup row merge for factor panels",
+        r"pd\.concat\s*\([^)]*\)\s*[\s\S]{0,200}?drop_duplicates\s*\(\s*subset\s*=\s*\[[^\]]*date[^\]]*symbol",
+        "Use outer `merge(on=[date, symbol])` — concat+drop_duplicates(keep='last') wipes "
+        "columns absent from the new thin frame to NaN",
+        "high",
+    ),
 ]
 
 _SEVERITY_ORDER = {"high": 1, "medium": 2, "low": 3}

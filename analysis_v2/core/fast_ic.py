@@ -6,6 +6,7 @@ then route promising factors to UnifiedEvaluator for full Gate-based evaluation.
 IC implementation sourced from analysis_v2.core.ic_core (single source of truth).
 Full evaluation entry: analysis_v2.evaluation.reporting.unified.UnifiedEvaluator
 """
+
 from __future__ import annotations
 
 import logging
@@ -140,9 +141,9 @@ def fast_ic_eval(
             win = 60
             rank_ic = pd.Series(
                 [
-                    f_daily.iloc[i - win : i].rank().corr(
-                        market_ret.iloc[i - win : i].rank()
-                    )
+                    f_daily.iloc[i - win : i]
+                    .rank()
+                    .corr(market_ret.iloc[i - win : i].rank())
                     for i in range(win, len(f_daily) + 1)
                 ],
                 index=f_daily.index[win - 1 :],
@@ -158,15 +159,28 @@ def fast_ic_eval(
         ic_std = ic_core.ic_std(rank_ic)
         ic_ir = ic_core.ic_ir(rank_ic)
         ic_pos = ic_core.ic_positive_ratio(rank_ic)
-        ic_pval = ic_core.ic_significance(rank_ic)
+        # Bug C1: ic_core.ic_significance 返回真 t-stat (mean/std*sqrt(N))，
+        # 与 facade.ic_summary 的 "t_stat" 一致，不是 IR。P1 csv 输出真 t_stat
+        # 让 P2 fallback 与 P2 主路径用同一定义。
+        ic_t_stat, ic_pval = ic_core.ic_significance(  # type: ignore[misc]
+            rank_ic, return_t_stat=True
+        )
         ic_decay = ic_core.ic_decay(rank_ic)
 
+        grp_means: list[float] = [np.nan] * 5
         try:
             q = f.rank(axis=1, pct=True)
             q1_mask = q.apply(lambda x: x <= 0.2).astype(float).replace(0, np.nan)
             q5_mask = q.apply(lambda x: x > 0.8).astype(float).replace(0, np.nan)
             q1_ret = (r * q1_mask).sum(axis=1) / q1_mask.sum(axis=1)
             q5_ret = (r * q5_mask).sum(axis=1) / q5_mask.sum(axis=1)
+            # 5 分位分组收益（向量化）：复用同一 pct rank 矩阵，
+            # 让 full_eval 的 grp_* 列有真实数据而非占位 NaN
+            for k in range(5):
+                lo, hi = k / 5.0, (k + 1) / 5.0
+                g_mask = ((q > lo) & (q <= hi)).astype(float).replace(0, np.nan)
+                g_ret = (r * g_mask).sum(axis=1) / g_mask.sum(axis=1)
+                grp_means[k] = float(g_ret.mean())
             spread = (q5_ret - q1_ret).dropna()
             if len(spread) == 0:
                 spr_mean = 0.0
@@ -202,7 +216,11 @@ def fast_ic_eval(
         _ic = 0.0 if np.isnan(ic_mean) else abs(ic_mean) * 200 * 0.35
         _ir = 0.0 if np.isnan(ic_ir) else abs(ic_ir) / 0.3 * 100 * 0.30
         _ri = 0.0 if np.isnan(roll_ic_std) else max(0, 100 - roll_ic_std * 200) * 0.15
-        score = min(100, max(0, _ic + _ir + _spr + _ri))
+        # Bug B2/C2: sample-size 惩罚 — n_dates 太小不可信
+        # (n - 30) / 120 让 n=150 才到 1.0, n=30 才不为 0, 60 也只有 0.25
+        # 防止短期因子 (n=10~30 偶然高 IC/IR) 拿满分挤掉长期稳定因子
+        _sample = max(0.0, min(1.0, (len(rank_ic) - 30) / 120.0))
+        score = min(100, max(0, (_ic + _ir + _spr + _ri) * _sample))
 
         records.append(
             {
@@ -213,6 +231,7 @@ def fast_ic_eval(
                 "ic_std": ic_std,
                 "ic_ir": ic_ir,
                 "p1_ic_ir": ic_ir,
+                "ic_t_stat": float(ic_t_stat),
                 "ic_pos_ratio": ic_pos,
                 "ic_pvalue": round(ic_pval, 6),
                 "ic_decay": ic_decay,
@@ -221,6 +240,22 @@ def fast_ic_eval(
                 "spread_t_stat": spr_t,
                 "max_drawdown": max_dd,
                 "turnover": turnover,
+                "grp_n_groups": 5,
+                "grp_bottom_mean": grp_means[0],
+                "grp_top_mean": grp_means[-1],
+                "grp_top_minus_bottom": (
+                    grp_means[-1] - grp_means[0]
+                    if not (np.isnan(grp_means[-1]) or np.isnan(grp_means[0]))
+                    else np.nan
+                ),
+                "grp_monotonic": (
+                    bool(
+                        all(grp_means[i] < grp_means[i + 1] for i in range(4))
+                        or all(grp_means[i] > grp_means[i + 1] for i in range(4))
+                    )
+                    if not any(np.isnan(m) for m in grp_means)
+                    else False
+                ),
                 "score": score,
             }
         )

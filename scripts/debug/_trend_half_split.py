@@ -178,13 +178,13 @@ def compute_trend_for_factors(
                 ic_series = evaluator.ic(f_aligned, r_aligned)
             except KeyError as e:
                 # BUG 7 修复 a：面板对齐问题 / 列缺失 — 显式标 empty=3
-                logger.debug(f"ic align fail {name}/{half_label}: {e}")
+                logger.warning(f"ic align fail {name}/{half_label}: {e}")
                 rec.pop(f"med_stocks_{half_label}", None)
                 rec[f"empty_{half_label}"] = 3
                 continue
             except ValueError as e:
                 # BUG 7 修复 b：截面方差 0 / min_stocks 不够 — 显式标 empty=2
-                logger.debug(f"ic value fail {name}/{half_label}: {e}")
+                logger.warning(f"ic value fail {name}/{half_label}: {e}")
                 rec.pop(f"med_stocks_{half_label}", None)
                 rec[f"empty_{half_label}"] = 2
                 continue

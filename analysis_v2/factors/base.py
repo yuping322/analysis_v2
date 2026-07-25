@@ -427,6 +427,16 @@ class FactorBase(ABC):
                 )
 
         def _filter_by_start(df: pd.DataFrame) -> pd.DataFrame:
+            # singular snapshot (start==end): skip filter — let compute()'s
+            # internal _apply_filter handle end_date slicing.
+            # quarterly-report factors (e.g. yoy_eps) have report_date index
+            # that would otherwise all be < start_date='2026-07-22'.
+            if (
+                start_date
+                and end_date
+                and start_date == end_date
+            ):
+                return df
             if start_date and not df.empty:
                 try:
                     if df.index.inferred_type != "datetime64":

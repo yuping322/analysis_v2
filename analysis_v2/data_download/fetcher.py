@@ -301,6 +301,36 @@ class DataFetcher:
         latest_existing = max(existing)
         return latest_existing >= latest_expected
 
+    def _incremental_range(self, table_name: str, ctx: FetchContext) -> tuple[str, str]:
+        """返回 handler 应使用的 [start, end] 日期。
+
+        - force / 单日模式 / 无 partition / 无 start_date → 返回原始 range
+        - 否则把 start 裁剪为 latest_existing+1，避免拉历史全量再逐 partition upsert
+
+        Note: 配合 _should_skip 使用——后者跳过最新已完成 stage，
+              本函数负责在「跳不过」时只 fetch 必要的 date range。
+        """
+        if ctx.force or ctx.is_single_day or ctx.start_date is None:
+            return ctx.start_date_str, ctx.end_date_str
+        schema = get_table_schema(table_name)
+        if schema is None or not schema.partition_by:
+            return ctx.start_date_str, ctx.end_date_str
+        existing = self._manager.list_partitions(table_name)
+        if not existing:
+            return ctx.start_date_str, ctx.end_date_str
+        latest_existing = max(existing)  # YYYY-MM-DD
+        next_day = (
+            pd.Timestamp(latest_existing) + pd.Timedelta(days=1)
+        ).strftime("%Y-%m-%d")
+        original_start = ctx.start_date.strftime("%Y-%m-%d")
+        incremental_start = max(original_start, next_day)
+        if incremental_start > ctx.end_date_str:
+            # 已有最新 partition 等于/晚于 end_date：handler 不需要拉
+            # 但 _should_skip 已返回 False 的极端 case（如日志/缺口）
+            # 仍给空 [end, end] 让 handler 自行处理
+            return ctx.end_date_str, ctx.end_date_str
+        return incremental_start, ctx.end_date_str
+
     def _get_trading_day_set(self) -> set[str]:
         """交易日历（YYYY-MM-DD 集合），进程内缓存；获取失败返回空集。"""
         if self._trading_days_cache is None:
@@ -693,9 +723,55 @@ class DataFetcher:
                 return 0
         else:
             symbols = ctx.symbols
-        # 单日模式：一次 get_valuation(list) 批量调用（tushare daily_basic(trade_date=...)
-        # 单次返回全市场），失败再退回 per-symbol 循环
-        if ctx.is_single_day and len(symbols) > 1:
+        # Bulk 路径：daily_basic(trade_date=d) 一次返回全市场。
+        # 单日 / 增量 range（inc_start <= 7 天）都按日循环 bulk 调用，
+        # 11047 symbols × 1 天 = 1 次 API（vs. per-symbol 11047 次）。
+        inc_start, _ = self._incremental_range("stock_valuation", ctx)
+        inc_start_dt = pd.Timestamp(inc_start)
+        n_days = (ctx.end_date - inc_start_dt.to_pydatetime()).days + 1
+        if len(symbols) > 1 and 1 <= n_days <= 7:
+            total = 0
+            failed_days = 0
+            for d in pd.date_range(inc_start_dt, ctx.end_date):
+                d_str = d.strftime("%Y-%m-%d")
+                try:
+                    raw = self._ds.get_valuation(
+                        list(symbols), start_date=d_str, end_date=d_str
+                    )
+                    if isinstance(raw, dict):
+                        flat = self._flatten_symbol_dict(raw, "stock_valuation")
+                        if not flat.empty:
+                            expected_count = len(symbols)
+                            min_expected = int(expected_count * 0.7)
+                            if len(flat) < min_expected:
+                                logger.warning(
+                                    "  stock_valuation %s: only %d/%d symbols returned, "
+                                    "skipping overwrite to preserve existing data",
+                                    d_str, len(flat), expected_count,
+                                )
+                                failed_days += 1
+                            else:
+                                self._upsert_write("stock_valuation", flat)
+                                total += len(flat)
+                except Exception as e:
+                    failed_days += 1
+                    logger.debug("  stock_valuation bulk day %s: %s", d_str, e)
+            if total:
+                logger.info(
+                    "  stock_valuation: bulk stored %d rows across %d days",
+                    total,
+                    n_days,
+                )
+                if failed_days:
+                    logger.warning(
+                        "  stock_valuation: %d/%d bulk days failed (per-symbol fallback)",
+                        failed_days,
+                        n_days,
+                    )
+                if not failed_days:
+                    return total
+            # 全部 bulk 失败，回退 per-symbol（保留原行为）
+        elif ctx.is_single_day and len(symbols) > 1:
             try:
                 raw = self._ds.get_valuation(
                     list(symbols),
@@ -705,20 +781,29 @@ class DataFetcher:
                 if isinstance(raw, dict):
                     flat = self._flatten_symbol_dict(raw, "stock_valuation")
                     if not flat.empty:
-                        self._upsert_write("stock_valuation", flat)
-                        logger.info(
-                            "  stock_valuation: bulk stored %d rows (%s)",
-                            len(flat),
-                            ctx.end_date_str,
-                        )
-                        return len(flat)
+                            expected_count = len(symbols)
+                            min_expected = int(expected_count * 0.7)
+                            if len(flat) < min_expected:
+                                logger.warning(
+                                    "  stock_valuation %s: only %d/%d symbols, "
+                                    "skipping single-day overwrite",
+                                    ctx.end_date_str, len(flat), expected_count,
+                                )
+                            else:
+                                self._upsert_write("stock_valuation", flat)
+                                logger.info(
+                                    "  stock_valuation: bulk stored %d rows (%s)",
+                                    len(flat),
+                                    ctx.end_date_str,
+                                )
+                                return len(flat)
             except Exception as e:
                 logger.debug("  stock_valuation bulk fetch failed: %s", e)
         return self._fetch_and_store(
             "stock_valuation",
             lambda s, sd, ed: self._ds.get_valuation(s, start_date=sd, end_date=ed),
             symbols,
-            start_date=ctx.start_date_str,
+            start_date=inc_start,
             end_date=ctx.end_date,
         )
 
@@ -728,8 +813,10 @@ class DataFetcher:
             return 0
         if not ctx.symbols:
             return 0
+        inc_start, _ = self._incremental_range("index_daily", ctx)
+        inc_start_dt = pd.Timestamp(inc_start).to_pydatetime()
         total = 0
-        count = self._date_range_to_count(ctx.start_date, ctx.end_date)
+        count = self._date_range_to_count(inc_start_dt, ctx.end_date)
         for idx in INDICES:
             df = self._ds.get_index_daily(idx, end_date=ctx.end_date_str, count=count)
             if df is not None and not df.empty:
@@ -782,6 +869,7 @@ class DataFetcher:
     def _fetch_money_flow(self, ctx: FetchContext) -> int:
         if self._should_skip("money_flow", ctx):
             return 0
+        inc_start, _ = self._incremental_range("money_flow", ctx)
         return self._fetch_and_store(
             "money_flow",
             lambda s, sd, ed: self._ds.get_money_flow(
@@ -790,7 +878,7 @@ class DataFetcher:
                 end_date=ed,
             ),
             ctx.symbols,
-            start_date=ctx.start_date,
+            start_date=inc_start,
             end_date=ctx.end_date,
         )
 
@@ -798,9 +886,10 @@ class DataFetcher:
     def _fetch_north_money(self, ctx: FetchContext) -> int:
         if self._should_skip("north_money", ctx):
             return 0
+        inc_start, _ = self._incremental_range("north_money", ctx)
         try:
             df = self._ds.get_north_money(
-                start_date=ctx.start_date_str, end_date=ctx.end_date_str
+                start_date=inc_start, end_date=ctx.end_date_str
             )
         except TypeError:
             df = self._ds.get_north_money()
@@ -811,7 +900,7 @@ class DataFetcher:
             if hasattr(self._ds, "get_south_money"):
                 try:
                     south_df = self._ds.get_south_money(
-                        start_date=ctx.start_date_str,
+                        start_date=inc_start,
                         end_date=ctx.end_date_str,
                     )
                 except TypeError:
@@ -1010,7 +1099,7 @@ class DataFetcher:
                                     c
                                     for c in numeric_cols
                                     if c not in ("date", "indicator")
-                                ),
+                            ),
                                 None,
                             )
                             if value_col:
@@ -2097,7 +2186,7 @@ class DataFetcher:
                                     future_map[future],
                                     date_str,
                                     e,
-                                )
+                            )
                 except Exception as e:
                     logger.debug(
                         "  dragon_tiger_detail %s symbol scan failed: %s", date_str, e
@@ -2389,10 +2478,11 @@ class DataFetcher:
     def _fetch_index_valuation(self, ctx: FetchContext) -> int:
         if self._should_skip("index_valuation", ctx):
             return 0
+        inc_start, _ = self._incremental_range("index_valuation", ctx)
         total = 0
         for idx in INDEX_VALUATION_CODES:
             df = self._ds.get_index_valuation(
-                idx, start_date=ctx.start_date_str, end_date=ctx.end_date_str
+                idx, start_date=inc_start, end_date=ctx.end_date_str
             )
             if df is not None and not df.empty:
                 normalized = self._normalizer.normalize(
@@ -2708,21 +2798,29 @@ class DataFetcher:
                     kwargs["end_date"] = ctx.end_date_str
 
                 if "symbol" in params or has_varargs:
+                    base_kwargs = {k: v for k, v in kwargs.items() if k != "symbol"}
                     if "symbol" in params:
                         fetch_fn = lambda s, sd, ed: method(  # noqa: E731
                             symbol=s,
-                            **{k: v for k, v in kwargs.items() if k != "symbol"},
+                            **{**base_kwargs, "start_date": sd, "end_date": ed},
                         )
                     else:
-                        fetch_fn = lambda s, sd, ed: method(s, **kwargs)  # noqa: E731
+                        fetch_fn = lambda s, sd, ed: method(  # noqa: E731
+                            s, **{**base_kwargs, "start_date": sd, "end_date": ed}
+                        )
+                    inc_start, inc_end = self._incremental_range(table_name, ctx)
                     return self._fetch_and_store(
                         table_name,
                         fetch_fn,
                         ctx.symbols,
-                        start_date=ctx.start_date_str,
-                        end_date=ctx.end_date_str,
+                        start_date=inc_start,
+                        end_date=inc_end,
                     )
 
+                inc_start_no_sym, inc_end_no_sym = self._incremental_range(
+                    table_name, ctx
+                )
+                kwargs = {**kwargs, "start_date": inc_start_no_sym, "end_date": inc_end_no_sym}
                 raw = method(**kwargs)
                 if raw is None:
                     return 0

@@ -308,13 +308,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--factors", type=int, default=10,
                     help="因子数（10 默认），或 0 = 用预筛全部")
-    ap.add_argument("--dims", type=str, default="3",
-                    help="维度数（3 默认），或 all 表示全部 8 维度")
+    ap.add_argument("--dims", type=str, default="all",
+                    help="维度数（3 默认），或 all 表示全部 15 维度")
     ap.add_argument("--prefilter", default="",
                     help="使用既有 full_eval.csv 预筛（按 |ic_ir| 排序取 top N）")
-    ap.add_argument("--start", default="2026-01-01")
+    ap.add_argument("--start", default="2024-01-01")
     ap.add_argument("--end", default="2026-07-31")
-    ap.add_argument("--out", default="scripts/cond_ic/output/cond_ic_v1.csv")
+    ap.add_argument("--out", default="scripts/cond_ic/output/cond_ic_v2.csv")
     args = ap.parse_args()
     
     # 因子
@@ -335,9 +335,11 @@ def main():
         slicers_to_use = all_slicers
     else:
         n_dims = int(args.dims)
-        # 优先 8 核心
+        # 优先 15 核心
         priority = ["market_cap_q5", "industry_l1", "vol_60d_q5",
-                    "turn_30d_q5", "pb_q5", "price_band", "listing_age", "cap_q4"]
+                    "turn_30d_q5", "pb_q5", "price_band", "listing_age", "cap_q4",
+                    "pe_q5", "ps_q5", "pcf_q5", "peg_q5", "dv_ttm_q5",
+                    "amount_30d_q5", "amp_20d_q5"]
         slicers_to_use = {k: all_slicers[k] for k in priority[:n_dims] if k in all_slicers}
     print(f"\nusing {len(slicers_to_use)} slicers")
     

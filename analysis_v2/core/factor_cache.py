@@ -56,6 +56,8 @@ class FactorCache:
         self._returns_cache: dict[str, pd.DataFrame] = {}
         # BUG 8 修复：缓存 _scan_date_dirs 结果，避免每次 get() 都重新 glob
         self._scan_cache: dict[tuple[pd.Timestamp, pd.Timestamp], list[Path]] = {}
+        # 列名→文件类型索引缓存。_load_date_parquet 首次调用时构建，后续复用。
+        self._column_file_index: dict[str, str] | None = None
 
     # ── Factor name resolution (case-insensitive) ──────────────────
 
@@ -218,6 +220,9 @@ class FactorCache:
     def daily_returns(self, start: str, end: str) -> pd.DataFrame:
         """获取日收益率（change_pct 转为小数），返回 date × symbol 面板。
 
+        Fix: stock_daily 多数据源(akshare/tushare) schema 不一致，
+        当 change_pct 列缺失时自动用 close/pre_close 计算。
+
         与 ``load_market_panel()["close"].shift(-1) / close - 1`` 的区别：
         - 读 stock_daily 中的 change_pct 列，是 tushare/akshare 已经做了
           前复权处理的官方日收益率；用 close.shift 算出的是后复权，不匹配
@@ -247,12 +252,33 @@ class FactorCache:
                 continue
             for fp in pdir.glob("*.parquet"):
                 try:
-                    df = pd.read_parquet(fp, columns=["symbol", "change_pct"])
+                    # stock_daily 来自多数据源:
+                    # - tushare 源: 有 change_pct 列 (仅 ~12/3290 天)
+                    # - akshare 源: 无 change_pct, 但有 close + pre_close
+                    # 优先用 change_pct; 缺失时用 close/pre_close 计算
+                    schema = pq.read_schema(fp)
+                    col_set = {f.name for f in schema}
+
+                    if "change_pct" in col_set:
+                        df = pd.read_parquet(fp, columns=["symbol", "change_pct"])
+                    elif "close" in col_set and "pre_close" in col_set:
+                        df = pd.read_parquet(fp, columns=["symbol", "close", "pre_close"])
+                        # change_pct 原存储为百分比 (e.g. -2.31 = -2.31%)
+                        # 用 close/pre_close 计算同样存为百分比
+                        df["change_pct"] = (
+                            (df["close"] - df["pre_close"]) / df["pre_close"].replace(0, float("nan")) * 100
+                        )
+                        df = df.drop(columns=["close", "pre_close"])
+                    else:
+                        logger.debug("  skip %s: no change_pct/close/pre_close", pdir.name)
+                        continue
+
                     df["date"] = dt
                     df["symbol"] = df["symbol"].str.lower()
                     records.append(df[["date", "symbol", "change_pct"]])
-                    break  # 每个分区一个 parquet
-                except Exception:
+                    break
+                except Exception as e:
+                    logger.debug("  skip %s: %s", pdir.name, e)
                     continue
 
         if not records:
@@ -468,7 +494,10 @@ class FactorCache:
             for fp in pdir.glob("*.parquet"):
                 try:
                     need = list(set(columns + ["symbol"]))
-                    df = pd.read_parquet(fp, columns=need)
+                    try:
+                        df = pd.read_parquet(fp, columns=[*need, "adjust"])
+                    except Exception:
+                        df = pd.read_parquet(fp, columns=need)
                     df["date"] = dt
                     df["symbol"] = df["symbol"].str.lower()
                     records.append(df)
@@ -482,6 +511,20 @@ class FactorCache:
 
         raw = pd.concat(records, ignore_index=True)
         raw["date"] = pd.to_datetime(raw["date"])
+
+        # Bug fix (2026-07-25): 部分分区被 sync 写成每股 3 行 (adjust =
+        # none/hfq/qfq 三个复权变体)。下游 pivot aggfunc="first" 依赖行序，
+        # 偶发选中 hfq (价格×1e4) / 错尺度 qfq 行 → close 面板出现 1000x 尖刺，
+        # IC (rank) 不受影响但 spread/turnover/score 全被污染。
+        # 这里确定性去重：优先未复权 'none'，其次 'qfq'，最后 'hfq'。
+        if "adjust" in raw.columns:
+            _adj_priority = {"none": 0, "qfq": 1, "hfq": 2}
+            raw["_adj_rank"] = (
+                raw["adjust"].astype(str).str.lower().map(_adj_priority).fillna(3)
+            )
+            raw = raw.sort_values("_adj_rank", kind="stable")
+            raw = raw.drop_duplicates(subset=["date", "symbol"], keep="first")
+            raw = raw.drop(columns=["_adj_rank"])
 
         panels = {}
         for col in columns:
@@ -765,7 +808,10 @@ class FactorCache:
             d: 日期目录路径
             factors: 需要加载的因子列集合。None 表示加载全部。
         """
-        parquets = sorted(d.glob("factors_*.parquet"))
+        if factors is not None:
+            parquets = self._load_date_parquet_with_index(d, factors)
+        else:
+            parquets = sorted(d.glob("factors_*.parquet"))
         if not parquets:
             return None
 
@@ -828,6 +874,49 @@ class FactorCache:
                 df = df.drop(columns=list(overlap))
             merged = merged.merge(df, on=["date", "symbol"], how="outer")
         return merged
+
+    def _build_column_index(self, first_dir: Path) -> None:
+        """扫描一个日期目录，构建列名→文件类型索引。"""
+        index: dict[str, str] = {}
+        for fp in sorted(first_dir.glob("factors_*.parquet")):
+            try:
+                schema = pq.read_schema(fp)
+                ftype = fp.name.replace(".parquet", "")
+                for field in schema:
+                    col = field.name.lower()
+                    if col in ("date", "symbol"):
+                        continue
+                    if col not in index:
+                        index[col] = ftype
+            except Exception:
+                continue
+        self._column_file_index = index
+        logger.info(
+            "Built column index: %d cols in %d file types",
+            len(index), len(set(index.values())),
+        )
+
+    def _load_date_parquet_with_index(self, d: Path, factors: set[str]) -> list[Path]:
+        """用列索引快速定位因子文件，避免逐文件扫描 schema。"""
+        if self._column_file_index is None:
+            self._build_column_index(d)
+        matched_types: set[str] = set()
+        for f in factors:
+            ft = self._column_file_index.get(f) or self._column_file_index.get(f.lower())
+            if ft is not None:
+                matched_types.add(ft)
+        if not matched_types:
+            return sorted(d.glob("factors_*.parquet"))
+        parquets: list[Path] = []
+        has_residual = False
+        for fp in sorted(d.glob("factors_*.parquet")):
+            fname = fp.name.replace(".parquet", "")
+            if fname in matched_types:
+                parquets.append(fp)
+            elif not has_residual:
+                parquets.append(fp)
+                has_residual = True
+        return parquets
 
     def _build_panels(
         self,
