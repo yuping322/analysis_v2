@@ -1,6 +1,6 @@
 # Conditional IC 规律综合报告
 
-生成时间: 2026-07-26 16:36
+生成时间: 2026-07-27 14:41
 
 ---
 
@@ -61,13 +61,13 @@ emac_26   turn_30d_q5      Q1  short     -0.1329    -0.924       True      0.73 
 
 | dv_ttm_q5 | nan% | 0.353 | 0.296 | 0/0 |
 
-| turn_30d_q5 | 83.0% | 0.347 | 0.305 | 445/536 |
+| market_cap_q5 | 58.7% | 0.212 | 0.188 | 819/1396 |
 
-| vol_60d_q5 | 73.2% | 0.346 | 0.313 | 391/534 |
+| vol_60d_q5 | 54.3% | 0.206 | 0.166 | 746/1375 |
 
-| pb_q5 | 68.7% | 0.319 | 0.291 | 368/536 |
+| turn_30d_q5 | 52.7% | 0.198 | 0.161 | 730/1386 |
 
-| market_cap_q5 | 65.9% | 0.313 | 0.285 | 356/540 |
+| pb_q5 | 52.4% | 0.194 | 0.166 | 728/1388 |
 
 ---
 
@@ -77,9 +77,9 @@ emac_26   turn_30d_q5      Q1  short     -0.1329    -0.924       True      0.73 
 | 因子 | 切片器数 | FDR 率 | 均值 |IR| | 均值 decay | 年一致性 | RobustScore |
 |---|---|---|---|---|---|---|
 
-| price_3m | 8 | 100% | 0.546 | 1.00 | nan | 0.727 |
-
 | volume_1m | 8 | 100% | 0.531 | 1.00 | nan | 0.687 |
+
+| price_3m | 8 | 100% | 0.463 | 0.68 | nan | 0.727 |
 
 | bear_power | 13 | 100% | 0.436 | -0.91 | nan | 0.915 |
 
@@ -87,9 +87,19 @@ emac_26   turn_30d_q5      Q1  short     -0.1329    -0.924       True      0.73 
 
 | cci_15 | 13 | 100% | 0.367 | 0.54 | nan | 0.916 |
 
+| plrc_12 | 4 | 100% | 0.365 | 0.09 | nan | 0.638 |
+
 | cci_88 | 13 | 100% | 0.358 | 0.91 | nan | 0.916 |
 
 | fifty_two_week_close_rank | 13 | 100% | 0.314 | 0.94 | nan | 0.954 |
+
+| raw_daily_amount_lag1 | 4 | 100% | 0.305 | 0.37 | nan | 0.470 |
+
+| raw_daily_volume_lag1 | 4 | 100% | 0.295 | 0.46 | nan | 0.516 |
+
+| raw_daily_amount_lag2 | 4 | 100% | 0.270 | 0.36 | nan | 0.425 |
+
+| prod_reversal_5d | 4 | 100% | 0.217 | 0.73 | 0.95 | 0.937 |
 
 | prod_rel_volume_momentum | 8 | 98% | 0.775 | 0.92 | 1.00 | 0.817 |
 
@@ -97,11 +107,11 @@ emac_26   turn_30d_q5      Q1  short     -0.1329    -0.924       True      0.73 
 
 | talib_rsi_21 | 8 | 98% | 0.575 | 0.67 | nan | 0.739 |
 
-| price_1y | 8 | 98% | 0.449 | 1.00 | nan | 0.948 |
-
-| single_day_vpt_6 | 8 | 98% | 0.427 | 1.00 | nan | 0.656 |
+| price_1y | 8 | 98% | 0.427 | 0.99 | nan | 0.948 |
 
 | trix_5 | 8 | 98% | 0.419 | 1.00 | nan | 0.728 |
+
+| single_day_vpt_6 | 8 | 98% | 0.410 | 0.88 | nan | 0.656 |
 
 | cr_20 | 13 | 98% | 0.388 | 0.88 | nan | 0.878 |
 
@@ -115,27 +125,17 @@ emac_26   turn_30d_q5      Q1  short     -0.1329    -0.924       True      0.73 
 
 | talib_mom_10 | 8 | 95% | 0.601 | 0.88 | nan | 0.442 |
 
-| plrc_6 | 8 | 95% | 0.543 | 1.00 | nan | 0.784 |
-
 | talib_minus_di_14 | 8 | 95% | 0.543 | 0.69 | nan | 0.735 |
 
+| prod_indneut_price_momentum | 4 | 95% | 0.246 | 0.58 | 0.93 | 0.822 |
+
+| momentum_10 | 4 | 95% | 0.195 | 2.15 | 0.95 | 0.742 |
+
+| bias_20 | 4 | 95% | 0.192 | 1.82 | 0.98 | 0.761 |
+
+| bias_12 | 4 | 95% | 0.178 | 1.63 | 0.97 | 0.776 |
+
 | prod_vwap_deviation_decay | 8 | 93% | 1.294 | 5.32 | 0.82 | 0.909 |
-
-| mac60 | 8 | 93% | 0.516 | 1.05 | 1.00 | 0.636 |
-
-| aroon_down_25 | 13 | 93% | 0.329 | -0.94 | nan | 0.790 |
-
-| downside_risk | 13 | 93% | 0.189 | 1.29 | nan | 0.468 |
-
-| mac20 | 8 | 92% | 0.521 | 0.94 | 1.00 | 0.451 |
-
-| emac_26 | 13 | 90% | 0.730 | 1.03 | 1.00 | 0.539 |
-
-| emac_12 | 13 | 90% | 0.603 | 1.07 | 1.00 | 0.429 |
-
-| emac_10 | 13 | 90% | 0.554 | 1.49 | 1.00 | 0.410 |
-
-| distance_to_low_20 | 13 | 90% | 0.231 | 0.67 | 0.98 | 0.711 |
 
 ---
 
@@ -188,92 +188,92 @@ emac_26   turn_30d_q5      Q1  short     -0.1329    -0.924       True      0.73 
 
 - davol_5 @ price_band/p_>100: IC=-0.0120, IR=-0.08, decay=24.53
 
+- boll_up @ market_cap_q5/Q5: IC=-0.0124, IR=-0.09, decay=18.32
+
 - factor_momentum @ industry_l1/计算机: IC=-0.0190, IR=-0.19, decay=15.19
 
 - mom10 @ vol_60d_q5/Q5: IC=+0.0444, IR=+0.28, decay=12.69
 
+- historical_sigma @ vol_60d_q5/Q3: IC=-0.0071, IR=-0.07, decay=11.98
+
+- bias_6 @ pb_q5/Q5: IC=-0.0103, IR=-0.09, decay=11.61
+
 - boll_pct_b @ price_band/p_30_100: IC=-0.0174, IR=-0.17, decay=10.37
-
-- downside_risk @ industry_l1/钢铁: IC=-0.0340, IR=-0.17, decay=10.24
-
-- gs_skewness @ industry_l1/交通运输: IC=-0.0514, IR=-0.28, decay=10.03
-
-- fifty_two_week_close_rank @ industry_l1/非银金融: IC=+0.0592, IR=+0.23, decay=9.52
 
 ---
 
 ## 6. 信号衰减 (decay < 0.7)
 
 
+- bias_5 @ pb_q5/Q5: IC=-0.0083, IR=-0.08, decay=-2712.32
+
 - a_vroc_6 @ turn_30d_q5/Q1: IC=-0.0111, IR=-0.09, decay=-314.44
 
 - aroon_down_25 @ industry_l1/有色金属: IC=-0.0424, IR=-0.21, decay=-237.41
 
 - bear_power @ industry_l1/煤炭: IC=+0.0676, IR=+0.23, decay=-178.46
 
+- breakout_strength_20 @ pb_q5/Q5: IC=-0.0098, IR=-0.09, decay=-149.13
+
+- market_cap @ vol_60d_q5/Q4: IC=-0.0118, IR=-0.08, decay=-69.86
+
 - distance_to_low_20 @ industry_l1/建筑材料: IC=-0.0211, IR=-0.08, decay=-40.08
+
+- historical_sigma @ vol_60d_q5/Q4: IC=-0.0090, IR=-0.09, decay=-37.94
 
 - distance_to_low_20 @ industry_l1/钢铁: IC=-0.0355, IR=-0.15, decay=-33.44
 
 - a_vroc_6 @ price_band/p_<5: IC=-0.0173, IR=-0.14, decay=-30.08
-
-- factor_momentum @ industry_l1/汽车: IC=-0.0155, IR=-0.11, decay=-20.92
-
-- downside_risk @ industry_l1/交通运输: IC=-0.0295, IR=-0.13, decay=-16.92
-
-- aroon_down_25 @ industry_l1/建筑材料: IC=-0.0442, IR=-0.20, decay=-11.49
-
-- a_vroc_6 @ industry_l1/银行: IC=+0.0076, IR=+0.03, decay=-9.55
 
 ---
 
 ## 7. 方向翻转 (decay < 0)
 
 
+- bias_5 @ pb_q5/Q5: IC=-0.0083, IR=-0.08, decay=-2712.32
+
 - a_vroc_6 @ turn_30d_q5/Q1: IC=-0.0111, IR=-0.09, decay=-314.44
 
 - aroon_down_25 @ industry_l1/有色金属: IC=-0.0424, IR=-0.21, decay=-237.41
 
 - bear_power @ industry_l1/煤炭: IC=+0.0676, IR=+0.23, decay=-178.46
 
+- breakout_strength_20 @ pb_q5/Q5: IC=-0.0098, IR=-0.09, decay=-149.13
+
+- market_cap @ vol_60d_q5/Q4: IC=-0.0118, IR=-0.08, decay=-69.86
+
 - distance_to_low_20 @ industry_l1/建筑材料: IC=-0.0211, IR=-0.08, decay=-40.08
+
+- historical_sigma @ vol_60d_q5/Q4: IC=-0.0090, IR=-0.09, decay=-37.94
 
 - distance_to_low_20 @ industry_l1/钢铁: IC=-0.0355, IR=-0.15, decay=-33.44
 
 - a_vroc_6 @ price_band/p_<5: IC=-0.0173, IR=-0.14, decay=-30.08
-
-- factor_momentum @ industry_l1/汽车: IC=-0.0155, IR=-0.11, decay=-20.92
-
-- downside_risk @ industry_l1/交通运输: IC=-0.0295, IR=-0.13, decay=-16.92
-
-- aroon_down_25 @ industry_l1/建筑材料: IC=-0.0442, IR=-0.20, decay=-11.49
-
-- a_vroc_6 @ industry_l1/银行: IC=+0.0076, IR=+0.03, decay=-9.55
 
 ---
 
 ## 8. 年度稳定 (consistency >= 0.9)
 
 
+- adm_exp_ratio: IC=-0.0055, consistency=1.00, class=D
+
 - amount_ratio: IC=-0.0234, consistency=1.00, class=C
+
+- atr_14: IC=-0.0230, consistency=1.00, class=A
+
+- atr_6: IC=-0.0244, consistency=1.00, class=A
+
+- average_share_turnover_annual: IC=-0.0173, consistency=1.00, class=A
 
 - bbic: IC=+0.0530, consistency=1.00, class=A
 
-- boll_pct_b: IC=-0.0249, consistency=1.00, class=C
+- bias_10: IC=-0.0232, consistency=1.00, class=C
 
-- defense_quality_raw: IC=+0.0309, consistency=1.00, class=GRAY
+- bias_12: IC=-0.0234, consistency=1.00, class=C
 
-- distance_to_low_20: IC=-0.0292, consistency=1.00, class=C
+- bias_20: IC=-0.0230, consistency=1.00, class=C
 
-- dt_net_amount: IC=+0.0183, consistency=1.00, class=C
-
-- dt_strength: IC=+0.0234, consistency=1.00, class=C
-
-- emac_10: IC=-0.0764, consistency=1.00, class=C
-
-- emac_12: IC=-0.0803, consistency=1.00, class=C
-
-- emac_120: IC=-0.0599, consistency=1.00, class=C
+- bias_24: IC=-0.0234, consistency=1.00, class=C
 
 ---
 
@@ -282,13 +282,23 @@ emac_26   turn_30d_q5      Q1  short     -0.1329    -0.924       True      0.73 
 
 - amount_ratio: IC=-0.0066, consistency=0.67, class=C
 
+- average_share_turnover_annual: IC=-0.0220, consistency=0.00, class=A
+
 - bbic: IC=+0.0302, consistency=0.67, class=A
 
-- defense_quality_raw: IC=-0.0006, consistency=0.67, class=GRAY
+- bias_5: IC=-0.0083, consistency=0.00, class=C
 
-- price_1m: IC=-0.0477, consistency=0.67, class=C
+- bias_6: IC=-0.0103, consistency=0.67, class=C
 
-- prod_vwap_deviation_decay: IC=+0.0254, consistency=0.67, class=C
+- bias_60: IC=-0.0102, consistency=0.67, class=C
+
+- body_ratio: IC=-0.0057, consistency=0.67, class=A
+
+- boll_up: IC=-0.0127, consistency=0.60, class=A
+
+- breakout_strength_20: IC=-0.0098, consistency=0.67, class=C
+
+- clo_5d_60d: IC=-0.0109, consistency=0.57, class=A
 
 ---
 
@@ -341,7 +351,21 @@ emac_26   turn_30d_q5      Q1  short     -0.1329    -0.924       True      0.73 
 
 - bear_power: IC=+0.0853, IR=+0.44, decay=0.56, consistency=nan, rs=0.915
 
+- bias_10: IC=-0.0232, IR=-0.21, decay=2.98, consistency=1.00, rs=0.780
+
+- bias_12: IC=-0.0234, IR=-0.21, decay=2.68, consistency=1.00, rs=0.776
+
+- bias_20: IC=-0.0230, IR=-0.21, decay=2.64, consistency=1.00, rs=0.761
+
+- bias_24: IC=-0.0234, IR=-0.21, decay=2.53, consistency=1.00, rs=0.757
+
+- bias_6: IC=-0.0177, IR=-0.17, decay=3.98, consistency=1.00, rs=0.796
+
+- bias_60: IC=-0.0229, IR=-0.21, decay=2.14, consistency=1.00, rs=0.702
+
 - boll_pct_b: IC=-0.0222, IR=-0.17, decay=0.88, consistency=0.80, rs=0.904
+
+- breakout_strength_20: IC=-0.0128, IR=-0.14, decay=6.42, consistency=0.83, rs=0.740
 
 - bull_power: IC=+0.0426, IR=+0.25, decay=-0.13, consistency=nan, rs=0.804
 
@@ -353,25 +377,11 @@ emac_26   turn_30d_q5      Q1  short     -0.1329    -0.924       True      0.73 
 
 - cci_88: IC=+0.0708, IR=+0.49, decay=0.34, consistency=nan, rs=0.916
 
+- close_open_ratio: IC=-0.0157, IR=-0.16, decay=2.20, consistency=0.83, rs=0.967
+
 - cr_20: IC=+0.0755, IR=+0.50, decay=0.54, consistency=nan, rs=0.878
 
 - distance_to_low_20: IC=-0.0202, IR=-0.16, decay=0.36, consistency=0.80, rs=0.711
-
-- downside_risk: IC=-0.0189, IR=-0.13, decay=1.44, consistency=nan, rs=0.468
-
-- emac_10: IC=-0.0885, IR=-0.59, decay=1.10, consistency=1.00, rs=0.410
-
-- emac_12: IC=-0.0939, IR=-0.65, decay=1.08, consistency=1.00, rs=0.429
-
-- emac_20: IC=-0.1039, IR=-0.81, decay=1.04, consistency=1.00, rs=0.525
-
-- emac_26: IC=-0.1059, IR=-0.87, decay=1.05, consistency=1.00, rs=0.539
-
-- emac_60: IC=-0.1009, IR=-0.86, decay=1.15, consistency=1.00, rs=0.610
-
-- factor_momentum: IC=-0.0114, IR=-0.11, decay=0.56, consistency=nan, rs=0.631
-
-- fifty_two_week_close_rank: IC=+0.0572, IR=+0.39, decay=0.28, consistency=nan, rs=0.954
 
 ---
 
