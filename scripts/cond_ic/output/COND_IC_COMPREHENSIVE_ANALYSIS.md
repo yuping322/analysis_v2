@@ -1,5 +1,23 @@
 # cond_ic 全量分析报告（更新版）
 
+> **⚠️ DEPRECATED（2026-07-26）—— 文中绝大多数数字来自同期 IC 伪影，请勿引用**
+>
+> 本文 §"最稳定条件信号" 表与 §"维度效能排名" 全部基于 `cond_ic_v1_full.csv`，
+> 而 v1 用的是**同期 IC**（factor(t) vs 当日收益），对 prod_* / dt_* / boll_pct_b 等
+> 含当日价的因子会大幅虚高（v1 max |IC|=0.881，v2 修正后 max |IC|=0.137）。
+>
+> 已验证错误示例：
+> - §"最稳定条件信号" 表 `prod_vwap_deviation_decay IC=-0.27` → 文档值既不对 v1 (-0.299) 也不对 v2 (+0.033)
+> - §"维度效能排名" 7 个 slicer (price_band/listing_age/industry_l1/cap_q4/_GLOBAL_) 全部不在 v2 中
+>   （v2 只保留 market_cap_q5 / pb_q5 / turn_30d_q5 / vol_60d_q5）
+> - `dt_strength × market_cap_q5/Q1 IC=+0.35 IR=4.34 n_dates=5` 在 v2 中无对应行（n=5 是同期 IC
+>   在 mc_q5 早期覆盖仅 5 天时的小样本尖刺）
+>
+> 权威结果请用 `COND_IC_V2_4DIM_FINDINGS.md` + `cond_ic_v2_4dim.csv`（前瞻 1 日 IC 口径，已修正）。
+>
+> 历史价值：Fix 1 / Fix 2 / Fix 3 章节记录了 FactorCache 的三处真实修复（daily_returns 列、列索引、
+> 财务因子 pub_date fallback），与 IC 口径无关，仍可参考。
+
 ## 已定位并修复的问题
 
 ### Fix 1: daily_returns() 只有 9 天数据 ✅ (P0)

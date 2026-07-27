@@ -182,6 +182,10 @@ ignore = [
 "analysis_v2/timing_engine/out_of_sample.py" = ["T201"]
 "analysis_v2/cli_commands/_discover_groups.py" = ["PLC0415", "FBT001", "FBT002", "T201"]
 "analysis_v2/evaluation/data_quality/validation.py" = ["T201"]
+"analysis_v2/core/sync_lock.py" = [
+    "TRY300",   # try 内 return（锁获取路径早返回更清晰）
+    "TRY400",   # except 块内用 logger.error 而非 logging.exception（附带锁持有者元数据）
+]
 "analysis_v2/ml/models/*.py" = ["N803", "N806", "PLC0415"]
 "analysis_v2/ml/v2/**/*" = ["T201"]
 "analysis_v2/ml/v3/scripts/**/*" = ["T201"]
@@ -254,6 +258,8 @@ ignore = [
 "stockdb/mcp/server.py" = ["INP001", "F401", "RUF100", "PLR0913"]
 "stockdb/tests/**/*" = ["S101", "F401", "ARG002", "E501", "PT018", "PLC0415", "RUF059", "FBT003"]
 "scripts/build_leveldb_macos.py" = ["S603", "S108"]
+"scripts/data/audit_adapter_column_drops.py" = ["INP001", "S607", "DTZ005"]
+"scripts/data/audit_storage_null_columns.py" = ["INP001", "DTZ005"]
 "analysis_v2/evaluation/statistics/robustness/walk_forward_ic.py" = ["TRY003", "EM101", "EM102", "PLR0913"]
 
 [tool.mypy]

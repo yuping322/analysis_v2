@@ -88,6 +88,8 @@ from typing import Any
 
 import pandas as pd
 
+from ..core.schemas import get_table_schema
+
 logger = logging.getLogger(__name__)
 
 
@@ -110,9 +112,7 @@ class ParamNormalizer:
         period_map: dict[str, Any] | None = None,
         industry_level_map: dict[str, Any] | None = None,
         table_map: dict[str, Any] | None = None,
-        symbol_fn: Callable[[str], str]
-        | dict[str, Callable[[str], str]]
-        | None = None,
+        symbol_fn: Callable[[str], str] | dict[str, Callable[[str], str]] | None = None,
         date_fn: Callable[[str | None], str | None] | None = None,
         # Output normalization helpers (座标统一)
         amount_to_yuan_multiplier: float = 1.0,
@@ -221,7 +221,9 @@ class ParamNormalizer:
         if period not in valid_periods:
             return df
 
-        idx = df.index if isinstance(df.index, pd.DatetimeIndex) else pd.DatetimeIndex([])
+        idx = (
+            df.index if isinstance(df.index, pd.DatetimeIndex) else pd.DatetimeIndex([])
+        )
         if isinstance(idx, pd.DatetimeIndex) and len(idx) > 0:
             if period == "annual":
                 return df[idx.month == 12]
@@ -247,14 +249,14 @@ class ParamNormalizer:
 
     # ── output unit correction ──────────────────────────────────────────
 
-    def _correct_amount_unit(self, df: pd.DataFrame, col: str = "amount") -> pd.DataFrame:
+    def _correct_amount_unit(
+        self, df: pd.DataFrame, col: str = "amount"
+    ) -> pd.DataFrame:
         if self._amount_mult != 1.0 and col in df.columns:
             df[col] = df[col].astype(float) * self._amount_mult
         return df
 
-    def _correct_market_cap_unit(
-        self, df: pd.DataFrame
-    ) -> pd.DataFrame:
+    def _correct_market_cap_unit(self, df: pd.DataFrame) -> pd.DataFrame:
         for col in ["market_cap", "circulating_market_cap"]:
             if self._mcap_mult != 1.0 and col in df.columns:
                 df[col] = df[col].astype(float) * self._mcap_mult
@@ -367,6 +369,73 @@ class OutputNormalizer:
             if col not in df.columns:
                 df[col] = fill_value
         return df
+
+    # 上游各种日期列名 → 统一归一为 'date' 的默认优先序
+    DATE_COLUMN_CANDIDATES: tuple[str, ...] = (
+        "date",
+        "end_date",
+        "ann_date",
+        "trade_date",
+        "report_date",
+    )
+
+    @staticmethod
+    def resolve_date_column(
+        df: pd.DataFrame,
+        *,
+        prefer: tuple[str, ...] = DATE_COLUMN_CANDIDATES,
+        drop: tuple[str, ...] = (),
+    ) -> pd.DataFrame:
+        """把上游各种日期列名统一归一为 'date'。
+
+        规则：
+        - 'date' 已存在 → 原样返回（避免 rename 产生重名列）
+        - 否则按 prefer 顺序取第一个存在于 df.columns 的候选列 rename 为 'date'
+        - 未被选中的候选列保留不动（调用方决定是否 drop / 另作 rename）
+        - drop 中列出的列在 rename 之后删除（用于 "end_date 胜出则丢弃 ann_date"
+          这类调用点；若 ann_date 被选中为 date 源则它已不存在，drop 为 no-op）
+        """
+        if df is None or df.empty:
+            return df
+        if "date" not in df.columns:
+            for src in prefer:
+                if src in df.columns and src != "date":
+                    df = df.rename(columns={src: "date"})
+                    break
+        drop_existing = [c for c in drop if c in df.columns]
+        if drop_existing:
+            df = df.drop(columns=drop_existing)
+        return df
+
+    @staticmethod
+    def filter_to_schema(
+        df: pd.DataFrame,
+        table_name: str,
+        *,
+        keep_extra: tuple[str, ...] = (),
+    ) -> pd.DataFrame:
+        """按注册 schema 过滤输出列（列契约的唯一事实源在 core/schemas）。
+
+        - 白名单 = get_table_schema(table_name).schema.keys() ∪ keep_extra
+        - df 中存在但不在白名单的列：logger.warning 后丢弃
+          （模式 C "映射了但被静默过滤" 的运行时告警，不再静默）
+        - schema 有但 df 没有的列：不补（交集语义，缺失由下游/质量门发现）
+        - 表未注册：抛 KeyError，强制先注册再使用（杜绝野表白名单）
+        """
+        schema_def = get_table_schema(table_name)
+        if schema_def is None:
+            msg = (
+                f"filter_to_schema: table '{table_name}' 未在 core/schemas 注册，"
+                f"请先注册 schema 再使用 schema 驱动过滤"
+            )
+            raise KeyError(msg)
+        allowed = set(schema_def.schema) | set(keep_extra)
+        dropped = [c for c in df.columns if c not in allowed]
+        if dropped:
+            logger.warning(
+                "filter_to_schema(%s): 丢弃 schema 外列 %s", table_name, dropped
+            )
+        return df[[c for c in df.columns if c in allowed]]
 
 
 # =============================================================================

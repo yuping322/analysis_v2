@@ -1,6 +1,12 @@
 # Comprehensive Factor Analysis Report v1
 
-Generated for 95 factors.
+> **⚠️ DEPRECATED（2026-07-26）—— smoke 报告，基于 v1 同期 IC，请勿引用**
+>
+> 根因同上 `comprehensive_v1.md`：所有 IC / R-score / class 划分基于同年期 IC 伪影，
+> 在 v2 前瞻 1 日 IC 口径下不成立（prod_ret_vol_combo IC 从 -0.88 变 +0.025）。
+> Class 表 / Best Slice 列表均已失效。
+>
+> 权威结果：`COND_IC_V2_4DIM_FINDINGS.md` + `cond_ic_v2_4dim.csv`。
 
 ## Class Distribution
 

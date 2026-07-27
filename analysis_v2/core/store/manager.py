@@ -211,6 +211,14 @@ class StoreManager:
                 )
             # 不裁剪到 schema 列，保留所有列进行 merge，由 normalize_for_storage(preserve_extra=True) 处理
 
+            # Fix: align date column type before concat to prevent parquet schema corruption
+            if "date" in existing.columns and "date" in data.columns:
+                if existing["date"].dtype != data["date"].dtype:
+                    if pd.api.types.is_string_dtype(data["date"].dtype):
+                        data["date"] = pd.to_datetime(data["date"])
+                    elif pd.api.types.is_string_dtype(existing["date"].dtype):
+                        existing["date"] = pd.to_datetime(existing["date"])
+
             merged = pd.concat([existing, data], ignore_index=True)
 
             # 去重前：兼容旧的 __NULL__ 哨兵并清理 NaN PK

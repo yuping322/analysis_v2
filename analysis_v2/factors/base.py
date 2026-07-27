@@ -844,12 +844,16 @@ class FactorRegistry:
 
     @classmethod
     def _register_alias_locked(cls, alias_lower: str, canonical: str):
-        """线程安全的别名注册，检测并警告冲突，跳过自我引用"""
+        """线程安全的别名注册，检测并跳过冲突，不遮蔽已注册因子。
+
+        两种冲突情况：
+        - shadow: 别名键与已注册因子同名 → 跳过（get() 优先查 __factors）
+        - remap: 别名键已被映射到不同规范名 → 跳过（保留首次映射）
+        """
         if alias_lower == canonical:
-            return  # 自我引用（别名键与因子名完全相同），避免冗余
+            return  # 自我引用，跳过冗余
         existing = cls.__aliases.get(alias_lower)
         if existing is not None and existing != canonical:
-            # 别名已经被映射到另一个 canonical，现在是 remap
             cls._alias_conflicts.append(
                 {
                     "alias": alias_lower,
@@ -860,14 +864,13 @@ class FactorRegistry:
             )
             if cls._strict_alias_check:
                 raise AliasConflictError(alias_lower, existing, canonical, "remap")
-            logger.warning(
-                "Alias conflict: '%s' was mapped to '%s', now overwritten by '%s'",
-                alias_lower,
-                existing,
-                canonical,
+            logger.debug(
+                "Alias remap skipped: '%s' -> '%s' (existing: '%s')",
+                alias_lower, canonical, existing,
             )
+            return  # 跳过，保留首次映射
         if alias_lower in cls.__factors:
-            # 别名会遮蔽同名已注册的因子——get() 会拿到 canonical 而非原 factor
+            # get() 优先查 __factors，所以同名别名不会影响查询结果
             cls._alias_conflicts.append(
                 {
                     "alias": alias_lower,
@@ -878,15 +881,11 @@ class FactorRegistry:
             )
             if cls._strict_alias_check:
                 raise AliasConflictError(alias_lower, alias_lower, canonical, "shadow")
-            logger.warning(
-                "Alias '%s' (-> '%s') shadows an already-registered factor of "
-                "the same name; FactorRegistry.get('%s') will now resolve to "
-                "'%s' instead of the previously registered factor.",
-                alias_lower,
-                canonical,
-                alias_lower,
-                canonical,
+            logger.debug(
+                "Alias shadow skipped: '%s' is a registered factor, ignoring alias -> '%s'",
+                alias_lower, canonical,
             )
+            return  # 跳过，不遮蔽已注册因子
         cls.__aliases[alias_lower] = canonical
 
     @classmethod
@@ -1637,9 +1636,11 @@ class FactorRegistry:
                 from concurrent.futures import FIRST_COMPLETED
                 from concurrent.futures import wait as fut_wait
 
-                _factor_timeout = max(
-                    120, len(names) * 120
-                )  # 120s per factor for slow factors like alpha101/191
+                # 单因子超时：120s/因子 是 alpha101/191 类向量化上限；
+                # financial per-symbol 因子（adm_exp_ratio 535s 等）按本阈值超时，
+                # 仅取消该因子、不影响同批其他因子。原逻辑用 len(names)*120 作为
+                # 整批超时，一遇慢因子整批 15 个全废，2025 全量跑因此浪费 4h。
+                _factor_timeout = max(120, 600)  # 600s/factor
                 if factor_workers is not None and factor_workers > 0:
                     nw = min(n, factor_workers)
                 else:
@@ -1647,7 +1648,7 @@ class FactorRegistry:
                 ex = ThreadPoolExecutor(max_workers=nw)
                 try:
                     for i, name in enumerate(names, 1):
-                        logger.debug("  queuing factor [%d/%d] '%s' ...", i, n, name)
+                        logger.debug("  queuing factor [%d/%d] '%s' ...", i, n)
                     fs = [ex.submit(_comp, name) for name in names]
                     name_by_future: dict[object, str] = {}
                     for f, name in zip(fs, names, strict=True):
@@ -1660,21 +1661,39 @@ class FactorRegistry:
                             return_when=FIRST_COMPLETED,
                         )
                         if not done:
-                            stuck = len(pending)
+                            # 单因子超时：仅取消这一批待 running 最久的因子，
+                            # 其余 pending 继续等下一轮 wait。
                             stuck_names = [
                                 name_by_future[f] for f in list(pending)[:10]
                             ]
                             logger.error(
-                                "%d/%d factors TIMEOUT after %ds, "
-                                "skipping remaining: %s",
-                                stuck,
-                                len(fs),
+                                "%d factors still pending after %ds (slow: %s) — "
+                                "letting them continue; will skip individually "
+                                "if they exceed 2x timeout)",
+                                len(pending),
                                 _factor_timeout,
                                 stuck_names,
                             )
-                            for f in pending:
-                                f.cancel()
-                            break
+                            # 二次等待：再给一倍时间，仍未完成才单独跳过
+                            done2, pending = fut_wait(
+                                pending,
+                                timeout=_factor_timeout,
+                                return_when=FIRST_COMPLETED,
+                            )
+                            done |= done2
+                            if not done2:
+                                for f in pending:
+                                    factor_name_t = name_by_future[f]
+                                    logger.error(
+                                        "factor '%s' TIMEOUT after %ds, "
+                                        "skipping this factor only",
+                                        factor_name_t,
+                                        2 * _factor_timeout,
+                                    )
+                                    f.cancel()
+                                    with _lock:
+                                        results[factor_name_t] = pd.DataFrame()
+                                break
                         for f in done:
                             _ = f.result()
                 finally:

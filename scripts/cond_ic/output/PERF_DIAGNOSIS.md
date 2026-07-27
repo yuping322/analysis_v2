@@ -280,3 +280,37 @@ uv run python3 scripts/cond_ic/robust_score.py --sample 30 \
   cp scripts/cond_ic/output/robust_score_v2_full.csv{,.partial}
   cp scripts/cond_ic/output/robust_score_v2_full.log{,.partial}
   ```
+
+---
+
+## 九、实施结果（2026-07-25 实测闭环）
+
+实际采用了比方案 A+B 更小的改动：**日度 IC 预计算 + 窗口切片聚合**
+（`rolling_window_ic_from_series`），~50 行，无 multiprocessing。
+
+| 项 | 预估 | 实测 |
+|---|---|---|
+| 单因子 Spearman 次数 | 13,800 → 612 | ✅ 一致（22× 减少） |
+| 数值正确性 | 方案 A 需 KL<0.01 容差 | **精确恒等**：合成数据 <1e-15；真实数据（price_3m）maxdiff=0.00e+00 |
+| 单因子耗时 | — | 7.7s（sync 并发时）~10s；纯计算 ~0.5s，瓶颈退化为 cache.get IO |
+| 全库总耗时 | A+B 估 15–25 min | **~3h**（单进程，1069 因子）；慢因 IO 是主因，并行收益仍在 |
+
+### 验证方法（比原方案更严格）
+
+原方案 A 要求 KL 散度容差验证；本改动是数学恒等变换（日度 IC 与窗口无关），
+改用**逐字段精确断言**：合成面板（含 NaN、稀疏日）× w∈{20,40,60} × step∈{1,5,7} 全通过。
+
+### 踩坑记录
+
+1. **与 data sync 并发导致 OOM 被 SIGKILL**：首次全库跑到 72/1277 被静默杀掉
+   （4 个 `data sync daily --force` 各占 0.8–1.5GB）。教训：重活避开 sync 窗口。
+2. **新增 `--resume` 开关**（读已有 CSV 跳过已完成因子），sync 结束后自动续跑成功。
+3. **sync 期间数据不可比**：sync 重写 market_data 分区期间，同一因子
+   （price_3m）截面密度从 ~5500 跌到 ~20/日，旧 CSV 不能当 ground truth —
+   验证必须在数据静止窗口内做，或用合成数据。
+4. `list_available` 在 sync 前后返回 1277 → 1223，因子可用性会随数据重写变化。
+
+### 结果产物
+
+- `robust_score_v2_fast.csv`：1069 因子（C 212 / A 105 / D 75 / GRAY 640 / EMPTY 37）
+- 规律总结见 `ROBUST_SCORE_S1_FINDINGS.md`（含假满分、同日污染、冗余簇等 7 条规律 + P0 修复清单）

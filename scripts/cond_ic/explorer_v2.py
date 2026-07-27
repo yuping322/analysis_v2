@@ -35,12 +35,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts/cond_ic"))
 
 from analysis_v2.core import FactorCache
-from slicers import (
-    build_market_cap_slicer, build_volatility_slicer,
-    build_pb_slicer, build_turnover_slicer,
-    CategoricalSlicer,
-)
-
+from slicers import build_all_slicers, CategoricalSlicer
 
 def cs_ic_pair(f_row: pd.Series, r_row: pd.Series) -> float | None:
     valid = f_row.notna() & r_row.notna()
@@ -150,42 +145,78 @@ def ic_summary(ics: list[float]) -> dict:
 
 
 def main():
-    cond_v1_path = ROOT / "scripts/cond_ic/output/cond_ic_v1_full.csv"
-    out_path = ROOT / "scripts/cond_ic/output/cond_ic_v2_4dim.csv"
-    
-    # 取所有 unique 因子
-    cond_v1 = pd.read_csv(cond_v1_path)
-    all_factors = sorted(cond_v1["factor"].unique())
-    # Redirect stdout/stderr to log file (line buffered)
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dims", type=str, default="4",
+        help="'all'=19 dims (含 P2 新增切片), '4'=4 core, 或逗号分隔列表")
+    parser.add_argument("--max-factors", type=int, default=0,
+        help="限制因子数 0=全部")
+    parser.add_argument("--start", default="2020-01-01")
+    parser.add_argument("--end", default="2026-07-31")
+    parser.add_argument("--prefilter", type=str, default="",
+        help="robust_score CSV 路径, 取 C+A+D 类")
+    parser.add_argument("--out", type=str, default=None,
+        help="输出路径 (默认自动)")
+    parser.add_argument("--holding", type=int, default=1,
+        help="持有期天数，默认1（T+1 收益率）")
+    args = parser.parse_args()
+
+    if args.prefilter:
+        pf = pd.read_csv(args.prefilter)
+        if "class" in pf.columns:
+            pf = pf[pf["class"].isin({"C", "A", "D"})]
+        all_factors = sorted(pf["factor"].unique())
+        print(f"prefilter: {len(all_factors)} factors")
+    else:
+        cond_v1_path = ROOT / "scripts/cond_ic/output/cond_ic_v1_full.csv"
+        cond_v1 = pd.read_csv(cond_v1_path)
+        all_factors = sorted(cond_v1["factor"].unique())
+        print(f"v1 mode: {len(all_factors)} factors")
+    if args.max_factors > 0:
+        all_factors = all_factors[:args.max_factors]
+        print(f"limited to {len(all_factors)} factors")
+    if args.out:
+        out_path = Path(args.out)
+    elif args.dims == "all":
+        out_path = ROOT / "scripts/cond_ic/output/cond_ic_v2_15dim.csv"
+    elif args.dims == "4":
+        out_path = ROOT / "scripts/cond_ic/output/cond_ic_v2_4dim.csv"
+    else:
+        out_path = ROOT / f"scripts/cond_ic/output/cond_ic_v2_{args.dims}.csv"
     log_path = out_path.with_suffix(".log")
-    _log_f = open(str(log_path), "w", buffering=1)
+    _log_f = open(str(log_path), "w", buffering=1, encoding="utf-8")
     import sys
     sys.stdout = _log_f
     sys.stderr = _log_f
-    print(f"scanning {len(all_factors)} factors")
-    save_interval = 20  # 每 N 个因子 flush 一次
-    partial_files = []  # 记录临时文件路径
-    
-    # 时间窗口：尽量长，但 cache 必须有数据
-    # 用 2020-01-01 ~ 2026-07-31 (6.5 年)
-    start, end = "2020-01-01", "2026-07-31"
-    
+    print(f"output: {out_path}")
+    print(f"scanning {len(all_factors)} factors, dims={args.dims}, start={args.start}, end={args.end}")
+    save_interval = 20
+    partial_files = []
+    start, end = args.start, args.end
     cache = FactorCache()
-    print("loading market panel (长窗口)...", flush=True)
+    print("loading market panel...", flush=True)
     ohlcv = cache.load_market_panel(start=start, end=end)
     close = ohlcv["close"]
-    # 前瞻 1 日收益：factor(t) vs return(t -> t+1)，避免同期 IC 虚高
-    returns = np.log(close.shift(-1) / close).iloc[:-1]
-    print(f"returns shape: {returns.shape}")
-    
-    # 构建 4 个 slicer
-    print("\nbuilding 4-dim slicers...", flush=True)
-    slicers = {
-        "market_cap_q5": build_market_cap_slicer(cache, start, end),
-        "vol_60d_q5": build_volatility_slicer(cache, start, end),
-        "pb_q5": build_pb_slicer(cache, start, end),
-        "turn_30d_q5": build_turnover_slicer(cache, start, end),
-    }
+    returns = np.log(close.shift(-args.holding) / close).iloc[:-args.holding]
+    print(f"returns shape: {returns.shape}  (holding={args.holding})")
+    if returns.empty or len(returns) < 20:
+        print(f"[WARN] Insufficient returns data for holding={args.holding}. Reducing date range may help.", flush=True)
+        print(f"[WARN] returns shape={returns.shape}, need at least 20 dates", flush=True)
+        # Only build needed slicers (skip new macro_proxy/calendar/market_state if not needed)
+    _keep_dims = None if args.dims == "all" else (
+        ["market_cap_q5", "vol_60d_q5", "pb_q5", "turn_30d_q5"] if args.dims == "4"
+        else [d.strip() for d in args.dims.split(",")]
+    )
+    all_slicers = build_all_slicers(start, end, cache=cache, keep=_keep_dims)
+    if args.dims == "all":
+        slicers = all_slicers
+    elif args.dims == "4":
+        slicers = {k: v for k, v in all_slicers.items()
+                   if k in {"market_cap_q5", "vol_60d_q5", "pb_q5", "turn_30d_q5"}}
+    else:
+        dim_list = [d.strip() for d in args.dims.split(",")]
+        slicers = {k: v for k, v in all_slicers.items() if k in dim_list}
+    print(f"\nbuilding {len(slicers)} slicers: {list(slicers.keys())}", flush=True)
     
     slicer_masks: dict[str, dict[str, pd.DataFrame]] = {}
     for sname, slicer in slicers.items():

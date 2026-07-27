@@ -237,6 +237,17 @@ def _run_cli(args: argparse.Namespace) -> int:
     # ── 解析 symbols ──
     t = time.time()
     symbols = _resolve_symbols(args, end_date)
+    # 提前过滤无效 symbol：SessionDataSource 在 run() 里的 _validate_config
+    # 之前构建，不过滤会把全部退市/无效 symbol 塞进 session 缓存（~2x 内存）
+    from ._pipeline_helpers import filter_valid_symbols
+    from .data import DEFAULT_DATA_DIR as _DEFAULT_DATA_DIR
+    valid_symbols = filter_valid_symbols(symbols, str(_DEFAULT_DATA_DIR))
+    if 0 < len(valid_symbols) < len(symbols):
+        logger.info(
+            "Pre-filtered %d invalid symbols before SessionDataSource: %d remain",
+            len(symbols) - len(valid_symbols), len(valid_symbols),
+        )
+        symbols = valid_symbols
     cli_timings["cli/resolve_symbols"] = time.time() - t
 
     # ── Step 1: 确保市场数据缓存存在 ──

@@ -14,6 +14,8 @@ from concurrent.futures import TimeoutError as FutureTimeoutError
 from contextlib import contextmanager
 from datetime import datetime
 
+from .normalize import OutputNormalizer
+
 import akshare as ak
 
 # Monkey-patch: AKShare's stock_research_report_em crashes with KeyError: 'infoCode'
@@ -188,9 +190,11 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                     if r.status_code == 200 and "data" in r.json():
                         self._probe_ok = True
                         break
-                except Exception:
+                except Exception as e:
+                    logger.debug("akshare probe for %s failed: %s", url, e)
                     continue
-        except Exception:
+        except Exception as e:
+            logger.warning("akshare probe fatal: %s", e)
             self._probe_ok = False
         self._probe_last_time = now
         return self._probe_ok
@@ -218,7 +222,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 if len(cal) > 0:
                     return cal[0].strftime("%Y-%m-%d")
         except Exception as e:
-            logger.debug("_estimate_start_date: calendar check failed: %s", e)
+            logger.warning("_estimate_start_date: calendar check failed: %s", e)
         start_dt = pd.Timestamp(end_date) - pd.offsets.BDay(count * 2)
         return start_dt.strftime("%Y-%m-%d")
 
@@ -516,6 +520,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         sd = self._normalize_date(start_date) if start_date else None
         ed = self._normalize_date(end_date) if end_date else None
 
+        from .router import ErrorType, classify_error
+
         for fallback in self._DAILY_FALLBACKS:
             try:
                 df = fallback(self, symbol, sd, ed, adjust)
@@ -529,8 +535,25 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                     return df.sort_index()
             except Exception as e:
                 fn = fallback.__name__
-                log_api_error(f"akshare {fn} for {symbol}", e, level="warning")
-                continue
+                err = classify_error(e)
+                if err is ErrorType.RETRYABLE:
+                    log_api_error(f"akshare {fn} for {symbol} (retryable, retrying once)", e, level="warning")
+                    try:
+                        df = fallback(self, symbol, sd, ed, adjust)
+                        if df is not None and not df.empty:
+                            if start_date:
+                                df = df[df.index >= pd.Timestamp(start_date)]
+                            if end_date:
+                                df = df[df.index <= pd.Timestamp(end_date)]
+                            if count is not None and not df.empty:
+                                df = df.tail(count)
+                            return df.sort_index()
+                    except Exception as e2:
+                        log_api_error(f"akshare {fn} retry failed for {symbol}", e2, level="warning")
+                        continue
+                else:
+                    log_api_error(f"akshare {fn} for {symbol}", e, level="warning")
+                    continue
 
         return pd.DataFrame()
 
@@ -1908,11 +1931,10 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 "super_large_net_inflow",
                 "super_large_net_inflow_pct",
             ]
-            # 保留 *_pct 列（CacheTable(money_flow) schema 要求，DDX 类大单占比
-            # 因子依赖此字段，此前在此处被 standard_cols 过滤误删导致恒为空，
-            # 见 core/schemas/daily.py::MONEY_FLOW 与 defense_fund_flow.py::FlowNetPctFactor）
-            standard_cols = ["date", *numeric_cols]
-            df = df[[c for c in standard_cols if c in df.columns]]
+            # schema 驱动白名单（*_pct 列必须保留：DDX 类大单占比因子依赖，
+            # 此前被硬编码 standard_cols 误删导致恒为空 —— 复盘事件 3，
+            # 见 docs/reference/adapter_change_retrospective.md）
+            df = OutputNormalizer.filter_to_schema(df, "money_flow")
             df = self._set_datetime_index(df, "date")
             df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
 
@@ -4966,9 +4988,10 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 result = result[result["pub_date"] >= pd.Timestamp(start_date)]
             if end_date:
                 result = result[result["pub_date"] <= pd.Timestamp(end_date)]
-            return result[["pub_date", "title", "org", "ptype", "url"]]
-        except Exception:
-            return pd.DataFrame()
+        return result[["pub_date", "title", "org", "ptype", "url"]]
+    except Exception as e:
+        logger.warning("_fetch_policy_news_fallback: %s", e)
+        return pd.DataFrame()
 
     def get_policy_news(
         self, start_date: str | None = None, end_date: str | None = None
@@ -5855,7 +5878,8 @@ def _is_py_mini_racer_broken() -> bool:
             adjust="qfq",
         )
         return df is None
-    except Exception:
+    except Exception as e:
+        logger.warning("_py_mini_racer_check: %s", e)
         return True
 
 

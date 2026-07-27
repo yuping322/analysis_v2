@@ -247,12 +247,16 @@ class DataDownloader:
         logger.info("Download complete: %d ok, %d fail", total_ok, total_fail)
 
         if plan.name == "daily":
+            # Post-processing: compute index valuation for the user-requested range,
+            # not always today (fixes historical backfill where --end is in the past).
+            post_end = self._user_end_date or today
+            post_start = self._user_start_date or post_end
             logger.info("Post-processing: computing index valuation...")
             try:
                 compute_index_valuation(
                     indices=INDEX_VALUATION_CODES,
-                    start_date=today,
-                    end_date=today,
+                    start_date=post_start,
+                    end_date=post_end,
                     manager=self._fetcher._manager,
                 )
             except Exception:

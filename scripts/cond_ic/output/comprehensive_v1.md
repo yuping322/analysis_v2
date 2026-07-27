@@ -1,5 +1,20 @@
 # Comprehensive Factor Analysis Report v1
 
+> **⚠️ DEPRECATED（2026-07-26）—— 本报告所有 mean IC / R-score / lift_ir 来自 cond_ic_v1_full.csv（同期 IC），已被 v2 前瞻 1 日 IC 口径取代**
+>
+> 关键偏差：
+> - `prod_ret_vol_combo` 文档 IC=-0.8854（v1 同期 IC）→ v2 实测 +0.025（前瞻 FC，弱正向）
+> - `prod_vwap_deviation_decay` 文档 IC=-0.300 / R=0.91 → v2 实测 +0.033
+> - `boll_pct_b` 文档 IC=+0.268 / R=0.78 → v2 实测 -0.024（符号完全反转）
+> - `dt_strength` 文档 IC=+0.276 → v2 实测 +0.036（6× 前虚高）
+> - `roc_6` 文档 IC=+0.223 → v2 实测 -0.020（符号反转）
+> - `emac_5` 文档 IC=-0.104 → v2 实测 -0.063（方向 OK 但量级差 1.7×）
+>
+> 所有 "Best Slice" 列表（如 industry_l1/煤炭 IC=-0.259）都基于同年期 IC 伪影，
+> 在 v2 中不复存在。Class A/B/C 划分同样失效。
+>
+> 权威分类请用 `COND_IC_V2_4DIM_FINDINGS.md` + `cond_ic_v2_4dim.csv`。
+
 Generated for 108 factors.
 
 ## Class Distribution

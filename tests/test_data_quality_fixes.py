@@ -505,6 +505,7 @@ class TestDividendDetailNormalizeSymbol:
         raw_df = pd.DataFrame({
             "ts_code": ["000001.SZ"],
             "ann_date": ["2025-06-01"],
+            "ex_date": ["2025-06-05"],
             "stk_div": [0.5],
             "stk_bo_rate": [0.2],
             "stk_co_rate": [0.1],
@@ -516,7 +517,9 @@ class TestDividendDetailNormalizeSymbol:
         result = adapter.get_dividend_detail("000001.SZ", "2025-01-01", "2025-06-01")
 
         assert len(result) == 1
-        assert "ex_date" in result.columns, f"Columns: {result.columns.tolist()}"
+        assert "ex_date" in result.columns, f"ex_date should be from API (not ann_date): {result.columns.tolist()}"
+        assert "ann_date" in result.columns, f"ann_date should be preserved: {result.columns.tolist()}"
+        assert result["ex_date"].iloc[0] == "2025-06-05", "ex_date must match API value, not ann_date"
         assert "stock_div" in result.columns
         assert "transfer_div" in result.columns
         assert "bonus_distribution" in result.columns

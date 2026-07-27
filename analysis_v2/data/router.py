@@ -288,13 +288,13 @@ _METHOD_PRIORITY = {
     "get_technical_ranking": ["akshare"],
     "get_news_data": ["newsnow"],
     "get_news_sources": ["newsnow"],
-    "get_stock_news": ["akshare", "tushare"],
+    "get_stock_news": ["akshare"],
     "get_news_flash": ["akshare", "tushare", "newsnow"],
     "get_analyst_report": ["akshare", "tushare"],
     "get_insider_trade": ["akshare"],
     "get_major_contract": ["akshare"],
     "get_interactive_qa": ["akshare", "tushare"],
-    "get_stock_hot_rank": ["akshare", "tushare"],
+    "get_stock_hot_rank": ["akshare"],
     "get_stock_announcement": ["akshare", "tushare"],
     "get_eco_calendar": ["tushare"],
     "get_policy_news": ["tushare"],
@@ -304,6 +304,7 @@ _METHOD_PRIORITY = {
     "get_commodity_futures_daily": ["akshare", "tushare"],
     "get_gold_price": ["akshare", "eastmoney", "tushare"],
     "get_macro_series": ["eastmoney", "tushare", "akshare"],
+    "get_block_trade": ["tushare"],
 }
 
 # Explicit primary/backup strategy for each method.
@@ -962,10 +963,7 @@ class AutoDataSource(AbstractDataSource):
                     logger.info(f"{func_name}: {source_name} hit (%.1fs)", elapsed)
                     return result
 
-                _record_source_outcome(func_name, source_name, False)
-                self._circuit_breaker.record_failure(source_name)
-
-            elapsed = time.time() - t_start
+_record_source_outcome(func_name, source_name, False)
             logger.info(
                 f"{func_name}: all sources exhausted (%.1fs), returning empty", elapsed
             )
@@ -1284,40 +1282,37 @@ class AutoDataSource(AbstractDataSource):
 
                 except NotImplementedError:
                     if method_name == func_name:
-                        break
+                        continue
 
                 except Exception as e:
-                    error_type = classify_error(e)
+error_type = classify_error(e)
 
-                    if error_type == ErrorType.RETRYABLE:
-                        if attempt < max_retries:
-                            delay = backoff * (backoff_factor**attempt)
-                            logger.warning(
-                                f"{source_name}.{method_name} failed (retryable), "
-                                f"attempt {attempt + 1}/{max_retries}, "
-                                f"retrying in {delay:.1f}s: {e}"
-                            )
-                            time.sleep(delay)
-                            continue
-                        logger.error(
-                            f"{source_name}.{method_name} failed after {max_retries} retries: {e}"
-                        )
-                        if method_name == func_name:
-                            break
+        if error_type == ErrorType.RETRYABLE:
+            if attempt < max_retries:
+                delay = backoff * (backoff_factor**attempt)
+                logger.warning(
+                    f"{source_name}.{method_name} failed (retryable), "
+                    f"attempt {attempt + 1}/{max_retries}, "
+                    f"retrying in {delay:.1f}s: {e}"
+                )
+                time.sleep(delay)
+                continue
+            logger.error(
+                f"{source_name}.{method_name} failed after {max_retries} retries: {e}"
+            )
+        elif error_type == ErrorType.API_ERROR:
+            logger.error(
+                f"{source_name}.{method_name} failed (api_error): {e}"
+            )
+        elif error_type == ErrorType.FATAL:
+            logger.error(f"{source_name}.{method_name} failed (fatal): {e}")
 
-                    elif error_type == ErrorType.API_ERROR:
-                        logger.error(
-                            f"{source_name}.{method_name} failed (api_error): {e}"
-                        )
-                        if method_name == func_name:
-                            break
+        if method_name == func_name:
+            _record_source_outcome(func_name, source_name, False)
+            self._circuit_breaker.record_failure(source_name)
+            break
 
-                    else:
-                        logger.error(f"{source_name}.{method_name} failed (fatal): {e}")
-                        if method_name == func_name:
-                            break
-
-        return None
+    return None
 
     def _call_with_timeout(self, method, args, kwargs, source_name, method_name):
         """Call a method with a timeout using a daemon thread."""

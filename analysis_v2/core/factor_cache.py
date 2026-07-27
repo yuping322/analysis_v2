@@ -28,10 +28,22 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 from analysis_v2.core.data_quality_constants import (
+
     DEFAULT_PANELS_CACHE_MAXSIZE,
     MIN_SYMBOLS_PER_DATE,
     MIN_UNIQUE_RETURN_PER_DATE,
 )
+
+
+# 常用因子名别名 (不依赖 FactorRegistry, 避免循环导入)
+_FACTOR_ALIASES: dict[str, str] = {
+    # 波动率别名
+    "vol_60d": "volatility_60",
+    "vol_20d": "volatility_20",
+    # GS 风险指标别名
+    "gs_sterling_ratio": "gs_calmar_ratio",
+}
+
 
 logger = logging.getLogger(__name__)
 
@@ -354,6 +366,18 @@ class FactorCache:
                         factor_count[name] = factor_count.get(name, 0) + 1
                 except Exception:
                     continue
+            # Also scan consolidated_v3 files for additional factor columns
+            cons_path = d.parent.parent / "consolidated_v3" / d.name[:4] / f"factors_{d.name.replace('-', '')}.parquet"
+            if cons_path.exists():
+                try:
+                    schema = pq.read_schema(cons_path)
+                    for f in schema:
+                        name = f.name
+                        if name in ("date", "symbol"):
+                            continue
+                        factor_count[name] = factor_count.get(name, 0) + 1
+                except Exception:
+                    continue
 
         min_dates = max(int(total_dates * min_pct), 1)
         return sorted(f for f, count in factor_count.items() if count >= min_dates)
@@ -379,6 +403,30 @@ class FactorCache:
             for fp in sorted(d.glob("factors_*.parquet")):
                 try:
                     schema = pq.read_schema(fp)
+                    for f in schema:
+                        name = f.name
+                        if name in ("date", "symbol"):
+                            continue
+                        rec = records.get(name)
+                        if rec is None:
+                            records[name] = {
+                                "first_date": ds,
+                                "last_date": ds,
+                                "n_dates": 1,
+                            }
+                        else:
+                            if ds < rec["first_date"]:  # type: ignore[operator]
+                                rec["first_date"] = ds
+                            if ds > rec["last_date"]:  # type: ignore[operator]
+                                rec["last_date"] = ds
+                            rec["n_dates"] = int(rec["n_dates"]) + 1  # type: ignore[operator]
+                except Exception:
+                    continue
+            # Also scan consolidated_v3 files for additional factor columns
+            cons_path = d.parent.parent / "consolidated_v3" / d.name[:4] / f"factors_{d.name.replace('-', '')}.parquet"
+            if cons_path.exists():
+                try:
+                    schema = pq.read_schema(cons_path)
                     for f in schema:
                         name = f.name
                         if name in ("date", "symbol"):
@@ -813,6 +861,11 @@ class FactorCache:
         else:
             parquets = sorted(d.glob("factors_*.parquet"))
         if not parquets:
+            # Even if no regular factor files match, check consolidated_v3
+            if factors is not None:
+                v3_df = self._try_consolidated_v3_fallback(d, factors)
+                if v3_df is not None:
+                    return v3_df
             return None
 
         dfs = []
@@ -864,6 +917,12 @@ class FactorCache:
                 logger.debug("  skip %s: %s", fp.name, e)
 
         if not dfs:
+            # Even if all regular factor files were skipped, try consolidated_v3 fallback
+            # before giving up (e.g. vol_60d exists only in consolidated_v3)
+            if factors is not None:
+                v3_df = self._try_consolidated_v3_fallback(d, factors)
+                if v3_df is not None:
+                    return v3_df
             return None
 
         merged = dfs[0]
@@ -873,6 +932,18 @@ class FactorCache:
             if overlap:
                 df = df.drop(columns=list(overlap))
             merged = merged.merge(df, on=["date", "symbol"], how="outer")
+        
+        # After merging regular factor files, check consolidated_v3 for any
+        # remaining unfound factors (e.g., aroon_*, bbic, cci_* etc.)
+        if factors is not None:
+            existing_cols = set(merged.columns) - {"date", "symbol"}
+            still_missing = factors - existing_cols
+            if still_missing:
+                v3_df = self._try_consolidated_v3_fallback(d, still_missing)
+                if v3_df is not None:
+                    merged = merged.merge(v3_df, on=["date", "symbol"], how="outer")
+                    logger.debug("V3 merge: added %d missing cols from consolidated_v3", len(set(v3_df.columns) - {"date", "symbol"}))
+        
         return merged
 
     def _build_column_index(self, first_dir: Path) -> None:
@@ -925,6 +996,9 @@ class FactorCache:
     ) -> dict[str, pd.DataFrame]:
         """从合并后数据构建 {name: DataFrame(date×symbol)} 字典。
 
+        别名解析：如果请求的因子名不在数据列中，尝试 _FACTOR_ALIASES
+        映射到规范列名再加载（如 vol_60d → volatility_60）。
+
         Args:
             raw: 合并后的长表, 至少含 date / symbol 列 + 任意因子列
             factors: 仅构建这些因子对应的面板（大小写不敏感）; None 表示全部
@@ -933,6 +1007,13 @@ class FactorCache:
         factor_cols = [c for c in raw.columns if c not in ("date", "symbol")]
         if factors is not None:
             wanted_lower = {f.lower() for f in factors}
+            # Include alias canonical names in wanted set
+            alias_canonical_lower = set()
+            for f in factors:
+                canon = _FACTOR_ALIASES.get(f)
+                if canon is not None:
+                    alias_canonical_lower.add(canon.lower())
+            wanted_lower |= alias_canonical_lower
             factor_cols = [c for c in factor_cols if c.lower() in wanted_lower]
         for col in factor_cols:
             try:
@@ -948,6 +1029,14 @@ class FactorCache:
                 panels[col] = panel
             except Exception:
                 continue
+        # Alias resolution: if a requested factor is not in panels but its
+        # alias canonical name is, add it under the requested name
+        if factors is not None:
+            for f in factors:
+                if f not in panels or panels[f].empty:
+                    canon = _FACTOR_ALIASES.get(f)
+                    if canon is not None and canon in panels:
+                        panels[f] = panels[canon]
         return panels
 
     # ── 质量检查 ──────────────────────────────────────────────────
@@ -1115,8 +1204,69 @@ class FactorCache:
         start: str,
         end: str,
     ) -> pd.DataFrame | None:
-        """从行情数据计算缺失因子的简化回退。"""
-        logger.info("OHLCV fallback: %s (%s → %s) — 暂未实现", name, start, end)
+        """从行情/meta 数据加载缺失因子的回退。
+        
+        当前支持的 fallback 路径：
+        - stock_valuation 表列名映射（pb_ratio, pe_ratio, market_cap 等）
+        - stock_daily 列名映射（turnover_rate, volume, amount 等）
+        """
+        _FALLBACK_TABLES: dict[str, tuple[str, str]] = {
+            "pb_ratio": ("stock_valuation", "pb_ratio"),
+            "pe_ratio": ("stock_valuation", "pe_ratio"),
+            "pe_ttm": ("stock_valuation", "pe_ttm"),
+            "ps_ratio": ("stock_valuation", "ps_ratio"),
+            "pcf_ratio": ("stock_valuation", "pcf_ratio"),
+            "peg_ratio": ("stock_valuation", "peg_ratio"),
+            "dv_ttm": ("stock_valuation", "dv_ttm"),
+            "dv_ratio": ("stock_valuation", "dv_ratio"),
+            "market_cap": ("stock_valuation", "market_cap"),
+            "circulating_market_cap": ("stock_valuation", "circulating_market_cap"),
+            "circulating_cap": ("stock_valuation", "circulating_cap"),
+            "turnover_rate": ("stock_daily", "turnover_rate"),
+            "volume": ("stock_daily", "volume"),
+            "amount": ("stock_daily", "amount"),
+            "amplitude": ("stock_daily", "amplitude"),
+        }
+        table_info = _FALLBACK_TABLES.get(name)
+        if table_info is not None:
+            table_name, col = table_info
+            try:
+                panel = self.load_meta_panel(table_name, start=start, end=end)
+            except Exception as e:
+                logger.warning(
+                    "OHLCV fallback: load_meta_panel(%s) failed for '%s': %s",
+                    table_name, name, e,
+                )
+                return None
+            if not panel or not isinstance(panel, dict):
+                return None
+            rows = []
+            for dt_, sub in panel.items():
+                if col not in sub.columns:
+                    continue
+                sub_dedup = sub.drop_duplicates(subset="symbol", keep="last")
+                row = sub_dedup.set_index("symbol")[col]
+                row.name = pd.to_datetime(dt_)
+                rows.append(row)
+            if not rows:
+                logger.info(
+                    "OHLCV fallback: '%s' has no rows from %s.%s",
+                    name, table_name, col,
+                )
+                return None
+            df = pd.DataFrame(rows)
+            df.index = pd.to_datetime(df.index)
+            df = df.sort_index()
+            df.columns = df.columns.str.lower()
+            logger.info(
+                "OHLCV fallback: loaded '%s' from %s.%s — %d dates, %d symbols",
+                name, table_name, col, len(df), len(df.columns),
+            )
+            return df
+        logger.info(
+            "OHLCV fallback: '%s' (%s → %s) — no fallback path configured",
+            name, start, end,
+        )
         return None
 
     # ── 工具 ──────────────────────────────────────────────────────
@@ -1137,3 +1287,60 @@ class FactorCache:
         result = pd.concat(aligned, axis=1)
         result.index.names = ["date", "symbol"]
         return result
+
+    def _try_consolidated_v3_fallback(
+        self, d: Path, factors: set[str],
+    ) -> pd.DataFrame | None:
+        """尝试从 consolidated_v3 加载因子列。
+
+        先尝试原始名称，如果未找到则通过 _FACTOR_ALIASES 中的别名
+        映射到规范名称再加载（如 vol_60d → volatility_60）。
+
+        Returns:
+            DataFrame(date, symbol, columns) 或 None（无匹配）
+        """
+        # 别名解析：将用户常用名映射到规范 parquet 列名
+        resolved = set()
+        for f in factors:
+            resolved.add(f)
+            canonical = _FACTOR_ALIASES.get(f)
+            if canonical is not None:
+                resolved.add(canonical)
+        factors = resolved
+
+        date_str = d.name  # e.g. "2026-01-05"
+        year = date_str[:4]
+        cons_path = d.parent.parent / "consolidated_v3" / year / f"factors_{date_str.replace('-', '')}.parquet"
+        if not cons_path.exists():
+            return None
+        try:
+            schema = pq.read_schema(cons_path)
+            avail_cols = {f.name for f in schema}
+            data_cols = avail_cols - {"date", "symbol"}
+            exact = factors & data_cols
+            real_cols: set[str] = set(exact)
+            remaining = factors - exact
+            if remaining:
+                avail_lower = {c.lower(): c for c in data_cols}
+                for f in remaining:
+                    rc = avail_lower.get(f.lower())
+                    if rc is not None:
+                        real_cols.add(rc)
+            if not real_cols:
+                return None
+            cons_cols = ["date", "symbol"] + sorted(real_cols)
+            cons_df = pd.read_parquet(cons_path, columns=cons_cols)
+            if "date" in cons_df.columns:
+                cons_df["date"] = pd.to_datetime(cons_df["date"])
+            if "symbol" in cons_df.columns:
+                cons_df["symbol"] = cons_df["symbol"].astype(str).str.lower()
+            rename_map = {rc: rc.lower() for rc in real_cols if rc != rc.lower()}
+            if rename_map:
+                cons_df = cons_df.rename(columns=rename_map)
+            logger.debug("V3 fallback: loaded %d cols from %s", len(real_cols), cons_path.name)
+            return cons_df
+        except Exception as e:
+            logger.debug("V3 fallback error for %s: %s", cons_path, e)
+            return None
+
+    # ── 工具 ──────────────────────────────────────────────────────

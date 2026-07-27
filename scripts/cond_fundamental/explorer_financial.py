@@ -82,6 +82,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=0, help="限制因子数量 (0=全量)")
     parser.add_argument("--dims", type=str, default="all", help="维度 (all=全部, 逗号分隔)")
+    parser.add_argument("--out", type=str, default=None,
+                        help="输出 CSV 路径 (默认: financial_cond_ic.csv)")
     args = parser.parse_args()
 
     t0 = time.time()
@@ -146,7 +148,7 @@ def main():
 
     out_dir = ROOT / "scripts/cond_fundamental/output"
     out_dir.mkdir(parents=True, exist_ok=True)
-    out_path = out_dir / "financial_cond_ic.csv"
+    out_path = Path(args.out) if args.out else out_dir / "financial_cond_ic.csv"
     log_path = out_dir / "explorer_financial.log"
     log_f = open(log_path, "a")
 

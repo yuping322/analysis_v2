@@ -107,11 +107,28 @@ class RunContext:
         elapsed: float | None = None,
         extras: dict | None = None,
     ) -> None:
-        """写入 manifest.json — 供 __exit__ 或手动调用。"""
+        """写入 manifest.json — 供 __exit__ 或手动调用。
+
+        Bug C3: 多次调用 write_manifest 时，前次的 extras 会被后次无声覆盖。
+        需要把每次 extras 合并到 _manifest_extras 缓存，每次写入都全量合并。
+        """
         out = self.output_dir(category_dir)
         now = datetime.now().isoformat()
         ec = exit_code if exit_code is not None else self._exit_code
         el = elapsed if elapsed is not None else self._elapsed
+        # Bug C3: 缓存 extras，让多次调用不丢失
+        if extras:
+            # Bug C4: outputs 是保留字段，禁止 extras 覆盖（防误用）
+            safe_extras = {k: v for k, v in extras.items() if k != "outputs"}
+            self._manifest_extras = {**(self._manifest_extras or {}), **safe_extras}
+        # 默认 outputs 4 件套；如果 result_data 里有完整 outputs 列表则复用（避免漏列 csv/html）
+        default_outputs = ["report.md", "report.html", "result.json", "manifest.json"]
+        if (
+            self._result_data
+            and isinstance(self._result_data.get("outputs"), list)
+            and self._result_data["outputs"]
+        ):
+            default_outputs = list(self._result_data["outputs"])
         manifest = {
             "run_id": self.run_id,
             "domain": self.domain,
@@ -120,10 +137,10 @@ class RunContext:
             "finished_at": now,
             "exit_code": ec,
             "elapsed_seconds": round(el, 3),
-            "outputs": ["report.md", "report.html", "result.json", "manifest.json"],
+            "outputs": default_outputs,
         }
-        if extras:
-            manifest.update(extras)
+        if self._manifest_extras:
+            manifest.update(self._manifest_extras)
         (out / "manifest.json").write_text(
             json.dumps(manifest, indent=2, default=str, ensure_ascii=False),
             encoding="utf-8",

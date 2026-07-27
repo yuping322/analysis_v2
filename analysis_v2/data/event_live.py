@@ -158,8 +158,13 @@ def load_event_panel(  # noqa: C901
                     df = pd.read_parquet(fpath, columns=read_cols)
                     df["date"] = pd.to_datetime(date_str)
                     pieces.append(df)
-                except Exception:  # noqa: S110
-                    pass  # corrupt/missing file, skip silently
+                except FileNotFoundError:
+                    continue
+                except PermissionError as e:
+                    logger.warning("load_event_panel: permission denied for %s: %s", fpath, e)
+                    continue
+                except Exception as e:
+                    raise RuntimeError(f"corrupt parquet: {fpath}") from e
                 break
 
     if not pieces:

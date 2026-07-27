@@ -124,7 +124,8 @@ def normalize_symbol(s: str) -> str:
             return code + ".SH"
         if code.startswith(("0", "3", "2")):
             return code + ".SZ"
-        if code.startswith(("8", "4")):
+        # 北交所代码以 4/8/9 开头（920xxx 新三板精选层 + 老三板 4xx/8xx）
+        if code.startswith(("8", "4", "9")):
             return code + ".BJ"
     raise ValueError(
         f"无法解析 symbol 格式: {s!r}。期望格式: 600000.SH / 000001.SZ 或 6位数字代码"

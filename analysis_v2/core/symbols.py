@@ -332,6 +332,7 @@ def normalize_stock_symbol(raw: str) -> str:
         s = s.zfill(6)
     return normalize_symbol(s)
 
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # Universe Resolver — used by auto_update / fill_gaps instead of hardcoded checks
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -352,14 +353,17 @@ def _read_codes_from_meta(list_dirs: list, code_cols: tuple[str, ...]) -> list[s
         parquet_files = list(list_dir.rglob("*.parquet"))
         if not parquet_files:
             continue
-        df = pd.concat(
-            [pd.read_parquet(p) for p in parquet_files], ignore_index=True
-        )
+        df = pd.concat([pd.read_parquet(p) for p in parquet_files], ignore_index=True)
         for col in code_cols:
             if col in df.columns:
                 codes.update(df[col].dropna().unique())
                 break
     return sorted(codes)
+
+
+SUPPORTED_UNIVERSES: frozenset[str] = frozenset(
+    {"stocks", "indices", "futures", "etf", "fund", "cbond", "all", "all_symbols"}
+)
 
 
 def get_symbols_for_universe(
@@ -377,12 +381,20 @@ def get_symbols_for_universe(
         Empty list when the universe's meta list table has no data yet
         (caller should sync fund_list/etf_list/convert_bond_list first).
     """
-    from .config import ALL_SYMBOLS_FILE, INDICES, COMMODITY_FUTURES_AKS_CODES, MARKET_DATA_DIR
+    from .config import (
+        ALL_SYMBOLS_FILE,
+        INDICES,
+        COMMODITY_FUTURES_AKS_CODES,
+        MARKET_DATA_DIR,
+    )
 
     if universe == "stocks":
         if ALL_SYMBOLS_FILE.exists():
-            symbols = [s.strip() for s in ALL_SYMBOLS_FILE.read_text().splitlines()
-                       if s.strip() and not s.startswith("#")]
+            symbols = [
+                s.strip()
+                for s in ALL_SYMBOLS_FILE.read_text().splitlines()
+                if s.strip() and not s.startswith("#")
+            ]
         else:
             # 与 data_download.config.DEFAULT_SYMBOLS 一致；core 不得反向依赖
             # data_download（tach 边界），故在此内联
@@ -420,5 +432,9 @@ def get_symbols_for_universe(
     if universe in ("all", "all_symbols"):
         return get_symbols_for_universe("stocks", max_symbols=max_symbols)
 
-    logger.warning("Unknown universe '%s', falling back to stocks", universe)
+    logger.warning(
+        "Unknown universe '%s' (supported: %s), falling back to stocks",
+        universe,
+        sorted(SUPPORTED_UNIVERSES),
+    )
     return get_symbols_for_universe("stocks", max_symbols=max_symbols)

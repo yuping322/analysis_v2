@@ -624,13 +624,24 @@ def main() -> int:
         t_p2 = time.time()
         top = results_top.head(TOPN).copy()
         logger.info(f"P2: Gate eval for top {TOPN} factors (post min-dates={MIN_DATES})")
+
+        # 批量加载 top 因子面板，避免 P2 也走 N 次单因子 IO
+        top_names = top["factor"].tolist()
         try:
-            from analysis_v2.evaluation.statistics.facade import FactorEval
-            evaluator = FactorEval()
-        except ImportError as e:
-            logger.error(f"FactorEval unavailable: {e}")
-            ctx.set_exit_code(1)
-            return 1
+            top_panels = cache.get_many(top_names, START, END, ohlcv_fallback=False)
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"P2 get_many fail: {e!r}")
+            top_panels = {}
+
+        # 一次性 fast_ic_eval 替代逐因子 FactorEval（~78s/因子 → ~1s 全部）
+        p2_fast_results: pd.DataFrame | None = None
+        try:
+            valid_panels = {n: p for n, p in top_panels.items()
+                           if p is not None and isinstance(p, pd.DataFrame) and not p.empty}
+            if valid_panels:
+                p2_fast_results = fast_ic_eval(valid_panels, rets, min_dates=10, min_stocks=30)
+        except Exception as fe:
+            logger.warning(f"P2 fast_ic_eval batch failed (fallback to P1 values): {fe}")
 
         # Fix 5: FDR (Bonferroni) — 多重检验校正
         fdr_alpha = 0.05 / max(1, n_p1)
@@ -639,8 +650,11 @@ def main() -> int:
         for _, row in top.iterrows():
             name = row["factor"]
             try:
-                f = cache.get(name, START, END)
-                if f is None or f.empty:
+                # 先查 top_panels（get_many 批量加载），没有再走单因子 fallback
+                f = top_panels.get(name) if top_panels else None
+                if f is None or (isinstance(f, pd.DataFrame) and f.empty):
+                    f = cache.get(name, START, END)
+                if f is None or (isinstance(f, pd.DataFrame) and f.empty):
                     gate_rows.append({"factor": name, "gate_pass": False, "reason": "no_data"})
                     continue
                 common_d = f.index.intersection(rets.index)
@@ -655,49 +669,42 @@ def main() -> int:
                 coverage: float | None = None
                 error_msg: str | None = None
 
+                # 用 fast_ic_eval 批次结果（已在循环前统一计算，~1s 跑完 30 因子）
+                # 如果 get_many 失败（top_panels 为空），直接用 P1 值
                 try:
-                    ic_series = evaluator.ic(f_aligned, r_aligned)
-                    ic_summary = (
-                        evaluator.ic_summary(ic_series)
-                        if callable(getattr(evaluator, "ic_summary", None)) else {}
-                    )
-                    # Bug A: 用 P1 一致的覆盖度（n_stocks / n_market_stocks）
-                    # 代替 quality.get("coverage") 的 1.0-nan_ratio
-                    # 避免 dt_strength 等稀疏但高 IC 因子的矩阵密度 0.08 误拦
-                    mean_ic = ic_summary.get("mean_ic")
-                    # Bug C1: facade.ic_summary 里 "ir" = mean/std*sqrt(N) (伪 IR = t-stat)
-                    # 真 IR 是 "true_ir" = mean/std, 跨样本可比
-                    ic_ir = ic_summary.get("true_ir")
-                    t_stat = ic_summary.get("t_stat")
-                    p_value = ic_summary.get("p_value")
-                    # Bug A: 覆盖度直接复用 P1 算好的 coverage_proxy (n_stocks/n_market)
-                    # 单一来源 — 避免 P1/P2 用不同公式产生不一致
-                    coverage = float(row.get("coverage_proxy", 0) or 0)
+                    if p2_fast_results is not None and name in p2_fast_results.index:
+                        fr = p2_fast_results.loc[name]
+                        mean_ic = fr.get("ic_mean")
+                        ic_ir = fr.get("ic_ir")     # fast_ic_eval 已输出真 IR (mean/std)
+                        t_stat = fr.get("ic_t_stat")
+                        p_value = fr.get("ic_pvalue")
+                    else:
+                        mean_ic = ic_ir = t_stat = None
+                        p_value = None
+                except Exception:
+                    mean_ic = ic_ir = t_stat = None
+                    p_value = None
 
-                    if mean_ic is None or (isinstance(mean_ic, float) and np.isnan(mean_ic)):
-                        mean_ic = float(row.get("ic_mean", 0) or 0)
-                    if ic_ir is None or (isinstance(ic_ir, float) and np.isnan(ic_ir)):
-                        ic_ir = float(row.get("ic_ir", 0) or 0)
-                    if t_stat is None or (isinstance(t_stat, float) and np.isnan(t_stat)):
-                        t_stat = float(row.get("ic_t_stat", 0) or 0)
-                    if p_value is None or (isinstance(p_value, float) and np.isnan(p_value)):
-                        p_value = float(row.get("ic_pvalue", 0) or 0)
-                except Exception as e:  # noqa: BLE001
-                    error_msg = str(e)[:80]
+                if mean_ic is None or (isinstance(mean_ic, float) and np.isnan(mean_ic)):
                     mean_ic = float(row.get("ic_mean", 0) or 0)
+                if ic_ir is None or (isinstance(ic_ir, float) and np.isnan(ic_ir)):
                     ic_ir = float(row.get("ic_ir", 0) or 0)
+                if t_stat is None or (isinstance(t_stat, float) and np.isnan(t_stat)):
                     t_stat = float(row.get("ic_t_stat", 0) or 0)
-                    p_value = float(row.get("ic_pvalue", 0) or 0)
-                    coverage = float(row.get("coverage_proxy", 0) or 0)
+                if p_value is None or (isinstance(p_value, float) and np.isnan(p_value)):
+                    _p1 = row.get("ic_pvalue", 1)
+                    if _p1 is not None and not (isinstance(_p1, float) and np.isnan(_p1)):
+                        p_value = float(_p1)
+                    else:
+                        p_value = 1.0
+                coverage = float(row.get("coverage_proxy", 0) or 0)
 
-                # Bug A: gate 阈值与 P1 同步用 MIN_COVERAGE，不再固定 0.1
-                # Bug C1: ic_ir 现在拿真 IR (mean/std); 阈值 0.5 ≈ t-stat 5 / sqrt(100)
                 gate_pass = (
                     abs(float(mean_ic or 0)) >= 0.02
                     and abs(float(ic_ir or 0)) >= 0.5
                     and abs(float(t_stat or 0)) >= 2.0
                     and float(coverage or 0) >= MIN_COVERAGE
-                    and float(p_value or 1) <= fdr_alpha
+                    and (p_value is not None and float(p_value) <= fdr_alpha)
                 )
                 rec = {
                     "factor": name,
@@ -714,6 +721,7 @@ def main() -> int:
                 gate_rows.append(rec)
             except Exception as e:  # noqa: BLE001
                 gate_rows.append({"factor": name, "gate_pass": False, "fdr_alpha": fdr_alpha, "error": str(e)[:80]})
+
 
         gate_df = pd.DataFrame(gate_rows)
         gate_df.to_csv(out_dir / "gate_results.csv", index=False)

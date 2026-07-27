@@ -15,6 +15,8 @@ import pandas as pd
 
 from ..core.config import TUSHARE_TOKEN
 from ..core.date_utils import tushare_date
+from .normalize import OutputNormalizer
+from .router import classify_error, ErrorType
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
@@ -53,6 +55,40 @@ class TushareDataSource(AbstractDataSource):
             self._pro._DataApi__http_url = "https://api.waditu.com/dataapi"
         except ImportError:
             raise RuntimeError("tushare 未安装。运行: pip install tushare")
+
+    _RATE_LIMIT_PATTERNS = ("频率超限", "rate limit", "Too Many Requests")
+    _RATE_LIMIT_SLEEP_SEC = 1.2
+    _RATE_LIMIT_MAX_RETRIES = 1
+
+    def _call_pro_with_retry(self, api_name: str, **kwargs):
+        """调用 pro API，遇到 rate-limit 自动 sleep 1.2s + 重试 1 次。
+
+        Tushare "频率超限(500次/分钟)" 是按 IP/token 计的滑动窗口，
+        sleep 1.2s 足以让最早一次请求滑出窗口。重试 1 次足够覆盖
+        per-symbol fallback 模式下偶发撞限流的场景；持续撞限流说明
+        上游并发过高，应由调用方降低并发（--workers 1）。
+        """
+        api = getattr(self._pro, api_name)
+        last_exc: Exception | None = None
+        for attempt in range(self._RATE_LIMIT_MAX_RETRIES + 1):
+            try:
+                return api(**kwargs)
+            except Exception as e:
+                last_exc = e
+                msg = str(e)
+                if not any(p in msg for p in self._RATE_LIMIT_PATTERNS):
+                    raise
+                if attempt < self._RATE_LIMIT_MAX_RETRIES:
+                    logger.debug(
+                        "  tushare %s rate-limited, sleep %.1fs and retry (attempt %d/%d)",
+                        api_name, self._RATE_LIMIT_SLEEP_SEC,
+                        attempt + 1, self._RATE_LIMIT_MAX_RETRIES,
+                    )
+                    time.sleep(self._RATE_LIMIT_SLEEP_SEC)
+                    continue
+                raise
+        # 不可达，但静态检查需要
+        raise last_exc  # type: ignore[misc]
 
     def is_available(self) -> bool:
         """检查 Tushare Pro 是否可用"""
@@ -334,7 +370,8 @@ class TushareDataSource(AbstractDataSource):
                 try:
                     self._ensure_pro()
                     ts_date = self._normalize_date(start_date)
-                    batch = self._pro.daily_basic(
+                    batch = self._call_pro_with_retry(
+                        "daily_basic",
                         trade_date=ts_date,
                         fields="trade_date,pe,pe_ttm,pb,ps,ps_ttm,pcf_ttm,total_mv,circ_mv,turnover_rate,dv_ratio,dv_ttm",
                     )
@@ -388,7 +425,8 @@ class TushareDataSource(AbstractDataSource):
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.daily_basic(
+            df = self._call_pro_with_retry(
+                "daily_basic",
                 ts_code=ts_symbol,
                 start_date=self._normalize_date(start_date) if start_date else None,
                 end_date=self._normalize_date(end_date) if end_date else None,
@@ -559,8 +597,7 @@ class TushareDataSource(AbstractDataSource):
             rename_dict = {k: v for k, v in col_map.items() if k in df.columns}
             df = df.rename(columns=rename_dict)
 
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "date"})
+            df = OutputNormalizer.resolve_date_column(df)
             if "ann_date" in df.columns:
                 df = df.rename(columns={"ann_date": "pub_date"})
             if "date" in df.columns:
@@ -592,8 +629,7 @@ class TushareDataSource(AbstractDataSource):
             }
             df = df.rename(columns=rename_dict)
 
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "date"})
+            df = OutputNormalizer.resolve_date_column(df)
             if "ann_date" in df.columns:
                 df = df.rename(columns={"ann_date": "pub_date"})
             elif "f_ann_date" in df.columns:
@@ -1078,15 +1114,14 @@ class TushareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
             # hk_hold 返回列: [code, trade_date, ts_code, name, vol, ratio, exchange]
+            # end_date 分支胜出时丢弃 ann_date（与历史链式代码语义一致）
+            used_end = "trade_date" not in df.columns and "end_date" in df.columns
+            df = OutputNormalizer.resolve_date_column(
+                df, prefer=("trade_date", "end_date", "ann_date")
+            )
+            if used_end and "ann_date" in df.columns:
+                df = df.drop(columns=["ann_date"])
             rename = {}
-            if "trade_date" in df.columns:
-                rename["trade_date"] = "date"
-            elif "end_date" in df.columns:
-                rename["end_date"] = "date"
-                if "ann_date" in df.columns:
-                    df = df.drop(columns=["ann_date"])
-            elif "ann_date" in df.columns:
-                rename["ann_date"] = "date"
             if "vol" in df.columns:
                 rename["vol"] = "hold_shares"
             if "amount" in df.columns:
@@ -1121,27 +1156,38 @@ class TushareDataSource(AbstractDataSource):
                     ts_code=ts_symbol, start_date=norm_start, end_date=norm_end
                 )
                 if df is not None and not df.empty:
-                    rename = {}
+                    # trade_date 存在: ann_date→announce_date 另存; 否则 ann_date→date
+                    # （原 col_map 写法靠 dict 键覆盖实现同一语义，晦涩易错）
                     if "trade_date" in df.columns:
-                        rename["trade_date"] = "date"
-                    if "end_date" in df.columns:
-                        df = df.rename(columns={"end_date": "date"})
-                        if "ann_date" in df.columns:
-                            df = df.drop(columns=["ann_date"])
-                    elif "ann_date" in df.columns:
-                        df = df.rename(columns={"ann_date": "date"})
-                    if "date" in df.columns or "date" in df.index.names:
-                        rename["ann_date"] = "date"
-                    if "end_date" in df.columns:
-                        rename["end_date"] = "report_date"
-                    df = df.rename(columns=rename)
+                        df = df.rename(
+                            columns={
+                                k: v
+                                for k, v in {
+                                    "trade_date": "date",
+                                    "end_date": "report_date",
+                                    "ann_date": "announce_date",
+                                }.items()
+                                if k in df.columns
+                            }
+                        )
+                    else:
+                        df = OutputNormalizer.resolve_date_column(
+                            df, prefer=("ann_date",)
+                        )
+                        if "end_date" in df.columns:
+                            df = df.rename(columns={"end_date": "report_date"})
                     if "date" in df.columns:
                         df["date"] = pd.to_datetime(df["date"])
                         df = df.set_index("date")
                         df.index = pd.DatetimeIndex(df.index)
-                        return df.sort_index()
-            except Exception:
-                pass
+                    return df.sort_index()
+            except NotImplementedError:
+                raise
+            except Exception as e:
+                err = classify_error(e)
+                if err is ErrorType.RETRYABLE:
+                    raise
+                raise NotImplementedError(f"Tushare consensus API failed: {e}") from e
             msg = (
                 "Tushare get_analyst_forecast requires pro license for "
                 "consensus API; forecast() returns 业绩预告 (performance guidance) "
@@ -1167,28 +1213,18 @@ class TushareDataSource(AbstractDataSource):
             )
             if df is None or df.empty:
                 return pd.DataFrame()
-            if "trade_date" in df.columns:
-                df = df.rename(
-                    columns={
-                        "trade_date": "date",
-                        "holder_num": "shareholder_count",
-                    }
-                )
-                df["date"] = pd.to_datetime(df["date"])
-                df = df.set_index("date")
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "date"})
-                if "ann_date" in df.columns:
-                    df = df.drop(columns=["ann_date"])
-            elif "ann_date" in df.columns:
+            col_map = {
+                "trade_date": "date",
+                "holder_num": "shareholder_count",
+            }
+            df = df.rename(
+                columns={k: v for k, v in col_map.items() if k in df.columns}
+            )
+            if "ann_date" in df.columns and "date" not in df.columns:
                 df = df.rename(columns={"ann_date": "date"})
-            if "date" in df.columns or "date" in df.index.names:
-                df = df.rename(
-                    columns={
-                        "ann_date": "date",
-                        "holder_num": "shareholder_count",
-                    }
-                )
+            elif "ann_date" in df.columns:
+                df = df.drop(columns=["ann_date"], errors="ignore")
+            if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
@@ -1543,14 +1579,8 @@ class TushareDataSource(AbstractDataSource):
             df = self._pro.pledge_detail(ts_code=ts_symbol)
             if df is None or df.empty:
                 return pd.DataFrame()
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "date"})
-                if "ann_date" in df.columns:
-                    df = df.drop(columns=["ann_date"])
-            elif "ann_date" in df.columns:
-                df = df.rename(columns={"ann_date": "date"})
-            if "date" in df.columns or "date" in df.index.names:
-                df = df.rename(columns={"ann_date": "date"})
+            df = OutputNormalizer.resolve_date_column(df, drop=("ann_date",))
+            if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
                 df.index = pd.DatetimeIndex(df.index)
@@ -1606,8 +1636,7 @@ class TushareDataSource(AbstractDataSource):
                 df = df[df["goodwill"].notna()]
             if df.empty:
                 return pd.DataFrame()
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "date"})
+            df = OutputNormalizer.resolve_date_column(df)
             if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
@@ -1635,14 +1664,8 @@ class TushareDataSource(AbstractDataSource):
             )
             if df is None or df.empty:
                 return pd.DataFrame()
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "date"})
-                if "ann_date" in df.columns:
-                    df = df.drop(columns=["ann_date"])
-            elif "ann_date" in df.columns:
-                df = df.rename(columns={"ann_date": "date"})
-            if "date" in df.columns or "date" in df.index.names:
-                df = df.rename(columns={"ann_date": "date"})
+            df = OutputNormalizer.resolve_date_column(df, drop=("ann_date",))
+            if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
                 df.index = pd.DatetimeIndex(df.index)
@@ -1661,14 +1684,8 @@ class TushareDataSource(AbstractDataSource):
             df = self._pro.forecast(ts_code=ts_symbol)
             if df is None or df.empty:
                 return pd.DataFrame()
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "date"})
-                if "ann_date" in df.columns:
-                    df = df.drop(columns=["ann_date"])
-            elif "ann_date" in df.columns:
-                df = df.rename(columns={"ann_date": "date"})
-            if "date" in df.columns or "date" in df.index.names:
-                df = df.rename(columns={"ann_date": "date"})
+            df = OutputNormalizer.resolve_date_column(df, drop=("ann_date",))
+            if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
                 df.index = pd.DatetimeIndex(df.index)
@@ -1691,14 +1708,8 @@ class TushareDataSource(AbstractDataSource):
             df = self._pro.express(ts_code=ts_symbol)
             if df is None or df.empty:
                 return pd.DataFrame()
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "date"})
-                if "ann_date" in df.columns:
-                    df = df.drop(columns=["ann_date"])
-            elif "ann_date" in df.columns:
-                df = df.rename(columns={"ann_date": "date"})
-            if "date" in df.columns or "date" in df.index.names:
-                df = df.rename(columns={"ann_date": "date"})
+            df = OutputNormalizer.resolve_date_column(df, drop=("ann_date",))
+            if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
                 df.index = pd.DatetimeIndex(df.index)
@@ -1852,14 +1863,8 @@ class TushareDataSource(AbstractDataSource):
             df = self._pro.namechange(ts_code=ts_symbol)
             if df is None or df.empty:
                 return pd.DataFrame()
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "date"})
-                if "ann_date" in df.columns:
-                    df = df.drop(columns=["ann_date"])
-            elif "ann_date" in df.columns:
-                df = df.rename(columns={"ann_date": "date"})
-            if "date" in df.columns or "date" in df.index.names:
-                df = df.rename(columns={"ann_date": "date"})
+            df = OutputNormalizer.resolve_date_column(df, drop=("ann_date",))
+            if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
                 df.index = pd.DatetimeIndex(df.index)
@@ -2487,14 +2492,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.rename(columns={"trade_date": "date"})
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "date"})
-                if "ann_date" in df.columns:
-                    df = df.drop(columns=["ann_date"])
-            elif "ann_date" in df.columns:
-                df = df.rename(columns={"ann_date": "date"})
-            if "date" in df.columns or "date" in df.index.names:
-                df = df.rename(columns={"ann_date": "date"})
+            df = OutputNormalizer.resolve_date_column(df, drop=("ann_date",))
+            if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
@@ -2520,14 +2519,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.rename(columns={"trade_date": "date"})
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "date"})
-                if "ann_date" in df.columns:
-                    df = df.drop(columns=["ann_date"])
-            elif "ann_date" in df.columns:
-                df = df.rename(columns={"ann_date": "date"})
-            if "date" in df.columns or "date" in df.index.names:
-                df = df.rename(columns={"ann_date": "date"})
+            df = OutputNormalizer.resolve_date_column(df, drop=("ann_date",))
+            if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
@@ -2549,14 +2542,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.rename(columns={"trade_date": "date"})
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "date"})
-                if "ann_date" in df.columns:
-                    df = df.drop(columns=["ann_date"])
-            elif "ann_date" in df.columns:
-                df = df.rename(columns={"ann_date": "date"})
-            if "date" in df.columns or "date" in df.index.names:
-                df = df.rename(columns={"ann_date": "date"})
+            df = OutputNormalizer.resolve_date_column(df, drop=("ann_date",))
+            if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
@@ -2582,14 +2569,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.rename(columns={"trade_date": "date"})
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "date"})
-                if "ann_date" in df.columns:
-                    df = df.drop(columns=["ann_date"])
-            elif "ann_date" in df.columns:
-                df = df.rename(columns={"ann_date": "date"})
-            if "date" in df.columns or "date" in df.index.names:
-                df = df.rename(columns={"ann_date": "date"})
+            df = OutputNormalizer.resolve_date_column(df, drop=("ann_date",))
+            if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
@@ -2790,7 +2771,8 @@ class TushareDataSource(AbstractDataSource):
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            df = self._pro.daily_basic(
+            df = self._call_pro_with_retry(
+                "daily_basic",
                 ts_code=ts_symbol,
                 start_date=self._normalize_date(start_date) if start_date else None,
                 end_date=self._normalize_date(end_date) if end_date else None,
@@ -2885,16 +2867,7 @@ class TushareDataSource(AbstractDataSource):
             )
             if df is None or df.empty:
                 return pd.DataFrame()
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "date"})
-                if "ann_date" in df.columns:
-                    df = df.drop(columns=["ann_date"])
-            elif "ann_date" in df.columns:
-                df = df.rename(columns={"ann_date": "date"})
-            if "date" in df.columns or "date" in df.index.names:
-                df = df.rename(columns={"ann_date": "date"})
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "report_date"})
+            df = OutputNormalizer.resolve_date_column(df, drop=("ann_date",))
             if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
@@ -2918,16 +2891,7 @@ class TushareDataSource(AbstractDataSource):
             )
             if df is None or df.empty:
                 return pd.DataFrame()
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "date"})
-                if "ann_date" in df.columns:
-                    df = df.drop(columns=["ann_date"])
-            elif "ann_date" in df.columns:
-                df = df.rename(columns={"ann_date": "date"})
-            if "date" in df.columns or "date" in df.index.names:
-                df = df.rename(columns={"ann_date": "date"})
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "report_date"})
+            df = OutputNormalizer.resolve_date_column(df, drop=("ann_date",))
             if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
@@ -2950,14 +2914,7 @@ class TushareDataSource(AbstractDataSource):
                 df = self._pro.dividend()
             if df is None or df.empty:
                 return pd.DataFrame()
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "date"})
-                if "ann_date" in df.columns:
-                    df = df.drop(columns=["ann_date"])
-            elif "ann_date" in df.columns:
-                df = df.rename(columns={"ann_date": "date"})
-            if "date" in df.columns or "date" in df.index.names:
-                df = df.rename(columns={"ann_date": "date"})
+            df = OutputNormalizer.resolve_date_column(df, drop=("ann_date",))
             if "ex_date" in df.columns:
                 df["ex_date"] = pd.to_datetime(df["ex_date"])
             if "record_date" in df.columns:
@@ -2981,14 +2938,8 @@ class TushareDataSource(AbstractDataSource):
             df = self._pro.stk_holdertrade(ts_code=ts_symbol)
             if df is None or df.empty:
                 return pd.DataFrame()
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "date"})
-                if "ann_date" in df.columns:
-                    df = df.drop(columns=["ann_date"])
-            elif "ann_date" in df.columns:
-                df = df.rename(columns={"ann_date": "date"})
-            if "date" in df.columns or "date" in df.index.names:
-                df = df.rename(columns={"ann_date": "date"})
+            df = OutputNormalizer.resolve_date_column(df, drop=("ann_date",))
+            if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
@@ -3007,8 +2958,7 @@ class TushareDataSource(AbstractDataSource):
             df = self._pro.fina_mainbz(ts_code=ts_symbol)
             if df is None or df.empty:
                 return pd.DataFrame()
-            if "end_date" in df.columns:
-                df = df.rename(columns={"end_date": "date"})
+            df = OutputNormalizer.resolve_date_column(df)
             if "bz_item" in df.columns:
                 df = df.rename(columns={"bz_item": "segment_name"})
             if "bz_type" in df.columns:
@@ -3557,7 +3507,6 @@ class TushareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
             col_map = {
-                "ann_date": "ex_date",
                 "stk_div": "stock_div",
                 "stk_bo_rate": "transfer_div",
                 "stk_co_rate": "bonus_distribution",
@@ -3569,8 +3518,6 @@ class TushareDataSource(AbstractDataSource):
             )
             if "ts_code" in df.columns:
                 df["symbol"] = df["ts_code"].apply(self._normalize_symbol)
-            if "ann_date" in df.columns and "ex_date" not in df.columns:
-                df = df.rename(columns={"ann_date": "ex_date"})
             return df
         except Exception as e:
             logger.error(f"get_dividend_detail for {symbol}: {e}")

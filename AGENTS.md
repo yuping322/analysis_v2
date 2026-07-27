@@ -459,10 +459,10 @@ quality = eval.quality(factor)                          # → {coverage, nan_rat
 
 ## 事件驱动数据按需实时拉
 
-> **核心约定**：以下 11 类事件型数据**默认不再每日同步到本地缓存**，按需实时拉取：
+> **核心约定**：以下 12 类事件型数据**默认不再每日同步到本地缓存**，按需实时拉取：
 > `limit_up_pool`、`limit_down_pool`、`call_auction`、`block_deal_summary`、
 > `block_trade`、`fund_portfolio`、`dragon_tiger`、`dragon_tiger_detail`、
-> `market_spot`、`industry_daily`、`eco_calendar`。
+> `market_spot`、`industry_daily`、`eco_calendar`、`esg_rating`。
 >
 > **理由**：低频使用 + 时效性高，本地缓存价值低；改用实时 API 按需拉，避免 daily sync
 > 在这些表上的 ~260 MB / 天 上的浪费。
@@ -471,7 +471,7 @@ quality = eval.quality(factor)                          # → {coverage, nan_rat
 
 **方式 1 — CLI（最直接）**
 ```bash
-analysis-v2 data event --list                              # 列出支持表（11 张）
+analysis-v2 data event --list                              # 列出支持表（12 张）
 analysis-v2 data event dragon_tiger --date 2026-07-08     # 单表单日
 analysis-v2 data event limit_up_pool --date 2026-07-08 --write-cache
 analysis-v2 data event block_trade --date 2026-07-08      # 大宗交易明细
@@ -482,7 +482,7 @@ analysis-v2 data event industry_daily --industry-name 计算机设备 --date 202
 **方式 2 — 主 API（脚本里用）**
 ```python
 from analysis_v2.api import fetch_event, list_event_tables, do
-print(list_event_tables())                            # 11 张表
+print(list_event_tables())                            # 12 张表
 df = fetch_event("dragon_tiger", date="2026-07-08")
 df = fetch_event("limit_up_pool", date="2026-07-08", write_cache=True)
 df = fetch_event("block_trade", date="2026-07-08")
@@ -504,7 +504,7 @@ df = fetch("market_spot", date="2026-07-08", write_cache=True)
 - 加 `--write-cache` / `write_cache=True` 时按 `data_cache/market_data/daily/<table>/date=<date>/data.parquet` 路径落本地
 - 网络无数据 / token 缺失：`fetch_event()` 返回空 DataFrame；CLI 报 `No data` 并 exit 1
 - 未知表：CLI 返回 `Error: 未知表 'xxx'`，Python 抛 `ValueError`
-- 11/11 表全部已注册到 `AutoDataSource._ROUTER_CATEGORY`（含 `get_block_trade`），配置 Tushare/AKShare token 后即拉
+- 12/12 表全部已注册到 `AutoDataSource._ROUTER_CATEGORY`（含 `get_block_trade`），配置 Tushare/AKShare token 后即拉
 
 ### 下游兼容
 
@@ -515,7 +515,7 @@ df = fetch("market_spot", date="2026-07-08", write_cache=True)
 ### 显式批量同步（如果确实需要落全量本地）
 
 ```bash
-analysis-v2 data sync event              # 拉全部 11 张 event 表到本地
+analysis-v2 data sync event              # 拉全部 12 张 event 表到本地
 ```
 
 PLANS 中已注册：`daily` / `bulk` / `event` / `ondemand`(别名) / `all` / `concepts`。

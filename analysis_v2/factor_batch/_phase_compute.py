@@ -435,8 +435,11 @@ def _phase2_multi_date(
                 chunk_end,
             )
 
+            # 复制 keys 再迭代，避免 res[name] = ... 触发
+            # "dictionary changed size during iteration" RuntimeError
             t = time.time()
-            for name, panel in res.items():
+            for name in list(res.keys()):
+                panel = res[name]
                 if panel is not None and not panel.empty:
                     # 仅 ffill：bfill 会用尚未公布的未来财报值回填历史空白，
                     # 属于前视偏差（见 backfill.py 模块文档）。跨 chunk 的连续性

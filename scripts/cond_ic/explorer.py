@@ -149,6 +149,7 @@ def run_conditional_scan(
     cache: FactorCache | None = None,
     n_syms_min: int = 30,
     out_path: Path | None = None,
+    holding_period: int = 1,
 ) -> pd.DataFrame:
     """主条件 IC 扫描."""
     cache = cache or FactorCache()
@@ -156,7 +157,8 @@ def run_conditional_scan(
     print("loading returns panel...", flush=True)
     ohlcv = cache.load_market_panel(start=start, end=end)
     close = ohlcv["close"]
-    returns_panel = np.log(close / close.shift(1)).iloc[1:]
+    # forward returns for holding period
+    returns_panel = np.log(close.shift(-holding_period) / close).iloc[:-holding_period]
     print(f"returns panel: {returns_panel.shape}", flush=True)
     
     # 先把所有切片器预计算（一次性算 mask）
@@ -315,6 +317,11 @@ def main():
     ap.add_argument("--start", default="2024-01-01")
     ap.add_argument("--end", default="2026-07-31")
     ap.add_argument("--out", default="scripts/cond_ic/output/cond_ic_v2.csv")
+    ap.add_argument("--factor-group", type=str, default="",
+                    help="按前缀过滤因子（如 prod, talib, raw_daily）")
+    ap.add_argument("--holding-period", type=int, default=1,
+                    help="预测持有期（天数，默认 1=T+1）")
+
     args = ap.parse_args()
     
     # 因子
@@ -323,24 +330,29 @@ def main():
         n = args.factors if args.factors > 0 else 0
         factors = sample_factor_list(n, full_eval_csv=args.prefilter)
         print(f"prefilter mode: top {len(factors)} factors")
+    elif args.factor_group:
+        cache = FactorCache()
+        all_f = list(cache.list_available(args.start, args.end))
+        factors = [f for f in all_f if f.startswith(args.factor_group)]
+        print(f"factor group '{args.factor_group}': {len(factors)} factors")
     else:
         champions = ["cr_20", "bear_power", "emac_60", "volume_1m", "mass",
                      "mom20", "cci_88", "price_3m", "talib_rsi_14", "talib_ad"]
         factors = sample_factor_list(args.factors, include=champions)
         print(f"random incl. champions: {len(factors)} factors")
-    
     # 维度
-    all_slicers = build_all_slicers(args.start, args.end)
+    priority = ["market_cap_q5", "vol_60d_q5", "turn_30d_q5", "pb_q5", "market_state",
+                "industry_l1", "price_band", "listing_age", "cap_q4",
+                "pe_q5", "ps_q5", "pcf_q5", "peg_q5", "dv_ttm_q5",
+                "amount_30d_q5", "amp_20d_q5"]
     if args.dims == "all":
+        all_slicers = build_all_slicers(args.start, args.end)
         slicers_to_use = all_slicers
     else:
         n_dims = int(args.dims)
-        # 优先 15 核心
-        priority = ["market_cap_q5", "industry_l1", "vol_60d_q5",
-                    "turn_30d_q5", "pb_q5", "price_band", "listing_age", "cap_q4",
-                    "pe_q5", "ps_q5", "pcf_q5", "peg_q5", "dv_ttm_q5",
-                    "amount_30d_q5", "amp_20d_q5"]
-        slicers_to_use = {k: all_slicers[k] for k in priority[:n_dims] if k in all_slicers}
+        keep_list = priority[:n_dims]
+        all_slicers = build_all_slicers(args.start, args.end, keep=keep_list)
+        slicers_to_use = all_slicers
     print(f"\nusing {len(slicers_to_use)} slicers")
     
     out_path = ROOT / args.out
@@ -350,6 +362,7 @@ def main():
         start=args.start,
         end=args.end,
         out_path=out_path,
+        holding_period=args.holding_period,
     )
     
     # 摘要

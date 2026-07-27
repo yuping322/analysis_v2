@@ -922,72 +922,87 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:
         return 1
 
     dry_run = bool(getattr(args, "dry_run", False))
-    started_at = datetime.now(timezone.utc).isoformat()
-    t0 = time.time()
 
-    downloader = DataDownloader()
-    result = downloader.download(
-        plan_name=plan_name,
-        dry_run=dry_run,
-        symbols=getattr(args, 'symbols', None),
-        start_date=getattr(args, 'start', None),
-        end_date=getattr(args, 'end', None),
-        workers=args.workers,
-        force=getattr(args, 'force', None),
-        tables=getattr(args, 'tables', None),
-    )
+    # 单例锁：防止两个 data sync 同时跑（tushare 限流 + parquet 写入冲突 + _should_skip 误判）
+    cmd_repr = f"data sync {plan_name}" + (" --dry-run" if dry_run else "")
+    from analysis_v2.core.sync_lock import SyncSingleInstance
 
-    if dry_run:
-        print("\n(dry-run mode: no data was downloaded)")
-        # dry-run 也写 manifest，便于审计历史 dry-run 记录
+    guard = SyncSingleInstance(cmd_repr)
+    if not guard.acquire():
+        return 1
+    try:
+        started_at = datetime.now(timezone.utc).isoformat()
+        t0 = time.time()
+
+        downloader = DataDownloader()
+        tables_arg = getattr(args, 'tables', None)
+        tables_list = [t.strip() for t in tables_arg.split(",") if t.strip()] if tables_arg else None
+        result = downloader.download(
+            plan_name=plan_name,
+            dry_run=dry_run,
+            symbols=getattr(args, 'symbols', None),
+            start_date=getattr(args, 'start', None),
+            end_date=getattr(args, 'end', None),
+            workers=args.workers,
+            force=getattr(args, 'force', None),
+            tables=tables_list,
+        )
+
+        if dry_run:
+            print("\n(dry-run mode: no data was downloaded)")
+            # dry-run 也写 manifest，便于审计历史 dry-run 记录
+            duration = time.time() - t0
+            manifest_path = _write_sync_manifest(
+                plan_name=plan_name,
+                started_at=started_at,
+                finished_at=datetime.now(timezone.utc).isoformat(),
+                duration_sec=duration,
+                exit_code=0,
+                params={
+                    "symbols": getattr(args, 'symbols', None),
+                    "start": getattr(args, 'start', None),
+                    "end": getattr(args, 'end', None),
+                    "workers": getattr(args, 'workers', None),
+                    "dry_run": True,
+                    "background": bool(getattr(args, 'background', False)),
+                    "force": bool(getattr(args, 'force', False)),
+                    "tables": tables_list,
+                },
+                result=result,
+            )
+            print(f"Manifest: {manifest_path}")
+            return 0
+
+        ok = result.get("ok", 0)
+        fail = result.get("fail", 0)
+        print(f"\nSync complete: {ok} ok, {fail} fail")
+
         duration = time.time() - t0
+        finished_at = datetime.now(timezone.utc).isoformat()
+        exit_code = 0 if fail == 0 else 1
+
         manifest_path = _write_sync_manifest(
             plan_name=plan_name,
             started_at=started_at,
-            finished_at=datetime.now(timezone.utc).isoformat(),
+            finished_at=finished_at,
             duration_sec=duration,
-            exit_code=0,
+            exit_code=exit_code,
             params={
                 "symbols": getattr(args, 'symbols', None),
                 "start": getattr(args, 'start', None),
                 "end": getattr(args, 'end', None),
                 "workers": getattr(args, 'workers', None),
-                "dry_run": True,
+                "dry_run": dry_run,
                 "background": bool(getattr(args, 'background', False)),
                 "force": bool(getattr(args, 'force', False)),
+                "tables": tables_list,
             },
             result=result,
         )
         print(f"Manifest: {manifest_path}")
-        return 0
-
-    ok = result.get("ok", 0)
-    fail = result.get("fail", 0)
-    print(f"\nSync complete: {ok} ok, {fail} fail")
-
-    duration = time.time() - t0
-    finished_at = datetime.now(timezone.utc).isoformat()
-    exit_code = 0 if fail == 0 else 1
-
-    manifest_path = _write_sync_manifest(
-        plan_name=plan_name,
-        started_at=started_at,
-        finished_at=finished_at,
-        duration_sec=duration,
-        exit_code=exit_code,
-        params={
-            "symbols": getattr(args, 'symbols', None),
-            "start": getattr(args, 'start', None),
-            "end": getattr(args, 'end', None),
-            "workers": getattr(args, 'workers', None),
-            "dry_run": dry_run,
-            "background": bool(getattr(args, 'background', False)),
-            "force": bool(getattr(args, 'force', False)),
-        },
-        result=result,
-    )
-    print(f"Manifest: {manifest_path}")
-    return exit_code
+        return exit_code
+    finally:
+        guard.release()
 
 
 def _cmd_event(args: argparse.Namespace) -> int:
@@ -1089,10 +1104,11 @@ def _cmd_sync(args: argparse.Namespace) -> int:
                 "plan": args.plan,
                 "dry_run": args.dry_run,
                 "symbols": getattr(args, "symbols", None),
-                "start_date": getattr(args, "start", None),
-                "end_date": getattr(args, "end", None),
+                "start": getattr(args, "start", None),
+                "end": getattr(args, "end", None),
                 "workers": args.workers,
                 "force": getattr(args, "force", None),
+                "tables": getattr(args, "tables", None),
             },
             timeout=getattr(args, "timeout", 7200),
         )
@@ -2295,6 +2311,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         "--force",
         action="store_true",
         help="强制重拉历史（跳过增量判断；默认走增量跳过，已存在分区不重写）",
+    )
+    ps.add_argument(
+        "--tables",
+        type=str,
+        default=None,
+        help="逗号分隔的表名，仅下载指定表（如 stock_daily,daily_basic）",
     )
     ps.set_defaults(handler=_cmd_sync)
 

@@ -169,6 +169,7 @@ def render_html(
     df: pd.DataFrame,
     trend_df: pd.DataFrame | None = None,
     period_str: str = "",
+    stats: dict | None = None,
 ) -> str:
     """合并版 HTML: Factor / Category / Intro&Detail / IC / trend / LS / Grp /
     Gate / Champion / Notes 单表全展示。
@@ -260,13 +261,16 @@ def render_html(
 
     rows_html = []
     for _, row in df.iterrows():
+        # Bug fix (2026-07-25): dropped 必须先于 gate_pass=True，
+        # 因为 dropped 因子都通过了 gate (gate_pass=True)，否则会被 pass 分支截获，
+        # 永远到不了 dropped 分支 (HTML 实测 13 dropped 全显示为 pass)。
         cls = ""
         if row.get("is_champion"):
             cls = "champion"
-        elif pd.notna(row.get("gate_pass")) and bool(row.get("gate_pass")):
-            cls = "pass"
         elif row.get("dedup_dropped"):
             cls = "dropped"
+        elif pd.notna(row.get("gate_pass")) and bool(row.get("gate_pass")):
+            cls = "pass"
         elif pd.notna(row.get("gate_pass")) and not bool(row.get("gate_pass")):
             # gate_pass=False 但非 champion/dropped → 显式标记 fail
             # (e.g. dt_strength: IC IR top1 但 coverage=0.08 < 0.3 阈值)
@@ -325,6 +329,10 @@ def render_html(
             f"<td class='num'>{fmt(row.get('spread_t_stat'))}</td>"
             f"<td class='num'>{fmt(row.get('max_drawdown'), 3)}</td>"
             f"<td class='num'>{fmt(row.get('turnover'), 3)}</td>"
+            f"<td class='num'>{fmt(row.get('grp_top_mean'), 6)}</td>"
+            f"<td class='num'>{fmt(row.get('grp_bottom_mean'), 6)}</td>"
+            f"<td class='num'>{fmt(row.get('grp_top_minus_bottom'), 6)}</td>"
+            f"<td class='num'>{'✓' if row.get('grp_monotonic') else '—'}</td>"
             f"<td class='num'>{_gate_cell(row.get('gate_pass'))}</td>"
             f"<td class='num'>{'★' if row.get('is_champion') else ''}</td>"
             f"<td>{esc(row.get('error', '') or '')}</td>"
@@ -338,6 +346,29 @@ def render_html(
         "每因子跑 IC / quality / long-short / 分组 / 显著性 · "
         "已合并 factor list 元数据（分类 / 介绍 / 详情）"
     )
+
+    # Bug 2026-07-26: legend 中 '<' 未转义会被浏览器解析成标签导致文案截断
+    # ("如 coverage < 30%)" 显示为 "如 coverage"); trend 条目只在有 trend
+    # 数据时展示, 避免 trend_computed=false 时 legend 与表格脱节.
+    trend_legend = ""
+    if has_trend:
+        trend_legend = (
+            "<span class='trend-up'>↑ 后半段 IC-IR 增强</span>\n"
+            "  <span class='trend-down'>↓ 后半段 IC-IR 衰减</span>\n"
+            "  <span class='empty'>无数据 = 半段时间窗内 panel &lt; 30 stock</span>\n"
+            "  <span class='empty'>截面无方差 = 行业 dummy 等值全等, IC 不可计算</span>\n"
+        )
+    n_filtered = (
+        int((~df["in_top"].astype(bool)).sum()) if "in_top" in df.columns else 0
+    )
+    count_parts = [f"共 {len(df)} 个因子入表 (其中 {n_filtered} 个被 P1 过滤, 灰显)"]
+    if stats:
+        if stats.get("n_factors_target"):
+            count_parts.append(f"target {stats['n_factors_target']}")
+        if stats.get("n_factors_dropped"):
+            count_parts.append(
+                f"未入表 {stats['n_factors_dropped']} 个 (逐因子原因见 dropped_factors.csv)"
+            )
 
     html = f"""<!doctype html>
 <html lang='zh-CN'>
@@ -398,13 +429,9 @@ td.na {{ color: #aaa; font-size: 10px; font-style: italic; }}
   <span class='champion'>★ Champion</span>
   <span class='pass'>✓ Gate pass</span>
   <span class='dropped'>Dedup dropped</span>
-  <span class='fail'>✗ Gate fail (评估了但未通过质量门, 如 coverage < 30%)</span>
+  <span class='fail'>✗ Gate fail (评估了但未通过质量门, 如 coverage &lt; 30%)</span>
   <span class='filtered'>灰显 = 未通过 P1 min-dates/min-coverage 过滤 (不参与 Top-N/gate/trend, 仅展示)</span>
-  <span class='trend-up'>↑ 后半段 IC-IR 增强</span>
-  <span class='trend-down'>↓ 后半段 IC-IR 衰减</span>
-  <span class='empty'>无数据 = 半段时间窗内 panel < 30 stock</span>
-  <span class='empty'>截面无方差 = 行业 dummy 等值全等, IC 不可计算</span>
-  <span>共 {len(df)} 个因子 (其中 {int((~df["in_top"].astype(bool)).sum()) if "in_top" in df.columns else 0} 个被 P1 过滤, 灰显)</span>
+  {trend_legend}<span>{" · ".join(count_parts)}</span>
 </div>
 <table id='t'>
 <thead><tr>
@@ -425,6 +452,10 @@ td.na {{ color: #aaa; font-size: 10px; font-style: italic; }}
   <th>Spread t</th>
   <th>Max DD</th>
   <th>Turnover</th>
+  <th>Grp Top</th>
+  <th>Grp Bot</th>
+  <th>Grp T-B</th>
+  <th>Mono</th>
   <th>Gate</th>
   <th>Champ</th>
   <th>Notes</th>
@@ -672,9 +703,25 @@ def main() -> int:
     print(f"CSV → {full_eval_path} ({len(csv_df)} rows, {len(full_eval_cols)} cols)")
 
     # 6) 渲染并写出
+    # Bug 2026-07-26: 从 result.json / dropped_factors.csv 读 target/dropped
+    # 统计, 让 HTML 头部说清 1529→N 的去向, 不再只报入表数.
+    stats: dict = {}
+    result_json = eval_dir / "result.json"
+    if result_json.exists():
+        try:
+            with result_json.open("r", encoding="utf-8") as f:
+                rj = json.load(f)
+            for k in ("n_factors_target", "n_factors_dropped"):
+                if rj.get(k):
+                    stats[k] = rj[k]
+        except Exception as e:  # noqa: BLE001
+            print(f"  (warn: read {result_json.name} failed: {e})")
+    dropped_csv = eval_dir / "dropped_factors.csv"
+    if dropped_csv.exists() and "n_factors_dropped" not in stats:
+        stats["n_factors_dropped"] = len(pd.read_csv(dropped_csv))
     out_path = Path(args.out) if args.out else eval_dir / "full_eval.html"
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    html = render_html(df, trend_df=trend_df, period_str=args.period)
+    html = render_html(df, trend_df=trend_df, period_str=args.period, stats=stats)
     out_path.write_text(html, encoding="utf-8")
     print(f"HTML → {out_path} ({len(html) / 1024:.0f} KB)")
     return 0

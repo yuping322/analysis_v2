@@ -392,13 +392,13 @@ class SessionDataSource:
         if "symbol" not in df.columns:
             logger.warning(
                 "_preload_index_daily: no symbol/index_code column "
-                f"(cols={list(df.columns)[:8]}), skipping preload"
+                "(cols=%s), skipping preload", list(df.columns)[:8]
             )
             return
         if "date" not in df.columns:
             logger.warning(
                 "_preload_index_daily: no date column "
-                f"(cols={list(df.columns)[:8]}), skipping preload"
+                "(cols=%s), skipping preload", list(df.columns)[:8]
             )
             return
         for sym, grp in df.groupby("symbol", sort=False):
@@ -440,6 +440,11 @@ class SessionDataSource:
                 )
 
         df = df.drop_duplicates(subset=["symbol", "date", "adjust"], keep="last")
+
+        # 三复权分区 (none/qfq/hfq 每 symbol-day 3 行)：hfq 只作极端 fallback，
+        # 缓存它让 session 内存 ×1.5。跳过 hfq，保留 qfq/none。
+        if "adjust" in df.columns:
+            df = df[df["adjust"].astype(str).str.lower() != "hfq"]
 
         for sym, group in df.groupby("symbol", sort=False):
             sym_str = str(sym).lower()
@@ -1235,6 +1240,9 @@ class SessionDataSource:
                 df = df.drop_duplicates(
                     subset=["symbol", "date", "adjust"], keep="last"
                 )
+                # 同 preload：跳过 hfq 变体，省 ~1/3 lazy-load 内存
+                if "adjust" in df.columns:
+                    df = df[df["adjust"].astype(str).str.lower() != "hfq"]
 
                 for sym, group in df.groupby("symbol", sort=False):
                     sym_key = str(sym).lower()
