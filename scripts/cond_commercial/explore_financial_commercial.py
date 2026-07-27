@@ -1,6 +1,6 @@
 """Phase B2: 商业财务因子 explorer.
 
-复用 cond_fundamental/explorer_financial.py 的核心逻辑:
+复用 cond_ic/explorer_financial.py 的核心逻辑:
   - 因子集 (改成商业数据里有名字的)
   - BH-FDR 校正
   - 切片 (slicer) 计算方式
@@ -190,7 +190,9 @@ def main():
                     if mask is None or mask.empty:
                         continue
                     try:
-                        mask_al = mask.reindex(index=common, columns=f_al.columns).fillna(False).astype(bool)
+                        # 取 mask 中在 (common dates, f_al & r_al common cols) 的子集
+                        common_cols = f_al.columns.intersection(r_al.columns)
+                        mask_al = mask.reindex(index=common, columns=common_cols).fillna(False).astype(bool)
                         n_pos = int(mask_al.values.sum())
                         if n_pos < 1000:
                             continue

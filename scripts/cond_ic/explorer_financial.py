@@ -1,12 +1,11 @@
-"""cond_fundamental: 财务基本面因子条件 IC 分析。
+"""cond_ic: 财务基本面因子条件 IC 分析。
 
-用法：
-    uv run python3 scripts/cond_fundamental/explorer_financial.py
+用法:
+    uv run python3 scripts/cond_ic/explorer_financial.py
 """
 
 from __future__ import annotations
 
-import sys
 import time
 from pathlib import Path
 
@@ -15,11 +14,11 @@ import pandas as pd
 from scipy import stats as scipy_stats
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "scripts/cond_ic"))
 
-from analysis_v2.core import FactorCache
-from slicers import build_all_slicers, CategoricalSlicer
+from _common import bh_fdr_qvalues  # noqa: E402
+from slicers import CategoricalSlicer, build_all_slicers  # noqa: E402
+
+from analysis_v2.core import FactorCache  # noqa: E402
 
 # ============== 选定的财务基本面因子 ==============
 
@@ -56,24 +55,6 @@ FINANCIAL_FACTORS = [
     "retained_earnings", "retained_earnings_per_share",
     "net_debt",
 ]
-
-
-# ============== FDR (BH) ==============
-
-def bh_fdr_qvalues(p_values: np.ndarray) -> np.ndarray:
-    n = len(p_values)
-    if n == 0:
-        return np.array([])
-    order = np.argsort(p_values)
-    p_sorted = p_values[order]
-    q = np.ones(n)
-    cumulative_min = 1.0
-    for i in range(n - 1, -1, -1):
-        q_i = p_sorted[i] * n / (i + 1)
-        cumulative_min = min(cumulative_min, q_i)
-        q[order[i]] = cumulative_min
-    return q
-
 
 # ============== 计算条件 IC ==============
 
@@ -146,7 +127,7 @@ def main():
         close = pd.DataFrame()
         returns = pd.DataFrame()
 
-    out_dir = ROOT / "scripts/cond_fundamental/output"
+    out_dir = ROOT / "scripts/cond_ic/output"
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = Path(args.out) if args.out else out_dir / "financial_cond_ic.csv"
     log_path = out_dir / "explorer_financial.log"
@@ -315,12 +296,12 @@ def main():
               f"ic={r['ic_mean']:+.4f} ir={r['ic_ir']:.2f} fdr={r['fdr_significant']} "
               f"train={r['train_ic']:+.4f} test={r['test_ic']:+.4f}")
 
-    print(f"\n=== 切片维度 FDR 显著率 ===")
+    print("\n=== 切片维度 FDR 显著率 ===")
     for sname, sgrp in valid.groupby("slicer"):
         sig = sgrp["fdr_significant"].sum() if "fdr_significant" in sgrp else 0
         print(f"  {sname:<20}: {sig}/{len(sgrp)} ({sig/len(sgrp)*100:.0f}%)")
 
-    print(f"\n=== 因子类别平均 |IC| ===")
+    print("\n=== 因子类别平均 |IC| ===")
     cats = {
         "盈利能力": "roe|roa|margin|profit",
         "成长性": "yoy_|growth|inc_",
