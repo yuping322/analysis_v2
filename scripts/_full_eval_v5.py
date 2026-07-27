@@ -106,7 +106,7 @@ import pyarrow.parquet as pq
 from analysis_v2.core import FactorCache
 from analysis_v2.core.fast_ic import fast_ic_eval
 from analysis_v2.core.run_context import run_scope
-from analysis_v2.core.config import TEMP_EVALUATION_DIR
+from analysis_v2.core.config import CHAMPIONS_REGISTRY_PATH, TEMP_EVALUATION_DIR
 
 logger = logging.getLogger("full_eval_v4")
 logger.setLevel(logging.INFO)
@@ -844,6 +844,26 @@ def main() -> int:
         }
         registry_path.write_text(json.dumps(existing, indent=2, default=str))
         logger.info(f"P3+P4: {len(champions)} champions → {registry_path}")
+
+        _stable_path = Path(CHAMPIONS_REGISTRY_PATH)
+        _stable_data: dict = {}
+        if _stable_path.exists():
+            try:
+                _stable_data = json.loads(_stable_path.read_text())
+            except Exception:
+                _stable_data = {}
+        _cleanup_stale_registry(_stable_data, out_dir.name)
+        _stable_data["registry_version"] = _stable_data.get("registry_version", "1.0")
+        _stable_data["last_updated"] = pd.Timestamp.now().isoformat()
+        _stable_data[out_dir.name] = {
+            "promoted_at": pd.Timestamp.now().isoformat(),
+            "period": f"{START}~{END}",
+            "n_champions": len(champions),
+            "champions": champions,
+        }
+        _stable_path.parent.mkdir(parents=True, exist_ok=True)
+        _stable_path.write_text(json.dumps(_stable_data, indent=2, default=str))
+        logger.info(f"P4: sync {len(champions)} champions → stable {_stable_path}")
 
         # ── Report ──
         md: list[str] = [

@@ -963,6 +963,7 @@ class AutoDataSource(AbstractDataSource):
                     logger.info(f"{func_name}: {source_name} hit (%.1fs)", elapsed)
                     return result
 
+                _record_source_outcome(func_name, source_name, False)
             elapsed = time.time() - t_start
             logger.info(
                 f"{func_name}: all sources exhausted (%.1fs), returning empty", elapsed
@@ -1286,7 +1287,6 @@ class AutoDataSource(AbstractDataSource):
 
                 except Exception as e:
                     error_type = classify_error(e)
-
                     if error_type == ErrorType.RETRYABLE:
                         if attempt < max_retries:
                             delay = backoff * (backoff_factor**attempt)
@@ -1311,7 +1311,6 @@ class AutoDataSource(AbstractDataSource):
                         _record_source_outcome(func_name, source_name, False)
                         self._circuit_breaker.record_failure(source_name)
                         break
-
         return None
 
     def _call_with_timeout(self, method, args, kwargs, source_name, method_name):

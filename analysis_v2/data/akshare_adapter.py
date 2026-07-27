@@ -4980,9 +4980,9 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 # If no URL matched the pattern, all dates are NaT; fall back to today.
                 if extracted[0].isna().all():
                     result["pub_date"] = pd.Timestamp.today().normalize()
-            else:
-                result["pub_date"] = pd.Timestamp.today().normalize()
-                logger.warning("policy news fallback: no pub_date, using today")
+                else:
+                    result["pub_date"] = pd.Timestamp.today().normalize()
+                    logger.warning("policy news fallback: no pub_date, using today")
             result["org"] = "财新"
             if start_date:
                 result = result[result["pub_date"] >= pd.Timestamp(start_date)]

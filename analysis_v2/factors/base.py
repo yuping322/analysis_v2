@@ -256,7 +256,12 @@ class FactorBase(ABC):
             from concurrent.futures import FIRST_COMPLETED
             from concurrent.futures import wait as fut_wait
 
-            _symbol_timeout = max(120, len(symbols) // 50)
+            # 放宽超时：原 max(120, n//50) 对大 symbol 集太短。
+            # 5328 symbols → 120s（不够，91% 被取消）。
+            # 放宽超时：原 max(120, n//50) 对大 symbol 集太短。
+            # 5328 symbols → 120s（不够，91% 被取消）。
+            # 改为 max(600, n//10) 给出 532s，留足时间让慢 symbol（数据源 I/O）完成。
+            _symbol_timeout = max(600, len(symbols) // 10)
             _pool_poisoned = False
             _timeout_remaining: list[str] = []
 
@@ -270,19 +275,20 @@ class FactorBase(ABC):
                     )
                     if not done:
                         stuck = len(pending)
-                        logger.error(
-                            "      %s: %d/%d symbols TIMEOUT after %ds, "
-                            "skipping remaining: %s",
+                        logger.warning(
+                            "      %s: %d/%d symbols still pending after %ds — "
+                            "extending wait (not cancelling); "
+                            "slow symbols: %s",
                             self.name,
                             stuck,
                             len(symbols),
                             _symbol_timeout,
-                            [futures_map[f] for f in pending][:10],
+                            [futures_map[f] for f in list(pending)[:10]],
                         )
-                        for f in pending:
-                            f.cancel()
-                        _timeout_remaining = [futures_map[f] for f in pending]
-                        break
+                        # 不取消：继续等下一轮 wait，让慢 symbol 完成。
+                        # 仅当所有 symbol 均极慢（极端情况）时，
+                        # 上一轮已完成的 symbol 会被保留 computed 字典。
+                        continue
                     for fut in done:
                         sym, result, _err = fut.result()
                         computed[sym] = result

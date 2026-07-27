@@ -1,6 +1,6 @@
 """Commercial 数据读取器 (FactorCache 兼容子集).
 
-目标:让 scripts/cond_fundamental / cond_ic 的现有脚本几乎无需改动
+目标:让 scripts/cond_ic 的现有脚本几乎无需改动
 就能消费 data_cache/ml_data/factors_all/ 下的商业因子。
 
 关键约束:

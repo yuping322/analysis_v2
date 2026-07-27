@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+macOS launchd plist — 新闻情绪 PIT 前向采集
+
+部署：
+  cp scripts/news_sentiment_pit/com.example.analysis_v2.news-flash.plist \
+     ~/Library/LaunchAgents/
+  scripts/news_sentiment_pit/setup-launchd.sh install
+
+或手动：
+  launchctl load -w ~/Library/LaunchAgents/com.example.analysis_v2.news-flash.plist
+
+时间：工作日 16:30 Asia/Shanghai（盘后，Akshare 快讯数据完整）
+日志：logs/news-flash.out / logs/news-flash.err
+-->
+<plist version="1.0">
+<dict>
+<key>Label</key>
+<string>com.example.analysis_v2.news-flash</string>
+
+<key>ProgramArguments</key>
+<array>
+<string>/bin/zsh</string>
+<string>/Users/fengzhi/Downloads/git2/analysis_v2/scripts/news_sentiment_pit/run_news_daily.sh</string>
+</array>
+
+<key>EnvironmentVariables</key>
+<dict>
+<key>TZ</key>
+<string>Asia/Shanghai</string>
+</dict>
+
+<!-- 工作日 16:30:00；Weekday 1=周一 ... 5=周五 -->
+<key>StartCalendarInterval</key>
+<array>
+<dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>30</integer></dict>
+<dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>30</integer></dict>
+<dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>30</integer></dict>
+<dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>30</integer></dict>
+<dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>30</integer></dict>
+</array>
+
+<key>StandardOutPath</key>
+<string>/Users/fengzhi/Downloads/git2/analysis_v2/logs/news-flash.out</string>
+<key>StandardErrorPath</key>
+<string>/Users/fengzhi/Downloads/git2/analysis_v2/logs/news-flash.err</string>
+<key>RunAtLoad</key>
+<false/>
+<key>KeepAlive</key>
+<false/>
+</dict>
+</plist>

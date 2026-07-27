@@ -32,32 +32,13 @@ from scipy import stats
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "scripts/cond_ic"))
 
 from analysis_v2.core import FactorCache
-from slicers import build_all_slicers, CategoricalSlicer
+from _common import bh_fdr_qvalues  # noqa: E402
+from slicers import build_all_slicers, CategoricalSlicer  # noqa: E402
 
 
 # ---------------- FDR (BH) ----------------
-
-def bh_fdr_qvalues(p_values: np.ndarray) -> np.ndarray:
-    """返回 BH-FDR q-values（按标准 BH 步骤）。"""
-    n = len(p_values)
-    if n == 0:
-        return np.array([])
-    order = np.argsort(p_values)
-    p_sorted = p_values[order]
-    # q[i] = min over k>=i of (p_k * n / k)
-    q = np.zeros(n)
-    q[-1] = p_sorted[-1] * n / n
-    for i in range(n - 2, -1, -1):
-        q[i] = min(p_sorted[i] * n / (i + 1), q[i + 1])
-    q = np.minimum(1, q)
-    # 把 q 按 original order 还原
-    out = np.zeros(n)
-    out[order] = q
-    return out
-
 
 # ---------------- Bootstrap ----------------
 

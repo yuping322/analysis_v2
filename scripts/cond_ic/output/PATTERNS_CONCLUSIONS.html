@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Conditional IC 规律综合报告</title>
+<style>
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1a1a2e; --card: #16213e; --text: #e0e0e0; --hdr: #0f3460; --accent: #e94560; --border: #2a2a4a; --hover: #1a1a3e; }
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f8f9fa; --card: #fff; --text: #222; --hdr: #1b2838; --accent: #d6336c; --border: #dee2e6; --hover: #e9ecef; }
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans SC", sans-serif;
+         background: var(--bg); color: var(--text); line-height: 1.7; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 0 20px; }
+  header { background: var(--hdr); color: #fff; padding: 32px 0; text-align: center; }
+  header h1 { font-size: 1.5em; }
+  header .sub { opacity: .65; font-size: .85em; margin-top: 4px; }
+  nav { position: sticky; top: 0; background: var(--card); border-bottom: 1px solid var(--border);
+         padding: 6px 0; overflow-x: auto; white-space: nowrap; z-index: 100; }
+  nav a { display: inline-block; padding: 3px 10px; margin: 0 2px; border-radius: 3px;
+           color: var(--accent); text-decoration: none; font-size: .8em; }
+  nav a:hover { background: var(--hover); }
+  h2 { color: var(--accent); margin: 28px 0 10px; padding-bottom: 6px;
+        border-bottom: 2px solid var(--border); font-size: 1.1em; }
+  h3, h4 { margin: 16px 0 6px; }
+  p, li { margin: 6px 0; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: .78em; }
+  th, td { border: 1px solid var(--border); padding: 5px 8px; text-align: right; }
+  th { background: var(--hdr); color: #fff; font-weight: 600; text-align: center; }
+  td:first-child, th:first-child { text-align: left; }
+  tr:nth-child(even) td { background: var(--hover); }
+  pre, code { font-family: "SF Mono", "Fira Code", monospace; font-size: .82em; }
+  pre { background: var(--card); border: 1px solid var(--border); border-radius: 4px;
+         padding: 10px; overflow-x: auto; margin: 10px 0; }
+  code { background: var(--hover); padding: 1px 4px; border-radius: 2px; }
+  hr { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
+  .ftr { text-align: center; font-size: .78em; opacity: .4; padding: 28px 0 14px; }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Conditional IC 规律综合报告</h1>
+  <div class="sub">277 条件因子 · 10965 行数据 · 2026-07-27</div>
+</div></header>
+<nav><div class="wrap"><a href="#1-最强条件效应-top-50">1. 最强条件效应 Top 50</a><a href="#2-切片维度区分度排名">2. 切片维度区分度排名</a><a href="#3-c-类因子稳定性排名-跨切片-fdr-率排序">3. C 类因子稳定性排名</a><a href="#4-需关注的噪声因子-gray-类但-fdr-显著">4. 需关注的噪声因子</a><a href="#5-信号增强-decay-1-5">5. 信号增强</a><a href="#6-信号衰减-decay-0-7">6. 信号衰减</a><a href="#7-方向翻转-decay-0">7. 方向翻转</a><a href="#8-年度稳定-consistency-0-9">8. 年度稳定</a><a href="#9-年度不稳定-consistency-0-7">9. 年度不稳定</a><a href="#10-行业方向翻转检测">10. 行业方向翻转检测</a><a href="#11-最可信规律-c-类-fdr-率-80">11. 最可信规律</a></div></nav>
+<div class="wrap"><h1>Conditional IC 规律综合报告</h1>
+<p>生成时间: 2026-07-27 14:41</p>
+<hr />
+<h2 id="1-最强条件效应-top-50">1. 最强条件效应 Top 50</h2>
+<p>按 |v2_ic_ir| 排序, 仅含 FDR 显著组合。</p>
+<p>factor        slicer   slice v2_dir  v2_ic_mean  v2_ic_ir v2_fdr_sig  v2_decay  v2_year_cons class<br />
+emac_26    price_band    p_&lt;5  short     -0.1201    -1.037       True      0.87           1.0     C<br />
+emac_20    price_band    p_&lt;5  short     -0.1199    -0.995       True      0.86           1.0     C<br />
+emac_26        cap_q4      Q1  short     -0.0861    -0.983       True      0.84           1.0     C<br />
+emac_26 market_cap_q5      Q1  short     -0.0849    -0.976       True      0.86           1.0     C<br />
+emac_26   listing_age    &gt;10y  short     -0.1084    -0.974       True      0.82           1.0     C<br />
+emac_26         ps_q5      Q1  short     -0.1112    -0.972        NaN      0.85           1.0     C<br />
+emac_60        cap_q4      Q1  short     -0.0748    -0.968       True      0.88           1.0     C<br />
+emac_60    amp_20d_q5      Q4  short     -0.1034    -0.961        NaN      1.05           1.0     C<br />
+emac_60    amp_20d_q5      Q3  short     -0.1066    -0.955        NaN      1.11           1.0     C<br />
+emac_60 market_cap_q5      Q1  short     -0.0737    -0.953       True      0.90           1.0     C<br />
+emac_20        cap_q4      Q1  short     -0.0863    -0.949       True      0.83           1.0     C<br />
+emac_20   listing_age    &gt;10y  short     -0.1092    -0.948       True      0.81           1.0     C<br />
+emac_20         ps_q5      Q1  short     -0.1115    -0.948        NaN      0.84           1.0     C<br />
+emac_20 market_cap_q5      Q1  short     -0.0853    -0.947       True      0.85           1.0     C<br />
+emac_26    price_band  p_5_10  short     -0.1056    -0.947       True      0.88           1.0     C<br />
+emac_26         ps_q5      Q3  short     -0.0970    -0.946        NaN      0.81           1.0     C<br />
+emac_26         pb_q5      Q5  short     -0.0889    -0.938       True      0.88           1.0     C<br />
+emac_60    price_band    p_&lt;5  short     -0.1052    -0.936       True      0.95           1.0     C<br />
+emac_26    price_band p_10_30  short     -0.0897    -0.926       True      0.86           1.0     C<br />
+emac_26   turn_30d_q5      Q1  short     -0.1329    -0.924       True      0.73           1.0     C</p>
+<p>(前 20 条, 共 50 条. 完整列表见 patterns_consolidated.csv)</p>
+<hr />
+<h2 id="2-切片维度区分度排名">2. 切片维度区分度排名</h2>
+<p>| 维度 | FDR 显著率 | 均值 |IR| | 中位数 |IR| | 显著数/总数 |<br />
+|---|---|---|---|---|</p>
+<p>| cap_q4 | 69.7% | 0.593 | 0.368 | 301/432 |</p>
+<p>| price_band | 85.0% | 0.518 | 0.415 | 459/540 |</p>
+<p>| listing_age | 79.3% | 0.479 | 0.365 | 341/430 |</p>
+<p>| industry_l1 | 66.6% | 0.450 | 0.296 | 1956/2938 |</p>
+<p>| amp_20d_q5 | nan% | 0.413 | 0.424 | 0/0 |</p>
+<p>| ps_q5 | nan% | 0.373 | 0.298 | 0/0 |</p>
+<p>| amount_30d_q5 | nan% | 0.356 | 0.309 | 0/0 |</p>
+<p>| pe_q5 | nan% | 0.355 | 0.295 | 0/0 |</p>
+<p>| dv_ttm_q5 | nan% | 0.353 | 0.296 | 0/0 |</p>
+<p>| market_cap_q5 | 58.7% | 0.212 | 0.188 | 819/1396 |</p>
+<p>| vol_60d_q5 | 54.3% | 0.206 | 0.166 | 746/1375 |</p>
+<p>| turn_30d_q5 | 52.7% | 0.198 | 0.161 | 730/1386 |</p>
+<p>| pb_q5 | 52.4% | 0.194 | 0.166 | 728/1388 |</p>
+<hr />
+<h2 id="3-c-类因子稳定性排名-跨切片-fdr-率排序">3. C 类因子稳定性排名 (跨切片 FDR 率排序)</h2>
+<p>| 因子 | 切片器数 | FDR 率 | 均值 |IR| | 均值 decay | 年一致性 | RobustScore |<br />
+|---|---|---|---|---|---|---|</p>
+<p>| volume_1m | 8 | 100% | 0.531 | 1.00 | nan | 0.687 |</p>
+<p>| price_3m | 8 | 100% | 0.463 | 0.68 | nan | 0.727 |</p>
+<p>| bear_power | 13 | 100% | 0.436 | -0.91 | nan | 0.915 |</p>
+<p>| cci_20 | 13 | 100% | 0.406 | 0.64 | nan | 0.916 |</p>
+<p>| cci_15 | 13 | 100% | 0.367 | 0.54 | nan | 0.916 |</p>
+<p>| plrc_12 | 4 | 100% | 0.365 | 0.09 | nan | 0.638 |</p>
+<p>| cci_88 | 13 | 100% | 0.358 | 0.91 | nan | 0.916 |</p>
+<p>| fifty_two_week_close_rank | 13 | 100% | 0.314 | 0.94 | nan | 0.954 |</p>
+<p>| raw_daily_amount_lag1 | 4 | 100% | 0.305 | 0.37 | nan | 0.470 |</p>
+<p>| raw_daily_volume_lag1 | 4 | 100% | 0.295 | 0.46 | nan | 0.516 |</p>
+<p>| raw_daily_amount_lag2 | 4 | 100% | 0.270 | 0.36 | nan | 0.425 |</p>
+<p>| prod_reversal_5d | 4 | 100% | 0.217 | 0.73 | 0.95 | 0.937 |</p>
+<p>| prod_rel_volume_momentum | 8 | 98% | 0.775 | 0.92 | 1.00 | 0.817 |</p>
+<p>| talib_cci_20 | 8 | 98% | 0.608 | 0.77 | nan | 0.544 |</p>
+<p>| talib_rsi_21 | 8 | 98% | 0.575 | 0.67 | nan | 0.739 |</p>
+<p>| price_1y | 8 | 98% | 0.427 | 0.99 | nan | 0.948 |</p>
+<p>| trix_5 | 8 | 98% | 0.419 | 1.00 | nan | 0.728 |</p>
+<p>| single_day_vpt_6 | 8 | 98% | 0.410 | 0.88 | nan | 0.656 |</p>
+<p>| cr_20 | 13 | 98% | 0.388 | 0.88 | nan | 0.878 |</p>
+<p>| cci_10 | 13 | 98% | 0.360 | 0.53 | nan | 0.917 |</p>
+<p>| bull_power | 13 | 98% | 0.224 | 0.02 | nan | 0.804 |</p>
+<p>| talib_rsi_14 | 8 | 97% | 0.660 | 0.68 | nan | 0.691 |</p>
+<p>| factor_momentum | 13 | 97% | 0.144 | 4.51 | nan | 0.631 |</p>
+<p>| talib_mom_10 | 8 | 95% | 0.601 | 0.88 | nan | 0.442 |</p>
+<p>| talib_minus_di_14 | 8 | 95% | 0.543 | 0.69 | nan | 0.735 |</p>
+<p>| prod_indneut_price_momentum | 4 | 95% | 0.246 | 0.58 | 0.93 | 0.822 |</p>
+<p>| momentum_10 | 4 | 95% | 0.195 | 2.15 | 0.95 | 0.742 |</p>
+<p>| bias_20 | 4 | 95% | 0.192 | 1.82 | 0.98 | 0.761 |</p>
+<p>| bias_12 | 4 | 95% | 0.178 | 1.63 | 0.97 | 0.776 |</p>
+<p>| prod_vwap_deviation_decay | 8 | 93% | 1.294 | 5.32 | 0.82 | 0.909 |</p>
+<hr />
+<h2 id="4-需关注的噪声因子-gray-类但-fdr-显著">4. 需关注的噪声因子 (GRAY 类但 FDR 显著)</h2>
+<p>这些因子被 robust_score 定性为噪声, 但在某些切片上仍显著。</p>
+<ul>
+<li>
+<p>davol_5: IC=-0.0120, 切片=price_band/p_&gt;100</p>
+</li>
+<li>
+<p>defense_quality_raw: IC=+0.0309, 切片=cap_q4/Q1</p>
+</li>
+<li>
+<p>gs_cagr: IC=+0.0346, 切片=industry_l1/电子</p>
+</li>
+<li>
+<p>gs_calmar_ratio: IC=-0.0847, 切片=industry_l1/公用事业</p>
+</li>
+<li>
+<p>gs_mar_ratio: IC=-0.0847, 切片=industry_l1/公用事业</p>
+</li>
+<li>
+<p>gs_omega_ratio: IC=+0.0826, 切片=industry_l1/公用事业</p>
+</li>
+<li>
+<p>gs_sharpe_ratio: IC=+0.0770, 切片=industry_l1/公用事业</p>
+</li>
+<li>
+<p>gs_skewness: IC=-0.0185, 切片=cap_q4/Q2</p>
+</li>
+<li>
+<p>gs_sortino_ratio: IC=+0.0740, 切片=industry_l1/公用事业</p>
+</li>
+<li>
+<p>is_limit: IC=+0.0479, 切片=cap_q4/Q3</p>
+</li>
+<li>
+<p>limit_up_20d_count: IC=-0.0240, 切片=cap_q4/Q1</p>
+</li>
+<li>
+<p>prod_close_rank_std: IC=+0.0474, 切片=cap_q4/Q1</p>
+</li>
+<li>
+<p>prod_delta_pv_neg_corr: IC=-0.0295, 切片=cap_q4/Q2</p>
+</li>
+<li>
+<p>prod_low_volume_var: IC=+0.0356, 切片=cap_q4/Q1</p>
+</li>
+<li>
+<p>vosc: IC=-0.1008, 切片=industry_l1/建筑材料</p>
+</li>
+</ul>
+<hr />
+<h2>5. 信号增强 (decay &gt; 1.5)</h2>
+<ul>
+<li>
+<p>factor_momentum @ price_band/p_&lt;5: IC=-0.0051, IR=-0.06, decay=244.78</p>
+</li>
+<li>
+<p>factor_momentum @ market_cap_q5/Q5: IC=-0.0051, IR=-0.04, decay=52.16</p>
+</li>
+<li>
+<p>aroon_down_25 @ industry_l1/国防军工: IC=-0.0224, IR=-0.11, decay=29.54</p>
+</li>
+<li>
+<p>davol_5 @ price_band/p_&gt;100: IC=-0.0120, IR=-0.08, decay=24.53</p>
+</li>
+<li>
+<p>boll_up @ market_cap_q5/Q5: IC=-0.0124, IR=-0.09, decay=18.32</p>
+</li>
+<li>
+<p>factor_momentum @ industry_l1/计算机: IC=-0.0190, IR=-0.19, decay=15.19</p>
+</li>
+<li>
+<p>mom10 @ vol_60d_q5/Q5: IC=+0.0444, IR=+0.28, decay=12.69</p>
+</li>
+<li>
+<p>historical_sigma @ vol_60d_q5/Q3: IC=-0.0071, IR=-0.07, decay=11.98</p>
+</li>
+<li>
+<p>bias_6 @ pb_q5/Q5: IC=-0.0103, IR=-0.09, decay=11.61</p>
+</li>
+<li>
+<p>boll_pct_b @ price_band/p_30_100: IC=-0.0174, IR=-0.17, decay=10.37</p>
+</li>
+</ul>
+<hr />
+<h2>6. 信号衰减 (decay &lt; 0.7)</h2>
+<ul>
+<li>
+<p>bias_5 @ pb_q5/Q5: IC=-0.0083, IR=-0.08, decay=-2712.32</p>
+</li>
+<li>
+<p>a_vroc_6 @ turn_30d_q5/Q1: IC=-0.0111, IR=-0.09, decay=-314.44</p>
+</li>
+<li>
+<p>aroon_down_25 @ industry_l1/有色金属: IC=-0.0424, IR=-0.21, decay=-237.41</p>
+</li>
+<li>
+<p>bear_power @ industry_l1/煤炭: IC=+0.0676, IR=+0.23, decay=-178.46</p>
+</li>
+<li>
+<p>breakout_strength_20 @ pb_q5/Q5: IC=-0.0098, IR=-0.09, decay=-149.13</p>
+</li>
+<li>
+<p>market_cap @ vol_60d_q5/Q4: IC=-0.0118, IR=-0.08, decay=-69.86</p>
+</li>
+<li>
+<p>distance_to_low_20 @ industry_l1/建筑材料: IC=-0.0211, IR=-0.08, decay=-40.08</p>
+</li>
+<li>
+<p>historical_sigma @ vol_60d_q5/Q4: IC=-0.0090, IR=-0.09, decay=-37.94</p>
+</li>
+<li>
+<p>distance_to_low_20 @ industry_l1/钢铁: IC=-0.0355, IR=-0.15, decay=-33.44</p>
+</li>
+<li>
+<p>a_vroc_6 @ price_band/p_&lt;5: IC=-0.0173, IR=-0.14, decay=-30.08</p>
+</li>
+</ul>
+<hr />
+<h2>7. 方向翻转 (decay &lt; 0)</h2>
+<ul>
+<li>
+<p>bias_5 @ pb_q5/Q5: IC=-0.0083, IR=-0.08, decay=-2712.32</p>
+</li>
+<li>
+<p>a_vroc_6 @ turn_30d_q5/Q1: IC=-0.0111, IR=-0.09, decay=-314.44</p>
+</li>
+<li>
+<p>aroon_down_25 @ industry_l1/有色金属: IC=-0.0424, IR=-0.21, decay=-237.41</p>
+</li>
+<li>
+<p>bear_power @ industry_l1/煤炭: IC=+0.0676, IR=+0.23, decay=-178.46</p>
+</li>
+<li>
+<p>breakout_strength_20 @ pb_q5/Q5: IC=-0.0098, IR=-0.09, decay=-149.13</p>
+</li>
+<li>
+<p>market_cap @ vol_60d_q5/Q4: IC=-0.0118, IR=-0.08, decay=-69.86</p>
+</li>
+<li>
+<p>distance_to_low_20 @ industry_l1/建筑材料: IC=-0.0211, IR=-0.08, decay=-40.08</p>
+</li>
+<li>
+<p>historical_sigma @ vol_60d_q5/Q4: IC=-0.0090, IR=-0.09, decay=-37.94</p>
+</li>
+<li>
+<p>distance_to_low_20 @ industry_l1/钢铁: IC=-0.0355, IR=-0.15, decay=-33.44</p>
+</li>
+<li>
+<p>a_vroc_6 @ price_band/p_&lt;5: IC=-0.0173, IR=-0.14, decay=-30.08</p>
+</li>
+</ul>
+<hr />
+<h2>8. 年度稳定 (consistency &gt;= 0.9)</h2>
+<ul>
+<li>
+<p>adm_exp_ratio: IC=-0.0055, consistency=1.00, class=D</p>
+</li>
+<li>
+<p>amount_ratio: IC=-0.0234, consistency=1.00, class=C</p>
+</li>
+<li>
+<p>atr_14: IC=-0.0230, consistency=1.00, class=A</p>
+</li>
+<li>
+<p>atr_6: IC=-0.0244, consistency=1.00, class=A</p>
+</li>
+<li>
+<p>average_share_turnover_annual: IC=-0.0173, consistency=1.00, class=A</p>
+</li>
+<li>
+<p>bbic: IC=+0.0530, consistency=1.00, class=A</p>
+</li>
+<li>
+<p>bias_10: IC=-0.0232, consistency=1.00, class=C</p>
+</li>
+<li>
+<p>bias_12: IC=-0.0234, consistency=1.00, class=C</p>
+</li>
+<li>
+<p>bias_20: IC=-0.0230, consistency=1.00, class=C</p>
+</li>
+<li>
+<p>bias_24: IC=-0.0234, consistency=1.00, class=C</p>
+</li>
+</ul>
+<hr />
+<h2>9. 年度不稳定 (consistency &lt; 0.7)</h2>
+<ul>
+<li>
+<p>amount_ratio: IC=-0.0066, consistency=0.67, class=C</p>
+</li>
+<li>
+<p>average_share_turnover_annual: IC=-0.0220, consistency=0.00, class=A</p>
+</li>
+<li>
+<p>bbic: IC=+0.0302, consistency=0.67, class=A</p>
+</li>
+<li>
+<p>bias_5: IC=-0.0083, consistency=0.00, class=C</p>
+</li>
+<li>
+<p>bias_6: IC=-0.0103, consistency=0.67, class=C</p>
+</li>
+<li>
+<p>bias_60: IC=-0.0102, consistency=0.67, class=C</p>
+</li>
+<li>
+<p>body_ratio: IC=-0.0057, consistency=0.67, class=A</p>
+</li>
+<li>
+<p>boll_up: IC=-0.0127, consistency=0.60, class=A</p>
+</li>
+<li>
+<p>breakout_strength_20: IC=-0.0098, consistency=0.67, class=C</p>
+</li>
+<li>
+<p>clo_5d_60d: IC=-0.0109, consistency=0.57, class=A</p>
+</li>
+</ul>
+<hr />
+<h2 id="10-行业方向翻转检测">10. 行业方向翻转检测</h2>
+<table>
+<thead>
+<tr>
+<th>行业</th>
+<th>因子数</th>
+<th>短/长比例</th>
+<th>翻转率</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td></td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>| 社会服务 | 108 | 50/51 | 46.3% |</p>
+<p>| 传媒 | 108 | 44/62 | 40.7% |</p>
+<p>| 交通运输 | 108 | 43/63 | 39.8% |</p>
+<p>| 房地产 | 108 | 43/60 | 39.8% |</p>
+<p>| 非银金融 | 108 | 43/62 | 39.8% |</p>
+<p>| 银行 | 108 | 43/62 | 39.8% |</p>
+<p>| 汽车 | 108 | 42/64 | 38.9% |</p>
+<p>| 食品饮料 | 108 | 41/65 | 38.0% |</p>
+<p>| 农林牧渔 | 108 | 41/65 | 38.0% |</p>
+<p>| 国防军工 | 108 | 41/65 | 38.0% |</p>
+<p>| 商贸零售 | 108 | 41/65 | 38.0% |</p>
+<p>| 计算机 | 108 | 40/66 | 37.0% |</p>
+<p>| 机械设备 | 108 | 40/66 | 37.0% |</p>
+<p>| 医药生物 | 108 | 40/66 | 37.0% |</p>
+<p>| 环保 | 108 | 40/66 | 37.0% |</p>
+<hr />
+<h2>11. 最可信规律 (C 类 + FDR 率 &gt;= 80%)</h2>
+<ul>
+<li>
+<p>amount_ratio: IC=-0.0278, IR=-0.32, decay=0.98, consistency=1.00, rs=0.491</p>
+</li>
+<li>
+<p>aroon_down_25: IC=-0.0316, IR=-0.30, decay=0.74, consistency=nan, rs=0.790</p>
+</li>
+<li>
+<p>aroon_up_25: IC=+0.0489, IR=+0.42, decay=0.20, consistency=nan, rs=0.887</p>
+</li>
+<li>
+<p>bear_power: IC=+0.0853, IR=+0.44, decay=0.56, consistency=nan, rs=0.915</p>
+</li>
+<li>
+<p>bias_10: IC=-0.0232, IR=-0.21, decay=2.98, consistency=1.00, rs=0.780</p>
+</li>
+<li>
+<p>bias_12: IC=-0.0234, IR=-0.21, decay=2.68, consistency=1.00, rs=0.776</p>
+</li>
+<li>
+<p>bias_20: IC=-0.0230, IR=-0.21, decay=2.64, consistency=1.00, rs=0.761</p>
+</li>
+<li>
+<p>bias_24: IC=-0.0234, IR=-0.21, decay=2.53, consistency=1.00, rs=0.757</p>
+</li>
+<li>
+<p>bias_6: IC=-0.0177, IR=-0.17, decay=3.98, consistency=1.00, rs=0.796</p>
+</li>
+<li>
+<p>bias_60: IC=-0.0229, IR=-0.21, decay=2.14, consistency=1.00, rs=0.702</p>
+</li>
+<li>
+<p>boll_pct_b: IC=-0.0222, IR=-0.17, decay=0.88, consistency=0.80, rs=0.904</p>
+</li>
+<li>
+<p>breakout_strength_20: IC=-0.0128, IR=-0.14, decay=6.42, consistency=0.83, rs=0.740</p>
+</li>
+<li>
+<p>bull_power: IC=+0.0426, IR=+0.25, decay=-0.13, consistency=nan, rs=0.804</p>
+</li>
+<li>
+<p>cci_10: IC=+0.0693, IR=+0.36, decay=0.06, consistency=nan, rs=0.917</p>
+</li>
+<li>
+<p>cci_15: IC=+0.0705, IR=+0.38, decay=0.02, consistency=nan, rs=0.916</p>
+</li>
+<li>
+<p>cci_20: IC=+0.0761, IR=+0.41, decay=0.09, consistency=nan, rs=0.916</p>
+</li>
+<li>
+<p>cci_88: IC=+0.0708, IR=+0.49, decay=0.34, consistency=nan, rs=0.916</p>
+</li>
+<li>
+<p>close_open_ratio: IC=-0.0157, IR=-0.16, decay=2.20, consistency=0.83, rs=0.967</p>
+</li>
+<li>
+<p>cr_20: IC=+0.0755, IR=+0.50, decay=0.54, consistency=nan, rs=0.878</p>
+</li>
+<li>
+<p>distance_to_low_20: IC=-0.0202, IR=-0.16, decay=0.36, consistency=0.80, rs=0.711</p>
+</li>
+</ul>
+<hr />
+<h2>数据覆盖摘要</h2>
+<p>此次运行的覆盖范围请见 patterns_consolidated.csv。</p><div class="ftr">Generated 2026-07-27 · 10965 rows · 277 factors</div></div></body></html>

@@ -82,6 +82,28 @@ def read_and_merge(args):
             v2 = pd.concat([v2_15, v2_v1_only], ignore_index=True)
         else:
             v2 = v2_15
+
+    # --- Pre* CSV merge (pre100/pre200/pre300) ---
+    for _pre_key in ["pre100", "pre200", "pre300"]:
+        _pre_path = getattr(args, _pre_key, "")
+        if _pre_path and Path(_pre_path).exists():
+            _pre_df = pd.read_csv(_pre_path)
+            _pre_df = _pre_df.rename(columns={
+                "ic_mean_full": "v2_ic_mean", "ic_ir_full": "v2_ic_ir",
+                "ic_n_full": "v2_ic_n", "ic_p_full": "v2_ic_p",
+                "ic_first_60pct": "v2_ic_first", "ic_last_40pct": "v2_ic_last",
+                "ic_decay_ratio": "v2_decay", "ic_yearly_consistency": "v2_year_cons",
+                "ic_monthly_trend_slope": "v2_mtrend",
+                "fdr_significant": "v2_fdr_sig", "fdr_q_value": "v2_fdr_q",
+                "direction": "v2_dir",
+            })
+            _keep_cols = [c for c in _pre_df.columns if c in v2.columns]
+            _pre_df = _pre_df[_keep_cols]
+            _existing = set(zip(v2["factor"], v2["slicer"], v2["slice"]))
+            _pre_new = _pre_df[~_pre_df[["factor", "slicer", "slice"]].apply(
+                tuple, axis=1).isin(_existing)]
+            v2 = pd.concat([v2, _pre_new], ignore_index=True)
+            print(f"  {_pre_key}: {len(_pre_df)} total, {len(_pre_new)} new added")
     
     # --- v1 数据 (补充 lift 列) ---
     if args.v1_csv:
@@ -384,6 +406,9 @@ def main():
                     help="v1 CSV (可选)")
     ap.add_argument("--robust-score", default=str(ROOT / "scripts/cond_ic/output/robust_score_v2_fast.csv"),
                     help="robust_score CSV")
+    ap.add_argument("--pre100", default="", help="pre100 CSV (可选)")
+    ap.add_argument("--pre200", default="", help="pre200 CSV (可选)")
+    ap.add_argument("--pre300", default="", help="pre300 CSV (可选)")
     ap.add_argument("--validators", default="",
                     help="validators CSV (可选)")
     ap.add_argument("--out-dir", default=str(ROOT / "scripts/cond_ic/output"),
