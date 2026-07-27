@@ -23,6 +23,7 @@ from __future__ import annotations
 import warnings
 warnings.filterwarnings('ignore', category=RuntimeWarning)
 
+import gc
 import sys
 import time
 from pathlib import Path
@@ -262,7 +263,7 @@ def main():
                 rows.clear()
                 print(f'  >>> saved {_part_path.name}  rows={len(_pdf)}  ({time.time()-t0:.0f}s)', flush=True)
                 sys.stdout.flush()
-                
+            gc.collect()
         except Exception as e:
             print(f"  [ERR] {factor_name}: {type(e).__name__}: {e}", flush=True)
     
