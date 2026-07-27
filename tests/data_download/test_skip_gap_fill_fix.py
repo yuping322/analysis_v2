@@ -70,11 +70,11 @@ class TestShouldSkipForceFalsePartitionExists:
 
         assert fetcher._should_skip("stock_daily", ctx) is True
 
-    def test_range_middle_gap_still_skips_last_mile(self):
-        """last-mile 语义：中间缺口（06-02）但最新交易日已有 → 跳过。
+    def test_range_middle_gap_does_not_skip(self):
+        """全量缺口检查：中间缺口（06-02）即使最新交易日已有 → 不跳过。
 
-        范围模式改为 last-mile 增量（latest_existing >= latest_expected 即跳过），
-        历史中间缺口不再触发全量重拉，由 `--force` / `data backfill` 显式补漏。
+        范围模式用全量缺口检查（expected ⊆ existing 才跳过），历史缺口会触发
+        重拉修复，防止缺口被当成"已完成"而永不补齐（防止数据写坏）。
         """
         from analysis_v2.data_download.fetcher import DataFetcher
         from datetime import datetime
@@ -97,10 +97,10 @@ class TestShouldSkipForceFalsePartitionExists:
         ctx.end_date = datetime(2026, 6, 3)
         ctx.end_date_str = "2026-06-03"
 
-        assert fetcher._should_skip("stock_daily", ctx) is True
+        assert fetcher._should_skip("stock_daily", ctx) is False
 
     def test_range_missing_latest_does_not_skip(self):
-        """last-mile 语义：最新交易日（06-03）缺失 → 不跳过，增量补最新。"""
+        """全量缺口检查：最新交易日（06-03）缺失 → 不跳过，补最新。"""
         from analysis_v2.data_download.fetcher import DataFetcher
         from datetime import datetime
 
@@ -123,6 +123,47 @@ class TestShouldSkipForceFalsePartitionExists:
         ctx.end_date_str = "2026-06-03"
 
         assert fetcher._should_skip("stock_daily", ctx) is False
+
+
+class TestIncrementalRangeGapAware:
+    """_incremental_range：历史连续→只补最新；历史有缺口→全量重拉修复。"""
+
+    def _make_fetcher(self, existing):
+        from analysis_v2.data_download.fetcher import DataFetcher
+
+        fetcher = DataFetcher.__new__(DataFetcher)
+        fetcher._manager = MagicMock()
+        fetcher._manager.list_partitions = MagicMock(return_value=set(existing))
+        fetcher._ds = MagicMock()
+        fetcher._trading_days_cache = None
+        fetcher._get_trading_day_set = MagicMock(
+            return_value={"2026-06-01", "2026-06-02", "2026-06-03"}
+        )
+        return fetcher
+
+    def _make_ctx(self):
+        from datetime import datetime
+
+        ctx = MagicMock()
+        ctx.force = False
+        ctx.is_single_day = False
+        ctx.start_date = datetime(2026, 6, 1)
+        ctx.end_date = datetime(2026, 6, 3)
+        ctx.start_date_str = "2026-06-01"
+        ctx.end_date_str = "2026-06-03"
+        return ctx
+
+    def test_contiguous_history_narrows_to_latest_plus_one(self):
+        """历史 [06-01,06-02] 连续 → 只从 06-03 增量拉。"""
+        fetcher = self._make_fetcher({"2026-06-01", "2026-06-02"})
+        start, end = fetcher._incremental_range("stock_valuation", self._make_ctx())
+        assert (start, end) == ("2026-06-03", "2026-06-03")
+
+    def test_history_gap_returns_full_range(self):
+        """历史缺口（06-02 缺失，06-03 已有）→ 返回全量 range 修复缺口。"""
+        fetcher = self._make_fetcher({"2026-06-01", "2026-06-03"})
+        start, end = fetcher._incremental_range("stock_valuation", self._make_ctx())
+        assert (start, end) == ("2026-06-01", "2026-06-03")
 
 
 class TestPass1_5GapFillForce:

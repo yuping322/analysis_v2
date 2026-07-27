@@ -79,15 +79,20 @@ def load_factor_panel(factor_root: str, date: str) -> pd.DataFrame | None:
     if len(dfs) == 1:
         return dfs[0]
 
-    # 多 parquet 合并: 统一键列类型后 merge
-    join_keys = ["symbol", "date"]
+    # 多 parquet 合并: 检测键列命名（symbol/date 或 Qlib 风格 instrument/trade_date）
+    key_candidates = [["symbol", "date"], ["instrument", "trade_date"]]
+    join_keys = next(
+        (ks for ks in key_candidates if all(k in dfs[0].columns for k in ks)),
+        None,
+    )
 
-    def _ensure_key_dtype(df: pd.DataFrame) -> pd.DataFrame:
-        """确保 join_keys 列的 dtypes 一致（统一用str）。"""
+    def _ensure_key_dtype(df: pd.DataFrame, keys: list[str]) -> pd.DataFrame:
+        """确保键列 dtypes 一致（symbol/instrument 转大写 str，日期统一格式）。"""
         df = df.copy()
-        for k in join_keys:
+        date_key = keys[1]
+        for k in keys:
             if k in df.columns:
-                if k == "date":
+                if k == date_key:
                     # date dtype 不一致时 astype(str) 产生不同格式，
                     # 统一先转 datetime 再格式化为 YYYY-MM-DD
                     df[k] = pd.to_datetime(df[k], errors="coerce")
@@ -96,26 +101,30 @@ def load_factor_panel(factor_root: str, date: str) -> pd.DataFrame | None:
                     df[k] = df[k].astype(str).str.upper()
         return df
 
-    base = _ensure_key_dtype(dfs[0])
-    for extra_df in dfs[1:]:
-        extra = _ensure_key_dtype(extra_df)
-        common_keys = [k for k in join_keys if k in base.columns and k in extra.columns]
-        # 同名列的合并策略：base 全 NaN 时用 extra 填充；base 有数据则保留 base。
-        # 原实现直接 drop(columns=dup_cols) 会丢整列，导致 v3 schema 列只
-        # 有 ~1405 列而非理论上的 ~1906 列。详见 docs/plans/missing_factors_root_cause_20260723.md
-        dup_cols = [
-            c for c in extra.columns if c not in common_keys and c in base.columns
-        ]
-        if dup_cols:
-            for c in dup_cols:
-                if base[c].isna().all():
-                    base[c] = extra[c].reindex(base.index)
-            extra = extra.drop(columns=dup_cols)
-        if common_keys:
-            base = base.merge(extra, on=common_keys, how="outer")
-        else:
-            # 回退：按行 concat
-            base = pd.concat([base, extra], axis=1, ignore_index=False)
+    # 合并策略：按键对齐后逐列 combine——base（首个文件）优先，base 为 NaN 处
+    # 用后续文件填充；键并集补齐新增 symbol，列并集保留所有因子列（含全 NaN 列）。
+    # - 按键对齐（combine_first）而非按行位置（旧实现的 reindex(base.index)），
+    #   避免不同文件行序不一致时把值错配到别的 symbol 上。
+    # - 逐文件 combine_first 累积，避免按行 concat 造成的 N 倍瞬时内存膨胀。
+    # 原实现直接 drop(columns=dup_cols) 会丢整列，导致 v3 schema 列只有
+    # ~1405 列而非理论 ~1906 列。详见 docs/plans/missing_factors_root_cause_20260723.md
+    can_key_align = join_keys is not None and all(
+        all(k in df.columns for k in join_keys) for df in dfs
+    )
+    if can_key_align:
+        assert join_keys is not None  # for type-checker; guarded by can_key_align
+        base = None
+        for raw in dfs:
+            keyed = _ensure_key_dtype(raw, join_keys)
+            keyed = keyed.drop_duplicates(subset=join_keys, keep="first").set_index(
+                join_keys
+            )
+            base = keyed if base is None else base.combine_first(keyed)
+        base = base.reset_index()
+    else:
+        # 回退：无统一键列时按列拼接（保持旧行为，位置对齐），去掉重复列名
+        base = pd.concat(dfs, axis=1)
+        base = base.loc[:, ~base.columns.duplicated()]
 
     if base.empty:
         return base
