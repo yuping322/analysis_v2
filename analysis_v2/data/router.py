@@ -963,7 +963,7 @@ class AutoDataSource(AbstractDataSource):
                     logger.info(f"{func_name}: {source_name} hit (%.1fs)", elapsed)
                     return result
 
-_record_source_outcome(func_name, source_name, False)
+            elapsed = time.time() - t_start
             logger.info(
                 f"{func_name}: all sources exhausted (%.1fs), returning empty", elapsed
             )
@@ -1285,34 +1285,34 @@ _record_source_outcome(func_name, source_name, False)
                         continue
 
                 except Exception as e:
-error_type = classify_error(e)
+                    error_type = classify_error(e)
 
-        if error_type == ErrorType.RETRYABLE:
-            if attempt < max_retries:
-                delay = backoff * (backoff_factor**attempt)
-                logger.warning(
-                    f"{source_name}.{method_name} failed (retryable), "
-                    f"attempt {attempt + 1}/{max_retries}, "
-                    f"retrying in {delay:.1f}s: {e}"
-                )
-                time.sleep(delay)
-                continue
-            logger.error(
-                f"{source_name}.{method_name} failed after {max_retries} retries: {e}"
-            )
-        elif error_type == ErrorType.API_ERROR:
-            logger.error(
-                f"{source_name}.{method_name} failed (api_error): {e}"
-            )
-        elif error_type == ErrorType.FATAL:
-            logger.error(f"{source_name}.{method_name} failed (fatal): {e}")
+                    if error_type == ErrorType.RETRYABLE:
+                        if attempt < max_retries:
+                            delay = backoff * (backoff_factor**attempt)
+                            logger.warning(
+                                f"{source_name}.{method_name} failed (retryable), "
+                                f"attempt {attempt + 1}/{max_retries}, "
+                                f"retrying in {delay:.1f}s: {e}"
+                            )
+                            time.sleep(delay)
+                            continue
+                        logger.error(
+                            f"{source_name}.{method_name} failed after {max_retries} retries: {e}"
+                        )
+                    elif error_type == ErrorType.API_ERROR:
+                        logger.error(
+                            f"{source_name}.{method_name} failed (api_error): {e}"
+                        )
+                    elif error_type == ErrorType.FATAL:
+                        logger.error(f"{source_name}.{method_name} failed (fatal): {e}")
 
-        if method_name == func_name:
-            _record_source_outcome(func_name, source_name, False)
-            self._circuit_breaker.record_failure(source_name)
-            break
+                    if method_name == func_name:
+                        _record_source_outcome(func_name, source_name, False)
+                        self._circuit_breaker.record_failure(source_name)
+                        break
 
-    return None
+        return None
 
     def _call_with_timeout(self, method, args, kwargs, source_name, method_name):
         """Call a method with a timeout using a daemon thread."""

@@ -4988,10 +4988,10 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 result = result[result["pub_date"] >= pd.Timestamp(start_date)]
             if end_date:
                 result = result[result["pub_date"] <= pd.Timestamp(end_date)]
-        return result[["pub_date", "title", "org", "ptype", "url"]]
-    except Exception as e:
-        logger.warning("_fetch_policy_news_fallback: %s", e)
-        return pd.DataFrame()
+            return result[["pub_date", "title", "org", "ptype", "url"]]
+        except Exception as e:
+            logger.warning("_fetch_policy_news_fallback: %s", e)
+            return pd.DataFrame()
 
     def get_policy_news(
         self, start_date: str | None = None, end_date: str | None = None

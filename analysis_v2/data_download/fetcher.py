@@ -2820,7 +2820,10 @@ class DataFetcher:
                 inc_start_no_sym, inc_end_no_sym = self._incremental_range(
                     table_name, ctx
                 )
-                kwargs = {**kwargs, "start_date": inc_start_no_sym, "end_date": inc_end_no_sym}
+                if "start_date" in params:
+                    kwargs["start_date"] = inc_start_no_sym
+                if "end_date" in params:
+                    kwargs["end_date"] = inc_end_no_sym
                 raw = method(**kwargs)
                 if raw is None:
                     return 0

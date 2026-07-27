@@ -362,6 +362,11 @@ def _get_existing_cols(
     all_nan: set = set()
     seen_corrupted = False
     for parquet_file in _glob.glob(os.path.join(date_dir, "*.parquet")):
+        # _partial_* 是护栏重定向的暂存文件（小宇宙/瘦身覆盖），不代表该日期
+        # 因子已完整计算——若计入 existing_cols 会让增量运行跳过重算，令正式
+        # factors_*.parquet 永远补不齐这些列（与读侧 glob 语义保持一致）。
+        if os.path.basename(parquet_file).startswith("_partial_"):
+            continue
         try:
             pf = pq.ParquetFile(parquet_file)
             cols = set(pf.schema_arrow.names) - {"date", "symbol"}
