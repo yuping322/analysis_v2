@@ -32,14 +32,15 @@ analysis_v2/
 ├── signals/       # 信号检测（金叉死叉、背离、RSRS 等）
 ├── timing_engine/ # 择时引擎
 ├── backtesting/   # 回测、组合优化、风控
-├── evaluation/    # 因子评估（IC、FDR、Tear Sheet）
+├── evaluation/    # 因子评估（IC、FDR、Tear Sheet）~44k行/189文件
 ├── factor_batch/  # 批量因子计算（新引擎）
-├── mining/        # 遗传算法因子挖掘
+# ── mining 已整合至 ml/ + cli_commands/mine.py
 ├── ml/            # 机器学习（LightGBM、XGBoost）
 ├── scoring/       # 投资评分（ETF / 主动基金 / 组合 / 拥挤度）
 ├── strategies/    # 策略唯一家：base/templates/registry + legacy/production/composite/regime
 │                  # 全部策略只在此注册（ALL_STRATEGIES），无仓库根目录平行版本（ADR-0004）
 ├── attribution/   # 收益归因
+├── visualization/ # 图表、报告生成、绘图（matplotlib/plotly）
 ├── api/           # 统一 API 层（do / list_presets / quick_eval / evaluate_factors 等）
 ├── cli_commands/  # CLI 子命令
 └── docs/          # 设计文档
@@ -131,6 +132,8 @@ ruff check . && ruff format . # lint + 格式化
 mypy analysis_v2/            # 类型检查
 
 analysis-v2 --help           # CLI
+analysis-v2 doctor <脚本路径> # 脚本反模式检查
+analysis-v2 task create <模板> # 从模板生成脚本
 ```
 
 ### 数据同步
@@ -144,6 +147,12 @@ analysis-v2 data sync daily
 
 # 同步批量数据（财务、宏观）
 analysis-v2 data sync bulk
+
+# 同步基金元数据（季频，不自带每日跑）
+analysis-v2 data sync funds
+
+# 同步新闻情感数据（按需）
+analysis-v2 data sync news
 
 # 同步全部数据
 analysis-v2 data sync all
@@ -326,6 +335,9 @@ For multi-step tasks, state a brief plan:
 | "生成周报" / "跑一下日报" | `docs/tasks/report.md` |
 | "更新数据" / "同步数据" | `docs/tasks/data_sync.md` |
 | 任何命令报错 | `docs/tasks/error_recovery.md` |
+
+| "新增策略" / "注册策略" | `docs/tasks/add_strategy.md` |
+| "事件挖掘" / "规则引擎" | `docs/tasks/event_mining.md` (⚠️ 尚未实现) |
 
 **模糊请求的处理**：
 - 用户只说"做个分析"但没说哪个因子 / 哪个时间 → 先问 1 个最关键的问题（其他用合理默认）
@@ -531,6 +543,13 @@ PLANS 中已注册：`daily` / `bulk` / `event` / `ondemand`(别名) / `all` / `
 
 ## 变更历史
 
+- 2026-07-28 **AGENTS.md + docs/tasks/ 跨文件清理 (P0-P4 修复)**:
+  1. **断裂引用修复 (P0)**: 7 个 task 文件中 `docs/task_automation_plan_20260701.md` 路径修正为 `docs/plans/`。`data_sync.md` 中 `数据源字段血缘完整文档` 路径修正为 archive 目录。`ml_train.md` 删除不存在文档。
+  2. **不存在的命令引用清理 (P0)**: `data_sync.md` 删除不存在的 `data qa` 引用。`event_mining.md` 标注为“设计草案”，说明模块和 CLI 尚未实现。
+  3. **行号引用全面替代 (P1)**: 所有 task 文件中 `research.py:3xxx` 等过时行号引用替换为实际文件路径（`mine.py`、`report_commands.py`、`research_cmds.py`），因 `research.py` 已从 5000+ 行重构为 1371 行。
+  4. **AGENTS.md 正文同步 (P2)**: 数据同步常用命令补充 `funds`/`news`。`doctor` 和 `task create` 加入常用命令章节。任务模式表补充 `add_strategy.md` 和 `event_mining.md`。
+  5. **过时路径清理 (P4)**: `data_sync.md` 中 `_sync_log.jsonl` 更新为 `data_cache/temp/audit/<run_id>/manifest.json`。
+
 - 2026-07-25 **full-scan 评估链 10 项修复 + stock_daily 三复权行读侧加固**:
   1. **`ic_t_stat` 错列 (P0)**: `scripts/debug/_full_eval_render_html.py::_normalize_results_p1` 旧版把 `ic_ir` 直接复制进 `ic_t_stat`（1124/1124 行全错）；现改为推导 `t = ic_ir × √n_dates`（与 scipy ttest 数值等价），新版 `fast_ic_eval` 已直接输出真 t-stat。
   2. **gate_results.csv `ic_ir` 名不副实 (P0)**: `scripts/debug/_full_eval_v5_p2_redo.py` 用 facade `ic_summary["ir"]`（= t-stat 的兼容字段）填 `ic_ir` 列；改用 `true_ir`（mean/std 真 IR）。同时 p2_redo 窗口从硬编码 2024-01-01 改为读 `<src>/result.json` 的 start/end（可用 --start/--end 覆盖），修掉 gate 统计与 P1 窗口不一致导致的 champions 漂移。
@@ -713,7 +732,7 @@ PLANS 中已注册：`daily` / `bulk` / `event` / `ondemand`(别名) / `all` / `
 - 2026-07-03 修复 market_state.py 惰性导入 Bug（MarketState / compute_state_conditional_alpha / SentimentCycleRegimeSignal），修复 market state run 数据不存在时的崩溃
 - 2026-07-03 全面测试 12+ CLI 命令及其子命令，全部通过
 - 2026-07-03 AGENTS.md 补充 FactorCache 高层 API 入口（`core/factor_cache.py`，与 `core/cache/manager.py` 的 FactorCacheManager 并存；前者面向因子面板读取，后者偏底层存取）；ExprEvaluator→compile_formula；修正 4 处 typo（analyse-v2→analysis-v2）
-- 2026-07-01 追加 3 章节（任务模式 / 输出约定 / 错误处理），来源 `docs/task_automation_plan_20260701.md` §3.2 / §3.5。配套 7 个任务模板见 `docs/tasks/`。
+- 2026-07-01 追加 3 章节（任务模式 / 输出约定 / 错误处理），来源 `docs/plans/task_automation_plan_20260701.md` §3.2 / §3.5。配套 7 个任务模板见 `docs/tasks/`。
 
 ---
 

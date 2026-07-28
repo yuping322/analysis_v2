@@ -206,4 +206,4 @@ ls -lt data_cache/temp/backtest/ | head -5
 - 主 CLI 入口：`analysis_v2/cli.py`
 - 错误处理基类：`analysis_v2/core/exceptions.py`
 - 路径常量：`analysis_v2/core/config.py:60-90`
-- v2 计划：`docs/task_automation_plan_20260701.md`
+- v2 计划：`docs/plans/task_automation_plan_20260701.md`

@@ -145,6 +145,9 @@ class IndustryRotationV1:
             "gate_breadth_threshold", self.GATE_BREADTH_THRESHOLD))
         gate_vol = float(kwargs.get(
             "gate_vol_spike_multiple", self.GATE_VOL_SPIKE_MULTIPLE))
+        use_news_gate = bool(kwargs.get("use_news_gate", False))
+        news_score_threshold = float(kwargs.get(
+            "news_score_threshold", -0.3))
 
         dmi = factor_panels.get(self.FACTOR_DMI)
         eps = factor_panels.get(self.FACTOR_YOY_EPS)

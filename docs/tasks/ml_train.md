@@ -130,8 +130,7 @@ analysis-v2 research ml --drift-check
 
 ## 参考
 
-- 主命令：`analysis_v2/cli_commands/research.py:3439` (ml)
+- 主命令：`analysis_v2/cli_commands/mine.py` (ml)
 - ML 框架：`analysis_v2/ml/`
 - 标签定义：`analysis_v2/ml/label.py`
-- 校准与漂移：`docs/QuantGPT_v2_ML方案总结.md`
-- v2 计划：`docs/task_automation_plan_20260701.md`
+- v2 计划：`docs/plans/task_automation_plan_20260701.md`

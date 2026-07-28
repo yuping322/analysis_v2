@@ -1,6 +1,13 @@
 # Task: 实时新闻事件挖掘 (Event Mining)
 
-> **状态**: 活跃 | **类别**: 任务手册 | **更新**: 2026-07-08
+> **状态**: 设计草案 | **类别**: 任务手册 | **更新**: 2026-07-08
+>
+> **⚠️ 尚未实现**
+>
+> 以下 CLI 和模块均为路线图计划，当前 `analysis_v2/event_mining/` 模块和 `analysis-v2 event-mine` 命令均不存在。
+> Agent 看到用户说相关话题时应告知“这是 P2 计划中的内容，尚未实现”。
+> 如需构建事件挖掘，走 `docs/design/event_mining_plan.md` 设计方案先行讨论。
+
 
 > 用户要做"用 timing_engine + signals 构建实时新闻事件挖掘"时,Agent 走这里。
 > 完整方案见 `docs/design/event_mining_plan.md`。

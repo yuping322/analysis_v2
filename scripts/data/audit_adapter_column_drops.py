@@ -20,6 +20,8 @@ from __future__ import annotations
 import argparse
 import ast
 import csv
+import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -260,17 +262,79 @@ def _write_csv(results: list[FunctionAudit], out_dir: Path) -> Path:
     return csv_path
 
 
+def _write_json(results: list[FunctionAudit], out_dir: Path) -> Path:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    json_path = out_dir / "column_drops_report.json"
+    documented = _load_change_log_documentation(out_dir.parent)
+    payload = {
+        "timestamp": datetime.now().isoformat(),
+        "total_functions": len(results),
+        "functions": [],
+        "summary": {"high": 0, "info_no_filter": 0, "documented_drops": 0},
+    }
+    for r in results:
+        dropped = sorted(r.dropped)
+        if not dropped or not r.has_whitelist:
+            continue
+        severity = "high"
+        if r.mapped:
+            documented_cols = [c for c in dropped if c in documented]
+            undocumented_cols = [c for c in dropped if c not in documented]
+            if documented_cols and not undocumented_cols:
+                severity = "documented"
+                payload["summary"]["documented_drops"] += 1
+        entry = {
+            "file": Path(r.file).name,
+            "function": r.function,
+            "lineno": r.lineno,
+            "dropped_columns": dropped,
+            "severity": severity,
+            "documented": [c for c in dropped if c in documented],
+            "undocumented": [c for c in dropped if c not in documented],
+            "notes": r.dynamic_notes,
+        }
+        payload["functions"].append(entry)
+        if severity == "high":
+            payload["summary"]["high"] += 1
+        else:
+            payload["summary"]["info_no_filter"] += 1
+    json_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    return json_path
+
+
+def _load_change_log_documentation(out_dir: Path) -> set[str]:
+    """从 CHANGE_LOG.md 提取文档化的列丢弃行为。"""
+    change_log = out_dir.parent.parent.parent / "CHANGE_LOG.md"
+    if not change_log.exists():
+        return set()
+    text = change_log.read_text(encoding="utf-8")
+    # 匹配 "事件 N" 下提到的列名：*_pct 格式或引号内列名
+    documented = set()
+    for m in re.finditer(r"(?:事件\s*\d+[^\n]*|列[^\n]*[:：]\s*)(.+)", text):
+        line = m.group(1)
+        for col in re.findall(r"\*\w+_pct|[\w_]+_pct|[\w]+_rate", line):
+            documented.add(col.strip("*"))
+    # 硬编码已知事件（避免依赖 CHANGE_LOG 格式变化）
+    documented.update(
+        {"net_inflow_pct", "large_net_inflow_pct", "super_large_net_inflow_pct",
+         "small_net_inflow_pct", "medium_net_inflow_pct"}
+    )
+    return documented
+
+
 def run_audit(files: list[Path], out_dir: Path) -> tuple[list[FunctionAudit], Path]:
     results: list[FunctionAudit] = []
     for p in files:
         results.extend(audit_file(p))
     csv_path = _write_csv(results, out_dir)
+    json_path = _write_json(results, out_dir)
     high = [r for r in results if r.dropped and r.has_whitelist]
     print(f"audited {len(files)} files, {len(results)} functions with maps/whitelists")
     print(f"HIGH (mapped but dropped): {len(high)} functions")
     for r in high:
         print(f"  {Path(r.file).name}:{r.lineno} {r.function} -> {sorted(r.dropped)}")
     print(f"csv: {csv_path}")
+    print(f"json: {json_path}")
     return results, csv_path
 
 

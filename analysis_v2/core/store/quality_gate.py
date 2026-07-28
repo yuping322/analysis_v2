@@ -17,6 +17,9 @@
     all_null_column    schema 列全为空                              INFO
     date_out_of_range  日期在未来（>明天）或过于久远（<1990）        WARNING
     unit_suspect       amount/volume/market_cap 量级疑似单位错误     WARNING
+    adapter_schema_extra  adapter 输出含 schema 外列               INFO
+    adapter_schema_drop   adapter 输出缺失 schema 列               WARNING
+    adapter_all_null_schema_col schema 列在输出中全空              INFO
 
 用法:
     from analysis_v2.core.store.quality_gate import check_quality
@@ -288,12 +291,58 @@ def _check_unit_sanity(df: pd.DataFrame, issues: list[QualityIssue]) -> None:
         n_bad = int(((vals > 0) & (vals < floor)).sum())
         # 少量小值可能是正常数据（如停牌股 volume 很小），超过 5% 才报
         if n_bad and n_bad > n * 0.05:
+                issues.append(
+                    QualityIssue(
+                        check="unit_suspect",
+                        severity=Severity.WARNING,
+                        count=n_bad,
+                        detail=msg,
+                    )
+                )
+
+
+def _check_adapter_output_schema(
+    df: pd.DataFrame, schema: dict[str, str] | None, issues: list[QualityIssue]
+) -> None:
+    """适配器输出与注册 schema 的对齐检查（列契约一致性）。
+
+    - df 有但 schema 无的列：adapter_schema_extra（INFO，静默丢列的早期预警）
+    - schema 有但 df 无的列：adapter_schema_drop（WARNING，列缺失）
+    - schema 有且 df 有但全空的列：adapter_all_null_schema_col（INFO）
+    """
+    if not schema:
+        return
+    df_set = set(df.columns)
+    sch_set = set(schema)
+    extras = df_set - sch_set
+    missing = sch_set - df_set
+    if extras:
+        issues.append(
+            QualityIssue(
+                check="adapter_schema_extra",
+                severity=Severity.INFO,
+                count=len(extras),
+                detail=f"adapter 输出含 schema 外列：{sorted(extras)}（可能需 filter_to_schema）",
+            )
+        )
+    if missing:
+        issues.append(
+            QualityIssue(
+                check="adapter_schema_drop",
+                severity=Severity.WARNING,
+                count=len(missing),
+                detail=f"adapter 输出缺失 schema 列：{sorted(missing)}",
+            )
+        )
+    pk_cols = {"date", "ts_code"}
+    for col in sch_set:
+        if col in df.columns and col not in pk_cols and df[col].isna().all():
             issues.append(
                 QualityIssue(
-                    check="unit_suspect",
-                    severity=Severity.WARNING,
-                    count=n_bad,
-                    detail=msg,
+                    check="adapter_all_null_schema_col",
+                    severity=Severity.INFO,
+                    count=0,
+                    detail=f"schema 列 {col} 全部为空（适配器可能未填充）",
                 )
             )
 
@@ -324,6 +373,7 @@ def check_quality(
     _check_null_ratio(df, schema, issues)
     _check_date_range(df, issues)
     _check_unit_sanity(df, issues)
+    _check_adapter_output_schema(df, schema, issues)
     return report
 
 
