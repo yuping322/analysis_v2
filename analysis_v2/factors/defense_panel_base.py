@@ -170,7 +170,11 @@ def _fetch_event_rows(
         )
         for d in live_dates:
             dstr = d.strftime("%Y-%m-%d")
-            df = _fetch_event(subdir, date=dstr, write_cache=True)
+            # write_cache=False：event_live._write_to_cache 是裸 df.to_parquet
+            # （无原子写/无质量门/无锁），多个因子进程并发拉同一天数据会互相
+            # 踩踏同一目标文件。因子计算只读内存结果，不依赖这份缓存落盘；
+            # 需要跨进程复用的落盘缓存只应由 data sync 域写（P0 并发缺陷）。
+            df = _fetch_event(subdir, date=dstr, write_cache=False)
             if df is None or df.empty:
                 continue
             keep = [col for col in cols_needed if col in df.columns]
@@ -296,7 +300,8 @@ def load_industry_close_panel(
     rows: list[pd.DataFrame] = []
     for d in live_dates:
         dstr = d.strftime("%Y-%m-%d")
-        df = _fetch_event("industry_daily", date=dstr, write_cache=True)
+        # write_cache=False：见上方 _fetch_event_rows 同款注释。
+        df = _fetch_event("industry_daily", date=dstr, write_cache=False)
         if df is None or df.empty:
             continue
         if "industry_code" not in df.columns or "close" not in df.columns:

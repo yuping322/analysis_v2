@@ -1,7 +1,9 @@
 # Task: 错误排查 (Error Recovery)
-> **状态**: 活跃 | **类别**: 任务手册 | **更新**: 2026-07-02
+> **状态**: 活跃 | **类别**: 任务手册 | **更新**: 2026-07-28
 
 > 跨任务急救手册。Claude Code 跑任何 analysis-v2 命令遇到错误时**先读这个文件**。
+> 公共约定见 [`_common.md`](_common.md)——尤其 §一并发红线，
+> **"结果莫名其妙"的第一嫌疑是并发**，不是代码 bug。
 
 ## 触发条件
 
@@ -25,20 +27,30 @@
 
 **诊断**：
 ```bash
+analysis-v2 factor list --cache
 analysis-v2 factor list --json | jq '.[] | select(.name | contains("xxx"))'
+analysis-v2 factor diagnose <name>      # NaN 率 / 值分布 / 依赖链 / schema 位置
 ```
 
 **修复**：
 - 拼写错：纠正名字
-- 因子没算：`analysis-v2 factor compute pool --name <name> --pool <pool> --start <start> --end <end>`
-- 因子在外部源：检查 `data_cache/factors/*.parquet` 文件名映射
+- 因子没算：
+  ```bash
+  analysis-v2 factor factor-batch --start-date <起> --end-date <止> --pool <池>
+  ```
+  ⚠️ **没有** `factor compute pool --name` 这个命令（旧版手册的错）。
+  `factor pool` 是全池扫描，不接受 `--name`/`--pool`。
+- 因子在外部源：`analysis-v2 factor external --help`
 
 ### 行情数据缺失（`DataSourceError` / 行情未同步）
 
 **修复**：
 ```bash
-analysis-v2 data sync daily --start-date <date> --end-date <date>
+analysis-v2 data sync daily --start <date> --end <date>
 ```
+
+⚠️ 是 `--start` / `--end`，**不是** `--start-date` / `--end-date`（旧版手册的错）。
+补单张表加 `--tables <表名>`（复数）。
 
 若是节假日数据缺失（正常），跳过该日期。
 
@@ -46,11 +58,11 @@ analysis-v2 data sync daily --start-date <date> --end-date <date>
 
 **诊断**：
 ```bash
-# 看可用命名池：pool 子命令直接接池名位置参数
+analysis-v2 data pool <池名>       # 位置参数，列出成分股代码
 ```
 
 **修复**：
-- 命名池拼错：换 `HS300` / `ZZ500` / `all`
+- 命名池拼错：`HS300` `ZZ500` `ZZ800` `CYBZ` `ZXBZ` `A` `AA` `small` `small_25`
 - 指数代码错：用 `000300.SH` / `000905.SH` 等
 - 文件路径错：检查文件存在且格式对（一行一个代码）
 
@@ -104,7 +116,8 @@ df -h data_cache/
 ### TimeoutError (>7200s)
 
 **修复**：
-- 加 `--background`，但注意 `task` 域不存在；建议在终端前台运行或使用 nohup 后台执行
+- 加 `--background --timeout <秒>`，但**没有查询 task_id 的 CLI**（见 `_common.md` §三），
+  只能看 `logs/<run_id>/` 与产物目录
 - 长任务本来就应该用后台模式
 
 ### 数据源 API 错误（`AKShareError` / `TushareError`）
@@ -112,9 +125,25 @@ df -h data_cache/
 **自动处理**：`AutoDataSource` 已实现多源回退 + Circuit Breaker。
 **仍失败**：
 ```bash
-analysis-v2 data meta   # 看数据源状态
+analysis-v2 data meta list-sources
 ```
 若全部不可用：暂停任务，提示用户检查网络 / API key。
+
+⚠️ 熔断器状态是**进程内**的，多进程各熔各的——又一条不要并发跑的理由。
+
+### 结果诡异但不报错（数值突变 / 前后不一致 / 因子列凭空消失）
+
+**第一嫌疑是并发**，不是代码 bug。检查：
+
+```bash
+ps aux | grep -E "analysis-v2 (factor|data|eval)" | grep -v grep
+ls -lt data_cache/factors/<年>/<日期>/          # 有 _partial_* 文件说明写入被护栏拦过
+ls -lt data_cache/temp/audit/                   # 看最近的 sync manifest / pipeline 审计
+```
+
+已知的并发损坏形态见 `_common.md` §一 与
+`docs/plans/data_factor_lifecycle_plan_20260728.md` §2.4-2.9。
+**确认有并发 → 串行重跑一遍，不要在损坏结果上继续分析。**
 
 ### traceback 是 vectorbt / numpy / pandas 内部
 
@@ -133,18 +162,34 @@ analysis-v2 data meta   # 看数据源状态
 2. 提供诊断建议（见下方）
 3. **不要**反复重试或换股票池硬挤出显著性
 
-**诊断建议**：
-- 换 `--horizon`（1, 5, 10）看不同预测期
-- 换股票池（HS300 / ZZ500 / 行业）
-- 加中性化（`--neutralize industry,size`）
-- 检查因子方向：`--direction long/short/both`
-- 检查数据完整性：因子覆盖率 < 80% 可能数据有问题
+> ⏳ **部分临时** — 失效条件：`analysis-v2 factor triage` 落地后，
+> 下面的**手工判定步骤**改为"跑 triage，按 verdict 处理"；
+> 但三种 verdict 的**解释**（尤其"FACTOR_WEAK 为什么不该重跑"）永久保留。
+
+**先分流，再决定要不要重跑**（三选一，不要跳过这一步）：
+
+```bash
+analysis-v2 factor diagnose <因子名>      # NaN 率 / 值分布 / 依赖链 / schema 位置
+analysis-v2 data freshness                # 上游表是否缺日期
+```
+
+| 判定 | 证据 | 该做什么 |
+|---|---|---|
+| **DATA_GAP** | 上游表分区缺失 / 行数异常 | 补数据：`analysis-v2 data sync daily --start <起> --end <止> --tables <表>` |
+| **COMPUTE_BAD** | NaN 率高 / 常数列 / 覆盖率 < 80% | 重算因子：`analysis-v2 factor factor-batch --start-date <起> --end-date <止> --force` |
+| **FACTOR_WEAK** | 数据健康、面板健康，纯粹 IC 低 | **不要重跑**。诚实告知"因子本身弱"，这是结论不是故障 |
+
+**可以试的（有限度）**：换 `--periods`（1/5/10）看不同预测期、换评估区间。
+**不要做的**：反复换股票池直到出显著性——那是在挖 p-hacking 的坑。
+
+> 注：`--horizon` / `--neutralize` / `--direction` 这些参数**在评估命令上不存在**
+> （旧版手册的错），真实参数见 [`factor_eval.md`](factor_eval.md) 场景 A。
 
 ### Walkforward 各段 IC 不一致（不平稳）
 
 **修复**：
 - 缩短样本期，看哪一段开始衰减
-- 检查是否因子有 regime 依赖（`analysis-v2 factor eval --full` 含 regime 分析）
+- 检查是否因子有 regime 依赖：`analysis-v2 eval run --factor <名> --full`（含稳定性分析）
 
 ## 五、Claude Code 应当上报给用户的信号
 
@@ -160,14 +205,12 @@ analysis-v2 data meta   # 看数据源状态
 ## 六、健康检查（任务跑前可跑）
 
 ```bash
-# 数据新鲜度
-analysis-v2 data meta
-
-# 因子清单
+analysis-v2 data meta list-sources         # 数据源可用性
+analysis-v2 data freshness                 # 各表新鲜度
+analysis-v2 data qa inventory              # 缓存清单与健康检查
 analysis-v2 factor list --json | jq 'length'
-
-# 最近 run 健康度
-ls -lt data_cache/temp/backtest/ | head -5
+df -h data_cache/
+ps aux | grep analysis-v2 | grep -v grep   # 并发检查（见 _common.md §一）
 ```
 
 ## 七、故障排查流程图
@@ -175,14 +218,21 @@ ls -lt data_cache/temp/backtest/ | head -5
 ```
 跑命令出错
   ├─ 退出码 = 0 ？ → 不算错，可能是 warning
+  ├─ 有别的 analysis-v2 进程在跑？ → 先怀疑并发（_common.md §一），串行重跑
   ├─ stderr 含 "Error:" → 搜本文件关键字
-  ├─ 没匹配 → 跑 `analysis-v2 <cmd> --help` 检查参数
-  ├─ 仍不明 → 看 `data_cache/temp/<domain>/<run_id>/logs/` 最后 50 行
+  ├─ 没匹配 → 跑 `analysis-v2 <domain> <sub> --help` 核对参数
+  │            （手册里的参数名不一定对，--help 是唯一真相源）
+  ├─ 仍不明 → 看 `logs/<run_id>/` 与 `data_cache/temp/<category>/<run_id>/` 最后 50 行
   ├─ 仍不明 → 看 git log 最近 5 条（是不是改坏了）
   └─ 仍不明 → 完整复制给用户，标记"需人工介入"，不要自动重试
 ```
 
 ## 八、重试规则
+
+> ⏳ **临时纪律** — 失效条件：`core/lifecycle/recovery.py` 落地后，
+> **下面这张表移入配置**（`config/policy.yaml::recovery`），本节只保留
+> "什么时候必须停手问人"的判断说明。见
+> `docs/research/code_config_doc_boundary_20260728.md` §4。
 
 | 错误类型 | 最多重试次数 | 重试策略 |
 |---|---|---|
@@ -193,17 +243,13 @@ ls -lt data_cache/temp/backtest/ | head -5
 | traceback 第三方 | 0 | 报错，上报 |
 | API 配额 | 0 | 报错，等用户 |
 
-## 权限要求
-
-- `Bash(analysis-v2 *)` — 任何子命令
-- `Bash(jq *)` — 解析 JSON 输出
-- `Bash(grep *)`, `Bash(ls *)`, `Bash(cat *)` — 读取文件
-- `Bash(df -h *)` — 磁盘查询
-- `Read` — 读 docs/ 和 data_cache/ 任意文件
+> 重试上限之外还有一条**终止条件**：同一个失败单元连续 3 次仍失败 →
+> 标记"需人工介入"并停止，不要继续烧配额。
 
 ## 参考
 
-- 主 CLI 入口：`analysis_v2/cli.py`
+- 主 CLI 入口：`analysis_v2/cli.py`；域注册表 `analysis_v2/cli_commands/__init__.py`
 - 错误处理基类：`analysis_v2/core/exceptions.py`
-- 路径常量：`analysis_v2/core/config.py:60-90`
-- v2 计划：`docs/plans/task_automation_plan_20260701.md`
+- 错误处理设计：`docs/adr/0008-error-handling-rationale.md`
+- 路径常量：`analysis_v2/core/config.py`
+- 并发/生命周期治理方案：`docs/plans/data_factor_lifecycle_plan_20260728.md`

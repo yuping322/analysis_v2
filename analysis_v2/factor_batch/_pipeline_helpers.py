@@ -7,32 +7,27 @@ import logging
 import os
 import platform
 import resource
-import threading
-from collections import OrderedDict
 from datetime import datetime
 
-from ..core.config import TEMP_AUDIT_DIR
+from ..core.config import FILE_LOCK_TIMEOUT, TEMP_AUDIT_DIR
+from ..core.lock import FileLock
 from .duckdb_parquet import get_shared_connection, query_distinct_symbols
 from .types import BatchConfig
 
 logger = logging.getLogger(__name__)
 
-# 每文件写入锁（不同文件并发，同一文件串行）
-# 使用 OrderedDict + LRU 上限防止无限增长
-_MAX_WRITE_LOCKS = 2000
-_write_locks: dict[str, threading.Lock] = OrderedDict()
-_write_locks_ctl = threading.Lock()
 
+def get_write_lock(file_path: str, timeout: float = FILE_LOCK_TIMEOUT) -> FileLock:
+    """返回目标 parquet 文件的跨进程写锁（`<file_path>.lock` + fcntl.flock）。
 
-def get_write_lock(file_path: str) -> threading.Lock:
-    with _write_locks_ctl:
-        if file_path not in _write_locks:
-            if len(_write_locks) >= _MAX_WRITE_LOCKS:
-                _write_locks.popitem(last=False)
-            _write_locks[file_path] = threading.Lock()
-        else:
-            _write_locks.move_to_end(file_path)
-        return _write_locks[file_path]
+    历史上这里返回 threading.Lock（进程内锁）：两个 `factor compute` 进程对
+    同一个 file_path 做 read-modify-write（读已有列 → merge 新因子列 → 写回）
+    互不知晓，后写的会静默抹掉先写的因子列（P0 并发缺陷）。FileLock 通过
+    锁文件的 flock 提供跨进程互斥，同时对同进程内的并发线程同样有效
+    （flock 绑定 open file description，非绑定进程）。仅覆盖同机多进程，
+    不覆盖跨机器共享存储（NFS 上 flock 不可靠）。
+    """
+    return FileLock(f"{file_path}.lock", timeout=timeout)
 
 
 def validate_config(config: BatchConfig) -> None:

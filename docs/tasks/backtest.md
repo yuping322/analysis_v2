@@ -1,5 +1,7 @@
 # Task: 回测 (Backtest)
-> **状态**: 活跃 | **类别**: 任务手册 | **更新**: 2026-07-02
+> **状态**: 活跃 | **类别**: 任务手册 | **更新**: 2026-07-28
+>
+> 公共约定（输出路径 / 后台任务 / 退出码 / **并发红线**）见 [`_common.md`](_common.md)。
 
 ## 触发条件
 
@@ -14,9 +16,11 @@
 
 在跑命令前确认：
 
-- [ ] 因子已计算并存到 `data_cache/factors/factors.parquet`（如未算，跳到 factor 计算或提示用户）
-- [ ] OHLCV 行情数据同步到结束日期（看 `data_cache/market_data/`）
-- [ ] 股票池已知（HS300 / 000300.SH / 文件路径 / all_symbols.txt）
+- [ ] 因子已在缓存：`analysis-v2 factor list --cache`（未算走 [`factor_eval.md`](factor_eval.md) 场景 F）
+- [ ] OHLCV 同步到结束日期：`analysis-v2 data freshness`
+- [ ] 股票池已知：命名池 `HS300/ZZ500/ZZ800/CYBZ/ZXBZ/A/AA/small/small_25`、
+      指数代码（`000300.SH` 自动取成分）、或文件路径（一行一个代码）
+- [ ] **没有因子计算或 sync 在跑**（见 `_common.md` §一）
 
 ## 主流程（按用户场景分支）
 
@@ -87,9 +91,18 @@ analysis-v2 backtest run \
     --end <YYYY-MM-DD>
 ```
 
+### 场景 F：regime-timing 模式
+
+```bash
+analysis-v2 backtest run --mode regime-timing --help
+```
+
+`--mode` 全部可选值：`single` `batch` `compare` `walkforward` `strategy` `regime-timing`。
+
 ### 后台长任务（>30 分钟）
 
-加 `--background` 参数在后台运行（注意 `task` 域不存在，进度查看需查看日志输出）。
+加 `--background --timeout <秒>`，返回 `task_id`。
+**目前没有查询 task_id 的 CLI**——看日志与产物目录，见 `_common.md` §三。
 
 ## 预期输出
 
@@ -113,10 +126,15 @@ analysis-v2 backtest run \
 
 ## 失败处理（按错误类型）
 
+通用错误走 [`error_recovery.md`](error_recovery.md)。以下是回测特有的：
+
 ### 数据缺失
-- **因子不存在**：因子不在 `data_cache/factors/` → 提示用户跑 `analysis-v2 factor compute pool --name <因子>`
-- **行情数据缺失**：行情未同步 → 跑 `analysis-v2 data sync daily --end-date <end_date>`
-- **股票池为空**：检查 `--pool` 参数或 `data_cache/market_data/`
+- **因子不存在**：`analysis-v2 factor list --cache` 查真名；未算则跑
+  `analysis-v2 factor factor-batch --start-date <起> --end-date <止> --pool <池>`
+  （**没有** `factor compute pool --name` 这个命令）
+- **行情缺失**：`analysis-v2 data sync daily --start <起> --end <止>`
+  （是 `--start`/`--end`，**不是** `--start-date`/`--end-date`）
+- **股票池为空**：检查 `--pool` 拼写；命名池见前置检查
 
 ### 配置错误
 - **"InvalidDateRangeError"**：起始 > 结束 → 提示用户检查日期
@@ -133,21 +151,20 @@ analysis-v2 backtest run \
 
 ## 下一步建议
 
-回测成功后，Claude Code 应主动建议：
-
-1. **生成 Markdown 报告**：`analysis-v2 research report --run-id <run_id>`
-2. **Tear Sheet**：`analysis-v2 research tear-sheet --factor <因子>`
-3. **若 IC 显著**（|IC| > 0.03 且 IR > 0.5）：建议进入 walkforward 验证 → 注册到 champion
-4. **若不显著**：建议尝试不同 n_quantiles 或不同因子变换
-
-## 权限要求
-
-需要在 `.claude/settings.local.json` 已有：
-- `Bash(analysis-v2 backtest *)`（v2 计划步骤 4 会加）
-- 读取 `data_cache/**` 和 `output/**`
+1. **生成 Markdown 报告**：`analysis-v2 backtest report --input <结果路径> --all`
+   （**不是** `research report --run-id`，那个命令不存在——见 [`report.md`](report.md)）
+2. **Tear Sheet**：`analysis-v2 eval tear-sheet --help`
+3. **若显著**（|IC| > 0.03 且 IR > 0.5）：走 walkforward（场景 D）→ `analysis-v2 factor ingest` 回流冠军
+4. **若不显著**：先分流是数据问题还是因子弱，见 [`factor_eval.md`](factor_eval.md) §评估不显著。
+   **不要**靠反复换 `--n-quantiles` 挤显著性
 
 ## 参考
 
-- 主命令文件：`analysis_v2/cli_commands/backtest.py`
-- 回测引擎：`analysis_v2/backtesting/runner.py`
-- v2 计划：`docs/plans/task_automation_plan_20260701.md`
+- 主命令：`analysis_v2/cli_commands/backtest.py`
+- **唯一执行核心**：`analysis_v2/backtesting/strategy_runner.py::run_strategy_backtest`
+  （接收 weights 矩阵，算收益/成本/指标；`execute_weights` 是其原语）
+- 单因子建仓层：`analysis_v2/backtesting/factor_strategy.py::run_factor_strategy_backtest`
+  （内部委托给执行核心，**不是**第二条执行路径）
+- 统一成本假设：`analysis_v2/backtesting/cost_model.py::DEFAULT_COSTS`
+- 绩效公式：`analysis_v2/core/metrics.py`（禁止手写 `np.sqrt(252)` 另一套）
+- 架构决策：`docs/adr/0005-backtest-execution-core-consolidation.md`
