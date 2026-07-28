@@ -29,10 +29,8 @@ def compute_double_low(prices: pd.DataFrame, premiums: pd.DataFrame | None = Non
     price_rank = prices.rank(pct=True, axis=1)
     if premiums is not None:
         prem_rank = premiums.rank(pct=True, axis=1)
-        combined = 0.6 * price_rank + 0.4 * prem_rank
-    else:
-        combined = price_rank
-    return combined
+        return 0.6 * price_rank + 0.4 * prem_rank
+    return price_rank
 
 
 def walk_forward_backtest(
@@ -69,10 +67,13 @@ def walk_forward_backtest(
         if len(valid) < min_universe_size:
             continue
         w = 1.0 / len(valid)
-        weights.loc[dt:, valid] = w
+        hold_end = dt + pd.Timedelta(days=hold_days)
+        mask = (weights.index >= dt) & (weights.index <= hold_end)
+        weights.loc[mask, valid] = w
 
-    rets = close_panel.pct_change()
+    rets = close_panel.pct_change(fill_method=None)
     port_rets = (weights * rets).sum(axis=1).dropna()
+    port_rets = port_rets.replace([np.inf, -np.inf], np.nan).dropna()
 
     eval_obj = FactorEval()
     ic_series = eval_obj.ic(factor_panel, rets)
@@ -82,10 +83,10 @@ def walk_forward_backtest(
     except Exception:
         pass
 
-    if not port_rets.empty:
+    if not port_rets.empty and len(port_rets) > 1:
         cum = (1 + port_rets).cumprod()
-        ann_ret = float(cum.iloc[-1] ** (252 / max(1, len(port_rets))) - 1) if len(port_rets) > 0 else 0.0
-        sharpe = float(port_rets.mean() / port_rets.std() * np.sqrt(252)) if port_rets.std() > 0 else 0.0
+        ann_ret = float(cum.iloc[-1] ** (252 / max(1, len(port_rets))) - 1)
+        sharpe = float(port_rets.mean() / port_rets.std() * np.sqrt(252))
         max_dd = float((cum / cum.cummax() - 1).min())
     else:
         ann_ret = 0.0
@@ -162,7 +163,10 @@ def run_grid_search(daily: pd.DataFrame, start: str, end: str, logger) -> dict[s
         for hold in hold_grid:
             for rebal in rebal_grid:
                 for scoring in score_grid:
-                    result = walk_forward_backtest(factor_panel, close_panel, universe_mask, n_top=n, hold_days=hold, rebal_days=rebal, start=start, end=end)
+                    result = walk_forward_backtest(
+                        factor_panel, close_panel, universe_mask,
+                        n_top=n, hold_days=hold, rebal_days=rebal, start=start, end=end,
+                    )
                     record = {
                         "param_N": n,
                         "param_hold": hold,
@@ -216,6 +220,8 @@ def main() -> int:
         run.write_manifest(notes="Kill_1: fail — no factor")
         run.finish(1)
         return 1
+
+    logger.info("grid search done: %d combinations, best sharpe=%.4f", len(grid_result["records"]), grid_result.get("best", {}).get("lr_sharpe_net", 0))
 
     best = grid_result.get("best", {})
     best_sharpe = best.get("lr_sharpe_net", 0.0)

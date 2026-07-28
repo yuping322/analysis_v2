@@ -87,7 +87,7 @@ analysis-v2 research tear-sheet \
 ### 场景 E：ML 评估（LightGBM 模型）
 
 ```bash
-analysis-v2 research ml \
+analysis-v2 mine ml \
     --factors <因子列表> \
     --horizon 5 \
     --start <YYYY-MM-DD> \
@@ -160,8 +160,8 @@ analysis-v2 research ml \
 | 结果 | 建议下一步 |
 |---|---|
 | IC > 0.03 且 IR > 0.5（显著） | 跑 walkforward 验证 → `analysis-v2 backtest run --mode walkforward` |
-| IC > 0.02 且 IR > 0.3（可用） | 注册到 FactorRegistry → `analysis-v2 research champions-sync` |
-| 多因子都显著 | 跑 `research ensemble` 做组合 |
+| IC > 0.02 且 IR > 0.3（可用） | 注册到 FactorRegistry → `analysis-v2 mine sync` |
+| 多因子都显著 | ❌ 功能已移除（research ensemble 已被移除）
 | IC 不显著 | 检查因子逻辑 / 换数据源 / 延长评估期 |
 
 ## 权限要求

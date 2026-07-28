@@ -135,7 +135,7 @@ analysis-v2 backtest run \
 
 回测成功后，Claude Code 应主动建议：
 
-1. **生成 Markdown 报告**：`analysis-v2 research report --run-id <run_id>`
+1. **生成 Markdown 报告**：`analysis-v2 backtest report --run-id <run_id>`
 2. **Tear Sheet**：`analysis-v2 research tear-sheet --factor <因子>`
 3. **若 IC 显著**（|IC| > 0.03 且 IR > 0.5）：建议进入 walkforward 验证 → 注册到 champion
 4. **若不显著**：建议尝试不同 n_quantiles 或不同因子变换

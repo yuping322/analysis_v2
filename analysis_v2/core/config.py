@@ -133,6 +133,7 @@ TEMP_MINING_DIR = TEMP_DIR / "mining"
 TEMP_AUDIT_DIR = TEMP_DIR / "audit"
 TEMP_PIPELINE_DIR = TEMP_DIR / "pipeline"
 TEMP_PLUGINS_RUN_DIR = TEMP_DIR / "plugins_run"  # 真实数据 plugin runner 输出
+TEMP_STAGING_DIR = TEMP_DIR / "staging"  # 数据暂存：先下载到此目录，校验通过再移入正式目录
 
 # Sync manifest & webhook（每次 data sync 自动写 manifest，失败可上报 webhook）
 SYNC_WEBHOOK_URL = get_env("SYNC_WEBHOOK_URL", "")
@@ -1122,6 +1123,7 @@ __all__ = [
     "TEMP_MINING_DIR",
     "TEMP_AUDIT_DIR",
     "TEMP_PIPELINE_DIR",
+    "TEMP_STAGING_DIR",
     "SYNC_WEBHOOK_URL",
     "SYNC_WEBHOOK_LEVEL",
     "TEMP_ML_V2_DIR",

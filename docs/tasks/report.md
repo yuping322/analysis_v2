@@ -1,5 +1,11 @@
 # Task: 报告生成 (Report Generation)
-> **状态**: 活跃 | **类别**: 任务手册 | **更新**: 2026-07-02
+> **状态**: 不再维护 | **类别**: 任务手册 | **更新**: 2026-07-28
+>
+> **⚠️ 功能已移除**
+>
+> 以下 `analysis-v2 research report` 和 `analysis-v2 research weekly` 命令已被 CLI 重构移除，当前不存在。
+> 用户说“生成周报”或“跑一下日报”时，应告知此功能已不可用。
+> 替代方案：回测报告可用 `analysis-v2 backtest report`，因子报告可用 `analysis-v2 research html-report`。
 
 ## 触发条件
 
@@ -48,7 +54,6 @@ analysis-v2 research weekly \
 
 ```bash
 # 1. 数据健康检查
-analysis-v2 data qa scan --mode daily
 
 # 2. 因子最新 IC
 analysis-v2 factor eval --horizon 5 --top-k 10
@@ -121,7 +126,7 @@ ls -lt data_cache/temp/ml/ | head -5
 ## 权限要求
 
 - `Bash(analysis-v2 research *)`（v2 broad 已含）
-- `Bash(analysis-v2 data qa *)`
+- `Bash(analysis-v2 data *)`
 - `Bash(analysis-v2 factor eval *)`
 - `Bash(analysis-v2 viz *)`
 - 读 `data_cache/temp/**/result.json`

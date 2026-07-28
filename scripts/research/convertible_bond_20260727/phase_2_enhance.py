@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import logging
 import sys
 from pathlib import Path
 from typing import Any
@@ -101,10 +102,14 @@ def compute_all_factors(daily: pd.DataFrame) -> dict[str, pd.DataFrame]:
     if daily_close.empty:
         return factors
 
+    factors["double_low_price"] = compute_double_low(daily_close, None)
+    logger.info("factor: double_low_price")
+
     prem = _premium_factor(daily)
     if prem is not None and not prem.empty:
+        factors["double_low_full"] = compute_double_low(daily_close, prem)
         factors["premium_rank"] = -prem.rank(pct=True, axis=1)
-        logger.info("factor: premium_rank")
+        logger.info("factor: double_low_full + premium_rank")
 
     mom = _momentum_factor(daily_close)
     if mom is not None and not mom.empty:
@@ -128,7 +133,7 @@ def run_orthogonal_test(
     start: str,
     end: str,
 ) -> list[dict]:
-    from analysis_v2.evaluation.unified import FactorEval
+    from analysis_v2.evaluation.statistics import FactorEval
 
     rets = close_panel.pct_change().loc[start:end]
     rets = rets.reindex(columns=factor_panel.columns)
@@ -177,7 +182,7 @@ def run_orthogonal_test(
 
 def main() -> int:
     run = RunContext.create("research", "phase_2_enhance")
-    logger = setup_logging("phase_2_cb", run.log_dir / "run.log")
+    logger = setup_logging("phase_2_cb", run.log_path)
     logger.info("Phase 2: 进攻因子增强 + 正交校验")
 
     start = "2020-01-01"
@@ -190,27 +195,30 @@ def main() -> int:
         run.finish(1)
         return 1
 
-    close_panel = daily_df.pivot_table(index="trade_date", columns="ts_code", values="close", aggfunc="first")
-    universe_mask = close_panel.notna() & (close_panel > 0)
-    close_panel_filled = close_panel.fillna(0)
-
     factors = compute_all_factors(daily_df)
-    baseline = factors.get("double_low_price") or factors.get("double_low_full")
-    if baseline is None or baseline.empty:
-        logger.error("无双低因子 — Phase 1 必须先生成")
+    baselines = {k: v for k, v in factors.items() if k.startswith("double_low")}
+    if not baselines:
+        logger.error("无双低因子 — 无法评估增强因子")
         run.write_result_json({"phase": 2, "kill_2_pass": False, "error": "no double_low factor"})
         run.finish(1)
         return 1
+
+    factor_panel = sorted(baselines.items(), key=lambda x: x[0])[-1][1]
+
+    close_panel = daily_df.pivot_table(index="trade_date", columns="ts_code", values="close", aggfunc="first")
+    close_panel = close_panel.reindex(index=factor_panel.index, columns=factor_panel.columns).fillna(0)
+    universe_mask = close_panel.notna() & (close_panel > 0)
+    close_panel_filled = close_panel.fillna(0)
 
     # 对每个增强因子做 orthogonal test
     all_records = []
     for fname, fpanel in factors.items():
         # 仅取与 baseline 相同的日期和券
-        common_cols = baseline.columns.intersection(fpanel.columns)
+        common_cols = factor_panel.columns.intersection(fpanel.columns)
         if len(common_cols) < 10:
             continue
         fl = fpanel[common_cols].loc[start:end]
-        bl = baseline[common_cols].loc[start:end]
+        bl = factor_panel[common_cols].loc[start:end]
         result = run_orthogonal_test(fl, close_panel_filled[common_cols], universe_mask[common_cols], bl, start, end)
         r = result[0]
         if r["ir_increment"] > 0.05 or (abs(r["ic_residual_mean"]) > 0.02 and abs(r["residual_ir"]) > 2):

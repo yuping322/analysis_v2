@@ -330,12 +330,11 @@ For multi-step tasks, state a brief plan:
 | "批量评估这些因子：<列表>" | `docs/tasks/factor_eval.md` 场景 B |
 | "对 <A> 和 <B> 做去重" | `docs/tasks/factor_eval.md` 场景 C |
 | "生成 <因子> 的 tear sheet" | `docs/tasks/factor_eval.md` 场景 D |
-| "挖掘新因子" / "GA 跑一下" | `docs/tasks/factor_mining.md` |
-| "训练 ML 因子组合" | `docs/tasks/ml_train.md` |
-| "生成周报" / "跑一下日报" | `docs/tasks/report.md` |
+| "挖掘新因子" / "GA 跑一下" | ❌ 功能已移除（GA mining CLI 已被重构移除）
+| "训练 ML 因子组合" | `docs/tasks/ml_train.md`（CLI: `analysis-v2 mine ml`）
+| "生成周报" / "跑一下日报" | ❌ 功能已移除（CLI `research report`已被移除）
 | "更新数据" / "同步数据" | `docs/tasks/data_sync.md` |
 | 任何命令报错 | `docs/tasks/error_recovery.md` |
-
 | "新增策略" / "注册策略" | `docs/tasks/add_strategy.md` |
 | "事件挖掘" / "规则引擎" | `docs/tasks/event_mining.md` (⚠️ 尚未实现) |
 

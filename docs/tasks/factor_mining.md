@@ -1,5 +1,10 @@
 # Task: 因子挖掘 (Factor Mining)
-> **状态**: 活跃 | **类别**: 任务手册 | **更新**: 2026-07-02
+> **状态**: 不再维护 | **类别**: 任务手册 | **更新**: 2026-07-28
+>
+> **⚠️ 功能已移除**
+>
+> 以下所有 `analysis-v2 research ga-explore` 和 `analysis-v2 research mine` 命令已被 CLI 重构移除，当前不存在。
+> 用户说“挖掘新因子”或“GA 跑一下”时，应告知此功能已不可用。
 
 ## 触发条件
 
@@ -133,7 +138,7 @@ analysis-v2 research ga-explore clear --run-id <ga_run_id>
 1. **看胜出因子**：跑 `analysis-v2 research ga-explore list`
 2. **Tear Sheet**：`analysis-v2 research tear-sheet --factor <胜出因子>`
 3. **去重**：`analysis-v2 research dedup --factors <候选列表>`
-4. **同步到 champion**：`analysis-v2 research champions-sync --run-id <run_id>`
+4. **同步到 champion**：`analysis-v2 mine sync --run-id <run_id>`
 5. **若 IC 显著**：建议走 `docs/tasks/factor_eval.md` 完整评估 → walkforward
 
 ## 权限要求

@@ -23,14 +23,21 @@ from _shared import RunContext, setup_logging
 
 
 def _load_phase_result(phase: str, run_root: Path) -> dict[str, Any] | None:
-    """从各 phase run_dir 加载 result.json。"""
+    """从各 phase run_dir 加载 result.json。
+
+    支持 `research_phase_1_baseline_*` 新前缀和 `phase_1_*` 旧前缀。
+    """
     result_path = None
-    for child in run_root.parent.iterdir():
-        if child.is_dir() and child.name.startswith(f"{phase}_"):
-            candidate = child / "result.json"
-            if candidate.exists():
-                result_path = candidate
-                break
+    candidates = sorted(run_root.parent.iterdir(), key=lambda p: p.name, reverse=True)
+    for prefix in (f"research_{phase}_", f"{phase}_"):
+        for child in candidates:
+            if child.is_dir() and child.name.startswith(prefix):
+                candidate = child / "result.json"
+                if candidate.exists():
+                    result_path = candidate
+                    break
+        if result_path is not None:
+            break
     if result_path is None:
         return None
     import json

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 from ..cache.memory import DataCache
-from ..config import FILE_LOCK_TIMEOUT
+from ..config import FILE_LOCK_TIMEOUT, TEMP_STAGING_DIR
 from ..lock import FileLock
 from .duckdb import DuckDBEngine
 from .parquet import AtomicWriter, PartitionManager
@@ -78,30 +79,10 @@ class StoreManager:
         lock_key = f"{table}_{partition_value or 'all'}"
         lock_path = self._partition.lock_path(lock_key)
         with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT, allowed_base=self.base_dir):
-            file_path = self._writer.write(
-                table=table,
-                storage_layer=schema_def.storage_layer,
-                data=data,
-                partition_by=schema_def.partition_by,
+            file_path = self._staging_commit(
+                table, data, schema_def,
                 partition_value=partition_value,
-                schema=schema_def.schema,
-                primary_key=schema_def.primary_key,
             )
-
-            # Clean up stale part_*.parquet files from previous dual-write bug
-            if schema_def.partition_by and partition_value:
-                partition_path = self._partition.raw_partition_path(
-                    table,
-                    schema_def.storage_layer,
-                    schema_def.partition_by,
-                    partition_value,
-                )
-                if partition_path.exists():
-                    for old_file in partition_path.glob("part_*.parquet"):
-                        try:
-                            old_file.unlink()
-                        except OSError:
-                            logger.warning("清理旧文件失败: %s", old_file)
 
         # Post-write validation
         if file_path:
@@ -133,13 +114,18 @@ class StoreManager:
         lock_key = f"{table}_meta"
         lock_path = self._partition.lock_path(lock_key)
         with FileLock(lock_path, timeout=FILE_LOCK_TIMEOUT, allowed_base=self.base_dir):
-            file_path = self._writer.write_meta(
-                table=table,
-                data=data,
-                schema=schema_def.schema if schema_def else None,
-                primary_key=schema_def.primary_key if schema_def else None,
-                storage_layer=schema_def.storage_layer if schema_def else "meta",
-            )
+            if schema_def is None:
+                file_path = self._writer.write_meta(
+                    table=table,
+                    data=data,
+                    schema=None,
+                    primary_key=None,
+                    storage_layer="meta",
+                )
+            else:
+                file_path = self._staging_commit(
+                    table, data, schema_def, is_meta=True,
+                )
         self._invalidate_cache(table)
         return file_path
 
@@ -231,33 +217,11 @@ class StoreManager:
                     merged = merged.dropna(subset=pk_cols_present)
                 merged = merged.drop_duplicates(subset=pk_cols_present, keep="last")
 
-            self._writer.write(
-                table=table,
-                storage_layer=schema_def.storage_layer,
-                data=merged,
-                partition_by=schema_def.partition_by,
+            self._staging_commit(
+                table, merged, schema_def,
                 partition_value=partition_value,
-                schema=schema_def.schema,
-                primary_key=schema_def.primary_key,
-                preserve_extra=True,
             )
             total = len(merged)
-
-            partition_path = self._partition.raw_partition_path(
-                table,
-                schema_def.storage_layer,
-                schema_def.partition_by,
-                partition_value,
-            )
-            if partition_path.exists():
-                target_name = self._partition.generate_filename(partition_value)
-                for old_file in partition_path.glob("part_*.parquet"):
-                    if old_file.name == target_name:
-                        continue
-                    try:
-                        old_file.unlink()
-                    except OSError:
-                        logger.debug("Failed to clean old part file: %s", old_file)
 
         # Post-write validation for upsert
         if total > 0:
@@ -405,18 +369,112 @@ class StoreManager:
                     merged = merged.dropna(subset=pk_cols_present)
                 merged = merged.drop_duplicates(subset=pk_cols_present, keep="last")
 
-            self._writer.write_meta(
-                table=table,
-                data=merged,
-                schema=schema_def.schema,
-                primary_key=schema_def.primary_key,
-                storage_layer=schema_def.storage_layer,
+            self._staging_commit(
+                table, merged, schema_def,
+                is_meta=True,
             )
             total = len(merged)
 
         self._invalidate_cache(table)
         logger.info("Upsert meta %d rows to table=%s", total, table)
         return total
+
+    def _staging_commit(
+        self,
+        table: str,
+        data: pd.DataFrame,
+        schema_def,
+        partition_value: str | None = None,
+        is_meta: bool = False,
+    ) -> Path:
+        """Write data to staging temp dir → validate → atomic commit to final dir.
+
+        实现"先下载到临时目录，校验通过再复制到正式目录"的模式。
+        旧正式数据仅在验证通过后才会被替换。
+
+        Args:
+            table: 表名.
+            data: 待写入的 DataFrame（已合并/去重）.
+            schema_def: 注册的 TableSchema.
+            partition_value: 分区值，如 "2026-07-28"，meta 表传 None.
+            is_meta: True 表示 meta 表（非分区表）.
+
+        Returns:
+            最终写入路径.
+
+        Raises:
+            RuntimeError: 暂存文件损坏不可读.
+            DataQualityError: 严格模式下存在 CRITICAL 质量问题.
+        """
+        if schema_def is None:
+            raise ValueError(f"Unknown table: {table}")
+
+        # 1. Write to staging temp directory
+        staging_writer = AtomicWriter(TEMP_STAGING_DIR, strict_level="none")
+        if is_meta:
+            staging_path = staging_writer.write_meta(
+                table=table,
+                data=data,
+                schema=schema_def.schema,
+                primary_key=schema_def.primary_key,
+                storage_layer=schema_def.storage_layer,
+            )
+        else:
+            staging_path = staging_writer.write(
+                table=table,
+                storage_layer=schema_def.storage_layer,
+                data=data,
+                partition_by=schema_def.partition_by,
+                partition_value=partition_value,
+                schema=schema_def.schema,
+                primary_key=schema_def.primary_key,
+                preserve_extra=True,
+            )
+
+        # 2. Read back and validate the staged file
+        try:
+            staged_df = pd.read_parquet(staging_path)
+        except Exception as e:
+            staging_path.unlink(missing_ok=True)
+            raise RuntimeError(
+                f"Staged file for table={table} partition={partition_value} "
+                f"is corrupt/unreadable: {e}"
+            ) from e
+
+        enforce_quality_gate(
+            staged_df,
+            table,
+            schema=schema_def.schema,
+            primary_key=schema_def.primary_key,
+            partition=partition_value,
+        )
+
+        # 3. Commit to final location: clean old files → atomic rename
+        if is_meta:
+            final_dir = self.base_dir / (schema_def.storage_layer or "meta") / table
+        else:
+            final_dir = self._partition.raw_partition_path(
+                table,
+                schema_def.storage_layer,
+                schema_def.partition_by,
+                partition_value,
+            )
+
+        self._partition.ensure_dir(final_dir)
+
+        # Remove old .parquet files in final directory (preserve other files)
+        for old_file in final_dir.glob("*.parquet"):
+            old_file.unlink(missing_ok=True)
+
+        # Atomic rename: staging → final (same filesystem, rename is atomic)
+        final_path = final_dir / "data.parquet"
+        os.replace(str(staging_path), str(final_path))
+        logger.debug(
+            "Committed staging → final: table=%s partition=%s meta=%s",
+            table, partition_value, is_meta,
+        )
+
+        return final_path
 
     # ====== Read ======
 

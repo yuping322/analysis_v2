@@ -22,7 +22,7 @@
 ### 场景 A：默认 ML 训练（最常见）
 
 ```bash
-analysis-v2 research ml \
+analysis-v2 mine ml \
     --pool <HS300|all> \
     --start <YYYY-MM-DD> \
     --end <YYYY-MM-DD> \
@@ -34,7 +34,7 @@ analysis-v2 research ml \
 ### 场景 B：自定义特征集
 
 ```bash
-analysis-v2 research ml \
+analysis-v2 mine ml \
     --factors <factor1>,<factor2>,... \
     --pool <股票池> \
     --start <YYYY-MM-DD> \
@@ -45,23 +45,23 @@ analysis-v2 research ml \
 
 ```bash
 # 先评估组合
-analysis-v2 research ensemble \
+# ❌ analysis-v2 research ensemble u5df2u79fbu9664
     --factors <因子列表> \
     --pool <股票池>
 
 # 再训练
-analysis-v2 research ml --factors <胜出组合>
+analysis-v2 mine ml --factors <胜出组合>
 ```
 
 ### 场景 D：ML 模型校准 / 漂移检测
 
 ```bash
 # 校准
-analysis-v2 research ml --calibrate \
+analysis-v2 mine ml --calibrate \
     --run-id <ml_run_id>
 
 # 漂移检测（已有模型时）
-analysis-v2 research ml --drift-check
+analysis-v2 mine ml --drift-check
 ```
 
 ### 后台长任务（训练 >30 分钟）
@@ -108,7 +108,7 @@ analysis-v2 research ml --drift-check
 - 详见 `docs/tasks/error_recovery.md` §四
 
 ### 模型漂移警告
-- 跑 `analysis-v2 research ml --calibrate --run-id <run_id>` 重校
+- 跑 `analysis-v2 mine ml --calibrate --run-id <run_id>` 重校
 - 若严重：考虑重新训练或换标签
 
 ## 下一步建议
@@ -117,7 +117,7 @@ analysis-v2 research ml --drift-check
 
 1. **预测信号**：`analysis-v2 signal scan --model <run_id>`
 2. **回测**：走 `docs/tasks/backtest.md` 场景 A（用 ML 因子作输入）
-3. **校准**：`analysis-v2 research ml --calibrate --run-id <run_id>`
+3. **校准**：`analysis-v2 mine ml --calibrate --run-id <run_id>`
 4. **归档**：模型默认存 `data_cache/ml_models/`（稳定数据层）
 
 ## 权限要求
