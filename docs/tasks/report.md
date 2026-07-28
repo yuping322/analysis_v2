@@ -1,136 +1,123 @@
 # Task: 报告生成 (Report Generation)
-> **状态**: 活跃 | **类别**: 任务手册 | **更新**: 2026-07-02
+> **状态**: 活跃（**部分能力缺失，见下**） | **类别**: 任务手册 | **更新**: 2026-07-28
+>
+> 公共约定（输出路径 / 后台任务 / 退出码 / **并发红线**）见 [`_common.md`](_common.md)。
+
+## ⚠️ 先读：通用报告域不可用
+
+`analysis_v2/cli_commands/report_commands.py` 实现了 `report market` / `report weekly` /
+`report compare`，但**该模块从未注册进 CLI**（不在 `cli_commands/__init__.py::_DOMAIN_SPECS`），
+所以这些命令**跑不了**。
+
+旧版手册里的这些命令**全部不存在**，不要再用：
+
+| 旧版写的 | 真实情况 |
+|---|---|
+| `analysis-v2 research report --run-id <id>` | ✗ `research` 域下只有 `html-report` / `tear-sheet` / `dedup` / `pipeline` |
+| `analysis-v2 research report --type daily/monthly/quarterly` | ✗ 不存在 |
+| `analysis-v2 research weekly` | ✗ 已搬到 `analysis-v2 eval weekly` |
+| `analysis-v2 research tear-sheet` | ✓ 存在（`eval tear-sheet` 也可以） |
+
+**没有统一的"日报/月报/季报"入口。** 需要综合报告时，按下面的场景组合现有命令。
 
 ## 触发条件
 
-用户用 Claude Code 说以下任何一种：
-- "生成周报"
-- "跑一下日报"
-- "输出月报"
-- "生成某个 run 的 Markdown 报告"
-- "回测后给我一份报告"
+- "生成周报" / "跑一下日报" / "输出月报"
+- "生成某个 run 的报告" / "回测后给我一份报告"
 
-## 前置检查
+## 主流程（按报告类型分支）
 
-- [ ] 至少 1 个 run 已有结果（`data_cache/temp/<domain>/<run_id>/result.json`）
-- [ ] 若生成整体周报：当天数据已同步（`analysis-v2 data meta`）
-- [ ] 若生成回测报告：对应回测已完成
-
-## 主流程（按用户场景分支）
-
-### 场景 A：单个 run 的 Markdown 报告
+### 场景 A：回测报告
 
 ```bash
-analysis-v2 research report \
-    --run-id <run_id> \
-    --domain <backtest|eval|mining|ml>
+analysis-v2 backtest report --input <回测结果路径> --all
 ```
 
-### 场景 B：因子 Tear Sheet
+分章节：`--overview` `--benchmark` `--period` `--risk`（不加 `--all` 时任选其一）。
+`--output` 指定输出路径。
+
+### 场景 B：因子报告
 
 ```bash
-analysis-v2 research tear-sheet \
-    --factor <因子名> \
-    --pool <股票池> \
-    --start <YYYY-MM-DD> \
-    --end <YYYY-MM-DD>
+analysis-v2 eval tear-sheet --help        # Tear Sheet
+analysis-v2 eval html-report --help       # Plotly 交互式 HTML
+analysis-v2 eval full-report --help       # 评估 + 回测 + 仪表盘（最全）
 ```
 
-### 场景 C：周度研究管道（数据 + 评估 + 报告一条龙）
+### 场景 C：周度因子研究管道
 
 ```bash
-analysis-v2 research weekly \
-    --pool <HS300> \
-    --end <YYYY-MM-DD>
+analysis-v2 eval weekly --help
 ```
 
-### 场景 D：日报（数据健康 + 关键指标）
+（这是旧版 `research weekly` 的真实去向。）
+
+### 场景 D：市场报告
 
 ```bash
-# 1. 数据健康检查
-analysis-v2 data qa scan --mode daily
-
-# 2. 因子最新 IC
-analysis-v2 factor eval --horizon 5 --top-k 10
-
-# 3. 输出 Markdown 报告（汇总上述）
-analysis-v2 research report --type daily
+analysis-v2 market state --help       # 市场状态报告
+analysis-v2 market assess --help      # 维度显著性 + 框架验证 + 因子审计
+analysis-v2 market dims --help        # 多预设维度收益 + 显著性检验
+analysis-v2 assess-run --help         # 4d/8d/15d 预设评估
 ```
 
-### 场景 E：月报 / 季报
+### 场景 E：归因报告
 
 ```bash
-analysis-v2 research report --type monthly --end <YYYY-MM-DD>
-analysis-v2 research report --type quarterly --end <YYYY-MM-DD>
+analysis-v2 attribution report --help          # 归因 Markdown 报告
+analysis-v2 attribution ledger-report --help   # 信号账本归因周报
 ```
+
+两者都优先读缓存，`--refresh` 强制重算。
+
+### 场景 F：数据健康报告
+
+```bash
+analysis-v2 data freshness
+analysis-v2 data qa inventory
+analysis-v2 data qa quality --help    # 五维数据质量评分卡
+```
+
+### 场景 G：拼一份"日报"
+
+没有现成命令，按顺序跑并汇总：
+
+```bash
+analysis-v2 data freshness                  # 1. 数据新鲜度
+analysis-v2 data qa inventory               # 2. 存储健康
+analysis-v2 market state                    # 3. 市场状态
+analysis-v2 eval run --factor <关注的因子> --start <起> --end <止> --quick   # 4. 因子近况
+```
+
+agent 自己把四段输出汇成 Markdown。**不要**假装有 `report --type daily`。
 
 ## 预期输出
 
-### stdout
-- 报告生成进度
-- 关键指标摘要（表格）
+各命令输出位置不同：回测报告跟 `--output`；因子报告落
+`data_cache/temp/evaluation/<run_id>/`；综合报告若手工汇总，写
+`data_cache/temp/reports/<run_id>/`。路径常量见 `core/config.py`。
 
-### 输出文件
-写到 `data_cache/temp/reports/<run_id>/`：
-- `report.md` — 完整 Markdown 报告（含结论、表格、图表链接）
-- `summary.json` — 关键指标（机器读）
-- `manifest.json` — run 元数据
-- `chart_*.png` — 图表（净值曲线、IC 时序等）
+## 失败处理
 
-`<run_id>` 格式：`report_<type>_<时间戳>`
+通用错误走 [`error_recovery.md`](error_recovery.md)。报告特有的：
 
-### 退出码
-- 0 = 成功
-- 1 = 输入 run_id 不存在 / 数据缺
-- 2 = 部分图表生成失败（仍输出文字报告）
-
-## 失败处理（按错误类型）
-
-### run_id 不存在
-
-```bash
-# 查最近 runs
-ls -lt data_cache/temp/backtest/ | head -5
-ls -lt data_cache/temp/factor/ | head -5
-ls -lt data_cache/temp/mining/ | head -5
-ls -lt data_cache/temp/ml/ | head -5
-```
-
-### 数据未同步到结束日
-- 跑 `analysis-v2 data sync daily --end-date <end_date>`
-- 详见 `docs/tasks/data_sync.md`
-
-### 图表生成失败（matplotlib 字体 / 后端）
-- 检查 `MPLBACKEND` 环境变量
-- 报告**仍会输出**，只是没有图
-- 中文字体：`analysis-v2 viz chart` 支持中文显示
-
-### 中文乱码
-- 项目已有字体配置（`analysis_v2/viz/font_config.py`）
-- 若仍乱码：检查系统字体安装，viz chart 内置中文支持
+| 现象 | 处理 |
+|---|---|
+| 找不到 run 产物 | `ls -lt data_cache/temp/{backtest,evaluation,ml,reports}/ \| head` |
+| 图表生成失败（matplotlib 后端） | 检查 `MPLBACKEND`；**文字报告仍会输出**，只是没图 |
+| 中文乱码 | 项目已有字体配置（`analysis_v2/viz/`）；仍乱码时检查系统字体 |
 
 ## 下一步建议
 
-报告生成成功后：
-
-1. **分享给用户**：`cat data_cache/temp/reports/<run_id>/report.md`
-2. **关键结论摘要**：Claude Code 应主动用 3-5 句话概括要点（不要直接复制整个报告）
-3. **若发现异常**：跑 `docs/tasks/error_recovery.md` 排查
-4. **归档**：把 `report.md` 移到 `docs/reports/<date>/`（用户授权后）
-
-## 权限要求
-
-- `Bash(analysis-v2 research *)`（v2 broad 已含）
-- `Bash(analysis-v2 data qa *)`
-- `Bash(analysis-v2 factor eval *)`
-- `Bash(analysis-v2 viz *)`
-- 读 `data_cache/temp/**/result.json`
-- 写 `docs/reports/`（需要用户授权）
+1. **摘要优先**：把报告的 3-5 句结论讲给用户，**不要**整段复制报告全文
+2. 发现异常 → [`error_recovery.md`](error_recovery.md)
+3. 归档到 `docs/reports/<date>/` 需**用户授权**（写仓库目录）
 
 ## 参考
 
-- 主命令：`analysis_v2/cli_commands/report_commands.py` (report)
-- Tear Sheet：`analysis_v2/cli_commands/research_cmds.py`
-- 周管道：`analysis_v2/cli_commands/report_commands.py`
-- 报告样式：`analysis_v2/reporting/templates/`
-- v2 计划：`docs/plans/task_automation_plan_20260701.md`
+- 回测报告：`analysis_v2/cli_commands/backtest.py`（`report` 子命令）
+- 因子报告：`analysis_v2/cli_commands/eval_cmds.py`
+- 市场报告：`analysis_v2/cli_commands/market/`、`market_report.py`
+- 归因：`analysis_v2/cli_commands/attribution.py`
+- **未注册的通用报告域**：`analysis_v2/cli_commands/report_commands.py`
+  （要启用需加进 `cli_commands/__init__.py::_DOMAIN_SPECS`）

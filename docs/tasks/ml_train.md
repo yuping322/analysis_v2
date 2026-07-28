@@ -1,136 +1,129 @@
 # Task: ML 因子训练 (ML Factor Training)
-> **状态**: 活跃 | **类别**: 任务手册 | **更新**: 2026-07-02
+> **状态**: 活跃 | **类别**: 任务手册 | **更新**: 2026-07-28
+>
+> 公共约定（输出路径 / 后台任务 / 退出码 / **并发红线**）见 [`_common.md`](_common.md)。
 
 ## 触发条件
 
-用户用 Claude Code 说以下任何一种：
-- "训练 ML 因子组合"
-- "跑一下 ML 训练"
-- "用 LightGBM 训练 <标签>"
-- "ML 训练 <horizon> 日持仓"
-- "训练 <label> 因子"
+- "训练 ML 因子组合" / "跑一下 ML 训练"
+- "用 LightGBM 训练"
+- "ML 分数 → 建仓权重"
+
+## 架构前提（ADR-0009，别搞错方向）
+
+`ml/` 是**独立旁挂的分数工厂**，与 `strategies/` **零耦合**：
+
+```
+ml 训练 → ScorePanel → ml build-weights → Weights → 落盘 data_cache/ml_data/
+                                                        ↓ 手动搬运
+                                          backtesting.execute_weights（唯一执行核心）
+```
+
+- 策略**不** import ml，`StrategyContext` 里没有 ML 分数字段
+- ml **不得**自己实现收益/成本/指标计算，必须委托
+  `backtesting/strategy_runner.py::execute_weights`
+- 两者之间**没有代码路径**，产物靠文件落盘 + 人工搬运
+
+`tests/test_architecture.py::test_ml_backtest_components_delegate_execution_core` 机械看守这条。
 
 ## 前置检查
 
-- [ ] 已有 ≥10 个基础因子（`data_cache/factors/factors.parquet`）
-- [ ] 标签列已定义（默认 `ret_5` / `ret_10` / `ret_20`，可用 `factor list --labels` 看）
-- [ ] 训练样本足够（≥3 年日频；少于 2 年会欠拟合）
-- [ ] 已有 champion 因子（可选，作为输入特征）
+- [ ] 因子已算并在缓存：`analysis-v2 factor list --cache`
+- [ ] 训练样本 ≥3 年日频（<2 年会欠拟合）
+- [ ] **没有别的因子计算在跑**（见 `_common.md` §一）
 
-## 主流程（按用户场景分支）
+## 主流程
 
-### 场景 A：默认 ML 训练（最常见）
-
-```bash
-analysis-v2 research ml \
-    --pool <HS300|all> \
-    --start <YYYY-MM-DD> \
-    --end <YYYY-MM-DD> \
-    --horizon 5 \
-    --label ret_5 \
-    --n-factors 16
-```
-
-### 场景 B：自定义特征集
+### 场景 A：训练 LightGBM 因子组合
 
 ```bash
-analysis-v2 research ml \
-    --factors <factor1>,<factor2>,... \
-    --pool <股票池> \
-    --start <YYYY-MM-DD> \
-    --end <YYYY-MM-DD>
+analysis-v2 mine ml --train-end <YYYY-MM-DD> --test-end <YYYY-MM-DD>
 ```
 
-### 场景 C：先评估组合再训练（ensemble → ml）
+调参：
 
 ```bash
-# 先评估组合
-analysis-v2 research ensemble \
-    --factors <因子列表> \
-    --pool <股票池>
-
-# 再训练
-analysis-v2 research ml --factors <胜出组合>
+analysis-v2 mine ml \
+    --train-end <YYYY-MM-DD> --test-end <YYYY-MM-DD> \
+    --n-estimators 200 --learning-rate 0.05 \
+    --max-depth 6 --min-samples-leaf 20
 ```
 
-### 场景 D：ML 模型校准 / 漂移检测
+训练后直接跑分档回测：
 
 ```bash
-# 校准
-analysis-v2 research ml --calibrate \
-    --run-id <ml_run_id>
-
-# 漂移检测（已有模型时）
-analysis-v2 research ml --drift-check
+analysis-v2 mine ml --train-end <起> --test-end <止> --backtest
 ```
 
-### 后台长任务（训练 >30 分钟）
+> **旧版手册这里几乎全是错的**。真实参数只有：
+> `--train-end` `--test-end` `--n-estimators` `--learning-rate` `--max-depth`
+> `--min-samples-leaf` `--backtest` `--background` `--timeout`。
+>
+> 不存在的参数：`--pool` `--start` `--end` `--horizon` `--label` `--n-factors`
+> `--factors` `--calibrate` `--drift-check` `--l1` `--l2`。
+> 命令也不是 `research ml`——`research` 域下只有
+> `html-report` / `tear-sheet` / `dedup` / `pipeline`。
+>
+> 特征集与标签在**代码里配置**（`analysis_v2/ml/`），不是 CLI 参数。
 
-加 `--background` 后台运行（`task` 域不存在，查看日志输出）。
+### 场景 B：分数 → 权重（建仓）
+
+```bash
+analysis-v2 ml list-scores                # 已保存的 ScorePanel
+analysis-v2 ml build-weights --help       # ScorePanel → 门控建仓 → Weights
+analysis-v2 ml list-weights               # 已保存的 Weights
+```
+
+产物落 `data_cache/ml_data/`。要回测这些权重，**手动**把文件交给
+`backtesting.execute_weights`——这是设计上的唯一通路（ADR-0009），不是缺陷。
+
+### 场景 C：后台训练
+
+```bash
+analysis-v2 mine ml --train-end <起> --test-end <止> --background --timeout 7200
+```
+
+查询见 `_common.md` §三（目前只能看日志与产物目录）。
 
 ## 预期输出
 
-### stdout
-- 特征重要性排序（LightGBM gain / split）
-- 训练集 / 验证集 IC、IR
-- OOS 测试集表现
+- 模型与训练产物：`data_cache/ml_models/`（稳定层）
+- 实验产物：`data_cache/temp/ml/v2/`、`temp/ml/v3/`
+- stdout：特征重要性、训练/验证/OOS 的 IC 对比
 
-### 输出文件
-写到 `data_cache/temp/ml/<run_id>/`：
-- `result.json` — 模型指标 + 特征重要性
-- `model.pkl` — 训练好的模型（**勿提交到 git**）
-- `report.md` — 训练报告（含 OOS 表现）
-- `manifest.json` — run 元数据
-- `importance.csv` — 特征重要性表
+`model.pkl` **不要提交到 git**。
 
-`<run_id>` 格式：`ml_<label>_<horizon>_<时间戳>_<6字符>`
+## 失败处理
 
-### 退出码
-- 0 = 成功
-- 1 = 训练失败（数据缺 / 特征空）
-- 2 = 漂移警告（仍可继续）
+通用错误走 [`error_recovery.md`](error_recovery.md)。ML 特有的：
 
-## 失败处理（按错误类型）
+| 现象 | 处理 |
+|---|---|
+| 特征全 NaN / 不足 | `analysis-v2 factor list --cache` 看实际可用；`analysis-v2 data backfill --dry-run` 看缺列 |
+| OOM | 缩短训练区间；先按池算因子再训练；见 `_common.md` |
+| OOS IC < 0.02 | **这是事实不是错误**。诚实告知，不要反复调参硬挤 OOS 表现——那是在过拟合验证集 |
 
-### 特征不足 / 全 NaN
-- 检查 `data_cache/factors/factors.parquet`
-- 跑 `analysis-v2 factor list --json` 看可用因子
-- 跑 `analysis-v2 data backfill` 回填缺失列
+### 已知坑：rank 变换单调性
 
-### 训练 OOM
-- 缩小 `--n-factors`（默认 16 → 8）
-- 缩小股票池（HS300 比 all 少 ~80%）
-- 缩短日期范围
+对横截面 long/short 策略，任何单调变换（rank、zscore、`abs(rank)`）产生**相同**的
+回测指标。这是预期行为不是 bug。要比较变换效果得用非 rank-based 策略，
+或对比 directional exposure。详见 `analysis_v2/ml/__init__.py`。
 
-### OOS 表现差（IC < 0.02）
-- **这是事实，不算错**。诚实告知
-- 建议：换特征、加正则化（`--l1 --l2`）、检查标签
-- 详见 `docs/tasks/error_recovery.md` §四
+### 已知坑：`rolling_ic_series` 路径
 
-### 模型漂移警告
-- 跑 `analysis-v2 research ml --calibrate --run-id <run_id>` 重校
-- 若严重：考虑重新训练或换标签
+`data_cache/temp/ml/v3/rolling_backtest/rolling_ic_series.csv` 是无日期后缀的遗留路径，
+实际输出带日期（`rolling_ic_series_20260703.csv`）。读取时先按日期匹配，找不到再 fallback。
 
 ## 下一步建议
 
-训练成功后：
-
-1. **预测信号**：`analysis-v2 signal scan --model <run_id>`
-2. **回测**：走 `docs/tasks/backtest.md` 场景 A（用 ML 因子作输入）
-3. **校准**：`analysis-v2 research ml --calibrate --run-id <run_id>`
-4. **归档**：模型默认存 `data_cache/ml_models/`（稳定数据层）
-
-## 权限要求
-
-- `Bash(analysis-v2 research *)`（v2 broad 已含）
-- `# 查看 ML 训练输出: ls -lt data_cache/temp/ml/v3/`
-- 写 `data_cache/ml_models/`（稳定数据层）
-- 写 `data_cache/temp/ml/`（临时层）
-- 读 `data_cache/factors/`
+1. 回测 ML 信号：`analysis-v2 mine ml ... --backtest`，或走 [`backtest.md`](backtest.md)
+2. 建仓权重：场景 B
+3. 归因：`analysis-v2 attribution report --help`
 
 ## 参考
 
-- 主命令：`analysis_v2/cli_commands/mine.py` (ml)
+- 训练 CLI：`analysis_v2/cli_commands/mine.py`
+- 分数工厂 CLI：`analysis_v2/cli_commands/ml.py`
 - ML 框架：`analysis_v2/ml/`
-- 标签定义：`analysis_v2/ml/label.py`
-- v2 计划：`docs/plans/task_automation_plan_20260701.md`
+- 架构决策：`docs/adr/0009-ml-score-factory.md`
+- 执行核心：`analysis_v2/backtesting/strategy_runner.py`

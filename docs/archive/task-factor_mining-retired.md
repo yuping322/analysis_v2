@@ -1,5 +1,6 @@
 # Task: 因子挖掘 (Factor Mining)
-> **状态**: 活跃 | **类别**: 任务手册 | **更新**: 2026-07-02
+> **状态**: ⛔ 已退役（2026-07-17 GA 挖掘退役，2026-07-28 归档） | **类别**: 历史存档
+> **不要照着跑**——所有命令均已不存在，说明见文末。
 
 ## 触发条件
 
@@ -149,3 +150,32 @@ analysis-v2 research ga-explore clear --run-id <ga_run_id>
 - GA 引擎：`analysis_v2/mining/`
 - Champion 注册：`analysis_v2/cli_commands/mine.py` (champion-mine)
 - v2 计划：`docs/plans/task_automation_plan_20260701.md`
+
+---
+
+## ⚠️ 本手册已退役（2026-07-28 归档）
+
+GA 因子挖掘 / alpha-lab 管道已于 **2026-07-17 整体退役**（见 ADR-0006）。
+本文档中的**每一条命令都不存在**：
+
+- `analysis-v2 research ga-explore run/list/backtest/vectorbt/clear` — `research` 域下
+  只有 `html-report` / `tear-sheet` / `dedup` / `pipeline`
+- `analysis-v2 research mine` — 不存在
+- `analysis-v2 research weekly` — 已搬到 `analysis-v2 eval weekly`
+- `analysis-v2 research dedup` — 存在（也可用 `eval dedup`）
+- `analysis-v2 research champions-sync` — 已搬到 `analysis-v2 mine sync`
+- `analysis_v2/mining/` 模块 — 已删除，`tests/test_architecture.py::test_no_mining_module` 禁止重建
+
+**现在因子发现在哪**：独立的 **qsearch** 项目。`analysis_v2/` 与 qsearch 之间
+禁止 Python 级耦合，只通过 `analysis_v2/api/`（门面）+ 因子文件契约
+（`docs/reference/factor_file_contract.md`）通信。
+
+**仓库内仍可用的近似能力**：
+
+```bash
+analysis-v2 eval discover-groups --help   # 因子组发现 6 阶段管道
+analysis-v2 factor composite --help       # 因子组合：聚类去重 + 枚举寻优
+analysis-v2 research pipeline --help      # IC初筛→逐年稳定→WFO→回测→冗余度→组合对比
+```
+
+历史代码见 git tag `pre-mining-retirement`。保留本文件仅作历史参考，**不要照着跑**。
