@@ -37,9 +37,9 @@ class TestCLIRestructuring:
     """Verify the CLI restructuring: 14 domains (incl. assess-run + beta + cheatsheet)."""
 
     def test_10_domains(self):
-        """There must be exactly 24 domains now."""
+        """There must be exactly 29 domains now (see test_cli_registration.py::test_14_domains)."""
         from analysis_v2.cli_commands import DOMAINS
-        assert len(DOMAINS) == 24, f"Expected 24, got {len(DOMAINS)}"
+        assert len(DOMAINS) == 29, f"Expected 29, got {len(DOMAINS)}"
 
     def test_domain_paths_correct(self):
         """Each domain must have a valid module path."""
@@ -70,7 +70,7 @@ class TestCLIRestructuring:
         assert not loaded, f"Old modules implicitly loaded: {loaded}"
 
     def test_domain_names_unchanged(self):
-        """Domain names must include all 14 registered domains."""
+        """Domain names/order must match the registered set (see _DOMAIN_SPECS)."""
         from analysis_v2.cli_commands import DOMAINS
         names = []
         for d in DOMAINS:
@@ -81,7 +81,10 @@ class TestCLIRestructuring:
                      "timing", "signal", "market", "viz", "theme",
                      "attribution", "research_cmds", "assess_run", "beta",
                      "cheatsheet", "api", "doctor", "task", "dim_cmds",
-                     "etf", "strategy_commands", "fusion", "score", "ml"]
+                     "etf", "strategy_commands", "fusion", "score", "ml",
+                     "news",
+                     # 2026-07-28 P0.5 死代码清理新增：
+                     "pipeline_cli", "backtest_trace", "schema_cmds", "signal_dt"]
         assert names == expected, f"Domain order/names mismatch: {names}"
 
 

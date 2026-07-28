@@ -57,6 +57,12 @@ _DOMAIN_SPECS: list[tuple[str, str]] = [
     ("score",    f"{_PACKAGE}.score"),
     ("ml",       f"{_PACKAGE}.ml"),
     ("news",     f"{_PACKAGE}.news"),  # 2026-07-24: 注册 cli_commands/news.py（discover-concepts / sector-rank / concept-heat / collect-raw / afterhours-scan）
+    # 2026-07-28 P0.5 死代码清理（见 docs/research/code_config_doc_boundary_20260728.md §6）：
+    # 以下 3 个模块此前写了 register() 但从未接线，全库零 import 路径。
+    ("pipeline", f"{_PACKAGE}.pipeline_cli"),  # 后台任务查询（status/logs/list/cancel/wait）；run 编排子命令已删除，见模块 docstring
+    ("trace",    f"{_PACKAGE}.backtest_trace"),  # 回测决策追踪：分析某次回测某个调仓日的选股决策
+    ("schema",   f"{_PACKAGE}.schema_cmds"),  # schema 数据字典 / 质量分析报告生成
+    ("dt",       f"{_PACKAGE}.signal_dt"),  # 龙虎榜事件预测 / 回测 / regime alpha（与 signal 域概念不重叠）
 ]
 
 for _name, _path in _DOMAIN_SPECS:

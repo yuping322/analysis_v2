@@ -29,8 +29,13 @@ def _collect_leaf_commands(
 
 
 def test_14_domains() -> None:
-    """There must be exactly 24 top-level domains (incl. beta and cheatsheet)."""
-    assert len(DOMAINS) == 24, f"Expected 24 domains, got {len(DOMAINS)}"
+    """There must be exactly 29 top-level domains.
+
+    2026-07-28 P0.5 死代码清理新增 4 个（pipeline/trace/schema/dt，见
+    docs/research/code_config_doc_boundary_20260728.md §6）：之前写了
+    register() 但从未接进 _DOMAIN_SPECS，全库零 import 路径。
+    """
+    assert len(DOMAINS) == 29, f"Expected 29 domains, got {len(DOMAINS)}"
 
 
 @pytest.mark.slow
@@ -48,7 +53,9 @@ def test_all_domains_register() -> None:
         "api", "assess-run", "attribution", "backtest", "beta", "cheatsheet",
         "data", "dim", "doctor", "etf", "eval", "factor", "fusion", "market",
         "mine", "ml", "research", "score", "signal", "strategy", "task",
-        "theme", "timing", "viz",
+        "theme", "timing", "viz", "news",
+        # 2026-07-28 P0.5 死代码清理新增，见 test_14_domains 注释：
+        "pipeline", "trace", "schema", "dt",
     }
     assert registered == expected, f"Domain mismatch: {registered} != {expected}"
 
