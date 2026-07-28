@@ -11,6 +11,7 @@
 
 | 用户说 | 读 |
 |---|---|
+| "跑今天的例行" / "走一遍完整流程" / "daily" | [`daily_routine.md`](daily_routine.md) |
 | "更新数据" / "同步数据" / "补一下财务" | [`data_sync.md`](data_sync.md) |
 | "评估 <因子> 的 IC/IR" / "批量评估" / "去重" / "tear sheet" | [`factor_eval.md`](factor_eval.md) |
 | "回测 <因子>" / "对比 A 和 B" / "walkforward" | [`backtest.md`](backtest.md) |
@@ -40,6 +41,17 @@
 1. 走 `_common.md` 的公共约定，不要复制粘贴
 2. 命令能通过 `tests/test_docs_task_commands.py` 校验（见下）
 3. 在本表登记 + 在 `AGENTS.md` §任务模式 登记
+
+### 编排属于这里，不属于代码
+
+多个块串起来的流程（"同步→体检→算因子→评估→报告"）**写成手册，不写成命令**。
+块与块之间是判断（体检没过还要不要往下算？），固化成代码等于每次判断变化都要改代码。
+
+代码里只放"业务上本来就是一步"的块——中间状态对外不可见、必须原子成功或整体回退。
+判据见 `docs/research/code_config_doc_boundary_20260728.md` §3.4。
+
+> 反例：`cli_commands/pipeline_cli.py` 是个通用工作流引擎，写了 202 行、
+> 从未接线、无人使用。在有 LLM 的前提下，LLM 就是那个引擎。
 
 ---
 

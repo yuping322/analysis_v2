@@ -355,7 +355,17 @@ RECOVERY_POLICY = {
 
 ### 3.8 每日例行编排（关注点 1）
 
-新增 `analysis-v2 daily`，一条命令串起全链，**幂等 + 可断点续跑**：
+> ⛔ **本节已作废（2026-07-28）**：`analysis-v2 daily` 编排器**不建**。
+>
+> 编排不写进代码——五个块之间全是判断（体检没过还要不要往下算因子？），
+> 固化成代码等于每次判断变化都要改代码。改为
+> **[`docs/tasks/daily_routine.md`](../tasks/daily_routine.md)**，
+> 由 agent 每次按当天实际情况组装；块本身都是现成 CLI，不需要新代码。
+>
+> 判据见 `docs/research/code_config_doc_boundary_20260728.md` §3.4。
+> 下面的原设计保留作为**块清单与闸门顺序的参考**，但不作为实施目标。
+
+原设计（作废，仅供参考）：
 
 ```
 Stage 1  data sync daily          → gate → promote
@@ -435,13 +445,13 @@ ledger 游标），写进 ledger，整个 run 读同一版本：
 
 | 关注点 | 由哪部分覆盖 |
 |---|---|
-| 1 每日例行稳定 | §3.8 `daily` 编排 + `--resume` + Stage 2 闸门；§3.6 重试策略 |
+| 1 每日例行稳定 | **`docs/tasks/daily_routine.md`**（编排归文档，§3.8 的 `daily` 命令已作废）+ 各块自身幂等 |
 | 2 补数据不写坏、可融合 | §2.1 `column_coalesce`（P0）；§2.3 行数护栏下沉；§3.1 promote 走原子写+锁 |
 | 3 因子空值/效果差可打回 | §3.3 因子 gate（因子×日期粒度）；§3.5 `run rerun` |
 | 4 先临时目录再合入正式 | §3.2 staging 布局；§3.1 promote/quarantine；三套私有机制收编 |
 | 5 评估不好可打回重跑 | §3.3 评估 gate 接 quarantine；§3.5 `run show` / `run rerun` |
-| 6 自愈 + 实在跑不出来 | §3.6 `recovery.py` + `needs_human` 终止条件 |
-| 7 数据问题 vs 因子弱 | §3.7 `factor triage` 三段判定 + `retry_recommended` 字段 |
+| 6 自愈 + 实在跑不出来 | 单步重试在代码（P2-10）；**跨步骤重试与"何时停手"归 `daily_routine.md` + `error_recovery.md`** |
+| 7 数据问题 vs 因子弱 | `factor diagnose` 出证据（P2-12）+ **判定规则写 `error_recovery.md` §四**（判定引擎已砍，见 §5） |
 | 8 多因子进程并发互相写坏 | §2.4 tmp 命名、§2.5 跨进程锁、§2.6 锁文件、§3.9 写者收敛 + L1/L3 锁 |
 | 9 因子计算反过来拉数据污染 | §2.7 裸写、§3.9 拉取收敛（因子侧 `write_cache=False`）+ 架构测试冻结 |
 | 10 并发下读到撕裂的数据 | §2.8、§3.9 快照读 + promote 只追加 |
@@ -479,27 +489,50 @@ ledger 游标），写进 ledger，整个 run 读同一版本：
 P0 七条互相独立，做完即使不做后续也是净收益。第 1、4、5 三条是并发止血，
 建议**优先于**列合并那几条——并发损坏是随机的、事后无法归因的，比部分字段回写更难查。
 
+### P0.5（清债与止血，~1 天，**已完成**）
+
+> 2026-07-28 新增并执行。详细结果见
+> `docs/research/code_config_doc_boundary_20260728.md` §6。
+
+| 步骤 | 结果 |
+|---|---|
+| A. 死代码处置 | 精确重查（原"6 个模块 2311 行"的估算方法噪音较大）后：**8 个模块**——`pipeline_cli`（拆分：砍掉 `run` 编排子命令，接线查询 5 个子命令）、`backtest_trace`、`schema_cmds`、`signal_dt`（新发现） 4 个接线；`pool.py`（新发现，与 `data pool` 完全重复）删除；`_weekly_cmds`/`report_commands`/`market_report` 3 个转为白名单待裁决（与已注册命令有实质性概念重叠，需先对比输出）|
+| B. 零死代码机械看守 | `tests/test_architecture.py::test_no_new_dead_cli_modules` + 反向测试防白名单腐化。已验证：临时移除 `dt` 域会被抓出 |
+| ~~C. 删 `fetcher.py` 单表 `0.7`~~ | **撤回**：重新核实后发现不是重复实现，是写入前硬跳过 vs merge 后软告警两层不同粒度的防线，都该留。见 boundary 文档 §7 |
+
 ### P1（生命周期骨架，~1 周）
+
+> 按 C1/C4 重切：`run` 命令集缩小；接入必须一次接完两条链，不留半死代码。
 
 | 步骤 | 验证 |
 |---|---|
 | 4. `core/lifecycle/`：`open_run/gate/promote/quarantine` + ledger | 单测：pass 路径落正式目录，fail 路径正式目录零改动 |
 | 5. `core/lifecycle/locks.py` L1/L3 分层锁 + stale 回收 | 并发测试：范围不重叠的两个 compute 并行跑通；重叠的第二个被拒 |
 | 6. 架构测试冻结写者收敛（只有 promote 能写正式目录） | `pytest tests/test_architecture.py` 抓出所有旁路写入点 |
-| 7. `data sync` 接入 staging（写 staging → gate → promote） | 端到端：模拟部分响应，断言正式目录未被污染且 ledger 有 quarantine 记录 |
-| 8. `factor compute` 接入，因子级打回粒度 | 端到端：3 个坏因子被打回，其余正常合入 |
-| 9. `analysis-v2 run ls/show/rerun/promote/gc` | `run rerun` 只重跑 failed_units（对比 ledger attempt 计数） |
+| 7. `data sync` **与** `factor compute` 一次性接入 staging | 端到端两条链都跑通；**不允许只接一条**（C4：接一半 = 另一半是死代码） |
+| 8. `analysis-v2 run ls/show/rerun`（**缩小**） | `run rerun` 只重跑 failed_units。~~`promote --force`/`gc`~~ 低频运维先手工，有真实需求再加 |
 
-### P2（自愈与归因，~1 周）
+### P2（健壮性与归因，~1 周）
+
+> 按 C1/C2 重切：**砍掉** `daily` 编排器与 `triage` 判定引擎；`recovery` 缩小为单步重试。
 
 | 步骤 | 验证 |
 |---|---|
-| 10. `core/lifecycle/recovery.py` + `needs_human` 终止 | 单测：连续 3 次失败后停止重试并置位 |
-| 11. 快照读（`data_version` 落 ledger + 读缓存按版本失效） | 长跑 compute 期间并发 promote，断言两次读到的面板一致 |
-| 12. factor → 上游表依赖映射 | 抽样 20 个因子，人工核对映射正确 |
-| 13. `analysis-v2 factor triage` 三段判定 | 构造三种场景，断言 verdict 与 `retry_recommended` |
-| 14. `analysis-v2 daily` 编排 + `--resume` | 中断在 Stage 3，`--resume` 从 Stage 3 继续，前两 Stage 不重跑 |
-| 15. 更新 `docs/tasks/*.md` + `AGENTS.md`，指向新 CLI | agent 跑一遍全链，不需要人工解释 |
+| 9. 快照读（`data_version` 落 ledger + 读缓存按版本失效） | 长跑 compute 期间并发 promote，断言两次读到的面板一致 |
+| 10. 单步网络重试退避（**缩小**，不是通用重试引擎） | 单测：退避序列正确、超次数抛出。跨步骤重试归 `daily_routine.md` |
+| 11. factor → 上游表依赖映射 | 抽样 20 个因子，人工核对映射正确 |
+| 12. `factor diagnose` **增加上游表健康度字段**（不是新建 triage 判定引擎） | 输出含上游分区缺失/行数异常；**判定规则写进 `error_recovery.md`**，由 agent 读证据下结论 |
+| 13. 健壮性契约落地：`exceptions.py` 加 remediation 字段 | 关键异常带可执行的修复命令；见 boundary 文档 §2.1 |
+| 14. 更新 `docs/tasks/*.md` + `AGENTS.md` | 主要是**删除**临时纪律（见 boundary §4 收缩清单） |
+
+### 已砍掉的原步骤（记录理由，避免以后有人又捡回来）
+
+| 原步骤 | 砍掉理由 |
+|---|---|
+| `analysis-v2 daily` 编排 + `--resume` | C1：编排不进代码。改 `docs/tasks/daily_routine.md` |
+| `factor triage` 三段判定引擎 | C1+C2：判定是判断不是执行；判定阈值正是"人说不清"的那类。改为代码给证据、文档给规则 |
+| `recovery.py` 通用重试引擎 + 策略表 | C1：跨步骤重试是编排。只保留单步内的网络重试 |
+| `run promote --force` / `run gc` | C4：低频运维，没有确定需求前不写，避免又一个没人用的命令 |
 
 ---
 
