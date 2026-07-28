@@ -15,7 +15,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .base import FactorBase, FactorRegistry
+from .base import FactorRegistry, VectorizedFactorBase
 
 # ============================================================
 # 辅助: 从已有因子加载面板数据
@@ -55,7 +55,7 @@ def _get_trading_dates_300(end_date, start_date):
 
 
 @FactorRegistry.register("news_alert_count", aliases=["NEWS_ALERT_CNT"])
-class NewsAlertCount(FactorBase):
+class NewsAlertCount(VectorizedFactorBase):
     name = "news_alert_count"
     category = "news_v2"
     description = "新闻关注度: news_volume 排名 (横截面横分位数)"
@@ -82,7 +82,7 @@ class NewsAlertCount(FactorBase):
 
 
 @FactorRegistry.register("news_positive_strength", aliases=["NEWS_POS_STR"])
-class NewsPositiveStrength(FactorBase):
+class NewsPositiveStrength(VectorizedFactorBase):
     name = "news_positive_strength"
     category = "news_v2"
     description = "正面强度: sentiment_mean * positive_ratio"
@@ -111,7 +111,7 @@ class NewsPositiveStrength(FactorBase):
 
 
 @FactorRegistry.register("news_negative_strength", aliases=["NEWS_NEG_STR"])
-class NewsNegativeStrength(FactorBase):
+class NewsNegativeStrength(VectorizedFactorBase):
     name = "news_negative_strength"
     category = "news_v2"
     description = "负面强度: sentiment_mean * (1 - positive_ratio)"
@@ -143,7 +143,7 @@ class NewsNegativeStrength(FactorBase):
 @FactorRegistry.register(
     "news_sentiment_volatility_extreme", aliases=["NEWS_VOL_EXTREME"]
 )
-class NewsSentimentVolExtreme(FactorBase):
+class NewsSentimentVolExtreme(VectorizedFactorBase):
     name = "news_sentiment_volatility_extreme"
     category = "news_v2"
     description = "情感极端波动: sentiment_std 3d 滚动 zscore"
@@ -180,7 +180,7 @@ class NewsSentimentVolExtreme(FactorBase):
 
 
 @FactorRegistry.register("news_volume_anomaly", aliases=["NEWS_VOL_ANOM"])
-class NewsVolumeAnomaly(FactorBase):
+class NewsVolumeAnomaly(VectorizedFactorBase):
     name = "news_volume_anomaly"
     category = "news_v2"
     description = "新闻量异常: news_volume 的 20d zscore"
@@ -217,7 +217,7 @@ class NewsVolumeAnomaly(FactorBase):
 
 
 @FactorRegistry.register("news_source_diversity", aliases=["NEWS_SRC_DIV"])
-class NewsSourceDiversity(FactorBase):
+class NewsSourceDiversity(VectorizedFactorBase):
     name = "news_source_diversity"
     category = "news_v2"
     description = "新闻源多样性: source_count / log1p(news_volume)"
@@ -246,7 +246,7 @@ class NewsSourceDiversity(FactorBase):
 
 
 @FactorRegistry.register("news_consensus_break", aliases=["NEWS_CONSENSUS_BREAK"])
-class NewsConsensusBreak(FactorBase):
+class NewsConsensusBreak(VectorizedFactorBase):
     name = "news_consensus_break"
     category = "news_v2"
     description = "共识破裂: sentiment_std 突增且 sentiment_mean 下跌"
@@ -283,7 +283,7 @@ class NewsConsensusBreak(FactorBase):
 
 
 @FactorRegistry.register("news_regulatory_warning", aliases=["NEWS_REG_WARN"])
-class NewsRegulatoryWarning(FactorBase):
+class NewsRegulatoryWarning(VectorizedFactorBase):
     name = "news_regulatory_warning"
     category = "news_v2"
     description = "监管预警: sentiment_zscore < -1.5 且 source_count <= 1"
@@ -311,7 +311,7 @@ class NewsRegulatoryWarning(FactorBase):
 
 
 @FactorRegistry.register("news_positive_ratio_trend", aliases=["NEWS_POS_RATIO_TREND"])
-class NewsPositiveRatioTrend(FactorBase):
+class NewsPositiveRatioTrend(VectorizedFactorBase):
     name = "news_positive_ratio_trend"
     category = "news_v2"
     description = "积极面趋势: positive_ratio 的 10d - 30d 均值差"
@@ -341,7 +341,7 @@ class NewsPositiveRatioTrend(FactorBase):
 
 
 @FactorRegistry.register("news_volume_momentum", aliases=["NEWS_VOL_MOM"])
-class NewsVolumeMomentum(FactorBase):
+class NewsVolumeMomentum(VectorizedFactorBase):
     name = "news_volume_momentum"
     category = "news_v2"
     description = "新闻量动量: news_volume 的 5d - 20d 均值差"
@@ -371,7 +371,7 @@ class NewsVolumeMomentum(FactorBase):
 
 
 @FactorRegistry.register("news_sentiment_reversal", aliases=["NEWS_SENT_REV"])
-class NewsSentimentReversal(FactorBase):
+class NewsSentimentReversal(VectorizedFactorBase):
     name = "news_sentiment_reversal"
     category = "news_v2"
     description = "情感突变: 3d 内从正到负或从负到正的翻转"
@@ -411,7 +411,7 @@ class NewsSentimentReversal(FactorBase):
 
 
 @FactorRegistry.register("news_composite_attention", aliases=["NEWS_COMP_ATTN"])
-class NewsCompositeAttention(FactorBase):
+class NewsCompositeAttention(VectorizedFactorBase):
     name = "news_composite_attention"
     category = "news_v2"
     description = (
@@ -442,7 +442,7 @@ class NewsCompositeAttention(FactorBase):
 
 
 @FactorRegistry.register("news_sentiment_decay_accel", aliases=["NEWS_DECAY_ACCEL"])
-class NewsSentimentDecayAccel(FactorBase):
+class NewsSentimentDecayAccel(VectorizedFactorBase):
     name = "news_sentiment_decay_accel"
     category = "news_v2"
     description = "情感衰减加速度: 5d sentiment_mean 的 2 阶差分"

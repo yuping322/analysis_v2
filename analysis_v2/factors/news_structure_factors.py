@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .base import FactorBase, FactorRegistry
+from .base import FactorRegistry, VectorizedFactorBase
 
 # ============================================================
 # 2.2.1-6 政策传导链因子
@@ -14,7 +14,7 @@ from .base import FactorBase, FactorRegistry
 
 
 @FactorRegistry.register("policy_industry_beneficiary", aliases=["POLICY_IND_BENEFIT"])
-class PolicyIndustryBeneficiary(FactorBase):
+class PolicyIndustryBeneficiary(VectorizedFactorBase):
     name = "policy_industry_beneficiary"
     category = "news_v2"
     description = (
@@ -44,7 +44,7 @@ class PolicyIndustryBeneficiary(FactorBase):
 
 
 @FactorRegistry.register("policy_industry_momentum", aliases=["POLICY_IND_MOM"])
-class PolicyIndustryMomentum(FactorBase):
+class PolicyIndustryMomentum(VectorizedFactorBase):
     name = "policy_industry_momentum"
     category = "news_v2"
     description = "政策行业动量: 行业的 sentiment_zscore_mean 时间差分 (20日滚动)"
@@ -82,7 +82,7 @@ class PolicyIndustryMomentum(FactorBase):
 @FactorRegistry.register(
     "policy_industry_first_mention", aliases=["POLICY_FIRST_MENTION"]
 )
-class PolicyIndustryFirstMention(FactorBase):
+class PolicyIndustryFirstMention(VectorizedFactorBase):
     name = "policy_industry_first_mention"
     category = "news_v2"
     description = "行业首次启动: 行业 sentiment 从 0 或负转正 且 coverage < 0.3"
@@ -116,7 +116,7 @@ class PolicyIndustryFirstMention(FactorBase):
 
 
 @FactorRegistry.register("policy_ind_breadth_momentum", aliases=["POLICY_IND_BREADTH"])
-class PolicyIndBreadthMomentum(FactorBase):
+class PolicyIndBreadthMomentum(VectorizedFactorBase):
     name = "policy_ind_breadth_momentum"
     category = "news_v2"
     description = "行业广度动量: industry_positive_ratio 的 5d-20d 差分"
@@ -146,7 +146,7 @@ class PolicyIndBreadthMomentum(FactorBase):
 
 
 @FactorRegistry.register("concept_heat_trend", aliases=["CONCEPT_HEAT_TREND"])
-class ConceptHeatTrend(FactorBase):
+class ConceptHeatTrend(VectorizedFactorBase):
     name = "concept_heat_trend"
     category = "news_v2"
     description = "概念热度趋势: concept_heat 的 5d - 20d 差分"
@@ -191,7 +191,7 @@ class ConceptHeatTrend(FactorBase):
 
 
 @FactorRegistry.register("concept_sentiment_trend", aliases=["CONCEPT_SENT_TREND"])
-class ConceptSentimentTrend(FactorBase):
+class ConceptSentimentTrend(VectorizedFactorBase):
     name = "concept_sentiment_trend"
     category = "news_v2"
     description = "概念情感趋势: concept_sentiment 的 5d - 20d 差分"
@@ -236,7 +236,7 @@ class ConceptSentimentTrend(FactorBase):
 
 
 @FactorRegistry.register("analyst_target_upside", aliases=["ANALYST_TARGET_UP"])
-class AnalystTargetUpside(FactorBase):
+class AnalystTargetUpside(VectorizedFactorBase):
     name = "analyst_target_upside"
     category = "news_v2"
     description = "研报目标价上升空间: mean(target_price) / close - 1"
@@ -266,7 +266,7 @@ class AnalystTargetUpside(FactorBase):
 
 
 @FactorRegistry.register("analyst_target_dispersion", aliases=["ANALYST_TARGET_DISP"])
-class AnalystTargetDispersion(FactorBase):
+class AnalystTargetDispersion(VectorizedFactorBase):
     name = "analyst_target_dispersion"
     category = "news_v2"
     description = "目标价分歧度: target_price 的 CV (std/mean)"
@@ -304,7 +304,7 @@ class AnalystTargetDispersion(FactorBase):
 
 
 @FactorRegistry.register("analyst_target_revision", aliases=["ANALYST_TARGET_REV"])
-class AnalystTargetRevision(FactorBase):
+class AnalystTargetRevision(VectorizedFactorBase):
     name = "analyst_target_revision"
     category = "news_v2"
     description = "目标价修正: 30d mean(target_price) / 60d mean(target_price) - 1"
@@ -342,7 +342,7 @@ class AnalystTargetRevision(FactorBase):
 
 
 @FactorRegistry.register("announcement_positive_ratio", aliases=["ANNOUNCE_POS"])
-class AnnouncementPositiveRatio(FactorBase):
+class AnnouncementPositiveRatio(VectorizedFactorBase):
     name = "announcement_positive_ratio"
     category = "news_v2"
     description = "正面公告占比: 正面公告数 / 30d 总公告数"
@@ -368,7 +368,7 @@ class AnnouncementPositiveRatio(FactorBase):
 
 
 @FactorRegistry.register("announcement_good_bad_ratio", aliases=["ANNOUNCE_GB_RATIO"])
-class AnnouncementGoodBadRatio(FactorBase):
+class AnnouncementGoodBadRatio(VectorizedFactorBase):
     name = "announcement_good_bad_ratio"
     category = "news_v2"
     description = "公告好坏比: positive_ratio / (1 - positive_ratio + 1e-6)"
@@ -396,7 +396,7 @@ class AnnouncementGoodBadRatio(FactorBase):
 
 
 @FactorRegistry.register("announcement_negative_burst", aliases=["ANNOUNCE_NEG_BURST"])
-class AnnouncementNegativeBurst(FactorBase):
+class AnnouncementNegativeBurst(VectorizedFactorBase):
     name = "announcement_negative_burst"
     category = "news_v2"
     description = "负面公告爆发: (1 - positive_ratio) 的 5d 滚动 zscore"
@@ -439,7 +439,7 @@ class AnnouncementNegativeBurst(FactorBase):
 
 
 @FactorRegistry.register("industry_event_density", aliases=["IND_EVENT_DENSITY"])
-class IndustryEventDensity(FactorBase):
+class IndustryEventDensity(VectorizedFactorBase):
     name = "industry_event_density"
     category = "news_v2"
     description = "板块事件密度: 行业 stock_count / 行业覆盖度"
@@ -467,7 +467,7 @@ class IndustryEventDensity(FactorBase):
 
 
 @FactorRegistry.register("industry_leading_signal", aliases=["IND_LEADING"])
-class IndustryLeadingSignal(FactorBase):
+class IndustryLeadingSignal(VectorizedFactorBase):
     name = "industry_leading_signal"
     category = "news_v2"
     description = "板块领先信号: 综合 sentiment_zscore_mean * coverage_ratio"
@@ -495,7 +495,7 @@ class IndustryLeadingSignal(FactorBase):
 
 
 @FactorRegistry.register("industry_heat_rank_change", aliases=["IND_HEAT_RANK_CHG"])
-class IndustryHeatRankChange(FactorBase):
+class IndustryHeatRankChange(VectorizedFactorBase):
     name = "industry_heat_rank_change"
     category = "news_v2"
     description = "行业热度排名变化: coverage_ratio 排名变化"
@@ -525,7 +525,7 @@ class IndustryHeatRankChange(FactorBase):
 
 
 @FactorRegistry.register("industry_concept_cross", aliases=["IND_CONCEPT_CROSS"])
-class IndustryConceptCross(FactorBase):
+class IndustryConceptCross(VectorizedFactorBase):
     name = "industry_concept_cross"
     category = "news_v2"
     description = "行业+概念交叉热度: 行业覆盖度 * 概念热度"
@@ -556,7 +556,7 @@ class IndustryConceptCross(FactorBase):
 
 
 @FactorRegistry.register("industry_positive_heat", aliases=["IND_POS_HEAT"])
-class IndustryPositiveHeat(FactorBase):
+class IndustryPositiveHeat(VectorizedFactorBase):
     name = "industry_positive_heat"
     category = "news_v2"
     description = "板块积极热度: industry_positive_ratio * industry_coverage_ratio"
