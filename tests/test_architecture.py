@@ -890,3 +890,113 @@ def test_known_dead_pending_triage_entries_still_exist_and_unwired():
             stale.append(f"{mod}: 已接进 _DOMAIN_SPECS，应从 _KNOWN_DEAD_PENDING_TRIAGE 移除")
 
     assert not stale, "\n".join(stale)
+
+# ─────────────────────────────────────────────────────────────────────────
+# Guard: no NEW parquet write bypass of core.store.StoreManager
+# ─────────────────────────────────────────────────────────────────────────
+#
+# core.store.manager.StoreManager (core/store/manager.py) is the single write
+# entry point that runs schema validation + quality_gate before persisting.
+# Direct ``df.to_parquet(...)`` or ``write_atomic_parquet(...)`` calls bypass
+# both checks. core/, data/, data_download/ are the storage/adapter layer and
+# are excluded from this scan (same rationale as READ_PARQUET_SCAN_ROOTS).
+# The 23 existing direct-write call sites below are frozen as a historical
+# baseline (found 2026-07-28 via AST scan) pending migration to
+# StoreManager.upsert_write — see docs/design/core_pipeline_convergence_plan_20260728.md
+# §6 P4. This baseline should only shrink, never grow.
+
+WRITE_PARQUET_SCAN_ROOTS: list[pathlib.Path] = [
+    pathlib.Path("analysis_v2/api"),
+    pathlib.Path("analysis_v2/backtesting"),
+    pathlib.Path("analysis_v2/cli_commands"),
+    pathlib.Path("analysis_v2/evaluation"),
+    pathlib.Path("analysis_v2/factor_batch"),
+    pathlib.Path("analysis_v2/factors"),
+    pathlib.Path("analysis_v2/ml"),
+    pathlib.Path("analysis_v2/scoring"),
+    pathlib.Path("analysis_v2/strategies"),
+]
+
+# Paths relative to analysis_v2/.
+ALLOWED_WRITE_PARQUET_FILES: frozenset[str] = frozenset({
+    "backtesting/export.py",
+    "backtesting/walk_forward_v2.py",
+    "cli_commands/data.py",
+    "cli_commands/data_audit.py",
+    "cli_commands/etf.py",
+    "cli_commands/factor/_cache_cmds.py",
+    "cli_commands/factor/_eval_cmds.py",
+    "cli_commands/fusion.py",
+    "cli_commands/market/sentiment.py",
+    "cli_commands/market_state.py",
+    "evaluation/protocol/package.py",
+    "evaluation/statistics/regime/market_state.py",
+    "factor_batch/_phase_compute.py",
+    "factor_batch/_phase_write.py",
+    "factor_batch/backfill.py",
+    "factor_batch/consolidation/merge.py",
+    "factors/champions/ingest.py",
+    "ml/contract.py",
+    "ml/platform/data/panel_loader.py",
+    "ml/platform/ml/train_lightgbm.py",
+    "ml/platform/ml/v3_ml/feature_store.py",
+    "scoring/etf/_achievement_io.py",
+    "scoring/etf/scorer.py",
+})
+
+
+def _find_write_parquet_users(root: pathlib.Path) -> list[str]:
+    """Scan root/ for files calling ``X.to_parquet(...)`` or
+    ``write_atomic_parquet(...)`` (imported bare or as ``module.write_atomic_parquet``).
+
+    Returns paths relative to *root* (not analysis_v2/).
+    """
+    users: list[str] = []
+    for pyfile in sorted(root.rglob("*.py")):
+        try:
+            tree = ast.parse(pyfile.read_text())
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            if isinstance(func, ast.Attribute) and func.attr in (
+                "to_parquet",
+                "write_atomic_parquet",
+            ):
+                users.append(pyfile.relative_to(root).as_posix())
+                break
+            if isinstance(func, ast.Name) and func.id == "write_atomic_parquet":
+                users.append(pyfile.relative_to(root).as_posix())
+                break
+    return users
+
+
+def test_no_new_write_parquet_bypass():
+    """No NEW file should call ``.to_parquet()``/``write_atomic_parquet()`` directly.
+
+    core.store.manager.StoreManager is the single write entry point that runs
+    schema validation + quality_gate before persisting. New code should go
+    through it (``StoreManager.upsert_write``) instead of writing parquet
+    files directly; existing direct call sites are grandfathered in
+    ALLOWED_WRITE_PARQUET_FILES pending migration.
+    """
+    violators: list[str] = []
+    for root in WRITE_PARQUET_SCAN_ROOTS:
+        prefix = f"{root.name}/"
+        for relpath in _find_write_parquet_users(root):
+            fullpath = prefix + relpath
+            if fullpath not in ALLOWED_WRITE_PARQUET_FILES:
+                violators.append(fullpath)
+
+    assert not violators, (
+        f"Found NEW file(s) calling .to_parquet()/write_atomic_parquet() "
+        f"directly, bypassing core.store.manager.StoreManager (and its "
+        f"schema validation + quality_gate):\n"
+        f"  {chr(10).join('  ' + v for v in violators)}\n\n"
+        f"Route parquet writes through StoreManager.upsert_write instead.\n\n"
+        f"To allowlist a file (only for genuinely low-level storage/adapter "
+        f"code that can't reasonably use StoreManager), add it to "
+        f"ALLOWED_WRITE_PARQUET_FILES with a comment explaining why."
+    )

@@ -37,7 +37,9 @@ def _load_module_directly(rel_path, mod_name):
     through ``analysis_v2/__init__.py`` when only a single leaf module is
     needed.
     """
-    base = "/sessions/funny-busy-galileo/mnt/analysis_v2/analysis_v2"
+    base = _os.path.join(
+        _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), "analysis_v2"
+    )
     path = _os.path.join(base, rel_path)
     spec = _ilu.spec_from_file_location(mod_name, path)
     m = _ilu.module_from_spec(spec)
