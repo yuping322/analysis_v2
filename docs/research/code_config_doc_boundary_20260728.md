@@ -348,32 +348,47 @@ agent 每次按当天实际情况组装。块本身（`data sync`、`factor fact
 
 ---
 
-## 6. 死代码实测清单（C4）
+## 6. 死代码处置结果（C4，2026-07-28 P0.5 已执行）
 
-本次扫描 `cli_commands/`：写了 `register()` 但**从未加进 `_DOMAIN_SPECS`、
-且全库零 import 路径**的模块：
+初次用"grep 模块名"估算出 6 个候选、2311 行；实际执行时发现这个估算方法
+噪音很大（`pool` 这类词在全库到处出现，不代表模块被引用）。改用精确方法
+（AST 判断 `register()`/`register_into()` 函数本身是否被任何地方 import）
+重新核实，结果和候选名单都有出入，记录如下。
 
-| 模块 | 行数 | 说明 |
+### 已处理
+
+| 模块 | 处置 | 结果 |
 |---|---|---|
-| `report_commands.py` | 257 | `report market/weekly/compare`，整个报告域不可达（`docs/tasks/report.md` 已如实记录） |
-| `pipeline_cli.py` | 202 | 后台任务 `run/status/logs/list/cancel/wait`，`--background` 拿到 task_id 后没命令能查，根因就是它没接线 |
-| `_weekly_cmds.py` | — | 周度命令，与 `eval weekly` 疑似重复 |
-| `backtest_trace.py` | — | 回测追踪 |
-| `market_report.py` | — | 市场报告，与 `market` 域疑似重复 |
-| `schema_cmds.py` | — | schema 管理 |
-| **合计** | **2311** | |
+| `pipeline_cli.py`（202 行） | **拆分接线** | 混合体：`status/logs/list/cancel/wait`（后台任务查询，真实缺口）+ `run --steps data,factor,eval,backtest`（多阶段编排）。删掉 `run` 子命令与其 `_cmd_run` 实现（该实现本身也粗糙：`eval` 步骤只取 `factors[0]` 算个 IC，`backtest` 步骤还 shell out 一个子进程），只接线查询 5 个子命令。**直接解掉** `docs/tasks/_common.md §三` 记录的"后台任务没法查进度"缺口 |
+| `backtest_trace.py`（49 行） | **接线** | 独立诊断工具，零重复，接进 `analysis-v2 trace` |
+| `schema_cmds.py`（797 行） | **接线** | schema 数据字典/质量报告生成器，独立价值，接进 `analysis-v2 schema`。实测跑通：109 张表、466 个去重字段的分析报告 |
+| `signal_dt.py`（593 行，**普查时新发现**，不在最初 6 个候选里） | **接线** | 龙虎榜事件预测/回测/regime alpha，与已注册的 `signal`（通用信号检测）概念不重叠，接进 `analysis-v2 dt` |
+| `pool.py`（**普查时新发现**） | **删除** | 与 `data.py` 内联的 `data pool` 子命令**完全重复**（同样的 help 文案、同样的参数结构），且 `tests/test_cli_registration.py`/`test_recent_modifications_v2.py` 里早有"防止旧模块被隐式加载"的回归测试，证实历史上已被有意废弃、只是文件没删干净 |
 
-（另有 8 个模块未在 `_DOMAIN_SPECS` 但**是**作为子命令注册的，如
-`evaluation.py` 挂在 `eval` 下、`pool.py` 被 72 处引用——这些不是死代码。）
+### 待裁决（不是"先放着"——需要先调研才能下判断）
 
-**处置需拍板**，三选一：
-1. **接线**：把有价值的注册进去（`pipeline_cli` 能直接解掉手册里的"没法查进度"）
-2. **删除**：确认无价值的直接删，历史在 git 里
-3. **归档**：移到 `docs/cli_archive/`（该目录已存在）
+以下 3 个模块**确认未接线**，但与已注册命令有实质性概念重叠，贸然接线只会
+制造更多重复，贸然删除可能丢失有价值的实现。裁决前提是先跑通三者的实际
+输出、逐字段对比差异：
 
-我的建议：`pipeline_cli.py` **接线**（它解决一个真实缺口）；其余先逐个确认是否
-与现有命令重复，重复的删、不重复的接线——**不留"先放着"的第三态**，
-那正是它们变成死代码的原因。
+| 模块 | 行数 | 与谁概念重叠 |
+|---|---|---|
+| `_weekly_cmds.py` | 605 | 因子维度深度周报（分布/稳定性/异常/相关性）—— 与 `research_cmds.py` 提供的 `eval weekly`（周度因子研究管道）**同名不同实现** |
+| `report_commands.py` | 257 | `report market/weekly/compare` —— 其 `weekly` 又与上面两者三方撞名；`market` 与 `market state`/`market assess` 疑似重叠 |
+| `market_report.py` | 401 | 每日市场报告（多窗口对比 + 4 类指标 + regime + 建议）—— 与 `market state`/`market assess` 疑似重叠，也可能正好是 `docs/tasks/report.md` 场景 G 里"没有现成命令，需要人工拼"的那个缺失环节 |
+
+已用 `tests/test_architecture.py::test_no_new_dead_cli_modules` 冻结这 3 个
+为已知债务（白名单），并配一个反向测试防止白名单本身腐化——条目一旦被
+接线或删除，必须同步从白名单移除，否则测试失败。
+
+### 机械看守（已实现）
+
+`tests/test_architecture.py` 新增两个测试：
+- `test_no_new_dead_cli_modules`：`cli_commands/` 顶层任何新增的 `register()`
+  模块，必须能追溯到 `_DOMAIN_SPECS`、或已知的子域内部接线、或上面的待裁决
+  白名单——否则测试失败。已验证：临时移除 `dt` 域会立刻被抓出。
+- `test_known_dead_pending_triage_entries_still_exist_and_unwired`：白名单
+  条目一旦被处理（接线/删除），必须同步移出白名单。
 
 ---
 
@@ -382,6 +397,18 @@ agent 每次按当天实际情况组装。块本身（`data sync`、`factor fact
 1. **§3.3 配置层的修正结论**是否接受：先用 `get_env()` 承载②类真策略，
    不建 YAML（上一版推荐的 pydantic 方案判定为过度设计）？
 2. **§5 砍掉 `daily` 编排器 / `triage` 判定引擎 / 缩小 `recovery`** 是否接受？
-3. **§6 死代码 2311 行**怎么处置（接线 / 删除 / 归档）？是否先做这一项——
-   它比 P1 更快见效，且直接兑现 C4。
-4. `fetcher.py` 那两处单表 `0.7` 是否现在就删（行数护栏已全覆盖，它是重复实现）？
+3. **§6 剩下的 3 个"待裁决"模块**（`_weekly_cmds.py`/`report_commands.py`/
+   `market_report.py`）——是否现在就排期做输出对比调研，还是先放着（由
+   `test_no_new_dead_cli_modules` 白名单托底，不会腐化成没人管的状态）？
+
+### 已撤回的待拍板项（本轮已验证/已执行，不再需要拍板）
+
+- ~~`fetcher.py` 那两处单表 `0.7` 是否该删~~ —— **撤回，不删**。重新核实发现
+  它和写入层的行数护栏不是重复：`fetcher.py` 的检查是**写入前硬跳过**
+  （行数不够直接不落盘，不受 strict mode 影响，比较对象是"精确期望的
+  symbol 数"）；`quality_gate` 的护栏是**merge 后软告警**（默认不阻断，
+  比较对象是"历史统计中位数"）。两层不同粒度的防线都该留，之前"应删除"
+  的判断是错的。真正该删的是这两处内部重复的 `min_expected = int(expected_count * 0.7)`
+  字面量——可以提取成一个局部常量消除重复，但这是极小的收尾，不影响判断。
+- ~~§6 死代码怎么处置~~ —— **已执行**，见 §6 表格。8 个模块（比最初估算的
+  6 个多验证出 2 个）：4 个接线、1 个删除、3 个转为白名单待裁决。

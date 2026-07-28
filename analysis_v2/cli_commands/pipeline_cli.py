@@ -1,10 +1,17 @@
-"""Pipeline domain — background task orchestration exposed as CLI.
+"""Pipeline domain — 后台任务查询 CLI（不是编排引擎）。
 
-Wraps the existing pipeline/ infrastructure (WorkflowPlan, Stage, submit_callable, etc.)
-so users can manage multi-step research workflows from the command line.
+包装既有的 pipeline/ 基础设施（submit_callable/get_task/list_tasks/...），
+让"任何命令用 --background 提交的后台任务"都能被查询到——这套基础设施
+本身已被 data.py/backtest.py/factor/_compute_cmds.py 等大量复用，本模块
+只是把查询能力接成 CLI。
+
+不提供"一键跑多阶段流水线"的 run 子命令：多步骤之间需要人/agent 判断
+（这一步失败了还要不要跑下一步？），写死成代码 = 把判断固化，
+每次判断变化都要改代码。编排请走 docs/tasks/daily_routine.md，
+由 agent 按当天情况组装现成的 CLI 命令。
+见 docs/research/code_config_doc_boundary_20260728.md §3.4（C1）。
 
 Usage:
-    analysis-v2 pipeline run --steps data,factor,eval,backtest --start 2025-01-01 --end 2025-12-31 --pool HS300
     analysis-v2 pipeline status --run-id <id>
     analysis-v2 pipeline logs   --run-id <id>
     analysis-v2 pipeline list
@@ -22,19 +29,8 @@ logger = logging.getLogger(__name__)
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
-    p = subparsers.add_parser("pipeline", help="流水线编排：后台任务提交/状态/日志/取消")
+    p = subparsers.add_parser("pipeline", help="后台任务查询：状态/日志/列表/取消/等待")
     sub = p.add_subparsers(dest="action", required=True)
-
-    # ── run ──
-    pr = sub.add_parser("run", help="一键运行多阶段流水线")
-    pr.add_argument("--steps", type=str, default="data,factor,eval,backtest",
-                    help="流水线步骤，逗号分隔（默认: data,factor,eval,backtest）")
-    pr.add_argument("--start", type=str, default=None, help="起始日期")
-    pr.add_argument("--end", type=str, default=None, help="结束日期")
-    pr.add_argument("--pool", type=str, default="HS300", help="股票池")
-    pr.add_argument("--name", type=str, default="pipeline-run", help="任务名称")
-    pr.add_argument("--timeout", type=int, default=7200, help="超时秒数")
-    pr.set_defaults(handler=_cmd_run)
 
     # ── status ──
     ps = sub.add_parser("status", help="查看任务状态")
@@ -60,56 +56,6 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pw.add_argument("--run-id", type=str, required=True, help="任务 ID")
     pw.add_argument("--timeout", type=int, default=7200, help="等待超时秒数")
     pw.set_defaults(handler=_cmd_wait)
-
-
-def _cmd_run(args: argparse.Namespace) -> int:
-    from .pipeline import submit_callable
-
-    steps = [s.strip() for s in args.steps.split(",")]
-
-    def _run_steps(start: str | None, end: str | None, pool: str, steps: list[str]) -> int:
-        print(f"Pipeline: {', '.join(steps)} on {pool} ({start} ~ {end})")
-        for i, step in enumerate(steps):
-            print(f"  [{i + 1}/{len(steps)}] {step}...")
-            if step == "data":
-                from analysis_v2.data_download import DataDownloader
-                DataDownloader().sync_daily()
-            elif step == "factor":
-                from analysis_v2.factor_batch import FactorBatchEngine
-                engine = FactorBatchEngine()
-                engine.compute_all(start=start, end=end)
-            elif step == "eval":
-                from analysis_v2.evaluation.statistics import FactorEval
-                from analysis_v2.core import FactorCache
-                cache = FactorCache()
-                factors = cache.list_available(start, end)
-                if factors:
-                    factor = factors[0]
-                    panel = cache.get(factor, start, end)
-                    ohlcv = cache.load_market_panel(start, end)
-                    ret = ohlcv["close"].pct_change(5).shift(-5)
-                    ic = FactorEval.ic(panel, ret)
-                    print(f"    IC mean: {ic.mean():.4f}")
-            elif step == "backtest":
-                import subprocess as sp
-                result = sp.run(
-                    ["analysis-v2", "backtest", "run",
-                     "--start", start or "",
-                     "--end", end or "",
-                     "--pool", pool],
-                    capture_output=True, text=True,
-                )
-                print(result.stdout[-500:] if len(result.stdout) > 500 else result.stdout)
-            print(f"  [{i + 1}/{len(steps)}] {step} done")
-        print("Pipeline complete")
-        return 0
-
-    kwargs = dict(start=args.start, end=args.end, pool=args.pool, steps=steps)
-    task = submit_callable(name=args.name, fn=_run_steps, kwargs=kwargs,
-                           timeout=args.timeout)
-    print(f"Task submitted: {task.task_id}")
-    print(f"  check: analysis-v2 pipeline status --run-id {task.task_id}")
-    return 0
 
 
 def _cmd_status(args: argparse.Namespace) -> int:

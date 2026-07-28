@@ -759,3 +759,134 @@ def test_no_new_read_parquet_bypass():
         f"code that can't reasonably use FactorCache), add it to "
         f"ALLOWED_READ_PARQUET_FILES with a comment explaining why."
     )
+
+
+# ══════════════════════════════════════════════════════════════════
+# Zero dead code (C4) — cli_commands/ register() must be reachable
+# ══════════════════════════════════════════════════════════════════
+#
+# 2026-07-28 P0.5 死代码清理实测（见
+# docs/research/code_config_doc_boundary_20260728.md §6）：写了
+# register()/register_into() 但从未接进 _DOMAIN_SPECS、全库零引用的模块
+# 会长期潜伏没人发现——pipeline_cli.py 就是手册里"后台任务查询不了"的
+# 根因（功能写好了，没接线）。本测试冻结当前已知的两类例外，禁止再
+# 静默新增第三类"没人管的死代码"。
+
+# 已知：不在顶层 _DOMAIN_SPECS，但被某个已注册域内部用别名 import 接线
+# （如 `from ...market_state import register as _register_state`），真实可达。
+_KNOWN_SUBWIRED_CLI_MODULES: frozenset[str] = frozenset({
+    "evaluation",  # eval_cmds.py -> _register_evaluation
+    "external",  # factor/__init__.py -> _register_external
+    "market_4d",  # market/__init__.py -> _register_dims
+    "market_assessment",  # market/__init__.py -> _register_assess
+    "market_state",  # market/__init__.py -> _register_state
+    "data_audit",  # data.py -> _register_audit
+})
+
+# 已知：确认未接线，且与已注册命令有实质性概念重叠（至少 3 套"weekly"、
+# 2 套"市场报告"），需要先逐一对比实际输出才能判断该留哪个/怎么合并——
+# 不是"先放着"，是"需要调研才能下判断"，跟踪见 boundary 文档 §6/§7。
+# 新增到本清单必须同时更新该文档，不允许静默豁免。
+_KNOWN_DEAD_PENDING_TRIAGE: frozenset[str] = frozenset({
+    "_weekly_cmds",  # 因子维度深度周报；与 research_cmds.py 的 `eval weekly` 撞名
+    "market_report",  # 每日市场报告；与 `market state`/`market assess` 疑似重叠
+    "report_commands",  # report market/weekly/compare；与前两者又三方撞名
+})
+
+
+def _cli_command_register_functions() -> dict[str, set[str]]:
+    """顶层 cli_commands/*.py（不含子包）里定义的 register/register_into 函数。"""
+    root = _REPO_ROOT / "analysis_v2" / "cli_commands"
+    result: dict[str, set[str]] = {}
+    for f in sorted(root.glob("*.py")):
+        if f.name == "__init__.py":
+            continue
+        try:
+            tree = ast.parse(f.read_text(encoding="utf-8"))
+        except SyntaxError:
+            continue
+        fns = {
+            n.name
+            for n in ast.walk(tree)
+            if isinstance(n, ast.FunctionDef) and n.name in ("register", "register_into")
+        }
+        if fns:
+            result[f.stem] = fns
+    return result
+
+
+def _is_wired_elsewhere(mod_name: str, fn_names: set[str]) -> bool:
+    """精确判断：cli_commands/ 下是否有 `from ...<mod_name> import <fn>` 这类引用。
+
+    用 AST 而非字符串 grep，避免 `import register` 这种宽泛 pattern 把任意
+    模块自己的 `from .x import register` 语句误判成"引用了 mod_name"。
+    """
+    root = _REPO_ROOT / "analysis_v2" / "cli_commands"
+    for f in root.rglob("*.py"):
+        if f.stem == mod_name:
+            continue
+        try:
+            tree = ast.parse(f.read_text(encoding="utf-8"))
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module:
+                if node.module == mod_name or node.module.endswith(f".{mod_name}"):
+                    if any(alias.name in fn_names for alias in node.names):
+                        return True
+    return False
+
+
+def test_no_new_dead_cli_modules():
+    """cli_commands/ 顶层模块的 register()/register_into() 必须可达。
+
+    新模块出现在这里意味着：要么接线（加进 _DOMAIN_SPECS，或被某个已注册
+    域内部 import），要么确认是重复实现直接删除，要么明确加入
+    _KNOWN_DEAD_PENDING_TRIAGE 并同步更新
+    docs/research/code_config_doc_boundary_20260728.md §6/§7——
+    不允许静默出现第三种"写了没人管"的状态。
+    """
+    from analysis_v2.cli_commands import _DOMAIN_SPECS
+
+    domain_modules = {path.rsplit(".", 1)[1] for _, path in _DOMAIN_SPECS}
+    module_fns = _cli_command_register_functions()
+
+    unreachable = []
+    for mod, fns in module_fns.items():
+        if mod in domain_modules:
+            continue
+        if mod in _KNOWN_SUBWIRED_CLI_MODULES:
+            continue
+        if mod in _KNOWN_DEAD_PENDING_TRIAGE:
+            continue
+        if _is_wired_elsewhere(mod, fns):
+            continue
+        unreachable.append(mod)
+
+    assert not unreachable, (
+        f"cli_commands/ 发现新的不可达 register() 模块：{sorted(unreachable)}。\n"
+        f"处置方式：接线（_DOMAIN_SPECS 或某已注册域内部 import）／确认重复"
+        f"后删除／加入 _KNOWN_DEAD_PENDING_TRIAGE 并同步更新 boundary 文档。"
+    )
+
+
+def test_known_dead_pending_triage_entries_still_exist_and_unwired():
+    """_KNOWN_DEAD_PENDING_TRIAGE 白名单不能变成一份没人清理的死名单。
+
+    条目一旦被接线或删除，必须同时从这里移除——否则白名单本身也会
+    腐化成"记录了但没人看"的东西，违背零死代码约束的初衷。
+    """
+    from analysis_v2.cli_commands import _DOMAIN_SPECS
+
+    domain_modules = {path.rsplit(".", 1)[1] for _, path in _DOMAIN_SPECS}
+    root = _REPO_ROOT / "analysis_v2" / "cli_commands"
+
+    stale = []
+    for mod in _KNOWN_DEAD_PENDING_TRIAGE:
+        py_path = root / f"{mod}.py"
+        if not py_path.exists():
+            stale.append(f"{mod}: 文件已不存在，应从 _KNOWN_DEAD_PENDING_TRIAGE 移除")
+        elif mod in domain_modules:
+            stale.append(f"{mod}: 已接进 _DOMAIN_SPECS，应从 _KNOWN_DEAD_PENDING_TRIAGE 移除")
+
+    assert not stale, "\n".join(stale)

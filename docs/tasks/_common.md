@@ -93,13 +93,24 @@ analysis-v2 data sync all --background --timeout 7200
 analysis-v2 backtest run --mode batch ... --background
 ```
 
-> ⏳ **临时纪律** — 失效条件：`pipeline_cli` 注册进 `_DOMAIN_SPECS`（或被
-> `analysis-v2 run` 取代）后，把下面这段"只能看文件"改写成正常的命令说明。
+**查询用 `pipeline` 域**（2026-07-28 接线，见
+`docs/research/code_config_doc_boundary_20260728.md` §6）：
 
-**已知缺口**：后台任务的查询 CLI（`run/status/logs/list/cancel/wait`）实现在
-`analysis_v2/cli_commands/pipeline_cli.py`，但**该模块从未注册进 CLI**
-（不在 `cli_commands/__init__.py::_DOMAIN_SPECS` 里），所以拿到 `task_id` 后
-**没有命令能查它**。当前只能看文件：
+```bash
+analysis-v2 pipeline status --run-id <task_id>
+analysis-v2 pipeline logs   --run-id <task_id>
+analysis-v2 pipeline list                      # 列出所有历史任务
+analysis-v2 pipeline cancel --run-id <task_id>
+analysis-v2 pipeline wait   --run-id <task_id> --timeout <秒>
+```
+
+`pipeline` 域**只提供查询**，没有 `pipeline run --steps ...` 这种"一键跑多阶段"
+的编排命令——那种编排已被明确砍掉（判据见
+`docs/research/code_config_doc_boundary_20260728.md` §3.4）：多步骤之间需要
+判断，写死成代码等于把判断固化。要串联多个块，走
+[`daily_routine.md`](daily_routine.md)。
+
+查不到时仍可以看文件兜底：
 
 ```bash
 ls -lt logs/                              # per-run 日志目录
@@ -107,8 +118,8 @@ ls -lt data_cache/temp/<category>/        # run 产物
 tail -f logs/<run_id>/*.log
 ```
 
-> `analysis-v2 task` 域确实存在，但它是**脚本模板生成器**（`task create` / `task list`），
-> 与后台任务查询无关。旧版手册写的"task 域不存在"是错的，写的"用它查进度"也是错的。
+> `analysis-v2 task` 域是**脚本模板生成器**（`task create` / `task list`），
+> 与后台任务查询无关，不要混淆。
 
 ---
 

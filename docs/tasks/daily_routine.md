@@ -65,8 +65,8 @@ ps aux | grep -E "analysis-v2 (data|factor|eval)" | grep -v grep
 
 ### 4. 长任务后台跑，但要能查
 
-B1/B3 加 `--background --timeout <秒>`。目前没有查询命令（见 `_common.md` §三），
-只能看 `logs/<run_id>/` 和产物目录。**后台任务提交后不要立刻假设它成功了**。
+B1/B3 加 `--background --timeout <秒>`，用 `analysis-v2 pipeline status --run-id <id>`
+查进度（见 `_common.md` §三）。**后台任务提交后不要立刻假设它成功了**。
 
 ### 5. 增量优先
 
