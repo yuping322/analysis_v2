@@ -32,7 +32,9 @@ import pytest
 from analysis_v2.core.panel import build_returns_panel
 
 
-def _make_close_panel(rng: np.random.Generator, n_dates: int, n_symbols: int) -> pd.DataFrame:
+def _make_close_panel(
+    rng: np.random.Generator, n_dates: int, n_symbols: int
+) -> pd.DataFrame:
     dates = pd.date_range("2024-01-01", periods=n_dates, freq="D")
     symbols = [f"{i:06d}.SZ" for i in range(n_symbols)]
     # 正价格序列（模拟收盘价的随机游走），避免除零/负价
@@ -80,8 +82,15 @@ class TestForwardReturnsSingleStepEquivalence:
             hand.iloc[i] = close.iloc[i + 1].to_numpy() / close.iloc[i].to_numpy() - 1
 
         common_idx = via_build_returns_panel.index.intersection(hand.index)
-        assert len(common_idx) == len(hand.index), "build_returns_panel 不应丢失有效日期"
-        diff = (via_build_returns_panel.loc[common_idx] - hand.loc[common_idx]).abs().max().max()
+        assert len(common_idx) == len(hand.index), (
+            "build_returns_panel 不应丢失有效日期"
+        )
+        diff = (
+            (via_build_returns_panel.loc[common_idx] - hand.loc[common_idx])
+            .abs()
+            .max()
+            .max()
+        )
         assert diff < 1e-9
 
 
@@ -131,11 +140,19 @@ class TestForwardReturnsMultiPeriodSanity:
         compounded = (1 + daily_ret).rolling(window=p).apply(np.prod, raw=True) - 1
         compounded_aligned = compounded.shift(-p)  # 对齐到 t（决策日）
 
-        common_idx = via_build_returns_panel.index.intersection(compounded_aligned.dropna(how="all").index)
+        common_idx = via_build_returns_panel.index.intersection(
+            compounded_aligned.dropna(how="all").index
+        )
         assert len(common_idx) > 0
         diff = (
-            via_build_returns_panel.loc[common_idx] - compounded_aligned.loc[common_idx]
-        ).abs().max().max()
+            (
+                via_build_returns_panel.loc[common_idx]
+                - compounded_aligned.loc[common_idx]
+            )
+            .abs()
+            .max()
+            .max()
+        )
         assert diff < 1e-6, (
             f"正确复利与单步构造在 p={p} 时应等价，实测差异={diff}——"
             "说明 build_returns_panel 或复利公式其中一处有 bug"
@@ -144,8 +161,11 @@ class TestForwardReturnsMultiPeriodSanity:
         # 错误做法：简单线性加总（既不是单步构造也不是正确复利）
         naive_sum = daily_ret.rolling(window=p).sum().shift(-p)
         naive_diff = (
-            via_build_returns_panel.loc[common_idx] - naive_sum.loc[common_idx]
-        ).abs().max().max()
+            (via_build_returns_panel.loc[common_idx] - naive_sum.loc[common_idx])
+            .abs()
+            .max()
+            .max()
+        )
         assert naive_diff > 1e-6, (
             "预期简单线性加总与正确前向收益不同（用于对比锚点）；"
             "若此断言失败，说明测试数据的波动率过低导致复利效应可忽略，"

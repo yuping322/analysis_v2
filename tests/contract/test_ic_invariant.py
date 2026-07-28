@@ -68,7 +68,9 @@ def _assert_series_close(a: pd.Series, b: pd.Series, tol: float = TOL) -> None:
 def _make_panel(rng: np.random.Generator, n_dates: int, n_symbols: int) -> pd.DataFrame:
     dates = pd.date_range("2024-01-01", periods=n_dates, freq="D")
     symbols = [f"{i:06d}.SZ" for i in range(n_symbols)]
-    return pd.DataFrame(rng.standard_normal((n_dates, n_symbols)), index=dates, columns=symbols)
+    return pd.DataFrame(
+        rng.standard_normal((n_dates, n_symbols)), index=dates, columns=symbols
+    )
 
 
 class TestICKernelInvariant:
@@ -80,7 +82,9 @@ class TestICKernelInvariant:
         factor = _make_panel(rng, n_dates=60, n_symbols=80)
         returns = _make_panel(rng, n_dates=60, n_symbols=80)
 
-        ic_slow = cross_sectional_ic(factor.copy(), returns.copy(), method="rank", min_stocks=5)
+        ic_slow = cross_sectional_ic(
+            factor.copy(), returns.copy(), method="rank", min_stocks=5
+        )
         ic_fast = _vectorized_rank_ic(factor.copy(), returns.copy(), min_stocks=5)
 
         _assert_series_close(ic_slow, ic_fast)
@@ -106,7 +110,9 @@ class TestICKernelInvariant:
         returns.index = dates
         returns.columns = symbols
 
-        ic_slow = cross_sectional_ic(factor.copy(), returns.copy(), method="rank", min_stocks=5)
+        ic_slow = cross_sectional_ic(
+            factor.copy(), returns.copy(), method="rank", min_stocks=5
+        )
         ic_fast = _vectorized_rank_ic(factor.copy(), returns.copy(), min_stocks=5)
 
         _assert_series_close(ic_slow, ic_fast)
@@ -122,7 +128,9 @@ class TestICKernelInvariant:
         factor = factor.mask(factor_mask)
         returns = returns.mask(returns_mask)
 
-        ic_slow = cross_sectional_ic(factor.copy(), returns.copy(), method="rank", min_stocks=5)
+        ic_slow = cross_sectional_ic(
+            factor.copy(), returns.copy(), method="rank", min_stocks=5
+        )
         ic_fast = _vectorized_rank_ic(factor.copy(), returns.copy(), min_stocks=5)
 
         _assert_series_close(ic_slow, ic_fast)
@@ -139,11 +147,17 @@ class TestICKernelInvariant:
             valid_count = 3 + (i % 6)  # 3..8，横跨 min_stocks=5 这条线
             drop_n = n_symbols - valid_count
             if drop_n > 0:
-                drop_cols = factor.columns[rng.choice(n_symbols, size=drop_n, replace=False)]
+                drop_cols = factor.columns[
+                    rng.choice(n_symbols, size=drop_n, replace=False)
+                ]
                 factor.loc[date, drop_cols] = np.nan
 
-        ic_slow = cross_sectional_ic(factor.copy(), returns.copy(), method="rank", min_stocks=min_stocks)
-        ic_fast = _vectorized_rank_ic(factor.copy(), returns.copy(), min_stocks=min_stocks)
+        ic_slow = cross_sectional_ic(
+            factor.copy(), returns.copy(), method="rank", min_stocks=min_stocks
+        )
+        ic_fast = _vectorized_rank_ic(
+            factor.copy(), returns.copy(), min_stocks=min_stocks
+        )
 
         _assert_series_close(ic_slow, ic_fast)
 
@@ -159,7 +173,9 @@ class TestICKernelInvariant:
         # 第 6 天收益全部相同
         returns.iloc[6, :] = 0.5
 
-        ic_slow = cross_sectional_ic(factor.copy(), returns.copy(), method="rank", min_stocks=5)
+        ic_slow = cross_sectional_ic(
+            factor.copy(), returns.copy(), method="rank", min_stocks=5
+        )
         ic_fast = _vectorized_rank_ic(factor.copy(), returns.copy(), min_stocks=5)
 
         assert pd.isna(ic_slow.iloc[3])
@@ -177,7 +193,9 @@ class TestICKernelInvariant:
         factor = _make_panel(rng, n_dates=100, n_symbols=100)
         returns = _make_panel(rng, n_dates=100, n_symbols=100)
 
-        ic_slow = cross_sectional_ic(factor.copy(), returns.copy(), method="rank", min_stocks=5)
+        ic_slow = cross_sectional_ic(
+            factor.copy(), returns.copy(), method="rank", min_stocks=5
+        )
         ic_fast = _vectorized_rank_ic(factor.copy(), returns.copy(), min_stocks=5)
 
         assert ic_mean(ic_slow) == pytest.approx(ic_mean(ic_fast), abs=TOL)
