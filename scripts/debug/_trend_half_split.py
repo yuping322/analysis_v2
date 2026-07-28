@@ -101,13 +101,17 @@ def compute_trend_for_factors(
         top_list = list(factor_names)[:top_n] if top_n > 0 else list(factor_names)
 
     # 日期中点 — BUG 4 修复：H2 起点用 mid + 1 day，避免 mid 在 H1/H2 各算一遍
-    dates = rets_panel.index
-    if len(dates) < 10:
-        raise RuntimeError(f"returns panel too few dates: {len(dates)}")
-    mid = dates[len(dates) // 2]
-    mid_next = mid + pd.Timedelta(days=1)
-    rets_h1 = rets_panel.loc[:mid]
-    rets_h2 = rets_panel.loc[mid_next:]
+    # BUG FIX v2: 排除 factor 全零的日期（stock_daily 缺失或 factor 计算失败），
+    # 这些日期对 IC 计算无贡献但会污染 H1/H2 对比。
+    valid_factor_dates = panel.index[panel.notna().any(axis=1)]
+    zero_dates = sorted(set(panel.index) - set(valid_factor_dates))
+    if len(valid_factor_dates) < MIN_HALF_DATES * 2:
+        raise RuntimeError(f"valid dates too few for half-split: {len(valid_factor_dates)}")
+    mid_idx = len(valid_factor_dates) // 2
+    mid_date = valid_factor_dates[mid_idx] if mid_idx < len(valid_factor_dates) else valid_factor_dates[-1]
+    # Use the actual trading calendar split on valid dates only
+    rets_h1 = rets_panel.loc[rets_panel.index <= mid_date]
+    rets_h2 = rets_panel.loc[rets_panel.index > mid_date]
     if len(rets_h1) < MIN_HALF_DATES or len(rets_h2) < MIN_HALF_DATES:
         raise RuntimeError(f"halves too short: h1={len(rets_h1)}, h2={len(rets_h2)}")
 
@@ -149,6 +153,10 @@ def compute_trend_for_factors(
             continue
 
         rec: dict = {"factor": name}
+        total_dates = len(panel.index)
+        n_zero = len([d for d in panel.index if panel.loc[d].isna().all()])
+        rec["data_gap_pct"] = n_zero / total_dates if total_dates > 0 else 0.0
+        rec["n_total_dates"] = total_dates
         for half_label, rets_h in (("h1", rets_h1), ("h2", rets_h2)):
             common_d = panel.index.intersection(rets_h.index)
             common_s = panel.columns.intersection(rets_h.columns)

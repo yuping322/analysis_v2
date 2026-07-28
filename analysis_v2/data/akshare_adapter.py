@@ -779,10 +779,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                         matched = info_df[info_df["index_code"] == norm_symbol]
                         if not matched.empty:
                             index_name = matched["display_name"].iloc[0]
-                except Exception:
-                    pass
-
-            # 获取 PE 数据
+                except Exception as e:
+                    logger.debug("get_index_valuation: display_name lookup failed: %s", e)
             try:
                 df_pe = call_akshare_in_subprocess("stock_index_pe_lg", 20.0, symbol=index_name)
             except Exception as e:
@@ -2408,14 +2406,14 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 try:
                     sd_ts = pd.Timestamp(start_date)
                     df = df[df.index >= sd_ts]
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.debug("get_margin_trading: start_date parse failed: %s", e)
             if end_date:
                 try:
                     ed_ts = pd.Timestamp(end_date)
                     df = df[df.index <= ed_ts]
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.debug("get_margin_trading: end_date parse failed: %s", e)
 
             return df.sort_index()
         except Exception as e:
@@ -4060,9 +4058,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                         df_old.index = pd.DatetimeIndex(df_old.index)
                         df_old = self._to_numeric_cols(df_old, ["new_rmb_loans"])
                         df["new_rmb_loans"] = df_old["new_rmb_loans"].reindex(df.index)
-                except Exception:
-                    pass
-                schema_cols = ["total_amount", "total_yoy", "new_rmb_loans"]
+                except Exception as e:
+                    logger.debug("get_social_financing: reindex failed: %s", e)
                 for c in schema_cols:
                     if c not in df.columns:
                         df[c] = pd.NA

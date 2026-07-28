@@ -72,6 +72,36 @@ _ANTI_PATTERNS: list[tuple[str, str, str, str]] = [
         "columns absent from the new thin frame to NaN",
         "high",
     ),
+    # --- 列契约反模式（P1-3 新增） ---
+    (
+        "hardcoded endpoint whitelist (standard_cols)",
+        r"(?:standard_cols|expected_cols|keep_cols|output_cols)\s*=\s*\[.*\"date\"",
+        "Use `OutputNormalizer.filter_to_schema(df, table_name)` — the single source of truth "
+        "for per-table column allowlist lives in core/schemas, not in adapter code",
+        "high",
+    ),
+    (
+        "hardcoded date column rename chain",
+        r"(?:end_date|ann_date|trade_date|publish_date)\s*=\s*"
+        r"df\.rename\s*\(.*\b(?:date|pub_date)\b",
+        "Use `OutputNormalizer.resolve_date_column(df)` — the date column resolution "
+        "logic is centralized in OutputNormalizer to prevent the *_pct silent-drop incident",
+        "high",
+    ),
+    (
+        "f-string in logger call (G004)",
+        r"logger\.(?:error|warning|info|debug)\s*\(\s*f[\"']",
+        "Use lazy % formatting — `logger.warning(\"%s\", value)` instead of f-string; "
+        "f-strings are evaluated even when the log level is disabled",
+        "low",
+    ),
+    (
+        "bare except Exception without logging",
+        r"except\s+(Exception)\s*(?:as\s+\w+)?:\s*\n\s+(?:pass|return\s+(?:pd\.DataFrame\(\)|True)\s*)$",
+        "Bare except with no logging hides all failures; add `logger.warning(\"<context>: %s\", exc_val)` "
+        "or `logger.exception(\"<context>\")` — see P1-3 in the adapter column contract plan",
+        "medium",
+    ),
 ]
 
 _SEVERITY_ORDER = {"high": 1, "medium": 2, "low": 3}

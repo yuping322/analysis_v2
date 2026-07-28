@@ -148,6 +148,6 @@ analysis-v2 backtest run \
 
 ## 参考
 
-- 主命令文件：`analysis_v2/cli_commands/backtest.py:1451`
+- 主命令文件：`analysis_v2/cli_commands/backtest.py`
 - 回测引擎：`analysis_v2/backtesting/runner.py`
-- v2 计划：`docs/task_automation_plan_20260701.md`
+- v2 计划：`docs/plans/task_automation_plan_20260701.md`

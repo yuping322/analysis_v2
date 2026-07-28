@@ -3306,8 +3306,8 @@ class TushareDataSource(AbstractDataSource):
                     )
                     df_sh["source"] = "sse"
                     frames.append(df_sh)
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug("get_interactive_qa SSE fallback: %s", e)
             try:
                 df_sz = self._pro.irm_qa_sz(ts_code=sym)
                 if df_sz is not None and not df_sz.empty:
@@ -3321,8 +3321,8 @@ class TushareDataSource(AbstractDataSource):
                     )
                     df_sz["source"] = "szse"
                     frames.append(df_sz)
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug("get_interactive_qa SZSE fallback: %s", e)
             if not frames:
                 return pd.DataFrame()
             result = pd.concat(frames, ignore_index=True)

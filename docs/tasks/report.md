@@ -129,8 +129,8 @@ ls -lt data_cache/temp/ml/ | head -5
 
 ## 参考
 
-- 主命令：`analysis_v2/cli_commands/research.py:3405` (report)
-- Tear Sheet：`analysis_v2/cli_commands/research.py:3397`
-- 周管道：`analysis_v2/cli_commands/research.py:3184`
+- 主命令：`analysis_v2/cli_commands/report_commands.py` (report)
+- Tear Sheet：`analysis_v2/cli_commands/research_cmds.py`
+- 周管道：`analysis_v2/cli_commands/report_commands.py`
 - 报告样式：`analysis_v2/reporting/templates/`
-- v2 计划：`docs/task_automation_plan_20260701.md`
+- v2 计划：`docs/plans/task_automation_plan_20260701.md`

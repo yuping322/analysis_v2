@@ -144,8 +144,8 @@ analysis-v2 research ga-explore clear --run-id <ga_run_id>
 
 ## 参考
 
-- 主命令：`analysis_v2/cli_commands/research.py:3451` (ga-explore)
-- 旧版挖掘：`analysis_v2/cli_commands/research.py:3236/3248` (mine)
+- 主命令：`analysis_v2/cli_commands/mine.py` (ga-explore)
+- 旧版挖掘：`analysis_v2/cli_commands/mine.py` (mine)
 - GA 引擎：`analysis_v2/mining/`
-- Champion 注册：`analysis_v2/cli_commands/research.py:3195` (champion-mine)
-- v2 计划：`docs/task_automation_plan_20260701.md`
+- Champion 注册：`analysis_v2/cli_commands/mine.py` (champion-mine)
+- v2 计划：`docs/plans/task_automation_plan_20260701.md`

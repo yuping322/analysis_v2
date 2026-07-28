@@ -643,9 +643,20 @@ def main() -> int:
         except Exception as fe:
             logger.warning(f"P2 fast_ic_eval batch failed (fallback to P1 values): {fe}")
 
-        # Fix 5: FDR (Bonferroni) — 多重检验校正
-        fdr_alpha = 0.05 / max(1, n_p1)
-        logger.info(f"  Gate FDR alpha (Bonferroni): {fdr_alpha:.6f} (n_tests={n_p1})")
+        # Fix 5: FDR correction — BH-FDR (Benjamini-Hochberg)
+        # Bonferroni is too conservative for factor screening; BH-FDR controls
+        # the expected proportion of false discoveries among significant factors.
+        # With 949 tests at q=0.05, BH-FDR threshold adapts to the empirical
+        # p-value distribution rather than dividing alpha uniformly.
+        p_values = top["ic_pvalue"].dropna().sort_values().reset_index(drop=True)
+        n_tests = len(p_values)
+        if n_tests > 0:
+            bh_threshold = (p_values.index + 1) / n_tests * 0.05
+            bh_fdr_alpha = float(p_values[bh_threshold >= p_values.values].min()) if (bh_threshold >= p_values.values).any() else 1.0
+        else:
+            bh_fdr_alpha = 1.0
+        fdr_alpha = bh_fdr_alpha
+        logger.info(f"  Gate FDR alpha (BH-FDR): {fdr_alpha:.6f} (n_tests={n_tests})")
         gate_rows: list[dict] = []
         for _, row in top.iterrows():
             name = row["factor"]
@@ -698,6 +709,10 @@ def main() -> int:
                     else:
                         p_value = 1.0
                 coverage = float(row.get("coverage_proxy", 0) or 0)
+                n_dates = int(row.get("n_dates", 0) or 0)
+                n_dates_ic = int(row.get("n_dates_ic", 0) or 0)
+                limited_coverage = coverage < 0.5
+                data_gap_pct = round(1.0 - (n_dates_ic / n_dates), 3) if n_dates > 0 else 1.0
 
                 gate_pass = (
                     abs(float(mean_ic or 0)) >= 0.02
@@ -715,6 +730,8 @@ def main() -> int:
                     "coverage_stock": coverage,
                     "gate_pass": gate_pass,
                     "fdr_alpha": fdr_alpha,
+                    "limited_coverage": limited_coverage,
+                    "data_gap_pct": data_gap_pct,
                 }
                 if error_msg is not None:
                     rec["error"] = error_msg
@@ -743,6 +760,8 @@ def main() -> int:
                 "t_stat": float(row.get("t_stat", 0) or 0),
                 "p_value": float(row.get("p_value", 0) or 0),
                 "coverage_stock": float(row.get("coverage_stock", 0) or 0),
+                "limited_coverage": bool(row.get("limited_coverage", False)),
+                "data_gap_pct": float(row.get("data_gap_pct", 0) or 0),
                 "promoted_at": pd.Timestamp.now().isoformat(),
                 "period": f"{START}~{END}",
                 "batch": out_dir.name,
@@ -879,7 +898,7 @@ def main() -> int:
             f"total {time.time()-started_at:.0f}s\n",
             f"**Chunk errors**: {len(chunk_errors)}\n",
             f"**Dedup corr threshold**: {DEDUP_CORR}\n",
-            f"**FDR alpha**: {fdr_alpha:.3e} (Bonferroni, n_tests={n_p1})\n",
+            f"**FDR alpha**: {fdr_alpha:.3e} (BH-FDR, n_tests={n_p1})\n",
             "**Gate criteria**: |IC_mean| >= 0.02, |true_IR| >= 0.5, |t_stat| >= 2.0, coverage >= MIN_COVERAGE, p_value <= FDR alpha\n\n",
             "## Top 30 by |IC_IR| (after min-dates & min-coverage filter)\n\n",
             "| Rank | Factor | IC Mean | IC IR | n_dates | n_stocks | coverage | Score |\n",
@@ -896,7 +915,7 @@ def main() -> int:
 
         md.append(f"\n## Gate Results ({n_pass}/{len(gate_df)} passed)\n\n")
         if not gate_df.empty:
-            md.append("| Factor | IC | IR | t_stat | p_value | FDR alpha | Coverage | Pass? |\n|--------|-----|-----|-----|----------|-----------|----------|-------|\n")
+            md.append("| Factor | IC | IR | t_stat | p_value | FDR alpha | Coverage | Data Gap | Limited? | Pass? |\n|--------|-----|-----|-----|----------|-----------|----------|----------|----------|-------|\n")
             for _, row in gate_df.iterrows():
                 md.append(
                     f"| {row['factor']} | "
@@ -906,6 +925,8 @@ def main() -> int:
                     f"{row.get('p_value', 0) or 0:.2e} | "
                     f"{row.get('fdr_alpha', 0) or 0:.2e} | "
                     f"{row.get('coverage_stock', 0) or 0:.2f} | "
+                    f"{row.get('data_gap_pct', 0) or 0:.1%} | "
+                    f"{'⚠️' if row.get('limited_coverage') else ''} | "
                     f"{'✓' if row.get('gate_pass') else '✗'} |\n"
                 )
 
@@ -916,20 +937,33 @@ def main() -> int:
                 f"{len(champions)} kept (|corr| > {DEDUP_CORR})_\n\n"
             )
         low_cov_factors = []
+        data_gap_factors = []
         for c in champions:
             cov = c.get('coverage_stock', 0) or 0
+            dg = c.get('data_gap_pct', 0) or 0
             warn = ' ⚠️' if cov < 0.5 else ''
+            dg_warn = ' 📉' if dg > 0.15 else ''
             if cov < 0.5:
                 low_cov_factors.append(c['name'])
+            if dg > 0.15:
+                data_gap_factors.append((c['name'], dg))
             md.append(
                 f"- {c['name']}: IC={c['ic_mean']:.4f}, "
-                f"IR={c['ic_ir']:.3f}, cov={cov:.2f}{warn}\n"
+                f"IR={c['ic_ir']:.3f}, cov={cov:.2f}, "
+                f"data_gap={dg:.1%}{warn}{dg_warn}\n"
             )
         if low_cov_factors:
             md.append(
                 "\n**Coverage note**: factors with coverage < 0.5 only have data "
                 "for a subset of stocks, which may carry selection bias: "
                 + ", ".join(low_cov_factors) + "\n"
+            )
+        if data_gap_factors:
+            md.append(
+                "\n**Data gap note**: factors with >15% zero-stock dates "
+                "(source data unavailable or computation failed) may have "
+                "unreliable IC estimates: "
+                + ", ".join(f"{n} ({g:.0%})" for n, g in data_gap_factors) + "\n"
             )
 
         # Fix 1: P1 vs Gate IC comparison diagnostic

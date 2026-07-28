@@ -696,6 +696,7 @@ def main() -> int:
         "gate_coverage", "gate_coverage_kind",
         "is_champion", "dedup_dropped",
         "ic_h1", "ir_h1", "ic_h2", "ir_h2", "delta_ir",
+        "limited_coverage", "data_gap_pct",
     ]
     full_eval_cols = [c for c in full_eval_cols if c in csv_df.columns]
     full_eval_path = eval_dir / "full_eval.csv"

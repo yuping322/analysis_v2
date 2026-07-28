@@ -82,7 +82,7 @@ analysis-v2 data backfill --factors <因子列表>
 ### 输出文件
 写到 `data_cache/market_data/`（稳定数据层）：
 - `<table>.parquet` — 覆盖式写入（自动 dedup）
-- `_sync_log.jsonl` — 同步日志（追加）
+- `data_cache/temp/audit/<run_id>/manifest.json` — 同步日志（JSON manifest）
 
 ### 退出码
 - 0 = 全部成功
@@ -120,17 +120,15 @@ ConfigError: ANALYSIS_TUSHARE_TOKEN not set
 
 ```bash
 # 校验刚同步的数据
-analysis-v2 data qa validate --mode daily
 ```
 
 ## 下一步建议
 
 同步成功后：
 
-1. **数据质量校验**：`analysis-v2 data qa scan --mode daily`
 2. **若同步了行情** → 走 `docs/tasks/factor_eval.md` 看因子 IC
 3. **若同步了财务** → 跑 `analysis-v2 factor compute` 重算财务因子
-4. **若发现缺表** → 看 `data_cache/audit/sync_audit.jsonl` 找原因
+4. **若发现缺表** → 看 `data_cache/temp/audit/<最近同步的 manifest.json>` 找原因
 
 ## 权限要求
 
@@ -145,5 +143,5 @@ analysis-v2 data qa validate --mode daily
 - 数据源路由：`analysis_v2/data/router.py`
 - 多源回退：`analysis_v2/data/router.py`（AutoDataSource）
 - 熔断逻辑：`analysis_v2/data/router.py`（内置熔断）
-- 数据字典：`docs/数据源字段血缘完整文档.md`
-- v2 计划：`docs/task_automation_plan_20260701.md`
+- 数据字典：`docs/archive/reference-analysis-snapshots/数据源字段血缘完整文档.md`
+- v2 计划：`docs/plans/task_automation_plan_20260701.md`

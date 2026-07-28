@@ -173,7 +173,7 @@ analysis-v2 research ml \
 
 ## 参考
 
-- 主命令文件：`analysis_v2/cli_commands/factor/_eval_cmds.py:761/893`
+- 主命令文件：`analysis_v2/cli_commands/factor/_eval_cmds.py`
 - 批量评估：`analysis_v2/cli_commands/evaluation.py:186`
 - 评估实现：`analysis_v2/evaluation/`
-- v2 计划：`docs/task_automation_plan_20260701.md`
+- v2 计划：`docs/plans/task_automation_plan_20260701.md`

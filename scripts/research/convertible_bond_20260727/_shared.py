@@ -20,7 +20,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 OUT_ROOT = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727"
 OUT_ROOT.mkdir(parents=True, exist_ok=True)
 
