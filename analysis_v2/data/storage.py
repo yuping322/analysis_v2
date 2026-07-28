@@ -1113,6 +1113,56 @@ class StorageDataSource(AbstractDataSource):
             return pd.DataFrame()
         return df
 
+    def get_industry_news_sentiment(
+        self,
+        industry: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """读取行业级新闻情感聚合表（由 daily_collect.py 写入）。"""
+        where: dict = {}
+        if industry:
+            where["industry"] = industry
+        dt_col = "date"
+        if end_date:
+            where[dt_col] = (None, end_date)
+        if start_date:
+            where[dt_col] = (start_date, end_date) if end_date else (start_date, None)
+        try:
+            df = self._manager.read(
+                "industry_news_sentiment", where=where, order_by=[f"{dt_col} DESC"]
+            )
+        except Exception:
+            return pd.DataFrame()
+        if not df.empty and "date" in df.columns:
+            return _set_date_index(df, dt_col)
+        return df
+
+    def get_concept_sentiment(
+        self,
+        concept: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """读取概念级新闻情感聚合表。"""
+        where: dict = {}
+        if concept:
+            where["concept"] = concept
+        dt_col = "date"
+        if end_date:
+            where[dt_col] = (None, end_date)
+        if start_date:
+            where[dt_col] = (start_date, end_date) if end_date else (start_date, None)
+        try:
+            df = self._manager.read(
+                "concept_sentiment", where=where, order_by=[f"{dt_col} DESC"]
+            )
+        except Exception:
+            return pd.DataFrame()
+        if not df.empty and "date" in df.columns:
+            return _set_date_index(df, dt_col)
+        return df
+
     def get_interactive_qa(self, symbol: str, limit: int = 100) -> pd.DataFrame:
         """获取互动问答数据（从本地 Parquet 缓存）。"""
         where: dict = {}
