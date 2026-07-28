@@ -538,6 +538,31 @@ class FactorBase(ABC):
         return DataSourceContext.get_data_source()
 
 
+class VectorizedFactorBase(FactorBase):
+    """向量化（批量）因子基类。
+
+    子类只需实现 ``compute_batch``（面板向量化计算），无需再写单股 ``compute``。
+    这里给出默认 ``compute``：对单个 symbol 委托 ``compute_batch`` 后取该列，
+    从而满足 FactorBase 的抽象方法契约（否则纯批量因子无法实例化/注册）。
+
+    注意：子类必须覆写 ``compute_batch``，否则会与 FactorBase.compute_batch
+    的默认实现（循环调用 ``compute``）互相无限递归。
+    """
+
+    def compute(
+        self, symbol: str, end_date: str | None = None, **kwargs
+    ) -> pd.Series | pd.DataFrame:
+        df = self.compute_batch([symbol], end_date=end_date, **kwargs)
+        if df is None or df.empty:
+            return pd.Series(dtype=float)
+        if symbol in df.columns:
+            return df[symbol]
+        # 单列输出（列名为因子名而非 symbol）时直接返回该列
+        if df.shape[1] == 1:
+            return df.iloc[:, 0]
+        return pd.Series(dtype=float)
+
+
 class ExpressionFactor(FactorBase):
     """
     表达式因子 - 通过字符串表达式计算因子

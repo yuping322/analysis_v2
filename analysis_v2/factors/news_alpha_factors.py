@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .base import FactorBase, FactorRegistry
+from .base import FactorRegistry, VectorizedFactorBase
 
 # ============================================================
 # 2.7.x 情感深化因子 (9 个)
@@ -16,7 +16,7 @@ from .base import FactorBase, FactorRegistry
 
 
 @FactorRegistry.register("news_sentiment_dispersion", aliases=["NEWS_SENT_DISP"])
-class NewsSentimentDispersion(FactorBase):
+class NewsSentimentDispersion(VectorizedFactorBase):
     name = "news_sentiment_dispersion"
     category = "news_v2"
     description = "情感分歧度: sentiment_std / (abs(sentiment_mean) + 1)"
@@ -45,7 +45,7 @@ class NewsSentimentDispersion(FactorBase):
 
 
 @FactorRegistry.register("news_sentiment_consensus", aliases=["NEWS_SENT_CONSENSUS"])
-class NewsSentimentConsensus(FactorBase):
+class NewsSentimentConsensus(VectorizedFactorBase):
     name = "news_sentiment_consensus"
     category = "news_v2"
     description = "情感共识度: abs(sentiment_mean) / (sentiment_std + 1e-6)"
@@ -74,7 +74,7 @@ class NewsSentimentConsensus(FactorBase):
 
 
 @FactorRegistry.register("news_sentiment_acceleration_10d", aliases=["NEWS_SENT_ACCEL"])
-class NewsSentimentAcceleration(FactorBase):
+class NewsSentimentAcceleration(VectorizedFactorBase):
     name = "news_sentiment_acceleration_10d"
     category = "news_v2"
     description = "情感加速度: 5d均值 - 10d均值 (二阶导代理)"
@@ -104,7 +104,7 @@ class NewsSentimentAcceleration(FactorBase):
 
 
 @FactorRegistry.register("news_sentiment_reversal_5d", aliases=["NEWS_SENT_REV_5D"])
-class NewsSentimentReversal5d(FactorBase):
+class NewsSentimentReversal5d(VectorizedFactorBase):
     name = "news_sentiment_reversal_5d"
     category = "news_v2"
     description = "5d 情感反转幅度: 5d 前到现在的最大正变负"
@@ -135,7 +135,7 @@ class NewsSentimentReversal5d(FactorBase):
 
 
 @FactorRegistry.register("news_sentiment_extreme", aliases=["NEWS_SENT_EXTREME"])
-class NewsSentimentExtreme(FactorBase):
+class NewsSentimentExtreme(VectorizedFactorBase):
     name = "news_sentiment_extreme"
     category = "news_v2"
     description = "情感极端警告: abs(sentiment_zscore) > 2 时的值"
@@ -162,7 +162,7 @@ class NewsSentimentExtreme(FactorBase):
 
 
 @FactorRegistry.register("news_volume_decay", aliases=["NEWS_VOL_DECAY"])
-class NewsVolumeDecay(FactorBase):
+class NewsVolumeDecay(VectorizedFactorBase):
     name = "news_volume_decay"
     category = "news_v2"
     description = "新闻量衰减率: 今日量 / 5日均量"
@@ -193,7 +193,7 @@ class NewsVolumeDecay(FactorBase):
 
 
 @FactorRegistry.register("news_volume_acceleration", aliases=["NEWS_VOL_ACCEL"])
-class NewsVolumeAcceleration(FactorBase):
+class NewsVolumeAcceleration(VectorizedFactorBase):
     name = "news_volume_acceleration"
     category = "news_v2"
     description = "新闻量加速度: 5d均值差分 (二阶导)"
@@ -231,7 +231,7 @@ class NewsVolumeAcceleration(FactorBase):
 
 
 @FactorRegistry.register("news_source_count_trend", aliases=["NEWS_SRC_CNT_TREND"])
-class NewsSourceCountTrend(FactorBase):
+class NewsSourceCountTrend(VectorizedFactorBase):
     name = "news_source_count_trend"
     category = "news_v2"
     description = "新闻源数趋势: source_count 的 5d - 20d 均值差"
@@ -261,7 +261,7 @@ class NewsSourceCountTrend(FactorBase):
 
 
 @FactorRegistry.register("news_sentiment_skew_proxy", aliases=["NEWS_SENT_SKEW"])
-class NewsSentimentSkew(FactorBase):
+class NewsSentimentSkew(VectorizedFactorBase):
     name = "news_sentiment_skew_proxy"
     category = "news_v2"
     description = "情感偏度代理: sentiment_mean / (sentiment_std + 1e-6)"
@@ -295,7 +295,7 @@ class NewsSentimentSkew(FactorBase):
 
 
 @FactorRegistry.register("news_price_sent_divergence", aliases=["NP_SENT_DIV"])
-class NewsPriceSentimentDivergence(FactorBase):
+class NewsPriceSentimentDivergence(VectorizedFactorBase):
     name = "news_price_sent_divergence"
     category = "news_v2"
     description = "新闻vs价格背离: 情感高但 5d 涨幅低 → 未充分定价"
@@ -330,7 +330,7 @@ class NewsPriceSentimentDivergence(FactorBase):
 
 
 @FactorRegistry.register("news_price_vol_mismatch", aliases=["NP_VOL_MISMATCH"])
-class NewsPriceVolumeMismatch(FactorBase):
+class NewsPriceVolumeMismatch(VectorizedFactorBase):
     name = "news_price_vol_mismatch"
     category = "news_v2"
     description = "新闻量vs价格锚定: 新闻爆发但 3d 涨幅超 5% → 已定价"
@@ -366,7 +366,7 @@ class NewsPriceVolumeMismatch(FactorBase):
 
 
 @FactorRegistry.register("news_price_heat_mismatch", aliases=["NP_HEAT_MISMATCH"])
-class NewsPriceHeatMismatch(FactorBase):
+class NewsPriceHeatMismatch(VectorizedFactorBase):
     name = "news_price_heat_mismatch"
     category = "news_v2"
     description = "热度vs价格: 热度提升但股价下跌"
@@ -407,7 +407,7 @@ class NewsPriceHeatMismatch(FactorBase):
 
 
 @FactorRegistry.register("news_analyst_up_lag", aliases=["NP_ANALYST_LAG"])
-class NewsAnalystUpgradeLag(FactorBase):
+class NewsAnalystUpgradeLag(VectorizedFactorBase):
     name = "news_analyst_up_lag"
     category = "news_v2"
     description = "研报上调滞后: 评级上升但股价没跟"
@@ -442,7 +442,7 @@ class NewsAnalystUpgradeLag(FactorBase):
 
 
 @FactorRegistry.register("news_good_news_priced", aliases=["NP_GOOD_PRICED"])
-class NewsGoodNewsPriced(FactorBase):
+class NewsGoodNewsPriced(VectorizedFactorBase):
     name = "news_good_news_priced"
     category = "news_v2"
     description = "利好出尽警告: 持续利好+股价走平"
@@ -480,7 +480,7 @@ class NewsGoodNewsPriced(FactorBase):
 
 
 @FactorRegistry.register("news_bad_news_priced", aliases=["NP_BAD_PRICED"])
-class NewsBadNewsPriced(FactorBase):
+class NewsBadNewsPriced(VectorizedFactorBase):
     name = "news_bad_news_priced"
     category = "news_v2"
     description = "利空出尽信号: 持续利空+股价不再跌"
@@ -524,7 +524,7 @@ class NewsBadNewsPriced(FactorBase):
 
 
 @FactorRegistry.register("event_drift_5d", aliases=["EVT_DRIFT_5D"])
-class EventDrift5d(FactorBase):
+class EventDrift5d(VectorizedFactorBase):
     name = "event_drift_5d"
     category = "news_v2"
     description = "事件后 5d 漂移动量: sentiment_mean 滞后与当前收益的相关"
@@ -562,7 +562,7 @@ class EventDrift5d(FactorBase):
 
 
 @FactorRegistry.register("event_drift_20d", aliases=["EVT_DRIFT_20D"])
-class EventDrift20d(FactorBase):
+class EventDrift20d(VectorizedFactorBase):
     name = "event_drift_20d"
     category = "news_v2"
     description = "事件后 20d 漂移动量"
@@ -601,7 +601,7 @@ class EventDrift20d(FactorBase):
 
 
 @FactorRegistry.register("event_decay_factor", aliases=["EVT_DECAY"])
-class EventDecay(FactorBase):
+class EventDecay(VectorizedFactorBase):
     name = "event_decay_factor"
     category = "news_v2"
     description = "事件半衰期: 新闻爆发至均值回复的天数代理"
@@ -633,7 +633,7 @@ class EventDecay(FactorBase):
 
 
 @FactorRegistry.register("trailing_event_composite_30d", aliases=["TRAIL_EVT_30D"])
-class TrailingEventComposite30d(FactorBase):
+class TrailingEventComposite30d(VectorizedFactorBase):
     name = "trailing_event_composite_30d"
     category = "news_v2"
     description = "30d 滚动加权综合: 均值衰减的 weighted sentiment + volume 分"
@@ -666,7 +666,7 @@ class TrailingEventComposite30d(FactorBase):
 
 
 @FactorRegistry.register("trailing_event_composite_60d", aliases=["TRAIL_EVT_60D"])
-class TrailingEventComposite60d(FactorBase):
+class TrailingEventComposite60d(VectorizedFactorBase):
     name = "trailing_event_composite_60d"
     category = "news_v2"
     description = "60d 滚动加权综合"
@@ -698,7 +698,7 @@ class TrailingEventComposite60d(FactorBase):
 
 
 @FactorRegistry.register("event_freshness_50d", aliases=["EVT_FRESH"])
-class EventFreshness(FactorBase):
+class EventFreshness(VectorizedFactorBase):
     name = "event_freshness_50d"
     category = "news_v2"
     description = "事件新鲜度: 50d 指数衰减的情感分"
@@ -736,7 +736,7 @@ class EventFreshness(FactorBase):
 
 
 @FactorRegistry.register("multi_event_signal_density", aliases=["MULTI_EVT_DENSITY"])
-class MultiEventSignalDensity(FactorBase):
+class MultiEventSignalDensity(VectorizedFactorBase):
     name = "multi_event_signal_density"
     category = "news_v2"
     description = "多事件信号密度: 5d 内正情感>0.5 + 爆发>2 + 评级上调 同频"
@@ -778,7 +778,7 @@ class MultiEventSignalDensity(FactorBase):
 
 
 @FactorRegistry.register("multi_event_composite", aliases=["MULTI_EVT_COMP"])
-class MultiEventComposite(FactorBase):
+class MultiEventComposite(VectorizedFactorBase):
     name = "multi_event_composite"
     category = "news_v2"
     description = "多事件加权综合: 情感*0.4 + 爆发*0.3 + 评级*0.3 的滚动窗口"
@@ -819,7 +819,7 @@ class MultiEventComposite(FactorBase):
 
 
 @FactorRegistry.register("news_breakout_signal", aliases=["NEWS_BREAKOUT"])
-class NewsBreakoutSignal(FactorBase):
+class NewsBreakoutSignal(VectorizedFactorBase):
     name = "news_breakout_signal"
     category = "news_v2"
     description = "突破三件套: 爆发+情感翻转+评级上调"
@@ -865,7 +865,7 @@ class NewsBreakoutSignal(FactorBase):
 
 
 @FactorRegistry.register("news_opportunity_score", aliases=["NEWS_OPP_SCORE"])
-class NewsOpportunityScore(FactorBase):
+class NewsOpportunityScore(VectorizedFactorBase):
     name = "news_opportunity_score"
     category = "news_v2"
     description = "候选机会综合分: 情感*爆发*共识*新鲜度的加权"
@@ -914,7 +914,7 @@ class NewsOpportunityScore(FactorBase):
 
 
 @FactorRegistry.register("news_risk_score", aliases=["NEWS_RISK"])
-class NewsRiskScore(FactorBase):
+class NewsRiskScore(VectorizedFactorBase):
     name = "news_risk_score"
     category = "news_v2"
     description = "新闻风险综合分: 负面情感+分歧+低共识"
@@ -946,7 +946,7 @@ class NewsRiskScore(FactorBase):
 
 
 @FactorRegistry.register("news_quality_score", aliases=["NEWS_QUALITY"])
-class NewsQualityScore(FactorBase):
+class NewsQualityScore(VectorizedFactorBase):
     name = "news_quality_score"
     category = "news_v2"
     description = "新闻质量综合分: source_count + consensus + freshness"
