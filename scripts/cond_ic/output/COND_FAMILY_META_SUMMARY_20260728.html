@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>scripts/cond_* 元分析报告 — 2026-07-28</title>
+<style>
+  :root {
+    --bg: #fafbfc;
+    --panel: #ffffff;
+    --ink: #1a202c;
+    --ink2: #4a5568;
+    --muted: #718096;
+    --line: #e2e8f0;
+    --accent: #2b6cb0;
+    --accent2: #2c5282;
+    --warn: #c05621;
+    --bad: #c53030;
+    --good: #2f855a;
+    --p0: #9b2c2c;
+    --p1: #c05621;
+    --p2: #b7791f;
+    --p3: #2c7a7b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.55;
+    font-size: 14.5px;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px 80px; }
+  /* Hero */
+  header.hero {
+    background: linear-gradient(135deg, #1e3a5f 0%, #2b6cb0 100%);
+    color: #fff;
+    padding: 56px 0 48px;
+    margin-bottom: 28px;
+  }
+  header.hero .wrap { padding-top: 0; padding-bottom: 0; }
+  header.hero h1 { margin: 0 0 8px; font-size: 32px; font-weight: 700; letter-spacing: -0.4px; }
+  header.hero .sub { font-size: 16px; opacity: 0.85; margin-bottom: 28px; }
+  header.hero .meta-line { font-size: 13px; opacity: 0.75; margin-bottom: 20px; }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 16px;
+    margin-top: 8px;
+  }
+  .stat {
+    background: rgba(255,255,255,0.10);
+    border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 8px;
+    padding: 14px 16px;
+  }
+  .stat .v { font-size: 26px; font-weight: 700; line-height: 1.1; }
+  .stat .k { font-size: 12px; opacity: 0.80; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+  /* Section */
+  section { margin: 32px 0; }
+  h2 {
+    font-size: 22px;
+    font-weight: 700;
+    margin: 0 0 4px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid var(--line);
+    color: var(--accent2);
+    letter-spacing: -0.2px;
+  }
+  h2 .tag { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 4px; margin-left: 10px; vertical-align: 4px; }
+  h3 { font-size: 16px; font-weight: 700; margin: 24px 0 8px; color: var(--accent2); }
+  p { margin: 8px 0; color: var(--ink2); }
+  /* TL;DR cards */
+  .tldr { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-top: 16px; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 16px 16px 18px;
+    border-top: 4px solid var(--accent);
+  }
+  .card.p0 { border-top-color: var(--p0); }
+  .card.p1 { border-top-color: var(--p1); }
+  .card.p2 { border-top-color: var(--p2); }
+  .card.p3 { border-top-color: var(--p3); }
+  .card .lbl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); }
+  .card .ttl { font-size: 15px; font-weight: 700; margin: 6px 0 8px; color: var(--ink); line-height: 1.35; }
+  .card .bd { font-size: 13px; color: var(--ink2); }
+  /* Tables */
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: #edf2f7; color: var(--accent2); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 0.3px; }
+  tr:last-child td { border-bottom: none; }
+  tr:nth-child(even) td { background: #f7fafc; }
+  td.num { font-variant-numeric: tabular-nums; text-align: right; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 12.5px; }
+  td.c { text-align: center; }
+  /* Badges */
+  .b { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.3px; }
+  .b-auth { background: #c6f6d5; color: var(--good); }
+  .b-dep { background: #fed7d7; color: var(--bad); }
+  .b-fix { background: #bee3f8; color: var(--accent2); }
+  .b-ok { background: #fefcbf; color: #744210; }
+  .b-p0 { background: #fed7d7; color: var(--p0); }
+  .b-p1 { background: #feebc8; color: var(--p1); }
+  .b-p2 { background: #fefcbf; color: var(--p2); }
+  .b-p3 { background: #c6f6d5; color: var(--p3); }
+  /* Callout */
+  .callout {
+    background: #fff5f5;
+    border-left: 4px solid var(--bad);
+    padding: 16px 18px;
+    margin: 16px 0;
+    border-radius: 4px;
+  }
+  .callout.info { background: #ebf8ff; border-left-color: var(--accent); }
+  .callout.warn { background: #fffaf0; border-left-color: var(--warn); }
+  .callout.good { background: #f0fff4; border-left-color: var(--good); }
+  .callout .title { font-weight: 700; margin-bottom: 6px; color: var(--ink); }
+  .callout p { margin: 4px 0; }
+  /* Pattern */
+  .pat {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--accent);
+    border-radius: 6px;
+    padding: 14px 18px;
+    margin: 12px 0;
+  }
+  .pat h4 { margin: 0 0 6px; font-size: 15px; color: var(--accent2); }
+  .pat .ev { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+  /* Inline code */
+  code { background: #edf2f7; color: #2d3748; padding: 1px 6px; border-radius: 3px; font-size: 12.5px; font-family: "SF Mono", Menlo, Consolas, monospace; }
+  pre { background: #1a202c; color: #e2e8f0; padding: 14px 18px; border-radius: 6px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  /* Diff */
+  .diff { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center; margin: 12px 0; }
+  .diff .old, .diff .new {
+    padding: 10px 14px;
+    border-radius: 6px;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 13px;
+  }
+  .diff .old { background: #fff5f5; border: 1px solid #feb2b2; color: var(--bad); text-decoration: line-through; }
+  .diff .new { background: #f0fff4; border: 1px solid #9ae6b4; color: var(--good); }
+  .diff .arr { font-size: 22px; color: var(--muted); }
+  /* Bar */
+  .bar { display: inline-block; background: var(--accent); height: 10px; border-radius: 2px; vertical-align: middle; }
+  /* Footer */
+  footer { margin-top: 60px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; text-align: center; }
+  /* Misc */
+  ul { margin: 6px 0; padding-left: 22px; }
+  ul li { margin: 3px 0; color: var(--ink2); }
+  strong { color: var(--ink); }
+  .small { font-size: 12px; color: var(--muted); }
+  .pill { display: inline-block; padding: 1px 8px; background: var(--line); border-radius: 10px; font-size: 11.5px; color: var(--ink2); margin-right: 4px; }
+  /* sub-tables */
+  h3 .sub-num { display: inline-block; background: var(--accent); color: #fff; border-radius: 50%; width: 24px; height: 24px; text-align: center; line-height: 24px; font-size: 13px; margin-right: 8px; }
+  @media (max-width: 900px) {
+    .stats, .tldr { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="meta-line">量化研究框架 · 条件 IC 探索器 · 元分析报告</div>
+    <h1>scripts/cond_* 元分析报告</h1>
+    <div class="sub">跨 3 个目录 · 19 篇 markdown · 31 个 Python 脚本 · ≈ 3,883 行文档内容</div>
+    <div class="stats">
+      <div class="stat"><div class="v">19</div><div class="k">markdown 文档</div></div>
+      <div class="stat"><div class="v">31</div><div class="k">Python 脚本</div></div>
+      <div class="stat"><div class="v">1,696</div><div class="k">v2 条件 IC 记录</div></div>
+      <div class="stat"><div class="v">70%</div><div class="k">FDR 显著率</div></div>
+      <div class="stat"><div class="v">6 / 12</div><div class="k">v1 文档已废弃</div></div>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+<!-- ===================== TL;DR ===================== -->
+<section>
+  <h2>TL;DR <span class="tag" style="background:#e2e8f0;color:#2d3748;">30 秒读懂</span></h2>
+  <div class="tldr">
+    <div class="card p0">
+      <div class="lbl">P0 · 危机</div>
+      <div class="ttl">v1 同日 IC 严重虚高</div>
+      <div class="bd">v1 用 <code>factor(t) vs return(t)</code>，6 篇报告全废；v2 改用 <code>forward 1-day</code>，最猛 IC 从 0.881 降到 0.137。</div>
+    </div>
+    <div class="card p1">
+      <div class="lbl">P1 · 规律</div>
+      <div class="ttl">emac_N 家族在低活跃股上做空是稳定王者</div>
+      <div class="bd">v2 top-15 全是 <code>emac/mac_N</code>，7 年 IR 一致，方向全 short，集中在 <code>turn_30d Q1</code>。</div>
+    </div>
+    <div class="card p1">
+      <div class="lbl">P1 · 规律</div>
+      <div class="ttl">因子族决定命运</div>
+      <div class="bd"><code>talib_*</code> 49% C 类 (可投资)；<code>raw_*_lagN</code> 仅 1% C 类 (噪声)。</div>
+    </div>
+    <div class="card p2">
+      <div class="lbl">P2 · Bug</div>
+      <div class="ttl">财务因子管道 79% 全 NaN</div>
+      <div class="bd"><code>_data_loaders.py</code> fall-through 注释与 <code>return</code> 矛盾；修后 <code>income_operating_revenue</code> 0% → 100%。</div>
+    </div>
+    <div class="card p2">
+      <div class="lbl">P2 · 数据</div>
+      <div class="ttl">商业因子库 schema 跨年剧烈漂移</div>
+      <div class="bd">2017–23 ≈ 35 列 → 2024 跳到 389 → 2025 倒退到 38 → 2026 扩到 1006。<code>commercial_loader</code> 需容忍 schema drift。</div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== INVENTORY ===================== -->
+<section>
+  <h2>1. 文档清单 <span class="tag" style="background:#bee3f8;color:#2c5282;">3 目录 · 19 文件</span></h2>
+
+  <h3><span class="sub-num">1</span>scripts/cond_ic/ — 主框架（12 docs）</h3>
+  <table>
+    <thead><tr><th>文件</th><th>时间</th><th>状态</th><th>一句话摘要</th></tr></thead>
+    <tbody>
+      <tr><td><code>README.md</code></td><td>2026-07-27</td><td><span class="b b-auth">权威</span></td><td>模块地图：4 信号类（A 全局 / B 条件 / C 抗周期 / D 周期失效）+ 16 个脚本 + 数据窗口 2024-01 ~ 2026-07</td></tr>
+      <tr><td><code>output/_DEPRECATED_CSV_INDEX.md</code></td><td>2026-07-26</td><td><span class="b b-dep">废弃索引</span></td><td>列出 20 个基于 v1 同日 IC 的废弃 CSV；最大 |IC| 0.881 是伪信号</td></tr>
+      <tr><td><code>output/COND_IC_V2_4DIM_FINDINGS.md</code></td><td>2026-07-25</td><td><span class="b b-auth">权威</span></td><td>v2 唯一权威发现：87 因子 × 4 切片 = 1696 行；max |IC|=0.137；FDR 70.3% (1193/1696)</td></tr>
+      <tr><td><code>output/PATTERNS_CONCLUSIONS.md</code></td><td>2026-07-27</td><td><span class="b b-auth">权威</span></td><td>合并 v1+v2+robust_score 的最新模式报告；top-50 条件效应清单</td></tr>
+      <tr><td><code>output/PERF_DIAGNOSIS.md</code></td><td>2026-07-25</td><td><span class="b b-auth">权威</span></td><td>性能诊断：13,800 Spearman → 612/day（22× 提速），向量化预排序</td></tr>
+      <tr><td><code>output/ROBUST_SCORE_S1_FINDINGS.md</code></td><td>2026-07-25</td><td><span class="b b-auth">权威</span></td><td>1069 因子全库 robust_score 跑出 7 大模式（family 决定命运 / 同日污染 / 假完美分等）</td></tr>
+      <tr><td><code>output/COND_IC_STATUS_REPORT.md</code></td><td>2026-07-25</td><td><span class="b b-ok">中间态</span></td><td>v2 中期状态；已被 V2_4DIM_FINDINGS 取代</td></tr>
+      <tr><td><code>output/COND_IC_COMPREHENSIVE_ANALYSIS.md</code></td><td>2026-07-25</td><td><span class="b b-dep">已废弃</span></td><td>v1 综合分析；含 FactorCache 修复记录但 IC 全是同日伪信号</td></tr>
+      <tr><td><code>output/COND_IC_ECONOMICS_SUMMARY.md</code></td><td>2026-07-26</td><td><span class="b b-dep">§8 废弃</span></td><td>经济学解读；§1–§7 用 v1 IC（虚高），§8 已 2026-07-26 整体标 DEPRECATED</td></tr>
+      <tr><td><code>output/COND_IC_NEXT_RUNS.md</code></td><td>v1 时期</td><td><span class="b b-dep">过期</span></td><td>路线图：基于 108 因子（v1）→ 应基于 87（v2）；18 prod_ / ~190 财务 / ~300 raw_ 待跑</td></tr>
+      <tr><td><code>output/comprehensive_v1.md</code></td><td>v1 时期</td><td><span class="b b-dep">已废弃</span></td><td>108 因子全分类；5 个关键偏差已修正（<code>boll_pct_b</code> 符号反转等）</td></tr>
+      <tr><td><code>output/comprehensive_smoke.md</code></td><td>v1 时期</td><td><span class="b b-dep">已废弃</span></td><td>95 因子 smoke；Class C 63 个全是同日污染伪信号</td></tr>
+    </tbody>
+  </table>
+
+  <h3><span class="sub-num">2</span>scripts/cond_diag/ — 诊断（4 docs）</h3>
+  <table>
+    <thead><tr><th>文件</th><th>时间</th><th>状态</th><th>一句话摘要</th></tr></thead>
+    <tbody>
+      <tr><td><code>output/report_now.md</code></td><td>2026-07-25 12:55</td><td><span class="b b-ok">基线</span></td><td>修复前快照：991/1281 (77%) 因子未测；财务因子 68% 全 NaN</td></tr>
+      <tr><td><code>output/diagnosis_report.md</code></td><td>2026-07-25 13:20</td><td><span class="b b-fix">诊断</span></td><td>16 因子短跑全部 KeyError；触发 short_run_v2/v3/v4 迭代</td></tr>
+      <tr><td><code>output/cond_ic_status.md</code></td><td>2026-07-25 13:09</td><td><span class="b b-fix">诊断</span></td><td>108 v1 / 290 v2 / 991 未测；stock_valuation.pe_ttm 0% 数据；date index dtype 不匹配</td></tr>
+      <tr><td><code>output/fix_report.md</code></td><td>2026-07-25 13:53</td><td><span class="b b-auth">已修复</span></td><td>根因：<code>_data_loaders.py</code> pub_date 全 NaT 时 fall-through 注释但 <code>return</code> 早；204/258 (79%) 财务列因此 100% NaN</td></tr>
+    </tbody>
+  </table>
+
+  <h3><span class="sub-num">3</span>scripts/cond_commercial/ — 商业因子（3 docs）</h3>
+  <table>
+    <thead><tr><th>文件</th><th>时间</th><th>状态</th><th>一句话摘要</th></tr></thead>
+    <tbody>
+      <tr><td><code>output/CATALOG_SUMMARY.md</code></td><td>2026-07-27 10:19</td><td><span class="b b-auth">权威</span></td><td>商业目录健康盘点：2,356 因子 / 954 商业独有 / 34 高覆盖；schema 跨年 35→389→38→1006 漂移</td></tr>
+      <tr><td><code>output/COND_IC_RUN_COMMERCIAL_INVENTORY.md</code></td><td>2026-07-27 11:18</td><td><span class="b b-auth">权威</span></td><td>镜像 DATA_INVENTORY 格式；18 个商业独有 cov≥0.3 因子清单（顶部 8 个 cov=0.71）</td></tr>
+      <tr><td><code>output/COMMERCIAL_FINAL_REPORT.md</code></td><td>2026-07-27 11:19</td><td><span class="b b-auth">权威</span></td><td>商业 IC 整合报告：top alpha <code>alpha191_117</code> IC=0.087 / <code>alpha101_022</code> IC=0.057 (OOS 增强)；推荐 ~10 个进 FactorCache</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ===================== CRISIS ===================== -->
+<section>
+  <h2>2. P0 危机：v1 同日 IC 虚高 <span class="tag b-p0">最高优先级</span></h2>
+
+  <div class="callout">
+    <div class="title">⚠️ 6 / 12 篇 cond_ic 文档已整体或部分标记 DEPRECATED（2026-07-26）</div>
+    <p>原因：v1 用 <code>factor(t) vs return(t)</code> 计算 IC（same-day），把因子对当天价格的同步影响当作预测能力。最大 |IC| 达 <strong>0.881</strong>，全是伪信号。v2 改为 forward 1-day <code>log(close(t+1)/close(t))</code>，最大 |IC| 降到 <strong>0.137</strong>。</p>
+  </div>
+
+  <h3>2.1 同一因子：v1 vs v2 的灾难性差异</h3>
+  <table>
+    <thead><tr><th>因子</th><th>v1 IC（虚高）</th><th>v2 IC（真实）</th><th>差异</th></tr></thead>
+    <tbody>
+      <tr><td><code>prod_ret_vol_combo</code></td><td class="num"><span style="color:var(--bad)">−0.8854</span></td><td class="num"><span style="color:var(--good)">+0.025</span></td><td>符号翻转，幅度差 35×</td></tr>
+      <tr><td><code>boll_pct_b</code></td><td class="num"><span style="color:var(--good)">+0.268</span></td><td class="num"><span style="color:var(--bad)">−0.024</span></td><td>符号翻转</td></tr>
+      <tr><td><code>roc_6</code></td><td class="num"><span style="color:var(--good)">+0.223</span></td><td class="num"><span style="color:var(--bad)">−0.020</span></td><td>符号翻转</td></tr>
+      <tr><td><code>dt_strength</code></td><td class="num"><span style="color:var(--good)">+0.276</span></td><td class="num"><span style="color:var(--good)">+0.036</span></td><td>同向，6× 虚高</td></tr>
+      <tr><td><code>prod_vwap_deviation_decay</code></td><td class="num"><span style="color:var(--bad)">−0.300</span></td><td class="num"><span style="color:var(--good)">+0.033</span></td><td>符号翻转</td></tr>
+      <tr><td><code>emac_5</code></td><td class="num"><span style="color:var(--bad)">−0.104</span></td><td class="num"><span style="color:var(--bad)">−0.063</span></td><td>同向，1.7× 虚高</td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.2 受影响的数字（v1 → v2 校正）</h3>
+  <table>
+    <thead><tr><th>指标</th><th>v1 写法</th><th>v2 实测</th><th>来源</th></tr></thead>
+    <tbody>
+      <tr><td>跨年一致性</td><td>78.7%</td><td>86.8%（yearly 子集）/ 38.7%（含 NaN 全集）</td><td>COND_IC_ECONOMICS_SUMMARY §8.1</td></tr>
+      <tr><td>衰减/增强/稳定拆分</td><td>衰减 61.3% / 增强 25.7%</td><td>衰减 61.0% / 增强 25.9% / 稳定 13.0%</td><td>COND_IC_ECONOMICS_SUMMARY §8.2</td></tr>
+      <tr><td>记录数</td><td>6696 (108 因子 × 9 维)</td><td>1696 (87 因子 × 4 维)</td><td>COND_IC_V2_4DIM_FINDINGS</td></tr>
+      <tr><td>FDR 显著率</td><td>83.6% (1770/2117)</td><td>70.3% (1193/1696)</td><td>COND_IC_ECONOMICS_SUMMARY §8.6</td></tr>
+      <tr><td>boll_pct_b 6 年均值 IC</td><td>+0.269</td><td>−0.024</td><td>ECONOMICS_SUMMARY §8.1</td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.3 废弃文件的"未被标记但已死"的内容</h3>
+  <p>即便未整体废弃的部分（如 <code>COND_IC_ECONOMICS_SUMMARY</code> 的 §1–§7），所有 IC 数字仍基于 v1 同日口径。引用前必须二次校验。唯一例外：</p>
+  <ul>
+    <li>§6 行业 × 因子交互图谱（结构框架仍有效，数值需重测）</li>
+    <li>§4 方向翻转检测（方法论有效）</li>
+  </ul>
+</section>
+
+<!-- ===================== PATTERNS ===================== -->
+<section>
+  <h2>3. 跨文档规律 <span class="tag" style="background:#c6f6d5;color:#2f855a;">10 大发现</span></h2>
+
+  <div class="pat">
+    <h4>① emac_N / mac_N 家族在低活跃股上做空 = 稳定王者</h4>
+    <p>所有 v2 top-15 <code>|IR|</code> 信号全部是 <code>emac_N</code> 或 <code>mac_N</code> 系列，<strong>全部 short</strong>，全部 7 年 IR 一致（year_cons=1.0）。最强 <code>emac_26 × turn_30d_q5/Q1</code>：IC=-0.137、IR=-0.954、decay=0.83。规律解释：EMA 对低换手小票的反应过度，做空回撤。</p>
+    <p class="ev">来源：COND_IC_V2_4DIM_FINDINGS.md、PATTERNS_CONCLUSIONS.md、cond_ic_v2_4dim.csv</p>
+  </div>
+
+  <div class="pat">
+    <h4>② 因子族决定命运（family → class C 命中率）</h4>
+    <table>
+      <thead><tr><th>因子族</th><th>数量</th><th>C 类命中率</th><th>中位 IC</th></tr></thead>
+      <tbody>
+        <tr><td><code>talib_*</code></td><td class="num">174</td><td class="num"><strong>49%</strong></td><td>+0.020</td></tr>
+        <tr><td><code>prod_*</code></td><td class="num">28</td><td class="num">39%</td><td>−0.013 (反向)</td></tr>
+        <tr><td><code>raw_daily_*_lagN</code></td><td class="num">360</td><td class="num"><strong>1%</strong></td><td>−0.003</td></tr>
+        <tr><td><code>raw_money_flow_*</code></td><td class="num">60</td><td class="num"><strong>0%</strong></td><td>—</td></tr>
+        <tr><td><code>raw_financial_*</code></td><td class="num">46</td><td class="num"><strong>0%</strong></td><td>—</td></tr>
+      </tbody>
+    </table>
+    <p class="ev">来源：ROBUST_SCORE_S1_FINDINGS.md Pattern 1</p>
+  </div>
+
+  <div class="pat">
+    <h4>③ 切片维度判别力排名（v2 实测 FDR / mean |IR|）</h4>
+    <table>
+      <thead><tr><th>切片器</th><th>FDR 显著率</th><th>平均 |IR|</th><th>n_factors</th></tr></thead>
+      <tbody>
+        <tr><td><code>vol_60d_q5</code></td><td class="num"><strong>79.8%</strong></td><td class="num"><strong>0.331</strong></td><td class="num">87</td></tr>
+        <tr><td><code>turn_30d_q5</code></td><td class="num">75.2%</td><td class="num">0.316</td><td class="num">87</td></tr>
+        <tr><td><code>pb_q5</code></td><td class="num">66.1%</td><td class="num">0.281</td><td class="num">86</td></tr>
+        <tr><td><code>market_cap_q5</code></td><td class="num">60.0%</td><td class="num">0.269</td><td class="num">84</td></tr>
+      </tbody>
+    </table>
+    <p>注：v1 综合分析（已废弃）声称 price_band/listing_age/cap_q4 排前三，但 v2 这 3 个切片器未实现；按 v2 实测 vol_60d_q5 与 turn_30d_q5 显著领先。</p>
+    <p class="ev">来源：cond_ic_v2_4dim.csv (v2 实测) vs COND_IC_COMPREHENSIVE_ANALYSIS (v1 已废)</p>
+  </div>
+
+  <div class="pat">
+    <h4>④ 时间衰减分布（1193 个 FDR 显著且 |IR|>0.05 的组合）</h4>
+    <div style="display:flex;gap:8px;align-items:center;margin:8px 0;">
+      <div style="flex:57;background:#fc8181;height:24px;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:13px;">衰减 679 (57%)</div>
+      <div style="flex:16;background:#f6e05e;height:24px;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#744210;font-weight:700;font-size:12px;">稳定 192 (16%)</div>
+      <div style="flex:27;background:#68d391;height:24px;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:13px;">增强 322 (27%)</div>
+    </div>
+    <p>规律：超过一半的强信号在 OOS 衰减，但 27% 反而增强（<code>dt_strength × pb_q5/Q5</code> decay=1.7、<code>dt_net_amount × pb_q5/Q5</code> decay=1.5）。衰减≠无效，增强≠稳定，要看 sign 一致性。</p>
+    <p class="ev">来源：COND_IC_V2_4DIM_FINDINGS.md、cond_ic_v2_4dim.csv</p>
+  </div>
+
+  <div class="pat">
+    <h4>⑤ 同日污染 vs 假完美分（数据治理信号）</h4>
+    <ul>
+      <li><strong>23 个同日污染因子</strong>：|mean_ic|>0.3 全部来自同日 IC 计算误差。Top 3：<code>close_open_ratio</code> (0.86)、<code>force_index</code> (0.87)、<code>close_location_value</code> (0.63)</li>
+      <li><strong>8 个假完美分因子</strong>：std_ic≈0 导致 robust_score=1.0（artifact）。如 <code>cash_flow_to_price_ratio</code>、<code>pbratio</code>、<code>talib_TRIX_60</code></li>
+      <li><strong>100 个 n_windows&lt;30 因子</strong>：其中 62 个被误分类为 C 类</li>
+      <li><strong>宏观序列 broadcast 污染</strong>：<code>gold_*</code> / <code>fx_*</code> / <code>shibor_*</code> 横截面是同一数值，IC 为常量</li>
+      <li><strong>冗余因子簇</strong>：<code>talib_ROCR100_5</code> ≡ <code>talib_ROCR_5</code> ≡ <code>talib_ROCP_5</code>（IC 6 位小数完全相同）；<code>bias_5/6/10/12</code> 高度相关</li>
+    </ul>
+    <p class="ev">来源：ROBUST_SCORE_S1_FINDINGS.md Patterns 3-5</p>
+  </div>
+
+  <div class="pat">
+    <h4>⑥ 财务因子管道 bug → 79% 财务列全 NaN</h4>
+    <p><code>analysis_v2/factors/_data_loaders.py::_financial_frame_with_pub()</code> 在 <code>pub_date</code> 列全为 NaT 时，<strong>注释写"fall through to report_date path"但实际 <code>return out</code> 早返回</strong>，下游 <code>pd.to_datetime(framed["pub_date"])</code> 拿到 all-NaT 索引 → <code>sort_index</code> 后 all-NaN DataFrame → <code>load_financial_columns</code> 返回空数组。</p>
+    <div class="diff">
+      <div class="old">204 / 258 列 100% NaN<br>income_operating_revenue 0%</div>
+      <div class="arr">→</div>
+      <div class="new">income_operating_revenue 100%<br>income_net_profit 100%<br>_report_month 100%</div>
+    </div>
+    <p class="ev">来源：cond_diag/output/fix_report.md、cond_diag/output/cond_ic_status.md</p>
+  </div>
+
+  <div class="pat">
+    <h4>⑦ 性能瓶颈：13,800 → 612 Spearman（22× 提速）</h4>
+    <p>原实现每个滚动窗口都重排一次（Day-50 在 11 个重叠窗口中重复计算），向量化后整个 panel 一次预排序，所有窗口共享。1084 因子 × 12s 中位数 → 7.7s/因子，最终全库 1069 因子 ≈ 3h（vs 原 4.3–7h）。数值等价性 maxdiff=0.00e+00。</p>
+    <table>
+      <thead><tr><th>加速方案</th><th>理论提速</th><th>组合</th></tr></thead>
+      <tbody>
+        <tr><td>A: 预排序全 panel</td><td class="num">3–5×</td><td>~50 行改写</td></tr>
+        <tr><td>B: multiprocessing 8 worker</td><td class="num">~6×</td><td>—</td></tr>
+        <tr><td>C: numba JIT</td><td class="num">5–10×</td><td>—</td></tr>
+        <tr><td>D: step=5→10</td><td class="num">2×</td><td>—</td></tr>
+        <tr><td>A + B（最终实施）</td><td class="num">15–25 min 目标</td><td>实测 3h</td></tr>
+      </tbody>
+    </table>
+    <p class="ev">来源：PERF_DIAGNOSIS.md</p>
+  </div>
+
+  <div class="pat">
+    <h4>⑧ 商业目录 schema 跨年剧烈漂移</h4>
+    <table>
+      <thead><tr><th>年份</th><th>文件数</th><th>schema 列数</th></tr></thead>
+      <tbody>
+        <tr><td>2017–2023</td><td class="num">365/年</td><td class="num">~35</td></tr>
+        <tr><td><strong>2024</strong></td><td class="num">365</td><td class="num"><strong>389</strong>（突变）</td></tr>
+        <tr><td>2025</td><td class="num">365</td><td class="num"><strong>38</strong>（数据倒退）</td></tr>
+        <tr><td>2026</td><td class="num">131</td><td class="num"><strong>1006</strong>（alpha101/191 全部纳入）</td></tr>
+      </tbody>
+    </table>
+    <p><code>commercial_loader.py</code> 必须容忍 schema drift：missing column 静默跳过、<code>price_no_fq</code> 兜底。2024 schema 列数变化 23 种，2026 达 46 种。</p>
+    <p class="ev">来源：CATALOG_SUMMARY.md、COND_IC_RUN_COMMERCIAL_INVENTORY.md</p>
+  </div>
+
+  <div class="pat">
+    <h4>⑨ 商业因子整合：10 个值得进 FactorCache 的候选</h4>
+    <ul>
+      <li><strong>Alpha（推荐）</strong>：<code>alpha101_022</code>（OOS test=+0.084 &gt; train=+0.042，稳定性极强）、<code>alpha101_023/017/048/026/006/013</code>、<code>alpha191_117</code>（IC=0.087）、<code>alpha191_147</code>（IC=−0.077 反向稳定）、<code>alpha191_097</code></li>
+      <li><strong>财务（推荐）</strong>：<code>DELTA_TURN</code>、<code>DELTA_MARGIN</code>、<code>sue</code></li>
+      <li><strong>顶级财务信号（FDR***）</strong>：<code>yoy_ocfps</code> IC=0.017、<code>yoy_roe</code> 0.017、<code>yoy_op_q</code> 0.016、<code>yoy_np_q</code> 0.015、<code>yoy_eps</code> 0.015</li>
+      <li><strong>OOS 反转黑名单（拒绝）</strong>：<code>ROA1</code>、<code>pb_ratio</code>、<code>ocfp</code>、<code>altman_z</code>（train/test 符号相反）</li>
+    </ul>
+    <p class="ev">来源：COMMERCIAL_FINAL_REPORT.md</p>
+  </div>
+
+  <div class="pat">
+    <h4>⑩ 覆盖度鸿沟：77% 因子从未测过</h4>
+    <p>本地 FactorCache 共 <strong>1,281</strong> 因子，但 v1 只跑 <strong>108 (8.4%)</strong>、v2 只跑 <strong>290 (22.6%)</strong>，共 <strong>991 (77%)</strong> 从未经过条件 IC 检验。P0 待办：</p>
+    <ul>
+      <li>P0a: 18 个 <code>prod_*</code> 因子（高价值）</li>
+      <li>P0b: ~190 个财务基本面因子（最高价值，正交于量价）</li>
+      <li>P0c: ~300 个 <code>raw_*_lag1-lag30</code>（中-高）</li>
+      <li>P0d: ~60 个资金流扩展（高）</li>
+      <li>P0e: 170 个技术指标扩展（中）</li>
+    </ul>
+    <p>财务因子整类因 _data_loaders.py bug 至今未跑出可信结果，修复后是覆盖度最大单点提升。</p>
+    <p class="ev">来源：cond_diag/output/cond_ic_status.md、cond_diag/output/report_now.md、COND_IC_NEXT_RUNS.md</p>
+  </div>
+</section>
+
+<!-- ===================== FINDINGS ===================== -->
+<section>
+  <h2>4. v2 核心发现（1696 行已校验数据）</h2>
+
+  <h3>4.1 Top-15 条件效应（按 |IR| 排序）</h3>
+  <p>全部来自 <code>cond_ic_v2_4dim.csv</code>（forward 1-day IC，BH-FDR 校正），全部 FDR 显著，全部 year_cons=1.0（7 年一致）：</p>
+  <table>
+    <thead><tr><th>因子</th><th>切片器</th><th>分位</th><th>方向</th><th class="num">IC</th><th class="num">IR</th><th class="num">decay</th></tr></thead>
+    <tbody>
+      <tr><td><code>emac_26</code></td><td><code>turn_30d_q5</code></td><td>Q1</td><td>short</td><td class="num">−0.137</td><td class="num">−0.954</td><td class="num">0.83</td></tr>
+      <tr><td><code>mac20</code></td><td><code>turn_30d_q5</code></td><td>Q1</td><td>short</td><td class="num">−0.137</td><td class="num">−0.920</td><td class="num">0.76</td></tr>
+      <tr><td><code>emac_20</code></td><td><code>turn_30d_q5</code></td><td>Q1</td><td>short</td><td class="num">−0.136</td><td class="num">−0.917</td><td class="num">0.80</td></tr>
+      <tr><td><code>mac20</code></td><td><code>vol_60d_q5</code></td><td>Q5</td><td>short</td><td class="num">−0.101</td><td class="num">−0.882</td><td class="num">1.06</td></tr>
+      <tr><td><code>mac20</code></td><td><code>vol_60d_q5</code></td><td>Q2</td><td>short</td><td class="num">−0.112</td><td class="num">−0.874</td><td class="num">1.02</td></tr>
+      <tr><td><code>emac_26</code></td><td><code>vol_60d_q5</code></td><td>Q2</td><td>short</td><td class="num">−0.110</td><td class="num">−0.872</td><td class="num">1.06</td></tr>
+      <tr><td><code>mac20</code></td><td><code>vol_60d_q5</code></td><td>Q3</td><td>short</td><td class="num">−0.112</td><td class="num">−0.871</td><td class="num">1.04</td></tr>
+      <tr><td><code>mac20</code></td><td><code>vol_60d_q5</code></td><td>Q4</td><td>short</td><td class="num">−0.109</td><td class="num">−0.868</td><td class="num">0.95</td></tr>
+      <tr><td><code>emac_26</code></td><td><code>vol_60d_q5</code></td><td>Q4</td><td>short</td><td class="num">−0.104</td><td class="num">−0.866</td><td class="num">0.97</td></tr>
+      <tr><td><code>mac20</code></td><td><code>vol_60d_q5</code></td><td>Q1</td><td>short</td><td class="num">−0.116</td><td class="num">−0.865</td><td class="num"><strong>1.15</strong></td></tr>
+      <tr><td><code>emac_60</code></td><td><code>vol_60d_q5</code></td><td>Q2</td><td>short</td><td class="num">−0.101</td><td class="num">−0.860</td><td class="num"><strong>1.17</strong></td></tr>
+      <tr><td><code>emac_26</code></td><td><code>vol_60d_q5</code></td><td>Q3</td><td>short</td><td class="num">−0.108</td><td class="num">−0.860</td><td class="num">1.08</td></tr>
+      <tr><td><code>emac_26</code></td><td><code>vol_60d_q5</code></td><td>Q1</td><td>short</td><td class="num">−0.114</td><td class="num">−0.855</td><td class="num"><strong>1.19</strong></td></tr>
+      <tr><td><code>emac_60</code></td><td><code>turn_30d_q5</code></td><td>Q1</td><td>short</td><td class="num">−0.125</td><td class="num">−0.846</td><td class="num">0.98</td></tr>
+      <tr><td><code>emac_26</code></td><td><code>vol_60d_q5</code></td><td>Q5</td><td>short</td><td class="num">−0.094</td><td class="num">−0.844</td><td class="num">1.10</td></tr>
+    </tbody>
+  </table>
+
+  <h3>4.2 反向信号（smart money 在高估值/高波动上做多）</h3>
+  <table>
+    <thead><tr><th>因子</th><th>切片器</th><th>分位</th><th>方向</th><th class="num">IC</th><th class="num">IR</th><th class="num">decay</th></tr></thead>
+    <tbody>
+      <tr><td><code>dt_net_amount</code></td><td><code>pb_q5</code></td><td>Q5</td><td>long</td><td class="num">+0.048</td><td class="num">+0.816</td><td class="num"><strong>1.7</strong></td></tr>
+      <tr><td><code>dt_strength</code></td><td><code>vol_60d_q5</code></td><td>Q5</td><td>long</td><td class="num">+0.049</td><td class="num">+0.805</td><td class="num"><strong>1.5</strong></td></tr>
+      <tr><td><code>dt_strength</code></td><td><code>pb_q5</code></td><td>Q5</td><td>long</td><td class="num">+0.049</td><td class="num">+0.782</td><td class="num">—</td></tr>
+      <tr><td><code>mom20</code></td><td><code>pb_q5</code></td><td>Q1</td><td>long</td><td class="num">+0.095</td><td class="num">+0.644</td><td class="num">—</td></tr>
+    </tbody>
+  </table>
+  <p>经济解释：主力资金净流入（DT）在高估值/高波动股票上信号增强；低 PB 反弹（<code>mom20 × pb_q5/Q1</code>）是经典反转策略。</p>
+
+  <h3>4.3 年度覆盖率（Bug 23 残留：2022/2023 稀疏）</h3>
+  <table>
+    <thead><tr><th>年份</th><th class="num">非空行数 / 1696</th><th class="num">覆盖率</th><th>备注</th></tr></thead>
+    <tbody>
+      <tr><td>2020</td><td class="num">500</td><td class="num">29.5%</td><td>早期窗口稀疏</td></tr>
+      <tr><td>2021</td><td class="num">500</td><td class="num">29.5%</td><td>—</td></tr>
+      <tr><td>2022</td><td class="num">375</td><td class="num">22.1%</td><td>Bug 23 残留</td></tr>
+      <tr><td>2023</td><td class="num">350</td><td class="num">20.6%</td><td>Bug 23 最严重</td></tr>
+      <tr><td>2024</td><td class="num">846</td><td class="num">49.9%</td><td>—</td></tr>
+      <tr><td>2025</td><td class="num">332</td><td class="num">19.6%</td><td>仍稀疏</td></tr>
+      <tr><td><strong>2026</strong></td><td class="num"><strong>1634</strong></td><td class="num"><strong>96.3%</strong></td><td>OOS 测试窗口</td></tr>
+    </tbody>
+  </table>
+
+  <h3>4.4 方向均衡（不偏多不偏空）</h3>
+  <p>FDR 显著的 1193 行中：long <strong>606</strong>、short <strong>587</strong> — 几乎对半开，说明条件 IC 框架在两端都找到了稳定规律（不是单一均值回归偏向）。</p>
+</section>
+
+<!-- ===================== DEPRECATION ===================== -->
+<section>
+  <h2>5. 文档状态图 <span class="tag" style="background:#fed7d7;color:#9b2c2c;">用前必读</span></h2>
+
+  <table>
+    <thead><tr><th>类别</th><th>文件</th><th>状态</th><th>使用建议</th></tr></thead>
+    <tbody>
+      <tr><td rowspan="6"><strong>权威源（safe）</strong></td>
+        <td><code>cond_ic/output/COND_IC_V2_4DIM_FINDINGS.md</code></td><td><span class="b b-auth">权威</span></td><td>✅ v2 唯一权威发现</td></tr>
+      <tr><td><code>cond_ic/output/PATTERNS_CONCLUSIONS.md</code></td><td><span class="b b-auth">权威</span></td><td>✅ 最新合并模式报告</td></tr>
+      <tr><td><code>cond_ic/output/PERF_DIAGNOSIS.md</code></td><td><span class="b b-auth">权威</span></td><td>✅ 性能基线</td></tr>
+      <tr><td><code>cond_ic/output/ROBUST_SCORE_S1_FINDINGS.md</code></td><td><span class="b b-auth">权威</span></td><td>✅ 1069 因子全库稳健性</td></tr>
+      <tr><td><code>cond_commercial/output/*</code> (3 files)</td><td><span class="b b-auth">权威</span></td><td>✅ 商业目录与整合推荐</td></tr>
+      <tr><td><code>cond_ic/README.md</code></td><td><span class="b b-auth">权威</span></td><td>✅ 模块地图</td></tr>
+
+      <tr><td rowspan="6"><strong>已废弃（NEVER USE）</strong></td>
+        <td><code>cond_ic/output/COND_IC_COMPREHENSIVE_ANALYSIS.md</code></td><td><span class="b b-dep">DEPRECATED</span></td><td>❌ 全 v1 同日 IC</td></tr>
+      <tr><td><code>cond_ic/output/comprehensive_v1.md</code></td><td><span class="b b-dep">DEPRECATED</span></td><td>❌ 全 v1；5 个关键偏差已修正</td></tr>
+      <tr><td><code>cond_ic/output/comprehensive_smoke.md</code></td><td><span class="b b-dep">DEPRECATED</span></td><td>❌ Class C 63 个全是同日伪信号</td></tr>
+      <tr><td><code>cond_ic/output/_DEPRECATED_CSV_INDEX.md</code></td><td><span class="b b-dep">DEPRECATED</span></td><td>⚠️ 索引（指引废弃 CSV）</td></tr>
+      <tr><td><code>cond_ic/output/COND_IC_ECONOMICS_SUMMARY.md §8</code></td><td><span class="b b-dep">DEPRECATED §8</span></td><td>❌ 仅 §6 行业图谱与 §4 方法论可参考</td></tr>
+      <tr><td><code>cond_ic/output/COND_IC_NEXT_RUNS.md</code></td><td><span class="b b-dep">DEPRECATED</span></td><td>❌ 108 因子 → 应基于 87</td></tr>
+
+      <tr><td rowspan="4"><strong>诊断（已修复）</strong></td>
+        <td><code>cond_diag/output/report_now.md</code></td><td><span class="b b-ok">基线</span></td><td>⚠️ 修复前快照，作历史对照</td></tr>
+      <tr><td><code>cond_diag/output/diagnosis_report.md</code></td><td><span class="b b-fix">诊断</span></td><td>⚠️ 16 KeyError 历史教训</td></tr>
+      <tr><td><code>cond_diag/output/cond_ic_status.md</code></td><td><span class="b b-fix">诊断</span></td><td>⚠️ 中期快照</td></tr>
+      <tr><td><code>cond_diag/output/fix_report.md</code></td><td><span class="b b-auth">已修复</span></td><td>✅ 根因 + 修复证据</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ===================== RECOMMENDATIONS ===================== -->
+<section>
+  <h2>6. 建议与下一步 <span class="tag" style="background:#c6f6d5;color:#2f855a;">Action Items</span></h2>
+
+  <h3>6.1 立即（本周）</h3>
+  <ul>
+    <li><strong>删除或标记所有 v1 同日 IC 数字</strong>：<code>COND_IC_COMPREHENSIVE_ANALYSIS.md</code>、<code>comprehensive_v1.md</code>、<code>comprehensive_smoke.md</code>、<code>COND_IC_ECONOMICS_SUMMARY.md §8</code>。在文首 DEPRECATED 警告已存在，但 grep 还能搜到旧数字。</li>
+    <li><strong>跑 <code>scripts/cond_ic/explorer_v2.py</code> 重跑</strong>：1696 行已在磁盘，但应作为 CI 检查项（每次新数据自动重跑，发现新增因子或 schema drift 立即报警）。</li>
+    <li><strong>把 5 个财务候选加入 FactorCache</strong>：<code>DELTA_TURN</code>、<code>DELTA_MARGIN</code>、<code>sue</code> + 10 个 alpha（<code>alpha101_022/023/017/048/026/006/013</code> + <code>alpha191_117/147/097</code>）。</li>
+  </ul>
+
+  <h3>6.2 短期（2 周）</h3>
+  <ul>
+    <li><strong>扩展切片器覆盖</strong>：v2 只有 4 个（market_cap_q5 / pb_q5 / turn_30d_q5 / vol_60d_q5），<code>price_band</code>、<code>listing_age</code>、<code>industry_l1</code> 在 v1 是 top-3（已废但说明维度价值）</li>
+    <li><strong>补全 P0 因子覆盖</strong>：18 <code>prod_*</code> + ~190 财务 + ~300 <code>raw_*_lagN</code>，目标把覆盖率从 22.6% 提到 ≥ 60%</li>
+    <li><strong>商业目录 schema 治理</strong>：CATALOG_SUMMARY.md 已识别 23/46 种列数变体；应建立 schema 注册表（按年份），让 <code>commercial_loader</code> 按版本加载</li>
+    <li><strong>同日污染自动检测</strong>：23 个同日污染因子应进 <code>tests/</code> 回归测试，每次新因子自动验证 <code>factor(t) vs return(t+1)</code></li>
+  </ul>
+
+  <h3>6.3 中期（1-2 月）</h3>
+  <ul>
+    <li><strong>从 1696 行推到 5000+ 行</strong>：v2 只有 4 个切片器 × 87 因子 × 5 分位 = 1740 行（理论最大值）。扩展切片器后即可达成</li>
+    <li><strong>把 cond_diag 整合进 cond_ic</strong>：诊断脚本（<code>short_run.py</code> 系列）应合并为 <code>cond_ic/_diagnostics/</code> 子模块，避免"诊断"和"主框架"分裂</li>
+    <li><strong>性能第二阶段</strong>：A+B 已落地（3h/1069 因子），加 numba JIT 可再降 5–10×，目标 30 min 全库</li>
+    <li><strong>行业 flip rate 分析产品化</strong>：6 个行业 flip rate >40%（社会服务 46.3% 等）应成为定期风险报告的一部分</li>
+  </ul>
+
+  <h3>6.4 长期研究问题</h3>
+  <ul>
+    <li>为什么 emac_N 在低换手股做空如此稳定？是否存在市场微观结构解释（流动性提供者套利）？</li>
+    <li>DT 资金流（主力）在高估值/高波动股票增强 1.5-1.7× — 这是聪明钱反向指标吗？</li>
+    <li>财务因子修复后，能否打破"raw_financial_* 0% C 类"的命运？（PII 推论：财务因子可能正是当前覆盖最大的 alpha 来源）</li>
+  </ul>
+</section>
+
+<!-- ===================== METHODOLOGY ===================== -->
+<section>
+  <h2>附录 A · 数据口径与窗口 <span class="tag" style="background:#e2e8f0;color:#2d3748;">方法论</span></h2>
+  <table>
+    <tbody>
+      <tr><td><strong>数据窗口</strong></td><td>2024-01-01 ~ 2026-07-31（2.5y），IS=2024-2025，OOS=2026</td></tr>
+      <tr><td><strong>IC 度量</strong></td><td>Spearman 截面相关；v1 = <code>factor(t) vs return(t)</code>（同日，已废），v2 = <code>factor(t) vs log(close(t+1)/close(t))</code>（前瞻 1 日）</td></tr>
+      <tr><td><strong>多重校正</strong></td><td>BH-FDR（Benjamini-Hochberg），q &lt; 0.05 显著</td></tr>
+      <tr><td><strong>稳健性</strong></td><td>RobustScore = 跨滚动窗口（w=20/40/60）方向一致率；signal_frac ≥ 0.85 入选 C 类</td></tr>
+      <tr><td><strong>验证</strong></td><td>Bootstrap + OOS（2026-01 后）+ 7 年一致性（year_cons=1.0）</td></tr>
+      <tr><td><strong>因子池</strong></td><td>v2 实测 87/108 因子可跑（21 个因 <code>cr_20</code>、<code>bear_power</code>、<code>cci_88</code> 等 cache 缺失被过滤）；本地 FactorCache 1,281 总因子；商业目录 2,356（954 独有）</td></tr>
+      <tr><td><strong>运行环境</strong></td><td>analysis_v2/core/factor_cache.py + analysis_v2/evaluation/unified.py</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<footer>
+  <div>scripts/cond_* 元分析报告 · 生成于 2026-07-28 · 数据截止 2026-07-27</div>
+  <div style="margin-top:4px;">基于 19 个 markdown 文档 + 31 个 Python 脚本 + cond_ic_v2_4dim.csv (1696 行) 实测</div>
+</footer>
+
+</div>
+</body>
+</html>

@@ -46,7 +46,7 @@ def compute_tradability(daily: pd.DataFrame, logger) -> dict[str, Any]:
     amount = daily.pivot_table(index="trade_date", columns="ts_code", values="amount", aggfunc="first")
 
     # 流动性过滤：20日平均成交额 > 5000万
-    liq_threshold = 50_000_000
+    liq_threshold = 5_000
     avg_amount = amount.rolling(20, min_periods=5).mean()
     liq_ok = (avg_amount > liq_threshold).iloc[-1] if not avg_amount.empty else pd.Series(dtype=bool)
     liq_filtered = (~liq_ok).sum() if not liq_ok.empty else 0
