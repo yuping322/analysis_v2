@@ -45,7 +45,7 @@ depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = 
 
 [[modules]]
 path = "analysis_v2.factor_batch"
-depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}]
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.factors"}]
 
 [[modules]]
 path = "analysis_v2.signals"
