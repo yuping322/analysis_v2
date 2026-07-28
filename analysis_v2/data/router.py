@@ -541,6 +541,14 @@ _ROUTER_CATEGORY: dict[str, tuple] = {
     "get_eco_calendar": ("news_event", {"_result_type": pd.DataFrame}),
     "get_policy_news": ("news_event", {"_result_type": pd.DataFrame}),
     "get_news_sentiment_daily": ("news_event", {"_result_type": pd.DataFrame}),
+    "get_industry_news_sentiment": (
+        "news_event",
+        {"_result_type": pd.DataFrame, "_skip_cache": True},
+    ),
+    "get_concept_sentiment": (
+        "news_event",
+        {"_result_type": pd.DataFrame, "_skip_cache": True},
+    ),
     "get_realtime_news": (
         "news_event",
         {"_result_type": pd.DataFrame, "_skip_cache": True},

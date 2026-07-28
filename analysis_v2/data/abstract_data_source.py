@@ -1029,6 +1029,45 @@ class NewsEventMixin(ABC):
         """
         raise NotImplementedError
 
+    def get_industry_news_sentiment(
+        self,
+        industry: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """获取行业级新闻情感聚合数据
+
+        Args:
+            industry: 申万一级行业名称 (None 表示全行业)
+            start_date: 开始日期
+            end_date: 结束日期
+
+        Returns:
+            DataFrame 列: industry, date, stock_count, coverage_ratio,
+                sentiment_mean, sentiment_std, news_volume_total,
+                positive_ratio, sentiment_zscore_mean, top_stocks, bottom_stocks
+        """
+        raise NotImplementedError
+
+    def get_concept_sentiment(
+        self,
+        concept: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """获取概念级新闻情感聚合数据
+
+        Args:
+            concept: 概念代码 (None 表示全概念)
+            start_date: 开始日期
+            end_date: 结束日期
+
+        Returns:
+            DataFrame 列: concept, date, mention_count, heat_ratio,
+                related_stocks, stock_count, sentiment_mean
+        """
+        raise NotImplementedError
+
     # ── 实时数据 (不走缓存) ──
 
     def get_realtime_news(

@@ -3455,6 +3455,32 @@ class TushareDataSource(AbstractDataSource):
             symbol=symbol, start_date=start_date, end_date=end_date
         )
 
+    def get_industry_news_sentiment(
+        self,
+        industry: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        from analysis_v2.data.storage import StorageDataSource
+
+        ds = StorageDataSource()
+        return ds.get_industry_news_sentiment(
+            industry=industry, start_date=start_date, end_date=end_date
+        )
+
+    def get_concept_sentiment(
+        self,
+        concept: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        from analysis_v2.data.storage import StorageDataSource
+
+        ds = StorageDataSource()
+        return ds.get_concept_sentiment(
+            concept=concept, start_date=start_date, end_date=end_date
+        )
+
     def get_realtime_news(
         self, sources: list[str] | None = None, limit_per_source: int = 20
     ) -> pd.DataFrame:
