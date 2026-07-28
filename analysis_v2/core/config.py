@@ -14,6 +14,15 @@
     例如: ANALYSIS_DATA_CACHE_MAX_ITEMS=500
          ANALYSIS_LOG_LEVEL=DEBUG
          ANALYSIS_DUCKDB_THREADS=8
+
+路径配置（打包安装后必读）:
+    PROJECT_ROOT 及其派生路径（CACHE_DIR/LOG_DIR/OUTPUT_DIR 等）的解析顺序：
+    1. 环境变量 ANALYSIS_HOME 显式指定（打包安装场景下应设置此项，
+       否则数据/日志/输出会写到本仓库源码目录之外的位置）
+    2. 源码 checkout（本文件上溯 3 层含本仓库 pyproject.toml）——开发环境自动识别
+    3. 都不满足（已安装到 site-packages 且未设 ANALYSIS_HOME）：回退到
+       ~/.analysis_v2，绝不写入 site-packages
+    .env 文件查找：ANALYSIS_ENV_FILE 显式指定 > 从当前工作目录向上查找 .env
 """
 
 from __future__ import annotations
@@ -22,10 +31,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from dotenv import load_dotenv
-
-PROJECT_ROOT = Path(__file__).parent.parent.parent
-load_dotenv(PROJECT_ROOT / ".env", override=True)
+from dotenv import find_dotenv, load_dotenv
 
 ENV_PREFIX = "ANALYSIS_"
 
@@ -34,6 +40,48 @@ def get_env(name: str, default: Any) -> Any:
     """从环境变量读取配置，自动添加前缀"""
     return os.getenv(f"{ENV_PREFIX}{name}", default)
 
+
+def _looks_like_repo_root(candidate: Path) -> bool:
+    """candidate 是否是 analysis_v2 自己的源码仓库根目录。
+
+    判据：存在 pyproject.toml 且声明 name = "analysis_v2"——只看文件是否存在
+    不够，安装到 site-packages 后其上层目录偶然存在别的 pyproject.toml 也会
+    误判为仓库根。
+    """
+    pyproject = candidate / "pyproject.toml"
+    if not pyproject.exists():
+        return False
+    try:
+        head = pyproject.read_text(encoding="utf-8")[:2000]
+    except OSError:
+        return False
+    return 'name = "analysis_v2"' in head
+
+
+def _resolve_project_root(
+    module_file: str | Path | None = None,
+    home: Path | None = None,
+) -> Path:
+    """解析 PROJECT_ROOT。module_file/home 仅供测试注入，正常调用不传。"""
+    override = os.getenv(f"{ENV_PREFIX}HOME", "")
+    if override:
+        return Path(override).expanduser().resolve()
+    candidate = Path(module_file if module_file is not None else __file__)
+    candidate = candidate.resolve().parent.parent.parent
+    if _looks_like_repo_root(candidate):
+        return candidate
+    return (home if home is not None else Path.home()) / ".analysis_v2"
+
+
+PROJECT_ROOT = _resolve_project_root()
+
+_env_file_override = os.getenv(f"{ENV_PREFIX}ENV_FILE", "")
+if _env_file_override:
+    load_dotenv(_env_file_override, override=True)
+else:
+    _found_env_file = find_dotenv(usecwd=True)
+    if _found_env_file:
+        load_dotenv(_found_env_file, override=True)
 
 # =====================================================================
 # 0. 环境配置
