@@ -23,7 +23,7 @@ SOURCELESS_TABLES = {
     "stock_announcement": "仅 AKShare 有实现",
     "eco_calendar": "仅 AKShare 有实现",
     "policy_news": "全部 adapter 返回空",
-    "news_sentiment_daily": "DEPRECATED (2026-07-13): 不再同步, 全部 adapter 返回空",
+    "news_sentiment_daily": "由 daily_collect.py 写入 (2026-07-28 恢复)",
     "share_structure": "仅 Tushare/AKShare 有实现",
 }
 

@@ -545,6 +545,18 @@ PLANS 中已注册：`daily` / `bulk` / `event` / `ondemand`(别名) / `all` / `
 
 ## 变更历史
 
+- 2026-07-28 **数据质量 Bug 29 + Bug 30 — 读侧 schema 防御接通 + `_order_columns` 不再吞 extras**:
+  1. **诊断**: 7/15 `bebc2ed1` 已落地 `_align_to_schema` / `compat_after_read`，但 8 个 call site（`core/cache/store.py:394,655,699,725,820` × 5 与 `core/store/duckdb.py:187,231,629` × 3）从未把 `schema=` 接进去——读侧 23 张 schema-drift 表的"missing-column 防御"100% 静默失效，跨分区 `pd.concat` 仍会报 `KeyError`（BUG-29）。初步接入后 `read()` 又出现因子列失踪，定位到 `_order_columns` 在 `schema is not None` 时无条件丢弃非 schema 列，与 `data_quality_remediation_plan.md` §2.4 第 4 步 "保留，不做删除" 相反（BUG-30）。两 bug 互为前置，**必须同次修**。
+  2. **修复 (3 文件 / +68 / −10)**:
+     - `core/cache/store.py`：5 处 `compat_after_read` 调用补 `schema=`（`_merge_write_inner` 用调用者传入的 schema，其余 4 处用 `FACTOR_BASE_SCHEMA = {symbol: string, date: date}`——最小公共列，因子列走 extras 保留）。
+     - `core/store/duckdb.py`：新增 `_resolve_table_schema(table)` 从 `TABLES.get_or_none(table).schema` 查注册 schema；新增 `_infer_schema_from_path(path)` 从路径 `parent.parent.name` 推断表名（解决 `query_by_paths` 没有 `table` 参数的场景），3 处调用补 `schema=`。
+     - `core/store/normalize.py`：`compat_after_read` 与 `_order_columns` 新增 `preserve_extra: bool = True` 参数（默认对齐 plan "保留" 意图），schema 列在前、extras 按字母序追加在末尾；显式 `preserve_extra=False` 仍可丢弃，旧行为不退化。
+  3. **测试**: 新增 `tests/core/test_schema_consistency.py`（335 行 / 18 测试 / 3 类）——`TestCompatAfterReadSchema`（9）覆盖缺失列补 NaN / 列顺序 schema-first+extras-sorted / int→Int64 还原 / extras 默认保留+显式丢弃 / 空 df / `schema=None` / PK 去重 / symbol 归一；`TestDuckDBTableSchemaResolver`（6）覆盖 TABLES 注册/未注册/路径推断/未知/过短/partition dir；`TestFactorStoreCrossPartitionSchema`（3）**主动复现 23 张表 bug 现场**（day-1 全 4 列 / day-2 缺 `factor_b` → `read_range` 返回完整列、缺列 NaN 自动填回、`pd.concat` 不抛 KeyError）。
+  4. **回归**: `tests/core/` + `tests/data_download/` + `tests/factor_batch/` 共 437 测试全过、0 回归。`tests/core/test_quality_gate.py`（22）+ `tests/core/test_null_handling_and_field_maps.py`（写路径绕 schema）未受触动，证明 `_order_columns` 语义改动对 `n()`/`normalize_for_storage` 写路径无副作用。
+  5. **契约变化 (code review 关注点)**: 修复后部分列会出现 NaN（旧分区缺列补回 / DuckDB 返回 int 列被还原）——`peak_simple_value` / `ohlc_consistency` 等校验函数需确认对 NaN 处理符合预期；下游假设"读到全列"的位置现在可能读到 NaN，需补单测。
+  6. **未触及 (留给 plan §二 后续任务)**: Phase 1 任务 1.3（`_cleanup_stale_files` —— 同期 `21b5f3c9` 用 pid+uuid tmp 文件名缓解并发写踩踏，stale 清理函数本身仍未实现）、方案 2-B（旧分区 backfill）、方案 2-C（残留文件清理）、§2.6 写路径单测补强（已存在 55 个测试覆盖大部分）、§2.7 CI audit 检查。
+  7. **登记**: `docs/bug_summary_20260728.md`（详细 diff + 复现命令）、`docs/known_issues.md` Bug 29/30 + ✅ 已修复。
+
 - 2026-07-28 **docs/tasks 重构：命令对照真实 CLI 校正 + 机械看守**（上一条清理只修了文档路径，没验证命令是否存在）:
   1. **失效命令全面校正**：对照 argparse 命令树逐条验证，发现大面积失效——
      `research ga-explore*`（GA 已退役）、`research mine`、`research weekly`（→ `eval weekly`）、

@@ -129,7 +129,7 @@ def event_strategy_backtest(daily: pd.DataFrame, terms: pd.DataFrame, hold_days:
         window = bond.loc[window_mask]
         if window.shape[0] < 2:
             continue
-        ret = window.iloc[-1] / window.iloc[0] - 1
+        ret = float(window.iloc[-1].dropna().iloc[0]) / float(window.iloc[0].dropna().iloc[0]) - 1
         portfolio_returns.append({"ann_date": ann_dt, "n_bonds": len(valid_codes), "ret": float(ret)})
 
     if not portfolio_returns:

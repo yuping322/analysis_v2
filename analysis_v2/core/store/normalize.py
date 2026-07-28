@@ -519,6 +519,7 @@ def compat_after_read(
     primary_key: list[str] | str | None = None,
     partition_by: str | None = None,
     partition_value: str | None = None,
+    preserve_extra: bool = True,
 ) -> pd.DataFrame:
     """读取后兼容处理：处理不同源/历史数据的格式差异。
 
@@ -600,7 +601,9 @@ def compat_after_read(
 
     # 8. 列排序 + 去重
     pk_list = _resolve_pk(primary_key)
-    result = _order_columns(result, schema, pk_list)
+    result = _order_columns(
+        result, schema, pk_list, preserve_extra=preserve_extra
+    )
     if pk_list:
         pk_present = [c for c in pk_list if c in result.columns]
         if pk_present:
@@ -860,11 +863,20 @@ def _order_columns(
     df: pd.DataFrame,
     schema: dict[str, str] | None,
     pk_cols: list[str],
+    preserve_extra: bool = True,
 ) -> pd.DataFrame:
-    """排序列：schema 顺序（或主键列优先 + 字母排序）。"""
+    """排序列：schema 顺序（或主键列优先 + 字母排序）。
+
+    ``preserve_extra=True``（默认）时，schema 外的列追加在末尾保留。
+    设为 False 则只保留 schema 内列——这会丢磁盘上可能存在的扩展列
+    （新旧适配器兼容期、用户附加列），一般不推荐。
+    """
     if schema is not None:
         schema_cols = list(schema.keys())
         present = [c for c in schema_cols if c in df.columns]
+        if preserve_extra:
+            extras = sorted(c for c in df.columns if c not in schema_cols)
+            return df[present + extras]
         return df[present]
 
     pk_present = [c for c in pk_cols if c in df.columns]

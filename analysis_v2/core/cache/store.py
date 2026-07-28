@@ -391,7 +391,11 @@ class FactorStore:
         existing_path = date_dir / f"{category}.parquet"
         if existing_path.exists() and not force:
             try:
-                old_df = compat_after_read(pd.read_parquet(existing_path))
+                old_df = compat_after_read(
+                    pd.read_parquet(existing_path),
+                    primary_key=on,
+                    schema=schema,
+                )
             except Exception as e:
                 logger.error(
                     "[%s] Failed to read existing parquet (may be corrupted): %s",
@@ -652,7 +656,9 @@ class FactorStore:
                 result = conn.execute(sql, symbols).fetchdf()
             else:
                 result = conn.execute(sql).fetchdf()
-            return compat_after_read(result)
+            return compat_after_read(
+                result, primary_key=["symbol", "date"], schema=FACTOR_BASE_SCHEMA
+            )
         except Exception as e:
             logger.error("Query failed for %s/%s: %s", date, category, e, exc_info=True)
             if raise_on_error:
@@ -696,7 +702,11 @@ class FactorStore:
             if not path.exists():
                 continue
             try:
-                df = compat_after_read(pd.read_parquet(path))
+                df = compat_after_read(
+                    pd.read_parquet(path),
+                    primary_key=["symbol", "date"],
+                    schema=FACTOR_BASE_SCHEMA,
+                )
             except Exception as e:
                 logger.warning("read_multi: failed to read %s: %s", path, e)
                 continue
@@ -722,7 +732,11 @@ class FactorStore:
             if fp.name in priority_fnames:
                 continue  # Already read above
             try:
-                df = compat_after_read(pd.read_parquet(fp))
+                df = compat_after_read(
+                    pd.read_parquet(fp),
+                    primary_key=["symbol", "date"],
+                    schema=FACTOR_BASE_SCHEMA,
+                )
             except Exception as e:
                 logger.warning("read_multi glob: failed to read %s: %s", fp, e)
                 continue
@@ -817,7 +831,9 @@ class FactorStore:
                 result = conn.execute(sql, symbols).fetchdf()
             else:
                 result = conn.execute(sql).fetchdf()
-            return compat_after_read(result)
+            return compat_after_read(
+                result, primary_key=["symbol", "date"], schema=FACTOR_BASE_SCHEMA
+            )
         except Exception as e:
             logger.error("Range query failed: %s", e)
             return pd.DataFrame()

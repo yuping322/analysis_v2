@@ -44,6 +44,34 @@ def _NORMALIZE_DATE(d: str | None) -> str | None:
     return s
 
 
+def _resolve_table_schema(table: str) -> dict[str, str] | None:
+    """根据表名查找注册 schema（未注册返回 None）。
+
+    用于 compat_after_read 的读侧 schema 防御：分区缺失列时，dict 读取
+    后通过 schema 回填列（pd.NA），避免下游列错位/KeyError。
+    """
+    from ..schemas import get_table_schema
+
+    reg = get_table_schema(table)
+    return reg.schema if reg is not None else None
+
+
+def _infer_schema_from_path(path: "Path") -> dict[str, str] | None:
+    """从 parquet 文件路径推断所属表并查找 schema。
+
+    路径约定：``<base>/<table>/date=YYYY-MM-DD/data.parquet``，表名是
+    第一段的子目录名。回退返回 None，不强求。
+    """
+    try:
+        # parquet is at .../<table>/... → parent.parent.name = <table>
+        table = path.parent.parent.name
+    except AttributeError:
+        return None
+    if not table or table.startswith("="):
+        return None
+    return _resolve_table_schema(table)
+
+
 class DuckDBEngine:
     _path_cache: dict[str, str] = {}
     _path_cache_lock = threading.Lock()
@@ -184,7 +212,7 @@ class DuckDBEngine:
             sql += f" ORDER BY {order_by}"
         if limit:
             sql += f" LIMIT {limit}"
-        return compat_after_read(self._execute(sql))
+        return compat_after_read(self._execute(sql), schema=_resolve_table_schema(table))
 
     def query_by_paths(
         self,
@@ -228,7 +256,8 @@ class DuckDBEngine:
         if limit is not None:
             sql += f" LIMIT {limit}"
 
-        return compat_after_read(self._execute(sql))
+        schema = _infer_schema_from_path(paths[0])
+        return compat_after_read(self._execute(sql), schema=schema)
 
     def exists(
         self,
@@ -627,7 +656,8 @@ class DuckDBEngine:
         sql += f" ORDER BY {symbol_col}, {date_col}"
 
         return compat_after_read(
-            self._execute_with_retry(sql, max_retries=max_retries, timeout=timeout)
+            self._execute_with_retry(sql, max_retries=max_retries, timeout=timeout),
+            schema=_resolve_table_schema(table),
         )
 
     def __enter__(self):

@@ -5005,10 +5005,12 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        logger.warning(
-            "get_news_sentiment_daily not available in AKShare; read from parquet"
+        from analysis_v2.data.storage import StorageDataSource
+
+        ds = StorageDataSource()
+        return ds.get_news_sentiment_daily(
+            symbol=symbol, start_date=start_date, end_date=end_date
         )
-        return pd.DataFrame()
 
     def get_realtime_news(
         self, sources: list[str] | None = None, limit_per_source: int = 20

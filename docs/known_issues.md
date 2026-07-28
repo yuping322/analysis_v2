@@ -30,7 +30,28 @@
   `data_cache/temp/ml/v3/rolling_backtest/rolling_ic_series_20260511_223731.csv` 系历史输出，
   无当前 reader，可保留作历史档。新写入路径均带日期后缀。
 
-- **Rank 变换单调性（Bug 27）**：保留为预期行为说明（非 bug）
   对横截面 long/short 策略，任何单调变换（rank、zscore、`abs(rank)`）产生相同的回测指标。
   如需有意义地比较变换效果，应使用非 rank-based 策略或对比 directional exposure。
   说明见 `analysis_v2/ml/__init__.py:14`。
+
+- **读侧 `compat_after_read` 全部不传 `schema` 参数（Bug 29）**：✅ 已修复
+  8 个 call site（`core/cache/store.py:394/655/699/725/820`、
+  `core/store/duckdb.py:187/231/629`）从未向 `compat_after_read(schema=...)` 传 schema，
+  导致 plan §2.4 方案 2-A 的"读侧 schema 防御"100% 静默失效——缺失列不会 NaN 补回、
+  DuckDB 返回的 int 列不会还原成 Int64、列顺序不会按 schema 重排。受影响表：
+  `analyst_report`（259/960 分区缺 `pub_date`）/ `financial_*` / `limit_up_pool` /
+  `commodity_futures_daily` 等 23 张 schema-drift 表。修复：每个 call site 显式
+  传 `schema=`（`FactorStore` 传 `FACTOR_BASE_SCHEMA`，DuckDB 走新增 helper
+  `_resolve_table_schema` / `_infer_schema_from_path` 从 `TABLES` 查注册 schema）。
+  详见 `docs/bug_summary_20260728.md` BUG-29。
+
+- **`_order_columns` 在 `schema is not None` 时丢弃非 schema 列（Bug 30）**：✅ 已修复
+  与 plan §2.4 第 4 步的设计意图相反（"保留，不做删除"——兼容适配器升级期字段共存）。
+  与 BUG-29 必须同次修：schema 接通后 FactorStore 的因子列（`factor_a` / `factor_b` 等
+  不在 `FACTOR_BASE_SCHEMA` 中）会被全部裁掉。修复：`compat_after_read` 与
+  `_order_columns` 新增 `preserve_extra=True`（默认）参数，schema 列在前、extras
+  按字母序追加在末尾；显式传 `preserve_extra=False` 仍可丢弃。详见
+  `docs/bug_summary_20260728.md` BUG-30。
+
+> 共同回归：`tests/core/test_schema_consistency.py` 18 测试全过；
+> `tests/core/` + `tests/data_download/` + `tests/factor_batch/` 437 测试全过，0 回归。

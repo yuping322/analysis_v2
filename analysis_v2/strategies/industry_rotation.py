@@ -30,6 +30,7 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.strategies._market_gate import check_market_gate
+from analysis_v2.timing_engine.sentiment_gate import SentimentGate
 
 
 class IndustryRotationV1:
@@ -73,6 +74,22 @@ class IndustryRotationV1:
 
     def __init__(self):
         pass
+
+    def integrate_news_signal(
+        self, industries: list[str] | None = None, date_str: str | None = None
+    ) -> dict[str, Any]:
+        """从 FactorCache 读取 industry_news_sentiment，聚合行业情绪。
+
+        Args:
+            industries: 指定行业列表，None 则取全部。
+            date_str: "YYYY-MM-DD"，None 则用今日。
+
+        Returns:
+            dict 含 news_sentiment_score / news_coverage / signal_direction。
+        """
+        return SentimentGate().integrate_news_signal(
+            industries=industries, date_str=date_str
+        )
 
     # ── Regime gate ───────────────────────────────────────────────────
 
@@ -207,8 +224,17 @@ class IndustryRotationV1:
             else:
                 bottom_n = []
 
-            if not bottom_n:
-                continue
+            if use_news_gate and bottom_n:
+                gate = SentimentGate()
+                news = gate.integrate_news_signal(industries=bottom_n, date_str=str(dt.date()))
+                if news["signal_direction"] == "bearish" and news["news_sentiment_score"] < news_score_threshold:
+                    logger.debug(
+                        "news gate skip %s: sentiment=%.4f direction=%s",
+                        str(dt.date()), news["news_sentiment_score"], news["signal_direction"],
+                    )
+                    row = pd.Series(0.0, index=close_panel.columns, name=dt)
+                    weights_list.append(row)
+                    continue
 
             # 2. Within each selected industry, rank by w_eps*EPS + (1-w_eps)*DMI
             dmi_row = dmi.loc[dt].dropna()
