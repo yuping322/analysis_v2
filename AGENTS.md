@@ -314,6 +314,8 @@ For multi-step tasks, state a brief plan:
 ## 任务模式（用户问 X 时跑 Y）
 
 > 收到用户自然语言请求时，**先在本节查匹配**，再决定读哪个 `docs/tasks/<name>.md`。
+> 完整索引与目录规约见 `docs/tasks/README.md`；
+> 跑任何手册前先读 `docs/tasks/_common.md`（输出约定 / 后台任务 / **并发红线**）。
 
 > **因子名映射**：用户说的 MA5 → `qlib_alpha158_MA5`（注册在 factor list 里的实际名）。
 > 所有 qlib_alpha158 因子：MA5/MA10/MA20/MA60/VMA5/VMA10/VMA20/WVMA5/WVMA10/WVMA20 均可用。
@@ -330,13 +332,14 @@ For multi-step tasks, state a brief plan:
 | "批量评估这些因子：<列表>" | `docs/tasks/factor_eval.md` 场景 B |
 | "对 <A> 和 <B> 做去重" | `docs/tasks/factor_eval.md` 场景 C |
 | "生成 <因子> 的 tear sheet" | `docs/tasks/factor_eval.md` 场景 D |
-| "挖掘新因子" / "GA 跑一下" | ❌ 功能已移除（GA mining CLI 已被重构移除）
-| "训练 ML 因子组合" | `docs/tasks/ml_train.md`（CLI: `analysis-v2 mine ml`）
-| "生成周报" / "跑一下日报" | ❌ 功能已移除（CLI `research report`已被移除）
+| "训练 ML 因子组合" | `docs/tasks/ml_train.md` |
+| "生成周报" / "跑一下日报" | `docs/tasks/report.md`（⚠️ 无统一报告入口，按场景组合） |
 | "更新数据" / "同步数据" | `docs/tasks/data_sync.md` |
-| 任何命令报错 | `docs/tasks/error_recovery.md` |
 | "新增策略" / "注册策略" | `docs/tasks/add_strategy.md` |
-| "事件挖掘" / "规则引擎" | `docs/tasks/event_mining.md` (⚠️ 尚未实现) |
+| "审查数据层有没有 bug" | `docs/tasks/data_pipeline_audit.md` |
+| 任何命令报错 | `docs/tasks/error_recovery.md` |
+| "挖掘新因子" / "GA 跑一下" | ⛔ **已退役**（2026-07-17，ADR-0006）。因子发现现在是 qsearch 的职责；仓库内近似能力：`analysis-v2 eval discover-groups` / `factor composite` / `research pipeline`。手册存档在 `docs/archive/task-factor_mining-retired.md` |
+| "事件挖掘" / "规则引擎" | ⚠️ **尚未实现**，设计草案见 `docs/design/task-event_mining-draft.md` |
 
 **模糊请求的处理**：
 - 用户只说"做个分析"但没说哪个因子 / 哪个时间 → 先问 1 个最关键的问题（其他用合理默认）
@@ -541,6 +544,33 @@ PLANS 中已注册：`daily` / `bulk` / `event` / `ondemand`(别名) / `all` / `
 
 
 ## 变更历史
+
+- 2026-07-28 **docs/tasks 重构：命令对照真实 CLI 校正 + 机械看守**（上一条清理只修了文档路径，没验证命令是否存在）:
+  1. **失效命令全面校正**：对照 argparse 命令树逐条验证，发现大面积失效——
+     `research ga-explore*`（GA 已退役）、`research mine`、`research weekly`（→ `eval weekly`）、
+     `research ml`（→ `mine ml`）、`research report`（`report_commands.py` 从未注册进
+     `_DOMAIN_SPECS`，整个域不可达）、`research champions-sync`（→ `mine sync`）、
+     `evaluation evaluate-batch`（→ `eval evaluation evaluate-batch` 三段式）、
+     `factor compute pool --name`（**无此子命令**，计算入口是 `factor factor-batch`）。
+  2. **参数名校正**：`data sync` 是 `--start/--end/--tables`（非 `--start-date/--end-date/--table`）；
+     `eval run` 是 `--factor/--factors` + `--periods`（**无** `--horizon/--pool/--neutralize/--direction`）；
+     `mine ml` 只有 `--train-end/--test-end/--n-estimators/--learning-rate/--max-depth/--min-samples-leaf/--backtest`
+     （旧手册的 `--pool/--label/--n-factors/--calibrate/--drift-check` 全部不存在）；
+     `factor factor-batch` 反而用 `--start-date/--end-date`（CLI 既有不一致，已在手册标注）。
+  3. **"task 域不存在"是错的**：`task` 域存在（脚本模板生成器 `task create/list`）；
+     真正不可达的是 `pipeline_cli.py`（`run/status/logs/list/cancel/wait`），
+     它未注册 → `--background` 能提交但**没有命令能查 task_id**。已在 `_common.md` §三 如实记录。
+  4. **新增 `docs/tasks/README.md`**（索引 + 分诊表 + 目录规约）与 **`_common.md`**
+     （输出约定 / 后台任务 / 错误铁律 / **并发红线**），各手册不再重复公共内容。
+  5. **并发红线入册**：因子写入只有进程内 `threading.Lock`、`write_atomic_parquet` 的
+     tmp 名固定、读路径无隔离——并发跑因子计算会静默丢列/读到撕裂面板。
+     手册前置检查统一加 `ps aux` 并发检查。详见 `docs/plans/data_factor_lifecycle_plan_20260728.md`。
+  6. **目录归位**：`factor_mining.md` → `docs/archive/task-factor_mining-retired.md`（加退役说明）；
+     `event_mining.md` → `docs/design/task-event_mining-draft.md`（设计草案非手册）；
+     5 个迁移/清理计划 → `docs/plans/`。docs/tasks 从 15 个文件收敛到 10 个（8 本手册 + 索引 + 公共约定）。
+  7. **机械看守 `tests/test_docs_task_commands.py`**：从手册 bash 块抽 `analysis-v2 ...`
+     对照真实命令树断言子命令存在。这是防再腐烂的关键——改 CLI 名必须同提交改手册。
+     验证：对已退役的 factor_mining 手册可抓出 8 条失效命令。
 
 - 2026-07-28 **AGENTS.md + docs/tasks/ 跨文件清理 (P0-P4 修复)**:
   1. **断裂引用修复 (P0)**: 7 个 task 文件中 `docs/task_automation_plan_20260701.md` 路径修正为 `docs/plans/`。`data_sync.md` 中 `数据源字段血缘完整文档` 路径修正为 archive 目录。`ml_train.md` 删除不存在文档。

@@ -13,7 +13,9 @@ from analysis_v2.core.store.quality_gate import (
     Severity,
     audit_report,
     check_quality,
+    check_row_count_guard,
     enforce_quality_gate,
+    enforce_row_count_guard,
 )
 
 
@@ -197,3 +199,119 @@ class TestAuditReport:
         report2 = check_quality(df2, "t", schema=schema2)
         assert not report2.has_actionable
         assert not report2.passed
+
+
+# ═══════════════════════════════════════════════════════════════════
+# P0 回归：行数护栏（07-25 事故——bulk 拉取被限流截断，14 行覆盖 5500 行
+# 的分区，事故后只在 fetcher.py 一处加了阈值，本护栏下沉到写入层覆盖
+# 全部 upsert_write 调用点）
+# ═══════════════════════════════════════════════════════════════════
+
+
+class TestRowCountGuard:
+    def test_cold_start_no_baseline_never_flags(self, tmp_path):
+        """新表/首次写入：样本数不足，不检查，只记录样本。"""
+        baseline = tmp_path / "baselines.json"
+        for i in range(3):  # 少于 _ROW_COUNT_MIN_SAMPLES=5
+            issue = check_row_count_guard(
+                5, "new_table", partition=f"2026-07-{10 + i}", baseline_path=baseline
+            )
+            assert issue is None
+
+    def test_flags_severe_drop_after_baseline_established(self, tmp_path):
+        baseline = tmp_path / "baselines.json"
+        # 建立基线：连续 5 次都是 ~5500 行
+        for i in range(5):
+            check_row_count_guard(
+                5500 + i,
+                "stock_valuation",
+                partition=f"2026-07-{10 + i}",
+                baseline_path=baseline,
+            )
+        # 第 6 次骤降到 14 行（低于中位数 5500 的 50% 阈值）
+        issue = check_row_count_guard(
+            14, "stock_valuation", partition="2026-07-16", baseline_path=baseline
+        )
+        assert issue is not None
+        assert issue.check == "row_count_drop"
+        assert issue.severity == Severity.WARNING
+
+    def test_does_not_flag_healthy_row_count(self, tmp_path):
+        baseline = tmp_path / "baselines.json"
+        for i in range(5):
+            check_row_count_guard(
+                5500 + i,
+                "stock_valuation",
+                partition=f"2026-07-{10 + i}",
+                baseline_path=baseline,
+            )
+        issue = check_row_count_guard(
+            5400, "stock_valuation", partition="2026-07-16", baseline_path=baseline
+        )
+        assert issue is None
+
+    def test_does_not_flag_legitimate_small_incremental_merge(self, tmp_path):
+        """单 symbol 增量更新 merge 后该分区仍是全量：不应误报。
+
+        这正是行数护栏必须比对"合并后最终行数"而非"本次新到行数"的原因——
+        upsert 的调用方在这里传入的是 merge 完成后的总行数。
+        """
+        baseline = tmp_path / "baselines.json"
+        for i in range(5):
+            check_row_count_guard(
+                5500,
+                "stock_daily",
+                partition=f"2026-07-{10 + i}",
+                baseline_path=baseline,
+            )
+        # 单 symbol 更新：merge 后行数仍是 5500（不是新到的那 1 行）
+        issue = check_row_count_guard(
+            5500, "stock_daily", partition="2026-07-16", baseline_path=baseline
+        )
+        assert issue is None
+
+    def test_update_false_does_not_persist_sample(self, tmp_path):
+        baseline = tmp_path / "baselines.json"
+        check_row_count_guard(
+            100, "t", partition="2026-07-10", baseline_path=baseline, update=False
+        )
+        assert not baseline.exists()
+
+    def test_baseline_rolling_window_caps_at_max_samples(self, tmp_path):
+        baseline = tmp_path / "baselines.json"
+        for i in range(40):
+            check_row_count_guard(
+                100 + i, "t", partition=str(i), baseline_path=baseline
+            )
+        import json
+
+        data = json.loads(baseline.read_text())
+        assert len(data["t"]) <= 30  # _ROW_COUNT_MAX_SAMPLES
+
+
+class TestEnforceRowCountGuard:
+    def test_lenient_mode_does_not_raise(self, tmp_path, monkeypatch):
+        monkeypatch.delenv("ANALYSIS_DATA_QUALITY_STRICT", raising=False)
+        baseline = tmp_path / "baselines.json"
+        for i in range(5):
+            check_row_count_guard(5500, "t", partition=str(i), baseline_path=baseline)
+        report = enforce_row_count_guard(14, "t", partition="x", baseline_path=baseline)
+        assert report.has_critical  # 有 critical 但不抛异常
+
+    def test_strict_mode_raises_on_severe_drop(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("ANALYSIS_DATA_QUALITY_STRICT", "1")
+        baseline = tmp_path / "baselines.json"
+        for i in range(5):
+            check_row_count_guard(5500, "t", partition=str(i), baseline_path=baseline)
+        with pytest.raises(DataQualityError):
+            enforce_row_count_guard(14, "t", partition="x", baseline_path=baseline)
+
+    def test_strict_mode_passes_healthy_row_count(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("ANALYSIS_DATA_QUALITY_STRICT", "1")
+        baseline = tmp_path / "baselines.json"
+        for i in range(5):
+            check_row_count_guard(5500, "t", partition=str(i), baseline_path=baseline)
+        report = enforce_row_count_guard(
+            5480, "t", partition="x", baseline_path=baseline
+        )
+        assert report.passed

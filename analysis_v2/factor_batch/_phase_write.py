@@ -47,15 +47,20 @@ _THIN_OVERWRITE_RATIO = 0.5
 
 
 def _partial_write_path(file_path: str) -> str:
-    """生成护栏重定向路径：_partial_factors_<cat>_<ts>.parquet（前导下划线）。
+    """生成护栏重定向路径：_partial_factors_<cat>_<ts>_<pid>.parquet（前导下划线）。
 
     读侧 glob 模式是 "factors_*.parquet"，前导下划线保证 partial 文件
     不会被 FactorCache 当成正式组文件读取。
+
+    文件名带 pid：秒级时间戳在多进程并发触发同一护栏时会撞名
+    （如两个 factor compute 进程同一秒都命中小宇宙护栏），撞名会让
+    第二个进程的 os.replace 静默覆盖第一个进程刚写的 partial 文件，
+    白白丢掉一份因子结果。
     """
     ts = time.strftime("%Y%m%d_%H%M%S")
     stem = os.path.basename(file_path).replace(".parquet", "")
     return os.path.join(
-        os.path.dirname(file_path), f"_partial_{stem}_{ts}.parquet"
+        os.path.dirname(file_path), f"_partial_{stem}_{ts}_{os.getpid()}.parquet"
     )
 
 
@@ -471,6 +476,8 @@ def _write_factors_merge(
     lock = get_write_lock(file_path)
     with lock:
         write_df = df
+        target_path = file_path
+        merge_failed = False
         if os.path.exists(file_path):
             try:
                 existing_cols = set(pq.ParquetFile(file_path).schema.names)
@@ -512,14 +519,30 @@ def _write_factors_merge(
                                 write_df.loc[mask, col] = write_df.loc[mask, new_col]
                                 write_df = write_df.drop(columns=[new_col])
             except Exception as e:
+                # 合并失败时绝不能拿只含本次新数据的 write_df 直接覆盖 file_path——
+                # 那会把已有文件里其余全部因子列静默抹掉（P0 数据完整性缺陷）。
+                # 改为重定向到 _partial 路径隔离：真实文件保持原样不动，
+                # 本次新算的因子进 quarantine 等人工/后续全量运行处理。
+                merge_failed = True
+                write_df = df
                 logger.error(
-                    "[%s] Merge failed for %s: %s. Falling back to new data only.",
-                    date, category, e,
+                    "[%s] Merge failed for %s: %s. NOT overwriting %s — "
+                    "redirecting this run's data to a _partial quarantine file instead.",
+                    date, category, e, os.path.basename(file_path),
                 )
 
-        _write_factor_result(write_df, file_path)
+        if merge_failed:
+            target_path = _partial_write_path(file_path)
+
+        _write_factor_result(write_df, target_path)
         if result:
             result.rows_written += len(df)
+            if merge_failed:
+                result.warnings.append(
+                    f"{date}/{category}: factor merge failed, redirected to "
+                    f"{os.path.basename(target_path)} (real file untouched, "
+                    f"needs manual recovery)"
+                )
 
 
 # ═══════════════════════════════════════════════════════════════
