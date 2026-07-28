@@ -9,6 +9,11 @@
 
 ## 一、并发红线（先看这条）
 
+> ⏳ **临时纪律** — 失效条件：`core/lifecycle/locks.py` 的 L1 资源锁 + L3 范围锁落地后，
+> **本节整节删除**（锁会自己拒绝重叠任务，不再需要人守纪律）。
+> 见 `docs/plans/data_factor_lifecycle_plan_20260728.md` §3.9、
+> `docs/research/code_config_doc_boundary_20260728.md` §4。
+
 **当前代码在并发下会静默写坏数据**，落地前只能靠纪律：
 
 | 禁止 | 原因 |
@@ -87,6 +92,9 @@ ps aux | grep -E "analysis-v2 (factor|data|eval)" | grep -v grep
 analysis-v2 data sync all --background --timeout 7200
 analysis-v2 backtest run --mode batch ... --background
 ```
+
+> ⏳ **临时纪律** — 失效条件：`pipeline_cli` 注册进 `_DOMAIN_SPECS`（或被
+> `analysis-v2 run` 取代）后，把下面这段"只能看文件"改写成正常的命令说明。
 
 **已知缺口**：后台任务的查询 CLI（`run/status/logs/list/cancel/wait`）实现在
 `analysis_v2/cli_commands/pipeline_cli.py`，但**该模块从未注册进 CLI**

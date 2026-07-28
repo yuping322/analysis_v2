@@ -162,6 +162,10 @@ ls -lt data_cache/temp/audit/                   # 看最近的 sync manifest / p
 2. 提供诊断建议（见下方）
 3. **不要**反复重试或换股票池硬挤出显著性
 
+> ⏳ **部分临时** — 失效条件：`analysis-v2 factor triage` 落地后，
+> 下面的**手工判定步骤**改为"跑 triage，按 verdict 处理"；
+> 但三种 verdict 的**解释**（尤其"FACTOR_WEAK 为什么不该重跑"）永久保留。
+
 **先分流，再决定要不要重跑**（三选一，不要跳过这一步）：
 
 ```bash
@@ -224,6 +228,11 @@ ps aux | grep analysis-v2 | grep -v grep   # 并发检查（见 _common.md §一
 ```
 
 ## 八、重试规则
+
+> ⏳ **临时纪律** — 失效条件：`core/lifecycle/recovery.py` 落地后，
+> **下面这张表移入配置**（`config/policy.yaml::recovery`），本节只保留
+> "什么时候必须停手问人"的判断说明。见
+> `docs/research/code_config_doc_boundary_20260728.md` §4。
 
 | 错误类型 | 最多重试次数 | 重试策略 |
 |---|---|---|

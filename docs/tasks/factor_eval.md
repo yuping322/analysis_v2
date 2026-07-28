@@ -103,8 +103,13 @@ analysis-v2 factor factor-batch --start-date <起> --end-date <止> --categories
 > 没有 `factor compute` 子命令；`factor pool` 也不接受 `--name` / `--pool`
 > （它是全池扫描，只有 `--start/--end/--min-dates/--min-stocks`）。
 
-**跑 `factor-batch` 前务必确认没有别的因子计算在跑**——见 `_common.md` §一，
-并发会静默抹掉因子列。
+> ⏳ **临时纪律** — 失效条件：L3 范围锁落地后删除本条（见 `_common.md` §一）。
+
+**跑 `factor-batch` 前务必确认没有别的因子计算在跑**——见 `_common.md` §一。
+
+现状：因子写入已有跨进程文件锁（同一个因子组文件不会被并发写坏），
+但**没有范围级互斥**——两个进程跑重叠日期区间仍会互相等锁、拖慢，
+且共享 API 配额。所以仍建议串行。
 
 ## 预期输出
 

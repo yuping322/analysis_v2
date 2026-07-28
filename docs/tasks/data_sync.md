@@ -120,8 +120,22 @@ analysis-v2 data qa scan
 ```
 
 **行数异常是最需要盯的信号**：某个分区行数远低于历史水平（如 5500 → 14），
-说明数据源返回了部分响应。当前只有 `stock_valuation` 有 70% 行数护栏
-（`data_download/fetcher.py:751`），其他表没有——所以要人工看一眼 `data qa inventory`。
+说明数据源返回了部分响应。
+
+> ⏳ **临时纪律** — 失效条件：ledger + `analysis-v2 run ls --status quarantined` 落地后，
+> 改为看 quarantine 列表，不再需要人工翻 `data qa inventory`。
+>
+> 现状：写入层已有行数护栏（`core/store/quality_gate.py::enforce_row_count_guard`，
+> 覆盖全部 `upsert_write` 调用点，命中会打 WARNING 日志 + 写审计 JSONL）。
+> 但**默认宽松模式不拦截写入**，也还没有集中的"哪些 run 被打回"视图，
+> 所以仍建议同步后人工扫一眼：
+>
+> ```bash
+> analysis-v2 data qa inventory
+> tail -20 data_cache/temp/audit/quality_gate/$(date +%F).jsonl   # 当日质量门告警
+> ```
+>
+> 需要护栏**硬拦截**时设 `ANALYSIS_DATA_QUALITY_STRICT=1`（CRITICAL 拒绝写入）。
 
 ## 下一步建议
 
