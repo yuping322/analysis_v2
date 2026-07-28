@@ -61,10 +61,19 @@ def supported_tables() -> list[str]:
 
 
 def _write_to_cache(table: str, date: str, df: pd.DataFrame) -> None:
-    """落本地 Parquet（用于 write_cache=True）"""
+    """落本地 Parquet（用于 write_cache=True）。
+
+    走 write_atomic_parquet（tmp + os.replace）而不是裸 df.to_parquet：
+    裸写没有原子性，两个进程同一天写同一个 table 会互相踩踏成半成品文件。
+    这里没有跨进程锁——write_cache=True 是给单次脚本/分析师临时缓存用的
+    opt-in 路径，不是给因子批量计算并发场景设计的（那条路径已改为
+    write_cache=False，见 factors/defense_panel_base.py）。
+    """
+    from analysis_v2.core.store.parquet import write_atomic_parquet  # noqa: PLC0415
+
     target = CACHE_DIR / "market_data" / "daily" / table / f"date={date}"
     target.mkdir(parents=True, exist_ok=True)
-    df.to_parquet(target / "data.parquet", index=False)
+    write_atomic_parquet(df, target / "data.parquet")
 
 
 def fetch(

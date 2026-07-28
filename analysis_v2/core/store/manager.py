@@ -16,7 +16,7 @@ from ..config import FILE_LOCK_TIMEOUT
 from ..lock import FileLock
 from .duckdb import DuckDBEngine
 from .parquet import AtomicWriter, PartitionManager
-from .quality_gate import enforce_quality_gate
+from .quality_gate import enforce_quality_gate, enforce_row_count_guard
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +31,45 @@ _DTYPE_MAP: dict[str, type | str] = {
     "date": "datetime64[ns]",
     "bool": bool,
 }
+
+
+def _coalesce_merge(
+    existing: pd.DataFrame, data: pd.DataFrame, pk_cols: list[str]
+) -> pd.DataFrame:
+    """按主键做列级 coalesce 合并：新值非空才覆盖旧值，新值为空则保留旧值。
+
+    与整行覆盖（concat + drop_duplicates(keep="last")）的区别：整行覆盖会把
+    调用方没传的列/本次为 NaN 的列一并写成 NaN，静默清空已有数据——这是
+    "补充部分字段" 场景（如只回补一个财务字段）最危险的地方：行数不变，
+    但该行其余列全部被置空，审计也发现不了。这里逐列判断，只有新数据
+    真正提供了非空值的列才会覆盖旧值。
+
+    调用前 existing/data 需已按 pk_cols 去重（保证 outer merge 基数为
+    1:1，避免同 key 重复行导致的笛卡尔积膨胀），本函数内部也会做一次
+    防御性去重。
+    """
+    existing = existing.drop_duplicates(subset=pk_cols, keep="last")
+    data = data.drop_duplicates(subset=pk_cols, keep="last")
+
+    overlap_cols = [
+        c for c in data.columns if c in existing.columns and c not in pk_cols
+    ]
+    merged = existing.merge(data, on=pk_cols, how="outer", suffixes=("", "__cw_new"))
+
+    for col in overlap_cols:
+        new_col = f"{col}__cw_new"
+        if new_col not in merged.columns:
+            continue
+        new_notna = merged[new_col].notna()
+        if new_notna.any():
+            # 调用方缺列时上游会用 `col = None` 填充（object dtype），merge 后
+            # new_col 也是 object；空/全 NaN 选区赋值给 float64 列在这种
+            # dtype 不匹配下会被 pandas 判定为需要类型强转而报错，即便逻辑上
+            # 是 no-op。跳过空选区可同时避免这个坑并省一次无意义赋值。
+            merged.loc[new_notna, col] = merged.loc[new_notna, new_col]
+        merged = merged.drop(columns=[new_col])
+
+    return merged.reset_index(drop=True)
 
 
 def _cast_column(series: pd.Series, dtype_str: str) -> pd.Series:
@@ -143,14 +182,32 @@ class StoreManager:
         self._invalidate_cache(table)
         return file_path
 
-    def upsert_write(self, table: str, data: pd.DataFrame, partition_value: str) -> int:
+    def upsert_write(
+        self,
+        table: str,
+        data: pd.DataFrame,
+        partition_value: str,
+        merge_policy: str = "column_coalesce",
+    ) -> int:
         """原子 upsert：读已有分区 → 拼新数据 → 去重 → 写回。全流程在锁内。
+
+        Args:
+            merge_policy: "column_coalesce"（默认）按主键逐列 coalesce——
+                新数据某列为 NaN 时保留旧值，只有非空新值才覆盖，防止
+                部分字段回写把已有行的其余列静默清空。"row_replace" 是
+                旧语义（整行覆盖，keep="last"），仅在明确需要"新数据整行
+                替换旧数据"的场景下显式传入。
 
         Returns:
             写入的行数
         """
         if data is None or data.empty:
             return 0
+        if merge_policy not in ("column_coalesce", "row_replace"):
+            raise ValueError(
+                f"Unknown merge_policy={merge_policy!r}; "
+                "use 'column_coalesce' or 'row_replace'"
+            )
         schema_def = self._get_table_meta(table)
         partition_col = schema_def.partition_by
         if partition_col is None:
@@ -219,17 +276,53 @@ class StoreManager:
                     elif pd.api.types.is_string_dtype(existing["date"].dtype):
                         existing["date"] = pd.to_datetime(existing["date"])
 
-            merged = pd.concat([existing, data], ignore_index=True)
-
-            # 去重前：兼容旧的 __NULL__ 哨兵并清理 NaN PK
-            if pk is not None:
+            use_coalesce = (
+                merge_policy == "column_coalesce" and pk is not None and not existing.empty
+            )
+            if use_coalesce:
                 pk_cols = [pk] if isinstance(pk, str) else list(pk)
-                pk_cols_present = [c for c in pk_cols if c in merged.columns]
+                pk_cols_present = [
+                    c for c in pk_cols if c in existing.columns and c in data.columns
+                ]
                 if pk_cols_present:
-                    for col in pk_cols_present:
-                        merged[col] = merged[col].replace("__NULL__", pd.NA)
-                    merged = merged.dropna(subset=pk_cols_present)
-                merged = merged.drop_duplicates(subset=pk_cols_present, keep="last")
+                    for frame in (existing, data):
+                        for col in pk_cols_present:
+                            frame[col] = frame[col].replace("__NULL__", pd.NA)
+                    existing = existing.dropna(subset=pk_cols_present)
+                    data = data.dropna(subset=pk_cols_present)
+                    merged = _coalesce_merge(existing, data, pk_cols_present)
+                else:
+                    use_coalesce = False
+
+            if not use_coalesce:
+                merged = pd.concat([existing, data], ignore_index=True)
+
+                # 去重前：兼容旧的 __NULL__ 哨兵并清理 NaN PK
+                if pk is not None:
+                    pk_cols = [pk] if isinstance(pk, str) else list(pk)
+                    pk_cols_present = [c for c in pk_cols if c in merged.columns]
+                    if pk_cols_present:
+                        for col in pk_cols_present:
+                            merged[col] = merged[col].replace("__NULL__", pd.NA)
+                        merged = merged.dropna(subset=pk_cols_present)
+                    merged = merged.drop_duplicates(subset=pk_cols_present, keep="last")
+
+            # 行数护栏：对比的是本次写入后的最终行数（merge 完成后），不是
+            # 本次新到的增量行数——单 symbol/小范围的合法增量更新 merge 后
+            # 该分区仍是全量，不会误报；只有"这个分区本该有整片数据、却只
+            # 拿到一小部分"（2026-07-25 事故模式）才会命中。
+            #
+            # 基线路径相对 self.base_dir 派生（不是硬编码全局 TEMP_AUDIT_DIR）：
+            # 生产环境 base_dir=data_cache/market_data，派生结果与
+            # TEMP_AUDIT_DIR 重合；测试用 StoreManager(tmp_path, ...) 时会
+            # 自然落在 tmp_path 的兄弟目录下，不会写脏真实仓库的 data_cache/
+            # 也不会污染真实表（如 stock_daily）的行数基线。
+            enforce_row_count_guard(
+                len(merged),
+                table,
+                partition=partition_value,
+                baseline_path=self.base_dir.parent / "temp" / "audit" / "row_count_baselines.json",
+            )
 
             self._writer.write(
                 table=table,

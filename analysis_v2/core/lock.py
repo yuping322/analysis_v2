@@ -97,10 +97,9 @@ class FileLock:
                     pass
             self._lock_file.close()
             self._lock_file = None
-            try:
-                self.lock_path.unlink(missing_ok=True)
-            except OSError:
-                pass
+            # 不 unlink 锁文件：unlink 后立即被第三个进程重建会产生新 inode，
+            # 若还有进程持有旧 inode 上的 fd/flock，两边会同时认为自己持锁，
+            # 互斥失效。锁文件常驻，成本是一个空文件；孤儿锁文件由运维/gc 清理。
 
     def __enter__(self):
         if not self.acquire():

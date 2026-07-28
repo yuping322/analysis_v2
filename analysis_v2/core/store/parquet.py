@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import uuid
 import warnings
 from pathlib import Path
 from typing import Literal
@@ -56,7 +57,12 @@ def write_atomic_parquet(
         The target_path after successful write.
     """
     target_path = Path(target_path)
-    tmp_path = target_path.with_suffix(target_path.suffix + ".tmp")
+    # 进程/请求唯一后缀：两个进程同时写同一个 target 时，各自的 .tmp 不能是
+    # 同一个文件——固定名 "<target>.tmp" 会被并发写入互相踩踏（内容交错），
+    # 之后各自 os.replace 把半成品搬成正式文件。
+    tmp_path = target_path.with_suffix(
+        f"{target_path.suffix}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp"
+    )
     try:
         table = pa.Table.from_pandas(data, preserve_index=False)
 

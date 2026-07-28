@@ -58,6 +58,18 @@ _CRITICAL_COLS = (
 _NULL_RATIO_THRESHOLD = 0.8
 _MIN_DATE = pd.Timestamp("1990-01-01")
 
+# ── 行数护栏（跨表通用） ────────────────────────────────────────────
+#
+# 2026-07-25 事故（见 docs/design/data_bulk_corruption_postmortem_20260725.md）：
+# Tushare 部分响应（本该 ~5500 行的表只返回 14 行）被当成正常数据写入，
+# 该分区数据灾难性丢失。事后只在 fetcher.py 的一个函数里加了 70% 阈值，
+# 全库其余写入点（59 处 upsert_write 调用）仍然裸奔。这里把护栏下沉到
+# 写入层，一次覆盖所有调用点。
+_ROW_COUNT_BASELINE_FILENAME = "row_count_baselines.json"
+_ROW_COUNT_MIN_SAMPLES = 5  # 样本数低于此值时不检查（冷启动/新表/测试环境不误报）
+_ROW_COUNT_MAX_SAMPLES = 30  # 每张表滚动保留的历史样本数上限
+_ROW_COUNT_DROP_RATIO = 0.5  # 写入后行数 < 历史中位数 * 此比例 → 判定异常
+
 
 class Severity:
     """检查项严重级别（字符串常量，便于 JSON 序列化）。"""
@@ -432,6 +444,127 @@ def enforce_quality_gate(
     return report
 
 
+# ── 行数护栏 ────────────────────────────────────────────────────────
+
+
+def _default_row_count_baseline_path() -> Path:
+    # 懒加载避免 core.store ↔ core.config 的导入时序问题
+    from analysis_v2.core.config import TEMP_AUDIT_DIR  # noqa: PLC0415
+
+    return TEMP_AUDIT_DIR / _ROW_COUNT_BASELINE_FILENAME
+
+
+def _load_row_count_baselines(path: Path) -> dict[str, list[int]]:
+    if not path.exists():
+        return {}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_row_count_baselines(path: Path, data: dict[str, list[int]]) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(f"{path.suffix}.{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, path)
+    except Exception as e:  # 基线维护不可阻断写入
+        logger.debug("row count baseline write failed: %s", e)
+
+
+def check_row_count_guard(
+    rows: int,
+    table: str,
+    partition: str | None = None,
+    *,
+    baseline_path: os.PathLike | str | None = None,
+    update: bool = True,
+) -> QualityIssue | None:
+    """写入后行数护栏：本次写入的最终行数远低于该表历史中位数时告警。
+
+    调用方应传入 **合并完成后** 的最终行数（如 upsert 的 merged 行数），
+    而不是本次新到的增量行数——这样单 symbol / 小范围的合法增量更新
+    （merge 后该分区仍是全量）不会被误伤，只有"这个分区本该有整片数据、
+    却只拿到一小部分"的场景才会命中（2026-07-25 事故的模式：bulk 拉取
+    被限流截断，覆盖了当天本该是全市场的分区）。
+
+    冷启动（该表历史样本数 < ``_ROW_COUNT_MIN_SAMPLES``）时不检查，只记录
+    样本，避免新表/测试环境因为样本太少而误报。
+
+    Args:
+        baseline_path: 基线文件路径，默认 ``data_cache/temp/audit/`` 下。
+            测试/一次性校验请显式传入临时路径，避免污染真实基线。
+        update: 是否把本次行数计入基线滚动窗口。默认 True（生产写入路径
+            应该更新基线）；只读校验/审计脚本可传 False。
+
+    Returns:
+        命中护栏时返回 QualityIssue（WARNING 级别，由调用方决定是否升级
+        为 CRITICAL 并走 strict-mode 拦截），否则 None。
+    """
+    path = Path(baseline_path) if baseline_path is not None else _default_row_count_baseline_path()
+    baselines = _load_row_count_baselines(path)
+    history = baselines.get(table, [])
+
+    issue: QualityIssue | None = None
+    if len(history) >= _ROW_COUNT_MIN_SAMPLES:
+        sorted_hist = sorted(history)
+        median = sorted_hist[len(sorted_hist) // 2]
+        if median > 0 and rows < median * _ROW_COUNT_DROP_RATIO:
+            issue = QualityIssue(
+                check="row_count_drop",
+                severity=Severity.WARNING,
+                count=rows,
+                detail=(
+                    f"分区 {partition or '(meta)'} 写入后行数 {rows} 远低于历史中位数 "
+                    f"{median}（阈值 {_ROW_COUNT_DROP_RATIO:.0%}），疑似部分响应/截断写入"
+                ),
+            )
+
+    if update:
+        history = [*history, rows][-_ROW_COUNT_MAX_SAMPLES:]
+        baselines[table] = history
+        _save_row_count_baselines(path, baselines)
+
+    return issue
+
+
+def enforce_row_count_guard(
+    rows: int,
+    table: str,
+    partition: str | None = None,
+    *,
+    baseline_path: os.PathLike | str | None = None,
+    update: bool = True,
+) -> QualityReport:
+    """行数护栏的 enforce 版本：校验 → 汇总日志 → 审计 → 严格模式拦截。
+
+    与 :func:`enforce_quality_gate` 共用同一个 ``ANALYSIS_DATA_QUALITY_STRICT``
+    开关——行数骤降本质上就是一种数据质量问题，复用同一套宽松/严格语义，
+    不新开一个环境变量。
+
+    Raises:
+        DataQualityError: 严格模式下命中护栏时。
+    """
+    report = QualityReport(table=table, rows=rows, partition=partition)
+    issue = check_row_count_guard(
+        rows, table, partition=partition, baseline_path=baseline_path, update=update
+    )
+    if issue is None:
+        return report
+
+    # 复用 enforce_quality_gate 的严重级别：护栏存在的意义就是防止不可逆的
+    # 数据丢失，因此按 CRITICAL 处理（是否真正拦截写入仍取决于 strict mode）。
+    issue.severity = Severity.CRITICAL
+    report.issues.append(issue)
+    logger.warning("Row count guard: %s", report.summary())
+    audit_report(report)
+    if is_strict_mode():
+        raise DataQualityError(report)
+    return report
+
+
 __all__ = [
     "DataQualityError",
     "QualityIssue",
@@ -439,6 +572,8 @@ __all__ = [
     "Severity",
     "audit_report",
     "check_quality",
+    "check_row_count_guard",
     "enforce_quality_gate",
+    "enforce_row_count_guard",
     "is_strict_mode",
 ]
