@@ -332,6 +332,7 @@ For multi-step tasks, state a brief plan:
 | "批量评估这些因子：<列表>" | `docs/tasks/factor_eval.md` 场景 B |
 | "对 <A> 和 <B> 做去重" | `docs/tasks/factor_eval.md` 场景 C |
 | "生成 <因子> 的 tear sheet" | `docs/tasks/factor_eval.md` 场景 D |
+| "跑今天的例行" / "走一遍完整流程" / "daily" | `docs/tasks/daily_routine.md`（编排在文档里，**没有** `analysis-v2 daily` 命令） |
 | "训练 ML 因子组合" | `docs/tasks/ml_train.md` |
 | "生成周报" / "跑一下日报" | `docs/tasks/report.md`（⚠️ 无统一报告入口，按场景组合） |
 | "更新数据" / "同步数据" | `docs/tasks/data_sync.md` |
