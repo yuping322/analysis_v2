@@ -69,28 +69,10 @@ def _get_BT_PERIODS():
     return BT_PERIODS
 
 
-<<<<<<< Updated upstream
 def __getattr__(name: str):
     if name == "BT_PERIODS":
         return _get_BT_PERIODS()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-=======
-# Re-export for backward-compatible imports (ml/platform/components/strategy/comparison.py)
-from analysis_v2.strategies.registry import BT_PERIODS as BT_PERIODS  # noqa: F401
-
-
-def _get_BT_PERIODS():
-    from analysis_v2.strategies.registry import BT_PERIODS
-    return BT_PERIODS
-
-
-BT_PERIODS = _get_BT_PERIODS()
-
-
-def _get_BT_PERIODS():
-    from analysis_v2.strategies.registry import BT_PERIODS
-    return BT_PERIODS
->>>>>>> Stashed changes
 
 
 def _get_StrategyMeta():

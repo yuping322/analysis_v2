@@ -404,6 +404,9 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     "core.store.manager", "core.store.normalize", "core.store.parquet",
     "core.symbols", "core.theme_cache", "core.theme_config", "core.transform",
     "core.types",
+    # core.md2html: 通用 Markdown→HTML 报告工具（write_md_and_html），被多个
+    # cli 报告命令共用；core.sync_lock: 跨进程同步锁工具。均为 core 公共小工具。
+    "core.md2html", "core.sync_lock",
     "data._error", "data.abstract_data_source", "data.event_live",
     "data.provider_registry", "data.router", "data.theme_provider",
     # data_download.* fully migrated to root imports 2026-07-16 (§3.3) — do
@@ -450,6 +453,9 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     # factor_returns shims were removed 2026-07-20 (compatibility_cleanup_plan.md PR1).
     "evaluation.statistics.ic.factor_correlation",
     "evaluation.statistics.ic.factor_returns",
+    # evaluation.statistics.ic.conditional_ic: 条件 IC 子 API（cond_ic 管道），
+    # 与上面 factor_correlation/factor_returns 同属 ic 子包公共入口。
+    "evaluation.statistics.ic.conditional_ic",
     "evaluation.statistics.fast_batch_evaluator",
     "evaluation.statistics.ic_stability", "evaluation.statistics.ledger",
     "evaluation.statistics.quality_gate",
@@ -633,6 +639,10 @@ ALLOWED_READ_PARQUET_FILES: frozenset[str] = frozenset({
     "cli_commands/data.py",
     "cli_commands/data_audit.py",
     "cli_commands/evaluation.py",
+    # CLI 直读 concept_member 板块成分元数据（meta/concept_member/），
+    # 属 FactorCache.load_market_panel()（仅索引 stock_daily）不覆盖的数据，
+    # 与 cb_factors/cta_factors 同类合理例外。
+    "cli_commands/etf.py",
     "cli_commands/factor/eval_by_index.py",
     "cli_commands/market/index_analysis.py",
     "cli_commands/market/sentiment.py",

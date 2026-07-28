@@ -968,26 +968,29 @@ class FactorCache:
         )
 
     def _load_date_parquet_with_index(self, d: Path, factors: set[str]) -> list[Path]:
-        """用列索引快速定位因子文件，避免逐文件扫描 schema。"""
+        """用列索引快速定位因子文件，避免逐文件扫描 schema。
+
+        索引在首个日期目录构建后复用于整个区间。若请求的因子有任一不在索引中
+        （可能构建索引的那天恰好缺该因子的文件），索引对本次请求不完整，退化为
+        全量 glob 扫描——否则该因子会在整个日期区间被静默漏读。
+        """
         if self._column_file_index is None:
             self._build_column_index(d)
+        assert self._column_file_index is not None
         matched_types: set[str] = set()
         for f in factors:
             ft = self._column_file_index.get(f) or self._column_file_index.get(f.lower())
-            if ft is not None:
-                matched_types.add(ft)
+            if ft is None:
+                # 索引缺该因子 → 不可信，全量扫描保证不漏
+                return sorted(d.glob("factors_*.parquet"))
+            matched_types.add(ft)
         if not matched_types:
             return sorted(d.glob("factors_*.parquet"))
-        parquets: list[Path] = []
-        has_residual = False
-        for fp in sorted(d.glob("factors_*.parquet")):
-            fname = fp.name.replace(".parquet", "")
-            if fname in matched_types:
-                parquets.append(fp)
-            elif not has_residual:
-                parquets.append(fp)
-                has_residual = True
-        return parquets
+        return [
+            fp
+            for fp in sorted(d.glob("factors_*.parquet"))
+            if fp.name.replace(".parquet", "") in matched_types
+        ]
 
     def _build_panels(
         self,
@@ -1238,7 +1241,9 @@ class FactorCache:
                     table_name, name, e,
                 )
                 return None
-            if not panel or not isinstance(panel, dict):
+            # isinstance 必须先判：load_meta_panel 可能返回 DataFrame，
+            # 此时 `not panel` 会抛 "truth value of DataFrame is ambiguous"。
+            if not isinstance(panel, dict) or not panel:
                 return None
             rows = []
             for dt_, sub in panel.items():

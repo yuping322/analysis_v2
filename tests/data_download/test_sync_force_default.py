@@ -149,14 +149,33 @@ def test_should_skip_returns_false_when_no_partitions(monkeypatch):
     assert fetcher._should_skip("stock_valuation", _ctx()) is False
 
 
-def test_should_skip_returns_true_when_latest_partition_covers_latest_expected(monkeypatch):
-    """last-mile 跳过：latest_existing >= latest_expected 即跳，不限全包含."""
+def test_should_skip_returns_false_when_history_has_gaps(monkeypatch):
+    """全量缺口检查：范围内有缺口日（07-23 缺失）即使 latest 已覆盖 → 不跳过.
+
+    防止历史缺口被当成"已完成"而永不修复（防止数据写坏）。
+    """
     fetcher = DataFetcher()
-    # 历史 810 个缺口日，但 latest=2026-07-24（= latest_expected）→ 应跳
+    # latest=2026-07-24 已覆盖 latest_expected，但 07-23 缺失 → 不能跳
     monkeypatch.setattr(
         fetcher._manager,
         "list_partitions",
         lambda t: ["2020-01-15", "2024-06-01", "2026-07-22", "2026-07-24"],
+    )
+    monkeypatch.setattr(
+        fetcher,
+        "_get_trading_day_set",
+        lambda: {"2026-07-22", "2026-07-23", "2026-07-24"},
+    )
+    assert fetcher._should_skip("stock_valuation", _ctx()) is False
+
+
+def test_should_skip_returns_true_when_all_partitions_present(monkeypatch):
+    """全量缺口检查：范围内所有预期交易日分区都存在 → 跳过."""
+    fetcher = DataFetcher()
+    monkeypatch.setattr(
+        fetcher._manager,
+        "list_partitions",
+        lambda t: ["2026-07-22", "2026-07-23", "2026-07-24"],
     )
     monkeypatch.setattr(
         fetcher,
@@ -205,16 +224,39 @@ def test_incremental_range_returns_original_when_no_partitions(monkeypatch):
     assert e == "2026-07-24"
 
 
-def test_incremental_range_clips_start_to_latest_existing_plus_one(monkeypatch):
-    """latest_existing=2026-07-22 → 增量 start=2026-07-23."""
+def test_incremental_range_clips_start_when_history_contiguous(monkeypatch):
+    """历史连续（无缺口）→ 增量 start=latest_existing+1=2026-07-23."""
     fetcher = DataFetcher()
     monkeypatch.setattr(
         fetcher._manager,
         "list_partitions",
-        lambda t: ["2020-01-15", "2026-03-01", "2026-07-22"],
+        lambda t: ["2026-07-20", "2026-07-21", "2026-07-22"],
+    )
+    monkeypatch.setattr(
+        fetcher,
+        "_get_trading_day_set",
+        lambda: {"2026-07-20", "2026-07-21", "2026-07-22", "2026-07-23", "2026-07-24"},
     )
     s, e = fetcher._incremental_range("stock_valuation", _ctx())
     assert s == "2026-07-23"
+    assert e == "2026-07-24"
+
+
+def test_incremental_range_returns_full_when_history_has_gap(monkeypatch):
+    """历史有缺口（07-21 缺失）→ 返回全量 range 重拉修复，而非只补最新."""
+    fetcher = DataFetcher()
+    monkeypatch.setattr(
+        fetcher._manager,
+        "list_partitions",
+        lambda t: ["2026-07-20", "2026-07-22"],
+    )
+    monkeypatch.setattr(
+        fetcher,
+        "_get_trading_day_set",
+        lambda: {"2026-07-20", "2026-07-21", "2026-07-22", "2026-07-23", "2026-07-24"},
+    )
+    s, e = fetcher._incremental_range("stock_valuation", _ctx())
+    assert s == "2020-01-01"
     assert e == "2026-07-24"
 
 

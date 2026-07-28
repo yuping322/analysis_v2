@@ -268,9 +268,9 @@ class DataFetcher:
     def _should_skip(self, table_name: str, ctx: FetchContext) -> bool:
         """判断是否需要跳过（已有数据且不强制刷新）。
 
-        范围模式语义（last-mile 增量）：
-        - 已有 partitions 中最新日期 >= 范围内最新交易日 → 跳过
-        - 缺口日（历史少量缺失）不会触发全量重拉，应由 `data backfill` / `--force` 补
+        范围模式语义（全量缺口检查，防止历史缺口被当成"已完成"而永不修复）：
+        - 范围内所有预期交易日分区都存在 → 跳过
+        - 只要有任一缺口（含最新日缺失）→ 不跳过，交由 handler 补齐
         """
         if ctx.force:
             return False
@@ -279,55 +279,62 @@ class DataFetcher:
             return self._manager.exists(table_name)
         if ctx.is_single_day:
             return self._manager.has_partition(table_name, ctx.end_date_str)
-        # 范围模式：last-mile 增量——只比较 latest_expected vs latest_existing
+        # 范围模式：检查范围内所有交易日分区是否都存在
         if ctx.start_date is None:
             return False
         existing = set(self._manager.list_partitions(table_name))
-        if not existing:
-            return False
-        trading_days = self._get_trading_day_set()
-        start_str = ctx.start_date.strftime("%Y-%m-%d")
-        if trading_days:
-            expected_str = {
-                d for d in trading_days if start_str <= d <= ctx.end_date_str
-            }
-        else:
-            # 无日历时退化为工作日（包含法定假日，可能导致重复拉取）
-            expected = pd.bdate_range(ctx.start_date, ctx.end_date)
-            expected_str = {d.strftime("%Y-%m-%d") for d in expected}
+        expected_str = self._expected_partition_set(ctx)
         if not expected_str:
             return False
-        latest_expected = max(expected_str)
-        latest_existing = max(existing)
-        return latest_existing >= latest_expected
+        return expected_str.issubset(existing)
+
+    def _expected_partition_set(self, ctx: FetchContext) -> set[str]:
+        """范围内的预期交易日分区集合（YYYY-MM-DD）。
+
+        有交易日历时用日历，否则退化为工作日（含法定假日，可能略多）。
+        """
+        if ctx.start_date is None:
+            return set()
+        start_str = ctx.start_date.strftime("%Y-%m-%d")
+        trading_days = self._get_trading_day_set()
+        if trading_days:
+            return {d for d in trading_days if start_str <= d <= ctx.end_date_str}
+        expected = pd.bdate_range(ctx.start_date, ctx.end_date)
+        return {d.strftime("%Y-%m-%d") for d in expected}
 
     def _incremental_range(self, table_name: str, ctx: FetchContext) -> tuple[str, str]:
         """返回 handler 应使用的 [start, end] 日期。
 
         - force / 单日模式 / 无 partition / 无 start_date → 返回原始 range
-        - 否则把 start 裁剪为 latest_existing+1，避免拉历史全量再逐 partition upsert
-
-        Note: 配合 _should_skip 使用——后者跳过最新已完成 stage，
-              本函数负责在「跳不过」时只 fetch 必要的 date range。
+        - 历史 [start, latest_existing] 存在缺口 → 返回原始 range（全量重拉修复缺口，
+          防止把缺口当成"已完成"而永不补齐；配合 _should_skip 全量缺口检查）
+        - 历史连续无缺口 → 把 start 裁剪为 latest_existing+1，只增量拉最新，避免
+          拉历史全量再逐 partition upsert
         """
         if ctx.force or ctx.is_single_day or ctx.start_date is None:
             return ctx.start_date_str, ctx.end_date_str
         schema = get_table_schema(table_name)
         if schema is None or not schema.partition_by:
             return ctx.start_date_str, ctx.end_date_str
-        existing = self._manager.list_partitions(table_name)
+        existing = set(self._manager.list_partitions(table_name))
         if not existing:
             return ctx.start_date_str, ctx.end_date_str
         latest_existing = max(existing)  # YYYY-MM-DD
-        next_day = (
-            pd.Timestamp(latest_existing) + pd.Timedelta(days=1)
-        ).strftime("%Y-%m-%d")
         original_start = ctx.start_date.strftime("%Y-%m-%d")
+        # 历史缺口检查：[start, latest_existing] 内的预期交易日若未全部存在，
+        # 说明有历史缺口，返回全量 range 让 handler 重拉修复（而非只补最新）。
+        expected_hist = {
+            d for d in self._expected_partition_set(ctx) if d <= latest_existing
+        }
+        if expected_hist and not expected_hist.issubset(existing):
+            return original_start, ctx.end_date_str
+        next_day = (pd.Timestamp(latest_existing) + pd.Timedelta(days=1)).strftime(
+            "%Y-%m-%d"
+        )
         incremental_start = max(original_start, next_day)
         if incremental_start > ctx.end_date_str:
-            # 已有最新 partition 等于/晚于 end_date：handler 不需要拉
-            # 但 _should_skip 已返回 False 的极端 case（如日志/缺口）
-            # 仍给空 [end, end] 让 handler 自行处理
+            # 已有最新 partition 等于/晚于 end_date：handler 不需要拉，
+            # 给空 [end, end] 让 handler 自行处理
             return ctx.end_date_str, ctx.end_date_str
         return incremental_start, ctx.end_date_str
 
@@ -2820,7 +2827,10 @@ class DataFetcher:
                 inc_start_no_sym, inc_end_no_sym = self._incremental_range(
                     table_name, ctx
                 )
-                kwargs = {**kwargs, "start_date": inc_start_no_sym, "end_date": inc_end_no_sym}
+                if "start_date" in params:
+                    kwargs["start_date"] = inc_start_no_sym
+                if "end_date" in params:
+                    kwargs["end_date"] = inc_end_no_sym
                 raw = method(**kwargs)
                 if raw is None:
                     return 0

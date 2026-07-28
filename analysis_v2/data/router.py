@@ -964,6 +964,7 @@ class AutoDataSource(AbstractDataSource):
                     return result
 
                 _record_source_outcome(func_name, source_name, False)
+            elapsed = time.time() - t_start
             logger.info(
                 f"{func_name}: all sources exhausted (%.1fs), returning empty", elapsed
             )

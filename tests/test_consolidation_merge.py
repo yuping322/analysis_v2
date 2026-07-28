@@ -96,6 +96,36 @@ class TestDupColumnMerge:
         assert "common" in result.columns
 
 
+class TestKeyAlignment:
+    """跨文件合并必须按 (symbol, date) 键对齐，而非按行位置。"""
+
+    def test_different_row_order_aligns_by_key(self, tmp_path):
+        """两个文件 symbol 行序不同 → extra 独有列的值应对齐到正确 symbol。"""
+        # base: 只有键（X 列全 NaN，触发 extra 填充路径 + extra 独有列合并）
+        base_df = pd.DataFrame(
+            {"symbol": ["000001.SZ", "000002.SZ"], "date": ["2026-01-05"] * 2}
+        )
+        base_df["base_col"] = [1.0, 2.0]
+        # extra: 行序颠倒，携带独有列 uniq
+        extra_df = pd.DataFrame(
+            {"symbol": ["000002.SZ", "000001.SZ"], "date": ["2026-01-05"] * 2}
+        )
+        extra_df["uniq"] = [22.0, 11.0]  # 000002→22, 000001→11
+
+        factor_root, date_dir = _build_date_dir(tmp_path, "2026", "2026-01-05")
+        base_df.to_parquet(date_dir / "factors_base.parquet", index=False)
+        extra_df.to_parquet(date_dir / "factors_extra.parquet", index=False)
+
+        result = load_factor_panel(str(factor_root), "2026-01-05")
+        assert result is not None
+        r = result.set_index("symbol")
+        # 按键对齐：000001 的 uniq=11、000002 的 uniq=22（位置对齐会错配成 22/11）
+        assert r.loc["000001.SZ", "uniq"] == 11.0
+        assert r.loc["000002.SZ", "uniq"] == 22.0
+        assert r.loc["000001.SZ", "base_col"] == 1.0
+        assert r.loc["000002.SZ", "base_col"] == 2.0
+
+
 class TestKeepAllNanColumns:
     """全 NaN 列应保留在 load_factor_panel 输出和 write_consolidated 输出中。"""
 
