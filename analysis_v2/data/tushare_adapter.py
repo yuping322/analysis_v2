@@ -2787,7 +2787,7 @@ class TushareDataSource(AbstractDataSource):
             df.index = pd.DatetimeIndex(df.index)
             df = df.sort_index()
             # 丢弃不在 schema 中的多余列（防止 close / change_pct 等泄漏）
-            from ..core.schemas import get_table_schema
+            from analysis_v2.schemas import get_table_schema
             schema_def = get_table_schema("daily_basic")
             if schema_def and schema_def.schema:
                 expected = set(schema_def.schema.keys()) | {"date", "symbol"}

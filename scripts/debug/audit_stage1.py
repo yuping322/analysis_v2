@@ -20,7 +20,7 @@ try:
 except Exception:  # pragma: no cover
     duckdb = None
 
-from analysis_v2.core.schemas import TABLES, list_tables
+from analysis_v2.schemas import TABLES, list_tables
 
 ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
 OUT_DIR = ROOT / "data_cache" / "temp" / "research" / "audit_20260708"

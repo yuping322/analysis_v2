@@ -12,7 +12,7 @@
 这类关键验证根本无法自动化——而它们正是核心链路收敛（见
 docs/design/core_pipeline_convergence_plan_20260728.md）的前置条件。
 
-本脚本按 `analysis_v2.core.schemas` 里的**权威 schema** 生成小样本数据，
+本脚本按 `analysis_v2.schemas` 里的**权威 schema** 生成小样本数据，
 列名/类型/分区方式全部从 schema 注册表读取，不硬编码——schema 变了，
 生成的数据自动跟着变，不会悄悄漂移。
 
@@ -46,7 +46,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from analysis_v2.core.schemas.base import TABLES
+from analysis_v2.schemas.base import TABLES
 
 # 用固定种子保证可复现；换种子等于换一份基准数据，应视为破坏性变更
 SEED = 20260728

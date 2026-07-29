@@ -46,13 +46,13 @@ _SCHEMA_FILES = [
 
 def _ensure_schemas_loaded() -> None:
     """Import all schema modules to populate TABLES registry."""
-    import analysis_v2.core.schemas.daily  # noqa: F401
-    import analysis_v2.core.schemas.event  # noqa: F401
-    import analysis_v2.core.schemas.meta  # noqa: F401
-    import analysis_v2.core.schemas.monthly  # noqa: F401
-    import analysis_v2.core.schemas.news_event  # noqa: F401
-    import analysis_v2.core.schemas.quarterly  # noqa: F401
-    import analysis_v2.core.schemas.snapshot  # noqa: F401
+    import analysis_v2.schemas.daily  # noqa: F401
+    import analysis_v2.schemas.event  # noqa: F401
+    import analysis_v2.schemas.meta  # noqa: F401
+    import analysis_v2.schemas.monthly  # noqa: F401
+    import analysis_v2.schemas.news_event  # noqa: F401
+    import analysis_v2.schemas.quarterly  # noqa: F401
+    import analysis_v2.schemas.snapshot  # noqa: F401
 
 
 def _schemas_dir() -> Path:
@@ -319,7 +319,7 @@ def _generate_dictionary(tables: dict) -> str:
 
 
 def _cmd_dictionary(args: argparse.Namespace) -> None:
-    from analysis_v2.core.schemas.base import TABLES
+    from analysis_v2.schemas.base import TABLES
 
     _ensure_schemas_loaded()
     tables = TABLES.list_all()
@@ -363,7 +363,7 @@ def _detect_deprecated_tables(tables: dict) -> list[str]:
 
 def _cmd_report(args: argparse.Namespace) -> None:
     from analysis_v2.core.field_mapping import FIELD_TYPES
-    from analysis_v2.core.schemas.base import TABLES
+    from analysis_v2.schemas.base import TABLES
 
     _ensure_schemas_loaded()
     tables = TABLES.list_all()

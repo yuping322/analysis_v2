@@ -14,7 +14,7 @@ from pathlib import Path
 import pandas as pd
 
 from analysis_v2.core.config import CACHE_DIR
-from analysis_v2.core.schemas import get_table_schema, list_tables
+from analysis_v2.schemas import get_table_schema, list_tables
 from analysis_v2.data_download.fetcher import DataFetcher
 from analysis_v2.data_download.data_writer import repair_partition_date_types, detect_schema_drift, fix_all_schema_drift, fix_partition_schema
 
@@ -221,7 +221,7 @@ def fix_date_types(dry_run: bool = True):
     通过 detect_schema_drift() 检测，fix_partition_schema() 修复。
     现在能检测所有类型的 date 列漂移（large_string, dictionary<string>, timestamp[us] 等 → date32[day]）。
     """
-    from analysis_v2.core.schemas import list_tables_by_frequency
+    from analysis_v2.schemas import list_tables_by_frequency
 
     daily_tables = list_tables_by_frequency("daily")
     results = {}

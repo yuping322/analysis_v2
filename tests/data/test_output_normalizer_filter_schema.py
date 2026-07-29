@@ -2,7 +2,7 @@
 
 背景：docs/reference/adapter_change_retrospective.md 事件 3（money_flow *_pct
 列被 standard_cols 白名单静默过滤，DDX 因子输出 NaN 一年）。schema 驱动过滤
-让白名单从 core/schemas 派生，两处维护不同步在结构上不可能再发生。
+让白名单从 schemas 派生，两处维护不同步在结构上不可能再发生。
 """
 
 from __future__ import annotations

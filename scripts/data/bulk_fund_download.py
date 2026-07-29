@@ -12,7 +12,7 @@ from pathlib import Path
 import pandas as pd
 
 from analysis_v2.core.config import MARKET_DATA_DIR
-from analysis_v2.core.schemas import TABLES
+from analysis_v2.schemas import TABLES
 from analysis_v2.core.store import StoreManager
 from analysis_v2.data.tushare_adapter import TushareDataSource
 from analysis_v2.data_download.normalizers import DataNormalizer

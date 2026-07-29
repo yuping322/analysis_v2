@@ -29,7 +29,7 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from analysis_v2.core.schemas import TABLES, get_table_schema
+from analysis_v2.schemas import TABLES, get_table_schema
 from analysis_v2.core.store.manager import StoreManager
 from analysis_v2.data_download.fetcher import DataFetcher
 

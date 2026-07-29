@@ -69,7 +69,7 @@ class TestPollOnceIdempotent:
     ):
         # RawNewsCollector.__init__ binds its own StoreManager to a fixed base_dir;
         # override it directly so the write side targets tmp_path.
-        from analysis_v2.core.schemas import TABLES
+        from analysis_v2.schemas import TABLES
         from analysis_v2.core.store import StoreManager
 
         collector._manager = StoreManager(

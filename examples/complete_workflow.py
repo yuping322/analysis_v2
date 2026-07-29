@@ -40,7 +40,7 @@ from analysis_v2.backtesting import (
     single_factor_backtest,
 )
 from analysis_v2.core.config import CACHE_DIR
-from analysis_v2.core.schemas import TABLES
+from analysis_v2.schemas import TABLES
 
 # For persistent caching
 from analysis_v2.core.store import StoreManager

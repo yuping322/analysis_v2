@@ -15,7 +15,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from analysis_v2.core.schemas.base import CacheTable, TableRegistry
+from analysis_v2.schemas.base import CacheTable, TableRegistry
 from analysis_v2.core.store.manager import StoreManager
 
 

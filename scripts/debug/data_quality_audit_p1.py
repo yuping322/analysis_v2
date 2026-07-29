@@ -4,7 +4,7 @@ import pyarrow.parquet as pq
 import pandas as pd
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-from analysis_v2.core.schemas import TABLES
+from analysis_v2.schemas import TABLES
 
 BASE = pathlib.Path("data_cache/market_data")
 OUT = pathlib.Path("data_cache/temp/research/audit_20260708")

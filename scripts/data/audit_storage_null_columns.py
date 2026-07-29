@@ -32,7 +32,7 @@ import pyarrow.parquet as pq
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from analysis_v2.core.schemas import get_table_schema, list_tables  # noqa: E402
+from analysis_v2.schemas import get_table_schema, list_tables  # noqa: E402
 
 MARKET_DATA = ROOT / "data_cache" / "market_data"
 

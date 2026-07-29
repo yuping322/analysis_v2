@@ -77,7 +77,7 @@ _ANTI_PATTERNS: list[tuple[str, str, str, str]] = [
         "hardcoded endpoint whitelist (standard_cols)",
         r"(?:standard_cols|expected_cols|keep_cols|output_cols)\s*=\s*\[.*\"date\"",
         "Use `OutputNormalizer.filter_to_schema(df, table_name)` — the single source of truth "
-        "for per-table column allowlist lives in core/schemas, not in adapter code",
+        "for per-table column allowlist lives in schemas, not in adapter code",
         "high",
     ),
     (

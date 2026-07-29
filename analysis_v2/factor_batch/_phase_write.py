@@ -25,7 +25,7 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 from ..core.config import FACTOR_CACHE_DIR
-from ..core.schemas.factor_schemas import FACTOR_BASE_SCHEMA
+from analysis_v2.schemas.factor_schemas import FACTOR_BASE_SCHEMA
 from ..core.store.normalize import normalize_for_storage
 from ..core.store.parquet import write_atomic_parquet
 from ._audit import _detect_nan_columns, _detect_sparse_columns, _write_audit_log

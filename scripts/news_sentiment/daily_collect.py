@@ -25,7 +25,7 @@ import pandas as pd
 
 from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.core.field_mapping import normalize_symbol
-from analysis_v2.core.schemas import TABLES
+from analysis_v2.schemas import TABLES
 from analysis_v2.core.store import StoreManager
 from analysis_v2.data.news.raw_collector import RawNewsCollector
 from analysis_v2.data.news.entity_linking import link_news_to_stocks

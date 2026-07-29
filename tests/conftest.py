@@ -38,7 +38,7 @@ def ensure_minimal_data_cache():
     沙箱）没有这些数据，它们要么 skip、要么在收集阶段就报
     ``IO Error: No files found that match the pattern ...`` 而拖垮整个套件。
 
-    数据由 ``scripts/make_test_data_cache.py`` 按 ``core.schemas`` 的权威
+    数据由 ``scripts/make_test_data_cache.py`` 按 ``schemas`` 的权威
     schema 生成，固定随机种子，因此可复现。
 
     **安全约束——绝不覆盖已有数据**：只为"一个 parquet 都没有"的表生成。

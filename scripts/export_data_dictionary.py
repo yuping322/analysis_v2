@@ -9,14 +9,14 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def get_registered_tables():
-    import analysis_v2.core.schemas.daily
-    import analysis_v2.core.schemas.event
-    import analysis_v2.core.schemas.meta
-    import analysis_v2.core.schemas.monthly
-    import analysis_v2.core.schemas.news_event
-    import analysis_v2.core.schemas.quarterly
-    import analysis_v2.core.schemas.snapshot  # noqa: F401
-    from analysis_v2.core.schemas.base import TABLES
+    import analysis_v2.schemas.daily
+    import analysis_v2.schemas.event
+    import analysis_v2.schemas.meta
+    import analysis_v2.schemas.monthly
+    import analysis_v2.schemas.news_event
+    import analysis_v2.schemas.quarterly
+    import analysis_v2.schemas.snapshot  # noqa: F401
+    from analysis_v2.schemas.base import TABLES
 
     return TABLES.list_all()
 

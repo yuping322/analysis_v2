@@ -19,7 +19,7 @@ from pathlib import Path
 import pandas as pd
 import pyarrow.parquet as pq
 
-from analysis_v2.core.schemas import get_table_schema, list_tables
+from analysis_v2.schemas import get_table_schema, list_tables
 from analysis_v2.core.store.parquet import PartitionManager
 
 CACHE_DIR = Path("data_cache/market_data")

@@ -22,7 +22,7 @@ import pyarrow.parquet as pq
 # Add project to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from analysis_v2.core.schemas import list_tables, get_table_schema
+from analysis_v2.schemas import list_tables, get_table_schema
 from analysis_v2.core.config import MARKET_DATA_DIR
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")

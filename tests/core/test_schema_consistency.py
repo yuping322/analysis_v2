@@ -24,7 +24,7 @@ from pathlib import Path
 import pandas as pd
 
 from analysis_v2.core.cache.store import FactorStore
-from analysis_v2.core.schemas.factor_schemas import FACTOR_BASE_SCHEMA
+from analysis_v2.schemas.factor_schemas import FACTOR_BASE_SCHEMA
 from analysis_v2.core.store.duckdb import (
     _infer_schema_from_path,
     _resolve_table_schema,

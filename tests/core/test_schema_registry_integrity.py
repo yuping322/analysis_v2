@@ -18,7 +18,7 @@ import inspect
 
 import pytest
 
-from analysis_v2.core.schemas import TABLES
+from analysis_v2.schemas import TABLES
 from analysis_v2.core.symbols import SUPPORTED_UNIVERSES
 
 MAIN_ADAPTERS = [

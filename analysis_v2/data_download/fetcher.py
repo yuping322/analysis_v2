@@ -35,7 +35,7 @@ from typing import Any
 import pandas as pd
 
 from ..core.config import ALL_SYMBOLS_FILE, INDICES
-from ..core.schemas import (
+from analysis_v2.schemas import (
     TABLES,
     get_provider_method,
     get_table_schema,
