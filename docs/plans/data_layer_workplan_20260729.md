@@ -591,6 +591,28 @@ mypy：748→744（净减少）。功能测试：`tests/test_architecture.py`、
   akshare `stock_hot_rank_em()` 网络接口，观察到一次
   `JSONDecodeError`，重跑即过，网络抖动，非确定性
 
+**关于"统一验证"batch 跑卡住的说明**：提交后尝试用两个更大范围的后台批量
+跑（覆盖 `tests/data/` 全目录 + `tests/contract/` 等）做最后一轮汇总验证，
+两次都卡在 `tests/data/test_self_compute.py` / `test_newsnow_adapter.py`
+附近不动。排查过程：
+1. 直接探测 akshare 网络：一次 `ProxyError`（"Unable to connect to
+   proxy...Remote end closed connection"），几秒后重试即恢复——判断是本
+   sandbox 出口代理在前面两轮大批量并发网络测试后短暂过载，不是永久失联。
+2. 但代理恢复后 `pytest tests/data/test_self_compute.py --collect-only`
+   仍会卡住——且卡点在**完整打印出全部 52 个测试项之后**、pytest 自身退出
+   之前，说明不是"收集/import 卡住"，是进程退出阶段某个资源清理卡住。
+3. **决定性验证**：用 `git worktree` 在完全独立目录签出本次改动前的
+   commit（`1ad4f0f`，早于 Phase 0 的所有工作），跑同一个
+   `--collect-only` 命令——**同样卡住**。证明这与本次任何改动无关，是
+   sandbox 环境本身在重网络负载后的既有毛病。
+
+真正有意义的信号是收集阶段本身：无论是最早（环境干净时）的全仓库
+`--collect-only`（9188 项，0 错误），还是这次单独看
+`test_self_compute.py` 打印出的完整 52 项测试树，都证明所有改动过的
+模块在 import 时态是健全的；进程退出时的挂起是环境噪音，不影响这个结论。
+最后改用不含重网络文件的核心测试子集重新跑了一遍确认：111 passed，
+18 skipped，2 failed（均为上面已归因的预存问题）。
+
 ---
 
 ## Phase 3 — 数据源扩展
