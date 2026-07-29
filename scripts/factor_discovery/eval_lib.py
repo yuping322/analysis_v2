@@ -150,10 +150,6 @@ def evaluate_factor(
             grp = EVAL.group_returns(panel_masked, ret_aligned, n_groups=n_groups, signal_delay=1)
         except Exception:
             grp = None
-        try:
-            ls = EVAL.long_short(panel_masked, ret_aligned, n_groups=10, signal_delay=1)
-        except Exception:
-            ls = None
         h_metrics: dict[str, Any] = {
             "n_dates": int(len(ic_clean)),
             "ic_mean": float(ic_clean.mean()),
@@ -178,15 +174,6 @@ def evaluate_factor(
                 h_metrics["group_bot_annual"] = float(bot * 252)
             except Exception:
                 pass
-        if ls is not None and len(ls.dropna()) > 50:
-            ls_clean = ls.dropna()
-            try:
-                sharpe = float(ls_clean.mean() / ls_clean.std() * np.sqrt(252)) if ls_clean.std() > 0 else 0.0
-            except Exception:
-                sharpe = 0.0
-            h_metrics["ls_annualized"] = float(ls_clean.mean() * 252)
-            h_metrics["ls_sharpe_annual"] = sharpe
-            h_metrics["ls_n_dates"] = int(len(ls_clean))
         if industry_panel is not None and not industry_panel.empty:
             try:
                 sec_panel = industry_panel.reindex(index=panel.index, columns=panel.columns).fillna(0)
