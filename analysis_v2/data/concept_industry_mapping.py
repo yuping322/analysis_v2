@@ -8,32 +8,51 @@ from __future__ import annotations
 import logging
 from collections import defaultdict
 
-import pandas as pd
-
 from analysis_v2.data.concept_loader import load_concept_board_mapping
 
 logger = logging.getLogger(__name__)
 
 _concept_industry_map: dict[str, list[str]] | None = None
 _industry_concept_map: dict[str, list[str]] | None = None
+_manager = None
 
 MIN_OVERLAP = 3
 
 
+def _get_manager():
+    global _manager
+    if _manager is None:
+        from analysis_v2.core.config import CACHE_DIR
+        from analysis_v2.core.schemas import TABLES
+        from analysis_v2.core.store import StoreManager
+
+        _manager = StoreManager(str(CACHE_DIR / "market_data"), table_registry=TABLES)
+    return _manager
+
+
 def _load_industry_mapping() -> dict[str, str]:
-    try:
-        df = pd.read_parquet(
-            "data_cache/market_data/meta/industry/fetch_date=2026-07-04/data.parquet"
-        )
-    except FileNotFoundError:
-        logger.warning("Industry mapping parquet not found")
+    """读取 industry 表最新快照，按 symbol → SW L1 行业名建映射。
+
+    之前这里硬编码了具体某天的分区路径
+    (``fetch_date=2026-07-04/data.parquet``)——一次性写死的快照会随着
+    数据不断同步而永久落后于最新分区，且在没有这个具体分区的环境上
+    （比如全新 clone）直接读不到任何数据。改用 StoreManager 读最新分区，
+    与 industry 表实际的增量更新方式保持一致。
+    """
+    manager = _get_manager()
+    latest = manager.latest_partition_value("industry")
+    if latest is None:
+        logger.warning("No industry data available (industry table is empty)")
+        return {}
+    df = manager.read("industry", partition_value=latest)
+    if df is None or df.empty:
         return {}
     df["symbol"] = df["symbol"].str.upper()
     result: dict[str, str] = {}
     for _, row in df.iterrows():
         sym = str(row["symbol"]).strip()
         ind = str(row["industry_l1"]).strip()
-        if sym and ind:
+        if sym and ind and ind.lower() != "nan":
             result[sym] = ind
     return result
 
