@@ -890,3 +890,73 @@ def test_known_dead_pending_triage_entries_still_exist_and_unwired():
             stale.append(f"{mod}: 已接进 _DOMAIN_SPECS，应从 _KNOWN_DEAD_PENDING_TRIAGE 移除")
 
     assert not stale, "\n".join(stale)
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# 数据层 Mixin 升级 — 禁止 @abstractmethod 复活（见
+# docs/plans/data_layer_workplan_20260729.md Phase 1）
+# ═══════════════════════════════════════════════════════════════════════════
+
+# analysis_v2/data/_js_cli_mixin.py 是独立关注点（JS CLI 子进程适配器的
+# 配置属性契约，与 get_* 数据方法无关），不在本守护范围内。
+_ABSTRACTMETHOD_GUARDED_FILES: tuple[pathlib.Path, ...] = (
+    pathlib.Path("analysis_v2/data/abstract_data_source.py"),
+)
+
+
+def test_no_abstractmethod_in_data_source_mixins():
+    """AbstractDataSource 及其 Mixin 禁止使用 @abstractmethod。
+
+    历史上这里有 134 个 @abstractmethod（覆盖 13 个 Mixin），导致每新增一个
+    数据源方法就要在全部 16 个 adapter 里补 stub（否则 ABC 无法实例化）——
+    router.py 甚至要手工擦除 __abstractmethods__ 才能实例化 AutoDataSource，
+    说明 ABC 强制契约早已没有约束价值，只在收"加方法"的税。
+
+    Phase 1 已把全部 @abstractmethod 降级为「基类默认 raise
+    NotImplementedError」，router 的 except NotImplementedError: continue
+    对两者语义完全等价，fallback 链行为不变。新增数据源方法只需：
+      1. 在 abstract_data_source.py 加签名（body: raise NotImplementedError）
+      2. 在真正支持的 adapter 里实现
+      3. 在 router.py 的 _METHOD_PRIORITY / _ROUTER_CATEGORY 登记
+    不要为了「强制子类实现」重新加回 @abstractmethod。
+    """
+    offenders: list[str] = []
+    for rel_path in _ABSTRACTMETHOD_GUARDED_FILES:
+        full_path = _REPO_ROOT / rel_path
+        if not full_path.exists():
+            continue
+        tree = ast.parse(full_path.read_text(encoding="utf-8"), filename=str(rel_path))
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            for dec in node.decorator_list:
+                is_abstract = (isinstance(dec, ast.Name) and dec.id == "abstractmethod") or (
+                    isinstance(dec, ast.Attribute) and dec.attr == "abstractmethod"
+                )
+                if is_abstract:
+                    offenders.append(f"{rel_path}:{node.lineno} {node.name}")
+
+    assert not offenders, (
+        "发现新的 @abstractmethod（数据源 Mixin 禁止使用，见 test 文档字符串）：\n"
+        + "\n".join(offenders)
+    )
+
+
+def test_router_abstractmethods_erasure_hack_not_reintroduced():
+    """router.py / storage.py 不应再出现擦除 __abstractmethods__ 的 hack。
+
+    这个 hack（AutoDataSource.__abstractmethods__ = frozenset(...)）曾是
+    绕过 ABC 强制契约的证据本身；Phase 1 移除 @abstractmethod 后，
+    __abstractmethods__ 天然为空，不再需要手工擦除。若它重新出现，
+    说明有人在别处又加回了 @abstractmethod。
+    """
+    for rel_path in (
+        pathlib.Path("analysis_v2/data/router.py"),
+        pathlib.Path("analysis_v2/data/storage.py"),
+    ):
+        full_path = _REPO_ROOT / rel_path
+        text = full_path.read_text(encoding="utf-8")
+        assert "__abstractmethods__" not in text, (
+            f"{rel_path} 出现 __abstractmethods__ 操作 —— 说明数据源层又需要"
+            f"手工绕过 ABC 强制契约了，检查是否有 @abstractmethod 被重新引入。"
+        )

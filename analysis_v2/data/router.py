@@ -1382,10 +1382,6 @@ def _auto_generate_router_methods():
             return _dispatch
 
         setattr(AutoDataSource, method_name, _make_dispatch(method_name, cat, extra))
-    if hasattr(AutoDataSource, "__abstractmethods__"):
-        AutoDataSource.__abstractmethods__ = frozenset(
-            m for m in AutoDataSource.__abstractmethods__ if m not in _ROUTER_CATEGORY
-        )
 
 
 _auto_generate_router_methods()

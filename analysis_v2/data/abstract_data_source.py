@@ -1,7 +1,8 @@
 """数据源抽象接口定义
 
 定义所有指标计算需要的数据接口，是"需求方"视角的抽象层。
-所有具体数据源实现都应继承 AbstractDataSource 并实现全部抽象方法。
+所有具体数据源实现都应继承 AbstractDataSource；未覆写的方法调用时抛
+NotImplementedError，由 router 的 fallback 链处理，不强制全部实现。
 
 类别 Mixin：
   新数据源可以只实现部分 Mixin（如 MarketDataMixin + FinancialMixin），
@@ -12,7 +13,7 @@ from __future__ import annotations
 
 import dataclasses
 import threading
-from abc import ABC, abstractmethod
+from abc import ABC
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Literal
 
@@ -55,10 +56,9 @@ class DataSeriesMeta:
 # =========================================================================
 
 
-class MarketDataMixin(ABC):
+class MarketDataMixin:
     """第一类：行情数据"""
 
-    @abstractmethod
     def get_stock_daily(
         self,
         symbol: str | list[str],
@@ -66,13 +66,14 @@ class MarketDataMixin(ABC):
         end_date: str | None = None,
         count: int | None = None,
         adjust: AdjustType = "qfq",
-    ) -> pd.DataFrame | dict[str, pd.DataFrame]: ...
-    @abstractmethod
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
+        raise NotImplementedError
     def get_stock_minute(
         self, symbol: str, date: str, freq: MinuteFreq = "5min"
-    ) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_call_auction(self, symbol: str, date: str) -> pd.DataFrame: ...
+    ) -> pd.DataFrame:
+        raise NotImplementedError
+    def get_call_auction(self, symbol: str, date: str) -> pd.DataFrame:
+        raise NotImplementedError
     def get_stock_weekly(
         self,
         symbol: str | list[str],
@@ -95,8 +96,8 @@ class MarketDataMixin(ABC):
         """获取个股月线行情（可选实现）"""
         raise NotImplementedError
 
-    @abstractmethod
-    def get_market_spot(self, date: str) -> pd.DataFrame: ...
+    def get_market_spot(self, date: str) -> pd.DataFrame:
+        raise NotImplementedError
 
     def get_stock_suspend(
         self,
@@ -117,23 +118,23 @@ class MarketDataMixin(ABC):
         raise NotImplementedError
 
 
-class ValuationMixin(ABC):
+class ValuationMixin:
     """估值数据"""
 
-    @abstractmethod
     def get_valuation(
         self,
         symbol: str | list[str],
         start_date: str | None = None,
         end_date: str | None = None,
-    ) -> pd.DataFrame | dict[str, pd.DataFrame]: ...
-    @abstractmethod
+    ) -> pd.DataFrame | dict[str, pd.DataFrame]:
+        raise NotImplementedError
     def get_index_valuation(
         self,
         index_symbol: str,
         start_date: str | None = None,
         end_date: str | None = None,
-    ) -> pd.DataFrame: ...
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_peer_comparison(
         self, symbol: str, comparison_type: str = "growth"
     ) -> pd.DataFrame:
@@ -168,13 +169,13 @@ class ValuationMixin(ABC):
         raise NotImplementedError
 
 
-class FinancialMixin(ABC):
+class FinancialMixin:
     """第三类：财务数据"""
 
-    @abstractmethod
     def get_financial(
         self, symbol: str, table: FinancialTable, period: ReportPeriod = "quarterly"
-    ) -> pd.DataFrame: ...
+    ) -> pd.DataFrame:
+        raise NotImplementedError
 
     def get_financial_batch(
         self,
@@ -199,12 +200,12 @@ class FinancialMixin(ABC):
                 result[sym] = df
         return result
 
-    @abstractmethod
     def get_finance_indicators(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_dividend(self, symbol: str) -> pd.DataFrame: ...
+    ) -> pd.DataFrame:
+        raise NotImplementedError
+    def get_dividend(self, symbol: str) -> pd.DataFrame:
+        raise NotImplementedError
     def get_revenue_composition(
         self, symbol: str, report_date: str | None = None
     ) -> pd.DataFrame:
@@ -275,19 +276,19 @@ class FinancialMixin(ABC):
         raise NotImplementedError
 
 
-class IndexIndustryMixin(ABC):
+class IndexIndustryMixin:
     """第四类：指数与行业"""
 
-    @abstractmethod
     def get_index_daily(
         self,
         symbol: str,
         start_date: str | None = None,
         end_date: str | None = None,
         count: int | None = None,
-    ) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_index_components(self, index_symbol: str, date: str) -> list[str]: ...
+    ) -> pd.DataFrame:
+        raise NotImplementedError
+    def get_index_components(self, index_symbol: str, date: str) -> list[str]:
+        raise NotImplementedError
     def get_index_spot(self, symbol: str | None = None) -> pd.DataFrame:
         """获取指数实时行情数据（可选实现）
 
@@ -336,19 +337,19 @@ class IndexIndustryMixin(ABC):
         """
         raise NotImplementedError
 
-    @abstractmethod
     def get_industry_daily(
         self,
         industry_name: str,
         start_date: str | None = None,
         end_date: str | None = None,
-    ) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_industry_list(self, level: IndustryLevel = "sw_l1") -> list[str]: ...
-    @abstractmethod
+    ) -> pd.DataFrame:
+        raise NotImplementedError
+    def get_industry_list(self, level: IndustryLevel = "sw_l1") -> list[str]:
+        raise NotImplementedError
     def get_industry_classification(
         self, symbols: list[str], level: IndustryLevel = "sw_l1"
-    ) -> pd.DataFrame: ...
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_index_weight(self, index_symbol: str, date: str) -> pd.DataFrame:
         """获取指数成分权重（可选实现）
 
@@ -378,7 +379,7 @@ class IndexIndustryMixin(ABC):
         raise NotImplementedError
 
 
-class MacroMixin(ABC):
+class MacroMixin:
     """第五类：宏观数据
 
     子分组:
@@ -391,67 +392,67 @@ class MacroMixin(ABC):
     """
 
     # -- 利率汇率 --
-    @abstractmethod
     def get_bond_yield(
         self, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
+    ) -> pd.DataFrame:
+        raise NotImplementedError
 
     # -- 通用 --
-    @abstractmethod
     def get_macro_indicator(
         self,
         indicator_type: str,
         start_date: str | None = None,
         end_date: str | None = None,
-    ) -> pd.DataFrame: ...
+    ) -> pd.DataFrame:
+        raise NotImplementedError
 
     # -- 价格指数 --
-    @abstractmethod
     def get_cpi_data(
         self, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
-    @abstractmethod
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_ppi_data(
         self, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
+    ) -> pd.DataFrame:
+        raise NotImplementedError
 
     # -- 经济景气 --
-    @abstractmethod
     def get_pmi_index(
         self, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
-    @abstractmethod
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_gdp(
         self, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
-    @abstractmethod
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_foreign_trade(
         self, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
+    ) -> pd.DataFrame:
+        raise NotImplementedError
 
     # -- 货币金融 --
-    @abstractmethod
     def get_m2_supply(
         self, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
-    @abstractmethod
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_social_financing(
         self, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
-    @abstractmethod
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_shibor_rate(
         self, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
+    ) -> pd.DataFrame:
+        raise NotImplementedError
 
     # -- 大宗商品 --
-    @abstractmethod
     def get_gold_price(
         self, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
-    @abstractmethod
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_crude_oil(
         self, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
+    ) -> pd.DataFrame:
+        raise NotImplementedError
 
     def get_commodity_futures_daily(
         self,
@@ -476,51 +477,51 @@ class MacroMixin(ABC):
         return pd.DataFrame()
 
     # -- 汇率 --
-    @abstractmethod
     def get_currency_exchange_rate(
         self, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
+    ) -> pd.DataFrame:
+        raise NotImplementedError
 
     # -- 通用批量 --
-    @abstractmethod
     def get_macro_series(
         self,
         indicators: list[str],
         start_date: str | None = None,
         end_date: str | None = None,
-    ) -> pd.DataFrame: ...
+    ) -> pd.DataFrame:
+        raise NotImplementedError
 
 
-class MoneyFlowMixin(ABC):
+class MoneyFlowMixin:
     """资金流向"""
 
-    @abstractmethod
     def get_money_flow(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
-    @abstractmethod
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_north_money(
         self, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
-    @abstractmethod
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_north_money_holdings(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
+    ) -> pd.DataFrame:
+        raise NotImplementedError
 
 
-class TradingEventMixin(ABC):
+class TradingEventMixin:
     """交易事件（龙虎榜、涨跌停、大宗交易）"""
 
-    @abstractmethod
-    def get_dragon_tiger_list(self, date: str) -> pd.DataFrame: ...
-    @abstractmethod
+    def get_dragon_tiger_list(self, date: str) -> pd.DataFrame:
+        raise NotImplementedError
     def get_dragon_tiger_summary(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
-    @abstractmethod
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_limit_up_pool(
         self, date: str, pool_type: str = "today"
-    ) -> pd.DataFrame: ...
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_limit_up_pool_detailed(self, date: str, pool_type: str = "today") -> pd.DataFrame:
         """获取详细涨停板数据（涨停池/炸板池/强势股池）。
 
@@ -539,22 +540,22 @@ class TradingEventMixin(ABC):
             NotImplementedError: 如果该数据源不支持
         """
         raise NotImplementedError(type(self).__name__)
-    @abstractmethod
-    def get_limit_down_pool(self, date: str) -> pd.DataFrame: ...
-    @abstractmethod
+    def get_limit_down_pool(self, date: str) -> pd.DataFrame:
+        raise NotImplementedError
     def get_limit_stats(
         self, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
-    @abstractmethod
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_limit_list(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
-    @abstractmethod
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_block_deal(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_block_deal_summary(self, date: str) -> pd.DataFrame: ...
+    ) -> pd.DataFrame:
+        raise NotImplementedError
+    def get_block_deal_summary(self, date: str) -> pd.DataFrame:
+        raise NotImplementedError
     def get_block_trade(self, date: str) -> pd.DataFrame:
         """大宗交易明细（按日期，每条交易一行）。
 
@@ -565,40 +566,40 @@ class TradingEventMixin(ABC):
         raise NotImplementedError
 
 
-class CorporateEventMixin(ABC):
+class CorporateEventMixin:
     """公司事件（股权质押、解禁、回购等）"""
 
-    @abstractmethod
     def get_equity_pledge(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
-    @abstractmethod
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_restricted_release(
         self,
         symbol: str | None = None,
         start_date: str | None = None,
         end_date: str | None = None,
-    ) -> pd.DataFrame: ...
-    @abstractmethod
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_goodwill_data(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
-    @abstractmethod
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_repurchase_data(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
-    @abstractmethod
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_performance_forecast(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
-    @abstractmethod
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_performance_express(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
-    @abstractmethod
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_institutional_research(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
+    ) -> pd.DataFrame:
+        raise NotImplementedError
 
     def get_pledge_detail(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
@@ -607,22 +608,22 @@ class CorporateEventMixin(ABC):
         raise NotImplementedError
 
 
-class ConceptMixin(ABC):
+class ConceptMixin:
     """板块与概念"""
 
-    @abstractmethod
-    def get_concept_list(self) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_concept_constituents(self, concept_code: str) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_stock_industry(self, symbol: str) -> dict: ...
-    @abstractmethod
-    def get_name_history(self, symbol: str) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_st_stocks(self) -> list[str]: ...
+    def get_concept_list(self) -> pd.DataFrame:
+        raise NotImplementedError
+    def get_concept_constituents(self, concept_code: str) -> pd.DataFrame:
+        raise NotImplementedError
+    def get_stock_industry(self, symbol: str) -> dict:
+        raise NotImplementedError
+    def get_name_history(self, symbol: str) -> pd.DataFrame:
+        raise NotImplementedError
+    def get_st_stocks(self) -> list[str]:
+        raise NotImplementedError
 
 
-class ThemeMixin(ABC):
+class ThemeMixin:
     """主题数据 — theme_meta / theme_stock"""
 
     def get_theme_list(self) -> pd.DataFrame:
@@ -644,56 +645,56 @@ class ThemeMixin(ABC):
         return []
 
 
-class FundMixin(ABC):
+class FundMixin:
     """基金与可转债"""
 
-    @abstractmethod
-    def get_etf_list(self) -> pd.DataFrame: ...
-    @abstractmethod
+    def get_etf_list(self) -> pd.DataFrame:
+        raise NotImplementedError
     def get_etf_hist(
         self,
         symbol: str,
         start_date: str | None = None,
         end_date: str | None = None,
         count: int | None = None,
-    ) -> pd.DataFrame: ...
-    @abstractmethod
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_fund_nav(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_convert_bond_list(self) -> pd.DataFrame: ...
-    @abstractmethod
+    ) -> pd.DataFrame:
+        raise NotImplementedError
+    def get_convert_bond_list(self) -> pd.DataFrame:
+        raise NotImplementedError
     def get_convert_bond_hist(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_fund_portfolio(self, fund_code: str) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_lof_list(self) -> pd.DataFrame: ...
-    @abstractmethod
-    def get_fund_list(self) -> pd.DataFrame: ...
+    ) -> pd.DataFrame:
+        raise NotImplementedError
+    def get_fund_portfolio(self, fund_code: str) -> pd.DataFrame:
+        raise NotImplementedError
+    def get_lof_list(self) -> pd.DataFrame:
+        raise NotImplementedError
+    def get_fund_list(self) -> pd.DataFrame:
+        raise NotImplementedError
 
 
-class ShareholderMixin(ABC):
+class ShareholderMixin:
     """股东深度"""
 
-    @abstractmethod
     def get_top_shareholders(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
-    @abstractmethod
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_top10_float_shareholders(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
-    @abstractmethod
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_institution_holdings(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
-    @abstractmethod
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_shareholder_changes(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_management_holdings(self, symbol: str) -> pd.DataFrame:
         raise NotImplementedError
 
@@ -704,29 +705,29 @@ class ShareholderMixin(ABC):
         raise NotImplementedError
 
 
-class AuxiliaryMixin(ABC):
+class AuxiliaryMixin:
     """辅助数据（交易日历、股票信息、AH溢价、融资融券）"""
 
-    @abstractmethod
     def get_trading_calendar(
         self,
         start_date: str | None = None,
         end_date: str | None = None,
         count: int | None = None,
-    ) -> pd.DatetimeIndex: ...
-    @abstractmethod
-    def get_stock_info(self, symbol: str) -> dict: ...
-    @abstractmethod
+    ) -> pd.DatetimeIndex:
+        raise NotImplementedError
+    def get_stock_info(self, symbol: str) -> dict:
+        raise NotImplementedError
     def get_ah_premium(
         self,
         symbol: str | None = None,
         start_date: str | None = None,
         end_date: str | None = None,
-    ) -> pd.DataFrame: ...
-    @abstractmethod
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_margin_trading(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
-    ) -> pd.DataFrame: ...
+    ) -> pd.DataFrame:
+        raise NotImplementedError
     def get_share_structure(self, symbol: str) -> pd.DataFrame:
         raise NotImplementedError
 
@@ -737,7 +738,7 @@ class AuxiliaryMixin(ABC):
         raise NotImplementedError
 
 
-class NewsMixin(ABC):
+class NewsMixin:
     """第十三类：新闻数据
 
     提供聚合新闻数据（知乎、微博、财联社、华尔街见闻等）的获取接口。
@@ -822,20 +823,20 @@ class RealTimeMixin:
         raise NotImplementedError(msg)
 
 
-class ESGMixin(ABC):
+class ESGMixin:
     """ESG评级数据
 
     这是可选 Mixin，提供环境、社会和治理(ESG)评级数据。
     支持新浪(sina)、MSCI(msci)、路孚特(rft)、秩鼎(zd)、华证指数(hz) 五种来源。
     """
 
-    @abstractmethod
     def get_esg_rating(
         self, source: str = "sina", date: str | None = None
-    ) -> pd.DataFrame: ...
+    ) -> pd.DataFrame:
+        raise NotImplementedError
 
 
-class NewsEventMixin(ABC):
+class NewsEventMixin:
     """第十五类：新闻与事件数据 — 持久化 + 实时
 
     提供新闻、研报、内部交易、重大合同、互动问答、热搜、公告、财经日历、政策数据等。
@@ -1093,6 +1094,87 @@ class NewsEventMixin(ABC):
         raise NotImplementedError
 
 
+# 历史上曾用 @abstractmethod 标记的 68 个方法名（见
+# docs/plans/data_layer_workplan_20260729.md Phase 1）。ABC 强制契约已移除，
+# 这份快照仅供 storage.py::_auto_generate_storage_readers 判断"无对应缓存表的
+# 方法该 stub 成空 DataFrame 还是 raise NotImplementedError"——StorageDataSource
+# 只读本地缓存，对这批方法保持"无数据则返回空表"的既有行为。
+# 不要往这个集合里加新名字：新方法直接留给基类默认的 NotImplementedError
+# 即可（router fallback 会正确处理），这里只是冻结存量兼容面。
+CACHE_STUB_TO_EMPTY_METHODS: frozenset[str] = frozenset(
+    {
+        "get_ah_premium",
+        "get_block_deal",
+        "get_block_deal_summary",
+        "get_bond_yield",
+        "get_call_auction",
+        "get_concept_constituents",
+        "get_concept_list",
+        "get_convert_bond_hist",
+        "get_convert_bond_list",
+        "get_cpi_data",
+        "get_crude_oil",
+        "get_currency_exchange_rate",
+        "get_dividend",
+        "get_dragon_tiger_list",
+        "get_dragon_tiger_summary",
+        "get_equity_pledge",
+        "get_esg_rating",
+        "get_etf_hist",
+        "get_etf_list",
+        "get_finance_indicators",
+        "get_financial",
+        "get_foreign_trade",
+        "get_fund_list",
+        "get_fund_nav",
+        "get_fund_portfolio",
+        "get_gdp",
+        "get_gold_price",
+        "get_goodwill_data",
+        "get_index_components",
+        "get_index_daily",
+        "get_index_valuation",
+        "get_industry_classification",
+        "get_industry_daily",
+        "get_industry_list",
+        "get_institution_holdings",
+        "get_institutional_research",
+        "get_limit_down_pool",
+        "get_limit_list",
+        "get_limit_stats",
+        "get_limit_up_pool",
+        "get_lof_list",
+        "get_m2_supply",
+        "get_macro_indicator",
+        "get_macro_series",
+        "get_margin_trading",
+        "get_market_spot",
+        "get_money_flow",
+        "get_name_history",
+        "get_north_money",
+        "get_north_money_holdings",
+        "get_performance_express",
+        "get_performance_forecast",
+        "get_pmi_index",
+        "get_ppi_data",
+        "get_repurchase_data",
+        "get_restricted_release",
+        "get_shareholder_changes",
+        "get_shibor_rate",
+        "get_social_financing",
+        "get_st_stocks",
+        "get_stock_daily",
+        "get_stock_industry",
+        "get_stock_info",
+        "get_stock_minute",
+        "get_top10_float_shareholders",
+        "get_top_shareholders",
+        "get_trading_calendar",
+        "get_valuation",
+    }
+)
+
+
 class AbstractDataSource(
     MarketDataMixin,
     ValuationMixin,
@@ -1114,7 +1196,10 @@ class AbstractDataSource(
     """数据源抽象基类
 
     定义所有指标计算所需的数据接口。
-    子类必须实现全部抽象方法。
+    子类按需覆写方法；未覆写的方法调用时抛 NotImplementedError，
+    router 的 fallback 链（except NotImplementedError: continue）会自动
+    跳到下一数据源。不再用 @abstractmethod 强制要求所有 adapter
+    实现全部方法（见 docs/plans/data_layer_workplan_20260729.md Phase 1）。
 
     可选 Mixin（按需实现）：
     - ESGMixin: ESG评级
@@ -1127,7 +1212,6 @@ class AbstractDataSource(
     # 第一类：行情数据 (5个)
     # =========================================================================
 
-    @abstractmethod
     def get_stock_daily(
         self,
         symbol: str | list[str],
@@ -1156,9 +1240,8 @@ class AbstractDataSource(
                 - turnover_rate: 换手率，小数格式如0.05表示5% (float64, 如数据源提供)
             当 symbol 为 List[str] 时，返回 Dict[str, DataFrame]，key 为股票代码
         """
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_stock_minute(
         self,
         symbol: str,
@@ -1181,9 +1264,8 @@ class AbstractDataSource(
                 - volume: 成交量
                 - amount: 成交额
         """
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_call_auction(
         self,
         symbol: str,
@@ -1203,7 +1285,7 @@ class AbstractDataSource(
                 - bid_volume: 买盘量
                 - ask_volume: 卖盘量
         """
-        ...
+        raise NotImplementedError
 
     def get_stock_weekly(
         self,
@@ -1240,7 +1322,6 @@ class AbstractDataSource(
         """获取个股月线行情数据（可选实现）"""
         raise NotImplementedError
 
-    @abstractmethod
     def get_market_spot(
         self,
         date: str,
@@ -1262,12 +1343,12 @@ class AbstractDataSource(
                 - pb_ratio: 市净率
                 - turnover_rate: 换手率，小数格式如 0.05 表示 5%
         """
+        raise NotImplementedError
 
     # =========================================================================
     # 第二类：估值数据 (4个)
     # =========================================================================
 
-    @abstractmethod
     def get_valuation(
         self,
         symbol: str | list[str],
@@ -1291,9 +1372,8 @@ class AbstractDataSource(
                 - circulating_market_cap: 流通市值
             当 symbol 为 List[str] 时，返回 Dict[str, DataFrame]，key 为股票代码
         """
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_index_valuation(
         self,
         index_symbol: str,
@@ -1313,7 +1393,7 @@ class AbstractDataSource(
                 - pb: 市净率
                 - dividend_yield: 股息率
         """
-        ...
+        raise NotImplementedError
 
     def get_adj_factor(
         self,
@@ -1338,7 +1418,6 @@ class AbstractDataSource(
     # 第三类：财务数据 (7个)
     # =========================================================================
 
-    @abstractmethod
     def get_financial(
         self,
         symbol: str,
@@ -1356,9 +1435,8 @@ class AbstractDataSource(
             DataFrame，index 为报告期 (DatetimeIndex)，列为对应财务报表科目。
             具体列名因 table 类型而异。
         """
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_finance_indicators(
         self,
         symbol: str,
@@ -1385,9 +1463,8 @@ class AbstractDataSource(
                 - inventory_turnover: 存货周转率
                 - receivables_turnover: 应收账款周转率
         """
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_dividend(
         self,
         symbol: str,
@@ -1404,7 +1481,7 @@ class AbstractDataSource(
                 - stock_split: 转增股本（每股转增数）
                 - ex_date: 除权除息日
         """
-        ...
+        raise NotImplementedError
 
     def get_revenue_composition(
         self,
@@ -1488,7 +1565,6 @@ class AbstractDataSource(
     # 第四类：指数与行业 (8个)
     # =========================================================================
 
-    @abstractmethod
     def get_index_daily(
         self,
         symbol: str,
@@ -1513,9 +1589,8 @@ class AbstractDataSource(
                 - volume: 成交量
                 - amount: 成交额
         """
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_index_components(
         self,
         index_symbol: str,
@@ -1583,7 +1658,6 @@ class AbstractDataSource(
         """
         raise NotImplementedError
 
-    @abstractmethod
     def get_industry_daily(
         self,
         industry_name: str,
@@ -1607,9 +1681,8 @@ class AbstractDataSource(
                 - amount: 成交额
                 - change_pct: 涨跌幅
         """
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_industry_list(
         self,
         level: IndustryLevel = "sw_l1",
@@ -1622,9 +1695,8 @@ class AbstractDataSource(
         Returns:
             List[str]，行业名称列表
         """
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_industry_classification(
         self,
         symbols: list[str],
@@ -1642,7 +1714,7 @@ class AbstractDataSource(
                 - industry: 行业名称
                 - industry_code: 行业代码
         """
-        ...
+        raise NotImplementedError
 
     def get_index_weight(
         self,
@@ -1685,7 +1757,6 @@ class AbstractDataSource(
     #   子分组: 利率汇率 / 市场总貌 / 价格指数 / 经济景气 / 货币金融 / 大宗商品 / 汇率 / 通用
     # =========================================================================
 
-    @abstractmethod
     def get_bond_yield(
         self,
         start_date: str | None = None,
@@ -1704,105 +1775,95 @@ class AbstractDataSource(
                 - yield_10y: 10年期国债收益率
                 - yield_30y: 30年期国债收益率
         """
-        ...
+        raise NotImplementedError
 
     # -- 价格指数 --
 
-    @abstractmethod
     def get_cpi_data(
         self,
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取CPI数据"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_ppi_data(
         self,
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取PPI数据"""
-        ...
+        raise NotImplementedError
 
     # -- 经济景气 --
 
-    @abstractmethod
     def get_pmi_index(
         self,
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取PMI指数"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_gdp(
         self,
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取GDP数据"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_foreign_trade(
         self,
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取外贸数据"""
-        ...
+        raise NotImplementedError
 
     # -- 货币金融 --
 
-    @abstractmethod
     def get_m2_supply(
         self,
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取M2货币供应量数据"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_social_financing(
         self,
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取社会融资规模数据"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_shibor_rate(
         self,
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取Shibor利率数据"""
-        ...
+        raise NotImplementedError
 
     # -- 大宗商品 --
 
-    @abstractmethod
     def get_gold_price(
         self,
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取黄金价格数据"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_crude_oil(
         self,
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取原油价格数据"""
-        ...
+        raise NotImplementedError
 
     def get_commodity_futures_daily(
         self,
@@ -1824,18 +1885,16 @@ class AbstractDataSource(
 
     # -- 汇率 --
 
-    @abstractmethod
     def get_currency_exchange_rate(
         self,
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取汇率数据"""
-        ...
+        raise NotImplementedError
 
     # -- 通用 --
 
-    @abstractmethod
     def get_macro_indicator(
         self,
         indicator_type: str,
@@ -1852,9 +1911,8 @@ class AbstractDataSource(
         Returns:
             DataFrame，index 为 DatetimeIndex，列为对应指标值。
         """
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_macro_series(
         self,
         indicators: list[str],
@@ -1862,13 +1920,12 @@ class AbstractDataSource(
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取多个宏观经济指标的时间序列"""
-        ...
+        raise NotImplementedError
 
     # =========================================================================
     # 第六类：资金流向 (3个)
     # =========================================================================
 
-    @abstractmethod
     def get_money_flow(
         self,
         symbol: str,
@@ -1890,9 +1947,8 @@ class AbstractDataSource(
                 - large_net_inflow: 大单净流入
                 - super_large_net_inflow: 超大单净流入
         """
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_north_money(
         self,
         start_date: str | None = None,
@@ -1912,9 +1968,8 @@ class AbstractDataSource(
                 - north_net_inflow: 北向资金合计
                 - south_net_inflow: 南向资金合计
         """
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_north_money_holdings(
         self,
         symbol: str,
@@ -1934,13 +1989,12 @@ class AbstractDataSource(
                 - hold_ratio: 持股比例（占总股本）
                 - hold_amount: 持股市值
         """
-        ...
+        raise NotImplementedError
 
     # =========================================================================
     # 第七类：辅助数据 (4个)
     # =========================================================================
 
-    @abstractmethod
     def get_trading_calendar(
         self,
         start_date: str | None = None,
@@ -1957,9 +2011,8 @@ class AbstractDataSource(
         Returns:
             DatetimeIndex，交易日期序列
         """
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_stock_info(
         self,
         symbol: str,
@@ -1977,9 +2030,8 @@ class AbstractDataSource(
                 - delist_date: 退市日期（未退市为 None）
                 - special_name: 特殊处理名称（如 ST、*ST，正常为 None）
         """
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_ah_premium(
         self,
         symbol: str | None = None,
@@ -2000,9 +2052,8 @@ class AbstractDataSource(
                 - exchange_rate: 汇率
                 - premium_rate: 溢价率
         """
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_margin_trading(
         self,
         symbol: str,
@@ -2024,21 +2075,19 @@ class AbstractDataSource(
                 - short_balance: 融券余量
                 - short_sell: 融券卖出量
         """
-        ...
+        raise NotImplementedError
 
     # =========================================================================
     # 第八类：交易事件 (8个)
     # =========================================================================
 
-    @abstractmethod
     def get_dragon_tiger_list(
         self,
         date: str,
     ) -> pd.DataFrame:
         """获取指定日期的龙虎榜明细数据"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_dragon_tiger_summary(
         self,
         symbol: str,
@@ -2046,9 +2095,8 @@ class AbstractDataSource(
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取个股龙虎榜统计数据"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_limit_up_pool(
         self,
         date: str,
@@ -2060,26 +2108,23 @@ class AbstractDataSource(
             date: 日期，格式 "YYYY-MM-DD"
             pool_type: 股池类型，可选 "today"(当日涨停)、"yg"(连板)、"bc"(炸板)、"ct"(昨日涨停今表现)、"dtc"(跌停)、"qsg"(强势股)
         """
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_limit_down_pool(
         self,
         date: str,
     ) -> pd.DataFrame:
         """获取指定日期的跌停股池"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_limit_stats(
         self,
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取涨跌停统计数据"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_limit_list(
         self,
         symbol: str,
@@ -2099,9 +2144,8 @@ class AbstractDataSource(
                 - limit_type: 涨停/跌停
                 - limit_times: 连板数
         """
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_block_deal(
         self,
         symbol: str,
@@ -2109,21 +2153,19 @@ class AbstractDataSource(
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取个股大宗交易数据"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_block_deal_summary(
         self,
         date: str,
     ) -> pd.DataFrame:
         """获取指定日期的大宗交易汇总"""
-        ...
+        raise NotImplementedError
 
     # =========================================================================
     # 第九类：公司事件 (7个)
     # =========================================================================
 
-    @abstractmethod
     def get_equity_pledge(
         self,
         symbol: str,
@@ -2131,9 +2173,8 @@ class AbstractDataSource(
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取个股股权质押数据"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_restricted_release(
         self,
         symbol: str | None = None,
@@ -2155,9 +2196,8 @@ class AbstractDataSource(
                 - release_ratio: 解禁占总股本比例
                 - release_market_value: 解禁市值
         """
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_goodwill_data(
         self,
         symbol: str,
@@ -2165,9 +2205,8 @@ class AbstractDataSource(
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取个股商誉数据"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_repurchase_data(
         self,
         symbol: str,
@@ -2175,9 +2214,8 @@ class AbstractDataSource(
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取个股回购数据"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_performance_forecast(
         self,
         symbol: str,
@@ -2185,9 +2223,8 @@ class AbstractDataSource(
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取个股业绩预告数据"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_performance_express(
         self,
         symbol: str,
@@ -2195,9 +2232,8 @@ class AbstractDataSource(
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取个股业绩快报数据"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_institutional_research(
         self,
         symbol: str,
@@ -2205,62 +2241,55 @@ class AbstractDataSource(
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取机构调研数据"""
-        ...
+        raise NotImplementedError
 
     # =========================================================================
     # 第十类：板块与概念 (5个)
     # =========================================================================
 
-    @abstractmethod
     def get_concept_list(
         self,
     ) -> pd.DataFrame:
         """获取概念板块列表"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_concept_constituents(
         self,
         concept_code: str,
     ) -> pd.DataFrame:
         """获取概念板块成分股"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_stock_industry(
         self,
         symbol: str,
     ) -> dict:
         """获取个股行业信息"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_name_history(
         self,
         symbol: str,
     ) -> pd.DataFrame:
         """获取股票更名历史"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_st_stocks(
         self,
     ) -> list[str]:
         """获取ST股票列表"""
-        ...
+        raise NotImplementedError
 
     # =========================================================================
     # 第十一类：基金与可转债 (7个)
     # =========================================================================
 
-    @abstractmethod
     def get_etf_list(
         self,
     ) -> pd.DataFrame:
         """获取ETF列表"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_etf_hist(
         self,
         symbol: str,
@@ -2276,9 +2305,8 @@ class AbstractDataSource(
             end_date: 结束日期，格式 "YYYY-MM-DD"
             count: 获取最近 count 个交易日的数据，与 start_date/end_date 互斥
         """
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_fund_nav(
         self,
         symbol: str,
@@ -2286,16 +2314,14 @@ class AbstractDataSource(
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取基金净值历史"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_convert_bond_list(
         self,
     ) -> pd.DataFrame:
         """获取可转债列表"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_convert_bond_hist(
         self,
         symbol: str,
@@ -2303,22 +2329,20 @@ class AbstractDataSource(
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取可转债历史行情"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_fund_portfolio(
         self,
         fund_code: str,
     ) -> pd.DataFrame:
         """获取基金持仓数据"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_lof_list(
         self,
     ) -> pd.DataFrame:
         """获取LOF基金列表"""
-        ...
+        raise NotImplementedError
 
     def get_fund_list(self) -> pd.DataFrame:
         """获取全量公募基金列表（含场外基金）
@@ -2340,7 +2364,6 @@ class AbstractDataSource(
     # 第十二类：股东深度 (5个)
     # =========================================================================
 
-    @abstractmethod
     def get_top_shareholders(
         self,
         symbol: str,
@@ -2348,9 +2371,8 @@ class AbstractDataSource(
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取前十大股东数据"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_top10_float_shareholders(
         self,
         symbol: str,
@@ -2358,9 +2380,8 @@ class AbstractDataSource(
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取前十大流通股东数据"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_institution_holdings(
         self,
         symbol: str,
@@ -2368,9 +2389,8 @@ class AbstractDataSource(
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取机构持仓数据"""
-        ...
+        raise NotImplementedError
 
-    @abstractmethod
     def get_shareholder_changes(
         self,
         symbol: str,
@@ -2378,7 +2398,7 @@ class AbstractDataSource(
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """获取股东增减持数据"""
-        ...
+        raise NotImplementedError
 
     def get_shareholder_data(
         self,
@@ -2710,6 +2730,26 @@ class AbstractDataSource(
             DataSeriesMeta
         """
         raise NotImplementedError
+
+
+def supports(source: "AbstractDataSource", method_name: str) -> bool:
+    """判断 source 是否真的覆写了 method_name，而非继承基类/Mixin 默认的
+    raise NotImplementedError 实现。
+
+    不要用 hasattr(source, method_name) 判断数据源能力——AbstractDataSource
+    的方法（不论历史上是否 @abstractmethod）永远定义在类体系上，hasattr
+    恒为 True，与具体 adapter 是否真正实现无关（这在 @abstractmethod 移除
+    前后都成立，见 docs/plans/data_layer_workplan_20260729.md Phase 1.2）。
+    """
+    method = getattr(type(source), method_name, None)
+    if method is None:
+        return False
+    base_method = getattr(AbstractDataSource, method_name, None)
+    if base_method is None:
+        # 不在 AbstractDataSource 契约里的方法（adapter 自带的额外便利方法，
+        # 如 list_symbols/invalidate_cache）：hasattr 本身就是正确判断。
+        return hasattr(source, method_name)
+    return method is not base_method
 
 
 class DataSourceContext:

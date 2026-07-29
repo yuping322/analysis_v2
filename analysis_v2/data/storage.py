@@ -19,6 +19,7 @@ from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.core.store import StoreManager
 
 from .abstract_data_source import (
+    CACHE_STUB_TO_EMPTY_METHODS,
     AbstractDataSource,
     AdjustType,
     FinancialTable,
@@ -2013,19 +2014,15 @@ def _auto_generate_storage_readers():
                 StorageDataSource, _table.provider_method, _make_storage_reader(_table)
             )
             auto_methods.add(_table.provider_method)
-    if hasattr(StorageDataSource, "__abstractmethods__"):
-        StorageDataSource.__abstractmethods__ = frozenset(
-            m for m in StorageDataSource.__abstractmethods__ if m not in auto_methods
-        )
-    # Stub out any remaining abstract methods (news, ESG, etc.)
-    for m in list(StorageDataSource.__abstractmethods__):
-        if (
-            not hasattr(StorageDataSource, m)
-            or getattr(StorageDataSource, m, None) is None
-        ):
-            setattr(StorageDataSource, m, lambda *a, **kw: pd.DataFrame())
-            auto_methods.add(m)
-    StorageDataSource.__abstractmethods__ = frozenset()
+    # 对历史上曾是 @abstractmethod 的方法名（CACHE_STUB_TO_EMPTY_METHODS，见
+    # abstract_data_source.py），若既非手动实现也未被表注册覆盖，stub 成返回
+    # 空 DataFrame —— StorageDataSource 只读本地缓存，无对应表时保持"无数据"
+    # 语义而非抛异常。ABC 强制契约已移除（Phase 1），这里显式维持存量行为。
+    for m in CACHE_STUB_TO_EMPTY_METHODS:
+        if m in _manual_methods or m in auto_methods:
+            continue
+        setattr(StorageDataSource, m, lambda *a, **kw: pd.DataFrame())
+        auto_methods.add(m)
 
 
 _auto_generate_storage_readers()

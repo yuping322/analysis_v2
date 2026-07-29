@@ -252,6 +252,14 @@ except NotImplementedError:
   `_METHOD_PRIORITY` / `_METHOD_SOURCE_STRATEGY` / `_ROUTER_CATEGORY` 三表 key
   语义一致（R3 已有基础，此处补 `_ROUTER_CATEGORY` 为超集的断言）
 
+> **执行时更正**：`hasattr(ds, "get_xxx")` 恒为 True 是**与 1.1 无关的独立
+> 预存问题**——用 git stash 实测确认，@abstractmethod 移除前后 `hasattr` 行为
+> 完全一致（Python 的 ABC 只挡实例化，不挡属性查找，`@abstractmethod` 方法
+> 本来就在类字典里）。因此 1.1 不会让这 20+ 处 `hasattr` 判定变得"更差"，
+> 只是没有让它变得更好。批量重写这些调用点属于改变各处 fallback 行为的真实
+> 工作量（需逐处验证），已归为 Phase 2 或独立任务，不在本次 Mixin 机械改动
+> 范围内。`supports()` 已实现并验证可用，留给后续调用方。
+
 ### 1.3 架构守护（0.2 天）
 
 在 `tests/test_architecture.py` 新增：
@@ -287,6 +295,51 @@ bigquant 57 / ricequant 48 / joinquant_cli 41 / baostock 35 + 其余 6）。
 | `pytest -q` | 通过数不低于 Phase 0 基线 |
 | `mypy analysis_v2/` | 无新增错误 |
 | 端到端验证 | 用 Phase 3.1 的 `fund_share` 实测：改动落在 4 文件内 |
+
+### Phase 1 执行记录（2026-07-29）
+
+**已完成 1.1-1.3，1.4 按计划延后。**
+
+- **1.1**：134 个 `@abstractmethod` 全部移除（AST 精确转换，逐一验证三种
+  方法体形态：同行 `: ...`、docstring+`...`、纯 docstring 无 `...`）。
+  `router.py` 的 `__abstractmethods__` 擦除 hack 已删除。
+  - **额外发现**：`storage.py::_auto_generate_storage_readers` 也有一段
+    依赖 `__abstractmethods__` 的擦除+stub 逻辑（把无对应缓存表的方法 stub
+    成返回空 DataFrame）——这不是"擦除后没用的 hack"，是**真实依赖
+    ABC 状态的行为**：删掉 `@abstractmethod` 后该逻辑会静默失效，
+    `StorageDataSource` 对这批方法会从"返回空表"变成"抛异常"，属未在原计划
+    预见到的行为回归风险。处理方式：把原先 68 个唯一方法名冻结成显式常量
+    `CACHE_STUB_TO_EMPTY_METHODS`（`abstract_data_source.py`），
+    `storage.py` 改用这个常量而非 `__abstractmethods__` 驱动同一段 stub
+    逻辑，行为零变化（已用三类方法各一个实例验证：表已注册→真实 reader、
+    冻结集合内未注册→空 DataFrame、从未 abstract 的可选方法→仍抛
+    NotImplementedError）。
+  - **顺带清理**：16 个 Mixin 移除 `@abstractmethod` 后仍继承 `ABC`，
+    触发 ruff `B024`（"抽象基类零抽象方法"），16 处全部去掉多余的 `(ABC)`
+    继承（`AbstractDataSource` 自身保留 `ABC`，ruff 未对其报警，不在本次
+    改动范围）。修复后该文件 ruff 违规数从 239 降到 237（净减少，
+    含 3 处 Theme/News/NewsEvent 上原本就存在的同类违规一并修掉）。
+- **1.2**：`supports()` 已实现于 `abstract_data_source.py`；`hasattr` 批量
+  改造证实与 1.1 无关，已挪出本次范围（见上方"执行时更正"）。
+- **1.3**：`tests/test_architecture.py` 新增两个守护测试
+  （`test_no_abstractmethod_in_data_source_mixins`、
+  `test_router_abstractmethods_erasure_hack_not_reintroduced`），均通过。
+- **验证结果**：全部 15 个真实 adapter（含 mock/tickflow/thsquant 等）+
+  `AutoDataSource` + `StorageDataSource` 逐一实例化通过；
+  `tests/data/test_abstract_data_source_contract.py`、
+  `tests/contract/test_datasource_contracts.py`、
+  `tests/contract/test_datasource_*.py`（86 项）、`tests/test_architecture.py`
+  （25 项）全绿。因这次改动而失败又修复的测试 5 个（3 个直接检查
+  `__isabstractmethod__` 的契约测试改为检查"方法存在 + 默认体 raise
+  NotImplementedError"；1 个方法计数下限测试改为直接断言 13 个 Mixin
+  均在 MRO 内，避免用会随方法数正常增减而漂移的魔数阈值）。跑测试过程中
+  另确认 3 个失败与本次改动无关（`Registry.__contains__` 对 class 而非
+  instance 的预存 bug；`test_router_consistency.py` 的 R3 注册表漂移——
+  `get_concept_sentiment`/`get_industry_news_sentiment` 等新方法未补
+  `_METHOD_PRIORITY` 条目，留给 Phase 2.3；一个依赖真实网络的因子回测契约
+  测试）。mypy 对三个改动文件的新增行零新增错误（全部既有错误均可在
+  `git stash` 后的原始代码上复现）。
+- **1.4 死 stub 清理**：未执行，按计划可延后到独立 PR。
 
 ---
 
@@ -347,22 +400,30 @@ except Exception as e:
 | E1 残留：11 张表 → 12 张表 | `AGENTS.md:713`、`docs/adr/0006-data-adapter-vs-download-boundary.md:16` |
 | ADR 编号撞车：三个 0006、两个 0009 重编号 | `docs/adr/`（重编号 + 更新 `README.md` 与所有引用） |
 | 两份审计文档标注"已复核 + 状态更新" | `docs/data_source_bug_audit_20260725.md` 头部、`docs/data_quality_remediation_plan.md` 头部 |
+| R3 新漂移：`_METHOD_PRIORITY` 缺 `get_concept_sentiment`/`get_industry_news_sentiment` 等 38 个条目，`_METHOD_SOURCE_STRATEGY` 多 10 个条目 | `router.py`（Phase 1 执行时用 `tests/test_router_consistency.py` 实测发现，R3 测试本身已建但当前是红的，需要按测试断言补/删条目） |
 
 > 审计文档头部现写"**0 行代码已改**"，与实际（12 条已修）严重不符，是后续读者
 > 的主要误导源，必须更新。
 
 ### 2.4 问题六：10 张无数据表决策（0.5 天 + 用户决策）
 
-`data_quality_remediation_plan.md` §7.2 给了决策矩阵但**从未执行**。建议：
+`data_quality_remediation_plan.md` §7.2 给了决策矩阵但**从未执行**。
 
-| 表 | 建议 | 依据 |
-|---|---|---|
-| `stock_hot_rank` | **升 P0 并接入 sync** | 已注册 schema；akshare 直接可调；是 G24（搜索指数）的降级替代方案 |
-| `call_auction` | 保持实时拉 | ADR-0006 已定归属 |
-| `stock_news` | 补 adapter | G25 依赖 |
-| `theme_meta` / `theme_stock` | 修下载 | 已实现，失败在 pipeline |
-| `policy_news` / `interactive_qa` | **取消注册** | 计划已建议，数据稀疏 + 需 NLP 管线 |
-| `index_minute` / `macro_series` / `news_flash` | 暂缓 | 保持注册，标注 P3 |
+| 表 | 决策 | 状态 | 依据 |
+|---|---|---|---|
+| `policy_news` / `interactive_qa` | **取消注册** | ✅ 已决策（2026-07-29） | 数据稀疏 + 需 NLP 管线，用户确认先做这条 |
+| `stock_hot_rank` | 升 P0 并接入 sync？ | 待定 | 已注册 schema；akshare 直接可调；是 G24（搜索指数）的降级替代方案 |
+| `call_auction` | 保持实时拉 | 待定 | ADR-0006 已定归属 |
+| `stock_news` | 补 adapter | 待定 | G25 依赖 |
+| `theme_meta` / `theme_stock` | 修下载 | 待定 | 已实现，失败在 pipeline |
+| `index_minute` / `macro_series` / `news_flash` | 暂缓 | 待定 | 保持注册，标注 P3 |
+
+**执行**（取消注册 `policy_news`/`interactive_qa`）：
+1. `analysis_v2/core/schemas/news_event.py` 删除对应 `CacheTable` 定义
+2. 检查 `data/event_live.py::_TABLE_TO_METHOD`、`data_download/plans.py` 是否有残留引用
+3. 检查 `analysis_v2/data/abstract_data_source.py::CACHE_STUB_TO_EMPTY_METHODS`
+   与相关 adapter 方法是否需要一并清理（若两表的 `get_*` 方法不在其他缺口
+   因子的依赖路径上，方法本身可保留，仅去掉表注册）
 
 验证：`tests/test_data_availability.py`（Phase 0.4 建）断言"注册且非 P2/P3 的表
 必有 handler"，执行后该测试转绿。
@@ -507,5 +568,8 @@ commit，便于 `git revert` 单点回滚。
 
 ## 变更历史
 
+- **2026-07-29 v2** Phase 1（Mixin 升级）执行完成，1.1-1.3 落地，1.4 按计划延后。
+  记录 storage.py 的隐藏依赖（`CACHE_STUB_TO_EMPTY_METHODS`）、B024 ABC 清理、
+  5 个契约测试更新、Phase 2.4 的取消注册决策已确认。详见 Phase 1 执行记录小节。
 - **2026-07-29 v1** 初版。基于对三份文档的代码层复核（12 条 bug 已修、3 条仍在、
   预防层缺失），提出 Phase 0~4 方案。
