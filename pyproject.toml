@@ -1,3 +1,7 @@
+# 构建方式：uv build / pip install .（保留 build isolation）。
+# 系统 setuptools + --no-build-isolation 实测会在 install_lib 阶段抛
+# AttributeError（发行版自带 setuptools 与本项目要求的版本不兼容），
+# 与本仓库代码无关，是构建方式问题。
 [build-system]
 requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
@@ -87,7 +91,10 @@ all = [
 include = ["analysis_v2*"]
 
 [tool.setuptools.package-data]
-analysis_v2 = ["*.yaml", "*.yml"]
+# "*" 对每个被发现的子包（含嵌套子包，如 analysis_v2.evaluation.protocol）
+# 分别应用这些 glob；仅写顶层包名不会递归到子包，此前 34 个非 .py 数据文件
+# （v1.yaml、discipline/*.yaml、*-field-mapping.md 等）因此在 wheel 里全部丢失。
+"*" = ["*.yaml", "*.yml", "*.json", "*.txt", "*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
