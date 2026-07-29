@@ -280,6 +280,82 @@ class NewsSentimentDispersion(VectorizedFactorBase):   # 类名不含 Factor，�
 
 ---
 
+## 5.1 第三轮（2026-07-29）：懒加载缺陷修复 + schema 迁出 core
+
+### 5.1.1 因子懒加载：一次瞬时失败会永久废掉整个模块 [实测，生产缺陷]
+
+排查"全量测试 901 失败"时发现的**根因不是测试问题，是生产代码缺陷**。
+
+`analysis_v2/factors/__init__.py::_lazy_load_factor` 先 `_pending_loads.pop(0)` 再 import；
+而 `_import_factor_module` 里的 `_loaded_modules.add(name)` 在 import **之后**。于是 import 一旦
+抛异常，模块名既已离队、又未被记为已加载——**永久丢失**：
+
+- 它定义的所有因子在本进程余生只报 `ValueError: Unknown factor: xxx`
+- 即使失败原因（磁盘/内存抖动）早已消失也不会重试
+- 报错指向调用方（"因子不存在"），完全掩盖真实原因（"那个模块导入失败过一次"）
+
+**可观测症状**：`tests/test_qlib_alpha_factors_equivalence.py` 单独跑 **751 passed**，
+在全量套件里 **297 failed**。`test_independent_alpha_factors.py`(126) 与
+`test_fscore_6_14.py`(68) 同理——仅这三个文件就有约 **491 个失败（占 901 的 54%）**源于这一个缺陷。
+
+对生产的影响大于对测试：长驻进程（CLI 批处理、notebook、服务）一次瞬时抖动会静默废掉数百个因子。
+
+**修复**：保留原有"出队即拥有"语义（因子模块导入时会嵌套回调 `FactorRegistry.get()`，
+必须防重入），仅在失败时把名字放回队首再抛出。
+
+> 第一版改成"成功后才出队"，实测触发重入 bug（`pop from empty list`）——嵌套调用会把
+> 队列消费掉，外层再 pop 就空了。这条弯路值得记下：这里的 pop-first 不是随手写的，是刚需。
+
+**验证**：注入瞬时故障 → 修复前第二次查找仍 `Unknown factor`，修复后自愈；正常路径注册表
+2673 → 2673 不变；`tests/test_lazy_factor_loading.py` 直接驱动 `_lazy_load_factor`
+（不经 `FactorRegistry.get()`——因子已在注册表时根本不触发 miss 回调），并**通过回退修复
+确认这些测试会变红**，不是必过测试。
+
+### 5.1.2 schema 迁出 core：`core/schemas` → `analysis_v2/schemas` [实测]
+
+**动机**：表契约（109 张 parquet 表的列名/类型/分区键/主键）就是"数据接口"本身。埋在
+`core` 这个同时装着 config / 缓存 / IC 内核 / 日志 / md2html 的包里，它没有可指认的层级——
+消费方横跨 data、data_download、factors、factor_batch、evaluation、cli_commands 六个包，
+"表契约属于哪一层"没有人答得上来。
+
+**先用 AST 核实了一个决定性事实**：该包**不 import 任何东西**（全包唯一 import 语句是
+`from __future__`）。此前阅读代码时以为它依赖 `core.store.normalize`，
+**实为 docstring 里的用法示例，不是代码**——这个区别决定了它是"循环依赖"还是"干净叶子"，
+也决定了它能放在哪一层。
+
+**位置选择**：正因零依赖，它可以位于所有层之下，包括 `core` 自己
+（`core.cache.store` 要 `FACTOR_BASE_SCHEMA`，`core.store.duckdb` 要 `get_table_schema`）。
+若改放 `data/` 内，这两处会变成 `core → data`，把基础层倒过来。
+
+**执行**：79 个文件的引用统一改为绝对路径 `analysis_v2.schemas`（相对形式如 `..core.schemas`
+在不同嵌套深度下易错），覆盖 analysis_v2/、tests/、scripts/、examples/ 及注释与 docstring 里的
+路径描述；旧路径引用归零。`tach.toml` 新增契约层模块（`depends_on = []`），6 个消费方显式声明。
+
+### 5.1.3 顺带暴露：core 一直处于不设防状态 [实测]
+
+`analysis_v2.core` 此前**没有 `depends_on` 键**，而 tach 对未声明 depends_on 的模块
+**不做任何出边检查**——基础层从来没有被约束过。为接入 schemas 补上声明后，立刻暴露
+8 条从未被报告过的反向依赖：
+
+| 位置 | 反向依赖 |
+|---|---|
+| `core/__init__.py:116,117` | → `data.abstract_data_source` |
+| `core/symbols.py:123` | → `data.get_index_components` |
+| `core/theme_config.py:55,136,161` | → `data.theme_provider` / `abstract_data_source` |
+| `core/dim_score_cache.py:34,35` | → `evaluation.statistics.dimension_mapping` |
+
+用"删掉声明看它们是否消失"验证过这些是**预先存在**的，不是迁移引入。
+选择保留可见而非退回"不声明"来掩盖——修复需要下沉能力或改依赖注入，属独立工作项。
+
+### 5.1.4 守护测试
+
+`tests/test_schemas_contract_layer.py`：把"零依赖"从 tach.toml 的注释变成可执行断言——
+schemas 一旦 import 任何 analysis_v2 模块或非 stdlib 包、`core/schemas` 重新出现、
+或旧路径引用回潮，测试即失败。**通过注入一条 `from analysis_v2.core.config import ...`
+确认它会变红**。
+
+---
+
 ## 6. 后续阶段（P2-P5，未执行，仅为计划）
 
 以下阶段依赖 P0 的结论、且涉及生产代码行为变更，未在本次执行，按依赖关系列出：
