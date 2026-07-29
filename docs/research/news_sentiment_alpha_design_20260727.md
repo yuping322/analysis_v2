@@ -1,6 +1,6 @@
 # 新闻情绪 Alpha 设计方案（换信息源路线·以复用为唯一原则）
 
-> **状态**: 设计方案（基础设施已就绪，瓶颈在数据历史） | **创建**: 2026-07-27
+> **状态**: 设计方案（采集定时化已落地，kill-gate 2026-07-29 PASS，数据累积中） | **创建**: 2026-07-27 | **Kill-Gate 结果**: PASS (增量信息通过) → 详见 `docs/research/news_sentiment_kill_gate_20260729.md`
 > **上游**: `docs/research/ammo_exhaustion_and_dimension_pivot_20260727.md` §4.2
 > **姊妹方案**: `auction_minute_data_plan_20260723.md`、`announcement_pit_plan_20260723.md`
 >   （同属"前向采集先行"的数据工程，共用 cron 基建）

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  macOS launchd plist for the news_sentiment daily collection (工作日 16:30 CST).
+  akshare 社区源在盘后稳定可拉，16:30 给市场消化时间再批量采集。
+  复制本文件到 ~/Library/LaunchAgents/com.example.analysis_v2.news-sentiment-collect.plist 然后
+    launchctl load -w ~/Library/LaunchAgents/com.example.analysis_v2.news-sentiment-collect.plist
+  用 scripts/news_sentiment/setup-launchd.sh install 自动完成。
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.example.analysis_v2.news-sentiment-collect</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>/Users/fengzhi/Downloads/git2/analysis_v2/scripts/news_sentiment/run_news_sentiment_collect.sh</string>
+  </array>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>TZ</key>
+    <string>Asia/Shanghai</string>
+  </dict>
+
+  <!-- 工作日 16:30 CST；Weekday 1=周一 ... 5=周五 -->
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>30</integer></dict>
+  </array>
+
+  <key>StandardOutPath</key>
+  <string>/Users/fengzhi/Downloads/git2/analysis_v2/logs/news_sentiment_collect.out</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/fengzhi/Downloads/git2/analysis_v2/logs/news_sentiment_collect.err</string>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>KeepAlive</key>
+  <false/>
+</dict>
+</plist>
