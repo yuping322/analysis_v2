@@ -435,6 +435,162 @@ T3（`pledge_detail` 拉全量）、T6（`_DataApi__http_url`）、
 A1（akshare monkey-patch）、A2（`socket.setdefaulttimeout`）、
 T7/F3（dv_ratio·pe·pb NaN，留给 `data sync bulk --re-download`）。
 
+### Phase 2 执行记录（2026-07-29）
+
+**2.1 A3 完成，F2 明确未做（原因见下）：**
+
+- 328 个 `except Exception` 里，先用 AST 精确分类：只对"最外层 get_* API
+  方法的 catch-all，且 except 体里有 `return`（真正放弃这次调用，不是
+  可选子步骤的 log-and-continue）"这类块做处理，排除内部 helper
+  （`_estimate_start_date` 等）、嵌套在多源 fallback 循环里的块（F4 的
+  `_DAILY_FALLBACKS`）。akshare 111 处 + tushare 105 处，共 **216 处**，
+  统一在 except 体最前插入 `if classify_error(e) is ErrorType.RETRYABLE: raise`。
+  - **安全性不是靠经验日志跑出来的，是靠读代码证明的**：`router.py`
+    的 `_try_single_source`（1296-1321 行）本来就对 `except Exception`
+    做了 `classify_error` 分级重试——只是之前从没被真正触发过，因为
+    adapter 从不 `raise`，全部自己 catch 成空 DF。改完之后，RETRYABLE
+    异常第一次真正传到 router 层，激活的是**已经存在、已经过测试**的
+    重试逻辑，不是新写的路径。直接调用（不经 router）的调用方也早已
+    用 `except API_EXCEPTIONS`（含 `ConnectionError/TimeoutError/OSError`，
+    RETRYABLE_EXCEPTIONS 的严格超集）兜底，不会被新 raise 打穿。
+  - 因此把原计划"2.1a 只观察 → 2.1b 按清单切换"两步合并成一步：
+    `classify_error` 本身就是内容驱动的纯函数，不依赖"在哪个调用点"，
+    没有必要靠真实生产日志才能判断安全性。
+  - **验证方式的诚实说明**：本 sandbox 无 tushare token、无
+    `data_cache/`，无法跑真正的 `data sync bulk` 全量校验。改用：
+    (a) akshare 真实网络冒烟测试（有效 symbol + 无效 symbol 两种路径，
+    确认现网请求不受影响；过程中触发的一次 SIGSEGV 经 `git stash` 复现
+    确认是 akshare 自身 V8 isolate 问题，改动前后完全一致，与本次改动
+    无关）；(b) ruff/mypy diff 对比（akshare+tushare 两文件 588→599、
+    580→580，全部可归因于新增的 `if` 分支本身，无意外破坏）；
+    (c) 全量 collect-only（9188 个测试）+ 相关测试文件批量跑，见下方
+    "验证结果"。**在能接入真实 tushare token 的环境里补一次
+    `data sync bulk` 观察仍然是有价值的**，只是不在本 sandbox 能力范围内。
+  - `akshare_adapter.py` 新增模块级 `from .router import ErrorType,
+    classify_error`（原来是函数内局部 import，因为 `tushare_adapter.py`
+    已有同款模块级 import 且不构成循环依赖，顺手统一，删掉了变得多余的
+    局部 import）。
+- **F2（`fetcher.py` 的 70 处 except）明确没做**：AST 分类后发现这层的
+  函数命名/结构和 adapter 完全不同（`_fetch_and_store_*` 编排方法，不是
+  `get_*`），且正确修法不是"raise 交给上层 router 做跨源 fallback"，而是
+  `fetcher.py:1195-1211` 那种"同一个 symbol 原地重试 N 次"的**局部重试
+  循环**——这是结构性改动（要在具体某个 for 循环里插入重试逻辑，不是加
+  一行判断），70 处形状不统一（有的批量、有的走
+  `_fetch_and_store_concurrent` 的线程池），而且这层直接管真实磁盘写入
+  （`_upsert_write`），写错重试范围有造成数据重复/漏写的风险，风险量级
+  和 adapter 层的"读时判断"完全不同。留给独立任务，不在本次盲改范围内。
+
+**2.2 R1 完成：**
+
+- `_call_with_timeout` 改用已有但从未真正接入的
+  `AutoDataSource._get_call_pool()`（`max_workers=32` 共享
+  `ThreadPoolExecutor`）+ `future.result(timeout=...)` /
+  `future.cancel()`，替代每次超时都新起一个不回收的
+  `threading.Thread(daemon=True)`。
+  - 诚实说明局限：`Future.cancel()` 只能取消**尚未开始执行**的任务，
+    Python 无法强制终止正在跑的线程——超时后仍在跑的底层 HTTP 调用不会
+    被真正杀死，这点新旧实现一样无法根治（更彻底的修法是在 adapter 的
+    HTTP 调用上直接设超时，属于更大的改动，未做）。真正的收益是把
+    "超时后线程泄漏"的规模从无界收敛到至多 32 个，且排队中尚未执行的
+    调用可以被干净丢弃。
+  - 顺带修了一个新暴露的问题：`_shutdown_call_pool` 原来是
+    `shutdown(wait=True)`——线程池之前没被真正使用，这行代码从没被
+    执行到过；现在真正接入后，若有 worker 卡在跑不完的调用上，
+    `wait=True` 会阻塞进程退出。改成
+    `shutdown(wait=False, cancel_futures=True)`。
+- 新增 `tests/data/test_router_call_timeout.py`（3 个测试）：共享池单例、
+  超时能及时返回（不用等被调用方跑完）、连续多次超时后线程数仍有界。
+  全部通过。
+
+**2.3 完成，含一处对原计划的更正：**
+
+- **E1 的更正**：原计划以为 `AGENTS.md:713` 也要把"11 张表"改成
+  "12 张表"，读代码后发现这行是**带日期的变更历史条目**（"2026-07-09
+  事件驱动数据分层"），准确记录了那天 `EVENT_PLAN` 新增的表数——改成 12
+  反而是篡改历史记录，**不改**。真正需要改的是
+  `docs/adr/0006-data-adapter-vs-download-boundary.md:16`（一份"已采纳"
+  ADR 的背景描述，陈述的是现状而非某天的变更），已改为引用
+  `list_event_tables()` 当前的 12 张表。
+- **ADR 编号撞车**：先查了每个撞车文件被外部引用的规模——
+  `api-facade-qsearch-boundary.md`（原 0006 之一）和
+  `ml-score-factory.md`（原 0009 之一）被 CLAUDE.md 硬性规则 + 20~30 个
+  源码/测试文件引用，重编号代价极高；`call-auction-routing.md` /
+  `data-adapter-vs-download-boundary.md` / `qsearch-parity-contract.md`
+  只有 1-2 处引用。保留前两者号码不变，把后三个改成
+  `0010-call-auction-routing.md`、
+  `0011-data-adapter-vs-download-boundary.md`、
+  `0012-qsearch-parity-contract.md`，同步改了三处外部引用
+  （`docs/plans/data_source_bug_fix_20260725.md` 两处、
+  `tests/parity/test_qsearch_parity.py` 一处）和 `docs/adr/README.md`
+  索引（新增了此前也缺失的 `api-facade-qsearch-boundary` 一行）。
+- **两份审计文档头部**已加"2026-07-29 复核更新"说明，指向本文档 §1。
+- **R3 新漂移**：`_METHOD_PRIORITY` 补齐 38 个条目——10 个已有
+  `_METHOD_SOURCE_STRATEGY` 的直接取其 `primary+backup`（这 10 个对运行时
+  **零影响**，因为 `_get_sources_for_method` 优先读 `_METHOD_SOURCE_
+  STRATEGY`，`_METHOD_PRIORITY` 根本不会被查到）；其余 28 个取
+  `_DEFAULT_PRIORITY[对应 category]`（同样零影响，因为这正是没有显式
+  条目时的既有兜底值，只是把隐式变显式）。改前改后用
+  `_get_sources_for_method()` 抽样三个方法核对输出完全一致。
+  `tests/test_router_consistency.py` 两个测试转绿。
+
+**2.4 完成（仅已确认的部分）：**
+
+- 用户已确认：`policy_news`/`interactive_qa` 取消 `CacheTable` 注册。
+  **其余 5 项决策仍是"待定"，本次未动**（`stock_hot_rank` 升 P0、
+  `call_auction`/`stock_news`/`theme_meta`/`theme_stock`/
+  `index_minute` 等），因为用户只确认了"先取消注册"这一条。
+- **实际改动面比原计划预估的大得多**——原计划以为只需改
+  `core/schemas/news_event.py` 一处，实测这两张表被 6 处引用：
+  1. `core/schemas/news_event.py`：删 `CacheTable` 定义 + `TABLES.register`
+  2. `data_download/fetcher.py`：删 `@register_handler("policy_news")`
+     （`interactive_qa` 从未有 handler，不用删）
+  3. `data_download/config.py`：`NEWS_EVENT_TABLES` frozenset 里删掉
+  4. `cli_commands/schema_cmds.py`：两处文档性列表（`SOURCELESS_TABLES`
+     字典 + 分类函数的元组）删掉
+  5. **`data/storage.py` 发现一个真实的崩溃风险并修复**：
+     `StorageDataSource` 里有**两个同名 `get_interactive_qa` 定义**
+     （第二个覆盖第一个，第一个已是死代码），存活的那个直接调用
+     `self._manager.read("interactive_qa", ...)`——`StoreManager.read`
+     在表未注册时 `raise ValueError(f"Unknown table: {table}")`，不做
+     try/except。取消注册后这会导致 `StorageDataSource().get_interactive_qa()`
+     真实抛出异常。两个定义都删除，方法回落到 `AbstractDataSource` 基类的
+     `NotImplementedError`，让 router 正确 fallback 到 akshare/tushare 的
+     实时拉取——这也是`按需实时拉不落盘`模式本该有的行为。
+  6. `abstract_data_source.py` / adapter 里的 `get_interactive_qa` /
+     `get_policy_news` 方法本身**保留**——factors（`llm_factors.py`、
+     `news_factors.py`）、signals（`llm_signals.py`、`news_signals.py`）
+     仍在直接调用它们做实时拉取，这是设计意图，不是遗留。
+- 验证：`TABLES.get_or_none()` 确认两表未注册；`StorageDataSource` 对两
+  方法正确抛 `NotImplementedError`；tushare/akshare 的真实实现仍在；
+  `data sync --dry-run` 正常跑完 16 stage / 48 table。
+- 新增 `tests/test_news_data_pipeline.py::
+  test_policy_news_and_interactive_qa_not_registered`；同文件里原有的
+  `test_all_news_schemas_have_provider_or_handler` 硬编码了 `policy_news`
+  在期望列表里，属于编码了旧契约的测试，已更新（做法与 Phase 1 更新
+  5 个契约测试一致）。
+
+**2.5**：无操作，维持用户既有决定。
+
+**验证结果**：`pytest --collect-only` 全仓库 9188 个测试，0 个新增
+collection error（2 个 pre-existing 环境路径问题，与本次改动无关，
+Phase 1 已确认）。ruff：Phase 2 涉及文件改动前后 398→397（净减少）；
+mypy：748→744（净减少）。功能测试：`tests/test_architecture.py`、
+`tests/test_router_consistency.py`、`tests/data/`、`tests/contract/`、
+`tests/test_news_data_pipeline.py`、`tests/test_known_issues_fixes.py`
+等批量跑，除以下**确认与本次改动无关**的失败外全绿：
+- `TestIssue2PolicyNewsFallback` 3 个用例：`get_policy_news` 的 URL 日期
+  解析逻辑本身有 bug，`git stash` 到 Phase 2 之前的代码同样失败，
+  与"取消注册"无关，是独立的、更早就存在的缺陷
+- `TestIssue4DvRatioColumns` 2 个用例：断言 `data_cache/` 下真实 Parquet
+  分区存在，本 sandbox 没有 `data_cache/`，环境问题
+- `TestRegressionContract::test_router_routes_get_stock_hot_rank`：断言
+  `_METHOD_PRIORITY["get_stock_hot_rank"] == ["akshare", "tushare"]`，
+  但 T4（Phase 1 之前就已修复）把 tushare 从这条移除了，测试编码的是
+  T4 修复前的旧预期，`git stash` 同样失败
+- `TestStockHotRankFix::test_stock_hot_rank_not_hardcoded`：真实调用
+  akshare `stock_hot_rank_em()` 网络接口，观察到一次
+  `JSONDecodeError`，重跑即过，网络抖动，非确定性
+
 ---
 
 ## Phase 3 — 数据源扩展
@@ -568,6 +724,13 @@ commit，便于 `git revert` 单点回滚。
 
 ## 变更历史
 
+- **2026-07-29 v3** Phase 2（Bug 收尾）执行完成：2.1 A3 全量完成（216 处，
+  合并了原两阶段设计，理由见执行记录）、F2 明确不做并写明原因；2.2 R1 完成
+  （含新发现的 shutdown 阻塞风险一并修复）；2.3 完成（含 E1 更正——
+  AGENTS.md:713 不该改、ADR 重编号、R3 漂移修复）；2.4 完成已确认部分
+  （policy_news/interactive_qa 取消注册，含比原计划大得多的实际改动面，
+  修了一个顺带发现的 storage.py 崩溃风险）；2.5 无操作。详见 Phase 2
+  执行记录小节。
 - **2026-07-29 v2** Phase 1（Mixin 升级）执行完成，1.1-1.3 落地，1.4 按计划延后。
   记录 storage.py 的隐藏依赖（`CACHE_STUB_TO_EMPTY_METHODS`）、B024 ABC 清理、
   5 个契约测试更新、Phase 2.4 的取消注册决策已确认。详见 Phase 1 执行记录小节。

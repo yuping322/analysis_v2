@@ -233,6 +233,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.tail(count)
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_stock_daily for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -339,6 +341,8 @@ class TushareDataSource(AbstractDataSource):
             df.index = pd.DatetimeIndex(df.index)
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_stock_minute for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -353,6 +357,8 @@ class TushareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_call_auction for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -460,6 +466,8 @@ class TushareDataSource(AbstractDataSource):
             df = df.sort_index()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_valuation for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -486,6 +494,8 @@ class TushareDataSource(AbstractDataSource):
             df.index = pd.DatetimeIndex(df.index)
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_index_valuation for {index_symbol}: {e}")
             return pd.DataFrame()
 
@@ -611,6 +621,8 @@ class TushareDataSource(AbstractDataSource):
             df = df[keep_cols]
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_financial for {symbol}, table={table}: {e}")
             return pd.DataFrame()
 
@@ -662,6 +674,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_finance_indicators for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -692,6 +706,8 @@ class TushareDataSource(AbstractDataSource):
                 df.index = pd.DatetimeIndex(df.index)
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_dividend for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -724,6 +740,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.tail(count)
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_index_daily for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -740,6 +758,8 @@ class TushareDataSource(AbstractDataSource):
                 return []
             return df["con_code"].tolist()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_index_components for {index_symbol}: {e}")
             return []
 
@@ -764,6 +784,8 @@ class TushareDataSource(AbstractDataSource):
             df.index = pd.DatetimeIndex(df.index)
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_industry_daily for {industry_name}: {e}")
             return pd.DataFrame()
 
@@ -775,6 +797,8 @@ class TushareDataSource(AbstractDataSource):
                 return []
             return df["index_code"].tolist()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_industry_list: {e}")
             return []
 
@@ -873,6 +897,8 @@ class TushareDataSource(AbstractDataSource):
                     time.sleep(0.05)
             return pd.DataFrame(rows)
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_industry_classification: {e}")
             return pd.DataFrame()
 
@@ -896,6 +922,8 @@ class TushareDataSource(AbstractDataSource):
             df.index = pd.DatetimeIndex(df.index)
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_bond_yield: {e}")
             return pd.DataFrame()
 
@@ -907,6 +935,8 @@ class TushareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_market_spot for {date}: {e}")
             return pd.DataFrame()
 
@@ -1008,6 +1038,8 @@ class TushareDataSource(AbstractDataSource):
             out = out.drop(columns=["date"])
             return out.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_money_flow for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -1041,6 +1073,8 @@ class TushareDataSource(AbstractDataSource):
             df.index = pd.DatetimeIndex(df.index)
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_north_money: {e}")
             return pd.DataFrame()
 
@@ -1093,6 +1127,8 @@ class TushareDataSource(AbstractDataSource):
             resp = resp[~resp.index.isna()].sort_index()
             return resp[~resp.index.duplicated(keep="last")]
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_south_money: {e}")
             return pd.DataFrame()
 
@@ -1137,6 +1173,8 @@ class TushareDataSource(AbstractDataSource):
                 df.index = pd.DatetimeIndex(df.index)
                 return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             if isinstance(e, (TypeError, AttributeError)):
                 logger.debug("get_north_money_holdings for %s: %s (expected for non-HK symbols)", symbol, e)
             else:
@@ -1197,6 +1235,8 @@ class TushareDataSource(AbstractDataSource):
         except NotImplementedError:
             raise
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_analyst_forecast for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -1230,6 +1270,8 @@ class TushareDataSource(AbstractDataSource):
             df.index = pd.DatetimeIndex(df.index)
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_shareholder_data for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -1322,6 +1364,8 @@ class TushareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_macro_indicator for {indicator_type}: {e}")
             return pd.DataFrame()
 
@@ -1349,6 +1393,8 @@ class TushareDataSource(AbstractDataSource):
                 dates = dates[-count:]
             return pd.DatetimeIndex(dates)
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_trading_calendar: {e}")
             return pd.DatetimeIndex([])
 
@@ -1370,6 +1416,8 @@ class TushareDataSource(AbstractDataSource):
                 "special_name": None,
             }
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_stock_info for {symbol}: {e}")
             return {}
 
@@ -1401,6 +1449,8 @@ class TushareDataSource(AbstractDataSource):
             df.index = pd.DatetimeIndex(df.index)
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_ah_premium for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -1433,6 +1483,8 @@ class TushareDataSource(AbstractDataSource):
             df.index = pd.DatetimeIndex(df.index)
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_margin_trading for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -1460,6 +1512,8 @@ class TushareDataSource(AbstractDataSource):
                 df["date"] = pd.to_datetime(df["date"])
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_dragon_tiger_list for {date}: {e}")
             return pd.DataFrame()
 
@@ -1490,6 +1544,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.set_index("date").sort_index()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_dragon_tiger_summary for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -1507,6 +1563,8 @@ class TushareDataSource(AbstractDataSource):
                 df["date"] = pd.to_datetime(df["date"])
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_limit_up_pool for {date}: {e}")
             return pd.DataFrame()
 
@@ -1524,6 +1582,8 @@ class TushareDataSource(AbstractDataSource):
                 df["date"] = pd.to_datetime(df["date"])
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_limit_down_pool for {date}: {e}")
             return pd.DataFrame()
 
@@ -1543,6 +1603,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.set_index("date").sort_index()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_limit_stats for {start_date}-{end_date}: {e}")
             return pd.DataFrame()
 
@@ -1562,6 +1624,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.set_index("date").sort_index()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_limit_list for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -1587,6 +1651,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.sort_index()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_equity_pledge for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -1620,6 +1686,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.sort_index()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_restricted_release for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -1648,6 +1716,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_goodwill_data for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -1672,6 +1742,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.sort_index()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_repurchase_data for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -1696,6 +1768,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_performance_forecast for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -1720,6 +1794,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_performance_express for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -1744,6 +1820,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.sort_index()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_institutional_research for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -1756,6 +1834,8 @@ class TushareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_broker_recommend for {report_date}: {e}")
             return pd.DataFrame()
 
@@ -1780,6 +1860,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.sort_index()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_chip_distribution for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -1791,6 +1873,8 @@ class TushareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_concept_list: {e}")
             return pd.DataFrame()
 
@@ -1802,6 +1886,8 @@ class TushareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_concept_constituents for {concept_code}: {e}")
             return pd.DataFrame()
 
@@ -1835,6 +1921,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.rename(columns=rename)
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_concept_detail for {date}: {e}")
             return pd.DataFrame()
 
@@ -1853,6 +1941,8 @@ class TushareDataSource(AbstractDataSource):
                 "industry": row.get("industry"),
             }
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_stock_industry for {symbol}: {e}")
             return {}
 
@@ -1871,6 +1961,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.sort_index()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_name_history for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -1883,6 +1975,8 @@ class TushareDataSource(AbstractDataSource):
                 return []
             return sorted(c for c in df["ts_code"].dropna().unique() if c)
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_stock_list: {e}")
             return []
 
@@ -1896,6 +1990,8 @@ class TushareDataSource(AbstractDataSource):
             codes = st_df["ts_code"].tolist()
             return [self._normalize_symbol(c) for c in codes if c]
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_st_stocks: {e}")
             return []
 
@@ -1908,6 +2004,8 @@ class TushareDataSource(AbstractDataSource):
             codes = df["ts_code"].tolist()
             return [self._normalize_symbol(c) for c in codes if c]
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_hk_stock_connect: {e}")
             return []
 
@@ -1919,6 +2017,8 @@ class TushareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_etf_list: {e}")
             return pd.DataFrame()
 
@@ -1949,6 +2049,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.tail(count)
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_etf_hist for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -1973,6 +2075,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.sort_index()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_fund_nav for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -2004,6 +2108,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.sort_index()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_fund_share for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -2015,6 +2121,8 @@ class TushareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_option_list: {e}")
             return pd.DataFrame()
 
@@ -2038,6 +2146,8 @@ class TushareDataSource(AbstractDataSource):
             df = df.sort_index()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_option_hist for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -2049,6 +2159,8 @@ class TushareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_convert_bond_list: {e}")
             return pd.DataFrame()
 
@@ -2072,6 +2184,8 @@ class TushareDataSource(AbstractDataSource):
             df = df.sort_index()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_convert_bond_hist for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -2107,6 +2221,8 @@ class TushareDataSource(AbstractDataSource):
             df["_source"] = "tushare"
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_fund_portfolio for {fund_code}: {e}")
             return pd.DataFrame()
 
@@ -2118,6 +2234,8 @@ class TushareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_lof_list: {e}")
             return pd.DataFrame()
 
@@ -2156,6 +2274,8 @@ class TushareDataSource(AbstractDataSource):
             df["_source"] = "tushare"
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_fund_list: {e}")
             return pd.DataFrame()
 
@@ -2171,6 +2291,8 @@ class TushareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_cpi_data: {e}")
             return pd.DataFrame()
 
@@ -2186,6 +2308,8 @@ class TushareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_ppi_data: {e}")
             return pd.DataFrame()
 
@@ -2201,6 +2325,8 @@ class TushareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_pmi_index: {e}")
             return pd.DataFrame()
 
@@ -2216,6 +2342,8 @@ class TushareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_m2_supply: {e}")
             return pd.DataFrame()
 
@@ -2231,6 +2359,8 @@ class TushareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_gdp: {e}")
             return pd.DataFrame()
 
@@ -2247,6 +2377,8 @@ class TushareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_gold_price: {e}")
             return pd.DataFrame()
 
@@ -2263,6 +2395,8 @@ class TushareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_crude_oil: {e}")
             return pd.DataFrame()
 
@@ -2307,6 +2441,8 @@ class TushareDataSource(AbstractDataSource):
                 result = result[result.index <= pd.Timestamp(end_date)]
             return result
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_commodity_futures_daily({symbol}): {e}")
             return pd.DataFrame()
 
@@ -2323,6 +2459,8 @@ class TushareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_shibor_rate: {e}")
             return pd.DataFrame()
 
@@ -2338,6 +2476,8 @@ class TushareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_social_financing: {e}")
             return pd.DataFrame()
 
@@ -2354,6 +2494,8 @@ class TushareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_foreign_trade: {e}")
             return pd.DataFrame()
 
@@ -2370,6 +2512,8 @@ class TushareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_currency_exchange_rate: {e}")
             return pd.DataFrame()
 
@@ -2472,6 +2616,8 @@ class TushareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return pd.concat(results, ignore_index=True)
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_macro_series: {e}")
             return pd.DataFrame()
 
@@ -2499,6 +2645,8 @@ class TushareDataSource(AbstractDataSource):
             df.index = pd.DatetimeIndex(df.index)
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_top_shareholders for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -2526,6 +2674,8 @@ class TushareDataSource(AbstractDataSource):
             df.index = pd.DatetimeIndex(df.index)
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_top10_float_shareholders for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -2549,6 +2699,8 @@ class TushareDataSource(AbstractDataSource):
             df.index = pd.DatetimeIndex(df.index)
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_institution_holdings for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -2576,6 +2728,8 @@ class TushareDataSource(AbstractDataSource):
             df.index = pd.DatetimeIndex(df.index)
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_shareholder_changes for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -2612,6 +2766,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.tail(count)
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_stock_weekly for {symbol}: {e}", exc_info=True)
             return pd.DataFrame()
 
@@ -2693,6 +2849,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.tail(count)
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_stock_monthly for {symbol}: {e}", exc_info=True)
             return pd.DataFrame()
 
@@ -2723,6 +2881,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.tail(count)
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_index_weekly for {symbol}: {e}", exc_info=True)
             return pd.DataFrame()
 
@@ -2753,6 +2913,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.tail(count)
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_index_monthly for {symbol}: {e}", exc_info=True)
             return pd.DataFrame()
 
@@ -2798,6 +2960,8 @@ class TushareDataSource(AbstractDataSource):
             df["_source"] = "tushare"
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_daily_basic for {symbol}: {e}", exc_info=True)
             return pd.DataFrame()
 
@@ -2822,6 +2986,8 @@ class TushareDataSource(AbstractDataSource):
             df = df.sort_index()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_adj_factor for {symbol}: {e}", exc_info=True)
             return pd.DataFrame()
 
@@ -2851,6 +3017,8 @@ class TushareDataSource(AbstractDataSource):
             df = df.sort_index()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_index_weight for {index_symbol}: {e}", exc_info=True)
             return pd.DataFrame()
 
@@ -2875,6 +3043,8 @@ class TushareDataSource(AbstractDataSource):
             df = df.sort_index()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_audit_opinion for {symbol}: {e}", exc_info=True)
             return pd.DataFrame()
 
@@ -2899,6 +3069,8 @@ class TushareDataSource(AbstractDataSource):
             df = df.sort_index()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_disclosure_date for {symbol}: {e}", exc_info=True)
             return pd.DataFrame()
 
@@ -2928,6 +3100,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.set_index("date")
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_dividend_plan for {symbol}: {e}", exc_info=True)
             return pd.DataFrame()
 
@@ -2946,6 +3120,8 @@ class TushareDataSource(AbstractDataSource):
             df = df.sort_index()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_management_holdings for {symbol}: {e}", exc_info=True)
             return pd.DataFrame()
 
@@ -2976,6 +3152,8 @@ class TushareDataSource(AbstractDataSource):
             df = df.sort_index()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_revenue_composition for {symbol}: {e}", exc_info=True)
             return pd.DataFrame()
 
@@ -3022,6 +3200,8 @@ class TushareDataSource(AbstractDataSource):
                 result = result[result["fetch_date"] <= pd.Timestamp(end_date)]
             return result
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_share_structure for {symbol}: {e}", exc_info=True)
             return pd.DataFrame()
 
@@ -3097,6 +3277,8 @@ class TushareDataSource(AbstractDataSource):
             df.index = pd.DatetimeIndex(df.index).sort_values()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_index_spot: {e}", exc_info=True)
             return pd.DataFrame()
 
@@ -3123,6 +3305,8 @@ class TushareDataSource(AbstractDataSource):
             )
             return summary
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_block_deal_summary for {date}: {e}", exc_info=True)
             return pd.DataFrame()
 
@@ -3138,6 +3322,8 @@ class TushareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             err_msg = f"get_block_trade for {date}: {e}"
             logger.error(err_msg, exc_info=True)
             return pd.DataFrame()
@@ -3176,6 +3362,8 @@ class TushareDataSource(AbstractDataSource):
             df = df.sort_index()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_index_minute for {symbol}: {e}", exc_info=True)
             return pd.DataFrame()
 
@@ -3230,6 +3418,8 @@ class TushareDataSource(AbstractDataSource):
             df["source_id"] = api_src
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.warning(f"get_news_flash (tushare): {e}")
             return pd.DataFrame()
 
@@ -3270,6 +3460,8 @@ class TushareDataSource(AbstractDataSource):
                 df["pub_date"] = pd.to_datetime(df["pub_date"], errors="coerce")
             return df.head(limit)
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.warning(f"get_analyst_report (tushare): {e}")
             return pd.DataFrame()
 
@@ -3330,6 +3522,8 @@ class TushareDataSource(AbstractDataSource):
             result = result.dropna(subset=["question"])
             return result.head(limit)
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.warning(f"get_interactive_qa (tushare): {e}")
             return pd.DataFrame()
 
@@ -3371,6 +3565,8 @@ class TushareDataSource(AbstractDataSource):
                 pass
             return df.head(limit)
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.warning(f"get_stock_announcement (tushare): {e}")
             return pd.DataFrame()
 
@@ -3407,6 +3603,8 @@ class TushareDataSource(AbstractDataSource):
                     df[col] = pd.to_numeric(df[col], errors="coerce")
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.warning(f"get_eco_calendar (tushare): {e}")
             return pd.DataFrame()
 
@@ -3439,6 +3637,8 @@ class TushareDataSource(AbstractDataSource):
                 ).dt.normalize()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.warning(f"get_policy_news (tushare): {e}")
             return pd.DataFrame()
 
@@ -3511,6 +3711,8 @@ class TushareDataSource(AbstractDataSource):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_fina_indicator for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -3548,6 +3750,8 @@ class TushareDataSource(AbstractDataSource):
                 df["symbol"] = df["ts_code"].apply(self._normalize_symbol)
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_dividend_detail for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -3598,6 +3802,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df[df["announce_date"] <= pd.Timestamp(end_date)]
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_pledge_detail for {symbol}: {e}")
             return pd.DataFrame()
 
@@ -3619,6 +3825,8 @@ class TushareDataSource(AbstractDataSource):
                 df = df.drop(columns=["symbols"])
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_theme_list: {e}")
             return pd.DataFrame()
 
@@ -3642,6 +3850,8 @@ class TushareDataSource(AbstractDataSource):
             ]
             return pd.DataFrame(rows)
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             logger.error(f"get_theme_basket for {theme_name}: {e}")
             return pd.DataFrame()
 

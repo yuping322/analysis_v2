@@ -1164,22 +1164,6 @@ class StorageDataSource(AbstractDataSource):
             return _set_date_index(df, dt_col)
         return df
 
-    def get_interactive_qa(self, symbol: str, limit: int = 100) -> pd.DataFrame:
-        """获取互动问答数据（从本地 Parquet 缓存）。"""
-        where: dict = {}
-        _add_symbol_where(where, symbol)
-        try:
-            df = self._manager.read(
-                "interactive_qa", where=where, order_by=["q_date DESC"]
-            )
-        except Exception:
-            return pd.DataFrame()
-        if df.empty:
-            return df
-        if "symbol" in df.columns:
-            df["symbol"] = df["symbol"].apply(_infer_exchange_suffix)
-        return df.head(limit)
-
     def get_performance_forecast(
         self,
         symbol: str,
@@ -1741,21 +1725,6 @@ class StorageDataSource(AbstractDataSource):
             "stock_announcement",
             where=where,
             order_by=["announce_date DESC"],
-            limit=limit,
-        )
-        return df
-
-    def get_interactive_qa(
-        self,
-        symbol: str,
-        limit: int = 100,
-    ) -> pd.DataFrame:
-        """读取互动易问答（DuckDB interactive_qa 表），表为空时返回空 DataFrame。"""
-        where = _add_symbol_where({}, symbol)
-        df = self._manager.read(
-            "interactive_qa",
-            where=where,
-            order_by=["q_date DESC"],
             limit=limit,
         )
         return df

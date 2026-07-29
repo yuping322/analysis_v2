@@ -2691,21 +2691,6 @@ class DataFetcher:
             logger.warning("  eco_calendar: %s", e)
         return 0
 
-    @register_handler("policy_news")
-    def _fetch_policy_news(self, ctx: FetchContext) -> int:
-        if self._should_skip("policy_news", ctx):
-            return 0
-        try:
-            df = self._ds.get_policy_news(
-                start_date=ctx.start_date_str, end_date=ctx.end_date_str
-            )
-            if df is not None and not df.empty:
-                self._upsert_write("policy_news", df)
-                return len(df)
-        except Exception as e:
-            logger.warning("  policy_news: %s", e)
-        return 0
-
     @register_handler("industry_news_sentiment")
     def _fetch_industry_news_sentiment(self, ctx: FetchContext) -> int:
         if self._should_skip("industry_news_sentiment", ctx):

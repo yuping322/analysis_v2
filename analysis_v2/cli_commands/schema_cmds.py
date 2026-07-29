@@ -19,10 +19,8 @@ SOURCELESS_TABLES = {
     "analyst_report": "仅 AKShare 有实现",
     "insider_trade": "仅 AKShare 有实现",
     "major_contract": "仅 AKShare 有实现",
-    "interactive_qa": "仅 AKShare 有实现",
     "stock_announcement": "仅 AKShare 有实现",
     "eco_calendar": "仅 AKShare 有实现",
-    "policy_news": "全部 adapter 返回空",
     "news_sentiment_daily": "由 daily_collect.py 写入 (2026-07-28 恢复)",
     "share_structure": "仅 Tushare/AKShare 有实现",
 }
@@ -166,10 +164,8 @@ def _classify_table(table) -> str:
         "analyst_report",
         "insider_trade",
         "major_contract",
-        "interactive_qa",
         "stock_announcement",
         "eco_calendar",
-        "policy_news",
         "news_sentiment_daily"  # DEPRECATED (2026-07-13),
     ):
         return "新闻资讯类（News & Events）"

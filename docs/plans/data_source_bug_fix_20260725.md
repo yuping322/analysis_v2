@@ -388,7 +388,7 @@ def test_source_strategy_subset_of_priority():
 
 ### E3. Bug R4 — `get_call_auction` 归属写 ADR
 
-**改文件**：`docs/adr/0006-call-auction-routing.md`（新建）
+**改文件**：`docs/adr/0010-call-auction-routing.md`（新建）
 
 内容写明：
 - `call_auction` 已列入"事件驱动 11 类按需实时拉"（AGENTS.md），但同时 router 优先级给 eastmoney
@@ -508,6 +508,6 @@ rg -n "load_event_panel" analysis_v2/ | grep -v event_live.py
 2. ✅ / ❌ 是否同意 PR-1 / PR-2 两段式提交？
 3. ✅ / ❌ E2 上抛 RuntimeError 后配套改 10 处调用方是否本次内一并做？
 4. ✅ / ❌ T2 修复后是否需要再跑一次 `normalize_dividend_detail.py`（幂等，现实风险 0；但确认下）？
-5. ✅ / ❌ ADR-0006 R4 是否本次写？还是 R3 跑通后单独写？
+5. ✅ / ❌ ADR-0010 R4 是否本次写？还是 R3 跑通后单独写？
 
 如 1-3 全 ✅ 即可开工 A 阶段。
