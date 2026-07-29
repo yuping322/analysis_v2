@@ -75,32 +75,50 @@ def _test_factor_equivalence(factor_name: str):
             pytest.fail(msg)
 
 
+def _financials_package_lines() -> list[str]:
+    """Iterate lines of analysis_v2/factors/financials/*.py in stable sorted order.
+
+    analysis_v2/factors/financials.py (a legacy monolithic module) is shadowed
+    by the analysis_v2/factors/financials/ package of the same name -- Python
+    resolves imports to the package, so the .py file is dead code and was
+    removed. This reads the live package instead, preserving the same
+    "scan @FactorRegistry.register(...) in file order" extraction logic.
+    """
+    _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    pkg_dir = os.path.join(_root, "analysis_v2/factors/financials")
+    lines: list[str] = []
+    for fname in sorted(os.listdir(pkg_dir)):
+        if not fname.endswith(".py"):
+            continue
+        with open(os.path.join(pkg_dir, fname)) as fh:
+            lines.extend(fh.readlines())
+    return lines
+
+
 def _extract_first_n_factors(n: int) -> list[str]:
-    """Extract first n factor names from financials.py in file order."""
+    """Extract first n factor names from the financials package in file order."""
     names: list[str] = []
     in_decorator = False
     single_line_pat = re.compile(r'@FactorRegistry\.register\("([^"]+)"')
     multi_line_pat = re.compile(r'"([^"]+)"')
-    _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(_root, "analysis_v2/factors/financials.py")) as fh:
-        for line in fh:
-            stripped = line.strip()
-            if in_decorator:
-                m = multi_line_pat.match(stripped)
-                if m:
-                    names.append(m.group(1))
-                    in_decorator = False
-                    if len(names) >= n:
-                        break
-                continue
-            if stripped.startswith("@FactorRegistry.register("):
-                m = single_line_pat.search(stripped)
-                if m:
-                    names.append(m.group(1))
-                    if len(names) >= n:
-                        break
-                else:
-                    in_decorator = True
+    for line in _financials_package_lines():
+        stripped = line.strip()
+        if in_decorator:
+            m = multi_line_pat.match(stripped)
+            if m:
+                names.append(m.group(1))
+                in_decorator = False
+                if len(names) >= n:
+                    break
+            continue
+        if stripped.startswith("@FactorRegistry.register("):
+            m = single_line_pat.search(stripped)
+            if m:
+                names.append(m.group(1))
+                if len(names) >= n:
+                    break
+            else:
+                in_decorator = True
     return names
 
 

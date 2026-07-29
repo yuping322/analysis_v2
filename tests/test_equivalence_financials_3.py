@@ -16,14 +16,30 @@ SYMBOLS = ["000001.SZ", "600000.SH"]
 END_DATE = "2026-05-15"
 
 
-_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+def _financials_package_text() -> str:
+    """Concatenate analysis_v2/factors/financials/*.py in stable sorted order.
+
+    analysis_v2/factors/financials.py (legacy monolithic module) is shadowed
+    by the analysis_v2/factors/financials/ package of the same name -- Python
+    resolves imports to the package, so the .py file was dead code and has
+    been removed. This reads the live package instead.
+    """
+    _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    pkg_dir = os.path.join(_root, "analysis_v2/factors/financials")
+    parts = []
+    for fname in sorted(os.listdir(pkg_dir)):
+        if fname.endswith(".py"):
+            with open(os.path.join(pkg_dir, fname)) as fh:
+                parts.append(fh.read())
+    return "\n".join(parts)
+
+
 _extracted = []
-with open(os.path.join(_root, "analysis_v2/factors/financials.py")) as fh:
-    text = fh.read()
-    # handle multi-line: @FactorRegistry.register(\n    "name", ...)
-    text = text.replace("\n", " ")
-    for m in re.finditer(r'@FactorRegistry\.register\(\s*"([^"]+)"', text):
-        _extracted.append(m.group(1))
+text = _financials_package_text()
+# handle multi-line: @FactorRegistry.register(\n    "name", ...)
+text = text.replace("\n", " ")
+for m in re.finditer(r'@FactorRegistry\.register\(\s*"([^"]+)"', text):
+    _extracted.append(m.group(1))
 _factor_names = _extracted[56:84]
 
 
