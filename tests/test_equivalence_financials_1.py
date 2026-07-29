@@ -31,12 +31,9 @@ def _test_factor_equivalence(factor_name: str):
 
     old_results = {}
     for sym in SYMBOLS:
-        try:
-            s = factor.compute(sym, end_date=END_DATE)
-            if s is not None and not s.empty:
-                old_results[sym] = s
-        except Exception:
-            pass
+        s = factor.compute(sym, end_date=END_DATE)
+        if s is not None and not s.empty:
+            old_results[sym] = s
 
     if not old_results:
         pytest.skip(f"No compute() results for {factor_name}")

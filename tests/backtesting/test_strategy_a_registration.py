@@ -79,31 +79,31 @@ class TestStrategyARegistry:
     """Tests that require the full strategies __init__ import chain.
 
     These tests are expensive because importing strategies.__init__
-    triggers DuckDB / parquet data loading.
+    triggers DuckDB / parquet data loading. A module-scoped fixture
+    loads the registry once to avoid repeated DuckDB connection churn.
     """
 
-    @pytest.mark.flaky(reruns=2, reruns_delay=10)
-    @pytest.mark.slow
-    def test_all_configs_registered(self):
-        """After full import, every config key matches a registered strategy."""
+    @pytest.fixture(scope="module")
+    def registry(self):
         from analysis_v2.strategies import strategy_registry
+        return strategy_registry
 
+    @pytest.mark.slow
+    def test_all_configs_registered(self, registry):
+        """After full import, every config key matches a registered strategy."""
         configs = _extract_configs_from_source()
-        registered_names = {m.name for m in strategy_registry.list()}
+        registered_names = {m.name for m in registry.list()}
         config_names = set(configs.keys())
         missing = config_names - registered_names
         assert not missing, f"Strategies not registered: {missing}"
         # Plus StrategyA_Base should NOT be registered
         assert "StrategyA_Base" not in registered_names
 
-    @pytest.mark.flaky(reruns=2, reruns_delay=10)
     @pytest.mark.slow
-    def test_registration_count(self):
+    def test_registration_count(self, registry):
         """Registry contains at least all strategy_a configs."""
-        from analysis_v2.strategies import strategy_registry
-
         configs = _extract_configs_from_source()
-        registered = {m.name for m in strategy_registry.list()}
+        registered = {m.name for m in registry.list()}
         for name in configs:
             assert name in registered, (
                 f"Config '{name}' not registered. "

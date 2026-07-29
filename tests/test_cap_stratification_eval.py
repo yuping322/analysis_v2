@@ -57,15 +57,12 @@ def _safe_eval(expr: str, panel: pd.DataFrame) -> pd.Series | None:
     safe: dict[str, Any] = {c: panel[c] for c in panel.columns}
     safe.update(_SAFE)
     safe.update({"np": np, "pd": pd})
-    try:
-        r = eval(expr, {"__builtins__": {}}, safe)
-        if isinstance(r, pd.Series):
-            return r.replace([np.inf, -np.inf], np.nan)
-        if isinstance(r, (int, float, np.number)):
-            return pd.Series(r, index=panel.index)
-        return None
-    except Exception:
-        return None
+    r = eval(expr, {"__builtins__": {}}, safe)
+    if isinstance(r, pd.Series):
+        return r.replace([np.inf, -np.inf], np.nan)
+    if isinstance(r, (int, float, np.number)):
+        return pd.Series(r, index=panel.index)
+    return None
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -118,10 +115,10 @@ class TestSimpleExpressions:
         assert result is not None
         assert isinstance(result, pd.Series)
 
-    def test_missing_column_returns_none(self, factor_panel):
-        """Referencing a non-existent column returns None (caught by except)."""
-        result = _safe_eval("nonexistent", factor_panel)
-        assert result is None
+    def test_missing_column_raises_nameerror(self, factor_panel):
+        """Referencing a non-existent column raises NameError."""
+        with pytest.raises(NameError):
+            _safe_eval("nonexistent", factor_panel)
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -319,19 +316,19 @@ class TestInvalidExpressions:
         assert result is None
 
     def test_unknown_identifier(self, factor_panel):
-        """Undefined identifier → None (caught by except)."""
-        result = _safe_eval("some_undefined_var", factor_panel)
-        assert result is None
+        """Undefined identifier raises NameError."""
+        with pytest.raises(NameError):
+            _safe_eval("some_undefined_var", factor_panel)
 
     def test_undefined_function(self, factor_panel):
-        """Calling an undefined function → None (caught by except)."""
-        result = _safe_eval("malicious_func(close)", factor_panel)
-        assert result is None
+        """Calling an undefined function raises NameError."""
+        with pytest.raises(NameError):
+            _safe_eval("malicious_func(close)", factor_panel)
 
     def test_import_attempt(self, factor_panel):
-        """Cannot call __import__ (empty __builtins__)."""
-        result = _safe_eval("__import__('os')", factor_panel)
-        assert result is None
+        """Cannot call __import__ (empty __builtins__) → NameError."""
+        with pytest.raises(NameError):
+            _safe_eval("__import__('os')", factor_panel)
 
     def test_division_by_zero_inf_cleaned(self, factor_panel):
         """Division by zero produces inf → cleaned to NaN."""
@@ -412,11 +409,11 @@ class TestReturnType:
         if result is not None:
             assert not np.isinf(result).any()
 
-    def test_empty_panel_returns_none(self):
-        """Empty panel (no columns) returns None for expressions."""
+    def test_empty_panel_raises_nameerror(self):
+        """Empty panel (no columns) raises NameError on column reference."""
         empty = pd.DataFrame()
-        result = _safe_eval("close", empty)
-        assert result is None
+        with pytest.raises(NameError):
+            _safe_eval("close", empty)
 
 
 # ═══════════════════════════════════════════════════════════════════

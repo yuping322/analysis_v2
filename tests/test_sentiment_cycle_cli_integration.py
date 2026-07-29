@@ -96,10 +96,6 @@ class TestCLISmoke:
         r = _run_cli("market", "sentiment", "verify", "--help", timeout=30)
         assert r.returncode == 0
 
-    @pytest.mark.xfail(
-        strict=False,
-        reason="Source bug: sentiment.py DuckDB query references change_pct not in FROM clause"
-    )
     def test_sentiment_verify_quick(self):
         """sentiment verify --quick 快速验证模式."""
         r = _run_cli("market", "sentiment", "verify", "--quick", timeout=180)
@@ -182,10 +178,6 @@ class TestSyntheticOutput:
 class TestVerifyOutput:
     """验证 sentiment-verify 的输出结构。"""
 
-    @pytest.mark.xfail(
-        strict=False,
-        reason="Source bug: sentiment.py DuckDB query references change_pct not in FROM clause"
-    )
     def test_verify_key_components(self):
         """verify 输出包含 S1、反转效应、结论三部分."""
         r = _run_cli("market", "sentiment", "verify", "--quick", timeout=180)

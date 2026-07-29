@@ -350,6 +350,22 @@ class TestReversal2Y:
                 last_b = df_batch["000001.sz"].dropna().iloc[-1]
                 assert last_s == pytest.approx(last_b)
 
+    def test_compute_empty(self):
+        ds = MagicMock()
+        ds.get_stock_daily.return_value = pd.DataFrame()
+        with patch.object(DataSourceContext, "get_data_source", return_value=ds):
+            f = Reversal5YFactor()
+            result = f.compute("X")
+            assert result.empty
+
+    def test_compute_batch_empty(self):
+        ds = MagicMock()
+        ds.get_stock_daily.return_value = pd.DataFrame()
+        with patch.object(DataSourceContext, "get_data_source", return_value=ds):
+            f = Reversal5YFactor()
+            result = f.compute_batch(["X", "Y"])
+            assert result.empty
+
 
 # ═══════════════════════════════════════════════════════════════════
 # 3. AQIFactor — 资产质量指数
@@ -528,6 +544,23 @@ class TestDEPI:
             df = f.compute_batch(["000001.sz"])
             assert df.empty
 
+    def test_compute_missing_cashflow_table(self):
+        ds = MagicMock()
+
+        def _fin(*_a, table="", **_kw):
+            return {
+                "cashflow": pd.DataFrame(),
+                "balance": pd.DataFrame(
+                    {"fixed_assets": [100.0]}, index=_make_series([1.0]).index
+                ),
+            }.get(table, pd.DataFrame())
+
+        ds.get_financial.side_effect = _fin
+        with patch.object(DataSourceContext, "get_data_source", return_value=ds):
+            f = DEPIFactor()
+            result = f.compute("X")
+            assert result.empty
+
 
 # ═══════════════════════════════════════════════════════════════════
 # 5. TATAFactor — 总应计利润/总资产
@@ -611,6 +644,14 @@ class TestTATA:
             f = TATAFactor()
             df = f.compute_batch(["000001.sz"])
             assert df.empty
+
+    def test_compute_empty(self):
+        ds = MagicMock()
+        ds.get_financial.return_value = pd.DataFrame()
+        with patch.object(DataSourceContext, "get_data_source", return_value=ds):
+            f = TATAFactor()
+            result = f.compute("X")
+            assert result.empty
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -698,6 +739,13 @@ class TestMScore:
                     df["000001.sz"].dropna().iloc[-1]
                 )
 
+    @patch.object(FactorRegistry, "get")
+    def test_compute_batch_empty_when_sub_returns_empty(self, mock_get):
+        mock_get.return_value = MockFactor()
+        f = MScoreCompositeFactor()
+        result = f.compute_batch(["X"])
+        assert result.empty
+
 
 # ═══════════════════════════════════════════════════════════════════
 # 7. AltmanZFactor — Z-Score
@@ -767,6 +815,20 @@ class TestAltmanZ:
             df = f.compute_batch(["000001.sz"])
             assert df.empty
 
+    @patch.object(FactorRegistry, "get")
+    def test_compute_empty_when_no_sub_factors(self, mock_get):
+        mock_get.return_value = None
+        f = AltmanZFactor()
+        result = f.compute("X")
+        assert result.empty
+
+    @patch.object(FactorRegistry, "get")
+    def test_compute_empty_when_sub_returns_empty(self, mock_get):
+        mock_get.return_value = MockFactor()
+        f = AltmanZFactor()
+        result = f.compute("X")
+        assert result.empty
+
 
 # ═══════════════════════════════════════════════════════════════════
 # 8. BABFactor — Betting Against Beta
@@ -825,6 +887,16 @@ class TestBAB:
             s = f.compute("000001.sz")
             assert s.iloc[0] == pytest.approx(0.5)
             assert s.iloc[-1] == pytest.approx(1.0)
+
+    @patch.object(FactorRegistry, "get")
+    def test_compute_batch_normal(self, mock_get):
+        dates = pd.date_range("2020-12-31", periods=3, freq="QE")
+        df = pd.DataFrame({"A": [0.8, 1.0, 1.2]}, index=dates)
+        mock_get.return_value = MockFactor(df=df)
+        f = BABFactor()
+        result = f.compute_batch(["A"])
+        assert not result.empty
+        assert result.loc[dates[-1], "A"] == pytest.approx(-1.2)
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -900,6 +972,13 @@ class TestSUE:
             vals = s.dropna()
             if len(vals) > 0:
                 assert vals.iloc[-1] < 0
+
+    @patch.object(FactorRegistry, "get")
+    def test_compute_empty_when_eps_empty(self, mock_get):
+        mock_get.return_value = MockFactor()
+        f = SUEFactor()
+        result = f.compute("X")
+        assert result.empty
 
 
 # ═══════════════════════════════════════════════════════════════════

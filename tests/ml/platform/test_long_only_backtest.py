@@ -22,12 +22,6 @@ from analysis_v2.ml.platform.components.backtest.long_only import (
     backtest_all,
     run_bt,
 )
-from analysis_v2.strategies.registry import (
-    ALL_STRATEGIES,
-    get_weights,
-)
-
-
 # ═══════════════════════════════════════════════════════════════════════
 #  Basic structural tests
 # ═══════════════════════════════════════════════════════════════════════
@@ -112,9 +106,44 @@ def test_run_bt_constant_factor(close_panel):
     cf = pd.DataFrame(0.5, index=close.index, columns=close.columns)
     result = run_bt(close, cf, top_k=5, min_stocks=1)
     assert isinstance(result, BTResult)
-    # avg_names < 5.0 because day 0 has 0 weight (T+1 shift) and first rebalance gap
     assert 0 < result.avg_names < 5.0
-    # No error should occur (no division by zero because all scores are equal)
+
+
+def test_run_bt_gapped_dates():
+    """Irregular dates with gaps: correct T+1 lag, no lookahead issues."""
+    rng = np.random.default_rng(7)
+    dates = pd.date_range("2024-01-01", periods=200, freq="B")
+    mask = np.ones(len(dates), dtype=bool)
+    mask[10:15] = False
+    mask[30:35] = False
+    mask[50:55] = False
+    dates_gapped = dates[mask]
+    stocks = [f"S{i:04d}" for i in range(30)]
+    close = pd.DataFrame(
+        10.0 * np.exp(np.cumsum(rng.normal(0, 0.02, (len(dates_gapped), 30)), axis=0)),
+        index=dates_gapped, columns=stocks,
+    )
+    factor = pd.DataFrame(
+        rng.normal(0, 1, (len(dates_gapped), 30)),
+        index=dates_gapped, columns=stocks,
+    )
+    result = run_bt(close, factor, top_k=15, rebalance="10d")
+    assert isinstance(result, BTResult)
+    assert result.total_trades > 0
+
+
+def test_run_bt_small_universe_below_top_k():
+    """Fewer stocks than top_k: select all available, no crash."""
+    rng = np.random.default_rng(8)
+    dates = pd.date_range("2024-01-01", periods=30, freq="B")
+    stocks = [f"S{i:04d}" for i in range(5)]
+    close = pd.DataFrame(
+        rng.standard_normal((30, 5)).cumsum(axis=0) + 10, index=dates, columns=stocks
+    )
+    factor = pd.DataFrame(rng.standard_normal((30, 5)), index=dates, columns=stocks)
+    result = run_bt(close, factor, top_k=30)
+    assert result.total_trades > 0
+    assert result.avg_names <= 5.0
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -136,10 +165,25 @@ def test_run_bt_basic_smoke(close_panel, seed):
     result = run_bt(close, fp, top_k=30, rebalance="weekly")
     assert result.total_trades > 0
     assert result.n_days > 0
-    # Total return could be negative for a random factor, but annualized ret
-    # and sharpe should be finite
     assert np.isfinite(result.annual_return)
     assert np.isfinite(result.sharpe_ratio)
+
+
+def test_run_bt_sharpe_and_drawdown(close_panel, seed):
+    """Sharpe and max drawdown are finite with valid data."""
+    rng = np.random.default_rng(seed)
+    n = min(100, len(close_panel))
+    k = len(close_panel.columns)
+    close = close_panel.iloc[:n]
+    fp = pd.DataFrame(
+        rng.uniform(0, 1, size=(n, k)),
+        index=close.index,
+        columns=close.columns,
+    )
+    result = run_bt(close, fp, top_k=20, rebalance="10d")
+    assert np.isfinite(result.sharpe_ratio)
+    assert np.isfinite(result.max_drawdown)
+    assert result.max_drawdown <= 0.0
 
 
 def test_run_bt_top_k_selection(close_panel, seed):
@@ -250,6 +294,21 @@ def test_rebalance_frequencies(close_panel, seed, rebalance):
     assert result.n_days > 0
 
 
+def test_run_bt_weekly_vs_daily_trades():
+    """Weekly rebalance produces fewer trades than daily on same data."""
+    rng = np.random.default_rng(11)
+    dates = pd.date_range("2024-01-01", periods=60, freq="B")
+    stocks = [f"S{i:04d}" for i in range(10)]
+    close = pd.DataFrame(
+        10.0 * np.exp(np.cumsum(rng.normal(0, 0.02, (60, 10)), axis=0)),
+        index=dates, columns=stocks,
+    )
+    factor = pd.DataFrame(rng.normal(0, 1, (60, 10)), index=dates, columns=stocks)
+    result_daily = run_bt(close, factor, top_k=5, rebalance="daily")
+    result_weekly = run_bt(close, factor, top_k=5, rebalance="weekly")
+    assert result_daily.total_trades >= result_weekly.total_trades
+
+
 # ═══════════════════════════════════════════════════════════════════════
 #  backtest_all integration
 # ═══════════════════════════════════════════════════════════════════════
@@ -284,6 +343,25 @@ def test_backtest_all(close_panel, seed):
     assert isinstance(results["Test1"]["P1"], BTResult)
 
 
+def test_backtest_all_multi_period(close_panel, seed):
+    """backtest_all across multiple time periods."""
+    rng = np.random.default_rng(seed)
+    n = 120
+    k = 20
+    close = close_panel.iloc[:n, :k]
+    factors = {
+        "f1": pd.DataFrame(rng.uniform(0, 1, size=(n, k)), index=close.index, columns=close.columns),
+    }
+    strategies = {"S1": {"f1": 1.0}}
+    periods = [
+        ("P1", "2024-01-01", "2024-03-31"),
+        ("P2", "2024-04-01", "2024-06-30"),
+    ]
+    results = backtest_all(close, factors, strategies, top_k=10, rebalance="weekly", periods=periods)
+    assert "P1" in results["S1"]
+    assert "P2" in results["S1"]
+
+
 # ═══════════════════════════════════════════════════════════════════════
 #  LongOnlyBacktestComponent
 # ═══════════════════════════════════════════════════════════════════════
@@ -304,6 +382,12 @@ class _MockContext:
         raise KeyError(name)
 
 
+def test_component_defaults():
+    """LongOnlyBacktestComponent default meta and parameters."""
+    comp = LongOnlyBacktestComponent()
+    assert comp.meta.name == "long_only_backtest"
+
+
 def test_component_call(close_panel, seed):
     """LongOnlyBacktestComponent returns a single-row DataFrame."""
     rng = np.random.default_rng(seed)
@@ -317,7 +401,7 @@ def test_component_call(close_panel, seed):
     df = comp(ctx)
 
     assert isinstance(df, pd.DataFrame)
-    assert df.shape[0] == 1  # single row
+    assert df.shape[0] == 1
     assert "total_return" in df.columns
     assert "sharpe_ratio" in df.columns
 
@@ -354,3 +438,37 @@ def test_long_only_backtest_wrapper(close_panel, seed):
     assert result.total_return == pytest.approx(expected.total_return, abs=1e-12)
     assert result.sharpe_ratio == pytest.approx(expected.sharpe_ratio, abs=1e-12)
     assert result.max_drawdown == pytest.approx(expected.max_drawdown, abs=1e-12)
+
+
+def test_long_only_default_parameters(close_panel, seed):
+    """LongOnlyBacktest with default parameters runs without error."""
+    rng = np.random.default_rng(seed)
+    n = min(100, len(close_panel))
+    close = close_panel.iloc[:n]
+    fp = pd.DataFrame(
+        rng.uniform(0, 1, size=(n, len(close.columns))),
+        index=close.index,
+        columns=close.columns,
+    )
+    bt = LongOnlyBacktest()
+    result = bt.run(close, fp)
+    assert isinstance(result, BTResult)
+    assert result.total_trades > 0
+
+
+def test_monthly_has_fewer_trades_than_weekly(close_panel, seed):
+    """Monthly rebalance has fewer or equal trades vs weekly."""
+    rng = np.random.default_rng(seed)
+    n = min(120, len(close_panel))
+    close = close_panel.iloc[:n, :30]
+    fp = pd.DataFrame(
+        rng.uniform(0, 1, size=(n, 30)),
+        index=close.index,
+        columns=close.columns,
+    )
+    bt_m = LongOnlyBacktest(top_k=15, rebalance="monthly")
+    bt_w = LongOnlyBacktest(top_k=15, rebalance="weekly")
+    r_m = bt_m.run(close, fp)
+    r_w = bt_w.run(close, fp)
+    if r_w.total_trades > 0:
+        assert r_m.total_trades <= r_w.total_trades

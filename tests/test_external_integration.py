@@ -271,7 +271,7 @@ class TestQuantGPTExportImport:
         assert report.registered == 7
         assert len(report.details) == 7
         # No factors should actually be registered
-        with pytest.raises(Exception):
+        with pytest.raises(ValueError):
             FactorRegistry.get("mom_20d")
 
     def test_duplicate_name_deduplication(self):

@@ -108,6 +108,7 @@ markers = [
     "migration_financial: migration tests for financial input tier",
     "migration_valuation: migration tests for valuation input tier",
     "flaky: marks tests as flaky (rerun on failure)",
+    "timeout: set test timeout in seconds (pytest-timeout)",
     "migration_macro: migration tests for macro input tier",
     "migration_mixed: migration tests for mixed input tier",
 ]

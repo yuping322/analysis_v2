@@ -1,0 +1,22 @@
+{
+  "timestamp": "2026-07-29T11:10:24.936281",
+  "summary": {
+    "total_tests": 25,
+    "passed": 25,
+    "failed": 0,
+    "issues": [
+      {
+        "severity": "info",
+        "location": "indicators/indicators.py / factors/volatility_extended.py",
+        "issue": "Garman-Klass variance can be negative when (2*ln2-1)*log_co^2 > 0.5*log_hl^2",
+        "suggestion": "Code uses np.maximum(gk_mean, 0) - OK, but verify all paths"
+      }
+    ],
+    "pass_rate": "25/25 (100.0%)"
+  },
+  "modules": {
+    "safe_divide": {
+      "tests": [
+        {
+          "name": "safe_divide_zero_denominator",
+          "passed": 

@@ -650,7 +650,7 @@ class TestDownloaderSymbols:
 
         plan = get_plan("bulk")
         dl = DataDownloader()
-        today = datetime.now().strftime("%Y-%m-%d")
+        today = "2026-06-15"
         all_syms = dl._get_symbols("all")
         symbols_map = {
             "all": all_syms,

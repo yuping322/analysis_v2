@@ -511,4 +511,18 @@ def test_summary():
     print("  8. Barra Factors - beta, leverage")
     print("  9. Technical Indicators - RSI, MACD, Stochastic")
     print("=" * 70)
-    assert True
+    test_classes = [
+        TestDivisionOperations,
+        TestVolatilityCalculations,
+        TestOverflowScenarios,
+        TestNaNInfinityPropagation,
+        TestRatioFactors,
+        TestSpecialFactors,
+        TestPrecisionScenarios,
+        TestBarraFactors,
+        TestTechnicalIndicators,
+    ]
+    assert len(test_classes) == 9
+    for cls in test_classes:
+        methods = [m for m in dir(cls) if m.startswith("test_")]
+        assert len(methods) > 0, f"{cls.__name__} has no test methods"

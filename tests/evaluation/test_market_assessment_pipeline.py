@@ -1,7 +1,7 @@
 """Tests for market_assessment pipeline functions.
 
 Tests the assess() wrapper, error handling paths, and edge cases
-that aren't covered by the presets/state tests in test_market_assessment_stats.py.
+that aren't covered by the presets/state tests in test_market_assessment_presets.py.
 
 Skips data-intensive assess() integration tests (requires real factor data).
 """

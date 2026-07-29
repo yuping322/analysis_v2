@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 import time
-from concurrent.futures import ThreadPoolExecutor, wait as _real_wait
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as _real_wait
 from unittest.mock import MagicMock, patch
 
 import pandas as pd
@@ -311,9 +311,46 @@ class TestPhase2IndividualTimeout:
 class TestPerSymbolTimeout:
     """验证 per-symbol compute TPE 也有同样的 timeout + shutdown(wait=False) 保护。"""
 
-    @pytest.mark.skip(reason="死锁: compute_batch 超时循环不退出")
+    @pytest.mark.timeout(30)
     def test_symbol_timeout_breaks_loop(self):
-        pytest.skip("跳过: compute_batch 超时循环死锁")
+        from analysis_v2.factors.base import FactorBase
+        from analysis_v2.data.abstract_data_source import DataSourceContext
+
+        class _FastFactor(FactorBase):
+            category = "test_tpe"
+
+            def compute(self, symbol, end_date=None, count=None, **_):
+                return pd.Series([1.0], index=[end_date or "2025-01-05"], name=symbol)
+
+        factor = _FastFactor(name="_tp_per_sym_test")
+        symbols = ["000001.SZ", "000002.SZ", "000003.SZ"]
+
+        call_count = [0]
+
+        def _mock_wait(fs, timeout=None, return_when=FIRST_COMPLETED):
+            call_count[0] += 1
+            if call_count[0] == 1:
+                return (set(), fs)
+            return _real_wait(fs, timeout=2, return_when=return_when)
+
+        shutdown_calls: list[tuple[bool, bool]] = []
+
+        original_shutdown = ThreadPoolExecutor.shutdown
+
+        def _track_shutdown(self, wait=True, cancel_futures=False):
+            shutdown_calls.append((wait, cancel_futures))
+            return original_shutdown(self, wait=wait, cancel_futures=cancel_futures)
+
+        with (
+            patch("concurrent.futures.wait", _mock_wait),
+            patch.object(ThreadPoolExecutor, "shutdown", _track_shutdown),
+            patch.object(DataSourceContext, "get_data_source", return_value=MagicMock()),
+            patch.object(DataSourceContext, "set_data_source"),
+        ):
+            result = factor.compute_batch(symbols, end_date="2025-01-05")
+
+        assert len(shutdown_calls) >= 1
+        assert shutdown_calls[0][0] is False
 
 
 # ═══════════════════════════════════════════════════════════════
