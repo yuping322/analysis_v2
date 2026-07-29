@@ -234,14 +234,30 @@ def _conform_to_schema(df: pd.DataFrame, table_name: str) -> pd.DataFrame:
     return df[expected]
 
 
-def generate(out_root: Path, n_symbols: int, n_days: int) -> dict[str, int]:
-    """生成样本数据，返回 {表名: 写出的分区数}。"""
+def generate(
+    out_root: Path,
+    n_symbols: int,
+    n_days: int,
+    tables: tuple[str, ...] = _TARGET_TABLES,
+) -> dict[str, int]:
+    """生成样本数据，返回 {表名: 写出的分区数}。
+
+    Args:
+        out_root: 输出根目录（相当于 data_cache/）。
+        n_symbols: 股票数量。
+        n_days: 交易日数量。
+        tables: 要生成哪些表，默认全部。调用方（如 conftest）可只传缺失的表，
+            避免重写已有数据。
+
+    注意：本函数会**覆盖**所指定表已存在的同名分区文件。调用方若需保护
+    已有数据，应自行先检查、只传真正缺失的表。
+    """
     rng = np.random.default_rng(SEED)
     symbols = _make_symbols(n_symbols)
     dates = pd.bdate_range(end="2025-12-31", periods=n_days)
 
     written: dict[str, int] = {}
-    for table_name in _TARGET_TABLES:
+    for table_name in tables:
         table = TABLES.get(table_name)
         if table is None:
             msg = f"表 {table_name!r} 不在 schema 注册表中"
