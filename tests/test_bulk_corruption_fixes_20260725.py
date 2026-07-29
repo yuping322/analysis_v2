@@ -95,9 +95,10 @@ class TestIndexValuationPostProcessDates:
 
         captured: dict[str, str] = {}
 
-        def fake_compute(indices, start_date, end_date, manager):
-            captured["start"] = start_date
-            captured["end"] = end_date
+        def fake_compute(start, end):
+            captured["start"] = start
+            captured["end"] = end
+            return 0
 
         def fake_derived():
             pass
@@ -110,22 +111,40 @@ class TestIndexValuationPostProcessDates:
         d._user_end_date = "2026-07-24"
         d._fetcher = MagicMock()
 
-        # call the post-processing block by simulating the daily plan path
-        plan = MagicMock()
-        plan.name = "daily"
-        today = "2026-07-26"
+        d._post_process_daily(today="2026-07-26")
 
-        # Re-evaluate the inline code by replicating the lines
-        post_end = d._user_end_date or today
-        post_start = d._user_start_date or post_end
-        dl_mod.compute_index_valuation(
-            indices=MagicMock(),
-            start_date=post_start,
-            end_date=post_end,
-            manager=MagicMock(),
-        )
         assert captured["end"] == "2026-07-24"
         assert captured["start"] == "2026-07-24"
+
+    def test_postprocess_falls_back_to_today(self, monkeypatch):
+        """没有 --start/--end 时后处理跑 today。"""
+        from analysis_v2.data_download import downloader as dl_mod
+
+        captured: dict[str, str] = {}
+
+        monkeypatch.setattr(
+            dl_mod,
+            "compute_index_valuation",
+            lambda start, end: captured.update(start=start, end=end),
+        )
+        monkeypatch.setattr(dl_mod, "compute_derived_columns", lambda: None)
+
+        d = dl_mod.DataDownloader.__new__(dl_mod.DataDownloader)
+        d._user_start_date = None
+        d._user_end_date = None
+        d._fetcher = MagicMock()
+
+        d._post_process_daily(today="2026-07-26")
+
+        assert captured == {"start": "2026-07-26", "end": "2026-07-26"}
+
+    def test_index_valuation_entrypoint_writes(self):
+        """downloader 绑定的入口必须是会落盘的 run()，而非只返回 DataFrame 的
+        compute_aggregation（后者的结果会被直接丢弃）。"""
+        from analysis_v2.data_download import compute_index_valuation as civ
+        from analysis_v2.data_download import downloader as dl_mod
+
+        assert dl_mod.compute_index_valuation is civ.run
 
 
 # ── Fix 4: --tables CLI argument ─────────────────────────────────────────

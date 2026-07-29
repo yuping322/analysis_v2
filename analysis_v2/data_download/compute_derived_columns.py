@@ -31,10 +31,12 @@ from pathlib import Path
 
 import duckdb
 
+from analysis_v2.core.config import MARKET_DATA_DIR, TEMP_STAGING_DIR
+
 logger = logging.getLogger(__name__)
 
-MARKET = "data_cache/market_data/daily"
-TMP = "data_cache/_data_legacy/derived_tmp"
+MARKET = str(MARKET_DATA_DIR / "daily")
+TMP = str(TEMP_STAGING_DIR / "derived_columns")
 
 
 def _elapsed(t0: float) -> str:
@@ -56,7 +58,6 @@ def run() -> bool:
     old_search = f"SET file_search_path = '{MARKET}'"
     con = duckdb.connect()
     con.execute(old_search)
-    abspath = str(Path.cwd()) + "/"
 
     # Stage 1: stock_valuation
     staging_v = _staging("stock_valuation", TMP)
@@ -67,12 +68,13 @@ def run() -> bool:
     con.execute(f"""
         COPY (
             WITH val AS (
-                SELECT symbol, date::DATE date,
-                       pe_ratio, pb_ratio, ps_ratio, pcf_ratio, peg_ratio,
+                SELECT symbol, date::DATE date, pub_date,
+                       pe_ratio, pe_ttm, pb_ratio, ps_ratio, pcf_ratio, peg_ratio,
                        market_cap, circulating_market_cap,
                        total_shares, circulating_shares,
                        dv_ratio, dv_ttm, turnover_ratio, _source
-                FROM read_parquet('stock_valuation/**/*.parquet', hive_partitioning=true)
+                FROM read_parquet('stock_valuation/**/*.parquet',
+                                  hive_partitioning=true, union_by_name=true)
             ),
             fi AS (
                 SELECT symbol, report_date::DATE report_date,
@@ -147,7 +149,7 @@ def run() -> bool:
                 GROUP BY v.symbol, v.date
             )
             SELECT
-                v.pe_ratio, v.pb_ratio,
+                v.pe_ratio, v.pe_ttm, v.pb_ratio,
                 COALESCE(v.ps_ratio, db.ps_ttm) AS ps_ratio,
                 COALESCE(v.pcf_ratio, db.pcf_ttm,
                     CASE WHEN cfr.cf_ttm IS NOT NULL AND cfr.cf_ttm != 0
@@ -160,7 +162,7 @@ def run() -> bool:
                          THEN ROUND(v.pe_ratio / ABS(fr.net_profit_yoy), 4)
                     END
                 ) AS peg_ratio,
-                v.symbol, v.date,
+                v.symbol, v.date, v.pub_date,
                 v.market_cap, v.circulating_market_cap,
                 v.total_shares, v.circulating_shares,
                 COALESCE(
@@ -194,7 +196,7 @@ def run() -> bool:
     """)
     logger.info("  stock_valuation done (%s)", _elapsed(t0))
 
-    vpath = f"{abspath}{staging_v_data}"
+    vpath = staging_v_data
     n_v, ps_n, pcf_n, peg_n, dv_n, dvttm_n, tr_n = con.execute(f"""
         SELECT count(*),
                count(CASE WHEN ps_ratio   IS NULL THEN 1 END),
@@ -220,6 +222,7 @@ def run() -> bool:
             SELECT
                 cl.symbol, cl.date::DATE date,
                 cl.open, cl.high, cl.low, cl.close, cl.pre_close,
+                cl."change", cl.change_pct,
                 CASE WHEN cl.amplitude IS NULL AND cl.pre_close IS NOT NULL AND cl.pre_close != 0
                      THEN ROUND((cl.high - cl.low) / cl.pre_close * 100, 2)
                      ELSE cl.amplitude
@@ -234,7 +237,7 @@ def run() -> bool:
     """)
     logger.info("  stock_daily done (%s)", _elapsed(t0))
 
-    dp = f"{abspath}{staging_d_data}"
+    dp = staging_d_data
     n_d, tr_n = con.execute(f"""
         SELECT count(*), count(CASE WHEN turnover_rate IS NULL THEN 1 END)
         FROM read_parquet('{dp}/**/*.parquet', hive_partitioning=true)
@@ -260,22 +263,42 @@ def run() -> bool:
 
     # Stage 3: Swap
     logger.info("Swapping staging to production...")
-    bk_v = Path(f"{MARKET}/stock_valuation_bak2")
-    bk_d = Path(f"{MARKET}/stock_daily_bak2")
-    if bk_v.exists():
-        shutil.rmtree(bk_v)
-    if bk_d.exists():
-        shutil.rmtree(bk_d)
-
-    Path(f"{MARKET}/stock_valuation").rename(bk_v)
-    Path(f"{MARKET}/stock_daily").rename(bk_d)
-    Path(staging_v_data).rename(f"{MARKET}/stock_valuation")
-    Path(staging_d_data).rename(f"{MARKET}/stock_daily")
-    shutil.rmtree(bk_v)
-    shutil.rmtree(bk_d)
+    _swap_in([
+        (staging_v_data, f"{MARKET}/stock_valuation"),
+        (staging_d_data, f"{MARKET}/stock_daily"),
+    ])
 
     logger.info("Swap done (%s)", _elapsed(t0))
     return True
+
+
+def _swap_in(pairs: list[tuple[str, str]]) -> None:
+    """把 staging 目录换到正式目录，失败时把已换掉的表全部回滚。
+
+    原实现在 rename 之间崩溃会留下"正式目录不存在"的状态，且备份紧接着
+    被 rmtree，无从恢复。这里保留备份直到全部 rename 成功。
+    """
+    backups: list[tuple[Path, Path]] = []  # (live, backup)
+    try:
+        for staging, live_str in pairs:
+            live = Path(live_str)
+            backup = live.with_name(live.name + "_bak2")
+            if backup.exists():
+                shutil.rmtree(backup)
+            if live.exists():
+                live.rename(backup)
+                backups.append((live, backup))
+            Path(staging).rename(live)
+    except Exception:
+        for live, backup in reversed(backups):
+            if live.exists():
+                shutil.rmtree(live)
+            backup.rename(live)
+        logger.exception("Swap failed, rolled back to previous data")
+        raise
+
+    for _, backup in backups:
+        shutil.rmtree(backup)
 
 
 if __name__ == "__main__":

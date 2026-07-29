@@ -312,7 +312,12 @@ class DataFetcher:
           拉历史全量再逐 partition upsert
         """
         if ctx.force or ctx.is_single_day or ctx.start_date is None:
-            return ctx.start_date_str, ctx.end_date_str
+            # ctx.start_date is None 时直接返回 None，不经过 ctx.start_date_str：
+            # 该 property 在真实 FetchContext 上等价（None → None），但在测试用
+            # MagicMock(ctx) 时会把 "start_date is None" 和 "start_date_str 是
+            # 自动生成的 Mock" 两件事拆开，导致下游把 Mock 当日期解析而崩溃。
+            start = ctx.start_date_str if ctx.start_date is not None else None
+            return start, ctx.end_date_str
         schema = get_table_schema(table_name)
         if schema is None or not schema.partition_by:
             return ctx.start_date_str, ctx.end_date_str
@@ -734,9 +739,16 @@ class DataFetcher:
         # 单日 / 增量 range（inc_start <= 7 天）都按日循环 bulk 调用，
         # 11047 symbols × 1 天 = 1 次 API（vs. per-symbol 11047 次）。
         inc_start, _ = self._incremental_range("stock_valuation", ctx)
-        inc_start_dt = pd.Timestamp(inc_start)
-        n_days = (ctx.end_date - inc_start_dt.to_pydatetime()).days + 1
-        if len(symbols) > 1 and 1 <= n_days <= 7:
+        # inc_start 可能是 None（ctx.start_date 为 None 时的原始语义）。
+        # pd.Timestamp(None) 会得到 NaT，之前直接拿 NaT 算 n_days 得到 NaN，
+        # 静默跳过 bulk 直落 per-symbol（上万次 API）；这里显式判 None 短路。
+        inc_start_dt = pd.Timestamp(inc_start) if inc_start is not None else None
+        n_days = (
+            (ctx.end_date - inc_start_dt.to_pydatetime()).days + 1
+            if inc_start_dt is not None
+            else 0
+        )
+        if inc_start_dt is not None and len(symbols) > 1 and 1 <= n_days <= 7:
             total = 0
             failed_days = 0
             for d in pd.date_range(inc_start_dt, ctx.end_date):
