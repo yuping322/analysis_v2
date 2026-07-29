@@ -1,0 +1,761 @@
+{
+  "group": "Price-volume microstructure",
+  "rationale": "Tests whether intraday structure (range, body, shadows) and event-driven flow proxies add alpha beyond vol-of-volume / prod_amt_std / low-vol.",
+  "n_candidates": 7,
+  "n_evaluated": 7,
+  "n_rejected": 0,
+  "evaluated": [
+    {
+      "name": "high_low_ratio",
+      "group": "Price-volume microstructure",
+      "available": true,
+      "quality": {
+        "coverage": 0.5258879779590109,
+        "nan_ratio": 0.4741120220409891,
+        "std": 2.319714006762712
+      },
+      "universe_density": 0.38291527000580294,
+      "eval": {
+        "name": "high_low_ratio",
+        "available": true,
+        "horizons": {
+          "h1": {
+            "n_dates": 255,
+            "ic_mean": -0.04950854289866776,
+            "ic_std": 0.16942896587311915,
+            "ic_ir": -2.079287709299606,
+            "ic_t": -4.6662,
+            "ic_p_value": 5e-06,
+            "ic_pos_pct": 0.33725490196078434,
+            "annual_ic": {
+              "ic_2024": -0.045380847325657836,
+              "ic_2025": 0.08288621505178334,
+              "ic_2026": -0.06060289960324401
+            },
+            "group_top_minus_bot": -0.0012342030729481923,
+            "group_top_annual": -0.40225602815514716,
+            "group_bot_annual": -0.09123685377220273
+          },
+          "h5": {
+            "n_dates": 251,
+            "ic_mean": -0.05840014950764551,
+            "ic_std": 0.16631704726899302,
+            "ic_ir": -2.304592093910265,
+            "ic_t": -5.5631,
+            "ic_p_value": 0.0,
+            "ic_pos_pct": 0.3665338645418327,
+            "annual_ic": {
+              "ic_2024": -0.051194806067001476,
+              "ic_2025": 0.11355175628188638,
+              "ic_2026": -0.07726839543650671
+            },
+            "group_top_minus_bot": -0.0029496865068497063,
+            "group_top_annual": -1.0458923217776424,
+            "group_bot_annual": -0.3025713220515164
+          },
+          "h20": {
+            "n_dates": 237,
+            "ic_mean": -0.03431883346168337,
+            "ic_std": 0.14687154752836246,
+            "ic_ir": -1.3455001542520308,
+            "ic_t": -3.5972,
+            "ic_p_value": 0.000392,
+            "ic_pos_pct": 0.4050632911392405,
+            "annual_ic": {
+              "ic_2024": -0.037786556229800206,
+              "ic_2025": 0.3548065304702701,
+              "ic_2026": -0.03724737795563036
+            },
+            "group_top_minus_bot": 0.006822848663388966,
+            "group_top_annual": 1.7587336947641665,
+            "group_bot_annual": 0.039375831590147334
+          }
+        },
+        "quality": {
+          "coverage": 0.39261753731343285,
+          "nan_ratio": 0.6073824626865671,
+          "std": 2.1340925691529713
+        }
+      },
+      "walk_forward": {
+        "name": "high_low_ratio",
+        "n_folds": 3,
+        "oos_ic_mean": -0.025652503191084804,
+        "oos_ic_std": 0.036278117921651226,
+        "train_ic_mean": -0.040380633311979046,
+        "embargo_days": 10,
+        "cost_bps_estimate": 15.0,
+        "folds": [
+          {
+            "train_start": "2024-01-01",
+            "train_end": "2024-06-14",
+            "test_start": "2024-07-01",
+            "test_end": "2024-09-09",
+            "train_ic": -0.06645353558569717,
+            "oos_ic": -0.07695750957325441
+          },
+          {
+            "train_start": "2024-08-15",
+            "train_end": "2025-01-29",
+            "test_start": "2025-02-13",
+            "test_end": "2025-04-24",
+            "train_ic": -0.05468836435023996,
+            "oos_ic": 0.0
+          },
+          {
+            "train_start": "2025-04-01",
+            "train_end": "2025-09-15",
+            "test_start": "2025-09-30",
+            "test_end": "2025-12-09",
+            "train_ic": 0.0,
+            "oos_ic": 0.0
+          }
+        ],
+        "oos_sign_unanimous": false,
+        "oos_sign_split": {
+          "pos": 0,
+          "neg": 1,
+          "zero": 2
+        },
+        "oos_ic_cost_adj": -0.029852503191084803
+      },
+      "corr_vs_baseline": {
+        "MA20": 0.3143552119432513,
+        "MA60": 0.31695891665307824,
+        "DOWNSIDE_RISK": 0.6603576056584883,
+        "ATR_NORM": 0.5354395428659979,
+        "PARKINSON_VOL": 0.5180276392780062,
+        "VOL_20": -0.11445577199303157
+      }
+    },
+    {
+      "name": "close_open_ratio",
+      "group": "Price-volume microstructure",
+      "available": true,
+      "quality": {
+        "coverage": 0.5295690697169566,
+        "nan_ratio": 0.4704309302830434,
+        "std": 1.4260306978690642
+      },
+      "universe_density": 0.3865721951246662,
+      "eval": {
+        "name": "close_open_ratio",
+        "available": true,
+        "horizons": {
+          "h1": {
+            "n_dates": 255,
+            "ic_mean": -0.014538761022022843,
+            "ic_std": 0.16179694768725872,
+            "ic_ir": -0.8315382648113961,
+            "ic_t": -1.4349,
+            "ic_p_value": 0.152541,
+            "ic_pos_pct": 0.4470588235294118,
+            "annual_ic": {
+              "ic_2024": -0.018789869225076503,
+              "ic_2025": -0.1386827442930835,
+              "ic_2026": -0.0033966326911846743
+            },
+            "group_top_minus_bot": -0.0002770946227546239,
+            "group_top_annual": -0.23117604519446883,
+            "group_bot_annual": -0.1613482002603036
+          },
+          "h5": {
+            "n_dates": 251,
+            "ic_mean": -0.01162682971673224,
+            "ic_std": 0.14498895942378562,
+            "ic_ir": -0.8875126864190508,
+            "ic_t": -1.2705,
+            "ic_p_value": 0.2051,
+            "ic_pos_pct": 0.46215139442231074,
+            "annual_ic": {
+              "ic_2024": -0.013832972819269637,
+              "ic_2025": -0.18820806449625482,
+              "ic_2026": -0.0028269715742591803
+            },
+            "group_top_minus_bot": 4.2822427567552196e-07,
+            "group_top_annual": -0.6084106979143471,
+            "group_bot_annual": -0.6085186104318173
+          },
+          "h20": {
+            "n_dates": 237,
+            "ic_mean": -0.018854749396741578,
+            "ic_std": 0.1269874053848943,
+            "ic_ir": -1.1845919940171807,
+            "ic_t": -2.2858,
+            "ic_p_value": 0.023155,
+            "ic_pos_pct": 0.46835443037974683,
+            "annual_ic": {
+              "ic_2024": -0.017292372511176473,
+              "ic_2025": -0.41253898543190665,
+              "ic_2026": -0.01111281509996279
+            },
+            "group_top_minus_bot": -0.0022043712244162656,
+            "group_top_annual": 0.9213007878388525,
+            "group_bot_annual": 1.4768023363917515
+          }
+        },
+        "quality": {
+          "coverage": 0.39261753731343285,
+          "nan_ratio": 0.6073824626865671,
+          "std": 1.2497135675226527
+        }
+      },
+      "walk_forward": {
+        "name": "close_open_ratio",
+        "n_folds": 3,
+        "oos_ic_mean": -0.00791118540217372,
+        "oos_ic_std": 0.011188105690202127,
+        "train_ic_mean": -0.010044604665848568,
+        "embargo_days": 10,
+        "cost_bps_estimate": 15.0,
+        "folds": [
+          {
+            "train_start": "2024-01-01",
+            "train_end": "2024-06-14",
+            "test_start": "2024-07-01",
+            "test_end": "2024-09-09",
+            "train_ic": 0.010459502311980434,
+            "oos_ic": -0.023733556206521164
+          },
+          {
+            "train_start": "2024-08-15",
+            "train_end": "2025-01-29",
+            "test_start": "2025-02-13",
+            "test_end": "2025-04-24",
+            "train_ic": -0.04059331630952614,
+            "oos_ic": 0.0
+          },
+          {
+            "train_start": "2025-04-01",
+            "train_end": "2025-09-15",
+            "test_start": "2025-09-30",
+            "test_end": "2025-12-09",
+            "train_ic": 0.0,
+            "oos_ic": 0.0
+          }
+        ],
+        "oos_sign_unanimous": false,
+        "oos_sign_split": {
+          "pos": 0,
+          "neg": 1,
+          "zero": 2
+        },
+        "oos_ic_cost_adj": -0.012111185402173721
+      },
+      "corr_vs_baseline": {
+        "MA20": 0.35945809568368353,
+        "MA60": 0.3588752468394356,
+        "DOWNSIDE_RISK": 0.016230704843450138,
+        "ATR_NORM": -0.012741637418298918,
+        "PARKINSON_VOL": 0.03171572441288317,
+        "VOL_20": 0.031831635824508334
+      }
+    },
+    {
+      "name": "body_ratio",
+      "group": "Price-volume microstructure",
+      "available": true,
+      "quality": {
+        "coverage": 0.5300351327340996,
+        "nan_ratio": 0.46996486726590037,
+        "std": 0.5311317832363621
+      },
+      "universe_density": 0.38708959184110503,
+      "eval": {
+        "name": "body_ratio",
+        "available": true,
+        "horizons": {
+          "h1": {
+            "n_dates": 256,
+            "ic_mean": -0.01179902535103191,
+            "ic_std": 0.1388188713437089,
+            "ic_ir": -0.6942978905168788,
+            "ic_t": -1.3599,
+            "ic_p_value": 0.175052,
+            "ic_pos_pct": 0.453125,
+            "annual_ic": {
+              "ic_2024": -0.019499732657471115,
+              "ic_2025": -0.0972291492434428,
+              "ic_2026": 0.0049467030163263545
+            },
+            "group_top_minus_bot": -0.0004333880973905551,
+            "group_top_annual": -0.23893035545142083,
+            "group_bot_annual": -0.12971655490900094
+          },
+          "h5": {
+            "n_dates": 252,
+            "ic_mean": -0.007403129811420492,
+            "ic_std": 0.11907929409023653,
+            "ic_ir": -0.5969052636367438,
+            "ic_t": -0.9869,
+            "ic_p_value": 0.324635,
+            "ic_pos_pct": 0.5,
+            "annual_ic": {
+              "ic_2024": -0.010581618977266212,
+              "ic_2025": -0.1251319715011641,
+              "ic_2026": 0.0018289831292508613
+            },
+            "group_top_minus_bot": -0.0008319022280842059,
+            "group_top_annual": -0.6827255201240825,
+            "group_bot_annual": -0.47308615864686265
+          },
+          "h20": {
+            "n_dates": 237,
+            "ic_mean": -0.00977975418533246,
+            "ic_std": 0.10910963513244107,
+            "ic_ir": -1.039898443907362,
+            "ic_t": -1.3799,
+            "ic_p_value": 0.168932,
+            "ic_pos_pct": 0.46835443037974683,
+            "annual_ic": {
+              "ic_2024": -0.01447936584121291,
+              "ic_2025": -0.2515811283910909,
+              "ic_2026": 0.008873744269719782
+            },
+            "group_top_minus_bot": -0.0009088195271437396,
+            "group_top_annual": 0.7402767406924183,
+            "group_bot_annual": 0.9692992615326407
+          }
+        },
+        "quality": {
+          "coverage": 0.39255783582089554,
+          "nan_ratio": 0.6074421641791045,
+          "std": 0.5257323768065567
+        }
+      },
+      "walk_forward": {
+        "name": "body_ratio",
+        "n_folds": 3,
+        "oos_ic_mean": -0.0053515721294072555,
+        "oos_ic_std": 0.0075682658854256055,
+        "train_ic_mean": -0.010980776445694765,
+        "embargo_days": 10,
+        "cost_bps_estimate": 15.0,
+        "folds": [
+          {
+            "train_start": "2024-01-01",
+            "train_end": "2024-06-14",
+            "test_start": "2024-07-01",
+            "test_end": "2024-09-09",
+            "train_ic": 0.0009442043790437065,
+            "oos_ic": -0.016054716388221767
+          },
+          {
+            "train_start": "2024-08-15",
+            "train_end": "2025-01-29",
+            "test_start": "2025-02-13",
+            "test_end": "2025-04-24",
+            "train_ic": -0.033886533716128,
+            "oos_ic": 0.0
+          },
+          {
+            "train_start": "2025-04-01",
+            "train_end": "2025-09-15",
+            "test_start": "2025-09-30",
+            "test_end": "2025-12-09",
+            "train_ic": 0.0,
+            "oos_ic": 0.0
+          }
+        ],
+        "oos_sign_unanimous": false,
+        "oos_sign_split": {
+          "pos": 0,
+          "neg": 1,
+          "zero": 2
+        },
+        "oos_ic_cost_adj": -0.009551572129407255
+      },
+      "corr_vs_baseline": {
+        "MA20": 0.0862312345722595,
+        "MA60": 0.07380500316507918,
+        "DOWNSIDE_RISK": 0.3010285171614749,
+        "ATR_NORM": 0.009603777025431817,
+        "PARKINSON_VOL": 0.03860234654318526,
+        "VOL_20": -0.11751639209396604
+      }
+    },
+    {
+      "name": "close_location_value",
+      "group": "Price-volume microstructure",
+      "available": true,
+      "quality": {
+        "coverage": 0.5301314860690255,
+        "nan_ratio": 0.4698685139309745,
+        "std": 0.31424672002100124
+      },
+      "universe_density": 0.3871198069285249,
+      "eval": {
+        "name": "close_location_value",
+        "available": true,
+        "horizons": {
+          "h1": {
+            "n_dates": 256,
+            "ic_mean": -0.005403023686737158,
+            "ic_std": 0.14131513479969995,
+            "ic_ir": -0.4717176086175483,
+            "ic_t": -0.6117,
+            "ic_p_value": 0.541254,
+            "ic_pos_pct": 0.4921875,
+            "annual_ic": {
+              "ic_2024": -0.010018442872643349,
+              "ic_2025": -0.08408745933094935,
+              "ic_2026": 0.005265296719409483
+            },
+            "group_top_minus_bot": -0.00014254691171319996,
+            "group_top_annual": -0.1889210004237545,
+            "group_bot_annual": -0.15299917867202814
+          },
+          "h5": {
+            "n_dates": 252,
+            "ic_mean": -0.0018043569117278911,
+            "ic_std": 0.12556034849352554,
+            "ic_ir": -0.3855711506590879,
+            "ic_t": -0.2281,
+            "ic_p_value": 0.819736,
+            "ic_pos_pct": 0.4523809523809524,
+            "annual_ic": {
+              "ic_2024": -0.0024977206484700057,
+              "ic_2025": -0.0712821413596382,
+              "ic_2026": 0.001264887822389623
+            },
+            "group_top_minus_bot": -0.0004195486763132099,
+            "group_top_annual": -0.5414259780039923,
+            "group_bot_annual": -0.4356997115730634
+          },
+          "h20": {
+            "n_dates": 237,
+            "ic_mean": -0.004753075998518779,
+            "ic_std": 0.10473202559851104,
+            "ic_ir": -0.23738564541232623,
+            "ic_t": -0.6987,
+            "ic_p_value": 0.485449,
+            "ic_pos_pct": 0.5021097046413502,
+            "annual_ic": {
+              "ic_2024": 0.0011799307951226475,
+              "ic_2025": -0.20417153471230876,
+              "ic_2026": -0.013458593897203159
+            },
+            "group_top_minus_bot": -0.0013874656518314773,
+            "group_top_annual": 0.7771833844479233,
+            "group_bot_annual": 1.1268247287094555
+          }
+        },
+        "quality": {
+          "coverage": 0.39255783582089554,
+          "nan_ratio": 0.6074421641791045,
+          "std": 0.3069732024748446
+        }
+      },
+      "walk_forward": {
+        "name": "close_location_value",
+        "n_folds": 3,
+        "oos_ic_mean": -0.004982227345618599,
+        "oos_ic_std": 0.007045933482999931,
+        "train_ic_mean": -0.006066529851754407,
+        "embargo_days": 10,
+        "cost_bps_estimate": 15.0,
+        "folds": [
+          {
+            "train_start": "2024-01-01",
+            "train_end": "2024-06-14",
+            "test_start": "2024-07-01",
+            "test_end": "2024-09-09",
+            "train_ic": 0.00433606876844574,
+            "oos_ic": -0.014946682036855799
+          },
+          {
+            "train_start": "2024-08-15",
+            "train_end": "2025-01-29",
+            "test_start": "2025-02-13",
+            "test_end": "2025-04-24",
+            "train_ic": -0.02253565832370896,
+            "oos_ic": 0.0
+          },
+          {
+            "train_start": "2025-04-01",
+            "train_end": "2025-09-15",
+            "test_start": "2025-09-30",
+            "test_end": "2025-12-09",
+            "train_ic": 0.0,
+            "oos_ic": 0.0
+          }
+        ],
+        "oos_sign_unanimous": false,
+        "oos_sign_split": {
+          "pos": 0,
+          "neg": 1,
+          "zero": 2
+        },
+        "oos_ic_cost_adj": -0.009182227345618599
+      },
+      "corr_vs_baseline": {
+        "MA20": 0.34975632720858957,
+        "MA60": 0.360698619050776,
+        "DOWNSIDE_RISK": 0.049050380580194744,
+        "ATR_NORM": -0.02007688884585764,
+        "PARKINSON_VOL": 0.008613831395971775,
+        "VOL_20": 0.052758929337210776
+      }
+    },
+    {
+      "name": "lower_shadow_ratio",
+      "group": "Price-volume microstructure",
+      "available": true,
+      "quality": {
+        "coverage": 0.518209169938833,
+        "nan_ratio": 0.48179083006116696,
+        "std": 0.2036825382255579
+      },
+      "universe_density": 0.38187176892909225,
+      "eval": {
+        "name": "lower_shadow_ratio",
+        "available": true,
+        "horizons": {
+          "h1": {
+            "n_dates": 251,
+            "ic_mean": 0.008549151539699805,
+            "ic_std": 0.0999474904511654,
+            "ic_ir": 0.7883850533430035,
+            "ic_t": 1.3552,
+            "ic_p_value": 0.176592,
+            "ic_pos_pct": 0.5537848605577689,
+            "annual_ic": {
+              "ic_2024": 0.00783290271042479,
+              "ic_2025": -0.015550648552436902,
+              "ic_2026": 0.010595653425958354
+            },
+            "group_top_minus_bot": 0.00019098521795700256,
+            "group_top_annual": -0.1358971649547881,
+            "group_bot_annual": -0.18402543987995273
+          },
+          "h5": {
+            "n_dates": 247,
+            "ic_mean": 0.004527581126454784,
+            "ic_std": 0.09294774531971403,
+            "ic_ir": 0.41187101250165764,
+            "ic_t": 0.7656,
+            "ic_p_value": 0.444676,
+            "ic_pos_pct": 0.5222672064777328,
+            "annual_ic": {
+              "ic_2024": 0.0062375791577290035,
+              "ic_2025": -0.027896198272260392,
+              "ic_2026": 0.0016978104543347273
+            },
+            "group_top_minus_bot": 8.171266153785342e-05,
+            "group_top_annual": -0.37210281607645435,
+            "group_bot_annual": -0.3926944067839934
+          },
+          "h20": {
+            "n_dates": 232,
+            "ic_mean": 0.006263322469879938,
+            "ic_std": 0.08462105817538633,
+            "ic_ir": 0.9751287583249721,
+            "ic_t": 1.1274,
+            "ic_p_value": 0.260752,
+            "ic_pos_pct": 0.5387931034482759,
+            "annual_ic": {
+              "ic_2024": 0.01413131792675383,
+              "ic_2025": -0.12406668983574515,
+              "ic_2026": -0.010455649223559587
+            },
+            "group_top_minus_bot": 0.00036909190026052,
+            "group_top_annual": 1.5335763408931558,
+            "group_bot_annual": 1.4405651820275047
+          }
+        },
+        "quality": {
+          "coverage": 0.38528731343283584,
+          "nan_ratio": 0.6147126865671642,
+          "std": 0.20126704670035644
+        }
+      },
+      "walk_forward": {
+        "name": "lower_shadow_ratio",
+        "n_folds": 3,
+        "oos_ic_mean": 0.0009084841728286126,
+        "oos_ic_std": 0.0012847906384155267,
+        "train_ic_mean": 0.0042885701759496336,
+        "embargo_days": 10,
+        "cost_bps_estimate": 15.0,
+        "folds": [
+          {
+            "train_start": "2024-01-01",
+            "train_end": "2024-06-14",
+            "test_start": "2024-07-01",
+            "test_end": "2024-09-09",
+            "train_ic": 0.013550385983361668,
+            "oos_ic": 0.0027254525184858378
+          },
+          {
+            "train_start": "2024-08-15",
+            "train_end": "2025-01-29",
+            "test_start": "2025-02-13",
+            "test_end": "2025-04-24",
+            "train_ic": -0.0006846754555127675,
+            "oos_ic": 0.0
+          },
+          {
+            "train_start": "2025-04-01",
+            "train_end": "2025-09-15",
+            "test_start": "2025-09-30",
+            "test_end": "2025-12-09",
+            "train_ic": 0.0,
+            "oos_ic": 0.0
+          }
+        ],
+        "oos_sign_unanimous": false,
+        "oos_sign_split": {
+          "pos": 1,
+          "neg": 0,
+          "zero": 2
+        },
+        "oos_ic_cost_adj": -0.003291515827171387
+      },
+      "corr_vs_baseline": {
+        "MA20": 0.08967953352757112,
+        "MA60": 0.10325782601920687,
+        "DOWNSIDE_RISK": 0.05120991756041565,
+        "ATR_NORM": -0.023735794209376198,
+        "PARKINSON_VOL": -0.026754819990899136,
+        "VOL_20": 0.026610416785719317
+      }
+    },
+    {
+      "name": "upper_shadow_ratio",
+      "group": "Price-volume microstructure",
+      "available": true,
+      "quality": {
+        "coverage": 0.5183586652244979,
+        "nan_ratio": 0.4816413347755021,
+        "std": 0.2167454614822601
+      },
+      "universe_density": 0.38194950677536665,
+      "eval": {
+        "name": "upper_shadow_ratio",
+        "available": true,
+        "horizons": {
+          "h1": {
+            "n_dates": 251,
+            "ic_mean": -0.008789025996834973,
+            "ic_std": 0.1040048198142737,
+            "ic_ir": -0.8026245231388754,
+            "ic_t": -1.3388,
+            "ic_p_value": 0.181843,
+            "ic_pos_pct": 0.46613545816733065,
+            "annual_ic": {
+              "ic_2024": -0.017187181204973142,
+              "ic_2025": -0.05065050290176155,
+              "ic_2026": 0.009335545632054382
+            },
+            "group_top_minus_bot": -0.0003833744403652808,
+            "group_top_annual": -0.19103004267344328,
+            "group_bot_annual": -0.09441968370139252
+          },
+          "h5": {
+            "n_dates": 247,
+            "ic_mean": -0.00784921331467232,
+            "ic_std": 0.09597187172345831,
+            "ic_ir": -0.650908632913516,
+            "ic_t": -1.2854,
+            "ic_p_value": 0.199869,
+            "ic_pos_pct": 0.4493927125506073,
+            "annual_ic": {
+              "ic_2024": -0.008837853944234765,
+              "ic_2025": -0.09901717474786387,
+              "ic_2026": -0.0033948683402708992
+            },
+            "group_top_minus_bot": -0.00012078048964699268,
+            "group_top_annual": -0.32990189259952846,
+            "group_bot_annual": -0.2994652092084863
+          },
+          "h20": {
+            "n_dates": 232,
+            "ic_mean": -0.02093045362467541,
+            "ic_std": 0.08435627317754135,
+            "ic_ir": -2.0365336221692862,
+            "ic_t": -3.7792,
+            "ic_p_value": 0.0002,
+            "ic_pos_pct": 0.40086206896551724,
+            "annual_ic": {
+              "ic_2024": -0.02135115431745206,
+              "ic_2025": -0.1650434147748604,
+              "ic_2026": -0.015240248259690179
+            },
+            "group_top_minus_bot": -0.003396717975602377,
+            "group_top_annual": 1.184864023873172,
+            "group_bot_annual": 2.040836953724971
+          }
+        },
+        "quality": {
+          "coverage": 0.38528731343283584,
+          "nan_ratio": 0.6147126865671642,
+          "std": 0.21394032607543567
+        }
+      },
+      "walk_forward": {
+        "name": "upper_shadow_ratio",
+        "n_folds": 3,
+        "oos_ic_mean": 0.0004902452309864532,
+        "oos_ic_std": 0.000693311454549773,
+        "train_ic_mean": -0.003007837732954304,
+        "embargo_days": 10,
+        "cost_bps_estimate": 15.0,
+        "folds": [
+          {
+            "train_start": "2024-01-01",
+            "train_end": "2024-06-14",
+            "test_start": "2024-07-01",
+            "test_end": "2024-09-09",
+            "train_ic": 0.0028786276847877447,
+            "oos_ic": 0.0014707356929593597
+          },
+          {
+            "train_start": "2024-08-15",
+            "train_end": "2025-01-29",
+            "test_start": "2025-02-13",
+            "test_end": "2025-04-24",
+            "train_ic": -0.011902140883650658,
+            "oos_ic": 0.0
+          },
+          {
+            "train_start": "2025-04-01",
+            "train_end": "2025-09-15",
+            "test_start": "2025-09-30",
+            "test_end": "2025-12-09",
+            "train_ic": 0.0,
+            "oos_ic": 0.0
+          }
+        ],
+        "oos_sign_unanimous": false,
+        "oos_sign_split": {
+          "pos": 1,
+          "neg": 0,
+          "zero": 2
+        },
+        "oos_ic_cost_adj": -0.0037097547690135464
+      },
+      "corr_vs_baseline": {
+        "MA20": -0.20106333840883983,
+        "MA60": -0.20906495483385276,
+        "DOWNSIDE_RISK": -0.07141938471615998,
+        "ATR_NORM": -0.00197826376078253,
+        "PARKINSON_VOL": 0.019628428768221958,
+        "VOL_20": -0.03613163508075916
+      }
+    },
+    {
+      "name": "dt_net_amount",
+      "group": "Price-volume microstructure",
+      "available": true,
+      "quality": {
+        "coverage": 0.027286047118525763,
+        "nan_ratio": 0.9727139528814742,
+        "std": 0.16681883544882248
+      },
+      "universe_density": 0.00025889112399079514,
+      "error": "eval-fail: KeyError: \"['900939.bj', '200016.sz', '200056.sz', '900910.bj', '900957.bj', '200468.sz', '900906.bj', '113575.sz', '900952.bj', '"
+    }
+  ],
+  "rejected": [],
+  "registered_unevaluated": []
+}

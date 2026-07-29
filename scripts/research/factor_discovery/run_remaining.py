@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from scripts.factor_discovery.discover import (
+from scripts.research.factor_discovery.discover import (
     BASELINE_FACTORS,
     GROUP1, GROUP2, GROUP3,
     evaluate_group,
@@ -46,7 +46,7 @@ def main() -> None:
 
     # Patch module-level BASELINE_FACTORS via discover's globals() before
     # evaluate_group reads it.
-    import scripts.factor_discovery.discover as mod
+    import scripts.research.factor_discovery.discover as mod
     mod.BASELINE_FACTORS.clear()
     mod.BASELINE_FACTORS.update(SLIM_BASELINE)
 

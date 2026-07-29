@@ -1,0 +1,304 @@
+{
+  "group": "Events & info-diffusion — earnings, repurchase, unlock, analyst",
+  "rationale": "Tests PIT-aligned event-driven factors: earnings surprise, buyback intensity, restricted unlock overhang, shareholder count, performance surprise, plus analyst attention / coverage proxies.",
+  "n_candidates": 8,
+  "n_evaluated": 2,
+  "n_rejected": 6,
+  "evaluated": [
+    {
+      "name": "sue",
+      "group": "Events & info-diffusion — earnings, repurchase, unlock, analyst",
+      "available": true,
+      "quality": {
+        "coverage": 0.25058255341209856,
+        "nan_ratio": 0.7494174465879014,
+        "std": 0.3242096041162008
+      },
+      "universe_density": 0.16733689023026385,
+      "eval": {
+        "name": "sue",
+        "available": true,
+        "horizons": {
+          "h1": {
+            "n_dates": 181,
+            "ic_mean": 0.015521139026578883,
+            "ic_std": 0.06617662008349229,
+            "ic_ir": 1.8366357701799505,
+            "ic_t": 3.1554,
+            "ic_p_value": 0.001879,
+            "ic_pos_pct": 0.6022099447513812,
+            "annual_ic": {
+              "ic_2024": 0.01911350162666789,
+              "ic_2025": 0.011922689241425397,
+              "ic_2026": 0.008976522832231153
+            },
+            "group_top_minus_bot": 0.0010787567143219496,
+            "group_top_annual": -0.03002059867165427,
+            "group_bot_annual": -0.3018672906807856
+          },
+          "h5": {
+            "n_dates": 181,
+            "ic_mean": 0.039403429357239846,
+            "ic_std": 0.0919858473337899,
+            "ic_ir": 3.4230052794851,
+            "ic_t": 5.763,
+            "ic_p_value": 0.0,
+            "ic_pos_pct": 0.6408839779005525,
+            "annual_ic": {
+              "ic_2024": 0.050027934081631635,
+              "ic_2025": 0.02682133298444216,
+              "ic_2026": 0.024938695321721934
+            },
+            "group_top_minus_bot": 0.00570868553138174,
+            "group_top_annual": 0.12983564864463604,
+            "group_bot_annual": -1.3087531052635624
+          },
+          "h20": {
+            "n_dates": 181,
+            "ic_mean": 0.08290994575748414,
+            "ic_std": 0.09128493116543233,
+            "ic_ir": 8.054314211086448,
+            "ic_t": 12.2193,
+            "ic_p_value": 0.0,
+            "ic_pos_pct": 0.8342541436464088,
+            "annual_ic": {
+              "ic_2024": 0.08717922478306057,
+              "ic_2025": 0.09105662012370026,
+              "ic_2026": 0.043804075505389395
+            },
+            "group_top_minus_bot": 0.019717718250512405,
+            "group_top_annual": 4.63115700396524,
+            "group_bot_annual": -0.3377079951638862
+          }
+        },
+        "quality": {
+          "coverage": 0.2759365671641791,
+          "nan_ratio": 0.7240634328358209,
+          "std": 0.6963704016140446
+        }
+      },
+      "walk_forward": {
+        "name": "sue",
+        "n_folds": 3,
+        "oos_ic_mean": 0.007344241232401399,
+        "oos_ic_std": 0.022571737388169345,
+        "train_ic_mean": 0.03883259443791957,
+        "embargo_days": 10,
+        "cost_bps_estimate": 15.0,
+        "folds": [
+          {
+            "train_start": "2024-01-01",
+            "train_end": "2024-06-14",
+            "test_start": "2024-07-01",
+            "test_end": "2024-09-09",
+            "train_ic": 0.045164575717370155,
+            "oos_ic": 0.03474359480783077
+          },
+          {
+            "train_start": "2024-08-15",
+            "train_end": "2025-01-29",
+            "test_start": "2025-02-13",
+            "test_end": "2025-04-24",
+            "train_ic": 0.018829430991286446,
+            "oos_ic": 0.00782841303444462
+          },
+          {
+            "train_start": "2025-04-01",
+            "train_end": "2025-09-15",
+            "test_start": "2025-09-30",
+            "test_end": "2025-12-09",
+            "train_ic": 0.0525037766051021,
+            "oos_ic": -0.020539284145071193
+          }
+        ],
+        "oos_sign_unanimous": false,
+        "oos_sign_split": {
+          "pos": 2,
+          "neg": 1,
+          "zero": 0
+        },
+        "oos_ic_cost_adj": 0.003144241232401399
+      },
+      "corr_vs_baseline": {
+        "MA20": -0.0001856391957852671,
+        "MA60": -0.003706150570131507,
+        "DOWNSIDE_RISK": -0.0013293182101721194,
+        "ATR_NORM": 0.05098675228636036,
+        "PARKINSON_VOL": 0.03498713992867281,
+        "VOL_20": 0.02654069992778123
+      }
+    },
+    {
+      "name": "performance_surprise",
+      "group": "Events & info-diffusion — earnings, repurchase, unlock, analyst",
+      "available": true,
+      "quality": {
+        "coverage": 0.010447761194029851,
+        "nan_ratio": 0.9895522388059701,
+        "std": 1.9986298722215903e-17
+      },
+      "universe_density": 0.0,
+      "eval": {
+        "name": "performance_surprise",
+        "available": true,
+        "horizons": {
+          "h1": {
+            "n_dates": 0,
+            "ic_mean": NaN,
+            "ic_std": NaN,
+            "ic_ir": 0.0,
+            "ic_t": NaN,
+            "ic_p_value": NaN,
+            "ic_pos_pct": NaN,
+            "annual_ic": {}
+          },
+          "h5": {
+            "n_dates": 0,
+            "ic_mean": NaN,
+            "ic_std": NaN,
+            "ic_ir": 0.0,
+            "ic_t": NaN,
+            "ic_p_value": NaN,
+            "ic_pos_pct": NaN,
+            "annual_ic": {}
+          },
+          "h20": {
+            "n_dates": 0,
+            "ic_mean": NaN,
+            "ic_std": NaN,
+            "ic_ir": 0.0,
+            "ic_t": NaN,
+            "ic_p_value": NaN,
+            "ic_pos_pct": NaN,
+            "annual_ic": {}
+          }
+        },
+        "quality": {
+          "coverage": 0.0,
+          "nan_ratio": 1.0,
+          "std": NaN
+        }
+      },
+      "walk_forward": {
+        "name": "performance_surprise",
+        "n_folds": 3,
+        "oos_ic_mean": 0.0,
+        "oos_ic_std": 0.0,
+        "train_ic_mean": 0.0,
+        "embargo_days": 10,
+        "cost_bps_estimate": 15.0,
+        "folds": [
+          {
+            "train_start": "2024-01-01",
+            "train_end": "2024-06-14",
+            "test_start": "2024-07-01",
+            "test_end": "2024-09-09",
+            "train_ic": 0.0,
+            "oos_ic": 0.0
+          },
+          {
+            "train_start": "2024-08-15",
+            "train_end": "2025-01-29",
+            "test_start": "2025-02-13",
+            "test_end": "2025-04-24",
+            "train_ic": 0.0,
+            "oos_ic": 0.0
+          },
+          {
+            "train_start": "2025-04-01",
+            "train_end": "2025-09-15",
+            "test_start": "2025-09-30",
+            "test_end": "2025-12-09",
+            "train_ic": 0.0,
+            "oos_ic": 0.0
+          }
+        ],
+        "oos_sign_unanimous": false,
+        "oos_sign_split": {
+          "pos": 0,
+          "neg": 0,
+          "zero": 3
+        },
+        "oos_ic_cost_adj": -0.0042
+      },
+      "corr_vs_baseline": {
+        "MA20": NaN,
+        "MA60": NaN,
+        "DOWNSIDE_RISK": NaN,
+        "ATR_NORM": NaN,
+        "PARKINSON_VOL": NaN,
+        "VOL_20": NaN
+      }
+    },
+    {
+      "name": "repurchase_intensity",
+      "group": "Events & info-diffusion — earnings, repurchase, unlock, analyst",
+      "rejected": true,
+      "reason": "not-in-cache (registered FactorBase but no rows in 2024-2026 panel)"
+    },
+    {
+      "name": "restricted_unlock_impact",
+      "group": "Events & info-diffusion — earnings, repurchase, unlock, analyst",
+      "rejected": true,
+      "reason": "not-in-cache (registered FactorBase but no rows in 2024-2026 panel)"
+    },
+    {
+      "name": "shareholder_count_change",
+      "group": "Events & info-diffusion — earnings, repurchase, unlock, analyst",
+      "rejected": true,
+      "reason": "not-in-cache (registered FactorBase but no rows in 2024-2026 panel)"
+    },
+    {
+      "name": "analyst_attention",
+      "group": "Events & info-diffusion — earnings, repurchase, unlock, analyst",
+      "rejected": true,
+      "reason": "not-in-cache (registered FactorBase but no rows in 2024-2026 panel)"
+    },
+    {
+      "name": "analyst_consensus_strength",
+      "group": "Events & info-diffusion — earnings, repurchase, unlock, analyst",
+      "rejected": true,
+      "reason": "not-in-cache (registered FactorBase but no rows in 2024-2026 panel)"
+    },
+    {
+      "name": "analyst_rating_change",
+      "group": "Events & info-diffusion — earnings, repurchase, unlock, analyst",
+      "rejected": true,
+      "reason": "not-in-cache (registered FactorBase but no rows in 2024-2026 panel)"
+    }
+  ],
+  "rejected": [
+    {
+      "name": "repurchase_intensity",
+      "reason": "not-in-cache (registered FactorBase but no rows in 2024-2026 panel)"
+    },
+    {
+      "name": "restricted_unlock_impact",
+      "reason": "not-in-cache (registered FactorBase but no rows in 2024-2026 panel)"
+    },
+    {
+      "name": "shareholder_count_change",
+      "reason": "not-in-cache (registered FactorBase but no rows in 2024-2026 panel)"
+    },
+    {
+      "name": "analyst_attention",
+      "reason": "not-in-cache (registered FactorBase but no rows in 2024-2026 panel)"
+    },
+    {
+      "name": "analyst_consensus_strength",
+      "reason": "not-in-cache (registered FactorBase but no rows in 2024-2026 panel)"
+    },
+    {
+      "name": "analyst_rating_change",
+      "reason": "not-in-cache (registered FactorBase but no rows in 2024-2026 panel)"
+    }
+  ],
+  "registered_unevaluated": [
+    "repurchase_intensity",
+    "restricted_unlock_impact",
+    "shareholder_count_change",
+    "analyst_attention",
+    "analyst_consensus_strength",
+    "analyst_rating_change"
+  ]
+}

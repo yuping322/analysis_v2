@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 import numpy as np
 import pandas as pd
 
-from scripts.factor_discovery.eval_lib import (
+from scripts.research.factor_discovery.eval_lib import (
     CACHE, DEFAULT_START, DEFAULT_END,
     EVAL,
     build_industry_panel, build_returns_panel, build_universe_mask,

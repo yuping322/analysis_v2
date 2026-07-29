@@ -1,0 +1,104 @@
+{
+  "matrix": {
+    "G::group1_behavioral::limit_up_20d_count": {
+      "G::group1_behavioral::limit_up_20d_count": 1.0,
+      "G::group2_pv_micro::high_low_ratio": 0.1492791150341082,
+      "G::group3_events::sue": -0.011250720440188012,
+      "B::talib_SMA_20": 0.13118638816126207,
+      "B::talib_SMA_60": 0.10281924663116371,
+      "B::downside_risk": 0.14626826862599315,
+      "B::atr_norm": 0.38913213678008884,
+      "B::parkinson_vol_20": 0.4423201692734561,
+      "B::volatility_20": 0.06785926439935808
+    },
+    "G::group2_pv_micro::high_low_ratio": {
+      "G::group1_behavioral::limit_up_20d_count": 0.1492791150341082,
+      "G::group2_pv_micro::high_low_ratio": 1.0,
+      "G::group3_events::sue": 0.039444893596382175,
+      "B::talib_SMA_20": 0.31169171307263094,
+      "B::talib_SMA_60": 0.31423909409411976,
+      "B::downside_risk": 0.6594675290201841,
+      "B::atr_norm": 0.5365366321332674,
+      "B::parkinson_vol_20": 0.5191906016547019,
+      "B::volatility_20": -0.1136123930306528
+    },
+    "G::group3_events::sue": {
+      "G::group1_behavioral::limit_up_20d_count": -0.011250720440188012,
+      "G::group2_pv_micro::high_low_ratio": 0.039444893596382175,
+      "G::group3_events::sue": 1.0,
+      "B::talib_SMA_20": -0.00018563919578537142,
+      "B::talib_SMA_60": -0.003706150570131441,
+      "B::downside_risk": -0.0013293182101755156,
+      "B::atr_norm": 0.05098675228635815,
+      "B::parkinson_vol_20": 0.03498713992867133,
+      "B::volatility_20": 0.026540699927779028
+    },
+    "B::talib_SMA_20": {
+      "G::group1_behavioral::limit_up_20d_count": 0.13118638816126207,
+      "G::group2_pv_micro::high_low_ratio": 0.31169171307263094,
+      "G::group3_events::sue": -0.00018563919578537142,
+      "B::talib_SMA_20": 1.0,
+      "B::talib_SMA_60": 0.9911027782946217,
+      "B::downside_risk": 0.333649987658752,
+      "B::atr_norm": 0.2587729572599915,
+      "B::parkinson_vol_20": 0.302493169412676,
+      "B::volatility_20": 0.4020640597679279
+    },
+    "B::talib_SMA_60": {
+      "G::group1_behavioral::limit_up_20d_count": 0.10281924663116371,
+      "G::group2_pv_micro::high_low_ratio": 0.31423909409411976,
+      "G::group3_events::sue": -0.003706150570131441,
+      "B::talib_SMA_20": 0.9911027782946217,
+      "B::talib_SMA_60": 1.0,
+      "B::downside_risk": 0.33836843303735914,
+      "B::atr_norm": 0.27405943488693274,
+      "B::parkinson_vol_20": 0.3122594228221376,
+      "B::volatility_20": 0.3986529412428328
+    },
+    "B::downside_risk": {
+      "G::group1_behavioral::limit_up_20d_count": 0.14626826862599315,
+      "G::group2_pv_micro::high_low_ratio": 0.6594675290201841,
+      "G::group3_events::sue": -0.0013293182101755156,
+      "B::talib_SMA_20": 0.333649987658752,
+      "B::talib_SMA_60": 0.33836843303735914,
+      "B::downside_risk": 1.0,
+      "B::atr_norm": 0.5233813715225766,
+      "B::parkinson_vol_20": 0.4542138775321304,
+      "B::volatility_20": 0.41856694624260643
+    },
+    "B::atr_norm": {
+      "G::group1_behavioral::limit_up_20d_count": 0.38913213678008884,
+      "G::group2_pv_micro::high_low_ratio": 0.5365366321332674,
+      "G::group3_events::sue": 0.05098675228635815,
+      "B::talib_SMA_20": 0.2587729572599915,
+      "B::talib_SMA_60": 0.27405943488693274,
+      "B::downside_risk": 0.5233813715225766,
+      "B::atr_norm": 1.0,
+      "B::parkinson_vol_20": 0.9380559742583823,
+      "B::volatility_20": 0.46096090130446643
+    },
+    "B::parkinson_vol_20": {
+      "G::group1_behavioral::limit_up_20d_count": 0.4423201692734561,
+      "G::group2_pv_micro::high_low_ratio": 0.5191906016547019,
+      "G::group3_events::sue": 0.03498713992867133,
+      "B::talib_SMA_20": 0.302493169412676,
+      "B::talib_SMA_60": 0.3122594228221376,
+      "B::downside_risk": 0.4542138775321304,
+      "B::atr_norm": 0.9380559742583823,
+      "B::parkinson_vol_20": 1.0,
+      "B::volatility_20": 0.4500451018113035
+    },
+    "B::volatility_20": {
+      "G::group1_behavioral::limit_up_20d_count": 0.06785926439935808,
+      "G::group2_pv_micro::high_low_ratio": -0.1136123930306528,
+      "G::group3_events::sue": 0.026540699927779028,
+      "B::talib_SMA_20": 0.4020640597679279,
+      "B::talib_SMA_60": 0.3986529412428328,
+      "B::downside_risk": 0.41856694624260643,
+      "B::atr_norm": 0.46096090130446643,
+      "B::parkinson_vol_20": 0.4500451018113035,
+      "B::volatility_20": 1.0
+    }
+  },
+  "n_panels": 9
+}

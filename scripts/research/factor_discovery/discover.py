@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 import pandas as pd
 
-from scripts.factor_discovery.eval_lib import (
+from scripts.research.factor_discovery.eval_lib import (
     CACHE,
     DEFAULT_END,
     DEFAULT_START,

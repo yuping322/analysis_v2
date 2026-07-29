@@ -3,7 +3,7 @@
 analysis, and produce the top-level report.md + manifest.json + cross/result.json.
 
 Usage:
-    uv run python3 scripts/factor_discovery/synthesize.py <run_dir>
+    uv run python3 scripts/research/factor_discovery/synthesize.py <run_dir>
 """
 
 from __future__ import annotations
@@ -14,12 +14,12 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent.parent))
 
 import numpy as np
 import pandas as pd
 
-from scripts.factor_discovery.eval_lib import (
+from scripts.research.factor_discovery.eval_lib import (
     CACHE,
     DEFAULT_START, DEFAULT_END,
     EVAL,

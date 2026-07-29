@@ -1,7 +1,7 @@
 import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent.parent))
 
-from scripts.factor_discovery.eval_lib import (
+from scripts.research.factor_discovery.eval_lib import (
     load_factor_panel, build_returns_panel, build_universe_mask,
     build_industry_panel, evaluate_factor, walk_forward_oos,
     CACHE, DEFAULT_START, DEFAULT_END,

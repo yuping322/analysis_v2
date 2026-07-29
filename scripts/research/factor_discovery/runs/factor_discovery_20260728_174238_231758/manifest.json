@@ -1,0 +1,30 @@
+{
+  "generated_at": "2026-07-29T01:52:31.590954+00:00",
+  "start": "2024-01-01",
+  "end": "2026-07-24",
+  "groups_present": [
+    "group1_behavioral",
+    "group2_pv_micro",
+    "group3_events"
+  ],
+  "top_pick_per_group": {
+    "group1_behavioral": {
+      "name": "limit_up_20d_count",
+      "oos_ic": -0.07184994590781359,
+      "oos_ic_cost_adj": -0.07604994590781358,
+      "verdict": "PASS"
+    },
+    "group2_pv_micro": {
+      "name": "high_low_ratio",
+      "oos_ic": -0.025652503191084804,
+      "oos_ic_cost_adj": -0.029852503191084803,
+      "verdict": "FAIL: \u03c1_with_reps=0.66\u22650.6"
+    },
+    "group3_events": {
+      "name": "sue",
+      "oos_ic": 0.007344241232401399,
+      "oos_ic_cost_adj": 0.003144241232401399,
+      "verdict": "FAIL: |OOS|=0.007<0.015"
+    }
+  }
+}

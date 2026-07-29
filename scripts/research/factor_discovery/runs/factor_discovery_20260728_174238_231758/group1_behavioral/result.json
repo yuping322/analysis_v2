@@ -1,0 +1,392 @@
+{
+  "group": "Behavioral & tail — extreme-up reversal, downside compensation, disposition",
+  "rationale": "Tests whether behavioral/cognitive biases form a stable cross-sectional alpha once volatility, size, and liquidity controls are applied.",
+  "n_candidates": 3,
+  "n_evaluated": 3,
+  "n_rejected": 0,
+  "evaluated": [
+    {
+      "name": "limit_up_20d_count",
+      "group": "Behavioral & tail — extreme-up reversal, downside compensation, disposition",
+      "available": true,
+      "quality": {
+        "coverage": 0.6537313432835821,
+        "nan_ratio": 0.34626865671641793,
+        "std": 0.81324932557996
+      },
+      "universe_density": 0.5563063521186159,
+      "eval": {
+        "name": "limit_up_20d_count",
+        "available": true,
+        "horizons": {
+          "h1": {
+            "n_dates": 360,
+            "ic_mean": -0.03849286270415683,
+            "ic_std": 0.09213465519075492,
+            "ic_ir": -3.389892654443078,
+            "ic_t": -7.927,
+            "ic_p_value": 0.0,
+            "ic_pos_pct": 0.325,
+            "annual_ic": {
+              "ic_2025": -0.040985918266783224,
+              "ic_2026": -0.03391898911288163
+            },
+            "group_top_minus_bot": -0.0008513891616713019,
+            "group_top_annual": -0.06729824785978265,
+            "group_bot_annual": 0.14725182088138541,
+            "ls_annualized": -0.1892962326580906,
+            "ls_sharpe_annual": -0.9336856519775613,
+            "ls_n_dates": 354
+          },
+          "h5": {
+            "n_dates": 356,
+            "ic_mean": -0.05783077236921292,
+            "ic_std": 0.08717500869434268,
+            "ic_ir": -5.471665627841846,
+            "ic_t": -12.5168,
+            "ic_p_value": 0.0,
+            "ic_pos_pct": 0.2893258426966292,
+            "annual_ic": {
+              "ic_2025": -0.060128098559268886,
+              "ic_2026": -0.05347892682219636
+            },
+            "group_top_minus_bot": -0.004080239872516216,
+            "group_top_annual": -0.06573880899238249,
+            "group_bot_annual": 0.9624816388817038,
+            "ls_annualized": -0.8276751451194883,
+            "ls_sharpe_annual": -1.7588785754453478,
+            "ls_n_dates": 349
+          },
+          "h20": {
+            "n_dates": 341,
+            "ic_mean": -0.06847090139488102,
+            "ic_std": 0.07772774955349245,
+            "ic_ir": -10.348133013841931,
+            "ic_t": -16.267,
+            "ic_p_value": 0.0,
+            "ic_pos_pct": 0.15249266862170088,
+            "annual_ic": {
+              "ic_2025": -0.07628639206323928,
+              "ic_2026": -0.05160970393444143
+            },
+            "group_top_minus_bot": -0.00524224326733223,
+            "group_top_annual": 2.400263695539941,
+            "group_bot_annual": 3.721308998907663,
+            "ls_annualized": -0.24064984570450415,
+            "ls_sharpe_annual": -0.27894422173546585,
+            "ls_n_dates": 334
+          }
+        },
+        "quality": {
+          "coverage": 0.5089787967891217,
+          "nan_ratio": 0.4910212032108783,
+          "std": 0.7363692854995115
+        }
+      },
+      "walk_forward": {
+        "name": "limit_up_20d_count",
+        "n_folds": 3,
+        "oos_ic_mean": -0.07184994590781359,
+        "oos_ic_std": 0.01780054642877284,
+        "train_ic_mean": -0.050064821830538585,
+        "embargo_days": 10,
+        "cost_bps_estimate": 15.0,
+        "folds": [
+          {
+            "train_start": "2024-01-01",
+            "train_end": "2024-09-06",
+            "test_start": "2024-09-23",
+            "test_end": "2024-12-30",
+            "train_ic": 0.0,
+            "oos_ic": -0.09495656399078001
+          },
+          {
+            "train_start": "2024-07-09",
+            "train_end": "2025-03-17",
+            "test_start": "2025-04-01",
+            "test_end": "2025-07-08",
+            "train_ic": -0.07919154464498379,
+            "oos_ic": -0.05164491274218649
+          },
+          {
+            "train_start": "2025-01-15",
+            "train_end": "2025-09-23",
+            "test_start": "2025-10-08",
+            "test_end": "2026-01-14",
+            "train_ic": -0.07100292084663194,
+            "oos_ic": -0.06894836099047429
+          }
+        ],
+        "oos_sign_unanimous": true,
+        "oos_sign_split": {
+          "pos": 0,
+          "neg": 3,
+          "zero": 0
+        },
+        "oos_ic_cost_adj": -0.07604994590781358
+      },
+      "corr_vs_baseline": {
+        "MA5": 0.1090435118753492,
+        "MA10": 0.11820575298031158,
+        "MA20": 0.13118638816126207,
+        "MA60": 0.10281924663116371,
+        "ATR_NORM": 0.38913213678008884,
+        "PARKINSON_VOL": 0.4423201692734561,
+        "VOL_20": 0.06785926439935808,
+        "DT_NET_AMT": 0.02554551711211849,
+        "MT_BUY_RATIO": 0.3740643323674669
+      }
+    },
+    {
+      "name": "downside_risk",
+      "group": "Behavioral & tail — extreme-up reversal, downside compensation, disposition",
+      "available": true,
+      "quality": {
+        "coverage": 0.14311454450022207,
+        "nan_ratio": 0.8568854554997779,
+        "std": 0.86605557340055
+      },
+      "universe_density": 0.07609224247113562,
+      "eval": {
+        "name": "downside_risk",
+        "available": true,
+        "horizons": {
+          "h1": {
+            "n_dates": 70,
+            "ic_mean": -0.03753109536167163,
+            "ic_std": 0.1632134219383112,
+            "ic_ir": -1.4893440483107288,
+            "ic_t": -1.9239,
+            "ic_p_value": 0.058492,
+            "ic_pos_pct": 0.38571428571428573,
+            "annual_ic": {
+              "ic_2026": -0.03753109536167163
+            },
+            "group_top_minus_bot": 0.0007097002733182063,
+            "group_top_annual": -0.6051425608175998,
+            "group_bot_annual": -0.7839870296937878,
+            "ls_annualized": -0.0066662179780435735,
+            "ls_sharpe_annual": -0.05102314451141695,
+            "ls_n_dates": 79
+          },
+          "h5": {
+            "n_dates": 66,
+            "ic_mean": -0.047293631404005214,
+            "ic_std": 0.13442552270246688,
+            "ic_ir": -1.043890926825345,
+            "ic_t": -2.8582,
+            "ic_p_value": 0.005719,
+            "ic_pos_pct": 0.30303030303030304,
+            "annual_ic": {
+              "ic_2026": -0.047293631404005214
+            },
+            "group_top_minus_bot": 0.0032552702679045243,
+            "group_top_annual": -2.757403866028822,
+            "group_bot_annual": -3.577731973540762,
+            "ls_annualized": 0.127359410054484,
+            "ls_sharpe_annual": 0.5015493754591909,
+            "ls_n_dates": 75
+          },
+          "h20": {
+            "n_dates": 57,
+            "ic_mean": 0.003242032215391175,
+            "ic_std": 0.10483310399234375,
+            "ic_ir": 2.9622525833725453,
+            "ic_t": 0.2335,
+            "ic_p_value": 0.816237,
+            "ic_pos_pct": 0.42105263157894735,
+            "annual_ic": {
+              "ic_2026": 0.003242032215391175
+            },
+            "group_top_minus_bot": 0.030582446349676867,
+            "group_top_annual": -5.156337511653742,
+            "group_bot_annual": -12.863113991772313,
+            "ls_annualized": 3.47307512566413,
+            "ls_sharpe_annual": 8.43965066726369,
+            "ls_n_dates": 66
+          }
+        },
+        "quality": {
+          "coverage": 0.0510310485444733,
+          "nan_ratio": 0.9489689514555267,
+          "std": 0.7205206427933906
+        }
+      },
+      "walk_forward": {
+        "name": "downside_risk",
+        "n_folds": 3,
+        "oos_ic_mean": 0.009879313981474135,
+        "oos_ic_std": 0.013971459819542861,
+        "train_ic_mean": -0.054724425545196624,
+        "embargo_days": 10,
+        "cost_bps_estimate": 15.0,
+        "folds": [
+          {
+            "train_start": "2024-01-01",
+            "train_end": "2024-09-06",
+            "test_start": "2024-09-23",
+            "test_end": "2024-12-30",
+            "train_ic": -0.16417327663558987,
+            "oos_ic": 0.0
+          },
+          {
+            "train_start": "2024-07-09",
+            "train_end": "2025-03-17",
+            "test_start": "2025-04-01",
+            "test_end": "2025-07-08",
+            "train_ic": 0.0,
+            "oos_ic": 0.0
+          },
+          {
+            "train_start": "2025-01-15",
+            "train_end": "2025-09-23",
+            "test_start": "2025-10-08",
+            "test_end": "2026-01-14",
+            "train_ic": 0.0,
+            "oos_ic": 0.029637941944422406
+          }
+        ],
+        "oos_sign_unanimous": false,
+        "oos_sign_split": {
+          "pos": 1,
+          "neg": 0,
+          "zero": 2
+        },
+        "oos_ic_cost_adj": 0.0056793139814741355
+      },
+      "corr_vs_baseline": {
+        "MA5": 0.3188374309544327,
+        "MA10": 0.3291370961535904,
+        "MA20": 0.3336499876587506,
+        "MA60": 0.3383684330373604,
+        "ATR_NORM": 0.5233813715225718,
+        "PARKINSON_VOL": 0.45421387753212444,
+        "VOL_20": 0.4185669462425859,
+        "DT_NET_AMT": -0.09607405880424921,
+        "MT_BUY_RATIO": 0.23519812313657848
+      }
+    },
+    {
+      "name": "max_drawdown_20",
+      "group": "Behavioral & tail — extreme-up reversal, downside compensation, disposition",
+      "available": true,
+      "quality": {
+        "coverage": 0.16618370768044932,
+        "nan_ratio": 0.8338162923195507,
+        "std": 0.09622670148990589
+      },
+      "universe_density": 0.05161785958146503,
+      "eval": {
+        "name": "max_drawdown_20",
+        "available": true,
+        "horizons": {
+          "h1": {
+            "n_dates": 26,
+            "ic_mean": 0.02287263549770407,
+            "ic_std": 0.1936442810787215,
+            "ic_ir": -0.4535086171511278,
+            "ic_t": 0.6023,
+            "ic_p_value": 0.552412,
+            "ic_pos_pct": 0.5,
+            "annual_ic": {
+              "ic_2026": 0.02287263549770407
+            },
+            "group_top_minus_bot": 0.0018926295744447486,
+            "group_top_annual": -0.8467085800857853,
+            "group_bot_annual": -1.323651232845862
+          },
+          "h5": {
+            "n_dates": 22,
+            "ic_mean": 0.09934154922805837,
+            "ic_std": 0.1888280353778629,
+            "ic_ir": 2.20123126470217,
+            "ic_t": 2.4676,
+            "ic_p_value": 0.022281,
+            "ic_pos_pct": 0.6363636363636364,
+            "annual_ic": {
+              "ic_2026": 0.09934154922805837
+            },
+            "group_top_minus_bot": 0.01596856773528639,
+            "group_top_annual": -3.1745842147381906,
+            "group_bot_annual": -7.198663284030362
+          },
+          "h20": {
+            "n_dates": 11,
+            "ic_mean": 0.06678450143270764,
+            "ic_std": 0.06456063561565632,
+            "ic_ir": 0.0,
+            "ic_t": 3.4309,
+            "ic_p_value": 0.006429,
+            "ic_pos_pct": 0.7272727272727273,
+            "annual_ic": {
+              "ic_2026": 0.06678450143270764
+            },
+            "group_top_minus_bot": -0.0035904033542169256,
+            "group_top_annual": -18.957081117254,
+            "group_bot_annual": -18.052299471991333
+          }
+        },
+        "quality": {
+          "coverage": 0.04722487238779019,
+          "nan_ratio": 0.9527751276122098,
+          "std": 0.06596307645841319
+        }
+      },
+      "walk_forward": {
+        "name": "max_drawdown_20",
+        "n_folds": 3,
+        "oos_ic_mean": 0.0,
+        "oos_ic_std": 0.0,
+        "train_ic_mean": 0.04225491978279033,
+        "embargo_days": 10,
+        "cost_bps_estimate": 15.0,
+        "folds": [
+          {
+            "train_start": "2024-01-01",
+            "train_end": "2024-09-06",
+            "test_start": "2024-09-23",
+            "test_end": "2024-12-30",
+            "train_ic": 0.12676475934837098,
+            "oos_ic": 0.0
+          },
+          {
+            "train_start": "2024-07-09",
+            "train_end": "2025-03-17",
+            "test_start": "2025-04-01",
+            "test_end": "2025-07-08",
+            "train_ic": 0.0,
+            "oos_ic": 0.0
+          },
+          {
+            "train_start": "2025-01-15",
+            "train_end": "2025-09-23",
+            "test_start": "2025-10-08",
+            "test_end": "2026-01-14",
+            "train_ic": 0.0,
+            "oos_ic": 0.0
+          }
+        ],
+        "oos_sign_unanimous": false,
+        "oos_sign_split": {
+          "pos": 0,
+          "neg": 0,
+          "zero": 3
+        },
+        "oos_ic_cost_adj": -0.0042
+      },
+      "corr_vs_baseline": {
+        "MA5": -0.02081933650611741,
+        "MA10": -0.01694248975813687,
+        "MA20": -0.020248590220180367,
+        "MA60": -0.032829223004320736,
+        "ATR_NORM": 0.19020976213524532,
+        "PARKINSON_VOL": 0.1632051856237558,
+        "VOL_20": -0.24225444284845254,
+        "DT_NET_AMT": 0.0390154553931432,
+        "MT_BUY_RATIO": 0.05415383334360718
+      }
+    }
+  ],
+  "rejected": [],
+  "registered_unevaluated": []
+}

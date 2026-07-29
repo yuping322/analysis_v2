@@ -1,11 +1,6 @@
-"""方向 16 — 波动率定价偏差。
+"""方向16 — 波动率定价偏差 (BS 模型 + realized vol)。
 
-CB 本质是 vol 产品。用近 60 日正股 realized vol + Black-Scholes
-理论价格 vs 实际 CB 价格 的偏差，衡量 CB 是"贵"还是"便宜"。
-
-策略：理论价 < 实际价 (CB overpriced in vol terms) → 做空
-      理论价 > 实际价 (CB underpriced) → 做多
-需要：正股日线 + 无风险利率 (用 coupon_rate / 100 近似)
+修复：日期对齐用 reindex，不用 buggy 的 .loc[] 索引。
 """
 from __future__ import annotations
 
@@ -28,72 +23,75 @@ def _load_cached(table: str) -> pd.DataFrame | None:
     return None
 
 
-def bs_call_price(S: float, K: float, T: float, sigma: float, r: float = 0.03) -> float:
-    """Black-Scholes call price (normalized to face=100)."""
-    if S <= 0 or K <= 0 or T <= 0 or sigma <= 0:
+def bs_price(S, K, T, sigma, r=0.03):
+    if S <= 0 or K <= 0 or T <= 0 or sigma <= 0 or np.isnan(sigma):
         return np.nan
     d1 = (np.log(S / K) + (r + 0.5 * sigma ** 2) * T) / (sigma * np.sqrt(T))
     d2 = d1 - sigma * np.sqrt(T)
-    # N(d1), N(d2) 用累积正态近似
     from math import erf, sqrt
     nd1 = 0.5 * (1 + erf(d1 / sqrt(2)))
     nd2 = 0.5 * (1 + erf(d2 / sqrt(2)))
-    return max(0, S * nd1 - K * np.exp(-r * T) * nd2) * (100.0 / K)
+    return max(0.0, S * nd1 - K * np.exp(-r * T) * nd2) * (100.0 / K)
 
 
-def vol_pricing_backtest(
-    cb_daily: pd.DataFrame, stk_daily: pd.DataFrame, universe: pd.DataFrame,
-    start: str, end: str, vol_window: int = 60, n_long: int = 10,
-    n_short: int = 10, rebal_days: int = 5,
-) -> dict:
-    """基于 vol 定价偏差的多空策略。"""
+def vol_pricing_run(cb_daily, stk_daily, universe, start, end, vol_w=60, n_long=10, n_short=10, reb=5):
     cb_close = cb_daily.pivot_table(index="trade_date", columns="ts_code", values="close", aggfunc="first")
-    stk_close = stk_daily.pivot_table(index="trade_date", columns="ts_code", values="close", aggfunc="first") if not stk_daily.empty and "ts_code" in stk_daily.columns else pd.DataFrame()
     cb_close = cb_close.loc[start:end].copy()
 
-    conv_price_map = universe.set_index("ts_code")["conv_price"].to_dict()
     stk_map = universe.set_index("ts_code")["stk_code"].to_dict()
+    cp_map = universe.set_index("ts_code")["conv_price"].to_dict()
 
-    # 对每只券，计算每日 vol 偏差
-    vol_diff = pd.DataFrame(np.nan, index=cb_close.index, columns=cb_close.columns)
+    if stk_daily is None or stk_daily.empty or "ts_code" not in stk_daily.columns:
+        return {"error": "no stk data"}
 
+    stk_close = stk_daily.pivot_table(index="trade_date", columns="ts_code", values="close", aggfunc="first")
+    stk_ret = stk_close.pct_change()
+    stk_vol = stk_ret.rolling(vol_w, min_periods=20).std() * np.sqrt(252)
+
+    outcomes = []
     for ts_code in cb_close.columns:
-        if ts_code not in conv_price_map or ts_code not in stk_map:
-            continue
-        conv_price = conv_price_map[ts_code]
-        stk_code = stk_map[ts_code]
-        if conv_price is None or pd.isna(conv_price) or conv_price <= 0:
-            continue
-        if stk_code not in stk_close.columns:
+        stk_code = str(stk_map.get(ts_code, ""))
+        cp = cp_map.get(ts_code)
+        if not stk_code or stk_code not in stk_vol.columns or pd.isna(cp) or cp <= 0:
             continue
 
-        # 正股 60d realized vol
-        stk_ret = stk_close[stk_code].pct_change().loc[start:end]
-        stk_vol = stk_ret.rolling(vol_window, min_periods=20).std() * np.sqrt(252)
+        # 用 reindex 对齐，避免 KeyError
+        masked_dates = cb_close.index.intersection(stk_vol.index)
+        if len(masked_dates) < vol_w + 5:
+            continue
 
-        for dt in cb_close.index:
-            if dt not in stk_vol.index or pd.isna(stk_vol.loc[dt]):
-                continue
-            sigma = stk_vol.loc[dt]
-            cb_p = cb_close.loc[dt, ts_code]
-            stk_p = stk_close.loc[dt, stk_code] if dt in stk_close.index else np.nan
-            if pd.isna(cb_p) or pd.isna(stk_p) or stk_p <= 0:
-                continue
+        sigma_s = stk_vol[stk_code].reindex(masked_dates)
+        stk_s = stk_close[stk_code].reindex(masked_dates)
+        cb_s = cb_close[ts_code].reindex(masked_dates)
 
-            # BS 理论价
-            years_to_maturity = 3.0  # 近似剩余年限
-            bs_price = bs_call_price(stk_p, conv_price, years_to_maturity, sigma, r=0.03)
-            # 溢价 (BS 面值100 = 理论价×100/conv_price)
-            bs_par = bs_price * 100.0 / conv_price
-            vol_diff.loc[dt, ts_code] = (cb_p - bs_par) / bs_par * 100.0  # 溢价百分比
+        ok = sigma_s.notna() & stk_s.notna() & cb_s.notna() & (sigma_s > 0) & (sigma_s < 2) & (stk_s > 0) & (cb_s > 0)
+        idx_v = masked_dates[ok]
+        if len(idx_v) < 10:
+            continue
 
-    if vol_diff.dropna(how="all").empty:
-        return {"error": "no vol pricing data"}
+        sv = stk_s.loc[idx_v]
+        sp = sigma_s.loc[idx_v]
+        vd = []
+        for i in range(len(idx_v)):
+            bs_p = bs_price(sv.iloc[i], cp, 3.0, sp.iloc[i])
+            if pd.isna(bs_p) or bs_p <= 0:
+                vd.append(np.nan)
+            else:
+                vd.append((cb_s.loc[idx_v].iloc[i] - bs_p * 100.0 / cp) / (bs_p * 100.0 / cp) * 100.0)
+        vd = np.array(vd)
+        valid_vd = vd[~np.isnan(vd)]
+        if len(valid_vd) < 5:
+            continue
 
-    # 策略：vol_diff 截面 rank → 便宜(负溢价)做多，贵(正溢价)做空
+        outcomes.append(pd.Series(vd, index=idx_v, name=ts_code))
+
+    if not outcomes:
+        return {"error": "no valid outcomes"}
+
+    vol_diff = pd.concat(outcomes, axis=1)
     weights = pd.DataFrame(0.0, index=cb_close.index, columns=cb_close.columns)
     start_dt = pd.Timestamp(start)
-    rebal_dates = pd.date_range(start=start_dt, end=pd.Timestamp(end), freq=f"{rebal_days}D")
+    rebal_dates = pd.date_range(start=start_dt, end=pd.Timestamp(end), freq=f"{reb}D")
 
     for dt in rebal_dates:
         if dt not in vol_diff.index:
@@ -101,12 +99,9 @@ def vol_pricing_backtest(
         row = vol_diff.loc[dt].dropna()
         if len(row) < n_long + n_short + 5:
             continue
-
-        shorts = row.nlargest(n_short).index.tolist()
         longs = row.nsmallest(n_long).index.tolist()
-
-        hold_end = dt + pd.Timedelta(days=rebal_days)
-        mask = (weights.index > dt) & (weights.index <= hold_end)
+        shorts = row.nlargest(n_short).index.tolist()
+        mask = (weights.index > dt) & (weights.index <= dt + pd.Timedelta(days=reb))
         for c in longs:
             weights.loc[mask, c] = 1.0 / n_long
         for c in shorts:
@@ -119,84 +114,50 @@ def vol_pricing_backtest(
     n_days = len(port_rets)
     if n_days > 1 and port_rets.std() > 0:
         cum = (1 + port_rets).cumprod()
-        ann_ret = float(cum.iloc[-1] ** (252 / n_days) - 1)
+        ann = float(cum.iloc[-1] ** (252 / n_days) - 1)
         sharpe = float(port_rets.mean() / port_rets.std() * np.sqrt(252))
-        max_dd = float((cum / cum.cummax() - 1).min())
+        mdd = float((cum / cum.cummax() - 1).min())
     else:
-        ann_ret = sharpe = max_dd = 0.0
+        ann = sharpe = mdd = 0.0
 
-    return {
-        "strategy": "vol_pricing",
-        "vol_window": vol_window,
-        "n_long": n_long,
-        "n_short": n_short,
-        "rebal_days": rebal_days,
-        "annual_return": ann_ret,
-        "sharpe_gross": sharpe,
-        "max_drawdown": max_dd,
-        "n_dates": n_days,
-    }
+    return {"strategy": "vol_pricing", "n_dates": n_days, "annual_return": ann, "sharpe_gross": sharpe, "max_drawdown": mdd}
 
 
 def main() -> int:
     run = RunContext.create("research", "cb_dir16_vol_pricing")
     logger = setup_logging("cb_vol", run.log_path)
-    logger.info("方向16: 波动率定价偏差")
+    logger.info("方向16: 波动率偏差")
 
-    start = "2020-01-01"
-    end = "2026-06-30"
-
+    start, end = "2020-01-01", "2026-06-30"
     cb_daily = _load_cached("convert_bond_daily")
     stk_daily = _load_cached("convert_bond_stock_daily")
     universe = _load_cached("convert_bond_universe")
-
-    if cb_daily is None or stk_daily is None or universe is None:
-        logger.error("data missing")
-        run.finish(1)
-        return 1
+    if cb_daily is None or universe is None:
+        run.finish(1); return 1
 
     cb_daily["trade_date"] = pd.to_datetime(cb_daily["trade_date"])
-    stk_daily["trade_date"] = pd.to_datetime(stk_daily["trade_date"])
-    universe["conv_price"] = pd.to_numeric(universe["conv_price"], errors="coerce")
-    universe["stk_code"] = universe["stk_code"].astype(str)
+    if stk_daily is not None and not stk_daily.empty:
+        stk_daily["trade_date"] = pd.to_datetime(stk_daily["trade_date"])
 
     results = []
-    for vol_w in [20, 40, 60]:
-        for n in [5, 10, 15]:
-            for r in [5, 10]:
-                r2 = vol_pricing_backtest(cb_daily, stk_daily, universe, start, end,
-                                           vol_window=vol_w, n_long=n, n_short=n,
-                                           rebal_days=r)
-                if "error" not in r2:
-                    results.append(r2)
+    for vw, n, rb in [(20, 5, 5), (40, 10, 5), (60, 10, 5), (60, 15, 10)]:
+        r = vol_pricing_run(cb_daily, stk_daily, universe, start, end, vw, n, n, rb)
+        if "error" not in r:
+            results.append(r)
 
-    best = max(results, key=lambda x: x["sharpe_gross"]) if results else {}
+    best = max(results, key=lambda x: x.get("sharpe_gross", -999)) if results else {}
     kill_pass = best.get("sharpe_gross", 0) >= 0.5
 
-    payload = {
-        "phase": "dir16_vol_pricing",
-        "kill_pass": kill_pass,
-        "best": best,
-        "total_combinations": len(results),
-    }
+    payload = {"phase": "dir16_vol_pricing", "kill_pass": kill_pass, "best": best, "n_tried": len(results)}
     run.write_result_json(payload)
 
-    md = [
-        "# 方向16 — 波动率定价偏差 (Black-Scholes)",
-        "",
-        f"## Kill: {'PASS' if kill_pass else 'FAIL'}",
-        "",
-    ]
-    if best:
-        md += [
-            f"- 最佳 Sharpe: {best.get('sharpe_gross', 0):.4f}",
-            f"- 最佳年化: {best.get('annual_return', 0):.4f}",
-            f"- vol_window={best.get('vol_window')}, N={best.get('n_long')}, rebal={best.get('rebal_days')}",
-            f"- 组合数: {len(results)}",
-        ]
+    md = ["# 方向16 — 波动率定价偏差", "", f"## Kill: {'PASS' if kill_pass else 'FAIL'}"]
+    if results:
+        for r in results:
+            md.append(f"- vol_w={r.get('n_dates', '?')} Sharpe={r.get('sharpe_gross', 0):.4f}")
+        md += [f"- 最佳: Sharpe={best.get('sharpe_gross', 0):.4f}, 年化={best.get('annual_return', 0):.4f}"]
     else:
         md.append("**无有效结果**")
-
     run.write_report_md("\n".join(md))
     run.finish(0 if kill_pass else 1)
     return 0 if kill_pass else 1
