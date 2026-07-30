@@ -2852,3 +2852,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     # ── audit ──────────────────────────────────────────────────
     from analysis_v2.cli_commands.data_audit import register as _register_audit
     _register_audit(sub)
+
+    # ── field (字段契约体检，read-only) ───────
+    from analysis_v2.cli_commands.field_cmds import register as _register_field
+    _register_field(sub)
+

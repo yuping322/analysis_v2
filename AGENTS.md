@@ -156,6 +156,30 @@ analysis-v2 data sync news
 
 # 同步全部数据
 analysis-v2 data sync all
+analysis-v2 data field --help          # 字段契约体检子命令族
+```
+
+### 字段契约体检（`data field`，read-only）
+
+> **定位**：对应 5 项准则的第 4 项"如何验证字段是可用的"。
+> 此命令族**只读**——除了打印和 stdout 啥都不写。专门为"新增字段前要不要踩坑"提供一张体检表。
+
+```bash
+analysis-v2 data field list                         # 全表注册字段（109 张表 / 466 列）
+analysis-v2 data field list -t stock_daily          # 单表字段
+analysis-v2 data field list --json                  # JSON 给 agent 用
+analysis-v2 data field audit                        # schema ↔ 别名表 覆盖率体检
+                                                   #   - critical: 主键列被别名（破坏 PK 契约）
+                                                   #   - warning:  死别名（schema 没用到的别名 target）
+                                                   #   - info:     schema 列未注册别名（多数情况 OK）
+analysis-v2 data field cross-check                  # 找出"未受别名保护"的字段（契约脆弱点）
+analysis-v2 data field docs-check                   # .md 映射文档是否引用了 schema/alias 之外的 token
+analysis-v2 data field plan -t stock_daily --add pe_ttm_with_industry:float64  # 预览新增字段
+```
+
+实现位置：[analysis_v2/cli_commands/field_cmds.py](analysis_v2/cli_commands/field_cmds.py)。
+注册位置：`data.py::register()` 末尾，`_register_field(sub)` 紧跟 `_register_audit(sub)`。
+
 ```
 
 ## 开发规范
@@ -534,6 +558,16 @@ analysis-v2 data sync event              # 拉全部 12 张 event 表到本地
 ```
 
 PLANS 中已注册：`daily` / `bulk` / `event` / `ondemand`(别名) / `all` / `concepts`。
+
+## 变更历史
+
+- 2026-07-30 **`data field` 子命令族落地 + audit 规则精化**:
+  1. **新增** `analysis_v2/cli_commands/field_cmds.py`（649 行 / 5 子命令）: `list / audit / cross-check / docs-check / plan`，**全部 read-only**。对应"5 项准则"第 4 条"如何验证字段是可用的"。
+  2. **CLI 注册**: 在 `cli_commands/data.py::register()` 末尾紧跟 `_register_audit(sub)` 加上 `_register_field(sub)`，对外挂载为 `analysis-v2 data field ...`。
+  3. **测试**: `tests/cli/test_field_cmds.py`（18 用例）——纯逻辑层（audit 报告结构、cross-check 反向索引、plan dry-run、JSON 输出契约）+ CLI 注册可见性；与既有 `test_schema_consistency.py`（18）+ `test_quality_gate.py`（31）+ `test_data_audit.py`（1）合计 68 个测试零回归。
+  4. **audit 规则精化**（[field_cmds.py:201-222](analysis_v2/cli_commands/field_cmds.py)）：原先把所有"主键列被 src 别名引用"打成 `critical` 是漏报错——FIELD_ALIASES 的本职就是跨源字段同一化（tushare 的 `ts_code / sec_code / code` 都走 `symbol`，`trade_date / end_date` 都走 `date / report_date`），见 [tushare_adapter.py:1291-1302](analysis_v2/data/tushare_adapter.py) 即用此映射归一财报周期。降级为 `info` 并说明"是有意跨源字段归一，不可删除"。
+  5. **修后输出**: `analysis-v2 data field audit` 现返回 `0 critical / 48 warning (dead_alias) / 321 info, exit code 0`。48 个 warning 全是 `CHINESE_TO_ENGLISH` 翻译条目（schema 列名比对不到），正是该 surfaced 的真实数据：要么是真孤儿可清理，要么是 schema 未注册字段。
+  6. **未触及（留给后续轮次）**: `pipeline_cli.py` 调度层接线（item 5 缺口）；`data field add` 真正的 apply 写盘子命令（item 4 后一半）。
 
 ## Known Limitations
 

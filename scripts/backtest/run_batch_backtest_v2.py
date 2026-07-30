@@ -160,7 +160,10 @@ def main() -> int:
         "--size", type=float, default=0.1, help="Position size as fraction of capital"
     )
     parser.add_argument(
-        "--commission", type=float, default=0.001, help="Commission rate per trade"
+        "--commission", type=float, default=0.0003, help="Commission rate per trade"
+    )
+    parser.add_argument(
+        "--slippage", type=float, default=0.0005, help="Slippage rate per trade"
     )
     args = parser.parse_args()
     args_neutralize = args.neutralize
@@ -267,7 +270,7 @@ def main() -> int:
                 factor_name=fname,
                 initial_capital=1_000_000,
                 commission=args.commission,
-                slippage=0.001,
+                slippage=args.slippage,
                 n_quantiles=args.n_quantiles,
                 direction=args.direction,
                 size=args.size,
@@ -320,6 +323,7 @@ def main() -> int:
             "n_quantiles": args.n_quantiles,
             "size": args.size,
             "commission": args.commission,
+            "slippage": args.slippage,
         },
         "timestamp": datetime.now().isoformat(),
         "top5_by_sharpe": ranking_records[:5] if ranking_records else [],
