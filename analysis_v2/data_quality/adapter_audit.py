@@ -6,9 +6,9 @@
 3. adapter 代码 与 对应 `*-field-mapping.md` 契约文档 是否漂移（互相有我没你）
 
 用法:
-    python -m analysis_v2.evaluation.data_quality.adapter_audit
-    python -m analysis_v2.evaluation.data_quality.adapter_audit --sources tushare,akshare,eastmoney
-    python -m analysis_v2.evaluation.data_quality.adapter_audit --sources tushare,akshare,eastmoney --json
+    python -m analysis_v2.data_quality.adapter_audit
+    python -m analysis_v2.data_quality.adapter_audit --sources tushare,akshare,eastmoney
+    python -m analysis_v2.data_quality.adapter_audit --sources tushare,akshare,eastmoney --json
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ import json
 import re
 from pathlib import Path
 
-DATA_DIR = Path(__file__).resolve().parents[3] / "data"
+DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
 Kind = str  # "real" | "notimpl" | "empty"
 

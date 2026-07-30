@@ -27,7 +27,7 @@ from .sources import available_sources, fetch_from_sources
 from .symbols import get_random_symbols
 from .trust import check_source_warnings, format_trust_matrix, generate_trust_matrix
 
-PROJECT_ROOT = str(Path(__file__).resolve().parent.parent.parent.parent)
+PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
 DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
 
 

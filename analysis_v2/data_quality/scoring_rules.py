@@ -10,7 +10,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-PROJECT_ROOT = str(Path(__file__).resolve().parent.parent.parent.parent)
+PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
 DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
 
 

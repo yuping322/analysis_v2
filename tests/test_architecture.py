@@ -373,9 +373,10 @@ def test_ml_backtest_components_delegate_execution_core():
 
 _CLI_COMMANDS_DIR = _REPO_ROOT / "analysis_v2" / "cli_commands"
 _ANALYSIS_V2_PKGS = frozenset({
-    "core", "data", "data_download", "indicators", "factors", "signals",
-    "timing_engine", "backtesting", "strategies", "evaluation", "factor_batch",
-    "mining", "ml", "scoring", "attribution", "visualization", "api",
+    "core", "data", "data_download", "data_quality", "indicators", "factors",
+    "signals", "timing_engine", "backtesting", "strategies", "evaluation",
+    "factor_batch", "mining", "ml", "scoring", "attribution", "visualization",
+    "api",
 })
 
 # Snapshot taken 2026-07-16 (docs/design/cli_capability_alignment_20260715.md §1).
@@ -436,14 +437,13 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     "evaluation.protocol.package",
     "evaluation.statistics", "evaluation.statistics.audit",
     "evaluation.statistics.candidate", "evaluation.statistics.composite",
-    "evaluation.statistics.data_quality.adapter_audit",
-    "evaluation.statistics.data_quality.compare",
-    "evaluation.statistics.data_quality.inventory",
-    "evaluation.statistics.data_quality.scan",
-    "evaluation.statistics.data_quality.scoring_core",
-    "evaluation.statistics.data_quality.source_check",
-    "evaluation.statistics.data_quality.spot_check",
-    "evaluation.statistics.data_quality.validation",
+    # data_quality.* — moved out of evaluation/statistics/ to the top-level
+    # analysis_v2.data_quality package (data QA has zero coupling to the
+    # evaluation protocol/ledger; see data quality location discussion).
+    "data_quality.adapter_audit", "data_quality.audit", "data_quality.compare",
+    "data_quality.doctor", "data_quality.inventory", "data_quality.scan",
+    "data_quality.scoring_core", "data_quality.source_check",
+    "data_quality.spot_check", "data_quality.validation",
     "evaluation.statistics.dimension_mapping",
     "evaluation.statistics.eval_directory", "evaluation.statistics.facade",
     "evaluation.statistics.factor_comparison.full_compare",
@@ -622,6 +622,7 @@ READ_PARQUET_SCAN_ROOTS: list[pathlib.Path] = [
     pathlib.Path("analysis_v2/api"),
     pathlib.Path("analysis_v2/backtesting"),
     pathlib.Path("analysis_v2/cli_commands"),
+    pathlib.Path("analysis_v2/data_quality"),
     pathlib.Path("analysis_v2/evaluation"),
     pathlib.Path("analysis_v2/factor_batch"),
     pathlib.Path("analysis_v2/factors"),
@@ -637,8 +638,14 @@ ALLOWED_READ_PARQUET_FILES: frozenset[str] = frozenset({
     "cli_commands/backtest.py",
     "cli_commands/beta.py",
     "cli_commands/data.py",
-    "cli_commands/data_audit.py",
     "cli_commands/evaluation.py",
+    "data_quality/audit.py",
+    "data_quality/coverage.py",
+    "data_quality/inventory.py",
+    "data_quality/scoring_rules.py",
+    "data_quality/spot_check.py",
+    "data_quality/symbols.py",
+    "data_quality/verify.py",
     # CLI 直读 concept_member 板块成分元数据（meta/concept_member/），
     # 属 FactorCache.load_market_panel()（仅索引 stock_daily）不覆盖的数据，
     # 与 cb_factors/cta_factors 同类合理例外。
@@ -668,12 +675,6 @@ ALLOWED_READ_PARQUET_FILES: frozenset[str] = frozenset({
     "evaluation/reporting/unified.py",
     "evaluation/statistics/composite/builder.py",
     "evaluation/statistics/composite/core.py",
-    "evaluation/statistics/data_quality/coverage.py",
-    "evaluation/statistics/data_quality/inventory.py",
-    "evaluation/statistics/data_quality/scoring_rules.py",
-    "evaluation/statistics/data_quality/spot_check.py",
-    "evaluation/statistics/data_quality/symbols.py",
-    "evaluation/statistics/data_quality/verify.py",
     "evaluation/statistics/factor_quality/cleaning.py",
     "evaluation/statistics/fast_batch_evaluator.py",
     "evaluation/statistics/regime/market_state.py",
@@ -979,6 +980,7 @@ WRITE_PARQUET_SCAN_ROOTS: list[pathlib.Path] = [
     pathlib.Path("analysis_v2/api"),
     pathlib.Path("analysis_v2/backtesting"),
     pathlib.Path("analysis_v2/cli_commands"),
+    pathlib.Path("analysis_v2/data_quality"),
     pathlib.Path("analysis_v2/evaluation"),
     pathlib.Path("analysis_v2/factor_batch"),
     pathlib.Path("analysis_v2/factors"),
@@ -992,13 +994,13 @@ ALLOWED_WRITE_PARQUET_FILES: frozenset[str] = frozenset({
     "backtesting/export.py",
     "backtesting/walk_forward_v2.py",
     "cli_commands/data.py",
-    "cli_commands/data_audit.py",
     "cli_commands/etf.py",
     "cli_commands/factor/_cache_cmds.py",
     "cli_commands/factor/_eval_cmds.py",
     "cli_commands/fusion.py",
     "cli_commands/market/sentiment.py",
     "cli_commands/market_state.py",
+    "data_quality/audit.py",
     "evaluation/protocol/package.py",
     "evaluation/statistics/regime/market_state.py",
     "factor_batch/_phase_compute.py",
