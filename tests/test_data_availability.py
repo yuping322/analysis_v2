@@ -14,7 +14,7 @@ import tempfile
 
 import pytest
 
-from analysis_v2.core.schemas import TABLES
+from analysis_v2.schemas import TABLES
 from analysis_v2.data_download.fetcher import DataFetcher
 
 

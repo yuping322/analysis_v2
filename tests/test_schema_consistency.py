@@ -7,7 +7,7 @@ AbstractDataSource 上有声明。用纯反射，不依赖真实 data_cache/。
 
 from __future__ import annotations
 
-from analysis_v2.core.schemas import TABLES
+from analysis_v2.schemas import TABLES
 from analysis_v2.data.abstract_data_source import AbstractDataSource
 
 

@@ -14,7 +14,7 @@ import pathlib
 import pandas as pd
 import pytest
 
-from analysis_v2.core.schemas import TABLES
+from analysis_v2.schemas import TABLES
 from analysis_v2.data.abstract_data_source import AbstractDataSource
 from analysis_v2.data.storage import StorageDataSource
 

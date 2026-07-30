@@ -217,7 +217,7 @@ class TestStockHotRankSchema:
         from analysis_v2.schemas import TABLES
 
         # policy_news / interactive_qa 已于 2026-07-29 取消 CacheTable 注册
-        # （数据稀疏 + 需 NLP 管线，见 core/schemas/news_event.py 顶部注释、
+        # （数据稀疏 + 需 NLP 管线，见 schemas/news_event.py 顶部注释、
         # docs/plans/data_layer_workplan_20260729.md Phase 2.4），不再进这个
         # 列表——get_policy_news/get_interactive_qa 方法本身仍在，供按需实时拉。
         news_tables = [
@@ -234,7 +234,7 @@ class TestStockHotRankSchema:
     def test_policy_news_and_interactive_qa_not_registered(self):
         """确认取消注册：不再有 CacheTable / fetcher handler，但方法仍可
         按需实时拉（供 factors/signals 直接调用）。"""
-        from analysis_v2.core.schemas import TABLES
+        from analysis_v2.schemas import TABLES
         from analysis_v2.data_download.fetcher import _table_handlers
 
         for tbl in ("policy_news", "interactive_qa"):
