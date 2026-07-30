@@ -1,0 +1,15 @@
+"""ESGMixin 的 TableDef/OperationDef 契约（由 mixin_schema_unification 迁移生成）。"""
+
+from __future__ import annotations
+
+from analysis_v2.schemas.base import OperationDef
+
+TABLES = []
+
+OPERATIONS = [
+    OperationDef(
+        method="get_esg_rating",
+        route_category="auxiliary",
+        skip_cache=False,
+    ),
+]
