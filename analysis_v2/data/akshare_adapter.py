@@ -2250,8 +2250,12 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 sessions = sessions[-count:]
             return pd.DatetimeIndex(sessions)
         except Exception as e:
-            if classify_error(e) is ErrorType.RETRYABLE:
-                raise
+            # 此处**故意不做 RETRYABLE 上抛**（与本文件其余 get_* 的处理相反）：
+            # 交易日历是所有日期区间计算的基础设施，这个 except 是有意的
+            # graceful degradation——退化到工作日近似日历（下面 log 明说了），
+            # 不是"把错误当成没数据"。网络抖动时上抛会让整条 sync 链断掉，
+            # 而不是用一份文档化的近似日历继续跑。见
+            # docs/plans/data_layer_workplan_20260729.md Phase 2.1 复审。
             log_api_error("get_trading_calendar", e)
             logger.warning("Falling back to weekday calendar due to error: %s", e)
             _start = start_date or "2018-01-01"
@@ -3469,8 +3473,10 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             result["concept"] = []
             return result
         except Exception as e:
-            if classify_error(e) is ErrorType.RETRYABLE:
-                raise
+            # 此处**故意不做 RETRYABLE 上抛**：下面是走第二条数据路径的真实
+            # fallback（改用 get_stock_info 取行业/名称），不是"把错误当成
+            # 没数据"。上抛会跳过这条 fallback。见
+            # docs/plans/data_layer_workplan_20260729.md Phase 2.1 复审。
             log_api_error(f"get_stock_industry for {symbol}", e)
             info = self.get_stock_info(symbol)
             info["concept"] = []

@@ -430,9 +430,6 @@ class StorageDataSource(AbstractDataSource):
     def get_stock_news(self, symbol: str | None = None) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_stock_hot_rank(self, date: str | None = None) -> pd.DataFrame:
-        return pd.DataFrame()
-
     def get_valuation(
         self,
         symbol: str | list[str],
@@ -1042,32 +1039,6 @@ class StorageDataSource(AbstractDataSource):
             return _set_date_index(df, dt_col)
         return df
 
-    def get_stock_announcement(
-        self, symbol=None, end_date=None, start_date=None, **kwargs
-    ) -> pd.DataFrame:
-        """Load stock announcement data with symbol suffix fix."""
-        where = {}
-        if symbol is not None:
-            _add_symbol_where(where, symbol)
-        dt_col = "announce_date"
-        if end_date:
-            where[dt_col] = (None, end_date)
-        if start_date:
-            where[dt_col] = (start_date, end_date) if end_date else (start_date, None)
-        try:
-            df = self._manager.read(
-                "stock_announcement", where=where, order_by=[f"{dt_col} DESC"]
-            )
-        except Exception:
-            return pd.DataFrame()
-        if df.empty:
-            return df
-        if "symbol" in df.columns:
-            df["symbol"] = df["symbol"].apply(_infer_exchange_suffix)
-        if dt_col in df.columns:
-            return _set_date_index(df, dt_col)
-        return df
-
     def get_news_sentiment_daily(
         self, symbol=None, end_date=None, start_date=None, **kwargs
     ) -> pd.DataFrame:
@@ -1163,40 +1134,6 @@ class StorageDataSource(AbstractDataSource):
         if not df.empty and "date" in df.columns:
             return _set_date_index(df, dt_col)
         return df
-
-    def get_performance_forecast(
-        self,
-        symbol: str,
-        start_date: str | None = None,
-        end_date: str | None = None,
-    ) -> pd.DataFrame:
-        """获取业绩预告数据（从本地 Parquet 缓存）。"""
-        where: dict = {}
-        _add_symbol_where(where, symbol)
-        dt_col = "announce_date"
-        if end_date:
-            where[dt_col] = (None, end_date)
-        if start_date:
-            where[dt_col] = (start_date, end_date) if end_date else (start_date, None)
-        try:
-            df = self._manager.read(
-                "performance_forecast", where=where, order_by=[f"{dt_col} DESC"]
-            )
-        except Exception:
-            return pd.DataFrame()
-        if df.empty:
-            return df
-        if "symbol" in df.columns:
-            df["symbol"] = df["symbol"].apply(_infer_exchange_suffix)
-        return df
-
-    def get_news_data(self, source_id: str, limit: int = 50) -> pd.DataFrame:
-        """获取指定新闻源的最新条目（委托给 live adapter）。"""
-        from analysis_v2.data.newsnow_adapter import NewsNowDataSource
-
-        # fallback to NewsNow live adapter
-        ds = NewsNowDataSource()
-        return ds.get_news_data(source_id, limit=limit)
 
     def get_limit_stats(
         self,
@@ -1959,6 +1896,13 @@ def _auto_generate_storage_readers():
     # Methods manually defined in StorageDataSource take precedence
     # over auto-generated readers. Check if a method is already defined
     # and was not dynamically added by a previous auto-gen pass.
+    #
+    # 不变量：这里的每个名字都必须在 StorageDataSource 类体里真有一个手写
+    # 定义。写进来但类里没定义 = autogen 被白白抑制，方法落到基类抛
+    # NotImplementedError，对应表的本地缓存读路径直接死掉（写进 parquet
+    # 但永远读不出来）。`get_dragon_tiger_summary` 曾是这样的幻影条目，
+    # 让 P0 表 dragon_tiger_detail 只写不读。见
+    # docs/plans/data_layer_workplan_20260729.md 附录 B.3。
     _manual_methods = {
         "get_analyst_report",
         "get_insider_trade",
@@ -1971,7 +1915,6 @@ def _auto_generate_storage_readers():
         "get_block_deal",
         "get_margin_trading",
         "get_dragon_tiger_list",
-        "get_dragon_tiger_summary",
         "get_limit_up_pool",
         "get_limit_down_pool",
     }

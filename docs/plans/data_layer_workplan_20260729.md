@@ -20,6 +20,7 @@
 8. [Phase 4 — 因子实现](#phase-4--因子实现)
 9. [风险与回退](#9-风险与回退)
 10. [附录 A：加一张表的最小改动清单](#附录-a加一张表的最小改动清单)
+11. [附录 B：data 层全量审计（含对本文档自身的更正）](#附录-bdata-层全量审计2026-07-29phase-2-之后)
 
 ---
 
@@ -66,7 +67,7 @@
 | 一 schema 不一致 | ⚠️ 换了路线 | 实际走**方案 2-B 写侧回溯**（`scripts/migrate/backfill_pub_date_column.py`、`fix_all_data_schemas.py`），不是计划的 2-A 读侧防御。`_align_to_schema` 落在 `core/store/normalize.py:664`（**写侧** `normalize_for_storage` 内部），`data/storage.py` 读路径未挂载 |
 | 二 注册列名不匹配 | ✅ 已修 | `STOCK_VALUATION.pe_ratio/pe_ttm`（`daily.py:56-57`）、`circulating_shares`（`:65`）已补；adapter rename 见 T2；`scripts/migrate/normalize_dividend_detail.py` 已建 |
 | 三 高空值列 | ✅ 已修 | `analyst_report.target_price/author` 已删、`daily_basic.pe_lyr/pcf_ttm/float_share` 已删 |
-| 四 dual-write 碎片 | ⚠️ 半修 | 合并脚本 `scripts/migrate/consolidate_partitions.py` ✅；但**写侧 `_cleanup_stale_files` 完全不存在** → 碎片会重新长出来 |
+| 四 dual-write 碎片 | ✅ 已修（**本行 v1/v2 的判断是错的，v4 更正**） | 合并脚本 `scripts/migrate/consolidate_partitions.py` ✅；写侧防护**也已存在**——只是没按计划提议的名字做成独立方法，而是内联在 `core/store/parquet.py:408-411` `AtomicWriter.write` 里（注释原文"清理同分区遗留的旧文件（防止 dual-write 碎片累积）"）。且 `generate_filename()` 恒返回 `"data.parquet"`，所以每次写分区都会把该分区下其它 `*.parquet` 删掉，存量 `part_*.parquet` 碎片在下次写入时自动收敛。v1/v2 只 grep 了方法名没验证功能，结论下错了 |
 | 五 游离 parquet | ✅ 已修 | `scripts/migrate/cleanup_free_parquets.py` 已建 |
 | 六 无数据表 | ❌ 未动 | 10 张仍全部注册；计划建议取消注册的 `policy_news`/`interactive_qa` 仍在 `news_event.py`；`stock_hot_rank` 注册但标 P2 未同步 |
 
@@ -182,7 +183,7 @@ Mixin 升级     Bug 收尾
 
 | Phase | 内容 | 工时 | 依赖 |
 |---|---|---:|---|
-| 0 | 三个缺失测试 + `_cleanup_stale_files` | 1 天 | — |
+| 0 | 三个缺失测试（`_cleanup_stale_files` 经复审确认无需做） | 0.7 天 | — |
 | 1 | 去 `@abstractmethod`、能力注册表归一、删死 stub | 2.5 天 | 0 |
 | 2 | A3/F2 异常分级、R1、文档残留、无数据表决策 | 4 天 | 0 |
 | 3 | `fund_share` / `cb_basic` / 期权 / 期货基差 | 4 天 | 1 |
@@ -203,17 +204,17 @@ Phase 1 与 Phase 2 无代码交集（前者动 `abstract_data_source.py` + adap
 
 | ID | 任务 | 落点 | 验证 |
 |---|---|---|---|
-| 0.1 | `AtomicWriter._cleanup_stale_files` + 挂到 `write()` 末尾 | `core/store/parquet.py` | 同分区连写两次，文件数 == 1 |
-| 0.2 | 新建 `tests/test_store_parquet.py` | tests | 覆盖 0.1；写入幂等、tmp 文件不残留 |
+| ~~0.1~~ | ~~`AtomicWriter._cleanup_stale_files`~~ **无需做** —— 功能已内联存在于 `parquet.py:408-411`（v4 更正，见 §1.2） | — | — |
+| 0.2 | 新建 `tests/test_store_parquet.py` | tests | 断言同分区连写两次后文件数 == 1（**给已存在的行为补锁**，不是新增功能）；tmp 文件不残留 |
 | 0.3 | 新建 `tests/test_schema_consistency.py` | tests | 遍历 `TABLES.list_all()`，断言注册 schema 与 adapter 输出列可对齐 |
-| 0.4 | 新建 `tests/test_data_availability.py` | tests | 断言"已注册且非 P2 的表"在 `_table_handlers` 中有 handler |
+| 0.4 | 新建 `tests/test_data_availability.py` | tests | 断言"已注册且非 P2 的表"在 `_table_handlers` 中有 handler；**并断言 §附录 B 的 D1/D2 读路径不变量** |
 | 0.5 | 基线快照：记录当前 `pytest -q` 通过数与耗时 | `docs/plans/` | 后续每 Phase 结束比对，不允许净减少 |
 
 > 0.3 / 0.4 在没有 `data_cache/` 的环境下要能跑（用 mock_adapter + tmp_path），
 > 否则 CI 上等于没有。
 
-**产出**：3 个测试文件 + 1 个写侧修复，`docs/data_quality_remediation_plan.md`
-的"问题四预防层"与"三个缺失测试"同时闭环。
+**产出**：3 个测试文件（写侧修复经复审确认无需做），`docs/data_quality_remediation_plan.md`
+的"三个缺失测试"闭环。
 
 ---
 
@@ -648,7 +649,7 @@ mypy：748→744（净减少）。功能测试：`tests/test_architecture.py`、
 - **这条与前三条性质不同**：不是加新表，而是给已有的
   `commodity_futures_daily` 补 `settle` / `pre_settle` / `open_interest` /
   `open_interest_chg` 字段 —— 牵扯**存量分区 backfill**
-- 依赖 Phase 0.1 的 `_cleanup_stale_files` 与 Phase 0.3 的 schema 一致性测试先就位
+- 依赖 Phase 0.3 的 schema 一致性测试先就位（写侧碎片防护已内建，见 §1.2）
 - 另需区分股指期货主连（IF/IC/IH/IM）与商品期货，以及对应指数行情
 - 建议：排在 3.1~3.3 之后，或视优先级推迟
 
@@ -744,8 +745,121 @@ commit，便于 `git revert` 单点回滚。
 
 ---
 
+## 附录 B：data 层全量审计（2026-07-29，Phase 2 之后）
+
+方法：跨 `core/schemas` ↔ `data/*adapter` ↔ `router` ↔ `data_download/fetcher`
+↔ `core/store` 做机器可判定的不变量检查（107 张注册表 × 5 类不变量）+ AST
+扫描重复定义 + 运行时反射确认"哪个实现真正生效"。以下每条都有实证，不是读文档得出。
+
+### B.0 首先更正本文档自己的两处错误
+
+| 错误 | 更正 |
+|---|---|
+| §1.2 说"写侧 `_cleanup_stale_files` 完全不存在 → 碎片会重新长出来" | **错**。功能存在，内联在 `parquet.py:408-411`，且 `generate_filename()` 恒返回 `"data.parquet"`，每次写分区都清理同分区其它 `*.parquet`。v1/v2 只 grep 方法名、没验证功能就下了结论 |
+| Phase 2.1 执行记录说 216 处 A3 改动"全部是 pure-swallow" | **不准确**。严格复审（判定 except 体的 return 是否为空值字面量、是否调用 `self.*` 走第二数据路径）发现 **2 处是 fallback 而非 swallow**，已回滚，详见 B.1 |
+
+### B.1 已在本次审计中修掉：A3 过度改动 2 处（P0，已修）
+
+`has_return` 这个筛选条件不足以区分"吞错误返回空"和"降级返回替代值"。
+两处被误改、已回滚并加注释说明为何**故意不上抛**：
+
+| 位置 | 性质 | 误改后果 |
+|---|---|---|
+| `akshare_adapter.py::get_trading_calendar` | 有意降级到 `pd.bdate_range` 工作日近似日历（原 log 明说 "Falling back to weekday calendar"） | 交易日历是所有日期区间计算的基础设施，网络抖动时会让整条 sync 断掉而不是用近似日历继续 |
+| `akshare_adapter.py::get_stock_industry` | 真实第二数据路径 fallback（改用 `self.get_stock_info`） | 上抛直接跳过 fallback，本可拿到的行业/名称拿不到 |
+
+复审判据（后续任何类似批量改动都应复用）：**只有 except 体除日志外仅
+`return` 空值字面量（`pd.DataFrame()` / `{}` / `[]` / `None` / `pd.DatetimeIndex([])`）
+的才是 swallow**；返回计算值或调用 `self.<fetch>` 的一律是 fallback，不能上抛。
+按此判据复查，剩余 214 处全部正确。
+
+### B.2 `StorageDataSource` 有 14 张表读不出来（P0，未修，建议下一步做）
+
+用运行时反射逐表确认"`StorageDataSource.<provider_method>` 的活实现来自哪里"：
+
+| 活实现来源 | 表数 |
+|---|---:|
+| `storage.py` 手写 def | 54 |
+| `_auto_generate_storage_readers` 自动生成 | 36 |
+| **落到基类 → `NotImplementedError`** | **14** |
+
+这 14 张里，**5 张正在被 sync 真实写入**，形成"只写不读"——parquet 落了盘，
+但本地缓存读路径是死的，router 每次都穿透到远端源：
+
+| 表 | priority | fetcher handler | 在 sync plan | 成因 |
+|---|---|---|---|---|
+| `dragon_tiger_detail` | **P0** | ✓ | ✓ | **`_manual_methods` 幻影条目**，见 B.3 |
+| `daily_basic` | **P0** | — | ✓ | `custom_storage=True` 且无手写 reader |
+| `index_weight` | **P1** | ✓ | ✓ | 同上 |
+| `commodity_futures_daily` | P2 | ✓ | ✓ | 同上 |
+| `index_spot` | P2 | — | ✓ | 同上 |
+
+（其余 9 张 `index_minute`/`stock_weekly`/`stock_monthly`/`theme_meta` 等本就没在
+同步，属"注册了但整条链没通"，与问题六同源。）
+
+**为什么一直没被发现**：消费方绕过了 `StorageDataSource`，自己拼 parquet 路径直读——
+`factors/dragon_tiger.py:55` 手拼 `data_cache/market_data/daily/dragon_tiger_detail/`，
+`factors/strategy_a_novel.py` 用私有 `_load_panel("daily_basic", ...)`。全仓库这种
+直读 parquet / glob `date=*` 的点有 **249 处**，正是 ADR-0011 与
+`event_live.load_event_panel` docstring 明令要替代的反模式（AGENTS.md 自承 282 处）。
+所以"读路径死了"被这层绕行掩盖，代价是本地缓存形同不存在 + 远端限流风险。
+
+### B.3 `_manual_methods` 幻影条目（P0，1 行修复，建议立刻做）
+
+`storage.py::_auto_generate_storage_readers` 的 `_manual_methods` 集合语义是
+"这些方法在 `StorageDataSource` 里有手写实现，别自动生成覆盖它"。AST 比对发现
+**`get_dragon_tiger_summary` 在集合里但类里根本没有对应定义**——自动生成被白白
+抑制，方法落到基类抛 `NotImplementedError`。
+
+修复：从 `_manual_methods` 移除 `get_dragon_tiger_summary`（`dragon_tiger_detail`
+是 `custom_storage=False`，移除后 autogen 会正确生成 reader），或补一个手写 reader。
+一行改动即可让一张 P0 表的本地读路径复活。
+
+### B.4 `get_fund_share` / `get_stock_list` 半接线（P1，正好是 Phase 3.1 的前置）
+
+两者在 `_ROUTER_CATEGORY`（`router.py` 因此为 `AutoDataSource` 自动生成了 dispatch）
++ `_METHOD_PRIORITY` + `_RETRY_CONFIG` 三张表里都有条目，`tushare_adapter` 也真的
+实现了，但**`AbstractDataSource` 上没有声明**，也没有 `CacheTable`。
+
+后果目前不致命（`_try_single_source` 用 `getattr(source, m, None)` 拿不到就 `continue`，
+所以只有 tushare 会被尝试，其它源静默跳过），但这正是 Phase 3.1 `fund_share` 缺的
+那一步——附录 A 档 A 的第 1 步在存量代码里就是缺的。做 Phase 3.1 时一并补齐。
+
+### B.5 `write_partition_parquet` 是带隐患的死代码（P2）
+
+`PartitionManager.write_partition_parquet`（`parquet.py:311`）**零调用方**，且与
+唯一活写路径 `AtomicWriter.write` 存在两处不一致：
+1. 文件名用 `part_{partition_value}.parquet`，而活路径用 `generate_filename()` → `"data.parquet"`
+2. **没有 stale 清理**
+
+即：一旦有人把它接上，就会在同分区同时留下 `part_*.parquet` 和 `data.parquet`，
+重新制造 dual-write 碎片。另有一处 vestigial 死代码：它构造了 `tmp` 变量并
+`unlink`，但真正的 tmp 由 `write_atomic_parquet` 内部用 pid+uuid 生成，这个
+`tmp` 从未被写入。建议直接删除该方法。
+
+### B.6 建议的下一步优先级
+
+| 优先级 | 动作 | 工时 | 理由 |
+|---|---|---|---|
+| **P0** | B.3 移除 `_manual_methods` 幻影条目 | 10 分钟 | 一行让 P0 表 `dragon_tiger_detail` 本地读路径复活 |
+| **P0** | B.2 给 `daily_basic` / `index_weight` 补 `StorageDataSource` reader | 0.5 天 | P0/P1 表"只写不读"，直接影响因子取数与远端限流 |
+| **P1** | Phase 0.2~0.4 三个测试（含把 B.1 判据、B.2/B.3 不变量写成断言） | 0.7 天 | 这次是靠临时脚本发现的，没锁进 CI 就会复发 |
+| **P1** | B.4 补 `get_fund_share`/`get_stock_list` 的抽象声明 | 与 Phase 3.1 合并 | Phase 3.1 前置 |
+| **P2** | B.5 删 `write_partition_parquet` | 10 分钟 | 消除碎片复发的landmine |
+| **P2** | 249 处直读 parquet 收敛到 `StorageDataSource` / `load_event_panel` | 数天，独立任务 | 治本，但量大，需单独排 |
+| **P3** | F2（`fetcher.py` 70 处 except 的局部重试） | 独立任务 | 见 Phase 2 执行记录说明的风险 |
+
+---
+
 ## 变更历史
 
+- **2026-07-29 v4** data 层全量审计（附录 B）。**更正本文档两处自身错误**：
+  写侧碎片防护其实已存在（v1/v2 只 grep 名字未验证功能）；A3 的 216 处并非
+  全是 pure-swallow，2 处是 fallback 被误改、已回滚。新发现并记录：
+  `StorageDataSource` 14 张表读路径落到基类（5 张正在被写入，形成只写不读）、
+  `_manual_methods` 幻影条目（1 行修复可救一张 P0 表）、
+  `get_fund_share`/`get_stock_list` 半接线、`write_partition_parquet`
+  死代码隐患、249 处直读 parquet 绕行。给出 B.6 优先级建议。
 - **2026-07-29 v3** Phase 2（Bug 收尾）执行完成：2.1 A3 全量完成（216 处，
   合并了原两阶段设计，理由见执行记录）、F2 明确不做并写明原因；2.2 R1 完成
   （含新发现的 shutdown 阻塞风险一并修复）；2.3 完成（含 E1 更正——

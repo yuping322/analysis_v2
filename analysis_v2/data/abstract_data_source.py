@@ -675,6 +675,22 @@ class FundMixin:
     def get_fund_list(self) -> pd.DataFrame:
         raise NotImplementedError
 
+    def get_fund_share(
+        self, symbol: str, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        """ETF/基金份额变化（申赎流的数据源）。
+
+        Returns:
+            DataFrame，列含 date / fd_share（份额）/ fund_type / _source。
+            无数据时返回空 DataFrame。
+
+        Note:
+            该方法此前只在 tushare_adapter 与 router 三张表里存在、抽象层没有
+            声明（见 docs/plans/data_layer_workplan_20260729.md 附录 B.4）。
+            尚无对应 CacheTable —— 注册 schema + 接入 sync 是 Phase 3.1。
+        """
+        raise NotImplementedError
+
 
 class ShareholderMixin:
     """股东深度"""
@@ -717,6 +733,16 @@ class AuxiliaryMixin:
         raise NotImplementedError
     def get_stock_info(self, symbol: str) -> dict:
         raise NotImplementedError
+
+    def get_stock_list(self) -> list[str]:
+        """全市场上市股票代码列表（标准化格式，如 000001.SZ）。
+
+        Note:
+            与 get_fund_share 同因：此前只在 tushare_adapter 与 router 里存在、
+            抽象层没有声明。见 docs/plans/data_layer_workplan_20260729.md 附录 B.4。
+        """
+        raise NotImplementedError
+
     def get_ah_premium(
         self,
         symbol: str | None = None,
