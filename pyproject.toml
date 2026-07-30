@@ -310,6 +310,7 @@ module = [
     "analysis_v2.cli_commands.*",
     "analysis_v2.data.*",
     "analysis_v2.data_download.*",
+    "analysis_v2.data_quality.*",
     "analysis_v2.evaluation.*",
     "analysis_v2.factors.*",
     "analysis_v2.indicators.*",

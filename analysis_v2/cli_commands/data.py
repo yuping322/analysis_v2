@@ -2857,3 +2857,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     from analysis_v2.cli_commands.field_cmds import register as _register_field
     _register_field(sub)
 
+    # ── doctor (聚合 audit+field+freshness 的单一裁决) ───────
+    from analysis_v2.cli_commands.data_doctor import register as _register_doctor
+    _register_doctor(sub)
+
