@@ -2457,7 +2457,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
             # 补齐 CacheTable(analyst_forecast) schema 要求的列，供 data sync 批量落盘用
             # （symbol/report_date/_source 之前未设置，落盘时会被写成全空，见
-            # core/schemas/quarterly.py::ANALYST_FORECAST 与 data_download/fetcher.py::_upsert_write）
+            # schemas/quarterly.py::ANALYST_FORECAST 与 data_download/fetcher.py::_upsert_write）
             df["symbol"] = norm_symbol
             df["report_date"] = df.index
             df["_source"] = "akshare"
@@ -2530,7 +2530,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             # 补齐 CacheTable(shareholder) schema 要求的列，供 data sync 批量落盘用
             # （report_date/_source 之前未设置，落盘时会被写成全空，见
-            # core/schemas/quarterly.py::SHAREHOLDER 与 data_download/fetcher.py::_upsert_write）
+            # schemas/quarterly.py::SHAREHOLDER 与 data_download/fetcher.py::_upsert_write）
             df["symbol"] = norm_symbol
             df["report_date"] = df.index
             df["_source"] = "akshare"

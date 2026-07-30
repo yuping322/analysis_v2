@@ -31,11 +31,11 @@ FACTOR_CACHE_DIR = PROJECT_ROOT / "data_cache" / "factors"
 
 
 # ═══════════════════════════════════════════════════════════════
-# 预期 Schema — 从 abstract_data_source.py + core/schemas 提取
+# 预期 Schema — 从 abstract_data_source.py + schemas 提取
 # ═══════════════════════════════════════════════════════════════
 
 # raw_{source}_{field} 中 field 的预期值
-# 来源: analysis_v2/core/schemas/__init__.py → build_flatten_config()
+# 来源: analysis_v2/schemas/__init__.py → build_flatten_config()
 EXPECTED_RAW_FIELDS: dict[str, list[str]] = {
     "daily": [
         "close", "pre_close", "change", "change_pct",

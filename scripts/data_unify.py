@@ -563,7 +563,7 @@ def phase_validate():
 
     # Check for missing registered tables
     all_daily_dirs = {d.name for d in DATA_DIR.iterdir() if d.is_dir() and not d.name.startswith("_")}
-    from analysis_v2.core.schemas.base import TABLES
+    from analysis_v2.schemas.base import TABLES
     registered = {t.name for t in TABLES._tables.values() if t.storage_layer == "daily"}
     missing = [t for t in sorted(registered) if t not in all_daily_dirs]
     extra = [t for t in sorted(all_daily_dirs) if t not in registered]

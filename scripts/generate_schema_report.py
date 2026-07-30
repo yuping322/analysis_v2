@@ -38,7 +38,7 @@ def main():
 
     # Import schemas — this populates TABLES registry
     from analysis_v2.core import schemas  # noqa: F401
-    from analysis_v2.core.schemas.base import TABLES
+    from analysis_v2.schemas.base import TABLES
 
     tables = TABLES.list_all()
 

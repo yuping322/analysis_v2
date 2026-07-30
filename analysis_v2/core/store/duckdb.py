@@ -50,7 +50,7 @@ def _resolve_table_schema(table: str) -> dict[str, str] | None:
     用于 compat_after_read 的读侧 schema 防御：分区缺失列时，dict 读取
     后通过 schema 回填列（pd.NA），避免下游列错位/KeyError。
     """
-    from ..schemas import get_table_schema
+    from analysis_v2.schemas import get_table_schema
 
     reg = get_table_schema(table)
     return reg.schema if reg is not None else None

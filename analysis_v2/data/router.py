@@ -763,7 +763,7 @@ class AutoDataSource(AbstractDataSource):
 
         # Always initialize storage source for local-first read + auto-save
         try:
-            from ..core.schemas import TABLES
+            from analysis_v2.schemas import TABLES
             from .storage import StorageDataSource
 
             self._sources["storage"] = StorageDataSource(table_registry=TABLES)
@@ -1065,7 +1065,7 @@ class AutoDataSource(AbstractDataSource):
         # 获取表主键用于 merge 对齐
         pk = None
         if table_name:
-            from ..core.schemas import TABLES
+            from analysis_v2.schemas import TABLES
 
             t = TABLES.get_or_none(table_name)
             if t:

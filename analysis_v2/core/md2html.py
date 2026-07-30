@@ -275,9 +275,8 @@ def md_to_html(md: str, *, title: str | None = None) -> str:
                 i += 1
             i += 1  # 跳过结束 ```
             cls = f' class="language-{_escape(lang)}"' if lang else ""
-            out_parts.append(
-                f'<pre><code{cls}>{_escape("\n".join(code))}</code></pre>'
-            )
+            code_html = _escape("\n".join(code))
+            out_parts.append(f"<pre><code{cls}>{code_html}</code></pre>")
             continue
 
         # 水平线
@@ -446,7 +445,8 @@ def _render_with_link(md: str, *, title: str | None, md_filename: str) -> str:
                 i += 1
             i += 1
             cls = f' class="language-{_escape(lang)}"' if lang else ""
-            out_parts.append(f'<pre><code{cls}>{_escape("\n".join(code))}</code></pre>')
+            code_html = _escape("\n".join(code))
+            out_parts.append(f"<pre><code{cls}>{code_html}</code></pre>")
             continue
 
         if re.fullmatch(r"\s*(---|\*\*\*|___)\s*", line):

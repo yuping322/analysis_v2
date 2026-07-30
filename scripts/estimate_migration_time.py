@@ -18,7 +18,7 @@ from typing import Any
 
 import pandas as pd
 
-from analysis_v2.core.schemas import get_table_schema
+from analysis_v2.schemas import get_table_schema
 
 CACHE_DIR = Path("data_cache/market_data")
 LAYERS = ["daily", "meta", "snapshot", "quarterly", "event"]

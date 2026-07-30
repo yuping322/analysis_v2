@@ -6,7 +6,7 @@
 
 使用方式：
     from analysis_v2.core.store.normalize import normalize_for_storage
-    from analysis_v2.core.schemas.factor_schemas import FACTOR_BASE_SCHEMA
+    from analysis_v2.schemas.factor_schemas import FACTOR_BASE_SCHEMA
 
     data = normalize_for_storage(
         df,

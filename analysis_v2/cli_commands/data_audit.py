@@ -36,7 +36,7 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 from analysis_v2.core.field_mapping import normalize_symbol as _norm_symbol
-from analysis_v2.core.schemas import TABLES
+from analysis_v2.schemas import TABLES
 from analysis_v2.core.config import MARKET_DATA_DIR, TEMP_AUDIT_DIR
 
 logger = logging.getLogger(__name__)

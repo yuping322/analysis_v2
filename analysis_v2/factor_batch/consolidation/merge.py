@@ -22,7 +22,7 @@ import pandas as pd
 from analysis_v2.core.store.normalize import normalize_for_storage
 
 logger = logging.getLogger(__name__)
-from analysis_v2.core.schemas.factor_schemas import FACTOR_BASE_SCHEMA
+from analysis_v2.schemas.factor_schemas import FACTOR_BASE_SCHEMA
 from analysis_v2.core.store.parquet import write_atomic_parquet
 
 

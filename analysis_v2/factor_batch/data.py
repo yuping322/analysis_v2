@@ -10,7 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..core.config import CACHE_DIR
-from ..core.schemas import TABLES
+from analysis_v2.schemas import TABLES
 from ..data.abstract_data_source import DataSourceContext
 from ..data.storage import StorageDataSource
 

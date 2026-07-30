@@ -39,7 +39,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from analysis_v2.core.config import MARKET_DATA_DIR  # noqa: E402
-from analysis_v2.core.schemas import TABLES  # noqa: E402
+from analysis_v2.schemas import TABLES  # noqa: E402
 from analysis_v2.core.store.manager import StoreManager  # noqa: E402
 
 logging.basicConfig(

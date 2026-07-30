@@ -45,7 +45,7 @@ from analysis_v2.core.store import StoreManager
 from analysis_v2.data.news.raw_collector import RawNewsCollector, _norm_title, _md5
 from analysis_v2.data.news.entity_linking import link_news_to_stocks, stock_name_to_code
 from analysis_v2.data.news.sentiment_scorer import batch_score, aggregate_daily_sentiment
-from analysis_v2.core.schemas import TABLES
+from analysis_v2.schemas import TABLES
 
 _SH_TZ = timezone(timedelta(hours=8), name="Asia/Shanghai")
 logging.basicConfig(

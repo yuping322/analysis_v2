@@ -7,7 +7,7 @@ schema 定义，并在 TABLES 注册表中注册，确保 analysis_v2 写盘链�
 
 from __future__ import annotations
 
-from analysis_v2.core.schemas.base import CacheTable, TABLES
+from analysis_v2.schemas.base import CacheTable, TABLES
 
 # ── CONVERT_BOND_UNIVERSE ─────────────────────────────────────────
 CONVERT_BOND_UNIVERSE = CacheTable(

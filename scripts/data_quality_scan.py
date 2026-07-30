@@ -22,7 +22,7 @@ import pandas as pd
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from analysis_v2.core.schemas import TABLES
+from analysis_v2.schemas import TABLES
 
 MARKET_DATA_DIR = PROJECT_ROOT / "data_cache" / "market_data"
 OUTPUT_DIR = PROJECT_ROOT / "data_cache" / "temp" / "research" / "audit_20260708"

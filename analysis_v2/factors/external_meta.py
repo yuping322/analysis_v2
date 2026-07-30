@@ -11,10 +11,10 @@
 
 1. **raw_\\*** — 由 ``analysis_v2/factor_batch/raw_formatter.py`` 调用
    ``format_raw_data(date, symbols)`` 产生，名称由
-   ``analysis_v2/core/schemas/*.py`` 中各 ``CacheTable`` 的 ``flatten_enabled /
+   ``analysis_v2/schemas/*.py`` 中各 ``CacheTable`` 的 ``flatten_enabled /
    flatten_max_lag / flatten_fields`` 字段派生：
        raw_<scope>_<field>[_lag<N>]
-   其中 ``scope`` 由 ``core.schemas._FLATTEN_NAME_MAP`` 决定（如
+   其中 ``scope`` 由 ``schemas._FLATTEN_NAME_MAP`` 决定（如
    ``stock_daily -> daily``），``max_lag`` 决定 lag 序列长度，``fields`` 决定字段集。
 
    本模块给它们加上 ``CachedPanelFactor.compute_batch``，直接委托
@@ -51,33 +51,33 @@ logger = logging.getLogger(__name__)
 # ── 数据来源与构造口径说明 ────────────────────────────────────────────
 #
 # raw_<scope>_<field>[_lag<N>]
-# - 数据来源：core.schemas.<scope> 表（如 stock_daily, stock_valuation, money_flow 等
+# - 数据来源：schemas.<scope> 表（如 stock_daily, stock_valuation, money_flow 等
 #   stock_* / *_forecast / *_opinion 表）。每张表有 ``flatten_enabled / flatten_max_lag
 #   / flatten_fields`` 三字段控制：max_lag=N 生成 _lag0.._lagN（多期 lag），无 max_lag
 #   字段或 max_lag=0 则只产出单期（无 _lag 后缀）。
 # - 生成代码：``analysis_v2/factor_batch/raw_formatter.py`` 根据
-#   ``core.schemas.build_flatten_config()`` 派生，由
+#   ``schemas.build_flatten_config()`` 派生，由
 #   ``factor_batch/_phase_compute.py::_phase2_raw`` 写入 ``factors_raw.parquet``。
 
 _SCOPE_INFO: dict[str, dict[str, str]] = {
     "daily": {
         "category": "technical",
         "scope_zh": "日线 OHLCV",
-        "schema_path": "core/schemas/daily.py (stock_daily)",
+        "schema_path": "schemas/daily.py (stock_daily)",
         "compute_path": "factor_batch/raw_formatter.py::_extract_daily",
         "data_table": "stock_daily (qfq 复权)",
     },
     "valuation": {
         "category": "valuation",
         "scope_zh": "每日估值指标",
-        "schema_path": "core/schemas/daily.py (stock_valuation)",
+        "schema_path": "schemas/daily.py (stock_valuation)",
         "compute_path": "factor_batch/raw_formatter.py::_extract_valuation",
         "data_table": "stock_valuation",
     },
     "money_flow": {
         "category": "volume",
         "scope_zh": "资金流向",
-        "schema_path": "core/schemas/daily.py (money_flow)",
+        "schema_path": "schemas/daily.py (money_flow)",
         "compute_path": "factor_batch/raw_formatter.py::_extract_table_lagged "
         "(前缀='money_flow')",
         "data_table": "money_flow",
@@ -85,28 +85,28 @@ _SCOPE_INFO: dict[str, dict[str, str]] = {
     "industry": {
         "category": "fundamental",
         "scope_zh": "行业分类",
-        "schema_path": "core/schemas/meta.py",
+        "schema_path": "schemas/meta.py",
         "compute_path": "factor_batch/raw_formatter.py::_extract_industry",
         "data_table": "stock_industry",
     },
     "shareholder": {
         "category": "fundamental",
         "scope_zh": "股东户数",
-        "schema_path": "core/schemas/quarterly.py",
+        "schema_path": "schemas/quarterly.py",
         "compute_path": "factor_batch/raw_formatter.py::_fmt_latest (前缀='shareholder')",
         "data_table": "stock_shareholder",
     },
     "audit_opinion": {
         "category": "fundamental",
         "scope_zh": "审计意见",
-        "schema_path": "core/schemas/event.py",
+        "schema_path": "schemas/event.py",
         "compute_path": "factor_batch/raw_formatter.py::_fmt_latest (前缀='audit_opinion')",
         "data_table": "stock_audit_opinion",
     },
     "analyst_forecast": {
         "category": "fundamental",
         "scope_zh": "分析师一致预期",
-        "schema_path": "core/schemas/quarterly.py",
+        "schema_path": "schemas/quarterly.py",
         "compute_path": "factor_batch/raw_formatter.py::_fmt_latest "
         "(前缀='analyst_forecast')",
         "data_table": "stock_analyst_forecast",
@@ -114,7 +114,7 @@ _SCOPE_INFO: dict[str, dict[str, str]] = {
     "performance_forecast": {
         "category": "fundamental",
         "scope_zh": "业绩预告",
-        "schema_path": "core/schemas/event.py",
+        "schema_path": "schemas/event.py",
         "compute_path": "factor_batch/raw_formatter.py::_fmt_latest "
         "(前缀='performance_forecast')",
         "data_table": "stock_performance_forecast",
@@ -122,21 +122,21 @@ _SCOPE_INFO: dict[str, dict[str, str]] = {
     "financial_income": {
         "category": "financial",
         "scope_zh": "财务利润表",
-        "schema_path": "core/schemas/quarterly.py",
+        "schema_path": "schemas/quarterly.py",
         "compute_path": "factor_batch/raw_formatter.py::_fmt_latest (前缀='financial_income')",
         "data_table": "stock_financial_income",
     },
     "financial_balance": {
         "category": "financial",
         "scope_zh": "财务资产负债表",
-        "schema_path": "core/schemas/quarterly.py",
+        "schema_path": "schemas/quarterly.py",
         "compute_path": "factor_batch/raw_formatter.py::_fmt_latest (前缀='financial_balance')",
         "data_table": "stock_financial_balance",
     },
     "financial_cashflow": {
         "category": "financial",
         "scope_zh": "财务现金流量表",
-        "schema_path": "core/schemas/quarterly.py",
+        "schema_path": "schemas/quarterly.py",
         "compute_path": "factor_batch/raw_formatter.py::_fmt_latest "
         "(前缀='financial_cashflow')",
         "data_table": "stock_financial_cashflow",
@@ -144,14 +144,14 @@ _SCOPE_INFO: dict[str, dict[str, str]] = {
     "finance_indicators": {
         "category": "financial",
         "scope_zh": "财务指标",
-        "schema_path": "core/schemas/quarterly.py",
+        "schema_path": "schemas/quarterly.py",
         "compute_path": "factor_batch/raw_formatter.py::_fmt_latest (前缀='finance_indicators')",
         "data_table": "stock_finance_indicator",
     },
     "restricted_release": {
         "category": "fundamental",
         "scope_zh": "限售解禁",
-        "schema_path": "core/schemas/event.py",
+        "schema_path": "schemas/event.py",
         "compute_path": "factor_batch/raw_formatter.py::_fmt_latest "
         "(前缀='restricted_release')",
         "data_table": "stock_restricted_release",
@@ -505,9 +505,9 @@ _MISC_INFO: dict[str, tuple[str, str, str, str]] = {
 # ── raw_* 派生 ────────────────────────────────────────────────────────
 
 def _build_raw_meta_rows() -> list[dict[str, str]]:
-    """从 core.schemas.build_flatten_config() 派生所有 raw_* 因子元数据。"""
-    # 延迟 import：避免 factors/__init__.py 加载本模块时与 core.schemas 形成循环
-    from analysis_v2.core.schemas import (
+    """从 schemas.build_flatten_config() 派生所有 raw_* 因子元数据。"""
+    # 延迟 import：避免 factors/__init__.py 加载本模块时与 schemas 形成循环
+    from analysis_v2.schemas import (
         build_flatten_config,
     )
 

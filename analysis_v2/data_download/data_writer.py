@@ -22,7 +22,7 @@ from typing import Any
 import pandas as pd
 
 from analysis_v2.core.config import CACHE_DIR
-from analysis_v2.core.schemas import TABLES, get_table_schema, list_tables
+from analysis_v2.schemas import TABLES, get_table_schema, list_tables
 from analysis_v2.core.store.manager import StoreManager
 from analysis_v2.core.store.normalize import normalize_for_storage
 
@@ -363,7 +363,7 @@ def fix_all_schema_drift(
     Returns:
         {table_name: fixed_partition_count}
     """
-    from analysis_v2.core.schemas import list_tables_by_frequency
+    from analysis_v2.schemas import list_tables_by_frequency
 
     if tables is None:
         tables = list_tables_by_frequency("daily")

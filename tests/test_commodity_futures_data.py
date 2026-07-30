@@ -20,8 +20,8 @@ from analysis_v2.core.config import (
     COMMODITY_FUTURES_SYMBOLS,
     COMMODITY_FUTURES_TS_CODES,
 )
-from analysis_v2.core.schemas import get_table_schema
-from analysis_v2.core.schemas.daily import COMMODITY_FUTURES_DAILY
+from analysis_v2.schemas import get_table_schema
+from analysis_v2.schemas.daily import COMMODITY_FUTURES_DAILY
 from analysis_v2.data import _API_METHODS
 from analysis_v2.data.abstract_data_source import AbstractDataSource
 from analysis_v2.data.router import AutoDataSource, _ROUTER_CATEGORY

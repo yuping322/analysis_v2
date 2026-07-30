@@ -839,7 +839,7 @@ class NewsEventMixin(ABC):
     """第十五类：新闻与事件数据 — 持久化 + 实时
 
     提供新闻、研报、内部交易、重大合同、互动问答、热搜、公告、财经日历、政策数据等。
-    对应 core/schemas/news_event.py 中的全部持久化表。
+    对应 schemas/news_event.py 中的全部持久化表。
     实时数据方法 (get_realtime_news / get_realtime_hot) 不走缓存。
     具体数据适配器实现对应方法。
     """

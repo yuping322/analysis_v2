@@ -151,7 +151,7 @@ class StorageDataSource(AbstractDataSource):
     def __init__(self, base_dir: str | None = None, table_registry=None):
         base_dir = base_dir or str(CACHE_DIR / "market_data")
         if table_registry is None:
-            from analysis_v2.core.schemas import TABLES as _T
+            from analysis_v2.schemas import TABLES as _T
 
             table_registry = _T
         self._manager = StoreManager(base_dir, table_registry=table_registry)
@@ -1854,7 +1854,7 @@ def _pd_read(table_name: str, date_col: str, where: dict) -> pd.DataFrame:
     import os
 
     from analysis_v2.core.config import CACHE_DIR
-    from analysis_v2.core.schemas import TABLES
+    from analysis_v2.schemas import TABLES
 
     t = TABLES.get(table_name)
     if t is None:
@@ -1980,10 +1980,10 @@ def validate_date_field_dtype(df: "pd.DataFrame", col: str) -> "pd.DataFrame":
 
 
 def _auto_generate_storage_readers():
-    from analysis_v2.core.schemas import TABLES as _T
+    from analysis_v2.schemas import TABLES as _T
 
     # Force import of news_event so its tables are registered before auto-generation
-    from analysis_v2.core.schemas import news_event  # noqa: F401
+    from analysis_v2.schemas import news_event  # noqa: F401
 
     auto_methods = set()
     # Methods manually defined in StorageDataSource take precedence

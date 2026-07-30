@@ -22,7 +22,7 @@ DEFAULT_VALIDATION_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp",
 DEFAULT_QA_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "qa")
 
 from analysis_v2.core.run_context import get_run_context, has_run_context
-from analysis_v2.core.schemas.factor_schemas import FACTOR_BASE_SCHEMA
+from analysis_v2.schemas.factor_schemas import FACTOR_BASE_SCHEMA
 from analysis_v2.core.store.normalize import normalize_for_storage
 
 logger = logging.getLogger(__name__)
@@ -219,7 +219,7 @@ def _cmd_fetch_internal(args: argparse.Namespace) -> int:
         rest_args = method_args[1:]
 
         # 从 TABLES 找到 method 对应的表名
-        from analysis_v2.core.schemas import TABLES
+        from analysis_v2.schemas import TABLES
 
         table_name = None
         for name, table in TABLES.list_all().items():
@@ -279,7 +279,7 @@ def _cmd_fetch_internal(args: argparse.Namespace) -> int:
 def _cmd_fetch_auto(args: argparse.Namespace) -> int:
     """自动补全模式：只写表名，自动查找并补充最近 N 年缺失数据"""
     try:
-        from analysis_v2.core.schemas import TABLES
+        from analysis_v2.schemas import TABLES
         from analysis_v2.data_download import DataFetcher
 
         table_name = args.type
@@ -339,7 +339,7 @@ def _run_fetch_impl(**kwargs) -> int:
 def _cmd_fetch(args: argparse.Namespace) -> int:
     # --list-tables 优先
     if getattr(args, "list_tables", False):
-        from analysis_v2.core.schemas import TABLES
+        from analysis_v2.schemas import TABLES
 
         tables = sorted(TABLES.list_all().keys())
         print("可用表:")
@@ -1605,7 +1605,7 @@ def _cmd_backfill(args: argparse.Namespace) -> int:
     """Backfill missing columns across factor parquet files or data tables."""
     # ── Data mode: backfill data tables ─────────────────────────
     if getattr(args, "data", False):
-        from analysis_v2.core.schemas import TABLES
+        from analysis_v2.schemas import TABLES
 
         table = getattr(args, "table", None) or "stock_daily"
         years = getattr(args, "years", 8)
@@ -1823,7 +1823,7 @@ def _cmd_freshness(args: argparse.Namespace) -> int:
     from datetime import datetime
     from pathlib import Path
 
-    from analysis_v2.core.schemas import TABLES
+    from analysis_v2.schemas import TABLES
 
     data_dirs = {
         "daily": Path(os.path.join(PROJECT_ROOT, "data_cache", "market_data", "daily")),
@@ -2056,7 +2056,7 @@ def _cmd_fix(args: argparse.Namespace) -> int:
     import pyarrow.parquet as pq
 
     from analysis_v2.core.config import CACHE_DIR as _CACHE_DIR
-    from analysis_v2.core.schemas.daily import TABLES as _TABLES
+    from analysis_v2.schemas.daily import TABLES as _TABLES
     from analysis_v2.core.store.manager import StoreManager as _StoreManager
 
     store = _StoreManager(_CACHE_DIR / "market_data", table_registry=_TABLES)

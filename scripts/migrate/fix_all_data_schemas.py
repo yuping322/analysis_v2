@@ -30,15 +30,15 @@ import gc
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_DIR))
 
-from analysis_v2.core.schemas.daily import (
+from analysis_v2.schemas.daily import (
     ADJ_FACTOR, AH_PREMIUM, BLOCK_TRADE, BOND_YIELD, CALL_AUCTION,
     DAILY_BASIC, DRAGON_TIGER, DRAGON_TIGER_DETAIL, INDEX_DAILY,
     INDEX_VALUATION, INDUSTRY_DAILY, LIMIT_DATA, MACRO_INDICATOR,
     MARGIN_TRADING, MARKET_SPOT, MONEY_FLOW, NORTH_HOLDINGS,
     NORTH_MONEY, STOCK_DAILY, STOCK_MINUTE, STOCK_VALUATION,
 )
-from analysis_v2.core.schemas.factor_schemas import FACTOR_BASE_SCHEMA
-from analysis_v2.core.schemas.quarterly import (
+from analysis_v2.schemas.factor_schemas import FACTOR_BASE_SCHEMA
+from analysis_v2.schemas.quarterly import (
     ANALYST_FORECAST, BALANCE_DETAILED, CASHFLOW_DETAILED,
     FINA_INDICATOR, FINANCE_INDICATORS, FINANCIAL_BALANCE,
     FINANCIAL_CASHFLOW, FINANCIAL_INCOME, GOODWILL, INCOME_DETAILED,

@@ -30,7 +30,7 @@ import pandas as pd
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from analysis_v2.core.schemas import TABLES, list_tables
+from analysis_v2.schemas import TABLES, list_tables
 from analysis_v2.core.store import StoreManager
 
 CACHE_DIR = PROJECT_ROOT / "data_cache"

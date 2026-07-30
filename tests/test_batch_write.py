@@ -19,7 +19,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("ANALYSIS_ENV", "prod")
 
-from analysis_v2.core.schemas import get_table_schema
+from analysis_v2.schemas import get_table_schema
 from analysis_v2.data.tushare_adapter import TushareDataSource
 from analysis_v2.data_download.normalizers import DataNormalizer
 

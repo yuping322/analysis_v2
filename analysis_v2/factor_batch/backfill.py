@@ -15,7 +15,7 @@ import os
 
 import pandas as pd
 
-from ..core.schemas.factor_schemas import FACTOR_BASE_SCHEMA
+from analysis_v2.schemas.factor_schemas import FACTOR_BASE_SCHEMA
 from ..core.store.normalize import normalize_for_storage
 from ..core.store.parquet import write_atomic_parquet
 from .config import (

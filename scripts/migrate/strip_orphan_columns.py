@@ -74,7 +74,7 @@ def _parse_args() -> argparse.Namespace:
 
 def _iter_partitions(table: str):
     """生成 (partition_value, parquet_path)。"""
-    from analysis_v2.core.schemas import get_table_schema
+    from analysis_v2.schemas import get_table_schema
     from analysis_v2.core.config import CACHE_DIR
 
     s = get_table_schema(table)
@@ -95,7 +95,7 @@ def _read_cols(parquet_path: Path) -> set[str]:
 
 
 def cmd_dry_run(tables: list[str]) -> int:
-    from analysis_v2.core.schemas import get_table_schema
+    from analysis_v2.schemas import get_table_schema
     print("=== DRY-RUN: 每个表的 orphan columns ===\n")
     for t in tables:
         s = get_table_schema(t)
@@ -124,7 +124,7 @@ def cmd_dry_run(tables: list[str]) -> int:
 def cmd_run(tables: list[str], skip_confirm: bool) -> int:
     import pandas as pd
 
-    from analysis_v2.core.schemas import get_table_schema
+    from analysis_v2.schemas import get_table_schema
 
     if not skip_confirm:
         resp = input("确认执行？会逐分区读 + 删列 + 写回 ~30 分钟 [y/N] ").strip().lower()
@@ -237,7 +237,7 @@ def cmd_rollback() -> int:
             # Simpler: read the parquet to get the partition_by value
             df = pd.read_parquet(f)
             # Try to detect partition
-            from analysis_v2.core.schemas import get_table_schema
+            from analysis_v2.schemas import get_table_schema
             from analysis_v2.core.config import CACHE_DIR
             s = get_table_schema(table)
             if not s.partition_by:
