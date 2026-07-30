@@ -242,7 +242,7 @@ class Rank1mFactor(FactorBase):
         "2. 在每个交易日的横截面上（全市场股票），对 Ret20 计算百分位排名 pct_rank\n"
         "3. Rank1M = 1 - pct_rank（反转：收益率越高，pct_rank 越接近1，"
         "Rank1M 越接近0）\n"
-        "注：与 factor_batch/panel_utils.py 的向量化实现（1 - groupby(date).rank(pct=True)）"
+        "注：与 factors/batch_compute/panel_compute.py 的向量化实现（1 - groupby(date).rank(pct=True)）"
         "口径一致\n"
         "经济含义：横截面动量强度的反转排名，衡量当前动量在全市场的相对位置\n"
         "符号处理/解读：数值越低表示动量越强（收益率排名越靠前）；数值越高表示动量越弱\n"

@@ -9,7 +9,11 @@ from __future__ import annotations
 from .data import has_data, init_data_source
 # PanelStore removed (P2: zero external consumers)
 from .pipeline import run
-from .raw_formatter import batch_format_raw_data, format_raw_data
+# raw_formatter 已迁至 factors/batch_compute;旧路径保留 re-export 以兼容下游。
+from analysis_v2.factors.batch_compute.raw_formatter import (
+    batch_format_raw_data,
+    format_raw_data,
+)
 from .store import get_factor_store
 from .types import BatchConfig, BatchResult
 

@@ -838,7 +838,7 @@ def _phase_raw(
     对每个日期调用 raw_formatter 展开结构化数据行情/估值/财务等列。
     """
     try:
-        from .raw_formatter import format_raw_data
+        from analysis_v2.factors.batch_compute.raw_formatter import format_raw_data
     except ImportError:
         logger.debug("raw_formatter not available, skipping Phase raw")
         return

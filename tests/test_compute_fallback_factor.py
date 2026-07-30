@@ -13,7 +13,7 @@ from analysis_v2.factors.price_position import Percentile20Factor
 from analysis_v2.factor_batch.batch_engine import (
     _compute_fallback_context_from_daily,
 )
-from analysis_v2.factor_batch.panel_utils import compute_candlestick_factors
+from analysis_v2.factors.batch_compute.panel_compute import compute_candlestick_factors
 
 
 @pytest.mark.skip(reason="API tests - skip until source code is fixed")

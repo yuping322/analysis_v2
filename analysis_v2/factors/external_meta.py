@@ -9,7 +9,7 @@
 
 它涵盖三类因子：
 
-1. **raw_\\*** — 由 ``analysis_v2/factor_batch/raw_formatter.py`` 调用
+1. **raw_\\*** — 由 ``analysis_v2.factors.batch_compute.raw_formatter.py`` 调用
    ``format_raw_data(date, symbols)`` 产生，名称由
    ``analysis_v2/schemas/*.py`` 中各 ``CacheTable`` 的 ``flatten_enabled /
    flatten_max_lag / flatten_fields`` 字段派生：
@@ -21,7 +21,7 @@
    ``FactorCache.get(name, start, end)`` 从已落地的 ``factors_raw.parquet`` 读取列，
    不重新计算；``compute(symbol)`` 单股形态不可用，抛 ``NotImplementedError``。
 
-2. **talib_\\*** — 由 ``analysis_v2/factor_batch/panel_utils._GROUP_SPEC`` 中
+2. **talib_\\*** — 由 ``analysis_v2.factors.batch_compute.panel_compute._GROUP_SPEC`` 中
    ``"talib"`` group 的 147 个 TA-Lib 输出列名（大写）经 lowercase 后追加到
    Parquet 评估表。同 raw_*，本模块给 lower 变体挂 ``CachedPanelFactor`` 委托读缓存。
 
@@ -55,7 +55,7 @@ logger = logging.getLogger(__name__)
 #   stock_* / *_forecast / *_opinion 表）。每张表有 ``flatten_enabled / flatten_max_lag
 #   / flatten_fields`` 三字段控制：max_lag=N 生成 _lag0.._lagN（多期 lag），无 max_lag
 #   字段或 max_lag=0 则只产出单期（无 _lag 后缀）。
-# - 生成代码：``analysis_v2/factor_batch/raw_formatter.py`` 根据
+# - 生成代码：``analysis_v2.factors.batch_compute.raw_formatter.py`` 根据
 #   ``schemas.build_flatten_config()`` 派生，由
 #   ``factor_batch/_phase_compute.py::_phase2_raw`` 写入 ``factors_raw.parquet``。
 
@@ -64,21 +64,21 @@ _SCOPE_INFO: dict[str, dict[str, str]] = {
         "category": "technical",
         "scope_zh": "日线 OHLCV",
         "schema_path": "schemas/daily.py (stock_daily)",
-        "compute_path": "factor_batch/raw_formatter.py::_extract_daily",
+        "compute_path": "factors/batch_compute/raw_formatter.py::_extract_daily",
         "data_table": "stock_daily (qfq 复权)",
     },
     "valuation": {
         "category": "valuation",
         "scope_zh": "每日估值指标",
         "schema_path": "schemas/daily.py (stock_valuation)",
-        "compute_path": "factor_batch/raw_formatter.py::_extract_valuation",
+        "compute_path": "factors/batch_compute/raw_formatter.py::_extract_valuation",
         "data_table": "stock_valuation",
     },
     "money_flow": {
         "category": "volume",
         "scope_zh": "资金流向",
         "schema_path": "schemas/daily.py (money_flow)",
-        "compute_path": "factor_batch/raw_formatter.py::_extract_table_lagged "
+        "compute_path": "factors/batch_compute/raw_formatter.py::_extract_table_lagged "
         "(前缀='money_flow')",
         "data_table": "money_flow",
     },
@@ -86,28 +86,28 @@ _SCOPE_INFO: dict[str, dict[str, str]] = {
         "category": "fundamental",
         "scope_zh": "行业分类",
         "schema_path": "schemas/meta.py",
-        "compute_path": "factor_batch/raw_formatter.py::_extract_industry",
+        "compute_path": "factors/batch_compute/raw_formatter.py::_extract_industry",
         "data_table": "stock_industry",
     },
     "shareholder": {
         "category": "fundamental",
         "scope_zh": "股东户数",
         "schema_path": "schemas/quarterly.py",
-        "compute_path": "factor_batch/raw_formatter.py::_fmt_latest (前缀='shareholder')",
+        "compute_path": "factors/batch_compute/raw_formatter.py::_fmt_latest (前缀='shareholder')",
         "data_table": "stock_shareholder",
     },
     "audit_opinion": {
         "category": "fundamental",
         "scope_zh": "审计意见",
         "schema_path": "schemas/event.py",
-        "compute_path": "factor_batch/raw_formatter.py::_fmt_latest (前缀='audit_opinion')",
+        "compute_path": "factors/batch_compute/raw_formatter.py::_fmt_latest (前缀='audit_opinion')",
         "data_table": "stock_audit_opinion",
     },
     "analyst_forecast": {
         "category": "fundamental",
         "scope_zh": "分析师一致预期",
         "schema_path": "schemas/quarterly.py",
-        "compute_path": "factor_batch/raw_formatter.py::_fmt_latest "
+        "compute_path": "factors/batch_compute/raw_formatter.py::_fmt_latest "
         "(前缀='analyst_forecast')",
         "data_table": "stock_analyst_forecast",
     },
@@ -115,7 +115,7 @@ _SCOPE_INFO: dict[str, dict[str, str]] = {
         "category": "fundamental",
         "scope_zh": "业绩预告",
         "schema_path": "schemas/event.py",
-        "compute_path": "factor_batch/raw_formatter.py::_fmt_latest "
+        "compute_path": "factors/batch_compute/raw_formatter.py::_fmt_latest "
         "(前缀='performance_forecast')",
         "data_table": "stock_performance_forecast",
     },
@@ -123,21 +123,21 @@ _SCOPE_INFO: dict[str, dict[str, str]] = {
         "category": "financial",
         "scope_zh": "财务利润表",
         "schema_path": "schemas/quarterly.py",
-        "compute_path": "factor_batch/raw_formatter.py::_fmt_latest (前缀='financial_income')",
+        "compute_path": "factors/batch_compute/raw_formatter.py::_fmt_latest (前缀='financial_income')",
         "data_table": "stock_financial_income",
     },
     "financial_balance": {
         "category": "financial",
         "scope_zh": "财务资产负债表",
         "schema_path": "schemas/quarterly.py",
-        "compute_path": "factor_batch/raw_formatter.py::_fmt_latest (前缀='financial_balance')",
+        "compute_path": "factors/batch_compute/raw_formatter.py::_fmt_latest (前缀='financial_balance')",
         "data_table": "stock_financial_balance",
     },
     "financial_cashflow": {
         "category": "financial",
         "scope_zh": "财务现金流量表",
         "schema_path": "schemas/quarterly.py",
-        "compute_path": "factor_batch/raw_formatter.py::_fmt_latest "
+        "compute_path": "factors/batch_compute/raw_formatter.py::_fmt_latest "
         "(前缀='financial_cashflow')",
         "data_table": "stock_financial_cashflow",
     },
@@ -145,14 +145,14 @@ _SCOPE_INFO: dict[str, dict[str, str]] = {
         "category": "financial",
         "scope_zh": "财务指标",
         "schema_path": "schemas/quarterly.py",
-        "compute_path": "factor_batch/raw_formatter.py::_fmt_latest (前缀='finance_indicators')",
+        "compute_path": "factors/batch_compute/raw_formatter.py::_fmt_latest (前缀='finance_indicators')",
         "data_table": "stock_finance_indicator",
     },
     "restricted_release": {
         "category": "fundamental",
         "scope_zh": "限售解禁",
         "schema_path": "schemas/event.py",
-        "compute_path": "factor_batch/raw_formatter.py::_fmt_latest "
+        "compute_path": "factors/batch_compute/raw_formatter.py::_fmt_latest "
         "(前缀='restricted_release')",
         "data_table": "stock_restricted_release",
     },
@@ -616,7 +616,7 @@ def _describe_talib(name: str) -> tuple[str, str]:
     intro = f"{func_intro}{tail_disp}"
     detail = (
         f"数据来源：TA-Lib 库的 {func} 函数返回多列，每列单独作为因子\n"
-        f"生成代码：analysis_v2/factor_batch/panel_utils.py 中 `_GROUP_SPEC` 的 'talib' group\n"
+        f"生成代码：analysis_v2.factors.batch_compute.panel_compute.py 中 `_GROUP_SPEC` 的 'talib' group\n"
         f"构造方法：talib.{func.lower()}(...) 计算后展开 columns，本因子为其 {tail or '主'} 列\n"
         f"经济含义：{sub_intro}；用于刻画价格动量 / 趋势强度 / 周期相位\n"
         f"缺失处理：开头 warmup 期 (取决于参数) 为 NaN\n"
@@ -729,8 +729,8 @@ def _build_meta_rows() -> list[dict[str, str]]:
 
     # talib_* lowercase 变体——评估表中实际出现的小写命名
     # _GROUP_SPEC 中 "talib" group 的列表是大写形式（如 talib_MACD_dea）；评估表里硬撞小写
-    # 延迟 import：避免与 factor_batch 主路径形成循环
-    from analysis_v2.factor_batch.panel_utils import (
+    # 迁移后与 _GROUP_SPEC 同住 factors/batch_compute/,无需延迟 import。
+    from analysis_v2.factors.batch_compute.panel_compute import (
         _GROUP_SPEC,
     )
 
