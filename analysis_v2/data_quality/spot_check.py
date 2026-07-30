@@ -15,7 +15,7 @@ from .source_registry import registry
 from .sources import fetch_from_sources
 from .symbols import get_all_stock_symbols, get_index_constituents, get_random_symbols
 
-PROJECT_ROOT = str(Path(__file__).resolve().parent.parent.parent.parent)
+PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
 DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
 
 

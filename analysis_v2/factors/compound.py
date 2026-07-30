@@ -7,6 +7,10 @@ This enables the factors → mining → evaluation → factors feedback loop:
 GA-discovered compound expressions like ``(market_cap / amount_ma_5)`` can be
 registered as first-class factors in FactorRegistry and participate in all
 downstream workflows (batch compute, signals, backtesting).
+
+已注册复合因子（见文件末尾 Registered compound factors 段）:
+    - G_PER (aliases: G/PE, 成长估值比): 成长估值比 = 归母净利润增长率 / 市盈率
+    - PB_ROE (aliases: PB-ROE, 估值盈利比): 估值盈利比 = ROE / 市净率
 """
 
 from __future__ import annotations

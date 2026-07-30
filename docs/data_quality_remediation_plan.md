@@ -4,6 +4,12 @@
 >
 > 扫描报告：`data_cache/temp/audit/data_quality_report.json`
 > 扫描摘要：`data_cache/temp/audit/data_quality_final_report.md`
+>
+> **2026-07-29 复核更新**：代码层复核确认六类问题中，二/三/五已修，一/四
+> 半修（一走了写侧回溯而非计划的读侧防御；四合并脚本已建但写侧
+> `_cleanup_stale_files` 缺失，碎片会复发），六（10 张无数据表）未动。
+> 计划中的三个新测试文件从未建立。详情见
+> `docs/plans/data_layer_workplan_20260729.md` §1.2（含逐条证据）。
 
 ---
 

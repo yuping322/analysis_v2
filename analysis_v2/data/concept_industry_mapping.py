@@ -23,7 +23,7 @@ def _get_manager():
     global _manager
     if _manager is None:
         from analysis_v2.core.config import CACHE_DIR
-        from analysis_v2.core.schemas import TABLES
+        from analysis_v2.schemas import TABLES
         from analysis_v2.core.store import StoreManager
 
         _manager = StoreManager(str(CACHE_DIR / "market_data"), table_registry=TABLES)

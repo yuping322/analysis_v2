@@ -20,7 +20,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from analysis_v2.core.schemas import get_table_schema, list_tables
+from analysis_v2.schemas import get_table_schema, list_tables
 from analysis_v2.data_download import data_writer
 from analysis_v2.data_download.compute_derived_columns import _swap_in
 from analysis_v2.data_download.consensus_snapshot import _as_float, _as_int

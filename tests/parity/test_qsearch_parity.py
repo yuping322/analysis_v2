@@ -1,4 +1,4 @@
-"""Tests for qsearch parity checker (ADR-0009 candidate)."""
+"""Tests for qsearch parity checker (ADR-0012)."""
 
 from __future__ import annotations
 

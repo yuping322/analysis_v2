@@ -1,4 +1,4 @@
-# ADR-0006: call_auction 路由归属
+# ADR-0010: call_auction 路由归属
 
 ## 状态
 

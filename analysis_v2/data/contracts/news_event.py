@@ -149,23 +149,6 @@ TABLES = [
         retry=RetrySpec(max_retries=2, backoff=1.0, backoff_factor=2.0),
     ),
     TableDef(
-        name="interactive_qa",
-        schema={
-            "symbol": "string",
-            "q_date": "date",
-            "question": "string",
-            "answer": "string",
-            "source": "string",
-        },
-        primary_key=["symbol", "q_date", "question"],
-        partition_by="q_date",
-        route_category="news_event",
-        ttl_hours=720,
-        storage_layer="event",
-        priority="P2",
-        retry=RetrySpec(max_retries=2, backoff=1.0, backoff_factor=2.0),
-    ),
-    TableDef(
         name="major_contract",
         schema={
             "symbol": "string",
@@ -227,24 +210,6 @@ TABLES = [
         retry=RetrySpec(max_retries=1, backoff=0.5, backoff_factor=1.5),
     ),
     TableDef(
-        name="policy_news",
-        schema={
-            "pub_date": "date",
-            "org": "string",
-            "title": "string",
-            "ptype": "string",
-            "url": "string",
-        },
-        primary_key=["pub_date", "title"],
-        partition_by="pub_date",
-        route_category="news_event",
-        ttl_hours=2160,
-        storage_layer="event",
-        priority="P2",
-        storage_entity_col=None,
-        retry=RetrySpec(max_retries=2, backoff=1.0, backoff_factor=2.0),
-    ),
-    TableDef(
         name="stock_announcement",
         schema={
             "symbol": "string",
@@ -299,6 +264,22 @@ TABLES = [
 ]
 
 OPERATIONS = [
+    # interactive_qa / policy_news 的 CacheTable 已于 2026-07-29 取消注册
+    # （main 分支 docs/plans/data_layer_workplan_20260729.md Phase 2.4：数据
+    # 稀疏 + 需 NLP 管线才有分析价值）；方法本身仍路由/暴露，只是不再落盘，
+    # 因此在这里降级为 OperationDef 而不是 TableDef。
+    OperationDef(
+        method="get_interactive_qa",
+        route_category="news_event",
+        skip_cache=False,
+        retry=RetrySpec(max_retries=2, backoff=1.0, backoff_factor=2.0),
+    ),
+    OperationDef(
+        method="get_policy_news",
+        route_category="news_event",
+        skip_cache=False,
+        retry=RetrySpec(max_retries=2, backoff=1.0, backoff_factor=2.0),
+    ),
     OperationDef(
         method="get_realtime_hot",
         route_category="news_event",

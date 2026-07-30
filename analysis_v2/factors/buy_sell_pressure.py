@@ -3,7 +3,7 @@ Buy/Sell Pressure 因子 — 量价关系因子
 
 基于东方证券《因子选股系列研究六十：基于量价关系度量股票的买卖压力》(20191029)，
 通过价格对 VWAP 的偏离度量股票的买卖压力：
-  - APB (Anomalous Price Behaviour) = (close - VWAP) / VWAP × volume_weight
+  - APB (Anomalous Price Behaviour) = (close - VWAP) / VWAP
   - BuyPressure = rolling_sum(positive APB) / rolling_sum(|APB|)
   - 越大 → 买入压力越强
 

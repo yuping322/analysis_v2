@@ -43,10 +43,12 @@ INDEX_VALUATION_CODES = INDICES + ["000688.SH", "000852.SH"]
 CORE_TABLES = frozenset({"stock_daily", "stock_valuation", "index_daily"})
 
 # 新闻事件数据源表（可选，不强制）
+# interactive_qa / policy_news 已取消 CacheTable 注册（2026-07-29，见
+# schemas/news_event.py 顶部注释），不再进入 data sync
 NEWS_EVENT_TABLES = frozenset({
     "stock_news", "news_flash", "analyst_report", "insider_trade",
-    "major_contract", "interactive_qa", "stock_hot_rank",
-    "stock_announcement", "eco_calendar", "policy_news",
+    "major_contract", "stock_hot_rank",
+    "stock_announcement", "eco_calendar",
 })
 
 # 情感聚合表（板块级 + 概念级, 计算产出）

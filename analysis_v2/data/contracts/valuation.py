@@ -49,7 +49,10 @@ TABLES = [
             ),
         ),
         route_category="daily",
-        custom_storage=True,
+        # custom_storage=False（不是 True）：signature 完全符合通用 autogen
+        # 形状，main 分支修正过这个历史误设——见
+        # docs/plans/data_layer_workplan_20260729.md 附录 B.2，原来的
+        # True 会导致本地缓存读不出来。
         merge_enabled=True,
         retry=RetrySpec(max_retries=3, backoff=2.0, backoff_factor=2.0),
         api_expose=False,

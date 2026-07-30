@@ -1,9 +1,9 @@
 """数据覆盖率检查 — 可重复跑，对比各表字段覆盖率与阈值。
 
 用法:
-    python -m analysis_v2.evaluation.data_quality.coverage
-    python -m analysis_v2.evaluation.data_quality.coverage --table financial_balance
-    python -m analysis_v2.evaluation.data_quality.coverage --min-coverage 95 --table financial_cashflow
+    python -m analysis_v2.data_quality.coverage
+    python -m analysis_v2.data_quality.coverage --table financial_balance
+    python -m analysis_v2.data_quality.coverage --min-coverage 95 --table financial_cashflow
 """
 
 import argparse

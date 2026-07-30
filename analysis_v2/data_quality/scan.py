@@ -1,10 +1,10 @@
 """Null-rate scanning for all market data tables.
 
 Usage:
-    python -m analysis_v2.evaluation.data_quality.scan
-    python -m analysis_v2.evaluation.data_quality.scan --table stock_daily
-    python -m analysis_v2.evaluation.data_quality.scan --table stock_daily --latest-only
-    python -m analysis_v2.evaluation.data_quality.scan --table financial_income --json
+    python -m analysis_v2.data_quality.scan
+    python -m analysis_v2.data_quality.scan --table stock_daily
+    python -m analysis_v2.data_quality.scan --table stock_daily --latest-only
+    python -m analysis_v2.data_quality.scan --table financial_income --json
 """
 
 from __future__ import annotations

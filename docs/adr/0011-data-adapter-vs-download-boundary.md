@@ -1,4 +1,4 @@
-# ADR-0006: 数据适配层与下载层的边界
+# ADR-0011: 数据适配层与下载层的边界
 
 **状态**: 已采纳
 **日期**: 2026-07-16
@@ -13,7 +13,8 @@
 定义的路径常量（`MARKET_DATA_DIR` 等）和 `data_cache/market_data/daily/` parquet 直读路径
 （AGENTS.md 自承 282 个脚本这么干），数据流入口有 3 条以上。事件类数据更复杂：
 `data_download/plans.py` 的 `EVENT_PLAN` 与 `data/event_live.py::EventLive` 都能拉
-龙虎榜、涨停池等 11 张表，前者批量同步到 parquet、后者按需实时拉默认不落盘。
+龙虎榜、涨停池等表（`EventLive.list_event_tables()` 当前 12 张，含 `esg_rating`），
+前者批量同步到 parquet，后者按需实时拉默认不落盘。
 
 没有任何 ADR 说"新增数据走哪条路、谁是 canonical、谁是 fallback、事件数据双轨
 何时并行不冲突"。新人新增数据源时只能靠目录名猜。

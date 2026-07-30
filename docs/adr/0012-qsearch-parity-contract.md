@@ -1,4 +1,4 @@
-# ADR-0009: qsearch parity contract — execute_weights 对照验证
+# ADR-0012: qsearch parity contract — execute_weights 对照验证
 
 > **状态**: 已采纳 | **类别**: ADR | **日期**: 2026-07-18
 

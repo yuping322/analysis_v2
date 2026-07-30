@@ -172,41 +172,63 @@ class TestRegistryConcurrentRegister:
 # ---------------------------------------------------------------------------
 
 class TestAbstractDataSourceInternalContract:
-    """契约：AbstractDataSource 的 @abstractmethod 必须有返回类型注解。
+    """契约：AbstractDataSource 核心方法必须有返回类型注解、Mixin 未被误删。
 
-    这是 adapter 实现者的合约基线——若抽象方法本身没声明返回类型，
-    impl 即便声明了具体类型也无法对齐。
+    Phase 1（docs/plans/data_layer_workplan_20260729.md）移除了
+    @abstractmethod（134 个，曾迫使全部 16 个 adapter 补 stub，router.py/
+    storage.py 甚至要手工擦除 __abstractmethods__ 才能实例化）。CACHE_STUB_
+    TO_EMPTY_METHODS 是那批方法名的冻结快照，这里仍用它做返回类型注解检查——
+    这是 adapter 实现者的合约基线，若方法本身没声明返回类型，impl 即便声明了
+    具体类型也无法对齐，与是否 ABC 强制无关。
     """
 
     def test_all_abstract_methods_have_return_annotation(self):
-        from analysis_v2.data.abstract_data_source import AbstractDataSource
+        from analysis_v2.data.abstract_data_source import (
+            CACHE_STUB_TO_EMPTY_METHODS,
+            AbstractDataSource,
+        )
 
         missing: list[str] = []
-        for name, member in inspect.getmembers(
-            AbstractDataSource, predicate=inspect.isfunction
-        ):
-            if not getattr(member, "__isabstractmethod__", False):
-                continue
+        for name in CACHE_STUB_TO_EMPTY_METHODS:
+            member = getattr(AbstractDataSource, name, None)
+            assert member is not None, f"{name}: 方法缺失"
             sig = inspect.signature(member)
             if sig.return_annotation is inspect.Signature.empty:
                 missing.append(name)
 
         assert not missing, (
-            "以下 @abstractmethod 缺少返回类型注解:\n  " + "\n  ".join(missing)
+            "以下方法缺少返回类型注解:\n  " + "\n  ".join(missing)
         )
 
     def test_abstract_method_count_sanity(self):
-        """AbstractDataSource 应有 50+ 个抽象方法（少于则疑似 Mixin 退化）。"""
+        """AbstractDataSource 必须继承全部 13 个核心 Mixin（少了则疑似误删）。
+
+        不再数 @abstractmethod（该计数机制已随 Phase 1 移除，原先"数量下限"
+        只是"Mixin 是否被误删"的代理指标）；改为直接断言每个 Mixin 类名都在
+        MRO 里——更精确，且不会随方法数量的正常增减（如 Phase 3 加表）而漂移。
+        """
         from analysis_v2.data.abstract_data_source import AbstractDataSource
 
-        n = sum(
-            1
-            for _, m in inspect.getmembers(
-                AbstractDataSource, predicate=inspect.isfunction
-            )
-            if getattr(m, "__isabstractmethod__", False)
-        )
-        assert n >= 50, (
-            f"AbstractDataSource 仅 {n} 个抽象方法，"
-            f"少于预期（≥50）;可能是某个 Mixin 被错误移除"
+        required_mixins = {
+            "MarketDataMixin",
+            "ValuationMixin",
+            "FinancialMixin",
+            "IndexIndustryMixin",
+            "MacroMixin",
+            "MoneyFlowMixin",
+            "TradingEventMixin",
+            "CorporateEventMixin",
+            "ConceptMixin",
+            "ThemeMixin",
+            "FundMixin",
+            "ShareholderMixin",
+            "AuxiliaryMixin",
+            "NewsMixin",
+            "NewsEventMixin",
+        }
+        mro_names = {cls.__name__ for cls in AbstractDataSource.__mro__}
+        missing = required_mixins - mro_names
+        assert not missing, (
+            f"AbstractDataSource 缺少 Mixin: {sorted(missing)}；"
+            f"可能是某个 Mixin 被错误移除"
         )

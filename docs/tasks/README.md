@@ -9,9 +9,23 @@
 
 ## 分诊表：用户说 X → 读哪本
 
+手册按**三种用法**分三本主手册，其余是它们的详细分册：
+
+| 用法 | 主手册 | 我在干什么 |
+|---|---|---|
+| 看状态 | [`state_check.md`](state_check.md) | 只读，回答"现在什么情况"，不产生新数据 |
+| 例行 | [`daily_routine.md`](daily_routine.md) | 按日/周/月推进数据与产出，有闸门、可续跑 |
+| 研究与生成 | [`research_loop.md`](research_loop.md) | 造因子/造策略/取新数据，筛选→定证→回流→上线 |
+
+全量 167 条 CLI 命令与这三本的对账见
+[`docs/reference/cli_command_map.md`](../reference/cli_command_map.md)——
+每条命令都有归属，没有孤儿命令，由 `tests/test_cli_command_coverage.py` 看守。
+
 | 用户说 | 读 |
 |---|---|
+| "现在什么情况" / "看下状态" / "数据到哪天了" / "有哪些因子" | [`state_check.md`](state_check.md) |
 | "跑今天的例行" / "走一遍完整流程" / "daily" | [`daily_routine.md`](daily_routine.md) |
+| "找个新因子" / "试试这个表达式" / "做个新策略" | [`research_loop.md`](research_loop.md) |
 | "更新数据" / "同步数据" / "补一下财务" | [`data_sync.md`](data_sync.md) |
 | "评估 <因子> 的 IC/IR" / "批量评估" / "去重" / "tear sheet" | [`factor_eval.md`](factor_eval.md) |
 | "回测 <因子>" / "对比 A 和 B" / "walkforward" | [`backtest.md`](backtest.md) |
@@ -20,7 +34,7 @@
 | "新增策略" / "注册策略" | [`add_strategy.md`](add_strategy.md) |
 | "审查数据层有没有 bug" | [`data_pipeline_audit.md`](data_pipeline_audit.md) |
 | **任何命令报错** | [`error_recovery.md`](error_recovery.md) ← **先读这本** |
-| "挖掘新因子" / "跑 GA" | **已退役**，见 §已退役的任务 |
+| "挖掘新因子" / "跑 GA" | **已退役**，见 §已退役的任务（近似能力：`research_loop.md` G2） |
 | "事件挖掘" / "规则引擎" | **未实现**，见 `docs/design/event_mining_plan.md` |
 
 跑任何手册前，先读 [`_common.md`](_common.md)（输出约定、后台任务、并发红线、退出码）——

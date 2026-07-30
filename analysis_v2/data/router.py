@@ -234,6 +234,15 @@ def _ensure_routing_initialized() -> None:
     必须在第一次真正需要按 source 路由之前调用（AutoDataSource.__init__），
     不能在模块导入时调用——否则会让 `import router` 提前拉起全部 adapter，
     这跟以前"只有构造 AutoDataSource 才 import adapter"的懒加载语义不一致。
+
+    main 分支上曾手工给 _METHOD_PRIORITY 补过一批"R3 漂移"条目（原本只靠
+    _DEFAULT_PRIORITY[category] 隐式兜底、从未在 _METHOD_PRIORITY 显式出现
+    的方法）。这些方法在 AutoRegistry 里只要有对应的 SourceBinding 就会被
+    snapshot.method_priority 自动收录，没有 binding 的会走 category_priority
+    兜底——跟手工补丁想解决的问题是同一件事，AutoRegistry 从设计上就不会
+    再有"注册了 category 但漏了具体方法"这类静默 drift，因此手工补丁在这里
+    不需要保留（已用 test_adapter_discovery.py::
+    test_method_priority_matches_live_resolution_order 验证覆盖不变）。
     """
     global _routing_initialized, _DEFAULT_PRIORITY, _METHOD_PRIORITY
     global _METHOD_SOURCE_STRATEGY
@@ -321,8 +330,12 @@ class AutoDataSource(AbstractDataSource):
 
     @classmethod
     def _shutdown_call_pool(cls):
+        """wait=False + cancel_futures=True：不能像 daemon 线程那样指望被进程
+        退出直接杀掉——worker 卡在无法强制终止的运行中调用时，wait=True 会
+        阻塞进程退出直到它跑完（unbounded 网络调用可能永不返回）。此处只丢弃
+        排队中尚未开始的任务，不等待已在跑的 worker。"""
         if cls._shared_call_pool is not None:
-            cls._shared_call_pool.shutdown(wait=True)
+            cls._shared_call_pool.shutdown(wait=False, cancel_futures=True)
             cls._shared_call_pool = None
 
     def __init__(
@@ -979,32 +992,33 @@ class AutoDataSource(AbstractDataSource):
         return None
 
     def _call_with_timeout(self, method, args, kwargs, source_name, method_name):
-        """Call a method with a timeout using a daemon thread."""
+        """通过共享的、容量上限 32 的 ThreadPoolExecutor 执行调用，带超时。
+
+        concurrent.futures.Future.cancel() 只能取消尚未开始执行的任务——Python
+        无法强制终止运行中的线程，超时后仍在跑的底层 HTTP 调用会继续跑完，这点
+        与旧实现一样无法根治（更彻底的修法是在 adapter 的 HTTP 调用上直接设置
+        超时，见 ADR/工作方案）。但用共享池取代无界的
+        threading.Thread(daemon=True)（旧实现每次超时都新起一个永不回收的
+        守护线程），把"超时后线程泄漏"的规模从无界收敛到至多 32 个；排队中
+        尚未开始执行的调用可以被 cancel() 干净丢弃，不再占用一个线程去跑
+        注定被丢弃的结果。
+        """
         timeout = _SOURCE_CALL_TIMEOUT_OVERRIDES.get(method_name, _SOURCE_CALL_TIMEOUT)
-        result_holder = {"result": None, "error": None}
-
-        def _wrapper():
-            try:
-                result_holder["result"] = method(*args, **kwargs)
-            except Exception as e:
-                result_holder["error"] = e
-
-        t = threading.Thread(target=_wrapper, daemon=True)
-        t.start()
-        t.join(timeout=timeout)
-
-        if t.is_alive():
+        future = self._get_call_pool().submit(method, *args, **kwargs)
+        try:
+            return future.result(timeout=timeout)
+        except FutureTimeoutError:
+            cancelled = future.cancel()
             logger.warning(
-                "%s.%s timed out (%.1fs) and could not be cancelled — thread still running",
+                "%s.%s timed out (%.1fs)%s",
                 source_name,
                 method_name,
                 timeout,
+                ""
+                if cancelled
+                else " and could not be cancelled — already running in pool worker",
             )
-            raise FutureTimeoutError(f"{source_name}.{method_name} timed out")
-
-        if result_holder["error"] is not None:
-            raise result_holder["error"]
-        return result_holder["result"]
+            raise FutureTimeoutError(f"{source_name}.{method_name} timed out") from None
 
     def _populate_individual_caches(
         self, func_name: str, result: Any, args: tuple, kwargs: dict
@@ -1039,10 +1053,6 @@ def _auto_generate_router_methods():
             return _dispatch
 
         setattr(AutoDataSource, method_name, _make_dispatch(method_name, cat, extra))
-    if hasattr(AutoDataSource, "__abstractmethods__"):
-        AutoDataSource.__abstractmethods__ = frozenset(
-            m for m in AutoDataSource.__abstractmethods__ if m not in _ROUTER_CATEGORY
-        )
 
 
 _auto_generate_router_methods()

@@ -15,7 +15,7 @@ import pytest
 
 from analysis_v2.factor_batch import BatchConfig, BatchResult, run
 from analysis_v2.factor_batch.batch_engine import _BatchCollector
-from analysis_v2.factor_batch.panel_utils import compute_batch_factors
+from analysis_v2.factors.batch_compute.panel_compute import compute_batch_factors
 from analysis_v2.factor_batch.pipeline import (
     _extract_date_from_panels,
     _merge_results,
@@ -1272,10 +1272,10 @@ class TestDependencyCycleDetection:
 
 class TestBatchFormatRawData:
     def test_calls_format_raw_data_per_date(self):
-        from analysis_v2.factor_batch.raw_formatter import batch_format_raw_data
+        from analysis_v2.factors.batch_compute.raw_formatter import batch_format_raw_data
 
         with patch(
-            "analysis_v2.factor_batch.raw_formatter.format_raw_data",
+            "analysis_v2.factors.batch_compute.raw_formatter.format_raw_data",
             side_effect=lambda d, s: pd.DataFrame(
                 {"date": [d], "symbol": s[:1], "raw_open": [10.0]}
             ),
@@ -1289,7 +1289,7 @@ class TestBatchFormatRawData:
             assert "raw_open" in result["2024-01-02"].columns
 
     def test_error_isolation(self):
-        from analysis_v2.factor_batch.raw_formatter import batch_format_raw_data
+        from analysis_v2.factors.batch_compute.raw_formatter import batch_format_raw_data
 
         def _side_effect(date, symbols):
             if date == "2024-01-03":
@@ -1299,7 +1299,7 @@ class TestBatchFormatRawData:
             )
 
         with patch(
-            "analysis_v2.factor_batch.raw_formatter.format_raw_data",
+            "analysis_v2.factors.batch_compute.raw_formatter.format_raw_data",
             side_effect=_side_effect,
         ):
             result = batch_format_raw_data(

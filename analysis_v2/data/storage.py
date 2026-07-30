@@ -19,6 +19,7 @@ from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.core.store import StoreManager
 
 from .abstract_data_source import (
+    CACHE_STUB_TO_EMPTY_METHODS,
     AbstractDataSource,
     AdjustType,
     FinancialTable,
@@ -429,9 +430,6 @@ class StorageDataSource(AbstractDataSource):
     def get_stock_news(self, symbol: str | None = None) -> pd.DataFrame:
         return pd.DataFrame()
 
-    def get_stock_hot_rank(self, date: str | None = None) -> pd.DataFrame:
-        return pd.DataFrame()
-
     def get_valuation(
         self,
         symbol: str | list[str],
@@ -668,6 +666,32 @@ class StorageDataSource(AbstractDataSource):
             logger.debug("Failed to search partitions for %s: %s", index_symbol, exc)
 
         return []
+
+    def get_index_weight(self, index_symbol: str, date: str) -> pd.DataFrame:
+        """指数成分权重（本地 Parquet 缓存）。
+
+        custom_storage=True 是因为签名是单点日期（index_symbol, date），不是
+        start_date/end_date 区间，且要按 index_code（而非默认的 symbol 列）
+        过滤——不符合 _make_storage_reader 的通用 autogen 形状，见
+        docs/plans/data_layer_workplan_20260729.md 附录 B.2。
+        """
+        index_codes = _index_code_variants(index_symbol)
+        where: dict = {"index_code": index_codes}
+        if date:
+            where["date"] = date
+        return self._manager.read("index_weight", where=where, order_by=["date DESC"])
+
+    def get_index_spot(self, symbol: str | None = None) -> pd.DataFrame:
+        """指数实时行情快照（本地 Parquet 缓存）。
+
+        custom_storage=True 是因为 symbol 参数语义是"指数类别"（如
+        "上证系列指数"），不对应 schema 里任何一列（只有精确的 index_code），
+        不符合 _make_storage_reader 默认按 symbol 列做等值/变体过滤的形状。
+        这里不做类别过滤，直接返回最新分区全量——语义上与"实时快照"一致
+        （frequency=none, ttl_hours=1，本就是取最新状态而非区间查询）。见
+        docs/plans/data_layer_workplan_20260729.md 附录 B.2。
+        """
+        return self._manager.read("index_spot", order_by=["date DESC"])
 
     def get_industry_daily(
         self,
@@ -1041,32 +1065,6 @@ class StorageDataSource(AbstractDataSource):
             return _set_date_index(df, dt_col)
         return df
 
-    def get_stock_announcement(
-        self, symbol=None, end_date=None, start_date=None, **kwargs
-    ) -> pd.DataFrame:
-        """Load stock announcement data with symbol suffix fix."""
-        where = {}
-        if symbol is not None:
-            _add_symbol_where(where, symbol)
-        dt_col = "announce_date"
-        if end_date:
-            where[dt_col] = (None, end_date)
-        if start_date:
-            where[dt_col] = (start_date, end_date) if end_date else (start_date, None)
-        try:
-            df = self._manager.read(
-                "stock_announcement", where=where, order_by=[f"{dt_col} DESC"]
-            )
-        except Exception:
-            return pd.DataFrame()
-        if df.empty:
-            return df
-        if "symbol" in df.columns:
-            df["symbol"] = df["symbol"].apply(_infer_exchange_suffix)
-        if dt_col in df.columns:
-            return _set_date_index(df, dt_col)
-        return df
-
     def get_news_sentiment_daily(
         self, symbol=None, end_date=None, start_date=None, **kwargs
     ) -> pd.DataFrame:
@@ -1162,56 +1160,6 @@ class StorageDataSource(AbstractDataSource):
         if not df.empty and "date" in df.columns:
             return _set_date_index(df, dt_col)
         return df
-
-    def get_interactive_qa(self, symbol: str, limit: int = 100) -> pd.DataFrame:
-        """获取互动问答数据（从本地 Parquet 缓存）。"""
-        where: dict = {}
-        _add_symbol_where(where, symbol)
-        try:
-            df = self._manager.read(
-                "interactive_qa", where=where, order_by=["q_date DESC"]
-            )
-        except Exception:
-            return pd.DataFrame()
-        if df.empty:
-            return df
-        if "symbol" in df.columns:
-            df["symbol"] = df["symbol"].apply(_infer_exchange_suffix)
-        return df.head(limit)
-
-    def get_performance_forecast(
-        self,
-        symbol: str,
-        start_date: str | None = None,
-        end_date: str | None = None,
-    ) -> pd.DataFrame:
-        """获取业绩预告数据（从本地 Parquet 缓存）。"""
-        where: dict = {}
-        _add_symbol_where(where, symbol)
-        dt_col = "announce_date"
-        if end_date:
-            where[dt_col] = (None, end_date)
-        if start_date:
-            where[dt_col] = (start_date, end_date) if end_date else (start_date, None)
-        try:
-            df = self._manager.read(
-                "performance_forecast", where=where, order_by=[f"{dt_col} DESC"]
-            )
-        except Exception:
-            return pd.DataFrame()
-        if df.empty:
-            return df
-        if "symbol" in df.columns:
-            df["symbol"] = df["symbol"].apply(_infer_exchange_suffix)
-        return df
-
-    def get_news_data(self, source_id: str, limit: int = 50) -> pd.DataFrame:
-        """获取指定新闻源的最新条目（委托给 live adapter）。"""
-        from analysis_v2.data.newsnow_adapter import NewsNowDataSource
-
-        # fallback to NewsNow live adapter
-        ds = NewsNowDataSource()
-        return ds.get_news_data(source_id, limit=limit)
 
     def get_limit_stats(
         self,
@@ -1744,21 +1692,6 @@ class StorageDataSource(AbstractDataSource):
         )
         return df
 
-    def get_interactive_qa(
-        self,
-        symbol: str,
-        limit: int = 100,
-    ) -> pd.DataFrame:
-        """读取互动易问答（DuckDB interactive_qa 表），表为空时返回空 DataFrame。"""
-        where = _add_symbol_where({}, symbol)
-        df = self._manager.read(
-            "interactive_qa",
-            where=where,
-            order_by=["q_date DESC"],
-            limit=limit,
-        )
-        return df
-
     def get_performance_forecast(
         self,
         symbol: str,
@@ -1989,6 +1922,13 @@ def _auto_generate_storage_readers():
     # Methods manually defined in StorageDataSource take precedence
     # over auto-generated readers. Check if a method is already defined
     # and was not dynamically added by a previous auto-gen pass.
+    #
+    # 不变量：这里的每个名字都必须在 StorageDataSource 类体里真有一个手写
+    # 定义。写进来但类里没定义 = autogen 被白白抑制，方法落到基类抛
+    # NotImplementedError，对应表的本地缓存读路径直接死掉（写进 parquet
+    # 但永远读不出来）。`get_dragon_tiger_summary` 曾是这样的幻影条目，
+    # 让 P0 表 dragon_tiger_detail 只写不读。见
+    # docs/plans/data_layer_workplan_20260729.md 附录 B.3。
     _manual_methods = {
         "get_analyst_report",
         "get_insider_trade",
@@ -2001,9 +1941,10 @@ def _auto_generate_storage_readers():
         "get_block_deal",
         "get_margin_trading",
         "get_dragon_tiger_list",
-        "get_dragon_tiger_summary",
         "get_limit_up_pool",
         "get_limit_down_pool",
+        "get_index_weight",
+        "get_index_spot",
     }
     for _table in _T.list_all().values():
         if _table.provider_method and not _table.custom_storage:
@@ -2013,19 +1954,15 @@ def _auto_generate_storage_readers():
                 StorageDataSource, _table.provider_method, _make_storage_reader(_table)
             )
             auto_methods.add(_table.provider_method)
-    if hasattr(StorageDataSource, "__abstractmethods__"):
-        StorageDataSource.__abstractmethods__ = frozenset(
-            m for m in StorageDataSource.__abstractmethods__ if m not in auto_methods
-        )
-    # Stub out any remaining abstract methods (news, ESG, etc.)
-    for m in list(StorageDataSource.__abstractmethods__):
-        if (
-            not hasattr(StorageDataSource, m)
-            or getattr(StorageDataSource, m, None) is None
-        ):
-            setattr(StorageDataSource, m, lambda *a, **kw: pd.DataFrame())
-            auto_methods.add(m)
-    StorageDataSource.__abstractmethods__ = frozenset()
+    # 对历史上曾是 @abstractmethod 的方法名（CACHE_STUB_TO_EMPTY_METHODS，见
+    # abstract_data_source.py），若既非手动实现也未被表注册覆盖，stub 成返回
+    # 空 DataFrame —— StorageDataSource 只读本地缓存，无对应表时保持"无数据"
+    # 语义而非抛异常。ABC 强制契约已移除（Phase 1），这里显式维持存量行为。
+    for m in CACHE_STUB_TO_EMPTY_METHODS:
+        if m in _manual_methods or m in auto_methods:
+            continue
+        setattr(StorageDataSource, m, lambda *a, **kw: pd.DataFrame())
+        auto_methods.add(m)
 
 
 _auto_generate_storage_readers()
