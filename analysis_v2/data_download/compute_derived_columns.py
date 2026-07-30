@@ -105,17 +105,53 @@ def run() -> bool:
                                   hive_partitioning=true, union_by_name=true)
             ),
             -- PCF 三级回退: 从 operating_cf TTM 计算 (tushare pcf_ttm 自 2020 起全为 null)
-            cf AS (
+            --
+            -- operating_cf 是财报累计值（YTD：Q1/H1/9M/FY 各自是从年初累计到
+            -- 当期），不是单季度发生额。原实现 SUM(...) ROWS BETWEEN 3
+            -- PRECEDING 把最近 4 期累计值直接相加，等于 4×Q1+3×Q2+2×Q3+Q4，
+            -- 系统性高估约 2.5 倍真实年度现金流，pcf_ratio 对应低估约 2.5 倍。
+            -- 改用标准 TTM 累计值还原公式：
+            --   TTM(当期) = YTD(当期) + FY(上一年年报) − YTD(上一年同期)
+            -- FY 报告（12 月）本身已是全年累计，直接作为 TTM，不需要调整。
+            -- 上一年同期或年报缺失时返回 NULL（不用当期 YTD 冒充 TTM，
+            -- 那仍然是低估的，宁可让 pcf_ratio 保持缺失）。
+            cf_raw AS (
                 SELECT symbol,
                        report_date::DATE AS report_date,
-                       operating_cf,
-                       SUM(operating_cf) OVER (
-                           PARTITION BY symbol ORDER BY report_date
-                           ROWS BETWEEN 3 PRECEDING AND CURRENT ROW
-                       ) AS cf_ttm
+                       operating_cf
                 FROM read_parquet('../quarterly/financial_cashflow/**/*.parquet',
                                   hive_partitioning=true, union_by_name=true)
                 WHERE report_type = 'quarterly' AND operating_cf IS NOT NULL
+            ),
+            cf_fy_prev AS (
+                SELECT symbol, YEAR(report_date) AS fy_year,
+                       operating_cf AS fy_operating_cf
+                FROM cf_raw
+                WHERE MONTH(report_date) = 12
+            ),
+            cf_ytd_prev AS (
+                SELECT symbol, YEAR(report_date) AS py_year,
+                       MONTH(report_date) AS py_month,
+                       operating_cf AS py_operating_cf
+                FROM cf_raw
+            ),
+            cf AS (
+                SELECT
+                    r.symbol, r.report_date, r.operating_cf,
+                    CASE
+                        WHEN MONTH(r.report_date) = 12 THEN r.operating_cf
+                        WHEN fy.fy_operating_cf IS NOT NULL
+                             AND py.py_operating_cf IS NOT NULL
+                             THEN r.operating_cf + fy.fy_operating_cf - py.py_operating_cf
+                    END AS cf_ttm
+                FROM cf_raw r
+                LEFT JOIN cf_fy_prev fy
+                    ON r.symbol = fy.symbol AND fy.fy_year = YEAR(r.report_date) - 1
+                LEFT JOIN cf_ytd_prev py
+                    ON r.symbol = py.symbol
+                    AND py.py_year = YEAR(r.report_date) - 1
+                    AND py.py_month = MONTH(r.report_date)
+                    AND MONTH(r.report_date) != 12
             ),
             cf_ranges AS (
                 SELECT symbol, report_date, cf_ttm,

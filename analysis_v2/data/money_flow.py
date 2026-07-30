@@ -5,11 +5,15 @@
     get_north_money(start, end)             — 北向
     get_sector_fund_flow(type, indicator)   — 板块（akshare_adapter 新增）
 
-MoneyFlowLoader 做三件事:
+MoneyFlowLoader 做两件事:
     1. 统一入口（不走 adapter 签名差异）
-    2. 单位归一化（万元 → 元）
-    3. 提供 stock_flow_panel() 多股面板
-"""
+    2. 提供 stock_flow_panel() 多股面板
+
+单位统一由 adapter 层负责（get_money_flow 的路由是 eastmoney → tushare，
+两者现在都稳定输出"元"），这里不再做基于数值量级的猜测式二次缩放——
+那种猜测（"绝对值 < 5e5 就当作万元乘 1e4"）在 adapter 已经统一单位后完全
+多余，而且是逐列独立判断，同一行里小单流入可能被猜中而净流入没被猜中，
+导致四档资金流之和不再等于净额。"""
 
 from __future__ import annotations
 
@@ -25,12 +29,8 @@ class MoneyFlowLoader:
     def stock_flow(
         self, symbol: str, start: str | None = None, end: str | None = None
     ) -> pd.DataFrame:
-        """个股资金流向，统一单位为元"""
-        df = self._ds.get_money_flow(symbol, start_date=start, end_date=end)
-        if df.empty:
-            return df
-        df = self._normalize_units(df)
-        return df
+        """个股资金流向，单位为元（由 adapter 层保证）"""
+        return self._ds.get_money_flow(symbol, start_date=start, end_date=end)
 
     def stock_flow_panel(
         self, symbols: list[str], start: str | None = None, end: str | None = None
@@ -67,17 +67,3 @@ class MoneyFlowLoader:
         return self._ds.get_sector_fund_flow(
             sector_type=sector_type, indicator=indicator
         )
-
-    @staticmethod
-    def _normalize_units(df: pd.DataFrame) -> pd.DataFrame:
-        numeric_cols = [
-            c
-            for c in df.columns
-            if c not in ("date", "symbol") and pd.api.types.is_numeric_dtype(df[c])
-        ]
-        df = df.copy()
-        for col in numeric_cols:
-            max_abs = df[col].abs().max()
-            if 0 < max_abs < 5e5:
-                df[col] = df[col] * 1e4
-        return df

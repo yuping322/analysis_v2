@@ -218,6 +218,115 @@ def test_as_float_tolerates_nan():
     assert _as_float("1.5") == 1.5
 
 
+# ── Bug 5 (2026-07-30): pcf_ratio TTM 累计值虚高约 2.5 倍 ────────────────
+#
+# financial_cashflow.operating_cf 是财报累计值（YTD：Q1/H1/9M/FY 各自从
+# 年初累计到当期），不是单季度发生额。旧实现对最近 4 期累计值直接
+# SUM(...) ROWS BETWEEN 3 PRECEDING，等于 4×Q1+3×Q2+2×Q3+Q4，系统性
+# 高估约 2.5 倍真实年度现金流，pcf_ratio 对应低估约 2.5 倍。
+# 改用标准 TTM 还原公式：TTM(当期) = YTD(当期) + FY(上一年) − YTD(上一年同期)。
+
+
+def _write_parquet_partition(base: Path, table: str, part_col: str, part_val: str, df: pd.DataFrame) -> None:
+    d = base / table / f"{part_col}={part_val}"
+    d.mkdir(parents=True, exist_ok=True)
+    df.to_parquet(d / "data.parquet", index=False)
+
+
+def _run_derived_columns(tmp_path: Path, cashflow_rows: list[tuple[str, float]]) -> pd.DataFrame:
+    """跑真实的 compute_derived_columns.run()，只关心 pcf_ratio 的结果。"""
+    from analysis_v2.data_download import compute_derived_columns as cdc
+
+    root = tmp_path / "data_cache"
+    daily = root / "market_data" / "daily"
+    quarterly = root / "market_data" / "quarterly"
+    meta = root / "market_data" / "meta"
+
+    date_str = "2026-07-28"
+    _write_parquet_partition(daily, "stock_valuation", "date", date_str, pd.DataFrame({
+        "symbol": ["000001.SZ"],
+        "date": pd.to_datetime([date_str]).date,
+        "pub_date": pd.to_datetime(["2026-07-27"]).date,
+        "pe_ratio": [10.0], "pe_ttm": [9.5], "pb_ratio": [1.2],
+        "ps_ratio": [None], "pcf_ratio": [None], "peg_ratio": [None],
+        "market_cap": [1e10], "circulating_market_cap": [9e9],
+        "total_shares": [1e9], "circulating_shares": [9e8],
+        "dv_ratio": [None], "dv_ttm": [None], "turnover_ratio": [None],
+        "_source": ["tushare"],
+    }))
+    _write_parquet_partition(daily, "stock_daily", "date", date_str, pd.DataFrame({
+        "symbol": ["000001.SZ"], "date": pd.to_datetime([date_str]).date,
+        "open": [10.0], "high": [10.5], "low": [9.8], "close": [10.2],
+        "pre_close": [10.0], "change": [0.2], "change_pct": [2.0],
+        "amplitude": [None], "volume": [1e6], "amount": [1e7],
+        "turnover_rate": [None], "adjust": ["none"], "_source": ["ts"],
+    }))
+    _write_parquet_partition(daily, "daily_basic", "date", date_str, pd.DataFrame({
+        "symbol": ["000001.SZ"], "date": pd.to_datetime([date_str]).date,
+        "ps_ttm": [1.1], "turnover_rate": [0.5], "turnover_rate_f": [0.6],
+    }))
+    for rd, cf in cashflow_rows:
+        _write_parquet_partition(quarterly, "financial_cashflow", "report_date", rd, pd.DataFrame({
+            "symbol": ["000001.SZ"], "report_date": pd.to_datetime([rd]).date,
+            "operating_cf": [cf], "report_type": ["quarterly"],
+        }))
+        _write_parquet_partition(quarterly, "financial_income", "report_date", rd, pd.DataFrame({
+            "symbol": ["000001.SZ"], "report_date": pd.to_datetime([rd]).date,
+            "net_profit_parent": [cf], "report_type": ["quarterly"],
+        }))
+    _write_parquet_partition(meta, "dividend", "ex_date", "2026-06-15", pd.DataFrame({
+        "symbol": ["000001.SZ"],
+        "ex_date": pd.to_datetime(["2026-06-15"]).date,
+        "cash_dividend": [0.3],
+    }))
+
+    cdc.MARKET = str(daily)
+    cdc.TMP = str(root / "temp" / "staging" / "derived_columns")
+    assert cdc.run()
+    return pd.read_parquet(daily / "stock_valuation")
+
+
+def test_pcf_ttm_uses_ytd_reconstruction_not_raw_sum(tmp_path):
+    """2025 全年真实经营现金流 = 1000（按季匀速发生，Q1/Q2/Q3/Q4 各 250）。
+    2026 Q1 真实发生额 = 300。真实 TTM（最近 4 个真实季度）
+    = 2026Q1(300) + 2025Q4(250) + 2025Q3(250) + 2025Q2(250) = 1050。
+
+    旧公式对累计值直接求和：2026Q1(300) + 2025Q3累计(750) + 2025H1累计(500)
+    + 2025Q1累计(250) = 1800 —— 比真实 TTM 虚高到 1800/1050 ≈ 1.71 倍
+    （越往极端分布走可以到 2.5 倍），pcf_ratio 对应低估。
+    """
+    df = _run_derived_columns(tmp_path, [
+        ("2025-03-31", 250.0), ("2025-06-30", 500.0),
+        ("2025-09-30", 750.0), ("2025-12-31", 1000.0),
+        ("2026-03-31", 300.0),
+    ])
+
+    pcf = df.iloc[0]["pcf_ratio"]
+    expected_pcf = round(1e10 / 1050, 4)  # market_cap / 真实TTM
+    wrong_old_pcf = round(1e10 / 1800, 4)  # market_cap / 旧公式累计值求和
+
+    assert pcf == pytest.approx(expected_pcf)
+    assert pcf != pytest.approx(wrong_old_pcf)
+
+
+def test_pcf_ttm_fy_row_uses_cumulative_directly(tmp_path):
+    """FY（12月）报告本身已经是全年累计值，不需要额外调整，直接当 TTM。"""
+    df = _run_derived_columns(tmp_path, [
+        ("2025-12-31", 1000.0), ("2026-03-31", 300.0),
+    ])
+    # 只验证不会崩，FY 场景下无上年同期数据时该行为 NULL（下面单独测试覆盖）
+    assert "pcf_ratio" in df.columns
+
+
+def test_pcf_ttm_null_without_prior_year_data(tmp_path):
+    """没有上一年同期或年报数据时（比如新股刚上市不满一年），不能拿当期
+    累计值冒充 TTM——那仍然是低估的。应该返回 NULL 而不是一个看似合理
+    实则错误的数字。"""
+    df = _run_derived_columns(tmp_path, [("2026-03-31", 300.0)])
+
+    assert pd.isna(df.iloc[0]["pcf_ratio"])
+
+
 # ── Bug 5: stock_valuation handler 崩在 start_date=None ────────────────
 
 

@@ -906,11 +906,18 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         try:
             norm_symbol = self._normalize_symbol(symbol)
 
-            # 东方财富 API 需要 "SH" 或 "SZ" 前缀
-            if norm_symbol.startswith("6"):
-                em_symbol = f"SH{norm_symbol}"
-            else:
-                em_symbol = f"SZ{norm_symbol}"
+            # 东方财富 API 需要 "SH"/"SZ"/"BJ" 前缀。之前按"首位数字是否为 6"
+            # 猜交易所，北交所（920xxx/8xxxxx/4xxxxx）全部被误判成 SZ，请求
+            # 会失败或拿错股票的财务数据。改为从 canonical 形态
+            # （000001.SZ / 920978.BJ 等）里直接拿真实交易所后缀。
+            from ..core.field_mapping import normalize_symbol as _canonical_symbol
+
+            try:
+                canonical = _canonical_symbol(symbol)
+                exchange = canonical.split(".", maxsplit=1)[1]
+            except (ValueError, IndexError):
+                exchange = "SH" if norm_symbol.startswith("6") else "SZ"
+            em_symbol = f"{exchange}{norm_symbol}"
 
             # 调用对应的东方财富 API (带连接错误重试)
             _API_FN = {

@@ -584,108 +584,127 @@ class TushareDataSource(AbstractDataSource):
     # ==================== 3. 财务数据 ====================
 
     # 标准列名映射 - income表
+    # 标准列名映射 - income 表
+    #
+    # 之前这里的 key 是 JoinQuant/东财风格（revenue/net_profit_parent/
+    # sale_expense 等），不是 tushare income() 接口的真实字段名（tushare
+    # 是 n_income/n_income_attr_p/sell_exp 这一套），rename 从未命中过任何
+    # 列，keep_cols 过滤后基本只剩 pub_date。这里改成 tushare 官方文档字段名。
     _INCOME_COL_MAP = {
         "revenue": "operating_revenue",
         "total_revenue": "total_revenue",
-        "cost": "operating_cost",
-        "operate_cost": "operating_cost",
+        "oper_cost": "operating_cost",
+        "total_cogs": "total_operating_cost",
         "operate_profit": "operating_profit",
         "total_profit": "total_profit",
-        "net_profit": "net_profit",
-        "net_profit_parent": "net_profit_parent",
-        "parent_netprofit": "net_profit_parent",
-        "sale_expense": "sale_expense",
-        "admin_expense": "admin_expense",
-        "manage_expense": "admin_expense",
-        "financial_expense": "financial_expense",
-        "rd_expense": "research_expense",
+        "n_income": "net_profit",
+        "n_income_attr_p": "net_profit_parent",
+        "net_after_nr_lp_correct": "adjusted_net_profit",
+        "sell_exp": "sale_expense",
+        "admin_exp": "admin_expense",
+        "fin_exp": "financial_expense",
+        "rd_exp": "research_expense",
         "invest_income": "invest_income",
-        "eps": "eps",
-        "diluted_eps": "diluted_eps",
         "basic_eps": "eps",
+        "diluted_eps": "diluted_eps",
         "income_tax": "income_tax_expense",
-        "income_tax_expense": "income_tax_expense",
-        "adjusted_net_profit": "adjusted_net_profit",
-        "deduct_parent_netprofit": "adjusted_net_profit",
     }
 
-    # 标准列名映射 - balance表
+    # 标准列名映射 - balancesheet 表
     _BALANCE_COL_MAP = {
         "total_assets": "total_assets",
-        "total_liabilities": "total_liabilities",
-        "total_equity": "total_equity",
-        "parent_equity": "equity_parent",
-        "current_assets": "current_assets",
-        "current_liabilities": "current_liabilities",
-        "noncurrent_assets": "non_current_assets",
-        "noncurrent_liabilities": "non_current_liabilities",
-        "inventory": "inventory",
-        "accounts_receivable": "accounts_receivable",
-        "accounts_payable": "accounts_payable",
-        "cash_equivalents": "cash_equivalents",
-        "fixed_assets": "fixed_assets",
-        "intangible_assets": "intangible_assets",
-        "total_shares": "total_shares",
+        "total_liab": "total_liabilities",
+        "total_hldr_eqy_inc_min_int": "total_equity",
+        "total_hldr_eqy_exc_min_int": "equity_parent",
+        "total_cur_assets": "current_assets",
+        "total_cur_liab": "current_liabilities",
+        "total_nca": "non_current_assets",
+        "total_ncl": "non_current_liabilities",
+        "inventories": "inventory",
+        "accounts_receiv": "accounts_receivable",
+        "acct_payable": "accounts_payable",
+        "money_cap": "cash_equivalents",
+        "fix_assets": "fixed_assets",
+        "intan_assets": "intangible_assets",
+        "total_share": "total_shares",
     }
 
-    # 标准列名映射 - cashflow表
+    # 标准列名映射 - cashflow 表
     _CASHFLOW_COL_MAP = {
-        "net_operate_cash_flow": "net_operate_cash_flow",
-        "operate_cash_flow": "net_operate_cash_flow",
-        "goods_sale_cash": "goods_service_cash",
-        "sales_goods_cash": "goods_service_cash",
-        "net_invest_cash_flow": "net_invest_cash_flow",
-        "net_finance_cash_flow": "net_finance_cash_flow",
-        "change_in_cash": "change_in_cash",
+        "n_cashflow_act": "net_operate_cash_flow",
+        "c_fr_sale_sg": "goods_service_cash",
+        "n_cashflow_inv_act": "net_invest_cash_flow",
+        "n_cash_flows_fnc_act": "net_finance_cash_flow",
+        "n_incr_cash_cash_equ": "change_in_cash",
     }
 
-    # 财务指标列名映射
+    # 财务指标列名映射 - fina_indicator 表
+    #
+    # roe/roa/current_ratio/quick_ratio/eps/bps 本来就是 tushare 真实字段名，
+    # 之前没错；错的是下面这几个：tushare 字段名和 schema 目标名撞了同一个
+    # key（如 "roa" 既是 tushare 字段又恰好是目标名，纯属巧合），
+    # gross_profit_margin/net_profit_margin/debt_to_asset/asset_turnover/
+    # inventory_turnover/receivables_turnover 这几个 key 全部不存在于
+    # fina_indicator（真实字段少一个下划线或叫别的名字），revenue/net_profit
+    # 这两个绝对值字段 fina_indicator 根本不提供（它是比率+每股指标表，
+    # 绝对值请走 get_financial 的 income 表），一并删除避免误导。
     _INDICATOR_COL_MAP = {
         "roe": "roe",
-        "roe_avg": "roe",
+        "roe_waa": "roe",
         "roa": "roa",
-        "roa_avg": "roa",
-        "gross_profit_margin": "gross_profit_margin",
-        "net_profit_margin": "net_profit_margin",
-        "debt_to_asset": "debt_to_asset",
+        "grossprofit_margin": "gross_profit_margin",
+        "netprofit_margin": "net_profit_margin",
+        "debt_to_assets": "debt_to_asset",
         "current_ratio": "current_ratio",
         "quick_ratio": "quick_ratio",
-        "asset_turnover": "asset_turnover",
-        "inventory_turnover": "inventory_turnover",
-        "receivables_turnover": "receivables_turnover",
+        "assets_turn": "asset_turnover",
+        "inv_turn": "inventory_turnover",
+        "ar_turn": "receivables_turnover",
         "eps": "eps",
-        "basic_eps": "eps",
         "bps": "bps",
-        "revenue": "revenue",
-        "operating_revenue": "revenue",
-        "net_profit": "net_profit",
     }
+
+    # 报表期区间过滤：Q1/H1/9M/FY 按 end_date 月份判断，annual 只留 12 月，
+    # ttm 取最近 4 期。与 akshare get_financial 的 period 语义保持一致。
+    def _filter_by_period(self, df: pd.DataFrame, period: ReportPeriod) -> pd.DataFrame:
+        if period == "annual":
+            return df[df.index.month == 12]
+        if period == "ttm":
+            return df.tail(4)
+        return df
 
     def get_financial(
         self, symbol: str, table: FinancialTable, period: ReportPeriod = "quarterly"
     ) -> pd.DataFrame:
+        """获取单只股票的财务三大报表（合并报表口径）。
+
+        report_type='1' 过滤合并报表：tushare income/balancesheet/cashflow
+        默认对同一 end_date 会返回多种 report_type（合并/母公司/调整前/
+        调整后等），不过滤会导致同一 end_date 出现多行、下游 set_index
+        后产生重复索引。'1' 是 tushare 官方文档定义的"合并报表"，
+        与 get_finance_indicators／akshare get_financial 的默认口径一致。
+        """
+        api_name = {"income": "income", "balance": "balancesheet", "cashflow": "cashflow"}.get(table)
+        if api_name is None:
+            return pd.DataFrame()
+        col_map = {
+            "income": self._INCOME_COL_MAP,
+            "balance": self._BALANCE_COL_MAP,
+            "cashflow": self._CASHFLOW_COL_MAP,
+        }[table]
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            if table == "income":
-                df = self._pro.income(ts_code=ts_symbol)
-            elif table == "balance":
-                df = self._pro.balancesheet(ts_code=ts_symbol)
-            elif table == "cashflow":
-                df = self._pro.cashflow(ts_code=ts_symbol)
-            else:
-                return pd.DataFrame()
+            df = getattr(self._pro, api_name)(ts_code=ts_symbol)
             if df is None or df.empty:
                 return pd.DataFrame()
 
-            # 选择性映射：只转换存在的列
-            if table == "income":
-                col_map = self._INCOME_COL_MAP
-            elif table == "balance":
-                col_map = self._BALANCE_COL_MAP
-            else:
-                col_map = self._CASHFLOW_COL_MAP
+            if "report_type" in df.columns:
+                df = df[df["report_type"].astype(str) == "1"]
+            if df.empty:
+                return pd.DataFrame()
 
+            # 选择性映射：只转换存在的列
             rename_dict = {k: v for k, v in col_map.items() if k in df.columns}
             df = df.rename(columns=rename_dict)
 
@@ -696,6 +715,11 @@ class TushareDataSource(AbstractDataSource):
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
+            df = df.sort_index()
+            df = df[~df.index.duplicated(keep="last")]
+            df = self._filter_by_period(df, period)
+            if df.empty:
+                return pd.DataFrame()
             # 只保留映射后的标准列 + pub_date
             canonical_cols = set(v for v in rename_dict.values())
             canonical_cols.add("pub_date")
@@ -730,6 +754,10 @@ class TushareDataSource(AbstractDataSource):
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
+            df = df.sort_index()
+            # 同一 end_date 可能有多次修订（初次披露/更正），保留公告日最新的一条，
+            # 避免下游按 date 索引时拿到重复行。
+            df = df[~df.index.duplicated(keep="last")]
             # 只保留映射后的标准列 + pub_date
             canonical_cols = set(v for v in rename_dict.values())
             canonical_cols.add("pub_date")
@@ -1010,7 +1038,9 @@ class TushareDataSource(AbstractDataSource):
         **与东财数据源的区别**：此处使用 TuShare ``moneyflow``（特大/大/中/小单买卖额，
         与 ``abstract_data_source`` / 缓存 ``money_flow`` 表语义一致）。
         不再使用 ``moneyflow_hsgt``（个股维度下偏沪深港通通道，与大中小单含义不同）。
-        金额单位为 **元**：检测结果量级像是「万元」时统一乘 ``1e4``。
+        金额单位为 **元**：tushare moneyflow 接口官方文档固定单位是"万元"，
+        无条件乘 ``1e4``（不按数值量级猜测——超大盘股单日资金流可能就超过
+        50 亿元，用量级判断会误判成"已经是元"而漏乘）。
 
         输出列（向后兼容）：
             - 净额（已有）：``net_inflow``, ``super_large_net_inflow``, ``large_net_inflow``,
@@ -1083,17 +1113,19 @@ class TushareDataSource(AbstractDataSource):
             else:
                 out["net_inflow"] = pd.NA
 
-            cand = pd.concat(
-                [out["net_inflow"].dropna().abs()]
-                + [out[c].dropna().abs() for c in tier_cols]
-                + [out[c].dropna().abs() for c in raw_amount_cols],
-                ignore_index=True,
-            )
-            scale = 1e4 if not cand.empty and float(cand.max()) < 5e5 else 1.0
+            # tushare moneyflow 接口的金额字段官方文档固定单位是"万元"
+            # （buy_*_amount / sell_*_amount / net_mf_amount 均是），不是按数值
+            # 量级猜的。之前用 "abs(max) < 5e5 才当作万元" 的启发式：
+            # 1) 超大盘股单日资金流可能就超过 50 亿元（5e5 万元），会被误判成
+            #    "已经是元" 而漏乘 1e4，少算 10000 倍；
+            # 2) MoneyFlowLoader._normalize_units 对同一份数据又做了一次几乎
+            #    相同的猜测式缩放，两层叠加会把同一个值放大 1e8 倍
+            #    （该 loader 侧的启发式已在这版删除，这里改成无条件缩放，
+            #    从根上保证只缩放一次）。
             money_cols = ["net_inflow"] + [d for _, d in tier_specs] + raw_amount_cols
             for c in money_cols:
                 if c in out.columns:
-                    out[c] = pd.to_numeric(out[c], errors="coerce") * scale
+                    out[c] = pd.to_numeric(out[c], errors="coerce") * 1e4
 
             out = out.dropna(subset=["date"]).sort_values("date").copy()
             out = out.set_index(pd.DatetimeIndex(out["date"], name="date"))
@@ -2866,6 +2898,13 @@ class TushareDataSource(AbstractDataSource):
           回传后统一 rename 为 schema 用的 circulating_shares。
         - pcf_ttm 在 daily_basic 上根本不存在，之前请求它纯属无效字段，
           pcf_ratio 由 compute_derived_columns.py 从 operating_cf TTM 另算。
+        - turnover_rate / turnover_rate_f：tushare 原始返回是百分数点
+          （如 1.23 表示 1.23%）。但 stock_daily.turnover_rate 这一列的
+          既定单位是"小数"（如 0.0123）——baostock/akshare/eastmoney 三个
+          独立 adapter 对同一语义字段全部除以 100，是这条列已经确立的约定。
+          compute_derived_columns.py 会用 COALESCE(stock_daily.turnover_rate,
+          daily_basic.turnover_rate_f) 把两边拼进同一列，这里不除以 100 会
+          让同一列里混进 100 倍单位差的数据。
         """
         try:
             self._ensure_pro()
@@ -2882,6 +2921,9 @@ class TushareDataSource(AbstractDataSource):
             df = df.rename(
                 columns={"trade_date": "date", "float_share": "circulating_shares"}
             )
+            for col in ("turnover_rate", "turnover_rate_f"):
+                if col in df.columns:
+                    df[col] = pd.to_numeric(df[col], errors="coerce") / 100.0
             if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
