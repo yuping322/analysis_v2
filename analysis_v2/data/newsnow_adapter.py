@@ -22,6 +22,7 @@ from typing import Any
 import pandas as pd
 import requests
 
+from ._registry import SourceBinding, SourceSpec
 from .abstract_data_source import NewsMixin
 
 logger = logging.getLogger(__name__)
@@ -216,3 +217,20 @@ def create_newsnow_data_source(
         news = ds.get_news_data("zhihu", limit=10)
     """
     return NewsNowDataSource(base_url)
+
+
+SOURCE_SPEC = SourceSpec(
+    name="newsnow",
+    adapter_type=NewsNowDataSource,
+    bindings=(
+        SourceBinding(contract="get_news_data", priority=0),
+        SourceBinding(contract="news_sources", priority=0, method="get_news_sources"),
+    ),
+)
+
+
+def create_source() -> NewsNowDataSource:
+    import os
+
+    newsnow_url = os.environ.get("NEWSNOW_BASE_URL", "http://localhost:3000")
+    return NewsNowDataSource(base_url=newsnow_url)

@@ -28,6 +28,25 @@ from ..core.types import (
     ReportPeriod,
 )
 from ._error import log_api_error
+from ._registry import RegistryMeta
+from .contracts import (
+    auxiliary as _c_auxiliary,
+    concept as _c_concept,
+    corporate_event as _c_corporate_event,
+    esg as _c_esg,
+    financial as _c_financial,
+    fund as _c_fund,
+    index_industry as _c_index_industry,
+    macro as _c_macro,
+    market_data as _c_market_data,
+    money_flow as _c_money_flow,
+    news as _c_news,
+    news_event as _c_news_event,
+    shareholder as _c_shareholder,
+    theme as _c_theme,
+    trading_event as _c_trading_event,
+    valuation as _c_valuation,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -56,8 +75,11 @@ class DataSeriesMeta:
 # =========================================================================
 
 
-class MarketDataMixin:
+class MarketDataMixin(metaclass=RegistryMeta):
     """第一类：行情数据"""
+
+    __tables__ = _c_market_data.TABLES
+    __operations__ = _c_market_data.OPERATIONS
 
     def get_stock_daily(
         self,
@@ -118,8 +140,11 @@ class MarketDataMixin:
         raise NotImplementedError
 
 
-class ValuationMixin:
+class ValuationMixin(metaclass=RegistryMeta):
     """估值数据"""
+
+    __tables__ = _c_valuation.TABLES
+    __operations__ = _c_valuation.OPERATIONS
 
     def get_valuation(
         self,
@@ -169,8 +194,11 @@ class ValuationMixin:
         raise NotImplementedError
 
 
-class FinancialMixin:
+class FinancialMixin(metaclass=RegistryMeta):
     """第三类：财务数据"""
+
+    __tables__ = _c_financial.TABLES
+    __operations__ = _c_financial.OPERATIONS
 
     def get_financial(
         self, symbol: str, table: FinancialTable, period: ReportPeriod = "quarterly"
@@ -276,8 +304,11 @@ class FinancialMixin:
         raise NotImplementedError
 
 
-class IndexIndustryMixin:
+class IndexIndustryMixin(metaclass=RegistryMeta):
     """第四类：指数与行业"""
+
+    __tables__ = _c_index_industry.TABLES
+    __operations__ = _c_index_industry.OPERATIONS
 
     def get_index_daily(
         self,
@@ -379,7 +410,7 @@ class IndexIndustryMixin:
         raise NotImplementedError
 
 
-class MacroMixin:
+class MacroMixin(metaclass=RegistryMeta):
     """第五类：宏观数据
 
     子分组:
@@ -390,6 +421,9 @@ class MacroMixin:
       - 大宗商品: 黄金, 原油
       - 通用: macro_indicator, macro_series
     """
+
+    __tables__ = _c_macro.TABLES
+    __operations__ = _c_macro.OPERATIONS
 
     # -- 利率汇率 --
     def get_bond_yield(
@@ -492,8 +526,11 @@ class MacroMixin:
         raise NotImplementedError
 
 
-class MoneyFlowMixin:
+class MoneyFlowMixin(metaclass=RegistryMeta):
     """资金流向"""
+
+    __tables__ = _c_money_flow.TABLES
+    __operations__ = _c_money_flow.OPERATIONS
 
     def get_money_flow(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
@@ -509,11 +546,16 @@ class MoneyFlowMixin:
         raise NotImplementedError
 
 
-class TradingEventMixin:
+class TradingEventMixin(metaclass=RegistryMeta):
     """交易事件（龙虎榜、涨跌停、大宗交易）"""
+
+    __tables__ = _c_trading_event.TABLES
+    __operations__ = _c_trading_event.OPERATIONS
+
 
     def get_dragon_tiger_list(self, date: str) -> pd.DataFrame:
         raise NotImplementedError
+
     def get_dragon_tiger_summary(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
     ) -> pd.DataFrame:
@@ -566,8 +608,11 @@ class TradingEventMixin:
         raise NotImplementedError
 
 
-class CorporateEventMixin:
+class CorporateEventMixin(metaclass=RegistryMeta):
     """公司事件（股权质押、解禁、回购等）"""
+
+    __tables__ = _c_corporate_event.TABLES
+    __operations__ = _c_corporate_event.OPERATIONS
 
     def get_equity_pledge(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
@@ -608,8 +653,12 @@ class CorporateEventMixin:
         raise NotImplementedError
 
 
-class ConceptMixin:
+class ConceptMixin(metaclass=RegistryMeta):
     """板块与概念"""
+
+    __tables__ = _c_concept.TABLES
+    __operations__ = _c_concept.OPERATIONS
+
 
     def get_concept_list(self) -> pd.DataFrame:
         raise NotImplementedError
@@ -623,8 +672,11 @@ class ConceptMixin:
         raise NotImplementedError
 
 
-class ThemeMixin:
+class ThemeMixin(metaclass=RegistryMeta):
     """主题数据 — theme_meta / theme_stock"""
+
+    __tables__ = _c_theme.TABLES
+    __operations__ = _c_theme.OPERATIONS
 
     def get_theme_list(self) -> pd.DataFrame:
         """获取主题列表。子类可选覆盖。"""
@@ -645,11 +697,16 @@ class ThemeMixin:
         return []
 
 
-class FundMixin:
+class FundMixin(metaclass=RegistryMeta):
     """基金与可转债"""
+
+    __tables__ = _c_fund.TABLES
+    __operations__ = _c_fund.OPERATIONS
+
 
     def get_etf_list(self) -> pd.DataFrame:
         raise NotImplementedError
+
     def get_etf_hist(
         self,
         symbol: str,
@@ -692,8 +749,11 @@ class FundMixin:
         raise NotImplementedError
 
 
-class ShareholderMixin:
+class ShareholderMixin(metaclass=RegistryMeta):
     """股东深度"""
+
+    __tables__ = _c_shareholder.TABLES
+    __operations__ = _c_shareholder.OPERATIONS
 
     def get_top_shareholders(
         self, symbol: str, start_date: str | None = None, end_date: str | None = None
@@ -721,8 +781,11 @@ class ShareholderMixin:
         raise NotImplementedError
 
 
-class AuxiliaryMixin:
+class AuxiliaryMixin(metaclass=RegistryMeta):
     """辅助数据（交易日历、股票信息、AH溢价、融资融券）"""
+
+    __tables__ = _c_auxiliary.TABLES
+    __operations__ = _c_auxiliary.OPERATIONS
 
     def get_trading_calendar(
         self,
@@ -764,11 +827,14 @@ class AuxiliaryMixin:
         raise NotImplementedError
 
 
-class NewsMixin:
+class NewsMixin(metaclass=RegistryMeta):
     """第十三类：新闻数据
 
     提供聚合新闻数据（知乎、微博、财联社、华尔街见闻等）的获取接口。
     """
+
+    __tables__ = _c_news.TABLES
+    __operations__ = _c_news.OPERATIONS
 
     def get_news_sources(self) -> pd.DataFrame:
         """获取可用新闻源列表
@@ -849,12 +915,15 @@ class RealTimeMixin:
         raise NotImplementedError(msg)
 
 
-class ESGMixin:
+class ESGMixin(metaclass=RegistryMeta):
     """ESG评级数据
 
     这是可选 Mixin，提供环境、社会和治理(ESG)评级数据。
     支持新浪(sina)、MSCI(msci)、路孚特(rft)、秩鼎(zd)、华证指数(hz) 五种来源。
     """
+
+    __tables__ = _c_esg.TABLES
+    __operations__ = _c_esg.OPERATIONS
 
     def get_esg_rating(
         self, source: str = "sina", date: str | None = None
@@ -862,7 +931,7 @@ class ESGMixin:
         raise NotImplementedError
 
 
-class NewsEventMixin:
+class NewsEventMixin(metaclass=RegistryMeta):
     """第十五类：新闻与事件数据 — 持久化 + 实时
 
     提供新闻、研报、内部交易、重大合同、互动问答、热搜、公告、财经日历、政策数据等。
@@ -870,6 +939,9 @@ class NewsEventMixin:
     实时数据方法 (get_realtime_news / get_realtime_hot) 不走缓存。
     具体数据适配器实现对应方法。
     """
+
+    __tables__ = _c_news_event.TABLES
+    __operations__ = _c_news_event.OPERATIONS
 
     # ── 持久化数据 (日频，有缓存) ──
 

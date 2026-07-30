@@ -16,6 +16,7 @@ import pandas as pd
 
 from ..core.config import TICKFLOW_API_KEY
 from ..core.field_mapping import VOLUME_ALIASES, get_optional_columns, require_columns
+from ._registry import SourceBinding, SourceSpec
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
@@ -1288,3 +1289,16 @@ class TickFlowDataSource(AbstractDataSource):
     ) -> pd.DataFrame:
         logger.warning("TickFlow does not support shareholder changes data")
         return pd.DataFrame()
+
+
+SOURCE_SPEC = SourceSpec(
+    name="tickflow",
+    adapter_type=TickFlowDataSource,
+    bindings=(
+        SourceBinding(contract="stock_daily", priority=1000, method="get_stock_daily", role="backup"),
+    ),
+)
+
+
+def create_source() -> TickFlowDataSource:
+    return TickFlowDataSource()

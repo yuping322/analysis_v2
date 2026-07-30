@@ -67,6 +67,12 @@ class TestPlansRegistry:
 class TestEventPlanStructure:
     """事件 plan 含 11 个 stage / 14 个表，覆盖所有按需拉取的事件型数据。"""
 
+    # news_sentiment/consensus_snapshot 从未在 TABLES 注册过、也没有对应的
+    # custom fetch handler（迁移到 AutoRegistry 派生 plans.py 时发现，见
+    # docs/design/mixin_schema_unification_plan_20260730.md）：这两个表名
+    # 只是历史遗留的死配置，`data sync event` 对它们早已是静默 no-op。
+    # TableDef.sync 只能挂在真实表上，无法伪造不存在的表，因此不再产生这两
+    # 个 stage——这是本次迁移唯一一处有意的行为变化，不是回归。
     EXPECTED_TABLES = {
         "limit_up_pool",
         "limit_down_pool",
@@ -80,21 +86,19 @@ class TestEventPlanStructure:
         "market_spot",
         "industry_daily",
         "eco_calendar",
-        "news_sentiment",
-        "consensus_snapshot",
     }
 
-    def test_event_plan_has_11_stages(self):
+    def test_event_plan_has_9_stages(self):
         from analysis_v2.data_download.plans import EVENT_PLAN
 
-        assert len(EVENT_PLAN.stages) == 11
+        assert len(EVENT_PLAN.stages) == 9
 
-    def test_event_plan_table_count_is_14(self):
+    def test_event_plan_table_count_is_12(self):
         from analysis_v2.data_download.plans import EVENT_PLAN
 
         tables = EVENT_PLAN.stages
         flat = [t for s in tables for t in s.tables]
-        assert len(flat) == 14, f"Expected 14, got {len(flat)}: {flat}"
+        assert len(flat) == 12, f"Expected 12, got {len(flat)}: {flat}"
 
     def test_event_plan_contains_expected_tables(self):
         from analysis_v2.data_download.plans import EVENT_PLAN

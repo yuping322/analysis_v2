@@ -176,6 +176,11 @@ class TestDailyPlanSimplified:
 class TestEventPlan:
     """event plan 含事件/新闻/基金/龙虎榜等按需触发表。"""
 
+    # news_sentiment/consensus_snapshot 从未在 TABLES 注册过、也没有对应的
+    # custom fetch handler（迁移到 AutoRegistry 派生 plans.py 时发现，见
+    # docs/design/mixin_schema_unification_plan_20260730.md）：这两个表名
+    # 只是历史遗留的死配置，`data sync event` 对它们早已是静默 no-op，
+    # 迁移后不再产生这两个 stage——这是本次迁移唯一一处有意的行为变化。
     EXPECTED_TABLES = {
         "limit_up_pool",
         "limit_down_pool",
@@ -189,15 +194,13 @@ class TestEventPlan:
         "market_spot",
         "industry_daily",
         "eco_calendar",
-        "news_sentiment",
-        "consensus_snapshot",
     }
 
-    def test_event_plan_has_11_stages(self):
+    def test_event_plan_has_9_stages(self):
         from analysis_v2.data_download.plans import EVENT_PLAN
 
-        assert len(EVENT_PLAN.stages) == 11, (
-            f"Expected 11 stages, got {len(EVENT_PLAN.stages)}"
+        assert len(EVENT_PLAN.stages) == 9, (
+            f"Expected 9 stages, got {len(EVENT_PLAN.stages)}"
         )
 
     def test_event_plan_contains_expected_tables(self):
