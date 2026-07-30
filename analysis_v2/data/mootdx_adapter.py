@@ -24,6 +24,7 @@ from datetime import datetime, timedelta
 
 import pandas as pd
 
+from ._registry import SourceSpec
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
@@ -1116,3 +1117,15 @@ class MootdxDataSource(AbstractDataSource, RealTimeMixin):
                 self._quote_callbacks.pop(code, None)
                 self._tick_last_ts.pop(code, None)
                 logger.info("Stopped polling for %s", code)
+
+
+SOURCE_SPEC = SourceSpec(
+    name="mootdx",
+    adapter_type=MootdxDataSource,
+    bindings=(
+    ),
+)
+
+
+def create_source() -> MootdxDataSource:
+    return MootdxDataSource()

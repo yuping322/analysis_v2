@@ -15,8 +15,7 @@ import pandas as pd
 
 from ..core.config import TUSHARE_TOKEN
 from ..core.date_utils import tushare_date
-from .normalize import OutputNormalizer
-from .router import classify_error, ErrorType
+from ._registry import SourceBinding, SourceSpec
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
@@ -25,6 +24,8 @@ from .abstract_data_source import (
     MinuteFreq,
     ReportPeriod,
 )
+from .normalize import OutputNormalizer
+from .router import ErrorType, classify_error
 
 logger = logging.getLogger(__name__)
 
@@ -3129,7 +3130,7 @@ class TushareDataSource(AbstractDataSource):
         try:
             import akshare as ak
 
-            code = symbol.split(".")[0]
+            code = symbol.split(".", maxsplit=1)[0]
             df = ak.stock_share_change_cninfo(
                 symbol=code, start_date="19900101", end_date="20991231"
             )
@@ -3813,3 +3814,45 @@ def init_tushare_data_source() -> None:
     from .abstract_data_source import DataSourceContext
 
     DataSourceContext.set_data_source(TushareDataSource())
+
+
+SOURCE_SPEC = SourceSpec(
+    name="tushare",
+    adapter_type=TushareDataSource,
+    bindings=(
+        SourceBinding(contract="analyst_forecast", priority=1000, method="get_analyst_forecast", role="backup"),
+        SourceBinding(contract="analyst_report", priority=1, method="get_analyst_report"),
+        SourceBinding(contract="call_auction", priority=1, method="get_call_auction"),
+        SourceBinding(contract="commodity_futures_daily", priority=1, method="get_commodity_futures_daily"),
+        SourceBinding(contract="daily_basic", priority=0, method="get_daily_basic"),
+        SourceBinding(contract="eco_calendar", priority=0, method="get_eco_calendar"),
+        SourceBinding(contract="etf_hist", priority=1, method="get_etf_hist"),
+        SourceBinding(contract="financial_balance", priority=1000, method="get_financial", role="backup"),
+        SourceBinding(contract="financial_cashflow", priority=1000, method="get_financial", role="backup"),
+        SourceBinding(contract="financial_income", priority=1000, method="get_financial", role="backup"),
+        SourceBinding(contract="fund_list", priority=0, method="get_fund_list"),
+        SourceBinding(contract="fund_nav", priority=1, method="get_fund_nav"),
+        SourceBinding(contract="fund_portfolio", priority=0, method="get_fund_portfolio"),
+        SourceBinding(contract="get_block_trade", priority=0),
+        SourceBinding(contract="get_fund_share", priority=0),
+        SourceBinding(contract="gold_price", priority=2, method="get_gold_price"),
+        SourceBinding(contract="index_components", priority=2, method="get_index_components"),
+        SourceBinding(contract="index_weight", priority=0, method="get_index_weight"),
+        SourceBinding(contract="industry", priority=0, method="get_industry_classification"),
+        SourceBinding(contract="interactive_qa", priority=1, method="get_interactive_qa"),
+        SourceBinding(contract="macro_series", priority=1, method="get_macro_series"),
+        SourceBinding(contract="money_flow", priority=1000, method="get_money_flow", role="backup"),
+        SourceBinding(contract="news_flash", priority=1, method="get_news_flash"),
+        SourceBinding(contract="north_holdings", priority=0, method="get_north_money_holdings"),
+        SourceBinding(contract="policy_news", priority=0, method="get_policy_news"),
+        SourceBinding(contract="share_structure", priority=1, method="get_share_structure"),
+        SourceBinding(contract="stock_announcement", priority=1, method="get_stock_announcement"),
+        SourceBinding(contract="stock_daily", priority=1, method="get_stock_daily"),
+        SourceBinding(contract="stock_pledge_detail", priority=0, method="get_pledge_detail"),
+        SourceBinding(contract="stock_valuation", priority=1001, method="get_valuation", role="backup"),
+    ),
+)
+
+
+def create_source() -> TushareDataSource:
+    return TushareDataSource()

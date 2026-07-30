@@ -21,6 +21,7 @@ import requests
 from ..core.field_mapping import VOLUME_ALIASES, get_optional_columns, require_columns
 from ..core.utils import normalize_chinese_date
 from ._error import call_akshare_in_subprocess, call_with_timeout, log_api_error
+from ._registry import SourceBinding, SourceSpec
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
@@ -3555,7 +3556,7 @@ class DragonTigerDataProvider:
             DataFrame 列: broker, buy_amount, sell_amount, net_amount, type
         """
         try:
-            code = stock_code.split(".")[0].zfill(6)
+            code = stock_code.split(".", maxsplit=1)[0].zfill(6)
             fmt_date = date.replace("-", "")
             all_data: list[pd.DataFrame] = []
             for flag in ("买入", "卖出"):
@@ -3712,3 +3713,61 @@ class MarketSentimentProvider:
         except Exception as e:
             self._logger.warning("get_promotion_rate(%s) failed: %s", date, e)
             return 0.0
+
+
+SOURCE_SPEC = SourceSpec(
+    name="eastmoney",
+    adapter_type=EastMoneyDataSource,
+    bindings=(
+        SourceBinding(contract="ah_premium", priority=1, method="get_ah_premium"),
+        SourceBinding(contract="analyst_forecast", priority=1002, method="get_analyst_forecast", role="backup"),
+        SourceBinding(contract="block_trade", priority=0, method="get_block_deal"),
+        SourceBinding(contract="call_auction", priority=0, method="get_call_auction"),
+        SourceBinding(contract="concept_list", priority=0, method="get_concept_list"),
+        SourceBinding(contract="concept_member", priority=0, method="get_concept_constituents"),
+        SourceBinding(contract="dragon_tiger", priority=0, method="get_dragon_tiger_list"),
+        SourceBinding(contract="dragon_tiger_detail", priority=1, method="get_dragon_tiger_summary"),
+        SourceBinding(contract="equity_pledge", priority=0, method="get_equity_pledge"),
+        SourceBinding(contract="etf_hist", priority=0, method="get_etf_hist"),
+        SourceBinding(contract="finance_indicators", priority=1000, method="get_finance_indicators", role="backup"),
+        SourceBinding(contract="financial_balance", priority=1002, method="get_financial", role="backup"),
+        SourceBinding(contract="financial_cashflow", priority=1002, method="get_financial", role="backup"),
+        SourceBinding(contract="financial_income", priority=1002, method="get_financial", role="backup"),
+        SourceBinding(contract="fund_list", priority=1, method="get_fund_list"),
+        SourceBinding(contract="fund_nav", priority=0, method="get_fund_nav"),
+        SourceBinding(contract="fund_portfolio", priority=1, method="get_fund_portfolio"),
+        SourceBinding(contract="get_industry_list", priority=0),
+        SourceBinding(contract="gold_price", priority=1, method="get_gold_price"),
+        SourceBinding(contract="goodwill", priority=0, method="get_goodwill_data"),
+        SourceBinding(contract="index_components", priority=0, method="get_index_components"),
+        SourceBinding(contract="index_daily", priority=0, method="get_index_daily"),
+        SourceBinding(contract="index_minute", priority=1, method="get_index_minute"),
+        SourceBinding(contract="index_spot", priority=0, method="get_index_spot"),
+        SourceBinding(contract="index_valuation", priority=2, method="get_index_valuation"),
+        SourceBinding(contract="industry_daily", priority=0, method="get_industry_daily"),
+        SourceBinding(contract="institution_holdings", priority=0, method="get_institution_holdings"),
+        SourceBinding(contract="institutional_research", priority=0, method="get_institutional_research"),
+        SourceBinding(contract="limit_data", priority=0, method="get_limit_list"),
+        SourceBinding(contract="limit_down_pool", priority=0, method="get_limit_down_pool"),
+        SourceBinding(contract="limit_up_pool", priority=0, method="get_limit_up_pool"),
+        SourceBinding(contract="macro_series", priority=0, method="get_macro_series"),
+        SourceBinding(contract="margin_trading", priority=1, method="get_margin_trading"),
+        SourceBinding(contract="money_flow", priority=0, method="get_money_flow"),
+        SourceBinding(contract="name_history", priority=1, method="get_name_history"),
+        SourceBinding(contract="north_holdings", priority=1000, method="get_north_money_holdings", role="backup"),
+        SourceBinding(contract="north_money", priority=0, method="get_north_money"),
+        SourceBinding(contract="restricted_release", priority=0, method="get_restricted_release"),
+        SourceBinding(contract="shareholder_changes", priority=0, method="get_shareholder_changes"),
+        SourceBinding(contract="st_history", priority=1, method="get_st_stocks"),
+        SourceBinding(contract="stock_daily", priority=2, method="get_stock_daily"),
+        SourceBinding(contract="stock_info", priority=0, method="get_stock_info"),
+        SourceBinding(contract="stock_minute", priority=0, method="get_stock_minute"),
+        SourceBinding(contract="stock_valuation", priority=1, method="get_valuation"),
+        SourceBinding(contract="top_shareholders", priority=0, method="get_top_shareholders"),
+        SourceBinding(contract="trading_calendar", priority=0, method="get_trading_calendar"),
+    ),
+)
+
+
+def create_source() -> EastMoneyDataSource:
+    return EastMoneyDataSource()

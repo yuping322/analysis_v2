@@ -14,16 +14,16 @@ from concurrent.futures import TimeoutError as FutureTimeoutError
 from contextlib import contextmanager
 from datetime import datetime
 
-from .normalize import OutputNormalizer
-
 import akshare as ak
+
+from .normalize import OutputNormalizer
 
 # Monkey-patch: AKShare's stock_research_report_em crashes with KeyError: 'infoCode'
 # for stocks without research reports (empty DataFrame has no 'infoCode' column).
 _orig_stock_research_report_em = ak.stock_research_report_em
 
 
-def _safe_stock_research_report_em(symbol: str = "000001") -> "pd.DataFrame":
+def _safe_stock_research_report_em(symbol: str = "000001") -> pd.DataFrame:
     try:
         return _orig_stock_research_report_em(symbol=symbol)
     except (KeyError, IndexError) as _e:
@@ -40,12 +40,13 @@ import pandas as pd
 from ..core.field_mapping import VOLUME_ALIASES, get_optional_columns, require_columns
 from ..core.utils import normalize_chinese_date
 from ._error import (
+    _MUST_RERAISE,
     RETRYABLE_EXCEPTIONS,
     call_akshare_in_subprocess,
     call_with_timeout,
     log_api_error,
-    _MUST_RERAISE,
 )
+from ._registry import SourceBinding, SourceSpec
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
@@ -6190,3 +6191,59 @@ def get_fund_individual_achievement_xq(code: str) -> pd.DataFrame:
     except Exception as e:
         logger.error(f"get_fund_individual_achievement_xq for {code} failed: {e}")
         return pd.DataFrame()
+
+
+SOURCE_SPEC = SourceSpec(
+    name="akshare",
+    adapter_type=AKShareDataSource,
+    bindings=(
+        SourceBinding(contract="ah_premium", priority=0, method="get_ah_premium"),
+        SourceBinding(contract="analyst_forecast", priority=1001, method="get_analyst_forecast", role="backup"),
+        SourceBinding(contract="analyst_report", priority=0, method="get_analyst_report"),
+        SourceBinding(contract="commodity_futures_daily", priority=0, method="get_commodity_futures_daily"),
+        SourceBinding(contract="dragon_tiger_detail", priority=0, method="get_dragon_tiger_summary"),
+        SourceBinding(contract="finance_indicators", priority=0, method="get_finance_indicators"),
+        SourceBinding(contract="financial_balance", priority=1001, method="get_financial", role="backup"),
+        SourceBinding(contract="financial_cashflow", priority=1001, method="get_financial", role="backup"),
+        SourceBinding(contract="financial_income", priority=1001, method="get_financial", role="backup"),
+        SourceBinding(contract="get_below_net_asset_stat", priority=0),
+        SourceBinding(contract="get_dividend_plan", priority=0),
+        SourceBinding(contract="get_esg_rating", priority=0),
+        SourceBinding(contract="get_index_implied_vol", priority=0),
+        SourceBinding(contract="get_management_holdings", priority=0),
+        SourceBinding(contract="get_market_anomalies", priority=0),
+        SourceBinding(contract="get_new_high_low_stat", priority=0),
+        SourceBinding(contract="get_peer_comparison", priority=0),
+        SourceBinding(contract="get_realtime_hot", priority=0),
+        SourceBinding(contract="get_stock_comment", priority=0),
+        SourceBinding(contract="get_technical_ranking", priority=0),
+        SourceBinding(contract="gold_price", priority=0, method="get_gold_price"),
+        SourceBinding(contract="index_components", priority=1, method="get_index_components"),
+        SourceBinding(contract="index_daily", priority=1000, method="get_index_daily", role="backup"),
+        SourceBinding(contract="index_minute", priority=0, method="get_index_minute"),
+        SourceBinding(contract="index_spot", priority=1, method="get_index_spot"),
+        SourceBinding(contract="index_valuation", priority=1, method="get_index_valuation"),
+        SourceBinding(contract="industry", priority=1, method="get_industry_classification"),
+        SourceBinding(contract="insider_trade", priority=0, method="get_insider_trade"),
+        SourceBinding(contract="institutional_research", priority=1, method="get_institutional_research"),
+        SourceBinding(contract="interactive_qa", priority=0, method="get_interactive_qa"),
+        SourceBinding(contract="limit_data", priority=1, method="get_limit_list"),
+        SourceBinding(contract="macro_series", priority=2, method="get_macro_series"),
+        SourceBinding(contract="major_contract", priority=0, method="get_major_contract"),
+        SourceBinding(contract="margin_trading", priority=0, method="get_margin_trading"),
+        SourceBinding(contract="name_history", priority=0, method="get_name_history"),
+        SourceBinding(contract="news_flash", priority=0, method="get_news_flash"),
+        SourceBinding(contract="share_structure", priority=0, method="get_share_structure"),
+        SourceBinding(contract="st_history", priority=0, method="get_st_stocks"),
+        SourceBinding(contract="stock_announcement", priority=0, method="get_stock_announcement"),
+        SourceBinding(contract="stock_daily", priority=0, method="get_stock_daily"),
+        SourceBinding(contract="stock_hot_rank", priority=0, method="get_stock_hot_rank"),
+        SourceBinding(contract="stock_info", priority=1, method="get_stock_info"),
+        SourceBinding(contract="stock_news", priority=0, method="get_stock_news"),
+        SourceBinding(contract="stock_valuation", priority=0, method="get_valuation"),
+    ),
+)
+
+
+def create_source() -> AKShareDataSource:
+    return AKShareDataSource()

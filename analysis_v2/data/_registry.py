@@ -10,7 +10,10 @@ RegistryMeta 作为 metaclass）← 各 adapter（用 SourceSpec 声明自身能
 
 from __future__ import annotations
 
+import ast
+import inspect
 import logging
+import textwrap
 import threading
 from abc import ABCMeta
 from collections.abc import Callable, Sequence
@@ -21,7 +24,6 @@ from ..schemas.base import (
     CacheTable,
     OperationDef,
     RetrySpec,
-    SyncSpec,
     TableDef,
     table_def_to_cache_table,
 )
@@ -84,6 +86,42 @@ def _method_for_table(td: TableDef) -> str:
     return f"get_{td.name}"
 
 
+def _is_trivial_not_implemented(func: Any) -> bool:
+    """判断一个直接定义在 adapter 类上的方法是否只是 `raise NotImplementedError(...)`。
+
+    多个 adapter（baostock/efinance/tickflow 等）会显式 override 某些方法，
+    整个函数体只有一条 raise 语句，用来在文档里标注"这个源不支持这张表"。
+    这种方法在 `vars(cls)` 里能查到、语法上"直接实现"了，但语义上不是支持，
+    不能被当成路由候选。用 AST 检查函数体，跳过 docstring，只允许恰好一条
+    `raise NotImplementedError(...)` 语句时判定为"占位"。
+    """
+    try:
+        source = inspect.getsource(func)
+    except (OSError, TypeError):
+        return False
+    try:
+        tree = ast.parse(textwrap.dedent(source))
+    except SyntaxError:
+        return False
+    if not tree.body or not isinstance(tree.body[0], ast.FunctionDef):
+        return False
+    body = tree.body[0].body
+    if (
+        body
+        and isinstance(body[0], ast.Expr)
+        and isinstance(body[0].value, ast.Constant)
+    ):
+        body = body[1:]  # 跳过 docstring
+    if len(body) != 1:
+        return False
+    stmt = body[0]
+    if not isinstance(stmt, ast.Raise) or stmt.exc is None:
+        return False
+    exc = stmt.exc
+    call_func = exc.func if isinstance(exc, ast.Call) else exc
+    return isinstance(call_func, ast.Name) and call_func.id == "NotImplementedError"
+
+
 def _fetcher_method_for_table(td: TableDef) -> str | None:
     """喂给 CacheTable.provider_method / fetcher._auto_handler 的方法名。
 
@@ -140,25 +178,26 @@ class AutoRegistry:
         for td in tables:
             if td.name in self._tables:
                 owner = self._table_owner[td.name]
-                raise RegistryError(
-                    f"表 {td.name!r} 已由 {owner} 注册，{mixin_cls.__name__} 不能重复注册"
-                )
+                msg = f"表 {td.name!r} 已由 {owner} 注册，{mixin_cls.__name__} 不能重复注册"
+                raise RegistryError(msg)
             self._tables[td.name] = td
             self._table_owner[td.name] = mixin_cls.__name__
         for op in operations:
             if op.method in self._operations:
                 owner = self._operation_owner[op.method]
-                raise RegistryError(
+                msg = (
                     f"operation {op.method!r} 已由 {owner} 注册，"
                     f"{mixin_cls.__name__} 不能重复注册"
                 )
+                raise RegistryError(msg)
             self._operations[op.method] = op
             self._operation_owner[op.method] = mixin_cls.__name__
 
     def register_source(self, spec: SourceSpec, factory: Callable[[], Any]) -> None:
         self._snapshot = None
         if spec.name in self._sources:
-            raise RegistryError(f"数据源 {spec.name!r} 重复注册")
+            msg = f"数据源 {spec.name!r} 重复注册"
+            raise RegistryError(msg)
         self._sources[spec.name] = spec
         self._factories[spec.name] = factory
 
@@ -175,9 +214,10 @@ class AutoRegistry:
         for op in operations:
             if op.method in self._operations:
                 owner = self._operation_owner[op.method]
-                raise RegistryError(
+                msg = (
                     f"operation {op.method!r} 已由 {owner} 注册，不能重复登记为 legacy"
                 )
+                raise RegistryError(msg)
             self._operations[op.method] = op
             self._operation_owner[op.method] = "<legacy>"
 
@@ -228,11 +268,11 @@ class AutoRegistry:
         for name, td in self._tables.items():
             missing_pk = [c for c in td.primary_key if c not in td.schema]
             if missing_pk:
-                raise RegistryError(f"表 {name!r} 主键 {missing_pk} 不在 schema 中")
+                msg = f"表 {name!r} 主键 {missing_pk} 不在 schema 中"
+                raise RegistryError(msg)
             if td.partition_by is not None and td.partition_by not in td.schema:
-                raise RegistryError(
-                    f"表 {name!r} partition_by={td.partition_by!r} 不在 schema 中"
-                )
+                msg = f"表 {name!r} partition_by={td.partition_by!r} 不在 schema 中"
+                raise RegistryError(msg)
             if td.flatten_fields is not None:
                 missing_flat = [c for c in td.flatten_fields if c not in td.schema]
                 if missing_flat:
@@ -251,11 +291,12 @@ class AutoRegistry:
             for alias in td.aliases:
                 table_methods[alias] = name
 
-        for method, op in self._operations.items():
+        for method in self._operations:
             if method in table_methods:
-                raise RegistryError(
+                msg = (
                     f"operation {method!r} 与表 {table_methods[method]!r} 的方法名冲突"
                 )
+                raise RegistryError(msg)
 
     def _validate_bindings(self) -> None:
         contract_names = set(self._tables.keys()) | set(self._operations.keys())
@@ -263,26 +304,38 @@ class AutoRegistry:
         for source_name, spec in self._sources.items():
             for binding in spec.bindings:
                 if binding.contract not in contract_names:
-                    raise RegistryError(
+                    msg = (
                         f"数据源 {source_name!r} 绑定了未知 contract "
                         f"{binding.contract!r}（既不是表名也不是 operation 方法名）"
                     )
+                    raise RegistryError(msg)
                 key = (source_name, binding.contract)
                 if key in seen:
-                    raise RegistryError(
+                    msg = (
                         f"数据源 {source_name!r} 对 contract {binding.contract!r} "
                         f"重复绑定"
                     )
+                    raise RegistryError(msg)
                 seen[key] = binding.contract
 
                 method = self._resolve_binding_method(binding)
-                if method not in vars(spec.adapter_type):
-                    raise RegistryError(
+                impl = vars(spec.adapter_type).get(method)
+                if impl is None:
+                    msg = (
                         f"数据源 {source_name!r} 声明支持 {binding.contract!r}"
                         f"（方法 {method!r}），但 {spec.adapter_type.__name__} "
                         f"没有直接实现该方法（可能只是继承了默认的 "
                         f"NotImplementedError 占位）"
                     )
+                    raise RegistryError(msg)
+                if _is_trivial_not_implemented(impl):
+                    msg = (
+                        f"数据源 {source_name!r} 声明支持 {binding.contract!r}"
+                        f"（方法 {method!r}），但 {spec.adapter_type.__name__}."
+                        f"{method} 的实现只是显式 raise NotImplementedError，"
+                        f"不是真正支持"
+                    )
+                    raise RegistryError(msg)
 
     def _resolve_binding_method(self, binding: SourceBinding) -> str:
         if binding.method:
@@ -299,7 +352,7 @@ class AutoRegistry:
             for name, td in self._tables.items()
         }
 
-    def _extra_dict(self, result_type: str, skip_cache: bool) -> dict[str, Any]:
+    def _extra_dict(self, result_type: str, *, skip_cache: bool) -> dict[str, Any]:
         extra: dict[str, Any] = {}
         if result_type != "dataframe":
             extra["_result_type"] = result_type
@@ -312,7 +365,7 @@ class AutoRegistry:
         for td in self._tables.values():
             if not td.route_category:
                 continue
-            extra = self._extra_dict(td.result_type, td.skip_cache)
+            extra = self._extra_dict(td.result_type, skip_cache=td.skip_cache)
             method = _method_for_table(td)
             result[method] = (td.route_category, extra)
             for alias in td.aliases:
@@ -320,7 +373,7 @@ class AutoRegistry:
         for op in self._operations.values():
             if op.route_category is None:
                 continue
-            extra = self._extra_dict(op.result_type, op.skip_cache)
+            extra = self._extra_dict(op.result_type, skip_cache=op.skip_cache)
             result[op.method] = (op.route_category, extra)
         return result
 
@@ -460,11 +513,12 @@ class AutoRegistry:
                 else:
                     for key, value in fields.items():
                         if existing[key] != value:
-                            raise RegistryError(
+                            msg = (
                                 f"plan={spec.plan!r} stage={spec.stage} 被不一致地复用："
                                 f"{key} 既有 {existing[key]!r} 又有 {value!r}"
                                 f"（表 {td.name!r}）"
                             )
+                            raise RegistryError(msg)
                     existing["tables"].append(td.name)
 
         result: dict[str, list[dict[str, Any]]] = {}

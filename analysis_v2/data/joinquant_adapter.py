@@ -24,6 +24,7 @@ import logging
 
 import pandas as pd
 
+from ._registry import SourceBinding, SourceSpec
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
@@ -1566,3 +1567,21 @@ class JoinQuantDataSource(AbstractDataSource):
         except Exception as e:
             logger.error("get_shareholder_changes failed for %s: %s", symbol, e)
             return pd.DataFrame()
+
+
+SOURCE_SPEC = SourceSpec(
+    name="joinquant",
+    adapter_type=JoinQuantDataSource,
+    bindings=(
+        SourceBinding(contract="analyst_forecast", priority=0, method="get_analyst_forecast"),
+        SourceBinding(contract="financial_balance", priority=0, method="get_financial"),
+        SourceBinding(contract="financial_cashflow", priority=0, method="get_financial"),
+        SourceBinding(contract="financial_income", priority=0, method="get_financial"),
+        SourceBinding(contract="index_valuation", priority=3, method="get_index_valuation"),
+        SourceBinding(contract="stock_valuation", priority=1000, method="get_valuation", role="backup"),
+    ),
+)
+
+
+def create_source() -> JoinQuantDataSource:
+    return JoinQuantDataSource()

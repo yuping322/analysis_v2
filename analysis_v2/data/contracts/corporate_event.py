@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from analysis_v2.schemas.base import RetrySpec, SyncSpec, TableDef
+from analysis_v2.schemas.base import OperationDef, RetrySpec, SyncSpec, TableDef
 
 TABLES = [
     TableDef(
@@ -199,4 +199,4 @@ TABLES = [
     ),
 ]
 
-OPERATIONS = []
+OPERATIONS: list[OperationDef] = []

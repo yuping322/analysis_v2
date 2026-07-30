@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from analysis_v2.schemas.base import OperationDef
+from analysis_v2.schemas.base import OperationDef, TableDef
 
-TABLES = []
+TABLES: list[TableDef] = []
 
 OPERATIONS = [
     OperationDef(

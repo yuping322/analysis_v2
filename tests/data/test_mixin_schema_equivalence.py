@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 import pandas as pd
 import pytest
 
-import analysis_v2.data.abstract_data_source as _ads  # noqa: F401  (触发 Mixin 注册)
+import analysis_v2.data.abstract_data_source as _ads  # 触发 Mixin 注册
 from analysis_v2.data import router
 from analysis_v2.data._registry import AutoRegistry
 from analysis_v2.data_download.plans import (
@@ -25,7 +25,6 @@ from analysis_v2.data_download.plans import (
     STATIC_PLAN,
 )
 from analysis_v2.schemas import TABLES
-from analysis_v2.schemas.base import OperationDef, RetrySpec
 
 _RESULT_TYPE_RESOLVERS = {
     "dataframe": pd.DataFrame,
@@ -40,40 +39,9 @@ _KNOWN_PRE_EXISTING_FLATTEN_DRIFT = {
     "industry",
 }
 
-# 直接写在 AbstractDataSource 类体里、不属于任何 Mixin 抽象接口的方法
-# （get_dividend_plan/get_stock_comment/get_technical_ranking/get_fund_share/
-# get_stock_list），以及只在个别 adapter 上临时实现、从未进入过任何接口定义的
-# 方法（is_available/get_sector_fund_flow/get_stock_hk_daily）。Phase 4 切换时
-# 会通过 AutoRegistry.register_legacy_operations 显式登记，这里先验证同一套
-# 数据能还原出与当前 router.py/_API_METHODS 完全一致的结果。
-_LEGACY_OPERATIONS = [
-    OperationDef(
-        method="get_dividend_plan", route_category="financials", skip_cache=False
-    ),
-    OperationDef(
-        method="get_stock_comment", route_category="auxiliary", skip_cache=False
-    ),
-    OperationDef(
-        method="get_technical_ranking", route_category="auxiliary", skip_cache=False
-    ),
-    OperationDef(
-        method="get_fund_share",
-        route_category="funds",
-        retry=RetrySpec(max_retries=2, backoff=1.0, backoff_factor=2.0),
-        skip_cache=False,
-        api_expose=False,
-    ),
-    OperationDef(
-        method="get_stock_list",
-        route_category="auxiliary",
-        result_type="list",
-        skip_cache=False,
-        api_expose=False,
-    ),
-    OperationDef(method="is_available", route_category=None, skip_cache=False),
-    OperationDef(method="get_sector_fund_flow", route_category=None, skip_cache=False),
-    OperationDef(method="get_stock_hk_daily", route_category=None, skip_cache=False),
-]
+# legacy operations（get_dividend_plan 等 8 个不属于任何 Mixin 契约的方法）由
+# conftest.py::_register_legacy_operations_once 在整个测试会话里只登记一次，
+# 避免多个测试模块重复调用 register_legacy_operations 互相报"重复注册"。
 
 # EVENT_PLAN 里的死配置：这两个 stage 引用的表名从未在 TABLES 注册过，也没有
 # 对应的 custom fetch handler（搜索全仓库确认），今天跑 `data sync event` 时
@@ -84,7 +52,6 @@ _DEAD_EVENT_STAGE_TABLES = {"news_sentiment", "consensus_snapshot"}
 
 @pytest.fixture(scope="module")
 def snapshot():
-    AutoRegistry.get().register_legacy_operations(_LEGACY_OPERATIONS)
     return AutoRegistry.get().build()
 
 
@@ -115,7 +82,8 @@ def test_cache_tables_match_live_registry(snapshot):
         if derived != live[name]:
             mismatches.append((name, derived, live[name]))
     assert not mismatches, "\n".join(
-        f"{name}:\n  derived={d}\n  live=   {l}" for name, d, l in mismatches
+        f"{name}:\n  derived={d}\n  live=   {live_val}"
+        for name, d, live_val in mismatches
     )
 
 
@@ -167,23 +135,21 @@ def _stage_dicts_for_plan(plan_stages) -> list[dict]:
 
 def _stage_dicts_from_snapshot(snapshot, plan_name: str) -> list[dict]:
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    result = []
-    for st in snapshot.sync_plan_stages.get(plan_name, []):
-        result.append(
-            {
-                "tables": sorted(st["tables"]),
-                "symbols": st["symbols"],
-                "start_date": st["start_date"],
-                "end_date": st["end_date"] or today,
-                "workers": st["workers"],
-                "force": st["force"],
-            }
-        )
-    return result
+    return [
+        {
+            "tables": sorted(st["tables"]),
+            "symbols": st["symbols"],
+            "start_date": st["start_date"],
+            "end_date": st["end_date"] or today,
+            "workers": st["workers"],
+            "force": st["force"],
+        }
+        for st in snapshot.sync_plan_stages.get(plan_name, [])
+    ]
 
 
 @pytest.mark.parametrize(
-    "plan_name,live_plan",
+    ("plan_name", "live_plan"),
     [
         ("daily", DAILY_PLAN),
         ("bulk", BULK_PLAN),
@@ -209,14 +175,11 @@ def test_flatten_config_matches_except_documented_drift(snapshot):
 
     live = build_flatten_config()
 
-    derived = {}
-    for td in snapshot.cache_tables:
-        pass  # cache_tables 已是 CacheTable，走下面的 TableDef 视角重算
-
     # 用 AutoRegistry 内部收集的 TableDef 重新计算一次 flatten_key 映射，
     # 与 schemas.build_flatten_config() 的输出比较（industry 除外，见上）。
+    derived = {}
     reg = AutoRegistry.get()
-    for name, td in reg._tables.items():  # noqa: SLF001  (测试内省，允许)
+    for name, td in reg._tables.items():
         if not td.flatten_enabled:
             continue
         key = td.flatten_key or name
@@ -226,13 +189,9 @@ def test_flatten_config_matches_except_documented_drift(snapshot):
         derived[key] = entry
 
     live_filtered = {
-        k: v
-        for k, v in live.items()
-        if k not in _KNOWN_PRE_EXISTING_FLATTEN_DRIFT
+        k: v for k, v in live.items() if k not in _KNOWN_PRE_EXISTING_FLATTEN_DRIFT
     }
     derived_filtered = {
-        k: v
-        for k, v in derived.items()
-        if k not in _KNOWN_PRE_EXISTING_FLATTEN_DRIFT
+        k: v for k, v in derived.items() if k not in _KNOWN_PRE_EXISTING_FLATTEN_DRIFT
     }
     assert derived_filtered == live_filtered

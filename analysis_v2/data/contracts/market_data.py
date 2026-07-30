@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from analysis_v2.schemas.base import RetrySpec, SyncSpec, TableDef
+from analysis_v2.schemas.base import OperationDef, RetrySpec, SyncSpec, TableDef
 
 _TODAY_UTC = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
@@ -201,4 +201,4 @@ TABLES = [
     ),
 ]
 
-OPERATIONS = []
+OPERATIONS: list[OperationDef] = []

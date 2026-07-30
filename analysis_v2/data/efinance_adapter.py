@@ -11,6 +11,7 @@ import time
 
 import pandas as pd
 
+from ._registry import SourceBinding, SourceSpec
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
@@ -616,3 +617,16 @@ def init_efinance_data_source() -> None:
     from .abstract_data_source import DataSourceContext
 
     DataSourceContext.set_data_source(EFinanceDataSource())
+
+
+SOURCE_SPEC = SourceSpec(
+    name="efinance",
+    adapter_type=EFinanceDataSource,
+    bindings=(
+        SourceBinding(contract="stock_daily", priority=1001, method="get_stock_daily", role="backup"),
+    ),
+)
+
+
+def create_source() -> EFinanceDataSource:
+    return EFinanceDataSource()

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from analysis_v2.schemas.base import RetrySpec, SyncSpec, TableDef
+from analysis_v2.schemas.base import OperationDef, RetrySpec, SyncSpec, TableDef
 
 _60D_AGO_UTC = (datetime.now(timezone.utc) - timedelta(days=60)).strftime("%Y-%m-%d")
 _60D_AGO_NAIVE = (datetime.now() - timedelta(days=60)).strftime("%Y-%m-%d")
@@ -210,4 +210,4 @@ TABLES = [
     ),
 ]
 
-OPERATIONS = []
+OPERATIONS: list[OperationDef] = []

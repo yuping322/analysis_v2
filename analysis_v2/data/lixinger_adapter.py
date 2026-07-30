@@ -21,6 +21,7 @@ from urllib3.util.retry import Retry
 
 from ..core.config import TRUST_ENV
 from ..core.field_mapping import VOLUME_ALIASES, get_optional_columns, require_columns
+from ._registry import SourceBinding, SourceSpec
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
@@ -7645,3 +7646,27 @@ def init_lixinger_data_source() -> None:
     from .abstract_data_source import DataSourceContext
 
     DataSourceContext.set_data_source(LixingerDataSource())
+
+
+SOURCE_SPEC = SourceSpec(
+    name="lixinger",
+    adapter_type=LixingerDataSource,
+    bindings=(
+        SourceBinding(contract="ah_premium", priority=1000, method="get_ah_premium", role="backup"),
+        SourceBinding(contract="block_trade", priority=1000, method="get_block_deal", role="backup"),
+        SourceBinding(contract="dragon_tiger_detail", priority=1000, method="get_dragon_tiger_summary", role="backup"),
+        SourceBinding(contract="equity_pledge", priority=1000, method="get_equity_pledge", role="backup"),
+        SourceBinding(contract="goodwill", priority=1000, method="get_goodwill_data", role="backup"),
+        SourceBinding(contract="index_valuation", priority=0, method="get_index_valuation"),
+        SourceBinding(contract="institution_holdings", priority=1000, method="get_institution_holdings", role="backup"),
+        SourceBinding(contract="restricted_release", priority=1000, method="get_restricted_release", role="backup"),
+        SourceBinding(contract="shareholder_changes", priority=1000, method="get_shareholder_changes", role="backup"),
+        SourceBinding(contract="st_history", priority=1000, method="get_st_stocks", role="backup"),
+        SourceBinding(contract="stock_valuation", priority=1002, method="get_valuation", role="backup"),
+        SourceBinding(contract="top_shareholders", priority=1000, method="get_top_shareholders", role="backup"),
+    ),
+)
+
+
+def create_source() -> LixingerDataSource:
+    return LixingerDataSource()

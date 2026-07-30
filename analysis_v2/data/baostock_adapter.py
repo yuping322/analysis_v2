@@ -11,6 +11,7 @@ import logging
 import numpy as np
 import pandas as pd
 
+from ._registry import SourceBinding, SourceSpec
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
@@ -1275,3 +1276,22 @@ def init_baostock_data_source() -> None:
     from .abstract_data_source import DataSourceContext
 
     DataSourceContext.set_data_source(BaoStockDataSource())
+
+
+SOURCE_SPEC = SourceSpec(
+    name="baostock",
+    adapter_type=BaoStockDataSource,
+    bindings=(
+        SourceBinding(contract="finance_indicators", priority=1001, method="get_finance_indicators", role="backup"),
+        SourceBinding(contract="financial_balance", priority=1, method="get_financial"),
+        SourceBinding(contract="financial_cashflow", priority=1, method="get_financial"),
+        SourceBinding(contract="financial_income", priority=1, method="get_financial"),
+        SourceBinding(contract="index_components", priority=3, method="get_index_components"),
+        SourceBinding(contract="index_daily", priority=1001, method="get_index_daily", role="backup"),
+        SourceBinding(contract="stock_minute", priority=1, method="get_stock_minute"),
+    ),
+)
+
+
+def create_source() -> BaoStockDataSource:
+    return BaoStockDataSource()

@@ -40,12 +40,12 @@ def _isolated_registry():
 
 
 def _make_table(**overrides) -> TableDef:
-    defaults = dict(
-        name="demo_table",
-        schema={"symbol": "string", "date": "date", "value": "float64"},
-        primary_key=["symbol", "date"],
-        route_category="demo",
-    )
+    defaults = {
+        "name": "demo_table",
+        "schema": {"symbol": "string", "date": "date", "value": "float64"},
+        "primary_key": ["symbol", "date"],
+        "route_category": "demo",
+    }
     defaults.update(overrides)
     return TableDef(**defaults)
 
@@ -134,7 +134,7 @@ def test_binding_to_unknown_contract_raises():
         adapter_type=_DemoAdapter,
         bindings=(SourceBinding(contract="no_such_table", priority=10),),
     )
-    AutoRegistry.get().register_source(spec, lambda: _DemoAdapter())
+    AutoRegistry.get().register_source(spec, _DemoAdapter)
     with pytest.raises(RegistryError, match="未知 contract"):
         AutoRegistry.get().build()
 
@@ -151,16 +151,44 @@ def test_binding_to_unimplemented_method_raises():
         adapter_type=_StubAdapter,
         bindings=(SourceBinding(contract="demo_table", priority=10),),
     )
-    AutoRegistry.get().register_source(spec, lambda: _StubAdapter())
+    AutoRegistry.get().register_source(spec, _StubAdapter)
     with pytest.raises(RegistryError, match="没有直接实现"):
+        AutoRegistry.get().build()
+
+
+def test_binding_to_method_that_only_raises_not_implemented_rejected():
+    """多个真实 adapter（baostock/efinance/tickflow）会显式 override 某些方法，
+    整个函数体只有 raise NotImplementedError(...)，用来标注"不支持"。这种方法
+    在 vars(cls) 里能查到、语法上"直接实现"了，但语义上不是支持，不能通过
+    binding 校验（见 _registry.py::_is_trivial_not_implemented）。
+    """
+
+    class DemoMixin(ABC, metaclass=RegistryMeta):
+        __tables__ = [_make_table()]
+
+    class _ExplicitlyUnsupportedAdapter:
+        def get_demo_table(self, symbol=None, start_date=None, end_date=None):
+            """文档说明这里不支持。"""
+            # 必须是单条 raise 语句（不能先赋值 msg 再 raise）——这是在还原
+            # baostock/efinance/tickflow 里真实存在的写法，_is_trivial_not_
+            # implemented() 就是按"函数体只有一条 raise"识别这种占位的。
+            raise NotImplementedError("this source does not support demo_table")  # noqa: EM101
+
+    spec = SourceSpec(
+        name="demo_source",
+        adapter_type=_ExplicitlyUnsupportedAdapter,
+        bindings=(SourceBinding(contract="demo_table", priority=10),),
+    )
+    AutoRegistry.get().register_source(spec, _ExplicitlyUnsupportedAdapter)
+    with pytest.raises(RegistryError, match="只是显式 raise NotImplementedError"):
         AutoRegistry.get().build()
 
 
 def test_duplicate_source_registration_raises():
     spec = SourceSpec(name="demo_source", adapter_type=_DemoAdapter, bindings=())
-    AutoRegistry.get().register_source(spec, lambda: _DemoAdapter())
+    AutoRegistry.get().register_source(spec, _DemoAdapter)
     with pytest.raises(RegistryError, match="重复注册"):
-        AutoRegistry.get().register_source(spec, lambda: _DemoAdapter())
+        AutoRegistry.get().register_source(spec, _DemoAdapter)
 
 
 def test_method_priority_and_strategy_derived_from_bindings():
@@ -175,17 +203,21 @@ def test_method_priority_and_strategy_derived_from_bindings():
         SourceSpec(
             name="primary_source",
             adapter_type=_DemoAdapter,
-            bindings=(SourceBinding(contract="demo_table", priority=10, role="primary"),),
+            bindings=(
+                SourceBinding(contract="demo_table", priority=10, role="primary"),
+            ),
         ),
-        lambda: _DemoAdapter(),
+        _DemoAdapter,
     )
     AutoRegistry.get().register_source(
         SourceSpec(
             name="backup_source",
             adapter_type=_BackupAdapter,
-            bindings=(SourceBinding(contract="demo_table", priority=20, role="backup"),),
+            bindings=(
+                SourceBinding(contract="demo_table", priority=20, role="backup"),
+            ),
         ),
-        lambda: _BackupAdapter(),
+        _BackupAdapter,
     )
 
     snap = AutoRegistry.get().build()
@@ -218,7 +250,15 @@ def test_sync_plan_stages_group_by_plan_and_stage():
         __tables__ = [
             _make_table(
                 name="t1",
-                sync=(SyncSpec(plan="daily", stage=1, symbols="all", start="2020-01-01", workers=4),),
+                sync=(
+                    SyncSpec(
+                        plan="daily",
+                        stage=1,
+                        symbols="all",
+                        start="2020-01-01",
+                        workers=4,
+                    ),
+                ),
             )
         ]
 
@@ -226,7 +266,15 @@ def test_sync_plan_stages_group_by_plan_and_stage():
         __tables__ = [
             _make_table(
                 name="t2",
-                sync=(SyncSpec(plan="daily", stage=1, symbols="all", start="2020-01-01", workers=4),),
+                sync=(
+                    SyncSpec(
+                        plan="daily",
+                        stage=1,
+                        symbols="all",
+                        start="2020-01-01",
+                        workers=4,
+                    ),
+                ),
             )
         ]
 
