@@ -648,9 +648,15 @@ class TushareDataSource(AbstractDataSource):
     # fina_indicator（真实字段少一个下划线或叫别的名字），revenue/net_profit
     # 这两个绝对值字段 fina_indicator 根本不提供（它是比率+每股指标表，
     # 绝对值请走 get_financial 的 income 表），一并删除避免误导。
+    #
+    # 不能有两个不同的源字段 key 映射到同一个目标名：rename() 是无条件
+    # 覆盖，不是"优先取 A、A 没有再取 B"的 fallback。用真实 token 测试时
+    # 发现之前的 "roe_waa": "roe" 就是这种坑——fina_indicator 同时返回
+    # roe 和 roe_waa 两列，rename 后变成两个同名 "roe" 列，下游按列名取
+    # 值时直接因为拿到 DataFrame 而不是 Series 报错
+    # （"arg must be a list, tuple, 1-d array, or Series"）。
     _INDICATOR_COL_MAP = {
         "roe": "roe",
-        "roe_waa": "roe",
         "roa": "roa",
         "grossprofit_margin": "gross_profit_margin",
         "netprofit_margin": "net_profit_margin",

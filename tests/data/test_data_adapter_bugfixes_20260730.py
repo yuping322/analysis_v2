@@ -316,6 +316,33 @@ class TestTushareFinancialFieldMapping:
         assert df.iloc[0]["inventory_turnover"] == pytest.approx(4.0)
         assert df.iloc[0]["receivables_turnover"] == pytest.approx(6.0)
 
+    def test_finance_indicators_no_duplicate_columns_when_roe_and_roe_waa_coexist(
+        self,
+    ):
+        """用真实 token 实测才发现的 bug：早期版本把 "roe" 和 "roe_waa"
+        两个不同的源字段都映射到同一个目标名 "roe"。fina_indicator 的真实
+        返回里这两列永远同时存在（这是两个不同指标：roe 是加权平均净资产
+        收益率的一种口径，roe_waa 是另一种），rename 是无条件覆盖不是
+        fallback，于是产生两个同名 "roe" 列，下游按列名取值时因为拿到
+        DataFrame 而不是 Series 直接抛
+        "arg must be a list, tuple, 1-d array, or Series"。"""
+        adapter = self._make_adapter()
+        synthetic = pd.DataFrame(
+            {
+                "end_date": ["20260630"],
+                "ann_date": ["20260715"],
+                "roe": [12.5],
+                "roe_waa": [12.3],  # 真实数据里与 roe 同时存在
+                "roa": [6.0],
+            }
+        )
+        adapter._pro.fina_indicator = MagicMock(return_value=synthetic)
+
+        df = adapter.get_finance_indicators("000001.SZ")
+
+        assert df.columns.duplicated().sum() == 0
+        assert df.iloc[0]["roe"] == pytest.approx(0.125)
+
 
 # ── N7: akshare get_financial 的北交所交易所前缀 ──────────────────────────
 
