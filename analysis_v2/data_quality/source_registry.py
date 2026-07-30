@@ -4,7 +4,7 @@
 集中管理所有数据源的**客观元数据**（token 要求、是否挂起、超时建议、QA 优选排序）。
 不包含主观可靠性评分（后者留在 trust.py）。
 
-注意：此注册中心服务于 evaluation/data_quality/ 下的 QA/校验/抽查模块。
+注意：此注册中心服务于 data_quality/ 下的 QA/校验/抽查模块。
 不替代 router.py 的生产路径优先级系统，两者目的不同：
 - router.py：取到最全的数据（akshare 优先）
 - 本注册中心：多源交叉校验（优先稳定、免 token、独立的源）
@@ -31,7 +31,7 @@ class SourceRegistry:
     """数据源注册中心。
 
     用法：
-        from analysis_v2.evaluation.statistics.data_quality.source_registry import registry
+        from analysis_v2.data_quality.source_registry import registry
         sources = registry.get_qa_sources("stock_daily")
     """
 

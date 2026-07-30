@@ -189,7 +189,7 @@ ignore = [
 "analysis_v2/timing_engine/multi_day_verifier.py" = ["T201"]
 "analysis_v2/timing_engine/out_of_sample.py" = ["T201"]
 "analysis_v2/cli_commands/_discover_groups.py" = ["PLC0415", "FBT001", "FBT002", "T201"]
-"analysis_v2/evaluation/data_quality/validation.py" = ["T201"]
+"analysis_v2/data_quality/validation.py" = ["T201"]
 "analysis_v2/core/sync_lock.py" = [
     "TRY300",   # try 内 return（锁获取路径早返回更清晰）
     "TRY400",   # except 块内用 logger.error 而非 logging.exception（附带锁持有者元数据）

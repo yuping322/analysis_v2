@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-PROJECT_ROOT = str(Path(__file__).resolve().parent.parent.parent.parent)
+PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
 DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
 
 from analysis_v2.schemas import get_table_schema
