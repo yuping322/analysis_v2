@@ -401,7 +401,7 @@ class TestAkshareGetValuationPeTtm:
 class TestIndustryMappingLatestPartition:
     def test_reads_latest_partition_not_hardcoded_date(self, tmp_path, monkeypatch):
         import analysis_v2.data.concept_industry_mapping as cim
-        from analysis_v2.core.schemas import TABLES
+        from analysis_v2.schemas import TABLES
         from analysis_v2.core.store.manager import StoreManager
 
         manager = StoreManager(tmp_path / "market_data", table_registry=TABLES)
@@ -440,7 +440,7 @@ class TestIndustryMappingLatestPartition:
 
     def test_returns_empty_when_no_data(self, tmp_path, monkeypatch):
         import analysis_v2.data.concept_industry_mapping as cim
-        from analysis_v2.core.schemas import TABLES
+        from analysis_v2.schemas import TABLES
         from analysis_v2.core.store.manager import StoreManager
 
         manager = StoreManager(tmp_path / "market_data", table_registry=TABLES)

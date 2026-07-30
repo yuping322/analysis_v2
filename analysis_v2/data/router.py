@@ -305,6 +305,51 @@ _METHOD_PRIORITY = {
     "get_gold_price": ["akshare", "eastmoney", "tushare"],
     "get_macro_series": ["eastmoney", "tushare", "akshare"],
     "get_block_trade": ["tushare"],
+    # 以下条目补自 R3 漂移（docs/plans/data_layer_workplan_20260729.md
+    # Phase 2.3）：在 _ROUTER_CATEGORY 注册但漏了 _METHOD_PRIORITY。
+    # 有 _METHOD_SOURCE_STRATEGY 的取其 primary+backup（_get_sources_for_method
+    # 优先读 _METHOD_SOURCE_STRATEGY，这里补的条目对运行时零影响，只补显式
+    # 记录）；没有的取 _DEFAULT_PRIORITY[对应 category]（即当前隐式兜底值，
+    # 同样零行为变化，只是把隐式变显式）。
+    "get_ah_premium": ["akshare", "eastmoney", "lixinger"],
+    "get_block_deal": ["eastmoney", "lixinger"],
+    "get_block_deal_summary": ["eastmoney"],
+    "get_bond_yield": ["eastmoney"],
+    "get_concept_sentiment": ["akshare", "tushare"],
+    "get_convert_bond_hist": ["eastmoney", "tushare"],
+    "get_convert_bond_list": ["eastmoney", "tushare"],
+    "get_cpi_data": ["eastmoney"],
+    "get_crude_oil": ["eastmoney"],
+    "get_currency_exchange_rate": ["eastmoney"],
+    "get_dividend": ["eastmoney", "joinquant"],
+    "get_equity_pledge": ["eastmoney", "lixinger"],
+    "get_etf_list": ["eastmoney", "tushare"],
+    "get_foreign_trade": ["eastmoney"],
+    "get_gdp": ["eastmoney"],
+    "get_goodwill_data": ["eastmoney", "lixinger"],
+    "get_industry_news_sentiment": ["akshare", "tushare"],
+    "get_institution_holdings": ["eastmoney", "lixinger"],
+    "get_limit_stats": ["eastmoney"],
+    "get_lof_list": ["eastmoney", "tushare"],
+    "get_m2_supply": ["eastmoney"],
+    "get_macro_indicator": ["eastmoney"],
+    "get_market_spot": ["eastmoney"],
+    "get_north_money_holdings": ["tushare", "eastmoney"],
+    "get_performance_express": ["eastmoney", "joinquant"],
+    "get_performance_forecast": ["eastmoney", "joinquant"],
+    "get_pmi_index": ["eastmoney"],
+    "get_ppi_data": ["eastmoney"],
+    "get_repurchase_data": ["eastmoney"],
+    "get_restricted_release": ["eastmoney", "lixinger"],
+    "get_shareholder_changes": ["eastmoney", "lixinger"],
+    "get_shareholder_data": ["eastmoney"],
+    "get_shibor_rate": ["eastmoney"],
+    "get_social_financing": ["eastmoney"],
+    "get_st_stocks": ["akshare", "eastmoney", "lixinger"],
+    "get_stock_industry": ["eastmoney"],
+    "get_stock_list": ["eastmoney"],
+    "get_top10_float_shareholders": ["eastmoney"],
+    "get_top_shareholders": ["eastmoney", "lixinger"],
 }
 
 # Explicit primary/backup strategy for each method.
@@ -623,8 +668,12 @@ class AutoDataSource(AbstractDataSource):
 
     @classmethod
     def _shutdown_call_pool(cls):
+        """wait=False + cancel_futures=True：不能像 daemon 线程那样指望被进程
+        退出直接杀掉——worker 卡在无法强制终止的运行中调用时，wait=True 会
+        阻塞进程退出直到它跑完（unbounded 网络调用可能永不返回）。此处只丢弃
+        排队中尚未开始的任务，不等待已在跑的 worker。"""
         if cls._shared_call_pool is not None:
-            cls._shared_call_pool.shutdown(wait=True)
+            cls._shared_call_pool.shutdown(wait=False, cancel_futures=True)
             cls._shared_call_pool = None
 
     def __init__(
@@ -1322,32 +1371,33 @@ class AutoDataSource(AbstractDataSource):
         return None
 
     def _call_with_timeout(self, method, args, kwargs, source_name, method_name):
-        """Call a method with a timeout using a daemon thread."""
+        """通过共享的、容量上限 32 的 ThreadPoolExecutor 执行调用，带超时。
+
+        concurrent.futures.Future.cancel() 只能取消尚未开始执行的任务——Python
+        无法强制终止运行中的线程，超时后仍在跑的底层 HTTP 调用会继续跑完，这点
+        与旧实现一样无法根治（更彻底的修法是在 adapter 的 HTTP 调用上直接设置
+        超时，见 ADR/工作方案）。但用共享池取代无界的
+        threading.Thread(daemon=True)（旧实现每次超时都新起一个永不回收的
+        守护线程），把"超时后线程泄漏"的规模从无界收敛到至多 32 个；排队中
+        尚未开始执行的调用可以被 cancel() 干净丢弃，不再占用一个线程去跑
+        注定被丢弃的结果。
+        """
         timeout = _SOURCE_CALL_TIMEOUT_OVERRIDES.get(method_name, _SOURCE_CALL_TIMEOUT)
-        result_holder = {"result": None, "error": None}
-
-        def _wrapper():
-            try:
-                result_holder["result"] = method(*args, **kwargs)
-            except Exception as e:
-                result_holder["error"] = e
-
-        t = threading.Thread(target=_wrapper, daemon=True)
-        t.start()
-        t.join(timeout=timeout)
-
-        if t.is_alive():
+        future = self._get_call_pool().submit(method, *args, **kwargs)
+        try:
+            return future.result(timeout=timeout)
+        except FutureTimeoutError:
+            cancelled = future.cancel()
             logger.warning(
-                "%s.%s timed out (%.1fs) and could not be cancelled — thread still running",
+                "%s.%s timed out (%.1fs)%s",
                 source_name,
                 method_name,
                 timeout,
+                ""
+                if cancelled
+                else " and could not be cancelled — already running in pool worker",
             )
-            raise FutureTimeoutError(f"{source_name}.{method_name} timed out")
-
-        if result_holder["error"] is not None:
-            raise result_holder["error"]
-        return result_holder["result"]
+            raise FutureTimeoutError(f"{source_name}.{method_name} timed out") from None
 
     def _populate_individual_caches(
         self, func_name: str, result: Any, args: tuple, kwargs: dict
@@ -1382,10 +1432,6 @@ def _auto_generate_router_methods():
             return _dispatch
 
         setattr(AutoDataSource, method_name, _make_dispatch(method_name, cat, extra))
-    if hasattr(AutoDataSource, "__abstractmethods__"):
-        AutoDataSource.__abstractmethods__ = frozenset(
-            m for m in AutoDataSource.__abstractmethods__ if m not in _ROUTER_CATEGORY
-        )
 
 
 _auto_generate_router_methods()

@@ -2,6 +2,12 @@ from __future__ import annotations
 
 from .base import TABLES, CacheTable
 
+# interactive_qa / policy_news 的 CacheTable 已于 2026-07-29 取消注册（数据稀疏 +
+# 需 NLP 管线才有分析价值，见 docs/data_quality_remediation_plan.md §7、
+# docs/plans/data_layer_workplan_20260729.md Phase 2.4）。get_interactive_qa /
+# get_policy_news 方法本身保留在 adapter/router 中，供 factors/signals 按需
+# 实时拉取（不落盘），只是不再进入 data sync 的持久化缓存路径。
+
 STOCK_NEWS = CacheTable(
     name="stock_news",
     partition_by="pub_date",
@@ -117,24 +123,6 @@ MAJOR_CONTRACT = CacheTable(
     fetch_batch_size=100,
 )
 
-INTERACTIVE_QA = CacheTable(
-    name="interactive_qa",
-    partition_by="q_date",
-    ttl_hours=720,
-    schema={
-        "symbol": "string",
-        "q_date": "date",
-        "question": "string",
-        "answer": "string",
-        "source": "string",
-    },
-    primary_key=["symbol", "q_date", "question"],
-    priority="P2",
-    storage_layer="event",
-    frequency="daily",
-    provider_method="get_interactive_qa",
-)
-
 STOCK_ANNOUNCEMENT = CacheTable(
     name="stock_announcement",
     partition_by="announce_date",
@@ -173,25 +161,6 @@ ECO_CALENDAR = CacheTable(
     storage_layer="daily",
     frequency="daily",
     provider_method="get_eco_calendar",
-    storage_entity_col=None,
-)
-
-POLICY_NEWS = CacheTable(
-    name="policy_news",
-    partition_by="pub_date",
-    ttl_hours=2160,
-    schema={
-        "pub_date": "date",
-        "org": "string",
-        "title": "string",
-        "ptype": "string",
-        "url": "string",
-    },
-    primary_key=["pub_date", "title"],
-    priority="P2",
-    storage_layer="event",
-    frequency="daily",
-    provider_method="get_policy_news",
     storage_entity_col=None,
 )
 
@@ -316,10 +285,8 @@ TABLES.register(NEWS_FLASH)
 TABLES.register(ANALYST_REPORT)
 TABLES.register(INSIDER_TRADE)
 TABLES.register(MAJOR_CONTRACT)
-TABLES.register(INTERACTIVE_QA)
 TABLES.register(STOCK_ANNOUNCEMENT)
 TABLES.register(ECO_CALENDAR)
-TABLES.register(POLICY_NEWS)
 TABLES.register(NEWS_SENTIMENT_DAILY)
 TABLES.register(INDUSTRY_NEWS_SENTIMENT)
 TABLES.register(CONCEPT_SENTIMENT)

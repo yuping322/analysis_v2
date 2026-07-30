@@ -216,10 +216,13 @@ class TestStockHotRankSchema:
     def test_all_news_schemas_have_provider_or_handler(self):
         from analysis_v2.schemas import TABLES
 
+        # policy_news / interactive_qa 已于 2026-07-29 取消 CacheTable 注册
+        # （数据稀疏 + 需 NLP 管线，见 schemas/news_event.py 顶部注释、
+        # docs/plans/data_layer_workplan_20260729.md Phase 2.4），不再进这个
+        # 列表——get_policy_news/get_interactive_qa 方法本身仍在，供按需实时拉。
         news_tables = [
             "news_sentiment_daily", "stock_hot_rank", "analyst_report",
             "insider_trade", "major_contract", "stock_announcement",
-            "policy_news",
         ]
         from analysis_v2.data_download.fetcher import _table_handlers
 
@@ -227,6 +230,16 @@ class TestStockHotRankSchema:
             assert tbl in _table_handlers, f"{tbl} has no fetcher handler"
             schema = TABLES.get(tbl)
             assert schema is not None, f"{tbl} has no CacheTable schema"
+
+    def test_policy_news_and_interactive_qa_not_registered(self):
+        """确认取消注册：不再有 CacheTable / fetcher handler，但方法仍可
+        按需实时拉（供 factors/signals 直接调用）。"""
+        from analysis_v2.schemas import TABLES
+        from analysis_v2.data_download.fetcher import _table_handlers
+
+        for tbl in ("policy_news", "interactive_qa"):
+            assert TABLES.get_or_none(tbl) is None, f"{tbl} 仍注册了 CacheTable"
+            assert tbl not in _table_handlers, f"{tbl} 仍有 fetcher handler"
 
 
 # ═══════════════════════════════════════════════════════════════

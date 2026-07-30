@@ -802,7 +802,9 @@ COMMODITY_FUTURES_DAILY = CacheTable(
     storage_layer="daily",
     frequency="daily",
     provider_method="get_commodity_futures_daily",
-    custom_storage=True,
+    # custom_storage=True 曾经是错的，理由同 daily_basic：signature 完全符合
+    # 通用 autogen 形状，只是从没人写手写 reader，导致本地缓存读不出来。见
+    # docs/plans/data_layer_workplan_20260729.md 附录 B.2。
     universe="futures",
 )
 
@@ -1017,7 +1019,11 @@ DAILY_BASIC = CacheTable(
     storage_layer="daily",
     frequency="daily",
     provider_method="get_daily_basic",
-    custom_storage=True,
+    # custom_storage=True 曾经是错的：signature (symbol, start_date, end_date)
+    # 完全符合 _make_storage_reader 的通用 autogen 形状（entity_col 默认
+    # "symbol" 也匹配 schema），但从未有人写手写 reader，导致这张 P0 表写进
+    # parquet 却读不出来（本地缓存穿透）。见
+    # docs/plans/data_layer_workplan_20260729.md 附录 B.2。
     merge_enabled=True,
 )
 

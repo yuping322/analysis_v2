@@ -55,6 +55,7 @@ from .abstract_data_source import (
     MinuteFreq,
     ReportPeriod,
 )
+from .router import ErrorType, classify_error
 from .utils import bypass_proxy
 
 logger = logging.getLogger(__name__)
@@ -524,8 +525,6 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         sd = self._normalize_date(start_date) if start_date else None
         ed = self._normalize_date(end_date) if end_date else None
 
-        from .router import ErrorType, classify_error
-
         for fallback in self._DAILY_FALLBACKS:
             try:
                 df = fallback(self, symbol, sd, ed, adjust)
@@ -582,6 +581,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df.index.date == date_ts.date()]
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_stock_minute for {symbol} on {date}", e)
             return pd.DataFrame()
 
@@ -639,6 +640,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_stock_hk_daily for {symbol}", e)
             return pd.DataFrame()
 
@@ -760,6 +763,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_valuation for {symbol}", e)
             return pd.DataFrame()
 
@@ -863,6 +868,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return result.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_index_valuation for {index_symbol}", e)
             return pd.DataFrame()
 
@@ -886,6 +893,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_peer_comparison for {symbol}", e)
             return pd.DataFrame()
 
@@ -1174,6 +1183,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_financial for {symbol}, table={table}", e)
             return pd.DataFrame()
 
@@ -1293,6 +1304,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_finance_indicators for {symbol}", e)
             return pd.DataFrame()
 
@@ -1366,6 +1379,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_dividend for {symbol}", e)
             return pd.DataFrame()
 
@@ -1385,6 +1400,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df["year"].astype(str) == str(year)]
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_dividend_plan", e)
             return pd.DataFrame()
 
@@ -1450,6 +1467,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_index_daily for {symbol}", e)
             return pd.DataFrame()
 
@@ -1486,6 +1505,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             # Remove duplicates while preserving order (ak.index_stock_cons may return duplicates)
             return list(dict.fromkeys(normalized))
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_index_components for {index_symbol}", e)
             return []
 
@@ -1540,6 +1561,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df.set_index("symbol")
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_index_spot", e)
             return pd.DataFrame()
 
@@ -1604,6 +1627,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_index_minute for {symbol}", e)
             return pd.DataFrame()
 
@@ -1686,6 +1711,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df_hist
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_industry_daily for {industry_name}", e)
             return pd.DataFrame()
 
@@ -1707,6 +1734,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             name_col = "name" if "name" in df.columns else df.columns[0]
             return df[name_col].dropna().unique().tolist()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_industry_list for level={level}", e)
             return []
 
@@ -1771,6 +1800,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return pd.DataFrame(rows)
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_industry_classification", e)
             return pd.DataFrame()
 
@@ -1824,6 +1855,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_bond_yield", e)
             return pd.DataFrame()
 
@@ -1897,6 +1930,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_market_spot for {date}", e)
             return pd.DataFrame()
 
@@ -1959,6 +1994,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_money_flow for {symbol}", e)
             return pd.DataFrame()
 
@@ -1999,6 +2036,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_north_money", e)
             return pd.DataFrame()
 
@@ -2027,6 +2066,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_sector_fund_flow({sector_type})", e)
             return pd.DataFrame()
 
@@ -2082,6 +2123,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_north_money_holdings for {symbol}", e)
             return pd.DataFrame()
 
@@ -2135,6 +2178,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df["_source"] = "akshare"
             return df.reset_index(drop=True)
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_stock_comment", e)
             return pd.DataFrame()
 
@@ -2169,6 +2214,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_technical_ranking {ranking_type}", e)
             return pd.DataFrame()
 
@@ -2180,6 +2227,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_market_anomalies", e)
             return pd.DataFrame()
 
@@ -2217,6 +2266,12 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 sessions = sessions[-count:]
             return pd.DatetimeIndex(sessions)
         except Exception as e:
+            # 此处**故意不做 RETRYABLE 上抛**（与本文件其余 get_* 的处理相反）：
+            # 交易日历是所有日期区间计算的基础设施，这个 except 是有意的
+            # graceful degradation——退化到工作日近似日历（下面 log 明说了），
+            # 不是"把错误当成没数据"。网络抖动时上抛会让整条 sync 链断掉，
+            # 而不是用一份文档化的近似日历继续跑。见
+            # docs/plans/data_layer_workplan_20260729.md Phase 2.1 复审。
             log_api_error("get_trading_calendar", e)
             logger.warning("Falling back to weekday calendar due to error: %s", e)
             _start = start_date or "2018-01-01"
@@ -2268,6 +2323,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return info_dict
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_stock_info for {symbol}", e)
             return {}
 
@@ -2326,6 +2383,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df["date"] = pd.Timestamp.today().date()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_ah_premium for {symbol}", e)
             return pd.DataFrame()
 
@@ -2433,6 +2492,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_margin_trading for {symbol}", e)
             return pd.DataFrame()
 
@@ -2479,6 +2540,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df["_source"] = "akshare"
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_analyst_forecast for {symbol}", e)
             return pd.DataFrame()
 
@@ -2553,6 +2616,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_shareholder_data for {symbol}", e)
             return pd.DataFrame()
 
@@ -2663,6 +2728,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             return df.sort_index()
 
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_macro_indicator for {indicator_type}", e)
             return pd.DataFrame()
 
@@ -2674,6 +2741,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_new_high_low_stat", e)
             return pd.DataFrame()
 
@@ -2685,6 +2754,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_below_net_asset_stat", e)
             return pd.DataFrame()
 
@@ -2723,6 +2794,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df = self._normalize_df_columns(df, col_map)
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_dragon_tiger_list for {date}", e)
             return pd.DataFrame()
 
@@ -2834,6 +2907,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             result = result[[c for c in schema_cols if c in result.columns]]
             return result.sort_values(["date", "symbol"])
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_dragon_tiger_detail", e)
             return pd.DataFrame()
 
@@ -2910,6 +2985,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             )
             return result
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_dragon_tiger_summary for {symbol}", e)
             return pd.DataFrame()
 
@@ -2959,6 +3036,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df["_source"] = "akshare"
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_block_deal_summary for {date}", e)
             return pd.DataFrame()
 
@@ -3001,6 +3080,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             )
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_limit_up_pool for {date}", e)
             return pd.DataFrame()
 
@@ -3041,6 +3122,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df["pool_type"] = pool_type
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_limit_up_pool_detailed for {date}", e)
             return pd.DataFrame()
 
@@ -3054,6 +3137,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_limit_down_pool for {date}", e)
             return pd.DataFrame()
 
@@ -3075,6 +3160,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_limit_stats for {start_date}-{end_date}", e)
             return pd.DataFrame()
 
@@ -3097,6 +3184,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_block_deal for {symbol}", e)
             return pd.DataFrame()
 
@@ -3124,6 +3213,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df["股票代码"] == ak_symbol]
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_equity_pledge for {symbol}", e)
             return pd.DataFrame()
 
@@ -3148,6 +3239,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_restricted_release", e)
             return pd.DataFrame()
 
@@ -3174,6 +3267,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df["SECURITY_CODE"] == symbol_code]
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_goodwill_data for {symbol}", e)
             return pd.DataFrame()
 
@@ -3201,6 +3296,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df["SECURITY_CODE"] == symbol_code]
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_repurchase_data for {symbol}", e)
             return pd.DataFrame()
 
@@ -3249,6 +3346,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df["announce_date"] <= pd.Timestamp(end_date)]
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_performance_forecast for {symbol}", e)
             return pd.DataFrame()
 
@@ -3279,6 +3378,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df["SECURITY_CODE"] == symbol_code]
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_performance_express for {symbol}", e)
             return pd.DataFrame()
 
@@ -3312,6 +3413,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df["SECURITY_CODE"] == symbol_code]
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_institutional_research for {symbol}", e)
             return pd.DataFrame()
 
@@ -3331,6 +3434,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_concept_list", e)
             return pd.DataFrame()
 
@@ -3348,6 +3453,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_concept_constituents for {concept_code}", e)
             return pd.DataFrame()
 
@@ -3382,6 +3489,10 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             result["concept"] = []
             return result
         except Exception as e:
+            # 此处**故意不做 RETRYABLE 上抛**：下面是走第二条数据路径的真实
+            # fallback（改用 get_stock_info 取行业/名称），不是"把错误当成
+            # 没数据"。上抛会跳过这条 fallback。见
+            # docs/plans/data_layer_workplan_20260729.md Phase 2.1 复审。
             log_api_error(f"get_stock_industry for {symbol}", e)
             info = self.get_stock_info(symbol)
             info["concept"] = []
@@ -3444,6 +3555,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 )
             return pd.DataFrame(rows) if rows else pd.DataFrame()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_name_history for {symbol}", e)
             return pd.DataFrame()
 
@@ -3469,6 +3582,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             codes = df[code_col].tolist()
             return [self._normalize_symbol(c) for c in codes if c]
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_st_stocks", e)
             return []
 
@@ -3488,6 +3603,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_etf_list", e)
             return pd.DataFrame()
 
@@ -3548,6 +3665,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_etf_hist for {symbol}", e)
             return pd.DataFrame()
 
@@ -3589,6 +3708,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_fund_nav for {symbol}", e)
             return pd.DataFrame()
 
@@ -3606,6 +3727,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_convert_bond_list", e)
             return pd.DataFrame()
 
@@ -3621,6 +3744,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_convert_bond_hist for {symbol}", e)
             return pd.DataFrame()
 
@@ -3641,6 +3766,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_fund_portfolio for {fund_code}", e)
             return pd.DataFrame()
 
@@ -3658,6 +3785,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_lof_list", e)
             return pd.DataFrame()
 
@@ -3696,6 +3825,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df = self._to_numeric_cols(df, ["ppi_mom", "ppi_yoy"])
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_ppi_data", e)
             return pd.DataFrame()
 
@@ -3714,6 +3845,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = self._set_datetime_index(df, "date")
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_pmi_index", e)
             return pd.DataFrame()
 
@@ -3736,6 +3869,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df = self._set_datetime_index(df, "date")
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_m2_supply", e)
             return pd.DataFrame()
 
@@ -3818,6 +3953,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 result = result[result.index <= pd.Timestamp(end_date)]
             return result
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_gdp", e)
             return pd.DataFrame()
 
@@ -3879,6 +4016,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 result = result[result.index <= pd.Timestamp(end_date)]
             return result
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_gold_price", e)
             return pd.DataFrame()
 
@@ -3910,6 +4049,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 result = result[result.index <= pd.Timestamp(end_date)]
             return result.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_crude_oil", e)
             return pd.DataFrame()
 
@@ -3961,6 +4102,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                     df = df[df.index <= pd.Timestamp(end_date)]
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_index_implied_vol {index}", e)
             return pd.DataFrame()
 
@@ -4013,6 +4156,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 result = result[result.index <= pd.Timestamp(end_date)]
             return result
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_commodity_futures_daily({symbol})", e)
             return pd.DataFrame()
 
@@ -4113,6 +4258,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_social_financing", e)
             return pd.DataFrame()
 
@@ -4161,6 +4308,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df.index <= pd.Timestamp(end_date)]
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_foreign_trade", e)
             return pd.DataFrame()
 
@@ -4215,6 +4364,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 result = result[result.index <= pd.Timestamp(end_date)]
             return result
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_currency_exchange_rate", e)
             return pd.DataFrame()
 
@@ -4295,6 +4446,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_top_shareholders for {symbol}", e)
             return pd.DataFrame()
 
@@ -4351,6 +4504,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_top10_float_shareholders for {symbol}", e)
             return pd.DataFrame()
 
@@ -4412,6 +4567,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             return df.sort_index()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_institution_holdings for {symbol}", e)
             return pd.DataFrame()
 
@@ -4432,6 +4589,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_shareholder_changes for {symbol}", e)
             return pd.DataFrame()
 
@@ -4446,6 +4605,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_management_holdings for {symbol}", e)
             return pd.DataFrame()
 
@@ -4530,6 +4691,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df["fetch_date"] = date or pd.Timestamp.today().strftime("%Y-%m-%d")
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_esg_rating {source}", e)
             return pd.DataFrame()
 
@@ -4575,6 +4738,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             result["_source"] = "akshare"
             return result
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_share_structure for {symbol}", e)
             return pd.DataFrame()
 
@@ -4625,6 +4790,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df.head(limit)
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_stock_news for {symbol}", e)
             return pd.DataFrame()
 
@@ -4692,6 +4859,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                     result = result[result["pub_date"] <= pd.Timestamp(end_date)]
             return result
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_news_flash", e)
             return pd.DataFrame()
 
@@ -4733,6 +4902,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 return pd.DataFrame()
             return df.head(limit)
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_analyst_report for {symbol}", e)
             return pd.DataFrame()
 
@@ -4777,6 +4948,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             )
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_insider_trade for {symbol}", e)
             return pd.DataFrame()
 
@@ -4821,6 +4994,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df["announce_date"] <= pd.Timestamp(end_date)]
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_major_contract", e)
             return pd.DataFrame()
 
@@ -4870,6 +5045,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             result = result.dropna(subset=["question"])
             return result.head(limit)
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_interactive_qa for {symbol}", e)
             return pd.DataFrame()
 
@@ -4899,6 +5076,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df["date"] == pd.Timestamp(date).strftime("%Y-%m-%d")]
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_stock_hot_rank", e)
             return pd.DataFrame()
 
@@ -4948,6 +5127,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 df = df[df["announce_date"] <= pd.Timestamp(end_date)]
             return df.head(limit)
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error(f"get_stock_announcement for {symbol}", e)
             return pd.DataFrame()
 
@@ -5068,6 +5249,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 )
             return df if df is not None else pd.DataFrame()
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_realtime_news", e)
             return pd.DataFrame()
 
@@ -5084,6 +5267,8 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             )
             return df
         except Exception as e:
+            if classify_error(e) is ErrorType.RETRYABLE:
+                raise
             log_api_error("get_realtime_hot", e)
             return pd.DataFrame()
 
@@ -5172,6 +5357,8 @@ def get_market_spot_em(
 
         return df
     except Exception as e:
+        if classify_error(e) is ErrorType.RETRYABLE:
+            raise
         logger.error(f"get_market_spot_em failed: {e}")
         return pd.DataFrame()
 
@@ -5230,6 +5417,8 @@ def get_index_daily_tx(
 
         return df.sort_index()
     except Exception as e:
+        if classify_error(e) is ErrorType.RETRYABLE:
+            raise
         logger.error(f"get_index_daily_tx for {symbol} failed: {e}")
         return pd.DataFrame()
 
@@ -5270,6 +5459,8 @@ def get_index_components_sina(
         ]
         return list(dict.fromkeys(normalized))
     except Exception as e:
+        if classify_error(e) is ErrorType.RETRYABLE:
+            raise
         logger.error(f"get_index_components_sina for {index_symbol} failed: {e}")
         return []
 
@@ -5315,6 +5506,8 @@ def get_index_components_csindex(
         ]
         return list(dict.fromkeys(normalized))
     except Exception as e:
+        if classify_error(e) is ErrorType.RETRYABLE:
+            raise
         logger.error(f"get_index_components_csindex for {index_symbol} failed: {e}")
         return []
 
@@ -5398,6 +5591,8 @@ def get_industry_daily_em(
 
         return df_hist.sort_index() if not df_hist.empty else pd.DataFrame()
     except Exception as e:
+        if classify_error(e) is ErrorType.RETRYABLE:
+            raise
         logger.error(f"get_industry_daily_em for {industry_name} failed: {e}")
         return pd.DataFrame()
 
@@ -5413,6 +5608,8 @@ def get_industry_list_em() -> list[str]:
         name_col = "板块名称" if "板块名称" in df.columns else df.columns[0]
         return df[name_col].dropna().unique().tolist()
     except Exception as e:
+        if classify_error(e) is ErrorType.RETRYABLE:
+            raise
         logger.error(f"get_industry_list_em failed: {e}")
         return []
 
@@ -5446,6 +5643,8 @@ def get_dragon_tiger_list_sina(date: str) -> pd.DataFrame:
         df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
         return df
     except Exception as e:
+        if classify_error(e) is ErrorType.RETRYABLE:
+            raise
         logger.error(f"get_dragon_tiger_list_sina for {date} failed: {e}")
         return pd.DataFrame()
 
@@ -5466,6 +5665,8 @@ def get_restricted_release_sina(
 
         return df
     except Exception as e:
+        if classify_error(e) is ErrorType.RETRYABLE:
+            raise
         logger.error(f"get_restricted_release_sina failed: {e}")
         return pd.DataFrame()
 
@@ -5484,6 +5685,8 @@ def get_etf_list_em() -> pd.DataFrame:
 
         return df
     except Exception as e:
+        if classify_error(e) is ErrorType.RETRYABLE:
+            raise
         logger.error(f"get_etf_list_em failed: {e}")
         return pd.DataFrame()
 
@@ -5543,6 +5746,8 @@ def get_etf_hist_sina(
 
         return df.sort_index() if not df.empty else pd.DataFrame()
     except Exception as e:
+        if classify_error(e) is ErrorType.RETRYABLE:
+            raise
         logger.error(f"get_etf_hist_sina for {symbol} failed: {e}")
         return pd.DataFrame()
 
@@ -5602,6 +5807,8 @@ def get_name_history_sina(symbol: str) -> pd.DataFrame:
             )
         return pd.DataFrame(rows) if rows else pd.DataFrame()
     except Exception as e:
+        if classify_error(e) is ErrorType.RETRYABLE:
+            raise
         logger.error(f"get_name_history_sina for {symbol} failed: {e}")
         return pd.DataFrame()
 
@@ -5619,6 +5826,8 @@ def get_concept_list_ths() -> pd.DataFrame:
 
         return df
     except Exception as e:
+        if classify_error(e) is ErrorType.RETRYABLE:
+            raise
         logger.error(f"get_concept_list_ths failed: {e}")
         return pd.DataFrame()
 
@@ -5708,6 +5917,8 @@ def get_margin_trading_detail(
 
         return df.sort_index() if not df.empty else pd.DataFrame()
     except Exception as e:
+        if classify_error(e) is ErrorType.RETRYABLE:
+            raise
         logger.error(f"get_margin_trading_detail for {symbol} failed: {e}")
         return pd.DataFrame()
 
@@ -5761,6 +5972,8 @@ def get_top_shareholders_top10(
 
         return df.sort_index() if not df.empty else pd.DataFrame()
     except Exception as e:
+        if classify_error(e) is ErrorType.RETRYABLE:
+            raise
         logger.error(f"get_top_shareholders_top10 for {symbol} failed: {e}")
         return pd.DataFrame()
 
@@ -5813,6 +6026,8 @@ def get_top10_float_shareholders_top10(
 
         return df.sort_index() if not df.empty else pd.DataFrame()
     except Exception as e:
+        if classify_error(e) is ErrorType.RETRYABLE:
+            raise
         logger.error(f"get_top10_float_shareholders_top10 for {symbol} failed: {e}")
         return pd.DataFrame()
 
@@ -5854,6 +6069,8 @@ def get_stock_info_em(symbol: str) -> dict:
 
         return info_dict
     except Exception as e:
+        if classify_error(e) is ErrorType.RETRYABLE:
+            raise
         logger.error(f"get_stock_info_em for {symbol} failed: {e}")
         return {}
 
@@ -5897,6 +6114,8 @@ def get_social_financing_shrzgm(
 
         return df.sort_index() if not df.empty else pd.DataFrame()
     except Exception as e:
+        if classify_error(e) is ErrorType.RETRYABLE:
+            raise
         logger.error(f"get_social_financing_shrzgm failed: {e}")
         return pd.DataFrame()
 
@@ -6058,6 +6277,8 @@ def get_stock_daily_sina(
             df = df.tail(count)
         return df.sort_index() if not df.empty else pd.DataFrame()
     except Exception as e:
+        if classify_error(e) is ErrorType.RETRYABLE:
+            raise
         log_api_error(f"get_stock_daily_sina fallback for {symbol}", e)
         return pd.DataFrame()
 
@@ -6142,6 +6363,8 @@ def get_stock_daily_tx(
             df = df.tail(count)
         return df.sort_index() if not df.empty else pd.DataFrame()
     except Exception as e:
+        if classify_error(e) is ErrorType.RETRYABLE:
+            raise
         log_api_error(f"get_stock_daily_tx for {symbol}", e)
         return pd.DataFrame()
 
@@ -6160,6 +6383,8 @@ def get_fund_name_em() -> pd.DataFrame:
         df = df.rename(columns={"基金代码": "etf_code", "基金简称": "name"})
         return df
     except Exception as e:
+        if classify_error(e) is ErrorType.RETRYABLE:
+            raise
         logger.error(f"get_fund_name_em failed: {e}")
         return pd.DataFrame()
 
@@ -6188,5 +6413,7 @@ def get_fund_individual_achievement_xq(code: str) -> pd.DataFrame:
             df = df.rename(columns=existing_renames)
         return df
     except Exception as e:
+        if classify_error(e) is ErrorType.RETRYABLE:
+            raise
         logger.error(f"get_fund_individual_achievement_xq for {code} failed: {e}")
         return pd.DataFrame()

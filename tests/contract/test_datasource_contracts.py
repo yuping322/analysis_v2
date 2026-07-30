@@ -5,8 +5,17 @@ Validates:
 - ESGMixin is properly documented as optional
 - All adapters correctly handle the optional ESGMixin requirement
 - New adapters don't break the optional mixin contract
+
+自 docs/plans/data_layer_workplan_20260729.md Phase 1 起，"required" 方法不再靠
+@abstractmethod（ABC 强制契约）表达——那套机制曾迫使每新增一个数据源方法就要在
+全部 16 个 adapter 补 stub，router.py/storage.py 甚至要手工擦除
+__abstractmethods__ 才能实例化。现在的契约是：方法必须在 Mixin 里"有定义"，
+未被具体 adapter 覆写时默认 raise NotImplementedError，由 router 的
+except NotImplementedError: continue 处理 fallback。下面的测试相应地检查
+"方法存在 + 默认实现 raise NotImplementedError"，而不是 __isabstractmethod__。
 """
 
+import inspect
 import sys
 
 
@@ -26,14 +35,14 @@ def test_esg_mixin_documented_as_optional():
 
 
 def test_get_esg_rating_is_abstract_in_esg_mixin():
-    """get_esg_rating should be abstract in ESGMixin."""
+    """get_esg_rating must be defined in ESGMixin, defaulting to NotImplementedError."""
     from analysis_v2.data.abstract_data_source import ESGMixin
 
-    # Check it's an abstract method
     assert hasattr(ESGMixin, "get_esg_rating")
     method = ESGMixin.get_esg_rating
-    assert getattr(method, "__isabstractmethod__", False), (
-        "get_esg_rating must be abstract in ESGMixin"
+    assert "raise NotImplementedError" in inspect.getsource(method), (
+        "get_esg_rating's default body in ESGMixin must raise NotImplementedError "
+        "so router fallback (except NotImplementedError: continue) applies"
     )
 
 
@@ -57,8 +66,9 @@ def test_market_data_mixin_required_methods():
     for method_name in required:
         method = getattr(MarketDataMixin, method_name, None)
         assert method is not None, f"Missing required method: {method_name}"
-        assert getattr(method, "__isabstractmethod__", False), (
-            f"{method_name} must be abstract in MarketDataMixin"
+        assert "raise NotImplementedError" in inspect.getsource(method), (
+            f"{method_name}'s default body in MarketDataMixin must raise "
+            f"NotImplementedError so router fallback applies"
         )
 
 
@@ -70,8 +80,9 @@ def test_financial_mixin_required_methods():
     for method_name in required:
         method = getattr(FinancialMixin, method_name, None)
         assert method is not None, f"Missing required method: {method_name}"
-        assert getattr(method, "__isabstractmethod__", False), (
-            f"{method_name} must be abstract in FinancialMixin"
+        assert "raise NotImplementedError" in inspect.getsource(method), (
+            f"{method_name}'s default body in FinancialMixin must raise "
+            f"NotImplementedError so router fallback applies"
         )
 
 
