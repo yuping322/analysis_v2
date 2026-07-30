@@ -846,8 +846,8 @@ commit，便于 `git revert` 单点回滚。
 | **P1** | Phase 0.2~0.4 三个测试 + B.1~B.4 不变量写成断言 | ✅ 已建 | `tests/test_store_parquet.py`（4）、`tests/test_schema_consistency.py`（5）、`tests/test_data_availability.py`（2）、`tests/data/test_storage_read_path_invariants.py`（9，B.2 已从 xfail 转正常断言）。Phase 0.1 确认无需做（见附录 B.0） |
 | **P1** | B.4 补 `get_fund_share`/`get_stock_list` 的抽象声明 | ✅ 已修 | 加在 `AbstractDataSource`，Phase 3.1 前置就绪 |
 | **P2** | B.5 删 `write_partition_parquet` | ✅ 已删 | 零调用方 + 文件名/清理逻辑与活路径不一致的 landmine，`tests/test_verify_all_bugs.py::TestStorageBugs::test_missing_method` 两个分支都是 skip，删除后仍正常跳过 |
-| **P2** | 249 处直读 parquet 收敛到 `StorageDataSource` / `load_event_panel` | ⏸ 未做 | 治本但量大（跨 `attribution/`、`backtesting/`、`cli_commands/`、`factors/` 等十余个模块），且每处都要单独判断"改成 StorageDataSource 调用是否语义等价"，逐一验证才能不引入回归——不是可以在数据审计延续任务里安全批处理的改动，需要单独立项排期，见下方说明 |
-| **P3** | F2（`fetcher.py` 70 处 except 的局部重试） | ⏸ 未做 | 结构性改动（要在具体 for 循环里插入重试逻辑，不是加一行判断），直接管真实磁盘写入，写错重试范围有数据重复/漏写风险，见 Phase 2 执行记录 |
+| **P2** | 直读 parquet 收敛 | ⏸ 未做，**已出方案** | 见 `docs/design/data_read_write_convergence_plan_20260730.md` §1。梳理后修正：真实是 **156 个 `read_parquet` 调用点**（此前"249"是行级 grep 混入了 `to_parquet`/`glob`），其中 **81% 路径静态不可解析**，静态批量改写方案不成立；根因是缺 panel 读原语，需先补 `read_panel` 再谈迁移 |
+| **P3** | F2（`fetcher.py` except 分级） | ⏸ 未做，**已出方案** | 见 `docs/design/data_read_write_convergence_plan_20260730.md` §2。梳理后**修正此前的风险判断**：`upsert_write` 是锁内 read-merge-write + PK 去重的真幂等 upsert，重试**不会**造成数据重复/漏写。74 个 handler 中仅 24 个结构上可重试；真正病根是逐 symbol 失败从不向上传递（`_fetch_and_store` 只返回行数），属观测性问题 |
 
 **关于最后两项为什么没有一并做**：前 5 项都是"定位精确、改动点数得清、能逐一运行时验证"的缺陷修复，符合"审计延续修复"的性质。剩下两项体量和风险都是另一个量级——249 处分布在业务代码各处，F2 直接碰生产数据写入路径——把它们塞进同一轮改动，既没法在这个 session 里逐一验证到位，也不是"修复已发现的缺陷"，而是两个需要独立排期、独立验收标准的重构项目。已经各自建了 tracking 记录，等你要排的时候随时能接上。
 
