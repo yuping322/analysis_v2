@@ -54,7 +54,8 @@ def _manual_methods_literal() -> set[str]:
                     for e in node.value.elts  # type: ignore[attr-defined]
                     if isinstance(e, ast.Constant) and isinstance(e.value, str)
                 }
-    raise AssertionError("未能在 _auto_generate_storage_readers 里找到 _manual_methods")
+    msg = "未能在 _auto_generate_storage_readers 里找到 _manual_methods"
+    raise AssertionError(msg)
 
 
 def test_manual_methods_have_real_definitions():
@@ -86,21 +87,27 @@ def _live_impl_kind(provider_method: str) -> str:
     return src
 
 
-# B.2: 这 5 张表正在被 sync 真实写入，本地读路径必须活着。
-# dragon_tiger_detail 已由 B.3 修复；其余 4 张是 custom_storage=True 且
-# 没有手写 reader，属已知欠账 —— xfail 标记让它们在被修好时自动提醒。
-_WRITTEN_TABLES_NEED_READER = ["dragon_tiger_detail"]
-_WRITTEN_TABLES_KNOWN_GAP = [
+# B.2/B.3: 这 5 张表正在被 sync 真实写入，本地读路径必须活着。
+# dragon_tiger_detail 由 B.3 修复（_manual_methods 幻影条目）；
+# daily_basic/commodity_futures_daily 由 B.2 修复（custom_storage 误标，
+# 已转普通 autogen）；index_weight/index_spot 由 B.2 修复（补手写 reader，
+# 原因见 storage.py 对应方法的 docstring：签名/过滤列不符合 autogen 通用形状）。
+_WRITTEN_TABLES_NEED_READER = [
+    "dragon_tiger_detail",
     "daily_basic",
-    "index_weight",
     "commodity_futures_daily",
+    "index_weight",
     "index_spot",
 ]
 
 
 @pytest.mark.parametrize("table", _WRITTEN_TABLES_NEED_READER)
 def test_written_tables_are_locally_readable(table):
-    """B.2/B.3: 正在被写入的表，StorageDataSource 必须能读。"""
+    """B.2/B.3: 正在被写入的表，StorageDataSource 必须能读。
+
+    否则表现为"只写不读"：数据落进 parquet，但本地缓存读路径是死的，
+    router 每次都穿透到远端源——不报错，只是慢 + 偶发限流，容易被忽略。
+    """
     t = TABLES.get(table)
     kind = _live_impl_kind(t.provider_method)
     assert kind != "BASE", (
@@ -108,17 +115,6 @@ def test_written_tables_are_locally_readable(table):
         f"基类（抛 NotImplementedError）—— 该表写进 parquet 但读不出来，"
         f"router 每次都会穿透到远端源。"
     )
-
-
-@pytest.mark.parametrize("table", _WRITTEN_TABLES_KNOWN_GAP)
-@pytest.mark.xfail(
-    strict=True,
-    reason="B.2 已知欠账：custom_storage=True 但没有手写 reader，本地只写不读。"
-    "修好后本测试会 XPASS，届时把该表移到 _WRITTEN_TABLES_NEED_READER。",
-)
-def test_known_write_only_tables_still_unreadable(table):
-    t = TABLES.get(table)
-    assert _live_impl_kind(t.provider_method) != "BASE"
 
 
 def test_no_duplicate_method_definitions_in_storage():
@@ -181,7 +177,7 @@ def test_storage_reader_returns_dataframe_not_raises_for_registered_tables():
             res = sds.__getattribute__(t.provider_method)()
         except TypeError:
             continue  # 需要必填参数，本测试不构造，跳过
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             offenders.append(f"{name}.{t.provider_method} -> {type(e).__name__}: {e}")
             continue
         if not isinstance(res, pd.DataFrame):

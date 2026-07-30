@@ -667,6 +667,32 @@ class StorageDataSource(AbstractDataSource):
 
         return []
 
+    def get_index_weight(self, index_symbol: str, date: str) -> pd.DataFrame:
+        """指数成分权重（本地 Parquet 缓存）。
+
+        custom_storage=True 是因为签名是单点日期（index_symbol, date），不是
+        start_date/end_date 区间，且要按 index_code（而非默认的 symbol 列）
+        过滤——不符合 _make_storage_reader 的通用 autogen 形状，见
+        docs/plans/data_layer_workplan_20260729.md 附录 B.2。
+        """
+        index_codes = _index_code_variants(index_symbol)
+        where: dict = {"index_code": index_codes}
+        if date:
+            where["date"] = date
+        return self._manager.read("index_weight", where=where, order_by=["date DESC"])
+
+    def get_index_spot(self, symbol: str | None = None) -> pd.DataFrame:
+        """指数实时行情快照（本地 Parquet 缓存）。
+
+        custom_storage=True 是因为 symbol 参数语义是"指数类别"（如
+        "上证系列指数"），不对应 schema 里任何一列（只有精确的 index_code），
+        不符合 _make_storage_reader 默认按 symbol 列做等值/变体过滤的形状。
+        这里不做类别过滤，直接返回最新分区全量——语义上与"实时快照"一致
+        （frequency=none, ttl_hours=1，本就是取最新状态而非区间查询）。见
+        docs/plans/data_layer_workplan_20260729.md 附录 B.2。
+        """
+        return self._manager.read("index_spot", order_by=["date DESC"])
+
     def get_industry_daily(
         self,
         industry_name: str,
@@ -1917,6 +1943,8 @@ def _auto_generate_storage_readers():
         "get_dragon_tiger_list",
         "get_limit_up_pool",
         "get_limit_down_pool",
+        "get_index_weight",
+        "get_index_spot",
     }
     for _table in _T.list_all().values():
         if _table.provider_method and not _table.custom_storage:

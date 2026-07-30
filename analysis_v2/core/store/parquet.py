@@ -308,35 +308,6 @@ class PartitionManager:
         except FileNotFoundError:
             return False
 
-    def write_partition_parquet(
-        self,
-        table: str,
-        storage_layer: str,
-        partition_by: str | None,
-        partition_value: str | None,
-        df: pd.DataFrame,
-        schema: dict[str, str] | None = None,
-    ) -> Path:
-
-
-        partition_path = self.raw_partition_path(
-            table, storage_layer, partition_by, partition_value
-        )
-        self.ensure_dir(partition_path)
-        filename = f"part_{partition_value}.parquet"
-        target = partition_path / filename
-        tmp = target.with_suffix(".tmp")
-        normalized = normalize_for_storage(df, schema=schema)
-        if normalized.empty:
-            return target
-        write_atomic_parquet(normalized, target, schema=schema)
-        try:
-            tmp.unlink(missing_ok=True)
-        except OSError:
-            pass
-        return target
-
-
 class AtomicWriter:
     def __init__(
         self,

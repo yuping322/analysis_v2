@@ -837,22 +837,30 @@ commit，便于 `git revert` 单点回滚。
 `unlink`，但真正的 tmp 由 `write_atomic_parquet` 内部用 pid+uuid 生成，这个
 `tmp` 从未被写入。建议直接删除该方法。
 
-### B.6 建议的下一步优先级
+### B.6 建议的下一步优先级（2026-07-30 更新：前 5 项已全部完成）
 
-| 优先级 | 动作 | 工时 | 理由 |
+| 优先级 | 动作 | 状态 | 说明 |
 |---|---|---|---|
-| **P0** | B.3 移除 `_manual_methods` 幻影条目 | 10 分钟 | 一行让 P0 表 `dragon_tiger_detail` 本地读路径复活 |
-| **P0** | B.2 给 `daily_basic` / `index_weight` 补 `StorageDataSource` reader | 0.5 天 | P0/P1 表"只写不读"，直接影响因子取数与远端限流 |
-| **P1** | Phase 0.2~0.4 三个测试（含把 B.1 判据、B.2/B.3 不变量写成断言） | 0.7 天 | 这次是靠临时脚本发现的，没锁进 CI 就会复发 |
-| **P1** | B.4 补 `get_fund_share`/`get_stock_list` 的抽象声明 | 与 Phase 3.1 合并 | Phase 3.1 前置 |
-| **P2** | B.5 删 `write_partition_parquet` | 10 分钟 | 消除碎片复发的landmine |
-| **P2** | 249 处直读 parquet 收敛到 `StorageDataSource` / `load_event_panel` | 数天，独立任务 | 治本，但量大，需单独排 |
-| **P3** | F2（`fetcher.py` 70 处 except 的局部重试） | 独立任务 | 见 Phase 2 执行记录说明的风险 |
+| **P0** | B.3 移除 `_manual_methods` 幻影条目 | ✅ 已修 | `dragon_tiger_detail` 本地读路径复活 |
+| **P0** | B.2 给 `daily_basic` / `commodity_futures_daily` 去掉误标的 `custom_storage=True`，接入 autogen；`index_weight` / `index_spot` 补手写 reader | ✅ 已修 | 5 张"只写不读"的表现已全部复活（`dragon_tiger_detail` + 这 4 张），运行时反射验证过 |
+| **P1** | Phase 0.2~0.4 三个测试 + B.1~B.4 不变量写成断言 | ✅ 已建 | `tests/test_store_parquet.py`（4）、`tests/test_schema_consistency.py`（5）、`tests/test_data_availability.py`（2）、`tests/data/test_storage_read_path_invariants.py`（9，B.2 已从 xfail 转正常断言）。Phase 0.1 确认无需做（见附录 B.0） |
+| **P1** | B.4 补 `get_fund_share`/`get_stock_list` 的抽象声明 | ✅ 已修 | 加在 `AbstractDataSource`，Phase 3.1 前置就绪 |
+| **P2** | B.5 删 `write_partition_parquet` | ✅ 已删 | 零调用方 + 文件名/清理逻辑与活路径不一致的 landmine，`tests/test_verify_all_bugs.py::TestStorageBugs::test_missing_method` 两个分支都是 skip，删除后仍正常跳过 |
+| **P2** | 249 处直读 parquet 收敛到 `StorageDataSource` / `load_event_panel` | ⏸ 未做 | 治本但量大（跨 `attribution/`、`backtesting/`、`cli_commands/`、`factors/` 等十余个模块），且每处都要单独判断"改成 StorageDataSource 调用是否语义等价"，逐一验证才能不引入回归——不是可以在数据审计延续任务里安全批处理的改动，需要单独立项排期，见下方说明 |
+| **P3** | F2（`fetcher.py` 70 处 except 的局部重试） | ⏸ 未做 | 结构性改动（要在具体 for 循环里插入重试逻辑，不是加一行判断），直接管真实磁盘写入，写错重试范围有数据重复/漏写风险，见 Phase 2 执行记录 |
+
+**关于最后两项为什么没有一并做**：前 5 项都是"定位精确、改动点数得清、能逐一运行时验证"的缺陷修复，符合"审计延续修复"的性质。剩下两项体量和风险都是另一个量级——249 处分布在业务代码各处，F2 直接碰生产数据写入路径——把它们塞进同一轮改动，既没法在这个 session 里逐一验证到位，也不是"修复已发现的缺陷"，而是两个需要独立排期、独立验收标准的重构项目。已经各自建了 tracking 记录，等你要排的时候随时能接上。
 
 ---
 
 ## 变更历史
 
+- **2026-07-30 v5** B.6 优先级表前 5 项全部完成：daily_basic/commodity_futures_daily
+  去掉误标的 custom_storage、index_weight/index_spot 补手写 reader（5 张
+  "只写不读"的表全部复活）；Phase 0.2~0.4 三个测试文件建好并把 B.1~B.4 的
+  不变量写成了可执行断言（`test_storage_read_path_invariants.py` 的 B.2
+  xfail 已转正常通过）；删除死代码 `write_partition_parquet`。剩下的 249
+  处直读 parquet 收敛、F2 局部重试明确不在本轮做，理由见 B.6 末尾说明。
 - **2026-07-29 v4** data 层全量审计（附录 B）。**更正本文档两处自身错误**：
   写侧碎片防护其实已存在（v1/v2 只 grep 名字未验证功能）；A3 的 216 处并非
   全是 pure-swallow，2 处是 fallback 被误改、已回滚。新发现并记录：
