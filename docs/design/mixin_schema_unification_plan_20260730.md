@@ -1,7 +1,7 @@
 # Mixin + Schema 统一注册方案
 
 日期：2026-07-30
-状态：草稿（评审修订）
+状态：草稿（评审修订 + 代码核对补充）
 
 ## 评审结论
 
@@ -18,6 +18,9 @@
    和工厂实例化均已落地，且 adapter 模块导入时不加载重型可选依赖。
 4. **新增字段只有在上游已经返回 canonical 字段时才只改一行**；否则还需要在
    对应 adapter 中补字段映射、单位转换或派生逻辑。
+
+5. **仍有若干注册点不在上述三个契约里**：见「问题」末尾的清单。它们要么必须
+   一并并入契约（否则承诺不成立），要么必须在文档里明确排除。
 
 因此，“加表改一处”应理解为“**表的公共注册信息改一处**”。要让一个或多个
 真实数据源提供这张表，仍需分别实现对应 adapter 方法；非标准下载流程还可能
@@ -62,6 +65,34 @@ api:
 - schema 只描述 canonical 输出；源字段重命名、单位转换、表特定 normalizer、
   字段级 merge 配置和特殊 fetch handler 仍属于 adapter/执行层实现。
 
+### 代码核对：本方案尚未覆盖的注册点
+
+以下条目按当前代码逐个确认存在，但方案正文（含核心设计、迁移计划、附录）
+没有提到。不处理它们，则“新增数据源一个文件 / 新增字段一行”不成立。
+
+| 注册点 | 位置 | 影响场景 | 处理建议 |
+|---|---|---|---|
+| `_DEFAULT_PRIORITY` | `data/router.py:215`，同时是 `self._priority` 和 `_init_sources()` 源集合的来源之一 | 新数据源 | 由 `SourceBinding` 的 category 聚合推导；不能保留手写 |
+| `_ADAPTER_CLASSES` + `__all__` | `data/__init__.py:142`、`data/__init__.py:380` | 新数据源 | 从 snapshot 的 `source_factories` 生成，二者都要删手写条目 |
+| 顶层 `try: from .xxx_adapter import ...` | `data/__init__.py:111-139`（joinquant / bigquant / lixinger / mootdx） | 新数据源 | 与 discovery 重复；改造后一并删除 |
+| 源 token / env | `core/config.py:623` `TUSHARE_TOKEN`、`:710` `LIXINGER_TOKEN` 及 `__all__`，外加 `.env.example` | 新数据源 | 明确排除：需要凭证的源必然要改 config，属实现而非注册 |
+| `<source>-field-mapping.md` | `data/*-field-mapping.md`，由 `evaluation/statistics/data_quality/adapter_audit.py:83` 检查漂移 | 新数据源、新字段 | 明确排除并写进验收：新源要新增该文档，新字段要同步该文档，否则审计报漂移 |
+| `merge_configs.py` 的 `trust_order` / `available_sources` / `preferred_source` | `data/merge_configs.py:23` 起 | 新数据源、新字段 | 方案已提“后续应从 binding 派生”，但没排进任何 Phase；应落到 Phase 3 |
+| `_FLATTEN_NAME_MAP` | `schemas/__init__.py:83`（表名 → FLATTEN_CONFIG key） | 新表、新字段进因子面板 | 给 `TableDef` 加 `flatten_key: str = ""`（默认取表名）吸收掉 |
+| `CORE_TABLES` | `data_download/config.py:43`，`fetcher.py:2951` 用它判断失败是否致命 | 新表 | 给 `TableDef` 加布尔位或明确保留在 config |
+| universe 定义 | `data_download/downloader.py:173-174`（`etf_only` / `fund_only` → `_get_*_codes()`） | 新表用新 universe | 方案只说“universe 必须已注册”，需补：注册表在 downloader，新 universe 必然改该文件 |
+| `CHINESE_TO_ENGLISH` / `FIELD_ALIASES` | `core/store/normalize.py:52`、`:87`（全局字段映射，非按源） | 新字段 | 明确排除：中文列源（akshare 系）新增字段改这里，不是 `SourceBinding.field_map` |
+
+其中 `_DEFAULT_PRIORITY`、`_ADAPTER_CLASSES`、`__all__`、`_FLATTEN_NAME_MAP`
+必须并入契约；token/env、field-mapping 文档、`CHINESE_TO_ENGLISH`、universe
+定义属于实现面，应写进验收清单的“可能追加的实现位置”，不要留在读者的想象里。
+
+另有一处行为差异需在设计里说明：`router.py::_init_sources()` 目前在
+`AutoDataSource.__init__` 里**全量实例化**所有源，而 `is_available()`
+(`router.py:649`) 直接遍历 `self._sources`。改成 factory 懒实例化后，
+`is_available()` 与 `_init_errors` 的语义会变（未触发的源不在字典里），
+必须一并给出替代实现，不能只替换构造分支。
+
 ---
 
 ## 目标
@@ -105,6 +136,7 @@ class TableDef:
     # 因子 flatten 配置
     flatten_fields: list[str] | None = None
     flatten_max_lag: int = 0
+    flatten_key: str = ""                  # → 吸收 schemas/__init__._FLATTEN_NAME_MAP，默认取 name
 
     # 存储 + 合并策略
     merge_enabled: bool = False
@@ -516,6 +548,13 @@ discovery 导入模块、读取 `SOURCE_SPEC` 并注册 factory。路由只采�
 如果模块顶层必须导入不稳定的重型依赖，则暂时不能满足“一文件自动发现”；应先
 把依赖加载移动到 `create_source()`/类初始化内部，或保留在迁移期兼容 catalog。
 
+“1 个文件”只在以下条件同时成立时为真：新源不需要新的凭证/env（否则改
+`core/config.py` + `.env.example`）、不参与字段级 merge（否则改
+`merge_configs.py`，直到该文件的能力清单改为从 binding 派生）、并接受
+`<source>-field-mapping.md` 契约文档缺失会被 `adapter_audit` 报为漂移。
+现实中接一个有 token 的新源，稳定态是 **1 个 adapter 文件 + 1 个 mapping 文档
++ config 里的 token 常量**。
+
 ### 场景 3：加字段
 
 **现在：schema 改 1 行**。
@@ -544,9 +583,12 @@ class MarketDataMixin(ABC):
 |---|---|
 | 上游列名不同 | 对应 `SourceBinding.field_map` 或 adapter rename |
 | 单位/比例不同 | adapter 的单位转换逻辑 |
-| 需要跨列计算 | adapter 或正式派生列管道 |
-| 只由部分源提供且启用字段合并 | binding 派生的字段来源/信任顺序 |
+| 需要跨列计算 | adapter 或正式派生列管道（`data_download/compute_derived_columns.py`） |
+| 只由部分源提供且启用字段合并 | binding 派生的字段来源/信任顺序（迁移完成前仍是 `merge_configs.py`） |
 | 表特定语义转换 | table normalizer 或专用 fetch handler |
+| 上游列名是中文（akshare 系） | `core/store/normalize.py::CHINESE_TO_ENGLISH`（全局映射，不在 binding 里） |
+| 字段需要进因子面板 | 同一 `TableDef` 的 `flatten_fields`（不额外开文件） |
+| 任何非 canonical 字段 | 对应 `data/<source>-field-mapping.md`，否则 `adapter_audit` 报契约漂移 |
 
 schema 新增只声明“应该存在什么”，不能证明“上游确实提供了值”。字段上线验收必须
 同时检查 adapter 输出覆盖率、非空率、dtype 和单位抽样。
@@ -639,11 +681,17 @@ print('路由配置正常')
 1. 为真正实现的方法增加 `SourceBinding`，不根据 MRO 批量声明。
 2. 将 `_METHOD_PRIORITY` 和 `_METHOD_SOURCE_STRATEGY` 转换为显式
    `priority + role`，保存原有尝试顺序。
-3. 将字段级 merge 中重复的 source 可用性迁移为 binding 元数据；复杂 merge
-   阈值等仍保留在 `merge_configs.py`。
-4. 增加 `create_source()`，将重型依赖和运行时初始化移出模块顶层。
+3. 将字段级 merge 中重复的 source 可用性迁移为 binding 元数据：
+   `merge_configs.py` 的 `TableMergeConfig.trust_order` 与
+   `FieldSourceConfig.available_sources` / `preferred_source` 改为从 binding
+   派生，只保留 `cross_validate_threshold`、`merge_storage` 等真正的合并策略。
+4. 增加 `create_source()`，将重型依赖和运行时初始化移出模块顶层；同时把
+   `data/__init__.py` 顶层的 `try: from .xxx_adapter import ...` 分支删掉，
+   避免 discovery 与顶层 import 两条路径并存。
 5. 对每个 binding 验证方法存在，并用 smoke test 确认不只是继承的
    `NotImplementedError`。
+6. 新增/更新 `data/<source>-field-mapping.md`，并跑
+   `evaluation/statistics/data_quality/adapter_audit.py` 确认无漂移。
 
 迁移期间先使用显式兼容 catalog 导入已迁移 adapter；只有所有目标 adapter 都能
 安全导入后，才启用 `*_adapter.py` 自动发现。
@@ -661,7 +709,13 @@ _METHOD_PRIORITY = _SNAPSHOT.method_priority
 _METHOD_SOURCE_STRATEGY = _SNAPSHOT.method_source_strategy
 _RETRY_CONFIG = _SNAPSHOT.retry_config
 _SOURCE_CALL_TIMEOUT_OVERRIDES = _SNAPSHOT.timeout_overrides
+_METHOD_ALIAS_TABLE = _SNAPSHOT.method_alias_table
+_DEFAULT_PRIORITY = _SNAPSHOT.category_priority   # 按 binding 的 category 聚合
 ```
+
+`_init_sources()` 改为按需 `source_factories[name]()` 后，`is_available()` 和
+`_init_errors` 不能再依赖“构造期已实例化全部源”，需改为遍历
+`snapshot.source_specs` 并按需实例化（或显式声明只检查已实例化的源）。
 
 ```python
 # plans.py — 按 SyncSpec 的 plan + stage 重建原有多阶段计划
@@ -683,9 +737,11 @@ table 列表。
 
 删除不再手动维护的散装 dict：
 
-- `router.py` 中 `_ROUTER_CATEGORY`、`_METHOD_PRIORITY`、`_METHOD_SOURCE_STRATEGY`、`_RETRY_CONFIG`、`_SOURCE_CALL_TIMEOUT_OVERRIDES` 的手写条目
+- `router.py` 中 `_ROUTER_CATEGORY`、`_METHOD_PRIORITY`、`_METHOD_SOURCE_STRATEGY`、`_RETRY_CONFIG`、`_SOURCE_CALL_TIMEOUT_OVERRIDES`、`_METHOD_ALIAS_TABLE`、`_DEFAULT_PRIORITY` 的手写条目
 - `plans.py` 中 `DAILY_PLAN`、`BULK_PLAN`、`EVENT_PLAN` 等的手写 `DownloadStage.tables` 列表
-- `data/__init__.py` 中的 `_API_METHODS` 列表
+- `data/__init__.py` 中的 `_API_METHODS` 列表、`_ADAPTER_CLASSES` 映射、`__all__`
+  里手写的适配器名，以及顶层 `try: from .xxx_adapter import ...` 分支
+- `schemas/__init__.py` 中的 `_FLATTEN_NAME_MAP`（由 `TableDef.flatten_key` 取代）
 - `router.py::_init_sources()` 和 `data.__init__._ensure_initialized()` 中按数据源名称
   写死的 import/构造分支
 - `schemas/<category>.py` 中已迁移的 `CacheTable` 定义（保留 `TABLES.register()` 改为从 AutoRegistry 写入）
@@ -846,11 +902,14 @@ uv run pytest tests/data tests/core tests/data_download -x --no-cov -q
 
 | 操作 | 必改位置 | 可能追加的实现位置 |
 |---|---|---|
-| 新增公共表 | 对应 Mixin 的 `TableDef` + 方法契约 | 各支持源 adapter；特殊 fetch handler |
-| 现有表接入新源 | 该源 adapter 的方法 + `SourceBinding` | 无 |
-| 新增数据源 | 一个可发现的 adapter 文件 | 无，前提是轻量导入约定成立 |
+| 新增公共表 | 对应 Mixin 的 `TableDef` + 方法契约 | 各支持源 adapter；特殊 fetch handler；新 universe 时 `downloader.py`；核心表判定时 `data_download/config.py::CORE_TABLES` |
+| 现有表接入新源 | 该源 adapter 的方法 + `SourceBinding` | 该源的 `*-field-mapping.md` 补该方法 |
+| 新增数据源 | 一个可发现的 adapter 文件 | 该源 `*-field-mapping.md`；需要凭证时 `core/config.py` + `.env.example` |
 | 新增简单字段 | `TableDef.schema` 一行 | 无 |
-| 新增非标准字段 | `TableDef.schema` | 对应 adapter 映射/转换/派生逻辑 |
+| 新增非标准字段 | `TableDef.schema` | 对应 adapter 映射/转换/派生逻辑；中文列源改 `CHINESE_TO_ENGLISH`；该源 `*-field-mapping.md` |
+
+“必改位置”一列是本方案要用机械测试锁住的承诺；“可能追加”一列是显式排除项，
+不得在实现过程中悄悄扩大到必改列。
 
 ---
 
@@ -891,9 +950,10 @@ uv run pytest tests/data tests/core tests/data_download -x --no-cov -q
 
 | 文件 | 操作 |
 |---|---|
-| `analysis_v2/data/router.py` | dict 和 source 初始化改为读取 `RegistrySnapshot` |
+| `analysis_v2/data/router.py` | dict 和 source 初始化改为读取 `RegistrySnapshot`；`is_available()`/`_init_errors` 适配懒实例化 |
 | `analysis_v2/data_download/plans.py` | `PLANS` 按 `SyncSpec` 的 plan/stage 构建 |
-| `analysis_v2/data/__init__.py` | `_API_METHODS`、默认源实例化改为读取 snapshot/factory |
+| `analysis_v2/data/__init__.py` | `_API_METHODS`、`_ADAPTER_CLASSES`、`__all__`、默认源实例化改为读取 snapshot/factory |
+| `analysis_v2/schemas/__init__.py` | `build_flatten_config()` 改用 `TableDef.flatten_key`，删除 `_FLATTEN_NAME_MAP` |
 
 ### 删除（Phase 5）
 
