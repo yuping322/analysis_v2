@@ -23,7 +23,7 @@ from analysis_v2.backtesting.sparse_signal import (
     read_strategy_csvs,
 )
 from analysis_v2.core.config import TEMP_DIR
-from analysis_v2.core.schemas import TABLES
+from analysis_v2.schemas import TABLES
 from analysis_v2.data.storage import StorageDataSource
 
 logging.basicConfig(

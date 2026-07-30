@@ -12,9 +12,9 @@ EVENT_DIR = Path("data_cache/market_data/event")
 
 # Load schema definitions
 try:
-    from analysis_v2.core.schemas.daily import TABLES as DAILY_TABLES
-    from analysis_v2.core.schemas.event import TABLES as EVENT_TABLES
-    from analysis_v2.core.schemas.quarterly import TABLES as QUARTERLY_TABLES
+    from analysis_v2.schemas.daily import TABLES as DAILY_TABLES
+    from analysis_v2.schemas.event import TABLES as EVENT_TABLES
+    from analysis_v2.schemas.quarterly import TABLES as QUARTERLY_TABLES
     all_tables = {}
     for t in [DAILY_TABLES, EVENT_TABLES, QUARTERLY_TABLES]:
         for name in t.list():

@@ -21,7 +21,7 @@ import pandas as pd
 
 from analysis_v2.data.abstract_data_source import DataSourceContext
 from analysis_v2.data.storage import StorageDataSource
-from analysis_v2.core.schemas.base import TABLES
+from analysis_v2.schemas.base import TABLES
 from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.core.store.parquet import write_atomic_parquet
 from analysis_v2.factors import FactorRegistry

@@ -20,7 +20,7 @@ from glob import glob
 import pyarrow.parquet as pq
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from analysis_v2.core.schemas import list_tables, get_table_schema
+from analysis_v2.schemas import list_tables, get_table_schema
 
 OUT_DIR = "data_cache/temp/research/audit_20260708"
 os.makedirs(OUT_DIR, exist_ok=True)

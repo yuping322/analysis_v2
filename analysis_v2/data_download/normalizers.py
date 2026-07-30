@@ -11,7 +11,7 @@ import logging
 
 import pandas as pd
 
-from ..core.schemas import get_table_schema
+from analysis_v2.schemas import get_table_schema
 from ..core.store.normalize import (
     CHINESE_TO_ENGLISH,
     FIELD_ALIASES,

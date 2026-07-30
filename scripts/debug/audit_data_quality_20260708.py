@@ -39,7 +39,7 @@ import pyarrow.parquet as pq
 ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
 sys.path.insert(0, str(ROOT))
 
-from analysis_v2.core.schemas import TABLES  # noqa: E402
+from analysis_v2.schemas import TABLES  # noqa: E402
 
 MARKET_DIR = ROOT / "data_cache" / "market_data"
 OUT_DIR = ROOT / "data_cache" / "temp" / "research" / "audit_20260708"

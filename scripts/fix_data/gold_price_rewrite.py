@@ -3,7 +3,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pandas as pd
 from pathlib import Path
-from analysis_v2.core.schemas import get_table_schema
+from analysis_v2.schemas import get_table_schema
 from analysis_v2.data.router import AutoDataSource
 
 MARKET_DATA_DIR = Path("data_cache/market_data")

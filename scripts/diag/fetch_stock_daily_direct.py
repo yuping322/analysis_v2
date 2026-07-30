@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
-from analysis_v2.core.schemas import TABLES
+from analysis_v2.schemas import TABLES
 from analysis_v2.core.store.manager import StoreManager
 from analysis_v2.core.store.normalize import compute_missing_derived_fields
 from analysis_v2.data.tushare_adapter import TushareDataSource

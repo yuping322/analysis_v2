@@ -6,7 +6,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from stockdb import StockDB
+
+StockDB = pytest.importorskip("stockdb").StockDB
 
 DATA_DIR = Path("/Users/fengzhi/Downloads/free-stockdb-main/free-stockdb-main/data")
 

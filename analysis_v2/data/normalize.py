@@ -88,7 +88,7 @@ from typing import Any
 
 import pandas as pd
 
-from ..core.schemas import get_table_schema
+from analysis_v2.schemas import get_table_schema
 
 logger = logging.getLogger(__name__)
 
@@ -414,7 +414,7 @@ class OutputNormalizer:
         *,
         keep_extra: tuple[str, ...] = (),
     ) -> pd.DataFrame:
-        """按注册 schema 过滤输出列（列契约的唯一事实源在 core/schemas）。
+        """按注册 schema 过滤输出列（列契约的唯一事实源在 schemas）。
 
         - 白名单 = get_table_schema(table_name).schema.keys() ∪ keep_extra
         - df 中存在但不在白名单的列：logger.warning 后丢弃
@@ -425,7 +425,7 @@ class OutputNormalizer:
         schema_def = get_table_schema(table_name)
         if schema_def is None:
             msg = (
-                f"filter_to_schema: table '{table_name}' 未在 core/schemas 注册，"
+                f"filter_to_schema: table '{table_name}' 未在 schemas 注册，"
                 f"请先注册 schema 再使用 schema 驱动过滤"
             )
             raise KeyError(msg)

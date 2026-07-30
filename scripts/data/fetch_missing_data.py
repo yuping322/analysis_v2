@@ -31,7 +31,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from analysis_v2.core.config import ALL_SYMBOLS_FILE, CACHE_DIR
-from analysis_v2.core.schemas import TABLES, get_table_schema
+from analysis_v2.schemas import TABLES, get_table_schema
 from analysis_v2.data_download.fetcher import DataFetcher, FetchContext
 from analysis_v2.data.tushare_adapter import TushareDataSource
 from analysis_v2.core.store.manager import StoreManager

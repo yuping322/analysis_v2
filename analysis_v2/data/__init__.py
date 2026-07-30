@@ -206,7 +206,7 @@ def _ensure_initialized() -> None:
         elif DEFAULT_DATA_SOURCE == "newsnow":
             _init_and_register("newsnow", NewsNowDataSource())
         elif DEFAULT_DATA_SOURCE == "storage":
-            from ..core.schemas import TABLES
+            from analysis_v2.schemas import TABLES
             from .storage import StorageDataSource
 
             _init_and_register("storage", StorageDataSource(table_registry=TABLES))
@@ -214,7 +214,7 @@ def _ensure_initialized() -> None:
             from datetime import date
 
             from ..core.config import LOOKBACK_DAYS
-            from ..core.schemas import TABLES
+            from analysis_v2.schemas import TABLES
             from ..core.symbols import _read_all_symbols_txt
             from .session_cache import SessionDataSource
             from .storage import StorageDataSource

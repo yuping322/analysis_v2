@@ -24,7 +24,7 @@ JSONL_PATH = OUT_DIR / "drifts_detail.jsonl"
 MD_PATH = OUT_DIR / "report.md"
 
 sys.path.insert(0, str(PROJECT))
-from analysis_v2.core.schemas import TABLES  # noqa: E402
+from analysis_v2.schemas import TABLES  # noqa: E402
 
 # ── helpers ───────────────────────────────────────────────────────────
 

@@ -11,10 +11,9 @@ from analysis_v2.core.config import (
     COMMODITY_FUTURES_AKS_CODES,
     INDICES,
 )
-from analysis_v2.data_download.config import INDEX_VALUATION_CODES
 from analysis_v2.data_download.compute_derived_columns import run as compute_derived_columns
 from analysis_v2.data_download.compute_index_valuation import (
-    compute_aggregation as compute_index_valuation,
+    run as compute_index_valuation,
 )
 from analysis_v2.data_download.fetcher import DataFetcher
 from analysis_v2.data_download.plans import PLANS, get_plan
@@ -247,26 +246,7 @@ class DataDownloader:
         logger.info("Download complete: %d ok, %d fail", total_ok, total_fail)
 
         if plan.name == "daily":
-            # Post-processing: compute index valuation for the user-requested range,
-            # not always today (fixes historical backfill where --end is in the past).
-            post_end = self._user_end_date or today
-            post_start = self._user_start_date or post_end
-            logger.info("Post-processing: computing index valuation...")
-            try:
-                compute_index_valuation(
-                    indices=INDEX_VALUATION_CODES,
-                    start_date=post_start,
-                    end_date=post_end,
-                    manager=self._fetcher._manager,
-                )
-            except Exception:
-                logger.exception("Index valuation computation failed")
-
-            logger.info("Post-processing: computing derived columns...")
-            try:
-                compute_derived_columns()
-            except Exception:
-                logger.exception("Derived columns computation failed")
+            self._post_process_daily(today)
 
         return {
             "plan": plan.name,
@@ -275,6 +255,30 @@ class DataDownloader:
             "fail": total_fail,
             "details": results,
         }
+
+    def _post_process_daily(self, today: str) -> None:
+        """daily plan 同步后的派生计算。
+
+        使用用户请求的日期区间而非固定 today，历史回补（--end 在过去）才会
+        落在正确的分区上。
+        """
+        post_end = self._user_end_date or today
+        post_start = self._user_start_date or post_end
+
+        logger.info("Post-processing: computing index valuation...")
+        try:
+            # run() 走 tushare 直连 + 成分股聚合双路由并落盘。
+            # 此前这里调的是 compute_aggregation，它只返回 DataFrame 不写入，
+            # 结果被直接丢弃，index_valuation 永远不会被 daily sync 更新。
+            compute_index_valuation(start=post_start, end=post_end)
+        except Exception:
+            logger.exception("Index valuation computation failed")
+
+        logger.info("Post-processing: computing derived columns...")
+        try:
+            compute_derived_columns()
+        except Exception:
+            logger.exception("Derived columns computation failed")
 
 
 def sync(

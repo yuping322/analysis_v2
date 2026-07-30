@@ -2,7 +2,7 @@
 
 Fix 1: _align_read_schema — 读侧 schema 对齐 (core/store/manager.py)
 Fix 2: fund_portfolio 列映射修正 (data/tushare_adapter.py)
-Fix 3: ANALYST_REPORT schema 清理 (core/schemas/news_event.py)
+Fix 3: ANALYST_REPORT schema 清理 (schemas/news_event.py)
 Fix 4: consolidate_partitions 合并脚本 (scripts/migrate/consolidate_partitions.py)
 Fix 5: AtomicWriter 旧文件清理 (core/store/parquet.py)
 Fix 6: normalize_symbol bug 修复 (data/tushare_adapter.py)
@@ -47,7 +47,7 @@ class TestAlignReadSchema:
 
     @staticmethod
     def _make_cache_table(name="test_table", partition_by=None, schema=None):
-        from analysis_v2.core.schemas.base import CacheTable
+        from analysis_v2.schemas.base import CacheTable
 
         default_schema = {
             "symbol": "string",
@@ -201,15 +201,15 @@ class TestAnalystReportSchema:
     """ANALYST_REPORT schema 清理 —— Fix 3."""
 
     def test_no_author_field(self):
-        from analysis_v2.core.schemas.news_event import ANALYST_REPORT
+        from analysis_v2.schemas.news_event import ANALYST_REPORT
         assert "author" not in ANALYST_REPORT.schema
 
     def test_no_target_price_field(self):
-        from analysis_v2.core.schemas.news_event import ANALYST_REPORT
+        from analysis_v2.schemas.news_event import ANALYST_REPORT
         assert "target_price" not in ANALYST_REPORT.schema
 
     def test_expected_fields_present(self):
-        from analysis_v2.core.schemas.news_event import ANALYST_REPORT
+        from analysis_v2.schemas.news_event import ANALYST_REPORT
         expected = {"symbol", "pub_date", "title", "broker", "rating", "url", "_source"}
         actual = set(ANALYST_REPORT.schema.keys())
         assert expected.issubset(actual), f"Missing: {expected - actual}"

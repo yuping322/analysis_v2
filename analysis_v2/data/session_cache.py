@@ -32,8 +32,8 @@ from ..core.fin_cache import (
 from ..core.fin_cache import (
     clear as _clear_fin_cache,
 )
-from ..core.schemas import TABLES as _TABLES
-from ..core.schemas import build_method_table_map
+from analysis_v2.schemas import TABLES as _TABLES
+from analysis_v2.schemas import build_method_table_map
 from ..core.store import DuckDBEngine
 
 if TYPE_CHECKING:

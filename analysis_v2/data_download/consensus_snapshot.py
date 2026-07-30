@@ -16,7 +16,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import pandas as pd
 
 from ..core.config import CONSENSUS_SNAPSHOT_DIR
@@ -27,6 +26,25 @@ logger = logging.getLogger(__name__)
 
 # 默认并行度
 _MAX_WORKERS = 8
+
+
+def _as_int(value: Any) -> int | None:
+    """NaN / 非数值 → None。直接 int(NaN) 会抛 ValueError，整条记录被丢弃。"""
+    try:
+        if value is None or pd.isna(value):
+            return None
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _as_float(value: Any) -> float:
+    try:
+        if value is None or pd.isna(value):
+            return float("nan")
+        return float(value)
+    except (TypeError, ValueError):
+        return float("nan")
 
 
 class ConsensusSnapshotDownloader:
@@ -92,11 +110,11 @@ class ConsensusSnapshotDownloader:
                 row = forecast.iloc[0]
                 return {
                     "symbol": sym,
-                    "year": int(row.get("year", 0)),
-                    "eps_mean": float(row.get("eps_mean", np.nan)),
-                    "eps_min": float(row.get("eps_min", np.nan)),
-                    "eps_max": float(row.get("eps_max", np.nan)),
-                    "num_analysts": int(row.get("num_analysts", 0)),
+                    "year": _as_int(row.get("year")),
+                    "eps_mean": _as_float(row.get("eps_mean")),
+                    "eps_min": _as_float(row.get("eps_min")),
+                    "eps_max": _as_float(row.get("eps_max")),
+                    "num_analysts": _as_int(row.get("num_analysts")),
                     "date": date,
                 }
             except Exception as e:

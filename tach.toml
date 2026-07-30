@@ -1,21 +1,49 @@
 exclude = ["tests", "scripts", "plugins", ".venv", "data_cache", "output", "docs"]
 forbid_circular_dependencies = true
 
+# Layer -1: 契约层（数据接口的唯一事实源）
+#
+# analysis_v2.schemas 是磁盘表契约（每张 parquet 表的列名/类型/分区键/主键），
+# 2026-07-29 从 core/schemas 迁出。它零依赖（除 stdlib dataclasses 外不 import
+# 任何东西），因此可以位于所有层之下——包括 core 自己（core.cache.store 与
+# core.store.duckdb 都要读表 schema）。放在 core 里时，"表契约"被埋在一个
+# 什么都装的 core 包内部，消费方横跨 data / data_download / factors /
+# factor_batch / evaluation / cli_commands 六个包，谁都说不清它到底属于哪一层；
+# 独立成层后依赖方向单一且可被 tach 强制：任何模块都可以依赖它，它不依赖任何人。
+#
+# 约束：本模块的 depends_on 必须永远为空。一旦它开始依赖别的模块，
+# "零依赖契约"这个性质就没了，core 也就无法再依赖它。
+[[modules]]
+path = "analysis_v2.schemas"
+depends_on = []
+
 # Layer 0: 基础层
 [[modules]]
 path = "analysis_v2.attribution"
 depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}]
 
+# 注意：本模块在 2026-07-29 之前**没有 depends_on 键**，而 tach 对未声明
+# depends_on 的模块不做任何出边检查——也就是说基础层 core 一直处于完全不设防
+# 的状态。这次为接入 schemas 补上声明后，立刻暴露出 8 条早就存在、但从未被
+# 报告过的反向依赖（core → data 6 条、core → evaluation 2 条）：
+#     core/__init__.py:116,117      -> data.abstract_data_source
+#     core/symbols.py:123           -> data.get_index_components
+#     core/theme_config.py:55,136,161 -> data.theme_provider / abstract_data_source
+#     core/dim_score_cache.py:34,35 -> evaluation.statistics.dimension_mapping
+# 这些是真实的层级倒置（最底层反过来依赖 Layer 0/Layer 2），不是本次迁移
+# 引入的。此处刻意保留其可见性而不是退回"不声明"来掩盖：修掉它们需要把
+# 被依赖的能力下沉或改成依赖注入，属于独立工作项。
 [[modules]]
 path = "analysis_v2.core"
+depends_on = [{path = "analysis_v2.schemas"}]
 
 [[modules]]
 path = "analysis_v2.data"
-depends_on = [{path = "analysis_v2.core"}]
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.schemas"}]
 
 [[modules]]
 path = "analysis_v2.data_download"
-depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}]
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.schemas"}]
 
 # Layer 1: 计算层
 [[modules]]
@@ -24,7 +52,7 @@ depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}]
 
 [[modules]]
 path = "analysis_v2.factors"
-depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}]
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.schemas"}]
 
 # 冠军因子回流子包：消费 qsearch 产出的冠军因子，跑 evaluation 门禁（OOS/DSR/PBO/
 # 中性IC）签发证书。作为 factors 下的独立 tach 模块声明——沿用退役的 analysis_v2.mining
@@ -36,7 +64,7 @@ depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = 
 
 [[modules]]
 path = "analysis_v2.evaluation"
-depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.indicators"}]
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.schemas"}]
 
 # Layer 2: 执行层
 [[modules]]
@@ -45,7 +73,7 @@ depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = 
 
 [[modules]]
 path = "analysis_v2.factor_batch"
-depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.factors"}]
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.schemas"}]
 
 [[modules]]
 path = "analysis_v2.signals"
@@ -58,7 +86,7 @@ depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = 
 # Layer 3: 应用层
 [[modules]]
 path = "analysis_v2.cli_commands"
-depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}, {path = "analysis_v2.backtesting"}, {path = "analysis_v2.signals"}, {path = "analysis_v2.timing_engine"}, {path = "analysis_v2.factor_batch"}, {path = "analysis_v2.ml"}, {path = "analysis_v2.scoring"}, {path = "analysis_v2.visualization"}, {path = "analysis_v2.indicators"}]
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}, {path = "analysis_v2.backtesting"}, {path = "analysis_v2.signals"}, {path = "analysis_v2.timing_engine"}, {path = "analysis_v2.factor_batch"}, {path = "analysis_v2.ml"}, {path = "analysis_v2.scoring"}, {path = "analysis_v2.visualization"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.schemas"}]
 
 [[modules]]
 path = "analysis_v2.ml"

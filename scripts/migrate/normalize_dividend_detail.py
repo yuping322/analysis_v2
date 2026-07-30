@@ -7,7 +7,7 @@
     bonus_distribution, cash_div, cash_div_tax, record_date, pay_date,
     div_listdate, imp_ann_date, symbol
 
-  schema (analysis_v2/core/schemas/event.py:261-281) 只声明 9 列：
+  schema (analysis_v2/schemas/event.py:261-281) 只声明 9 列：
     symbol, ex_date, record_date, cash_div, stock_div, transfer_div,
     bonus_distribution, div_describe, _source
 

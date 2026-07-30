@@ -1,7 +1,7 @@
 """修复 fund_list / fund_portfolio / block_deal_summary 表的列漂移问题。
 
 对每张表：
-1. 从 analysis_v2.core.schemas 取该表的 CacheTable schema 列清单
+1. 从 analysis_v2.schemas 取该表的 CacheTable schema 列清单
 2. 遍历 data_cache/market_data/<layer>/<table>/ 下所有分区 parquet
 3. 用与 normalizers 一致的列映射规则重命名上游列名（如 ts_code -> fund_code）
 4. 丢弃 schema 之外的列
@@ -21,7 +21,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from analysis_v2.core.schemas import TABLES
+from analysis_v2.schemas import TABLES
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 MARKET_DATA = REPO_ROOT / "data_cache" / "market_data"

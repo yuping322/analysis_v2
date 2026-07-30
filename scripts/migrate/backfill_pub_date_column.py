@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from analysis_v2.core.schemas.quarterly import (
+from analysis_v2.schemas.quarterly import (
     FINANCE_INDICATORS,
     FINANCIAL_BALANCE,
     FINANCIAL_CASHFLOW,

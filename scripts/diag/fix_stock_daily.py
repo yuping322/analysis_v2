@@ -30,7 +30,7 @@ import pyarrow.parquet as pq
 
 from analysis_v2.data_download.fetcher import FetchContext, DataFetcher
 from analysis_v2.data_download.config import DEFAULT_BASE_DIR
-from analysis_v2.core.schemas import get_table_schema
+from analysis_v2.schemas import get_table_schema
 from analysis_v2.core.store.manager import StoreManager
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")

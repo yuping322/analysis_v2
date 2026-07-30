@@ -1,4 +1,4 @@
-"""analysis_v2/api.py — Unified API for agents and researchers.
+"""analysis_v2/api — Unified API for agents and researchers.
 
 用法（按优先级）：
     from analysis_v2.api import do      # 只需一个函数入口
@@ -9,25 +9,29 @@ do() 是统一入口，Agent 只需记住一个函数名：
     avail  = do("factor_availability", start="2026-06-01")
     result = do("assess_market", preset="4d", start="2026-06-01")
     ic     = do("eval_ic", factors=["pb_ratio"], start="2026-06-01")
-    decay  = do("eval_ic_decay", factor_panel=..., returns=...)
+    decay  = do("eval_ic_decay", factor_panel=..., close_panel=...)
     presets = do("list_presets")
 
-可用 task 名：factor_availability, assess_market, eval_ic, eval_ic_decay,
-              evaluate_factors, load_factors, load_market_data,
-              compute_factors, list_presets, list_dimensions,
-              fetch_event, list_event_tables,
-              factor_pipeline（生成→评测→合成 一条链跑完）,
-              screen_factors（批量快评初筛）, walk_forward_ic（IC级walk-forward）,
-              fdr_select（多重检验校正）, certify_factor（OOS发证）,
-              backtest_weights（回测真值唯一入口）, eval_expression（表达式求值）,
-              factor_manifest（因子清单）
+可用 task 名（按 do() task_map 顺序）：
+  基础        factor_availability, assess_market, eval_ic, eval_ic_decay,
+              evaluate_factors, conditional_ic,
+              load_factors, load_market_data, compute_factors,
+              list_dimensions, list_presets,
+  自定义因子  custom_factor, neutralize,
+  评估        walkforward, data_quality, group_returns, factor_pipeline,
+  事件数据    fetch_event, list_event_tables,
+  因子生命周期  factor_ingest, factor_graduate, strategy_certify, strategy_decay,
+  API facade v1  screen_factors, walk_forward_ic, fdr_select, certify_factor,
+                  backtest_weights, eval_expression, factor_manifest
+                  （这七个签名由 tests/api/test_api_contract.py 锁，是 ADR-0006
+                  对外承诺的稳定面；变更须同步 bump __api_version__ major）
 
 具体函数（do() 内部调用它们）：
 
     load_factors(dims, start, end)              # 加载缓存因子面板
     run_assessment(preset, start, end, mode)    # 市场评估
     quick_eval(factors, start, end, min_dates)  # 快速 IC 评估
-    eval_ic_decay(factor_panel, returns, ...)   # IC 衰减分析
+    eval_ic_decay(factor_panel, close_panel, ...)  # IC 衰减分析
     factor_availability(start, end, dims)       # 因子可用性检查
     load_market_data(start, end)                # 加载原始行情
     compute_factors(start, end)                 # 从行情算因子
@@ -1224,17 +1228,26 @@ def group_returns(
 
 
 # ═══════════════════════════════════════════════════════════════════════
-# api facade v1 — the only tasks external consumers (e.g. the qsearch
+# API facade v1 — the seven tasks external consumers (e.g. the qsearch
 # project) may rely on for stability. See ADR-0006 and
 # docs/design/foundation_consolidation_plan_20260717.md.
 #
-# All seven are thin, stateless wrappers: pandas/dict in, dict out, no
-# implicit reads or writes to data_cache. Signatures are locked by
-# tests/api/test_api_contract.py — breaking changes require bumping
-# __api_version__ (major).
+# Contract guarantees (locked by tests/api/test_api_contract.py):
+#   * Parameter *names* and which are required vs optional are frozen —
+#     adding a new optional kwarg with a default is allowed; removing
+#     or renaming one is a breaking change (bump __api_version__ major).
+#   * Each facade task raises ValueError on invalid input instead of
+#     returning a sentinel (None / empty DataFrame) — a caller across
+#     the api boundary needs an explicit failure signal.
+#   * Public API surface of these seven is *parameters in, dict/Series
+#     out*. They do not read or write to data_cache on their own; the
+#     caller passes in pre-loaded panels.
+#
+# Side-channel note: other public API functions (custom_factor,
+# factor_pipeline, compute_factors) DO read/write the factor cache by
+# design — they are convenience wrappers, not facade tasks. The seven
+# facade tasks are the only stable surface for cross-project calls.
 # ═══════════════════════════════════════════════════════════════════════
-
-
 def screen_factors(
     factors: dict[str, pd.DataFrame],
     returns: pd.DataFrame,
@@ -1607,10 +1620,44 @@ from analysis_v2.api.human_picks import (  # noqa: E402
 )
 
 __all__ = [
+    # ── 统一入口 ──
+    "do",
+    # ── 数据加载 ──
+    "load_factors",
+    "load_market_data",
+    "factor_availability",
+    "fetch_event",
+    "list_event_tables",
+    # ── 因子计算 ──
+    "compute_factors",
+    "custom_factor",
+    "neutralize",
+    # ── 因子评估 ──
+    "quick_eval",
+    "evaluate_factors",
+    "eval_ic_decay",
+    "conditional_ic",
+    "group_returns",
+    "walkforward",
+    "data_quality",
+    "factor_pipeline",
+    # ── 市场评估 ──
+    "run_assessment",
+    "list_dimensions",
+    "list_presets",
+    # ── API facade v1（ADR-0006 稳定契约，签名由 test_api_contract.py 锁） ──
+    "screen_factors",
+    "run_walk_forward_ic",
+    "fdr_select",
+    "certify_factor",
+    "backtest_weights",
+    "eval_expression",
+    "factor_manifest",
+    # ── W6-MVP: 行业信号 ──
     "IndustrySignal",
     "export_signals_csv",
     "generate_industry_signals",
-    # ... existing API functions are exported implicitly (no __all__)
+    # ── W6-MVP: 人工选股 ──
     "HumanPick",
     "HybridPortfolio",
     "PickValidation",

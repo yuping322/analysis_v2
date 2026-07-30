@@ -7,7 +7,7 @@
 
 NewsNow 不在采集范围内（实测非股票相关内容占比高）。
 
-存储: news_raw 表（core/schemas/news_event.py），
+存储: news_raw 表（schemas/news_event.py），
       data_cache/market_data/daily/news_raw/date=YYYY-MM-DD/data.parquet
 去重: content_hash 主键；轮询前读近 2 日已存 hash 过滤，避免重复写入。
 """
@@ -22,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 import pandas as pd
 
 from analysis_v2.core.config import CACHE_DIR
-from analysis_v2.core.schemas import TABLES
+from analysis_v2.schemas import TABLES
 from analysis_v2.core.store import StoreManager
 
 logger = logging.getLogger(__name__)

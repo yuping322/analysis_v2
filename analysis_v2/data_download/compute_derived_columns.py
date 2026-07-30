@@ -31,10 +31,12 @@ from pathlib import Path
 
 import duckdb
 
+from analysis_v2.core.config import MARKET_DATA_DIR, TEMP_STAGING_DIR
+
 logger = logging.getLogger(__name__)
 
-MARKET = "data_cache/market_data/daily"
-TMP = "data_cache/_data_legacy/derived_tmp"
+MARKET = str(MARKET_DATA_DIR / "daily")
+TMP = str(TEMP_STAGING_DIR / "derived_columns")
 
 
 def _elapsed(t0: float) -> str:
@@ -56,7 +58,6 @@ def run() -> bool:
     old_search = f"SET file_search_path = '{MARKET}'"
     con = duckdb.connect()
     con.execute(old_search)
-    abspath = str(Path.cwd()) + "/"
 
     # Stage 1: stock_valuation
     staging_v = _staging("stock_valuation", TMP)
@@ -67,12 +68,13 @@ def run() -> bool:
     con.execute(f"""
         COPY (
             WITH val AS (
-                SELECT symbol, date::DATE date,
-                       pe_ratio, pb_ratio, ps_ratio, pcf_ratio, peg_ratio,
+                SELECT symbol, date::DATE date, pub_date,
+                       pe_ratio, pe_ttm, pb_ratio, ps_ratio, pcf_ratio, peg_ratio,
                        market_cap, circulating_market_cap,
                        total_shares, circulating_shares,
                        dv_ratio, dv_ttm, turnover_ratio, _source
-                FROM read_parquet('stock_valuation/**/*.parquet', hive_partitioning=true)
+                FROM read_parquet('stock_valuation/**/*.parquet',
+                                  hive_partitioning=true, union_by_name=true)
             ),
             fi AS (
                 SELECT symbol, report_date::DATE report_date,
@@ -103,17 +105,53 @@ def run() -> bool:
                                   hive_partitioning=true, union_by_name=true)
             ),
             -- PCF 三级回退: 从 operating_cf TTM 计算 (tushare pcf_ttm 自 2020 起全为 null)
-            cf AS (
+            --
+            -- operating_cf 是财报累计值（YTD：Q1/H1/9M/FY 各自是从年初累计到
+            -- 当期），不是单季度发生额。原实现 SUM(...) ROWS BETWEEN 3
+            -- PRECEDING 把最近 4 期累计值直接相加，等于 4×Q1+3×Q2+2×Q3+Q4，
+            -- 系统性高估约 2.5 倍真实年度现金流，pcf_ratio 对应低估约 2.5 倍。
+            -- 改用标准 TTM 累计值还原公式：
+            --   TTM(当期) = YTD(当期) + FY(上一年年报) − YTD(上一年同期)
+            -- FY 报告（12 月）本身已是全年累计，直接作为 TTM，不需要调整。
+            -- 上一年同期或年报缺失时返回 NULL（不用当期 YTD 冒充 TTM，
+            -- 那仍然是低估的，宁可让 pcf_ratio 保持缺失）。
+            cf_raw AS (
                 SELECT symbol,
                        report_date::DATE AS report_date,
-                       operating_cf,
-                       SUM(operating_cf) OVER (
-                           PARTITION BY symbol ORDER BY report_date
-                           ROWS BETWEEN 3 PRECEDING AND CURRENT ROW
-                       ) AS cf_ttm
+                       operating_cf
                 FROM read_parquet('../quarterly/financial_cashflow/**/*.parquet',
                                   hive_partitioning=true, union_by_name=true)
                 WHERE report_type = 'quarterly' AND operating_cf IS NOT NULL
+            ),
+            cf_fy_prev AS (
+                SELECT symbol, YEAR(report_date) AS fy_year,
+                       operating_cf AS fy_operating_cf
+                FROM cf_raw
+                WHERE MONTH(report_date) = 12
+            ),
+            cf_ytd_prev AS (
+                SELECT symbol, YEAR(report_date) AS py_year,
+                       MONTH(report_date) AS py_month,
+                       operating_cf AS py_operating_cf
+                FROM cf_raw
+            ),
+            cf AS (
+                SELECT
+                    r.symbol, r.report_date, r.operating_cf,
+                    CASE
+                        WHEN MONTH(r.report_date) = 12 THEN r.operating_cf
+                        WHEN fy.fy_operating_cf IS NOT NULL
+                             AND py.py_operating_cf IS NOT NULL
+                             THEN r.operating_cf + fy.fy_operating_cf - py.py_operating_cf
+                    END AS cf_ttm
+                FROM cf_raw r
+                LEFT JOIN cf_fy_prev fy
+                    ON r.symbol = fy.symbol AND fy.fy_year = YEAR(r.report_date) - 1
+                LEFT JOIN cf_ytd_prev py
+                    ON r.symbol = py.symbol
+                    AND py.py_year = YEAR(r.report_date) - 1
+                    AND py.py_month = MONTH(r.report_date)
+                    AND MONTH(r.report_date) != 12
             ),
             cf_ranges AS (
                 SELECT symbol, report_date, cf_ttm,
@@ -147,7 +185,7 @@ def run() -> bool:
                 GROUP BY v.symbol, v.date
             )
             SELECT
-                v.pe_ratio, v.pb_ratio,
+                v.pe_ratio, v.pe_ttm, v.pb_ratio,
                 COALESCE(v.ps_ratio, db.ps_ttm) AS ps_ratio,
                 COALESCE(v.pcf_ratio, db.pcf_ttm,
                     CASE WHEN cfr.cf_ttm IS NOT NULL AND cfr.cf_ttm != 0
@@ -160,7 +198,7 @@ def run() -> bool:
                          THEN ROUND(v.pe_ratio / ABS(fr.net_profit_yoy), 4)
                     END
                 ) AS peg_ratio,
-                v.symbol, v.date,
+                v.symbol, v.date, v.pub_date,
                 v.market_cap, v.circulating_market_cap,
                 v.total_shares, v.circulating_shares,
                 COALESCE(
@@ -194,7 +232,7 @@ def run() -> bool:
     """)
     logger.info("  stock_valuation done (%s)", _elapsed(t0))
 
-    vpath = f"{abspath}{staging_v_data}"
+    vpath = staging_v_data
     n_v, ps_n, pcf_n, peg_n, dv_n, dvttm_n, tr_n = con.execute(f"""
         SELECT count(*),
                count(CASE WHEN ps_ratio   IS NULL THEN 1 END),
@@ -220,6 +258,7 @@ def run() -> bool:
             SELECT
                 cl.symbol, cl.date::DATE date,
                 cl.open, cl.high, cl.low, cl.close, cl.pre_close,
+                cl."change", cl.change_pct,
                 CASE WHEN cl.amplitude IS NULL AND cl.pre_close IS NOT NULL AND cl.pre_close != 0
                      THEN ROUND((cl.high - cl.low) / cl.pre_close * 100, 2)
                      ELSE cl.amplitude
@@ -234,7 +273,7 @@ def run() -> bool:
     """)
     logger.info("  stock_daily done (%s)", _elapsed(t0))
 
-    dp = f"{abspath}{staging_d_data}"
+    dp = staging_d_data
     n_d, tr_n = con.execute(f"""
         SELECT count(*), count(CASE WHEN turnover_rate IS NULL THEN 1 END)
         FROM read_parquet('{dp}/**/*.parquet', hive_partitioning=true)
@@ -260,22 +299,42 @@ def run() -> bool:
 
     # Stage 3: Swap
     logger.info("Swapping staging to production...")
-    bk_v = Path(f"{MARKET}/stock_valuation_bak2")
-    bk_d = Path(f"{MARKET}/stock_daily_bak2")
-    if bk_v.exists():
-        shutil.rmtree(bk_v)
-    if bk_d.exists():
-        shutil.rmtree(bk_d)
-
-    Path(f"{MARKET}/stock_valuation").rename(bk_v)
-    Path(f"{MARKET}/stock_daily").rename(bk_d)
-    Path(staging_v_data).rename(f"{MARKET}/stock_valuation")
-    Path(staging_d_data).rename(f"{MARKET}/stock_daily")
-    shutil.rmtree(bk_v)
-    shutil.rmtree(bk_d)
+    _swap_in([
+        (staging_v_data, f"{MARKET}/stock_valuation"),
+        (staging_d_data, f"{MARKET}/stock_daily"),
+    ])
 
     logger.info("Swap done (%s)", _elapsed(t0))
     return True
+
+
+def _swap_in(pairs: list[tuple[str, str]]) -> None:
+    """把 staging 目录换到正式目录，失败时把已换掉的表全部回滚。
+
+    原实现在 rename 之间崩溃会留下"正式目录不存在"的状态，且备份紧接着
+    被 rmtree，无从恢复。这里保留备份直到全部 rename 成功。
+    """
+    backups: list[tuple[Path, Path]] = []  # (live, backup)
+    try:
+        for staging, live_str in pairs:
+            live = Path(live_str)
+            backup = live.with_name(live.name + "_bak2")
+            if backup.exists():
+                shutil.rmtree(backup)
+            if live.exists():
+                live.rename(backup)
+                backups.append((live, backup))
+            Path(staging).rename(live)
+    except Exception:
+        for live, backup in reversed(backups):
+            if live.exists():
+                shutil.rmtree(live)
+            backup.rename(live)
+        logger.exception("Swap failed, rolled back to previous data")
+        raise
+
+    for _, backup in backups:
+        shutil.rmtree(backup)
 
 
 if __name__ == "__main__":

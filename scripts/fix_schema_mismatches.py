@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 import pandas as pd
 
 from analysis_v2.core.config import MARKET_DATA_DIR
-from analysis_v2.core.schemas import TABLES, get_table_schema
+from analysis_v2.schemas import TABLES, get_table_schema
 from analysis_v2.data.router import AutoDataSource
 from analysis_v2.data_download.normalizers import DataNormalizer, _to_storage_symbol
 from analysis_v2.core.store import StoreManager

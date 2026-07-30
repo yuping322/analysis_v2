@@ -487,7 +487,11 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
     ) -> pd.DataFrame | dict[str, pd.DataFrame]:
         """获取日线行情
 
-        内部 fallback 链：东方财富(_daily_by_em) → 腾讯 → 新浪
+        内部 fallback 链（见 _DAILY_FALLBACKS）：腾讯 → 新浪 → 东方财富(_daily_by_em)。
+        注意：腾讯/新浪都不返回真实成交额（腾讯用 volume×100×close 估算，
+        新浪干脆没有该字段），也不返回换手率；只有东财 _daily_by_em 给的是
+        真实成交额 + 换手率。腾讯/新浪排在东财前面是因为东财单次请求限时 5s，
+        批量拉取时更容易超时——这是吞吐量和数据精度之间的取舍，不是 bug。
         返回: date, open, high, low, close, volume, amount
         """
         self._require_available()
@@ -743,6 +747,11 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
                 "circulating_shares",
             ]
             df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
+            if "pe_ratio" in df.columns:
+                # akshare 的 "PE(TTM)" 已经映射成 pe_ratio；pe_ttm 是
+                # stock_valuation schema 里的独立列，取值应与 pe_ratio 相同
+                # （两个 provider 的 pe_ratio 都是 TTM 口径，tushare 侧同理）。
+                df["pe_ttm"] = df["pe_ratio"]
 
             if start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
@@ -906,11 +915,18 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         try:
             norm_symbol = self._normalize_symbol(symbol)
 
-            # 东方财富 API 需要 "SH" 或 "SZ" 前缀
-            if norm_symbol.startswith("6"):
-                em_symbol = f"SH{norm_symbol}"
-            else:
-                em_symbol = f"SZ{norm_symbol}"
+            # 东方财富 API 需要 "SH"/"SZ"/"BJ" 前缀。之前按"首位数字是否为 6"
+            # 猜交易所，北交所（920xxx/8xxxxx/4xxxxx）全部被误判成 SZ，请求
+            # 会失败或拿错股票的财务数据。改为从 canonical 形态
+            # （000001.SZ / 920978.BJ 等）里直接拿真实交易所后缀。
+            from ..core.field_mapping import normalize_symbol as _canonical_symbol
+
+            try:
+                canonical = _canonical_symbol(symbol)
+                exchange = canonical.split(".", maxsplit=1)[1]
+            except (ValueError, IndexError):
+                exchange = "SH" if norm_symbol.startswith("6") else "SZ"
+            em_symbol = f"{exchange}{norm_symbol}"
 
             # 调用对应的东方财富 API (带连接错误重试)
             _API_FN = {
@@ -2518,7 +2534,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
             df = self._to_numeric_cols(df, [c for c in numeric_cols if c in df.columns])
             # 补齐 CacheTable(analyst_forecast) schema 要求的列，供 data sync 批量落盘用
             # （symbol/report_date/_source 之前未设置，落盘时会被写成全空，见
-            # core/schemas/quarterly.py::ANALYST_FORECAST 与 data_download/fetcher.py::_upsert_write）
+            # schemas/quarterly.py::ANALYST_FORECAST 与 data_download/fetcher.py::_upsert_write）
             df["symbol"] = norm_symbol
             df["report_date"] = df.index
             df["_source"] = "akshare"
@@ -2593,7 +2609,7 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
 
             # 补齐 CacheTable(shareholder) schema 要求的列，供 data sync 批量落盘用
             # （report_date/_source 之前未设置，落盘时会被写成全空，见
-            # core/schemas/quarterly.py::SHAREHOLDER 与 data_download/fetcher.py::_upsert_write）
+            # schemas/quarterly.py::SHAREHOLDER 与 data_download/fetcher.py::_upsert_write）
             df["symbol"] = norm_symbol
             df["report_date"] = df.index
             df["_source"] = "akshare"

@@ -203,7 +203,7 @@ class TestPerformanceForecastDateFilter:
 
 class TestStockHotRankSchema:
     def test_schema_registered(self):
-        from analysis_v2.core.schemas import TABLES
+        from analysis_v2.schemas import TABLES
 
         schema = TABLES.get("stock_hot_rank")
         assert schema is not None, "stock_hot_rank schema not registered"
@@ -214,7 +214,7 @@ class TestStockHotRankSchema:
         assert "hot_rank" in schema.schema
 
     def test_all_news_schemas_have_provider_or_handler(self):
-        from analysis_v2.core.schemas import TABLES
+        from analysis_v2.schemas import TABLES
 
         # policy_news / interactive_qa 已于 2026-07-29 取消 CacheTable 注册
         # （数据稀疏 + 需 NLP 管线，见 core/schemas/news_event.py 顶部注释、
@@ -259,7 +259,7 @@ class TestAutoUpdateCoverage:
     @patch("analysis_v2.data_download.fetcher.get_table_schema")
     @patch("analysis_v2.data_download.fetcher._table_handlers")
     def test_non_event_tables_included_in_daily_only(self, mock_handlers, mock_schema):
-        from analysis_v2.core.schemas.base import CacheTable
+        from analysis_v2.schemas.base import CacheTable
 
         mock_handlers.__contains__.return_value = True
 

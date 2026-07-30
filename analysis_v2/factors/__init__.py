@@ -277,7 +277,17 @@ def _lazy_load_factor(_name: str) -> bool:
             if SKIP_INTRADAY_FACTORS and mod_name in _INTRADAY_MODULE_NAMES:
                 _loaded_modules.add(mod_name)
                 continue
-            _import_factor_module(mod_name)
+            try:
+                _import_factor_module(mod_name)
+            except Exception:
+                # 导入失败时放回队首再抛出。否则该模块既已离队、又未记入
+                # _loaded_modules，等于被永久丢弃：它定义的所有因子在本
+                # 进程余生里都只会报 "Unknown factor"，即使失败原因（磁盘/
+                # 内存抖动等）早已消失也不会重试。放回队首可让下次 get()
+                # 重新尝试，同时保持"出队即拥有"的语义以兼容重入
+                # （因子模块导入过程中可能嵌套触发 FactorRegistry.get()）。
+                _pending_loads.insert(0, mod_name)
+                raise
             any_loaded = True
     # trend_efficiency 不在 _LAZY_FACTOR_MODULES 中，单独处理
     if "trend_efficiency" not in _loaded_modules:

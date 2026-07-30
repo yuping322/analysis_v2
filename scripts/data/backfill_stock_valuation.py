@@ -37,7 +37,7 @@ import pyarrow.parquet as pq
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from analysis_v2.core.config import MARKET_DATA_DIR
-from analysis_v2.core.schemas.base import TABLES
+from analysis_v2.schemas.base import TABLES
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("backfill_sv")
