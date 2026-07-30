@@ -233,14 +233,15 @@ def detect_schema_drift(
 ) -> dict[str, str]:
     """检测指定表所有分区的 schema 漂移。
 
-    检查每个分区中 date 列的类型一致性。
+    检查每个分区中分区列（多数表是 ``date``，也有 ``announce_date`` /
+    ``pub_date`` 等）的类型一致性。
     记录为 canonical 类型的差异（date32[day] 为标准，其余为漂移）。
 
     Args:
         table_name: 表名
 
     Returns:
-        {partition_value: date_column_type} 字典 — 所有类型不是 date32[day] 的分区
+        {partition_value: partition_column_type} 字典 — 所有类型不是 date32[day] 的分区
     """
     import pyarrow.parquet as pq
 
@@ -273,12 +274,12 @@ def detect_schema_drift(
         except Exception:
             continue
 
-        if "date" not in pf.schema_arrow.names:
-            # Missing date column entirely → drift
+        if partition_by not in pf.schema_arrow.names:
+            # Missing partition column entirely → drift
             drift[pv] = "(missing)"
             continue
 
-        dt_type = str(pf.schema_arrow.field("date").type)
+        dt_type = str(pf.schema_arrow.field(partition_by).type)
         if "date32" not in dt_type:
             drift[pv] = dt_type
 

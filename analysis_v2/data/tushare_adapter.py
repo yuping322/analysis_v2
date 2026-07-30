@@ -29,6 +29,58 @@ from .abstract_data_source import (
 logger = logging.getLogger(__name__)
 
 
+class _RetryingProApi:
+    """透明代理 tushare pro_api 实例，让每次方法调用自动带限流重试。
+
+    tushare pro_api 的方法都是远程调用，容易撞 "频率超限(500次/分钟)"。
+    在这个代理出现之前，全文件只有 4 处调用点手动走 ``_call_pro_with_retry``，
+    其余 120+ 处都是裸的 ``self._pro.method(...)``，完全没有重试保护——
+    包括最热的 ``get_stock_daily`` / ``get_adj_factor``，以及被当作回调传给
+    tushare SDK 自己的 ``pro_bar()``（如 ``self._ts.pro_bar(api=self._pro, ...)``）
+    内部触发的调用。把重试下沉到属性访问这一层，可以透明覆盖所有这些路径，
+    不需要逐个调用点手动改造成 ``_call_pro_with_retry("method", ...)``。
+    """
+
+    def __init__(
+        self,
+        pro: object,
+        patterns: tuple[str, ...],
+        sleep_sec: float,
+        max_retries: int,
+    ) -> None:
+        self._pro = pro
+        self._patterns = patterns
+        self._sleep_sec = sleep_sec
+        self._max_retries = max_retries
+
+    def __getattr__(self, name: str):
+        attr = getattr(self._pro, name)
+        if not callable(attr):
+            return attr
+
+        def _wrapped(*args, **kwargs):
+            last_exc: Exception | None = None
+            for attempt in range(self._max_retries + 1):
+                try:
+                    return attr(*args, **kwargs)
+                except Exception as e:
+                    last_exc = e
+                    msg = str(e)
+                    if not any(p in msg for p in self._patterns):
+                        raise
+                    if attempt < self._max_retries:
+                        logger.debug(
+                            "  tushare %s rate-limited, sleep %.1fs and retry (attempt %d/%d)",
+                            name, self._sleep_sec, attempt + 1, self._max_retries,
+                        )
+                        time.sleep(self._sleep_sec)
+                        continue
+                    raise
+            raise last_exc  # type: ignore[misc]
+
+        return _wrapped
+
+
 class TushareDataSource(AbstractDataSource):
     """Tushare Pro 数据源实现"""
 
@@ -48,11 +100,19 @@ class TushareDataSource(AbstractDataSource):
 
             self._ts = ts
             ts.set_token(self._token)
-            self._pro = ts.pro_api(timeout=30)
+            raw_pro = ts.pro_api(timeout=30)
             # SDK 硬编码走 http://api.waditu.com/dataapi；部分网络出口只放行 https，
             # 会被 403 静默吞成空 DataFrame（DataApi.query 的 `if res: ... else: return
             # pd.DataFrame()`）。强制 https 是 http 的严格超集，两种网络环境都兼容。
-            self._pro._DataApi__http_url = "https://api.waditu.com/dataapi"
+            raw_pro._DataApi__http_url = "https://api.waditu.com/dataapi"
+            # self._pro 从此是自动重试代理（见 _RetryingProApi），本文件里
+            # 全部 self._pro.<method>() 调用都会透明获得限流重试。
+            self._pro = _RetryingProApi(
+                raw_pro,
+                patterns=self._RATE_LIMIT_PATTERNS,
+                sleep_sec=self._RATE_LIMIT_SLEEP_SEC,
+                max_retries=self._RATE_LIMIT_MAX_RETRIES,
+            )
         except ImportError:
             raise RuntimeError("tushare 未安装。运行: pip install tushare")
 
@@ -67,8 +127,19 @@ class TushareDataSource(AbstractDataSource):
         sleep 1.2s 足以让最早一次请求滑出窗口。重试 1 次足够覆盖
         per-symbol fallback 模式下偶发撞限流的场景；持续撞限流说明
         上游并发过高，应由调用方降低并发（--workers 1）。
+
+        self._pro 在生产环境下已经是 _RetryingProApi 代理（见 _ensure_pro），
+        这里特意拿代理内部包的原始 pro 对象来调，避免代理自己的重试逻辑
+        和这里的重试逻辑相互嵌套（等价于 2×2 次尝试）。测试里 self._pro
+        通常是裸 MagicMock，直接用它本身——不能用
+        ``getattr(self._pro, "_pro", self._pro)``，因为 MagicMock 会把
+        ``_pro`` 当成任意属性自动生成一个新的子 mock 而不是抛
+        AttributeError，那样会悄悄拿到一个测试没配置过的假对象。
         """
-        api = getattr(self._pro, api_name)
+        raw_pro = (
+            self._pro._pro if isinstance(self._pro, _RetryingProApi) else self._pro
+        )
+        api = getattr(raw_pro, api_name)
         last_exc: Exception | None = None
         for attempt in range(self._RATE_LIMIT_MAX_RETRIES + 1):
             try:
@@ -189,7 +260,16 @@ class TushareDataSource(AbstractDataSource):
                             )
                             df["adj_factor"] = df["adj_factor"].astype(float)
                             if adj == "qfq":
-                                latest_factor = df["adj_factor"].iloc[-1]
+                                # tushare pro.daily() 按 trade_date 倒序返回（最新在
+                                # 前）；merge 保留左表（df）顺序，所以合并后仍是倒序。
+                                # 原来的 iloc[-1] 拿到的其实是本次请求窗口里最旧的
+                                # 一天，导致 qfq 锚点用反、整段价格缩放系数错误。
+                                # 显式按 trade_date 排序后取最新一行，
+                                # 与 tushare 官方 pro_bar() 的 qfq 锚点定义
+                                # （fcts['adj_factor'][0]，即请求窗口内最新一天）一致。
+                                latest_factor = df.sort_values(
+                                    "trade_date", ascending=False
+                                )["adj_factor"].iloc[0]
                                 for col in ["open", "high", "low", "close"]:
                                     if col in df.columns:
                                         df[col] = (
@@ -373,7 +453,13 @@ class TushareDataSource(AbstractDataSource):
                     batch = self._call_pro_with_retry(
                         "daily_basic",
                         trade_date=ts_date,
-                        fields="trade_date,pe,pe_ttm,pb,ps,ps_ttm,pcf_ttm,total_mv,circ_mv,turnover_rate,dv_ratio,dv_ttm",
+                        # ts_code 必须显式请求：tushare 只返回 fields 里列出的列，
+                        # 少了它下面 batch["ts_code"] 直接 KeyError，这个 bulk 优化
+                        # 从未真正生效过，静默 fallback 回了 per-symbol 循环。
+                        # pcf_ttm 不是 daily_basic 的合法字段（该接口没有这一列），
+                        # 请求它没有意义，pcf_ratio 由 compute_derived_columns.py
+                        # 从 operating_cf TTM 另算。
+                        fields="ts_code,trade_date,pe,pe_ttm,pb,ps,ps_ttm,total_mv,circ_mv,turnover_rate,dv_ratio,dv_ttm",
                     )
                     if batch is not None and not batch.empty:
                         ts_symbols = {self._normalize_symbol(s): s for s in symbol}
@@ -384,7 +470,6 @@ class TushareDataSource(AbstractDataSource):
                                 columns={
                                     "trade_date": "date",
                                     "turnover_rate": "turnover_ratio",
-                                    "pcf_ttm": "pcf_ratio",
                                     "pe": "pe_ratio_static",
                                     "pe_ttm": "pe_ratio",
                                     "pb": "pb_ratio",
@@ -397,13 +482,17 @@ class TushareDataSource(AbstractDataSource):
                             for col in ("market_cap", "circulating_market_cap"):
                                 if col in batch.columns:
                                     batch[col] = batch[col] * 10000  # 万→元
+                            if "pe_ratio" in batch.columns:
+                                # tushare 的 pe_ttm 就是 TTM 市盈率，pe_ratio 已经是
+                                # 该值；pe_ttm 是 schema 独立列，两者取值理应相同。
+                                batch["pe_ttm"] = batch["pe_ratio"]
                             batch["date"] = pd.to_datetime(batch["date"])
                             batch["_source"] = "tushare"
 
                             # 丢弃与 per-symbol 路径不一致的多余列（防止 schema 漂移）
                             expected_cols = {
-                                "date", "pe_ratio_static", "pe_ratio", "pb_ratio",
-                                "ps_ratio_static", "ps_ratio", "pcf_ratio", "market_cap",
+                                "date", "pe_ratio_static", "pe_ratio", "pe_ttm", "pb_ratio",
+                                "ps_ratio_static", "ps_ratio", "market_cap",
                                 "circulating_market_cap", "dv_ratio", "dv_ttm", "turnover_ratio",
                                 "_source", "ts_code",
                             }
@@ -430,7 +519,7 @@ class TushareDataSource(AbstractDataSource):
                 ts_code=ts_symbol,
                 start_date=self._normalize_date(start_date) if start_date else None,
                 end_date=self._normalize_date(end_date) if end_date else None,
-                fields="trade_date,pe,pe_ttm,pb,ps,ps_ttm,pcf_ttm,total_mv,circ_mv,turnover_rate,dv_ratio,dv_ttm",
+                fields="trade_date,pe,pe_ttm,pb,ps,ps_ttm,total_mv,circ_mv,turnover_rate,dv_ratio,dv_ttm",
             )
             if df is None or df.empty:
                 return pd.DataFrame()
@@ -446,13 +535,16 @@ class TushareDataSource(AbstractDataSource):
                     "circ_mv": "circulating_market_cap",
                     "dv_ratio": "dv_ratio",
                     "dv_ttm": "dv_ttm",
-                                    "pcf_ttm": "pcf_ratio",
                 }
             )
             if "market_cap" in df.columns:
                 df["market_cap"] = df["market_cap"] * 10000
             if "circulating_market_cap" in df.columns:
                 df["circulating_market_cap"] = df["circulating_market_cap"] * 10000
+            if "pe_ratio" in df.columns:
+                # tushare pe_ttm 就是 TTM 市盈率，pe_ratio 已经是该值；
+                # pe_ttm 是 schema 独立列，两者取值理应相同。
+                df["pe_ttm"] = df["pe_ratio"]
             if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
@@ -492,108 +584,127 @@ class TushareDataSource(AbstractDataSource):
     # ==================== 3. 财务数据 ====================
 
     # 标准列名映射 - income表
+    # 标准列名映射 - income 表
+    #
+    # 之前这里的 key 是 JoinQuant/东财风格（revenue/net_profit_parent/
+    # sale_expense 等），不是 tushare income() 接口的真实字段名（tushare
+    # 是 n_income/n_income_attr_p/sell_exp 这一套），rename 从未命中过任何
+    # 列，keep_cols 过滤后基本只剩 pub_date。这里改成 tushare 官方文档字段名。
     _INCOME_COL_MAP = {
         "revenue": "operating_revenue",
         "total_revenue": "total_revenue",
-        "cost": "operating_cost",
-        "operate_cost": "operating_cost",
+        "oper_cost": "operating_cost",
+        "total_cogs": "total_operating_cost",
         "operate_profit": "operating_profit",
         "total_profit": "total_profit",
-        "net_profit": "net_profit",
-        "net_profit_parent": "net_profit_parent",
-        "parent_netprofit": "net_profit_parent",
-        "sale_expense": "sale_expense",
-        "admin_expense": "admin_expense",
-        "manage_expense": "admin_expense",
-        "financial_expense": "financial_expense",
-        "rd_expense": "research_expense",
+        "n_income": "net_profit",
+        "n_income_attr_p": "net_profit_parent",
+        "net_after_nr_lp_correct": "adjusted_net_profit",
+        "sell_exp": "sale_expense",
+        "admin_exp": "admin_expense",
+        "fin_exp": "financial_expense",
+        "rd_exp": "research_expense",
         "invest_income": "invest_income",
-        "eps": "eps",
-        "diluted_eps": "diluted_eps",
         "basic_eps": "eps",
+        "diluted_eps": "diluted_eps",
         "income_tax": "income_tax_expense",
-        "income_tax_expense": "income_tax_expense",
-        "adjusted_net_profit": "adjusted_net_profit",
-        "deduct_parent_netprofit": "adjusted_net_profit",
     }
 
-    # 标准列名映射 - balance表
+    # 标准列名映射 - balancesheet 表
     _BALANCE_COL_MAP = {
         "total_assets": "total_assets",
-        "total_liabilities": "total_liabilities",
-        "total_equity": "total_equity",
-        "parent_equity": "equity_parent",
-        "current_assets": "current_assets",
-        "current_liabilities": "current_liabilities",
-        "noncurrent_assets": "non_current_assets",
-        "noncurrent_liabilities": "non_current_liabilities",
-        "inventory": "inventory",
-        "accounts_receivable": "accounts_receivable",
-        "accounts_payable": "accounts_payable",
-        "cash_equivalents": "cash_equivalents",
-        "fixed_assets": "fixed_assets",
-        "intangible_assets": "intangible_assets",
-        "total_shares": "total_shares",
+        "total_liab": "total_liabilities",
+        "total_hldr_eqy_inc_min_int": "total_equity",
+        "total_hldr_eqy_exc_min_int": "equity_parent",
+        "total_cur_assets": "current_assets",
+        "total_cur_liab": "current_liabilities",
+        "total_nca": "non_current_assets",
+        "total_ncl": "non_current_liabilities",
+        "inventories": "inventory",
+        "accounts_receiv": "accounts_receivable",
+        "acct_payable": "accounts_payable",
+        "money_cap": "cash_equivalents",
+        "fix_assets": "fixed_assets",
+        "intan_assets": "intangible_assets",
+        "total_share": "total_shares",
     }
 
-    # 标准列名映射 - cashflow表
+    # 标准列名映射 - cashflow 表
     _CASHFLOW_COL_MAP = {
-        "net_operate_cash_flow": "net_operate_cash_flow",
-        "operate_cash_flow": "net_operate_cash_flow",
-        "goods_sale_cash": "goods_service_cash",
-        "sales_goods_cash": "goods_service_cash",
-        "net_invest_cash_flow": "net_invest_cash_flow",
-        "net_finance_cash_flow": "net_finance_cash_flow",
-        "change_in_cash": "change_in_cash",
+        "n_cashflow_act": "net_operate_cash_flow",
+        "c_fr_sale_sg": "goods_service_cash",
+        "n_cashflow_inv_act": "net_invest_cash_flow",
+        "n_cash_flows_fnc_act": "net_finance_cash_flow",
+        "n_incr_cash_cash_equ": "change_in_cash",
     }
 
-    # 财务指标列名映射
+    # 财务指标列名映射 - fina_indicator 表
+    #
+    # roe/roa/current_ratio/quick_ratio/eps/bps 本来就是 tushare 真实字段名，
+    # 之前没错；错的是下面这几个：tushare 字段名和 schema 目标名撞了同一个
+    # key（如 "roa" 既是 tushare 字段又恰好是目标名，纯属巧合），
+    # gross_profit_margin/net_profit_margin/debt_to_asset/asset_turnover/
+    # inventory_turnover/receivables_turnover 这几个 key 全部不存在于
+    # fina_indicator（真实字段少一个下划线或叫别的名字），revenue/net_profit
+    # 这两个绝对值字段 fina_indicator 根本不提供（它是比率+每股指标表，
+    # 绝对值请走 get_financial 的 income 表），一并删除避免误导。
     _INDICATOR_COL_MAP = {
         "roe": "roe",
-        "roe_avg": "roe",
+        "roe_waa": "roe",
         "roa": "roa",
-        "roa_avg": "roa",
-        "gross_profit_margin": "gross_profit_margin",
-        "net_profit_margin": "net_profit_margin",
-        "debt_to_asset": "debt_to_asset",
+        "grossprofit_margin": "gross_profit_margin",
+        "netprofit_margin": "net_profit_margin",
+        "debt_to_assets": "debt_to_asset",
         "current_ratio": "current_ratio",
         "quick_ratio": "quick_ratio",
-        "asset_turnover": "asset_turnover",
-        "inventory_turnover": "inventory_turnover",
-        "receivables_turnover": "receivables_turnover",
+        "assets_turn": "asset_turnover",
+        "inv_turn": "inventory_turnover",
+        "ar_turn": "receivables_turnover",
         "eps": "eps",
-        "basic_eps": "eps",
         "bps": "bps",
-        "revenue": "revenue",
-        "operating_revenue": "revenue",
-        "net_profit": "net_profit",
     }
+
+    # 报表期区间过滤：Q1/H1/9M/FY 按 end_date 月份判断，annual 只留 12 月，
+    # ttm 取最近 4 期。与 akshare get_financial 的 period 语义保持一致。
+    def _filter_by_period(self, df: pd.DataFrame, period: ReportPeriod) -> pd.DataFrame:
+        if period == "annual":
+            return df[df.index.month == 12]
+        if period == "ttm":
+            return df.tail(4)
+        return df
 
     def get_financial(
         self, symbol: str, table: FinancialTable, period: ReportPeriod = "quarterly"
     ) -> pd.DataFrame:
+        """获取单只股票的财务三大报表（合并报表口径）。
+
+        report_type='1' 过滤合并报表：tushare income/balancesheet/cashflow
+        默认对同一 end_date 会返回多种 report_type（合并/母公司/调整前/
+        调整后等），不过滤会导致同一 end_date 出现多行、下游 set_index
+        后产生重复索引。'1' 是 tushare 官方文档定义的"合并报表"，
+        与 get_finance_indicators／akshare get_financial 的默认口径一致。
+        """
+        api_name = {"income": "income", "balance": "balancesheet", "cashflow": "cashflow"}.get(table)
+        if api_name is None:
+            return pd.DataFrame()
+        col_map = {
+            "income": self._INCOME_COL_MAP,
+            "balance": self._BALANCE_COL_MAP,
+            "cashflow": self._CASHFLOW_COL_MAP,
+        }[table]
         try:
             self._ensure_pro()
             ts_symbol = self._normalize_symbol(symbol)
-            if table == "income":
-                df = self._pro.income(ts_code=ts_symbol)
-            elif table == "balance":
-                df = self._pro.balancesheet(ts_code=ts_symbol)
-            elif table == "cashflow":
-                df = self._pro.cashflow(ts_code=ts_symbol)
-            else:
-                return pd.DataFrame()
+            df = getattr(self._pro, api_name)(ts_code=ts_symbol)
             if df is None or df.empty:
                 return pd.DataFrame()
 
-            # 选择性映射：只转换存在的列
-            if table == "income":
-                col_map = self._INCOME_COL_MAP
-            elif table == "balance":
-                col_map = self._BALANCE_COL_MAP
-            else:
-                col_map = self._CASHFLOW_COL_MAP
+            if "report_type" in df.columns:
+                df = df[df["report_type"].astype(str) == "1"]
+            if df.empty:
+                return pd.DataFrame()
 
+            # 选择性映射：只转换存在的列
             rename_dict = {k: v for k, v in col_map.items() if k in df.columns}
             df = df.rename(columns=rename_dict)
 
@@ -604,6 +715,11 @@ class TushareDataSource(AbstractDataSource):
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
+            df = df.sort_index()
+            df = df[~df.index.duplicated(keep="last")]
+            df = self._filter_by_period(df, period)
+            if df.empty:
+                return pd.DataFrame()
             # 只保留映射后的标准列 + pub_date
             canonical_cols = set(v for v in rename_dict.values())
             canonical_cols.add("pub_date")
@@ -638,6 +754,10 @@ class TushareDataSource(AbstractDataSource):
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)
+            df = df.sort_index()
+            # 同一 end_date 可能有多次修订（初次披露/更正），保留公告日最新的一条，
+            # 避免下游按 date 索引时拿到重复行。
+            df = df[~df.index.duplicated(keep="last")]
             # 只保留映射后的标准列 + pub_date
             canonical_cols = set(v for v in rename_dict.values())
             canonical_cols.add("pub_date")
@@ -918,7 +1038,9 @@ class TushareDataSource(AbstractDataSource):
         **与东财数据源的区别**：此处使用 TuShare ``moneyflow``（特大/大/中/小单买卖额，
         与 ``abstract_data_source`` / 缓存 ``money_flow`` 表语义一致）。
         不再使用 ``moneyflow_hsgt``（个股维度下偏沪深港通通道，与大中小单含义不同）。
-        金额单位为 **元**：检测结果量级像是「万元」时统一乘 ``1e4``。
+        金额单位为 **元**：tushare moneyflow 接口官方文档固定单位是"万元"，
+        无条件乘 ``1e4``（不按数值量级猜测——超大盘股单日资金流可能就超过
+        50 亿元，用量级判断会误判成"已经是元"而漏乘）。
 
         输出列（向后兼容）：
             - 净额（已有）：``net_inflow``, ``super_large_net_inflow``, ``large_net_inflow``,
@@ -991,17 +1113,19 @@ class TushareDataSource(AbstractDataSource):
             else:
                 out["net_inflow"] = pd.NA
 
-            cand = pd.concat(
-                [out["net_inflow"].dropna().abs()]
-                + [out[c].dropna().abs() for c in tier_cols]
-                + [out[c].dropna().abs() for c in raw_amount_cols],
-                ignore_index=True,
-            )
-            scale = 1e4 if not cand.empty and float(cand.max()) < 5e5 else 1.0
+            # tushare moneyflow 接口的金额字段官方文档固定单位是"万元"
+            # （buy_*_amount / sell_*_amount / net_mf_amount 均是），不是按数值
+            # 量级猜的。之前用 "abs(max) < 5e5 才当作万元" 的启发式：
+            # 1) 超大盘股单日资金流可能就超过 50 亿元（5e5 万元），会被误判成
+            #    "已经是元" 而漏乘 1e4，少算 10000 倍；
+            # 2) MoneyFlowLoader._normalize_units 对同一份数据又做了一次几乎
+            #    相同的猜测式缩放，两层叠加会把同一个值放大 1e8 倍
+            #    （该 loader 侧的启发式已在这版删除，这里改成无条件缩放，
+            #    从根上保证只缩放一次）。
             money_cols = ["net_inflow"] + [d for _, d in tier_specs] + raw_amount_cols
             for c in money_cols:
                 if c in out.columns:
-                    out[c] = pd.to_numeric(out[c], errors="coerce") * scale
+                    out[c] = pd.to_numeric(out[c], errors="coerce") * 1e4
 
             out = out.dropna(subset=["date"]).sort_values("date").copy()
             out = out.set_index(pd.DatetimeIndex(out["date"], name="date"))
@@ -2767,6 +2891,20 @@ class TushareDataSource(AbstractDataSource):
         与原 get_valuation() 不同：后者仅提取 PE/PB/MV 子集并做单位换算；
         本方法返回 tushare daily_basic API 的原始字段，
         用于 compute_derived_columns.py 的 post-sync 补全流水线。
+
+        字段说明（对照 tushare daily_basic 官方文档）：
+        - 请求的是 float_share（流通股本），不是 circulating_shares——
+          后者不是 daily_basic 的合法字段名，请求它不会报错但永远拿不到值，
+          回传后统一 rename 为 schema 用的 circulating_shares。
+        - pcf_ttm 在 daily_basic 上根本不存在，之前请求它纯属无效字段，
+          pcf_ratio 由 compute_derived_columns.py 从 operating_cf TTM 另算。
+        - turnover_rate / turnover_rate_f：tushare 原始返回是百分数点
+          （如 1.23 表示 1.23%）。但 stock_daily.turnover_rate 这一列的
+          既定单位是"小数"（如 0.0123）——baostock/akshare/eastmoney 三个
+          独立 adapter 对同一语义字段全部除以 100，是这条列已经确立的约定。
+          compute_derived_columns.py 会用 COALESCE(stock_daily.turnover_rate,
+          daily_basic.turnover_rate_f) 把两边拼进同一列，这里不除以 100 会
+          让同一列里混进 100 倍单位差的数据。
         """
         try:
             self._ensure_pro()
@@ -2776,11 +2914,16 @@ class TushareDataSource(AbstractDataSource):
                 ts_code=ts_symbol,
                 start_date=self._normalize_date(start_date) if start_date else None,
                 end_date=self._normalize_date(end_date) if end_date else None,
-                fields="trade_date,pe_ttm,pb,ps_ttm,pcf_ttm,total_mv,circ_mv,turnover_rate,turnover_rate_f,volume_ratio,total_share,circulating_shares,free_share,dv_ratio,dv_ttm",
+                fields="trade_date,pe_ttm,pb,ps_ttm,total_mv,circ_mv,turnover_rate,turnover_rate_f,volume_ratio,total_share,float_share,free_share,dv_ratio,dv_ttm",
             )
             if df is None or df.empty:
                 return pd.DataFrame()
-            df = df.rename(columns={"trade_date": "date"})
+            df = df.rename(
+                columns={"trade_date": "date", "float_share": "circulating_shares"}
+            )
+            for col in ("turnover_rate", "turnover_rate_f"):
+                if col in df.columns:
+                    df[col] = pd.to_numeric(df[col], errors="coerce") / 100.0
             if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")

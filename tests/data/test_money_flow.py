@@ -51,18 +51,15 @@ def test_sector_flow(mock_ds):
     assert len(df) == 1
 
 
-def test_normalize_units_wan_to_yuan():
-    loader = MoneyFlowLoader(data_source=None)
-    df = pd.DataFrame({"net_inflow": [1.0, 2.0], "date": ["a", "b"]})
-    result = loader._normalize_units(df)
-    assert result["net_inflow"].iloc[0] == 1e4
-
-
-def test_normalize_units_yuan_unchanged():
-    loader = MoneyFlowLoader(data_source=None)
-    df = pd.DataFrame({"net_inflow": [1e8, 2e8], "date": ["a", "b"]})
-    result = loader._normalize_units(df)
-    assert result["net_inflow"].iloc[0] == 1e8
+def test_stock_flow_does_not_rescale_adapter_output(mock_ds):
+    """单位统一由 adapter 层负责；loader 不应该再对已经是"元"的数据做任何
+    基于数值量级的二次缩放（旧的 _normalize_units 启发式已删除——它会和
+    adapter 自己的单位换算重复叠加，且逐列独立判断会破坏"四档资金流之和
+    等于净额"这个不变量）。"""
+    loader = MoneyFlowLoader(data_source=mock_ds)
+    df = loader.stock_flow("000001.SZ")
+    assert df["net_inflow"].iloc[0] == 1e8
+    assert df["small_net_inflow"].iloc[0] == 2e7
 
 
 def test_empty_data(mock_ds):
