@@ -26,15 +26,84 @@ from typing import Any
 import pandas as pd
 
 from ..core.cache.memory import DataCache, make_cache_key
+from ..schemas.base import OperationDef, RetrySpec
 from ._error import RETRYABLE_EXCEPTIONS
+from ._registry import AutoRegistry
 from .abstract_data_source import (
     AbstractDataSource,
     DataSourceContext,
 )
+from .adapter_discovery import discover_adapters
 from .field_merge import FieldMergeEngine, MergeCache, MergeResult
 from .merge_configs import get_merge_config
 
 logger = logging.getLogger(__name__)
+
+# 直接写在 AbstractDataSource 类体里、不属于任何 Mixin 抽象接口的方法
+# （get_dividend_plan/get_stock_comment/get_technical_ranking/get_fund_share/
+# get_stock_list），以及只在个别 adapter 上临时实现、从未进入过任何接口定义
+# 的方法（is_available/get_sector_fund_flow/get_stock_hk_daily）。这些没有
+# Mixin 归属，无法通过 RegistryMeta 自动注册，在这里显式登记一次。
+_LEGACY_OPERATIONS = (
+    OperationDef(method="get_dividend_plan", route_category="financials", skip_cache=False),
+    OperationDef(method="get_stock_comment", route_category="auxiliary", skip_cache=False),
+    OperationDef(
+        method="get_technical_ranking", route_category="auxiliary", skip_cache=False
+    ),
+    OperationDef(
+        method="get_fund_share",
+        route_category="funds",
+        retry=RetrySpec(max_retries=2, backoff=1.0, backoff_factor=2.0),
+        skip_cache=False,
+        api_expose=False,
+    ),
+    OperationDef(
+        method="get_stock_list",
+        route_category="auxiliary",
+        result_type="list",
+        skip_cache=False,
+        api_expose=False,
+    ),
+    OperationDef(method="is_available", route_category=None, skip_cache=False),
+    OperationDef(method="get_sector_fund_flow", route_category=None, skip_cache=False),
+    OperationDef(method="get_stock_hk_daily", route_category=None, skip_cache=False),
+)
+
+def _os_environ_truthy(env_var: str) -> bool:
+    import os as _os
+
+    return _os.environ.get(env_var, "").lower() in ("1", "true", "yes")
+
+
+_legacy_ops_registered = False
+
+
+def _ensure_legacy_operations_registered() -> None:
+    global _legacy_ops_registered
+    if _legacy_ops_registered:
+        return
+    AutoRegistry.get().register_legacy_operations(_LEGACY_OPERATIONS)
+    _legacy_ops_registered = True
+
+
+_RESULT_TYPE_MAP: dict[str, type] = {
+    "dataframe": pd.DataFrame,
+    "dict": dict,
+    "list": list,
+    "datetime_index": pd.DatetimeIndex,
+}
+
+
+def _resolve_router_category(
+    router_category: dict[str, tuple[str, dict]],
+) -> dict[str, tuple]:
+    resolved = {}
+    for method, (category, extra) in router_category.items():
+        e = dict(extra)
+        if "_result_type" in e:
+            e["_result_type"] = _RESULT_TYPE_MAP[e["_result_type"]]
+        resolved[method] = (category, e)
+    return resolved
 
 import os as _os
 
@@ -55,22 +124,19 @@ def get_default_timeout() -> float:
     return _SOURCE_CALL_TIMEOUT
 
 
+# _SOURCE_CALL_TIMEOUT_OVERRIDES / _RETRY_CONFIG / _ROUTER_CATEGORY / _METHOD_ALIAS_TABLE
+# 全部只从 Mixin 的 TableDef/OperationDef 派生（不依赖任何 adapter 的
+# SourceSpec），所以可以在模块导入时就 eager 求值 —— 这跟以前手写 dict
+# literal 的求值时机完全一致，不会提前触发 adapter 的重型 import。
+# _METHOD_PRIORITY / _METHOD_SOURCE_STRATEGY / _DEFAULT_PRIORITY 需要
+# adapter 的 SourceBinding 数据，改为懒加载（见 _ensure_routing_initialized），
+# 保持"只有真正构造 AutoDataSource 时才 import adapter 模块"这条既有约束
+# （akshare 的 py_mini_racer patch 等重型/易崩溃初始化不能被提前触发）。
+_ensure_legacy_operations_registered()
+_EAGER_SNAPSHOT = AutoRegistry.get().build()
+
 # Per-method timeout overrides (seconds).
-# Methods that make multiple sequential HTTP requests (e.g., financial reports)
-# need more time than the default _SOURCE_CALL_TIMEOUT.
-_SOURCE_CALL_TIMEOUT_OVERRIDES: dict[str, float] = {
-    "get_stock_daily": 10.0,
-    "get_index_daily": 15.0,
-    "get_financial": 180.0,
-    "get_limit_list": 120.0,
-    "get_institutional_research": 30.0,
-    "get_margin_trading": 120.0,
-    "get_dragon_tiger_summary": 600.0,
-    # 集合竞价获取 tick 数据需要更长时间（AKShare 逐笔 HTTP）
-    "get_call_auction": 20.0,
-    # 新闻类接口需要更长时间（akshare 5 源并发 HTTP）
-    "get_news_flash": 30.0,
-}
+_SOURCE_CALL_TIMEOUT_OVERRIDES: dict[str, float] = _EAGER_SNAPSHOT.timeout_overrides
 
 
 class ErrorType(Enum):
@@ -137,73 +203,10 @@ class CircuitBreaker:
         self._last_failure[source] = time.time()
 
 
-_RETRY_CONFIG = {
-    "get_stock_daily": {"max_retries": 0, "backoff": 0.5, "backoff_factor": 1.0},
-    "get_index_daily": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_valuation": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
-    "get_daily_basic": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
-    "get_financial": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
-    "get_finance_indicators": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
-    "get_dividend": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_north_money_holdings": {
-        "max_retries": 2,
-        "backoff": 2.0,
-        "backoff_factor": 2.0,
-    },
-    "get_north_money": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_money_flow": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_index_components": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_index_spot": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
-    "get_index_minute": {"max_retries": 1, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_industry_daily": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_trading_calendar": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
-    "get_industry_list": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
-    "get_etf_list": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
-    "get_concept_list": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
-    "get_st_stocks": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
-    "get_etf_hist": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_convert_bond_list": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
-    "get_lof_list": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
-    "get_stock_info": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_market_spot": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
-    "get_industry_classification": {
-        "max_retries": 1,
-        "backoff": 0.5,
-        "backoff_factor": 1.5,
-    },
-    "get_dragon_tiger_list": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_limit_list": {"max_retries": 1, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_institutional_research": {
-        "max_retries": 1,
-        "backoff": 1.0,
-        "backoff_factor": 2.0,
-    },
-    "get_limit_up_pool": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_limit_down_pool": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_fund_nav": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_fund_portfolio": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_fund_share": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_news_data": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_news_sources": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
-    "get_stock_news": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_news_flash": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_analyst_report": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_insider_trade": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_major_contract": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_interactive_qa": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_stock_hot_rank": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
-    "get_stock_announcement": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_eco_calendar": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_policy_news": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
-    "get_news_sentiment_daily": {
-        "max_retries": 1,
-        "backoff": 0.5,
-        "backoff_factor": 1.5,
-    },
-    "get_realtime_news": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
-    "get_realtime_hot": {"max_retries": 1, "backoff": 0.5, "backoff_factor": 1.5},
-    "get_margin_trading": {"max_retries": 3, "backoff": 2.0, "backoff_factor": 2.0},
-    "get_name_history": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
+# "_default" 不是一个真实方法名，是 get_retry_config() 未命中时的兜底，不属于
+# 任何 TableDef/OperationDef 契约，AutoRegistry 派生结果里不会有这个 key。
+_RETRY_CONFIG: dict[str, dict] = {
+    **_EAGER_SNAPSHOT.retry_config,
     "_default": {"max_retries": 2, "backoff": 1.0, "backoff_factor": 2.0},
 }
 
@@ -212,352 +215,47 @@ def get_retry_config(func_name: str) -> dict:
     return _RETRY_CONFIG.get(func_name, _RETRY_CONFIG["_default"])
 
 
-_DEFAULT_PRIORITY = {
-    "daily_ohlcv": ["eastmoney", "baostock"],
-    "valuation": ["eastmoney", "joinquant"],
-    "financials": ["eastmoney", "joinquant"],
-    "macro": ["eastmoney"],
-    "trading_events": ["eastmoney"],
-    "funds": ["eastmoney", "tushare"],
-    "northbound": ["eastmoney", "tushare"],
-    "industry": ["eastmoney"],
-    "auxiliary": ["eastmoney"],
-    "news": ["newsnow"],
-    "news_event": ["akshare", "tushare"],
-}
+# _DEFAULT_PRIORITY / _METHOD_PRIORITY / _METHOD_SOURCE_STRATEGY 需要
+# adapter 的 SourceBinding 数据（哪些源支持哪个方法、优先级、primary/backup），
+# 只有真正构造 AutoDataSource 时才需要，也只有那时才应该触发 adapter 模块的
+# import（akshare 的 py_mini_racer patch 等重型/易崩溃初始化不能被提前触发）。
+# 用空 dict 占位，实际内容由 _ensure_routing_initialized() 懒加载填充。
+_DEFAULT_PRIORITY: dict[str, list[str]] = {}
+_METHOD_PRIORITY: dict[str, list[str]] = {}
+_METHOD_SOURCE_STRATEGY: dict[str, dict] = {}
+
+_routing_initialized = False
+_routing_init_lock = threading.Lock()
 
 
-_METHOD_PRIORITY = {
-    "get_stock_daily": [
-        "tushare",
-        "akshare",
-        "tickflow",
-        "efinance",
-        "eastmoney",
-        "mootdx",
-    ],
-    "get_stock_minute": ["eastmoney", "baostock"],
-    "get_index_daily": ["eastmoney", "akshare", "baostock"],
-    "get_index_spot": ["eastmoney", "akshare", "baostock"],
-    "get_index_minute": ["akshare", "eastmoney", "baostock", "tushare"],
-    "get_valuation": ["akshare", "eastmoney", "joinquant", "tushare", "lixinger"],
-    "get_daily_basic": ["tushare", "akshare", "eastmoney"],
-    "get_financial": ["joinquant", "akshare", "eastmoney", "baostock"],
-    "get_finance_indicators": ["eastmoney", "akshare", "baostock"],
-    "get_north_money": ["eastmoney"],
-    "get_money_flow": ["eastmoney", "tushare"],
-    "get_name_history": ["akshare", "eastmoney"],
-    "get_margin_trading": ["akshare", "eastmoney"],
-    "get_trading_calendar": ["eastmoney"],
-    "get_stock_info": ["eastmoney", "akshare"],
-    "get_index_components": ["eastmoney", "akshare", "tushare", "baostock", "efinance"],
-    "get_industry_daily": ["eastmoney"],
-    "get_industry_list": ["eastmoney"],
-    "get_index_valuation": ["lixinger", "akshare", "eastmoney", "joinquant"],
-    "get_index_weight": ["tushare"],
-    "get_industry_classification": ["tushare", "akshare"],
-    "get_dragon_tiger_list": ["eastmoney"],
-    "get_dragon_tiger_summary": ["akshare", "eastmoney"],
-    "get_limit_list": ["eastmoney", "akshare"],
-    "get_institutional_research": ["eastmoney", "akshare"],
-    "get_limit_up_pool": ["eastmoney"],
-    "get_limit_down_pool": ["eastmoney"],
-    "get_fund_list": ["tushare", "eastmoney"],
-    "get_fund_nav": ["eastmoney", "tushare"],
-    "get_etf_hist": ["eastmoney", "tushare"],
-    "get_fund_portfolio": ["tushare", "eastmoney"],
-    "get_fund_share": ["tushare"],
-    "get_concept_list": ["eastmoney"],
-    "get_concept_constituents": ["eastmoney"],
-    "get_call_auction": ["eastmoney", "tushare"],
-    "get_analyst_forecast": ["joinquant", "akshare", "eastmoney"],
-    "get_dividend_plan": ["akshare"],
-    "get_peer_comparison": ["akshare"],
-    "get_management_holdings": ["akshare"],
-    "get_theme_list": ["eastmoney"],
-    "get_theme_basket": ["eastmoney"],
-    "resolve_symbol_themes": ["eastmoney"],
-    "get_share_structure": ["akshare", "tushare"],
-    "get_pledge_detail": ["tushare"],
-    "get_new_high_low_stat": ["akshare"],
-    "get_below_net_asset_stat": ["akshare"],
-    "get_market_anomalies": ["akshare"],
-    "get_esg_rating": ["akshare"],
-    "get_index_implied_vol": ["akshare"],
-    "get_stock_comment": ["akshare"],
-    "get_technical_ranking": ["akshare"],
-    "get_news_data": ["newsnow"],
-    "get_news_sources": ["newsnow"],
-    "get_stock_news": ["akshare"],
-    "get_news_flash": ["akshare", "tushare", "newsnow"],
-    "get_analyst_report": ["akshare", "tushare"],
-    "get_insider_trade": ["akshare"],
-    "get_major_contract": ["akshare"],
-    "get_interactive_qa": ["akshare", "tushare"],
-    "get_stock_hot_rank": ["akshare"],
-    "get_stock_announcement": ["akshare", "tushare"],
-    "get_eco_calendar": ["tushare"],
-    "get_policy_news": ["tushare"],
-    "get_news_sentiment_daily": [],
-    "get_realtime_news": ["newsnow"],
-    "get_realtime_hot": ["akshare"],
-    "get_commodity_futures_daily": ["akshare", "tushare"],
-    "get_gold_price": ["akshare", "eastmoney", "tushare"],
-    "get_macro_series": ["eastmoney", "tushare", "akshare"],
-    "get_block_trade": ["tushare"],
-}
+def _ensure_routing_initialized() -> None:
+    """触发 adapter discovery + AutoRegistry 重新 build，填充上面三个 dict。
 
-# Explicit primary/backup strategy for each method.
-# - primary: the trusted source for production (first tried)
-# - backup: fallback sources used only when primary fails
-# - degrade_gracefully: if True, log warning but continue when primary fails
-_METHOD_SOURCE_STRATEGY: dict[str, dict] = {
-    "get_stock_daily": {
-        "primary": ["akshare", "tushare", "eastmoney"],
-        "backup": ["tickflow", "efinance"],
-        "degrade_gracefully": True,
-    },
-    "get_valuation": {
-        "primary": ["akshare", "eastmoney"],
-        "backup": ["joinquant", "tushare", "lixinger"],
-        "degrade_gracefully": True,
-    },
-    "get_financial": {
-        "primary": ["joinquant", "baostock"],
-        "backup": ["tushare", "akshare", "eastmoney"],
-        "degrade_gracefully": True,
-    },
-    "get_finance_indicators": {
-        "primary": ["akshare"],
-        "backup": ["eastmoney", "baostock"],
-        "degrade_gracefully": True,
-    },
-    "get_index_daily": {
-        "primary": ["eastmoney"],
-        "backup": ["akshare", "baostock"],
-        "degrade_gracefully": True,
-    },
-    "get_index_spot": {
-        "primary": ["eastmoney", "akshare"],
-        "backup": [],
-        "degrade_gracefully": True,
-    },
-    "get_index_minute": {
-        "primary": ["akshare", "eastmoney"],
-        "backup": [],
-        "degrade_gracefully": True,
-    },
-    "get_north_money": {
-        "primary": ["eastmoney"],
-        "backup": [],
-        "degrade_gracefully": True,
-    },
-    "get_north_money_holdings": {
-        "primary": ["tushare"],
-        "backup": ["eastmoney"],
-        "degrade_gracefully": True,
-    },
-    "get_money_flow": {
-        "primary": ["eastmoney"],
-        "backup": ["tushare"],
-        "degrade_gracefully": True,
-    },
-    "get_analyst_forecast": {
-        "primary": ["joinquant"],
-        "backup": ["tushare", "akshare", "eastmoney"],
-        "degrade_gracefully": True,
-    },
-    "get_name_history": {
-        "primary": ["akshare", "eastmoney"],
-        "backup": [],
-        "degrade_gracefully": True,
-    },
-    # Missing tables — lixinger as fallback when eastmoney returns no data
-    "get_block_deal": {
-        "primary": ["eastmoney"],
-        "backup": ["lixinger"],
-        "degrade_gracefully": True,
-    },
-    "get_dragon_tiger_summary": {
-        "primary": ["akshare", "eastmoney"],
-        "backup": ["lixinger"],
-        "degrade_gracefully": True,
-    },
-    "get_ah_premium": {
-        "primary": ["akshare", "eastmoney"],
-        "backup": ["lixinger"],
-        "degrade_gracefully": True,
-    },
-    "get_equity_pledge": {
-        "primary": ["eastmoney"],
-        "backup": ["lixinger"],
-        "degrade_gracefully": True,
-    },
-    "get_pledge_detail": {
-        "primary": ["tushare"],
-        "degrade_gracefully": True,
-    },
-    "get_restricted_release": {
-        "primary": ["eastmoney"],
-        "backup": ["lixinger"],
-        "degrade_gracefully": True,
-    },
-    "get_shareholder_changes": {
-        "primary": ["eastmoney"],
-        "backup": ["lixinger"],
-        "degrade_gracefully": True,
-    },
-    "get_goodwill_data": {
-        "primary": ["eastmoney"],
-        "backup": ["lixinger"],
-        "degrade_gracefully": True,
-    },
-    "get_top_shareholders": {
-        "primary": ["eastmoney"],
-        "backup": ["lixinger"],
-        "degrade_gracefully": True,
-    },
-    "get_institution_holdings": {
-        "primary": ["eastmoney"],
-        "backup": ["lixinger"],
-        "degrade_gracefully": True,
-    },
-    "get_st_stocks": {
-        "primary": ["akshare", "eastmoney"],
-        "backup": ["lixinger"],
-        "degrade_gracefully": True,
-    },
-}
+    必须在第一次真正需要按 source 路由之前调用（AutoDataSource.__init__），
+    不能在模块导入时调用——否则会让 `import router` 提前拉起全部 adapter，
+    这跟以前"只有构造 AutoDataSource 才 import adapter"的懒加载语义不一致。
+    """
+    global _routing_initialized, _DEFAULT_PRIORITY, _METHOD_PRIORITY
+    global _METHOD_SOURCE_STRATEGY
+    if _routing_initialized:
+        return
+    with _routing_init_lock:
+        if _routing_initialized:
+            return
+        discover_adapters()
+        snapshot = AutoRegistry.get().build()
+        _DEFAULT_PRIORITY = snapshot.category_priority
+        _METHOD_PRIORITY = snapshot.method_priority
+        _METHOD_SOURCE_STRATEGY = snapshot.method_source_strategy
+        _routing_initialized = True
+
 
 # Secondary table mapping: methods that share a table but have different provider_method
-_METHOD_ALIAS_TABLE: dict[str, str] = {
-    "get_limit_up_pool": "limit_data",
-    "get_limit_down_pool": "limit_data",
-}
+_METHOD_ALIAS_TABLE: dict[str, str] = _EAGER_SNAPSHOT.method_alias_table
 
-_ROUTER_CATEGORY: dict[str, tuple] = {
-    "get_stock_daily": ("daily_ohlcv", {}),
-    "get_stock_minute": ("daily_ohlcv", {}),
-    "get_call_auction": ("trading_events", {}),
-    "get_valuation": ("valuation", {}),
-    "get_daily_basic": ("daily", {}),
-    "get_index_valuation": ("valuation", {}),
-    "get_financial": ("financials", {}),
-    "get_finance_indicators": ("financials", {}),
-    "get_dividend": ("financials", {}),
-    "get_index_daily": ("daily_ohlcv", {}),
-    "get_index_components": ("auxiliary", {"_result_type": list}),
-    "get_index_spot": ("auxiliary", {}),
-    "get_index_minute": ("daily_ohlcv", {}),
-    "get_index_weight": ("auxiliary", {}),
-    "get_industry_daily": ("industry", {}),
-    "get_industry_list": ("industry", {"_result_type": list}),
-    "get_industry_classification": ("industry", {}),
-    "get_bond_yield": ("macro", {}),
-    "get_market_spot": ("auxiliary", {}),
-    "get_money_flow": ("northbound", {}),
-    "get_north_money": ("northbound", {}),
-    "get_north_money_holdings": ("northbound", {}),
-    "get_analyst_forecast": ("financials", {}),
-    "get_shareholder_data": ("auxiliary", {}),
-    "get_macro_indicator": ("macro", {}),
-    "get_trading_calendar": ("auxiliary", {"_result_type": pd.DatetimeIndex}),
-    "get_stock_info": ("auxiliary", {"_result_type": dict}),
-    "get_ah_premium": ("auxiliary", {}),
-    "get_margin_trading": ("auxiliary", {}),
-    "get_dragon_tiger_list": ("trading_events", {}),
-    "get_block_trade": ("trading_events", {}),
-    "get_dragon_tiger_summary": ("trading_events", {}),
-    "get_limit_up_pool": ("trading_events", {}),
-    "get_limit_down_pool": ("trading_events", {}),
-    "get_limit_stats": ("trading_events", {}),
-    "get_limit_list": ("trading_events", {}),
-    "get_block_deal": ("trading_events", {}),
-    "get_block_deal_summary": ("trading_events", {}),
-    "get_equity_pledge": ("auxiliary", {}),
-    "get_restricted_release": ("auxiliary", {}),
-    "get_goodwill_data": ("financials", {}),
-    "get_repurchase_data": ("auxiliary", {}),
-    "get_performance_forecast": ("financials", {}),
-    "get_performance_express": ("financials", {}),
-    "get_institutional_research": ("auxiliary", {}),
-    "get_concept_list": ("industry", {}),
-    "get_concept_constituents": ("industry", {}),
-    "get_stock_industry": ("auxiliary", {"_result_type": dict}),
-    "get_name_history": ("auxiliary", {}),
-    "get_st_stocks": ("auxiliary", {"_result_type": list}),
-    "get_stock_list": ("auxiliary", {"_result_type": list}),
-    "get_etf_list": ("funds", {}),
-    "get_etf_hist": ("funds", {}),
-    "get_fund_nav": ("funds", {}),
-    "get_convert_bond_list": ("funds", {}),
-    "get_convert_bond_hist": ("funds", {}),
-    "get_fund_portfolio": ("funds", {}),
-    "get_fund_share": ("funds", {}),
-    "get_lof_list": ("funds", {}),
-    "get_fund_list": ("funds", {}),
-    "get_cpi_data": ("macro", {}),
-    "get_ppi_data": ("macro", {}),
-    "get_pmi_index": ("macro", {}),
-    "get_m2_supply": ("macro", {}),
-    "get_gdp": ("macro", {}),
-    "get_gold_price": ("macro", {}),
-    "get_crude_oil": ("macro", {}),
-    "get_commodity_futures_daily": ("macro", {}),
-    "get_shibor_rate": ("macro", {}),
-    "get_social_financing": ("macro", {}),
-    "get_foreign_trade": ("macro", {}),
-    "get_currency_exchange_rate": ("macro", {}),
-    "get_macro_series": ("macro", {}),
-    "get_top_shareholders": ("auxiliary", {}),
-    "get_top10_float_shareholders": ("auxiliary", {}),
-    "get_institution_holdings": ("auxiliary", {}),
-    "get_shareholder_changes": ("auxiliary", {}),
-    "get_news_data": ("news", {"_result_type": pd.DataFrame}),
-    "get_news_sources": ("news", {"_result_type": pd.DataFrame}),
-    "get_dividend_plan": ("financials", {}),
-    "get_peer_comparison": ("valuation", {}),
-    "get_management_holdings": ("auxiliary", {}),
-    "get_share_structure": ("auxiliary", {}),
-    "get_pledge_detail": ("auxiliary", {}),
-    "get_new_high_low_stat": ("auxiliary", {}),
-    "get_below_net_asset_stat": ("auxiliary", {}),
-    "get_market_anomalies": ("trading_events", {}),
-    "get_esg_rating": ("auxiliary", {}),
-    "get_index_implied_vol": ("auxiliary", {}),
-    "get_stock_comment": ("auxiliary", {}),
-    "get_technical_ranking": ("auxiliary", {}),
-    "get_stock_news": ("news_event", {"_result_type": pd.DataFrame}),
-    "get_news_flash": ("news_event", {"_result_type": pd.DataFrame}),
-    "get_analyst_report": ("news_event", {"_result_type": pd.DataFrame}),
-    "get_theme_list": ("industry", {}),
-    "get_theme_basket": ("industry", {}),
-    "resolve_symbol_themes": ("industry", {"_result_type": list}),
-    "get_insider_trade": ("news_event", {"_result_type": pd.DataFrame}),
-    "get_major_contract": ("news_event", {"_result_type": pd.DataFrame}),
-    "get_interactive_qa": ("news_event", {"_result_type": pd.DataFrame}),
-    "get_stock_hot_rank": ("news_event", {"_result_type": pd.DataFrame}),
-    "get_stock_announcement": ("news_event", {"_result_type": pd.DataFrame}),
-    "get_eco_calendar": ("news_event", {"_result_type": pd.DataFrame}),
-    "get_policy_news": ("news_event", {"_result_type": pd.DataFrame}),
-    "get_news_sentiment_daily": ("news_event", {"_result_type": pd.DataFrame}),
-    "get_industry_news_sentiment": (
-        "news_event",
-        {"_result_type": pd.DataFrame, "_skip_cache": True},
-    ),
-    "get_concept_sentiment": (
-        "news_event",
-        {"_result_type": pd.DataFrame, "_skip_cache": True},
-    ),
-    "get_realtime_news": (
-        "news_event",
-        {"_result_type": pd.DataFrame, "_skip_cache": True},
-    ),
-    "get_realtime_hot": (
-        "news_event",
-        {"_result_type": pd.DataFrame, "_skip_cache": True},
-    ),
-}
+_ROUTER_CATEGORY: dict[str, tuple] = _resolve_router_category(
+    _EAGER_SNAPSHOT.router_category
+)
 
 # Track primary source failure rates for monitoring
 _PRIMARY_FAILURE_COUNTS: dict[str, int] = {}
@@ -687,6 +385,7 @@ class AutoDataSource(AbstractDataSource):
         return self._cache.invalidate(key)
 
     def _init_sources(self):
+        _ensure_routing_initialized()
         all_sources = set()
         for sources in self._priority.values():
             all_sources.update(sources)
@@ -696,67 +395,24 @@ class AutoDataSource(AbstractDataSource):
             all_sources.update(strategy.get("primary", []))
             all_sources.update(strategy.get("backup", []))
 
+        snapshot = AutoRegistry.get().build()
+
         for source_name in all_sources:
             try:
-                if source_name == "akshare":
-                    import os as _os
-
-                    if _os.environ.get("ANALYSIS_DISABLE_AKSHARE", "").lower() in (
-                        "1",
-                        "true",
-                        "yes",
-                    ):
+                spec = snapshot.source_specs.get(source_name)
+                if spec is not None:
+                    if spec.disabled_env and _os_environ_truthy(spec.disabled_env):
                         logger.info(
-                            "akshare adapter disabled by ANALYSIS_DISABLE_AKSHARE env"
+                            "%s adapter disabled by %s env", source_name, spec.disabled_env
                         )
                         continue
-                    from .akshare_adapter import AKShareDataSource
-
-                    self._sources[source_name] = AKShareDataSource()
-                elif source_name == "eastmoney":
-                    from .eastmoney_adapter import EastMoneyDataSource
-
-                    self._sources[source_name] = EastMoneyDataSource()
-                elif source_name == "baostock":
-                    from .baostock_adapter import BaoStockDataSource
-
-                    self._sources[source_name] = BaoStockDataSource()
-                elif source_name == "tushare":
-                    from .tushare_adapter import TushareDataSource
-
-                    self._sources[source_name] = TushareDataSource()
-                elif source_name == "efinance":
-                    from .efinance_adapter import EFinanceDataSource
-
-                    self._sources[source_name] = EFinanceDataSource()
-                elif source_name == "lixinger":
-                    from .lixinger_adapter import LixingerDataSource
-
-                    self._sources[source_name] = LixingerDataSource()
-                elif source_name == "tickflow":
-                    from .tickflow_adapter import TickFlowDataSource
-
-                    self._sources[source_name] = TickFlowDataSource()
+                    self._sources[source_name] = snapshot.source_factories[
+                        source_name
+                    ]()
                 elif source_name == "jk2bt":
                     from .jk2bt_data_adapter import Jk2btDataAdapter
 
                     self._sources[source_name] = Jk2btDataAdapter()
-                elif source_name == "newsnow":
-                    import os
-
-                    from .newsnow_adapter import NewsNowDataSource
-
-                    newsnow_url = os.environ.get(
-                        "NEWSNOW_BASE_URL", "http://localhost:3000"
-                    )
-                    self._sources[source_name] = NewsNowDataSource(base_url=newsnow_url)
-                elif source_name == "mootdx":
-                    from ..core.config import MOOTDX_BESTIP, MOOTDX_TIMEOUT
-                    from .mootdx_adapter import MootdxDataSource
-
-                    self._sources[source_name] = MootdxDataSource(
-                        bestip=MOOTDX_BESTIP, timeout=MOOTDX_TIMEOUT
-                    )
             except Exception as e:
                 logger.warning("Failed to initialize %s: %s", source_name, e)
                 self._init_errors[source_name] = str(e)
@@ -764,6 +420,7 @@ class AutoDataSource(AbstractDataSource):
         # Always initialize storage source for local-first read + auto-save
         try:
             from analysis_v2.schemas import TABLES
+
             from .storage import StorageDataSource
 
             self._sources["storage"] = StorageDataSource(table_registry=TABLES)

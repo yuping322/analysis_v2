@@ -1,0 +1,1238 @@
+{
+  "api_methods": [
+    "get_ah_premium",
+    "get_analyst_forecast",
+    "get_analyst_report",
+    "get_below_net_asset_stat",
+    "get_block_deal",
+    "get_block_deal_summary",
+    "get_bond_yield",
+    "get_call_auction",
+    "get_commodity_futures_daily",
+    "get_concept_constituents",
+    "get_concept_list",
+    "get_convert_bond_hist",
+    "get_convert_bond_list",
+    "get_cpi_data",
+    "get_crude_oil",
+    "get_currency_exchange_rate",
+    "get_dividend",
+    "get_dividend_plan",
+    "get_dragon_tiger_list",
+    "get_dragon_tiger_summary",
+    "get_eco_calendar",
+    "get_equity_pledge",
+    "get_esg_rating",
+    "get_etf_hist",
+    "get_etf_list",
+    "get_finance_indicators",
+    "get_financial",
+    "get_foreign_trade",
+    "get_fund_nav",
+    "get_fund_portfolio",
+    "get_gdp",
+    "get_gold_price",
+    "get_goodwill_data",
+    "get_index_components",
+    "get_index_daily",
+    "get_index_implied_vol",
+    "get_index_minute",
+    "get_index_spot",
+    "get_index_valuation",
+    "get_index_weight",
+    "get_industry_classification",
+    "get_industry_daily",
+    "get_industry_list",
+    "get_insider_trade",
+    "get_institution_holdings",
+    "get_institutional_research",
+    "get_interactive_qa",
+    "get_limit_down_pool",
+    "get_limit_list",
+    "get_limit_stats",
+    "get_limit_up_pool",
+    "get_lof_list",
+    "get_m2_supply",
+    "get_macro_indicator",
+    "get_macro_series",
+    "get_major_contract",
+    "get_management_holdings",
+    "get_margin_trading",
+    "get_market_anomalies",
+    "get_market_spot",
+    "get_money_flow",
+    "get_name_history",
+    "get_new_high_low_stat",
+    "get_news_data",
+    "get_news_flash",
+    "get_news_sentiment_daily",
+    "get_news_sources",
+    "get_north_money",
+    "get_north_money_holdings",
+    "get_peer_comparison",
+    "get_performance_express",
+    "get_performance_forecast",
+    "get_pmi_index",
+    "get_policy_news",
+    "get_ppi_data",
+    "get_realtime_hot",
+    "get_realtime_news",
+    "get_repurchase_data",
+    "get_restricted_release",
+    "get_sector_fund_flow",
+    "get_sector_fund_flow",
+    "get_share_structure",
+    "get_shareholder_changes",
+    "get_shareholder_data",
+    "get_shibor_rate",
+    "get_social_financing",
+    "get_st_stocks",
+    "get_stock_announcement",
+    "get_stock_comment",
+    "get_stock_daily",
+    "get_stock_hk_daily",
+    "get_stock_hot_rank",
+    "get_stock_industry",
+    "get_stock_info",
+    "get_stock_minute",
+    "get_stock_news",
+    "get_technical_ranking",
+    "get_top10_float_shareholders",
+    "get_top_shareholders",
+    "get_trading_calendar",
+    "get_valuation",
+    "is_available"
+  ],
+  "cache_tables_count": 109,
+  "method_alias_table": {
+    "get_limit_down_pool": "limit_data",
+    "get_limit_up_pool": "limit_data"
+  },
+  "plans": {
+    "bulk": [
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2018-01-01",
+        "symbols": "all",
+        "tables": [
+          "financial_income",
+          "financial_balance",
+          "financial_cashflow",
+          "dividend",
+          "industry"
+        ],
+        "workers": 2
+      },
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2018-01-01",
+        "symbols": null,
+        "tables": [
+          "cpi_data",
+          "ppi_data",
+          "pmi_index",
+          "gdp_data",
+          "m2_supply",
+          "foreign_trade",
+          "social_financing",
+          "shibor_rate",
+          "gold_price",
+          "crude_oil",
+          "currency_exchange_rate",
+          "macro_series"
+        ],
+        "workers": 1
+      },
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2018-01-01",
+        "symbols": "commodity_futures",
+        "tables": [
+          "commodity_futures_daily"
+        ],
+        "workers": 2
+      },
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2024-01-01",
+        "symbols": "all",
+        "tables": [
+          "top10_float_shareholders",
+          "top_shareholders"
+        ],
+        "workers": 2
+      },
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2024-01-01",
+        "symbols": "all",
+        "tables": [
+          "analyst_forecast",
+          "shareholder"
+        ],
+        "workers": 2
+      },
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2024-01-01",
+        "symbols": "all",
+        "tables": [
+          "equity_pledge",
+          "restricted_release",
+          "institution_holdings",
+          "shareholder_changes"
+        ],
+        "workers": 2
+      },
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2024-01-01",
+        "symbols": "all",
+        "tables": [
+          "audit_opinion",
+          "disclosure_date",
+          "revenue_composition",
+          "share_structure",
+          "goodwill",
+          "repurchase",
+          "performance_forecast",
+          "performance_express"
+        ],
+        "workers": 2
+      }
+    ],
+    "concepts": [
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2026-07-30",
+        "symbols": null,
+        "tables": [
+          "concept_list"
+        ],
+        "workers": 1
+      }
+    ],
+    "daily": [
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2020-01-01",
+        "symbols": "all",
+        "tables": [
+          "stock_daily"
+        ],
+        "workers": 4
+      },
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2020-01-01",
+        "symbols": "all",
+        "tables": [
+          "stock_valuation"
+        ],
+        "workers": 2
+      },
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2020-01-01",
+        "symbols": "all",
+        "tables": [
+          "daily_basic"
+        ],
+        "workers": 4
+      },
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2020-01-01",
+        "symbols": "all",
+        "tables": [
+          "adj_factor"
+        ],
+        "workers": 4
+      },
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2020-01-01",
+        "symbols": "indices",
+        "tables": [
+          "index_daily",
+          "index_spot",
+          "index_valuation",
+          "index_components",
+          "index_weight"
+        ],
+        "workers": 2
+      },
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2026-05-31",
+        "symbols": "fund_only",
+        "tables": [
+          "fund_nav"
+        ],
+        "workers": 2
+      },
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2026-05-31",
+        "symbols": "etf_only",
+        "tables": [
+          "etf_hist"
+        ],
+        "workers": 2
+      },
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2026-06-30",
+        "symbols": null,
+        "tables": [
+          "north_money"
+        ],
+        "workers": 1
+      },
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2026-06-30",
+        "symbols": "all",
+        "tables": [
+          "money_flow",
+          "north_holdings"
+        ],
+        "workers": 2
+      }
+    ],
+    "event": [
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2026-01-01",
+        "symbols": "all",
+        "tables": [
+          "limit_up_pool",
+          "limit_down_pool"
+        ],
+        "workers": 1
+      },
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2025-01-01",
+        "symbols": "all",
+        "tables": [
+          "stk_limit_price"
+        ],
+        "workers": 2
+      },
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2026-04-01",
+        "symbols": "all",
+        "tables": [
+          "call_auction"
+        ],
+        "workers": 1
+      },
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2026-01-01",
+        "symbols": "all",
+        "tables": [
+          "block_deal_summary",
+          "block_trade"
+        ],
+        "workers": 1
+      },
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2026-05-31",
+        "symbols": "fund_only",
+        "tables": [
+          "fund_portfolio"
+        ],
+        "workers": 2
+      },
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2026-01-01",
+        "symbols": "all",
+        "tables": [
+          "dragon_tiger",
+          "dragon_tiger_detail"
+        ],
+        "workers": 2
+      },
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2026-07-30",
+        "symbols": "all",
+        "tables": [
+          "market_spot"
+        ],
+        "workers": 1
+      },
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2024-01-01",
+        "symbols": "all",
+        "tables": [
+          "industry_daily"
+        ],
+        "workers": 2
+      },
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2024-01-01",
+        "symbols": null,
+        "tables": [
+          "eco_calendar"
+        ],
+        "workers": 1
+      },
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2026-06-30",
+        "symbols": "all",
+        "tables": [
+          "news_sentiment"
+        ],
+        "workers": 2
+      },
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2026-06-30",
+        "symbols": "all",
+        "tables": [
+          "consensus_snapshot"
+        ],
+        "workers": 2
+      }
+    ],
+    "funds": [
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2020-01-01",
+        "symbols": null,
+        "tables": [
+          "fund_list",
+          "etf_list",
+          "lof_list"
+        ],
+        "workers": 1
+      }
+    ],
+    "news": [
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2026-07-28",
+        "symbols": null,
+        "tables": [
+          "industry_news_sentiment",
+          "concept_sentiment"
+        ],
+        "workers": 1
+      }
+    ],
+    "static": [
+      {
+        "end_date": "2026-07-30",
+        "force": false,
+        "start_date": "2020-01-01",
+        "symbols": null,
+        "tables": [
+          "stock_info",
+          "trading_calendar",
+          "bond_yield",
+          "concept_member"
+        ],
+        "workers": 1
+      }
+    ]
+  },
+  "retry_config": {
+    "get_analyst_report": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_concept_list": {
+      "backoff": 0.5,
+      "backoff_factor": 1.5,
+      "max_retries": 1
+    },
+    "get_convert_bond_list": {
+      "backoff": 0.5,
+      "backoff_factor": 1.5,
+      "max_retries": 1
+    },
+    "get_daily_basic": {
+      "backoff": 2.0,
+      "backoff_factor": 2.0,
+      "max_retries": 3
+    },
+    "get_dividend": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_dragon_tiger_list": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_eco_calendar": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_etf_hist": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_etf_list": {
+      "backoff": 0.5,
+      "backoff_factor": 1.5,
+      "max_retries": 1
+    },
+    "get_finance_indicators": {
+      "backoff": 2.0,
+      "backoff_factor": 2.0,
+      "max_retries": 3
+    },
+    "get_financial": {
+      "backoff": 2.0,
+      "backoff_factor": 2.0,
+      "max_retries": 3
+    },
+    "get_fund_nav": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_fund_portfolio": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_fund_share": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_index_components": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_index_daily": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_index_minute": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 1
+    },
+    "get_index_spot": {
+      "backoff": 0.5,
+      "backoff_factor": 1.5,
+      "max_retries": 1
+    },
+    "get_industry_classification": {
+      "backoff": 0.5,
+      "backoff_factor": 1.5,
+      "max_retries": 1
+    },
+    "get_industry_daily": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_industry_list": {
+      "backoff": 0.5,
+      "backoff_factor": 1.5,
+      "max_retries": 1
+    },
+    "get_insider_trade": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_institutional_research": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 1
+    },
+    "get_interactive_qa": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_limit_down_pool": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_limit_list": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 1
+    },
+    "get_limit_up_pool": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_lof_list": {
+      "backoff": 0.5,
+      "backoff_factor": 1.5,
+      "max_retries": 1
+    },
+    "get_major_contract": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_margin_trading": {
+      "backoff": 2.0,
+      "backoff_factor": 2.0,
+      "max_retries": 3
+    },
+    "get_market_spot": {
+      "backoff": 0.5,
+      "backoff_factor": 1.5,
+      "max_retries": 1
+    },
+    "get_money_flow": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_name_history": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_news_data": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_news_flash": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_news_sentiment_daily": {
+      "backoff": 0.5,
+      "backoff_factor": 1.5,
+      "max_retries": 1
+    },
+    "get_news_sources": {
+      "backoff": 0.5,
+      "backoff_factor": 1.5,
+      "max_retries": 1
+    },
+    "get_north_money": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_north_money_holdings": {
+      "backoff": 2.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_policy_news": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_realtime_hot": {
+      "backoff": 0.5,
+      "backoff_factor": 1.5,
+      "max_retries": 1
+    },
+    "get_realtime_news": {
+      "backoff": 0.5,
+      "backoff_factor": 1.5,
+      "max_retries": 1
+    },
+    "get_st_stocks": {
+      "backoff": 0.5,
+      "backoff_factor": 1.5,
+      "max_retries": 1
+    },
+    "get_stock_announcement": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_stock_daily": {
+      "backoff": 0.5,
+      "backoff_factor": 1.0,
+      "max_retries": 0
+    },
+    "get_stock_hot_rank": {
+      "backoff": 0.5,
+      "backoff_factor": 1.5,
+      "max_retries": 1
+    },
+    "get_stock_info": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_stock_news": {
+      "backoff": 1.0,
+      "backoff_factor": 2.0,
+      "max_retries": 2
+    },
+    "get_trading_calendar": {
+      "backoff": 0.5,
+      "backoff_factor": 1.5,
+      "max_retries": 1
+    },
+    "get_valuation": {
+      "backoff": 2.0,
+      "backoff_factor": 2.0,
+      "max_retries": 3
+    }
+  },
+  "retry_config_default": {
+    "backoff": 1.0,
+    "backoff_factor": 2.0,
+    "max_retries": 2
+  },
+  "router_category": {
+    "get_ah_premium": [
+      "auxiliary",
+      {}
+    ],
+    "get_analyst_forecast": [
+      "financials",
+      {}
+    ],
+    "get_analyst_report": [
+      "news_event",
+      {
+        "_result_type": "dataframe"
+      }
+    ],
+    "get_below_net_asset_stat": [
+      "auxiliary",
+      {}
+    ],
+    "get_block_deal": [
+      "trading_events",
+      {}
+    ],
+    "get_block_deal_summary": [
+      "trading_events",
+      {}
+    ],
+    "get_block_trade": [
+      "trading_events",
+      {}
+    ],
+    "get_bond_yield": [
+      "macro",
+      {}
+    ],
+    "get_call_auction": [
+      "trading_events",
+      {}
+    ],
+    "get_commodity_futures_daily": [
+      "macro",
+      {}
+    ],
+    "get_concept_constituents": [
+      "industry",
+      {}
+    ],
+    "get_concept_list": [
+      "industry",
+      {}
+    ],
+    "get_concept_sentiment": [
+      "news_event",
+      {
+        "_result_type": "dataframe",
+        "_skip_cache": true
+      }
+    ],
+    "get_convert_bond_hist": [
+      "funds",
+      {}
+    ],
+    "get_convert_bond_list": [
+      "funds",
+      {}
+    ],
+    "get_cpi_data": [
+      "macro",
+      {}
+    ],
+    "get_crude_oil": [
+      "macro",
+      {}
+    ],
+    "get_currency_exchange_rate": [
+      "macro",
+      {}
+    ],
+    "get_daily_basic": [
+      "daily",
+      {}
+    ],
+    "get_dividend": [
+      "financials",
+      {}
+    ],
+    "get_dividend_plan": [
+      "financials",
+      {}
+    ],
+    "get_dragon_tiger_list": [
+      "trading_events",
+      {}
+    ],
+    "get_dragon_tiger_summary": [
+      "trading_events",
+      {}
+    ],
+    "get_eco_calendar": [
+      "news_event",
+      {
+        "_result_type": "dataframe"
+      }
+    ],
+    "get_equity_pledge": [
+      "auxiliary",
+      {}
+    ],
+    "get_esg_rating": [
+      "auxiliary",
+      {}
+    ],
+    "get_etf_hist": [
+      "funds",
+      {}
+    ],
+    "get_etf_list": [
+      "funds",
+      {}
+    ],
+    "get_finance_indicators": [
+      "financials",
+      {}
+    ],
+    "get_financial": [
+      "financials",
+      {}
+    ],
+    "get_foreign_trade": [
+      "macro",
+      {}
+    ],
+    "get_fund_list": [
+      "funds",
+      {}
+    ],
+    "get_fund_nav": [
+      "funds",
+      {}
+    ],
+    "get_fund_portfolio": [
+      "funds",
+      {}
+    ],
+    "get_fund_share": [
+      "funds",
+      {}
+    ],
+    "get_gdp": [
+      "macro",
+      {}
+    ],
+    "get_gold_price": [
+      "macro",
+      {}
+    ],
+    "get_goodwill_data": [
+      "financials",
+      {}
+    ],
+    "get_index_components": [
+      "auxiliary",
+      {
+        "_result_type": "list"
+      }
+    ],
+    "get_index_daily": [
+      "daily_ohlcv",
+      {}
+    ],
+    "get_index_implied_vol": [
+      "auxiliary",
+      {}
+    ],
+    "get_index_minute": [
+      "daily_ohlcv",
+      {}
+    ],
+    "get_index_spot": [
+      "auxiliary",
+      {}
+    ],
+    "get_index_valuation": [
+      "valuation",
+      {}
+    ],
+    "get_index_weight": [
+      "auxiliary",
+      {}
+    ],
+    "get_industry_classification": [
+      "industry",
+      {}
+    ],
+    "get_industry_daily": [
+      "industry",
+      {}
+    ],
+    "get_industry_list": [
+      "industry",
+      {
+        "_result_type": "list"
+      }
+    ],
+    "get_industry_news_sentiment": [
+      "news_event",
+      {
+        "_result_type": "dataframe",
+        "_skip_cache": true
+      }
+    ],
+    "get_insider_trade": [
+      "news_event",
+      {
+        "_result_type": "dataframe"
+      }
+    ],
+    "get_institution_holdings": [
+      "auxiliary",
+      {}
+    ],
+    "get_institutional_research": [
+      "auxiliary",
+      {}
+    ],
+    "get_interactive_qa": [
+      "news_event",
+      {
+        "_result_type": "dataframe"
+      }
+    ],
+    "get_limit_down_pool": [
+      "trading_events",
+      {}
+    ],
+    "get_limit_list": [
+      "trading_events",
+      {}
+    ],
+    "get_limit_stats": [
+      "trading_events",
+      {}
+    ],
+    "get_limit_up_pool": [
+      "trading_events",
+      {}
+    ],
+    "get_lof_list": [
+      "funds",
+      {}
+    ],
+    "get_m2_supply": [
+      "macro",
+      {}
+    ],
+    "get_macro_indicator": [
+      "macro",
+      {}
+    ],
+    "get_macro_series": [
+      "macro",
+      {}
+    ],
+    "get_major_contract": [
+      "news_event",
+      {
+        "_result_type": "dataframe"
+      }
+    ],
+    "get_management_holdings": [
+      "auxiliary",
+      {}
+    ],
+    "get_margin_trading": [
+      "auxiliary",
+      {}
+    ],
+    "get_market_anomalies": [
+      "trading_events",
+      {}
+    ],
+    "get_market_spot": [
+      "auxiliary",
+      {}
+    ],
+    "get_money_flow": [
+      "northbound",
+      {}
+    ],
+    "get_name_history": [
+      "auxiliary",
+      {}
+    ],
+    "get_new_high_low_stat": [
+      "auxiliary",
+      {}
+    ],
+    "get_news_data": [
+      "news",
+      {
+        "_result_type": "dataframe"
+      }
+    ],
+    "get_news_flash": [
+      "news_event",
+      {
+        "_result_type": "dataframe"
+      }
+    ],
+    "get_news_sentiment_daily": [
+      "news_event",
+      {
+        "_result_type": "dataframe"
+      }
+    ],
+    "get_news_sources": [
+      "news",
+      {
+        "_result_type": "dataframe"
+      }
+    ],
+    "get_north_money": [
+      "northbound",
+      {}
+    ],
+    "get_north_money_holdings": [
+      "northbound",
+      {}
+    ],
+    "get_peer_comparison": [
+      "valuation",
+      {}
+    ],
+    "get_performance_express": [
+      "financials",
+      {}
+    ],
+    "get_performance_forecast": [
+      "financials",
+      {}
+    ],
+    "get_pledge_detail": [
+      "auxiliary",
+      {}
+    ],
+    "get_pmi_index": [
+      "macro",
+      {}
+    ],
+    "get_policy_news": [
+      "news_event",
+      {
+        "_result_type": "dataframe"
+      }
+    ],
+    "get_ppi_data": [
+      "macro",
+      {}
+    ],
+    "get_realtime_hot": [
+      "news_event",
+      {
+        "_result_type": "dataframe",
+        "_skip_cache": true
+      }
+    ],
+    "get_realtime_news": [
+      "news_event",
+      {
+        "_result_type": "dataframe",
+        "_skip_cache": true
+      }
+    ],
+    "get_repurchase_data": [
+      "auxiliary",
+      {}
+    ],
+    "get_restricted_release": [
+      "auxiliary",
+      {}
+    ],
+    "get_share_structure": [
+      "auxiliary",
+      {}
+    ],
+    "get_shareholder_changes": [
+      "auxiliary",
+      {}
+    ],
+    "get_shareholder_data": [
+      "auxiliary",
+      {}
+    ],
+    "get_shibor_rate": [
+      "macro",
+      {}
+    ],
+    "get_social_financing": [
+      "macro",
+      {}
+    ],
+    "get_st_stocks": [
+      "auxiliary",
+      {
+        "_result_type": "list"
+      }
+    ],
+    "get_stock_announcement": [
+      "news_event",
+      {
+        "_result_type": "dataframe"
+      }
+    ],
+    "get_stock_comment": [
+      "auxiliary",
+      {}
+    ],
+    "get_stock_daily": [
+      "daily_ohlcv",
+      {}
+    ],
+    "get_stock_hot_rank": [
+      "news_event",
+      {
+        "_result_type": "dataframe"
+      }
+    ],
+    "get_stock_industry": [
+      "auxiliary",
+      {
+        "_result_type": "dict"
+      }
+    ],
+    "get_stock_info": [
+      "auxiliary",
+      {
+        "_result_type": "dict"
+      }
+    ],
+    "get_stock_list": [
+      "auxiliary",
+      {
+        "_result_type": "list"
+      }
+    ],
+    "get_stock_minute": [
+      "daily_ohlcv",
+      {}
+    ],
+    "get_stock_news": [
+      "news_event",
+      {
+        "_result_type": "dataframe"
+      }
+    ],
+    "get_technical_ranking": [
+      "auxiliary",
+      {}
+    ],
+    "get_theme_basket": [
+      "industry",
+      {}
+    ],
+    "get_theme_list": [
+      "industry",
+      {}
+    ],
+    "get_top10_float_shareholders": [
+      "auxiliary",
+      {}
+    ],
+    "get_top_shareholders": [
+      "auxiliary",
+      {}
+    ],
+    "get_trading_calendar": [
+      "auxiliary",
+      {
+        "_result_type": "datetime_index"
+      }
+    ],
+    "get_valuation": [
+      "valuation",
+      {}
+    ],
+    "resolve_symbol_themes": [
+      "industry",
+      {
+        "_result_type": "list"
+      }
+    ]
+  },
+  "timeout_overrides": {
+    "get_call_auction": 20.0,
+    "get_dragon_tiger_summary": 600.0,
+    "get_financial": 180.0,
+    "get_index_daily": 15.0,
+    "get_institutional_research": 30.0,
+    "get_limit_list": 120.0,
+    "get_margin_trading": 120.0,
+    "get_news_flash": 30.0,
+    "get_stock_daily": 10.0
+  }
+}

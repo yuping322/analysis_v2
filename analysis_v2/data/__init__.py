@@ -207,14 +207,16 @@ def _ensure_initialized() -> None:
             _init_and_register("newsnow", NewsNowDataSource())
         elif DEFAULT_DATA_SOURCE == "storage":
             from analysis_v2.schemas import TABLES
+
             from .storage import StorageDataSource
 
             _init_and_register("storage", StorageDataSource(table_registry=TABLES))
         elif DEFAULT_DATA_SOURCE == "session":
             from datetime import date
 
-            from ..core.config import LOOKBACK_DAYS
             from analysis_v2.schemas import TABLES
+
+            from ..core.config import LOOKBACK_DAYS
             from ..core.symbols import _read_all_symbols_txt
             from .session_cache import SessionDataSource
             from .storage import StorageDataSource
@@ -239,111 +241,16 @@ def _ensure_initialized() -> None:
         _initialized = True
 
 
-# 暴露的便捷 API 方法（懒加载绑定到当前数据源）
-_API_METHODS = [
-    "is_available",
-    "get_stock_daily",
-    "get_stock_minute",
-    "get_call_auction",
-    "get_valuation",
-    "get_index_valuation",
-    "get_financial",
-    "get_finance_indicators",
-    "get_dividend",
-    "get_index_daily",
-    "get_index_components",
-    "get_industry_daily",
-    "get_industry_list",
-    "get_industry_classification",
-    "get_bond_yield",
-    "get_market_spot",
-    "get_money_flow",
-    "get_north_money",
-    "get_north_money_holdings",
-    "get_sector_fund_flow",
-    "get_analyst_forecast",
-    "get_trading_calendar",
-    "get_stock_info",
-    "get_ah_premium",
-    "get_margin_trading",
-    "get_limit_list",
-    "get_shareholder_data",
-    "get_macro_indicator",
-    "get_dragon_tiger_list",
-    "get_dragon_tiger_summary",
-    "get_limit_up_pool",
-    "get_limit_down_pool",
-    "get_limit_stats",
-    "get_block_deal",
-    "get_block_deal_summary",
-    "get_equity_pledge",
-    "get_restricted_release",
-    "get_goodwill_data",
-    "get_repurchase_data",
-    "get_performance_forecast",
-    "get_performance_express",
-    "get_institutional_research",
-    "get_concept_list",
-    "get_concept_constituents",
-    "get_sector_fund_flow",
-    "get_stock_hk_daily",
-    "get_stock_industry",
-    "get_name_history",
-    "get_st_stocks",
-    "get_etf_list",
-    "get_etf_hist",
-    "get_fund_nav",
-    "get_convert_bond_list",
-    "get_convert_bond_hist",
-    "get_fund_portfolio",
-    "get_lof_list",
-    "get_cpi_data",
-    "get_ppi_data",
-    "get_pmi_index",
-    "get_m2_supply",
-    "get_gdp",
-    "get_gold_price",
-    "get_crude_oil",
-    "get_commodity_futures_daily",
-    "get_shibor_rate",
-    "get_social_financing",
-    "get_foreign_trade",
-    "get_currency_exchange_rate",
-    "get_macro_series",
-    "get_top_shareholders",
-    "get_top10_float_shareholders",
-    "get_institution_holdings",
-    "get_shareholder_changes",
-    "get_news_data",
-    "get_news_sources",
-    "get_index_spot",
-    "get_index_minute",
-    "get_index_weight",
-    "get_dividend_plan",
-    "get_peer_comparison",
-    "get_management_holdings",
-    "get_share_structure",
-    "get_new_high_low_stat",
-    "get_below_net_asset_stat",
-    "get_market_anomalies",
-    "get_esg_rating",
-    "get_index_implied_vol",
-    "get_stock_comment",
-    "get_technical_ranking",
-    "get_stock_news",
-    "get_news_flash",
-    "get_analyst_report",
-    "get_insider_trade",
-    "get_major_contract",
-    "get_interactive_qa",
-    "get_stock_hot_rank",
-    "get_stock_announcement",
-    "get_eco_calendar",
-    "get_policy_news",
-    "get_news_sentiment_daily",
-    "get_realtime_news",
-    "get_realtime_hot",
-]
+# 暴露的便捷 API 方法（懒加载绑定到当前数据源）。
+# 从 AutoRegistry 派生：每个 Mixin 的 TableDef/OperationDef 声明了自己的
+# api_expose，router.py 导入时还会补上 8 个没有 Mixin 归属的 legacy operation
+# （get_dividend_plan 等）。import router 是为了复用它已经触发过的那次
+# register_legacy_operations（避免这里再调用一次导致"重复登记"报错），不是
+# 为了用 router 模块本身。
+from . import router as _router
+from ._registry import AutoRegistry as _AutoRegistry
+
+_API_METHODS = _AutoRegistry.get().build().api_methods
 
 
 _GETTING_ATTR = False

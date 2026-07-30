@@ -1128,4 +1128,6 @@ SOURCE_SPEC = SourceSpec(
 
 
 def create_source() -> MootdxDataSource:
-    return MootdxDataSource()
+    from ..core.config import MOOTDX_BESTIP, MOOTDX_TIMEOUT
+
+    return MootdxDataSource(bestip=MOOTDX_BESTIP, timeout=MOOTDX_TIMEOUT)

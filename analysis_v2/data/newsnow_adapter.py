@@ -230,4 +230,7 @@ SOURCE_SPEC = SourceSpec(
 
 
 def create_source() -> NewsNowDataSource:
-    return NewsNowDataSource()
+    import os
+
+    newsnow_url = os.environ.get("NEWSNOW_BASE_URL", "http://localhost:3000")
+    return NewsNowDataSource(base_url=newsnow_url)

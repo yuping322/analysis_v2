@@ -6242,6 +6242,7 @@ SOURCE_SPEC = SourceSpec(
         SourceBinding(contract="stock_news", priority=0, method="get_stock_news"),
         SourceBinding(contract="stock_valuation", priority=0, method="get_valuation"),
     ),
+    disabled_env="ANALYSIS_DISABLE_AKSHARE",
 )
 
 
