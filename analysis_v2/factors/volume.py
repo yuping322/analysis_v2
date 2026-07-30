@@ -1,3 +1,11 @@
+"""成交量与资金流因子。
+
+本文件所有因子遵循统一口径：日线面板优先取 ``turnover_rate`` 列（换手率），
+若该列不存在则 fallback 到 ``volume`` 列（成交量）。因此因子的实际度量维度
+取决于底层数据是否带 ``turnover_rate`` 列——典型场景下输出为换手率均值/标准
+差，仅在缺失列时才退化为原始成交量。
+"""
+
 from __future__ import annotations
 
 import numpy as np
@@ -21,7 +29,7 @@ def _get_money_series(df, data_source, symbol, end_date, kwargs):
 class VOL5Factor(FactorBase):
     name = "vol_5"
     category = "volume"
-    description = "5日成交量均值"
+    description = "5日换手率/成交量均值"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
         "构造/计算方法：\n"
@@ -52,7 +60,7 @@ class VOL5Factor(FactorBase):
 class VOL10Factor(FactorBase):
     name = "vol_10"
     category = "volume"
-    description = "10日成交量均值"
+    description = "10日换手率/成交量均值"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
         "构造/计算方法：\n"
@@ -83,7 +91,7 @@ class VOL10Factor(FactorBase):
 class VOL20Factor(FactorBase):
     name = "vol_20"
     category = "volume"
-    description = "20日成交量均值"
+    description = "20日换手率/成交量均值"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
         "构造/计算方法：\n"
@@ -114,7 +122,7 @@ class VOL20Factor(FactorBase):
 class VOL60Factor(FactorBase):
     name = "vol_60"
     category = "volume"
-    description = "60日成交量均值"
+    description = "60日换手率/成交量均值"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
         "构造/计算方法：\n"
@@ -145,7 +153,7 @@ class VOL60Factor(FactorBase):
 class VOL120Factor(FactorBase):
     name = "vol_120"
     category = "volume"
-    description = "120日成交量均值"
+    description = "120日换手率/成交量均值"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
         "构造/计算方法：\n"
@@ -176,7 +184,7 @@ class VOL120Factor(FactorBase):
 class VOL240Factor(FactorBase):
     name = "vol_240"
     category = "volume"
-    description = "240日成交量均值"
+    description = "240日换手率/成交量均值"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
         "构造/计算方法：\n"
@@ -208,7 +216,7 @@ class VOL240Factor(FactorBase):
 class DAVOL5Factor(FactorBase):
     name = "davol_5"
     category = "volume"
-    description = "5日成交量偏离度"
+    description = "5日换手率/成交量偏离度"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
         "构造/计算方法：\n"
@@ -240,7 +248,7 @@ class DAVOL5Factor(FactorBase):
 class DAVOL10Factor(FactorBase):
     name = "davol_10"
     category = "volume"
-    description = "10日成交量偏离度"
+    description = "10日换手率/成交量偏离度"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
         "构造/计算方法：\n"
@@ -272,7 +280,7 @@ class DAVOL10Factor(FactorBase):
 class DAVOL20Factor(FactorBase):
     name = "davol_20"
     category = "volume"
-    description = "20日成交量偏离度"
+    description = "20日换手率/成交量偏离度"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
         "构造/计算方法：\n"
@@ -364,7 +372,7 @@ class VSTD20Factor(FactorBase):
 class VROC6Factor(FactorBase):
     name = "a_vroc_6"
     category = "volume"
-    description = "6日成交量变动率"
+    description = "6日换手率/成交量变动率"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
         "构造/计算方法：\n"
@@ -395,7 +403,7 @@ class VROC6Factor(FactorBase):
 class VROC12Factor(FactorBase):
     name = "vroc_12"
     category = "volume"
-    description = "12日成交量变动率"
+    description = "12日换手率/成交量变动率"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
         "构造/计算方法：\n"
@@ -426,7 +434,7 @@ class VROC12Factor(FactorBase):
 class VEMA5Factor(FactorBase):
     name = "vema_5"
     category = "volume"
-    description = "5日成交量指数移动平均"
+    description = "5日换手率/成交量指数移动平均"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
         "构造/计算方法：\n"
@@ -457,7 +465,7 @@ class VEMA5Factor(FactorBase):
 class VEMA10Factor(FactorBase):
     name = "vema_10"
     category = "volume"
-    description = "10日成交量指数移动平均"
+    description = "10日换手率/成交量指数移动平均"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
         "构造/计算方法：\n"
@@ -488,7 +496,7 @@ class VEMA10Factor(FactorBase):
 class VEMA12Factor(FactorBase):
     name = "vema_12"
     category = "volume"
-    description = "12日成交量指数移动平均"
+    description = "12日换手率/成交量指数移动平均"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
         "构造/计算方法：\n"
@@ -519,7 +527,7 @@ class VEMA12Factor(FactorBase):
 class VEMA26Factor(FactorBase):
     name = "vema_26"
     category = "volume"
-    description = "26日成交量指数移动平均"
+    description = "26日换手率/成交量指数移动平均"
     detail = (
         "数据来源：从 self.data_source 获取日线行情数据\n"
         "构造/计算方法：\n"

@@ -457,13 +457,6 @@ class CGO120Factor(FactorBase):
             s = s.iloc[-count:]
         return s
 
-    def compute_batch(
-        self, symbols, end_date=None, serial=False, start_date=None, **kwargs
-    ) -> pd.DataFrame:
-        from .base import compute_batch_default
-        return compute_batch_default(self, symbols, end_date=end_date,
-                                     serial=serial, start_date=start_date, **kwargs)
-
 
 @FactorRegistry.register(
     "cgo_250",
@@ -513,13 +506,6 @@ class CGO250Factor(FactorBase):
             s = s.iloc[-count:]
         return s
 
-    def compute_batch(
-        self, symbols, end_date=None, serial=False, start_date=None, **kwargs
-    ) -> pd.DataFrame:
-        from .base import compute_batch_default
-        return compute_batch_default(self, symbols, end_date=end_date,
-                                     serial=serial, start_date=start_date, **kwargs)
-
 
 @FactorRegistry.register(
     "cgo_twap",
@@ -566,13 +552,6 @@ class CGOTWAPFactor(FactorBase):
         if count is not None and len(cgo) > count:
             cgo = cgo.iloc[-count:]
         return cgo
-
-    def compute_batch(
-        self, symbols, end_date=None, serial=False, start_date=None, **kwargs
-    ) -> pd.DataFrame:
-        from .base import compute_batch_default
-        return compute_batch_default(self, symbols, end_date=end_date,
-                                     serial=serial, start_date=start_date, **kwargs)
 
 
 __all__ = [
