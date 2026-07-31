@@ -958,9 +958,22 @@ class DataFetcher:
             return 0
         if not ctx.symbols:
             return 0
+        # Filter to A-share symbols only (沪深 SH/SZ/BJ).
+        # tushare hk_hold API is used for both 北向 (A 股被外资持有)
+        # and 南向 (H 股被内资持有). When symbol is an HK code, the API returns
+        # south-bound holdings, which doesn't belong in the north_holdings table
+        # and contaminates data (hold_amount is NaN for HK, schema assumes SH/SZ).
+        # The HK list is 2000+ symbols; excluding them saves ~30 min per sync.
+        a_share_symbols = [
+            s for s in ctx.symbols
+            if s.upper().endswith(".SH") or s.upper().endswith(".SZ") or s.upper().endswith(".BJ")
+        ]
+        if not a_share_symbols:
+            logger.info("  north_holdings: no A-share symbols in ctx.symbols, skip")
+            return 0
         total = 0
         latest_date = None
-        for sym in ctx.symbols:
+        for sym in a_share_symbols:
             try:
                 raw = self._ds.get_north_money_holdings(sym)
                 if raw is not None and not raw.empty:

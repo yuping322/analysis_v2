@@ -563,7 +563,58 @@ PLANS 中已注册：`daily` / `bulk` / `event` / `ondemand`(别名) / `all` / `
 
 ## 变更历史
 
-- 2026-07-30 **`data field` 子命令族落地 + audit 规则精化**:
+- 2026-07-31 **数据 schema 一致性 9 项批量修复 + adapter 字段映射加固**:
+  1. **margin_trading schema col_map** (`analysis_v2/data/tushare_adapter.py::get_margin_trading`):
+     补全 6 字段映射 (`rzye/rzmre/rzche/rqyl/rqmc/exchange_id`) → schema
+     (`margin_balance/margin_buy/margin_repay/short_balance/short_sell/symbol`)
+     + 把 `exchange_id` SSE/SZSE 归一为 `SSE.SH`/`SZSE.SZ` 分级 + drop schema 外 tushare extras
+     (rqmcl 融券偿还/rqye 融券余量/rzrqye 融资融券余额)。删除 8 个 (2026-07-06~07-15) 用 tushare 原列名写的坏 partition。
+     看守测试 `tests/data_download/test_margin_trading_schema_fix.py` (6 用例)。
+  2. **industry_daily schema col_map** (`analysis_v2/data/tushare_adapter.py::get_industry_daily`):
+     补 5 字段映射 (`ts_code/name/pct_change/vol` → `industry_code/industry_name/change_pct/volume`)
+     + drop extras (`change/pe/pb/float_mv/total_mv/symbol`)。新 backfill 脚本
+     `scripts/data/fix_industry_daily_schema.py` 修 12+3 个 schema drift partition，
+     dry-run 全过。`tests/data_download/test_industry_daily_schema_fix.py` (4 用例)。
+  3. **daily_basic date 列回填** (`scripts/data/backfill_daily_basic_date.py`):
+     从子目录 `date=YYYY-MM-DD/` 路径提取日期反填缺失 `date` 列 atom 写回 3289 个 partition,
+     不再跑跨分区读侧 union 全表。`tests/data_download/test_daily_basic_date_fix.py` (4 用例)。
+  4. **stock_monthly PK 重复去重** (`scripts/data/fix_stock_monthly_dups.py`):
+     一次运行去重 76/87 partition / 68828 行 (每个 symbol×date 写 2 遍)。dedup 后 dry-run 全过。
+  5. **north_holdings H 股污染清理 + 写入侧过滤**
+     (`analysis_v2/data_download/fetcher.py::_fetch_north_holdings`):
+     handler 现在只对 ctx.symbols 中 A 股 (.SH/.SZ/.BJ) 调 `hk_hold(ts_code=...)`，
+     跳过 H 股 (.HK) 避免南向持股 (south-bound) 污染 north_holdings 表 (hold_amount NaN
+     + symbol=00001.HK)。删除 34 个 (2026-06-03~07-22) 100% HK 污染 partition。
+     `tests/data_download/test_north_holdings_fix.py` (3 用例)。
+  6. **adj_factor 两天 backfill** (`scripts/data/backfill_adj_factor_missing.py`):
+     tushare `pro.adj_factor(trade_date=...)` 单日 ~5540 行额拉，补 2026-07-20/07-21 两天 partition。
+  7. **pyarrow read_table 兼容性**: 修复 `test_daily_basic_date_fix.py::test_backfill_idempotent`
+     用 `pd.Timestamp(x)` 而非 `.date()` 比较 date 类型，与 schema date 类型断言一致。
+  8. **P1-5 (limit_up_pool/limit_down_pool) 已退役**: 按事件驱动 12 张表准则，
+     新数据走 `EventLive.fetch()` 按需实时拉，本地缓存漂移 partition 不修。
+   9. **回归测试套件新增**: `test_margin_trading_schema_fix.py` (6) + `test_industry_daily_schema_fix.py` (4) +
+      `test_north_holdings_fix.py` (4) + `test_daily_basic_date_fix.py` (6) + `test_stock_monthly_dups_fix.py` (3) +
+      `test_adj_factor_schema_fix.py` (4) = 27 个新用例。`tests/data_download/` 套件无回归。
+      修复中同步落地两项审计发现：
+      - `stock_monthly` 87 partition 列顺序漂移 (`date` 在 76 个 partition 中位于中段，11 个位于末尾) →
+        以 schema-ordered 列重写 76 个 partition；
+      - `adj_factor` 13 个 pre-existing partition schema 漂移 (2 个 large_string + timestamp[us],
+        9 个含重复 `symbol` 列, 2 个缺 `_source` 列) → 全部以显式 pa.schema 重写为
+        `{symbol: string, date: date32[day], adj_factor: double, _source: string}`；
+      增补 `test_no_partition_uses_large_string_for_schema_cols` 看守到 4 个 fix suite 防止
+      `pa.Table.from_pandas` 默认 `large_string` / `timestamp[us]` 类型再次混入。
+   10. **`backfill_adj_factor_missing.py` 显式 pa.schema 加固**:
+       之前脚本通过 `pa.Table.from_pandas(df, preserve_index=False)` 写出 partition 会用
+       pyarrow 7+ 默认的 `large_string` (字符串物理类型) + `timestamp[us]` (datetime)，
+       与 `adj_factor` 注册 schema (`string` + `date32[day]`) 不一致 → 跨分区读触发
+       schema drift 警报。改用 `pa.schema([(symbol, string), (date, date32), (adj_factor, double),
+       (_source, string)])` 显式约束，配合 `df["date"] = pd.to_datetime(...).dt.date`
+       转 date 对象。
+       `test_adj_factor_schema_fix.py::test_backfill_adj_factor_missing_script_uses_explicit_schema`
+       静态断言脚本必须包含 `pa.schema(...) + pa.field(...) + schema=schema`，防裸
+       `Table.from_pandas` 调用引入新漂移。
+
+
   1. **新增** `analysis_v2/cli_commands/field_cmds.py`（649 行 / 5 子命令）: `list / audit / cross-check / docs-check / plan`，**全部 read-only**。对应"5 项准则"第 4 条"如何验证字段是可用的"。
   2. **CLI 注册**: 在 `cli_commands/data.py::register()` 末尾紧跟 `_register_audit(sub)` 加上 `_register_field(sub)`，对外挂载为 `analysis-v2 data field ...`。
   3. **测试**: `tests/cli/test_field_cmds.py`（18 用例）——纯逻辑层（audit 报告结构、cross-check 反向索引、plan dry-run、JSON 输出契约）+ CLI 注册可见性；与既有 `test_schema_consistency.py`（18）+ `test_quality_gate.py`（31）+ `test_data_audit.py`（1）合计 68 个测试零回归。

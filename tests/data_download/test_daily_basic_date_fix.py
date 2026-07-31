@@ -125,3 +125,25 @@ def test_fix_daily_basic_date_script_exists():
     text = fp.read_text()
     assert "def fix_one" in text, "fix_daily_basic_date.py must define fix_one()"
     assert "atomic write" in text.lower(), "fix_one() should atomic-write the partition"
+
+
+def test_no_partition_uses_large_string_for_schema_string_cols(daily_basic_partitions):
+    """Defensive: string-typed schema cols (symbol/_source/turnover_rate/pe/etc.)
+    should not be large_string. (Older pyarrow writes may produce large_string,
+    pyarrow>=8 default is string for str. Drift across breaks schema consistency.)
+    """
+    string_cols_in_schema = {"symbol", "_source", "ts_code"}  # ts_code stripped post-fix, but check
+    bad = []
+    for p in daily_basic_partitions:
+        fp = p / "data.parquet"
+        if not fp.exists():
+            continue
+        try:
+            schema = pq.ParquetFile(fp).schema_arrow
+        except Exception:  # noqa: S112 - tolerate corrupt/missing partitions
+            continue
+        for field in schema:
+            if field.name in string_cols_in_schema and str(field.type) == "large_string":
+                bad.append((p.name, field.name, str(field.type)))
+                break
+    assert not bad, f"{len(bad)} partition(s) use large_string for schema-required string cols: {bad[:3]}"

@@ -898,7 +898,29 @@ class TushareDataSource(AbstractDataSource):
             )
             if df is None or df.empty:
                 return pd.DataFrame()
-            df = df.rename(columns={"trade_date": "date"})
+            # tushare sw_daily 返回字段:
+            #   ts_code, trade_date, name, open, low, high, close,
+            #   change, pct_change, vol, amount, pe, pb, float_mv, total_mv
+            # schema industry_daily 字段:
+            #   industry_code, industry_name, date, open, high, low, close,
+            #   volume, amount, change_pct, _source
+            df = df.rename(
+                columns={
+                    "trade_date": "date",
+                    "ts_code": "industry_code",
+                    "name": "industry_name",
+                    "pct_change": "change_pct",
+                    "vol": "volume",
+                }
+            )
+            # 丢弃 schema 外的字段（pe/pb/float_mv/total_mv/change/symbol/...）
+            schema_cols = {
+                "industry_code", "industry_name", "date", "open", "high", "low",
+                "close", "volume", "amount", "change_pct", "_source",
+            }
+            extra = [c for c in df.columns if c not in schema_cols]
+            if extra:
+                df = df.drop(columns=extra)
             if "date" in df.columns:
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
@@ -1593,16 +1615,22 @@ class TushareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
             if "trade_date" in df.columns:
-                # tushare margin API 返回 8 个数字字段 + exchange_id；
-                # schema 仅 5 个 margin/short 字段。映射：
-                #   rzye → margin_balance   融资余额
-                #   rzmre → margin_buy      融资买入额
-                #   rzche → margin_repay    融资偿还额
-                #   rqyl → short_balance    融券余额
-                #   rqmcl → short_repay     融券偿还量
-                # schema 没有对应列的字段（rqye 融券余量 / rzrqye 融资融券余额 / rqmc 融券卖出量）
-                # 用 _drop columns 丢弃以避免 schema 漂移（已有 schema 列缺失时 normalize_for_storage 会补 NaN）。
-                # 把 exchange_id 转成 symbol（'SSE' → 'SSE.SH'，与 index_daily 风格一致）。
+                # tushare margin API 返回字段:
+                #   trade_date, ts_code, rzye, rzmre, rzche, rqyl, rqmcl, rqmc,
+                #   rqye, rzrqye, exchange_id
+                # schema margin_trading 字段:
+                #   symbol, date, margin_balance, margin_buy, margin_repay,
+                #   short_balance, short_sell, _source
+                # Mapping:
+                #   rzye  → margin_balance   (融资余额)
+                #   rzmre → margin_buy       (融资买入额)
+                #   rzche → margin_repay     (融资偿还额)
+                #   rqyl  → short_balance     (融券余额)
+                #   rqmc  → short_sell        (融券卖出量)
+                #   trade_date → date
+                #   exchange_id → symbol (归一 SSE/SZSE → SSE.SH/SZSE.SZ)
+                # 不在 schema 的字段（rqmcl 融券偿还 / rqye 融券余量 / rzrqye 融资融券余额）
+                # 通过 schema 集合差集丢弃，避免 schema drift。
                 df = df.rename(
                     columns={
                         "trade_date": "date",
@@ -1610,7 +1638,6 @@ class TushareDataSource(AbstractDataSource):
                         "rzmre": "margin_buy",
                         "rzche": "margin_repay",
                         "rqyl": "short_balance",
-                        "rqmcl": "short_repay",
                         "rqmc": "short_sell",
                         "exchange_id": "symbol",
                     }
@@ -1620,7 +1647,7 @@ class TushareDataSource(AbstractDataSource):
                     df["symbol"] = df["symbol"].map(
                         lambda x: {"SSE": "SSE.SH", "SZSE": "SZSE.SZ"}.get(str(x).upper(), str(x))
                     )
-                # 丢弃 schema 外的 tushare 原列（避免 schema drift 警告）
+                # 丢弃 schema 外的 tushare 原列（rqmcl / rqye / rzrqye）
                 schema_cols = {
                     "symbol", "date", "margin_balance", "margin_buy",
                     "margin_repay", "short_balance", "short_sell", "_source",
