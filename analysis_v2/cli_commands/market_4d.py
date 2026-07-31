@@ -61,9 +61,6 @@ def run(args: argparse.Namespace) -> int:
             assess,
             print_summary,
         )
-        from analysis_v2.evaluation.pipeline.market_assessment._presets import (
-            PRESET_NAMES,
-        )
         engine = "statistics (standardized)"
         result = assess(
             preset=preset,
@@ -71,7 +68,7 @@ def run(args: argparse.Namespace) -> int:
             end_date=end,
             verbose=not args.quiet,
         )
-    except ImportError as e:
+    except ImportError:
         from analysis_v2.evaluation.reporting.market_assessment.four_dim_report import (
             assess_market,
         )

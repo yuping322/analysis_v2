@@ -282,9 +282,7 @@ def _compute_ic_on_the_fly(
     Used as fallback when the factor is not found in the pre-computed IC CSV.
     Returns (metrics dict, IC series, group_returns list).
     """
-    import glob
     import pyarrow.dataset as ds
-    import pyarrow.parquet as pq
     from scipy.stats import spearmanr
 
     ic_data: dict[str, float] = {}
@@ -465,9 +463,6 @@ def _cmd_report_tear_sheet(args: argparse.Namespace) -> int:
         if args.output:
             output = args.output
         else:
-            from pathlib import Path
-
-            proj_root = Path(__file__).parent.parent.parent
             cache_dir = TEMP_REPORTS_DIR
             cache_dir.mkdir(parents=True, exist_ok=True)
             output = str(cache_dir / f"{args.factor}_tear_sheet.md")
@@ -502,7 +497,6 @@ def _cmd_report_markdown(args: argparse.Namespace) -> int:
         else:
             from pathlib import Path
 
-            proj_root = Path(__file__).parent.parent.parent
             cache_dir = TEMP_REPORTS_DIR
             cache_dir.mkdir(parents=True, exist_ok=True)
             output = str(cache_dir / "report.md")
@@ -607,7 +601,6 @@ def _cmd_strategy_a(args: argparse.Namespace) -> int:
 
     Note: Previously S2_GrowthFlow / S12_StrategyA; unified as S8_GrowthDefense.
     """
-    import logging
     import time
     import warnings
     from pathlib import Path as _Path
@@ -643,7 +636,6 @@ def _cmd_strategy_a(args: argparse.Namespace) -> int:
     from analysis_v2.evaluation.statistics.fast_batch_evaluator import load_raw_data
 
     warnings.filterwarnings("ignore")
-    logger = logging.getLogger(__name__)
     market_dir = "data_cache/market_data/daily"
 
     action = args.action or "picks"
@@ -1043,14 +1035,10 @@ def _cmd_html_report(args: argparse.Namespace) -> int:
     文件模式: --factor-file my_factor.csv [--price-file close.csv]
     缓存模式: --factor log_return_1 [--start 2020-01-01 --end 2025-01-01 --syms 300]
     """
-    import duckdb
-
     from analysis_v2.evaluation.reporting.factor_report import FactorReport
 
     PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
     FACTOR_CACHE = PROJECT_ROOT / "data_cache" / "factors"
-    MARKET_DATA = PROJECT_ROOT / "data_cache" / "market_data" / "daily" / "stock_daily"
-
     factor_name = args.factor
     start_date = args.start
     end_date = args.end

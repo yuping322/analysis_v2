@@ -132,8 +132,6 @@ class TestBATCH_CATEGORIES:
         batch 计算,文件组按 sentiment 落盘。所以原"不重合"断言已失效；改为
         验证每个 batch category 都能解析到非空 file_group。
         """
-        from analysis_v2.factor_batch.config import get_file_group_for_category
-
         unresolved: set[str] = set()
         for cat in BATCH_CATEGORIES:
             grp = get_file_group_for_category(cat)
@@ -1615,7 +1613,7 @@ class TestPhase2MultiDate:
             patch(
                 "analysis_v2.factors.FactorRegistry.compute_factors_batch",
                 return_value=mock_res,
-            ) as mock_cfb,
+            ),
             patch(
                 "analysis_v2.factor_batch._phase_compute._write_multi_date_slices"
             ) as mock_wmds,
@@ -1744,10 +1742,6 @@ class TestComputeBatchWithRealFactors:
 
     def test_registry_compute_batch_passes_start_date(self):
         """FactorRegistry.compute_batch 正确传递 start_date 给因子。"""
-        with patch.object(FactorRegistry, "get", return_value=None) as mock_get:
-            # get 返回 None → ValueError，但验证参数传递
-            pass
-
         # 简单验证：FactorRegistry.compute_batch 接受 start_date 参数
         import inspect
 
@@ -1830,7 +1824,6 @@ class TestConcurrencySimplification:
 
     def test_cli_no_computation_mode_arg(self):
         """CLI argparse 不再接受 --computation-mode 参数。"""
-        import ast
         import inspect
 
         from analysis_v2.factor_batch import cli as cli_module
@@ -1847,7 +1840,6 @@ class TestConcurrencySimplification:
         from analysis_v2.factor_batch.pipeline import _phase2_individual
 
         source = inspect.getsource(_phase2_individual)
-        tree = ast.parse(source)
 
         # 确认源码中不再有 config.isolate 字样
         assert "isolate" not in source
