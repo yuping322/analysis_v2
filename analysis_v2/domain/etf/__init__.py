@@ -1,0 +1,67 @@
+"""ETF research domain.
+
+The domain owns ETF-specific orchestration and business rules while reusing
+the repository's generic data and backtesting layers through adapters.
+"""
+
+from .api import create_strategy, export_run_manifest, list_strategies
+from .types import (
+    AllocationSpec,
+    DecisionContext,
+    ETFInstrument,
+    ExecutionSpec,
+    FeatureBundle,
+    FeatureSpec,
+    GateCompositionSpec,
+    GateDecision,
+    GateSpec,
+    GateState,
+    MarketDataBundle,
+    MarketDataRequest,
+    PortfolioConstraints,
+    PortfolioState,
+    RankingResult,
+    RebalanceSpec,
+    RiskDecision,
+    RiskRuleSpec,
+    RiskSpec,
+    ScoreComponent,
+    ScoreSpec,
+    SelectionSpec,
+    TargetPortfolio,
+    TradePlan,
+    UniverseSnapshot,
+    UniverseSpec,
+)
+
+__all__ = [
+    "AllocationSpec",
+    "DecisionContext",
+    "ETFInstrument",
+    "ExecutionSpec",
+    "FeatureBundle",
+    "FeatureSpec",
+    "GateCompositionSpec",
+    "GateDecision",
+    "GateSpec",
+    "GateState",
+    "MarketDataBundle",
+    "MarketDataRequest",
+    "PortfolioConstraints",
+    "PortfolioState",
+    "RankingResult",
+    "RebalanceSpec",
+    "RiskDecision",
+    "RiskRuleSpec",
+    "RiskSpec",
+    "ScoreComponent",
+    "ScoreSpec",
+    "SelectionSpec",
+    "TargetPortfolio",
+    "TradePlan",
+    "UniverseSnapshot",
+    "UniverseSpec",
+    "create_strategy",
+    "export_run_manifest",
+    "list_strategies",
+]
