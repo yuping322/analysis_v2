@@ -122,12 +122,22 @@ class TestBATCH_CATEGORIES:
             f"Missing categories: {expected - BATCH_CATEGORIES}"
         )
 
-    def test_no_overlap_with_file_group_categories(self):
-        """BATCH_CATEGORIES 中的 category 应与 _LEGACY_MAP 的 key 不重合"""
-        from analysis_v2.factor_batch.config import _LEGACY_MAP
+    def test_batch_categories_resolve_to_file_group(self):
+        """每个 BATCH_CATEGORIES 都必须能解析到有效的 file_group。
 
-        overlap = BATCH_CATEGORIES & set(_LEGACY_MAP.keys())
-        assert not overlap, f"Overlapping categories: {overlap}"
+        2026-07-24 业务变更后,"news" 同时出现在 BATCH_CATEGORIES（可批量化）
+        与 _LEGACY_MAP（落 sentiment 文件组）。这是有意的两层映射——batch 按
+        batch 计算,文件组按 sentiment 落盘。所以原"不重合"断言已失效；改为
+        验证每个 batch category 都能解析到非空 file_group。
+        """
+        from analysis_v2.factor_batch.config import get_file_group_for_category
+
+        unresolved: set[str] = set()
+        for cat in BATCH_CATEGORIES:
+            grp = get_file_group_for_category(cat)
+            if not grp:
+                unresolved.add(cat)
+        assert not unresolved, f"Categories without file group: {unresolved}"
 
 
 class TestClassifyFactors:

@@ -26,6 +26,8 @@ state machine and bidirectional consistency rules.
 | analysis_v2/strategies/etf_momentum_gated.py | ETFMomentumGatedStrategy | PENDING | - | - | Momentum + gate |
 | analysis_v2/strategies/etf_kalman_rotation.py | ETFKalmanRotationStrategy | PENDING | - | - | Kalman state model; algorithm-only candidate |
 | analysis_v2/strategies/etf_alpha_two_layer.py | ETFAlphaTwoLayer | PENDING | - | - | Two-layer rotation |
+| analysis_v2/strategies/etf_timing_gated.py | _ETFTimingGatedBase | PENDING | - | - | ETF timing-gated base; algorithm-only |
+| analysis_v2/strategies/etf_timing_gated.py | ETFTimingCompositeStrategy | PENDING | - | - | ETF timing composite; depends on _ETFTimingGatedBase |
 | analysis_v2/strategies/legacy/strat_01_etf_premium.py | Strat01_ETF_Premium | PENDING | - | - | Legacy 19; M0a survey required |
 | analysis_v2/strategies/legacy/strat_02_etf_momentum_epo.py | Strat02_ETF_Momentum_EPO | PENDING | - | - | Legacy 19; M0a survey required |
 | analysis_v2/strategies/legacy/strat_03_rsrs_timing.py | Strat03_RSRS_Timing | PENDING | - | - | RSRS resistance; algorithm-only likely |

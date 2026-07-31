@@ -110,26 +110,43 @@ def compile_weighted_composite(meta: StrategyMeta) -> Strategy:
 
 def _apply_risk_wrappers(strategy: Strategy, meta: StrategyMeta) -> Strategy:
     """Apply deployment risk wrappers at the canonical generate() outlet."""
-    if meta.group != "production" and "min_holdings" not in meta.config:
-        return strategy
-
-    from analysis_v2.strategies.risk.min_holdings import (
-        MinHoldingsConfig,
-        MinHoldingsWrapper,
-    )
-
-    fill_strategy = str(meta.config.get("min_holdings_fill", "dilute"))
-    if fill_strategy not in {"dilute", "pad_cash", "strict"}:
-        raise CompileError(
-            f"strategy {meta.name!r}: invalid min_holdings_fill {fill_strategy!r}"
+    wrapped: Strategy = strategy
+    if meta.group == "production" or "min_holdings" in meta.config:
+        from analysis_v2.strategies.risk.min_holdings import (
+            MinHoldingsConfig,
+            MinHoldingsWrapper,
         )
-    return MinHoldingsWrapper(
-        strategy,
-        MinHoldingsConfig(
-            min_holdings=get_min_holdings(meta),
-            fill_strategy=fill_strategy,
-        ),
+
+        fill_strategy = str(meta.config.get("min_holdings_fill", "dilute"))
+        if fill_strategy not in {"dilute", "pad_cash", "strict"}:
+            raise CompileError(
+                f"strategy {meta.name!r}: invalid min_holdings_fill {fill_strategy!r}"
+            )
+        wrapped = MinHoldingsWrapper(
+            strategy,
+            MinHoldingsConfig(
+                min_holdings=get_min_holdings(meta),
+                fill_strategy=fill_strategy,
+            ),
+        )
+
+    # Wrap with RiskAwareStrategy when the meta carries a risk config
+    # block (any of cash / decay / oos). Runtime callers (e.g.
+    # run_registered_strategy) detect isinstance(s, RiskAwareStrategy)
+    # and call apply_cash / check_deployment at the appropriate seam.
+    from analysis_v2.strategies.risk.wiring import (
+        RiskAwareStrategy,
+        build_risk_pipeline,
+        has_risk_config,
     )
+
+    if has_risk_config(meta):
+        return RiskAwareStrategy(
+            inner=wrapped,
+            pipeline=build_risk_pipeline(meta),
+            meta=meta,
+        )
+    return wrapped
 
 
 def _instantiate_algorithm(meta: StrategyMeta) -> Strategy:

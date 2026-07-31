@@ -1,8 +1,6 @@
 """横截面变换纯函数与注册表
 
-所有变换函数都是纯函数：接收 (date, symbols, df_columns, data_source=None)
-返回 {col: Series}。其中 df_columns: dict[str, np.ndarray] 为该列原始值逐
-symbol 对齐的数组（与 symbols 同序等长）。
+所有变换函数都是纯函数：接收 (date, symbols, data_source) 返回 {col: Series}。
 被 factors/cross_sectional.py 引用注册为 CrossSectionalFactor。
 """
 

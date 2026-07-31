@@ -16,14 +16,35 @@ def _find_local_extrema(
     series: pd.Series, window: int = 5
 ) -> tuple[pd.Series, pd.Series]:
     """
-    找局部极值点（向量化实现）
+    Rolling-window local extrema detector (boolean mask).
+
+    Identifies points ``i`` such that:
+
+      - ``series[i] == rolling_max[i-window+1..i]`` (window maximum, ties = True)
+      - ``series[i] > series[i-1]`` and ``series[i] > series[i-2]``
+
+    with a symmetric condition for local lows.
+
+    .. note::
+        This is **NOT** the same as a "strict 5-point centre" detector
+        (e.g. :func:`analysis_v2.signals.patterns._strict_local_extrema`):
+
+        - rolling window **includes** points where multiple bars tie at the
+          window max (they all return ``True``);
+        - the strict version requires ``i`` to be strictly greater than
+          ``i±1`` and ``i±2``.
+
+        They can produce different peak/valley counts on the same series.
+        Pick deliberately — see ``docs/refactor/signals_consolidation_plan.md``.
 
     Args:
-        series: 数据序列
-        window: 判断窗口
+        series: data series (will be used as-is; NaNs preserved).
+        window: rolling-window length (default 5).
 
     Returns:
-        (局部高点, 局部低点) 布尔序列
+        ``(local_high_mask, local_low_mask)`` — two boolean ``pd.Series``
+        aligned to ``series.index``. Both masks are ``False`` on the first
+        ``window`` rows and where the input is constant (nunique ≤ 1).
     """
     if series.nunique() <= 1:
         return pd.Series(False, index=series.index), pd.Series(

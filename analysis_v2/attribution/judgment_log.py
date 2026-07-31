@@ -17,6 +17,7 @@ import duckdb
 import pandas as pd
 
 from analysis_v2.core.config import JUDGMENT_LOG_PATH
+from analysis_v2.core.config import INDEX_DATA_DIR
 
 logger = logging.getLogger(__name__)
 
@@ -238,13 +239,10 @@ class JudgmentLog:
                         # ── Compute benchmark from CSI 300 index ──
             # Uses index_daily parquet; falls back to market median if unavailable
             benchmark_prices: dict = {}
-            # Import index data path from theme module if available
-            _INDEX_GLOB = "data_cache/market_data/daily/index_daily/*/*.parquet"
-            try:
-                from analysis_v2.cli_commands.theme import INDEX_DAILY_GLOB
-                _INDEX_GLOB = INDEX_DAILY_GLOB
-            except Exception:
-                pass
+            # Source the path from core.config — attribution must not depend on cli_commands.
+            # INDEX_DATA_DIR is the canonical disk path; the "*" glob keeps
+            # the read_parquet query in the same shape as the previous cli_commands-derived path.
+            _INDEX_GLOB = str(INDEX_DATA_DIR / "*" / "*.parquet")
             index_glob = _INDEX_GLOB
             try:
                 bench_df = self._conn.execute((

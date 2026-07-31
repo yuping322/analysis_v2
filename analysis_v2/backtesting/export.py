@@ -2,12 +2,26 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 from pathlib import Path
 
 import pandas as pd
 
 from analysis_v2.core.types import BacktestResult
+
+# 2026-07-31 修复 backtesting → visualization 反向依赖：和 framework.py 一致
+# 全部延迟 import 避免 import 期静态反向依赖。
+_MARKDOWN_REPORT = None
+
+
+def _markdown_report():
+    global _MARKDOWN_REPORT
+    if _MARKDOWN_REPORT is None:
+        _MARKDOWN_REPORT = importlib.import_module(
+            "analysis_v2.visualization.markdown_report"
+        )
+    return _MARKDOWN_REPORT
 
 
 def export_to_parquet(result: BacktestResult, path: str) -> None:
@@ -28,7 +42,7 @@ def export_to_json(result: BacktestResult, path: str) -> None:
 
 
 def export_to_markdown(result: BacktestResult, path: str | None = None) -> str:
-    from analysis_v2.visualization.markdown_report import MarkdownReportGenerator
+    MarkdownReportGenerator = _markdown_report().MarkdownReportGenerator
 
     equity = pd.Series(result.equity_curve)
     returns = equity.pct_change().dropna()

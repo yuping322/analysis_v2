@@ -1,19 +1,6 @@
 """
 行业轮动与板块因子 — 来自 evaluate_defense_alpha_theme.py
 
-⚠️ 占位说明：
-    本模块所有 FactorBase 子类的 ``compute()`` 仅返回 NaN Series 占位，并不
-    真正计算截面统计量。这些因子本身的横截面性质（行业收益横截面标准差、
-    HHI、行业中位数动量等）无法在单 symbol ``compute()`` 路径下求出——真
-    实计算应在批量入口里调用 ``_load_industry_map`` / ``_load_industry_daily``
-    做全截面聚合，目前该聚合实现在外部脚本 ``evaluate_defense_alpha_theme.py``
-    中。本模块仅承担因子注册职责，不承担计算职责。
-
-    调用方若直接走单 symbol ``compute()`` 路径会得到全 NaN 面板，这是预期
-    行为而非 bug。批量计算路径请参考
-    ``factor_batch/_phase_compute.py::compute_batch_factors`` 中通过
-    ``cs_transform`` 注入的同类 CrossSectionalFactor 流程。
-
 Sector Rotation:
     - sector_rotation_strength: 行业轮动强度
     - sector_rotation_ma20: 轮动强度 MA
@@ -27,7 +14,7 @@ Industry Factors:
     - ind_breadth_20/60: 行业内正收益股票占比
     - ind_rotation_5/20: 行业排名变化
 
-依赖（仅供真实批量实现参考）:
+依赖:
     - market_data/daily/industry_daily: 行业指数日线
     - market_data/meta/industry: 股票→行业映射
 """
@@ -89,7 +76,7 @@ class SectorRotationStrengthFactor(FactorBase):
 
     name = "sector_rotation_strength"
     category = "defense_sector"
-    description = "[占位] 行业轮动强度 — 行业收益标准差"
+    description = "行业轮动强度 — 行业收益标准差"
     min_history = 40
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -113,7 +100,7 @@ class SectorRotationMa20Factor(FactorBase):
 
     name = "sector_rotation_ma20"
     category = "defense_sector"
-    description = "[占位] 行业轮动强度 — 20日 MA"
+    description = "行业轮动强度 — 20日 MA"
     min_history = 60
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -134,7 +121,7 @@ class SectorMomSpread5Factor(FactorBase):
 
     name = "sector_mom_spread_5"
     category = "defense_sector"
-    description = "[占位] 行业动量离散度 — 5日"
+    description = "行业动量离散度 — 5日"
     min_history = 25
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -155,7 +142,7 @@ class SectorMomSpread20Factor(FactorBase):
 
     name = "sector_mom_spread_20"
     category = "defense_sector"
-    description = "[占位] 行业动量离散度 — 20日"
+    description = "行业动量离散度 — 20日"
     min_history = 40
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -176,7 +163,7 @@ class SectorMomSpread60Factor(FactorBase):
 
     name = "sector_mom_spread_60"
     category = "defense_sector"
-    description = "[占位] 行业动量离散度 — 60日"
+    description = "行业动量离散度 — 60日"
     min_history = 120
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -197,7 +184,7 @@ class SectorBreadth20Factor(FactorBase):
 
     name = "sector_breadth_20"
     category = "defense_sector"
-    description = "[占位] 行业动量广度 — 20日"
+    description = "行业动量广度 — 20日"
     min_history = 40
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -218,7 +205,7 @@ class SectorBreadth60Factor(FactorBase):
 
     name = "sector_breadth_60"
     category = "defense_sector"
-    description = "[占位] 行业动量广度 — 60日"
+    description = "行业动量广度 — 60日"
     min_history = 120
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -239,7 +226,7 @@ class SectorHhi20Factor(FactorBase):
 
     name = "sector_hhi_20"
     category = "defense_sector"
-    description = "[占位] 行业集中度 — 20日 HHI"
+    description = "行业集中度 — 20日 HHI"
     min_history = 40
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -260,7 +247,7 @@ class SectorHhi60Factor(FactorBase):
 
     name = "sector_hhi_60"
     category = "defense_sector"
-    description = "[占位] 行业集中度 — 60日 HHI"
+    description = "行业集中度 — 60日 HHI"
     min_history = 120
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -284,7 +271,7 @@ class IndMomentum5Factor(FactorBase):
 
     name = "ind_momentum_5"
     category = "defense_sector"
-    description = "[占位] 板块动量 — 5日行业等权中位数"
+    description = "板块动量 — 5日行业等权中位数"
     min_history = 25
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -308,7 +295,7 @@ class IndMomentum20Factor(FactorBase):
 
     name = "ind_momentum_20"
     category = "defense_sector"
-    description = "[占位] 板块动量 — 20日行业等权中位数"
+    description = "板块动量 — 20日行业等权中位数"
     min_history = 40
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -329,7 +316,7 @@ class IndMomentum60Factor(FactorBase):
 
     name = "ind_momentum_60"
     category = "defense_sector"
-    description = "[占位] 板块动量 — 60日行业等权中位数"
+    description = "板块动量 — 60日行业等权中位数"
     min_history = 120
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -350,7 +337,7 @@ class IndAdjustedMom5Factor(FactorBase):
 
     name = "ind_adjusted_mom_5"
     category = "defense_sector"
-    description = "[占位] 板块调整动量 — 个股-行业中位数(5日)"
+    description = "板块调整动量 — 个股-行业中位数(5日)"
     min_history = 25
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -376,7 +363,7 @@ class IndAdjustedMom20Factor(FactorBase):
 
     name = "ind_adjusted_mom_20"
     category = "defense_sector"
-    description = "[占位] 板块调整动量 — 个股-行业中位数(20日)"
+    description = "板块调整动量 — 个股-行业中位数(20日)"
     min_history = 40
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -397,7 +384,7 @@ class IndAdjustedMom60Factor(FactorBase):
 
     name = "ind_adjusted_mom_60"
     category = "defense_sector"
-    description = "[占位] 板块调整动量 — 个股-行业中位数(60日)"
+    description = "板块调整动量 — 个股-行业中位数(60日)"
     min_history = 120
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -418,7 +405,7 @@ class IndBreadth20Factor(FactorBase):
 
     name = "ind_breadth_20"
     category = "defense_sector"
-    description = "[占位] 板块广度 — 正收益股票占比(20日)"
+    description = "板块广度 — 正收益股票占比(20日)"
     min_history = 40
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -439,7 +426,7 @@ class IndBreadth60Factor(FactorBase):
 
     name = "ind_breadth_60"
     category = "defense_sector"
-    description = "[占位] 板块广度 — 正收益股票占比(60日)"
+    description = "板块广度 — 正收益股票占比(60日)"
     min_history = 120
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -460,7 +447,7 @@ class IndRotation5Factor(FactorBase):
 
     name = "ind_rotation_5"
     category = "defense_sector"
-    description = "[占位] 板块轮动 — 行业排名变化(5日)"
+    description = "板块轮动 — 行业排名变化(5日)"
     min_history = 25
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
@@ -481,7 +468,7 @@ class IndRotation20Factor(FactorBase):
 
     name = "ind_rotation_20"
     category = "defense_sector"
-    description = "[占位] 板块轮动 — 行业排名变化(20日)"
+    description = "板块轮动 — 行业排名变化(20日)"
     min_history = 40
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:

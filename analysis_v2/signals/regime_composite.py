@@ -9,12 +9,15 @@ Implements:
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Literal
 
 import numpy as np
 import pandas as pd
 from sklearn.mixture import GaussianMixture
+
+from .base import SignalBase
 
 logger = logging.getLogger(__name__)
 
@@ -59,19 +62,44 @@ class RegimeCompositeConfig:
 # ── CompositeRegimeSignal ──────────────────────────────────────
 
 
-class CompositeRegimeSignal:
-    """Multi-dimension weighted regime scoring.
+class CompositeRegimeSignal(SignalBase):
+    """Multi-dimension weighted regime scoring (market-level SignalBase).
 
     Combines premium rate, limit_up count, spread, and acceleration
-    into a single composite regime score.
+    into a single composite regime score. Because regime is a **market-level**
+    signal, the ``symbol`` argument to ``detect`` is ignored — the data
+    dimension series are sourced from the per-dimension callables registered
+    at construction time (or supplied directly via ``compute``).
 
-    Example:
+    Example (direct compute, like the existing tests):
         signal = CompositeRegimeSignal()
         score = signal.compute(premium_rate=prem, limit_up_count=n_up)
+
+    Example (SignalDetector-driven, via dimension_sources):
+        signal = CompositeRegimeSignal(
+            dimension_sources={
+                "premium_rate": lambda end_date: prem,
+                "limit_up_count": lambda end_date: n_up,
+            },
+            data_source=ds,
+        )
+        out = signal.detect(symbol="000001.SZ", end_date=None)  # regime score
     """
 
-    def __init__(self, config: RegimeCompositeConfig | None = None):
+    name = "composite_regime"
+    signal_type = "regime"
+    description = "Multi-dimension weighted regime scoring"
+    timeframe = "daily"
+
+    def __init__(
+        self,
+        config: RegimeCompositeConfig | None = None,
+        data_source: object | None = None,
+        dimension_sources: dict[str, Callable[[str | None], pd.Series]] | None = None,
+    ):
+        SignalBase.__init__(self, data_source=data_source)
         self.config = config or RegimeCompositeConfig()
+        self.dimension_sources = dimension_sources or {}
 
     def compute(
         self,
@@ -130,13 +158,68 @@ class CompositeRegimeSignal:
             composite = composite.add(z.fillna(0) * w, fill_value=0)
             total_w += w
 
-        if total_w > 0:
-            composite = composite / total_w
+        if total_w <= 0:
+            # No configured weights matched any provided dimension; return NaN
+            # so downstream top-K selection drops these dates instead of
+            # treating the placeholder 0.0 as a valid score.
+            logger.warning(
+                "CompositeRegimeSignal: no valid weights (total_w=0); returning NaN"
+            )
+            return pd.Series(np.nan, index=premium_rate.index)
 
+        composite = composite / total_w
         if cfg.smooth_window > 1:
             composite = composite.rolling(cfg.smooth_window, min_periods=1).mean()
 
         return composite
+
+    def detect(
+        self,
+        symbol: str,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """SignalBase-compatible wrapper around :meth:`compute`.
+
+        ``symbol`` is ignored (regime is market-level). Pulls dimension
+        series from ``self.dimension_sources`` (set at construction time);
+        raises ``RuntimeError`` if no source is registered for a required
+        dimension (``premium_rate``, ``limit_up_count``).
+
+        Returns a ``DataFrame(date, type, direction, strength, metadata)``
+        where ``type="regime_score"``, ``direction="neutral"`` (regime is
+        not a buy/sell signal), and ``strength`` is the composite score.
+        """
+        if not self.dimension_sources:
+            raise RuntimeError(
+                "CompositeRegimeSignal.detect requires dimension_sources; "
+                "call compute(premium_rate=..., limit_up_count=..., ...) directly "
+                "or wire dimension_sources at construction."
+            )
+        for required in ("premium_rate", "limit_up_count"):
+            if required not in self.dimension_sources:
+                raise RuntimeError(
+                    f"CompositeRegimeSignal.detect missing dimension_source: {required}"
+                )
+        premium = self.dimension_sources["premium_rate"](end_date)
+        n_up = self.dimension_sources["limit_up_count"](end_date)
+        spread_fn = self.dimension_sources.get("spread")
+        spread = spread_fn(end_date) if spread_fn is not None else None
+        extra = {
+            name: fn(end_date)
+            for name, fn in self.dimension_sources.items()
+            if name not in ("premium_rate", "limit_up_count", "spread")
+        }
+        score = self.compute(premium_rate=premium, limit_up_count=n_up, spread=spread, **extra)
+        out = pd.DataFrame(
+            {
+                "date": score.index,
+                "type": "regime_score",
+                "direction": "neutral",
+                "strength": score.values,
+                "metadata": [{"score": float(v)} for v in score.values],
+            }
+        )
+        return out
 
 
 # ── GMMRegimeClassifier ────────────────────────────────────────

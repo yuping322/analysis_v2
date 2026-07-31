@@ -15,6 +15,7 @@ from typing import Any, ClassVar
 import numpy as np
 import pandas as pd
 
+from analysis_v2.signals.rsrs import compute_rsrs_slope_single
 from analysis_v2.strategies.base import BaseStrategy
 
 # ---------------------------------------------------------------------------
@@ -23,19 +24,20 @@ from analysis_v2.strategies.base import BaseStrategy
 
 
 def get_ols(x: np.ndarray, y: np.ndarray) -> tuple[float, float, float]:
-    """OLS linear regression via ``np.polyfit``.
+    """OLS linear regression (high ~ low) — delegates to canonical helper.
+
+    Thin wrapper around :func:`analysis_v2.signals.rsrs.compute_rsrs_slope_single`
+    so the legacy RSRS slope matches ``signals.rsrs`` to numerical precision.
+    Both this strategy and ``signals/rsrs.py`` now use the same demean OLS
+    solver; the prior ``np.polyfit`` path had small (~1e-7) accumulation
+    drift on long lookback windows (see
+    docs/refactor/strategy_reuse_execution_plan.md P2b).
 
     Returns
     -------
     (intercept, slope, r2)
     """
-    slope, intercept = np.polyfit(x, y, 1)
-    n_obs = len(y)
-    y_pred = slope * x + intercept
-    ss_res = float(np.sum((y - y_pred) ** 2))
-    ss_tot = float((n_obs - 1) * np.var(y, ddof=1))
-    r2 = 1 - ss_res / ss_tot if ss_tot > 0 else 0.0
-    return (float(intercept), float(slope), r2)
+    return compute_rsrs_slope_single(y, x)
 
 
 def get_zscore(series: np.ndarray) -> float:

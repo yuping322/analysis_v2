@@ -1,16 +1,16 @@
 """
-Core 模块 - 工具函数、类型定义、配置与接口重导出
+Core 模块 - 工具函数、类型定义、配置
 
 包含:
 - 集中式配置 (config)
-- 接口与类型定义 (重导出自 data.abstract_data_source)
 - 数据结构 (types)
 - 工具函数 (safe_divide, validate_ohlcv, extract_ohlcv, normalize_date)
 - 缓存管理 (cache)
 - IC计算 (ic_core) — 统一的截面IC计算及统计函数（懒加载）
 
-注意: AbstractDataSource 和 DataSourceContext 定义在 data.abstract_data_source 中，
-此处为方便调用而重导出。
+AbstractDataSource / DataSourceContext 是 data 层类型，调用方请直接
+`from analysis_v2.data.abstract_data_source import AbstractDataSource`。
+之前的 core 惰性重导出已在 2026-07-31 移除以消除 core → data 的反向依赖。
 """
 
 from __future__ import annotations
@@ -110,18 +110,6 @@ def __getattr__(name):
         mod = _importlib.import_module(f".{name}", __package__)
         globals()[name] = mod
         return mod
-    # 惰性重导出 AbstractDataSource / DataSourceContext
-    if name in ("AbstractDataSource", "DataSource", "DataSourceContext"):
-        from ..data.abstract_data_source import (
-            AbstractDataSource as _ADS,
-            DataSourceContext as _DSC,
-        )
-        if name == "DataSourceContext":
-            globals()["DataSourceContext"] = _DSC
-            return _DSC
-        globals()["AbstractDataSource"] = _ADS
-        globals()["DataSource"] = _ADS
-        return _ADS
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -131,9 +119,6 @@ __all__ = [
     "config_base",
     "eval_config",
     # 接口
-    "DataSource",
-    "AbstractDataSource",
-    "DataSourceContext",
     "FinancialTable",
     "ReportPeriod",
     "AdjustType",

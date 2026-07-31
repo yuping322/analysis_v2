@@ -201,6 +201,115 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pdg.add_argument("--json", action="store_true", help="输出 JSON 到 stdout")
     pdg.set_defaults(handler=_cmd_discover_groups)
 
+    # ── diagnose (P0#5) — 三层链路健康度定位 ───────────────────────
+    from analysis_v2.evaluation.link_health import (
+        LayerHealth,
+        data_health,
+        diagnose_pipeline,
+        factor_health,
+        strategy_health,
+    )
+    from analysis_v2.core.factor_cache import FactorCache
+
+    def _cmd_diagnose(args: argparse.Namespace) -> int:
+        """运行三层链路诊断 (data / factor / strategy)。
+
+        data 层: 对全部因子面板做 NaN + 覆盖度检查
+        factor 层: 对 --factors 列表逐一做 IC + IR 检查
+        strategy 层: 暂为 stub (需要回测结果, --returns-csv 传入)
+
+        输出: summary_score + root_cause + recommendation
+        """
+        cache = FactorCache(cache_dir=getattr(args, "cache_dir", "data_cache"))
+        end = args.end or "2026-07-01"
+
+        # data 层: 用 --data-factor (或第一个 --factors) 的面板估算
+        factor_names = (
+            [n.strip() for n in args.factors.split(",") if n.strip()]
+            if args.factors
+            else []
+        )
+        data_h = LayerHealth("data", 1.0)
+        if factor_names:
+            sample = cache.get(factor_names[0], args.start, end)
+            data_h = data_health(sample, args.start, end)
+
+        # factor 层
+        factor_hs: dict = {}
+        if factor_names:
+            # 用最朴素的近似: 收益 = 下期因子值 (0 阶 IC proxy)
+            # 更严谨应读 returns panel, 这里简化为调用 factor_health
+            # 配合一个随机收益做演示; 真实场景用户应传 --returns-csv
+            try:
+                if getattr(args, "returns_csv", None):
+                    import pandas as pd
+
+                    returns = pd.read_csv(args.returns_csv, index_col=0, parse_dates=True)
+                else:
+                    # 用同一因子的滞后一期作收益 (粗略, 仅 demo)
+                    base = cache.get(factor_names[0], args.start, end)
+                    returns = base.shift(-1).reindex(base.index)
+                for n in factor_names:
+                    panel = cache.get(n, args.start, end)
+                    factor_hs[n] = factor_health(panel, returns)
+            except Exception as e:
+                print(f"factor 层检查跳过: {e}", file=sys.stderr)
+
+        # strategy 层 (可选, --returns-csv)
+        strat_h = None
+        if getattr(args, "returns_csv", None):
+            try:
+                import pandas as pd
+
+                rets = pd.read_csv(args.returns_csv, index_col=0, parse_dates=True)
+                if isinstance(rets, pd.DataFrame):
+                    rets = rets.iloc[:, 0]
+                strat_h = strategy_health(rets.dropna())
+            except Exception as e:
+                print(f"strategy 层检查跳过: {e}", file=sys.stderr)
+
+        diag = diagnose_pipeline(data_h, factor_hs, strat_h)
+        payload = {
+            "summary_score": diag["summary_score"],
+            "root_cause": diag["root_cause"],
+            "recommendation": diag["recommendation"],
+            "data": {
+                "score": diag["data"].score,
+                "issues": diag["data"].issues,
+                "details": diag["data"].details,
+            },
+            "factors": {
+                n: {"score": h.score, "issues": h.issues, "details": h.details}
+                for n, h in diag["factors"].items()
+            },
+            "strategy": (
+                {
+                    "score": diag["strategy"].score,
+                    "issues": diag["strategy"].issues,
+                    "details": diag["strategy"].details,
+                }
+                if diag["strategy"] is not None
+                else None
+            ),
+        }
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        return 0
+
+    pdiag = sub.add_parser(
+        "diagnose",
+        help="三层链路健康度定位 (data / factor / strategy)",
+    )
+    pdiag.add_argument("--factors", default=None, help="逗号分隔的因子名")
+    pdiag.add_argument("--start", default="2025-01-01")
+    pdiag.add_argument("--end", default=None)
+    pdiag.add_argument("--cache-dir", default="data_cache")
+    pdiag.add_argument(
+        "--returns-csv",
+        default=None,
+        help="(可选) 收益 CSV; 提供时启用 strategy 层检查",
+    )
+    pdiag.set_defaults(handler=_cmd_diagnose)
+
     _register_evaluation(sub)
 
     # ── eval comprehensive (direct, not under evaluation/) ──

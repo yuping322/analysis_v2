@@ -10,15 +10,9 @@ Strategy A 防御底仓因子
 子因子:
     - defense_quality_raw: -robust_zscore(vol_60) (低波动=高质量)
     - defense_price_stability: 1/(1+|robust_zscore(vol_60)|) (价格稳定性得分)
-    - defense_accrual_proxy: 应计利润 proxy（应计利润 / 平均总资产）
 
 顶级复合:
     - strategy_a_composite: 按权重合成4个主因子
-
-附外加因子（与本主题弱相关，留在本文件仅为历史原因，待迁移至 factors/financials/）:
-    - yoy_eps_q: EPS 同比增长（季度），category="financials"
-      该因子为财务因子，与"防御底仓"主题无关，并未加入 strategy_a_composite
-      的 SUB_FACTORS，仅因早期实现历史保留在本模块。
 
 修复说明:
     - 原始实现使用 close.pct_change().shift(-1) 导致前视偏差

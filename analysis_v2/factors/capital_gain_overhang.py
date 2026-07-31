@@ -50,6 +50,19 @@ def _calc_reference_price(
     return rp
 
 
+def _cgo_core(
+    close: np.ndarray,
+    avg_price: np.ndarray,
+    turnover: np.ndarray,
+    window: int = 100,
+) -> np.ndarray:
+    """CGO = close / cost_price - 1，复用 _calc_reference_price 求 ref_price。"""
+    rp = _calc_reference_price(close, avg_price, turnover, window=window)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        cgo = np.where(rp > 0, close / rp - 1.0, np.nan)
+    return cgo
+
+
 @FactorRegistry.register(
     "capital_gain_overhang",
     aliases=["cgo", "CGO", "资本利得突出量", "处置效应",

@@ -13,6 +13,50 @@ from scipy import stats
 from .base import SignalBase
 
 
+def compute_rsrs_slope_single(
+    high: pd.Series | np.ndarray,
+    low: pd.Series | np.ndarray,
+    min_bars: int = 5,
+) -> tuple[float, float, float]:
+    """Single-symbol RSRS regression (intercept, slope, r²).
+
+    Uses the same demean OLS solver as :func:`compute_rsrs_slopes` so
+    panel and per-symbol callers agree to numerical precision.
+
+    Args:
+        high: high-price series (length ≥ ``min_bars``).
+        low: low-price series.
+        min_bars: minimum non-NaN bars; below this → NaN tuple.
+
+    Returns:
+        ``(intercept, slope, r2)``. Zero-variance lows yield
+        ``(mean(high), 0.0, 0.0)``. Insufficient bars yield
+        ``(nan, nan, 0.0)``.
+    """
+    h = np.asarray(high, dtype=float)
+    l = np.asarray(low, dtype=float)
+    mask = ~(np.isnan(h) | np.isnan(l))
+    h = h[mask]
+    l = l[mask]
+    if len(h) < min_bars or len(l) < min_bars:
+        return (float("nan"), float("nan"), 0.0)
+    k = min(len(h), len(l))
+    x = l[-k:]
+    y = h[-k:]
+    x_d = x - x.mean()
+    y_d = y - y.mean()
+    denom = float((x_d * x_d).sum())
+    if denom == 0.0:
+        return (float(y.mean()), 0.0, 0.0)
+    slope = float((x_d * y_d).sum() / denom)
+    intercept = float(y.mean() - slope * x.mean())
+    y_pred = slope * x + intercept
+    ss_res = float(((y - y_pred) ** 2).sum())
+    ss_tot = float(((y - y.mean()) ** 2).sum())
+    r2 = 1.0 - ss_res / ss_tot if ss_tot > 0 else 0.0
+    return (intercept, slope, r2)
+
+
 def compute_rsrs_slopes(
     high: pd.DataFrame,
     low: pd.DataFrame,

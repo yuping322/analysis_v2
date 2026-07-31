@@ -25,13 +25,17 @@ import pytest
 class TestPlansRegistry:
     """5 个 plan 必须全部注册在 PLANS 中。"""
 
-    EXPECTED_PLANS = {"daily", "bulk", "all", "event", "concepts", "ondemand"}
+    # 顺序固定:tuple 避免 list(set) 的 PYTHONHASHSEED 随机序,否则 xdist 多 worker
+    # 各自 collect 时 parametrize ID 顺序漂移会触发 "Different tests collected" 误报。
+    EXPECTED_PLANS: tuple[str, ...] = (
+        "daily", "bulk", "all", "event", "concepts", "ondemand",
+    )
 
     def test_plans_dict_contains_all_5_canonical_plans(self):
         from analysis_v2.data_download.plans import PLANS
 
         keys = set(PLANS.keys())
-        missing = self.EXPECTED_PLANS - keys
+        missing = set(self.EXPECTED_PLANS) - keys
         assert not missing, f"Missing plans in PLANS: {missing}"
 
     def test_list_plans_returns_dict_str_str(self):
@@ -43,7 +47,7 @@ class TestPlansRegistry:
             assert isinstance(k, str)
             assert isinstance(v, str) and v
 
-    @pytest.mark.parametrize("name", list(EXPECTED_PLANS))
+    @pytest.mark.parametrize("name", EXPECTED_PLANS)
     def test_get_plan_returns_object_for_each(self, name):
         from analysis_v2.data_download.plans import get_plan
 

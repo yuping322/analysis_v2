@@ -27,7 +27,7 @@ class TestCoreLazyLoading:
 
     def test_import_abstract_data_source(self):
         """AbstractDataSource should be importable via analysis_v2.core via lazy loading."""
-        from analysis_v2.core import AbstractDataSource
+        from analysis_v2.data.abstract_data_source import AbstractDataSource
         assert AbstractDataSource is not None
         # Verify it's the actual class (not a placeholder)
         assert AbstractDataSource.__name__ == "AbstractDataSource"
@@ -35,13 +35,13 @@ class TestCoreLazyLoading:
 
     def test_import_data_source_alias(self):
         """DataSource alias should resolve to AbstractDataSource."""
-        from analysis_v2.core import DataSource
+        from analysis_v2.data.abstract_data_source import AbstractDataSource as DataSource
         from analysis_v2.data.abstract_data_source import AbstractDataSource
         assert DataSource is AbstractDataSource
 
     def test_import_data_source_context(self):
         """DataSourceContext should be importable via analysis_v2.core."""
-        from analysis_v2.core import DataSourceContext
+        from analysis_v2.data.abstract_data_source import DataSourceContext
         assert DataSourceContext is not None
         assert DataSourceContext.__name__ == "DataSourceContext"
 
@@ -62,17 +62,25 @@ class TestCoreLazyLoading:
 
     def test_both_core_and_abstract_data_source_equal(self):
         """The lazy-loaded AbstractDataSource should be the same class as the direct import."""
-        from analysis_v2.core import AbstractDataSource as CoreDataSource
+        from analysis_v2.data.abstract_data_source import AbstractDataSource as CoreDataSource
         from analysis_v2.data.abstract_data_source import AbstractDataSource as DirectDataSource
         assert CoreDataSource is DirectDataSource
 
     def test_circular_import_with_evaluation_modules(self):
-        """Verify that evaluation modules (which import event_study) don't cause circular imports."""
+        """Verify that evaluation modules (which import event_study) don't cause circular imports.
+
+        After removing the lazy re-export of data types from `analysis_v2.core`,
+        core must NOT re-export AbstractDataSource / DataSource / DataSourceContext.
+        Callers depend on `analysis_v2.data` directly.
+        """
         # This should not raise any ImportError
         importlib.import_module("analysis_v2.evaluation.statistics.event_study")
         # And core should still import fine
         import analysis_v2.core
-        assert hasattr(analysis_v2.core, "AbstractDataSource")
+        # Data types are no longer re-exported from core (P1 architecture cleanup).
+        assert not hasattr(analysis_v2.core, "AbstractDataSource")
+        assert not hasattr(analysis_v2.core, "DataSource")
+        assert not hasattr(analysis_v2.core, "DataSourceContext")
 
     def test_circular_import_with_ic_core(self):
         """Verify ic_core lazy loading also works (it's also lazy-loaded)."""
@@ -668,7 +676,7 @@ class TestCircularImportProtection:
 
     def test_circular_import_core_to_data_to_eval(self):
         """Import chain: core → data → evaluation should not cause circular imports."""
-        from analysis_v2.core import AbstractDataSource
+        from analysis_v2.data.abstract_data_source import AbstractDataSource
         from analysis_v2.data.abstract_data_source import AbstractDataSource as DirectDS
         from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         assert AbstractDataSource is DirectDS
@@ -677,7 +685,7 @@ class TestCircularImportProtection:
     def test_circular_import_data_to_core_to_eval(self):
         """Import chain: data → core → evaluation should not cause circular imports."""
         from analysis_v2.data.abstract_data_source import AbstractDataSource
-        from analysis_v2.core import DataSourceContext
+        from analysis_v2.data.abstract_data_source import DataSourceContext
         from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer
         assert AbstractDataSource is not None
         assert DataSourceContext is not None
@@ -686,7 +694,7 @@ class TestCircularImportProtection:
     def test_circular_import_eval_to_core_to_data(self):
         """Import chain: evaluation → core → data should not cause circular imports."""
         from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer
-        from analysis_v2.core import AbstractDataSource
+        from analysis_v2.data.abstract_data_source import AbstractDataSource
         from analysis_v2.data.abstract_data_source import AbstractDataSource as DirectDS
         assert AbstractDataSource is DirectDS
         assert EventStudyAnalyzer is not None

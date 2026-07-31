@@ -10,24 +10,15 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.core import FactorCache
+from analysis_v2.factors.cross_section_ops import (
+    cross_rank,
+    cross_zscore,
+    negate,
+    rolling_corr,
+    rolling_mean,
+)
 
 _cache = FactorCache()
-
-
-# Lazy import to avoid circular dependency:
-# analysis_v2.ml.platform.__init__ eagerly calls _register_fusion_components()
-# → analysis_v2.ml.platform.components.__init__ imports from this module
-# → which previously triggered analysis_v2.ml.platform.primitives import here at top level.
-# Resolving the primitives lazily on first attribute access breaks the cycle.
-def _load_cross_sectional():
-    from analysis_v2.factors import cross_section_ops as _cs
-    return _cs
-
-
-def __getattr__(name: str):
-    if name in ("cross_rank", "cross_zscore", "negate", "rolling_corr", "rolling_mean"):
-        return getattr(_load_cross_sectional(), name)
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _ind_neutralize(factor: pd.DataFrame, industry_df: pd.DataFrame) -> pd.DataFrame:

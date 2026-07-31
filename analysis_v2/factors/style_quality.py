@@ -358,7 +358,7 @@ class ACCAFactor(FactorBase):
     aliases=["degm_ttm", "毛利率增长(TTM)"],
 )
 class DEGMFactor(FactorBase):
-    name = "DEGM"
+    name = "degm_ttm"
     category = "quality"
     description = "毛利率增长率(DEGM) = (今年毛利率(TTM) / 去年毛利率(TTM)) - 1"
     detail = (
@@ -448,7 +448,7 @@ class DEGMFactor(FactorBase):
     aliases=["degm_ttm_8y", "长期毛利率增长(TTM)"],
 )
 class DEGM8YFactor(FactorBase):
-    name = "DEGM_8y"
+    name = "degm_ttm_8y"
     category = "quality"
     description = "长期毛利率增长 = 过去8年(1+DEGM)的累乘 ^ (1/8) - 1"
     detail = (

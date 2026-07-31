@@ -26,7 +26,9 @@ def _run_pool_impl(
 ) -> int:
     """Run factor pool evaluation (extracted for --background support)."""
     try:
-        from analysis_v2.evaluation.statistics.fast_batch_evaluator import run_factor_pool
+        from analysis_v2.evaluation.statistics.fast_batch_evaluator import (
+            run_factor_pool,
+        )
     except ImportError as e:
         print(f"Error: evaluation.pool module not available: {e}")
         return 1
@@ -185,7 +187,9 @@ def _cmd_expr(args: argparse.Namespace) -> int:
         from analysis_v2.data import _ensure_initialized, get_stock_daily
 
         _ensure_initialized()
-        ohlcv = get_stock_daily(normalize_symbol(args.symbol), end_date=args.end, count=args.count)
+        ohlcv = get_stock_daily(
+            normalize_symbol(args.symbol), end_date=args.end, count=args.count
+        )
         if ohlcv is None or ohlcv.empty:
             print(f"No OHLCV data for {args.symbol}")
             return 1
@@ -280,3 +284,89 @@ def register(sub: argparse._SubParsersAction) -> None:
     pce.add_argument("--end", type=str)
     pce.add_argument("--count", type=int, default=DEFAULT_COUNT)
     pce.set_defaults(handler=_cmd_expr)
+
+    # ── orthogonalize (P0#4) ───────────────────────
+    pco = sub.add_parser(
+        "orthogonalize",
+        help="因子正交化: PCA / Gram-Schmidt / Cholesky 白化",
+    )
+    pco.add_argument(
+        "--factors",
+        required=True,
+        help="逗号分隔的因子名 (>= 2 个)",
+    )
+    pco.add_argument(
+        "--method",
+        choices=["pca", "gram_schmidt", "cholesky"],
+        default="pca",
+    )
+    pco.add_argument("--start", default="2025-01-01")
+    pco.add_argument("--end", default=None)
+    pco.add_argument("--min-periods", type=int, default=30)
+    pco.add_argument("--cache-dir", default="data_cache")
+    pco.add_argument("--output-dir", default=None)
+    pco.add_argument("--json", action="store_true")
+    pco.set_defaults(handler=_cmd_orthogonalize)
+
+
+# ═══ orthogonalize ════════════════════════════════════════════════
+
+
+def _cmd_orthogonalize(args: argparse.Namespace) -> int:
+    """Run factor orthogonalization via analysis_v2.factors.orthogonalize.
+
+    加载 --factors 列表 (逗号分隔) 的因子面板，按 --method 做正交化，
+    结果写 parquet 到 --output-dir (默认 data_cache/temp/factor/orthogonalize_<run_id>/)。
+    """
+    from analysis_v2.factors.orthogonalize import orthogonalize
+    from analysis_v2.core.factor_cache import FactorCache
+    from analysis_v2.core.run_context import get_run_context
+    from analysis_v2.core.config import TEMP_FACTOR_DIR
+
+    if not getattr(args, "factors", None):
+        err("--factors required (comma-separated factor names)")
+        return 1
+    names = [n.strip() for n in args.factors.split(",") if n.strip()]
+    if len(names) < 2:
+        err(f"--factors 需要至少 2 个 (got {len(names)})")
+        return 1
+
+    if not getattr(args, "output_dir", None):
+        ctx = get_run_context()
+        out_dir = ctx.output_dir(TEMP_FACTOR_DIR / "orthogonalize")
+    else:
+        from pathlib import Path
+
+        out_dir = Path(args.output_dir)
+
+    cache = FactorCache(cache_dir=getattr(args, "cache_dir", "data_cache"))
+    panels: dict = {}
+    for n in names:
+        try:
+            panels[n] = cache.get(n, args.start, args.end)
+        except Exception as e:  # pragma: no cover
+            err(f"加载因子 {n} 失败: {e}")
+            return 1
+
+    out = orthogonalize(panels, method=args.method, min_periods=args.min_periods)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for new_name, df in out.items():
+        path = out_dir / f"{new_name}.parquet"
+        df.to_parquet(path)
+        out(f"  {new_name} -> {path}")
+
+    payload = {
+        "method": args.method,
+        "n_input": len(panels),
+        "n_output": len(out),
+        "output_keys": list(out.keys()),
+        "output_dir": str(out_dir),
+    }
+    if getattr(args, "json", False):
+        print(_to_json(payload))
+    else:
+        _to_human(payload)
+    return 0
+
+
+# ═══ orthogonalize (P0#4) ═════════════════════════════════════════

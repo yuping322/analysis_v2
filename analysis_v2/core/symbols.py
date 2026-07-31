@@ -128,7 +128,9 @@ def get_stock_pool(pool_name: str, date: str | None = None) -> list[str]:
     all_raw: list[str] = []
     for idx_code in config["index_codes"]:
         raw = _gic(idx_code, date_str)
-        if raw:
+        # 兼容 list(契约)与 DataFrame(adapter fallback):用 len() 而非真值测试,
+        # 否则空 DataFrame 会抛 "truth value of a DataFrame is ambiguous"。
+        if raw is not None and len(raw) > 0:
             all_raw.extend(raw)
 
     if not all_raw:

@@ -1,13 +1,24 @@
 # Task: 实时新闻事件挖掘 (Event Mining)
 
-> **状态**: 设计草案（未实现） | **类别**: 设计文档 | **更新**: 2026-07-28
+> **状态**: 部分实做（规则集 10/10 已落地，CLI 0/5 未注册） | **类别**: 设计文档 | **更新**: 2026-07-30
 > 2026-07-28 从 docs/tasks/ 移入：描述的是尚未实现的东西，不是可执行的任务手册。
->
-> **⚠️ 尚未实现**
->
-> 以下 CLI 和模块均为路线图计划，当前 `analysis_v2/event_mining/` 模块和 `analysis-v2 event-mine` 命令均不存在。
-> Agent 看到用户说相关话题时应告知“这是 P2 计划中的内容，尚未实现”。
-> 如需构建事件挖掘，走 `docs/design/event_mining_plan.md` 设计方案先行讨论。
+> 2026-07-30 状态修正：核心 R01-R10 规则已在 `analysis_v2/signals/decision_rules.py` 实做（703 行），单测在 `tests/test_decision_rules.py`，20 个真实 demo run 已写入 `data_cache/temp/event_mining/`。CLI 子命令未注册。
+
+> **⚠️ 部分实做**
+
+> **已实做**：
+> - R01-R10 全部 10 条规则：`analysis_v2/signals/decision_rules.py`，每条都是 `SignalBase` 子类，已注册到 `SignalRegistry`，可通过 `analysis-v2 signal list --type decision_rule` 列出
+> - demo 入口：`scripts/event_mining_demo.py`（已跑过 20+ 次真实 demo run）
+> - 单测：`tests/test_decision_rules.py`（覆盖 R01/R07/R10 边界）
+
+> **未实做**（需补 CLI 子命令）：
+> - `analysis-v2 event-mine scan --symbol X` — 单股规则扫描
+> - `analysis-v2 event-mine rules list/show/disable` — 规则管理
+> - `analysis-v2 event-mine backtest --start --end` — 历史回测
+> - `analysis-v2 event-mine extract --start --end` — 落事件到 store
+
+> Agent 看到用户说相关话题时应告知："核心规则集已实做（10/10），可跑 `scripts/event_mining_demo.py` 演示；CLI 5 子命令未注册，暂走 scripts/ 入口"。
+> 完整设计见 `docs/design/event_mining_plan.md`（v3 设计稿：规则 = SignalBase 子类）。
 
 
 > 用户要做"用 timing_engine + signals 构建实时新闻事件挖掘"时,Agent 走这里。

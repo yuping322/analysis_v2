@@ -148,6 +148,12 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401", "E402", "PLC0415"]
+# 因子挂载审计测试 — subprocess 隔离 + AST 扫描机制本身需要：
+#   S603 (subprocess.run) / EM102 + TRY003 (raise with f-string) /
+#   C901 (函数复杂度高) / B007 / N806 / S603
+"tests/factors/test_factor_reachability.py" = ["S603", "EM102", "TRY003", "C901", "PLR0912", "PLR0915", "B007", "UP031", "PERF102"]
+"tests/factors/test_no_duplicate_register.py" = ["S603", "EM102", "TRY003", "C901", "PLR0912", "PLR0915", "N806", "UP031", "PERF102"]
+"tests/factors/test_factor_metadata.py" = ["S603", "EM102", "TRY003", "C901", "N806", "PERF102"]
 "analysis_v2/factors/style_value.py" = ["E501", "PLR2004", "C901", "PLR0912"]
 "analysis_v2/factors/momentum.py" = ["RUF012", "PD011", "E501", "PLR2004"]
 "analysis_v2/factors/capital_gain_overhang.py" = ["FBT001", "FBT002", "PLC0415", "C901", "PLR0912", "PLR0915", "PERF203", "N806", "F811", "PLW2901"]
@@ -209,6 +215,7 @@ ignore = [
 "analysis_v2/data/__init__.py" = ["T201"]
 "examples/**/*" = ["T201"]
 "scripts/**/*" = ["T201"]
+"scripts/debug/**/*" = ["INP001"]
 "analysis_v2/factors/etf_timing/**/*" = [
     "TID252",      # 相对导入（包内一致风格）
     "PLC0415",     # lazy import (避免循环 / 数据源 lazy 装载)

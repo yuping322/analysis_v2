@@ -26,6 +26,7 @@ import numpy as np
 import pandas as pd
 
 from .base import BaseStrategy
+from .etf_common import top_n_symbols
 from .registry import StrategyMeta, strategy_registry
 
 logger = logging.getLogger(__name__)
@@ -178,14 +179,7 @@ class ETFAlphaTwoLayer(BaseStrategy):
 
             # Rebalance
             if t in rd:
-                pk = (
-                    es.loc[y]
-                    .dropna()
-                    .sort_values(ascending=False)
-                    .head(self.top_n_etf)
-                    .index
-                    .tolist()
-                )
+                pk = top_n_symbols(es.loc[y].dropna(), self.top_n_etf).tolist()
                 if not pk:
                     pos = []
                     continue
@@ -203,7 +197,7 @@ class ETFAlphaTwoLayer(BaseStrategy):
                     ts = st.loc[y, cand].dropna()
                     if len(ts) == 0:
                         continue
-                    top = ts.sort_values(ascending=False).head(self.top_n_stock).index.tolist()
+                    top = top_n_symbols(ts, self.top_n_stock).tolist()
                     for s in top:
                         cost[s] = sc.loc[y, s]
                         np2.append((s, ww / len(top)))

@@ -5,6 +5,7 @@ deprecated: use BacktestRunner from runner.py for new backtest code
 
 from __future__ import annotations
 
+import importlib
 import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -16,17 +17,31 @@ import pandas as pd
 from analysis_v2.backtesting.signal_loader import SignalLoader, SignalLoaderWithFilter
 from analysis_v2.backtesting.sparse_signal import daily_hold_backtest
 
-if TYPE_CHECKING:
-    from analysis_v2.visualization.charts import (
-        plot_cumulative_returns_comparison,
-        plot_drawdown_curve,
-        plot_equity_curves_multi,
-        plot_holdings_count,
-        plot_metrics_comparison_bar,
-        plot_monthly_distribution,
-        plot_monthly_returns_bar,
-    )
-    from analysis_v2.visualization.reports import ExcelReporter, HTMLReporter
+# 2026-07-31 修复 backtesting → visualization 反向依赖：和 chart_utils.py
+# 同样的延迟 import 模式——把 visualization 全部降到方法体内，
+# 避免在框架 import 期就拉起 Layer 3 依赖。tach 配置层依赖反向声明无法
+# 解决真耦合（如果代码静态地 import visualization，就说明依赖被混在了
+# 模块加载期），只有把 import 推迟到调用期，tach check 才会真正变绿。
+_VIZ_CHARTS = None
+_VIZ_REPORTS = None
+
+
+def _viz_charts():
+    global _VIZ_CHARTS
+    if _VIZ_CHARTS is None:
+        _VIZ_CHARTS = importlib.import_module("analysis_v2.visualization.charts")
+    return _VIZ_CHARTS
+
+
+def _viz_reports():
+    global _VIZ_REPORTS
+    if _VIZ_REPORTS is None:
+        _VIZ_REPORTS = importlib.import_module("analysis_v2.visualization.reports")
+    return _VIZ_REPORTS
+
+# 提示：原 TYPE_CHECKING 块里的 visualization 静态引用已在 2026-07-31 移除，
+# 改用文件顶部 _viz_charts() / _viz_reports() 延迟 import（避免 backtesting
+# 加载期拉起 visualization）。类型注解走 string forward reference。
 
 logger = logging.getLogger(__name__)
 
@@ -209,7 +224,7 @@ class BacktestFramework:
             generated[p.stem] = p
 
         # HTML report
-        from analysis_v2.visualization.reports import HTMLReporter
+        HTMLReporter = _viz_reports().HTMLReporter
         html_reporter = HTMLReporter(output_dir=output_dir)
         html_path = html_reporter.generate(
             metrics=self.metrics,
@@ -220,7 +235,7 @@ class BacktestFramework:
         generated["html_report"] = html_path
 
         # Excel report
-        from analysis_v2.visualization.reports import ExcelReporter
+        ExcelReporter = _viz_reports().ExcelReporter
         excel_reporter = ExcelReporter(output_dir=output_dir)
         excel_path = excel_reporter.generate(
             results=self.results,
@@ -332,15 +347,14 @@ class BacktestFramework:
         }
 
     def _generate_charts(self, output_dir: str, prefix: str) -> list[Path]:
-        from analysis_v2.visualization.charts import (
-            plot_cumulative_returns_comparison,
-            plot_drawdown_curve,
-            plot_equity_curves_multi,
-            plot_holdings_count,
-            plot_metrics_comparison_bar,
-            plot_monthly_distribution,
-            plot_monthly_returns_bar,
-        )
+        _charts = _viz_charts()
+        plot_cumulative_returns_comparison = _charts.plot_cumulative_returns_comparison
+        plot_drawdown_curve = _charts.plot_drawdown_curve
+        plot_equity_curves_multi = _charts.plot_equity_curves_multi
+        plot_holdings_count = _charts.plot_holdings_count
+        plot_metrics_comparison_bar = _charts.plot_metrics_comparison_bar
+        plot_monthly_distribution = _charts.plot_monthly_distribution
+        plot_monthly_returns_bar = _charts.plot_monthly_returns_bar
         paths: list[Path] = []
         output = Path(output_dir)
 

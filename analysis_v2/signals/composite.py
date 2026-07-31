@@ -1,10 +1,48 @@
 from __future__ import annotations
 
+import logging
+
 import numpy as np
 import pandas as pd
 
 from ..indicators import ema, ma, rsi, volatility
 from .base import SignalBase
+
+logger = logging.getLogger(__name__)
+
+
+def _aggregate_signals(
+    signal_pairs: list[tuple[SignalBase, str]],
+    symbol: str,
+    end_date: str | None,
+    logger_prefix: str,
+) -> pd.DataFrame | None:
+    """Run sub-signals, concat non-empty results; log + skip on failure.
+
+    Returns the combined ``DataFrame`` (with a ``sig_name`` column tagging each
+    row's source), or ``None`` if every sub-signal was empty/failed. Per-signal
+    exceptions are logged at WARNING level (never silently swallowed).
+    """
+    all_results = []
+    for sig, name in signal_pairs:
+        try:
+            df = sig.detect(symbol, end_date)
+            if not df.empty:
+                df["sig_name"] = name
+                all_results.append(df)
+        except Exception as exc:
+            logger.warning(
+                "%s sub-signal %s failed for %s: %s",
+                logger_prefix, name, symbol, exc,
+            )
+            continue
+    if not all_results:
+        return None
+    combined = pd.concat(all_results, ignore_index=True)
+    if combined.empty or "date" not in combined.columns:
+        return None
+    combined["date"] = pd.to_datetime(combined["date"])
+    return combined
 
 
 class MultiSignalConfirmSignal(SignalBase):
@@ -27,25 +65,13 @@ class MultiSignalConfirmSignal(SignalBase):
             return pd.DataFrame(
                 columns=["date", "type", "direction", "strength", "metadata"]
             )
-        all_results = []
-        for sig, name in self.signal_list:
-            try:
-                df = sig.detect(symbol, end_date)
-                if not df.empty:
-                    df["sig_name"] = name
-                    all_results.append(df)
-            except Exception:
-                continue
-        if not all_results:
+        combined = _aggregate_signals(
+            self.signal_list, symbol, end_date, "MultiSignalConfirmSignal"
+        )
+        if combined is None:
             return pd.DataFrame(
                 columns=["date", "type", "direction", "strength", "metadata"]
             )
-        combined = pd.concat(all_results, ignore_index=True)
-        if combined.empty or "date" not in combined.columns:
-            return pd.DataFrame(
-                columns=["date", "type", "direction", "strength", "metadata"]
-            )
-        combined["date"] = pd.to_datetime(combined["date"])
         signals = []
         for date_val, group in combined.groupby("date"):
             direction_counts = group["direction"].value_counts()
@@ -370,25 +396,13 @@ class EnsembleSignal(SignalBase):
             return pd.DataFrame(
                 columns=["date", "type", "direction", "strength", "metadata"]
             )
-        all_results = []
-        for sig, name in self.signals:
-            try:
-                df = sig.detect(symbol, end_date)
-                if not df.empty:
-                    df["sig_name"] = name
-                    all_results.append(df)
-            except Exception:
-                continue
-        if not all_results:
+        combined = _aggregate_signals(
+            self.signals, symbol, end_date, "EnsembleSignal"
+        )
+        if combined is None:
             return pd.DataFrame(
                 columns=["date", "type", "direction", "strength", "metadata"]
             )
-        combined = pd.concat(all_results, ignore_index=True)
-        if combined.empty or "date" not in combined.columns:
-            return pd.DataFrame(
-                columns=["date", "type", "direction", "strength", "metadata"]
-            )
-        combined["date"] = pd.to_datetime(combined["date"])
         signals = []
         for date_val, group in combined.groupby("date"):
             direction_counts = group["direction"].value_counts()

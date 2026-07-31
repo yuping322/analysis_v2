@@ -155,7 +155,8 @@ class ThemeBacktestRunner:
             4. 计算 outcomes
             5. 构建混淆矩阵 → 记录结果
         """
-        from analysis_v2.cli_commands.theme import to_xshe
+        # to_xshe lives in this module (see top of file) — keep attribution
+        # layer free of any cli_commands dependency.
 
         start = datetime.now()
         run = BacktestRun(params=params)

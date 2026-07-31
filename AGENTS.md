@@ -366,7 +366,7 @@ For multi-step tasks, state a brief plan:
 | "审查数据层有没有 bug" | `docs/tasks/data_pipeline_audit.md` |
 | 任何命令报错 | `docs/tasks/error_recovery.md` |
 | "挖掘新因子" / "GA 跑一下" | ⛔ **已退役**（2026-07-17，ADR-0006）。因子发现现在是 qsearch 的职责；仓库内近似能力：`analysis-v2 eval discover-groups` / `factor composite` / `research pipeline`。手册存档在 `docs/archive/task-factor_mining-retired.md` |
-| "事件挖掘" / "规则引擎" | ⚠️ **尚未实现**，设计草案见 `docs/design/task-event_mining-draft.md` |
+| "事件挖掘" / "规则引擎" | ⚠️ **核心已实做 (10/10 规则)**；CLI 5 子命令未注册，见 `docs/design/task-event_mining-draft.md` |
 
 **模糊请求的处理**：
 - 用户只说"做个分析"但没说哪个因子 / 哪个时间 → 先问 1 个最关键的问题（其他用合理默认）
@@ -576,7 +576,8 @@ PLANS 中已注册：`daily` / `bulk` / `event` / `ondemand`(别名) / `all` / `
 ### Known Limitations
 
 - **`dv_ratio` / `dv_ttm` 已补齐**（Bug 23，2026-07-24 修复）：原 `stock_valuation` 表 tushare_backfill 来源行严重缺 dv 列（早期 backfill 写入失败，部分 partition 仅 1 行）。已通过 `scripts/data/backfill_dv_from_daily_basic.py` 从 `daily_basic` 表 outer-merge 反填：3289 个 partition，13,035,148 个 cell，耗时 40 min。补完后 stock_valuation 行数从 991K → 9.5M (+8.5M 新增)，dv_ratio 非空 cell 从 867K → 8.59M，nan 比例 12.5% → 9.8%（残余 nan 是 tushare `daily_basic` 接口对不派息股票返回 NaN，无 backfill 路径，需走 dividend_plan）。**已知遗留**：stock_valuation 新增的行仅有 dv_ratio/dv_ttm/symbol/date 四列非空，pe/pb/market_cap 等仍 NaN，留给后续 `data sync daily` / `data sync bulk` 重拉补全。复跑命令：`uv run python3 scripts/data/backfill_dv_from_daily_basic.py`。
-- **ML v3 rolling_ic_series 路径问题**（Bug 26）：`data_cache/temp/ml/v3/rolling_backtest/rolling_ic_series.csv` 为无日期后缀的遗留路径；实际输出文件带日期（如 `rolling_ic_series_20260703.csv`）。读取时优先按日期匹配，找不到再 fallback 到无后缀版本。
+- **ML v3 rolling_ic_series 路径**（Bug 26，2026-07-31 已修复）：代码侧已不写无日期后缀的 `rolling_ic_series.csv`，`RollingBacktestComponent` 把 ic_series 作为 ctx panel 存档。`data_cache/temp/ml/v3/rolling_backtest/rolling_ic_series_<YYYYMMDD>_<HHMMSS>.csv` 是历史输出。详细修复说明与看护测试见 [docs/known_issues.md](docs/known_issues.md)（"ML v3 rolling_ic_series 路径问题（Bug 26）：✅ 已修复"）和 `tests/test_known_issues_fixes.py::TestIssue5RollingIcSeriesPath`（5/5 通过）。
+- **`data_download` 业务逻辑泄漏**（Bug 31，2026-07-30 审计）：`analysis_v2/data_download/` 约 1,260 行业务计算/聚合/运维代码混在 Layer 0 下载层。**先修增量、暂不大搬迁**——禁止新数据写入路径再引入业务派生、涨跌停自算、schema 修复等。看守测试 `tests/data_download/test_no_business_leak_in_write_paths.py` 锁住 `data_writer.py` / `downloader.py` / 7 个 _upsert_write 入口不允许新增业务逻辑；存量业务代码保留至 [docs/data_download_business_leak_audit_20260730.md](docs/data_download_business_leak_audit_20260730.md) §2 列表全量迁移完成为止。
 - **Rank 变换单调性**（Bug 27）：对横截面 long/short 策略，任何单调变换（rank、zscore、`abs(rank)`）产生相同的回测指标。这是预期行为，不是 bug。如需有意义地比较变换效果，应使用非 rank-based 策略或对比 directional exposure。详见 `analysis_v2/ml/__init__.py`。
 
 

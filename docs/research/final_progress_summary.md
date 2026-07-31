@@ -187,7 +187,7 @@ AV2 `_LAZY_FACTOR_MODULES` 已注册全部 12 个调研因子:
 | 4 | etf_trend_r2 跨池验证 (csi500/csi1000) | ✅ 已完成 | regime change 假说 |
 | 5 | 龙虎榜 cron 每日写入 | ✅ 已完成 | AV2 `data_cache/` 积累到 180 天 |
 | 6 | news_sentiment cron 继续积累 | ✅ 已完成 | 目标 180 天 |
-| 7 | 建 consensus_snapshots AKShare 每日下载管道 | ✅ 已完成 | B5 数据基础设施 |
+ | 7 | 建 consensus_snapshots AKShare 每日下载管道 | ❌ 未启动 (2026-07-30) | 下载器类 `ConsensusSnapshotDownloader` 已在 `analysis_v2/data_download/consensus_snapshot.py` 就绪(165 行),但无 cron / 无写入 `data_cache/consensus_snapshots/date=*/*` / 目录从未创建。`comprehensive_research_status.md §六 任务 #5` 仍列在"短期 (2周)" TODO 中 |
 
 ### 中期 (1-2 月)
 

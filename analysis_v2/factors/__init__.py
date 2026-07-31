@@ -231,7 +231,15 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     # Block 23 - 评估表外置元数据因子（raw_* 由 schemas 派生 + talib_* + 零散）
     # 这些因子的计算代码在 factor_batch/（不走 compute(symbol) 范式），本模块只挂元数据
     "external_meta": ".external_meta",
-   }
+    # Block 24 - 已存在但漏挂载补齐（2026-07-30 审计）
+    "llm_factors": ".llm_factors",
+    "smallcap_value": ".smallcap_value",
+    "news_v2_factors": ".news_v2_factors",
+    # 注: defense_p10p11.py 5 个 @register 全部被其他文件覆盖
+    #   (f_score/tata ← style_quality.py；cfp/gs_ret_std_20 ← guosheng.py；
+    #    fifty_two_week_close_rank ← momentum.py)
+    # 挂载它只会引入重复注册,故不挂载。文件保留作为实现参考。
+    }
 
 _loaded_modules: set[str] = set()
 _pending_loads: list[str] = list(_LAZY_FACTOR_MODULES)

@@ -5,11 +5,6 @@
 每个因子值 = 1（属于该行业）或 0（不属于）。
 
 行业列表来源：申万一级行业分类标准（28个行业）
-
-命名规则:
-    因子 register name 使用英文 snake_case（如 ``agriculture_forestry_fishery``），
-    中文行业名作为 alias（如 ``农林牧渔``），与 dict ``SHENWAN_L1_INDUSTRIES``
-    中 ``{中文行业名: 英文键}`` 的方向保持一致。
 """
 
 from __future__ import annotations

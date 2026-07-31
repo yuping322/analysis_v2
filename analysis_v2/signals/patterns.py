@@ -17,6 +17,41 @@ from .base import SignalBase
 logger = logging.getLogger(__name__)
 
 
+def _strict_local_extrema(arr: np.ndarray, side: str = "high") -> list[int]:
+    """Strict 5-point local extrema detector.
+
+    A point ``i`` is a local high (or low) if it is **strictly** greater (or
+    less) than its four immediate neighbours at ``i-2, i-1, i+1, i+2``.
+
+    This is intentionally **different** from
+    :func:`analysis_v2.signals.divergence._find_local_extrema`, which uses a
+    rolling-window maximum (``window=5``) plus ``> i-1, i-2`` checks; that
+    version treats window ties as ``True`` whereas this strict version does
+    not. See ``docs/refactor/signals_consolidation_plan.md`` for context.
+    """
+    if side not in ("high", "low"):
+        raise ValueError(f"side must be 'high' or 'low', got {side!r}")
+    n = len(arr)
+    if n < 5:
+        return []
+    center = arr[2:-2]
+    if side == "high":
+        mask = (
+            (center > arr[1:-3])
+            & (center > arr[3:-1])
+            & (center > arr[:-4])
+            & (center > arr[4:])
+        )
+    else:
+        mask = (
+            (center < arr[1:-3])
+            & (center < arr[3:-1])
+            & (center < arr[:-4])
+            & (center < arr[4:])
+        )
+    return (np.flatnonzero(mask) + 2).tolist()
+
+
 class GoldenCrossSignal(SignalBase):
     """
     金叉信号
@@ -524,11 +559,10 @@ class HeadShouldersTopSignal(SignalBase):
             low = df["low"].values
             close = df["close"].values
 
-            peaks = []
-            for i in range(2, len(high) - 2):
-                if (high[i] > high[i - 2] and high[i] > high[i - 1]
-                        and high[i] > high[i + 1] and high[i] > high[i + 2]):
-                    peaks.append((i, high[i]))
+            peaks = [
+                (i, high[i])
+                for i in _strict_local_extrema(high, side="high")
+            ]
 
             if len(peaks) < 3:
                 return pd.DataFrame(
@@ -620,11 +654,10 @@ class HeadShouldersBottomSignal(SignalBase):
             low = df["low"].values
             close = df["close"].values
 
-            troughs = []
-            for i in range(2, len(low) - 2):
-                if (low[i] < low[i - 2] and low[i] < low[i - 1]
-                        and low[i] < low[i + 1] and low[i] < low[i + 2]):
-                    troughs.append((i, low[i]))
+            troughs = [
+                (i, low[i])
+                for i in _strict_local_extrema(low, side="low")
+            ]
 
             if len(troughs) < 3:
                 return pd.DataFrame(
@@ -717,17 +750,8 @@ class TriangleBreakoutSignal(SignalBase):
             low = df["low"].values
             close = df["close"].values
 
-            peaks_idx = []
-            for i in range(2, len(high) - 2):
-                if (high[i] > high[i - 2] and high[i] > high[i - 1]
-                        and high[i] > high[i + 1] and high[i] > high[i + 2]):
-                    peaks_idx.append(i)
-
-            troughs_idx = []
-            for i in range(2, len(low) - 2):
-                if (low[i] < low[i - 2] and low[i] < low[i - 1]
-                        and low[i] < low[i + 1] and low[i] < low[i + 2]):
-                    troughs_idx.append(i)
+            peaks_idx = _strict_local_extrema(high, side="high")
+            troughs_idx = _strict_local_extrema(low, side="low")
 
             if len(peaks_idx) < self.min_touch or len(troughs_idx) < self.min_touch:
                 return pd.DataFrame(

@@ -182,58 +182,71 @@ class DefenseTurnoverChangeFactor(FactorBase):
 
 # ── 连续上涨/下跌天数 ──────────────────────────────────────────
 
-for _w in [3, 5, 10]:
 
-    @FactorRegistry.register(f"defense_streak_up_{_w}", aliases=[f"STREAK_UP_{_w}", f"sent_streak_up_{_w}"])
-    class DefenseStreakUpFactor(FactorBase):
-        name = f"defense_streak_up_{_w}"
-        category = "defense_sentiment"
-        description = f"连续上涨≥{_w}天"
-        min_history = _w + 10
+class _DefenseStreakUpFactor(FactorBase):
+    """连续上涨≥W天（窗口由 ``window`` 类属性决定）。"""
 
-        def __init_subclass__(cls, **kwargs):
-            cls.__w = _w
+    window: int = 0
+    description = "连续上涨≥W天"
 
-        def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-            w = type(self).__w  # noqa: F841
-            count = kwargs.get("count")
-            df = _fetch_ohlcv(symbol, end_date, count)
-            if df.empty:
-                return pd.Series(dtype=float)
-            streaks = _compute_streaks(df["close"], up=True)
-            result = streaks[w]
-            return _trim_result(result, count)
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        df = _fetch_ohlcv(symbol, end_date, count)
+        if df.empty:
+            return pd.Series(dtype=float)
+        streaks = _compute_streaks(df["close"], up=True)
+        result = streaks[self.window]
+        return _trim_result(result, count)
 
-    # 修复：动态生成的类需要唯一名字
-    DefenseStreakUpFactor.__name__ = f"DefenseStreakUp{_w}Factor"
 
-    @FactorRegistry.register(f"defense_streak_down_{_w}", aliases=[f"STREAK_DOWN_{_w}", f"sent_streak_down_{_w}"])
-    class DefenseStreakDownFactor(FactorBase):
-        name = f"defense_streak_down_{_w}"
-        category = "defense_sentiment"
-        description = f"连续下跌≥{_w}天"
-        min_history = _w + 10
+class _DefenseStreakDownFactor(FactorBase):
+    """连续下跌≥W天（窗口由 ``window`` 类属性决定）。"""
 
-        def __init_subclass__(cls, **kwargs):
-            cls.__w = _w
+    window: int = 0
+    description = "连续下跌≥W天"
 
-        def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-            w = type(self).__w  # noqa: F841
-            count = kwargs.get("count")
-            df = _fetch_ohlcv(symbol, end_date, count)
-            if df.empty:
-                return pd.Series(dtype=float)
-            streaks = _compute_streaks(df["close"], up=False)
-            result = streaks[w]
-            return _trim_result(result, count)
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        count = kwargs.get("count")
+        df = _fetch_ohlcv(symbol, end_date, count)
+        if df.empty:
+            return pd.Series(dtype=float)
+        streaks = _compute_streaks(df["close"], up=False)
+        result = streaks[self.window]
+        return _trim_result(result, count)
 
-    DefenseStreakDownFactor.__name__ = f"DefenseStreakDown{_w}Factor"
+
+def _make_streak_class(base: type, w: int) -> type:
+    """工厂：为每个窗口 w 生成一个独立类，避免循环里闭包 + name mangling 抓不到 ``_w`` 的 bug。"""
+    cls_name = f"{base.__name__[:-6]}{w}Factor"  # _DefenseStreakUp...Factor
+    new_cls = type(
+        cls_name,
+        (base,),
+        {"window": w, "name": f"defense_streak_{'up' if 'Up' in base.__name__ else 'down'}_{w}",
+         "category": "defense_sentiment",
+         "description": f"连续{'上涨' if 'Up' in base.__name__ else '下跌'}≥{w}天",
+         "min_history": w + 10},
+    )
+    return new_cls
+
+
+for _w in _STREAK_WINDOWS:
+    _up_cls = _make_streak_class(_DefenseStreakUpFactor, _w)
+    _down_cls = _make_streak_class(_DefenseStreakDownFactor, _w)
+    FactorRegistry.register(
+        f"defense_streak_up_{_w}",
+        _up_cls(),
+        aliases=[f"STREAK_UP_{_w}", f"sent_streak_up_{_w}"],
+    )
+    FactorRegistry.register(
+        f"defense_streak_down_{_w}",
+        _down_cls(),
+        aliases=[f"STREAK_DOWN_{_w}", f"sent_streak_down_{_w}"],
+    )
 
 
 # ── 流动性因子 (Turnover-based) ────────────────────────────────
 
 del _w  # clean up loop variable
-del _STREAK_WINDOWS
 
 
 @FactorRegistry.register("defense_turnover")

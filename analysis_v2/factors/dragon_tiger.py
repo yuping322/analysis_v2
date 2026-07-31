@@ -171,7 +171,11 @@ class DtInstNetFactor(FactorBase):
     def compute_batch(
         self, symbols, end_date=None, serial=False, start_date=None, **kwargs
     ) -> pd.DataFrame:
-        count = kwargs.get("count")
+        """(机构净买入) / total_amount。
+
+        detail 表按 broker 关键词分类机构席位，聚合日×股票求净买入；
+        agg 表取当日 total_amount 做分母；无龙虎榜日返回 NaN。
+        """
         start = start_date or "2023-01-01"
         end = end_date or pd.Timestamp.now().strftime("%Y-%m-%d")
 
@@ -181,51 +185,36 @@ class DtInstNetFactor(FactorBase):
         if df_detail is None or df_detail.empty:
             return pd.DataFrame()
 
-        # Classify brokers
         df_detail = df_detail.copy()
         df_detail["is_inst"] = df_detail["broker"].apply(_is_institutional)
-        df_detail["is_retail"] = df_detail["broker"].apply(_is_retail)
-        # Keep only actionable rows
         df_detail = df_detail[df_detail["net_amount"].notna()].copy()
-
-        # Aggregate by date, symbol, type, is_inst
         df_detail["symbol"] = df_detail["symbol"].str.lower()
-        grouped = df_detail.groupby(["date", "symbol", "is_inst", "type"])[
-            "buy_amount"
-        ].sum().unstack(["is_inst", "type"], fill_value=0)
+        df_detail["date"] = pd.to_datetime(df_detail["date"])
 
-        # Compute inst_net
-        if (False, "买入") in grouped.columns:
-            inst_buy = grouped[(False, "买入")]  # False = not retail... wait
-        # Simpler: group by is_inst only
-        grouped2 = df_detail.groupby(["date", "symbol", "is_inst"])[
-            "net_amount"
-        ].sum().unstack("is_inst", fill_value=0)
+        inst_net = (
+            df_detail[df_detail["is_inst"]]
+            .groupby(["date", "symbol"])["net_amount"]
+            .sum()
+        )
 
-        inst_net = grouped2.get(True, 0)
-
-        # Get total amount from agg data
-        if df_agg is not None and not df_agg.empty:
+        if df_agg is None or df_agg.empty:
+            df_agg = pd.DataFrame(columns=["date", "symbol", "amount"])
+        else:
+            df_agg = df_agg.copy()
             df_agg["symbol"] = df_agg["symbol"].str.lower()
             df_agg["date"] = pd.to_datetime(df_agg["date"])
-            total_amt = df_agg.set_index(["date", "symbol"])["amount"]
-            inst_net_aligned = inst_net.copy()
-            if isinstance(inst_net_aligned, pd.Series):
-                inst_net_aligned = inst_net_aligned.unstack("symbol") if inst_net_aligned.index.nlevels > 1 else inst_net_aligned
-            # Actually let's use a simpler approach
+            df_agg = df_agg[
+                df_agg["symbol"].isin([s.lower() for s in symbols])
+            ].copy()
+        total_amt = df_agg.set_index(["date", "symbol"])["amount"]
 
-        # Simple: compute directly from agg data
-        if df_agg is not None and not df_agg.empty:
-            df_agg["date"] = pd.to_datetime(df_agg["date"])
-            df_agg = df_agg[df_agg["symbol"].isin([s.lower() for s in symbols])].copy()
-            # dt_inst_net from detail
-            if not df_detail.empty:
-                inst_detail = df_detail[df_detail["is_inst"]].copy()
-                inst_net_daily = inst_detail.groupby(["date", "symbol"])["net_amount"].sum()
-            else:
-                inst_net_daily = pd.Series(dtype=float)
+        inst_net_wide = inst_net.unstack("symbol")
+        total_amt_wide = total_amt.unstack("symbol")
+        result = inst_net_wide.div(total_amt_wide.replace(0, np.nan))
 
-        return pd.DataFrame()  # placeholder - real implementation below
+        if start_date:
+            result = result.loc[result.index >= pd.Timestamp(start_date)]
+        return result
 
 
 # Real implementation: use agg data + approximate inst/retail split
@@ -245,6 +234,7 @@ class DtInstNetAggFactor(FactorBase):
 
     name = "dt_inst_net_agg"
     category = "sentiment"
+    description = "龙虎榜机构净买占比(聚合版):按机构关键词分类所有席位的买入净额,衡量当日机构资金净买入强度"
     min_history = 1
     error_policy = "tolerant"
 
