@@ -166,6 +166,20 @@ class TestCompareAll:
             for plabel in [BT_PERIODS[0][0]]:
                 assert plabel in periods_dict, f"{plabel} not in results for {sname}"
 
+    def test_empty_period_keeps_stable_result_shape(self, panels):
+        results = compare_all(
+            close=panels["close"],
+            factor_panels=panels["factors"],
+            strategies={"S_Mom": {"f_momentum": 1.0}},
+            periods=[("future", "2099-01-01", "2099-12-31")],
+            rebalances=["10d"],
+            top_k=10,
+        )
+
+        metrics = results["S_Mom"]["future"]["10d"]
+        assert metrics["status"] == "no_data"
+        assert metrics["n_days"] == 0
+
 
 # ── Tests: results_to_dataframe ──────────────────────────────────────────────
 

@@ -281,6 +281,29 @@ def _btresult_to_dict(
     }
 
 
+def _empty_metrics(reason: str = "no_data") -> dict[str, Any]:
+    """Return a stable metric schema when a requested period has no bars.
+
+    Comparison callers expect every requested period/rebalance key to exist so
+    that a multi-period report can be joined without special-case shape logic.
+    Zeroes here mean "not run"; ``status`` carries the reason explicitly.
+    """
+    return {
+        "total_return": 0.0,
+        "annual_return": 0.0,
+        "sharpe_ratio": 0.0,
+        "max_drawdown": 0.0,
+        "calmar_ratio": 0.0,
+        "win_rate": 0.0,
+        "avg_turnover": 0.0,
+        "avg_names": 0.0,
+        "total_trades": 0,
+        "n_days": 0,
+        "total_cost": 0.0,
+        "status": reason,
+    }
+
+
 # ── Full Comparison ─────────────────────────────────────────────────────
 
 
@@ -388,7 +411,10 @@ def compare_all(  # noqa: PLR0913
         results[sname] = {}
         for plabel, ps, pe in periods:
             c_slice = close.loc[ps:pe] if ps and pe else close
+            results[sname][plabel] = {}
             if c_slice.empty:
+                for rebalance in rebalances:
+                    results[sname][plabel][rebalance] = _empty_metrics()
                 continue
             f_slices = {
                 f: (factor_panels[f].loc[ps:pe] if ps and pe else factor_panels[f])
@@ -413,7 +439,6 @@ def compare_all(  # noqa: PLR0913
                 )
                 continue
 
-            results[sname][plabel] = {}
             for rebalance in rebalances:
                 weights_df = apply_rebalance_mask(
                     daily_weights, rebalance_days[rebalance]
@@ -671,6 +696,7 @@ class StrategyComparisonComponent(ComponentBase):
 
 
 __all__ = [
+    "BT_PERIODS",
     "StrategyComparisonComponent",
     "compare_all",
     "compute_ic",
