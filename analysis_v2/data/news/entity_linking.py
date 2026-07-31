@@ -643,7 +643,9 @@ def load_stock_dict_from_cache(
         if not candidates:
             return {}
         newest = max(candidates, key=lambda p: p.stat().st_mtime)
-        table = pq.read_table(str(newest))
+        # BUG-29 fix (2026-07-31): pq.read_table(fp) auto-discovers hive partition col,
+        # conflicts with in-file date32[day]. Use ParquetFile + explicit column list.
+        table = pq.ParquetFile(str(newest)).read()
         df = table.to_pandas()
         if "name" not in df.columns or "symbol" not in df.columns:
             return {}

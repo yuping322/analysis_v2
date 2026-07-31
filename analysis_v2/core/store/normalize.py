@@ -583,8 +583,19 @@ def compat_after_read(
     result = _normalize_date_columns(result)
 
     # 4b. 注入缺失的分区键列（从路径中恢复）
-    if partition_by and partition_value and partition_by not in result.columns:
-        result[partition_by] = partition_value
+    #     两种情况都修：
+    #     (1) partition_by 列不存在（schema 漂移、早期写入丢失列）
+    #     (2) partition_by 列存在但全空（BUG: daily_basic / 部分 partition
+    #         date 列写入了 None，导致读完全是 NaT，PK 校验、join 全失效）
+    #     不处理 partial NaN ── 部分空列是另一种数据腐败模式，静默填 partition_value
+    #     会掩盖问题；让其原样流到下游，让校验器/告警 surface 出来。
+    if partition_by and partition_value:
+        if partition_by not in result.columns:
+            result[partition_by] = partition_value
+        elif result[partition_by].isna().all():
+            # 列存在但全空：把 partition_value 反填回去
+            # （partition_by 通常是 'date'，partition_value 形如 '2026-07-22'）
+            result[partition_by] = partition_value
 
     # 5. 类型兼容：int->float 还原
     if schema is not None:

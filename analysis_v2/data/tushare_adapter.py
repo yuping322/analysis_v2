@@ -1593,16 +1593,41 @@ class TushareDataSource(AbstractDataSource):
             if df is None or df.empty:
                 return pd.DataFrame()
             if "trade_date" in df.columns:
+                # tushare margin API 返回 8 个数字字段 + exchange_id；
+                # schema 仅 5 个 margin/short 字段。映射：
+                #   rzye → margin_balance   融资余额
+                #   rzmre → margin_buy      融资买入额
+                #   rzche → margin_repay    融资偿还额
+                #   rqyl → short_balance    融券余额
+                #   rqmcl → short_repay     融券偿还量
+                # schema 没有对应列的字段（rqye 融券余量 / rzrqye 融资融券余额 / rqmc 融券卖出量）
+                # 用 _drop columns 丢弃以避免 schema 漂移（已有 schema 列缺失时 normalize_for_storage 会补 NaN）。
+                # 把 exchange_id 转成 symbol（'SSE' → 'SSE.SH'，与 index_daily 风格一致）。
                 df = df.rename(
                     columns={
                         "trade_date": "date",
                         "rzye": "margin_balance",
                         "rzmre": "margin_buy",
+                        "rzche": "margin_repay",
                         "rqyl": "short_balance",
                         "rqmcl": "short_repay",
                         "rqmc": "short_sell",
+                        "exchange_id": "symbol",
                     }
                 )
+                # 把 'SSE'/'SZSE' 归一为 symbol 风格 'SSE.SH'/'SZSE.SZ'
+                if "symbol" in df.columns:
+                    df["symbol"] = df["symbol"].map(
+                        lambda x: {"SSE": "SSE.SH", "SZSE": "SZSE.SZ"}.get(str(x).upper(), str(x))
+                    )
+                # 丢弃 schema 外的 tushare 原列（避免 schema drift 警告）
+                schema_cols = {
+                    "symbol", "date", "margin_balance", "margin_buy",
+                    "margin_repay", "short_balance", "short_sell", "_source",
+                }
+                extra = [c for c in df.columns if c not in schema_cols]
+                if extra:
+                    df = df.drop(columns=extra)
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             df.index = pd.DatetimeIndex(df.index)

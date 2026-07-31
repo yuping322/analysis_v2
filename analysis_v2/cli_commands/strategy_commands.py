@@ -526,8 +526,11 @@ def _load_val_panel(key):
             continue
         try:
             t = pq.ParquetFile(p).read(columns=["symbol", key]).to_pandas()
-        except:
-            t = pq.read_table(p, columns=["symbol", key]).to_pandas()
+        except Exception:
+            # BUG-29 fix (2026-07-31): pq.read_table(fp) auto-discovers hive
+            # partition col ("date=2026-07-23" → dictionary<string>), conflicts
+            # with the in-file date32[day] column. Disable partitioning discovery.
+            t = pq.read_table(p, columns=["symbol", key], partitioning=None).to_pandas()
         t["_date"] = pd.Timestamp(d)
         rows.append(t)
     if not rows:
