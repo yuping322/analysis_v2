@@ -27,6 +27,8 @@ do("assess_market", preset="4d", start="2026-06-01")
 do("eval_ic", factors=["pb_ratio"], start="2026-06-01")
 do("eval_ic_decay", factor_panel=..., close_panel=...)
 do("list_presets")
+do("ml_train", spec={...})
+do("ml_predict", name="lgb_alpha_5d", version="champion")
 ```
 
 未知 task 抛 `ValueError`，错误信息会列出全部 30 个 task。
@@ -46,6 +48,10 @@ Source: [analysis_v2/api/__init__.py:799-832](/Users/fengzhi/Downloads/git2/anal
 | `load_factors` | `load_factors(start, end, cache_dir, dims)` | `dict[str, dict]` | 加载缓存因子面板 |
 | `load_market_data` | `load_market_data(start, end, cache_dir, columns)` | `dict[str, DataFrame]` | 加载 OHLCV 原始数据 |
 | `compute_factors` | `compute_factors(symbols, start, end, categories)` | `dict[str, Any]` | 因子批量计算（factor_batch 管道） |
+| `ml_train` | `ml_train(spec)` | `dict` | 因果 Purged Walk-Forward 训练与 OOF |
+| `ml_predict` | `ml_predict(name, version, start, end)` | `DataFrame` | 已注册模型预测因子 |
+| `ml_publish_score` | `ml_publish_score(panel, name, version)` | `str` | 发布版本化 ML score 面板 |
+| `ml_promote` | `ml_promote(name, version)` | `dict` | candidate 晋升 champion |
 | `list_dimensions` | `list_dimensions()` | `list[str]` | 所有注册维度名 |
 | `list_presets` | `list_presets()` | `dict[str, list[str]]` | 可用预设（4d/8d/15d）及维度 |
 | `custom_factor` | `custom_factor(formula, name, start, end, overwrite)` | `DataFrame` | 自定义因子表达式（计算并缓存） |

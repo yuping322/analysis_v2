@@ -49,6 +49,7 @@ from analysis_v2.core.component import (
     Lifecycle,
 )
 from analysis_v2.core.types import BacktestResult
+from analysis_v2.evaluation.statistics import FactorEval
 from analysis_v2.strategies.registry import (
     BT_PERIODS,
 )
@@ -112,7 +113,13 @@ def compute_ic(
     f_aligned = factor[common_cols]
     r_aligned = rets[common_cols]
 
-    daily_ic = f_aligned.corrwith(r_aligned, axis=1, method=method).dropna()
+    eval_method = "rank" if method == "spearman" else method
+    daily_ic = FactorEval.ic(
+        f_aligned,
+        r_aligned,
+        method=eval_method,
+        min_stocks=min(10, max(2, len(common_cols) - 1)),
+    ).dropna()
     if len(daily_ic) == 0:
         return {
             "ic_mean": 0.0,

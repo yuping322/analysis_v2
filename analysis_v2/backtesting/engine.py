@@ -234,6 +234,7 @@ def single_factor_backtest(  # noqa: C901, PLR0912, PLR0913, PLR0915
     monitor: Any = None,
     signal_generator: SignalGenerator | None = None,
     enforce_t_plus_1: bool = True,
+    rebalance_freq: str = "D",
     stop_loss_config: StopLossConfig | None = None,
     stamp_tax_direction: str = DEFAULT_COSTS.stamp_tax_direction,
     execution_price: str = "close",
@@ -266,6 +267,19 @@ def single_factor_backtest(  # noqa: C901, PLR0912, PLR0913, PLR0915
         return _empty_result("empty close or factor")
 
     close, factor_wide = align_data(close, factor_wide)
+
+    if rebalance_freq.upper() not in {"D", "1D", "DAY", "DAILY"}:
+        # Keep the latest signal between rebalance dates.  This makes the
+        # BacktestConfig.rebalance_freq effective without a second engine.
+        rebalance_dates = (
+            factor_wide.index.to_series()
+            .groupby(pd.Grouper(freq=rebalance_freq))
+            .max()
+            .dropna()
+        )
+        factor_wide = factor_wide.loc[
+            pd.DatetimeIndex(rebalance_dates)
+        ].reindex(close.index).ffill()
 
     gen = signal_generator or _DEFAULT_SIGNAL_GENERATOR
     sig = gen.generate(factor_wide, n_quantiles, direction)

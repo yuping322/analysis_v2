@@ -42,18 +42,13 @@ def score_cross_section(
     if model is not None:
         # 真实 ML 模型推理
         X = scored[feature_cols].values.astype(float)
-        # 处理 NaN：用列均值填补（推理时不应有大量 NaN）
-        col_means = np.nanmean(X, axis=0)
-        nan_mask = np.isnan(X)
-        if nan_mask.any():
-            rows, cols = np.where(nan_mask)
-            X[rows, cols] = col_means[cols]
+        if not np.isfinite(X).all():
+            raise ValueError("inference features contain NaN or infinite values")
         try:
             scored["ml_score"] = model.predict(X)
             logger.debug("ML 模型推理完成，样本数=%d", len(scored))
-        except Exception as e:
-            logger.warning("ML 模型推理失败，退化为等权打分：%s", e)
-            scored["ml_score"] = _equal_weight_score(scored, feature_cols)
+        except Exception as exc:
+            raise RuntimeError("ML model inference failed") from exc
     else:
         # 基线：截面 rank 均值打分（参考 v2 family score 逻辑）
         scored["ml_score"] = _equal_weight_score(scored, feature_cols)

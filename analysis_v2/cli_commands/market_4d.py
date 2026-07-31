@@ -101,7 +101,9 @@ def run(args: argparse.Namespace) -> int:
 
 def register(subparsers) -> None:
     parser: argparse.ArgumentParser = subparsers.add_parser(
-        "dims", help="标准化市场评估：多预设维度收益 + 显著性检验 + 市场状态"
+        "dims",
+        aliases=["preset"],
+        help="标准化市场评估：多预设维度收益 + 显著性检验 + 市场状态",
     )
     parser.add_argument(
         "--preset", type=str, default="4d",

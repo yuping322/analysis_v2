@@ -114,9 +114,17 @@ def _cmd_list_weights(_args: argparse.Namespace) -> int:
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
+    from analysis_v2.cli_commands.ml_cmds import (
+        _cmd_inspect,
+        _cmd_list,
+        _cmd_predict,
+        _cmd_promote,
+        _cmd_train,
+    )
+
     p = subparsers.add_parser(
         "ml",
-        help="ML 分数工厂: build-weights / list-scores / list-weights",
+        help="因果 ML 训练、推理、模型注册与分数工厂",
     )
     sub = p.add_subparsers(dest="ml_cmd", required=True)
 
@@ -153,3 +161,33 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     # ── list-weights ──
     lw = sub.add_parser("list-weights", help="列出已保存的 Weights")
     lw.set_defaults(handler=_cmd_list_weights)
+
+    # ── causal model lifecycle ──
+    train = sub.add_parser("train", help="按 JSON 配置训练并生成 OOF")
+    train.add_argument("--config", required=True)
+    train.set_defaults(handler=_cmd_train)
+
+    predict = sub.add_parser("predict", help="使用已注册模型生成预测因子")
+    predict.add_argument("--name", required=True)
+    predict.add_argument("--version", default="champion")
+    predict.add_argument("--start", default="1900-01-01")
+    predict.add_argument("--end", default="2100-01-01")
+    predict.add_argument("--as-of", default=None)
+    predict.add_argument("--output", default=None)
+    predict.add_argument("--publish", action="store_true")
+    predict.set_defaults(handler=_cmd_predict)
+
+    promote = sub.add_parser("promote", help="将 candidate 指定为 champion")
+    promote.add_argument("--name", required=True)
+    promote.add_argument("--version", required=True)
+    promote.add_argument("--min-oof-dates", type=int, default=252)
+    promote.set_defaults(handler=_cmd_promote)
+
+    listing = sub.add_parser("list", help="列出模型版本")
+    listing.add_argument("--name", default=None)
+    listing.set_defaults(handler=_cmd_list)
+
+    inspect = sub.add_parser("inspect", help="查看模型 manifest")
+    inspect.add_argument("--name", required=True)
+    inspect.add_argument("--version", required=True)
+    inspect.set_defaults(handler=_cmd_inspect)

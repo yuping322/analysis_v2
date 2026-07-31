@@ -700,9 +700,9 @@ flowchart TD
   subgraph ml["ml/ 包"]
     direction TB
 
-    MLConfig["ml_config.py<br/>MLConfig"]
+    Contracts["ml/contracts.py<br/>Dataset/Training contracts"]
     FactorCombo["factor_combo.py<br/>build_features()<br/>build_prediction_panel()<br/>linear_composite()"]
-    TrainLightGBM["train_lightgbm.py<br/>LightGBM 训练"]
+    MLService["ml/service.py<br/>主线训练服务"]
     TrainCommercial["train_commercial_factors.py<br/>商业因子训练"]
     Bridge["bridge.py<br/>IntegrationBridge"]
     BridgeBacktest["bridge_backtest.py<br/>ML-Backtest 桥接"]

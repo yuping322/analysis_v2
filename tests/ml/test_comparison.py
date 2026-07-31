@@ -69,6 +69,15 @@ class TestComputeReturnsPanel:
         returns = compute_returns_panel(panels["close"], shift=-20)
         assert isinstance(returns, pd.DataFrame)
 
+    def test_uses_forward_return_not_reciprocal(self):
+        close = pd.DataFrame(
+            {"A": [100.0, 110.0]},
+            index=pd.date_range("2024-01-01", periods=2),
+        )
+        returns = compute_returns_panel(close, shift=-1)
+        assert returns.iloc[0, 0] == pytest.approx(0.10)
+        assert pd.isna(returns.iloc[1, 0])
+
 
 # ── Tests: compute_ic ─────────────────────────────────────────────────────────
 

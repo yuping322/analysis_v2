@@ -1,4 +1,5 @@
 """MLPipeline — 模型训练+推理管道（平台组件形态）。"""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -35,8 +36,12 @@ class MLPipeline(ComponentBase):
     label_col : str
     """
 
-    meta = ComponentMeta(name="ml_pipeline", category="ml", lifecycle="CORE",
-                         description="ML 模型训练/推理管道")
+    meta = ComponentMeta(
+        name="ml_pipeline",
+        category="ml",
+        lifecycle="CORE",
+        description="ML 模型训练/推理管道",
+    )
 
     def __init__(
         self,
@@ -65,10 +70,19 @@ class MLPipeline(ComponentBase):
         if label_df is not None and self.label_col in label_df.columns:
             df[self.label_col] = label_df[self.label_col].values
 
-        config = TrainingConfig(feature_cols=self.feature_cols, label_col=self.label_col)
-        result = _train_model(df, config)
-        return pd.DataFrame({"model_path": [str(result.model_path) if result.model_path else ""]},
-                            index=ohlcv.index[:1])
+        config = TrainingConfig(
+            feature_cols=self.feature_cols, label_col=self.label_col
+        )
+        result = _train_model(
+            df,
+            self.feature_cols,
+            label_col=self.label_col,
+            config=config,
+        )
+        return pd.DataFrame(
+            {"model_path": [str(result.model_path) if result.model_path else ""]},
+            index=ohlcv.index[:1],
+        )
 
     def _score(self, ctx: Context) -> pd.DataFrame:
         if self.model_path is None or not self.model_path.exists():
@@ -79,11 +93,17 @@ class MLPipeline(ComponentBase):
         ohlcv = ctx.panel(self.panel_name)
         df = self._prepare_df(ohlcv, ctx)
 
-        result = _score_cross_section(df, self.feature_cols,
-                                      model=model.model if hasattr(model, 'model') else model)
-        score_col = result.get("ml_score", 0) if isinstance(result, dict) else 0
-        rank_col = result.get("score_rank", 0) if isinstance(result, dict) else 0
-        return pd.DataFrame({"ml_score": score_col, "score_rank": rank_col}, index=ohlcv.index)
+        result = _score_cross_section(
+            df,
+            self.feature_cols,
+            model=model.model if hasattr(model, "model") else model,
+        )
+        if not isinstance(result, pd.DataFrame):
+            raise TypeError("model inference must return a DataFrame")
+        if len(result) != len(ohlcv.index):
+            raise ValueError("model inference row count does not match input panel")
+        result.index = ohlcv.index
+        return result[["ml_score", "score_rank"]]
 
     def _prepare_df(self, ohlcv: pd.DataFrame, ctx: Context) -> pd.DataFrame:
         df = ohlcv.reset_index()
@@ -93,7 +113,11 @@ class MLPipeline(ComponentBase):
         if rename:
             df = df.rename(columns=rename)
         if "trade_date" not in df.columns:
-            df["trade_date"] = df.index.get_level_values("datetime") if isinstance(df.index, pd.MultiIndex) else df.index
+            df["trade_date"] = (
+                df.index.get_level_values("datetime")
+                if isinstance(df.index, pd.MultiIndex)
+                else df.index
+            )
         for col in self.feature_cols:
             if col in ohlcv.columns:
                 continue
@@ -104,8 +128,13 @@ class MLPipeline(ComponentBase):
 
 class TrainScorePipeline(ComponentBase):
     """组合式训练+推理管道（stub，后续实现）。"""
-    meta = ComponentMeta(name="train_score_pipeline", category="ml", lifecycle="EXPERIMENTAL",
-                         description="组合式训练+推理")
+
+    meta = ComponentMeta(
+        name="train_score_pipeline",
+        category="ml",
+        lifecycle="EXPERIMENTAL",
+        description="组合式训练+推理",
+    )
 
     def __init__(self, feature_cols: list[str], label_col: str = "label") -> None:
         self.feature_cols = feature_cols

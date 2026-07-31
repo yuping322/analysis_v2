@@ -249,7 +249,7 @@ analysis-v2 research champion-mine \
 analysis-v2 research weekly --start 2025-01-01 --end 2025-06-30
 
 # ML 因子组合训练
-analysis-v2 research ml --train-end 2025-06-30 --test-end 2025-12-31
+analysis-v2 ml train --config config.json
 
 # 低相关因子组合回测
 analysis-v2 research ensemble

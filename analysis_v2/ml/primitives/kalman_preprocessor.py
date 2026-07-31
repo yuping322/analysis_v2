@@ -29,9 +29,6 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
-
-import numpy as np
 import pandas as pd
 
 logger = logging.getLogger(__name__)
@@ -62,7 +59,7 @@ def _check_kalman() -> bool:
 class KalmanPreprocessor:
     """Kalman 滤波去噪预处理器。
 
-    对每只股票的单因子序列做 1D Kalman smoother（random-walk + observation noise model）。
+    对每只股票的单因子序列做因果 1D Kalman filter（random-walk + observation noise model）。
     当 ``pykalman`` 不可用时回退到 EMA。
 
     Parameters
@@ -177,7 +174,7 @@ class KalmanPreprocessor:
         return df_flat
 
     def _kalman_smooth(self, s: pd.Series) -> pd.Series:
-        """1D Kalman smoother（forward-backward pass）。"""
+        """1D causal Kalman filter；保留旧方法名以兼容已有调用方。"""
         from pykalman import KalmanFilter
 
         first_val = s.dropna().iloc[0] if s.notna().any() else 0.0
@@ -189,8 +186,8 @@ class KalmanPreprocessor:
             observation_covariance=self.observation_variance,
             transition_covariance=self.transition_variance,
         )
-        smoothed, _ = kf.smooth(s.ffill().fillna(0.0).values)
-        return pd.Series(smoothed.flatten(), index=s.index)
+        filtered, _ = kf.filter(s.ffill().fillna(0.0).values)
+        return pd.Series(filtered.flatten(), index=s.index)
 
 
 __all__ = ["KalmanPreprocessor"]

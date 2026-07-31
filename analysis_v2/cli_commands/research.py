@@ -535,6 +535,7 @@ def _cmd_report_markdown(args: argparse.Namespace) -> int:
 
 
 def _run_ml_impl(
+    config: str | None = None,
     train_end: str | None = None,
     test_end: str | None = None,
     n_estimators: int = 200,
@@ -543,70 +544,21 @@ def _run_ml_impl(
     min_samples_leaf: int = 50,
     backtest: bool = False,
 ) -> int:
-    """Run ML training (extracted for --background support)."""
+    """Deprecated compatibility wrapper for the new causal ML service."""
+    if not config:
+        print("Error: mine ml now requires --config; use analysis-v2 ml train")
+        return 2
     try:
-        from pathlib import Path
+        from analysis_v2.ml import MLService, TrainingSpec
 
-        import pandas as pd
-
-        from analysis_v2.backtesting.runner import BacktestRunner
-        from analysis_v2.backtesting.types import BacktestConfig
-        from analysis_v2.core import FactorCache
-        from analysis_v2.ml.platform.ml.train_lightgbm import (
-            OUT_DIR,
-            train_lightgbm_model,
-        )
-
-        result = train_lightgbm_model(
-            train_end=train_end,
-            test_end=test_end,
-            n_estimators=n_estimators,
-            learning_rate=learning_rate,
-            max_depth=max_depth,
-            min_samples_leaf=min_samples_leaf,
-        )
-        print(f"ML training done: IC_mean={result.get('ml', {}).get('ic_mean', 'N/A')}")
-
-        if backtest:
-            pred_path = Path(OUT_DIR) / "ml_pred_panel.parquet"
-            if not pred_path.exists():
-                print(f"Error: prediction panel not found at {pred_path}")
-                return 1
-            # allowlisted: 单文件产物读取（ML 训练刚写出的 pred_panel）
-            pred_panel = pd.read_parquet(pred_path)
-            print(
-                f"\n[9] Running backtest on ML predictions ({len(pred_panel)} dates)..."
-            )
-
-            cache = FactorCache()
-            ohlcv = cache.load_market_panel(
-                str(pred_panel.index.min())[:10],
-                str(pred_panel.index.max())[:10],
-            )
-            close = ohlcv.get("close", ohlcv.get("adjclose", ohlcv.get("open")))
-            common_syms = pred_panel.columns.intersection(close.columns)
-            if len(common_syms) < 10:
-                print(
-                    f"Warning: only {len(common_syms)} common symbols, backtest may be unreliable"
-                )
-            runner = BacktestRunner()
-            bt_result = runner.run(
-                ohlcv=close,
-                factor=pred_panel[common_syms],
-                config=BacktestConfig(),
-                n_quantiles=5,
-            )
-            print(f"    Backtest Sharpe: {bt_result.sharpe_ratio:.3f}")
-            print(f"    Backtest Annual Return: {bt_result.annual_return:.2%}")
-            print(f"    Backtest Max Drawdown: {bt_result.max_drawdown:.2%}")
-
+        payload = json.loads(Path(config).read_text(encoding="utf-8"))
+        spec = TrainingSpec.model_validate(payload)
+        result = MLService().train(spec, run_id=get_run_context().run_id)
+        print(json.dumps(result.model_dump(mode="json"), ensure_ascii=False, indent=2))
         return 0
-    except ImportError as e:
-        print(f"Error: ML module not available: {e}")
-        return 1
-    except Exception as e:
-        logger.error("ML training failed: %s", e)
-        print(f"Error: {e}")
+    except Exception as exc:
+        logger.error("ML training failed: %s", exc)
+        print(f"Error: {exc}")
         return 1
 
 
@@ -615,6 +567,7 @@ def _cmd_ml(args: argparse.Namespace) -> int:
         from .pipeline import submit_callable
 
         kwargs = {
+            "config": getattr(args, "config", None),
             "train_end": getattr(args, "train_end", None),
             "test_end": getattr(args, "test_end", None),
             "n_estimators": getattr(args, "n_estimators", 200),
@@ -632,6 +585,7 @@ def _cmd_ml(args: argparse.Namespace) -> int:
         print(f"Task submitted: {task_id}")
         return 0
     return _run_ml_impl(
+        config=getattr(args, "config", None),
         train_end=getattr(args, "train_end", None),
         test_end=getattr(args, "test_end", None),
         n_estimators=getattr(args, "n_estimators", 200),

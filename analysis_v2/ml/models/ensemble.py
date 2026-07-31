@@ -40,10 +40,12 @@ def build_stacking_ensemble(
         if hasattr(estimators[0][1], "predict_proba")
         else StackingRegressor
     )
-    return Cls(
-        estimators=estimators,
-        final_estimator=final_estimator,
-        cv=cv,
-        stack_method=stack_method,
+    params = {
+        "estimators": estimators,
+        "final_estimator": final_estimator,
+        "cv": cv,
         **kwargs,
-    )
+    }
+    if Cls is StackingClassifier:
+        params["stack_method"] = stack_method
+    return Cls(**params)

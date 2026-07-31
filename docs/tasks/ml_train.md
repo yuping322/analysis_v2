@@ -1,129 +1,109 @@
-# Task: ML 因子训练 (ML Factor Training)
+# Task: ML 因子训练（causal mainline）
 > **状态**: 活跃 | **类别**: 任务手册 | **更新**: 2026-07-28
 >
 > 公共约定（输出路径 / 后台任务 / 退出码 / **并发红线**）见 [`_common.md`](_common.md)。
 
-## 触发条件
+状态：主线已切换到 `analysis-v2 ml`。旧 `research ml` / `mine ml` 仅保留兼容入口，必须传入新格式配置。
 
-- "训练 ML 因子组合" / "跑一下 ML 训练"
-- "用 LightGBM 训练"
-- "ML 分数 → 建仓权重"
+## 训练配置
 
-## 架构前提（ADR-0009，别搞错方向）
-
-`ml/` 是**独立旁挂的分数工厂**，与 `strategies/` **零耦合**：
-
+```json
+{
+  "name": "lgb_alpha_5d",
+  "dataset": {
+    "factors": ["pb_ratio", "pe_ratio", "turnover_rate"],
+    "start": "2018-01-01",
+    "end": "2025-12-31",
+    "label": {
+      "horizon": 5,
+      "execution_delay": 1,
+      "price_field": "close",
+      "transform": "cross_section_rank"
+    },
+    "min_feature_coverage": 0.8
+  },
+  "split": {
+    "mode": "expanding",
+    "min_train_days": 504,
+    "test_days": 63,
+    "step_days": 63,
+    "min_folds": 4
+  },
+  "estimator": {
+    "kind": "lightgbm",
+    "params": {
+      "n_estimators": 200,
+      "learning_rate": 0.05,
+      "max_depth": 4,
+      "min_child_samples": 50
+    },
+    "random_seed": 42
+  }
+}
 ```
-ml 训练 → ScorePanel → ml build-weights → Weights → 落盘 data_cache/ml_data/
-                                                        ↓ 手动搬运
-                                          backtesting.execute_weights（唯一执行核心）
-```
 
-- 策略**不** import ml，`StrategyContext` 里没有 ML 分数字段
-- ml **不得**自己实现收益/成本/指标计算，必须委托
-  `backtesting/strategy_runner.py::execute_weights`
-- 两者之间**没有代码路径**，产物靠文件落盘 + 人工搬运
-
-`tests/test_architecture.py::test_ml_backtest_components_delegate_execution_core` 机械看守这条。
-
-## 前置检查
-
-- [ ] 因子已算并在缓存：`analysis-v2 factor list --cache`
-- [ ] 训练样本 ≥3 年日频（<2 年会欠拟合）
-- [ ] **没有别的因子计算在跑**（见 `_common.md` §一）
-
-## 主流程
-
-### 场景 A：训练 LightGBM 因子组合
+## 主命令
 
 ```bash
-analysis-v2 mine ml --train-end <YYYY-MM-DD> --test-end <YYYY-MM-DD>
+analysis-v2 ml train --config configs/ml/lgb_alpha_5d.json
+analysis-v2 ml list --name lgb_alpha_5d
+analysis-v2 ml predict --name lgb_alpha_5d --version champion --as-of 2026-07-31 --publish
+analysis-v2 ml promote --name lgb_alpha_5d --version <candidate_version>
 ```
 
-调参：
+既有分数工厂命令继续保留：
 
 ```bash
-analysis-v2 mine ml \
-    --train-end <YYYY-MM-DD> --test-end <YYYY-MM-DD> \
-    --n-estimators 200 --learning-rate 0.05 \
-    --max-depth 6 --min-samples-leaf 20
+analysis-v2 ml list-scores
+analysis-v2 ml build-weights --score <score_name> --out <weights_name>
+analysis-v2 ml list-weights
 ```
 
-训练后直接跑分档回测：
+训练结果写入：
+
+```text
+data_cache/temp/ml/<run_id>/
+├── result.json
+├── report.md
+├── manifest.json
+├── config.json
+├── folds.json
+├── metrics.json
+└── oof_predictions.parquet
+```
+
+模型稳定产物写入：
+
+```text
+data_cache/ml_models/<name>/<version>/
+├── bundle.pkl
+├── meta.json
+└── checksums.json
+```
+
+## 关键约束
+
+- 标签为 `P[t+delay+h] / P[t+delay] - 1`，不能使用 `pct_change(-h)`。
+- 评估和回测只能使用 OOF 预测或锁定 holdout。
+- 预处理器只在每个训练折 fit。
+- 禁止 `bfill`、centered rolling 和 `KalmanFilter.smooth()`。
+- 禁止 ML 直接遍历 Parquet 或调用行情数据源。
+- 缺特征、schema 不一致、模型预测失败必须报错，不能静默等权。
+- champion 晋升需要通过 OOF 天数、覆盖率、IC/ICIR 门槛。
+
+## 运行产物检查
 
 ```bash
-analysis-v2 mine ml --train-end <起> --test-end <止> --backtest
+cat data_cache/temp/ml/<run_id>/result.json
+cat data_cache/temp/ml/<run_id>/manifest.json
+analysis-v2 ml inspect --name <name> --version <version>
 ```
 
-> **旧版手册这里几乎全是错的**。真实参数只有：
-> `--train-end` `--test-end` `--n-estimators` `--learning-rate` `--max-depth`
-> `--min-samples-leaf` `--backtest` `--background` `--timeout`。
->
-> 不存在的参数：`--pool` `--start` `--end` `--horizon` `--label` `--n-factors`
-> `--factors` `--calibrate` `--drift-check` `--l1` `--l2`。
-> 命令也不是 `research ml`——`research` 域下只有
-> `html-report` / `tear-sheet` / `dedup` / `pipeline`。
->
-> 特征集与标签在**代码里配置**（`analysis_v2/ml/`），不是 CLI 参数。
-
-### 场景 B：分数 → 权重（建仓）
+如果数据不完整，先运行：
 
 ```bash
-analysis-v2 ml list-scores                # 已保存的 ScorePanel
-analysis-v2 ml build-weights --help       # ScorePanel → 门控建仓 → Weights
-analysis-v2 ml list-weights               # 已保存的 Weights
+analysis-v2 data meta
+analysis-v2 factor list --json
 ```
 
-产物落 `data_cache/ml_data/`。要回测这些权重，**手动**把文件交给
-`backtesting.execute_weights`——这是设计上的唯一通路（ADR-0009），不是缺陷。
-
-### 场景 C：后台训练
-
-```bash
-analysis-v2 mine ml --train-end <起> --test-end <止> --background --timeout 7200
-```
-
-查询见 `_common.md` §三（目前只能看日志与产物目录）。
-
-## 预期输出
-
-- 模型与训练产物：`data_cache/ml_models/`（稳定层）
-- 实验产物：`data_cache/temp/ml/v2/`、`temp/ml/v3/`
-- stdout：特征重要性、训练/验证/OOS 的 IC 对比
-
-`model.pkl` **不要提交到 git**。
-
-## 失败处理
-
-通用错误走 [`error_recovery.md`](error_recovery.md)。ML 特有的：
-
-| 现象 | 处理 |
-|---|---|
-| 特征全 NaN / 不足 | `analysis-v2 factor list --cache` 看实际可用；`analysis-v2 data backfill --dry-run` 看缺列 |
-| OOM | 缩短训练区间；先按池算因子再训练；见 `_common.md` |
-| OOS IC < 0.02 | **这是事实不是错误**。诚实告知，不要反复调参硬挤 OOS 表现——那是在过拟合验证集 |
-
-### 已知坑：rank 变换单调性
-
-对横截面 long/short 策略，任何单调变换（rank、zscore、`abs(rank)`）产生**相同**的
-回测指标。这是预期行为不是 bug。要比较变换效果得用非 rank-based 策略，
-或对比 directional exposure。详见 `analysis_v2/ml/__init__.py`。
-
-### 已知坑：`rolling_ic_series` 路径
-
-`data_cache/temp/ml/v3/rolling_backtest/rolling_ic_series.csv` 是无日期后缀的遗留路径，
-实际输出带日期（`rolling_ic_series_20260703.csv`）。读取时先按日期匹配，找不到再 fallback。
-
-## 下一步建议
-
-1. 回测 ML 信号：`analysis-v2 mine ml ... --backtest`，或走 [`backtest.md`](backtest.md)
-2. 建仓权重：场景 B
-3. 归因：`analysis-v2 attribution report --help`
-
-## 参考
-
-- 训练 CLI：`analysis_v2/cli_commands/mine.py`
-- 分数工厂 CLI：`analysis_v2/cli_commands/ml.py`
-- ML 框架：`analysis_v2/ml/`
-- 架构决策：`docs/adr/0009-ml-score-factory.md`
-- 执行核心：`analysis_v2/backtesting/strategy_runner.py`
+不要自动修改 `.env`、`core/config.py` 或删除 `data_cache`。

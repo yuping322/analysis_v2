@@ -29,8 +29,6 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
-
 import numpy as np
 import pandas as pd
 
@@ -96,21 +94,32 @@ class ExtremeLabelBuilder:
         pd.DataFrame
             含 ``label``、``label_rank``、``sample_weight`` 列的数据框。
         """
-        from analysis_v2.ml.platform.ml.v3_ml.label_builder import build_labels
+        from analysis_v2.ml.contracts import LabelSpec
+        from analysis_v2.ml.labels import build_forward_labels
 
-        # 计算未来收益率标签
         label_col = f"label_{self.horizon}d"
-        df_out = build_labels(
-            df,
-            horizon=self.horizon,
-            label_type=self.label_type if self.label_type != "extreme" else "raw",
-            date_col=date_col,
-            instrument_col=instrument_col,
-            close_col=close_col,
+        if date_col not in df or instrument_col not in df or close_col not in df:
+            raise ValueError("df must contain date, instrument, and close columns")
+        close = df.pivot(index=date_col, columns=instrument_col, values=close_col)
+        raw, _, _ = build_forward_labels(
+            close,
+            LabelSpec(
+                horizon=self.horizon,
+                execution_delay=0,
+                transform="raw",
+                clip_quantiles=None,
+            ),
         )
-        if label_col not in df_out.columns:
-            logger.warning("ExtremeLabelBuilder: label column not created")
-            return df_out
+        df_out = df.copy()
+        df_out[label_col] = [
+            raw.at[d, s] if d in raw.index and s in raw.columns else np.nan
+            for d, s in zip(df_out[date_col], df_out[instrument_col])
+        ]
+        if self.label_type == "rank":
+            df_out[label_col] = df_out.groupby(date_col)[label_col].rank(pct=True)
+        elif self.label_type == "zscore":
+            grouped = df_out.groupby(date_col)[label_col]
+            df_out[label_col] = (df_out[label_col] - grouped.transform("mean")) / grouped.transform("std")
 
         # 构建样本权重：极端样本 weight=1，中间样本 weight=middle_weight
         df_out["sample_weight"] = self._compute_weights(

@@ -39,7 +39,7 @@ _register(StrategyMeta(
         "OOS Sharpe 1.14, AnnRet 8.73%, MaxDD -10.46% (2020-09 to 2026-06).\n"
         "Source: research/etf_to_stock_beta_alpha/ v19 conclusion."
     ),
-    factors_needed=["etf_vol_trnd_score"],
+    factors_needed=["vol_trnd_20"],
     holding_periods=["20d"],
 ))
 

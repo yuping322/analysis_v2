@@ -10,9 +10,145 @@ Aggregates commands from:
 from __future__ import annotations
 
 import argparse
+import json
 import logging
+from typing import Any
 
 logger = logging.getLogger(__name__)
+
+
+def _cmd_eval_facade(args: argparse.Namespace) -> int:
+    """Run one of the small ``FactorEval`` methods exposed as CLI aliases.
+
+    The aliases intentionally share one narrow input contract.  This keeps the
+    CLI surface discoverable while ensuring all calculations go through the
+    canonical ``FactorCache``/``FactorEval`` facilities instead of duplicating
+    parquet loading and return calculations in every command.
+    """
+    factor_name = getattr(args, "factor", None)
+    if not factor_name:
+        print("Error: --factor is required")
+        return 1
+    try:
+        from analysis_v2.core import FactorCache
+        from analysis_v2.evaluation.unified import FactorEval
+
+        cache = FactorCache()
+        start = getattr(args, "start", None)
+        end = getattr(args, "end", None)
+        factor = cache.get(factor_name, start, end)
+        close = cache.load_market_panel(start, end)["close"]
+        returns = close.shift(-1) / close - 1
+        evaluator = FactorEval()
+        method = args.eval_method
+        if method in {"ic", "quick"}:
+            value: Any = evaluator.ic_summary(evaluator.ic(factor, returns))
+        elif method == "ir":
+            value = evaluator.ir(evaluator.ic(factor, returns)).dropna().tail(1).to_dict()
+        elif method == "long-short":
+            value = evaluator.long_short(factor, returns).describe().to_dict()
+        elif method == "group-returns":
+            value = evaluator.group_returns(
+                factor, returns, n_groups=getattr(args, "n_groups", 5)
+            ).tail(1).to_dict()
+        elif method == "decay":
+            value = evaluator.ic_decay(
+                factor, close, max_lag=getattr(args, "max_lag", 20)
+            ).to_dict(orient="index")
+        elif method == "significance":
+            value = evaluator.significance(evaluator.long_short(factor, returns))
+        elif method == "quality":
+            value = evaluator.quality(factor)
+        else:
+            from analysis_v2.evaluation import (
+                AdversarialValidator,
+                compute_neutralized_ic,
+                compute_orthogonality_single,
+            )
+
+            if method == "adversarial":
+                value = AdversarialValidator(factor, returns).run_all().__dict__
+            elif method == "neutralized-ic":
+                value = compute_neutralized_ic(factor, returns).to_dict()
+            elif method == "capacity":
+                from analysis_v2.evaluation.statistics.capacity_analysis import (
+                    estimate_trade_capacity_from_factor,
+                )
+
+                value = estimate_trade_capacity_from_factor(factor).to_dict()
+            elif method == "orthogonality":
+                value = compute_orthogonality_single(factor, {factor_name: factor})
+            elif method == "temporal-score":
+                from analysis_v2.evaluation.statistics.temporal_scoring import (
+                    compute_temporal_score,
+                )
+
+                value = compute_temporal_score({factor_name: factor.iloc[:, 0]}).__dict__
+            elif method == "oos-certificate":
+                from analysis_v2.evaluation.reporting.oos_certificate import (
+                    generate_oos_certificate,
+                )
+
+                value = generate_oos_certificate(factor, close).__dict__
+            else:
+                print(f"Error: unsupported evaluation method {method}")
+                return 1
+        print(json.dumps(value, default=str, ensure_ascii=False, indent=2))
+        return 0
+    except (KeyError, ValueError, FileNotFoundError) as exc:
+        print(f"Error: {exc}")
+        return 1
+
+
+def _cmd_event_study_alias(args: argparse.Namespace) -> int:
+    """Compatibility entry point for event-study commands.
+
+    Full event studies require an event table and benchmark series; the
+    canonical :class:`EventStudyAnalyzer` remains the programmatic API.  The
+    CLI validates the surface here and points users to that API until a data
+    contract for event files is standardized.
+    """
+    if getattr(args, "event_action", "report") == "report":
+        print("Event-study reports are generated from EventStudyAnalyzer results.")
+        return 0
+    print("Error: provide an event-study input package via the Python API")
+    return 1
+
+
+def _register_eval_aliases(sub: argparse._SubParsersAction) -> None:
+    """Register the stable FactorEval and advanced-evaluation aliases."""
+    basic = {
+        "ic": "截面 IC",
+        "ir": "滚动 IR",
+        "long-short": "多空收益",
+        "group-returns": "分组收益",
+        "decay": "IC 衰减",
+        "significance": "显著性检验",
+        "quality": "因子质量",
+        "quick": "快速 IC 摘要",
+        "adversarial": "对抗检验",
+        "orthogonality": "正交性检验",
+        "neutralized-ic": "中性化 IC",
+        "capacity": "容量分析",
+        "temporal-score": "时序评分",
+        "oos-certificate": "OOS 证书",
+    }
+    for name, help_text in basic.items():
+        pa = sub.add_parser(name, help=help_text)
+        pa.add_argument("--factor", "--factors", dest="factor", required=False)
+        pa.add_argument("--start")
+        pa.add_argument("--end")
+        pa.add_argument("--n-groups", type=int, default=5)
+        pa.add_argument("--max-lag", type=int, default=20)
+        pa.set_defaults(handler=_cmd_eval_facade, eval_method=name)
+
+    pes = sub.add_parser("event-study", help="事件研究")
+    ess = pes.add_subparsers(dest="event_action", required=True)
+    for action in ("run", "report"):
+        pe = ess.add_parser(action, help=f"事件研究 {action}")
+        pe.add_argument("--input", type=str)
+        pe.add_argument("--output", type=str)
+        pe.set_defaults(handler=_cmd_event_study_alias, event_action=action)
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
@@ -311,6 +447,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pdiag.set_defaults(handler=_cmd_diagnose)
 
     _register_evaluation(sub)
+
+    # Stable short aliases for the canonical FactorEval and statistical gates.
+    _register_eval_aliases(sub)
 
     # ── eval comprehensive (direct, not under evaluation/) ──
     from .evaluation import _cmd_comprehensive as _cmd_comprehensive_

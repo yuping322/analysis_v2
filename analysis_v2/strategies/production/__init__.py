@@ -44,7 +44,7 @@ for entry in ALL_PRODUCTION:
 _FUSION_STRATEGIES: dict[str, StrategyMeta] = {
     "F1_ICWeighted": StrategyMeta(
         name="F1_ICWeighted",
-        display="IC加权融合 (8因子, 全期IC权重)",
+        display="IC加权融合 (8因子, 因果IC权重)",
         group="fusion",
         weights={},
         rebalance_days=1,
@@ -62,9 +62,9 @@ _FUSION_STRATEGIES: dict[str, StrategyMeta] = {
                 "prod_close_rank_std",
                 "prod_amp_vol_std",
             ],
-            1.0,
+            1.0 / 8,
         ),
-        description="IC加权融合 — 用全期截面IC均值做权重。",
+        description="IC加权融合 — 用信号日前截面IC均值做权重。",
         factors_needed=[
             "corr_c10_amt20",
             "val_pb_amt_corr",
@@ -97,7 +97,7 @@ _FUSION_STRATEGIES: dict[str, StrategyMeta] = {
                 "prod_close_rank_std",
                 "prod_amp_vol_std",
             ],
-            1.0,
+            1.0 / 8,
         ),
         description="IR加权融合 — 用IC均值/IC标准差的比值做权重。",
         factors_needed=[
@@ -129,7 +129,7 @@ _FUSION_STRATEGIES: dict[str, StrategyMeta] = {
                 "llr_low_corr_amt",
                 "prod_vwap_vol_combo",
             ],
-            1.0,
+            1.0 / 5,
         ),
         description="风险平价融合 — 每因子贡献相同风险。",
         factors_needed=[
@@ -161,7 +161,7 @@ _FUSION_STRATEGIES: dict[str, StrategyMeta] = {
                 "prod_close_rank_std",
                 "prod_amp_vol_std",
             ],
-            1.0,
+            1.0 / 8,
         ),
         description="滚动60d IC加权 — 每期用最近60d的IC均值做权重。",
         factors_needed=[

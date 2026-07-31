@@ -27,6 +27,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
     # ── ml ──
     pml = sub.add_parser("ml", help="ML因子组合训练 (LightGBM)")
+    pml.add_argument("--config", type=str, help="新 causal ML TrainingSpec JSON")
     pml.add_argument("--train-end", type=str)
     pml.add_argument("--test-end", type=str)
     pml.add_argument("--n-estimators", type=int, default=200)
