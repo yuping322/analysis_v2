@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from analysis_v2.integrations.short_alpha import (
     SHORT_ALPHA_API_VERSION,
@@ -26,7 +27,7 @@ def test_contract_versions() -> None:
 def test_metrics_contract() -> None:
     returns = pd.Series([0.01, -0.02, 0.03, 0.0])
     metrics = calculate_metrics(returns, risk_free_rate=0.0)
-    assert metrics.total_return == np.prod(1 + returns) - 1
+    assert metrics.total_return == pytest.approx(np.prod(1 + returns) - 1)
     assert metrics.max_drawdown <= 0.0
     assert metrics.win_rate == 0.5
 

@@ -175,7 +175,7 @@ def test_min_data_count_fallback_no_session():
 
 def test_symbol_timeout_dynamic():
     source = inspect.getsource(FactorBase.compute_batch)
-    assert "max(120, len(symbols) // 50)" in source
+    assert "max(600, len(symbols) // 10)" in source
 
 
 # ── P1b: lock splitting ──────────────────────────────────────────────

@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import sys
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -31,7 +32,7 @@ def _cmd_eval_facade(args: argparse.Namespace) -> int:
         return 1
     try:
         from analysis_v2.core import FactorCache
-        from analysis_v2.evaluation.unified import FactorEval
+        from analysis_v2.evaluation.statistics import FactorEval
 
         cache = FactorCache()
         start = getattr(args, "start", None)

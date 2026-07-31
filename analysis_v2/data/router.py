@@ -684,9 +684,17 @@ class AutoDataSource(AbstractDataSource):
 
         cache_key = make_cache_key(func_name, *args, **kwargs)
 
-        # 并发从配置的两个商业源抓取。每个源先转成 canonical 表格式，
+        table_name = self._method_to_table.get(func_name) or _METHOD_ALIAS_TABLE.get(
+            func_name
+        )
+        cfg = get_merge_config(table_name) if table_name else None
+
+        # 并发从表级配置允许的商业源抓取。每个源先转成 canonical 表格式，
         # 再交给 FieldMergeEngine；禁止在原始字段名/原始单位上直接 merge。
-        sources = self._get_sources_for_method(func_name, data_type)
+        if cfg is not None:
+            sources = [src for src in cfg.trust_order if src in self._sources]
+        else:
+            sources = self._get_sources_for_method(func_name, data_type)
         if not sources:
             logger.warning("%s: no configured merge sources are available", func_name)
             return pd.DataFrame()
@@ -719,12 +727,6 @@ class AutoDataSource(AbstractDataSource):
             single = next(iter(results.values()))
             self._cache.put(cache_key, single)
             return single
-
-        # 查表级 merge 配置
-        table_name = self._method_to_table.get(func_name) or _METHOD_ALIAS_TABLE.get(
-            func_name
-        )
-        cfg = get_merge_config(table_name) if table_name else None
 
         # 获取表主键用于 merge 对齐
         pk = None
@@ -814,7 +816,7 @@ class AutoDataSource(AbstractDataSource):
         if table_name == "stock_daily" and "adjust" not in frame.columns:
             frame["adjust"] = kwargs.get("adjust", "qfq")
 
-        from ..core.schemas import get_table_schema
+        from ..schemas import get_table_schema
         from ..data_download.normalizers import DataNormalizer
 
         normalized = DataNormalizer.normalize(table_name, frame)

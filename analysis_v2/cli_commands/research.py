@@ -12,12 +12,11 @@ import pandas as pd
 
 from analysis_v2.core import cli_output
 from analysis_v2.core.config import (
-    DEFAULT_POOL_END,
-    DEFAULT_POOL_START,
+    TEMP_FACTOR_POOL_SCAN_DIR,
+    TEMP_REPORTS_DIR,
 )
 from analysis_v2.core.factor_cache import FactorCache
-from analysis_v2.core.run_context import get_run_context, has_run_context
-from analysis_v2.factors.expression import evaluate_panel_expression as eval_on_panel
+from analysis_v2.core.run_context import get_run_context
 from analysis_v2.evaluation.statistics import compute_rank_ic
 
 logger = logging.getLogger(__name__)

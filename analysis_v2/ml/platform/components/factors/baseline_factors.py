@@ -22,10 +22,7 @@ import pandas as pd
 
 from analysis_v2.core import FactorCache
 from analysis_v2.factors.cross_section_ops import (
-    cross_rank,
-    cross_zscore,
     negate,
-    safe_rank,
 )
 
 logger = logging.getLogger(__name__)

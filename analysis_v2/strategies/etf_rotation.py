@@ -16,7 +16,7 @@ Strategy definitions for backtest/evaluation integration:
 
 from __future__ import annotations
 
-from analysis_v2.strategies.config import StrategyMeta, WeightComposeSpec
+from analysis_v2.strategies.config import StrategyMeta
 
 ETF_ROTATION_STRATEGIES: dict[str, StrategyMeta] = {}
 

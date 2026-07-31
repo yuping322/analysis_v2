@@ -51,7 +51,9 @@ class TestBatchConfig:
         assert cfg.end_date == "2024-12-31"
         assert cfg.adjust == "qfq"
         assert cfg.lookback_days == 250
-        assert cfg.workers == 8
+        from analysis_v2.factor_batch.config import DEFAULT_WORKERS
+
+        assert cfg.workers == DEFAULT_WORKERS
         assert cfg.force is False
         assert cfg.postprocess is None
         assert cfg.retries == 0
@@ -1792,11 +1794,11 @@ class TestConcurrencySimplification:
         )
         assert not hasattr(cfg, "stock_workers")
 
-    def test_default_workers_is_2(self):
-        """DEFAULT_WORKERS 默认值为 2。"""
+    def test_default_workers_is_bounded(self):
+        """DEFAULT_WORKERS 根据 CPU 数量动态取 2 到 8。"""
         from analysis_v2.factor_batch.config import DEFAULT_WORKERS
 
-        assert DEFAULT_WORKERS == 8
+        assert 2 <= DEFAULT_WORKERS <= 8
 
     def test_phase2_isolated_not_importable(self):
         """_phase2_isolated 函数已删除，不可导入。"""

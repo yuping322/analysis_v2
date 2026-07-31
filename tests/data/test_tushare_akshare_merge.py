@@ -10,7 +10,7 @@ import pandas as pd
 
 from analysis_v2.data.router import AutoDataSource
 from analysis_v2.core.store.manager import StoreManager
-from analysis_v2.core.schemas import TABLES
+from analysis_v2.schemas import TABLES
 
 
 class _FakeSource:
