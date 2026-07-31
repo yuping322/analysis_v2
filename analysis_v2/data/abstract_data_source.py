@@ -3006,7 +3006,7 @@ class DataSourceContext:
 
 def _default_session_factory_impl() -> tuple[AbstractDataSource, list[str], str]:
     """默认懒加载工厂：使用 commercial symbols + 今日日期."""
-    from analysis_v2.core.symbols import get_commercial_symbols
+    from analysis_v2.data.stock_pools import get_commercial_symbols
 
     from .router import AutoDataSource
 

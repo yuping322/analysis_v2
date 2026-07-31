@@ -373,7 +373,7 @@ class DataFetcher:
             if symbols:
                 return sorted(symbols)
 
-        from ..core.symbols import get_commercial_symbols
+        from ..data.stock_pools import get_commercial_symbols
 
         return get_commercial_symbols()
 

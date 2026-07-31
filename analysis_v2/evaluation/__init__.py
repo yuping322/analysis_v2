@@ -56,15 +56,5 @@ __all__ = [
 ]
 
 
-# ── 图表渲染（懒加载，避免 module import 时触发 visualization 依赖） ──
-def _lazy_plot_ic_timeseries(*args, **kwargs):
-    from analysis_v2.visualization.charts.factor_ic import plot_ic_timeseries as _f
-
-    return _f(*args, **kwargs)
-
-
-plot_ic_timeseries = _lazy_plot_ic_timeseries
-
-
 def __getattr__(name: str):
     return _compat.resolve(name)

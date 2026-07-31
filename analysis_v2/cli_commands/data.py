@@ -1983,7 +1983,8 @@ def _cmd_refresh_symbols(args: argparse.Namespace) -> int:
 # ── pool (moved from cli_commands/pool.py) ──────────────────────────
 
 def _cmd_pool(args: argparse.Namespace) -> int:
-    from analysis_v2.core.symbols import get_known_pools, get_stock_pool
+    from analysis_v2.core.symbols import get_known_pools
+    from analysis_v2.data.stock_pools import get_stock_pool
 
     pool = args.pool_name.upper()
     if pool not in get_known_pools():
@@ -2860,4 +2861,3 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     # ── doctor (聚合 audit+field+freshness 的单一裁决) ───────
     from analysis_v2.cli_commands.data_doctor import register as _register_doctor
     _register_doctor(sub)
-

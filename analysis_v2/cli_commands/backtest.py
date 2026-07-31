@@ -77,7 +77,7 @@ def _load_symbols_from_source(
 
     # Named pool (e.g. HS300, ZZ500, A, small_25) — resolved dynamically
     elif source.upper() in _get_pool_names():
-        from analysis_v2.core.symbols import get_stock_pool
+        from analysis_v2.data.stock_pools import get_stock_pool
 
         symbols = [
             normalize_symbol(s) for s in get_stock_pool(source.upper(), date=date)

@@ -25,7 +25,8 @@ from analysis_v2.cli_commands.factor._eval_cmds import (
 from analysis_v2.core.config import FACTOR_CACHE_DIR, MARKET_DATA_DIR, TEMP_REPORTS_DIR
 from analysis_v2.core.eval_config import QualityGateConfig
 from analysis_v2.core.run_context import get_run_context, has_run_context
-from analysis_v2.core.symbols import get_known_pools, get_stock_pool
+from analysis_v2.core.symbols import get_known_pools
+from analysis_v2.data.stock_pools import get_stock_pool
 from analysis_v2.evaluation.pipeline.discovery import FactorDiscovery
 from analysis_v2.evaluation.pipeline.loader import DataLoader
 from analysis_v2.evaluation.reporting.factor_report import FactorReport

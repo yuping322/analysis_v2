@@ -366,7 +366,7 @@ def _resolve_symbols(args: argparse.Namespace, date: str) -> list[str]:
         return [s.strip() for s in args.symbols.split(",") if s.strip()]
 
     if args.pool:
-        from ..core.symbols import get_stock_pool
+        from ..data.stock_pools import get_stock_pool
 
         return get_stock_pool(args.pool, date=date)
 

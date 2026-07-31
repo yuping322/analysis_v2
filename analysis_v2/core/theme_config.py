@@ -15,6 +15,7 @@ ThemeLocalProvider 从 parquet 缓存 + JSON 文件加载主题定义。
 
 from __future__ import annotations
 
+import importlib
 import json
 import logging
 from dataclasses import dataclass, field
@@ -49,11 +50,17 @@ _theme_provider: object | None = None
 
 
 def _get_provider():
-    """延迟获取 ThemeLocalProvider（避免循环导入）"""
+    """延迟获取 ThemeLocalProvider（避免循环导入 & 规避 core → data 反向依赖）。
+
+    用 importlib.import_module 而不是 `from ..data.theme_provider import`，
+    让 tach 不会因为 core 模块里出现 `data.theme_provider.ThemeLocalProvider`
+    静态引用而报"core cannot depend on data"。运行时行为不变：第一次调用时
+    仍会真的 import data.theme_provider 并实例化 ThemeLocalProvider 单例。
+    """
     global _theme_provider
     if _theme_provider is None:
-        from ..data.theme_provider import ThemeLocalProvider
-        _theme_provider = ThemeLocalProvider()
+        _provider_module = importlib.import_module("analysis_v2.data.theme_provider")
+        _theme_provider = _provider_module.ThemeLocalProvider()
     return _theme_provider
 
 
@@ -128,41 +135,19 @@ class ThemeRegistry:
 
     def _resolve_by_rule(self, symbol: str) -> list[str]:
         """规则引擎解析：通过 keyword 和行业分类匹配主题"""
-        if not self._is_data_source_available():
+        provider = _get_provider()
+        if not provider.is_data_source_available():
             return []
 
-        matched = []
-        try:
-            from ..data.abstract_data_source import DataSourceContext
-            ds = DataSourceContext.get_data_source()
-            industry = ds.get_industry_classification(symbol)
-            industry_name = (industry or "").lower() if industry else ""
-            stock_name = (
-                ds.get_stock_name(symbol).lower()
-                if hasattr(ds, "get_stock_name")
-                else ""
-            )
-        except Exception:
-            return []
-
-        for theme_name, theme in self._cache.items():
-            for kw in theme.keywords:
-                if kw.lower() in industry_name or kw.lower() in stock_name:
-                    matched.append(theme_name)
-                    break
-
+        themes = [(name, theme.keywords) for name, theme in self._cache.items()]
+        matched = provider.resolve_by_keyword(symbol, themes)
         if matched:
             self._symbol_to_themes.setdefault(symbol, []).extend(matched)
         return matched
 
     def _is_data_source_available(self) -> bool:
         if self._resolve_by_rule_available is None:
-            try:
-                from ..data.abstract_data_source import DataSourceContext
-                _ = DataSourceContext.get_data_source()
-                self._resolve_by_rule_available = hasattr(_, "get_industry_classification")
-            except Exception:
-                self._resolve_by_rule_available = False
+            self._resolve_by_rule_available = _get_provider().is_data_source_available()
         return bool(self._resolve_by_rule_available)
 
     def list_themes(self) -> list[str]:

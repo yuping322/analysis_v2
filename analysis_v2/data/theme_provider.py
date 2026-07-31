@@ -255,3 +255,57 @@ class ThemeLocalProvider:
             self._load()
         result = (self._symbol_to_themes or {}).get(symbol, [])
         return list(result)
+
+    # ── Facade：core → data 拆分（2026-07-31）──
+    # 原 core/theme_config.py 的 ThemeRegistry 在关键字匹配规则里直接
+    # `from analysis_v2.data.abstract_data_source import DataSourceContext`
+    # 调用行业分类，构成 core → data 反向依赖。把 DataSourceContext 调用封装到
+    # ThemeLocalProvider 后，core 层只用 provider 接口即可。
+
+    def is_data_source_available(self) -> bool:
+        """检查数据源能否提供行业分类（用于关键字规则匹配主题）。
+
+        若 DataSourceContext 不可用或当前数据源没有 get_industry_classification，
+        则返回 False（core 层应放弃关键字匹配规则）。
+        """
+        try:
+            from .abstract_data_source import DataSourceContext
+            ds = DataSourceContext.get_data_source()
+            return hasattr(ds, "get_industry_classification")
+        except Exception:
+            return False
+
+    def resolve_by_keyword(
+        self, symbol: str, themes: list[tuple[str, list[str]]]
+    ) -> list[str]:
+        """通过关键字 + 行业分类匹配 symbol 所属的主题。
+
+        Args:
+            symbol: 股票代码（如 "000001.SZ"）
+            themes: (theme_name, keywords) 元组列表，由 core 层 ThemeRegistry 提供
+                    —— provider 不感知 Theme 对象（避免 core↔data 类型耦合）。
+
+        Returns:
+            匹配到的 theme_name 列表（保序）。DataSourceContext 抛异常或
+            缺少 get_industry_classification 时返回空列表，调用方据此跳过规则匹配。
+        """
+        try:
+            from .abstract_data_source import DataSourceContext
+            ds = DataSourceContext.get_data_source()
+            industry = ds.get_industry_classification(symbol)
+            industry_name = (industry or "").lower() if industry else ""
+            stock_name = (
+                ds.get_stock_name(symbol).lower()
+                if hasattr(ds, "get_stock_name")
+                else ""
+            )
+        except Exception:
+            return []
+
+        matched = []
+        for theme_name, keywords in themes:
+            for kw in keywords:
+                if kw.lower() in industry_name or kw.lower() in stock_name:
+                    matched.append(theme_name)
+                    break
+        return matched

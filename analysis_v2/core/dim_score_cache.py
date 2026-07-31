@@ -11,12 +11,12 @@ API:
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from analysis_v2.core.config import CACHE_DIR
+from analysis_v2.core.dimension_mapping import batch_map_precise, get_all_dims
 
 FACTORS_DIR = CACHE_DIR.parent / "data_cache/ml_data/factors_all"
 # 如果没有外部 CACHE_DIR, fallback
@@ -29,20 +29,7 @@ except NameError:
 DIM_SCORE_DIR = CACHE_DIR / "dim_scores" if "CACHE_DIR" in dir() else ROOT / "data_cache/dim_scores"
 
 
-def _get_dimension_mapping():
-    from analysis_v2.evaluation.statistics.dimension_mapping import (
-        batch_map_precise,
-        get_all_dims,
-    )
-    return batch_map_precise, get_all_dims
-
-
-def _get_dims_all():
-    _, get_all_dims = _get_dimension_mapping()
-    return get_all_dims()
-
-
-DIMS_ALL = _get_dims_all()
+DIMS_ALL = get_all_dims()
 
 
 class DimScoreCache:
@@ -72,9 +59,7 @@ class DimScoreCache:
         df.index = df["symbol"].astype(str).str.lower()
 
         # 精确映射
-        batch_map_precise, _ = _get_dimension_mapping()
         factor_names = [c for c in df.columns if c not in ("symbol", "date")]
-        batch_map_precise, _ = _get_dimension_mapping()
         mapping = batch_map_precise(factor_names)
 
         # 逐维 z-score
@@ -141,7 +126,6 @@ class DimScoreCache:
 
     def build_all(self, start: str | None = None, end: str | None = None) -> int:
         """全量构建缺失缓存, 返回新生成天数."""
-        import os
         # 扫描 factors_all 获得所有可用日期
         all_dates = set()
         for year_dir in sorted(FACTORS_DIR.iterdir()):

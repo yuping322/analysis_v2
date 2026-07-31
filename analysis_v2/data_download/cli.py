@@ -40,7 +40,7 @@ def _get_default_symbols_for_backfill():
     由 fetcher 内部走 `_load_full_symbols()` 取全市场。
     """
     try:
-        from analysis_v2.core.symbols import get_commercial_symbols
+        from analysis_v2.data.stock_pools import get_commercial_symbols
 
         syms = get_commercial_symbols()
         return syms[:900] if syms else DEFAULT_SYMBOLS
