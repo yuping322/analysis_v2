@@ -684,8 +684,12 @@ class AutoDataSource(AbstractDataSource):
 
         cache_key = make_cache_key(func_name, *args, **kwargs)
 
-        # 并发从所有源抓取（最多 6 个并发）
+        # 并发从配置的两个商业源抓取。每个源先转成 canonical 表格式，
+        # 再交给 FieldMergeEngine；禁止在原始字段名/原始单位上直接 merge。
         sources = self._get_sources_for_method(func_name, data_type)
+        if not sources:
+            logger.warning("%s: no configured merge sources are available", func_name)
+            return pd.DataFrame()
         results: dict[str, pd.DataFrame] = {}
         with ThreadPoolExecutor(max_workers=min(len(sources), 6)) as ex:
             futures = {
@@ -699,21 +703,11 @@ class AutoDataSource(AbstractDataSource):
                 try:
                     r = future.result(timeout=_SOURCE_CALL_TIMEOUT)
                     if self._is_valid_result(r):
-                        # Normalize dict results to single DataFrame (preserve symbol + date)
-                        if isinstance(r, dict):
-                            dfs_with_symbol = []
-                            for sym, sym_df in r.items():
-                                if (
-                                    isinstance(sym_df, pd.DataFrame)
-                                    and not sym_df.empty
-                                ):
-                                    # Each symbol's DF has DatetimeIndex; keep symbol info
-                                    sym_copy = sym_df.copy()
-                                    sym_copy["_merge_symbol"] = sym
-                                    dfs_with_symbol.append(sym_copy)
-                            if dfs_with_symbol:
-                                r = pd.concat(dfs_with_symbol)  # keep DatetimeIndex
-                        results[src] = r
+                        normalized = self._normalize_merge_frame(
+                            func_name, src, r, args=args, kwargs=kwargs
+                        )
+                        if normalized is not None and not normalized.empty:
+                            results[src] = normalized
                 except Exception as e:
                     logger.debug("merge: %s failed: %s", src, e)
 
@@ -774,6 +768,66 @@ class AutoDataSource(AbstractDataSource):
             )
 
         return final_df
+
+    def _normalize_merge_frame(
+        self,
+        func_name: str,
+        source_name: str,
+        result: Any,
+        *,
+        args: tuple,
+        kwargs: dict,
+    ) -> pd.DataFrame | None:
+        """将 Tushare/AKShare 返回值转成同一张 canonical 表。
+
+        Adapter 可以返回单 symbol 的 DatetimeIndex DataFrame，也可以返回
+        ``{symbol: DataFrame}``。合并前必须显式补 symbol、date、adjust 等
+        主键，并通过 DataNormalizer 统一列名、类型和单位后的字段契约。
+        """
+        table_name = self._method_to_table.get(func_name) or _METHOD_ALIAS_TABLE.get(
+            func_name
+        )
+        if table_name not in ("stock_daily", "stock_valuation"):
+            return result.copy() if isinstance(result, pd.DataFrame) else None
+
+        frames: list[pd.DataFrame] = []
+        if isinstance(result, dict):
+            for symbol, frame in result.items():
+                if not isinstance(frame, pd.DataFrame) or frame.empty:
+                    continue
+                frame = frame.copy()
+                if "symbol" not in frame.columns:
+                    frame["symbol"] = symbol
+                frames.append(frame)
+        elif isinstance(result, pd.DataFrame):
+            if not result.empty:
+                frames.append(result.copy())
+        if not frames:
+            return None
+
+        frame = pd.concat(frames, ignore_index=False)
+        if isinstance(frame.index, pd.DatetimeIndex) and frame.index.name is None:
+            frame.index.name = "date"
+        if "symbol" not in frame.columns and args and isinstance(args[0], str):
+            frame["symbol"] = args[0]
+
+        if table_name == "stock_daily" and "adjust" not in frame.columns:
+            frame["adjust"] = kwargs.get("adjust", "qfq")
+
+        from ..core.schemas import get_table_schema
+        from ..data_download.normalizers import DataNormalizer
+
+        normalized = DataNormalizer.normalize(table_name, frame)
+        if normalized.empty:
+            return None
+        schema = get_table_schema(table_name)
+        if schema is not None:
+            # The combined interface is a canonical contract. Provider-only
+            # diagnostics such as Tushare's ts_code must not leak downstream.
+            keep = [col for col in schema.schema if col in normalized.columns]
+            normalized = normalized[keep]
+        normalized["_source"] = source_name
+        return normalized
 
     def _generic_field_merge(
         self,

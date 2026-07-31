@@ -173,37 +173,53 @@ class FieldMergeEngine:
         if not dataframes:
             return MergeResult(df=pd.DataFrame())
 
-        # 预处理：对齐 index（按主键 merge）
+        # 预处理：按完整主键建立并集索引。
+        # 不能以第一个返回的数据源作为行基准，否则会丢失备用源独有的行。
         aligned = self._align_dataframes(dataframes, primary_key=primary_key)
         if not aligned:
             return MergeResult(df=pd.DataFrame())
 
         # 选取 base（trust_order 第一个有数据的源）
-        base_source, base_df = self._pick_base(aligned)
+        _base_source, base_df = self._pick_base(aligned)
         if base_df.empty:
             return MergeResult(df=pd.DataFrame())
 
-        merged = base_df.copy()
+        pk_cols = self._infer_pk(base_df, primary_key=primary_key)
+        merged = base_df[pk_cols].copy() if pk_cols else base_df.copy()
         source_map: dict[str, str] = {}
         filled_fields: set[str] = set()
 
-        # 对 base 中已有的每列，记录来源
-        for col in merged.columns:
-            if col not in ("_source", "_source_map") and col != "date":
-                source_map[col] = base_source
-
-        # 从其他源补充缺失列
+        all_columns: list[str] = []
         for src in self._cfg.trust_order:
-            if src == base_source or src not in aligned:
+            if src not in aligned:
+                continue
+            for col in aligned[src].columns:
+                if (
+                    col not in pk_cols
+                    and col not in ("_source", "_source_map")
+                    and col not in all_columns
+                ):
+                    all_columns.append(col)
+
+        # 从高信任源到低信任源逐单元格补空，而不是整列替换。
+        for src in self._cfg.trust_order:
+            if src not in aligned:
                 continue
             src_df = aligned[src]
-            for col in src_df.columns:
-                if col in ("_source", "_source_map"):
+            for col in all_columns:
+                if col not in src_df.columns:
                     continue
-                if col not in merged.columns or merged[col].isna().all():
+                if col not in merged.columns:
                     merged[col] = src_df[col]
                     source_map[col] = src
                     filled_fields.add(col)
+                    continue
+                was_missing = merged[col].isna()
+                merged[col] = merged[col].combine_first(src_df[col])
+                if bool((was_missing & merged[col].notna()).any()):
+                    filled_fields.add(col)
+                    if bool(was_missing.all()):
+                        source_map[col] = src
 
         # 交叉验证
         conflict_report: list[dict] = []
@@ -243,35 +259,49 @@ class FieldMergeEngine:
         # 预处理：把 DatetimeIndex 转为 date 列
         processed = {}
         for src, src_df in dataframes.items():
-            df = src_df
+            df = src_df.copy()
             if isinstance(df.index, pd.DatetimeIndex):
                 df = df.reset_index()
                 if "index" in df.columns:
                     df = df.rename(columns={"index": "date"})
             processed[src] = df
 
-        # 找出公共主键列
-        first_df = next(iter(processed.values()))
-        pk_cols = self._infer_pk(first_df, primary_key=primary_key)
+        # 找出完整主键列。缺主键的源不能安全对齐，直接忽略。
+        if primary_key:
+            pk_cols = list(primary_key)
+        else:
+            first_df = next(
+                (frame for frame in processed.values() if not frame.empty),
+                pd.DataFrame(),
+            )
+            pk_cols = self._infer_pk(first_df)
         if not pk_cols:
-            # 无法对齐，尝试直接拼接
-            return processed
+            return {}
 
-        # 以第一个源为基准
-        aligned: dict[str, pd.DataFrame] = {}
-        base_df = next(iter(processed.values()))
-        base_pks = base_df.set_index(pk_cols).sort_index()
+        keyed: dict[str, pd.DataFrame] = {}
+        union_index = None
 
         for src, df in processed.items():
-            if df.empty:
+            if df.empty or any(col not in df.columns for col in pk_cols):
                 continue
-            try:
-                aligned_df = df.set_index(pk_cols).sort_index()
-                # reindex 到 base 的 index 顺序
-                aligned_df = aligned_df.reindex(base_pks.index)
-                aligned[src] = aligned_df.reset_index()
-            except Exception:
-                aligned[src] = df  # 降级：不进行 index 对齐
+            indexed = (
+                df.drop_duplicates(subset=pk_cols, keep="last")
+                .set_index(pk_cols)
+                .sort_index()
+            )
+            keyed[src] = indexed
+            union_index = (
+                indexed.index
+                if union_index is None
+                else union_index.union(indexed.index)
+            )
+
+        if union_index is None:
+            return {}
+
+        aligned: dict[str, pd.DataFrame] = {}
+        for src, indexed in keyed.items():
+            aligned[src] = indexed.reindex(union_index).reset_index()
 
         return aligned
 
@@ -285,7 +315,11 @@ class FieldMergeEngine:
         优先使用 schema 定义的 primary_key，再 fallback 到列名探测。
         """
         if primary_key:
-            return [c for c in primary_key if c in df.columns]
+            return (
+                list(primary_key)
+                if all(column in df.columns for column in primary_key)
+                else []
+            )
         candidates = ["symbol", "date", "index_code", "report_date", "industry_code"]
         return [c for c in candidates if c in df.columns]
 

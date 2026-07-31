@@ -57,6 +57,23 @@ class DataNormalizer:
         context = context or {}
         result = df.copy()
 
+        # 估值接口的两家商业源字段略有差异：Tushare 的 daily_basic
+        # 同时返回静态/TTM PE、PS，而 canonical 表只保留统一的 PE/PS
+        # 字段。优先保留已经存在的 TTM 字段，静态字段仅在缺失时作为回退。
+        if table_name == "stock_valuation":
+            valuation_aliases = {
+                "pe_ratio_static": "pe_ratio",
+                "ps_ratio_static": "ps_ratio",
+                "turnover_rate": "turnover_ratio",
+            }
+            for source_col, target_col in valuation_aliases.items():
+                if source_col not in result.columns:
+                    continue
+                if target_col not in result.columns:
+                    result = result.rename(columns={source_col: target_col})
+                else:
+                    result = result.drop(columns=[source_col])
+
         # 1. DatetimeIndex → date 列
         if isinstance(result.index, pd.DatetimeIndex):
             if result.index.name and result.index.name in result.columns:

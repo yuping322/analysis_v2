@@ -670,6 +670,15 @@ class StoreManager:
         )
         return values[-1] if values else None
 
+    def list_partition_values(self, table: str) -> list[str]:
+        """列出表的所有分区值。"""
+        schema_def = self._get_table_meta(table)
+        if schema_def is None or not schema_def.partition_by:
+            return []
+        return self._partition.list_all_partitions(
+            table, schema_def.storage_layer, schema_def.partition_by
+        )
+
     def last_modified(self, table: str) -> float | None:
         schema_def = self._get_table_meta(table)
         files = self._partition.list_partition_files(

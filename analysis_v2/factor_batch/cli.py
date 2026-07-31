@@ -380,12 +380,29 @@ def _resolve_symbols(args: argparse.Namespace, date: str) -> list[str]:
 def _load_default_symbols() -> list[str]:
     """从 all_symbols.txt 加载默认股票池。"""
     from ..core.config import ALL_SYMBOLS_FILE
+    from ..core.symbols import resolve_symbol_scope
+
+    # 优先复用统一股票池解析器，从现有行情缓存读取 canonical symbols。
+    try:
+        symbols = resolve_symbol_scope("all")
+        if symbols:
+            return symbols
+    except Exception as exc:
+        logger.warning("Failed to resolve symbols from market data: %s", exc)
 
     try:
-        with open(ALL_SYMBOLS_FILE) as f:
-            return [line.strip() for line in f if line.strip() and not line.startswith("#")]
-    except Exception:
-        return ["000001.SZ", "002415.SZ", "002594.SZ"]
+        with ALL_SYMBOLS_FILE.open() as file:
+            symbols = [
+                line.strip()
+                for line in file
+                if line.strip() and not line.startswith("#")
+            ]
+        if symbols:
+            return symbols
+    except OSError as exc:
+        logger.warning("Failed to read %s: %s", ALL_SYMBOLS_FILE, exc)
+
+    return ["000001.SZ", "002415.SZ", "002594.SZ"]
 
 
 def _generate_task_name(args: argparse.Namespace) -> str:
