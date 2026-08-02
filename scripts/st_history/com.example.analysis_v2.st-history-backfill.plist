@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  macOS launchd plist for st_history daily PIT backfill (工作日 17:30 CST).
+  17:30 = consensus_snapshot healthcheck (17:00) + 30 min buffer + announcement_pit 0830/1100/2200 之后.
+  调 scripts/research/st_history_backfill.py: akshare stock_zh_a_spot_em() 拉当日 ST/退市清单,
+  落 data_cache/market_data/meta/st_history/date=YYYY-MM-DD/data.parquet
+  (STFilter PIT 二分查找直接消费).
+  用 scripts/st_history/setup-launchd.sh install 自动完成.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.example.analysis_v2.st-history-backfill</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>/Users/fengzhi/Downloads/git2/analysis_v2/scripts/st_history/run_st_history_backfill.sh</string>
+  </array>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>TZ</key>
+    <string>Asia/Shanghai</string>
+  </dict>
+
+  <!-- 工作日 17:30 CST；Weekday 1=周一 ... 5=周五 -->
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>17</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>17</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>17</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>17</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>17</integer><key>Minute</key><integer>30</integer></dict>
+  </array>
+
+  <key>StandardOutPath</key>
+  <string>/Users/fengzhi/Downloads/git2/analysis_v2/logs/st_history_backfill.out</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/fengzhi/Downloads/git2/analysis_v2/logs/st_history_backfill.err</string>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>KeepAlive</key>
+  <false/>
+</dict>
+</plist>

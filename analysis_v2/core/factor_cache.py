@@ -489,6 +489,77 @@ class FactorCache:
             }
         return result
 
+    # ── Champion 25 集成 (ENB=25 注入) ─────────────────────────────
+
+    def list_champion_factors(self) -> list[str]:
+        """返回 ENB=25 因子集名字列表 (按 docs/research/factor_dedup_25_champions_20260722.md 顺序).
+
+        来源: analysis_v2/core/champion_set.CHAMPION_25.
+        """
+        # 延迟 import 避免循环依赖
+        from analysis_v2.core.champion_set import CHAMPION_25
+
+        return [c["name"] for c in CHAMPION_25]
+
+    def load_champion_panel(
+        self,
+        start: str,
+        end: str,
+        min_pct: float = 0.1,
+        only_registered: bool = True,
+    ) -> dict[str, pd.DataFrame]:
+        """批量加载 25 champion 因子面板.
+
+        Args:
+            start, end: 日期范围 YYYY-MM-DD
+            min_pct: 至少多少比例日期有数据 (默认 10%)
+            only_registered: True=只保留在 FactorRegistry 已注册的因子 (推荐),
+                            False=硬返回 25 个 (部分可能无数据)
+
+        Returns:
+            {factor_name: DataFrame(date×symbol)}, 只包含通过可用性过滤的因子
+        """
+        # 延迟 import 避免循环依赖
+        from analysis_v2.core.champion_set import CHAMPION_25, registered_factors
+
+        names = [c["name"] for c in CHAMPION_25]
+        if only_registered:
+            reg = set(registered_factors())
+            names = [n for n in names if n in reg]
+        # list_available 内置了 min_pct 过滤; 直接复用
+        available = set(self.list_available(start, end, min_pct=min_pct))
+        names = [n for n in names if n in available]
+        if not names:
+            return {}
+        return self.get_many(names, start, end, return_format="dict")
+
+    def champion_coverage_report(self, start: str, end: str) -> pd.DataFrame:
+        """25 champion 因子在日期范围内的覆盖度报告.
+
+        Returns:
+            DataFrame[factor, family, ic, ir, n_obs, coverage, missing_pct]
+        """
+        # 延迟 import
+        from analysis_v2.core.champion_set import CHAMPION_25, family_of
+
+        avail = set(self.list_available(start, end, min_pct=0.05))
+        rows = []
+        for c in CHAMPION_25:
+            name = c["name"]
+            rows.append(
+                {
+                    "factor": name,
+                    "family": family_of(name) or "?",
+                    "ic": c.get("ic"),
+                    "ir": c.get("ir"),
+                    "cluster_size": c.get("cluster_size"),
+                    "available": name in avail,
+                    "doc_ic_note": c.get("note", ""),
+                }
+            )
+        return pd.DataFrame(rows)
+
+
     # ── 行情面板加载 ────────────────────────────────────────────
 
     def load_market_panel(

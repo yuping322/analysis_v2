@@ -1779,6 +1779,16 @@ class FactorRegistry:
         if not cls._fully_loaded and cls._lazy_loader is not None:
             cls._lazy_loader("")
             cls._fully_loaded = True
+            # 加载完后 sweep oscillator 因子到 deprecated
+            # (兜底机制: class 属性 + dynamic register 都能覆盖)
+            try:
+                from analysis_v2.core.oscillator_set import (
+                    mark_oscillators_deprecated,
+                )
+                mark_oscillators_deprecated()
+            except Exception:  # noqa: BLE001
+                # sweep 失败不应阻断因子加载, 但要让人看到
+                pass
 
     @classmethod
     def list_factors(

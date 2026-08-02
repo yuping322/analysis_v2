@@ -917,7 +917,7 @@ def _phase_cross_sectional(
     from ..factors.base import CrossSectionalFactor
 
     cross_factors: list[CrossSectionalFactor] = []
-    for name in FactorRegistry.list_factors():
+    for name in FactorRegistry.list_factors(status="active"):
         f = FactorRegistry.get(name)
         if isinstance(f, CrossSectionalFactor):
             cross_factors.append(f)
@@ -1097,7 +1097,7 @@ def _phase_cross_sectional_barra(
     from ..factors.base import CrossSectionalFactor
 
     barra_factors = []
-    for name in FactorRegistry.list_factors():
+    for name in FactorRegistry.list_factors(status="active"):
         f = FactorRegistry.get(name)
         if not isinstance(f, CrossSectionalFactor) and getattr(
             f, "cross_sectional", False

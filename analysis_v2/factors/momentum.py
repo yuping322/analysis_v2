@@ -49,6 +49,7 @@ def _safe_ema(series, span):
 class AroonUp25Factor(FactorBase):
     name = "aroon_up_25"
     category = "momentum"
+    status = "deprecated"
     description = "Aroon指标上轨，N=25"
     detail = (
         "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（high）\n"
@@ -108,6 +109,7 @@ class AroonUp25Factor(FactorBase):
 class AroonDown25Factor(FactorBase):
     name = "aroon_down_25"
     category = "momentum"
+    status = "deprecated"
     description = "Aroon指标下轨，N=25"
     detail = (
         "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（low）\n"
@@ -172,6 +174,7 @@ class AroonDown25Factor(FactorBase):
 class MASSFactor(FactorBase):
     name = "mass"
     category = "momentum"
+    status = "deprecated"
     description = "梅斯线 = MASS(N1=9, N2=9, M=25)"
     detail = (
         "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（high、low）\n"
@@ -319,6 +322,7 @@ from ..indicators import cci as _cci
 class CCI10Factor(FactorBase):
     name = "cci_10"
     category = "momentum"
+    status = "deprecated"
     description = "10日顺势指标"
     detail = (
         "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（high、low、close）\n"
@@ -369,6 +373,7 @@ class CCI10Factor(FactorBase):
 class CCI15Factor(FactorBase):
     name = "cci_15"
     category = "momentum"
+    status = "deprecated"
     description = "15日顺势指标"
     detail = (
         "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（high、low、close）\n"
@@ -419,6 +424,7 @@ class CCI15Factor(FactorBase):
 class CCI20Factor(FactorBase):
     name = "cci_20"
     category = "momentum"
+    status = "deprecated"
     description = "20日顺势指标"
     detail = (
         "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（high、low、close）\n"
@@ -469,6 +475,7 @@ class CCI20Factor(FactorBase):
 class CCI88Factor(FactorBase):
     name = "cci_88"
     category = "momentum"
+    status = "deprecated"
     description = "88日顺势指标"
     detail = (
         "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（high、low、close）\n"
@@ -598,6 +605,7 @@ class CR20Factor(FactorBase):
 class BBICFactor(FactorBase):
     name = "bbic"
     category = "momentum"
+    status = "deprecated"
     description = "BBI动量"
     detail = (
         "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（close）\n"
@@ -663,6 +671,7 @@ class BBICFactor(FactorBase):
 class BearPowerFactor(FactorBase):
     name = "bear_power"
     category = "momentum"
+    status = "deprecated"
     description = "空头力道"
     detail = (
         "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（low、close）\n"
@@ -715,6 +724,7 @@ class BearPowerFactor(FactorBase):
 class BullPowerFactor(FactorBase):
     name = "bull_power"
     category = "momentum"
+    status = "deprecated"
     description = "多头力道"
     detail = (
         "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（high、close）\n"
@@ -1408,6 +1418,7 @@ class Volume1MFactor(FactorBase):
 class TRIX5Factor(FactorBase):
     name = "trix_5"
     category = "momentum"
+    status = "deprecated"
     description = "5日终极指标TRIX"
     detail = (
         "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（close）\n"
@@ -1467,6 +1478,7 @@ class TRIX5Factor(FactorBase):
 class TRIX10Factor(FactorBase):
     name = "trix_10"
     category = "momentum"
+    status = "deprecated"
     description = "10日终极指标TRIX"
     detail = (
         "数据来源：从 self.data_source.get_stock_daily 获取前复权日K线（close）\n"

@@ -109,7 +109,7 @@ def resolve_trading_day(date: str) -> str:
 def resolve_factors(config: BatchConfig) -> list[str]:
     from ..factors import FactorRegistry
 
-    factors = list(config.factors) if config.factors else FactorRegistry.list_factors()
+    factors = list(config.factors) if config.factors else FactorRegistry.list_factors(status="active")
     exclude = set(config.exclude_categories or ())
     if config.categories:
         exclude -= set(config.categories)

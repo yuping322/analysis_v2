@@ -12,22 +12,19 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-import numpy as np
-import pandas as pd
-
 from analysis_v2.core.config import TEMP_DIR
 
 logger = logging.getLogger(__name__)
 
-# 锁定的 winner 参数集 (variant V4)
+# 锁定的 winner 参数集 (variant AF — industry_top_n=15)
 WINNER_PARAMS = {
     "breakout_mode": True,
     "breakout_confirm": True,
     "vol_confirm": True,
     "max_hold": 40,
-    "stop_atr_mult": 2.0,
-    "atr_mult": 3.0,
-    "max_names": 30,
+    "stop_atr_mult": 2.5,
+    "atr_mult": 3.5,
+    "max_names": 35,
     "regime_gate": True,
     "regime_ma_period": 20,
     "ma_period": 20,
@@ -36,15 +33,19 @@ WINNER_PARAMS = {
     "pullback_pct": 0.06,
     "atr_period": 14,
     "stop_loss_pct": 0.02,
+    "industry_top_n": 15,
+    "industry_lookback": 10,
 }
 
 # sweep 设计：每次只变一个参数
 SWEEP_GRID = {
     "max_hold": [30, 35, 40, 45, 50],
-    "atr_mult": [2.5, 3.0, 3.5],
-    "stop_atr_mult": [1.5, 2.0, 2.5],
-    "max_names": [20, 25, 30, 35],
-    "regime_ma_period": [10, 15, 20, 30],
+    "atr_mult": [3.0, 3.5, 4.0],
+    "stop_atr_mult": [2.0, 2.5, 3.0],
+    "max_names": [25, 30, 35, 40],
+    "regime_ma_period": [15, 20, 30],
+    "industry_top_n": [10, 12, 15, 18, 20],
+    "industry_lookback": [5, 10, 15],
 }
 
 # walkforward 切片：(train_start, train_end, test_start, test_end)
@@ -67,7 +68,6 @@ def _load_mod():
 def _set_params(mod, override: dict | None = None):
     """Reset PARAMS to WINNER + override."""
     mod.PARAMS.clear()
-    from analysis_v2.core.config import TEMP_DIR  # noqa: F401
     mod.PARAMS.update({
         "start": "2020-01-01",
         "end": "2026-06-30",
@@ -90,7 +90,8 @@ def _set_params(mod, override: dict | None = None):
 
 def _load_data(mod, start: str, end: str):
     ohlcv = mod.load_ohlcv(start, end)
-    hs_pit = mod.load_hs300_pit(start, end)
+    pool = mod.PARAMS.get("pool", "HS300")
+    hs_pit = mod.load_universe_pit(start, end, pool=pool)
     common_idx = ohlcv["close"].index.intersection(hs_pit.index)
     common_col = ohlcv["close"].columns.intersection(hs_pit.columns)
     for k in ohlcv:
@@ -101,7 +102,24 @@ def _load_data(mod, start: str, end: str):
 
 def _run_one(mod, ohlcv, hs_pit, override: dict | None = None, label: str = "") -> dict:
     _set_params(mod, override)
-    w_strat, diag = mod.compute_weights_with_exits(ohlcv, hs_pit, return_diag=True)
+    # 行业动量 mask（industry_top_n>0 时生成）
+    industry_mom_mask = None
+    if mod.PARAMS.get("industry_top_n", 0) > 0:
+        ind_map = mod.load_industry_map()
+        if ind_map:
+            ind_mom = mod.compute_industry_momentum(
+                ohlcv["close"], ind_map,
+                lookback=mod.PARAMS.get("industry_lookback", 20),
+            )
+            industry_mom_mask = mod.compute_industry_top_mask(
+                ind_mom, ind_map, top_n=mod.PARAMS["industry_top_n"]
+            )
+    res = mod.compute_weights_with_exits(
+        ohlcv, hs_pit, return_diag=True,
+        industry_mom_mask=industry_mom_mask,
+    )
+    w_strat = res[0] if isinstance(res, tuple) else res
+    diag = res[1] if isinstance(res, tuple) else {}
     close = ohlcv["close"]
     w_bh = mod.buy_and_hold_weights(hs_pit)
     metrics = [mod.run_backtest(w_strat, close, label=label),
@@ -164,9 +182,25 @@ def walkforward(mod) -> dict:
         best_mh = WINNER_PARAMS["max_hold"]
         for mh in [30, 40, 50, 60]:
             _set_params(mod, override={"max_hold": mh})
-            w, _ = mod.compute_weights_with_exits(train_ohlcv, train_hs)
-            m = mod.run_backtest(train_ohlcv, w, label=f"train_mh={mh}", compare_benchmark=False)
-            sh = m[0]["sharpe"] if m else -999
+            # 行业 mask
+            industry_mom_mask = None
+            if mod.PARAMS.get("industry_top_n", 0) > 0:
+                ind_map = mod.load_industry_map()
+                if ind_map:
+                    ind_mom = mod.compute_industry_momentum(
+                        train_ohlcv["close"], ind_map,
+                        lookback=mod.PARAMS.get("industry_lookback", 20),
+                    )
+                    industry_mom_mask = mod.compute_industry_top_mask(
+                        ind_mom, ind_map, top_n=mod.PARAMS["industry_top_n"]
+                    )
+            res = mod.compute_weights_with_exits(
+                train_ohlcv, train_hs, return_diag=True,
+                industry_mom_mask=industry_mom_mask,
+            )
+            w = res[0] if isinstance(res, tuple) else res
+            m = mod.run_backtest(w, train_ohlcv["close"], label=f"train_mh={mh}")
+            sh = m["sharpe"] if isinstance(m, dict) else -999
             if sh > best_sharpe:
                 best_sharpe = sh
                 best_mh = mh
@@ -175,8 +209,26 @@ def walkforward(mod) -> dict:
         # 用 best_mh 跑 test
         test_ohlcv, test_hs = _load_data(mod, test_start, test_end)
         _set_params(mod, override={"max_hold": best_mh})
-        w_test, _ = mod.compute_weights_with_exits(test_ohlcv, test_hs)
-        m_test = mod.run_backtest(test_ohlcv, w_test, label="wf_test", compare_benchmark=True)
+        # 行业 mask
+        industry_mom_mask = None
+        if mod.PARAMS.get("industry_top_n", 0) > 0:
+            ind_map = mod.load_industry_map()
+            if ind_map:
+                ind_mom = mod.compute_industry_momentum(
+                    test_ohlcv["close"], ind_map,
+                    lookback=mod.PARAMS.get("industry_lookback", 20),
+                )
+                industry_mom_mask = mod.compute_industry_top_mask(
+                    ind_mom, ind_map, top_n=mod.PARAMS["industry_top_n"]
+                )
+        res = mod.compute_weights_with_exits(
+            test_ohlcv, test_hs, return_diag=True,
+            industry_mom_mask=industry_mom_mask,
+        )
+        w_test = res[0] if isinstance(res, tuple) else res
+        w_bh_test = mod.buy_and_hold_weights(test_hs)
+        m_test = [mod.run_backtest(w_test, test_ohlcv["close"], label="wf_test"),
+                  mod.run_backtest(w_bh_test, test_ohlcv["close"], label="buy_and_hold")]
         kpis = _extract_kpis(m_test)
         wf_results.append({
             "train": (train_start, train_end, "max_hold", best_mh, best_sharpe),

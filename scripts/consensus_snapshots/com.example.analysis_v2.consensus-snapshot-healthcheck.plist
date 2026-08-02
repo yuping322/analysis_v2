@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  macOS launchd plist for the consensus_snapshot daily health check (工作日 17:00 CST).
+  17:00 = collect (16:35) + 25 min buffer, 给 akshare 网络延迟留时间。
+  检查 data_cache/consensus_snapshots/date=<today>/analyst_forecast.parquet 存在且 > 0 行。
+  失败 -> 写 logs/consensus_snapshot_alert.log (后续可挂 webhook)。
+  用 scripts/consensus_snapshots/setup-launchd.sh install 自动完成。
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.example.analysis_v2.consensus-snapshot-healthcheck</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>/Users/fengzhi/Downloads/git2/analysis_v2/scripts/consensus_snapshots/run_consensus_snapshot_healthcheck.sh</string>
+  </array>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>TZ</key>
+    <string>Asia/Shanghai</string>
+  </dict>
+
+  <!-- 工作日 17:00 CST；Weekday 1=周一 ... 5=周五 -->
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>17</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>17</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>17</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>17</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>17</integer><key>Minute</key><integer>0</integer></dict>
+  </array>
+
+  <key>StandardOutPath</key>
+  <string>/Users/fengzhi/Downloads/git2/analysis_v2/logs/consensus_snapshot_healthcheck.out</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/fengzhi/Downloads/git2/analysis_v2/logs/consensus_snapshot_healthcheck.err</string>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>KeepAlive</key>
+  <false/>
+</dict>
+</plist>

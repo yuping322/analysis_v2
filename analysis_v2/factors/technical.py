@@ -509,6 +509,7 @@ class EMA26Factor(FactorBase):
 class MACDFactor(FactorBase):
     name = "macd"
     category = "technical"
+    status = "deprecated"
     description = "MACD指标"
     detail = (
         "数据来源：get_stock_daily，复权方式：qfq（前复权）\n"
@@ -605,6 +606,7 @@ class RSI14Factor(FactorBase):
 class KDJFactor(FactorBase):
     name = "kdj"
     category = "technical"
+    status = "deprecated"
     description = "KDJ指标"
     detail = (
         "数据来源：get_stock_daily，复权方式：qfq（前复权）\n"
@@ -680,6 +682,7 @@ class BollFactor(FactorBase):
 class ATR14Factor(FactorBase):
     name = "atr_14"
     category = "technical"
+    status = "deprecated"
     description = "14日平均真实波幅"
     detail = (
         "数据来源：get_stock_daily，复权方式：qfq（前复权）\n"
@@ -709,6 +712,7 @@ class ATR14Factor(FactorBase):
 class AroonDownFactor(FactorBase):
     name = "aroon_down"
     category = "technical"
+    status = "deprecated"
     description = "阿隆下降指标"
     detail = (
         "数据来源：get_stock_daily，复权方式：qfq（前复权）\n"
@@ -1110,6 +1114,7 @@ class BollDownFactor(FactorBase):
 class ATR6Factor(FactorBase):
     name = "atr_6"
     category = "technical"
+    status = "deprecated"
     description = "6日ATR"
     detail = (
         "数据来源：日线行情数据中的最高价（high）、最低价（low）、收盘价（close）。\n"
@@ -1271,6 +1276,7 @@ class AmountRatioFactor(FactorBase):
 class ROC6Factor(FactorBase):
     name = "roc_6"
     category = "technical"
+    status = "deprecated"
     description = "6日变动速率"
     detail = (
         "数据来源：日线行情数据中的收盘价（close）。\n"
@@ -1297,6 +1303,7 @@ class ROC6Factor(FactorBase):
 class ROC10Factor(FactorBase):
     name = "roc_10"
     category = "technical"
+    status = "deprecated"
     description = "10日变动速率"
     detail = (
         "数据来源：日线行情数据中的收盘价（close）。\n"
@@ -1323,6 +1330,7 @@ class ROC10Factor(FactorBase):
 class ROC12Factor(FactorBase):
     name = "roc_12"
     category = "technical"
+    status = "deprecated"
     description = "12日变动速率"
     detail = (
         "数据来源：日线行情数据中的收盘价（close）。\n"
@@ -1349,6 +1357,7 @@ class ROC12Factor(FactorBase):
 class ROC20Factor(FactorBase):
     name = "roc_20"
     category = "technical"
+    status = "deprecated"
     description = "20日变动速率"
     detail = (
         "数据来源：日线行情数据中的收盘价（close）。\n"
@@ -1375,6 +1384,7 @@ class ROC20Factor(FactorBase):
 class ROC60Factor(FactorBase):
     name = "roc_60"
     category = "technical"
+    status = "deprecated"
     description = "60日变动速率"
     detail = (
         "数据来源：日线行情数据中的收盘价（close）。\n"
@@ -1401,6 +1411,7 @@ class ROC60Factor(FactorBase):
 class ROC120Factor(FactorBase):
     name = "roc_120"
     category = "technical"
+    status = "deprecated"
     description = "120日变动速率"
     detail = (
         "数据来源：日线行情数据中的收盘价（close）。\n"
@@ -1991,6 +2002,7 @@ class EMAC60Factor(FactorBase):
 class MACDCFactor(FactorBase):
     name = "macdc"
     category = "technical"
+    status = "deprecated"
     description = "MACD柱状图 / 收盘价 (商业平台标准)"
     detail = (
         "数据来源：日线行情数据中的收盘价（close）。\n"

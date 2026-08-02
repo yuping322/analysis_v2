@@ -74,6 +74,10 @@ PARAMS = {
     "reversal_confirm": False, # 当日 reversal bar (close>open 且 close>prev_close)
     "breakout_mode": False,    # 突破模式（取代回踩入场）：close > rolling_high
     "breakout_confirm": False, # 突破后等 1 天确认（昨日突破，今日仍 above rolling_high）
+    "industry_top_n": 0,       # 行业动量过滤：0=禁用，>0=每日取近 N 日涨幅前 N 行业
+    "industry_lookback": 20,   # 行业动量回看天数
+    "min_adv": 0.0,            # 最低日均成交额（百万元），0=禁用
+    "min_adv_window": 20,      # min_adv 滚动窗口
     "commission": 0.0003,
     "slippage": 0.001,
     "stamp_tax": 0.001,        # 卖出印花税 0.1%
@@ -89,37 +93,6 @@ PROJ_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
 # ── 1. 数据加载 ────────────────────────────────────────────────────────
-def load_hs300_pit(start: str, end: str) -> pd.DataFrame:
-    """加载 HS300 PIT 月度成分股。
-
-    返回 date×symbol DataFrame，值 1 表示该日属于 HS300 成员。
-    """
-    base = PROJ_ROOT / "data_cache/market_data/snapshot/index_components"
-    s_dt, e_dt = pd.to_datetime(start), pd.to_datetime(end)
-    records = []
-    for pdir in sorted(base.glob("date=*")):
-        dt = pd.to_datetime(pdir.name.replace("date=", ""))
-        if dt < s_dt or dt > e_dt:
-            continue
-        df = pd.read_parquet(pdir)
-        # 兼容 schema 差异：部分 partition 没有 date 列
-        if "date" not in df.columns:
-            df["date"] = dt
-        members = df[df["index_code"] == PARAMS["index_code"]]["symbol"].tolist()
-        for sym in members:
-            records.append({"date": dt, "symbol": sym})
-    pit = pd.DataFrame(records)
-    if pit.empty:
-        return pd.DataFrame()
-    pit["symbol"] = pit["symbol"].str.lower()
-    # forward-fill 月度成员到日频（next bar 切换，避免 lookahead）
-    date_rng = pd.bdate_range(s_dt, e_dt)
-    pit = pit.drop_duplicates(["date", "symbol"])
-    pivot = pit.pivot_table(index="date", columns="symbol", values="symbol", aggfunc="count")
-    pivot = pivot.reindex(date_rng).ffill()
-    return (~pivot.isna()).astype(float)
-
-
 def load_ohlcv(start: str, end: str) -> dict[str, pd.DataFrame]:
     """通过 FactorCache 加载行情面板。"""
     from analysis_v2.core import FactorCache
@@ -131,9 +104,180 @@ def load_ohlcv(start: str, end: str) -> dict[str, pd.DataFrame]:
     return panels
 
 
+def load_universe_pit(start: str, end: str, pool: str = "HS300") -> pd.DataFrame:
+    """加载 universe PIT 月度成分股 →  date×symbol 0/1 DataFrame.
+
+    pool ∈ {HS300, HS300_ZZ500}:
+      - HS300: 仅 HS300 成分
+      - HS300_ZZ500: HS300 ∪ ZZ500 成分（W3.1 wide universe, ~800 symbols）
+
+    注：monthly snapshot 之间由 ffill 传播，s_dt 之前的最近 snapshot 会被
+    自然前向填充到 s_dt，避免 start 之后 ~22 个交易日的 0/1 数据丢失。
+    """
+    base = PROJ_ROOT / "data_cache/market_data/snapshot/index_components"
+    s_dt, e_dt = pd.to_datetime(start), pd.to_datetime(end)
+    codes = ["000300.SH"] if pool.upper() == "HS300" else ["000300.SH", "000905.SH"]
+    records = []
+    # 以 s_dt 自身为日期登记 s_dt 之前最近 snapshot 的成员；保证 pivot 在
+    # date_rng[0] 行就有值，ffill 才能把月度 snapshot 之间的 ~22 个日频空白
+    # 传播到位；否则会被误判为"非成员"（缺口期 ~isna() 全 False → 0.0）。
+    _all_dirs = sorted(base.glob("date=*"))
+    _prev_dirs = [d for d in _all_dirs
+                  if pd.to_datetime(d.name.replace("date=", "")) < s_dt]
+    if _prev_dirs:
+        _pd_prev = _prev_dirs[-1]
+        _dt_prev_label = pd.to_datetime(_pd_prev.name.replace("date=", ""))
+        _df_prev = pd.read_parquet(_pd_prev)
+        if "date" not in _df_prev.columns:
+            _df_prev["date"] = _dt_prev_label
+        _df_prev = _df_prev[_df_prev["index_code"].isin(codes)]
+        for _sym in _df_prev["symbol"].unique():
+            records.append({"date": s_dt, "symbol": _sym})
+    for pdir in _all_dirs:
+        dt = pd.to_datetime(pdir.name.replace("date=", ""))
+        if dt > e_dt:
+            continue
+        df = pd.read_parquet(pdir)
+        if "date" not in df.columns:
+            df["date"] = dt
+        df = df[df["index_code"].isin(codes)]
+        for sym in df["symbol"].unique():
+            records.append({"date": dt, "symbol": sym})
+    pit = pd.DataFrame(records)
+    if pit.empty:
+        return pd.DataFrame()
+    pit["symbol"] = pit["symbol"].str.lower()
+    pit = pit.drop_duplicates(["date", "symbol"])
+    date_rng = pd.bdate_range(s_dt, e_dt)
+    pivot = pit.pivot_table(index="date", columns="symbol", values="symbol", aggfunc="count")
+    pivot = pivot.reindex(date_rng).ffill()
+    return (~pivot.isna()).astype(float)
+
+
+def load_industry_map() -> dict[str, str]:
+    """加载申万一级行业映射 → {symbol_lower: industry_l1}.
+
+    数据来源: data_cache/market_data/meta/industry/fetch_date=latest/data.parquet
+    注：行业归属是当前快照（无 PIT 历史），对历史回测可能引入小幅 lookahead bias，
+    作为近似使用。
+    """
+    base = PROJ_ROOT / "data_cache/market_data/meta/industry"
+    if not base.exists():
+        return {}
+    # 用最新 fetch_date
+    latest_dirs = sorted(base.glob("fetch_date=*"))
+    if not latest_dirs:
+        return {}
+    fpath = latest_dirs[-1] / "data.parquet"
+    df = pd.read_parquet(fpath)
+    if "industry_l1" not in df.columns or "symbol" not in df.columns:
+        return {}
+    out = {}
+    for _, r in df.iterrows():
+        sym = str(r["symbol"]).lower()
+        ind = str(r["industry_l1"])
+        if ind and ind != "nan":
+            out[sym] = ind
+    return out
+
+
+def compute_industry_momentum(
+    close: pd.DataFrame, ind_map: dict[str, str], lookback: int = 20
+) -> pd.DataFrame:
+    """计算每个行业近 lookback 日等权平均收益作为行业动量.
+
+    返回 date×industry 的收益 DataFrame.
+    """
+    if not ind_map:
+        return pd.DataFrame()
+    # 反向：industry → symbols
+    ind2syms: dict[str, list[str]] = {}
+    for sym, ind in ind_map.items():
+        if sym in close.columns:
+            ind2syms.setdefault(ind, []).append(sym)
+    if not ind2syms:
+        return pd.DataFrame()
+    # 日收益
+    rets = close.pct_change(fill_method=None)
+    # 行业等权平均
+    rows = {}
+    for ind, syms in ind2syms.items():
+        sub = rets[syms]
+        rows[ind] = sub.mean(axis=1)
+    df = pd.DataFrame(rows)
+    # 近 lookback 日累计收益 = product(1+r) - 1
+    return (1 + df).rolling(lookback, min_periods=max(5, lookback // 2)).apply(
+        lambda x: x.prod() - 1, raw=True
+    )
+
+
+def compute_min_adv_filter(
+    volume: pd.DataFrame, close: pd.DataFrame, window: int = 20, min_adv: float = 0.0
+) -> pd.DataFrame:
+    """计算近 window 日成交额均值，返回 mask DataFrame（True = 流动性足够）.
+
+    volume 已是"股"单位（验证：平安银行日均 ~1 亿股 = 1e8）。
+    所以 amount = volume * close 直接就是元。
+    min_adv 单位百万元 → 内部转为元。
+    """
+    if min_adv <= 0:
+        return pd.DataFrame(True, index=close.index, columns=close.columns)
+    turnover = volume * close  # 元（volume 是股）
+    adv = turnover.rolling(window, min_periods=max(5, window // 2)).mean()
+    return (adv >= min_adv * 1_000_000).astype(bool)
+
+
+def compute_industry_top_mask(
+    ind_mom: pd.DataFrame, ind_map: dict[str, str], top_n: int = 5
+) -> pd.DataFrame:
+    """从行业动量面板 → date×symbol 的 mask（True=该股票所在行业排前 top_n）.
+
+    ind_mom: date×industry 的近 N 日累计收益
+    ind_map: {symbol_lower: industry_l1}
+    top_n: 每日动量排名前 N 的行业里所有股票 mask=True
+    """
+    if ind_mom.empty or top_n <= 0:
+        return pd.DataFrame()
+    # 每日 top_n 行业
+    top_inds_per_day = {}
+    for dt, row in ind_mom.iterrows():
+        ranked = row.sort_values(ascending=False)
+        top = ranked.head(top_n).dropna().index.tolist()
+        top_inds_per_day[dt] = set(top)
+    # 反向：industry → symbols
+    syms_by_ind: dict[str, list[str]] = {}
+    for sym, ind in ind_map.items():
+        syms_by_ind.setdefault(ind, []).append(sym)
+    # 构造日期×symbol mask，True 表示该 sym 行业 ∈ top_n
+    # 注意：ind_mom NaN (lookback 没满) 时该日无 industry top 判断 → mask=False 更保守
+    records = []
+    for dt, top_set in top_inds_per_day.items():
+        for ind in top_set:
+            for sym in syms_by_ind.get(ind, []):
+                records.append({"date": dt, "symbol": sym})
+    if not records:
+        return pd.DataFrame()
+    df = pd.DataFrame(records).drop_duplicates(["date", "symbol"])
+    pivot = df.pivot_table(
+        index="date", columns="symbol", values="symbol", aggfunc="count"
+    )
+    return (~pivot.isna()).astype(bool)
+
+
+
+
 # ── 2. 策略逻辑 ────────────────────────────────────────────────────────
-def compute_signals(ohlcv: dict[str, pd.DataFrame]) -> pd.DataFrame:
-    """构建 date×symbol 入场信号矩阵 (1=entry, 0=none)。"""
+def compute_signals(
+    ohlcv: dict[str, pd.DataFrame],
+    industry_mom_mask: pd.DataFrame | None = None,
+    min_adv_mask: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """构建 date×symbol 入场信号矩阵 (1=entry, 0=none).
+
+    可选叠加：
+      - industry_mom_mask: date×symbol True/False，只入场行业动量排名前 N 的股票
+      - min_adv_mask: date×symbol True/False，只入场流动性达标的股票
+    """
     close = ohlcv["close"]
     high = ohlcv["high"]
     low = ohlcv["low"]
@@ -178,6 +322,14 @@ def compute_signals(ohlcv: dict[str, pd.DataFrame]) -> pd.DataFrame:
         reversal = (close > open_) & (close > close.shift(1))
         signal = signal & reversal
 
+    # 可选：行业动量过滤（仅入场排名前 N 的行业）
+    if industry_mom_mask is not None and p.get("industry_top_n", 0) > 0:
+        signal = signal & industry_mom_mask.reindex_like(signal).fillna(False).astype(bool)
+
+    # 可选：最低流动性过滤（min_adv_mask）
+    if min_adv_mask is not None and p.get("min_adv", 0.0) > 0:
+        signal = signal & min_adv_mask.reindex_like(signal).fillna(False).astype(bool)
+
     return signal.astype(float)
 
 
@@ -185,13 +337,15 @@ def compute_weights_with_exits(
     ohlcv: dict[str, pd.DataFrame],
     hs300_pit: pd.DataFrame,
     return_diag: bool = False,
+    industry_mom_mask: pd.DataFrame | None = None,
+    min_adv_mask: pd.DataFrame | None = None,
 ):
     """以入场信号驱动持仓，叠加止损/止盈/时间止损。
 
     返回 date×symbol 的目标权重矩阵；每行归一（持有股票等权，剩余现金）。
     """
     p = PARAMS
-    signal = compute_signals(ohlcv)
+    signal = compute_signals(ohlcv, industry_mom_mask, min_adv_mask)
     close = ohlcv["close"]
     high = ohlcv["high"]
     low = ohlcv["low"]
@@ -559,6 +713,15 @@ def _parse_args(argv: list[str] | None = None):
     p.add_argument("--reversal-confirm", action="store_true")
     p.add_argument("--breakout-mode", action="store_true")
     p.add_argument("--breakout-confirm", action="store_true")
+    p.add_argument("--pool", choices=["HS300", "HS300_ZZ500"], default=None,
+                   help="universe: HS300 (default) 或 HS300_ZZ500 (wide)")
+    p.add_argument("--industry-top-n", type=int, default=None,
+                   help="行业动量过滤前 N 行业，0=禁用")
+    p.add_argument("--industry-lookback", type=int, default=None,
+                   help="行业动量回看天数")
+    p.add_argument("--min-adv", type=float, default=None,
+                   help="最低日均成交额（百万元），0=禁用")
+    p.add_argument("--min-adv-window", type=int, default=None)
     p.add_argument("--start", default=None)
     p.add_argument("--end", default=None)
     return p.parse_args(argv)
@@ -591,6 +754,16 @@ def _apply_args(args) -> None:
         PARAMS["breakout_mode"] = True
     if args.breakout_confirm:
         PARAMS["breakout_confirm"] = True
+    if args.pool is not None:
+        PARAMS["pool"] = args.pool
+    if args.industry_top_n is not None:
+        PARAMS["industry_top_n"] = args.industry_top_n
+    if args.industry_lookback is not None:
+        PARAMS["industry_lookback"] = args.industry_lookback
+    if args.min_adv is not None:
+        PARAMS["min_adv"] = args.min_adv
+    if args.min_adv_window is not None:
+        PARAMS["min_adv_window"] = args.min_adv_window
     if args.start is not None:
         PARAMS["start"] = args.start
     if args.end is not None:
@@ -608,12 +781,13 @@ def main(argv: list[str] | None = None) -> int:
     logger.info("output dir: %s", out_dir)
     logger.info("PARAMS override: %s", {k: PARAMS[k] for k in PARAMS if PARAMS[k] != DEFAULT_PARAMS.get(k)})
 
-    logger.info("== step 1: load HS300 PIT universe ==")
-    hs300_pit = load_hs300_pit(PARAMS["start"], PARAMS["end"])
+    logger.info("== step 1: load universe PIT ==")
+    pool = PARAMS.get("pool", "HS300").upper()
+    hs300_pit = load_universe_pit(PARAMS["start"], PARAMS["end"], pool=pool)
     if hs300_pit.empty:
-        logger.error("HS300 PIT empty, abort.")
+        logger.error("Universe PIT empty, abort.")
         return 1
-    logger.info("HS300 PIT: %d dates × %d symbols", *hs300_pit.shape)
+    logger.info("Universe %s PIT: %d dates × %d symbols", pool, *hs300_pit.shape)
 
     logger.info("== step 2: load OHLCV ==")
     ohlcv = load_ohlcv(PARAMS["start"], PARAMS["end"])
@@ -622,7 +796,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     logger.info("close panel: %d dates × %d symbols", *ohlcv["close"].shape)
 
-    # 对齐：只用 HS300 池 + OHLCV 同时存在的 symbol/date
+    # 对齐：只用 universe + OHLCV 同时存在的 symbol/date
     common_idx = ohlcv["close"].index.intersection(hs300_pit.index)
     common_col = ohlcv["close"].columns.intersection(hs300_pit.columns)
     logger.info("aligned: %d dates × %d symbols", len(common_idx), len(common_col))
@@ -632,9 +806,48 @@ def main(argv: list[str] | None = None) -> int:
         ohlcv[k] = ohlcv[k].loc[common_idx, common_col]
     hs300_pit = hs300_pit.loc[common_idx, common_col]
 
+    # ── 准备行业动量 mask（可选）──
+    industry_mom_mask = None
+    if PARAMS.get("industry_top_n", 0) > 0:
+        logger.info("== step 2b: load industry map & compute industry momentum ==")
+        ind_map = load_industry_map()
+        if ind_map:
+            ind_mom = compute_industry_momentum(
+                close, ind_map, lookback=PARAMS.get("industry_lookback", 20)
+            )
+            industry_mom_mask = compute_industry_top_mask(
+                ind_mom, ind_map, top_n=PARAMS["industry_top_n"]
+            )
+            logger.info(
+                "industry_top_n=%d, lookback=%d, mask: %d dates × %d symbols",
+                PARAMS["industry_top_n"], PARAMS.get("industry_lookback", 20),
+                *industry_mom_mask.shape
+            )
+        else:
+            logger.warning("ind_map empty, skip industry filter")
+
+    # ── 准备 min_adv mask（可选）──
+    min_adv_mask = None
+    if PARAMS.get("min_adv", 0.0) > 0:
+        logger.info("== step 2c: compute min_adv filter ==")
+        min_adv_mask = compute_min_adv_filter(
+            ohlcv["volume"], close,
+            window=PARAMS.get("min_adv_window", 20),
+            min_adv=PARAMS["min_adv"],
+        )
+        logger.info(
+            "min_adv=%.1fM, window=%d, pass rate avg=%.2f%%",
+            PARAMS["min_adv"], PARAMS.get("min_adv_window", 20),
+            100 * min_adv_mask.mean().mean()
+        )
+
     logger.info("== step 3: compute weights ==")
     write_report.target_label = label  # 设到 segment / report 之前
-    w_strat, w_diag = compute_weights_with_exits(ohlcv, hs300_pit, return_diag=True)
+    w_strat, w_diag = compute_weights_with_exits(
+        ohlcv, hs300_pit, return_diag=True,
+        industry_mom_mask=industry_mom_mask,
+        min_adv_mask=min_adv_mask,
+    )
     w_bh = buy_and_hold_weights(hs300_pit)
     w_trend = trend_no_pullback_weights(ohlcv, hs300_pit)
 

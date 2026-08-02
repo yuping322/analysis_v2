@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  macOS launchd plist for announcement_pit 盘后 polling (工作日 22:00 CST).
+  抓 akshare / tushare 公告流 + 龙虎榜 (event_live), 落 data_cache/market_data/announcement_pit/.
+  三档之一 (0830/1100/2200). phase=2200 由 plist 第三参数传递.
+  22:00 后抓的是当日盘后公告 (含业绩预告/快报), 与 D3 sensitivity 输入一致.
+  用 scripts/announcement_pit/setup-launchd.sh install 自动完成 3 个 plist 同时装包.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.example.analysis_v2.announcement-pit-2200</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>/Users/fengzhi/Downloads/git2/analysis_v2/scripts/announcement_pit/run_announcement_pit_collect.sh</string>
+    <string>2200</string>
+  </array>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>TZ</key>
+    <string>Asia/Shanghai</string>
+  </dict>
+
+  <!-- 工作日 22:00 CST；Weekday 1=周一 ... 5=周五 -->
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>22</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>22</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>22</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>22</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>22</integer><key>Minute</key><integer>0</integer></dict>
+  </array>
+
+  <key>StandardOutPath</key>
+  <string>/Users/fengzhi/Downloads/git2/analysis_v2/logs/announcement_pit_collect.out</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/fengzhi/Downloads/git2/analysis_v2/logs/announcement_pit_collect.err</string>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>KeepAlive</key>
+  <false/>
+</dict>
+</plist>
