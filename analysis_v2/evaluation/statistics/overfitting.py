@@ -1,4 +1,4 @@
-"""[SHIM] 已迁移至 analysis_v2.evaluation.statistics.robustness.overfitting — 计划下下个清理周期删除。"""
+"""Backward-compatible import shim for overfitting statistics."""
 
 from __future__ import annotations
 

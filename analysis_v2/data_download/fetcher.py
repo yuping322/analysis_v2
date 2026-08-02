@@ -127,7 +127,7 @@ class DataFetcher:
         self._manager = StoreManager(base_dir, table_registry=TABLES)
         self._ds = AutoDataSource()
         self._trading_days_cache: list[str] | None = None
-        if merge_mode:
+        if merge_mode and hasattr(self._ds, "set_merge_mode"):
             self._ds.set_merge_mode(enabled=True)
         self._normalizer = DataNormalizer()
         self._st_set_cache: set[str] | None = None
@@ -797,25 +797,41 @@ class DataFetcher:
                     start_date=ctx.end_date_str,
                     end_date=ctx.end_date_str,
                 )
+                candidate = pd.DataFrame()
+                source_label = "bulk"
                 if isinstance(raw, dict):
-                    flat = self._flatten_symbol_dict(raw, "stock_valuation")
-                    if not flat.empty:
-                            expected_count = len(symbols)
-                            min_expected = int(expected_count * 0.7)
-                            if len(flat) < min_expected:
-                                logger.warning(
-                                    "  stock_valuation %s: only %d/%d symbols, "
-                                    "skipping single-day overwrite",
-                                    ctx.end_date_str, len(flat), expected_count,
-                                )
-                            else:
-                                self._upsert_write("stock_valuation", flat)
-                                logger.info(
-                                    "  stock_valuation: bulk stored %d rows (%s)",
-                                    len(flat),
-                                    ctx.end_date_str,
-                                )
-                                return len(flat)
+                    candidate = self._flatten_symbol_dict(raw, "stock_valuation")
+                elif isinstance(raw, pd.DataFrame):
+                    # merge="field" returns one already-canonical DataFrame
+                    # instead of the legacy {symbol: DataFrame} shape.
+                    candidate = raw
+                    source_label = "merged bulk"
+
+                if not candidate.empty:
+                    expected_count = len(symbols)
+                    observed_count = (
+                        candidate["symbol"].nunique()
+                        if "symbol" in candidate.columns
+                        else len(candidate)
+                    )
+                    min_expected = int(expected_count * 0.7)
+                    if observed_count < min_expected:
+                        logger.warning(
+                            "  stock_valuation %s: only %d/%d symbols, "
+                            "skipping single-day overwrite",
+                            ctx.end_date_str,
+                            observed_count,
+                            expected_count,
+                        )
+                    else:
+                        self._upsert_write("stock_valuation", candidate)
+                        logger.info(
+                            "  stock_valuation: %s stored %d rows (%s)",
+                            source_label,
+                            len(candidate),
+                            ctx.end_date_str,
+                        )
+                        return len(candidate)
             except Exception as e:
                 logger.debug("  stock_valuation bulk fetch failed: %s", e)
         return self._fetch_and_store(

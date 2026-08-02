@@ -49,6 +49,7 @@ from analysis_v2.core.component import (
     Lifecycle,
 )
 from analysis_v2.core.types import BacktestResult
+from analysis_v2.evaluation.statistics import FactorEval
 from analysis_v2.strategies.registry import (
     BT_PERIODS,
 )
@@ -112,7 +113,13 @@ def compute_ic(
     f_aligned = factor[common_cols]
     r_aligned = rets[common_cols]
 
-    daily_ic = f_aligned.corrwith(r_aligned, axis=1, method=method).dropna()
+    eval_method = "rank" if method == "spearman" else method
+    daily_ic = FactorEval.ic(
+        f_aligned,
+        r_aligned,
+        method=eval_method,
+        min_stocks=min(10, max(2, len(common_cols) - 1)),
+    ).dropna()
     if len(daily_ic) == 0:
         return {
             "ic_mean": 0.0,
@@ -281,6 +288,29 @@ def _btresult_to_dict(
     }
 
 
+def _empty_metrics(reason: str = "no_data") -> dict[str, Any]:
+    """Return a stable metric schema when a requested period has no bars.
+
+    Comparison callers expect every requested period/rebalance key to exist so
+    that a multi-period report can be joined without special-case shape logic.
+    Zeroes here mean "not run"; ``status`` carries the reason explicitly.
+    """
+    return {
+        "total_return": 0.0,
+        "annual_return": 0.0,
+        "sharpe_ratio": 0.0,
+        "max_drawdown": 0.0,
+        "calmar_ratio": 0.0,
+        "win_rate": 0.0,
+        "avg_turnover": 0.0,
+        "avg_names": 0.0,
+        "total_trades": 0,
+        "n_days": 0,
+        "total_cost": 0.0,
+        "status": reason,
+    }
+
+
 # ── Full Comparison ─────────────────────────────────────────────────────
 
 
@@ -388,7 +418,10 @@ def compare_all(  # noqa: PLR0913
         results[sname] = {}
         for plabel, ps, pe in periods:
             c_slice = close.loc[ps:pe] if ps and pe else close
+            results[sname][plabel] = {}
             if c_slice.empty:
+                for rebalance in rebalances:
+                    results[sname][plabel][rebalance] = _empty_metrics()
                 continue
             f_slices = {
                 f: (factor_panels[f].loc[ps:pe] if ps and pe else factor_panels[f])
@@ -413,7 +446,6 @@ def compare_all(  # noqa: PLR0913
                 )
                 continue
 
-            results[sname][plabel] = {}
             for rebalance in rebalances:
                 weights_df = apply_rebalance_mask(
                     daily_weights, rebalance_days[rebalance]
@@ -671,6 +703,7 @@ class StrategyComparisonComponent(ComponentBase):
 
 
 __all__ = [
+    "BT_PERIODS",
     "StrategyComparisonComponent",
     "compare_all",
     "compute_ic",

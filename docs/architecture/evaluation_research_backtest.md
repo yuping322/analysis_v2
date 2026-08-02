@@ -157,8 +157,10 @@ ML 和 backtesting 的关系是"做完策略需要回测"，不是 ML 直接去�
 
 ```python
 # ml/ — 训练 ML 因子
-model = train_lightgbm(features, labels)
-ml_factor_panel = model.predict(features)  # 产出 ML 因子信号
+from analysis_v2.ml import MLInference, MLService, TrainingSpec
+
+result = MLService().train(TrainingSpec.model_validate(config))
+ml_factor_panel = MLInference().predict(result.name, result.candidate_version)
 
 # 然后这个 ML 因子进入正常的回测流程：
 # 方式和任何普通因子一样
@@ -168,7 +170,8 @@ result = backtest_factor(ml_factor_panel, rules=...)
 在 CLI 中已经有一条通路：
 
 ```
-analysis-v2 research ml-backtest   # ML 因子 + 回测（cli_commands/research.py）
+analysis-v2 ml predict --name my_model --version v1 --start 2025-01-01 --end 2025-12-31
+analysis-v2 backtest ...          # 将已发布的 score 交给统一回测入口
 ```
 
 ML 输出的是一列数值（信号），它可以：
@@ -193,5 +196,5 @@ ML 输出的是一列数值（信号），它可以：
 | 分档回测 | `analysis-v2 factor quantile` | `backtesting/` |
 | 多因子组合回测 | `analysis-v2 backtest multi` | `backtesting/` |
 | 用 GA 找新因子 | `analysis-v2 research ga-mine` | `mining/` |
-| 训练 ML 因子 | `analysis-v2 research ml-train` | `ml/` |
-| ML 因子 + 回测 | `analysis-v2 research ml-backtest` | `ml/` → `backtesting/` |
+| 训练 ML 因子 | `analysis-v2 ml train --config config.json` | `ml/` 主线 |
+| ML 因子 + 回测 | `analysis-v2 ml predict` → `analysis-v2 backtest` | `ml/` → `backtesting/` |

@@ -18,6 +18,15 @@ from analysis_v2.data._error import API_EXCEPTIONS
 
 from analysis_v2.core.console import out
 
+
+def alias_warning(alias: str, replacement: str) -> None:
+    """Emit a consistent deprecation notice for a compatibility alias."""
+    import logging
+
+    logging.getLogger(__name__).warning(
+        "命令 '%s' 已兼容保留，请改用 '%s'。", alias, replacement
+    )
+
 def _ensure_str(v: Any) -> str:
     if isinstance(v, str):
         return v

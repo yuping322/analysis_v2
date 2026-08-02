@@ -16,7 +16,6 @@ import argparse
 import importlib.util
 import logging
 import sys
-from datetime import date, timedelta
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -77,6 +76,7 @@ def _register_collect(sub: argparse._SubParsersAction) -> None:
 
     p = sub.add_parser(
         "collect",
+        aliases=["sentiment-collect"],
         help="采集涨停池数据：从 akshare 获取今日实际涨停/跌停池，缓存至本地",
         description="从 akshare 实时拉取今日涨停池明细数据。\n输出: data_cache/market_data/limit_up_pool/",
     )
@@ -89,40 +89,12 @@ def _register_collect(sub: argparse._SubParsersAction) -> None:
 
 
 def _run_collect(args: argparse.Namespace, cache_dir: Path) -> int:
-    import akshare as ak
-    import pandas as pd
+    from analysis_v2.cli_commands.sentiment_collect_cli import collect_event_pools
 
-    DAYS_HISTORY = 14
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    today = date.today()
-
-    def save_pool(name: str, fetch_fn, d: date) -> int:
-        target = cache_dir / f"date={d.isoformat()}" / f"{name}.parquet"
-        if target.exists():
-            return 0
-        try:
-            df = fetch_fn(date=d.strftime("%Y%m%d"))
-            if df is None or (isinstance(df, pd.DataFrame) and len(df) == 0):
-                return 0
-            df["date"] = d.isoformat()
-            target.parent.mkdir(parents=True, exist_ok=True)
-            df.to_parquet(target, index=False)
-            return len(df)
-        except Exception as e:
-            logger.warning("Fetch %s %s failed: %s", name, d, e)
-            return 0
-
-    collected = {}
-    dates_to_fetch = [today]
-    if args.backfill:
-        dates_to_fetch = [today - timedelta(days=i) for i in range(DAYS_HISTORY)]
-
-    for d in dates_to_fetch:
-        day_label = d.strftime("%Y-%m-%d")
-        n = save_pool("limit_up", ak.stock_zt_pool_em, d)
-        m = save_pool("limit_down", ak.stock_zt_pool_dtgc_em, d)
-        if n > 0:
-            collected[day_label] = {"limit_up": n, "limit_down": m}
+    collected = collect_event_pools(
+        backfill=bool(args.backfill),
+        days=14,
+    )
 
     print("\n=== 数据采集报告 ===")
     if collected:
@@ -132,10 +104,7 @@ def _run_collect(args: argparse.Namespace, cache_dir: Path) -> int:
     else:
         print("今日无数据（可能非交易日或无涨停股票）")
 
-    total_days = len(list(cache_dir.glob("date=*")))
-    total_files = len(list(cache_dir.glob("**/*.parquet")))
-    print(f"\n累计: {total_days} 天, {total_files} 个 parquet 文件")
-    print(f"路径: {cache_dir.resolve()}")
+    print("\n数据已通过 event API 按需写入标准缓存路径")
 
     if not collected:
         return 1
@@ -149,6 +118,7 @@ def _run_collect(args: argparse.Namespace, cache_dir: Path) -> int:
 def _register_verify(sub: argparse._SubParsersAction) -> None:
     p = sub.add_parser(
         "verify",
+        aliases=["run", "sentiment-verify", "sentiment-run"],
         help="情绪周期核心结论验证：数据源、proxy vs 真实数据、IC分析",
         description="对三个核心结论做独立验证：S1溢价率传导链、截面IC条件化、A股反转效应",
     )
@@ -164,9 +134,7 @@ def _run_verify(args: argparse.Namespace) -> int:
     import pandas as pd
     from scipy import stats
 
-    PROJ = Path(__file__).resolve().parent.parent.parent
     START_DATE = "2020-01-01"
-    END_DATE = "2026-07-01"
 
     print()
     print("=" * 65)
@@ -377,6 +345,7 @@ def _run_verify(args: argparse.Namespace) -> int:
 def _register_s1(sub: argparse._SubParsersAction) -> None:
     p = sub.add_parser(
         "s1",
+        aliases=["sentiment-s1"],
         help="S1溢价率动量传导验证：溢价率→涨停家数预测力",
         description=(
             "情绪周期S1实验\n\n"
@@ -397,6 +366,7 @@ def _register_s1(sub: argparse._SubParsersAction) -> None:
 def _register_s2(sub: argparse._SubParsersAction) -> None:
     p = sub.add_parser(
         "s2",
+        aliases=["sentiment-s2"],
         help="S2 封板质量因子验证：封板质量→次日溢价预测力",
         description=(
             "S2 封板质量因子验证\n\n"
@@ -447,6 +417,7 @@ def _register_cross_section(sub: argparse._SubParsersAction) -> None:
 def _register_real_data(sub: argparse._SubParsersAction) -> None:
     p = sub.add_parser(
         "real-data",
+        aliases=["real", "sentiment-real"],
         help="情绪周期真实数据验证：阈值校准+IC分析+结论",
         description="用akshare涨停池数据验证情绪周期截面alpha机会。",
     )
@@ -459,6 +430,7 @@ def _register_real_data(sub: argparse._SubParsersAction) -> None:
 def _register_tushare(sub: argparse._SubParsersAction) -> None:
     p = sub.add_parser(
         "tushare",
+        aliases=["sentiment-tushare"],
         help="情绪周期 Tushare 真实数据验证：校准+传导链+截面IC+结论",
         description=(
             "用 Tushare Pro 真实涨停池数据（594天）验证情绪周期截面alpha机会。\n\n"

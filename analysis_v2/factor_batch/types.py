@@ -51,6 +51,7 @@ class BatchConfig:
     factor_workers: int = DEFAULT_FACTOR_WORKERS  # 因子间并行度（compute_factors_batch 的 max_workers）
     normalize_method: Literal["none", "zscore", "rank"] = "none"  # 横截面归一化方法
     skip_factors: set[str] | None = None  # 跳过指定的因子列表
+    exclude_factors: list[str] | None = None  # 要排除的具体因子名列表
     force: bool = False  # 强制重算，即使缓存存在
 
 

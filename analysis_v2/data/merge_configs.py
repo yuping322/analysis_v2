@@ -23,12 +23,8 @@ from .field_merge import (
 STOCK_VALUATION_MERGE = TableMergeConfig(
     table_name="stock_valuation",
     trust_order=(
-        "akshare",
-        "eastmoney",
         "tushare",
-        "baostock",
-        "joinquant",
-        "efinance",
+        "akshare",
     ),
     merge_storage=True,
     cross_validate_threshold=0.01,
@@ -177,12 +173,8 @@ BOND_YIELD_MERGE = TableMergeConfig(
 STOCK_DAILY_MERGE = TableMergeConfig(
     table_name="stock_daily",
     trust_order=(
-        "akshare",
-        "eastmoney",
         "tushare",
-        "baostock",
-        "joinquant",
-        "efinance",
+        "akshare",
     ),
     merge_storage=True,
     cross_validate_threshold=0.01,

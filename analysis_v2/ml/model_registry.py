@@ -21,6 +21,7 @@ import hashlib
 import json
 import logging
 import pickle
+import uuid
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -35,6 +36,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class ModelEntry:
     """Metadata for a saved model version."""
+
     name: str
     model_type: str
     trained_at: str
@@ -43,6 +45,11 @@ class ModelEntry:
     hyperparams: dict[str, Any] = field(default_factory=dict)
     metrics: dict[str, float] = field(default_factory=dict)
     artifact_path: str = ""
+    schema_version: int = 1
+    data_fingerprint: str = ""
+    code_sha: str = ""
+    status: str = "candidate"
+    checksum: str = ""
 
 
 class ModelRegistry:
@@ -66,7 +73,9 @@ class ModelRegistry:
         metrics: dict[str, float] | None = None,
     ) -> str:
         """Save model + metadata. Returns version string."""
-        timestamp = datetime.datetime.now(tz=datetime.timezone.utc).strftime("%Y%m%d_%H%M%S")
+        timestamp = datetime.datetime.now(tz=datetime.timezone.utc).strftime(
+            "%Y%m%d_%H%M%S_%f"
+        )
         content_hash = self._compute_hash(model, train_end, factor_names)
         version = f"v_{timestamp}_{content_hash[:8]}"
         model_dir = self._base / name / version
@@ -93,6 +102,115 @@ class ModelRegistry:
 
         logger.info("Model saved: %s v%s → %s", name, version, model_dir)
         return version
+
+    def save_bundle(
+        self,
+        name: str,
+        bundle: Any,
+        *,
+        train_end: str,
+        factor_names: list[str],
+        hyperparams: dict[str, Any] | None = None,
+        metrics: dict[str, float] | None = None,
+        data_fingerprint: str = "",
+        code_sha: str = "",
+    ) -> str:
+        """Save a complete estimator/preprocessor bundle for local use."""
+        hyperparams = hyperparams or {}
+        metrics = metrics or {}
+        timestamp = datetime.datetime.now(tz=datetime.timezone.utc).strftime(
+            "%Y%m%d_%H%M%S_%f"
+        )
+        raw = json.dumps(
+            {
+                "model": type(bundle).__qualname__,
+                "train_end": train_end,
+                "factor_names": sorted(factor_names),
+                "hyperparams": hyperparams,
+                "data_fingerprint": data_fingerprint,
+                "code_sha": code_sha,
+            },
+            sort_keys=True,
+            default=str,
+        ).encode()
+        content_hash = hashlib.sha256(raw).hexdigest()
+        version = f"v_{timestamp}_{content_hash[:8]}"
+        model_dir = self._base / name / version
+        temp_dir = self._base / name / f".tmp_{version}_{uuid.uuid4().hex[:8]}"
+        temp_dir.mkdir(parents=True, exist_ok=False)
+        bundle_path = temp_dir / "bundle.pkl"
+        with bundle_path.open("wb") as f:
+            pickle.dump(bundle, f, protocol=pickle.HIGHEST_PROTOCOL)
+        checksum = hashlib.sha256(bundle_path.read_bytes()).hexdigest()
+        entry = ModelEntry(
+            name=name,
+            model_type=type(bundle).__module__ + "." + type(bundle).__qualname__,
+            trained_at=timestamp,
+            train_end=train_end,
+            factor_names=sorted(factor_names),
+            hyperparams=hyperparams,
+            metrics=metrics,
+            artifact_path=str(model_dir / "bundle.pkl"),
+            data_fingerprint=data_fingerprint,
+            code_sha=code_sha,
+            status="candidate",
+            checksum=checksum,
+        )
+        (temp_dir / "meta.json").write_text(
+            json.dumps(asdict(entry), indent=2, ensure_ascii=False, default=str),
+            encoding="utf-8",
+        )
+        (temp_dir / "checksums.json").write_text(
+            json.dumps({"bundle.pkl": checksum}, indent=2),
+            encoding="utf-8",
+        )
+        temp_dir.rename(model_dir)
+        return version
+
+    def promote(self, name: str, version: str) -> None:
+        """Atomically point a model name at a validated candidate version."""
+        model_dir = self._resolve_version(name, version)
+        meta_path = model_dir / "meta.json"
+        if not meta_path.exists():
+            raise FileNotFoundError(f"missing metadata for {name}/{version}")
+        payload = json.loads(meta_path.read_text(encoding="utf-8"))
+        payload["status"] = "champion"
+        meta_temp = meta_path.with_name(f".meta_{uuid.uuid4().hex}.tmp")
+        meta_temp.write_text(
+            json.dumps(payload, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        meta_temp.replace(meta_path)
+        pointer = self._base / name / "champion.json"
+        pointer_temp = pointer.with_name(f".champion_{uuid.uuid4().hex}.tmp")
+        pointer_temp.write_text(
+            json.dumps({"version": version}, indent=2),
+            encoding="utf-8",
+        )
+        pointer_temp.replace(pointer)
+
+    def load_bundle(
+        self,
+        name: str,
+        version: str = "champion",
+    ) -> tuple[Any, ModelEntry]:
+        """Load a complete bundle and validate its checksum."""
+        if version == "champion":
+            pointer = self._base / name / "champion.json"
+            if not pointer.exists():
+                raise FileNotFoundError(f"no champion model for '{name}'")
+            version = str(json.loads(pointer.read_text(encoding="utf-8"))["version"])
+        model_dir = self._resolve_version(name, version)
+        meta = ModelEntry(
+            **json.loads((model_dir / "meta.json").read_text(encoding="utf-8"))
+        )
+        bundle_path = model_dir / "bundle.pkl"
+        checksum = hashlib.sha256(bundle_path.read_bytes()).hexdigest()
+        if meta.checksum and checksum != meta.checksum:
+            raise ValueError(f"artifact checksum mismatch for {name}/{version}")
+        with bundle_path.open("rb") as f:
+            bundle = pickle.load(f)  # noqa: S301 - local trusted artifact
+        return bundle, meta
 
     # ── Load ───────────────────────────────────────────────────────
 
@@ -132,6 +250,8 @@ class ModelRegistry:
         Returns entries sorted by trained_at descending.
         """
         entries: list[ModelEntry] = []
+        if not self._base.exists():
+            return entries
         if name:
             model_base = self._base / name
             if not model_base.exists():
@@ -150,6 +270,14 @@ class ModelRegistry:
         entries.sort(key=lambda e: e.trained_at, reverse=True)
         return entries
 
+    def get_entry(self, name: str, version: str) -> ModelEntry:
+        """Return metadata for one exact version with a clear missing error."""
+        model_dir = self._resolve_version(name, version)
+        meta_path = model_dir / "meta.json"
+        if not meta_path.exists():
+            raise FileNotFoundError(f"missing metadata for {name}/{version}")
+        return ModelEntry(**json.loads(meta_path.read_text(encoding="utf-8")))
+
     # ── Best by metric ─────────────────────────────────────────────
 
     def get_best_version(
@@ -166,14 +294,23 @@ class ModelRegistry:
             msg = f"No versions found for model '{name}'"
             raise ValueError(msg)
 
-        scored = [(e, e.metrics.get(metric)) for e in entries]
-        scored = [(e, v) for e, v in scored if v is not None]
+        scored: list[tuple[ModelEntry, float]] = []
+        for entry in entries:
+            value = entry.metrics.get(metric)
+            if value is not None:
+                scored.append((entry, float(value)))
         if not scored:
             msg = f"No version of '{name}' has metric '{metric}'"
             raise ValueError(msg)
 
         best = max(scored, key=lambda x: x[1])
-        logger.info("Best version for '%s' by %s: %s (%.4f)", name, metric, best[0].trained_at, best[1])  # fmt: skip
+        logger.info(
+            "Best version for '%s' by %s: %s (%.4f)",
+            name,
+            metric,
+            best[0].trained_at,
+            best[1],
+        )
         return best[0]
 
     # ── Internal ───────────────────────────────────────────────────

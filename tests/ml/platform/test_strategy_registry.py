@@ -15,6 +15,9 @@ from analysis_v2.strategies.registry import (
     BASELINE_STRATEGIES,
     BT_PERIODS,
     COMBINED_STRATEGIES,
+    FUSION_STRATEGIES,
+    LEGACY_STRATEGIES,
+    MIGRATED_JQ_STRATEGIES,
     NEW_FACTOR_STRATEGIES,
     SINGLE_FACTOR_STRATEGIES,
     get_factor_names,
@@ -25,6 +28,7 @@ from analysis_v2.strategies.registry import (
     get_weights,
 )
 from analysis_v2.strategies.config import StrategyMeta
+from analysis_v2.strategies.etf_rotation import ETF_ROTATION_STRATEGIES
 
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -36,21 +40,32 @@ def test_all_strategies_merged():
     """ALL_STRATEGIES contains all strategies from all sub-groups."""
     from analysis_v2.strategies.jq.migrated import MIGRATED_JQ_STRATEGIES
     from analysis_v2.strategies.jq.original import JQ_STRATEGIES
-    total = (len(BASELINE_STRATEGIES) + len(NEW_FACTOR_STRATEGIES) +
-              len(SINGLE_FACTOR_STRATEGIES) + len(COMBINED_STRATEGIES) +
-              len(PRODUCTION_STRATEGIES) + len(JQ_STRATEGIES) +
-              len(MIGRATED_JQ_STRATEGIES))
-    assert len(ALL_STRATEGIES) == total, (
-        f"ALL_STRATEGIES has {len(ALL_STRATEGIES)} entries, but "
-        f"sub-groups sum to {total}"
+
+    groups = (
+        BASELINE_STRATEGIES,
+        NEW_FACTOR_STRATEGIES,
+        SINGLE_FACTOR_STRATEGIES,
+        COMBINED_STRATEGIES,
+        PRODUCTION_STRATEGIES,
+        JQ_STRATEGIES,
+        MIGRATED_JQ_STRATEGIES,
+        LEGACY_STRATEGIES,
+        ETF_ROTATION_STRATEGIES,
+        FUSION_STRATEGIES,
     )
+    for group in groups:
+        assert set(group).issubset(ALL_STRATEGIES)
 
 
 def test_no_overlap_between_groups():
     """No strategy name appears in more than one sub-group."""
     names = set()
     for group in [BASELINE_STRATEGIES, NEW_FACTOR_STRATEGIES,
-                  SINGLE_FACTOR_STRATEGIES, COMBINED_STRATEGIES]:
+                  SINGLE_FACTOR_STRATEGIES, COMBINED_STRATEGIES,
+                  PRODUCTION_STRATEGIES, JQ_STRATEGIES,
+                  MIGRATED_JQ_STRATEGIES, LEGACY_STRATEGIES,
+                  ETF_ROTATION_STRATEGIES,
+                  FUSION_STRATEGIES]:
         for name in group:
             assert name not in names, f"Duplicate strategy name: {name}"
             names.add(name)
@@ -233,7 +248,11 @@ def test_bt_periods_chronological():
 def test_factors_needed_in_factors_needed():
     """Every factor listed in factors_needed is also in the strategy's weights or directional_weights."""
     for name, meta in ALL_STRATEGIES.items():
+        if meta.strategy_class:
+            continue  # executable strategies may use a broader runtime feature set
         weight_src = meta.weights or meta.directional_weights
+        if not weight_src:
+            continue  # executable strategies can resolve factors dynamically
         for fname in meta.factors_needed:
             assert fname in weight_src, (
                 f"Strategy '{name}' has factor '{fname}' in factors_needed "

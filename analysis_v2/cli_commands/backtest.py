@@ -1345,8 +1345,6 @@ def _cmd_optimize(args: argparse.Namespace) -> int:
     try:
         from analysis_v2.backtesting import (
             OptimizationConstraints,
-            black_litterman_optimization,
-            compute_efficient_frontier,
             mean_variance_optimization,
             risk_parity_optimization,
         )
@@ -1840,6 +1838,31 @@ def _cmd_risk_size(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_backtest_extension(args: argparse.Namespace) -> int:
+    """Small compatibility handlers for the backtest extension commands."""
+    action = args.extension_action
+    if action == "sizing":
+        return _cmd_risk_size(args)
+    if action == "impact":
+        from analysis_v2.backtesting.market_impact import estimate_market_impact
+
+        if args.daily_volume is None or args.order_value is None:
+            print("Error: --daily-volume and --order-value are required")
+            return 1
+        result = estimate_market_impact(
+            trade_value=args.order_value,
+            adv=args.daily_volume,
+            annualized_volatility=args.volatility,
+        )
+        print(json.dumps(result, default=str, ensure_ascii=False))
+        return 0
+    if action == "evolution":
+        print("Use analysis_v2.backtesting.structure_evolution for HHI time series.")
+        return 0
+    print("Use analysis_v2.backtesting.sparse_analysis for sparse-signal analysis.")
+    return 0
+
+
 def register(subparsers: argparse._SubParsersAction) -> None:
     p = subparsers.add_parser("backtest", help="回测/组合/风控")
     p.add_argument("--json", action="store_true", help="输出 JSON 格式")
@@ -1947,6 +1970,25 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     prisk.add_argument("--avg-win", type=float)
     prisk.add_argument("--avg-loss", type=float)
     prisk.set_defaults(handler=_cmd_risk_size)
+
+    # ── extension aliases ───────────────────────────────────────
+    for name, help_text in {
+        "sizing": "仓位 sizing（Kelly）",
+        "evolution": "组合结构演化",
+        "impact": "市场冲击估计",
+        "sparse": "稀疏信号分析",
+    }.items():
+        pe = sub.add_parser(name, help=help_text)
+        pe.set_defaults(handler=_cmd_backtest_extension, extension_action=name)
+        pe.add_argument("--input", type=str)
+        pe.add_argument("--output", type=str)
+        pe.add_argument("--method", choices=["kelly"], default="kelly")
+        pe.add_argument("--win-rate", type=float)
+        pe.add_argument("--avg-win", type=float)
+        pe.add_argument("--avg-loss", type=float)
+        pe.add_argument("--daily-volume", type=float)
+        pe.add_argument("--order-value", type=float)
+        pe.add_argument("--volatility", type=float, default=0.02)
 
     # ── report (moved from research) ──────────────────────────────
     from .research import _cmd_report_markdown, _cmd_strategy_a

@@ -18,6 +18,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     from ._report_cmds import register as _register_report
     from ._diagnose_cmds import register as _register_diagnose
     from ._champion_cmds import register as _register_champion
+    from ._cache_cmds import register_cache as _register_cache
     from .stock_cluster import register_cli as _register_cluster
     from analysis_v2.factor_batch.cli import register as _register_batch
     from analysis_v2.cli_commands.external import register as _register_external
@@ -32,6 +33,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     _register_report(sub)
     _register_diagnose(sub)
     _register_champion(sub)
+    _register_cache(sub)
     _register_cluster(sub)
     _register_batch(sub)
     _register_external(sub)

@@ -18,7 +18,7 @@ _LEGACY_META: dict[str, dict] = {
     "Strat01_ETF_Premium": {
         "display": "ETF 折价溢价套利",
         "group": "legacy",
-        "weights": {"__premium_factor__": 1.0},
+        "weights": {"__etf_premium__": 1.0},
         "description": "ETF 二级市场折价套利: 买入折价 ≤ -least_premium% 的 ETF, 等权持有。JoinQuant #33636 移植。",
         "factors_needed": ["__etf_premium__"],
     },

@@ -96,7 +96,9 @@ def calculate_capture_ratios(
     """Compute up-capture and down-capture ratios.
 
     Up-capture: strategy return / benchmark return on benchmark up days.
-    Down-capture: absolute strategy return / absolute benchmark return on benchmark down days.
+    Down-capture: signed strategy return / signed benchmark return on
+    benchmark down days.  A strategy that rises while the benchmark falls
+    therefore has negative down capture.
 
     Returns:
         (up_capture, down_capture)
@@ -112,10 +114,11 @@ def calculate_capture_ratios(
         up_capture = float(strat[up_mask].sum() / up_sum)
     else:
         up_capture = 0.0
-    # down_capture: 用 abs() 符合标准定义，避免下行日正收益抵消负收益
+    # Keep the sign: positive strategy returns on benchmark down days are
+    # protective and should be represented as negative capture.
     bench_down_sum = bench[down_mask].sum()
     if abs(bench_down_sum) > 1e-10:
-        down_capture = float(abs(strat[down_mask]).sum() / abs(bench[down_mask]).sum())
+        down_capture = float(strat[down_mask].sum() / bench_down_sum)
     else:
         down_capture = 0.0
     return up_capture, down_capture

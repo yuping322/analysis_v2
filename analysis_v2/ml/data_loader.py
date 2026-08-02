@@ -13,6 +13,8 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.core.factor_cache import FactorCache
+from analysis_v2.ml.contracts import LabelSpec
+from analysis_v2.ml.labels import build_forward_labels
 
 logger = logging.getLogger(__name__)
 
@@ -67,25 +69,29 @@ class MLDataLoader:
         Returns forward return over *horizon* trading days.
         horizon=1 → daily return; horizon=5 → weekly return.
         """
-        daily_ret = self._cache.daily_returns(start, end)
-        if daily_ret.empty:
+        if horizon < 1:
+            raise ValueError("horizon must be >= 1")
+        start_dt = pd.to_datetime(start)
+        end_dt = pd.to_datetime(end)
+        load_end = end_dt + pd.Timedelta(days=max(10, horizon * 3))
+        close_panels = self._cache.load_market_panel(
+            start, load_end.strftime("%Y-%m-%d"), columns=["close"], min_symbols=0,
+        )
+        close = close_panels.get("close", pd.DataFrame())
+        if close.empty:
+            logger.warning("Close panel empty; cannot build forward returns")
             return pd.DataFrame()
-
-        if horizon == 1:
-            returns = daily_ret
-        else:
-            close_panels = self._cache.load_market_panel(start, end, columns=["close"])
-            close = close_panels.get("close", pd.DataFrame())
-            if close.empty:
-                logger.warning("Close panel empty, falling back to cumprod of daily returns")
-                returns = daily_ret.rolling(horizon).apply(
-                    lambda x: np.prod(1 + x.values) - 1, raw=True
-                ).shift(-horizon + 1)
-            else:
-                close = close.reindex(columns=daily_ret.columns)
-                close = close.reindex(index=daily_ret.index)
-                fwd = close.pct_change(-horizon)
-                returns = fwd
+        close = close.sort_index()
+        returns, _, _ = build_forward_labels(
+            close,
+            LabelSpec(
+                horizon=horizon,
+                execution_delay=0,
+                transform="raw",
+                clip_quantiles=None,
+            ),
+        )
+        returns = returns.loc[(returns.index >= start_dt) & (returns.index <= end_dt)]
 
         if symbols:
             common = list(set(symbols) & set(returns.columns))
@@ -97,6 +103,9 @@ class MLDataLoader:
         labels: pd.DataFrame,
         label_method: str,
     ) -> pd.DataFrame:
+        if label_method not in {"raw", "rank", "zscore", "extreme"}:
+            msg = f"Unknown label_method: {label_method!r} (choose raw/rank/zscore/extreme)"
+            raise ValueError(msg)
         if labels.empty:
             return labels
         if label_method == "raw":
@@ -108,8 +117,6 @@ class MLDataLoader:
         if label_method == "extreme":
             clipped = labels.clip(lower=labels.quantile(0.01, axis=1), upper=labels.quantile(0.99, axis=1), axis=0)  # fmt: skip  # noqa: E501
             return (clipped - clipped.mean(axis=1)) / clipped.std(axis=1).replace(0, np.nan)  # fmt: skip  # noqa: E501
-        msg = f"Unknown label_method: {label_method!r} (choose raw/rank/zscore/extreme)"
-        raise ValueError(msg)
 
     def load_features_and_labels(
         self,
@@ -127,10 +134,16 @@ class MLDataLoader:
             features_dict = {name: DataFrame(date × symbol)}
             labels_panel = DataFrame(date × symbol), processed by label_method.
         """
-        features = self.load_factor_panel(factor_names, start, end, symbols=symbols)
+        end_dt = pd.to_datetime(end)
+        load_end = end_dt + pd.Timedelta(days=max(10, label_horizon * 3))
+        features = self.load_factor_panel(
+            factor_names, start, load_end.strftime("%Y-%m-%d"), symbols=symbols,
+        )
         labels_raw = self.load_returns(start, end, horizon=label_horizon, symbols=symbols)
+        for name in features:
+            features[name] = features[name].loc[features[name].index <= end_dt]
 
-        if not features or not labels_raw.empty:
+        if features and not labels_raw.empty:
             date_sets = [set(f.index) for f in features.values()]
             date_sets.append(set(labels_raw.index))
             common_dates = sorted(set.intersection(*date_sets))
@@ -193,8 +206,6 @@ class MLDataLoader:
 
         train_end_dt = pd.to_datetime(train_end)
         val_end_dt = pd.to_datetime(val_end) if val_end else None
-        end_dt = pd.to_datetime(end)
-
         dates = X.index.get_level_values("date")
         train_mask = np.asarray(dates <= train_end_dt)
         if val_end_dt:

@@ -33,7 +33,6 @@ import pandas as pd
 from analysis_v2.backtesting.data_prep import align_data
 from analysis_v2.backtesting.engine import single_factor_backtest
 from analysis_v2.backtesting.metrics import calculate_metrics
-from analysis_v2.backtesting.multi_factor import multi_factor_backtest
 from analysis_v2.backtesting.regime_aware import (
     RegimeConfig,
     regime_aware_long_short_backtest,
@@ -42,6 +41,7 @@ from analysis_v2.backtesting.weights import (
     equal_weights,
     normalize_weight_scores,
 )
+from analysis_v2.evaluation.unified import FactorEval
 
 try:
     from analysis_v2.factors import FactorAPI  # noqa: F401
@@ -276,31 +276,41 @@ def _compose_ic_weighted(
     panels: dict[str, pd.DataFrame],
     returns_panel: pd.DataFrame,
 ) -> pd.DataFrame:
-    """Weight factors by absolute cross-sectional Rank IC against returns.
+    """Weight factors by absolute *historical* Rank IC at each date.
 
-    Weight = |mean_daily_rank_ic|, normalized to sum to 1 across factors.
+    The prior implementation used the full sample mean, leaking future
+    returns into every historical signal.  We now use an expanding history
+    that excludes the current date and delegate IC calculation to FactorEval.
     """
-    weights: dict[str, float] = {}
+    ic_by_factor: dict[str, pd.Series] = {}
     for name, f in panels.items():
-        f, r = align_data(f, returns_panel)
-        if f.empty or r.empty:
-            weights[name] = 0.0
-            continue
-        # Cross-sectional Rank IC each date, then average
-        ic_series = (f.rank(axis=1).corrwith(r.rank(axis=1), axis=1))
-        weights[name] = float(abs(ic_series.mean()))
-    weights = normalize_weight_scores(weights) or equal_weights(list(panels))
-    if not weights:
-        return _compose_equal_weight(panels)
+        f_aligned, r_aligned = align_data(f, returns_panel)
+        if f_aligned.empty or r_aligned.empty:
+            ic_by_factor[name] = pd.Series(dtype=float)
+        else:
+            ic_by_factor[name] = FactorEval.ic(
+                f_aligned,
+                r_aligned,
+                method="rank",
+                min_stocks=min(10, max(2, f_aligned.shape[1] - 1)),
+            )
     ref = next(iter(panels.values()))
     composite = pd.DataFrame(0.0, index=ref.index, columns=ref.columns)
-    for name, w in weights.items():
-        f = panels[name]
-        mean = f.mean(axis=1)
-        std = f.std(axis=1).replace(0, np.nan)
-        z = (f.sub(mean, axis=0)).div(std, axis=0).fillna(0.0)
-        z = z.reindex(index=composite.index, columns=composite.columns).fillna(0.0)
-        composite = composite.add(z * w, fill_value=0.0)
+    for date in composite.index:
+        scores: dict[str, float] = {}
+        for name, series in ic_by_factor.items():
+            history = series.loc[series.index < date].dropna()
+            scores[name] = float(abs(history.mean())) if not history.empty else 0.0
+        weights = normalize_weight_scores(scores) or equal_weights(list(panels))
+        for name, weight in weights.items():
+            f = panels[name]
+            mean = f.mean(axis=1)
+            std = f.std(axis=1).replace(0, np.nan)
+            z = (f.sub(mean, axis=0)).div(std, axis=0).fillna(0.0)
+            composite.loc[date] = composite.loc[date].add(
+                z.loc[date].reindex(composite.columns).fillna(0.0) * weight,
+                fill_value=0.0,
+            )
     return composite
 
 

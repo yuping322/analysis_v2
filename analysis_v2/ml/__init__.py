@@ -41,19 +41,57 @@ from analysis_v2.ml.contract import (
     to_score_panel,
     train_and_score,
 )
+from analysis_v2.ml.contracts import (
+    DatasetSpec,
+    EstimatorSpec,
+    FeatureSchema,
+    LabelSpec,
+    SplitSpec,
+    TrainingSpec,
+)
 from analysis_v2.ml.data_loader import MLDataLoader
+from analysis_v2.ml.dataset import MLDatasetBuilder
+from analysis_v2.ml.inference import MLInference, ModelBundle
 from analysis_v2.ml.model_registry import ModelEntry, ModelRegistry
-from analysis_v2.ml.platform import Context, Lifecycle, PipelineBuilder, registry
+from analysis_v2.ml.service import MLService
+from analysis_v2.ml.splitting import PurgedWalkForward
+from analysis_v2.ml.trainer import MLTrainer
+
+
+def __getattr__(name: str):
+    """Lazy compatibility for legacy platform imports."""
+    if name in {"Context", "Lifecycle", "PipelineBuilder", "registry"}:
+        from analysis_v2.ml import platform
+
+        return getattr(platform, name)
+    raise AttributeError(name)
+
 
 __all__ = [
     "SCORE_PANEL_DIR",
     "WEIGHTS_DIR",
     "Context",
+    "DatasetSpec",
+    "EstimatorSpec",
+    "FeatureSchema",
+    "LabelSpec",
+    "DatasetSpec",
+    "EstimatorSpec",
+    "FeatureSchema",
+    "LabelSpec",
     "Lifecycle",
     "MLDataLoader",
+    "MLDatasetBuilder",
+    "MLInference",
+    "MLService",
+    "MLTrainer",
+    "ModelBundle",
     "ModelEntry",
     "ModelRegistry",
     "PipelineBuilder",
+    "PurgedWalkForward",
+    "SplitSpec",
+    "TrainingSpec",
     "build_weights",
     "build_weights_from_file",
     "export_weights",

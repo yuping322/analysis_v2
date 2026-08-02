@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import importlib
 
-__version__ = "2.0.0"
+__version__ = "2.0.1"
 
 # All public API is lazy-loaded via __getattr__.
 # Only __version__ is defined eagerly to avoid importing pandas, numpy, talib,

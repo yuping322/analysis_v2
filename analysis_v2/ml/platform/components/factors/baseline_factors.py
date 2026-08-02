@@ -22,10 +22,7 @@ import pandas as pd
 
 from analysis_v2.core import FactorCache
 from analysis_v2.factors.cross_section_ops import (
-    cross_rank,
-    cross_zscore,
     negate,
-    safe_rank,
 )
 
 logger = logging.getLogger(__name__)
@@ -148,26 +145,24 @@ def factor_liquidity_amihud(
 
 # ── Production Factor Stubs (prod_*) ───────────────────────────────────
 
-# These 24 factors come from strategy_a's production environment and
-# cannot be re-implemented from OHLCV data alone.  They all return
-# constant median score (0.5) so that strategies referencing them still
-# produce valid comparison results (equal weights on all stubs → equal
-# composite → random stock selection).
+# These factors come from strategy_a's production environment and cannot be
+# re-implemented from OHLCV data alone.  They remain registered for discovery,
+# but must fail explicitly instead of returning a random constant score.
 
 
 def _make_prod_stub(name: str) -> Any:
-    """Create a production factor stub returning constant 0.5."""
+    """Create a production factor placeholder that fails explicitly."""
 
     def stub_fn(
         close: pd.DataFrame | None = None,
         **kwargs: Any,
     ) -> pd.DataFrame:
-        if close is not None and not close.empty:
-            return pd.DataFrame(0.5, index=close.index, columns=close.columns)
-        return pd.DataFrame()
+        raise NotImplementedError(
+            f"{name} requires the production factor source and is not available"
+        )
 
     stub_fn.__name__ = f"factor_{name}"
-    stub_fn.__doc__ = f"{name.upper()} = stub (constant 0.5). Original implementation requires production factor code not available in this repo."
+    stub_fn.__doc__ = f"{name.upper()} is unavailable without production source data."
     return stub_fn
 
 

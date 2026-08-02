@@ -59,11 +59,19 @@ def filter_valid_symbols(symbols: list[str], data_dir: str) -> list[str]:
     ds = DataSourceContext.get_data_source()
     session_cached: set[str] | None = None
     if isinstance(ds, SessionDataSource):
-        session_cached = set(ds.get_cached_symbols())
+        session_cached = {
+            str(symbol).lower() for symbol in ds.get_cached_symbols()
+        }
         if len(session_cached) * 10 >= len(symbols):
             filtered = [s for s in symbols if s.lower() in session_cached]
             if len(filtered) >= len(symbols) * 0.5:
                 return filtered
+        logger.warning(
+            "Session cache too sparse (%d/%d symbols, %.0f%%), skipping cache-based filter",
+            len(session_cached),
+            len(symbols),
+            len(session_cached) / len(symbols) * 100 if symbols else 0,
+        )
 
     import glob
 
@@ -76,10 +84,13 @@ def filter_valid_symbols(symbols: list[str], data_dir: str) -> list[str]:
         return symbols
     con = get_shared_connection()
     try:
-        found = query_distinct_symbols(con, data_dir + "/daily/stock_daily/**/data*.parquet", symbols)
-        duckdb_valid = {str(s) for s in found}
-        filtered_by_duckdb = [s for s in symbols if s in duckdb_valid]
-        return filtered_by_duckdb
+        found = query_distinct_symbols(
+            con,
+            data_dir + "/daily/stock_daily/**/data*.parquet",
+            [s.lower() for s in symbols],
+        )
+        valid = {str(s).lower() for s in found}
+        return [s for s in symbols if s.lower() in valid]
     except Exception:
         if session_cached and len(session_cached) * 10 >= len(symbols):
             filtered = [s for s in symbols if s.lower() in session_cached]
@@ -262,5 +273,4 @@ def _load_default_symbols() -> list[str]:
             return [line.strip() for line in f if line.strip() and not line.startswith('#')]
     except Exception:
         return ["000001.SZ", "002415.SZ", "002594.SZ"]
-
 

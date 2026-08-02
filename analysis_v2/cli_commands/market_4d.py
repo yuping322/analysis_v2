@@ -61,9 +61,6 @@ def run(args: argparse.Namespace) -> int:
             assess,
             print_summary,
         )
-        from analysis_v2.evaluation.pipeline.market_assessment._presets import (
-            PRESET_NAMES,
-        )
         engine = "statistics (standardized)"
         result = assess(
             preset=preset,
@@ -71,7 +68,7 @@ def run(args: argparse.Namespace) -> int:
             end_date=end,
             verbose=not args.quiet,
         )
-    except ImportError as e:
+    except ImportError:
         from analysis_v2.evaluation.reporting.market_assessment.four_dim_report import (
             assess_market,
         )
@@ -101,7 +98,9 @@ def run(args: argparse.Namespace) -> int:
 
 def register(subparsers) -> None:
     parser: argparse.ArgumentParser = subparsers.add_parser(
-        "dims", help="标准化市场评估：多预设维度收益 + 显著性检验 + 市场状态"
+        "dims",
+        aliases=["preset"],
+        help="标准化市场评估：多预设维度收益 + 显著性检验 + 市场状态",
     )
     parser.add_argument(
         "--preset", type=str, default="4d",

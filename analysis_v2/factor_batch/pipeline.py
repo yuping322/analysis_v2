@@ -15,42 +15,40 @@ from __future__ import annotations
 
 import gc
 import logging
-import os
 import threading
 import time
 
 import pandas as pd
 
-from ..core.config import CACHE_DIR, FACTOR_CACHE_DIR
 from . import config as _cfg
 from .data import DEFAULT_DATA_DIR as _DEFAULT_DATA_DIR
 from ._audit import (
-    _detect_nan_columns,
+    _detect_nan_columns as _detect_nan_columns,
     _get_peak_memory_mb,
     _log_memory,
-    _write_audit_log,
+    _write_audit_log as _write_audit_log,
 )
 from ._phase_compute import (
-    _check_memory_available,
-    _estimate_budget_mb,
-    _extract_date_from_panels,
-    _is_backfill_category,
-    _merge_results,
+    _check_memory_available as _check_memory_available,
+    _estimate_budget_mb as _estimate_budget_mb,
+    _extract_date_from_panels as _extract_date_from_panels,
+    _is_backfill_category as _is_backfill_category,
+    _merge_results as _merge_results,
     _phase_cross_sectional,
     _phase_cross_sectional_barra,
     _phase2_individual,
-    _phase2_multi_date,
+    _phase2_multi_date as _phase2_multi_date,
     _phase_raw,
-    _write_multi_date_slices,
+    _write_multi_date_slices as _write_multi_date_slices,
 )
 from ._phase_write import (
     _apply_postprocess,
-    _filter_existing_factors,
+    _filter_existing_factors as _filter_existing_factors,
     _get_existing_cols,
     _phase4_normalize_write,
     _phase6_backfill,
-    _write_factor_result,
-    _write_factors_merge,
+    _write_factor_result as _write_factor_result,
+    _write_factors_merge as _write_factors_merge,
 )
 from ._pipeline_helpers import filter_valid_symbols
 from .config import classify_factors
@@ -560,6 +558,14 @@ def _resolve_factors(config: BatchConfig) -> list[str]:
         skipped = len(factors) - len(filtered)
         if skipped:
             logger.info("skip_factors excluded %d factors", skipped)
+        factors = filtered
+
+    if config.exclude_factors:
+        excluded = set(config.exclude_factors)
+        filtered = [f for f in factors if f not in excluded]
+        skipped = len(factors) - len(filtered)
+        if skipped:
+            logger.info("exclude_factors excluded %d factors", skipped)
         factors = filtered
     return factors
 

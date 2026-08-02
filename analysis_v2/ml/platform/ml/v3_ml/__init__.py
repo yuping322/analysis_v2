@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from analysis_v2.ml.platform.ml.v3_ml.feature_store import FeatureStore
 from analysis_v2.ml.platform.ml.v3_ml.label_builder import (
     build_labels,
     build_multi_horizon_labels,
@@ -22,7 +21,6 @@ from analysis_v2.ml.platform.ml.v3_ml.model_training import (
 )
 
 __all__ = [
-    "FeatureStore",
     "TrainingConfig",
     "TrainingResult",
     "build_labels",

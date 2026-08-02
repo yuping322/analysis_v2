@@ -1,15 +1,24 @@
 """测试 stockdb 直接读取 free-stockdb-main/data/ 的 LevelDB 数据。
 数据下载完成后运行：uv run python -m pytest tests/test_stockdb_read.py -v
 """
+
 from __future__ import annotations
 
 from pathlib import Path
 
 import pytest
 
-StockDB = pytest.importorskip("stockdb").StockDB
+stockdb = pytest.importorskip(
+    "stockdb",
+    reason="stockdb is an optional external adapter; install it to run these tests",
+)
+StockDB = stockdb.StockDB
 
 DATA_DIR = Path("/Users/fengzhi/Downloads/free-stockdb-main/free-stockdb-main/data")
+pytestmark = pytest.mark.skipif(
+    not DATA_DIR.exists(),
+    reason="external free-stockdb data directory is not available",
+)
 
 
 @pytest.fixture
@@ -20,7 +29,8 @@ def db() -> StockDB:
 
 
 def test_stockdb_open() -> None:
-    db = StockDB(DATA_DIR)
+    _db = StockDB(DATA_DIR)
+    _db.close()
 
 
 def test_stockdb_list_tables(db: StockDB) -> None:
@@ -79,7 +89,9 @@ def test_stockdb_one_minute_kline(db: StockDB) -> None:
 
 def test_stockdb_pipeline(db: StockDB) -> None:
     pipe = db.pipe()
-    results = pipe.mvals("日k", "600000", "20260620<20260626").mget("复权:600000:20260625")()
+    results = pipe.mvals("日k", "600000", "20260620<20260626").mget(
+        "复权:600000:20260625"
+    )()
     assert len(results) == 2
     daily_records, adj = results
     assert len(daily_records) > 0

@@ -865,13 +865,14 @@ def _ema_filter(s: pd.Series, span: int = 20) -> pd.Series:
 
 
 def _kalman_smooth_series(s: pd.Series, obs_var: float = 1.0, trans_var: float = 0.01) -> pd.Series:
-    """Apply 1D Kalman smoothing to a single time series (random-walk + observation noise).
+    """Apply a causal 1D Kalman filter to one time series.
 
     State transition: x_t = x_{t-1} + N(0, trans_var)
     Observation:      y_t = x_t + N(0, obs_var)
 
-    Uses KF.smooth() which is a forward-backward pass (causal + lookahead).
-    For online use, replace with KF.filter() (causal only).
+    The historical implementation used ``smooth()``, which reads future
+    observations.  ``filter()`` is intentionally used here because this
+    helper is also used by live/OOF pipelines.
     """
     from pykalman import KalmanFilter
 
@@ -882,8 +883,8 @@ def _kalman_smooth_series(s: pd.Series, obs_var: float = 1.0, trans_var: float =
         observation_covariance=obs_var,
         transition_covariance=trans_var,
     )
-    smoothed, _ = kf.smooth(s.fillna(method="ffill").fillna(0.0).values)
-    return pd.Series(smoothed.flatten(), index=s.index)
+    filtered, _ = kf.filter(s.ffill().fillna(0.0).values)
+    return pd.Series(filtered.flatten(), index=s.index)
 
 
 def kalman_filter_factors(

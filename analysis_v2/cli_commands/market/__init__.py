@@ -41,3 +41,38 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     _register_score(sub)
     _register_sentiment(sub)
     _register_run_all(sub)
+    _register_flat_sentiment_aliases(sub)
+
+
+def _register_flat_sentiment_aliases(subparsers: argparse._SubParsersAction) -> None:
+    """Keep the historical ``market sentiment-*`` command spellings alive."""
+    from pathlib import Path
+    from analysis_v2.cli_commands.market.sentiment import (
+        _run_collect,
+        _run_script,
+        _run_verify,
+    )
+
+    aliases = {
+        "sentiment-run": ("verify", "情绪周期完整验证"),
+        "sentiment-verify": ("verify", "情绪周期核心结论验证"),
+        "sentiment-real": ("real-data", "情绪周期真实数据验证"),
+        "sentiment-s1": ("s1", "S1 溢价率传导验证"),
+        "sentiment-s2": ("s2", "S2 封板质量验证"),
+        "sentiment-tushare": ("tushare", "Tushare 情绪数据验证"),
+        "sentiment-collect": ("collect", "采集涨停池数据"),
+    }
+    for name, (target, help_text) in aliases.items():
+        parser = subparsers.add_parser(name, help=help_text)
+        if target in {"verify"}:
+            parser.add_argument("--quick", action="store_true")
+            parser.set_defaults(handler=_run_verify)
+        elif target == "collect":
+            parser.add_argument("--backfill", action="store_true")
+            parser.set_defaults(
+                handler=lambda args: _run_collect(
+                    args, Path("data_cache/market_data/limit_up_pool")
+                )
+            )
+        else:
+            parser.set_defaults(handler=lambda _args, key=target: _run_script(key))

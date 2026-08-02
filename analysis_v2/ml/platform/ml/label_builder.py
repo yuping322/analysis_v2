@@ -16,7 +16,8 @@ if TYPE_CHECKING:
     from analysis_v2.ml.platform.protocols.context import Context
 
 from analysis_v2.core.component import ComponentBase, ComponentMeta
-from analysis_v2.ml.platform.ml.v3_ml.label_builder import build_labels as _build_labels
+from analysis_v2.ml.contracts import LabelSpec
+from analysis_v2.ml.labels import build_forward_labels
 
 
 class LabelBuilder(ComponentBase):
@@ -60,13 +61,45 @@ class LabelBuilder(ComponentBase):
         if "trade_date" not in df.columns:
             df["trade_date"] = df.index.get_level_values("datetime") if isinstance(df.index, pd.MultiIndex) else df.index
 
-        result = _build_labels(
-            df,
-            horizon=self.horizon,
-            label_type=self.label_type,
-            close_col=self.close_col,
-            extreme_pct=self.extreme_pct,
+        symbol_col = next(
+            (name for name in ("symbol", "instrument", "code") if name in df.columns),
+            None,
         )
-        label_col = result.get("label", None) if isinstance(result, dict) else None
-        rank_col = result.get("label_rank", None) if isinstance(result, dict) else None
-        return pd.DataFrame({"label": label_col, "label_rank": rank_col}, index=ohlcv.index)
+        if symbol_col is None or "trade_date" not in df.columns:
+            raise ValueError("market_data must contain symbol/instrument and trade_date")
+        if self.close_col not in df.columns:
+            raise ValueError(f"market_data missing close column: {self.close_col}")
+        close = df.pivot(index="trade_date", columns=symbol_col, values=self.close_col)
+        raw, _, _ = build_forward_labels(
+            close,
+            LabelSpec(
+                horizon=self.horizon,
+                execution_delay=0,
+                transform="raw",
+                clip_quantiles=None,
+            ),
+        )
+        if self.label_type == "raw":
+            label = raw
+        elif self.label_type == "zscore":
+            label = raw.sub(raw.mean(axis=1), axis=0).div(
+                raw.std(axis=1).replace(0, pd.NA), axis=0,
+            )
+        elif self.label_type == "extreme":
+            ranks = raw.rank(axis=1, pct=True)
+            label = raw.where((ranks <= self.extreme_pct) | (ranks >= 1 - self.extreme_pct))
+        elif self.label_type == "rank":
+            label = raw.rank(axis=1, pct=True)
+        else:
+            raise ValueError(f"unknown label_type: {self.label_type}")
+        label_rank = raw.rank(axis=1, pct=True)
+        key = pd.MultiIndex.from_frame(df[[symbol_col, "trade_date"]])
+        values = pd.DataFrame(
+            {
+                "label": [label.at[d, s] if d in label.index and s in label.columns else pd.NA for s, d in zip(df[symbol_col], df["trade_date"])],
+                "label_rank": [label_rank.at[d, s] if d in label_rank.index and s in label_rank.columns else pd.NA for s, d in zip(df[symbol_col], df["trade_date"])],
+            },
+            index=key,
+        )
+        values.index = ohlcv.index
+        return values

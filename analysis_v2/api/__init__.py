@@ -788,6 +788,50 @@ def _api_strategy_decay(name, *, current_oos_sharpe, cert_dir=None, state_dir=No
         "streak": verdict.streak,
         "reason": verdict.reason,
     }
+def ml_train(spec: Any, run_id: str = "api_local") -> dict[str, Any]:
+    """Train the causal ML mainline from a TrainingSpec or JSON-compatible dict."""
+    from analysis_v2.ml import MLService, TrainingSpec
+
+    parsed = spec if isinstance(spec, TrainingSpec) else TrainingSpec.model_validate(spec)
+    return MLService().train(parsed, run_id=run_id).model_dump(mode="json")
+
+
+def ml_predict(
+    name: str,
+    version: str = "champion",
+    start: str = "1900-01-01",
+    end: str = "2100-01-01",
+    as_of: str | None = None,
+) -> pd.DataFrame:
+    """Generate a registered ML score panel with strict schema validation."""
+    from analysis_v2.ml import MLInference
+
+    return MLInference().predict(name, version, start, end, as_of)
+
+
+def ml_publish_score(
+    panel: pd.DataFrame,
+    name: str,
+    version: str,
+    base_dir: str | None = None,
+) -> str:
+    """Publish a versioned ML score panel for evaluation/backtesting."""
+    from analysis_v2.factor_batch.publisher import publish_ml_score
+
+    return str(publish_ml_score(panel, name, version, base_dir=base_dir))
+
+
+def ml_promote(name: str, version: str) -> dict[str, str]:
+    """Point a model name at a validated candidate version."""
+    from analysis_v2.ml import ModelRegistry
+
+    from analysis_v2.ml.promotion import validate_promotion
+
+    registry = ModelRegistry()
+    entry = registry.get_entry(name, version)
+    validate_promotion(entry.metrics)
+    registry.promote(name, version)
+    return {"name": name, "version": version, "status": "champion"}
 
 
 def do(what: str, **kwargs: Any) -> Any:
@@ -833,6 +877,10 @@ def do(what: str, **kwargs: Any) -> Any:
         "backtest_weights": backtest_weights,
         "eval_expression": eval_expression,
         "factor_manifest": factor_manifest,
+        "ml_train": ml_train,
+        "ml_predict": ml_predict,
+        "ml_publish_score": ml_publish_score,
+        "ml_promote": ml_promote,
     }
     fn = task_map.get(what)
     if fn is None:
@@ -1005,7 +1053,8 @@ def walkforward(
 
     cache = FactorCache()
     factor_panel = cache.get(factor, train_start, test_end, **kwargs)
-    returns = cache.daily_returns(train_start, test_end)
+    close_panels = cache.load_market_panel(train_start, test_end, columns=["close"])
+    returns = close_panels.get("close", pd.DataFrame())
 
     common_dates = factor_panel.index.intersection(returns.index)
     common_symbols = factor_panel.columns.intersection(returns.columns)
@@ -1021,7 +1070,7 @@ def walkforward(
 
     result: dict[str, Any] = {"periods": {}}
     for p in periods:
-        fwd_ret = returns.shift(-p)
+        fwd_ret = returns.shift(-p) / returns - 1.0
         train_ic = FactorEval.ic(factor_panel[train_mask], fwd_ret[train_mask])
         test_ic = FactorEval.ic(factor_panel[test_mask], fwd_ret[test_mask])
         result["periods"][f"period_{p}d"] = {
@@ -1641,6 +1690,11 @@ __all__ = [
     "walkforward",
     "data_quality",
     "factor_pipeline",
+    # ── 因果 ML 主线 ──
+    "ml_train",
+    "ml_predict",
+    "ml_publish_score",
+    "ml_promote",
     # ── 市场评估 ──
     "run_assessment",
     "list_dimensions",

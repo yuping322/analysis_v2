@@ -72,7 +72,9 @@ def query_long_ohlcv(
         "cast(date as date) >= cast(? as date)",
         "cast(date as date) <= cast(? as date)",
     ]
-    params: list[object] = [parquet_glob, symbols, start, end]
+    normalized_symbols = [str(symbol).lower() for symbol in symbols]
+    where_parts[0] = "lower(cast(symbol as varchar)) = any(?)"
+    params: list[object] = [parquet_glob, normalized_symbols, start, end]
 
     if adjust:
         where_parts.append("lower(cast(adjust as varchar)) = lower(?)")
@@ -129,8 +131,8 @@ def query_distinct_symbols(
         """
         SELECT DISTINCT symbol
         FROM read_parquet(?, union_by_name=true, hive_partitioning=true)
-        WHERE symbol = any(?) AND date >= ?
+        WHERE lower(cast(symbol as varchar)) = any(?) AND date >= ?
         """,
-        [parquet_glob, symbols, start],
+        [parquet_glob, [str(symbol).lower() for symbol in symbols], start],
     ).fetchall()
     return [str(r[0]) for r in rows]

@@ -16,10 +16,35 @@ import numpy as np
 import pandas as pd
 import pytest
 
-SHORT_START = "2026-06-24"
-SHORT_END = "2026-06-30"
+# Keep the fixture inside the checked-in cache snapshot.  The loader adds a
+# forward buffer for labels, so the last signal date still has future prices.
+SHORT_START = "2026-06-08"
+SHORT_END = "2026-06-15"
 
 KNOWN_FACTORS = ["pb_ratio", "pe_ratio"]
+
+
+class _FakeCache:
+    def __init__(self) -> None:
+        self.dates = pd.date_range(SHORT_START, periods=12, freq="D")
+        self.symbols = [f"s{i:03d}" for i in range(60)]
+        base = np.arange(len(self.dates) * len(self.symbols), dtype=float).reshape(
+            len(self.dates), len(self.symbols)
+        )
+        self.panels = {
+            name: pd.DataFrame(base + offset, index=self.dates, columns=self.symbols)
+            for name, offset in (("pb_ratio", 1.0), ("pe_ratio", 2.0))
+        }
+        self.close = pd.DataFrame(100.0 + base / 100, index=self.dates, columns=self.symbols)
+
+    def get_many(self, names, start, end, **kwargs):
+        return {name: self.panels[name] for name in names if name in self.panels}
+
+    def load_market_panel(self, start, end, columns=None, **kwargs):
+        return {"close": self.close}
+
+    def daily_returns(self, start, end):
+        return self.close.pct_change().fillna(0)
 
 
 class TestMLDataLoader:
@@ -32,7 +57,7 @@ class TestMLDataLoader:
     def test_load_features_and_labels(self):
         from analysis_v2.ml import MLDataLoader
 
-        loader = MLDataLoader()
+        loader = MLDataLoader(_FakeCache())
         features, labels = loader.load_features_and_labels(
             KNOWN_FACTORS,
             SHORT_START,
@@ -54,7 +79,7 @@ class TestMLDataLoader:
     def test_load_factor_panel(self):
         from analysis_v2.ml import MLDataLoader
 
-        loader = MLDataLoader()
+        loader = MLDataLoader(_FakeCache())
         panels = loader.load_factor_panel(KNOWN_FACTORS, SHORT_START, SHORT_END)
         assert isinstance(panels, dict)
         for name in KNOWN_FACTORS:
@@ -66,7 +91,7 @@ class TestMLDataLoader:
     def test_load_returns(self):
         from analysis_v2.ml import MLDataLoader
 
-        loader = MLDataLoader()
+        loader = MLDataLoader(_FakeCache())
         returns_1d = loader.load_returns(SHORT_START, SHORT_END, horizon=1)
         assert isinstance(returns_1d, pd.DataFrame)
         if returns_1d.empty:
@@ -77,7 +102,7 @@ class TestMLDataLoader:
     def test_label_methods(self):
         from analysis_v2.ml import MLDataLoader
 
-        loader = MLDataLoader()
+        loader = MLDataLoader(_FakeCache())
         _, labels_rank = loader.load_features_and_labels(
             KNOWN_FACTORS, SHORT_START, SHORT_END, label_method="rank",
         )
@@ -93,7 +118,7 @@ class TestMLDataLoader:
     def test_load_ml_dataset(self):
         from analysis_v2.ml import MLDataLoader
 
-        loader = MLDataLoader()
+        loader = MLDataLoader(_FakeCache())
         result = loader.load_ml_dataset(
             KNOWN_FACTORS,
             SHORT_START,
@@ -109,7 +134,7 @@ class TestMLDataLoader:
     def test_empty_factors(self):
         from analysis_v2.ml import MLDataLoader
 
-        loader = MLDataLoader()
+        loader = MLDataLoader(_FakeCache())
         features, labels = loader.load_features_and_labels(
             ["nonexistent_factor_xyz"],
             SHORT_START,
@@ -120,7 +145,7 @@ class TestMLDataLoader:
     def test_invalid_label_method(self):
         from analysis_v2.ml import MLDataLoader
 
-        loader = MLDataLoader()
+        loader = MLDataLoader(_FakeCache())
         with pytest.raises(ValueError, match="Unknown label_method"):
             _, _ = loader.load_features_and_labels(
                 KNOWN_FACTORS, SHORT_START, SHORT_END, label_method="invalid",
