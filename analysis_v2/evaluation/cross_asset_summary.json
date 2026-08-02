@@ -1,0 +1,44 @@
+{
+  "evaluation_time": "2026-06-21T21:25:11.850745",
+  "n_factors": 26,
+  "n_stocks": 497,
+  "n_dates": 1321,
+  "date_range": "2021-01-04 ~ 2026-06-18",
+  "en_bets": 12.0,
+  "n_high_corr_pairs": 4,
+  "ir_strong": 0,
+  "ir_medium": 2,
+  "ir_weak": 24,
+  "top5": [
+    {
+      "name": "ca_dual_signal",
+      "ic_1d": -0.0125,
+      "ic_20d": NaN,
+      "ir_1d": -0.197
+    },
+    {
+      "name": "ca_reg_hviv_amt",
+      "ic_1d": 0.0349,
+      "ic_20d": -0.1585,
+      "ir_1d": 0.19
+    },
+    {
+      "name": "ca_def_qvix",
+      "ic_1d": -0.0177,
+      "ic_20d": 0.0217,
+      "ir_1d": -0.126
+    },
+    {
+      "name": "ca_basis_trend",
+      "ic_1d": 0.0069,
+      "ic_20d": 0.006,
+      "ir_1d": 0.122
+    },
+    {
+      "name": "ca_def_hviv",
+      "ic_1d": 0.0163,
+      "ic_20d": -0.0394,
+      "ir_1d": 0.113
+    }
+  ]
+}

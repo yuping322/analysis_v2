@@ -400,6 +400,11 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     ps.add_argument("--timeout", type=float, help="数据源调用超时(秒)")
     ps.set_defaults(handler=_cmd_scan)
 
+    # 按固定股票池批量运行全部（或筛选后的）信号。
+    from .signal_routine import register as _register_routine  # noqa: PLC0415
+
+    _register_routine(sub)
+
     pe = sub.add_parser(
         "entry-overlay",
         help="入场叠加分析（15 TA 因子 + 打分系统）",
