@@ -44,7 +44,7 @@ def _fetch_financial_income(self, ctx):
 
 留在引擎的是与表名无关的东西：调度、并发、限频、重试、增量跳过、切源、写分区、报告。
 
-## 2. schema = mixin
+## 2. 一张表只描述一次，且不用一张一张写
 
 同一张表的定义现在存在三处：
 
@@ -54,39 +54,61 @@ analysis_v2/data/contracts/market_data.py  TableDef(name="stock_daily", schema={
 analysis_v2/data/abstract_data_source.py   MarketDataMixin.__tables__ = _c_market_data.TABLES
 ```
 
-前两个是同一份 schema 的字面拷贝，第三行只是把它们粘起来。新版取消这层粘合：
+前两个是同一份 schema 的字面拷贝（107 张表全部重叠、零差异），第三行只是把它们粘起来。
 
-**一个 domain 文件 = 一个 Mixin = 该领域全部表的 schema + 方法签名 + 取数编排。**
+### 2.1 表定义保持数据形态，不重新表达一遍
 
-`contracts/` 和 `schemas/` 迁完即删。现有 16 个 domain、107 张表，一对一搬过去，
-不重新划分领域。
+`TableDef` 本来就是数据——107 个 dataclass 实例，含 schema、主键、分区列、plan、
+限频、路由类别。它已经是超集（`schemas/base.py` 的 docstring 明说，且
+`table_def_to_cache_table()` 已存在）。
+
+**所以不需要把它翻译成另一种写法。** 删掉手写的 `CacheTable` 那份，`TableDef` 成为
+唯一事实源，`mixin.py` 直接遍历它装配 view 和下载计划：
+
+```text
+107 个 TableDef  →  mixin.py 运行时装配  →  107 个 get_*  + 107 张表的下载计划
+```
+
+表声明代码：**0 行**。加一张表 = 加一个 `TableDef`，`ds.get_<new_table>()` 立即可用。
+
+如果反过来把 107 张表生成成 `.py` 签入，加表就要重跑生成器再提交——那就兑现不了
+"新增表读取零代码"这条验收标准。
+
+### 2.2 mixin 里只放例外
+
+domain 文件因此不再承载 schema，只承载**默认实现覆盖不了的部分**：
 
 ```python
-# data_v2/domains/market.py
+# data_v2/domains/market.py —— 全部内容
 
 class MarketDataMixin(DomainMixin):
-    """行情域"""
+    """行情域的例外"""
 
-    # schema —— 原 contracts/market_data.py + schemas/daily.py，合并为一份
-    stock_daily = Table(
-        schema={
-            "symbol": "string", "date": "date",
-            "open": "float64", "high": "float64", "low": "float64",
-            "close": "float64", "pre_close": "float64",
-            "change": "float64", "change_pct": "float64",
-            "volume": "float64", "amount": "float64",
-            "turnover_rate": "float64", "adjust": "string",
-        },
-        primary_key=["symbol", "date", "adjust"],
-        partition_by="date",
-        plan=Sync(plan="daily", stage=1, symbols="all", start="2020-01-01", workers=4),
-    )
+    def fetch_stock_daily(self, ctx: FetchContext):
+        """三种复权 + 单日走全市场接口，默认编排不够用"""
+        ...
 
-    # 方法签名 —— 只声明一次，View 和 Source 各自实现
-    def get_stock_daily(
-        self, symbol, start_date=None, end_date=None, adjust="qfq"
-    ) -> pd.DataFrame: ...
+    def get_stock_daily(self, symbol, start_date=None, end_date=None, adjust="qfq"):
+        """symbol 传 list 时返回 dict，通用读法不够用"""
+        ...
 ```
+
+预计全仓 16 个 domain 文件加起来约 400 行：12 个自定义 `fetch_*`
+（`stock_daily`、`dragon_tiger_detail`、`north_money`、`macro_indicator` 等）
+和不到 10 个读取覆盖。其余 95 张表在 domain 文件里一个字都不出现。
+
+"schema = mixin" 的目标是**一张表只描述一次**，这里达到了：描述在 `TableDef`，
+mixin 只剩人真正需要写的东西。
+
+### 2.3 静态可见性的代价
+
+自动装配的 95 个 `get_*` 对 mypy 和 IDE 不可见。这不是新增的损失——现在
+`session_cache.py`、`tushare_adapter.py`、`data/__init__.py` 已经在用 `__getattr__`
+做同样的委托。两个可选缓解，按需要再上：
+
+1. 生成 `.pyi` stub（107 × 3 行纯签名，比 2500 行声明轻一个量级），CI 校验与
+   `TableDef` 同步；
+2. 实现 `__dir__` 让 IDE 补全可用，加 `analysis-v2 data tables` 列出全部自动方法。
 
 ## 3. AbstractDataSource = 自动合并的 view
 
@@ -194,12 +216,13 @@ limit_up_pool = Table(..., source="stock_daily", transform=compute_limit_up_pool
 ```text
 analysis_v2/data_v2/
 ├── mixin.py                # Table / DomainMixin / View 自动装配 —— 唯一基础设施文件
-├── domains/                # 一个领域一个文件 —— 加表改这里
-│   ├── market.py           # 8 张表
-│   ├── valuation.py        # 5 张
-│   ├── financial.py        # 14 张
-│   ├── macro.py            # 15 张
-│   └── ...                 # 共 16 个文件、107 张表
+├── tables/                 # 表定义（= 现 contracts/，格式不变）—— 加表改这里
+│   ├── market.py           # 8 个 TableDef
+│   ├── financial.py        # 14 个
+│   └── ...                 # 共 16 个文件、107 个 TableDef
+├── domains/                # 只放默认实现覆盖不了的例外 —— 约 400 行
+│   ├── market.py           # fetch_stock_daily + get_stock_daily 覆盖
+│   └── ...                 # 多数 domain 文件是空的或只有一两个方法
 └── sources/                # 一个源一个文件 —— 加源改这里
     ├── tushare.py
     └── akshare.py
@@ -217,19 +240,20 @@ analysis_v2/data_download_v2/
 ### 6.1 默认实现覆盖大多数表
 
 `DomainMixin` 提供默认取数编排：按 symbol 分批调 `get_<table>`，并发数取
-`Table.plan.workers`。现有 70 个 `_fetch_*` 里约 55 个只是这个模式的重复书写，
-搬过来一行都不用写：
+`TableDef.sync.workers`。现有 67 个自定义 handler 里约 55 个只是这个模式的重复书写，
+搬过来一行都不用写——表定义里加一个 `call` 就够（仅当能力方法名与表名不同时）：
 
 ```python
-class FinancialMixin(DomainMixin):
-    financial_income = Table(
-        schema={...},
-        primary_key=["symbol", "report_date"],
-        partition_by="report_date",
-        plan=Sync(plan="bulk", stage=2, workers=2),
-        call=lambda src, s: src.get_financial(s, "income", period="quarterly"),
-    )
-    # 没有 fetch_financial_income —— 默认实现够用
+# data_v2/tables/financial.py —— 就是现在的 contracts/financial.py，格式不变
+TableDef(
+    name="financial_income",
+    schema={...},
+    primary_key=["symbol", "report_date"],
+    partition_by="report_date",
+    sync=(SyncSpec(plan="bulk", stage=2, workers=2),),
+    provider_method="get_financial",     # 已有字段，不新增概念
+)
+# domains/financial.py 里没有 financial_income 的任何代码
 ```
 
 真正要手写 `fetch_*` 的是那十来张有特殊逻辑的表：`stock_daily`（三种复权）、
@@ -268,9 +292,9 @@ manifest 记 `status`（ok / empty / unsupported / error）+ 行数 + 时间 + �
 
 | 现有位置 | 行数 | 新位置 |
 |---|---:|---|
-| `data/contracts/<domain>.py` 的 `TableDef` | ~2500 | `data_v2/domains/<domain>.py` 的 `Table` |
-| `schemas/<freq>.py` 的 `CacheTable` | ~1500 | 同上（两份合并为一份） |
-| `data/abstract_data_source.py` 的 mixin 签名 | 3020 | `data_v2/domains/`，`AbstractDataSource` 改为自动装配 |
+| `data/contracts/<domain>.py` 的 `TableDef` | ~2500 | `data_v2/tables/<domain>.py`（git mv，格式不改） |
+| `schemas/<freq>.py` 的 `CacheTable` | ~1500 | 删除（`TableDef` 是超集，已有转换函数） |
+| `data/abstract_data_source.py` 的 mixin 签名 | 3020 | 删除；`AbstractDataSource` 改为遍历 `TableDef` 自动装配 |
 | `data/storage.py` 的 79 个 `get_*` | 1968 | 自动生成，约 10 个手写覆盖 |
 | `data/router.py` 的隐式联网 fallback | 1121 | 删除 |
 | `data/<source>_adapter.py` 的 `get_*` | ~30000 | `data_v2/sources/<source>.py`（剥掉缓存读取与 fallback） |
@@ -286,8 +310,11 @@ manifest 记 `status`（ok / empty / unsupported / error）+ 行数 + 时间 + �
 三条，不成立就是设计失败：
 
 1. **新增一个源**：只加 `data_v2/sources/<new>.py`。其它文件零改动。
-2. **新增一张表**：只在对应 `domains/<domain>.py` 加一个 `Table` 声明。引擎零改动。
-3. **读取零手写**：新表加完后，`ds.get_<new_table>(...)` 直接可用，不写读取代码。
+2. **新增一张表**：只在 `data_v2/tables/<domain>.py` 加一个 `TableDef`。
+   引擎零改动，domain 文件零改动，不跑任何生成器。
+3. **读取零手写**：加完表后 `ds.get_<new_table>(...)` 直接可用，不写读取代码。
+
+第 2、3 条合起来意味着：107 张表的声明代码是 0 行，domain 文件里只出现例外。
 
 ## 9. 已知的坑
 
@@ -319,7 +346,7 @@ manifest 记 `status`（ok / empty / unsupported / error）+ 行数 + 时间 + �
 ## 11. 不变量
 
 1. `data_download_v2` 源码中不出现任何表名或源名；
-2. 一张表只描述一次，schema 只在 domain 文件的 mixin 里；
+2. 一张表只描述一次（一个 `TableDef`），且不需要为它写声明代码以外的任何东西；
 3. View 只读缓存，不联网、不切源；Source 只联网，不读缓存、不 fallback；
 4. 切源、重试、限频、增量、并发全在引擎；
 5. 新增源只改 `sources/`，新增表只改 `domains/`，读取代码不用写；
