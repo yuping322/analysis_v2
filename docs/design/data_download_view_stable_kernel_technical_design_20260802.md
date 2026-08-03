@@ -1,6 +1,8 @@
 # Data Download 与 Unified DataView 稳定内核技术设计
 
-> 状态：权威单一技术设计，评审修订 v2，尚未开发
+> 状态：**已被取代**，保留作评审记录
+> 取代者：`data_download_and_build_20260803.md`（收敛为两个包，砍掉 View/FieldState/catalog/kernel 分层）
+> 本文的第 12 节和第 18 节仍有参考价值（AKShare fallback、复权口径、能力未证实等实际坑）
 > 日期：2026-08-02  
 > 首批范围：Tushare、AKShare  
 > 原则：先测试、再开发、独立双跑、验收后切换
