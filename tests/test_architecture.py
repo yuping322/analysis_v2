@@ -258,6 +258,39 @@ def test_strategies_does_not_import_ml():
     assert not offenders, "strategies/ must not import ml:\n" + "\n".join(offenders)
 
 
+_LEGACY_DATA_IMPORT_RE = _re.compile(
+    r"^\s*(?:from|import)\s+(?:\.\.?)?(?:analysis_v2\.)?(data|data_download)\b"
+)
+
+
+def test_data_v2_does_not_import_legacy_data_packages():
+    """data_v2/data_download_v2 不得 import 旧 analysis_v2.data(_download)。
+
+    旧栈的 data/__init__.py 顶部 eager-import 全部 Mixin/adapter（要 pandas +
+    tushare/akshare SDK），这正是 P0.1 把 contracts/ 挪出 data/ 要绕开的问题。
+    新栈 import 旧栈哪怕一行也会把这个问题重新带回来。见
+    docs/design/data_v2_and_data_download_v2_20260803.md §0、
+    docs/plans/data_v2_migration_plan_20260803.md P1。
+    """
+    offenders = []
+    for pkg in ("data_v2", "data_download_v2"):
+        pkg_dir = _REPO_ROOT / "analysis_v2" / pkg
+        if not pkg_dir.exists():
+            continue
+        for path in sorted(pkg_dir.rglob("*.py")):
+            for lineno, line in enumerate(
+                path.read_text(encoding="utf-8").splitlines(), 1
+            ):
+                if _LEGACY_DATA_IMPORT_RE.match(line):
+                    offenders.append(
+                        f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}"
+                    )
+    assert not offenders, (
+        "data_v2/data_download_v2 must not import legacy data/data_download:\n"
+        + "\n".join(offenders)
+    )
+
+
 def test_strategies_has_no_ml_score_channel():
     """strategies/ has zero ML coupling (ADR-0009): no ml_score_panel field,
     parameter, or reference anywhere in the layer. ML weights reach the main

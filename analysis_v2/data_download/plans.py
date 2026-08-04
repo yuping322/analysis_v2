@@ -12,8 +12,15 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from ..data import abstract_data_source as _ads  # noqa: F401  触发 Mixin 注册
 from ..data._registry import AutoRegistry
+
+# 注：AutoRegistry 是 analysis_v2.data 的子模块，import 它必然先跑一遍
+# data/__init__.py，而后者第一行就 eager-import abstract_data_source.py
+# （全部 Mixin），触发 AutoRegistry 的表注册与校验（含已知遗留告警，见
+# docs/plans/data_v2_migration_plan_20260803.md P0.3 执行记录）。这不是本文件
+# 能单独切断的反向依赖——sync_plan_stages 目前只能由 AutoRegistry 从 Mixin
+# 注册的 TableDef 派生；P1 建 data_v2/mixin.py 后会直接从 TableDef 派生同一份
+# 信息，届时这行 import 才能真正去掉。
 
 
 @dataclass

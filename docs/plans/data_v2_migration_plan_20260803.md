@@ -2,7 +2,9 @@
 
 > 日期：2026-08-03
 > 配套设计：`docs/design/data_v2_and_data_download_v2_20260803.md`
-> 状态：P0.1 已完成（2026-08-04），P0.2 起未开工
+> 状态：P0（P0.1/P0.2/P0.3）、P1（骨架）已完成（2026-08-04）。
+> P2 起需要 Tushare/AKShare 真实凭证做双跑对拍，本沙箱环境未配置，未开工——
+> 详见 P2 小节前的说明。
 
 ---
 
@@ -98,7 +100,7 @@ verify：`pytest -v`（全绿）+ diff 报告零差异 + `list_tables()` 返回 
 7. 一次性脚本按 CLAUDE.md 规范用完即删；差异报告
    （`docs/reference/table_def_parity_report.md`）作为验收证据保留。
 
-### P0.2 生成 107 张表的迁移清单
+### P0.2 生成 107 张表的迁移清单 —— 已完成
 
 脚本扫描现有代码，为每张表生成一行事实：
 
@@ -116,13 +118,53 @@ verify：`pytest -v`（全绿）+ diff 报告零差异 + `list_tables()` 返回 
 
 verify：107 行，无空缺；抽查 5 张表人工核对
 
-### P0.3 剥离 `data_download` 对 `data` 的反向依赖
+**实际执行记录（2026-08-04）：** AST 静态扫描，产出
+`docs/reference/table_inventory.csv`（107 行）+ `table_inventory.md`（列说明和
+已知局限）。脚本本身按规范用完即删。真实发现（原计划没预料到的）：
+
+- **本地计算实际只有 3 张**（`limit_data`/`limit_up_pool`/`limit_down_pool`），
+  不是最初粗略估计的更多
+- **发现第三种模式**：`concept_member`/`convert_bond_hist`/`stock_daily` 的
+  handler 会先读本地另一张表拿 symbol 列表，再据此发起远程请求——不是本地计算，
+  是"查表决定请求范围"。这是设计文档目前只有 `source="remote"` 和
+  `source="<上游表>"` 两档时漏掉的第三种，P1 的 `fetch_*` 自定义编排接口需要
+  能表达它，已记入清单供 P4 参考
+- provider_method 为空（只能走自定义 handler）：3 张
+- AST 检查不出任何 adapter 实现：9 张，与 `schema_cmds.py` 的
+  `SOURCELESS_TABLES` 部分重叠，需要迁移前人工确认
+
+### P0.3 剥离 `data_download` 对 `data` 的反向依赖 —— 部分完成，其余并入 P1
 
 `plans.py` 顶部有 `from ..data import abstract_data_source as _ads  # 触发 Mixin 注册`
 这类副作用式 import。先把它改成显式调用，让依赖方向变干净，否则搬迁时会带出一串隐式初始化。
 
 verify：`python -c "import analysis_v2.data_download.plans"` 不触发 adapter discovery
 （现在 `data sync --help` 会打 `industry.flatten_fields` 警告，这一步之后应该消失）
+
+**实际执行记录（2026-08-04）：**
+
+删了 `_ads` 那一行——但验证后发现它本来就是死代码：下一行
+`from ..data._registry import AutoRegistry` 单独就足以触发同样的初始化链，
+因为 `_registry` 是 `analysis_v2.data` 的子模块，import 它必须先跑一遍
+`data/__init__.py`，而后者自己在模块顶部就 eager-import 了
+`abstract_data_source.py`（全部 Mixin）。删除前后打印
+`表 'industry' flatten_fields ... 不在 schema 中` 这条告警的行为完全一致，
+证明这行 import 从未真正起作用——原计划把它当成"反向依赖的根源"是错的，
+根源在 `AutoRegistry` 这个类本身的位置。
+
+**verify 里那条"不触发 adapter discovery"的标准没有达成，且在 P0 范围内做不到。**
+原因：`plans.py` 需要的是 `AutoRegistry._build_sync_plan_stages()`——把所有
+`TableDef.sync` 按 plan/stage 分组。这份信息现在只能通过 Mixin 类体执行时
+触发 `RegistryMeta` 把 `TableDef` 注册进 `AutoRegistry` 才能拿到，也就是绕不开
+`abstract_data_source.py`。真正的修法是让 `sync_plan_stages` 直接从
+`schemas.contracts` 的 `TableDef` 派生（P0.1 之后这已经是零依赖、不需要
+Mixin 参与的独立信息源）——但这就是 P1 要建的 `data_v2/mixin.py` /
+`data_download_v2/plan.py` 在做的事，不是 P0 一行 import 能解决的。
+把这条并入 P1，不在 P0 阶段强行改 `_registry.py`（14+ 个文件 import 它，
+挪动它的爆炸半径和收益不成比例，且 `AutoRegistry`/`RegistryMeta` 这整套
+机制本来就是 P1 要被 `mixin.py` 替代掉的对象，现在改它是重复劳动）。
+
+已加代码注释说明这个已知限制的确切原因和解除条件（P1 完成后）。
 
 ---
 
@@ -145,6 +187,12 @@ def build_view(*mixins) -> AbstractDataSource:
     """遍历全部 TableDef 装配只读 view；
     mixin 里有同名方法则用之，否则按 TableDef 自动生成 get_<table>"""
 ```
+
+`DomainMixin` "不含任何 schema" 只是 P1–P5 期间的状态：`TableDef` 这时必须留在
+`schemas/contracts/`，因为旧引擎（`AutoRegistry`）也要读它，不能让新旧栈各存
+一份。P6 旧栈删除后，`TableDef` 声明会并入对应的 `data_v2/domains/<domain>.py`，
+和该域的 mixin 例外方法合并到一个文件——那时才是"schema = mixin"的最终形态。
+见 `docs/design/data_v2_and_data_download_v2_20260803.md` §2.2.1。
 
 自动生成的读实现（对应 `storage.py` 里重复 63 次的那段）：
 
@@ -189,9 +237,60 @@ def test_adding_table_does_not_touch_engine():
 **P1 结束时 v2 能跑通完整链路，但一张真实表都没有。** 这是刻意的：先证明骨架成立，
 再让它去认 107 个 `TableDef`。
 
+**实际执行记录（2026-08-04）：**
+
+`TableDef` 增补 `source`/`transform` 两个字段（默认 `source="remote"`，向后
+兼容，不影响旧 `AutoRegistry`/`CacheTable` 路径）。
+
+`data_v2/mixin.py`（`DomainMixin` + `View` + `build_view`，约 130 行）+
+`data_download_v2/`（`source.py`/`context.py`/`writer.py`/`engine.py`/
+`plan.py`，约 150 行）。比原估的 900 行小很多——因为 P1.2 清单里
+"从 fetcher.py 搬函数"的部分（增量跳过、并发、限频、重试）**没有搬**，只搭了
+"`TableDef.source` → 输入 → transform → 写"这条最小链路。这是有意的收窄，
+不是漏做：那些函数没有真实表验证会是无测试的死代码，真正需要时（P4 迁移
+market 域，`stock_daily` 的增量/并发逻辑）再搬并用真实数据验证，比现在盲写
+一遍风险更低。
+
+`plan.py::build_sync_plan_stages` 是个例外——`AutoRegistry._build_sync_plan_stages()`
+原样搬了过来（未简化，含"同一 (plan,stage) 被不一致复用即报错"的完整校验），
+因为它只依赖 `TableDef.sync`，代码量小（~25 行）且不需要真实表就能验证正确性。
+这也是 P0.3 那条卡住的 verify 标准（"plans.py 不触发 adapter discovery"）在
+`data_download_v2` 一侧的真正解法。
+
+验证：
+
+- `test_engine_contains_no_table_names` / `test_engine_dir_has_no_per_table_dispatch`
+  ——两条不变量测试按计划写在 `tests/data_download_v2/test_engine_invariants.py`
+- 2 张假表（一张 `source="remote"`、一张 `source="<上游表>"`+`transform`）+
+  mock source，端到端 下载→写→读，共 13 个测试全部离线（`tmp_path`，不碰真实
+  `data_cache/`、不发起任何网络调用）；额外验证了 `DomainMixin` 覆盖优先于
+  默认读取、加第三张结构不同的表不用改 view/engine 代码
+- 新增 `tests/test_architecture.py::test_data_v2_does_not_import_legacy_data_packages`，
+  把"新栈不 import 旧 `analysis_v2.data`/`analysis_v2.data_download`"这条设计
+  不变量锁进机械看守，不靠人工检查
+- 经验证：`import analysis_v2.data_v2` / `import analysis_v2.data_download_v2`
+  均不触发 `analysis_v2.data*` 任何模块加载（`sys.modules` 检查），P0.1/P0.3
+  绕开的 pandas + 全部 adapter eager-import 问题没有被带回来
+- 全量 pytest 在本沙箱环境仍会撞上 P0.1 记录过的同一个环境问题（py_mini_racer
+  + akshare demjson 线程竞争），继续用覆盖改动面的子集 + 与 P0.1 基线对拍的
+  方式验证：15 个 pre-existing 失败保持不变，新增 13 个测试全部通过，零回归
+- ruff/mypy 对新文件做了同基线对比（同 P0.1 方法）；`TID252`/`TRY003`/`EM102`
+  等仓库里已有几百到近千个既存实例的规则，新代码保持现状风格不单独修
+
 ---
 
 ## P2 垂直切一刀：market 域 + tushare
+
+> **本沙箱环境阻塞：没有 Tushare/AKShare 凭证。** `.env` 不存在，环境变量里
+> 也没有 `ANALYSIS_TUSHARE_TOKEN`/AKShare 相关配置，`data_cache/` 只有约 1200
+> 个历史 parquet 文件、没有联网能力。P2 起的核心动作是"真实下载 + 与旧链逐字段
+> 对拍"，这两者都需要真实凭证——没有凭证时只能：(a) 伪造/mock 出一个"看起来
+> 通过"的对拍结果，这违反第 6 节"不看到结果再放宽容差"和整份设计"先测试、
+> 再开发、独立双跑"的初衷，不做；(b) 如实停在这里，等凭证到位再继续。
+> 本轮选 (b)。P0+P1 已经把骨架搭好并用假表/mock source 验证了链路形状，
+> P2 需要做的只是把 `data_v2/sources/tushare.py`（真实 SDK 调用）接进这条
+> 已经跑通的链路——一旦有凭证，工作量集中在"写一个真实 Source + 对拍脚本"，
+> 不需要再碰 P1 的骨架。
 
 选 market 域（8 张表）做第一刀，因为 `stock_daily` 是最难的（三种复权、单日全市场
 与范围两种调用形态），先啃它，后面的域都是它的简化版。
@@ -282,10 +381,16 @@ verify：因子/回测结果 checksum 完全一致（这是唯一可接受的标
 ## P6 收尾
 
 ```
-1. 删 schemas/（P0.1 后只剩 base.py）、data/contracts/、fetcher.py、
-   router.py、storage.py 的自动化部分
-2. data_v2 → data、data_download_v2 → data_download 改名
-3. 删除 data_cache/market_data_v2，统一回 market_data（需按仓库红线征得同意）
+1. 把 schemas/contracts/<domain>.py 的 TableDef 声明搬进对应
+   data_v2/domains/<domain>.py，和该域的 DomainMixin 例外方法合并到同一个
+   文件——双跑期两者分居两处是 P1–P5 的临时约束（见
+   docs/design/data_v2_and_data_download_v2_20260803.md §2.2.1），旧引擎
+   删除后这个约束不再存在，"schema = mixin" 才算落地成一个文件
+2. 删 schemas/contracts/（合并完后清空）、schemas/base.py 里 AutoRegistry
+   专用的字段和 table_def_to_cache_table（如仍被其它地方引用则保留）、
+   data/_registry.py、fetcher.py、router.py、storage.py 的自动化部分
+3. data_v2 → data、data_download_v2 → data_download 改名
+4. 删除 data_cache/market_data_v2，统一回 market_data（需按仓库红线征得同意）
 ```
 
 改名放最后：迁移期间 import path 带 `_v2` 是明确的信号，改早了反而分不清哪份是活的。
@@ -297,8 +402,8 @@ verify：因子/回测结果 checksum 完全一致（这是唯一可接受的标
 | 阶段 | 新增代码 | 删除代码 | 可独立交付 |
 |---|---:|---:|---|
 | P0 | ~0（一次性脚本用完即删） | ~1500（手写 CacheTable） | 是 |
-| P1 | ~900 | 0 | 是（骨架 + 假表） |
-| P2 | ~800 | 0 | 是（market 双跑） |
+| P1 | 355（实际；估~900，收窄未搬未经验证的增量/并发逻辑）+ 250 测试 | 0 | 是（骨架 + 假表，已完成） |
+| P2 | ~800 | 0 | 阻塞：无 Tushare/AKShare 凭证 |
 | P3 | ~600 | 0 | 是 |
 | P4 | ~500（例外的 fetch_*） | ~2500（fetcher handlers） | 每域一个 PR |
 | P5 | ~200 | ~3000（storage/router 读路径） | 是 |
@@ -319,10 +424,10 @@ verify：因子/回测结果 checksum 完全一致（这是唯一可接受的标
 
 ---
 
-## 立即可做的第一步
+## 下一步
 
-P0.1 的 diff 脚本。它不改任何代码，只产出一份报告：107 张表的手写 `CacheTable` 与
-从 `TableDef` 派生的版本逐字段比对。
-
-有差异 = 两份定义已经漂移，是潜在的现网 bug，值得先看。
-零差异 = 直接删 1500 行，重复消除，且不依赖后面任何一步。
+P0（P0.1/P0.2/P0.3）和 P1 已完成（见各节"实际执行记录"）。P2 起需要
+Tushare/AKShare 真实凭证才能做下载和双跑对拍，本沙箱环境未配置——凭证到位后
+的第一件事是 `data_v2/sources/tushare.py`：实现 market 域 8 张表的真实
+`fetch()`，接进 P1 已经用假表验证过的 `download_and_write`/`build_view` 链路，
+不需要再改骨架本身。

@@ -100,6 +100,40 @@ class MarketDataMixin(DomainMixin):
 "schema = mixin" 的目标是**一张表只描述一次**，这里达到了：描述在 `TableDef`，
 mixin 只剩人真正需要写的东西。
 
+### 2.2.1 双跑期 TableDef 和 mixin 分居两个文件——这是暂时的
+
+严格地说，"schema = mixin" 现在还没有完全落地成"一个文件"：
+
+```text
+双跑期（P1–P5）  schemas/contracts/<domain>.py   TableDef 声明（旧引擎也要读）
+                data_v2/domains/<domain>.py     DomainMixin 例外方法
+
+P6 之后         data_v2/domains/<domain>.py     TableDef 声明 + DomainMixin 例外，同一个文件
+```
+
+`TableDef` 留在 `schemas/contracts/` 不是设计选择，是双跑期的硬约束：旧引擎
+（`data/_registry.py::AutoRegistry`）和新引擎（`data_v2`）必须读**同一份**
+`TableDef`，不能各存一份——那会退回 P0.1 刚消灭的"一张表两处定义"。
+`schemas/` 是双方都能读、且零依赖的中立位置，只在迁移期承担这个角色。
+
+P6 删除旧栈后，`schemas/contracts/` 没有继续独立存在的必要——`TableDef` 声明
+应直接搬进 `data_v2/domains/<domain>.py`，和该域的 `DomainMixin` 例外方法
+同处一个文件，"schema = mixin" 才算真正只有一个文件。这一步已写入迁移计划
+P6（见 `docs/plans/data_v2_migration_plan_20260803.md`）。
+
+双跑期的折中：`data_v2/domains/<domain>.py` 顶部显式 import 它管辖的
+`TableDef`（而不是完全不提），至少让打开这一个文件的人知道这个域有哪些表，
+不用跳去另一个文件才知道全貌：
+
+```python
+# data_v2/domains/market.py（双跑期）
+from ..schemas.contracts.market_data import TABLES as MARKET_TABLES  # 本域表清单，显式可见
+
+class MarketDataMixin(DomainMixin):
+    def fetch_stock_daily(self, ctx: FetchContext): ...
+    def get_stock_daily(self, symbol, start_date=None, end_date=None, adjust="qfq"): ...
+```
+
 ### 2.3 静态可见性的代价
 
 自动装配的 95 个 `get_*` 对 mypy 和 IDE 不可见。这不是新增的损失——现在

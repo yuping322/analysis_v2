@@ -1,9 +1,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    import pandas as pd
 
 # 本文件是零依赖层（不 import pandas/core），供 data/data_download/factors 等
 # 多个上层直接引用；TableDef.result_type 因此用字符串枚举而非 pandas 类型本身。
+# TableDef.transform 的类型注解只在 TYPE_CHECKING 下引用 pandas，运行时不触发导入。
 
 
 @dataclass(frozen=True)
@@ -126,6 +133,11 @@ class TableDef:
     provider_method: str | None = ""
     aliases: tuple[str, ...] = ()  # 额外映射到同一张表的方法名
     api_expose: bool = True  # 是否进入 data/__init__.py 的 _API_METHODS
+
+    # data_v2/data_download_v2 专用（见 docs/design/data_v2_and_data_download_v2_20260803.md
+    # §5）；旧 AutoRegistry/CacheTable 路径不读取这两个字段。
+    source: str = "remote"  # "remote" = 走 DownloadSource；否则是上游表名（本地计算/转换）
+    transform: Callable[[pd.DataFrame], pd.DataFrame] | None = None
 
 
 def resolve_route_method(td: TableDef) -> str:
