@@ -3,8 +3,11 @@
 > 日期：2026-08-03
 > 配套设计：`docs/design/data_v2_and_data_download_v2_20260803.md`
 > 状态：P0（P0.1/P0.2/P0.3）、P1（骨架）已完成（2026-08-04）。
-> P2 起需要 Tushare/AKShare 真实凭证做双跑对拍，本沙箱环境未配置，未开工——
-> 详见 P2 小节前的说明。
+> P2 部分完成（2026-08-04，凭证到位后）：`stock_daily`+`adj_factor` 两张表、
+> 单日 3 symbol 的真实数据双跑通过，抓到并修复一个真实单位换算 bug——但这
+> 只是最小可信样本，不是完整的"8 张表 + 一个月历史区间"P2 验收标准，且
+> 后续自动化重跑撞上了 Tushare 账号的 IP 配额限制。详见 P2 小节"实际执行
+> 记录"。
 
 ---
 
@@ -281,16 +284,8 @@ market 域，`stock_daily` 的增量/并发逻辑）再搬并用真实数据验�
 
 ## P2 垂直切一刀：market 域 + tushare
 
-> **本沙箱环境阻塞：没有 Tushare/AKShare 凭证。** `.env` 不存在，环境变量里
-> 也没有 `ANALYSIS_TUSHARE_TOKEN`/AKShare 相关配置，`data_cache/` 只有约 1200
-> 个历史 parquet 文件、没有联网能力。P2 起的核心动作是"真实下载 + 与旧链逐字段
-> 对拍"，这两者都需要真实凭证——没有凭证时只能：(a) 伪造/mock 出一个"看起来
-> 通过"的对拍结果，这违反第 6 节"不看到结果再放宽容差"和整份设计"先测试、
-> 再开发、独立双跑"的初衷，不做；(b) 如实停在这里，等凭证到位再继续。
-> 本轮选 (b)。P0+P1 已经把骨架搭好并用假表/mock source 验证了链路形状，
-> P2 需要做的只是把 `data_v2/sources/tushare.py`（真实 SDK 调用）接进这条
-> 已经跑通的链路——一旦有凭证，工作量集中在"写一个真实 Source + 对拍脚本"，
-> 不需要再碰 P1 的骨架。
+> **2026-08-04 更新：凭证已到位，完成了 stock_daily + adj_factor 两张表的
+> 真实验证（不是全部 8 张表，见下方"实际执行记录"的范围说明）。**
 
 选 market 域（8 张表）做第一刀，因为 `stock_daily` 是最难的（三种复权、单日全市场
 与范围两种调用形态），先啃它，后面的域都是它的简化版。
@@ -317,6 +312,68 @@ symbol 后缀、date index、排序一致
 verify：一个月的历史区间双跑通过 + 现有 market 相关测试全绿
 
 **P2 是决策点。** 如果这里发现骨架需要改，改；改完重跑。P2 通过之后引擎才算冻结。
+
+**实际执行记录（2026-08-04，凭证到位后）：**
+
+范围说明——这不是完整的 P2（8 张表 + 一个月历史区间双跑），而是用最小可信样本
+（`stock_daily` + `adj_factor`，3 个真实 symbol，1 个真实交易日
+2026-08-03）验证"真实 API → data_v2 → data_download_v2 → 落盘 → 读回"这条链路
+在真实数据上成立，并且和旧链路数值完全一致。8 张表全量、一个月历史区间的双跑
+仍待做，需要更大的 API 配额（见下方 IP 限额发现）。
+
+1. **对拍基线选择**：`data_cache/market_data/` 里现有的 `stock_daily` 数据
+   `_source="synthetic_fixture"`——是测试合成数据，不是真实历史行情，不能作为
+   对拍基线。改用"新旧两条独立代码路径打同一个真实 API"作为对拍基线：
+   `analysis_v2/data_v2/sources/tushare.py`（新）vs
+   `analysis_v2/data/tushare_adapter.py::TushareDataSource`（旧，真实网络调用）。
+
+2. **`TushareSource`（`data_v2/sources/tushare.py`，约 90 行）**：只实现
+   `stock_daily`（raw OHLCV，`adjust="none"`，走 `pro.daily()`）和
+   `adj_factor`（走 `pro.adj_factor()`）——市场域另外 6 张表未实现，
+   `amplitude`/`turnover_rate` 两列（`pro.daily()` 不返回，需要额外合并
+   `daily_basic()` 端点）本轮留空，是已知缺口不是遗漏。
+
+3. **双跑抓到一个真实 bug**：新 Source 最初直接透传 Tushare 原始字段，
+   没做单位换算。对拍时 `amount` 差 1000 倍、`volume` 差 100 倍——Tushare
+   `daily()` 原始 `vol` 单位是手（100 股）、`amount` 单位是千元，旧 adapter
+   一直在做 `× 100` / `× 1000` 换算，新 Source 一开始漏了。修复后与旧 adapter
+   逐字段（含数值，用字符串精确比较，不是容差比较）完全一致——这正是"先测试、
+   再开发、独立双跑"要抓的那类问题，如果没有真实数据对拍，这个 bug 不会在
+   假表测试里暴露。
+
+4. **顺带发现一个 pre-existing 的存储层问题（不在 data_v2 范围内，未修）**：
+   `core/store/manager.py::_staging_commit()` 写入后会重新 `pd.read_parquet()`
+   读回暂存文件做二次质量校验，但这一步绕开了 `StoreManager.read()` 的"分区列
+   回填"逻辑（分区列如 `date` 因为已编码进目录名，落盘时会被
+   `AtomicWriter.write()` 从文件内容里剔除）。对任何 `partition_by` 同时也在
+   `primary_key` 里的表（`stock_daily` 的主键是
+   `[symbol, date, adjust]`，`partition_by="date"`），这一步二次校验总会
+   看到 `date` 全为空，误报 `pk_null`。已用旧系统自己的 `StoreManager` +
+   真实 `stock_daily` schema 复现，确认是存储层的既有行为，跟 data_v2 无关，
+   不影响实际读写正确性（`StoreManager.read()` 走正常路径，读回的 `date`
+   值是对的）——只是一条会让人虚惊的 WARNING 级日志。记录在此，不在本轮修，
+   因为改 `core/store/manager.py` 影响全仓库所有表的写入路径，超出 P2 范围。
+
+5. **验证方式**：写成可重复运行的 pytest（`tests/data_v2/test_tushare_live_smoke.py`，
+   4 个测试），无 token 时全部 skip（复用仓库已有的
+   `tests/test_batch_write.py` 约定），有 token 时才真正发起真实网络调用：
+   - `stock_daily` 与旧 adapter 逐字段一致 —— 通过
+   - `adj_factor` 与旧 adapter 内部同一个 `pro_api` 直接调用一致 —— 通过
+   - `TushareSource.fetch()` 独立冒烟（数值量级粗校验）—— 通过
+   - 完整 `download_and_write` → `build_view` 读回的端到端测试——本轮手动验证
+     通过一次（见上），但自动化重跑时撞到 Tushare 账号"最大 IP 数量 5 个"的
+     配额限制（`您的IP数量超限，最大数量为5个`），不是代码缺陷，是账号级限制。
+     此环境的出口 IP 在多次真实调用后显然已经把配额用满，不会在本次会话内
+     自行恢复，未做进一步重试（避免继续消耗配额）。
+
+6. **未覆盖**：market 域另外 6 张表（`stock_minute`/`call_auction`/
+   `stock_weekly`/`stock_monthly`/`market_spot`/`stock_suspend`/
+   `limit_price` 等，具体清单见 `docs/reference/table_inventory.csv`
+   domain=market_data 的行）；AKShare（P3）；一个月历史区间的批量下载与
+   `golden config` 容差对拍（这次只测了单日 3 symbol，量级验证足够但不构成
+   完整的"一个月历史区间双跑"）；`domains/market.py` 的 `fetch_stock_daily`
+   自定义编排（三种复权、单日全市场批量）未实现——这次只验证了单一
+   `adjust="none"` 路径。
 
 ---
 
