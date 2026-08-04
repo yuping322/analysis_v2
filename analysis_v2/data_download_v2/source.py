@@ -27,6 +27,11 @@ class DownloadSource(Protocol):
         start: str | None,
         end: str | None,
         symbols: Sequence[str] | None,
+        adjust: str | None = None,
     ) -> pd.DataFrame:
-        """返回供应商原样字段的 DataFrame；不做字段重命名以外的业务变换。"""
+        """返回供应商原样字段的 DataFrame；不做字段重命名以外的业务变换。
+
+        `adjust` 是通用维度（不是表名），只有价格类表需要——供应商是否支持、
+        怎么请求由具体 Source 决定；不需要复权维度的表忽略这个参数。
+        """
         ...

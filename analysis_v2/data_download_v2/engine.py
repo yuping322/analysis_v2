@@ -17,6 +17,8 @@ from typing import TYPE_CHECKING
 from .writer import write_table
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     import pandas as pd
 
     from ..core.store.manager import StoreManager
@@ -45,6 +47,19 @@ def download_and_write(
     source: DownloadSource | None,
     manager: StoreManager,
     ctx: FetchContext,
+    domains: Sequence[type] = (),
 ) -> int:
+    """默认编排：fetch_table → write_table。
+
+    `domains` 里如果有类定义了 `fetch_<table名>` 静态方法，优先用它——这是
+    domains/<domain>.py 表达"默认编排不够用"的入口（例如某张行情表需要按
+    多个维度多次调用 source 并分别落盘，不是单次 fetch+write）。按方法名反射
+    查找，本文件因此不需要认识任何具体表名，符合
+    test_engine_contains_no_table_names 的不变量。
+    """
+    for domain_cls in domains:
+        override = domain_cls.__dict__.get(f"fetch_{td.name}")
+        if override is not None:
+            return int(override.__func__(source, manager, ctx))
     raw = fetch_table(td, source, manager, ctx)
     return write_table(manager, td, raw)

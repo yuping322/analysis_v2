@@ -10,7 +10,14 @@
    data_cache/market_data/ 里的现有数据 _source="synthetic_fixture"，是测试
    合成数据，不能作为对拍基线（见 docs/plans/data_v2_migration_plan_20260803.md
    P2 执行记录）；
-3. 下载→写→读的完整 data_v2/data_download_v2 链路对真实数据同样成立。
+3. 下载→写→读的完整 data_v2/data_download_v2 链路对真实数据同样成立，
+   包括 market 域 fetch_stock_daily 的三种复权自定义编排。
+
+覆盖范围：stock_daily（三种复权）、adj_factor、market_spot、stock_weekly、
+stock_monthly。不含 call_auction（本 token 无 stk_auction 接口权限，见
+data_v2/sources/tushare.py 头部注释）、stock_minute（stk_mins 限频 1 次/小时，
+放进常跑的测试会持续失败，字段映射已通过一次性真实调用人工验证，见
+docs/plans/data_v2_migration_plan_20260803.md P2 执行记录）。
 
 见 docs/design/data_v2_and_data_download_v2_20260803.md §12（对应旧编号，实际
 见本设计文档 §7 已知的坑）。
@@ -78,7 +85,8 @@ def test_source_matches_legacy_adapter_field_by_field():
     common_cols = [
         c for c in old_df.columns if c in new_df.columns and c != "date"
     ]
-    assert "amount" in common_cols and "volume" in common_cols
+    assert "amount" in common_cols
+    assert "volume" in common_cols
     for col in common_cols:
         old_v = old_df[col].astype(str).tolist()
         new_v = new_df[col].astype(str).tolist()
@@ -135,3 +143,71 @@ def test_full_pipeline_download_write_read_real_data(tmp_path):
 
     got_adj = view.get_adj_factor(start_date=TEST_DATE, end_date=TEST_DATE)
     assert set(got_adj["symbol"]) == set(TEST_SYMBOLS)
+
+
+def test_full_pipeline_with_three_adjust_types_via_domain_orchestration(tmp_path):
+    """market 域的 fetch_stock_daily 自定义编排（三种复权）接真实数据跑通。
+
+    这条测试本身就是 P2 抓到两个真实 bug 的地方：engine 一开始没有分发
+    domains/ 里的 fetch_<table> 覆盖，writer 一开始用整分区覆盖写而不是
+    upsert，导致三种复权互相覆盖只剩最后一种。两个都已修复，这里锁定回归。
+    见 docs/plans/data_v2_migration_plan_20260803.md P2 执行记录。
+    """
+    _require_token()
+    from analysis_v2.data_download_v2 import FetchContext, download_and_write
+    from analysis_v2.data_v2 import build_view
+    from analysis_v2.data_v2.domains.market import MarketDataMixin
+    from analysis_v2.data_v2.sources.tushare import TushareSource
+    from analysis_v2.schemas.contracts import market_data
+
+    stock_daily = next(td for td in market_data.TABLES if td.name == "stock_daily")
+    view = build_view([stock_daily], base_dir=tmp_path)
+    source = TushareSource()
+    ctx = FetchContext(start=TEST_DATE, end=TEST_DATE, symbols=["000001.SZ"])
+
+    download_and_write(
+        stock_daily, source, view.manager, ctx, domains=[MarketDataMixin]
+    )
+
+    got = view.get_stock_daily(start_date=TEST_DATE, end_date=TEST_DATE)
+    assert set(got["adjust"]) == {"none", "qfq", "hfq"}, (
+        f"三种复权都应该落盘，实际只有 {sorted(got['adjust'])}"
+    )
+
+
+def test_market_spot_real_fetch():
+    _require_token()
+    from analysis_v2.data_v2.sources.tushare import TushareSource
+
+    src = TushareSource()
+    df = src.fetch("market_spot", TEST_DATE, TEST_DATE, None)
+    assert not df.empty
+    assert len(df) > 1000  # 全市场快照，真实 A 股数量级
+    assert {"000001.SZ", "600000.SH"}.issubset(set(df["symbol"]))
+
+
+def test_stock_weekly_and_monthly_real_fetch():
+    _require_token()
+    from analysis_v2.data_v2.sources.tushare import TushareSource
+
+    src = TushareSource()
+    weekly = src.fetch("stock_weekly", "2026-07-01", TEST_DATE, ["000001.SZ"])
+    assert not weekly.empty
+    assert (weekly["adjust"] == "none").all()
+
+    monthly = src.fetch("stock_monthly", "2026-01-01", TEST_DATE, ["000001.SZ"])
+    assert not monthly.empty
+    assert (monthly["adjust"] == "none").all()
+
+
+def test_stock_daily_qfq_matches_raw_on_latest_trading_day():
+    """qfq 前复权以最新交易日为锚点，最新一天 qfq 价应等于未复权价。"""
+    _require_token()
+    from analysis_v2.data_v2.sources.tushare import TushareSource
+
+    src = TushareSource()
+    raw = src.fetch("stock_daily", TEST_DATE, TEST_DATE, ["000001.SZ"], adjust=None)
+    qfq = src.fetch("stock_daily", TEST_DATE, TEST_DATE, ["000001.SZ"], adjust="qfq")
+    assert not raw.empty
+    assert not qfq.empty
+    assert raw["close"].iloc[0] == qfq["close"].iloc[0]

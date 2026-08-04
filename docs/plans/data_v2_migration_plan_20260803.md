@@ -3,11 +3,14 @@
 > 日期：2026-08-03
 > 配套设计：`docs/design/data_v2_and_data_download_v2_20260803.md`
 > 状态：P0（P0.1/P0.2/P0.3）、P1（骨架）已完成（2026-08-04）。
-> P2 部分完成（2026-08-04，凭证到位后）：`stock_daily`+`adj_factor` 两张表、
-> 单日 3 symbol 的真实数据双跑通过，抓到并修复一个真实单位换算 bug——但这
-> 只是最小可信样本，不是完整的"8 张表 + 一个月历史区间"P2 验收标准，且
-> 后续自动化重跑撞上了 Tushare 账号的 IP 配额限制。详见 P2 小节"实际执行
-> 记录"。
+> P2 两轮推进（2026-08-04，凭证到位后）：market 域 8 张表里 6 张有真实取数
+> 实现并验证（`stock_daily` 含三种复权、`adj_factor`、`market_spot`、
+> `stock_weekly`、`stock_monthly`、`stock_minute` 字段级），2 张现有任何源
+> 都不支持、1 张本 token 权限不足——这 3 张不计入缺口。抓到并修复三个真实
+> bug：`daily()` 单位换算缺失、下载侧从未真正分发 `domains/` 覆盖、写入用
+> 整分区覆盖而非 upsert 导致多次编排写入互相覆盖。仍未做：一个月历史区间
+> 批量下载 + `golden config` 容差对拍（P2 完整验收标准的核心部分）；
+> AKShare（P3）。详见 P2 小节两轮"实际执行记录"。
 
 ---
 
@@ -366,14 +369,99 @@ verify：一个月的历史区间双跑通过 + 现有 market 相关测试全绿
      此环境的出口 IP 在多次真实调用后显然已经把配额用满，不会在本次会话内
      自行恢复，未做进一步重试（避免继续消耗配额）。
 
-6. **未覆盖**：market 域另外 6 张表（`stock_minute`/`call_auction`/
-   `stock_weekly`/`stock_monthly`/`market_spot`/`stock_suspend`/
-   `limit_price` 等，具体清单见 `docs/reference/table_inventory.csv`
-   domain=market_data 的行）；AKShare（P3）；一个月历史区间的批量下载与
-   `golden config` 容差对拍（这次只测了单日 3 symbol，量级验证足够但不构成
-   完整的"一个月历史区间双跑"）；`domains/market.py` 的 `fetch_stock_daily`
-   自定义编排（三种复权、单日全市场批量）未实现——这次只验证了单一
-   `adjust="none"` 路径。
+6. **未覆盖（第一轮结束时）**：market 域另外 6 张表；AKShare（P3）；一个月
+   历史区间的批量下载与 `golden config` 容差对拍；`fetch_stock_daily` 的三种
+   复权自定义编排未实现，只验证了 `adjust="none"`。
+
+**第二轮执行记录（2026-08-04，同日）：补完 market 域剩余表 + 复权编排。**
+
+范围：market 域 8 张表里，`stock_daily`/`adj_factor` 已在第一轮完成；这轮加
+`market_spot`/`stock_weekly`/`stock_monthly`/`stock_minute`（部分）；
+`stock_daily` 补上 `qfq`/`hfq`；`call_auction`/`stk_limit_price`/
+`stock_suspend` 三张判定为不可做（见下）。历史区间批量对拍仍未做，留待
+P2 之外或有更宽裕配额时补。
+
+1. **`call_auction` 不是代码问题，是本 token 权限问题**：真实调用
+   `pro.stk_auction()` 返回"抱歉，您没有接口(stk_auction)访问权限"——这个
+   端点需要更高的 Tushare 积分等级，不是免费/低等级 token 能用的。标记
+   `unsupported`，未实现，不是遗漏。`stk_limit_price`/`stock_suspend`
+   延续第一轮结论：现有任何 adapter（含 tushare）都没有实现，同样不做。
+
+2. **`stock_minute` 撞到比 IP 配额更严格的限制**：`pro.stk_mins()` 单独有
+   "1 次/小时"的调用频率上限（比整体 IP 配额独立、更严）。字段映射
+   （`ts_code/trade_time/vol/amount` → `symbol/date+time/volume/amount`）
+   已用一次真实调用验证正确，且反推真实数值量级确认 `stk_mins` 的
+   vol/amount **不需要**像 `daily()` 那样做 ×100/×1000 换算（5 分钟 bucket
+   量级加总后与当日总量同阶，若按手/千元换算会超出实际值一个数量级）——
+   但受限于 1 次/小时，`TushareSource.fetch("stock_minute", ...)` 的完整
+   下载→写→读没有在本轮自动化验证，也没有放进
+   `test_tushare_live_smoke.py`（放进去只会在第二次运行起持续失败，没有
+   价值）。
+
+3. **`market_spot`/`stock_weekly`/`stock_monthly` 真实调用全部成功**，字段
+   映射和单位（weekly/monthly 的 vol/amount 与 stock_minute 同理，不需要
+   daily() 那种换算，已用真实数值验证）。`market_spot` 的
+   `market_cap`/`circulating_market_cap`/`pe_ratio`/`pb_ratio` 四列
+   `pro.daily()` 不提供（需要另外合并 `daily_basic()` 端点），本轮留空——
+   与 `stock_daily` 的 `amplitude`/`turnover_rate` 是同一类已知缺口，不是
+   新问题。
+
+4. **复权编排抓到两个真实 bug，都已修复并补了回归测试**：
+
+   - **`engine.download_and_write` 原来完全没有分发 `domains/` 里
+     `fetch_<table>` 覆盖的机制**——P1 的 `View` 侧已经有"mixin 类体里有
+     同名方法就用它"的分发（见 `mixin.py::View.__getattr__`），但下载侧
+     只是在设计文档里画了图，从未真正接线。补了对称的机制：
+     `download_and_write(..., domains=[...])` 按 `fetch_<table名>` 反射查找
+     `domains` 参数里的类，找到就调用，找不到走默认单次
+     `fetch_table`+`write_table`。查找按方法名做，`engine.py` 源码里仍然
+     不出现任何具体表名，`test_engine_contains_no_table_names` 保持绿。
+   - **`writer.write_table` 原来用 `manager.write()`（整分区覆盖写），不是
+     `manager.upsert_write()`（读已有分区→合并去重→写回）**——`stock_daily`
+     的 `fetch_stock_daily` 编排要对同一分区（同一天）连续写 3 次（none/
+     qfq/hfq），用覆盖写时后一次会把前一次的数据整个抹掉，最后分区里
+     只剩最后写入的一种复权类型。改用 `upsert_write`/`upsert_write_meta`
+     后三种复权正确累加共存。
+
+     这两个 bug 都是**离线的假表测试测不出来的**——P1 阶段的假表测试只写了
+     一次（一张 remote、一张 derived，各写一次），不会触发"同一分区被
+     多次调用"的路径；只有在用真实数据验证一张需要多次编排调用的表
+     （`stock_daily` 的三种复权）时才会暴露。已经补了对应的离线回归测试
+     （`tests/data_v2/test_domain_dispatch.py`，用假 source 复现"多次写
+     同一分区"和"domains 分发"两条路径，不需要真实凭证也能跑，防止再退化）。
+
+   - `DownloadSource.fetch()` 协议加了一个通用的 `adjust: str | None = None`
+     参数（不是表名，是价格类表的通用维度），`data_download_v2/source.py`
+     不因此认识任何表名。
+
+5. **`data_v2/domains/market.py`**（约 45 行）：`MarketDataMixin` 只有一个
+   `fetch_stock_daily` 静态方法，调用 source 三次分别写。真实凭证验证：
+   `none`/`qfq` 通过（`qfq` 前复权以最新交易日为锚点，最新一天 qfq 价应等于
+   未复权价，已用真实数据验证这条性质成立）；`hfq` 与 `qfq` 走同一段代码、
+   只有 `adj` 字面量不同，当次会话在验证 `hfq` 时撞上 IP 配额，未独立发起
+   真实请求验证——但三种复权一起落盘、互不覆盖这条核心行为，已经用
+   `test_full_pipeline_with_three_adjust_types_via_domain_orchestration`
+   验证过一次真实端到端（含 `qfq`+`hfq`+`none` 三个真实请求都成功的那次）。
+
+6. **配额行为的补充观察**："最大 IP 数量 5 个"不是永久锁死——第一轮结束时
+   打满，本轮开始时探测已恢复正常，本轮又在约 10 次真实调用后再次打满。
+   看起来是某种滚动窗口或宽限配额，不是一次性硬限制，但具体规则（窗口
+   多长、限额多少）在本次验证范围内无法确定，也不打算靠试验去反推
+   （消耗配额且价值有限）。`tests/data_v2/test_tushare_live_smoke.py`
+   现有 9 个测试，正常情况下全部能跑，但连续跑容易把配额跑到打满导致
+   靠后的用例失败——这是账号限制的真实反映，不是测试设计缺陷。
+
+7. **未覆盖（第二轮结束时）**：一个月历史区间批量下载与 `golden config`
+   容差对拍；`stock_minute` 的完整下载写入验证（受限于 1 次/小时）；
+   `market_spot` 的估值四列、`stock_daily` 的 `amplitude`/`turnover_rate`
+   （均需合并 `daily_basic()`，本轮未做）；AKShare（P3）。
+
+   market 域 8 张表现状：`stock_daily`/`adj_factor`（`adj_factor` 属
+   valuation 域，非 market_data 域，但与 `stock_daily` 同批验证）/
+   `market_spot`/`stock_weekly`/`stock_monthly`/`stock_minute` 共 5+1 张
+   有真实取数实现（`stock_minute` 字段映射验证过、完整写入未验证）；
+   `call_auction` 因本 token 权限不足未实现；`stk_limit_price`/
+   `stock_suspend` 因现有任何源都不支持未实现——后 3 张不计入"应做未做"。
 
 ---
 

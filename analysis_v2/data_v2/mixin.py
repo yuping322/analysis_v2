@@ -45,6 +45,11 @@ def _default_reader(td: TableDef) -> Callable[..., pd.DataFrame]:
     的同构逻辑（唯一每表变量是 partition_by/storage_entity_col，均已在
     TableDef 里）。symbol 变体归一化（如 000001.SZ ↔ sz000001）留给后续
     真实 domain 迁移时按需补上，这里不预先实现未经真实表验证的规则。
+
+    去重用 td.primary_key 本身，不是猜 (entity_col, date_col) 两列——
+    stock_daily 的主键是 [symbol, date, adjust]，只按 symbol+date 去重会把
+    三种复权坍缩成一行（P2 用真实数据验证 fetch_stock_daily 时抓到的真实
+    bug，见 docs/plans/data_v2_migration_plan_20260803.md P2 执行记录）。
     """
 
     date_col = td.partition_by
@@ -66,7 +71,7 @@ def _default_reader(td: TableDef) -> Callable[..., pd.DataFrame]:
                 where[date_col] = (start_date, end_date) if end_date else (start_date, None)
         df = self.manager.read(td.name, where=where)
         if date_col and not df.empty and date_col in df.columns:
-            dedup_cols = [c for c in (entity_col, date_col) if c and c in df.columns]
+            dedup_cols = [c for c in td.primary_key if c in df.columns]
             df = df.sort_values(date_col).drop_duplicates(
                 subset=dedup_cols or [date_col], keep="last"
             )

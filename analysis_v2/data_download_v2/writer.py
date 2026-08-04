@@ -16,7 +16,14 @@ if TYPE_CHECKING:
 
 
 def write_table(manager: StoreManager, td: TableDef, raw: pd.DataFrame) -> int:
-    """应用 `td.transform`（如有）后按 `td.partition_by` 落分区，返回写入行数。"""
+    """应用 `td.transform`（如有）后按 `td.partition_by` 落分区，返回写入行数。
+
+    走 `upsert_write`（读已有分区 → 合并去重 → 写回），不是整分区覆盖的
+    `write`——同一分区被多次调用（例如某张价格表按多个复权维度各写一次、
+    或者分批下载同一天的不同 symbol）必须累加，不能后一次覆盖前一次。这是
+    用真实数据验证一张多复权表的自定义取数编排时抓到的真实 bug，见
+    docs/plans/data_v2_migration_plan_20260803.md P2 执行记录。
+    """
     if raw is None or raw.empty:
         return 0
     df = td.transform(raw) if td.transform is not None else raw
@@ -25,8 +32,6 @@ def write_table(manager: StoreManager, td: TableDef, raw: pd.DataFrame) -> int:
     if td.partition_by and td.partition_by in df.columns:
         total = 0
         for value, group in df.groupby(td.partition_by):
-            manager.write(td.name, group, partition_value=str(value))
-            total += len(group)
+            total += manager.upsert_write(td.name, group, partition_value=str(value))
         return total
-    manager.write(td.name, df, partition_value=None)
-    return len(df)
+    return manager.upsert_write_meta(td.name, df)
