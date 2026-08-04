@@ -1915,9 +1915,6 @@ def validate_date_field_dtype(df: "pd.DataFrame", col: str) -> "pd.DataFrame":
 def _auto_generate_storage_readers():
     from analysis_v2.schemas import TABLES as _T
 
-    # Force import of news_event so its tables are registered before auto-generation
-    from analysis_v2.schemas import news_event  # noqa: F401
-
     auto_methods = set()
     # Methods manually defined in StorageDataSource take precedence
     # over auto-generated readers. Check if a method is already defined

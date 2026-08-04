@@ -201,17 +201,17 @@ class TestAnalystReportSchema:
     """ANALYST_REPORT schema 清理 —— Fix 3."""
 
     def test_no_author_field(self):
-        from analysis_v2.schemas.news_event import ANALYST_REPORT
-        assert "author" not in ANALYST_REPORT.schema
+        from analysis_v2.schemas import get_table_schema
+        assert "author" not in get_table_schema("analyst_report").schema
 
     def test_no_target_price_field(self):
-        from analysis_v2.schemas.news_event import ANALYST_REPORT
-        assert "target_price" not in ANALYST_REPORT.schema
+        from analysis_v2.schemas import get_table_schema
+        assert "target_price" not in get_table_schema("analyst_report").schema
 
     def test_expected_fields_present(self):
-        from analysis_v2.schemas.news_event import ANALYST_REPORT
+        from analysis_v2.schemas import get_table_schema
         expected = {"symbol", "pub_date", "title", "broker", "rating", "url", "_source"}
-        actual = set(ANALYST_REPORT.schema.keys())
+        actual = set(get_table_schema("analyst_report").schema.keys())
         assert expected.issubset(actual), f"Missing: {expected - actual}"
 
 

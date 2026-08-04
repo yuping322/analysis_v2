@@ -128,6 +128,23 @@ class TableDef:
     api_expose: bool = True  # 是否进入 data/__init__.py 的 _API_METHODS
 
 
+def resolve_route_method(td: TableDef) -> str:
+    """路由用的方法名：始终能推导出一个名字（哪怕 provider_method 是 None 语义）。"""
+    if td.provider_method:
+        return td.provider_method
+    return f"get_{td.name}"
+
+
+def resolve_provider_method(td: TableDef) -> str | None:
+    """喂给 CacheTable.provider_method 的方法名。
+
+    provider_method is None 时显式返回 None（该表只能走自定义 fetch handler）。
+    """
+    if td.provider_method is None:
+        return None
+    return resolve_route_method(td)
+
+
 def table_def_to_cache_table(td: TableDef, method: str | None) -> CacheTable:
     """把 TableDef 转换成与手写 CacheTable 完全等价的对象。
 

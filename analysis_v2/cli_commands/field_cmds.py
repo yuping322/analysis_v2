@@ -37,19 +37,8 @@ _INTERNAL_META_COLS = frozenset({"_source", "_merge_symbol", "adjust", "freq"})
 
 
 def _ensure_schemas_loaded() -> None:
-    """触发所有 schema 模块 import，确保 TABLES 已注册。
-
-    schemas/__init__.py 已经串起来 daily/event/meta/monthly/...，
-    但调用方如果是裸 Python 进程，显式触发更稳。
-    """
-    import analysis_v2.schemas.daily
-    import analysis_v2.schemas.event
-    import analysis_v2.schemas.meta
-    import analysis_v2.schemas.monthly
-    import analysis_v2.schemas.news_event
-    import analysis_v2.schemas.quarterly
-    import analysis_v2.schemas.snapshot
-    import analysis_v2.schemas.theme  # noqa: F401
+    """TABLES 在 analysis_v2.schemas 包 import 时已从 contracts/ 自动派生填充。"""
+    import analysis_v2.schemas  # noqa: F401
 
 
 @dataclass

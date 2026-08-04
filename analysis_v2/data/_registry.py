@@ -25,6 +25,8 @@ from ..schemas.base import (
     OperationDef,
     RetrySpec,
     TableDef,
+    resolve_provider_method as _fetcher_method_for_table,
+    resolve_route_method as _method_for_table,
     table_def_to_cache_table,
 )
 
@@ -79,13 +81,6 @@ class RegistrySnapshot:
     source_factories: dict[str, Callable[[], Any]]
 
 
-def _method_for_table(td: TableDef) -> str:
-    """路由用的方法名：始终能推导出一个名字（哪怕 provider_method 是 None 语义）。"""
-    if td.provider_method:
-        return td.provider_method
-    return f"get_{td.name}"
-
-
 def _is_trivial_not_implemented(func: Any) -> bool:
     """判断一个直接定义在 adapter 类上的方法是否只是 `raise NotImplementedError(...)`。
 
@@ -120,17 +115,6 @@ def _is_trivial_not_implemented(func: Any) -> bool:
     exc = stmt.exc
     call_func = exc.func if isinstance(exc, ast.Call) else exc
     return isinstance(call_func, ast.Name) and call_func.id == "NotImplementedError"
-
-
-def _fetcher_method_for_table(td: TableDef) -> str | None:
-    """喂给 CacheTable.provider_method / fetcher._auto_handler 的方法名。
-
-    provider_method is None 时显式返回 None（该表只能走自定义 fetch handler），
-    即便 Mixin 里恰好存在同名方法（用于路由）也不代表有标准 auto-handler。
-    """
-    if td.provider_method is None:
-        return None
-    return _method_for_table(td)
 
 
 class AutoRegistry:

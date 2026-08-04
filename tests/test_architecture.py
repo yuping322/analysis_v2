@@ -401,7 +401,7 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     "core.console", "core.dim_score_cache", "core.eval_config",
     "core.factor_cache", "core.field_mapping", "core.ic_core",
     "core.logging_config", "core.panel", "core.run_context", "schemas",
-    "schemas.base", "schemas.daily", "schemas.factor_schemas",
+    "schemas.base", "schemas.factor_schemas",
     "core.store.manager", "core.store.normalize", "core.store.parquet",
     "core.symbols", "core.theme_cache", "core.theme_config", "core.transform",
     "core.types",

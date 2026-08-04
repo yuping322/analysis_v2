@@ -21,7 +21,6 @@ from analysis_v2.core.config import (
     COMMODITY_FUTURES_TS_CODES,
 )
 from analysis_v2.schemas import get_table_schema
-from analysis_v2.schemas.daily import COMMODITY_FUTURES_DAILY
 from analysis_v2.data import _API_METHODS
 from analysis_v2.data.abstract_data_source import AbstractDataSource
 from analysis_v2.data.router import AutoDataSource, _ROUTER_CATEGORY
@@ -91,10 +90,10 @@ class TestFuturesSchema:
         assert schema is not None
 
     def test_table_name(self):
-        assert COMMODITY_FUTURES_DAILY.name == "commodity_futures_daily"
+        assert get_table_schema("commodity_futures_daily").name == "commodity_futures_daily"
 
     def test_schema_columns(self):
-        schema = COMMODITY_FUTURES_DAILY.schema
+        schema = get_table_schema("commodity_futures_daily").schema
         expected = {
             "symbol": "string",
             "date": "date",
@@ -110,19 +109,19 @@ class TestFuturesSchema:
             assert schema[col] == dtype, f"{col}: expected {dtype}, got {schema[col]}"
 
     def test_primary_key(self):
-        assert COMMODITY_FUTURES_DAILY.primary_key == ["symbol", "date"]
+        assert get_table_schema("commodity_futures_daily").primary_key == ["symbol", "date"]
 
     def test_provider_method(self):
-        assert COMMODITY_FUTURES_DAILY.provider_method == "get_commodity_futures_daily"
+        assert get_table_schema("commodity_futures_daily").provider_method == "get_commodity_futures_daily"
 
     def test_no_extra_unexpected_columns(self):
         allowed = {"symbol", "date", "open", "high", "low", "close", "volume", "open_interest", "_source"}
-        actual = set(COMMODITY_FUTURES_DAILY.schema.keys())
+        actual = set(get_table_schema("commodity_futures_daily").schema.keys())
         extra = actual - allowed
         assert not extra, f"Unexpected columns in schema: {extra}"
 
     def test_table_has_storage_entity_col(self):
-        assert COMMODITY_FUTURES_DAILY.storage_entity_col == "symbol"
+        assert get_table_schema("commodity_futures_daily").storage_entity_col == "symbol"
 
 
 # =========================================================================

@@ -29,7 +29,7 @@ from ..core.types import (
 )
 from ._error import log_api_error
 from ._registry import RegistryMeta
-from .contracts import (
+from ..schemas.contracts import (
     auxiliary as _c_auxiliary,
     concept as _c_concept,
     corporate_event as _c_corporate_event,

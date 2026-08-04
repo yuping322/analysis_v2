@@ -2,7 +2,7 @@
 
 > 日期：2026-08-03
 > 配套设计：`docs/design/data_v2_and_data_download_v2_20260803.md`
-> 状态：待评审，未开工
+> 状态：P0.1 已完成（2026-08-04），P0.2 起未开工
 
 ---
 
@@ -39,7 +39,7 @@
 目标：把旧包整理到"可被机械搬迁"的状态。这一步全部在 `data/` `schemas/` 内完成，
 不新建任何目录，随时可停。
 
-### P0.1 消除 107 张表的双份定义
+### P0.1 消除 107 张表的双份定义 —— 已完成
 
 `schemas/base.py:131` 已有 `table_def_to_cache_table()`，`AutoRegistry._build_cache_tables()`
 已经在用它从 `TableDef` 派生 `CacheTable`。但 `schemas/*.py` 里 107 个手写 `CacheTable`
@@ -59,6 +59,44 @@ verify：`pytest -v`（全绿）+ diff 报告零差异 + `list_tables()` 返回 
 
 > 这一步本身就有独立价值：即使后面的 v2 一行不写，重复也已经消掉了。
 > 差异报告可能暴露真实 bug（两边漂移的字段），先看报告再决定。
+
+**实际执行记录（2026-08-04）：**
+
+1. diff 脚本跑出零差异，107 张表逐字段全等，直接进入第 3 步。
+2. 计划里写"TABLES 改由 AutoRegistry 派生填充"，实际改成了 `schemas/__init__.py`
+   直接遍历 `contracts/*.py` 的 `TableDef` 派生——不经过 `AutoRegistry`。原因：
+   `AutoRegistry`（`data/_registry.py`）活在 `analysis_v2.data` 包里，import 它会
+   触发 `data/__init__.py` 拉入 `abstract_data_source.py`（要 pandas + 全部
+   adapter）。而 `schemas/base.py` 头部明确写着"零依赖层"，`core/store/duckdb.py`
+   等 Layer 0 模块依赖这个特性。经确认 `data/contracts/*.py` 本身零依赖（只碰
+   `schemas.base` 和 stdlib），只是物理上放错了目录（在 `data/` 下面）才被迫拖着
+   pandas——顺带把这个目录问题也修了：
+   - `git mv analysis_v2/data/contracts analysis_v2/schemas/contracts`
+   - `_method_for_table`/`_fetcher_method_for_table` 两个纯函数（只碰 `TableDef`）
+     从 `data/_registry.py` 搬到 `schemas/base.py`，改名
+     `resolve_route_method`/`resolve_provider_method`；`_registry.py` 改为从
+     `schemas.base` 导入并用别名保持调用点不变
+   - `abstract_data_source.py` 的 `from .contracts import (...)` 改为
+     `from ..schemas.contracts import (...)`
+3. 删除 8 个手写文件（`schemas/{daily,event,meta,monthly,news_event,quarterly,
+   snapshot,theme}.py`，共 107 个 `CacheTable` + 全部 `.register()` 调用）。
+4. 顺带发现并删除了 `storage.py::_auto_generate_storage_readers()` 里一行防御性
+   `from analysis_v2.schemas import news_event`（"强制触发注册"，在新的无条件
+   派生模型下已不需要）——这个函数本身就是设计文档 §3.1"读取自动生成"那条的
+   现状雏形，证明了方向是对的。
+5. 修了 6 处因目录搬迁/文件删除断裂的引用：`cli_commands/{data,field_cmds,
+   schema_cmds}.py`、`tests/{test_architecture,test_commodity_futures_data,
+   test_data_quality_fixes}.py`。
+6. 验证：全量 `pytest`（9626 项）在这个沙箱环境里会稳定撞到一个与本次改动无关
+   的已知环境问题（`py_mini_racer` V8 isolate 析构和 akshare `demjson` 解析器的
+   线程竞争，SIGILL/SIGSEGV，`data/__init__.py` 顶部注释已经预警过 ARM/沙箱
+   兼容性问题），全量跑不完。改为跑覆盖改动面的子集
+   （`tests/data/`、`tests/core/test_schema_*`、`tests/contract/`、
+   `tests/test_architecture.py` 等），排除那个必崩的测试文件后跑出 15 个失败；
+   把这 15 个失败原样跑在改动前的基线上（`git stash` 隔离），**结果完全一致**——
+   全部 pre-existing，本次改动零新增失败。
+7. 一次性脚本按 CLAUDE.md 规范用完即删；差异报告
+   （`docs/reference/table_def_parity_report.md`）作为验收证据保留。
 
 ### P0.2 生成 107 张表的迁移清单
 

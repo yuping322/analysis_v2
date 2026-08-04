@@ -1,7 +1,34 @@
 from __future__ import annotations
 
-from . import daily, event, meta, monthly, news_event, quarterly, snapshot, theme
-from .base import TABLES, CacheTable, TableRegistry
+import importlib
+import pkgutil
+
+from . import contracts
+from .base import TABLES, CacheTable, TableDef, TableRegistry, table_def_to_cache_table
+from .base import resolve_provider_method as _resolve_provider_method
+
+
+def _load_all_table_defs() -> list[TableDef]:
+    """遍历 contracts/ 下全部 domain 模块，收集所有 TableDef。
+
+    每个 domain 模块的公共契约是模块级 `TABLES: list[TableDef]`
+    （见 data_v2_and_data_download_v2_20260803.md）。新增 domain 文件
+    不需要在这里登记——pkgutil 自动发现。
+    """
+    table_defs: list[TableDef] = []
+    for _, module_name, _ in pkgutil.iter_modules(contracts.__path__):
+        module = importlib.import_module(f"{contracts.__name__}.{module_name}")
+        table_defs.extend(getattr(module, "TABLES", []))
+    return table_defs
+
+
+def _populate_tables() -> None:
+    """TableDef 是唯一事实源；CacheTable 全部由它派生，不再手写。"""
+    for td in _load_all_table_defs():
+        TABLES.register(table_def_to_cache_table(td, _resolve_provider_method(td)))
+
+
+_populate_tables()
 
 # Convention: the partition_by column is the table's primary time dimension.
 # Different tables use different field names because the semantics differ:

@@ -2057,7 +2057,7 @@ def _cmd_fix(args: argparse.Namespace) -> int:
     import pyarrow.parquet as pq
 
     from analysis_v2.core.config import CACHE_DIR as _CACHE_DIR
-    from analysis_v2.schemas.daily import TABLES as _TABLES
+    from analysis_v2.schemas import TABLES as _TABLES
     from analysis_v2.core.store.manager import StoreManager as _StoreManager
 
     store = _StoreManager(_CACHE_DIR / "market_data", table_registry=_TABLES)

@@ -43,14 +43,8 @@ _SCHEMA_FILES = [
 
 
 def _ensure_schemas_loaded() -> None:
-    """Import all schema modules to populate TABLES registry."""
-    import analysis_v2.schemas.daily  # noqa: F401
-    import analysis_v2.schemas.event  # noqa: F401
-    import analysis_v2.schemas.meta  # noqa: F401
-    import analysis_v2.schemas.monthly  # noqa: F401
-    import analysis_v2.schemas.news_event  # noqa: F401
-    import analysis_v2.schemas.quarterly  # noqa: F401
-    import analysis_v2.schemas.snapshot  # noqa: F401
+    """TABLES 在 analysis_v2.schemas 包 import 时已从 contracts/ 自动派生填充。"""
+    import analysis_v2.schemas  # noqa: F401
 
 
 def _schemas_dir() -> Path:
