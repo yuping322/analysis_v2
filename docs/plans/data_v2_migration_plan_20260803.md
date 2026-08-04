@@ -8,9 +8,15 @@
 > `stock_weekly`、`stock_monthly`、`stock_minute` 字段级），2 张现有任何源
 > 都不支持、1 张本 token 权限不足——这 3 张不计入缺口。抓到并修复三个真实
 > bug：`daily()` 单位换算缺失、下载侧从未真正分发 `domains/` 覆盖、写入用
-> 整分区覆盖而非 upsert 导致多次编排写入互相覆盖。仍未做：一个月历史区间
-> 批量下载 + `golden config` 容差对拍（P2 完整验收标准的核心部分）；
-> AKShare（P3）。详见 P2 小节两轮"实际执行记录"。
+> 整分区覆盖而非 upsert 导致多次编排写入互相覆盖。
+> P3 起步（同日第三轮）：AKShare 不需要 token、不受 Tushare 配额影响，做了
+> `stock_daily` 一张表的 capability spike + 拆源第一步（只实现新浪上游，
+> 东方财富被沙箱代理拦截，腾讯的 amount 是估算值精度较差未实现）。真实双跑
+> 印证了"拆源"的价值：旧 adapter 默认落到腾讯，amount 与真实值有约 0.27%
+> 系统性偏差。"切源归引擎"（P3 第 3 步）未做，如实标记。
+> 仍未做：一个月历史区间批量下载 + `golden config` 容差对拍（P2 完整验收
+> 标准的核心部分）；AKShare 的其余表和上游、切源协调组件（P3 剩余部分）。
+> 详见 P2/P3 小节各轮"实际执行记录"。
 
 ---
 
@@ -477,6 +483,66 @@ verify：注入"tushare 主源失败"，断言引擎调了 akshare 且 raw manif
 > 这是整个迁移最重的体力活（akshare_adapter 6477 行）。如果 P3 拖太久，可以先只
 > 迁 tushare 把 P4 推进起来，akshare 单独排期——但"切源归引擎"在 P4 完成前只是
 > 纸面承诺，不要在文档里当既成事实。
+
+**实际执行记录（2026-08-04，同日第三轮）：只做了 stock_daily 一张表的 capability
+spike + 拆源第一步，"切源归引擎"（第 3 步）未做，如实标记为纸面承诺。**
+
+范围：AKShare 不需要 token，不受 Tushare 那个"最大 IP 数量 5 个"配额影响——
+这是切到 AKShare 的直接原因（避免被 Tushare 配额卡住整个验证节奏）。
+
+1. **capability spike 结果：东方财富端点被这个沙箱的出口代理拦截**。
+   `ak.stock_zh_a_hist`（走 `push2his.eastmoney.com`）返回
+   `ProxyError: Unable to connect to proxy... Remote end closed connection`；
+   按 `/root/.ccr/README.md` 的指引（被拦截的目的地不重试、不绕过，报告
+   即可），未做进一步尝试。腾讯（`proxy.finance.qq.com`）和新浪的接口都能
+   访问。
+
+2. **拆源第一步：只实现了新浪上游**（`data_v2/sources/akshare.py::AKShareSinaSource`，
+   `name="akshare_sina"`，约 65 行）。腾讯上游能访问但没做——旧 adapter 自己的
+   注释早就说明腾讯的 `amount` 字段是用 `volume×close` 估算出来的，不是真实
+   成交额；真实双跑证实了这一点（见下），新浪的数据已经独立验证是真实值，
+   没必要再实现一个已知精度更差的源。东方财富上游（旧 adapter 里数据最完整，
+   有真实 turnover_rate）因代理拦截，留到网络策略放开时再做。
+
+3. **双跑发现一个有意思的结果，不是 bug，是印证了"拆源"这件事本身的价值**：
+   旧 `akshare_adapter.get_stock_daily` 的内部 fallback 链默认先打腾讯（为了
+   吞吐量，见该文件自己的注释），对 000001.SZ/600000.SH 两只真实股票、同一
+   真实交易日的对比：
+
+   | 字段 | 旧 adapter（落到腾讯） | 新 AKShareSinaSource（新浪） |
+   |---|---|---|
+   | open/high/low/close | 完全一致 | 完全一致 |
+   | volume | 106,085,100 | 106,085,094（差 6，可忽略） |
+   | amount | 1,232,709,000（腾讯估算） | 1,229,340,000（新浪真实值，与 Tushare 独立验证的真实值一致） |
+
+   amount 差了约 0.27%——不是随机误差，是腾讯用 `volume×close` 估算导致的
+   系统性偏差（旧 adapter 注释里早就写明）。旧系统"内部静默换路"意味着调用方
+   拿到的可能是精度较差的估算值而不自知；拆源之后，调用方显式选择
+   `AKShareSinaSource`，知道自己拿到的是哪个上游、什么精度。
+
+4. **AKShare-新浪端点不需要任何单位换算**（volume 已是股、amount 已是元、
+   turnover 已是 0-1 比率），比 Tushare 的 `daily()` 简单——但不返回
+   pre_close/change/change_pct/amplitude。这四列现在统一由
+   `schemas/contracts/market_data.py::stock_daily` 新增的
+   `transform=_fill_missing_daily_derived_fields`（延迟 import
+   `core.store.normalize.compute_missing_derived_fields`，不破坏 schemas
+   包的零依赖）补算——同一张表被两个字段完整度不同的源写入时，派生列的
+   缺口在 `TableDef.transform` 这一处统一处理，不需要每个 Source 各自算
+   一遍，也不需要 Source 做design 明确禁止的派生列计算。
+
+5. **验证方式**：`tests/data_v2/test_akshare_live_smoke.py`（2 个测试）+
+   `tests/data_v2/test_stock_daily_transform.py`（2 个测试，离线）。AKShare
+   没有 token 可判断 skip，测试改成按连接异常 skip（免费抓取源没有正式
+   SLA，网络波动是真实环境信号不是代码 bug，但也不该让离线 CI 因为网络波动
+   变红）。真实调用验证：新浪返回的开高低收与 Tushare 独立确认过的真实值
+   完全一致（两个完全独立数据源交叉印证）；turnover 数值范围符合"是比率
+   不是百分比"的预期。
+
+6. **未做（第 3 步"切源归引擎"）**：主源失败时引擎自动换备源、raw manifest
+   记录多次请求——这需要一个显式的"多源协调"组件（design 文档里提到但
+   `data_download_v2` 还没有），是比"新加一个 Source 类"更大的一块，本轮
+   没做，如实标记为纸面承诺，不在文档里当既成事实。腾讯上游、东方财富上游
+   （待代理策略放开）、除 stock_daily 外的其它表的 AKShare 实现，均未做。
 
 ---
 

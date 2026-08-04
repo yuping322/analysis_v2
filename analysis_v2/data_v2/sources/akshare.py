@@ -1,0 +1,105 @@
+"""AKShareSinaSource：实现 data_download_v2.DownloadSource 协议。
+
+AKShare 本身是"腾讯/新浪/东方财富"等多个上游的聚合库，不是一个数据源。
+旧 `akshare_adapter.py::get_stock_daily` 内部在三者之间静默 fallback、
+精度不同（见该文件 `_daily_by_tencent`/`_daily_by_sina`/`_daily_by_em` 三个
+方法的注释）。新栈按设计文档 §4、§7.1 的要求拆源：一个真实上游一个 Source，
+切源是引擎的调度决策，不是 Source 内部行为。
+
+本文件只实现新浪（sina）上游，`name = "akshare_sina"`。
+
+环境约束（2026-08-04 真实验证）：这个沙箱的出口代理不放行东方财富的
+`push2his.eastmoney.com`（`ProxyError`，连接被重置）；腾讯 `proxy.finance.qq.com`
+和新浪的新浪财经接口都可正常访问。按 `/root/.ccr/README.md` 的指引，被拦截
+的目的地不重试、不绕过——东财上游（`akshare_eastmoney.py`）留到网络策略
+允许时再做。腾讯上游因为 `amount` 字段实际是用 volume×close 估算的（不是
+真实成交额，见旧 adapter 注释），精度不如新浪，暂不实现——新浪一家的真实
+数据已经过与 Tushare 独立验证完全一致（symbol/volume/amount 逐字段比对，见
+docs/plans/data_v2_migration_plan_20260803.md P3 执行记录）。
+
+新浪端点（`ak.stock_zh_a_daily`）不返回 pre_close/change/change_pct/
+amplitude，也不需要任何单位换算（volume 已是股、amount 已是元、turnover
+已是 0-1 的比率，均用真实数据反推验证）——缺的四列由
+`schemas/contracts/market_data.py::stock_daily` 的
+`transform=compute_missing_derived_fields` 统一补算，不在 Source 里做
+（Source 不做派生列计算，见 §4）。
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from ...core.date_utils import tushare_date
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    import pandas as pd
+
+_STOCK_DAILY_COLUMNS = [
+    "symbol", "date", "open", "high", "low", "close", "volume", "amount",
+    "turnover_rate", "adjust", "_source",
+]
+
+
+def _split_symbol(symbol: str) -> tuple[str, str]:
+    """"000001.SZ" -> ("sz", "000001")；"600000.SH" -> ("sh", "600000")。"""
+    code, _, exchange = symbol.partition(".")
+    return exchange.lower(), code
+
+
+class AKShareSinaSource:
+    """`data_download_v2.DownloadSource` 协议的 AKShare-新浪实现。"""
+
+    name = "akshare_sina"
+
+    def fetch(
+        self,
+        table: str,
+        start: str | None,
+        end: str | None,
+        symbols: Sequence[str] | None,
+        adjust: str | None = None,
+    ) -> pd.DataFrame:
+        if table == "stock_daily":
+            return self._fetch_stock_daily(start, end, symbols, adjust)
+        raise ValueError(f"AKShareSinaSource 不支持表 {table!r}")
+
+    def _fetch_stock_daily(
+        self,
+        start: str | None,
+        end: str | None,
+        symbols: Sequence[str] | None,
+        adjust: str | None,
+    ) -> pd.DataFrame:
+        import akshare as ak  # noqa: PLC0415
+        import pandas as pd  # noqa: PLC0415
+
+        adj_map: dict[str | None, str] = {"qfq": "qfq", "hfq": "hfq", None: "", "none": ""}
+        ak_adjust = adj_map.get(adjust, "")
+        ts_start = tushare_date(start) if start else "19900101"
+        ts_end = tushare_date(end) if end else "20500101"
+
+        frames: list[Any] = []
+        for symbol in symbols or []:
+            exchange, code = _split_symbol(symbol)
+            raw = ak.stock_zh_a_daily(
+                symbol=f"{exchange}{code}",
+                start_date=ts_start,
+                end_date=ts_end,
+                adjust=ak_adjust,
+            )
+            if raw is None or raw.empty:
+                continue
+            raw = raw.copy()
+            raw["symbol"] = symbol
+            frames.append(raw)
+        if not frames:
+            return pd.DataFrame(columns=_STOCK_DAILY_COLUMNS)
+
+        df = pd.concat(frames, ignore_index=True)
+        df = df.rename(columns={"turnover": "turnover_rate"})
+        df["date"] = pd.to_datetime(df["date"]).dt.strftime("%Y-%m-%d")
+        df["adjust"] = adjust or "none"
+        df["_source"] = "akshare_sina"
+        return df[_STOCK_DAILY_COLUMNS]
