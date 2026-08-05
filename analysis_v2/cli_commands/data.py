@@ -959,12 +959,20 @@ def _cmd_sync_v2_internal(args: argparse.Namespace) -> int:
     view = build_view([td], base_dir=v2_base_dir)
     source = TushareSource()
     ctx = FetchContext(start=start, end=end, symbols=symbols)
+    download_failed = False
     try:
         n = download_and_write(td, source, view.manager, ctx, domains=[MarketDataMixin])
+        print(f"[engine=v2] 写入行数: {n}")
     except Exception as e:
+        download_failed = True
         print(f"[engine=v2] 下载失败: {type(e).__name__}: {e}")
-        return 1
-    print(f"[engine=v2] 写入行数: {n}")
+        if not getattr(args, "compare_legacy", False):
+            return 1
+        print(
+            "[engine=v2] --compare-legacy 已指定，继续用已经落盘的部分数据"
+            "（如果有）做对拍，不是完整跑通，只是配额/网络失败时不浪费"
+            "已经拿到的真实数据"
+        )
 
     if getattr(args, "compare_legacy", False):
         return _compare_v2_vs_legacy_stock_daily(symbols, start, end, v2_base_dir)
@@ -993,11 +1001,10 @@ def _compare_v2_vs_legacy_stock_daily(
     ctx = LegacyFetchContext(symbols=symbols, start_date=start_dt, end_date=end_dt, force=True)
     try:
         legacy_n = fetcher._fetch_stock_daily(ctx)
+        print(f"[compare-legacy] legacy 写入行数: {legacy_n}")
     except Exception as e:
         print(f"[compare-legacy] legacy 下载失败: {type(e).__name__}: {e}")
-        shutil.rmtree(legacy_base_dir, ignore_errors=True)
-        return 1
-    print(f"[compare-legacy] legacy 写入行数: {legacy_n}")
+        print("[compare-legacy] 继续用两边已经落盘的部分数据做对拍")
 
     try:
         from analysis_v2.data_v2 import build_view
@@ -1038,7 +1045,9 @@ def _print_diff_report(v2_df, legacy_df, key_cols: list[str]) -> bool:  # noqa: 
             print(f"[diff] FAIL: key 列 {col!r} 缺失，无法对齐比较")
             return False
 
-    common_cols = sorted((v2_cols & legacy_cols) - set(key_cols))
+    # _source 记的是"哪条链路写的"，两边天然不同（这是它存在的目的，不是
+    # 该消除的差异），不拿来比较；真正要验证的是行情数值本身一致。
+    common_cols = sorted((v2_cols & legacy_cols) - set(key_cols) - {"_source"})
     v2_idx = v2_df.set_index(key_cols)
     legacy_idx = legacy_df.set_index(key_cols)
 
@@ -1057,7 +1066,7 @@ def _print_diff_report(v2_df, legacy_df, key_cols: list[str]) -> bool:  # noqa: 
         legacy_vals = legacy_idx.loc[shared_keys, col]
         if pd.api.types.is_numeric_dtype(v2_vals) and pd.api.types.is_numeric_dtype(legacy_vals):
             diff_mask = ~(
-                (v2_vals - legacy_vals).abs() < 1e-6
+                ((v2_vals - legacy_vals).abs() < 1e-6)
                 | (v2_vals.isna() & legacy_vals.isna())
             )
         else:
