@@ -7,6 +7,7 @@ from __future__ import annotations
 from .context import FetchContext
 from .engine import download_and_write, fetch_table
 from .plan import PlanConflictError, build_sync_plan_stages
+from .production import download_and_write_managed
 from .source import DownloadSource
 from .writer import write_table
 
@@ -16,6 +17,7 @@ __all__ = [
     "PlanConflictError",
     "build_sync_plan_stages",
     "download_and_write",
+    "download_and_write_managed",
     "fetch_table",
     "write_table",
 ]

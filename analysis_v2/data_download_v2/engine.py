@@ -5,9 +5,11 @@ test_engine_contains_no_table_names）：本文件不得出现任何具体表名
 新增表只改 `schemas/contracts/<domain>.py`（加 TableDef）+ 可选
 `data_v2/domains/<domain>.py`（例外覆盖），本文件零改动。
 
-刻意精简：增量跳过、并发、限频、重试、切源仍是 fetcher.py 的能力，留给
-P4 迁移真实 domain 时按需搬运并用真实表验证（见执行计划 P1.2）。这里先
-证明"TableDef.source → 输入 → transform → 写"这条链的形状能跑通。
+刻意精简：`download_and_write` 只是最小编排（fetch → write），不含增量
+跳过/并发/重试——这些是生产环境必需的能力，但会让这个最小契约变复杂，
+所以放在同目录下的 `production.py`（同样受这个文件头顶的不变量约束）里
+作为一层可选的编排包装，不改这里的签名/行为。见
+docs/plans/data_v2_migration_plan_20260803.md P4 "补齐生产能力" 执行记录。
 """
 
 from __future__ import annotations
