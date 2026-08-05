@@ -4,8 +4,9 @@ docs/design/data_v2_and_data_download_v2_20260803.md §4）。
 主入口 data_v2/sources/tushare.py::TushareSource.fetch() 按表名分发到这里的
 FETCHERS 字典。
 
-FETCHERS 只有一个 key：dragon_tiger。trading_event 域其余表在 tushare 侧不
-实现，原因逐表说明（不是遗漏）：
+FETCHERS 覆盖 dragon_tiger + limit_data/limit_up_pool/limit_down_pool/
+limit_stats（2026-08-05 补，见下方"涨跌停四张表"）。trading_event 域其余表
+在 tushare 侧不实现，原因逐表说明（不是遗漏）：
 
 - **block_trade**：provider_method 是 `get_block_deal`（date+symbol 维度的
   个股大宗交易），但旧 adapter 里这个方法是纯 stub——
@@ -31,15 +32,36 @@ FETCHERS 只有一个 key：dragon_tiger。trading_event 域其余表在 tushare
   从未出现过的端点、自己拼一套映射（那是编造，不是研究）。akshare 侧
   （ak.stock_lhb_stock_detail_em）有旧 adapter 已经在用的真实经纪商明细
   实现，见 _akshare_trading_event.py。
-- **limit_stats**：schema 要求聚合统计（limit_up_count/limit_down_count/
-  break_upboard_count/break_downboard_count 四个计数列），但旧 adapter 的
-  get_limit_stats()（tushare_adapter.py:1767）实际调用的是
-  `pro.limit_list_d()`——这与 get_limit_list()/limit_up_pool 是同一个个股
-  涨跌停明细端点，返回的是逐股票行，不是按日聚合的计数。这与
-  table_inventory.csv 标记为 likely_local_compute=True 的
-  limit_data/limit_up_pool/limit_down_pool 三张表性质相同（本任务已被
-  指示跳过）：真正的聚合计数需要在本地对涨跌停明细做 groupby 计数，是"本地
-  算出来的数据"，不是 Source 该做的远程取数，且不在本次任务范围内。
+
+**涨跌停四张表（2026-08-05，真实调用验证，trade_date=20260803）——更正
+P4 第一批的错误结论**：上一批把这四张表标记为"本地计算表，不该建
+Source"，理由是 schema 要求 first_time/last_time/open_times 这类盘中数据，
+`pro.limit_list_d()` 只是"逐股票明细，不是按日聚合"。真实调用后发现这个
+结论只对了一半：`limit_list_d()` 确实是逐股票行，但**这些行本身就带
+first_time/last_time/open_times/limit_times 这些盘中字段**（Tushare 服务端
+用 tick 数据算好的，不是本地能从 stock_daily 的收盘价推出来的——
+`stock_daily` 完全不含盘中时间信息）。也就是说这四张表恰恰**不能**用
+`source="stock_daily"+transform` 做本地计算，必须走远程调用；`limit_stats`
+需要的是"对同一次 `limit_list_d()` 返回结果做本地 groupby 计数"，这是
+Source 内部对自己刚拉回来的数据做整形（和 `_fetch_index_spot` 的
+groupby-tail 是同一类操作），不是"读取另一张已落盘表再算"，不违反
+"Source 不做跨表派生"的约束。
+
+真实返回列（trade_date, ts_code, industry, name, close, pct_chg, amount,
+limit_amount, float_mv, total_mv, turnover_ratio, fd_amount, first_time,
+last_time, open_times, up_stat, limit_times, limit）。`limit` 只有三个值：
+`U`(涨停)/`D`(跌停)/`Z`(炸板——盘中摸过涨停但收盘未封住，`up_stat`/
+`limit_times` 这两列只有 U 才有值，D/Z 恒为 NaN)。
+
+已知缺口，不编造：
+- `limit_reason`（涨停/跌停原因，题材面文字）：`limit_list_d()` 不提供，
+  留空。
+- `limit_stats.break_downboard_count`（跌停炸板计数）：真实数据显示 D 行的
+  `open_times` 几乎全部 >0（下跌途中正常的分时波动也会让 open_times 计数，
+  不是"跌停后打开又没跌停"的信号），用 `open_times>0` 当"跌停炸板"判据会
+  把几乎全部跌停股都算进去，明显是错的。`limit_list_d()` 这个端点本身没有
+  D 方向的"Z"等价标记，暂时没有可靠信号能算这一列，恒填 0 并在函数里标注，
+  不是漏算。
 
 真实 API 验证（本会话，2026-08-04）：
 - dragon_tiger（pro.top_list）：真实调用验证（trade_date=20260731，80 行）。
@@ -122,6 +144,183 @@ def _fetch_dragon_tiger(  # noqa: PLR0913
     return df[_DRAGON_TIGER_COLUMNS]
 
 
+_LIMIT_LIST_RENAME = {
+    "trade_date": "date",
+    "ts_code": "symbol",
+    "turnover_ratio": "turnover_rate",
+    "float_mv": "float_mkt_cap",
+}
+
+
+def _fetch_limit_list_raw(pro: Any, ts_date: str) -> pd.DataFrame:
+    """`limit_data`/`limit_up_pool`/`limit_down_pool`/`limit_stats` 共用同
+    一个远程调用（`pro.limit_list_d()`，单日全市场涨跌停明细），各表只是
+    对同一份返回结果做不同的过滤/改列名/聚合——不是四次独立的远程请求。"""
+    import pandas as pd  # noqa: PLC0415
+
+    raw = pro.limit_list_d(trade_date=ts_date)
+    if raw is None or raw.empty:
+        return pd.DataFrame()
+    df = raw.rename(columns=_LIMIT_LIST_RENAME)
+    df["date"] = pd.to_datetime(df["date"], format="%Y%m%d").dt.strftime("%Y-%m-%d")
+    return df
+
+
+_LIMIT_DATA_COLUMNS = [
+    "date", "symbol", "limit_type", "limit_times", "first_time", "last_time",
+    "open_times", "turnover_rate", "float_mkt_cap", "_source",
+]
+_LIMIT_TYPE_MAP = {"U": "up", "D": "down", "Z": "break"}
+
+
+def _fetch_limit_data(  # noqa: PLR0913
+    source: Any,  # noqa: ARG001
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,  # noqa: ARG001
+) -> pd.DataFrame:
+    """真实验证（2026-08-05，trade_date=20260803）。三种 limit 状态
+    （U/D/Z）都保留，映射成 limit_type=up/down/break（对应本表 TableDef 的
+    `aliases=("get_limit_up_pool","get_limit_down_pool")`——这是
+    limit_up_pool/limit_down_pool 的底层明细表）。limit_reason 是已知缺口，
+    见文件头注释，不编造。"""
+    import pandas as pd  # noqa: PLC0415
+
+    ts_date = _ts_date(start) or _ts_date(end)
+    if not ts_date:
+        return pd.DataFrame(columns=_LIMIT_DATA_COLUMNS)
+    df = _fetch_limit_list_raw(pro, ts_date)
+    if df.empty:
+        return pd.DataFrame(columns=_LIMIT_DATA_COLUMNS)
+    df["limit_type"] = df["limit"].map(_LIMIT_TYPE_MAP)
+    df["_source"] = "tushare"
+    if symbols:
+        df = df[df["symbol"].isin(symbols)]
+    for col in _LIMIT_DATA_COLUMNS:
+        if col not in df.columns:
+            df[col] = pd.NA
+    return df[_LIMIT_DATA_COLUMNS]
+
+
+_LIMIT_UP_POOL_COLUMNS = [
+    "date", "symbol", "name", "limit_times", "first_limit_time",
+    "last_limit_time", "open_times", "limit_reason", "turnover_rate",
+    "float_mkt_cap", "pool_type", "_source",
+]
+
+
+def _fetch_limit_up_pool(  # noqa: PLR0913
+    source: Any,  # noqa: ARG001
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,  # noqa: ARG001
+) -> pd.DataFrame:
+    """真实验证（2026-08-05）。只取 limit=='U' 的行。`pool_type` 这个维度
+    在旧 adapter（akshare 侧）对应"今日/昨日/强势/次新"等多个不同股池接口，
+    但 tushare 的 `limit_list_d()` 只有一种"当日涨停"口径，固定填
+    `pool_type="today"`，不冒充其它池子。"""
+    import pandas as pd  # noqa: PLC0415
+
+    ts_date = _ts_date(start) or _ts_date(end)
+    if not ts_date:
+        return pd.DataFrame(columns=_LIMIT_UP_POOL_COLUMNS)
+    df = _fetch_limit_list_raw(pro, ts_date)
+    if df.empty:
+        return pd.DataFrame(columns=_LIMIT_UP_POOL_COLUMNS)
+    df = df[df["limit"] == "U"].copy()
+    if df.empty:
+        return pd.DataFrame(columns=_LIMIT_UP_POOL_COLUMNS)
+    df = df.rename(columns={"first_time": "first_limit_time", "last_time": "last_limit_time"})
+    df["limit_reason"] = pd.NA
+    df["pool_type"] = "today"
+    df["_source"] = "tushare"
+    if symbols:
+        df = df[df["symbol"].isin(symbols)]
+    return df[_LIMIT_UP_POOL_COLUMNS]
+
+
+_LIMIT_DOWN_POOL_COLUMNS = [
+    "date", "symbol", "name", "limit_time", "limit_reason", "turnover_rate", "_source",
+]
+
+
+def _fetch_limit_down_pool(  # noqa: PLR0913
+    source: Any,  # noqa: ARG001
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,  # noqa: ARG001
+) -> pd.DataFrame:
+    """真实验证（2026-08-05）。只取 limit=='D' 的行。真实数据里 D 行的
+    first_time 几乎全是 NaN（跌停封住后不再有"首次触及"这个概念更新，只有
+    last_time 稳定有值），limit_time 用 last_time，不用 first_time。"""
+    import pandas as pd  # noqa: PLC0415
+
+    ts_date = _ts_date(start) or _ts_date(end)
+    if not ts_date:
+        return pd.DataFrame(columns=_LIMIT_DOWN_POOL_COLUMNS)
+    df = _fetch_limit_list_raw(pro, ts_date)
+    if df.empty:
+        return pd.DataFrame(columns=_LIMIT_DOWN_POOL_COLUMNS)
+    df = df[df["limit"] == "D"].copy()
+    if df.empty:
+        return pd.DataFrame(columns=_LIMIT_DOWN_POOL_COLUMNS)
+    df = df.rename(columns={"last_time": "limit_time"})
+    df["limit_reason"] = pd.NA
+    df["_source"] = "tushare"
+    if symbols:
+        df = df[df["symbol"].isin(symbols)]
+    return df[_LIMIT_DOWN_POOL_COLUMNS]
+
+
+_LIMIT_STATS_COLUMNS = [
+    "date", "limit_up_count", "limit_down_count", "break_upboard_count",
+    "break_downboard_count", "_source",
+]
+
+
+def _fetch_limit_stats(  # noqa: PLR0913
+    source: Any,  # noqa: ARG001
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,  # noqa: ARG001
+    adjust: str | None,  # noqa: ARG001
+) -> pd.DataFrame:
+    """真实验证（2026-08-05）。对同一次 limit_list_d() 返回结果按 limit 列
+    做本地计数——Source 对自己刚拉回来的数据整形，不是读别的表算衍生数据，
+    不违反"Source 不做跨表派生"。break_downboard_count 恒为 0，是已知缺口
+    不是漏算，见文件头注释。"""
+    import pandas as pd  # noqa: PLC0415
+
+    ts_date = _ts_date(start) or _ts_date(end)
+    if not ts_date:
+        return pd.DataFrame(columns=_LIMIT_STATS_COLUMNS)
+    df = _fetch_limit_list_raw(pro, ts_date)
+    if df.empty:
+        return pd.DataFrame(columns=_LIMIT_STATS_COLUMNS)
+    counts = df["limit"].value_counts()
+    return pd.DataFrame(
+        {
+            "date": [ts_date[:4] + "-" + ts_date[4:6] + "-" + ts_date[6:]],
+            "limit_up_count": [int(counts.get("U", 0))],
+            "limit_down_count": [int(counts.get("D", 0))],
+            "break_upboard_count": [int(counts.get("Z", 0))],
+            "break_downboard_count": [0],
+            "_source": ["tushare"],
+        }
+    )
+
+
 FETCHERS: dict[str, Any] = {
     "dragon_tiger": _fetch_dragon_tiger,
+    "limit_data": _fetch_limit_data,
+    "limit_up_pool": _fetch_limit_up_pool,
+    "limit_down_pool": _fetch_limit_down_pool,
+    "limit_stats": _fetch_limit_stats,
 }

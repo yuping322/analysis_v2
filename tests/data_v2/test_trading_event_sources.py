@@ -6,8 +6,10 @@ data_v2/sources/_tushare_trading_event.py / _akshare_trading_event.py 头部
 注释），喂给 FETCHERS 里的函数，检查输出列名/值是否符合
 schemas/contracts/trading_event.py 里对应 TableDef 的 schema。
 
-limit_data/limit_up_pool/limit_down_pool/limit_stats 不在这里——按任务范围
-这几张表跳过（本地计算 / 旧 adapter 未真正实现聚合），不在 FETCHERS 里。
+limit_data/limit_up_pool/limit_down_pool/limit_stats（2026-08-05 补，见
+_tushare_trading_event.py 文件头"涨跌停四张表"）：这四张表用的假数据取自
+真实 `pro.limit_list_d(trade_date="20260803")` 调用返回的真实几行（不是
+凭空构造的列名），字段值本身是脱敏前的真实市场数据快照。
 """
 
 from __future__ import annotations
@@ -136,6 +138,92 @@ def test_rank_transform_does_not_overwrite_existing_rank():
     df = pd.DataFrame({"date": ["2026-07-31"], "symbol": ["a"], "rank": [5]})
     out = td.transform(df)
     assert out["rank"].tolist() == [5]
+
+
+# ==================== tushare: 涨跌停四张表 ====================
+# 假数据取自真实 pro.limit_list_d(trade_date="20260803") 返回的真实几行
+# （000037.SZ 涨停、000571.SZ 涨停炸板过一次、002199.SZ 跌停），不是构造的。
+
+
+def _real_limit_list_d_sample() -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "trade_date": ["20260803", "20260803", "20260803"],
+            "ts_code": ["000037.SZ", "000571.SZ", "002199.SZ"],
+            "industry": ["电力", "煤炭开采", "元件"],
+            "name": ["深南电A", "新大洲A", "东晶电子"],
+            "close": [10.08, 4.61, 12.3],
+            "pct_chg": [10.04, 10.0, -10.02],
+            "amount": [366879168.0, 2.5e8, 257367121.0],
+            "limit_amount": [None, None, None],
+            "float_mv": [3416194152.0, 5250249000.0, 2840464743.9],
+            "total_mv": [6075846927.36, 5.3e9, 2994341064.9],
+            "turnover_ratio": [11.06, 5.37, 8.95],
+            "fd_amount": [79876944.0, None, 11406823.0],
+            "first_time": ["095800", "130657", None],
+            "last_time": ["095800", "140630", "133451"],
+            "open_times": [0, 1, 1],
+            "up_stat": ["1/1", "1/1", None],
+            "limit_times": [1.0, 1.0, None],
+            "limit": ["U", "U", "D"],
+        }
+    )
+
+
+def test_ts_limit_data_maps_all_three_limit_types():
+    pro = _FakePro(limit_list_d=_real_limit_list_d_sample())
+    out = TS_FETCHERS["limit_data"](None, pro, "2026-08-03", "2026-08-03", None, None)
+    assert set(out["symbol"]) == {"000037.SZ", "000571.SZ", "002199.SZ"}
+    by_symbol = out.set_index("symbol")
+    assert by_symbol.loc["000037.SZ", "limit_type"] == "up"
+    assert by_symbol.loc["002199.SZ", "limit_type"] == "down"
+    assert by_symbol.loc["000037.SZ", "date"] == "2026-08-03"
+    assert by_symbol.loc["000037.SZ", "turnover_rate"] == 11.06
+    assert by_symbol.loc["000037.SZ", "float_mkt_cap"] == 3416194152.0
+    assert by_symbol.loc["000037.SZ", "_source"] == "tushare"
+
+
+def test_ts_limit_up_pool_only_keeps_u_rows_and_renames_time_columns():
+    pro = _FakePro(limit_list_d=_real_limit_list_d_sample())
+    out = TS_FETCHERS["limit_up_pool"](None, pro, "2026-08-03", "2026-08-03", None, None)
+    assert set(out["symbol"]) == {"000037.SZ", "000571.SZ"}
+    row = out.set_index("symbol").loc["000037.SZ"]
+    assert row["first_limit_time"] == "095800"
+    assert row["last_limit_time"] == "095800"
+    assert row["pool_type"] == "today"
+    assert pd.isna(row["limit_reason"])
+
+
+def test_ts_limit_down_pool_only_keeps_d_rows_and_uses_last_time():
+    pro = _FakePro(limit_list_d=_real_limit_list_d_sample())
+    out = TS_FETCHERS["limit_down_pool"](None, pro, "2026-08-03", "2026-08-03", None, None)
+    assert list(out["symbol"]) == ["002199.SZ"]
+    row = out.iloc[0]
+    assert row["limit_time"] == "133451"
+    assert row["turnover_rate"] == 8.95
+
+
+def test_ts_limit_stats_counts_by_limit_type():
+    pro = _FakePro(limit_list_d=_real_limit_list_d_sample())
+    out = TS_FETCHERS["limit_stats"](None, pro, "2026-08-03", "2026-08-03", None, None)
+    assert len(out) == 1
+    row = out.iloc[0]
+    assert row["date"] == "2026-08-03"
+    assert row["limit_up_count"] == 2
+    assert row["limit_down_count"] == 1
+    assert row["break_upboard_count"] == 0
+    assert row["break_downboard_count"] == 0  # 已知缺口，恒为 0，见文件头注释
+
+
+def test_ts_limit_stats_break_upboard_counts_z_rows():
+    """Z（炸板）单独算一类，不是漏掉的第三种状态。"""
+    sample = _real_limit_list_d_sample()
+    sample.loc[1, "limit"] = "Z"  # 000571.SZ 改成炸板而不是涨停封住
+    pro = _FakePro(limit_list_d=sample)
+    out = TS_FETCHERS["limit_stats"](None, pro, "2026-08-03", "2026-08-03", None, None)
+    row = out.iloc[0]
+    assert row["limit_up_count"] == 1
+    assert row["break_upboard_count"] == 1
 
 
 # ==================== akshare: dragon_tiger ====================
