@@ -661,50 +661,76 @@ shareholder+concept` / `auxiliary+theme+news+news_event` → agent2-5（第二�
    完全脱钩的独立流水线。确认这不是 `TableDef.source` 能表达的东西，维持
    架构冲突跳过的结论。
 
-**剩余 18 张表分五类**（7 无 adapter + 6 架构冲突 + 3 代理拦截 + 1 无可用
-远程端点 + 1 权限不足 = 18）：
+**实际执行记录（2026-08-05，第三批——网络复测更正 + 补 4 张表 + 全部剩余
+表加代码注释）**：
+
+用户要求重新测试之前判断被沙箱代理拦截的东方财富系列接口。带明确 `timeout`
+参数的 `requests` 直接请求同样的域名（`push2his.eastmoney.com`/
+`emappdata.eastmoney.com`）能正常拿到数据，`ak.stock_zh_a_hist`/
+`ak.stock_hot_rank_em`/`ak.stock_zdhtmx_em`/`ak.stock_zh_ah_spot_em` 真实
+调用全部成功——**之前"东方财富被代理拦截"的结论不成立**，更可能是当时
+测试用的 `timeout 20` 卡在了 akshare 内部某次重试/退避，或赶上瞬时网络
+抖动，不是持续性的策略拦截。据此补齐 4 张表：
+
+- `ah_premium`（auxiliary，`ak.stock_zh_ah_spot_em`）：`exchange_rate`
+  端点不直接提供，留空不编造；`premium_rate` 用端点原生"溢价"字段。
+- `major_contract`（news_event，`ak.stock_zdhtmx_em`）：公告日期/签署日期
+  择一取值，与旧 adapter 逻辑一致。
+- `stock_hot_rank`（news_event，`ak.stock_hot_rank_em`）：实时快照，
+  `date` 用取数当天。
+- `stock_news`（news_event，`ak.stock_news_em`）：真实调用触发 pandas 3.0
+  默认开启的 Arrow 字符串后端与 akshare 内部 `　` 正则转义写法的不
+  兼容（`pyarrow.lib.ArrowInvalid: Invalid regular expression`——这是
+  akshare 自己代码和新版 pandas 的兼容性问题，不是字段映射错误），用
+  `pd.option_context("future.infer_string", False)` 只在这一次调用里
+  临时绕开，不改全局 pandas 配置，不修改 akshare 安装包本身。
+
+**107 张表现在 93 张有至少一个源可用。**
+
+复核 `news_raw` 时发现之前分类也错了：它不在"7 张无 adapter"里，是跟
+`news_sentiment_daily` 同一类问题——`storage.py::StorageDataSource.
+get_news_raw()` 同样是 `self._manager.read("news_raw", ...)`，数据来自
+`data/news/raw_collector.py` 这套独立采集流水线，不是没有 adapter，是有
+一个"假 adapter"转发本地缓存。归到架构冲突这一类，不是无 adapter 那一类。
+
+**用户要求把归因原因写进代码注释，不只留在这份文档里**：在剩余 14 张表
+各自 `TableDef` 声明旁边（`schemas/contracts/news.py`、`theme.py`、
+`market_data.py`、`financial.py`、`valuation.py`、`news_event.py`）补了
+简短注释，逐张说明具体原因（无 adapter / 本地文件读取 / 独立流水线产出 /
+权限不足），不需要跳到这份 migration plan 才能看懂某张表为什么没有
+Source。
+
+**剩余 14 张表分三类**（7 无 adapter + 6 架构冲突 + 1 权限不足 = 14）：
 
 - **确认无可用 adapter 实现（7 张，两个源都没有）**：`stk_limit_price`、
-  `stock_suspend`、`news_raw`、`balance_detailed`、`cashflow_detailed`、
-  `income_detailed`、`index_daily_basic`——`docs/reference/table_inventory.csv`
-  的 `sources_implementing` 为空，grep 两个 adapter 文件也确认没有对应方法。
-  没有真实数据源可迁，不是"没空做"。
+  `stock_suspend`、`balance_detailed`、`cashflow_detailed`、
+  `income_detailed`、`index_daily_basic`、`news_sources`——
+  `docs/reference/table_inventory.csv` 的 `sources_implementing` 为空，
+  grep 两个 adapter 文件也确认没有对应方法（`news_sources` 是唯一例外：
+  tushare 有一个打印警告后返回空表的桩函数，效果等同于没有实现）。没有
+  真实数据源可迁，不是"没空做"。
 - **架构冲突，明确记录理由后跳过（6 张）**：`theme_meta`/`theme_stock`
   （`ThemeLocalProvider` 是纯本地文件读取，包装成 Source 要么违反"不读
-  data_cache"的硬约束要么要编造网络数据，两条路都不对——需要主会话/架构层
-  决定是否扩展 `TableDef.source` 支持"本地文件"这第三种输入形态）、
-  `news_sources`（tushare `get_news_sources` 是打印警告后返回空表的桩
-  函数，akshare 没有对应方法）、`news_sentiment_daily`/
-  `industry_news_sentiment`/`concept_sentiment`（见上方第二批第 3 点，
-  数据来自独立的 NLP 情感打分脚本，不是任何 Source 能表达的形态）。测试
-  文件用"确认没建这个模块"反向锁定。
-- **确认被沙箱代理拦截，本轮无法验证（3 张，news_event）**：`major_contract`/
-  `stock_hot_rank`/`stock_news`——tushare 侧对应方法要么 `raise
-  NotImplementedError`（stock_hot_rank/stock_news）要么是打印"use AKShare"
-  后返回空表的桩函数（major_contract），只有 AKShare 有真实实现，且都是
-  `ak.stock_zdhtmx_em()`/`ak.stock_hot_rank_em()`/`ak.stock_news_em()`
-  ——`_em` 后缀（东方财富）。单独起进程试连 `stock_hot_rank_em()`（不需要
-  token，20 秒超时）连接挂起无响应，与 P3 已确认的
-  `push2his.eastmoney.com` 代理拦截是同一类环境限制（东财域名下不同接口
-  可能落在不同主机，但表现一致）。按 `/root/.ccr/README.md` 的要求不重试
-  不绕过，留到网络策略放开时再做。
-- **两个源都没有可用远程端点（1 张）**：`ah_premium`（auxiliary）——见上方
-  第二批第 2 点，tushare `pro.ah_daily()` 是不存在的接口名（旧 adapter 从
-  未真正工作过的死代码），akshare 的 `ak.stock_zh_ah_spot_em()` 被代理
-  拦截。两条路都走不通，不是配额或时间能解决的。
+  data_cache"的硬约束要么要编造网络数据——需要主会话/架构层决定是否扩展
+  `TableDef.source` 支持"本地文件"这第三种输入形态）、
+  `news_sentiment_daily`/`industry_news_sentiment`/`concept_sentiment`/
+  `news_raw`（四张表的"adapter 方法"都只是 `StorageDataSource().read(同名
+  表)` 的转发壳子，数据来自独立于 `data_download`/`data_download_v2` 的
+  流水线——情感打分三张见 `scripts/news_sentiment/daily_collect.py`，
+  `news_raw` 见 `data/news/raw_collector.py`——不是任何 Source 能表达的
+  形态）。测试文件用"确认没建这个模块"反向锁定。
 - **权限不足，不是配额问题（1 张，已在 P2 确认，不会随时间恢复）**：
-  `call_auction`（market_data）——`data_v2/sources/tushare.py` 头部注释
-  已经记录：P2 阶段真实调用 `pro.stk_auction()` 返回"抱歉，您没有接口
-  (stk_auction) 访问权限"，是本 token 的套餐/权限等级不含这个端点，不是
-  "IP 数量超限"那种会随时间窗口恢复的限流——除非换一个权限更高的 token，
-  否则重试没有意义。
+  `call_auction`（market_data）——tushare 侧真实调用 `pro.stk_auction()`
+  返回"抱歉，您没有接口(stk_auction)访问权限"，是当前 token 的套餐/权限
+  等级不含这个端点；akshare 侧 `get_call_auction` 是打印警告后返回空表
+  的桩函数（"AKShare 不支持集合竞价数据"），没有真实实现。除非换一个权限
+  更高的 token，否则重试没有意义。
 
-**这 18 张表目前都不是"代码能解决"的状态**：7 张没有任何真实数据源、
+**这 14 张表目前都不是"代码能解决"的状态**：7 张没有任何真实数据源、
 6 张需要架构层决定是否扩展 `TableDef.source`（本地文件/独立流水线这两种
-新输入形态目前设计都没覆盖）、3 张卡在这个沙箱的出口代理策略、1 张两个源
-都没有可用端点、1 张需要更高权限的 token。P4 到这里可以认为已经做到了
-"当前环境+当前权限下能做的都做了"，不再是"没做完"，而是"剩下的需要外部
-条件变化（网络策略/token 权限）或架构决策才能继续"。
+新输入形态目前设计都没覆盖）、1 张需要更高权限的 token。P4 到这里可以
+认为已经做到了"当前环境+当前权限下能做的都做了"，不再是"没做完"，而是
+"剩下的需要 token 权限提升或架构决策才能继续"。
 
 ---
 
@@ -774,33 +800,34 @@ verify：因子/回测结果 checksum 完全一致（这是唯一可接受的标
 
 ## 下一步
 
-（2026-08-05 二次更新，见上方 P4 各节"实际执行记录"）P0/P1/P2/P3 已完成；
-P4 完成到"当前环境+当前权限下能做的都做了"——**107 张表里 89 张两个源至少
+（2026-08-05 三次更新，见上方 P4 各节"实际执行记录"）P0/P1/P2/P3 已完成；
+P4 完成到"当前环境+当前权限下能做的都做了"——**107 张表里 93 张两个源至少
 一个可用**，且全部接入了 `TushareSource.fetch()`/`AKShareSinaSource.fetch()`
-的统一入口（不是"域文件写好了但没人调"）。
+的统一入口（不是"域文件写好了但没人调"）。之前判断被沙箱代理拦截东方财富
+的结论经复测证实不成立，`major_contract`/`stock_hot_rank`/`stock_news`/
+`ah_premium` 四张表已经补上。
 
-剩余 18 张表全部卡在代码解决不了的外部条件，不是排期问题：
+剩余 14 张表全部卡在代码解决不了的外部条件，不是排期问题：
 
-1. **等网络策略放开**（3 张）：`major_contract`/`stock_hot_rank`/
-   `stock_news`——东方财富代理拦截解除后直接照抄已经写好的字段映射研究
-   （见 `_akshare_news_event.py` 头部注释）即可，不需要重新调研。
-2. **等更高权限的 token**（1 张）：`call_auction`——`stk_auction` 需要当前
-   token 套餐之外的权限等级。
-3. **等架构层决定是否扩展 `TableDef.source`**（6 张）：`theme_meta`/
-   `theme_stock`（本地文件）、`news_sentiment_daily`/
-   `industry_news_sentiment`/`concept_sentiment`（独立 NLP 流水线产出）、
-   `news_sources`（无实现的桩函数，语义上也算这一类）——现有
-   `source="remote"` / `source="<table>"+transform` 两种模式都表达不了
-   "读本地文件"或"读一整套独立脚本的产出"，需要先扩展设计再实现，不是
-   单张表能决定的。
-4. **无解**（8 张）：`stk_limit_price`/`stock_suspend`/`news_raw`/
-   `balance_detailed`/`cashflow_detailed`/`income_detailed`/
-   `index_daily_basic`（两个源都没有任何实现）+ `ah_premium`（两个源都
-   验证过端点走不通，不是配额或权限问题）。除非未来接入新的数据源
-   （第三方 adapter），否则这 8 张表在现有 Tushare/AKShare 两源体系下
-   永远做不了。
+1. **等更高权限的 token**（1 张）：`call_auction`——`stk_auction` 需要当前
+   token 套餐之外的权限等级，akshare 侧也没有真实实现可替代。
+2. **等架构层决定是否扩展 `TableDef.source`**（6 张）：`theme_meta`/
+   `theme_stock`（本地文件读取）、`news_sentiment_daily`/
+   `industry_news_sentiment`/`concept_sentiment`/`news_raw`（独立流水线
+   产出，不是 tushare/akshare adapter）——现有 `source="remote"` /
+   `source="<table>"+transform` 两种模式都表达不了"读本地文件"或"读一整套
+   独立脚本的产出"，需要先扩展设计再实现，不是单张表能决定的。剩余表里
+   这一类占比最大，是下一步架构讨论最值得优先处理的。
+3. **无解（两个源都没有任何实现，7 张）**：`stk_limit_price`/
+   `stock_suspend`/`balance_detailed`/`cashflow_detailed`/
+   `income_detailed`/`index_daily_basic`/`news_sources`。除非未来接入
+   新的数据源（第三方 adapter），否则这 7 张表在现有 Tushare/AKShare 两源
+   体系下永远做不了。
 
-进入 P5 读取切换的前提不再是"P4 100% 完成"（89/107 已经是这两个源在当前
-环境下的上限），而是主会话/用户决定 89/107 是否已经足够开始切读——目前
+这 14 张表的具体原因已经写进对应 `schemas/contracts/*.py` 里
+`TableDef` 声明旁边的代码注释，不需要跳到这份文档才能查到。
+
+进入 P5 读取切换的前提不再是"P4 100% 完成"（93/107 已经是这两个源在当前
+环境下的上限），而是主会话/用户决定 93/107 是否已经足够开始切读——目前
 读路径仍然全部走旧 `storage.py`/`router.py`，`data_v2`/`data_download_v2`
 只切了写。
