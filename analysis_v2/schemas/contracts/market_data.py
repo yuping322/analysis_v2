@@ -30,6 +30,13 @@ def _fill_missing_daily_derived_fields(df: pd.DataFrame) -> pd.DataFrame:
     return compute_missing_derived_fields(df)
 
 TABLES = [
+    # call_auction 两个源都没有可用实现，但原因不一样：tushare 侧真实调用
+    # `pro.stk_auction()` 返回"抱歉，您没有接口(stk_auction)访问权限"（P2
+    # 阶段用真实凭证验证过，见 data_v2/sources/tushare.py 头部注释）——是
+    # 当前 token 的套餐/权限等级不含这个端点，换一个权限更高的 token 才能
+    # 解决，不会随时间/配额窗口恢复；akshare 侧
+    # akshare_adapter.py::get_call_auction 是打印警告后返回空表的桩函数
+    # （"AKShare 不支持集合竞价数据"），没有真实实现。
     TableDef(
         name="call_auction",
         schema={
@@ -76,6 +83,10 @@ TABLES = [
         custom_storage=True,
         retry=RetrySpec(max_retries=1, backoff=0.5, backoff_factor=1.5),
     ),
+    # stk_limit_price（provider_method="get_limit_price"）：两个 adapter
+    # 文件（tushare_adapter.py / akshare_adapter.py）grep 不到任何
+    # get_limit_price 方法，`docs/reference/table_inventory.csv` 的
+    # sources_implementing 也是空——不是漏做，是真的没有对应实现。
     TableDef(
         name="stk_limit_price",
         schema={
@@ -184,6 +195,9 @@ TABLES = [
         flatten_key="monthly",
         api_expose=False,
     ),
+    # stock_suspend（provider_method="get_stock_suspend"）：同 stk_limit_price
+    # ——两个 adapter 文件都没有对应方法，table_inventory.csv 的
+    # sources_implementing 也是空，没有真实数据源可迁。
     TableDef(
         name="stock_suspend",
         schema={

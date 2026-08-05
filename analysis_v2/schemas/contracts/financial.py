@@ -56,6 +56,13 @@ TABLES = [
         flatten_fields=["opinion_type"],
         api_expose=False,
     ),
+    # balance_detailed/cashflow_detailed/income_detailed（provider_method
+    # 分别是 get_balance_detailed/get_cashflow_detailed/get_income_detailed）：
+    # 两个 adapter 文件都没有这三个方法，table_inventory.csv 的
+    # sources_implementing 也是空。与同域已实现的 financial_balance/
+    # financial_cashflow/financial_income 不是同一批表——那三张走的是
+    # pro.balancesheet()/cashflow()/income() 的汇总口径，这三张"_detailed"
+    # 要的是更细粒度的明细数据，目前没有真实数据源可迁。
     TableDef(
         name="balance_detailed",
         schema={
@@ -104,6 +111,7 @@ TABLES = [
         flatten_enabled=True,
         api_expose=False,
     ),
+    # 无可用 adapter 实现，原因见本文件 balance_detailed 处的注释。
     TableDef(
         name="cashflow_detailed",
         schema={
@@ -581,6 +589,7 @@ TABLES = [
         retry=RetrySpec(max_retries=3, backoff=2.0, backoff_factor=2.0),
         provider_method="get_financial",
     ),
+    # 无可用 adapter 实现，原因见本文件 balance_detailed 处的注释。
     TableDef(
         name="income_detailed",
         schema={

@@ -1,14 +1,15 @@
 """news_event 域新增 Source fetcher 的离线字段映射测试——不碰真实网络。
 
-实现的 6 张表：analyst_report / eco_calendar / news_flash（tushare + akshare
-两个源）/ stock_announcement / insider_trade（akshare）。
+实现的 9 张表：analyst_report / eco_calendar / news_flash（tushare + akshare
+两个源）/ stock_announcement / insider_trade（akshare）+ major_contract /
+stock_hot_rank / stock_news（2026-08-05 补，akshare，见
+`_akshare_news_event.py` 头部"网络复测"说明——之前判断这三张表被沙箱代理
+拦截东方财富，复测后发现其实能连通，字段映射已用真实调用验证）。
 
-跳过的 6 张表（见 `_tushare_news_event.py` 头部注释，逐一列出原因）：
+跳过的 4 张表（`_tushare_news_event.py` 头部注释逐一列出原因）：
 concept_sentiment / industry_news_sentiment / news_raw（无任何真实实现）、
 news_sentiment_daily（两个 adapter 的"实现"都只是转发本地缓存，不是远程
-调用）、major_contract / stock_hot_rank / stock_news（tushare 未实现 +
-AKShare 唯一实现走的是被沙箱代理拦截的东方财富端点）。这里不为它们写测试，
-因为没有对应的 FETCHERS 条目。
+调用）。这里不为它们写测试，因为没有对应的 FETCHERS 条目。
 
 见 docs/plans/data_v2_migration_plan_20260803.md P4 执行记录。
 """
@@ -26,7 +27,7 @@ from analysis_v2.data_v2.sources._tushare_news_event import (
 
 SKIPPED_TABLES = {
     "concept_sentiment", "industry_news_sentiment", "news_raw",
-    "news_sentiment_daily", "major_contract", "stock_hot_rank", "stock_news",
+    "news_sentiment_daily",
 }
 
 
@@ -267,3 +268,95 @@ def test_akshare_news_flash_sina_maps_time_and_content(monkeypatch):
     assert row["source_id"] == "sina"
     assert row["source"] == "新浪财经"
     assert row["_source"] == "akshare"
+
+
+# ---------------------------------------------------------------------------
+# akshare: major_contract / stock_hot_rank / stock_news（2026-08-05 补，
+# 假数据取自真实 API 调用返回的真实几行，不是构造的——见
+# _akshare_news_event.py 头部"网络复测"说明）
+# ---------------------------------------------------------------------------
+
+
+def test_akshare_major_contract_maps_real_columns_and_appends_exchange(monkeypatch):
+    raw = pd.DataFrame(
+        {
+            "股票代码": ["002531", "300209"],
+            "股票简称": ["天顺风能", "行云科技"],
+            "其他签署方": ["国际知名船东下属子公司", "VB客户"],
+            "合同类型": ["工程建设", "补充协议"],
+            "合同名称": ["船舶建造合同", "补充协议"],
+            "合同金额": [None, 3052800000.0],
+            "占上年度营业收入比例": [None, None],
+            "签署日期": [pd.NaT, pd.NaT],
+            "公告日期": ["2026-08-01", "2026-07-30"],
+        }
+    )
+    monkeypatch.setattr(
+        "akshare.stock_zdhtmx_em", lambda start_date, end_date: raw  # noqa: ARG005
+    )
+    fetch = AKSHARE_FETCHERS["major_contract"]
+
+    out = fetch(None, "2026-07-01", "2026-08-03", None, None)
+
+    assert set(out["symbol"]) == {"002531.SZ", "300209.SZ"}
+    row = out.set_index("symbol").loc["300209.SZ"]
+    assert row["announce_date"] == "2026-07-30"
+    assert row["contract_amount"] == 3052800000.0
+    assert row["counterpart"] == "VB客户"
+    assert row["_source"] == "akshare"
+
+
+def test_akshare_stock_hot_rank_maps_prefixed_symbol_and_uses_today(monkeypatch):
+    raw = pd.DataFrame(
+        {
+            "当前排名": [1, 2],
+            "代码": ["SZ300308", "SZ002428"],
+            "股票名称": ["中际旭创", "云南锗业"],
+            "最新价": [928.50, 82.71],
+            "涨跌额": [-84.96, 8.27],
+            "涨跌幅": [-9.15, 10.00],
+        }
+    )
+    monkeypatch.setattr("akshare.stock_hot_rank_em", lambda: raw)
+    fetch = AKSHARE_FETCHERS["stock_hot_rank"]
+
+    out = fetch(None, None, None, None, None)
+
+    assert list(out["symbol"]) == ["300308.SZ", "002428.SZ"]
+    row = out.iloc[0]
+    assert row["hot_rank"] == 1
+    assert row["stock_name"] == "中际旭创"
+    assert row["price"] == 928.50
+    assert row["date"] == pd.Timestamp.today().strftime("%Y-%m-%d")
+    assert "_source" not in out.columns  # schema 本身没有这一列
+
+
+def test_akshare_stock_news_uses_option_context_and_maps_columns(monkeypatch):
+    raw = pd.DataFrame(
+        {
+            "关键词": ["000001"],
+            "新闻标题": ["平安银行公告"],
+            "新闻内容": ["平安银行发布最新公告。"],
+            "发布时间": ["2026-08-04 10:00:00"],
+            "文章来源": ["证券时报网"],
+            "新闻链接": ["http://finance.eastmoney.com/a/1"],
+        }
+    )
+    monkeypatch.setattr("akshare.stock_news_em", lambda symbol: raw)  # noqa: ARG005
+    fetch = AKSHARE_FETCHERS["stock_news"]
+
+    out = fetch(None, None, None, ["000001.SZ"], None)
+
+    assert out.shape[0] == 1
+    row = out.iloc[0]
+    assert row["symbol"] == "000001.SZ"
+    assert row["pub_date"] == "2026-08-04"
+    assert row["title"] == "平安银行公告"
+    assert row["source"] == "证券时报网"
+    assert row["source_id"] == "eastmoney"
+
+
+def test_akshare_stock_news_no_symbols_returns_empty():
+    fetch = AKSHARE_FETCHERS["stock_news"]
+    out = fetch(None, None, None, None, None)
+    assert out.empty

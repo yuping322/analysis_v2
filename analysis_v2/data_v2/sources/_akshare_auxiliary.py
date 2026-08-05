@@ -6,7 +6,7 @@ docs/design/data_v2_and_data_download_v2_20260803.md §4）。
 `import akshare as ak` 直接调用，与现有 `akshare.py::AKShareSinaSource` 的写法
 一致）：`(source, start, end, symbols, adjust)`。
 
-三张表在这里实现，全部用真实调用验证过（2026-08-04，同一会话）：
+四张表在这里实现，全部用真实调用验证过：
 
 - `stock_info`：`ak.stock_profile_cninfo`（巨潮资讯 cninfo.com.cn，不是被沙箱
   代理拦截的东方财富）。逐 symbol 调用（cninfo 这个接口本身要求传 symbol，
@@ -17,8 +17,23 @@ docs/design/data_v2_and_data_download_v2_20260803.md §4）。
   `_tushare_auxiliary.py` 里交易所粒度的 `pro.margin()` 更精细，是真正的
   单只股票级别融资融券明细，字段映射与旧 `akshare_adapter.py::
   get_margin_trading` 一致。
+- `ah_premium`（2026-08-05 补，见下方"网络复测"）：`ak.stock_zh_ah_spot_em()`
+  ——东方财富接口，之前判断被沙箱代理拦截，复测发现其实能连通，见下方说明。
 
 字段名/单位全部来自 `data/akshare_adapter.py` 对应方法的真实实现，不重新猜测。
+
+**网络复测（2026-08-05）——更正之前"东方财富被代理拦截"的结论**：
+`docs/plans/data_v2_migration_plan_20260803.md` P3/P4 之前记录过
+`push2his.eastmoney.com`（及一批 `_em` 后缀接口，包括本文件新增的
+`stock_zh_ah_spot_em`）连接超时/挂起，判断是这个沙箱出口代理拦截了东方财富
+域名。用户要求重新测试后发现：直接用 `requests` 带明确 `timeout` 参数请求
+同样的东方财富域名（`push2his.eastmoney.com`/`emappdata.eastmoney.com`）
+能正常拿到数据，`ak.stock_zh_a_hist`/`ak.stock_hot_rank_em`/
+`ak.stock_zdhtmx_em`/`ak.stock_zh_ah_spot_em` 真实调用也都成功——之前的
+"代理拦截"结论不成立，更可能是之前测试时机赶上瞬时网络抖动或
+`timeout 20` 卡在了 akshare 内部某次重试/退避上，不是持续性的策略拦截。
+这里如实记录更正，不删除之前的记录（`docs/plans/...` 里的历史记录保留，
+新加"复测"说明）。
 """
 
 from __future__ import annotations
@@ -238,8 +253,60 @@ def _fetch_margin_trading(
     return df[_MARGIN_TRADING_COLUMNS]
 
 
+_AH_PREMIUM_COLUMNS = [
+    "symbol", "date", "a_price", "h_price", "exchange_rate", "premium_rate", "_source",
+]
+
+
+def _guess_exchange_suffix(code: str) -> str:
+    """6 位裸代码猜交易所后缀：6 开头沪市，其余深市（与
+    `_akshare_index_industry.py::_guess_exchange_suffix` 同款写法，A 股
+    场景下足够）。"""
+    return "SH" if code.startswith("6") else "SZ"
+
+
+def _fetch_ah_premium(
+    source: Any,  # noqa: ARG001 - 固定签名占位
+    start: str | None,  # noqa: ARG001 - 实时快照接口，不支持历史区间
+    end: str | None,  # noqa: ARG001 - 同上
+    symbols: Sequence[str] | None,
+    adjust: str | None,  # noqa: ARG001 - 固定签名占位，AH 溢价没有复权概念
+) -> pd.DataFrame:
+    """真实调用验证（2026-08-05）：`ak.stock_zh_ah_spot_em()` 返回
+    `名称/H股代码/最新价-HKD/A股代码/最新价-RMB/比价/溢价` 等列（不含
+    H股简称，旧 `akshare_adapter.py::get_ah_premium` 的 col_map 里
+    "H股简称"这个字段名是错的，真实列就是"名称"一列，本文件不沿用那份
+    映射）。这是全市场实时快照（不是历史时间序列，旧 adapter 自己的
+    docstring 也这么写），`date` 用取数当天日期，不是逐日历史。
+
+    `exchange_rate`（HKD/CNY 汇率）这一列 akshare 不直接提供——"比价"/"溢价"
+    是 akshare 服务端已经算好的比价结果，反推汇率是自己做派生计算，Source
+    不做这个，`exchange_rate` 留空，是已知缺口不是遗漏。`premium_rate` 直接
+    用"溢价"原始值，不重新计算。
+    """
+    import akshare as ak  # noqa: PLC0415
+    import pandas as pd  # noqa: PLC0415
+
+    raw = ak.stock_zh_ah_spot_em()
+    if raw is None or raw.empty:
+        return pd.DataFrame(columns=_AH_PREMIUM_COLUMNS)
+    df = raw.rename(
+        columns={"最新价-RMB": "a_price", "最新价-HKD": "h_price", "溢价": "premium_rate"}
+    )
+    df["symbol"] = df["A股代码"].astype(str).apply(
+        lambda code: f"{code}.{_guess_exchange_suffix(code)}"
+    )
+    df["date"] = pd.Timestamp.today().strftime("%Y-%m-%d")
+    df["exchange_rate"] = pd.NA
+    df["_source"] = "akshare"
+    if symbols:
+        df = df[df["symbol"].isin(symbols)]
+    return df[_AH_PREMIUM_COLUMNS]
+
+
 FETCHERS = {
     "stock_info": _fetch_stock_info,
     "share_structure": _fetch_share_structure,
     "margin_trading": _fetch_margin_trading,
+    "ah_premium": _fetch_ah_premium,
 }

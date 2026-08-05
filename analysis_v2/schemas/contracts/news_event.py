@@ -9,6 +9,17 @@ from analysis_v2.schemas.base import OperationDef, RetrySpec, SyncSpec, TableDef
 _2D_AGO_UTC = (datetime.now(timezone.utc) - timedelta(days=2)).strftime("%Y-%m-%d")
 
 TABLES = [
+    # concept_sentiment/industry_news_sentiment/news_sentiment_daily/news_raw
+    # （四张表，本文件里不连续，见各自declaration前的简短提示）都没有
+    # data_v2 Source：读了 storage.py 里对应的 StorageDataSource 方法真实
+    # 实现，全部是 `self._manager.read("<同名表>", ...)`——直接读表本身，
+    # 数据由独立于 data_download/data_download_v2 的流水线写入
+    # （情感打分三张见 scripts/news_sentiment/daily_collect.py；news_raw 见
+    # data/news/raw_collector.py），不是 tushare/akshare adapter 的方法。
+    # 这不是"读上游表做 transform"（有明确上游表可指定 source=），是数据来自
+    # 整套独立流水线——现有 TableDef.source 的两种模式（remote /
+    # "<table>+transform"）都表达不了，需要架构层决定是否扩展设计。见
+    # docs/plans/data_v2_migration_plan_20260803.md P4 执行记录。
     TableDef(
         name="concept_sentiment",
         schema={
@@ -32,6 +43,7 @@ TABLES = [
         provider_method=None,
         api_expose=False,
     ),
+    # 无 Source：数据来自独立流水线，原因见本文件 concept_sentiment 处的注释。
     TableDef(
         name="industry_news_sentiment",
         schema={
@@ -59,6 +71,8 @@ TABLES = [
         provider_method=None,
         api_expose=False,
     ),
+    # 无 Source：数据来自独立流水线（data/news/raw_collector.py），原因见
+    # 本文件 concept_sentiment 处的注释。
     TableDef(
         name="news_raw",
         schema={
@@ -190,6 +204,10 @@ TABLES = [
         timeout=30.0,
         retry=RetrySpec(max_retries=2, backoff=1.0, backoff_factor=2.0),
     ),
+    # 无 Source：数据来自独立流水线，原因见本文件 concept_sentiment 处的
+    # 注释。provider_method="get_news_sentiment_daily" 在两个 adapter 里都
+    # "存在"，但方法体只是 `StorageDataSource().get_news_sentiment_daily(...)`
+    # ——转发到本地缓存读取，不是远程调用，不能算真实实现。
     TableDef(
         name="news_sentiment_daily",
         schema={

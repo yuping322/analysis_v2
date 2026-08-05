@@ -57,6 +57,11 @@ TABLES = [
         retry=RetrySpec(max_retries=3, backoff=2.0, backoff_factor=2.0),
         api_expose=False,
     ),
+    # index_daily_basic（provider_method="get_index_daily_basic"）：两个
+    # adapter 文件都没有这个方法，table_inventory.csv 的
+    # sources_implementing 也是空，没有真实数据源可迁——不要与已实现的
+    # index_valuation（pro.index_dailybasic()，见
+    # _tushare_valuation.py::FETCHERS）混淆，那是另一张表。
     TableDef(
         name="index_daily_basic",
         schema={

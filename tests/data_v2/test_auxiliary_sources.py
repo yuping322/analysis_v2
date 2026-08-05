@@ -1,9 +1,11 @@
 """auxiliary 域（trading_calendar / stock_info / share_structure /
-margin_trading）新增 Source fetcher 的离线字段映射测试——不碰真实网络。
+margin_trading / ah_premium）新增 Source fetcher 的离线字段映射测试——不碰
+真实网络。
 
-`ah_premium` 本轮未实现（见 `analysis_v2/data_v2/sources/_tushare_auxiliary.py`
-头部注释：字段映射在旧 adapter 里本就不完整 + 本轮无法用真实调用核实），
-这里没有对应测试。
+`ah_premium`（2026-08-05 补）：tushare 侧 `pro.ah_daily()` 是不存在的接口名
+（见 `_tushare_auxiliary.py` 头部注释），akshare 侧
+`ak.stock_zh_ah_spot_em()` 真实调用验证过，见 `_akshare_auxiliary.py`。
+下面 `ah_premium` 的假数据取自真实调用返回的真实几行。
 
 见 docs/plans/data_v2_migration_plan_20260803.md P4 执行记录。
 """
@@ -224,3 +226,40 @@ def test_akshare_margin_trading_filters_by_symbols(monkeypatch):
 
     assert out.shape[0] == 1
     assert out.iloc[0]["symbol"] == "600000.SH"
+
+
+# ==================== akshare: ah_premium ====================
+# 假数据取自真实 ak.stock_zh_ah_spot_em() 调用返回的真实几行，不是构造的。
+
+
+_AH_PREMIUM_RAW = pd.DataFrame(
+    {
+        "名称": ["浙江世宝", "洛阳钼业"],
+        "H股代码": ["01057", "03993"],
+        "最新价-HKD": [4.355, 18.15],
+        "A股代码": ["002703", "603993"],
+        "最新价-RMB": [16.28, 20.19],
+        "比价": [4.34, 1.29],
+        "溢价": [334.58, 29.32],
+    }
+)
+
+
+def test_akshare_ah_premium_maps_real_columns_and_guesses_exchange(monkeypatch):
+    monkeypatch.setattr("akshare.stock_zh_ah_spot_em", lambda: _AH_PREMIUM_RAW)
+    out = AKSHARE_FETCHERS["ah_premium"](None, None, None, None, None)
+
+    assert set(out["symbol"]) == {"002703.SZ", "603993.SH"}
+    row = out.set_index("symbol").loc["002703.SZ"]
+    assert row["a_price"] == 16.28
+    assert row["h_price"] == 4.355
+    assert row["premium_rate"] == 334.58
+    assert pd.isna(row["exchange_rate"])  # 已知缺口，见 _akshare_auxiliary.py
+    assert row["_source"] == "akshare"
+
+
+def test_akshare_ah_premium_filters_by_symbols(monkeypatch):
+    monkeypatch.setattr("akshare.stock_zh_ah_spot_em", lambda: _AH_PREMIUM_RAW)
+    out = AKSHARE_FETCHERS["ah_premium"](None, None, None, ["002703.SZ"], None)
+
+    assert list(out["symbol"]) == ["002703.SZ"]
