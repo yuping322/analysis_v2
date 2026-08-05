@@ -569,6 +569,85 @@ valuation(5) → financial(14) → index_industry(9) → money_flow(3) → share
 
 verify：每域对拍通过 + 该域相关测试全绿 + 引擎目录 diff 为空
 
+**实际执行记录（2026-08-05，第一批）：5 个 agent 并行覆盖 11 个域，85/107 张表
+有至少一个源可用。第二批 4 个 agent 撞上会话级用量上限（与 Tushare/AKShare
+自身配额无关，是 Claude 会话本身的用量限制）失败两轮，第二轮失败时已在工作树
+里留下大量未提交的真实产出（不是空文件），主会话逐文件复核、修 bug、补
+lint/type 后代表这批工作提交，不是重新写。**
+
+分工（domain → agent）：`financial+valuation` → agent1（独立完成，已验证）；
+`macro+money_flow` / `index_industry+trading_event` / `corporate_event+fund+
+shareholder+concept` / `auxiliary+theme+news+news_event` → agent2-5（第二轮
+会话限额失败，工作树里的产出由主会话复核后代表提交）。
+
+**主会话复核发现并修复的问题（trust-but-verify，不只看 agent 自述）**：
+
+1. **`_fetch_index_spot`（tushare）真实 bug**：`groupby("index_code").tail(1)`
+   去重后不 reset_index，取 `out.loc[0, ...]` 时如果原始行的 index 不是 0 会
+   `KeyError`——补 `.reset_index(drop=True)`。
+2. **`trading_event.py` 残留一份未使用的重复 `_fill_industry_fetch_date`**：
+   与 `index_industry.py` 里同名函数完全一样，但 `trading_event.py` 里没有
+   任何 TableDef 引用它——是 agent 越界改到了不该碰的文件（大概率同一个
+   agent 负责 index_industry+trading_event 两个域，复制粘贴时带过去的），
+   已删除。
+3. **测试跨文件污染（真 bug，不是环境问题）**：`test_index_industry_sources.py`
+   / `test_trading_event_sources.py` 的 `_install_fake_akshare()` 直接写
+   `sys.modules["akshare"] = fake_ak`，不清理——pytest 单进程跑完整个目录时，
+   这两个文件跑完后真实 `akshare` 模块被替换成残缺的 `SimpleNamespace`，
+   导致按字母序排在后面的 `test_news_event_sources.py` 里 3 个真实 mock 测试
+   报 `AttributeError`。加了 `autouse` fixture 在每个测试后还原
+   `sys.modules["akshare"]`。
+4. **lint/type 补全**：166 处 `ARG001`/`PLR0913`（dispatch 签名统一接收
+   `source/pro/start/end/symbols/adjust/manager` 但不是每个都用到，按既有
+   convention 补 `# noqa`，不是压制真实问题）、4 处真实复杂度/异常处理
+   （`C901`/`PLR0912`/`S112`，同样对齐仓库既有 convention 逐函数标注）、
+   2 处 `PERF102`/1 处 `PERF401` 按建议改写、3 处 `schemas/contracts/` 里
+   遗留的 `import pandas` 未使用（transform 函数只调用 DataFrame 方法，不需要
+   `pd` 本身）、`_tushare_concept/_fund/_corporate_event/_shareholder.py`
+   共 24 处函数参数缺类型标注（mypy strict 要求，统一按 `str | None` /
+   `Sequence[str] | None` / `Any` 补齐，对齐同批次 akshare 文件已有的标注）。
+
+**验证**：`tests/data_v2/` 离线用例 108/108 通过（不含 5 个需要真实凭证的
+`test_tushare_live_smoke.py` 用例——本轮 Tushare 账号 IP 数量上限已打满，
+是配额问题不是代码回归）；`ruff check`/`mypy` 对新增和修改的文件干净（只剩
+`TID252` 相对导入——仓库里已有 984+ 处同样用法的既有 convention，不动）；
+`tests/test_architecture.py` 4 个失败与本轮改动前完全一致（`cli_commands`/
+`ml_cmds`/`factor_batch/publisher.py` 相关，与 `data_v2` 无关，是既有已知
+失败，非本轮引入）。
+
+**剩余 22 张表分三类，不笼统算"没做完"**：
+
+- **确认无可用 adapter 实现（7 张，两个源都没有）**：`stk_limit_price`、
+  `stock_suspend`、`news_raw`、`balance_detailed`、`cashflow_detailed`、
+  `income_detailed`、`index_daily_basic`——`docs/reference/table_inventory.csv`
+  的 `sources_implementing` 为空，grep 两个 adapter 文件也确认没有对应方法。
+  没有真实数据源可迁，不是"没空做"。
+- **架构冲突，明确记录理由后跳过（3 张）**：`theme_meta`/`theme_stock`
+  （`ThemeLocalProvider` 是纯本地文件读取，包装成 Source 要么违反"不读
+  data_cache"的硬约束要么要编造网络数据，两条路都不对——需要主会话/架构层
+  决定是否扩展 `TableDef.source` 支持"本地文件"这第三种输入形态）、
+  `news_sources`（tushare `get_news_sources` 是打印警告后返回空表的桩函数，
+  akshare 没有对应方法）。测试文件用"确认没建这个模块"反向锁定，不是漏做。
+- **有真实 adapter 实现、本轮未完成，留给下一批（12 张）**：
+  - `ah_premium`（auxiliary）、`call_auction`（market_data）、
+    `major_contract`/`news_sentiment_daily`/`industry_news_sentiment`/
+    `concept_sentiment`/`stock_hot_rank`/`stock_news`（news_event，共 8 张）
+    ——两个 adapter 里都能 grep 到对应的真实方法，是标准的"抄字段映射"工作，
+    没做完是纯粹的会话时间/配额问题。
+  - `limit_data`/`limit_up_pool`/`limit_down_pool`/`limit_stats`（trading_event，
+    4 张）——**不是简单的"补个 Source"**：本计划最初就把这 4 张表定性为
+    "本地计算表"（见本节固定动作第 2 步），该用
+    `source="stock_daily"+transform=`把涨跌停状态从已落盘的 close/pre_close
+    按 A 股涨跌幅规则（10%/20%/30%，ST 股规则不同）算出来，不是照搬旧
+    adapter 里直接调 `pro.limit_list_d()` 的远程调用包装（虽然那个真实
+    端点确实存在，但绕开了"本地计算优先于额外网络请求"这条设计原则）。
+    agent3 在测试文件里跳过这 4 张表的理由写的是"旧 adapter 未真正实现
+    聚合"，这个具体说法不准确（`pro.limit_list_d()` 是真实可用端点），但
+    "不该建 Source"这个结论碰巧是对的——只是对的理由应该是"这本来就该是
+    local compute"，不是"没有实现"。这 4 张表需要单独设计涨跌停规则的
+    transform 函数，工作量和风险都高于其它 8 张，下一批单独排期，不跟
+    另外 8 张混在一起赶进度。
+
 ---
 
 ## P5 读取切换
