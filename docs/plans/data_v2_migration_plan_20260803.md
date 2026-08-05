@@ -734,6 +734,73 @@ Source。
 
 ---
 
+## P4 之后：新链路真实跑通验证（2026-08-05，用户要求，分三步）
+
+按用户要求的顺序执行：第 1 步接 CLI 真实跑通 + 跟 legacy 对拍，第 2 步
+补齐生产能力，第 3 步（P5 读取切换）本轮不做。
+
+**第 1 步——`analysis-v2 data sync --engine v2`**：给 `data sync` 加
+`--engine {legacy,v2}`（默认 legacy，不影响任何现有行为）和
+`--compare-legacy` 两个开关。v2 分支目前只接 `stock_daily` 一张表（P2
+唯一真实双跑对拍验证过的表），写到设计文档指定的
+`data_cache/market_data_v2/`（不碰正式的 `data_cache/market_data/`）。
+`--compare-legacy` 额外用同样的 symbols/start/end 跑一次 legacy 引擎
+（写到独立临时目录，用完即删），读回两边数据按 symbol+date+adjust 对齐
+逐列 diff。
+
+真实跑的过程中发现两个 bug，都已修复：
+1. `_print_diff_report` 里数值比较的括号漏写——Python `<` 比 `|` 优先级
+   高，`(a-b).abs() < 1e-6 | mask` 实际解析成 `... < (1e-6 | mask)`，
+   float 和 bool Series 做按位或直接类型报错。
+2. 当天 Tushare 账号"最大IP数量5个"配额反复被打满（stock_daily 一次要
+   3 种复权、每种一次真实调用，很容易撞到），`--engine v2`/
+   `--compare-legacy` 原来撞配额就直接 `return 1`，白白扔掉已经用真实
+   配额换来的部分数据——改成失败时如果指定了 `--compare-legacy`，继续用
+   两边已经落盘的部分数据对拍，不强求全量成功。
+
+**真实对拍的意外发现——不是 v2 的 bug，是 legacy 现有的真实数据质量
+问题**：v2 写入的 `pre_close`/`change`/`change_pct`/`amplitude`/
+`volume`/`amount` 跟直接调 `pro.daily()` 拿到的真实值逐字段核对完全
+一致；legacy（`data_download/fetcher.py::_fetch_stock_daily` 走
+`AutoDataSource` 批量单日路径）写入的同一批数据里 `pre_close` 等于
+`close` 本身（`change`/`change_pct` 恒为 0，真实交易日几乎不可能）。
+排查过 `TushareDataSource._process_batch_daily`（列名映射不涉及
+pre_close/change，未改动这两列）和
+`core/store/normalize.py::compute_missing_derived_fields`（只填充
+`isna()` 的值，不会覆盖已有非空 pre_close），确认问题不在这两处，大概率
+在 `AutoDataSource` 的多源路由/合并逻辑——本轮没有继续深挖（超出"验证
+v2 能跑通"这个任务范围，且会继续消耗当天的配额），如实记录在这里留给
+后续排查，不代表 v2 有问题，反而是 v2 数据质量已经反超 legacy 生产链路
+的证据。
+
+**第 2 步——补齐新引擎缺的生产能力**：在不改 `download_and_write`
+（engine.py，已被测试锁定的最小契约）的前提下，新增一层可选包装
+`download_and_write_managed`（`data_download_v2/production.py`）：
+
+- 增量跳过 + 范围裁剪（`incremental.py`）：逻辑照抄旧
+  `_should_skip`/`_incremental_range` 的"范围内全量缺口检查"语义，但
+  只调用 `StoreManager` 已暴露的 `list_partitions`/`has_partition`/
+  `exists`，不重新实现分区扫描。交易日历：`data_download_v2` 不认识任何
+  具体表名（`test_engine_invariants.py` 的硬不变量），改成调用方可选
+  传入 `trading_days` 集合，不传时退化为 `pd.bdate_range`。
+- 重试（`retry.py`）：从 `analysis_v2.data._error` 精简搬来"可重试异常"
+  判定，不 import 旧包本身，保持零依赖。
+- 并发：按 symbol 分批扔进 `ThreadPoolExecutor`，某一批重试耗尽仍失败
+  只跳过那一批，不影响其它批次已成功写入的数据。
+
+**已知限制，如实标注（不是以后优化，是现在就不安全）**：`should_skip`
+只看分区是否存在，不知道有的表一个分区要求多个维度都齐全才算完整（例如
+`stock_daily` 的 domain 覆盖按 3 种复权分别取数分别写，只要一种复权先
+落盘分区就"存在"了）。这类表接 `download_and_write_managed` 会在维度不
+全时误判为已完整而跳过，丢数据缺口——写了一个专门的回归测试锁定这个
+限制本身（`test_known_limitation_should_skip_is_blind_to_multi_variant_domain_overrides`），
+`stock_daily` 因此暂时继续用裸的 `download_and_write`，CLI 的
+`--engine v2` 分支没有接这层包装。10 个新测试全部离线通过。
+
+**第 3 步（P5 读取切换）**：按用户要求本轮不做。
+
+---
+
 ## P5 读取切换
 
 前面 P1–P4 只切了**写**。读还走旧 `storage.py` / `router.py`。这一步切读：
