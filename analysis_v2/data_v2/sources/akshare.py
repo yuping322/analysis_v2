@@ -23,6 +23,13 @@ amplitude，也不需要任何单位换算（volume 已是股、amount 已是元
 `schemas/contracts/market_data.py::stock_daily` 的
 `transform=compute_missing_derived_fields` 统一补算，不在 Source 里做
 （Source 不做派生列计算，见 §4）。
+
+market 域以外的表（P4，2026-08-05）：`AKShareSinaSource.fetch()` 按表名
+分发到 `_akshare_<domain>.py` 里的 `FETCHERS` 字典，每张表对应的真实上游
+（新浪/同花顺/集思录/...）由该表自己的 `_source` 列记录，不是靠类名区分——
+`name = "akshare_sina"` 这个类级属性目前没有被引擎读取（切源归引擎的调度
+逻辑还没做，见 P3 执行记录），保留是因为多个域文件的注释里已经用
+`AKShareSinaSource.fetch()` 指代这个统一分发入口，不重新命名类。
 """
 
 from __future__ import annotations
@@ -30,6 +37,19 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from ...core.date_utils import tushare_date
+from . import (
+    _akshare_auxiliary,
+    _akshare_concept,
+    _akshare_corporate_event,
+    _akshare_financial,
+    _akshare_fund,
+    _akshare_index_industry,
+    _akshare_macro,
+    _akshare_money_flow,
+    _akshare_news_event,
+    _akshare_shareholder,
+    _akshare_trading_event,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -40,6 +60,22 @@ _STOCK_DAILY_COLUMNS = [
     "symbol", "date", "open", "high", "low", "close", "volume", "amount",
     "turnover_rate", "adjust", "_source",
 ]
+
+_DOMAIN_FETCHERS: dict[str, Any] = {}
+for _module in (
+    _akshare_auxiliary,
+    _akshare_concept,
+    _akshare_corporate_event,
+    _akshare_financial,
+    _akshare_fund,
+    _akshare_index_industry,
+    _akshare_macro,
+    _akshare_money_flow,
+    _akshare_news_event,
+    _akshare_shareholder,
+    _akshare_trading_event,
+):
+    _DOMAIN_FETCHERS.update(_module.FETCHERS)
 
 
 def _split_symbol(symbol: str) -> tuple[str, str]:
@@ -63,6 +99,9 @@ class AKShareSinaSource:
     ) -> pd.DataFrame:
         if table == "stock_daily":
             return self._fetch_stock_daily(start, end, symbols, adjust)
+        fetcher = _DOMAIN_FETCHERS.get(table)
+        if fetcher is not None:
+            return fetcher(self, start, end, symbols, adjust)
         raise ValueError(f"AKShareSinaSource 不支持表 {table!r}")
 
     def _fetch_stock_daily(

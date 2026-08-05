@@ -27,6 +27,15 @@ docs/plans/data_v2_migration_plan_20260803.md P2 执行记录）：
   权限"——本 token 权限不含这个端点，不是代码问题。未实现。
 - stk_limit_price / stock_suspend：现有任何 adapter（含 tushare）都没有实现
   （见 docs/reference/table_inventory.csv），本轮同样不实现。
+
+market 域以外的表（P4，2026-08-05）：按表名分发到 `_tushare_<domain>.py`
+里的 `FETCHERS` 字典（每个域一个文件，见各文件头注释里的验证范围/未验证
+标注）。这里只做合并查找，不认识任何具体表名——新增表只改对应
+`_tushare_<domain>.py`，本文件的 `_DOMAIN_FETCHERS` 合并逻辑零改动。
+`manager`（部分表如 concept_member 需要读已落盘的上游表做跨表依赖）当前
+`DownloadSource.fetch()` 协议没有这个参数，传 `None`——manager 为 None 时
+这些函数会退化为"没有 symbols 就返回空表"，不是崩溃，是已知限制（见
+docs/design/data_v2_and_data_download_v2_20260803.md）。
 """
 
 from __future__ import annotations
@@ -35,11 +44,42 @@ import os
 from typing import TYPE_CHECKING, Any
 
 from ...core.date_utils import tushare_date
+from . import (
+    _tushare_auxiliary,
+    _tushare_concept,
+    _tushare_corporate_event,
+    _tushare_financial,
+    _tushare_fund,
+    _tushare_index_industry,
+    _tushare_macro,
+    _tushare_money_flow,
+    _tushare_news_event,
+    _tushare_shareholder,
+    _tushare_trading_event,
+    _tushare_valuation,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     import pandas as pd
+
+_DOMAIN_FETCHERS: dict[str, Any] = {}
+for _module in (
+    _tushare_auxiliary,
+    _tushare_concept,
+    _tushare_corporate_event,
+    _tushare_financial,
+    _tushare_fund,
+    _tushare_index_industry,
+    _tushare_macro,
+    _tushare_money_flow,
+    _tushare_news_event,
+    _tushare_shareholder,
+    _tushare_trading_event,
+    _tushare_valuation,
+):
+    _DOMAIN_FETCHERS.update(_module.FETCHERS)
 
 _STOCK_DAILY_COLUMNS = [
     "symbol", "date", "open", "high", "low", "close", "pre_close",
@@ -107,6 +147,9 @@ class TushareSource:
             return self._fetch_stock_period(pro, "weekly", start, end, symbols)
         if table == "stock_monthly":
             return self._fetch_stock_period(pro, "monthly", start, end, symbols)
+        fetcher = _DOMAIN_FETCHERS.get(table)
+        if fetcher is not None:
+            return fetcher(self, pro, start, end, symbols, adjust)
         raise ValueError(f"TushareSource 不支持表 {table!r}")
 
     def _call_kwargs(
