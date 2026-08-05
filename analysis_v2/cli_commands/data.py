@@ -907,8 +907,185 @@ def _write_sync_manifest(
     return out_path
 
 
+_V2_ENGINE_SUPPORTED_TABLES = {"stock_daily"}
+
+
+def _cmd_sync_v2_internal(args: argparse.Namespace) -> int:
+    """`--engine v2` 分支：走 data_v2/data_download_v2 新链路真实下载并落盘。
+
+    目前只支持 stock_daily 一张表（唯一在 P2 用真实凭证双跑对拍验证过的
+    表）——这是"证明新链路在真实环境下能跑通"的最小可交付单元，不是完整
+    替代 legacy 引擎，别的表故意不接。
+
+    产物写到 `data_cache/market_data_v2/`（design 文档 §"端到端"小节指定
+    的位置，P6 收尾阶段会删除这个目录、统一回 market_data），不碰正式的
+    `data_cache/market_data/`。
+    """
+    tables_arg = getattr(args, "tables", None)
+    tables = [t.strip() for t in tables_arg.split(",") if t.strip()] if tables_arg else []
+    if tables != ["stock_daily"]:
+        print(
+            "Error: --engine v2 目前只支持 --tables stock_daily 一张表"
+            f"（收到 {tables_arg!r}）。这是验证新链路的最小单元，不是完整替代。"
+        )
+        return 1
+
+    symbols_arg = getattr(args, "symbols", None)
+    if not symbols_arg:
+        print("Error: --engine v2 需要显式传 --symbols（逗号分隔），不支持全市场下载")
+        return 1
+    symbols = [s.strip() for s in symbols_arg.split(",") if s.strip()]
+
+    start = getattr(args, "start", None)
+    end = getattr(args, "end", None)
+    if not start and not end:
+        print("Error: --engine v2 需要 --start 和/或 --end")
+        return 1
+    start = str(start or end)
+    end = str(end or start)
+
+    from analysis_v2.core.config import CACHE_DIR
+    from analysis_v2.data_download_v2 import FetchContext, download_and_write
+    from analysis_v2.data_v2 import build_view
+    from analysis_v2.data_v2.domains.market import MarketDataMixin
+    from analysis_v2.data_v2.sources.tushare import TushareSource
+    from analysis_v2.schemas.contracts.market_data import TABLES as MARKET_TABLES
+
+    td = next(t for t in MARKET_TABLES if t.name == "stock_daily")
+    v2_base_dir = CACHE_DIR / "market_data_v2"
+    print(f"[engine=v2] stock_daily symbols={symbols} start={start} end={end}")
+    print(f"[engine=v2] 写入目录: {v2_base_dir}")
+
+    view = build_view([td], base_dir=v2_base_dir)
+    source = TushareSource()
+    ctx = FetchContext(start=start, end=end, symbols=symbols)
+    try:
+        n = download_and_write(td, source, view.manager, ctx, domains=[MarketDataMixin])
+    except Exception as e:
+        print(f"[engine=v2] 下载失败: {type(e).__name__}: {e}")
+        return 1
+    print(f"[engine=v2] 写入行数: {n}")
+
+    if getattr(args, "compare_legacy", False):
+        return _compare_v2_vs_legacy_stock_daily(symbols, start, end, v2_base_dir)
+    return 0
+
+
+def _compare_v2_vs_legacy_stock_daily(
+    symbols: list[str], start: str, end: str, v2_base_dir: Path
+) -> int:
+    """同样的 symbols/start/end 跑一次 legacy 引擎（写到独立临时目录），
+    读回两边结果逐列 diff，打印一致性报告。legacy 侧一次性把 3 种复权都
+    下载（旧 handler 的固定行为，不是这里选的），diff 时按 symbol+date+
+    adjust 对齐后逐列比较共同字段。"""
+    import shutil
+
+    from analysis_v2.core.config import CACHE_DIR
+    from analysis_v2.data_download.fetcher import DataFetcher
+    from analysis_v2.data_download.fetcher import FetchContext as LegacyFetchContext
+
+    legacy_base_dir = CACHE_DIR / "temp" / "v2_engine_verify" / f"legacy_{uuid.uuid4().hex[:8]}"
+    print(f"[compare-legacy] legacy 写入目录: {legacy_base_dir}")
+
+    fetcher = DataFetcher(base_dir=str(legacy_base_dir))
+    start_dt = datetime.strptime(start, "%Y-%m-%d")  # noqa: DTZ007
+    end_dt = datetime.strptime(end, "%Y-%m-%d")  # noqa: DTZ007
+    ctx = LegacyFetchContext(symbols=symbols, start_date=start_dt, end_date=end_dt, force=True)
+    try:
+        legacy_n = fetcher._fetch_stock_daily(ctx)
+    except Exception as e:
+        print(f"[compare-legacy] legacy 下载失败: {type(e).__name__}: {e}")
+        shutil.rmtree(legacy_base_dir, ignore_errors=True)
+        return 1
+    print(f"[compare-legacy] legacy 写入行数: {legacy_n}")
+
+    try:
+        from analysis_v2.data_v2 import build_view
+        from analysis_v2.schemas.contracts.market_data import TABLES as MARKET_TABLES
+
+        td = next(t for t in MARKET_TABLES if t.name == "stock_daily")
+        v2_view = build_view([td], base_dir=v2_base_dir)
+        v2_df = v2_view.manager.read(
+            "stock_daily", where={"date": (start, end)}
+        )
+        legacy_df = fetcher._manager.read("stock_daily", where={"date": (start, end)})
+    except Exception as e:
+        print(f"[compare-legacy] 读取失败: {type(e).__name__}: {e}")
+        shutil.rmtree(legacy_base_dir, ignore_errors=True)
+        return 1
+
+    ok = _print_diff_report(v2_df, legacy_df, key_cols=["symbol", "date", "adjust"])
+    shutil.rmtree(legacy_base_dir, ignore_errors=True)
+    return 0 if ok else 1
+
+
+def _print_diff_report(v2_df, legacy_df, key_cols: list[str]) -> bool:  # noqa: C901, PLR0912
+    """逐列比较两个 DataFrame（按 key_cols 对齐），打印差异，返回是否一致。"""
+    import pandas as pd
+
+    print(f"[diff] v2: {len(v2_df)} 行, legacy: {len(legacy_df)} 行")
+    v2_cols = set(v2_df.columns)
+    legacy_cols = set(legacy_df.columns)
+    only_v2 = v2_cols - legacy_cols
+    only_legacy = legacy_cols - v2_cols
+    if only_v2:
+        print(f"[diff] 只有 v2 有的列: {sorted(only_v2)}")
+    if only_legacy:
+        print(f"[diff] 只有 legacy 有的列: {sorted(only_legacy)}")
+
+    for col in key_cols:
+        if col not in v2_df.columns or col not in legacy_df.columns:
+            print(f"[diff] FAIL: key 列 {col!r} 缺失，无法对齐比较")
+            return False
+
+    common_cols = sorted((v2_cols & legacy_cols) - set(key_cols))
+    v2_idx = v2_df.set_index(key_cols)
+    legacy_idx = legacy_df.set_index(key_cols)
+
+    missing_in_v2 = legacy_idx.index.difference(v2_idx.index)
+    missing_in_legacy = v2_idx.index.difference(legacy_idx.index)
+    if len(missing_in_v2) > 0:
+        print(f"[diff] v2 缺少的 key: {list(missing_in_v2)[:10]}")
+    if len(missing_in_legacy) > 0:
+        print(f"[diff] legacy 缺少的 key: {list(missing_in_legacy)[:10]}")
+
+    shared_keys = v2_idx.index.intersection(legacy_idx.index)
+    all_match = len(missing_in_v2) == 0 and len(missing_in_legacy) == 0
+    mismatch_count = 0
+    for col in common_cols:
+        v2_vals = v2_idx.loc[shared_keys, col]
+        legacy_vals = legacy_idx.loc[shared_keys, col]
+        if pd.api.types.is_numeric_dtype(v2_vals) and pd.api.types.is_numeric_dtype(legacy_vals):
+            diff_mask = ~(
+                (v2_vals - legacy_vals).abs() < 1e-6
+                | (v2_vals.isna() & legacy_vals.isna())
+            )
+        else:
+            diff_mask = ~(
+                (v2_vals.astype(str) == legacy_vals.astype(str))
+                | (v2_vals.isna() & legacy_vals.isna())
+            )
+        n_diff = int(diff_mask.sum())
+        if n_diff > 0:
+            mismatch_count += 1
+            all_match = False
+            sample = shared_keys[diff_mask][:3]
+            print(f"[diff] 列 {col!r} 有 {n_diff} 处不一致，样例 key: {list(sample)}")
+            for k in sample:
+                print(f"    {k}: v2={v2_idx.loc[k, col]!r} legacy={legacy_idx.loc[k, col]!r}")
+
+    if all_match:
+        print(f"[diff] PASS: {len(shared_keys)} 行 x {len(common_cols)} 列全部一致")
+    else:
+        print(f"[diff] FAIL: {mismatch_count} 列存在不一致")
+    return all_match
+
+
 def _cmd_sync_internal(args: argparse.Namespace) -> int:
     """同步数据（shared impl for sync and background paths）"""
+    if getattr(args, "engine", "legacy") == "v2":
+        return _cmd_sync_v2_internal(args)
+
     try:
         from analysis_v2.data_download import PLANS, DataDownloader
     except ImportError:
@@ -2318,6 +2495,25 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         type=str,
         default=None,
         help="逗号分隔的表名，仅下载指定表（如 stock_daily,daily_basic）",
+    )
+    ps.add_argument(
+        "--engine",
+        choices=["legacy", "v2"],
+        default="legacy",
+        help=(
+            "下载引擎（默认 legacy）。v2 走 data_v2/data_download_v2 新链路，"
+            "目前只支持 --tables stock_daily 一张表，用于验证新链路在真实"
+            "环境下能跑通、产物格式与 legacy 一致，不是默认可用的完整替代"
+        ),
+    )
+    ps.add_argument(
+        "--compare-legacy",
+        action="store_true",
+        help=(
+            "仅 --engine v2 时有效：用同样的 symbols/start/end 额外跑一次 "
+            "legacy 引擎（写到独立的临时目录，不碰 --engine v2 或默认的正式"
+            "产物），逐列 diff 两边结果，打印一致性报告"
+        ),
     )
     ps.set_defaults(handler=_cmd_sync)
 
