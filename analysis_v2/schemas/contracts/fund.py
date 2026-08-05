@@ -3,11 +3,34 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from typing import TYPE_CHECKING
 
 from analysis_v2.schemas.base import OperationDef, RetrySpec, SyncSpec, TableDef
 
+if TYPE_CHECKING:
+    import pandas as pd
+
 _60D_AGO_UTC = (datetime.now(timezone.utc) - timedelta(days=60)).strftime("%Y-%m-%d")
 _60D_AGO_NAIVE = (datetime.now() - timedelta(days=60)).strftime("%Y-%m-%d")
+
+
+def _fill_fund_nav_daily_return(df: pd.DataFrame) -> pd.DataFrame:
+    """补算缺失的 daily_return（不覆盖已有值）。
+
+    Tushare pro.fund_nav() 不直接提供日增长率，只给 nav（单位净值）——按
+    fund_code 分组、按 date 排序后对 nav 做逐日 pct_change 补算。data_v2
+    专用（TableDef.transform，见 market_data.py::
+    _fill_missing_daily_derived_fields 同款写法），延迟 import pandas 保持
+    schemas 包零依赖。
+    """
+    if df.empty or "nav" not in df.columns or "daily_return" not in df.columns:
+        return df
+    df = df.sort_values(["fund_code", "date"]).copy()
+    computed = df.groupby("fund_code")["nav"].pct_change()
+    missing = df["daily_return"].isna()
+    df.loc[missing, "daily_return"] = computed[missing]
+    return df
+
 
 TABLES = [
     TableDef(
@@ -156,6 +179,7 @@ TABLES = [
         custom_storage=True,
         universe="fund",
         retry=RetrySpec(max_retries=2, backoff=1.0, backoff_factor=2.0),
+        transform=_fill_fund_nav_daily_return,
     ),
     TableDef(
         name="fund_portfolio",

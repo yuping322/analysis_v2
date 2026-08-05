@@ -2,7 +2,27 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from analysis_v2.schemas.base import OperationDef, RetrySpec, SyncSpec, TableDef
+
+if TYPE_CHECKING:
+    import pandas as pd
+
+
+def _fill_industry_fetch_date(df: pd.DataFrame) -> pd.DataFrame:
+    """补 fetch_date（分区键）。旧 data_download/fetcher.py::_fetch_industry 在
+    handler 层用 ``datetime.now().date()`` 注入，不是来自 API 响应本身——
+    data_v2 里这类"取数时刻"字段挪到 transform，Source 只做远程调用不掺入
+    本地时间。延迟 import pandas：schemas 包本身零依赖。"""
+    import pandas as pd  # noqa: PLC0415
+
+    if "fetch_date" in df.columns and df["fetch_date"].notna().all():
+        return df
+    df = df.copy()
+    df["fetch_date"] = pd.Timestamp.now().normalize()
+    return df
+
 
 TABLES = [
     TableDef(
@@ -186,6 +206,7 @@ TABLES = [
         flatten_fields=["industry", "industry_code"],
         retry=RetrySpec(max_retries=1, backoff=0.5, backoff_factor=1.5),
         provider_method="get_industry_classification",
+        transform=_fill_industry_fetch_date,
     ),
     TableDef(
         name="industry_daily",

@@ -3,10 +3,37 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from analysis_v2.schemas.base import OperationDef, RetrySpec, SyncSpec, TableDef
 
+if TYPE_CHECKING:
+    import pandas as pd
+
 _TODAY_NAIVE = datetime.now().strftime("%Y-%m-%d")
+
+
+def _fill_name_history_old_name(df: pd.DataFrame) -> pd.DataFrame:
+    """补算缺失的 old_name（不覆盖已有值）。
+
+    Tushare pro.namechange() 每行只给"变更后生效的名称"（new_name）+
+    生效日期，old_name 要靠同一 symbol 按 effective_date 排序后取上一行的
+    new_name（错位一位）。AKShare 新浪回退路径
+    （sources/_akshare_concept.py::_fetch_name_history）已经在 Source 里
+    直接配对好 old_name/new_name（数据形态本身就是连续名称序列，没有
+    "从原始列改名"这一步可做，不是跨行派生），这里的 transform 只补
+    Tushare 路径留空的行，不会覆盖 AKShare 路径已经填好的值。data_v2 专用
+    （TableDef.transform），延迟 import pandas 保持 schemas 包零依赖。
+    """
+    if df.empty or "old_name" not in df.columns or "new_name" not in df.columns:
+        return df
+    df = df.sort_values(["symbol", "effective_date"]).copy()
+    missing = df["old_name"].isna()
+    if missing.any():
+        prev_name = df.groupby("symbol")["new_name"].shift(1)
+        df.loc[missing, "old_name"] = prev_name[missing]
+    return df
+
 
 TABLES = [
     TableDef(
@@ -72,6 +99,7 @@ TABLES = [
         storage_layer="meta",
         frequency="none",
         retry=RetrySpec(max_retries=2, backoff=1.0, backoff_factor=2.0),
+        transform=_fill_name_history_old_name,
     ),
     TableDef(
         name="st_history",
