@@ -3,7 +3,9 @@
 # 由 com.example.analysis_v2.consensus-snapshot-healthcheck.plist 加载
 # 失败时写 logs/consensus_snapshot_alert.log (后续可挂邮件/webhook)
 
-set -uo pipefail  # 故意不带 -e: 让 health_check 失败时 exit non-zero, launchd 记 stderr
+set -uo pipefail
+export PATH="${HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin:${PATH}"
+  # 故意不带 -e: 让 health_check 失败时 exit non-zero, launchd 记 stderr
 
 PROJECT_ROOT="/Users/fengzhi/Downloads/git2/analysis_v2"
 SNAPSHOT_DIR="${PROJECT_ROOT}/data_cache/consensus_snapshots"

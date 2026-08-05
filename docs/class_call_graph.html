@@ -1,0 +1,1482 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>analysis_v2 依赖关系图 · 自动生成</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; background: #fafafa; }
+  #toolbar {
+    position: fixed; top: 12px; left: 12px; z-index: 10;
+    background: rgba(255,255,255,0.92); border: 1px solid #ddd;
+    border-radius: 6px; padding: 8px 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+    font-size: 13px;
+  }
+  #toolbar button {
+    margin-right: 6px; padding: 4px 10px; border: 1px solid #ccc;
+    border-radius: 4px; background: #fff; cursor: pointer;
+  }
+  #toolbar button:hover { background: #f0f0f0; }
+  #toolbar .info { margin-left: 8px; color: #666; }
+  #legend {
+    position: fixed; top: 12px; right: 12px; z-index: 10;
+    background: rgba(255,255,255,0.92); border: 1px solid #ddd;
+    border-radius: 6px; padding: 8px 10px; font-size: 12px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.08); line-height: 1.7;
+  }
+  #legend .sw { display:inline-block; width:14px; height:14px;
+    border:2px solid #555; border-radius:3px; vertical-align:middle; margin-right:4px; }
+  #viewport { position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    overflow: hidden; cursor: grab; }
+  #viewport:active { cursor: grabbing; }
+  #graph { transform-origin: 0 0; }
+  #graph svg { max-width: none !important; height: auto !important; }
+  pre.mermaid { margin: 0; }
+</style>
+</head>
+<body>
+<div id="toolbar">
+  <button onclick="zoom(1.25)">放大 +</button>
+  <button onclick="zoom(0.8)">缩小 −</button>
+  <button onclick="resetView()">重置</button>
+  <button onclick="fitWidth()">适应宽</button>
+  <button onclick="toggleErrors()">高亮反向依赖</button>
+  <button onclick="switchView('pkg')" id="btn-pkg" style="font-weight:bold">包级视图</button>
+  <button onclick="switchView('detail')" id="btn-detail">详细视图</button>
+  <span class="info" id="info">1170 文件 · 171 节点 · 1027 边 · 12 反向依赖 · 生成于 2026-08-04</span>
+</div>
+<div id="legend">
+  <div><span class="sw" style="background:#fff3cd;border-color:#f59e0b"></span>Layer 3 应用 / 入口</div>
+  <div><span class="sw" style="background:#d1ecf1;border-color:#0dcaf0"></span>Layer 2 执行层</div>
+  <div><span class="sw" style="background:#f8d7da;border-color:#dc3545"></span>Layer 1 计算层</div>
+  <div><span class="sw" style="background:#d4edda;border-color:#28a745"></span>Layer 0 基础层</div>
+  <div style="margin-top:4px"><span class="sw" style="background:#ffcdd2;border-color:#d32f2f"></span>反向依赖（低层 import 高层，红色虚线）</div>
+</div>
+<div id="viewport">
+<div id="graph">
+<div id="view-pkg"><pre class="mermaid">graph TB
+    N_api_pkg["api"]
+    N_attribution_pkg["attribution"]
+    N_cli_commands_pkg["cli_commands"]
+    N_integrations_pkg["integrations"]
+    N_ml_pkg["ml"]
+    N_notify_pkg["notify"]
+    N_scoring_pkg["scoring"]
+    N_visualization_pkg["visualization"]
+    N_pkg["（顶层文件）"]
+    N_backtesting_pkg["backtesting"]
+    N_factor_batch_pkg["factor_batch"]
+    N_signals_pkg["signals"]
+    N_strategies_pkg["strategies"]
+    N_timing_engine_pkg["timing_engine"]
+    N_evaluation_pkg["evaluation"]
+    N_factors_pkg["factors"]
+    N_indicators_pkg["indicators"]
+    N_core_pkg["core"]
+    N_data_pkg["data"]
+    N_data_download_pkg["data_download"]
+    N_data_quality_pkg["data_quality"]
+    N_schemas_pkg["schemas"]
+    N_api_pkg -->|"×3"| N_backtesting_pkg
+    N_api_pkg --> N_cli_commands_pkg
+    N_api_pkg -->|"×5"| N_core_pkg
+    N_api_pkg --> N_data_pkg
+    N_api_pkg -->|"×9"| N_evaluation_pkg
+    N_api_pkg -->|"×3"| N_factor_batch_pkg
+    N_api_pkg -->|"×4"| N_factors_pkg
+    N_api_pkg -->|"×2"| N_ml_pkg
+    N_api_pkg -->|"×4"| N_strategies_pkg
+    N_attribution_pkg -->|"×6"| N_core_pkg
+    N_attribution_pkg --> N_data_pkg
+    N_backtesting_pkg -->|"×20"| N_core_pkg
+    N_backtesting_pkg -->|"×3"| N_data_pkg
+    N_backtesting_pkg -->|"×3"| N_evaluation_pkg
+    N_backtesting_pkg -->|"×2"| N_factors_pkg
+    N_backtesting_pkg --> N_indicators_pkg
+    N_cli_commands_pkg -->|"×3"| N_api_pkg
+    N_cli_commands_pkg -->|"×3"| N_attribution_pkg
+    N_cli_commands_pkg -->|"×13"| N_backtesting_pkg
+    N_cli_commands_pkg -->|"×138"| N_core_pkg
+    N_cli_commands_pkg -->|"×28"| N_data_pkg
+    N_cli_commands_pkg --> N_data_download_pkg
+    N_cli_commands_pkg -->|"×10"| N_data_quality_pkg
+    N_cli_commands_pkg -->|"×62"| N_evaluation_pkg
+    N_cli_commands_pkg -->|"×3"| N_factor_batch_pkg
+    N_cli_commands_pkg -->|"×16"| N_factors_pkg
+    N_cli_commands_pkg -->|"×6"| N_ml_pkg
+    N_cli_commands_pkg --> N_notify_pkg
+    N_cli_commands_pkg -->|"×21"| N_schemas_pkg
+    N_cli_commands_pkg --> N_scoring_pkg
+    N_cli_commands_pkg -->|"×5"| N_signals_pkg
+    N_cli_commands_pkg -->|"×7"| N_strategies_pkg
+    N_cli_commands_pkg -->|"×10"| N_timing_engine_pkg
+    N_cli_commands_pkg -->|"×3"| N_visualization_pkg
+    N_core_pkg -.->|"×2"| N_factors_pkg
+    N_core_pkg -->|"×2"| N_schemas_pkg
+    N_data_pkg -->|"×48"| N_core_pkg
+    N_data_pkg --> N_data_download_pkg
+    N_data_pkg -->|"×26"| N_schemas_pkg
+    N_data_download_pkg -->|"×19"| N_core_pkg
+    N_data_download_pkg -->|"×13"| N_data_pkg
+    N_data_download_pkg -->|"×4"| N_schemas_pkg
+    N_data_quality_pkg -->|"×10"| N_core_pkg
+    N_data_quality_pkg -->|"×8"| N_data_pkg
+    N_data_quality_pkg -->|"×2"| N_schemas_pkg
+    N_evaluation_pkg -.->|"×7"| N_backtesting_pkg
+    N_evaluation_pkg -->|"×77"| N_core_pkg
+    N_evaluation_pkg -->|"×4"| N_data_pkg
+    N_evaluation_pkg -.->|"×1"| N_factor_batch_pkg
+    N_evaluation_pkg -->|"×16"| N_factors_pkg
+    N_factor_batch_pkg -->|"×26"| N_core_pkg
+    N_factor_batch_pkg -->|"×15"| N_data_pkg
+    N_factor_batch_pkg -->|"×11"| N_factors_pkg
+    N_factor_batch_pkg -->|"×5"| N_schemas_pkg
+    N_factors_pkg -->|"×167"| N_core_pkg
+    N_factors_pkg -->|"×50"| N_data_pkg
+    N_factors_pkg -->|"×6"| N_evaluation_pkg
+    N_factors_pkg -->|"×46"| N_indicators_pkg
+    N_factors_pkg -->|"×3"| N_schemas_pkg
+    N_factors_pkg -.->|"×2"| N_signals_pkg
+    N_integrations_pkg -->|"×4"| N_backtesting_pkg
+    N_integrations_pkg -->|"×4"| N_evaluation_pkg
+    N_ml_pkg --> N_attribution_pkg
+    N_ml_pkg -->|"×8"| N_backtesting_pkg
+    N_ml_pkg -->|"×55"| N_core_pkg
+    N_ml_pkg -->|"×2"| N_data_pkg
+    N_ml_pkg -->|"×8"| N_evaluation_pkg
+    N_ml_pkg -->|"×8"| N_factors_pkg
+    N_ml_pkg --> N_signals_pkg
+    N_ml_pkg -->|"×8"| N_strategies_pkg
+    N_ml_pkg -->|"×3"| N_visualization_pkg
+    N_scoring_pkg -->|"×5"| N_core_pkg
+    N_scoring_pkg -->|"×2"| N_data_pkg
+    N_scoring_pkg --> N_factors_pkg
+    N_scoring_pkg --> N_indicators_pkg
+    N_signals_pkg -->|"×16"| N_core_pkg
+    N_signals_pkg -->|"×9"| N_data_pkg
+    N_signals_pkg --> N_evaluation_pkg
+    N_signals_pkg -->|"×3"| N_factors_pkg
+    N_signals_pkg -->|"×17"| N_indicators_pkg
+    N_signals_pkg -.->|"×5"| N_ml_pkg
+    N_strategies_pkg -.->|"×3"| N_api_pkg
+    N_strategies_pkg -->|"×12"| N_backtesting_pkg
+    N_strategies_pkg -->|"×11"| N_core_pkg
+    N_strategies_pkg -->|"×7"| N_evaluation_pkg
+    N_strategies_pkg -->|"×16"| N_factors_pkg
+    N_strategies_pkg -->|"×3"| N_signals_pkg
+    N_strategies_pkg --> N_timing_engine_pkg
+    N_timing_engine_pkg -.->|"×1"| N_attribution_pkg
+    N_timing_engine_pkg -->|"×33"| N_core_pkg
+    N_timing_engine_pkg -->|"×18"| N_data_pkg
+    N_timing_engine_pkg -->|"×2"| N_signals_pkg
+    N_visualization_pkg -->|"×3"| N_core_pkg
+    N_visualization_pkg --> N_evaluation_pkg
+    N_pkg --> N_cli_commands_pkg
+    N_pkg -->|"×2"| N_core_pkg
+    classDef app fill:#fff3cd,stroke:#f59e0b,stroke-width:2px,color:#000
+    classDef exec fill:#d1ecf1,stroke:#0dcaf0,stroke-width:2px,color:#000
+    classDef calc fill:#f8d7da,stroke:#dc3545,stroke-width:2px,color:#000
+    classDef infra fill:#d4edda,stroke:#28a745,stroke-width:2px,color:#000
+    class N_api_pkg,N_attribution_pkg,N_cli_commands_pkg,N_integrations_pkg,N_ml_pkg,N_notify_pkg,N_scoring_pkg,N_visualization_pkg app
+    class N_backtesting_pkg,N_factor_batch_pkg,N_signals_pkg,N_strategies_pkg,N_timing_engine_pkg exec
+    class N_evaluation_pkg,N_factors_pkg,N_indicators_pkg calc
+    class N_core_pkg,N_data_pkg,N_data_download_pkg,N_data_quality_pkg,N_schemas_pkg infra
+    linkStyle 34,45,48,59,80,81,88 stroke:#d32f2f,stroke-width:2.5px</pre></div>
+<div id="view-detail" style="display:none"><pre class="mermaid">graph TB
+    subgraph L3["Layer 3 · 应用层"]
+        N_api["api/"]
+        N_api_other["api/<br/>其余 2 个模块"]
+        N_attribution["attribution/"]
+        N_attribution_other["attribution/<br/>其余 6 个模块"]
+        N_cli_commands_discover_groups_py["cli_commands/_discover_groups.py<br/>run_discover_groups()"]
+        N_cli_commands_shared_py["cli_commands/_shared.py<br/>alias_warning() · list_available_factors() · list_categories() · read_cached_factors() · get_cache_status() +3"]
+        N_cli_commands_backtest_py["cli_commands/backtest.py<br/>register()"]
+        N_cli_commands_data_py["cli_commands/data.py<br/>register()"]
+        N_cli_commands_eval_cmds_py["cli_commands/eval_cmds.py<br/>register()"]
+        N_cli_commands_evaluation_py["cli_commands/evaluation.py<br/>FactorEvaluationCertificate · BatchEvaluationReport · register()"]
+        N_cli_commands_factor["cli_commands/factor/"]
+        N_cli_commands_field_cmds_py["cli_commands/field_cmds.py<br/>FieldAuditFinding · FieldAuditReport · audit_alias_coverage() · cross_check_reverse_index() · uncovered_fields() +5"]
+        N_cli_commands_market["cli_commands/market/"]
+        N_cli_commands_market_assessment_py["cli_commands/market_assessment.py<br/>run() · register()"]
+        N_cli_commands_news_py["cli_commands/news.py<br/>register()"]
+        N_cli_commands_pipeline["cli_commands/pipeline/"]
+        N_cli_commands_research_py["cli_commands/research.py"]
+        N_cli_commands_schema_cmds_py["cli_commands/schema_cmds.py<br/>register()"]
+        N_cli_commands_signal_py["cli_commands/signal.py<br/>register()"]
+        N_cli_commands_signal_routine_py["cli_commands/signal_routine.py<br/>resolve_pools() · register()"]
+        N_cli_commands_strategy_commands_py["cli_commands/strategy_commands.py<br/>register()"]
+        N_cli_commands_timing_py["cli_commands/timing.py<br/>register()"]
+        N_cli_commands_other["cli_commands/<br/>其余 33 个模块"]
+        N_integrations_short_alpha_py["integrations/short_alpha.py<br/>ShortAlphaContractInfo · get_contract_info()"]
+        N_ml["ml/<br/>contract · contracts · platform · trainer"]
+        N_ml_contract_py["ml/contract.py<br/>build_weights() · build_weights_from_file() · to_score_panel() · train_and_score() · save_score_panel() +3"]
+        N_ml_contracts_py["ml/contracts.py<br/>LabelSpec · DatasetSpec · SplitSpec · EstimatorSpec · TrainingSpec +3"]
+        N_ml_platform["ml/platform/"]
+        N_ml_trainer_py["ml/trainer.py<br/>TrainingOutput · MLTrainer"]
+        N_ml_other["ml/<br/>其余 22 个模块"]
+        N_notify_other["notify/<br/>其余 5 个模块"]
+        N_scoring_other["scoring/<br/>其余 5 个模块"]
+        N_visualization["visualization/<br/>charts · core · theme"]
+        N_visualization_charts["visualization/charts/"]
+        N_visualization_core_py["visualization/core.py<br/>FactorMetrics · BacktestResult · AnalysisData · FactorVisualizer"]
+        N_visualization_theme_py["visualization/theme.py"]
+        N_visualization_other["visualization/<br/>其余 7 个模块"]
+        N_top_other["顶层其余 4 个文件"]
+    end
+    subgraph L2["Layer 2 · 执行层"]
+        N_backtesting["backtesting/<br/>cost_model · data_prep · engine · factor_strategy · metrics · multi_factor +6"]
+        N_backtesting_cost_model_py["backtesting/cost_model.py<br/>TradingCosts · apply_costs()"]
+        N_backtesting_data_prep_py["backtesting/data_prep.py<br/>prepare_close() · prepare_factor_wide() · align_data()"]
+        N_backtesting_engine_py["backtesting/engine.py<br/>single_factor_backtest()"]
+        N_backtesting_factor_strategy_py["backtesting/factor_strategy.py<br/>FactorStrategyConfig · FactorStrategyBacktest · run_factor_strategy_backtest()"]
+        N_backtesting_metrics_py["backtesting/metrics.py<br/>BacktestMetrics · calculate_metrics() · calculate_turnover() · calculate_active_share() · calculate_concentration() +3"]
+        N_backtesting_multi_factor_py["backtesting/multi_factor.py<br/>multi_factor_backtest()"]
+        N_backtesting_runner_py["backtesting/runner.py<br/>compute_var_capped_size() · apply_industry_limit() · BacktestRunner"]
+        N_backtesting_sparse_signal_py["backtesting/sparse_signal.py<br/>read_strategy_csvs() · DirectSignalGenerator · SparseSignalGenerator · run_sparse_backtest() · csv_signal_backtest() +4"]
+        N_backtesting_strategy_compose_py["backtesting/strategy_compose.py<br/>Strategy · compose_factors() · backtest_strategy() · compare_strategies()"]
+        N_backtesting_strategy_runner_py["backtesting/strategy_runner.py<br/>StrategyBacktest · ExecutionResult · execute_weights() · run_strategy_backtest() · to_backtest_result()"]
+        N_backtesting_types_py["backtesting/types.py<br/>TradeRecord · HoldingEntry · HoldingSnapshot · SignalGenerator · QuantileSignalGenerator +6"]
+        N_backtesting_walk_forward_py["backtesting/walk_forward.py<br/>WalkForwardConfig · WalkForwardResult · PurgedWalkForwardConfig · PurgedWalkForwardResult · walk_forward_backtest() +3"]
+        N_backtesting_other["backtesting/<br/>其余 35 个模块"]
+        N_factor_batch_phase_compute_py["factor_batch/_phase_compute.py"]
+        N_factor_batch_phase_write_py["factor_batch/_phase_write.py"]
+        N_factor_batch_pipeline_helpers_py["factor_batch/_pipeline_helpers.py<br/>get_write_lock() · validate_config() · filter_valid_symbols() · resolve_trading_day() · resolve_factors() +8"]
+        N_factor_batch_cli_py["factor_batch/cli.py<br/>main() · register()"]
+        N_factor_batch_config_py["factor_batch/config.py<br/>classify_factors() · is_vectorizable_factor() · get_file_group_for_category() · needs_backfill()"]
+        N_factor_batch_data_py["factor_batch/data.py<br/>init_data_source() · has_data()"]
+        N_factor_batch_pipeline_py["factor_batch/pipeline.py<br/>run()"]
+        N_factor_batch_types_py["factor_batch/types.py<br/>BatchConfig · BatchResult"]
+        N_factor_batch_other["factor_batch/<br/>其余 12 个模块"]
+        N_signals["signals/<br/>base · decision_rules · quant_lab"]
+        N_signals_base_py["signals/base.py<br/>SignalRegistry · SignalBase · SignalDetector"]
+        N_signals_decision_rules_py["signals/decision_rules.py<br/>RuleR01ConsensusPositiveSentiment · RuleR02NewsburstLlmDoubleConfirm · RuleR03PolicyPlusIndustry · RuleR04NewsIntensitySurge · RuleR05EarningsAnalystDoubleConfirm +5"]
+        N_signals_quant_lab["signals/quant_lab/"]
+        N_signals_other["signals/<br/>其余 43 个模块"]
+        N_strategies["strategies/<br/>_runtime · base · comparison · compiler · composite · config +6"]
+        N_strategies_runtime["strategies/_runtime/"]
+        N_strategies_base_py["strategies/base.py<br/>BaseStrategy"]
+        N_strategies_comparison_py["strategies/comparison.py<br/>compute_ic() · compute_returns_panel() · resolve_strategy_weights() · compare_all() · results_to_dataframe() +2"]
+        N_strategies_compiler_py["strategies/compiler.py<br/>CompileError · build_strategy() · compile_weighted_composite() · apply_overlays() · BacktestConfig +2"]
+        N_strategies_composite["strategies/composite/"]
+        N_strategies_config_py["strategies/config.py<br/>WeightComposeSpec · StrategyMeta · V4Config · get_min_holdings() · get_decay_config() +4"]
+        N_strategies_etf_timing_gated_py["strategies/etf_timing_gated.py<br/>ETFTimingGated_D1Donchian · ETFTimingGated_D1Adx · ETFTimingGated_D4North · ETFTimingGated_D5LargeSmall · ETFTimingGated_D7Pe +3"]
+        N_strategies_legacy["strategies/legacy/"]
+        N_strategies_protocol_py["strategies/protocol.py<br/>Strategy · WeightedCompositeStrategy"]
+        N_strategies_regime["strategies/regime/"]
+        N_strategies_registry_py["strategies/registry.py<br/>get_weights() · get_strategy_group() · get_strategies_by_group() · get_factor_names() · get_strategy_names() +2"]
+        N_strategies_risk["strategies/risk/"]
+        N_strategies_other["strategies/<br/>其余 22 个模块"]
+        N_timing_engine["timing_engine/<br/>calibrate_pipeline · cli · config · demo · engine · examples +6"]
+        N_timing_engine_calibrate_pipeline_py["timing_engine/calibrate_pipeline.py<br/>run_pipeline() · main()"]
+        N_timing_engine_cli_py["timing_engine/cli.py<br/>parse_args() · run_once() · run_scan() · run_replay() · run_calibrate() +2"]
+        N_timing_engine_config_py["timing_engine/config.py<br/>ScheduleConfig · LiveConfig"]
+        N_timing_engine_demo_py["timing_engine/demo.py<br/>run_demo() · replay_history() · verify_replay() · batch_verify() · multi_day_batch_verify()"]
+        N_timing_engine_engine_py["timing_engine/engine.py<br/>TimingEngine"]
+        N_timing_engine_examples["timing_engine/examples/"]
+        N_timing_engine_orchestrator_py["timing_engine/orchestrator.py<br/>SignalOrchestrator"]
+        N_timing_engine_output_py["timing_engine/output.py<br/>OutputEvent · OutputBus · PrintHandler · SQLiteHandler · LedgerHandler +1"]
+        N_timing_engine_replay_verifier_py["timing_engine/replay_verifier.py<br/>ComparisonReport · ReplayVerifier"]
+        N_timing_engine_runner_py["timing_engine/runner.py<br/>TriggerEvent · Trigger · TimerTrigger · BarTrigger · ReplayTrigger +1"]
+        N_timing_engine_tests["timing_engine/tests/"]
+        N_timing_engine_voting_py["timing_engine/voting.py<br/>VotingAggregator"]
+        N_timing_engine_other["timing_engine/<br/>其余 26 个模块"]
+    end
+    subgraph L1["Layer 1 · 计算层"]
+        N_evaluation_gates["evaluation/gates/"]
+        N_evaluation_pipeline["evaluation/pipeline/"]
+        N_evaluation_reporting["evaluation/reporting/"]
+        N_evaluation_statistics["evaluation/statistics/"]
+        N_evaluation_unified_types_py["evaluation/unified_types.py<br/>FactorSpec · GateResult · GateContext · FactorCertificate · UnifiedConfig"]
+        N_evaluation_other["evaluation/<br/>其余 15 个模块"]
+        N_factors["factors/<br/>_vectorize · api · base · batch_compute · champions · commercial +12"]
+        N_factors_vectorize_py["factors/_vectorize.py<br/>get_or_create_ctx() · vec_to_wide() · panel_to_row_array()"]
+        N_factors_api["factors/api/"]
+        N_factors_base_py["factors/base.py<br/>FactorBase · VectorizedFactorBase · ExpressionFactor · CrossSectionalFactor · AliasConflictError +5"]
+        N_factors_batch_compute["factors/batch_compute/"]
+        N_factors_champions["factors/champions/"]
+        N_factors_commercial["factors/commercial/"]
+        N_factors_compound_py["factors/compound.py<br/>extract_variable_names() · resolve_dependencies() · register_missing_dependency() · CompoundExpressionFactor · GPERFactor +1"]
+        N_factors_cross_section_ops_py["factors/cross_section_ops.py<br/>cross_rank() · cross_zscore() · negate() · ind_neutralize() · safe_rank() +6"]
+        N_factors_defense_panel_base_py["factors/defense_panel_base.py<br/>safe_div() · load_ohlcv_panels() · load_ohlcv_panels_v2() · load_event_panel() · load_money_flow_panel() +4"]
+        N_factors_etf_timing["factors/etf_timing/"]
+        N_factors_expression["factors/expression/"]
+        N_factors_financials["factors/financials/"]
+        N_factors_industry_py["factors/industry.py<br/>normalize_industry_name() · compute_industry_factors() · get_industry_name_mapping() · get_industry_factor_names() · IndustryDummyFactor +2"]
+        N_factors_intraday_utils_py["factors/intraday_utils.py<br/>ensure_numeric()"]
+        N_factors_macro_base_py["factors/macro_base.py<br/>MacroFactorBase · MacroSensitivityBase"]
+        N_factors_pipeline_py["factors/pipeline.py<br/>PostProcessStep · FactorPipeline"]
+        N_factors_smallcap_value_py["factors/smallcap_value.py<br/>value_score_per_day() · small_cap_value_universe() · build_smallcap_value_universe() · compute_value_score() · select_top_n() +3"]
+        N_factors_volatility_extended_py["factors/volatility_extended.py<br/>ATRNormFactor · ParkinsonVol20Factor · GarmanKlassVol20Factor · YangZhangVol20Factor · JumpRiskOvernightFactor +8"]
+        N_factors_other["factors/<br/>其余 134 个模块"]
+        N_indicators["indicators/<br/>kernels"]
+        N_indicators_kernels["indicators/kernels/"]
+        N_indicators_other["indicators/<br/>其余 5 个模块"]
+    end
+    subgraph L0["Layer 0 · 基础层"]
+        N_core["core/<br/>cache · component · config · console · factor_cache · field_mapping +11"]
+        N_core_cache["core/cache/"]
+        N_core_component_py["core/component.py<br/>Lifecycle · ComponentMeta · FieldSpec · Component · ComponentBase +1"]
+        N_core_config_py["core/config.py<br/>get_env() · get_all_factors() · get_factors_by_family() · get_family_names()"]
+        N_core_console_py["core/console.py<br/>out() · err() · info() · error()"]
+        N_core_factor_cache_py["core/factor_cache.py<br/>FactorCache"]
+        N_core_field_mapping_py["core/field_mapping.py<br/>normalize_symbol() · normalize_symbols() · apply_field_mapping() · get_df_column_set() · require_columns() +5"]
+        N_core_fin_cache_py["core/fin_cache.py<br/>clear() · get_ttm() · get_col()"]
+        N_core_fin_normalize_py["core/fin_normalize.py"]
+        N_core_ic_core_py["core/ic_core.py<br/>align_datetime_index() · cross_sectional_ic() · ic_mean() · compute_mean_ic() · ic_std() +12"]
+        N_core_md2html_py["core/md2html.py<br/>md_to_html() · write_md_and_html()"]
+        N_core_metrics_py["core/metrics.py<br/>annualized_return() · annualized_vol() · sharpe_ratio() · max_drawdown() · calmar_ratio()"]
+        N_core_panel_py["core/panel.py<br/>build_factor_panel() · build_returns_panel() · align_panels() · panel_to_multiindex() · multiindex_to_panel()"]
+        N_core_run_context_py["core/run_context.py<br/>RunContext · init_run_context() · get_run_context() · has_run_context() · run_scope()"]
+        N_core_store["core/store/"]
+        N_core_symbols_py["core/symbols.py<br/>get_known_pools() · normalize_stock_symbol() · get_symbols_for_universe()"]
+        N_core_types_py["core/types.py<br/>OHLCV · IndicatorResult · Signal · FactorValue · VolatilityResult +34"]
+        N_core_utils_py["core/utils.py<br/>bypass_proxy() · safe_divide() · validate_ohlcv() · extract_ohlcv() · normalize_date() +24"]
+        N_core_other["core/<br/>其余 29 个模块"]
+        N_data["data/<br/>_error · _registry · abstract_data_source · akshare_adapter · contracts · eastmoney_adapter +7"]
+        N_data_error_py["data/_error.py<br/>log_api_error() · call_with_timeout() · call_akshare_in_subprocess()"]
+        N_data_registry_py["data/_registry.py<br/>RegistryError · SourceBinding · SourceSpec · RegistrySnapshot · AutoRegistry +1"]
+        N_data_abstract_data_source_py["data/abstract_data_source.py<br/>DataSeriesMeta · MarketDataMixin · ValuationMixin · FinancialMixin · IndexIndustryMixin +16"]
+        N_data_akshare_adapter_py["data/akshare_adapter.py<br/>AKShareDataSource · init_akshare_data_source() · get_market_spot_em() · get_index_daily_tx() · get_index_components_sina() +19"]
+        N_data_contracts["data/contracts/"]
+        N_data_eastmoney_adapter_py["data/eastmoney_adapter.py<br/>EastMoneyDataSource · init_eastmoney_data_source() · DragonTigerDataProvider · MarketSentimentProvider · create_source()"]
+        N_data_event_live_py["data/event_live.py<br/>supported_tables() · fetch() · load_event_panel() · EventLive"]
+        N_data_news["data/news/"]
+        N_data_router_py["data/router.py<br/>set_default_timeout() · get_default_timeout() · ErrorType · classify_error() · CircuitBreaker +4"]
+        N_data_session_cache_py["data/session_cache.py<br/>SessionDataSource"]
+        N_data_stock_pools_py["data/stock_pools.py<br/>get_stock_pool() · get_commercial_symbols() · resolve_symbol_scope()"]
+        N_data_storage_py["data/storage.py<br/>StorageDataSource · validate_parquet_schema() · validate_date_field_dtype()"]
+        N_data_tushare_adapter_py["data/tushare_adapter.py<br/>TushareDataSource · init_tushare_data_source() · create_source()"]
+        N_data_other["data/<br/>其余 29 个模块"]
+        N_data_download_compute_index_valuation_py["data_download/compute_index_valuation.py<br/>fetch_tushare_valuation() · compute_aggregation() · validate() · main() · run()"]
+        N_data_download_fetcher_py["data_download/fetcher.py<br/>FetchContext · register_handler() · DataFetcher · default_staged_plan() · main()"]
+        N_data_download_other["data_download/<br/>其余 10 个模块"]
+        N_data_quality["data_quality/<br/>comparator · scoring_rules · source_registry · sources · spot_check · validation"]
+        N_data_quality_comparator_py["data_quality/comparator.py<br/>FieldRule · Discrepancy · ComparisonSummary · ComparisonConfig · align_dataframes() +2"]
+        N_data_quality_scoring_rules_py["data_quality/scoring_rules.py<br/>score_completeness() · score_accuracy() · score_freshness() · score_consistency() · score_availability()"]
+        N_data_quality_source_registry_py["data_quality/source_registry.py<br/>SourceMeta · SourceRegistry"]
+        N_data_quality_sources_py["data_quality/sources.py<br/>available_sources() · get_token_env_var() · sources_requiring_token() · create_source() · FetchResult +1"]
+        N_data_quality_spot_check_py["data_quality/spot_check.py<br/>spot_check_daily() · spot_check_valuation() · spot_check_finance() · spot_check_index_coverage() · spot_check_timeseries_completeness() +2"]
+        N_data_quality_validation_py["data_quality/validation.py<br/>run_daily_validation() · run_weekly_validation() · run_trust_matrix() · run_validation()"]
+        N_data_quality_other["data_quality/<br/>其余 15 个模块"]
+        N_schemas["schemas/<br/>base"]
+        N_schemas_base_py["schemas/base.py<br/>CacheTable · RetrySpec · SyncSpec · OperationDef · TableDef +2"]
+        N_schemas_other["schemas/<br/>其余 9 个模块"]
+    end
+    N_api -->|"×2"| N_api_other
+    N_api --> N_backtesting_cost_model_py
+    N_api --> N_backtesting_strategy_runner_py
+    N_api --> N_backtesting_other
+    N_api --> N_cli_commands_eval_cmds_py
+    N_api --> N_core
+    N_api --> N_core_config_py
+    N_api --> N_core_run_context_py
+    N_api --> N_core_other
+    N_api --> N_data_event_live_py
+    N_api -->|"×3"| N_evaluation_reporting
+    N_api -->|"×6"| N_evaluation_statistics
+    N_api --> N_factor_batch_pipeline_py
+    N_api --> N_factor_batch_types_py
+    N_api --> N_factor_batch_other
+    N_api --> N_factors
+    N_api --> N_factors_base_py
+    N_api --> N_factors_expression
+    N_api --> N_factors_other
+    N_api --> N_ml
+    N_api --> N_ml_other
+    N_api --> N_strategies
+    N_api --> N_strategies_registry_py
+    N_api --> N_strategies_risk
+    N_api_other --> N_core
+    N_api_other --> N_strategies_other
+    N_attribution -->|"×6"| N_attribution_other
+    N_attribution_other -->|"×5"| N_core_config_py
+    N_attribution_other --> N_core_other
+    N_attribution_other --> N_data_storage_py
+    N_backtesting --> N_backtesting_cost_model_py
+    N_backtesting --> N_backtesting_data_prep_py
+    N_backtesting --> N_backtesting_engine_py
+    N_backtesting --> N_backtesting_factor_strategy_py
+    N_backtesting --> N_backtesting_metrics_py
+    N_backtesting --> N_backtesting_multi_factor_py
+    N_backtesting --> N_backtesting_runner_py
+    N_backtesting --> N_backtesting_sparse_signal_py
+    N_backtesting --> N_backtesting_strategy_runner_py
+    N_backtesting --> N_backtesting_types_py
+    N_backtesting --> N_backtesting_walk_forward_py
+    N_backtesting -->|"×24"| N_backtesting_other
+    N_backtesting --> N_core_types_py
+    N_backtesting_engine_py --> N_backtesting_cost_model_py
+    N_backtesting_engine_py --> N_backtesting_data_prep_py
+    N_backtesting_engine_py --> N_backtesting_metrics_py
+    N_backtesting_engine_py --> N_backtesting_types_py
+    N_backtesting_engine_py -->|"×7"| N_backtesting_other
+    N_backtesting_engine_py --> N_core
+    N_backtesting_engine_py --> N_core_types_py
+    N_backtesting_engine_py --> N_evaluation_statistics
+    N_backtesting_factor_strategy_py --> N_backtesting_cost_model_py
+    N_backtesting_factor_strategy_py --> N_backtesting_strategy_runner_py
+    N_backtesting_factor_strategy_py --> N_core_types_py
+    N_backtesting_metrics_py --> N_backtesting_types_py
+    N_backtesting_multi_factor_py --> N_backtesting_data_prep_py
+    N_backtesting_multi_factor_py --> N_backtesting_engine_py
+    N_backtesting_multi_factor_py --> N_backtesting_other
+    N_backtesting_multi_factor_py --> N_core_panel_py
+    N_backtesting_multi_factor_py --> N_core_types_py
+    N_backtesting_multi_factor_py --> N_evaluation_statistics
+    N_backtesting_runner_py --> N_backtesting_engine_py
+    N_backtesting_runner_py --> N_backtesting_metrics_py
+    N_backtesting_runner_py --> N_backtesting_sparse_signal_py
+    N_backtesting_runner_py --> N_backtesting_types_py
+    N_backtesting_sparse_signal_py --> N_backtesting_data_prep_py
+    N_backtesting_sparse_signal_py --> N_backtesting_engine_py
+    N_backtesting_sparse_signal_py -->|"×4"| N_backtesting_other
+    N_backtesting_sparse_signal_py --> N_core_types_py
+    N_backtesting_strategy_compose_py --> N_backtesting_data_prep_py
+    N_backtesting_strategy_compose_py --> N_backtesting_engine_py
+    N_backtesting_strategy_compose_py --> N_backtesting_metrics_py
+    N_backtesting_strategy_compose_py -->|"×2"| N_backtesting_other
+    N_backtesting_strategy_compose_py --> N_factors
+    N_backtesting_strategy_runner_py --> N_backtesting_cost_model_py
+    N_backtesting_strategy_runner_py --> N_core_types_py
+    N_backtesting_types_py --> N_backtesting_cost_model_py
+    N_backtesting_walk_forward_py --> N_backtesting_engine_py
+    N_backtesting_walk_forward_py --> N_core_types_py
+    N_backtesting_other --> N_backtesting_cost_model_py
+    N_backtesting_other -->|"×2"| N_backtesting_data_prep_py
+    N_backtesting_other --> N_backtesting_engine_py
+    N_backtesting_other -->|"×5"| N_backtesting_metrics_py
+    N_backtesting_other --> N_backtesting_multi_factor_py
+    N_backtesting_other --> N_backtesting_sparse_signal_py
+    N_backtesting_other --> N_backtesting_strategy_compose_py
+    N_backtesting_other --> N_backtesting_strategy_runner_py
+    N_backtesting_other -->|"×2"| N_backtesting_types_py
+    N_backtesting_other --> N_backtesting_walk_forward_py
+    N_backtesting_other --> N_core_config_py
+    N_backtesting_other -->|"×2"| N_core_ic_core_py
+    N_backtesting_other --> N_core_run_context_py
+    N_backtesting_other -->|"×7"| N_core_types_py
+    N_backtesting_other -->|"×3"| N_data
+    N_backtesting_other --> N_evaluation_statistics
+    N_backtesting_other --> N_factors
+    N_backtesting_other --> N_indicators
+    N_cli_commands_discover_groups_py --> N_cli_commands_shared_py
+    N_cli_commands_discover_groups_py --> N_core_config_py
+    N_cli_commands_discover_groups_py --> N_core_md2html_py
+    N_cli_commands_discover_groups_py --> N_core_run_context_py
+    N_cli_commands_discover_groups_py -->|"×2"| N_evaluation_pipeline
+    N_cli_commands_discover_groups_py --> N_evaluation_statistics
+    N_cli_commands_shared_py --> N_core_cache
+    N_cli_commands_shared_py --> N_core_config_py
+    N_cli_commands_shared_py --> N_core_console_py
+    N_cli_commands_shared_py --> N_data
+    N_cli_commands_shared_py --> N_data_error_py
+    N_cli_commands_shared_py --> N_factors
+    N_cli_commands_backtest_py --> N_backtesting
+    N_cli_commands_backtest_py --> N_backtesting_walk_forward_py
+    N_cli_commands_backtest_py -->|"×4"| N_backtesting_other
+    N_cli_commands_backtest_py --> N_cli_commands_pipeline
+    N_cli_commands_backtest_py --> N_cli_commands_research_py
+    N_cli_commands_backtest_py --> N_core_config_py
+    N_cli_commands_backtest_py --> N_core_field_mapping_py
+    N_cli_commands_backtest_py --> N_core_md2html_py
+    N_cli_commands_backtest_py --> N_core_run_context_py
+    N_cli_commands_backtest_py --> N_core_symbols_py
+    N_cli_commands_backtest_py -->|"×2"| N_core_other
+    N_cli_commands_backtest_py --> N_data
+    N_cli_commands_backtest_py --> N_data_stock_pools_py
+    N_cli_commands_backtest_py --> N_factors
+    N_cli_commands_backtest_py --> N_strategies
+    N_cli_commands_backtest_py --> N_strategies_other
+    N_cli_commands_backtest_py --> N_visualization_other
+    N_cli_commands_data_py --> N_api
+    N_cli_commands_data_py --> N_cli_commands_field_cmds_py
+    N_cli_commands_data_py --> N_cli_commands_pipeline
+    N_cli_commands_data_py -->|"×2"| N_cli_commands_other
+    N_cli_commands_data_py --> N_core
+    N_cli_commands_data_py --> N_core_config_py
+    N_cli_commands_data_py --> N_core_factor_cache_py
+    N_cli_commands_data_py --> N_core_field_mapping_py
+    N_cli_commands_data_py --> N_core_run_context_py
+    N_cli_commands_data_py -->|"×2"| N_core_store
+    N_cli_commands_data_py --> N_core_symbols_py
+    N_cli_commands_data_py -->|"×3"| N_core_other
+    N_cli_commands_data_py --> N_data
+    N_cli_commands_data_py --> N_data_abstract_data_source_py
+    N_cli_commands_data_py --> N_data_event_live_py
+    N_cli_commands_data_py --> N_data_router_py
+    N_cli_commands_data_py --> N_data_stock_pools_py
+    N_cli_commands_data_py --> N_data_other
+    N_cli_commands_data_py --> N_data_download_other
+    N_cli_commands_data_py --> N_data_quality_spot_check_py
+    N_cli_commands_data_py --> N_data_quality_validation_py
+    N_cli_commands_data_py -->|"×6"| N_data_quality_other
+    N_cli_commands_data_py --> N_evaluation_statistics
+    N_cli_commands_data_py --> N_schemas
+    N_cli_commands_data_py -->|"×2"| N_schemas_other
+    N_cli_commands_eval_cmds_py --> N_backtesting_other
+    N_cli_commands_eval_cmds_py --> N_cli_commands_discover_groups_py
+    N_cli_commands_eval_cmds_py --> N_cli_commands_evaluation_py
+    N_cli_commands_eval_cmds_py -->|"×2"| N_cli_commands_factor
+    N_cli_commands_eval_cmds_py --> N_cli_commands_research_py
+    N_cli_commands_eval_cmds_py --> N_cli_commands_other
+    N_cli_commands_eval_cmds_py --> N_core
+    N_cli_commands_eval_cmds_py --> N_core_config_py
+    N_cli_commands_eval_cmds_py --> N_core_factor_cache_py
+    N_cli_commands_eval_cmds_py --> N_core_run_context_py
+    N_cli_commands_eval_cmds_py --> N_evaluation_reporting
+    N_cli_commands_eval_cmds_py -->|"×4"| N_evaluation_statistics
+    N_cli_commands_eval_cmds_py -->|"×2"| N_evaluation_other
+    N_cli_commands_evaluation_py --> N_backtesting_factor_strategy_py
+    N_cli_commands_evaluation_py --> N_core
+    N_cli_commands_evaluation_py --> N_core_config_py
+    N_cli_commands_evaluation_py --> N_core_panel_py
+    N_cli_commands_evaluation_py --> N_core_run_context_py
+    N_cli_commands_evaluation_py --> N_evaluation_pipeline
+    N_cli_commands_evaluation_py -->|"×2"| N_evaluation_reporting
+    N_cli_commands_evaluation_py -->|"×4"| N_evaluation_statistics
+    N_cli_commands_evaluation_py --> N_evaluation_unified_types_py
+    N_cli_commands_evaluation_py --> N_evaluation_other
+    N_cli_commands_factor --> N_backtesting_types_py
+    N_cli_commands_factor -->|"×2"| N_cli_commands_shared_py
+    N_cli_commands_factor -->|"×2"| N_cli_commands_pipeline
+    N_cli_commands_factor --> N_cli_commands_other
+    N_cli_commands_factor -->|"×3"| N_core
+    N_cli_commands_factor -->|"×6"| N_core_config_py
+    N_cli_commands_factor -->|"×2"| N_core_console_py
+    N_cli_commands_factor -->|"×2"| N_core_factor_cache_py
+    N_cli_commands_factor -->|"×3"| N_core_field_mapping_py
+    N_cli_commands_factor --> N_core_ic_core_py
+    N_cli_commands_factor -->|"×2"| N_core_panel_py
+    N_cli_commands_factor -->|"×3"| N_core_run_context_py
+    N_cli_commands_factor -->|"×3"| N_core_symbols_py
+    N_cli_commands_factor --> N_core_other
+    N_cli_commands_factor -->|"×2"| N_data
+    N_cli_commands_factor --> N_data_error_py
+    N_cli_commands_factor --> N_data_router_py
+    N_cli_commands_factor -->|"×3"| N_data_stock_pools_py
+    N_cli_commands_factor -->|"×6"| N_evaluation_pipeline
+    N_cli_commands_factor --> N_evaluation_reporting
+    N_cli_commands_factor -->|"×11"| N_evaluation_statistics
+    N_cli_commands_factor --> N_evaluation_unified_types_py
+    N_cli_commands_factor --> N_factor_batch_cli_py
+    N_cli_commands_factor --> N_factor_batch_config_py
+    N_cli_commands_factor -->|"×4"| N_factors
+    N_cli_commands_factor --> N_factors_base_py
+    N_cli_commands_factor -->|"×4"| N_factors_expression
+    N_cli_commands_factor -->|"×2"| N_factors_other
+    N_cli_commands_field_cmds_py --> N_core_field_mapping_py
+    N_cli_commands_field_cmds_py --> N_core_store
+    N_cli_commands_field_cmds_py --> N_schemas_base_py
+    N_cli_commands_field_cmds_py -->|"×8"| N_schemas_other
+    N_cli_commands_market --> N_cli_commands_market_assessment_py
+    N_cli_commands_market --> N_cli_commands_news_py
+    N_cli_commands_market -->|"×5"| N_cli_commands_other
+    N_cli_commands_market --> N_core_config_py
+    N_cli_commands_market --> N_core_console_py
+    N_cli_commands_market_assessment_py --> N_core
+    N_cli_commands_market_assessment_py -->|"×7"| N_evaluation_reporting
+    N_cli_commands_news_py --> N_attribution_other
+    N_cli_commands_news_py --> N_core_config_py
+    N_cli_commands_news_py --> N_core_md2html_py
+    N_cli_commands_news_py -->|"×4"| N_data_news
+    N_cli_commands_news_py --> N_data_router_py
+    N_cli_commands_pipeline -->|"×2"| N_core_config_py
+    N_cli_commands_research_py --> N_api
+    N_cli_commands_research_py --> N_backtesting_factor_strategy_py
+    N_cli_commands_research_py --> N_cli_commands_pipeline
+    N_cli_commands_research_py --> N_core
+    N_cli_commands_research_py --> N_core_config_py
+    N_cli_commands_research_py --> N_core_factor_cache_py
+    N_cli_commands_research_py --> N_core_field_mapping_py
+    N_cli_commands_research_py --> N_core_panel_py
+    N_cli_commands_research_py --> N_core_run_context_py
+    N_cli_commands_research_py --> N_core_types_py
+    N_cli_commands_research_py -->|"×2"| N_evaluation_pipeline
+    N_cli_commands_research_py -->|"×4"| N_evaluation_reporting
+    N_cli_commands_research_py -->|"×2"| N_evaluation_statistics
+    N_cli_commands_research_py --> N_factors
+    N_cli_commands_research_py --> N_ml
+    N_cli_commands_research_py --> N_visualization
+    N_cli_commands_schema_cmds_py --> N_core_field_mapping_py
+    N_cli_commands_schema_cmds_py --> N_schemas_base_py
+    N_cli_commands_schema_cmds_py -->|"×7"| N_schemas_other
+    N_cli_commands_signal_py --> N_cli_commands_signal_routine_py
+    N_cli_commands_signal_py --> N_core
+    N_cli_commands_signal_py --> N_core_config_py
+    N_cli_commands_signal_py --> N_core_md2html_py
+    N_cli_commands_signal_py --> N_core_run_context_py
+    N_cli_commands_signal_py --> N_core_other
+    N_cli_commands_signal_py --> N_data_router_py
+    N_cli_commands_signal_py --> N_signals_base_py
+    N_cli_commands_signal_py --> N_signals_other
+    N_cli_commands_signal_routine_py --> N_core_config_py
+    N_cli_commands_signal_routine_py --> N_core_md2html_py
+    N_cli_commands_signal_routine_py --> N_core_run_context_py
+    N_cli_commands_signal_routine_py --> N_data_stock_pools_py
+    N_cli_commands_signal_routine_py --> N_data_storage_py
+    N_cli_commands_signal_routine_py --> N_data_tushare_adapter_py
+    N_cli_commands_signal_routine_py --> N_signals_base_py
+    N_cli_commands_signal_routine_py --> N_signals_other
+    N_cli_commands_strategy_commands_py --> N_backtesting
+    N_cli_commands_strategy_commands_py --> N_core
+    N_cli_commands_strategy_commands_py --> N_core_console_py
+    N_cli_commands_strategy_commands_py --> N_core_md2html_py
+    N_cli_commands_strategy_commands_py --> N_core_run_context_py
+    N_cli_commands_strategy_commands_py --> N_strategies
+    N_cli_commands_strategy_commands_py --> N_strategies_comparison_py
+    N_cli_commands_strategy_commands_py --> N_strategies_legacy
+    N_cli_commands_strategy_commands_py --> N_strategies_registry_py
+    N_cli_commands_timing_py --> N_cli_commands_pipeline
+    N_cli_commands_timing_py --> N_cli_commands_other
+    N_cli_commands_timing_py --> N_core_config_py
+    N_cli_commands_timing_py --> N_core_field_mapping_py
+    N_cli_commands_timing_py --> N_core_run_context_py
+    N_cli_commands_timing_py --> N_data_abstract_data_source_py
+    N_cli_commands_timing_py --> N_timing_engine_calibrate_pipeline_py
+    N_cli_commands_timing_py --> N_timing_engine_config_py
+    N_cli_commands_timing_py --> N_timing_engine_engine_py
+    N_cli_commands_timing_py --> N_timing_engine_output_py
+    N_cli_commands_timing_py --> N_timing_engine_replay_verifier_py
+    N_cli_commands_timing_py --> N_timing_engine_runner_py
+    N_cli_commands_timing_py -->|"×3"| N_timing_engine_other
+    N_cli_commands_other --> N_api
+    N_cli_commands_other -->|"×2"| N_attribution
+    N_cli_commands_other -->|"×2"| N_backtesting_other
+    N_cli_commands_other -->|"×2"| N_cli_commands_pipeline
+    N_cli_commands_other -->|"×2"| N_cli_commands_research_py
+    N_cli_commands_other -->|"×7"| N_core
+    N_cli_commands_other -->|"×10"| N_core_config_py
+    N_cli_commands_other -->|"×9"| N_core_console_py
+    N_cli_commands_other --> N_core_factor_cache_py
+    N_cli_commands_other -->|"×5"| N_core_md2html_py
+    N_cli_commands_other -->|"×7"| N_core_run_context_py
+    N_cli_commands_other -->|"×2"| N_core_store
+    N_cli_commands_other -->|"×7"| N_core_other
+    N_cli_commands_other --> N_data_other
+    N_cli_commands_other -->|"×2"| N_data_quality_other
+    N_cli_commands_other --> N_evaluation_pipeline
+    N_cli_commands_other -->|"×2"| N_evaluation_reporting
+    N_cli_commands_other -->|"×5"| N_evaluation_statistics
+    N_cli_commands_other --> N_factor_batch_other
+    N_cli_commands_other --> N_factors
+    N_cli_commands_other --> N_factors_other
+    N_cli_commands_other --> N_ml
+    N_cli_commands_other --> N_ml_contract_py
+    N_cli_commands_other --> N_ml_platform
+    N_cli_commands_other -->|"×2"| N_ml_other
+    N_cli_commands_other --> N_notify_other
+    N_cli_commands_other --> N_schemas
+    N_cli_commands_other --> N_scoring_other
+    N_cli_commands_other --> N_signals_other
+    N_cli_commands_other --> N_strategies_other
+    N_cli_commands_other --> N_timing_engine_other
+    N_cli_commands_other --> N_visualization_charts
+    N_core --> N_core_cache
+    N_core --> N_core_factor_cache_py
+    N_core --> N_core_field_mapping_py
+    N_core --> N_core_types_py
+    N_core --> N_core_utils_py
+    N_core --> N_core_other
+    N_core_cache -->|"×2"| N_core_config_py
+    N_core_cache --> N_core_field_mapping_py
+    N_core_cache --> N_core_store
+    N_core_cache --> N_core_other
+    N_core_cache --> N_schemas_other
+    N_core_factor_cache_py -->|"×2"| N_core_other
+    N_core_fin_cache_py --> N_core_utils_py
+    N_core_fin_normalize_py --> N_core_fin_cache_py
+    N_core_panel_py --> N_core_ic_core_py
+    N_core_run_context_py --> N_core_config_py
+    N_core_run_context_py --> N_core_md2html_py
+    N_core_store --> N_core_cache
+    N_core_store -->|"×2"| N_core_config_py
+    N_core_store -->|"×2"| N_core_field_mapping_py
+    N_core_store --> N_core_other
+    N_core_store --> N_schemas
+    N_core_symbols_py --> N_core_config_py
+    N_core_symbols_py --> N_core_field_mapping_py
+    N_core_utils_py --> N_core_store
+    N_core_utils_py --> N_core_types_py
+    N_core_other --> N_core
+    N_core_other -->|"×7"| N_core_config_py
+    N_core_other --> N_core_factor_cache_py
+    N_core_other --> N_core_ic_core_py
+    N_core_other --> N_core_metrics_py
+    N_core_other --> N_core_store
+    N_core_other --> N_core_types_py
+    N_core_other -.->|"×2"| N_factors_base_py
+    N_data --> N_core_config_py
+    N_data --> N_core_symbols_py
+    N_data --> N_data_registry_py
+    N_data --> N_data_abstract_data_source_py
+    N_data --> N_data_akshare_adapter_py
+    N_data --> N_data_eastmoney_adapter_py
+    N_data --> N_data_router_py
+    N_data --> N_data_session_cache_py
+    N_data --> N_data_storage_py
+    N_data --> N_data_tushare_adapter_py
+    N_data -->|"×8"| N_data_other
+    N_data --> N_schemas
+    N_data_registry_py --> N_data_abstract_data_source_py
+    N_data_registry_py --> N_schemas_base_py
+    N_data_abstract_data_source_py --> N_core_field_mapping_py
+    N_data_abstract_data_source_py --> N_core_types_py
+    N_data_abstract_data_source_py -->|"×2"| N_core_other
+    N_data_abstract_data_source_py --> N_data_error_py
+    N_data_abstract_data_source_py --> N_data_registry_py
+    N_data_abstract_data_source_py --> N_data_contracts
+    N_data_abstract_data_source_py --> N_data_router_py
+    N_data_abstract_data_source_py --> N_data_session_cache_py
+    N_data_abstract_data_source_py --> N_data_stock_pools_py
+    N_data_abstract_data_source_py --> N_data_other
+    N_data_akshare_adapter_py --> N_core_config_py
+    N_data_akshare_adapter_py --> N_core_field_mapping_py
+    N_data_akshare_adapter_py --> N_core_utils_py
+    N_data_akshare_adapter_py --> N_data_error_py
+    N_data_akshare_adapter_py --> N_data_registry_py
+    N_data_akshare_adapter_py --> N_data_abstract_data_source_py
+    N_data_akshare_adapter_py --> N_data_news
+    N_data_akshare_adapter_py --> N_data_router_py
+    N_data_akshare_adapter_py --> N_data_storage_py
+    N_data_akshare_adapter_py -->|"×2"| N_data_other
+    N_data_contracts -->|"×16"| N_schemas_base_py
+    N_data_eastmoney_adapter_py --> N_core_config_py
+    N_data_eastmoney_adapter_py --> N_core_field_mapping_py
+    N_data_eastmoney_adapter_py --> N_core_utils_py
+    N_data_eastmoney_adapter_py --> N_core_other
+    N_data_eastmoney_adapter_py --> N_data_error_py
+    N_data_eastmoney_adapter_py --> N_data_registry_py
+    N_data_eastmoney_adapter_py --> N_data_abstract_data_source_py
+    N_data_eastmoney_adapter_py --> N_data_other
+    N_data_event_live_py --> N_core_config_py
+    N_data_event_live_py --> N_core_store
+    N_data_event_live_py --> N_data_router_py
+    N_data_news -->|"×3"| N_core_config_py
+    N_data_news --> N_core_store
+    N_data_news -->|"×2"| N_data
+    N_data_news --> N_data_akshare_adapter_py
+    N_data_news --> N_data_storage_py
+    N_data_news --> N_data_tushare_adapter_py
+    N_data_news -->|"×2"| N_data_other
+    N_data_news --> N_schemas
+    N_data_router_py --> N_core_cache
+    N_data_router_py --> N_data_error_py
+    N_data_router_py --> N_data_registry_py
+    N_data_router_py --> N_data_abstract_data_source_py
+    N_data_router_py --> N_data_storage_py
+    N_data_router_py -->|"×4"| N_data_other
+    N_data_router_py --> N_data_download_other
+    N_data_router_py --> N_schemas
+    N_data_router_py --> N_schemas_base_py
+    N_data_session_cache_py --> N_core
+    N_data_session_cache_py --> N_core_config_py
+    N_data_session_cache_py --> N_core_fin_cache_py
+    N_data_session_cache_py --> N_core_fin_normalize_py
+    N_data_session_cache_py --> N_core_store
+    N_data_session_cache_py --> N_schemas
+    N_data_stock_pools_py --> N_core_symbols_py
+    N_data_stock_pools_py --> N_data
+    N_data_storage_py --> N_core_config_py
+    N_data_storage_py --> N_core_store
+    N_data_storage_py --> N_data_abstract_data_source_py
+    N_data_storage_py --> N_data_akshare_adapter_py
+    N_data_storage_py --> N_data_other
+    N_data_storage_py --> N_schemas
+    N_data_tushare_adapter_py --> N_core_config_py
+    N_data_tushare_adapter_py --> N_core_field_mapping_py
+    N_data_tushare_adapter_py --> N_core_other
+    N_data_tushare_adapter_py --> N_data_registry_py
+    N_data_tushare_adapter_py --> N_data_abstract_data_source_py
+    N_data_tushare_adapter_py --> N_data_router_py
+    N_data_tushare_adapter_py --> N_data_storage_py
+    N_data_tushare_adapter_py -->|"×2"| N_data_other
+    N_data_tushare_adapter_py --> N_schemas
+    N_data_other -->|"×9"| N_core_config_py
+    N_data_other -->|"×4"| N_core_field_mapping_py
+    N_data_other -->|"×2"| N_core_store
+    N_data_other --> N_core_utils_py
+    N_data_other --> N_core_other
+    N_data_other --> N_data_error_py
+    N_data_other -->|"×8"| N_data_registry_py
+    N_data_other -->|"×14"| N_data_abstract_data_source_py
+    N_data_other --> N_data_router_py
+    N_data_other -->|"×2"| N_schemas
+    N_data_download_compute_index_valuation_py --> N_core_config_py
+    N_data_download_compute_index_valuation_py --> N_core_store
+    N_data_download_compute_index_valuation_py --> N_data_router_py
+    N_data_download_compute_index_valuation_py --> N_data_tushare_adapter_py
+    N_data_download_compute_index_valuation_py --> N_data_download_other
+    N_data_download_compute_index_valuation_py --> N_schemas
+    N_data_download_fetcher_py --> N_core_config_py
+    N_data_download_fetcher_py -->|"×2"| N_core_store
+    N_data_download_fetcher_py --> N_core_symbols_py
+    N_data_download_fetcher_py --> N_core_other
+    N_data_download_fetcher_py -->|"×3"| N_data_news
+    N_data_download_fetcher_py --> N_data_router_py
+    N_data_download_fetcher_py --> N_data_stock_pools_py
+    N_data_download_fetcher_py -->|"×3"| N_data_download_other
+    N_data_download_fetcher_py --> N_schemas
+    N_data_download_other -->|"×5"| N_core_config_py
+    N_data_download_other --> N_core_field_mapping_py
+    N_data_download_other -->|"×4"| N_core_store
+    N_data_download_other -->|"×2"| N_core_symbols_py
+    N_data_download_other --> N_data
+    N_data_download_other --> N_data_registry_py
+    N_data_download_other -->|"×2"| N_data_abstract_data_source_py
+    N_data_download_other --> N_data_router_py
+    N_data_download_other --> N_data_stock_pools_py
+    N_data_download_other --> N_data_download_compute_index_valuation_py
+    N_data_download_other -->|"×4"| N_data_download_fetcher_py
+    N_data_download_other -->|"×2"| N_schemas
+    N_data_quality --> N_data_quality_comparator_py
+    N_data_quality --> N_data_quality_scoring_rules_py
+    N_data_quality --> N_data_quality_source_registry_py
+    N_data_quality --> N_data_quality_sources_py
+    N_data_quality --> N_data_quality_spot_check_py
+    N_data_quality --> N_data_quality_validation_py
+    N_data_quality -->|"×10"| N_data_quality_other
+    N_data_quality_comparator_py --> N_data_quality_sources_py
+    N_data_quality_scoring_rules_py --> N_core_config_py
+    N_data_quality_scoring_rules_py --> N_data
+    N_data_quality_scoring_rules_py --> N_data_quality_comparator_py
+    N_data_quality_scoring_rules_py --> N_data_quality_source_registry_py
+    N_data_quality_scoring_rules_py --> N_data_quality_sources_py
+    N_data_quality_scoring_rules_py -->|"×2"| N_data_quality_other
+    N_data_quality_source_registry_py --> N_data_quality_sources_py
+    N_data_quality_sources_py --> N_data
+    N_data_quality_spot_check_py --> N_core_config_py
+    N_data_quality_spot_check_py --> N_data
+    N_data_quality_spot_check_py --> N_data_quality_comparator_py
+    N_data_quality_spot_check_py --> N_data_quality_source_registry_py
+    N_data_quality_spot_check_py --> N_data_quality_sources_py
+    N_data_quality_spot_check_py -->|"×2"| N_data_quality_other
+    N_data_quality_validation_py --> N_data
+    N_data_quality_validation_py --> N_data_quality_comparator_py
+    N_data_quality_validation_py --> N_data_quality_source_registry_py
+    N_data_quality_validation_py --> N_data_quality_sources_py
+    N_data_quality_validation_py -->|"×4"| N_data_quality_other
+    N_data_quality_other -->|"×6"| N_core_config_py
+    N_data_quality_other --> N_core_field_mapping_py
+    N_data_quality_other --> N_core_store
+    N_data_quality_other -->|"×2"| N_data
+    N_data_quality_other --> N_data_akshare_adapter_py
+    N_data_quality_other --> N_data_eastmoney_adapter_py
+    N_data_quality_other -->|"×3"| N_data_quality_comparator_py
+    N_data_quality_other --> N_data_quality_scoring_rules_py
+    N_data_quality_other -->|"×3"| N_data_quality_source_registry_py
+    N_data_quality_other -->|"×3"| N_data_quality_sources_py
+    N_data_quality_other -->|"×2"| N_schemas
+    N_evaluation_gates -.-> N_backtesting_walk_forward_py
+    N_evaluation_gates --> N_core
+    N_evaluation_gates -->|"×3"| N_core_config_py
+    N_evaluation_gates -->|"×6"| N_core_ic_core_py
+    N_evaluation_gates --> N_core_other
+    N_evaluation_gates --> N_data_abstract_data_source_py
+    N_evaluation_gates --> N_evaluation_reporting
+    N_evaluation_gates -->|"×11"| N_evaluation_statistics
+    N_evaluation_gates -->|"×16"| N_evaluation_unified_types_py
+    N_evaluation_gates --> N_evaluation_other
+    N_evaluation_gates --> N_factors_base_py
+    N_evaluation_gates --> N_factors_expression
+    N_evaluation_pipeline -->|"×2"| N_core
+    N_evaluation_pipeline --> N_core_other
+    N_evaluation_pipeline -->|"×6"| N_evaluation_reporting
+    N_evaluation_pipeline -->|"×2"| N_evaluation_statistics
+    N_evaluation_pipeline -->|"×2"| N_evaluation_unified_types_py
+    N_evaluation_pipeline -->|"×2"| N_evaluation_other
+    N_evaluation_reporting -.->|"×2"| N_backtesting_runner_py
+    N_evaluation_reporting -.->|"×2"| N_backtesting_types_py
+    N_evaluation_reporting -.-> N_backtesting_walk_forward_py
+    N_evaluation_reporting --> N_core
+    N_evaluation_reporting -->|"×3"| N_core_config_py
+    N_evaluation_reporting --> N_core_factor_cache_py
+    N_evaluation_reporting -->|"×2"| N_core_ic_core_py
+    N_evaluation_reporting -->|"×2"| N_core_types_py
+    N_evaluation_reporting --> N_evaluation_gates
+    N_evaluation_reporting -->|"×12"| N_evaluation_statistics
+    N_evaluation_reporting -->|"×4"| N_evaluation_unified_types_py
+    N_evaluation_reporting -->|"×5"| N_evaluation_other
+    N_evaluation_reporting --> N_factors_other
+    N_evaluation_statistics -->|"×6"| N_core
+    N_evaluation_statistics -->|"×4"| N_core_cache
+    N_evaluation_statistics -->|"×10"| N_core_config_py
+    N_evaluation_statistics -->|"×13"| N_core_ic_core_py
+    N_evaluation_statistics -->|"×4"| N_core_metrics_py
+    N_evaluation_statistics --> N_core_store
+    N_evaluation_statistics --> N_core_types_py
+    N_evaluation_statistics -->|"×5"| N_core_other
+    N_evaluation_statistics --> N_data_error_py
+    N_evaluation_statistics -->|"×2"| N_data_other
+    N_evaluation_statistics --> N_evaluation_reporting
+    N_evaluation_statistics --> N_evaluation_unified_types_py
+    N_evaluation_statistics -->|"×2"| N_evaluation_other
+    N_evaluation_statistics -->|"×3"| N_factors
+    N_evaluation_statistics --> N_factors_base_py
+    N_evaluation_statistics -->|"×4"| N_factors_commercial
+    N_evaluation_statistics -->|"×2"| N_factors_expression
+    N_evaluation_unified_types_py --> N_core
+    N_evaluation_unified_types_py --> N_core_other
+    N_evaluation_unified_types_py --> N_evaluation_other
+    N_evaluation_unified_types_py -.-> N_factor_batch_other
+    N_evaluation_unified_types_py --> N_factors_base_py
+    N_evaluation_unified_types_py --> N_factors_expression
+    N_evaluation_other -.-> N_backtesting_other
+    N_evaluation_other --> N_core
+    N_evaluation_other -->|"×6"| N_core_ic_core_py
+    N_evaluation_other --> N_core_panel_py
+    N_evaluation_other --> N_evaluation_gates
+    N_evaluation_other -->|"×2"| N_evaluation_reporting
+    N_evaluation_other --> N_evaluation_statistics
+    N_evaluation_other --> N_evaluation_unified_types_py
+    N_evaluation_other --> N_factors
+    N_factor_batch_phase_compute_py --> N_core_fin_cache_py
+    N_factor_batch_phase_compute_py -->|"×2"| N_core_store
+    N_factor_batch_phase_compute_py --> N_data_abstract_data_source_py
+    N_factor_batch_phase_compute_py --> N_data_session_cache_py
+    N_factor_batch_phase_compute_py --> N_data_storage_py
+    N_factor_batch_phase_compute_py --> N_factor_batch_phase_write_py
+    N_factor_batch_phase_compute_py --> N_factor_batch_types_py
+    N_factor_batch_phase_compute_py -->|"×2"| N_factor_batch_other
+    N_factor_batch_phase_compute_py --> N_factors
+    N_factor_batch_phase_compute_py --> N_factors_base_py
+    N_factor_batch_phase_compute_py --> N_factors_batch_compute
+    N_factor_batch_phase_compute_py --> N_schemas_other
+    N_factor_batch_phase_write_py --> N_core_config_py
+    N_factor_batch_phase_write_py -->|"×2"| N_core_store
+    N_factor_batch_phase_write_py --> N_factor_batch_pipeline_helpers_py
+    N_factor_batch_phase_write_py --> N_factor_batch_types_py
+    N_factor_batch_phase_write_py -->|"×3"| N_factor_batch_other
+    N_factor_batch_phase_write_py --> N_schemas_other
+    N_factor_batch_pipeline_helpers_py --> N_core_config_py
+    N_factor_batch_pipeline_helpers_py --> N_core_other
+    N_factor_batch_pipeline_helpers_py --> N_data_abstract_data_source_py
+    N_factor_batch_pipeline_helpers_py --> N_data_session_cache_py
+    N_factor_batch_pipeline_helpers_py --> N_factor_batch_data_py
+    N_factor_batch_pipeline_helpers_py --> N_factor_batch_types_py
+    N_factor_batch_pipeline_helpers_py --> N_factor_batch_other
+    N_factor_batch_pipeline_helpers_py --> N_factors
+    N_factor_batch_cli_py --> N_core_config_py
+    N_factor_batch_cli_py --> N_core_run_context_py
+    N_factor_batch_cli_py --> N_core_symbols_py
+    N_factor_batch_cli_py --> N_core_other
+    N_factor_batch_cli_py --> N_data_abstract_data_source_py
+    N_factor_batch_cli_py --> N_data_session_cache_py
+    N_factor_batch_cli_py --> N_data_stock_pools_py
+    N_factor_batch_cli_py --> N_data_storage_py
+    N_factor_batch_cli_py --> N_factor_batch_phase_compute_py
+    N_factor_batch_cli_py --> N_factor_batch_pipeline_helpers_py
+    N_factor_batch_cli_py --> N_factor_batch_config_py
+    N_factor_batch_cli_py --> N_factor_batch_data_py
+    N_factor_batch_cli_py --> N_factor_batch_pipeline_py
+    N_factor_batch_cli_py --> N_factor_batch_types_py
+    N_factor_batch_config_py --> N_core_config_py
+    N_factor_batch_config_py --> N_factors
+    N_factor_batch_data_py --> N_core_config_py
+    N_factor_batch_data_py --> N_data_abstract_data_source_py
+    N_factor_batch_data_py --> N_data_storage_py
+    N_factor_batch_data_py --> N_schemas
+    N_factor_batch_pipeline_py --> N_core_config_py
+    N_factor_batch_pipeline_py --> N_core_fin_cache_py
+    N_factor_batch_pipeline_py --> N_data_abstract_data_source_py
+    N_factor_batch_pipeline_py --> N_data_session_cache_py
+    N_factor_batch_pipeline_py --> N_factor_batch_phase_compute_py
+    N_factor_batch_pipeline_py --> N_factor_batch_phase_write_py
+    N_factor_batch_pipeline_py --> N_factor_batch_pipeline_helpers_py
+    N_factor_batch_pipeline_py --> N_factor_batch_config_py
+    N_factor_batch_pipeline_py --> N_factor_batch_data_py
+    N_factor_batch_pipeline_py --> N_factor_batch_types_py
+    N_factor_batch_pipeline_py -->|"×4"| N_factor_batch_other
+    N_factor_batch_pipeline_py --> N_factors
+    N_factor_batch_pipeline_py --> N_factors_other
+    N_factor_batch_types_py --> N_factor_batch_config_py
+    N_factor_batch_other --> N_core_cache
+    N_factor_batch_other -->|"×4"| N_core_config_py
+    N_factor_batch_other --> N_core_field_mapping_py
+    N_factor_batch_other -->|"×4"| N_core_store
+    N_factor_batch_other --> N_data_error_py
+    N_factor_batch_other --> N_data_abstract_data_source_py
+    N_factor_batch_other --> N_factor_batch_cli_py
+    N_factor_batch_other -->|"×2"| N_factor_batch_config_py
+    N_factor_batch_other --> N_factor_batch_data_py
+    N_factor_batch_other --> N_factor_batch_pipeline_py
+    N_factor_batch_other --> N_factor_batch_types_py
+    N_factor_batch_other -->|"×3"| N_factors_batch_compute
+    N_factor_batch_other --> N_factors_other
+    N_factor_batch_other -->|"×2"| N_schemas_other
+    N_factors --> N_factors_api
+    N_factors --> N_factors_base_py
+    N_factors --> N_factors_compound_py
+    N_factors --> N_factors_macro_base_py
+    N_factors --> N_factors_pipeline_py
+    N_factors -->|"×3"| N_factors_other
+    N_factors_vectorize_py --> N_core_config_py
+    N_factors_vectorize_py --> N_factors_base_py
+    N_factors_vectorize_py --> N_factors_other
+    N_factors_api --> N_core_cache
+    N_factors_api -->|"×2"| N_core_config_py
+    N_factors_api --> N_core_utils_py
+    N_factors_api -->|"×2"| N_data_abstract_data_source_py
+    N_factors_api -->|"×2"| N_factors_base_py
+    N_factors_api --> N_factors_pipeline_py
+    N_factors_api --> N_factors_other
+    N_factors_base_py --> N_core_config_py
+    N_factors_base_py --> N_core_other
+    N_factors_base_py --> N_data_abstract_data_source_py
+    N_factors_base_py --> N_data_session_cache_py
+    N_factors_base_py --> N_factors_compound_py
+    N_factors_base_py -->|"×2"| N_factors_expression
+    N_factors_base_py -->|"×2"| N_factors_other
+    N_factors_batch_compute --> N_data_error_py
+    N_factors_batch_compute --> N_data_abstract_data_source_py
+    N_factors_batch_compute --> N_data_session_cache_py
+    N_factors_batch_compute --> N_indicators_kernels
+    N_factors_batch_compute --> N_indicators_other
+    N_factors_batch_compute --> N_schemas
+    N_factors_champions --> N_core_types_py
+    N_factors_champions -->|"×3"| N_evaluation_gates
+    N_factors_champions --> N_evaluation_reporting
+    N_factors_champions --> N_evaluation_unified_types_py
+    N_factors_commercial -->|"×3"| N_core_fin_cache_py
+    N_factors_commercial -->|"×6"| N_core_utils_py
+    N_factors_commercial -->|"×3"| N_factors_vectorize_py
+    N_factors_commercial -->|"×7"| N_factors_base_py
+    N_factors_commercial --> N_factors_other
+    N_factors_commercial -->|"×2"| N_indicators_kernels
+    N_factors_compound_py --> N_core_config_py
+    N_factors_compound_py --> N_core_utils_py
+    N_factors_compound_py --> N_factors_base_py
+    N_factors_compound_py -->|"×2"| N_factors_expression
+    N_factors_defense_panel_base_py --> N_core
+    N_factors_defense_panel_base_py --> N_core_factor_cache_py
+    N_factors_defense_panel_base_py --> N_data_abstract_data_source_py
+    N_factors_defense_panel_base_py --> N_data_event_live_py
+    N_factors_defense_panel_base_py --> N_factors_base_py
+    N_factors_etf_timing --> N_core_config_py
+    N_factors_etf_timing --> N_core_store
+    N_factors_etf_timing --> N_data_abstract_data_source_py
+    N_factors_etf_timing --> N_data_event_live_py
+    N_factors_etf_timing -->|"×2"| N_factors_base_py
+    N_factors_etf_timing --> N_factors_macro_base_py
+    N_factors_etf_timing --> N_schemas
+    N_factors_expression --> N_indicators
+    N_factors_financials -->|"×7"| N_core_fin_cache_py
+    N_factors_financials -->|"×8"| N_core_fin_normalize_py
+    N_factors_financials -->|"×7"| N_core_utils_py
+    N_factors_financials -->|"×7"| N_data_error_py
+    N_factors_financials -->|"×6"| N_factors_vectorize_py
+    N_factors_financials -->|"×7"| N_factors_base_py
+    N_factors_financials -->|"×4"| N_indicators_kernels
+    N_factors_industry_py --> N_data_abstract_data_source_py
+    N_factors_industry_py --> N_factors_base_py
+    N_factors_intraday_utils_py --> N_core_field_mapping_py
+    N_factors_intraday_utils_py --> N_core_utils_py
+    N_factors_macro_base_py --> N_factors_base_py
+    N_factors_pipeline_py --> N_core_utils_py
+    N_factors_pipeline_py --> N_data_abstract_data_source_py
+    N_factors_pipeline_py --> N_factors_base_py
+    N_factors_pipeline_py --> N_factors_industry_py
+    N_factors_pipeline_py --> N_factors_other
+    N_factors_smallcap_value_py --> N_core
+    N_factors_smallcap_value_py --> N_data_router_py
+    N_factors_smallcap_value_py --> N_factors_base_py
+    N_factors_volatility_extended_py --> N_core_config_py
+    N_factors_volatility_extended_py --> N_core_field_mapping_py
+    N_factors_volatility_extended_py --> N_core_utils_py
+    N_factors_volatility_extended_py --> N_factors_vectorize_py
+    N_factors_volatility_extended_py --> N_factors_base_py
+    N_factors_volatility_extended_py --> N_indicators
+    N_factors_volatility_extended_py --> N_indicators_kernels
+    N_factors_volatility_extended_py --> N_indicators_other
+    N_factors_other -->|"×19"| N_core
+    N_factors_other -->|"×45"| N_core_config_py
+    N_factors_other -->|"×3"| N_core_factor_cache_py
+    N_factors_other -->|"×2"| N_core_field_mapping_py
+    N_factors_other --> N_core_fin_cache_py
+    N_factors_other -->|"×43"| N_core_utils_py
+    N_factors_other -->|"×2"| N_core_other
+    N_factors_other -->|"×2"| N_data
+    N_factors_other --> N_data_error_py
+    N_factors_other -->|"×13"| N_data_abstract_data_source_py
+    N_factors_other --> N_data_event_live_py
+    N_factors_other -->|"×8"| N_data_news
+    N_factors_other --> N_data_router_py
+    N_factors_other --> N_data_session_cache_py
+    N_factors_other --> N_data_storage_py
+    N_factors_other --> N_data_other
+    N_factors_other --> N_evaluation_statistics
+    N_factors_other -->|"×2"| N_factors
+    N_factors_other -->|"×35"| N_factors_vectorize_py
+    N_factors_other --> N_factors_api
+    N_factors_other -->|"×121"| N_factors_base_py
+    N_factors_other --> N_factors_batch_compute
+    N_factors_other -->|"×2"| N_factors_champions
+    N_factors_other -->|"×2"| N_factors_compound_py
+    N_factors_other -->|"×3"| N_factors_cross_section_ops_py
+    N_factors_other -->|"×6"| N_factors_defense_panel_base_py
+    N_factors_other --> N_factors_expression
+    N_factors_other --> N_factors_financials
+    N_factors_other -->|"×5"| N_factors_industry_py
+    N_factors_other -->|"×6"| N_factors_intraday_utils_py
+    N_factors_other -->|"×6"| N_factors_macro_base_py
+    N_factors_other -->|"×12"| N_indicators
+    N_factors_other -->|"×20"| N_indicators_kernels
+    N_factors_other -->|"×2"| N_indicators_other
+    N_factors_other --> N_schemas
+    N_factors_other -.->|"×2"| N_signals_other
+    N_indicators --> N_indicators_other
+    N_integrations_short_alpha_py --> N_backtesting_metrics_py
+    N_integrations_short_alpha_py --> N_backtesting_walk_forward_py
+    N_integrations_short_alpha_py -->|"×2"| N_backtesting_other
+    N_integrations_short_alpha_py -->|"×3"| N_evaluation_statistics
+    N_integrations_short_alpha_py --> N_evaluation_other
+    N_ml --> N_ml_contract_py
+    N_ml --> N_ml_contracts_py
+    N_ml --> N_ml_trainer_py
+    N_ml -->|"×6"| N_ml_other
+    N_ml_contract_py --> N_core_config_py
+    N_ml_contract_py --> N_core_other
+    N_ml_contract_py -->|"×2"| N_ml_platform
+    N_ml_contract_py --> N_ml_other
+    N_ml_platform --> N_attribution
+    N_ml_platform --> N_backtesting
+    N_ml_platform -->|"×2"| N_backtesting_cost_model_py
+    N_ml_platform -->|"×2"| N_backtesting_strategy_runner_py
+    N_ml_platform --> N_backtesting_walk_forward_py
+    N_ml_platform -->|"×5"| N_core
+    N_ml_platform -->|"×29"| N_core_component_py
+    N_ml_platform -->|"×4"| N_core_config_py
+    N_ml_platform --> N_core_factor_cache_py
+    N_ml_platform --> N_core_ic_core_py
+    N_ml_platform --> N_core_types_py
+    N_ml_platform -->|"×2"| N_data_stock_pools_py
+    N_ml_platform --> N_evaluation_statistics
+    N_ml_platform -->|"×5"| N_evaluation_other
+    N_ml_platform -->|"×5"| N_factors_cross_section_ops_py
+    N_ml_platform --> N_factors_pipeline_py
+    N_ml_platform -->|"×2"| N_factors_other
+    N_ml_platform --> N_ml_contracts_py
+    N_ml_platform --> N_ml_other
+    N_ml_platform -->|"×2"| N_strategies_comparison_py
+    N_ml_platform --> N_strategies_composite
+    N_ml_platform -->|"×3"| N_strategies_config_py
+    N_ml_platform -->|"×2"| N_strategies_registry_py
+    N_ml_platform -->|"×2"| N_visualization
+    N_ml_platform --> N_visualization_other
+    N_ml_trainer_py --> N_evaluation_statistics
+    N_ml_trainer_py --> N_ml_contracts_py
+    N_ml_trainer_py -->|"×4"| N_ml_other
+    N_ml_other --> N_backtesting_metrics_py
+    N_ml_other --> N_backtesting_other
+    N_ml_other -->|"×2"| N_core_component_py
+    N_ml_other -->|"×2"| N_core_config_py
+    N_ml_other -->|"×4"| N_core_factor_cache_py
+    N_ml_other -->|"×2"| N_core_ic_core_py
+    N_ml_other --> N_core_run_context_py
+    N_ml_other --> N_core_other
+    N_ml_other --> N_evaluation_statistics
+    N_ml_other --> N_ml_contract_py
+    N_ml_other -->|"×10"| N_ml_contracts_py
+    N_ml_other -->|"×5"| N_ml_platform
+    N_ml_other -->|"×2"| N_ml_trainer_py
+    N_ml_other --> N_signals_quant_lab
+    N_schemas --> N_schemas_base_py
+    N_schemas_other -->|"×8"| N_schemas_base_py
+    N_scoring_other -->|"×2"| N_core_config_py
+    N_scoring_other --> N_core_store
+    N_scoring_other -->|"×2"| N_core_other
+    N_scoring_other -->|"×2"| N_data_akshare_adapter_py
+    N_scoring_other --> N_factors_api
+    N_scoring_other --> N_indicators_kernels
+    N_signals --> N_signals_base_py
+    N_signals --> N_signals_decision_rules_py
+    N_signals -->|"×36"| N_signals_other
+    N_signals_base_py --> N_core_other
+    N_signals_base_py --> N_data_abstract_data_source_py
+    N_signals_decision_rules_py --> N_data_news
+    N_signals_decision_rules_py --> N_signals_base_py
+    N_signals_decision_rules_py -->|"×5"| N_signals_other
+    N_signals_quant_lab -.->|"×5"| N_ml_platform
+    N_signals_quant_lab -->|"×5"| N_signals_base_py
+    N_signals_other -->|"×7"| N_core
+    N_signals_other -->|"×2"| N_core_config_py
+    N_signals_other --> N_core_run_context_py
+    N_signals_other --> N_core_types_py
+    N_signals_other -->|"×3"| N_core_utils_py
+    N_signals_other --> N_core_other
+    N_signals_other -->|"×2"| N_data_abstract_data_source_py
+    N_signals_other --> N_data_event_live_py
+    N_signals_other -->|"×4"| N_data_news
+    N_signals_other --> N_evaluation_statistics
+    N_signals_other --> N_factors_api
+    N_signals_other --> N_factors_base_py
+    N_signals_other --> N_factors_other
+    N_signals_other -->|"×15"| N_indicators
+    N_signals_other -->|"×2"| N_indicators_other
+    N_signals_other --> N_signals
+    N_signals_other -->|"×40"| N_signals_base_py
+    N_strategies --> N_strategies_base_py
+    N_strategies --> N_strategies_comparison_py
+    N_strategies --> N_strategies_compiler_py
+    N_strategies --> N_strategies_config_py
+    N_strategies --> N_strategies_protocol_py
+    N_strategies --> N_strategies_registry_py
+    N_strategies -->|"×2"| N_strategies_risk
+    N_strategies -->|"×3"| N_strategies_other
+    N_strategies_runtime -->|"×3"| N_strategies_config_py
+    N_strategies_comparison_py --> N_backtesting_cost_model_py
+    N_strategies_comparison_py --> N_backtesting_strategy_runner_py
+    N_strategies_comparison_py --> N_core_component_py
+    N_strategies_comparison_py --> N_core_types_py
+    N_strategies_comparison_py --> N_evaluation_statistics
+    N_strategies_comparison_py --> N_strategies_runtime
+    N_strategies_comparison_py --> N_strategies_compiler_py
+    N_strategies_comparison_py --> N_strategies_config_py
+    N_strategies_comparison_py --> N_strategies_registry_py
+    N_strategies_comparison_py --> N_strategies_other
+    N_strategies_compiler_py -->|"×3"| N_strategies_runtime
+    N_strategies_compiler_py --> N_strategies_base_py
+    N_strategies_compiler_py --> N_strategies_config_py
+    N_strategies_compiler_py --> N_strategies_protocol_py
+    N_strategies_compiler_py --> N_strategies_registry_py
+    N_strategies_compiler_py -->|"×2"| N_strategies_risk
+    N_strategies_compiler_py -->|"×2"| N_strategies_other
+    N_strategies_composite --> N_core_component_py
+    N_strategies_composite --> N_factors_cross_section_ops_py
+    N_strategies_composite -->|"×2"| N_strategies_config_py
+    N_strategies_composite --> N_strategies_registry_py
+    N_strategies_config_py --> N_core_config_py
+    N_strategies_etf_timing_gated_py -->|"×5"| N_factors_etf_timing
+    N_strategies_etf_timing_gated_py --> N_strategies_base_py
+    N_strategies_etf_timing_gated_py --> N_strategies_registry_py
+    N_strategies_etf_timing_gated_py -->|"×2"| N_strategies_other
+    N_strategies_legacy --> N_core
+    N_strategies_legacy --> N_core_factor_cache_py
+    N_strategies_legacy -->|"×6"| N_factors_smallcap_value_py
+    N_strategies_legacy --> N_signals_other
+    N_strategies_legacy -->|"×19"| N_strategies_base_py
+    N_strategies_legacy --> N_strategies_config_py
+    N_strategies_legacy --> N_strategies_registry_py
+    N_strategies_protocol_py -->|"×3"| N_strategies_runtime
+    N_strategies_regime --> N_backtesting
+    N_strategies_regime -->|"×3"| N_evaluation_statistics
+    N_strategies_regime -->|"×2"| N_factors_cross_section_ops_py
+    N_strategies_regime --> N_strategies_config_py
+    N_strategies_registry_py --> N_signals_quant_lab
+    N_strategies_registry_py --> N_strategies_base_py
+    N_strategies_registry_py --> N_strategies_compiler_py
+    N_strategies_registry_py --> N_strategies_composite
+    N_strategies_registry_py --> N_strategies_config_py
+    N_strategies_registry_py --> N_strategies_legacy
+    N_strategies_registry_py --> N_strategies_regime
+    N_strategies_registry_py --> N_strategies_risk
+    N_strategies_registry_py -->|"×7"| N_strategies_other
+    N_strategies_risk -->|"×2"| N_backtesting_cost_model_py
+    N_strategies_risk -->|"×2"| N_backtesting_strategy_runner_py
+    N_strategies_risk --> N_backtesting_walk_forward_py
+    N_strategies_risk -->|"×3"| N_evaluation_reporting
+    N_strategies_risk -->|"×4"| N_strategies_config_py
+    N_strategies_risk -->|"×4"| N_strategies_protocol_py
+    N_strategies_other -.-> N_api
+    N_strategies_other -.->|"×2"| N_api_other
+    N_strategies_other --> N_backtesting_factor_strategy_py
+    N_strategies_other -->|"×3"| N_backtesting_other
+    N_strategies_other -->|"×2"| N_core
+    N_strategies_other -->|"×2"| N_core_metrics_py
+    N_strategies_other --> N_core_types_py
+    N_strategies_other -->|"×2"| N_factors_cross_section_ops_py
+    N_strategies_other --> N_signals_other
+    N_strategies_other -->|"×12"| N_strategies_base_py
+    N_strategies_other --> N_strategies_composite
+    N_strategies_other -->|"×4"| N_strategies_config_py
+    N_strategies_other --> N_strategies_protocol_py
+    N_strategies_other -->|"×6"| N_strategies_registry_py
+    N_strategies_other --> N_timing_engine_other
+    N_timing_engine --> N_core_types_py
+    N_timing_engine --> N_timing_engine_config_py
+    N_timing_engine --> N_timing_engine_engine_py
+    N_timing_engine --> N_timing_engine_orchestrator_py
+    N_timing_engine --> N_timing_engine_output_py
+    N_timing_engine --> N_timing_engine_replay_verifier_py
+    N_timing_engine --> N_timing_engine_runner_py
+    N_timing_engine --> N_timing_engine_voting_py
+    N_timing_engine -->|"×11"| N_timing_engine_other
+    N_timing_engine_calibrate_pipeline_py --> N_core_utils_py
+    N_timing_engine_calibrate_pipeline_py --> N_data_abstract_data_source_py
+    N_timing_engine_calibrate_pipeline_py --> N_timing_engine_config_py
+    N_timing_engine_calibrate_pipeline_py --> N_timing_engine_engine_py
+    N_timing_engine_calibrate_pipeline_py -->|"×4"| N_timing_engine_other
+    N_timing_engine_cli_py --> N_core_utils_py
+    N_timing_engine_cli_py --> N_data_abstract_data_source_py
+    N_timing_engine_cli_py --> N_data_router_py
+    N_timing_engine_cli_py --> N_timing_engine_config_py
+    N_timing_engine_cli_py --> N_timing_engine_engine_py
+    N_timing_engine_cli_py --> N_timing_engine_output_py
+    N_timing_engine_cli_py --> N_timing_engine_replay_verifier_py
+    N_timing_engine_cli_py --> N_timing_engine_runner_py
+    N_timing_engine_cli_py -->|"×5"| N_timing_engine_other
+    N_timing_engine_config_py --> N_core_types_py
+    N_timing_engine_demo_py --> N_core_types_py
+    N_timing_engine_demo_py --> N_data
+    N_timing_engine_demo_py --> N_data_abstract_data_source_py
+    N_timing_engine_demo_py --> N_timing_engine_calibrate_pipeline_py
+    N_timing_engine_demo_py --> N_timing_engine_config_py
+    N_timing_engine_demo_py --> N_timing_engine_replay_verifier_py
+    N_timing_engine_demo_py -->|"×4"| N_timing_engine_other
+    N_timing_engine_engine_py --> N_core_types_py
+    N_timing_engine_engine_py --> N_core_other
+    N_timing_engine_engine_py --> N_timing_engine_config_py
+    N_timing_engine_engine_py --> N_timing_engine_orchestrator_py
+    N_timing_engine_engine_py --> N_timing_engine_voting_py
+    N_timing_engine_engine_py -->|"×4"| N_timing_engine_other
+    N_timing_engine_examples --> N_core_types_py
+    N_timing_engine_examples --> N_timing_engine
+    N_timing_engine_examples --> N_timing_engine_output_py
+    N_timing_engine_examples --> N_timing_engine_voting_py
+    N_timing_engine_examples -->|"×4"| N_timing_engine_other
+    N_timing_engine_orchestrator_py --> N_core_types_py
+    N_timing_engine_orchestrator_py --> N_signals
+    N_timing_engine_output_py -.-> N_attribution_other
+    N_timing_engine_output_py --> N_timing_engine_engine_py
+    N_timing_engine_output_py --> N_timing_engine_other
+    N_timing_engine_replay_verifier_py --> N_core_types_py
+    N_timing_engine_replay_verifier_py --> N_data_abstract_data_source_py
+    N_timing_engine_replay_verifier_py --> N_data_router_py
+    N_timing_engine_replay_verifier_py --> N_timing_engine_config_py
+    N_timing_engine_replay_verifier_py --> N_timing_engine_engine_py
+    N_timing_engine_replay_verifier_py -->|"×3"| N_timing_engine_other
+    N_timing_engine_runner_py --> N_core_types_py
+    N_timing_engine_runner_py --> N_data_abstract_data_source_py
+    N_timing_engine_runner_py --> N_timing_engine
+    N_timing_engine_runner_py --> N_timing_engine_config_py
+    N_timing_engine_runner_py --> N_timing_engine_engine_py
+    N_timing_engine_runner_py --> N_timing_engine_output_py
+    N_timing_engine_runner_py -->|"×4"| N_timing_engine_other
+    N_timing_engine_tests -->|"×3"| N_core_types_py
+    N_timing_engine_tests --> N_timing_engine_engine_py
+    N_timing_engine_tests --> N_timing_engine_orchestrator_py
+    N_timing_engine_tests --> N_timing_engine_replay_verifier_py
+    N_timing_engine_tests -->|"×2"| N_timing_engine_other
+    N_timing_engine_voting_py --> N_core_types_py
+    N_timing_engine_voting_py --> N_core_utils_py
+    N_timing_engine_voting_py --> N_timing_engine_config_py
+    N_timing_engine_other -->|"×3"| N_core
+    N_timing_engine_other -->|"×9"| N_core_types_py
+    N_timing_engine_other -->|"×4"| N_core_utils_py
+    N_timing_engine_other --> N_core_other
+    N_timing_engine_other -->|"×6"| N_data_abstract_data_source_py
+    N_timing_engine_other -->|"×2"| N_data_event_live_py
+    N_timing_engine_other -->|"×2"| N_data_router_py
+    N_timing_engine_other --> N_signals_base_py
+    N_timing_engine_other --> N_timing_engine
+    N_timing_engine_other --> N_timing_engine_cli_py
+    N_timing_engine_other -->|"×7"| N_timing_engine_config_py
+    N_timing_engine_other -->|"×2"| N_timing_engine_engine_py
+    N_timing_engine_other -->|"×3"| N_timing_engine_orchestrator_py
+    N_timing_engine_other -->|"×2"| N_timing_engine_voting_py
+    N_visualization --> N_visualization_charts
+    N_visualization --> N_visualization_core_py
+    N_visualization --> N_visualization_theme_py
+    N_visualization -->|"×5"| N_visualization_other
+    N_visualization_charts -->|"×7"| N_visualization_theme_py
+    N_visualization_core_py -->|"×6"| N_visualization_charts
+    N_visualization_core_py --> N_visualization_theme_py
+    N_visualization_other --> N_core
+    N_visualization_other -->|"×2"| N_core_types_py
+    N_visualization_other --> N_evaluation_statistics
+    N_visualization_other --> N_visualization_charts
+    N_visualization_other --> N_visualization_core_py
+    N_visualization_other --> N_visualization_theme_py
+    N_top_other --> N_cli_commands_other
+    N_top_other --> N_core_run_context_py
+    N_top_other --> N_core_other
+    classDef app fill:#fff3cd,stroke:#f59e0b,stroke-width:2px,color:#000
+    classDef exec fill:#d1ecf1,stroke:#0dcaf0,stroke-width:2px,color:#000
+    classDef calc fill:#f8d7da,stroke:#dc3545,stroke-width:2px,color:#000
+    classDef infra fill:#d4edda,stroke:#28a745,stroke-width:2px,color:#000
+    class N_api,N_api_other,N_attribution,N_attribution_other,N_cli_commands_discover_groups_py,N_cli_commands_shared_py,N_cli_commands_backtest_py,N_cli_commands_data_py,N_cli_commands_eval_cmds_py,N_cli_commands_evaluation_py,N_cli_commands_factor,N_cli_commands_field_cmds_py,N_cli_commands_market,N_cli_commands_market_assessment_py,N_cli_commands_news_py,N_cli_commands_pipeline,N_cli_commands_research_py,N_cli_commands_schema_cmds_py,N_cli_commands_signal_py,N_cli_commands_signal_routine_py,N_cli_commands_strategy_commands_py,N_cli_commands_timing_py,N_cli_commands_other,N_integrations_short_alpha_py,N_ml,N_ml_contract_py,N_ml_contracts_py,N_ml_platform,N_ml_trainer_py,N_ml_other,N_notify_other,N_scoring_other,N_visualization,N_visualization_charts,N_visualization_core_py,N_visualization_theme_py,N_visualization_other,N_top_other app
+    class N_backtesting,N_backtesting_cost_model_py,N_backtesting_data_prep_py,N_backtesting_engine_py,N_backtesting_factor_strategy_py,N_backtesting_metrics_py,N_backtesting_multi_factor_py,N_backtesting_runner_py,N_backtesting_sparse_signal_py,N_backtesting_strategy_compose_py,N_backtesting_strategy_runner_py,N_backtesting_types_py,N_backtesting_walk_forward_py,N_backtesting_other,N_factor_batch_phase_compute_py,N_factor_batch_phase_write_py,N_factor_batch_pipeline_helpers_py,N_factor_batch_cli_py,N_factor_batch_config_py,N_factor_batch_data_py,N_factor_batch_pipeline_py,N_factor_batch_types_py,N_factor_batch_other,N_signals,N_signals_base_py,N_signals_decision_rules_py,N_signals_quant_lab,N_signals_other,N_strategies,N_strategies_runtime,N_strategies_base_py,N_strategies_comparison_py,N_strategies_compiler_py,N_strategies_composite,N_strategies_config_py,N_strategies_etf_timing_gated_py,N_strategies_legacy,N_strategies_protocol_py,N_strategies_regime,N_strategies_registry_py,N_strategies_risk,N_strategies_other,N_timing_engine,N_timing_engine_calibrate_pipeline_py,N_timing_engine_cli_py,N_timing_engine_config_py,N_timing_engine_demo_py,N_timing_engine_engine_py,N_timing_engine_examples,N_timing_engine_orchestrator_py,N_timing_engine_output_py,N_timing_engine_replay_verifier_py,N_timing_engine_runner_py,N_timing_engine_tests,N_timing_engine_voting_py,N_timing_engine_other exec
+    class N_evaluation_gates,N_evaluation_pipeline,N_evaluation_reporting,N_evaluation_statistics,N_evaluation_unified_types_py,N_evaluation_other,N_factors,N_factors_vectorize_py,N_factors_api,N_factors_base_py,N_factors_batch_compute,N_factors_champions,N_factors_commercial,N_factors_compound_py,N_factors_cross_section_ops_py,N_factors_defense_panel_base_py,N_factors_etf_timing,N_factors_expression,N_factors_financials,N_factors_industry_py,N_factors_intraday_utils_py,N_factors_macro_base_py,N_factors_pipeline_py,N_factors_smallcap_value_py,N_factors_volatility_extended_py,N_factors_other,N_indicators,N_indicators_kernels,N_indicators_other calc
+    class N_core,N_core_cache,N_core_component_py,N_core_config_py,N_core_console_py,N_core_factor_cache_py,N_core_field_mapping_py,N_core_fin_cache_py,N_core_fin_normalize_py,N_core_ic_core_py,N_core_md2html_py,N_core_metrics_py,N_core_panel_py,N_core_run_context_py,N_core_store,N_core_symbols_py,N_core_types_py,N_core_utils_py,N_core_other,N_data,N_data_error_py,N_data_registry_py,N_data_abstract_data_source_py,N_data_akshare_adapter_py,N_data_contracts,N_data_eastmoney_adapter_py,N_data_event_live_py,N_data_news,N_data_router_py,N_data_session_cache_py,N_data_stock_pools_py,N_data_storage_py,N_data_tushare_adapter_py,N_data_other,N_data_download_compute_index_valuation_py,N_data_download_fetcher_py,N_data_download_other,N_data_quality,N_data_quality_comparator_py,N_data_quality_scoring_rules_py,N_data_quality_source_registry_py,N_data_quality_sources_py,N_data_quality_spot_check_py,N_data_quality_validation_py,N_data_quality_other,N_schemas,N_schemas_base_py,N_schemas_other infra
+    linkStyle 342,504,522,523,524,555,558,760,833,914,915,973 stroke:#d32f2f,stroke-width:2px</pre></div>
+</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<script>
+  mermaid.initialize({
+    startOnLoad: false, theme: 'default', securityLevel: 'loose',
+    maxEdges: 5000, maxTextSize: 2000000,
+    flowchart: { htmlLabels: true, curve: 'linear', nodeSpacing: 50, rankSpacing: 90, padding: 14, useMaxWidth: false },
+    themeVariables: { fontSize: '12px' }
+  });
+  let scale = 0.6, tx = 20, ty = 20, errorsOn = false, view = 'pkg', detailRendered = false;
+  const graph = document.getElementById('graph');
+  const viewport = document.getElementById('viewport');
+  const info = document.getElementById('info');
+  const baseInfo = info.textContent;
+  window.switchView = async function(v) {
+    view = v;
+    if (v === 'detail' && !detailRendered) {
+      detailRendered = true;
+      document.getElementById('view-detail').style.display = '';
+      await mermaid.run({ querySelector: '#view-detail pre.mermaid' });
+    }
+    document.getElementById('view-pkg').style.display = v === 'pkg' ? '' : 'none';
+    document.getElementById('view-detail').style.display = v === 'detail' ? '' : 'none';
+    document.getElementById('btn-pkg').style.fontWeight = v === 'pkg' ? 'bold' : 'normal';
+    document.getElementById('btn-detail').style.fontWeight = v === 'detail' ? 'bold' : 'normal';
+    errorsOn = false; resetView();
+  };
+  function applyTransform() {
+    graph.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+    info.textContent = baseInfo + ` | 缩放 ${Math.round(scale*100)}%` + (errorsOn ? ' | 反向依赖高亮 ON' : '');
+  }
+  window.zoom = function(f) {
+    const r = viewport.getBoundingClientRect(), cx = r.width/2, cy = r.height/2;
+    const ns = Math.min(4, Math.max(0.1, scale*f));
+    tx = cx-(cx-tx)*(ns/scale); ty = cy-(cy-ty)*(ns/scale); scale = ns; applyTransform();
+  };
+  window.resetView = function() { scale = 0.6; tx = 20; ty = 20; applyTransform(); };
+  window.fitWidth = function() {
+    const svg = document.querySelector('#view-' + view + ' svg'); if (!svg) return;
+    const vb = svg.viewBox && svg.viewBox.baseVal;
+    const sw = vb && vb.width ? vb.width : 1000;
+    scale = Math.min(2, (viewport.clientWidth-40)/sw); tx = 20; ty = 20; applyTransform();
+  };
+  window.toggleErrors = function() {
+    errorsOn = !errorsOn;
+    const svg = document.querySelector('#view-' + view + ' svg'); if (!svg) return;
+    svg.querySelectorAll('path, line').forEach(p => {
+      const dash = p.getAttribute('stroke-dasharray') || p.style.strokeDasharray;
+      if (dash && dash !== '0' && dash !== 'none') {
+        p.style.opacity = errorsOn ? '1' : '0.15';
+        p.style.stroke = errorsOn ? '#d32f2f' : '';
+        p.style.strokeWidth = errorsOn ? '3' : '';
+      }
+    });
+    applyTransform();
+  };
+  let dragging = false, sx = 0, sy = 0, stx = 0, sty = 0;
+  viewport.addEventListener('mousedown', e => {
+    if (e.target.closest('#toolbar') || e.target.closest('#legend')) return;
+    dragging = true; sx = e.clientX; sy = e.clientY; stx = tx; sty = ty;
+  });
+  window.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    tx = stx + (e.clientX - sx); ty = sty + (e.clientY - sy); applyTransform();
+  });
+  window.addEventListener('mouseup', () => { dragging = false; });
+  viewport.addEventListener('wheel', e => {
+    e.preventDefault();
+    const f = e.deltaY < 0 ? 1.1 : 1/1.1;
+    const r = viewport.getBoundingClientRect();
+    const px = e.clientX - r.left, py = e.clientY - r.top;
+    const ns = Math.min(4, Math.max(0.1, scale*f));
+    tx = px-(px-tx)*(ns/scale); ty = py-(py-ty)*(ns/scale); scale = ns; applyTransform();
+  }, { passive: false });
+  window.addEventListener('load', async () => {
+    await mermaid.run({ querySelector: '#view-pkg pre.mermaid' });
+    applyTransform();
+  });
+</script>
+</body>
+</html>

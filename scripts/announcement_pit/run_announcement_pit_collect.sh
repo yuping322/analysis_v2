@@ -7,6 +7,8 @@
 #   三档都早于 16:30, 不与任何其他 cron 抢 akshare.
 set -euo pipefail
 
+export PATH="${HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin:${PATH}"
+
 PROJECT_ROOT="/Users/fengzhi/Downloads/git2/analysis_v2"
 cd "${PROJECT_ROOT}"
 mkdir -p logs

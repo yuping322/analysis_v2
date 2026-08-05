@@ -1788,7 +1788,11 @@ class FactorRegistry:
                 mark_oscillators_deprecated()
             except Exception:  # noqa: BLE001
                 # sweep 失败不应阻断因子加载, 但要让人看到
-                pass
+                # (否则 28 oscillator 会在 daily batch 静默复活)
+                logger.exception(
+                    "oscillator sweep failed; 28 oscillator factors will not "
+                    "be deprecated - daily batch may recompute them"
+                )
 
     @classmethod
     def list_factors(
