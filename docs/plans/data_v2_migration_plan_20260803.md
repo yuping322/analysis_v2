@@ -615,8 +615,8 @@ shareholder+concept` / `auxiliary+theme+news+news_event` → agent2-5（第二�
 `ml_cmds`/`factor_batch/publisher.py` 相关，与 `data_v2` 无关，是既有已知
 失败，非本轮引入）。
 
-**剩余 22 张表分五类，不笼统算"没做完"**（7 无 adapter + 6 架构冲突 + 3 代理
-拦截 + 2 配额耗尽 + 4 需单独设计涨跌停规则 = 22）：
+**剩余 22 张表分六类，不笼统算"没做完"**（7 无 adapter + 6 架构冲突 + 3 代理
+拦截 + 1 配额耗尽 + 1 权限不足 + 4 需单独设计涨跌停规则 = 22）：
 
 - **确认无可用 adapter 实现（7 张，两个源都没有）**：`stk_limit_price`、
   `stock_suspend`、`news_raw`、`balance_detailed`、`cashflow_detailed`、
@@ -657,17 +657,23 @@ shareholder+concept` / `auxiliary+theme+news+news_event` → agent2-5（第二�
   可能落在不同主机，但表现一致）。按 `/root/.ccr/README.md` 的要求不重试
   不绕过，留到网络策略放开时再做。
 - **真实远程端点已确认存在、但本轮配额耗尽没法验证字段映射，留给下一批
-  （2 张）**：`ah_premium`（auxiliary，tushare `pro.ah_daily()`）、
-  `call_auction`（market_data，tushare `pro.stk_auction()`）——两个都是
-  真实 Tushare Pro 端点（不是桩函数、不是本地转发），旧 adapter 对
-  `ah_daily()` 的返回值没做任何列名映射（只处理了 `trade_date`），意味着
+  （1 张）**：`ah_premium`（auxiliary，tushare `pro.ah_daily()`）——真实
+  Tushare Pro 端点（不是桩函数、不是本地转发），旧 adapter 对返回值没做
+  任何列名映射（只处理了 `trade_date`），意味着
   `a_price`/`h_price`/`exchange_rate`/`premium_rate` 这几个 schema 字段名
   到真实返回列名的映射从未被验证过、旧代码里也没有可抄的映射表。本轮
   Tushare 账号"最大IP数量5个"配额从 P2 起反复打满，没有可用配额做一次真实
   调用来确认字段名——按本会话一贯的原则（不编造未验证的字段映射，
   agent1 已经在 dividend/audit_opinion 上踩过"猜的映射是错的"这个坑），
   宁可留空不写，也不写一个自己都不确定对不对的 transform。下一批配额
-  恢复后第一件事就是这两张表。
+  恢复后第一件事就是这张表。
+- **权限不足，不是配额问题（1 张，已在 P2 确认，不会随时间恢复）**：
+  `call_auction`（market_data）——`data_v2/sources/tushare.py` 头部注释
+  已经记录：P2 阶段真实调用 `pro.stk_auction()` 返回"抱歉，您没有接口
+  (stk_auction) 访问权限"，是本 token 的套餐/权限等级不含这个端点，不是
+  "IP 数量超限"那种会随时间窗口恢复的限流——除非换一个权限更高的 token，
+  否则重试没有意义。与 `ah_premium` 分开列，避免下一批把它当成"配额恢复
+  后就能做"的表。
 - **需要单独设计涨跌停规则、不是简单补 Source（4 张，trading_event）**：
   `limit_data`/`limit_up_pool`/`limit_down_pool`/`limit_stats`——本计划
   最初就把这 4 张表定性为"本地计算表"（见本节固定动作第 2 步），该用
@@ -749,8 +755,23 @@ verify：因子/回测结果 checksum 完全一致（这是唯一可接受的标
 
 ## 下一步
 
-P0（P0.1/P0.2/P0.3）和 P1 已完成（见各节"实际执行记录"）。P2 起需要
-Tushare/AKShare 真实凭证才能做下载和双跑对拍，本沙箱环境未配置——凭证到位后
-的第一件事是 `data_v2/sources/tushare.py`：实现 market 域 8 张表的真实
-`fetch()`，接进 P1 已经用假表验证过的 `download_and_write`/`build_view` 链路，
-不需要再改骨架本身。
+（2026-08-05 更新，见上方 P4 各节"实际执行记录"）P0/P1/P2/P3 已完成；P4
+第一批（85/107 张表，两个源）已完成并接入 `TushareSource.fetch()` /
+`AKShareSinaSource.fetch()` 的统一入口（不再是"域文件写好了但没人调"）。
+
+下一批配额恢复后按优先级：
+
+1. `ah_premium`（1 张，配额耗尽没验证字段映射，端点本身没问题）
+2. `limit_data`/`limit_up_pool`/`limit_down_pool`/`limit_stats`（4 张，
+   需要先设计涨跌停规则的 transform，不是简单抄字段）
+3. `major_contract`/`stock_hot_rank`/`stock_news`（3 张，等东方财富代理
+   策略放开）
+4. `call_auction`（1 张，需要更高权限的 token，不是这批能解决的）
+
+其余 13 张（7 无 adapter + 6 架构冲突）不在后续排期里，除非架构层决定扩展
+`TableDef.source` 支持"本地文件"这类输入形态（影响 theme/news_sentiment
+系列共 5 张）。
+
+P4 完成后（或决定 85/107 已经足够进入下一阶段）进入 P5 读取切换——目前
+读路径仍然全部走旧 `storage.py`/`router.py`，`data_v2`/`data_download_v2`
+只切了写。
