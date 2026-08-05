@@ -442,54 +442,59 @@ def compute_composite_3f(close_l1: pd.DataFrame, volume_l1: pd.DataFrame,
         forecast_z = zscore_cross_section(forecast_z)
 
     # Composite: reversal (negative mom) + prosperity + rev_yoy + forecast
-    composite = -mom_z + 0.5 * prosper_z + 0.5 * rev_yoy_z + 0.5 * forecast_z
+    # NaN components are treated as 0 (factor not available that day)
+    composite = (
+        -mom_z.fillna(0)
+        + 0.5 * prosper_z.fillna(0)
+        + 0.5 * rev_yoy_z.fillna(0)
+        + 0.5 * forecast_z.fillna(0)
+    )
     return composite
 
 
-def compute_stock_composite(close_stock: pd.DataFrame, stock_factors: dict,
-                            valid_stocks: list, stock_to_l1: dict,
-                            selected_industries: list,
-                            high_stock: pd.DataFrame | None,
-                            low_stock: pd.DataFrame | None) -> pd.Series:
-    """Compute per-stock composite score within selected industries."""
+def compute_stock_composite_all(close_stock: pd.DataFrame, stock_factors: dict,
+                                    valid_stocks: list, stock_to_l1: dict,
+                                    high_stock: pd.DataFrame | None,
+                                    low_stock: pd.DataFrame | None) -> pd.DataFrame:
+    """Pre-compute composite scores for all valid_stocks across all dates.
+
+    Returns DataFrame (dates × valid_stocks) with z-scored composite per stock.
+    Scores are computed once and cached; backtest_strategy looks up by date.
+    """
     yoy_eps = stock_factors.get("yoy_eps")
     delta_roe = stock_factors.get("delta_roe")
+    # Compute DMI only on the mapped/valid stock columns (not the full ~5000 universe)
+    dmi_close = close_stock[valid_stocks] if valid_stocks else close_stock
+    dmi_high = high_stock[valid_stocks] if high_stock is not None and valid_stocks else high_stock
+    dmi_low = low_stock[valid_stocks] if low_stock is not None and valid_stocks else low_stock
+    dmi_z = compute_dmi_strength(dmi_close, dmi_high, dmi_low)
+    # Align to close_stock index (factor may have extra dates)
+    yoy_eps = yoy_eps.reindex(index=close_stock.index) if yoy_eps is not None else None
+    delta_roe = delta_roe.reindex(index=close_stock.index) if delta_roe is not None else None
 
-    # DMI from OHLCV
-    dmi_z = compute_dmi_strength(close_stock, high_stock, low_stock)
-
-    scores = pd.DataFrame(index=close_stock.index, columns=close_stock.columns, dtype=float)
-
-    for dt in close_stock.index:
-        if dt not in dmi_z.index:
-            continue
-        for sym in valid_stocks:
-            if sym not in close_stock.columns:
-                continue
-            ind = stock_to_l1.get(sym, "")
-            if ind not in selected_industries:
-                continue
-            s = 0.0
-            w_total = 0.0
-            # yoy_eps (0.5)
-            if yoy_eps is not None and dt in yoy_eps.index and sym in yoy_eps.columns:
-                v = yoy_eps.loc[dt, sym]
-                if pd.notna(v):
-                    s += 0.5 * v
-                    w_total += 0.5
-            # delta_roe (0.3)
-            if delta_roe is not None and dt in delta_roe.index and sym in delta_roe.columns:
-                v = delta_roe.loc[dt, sym]
-                if pd.notna(v):
-                    s += 0.3 * v
-                    w_total += 0.3
-            # dmi (0.2)
-            v = dmi_z.loc[dt, sym] if dt in dmi_z.index and sym in dmi_z.columns else np.nan
-            if pd.notna(v):
-                s += 0.2 * v
-                w_total += 0.2
-            scores.loc[dt, sym] = s / max(w_total, 0.01) if w_total > 0 else np.nan
-
+    scores = pd.DataFrame(index=close_stock.index, columns=valid_stocks, dtype=float)
+    for sym in valid_stocks:
+        row_vals = np.full(len(close_stock), np.nan)
+        w_total = np.zeros(len(close_stock))
+        # yoy_eps (0.5)
+        if yoy_eps is not None and sym in yoy_eps.columns:
+            v = yoy_eps[sym].values
+            mask = np.isfinite(v)
+            row_vals[mask] += 0.5 * v[mask]
+            w_total[mask] += 0.5
+        # delta_roe (0.3)
+        if delta_roe is not None and sym in delta_roe.columns:
+            v = delta_roe[sym].values
+            mask = np.isfinite(v)
+            row_vals[mask] += 0.3 * v[mask]
+            w_total[mask] += 0.3
+        # dmi (0.2)
+        if sym in dmi_z.columns:
+            v = dmi_z[sym].values
+            mask = np.isfinite(v)
+            row_vals[mask] += 0.2 * v[mask]
+            w_total[mask] += 0.2
+        scores[sym] = np.where(w_total > 0, row_vals / w_total, np.nan)
     return scores
 
 
@@ -523,8 +528,9 @@ def backtest_strategy(
         compute_davol(volume_l1, window=CROWD_WINDOW)
     )
 
-    # Pre-compute stock composite scores (cached per date)
-    stock_scores_cache: dict = {}
+    # Pre-compute stock composite scores for all stocks across all dates (vectorized)
+    stock_scores_all: pd.DataFrame | None = None
+    # We compute once per call; cache not needed since valid_stocks may change per industry
 
     for i, dt in enumerate(all_dates):
         is_rebal = (i % rebal_days == 0)
@@ -587,14 +593,17 @@ def backtest_strategy(
                 pos = set()
                 continue
 
-            # Compute stock composite scores for this date
-            selected_ind_set = set(valid_industries)
-            if dt not in stock_scores_cache:
-                stock_scores_cache[dt] = compute_stock_composite(
-                    close_stock, stock_factors, all_liquid_stocks,
-                    stock_to_l1, selected_ind_set, high_stock, low_stock
+            # Pre-compute stock composite scores for ALL mapped stocks
+            # (computed once, valid for any valid_industries selection later)
+            if stock_scores_all is None:
+                all_mapped_stocks = list(stock_to_l1.keys())
+                # Restrict to stocks that exist in close_stock.columns
+                all_mapped_stocks = [s for s in all_mapped_stocks if s in close_stock.columns]
+                stock_scores_all = compute_stock_composite_all(
+                    close_stock, stock_factors, all_mapped_stocks,
+                    stock_to_l1, high_stock, low_stock
                 )
-            scores = stock_scores_cache[dt]
+            scores = stock_scores_all
 
             # Pick top-K per industry
             new_pos = set()
@@ -915,7 +924,13 @@ def main():
 
     # IS
     is_dates, _ = split_is_oos(close_stock.index)
-    is_close_l1 = composite_3f.loc[is_dates]
+    # Composite/prosperity/forecast use business-day indices; restrict to real overlap
+    is_dates = (is_dates.intersection(close_l1.index)
+                .intersection(composite_3f.index)
+                .intersection(returns.index))
+    is_close_l1 = close_l1.loc[is_dates]
+    is_volume_l1 = volume_l1.loc[is_dates] if volume_l1 is not None else None
+    is_composite = composite_3f.loc[is_dates]
     is_returns = returns.loc[is_dates]
     is_adv20 = adv20.loc[is_dates] if adv20 is not None else None
     is_close_stock = close_stock.loc[is_dates]
@@ -925,9 +940,9 @@ def main():
 
     # Main variant
     is_main = backtest_strategy(
-        is_close_l1, volume_l1.loc[is_dates] if volume_l1 is not None else None,
+        is_close_l1, is_volume_l1,
         is_close_stock, is_volume_stock, is_high, is_low,
-        stock_factors, stock_to_l1, is_close_l1, is_adv20, is_returns,
+        stock_factors, stock_to_l1, is_composite, is_adv20, is_returns,
         variant_name="ind_trend_eps_v1", use_regime_gate=True,
     )
     all_results["is"] = {"ind_trend_eps_v1": compute_metrics(is_main["daily_ret"], "ind_trend_eps_v1")}
@@ -936,9 +951,14 @@ def main():
           f"MDD={all_results['is']['ind_trend_eps_v1']['mdd']:.2%}")
 
     # OOS
-    _, oos_dates = split_is_oos(close_stock.index)
+    _, oos_dates0 = split_is_oos(close_stock.index)
+    oos_dates = (oos_dates0.intersection(close_l1.index)
+                 .intersection(composite_3f.index)
+                 .intersection(returns.index))
     if len(oos_dates) > 0:
-        oos_close_l1 = composite_3f.loc[oos_dates]
+        oos_close_l1 = close_l1.loc[oos_dates]
+        oos_volume_l1 = volume_l1.loc[oos_dates] if volume_l1 is not None else None
+        oos_composite = composite_3f.loc[oos_dates]
         oos_returns = returns.loc[oos_dates]
         oos_adv20 = adv20.loc[oos_dates] if adv20 is not None else None
         oos_close_stock = close_stock.loc[oos_dates]
@@ -947,9 +967,9 @@ def main():
         oos_volume_stock = volume_stock.loc[oos_dates] if volume_stock is not None else None
 
         oos_main = backtest_strategy(
-            oos_close_l1, volume_l1.loc[oos_dates] if volume_l1 is not None else None,
+            oos_close_l1, oos_volume_l1,
             oos_close_stock, oos_volume_stock, oos_high, oos_low,
-            stock_factors, stock_to_l1, oos_close_l1, oos_adv20, oos_returns,
+            stock_factors, stock_to_l1, oos_composite, oos_adv20, oos_returns,
             variant_name="ind_trend_eps_v1", use_regime_gate=True,
         )
         all_results["oos"] = {"ind_trend_eps_v1": compute_metrics(oos_main["daily_ret"], "ind_trend_eps_v1")}
