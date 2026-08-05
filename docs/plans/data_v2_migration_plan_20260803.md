@@ -615,38 +615,71 @@ shareholder+concept` / `auxiliary+theme+news+news_event` → agent2-5（第二�
 `ml_cmds`/`factor_batch/publisher.py` 相关，与 `data_v2` 无关，是既有已知
 失败，非本轮引入）。
 
-**剩余 22 张表分三类，不笼统算"没做完"**：
+**剩余 22 张表分五类，不笼统算"没做完"**（7 无 adapter + 6 架构冲突 + 3 代理
+拦截 + 2 配额耗尽 + 4 需单独设计涨跌停规则 = 22）：
 
 - **确认无可用 adapter 实现（7 张，两个源都没有）**：`stk_limit_price`、
   `stock_suspend`、`news_raw`、`balance_detailed`、`cashflow_detailed`、
   `income_detailed`、`index_daily_basic`——`docs/reference/table_inventory.csv`
   的 `sources_implementing` 为空，grep 两个 adapter 文件也确认没有对应方法。
   没有真实数据源可迁，不是"没空做"。
-- **架构冲突，明确记录理由后跳过（3 张）**：`theme_meta`/`theme_stock`
-  （`ThemeLocalProvider` 是纯本地文件读取，包装成 Source 要么违反"不读
-  data_cache"的硬约束要么要编造网络数据，两条路都不对——需要主会话/架构层
-  决定是否扩展 `TableDef.source` 支持"本地文件"这第三种输入形态）、
-  `news_sources`（tushare `get_news_sources` 是打印警告后返回空表的桩函数，
-  akshare 没有对应方法）。测试文件用"确认没建这个模块"反向锁定，不是漏做。
-- **有真实 adapter 实现、本轮未完成，留给下一批（12 张）**：
-  - `ah_premium`（auxiliary）、`call_auction`（market_data）、
-    `major_contract`/`news_sentiment_daily`/`industry_news_sentiment`/
-    `concept_sentiment`/`stock_hot_rank`/`stock_news`（news_event，共 8 张）
-    ——两个 adapter 里都能 grep 到对应的真实方法，是标准的"抄字段映射"工作，
-    没做完是纯粹的会话时间/配额问题。
-  - `limit_data`/`limit_up_pool`/`limit_down_pool`/`limit_stats`（trading_event，
-    4 张）——**不是简单的"补个 Source"**：本计划最初就把这 4 张表定性为
-    "本地计算表"（见本节固定动作第 2 步），该用
-    `source="stock_daily"+transform=`把涨跌停状态从已落盘的 close/pre_close
-    按 A 股涨跌幅规则（10%/20%/30%，ST 股规则不同）算出来，不是照搬旧
-    adapter 里直接调 `pro.limit_list_d()` 的远程调用包装（虽然那个真实
-    端点确实存在，但绕开了"本地计算优先于额外网络请求"这条设计原则）。
-    agent3 在测试文件里跳过这 4 张表的理由写的是"旧 adapter 未真正实现
-    聚合"，这个具体说法不准确（`pro.limit_list_d()` 是真实可用端点），但
-    "不该建 Source"这个结论碰巧是对的——只是对的理由应该是"这本来就该是
-    local compute"，不是"没有实现"。这 4 张表需要单独设计涨跌停规则的
-    transform 函数，工作量和风险都高于其它 8 张，下一批单独排期，不跟
-    另外 8 张混在一起赶进度。
+- **架构冲突，明确记录理由后跳过（6 张，比原先记录的多 3 张）**：
+  `theme_meta`/`theme_stock`（`ThemeLocalProvider` 是纯本地文件读取，包装成
+  Source 要么违反"不读 data_cache"的硬约束要么要编造网络数据，两条路都不对
+  ——需要主会话/架构层决定是否扩展 `TableDef.source` 支持"本地文件"这第三种
+  输入形态）、`news_sources`（tushare `get_news_sources` 是打印警告后返回
+  空表的桩函数，akshare 没有对应方法）、**新发现的同类问题**：
+  `news_sentiment_daily`/`industry_news_sentiment`/`concept_sentiment`——
+  逐个读了 `tushare_adapter.py`/`akshare_adapter.py` 里这 3 个方法的真实
+  实现，两个源的版本都是：
+
+  ```python
+  def get_news_sentiment_daily(self, ...):
+      from analysis_v2.data.storage import StorageDataSource
+      ds = StorageDataSource()
+      return ds.get_news_sentiment_daily(...)
+  ```
+
+  即两个"adapter 方法"都只是转发到本地 `StorageDataSource`（读
+  `data_cache/` 里已经算好的聚合结果），不是真实远程调用——挂在 adapter
+  类体下面，但和 Tushare/AKShare API 没有任何关系，与 theme 域是同一类
+  架构冲突（Source 不能读 `data_cache/`）。P4 第一批把这 3 张表误判为
+  "有真实 adapter 实现、只是没时间做"，主会话复核时才发现，在此更正。
+  测试文件用"确认没建这个模块"反向锁定。
+- **确认被沙箱代理拦截，本轮无法验证（3 张，news_event）**：`major_contract`/
+  `stock_hot_rank`/`stock_news`——tushare 侧对应方法要么 `raise
+  NotImplementedError`（stock_hot_rank/stock_news）要么是打印"use AKShare"
+  后返回空表的桩函数（major_contract），只有 AKShare 有真实实现，且都是
+  `ak.stock_zdhtmx_em()`/`ak.stock_hot_rank_em()`/`ak.stock_news_em()`
+  ——`_em` 后缀（东方财富）。单独起进程试连 `stock_hot_rank_em()`（不需要
+  token，20 秒超时）连接挂起无响应，与 P3 已确认的
+  `push2his.eastmoney.com` 代理拦截是同一类环境限制（东财域名下不同接口
+  可能落在不同主机，但表现一致）。按 `/root/.ccr/README.md` 的要求不重试
+  不绕过，留到网络策略放开时再做。
+- **真实远程端点已确认存在、但本轮配额耗尽没法验证字段映射，留给下一批
+  （2 张）**：`ah_premium`（auxiliary，tushare `pro.ah_daily()`）、
+  `call_auction`（market_data，tushare `pro.stk_auction()`）——两个都是
+  真实 Tushare Pro 端点（不是桩函数、不是本地转发），旧 adapter 对
+  `ah_daily()` 的返回值没做任何列名映射（只处理了 `trade_date`），意味着
+  `a_price`/`h_price`/`exchange_rate`/`premium_rate` 这几个 schema 字段名
+  到真实返回列名的映射从未被验证过、旧代码里也没有可抄的映射表。本轮
+  Tushare 账号"最大IP数量5个"配额从 P2 起反复打满，没有可用配额做一次真实
+  调用来确认字段名——按本会话一贯的原则（不编造未验证的字段映射，
+  agent1 已经在 dividend/audit_opinion 上踩过"猜的映射是错的"这个坑），
+  宁可留空不写，也不写一个自己都不确定对不对的 transform。下一批配额
+  恢复后第一件事就是这两张表。
+- **需要单独设计涨跌停规则、不是简单补 Source（4 张，trading_event）**：
+  `limit_data`/`limit_up_pool`/`limit_down_pool`/`limit_stats`——本计划
+  最初就把这 4 张表定性为"本地计算表"（见本节固定动作第 2 步），该用
+  `source="stock_daily"+transform=`把涨跌停状态从已落盘的 close/pre_close
+  按 A 股涨跌幅规则（10%/20%/30%，ST 股规则不同）算出来，不是照搬旧
+  adapter 里直接调 `pro.limit_list_d()` 的远程调用包装（虽然那个真实
+  端点确实存在，但绕开了"本地计算优先于额外网络请求"这条设计原则）。
+  agent3 在测试文件里跳过这 4 张表的理由写的是"旧 adapter 未真正实现
+  聚合"，这个具体说法不准确（`pro.limit_list_d()` 是真实可用端点），但
+  "不该建 Source"这个结论碰巧是对的——只是对的理由应该是"这本来就该是
+  local compute"，不是"没有实现"。下一批单独排期，不跟其它表混在一起
+  赶进度。
 
 ---
 
