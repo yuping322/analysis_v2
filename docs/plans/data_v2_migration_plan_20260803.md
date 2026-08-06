@@ -1205,6 +1205,37 @@ TestSchemasIsZeroDependency` 的 2 个失败复核确认是 P5 之前就存在�
 干净。真实调用（`build_production_view()`）验证 `get_stock_minute`/
 `get_index_minute`/`get_news_data`/`get_interactive_qa` 均正确解析。
 
+### P5 完成度对照（2026-08-06 收盘状态）
+
+对着本节开头那 5 条逐条核实（对着代码核，不是对着执行记录核）：
+
+| # | 计划项 | 状态 | 说明 |
+|---|---|---|---|
+| 1 | 自动装配版上线，与旧 storage 并存 | **完成** | `data_v2/production.py::build_production_view()`；128/128 方法可解析 |
+| 2 | 逐 domain shadow compare | **未做** | 只做了结构性验证（方法能否解析、空存储不崩），没有"同一 query 两边各读一次比对结果" |
+| 3 | 因子零改动验证：因子+回测 checksum 一致 | **未做** | 这是 P5 唯一的 verify 标准，没有执行过 |
+| 4 | Context 里的 data_source 指向新 view | **完成** | 含 `DataSourceContext` 两级默认值兜底；11 个真实入口全切 |
+| 5 | 删除 `router.py` 的隐式联网 fallback | **未做，且新增了阻塞** | `_try_sources`/`_try_sources_field_merge` 完整还在，见下 |
+
+**第 5 条现在比 P5 开始时更难做，是本轮引入的债，如实记录**：`data_v2`
+现在有两条互不一致的 live 取数路径——
+`mixin.py::_fetch_live_raw`（`access=live/live_cached` 的表）直连
+`data_v2/sources/tushare.py::TushareSource`；而
+`mixin.py::_operation_live_reader`（`OperationDef` 转发）走的是
+`analysis_v2.data.router.AutoDataSource`。后者意味着 `data_v2` 自己现在
+**依赖** `router.py`，而第 5 条要删的正是 `router.py` 的 fallback 链。
+讨论时提过的解法（把 live 访问收敛到一个注入的 `LiveSource` 协议背后，
+对称于下载侧的 `DownloadSource`）没有实施，这是留下的技术债，不是设计
+上认为两条路径应该并存。进 P6 之前应该先收敛这一处。
+
+**关于第 2/3 条的现实约束**：原 verify 标准是"因子/回测结果 checksum
+完全一致，不能有容差"。当前 107 张表里只有个位数有真实本地数据
+（`stock_daily`/`stock_valuation`/`money_flow` 是 synthetic fixture 或
+小批真实数据，`daily_basic`/`index_valuation` 是本轮新下的 7 天），
+严格执行这条标准等于 P5 无限期挂起。要么先补足数据再对拍、要么显式降低
+这一阶段的 verify 标准（承认结构性验证已足够、把 checksum 对拍挪到独立
+的验收阶段）——这是需要决策的，不该由执行方默认选一个。
+
 ---
 
 ## P6 收尾
@@ -1283,6 +1314,8 @@ P4 完成到"当前环境+当前权限下能做的都做了"——**107 张表�
 `TableDef` 声明旁边的代码注释，不需要跳到这份文档才能查到。
 
 进入 P5 读取切换的前提不再是"P4 100% 完成"（93/107 已经是这两个源在当前
-环境下的上限），而是主会话/用户决定 93/107 是否已经足够开始切读——目前
-读路径仍然全部走旧 `storage.py`/`router.py`，`data_v2`/`data_download_v2`
-只切了写。
+环境下的上限），而是主会话/用户决定 93/107 是否已经足够开始切读。
+
+**（2026-08-06 更新）用户已决定开始切读，P5 部分完成——上面这段"目前读
+路径仍然全部走旧 storage.py/router.py，只切了写"的结论已经过时。** 当前
+真实状态见下方 P5 小节的执行记录，以及 P5 末尾的「P5 完成度对照」。
