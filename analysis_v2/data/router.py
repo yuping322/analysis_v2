@@ -40,10 +40,20 @@ from .merge_configs import get_merge_config
 logger = logging.getLogger(__name__)
 
 # 直接写在 AbstractDataSource 类体里、不属于任何 Mixin 抽象接口的方法
-# （get_dividend_plan/get_stock_comment/get_technical_ranking/get_fund_share/
-# get_stock_list），以及只在个别 adapter 上临时实现、从未进入过任何接口定义
-# 的方法（is_available/get_sector_fund_flow/get_stock_hk_daily）。这些没有
-# Mixin 归属，无法通过 RegistryMeta 自动注册，在这里显式登记一次。
+# （get_dividend_plan/get_stock_comment/get_technical_ranking/get_fund_share），
+# 以及只在个别 adapter 上临时实现、从未进入过任何接口定义的方法
+# （is_available/get_sector_fund_flow/get_stock_hk_daily）。这些没有 Mixin
+# 归属，无法通过 RegistryMeta 自动注册，在这里显式登记一次。
+#
+# `get_stock_list` P6 期间移出这个列表：它其实是 `AuxiliaryMixin` 的方法
+# （`abstract_data_source.py::AuxiliaryMixin.get_stock_list`），
+# `AuxiliaryMixin.__operations__ = schemas.contracts.auxiliary.OPERATIONS`
+# 会通过 `RegistryMeta` 自动注册它——这条注释此前是错的（"不属于任何 Mixin"），
+# `schemas/contracts/auxiliary.py` 新增 `get_stock_list` 的 `OperationDef`
+# 声明（配合 data_v2 侧新栈实现，见
+# `data_v2/sources/live_operations.py::NewStackLiveOperations._get_stock_list`）
+# 后，两边同时登记会在 `AutoRegistry.register_legacy_operations` 里因
+# "重复登记"直接抛异常，留在这里会让整个旧栈在模块导入时崩溃。
 _LEGACY_OPERATIONS = (
     OperationDef(method="get_dividend_plan", route_category="financials", skip_cache=False),
     OperationDef(method="get_stock_comment", route_category="auxiliary", skip_cache=False),
@@ -54,13 +64,6 @@ _LEGACY_OPERATIONS = (
         method="get_fund_share",
         route_category="funds",
         retry=RetrySpec(max_retries=2, backoff=1.0, backoff_factor=2.0),
-        skip_cache=False,
-        api_expose=False,
-    ),
-    OperationDef(
-        method="get_stock_list",
-        route_category="auxiliary",
-        result_type="list",
         skip_cache=False,
         api_expose=False,
     ),

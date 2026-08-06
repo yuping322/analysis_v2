@@ -1427,6 +1427,74 @@ data_v2/domains/"——即这一步的前提是旧引擎已经不存在。实测
 项：scripts/ 分类、硬骨头替代方案、OperationDef 补齐——这些跟 TableDef
 物理搬家与否无关，可以先做。
 
+**P6-步骤2补齐：第 5 个 OperationDef 新栈实现（`get_interactive_qa`）**：
+新增到 `data_v2/sources/live_operations.py::NewStackLiveOperations`，
+AKShare 两接口 concat，symbol 归一化改用零依赖的
+`core.field_mapping.normalize_symbol`。6 个真实网络 smoke 测试全部通过
+（含新增的这一个）。`get_policy_news`/`get_realtime_news` 仍未迁移——依赖
+`NewsSentimentPipeline` 整套子系统，架构测试
+`test_legacy_data_reference_confined_to_production_bridge` 不允许
+`live_operations.py` 直接 import legacy `analysis_v2.data`，需要先把该
+子系统迁出 `analysis_v2.data` 才能做，超出这次改动范围。
+
+**P6-步骤2硬骨头：4 个生产调用点复核，3 个已解决**
+
+复核过程中发现两处此前的分类错误（不是这次迁移引入的新 bug，是 P4/P5
+期间遗留的），顺带修复：
+
+1. **`get_esg_rating`**：`data_v2/domains/unimplemented.py` 把它错误分进
+   "旧栈从没实现过"一类，给了个恒空壳。实际上 `AutoDataSource().
+   get_esg_rating()` 是 `akshare_adapter.py::AKShareDataSource.
+   get_esg_rating` 的真实网络实现（5 个新浪 ESG 源），`schemas/contracts/
+   esg.py` 也早就把它声明成了 `OperationDef`——只是 `View.__getattr__`
+   里 mixin 查找先于 `OperationDef` 分发，恒空壳抢先命中，`View().
+   get_esg_rating(...)` 一直静默返回空，是坑①（静默返回空）的又一个
+   实例。修复：从 `unimplemented.py` 移除该壳子，在
+   `NewStackLiveOperations` 里补上真实实现（同样是 AKShare 5 个源，
+   symbol 归一化同上）。`factors/esg.py` 随之从 `AutoDataSource()` 切到
+   `build_production_view()`——P5 当时"故意不切"的理由（"View 会让这个
+   因子永远拿到空数据"）在这个 bug 修复后不再成立。
+2. **`get_stock_list`**：`unimplemented.py` 把它分进"旧栈从没实现过"的
+   `NotImplementedError` 占位一类。实际上
+   `tushare_adapter.py::TushareDataSource.get_stock_list` 有真实实现
+   （`pro.stock_basic(list_status="L")`）。修复：加 `OperationDef` 声明
+   （`schemas/contracts/auxiliary.py`）+ 新栈实现
+   （`data_v2/sources/tushare.py::TushareSource.fetch_stock_list` +
+   `NewStackLiveOperations._get_stock_list`）。`cli_commands/data.py::
+   _cmd_refresh_symbols` 随之切到 `View`，真实调用验证返回 5538 只股票。
+   **修复过程中还发现一个连带问题**：`schemas/contracts/auxiliary.py`
+   是双跑期 schemas/contracts 的共享契约（`AuxiliaryMixin.__operations__
+   = _c_auxiliary.OPERATIONS`），加 `get_stock_list` 后触发
+   `analysis_v2/data/router.py::_LEGACY_OPERATIONS` 里重复登记同一个
+   方法名——`router.py` 那条注释本身就是错的（"get_stock_list 不属于任何
+   Mixin"，实际上一直是 `AuxiliaryMixin` 的方法），只是此前
+   `schemas/contracts/auxiliary.py` 没声明这个 `OperationDef`、冲突没被
+   触发。已从 `_LEGACY_OPERATIONS` 移除 `get_stock_list`，否则整个旧栈
+   `analysis_v2.data` 包在模块导入时就会因为 `RegistryError`（重复登记）
+   崩溃——这不是范围外的顺手修复，是新增 `OperationDef` 声明后旧栈能否
+   继续导入的直接前提。
+3. **`factors/smallcap_value.py`**：复核发现 `get_listing_date`/
+   `get_security_name`/`get_paused` 三个方法**在整个仓库范围内从未被
+   定义过**（`AutoDataSource`/`View` 上都没有），调用恒 `AttributeError`，
+   被 `_listing_date_filter`/`_st_688_paused_mask` 里的
+   `except Exception: pass` 逐个 symbol 吞掉——IPO 天数过滤器一直返回空
+   集合、ST/688/停牌 mask 一直全 False，是独立于数据源迁移、一直存在的
+   因子逻辑 bug。切 `View` 前后行为完全一致（两边都是
+   `AttributeError`→吞掉→空结果），因此切换是安全的，但**不修复这个更深
+   的 bug**——需要先决定"上市日期/证券名称/停牌状态该从哪个真实数据源
+   取"，是因子逻辑问题不是数据源迁移问题，故意不在这次改动里处理。
+4. **`data_download/compute_index_valuation.py::validate`**：复核后维持
+   P5 结论，不切换。它的本质是"拿本地结果跟独立重新拉取的参考值交叉
+   验证"，如果参考值也来自同一个只读 `View`（本质是同一份本地缓存），
+   对拍会失去意义（永远一致，测不出真实的数据陈旧/损坏问题）。
+
+验证：`pytest tests/data_v2/ tests/data_download_v2/ tests/test_architecture.py
+tests/test_schemas_contract_layer.py -q --no-cov -k "not tushare_live and
+not akshare_live"` → 189 passed / 6 failed（4 个既有 test_architecture.py
+失败 + 2 个既有 `TestSchemasIsZeroDependency` 失败，均为迁移前基线已有、
+本次会话之前已确认与 data_v2 无关，未新增失败）。ruff 逐文件跟改动前
+基线对比（`git stash` 前后行数一致）确认无新增 lint 问题。
+
 **P6-步骤2准备：`scripts/` 构造点分类**（实测 29 处 / 28 文件，比文档原记
 的 28 处多 1——`backfill_alt_data.py` 有两处）。按 `CLAUDE.md` 的 scripts
 治理规范逐个读取构造点上下文分类，结论如下（只分类，不在本次执行改写

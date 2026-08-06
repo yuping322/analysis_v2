@@ -2112,18 +2112,22 @@ def _cmd_refresh_symbols(args: argparse.Namespace) -> int:
     防误写保护：新列表比现有列表缩水 20% 以上时拒绝（--force 跳过）；
     写入前将旧文件备份为 all_symbols.txt.bak。
 
-    P5 读取切换（2026-08-06）故意不切到 `data_v2.View`：这条命令本身的目的
-    就是从远端刷新全市场股票列表（"从数据源拉取"是字面意思），`View` 是
-    只读本地缓存、没有 `get_stock_list` 的真实实现（`View` 里这个方法保留
-    的是旧栈的 NotImplementedError 占位语义），切过去这条刷新命令会永远
-    失败，是功能回退不是架构升级，故意排除。
+    P6 硬骨头替代方案（2026-08-06）：`get_stock_list` 是声明成
+    `OperationDef` 的没有本地表意义的方法——`View` 对这类方法走真正的实时
+    拉取（`data_v2/sources/live_operations.py::NewStackLiveOperations.
+    _get_stock_list` → `TushareSource.fetch_stock_list`），因此可以安全
+    切到 `build_production_view()`。（P5 期间这里保留 `AutoDataSource` 是
+    因为 `data_v2/domains/unimplemented.py` 当时把 `get_stock_list` 错误
+    分类成"从未实现过"、给了个 `NotImplementedError` 占位，切了会导致
+    这条刷新命令永远失败——该分类错误已在 P6 修复，见 `unimplemented.py`
+    的更新说明。）
     """
     from analysis_v2.core.config import ALL_SYMBOLS_FILE
     from analysis_v2.data import _ensure_initialized
-    from analysis_v2.data.router import AutoDataSource
+    from analysis_v2.data_v2 import build_production_view
 
     _ensure_initialized()
-    ds = AutoDataSource()
+    ds = build_production_view()
     try:
         symbols = sorted(set(ds.get_stock_list() or []))
     except Exception as e:

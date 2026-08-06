@@ -38,12 +38,16 @@ class _LegacyRouterLiveSource:
     ——`data_v2/sources/` 还没有把这批实现全部重写一遍（工作量大，属于
     P4 遗留域迁移的一部分，不是 P5 本次范围）。
 
-    9 个真正会走到这里的 `OperationDef` 方法里，5 个
+    9 个真正会走到这里的 `OperationDef` 方法里，7 个
     （`get_market_anomalies`/`get_new_high_low_stat`/`get_realtime_hot`/
-    `get_block_trade`/`get_interactive_qa`）已经有新栈实现（见
+    `get_block_trade`/`get_interactive_qa`/`get_esg_rating`/
+    `get_stock_list`）已经有新栈实现（见
     `data_v2/sources/live_operations.py::NewStackLiveOperations`，直接调
     AKShare/Tushare 原始 SDK，不桥接旧栈 adapter 类）——这里先试新栈，
-    支持就不碰 `AutoDataSource`；不支持的方法
+    支持就不碰 `AutoDataSource`；`get_esg_rating`/`get_stock_list` 是 P6
+    期间新增的两个，同时修复了 `data_v2/domains/unimplemented.py` 里的
+    两处错误分类（这两个方法此前被恒空壳/`NotImplementedError` 抢先命中，
+    永远拿不到真实数据，见该文件 docstring 的更新说明）。不支持的方法
     （`get_policy_news`/`get_realtime_news`，旧栈里分别是多层 fallback/
     依赖 `NewsSentimentPipeline` 整套子系统，`resolve_symbol_themes` 本质
     不是网络操作、是历史遗留的错误分类）继续走旧栈桥接。
@@ -55,13 +59,14 @@ class _LegacyRouterLiveSource:
     `NewStackLiveOperations` 里加方法，不需要碰这个类、`View`、
     `mixin.py`。真要删掉 `router.py`/`AutoDataSource` 本身，阻塞面见
     `docs/plans/data_v2_migration_plan_20260803.md` P6 前置条件小节里的
-    精确统计（不是这一个类能决定的，如实标记为 P5 范围外）：直接构造
-    `AutoDataSource()`/`StorageDataSource()` 的地方全仓库 83 处 / 58 文件，
-    但其中真正属于"非旧栈生产代码、且必须先解决"的只有 6 处 / 4 文件
-    （`factors/esg.py` ×2、`factors/smallcap_value.py` ×2、
-    `cli_commands/data.py::_cmd_refresh_symbols`、
-    `data_download/compute_index_valuation.py::validate`，见 P5 执行记录
-    "故意不切的 4 处"）；真正大的是 import 面——引用
+    精确统计（不是这一个类能决定的）：直接构造
+    `AutoDataSource()`/`StorageDataSource()` 的地方全仓库 80+ 处 / 58 文件，
+    P5 期间"非旧栈生产代码、且必须先解决"的 4 处硬骨头，P6 期间已解决 3 处
+    （`factors/esg.py`、`factors/smallcap_value.py`、`cli_commands/data.py::
+    _cmd_refresh_symbols` 均已切到 `View`，见各自文件的 P6 执行说明）；
+    剩 `data_download/compute_index_valuation.py::validate` 一处仍故意
+    保留（本质是"拿本地结果跟独立重新拉取的参考值交叉验证"，切成只读
+    `View` 会让对拍失去意义，见该文件说明）。真正大的是 import 面——引用
     `data.storage`/`data.router`/`data._registry`/`AutoRegistry` 的有
     217 处 / 121 文件，以 `scripts/` 和 `tests/` 为主。
     """

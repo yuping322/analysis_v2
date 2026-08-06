@@ -274,6 +274,18 @@ class TushareSource:
         raw = pro.block_trade(start_date=ts_date, end_date=ts_date)
         return raw if raw is not None and not raw.empty else pd.DataFrame()
 
+    def fetch_stock_list(self) -> list[str]:
+        """全市场上市股票代码列表（list_status=L，格式 000001.SZ）——供
+        `OperationDef` `get_stock_list` 用。跟旧栈
+        `tushare_adapter.py::TushareDataSource.get_stock_list` 行为等价：
+        同一个 `pro.stock_basic(list_status="L", fields="ts_code")` 端点。
+        """
+        pro = self._ensure_pro()
+        df = pro.stock_basic(list_status="L", fields="ts_code")
+        if df is None or df.empty:
+            return []
+        return sorted(c for c in df["ts_code"].dropna().unique() if c)
+
     def _fetch_market_spot(
         self, pro: Any, start: str | None, end: str | None
     ) -> pd.DataFrame:

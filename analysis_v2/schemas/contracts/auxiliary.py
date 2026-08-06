@@ -124,4 +124,9 @@ OPERATIONS = [
         route_category="auxiliary",
         skip_cache=False,
     ),
+    OperationDef(
+        method="get_stock_list",
+        route_category="auxiliary",
+        skip_cache=False,
+    ),
 ]

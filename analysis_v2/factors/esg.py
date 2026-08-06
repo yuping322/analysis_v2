@@ -1,6 +1,6 @@
 """ESG 因子 — 综合评分 / 环境E / 社会S / 治理G 分项 / 多源分歧度
 
-数据源：``AutoDataSource.get_esg_rating(source)``，目前仅 akshare 落实现（5个新浪
+数据源：``View.get_esg_rating(source)``，目前仅 akshare 落实现（5个新浪
 ESG接口：sina/msci/rft/zd/hz，见 ``analysis_v2/data/akshare_adapter.py::_ESG_MAP``）。
 
 重要限制（务必读完再使用）：
@@ -13,7 +13,7 @@ ESG接口：sina/msci/rft/zd/hz，见 ``analysis_v2/data/akshare_adapter.py::_ES
    ``akshare_adapter.py::get_esg_rating`` 中 ``_ESG_COL_MAP`` 的核实提醒）。
    若真实列名与归纳的 ``_ESG_COL_MAP`` 不完全匹配，本模块因子会优雅返回 NaN
    （不会抛异常），接入真实数据后建议先跑一次
-   ``AutoDataSource().get_esg_rating("sina")`` 核对实际列名。
+   ``build_production_view().get_esg_rating("sina")`` 核对实际列名。
 3. 因子清单中的"碳排放强度""ESG评级变动"未实现：前者不在 ESGMixin 文档化的返回
    列契约中（无证据表明任一源提供逐股碳排放强度原始值）；后者需要历史ESG快照
    的累积对比，当前落地方式（每次拉取最新快照）无法支持，需要先有跨时间点的
@@ -34,7 +34,7 @@ import logging
 import numpy as np
 import pandas as pd
 
-from ..data.router import AutoDataSource
+from ..data_v2 import build_production_view
 from .base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)
@@ -45,13 +45,18 @@ _ESG_SOURCES = ("sina", "msci", "rft", "zd", "hz")
 def _fetch_esg_snapshot(source: str = "sina") -> pd.DataFrame:
     """拉取单一ESG源的全市场快照（不做本地缓存，单次调用成本低）。
 
-    P5 读取切换（2026-08-06）故意不切到 `data_v2.View`：ESG 评级没有对应的
-    本地 TableDef/缓存表（107 张表里没有 esg_rating），`AutoDataSource` 在
-    这里是真正的实时拉取，不是"旧栈的联网兜底"——切到只读本地缓存的 View
-    会让这个因子永远拿到空数据，是功能回退不是架构升级，故意排除。
+    P6 硬骨头替代方案（2026-08-06）：ESG 评级没有对应的本地 TableDef/
+    缓存表（107 张表里没有 esg_rating），`get_esg_rating` 是声明成
+    `OperationDef` 的没有本地表意义的方法——`View` 对这类方法走真正的
+    实时拉取（`data_v2/sources/live_operations.py::
+    NewStackLiveOperations._get_esg_rating`），不是"旧栈的联网兜底"，
+    因此可以安全切到 `build_production_view()`。（P5 期间这里保留
+    `AutoDataSource` 是因为 `data_v2/domains/unimplemented.py` 当时错误
+    地把 `get_esg_rating` 分类成"恒空壳"，切了会导致因子永远拿到空数据
+    ——该分类错误已在 P6 修复，见 `unimplemented.py` 的更新说明。）
     """
     try:
-        df = AutoDataSource().get_esg_rating(source=source)
+        df = build_production_view().get_esg_rating(source=source)
         if df is None or df.empty or "symbol" not in df.columns:
             return pd.DataFrame()
         return df
@@ -126,7 +131,7 @@ class EsgScoreFactor(_EsgSnapshotFactor):
     description = "ESG综合评分（新浪源快照，全市场低频数据，非真实日频时间序列）"
     _esg_column = "esg_score"
     detail = (
-        "数据来源：AutoDataSource.get_esg_rating(source='sina')\n"
+        "数据来源：View.get_esg_rating(source='sina')\n"
         "构造/计算方法：单次拉取全市场ESG快照，取 esg_score 列，"
         "广播到请求日期区间（见模块docstring的重要限制说明）\n"
         "经济含义：ESG综合表现，用于截面筛选/排序\n"
@@ -142,7 +147,7 @@ class EsgEnvScoreFactor(_EsgSnapshotFactor):
     description = "环境(E)分项评分（新浪源快照，非真实日频时间序列）"
     _esg_column = "env_score"
     detail = (
-        "数据来源：AutoDataSource.get_esg_rating(source='sina')\n"
+        "数据来源：View.get_esg_rating(source='sina')\n"
         "构造/计算方法：单次拉取全市场ESG快照，取 env_score 列，广播到请求日期区间\n"
         "缺失处理：同 esg_score"
     )
@@ -156,7 +161,7 @@ class EsgSocialScoreFactor(_EsgSnapshotFactor):
     description = "社会(S)分项评分（新浪源快照，非真实日频时间序列）"
     _esg_column = "social_score"
     detail = (
-        "数据来源：AutoDataSource.get_esg_rating(source='sina')\n"
+        "数据来源：View.get_esg_rating(source='sina')\n"
         "构造/计算方法：单次拉取全市场ESG快照，取 social_score 列，广播到请求日期区间\n"
         "缺失处理：同 esg_score"
     )
@@ -170,7 +175,7 @@ class EsgGovScoreFactor(_EsgSnapshotFactor):
     description = "治理(G)分项评分（新浪源快照，非真实日频时间序列）"
     _esg_column = "gov_score"
     detail = (
-        "数据来源：AutoDataSource.get_esg_rating(source='sina')\n"
+        "数据来源：View.get_esg_rating(source='sina')\n"
         "构造/计算方法：单次拉取全市场ESG快照，取 gov_score 列，广播到请求日期区间\n"
         "缺失处理：同 esg_score"
     )
@@ -187,7 +192,7 @@ class EsgDispersionFactor(FactorBase):
     needs_backfill = True
     min_history = 1
     detail = (
-        "数据来源：AutoDataSource.get_esg_rating(source) 遍历 sina/msci/rft/zd/hz "
+        "数据来源：View.get_esg_rating(source) 遍历 sina/msci/rft/zd/hz "
         "五个源\n"
         "构造/计算方法：每个源单次拉取全市场快照的 esg_score 列，"
         "同一股票在≥2个源都有覆盖时取标准差，广播到请求日期区间\n"

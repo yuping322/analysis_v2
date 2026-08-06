@@ -44,14 +44,19 @@ def _listing_date_filter(
     """过滤掉上市不足 ipo_days 天的股票。
     通过 datasource 的 listing_date 获取。
 
-    P5 读取切换（2026-08-06）故意不切到 `data_v2.View`：`get_listing_date`/
-    `get_security_name`/`get_paused`（下面 `_st_688_paused_mask` 用）都不在
-    `View` 的 TableDef 只读表面上——它们是 `AutoDataSource` 特有的路由/计算
-    方法，没有对应本地表，切过去会直接 AttributeError，是功能回退不是架构
-    升级，故意排除。
+    P6 硬骨头复核（2026-08-06）：`get_listing_date` 不在 `AutoDataSource`
+    上——全仓库搜索确认它在 `analysis_v2/data/` 里从未被定义过（`View` 上
+    同样没有），调用会直接 `AttributeError`，被下面这段代码的
+    `except Exception: pass` 逐个 symbol 吞掉，导致 `result` 恒为空集合
+    ——这是独立于本次数据源迁移、一直存在的因子逻辑 bug（IPO 天数过滤器
+    从来没生效过），不是"切 View 会功能回退"，切换前后行为完全一致
+    （两边都是 AttributeError→吞掉→空结果）。因此这里改用 `View`（跟
+    P5/P6 其它调用点保持一致）是安全的，但不修复这个更深的因子 bug——那
+    需要先决定"上市日期该从哪个真实数据源取"，不是数据源切换任务的范围，
+    见 docs/plans/data_v2_migration_plan_20260803.md P6 执行记录。
     """
-    from analysis_v2.data.router import AutoDataSource
-    ds = AutoDataSource()
+    from analysis_v2.data_v2 import build_production_view
+    ds = build_production_view()
     result: set[str] = set()
     for sym in symbols:
         try:
@@ -67,9 +72,16 @@ def _st_688_paused_mask(
     symbols: list[str],
     end_date: str,
 ) -> pd.Series:
-    """返回 boolean Series, True=可交易(非ST, 非688, 非停牌)。"""
-    from analysis_v2.data.router import AutoDataSource
-    ds = AutoDataSource()
+    """返回 boolean Series, True=可交易(非ST, 非688, 非停牌)。
+
+    P6 硬骨头复核（2026-08-06）：`get_security_name`/`get_paused` 同上一个
+    函数的 `get_listing_date`——全仓库范围内从未被定义过，调用恒
+    `AttributeError`，被下面的 `except Exception` 吞掉后 `result[sym] =
+    False`，即 mask 恒为全 False，是同一类独立于数据源迁移的既存 bug，
+    切 View 前后行为一致，不在这次迁移里修复。
+    """
+    from analysis_v2.data_v2 import build_production_view
+    ds = build_production_view()
     result = {}
     for sym in symbols:
         try:
