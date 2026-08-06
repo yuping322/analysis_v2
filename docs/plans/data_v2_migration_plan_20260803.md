@@ -1394,6 +1394,41 @@ P4 第三批执行记录）；`OperationDef` 侧还有 3 个方法
 
 ---
 
+### P6 执行记录（2026-08-06）
+
+**P6-0 核实现状**：重跑第 0 节四条命令，数字与文档记录基本吻合（自然
+漂移，非错误）：`schemas.contracts` 引用 29 处不变；`AutoDataSource()`/
+`StorageDataSource()` 直接构造 82 处 / 58 文件（原记 83/58）；legacy 引用
+219 处 / 123 文件（原记 217/121）。测试基线 **185 passed / 4 failed**，
+与文档记录完全一致，4 个失败项跟之前记录的相同。**P6-4** 确认
+`data_cache/market_data_v2` 目录不存在，无需处理。
+
+**发现并更正一处顺序错误**：`docs/tasks/p6_migration_prompt.md`（以及本
+文档上面的"P6 前置条件"小节）把"第 1 步：TableDef 搬进 data_v2/domains/"
+排在"第 2 步：删旧栈"之前，并称第 1 步"依赖面小，可以直接做"。这是错的
+——`docs/design/data_v2_and_data_download_v2_20260803.md` §2.2.1 明确写明
+"TableDef 留在 schemas/contracts/ 不是设计选择，是双跑期的硬约束：旧引擎
+（`data/_registry.py::AutoRegistry`）和新引擎（`data_v2`）必须读同一份
+TableDef"，且"P6 删除旧栈后……TableDef 声明应直接搬进
+data_v2/domains/"——即这一步的前提是旧引擎已经不存在。实测确认
+`analysis_v2/data/_registry.py` 当前仍然 `from ..schemas.base import
+...` 直接读取同一份 `TableDef`。如果现在就把 TableDef 搬进
+`data_v2/domains/`（依赖 `core.store`），会立刻在
+`core/store/duckdb.py:53: from analysis_v2.schemas import get_table_schema`
+处制造循环依赖（`core.store → data_v2.domains → core.store`），同时破坏
+旧引擎仍在用的 `schemas/contracts` 读取路径——两个理由都指向"第 1 步必须
+排在第 2 步之后"，不是并行/提前做的候选。
+
+**修正后的真实顺序**：第 2 步（删除四个旧栈文件）完成之后，第 1 步
+（TableDef 搬迁）才具备条件——那时 `schemas/` 不再需要同时服务旧引擎，
+`core/store/duckdb.py` 的 `get_table_schema` 调用点也可以安全地指向
+`data_v2/domains`（或维持一个更小的注册表模式）。本次会话因此**不执行**
+字面意义的"第 1 步"，转而按依赖关系把工作重心移到第 2 步的可独立完成子
+项：scripts/ 分类、硬骨头替代方案、OperationDef 补齐——这些跟 TableDef
+物理搬家与否无关，可以先做。
+
+---
+
 ## 各阶段产出与体量估计
 
 | 阶段 | 新增代码 | 删除代码 | 可独立交付 |
