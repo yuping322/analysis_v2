@@ -51,6 +51,8 @@ from ..schemas.contracts import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from ..data_v2 import View
+
 @dataclasses.dataclass(frozen=True)
 class DataSeriesMeta:
     """数据序列元信息 — 描述某条数据序列的全貌。
@@ -2864,15 +2866,15 @@ class DataSourceContext:
     - SessionDataSource 由工厂内部自动创建并缓存
     """
 
-    _global_default: AbstractDataSource | None = None
+    _global_default: AbstractDataSource | View | None = None
     _global_lock = threading.Lock()
     _local = threading.local()
     _default_session_factory: (
-        Callable[[], tuple[AbstractDataSource, list[str], str]] | None
+        Callable[[], tuple[AbstractDataSource | View, list[str], str]] | None
     ) = None
 
     @classmethod
-    def set_data_source(cls, data_source: AbstractDataSource) -> None:
+    def set_data_source(cls, data_source: AbstractDataSource | View) -> None:
         """设置当前线程的数据源实例。"""
         cls._local._data_source = data_source
         if threading.current_thread() is threading.main_thread():
@@ -2893,14 +2895,16 @@ class DataSourceContext:
             return cls._global_default is not None
 
     @classmethod
-    def get_data_source(cls) -> AbstractDataSource:
+    def get_data_source(cls) -> AbstractDataSource | View:
         """获取当前线程的数据源实例。
 
         优先级：
         1. 当前线程已设置的数据源
         2. 全局默认值（主线程 set 后被子线程继承）
         3. 懒加载 SessionDataSource（通过 set_session_factory 设置工厂）
-        4. 回退 AutoDataSource（无工厂时的兼容路径）
+        4. 回退 `data_v2.build_production_view()`（P5 读取切换，2026-08-06；
+           原来回退 `AutoDataSource`——用户明确决定不保留联网兜底，一次做好，
+           这条全局默认值也一并切，不留旧路径）
         """
         ds = getattr(cls._local, "_data_source", None)
         if ds is not None:
@@ -2922,10 +2926,10 @@ class DataSourceContext:
             with cls._global_lock:
                 cls._global_default = cls._local._data_source
             return cls._local._data_source
-        # 无默认源时自动创建 AutoDataSource（路由多源，支持 merge 模式）
-        from .router import AutoDataSource
+        # 无默认源时自动创建 View（P5：只读本地缓存，不联网）
+        from ..data_v2 import build_production_view
 
-        cls._local._data_source = AutoDataSource()
+        cls._local._data_source = build_production_view()
         with cls._global_lock:
             cls._global_default = cls._local._data_source
         return cls._local._data_source
@@ -2933,7 +2937,7 @@ class DataSourceContext:
     @classmethod
     def set_session_factory(
         cls,
-        factory: Callable[[], tuple[AbstractDataSource, list[str], str]] | None,
+        factory: Callable[[], tuple[AbstractDataSource | View, list[str], str]] | None,
     ) -> None:
         """设置 SessionDataSource 懒加载工厂。
 
@@ -3004,13 +3008,19 @@ class DataSourceContext:
                 cls.reset()
 
 
-def _default_session_factory_impl() -> tuple[AbstractDataSource, list[str], str]:
-    """默认懒加载工厂：使用 commercial symbols + 今日日期."""
+def _default_session_factory_impl() -> tuple[AbstractDataSource | View, list[str], str]:
+    """默认懒加载工厂：使用 commercial symbols + 今日日期。
+
+    P5 读取切换（2026-08-06）：`base_ds` 原来是 `AutoDataSource`，现在改成
+    `data_v2.build_production_view()`——这是 `get_data_source()` 无显式
+    数据源时命中最多的真实默认路径（`SessionDataSource` 懒加载工厂），
+    不能漏改，否则"全局默认值切到 View"只是名义上的。
+    """
     from analysis_v2.data.stock_pools import get_commercial_symbols
 
-    from .router import AutoDataSource
+    from ..data_v2 import build_production_view
 
-    base_ds = AutoDataSource()
+    base_ds = build_production_view()
     symbols = get_commercial_symbols()
     end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
     return base_ds, symbols, end_date

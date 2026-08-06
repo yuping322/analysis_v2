@@ -239,7 +239,13 @@ def compute_aggregation(
 def validate(
     ds: AutoDataSource | None = None, manager: StoreManager | None = None
 ) -> dict:
-    """验证计算结果 vs AKShare 直接 PE/PB（仅 000300.SH, 000016.SH, 000905.SH）。"""
+    """验证计算结果 vs AKShare 直接 PE/PB（仅 000300.SH, 000016.SH, 000905.SH）。
+
+    P5 读取切换（2026-08-06）故意不切到 `data_v2.View`：这是拿本地计算结果
+    去跟"重新从数据源拉取的 AKShare 参考值"做交叉验证，验证的意义就在于
+    第二份数据是独立的实时拉取——换成只读本地缓存的 View 会让对拍失去意义
+    （本质是自己跟自己比），故意排除。
+    """
     ds = ds or AutoDataSource()
     manager = manager or StoreManager(str(MARKET_DATA_DIR), table_registry=TABLES)
 

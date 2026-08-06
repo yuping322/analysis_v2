@@ -306,10 +306,10 @@ def _run_cli(args: argparse.Namespace) -> int:
         # ── 数据源（每窗口独立 SessionDataSource，数据量被窗口范围限定） ──
         from ..data.abstract_data_source import DataSourceContext
         from ..data.session_cache import SessionDataSource
-        from ..data.storage import StorageDataSource
+        from ..data_v2 import build_production_view
 
         t = time.time()
-        base_ds = StorageDataSource()
+        base_ds = build_production_view()
         from datetime import timedelta as _timedelta
         from datetime import datetime as _datetime
         lookback_days_val = args.lookback_days if args.lookback_days is not None else 120

@@ -43,6 +43,12 @@ def _listing_date_filter(
 ) -> set[str]:
     """过滤掉上市不足 ipo_days 天的股票。
     通过 datasource 的 listing_date 获取。
+
+    P5 读取切换（2026-08-06）故意不切到 `data_v2.View`：`get_listing_date`/
+    `get_security_name`/`get_paused`（下面 `_st_688_paused_mask` 用）都不在
+    `View` 的 TableDef 只读表面上——它们是 `AutoDataSource` 特有的路由/计算
+    方法，没有对应本地表，切过去会直接 AttributeError，是功能回退不是架构
+    升级，故意排除。
     """
     from analysis_v2.data.router import AutoDataSource
     ds = AutoDataSource()

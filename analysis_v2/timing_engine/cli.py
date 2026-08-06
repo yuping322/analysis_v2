@@ -507,9 +507,9 @@ def run_calibrate(args):
         try:
             ds = DataSourceContext.get_data_source()
         except RuntimeError:
-            from ..data.router import AutoDataSource
+            from ..data_v2 import build_production_view
 
-            ds = AutoDataSource()
+            ds = build_production_view()
             DataSourceContext.set_data_source(ds)
 
         from .engine import TimingEngine

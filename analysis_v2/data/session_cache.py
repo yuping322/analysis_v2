@@ -196,7 +196,7 @@ class SessionDataSource:
         # batch_load IN-clause matches the parquet symbol column.
         symbols = [s.upper() if isinstance(s, str) else s for s in symbols]
 
-        mgr = getattr(base_ds, "_manager", None)
+        mgr = getattr(base_ds, "_manager", None) or getattr(base_ds, "manager", None)
         if mgr is not None and hasattr(mgr, "base_dir"):
             self._base_dir = str(mgr.base_dir)
         else:

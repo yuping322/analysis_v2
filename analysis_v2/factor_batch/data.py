@@ -10,19 +10,20 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..core.config import CACHE_DIR
-from analysis_v2.schemas import TABLES
 from ..data.abstract_data_source import DataSourceContext
-from ..data.storage import StorageDataSource
+from ..data_v2 import View, build_production_view
 
 DEFAULT_DATA_DIR = str(CACHE_DIR / "market_data")
 
 
-def init_data_source(data_dir: str = DEFAULT_DATA_DIR) -> StorageDataSource:
+def init_data_source(data_dir: str = DEFAULT_DATA_DIR) -> View:
     """Initialize read-only data source for factor computation.
 
-    Creates a StorageDataSource that reads ONLY from cached Parquet files
+    Creates a `View`（`data_v2`）that reads ONLY from cached Parquet files
     on disk. This function MUST NOT trigger any data download or import
-    any data_download module.
+    any data_download module. P5 读取切换（2026-08-06）：原来是
+    `StorageDataSource`，现在切到 `View`——两者语义一致（只读本地缓存，
+    无联网兜底），见 docs/plans/data_v2_migration_plan_20260803.md P5。
     """
     market = Path(data_dir)
     if not market.exists():
@@ -30,7 +31,7 @@ def init_data_source(data_dir: str = DEFAULT_DATA_DIR) -> StorageDataSource:
             f"Market data directory not found: {data_dir}\n"
             f"请先运行 data_download 下载数据。"
         )
-    ds = StorageDataSource(data_dir, table_registry=TABLES)
+    ds = build_production_view(base_dir=data_dir)
     DataSourceContext.set_data_source(ds)
     return ds
 

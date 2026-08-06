@@ -360,16 +360,16 @@ class ReplayVerifier:
         return f"{d[:4]}-{d[4:6]}-{d[6:8]}"
 
     def _create_data_source(self):
-        """创建信号检测的数据源。"""
-        import pandas as pd
+        """创建信号检测的数据源。
 
-        from ..data.router import AutoDataSource
+        P5 读取切换（2026-08-06）：原来构造 `AutoDataSource` 后要 monkeypatch
+        每个内部 `_sources`（按 provider 路由的真实数据源）的
+        `get_trading_calendar`，避免联网查交易日历拖慢回放。`View` 本身只读
+        本地缓存、`get_trading_calendar` 从不联网，monkeypatch 这一步不再需要。
+        """
+        from ..data_v2 import build_production_view
 
-        ds = AutoDataSource()
-        for src in ds._sources.values():
-            if hasattr(src, "get_trading_calendar"):
-                src.get_trading_calendar = lambda **kw: pd.DatetimeIndex([])
-        return ds
+        return build_production_view()
 
     def _create_tick_client(self):
         """仅用于获取逐笔成交数据。"""

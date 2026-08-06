@@ -900,6 +900,174 @@ verify：因子/回测结果 checksum 完全一致（这是唯一可接受的标
 
 回滚：Context 里换回旧对象，一行配置。
 
+**实际执行记录（2026-08-06，用户要求：全切、不保留可回退路径、下载小批
+真实数据验证）**：本轮不是原计划的"shadow compare + checksum 对拍"（那需要
+一个月历史区间的双跑，超出本轮范围，前提是 93/107 张表已有源但大部分本地
+仍未下载），而是"结构性验证"：确认 `View` 能覆盖旧栈实际用到的方法表面，
+把真实入口切过去，用小批真实数据验证读得通、数值对。用户明确决定**不保留
+一行可回退**——所有切换点直接改成 `View`，旧 `StorageDataSource`/
+`AutoDataSource` 构造代码不再是这些入口的一部分（不是删除这两个类本身，
+删除是 P6 的范围）。
+
+1. **`View` 覆盖率：真实调用点方法名精确统计，与旧 `StorageDataSource`
+   逐方法比对**。AST 静态扫描只能看到类体里手写的 `def`，看不到
+   `storage.py::_auto_generate_storage_readers()` 用 `setattr` 动态装配的
+   方法——改用运行时 `dir(StorageDataSource())` 精确统计，拿到
+   **128 个**真实存在的 `get_*` 方法（比之前 AST 估的 79 个更准，AST 漏看
+   了 metaclass/动态装配的部分）。逐个比对后：
+   - **101 个**（79%）在改动前就已经能通过 `View` 已有的 `_default_reader`
+     或既有 domain mixin 解析
+   - 新增 **20 个** domain mixin 覆盖（列在下面）后能解析到 **121/128
+     （94.5%）**
+   - 剩余 **7 个结构性排除**：`get_interactive_qa`/`get_news_data`/
+     `get_policy_news`/`get_realtime_hot`/`get_realtime_news`（没有本地表，
+     实现是实时代理调用外部数据源）、`get_market_anomalies`/
+     `get_new_high_low_stat`（snapshot 文件 + AKShare 实时兜底，用户已决定
+     不保留联网兜底，snapshot-only 版本本轮未做）。这 7 个不是"没做完"，
+     是 `View`（只读本地缓存）结构上表达不了的东西，如实排除，写进
+     `tests/data_v2/test_production_view_coverage.py::KNOWN_EXCLUDED`
+     机械锁定，不允许静默退化也不允许静默"解决"（两个方向都会导致测试失败，
+     必须显式更新清单）。
+
+2. **`View.__getattr__` 新增 provider_method 兜底解析**（`mixin.py`）：
+   之前只按 `get_<TableDef.name>` 字符串拼接查表，但旧栈的真正装配规则是
+   按 `TableDef.provider_method`（`resolve_provider_method()`，同一函数
+   `_cache_tables_registry` 已在用），两者只在多数表上碰巧一致。补上
+   provider_method 索引兜底后，`north_holdings`（provider_method
+   `get_north_money_holdings`）、`shareholder`（`get_shareholder_data`）、
+   `limit_data`（`get_limit_list`）、`gdp_data`（`get_gdp`）等表名与方法名
+   不一致的表不需要额外写 domain 覆盖就能解析。
+
+3. **新增 7 个 domain 文件 + 扩展 4 个既有文件**，共 20 个方法覆盖，逐个
+   照抄旧 `data/storage.py` 对应方法的语义（不是重新设计）：
+   - `domains/market.py`（扩展）：`get_stock_daily`（补 `adjust="qfq"`
+     默认值——通用 default reader 故意不做这个默认，属于该表领域知识）、
+     `get_stock_minute`/`get_index_daily`/`get_etf_hist`（分区目录 glob
+     直读，绕开 `manager.read()`，照抄旧实现）、`get_market_spot`
+     （market_spot 缺列回退拼 stock_daily+stock_valuation）、
+     `get_index_spot`
+   - `domains/valuation.py`（扩展）：`get_index_valuation`
+   - `domains/index_industry.py`（新）：`get_industry_classification`/
+     `get_industry_list`/`get_stock_industry`（dict 返回）/
+     `get_index_components`（list 返回，多级回退查询）/`get_index_weight`/
+     `get_industry_daily`
+   - `domains/trading_event.py`（新）：`get_dragon_tiger_list`/
+     `get_block_deal`/`get_block_deal_summary`/`get_limit_up_pool`/
+     `get_limit_down_pool`（回退到 `limit_data` 表按类型过滤）/
+     `get_call_auction`（无可用数据源，维持旧栈"硬编码返回空"的语义，不是
+     本轮引入的缺口）
+   - `domains/macro.py`（新）：`get_macro_indicator`/`get_macro_series`
+     （其余 12 张宏观时间序列表如 `cpi_data`/`gdp_data` 不需要覆盖，
+     `_default_reader` 已经能处理，见下方"发现的旧栈问题"）
+   - `domains/concept.py`（新）：`get_concept_list`/`get_concept_constituents`
+   - `domains/news_event.py`（新）：`get_industry_news_sentiment`/
+     `get_concept_sentiment`
+   - `domains/corporate_event.py`（新）：`get_repurchase_data`
+   - `domains/financial.py`（扩展）：`get_financial_batch`（dict 返回，
+     跟 `get_valuation` 的扁平面板约定不同，是这张表历史上的既有形状）
+   - `domains/auxiliary.py`（扩展）：`get_stock_info`（dict 返回）
+   - `domains/unimplemented.py`（新）：旧栈里本来就没有真实实现的
+     15 个方法（`get_below_net_asset_stat` 等 7 个恒返回空、
+     `get_convert_bond_list` 等 8 个恒抛 `NotImplementedError`），原样保留
+     其"无数据"行为，不让调用方在 `View` 上意外 `AttributeError`。
+
+4. **发现一个 pre-existing 的旧栈严重 bug（不在本次范围内修，如实记录）**：
+   `storage.py::_auto_generate_storage_readers()` 有一个 `_manual_methods`
+   保护名单（15 个方法名），逻辑是"不在这个名单里、且 `TableDef.
+   custom_storage=True` 的表，一律 `setattr` 成恒返回空 DataFrame 的
+   stub"——但这个名单本身不完整，`get_stock_daily`/`get_valuation`/
+   `get_trading_calendar`/`get_st_stocks`/`get_gdp`/`get_macro_indicator`
+   等十几个方法在类体里其实有真实的手写实现，只是因为不在
+   `_manual_methods` 名单里、又是 `custom_storage=True`，**在模块导入时被
+   无条件 `setattr` 成恒空 stub 覆盖掉了**——`StorageDataSource().
+   get_stock_daily(...)` 无论本地是否有数据，永远返回空 DataFrame。这不是
+   本次改动引入的问题，是旧栈本来就有的（用运行时 `getattr(ds,
+   "get_stock_daily").__qualname__` 验证，指向
+   `_auto_generate_storage_readers.<locals>.<lambda>` 而不是类体里的手写
+   方法）。`View` 从来不共享这份 `_manual_methods` 名单，所以不受影响——
+   这也是为什么这次"读路径切换"不是单纯的"换个对象"，而是从一个部分失效
+   的读路径切到一个真正能读的读路径。
+
+5. **下载小批真实数据验证**（`analysis-v2 data sync daily --symbols
+   000001.SZ,600519.SH --start 2026-07-28 --end 2026-08-05`）：14 张表
+   "daily" 计划全部 `ok`（部分表如 `north_holdings` 因 Tushare 返回字段
+   跟 schema 不匹配、`index_valuation` 后半程撞到账号"最大 IP 数量 5 个"
+   配额，实际拿到的真实数据不全，是账号/数据质量限制，不是代码问题）。
+   `stock_valuation`（7 行，600519.SH 真实 PE/PB）、`daily_basic`
+   （7 行）、`index_valuation`（`get_index_valuation('000300.SH')` 从
+   35 行原始数据里正确过滤出 7 行，与 `manager.read()` 直读比对一致）三张
+   表拿到了全新真实数据并验证读回正确。`stock_daily` 本轮新窗口没有拿到
+   新数据（疑似撞了同一 IP 配额限制），但已有的 `stock_daily`/
+   `stock_valuation`/`money_flow`（`synthetic_fixture`，2026-08-05 前已
+   存在于仓库）持续验证通过。
+
+6. **切换的入口（不留可回退代码路径）**：
+   - Tier A（原本就是 `StorageDataSource`，只读无兜底，语义零变化）：
+     `factor_batch/data.py::init_data_source`、`factor_batch/cli.py`、
+     `factor_batch/_phase_compute.py`、`attribution/signal_ledger.py::
+     SignalLedger.backfill`、`factors/llm_factors.py::_get_data_source`、
+     `cli_commands/signal_routine.py::_data_source`
+   - Tier B（原本是 `AutoDataSource`，有路由/联网兜底，语义有真实变化，
+     用户已决定不保留联网兜底）：`timing_engine/{parameter_calibrator,
+     multi_day_verifier,replay_verifier,cli}.py`、
+     `cli_commands/news.py::_cmd_afterhours_scan`
+   - **全局默认值**（`data/abstract_data_source.py::DataSourceContext`）：
+     `get_data_source()` 无显式数据源时的两级回退（`_default_session_
+     factory_impl` 懒加载 `SessionDataSource` 工厂、以及更底层"无工厂时"
+     的兜底）都从 `AutoDataSource()` 改成 `build_production_view()`——这一
+     处不改的话，前面所有入口切换都可能被这个全局默认值悄悄绕过（很多
+     调用方从不显式 `set_data_source`，全部依赖这个默认值）。
+     `SessionDataSource.__init__` 原来只认 `base_ds._manager`
+     （下划线私有属性）取 `base_dir`，`View` 公开的属性叫
+     `manager`（无下划线，见 `mixin.py` 里"manager 公开是有意的"的
+     说明）——加了一行兼容：`getattr(base_ds, "_manager", None) or
+     getattr(base_ds, "manager", None)`。
+   - `data_v2/production.py::build_production_view(base_dir=None)`
+     是新的唯一装配入口：全部 107 张 `TableDef` + 全部 11 个
+     `DomainMixin`，`base_dir` 默认就是真实 `data_cache/market_data`
+     （与旧 `StorageDataSource()` 默认 base_dir 相同，读同一批物理文件，
+     不需要搬数据）。
+
+7. **故意不切的 4 处**（不是漏改，是切了会导致真实功能回退，逐处写了
+   代码注释说明）：
+   - `factors/esg.py::_fetch_esg_snapshot`——ESG 评级没有本地表，
+     `AutoDataSource().get_esg_rating()` 是真实实时拉取，不是"联网兜底"
+   - `factors/smallcap_value.py::_listing_date_filter`/
+     `_st_688_paused_mask`——用到的 `get_listing_date`/`get_security_name`/
+     `get_paused` 都是 `AutoDataSource` 特有的路由方法，`View` 的 TableDef
+     只读表面上没有对应实现
+   - `cli_commands/data.py::_cmd_refresh_symbols`——命令本身的目的就是从
+     远端刷新股票列表，`get_stock_list` 在 `View` 上是 `NotImplementedError`
+     占位（旧栈本来就没实现，见第 3 条 `unimplemented.py`）
+   - `data_download/compute_index_valuation.py::validate`——拿本地计算
+     结果去跟"重新拉取的 AKShare 参考值"交叉验证，换成 `View` 会让对拍
+     失去意义
+
+8. **验证**：`tests/data_v2/test_production_view_coverage.py`（3 个新测试，
+   离线）——`build_production_view` 能装配全部 107 张表 + 11 个 mixin；
+   逐方法覆盖率对拍锁定"121/128 可解析、7 个在 `KNOWN_EXCLUDED`"这条不变量
+   （多解析出来或少解析都会让测试失败，防止后续改动静默退化或静默"解决"
+   而忘记更新清单）；121 个可解析方法在空本地存储上全部不崩溃（返回空结果
+   + 打印"未下载"提示，或按设计抛 `NotImplementedError`）。加上既有
+   `tests/data_v2/`、`tests/data_download_v2/`、`tests/test_architecture.py`
+   共 173 个离线测试全部通过（排除 5 个受 Tushare IP 配额限制的真实网络
+   冒烟测试，是账号限制不是代码回归，跟以往几轮记录的性质相同）；
+   `test_architecture.py` 4 个失败与改动前完全一致（`cli_commands`/
+   `ml_cmds`/`factor_batch/publisher.py` 相关，跟本次改动无关，是既有
+   已知失败）。ruff/mypy 对新增/改动文件逐个核对：两个真实问题已修
+   （`get_industry_list`/`get_index_components` 的 `.tolist()` 触发
+   mypy `no-any-return`，`DataSourceContext` 相关类型标注从
+   `AbstractDataSource` 放宽为 `AbstractDataSource | View`），其余
+   `TID252` 相对导入等是仓库已有的大量既存 convention，不单独修。
+
+**未做（明确排除，如实标注）**：一个月历史区间批量下载 + shadow compare +
+checksum 完全一致对拍（原计划 verify 标准，本轮改为"结构性验证"，用户
+已认可这个范围）；93/107 张有源表里，仍有大量表本地实际是空的（只在
+"能不能读通"层面验证过，不是"数值对不对"）；旧
+`StorageDataSource`/`AutoDataSource`/`router.py` 本身未删除（P6 收尾范围，
+且第 4 条发现的 `_auto_generate_storage_readers` bug 目前仍然存在于旧栈里，
+如果旧栈还有其它调用方在用会继续受影响，这次只保证新入口不受影响）。
+
 ---
 
 ## P6 收尾

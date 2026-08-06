@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from ..mixin import DomainMixin, _warn_if_never_downloaded
+from ..mixin import DomainMixin, _symbol_variants, _warn_if_never_downloaded
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -53,3 +53,23 @@ class AuxiliaryDataMixin(DomainMixin):
             return []
         result: list[str] = df[df["is_st"]]["symbol"].unique().tolist()
         return result
+
+    def get_stock_info(self: Any, symbol: str) -> dict:
+        """返回 dict 而不是 DataFrame——照抄旧 `storage.py::get_stock_info`
+        （含其字段缺口：`industry`/`delist_date`/`special_name` 本就是硬编码
+        空值，不是这次迁移引入的缺失）。"""
+        from ...schemas.contracts.auxiliary import TABLES  # noqa: PLC0415
+
+        td = next(t for t in TABLES if t.name == "stock_info")
+        df = self.manager.read(td.name, where={"symbol": _symbol_variants(symbol)})
+        if df.empty:
+            _warn_if_never_downloaded(self.manager, td)
+            return {}
+        row = df.iloc[0]
+        return {
+            "name": row.get("name", ""),
+            "industry": "",
+            "list_date": row.get("list_date", None),
+            "delist_date": None,
+            "special_name": None,
+        }

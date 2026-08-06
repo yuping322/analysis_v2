@@ -2111,6 +2111,12 @@ def _cmd_refresh_symbols(args: argparse.Namespace) -> int:
 
     防误写保护：新列表比现有列表缩水 20% 以上时拒绝（--force 跳过）；
     写入前将旧文件备份为 all_symbols.txt.bak。
+
+    P5 读取切换（2026-08-06）故意不切到 `data_v2.View`：这条命令本身的目的
+    就是从远端刷新全市场股票列表（"从数据源拉取"是字面意思），`View` 是
+    只读本地缓存、没有 `get_stock_list` 的真实实现（`View` 里这个方法保留
+    的是旧栈的 NotImplementedError 占位语义），切过去这条刷新命令会永远
+    失败，是功能回退不是架构升级，故意排除。
     """
     from analysis_v2.core.config import ALL_SYMBOLS_FILE
     from analysis_v2.data import _ensure_initialized

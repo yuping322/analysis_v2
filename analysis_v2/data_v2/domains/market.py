@@ -3,16 +3,29 @@
 见 docs/design/data_v2_and_data_download_v2_20260803.md §2.2、§6.1。
 `stock_daily` 的 schema/主键仍在 `schemas/contracts/market_data.py`（双跑期的
 必要妥协，见设计文档 §2.2.1）；这里只放 `TableDef` 表达不了的取数编排。
+
+P5 读取切换（2026-08-06）新增的读覆盖：`get_stock_daily`/`get_stock_minute`/
+`get_market_spot`/`get_index_daily`/`get_etf_hist`/`get_index_spot`——都是
+旧 `data/storage.py` 里手写、custom_storage=True 的方法，逐个照抄语义搬过来
+（不是重新设计），见 docs/plans/data_v2_migration_plan_20260803.md P5 执行
+记录。`get_index_daily`/`get_etf_hist`/`get_stock_minute` 三个用 glob 直读
+分区文件而不走 `manager.read()`，是照抄旧实现的既有做法（原因见旧代码注释：
+parquet 分区键列写入时已被剥离、需要按分区目录里的文件名/日期回填），不是
+本次引入的新模式。
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import glob as _glob
+import os
+from typing import TYPE_CHECKING, Any
 
 from ...data_download_v2.writer import write_table
-from ..mixin import DomainMixin
+from ..mixin import DomainMixin, _default_reader, _etf_code_variants, _index_code_variants
 
 if TYPE_CHECKING:
+    import pandas as pd
+
     from ...core.store.manager import StoreManager
     from ...data_download_v2.context import FetchContext
     from ...data_download_v2.source import DownloadSource
@@ -20,8 +33,209 @@ if TYPE_CHECKING:
 _STOCK_DAILY_ADJUST_TYPES = ("none", "qfq", "hfq")
 
 
+def _read_glob_series(
+    base: str,
+    start: str,
+    end: str,
+    code_col: str,
+    codes: list[str],
+    keep_cols: list[str] | None,
+    count: int | None,
+) -> pd.DataFrame:
+    """`date=YYYY-MM-DD` 分区目录下按天读取单个 parquet 文件、按 code_col
+    过滤拼接的公共逻辑，照抄旧 `storage.py::get_index_daily`/`get_etf_hist`。
+    """
+    import pandas as pd  # noqa: PLC0415
+
+    all_dirs = sorted(_glob.glob(os.path.join(base, "date=*")))
+    prefix = "date="
+    date_parts = [
+        dn[len(prefix) :]
+        for d in all_dirs
+        if len(dn := os.path.basename(d)[len(prefix) :]) == 10 and start <= dn <= end
+    ]
+    if not date_parts:
+        return pd.DataFrame()
+
+    frames = []
+    for dt_str in date_parts:
+        part_dir = os.path.join(base, f"date={dt_str}")
+        parq = sorted(_glob.glob(os.path.join(part_dir, "*.parquet")))
+        if not parq:
+            continue
+        try:
+            seg = pd.read_parquet(parq[0])
+        except Exception:
+            continue
+        if keep_cols is not None:
+            seg = seg[[c for c in keep_cols if c in seg.columns]]
+        seg = seg.copy()
+        seg["date"] = dt_str
+        if code_col not in seg.columns or seg[code_col].isna().all():
+            for alt in ("ts_code", "symbol"):
+                if alt in seg.columns and not seg[alt].isna().all():
+                    seg[code_col] = seg[alt]
+                    break
+        if code_col not in seg.columns:
+            continue
+        matched = seg[seg[code_col].isin(codes)]
+        if not matched.empty:
+            frames.append(matched)
+    if not frames:
+        return pd.DataFrame()
+
+    df = pd.concat(frames, ignore_index=True)
+    df["date"] = pd.to_datetime(df["date"])
+    df = df.sort_values("date").drop_duplicates(subset="date", keep="last")
+    if count and len(df) > count:
+        df = df.tail(count)
+    return df.set_index(pd.to_datetime(df["date"])).drop(columns=["date"])
+
+
 class MarketDataMixin(DomainMixin):
     """行情域的例外。"""
+
+    def get_stock_daily(
+        self: Any,
+        symbol: str | list[str] | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+        adjust: str = "qfq",
+        **kwargs: Any,
+    ) -> pd.DataFrame:
+        """复权类型默认 qfq，对齐旧 `StorageDataSource.get_stock_daily`——
+        通用 `_default_reader` 故意不对 `adjust` 做默认值（领域知识见
+        mixin.py 里 `_default_reader` 的 docstring），这是这张表的领域覆盖。
+        """
+        from ...schemas.contracts.market_data import TABLES  # noqa: PLC0415
+
+        td = next(t for t in TABLES if t.name == "stock_daily")
+        kwargs.setdefault("adjust", adjust)
+        return _default_reader(td)(self, symbol, start_date, end_date, count, **kwargs)
+
+    def get_stock_minute(
+        self: Any, symbol: str, date: str, freq: str = "5min"
+    ) -> pd.DataFrame:
+        """5 分钟线等分钟级数据，`date=` 分区下可能有多个 symbol 各一个
+        parquet 文件，照抄旧 `storage.py::get_stock_minute`。"""
+        import pandas as pd  # noqa: PLC0415
+
+        base = os.path.join(str(self.manager.base_dir), "daily", "stock_minute")
+        date_dir = os.path.join(base, f"date={date}")
+        if not os.path.isdir(date_dir):
+            return pd.DataFrame()
+
+        parq = sorted(_glob.glob(os.path.join(date_dir, "*.parquet")))
+        if not parq:
+            return pd.DataFrame()
+        data_parquet = os.path.join(date_dir, "data.parquet")
+        if data_parquet in parq:
+            parq.sort(key=lambda p: (os.path.basename(p) != "data.parquet", p))
+
+        segs = []
+        for pf in parq:
+            try:
+                seg = pd.read_parquet(pf)
+            except Exception:
+                continue
+            if seg.empty:
+                continue
+            if "date" in seg.columns:
+                seg["date"] = pd.to_datetime(seg["date"])
+            seg.columns = seg.columns.str.lower().str.strip()
+            if "ts_code" in seg.columns:
+                seg = seg.rename(columns={"ts_code": "symbol"})
+            if "symbol" in seg.columns:
+                seg["symbol"] = seg["symbol"].str.lower().str.strip()
+                valid_syms = {symbol.lower().strip(), symbol.upper().strip()}
+                seg = seg[seg["symbol"].isin(valid_syms)]
+            if "freq" in seg.columns:
+                seg = seg[seg["freq"] == freq]
+            segs.append(seg)
+
+        if not segs:
+            return pd.DataFrame()
+        return pd.concat(segs, ignore_index=True)
+
+    def get_market_spot(self: Any, date: str) -> pd.DataFrame:
+        """全市场快照，market_spot 缺列时回退拼 stock_daily + stock_valuation，
+        照抄旧 `storage.py::get_market_spot`。"""
+        spot = self.manager.read(
+            "market_spot",
+            where={"date": date},
+            columns=[
+                "symbol", "date", "close", "change_pct", "volume", "amount",
+                "market_cap", "circulating_market_cap", "pe_ratio", "pb_ratio",
+                "turnover_rate",
+            ],
+        )
+        if not spot.empty:
+            return spot.drop_duplicates(subset="symbol", keep="last").set_index("symbol")
+
+        daily = self.manager.read(
+            "stock_daily",
+            where={"date": date},
+            columns=["symbol", "date", "open", "close", "volume", "amount", "turnover_rate"],
+        )
+        if daily.empty:
+            return daily
+
+        result = daily.drop_duplicates(subset="symbol", keep="last").set_index("symbol")
+        result["change_pct"] = (
+            (result["close"] - result["open"])
+            / result["open"].replace(0, float("nan"))
+            * 100
+        ).fillna(0.0)
+
+        val = self.manager.read(
+            "stock_valuation",
+            where={"date": date},
+            columns=["symbol", "pe_ratio", "pb_ratio", "market_cap"],
+        )
+        if not val.empty:
+            val_idx = val.drop_duplicates(subset="symbol", keep="last").set_index("symbol")
+            for c in val_idx.columns:
+                if c not in result.columns:
+                    result[c] = val_idx[c]
+        return result
+
+    def get_index_daily(
+        self: Any,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+    ) -> pd.DataFrame:
+        base = os.path.join(str(self.manager.base_dir), "daily", "index_daily")
+        start = start_date or "1900-01-01"
+        end = end_date or "2099-12-31"
+        return _read_glob_series(
+            base, start, end, "index_code", _index_code_variants(symbol),
+            None, count,
+        )
+
+    def get_etf_hist(
+        self: Any,
+        symbol: str,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+    ) -> pd.DataFrame:
+        base = os.path.join(str(self.manager.base_dir), "daily", "etf_hist")
+        start = start_date or "1900-01-01"
+        end = end_date or "2099-12-31"
+        return _read_glob_series(
+            base, start, end, "etf_code", _etf_code_variants(symbol),
+            ["etf_code", "open", "high", "low", "close", "volume", "amount"], count,
+        )
+
+    def get_index_spot(self: Any, symbol: str | None = None) -> pd.DataFrame:
+        """指数实时快照——最新分区全量，不做类别过滤，照抄旧
+        `storage.py::get_index_spot`（custom_storage=True 的原因见旧代码注释：
+        symbol 语义是指数类别而非精确 index_code，不适合通用 entity 过滤）。
+        """
+        return self.manager.read("index_spot", order_by=["date DESC"])
 
     @staticmethod
     def fetch_stock_daily(

@@ -54,3 +54,37 @@ class FinancialDataMixin(DomainMixin):
             subset=dedup_cols or ["report_date"], keep="last"
         )
         return df.set_index(pd.to_datetime(df["report_date"]))
+
+    def get_financial_batch(
+        self: Any,
+        symbols: list[str],
+        table: str = "income",
+        period: str = "quarterly",
+    ) -> dict[str, pd.DataFrame]:
+        """多 symbol 批量版 `get_financial`，返回 dict[symbol, DataFrame]——
+        照抄旧 `data/storage.py::get_financial_batch`，跟 `get_valuation`/
+        `get_stock_daily` 的扁平面板返回约定不同，是这张表历史上的既有形状，
+        不在这次迁移里统一。"""
+        from ...schemas.contracts.financial import TABLES  # noqa: PLC0415
+
+        tbl_name = f"financial_{table}"
+        td = next(t for t in TABLES if t.name == tbl_name)
+
+        all_variants: list[str] = []
+        for sym in symbols:
+            all_variants.extend(_symbol_variants(sym))
+        where: dict[str, Any] = {"symbol": list(dict.fromkeys(all_variants))}
+        if period != "ttm":
+            where["report_type"] = period
+        df = self.manager.read(td.name, where=where, order_by=["report_date DESC"])
+        if df.empty and period != "ttm":
+            where.pop("report_type", None)
+            df = self.manager.read(td.name, where=where, order_by=["report_date DESC"])
+        if df.empty:
+            return {}
+        result: dict[str, pd.DataFrame] = {}
+        for sym in symbols:
+            sym_df = df[df["symbol"].isin(_symbol_variants(sym))]
+            if not sym_df.empty:
+                result[sym] = sym_df
+        return result

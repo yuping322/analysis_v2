@@ -141,9 +141,9 @@ def _cmd_afterhours_scan(args: argparse.Namespace) -> int:
     _sh_tz = timezone(timedelta(hours=8), name="Asia/Shanghai")
     scan_date = args.date or datetime.now(_sh_tz).strftime("%Y-%m-%d")
 
-    from ..data.router import AutoDataSource
+    from ..data_v2 import build_production_view
 
-    ds = AutoDataSource()
+    ds = build_production_view()
     ann = ds.get_stock_announcement(end_date=scan_date, start_date=scan_date, limit=2000)
     if ann is None or ann.empty:
         print(f"afterhours-scan: no announcements for {scan_date}")

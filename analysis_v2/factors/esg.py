@@ -43,7 +43,13 @@ _ESG_SOURCES = ("sina", "msci", "rft", "zd", "hz")
 
 
 def _fetch_esg_snapshot(source: str = "sina") -> pd.DataFrame:
-    """拉取单一ESG源的全市场快照（不做本地缓存，单次调用成本低）。"""
+    """拉取单一ESG源的全市场快照（不做本地缓存，单次调用成本低）。
+
+    P5 读取切换（2026-08-06）故意不切到 `data_v2.View`：ESG 评级没有对应的
+    本地 TableDef/缓存表（107 张表里没有 esg_rating），`AutoDataSource` 在
+    这里是真正的实时拉取，不是"旧栈的联网兜底"——切到只读本地缓存的 View
+    会让这个因子永远拿到空数据，是功能回退不是架构升级，故意排除。
+    """
     try:
         df = AutoDataSource().get_esg_rating(source=source)
         if df is None or df.empty or "symbol" not in df.columns:

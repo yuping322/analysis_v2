@@ -79,6 +79,41 @@ def _symbol_variants(sym: str) -> list[str]:
     return out
 
 
+def _index_code_variants(code: str) -> list[str]:
+    """指数代码变体归一化，照抄 `data/storage.py::_index_code_variants`。"""
+    if not code:
+        return []
+    if "." in code:
+        code_upper = code.upper()
+        return [code_upper, code_upper.replace(".SH", ".SZ").replace(".SZ", ".SH")]
+    return [code, f"{code}.SH", f"{code}.SZ"]
+
+
+def _etf_code_variants(code: str) -> list[str]:
+    """ETF 代码变体归一化，照抄 `data/storage.py::_etf_code_variants`。"""
+    if not code:
+        return []
+    if "." in code:
+        c, suffix = code.split(".", maxsplit=1)
+        return [code, f"{c}.{suffix.upper()}", f"{c}.{suffix.lower()}", c]
+    return [code, f"{code}.SH", f"{code}.SZ"]
+
+
+def _infer_exchange_suffix(code: str) -> str:
+    """按 6 位股票代码推断交易所后缀，照抄
+    `data/storage.py::_infer_exchange_suffix`。"""
+    code = str(code).strip().upper()
+    if "." in code:
+        return code
+    if code.startswith(("8", "4", "92")):
+        return f"{code}.BJ"
+    if code.startswith(("6", "9")):
+        return f"{code}.SH"
+    if code.startswith(("0", "3")):
+        return f"{code}.SZ"
+    return code
+
+
 def _warn_if_never_downloaded(manager: StoreManager, td: TableDef) -> None:
     """空结果时区分"这张表本地压根没数据"和"这次查询范围恰好没数据"两种
     情况，只对前者给提示——后者（比如未来日期、刚上市股票的历史区间）是
@@ -226,6 +261,18 @@ class View:
         self._table_defs: dict[str, TableDef] = {td.name: td for td in table_defs}
         self.manager = manager
         self._mixins = tuple(mixins)
+        # provider_method（TableDef.provider_method 或其派生值）→ TableDef。
+        # 旧栈 `storage.py::_auto_generate_storage_readers` 就是按这个名字
+        # 装配方法，不是按 `get_<table.name>` 字符串拼接——两者只在多数表上
+        # 碰巧一致（如 adj_factor → get_adj_factor），但不总是（如
+        # north_holdings 表的 provider_method 是 get_north_money_holdings）。
+        # `__getattr__` 先按表名匹配（历史行为，保留），查不到再查这张表，
+        # 兜底同一批默认三参形状的表。
+        self._provider_method_index: dict[str, TableDef] = {}
+        for td in self._table_defs.values():
+            pm = resolve_provider_method(td)
+            if pm and pm not in self._provider_method_index:
+                self._provider_method_index[pm] = td
 
     def __getattr__(self, name: str) -> Any:
         if not name.startswith("get_"):
@@ -239,7 +286,7 @@ class View:
             if override is not None:
                 return override.__get__(self)
         table_name = name[len("get_") :]
-        td = self._table_defs.get(table_name)
+        td = self._table_defs.get(table_name) or self._provider_method_index.get(name)
         if td is None:
             raise AttributeError(name)
         return _default_reader(td).__get__(self)

@@ -846,14 +846,14 @@ def _phase_raw(
     # ── 初始化 SessionDataSource 加速 raw_ 数据读取 ──
     from ..data.abstract_data_source import DataSourceContext
     from ..data.session_cache import SessionDataSource
-    from ..data.storage import StorageDataSource
+    from ..data_v2 import build_production_view
 
     current_ds = DataSourceContext.get_data_source()
     restore = False
     t = time.time()
     if not isinstance(current_ds, SessionDataSource):
         session_ds = SessionDataSource(
-            StorageDataSource(),
+            build_production_view(),
             config.symbols,
             end_date=dates[-1],
         )
