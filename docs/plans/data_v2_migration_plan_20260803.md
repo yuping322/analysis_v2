@@ -1427,6 +1427,25 @@ data_v2/domains/"——即这一步的前提是旧引擎已经不存在。实测
 项：scripts/ 分类、硬骨头替代方案、OperationDef 补齐——这些跟 TableDef
 物理搬家与否无关，可以先做。
 
+**P6-步骤2准备：`scripts/` 构造点分类**（实测 29 处 / 28 文件，比文档原记
+的 28 处多 1——`backfill_alt_data.py` 有两处）。按 `CLAUDE.md` 的 scripts
+治理规范逐个读取构造点上下文分类，结论如下（只分类，不在本次执行改写
+——每个改写都需要单独跑通验证，属于步骤2删除阶段的工作量，不是分类
+本身）：
+
+| 分类 | 文件 | 理由 |
+|---|---|---|
+| **建议删除**（debug/ 按规范用完即删，不应提交） | `scripts/debug/eval_cash_wait_crash.py` | 文件内注释自述"用分区扫描兜底 StorageDataSource 的 variant bug"——绕过已知 bug 的临时脚本，典型 debug/ 用途 |
+| **阻塞于 #20**（依赖未迁移的 OperationDef，不能先切） | `scripts/backfill_alt_data.py` ×2 | 调用 `get_interactive_qa`，是 3 个仍只有旧栈实现的 OperationDef 之一 |
+| **阻塞于 #20**（同上，`get_news_sentiment_daily`/新闻管道相关） | `scripts/news_sentiment/kill_gate_eval.py`、`scripts/news_sentiment/daily_collect.py` | 新闻情绪管道依赖 `NewsSentimentPipeline`，属于 `get_realtime_news`/`get_policy_news` 同一批未迁移能力 |
+| **可安全切换**（纯读取，View 已覆盖对应方法） | `scripts/smart_money_comparison.py`、`scripts/smart_money_factor_test.py`、`scripts/smart_money_enhanced_comparison.py`、`scripts/research/r9_industry_intra_reversal.py`、`scripts/research/r6_industry_neutral_reversal.py`、`scripts/research/fusion/fuse_08_neutralize.py`、`scripts/commodity_futures_alpha.py`、`scripts/strategy_team_coin.py`、`scripts/validate_a4_rsrs_etf.py`、`scripts/validate_a5_14etf_rotation.py`、`scripts/eval_cpv_ic.py`、`scripts/eval_signal_win_rate.py`、`scripts/verify_llm_focused.py`、`scripts/verify_llm_scoring.py`、`scripts/analysis/ml_mdd_attribution.py`、`scripts/factors_custom/w_pattern_ic.py`、`scripts/factors_custom/event_density_factor.py` | 一次性研究/验证脚本，只读数据（`get_industry_classification`/`get_index_daily`/`get_st_stocks` 等常规方法），`View` 上均已可解析；改一行构造调用即可，但仍需逐个跑一次验证不炸——留给步骤2删除阶段批量处理，不在分类阶段顺手改 |
+| **需要谨慎评估**（写路径/生产管道，不是简单读切换） | `scripts/backfill_runner.py`、`scripts/migrate/backfill_industry_factors.py`、`scripts/data/backfill_2023_missing_categories.py`、`scripts/data/backfill_2023_parallel.py`、`scripts/fix_data/gold_price_rewrite.py`、`scripts/fix_schema_mismatches.py`、`scripts/auction_minute_data/pipeline.py` | 补数/修数/实时采集脚本，依赖旧栈的写入或 `get_market_spot` 等方法在 `View` 上是否等价覆盖需要单独核实，不能跟纯读脚本一批处理 |
+
+**本次会话范围**：只完成分类并写入文档（本节），不执行任何 `scripts/`
+文件改写——28 个文件的批量切换 + 逐个验证是步骤2"真正删除"阶段
+（#21）的工作量的一部分，按 `docs/tasks/p6_migration_prompt.md` 的建议
+顺序排在硬骨头/OperationDef 补齐之后。
+
 ---
 
 ## 各阶段产出与体量估计
