@@ -77,13 +77,18 @@ def _load_close_wide(
 ) -> pd.DataFrame:
     """从 data_source 拉所有 symbols 的 close，并 pivot 成 wide (date × symbol)。"""
     raw = data_source.get_stock_daily(symbols, end_date=end_date, count=count)
-    if not isinstance(raw, dict):
+    from ._vectorize import coerce_symbol_panel_to_dict  # noqa: PLC0415
+
+    raw_dict = coerce_symbol_panel_to_dict(raw)
+    if raw_dict is None:
         return pd.DataFrame()
     series: dict[str, pd.Series] = {}
-    for sym, df in raw.items():
+    for sym, df in raw_dict.items():
         if df is None or df.empty or "close" not in df.columns:
             continue
-        if "date" in df.columns and not pd.api.types.is_datetime64_any_dtype(df["date"]):
+        if "date" in df.columns and not pd.api.types.is_datetime64_any_dtype(
+            df["date"]
+        ):
             df = df.copy()
             df["date"] = pd.to_datetime(df["date"])
         if "date" in df.columns:
@@ -103,10 +108,10 @@ class _EtfVolRankFactor(FactorBase):
     category = "momentum"
     description = "ETF volatility rank (lower = better)"
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=DEFAULT_COUNT)
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=DEFAULT_COUNT
+        )
         if df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
         out = compute_etf_vol_rank(df["close"].to_frame(name=symbol))
@@ -144,10 +149,10 @@ class _EtfTrendR2Factor(FactorBase):
     category = "momentum"
     description = "ETF trend R² rank (higher = better)"
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=DEFAULT_COUNT)
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=DEFAULT_COUNT
+        )
         if df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
         out = compute_etf_trend_r2(df["close"].to_frame(name=symbol))
@@ -190,10 +195,10 @@ class _EtfVolTrndScoreFactor(FactorBase):
 
     vol_weight: float = 0.5
 
-    def compute(
-        self, symbol: str, end_date: str | None = None, **kwargs
-    ) -> pd.Series:
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=DEFAULT_COUNT)
+    def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=DEFAULT_COUNT
+        )
         if df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
         out = compute_etf_composite(df["close"].to_frame(name=symbol), self.vol_weight)

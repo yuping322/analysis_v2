@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -30,6 +31,70 @@ if TYPE_CHECKING:
 
     import pandas as pd
 
+logger = logging.getLogger(__name__)
+
+
+def _symbol_variants(sym: str) -> list[str]:
+    """symbol 输入变体归一化：000001.SZ / sz000001 / 000001 互相匹配存储里
+    实际写入的任意一种格式。纯字符串逻辑，不依赖 pandas。照抄
+    `data/storage.py::_symbol_variants` 的归一化规则——这条规则本身跟旧栈
+    的类型/adapter 无关，只是同一份规则眼下要在两边各留一份，直到旧栈
+    整体退役（见 CLAUDE.md 依赖边界：本文件不 import analysis_v2.data）。
+    """
+    if not sym:
+        return []
+    variants = [sym]
+    if "." in sym:
+        code, suffix = sym.split(".", maxsplit=1)
+        variants.extend(
+            [
+                code,
+                f"sz{code}",
+                f"sh{code}",
+                f"SZ{code}",
+                f"SH{code}",
+                f"{code}.{suffix.upper()}",
+                f"{code}.{suffix.lower()}",
+            ]
+        )
+    elif sym.isdigit() and len(sym) == 6:
+        variants.extend(
+            [
+                f"sz{sym}",
+                f"sh{sym}",
+                f"SZ{sym}",
+                f"SH{sym}",
+                f"{sym}.SZ",
+                f"{sym}.SH",
+                f"{sym}.sz",
+                f"{sym}.sh",
+            ]
+        )
+    seen: set[str] = set()
+    out: list[str] = []
+    for v in variants:
+        if v not in seen:
+            seen.add(v)
+            out.append(v)
+    return out
+
+
+def _warn_if_never_downloaded(manager: StoreManager, td: TableDef) -> None:
+    """空结果时区分"这张表本地压根没数据"和"这次查询范围恰好没数据"两种
+    情况，只对前者给提示——后者（比如未来日期、刚上市股票的历史区间）是
+    正常的空结果，不该每次都打警告。"""
+    has_any = (
+        bool(manager.list_partitions(td.name))
+        if td.partition_by
+        else manager.exists(td.name)
+    )
+    if not has_any:
+        logger.warning(
+            "本地没有表 %s 的任何数据，请先运行 `analysis-v2 data sync` "
+            "下载该表（或确认 data_download_v2 是否已实现该表的下载）。",
+            td.name,
+        )
+
 
 class DomainMixin:
     """一个领域的例外集合：按需覆盖 `get_<table>`。
@@ -40,16 +105,87 @@ class DomainMixin:
     """
 
 
+def _build_entity_where(entity_col: str, symbol: str | Sequence[str]) -> Any:
+    if entity_col != "symbol":
+        return symbol
+    symbols = [symbol] if isinstance(symbol, str) else list(symbol)
+    variants: list[str] = []
+    for s in symbols:
+        variants.extend(_symbol_variants(s))
+    return list(dict.fromkeys(variants))
+
+
+def _build_default_where(
+    td: TableDef,
+    symbol: str | Sequence[str] | None,
+    start_date: str | None,
+    end_date: str | None,
+    kwargs: dict[str, Any],
+) -> dict[str, Any]:
+    date_col = td.partition_by
+    entity_col = td.storage_entity_col
+    extra_filter_cols = [c for c in td.primary_key if c not in (entity_col, date_col)]
+    where: dict[str, Any] = {}
+    if entity_col and symbol is not None:
+        where[entity_col] = _build_entity_where(entity_col, symbol)
+    if date_col:
+        date = kwargs.pop("date", None)
+        if date and not start_date and not end_date:
+            start_date = end_date = date
+        if end_date:
+            where[date_col] = (None, end_date)
+        if start_date:
+            where[date_col] = (start_date, end_date) if end_date else (start_date, None)
+    for col in extra_filter_cols:
+        val = kwargs.pop(col, None)
+        if val is not None:
+            where[col] = val
+    return where
+
+
+def _finish_default_read(
+    df: pd.DataFrame,
+    td: TableDef,
+    date_col: str | None,
+    entity_col: str | None,
+    count: int | None,
+) -> pd.DataFrame:
+    dedup_cols = [c for c in td.primary_key if c in df.columns]
+    sort_col = date_col if date_col and date_col in df.columns else None
+    if sort_col:
+        df = df.sort_values(sort_col)
+    if dedup_cols:
+        df = df.drop_duplicates(subset=dedup_cols, keep="last")
+
+    if count:
+        if entity_col and entity_col in df.columns:
+            df = df.groupby(entity_col, sort=False, group_keys=False).tail(count)
+        else:
+            df = df.tail(count)
+
+    if sort_col:
+        import pandas as pd  # noqa: PLC0415
+
+        df = df.set_index(pd.to_datetime(df[sort_col]))
+    return df
+
+
 def _default_reader(td: TableDef) -> Callable[..., pd.DataFrame]:
     """由 TableDef 生成的默认只读实现，对应 storage.py::_make_storage_reader
-    的同构逻辑（唯一每表变量是 partition_by/storage_entity_col，均已在
-    TableDef 里）。symbol 变体归一化（如 000001.SZ ↔ sz000001）留给后续
-    真实 domain 迁移时按需补上，这里不预先实现未经真实表验证的规则。
+    的同构逻辑（唯一每表变量是 partition_by/storage_entity_col/primary_key，
+    均已在 TableDef 里）。
 
     去重用 td.primary_key 本身，不是猜 (entity_col, date_col) 两列——
     stock_daily 的主键是 [symbol, date, adjust]，只按 symbol+date 去重会把
     三种复权坍缩成一行（P2 用真实数据验证 fetch_stock_daily 时抓到的真实
     bug，见 docs/plans/data_v2_migration_plan_20260803.md P2 执行记录）。
+
+    `**kwargs` 里除 `count`/`date` 外，凡是名字出现在 primary_key 里的（如
+    stock_daily 的 adjust、stock_minute 的 freq）都当等值过滤加进 where——
+    不用为每张表手写同一段 kwarg-to-where 样板，新表只要主键里含这一列就
+    自动生效。`adjust` 没显式传时不做默认值（旧 `get_stock_daily` 默认
+    "qfq"这类逐表差异属于领域知识，交给 `domains/` 里的具体覆盖处理，不
+    在这个通用函数里硬编码）。
     """
 
     date_col = td.partition_by
@@ -60,22 +196,15 @@ def _default_reader(td: TableDef) -> Callable[..., pd.DataFrame]:
         symbol: str | Sequence[str] | None = None,
         start_date: str | None = None,
         end_date: str | None = None,
+        count: int | None = None,
+        **kwargs: Any,
     ) -> pd.DataFrame:
-        where: dict[str, Any] = {}
-        if entity_col and symbol is not None:
-            where[entity_col] = symbol
-        if date_col:
-            if end_date:
-                where[date_col] = (None, end_date)
-            if start_date:
-                where[date_col] = (start_date, end_date) if end_date else (start_date, None)
+        where = _build_default_where(td, symbol, start_date, end_date, kwargs)
         df = self.manager.read(td.name, where=where)
-        if date_col and not df.empty and date_col in df.columns:
-            dedup_cols = [c for c in td.primary_key if c in df.columns]
-            df = df.sort_values(date_col).drop_duplicates(
-                subset=dedup_cols or [date_col], keep="last"
-            )
-        return df
+        if df.empty:
+            _warn_if_never_downloaded(self.manager, td)
+            return df
+        return _finish_default_read(df, td, date_col, entity_col, count)
 
     return reader
 
@@ -101,14 +230,18 @@ class View:
     def __getattr__(self, name: str) -> Any:
         if not name.startswith("get_"):
             raise AttributeError(name)
-        table_name = name[len("get_") :]
-        td = self._table_defs.get(table_name)
-        if td is None:
-            raise AttributeError(name)
+        # mixin 覆盖先查——`get_valuation`/`get_financial` 这类方法名不等于
+        # 任何 TableDef.name（`get_<name>` 派生规则套不上，见
+        # domains/valuation.py、domains/financial.py），要是先按 TableDef
+        # 查找会在查到 override 之前就因为查不到表名而抛 AttributeError。
         for mixin_cls in self._mixins:
             override = mixin_cls.__dict__.get(name)
             if override is not None:
                 return override.__get__(self)
+        table_name = name[len("get_") :]
+        td = self._table_defs.get(table_name)
+        if td is None:
+            raise AttributeError(name)
         return _default_reader(td).__get__(self)
 
     def __dir__(self) -> list[str]:
@@ -118,7 +251,9 @@ class View:
 def _cache_tables_registry(table_defs: Iterable[TableDef]) -> TableRegistry:
     registry = TableRegistry()
     for td in table_defs:
-        cache_table: CacheTable = table_def_to_cache_table(td, resolve_provider_method(td))
+        cache_table: CacheTable = table_def_to_cache_table(
+            td, resolve_provider_method(td)
+        )
         registry.register(cache_table)
     return registry
 

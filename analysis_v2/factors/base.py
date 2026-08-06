@@ -437,11 +437,7 @@ class FactorBase(ABC):
             # internal _apply_filter handle end_date slicing.
             # quarterly-report factors (e.g. yoy_eps) have report_date index
             # that would otherwise all be < start_date='2026-07-22'.
-            if (
-                start_date
-                and end_date
-                and start_date == end_date
-            ):
+            if start_date and end_date and start_date == end_date:
                 return df
             if start_date and not df.empty:
                 try:
@@ -897,7 +893,9 @@ class FactorRegistry:
                 raise AliasConflictError(alias_lower, existing, canonical, "remap")
             logger.debug(
                 "Alias remap skipped: '%s' -> '%s' (existing: '%s')",
-                alias_lower, canonical, existing,
+                alias_lower,
+                canonical,
+                existing,
             )
             return  # 跳过，保留首次映射
         if alias_lower in cls.__factors:
@@ -914,7 +912,8 @@ class FactorRegistry:
                 raise AliasConflictError(alias_lower, alias_lower, canonical, "shadow")
             logger.debug(
                 "Alias shadow skipped: '%s' is a registered factor, ignoring alias -> '%s'",
-                alias_lower, canonical,
+                alias_lower,
+                canonical,
             )
             return  # 跳过，不遮蔽已注册因子
         cls.__aliases[alias_lower] = canonical
@@ -1297,7 +1296,10 @@ class FactorRegistry:
         raw = ds.get_stock_daily(
             symbols, end_date=end_date, count=fetch_count, adjust="qfq"
         )
-        if not isinstance(raw, dict):
+        from ._vectorize import coerce_symbol_panel_to_dict  # noqa: PLC0415
+
+        raw_dict = coerce_symbol_panel_to_dict(raw)
+        if raw_dict is None:
             return PanelContext(
                 pd.DataFrame(
                     {
@@ -1318,7 +1320,7 @@ class FactorRegistry:
             )
 
         # P1: parallelize standardize_daily (mostly I/O-bound, good for threads)
-        _std_inputs = [(sym, raw.get(sym)) for sym in symbols]
+        _std_inputs = [(sym, raw_dict.get(sym)) for sym in symbols]
         _std_inputs = [
             (s, df) for s, df in _std_inputs if df is not None and not df.empty
         ]
@@ -1785,6 +1787,7 @@ class FactorRegistry:
                 from analysis_v2.core.oscillator_set import (
                     mark_oscillators_deprecated,
                 )
+
                 mark_oscillators_deprecated()
             except Exception:  # noqa: BLE001
                 # sweep 失败不应阻断因子加载, 但要让人看到

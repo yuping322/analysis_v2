@@ -15,6 +15,29 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 
+def coerce_symbol_panel_to_dict(raw: Any) -> dict[str, pd.DataFrame] | None:
+    """把按 symbol 批量取数（如 get_stock_daily/get_valuation）的两种合法
+    返回形状统一成 dict[symbol, DataFrame]。
+
+    旧 AutoDataSource 对多 symbol 输入返回 dict[symbol, DataFrame]；新
+    data_v2 View（见 docs/design/data_v2_and_data_download_v2_20260803.md）
+    没有 dict 语义，一律返回按 symbol 列拼好的单张扁平面板。二者都是合法
+    输入，按 symbol 列切回 dict 就能复用调用方已有的按 symbol 取用逻辑，
+    不用给每个调用点分叉两套代码。两种形状都不是时返回 None（调用方按
+    "取数失败"处理）——不能默认返回空 dict，那样会把"取数本身失败"悄悄
+    混同成"每个 symbol 都没数据"。
+    """
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, pd.DataFrame):
+        if raw.empty:
+            return {}
+        if "symbol" not in raw.columns:
+            return None
+        return {str(sym): g for sym, g in raw.groupby("symbol", sort=False)}
+    return None
+
+
 def get_or_create_ctx(
     ctx: object | None,
     symbols: list[str],
@@ -38,10 +61,12 @@ def get_or_create_ctx(
     if data_source is None:
         logger.warning("get_or_create_ctx: no data_source, returning empty context")
         return PanelContext(
-            pd.DataFrame({
-                "date": pd.Series(dtype="datetime64[ns]"),
-                "symbol": pd.Series(dtype=str),
-            }),
+            pd.DataFrame(
+                {
+                    "date": pd.Series(dtype="datetime64[ns]"),
+                    "symbol": pd.Series(dtype=str),
+                }
+            ),
             count=0,
             symbols=symbols,
         )
@@ -62,15 +87,17 @@ def get_or_create_ctx(
     raw = data_source.get_stock_daily(
         symbols, end_date=end_date, count=fetch_count, adjust="qfq"
     )
-    if not isinstance(raw, dict):
+    raw_dict = coerce_symbol_panel_to_dict(raw)
+    if raw_dict is None:
         logger.warning(
-            "get_stock_daily returned %s, expected dict — returning empty context",
+            "get_stock_daily returned %s, expected dict or symbol-keyed "
+            "DataFrame — returning empty context",
             type(raw).__name__,
         )
         return PanelContext(pd.DataFrame(), count=count, start_date=start_date)
     parts: list[pd.DataFrame] = []
     for sym in symbols:
-        df = raw.get(sym)
+        df = raw_dict.get(sym)
         if df is None or df.empty:
             continue
         from .base import FactorBase
@@ -135,7 +162,9 @@ def vec_to_wide(
 
     arr = np.asarray(result_vec, dtype=float)
     if arr.size == 0:
-        return pd.DataFrame(columns=["date", "symbol", name]) if name else pd.DataFrame()
+        return (
+            pd.DataFrame(columns=["date", "symbol", name]) if name else pd.DataFrame()
+        )
 
     dates_arr = pd.to_datetime(daily["date"].values)
     syms = daily["symbol"].to_numpy()

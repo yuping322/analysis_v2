@@ -75,14 +75,15 @@ class _VptWindowedFactor(FactorBase):
         start_date: str | None,
         count: int,
     ) -> tuple[pd.DataFrame, pd.DataFrame]:
-        raw = self.data_source.get_stock_daily(
-            symbols, end_date=end_date, count=count
-        )
-        if not isinstance(raw, dict):
+        raw = self.data_source.get_stock_daily(symbols, end_date=end_date, count=count)
+        from ._vectorize import coerce_symbol_panel_to_dict  # noqa: PLC0415
+
+        raw_dict = coerce_symbol_panel_to_dict(raw)
+        if raw_dict is None:
             return pd.DataFrame(), pd.DataFrame()
         closes: dict[str, pd.Series] = {}
         vols: dict[str, pd.Series] = {}
-        for sym, df in raw.items():
+        for sym, df in raw_dict.items():
             if df is None or df.empty or "close" not in df.columns:
                 continue
             if "date" in df.columns and not pd.api.types.is_datetime64_any_dtype(
@@ -110,7 +111,9 @@ class _VptWindowedFactor(FactorBase):
         end_date: str | None = None,
         **kwargs,
     ) -> pd.Series:
-        df = self.data_source.get_stock_daily(symbol, end_date=end_date, count=DEFAULT_COUNT)
+        df = self.data_source.get_stock_daily(
+            symbol, end_date=end_date, count=DEFAULT_COUNT
+        )
         if df.empty or "close" not in df.columns or "volume" not in df.columns:
             return pd.Series(dtype=float)
         close_wide = df["close"].to_frame(name=symbol)
