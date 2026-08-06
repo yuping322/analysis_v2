@@ -33,19 +33,42 @@ if TYPE_CHECKING:
 
 class _LegacyRouterLiveSource:
     """P5→P6 过渡期的已知技术债，只应该活在这一个文件里：`OperationDef`
-    方法（实时新闻/热度榜等，没有本地表意义）目前唯一的真实实现散落在
+    方法（实时新闻/热度榜等，没有本地表意义）大部分的真实实现散落在
     旧栈 `data/{akshare,tushare}_adapter.py` 里、由 `AutoDataSource` 路由
-    ——`data_v2/sources/` 还没有把这批实现重写一遍（工作量大，属于未来
-    P4 遗留域迁移的一部分，不是本次范围）。
+    ——`data_v2/sources/` 还没有把这批实现全部重写一遍（工作量大，属于
+    P4 遗留域迁移的一部分，不是 P5 本次范围）。
+
+    9 个真正会走到这里的 `OperationDef` 方法里，4 个
+    （`get_market_anomalies`/`get_new_high_low_stat`/`get_realtime_hot`/
+    `get_block_trade`）已经有新栈实现（见
+    `data_v2/sources/live_operations.py::NewStackLiveOperations`，直接调
+    AKShare/Tushare 原始 SDK，不桥接旧栈 adapter 类）——这里先试新栈，
+    支持就不碰 `AutoDataSource`；不支持的方法
+    （`get_interactive_qa`/`get_policy_news`/`get_realtime_news`，旧栈里
+    分别是多接口拼接/多层 fallback/依赖 `NewsSentimentPipeline` 整套子
+    系统，`resolve_symbol_themes` 本质不是网络操作、是历史遗留的错误分类）
+    继续走旧栈桥接。
 
     这个类是 `mixin.py::LiveSource` 协议唯一的生产实现，把"data_v2 依赖
     旧栈路由"这件事收敛到一处、显式注入（`build_production_view` 里），
     不是散在 `View`/`mixin.py` 核心分发逻辑里的隐式 lazy import——将来
-    真的把这批操作迁进 `data_v2/sources/` 后，删掉这一个类、换一个新实现
-    注入进去就行，不需要碰 `View`/`mixin.py`。
+    再把剩下几个操作迁进 `data_v2/sources/` 后，只需要在
+    `NewStackLiveOperations` 里加方法，不需要碰这个类、`View`、
+    `mixin.py`。真要删掉 `router.py`/`AutoDataSource` 本身，还要处理
+    仓库里另外 100+ 个不属于 data_v2、直接构造 `AutoDataSource()`/
+    `StorageDataSource()` 的调用点（`factors/esg.py`、
+    `factors/smallcap_value.py`、`cli_commands/data.py::
+    _cmd_refresh_symbols` 等，见 P5 执行记录"故意不切的 4 处"），
+    不是这一个类能决定的，如实标记为 P5 范围外。
     """
 
     def call(self, method: str, *args: object, **kwargs: object) -> object:
+        from .sources.live_operations import NewStackLiveOperations  # noqa: PLC0415
+
+        new_stack = NewStackLiveOperations()
+        if new_stack.supports(method):
+            return new_stack.call(method, *args, **kwargs)
+
         from ..data.router import AutoDataSource  # noqa: PLC0415
 
         return getattr(AutoDataSource(), method)(*args, **kwargs)

@@ -1205,17 +1205,17 @@ TestSchemasIsZeroDependency` 的 2 个失败复核确认是 P5 之前就存在�
 干净。真实调用（`build_production_view()`）验证 `get_stock_minute`/
 `get_index_minute`/`get_news_data`/`get_interactive_qa` 均正确解析。
 
-### P5 完成度对照（2026-08-06 收盘状态，第二次更新）
+### P5 完成度对照（2026-08-06 收盘状态，第三次更新）
 
 对着本节开头那 5 条逐条核实（对着代码核，不是对着执行记录核）：
 
 | # | 计划项 | 状态 | 说明 |
 |---|---|---|---|
 | 1 | 自动装配版上线，与旧 storage 并存 | **完成** | `data_v2/production.py::build_production_view()`；128/128 方法可解析 |
-| 2 | 逐 domain shadow compare | **部分完成，范围明确降低（见下）** | 3 张有真实数据的表做了字段级对拍，不是"一个月历史区间全表对拍" |
-| 3 | 因子零改动验证：因子+回测 checksum 一致 | **未做** | 因子/回测层面完全没有跑过，见下"未覆盖"说明 |
+| 2 | 逐 domain shadow compare | **部分完成，范围明确降低（见下）** | 4 张有真实数据的表做了字段级对拍（2 张 legacy vs View，2 张 View vs 直读文件），不是"一个月历史区间全表对拍" |
+| 3 | 因子零改动验证：因子+回测 checksum 一致 | **部分完成，范围明确降低（见下）** | 做了"路径一致性"验证（切数据源不改变因子面板/回测结果），不是"数值本身对不对"——后者仍需要真实市场数据规模 |
 | 4 | Context 里的 data_source 指向新 view | **完成** | 含 `DataSourceContext` 两级默认值兜底；11 个真实入口全切 |
-| 5 | 删除 `router.py` 的隐式联网 fallback | **依赖收敛完成，删除仍未做** | 见下 |
+| 5 | 删除 `router.py` 的隐式联网 fallback | **依赖收敛 + 部分方法脱离 legacy，删除本身仍未做（且明确不该在这轮做）** | 见下 |
 
 **第 5 条的更新**：`data_v2` 对 `router.py` 的依赖已经从"散落在
 `mixin.py` 核心分发逻辑里的隐式 lazy import"收敛成"唯一一处显式注入"——
@@ -1251,11 +1251,76 @@ P4 剩余域迁移工作量级别的活，不是 P5 能顺手做完的，如实�
    对拍，验证 `StoreManager.read()` 这一层不引入任何数值改写。两个测试
    都是"真实数据不存在就 skip，不是离线 mock"，也不是"形状对了就算过"。
 3. **未覆盖，留给后续**（需要更多真实数据或配额恢复才能做）：
-   - 因子/回测层面的 checksum 对拍（第 3 条）完全没做——这需要先有能跑
-     通因子计算的真实数据规模，不是本轮的量级能覆盖
-   - 一个月历史区间、全部 107 张表的批量双跑（第 2 条的原始范围）
-   - 这两项不因为"本轮范围降低"就永久不用做——只是从"P5 出口条件"移到
+   - 一个月历史区间、全部 107 张表的批量双跑（第 2 条的原始范围）——第 3
+     条（因子/回测 checksum）已经在下面的"再补做"里用路径一致性验证的
+     形式做了，不再是完全空白
+   - 这一项不因为"本轮范围降低"就永久不用做——只是从"P5 出口条件"移到
      "后续需要时再做"，如实标记，不假装已经做过
+
+**再补做（同日，用户要求"完成上述所有工作"，针对 P5 完成度对照里
+标记为未做的三块）**：
+
+1. **第 3 条：因子/回测路径一致性**（`tests/data_v2/
+   test_production_view_factor_backtest_parity.py`，2 个测试）——不是"数值
+   本身对不对"（那仍然需要真实市场数据规模，本轮达不到），是"切换数据源
+   对象会不会改变同一份本地数据算出来的因子面板/回测结果"，这是 P5 原始
+   verify 标准第 3 条第一次被真正执行：
+   - `daily_basic` 构建的 pe_ttm 截面价值因子面板，legacy
+     `StorageDataSource` vs `View` 逐 cell 对拍
+   - `stock_daily` 构建 close_panel + 动量因子，`View.get_stock_daily`
+     领域覆盖 vs `manager.read()` 直读两条子路径，喂给同一个
+     `run_strategy_backtest` 执行核心，回测结果逐字段一致——没有跟 legacy
+     `StorageDataSource` 对拍，因为它命中了那个 pre-existing 影子 bug
+     （`get_stock_daily` 恒返回空），拿它当基线只会是"legacy 空、view
+     有数据"的伪·不一致
+
+2. **第 2 条补充对拍**（`tests/data_v2/test_production_view_parity.py`）：
+   `money_flow` 在 legacy 侧确认没有被那个不完整保护名单坑到，补了一条
+   跟 `daily_basic` 同规格的 legacy vs View 字段级对拍；`stock_valuation`/
+   `index_valuation` 因为 legacy 侧同样命中影子 bug，做不了同规格对拍，
+   保留"View vs 直读物理文件"这条能做到的验证并在测试文件里写明原因。
+
+3. **第 5 条：把 `router.py` 依赖从"收敛"再往前推一步**（不是删除，见
+   下方明确说明）——精确统计后发现真正会走到 `LiveSource`/
+   `_LegacyRouterLiveSource` 的 `OperationDef` 只有 9 个（不是之前估计的
+   "几十个"，因为大多数已经被 domain mixin 覆盖，根本不会落到这条兜底
+   路径）：`get_new_high_low_stat`/`get_news_data`/`get_interactive_qa`/
+   `get_policy_news`/`get_realtime_hot`/`get_realtime_news`/
+   `resolve_symbol_themes`/`get_block_trade`/`get_market_anomalies`。
+   新增 `data_v2/sources/live_operations.py::NewStackLiveOperations`，
+   直接调 AKShare/Tushare 原始 SDK（不桥接旧栈 adapter 类，跟
+   `akshare.py`/`tushare.py` 同一个模式），实现了其中 4 个：
+   `get_market_anomalies`（`ak.stock_changes_em()`）、
+   `get_new_high_low_stat`（`ak.stock_a_high_low_statistics()`）、
+   `get_realtime_hot`（`ak.stock_hot_rank_detail_realtime_em()` + 改列名）、
+   `get_block_trade`（新增 `TushareSource.fetch_block_trade(date)` 公开
+   方法，`pro.block_trade()`）。`_LegacyRouterLiveSource.call()` 改成先试
+   `NewStackLiveOperations`，支持就不碰 `AutoDataSource`，不支持的方法
+   （`get_interactive_qa`/`get_policy_news`/`get_realtime_news`）继续走
+   旧栈桥接——这三个在旧栈里分别是"两个 AKShare 接口拼接+改列名"、
+   "多层 fallback"、"依赖 `NewsSentimentPipeline` 整套子系统"，真要搬是
+   不小的工作量，没有强行拼一个不完整的版本；`resolve_symbol_themes`
+   在旧栈里本质不是网络操作（`ThemeLocalProvider` 读本地文件），被声明
+   成 `OperationDef` 是历史遗留，不是这一步要解决的问题。4 个新实现都用
+   真实网络请求验证过（`tests/data_v2/test_live_operations_smoke.py`，
+   5 个测试全部真实执行通过，不是 mock）。
+
+   **明确说明"删除 router.py"为什么没有做、也不该在这轮做**：这 4 个
+   方法不再需要 `AutoDataSource` 只是让 `_LegacyRouterLiveSource` 这一个
+   桥接类的依赖面变窄——`router.py`/`AutoDataSource` 本身一行没删，也不
+   能删。真要删掉它，需要处理仓库里另外 100+ 个跟 data_v2 无关、直接构造
+   `AutoDataSource()`/`StorageDataSource()` 的调用点（`factors/esg.py`、
+   `factors/smallcap_value.py`、`cli_commands/data.py::
+   _cmd_refresh_symbols`、`data_download/compute_index_valuation.py::
+   validate` 等——见前面"故意不切的 4 处"，这些是刻意留在 `AutoDataSource`
+   上的，切了是功能回退），以及 P4 尚未完成的域迁移（还有 14 张表两个源
+   都没有实现）。这不是 data_v2 一个包内部能决定的事，是 P6 及以后的范围，
+   如实标记，没有在这轮里勉强做掉。
+
+验证：新增/改动的文件 ruff/mypy 核对干净；`tests/data_v2/`（含新增的两个
+测试文件）+ `tests/data_download_v2/` + `tests/test_architecture.py` 共
+185 个离线测试全部通过（4 个既有失败不变）+ 5 个新增的真实网络冒烟测试
+全部通过。
 
 ---
 

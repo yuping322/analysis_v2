@@ -261,6 +261,19 @@ class TushareSource:
         df["_source"] = "tushare"
         return df[_ADJ_FACTOR_COLUMNS]
 
+    def fetch_block_trade(self, date: str) -> pd.DataFrame:
+        """大宗交易明细（按日期，每条交易一行）——供 `OperationDef`
+        `get_block_trade` 用（不是 `TableDef` 表，走 `fetch()` 的 table
+        分发形状对不上，单独给一个公开方法）。见
+        `data_v2/sources/live_operations.py::NewStackLiveOperations`。
+        """
+        import pandas as pd  # noqa: PLC0415
+
+        pro = self._ensure_pro()
+        ts_date = date.replace("-", "")
+        raw = pro.block_trade(start_date=ts_date, end_date=ts_date)
+        return raw if raw is not None and not raw.empty else pd.DataFrame()
+
     def _fetch_market_spot(
         self, pro: Any, start: str | None, end: str | None
     ) -> pd.DataFrame:
