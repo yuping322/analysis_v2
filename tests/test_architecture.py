@@ -303,6 +303,51 @@ def test_data_v2_does_not_eagerly_import_legacy_data_packages():
     )
 
 
+_LEGACY_DATA_IMPORT_ANY_INDENT_RE = _re.compile(
+    r"^\s*(?:from|import)\s+(?:\.\.?)?(?:analysis_v2\.)?(data|data_download)\b"
+)
+
+# 唯一允许出现 analysis_v2.data 引用（哪怕是函数体内部懒加载）的文件——
+# P5→P6 过渡期的技术债收敛在这一处（`_LegacyRouterLiveSource`，桥接
+# OperationDef 方法到旧栈 AutoDataSource 路由），不允许散落到 mixin.py 或
+# domains/ 的任何角落。见 docs/plans/data_v2_migration_plan_20260803.md
+# P5 "LiveSource 协议注入" 讨论。
+ALLOWED_LEGACY_DATA_REFERENCE_FILES: frozenset[str] = frozenset(
+    {
+        "analysis_v2/data_v2/production.py",
+    }
+)
+
+
+def test_legacy_data_reference_confined_to_production_bridge():
+    """`data_v2`/`data_download_v2` 里，只有
+    `ALLOWED_LEGACY_DATA_REFERENCE_FILES` 里的文件可以引用旧栈
+    `analysis_v2.data`（哪怕只是函数体内部懒加载）——这条比上面那条
+    "只挡模块顶层" 更严格，专门锁定"旧栈依赖只收敛在一个桥接点"这件事，
+    防止以后又有人为了图方便在 mixin.py/domains/ 里随手加一行 lazy
+    import，把依赖重新打散。
+    """
+    offenders = []
+    for pkg in ("data_v2", "data_download_v2"):
+        pkg_dir = _REPO_ROOT / "analysis_v2" / pkg
+        if not pkg_dir.exists():
+            continue
+        for path in sorted(pkg_dir.rglob("*.py")):
+            rel = path.relative_to(_REPO_ROOT).as_posix()
+            if rel in ALLOWED_LEGACY_DATA_REFERENCE_FILES:
+                continue
+            for lineno, line in enumerate(
+                path.read_text(encoding="utf-8").splitlines(), 1
+            ):
+                if _LEGACY_DATA_IMPORT_ANY_INDENT_RE.match(line):
+                    offenders.append(f"{rel}:{lineno}: {line.strip()}")
+    assert not offenders, (
+        "以下文件引用了旧栈 analysis_v2.data，但不在 "
+        "ALLOWED_LEGACY_DATA_REFERENCE_FILES 白名单里——旧栈依赖应该只收敛"
+        "在 _LegacyRouterLiveSource 桥接类里:\n" + "\n".join(offenders)
+    )
+
+
 def test_strategies_has_no_ml_score_channel():
     """strategies/ has zero ML coupling (ADR-0009): no ml_score_panel field,
     parameter, or reference anywhere in the layer. ML weights reach the main

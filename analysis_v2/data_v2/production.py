@@ -28,6 +28,28 @@ from .mixin import DomainMixin, View, build_view
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from .mixin import LiveSource
+
+
+class _LegacyRouterLiveSource:
+    """P5→P6 过渡期的已知技术债，只应该活在这一个文件里：`OperationDef`
+    方法（实时新闻/热度榜等，没有本地表意义）目前唯一的真实实现散落在
+    旧栈 `data/{akshare,tushare}_adapter.py` 里、由 `AutoDataSource` 路由
+    ——`data_v2/sources/` 还没有把这批实现重写一遍（工作量大，属于未来
+    P4 遗留域迁移的一部分，不是本次范围）。
+
+    这个类是 `mixin.py::LiveSource` 协议唯一的生产实现，把"data_v2 依赖
+    旧栈路由"这件事收敛到一处、显式注入（`build_production_view` 里），
+    不是散在 `View`/`mixin.py` 核心分发逻辑里的隐式 lazy import——将来
+    真的把这批操作迁进 `data_v2/sources/` 后，删掉这一个类、换一个新实现
+    注入进去就行，不需要碰 `View`/`mixin.py`。
+    """
+
+    def call(self, method: str, *args: object, **kwargs: object) -> object:
+        from ..data.router import AutoDataSource  # noqa: PLC0415
+
+        return getattr(AutoDataSource(), method)(*args, **kwargs)
+
 ALL_MIXINS: tuple[type[DomainMixin], ...] = (
     MarketDataMixin,
     ValuationDataMixin,
@@ -43,20 +65,29 @@ ALL_MIXINS: tuple[type[DomainMixin], ...] = (
 )
 
 
-def build_production_view(base_dir: str | Path | None = None) -> View:
+def build_production_view(
+    base_dir: str | Path | None = None,
+    live_source: LiveSource | None = None,
+) -> View:
     """装配一个只读 View，带上全部 domain mixin 覆盖 + 全部 OperationDef
     （没有本地表意义、原样转发的方法，见 `mixin.py::_operation_live_reader`）。
     每次调用都新建一个 View/StoreManager，跟旧 `StorageDataSource()`/
     `AutoDataSource()` 的调用习惯一致。`base_dir` 默认指向真实生产
     `data_cache/market_data`（与旧 `StorageDataSource()` 默认 base_dir
     相同），显式传参用于兼容极少数调用方自定义目录的用法（如
-    `factor_batch/data.py::init_data_source`）。
+    `factor_batch/data.py::init_data_source`）。`live_source` 默认是
+    `_LegacyRouterLiveSource()`（桥接旧栈 `AutoDataSource` 路由，见该类
+    docstring）；测试或未来替换实现时可以显式传别的。
     """
-    from ..schemas import _load_all_operation_defs, _load_all_table_defs  # noqa: PLC0415
+    from ..schemas import (  # noqa: PLC0415
+        _load_all_operation_defs,
+        _load_all_table_defs,
+    )
 
     return build_view(
         _load_all_table_defs(),
         base_dir=base_dir or MARKET_DATA_DIR,
         mixins=ALL_MIXINS,
         operation_defs=_load_all_operation_defs(),
+        live_source=live_source or _LegacyRouterLiveSource(),
     )

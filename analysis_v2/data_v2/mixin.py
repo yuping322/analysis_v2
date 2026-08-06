@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 from ..core.store.manager import StoreManager
 from ..schemas.base import (
@@ -33,6 +33,21 @@ if TYPE_CHECKING:
     import pandas as pd
 
 logger = logging.getLogger(__name__)
+
+
+@runtime_checkable
+class LiveSource(Protocol):
+    """`OperationDef`（没有本地表意义的方法，如实时新闻/热度榜）的转发
+    目标。`View` 本身不决定这些方法具体怎么联网——具体实现由调用方注入
+    （见 `build_view`/`build_production_view` 的 `live_source` 参数），
+    保持 `mixin.py` 对 `analysis_v2.data` 零依赖，哪怕是懒加载也不引入。
+    生产环境的默认实现（桥接旧栈 `AutoDataSource` 路由）在
+    `data_v2/production.py::_LegacyRouterLiveSource`，不在这里——那是
+    P5→P6 过渡期的已知技术债，收敛在唯一一个文件里，将来要甩掉的话不用
+    动 `View`/`mixin.py`。
+    """
+
+    def call(self, method: str, *args: Any, **kwargs: Any) -> Any: ...
 
 
 def _symbol_variants(sym: str) -> list[str]:
@@ -244,7 +259,7 @@ def _live_reader(td: TableDef) -> Callable[..., pd.DataFrame]:
     """
 
     def reader(
-        self: View,
+        self: View,  # noqa: ARG001
         symbol: str | Sequence[str] | None = None,
         start_date: str | None = None,
         end_date: str | None = None,
@@ -353,17 +368,23 @@ def _reader_for(td: TableDef) -> Callable[..., pd.DataFrame]:
 
 def _operation_live_reader(op: OperationDef) -> Callable[..., Any]:
     """`OperationDef`（没有本地表意义的方法，如实时新闻/热度榜）的默认
-    实现：原样转发给 `AutoDataSource` 的同名方法——不是"本地读兜底联网"，
+    实现：原样转发给注入的 `LiveSource.call()`——不是"本地读兜底联网"，
     是这类方法结构上就只有联网这一种活法（旧栈里它们从未有过本地表，
     `StorageDataSource` 对它们要么直接手写联网、要么落到基类
-    `NotImplementedError`）。每次调用才 lazy import/构造
-    `AutoDataSource`，`View`/`build_production_view()` 本身仍然零网络。
+    `NotImplementedError`）。没有配置 `live_source` 时抛出清楚的
+    `RuntimeError`，不是 `AttributeError`——方法本身是"能解析"的，只是
+    这个 `View` 实例没接实时源。
     """
 
-    def reader(self: View, *args: Any, **kwargs: Any) -> Any:  # noqa: ARG001
-        from ..data.router import AutoDataSource  # noqa: PLC0415
-
-        return getattr(AutoDataSource(), op.method)(*args, **kwargs)
+    def reader(self: View, *args: Any, **kwargs: Any) -> Any:
+        if self._live_source is None:
+            msg = (
+                f"{op.method!r} 没有本地表可读，需要给 build_view()/"
+                f"build_production_view() 传 live_source 参数才能调用。"
+                f"当前这个 View 没有配置 live_source。"
+            )
+            raise RuntimeError(msg)
+        return self._live_source.call(op.method, *args, **kwargs)
 
     return reader
 
@@ -382,10 +403,12 @@ class View:
         manager: StoreManager,
         mixins: Sequence[type[DomainMixin]] = (),
         operation_defs: Iterable[OperationDef] = (),
+        live_source: LiveSource | None = None,
     ) -> None:
         self._table_defs: dict[str, TableDef] = {td.name: td for td in table_defs}
         self.manager = manager
         self._mixins = tuple(mixins)
+        self._live_source = live_source
         # provider_method（TableDef.provider_method 或其派生值）→ TableDef。
         # 旧栈 `storage.py::_auto_generate_storage_readers` 就是按这个名字
         # 装配方法，不是按 `get_<table.name>` 字符串拼接——两者只在多数表上
@@ -443,11 +466,15 @@ def build_view(
     base_dir: str | Path,
     mixins: Sequence[type[DomainMixin]] = (),
     operation_defs: Iterable[OperationDef] = (),
+    live_source: LiveSource | None = None,
 ) -> View:
     """把一组 TableDef 装配成只读 view。`base_dir` 由调用方显式传入
     （不读取 core/config.py 的生产路径常量），双跑/测试期各自指向隔离目录。
+    `live_source` 不传时，`OperationDef` 方法能解析但调用会抛
+    `RuntimeError`（见 `_operation_live_reader`）——测试/双跑场景通常不需要
+    真的联网，不传更安全；生产装配见 `production.py::build_production_view`。
     """
     table_defs = list(table_defs)
     registry = _cache_tables_registry(table_defs)
     manager = StoreManager(Path(base_dir), table_registry=registry)
-    return View(table_defs, manager, mixins, operation_defs)
+    return View(table_defs, manager, mixins, operation_defs, live_source)

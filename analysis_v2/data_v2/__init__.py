@@ -5,7 +5,13 @@
 
 from __future__ import annotations
 
-from .mixin import DomainMixin, View, build_view
+from .mixin import DomainMixin, LiveSource, View, build_view
 from .production import build_production_view
 
-__all__ = ["DomainMixin", "View", "build_production_view", "build_view"]
+__all__ = [
+    "DomainMixin",
+    "LiveSource",
+    "View",
+    "build_production_view",
+    "build_view",
+]
