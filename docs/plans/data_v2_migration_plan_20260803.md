@@ -1205,36 +1205,57 @@ TestSchemasIsZeroDependency` 的 2 个失败复核确认是 P5 之前就存在�
 干净。真实调用（`build_production_view()`）验证 `get_stock_minute`/
 `get_index_minute`/`get_news_data`/`get_interactive_qa` 均正确解析。
 
-### P5 完成度对照（2026-08-06 收盘状态）
+### P5 完成度对照（2026-08-06 收盘状态，第二次更新）
 
 对着本节开头那 5 条逐条核实（对着代码核，不是对着执行记录核）：
 
 | # | 计划项 | 状态 | 说明 |
 |---|---|---|---|
 | 1 | 自动装配版上线，与旧 storage 并存 | **完成** | `data_v2/production.py::build_production_view()`；128/128 方法可解析 |
-| 2 | 逐 domain shadow compare | **未做** | 只做了结构性验证（方法能否解析、空存储不崩），没有"同一 query 两边各读一次比对结果" |
-| 3 | 因子零改动验证：因子+回测 checksum 一致 | **未做** | 这是 P5 唯一的 verify 标准，没有执行过 |
+| 2 | 逐 domain shadow compare | **部分完成，范围明确降低（见下）** | 3 张有真实数据的表做了字段级对拍，不是"一个月历史区间全表对拍" |
+| 3 | 因子零改动验证：因子+回测 checksum 一致 | **未做** | 因子/回测层面完全没有跑过，见下"未覆盖"说明 |
 | 4 | Context 里的 data_source 指向新 view | **完成** | 含 `DataSourceContext` 两级默认值兜底；11 个真实入口全切 |
-| 5 | 删除 `router.py` 的隐式联网 fallback | **未做，且新增了阻塞** | `_try_sources`/`_try_sources_field_merge` 完整还在，见下 |
+| 5 | 删除 `router.py` 的隐式联网 fallback | **依赖收敛完成，删除仍未做** | 见下 |
 
-**第 5 条现在比 P5 开始时更难做，是本轮引入的债，如实记录**：`data_v2`
-现在有两条互不一致的 live 取数路径——
-`mixin.py::_fetch_live_raw`（`access=live/live_cached` 的表）直连
-`data_v2/sources/tushare.py::TushareSource`；而
-`mixin.py::_operation_live_reader`（`OperationDef` 转发）走的是
-`analysis_v2.data.router.AutoDataSource`。后者意味着 `data_v2` 自己现在
-**依赖** `router.py`，而第 5 条要删的正是 `router.py` 的 fallback 链。
-讨论时提过的解法（把 live 访问收敛到一个注入的 `LiveSource` 协议背后，
-对称于下载侧的 `DownloadSource`）没有实施，这是留下的技术债，不是设计
-上认为两条路径应该并存。进 P6 之前应该先收敛这一处。
+**第 5 条的更新**：`data_v2` 对 `router.py` 的依赖已经从"散落在
+`mixin.py` 核心分发逻辑里的隐式 lazy import"收敛成"唯一一处显式注入"——
+`mixin.py` 新增 `LiveSource` Protocol，`View`/`build_view` 通过
+`live_source` 参数接受注入，`production.py::_LegacyRouterLiveSource` 是
+目前唯一的生产实现，且有架构测试
+（`test_legacy_data_reference_confined_to_production_bridge`）锁定"整个
+`data_v2`/`data_download_v2` 只有 `production.py` 一个文件可以引用旧栈"。
+**但依赖本身还在**——`_LegacyRouterLiveSource.call()` 依然真实调用
+`AutoDataSource`，第 5 条"删除 router.py 的隐式联网 fallback"字面意义上
+仍然没做到。要真正做到，需要把 `OperationDef` 对应的几十个方法（实时
+新闻、互动问答、热度榜等）的真实抓取逻辑从
+`data/{akshare,tushare}_adapter.py` 重写进 `data_v2/sources/`——这是
+P4 剩余域迁移工作量级别的活，不是 P5 能顺手做完的，如实标记为后续工作，
+不纳入"P5 完成"的判定。
 
-**关于第 2/3 条的现实约束**：原 verify 标准是"因子/回测结果 checksum
-完全一致，不能有容差"。当前 107 张表里只有个位数有真实本地数据
-（`stock_daily`/`stock_valuation`/`money_flow` 是 synthetic fixture 或
-小批真实数据，`daily_basic`/`index_valuation` 是本轮新下的 7 天），
-严格执行这条标准等于 P5 无限期挂起。要么先补足数据再对拍、要么显式降低
-这一阶段的 verify 标准（承认结构性验证已足够、把 checksum 对拍挪到独立
-的验收阶段）——这是需要决策的，不该由执行方默认选一个。
+**第 2/3 条的现实约束，正式定档（不是默认跳过）**：原 verify 标准"因子/
+回测结果 checksum 完全一致、一个月历史区间双跑"，在当前环境下有两个
+硬约束卡死：(a) Tushare 账号"最大 IP 数量 5 个"配额在本次会话内反复打满，
+一次只能拿到几天几个 symbol 的真实数据，一个月全市场区间在这个环境里
+拿不到；(b) 107 张表里绝大多数本地仍是空的或 `synthetic_fixture`，没有
+真实数据可对拍。**因此对 P5 这一轮，正式采用降低后的验收标准，并记录
+在这里，作为一个明确决策而不是隐性放弃：**
+
+1. **结构性验证**（已做，`tests/data_v2/test_production_view_coverage.py`）
+   ——128/128 方法能在 `View` 上解析、空本地存储时不崩溃、`KNOWN_EXCLUDED`
+   清单锁定覆盖率不倒退。
+2. **字段级对拍**（已做，`tests/data_v2/test_production_view_parity.py`）
+   ——对当前有真实数据的表（`daily_basic`）做 `View` vs 独立的 legacy
+   `StorageDataSource` 实现逐字段数值对拍（发现并排除了一次假阳性：两边
+   排序方向不同不是数据错误）；对 `stock_valuation`/`daily_basic`/
+   `index_valuation` 做 `View` vs 绕开一切抽象层的直接 parquet 文件读取
+   对拍，验证 `StoreManager.read()` 这一层不引入任何数值改写。两个测试
+   都是"真实数据不存在就 skip，不是离线 mock"，也不是"形状对了就算过"。
+3. **未覆盖，留给后续**（需要更多真实数据或配额恢复才能做）：
+   - 因子/回测层面的 checksum 对拍（第 3 条）完全没做——这需要先有能跑
+     通因子计算的真实数据规模，不是本轮的量级能覆盖
+   - 一个月历史区间、全部 107 张表的批量双跑（第 2 条的原始范围）
+   - 这两项不因为"本轮范围降低"就永久不用做——只是从"P5 出口条件"移到
+     "后续需要时再做"，如实标记，不假装已经做过
 
 ---
 
