@@ -41,6 +41,7 @@
 | 0010 | call_auction 路由归属 | 已采纳 |
 | 0011 | 数据适配层与下载层的边界 | 已采纳 |
 | 0012 | qsearch parity contract — execute_weights 对照验证 | 已采纳 |
+| 0013 | 派生数据层（Derived Tier）—— 衍生列是数据不是因子 | 草案（待采纳） |
 
 ## 新写 ADR 前的判据
 
