@@ -17,8 +17,11 @@ fallback"、"依赖 NewsSentimentPipeline 整套子系统"，真要搬是不小�
 的隐式联网 fallback" 讨论——这个文件让 9 个原本 100% 依赖
 `_LegacyRouterLiveSource`/`AutoDataSource` 的方法里，有 4 个不再需要那条
 路径；`production.py::_LegacyRouterLiveSource` 仍然是其余 5 个方法唯一的
-实现来源，删除 `router.py` 本身不在这个文件的范围内（还有 100+ 个文件在
-用 `AutoDataSource`，不是 data_v2 一个包能决定删不删的）。
+实现来源，删除 `router.py` 本身不在这个文件的范围内——引用
+`data.storage`/`data.router`/`data._registry`/`AutoRegistry` 的地方全仓库
+有 217 处 / 121 文件（以 `scripts/`、`tests/` 为主），不是 data_v2 一个包
+能决定删不删的。精确统计见
+`docs/plans/data_v2_migration_plan_20260803.md` P6 前置条件小节。
 """
 
 from __future__ import annotations

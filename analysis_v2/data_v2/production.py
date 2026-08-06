@@ -54,12 +54,17 @@ class _LegacyRouterLiveSource:
     不是散在 `View`/`mixin.py` 核心分发逻辑里的隐式 lazy import——将来
     再把剩下几个操作迁进 `data_v2/sources/` 后，只需要在
     `NewStackLiveOperations` 里加方法，不需要碰这个类、`View`、
-    `mixin.py`。真要删掉 `router.py`/`AutoDataSource` 本身，还要处理
-    仓库里另外 100+ 个不属于 data_v2、直接构造 `AutoDataSource()`/
-    `StorageDataSource()` 的调用点（`factors/esg.py`、
-    `factors/smallcap_value.py`、`cli_commands/data.py::
-    _cmd_refresh_symbols` 等，见 P5 执行记录"故意不切的 4 处"），
-    不是这一个类能决定的，如实标记为 P5 范围外。
+    `mixin.py`。真要删掉 `router.py`/`AutoDataSource` 本身，阻塞面见
+    `docs/plans/data_v2_migration_plan_20260803.md` P6 前置条件小节里的
+    精确统计（不是这一个类能决定的，如实标记为 P5 范围外）：直接构造
+    `AutoDataSource()`/`StorageDataSource()` 的地方全仓库 83 处 / 58 文件，
+    但其中真正属于"非旧栈生产代码、且必须先解决"的只有 6 处 / 4 文件
+    （`factors/esg.py` ×2、`factors/smallcap_value.py` ×2、
+    `cli_commands/data.py::_cmd_refresh_symbols`、
+    `data_download/compute_index_valuation.py::validate`，见 P5 执行记录
+    "故意不切的 4 处"）；真正大的是 import 面——引用
+    `data.storage`/`data.router`/`data._registry`/`AutoRegistry` 的有
+    217 处 / 121 文件，以 `scripts/` 和 `tests/` 为主。
     """
 
     def call(self, method: str, *args: object, **kwargs: object) -> object:

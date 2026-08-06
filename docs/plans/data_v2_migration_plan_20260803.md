@@ -1308,14 +1308,19 @@ P4 剩余域迁移工作量级别的活，不是 P5 能顺手做完的，如实�
    **明确说明"删除 router.py"为什么没有做、也不该在这轮做**：这 4 个
    方法不再需要 `AutoDataSource` 只是让 `_LegacyRouterLiveSource` 这一个
    桥接类的依赖面变窄——`router.py`/`AutoDataSource` 本身一行没删，也不
-   能删。真要删掉它，需要处理仓库里另外 100+ 个跟 data_v2 无关、直接构造
-   `AutoDataSource()`/`StorageDataSource()` 的调用点（`factors/esg.py`、
-   `factors/smallcap_value.py`、`cli_commands/data.py::
-   _cmd_refresh_symbols`、`data_download/compute_index_valuation.py::
-   validate` 等——见前面"故意不切的 4 处"，这些是刻意留在 `AutoDataSource`
-   上的，切了是功能回退），以及 P4 尚未完成的域迁移（还有 14 张表两个源
-   都没有实现）。这不是 data_v2 一个包内部能决定的事，是 P6 及以后的范围，
-   如实标记，没有在这轮里勉强做掉。
+   能删。真实阻塞面见下方「P6 前置条件」小节的精确统计。这不是 data_v2
+   一个包内部能决定的事，是 P6 及以后的范围，如实标记，没有在这轮里
+   勉强做掉。
+
+   **更正一处此前的错误估计**：本轮早些时候（以及 `production.py`/
+   `live_operations.py` 的注释里）说过"还有 100+ 个不属于 data_v2 的
+   `AutoDataSource()`/`StorageDataSource()` 调用点"，这个数字是拍脑袋
+   估的，实测不对。精确统计（见下方 P6 前置条件）：构造点全仓库
+   83 处 / 58 文件，其中真正属于"非旧栈生产代码、必须先解决"的只有
+   **6 处 / 4 文件**——比原估计小一个量级。但"删 router.py 很难"这个
+   结论仍然成立，只是难在别的地方：import 面（`data.storage`/
+   `data.router`/`data._registry`/`AutoRegistry`）有 217 处 / 121 文件。
+   把这个数字改对，因为它直接影响 P6 第 2 步该怎么排期。
 
 验证：新增/改动的文件 ruff/mypy 核对干净；`tests/data_v2/`（含新增的两个
 测试文件）+ `tests/data_download_v2/` + `tests/test_architecture.py` 共
@@ -1340,6 +1345,52 @@ P4 剩余域迁移工作量级别的活，不是 P5 能顺手做完的，如实�
 ```
 
 改名放最后：迁移期间 import path 带 `_v2` 是明确的信号，改早了反而分不清哪份是活的。
+
+### P6 前置条件与真实依赖面（2026-08-06 实测，不是估计）
+
+进 P6 之前必须知道每一步真正要动多少东西。以下数字全部用 grep 实测：
+
+**第 1 步（`TableDef` 搬进 `data_v2/domains/`）的依赖面——小，可以直接做**
+
+引用 `schemas.contracts` 的：**29 处 / 15 文件**
+- `data_v2/domains/*.py` 12 处（搬迁的目标端，本来就要改）
+- `tests/data_v2/*.py` 13 处（跟着改）
+- `cli_commands/data.py` 2 处、`data/abstract_data_source.py` 1 处（旧栈，第 2 步一起处理）
+
+**第 2 步（删 `_registry.py`/`fetcher.py`/`router.py`/`storage.py`）的依赖面
+——大，是整个 P6 的主要工作量，必须单独排期**
+
+- 直接构造 `AutoDataSource()`/`StorageDataSource()`：**83 处 / 58 文件**
+  - `data_v2/production.py` 7（桥接类 + docstring，随第 2 步一起改）
+  - `analysis_v2/data/` 旧栈内部 15（跟着被删的文件一起消失）
+  - **非旧栈生产代码只有 6 处 / 4 文件**——`factors/esg.py` ×2、
+    `factors/smallcap_value.py` ×2、`cli_commands/data.py::
+    _cmd_refresh_symbols`、`data_download/compute_index_valuation.py::
+    validate`。这 4 处是 P5 刻意保留的（切了是功能回退，见 P5 执行记录
+    "故意不切的 4 处"），每一处都需要一个真实替代方案，不是改个 import
+    就行
+  - `data_download/fetcher.py` 1（legacy 下载器，第 2 步一起删）
+  - `tests/` 19、`scripts/` 28、`examples/` 4
+- 引用 `data.storage`/`data.router`/`data._registry`/`AutoRegistry`：
+  **217 处 / 121 文件**——这才是真正的规模。以 `scripts/`（~60）和
+  `tests/`（~30）为主，生产代码里 `data_quality/`（9 文件）、`ml/`（4）、
+  `cli_commands/`（若干）也在其中
+
+**第 3 步（改名 `data_v2` → `data`）**：必须在第 2 步真正删干净之后做，
+否则两个 `data` 包名冲突。改名本身机械，但会碰到上面 121 个文件的
+import path。
+
+**第 4 步（删 `data_cache/market_data_v2`）**：**已天然满足**——这个目录
+在当前环境里根本不存在（`--engine v2` 的产物没有保留下来），不需要做，
+也不需要征求"删目录"的同意。
+
+**还没做完的 P4 尾巴（会影响 P6 第 2 步能删多干净）**：107 张表里仍有
+14 张两个源都没有实现（7 张无 adapter、6 张架构冲突、1 张权限不足，见
+P4 第三批执行记录）；`OperationDef` 侧还有 3 个方法
+（`get_interactive_qa`/`get_policy_news`/`get_realtime_news`）只有旧栈
+实现，`data_v2/sources/live_operations.py` 没有覆盖，仍然依赖
+`_LegacyRouterLiveSource` → `AutoDataSource`。这些不迁完，`router.py`
+删不掉。
 
 ---
 
