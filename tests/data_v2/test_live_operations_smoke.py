@@ -1,11 +1,12 @@
 """`data_v2/sources/live_operations.py::NewStackLiveOperations` 的 live
-smoke——4 个从旧栈 `AutoDataSource` 路由搬到新栈直连 SDK 的 `OperationDef`
-方法（见 P5 "C：真正删除 router.py 的隐式联网 fallback" 执行记录）。
+smoke——5 个从旧栈 `AutoDataSource` 路由搬到新栈直连 SDK 的 `OperationDef`
+方法（见 P5 "C：真正删除 router.py 的隐式联网 fallback" 执行记录，
+`get_interactive_qa` 是 P6 步骤2补齐时新增的第 5 个）。
 
-`get_market_anomalies`/`get_new_high_low_stat`/`get_realtime_hot` 是
-AKShare（不需要 token，按连接异常 skip，跟 `test_akshare_live_smoke.py`
-同一个约定）；`get_block_trade` 是 Tushare（按 token 是否设置 skip，跟
-`test_tushare_live_smoke.py` 同一个约定）。
+`get_market_anomalies`/`get_new_high_low_stat`/`get_realtime_hot`/
+`get_interactive_qa` 是 AKShare（不需要 token，按连接异常 skip，跟
+`test_akshare_live_smoke.py` 同一个约定）；`get_block_trade` 是 Tushare
+（按 token 是否设置 skip，跟 `test_tushare_live_smoke.py` 同一个约定）。
 """
 
 from __future__ import annotations
@@ -58,10 +59,20 @@ def test_get_block_trade_real_fetch():
     assert df is not None
 
 
+def test_get_interactive_qa_real_fetch():
+    from analysis_v2.data_v2.sources.live_operations import NewStackLiveOperations
+
+    try:
+        df = NewStackLiveOperations().call("get_interactive_qa", "000001.SZ", limit=5)
+    except Exception as e:
+        pytest.skip(f"AKShare 互动易接口这次不可达，跳过：{e}")
+    assert df is not None
+
+
 def test_unsupported_method_raises_value_error():
     from analysis_v2.data_v2.sources.live_operations import NewStackLiveOperations
 
     ops = NewStackLiveOperations()
-    assert not ops.supports("get_interactive_qa")
+    assert not ops.supports("get_policy_news")
     with pytest.raises(ValueError, match="不支持"):
-        ops.call("get_interactive_qa", "000001.SZ")
+        ops.call("get_policy_news")
