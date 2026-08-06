@@ -4,7 +4,14 @@ import importlib
 import pkgutil
 
 from . import contracts
-from .base import TABLES, CacheTable, TableDef, TableRegistry, table_def_to_cache_table
+from .base import (
+    TABLES,
+    CacheTable,
+    OperationDef,
+    TableDef,
+    TableRegistry,
+    table_def_to_cache_table,
+)
 from .base import resolve_provider_method as _resolve_provider_method
 
 
@@ -20,6 +27,19 @@ def _load_all_table_defs() -> list[TableDef]:
         module = importlib.import_module(f"{contracts.__name__}.{module_name}")
         table_defs.extend(getattr(module, "TABLES", []))
     return table_defs
+
+
+def _load_all_operation_defs() -> list[OperationDef]:
+    """遍历 contracts/ 下全部 domain 模块，收集所有 `OperationDef`（不落表
+    的方法契约，如实时新闻/热度榜）。跟 `_load_all_table_defs` 对称，
+    供 `data_v2.View` 生成"没有本地表、只能转发"的方法（见
+    `data_v2/domains/live.py`）。
+    """
+    op_defs: list[OperationDef] = []
+    for _, module_name, _ in pkgutil.iter_modules(contracts.__path__):
+        module = importlib.import_module(f"{contracts.__name__}.{module_name}")
+        op_defs.extend(getattr(module, "OPERATIONS", []))
+    return op_defs
 
 
 def _populate_tables() -> None:

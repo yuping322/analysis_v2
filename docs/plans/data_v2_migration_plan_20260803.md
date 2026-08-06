@@ -1103,6 +1103,108 @@ lazy-construct `AutoDataSource()`（`get_news_data` 单独 lazy-construct
 显式分类"的断言），冒烟测试改为跳过 `LiveDataMixin` 的方法（避免离线测试
 意外发起真实网络请求）。**128/128 方法现在全部能在 `View` 上解析**。
 
+**再补做（同日，用户指出 P5 引入了一个真实回归：日内数据）**：
+
+用户指出旧代码里"日内的因子是不缓存的，都走直连"是刻意设计（数据量大、
+可能对接实时管道、不是所有数据都该缓存），要求重新审视"不缓存"和"日内级"
+在新架构里怎么放。复核发现 **P5 当天已经把这个设计悄悄破坏了**：
+
+1. **回归的真实范围**：`get_stock_minute` 在 P5 里被实现成直接 glob 读
+   `data_cache/market_data/daily/stock_minute/date=*/`——但 `stock_minute`
+   的 `sync=()`（历史上就没有批量下载计划，是"数据量太大不能整表预下载"
+   的隐式表达），那个目录从来没有任何管道写过。7 个 `intraday_*.py` 因子
+   文件、以及依赖全局默认 `DataSourceContext` 的 timing_engine/signals 都
+   通过 `self.data_source.get_stock_minute(...)` 拿数据——P5 把全局默认值
+   切到 `View` 后，这些因子从"能真实连上游拿数据（默认源是
+   `AutoDataSource` 时）"变成"静默返回空、算出全 NaN"，不报错，是一次
+   隐蔽的真实回归。
+
+2. **讨论结论：接口不按"日内 vs 天级"再切一刀，按"拉取 vs 推送"分**。
+   现有 `RealTimeMixin`（`connect`/`subscribe_ticks`/`subscribe_quotes`）
+   已经是这条线——`timing_engine/replay_verifier.py` 同时握两个 handle
+   （`_create_data_source()` 拿 View 做批量/时点查询，`_create_tick_client()`
+   走 `DataSourceContext.create_realtime_source()` 拿 mootdx 做推送）。
+   `get_stock_minute`/`get_stock_daily` 是同一种"给我 X 在 Y 时间的值"
+   形状，只是 Y 的粒度不同；跟 `subscribe_ticks` 那种"connect + 回调 + 无
+   返回值"的推送形状完全不同类。日内 ≠ 需要单独一套接口，"缓不缓存"和
+   "取数策略"应该由表的元数据（新增的 `access` 字段）决定，不是靠另开一
+   条接口。`AccumulatingDataSource`（replay 用，只包一层劫持
+   `get_stock_minute`、其余透传）也因此不用碰——它套在 View 上和套在
+   `AutoDataSource` 上同样工作，前提只是 View 的 `get_stock_minute` 是
+   活的。
+
+3. **`TableDef` 新增 `access: str = "local"` 字段**（`schemas/base.py`），
+   三个取值：
+   - `"local"`（默认）：只读本地 parquet，没有就是没有，不联网——现有
+     93 张表的行为不变
+   - `"live"`：没有本地表意义（如实时新闻/热度榜），每次调用都是一次真实
+     请求，不落本地
+   - `"live_cached"`：本地有对应分区就读本地；miss 时发起一次真实请求，
+     写穿回本地存储再读一遍——`stock_minute`/`index_minute` 改成这个值。
+     跟 `skip_cache`（`OperationDef`/`TableDef` 已有字段，控制
+     `AutoDataSource` 自己的内存态调用结果缓存）是两回事：`access` 控制
+     的是本地 parquet 这层持久缓存。
+
+4. **`mixin.py` 新增三个通用读实现**（`_reader_for(td)` 按 `access` 三选
+   一分派，mixin 里的具体覆盖优先级永远更高）：`_live_reader`（纯转发，
+   不读不写本地）、`_live_cached_reader`（标准 `symbol/start_date/
+   end_date` 三参形状：本地读 → miss 发起 `_fetch_live_raw` → 
+   `data_download_v2.writer.write_table` 写穿 → 再读一遍）、
+   `_fetch_live_raw`（用 `data_v2/sources/tushare.py::TushareSource`
+   发起真实请求；`TushareSource.fetch()` 对不认识的表名同步抛
+   `ValueError`——不产生网络请求，用来判断"这张表还没接实时源"而不是
+   "这次请求失败了"，只吞这一种异常，其它异常原样往外抛）。
+
+5. **`get_stock_minute` 的真实签名是 `(symbol, date, freq)`（单点查询），
+   不是通用三参形状**，改成 `MarketDataMixin` 里手写覆盖，复用
+   `_fetch_live_raw`/`write_table` 两个原语但自己拼 where/写穿逻辑——不重复
+   发明"本地有没有""怎么写穿"这套判断。`index_minute` 没有类似的历史
+   遗留签名（真实调用点为零），直接吃通用 `_live_cached_reader`；当前
+   `data_v2/sources/` 没有任何 Source 实现 `index_minute` 的 `fetch()`
+   （legacy `AutoDataSource` 也一样，`get_index_minute` 基类
+   `NotImplementedError` 从未被覆盖过）——`_fetch_live_raw` 对它会打
+   warning 后返回空，如实反映"这张表目前没有任何实时数据源"，不是缺陷。
+
+6. **`data_v2/domains/live.py::LiveDataMixin` 删除，改成通用
+   `OperationDef` 驱动**：`schemas/__init__.py` 新增
+   `_load_all_operation_defs()`（跟 `_load_all_table_defs()` 对称），
+   `View.__init__` 新增 `operation_defs` 参数，`__getattr__` 查不到
+   TableDef 时再查 `OperationDef`（按 `method` 名索引），命中就用
+   `mixin.py::_operation_live_reader(op)` 生成的通用转发函数（lazy 构造
+   `AutoDataSource()`，原样转发同名方法调用）——不用为每个"没有本地表
+   意义"的方法手写一个转发壳子，新增这类方法只要在 `schemas/contracts/`
+   里声明 `OperationDef` 就自动可用。`get_news_data` 不再单独特判走
+   `NewsNowDataSource`——`AutoDataSource` 自己的路由表里已经绑定了
+   `NewsNowDataSource` 为 `get_news_data` 的实现，走通用转发效果一样，
+   少一份特判代码。
+
+7. **架构测试**：
+   - `test_data_v2_does_not_eagerly_import_legacy_data_packages`
+     （原 `test_data_v2_does_not_import_legacy_data_packages` 改名）：
+     原来的正则按相对导入点号数量判断（最多两个点），只在 `mixin.py` 这一
+     层新增了函数体内部 lazy import `analysis_v2.data.router` 后才发现
+     这个判据不准（已删除的 `domains/live.py` 三个点，意外逃过检测；
+     `mixin.py` 两个点，会被拦下）——改成只检查模块顶层（无缩进）的
+     import，这才是这条不变量真正关心的东西（"import data_v2 时不触发
+     旧栈的 pandas+adapter eager-import 链"），函数体内部的懒加载不受这条
+     约束，本来就不该受。
+   - 新增 `test_intraday_scale_tables_are_not_local_only_access`：显式
+     维护 `KNOWN_NOT_LOCAL_ONLY_TABLES = {"stock_minute", "index_minute"}`
+     白名单，断言清单里的表 `access != "local"`。**没有用"`sync=()` 反推
+     access"这个更省事的写法**——试了一下发现现在 107 张表里有三十几张
+     `sync=()`，但那些大多是"还没接 data_v2 新下载引擎、仍在走 legacy
+     data_download/fetcher.py"，不是"数据量大不能预下载"，用 `sync=()`
+     反推会把一大批正常本地表也误判进来，是错误的判据，改用人工维护的
+     显式清单。
+
+验证：`tests/data_v2/`（含改写的 coverage 测试）+ `tests/data_download_v2/`
++ `tests/test_architecture.py` 共 174 个离线测试全部通过（4 个既有失败
+不变，跟本次改动无关）；`tests/test_schemas_contract_layer.py::
+TestSchemasIsZeroDependency` 的 2 个失败复核确认是 P5 之前就存在的
+（`git stash` 对比过，跟 `access` 字段无关）；ruff/mypy 对改动文件核对
+干净。真实调用（`build_production_view()`）验证 `get_stock_minute`/
+`get_index_minute`/`get_news_data`/`get_interactive_qa` 均正确解析。
+
 ---
 
 ## P6 收尾

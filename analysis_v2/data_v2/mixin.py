@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 from ..core.store.manager import StoreManager
 from ..schemas.base import (
     CacheTable,
+    OperationDef,
     TableDef,
     TableRegistry,
     resolve_provider_method,
@@ -205,6 +206,101 @@ def _finish_default_read(
     return df
 
 
+def _fetch_live_raw(
+    table_name: str,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+) -> pd.DataFrame:
+    """尝试用 `data_v2/sources/` 里的真实 Source 发起一次实时请求（供应商
+    原样字段，未 transform）。目前只有 `TushareSource` 实现了 `fetch()`，
+    覆盖 `stock_minute` 等少数表；`TushareSource.fetch()` 对不认识的表名
+    同步抛 `ValueError`（不产生任何网络请求），这里用它来判断"这张表还没
+    接实时源"而不是"这次请求失败了"——只吞 `ValueError`，其它异常（真的
+    发起了请求但失败）原样往外抛，不能悄悄吞掉。
+
+    没有可用实时源时返回空表 + 打日志，不是异常——跟 `_warn_if_never_downloaded`
+    对本地表"没数据"的语义保持一致：调用方看到的是"这次没拿到"，不是崩溃。
+    """
+    import pandas as pd  # noqa: PLC0415
+
+    from .sources.tushare import TushareSource  # noqa: PLC0415
+
+    try:
+        return TushareSource().fetch(table_name, start, end, symbols)
+    except ValueError:
+        logger.warning(
+            "表 %s 声明了实时访问（access=live/live_cached），但 "
+            "data_v2/sources/ 目前没有实现它的 fetch()，无法取到真实数据，"
+            "返回空结果。",
+            table_name,
+        )
+        return pd.DataFrame()
+
+
+def _live_reader(td: TableDef) -> Callable[..., pd.DataFrame]:
+    """`access="live"` 的默认实现：每次调用都是一次真实请求，不落本地、
+    不读本地——这张表结构上就没有"本地有没有"的概念（比如实时快照）。
+    """
+
+    def reader(
+        self: View,
+        symbol: str | Sequence[str] | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,  # noqa: ARG001
+        **kwargs: Any,  # noqa: ARG001
+    ) -> pd.DataFrame:
+        symbols = [symbol] if isinstance(symbol, str) else symbol
+        raw = _fetch_live_raw(td.name, start_date, end_date, symbols)
+        if raw.empty:
+            return raw
+        return td.transform(raw) if td.transform is not None else raw
+
+    return reader
+
+
+def _live_cached_reader(td: TableDef) -> Callable[..., pd.DataFrame]:
+    """`access="live_cached"` 的默认实现：本地有就直接读本地（跟
+    `access="local"` 完全一样的读法）；miss 时发起一次真实请求，用
+    `data_download_v2.writer.write_table` 写穿回本地存储再读一遍——这样
+    同一个 (symbol, date) 只会真正打一次上游，后续查询走本地。
+
+    只对"标准三参形状"（symbol/start_date/end_date）负责——`stock_minute`
+    这类历史上就是 `(symbol, date, freq)` 单点查询形状的表，仍然需要
+    `domains/` 里的专门覆盖（复用这里的 `_fetch_live_raw`/写穿逻辑，只是
+    入参形状不同），不能指望这个通用函数覆盖非标准签名。
+    """
+    date_col = td.partition_by
+    entity_col = td.storage_entity_col
+
+    def reader(
+        self: View,
+        symbol: str | Sequence[str] | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        count: int | None = None,
+        **kwargs: Any,
+    ) -> pd.DataFrame:
+        where = _build_default_where(td, symbol, start_date, end_date, kwargs)
+        df = self.manager.read(td.name, where=where)
+        if not df.empty:
+            return _finish_default_read(df, td, date_col, entity_col, count)
+
+        from ..data_download_v2.writer import write_table  # noqa: PLC0415
+
+        symbols = [symbol] if isinstance(symbol, str) else symbol
+        raw = _fetch_live_raw(td.name, start_date, end_date, symbols)
+        write_table(self.manager, td, raw)
+
+        df = self.manager.read(td.name, where=where)
+        if df.empty:
+            return df
+        return _finish_default_read(df, td, date_col, entity_col, count)
+
+    return reader
+
+
 def _default_reader(td: TableDef) -> Callable[..., pd.DataFrame]:
     """由 TableDef 生成的默认只读实现，对应 storage.py::_make_storage_reader
     的同构逻辑（唯一每表变量是 partition_by/storage_entity_col/primary_key，
@@ -244,6 +340,34 @@ def _default_reader(td: TableDef) -> Callable[..., pd.DataFrame]:
     return reader
 
 
+def _reader_for(td: TableDef) -> Callable[..., pd.DataFrame]:
+    """按 `td.access` 挑选默认读实现——三选一，`domains/` 里的具体覆盖
+    （mixin 类体同名方法）优先级永远更高，这里只是查不到覆盖时的兜底。
+    """
+    if td.access == "live":
+        return _live_reader(td)
+    if td.access == "live_cached":
+        return _live_cached_reader(td)
+    return _default_reader(td)
+
+
+def _operation_live_reader(op: OperationDef) -> Callable[..., Any]:
+    """`OperationDef`（没有本地表意义的方法，如实时新闻/热度榜）的默认
+    实现：原样转发给 `AutoDataSource` 的同名方法——不是"本地读兜底联网"，
+    是这类方法结构上就只有联网这一种活法（旧栈里它们从未有过本地表，
+    `StorageDataSource` 对它们要么直接手写联网、要么落到基类
+    `NotImplementedError`）。每次调用才 lazy import/构造
+    `AutoDataSource`，`View`/`build_production_view()` 本身仍然零网络。
+    """
+
+    def reader(self: View, *args: Any, **kwargs: Any) -> Any:  # noqa: ARG001
+        from ..data.router import AutoDataSource  # noqa: PLC0415
+
+        return getattr(AutoDataSource(), op.method)(*args, **kwargs)
+
+    return reader
+
+
 class View:
     """TableDef 驱动的只读装配：不联网、不写文件。
 
@@ -257,6 +381,7 @@ class View:
         table_defs: Iterable[TableDef],
         manager: StoreManager,
         mixins: Sequence[type[DomainMixin]] = (),
+        operation_defs: Iterable[OperationDef] = (),
     ) -> None:
         self._table_defs: dict[str, TableDef] = {td.name: td for td in table_defs}
         self.manager = manager
@@ -273,6 +398,11 @@ class View:
             pm = resolve_provider_method(td)
             if pm and pm not in self._provider_method_index:
                 self._provider_method_index[pm] = td
+        # 没有本地表意义的方法（实时新闻/热度榜等）——method 名 → OperationDef。
+        # 不需要为每个方法手写转发壳子，见 _operation_live_reader。
+        self._operation_defs: dict[str, OperationDef] = {
+            op.method: op for op in operation_defs
+        }
 
     def __getattr__(self, name: str) -> Any:
         if not name.startswith("get_"):
@@ -287,9 +417,12 @@ class View:
                 return override.__get__(self)
         table_name = name[len("get_") :]
         td = self._table_defs.get(table_name) or self._provider_method_index.get(name)
-        if td is None:
-            raise AttributeError(name)
-        return _default_reader(td).__get__(self)
+        if td is not None:
+            return _reader_for(td).__get__(self)
+        op = self._operation_defs.get(name)
+        if op is not None:
+            return _operation_live_reader(op).__get__(self)
+        raise AttributeError(name)
 
     def __dir__(self) -> list[str]:
         return [*super().__dir__(), *(f"get_{name}" for name in self._table_defs)]
@@ -309,6 +442,7 @@ def build_view(
     table_defs: Iterable[TableDef],
     base_dir: str | Path,
     mixins: Sequence[type[DomainMixin]] = (),
+    operation_defs: Iterable[OperationDef] = (),
 ) -> View:
     """把一组 TableDef 装配成只读 view。`base_dir` 由调用方显式传入
     （不读取 core/config.py 的生产路径常量），双跑/测试期各自指向隔离目录。
@@ -316,4 +450,4 @@ def build_view(
     table_defs = list(table_defs)
     registry = _cache_tables_registry(table_defs)
     manager = StoreManager(Path(base_dir), table_registry=registry)
-    return View(table_defs, manager, mixins)
+    return View(table_defs, manager, mixins, operation_defs)

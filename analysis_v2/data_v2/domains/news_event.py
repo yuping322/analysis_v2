@@ -4,9 +4,11 @@
 `data/storage.py` 对应方法的语义而不是依赖通用 default reader 的 entity
 过滤（P5 读取切换，2026-08-06）。
 
-`get_interactive_qa`/`get_news_data`/`get_policy_news` 不在这里：这三个在
-旧栈里就没有本地表可读，实现是实时代理调用外部数据源，转发逻辑见
-`domains/live.py::LiveDataMixin`（不是"排除"，是分类到另一个 mixin）。
+`get_interactive_qa`/`get_news_data`/`get_policy_news`/`get_realtime_hot`/
+`get_realtime_news`/`get_market_anomalies`/`get_new_high_low_stat` 不在这
+里：这几个在旧栈里就没有本地表可读，`schemas/contracts/*.py` 里声明的是
+`OperationDef` 不是 `TableDef`，由 `View` 通用转发（见
+`mixin.py::_operation_live_reader`），不需要每个手写一个 mixin 方法。
 见 docs/plans/data_v2_migration_plan_20260803.md P5。
 """
 

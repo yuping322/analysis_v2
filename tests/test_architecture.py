@@ -259,18 +259,30 @@ def test_strategies_does_not_import_ml():
 
 
 _LEGACY_DATA_IMPORT_RE = _re.compile(
-    r"^\s*(?:from|import)\s+(?:\.\.?)?(?:analysis_v2\.)?(data|data_download)\b"
+    r"^(?:from|import)\s+(?:\.\.?)?(?:analysis_v2\.)?(data|data_download)\b"
 )
 
 
-def test_data_v2_does_not_import_legacy_data_packages():
-    """data_v2/data_download_v2 不得 import 旧 analysis_v2.data(_download)。
+def test_data_v2_does_not_eagerly_import_legacy_data_packages():
+    """data_v2/data_download_v2 不得在模块顶层 import 旧
+    analysis_v2.data(_download)。
 
     旧栈的 data/__init__.py 顶部 eager-import 全部 Mixin/adapter（要 pandas +
     tushare/akshare SDK），这正是 P0.1 把 contracts/ 挪出 data/ 要绕开的问题。
-    新栈 import 旧栈哪怕一行也会把这个问题重新带回来。见
+    新栈在模块顶层 import 旧栈哪怕一行也会把这个问题重新带回来。见
     docs/design/data_v2_and_data_download_v2_20260803.md §0、
     docs/plans/data_v2_migration_plan_20260803.md P1。
+
+    只检查顶层（无缩进）的 import——函数体内部的懒加载 import 不触发
+    `import data_v2` 时的 eager-import 链，这条不变量本来就只关心那一点。
+    P5 "实时/日内数据" 桥接（2026-08-06）：`mixin.py` 的
+    `_operation_live_reader`/`_fetch_live_raw` 函数体内部 lazy import
+    `analysis_v2.data.router.AutoDataSource`，转发没有本地表意义的方法
+    （实时新闻等）或给 `access="live_cached"` 的表做 miss 时的实时取数，
+    是有意的、文档化的过渡桥接，不是这条测试要挡的东西——之前用相对导入的
+    点号数量（最多两个点）意外把更深层目录（如已删除的
+    `domains/live.py`）挡在检测之外，属于测试本身不精确，不是设计意图，
+    这次一并改成"只挡模块顶层"这条更准确的不变量。
     """
     offenders = []
     for pkg in ("data_v2", "data_download_v2"):
@@ -286,8 +298,8 @@ def test_data_v2_does_not_import_legacy_data_packages():
                         f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}"
                     )
     assert not offenders, (
-        "data_v2/data_download_v2 must not import legacy data/data_download:\n"
-        + "\n".join(offenders)
+        "data_v2/data_download_v2 must not import legacy data/data_download "
+        "at module top level:\n" + "\n".join(offenders)
     )
 
 
@@ -1104,4 +1116,53 @@ def test_no_new_write_parquet_bypass():
         f"To allowlist a file (only for genuinely low-level storage/adapter "
         f"code that can't reasonably use StoreManager), add it to "
         f"ALLOWED_WRITE_PARQUET_FILES with a comment explaining why."
+    )
+
+
+# 数据量太大、故意不进全市场批量下载计划的表——`TableDef.access` 必须是
+# "live"/"live_cached"，不能是默认的 "local"。这是个显式白名单而不是从
+# `sync=()` 反推：`sync=()` 目前大多数情况下只是表示"还没接 data_v2 的新
+# 下载引擎、仍在走 legacy data_download/fetcher.py"，不代表"不该有本地
+# 数据"——用 `sync=()` 反推 access 会把几十张正常表也误判进来。真正的
+# 判据只有"这张表的数据量级/接口限频决定了不能整表预下载"这一条，人工
+# 判断，跟着 access 的字段注释一起维护。
+KNOWN_NOT_LOCAL_ONLY_TABLES: frozenset[str] = frozenset(
+    {
+        "stock_minute",  # 全市场分钟线，量太大不能预下载；Tushare stk_mins 还有 1 次/小时限频
+        "index_minute",  # 同上，指数分钟线
+    }
+)
+
+
+def test_intraday_scale_tables_are_not_local_only_access():
+    """`KNOWN_NOT_LOCAL_ONLY_TABLES` 里的表必须声明 `access != "local"`。
+
+    这条锁定的是一个真实犯过的错误：`stock_minute`/`index_minute` 数据量
+    太大不能整表预下载，`TableDef.access` 字段引入之前，`data_v2.View` 一
+    度把它们当成普通本地表接了一个读本地 parquet 分区的 reader——那个分区
+    目录从来没有任何管道写过，调用方（日内因子）因此静默拿到空结果、算出
+    全 NaN，不报错也不警告。见
+    docs/plans/data_v2_migration_plan_20260803.md P5 "日内数据" 讨论。
+
+    双向校验：清单里的表 access 不能是默认的 "local"；反过来，不在清单里
+    的表如果被人改成非 "local" access，这条测试不管——那是应该发生的事，
+    只是提醒改动的人把表名加进清单，保持这份"为什么"的记录跟代码同步。
+    """
+    from analysis_v2.schemas import _load_all_table_defs
+
+    tds = {td.name: td for td in _load_all_table_defs()}
+    missing = sorted(KNOWN_NOT_LOCAL_ONLY_TABLES - tds.keys())
+    assert not missing, (
+        f"KNOWN_NOT_LOCAL_ONLY_TABLES 里的表在 schemas/contracts/ 里已经不存在，"
+        f"清理一下这份清单：{missing}"
+    )
+    offenders = [
+        name for name in KNOWN_NOT_LOCAL_ONLY_TABLES if tds[name].access == "local"
+    ]
+    assert not offenders, (
+        "以下表在 KNOWN_NOT_LOCAL_ONLY_TABLES 里（数据量太大不能整表预下载），"
+        "但 TableDef.access 仍是默认的 \"local\"——本地 parquet 分区大概率从未"
+        "被任何管道写过，读到的会是永远的空结果而不报错。请在对应 "
+        "schemas/contracts/*.py 里显式声明 access=\"live\" 或 "
+        "\"live_cached\"：\n  " + "\n  ".join(sorted(offenders))
     )

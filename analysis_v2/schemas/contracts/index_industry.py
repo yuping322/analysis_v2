@@ -91,6 +91,9 @@ TABLES = [
         route_category="daily_ohlcv",
         custom_storage=True,
         retry=RetrySpec(max_retries=1, backoff=1.0, backoff_factor=2.0),
+        # 同 market_data.py::stock_minute 的 access 注释：sync=() 只表示
+        # "没有批量下载计划"，不是"不该有本地缓存"。
+        access="live_cached",
     ),
     TableDef(
         name="index_monthly",

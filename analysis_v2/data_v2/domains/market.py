@@ -5,13 +5,16 @@
 必要妥协，见设计文档 §2.2.1）；这里只放 `TableDef` 表达不了的取数编排。
 
 P5 读取切换（2026-08-06）新增的读覆盖：`get_stock_daily`/`get_stock_minute`/
-`get_market_spot`/`get_index_daily`/`get_etf_hist`/`get_index_spot`——都是
+`get_market_spot`/`get_index_daily`/`get_etf_hist`/`get_index_spot`——大多是
 旧 `data/storage.py` 里手写、custom_storage=True 的方法，逐个照抄语义搬过来
 （不是重新设计），见 docs/plans/data_v2_migration_plan_20260803.md P5 执行
-记录。`get_index_daily`/`get_etf_hist`/`get_stock_minute` 三个用 glob 直读
-分区文件而不走 `manager.read()`，是照抄旧实现的既有做法（原因见旧代码注释：
-parquet 分区键列写入时已被剥离、需要按分区目录里的文件名/日期回填），不是
-本次引入的新模式。
+记录。`get_index_daily`/`get_etf_hist` 用 glob 直读分区文件而不走
+`manager.read()`，是照抄旧实现的既有做法（原因见旧代码注释：parquet 分区
+键列写入时已被剥离、需要按分区目录里的文件名/日期回填），不是本次引入的
+新模式。`get_stock_minute` 例外——P5 当天曾经也是照抄旧 glob 实现，复核
+发现那是把一个从未被写过的目录当成"本地缓存"，实际永远返回空、因子悄悄
+拿到 NaN；已改成 `access="live_cached"` 驱动的本地优先/miss 写穿实现，
+见该方法自己的 docstring。
 """
 
 from __future__ import annotations
@@ -21,7 +24,12 @@ import os
 from typing import TYPE_CHECKING, Any
 
 from ...data_download_v2.writer import write_table
-from ..mixin import DomainMixin, _default_reader, _etf_code_variants, _index_code_variants
+from ..mixin import (
+    DomainMixin,
+    _default_reader,
+    _etf_code_variants,
+    _index_code_variants,
+)
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -117,46 +125,38 @@ class MarketDataMixin(DomainMixin):
     def get_stock_minute(
         self: Any, symbol: str, date: str, freq: str = "5min"
     ) -> pd.DataFrame:
-        """5 分钟线等分钟级数据，`date=` 分区下可能有多个 symbol 各一个
-        parquet 文件，照抄旧 `storage.py::get_stock_minute`。"""
-        import pandas as pd  # noqa: PLC0415
+        """5 分钟线——`stock_minute` 声明 `access="live_cached"`（见
+        `schemas/contracts/market_data.py`）：本地有这个 (symbol, date, freq)
+        分区就直接读；miss 就用 `data_v2/sources/tushare.py::TushareSource`
+        发起一次真实请求、写穿回本地存储、再读一遍。
 
-        base = os.path.join(str(self.manager.base_dir), "daily", "stock_minute")
-        date_dir = os.path.join(base, f"date={date}")
-        if not os.path.isdir(date_dir):
-            return pd.DataFrame()
+        这里没有直接用通用的 `mixin.py::_live_cached_reader`（那个是标准
+        `symbol/start_date/end_date` 三参形状），是因为 `get_stock_minute`
+        历史上就是 `(symbol, date, freq)` 单点查询形状——真实调用点
+        （`factors/intraday_*.py` 等）都这样调用，不是本次改动引入的
+        非标准签名。跟通用 `_live_cached_reader` 共用同一套本地读/写穿
+        原语（`self.manager.read`/`write_table`/`_fetch_live_raw`），
+        只是入参形状不同，不重复发明"怎么判断本地有没有""怎么写穿"这套
+        逻辑本身。
 
-        parq = sorted(_glob.glob(os.path.join(date_dir, "*.parquet")))
-        if not parq:
-            return pd.DataFrame()
-        data_parquet = os.path.join(date_dir, "data.parquet")
-        if data_parquet in parq:
-            parq.sort(key=lambda p: (os.path.basename(p) != "data.parquet", p))
+        P5 之前的实现是直接 glob 读 `daily/stock_minute/date=*/` 下的原始
+        文件——但那个目录从来没有任何管道写过（`stock_minute` 的
+        `sync=()`，压根不在批量下载计划里），实际上永远返回空，是一次
+        静默回归（因子拿到空数据、算出全 NaN，不报错）。见
+        docs/plans/data_v2_migration_plan_20260803.md P5 "日内数据" 讨论。
+        """
+        from ...schemas.contracts.market_data import TABLES  # noqa: PLC0415
+        from ..mixin import _fetch_live_raw, _symbol_variants  # noqa: PLC0415
 
-        segs = []
-        for pf in parq:
-            try:
-                seg = pd.read_parquet(pf)
-            except Exception:
-                continue
-            if seg.empty:
-                continue
-            if "date" in seg.columns:
-                seg["date"] = pd.to_datetime(seg["date"])
-            seg.columns = seg.columns.str.lower().str.strip()
-            if "ts_code" in seg.columns:
-                seg = seg.rename(columns={"ts_code": "symbol"})
-            if "symbol" in seg.columns:
-                seg["symbol"] = seg["symbol"].str.lower().str.strip()
-                valid_syms = {symbol.lower().strip(), symbol.upper().strip()}
-                seg = seg[seg["symbol"].isin(valid_syms)]
-            if "freq" in seg.columns:
-                seg = seg[seg["freq"] == freq]
-            segs.append(seg)
+        td = next(t for t in TABLES if t.name == "stock_minute")
+        where = {"symbol": _symbol_variants(symbol), "date": date, "freq": freq}
+        df = self.manager.read(td.name, where=where)
+        if not df.empty:
+            return df.sort_values("time") if "time" in df.columns else df
 
-        if not segs:
-            return pd.DataFrame()
-        return pd.concat(segs, ignore_index=True)
+        raw = _fetch_live_raw(td.name, date, date, [symbol])
+        write_table(self.manager, td, raw)
+        return self.manager.read(td.name, where=where)
 
     def get_market_spot(self: Any, date: str) -> pd.DataFrame:
         """全市场快照，market_spot 缺列时回退拼 stock_daily + stock_valuation，

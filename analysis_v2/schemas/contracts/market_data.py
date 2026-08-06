@@ -170,6 +170,11 @@ TABLES = [
         primary_key=["symbol", "date", "time", "freq"],
         route_category="daily_ohlcv",
         custom_storage=True,
+        # sync=()（没有批量下载计划）是因为分钟线数据量太大不能全市场预下载，
+        # 不是"这张表不需要本地存储"——access="live_cached" 才是这层意图的
+        # 显式表达：查过的 (symbol, date) 落盘，重复查询不用再打上游。
+        # 见 docs/plans/data_v2_migration_plan_20260803.md P5 "日内数据" 讨论。
+        access="live_cached",
     ),
     TableDef(
         name="stock_monthly",

@@ -7,7 +7,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from ..mixin import DomainMixin, _index_code_variants, _symbol_variants, _warn_if_never_downloaded
+from ..mixin import (
+    DomainMixin,
+    _index_code_variants,
+    _symbol_variants,
+    _warn_if_never_downloaded,
+)
 
 if TYPE_CHECKING:
     import pandas as pd

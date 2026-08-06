@@ -139,6 +139,21 @@ class TableDef:
     source: str = "remote"  # "remote" = 走 DownloadSource；否则是上游表名（本地计算/转换）
     transform: Callable[[pd.DataFrame], pd.DataFrame] | None = None
 
+    # data_v2 View 读路径专用（P5 补充，2026-08-06）：声明这张表"真相在哪"，
+    # 跟 sync（"有没有批量下载计划"）是两个独立的轴，不要用 sync=() 反推
+    # access——历史上 stock_minute/index_minute 就是靠 sync=() 隐式表达
+    # "不落批量缓存"，但字面意思只是"没有下载计划"，View 一度因此被误当成
+    # 普通本地表接了本地 glob reader，这是本字段要杜绝的那类错误。
+    #   "local"（默认）：只读本地 parquet，没有就是没有，不联网。
+    #   "live"：没有本地表意义（如实时新闻/热度榜），每次调用都是一次真实
+    #     网络请求，不写本地、不缓存。
+    #   "live_cached"：本地有对应分区就读本地；miss 时发起一次真实请求，
+    #     写穿回本地存储再读回——用于日内分钟线这类"量太大不能全量预下载，
+    #     但查过的应该记住"的表。跟 skip_cache 是两回事：skip_cache 控制
+    #     AutoDataSource 自己的内存态调用结果缓存（秒级），access="live_cached"
+    #     控制的是本地 parquet 这层持久缓存。
+    access: str = "local"  # "local" | "live" | "live_cached"
+
 
 def resolve_route_method(td: TableDef) -> str:
     """路由用的方法名：始终能推导出一个名字（哪怕 provider_method 是 None 语义）。"""
