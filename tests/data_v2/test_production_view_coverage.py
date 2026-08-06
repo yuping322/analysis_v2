@@ -10,26 +10,22 @@
 from __future__ import annotations
 
 from analysis_v2.data_v2 import build_view
+from analysis_v2.data_v2.domains.live import LiveDataMixin
 from analysis_v2.data_v2.production import ALL_MIXINS
 from analysis_v2.schemas import _load_all_table_defs
 
-# 结构上无法用只读本地 View 表达、故意排除的方法（都已在各自模块/域文件的
-# docstring 里写明原因）：
-#   - get_interactive_qa / get_news_data / get_policy_news / get_realtime_hot /
-#     get_realtime_news：没有本地表，实现是实时代理调用外部数据源
-#   - get_market_anomalies / get_new_high_low_stat：snapshot 文件 + AKShare
-#     实时兜底，用户已决定不保留联网兜底，snapshot-only 版本本轮未做
-KNOWN_EXCLUDED = frozenset(
-    {
-        "get_interactive_qa",
-        "get_news_data",
-        "get_policy_news",
-        "get_realtime_hot",
-        "get_realtime_news",
-        "get_market_anomalies",
-        "get_new_high_low_stat",
-    }
-)
+# LiveDataMixin 的方法故意转发到真实网络请求（没有本地表可读，见该文件
+# docstring）——不在这个离线冒烟测试里调用，避免测试意外发起真实网络请求。
+# 它们的"能否解析"由 test_coverage_matches_legacy_storage_data_source_surface
+# 覆盖；真实联网行为不在本文件测试范围内（没有专门的 mock/token 门禁）。
+_LIVE_METHOD_NAMES = frozenset(k for k in LiveDataMixin.__dict__ if k.startswith("get_"))
+
+# 没有本地表、旧栈里本来就是直接联网的 7 个方法，全部由
+# `domains/live.py::LiveDataMixin` 转发到实时数据源（不是排除，是转发——
+# 见该文件 docstring）。128 个真实方法现在全部能在 View 上解析，这个集合
+# 保留为空，作为"以后如果又出现解析不到的方法，必须显式决定归哪一类"的
+# 显式断言，不能静默退化。
+KNOWN_EXCLUDED: frozenset[str] = frozenset()
 
 
 def _build_offline_production_view(tmp_path):
@@ -94,7 +90,7 @@ def test_resolved_methods_execute_without_crashing_on_empty_store(tmp_path):
     )
 
     crashed: list[tuple[str, str]] = []
-    for name in sorted(names):
+    for name in sorted(names - _LIVE_METHOD_NAMES):
         fn = getattr(view, name, None)
         if fn is None:
             continue

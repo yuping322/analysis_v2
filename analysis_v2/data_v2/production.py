@@ -17,6 +17,7 @@ from .domains.concept import ConceptDataMixin
 from .domains.corporate_event import CorporateEventDataMixin
 from .domains.financial import FinancialDataMixin
 from .domains.index_industry import IndexIndustryDataMixin
+from .domains.live import LiveDataMixin
 from .domains.macro import MacroDataMixin
 from .domains.market import MarketDataMixin
 from .domains.news_event import NewsEventDataMixin
@@ -40,6 +41,7 @@ ALL_MIXINS: tuple[type[DomainMixin], ...] = (
     NewsEventDataMixin,
     CorporateEventDataMixin,
     UnimplementedDataMixin,
+    LiveDataMixin,
 )
 
 

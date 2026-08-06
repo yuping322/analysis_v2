@@ -1068,6 +1068,41 @@ checksum 完全一致对拍（原计划 verify 标准，本轮改为"结构性�
 且第 4 条发现的 `_auto_generate_storage_readers` bug 目前仍然存在于旧栈里，
 如果旧栈还有其它调用方在用会继续受影响，这次只保证新入口不受影响）。
 
+**补做（同日，用户要求"一次都搞好"，把 121/128 补到 128/128）**：
+
+复核发现剩下 7 个"结构性排除"的方法并非真的没有归宿——`factors/
+{llm_factors,news_factors,news_sentiment_factor}.py`、`signals/
+{market_breadth,news_signals,llm_signals,events}.py` 里有真实调用点通过
+`self.data_source.get_<name>(...)` 使用它们，而 `self.data_source`
+（`factors/base.py`、`signals/base.py`）默认走
+`DataSourceContext.get_data_source()`——P5 主改动已经把这个全局默认值切到
+`View`，如果 `View` 不接这 7 个方法，这些因子/信号会从"能跑（默认源是
+`AutoDataSource` 时）"变成"必定 `AttributeError`"，是真实回归。
+
+进一步确认这 7 个从来就不是"本地表缺数据"，而是结构上就该转发：
+- `get_news_data`：连旧栈"只读本地、无兜底"的 `StorageDataSource` 自己的
+  手写方法体都是直接 `NewsNowDataSource().get_news_data(...)`——旧栈自己
+  都没打算让它变成本地读
+- `get_interactive_qa`/`get_policy_news`/`get_realtime_hot`/
+  `get_realtime_news`：`StorageDataSource` 从未覆盖，落到
+  `AbstractDataSource` 基类 `raise NotImplementedError`；真正能用的实现
+  只在 `AutoDataSource`（路由到 akshare/tushare）
+- `get_market_anomalies`/`get_new_high_low_stat`：设计上想走"snapshot
+  文件优先、AKShare 兜底"，但复核发现这个 snapshot 文件（
+  `data_cache/market_data/snapshot/*.parquet`）从来没有任何管道写过
+  ——不是"缓存缺数据"，是这条本地路径从未被生产过，实际生效的只有
+  AKShare 这一条
+
+新增 `data_v2/domains/live.py::LiveDataMixin`：每个方法体内部才
+lazy-construct `AutoDataSource()`（`get_news_data` 单独 lazy-construct
+`NewsNowDataSource()`，对齐旧栈自己的选择）并转发，`View`/
+`build_production_view()` 本身仍然构造零网络——只有真正调用这 7 个方法时
+才发起网络请求，这不是"给本地读兜底联网"（那条已被否决），是这几个方法
+本来就该有的唯一实现。`tests/data_v2/test_production_view_coverage.py`
+的 `KNOWN_EXCLUDED` 清空为空集（保留作为"以后再出现解析不到的方法必须
+显式分类"的断言），冒烟测试改为跳过 `LiveDataMixin` 的方法（避免离线测试
+意外发起真实网络请求）。**128/128 方法现在全部能在 `View` 上解析**。
+
 ---
 
 ## P6 收尾

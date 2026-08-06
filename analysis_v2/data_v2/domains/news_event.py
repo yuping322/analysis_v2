@@ -4,10 +4,9 @@
 `data/storage.py` 对应方法的语义而不是依赖通用 default reader 的 entity
 过滤（P5 读取切换，2026-08-06）。
 
-`get_interactive_qa`/`get_news_data`/`get_policy_news` 未纳入：这三个在旧栈
-里就没有本地表可读，实现是实时代理调用外部数据源（`NewsNowDataSource` 等），
-`View` 是只读本地缓存、不联网（用户 2026-08-06 明确决定"不保留联网兜底"），
-结构上表达不了，如实排除不强行做。
+`get_interactive_qa`/`get_news_data`/`get_policy_news` 不在这里：这三个在
+旧栈里就没有本地表可读，实现是实时代理调用外部数据源，转发逻辑见
+`domains/live.py::LiveDataMixin`（不是"排除"，是分类到另一个 mixin）。
 见 docs/plans/data_v2_migration_plan_20260803.md P5。
 """
 
