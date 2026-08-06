@@ -801,6 +801,89 @@ v2 能跑通"这个任务范围，且会继续消耗当天的配额），如实�
 
 ---
 
+## P4 之后：读路径切换准备（View 扩展，2026-08-06，用户要求，分三步）
+
+背景：`View`（`data_v2/mixin.py`）不是新的 `AutoDataSource`——它只对应旧栈里
+`StorageDataSource` 这一层（本地只读），没有 `AutoDataSource` 的多源路由/
+熔断/缓存/联网兜底。用户明确决定：**不保留联网兜底，一次做好**；`get_financial`
+这类领域读放 `data_v2/domains/`；长期目标是彻底没有 `AbstractDataSource`，
+不搭建"包来包去"的兼容层。基于这个决定重新评估了 128 个 `get_*` 方法：
+只有 87 个跟 `View` 自动生成的方法同名，其中只有 51 个签名跟 `View` 固定的
+`(symbol, start_date, end_date)` 三参形状兼容；`provider_method == get_<表名>`
+精确匹配的表是 0 张。真实调用点用 AST 精确统计（排除 pandas/dict 同名方法
+的噪音）：1511 处、79 个方法、173 个文件，但每个热门方法只有一种压倒性
+主导的调用形状（如 `get_stock_daily` 771 次里 747 次是
+`(symbol, end_date=, count=, adjust=)`），不需要覆盖全部 128 个方法就能
+让主链路可用。按这个结论做了三步（**不做实际读路径切换、不做
+`AbstractDataSource` 删除**，两者仍是 P5/P6 的范围）：
+
+**Step 1 — 扩展 `View._default_reader`**，让它原生支持主导调用形状而不用
+逐表写 domain 覆盖：
+- symbol 变体归一化（`000001.SZ` ↔ `sz000001` ↔ `000001`），照抄旧
+  `storage.py::_symbol_variants` 的规则（纯字符串逻辑，不依赖 pandas，
+  不违反本文件不 import `analysis_v2.data` 的边界）
+- `count`：按 entity（有 `storage_entity_col` 时）分组取最后 N 行，没有
+  entity 列时整体取最后 N 行
+- `**kwargs` 里凡是名字出现在 `primary_key` 里的（除 entity/date 外，如
+  `stock_daily` 的 `adjust`、`stock_minute` 的 `freq`）自动当等值过滤加进
+  `where`——不用为每张表手写 kwarg-to-where 样板
+- 日期列设为 `DatetimeIndex`（对齐旧 `_make_storage_reader` 里
+  `_set_date_index` 的行为，之前的默认实现没做这一步）
+- **本地数据缺失提示**（用户要求）：读到空结果时，用
+  `manager.list_partitions`/`manager.exists` 区分"这张表本地压根没有任何
+  分区"（未下载过）和"这次查询范围本身没数据"（如未来日期、新股历史区间）
+  ——只对前者打 `logger.warning`，提示 `analysis-v2 data sync` 先下载，
+  避免每次正常的空查询都刷警告
+
+同时修了一个真实 bug：`View.__getattr__` 原来先按方法名找 `TableDef`
+（`get_<name>` 反推表名），找不到就直接抛 `AttributeError`，mixin 覆盖
+根本轮不到检查——这对方法名不等于任何表名的覆盖（`get_valuation` 读的是
+`stock_valuation` 表）是致命的，改成先查 mixin 覆盖、查不到再按表名找。
+
+**Step 2 — 消除 dict/扁平面板返回值不一致导致的隐性风险**。`View` 对
+多 symbol 输入统一返回按 `symbol` 列拼好的扁平 DataFrame（没有 dict
+语义），旧 `AutoDataSource` 对多 symbol 输入返回 `dict[symbol, DataFrame]`。
+用 AST + grep 定位到 6 处真实消费 `get_stock_daily`/`get_valuation`
+返回值的调用点，其中 2 处（`style_value.py`）已经能处理两种形状；另外 4
+处（`factors/_vectorize.py::get_or_create_ctx`、`factors/base.py` 的
+`PanelContext` 构建、`etf_beta_score.py::_load_close_wide`、
+`vpt_windowed.py::_load_wide_panels`）只认 `isinstance(raw, dict)`，遇到
+扁平 DataFrame 会**静默**判定"取数失败"、返回空面板——这是全链路最危险的
+一点：不报错，只是让所有因子悄悄算出 NaN。新增
+`factors/_vectorize.py::coerce_symbol_panel_to_dict(raw)`，按 `symbol`
+列把扁平面板切回 dict，两种返回形状都能正确处理；4 个调用点全部接入。
+这一步在实际切换读路径之前就做，因为它不依赖" `data_source` 现在指向
+谁"——不管指向旧 `AutoDataSource`（继续返回 dict）还是未来的 `View`
+（返回扁平面板），行为都正确，属于纯粹的防御性修复。
+
+**Step 3 — `data_v2/domains/` 补齐方法名不等于表名、或返回类型不是
+DataFrame 的例外**（用户决定 B：领域读放 domains/，不搭兼容层）：
+- `domains/valuation.py::ValuationDataMixin.get_valuation`——真实表是
+  `stock_valuation`，主键 `[symbol, date]` 本身完全符合通用形状，直接复用
+  `_default_reader` 只是换个名字接上
+- `domains/financial.py::FinancialDataMixin.get_financial(symbol, table,
+  period)`——表名是 `financial_{table}` 拼出来的，且 `period` 非
+  "ttm" 时按 `report_type` 过滤，过滤后为空要退化成不过滤（同一份数据
+  可能只有另一种 report_type），两条都不是通用 default reader 能表达的
+- `domains/auxiliary.py::AuxiliaryDataMixin`——`get_trading_calendar`
+  （`result_type="datetime_index"`）、`get_st_stocks`（读 `st_history`
+  表，`result_type="list"`），两个返回类型都不是 DataFrame
+
+未做（明确排除，等主会话决定是否继续）：`get_stock_industry` 这类
+`OperationDef`（不是 `TableDef`，是实时/计算类操作，不是 View 的只读表
+模型能表达的）；其余 41 个 `View` 目前完全没有对应方法的 `get_*`（大多
+调用量很低，不在这次"让主链路可用"的范围内）。
+
+验收：新增 `tests/data_v2/test_view_read_extensions.py`（12 个离线测试，
+覆盖 symbol 归一化/count/adjust 过滤/日期索引/缺数据提示/三个 domain
+覆盖），加上既有 `tests/data_v2/`、`tests/data_download_v2/`、
+`tests/factors/test_production_fixes.py`/`test_strategy_a.py`/
+`test_cgo_factors.py` 共 157 个离线测试全部通过（排除 5 个受 Tushare IP
+配额限制的真实网络冒烟测试，跟本次改动无关，P4 阶段已知问题）。
+ruff/mypy 对改动文件无新增错误（对照改动前基线逐文件核对）。
+
+---
+
 ## P5 读取切换
 
 前面 P1–P4 只切了**写**。读还走旧 `storage.py` / `router.py`。这一步切读：
