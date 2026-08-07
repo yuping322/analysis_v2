@@ -41,10 +41,9 @@ class LiveSource(Protocol):
     目标。`View` 本身不决定这些方法具体怎么联网——具体实现由调用方注入
     （见 `build_view`/`build_production_view` 的 `live_source` 参数），
     保持 `mixin.py` 对 `analysis_v2.data` 零依赖，哪怕是懒加载也不引入。
-    生产环境的默认实现（桥接旧栈 `AutoDataSource` 路由）在
-    `data_v2/production.py::_LegacyRouterLiveSource`，不在这里——那是
-    P5→P6 过渡期的已知技术债，收敛在唯一一个文件里，将来要甩掉的话不用
-    动 `View`/`mixin.py`。
+    生产环境的默认实现在 `data_v2/production.py::_NewStackLiveSource`，
+    转发给 `data_v2/sources/live_operations.py::NewStackLiveOperations`，
+    不在这里——收敛在唯一一个文件里，将来实现变化不用动 `View`/`mixin.py`。
     """
 
     def call(self, method: str, *args: Any, **kwargs: Any) -> Any: ...

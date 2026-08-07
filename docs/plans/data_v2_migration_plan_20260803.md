@@ -1877,6 +1877,118 @@ legacy 引擎分支真的会用 `data_download/fetcher.py::DataFetcher`。这三
 系、CLI 默认引擎切到 v2），要么先把这几处依赖真正迁完。这是一个需要
 用户拍板的架构/产品决策，留给后续单独排期，不在本次会话内单方面决定。
 
+**用户决策（2026-08-07）**：先做完深层迁移再删——真正把三个桥接方法
+迁出 `router.py::AutoDataSource` 路由（不是重写 `NewsSentimentPipeline`/
+`ThemeLocalProvider` 本身，那两个子系统已确认零依赖、继续保留）、切换
+`DEFAULT_DATA_SOURCE` 默认值、评估 CLI 默认引擎切换的真实风险。
+
+### P6-B1 深化执行记录（2026-08-07）
+
+**1. news/theme 桥接迁出 `router.py`（真正解决，不是绕过）**
+
+调查发现：`get_policy_news`（Tushare `pro.npr()`，`tushare_adapter.py`
+主实现，`akshare_adapter.py` 的 `stock_news_main_cx` 只是兜底）、
+`get_realtime_news`（`akshare_adapter.py` 走
+`NewsSentimentPipeline().fetch_and_link()`）实现都很简单，真正的门槛
+不是"重写有多难"，是架构测试
+`test_legacy_data_reference_confined_to_production_bridge` 只允许
+`production.py` 引用旧栈——但 `NewsSentimentPipeline`（`data/news/`）和
+`ThemeLocalProvider`（`data/theme_provider.py`）本身在 P6-A2/A4 已确认
+对 `storage.py`/`router.py`/`_registry.py`/`data_download/fetcher.py`
+（四个真正要删除的目标）**零依赖**——直接 import 它们不会重新引入被
+删除目标的依赖，只是需要把这两个文件加进架构测试的允许清单。
+
+- `TushareSource.fetch_policy_news()`（`data_v2/sources/tushare.py`）：
+  跟旧栈同一个 `pro.npr()` 端点，同样列名映射。真实调用验证：当前 token
+  没有 `npr` 权限（"您没有接口(npr)访问权限"）——跟 `call_auction` 是
+  同一类"代码没问题、token 权限不够"的已知限制，不在代码里吞掉异常
+  （新栈"只做远程调用，不做防御性 fallback"的既有约定），测试按权限
+  异常 skip。
+- `NewStackLiveOperations._get_realtime_news()`：直接构造
+  `NewsSentimentPipeline().fetch_and_link()`。真实调用验证：7 条新闻，
+  正确 entity-link 到股票代码（`symbol_str` 列），全流程走通。
+- `NewStackLiveOperations._resolve_symbol_themes()`：直接构造
+  `ThemeLocalProvider().resolve_symbol_themes(symbol)`。**调查中发现一个
+  真实 bug（不是本次引入）**：旧栈里从来没有任何 adapter 真正覆盖过
+  `AbstractDataSource.resolve_symbol_themes`——`ThemeMixin` 的默认实现
+  只是 `warnings.warn(...)` + `return []`，`ThemeLocalProvider` 从未被
+  接进 `AutoDataSource` 路由。也就是说走旧栈 `_LegacyRouterLiveSource`
+  → `AutoDataSource().resolve_symbol_themes()` 这条路径时，**一直返回
+  空列表**，是个长期存在但没人注意到的死路径。这次改成直接调
+  `ThemeLocalProvider`，是真正的功能修复，不只是路径迁移。沙箱本地
+  `data_cache` 没有主题数据（`get_themes()` 返回 0 条），机制验证通过
+  （返回类型正确），数据本身的真实性依赖生产环境已下载的主题缓存。
+- `production.py::_LegacyRouterLiveSource` 改名为 `_NewStackLiveSource`，
+  删除 `from ..data.router import AutoDataSource` fallback 分支——
+  `call()` 现在纯转发给 `NewStackLiveOperations`，不再有任何 router.py
+  依赖。10 个真正会走到 `LiveSource.call()` 的 `OperationDef` 方法全部
+  由新栈覆盖。
+- `tests/test_architecture.py::ALLOWED_LEGACY_DATA_REFERENCE_FILES` 新增
+  `data_v2/sources/live_operations.py`（原来只有 `production.py`），带
+  详细注释说明这是明确评估过的例外，不是放开口子。
+- `tests/data_v2/test_live_operations_smoke.py`：原来的
+  `test_unsupported_method_raises_value_error` 用 `get_policy_news` 当
+  "不支持"的反例，现在这个方法支持了，改用不存在的假方法名；新增
+  `test_get_policy_news_real_fetch`/`test_get_realtime_news_real_fetch`/
+  `test_resolve_symbol_themes_returns_list` 三个真实调用测试。
+
+**2. `DEFAULT_DATA_SOURCE` 默认值切换（真正解决）**
+
+`_ensure_initialized()`（`data/__init__.py`）的 `"storage"`/`"session"`/
+`"auto"` 三个分支分别构造 `storage.py::StorageDataSource`、以
+`StorageDataSource` 为 base 的 `session_cache.py::SessionDataSource`、
+`router.py::AutoDataSource`——调查确认这不是死代码，`DEFAULT_DATA_SOURCE`
+默认值就是 `"storage"`（`core/config.py`），好几个 CLI 命令
+（`cli_commands/{_shared,data,factor/_compute_cmds,factor/api_audit}.py`）
+在用 `get_stock_daily` 等方法前会先调 `_ensure_initialized()`，默认配置
+下真的会走这条路径构造 `StorageDataSource`。
+
+真正解决方案：三个分支删除，`DEFAULT_DATA_SOURCE` 默认值改成 `"view"`
+（不匹配任何分支，走 `DataSourceContext.get_data_source()` 自带的懒加载
+`View` fallback——`core/data_context.py::_default_session_factory_impl`
+用 `build_production_view()` 构造 `base_ds`，`SessionDataSource` 包一层，
+读同一批 `data_cache/market_data` parquet 文件，跟被删的 "session" 分支
+做的事完全等价，只是数据源从 `StorageDataSource` 换成 `View`）。其余
+具名值（`akshare`/`tushare`/`eastmoney` 等，含 10 个未迁移 adapter）不受
+影响，仍是合法的显式覆盖配置。
+
+验证：`uv run python3 -c "..."` 真实冷启动跑
+`_ensure_initialized(); DataSourceContext.get_data_source()`，确认返回
+`session_cache.SessionDataSource`（包着 `View`，不是
+`StorageDataSource`），`get_stock_daily('000001.SZ', count=3)` 正确返回
+3 行真实数据。
+
+**3. CLI 默认引擎切换到 v2——调查后发现真实风险，改为部分实施**
+
+调查发现：`--engine v2` 当时刻意写到隔离的 `data_cache/market_data_v2/`
+目录，不是正式的 `data_cache/market_data/`——这是 P6-A1 阶段就定好的
+安全边界。如果直接把 CLI 默认值从 `"legacy"` 改成 `"v2"`，日常不带
+`--engine` 参数的 `data sync daily`/`bulk`/`all` 会静默停止写入真正的
+生产缓存目录，转而写到一个没人读的隔离目录——这是对现有数据管道的
+严重回归，不是纯粹的技术债清理，而且"全表多日连续生产验证"这件事本身
+超出沙箱环境能力范围。已如实向用户说明这个风险，用户选择：**把 v2
+写入目标改到正式 `market_data/`，但 CLI 默认引擎本身先不动**。
+
+执行：`_cmd_sync_v2_internal` 里 `v2_base_dir = CACHE_DIR /
+"market_data_v2"` 改成 `v2_base_dir = MARKET_DATA_DIR`（跟 legacy 引擎、
+`View` 读写同一个目录、同一套 `StoreManager` parquet 格式）。`--engine`
+参数默认值仍是 `"legacy"`，`data sync` 不带 `--engine` 的默认行为完全
+不变；只有用户显式传 `--engine v2` 时，产物才会真正落进生产目录（之前
+是落进隔离沙盒，现在是真的在写生产数据）。`--compare-legacy` 用的
+legacy 对拍临时目录（`CACHE_DIR/temp/v2_engine_verify/`）不受影响，
+仍然隔离。
+
+真实验证：`ANALYSIS_TUSHARE_TOKEN` 真实调用
+`analysis-v2 data sync --engine v2 --tables trading_calendar --start
+2026-01-01 --end 2026-08-07 --symbols 000001.SZ`，写入 219 行到
+`data_cache/market_data`；用 `View` 读回同一批数据，行数/字段/类型均
+正确。
+
+CLI 默认引擎本身（`data sync` 不带 `--engine` 时走 legacy）保持不变，
+`data_download/fetcher.py`（legacy 引擎实现）因此仍然是删除计划里唯一
+没解决的真实生产依赖——需要全表多日连续运行验证后才能评估要不要切换
+默认值，明确留给后续单独排期，不在本轮范围。
+
 ---
 
 ## 各阶段产出与体量估计

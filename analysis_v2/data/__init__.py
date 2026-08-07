@@ -209,38 +209,23 @@ def _ensure_initialized() -> None:
             )
         elif DEFAULT_DATA_SOURCE == "newsnow":
             _init_and_register("newsnow", NewsNowDataSource())
-        elif DEFAULT_DATA_SOURCE == "storage":
-            from analysis_v2.schemas import TABLES
-
-            from .storage import StorageDataSource
-
-            _init_and_register("storage", StorageDataSource(table_registry=TABLES))
-        elif DEFAULT_DATA_SOURCE == "session":
-            from datetime import date
-
-            from analysis_v2.schemas import TABLES
-
-            from ..core.config import LOOKBACK_DAYS
-            from ..core.symbols import _read_all_symbols_txt
-            from .session_cache import SessionDataSource
-            from .storage import StorageDataSource
-
-            base_ds = StorageDataSource(table_registry=TABLES)
-            symbols = _read_all_symbols_txt()
-            end_date = date.today().strftime("%Y-%m-%d")
-            _init_and_register(
-                "session",
-                SessionDataSource(
-                    base_ds, symbols, end_date, max_daily_count=LOOKBACK_DAYS
-                ),
-            )
-        elif DEFAULT_DATA_SOURCE == "auto":
-            try:
-                from .router import AutoDataSource
-
-                _init_and_register("auto", AutoDataSource())
-            except Exception as e:
-                logger.debug("AutoDataSource not available: %s", e)
+        # "storage"/"session"/"auto" 三个分支已在 P6-B1 深化（2026-08-07）
+        # 删除——分别构造 storage.py::StorageDataSource（P6 计划删除的
+        # 四个旧栈文件之一）、以 StorageDataSource 为 base_ds 的
+        # session_cache.py::SessionDataSource、router.py::AutoDataSource
+        # （同样计划删除）。三者都不再需要显式分支：`DataSourceContext.
+        # get_data_source()`（`core/data_context.py`）本身已经内建等价的
+        # View 版懒加载默认值——`_default_session_factory_impl` 用
+        # `data_v2.build_production_view()` 当 `base_ds` 构造
+        # `SessionDataSource`，跟这里删掉的 "session" 分支做的事完全一样，
+        # 只是数据源从 `StorageDataSource` 换成 `View`（读同一批 parquet
+        # 缓存，同一个 `data_cache/market_data` 目录，行为等价）。这里不再
+        # 匹配任何分支时会直接跳过 if/elif 链、`_initialized` 照常置
+        # True——不注册显式数据源，后续 `DataSourceContext.
+        # get_data_source()` 走那条内建 View fallback，不是遗漏。
+        # `DEFAULT_DATA_SOURCE` 默认值同步从 "storage" 改成 "view"（见
+        # core/config.py），"view" 不匹配任何分支，就是这条自然 fallback
+        # 的显式记号。
 
         _initialized = True
 

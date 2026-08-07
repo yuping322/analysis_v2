@@ -307,14 +307,22 @@ _LEGACY_DATA_IMPORT_ANY_INDENT_RE = _re.compile(
     r"^\s*(?:from|import)\s+(?:\.\.?)?(?:analysis_v2\.)?(data|data_download)\b"
 )
 
-# 唯一允许出现 analysis_v2.data 引用（哪怕是函数体内部懒加载）的文件——
-# P5→P6 过渡期的技术债收敛在这一处（`_LegacyRouterLiveSource`，桥接
-# OperationDef 方法到旧栈 AutoDataSource 路由），不允许散落到 mixin.py 或
-# domains/ 的任何角落。见 docs/plans/data_v2_migration_plan_20260803.md
-# P5 "LiveSource 协议注入" 讨论。
+# 唯一允许出现 analysis_v2.data 引用（哪怕是函数体内部懒加载）的文件。
+# `production.py::_NewStackLiveSource` 是 `LiveSource` 协议的生产装配点；
+# `sources/live_operations.py` 是 P6-B1 深化（2026-08-07）新增的——
+# `get_realtime_news`/`resolve_symbol_themes` 分别直接构造
+# `analysis_v2.data.news.news_sentiment_pipeline.NewsSentimentPipeline`/
+# `analysis_v2.data.theme_provider.ThemeLocalProvider`，这两个子系统已在
+# P6-A2/A4 确认对 storage.py/router.py/_registry.py/data_download/
+# fetcher.py（四个真正要删除的目标文件）零依赖，直接引用不会重新引入被
+# 删除目标的依赖，是明确评估过的例外，不是"图方便"。不允许散落到
+# mixin.py 或 domains/ 的任何角落。见
+# docs/plans/data_v2_migration_plan_20260803.md P5 "LiveSource 协议注入"
+# 讨论和 P6-B1 深化执行记录。
 ALLOWED_LEGACY_DATA_REFERENCE_FILES: frozenset[str] = frozenset(
     {
         "analysis_v2/data_v2/production.py",
+        "analysis_v2/data_v2/sources/live_operations.py",
     }
 )
 
@@ -323,8 +331,8 @@ def test_legacy_data_reference_confined_to_production_bridge():
     """`data_v2`/`data_download_v2` 里，只有
     `ALLOWED_LEGACY_DATA_REFERENCE_FILES` 里的文件可以引用旧栈
     `analysis_v2.data`（哪怕只是函数体内部懒加载）——这条比上面那条
-    "只挡模块顶层" 更严格，专门锁定"旧栈依赖只收敛在一个桥接点"这件事，
-    防止以后又有人为了图方便在 mixin.py/domains/ 里随手加一行 lazy
+    "只挡模块顶层" 更严格，专门锁定"旧栈依赖只收敛在极少数几个桥接点"这
+    件事，防止以后又有人为了图方便在 mixin.py/domains/ 里随手加一行 lazy
     import，把依赖重新打散。
     """
     offenders = []
@@ -344,7 +352,7 @@ def test_legacy_data_reference_confined_to_production_bridge():
     assert not offenders, (
         "以下文件引用了旧栈 analysis_v2.data，但不在 "
         "ALLOWED_LEGACY_DATA_REFERENCE_FILES 白名单里——旧栈依赖应该只收敛"
-        "在 _LegacyRouterLiveSource 桥接类里:\n" + "\n".join(offenders)
+        "在白名单列出的几个桥接点里:\n" + "\n".join(offenders)
     )
 
 _REPO_WIDE_LEGACY_DATA_IMPORT_RE = _re.compile(
@@ -418,17 +426,21 @@ _REPO_WIDE_SCAN_EXCLUDE_DIRS: tuple[str, ...] = (
 # 3. `router.py::set_default_timeout`（`cli_commands/{data,signal,
 #    factor/_meta_cmds}.py`）、`data_download`/`data_download.fetcher`
 #    （`cli_commands/data.py` 的 legacy `data download`/`data sync`
-#    默认引擎实现）、`_ensure_initialized`（`cli_commands/{_shared,data,
-#    factor/_compute_cmds,factor/api_audit}.py`）——`_ensure_initialized`
-#    真正读取 `DEFAULT_DATA_SOURCE` 环境变量（默认值就是
-#    `"storage"`，见 `core/config.py`），按配置显式构造对应旧栈 adapter
-#    （含 `StorageDataSource`/`AutoDataSource`），是真实生产行为、不是死
-#    代码；`data_download.DataFetcher`/`PLANS`/`DataDownloader` 是 CLI
-#    `--engine`（默认非 v2）分支的实现主体，用户要求"CLI 能兼容旧接口就
-#    兼容"。这三类都是删除 storage.py/router.py/data_download/fetcher.py
-#    前必须先解决（要么把 `DEFAULT_DATA_SOURCE` 默认值和 CLI 默认引擎切到
-#    v2、要么接受功能收窄）的真正阻塞点，是架构/产品决策，不是本轮机械
-#    修复能顺带做的，留给后续单独排期。
+#    **默认**引擎实现——`--engine v2` 已经在 P6-B1 深化（2026-08-07）改成
+#    写正式 `market_data/` 目录，但 `data sync` 不带 `--engine` 时仍然默认
+#    走这条 legacy 路径，用户明确要求"CLI 能兼容旧接口就兼容"，全表多日
+#    连续运行验证之前不改默认值）、`_ensure_initialized`
+#    （`cli_commands/{_shared,data,factor/_compute_cmds,factor/
+#    api_audit}.py`）——`_ensure_initialized` 里构造 `StorageDataSource`/
+#    `SessionDataSource`（以 `StorageDataSource` 为 base）/`AutoDataSource`
+#    的 "storage"/"session"/"auto" 三个分支已在 P6-B1 深化删除，
+#    `DEFAULT_DATA_SOURCE` 默认值同步从 `"storage"` 改成 `"view"`（见
+#    `core/config.py`）——`_ensure_initialized` 现在默认情况下不再构造任何
+#    旧栈 adapter，只有显式设置 `DEFAULT_DATA_SOURCE=akshare` 等具名值时
+#    才会（这是保留的合法配置能力，不是待清理的依赖）。剩下真正没解决的
+#    只有 `data_download.fetcher`——CLI 默认引擎本身没有切换（见上），
+#    是唯一还需要"架构/产品决策 vs 本轮不做"的阻塞点，留给全表多日验证
+#    完成后单独排期。
 # 4. `data.tushare_adapter`/`data.akshare_adapter`/`data.eastmoney_adapter`/
 #    `data.mock_adapter` 直接引用（`cli_commands/signal_routine.py`/
 #    `data_quality/{sources,verify}.py`/`scoring/etf/{_achievement_io,

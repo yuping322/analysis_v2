@@ -936,14 +936,17 @@ def _cmd_sync_v2_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR09
     `View.get_stock_list()`，跟 legacy 引擎"不传 symbols 就是全市场"的
     习惯一致）。
 
-    **产物仍然写到 `data_cache/market_data_v2/`，不是正式的
-    `data_cache/market_data/`。** 这是刻意保留的安全边界，不是遗漏——
-    把这条路径变成 `data sync daily/bulk/all` 的默认引擎，需要针对全部
+    **P6-B1 深化（2026-08-07）：产物目录从隔离的 `data_cache/
+    market_data_v2/` 改成正式的 `data_cache/market_data/`**（跟 legacy
+    引擎、`View`/`build_production_view()` 读的是同一个目录，同一套
+    `StoreManager` parquet 格式，落盘后两边可以互相读到对方写的数据）。
+    `--engine v2` 仍然只在显式传参时触发，`data sync` 不带 `--engine` 的
+    默认行为不变（仍是 `_cmd_sync_internal` 的 legacy `DataDownloader`
+    路径，见该函数）——只是"用户主动选 v2 引擎"这件事现在是真的在写生产
+    数据，不再是写一个没人读的隔离沙盒。切换默认引擎本身需要针对全部
     93 张表的真实多日连续运行验证（网络稳定性、Tushare/AKShare 配额、
     跟 legacy 产物的逐表逐列对拍），这些验证在当前开发环境的网络/配额
-    限制下做不完整，不能因为"结构上已经支持全部表"就当作已经验证过
-    生产可用性——这两件事不是同一回事，如实标注，留给有真实多日运行
-    条件时再决定要不要切换默认引擎。
+    限制下做不完整，不属于本次改动范围，留给有真实多日运行条件时再决定。
     """
     supported = _v2_supported_tables()
 
@@ -984,7 +987,7 @@ def _cmd_sync_v2_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR09
     start = str(start or end)
     end = str(end or start)
 
-    from analysis_v2.core.config import CACHE_DIR
+    from analysis_v2.core.config import MARKET_DATA_DIR
     from analysis_v2.data_download_v2 import FetchContext
     from analysis_v2.data_download_v2.production import download_and_write_managed
     from analysis_v2.data_v2 import build_production_view, build_view
@@ -1005,9 +1008,9 @@ def _cmd_sync_v2_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR09
         print(f"[engine=v2] 全市场 symbols 数: {len(symbols)}")
 
     all_table_defs = {td.name: td for td in _load_all_table_defs()}
-    v2_base_dir = CACHE_DIR / "market_data_v2"
+    v2_base_dir = MARKET_DATA_DIR
     print(f"[engine=v2] tables={tables} symbols={len(symbols)} 只 start={start} end={end}")
-    print(f"[engine=v2] 写入目录: {v2_base_dir}")
+    print(f"[engine=v2] 写入目录: {v2_base_dir}（正式生产目录）")
 
     tushare_source = TushareSource()
     akshare_source = AKShareSinaSource()
@@ -2604,9 +2607,10 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help=(
             "下载引擎（默认 legacy）。v2 走 data_v2/data_download_v2 新链路，"
             '支持 data_v2/sources/ 已覆盖的全部表（--tables 传具体表名或 '
-            '"all"），不传 --symbols 时默认全市场；产物写到独立的 '
-            "market_data_v2/ 目录，不碰正式的 market_data/——还没经过全表"
-            "多日连续运行验证，不是默认可用的生产替代"
+            '"all"），不传 --symbols 时默认全市场；产物写到正式的 '
+            "market_data/ 目录（跟 legacy 引擎、View 读同一批数据）——仍需"
+            "显式传 --engine v2 才会触发，还没经过全表多日连续运行验证，"
+            "不是 data sync 的默认引擎"
         ),
     )
     ps.add_argument(

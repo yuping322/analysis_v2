@@ -301,6 +301,44 @@ class TushareSource:
             return []
         return sorted(c for c in df["ts_code"].dropna().unique() if c)
 
+    def fetch_policy_news(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> pd.DataFrame:
+        """政策法规新闻——供 `OperationDef` `get_policy_news` 用。跟旧栈
+        `tushare_adapter.py::TushareDataSource.get_policy_news` 行为等价：
+        同一个 `pro.npr()` 端点，同样的列改名（pubtime→pub_date 等）。旧栈
+        akshare 侧的 `stock_news_main_cx` 按 tag 过滤只是 tushare 不可用时
+        的兜底，tushare 才是这张数据的主源，新栈只搬主源。
+
+        `pro.npr()` 是付费权限接口，真实调用验证过当前 token 没有权限
+        （"您没有接口(npr)访问权限"）——跟 `call_auction`（`stk_auction`）
+        是同一类"代码没问题，token 权限不够"的已知限制，不在这里吞掉异常
+        （新栈"只做远程调用，不做防御性 fallback"的既有约定，见模块
+        docstring），由调用方按需处理。
+        """
+        import pandas as pd  # noqa: PLC0415
+
+        pro = self._ensure_pro()
+        params: dict[str, str] = {}
+        if start_date:
+            params["start_date"] = start_date.replace("-", "")
+        if end_date:
+            params["end_date"] = end_date.replace("-", "")
+        df = pro.npr(**params)
+        if df is None or df.empty:
+            return pd.DataFrame()
+        col_map = {
+            "pubtime": "pub_date",
+            "title": "title",
+            "url": "url",
+            "puborg": "org",
+            "ptype": "ptype",
+        }
+        df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+        if "pub_date" in df.columns:
+            df["pub_date"] = pd.to_datetime(df["pub_date"], errors="coerce").dt.normalize()
+        return df
+
     def _fetch_market_spot(
         self, pro: Any, start: str | None, end: str | None
     ) -> pd.DataFrame:

@@ -23,28 +23,42 @@ get_esg_rating` 的真实网络实现。已在 `unimplemented.py` 移除该壳�
 现在走这里的新栈实现（不支持时仍可回退 `_LegacyRouterLiveSource` →
 `AutoDataSource`，但新栈已覆盖全部 5 个源，不会触发回退）。
 
-`get_policy_news`/`get_realtime_news` 没有实现——旧栈里这两个分别是
-"多层 fallback"、"依赖 NewsSentimentPipeline 整套子系统（
-`analysis_v2/data/news/`，非本次删除的 4 个旧栈文件之一，但架构测试
-`test_legacy_data_reference_confined_to_production_bridge` 只允许
-`production.py` 引用 legacy `analysis_v2.data`，这里不能直接 import）"，
-真要搬需要先把 `NewsSentimentPipeline` 本身迁出 `analysis_v2.data`，
-工作量超出这个文件的范围，如实标记为未做，不强行拼一个不完整的版本。
-`resolve_symbol_themes` 也没实现——它在旧栈里根本不是网络操作
-（`ThemeLocalProvider` 读本地文件），被声明成 `OperationDef` 是历史遗留，
-不属于这个文件要解决的问题。
+**P6-B1 深化（2026-08-07）补齐最后 3 个：** `get_policy_news`（Tushare
+`pro.npr()`，见 `TushareSource.fetch_policy_news`——旧栈 akshare 侧的
+`stock_news_main_cx` 按 tag 过滤只是 tushare 不可用时的兜底，tushare 才是
+主源，只搬主源不搬兜底）、`get_realtime_news`（直接构造
+`analysis_v2.data.news.news_sentiment_pipeline.NewsSentimentPipeline`
+调 `fetch_and_link()`）、`resolve_symbol_themes`（直接构造
+`analysis_v2.data.theme_provider.ThemeLocalProvider` 调
+`resolve_symbol_themes(symbol)`——这个方法在旧栈里根本不是网络操作，
+`ThemeLocalProvider` 纯读本地 parquet/JSON 文件，被声明成 `OperationDef`
+是历史遗留；而且旧栈里从来没有任何 adapter 真正覆盖过
+`AbstractDataSource.resolve_symbol_themes`——`ThemeMixin` 的默认实现只是
+warn+返回 `[]`，`ThemeLocalProvider` 从未接进 `AutoDataSource` 路由，
+`_LegacyRouterLiveSource` 走旧路径时这个方法其实一直返回空列表；这里改成
+直接调 `ThemeLocalProvider` 是真正修复，不只是路径迁移）。
 
-见 docs/plans/data_v2_migration_plan_20260803.md P5/P6 "C：真正删除
-router.py 的隐式联网 fallback" 讨论——这个文件让 9 个原本 100% 依赖
-`_LegacyRouterLiveSource`/`AutoDataSource` 的方法里，有 6 个不再需要那条
-路径（外加从 unimplemented.py 移出的 get_esg_rating/get_stock_list 两个
-分类修复）；`production.py::_LegacyRouterLiveSource` 仍然是其余
-`get_policy_news`/`get_realtime_news`/`resolve_symbol_themes` 三个方法
-唯一的实现来源，删除 `router.py` 本身不在这个文件的范围内——引用
-`data.storage`/`data.router`/`data._registry`/`AutoRegistry` 的地方全仓库
-有 217 处 / 121 文件（以 `scripts/`、`tests/` 为主），不是 data_v2 一个包
-能决定删不删的。精确统计见
-`docs/plans/data_v2_migration_plan_20260803.md` P6 前置条件小节。
+`NewsSentimentPipeline`/`ThemeLocalProvider` 所在的 `data/news/`、
+`data/theme_provider.py` 已经在 P6-A2/A4 核实过对
+`storage.py`/`router.py`/`_registry.py` 的 `AutoRegistry` 派生逻辑/
+`data_download/fetcher.py`（四个真正要删除的目标）**零依赖**——
+`NewsSentimentPipeline` 只依赖同包内 `entity_linking`/`sentiment_scorer`
+和 `data/newsnow_adapter.py`（后者依赖 `_registry.py::SourceSpec`/
+`SourceBinding`/`abstract_data_source.py::NewsMixin`，这两个是"注册基础
+设施"永久保留部分，不是待删除部分，跟 10 个保留 adapter 依赖
+`AbstractDataSource` 是同一类）；`ThemeLocalProvider` 只依赖
+`core/config.py`，零 legacy 依赖。所以这里直接 import 它们，不经过
+`router.py::AutoDataSource`，不会重新引入对四个目标文件的依赖——已加进
+`tests/test_architecture.py::ALLOWED_LEGACY_DATA_REFERENCE_FILES`（跟
+`production.py` 一样，允许在 `data_v2` 包内桥接这两个确认零依赖的旧栈
+子系统，不是放开口子）。
+
+至此 10 个真正会走到 `LiveSource.call()` 的 `OperationDef` 方法
+（`get_market_anomalies`/`get_new_high_low_stat`/`get_realtime_hot`/
+`get_block_trade`/`get_interactive_qa`/`get_esg_rating`/`get_stock_list`/
+`get_policy_news`/`get_realtime_news`/`resolve_symbol_themes`）全部有
+新栈实现，`production.py::_LegacyRouterLiveSource` 不再需要
+`from ..data.router import AutoDataSource` 这条 fallback——见该文件改动。
 """
 
 from __future__ import annotations
@@ -60,6 +74,9 @@ _SUPPORTED_METHODS = frozenset(
         "get_interactive_qa",
         "get_esg_rating",
         "get_stock_list",
+        "get_policy_news",
+        "get_realtime_news",
+        "resolve_symbol_themes",
     }
 )
 
@@ -221,3 +238,35 @@ class NewStackLiveOperations:
         from .tushare import TushareSource  # noqa: PLC0415
 
         return TushareSource().fetch_stock_list()
+
+    def _get_policy_news(
+        self, start_date: str | None = None, end_date: str | None = None
+    ) -> Any:
+        from .tushare import TushareSource  # noqa: PLC0415
+
+        return TushareSource().fetch_policy_news(start_date=start_date, end_date=end_date)
+
+    def _get_realtime_news(
+        self, sources: list[str] | None = None, limit_per_source: int = 20
+    ) -> Any:
+        import pandas as pd  # noqa: PLC0415
+
+        from analysis_v2.data.news.news_sentiment_pipeline import (  # noqa: PLC0415
+            NewsSentimentPipeline,
+        )
+
+        # `sources` 跟旧栈一样未被 NewsSentimentPipeline 使用（固定拉取
+        # self.finance_sources 里的金融源列表），保留形参只为跟 OperationDef
+        # 签名一致。
+        del sources
+        try:
+            pipeline = NewsSentimentPipeline()
+        except ImportError:
+            return pd.DataFrame()
+        df = pipeline.fetch_and_link(limit_per_source=limit_per_source)
+        return df if df is not None else pd.DataFrame()
+
+    def _resolve_symbol_themes(self, symbol: str) -> Any:
+        from analysis_v2.data.theme_provider import ThemeLocalProvider  # noqa: PLC0415
+
+        return ThemeLocalProvider().resolve_symbol_themes(symbol)
