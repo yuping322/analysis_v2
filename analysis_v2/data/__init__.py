@@ -104,9 +104,12 @@ from .provider_registry import discover_methods
 
 # 数据源适配器 - 懒加载（避免 akshare/py_mini_racer 在 ARM macOS 崩溃）
 # 实际 import 由 __getattr__ 或 _ensure_initialized 按需触发
-from .storage import (
-    StorageDataSource,  # 唯一非懒加载的（纯 parquet 读取，无 akshare 依赖）
-)
+#
+# StorageDataSource 原来是"唯一非懒加载的"（纯 parquet 读取，无 akshare
+# 依赖，之前没有理由懒加载）。P6（2026-08-07）改成跟其它 adapter 一样走
+# _ADAPTER_CLASSES 懒加载——storage.py 是 P6 计划删除的 4 个旧栈文件之一
+# （功能已被 data_v2.View 取代），不能再让它在每次 `import analysis_v2.data`
+# 时被 eager import，否则 storage.py 删除前必须先解决这一处。
 
 # JoinQuant 适配器（如果 jqdatasdk/jqdata 可用）
 try:
@@ -146,6 +149,7 @@ _ADAPTER_CLASSES = {
     "TushareDataSource": "tushare_adapter",
     "EFinanceDataSource": "efinance_adapter",
     "NewsNowDataSource": "newsnow_adapter",
+    "StorageDataSource": "storage",
 }
 
 # 自动初始化数据源（延迟到首次调用 API 时执行）
@@ -242,15 +246,61 @@ def _ensure_initialized() -> None:
 
 
 # 暴露的便捷 API 方法（懒加载绑定到当前数据源）。
-# 从 AutoRegistry 派生：每个 Mixin 的 TableDef/OperationDef 声明了自己的
-# api_expose，router.py 导入时还会补上 8 个没有 Mixin 归属的 legacy operation
-# （get_dividend_plan 等）。import router 是为了复用它已经触发过的那次
-# register_legacy_operations（避免这里再调用一次导致"重复登记"报错），不是
-# 为了用 router 模块本身。
-from . import router as _router
-from ._registry import AutoRegistry as _AutoRegistry
+#
+# P6（2026-08-07）之前，这里是 `from . import router as _router` +
+# `AutoRegistry.get().build().api_methods`——router.py 导入时会补上 7 个
+# 没有 Mixin 归属的 legacy operation（get_dividend_plan 等），".build()"
+# 再从全部已登记的 TableDef/OperationDef 派生出暴露方法集合。这个写法的
+# 副作用是：只要 `import analysis_v2.data`（哪怕只想用一个不相关的符号），
+# 就会把 router.py 整个 eager import 一遍——这是 router.py 能否删除的
+# 第一道真实阻塞点（比任何单个模块对 router.py 的直接引用都根本），已在
+# 迁移计划文档 P6 执行记录里记录。
+#
+# 现在直接从 schemas（零依赖契约层，不经过 AutoRegistry/router.py）派生：
+# `_load_all_table_defs()`/`_load_all_operation_defs()` 是同一份
+# TableDef/OperationDef 的唯一事实源，`api_expose` 字段的语义完全不变。
+# 7 个没有 Mixin 归属的 legacy operation 名字直接写死在这里（不是"重新
+# 发明一个新的登记系统"——这 7 个方法本来就不是从任何契约声明派生的，
+# 见 `router.py::_LEGACY_OPERATIONS` 的注释：它们直接写在 AbstractDataSource
+# 类体上，或者只在个别 adapter 上临时实现，从未进入过任何接口定义）。
+from ..schemas import (
+    _load_all_operation_defs as _load_ops,
+)
+from ..schemas import (
+    _load_all_table_defs as _load_tables,
+)
+from ..schemas.base import resolve_route_method as _method_for_table
 
-_API_METHODS = _AutoRegistry.get().build().api_methods
+# router.py::_LEGACY_OPERATIONS 里没有 Mixin 归属、因此不在任何
+# schemas/contracts/*.py OPERATIONS 声明里的方法名（get_stock_list 已在
+# P6 期间补齐了真正的 OperationDef 声明，从这个列表移除，见 P6 执行记录）。
+# 注意 get_fund_share 原声明 api_expose=False，不进 _API_METHODS——照抄这个
+# 差异，不是遗漏。
+_ORPHAN_LEGACY_API_METHODS = frozenset(
+    {
+        "get_dividend_plan",
+        "get_stock_comment",
+        "get_technical_ranking",
+        "is_available",
+        "get_sector_fund_flow",
+        "get_stock_hk_daily",
+    }
+)
+
+
+def _build_api_methods() -> list[str]:
+    methods: set[str] = set(_ORPHAN_LEGACY_API_METHODS)
+    for td in _load_tables():
+        if td.api_expose:
+            methods.add(_method_for_table(td))
+            methods.update(td.aliases)
+    for op in _load_ops():
+        if op.api_expose:
+            methods.add(op.method)
+    return sorted(methods)
+
+
+_API_METHODS = _build_api_methods()
 
 
 _GETTING_ATTR = False

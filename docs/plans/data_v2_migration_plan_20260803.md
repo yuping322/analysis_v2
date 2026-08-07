@@ -1516,6 +1516,90 @@ not akshare_live"` → 189 passed / 6 failed（4 个既有 test_architecture.py
 
 ---
 
+### P6 用户决策与范围修正（2026-08-07）
+
+用户明确了三点，覆盖之前"全部 10 个非 tushare/akshare adapter 都不动"的
+默认假设：
+
+1. `mootdx_adapter.py` 需要真正迁移到 `data_v2/sources/`（它是实时数据源，
+   不是"暂不管"的一次性脚本依赖）；`lixinger`/`eastmoney`/`joinquant`/
+   `ricequant`/`thsquant`/`bigquant`/`jk2bt`/`efinance`/`tickflow`/
+   `baostock` 十个 adapter 保持不动。
+2. `scripts/`/`tests/` 不重写、不迁移——旧栈删除后，仍引用被删代码的
+   `scripts/`/`tests/` 文件直接删除。
+3. CLI 命令：能兼容旧接口就兼容，不行就重写，不强求双跑对拍验证。
+
+#### 关键架构发现：`_registry.py` 不能整个删除，`data/__init__.py` 才是真正的第一阻塞点
+
+深入检查后发现两处会改变删除范围的事实（原 P6 提示词/前置条件小节没有
+覆盖到）：
+
+**1. `_registry.py`（522 行）里混着两类完全不同的东西：**
+
+- **登记基础设施**：`RegistryError`/`SourceBinding`/`SourceSpec`/
+  `RegistryMeta`/`AutoRegistry.__init__`/`.get`/`.register_mixin`。
+  `abstract_data_source.py` 全部 15 个 Mixin 都用
+  `metaclass=RegistryMeta`，类定义时自动调用
+  `AutoRegistry.get().register_mixin(...)`——这是 Python 类体执行时的
+  副作用，不是"要不要用"的选择。只要 `AbstractDataSource`
+  还活着（保留的 10 个 adapter 都继承它），这部分就必须活着。
+  另外 `lixinger`/`eastmoney`/`joinquant`/`efinance`/`tickflow`/
+  `baostock` 六个保留 adapter 的模块顶层直接 `from ._registry import
+  SourceBinding, SourceSpec`（声明自己的 `SOURCE_SPEC` 常量），这两个
+  dataclass 也必须保留可 import。
+- **路由推导逻辑**：`AutoRegistry.build()`/`_do_build()`/`RegistrySnapshot`
+  /全部 `_build_*` 私有方法（约 300 行，文件主体）。实测这部分的唯一
+  调用方是 `router.py`（3 处 `.build()`）和 `data_download/plans.py`
+  （1 处，供 legacy 下载编排用）——两者都在计划删除范围内。`router.py`/
+  `data_download/plans.py`/`fetcher.py`/`downloader.py` 删除后，这部分
+  变成真正的死代码，可以安全删除。
+
+  **结论**：`_registry.py` 不是"删或留"的二选一，是"留 ~1/5（登记基础
+  设施），删 ~4/5（路由推导逻辑）"。
+
+**2. `analysis_v2/data/__init__.py` 自己在模块级 eager import `router.py`**
+（原代码第 250 行 `from . import router as _router`），且理由是真实的：
+`_API_METHODS`（供 `from analysis_v2.data import get_stock_daily` 这类
+顶层便捷函数用）原来直接依赖
+`AutoRegistry.get().build().api_methods`，而 `router.py` 会补上 7 个
+没有 Mixin 归属的 legacy operation（`get_dividend_plan` 等）。这意味着
+**任何代码只要 `import analysis_v2.data`（哪怕只想用一个不相关的符号），
+就会把 `router.py` 整个 eager import 一遍**——这是比任何单个模块对
+`router.py` 的直接引用都更根本的阻塞点，原 P6 依赖面统计没有覆盖到这
+一处（它是包级隐式副作用，grep 引用计数不会暴露）。
+
+**已修复（这次会话，见对应 commit）**：
+
+- `data/__init__.py::_API_METHODS` 改成直接从 `schemas._load_all_table_defs()`/
+  `_load_all_operation_defs()`（零依赖契约层）派生，7 个没有 Mixin 归属的
+  legacy operation 名字改成本文件内的字面量常量（不是重新发明登记系统——
+  这 7 个方法本来就不从任何契约声明派生）。**验证：新旧 `_API_METHODS`
+  集合逐一比对完全相同**（包括 `get_fund_share` 因为原声明
+  `api_expose=False` 而不在集合里这个细节也照抄对了）。
+- `StorageDataSource` 原来是模块顶层唯一非懒加载的 adapter（"纯 parquet
+  读取，无 akshare 依赖，没理由懒加载"），改成跟其它 adapter 一样进
+  `_ADAPTER_CLASSES` 懒加载表——`storage.py` 是计划删除的文件之一，不能
+  再让它在每次 `import analysis_v2.data` 时被强制加载。
+- 验证：`import analysis_v2.data` 后 `sys.modules` 里确认
+  `analysis_v2.data.router`/`analysis_v2.data.storage` 都不再被 eager
+  加载；懒加载路径（`d.StorageDataSource`）仍然正确工作。
+
+**这一发现对 P6 步骤2范围的实际影响**：原计划里"A2/A4：把 `news/`/六个
+小工具模块搬到新位置"的必要性被削弱——既然 `analysis_v2/data/` 包本身
+不会消失（要托管保留的 10 个 adapter + 精简后的 `_registry.py`/
+`abstract_data_source.py`），大多数小模块（`event_live.py`/
+`stock_pools.py`/`theme_provider.py`/`panel_loader.py`/`_error.py`/
+`provider_registry.py`）**不需要物理搬家**，只需要原地修掉自己对
+`storage.py`/`router.py`/`data_download/fetcher.py` 三个真正要删除的
+文件的引用（例如 `event_live.py` 把默认 `AutoDataSource()` 换成
+`build_production_view()`）。真正需要搬家的只有 `DataSourceContext`
+（已完成，77 处引用值得单独搬）和 `mootdx_adapter.py`（用户明确要求
+真正迁移，不是原地修补）。`data/news/` 子系统（3498 行，NLP 流水线）
+是否需要物理搬家还要单独评估——它现在的引用面（31 处）本身不依赖
+`storage.py`/`router.py`，原地保留可能同样可行，留到实际处理时判断。
+
+---
+
 ## 各阶段产出与体量估计
 
 | 阶段 | 新增代码 | 删除代码 | 可独立交付 |
