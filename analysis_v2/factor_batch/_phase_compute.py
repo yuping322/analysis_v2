@@ -846,7 +846,7 @@ def _phase_raw(
     # ── 初始化 SessionDataSource 加速 raw_ 数据读取 ──
     from ..core.data_context import DataSourceContext
     from ..data.session_cache import SessionDataSource
-    from ..data_v2 import build_production_view
+    from ..data import build_production_view
 
     current_ds = DataSourceContext.get_data_source()
     restore = False

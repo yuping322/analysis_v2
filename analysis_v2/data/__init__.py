@@ -6,6 +6,15 @@ Data 模块 - 数据适配层与便捷获取函数
 使用方式:
     from analysis_v2.data import get_stock_daily, get_valuation
     df = get_stock_daily("000001.SZ", count=100)
+
+P6-B3（2026-08-07）：`data_v2`（`domains/`/`sources/`/`mixin.py`/
+`production.py`，唯一导出冻结公共 API：`DomainMixin`/`LiveSource`/`View`/
+`build_production_view`/`build_view`）并入本包，`_v2` 后缀退役——迁移期间
+用后缀区分新旧两条读路径，旧路径（`abstract_data_source.py` 的 15 个
+Mixin + 10 个未迁移 adapter）仍在，跟新栈 `View` 共存于同一个
+`analysis_v2.data` 命名空间下，不冲突（不同子模块，`__all__` 无重名）。
+见 docs/design/data_v2_and_data_download_v2_20260803.md、
+docs/plans/data_v2_migration_plan_20260803.md P6-B3 执行记录。
 """
 
 from __future__ import annotations
@@ -95,6 +104,10 @@ from .abstract_data_source import (
     TradingEventMixin,
     ValuationMixin,
 )
+
+# data_v2 唯一导出冻结公共 API（P6-B3 并入，见上方模块 docstring）
+from .mixin import DomainMixin, LiveSource, View, build_view
+from .production import build_production_view
 
 # Module-level alias so `from ..data import get_data_source` works
 get_data_source = DataSourceContext.get_data_source
@@ -324,6 +337,12 @@ __all__ = [
     "AdjustType",
     "MinuteFreq",
     "IndustryLevel",
+    # data_v2 唯一导出冻结公共 API（P6-B3 并入）
+    "DomainMixin",
+    "LiveSource",
+    "View",
+    "build_production_view",
+    "build_view",
     # 类别 Mixin
     "MarketDataMixin",
     "RealTimeMixin",

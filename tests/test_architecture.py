@@ -258,118 +258,33 @@ def test_strategies_does_not_import_ml():
     assert not offenders, "strategies/ must not import ml:\n" + "\n".join(offenders)
 
 
-_LEGACY_DATA_IMPORT_RE = _re.compile(
-    r"^(?:from|import)\s+(?:\.\.?)?(?:analysis_v2\.)?(data|data_download)\b"
-)
-
-
-def test_data_v2_does_not_eagerly_import_legacy_data_packages():
-    """data_v2/data_download_v2 不得在模块顶层 import 旧
-    analysis_v2.data(_download)。
-
-    旧栈的 data/__init__.py 顶部 eager-import 全部 Mixin/adapter（要 pandas +
-    tushare/akshare SDK），这正是 P0.1 把 contracts/ 挪出 data/ 要绕开的问题。
-    新栈在模块顶层 import 旧栈哪怕一行也会把这个问题重新带回来。见
-    docs/design/data_v2_and_data_download_v2_20260803.md §0、
-    docs/plans/data_v2_migration_plan_20260803.md P1。
-
-    只检查顶层（无缩进）的 import——函数体内部的懒加载 import 不触发
-    `import data_v2` 时的 eager-import 链，这条不变量本来就只关心那一点。
-    P5 "实时/日内数据" 桥接（2026-08-06）：`mixin.py` 的
-    `_operation_live_reader`/`_fetch_live_raw` 函数体内部 lazy import
-    `analysis_v2.data.router.AutoDataSource`，转发没有本地表意义的方法
-    （实时新闻等）或给 `access="live_cached"` 的表做 miss 时的实时取数，
-    是有意的、文档化的过渡桥接，不是这条测试要挡的东西——之前用相对导入的
-    点号数量（最多两个点）意外把更深层目录（如已删除的
-    `domains/live.py`）挡在检测之外，属于测试本身不精确，不是设计意图，
-    这次一并改成"只挡模块顶层"这条更准确的不变量。
-    """
-    offenders = []
-    for pkg in ("data_v2", "data_download_v2"):
-        pkg_dir = _REPO_ROOT / "analysis_v2" / pkg
-        if not pkg_dir.exists():
-            continue
-        for path in sorted(pkg_dir.rglob("*.py")):
-            for lineno, line in enumerate(
-                path.read_text(encoding="utf-8").splitlines(), 1
-            ):
-                if _LEGACY_DATA_IMPORT_RE.match(line):
-                    offenders.append(
-                        f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}"
-                    )
-    assert not offenders, (
-        "data_v2/data_download_v2 must not import legacy data/data_download "
-        "at module top level:\n" + "\n".join(offenders)
-    )
-
-
-_LEGACY_DATA_IMPORT_ANY_INDENT_RE = _re.compile(
-    r"^\s*(?:from|import)\s+(?:\.\.?)?(?:analysis_v2\.)?(data|data_download)\b"
-)
-
-# 唯一允许出现 analysis_v2.data 引用（哪怕是函数体内部懒加载）的文件。
-# `production.py::_NewStackLiveSource` 是 `LiveSource` 协议的生产装配点；
-# `sources/live_operations.py` 是 P6-B1 深化（2026-08-07）新增的——
-# `get_realtime_news`/`resolve_symbol_themes` 分别直接构造
-# `analysis_v2.data.news.news_sentiment_pipeline.NewsSentimentPipeline`/
-# `analysis_v2.data.theme_provider.ThemeLocalProvider`，这两个子系统已在
-# P6-A2/A4 确认对 storage.py/router.py/_registry.py/data_download/
-# fetcher.py（四个真正要删除的目标文件）零依赖，直接引用不会重新引入被
-# 删除目标的依赖，是明确评估过的例外，不是"图方便"。不允许散落到
-# mixin.py 或 domains/ 的任何角落。见
-# docs/plans/data_v2_migration_plan_20260803.md P5 "LiveSource 协议注入"
-# 讨论和 P6-B1 深化执行记录。
-ALLOWED_LEGACY_DATA_REFERENCE_FILES: frozenset[str] = frozenset(
-    {
-        "analysis_v2/data_v2/production.py",
-        "analysis_v2/data_v2/sources/live_operations.py",
-    }
-)
-
-
-def test_legacy_data_reference_confined_to_production_bridge():
-    """`data_v2`/`data_download_v2` 里，只有
-    `ALLOWED_LEGACY_DATA_REFERENCE_FILES` 里的文件可以引用旧栈
-    `analysis_v2.data`（哪怕只是函数体内部懒加载）——这条比上面那条
-    "只挡模块顶层" 更严格，专门锁定"旧栈依赖只收敛在极少数几个桥接点"这
-    件事，防止以后又有人为了图方便在 mixin.py/domains/ 里随手加一行 lazy
-    import，把依赖重新打散。
-    """
-    offenders = []
-    for pkg in ("data_v2", "data_download_v2"):
-        pkg_dir = _REPO_ROOT / "analysis_v2" / pkg
-        if not pkg_dir.exists():
-            continue
-        for path in sorted(pkg_dir.rglob("*.py")):
-            rel = path.relative_to(_REPO_ROOT).as_posix()
-            if rel in ALLOWED_LEGACY_DATA_REFERENCE_FILES:
-                continue
-            for lineno, line in enumerate(
-                path.read_text(encoding="utf-8").splitlines(), 1
-            ):
-                if _LEGACY_DATA_IMPORT_ANY_INDENT_RE.match(line):
-                    offenders.append(f"{rel}:{lineno}: {line.strip()}")
-    assert not offenders, (
-        "以下文件引用了旧栈 analysis_v2.data，但不在 "
-        "ALLOWED_LEGACY_DATA_REFERENCE_FILES 白名单里——旧栈依赖应该只收敛"
-        "在白名单列出的几个桥接点里:\n" + "\n".join(offenders)
-    )
+# P6-B3（2026-08-07）：test_data_v2_does_not_eagerly_import_legacy_data_
+# packages / test_legacy_data_reference_confined_to_production_bridge（及其
+# 专用的 _LEGACY_DATA_IMPORT_RE / _LEGACY_DATA_IMPORT_ANY_INDENT_RE /
+# ALLOWED_LEGACY_DATA_REFERENCE_FILES）已随 `data_v2`→`data`、
+# `data_download_v2`→`data_download` 改名合并而移除——这两条测试的前提是
+# "新栈 data_v2/ 是跟旧栈 analysis_v2/data/ 分离的独立目录，要检查前者不
+# 悄悄依赖后者"，改名后两者是同一个包（`analysis_v2.data` 下 domains/
+# sources/mixin.py/production.py 跟 abstract_data_source.py/15 个 Mixin/
+# 10 个未迁移 adapter 平级共存），不再有"新栈目录 import 旧栈目录"这件事
+# 可测——`domains/`/`sources/`/`mixin.py`/`production.py` 本身模块顶层
+# 的导入清单（无 tushare/akshare SDK）在合并时已核实未变化，原测试关心的
+# "避免 eager import 拖累启动"这条约束的真实来源（`data/__init__.py` 的
+# `_ADAPTER_CLASSES` 懒加载机制）完全不受这次合并影响。见
+# docs/plans/data_v2_migration_plan_20260803.md P6-B3 执行记录。
 
 _REPO_WIDE_LEGACY_DATA_IMPORT_RE = _re.compile(
     r"^\s*(?:from|import)\s+(?:\.\.?)?(?:analysis_v2\.)?(data|data_download)\b"
 )
 
-# 排除在扫描范围之外的目录：旧栈自身（analysis_v2/data*、
-# analysis_v2/data_download*）、data_v2/data_download_v2（有专门的
-# test_legacy_data_reference_confined_to_production_bridge 锁定）、
-# tests/scripts/examples/research_old_backup（P6 用户决定：这些不做迁移，
-# 只在最终删除阶段直接删掉引用旧栈的部分，见
+# 排除在扫描范围之外的目录：analysis_v2/data、analysis_v2/data_download
+# （P6-B3 后是同一个包，新旧两条链路平级共存，不再有独立的 data_v2/
+# data_download_v2 目录）、tests/scripts/examples/research_old_backup
+# （P6 用户决定：这些不做迁移，只在最终删除阶段直接删掉引用旧栈的部分，见
 # docs/plans/data_v2_migration_plan_20260803.md P6 执行记录）。
 _REPO_WIDE_SCAN_EXCLUDE_DIRS: tuple[str, ...] = (
     "analysis_v2/data",
-    "analysis_v2/data_v2",
     "analysis_v2/data_download",
-    "analysis_v2/data_download_v2",
     "tests",
     "scripts",
     "examples",
@@ -497,14 +412,31 @@ ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES: frozenset[str] = frozenset(
         "analysis_v2/timing_engine/runner.py",
         "analysis_v2/timing_engine/sentiment_gate.py",
         "analysis_v2/timing_engine/signal_runner.py",
+        # P6-B3（2026-08-07）：以下 8 个文件在 data_v2 改名合并前只引用
+        # `analysis_v2.data_v2`（`build_production_view`/`View` 等，不匹配
+        # 旧栈引用正则），改名后同样的 import 变成 `from ..data import
+        # build_production_view`，字面匹配上了"引用 analysis_v2.data"——但
+        # 引用的符号本身还是原 data_v2 的新栈内容（`domains/`/`sources/`/
+        # `mixin.py`/`production.py`），不是旧栈 15 个 Mixin/10 个未迁移
+        # adapter，这条白名单收录的是"改名前后 import 语句的字面变化"，不是
+        # 新增了对旧栈的真实依赖。
+        "analysis_v2/attribution/signal_ledger.py",
+        "analysis_v2/factor_batch/data.py",
+        "analysis_v2/factors/esg.py",
+        "analysis_v2/factors/smallcap_value.py",
+        "analysis_v2/timing_engine/cli.py",
+        "analysis_v2/timing_engine/multi_day_verifier.py",
+        "analysis_v2/timing_engine/parameter_calibrator.py",
+        "analysis_v2/timing_engine/replay_verifier.py",
     }
 )
 
 
 def test_no_new_repo_wide_legacy_data_references():
     """除 `ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES` 白名单外，仓库其余
-    生产代码（不含旧栈自身/data_v2/data_download_v2/tests/scripts/examples）
-    不得新增对旧栈 `analysis_v2.data`/`analysis_v2.data_download` 的引用。
+    生产代码（不含 analysis_v2/data、analysis_v2/data_download 自身/
+    tests/scripts/examples，见 `_REPO_WIDE_SCAN_EXCLUDE_DIRS`）不得新增对
+    `analysis_v2.data`/`analysis_v2.data_download` 的引用。
 
     这不是"现在就要求全部迁移完"——白名单本身就是当前真实依赖面的快照，
     这条测试只保证依赖面不再悄悄变大，同时给 P6 的每一步迁移提供一个

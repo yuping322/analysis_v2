@@ -306,7 +306,7 @@ def _run_cli(args: argparse.Namespace) -> int:
         # ── 数据源（每窗口独立 SessionDataSource，数据量被窗口范围限定） ──
         from ..core.data_context import DataSourceContext
         from ..data.session_cache import SessionDataSource
-        from ..data_v2 import build_production_view
+        from ..data import build_production_view
 
         t = time.time()
         base_ds = build_production_view()

@@ -78,7 +78,7 @@ class TestProviderMethodIntegrity:
     # P6-B1（2026-08-07）：test_no_provider_tables_have_write_path 删除——
     # 依赖 `data_download/fetcher.py::_table_handlers`（已删除）判断"无
     # provider_method 的表是否有带外写入路径"，legacy fetcher 的 handler
-    # 登记表不再存在，这条检查失去了数据来源。data_v2 侧的等价覆盖度
+    # 登记表不再存在，这条检查失去了数据来源。新栈侧的等价覆盖度
     # 追踪见 cli_commands/data.py::_v2_supported_tables()。
 
 

@@ -200,7 +200,7 @@ class SignalLedger:
         Returns:
             {"filled": n, "skipped": n}
         """
-        from analysis_v2.data_v2 import build_production_view
+        from analysis_v2.data import build_production_view
 
         horizons = horizons or DEFAULT_HORIZONS
         ds = data_source or build_production_view()

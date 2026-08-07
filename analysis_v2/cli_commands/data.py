@@ -712,8 +712,8 @@ def _v2_supported_tables() -> dict[str, str]:
     "akshare"）。两个源都支持时优先 tushare（跟 P2/P5 已验证过的
     `stock_daily` 保持一致的选源顺序，不是新决策）。不发起任何网络请求。
     """
-    from analysis_v2.data_v2.sources.akshare import supported_tables as ak_supported
-    from analysis_v2.data_v2.sources.tushare import supported_tables as ts_supported
+    from analysis_v2.data.sources.akshare import supported_tables as ak_supported
+    from analysis_v2.data.sources.tushare import supported_tables as ts_supported
 
     ts = ts_supported()
     ak = ak_supported()
@@ -845,17 +845,17 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911,
 
     from analysis_v2.core.config import MARKET_DATA_DIR  # noqa: PLC0415
     from analysis_v2.core.sync_lock import SyncSingleInstance  # noqa: PLC0415
-    from analysis_v2.data_download_v2 import FetchContext  # noqa: PLC0415
-    from analysis_v2.data_download_v2.production import (  # noqa: PLC0415
+    from analysis_v2.data_download import FetchContext  # noqa: PLC0415
+    from analysis_v2.data_download.production import (  # noqa: PLC0415
         download_and_write_managed,
     )
-    from analysis_v2.data_v2 import build_production_view, build_view  # noqa: PLC0415
-    from analysis_v2.data_v2.domains.market import (  # noqa: PLC0415
+    from analysis_v2.data import build_production_view, build_view  # noqa: PLC0415
+    from analysis_v2.data.domains.market import (  # noqa: PLC0415
         MarketDataMixin,
         stock_daily_partition_complete,
     )
-    from analysis_v2.data_v2.sources.akshare import AKShareSinaSource  # noqa: PLC0415
-    from analysis_v2.data_v2.sources.tushare import TushareSource  # noqa: PLC0415
+    from analysis_v2.data.sources.akshare import AKShareSinaSource  # noqa: PLC0415
+    from analysis_v2.data.sources.tushare import TushareSource  # noqa: PLC0415
     from analysis_v2.schemas import _load_all_table_defs  # noqa: PLC0415
 
     all_table_defs = {td.name: td for td in _load_all_table_defs()}
@@ -1501,7 +1501,7 @@ def _cmd_refresh_symbols(args: argparse.Namespace) -> int:
     """
     from analysis_v2.core.config import ALL_SYMBOLS_FILE
     from analysis_v2.data import _ensure_initialized
-    from analysis_v2.data_v2 import build_production_view
+    from analysis_v2.data import build_production_view
 
     _ensure_initialized()
     ds = build_production_view()

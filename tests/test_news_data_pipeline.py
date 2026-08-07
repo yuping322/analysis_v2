@@ -219,7 +219,7 @@ class TestStockHotRankSchema:
 # handler / test_policy_news_and_interactive_qa_not_registered（依赖
 # `_table_handlers` 判断表是否有下载入口）与整个 TestAutoUpdateCoverage 类
 # （测试 fetcher.py 的 auto-update 增量过滤逻辑，该功能已被 `data sync` 的
-# 默认增量行为取代）一并移除。哪些表能被 data_v2 拉取现由
+# 默认增量行为取代）一并移除。哪些表能被 data sync 拉取现由
 # `cli_commands/data.py::_v2_supported_tables()` 追踪。
 
 

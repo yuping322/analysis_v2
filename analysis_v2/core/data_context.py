@@ -45,7 +45,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from ..data.abstract_data_source import AbstractDataSource
-    from ..data_v2 import View
+    from ..data import View
 
 
 class RealTimeMixin:
@@ -168,7 +168,7 @@ class DataSourceContext:
                 cls._global_default = cls._local._data_source
             return cls._local._data_source
         # 无默认源时自动创建 View（P5：只读本地缓存，不联网）
-        from ..data_v2 import build_production_view  # noqa: PLC0415
+        from ..data import build_production_view  # noqa: PLC0415
 
         cls._local._data_source = build_production_view()
         with cls._global_lock:
@@ -213,7 +213,7 @@ class DataSourceContext:
             DataSourceUnavailableError: 数据源不存在或不支持实时行情
         """
         if source == "mootdx":
-            from ..data_v2.sources.mootdx import MootdxLiveSource  # noqa: PLC0415
+            from ..data.sources.mootdx import MootdxLiveSource  # noqa: PLC0415
 
             ds = MootdxLiveSource(**kwargs)
         else:
@@ -267,7 +267,7 @@ def _default_session_factory_impl() -> tuple[AbstractDataSource | View, list[str
     保护挡住、退化成一个不会无限递归的 AttributeError；直接用
     `DataSourceContext` 之后不再经过那层保护，必须显式断开）。
     """
-    from ..data_v2 import build_production_view  # noqa: PLC0415
+    from ..data import build_production_view  # noqa: PLC0415
     from .stock_pools import get_commercial_symbols  # noqa: PLC0415
 
     base_ds = build_production_view()

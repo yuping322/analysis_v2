@@ -3,7 +3,7 @@
 P6-B1（2026-08-07）：本文件原有的 TestRowCountThreshold/
 TestEmbeddedDateGuardrail/TestSymbolCoverageWarning 三个类测的是
 `data_download/fetcher.py::DataFetcher._upsert_write`，随 fetcher.py 一起
-删除（CLI 下载入口统一到 `data sync` / data_v2 新链路，见
+删除（CLI 下载入口统一到 `data sync` 新链路，见
 docs/plans/data_v2_migration_plan_20260803.md P6-B1 执行记录）。
 TestWriteAtomicParquet 测的是 `core.store.parquet.write_atomic_parquet`，
 跟 fetcher.py 无关，保留。

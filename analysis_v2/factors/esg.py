@@ -34,7 +34,7 @@ import logging
 import numpy as np
 import pandas as pd
 
-from ..data_v2 import build_production_view
+from ..data import build_production_view
 from .base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)

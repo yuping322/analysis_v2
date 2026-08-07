@@ -55,7 +55,7 @@ def _listing_date_filter(
     需要先决定"上市日期该从哪个真实数据源取"，不是数据源切换任务的范围，
     见 docs/plans/data_v2_migration_plan_20260803.md P6 执行记录。
     """
-    from analysis_v2.data_v2 import build_production_view
+    from analysis_v2.data import build_production_view
     ds = build_production_view()
     result: set[str] = set()
     for sym in symbols:
@@ -80,7 +80,7 @@ def _st_688_paused_mask(
     False`，即 mask 恒为全 False，是同一类独立于数据源迁移的既存 bug，
     切 View 前后行为一致，不在这次迁移里修复。
     """
-    from analysis_v2.data_v2 import build_production_view
+    from analysis_v2.data import build_production_view
     ds = build_production_view()
     result = {}
     for sym in symbols:

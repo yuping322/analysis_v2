@@ -367,7 +367,7 @@ class ReplayVerifier:
         `get_trading_calendar`，避免联网查交易日历拖慢回放。`View` 本身只读
         本地缓存、`get_trading_calendar` 从不联网，monkeypatch 这一步不再需要。
         """
-        from ..data_v2 import build_production_view
+        from ..data import build_production_view
 
         return build_production_view()
 

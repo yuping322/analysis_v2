@@ -2814,7 +2814,7 @@ def supports(source: "AbstractDataSource", method_name: str) -> bool:
 # DataSourceContext`/`from analysis_v2.data import DataSourceContext`
 # 不需要跟着改。理由见 core/data_context.py 模块 docstring：
 # DataSourceContext 跟旧栈 AbstractDataSource 耦合很浅（默认兜底早已是
-# data_v2.build_production_view()），继续住在这个 98KB 文件里会让
+# data.build_production_view()），继续住在这个 98KB 文件里会让
 # 删除旧栈被这一个类的引用面永久卡住。
 from ..core.data_context import (  # noqa: E402, F401
     DataSourceContext,

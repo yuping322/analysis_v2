@@ -201,7 +201,7 @@ def _data_source(
     history_bars: int,
 ) -> Any:
     if name == "storage":
-        from analysis_v2.data_v2 import build_production_view  # noqa: PLC0415
+        from analysis_v2.data import build_production_view  # noqa: PLC0415
 
         return build_production_view()
     if name == "tushare":

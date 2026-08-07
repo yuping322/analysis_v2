@@ -11,7 +11,7 @@ from pathlib import Path
 
 from ..core.config import CACHE_DIR
 from ..core.data_context import DataSourceContext
-from ..data_v2 import View, build_production_view
+from ..data import View, build_production_view
 
 DEFAULT_DATA_DIR = str(CACHE_DIR / "market_data")
 

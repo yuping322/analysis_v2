@@ -38,7 +38,7 @@ import pandas as pd
 from analysis_v2.core.config import CACHE_DIR
 
 if TYPE_CHECKING:
-    from analysis_v2.data_v2 import View
+    from analysis_v2.data import View
 
 # A 股交易时区 (UTC+8)
 _SH_TZ = timezone(timedelta(hours=8), name="Asia/Shanghai")
@@ -117,7 +117,7 @@ def fetch(
     if source is not None:
         ds = source
     else:
-        from analysis_v2.data_v2 import build_production_view  # noqa: PLC0415
+        from analysis_v2.data import build_production_view  # noqa: PLC0415
 
         ds = build_production_view()
     method = getattr(ds, method_name)
@@ -211,7 +211,7 @@ class EventLive:
         if source is not None:
             self._ds = source
         else:
-            from analysis_v2.data_v2 import build_production_view  # noqa: PLC0415
+            from analysis_v2.data import build_production_view  # noqa: PLC0415
 
             self._ds = build_production_view()
 

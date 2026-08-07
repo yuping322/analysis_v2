@@ -2083,6 +2083,112 @@ fetcher.py/downloader.py/plans.py/adapter_discovery.py 派生逻辑本身，
   `data_download_v2/production.py` 的写入合并逻辑里，本次改动未触碰
   这两个文件，留给后续单独排期）。
 
+### P6-B3 改名执行记录（2026-08-07）
+
+用户明确指示在 B1（物理删除四个旧栈文件）完成后直接做 B3（`data_v2` →
+`data`、`data_download_v2` → `data_download` 改名），不再是原计划里
+"先做 B2（schemas/contracts 合并进 domains/）再做 B3"的顺序——B2 那部分
+（TableDef 声明搬进 domains/ 文件）本轮不做，只做包名合并。
+
+**关键发现：不是纯粹的 `git mv` 改名，是两个包的合并**。`analysis_v2/data/`
+在 B1 之后仍然保留着真实内容——15 个旧栈 Mixin（`abstract_data_source.py`）
++ 10 个未迁移 adapter（lixinger/eastmoney/joinquant/ricequant/thsquant/
+bigquant/jk2bt/efinance/tickflow/baostock）+ 一批共享小工具模块
+（`event_live.py`/`session_cache.py`/`theme_provider.py`/`news/` 等）。
+`data_v2/` 有 `domains/`/`sources/`/`mixin.py`/`production.py`。改名前
+核实两者顶层符号（文件名、`__init__.py` 的 `__all__`）无冲突，`data_v2/
+production.py` 里的 `MarketDataMixin`（`data_v2.domains.market`）跟
+`data/abstract_data_source.py` 里同名的 `MarketDataMixin` 是不同子模块
+下的不同类，不会在合并后的 `analysis_v2.data` 命名空间里打架（`data_v2`
+的 `__all__` 从没导出过 `MarketDataMixin`）。`data_v2`/`data_download_v2`
+自身的模块顶层 import 也核实过不含 tushare/akshare SDK，合并不会把
+`data/__init__.py` 现有的懒加载防护（`_ADAPTER_CLASSES`）绕开。
+
+**执行**（`data_download_v2` 先于 `data_v2` 合并，因为 `data_v2/domains/
+market.py` 依赖前者）：
+1. `git mv` `data_download_v2/{context,engine,incremental,plan,production,
+   retry,source,writer}.py` → `data_download/`；`__init__.py` 导出合并
+   （无重名）；删除空目录。
+2. `git mv` `data_v2/{domains,sources,mixin.py,production.py}` →
+   `data/`；`data/__init__.py` 补 `from .mixin import DomainMixin,
+   LiveSource, View, build_view` + `from .production import
+   build_production_view`，`__all__` 追加同名 5 个符号；删除空目录。
+3. 全仓库 grep 修复 import path：`analysis_v2.data_v2`/
+   `analysis_v2.data_download_v2` 绝对引用、`from ..data_v2`/`from
+   ..data_download_v2` 相对引用（点号数量不变，只改包名——两个包合并前后
+   在 `analysis_v2/` 下的嵌套深度没变，相对导入的点号天然保持正确）。
+   `tests/data_v2/*.py`（23 个文件）并入 `tests/data/`、
+   `tests/data_download_v2/*.py`（3 个文件）并入 `tests/data_download/`
+   （均确认无文件名冲突）。
+4. `tests/data_download/test_engine_invariants.py`：原本扫描整个
+   `data_download_v2/` 目录断言"引擎源码不出现真实表名"，改成只扫合并
+   进来的 8 个引擎文件（不含 `compute_derived_columns.py` 等本来就该有
+   字段名的派生计算文件），保持这条不变量的原始意图不变。
+5. `tests/test_architecture.py`：`test_data_v2_does_not_eagerly_import_
+   legacy_data_packages`/`test_legacy_data_reference_confined_to_
+   production_bridge`（及专用正则/白名单）整体移除——两条测试的前提是
+   "新栈是跟旧栈分离的独立目录"，合并后是同一个包，不再有"新栈目录
+   import 旧栈目录"这件事可测；`_REPO_WIDE_SCAN_EXCLUDE_DIRS` 去掉冗余的
+   `data_v2`/`data_download_v2` 条目（并入 `data`/`data_download` 已覆盖）；
+   `ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES` 新增 8 个文件——这些
+   文件改名前只 import `analysis_v2.data_v2`（不匹配旧栈引用正则），改名
+   后同样的 import 变成 `from ..data import build_production_view`，字面
+   匹配上了"引用 analysis_v2.data"，但引用的符号是原 data_v2 内容，不是
+   旧栈 Mixin/adapter，这是白名单收录"改名导致的字面变化"，不是新增真实
+   旧栈依赖。
+
+**过程中发现的真实 bug（3 处，均已修复）**：repo-wide grep 用的正则
+`from analysis_v2\.data_download_v2 import`/`from \.\{1,3\}data_v2\b`
+只匹配"顶层 import 语句"这种形态，漏掉了 3 处藏在测试文件函数体深处、
+且是 `.xxx` 子模块导入（`from analysis_v2.data_download_v2.writer
+import write_table`）而非包本身导入的用例：
+`tests/data_download/test_production.py`（2 处）、`tests/data/
+test_stock_daily_partition_complete.py`（1 处）、`tests/data/
+test_tushare_live_smoke.py`（2 处，`data_download_v2` 包本身导入但被
+之前只处理 `data_v2` 的那一轮 sed 漏掉）。全部通过运行
+`tests/data/ tests/data_download/` 真实暴露（`ModuleNotFoundError:
+No module named 'analysis_v2.data_download_v2'`），不是靠 grep 静态
+发现——机械改名/合并类操作，静态 grep 覆盖不到运行时才触发的深层 import，
+必须靠真实跑测试收口。
+
+**真实验证**：
+- 全部触碰文件（100 个）`py_compile` + `ruff --select F401,F821,F811`
+  通过（1 处 F821 `event_live.py:188` 经 `git show HEAD` 对比确认
+  pre-existing、未改动的行）。
+- 真实 Python import：`analysis_v2.data`（`DomainMixin`/`LiveSource`/
+  `View`/`build_production_view`/`build_view` 全部可从新路径导入）、
+  `analysis_v2.data_download`、`analysis_v2.cli_commands.data`、
+  `analysis_v2.core.data_context`、`analysis_v2.factors.{esg,
+  smallcap_value,llm_factors}`、`analysis_v2.factor_batch.{cli,
+  _phase_compute,data}`、`analysis_v2.timing_engine.{cli,
+  replay_verifier,multi_day_verifier,parameter_calibrator}` 等全部
+  真实 import 通过。
+- `analysis-v2 data sync --dry-run --tables trading_calendar` 端到端
+  真实跑通，输出跟改名前一致。
+- `tests/data/ tests/data_download/`（排除 tushare/akshare live 用例，
+  含合并进来的原 `tests/data_v2/`/`tests/data_download_v2/` 全部内容）：
+  第一轮跑出 15 个失败，其中 5 个是上面"过程中发现的真实 bug"（修复后
+  验证归零），10 个跟 B1 阶段确认过的 pre-existing 失败逐字符对得上
+  （`test_concept_industry_mapping.py` 7 个 + `test_adj_factor_schema_
+  fix.py`/`test_daily_basic_date_fix.py` 各 1 个 + `TestRegistryConcurrent
+  Register` 1 个）；修复后第二轮重跑，`10 failed, 330 passed, 19
+  skipped`，跟 pre-existing 基线完全一致，无新增失败。
+- `tests/test_architecture.py`：24 passed / 4 failed，4 个失败逐一跟
+  B1 阶段确认过的 pre-existing 基线一致（`test_cli_deep_imports_frozen`/
+  `test_no_new_dead_cli_modules`/`test_known_dead_pending_triage_entries_
+  still_exist_and_unwired`/`test_no_new_write_parquet_bypass`，均与
+  `analysis_v2/data`/`analysis_v2/data_download` 无关）。
+
+**教训**：这次改名验证过程中，有一轮全仓库回归套件（`tests/`，`-k "not
+tushare_live and not akshare_live and not slow"`，9380+ 测试）在改名文件
+移动操作**进行中**仍在后台跑，跑出 918 个失败——事后核对是被"运行中的
+测试进程仍在按旧路径做函数体内 `from analysis_v2.data_download_v2.xxx
+import`，但那个目录已经被本次改名操作物理删除"这个竞态污染，不是真实
+回归（日志里能直接搜到 33 处 `ModuleNotFoundError.*data_v2/data_
+download_v2`）。这个日志已经作废，不采信；教训是大范围文件移动类改动
+应该避免跟其它长跑的验证进程同时进行，或者移动完成、状态稳定后再起
+新的全量验证。
+
 ---
 
 ## 各阶段产出与体量估计

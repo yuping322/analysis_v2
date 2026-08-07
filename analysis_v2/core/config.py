@@ -613,7 +613,7 @@ COMMODITY_FUTURES_TS_CODES: list[str] = [
 # 默认数据源: "akshare" | "eastmoney" | "baostock" | "tushare" | "efinance" | "jk2bt" | "lixinger" | "joinquant" | "view"
 # "view"（默认）不匹配 data/__init__.py::_ensure_initialized 任何显式分支
 # ——不注册数据源，让 DataSourceContext.get_data_source() 走自带的懒加载
-# View fallback（data_v2.build_production_view()，只读本地 parquet
+# View fallback（data.build_production_view()，只读本地 parquet
 # 缓存）。"storage"/"session"/"auto" 三个值已在 P6-B1 深化（2026-08-07）
 # 删除：分别构造的 StorageDataSource/以 StorageDataSource 为 base 的
 # SessionDataSource/router.py::AutoDataSource 现在都被上面这条内建 View
