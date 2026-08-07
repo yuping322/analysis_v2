@@ -199,13 +199,16 @@ def test_domains_override_still_dispatches_through_managed_wrapper(tmp_path):
     assert not source.calls, "有 domain 覆盖时不应该走默认的 source.fetch"
 
 
-def test_known_limitation_should_skip_is_blind_to_multi_variant_domain_overrides(tmp_path):
-    """锁定 production.py 文件头"已知限制"那段注释描述的场景，不只是写在
-    注释里没人验证：一个分区要求多个维度都齐全才算完整（例如 stock_daily
-    的 3 种复权共享一个 date 分区），但 domain 覆盖第一次只成功写了其中
-    一个维度就抛异常时，`should_skip` 看到分区已存在就会在第二次调用时
-    误判为"已完整"而跳过——这不是这个测试要验证"行为正确"，是要证明这个
-    组合目前确实不安全，警示不要在这类表上接 managed 包装。"""
+def test_default_should_skip_is_blind_to_multi_variant_domain_overrides(tmp_path):
+    """锁定"不传 `is_complete` 时"的默认行为——一个分区要求多个维度都
+    齐全才算完整（例如某张行情表的多种复权维度共享一个 date 分区），但
+    domain 覆盖第一次只成功写了其中一个维度就抛异常时，`should_skip`
+    看到分区已存在就会在第二次调用时误判为"已完整"而跳过。P6-A1
+    （2026-08-07）加了 `is_complete` 可插拔完整性判断修复这个问题（见
+    下面 `test_is_complete_fixes_multi_variant_blind_spot`），但默认
+    行为（不传 `is_complete`）必须保持不变——不能因为加了新参数就悄悄
+    改变没传这个参数时的既有语义，其余 92 张只有一次 fetch+write 的表
+    不应该受影响。"""
 
     class _MultiVariantDomain(DomainMixin):
         call_count = 0
@@ -246,5 +249,67 @@ def test_known_limitation_should_skip_is_blind_to_multi_variant_domain_overrides
     assert n2 == 0
     assert _MultiVariantDomain.call_count == 1, (
         "should_skip 应该在第二次调用时就跳过了，不该再进 domain 覆盖——"
-        "这正是已知限制本身，不是这个测试期望的正确行为"
+        "这正是默认行为本身（不传 is_complete 时），不是这个测试期望的"
+        "正确行为"
     )
+
+
+def test_is_complete_fixes_multi_variant_blind_spot(tmp_path):
+    """跟上面的默认行为测试用完全相同的"第一个维度写完就失败"场景，唯一
+    区别是显式传 `is_complete`——验证传了之后分区不会被误判为完整，
+    第二次调用会真的补上缺的那个维度，不是只锁定"这是已知限制"，而是
+    锁定"传了 is_complete 之后这个限制被解除"。"""
+
+    written_variants: dict[str, set[str]] = {}
+
+    class _MultiVariantDomain(DomainMixin):
+        call_count = 0
+
+        @staticmethod
+        def fetch_dummy_managed_target(source, manager, ctx) -> int:
+            from analysis_v2.data_download_v2.writer import write_table
+
+            _MultiVariantDomain.call_count += 1
+            total = 0
+            for variant in ("a", "b"):
+                if variant in written_variants.get(ctx.end, set()):
+                    continue  # 这个日期这个维度已经写过了，不重复写
+                raw = source.fetch(
+                    "dummy_managed_target", ctx.start, ctx.end, ctx.symbols, adjust=variant
+                )
+                total += write_table(manager, TABLE, raw)
+                written_variants.setdefault(ctx.end, set()).add(variant)
+                if variant == "a" and _MultiVariantDomain.call_count == 1:
+                    # 模拟第一个维度写完之后、第二个维度还没写就失败。
+                    msg = "simulated failure after first variant"
+                    raise ConnectionError(msg)
+            return total
+
+    def _is_complete(manager, td, date) -> bool:
+        return written_variants.get(date, set()) == {"a", "b"}
+
+    view = build_view([TABLE], base_dir=tmp_path)
+    source = _CountingSource()
+    ctx = FetchContext(start="2026-08-03", end="2026-08-03", symbols=["000001.SZ"])
+
+    with pytest.raises(ConnectionError):
+        download_and_write_managed(
+            TABLE,
+            source,
+            view.manager,
+            ctx,
+            domains=[_MultiVariantDomain],
+            max_retries=0,
+            is_complete=_is_complete,
+        )
+
+    # 分区物理上已经有 "a" 那份数据，但 is_complete 知道 "b" 还没写——
+    # should_skip 不应该在这里判定为完整而跳过。
+    n2 = download_and_write_managed(
+        TABLE, source, view.manager, ctx, domains=[_MultiVariantDomain], is_complete=_is_complete
+    )
+    assert n2 > 0, "is_complete 应该让第二次调用真正补上缺的 'b' 维度，不是跳过"
+    assert _MultiVariantDomain.call_count == 2, (
+        "should_skip 不该在第二次调用时跳过——is_complete 知道分区还缺 'b'"
+    )
+    assert written_variants["2026-08-03"] == {"a", "b"}, "两个维度最终都应该被写入"

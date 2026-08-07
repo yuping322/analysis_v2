@@ -8,16 +8,17 @@
 test_domain_dispatch.py 等测试锁定的最小契约，这里只是在它外面包一层，
 不重新实现 fetch/write 逻辑。
 
-**已知限制，故意不掩盖**：`should_skip` 只按"这个分区值是否存在任何数据"
-判断（`manager.has_partition`），不知道某张表的一个分区里可能要求"多个
-维度都齐全才算完整"这种语义（例如某张行情表的 domain 覆盖按多个复权维度
-分别取数分别写，主键含维度列——只要其中一个维度成功落盘，这个分区就
-"存在"了，但其它维度可能还缺，见 `data_v2/domains/market.py`）。对这类表，
-`download_and_write_managed` 的增量跳过会在只有部分维度到位时就误判为
-"已完整"而跳过。这类表暂时不要接这个包装函数（继续用裸的
-`download_and_write`，每次都全量重新编排，不做增量判断），或者等
-`should_skip` 支持按 domain 传入自定义完整性判断再接——不是"以后优化"，
-是现在就不安全，接了会丢数据缺口，如实标注。
+**曾经的已知限制，P6-A1（2026-08-07）已解决**：`should_skip` 默认只按
+"这个分区值是否存在任何数据"判断，对"一个分区由多次调用分别写入多个
+维度"的表（如某张行情表的多种复权维度分别取数分别写进
+同一个 date 分区，见 data_v2/domains/ 具体表的 fetch_* 覆盖实现）
+会在只有一个维度到位时就误判为"已完整"而跳过，永久漏掉另外两个维度。
+`incremental.py::should_skip`/`incremental_range` 新增了 `is_complete`
+可插拔完整性判断参数（不传时保持原来的默认行为，不影响其余 92 张只有
+一次 fetch+write、本来就不存在这个问题的表），本文件的
+`download_and_write_managed` 透传这个参数给调用方——调用方（CLI/domain
+装配层）对已知的多维度表显式传入真正的完整性判断，其余表不传，用默认
+即可。不再需要"这类表暂时不要接这个包装函数"的规避。
 """
 
 from __future__ import annotations
@@ -39,6 +40,8 @@ if TYPE_CHECKING:
     from ..schemas.base import TableDef
     from .context import FetchContext
     from .source import DownloadSource
+
+    _IsComplete = Callable[[StoreManager, TableDef, str], bool]
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +80,7 @@ def download_and_write_managed(  # noqa: PLR0913
     max_workers: int = 1,
     batch_size: int = 500,
     max_retries: int = 2,
+    is_complete: _IsComplete | None = None,
 ) -> int:
     """`download_and_write` 的生产编排包装：增量跳过 + 按 symbol 分批并发 +
     瞬态错误重试。不改 `download_and_write` 本身，只是在调用它之前/之外做
@@ -90,16 +94,23 @@ def download_and_write_managed(  # noqa: PLR0913
         max_workers: symbol 级并发线程数，<=1 时不建线程池，单线程顺序执行
         batch_size: 并发模式下每批 symbol 数量
         max_retries: 每批请求的瞬态错误重试次数（网络/限频；解析类错误不重试）
+        is_complete: 可选的分区完整性判断（见 `incremental.py` 模块
+            docstring），不传时退化为"该分区有任意文件即完整"；只有
+            这类一个分区由多次调用分别写入多个维度的表才需要显式传
 
     某一批在重试耗尽后仍失败：记录警告、跳过这一批，不让其它已成功批次的
     结果作废——同旧 `_fetch_and_store` 的"部分 symbol 失败不影响整体"语义。
     全部批次都失败时才向上抛最后一个异常。
     """
-    if should_skip(manager, td, ctx, force=force, trading_days=trading_days):
+    if should_skip(
+        manager, td, ctx, force=force, trading_days=trading_days, is_complete=is_complete
+    ):
         logger.info("table=%s: 范围内数据已完整，跳过", td.name)
         return 0
 
-    start, end = incremental_range(manager, td, ctx, force=force, trading_days=trading_days)
+    start, end = incremental_range(
+        manager, td, ctx, force=force, trading_days=trading_days, is_complete=is_complete
+    )
     if start is None and end is None:
         logger.info("table=%s: 已是最新，无需增量补数", td.name)
         return 0
