@@ -1702,6 +1702,53 @@ P4 的 14 张表尾巴混进 P6"——物理搬迁 14 个文件（含跨文件�
 ——不需要再猜"这次调用该传哪个 `base_dir`"。验证：
 `tests/test_raw_collector.py` 9 个测试（含之前跑出回归的那个）全部通过。
 
+**P6-A1 执行记录（写路径接管）**：分两部分。
+
+**1. 修复 `should_skip` 的多维度分区误判（真正的数据安全修复）**——
+`data_download_v2/incremental.py::should_skip`/`incremental_range` 新增
+可插拔的 `is_complete` 参数，不传时保持原有"该分区有任意文件即完整"
+默认行为（其余 92 张只有一次 fetch+write 的表不受影响）。
+`data_v2/domains/market.py::stock_daily_partition_complete` 是
+`stock_daily` 专用实现，真正检查 `adjust` 列取值集合是否覆盖
+none/qfq/hfq 三种，不只是检查文件存在。原来"锁定已知限制"的测试改名
+明确它锁定的是默认行为，新增
+`test_is_complete_fixes_multi_variant_blind_spot` 用完全相同的失败
+场景验证传入 `is_complete` 后分区不会被误判、缺的维度会被真正补上。
+另外 4 个测试单独覆盖 `stock_daily_partition_complete` 本身（无分区/
+部分维度/全部维度/日期互不影响）。
+
+**2. `--engine v2` 从"硬编码 stock_daily 一张表"扩展到全部 93 张表**——
+`TushareSource`/`AKShareSinaSource` 新增 `supported_tables()` 静态查询
+（不发网络请求），CLI `_v2_supported_tables()` 合并两个源的覆盖表 →
+Source 映射（两源都支持时优先 tushare）。`--tables` 传具体表名或
+`"all"`；`--symbols` 省略时走 `View.get_stock_list()` 取全市场；改用
+`download_and_write_managed`（增量+并发+重试）替代裸的
+`download_and_write`，`stock_daily` 传 `is_complete=
+stock_daily_partition_complete`，其它表用默认判断。
+
+**真实端到端验证（非 mock，用真实 Tushare 凭证）**：
+- `stock_daily` 单 symbol 单日：真实写入 6 行（3 种复权触发 3 次
+  upsert）；第二次相同请求正确识别为已完整、跳过（0 行，验证
+  `is_complete` 真正生效，不是纸面设计）
+- `trading_calendar`（非 market 域、没有 domain 覆盖的普通表）：真实
+  写入 3 行，验证通用表分发路径可用，不是只有 `stock_daily` 硬编码路径
+  能走通
+- 不支持的表（如 `news_raw`）/`--compare-legacy` 配多表：都有清楚报错
+
+**刻意保留的安全边界（如实标注，不是遗漏）**：产物仍然写到
+`data_cache/market_data_v2/`，不是正式的 `data_cache/market_data/`。
+把这条路径变成 `data sync daily/bulk/all` 的默认引擎，需要针对全部
+93 张表的真实多日连续运行验证（网络稳定性、Tushare/AKShare 配额、跟
+legacy 产物的逐表逐列对拍）——这些验证在当前开发环境的网络/配额限制下
+做不完整。"结构上已经支持全部表"和"验证过生产可用性"是两件不同的事，
+不能因为前者做到了就假装后者也做到了。是否切换 `data sync` 的默认
+引擎，留给有真实多日运行条件时再做决定，不在这次会话里单方面决定。
+
+验证：195 passed（+5 新测试：4 个 `stock_daily_partition_complete` +
+1 个 `is_complete` 修复验证，无新增失败）；ruff 逐文件对比无新增问题
+类型（`cli_commands/data.py` 唯一的差异是 +4 `PLC0415`，函数体内 import，
+仓库既有 convention）。
+
 ---
 
 ## 各阶段产出与体量估计
