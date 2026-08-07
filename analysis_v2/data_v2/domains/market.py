@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from ...core.store.manager import StoreManager
     from ...data_download_v2.context import FetchContext
     from ...data_download_v2.source import DownloadSource
+    from ...schemas.base import TableDef
 
 _STOCK_DAILY_ADJUST_TYPES = ("none", "qfq", "hfq")
 
@@ -260,3 +261,23 @@ class MarketDataMixin(DomainMixin):
             )
             total += write_table(manager, td, raw)
         return total
+
+
+def stock_daily_partition_complete(manager: StoreManager, td: TableDef, date: str) -> bool:
+    """`stock_daily` 专用的分区完整性判断，供
+    `data_download_v2.production.download_and_write_managed(...,
+    is_complete=...)` 用。
+
+    `fetch_stock_daily` 把三种复权分别写进同一个 date 分区（主键含
+    `adjust`），`should_skip` 默认的"该分区有任意文件即完整"判断会在只有
+    一种复权到位时就误判——这里改成真正检查 `adjust` 列的取值集合是否
+    覆盖全部三种，不只是检查文件存在。只读 `adjust` 一列（不读整表），
+    对应 `manager.read(..., columns=[...])` 的既有支持。
+    """
+    if not manager.has_partition(td.name, date):
+        return False
+    df = manager.read(td.name, where={"date": (date, date)}, columns=["adjust"])
+    if df is None or df.empty or "adjust" not in df.columns:
+        return False
+    present = set(df["adjust"].dropna().unique())
+    return present.issuperset(_STOCK_DAILY_ADJUST_TYPES)

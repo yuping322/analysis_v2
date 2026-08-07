@@ -77,6 +77,17 @@ for _module in (
 ):
     _DOMAIN_FETCHERS.update(_module.FETCHERS)
 
+_STOCK_DAILY_SPECIAL_TABLES = frozenset({"stock_daily"})
+
+
+def supported_tables() -> frozenset[str]:
+    """`AKShareSinaSource.fetch()` 能处理的表名集合（静态查询，不发起
+    任何网络请求）——`_DOMAIN_FETCHERS` 字典驱动的表 + `fetch()` 里单独
+    特判的 `stock_daily`。供 CLI/编排层判断"这张表该不该走这个 Source"，
+    不用真的调一次 `fetch()` 抛 `ValueError` 来试探。
+    """
+    return frozenset(_DOMAIN_FETCHERS) | _STOCK_DAILY_SPECIAL_TABLES
+
 
 def _split_symbol(symbol: str) -> tuple[str, str]:
     """"000001.SZ" -> ("sz", "000001")；"600000.SH" -> ("sh", "600000")。"""

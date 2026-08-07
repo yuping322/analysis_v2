@@ -81,6 +81,21 @@ for _module in (
 ):
     _DOMAIN_FETCHERS.update(_module.FETCHERS)
 
+# TushareSource.fetch() 里单独特判、不经过 _DOMAIN_FETCHERS 分发的表名。
+_SPECIAL_CASED_TABLES = frozenset(
+    {"stock_daily", "adj_factor", "market_spot", "stock_minute", "stock_weekly", "stock_monthly"}
+)
+
+
+def supported_tables() -> frozenset[str]:
+    """`TushareSource.fetch()` 能处理的表名集合（静态查询，不发起任何
+    网络请求）——`_DOMAIN_FETCHERS` 字典驱动的表 + `fetch()` 里单独特判
+    的 6 张 market 域表。供 CLI/编排层判断"这张表该不该走这个 Source"，
+    不用真的调一次 `fetch()` 抛 `ValueError` 来试探。
+    """
+    return frozenset(_DOMAIN_FETCHERS) | _SPECIAL_CASED_TABLES
+
+
 _STOCK_DAILY_COLUMNS = [
     "symbol", "date", "open", "high", "low", "close", "pre_close",
     "change", "change_pct", "volume", "amount", "adjust", "_source",
