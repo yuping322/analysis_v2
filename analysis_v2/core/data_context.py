@@ -24,11 +24,11 @@ re-export（`from ..core.data_context import ...`），77 处引用点
 **过渡期技术债（如实标记，不是本次要解决的范围）**：`get_data_source()`
 的懒加载兜底和 `create_realtime_source()` 仍然函数体内部 lazy import
 `analysis_v2.data.session_cache.SessionDataSource`/
-`analysis_v2.data.mootdx_adapter.MootdxDataSource`/
-`analysis_v2.data.stock_pools.get_commercial_symbols`——这三个模块本身
-还没迁出旧栈（`session_cache`/`stock_pools` 是 P6-A4 的范围，
-`mootdx_adapter` 是 P6-Mootdx 的范围），迁完后这里要跟着把 import 路径
-改到新位置。见
+`analysis_v2.data.mootdx_adapter.MootdxDataSource`——这两个模块本身还没
+迁出旧栈（`session_cache` 是 P6-A4 剩余范围，`mootdx_adapter` 是
+P6-Mootdx 的范围），迁完后这里要跟着把 import 路径改到新位置。
+`get_commercial_symbols` 已经在 P6-A4 期间跟着 `stock_pools` 一起搬进
+`core/stock_pools.py`，不再是待迁移项。见
 `tests/test_architecture.py::ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES`
 里这个文件的条目。
 """
@@ -256,12 +256,22 @@ def _default_session_factory_impl() -> tuple[AbstractDataSource | View, list[str
     `data_v2.build_production_view()`——这是 `get_data_source()` 无显式
     数据源时命中最多的真实默认路径（`SessionDataSource` 懒加载工厂），
     不能漏改，否则"全局默认值切到 View"只是名义上的。
+
+    P6-A4（2026-08-07）：`get_commercial_symbols` 必须显式传
+    `source=base_ds`，不能让它自己走 `DataSourceContext.get_data_source()`
+    ——这个函数本身就是 `get_data_source()` 在没有已缓存数据源时的懒加载
+    兜底，此刻 `_local._data_source`/`_global_default` 都还没写入，
+    `get_commercial_symbols()` 内部再调用一次 `get_data_source()` 会重新
+    命中这同一个工厂函数，死循环（`stock_pools.py` 搬进 `core/` 之前，
+    这条路径靠 `analysis_v2.data.__getattr__` 的 `_GETTING_ATTR` 重入
+    保护挡住、退化成一个不会无限递归的 AttributeError；直接用
+    `DataSourceContext` 之后不再经过那层保护，必须显式断开）。
     """
-    from ..data.stock_pools import get_commercial_symbols  # noqa: PLC0415
     from ..data_v2 import build_production_view  # noqa: PLC0415
+    from .stock_pools import get_commercial_symbols  # noqa: PLC0415
 
     base_ds = build_production_view()
-    symbols = get_commercial_symbols()
+    symbols = get_commercial_symbols(source=base_ds)
     end_date = pd.Timestamp.today().strftime("%Y-%m-%d")
     return base_ds, symbols, end_date
 

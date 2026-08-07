@@ -377,10 +377,11 @@ _REPO_WIDE_SCAN_EXCLUDE_DIRS: tuple[str, ...] = (
 ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES: frozenset[str] = frozenset(
     {
         # P6-A3（2026-08-07）：DataSourceContext 从 abstract_data_source.py
-        # 迁到这里之后带过来的 3 处待迁移懒加载引用（session_cache/
-        # mootdx_adapter/stock_pools 本身还没迁出旧栈）——见
-        # core/data_context.py 模块 docstring。P6-A4/P6-Mootdx 完成后
-        # 应该能从这里划掉。
+        # 迁到这里之后带过来的懒加载引用，原本 3 处（session_cache/
+        # mootdx_adapter/stock_pools），stock_pools 已在 P6-A4 期间迁出
+        # 旧栈解决，剩 session_cache（P6-A4 剩余范围）/mootdx_adapter
+        # （P6-Mootdx 范围）——见 core/data_context.py 模块 docstring。
+        # 两项都完成后应该能从这里划掉。
         "analysis_v2/core/data_context.py",
         "analysis_v2/api/__init__.py",
         "analysis_v2/backtesting/risk_drawdown.py",

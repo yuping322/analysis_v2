@@ -18,23 +18,33 @@
     analysis-v2 data event dragon_tiger --date 2026-07-08 --json
     from analysis_v2.data.event_live import EventLive
     df = EventLive().limit_up_pool("2026-07-08", write_cache=True)
+
+P6（2026-08-07）：默认数据源从 `AutoDataSource()` 换成
+`data_v2.build_production_view()`——这类"没有本地表意义、按需实时拉取"
+的方法正是 `View` 的 `OperationDef`/`access="live"` 分发要处理的场景，
+不是"只读本地缓存会拿不到数据"的情形（跟 P5 `factors/esg.py` 那次踩的
+坑不同，那次是因为 `get_esg_rating` 被错误分类成恒空壳，不是 View 本身
+不支持实时拉取）。`fetch()`/`EventLive.__init__` 仍然接受注入的 `source`
+参数，测试可以继续 mock。
 """
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
 from analysis_v2.core.config import CACHE_DIR
-from analysis_v2.data.router import AutoDataSource
+
+if TYPE_CHECKING:
+    from analysis_v2.data_v2 import View
 
 # A 股交易时区 (UTC+8)
 _SH_TZ = timezone(timedelta(hours=8), name="Asia/Shanghai")
 
 
-# AutoDataSource 方法名映射（事件表 → 方法）
+# 数据源方法名映射（事件表 → 方法）
 _TABLE_TO_METHOD: dict[str, str] = {
     "limit_up_pool": "get_limit_up_pool",
     "limit_down_pool": "get_limit_down_pool",
@@ -51,7 +61,7 @@ _TABLE_TO_METHOD: dict[str, str] = {
 }
 
 
-# 已知缺口（AutoDataSource 当前未暴露）
+# 已知缺口（数据源当前未暴露）
 _UNSUPPORTED: dict[str, str] = {}
 
 
@@ -81,17 +91,17 @@ def fetch(
     *,
     date: str | None = None,
     write_cache: bool = False,
-    source: AutoDataSource | None = None,
+    source: View | None = None,
     **kwargs: Any,
 ) -> pd.DataFrame:
     """按需实时拉取事件驱动数据（顶层接口）
 
     Args:
         table: 表名（见 supported_tables()）
-        date: 日期 YYYY-MM-DD。仅用于本地缓存路径；调用 AutoDataSource 时按需传递
+        date: 日期 YYYY-MM-DD。仅用于本地缓存路径；调用数据源方法时按需传递
         write_cache: True 时落本地 Parquet 缓存（默认纯内存）
-        source: 自定义数据源（默认 AutoDataSource()，便于测试时 mock）
-        **kwargs: 透传给 AutoDataSource 方法
+        source: 自定义数据源（默认 build_production_view()，便于测试时 mock）
+        **kwargs: 透传给数据源方法
 
     Returns:
         DataFrame（无数据时为空表）
@@ -104,7 +114,12 @@ def fetch(
         err_msg = f"Unknown event table {table!r}. Supported: {supported_tables()}"
         raise ValueError(err_msg)
 
-    ds = source or AutoDataSource()
+    if source is not None:
+        ds = source
+    else:
+        from analysis_v2.data_v2 import build_production_view  # noqa: PLC0415
+
+        ds = build_production_view()
     method = getattr(ds, method_name)
     if date is not None:
         df = method(date=date, **kwargs)
@@ -192,8 +207,13 @@ class EventLive:
     >>> df = live.dragon_tiger("2026-07-08", write_cache=True)
     """
 
-    def __init__(self, source: AutoDataSource | None = None):
-        self._ds = source or AutoDataSource()
+    def __init__(self, source: View | None = None):
+        if source is not None:
+            self._ds = source
+        else:
+            from analysis_v2.data_v2 import build_production_view  # noqa: PLC0415
+
+            self._ds = build_production_view()
 
     @staticmethod
     def supported() -> list[str]:
