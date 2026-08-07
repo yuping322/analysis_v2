@@ -182,14 +182,20 @@ class RawNewsCollector:
         return len(fresh)
 
     def _load_recent_hashes(self, now: datetime, days: int = 2) -> set[str]:
-        """读近 N 日已存 content_hash，用于本轮去重预过滤（真正的唯一性由存储层主键保证）"""
-        from analysis_v2.data.storage import StorageDataSource
+        """读近 N 日已存 content_hash，用于本轮去重预过滤（真正的唯一性由存储层主键保证）
 
-        ds = StorageDataSource()
+        P6（2026-08-07）：改用 `self._manager.read(...)` 直接读，不再构造
+        `StorageDataSource`/`View`——本方法只是读回本类自己刚写的数据，
+        `self._manager` 已经是指向正确 `base_dir` 的 `StoreManager`（构造
+        `View`/`StorageDataSource` 时若不显式传同一个 `base_dir` 会读到
+        生产目录，测试用临时目录隔离时会读空，dedup 直接失效——这是
+        `self._manager` 已经解决过的问题，没必要在这里重新构造一个可能
+        指向别处的对象）。
+        """
         start = (now.date() - timedelta(days=days - 1)).isoformat()
         end = now.date().isoformat()
         try:
-            existing = ds.get_news_raw(start_date=start, end_date=end)
+            existing = self._manager.read("news_raw", where={"date": (start, end)})
         except Exception as e:
             logger.warning("load_recent_hashes failed: %s", e)
             return set()

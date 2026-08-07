@@ -1672,6 +1672,36 @@ TID252/FBT001-2/TRY300/TRY400/DTZ005/PERF203/S110/TC003），无新增问题
 留给 B1 删除阶段跟 `mootdx_adapter.py` 文件本身一起处理，不在这次改动
 范围内单独打补丁。
 
+**P6-A2 执行记录**：核实 `analysis_v2/data/news/`（14 文件，含
+`scorers/` 子包）全部 import 语句，只有 1 处真实引用旧栈四个计划删除
+的文件：`raw_collector.py::_load_recent_hashes` 的
+`from analysis_v2.data.storage import StorageDataSource`。其余全部是
+`data.news` 包内部相对/绝对 import，或引用 `core`/`schemas`，零
+`storage.py`/`router.py`/`_registry.py`/`data_download/fetcher.py`
+依赖。
+
+**范围决策**：不做"把整个 `data/news/` 物理搬到 `analysis_v2/news/`"这
+一步。原计划设想的收益（解锁 `get_policy_news`/`get_realtime_news` 两个
+`OperationDef` + `news_sentiment_daily`/`industry_news_sentiment`/
+`concept_sentiment` 等 sentiment 表）属于 P4 遗留的"6 张需要架构层决定
+是否扩展 `TableDef.source`"表尾巴，本文档 P4 小节已经明确写过"不要把
+P4 的 14 张表尾巴混进 P6"——物理搬迁 14 个文件（含跨文件绝对 import 需要
+逐一改路径 + 给旧位置留 re-export 兼容壳）的成本，换来的是一个明确标记
+为"不在 P6 范围"的收益，不划算。`data/news/` 继续留在 `analysis_v2/data/`
+下不影响 B1 的删除计划（它对四个目标文件零依赖），跟六个小工具模块
+（P6-A4）的结论一致。
+
+**唯一的真实修复**：`_load_recent_hashes` 改用
+`self._manager.read("news_raw", where={"date": (start, end)})` 直接读
+——不是简单换成 `build_production_view()`。第一版尝试换 `View` 时
+`tests/test_raw_collector.py::test_poll_once_writes_new_and_second_poll_returns_zero`
+真实跑出回归（`n2` 从预期 0 变成 2）：`View`/`StorageDataSource` 不加
+`base_dir` 参数会默认指向生产目录，测试用 `tmp_path` 隔离时读不到刚写的
+数据，dedup 直接失效。改成直接用 `self._manager`（本类自己已经持有的、
+指向正确 `base_dir` 的 `StoreManager`）读，比繞道 `View` 更直接也更正确
+——不需要再猜"这次调用该传哪个 `base_dir`"。验证：
+`tests/test_raw_collector.py` 9 个测试（含之前跑出回归的那个）全部通过。
+
 ---
 
 ## 各阶段产出与体量估计
