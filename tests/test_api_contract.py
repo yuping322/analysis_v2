@@ -287,28 +287,9 @@ class TestAbstractDataSourceSignatureConflicts:
             f"AbstractDataSource params: {ds_params}"
         )
 
-    def test_router_category_covers_all_abstract_methods(self):
-        """Verify _ROUTER_CATEGORY covers all abstract methods of AbstractDataSource."""
-        from analysis_v2.data.abstract_data_source import AbstractDataSource
-        from analysis_v2.data.router import _ROUTER_CATEGORY
-
-        # Collect all abstract method names (including from mixins)
-        abstract_methods = set()
-        for cls in AbstractDataSource.__mro__:
-            if cls is object:
-                continue
-            for name, member in inspect.getmembers(cls):
-                if (inspect.isfunction(member) or inspect.ismethod(member)) and getattr(
-                    member, "__isabstractmethod__", False
-                ):
-                    abstract_methods.add(name)
-
-        router_methods = set(_ROUTER_CATEGORY.keys())
-
-        missing = abstract_methods - router_methods
-        assert not missing, (
-            f"_ROUTER_CATEGORY is missing {len(missing)} abstract methods: {sorted(missing)}"
-        )
+    # P6-B1（2026-08-07）：test_router_category_covers_all_abstract_methods
+    # （校验 router.py::_ROUTER_CATEGORY 覆盖全部抽象方法）已随 router.py
+    # 物理删除而移除。
 
     def test_no_abstract_method_signature_conflicts(self):
         """Verify no method in AbstractDataSource changes a Mixin's signature."""
@@ -464,7 +445,6 @@ if __name__ == "__main__":
     print("\n--- Signature Conflicts ---")
     test4 = TestAbstractDataSourceSignatureConflicts()
     test4.test_get_stock_hot_rank_signature_consistent()
-    test4.test_router_category_covers_all_abstract_methods()
     test4.test_no_abstract_method_signature_conflicts()
 
     # Test 7: Error handling
@@ -481,49 +461,8 @@ if __name__ == "__main__":
     print("=" * 80)
 
 
-class TestSessionCacheAPIChanges:
-    """Test API changes from recent commits (b93aee9 -> 8f496bd)."""
-
-    def test_storage_data_source_get_etf_list_raises_not_implemented(self):
-        """StorageDataSource.get_etf_list should raise NotImplementedError."""
-        from analysis_v2.data.storage import StorageDataSource
-
-        ds = StorageDataSource()
-        try:
-            result = ds.get_etf_list()
-            # If it returns instead of raising, that's a contract violation
-            assert False, (
-                "StorageDataSource.get_etf_list should raise NotImplementedError, "
-                f"but returned {type(result)}"
-            )
-        except NotImplementedError:
-            pass  # Expected
-
-    def test_storage_data_source_supported_methods(self):
-        """StorageDataSource should only support a limited set of methods."""
-        from analysis_v2.data.storage import StorageDataSource
-
-        # Core methods that should work (from Parquet storage)
-        required_methods = [
-            "get_stock_daily",
-            "get_index_daily",
-            "get_market_spot",
-            "get_trading_calendar",
-        ]
-        for method in required_methods:
-            assert hasattr(StorageDataSource, method), (
-                f"StorageDataSource missing required method: {method}"
-            )
-
-        # Optional methods that raise NotImplementedError
-        unimplemented_methods = [
-            "get_etf_list",  # raises NotImplementedError at line 893
-            "get_fund_list",
-        ]
-        for method in unimplemented_methods:
-            assert hasattr(StorageDataSource, method), (
-                f"StorageDataSource missing method: {method}"
-            )
+# P6-B1（2026-08-07）：TestSessionCacheAPIChanges（StorageDataSource 方法
+# 表面/NotImplementedError 契约测试）已随 storage.py 物理删除而移除。
 
 
 class TestFactorBatchAPIContract:

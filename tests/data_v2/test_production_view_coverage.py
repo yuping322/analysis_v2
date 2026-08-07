@@ -1,10 +1,16 @@
 """P5 读取切换验收：`View` 装配全部 TableDef + OperationDef + domain mixin
-后，跟旧 `StorageDataSource` 的 `get_*` 方法表面做覆盖率对拍——锁定"保证
-所有的方法都可以切过来"这条不变量，防止后续改动悄悄退化。
+后，方法表面覆盖率的不变量测试，防止后续改动悄悄退化。
 
 见 docs/plans/data_v2_migration_plan_20260803.md P5。离线测试，不碰真实
 `data_cache/`：用 `_load_all_table_defs()`/`_load_all_operation_defs()` +
 `ALL_MIXINS` 但 `base_dir` 指向 `tmp_path`。
+
+P6-B1（2026-08-07）：原本跟旧 `StorageDataSource`（`analysis_v2/data/
+storage.py`）的 `get_*` 方法表面做覆盖率对拍的
+`test_coverage_matches_legacy_storage_data_source_surface` 已随 storage.py
+物理删除而移除——对拍基线不存在之后，这条不变量不再可测；View 的方法
+覆盖率改由 `test_production_view_assembles_all_tables_and_mixins`（装配数量
+断言）继续兜底。
 """
 
 from __future__ import annotations
@@ -12,12 +18,6 @@ from __future__ import annotations
 from analysis_v2.data_v2 import build_view
 from analysis_v2.data_v2.production import ALL_MIXINS
 from analysis_v2.schemas import _load_all_operation_defs, _load_all_table_defs
-
-# 128 个真实方法现在全部能在 View 上解析（TableDef 本地读、TableDef
-# live/live_cached、或 OperationDef 通用转发三选一），这个集合保留为空，
-# 作为"以后如果又出现解析不到的方法，必须显式决定归哪一类"的显式断言，
-# 不能静默退化。
-KNOWN_EXCLUDED: frozenset[str] = frozenset()
 
 
 def _build_offline_production_view(tmp_path):
@@ -34,37 +34,6 @@ def test_production_view_assembles_all_tables_and_mixins(tmp_path):
     assert len(view._table_defs) == 107
     assert len(view._mixins) == len(ALL_MIXINS)
     assert len(view._operation_defs) > 0
-
-
-def test_coverage_matches_legacy_storage_data_source_surface(tmp_path):
-    """对每个真实存在于旧 `StorageDataSource` 上的 `get_*` 方法，`View` 要么
-    能解析、要么在 `KNOWN_EXCLUDED` 里有明确记录——不允许静默退化。"""
-    from analysis_v2.data.storage import StorageDataSource
-
-    legacy = StorageDataSource()
-    view = _build_offline_production_view(tmp_path)
-
-    legacy_names = sorted(n for n in dir(legacy) if n.startswith("get_"))
-    assert legacy_names, "legacy get_* 方法表面不应为空——测试本身失效的信号"
-
-    unresolved = []
-    for name in legacy_names:
-        try:
-            getattr(view, name)
-        except AttributeError:
-            unresolved.append(name)
-
-    unexpected = sorted(set(unresolved) - KNOWN_EXCLUDED)
-    assert not unexpected, (
-        f"以下方法在 View 上既解析不到、也不在 KNOWN_EXCLUDED 里，"
-        f"是未记录的覆盖率退化：{unexpected}"
-    )
-
-    newly_covered = sorted(KNOWN_EXCLUDED - set(unresolved))
-    assert not newly_covered, (
-        f"以下方法现在已经能在 View 上解析，请从 KNOWN_EXCLUDED 移除："
-        f"{newly_covered}"
-    )
 
 
 def _live_network_method_names(view) -> set[str]:

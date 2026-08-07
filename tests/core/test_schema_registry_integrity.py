@@ -44,13 +44,6 @@ def adapter_method_names() -> set[str]:
     return names
 
 
-@pytest.fixture(scope="module")
-def fetcher_handler_names() -> set[str]:
-    from analysis_v2.data_download.fetcher import _table_handlers
-
-    return set(_table_handlers)
-
-
 class TestUniverseIntegrity:
     def test_all_tables_have_valid_universe(self) -> None:
         """事件 1 回归锁：universe 必须在支持集合内，否则静默 fallback 到 stocks。"""
@@ -82,23 +75,11 @@ class TestProviderMethodIntegrity:
         ]
         assert not missing, f"provider_method not implemented in any adapter: {missing}"
 
-    def test_no_provider_tables_have_write_path(
-        self, fetcher_handler_names: set[str]
-    ) -> None:
-        """无 provider_method 的表必须有 custom handler / custom_storage / 豁免。"""
-        orphan = []
-        for name, t in TABLES.list_all().items():
-            if t.provider_method:
-                continue
-            if t.custom_storage or name in fetcher_handler_names:
-                continue
-            if name in NO_PROVIDER_ALLOWLIST:
-                continue
-            orphan.append(name)
-        assert not orphan, (
-            f"tables without any write path: {orphan}; "
-            f"若为带外写入请加入 NO_PROVIDER_ALLOWLIST 并注明理由"
-        )
+    # P6-B1（2026-08-07）：test_no_provider_tables_have_write_path 删除——
+    # 依赖 `data_download/fetcher.py::_table_handlers`（已删除）判断"无
+    # provider_method 的表是否有带外写入路径"，legacy fetcher 的 handler
+    # 登记表不再存在，这条检查失去了数据来源。data_v2 侧的等价覆盖度
+    # 追踪见 cli_commands/data.py::_v2_supported_tables()。
 
 
 class TestSchemaShape:

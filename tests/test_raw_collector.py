@@ -81,17 +81,10 @@ class TestPollOnceIdempotent:
             lambda _self: _fake_ak_flash_df(),
         )
 
-        # _load_recent_hashes() does `from analysis_v2.data.storage import
-        # StorageDataSource` as a *local* import, so patch it at the source
-        # module — the local import re-resolves the name at call time and
-        # picks up this patched subclass pointed at the same tmp base_dir.
-        import analysis_v2.data.storage as storage_mod
-
-        class _PatchedStorageDataSource(storage_mod.StorageDataSource):
-            def __init__(self):
-                super().__init__(base_dir=str(tmp_path / "market_data"))
-
-        monkeypatch.setattr(storage_mod, "StorageDataSource", _PatchedStorageDataSource)
+        # _load_recent_hashes() 现在直接用 self._manager.read(...)（P6-B1，
+        # 2026-08-07，见 raw_collector.py 同名方法 docstring），跟上面覆盖的
+        # collector._manager 指向同一个 tmp base_dir，不需要再额外 patch
+        # StorageDataSource（该类已随 storage.py 物理删除）。
 
         n1 = collector.poll_once()
         assert n1 == 2

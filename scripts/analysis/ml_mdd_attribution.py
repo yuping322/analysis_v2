@@ -170,8 +170,8 @@ def load_index_members(index_code: str) -> set[str]:
 def detect_st_stocks() -> set[str]:
     """通过 StorageDataSource 拿当前 ST 名单 (静态快照, 全期回测用)."""
     try:
-        from analysis_v2.data.storage import StorageDataSource
-        ds = StorageDataSource()
+        from analysis_v2.core.data_context import DataSourceContext
+        ds = DataSourceContext.get_data_source()
         st = ds.get_st_stocks()
         return set(st) if st else set()
     except Exception as e:

@@ -1,7 +1,7 @@
 """R6 - Industry-Neutral Reversal Analysis (per SW L1 industry)
 
 Steps:
-1. Get SW L1 industry classification for each A-share through AutoDataSource.
+1. Get SW L1 industry classification for each A-share through DataSourceContext.
 2. For each industry (>=50 stocks): compute cross-sectional Spearman IC
    of `reversal_10 = -close.pct_change(10)` against forward 5d and 10d returns.
 3. Rank industries by |IC|. Print Top-3 and Bottom-3.
@@ -35,7 +35,7 @@ if PROJ_ROOT not in sys.path:
     sys.path.insert(0, PROJ_ROOT)
 
 from analysis_v2.core import FactorCache
-from analysis_v2.data.router import AutoDataSource
+from analysis_v2.core.data_context import DataSourceContext
 
 START = "2020-01-01"
 END = "2026-06-30"
@@ -69,8 +69,8 @@ def load_close_panel() -> pd.DataFrame:
 def load_industry_l1(close: pd.DataFrame) -> pd.Series:
     """Return Series indexed by symbol (lowercase) -> SW L1 industry name."""
     all_syms = list(close.columns)
-    log(f"fetching SW L1 for {len(all_syms)} symbols via AutoDataSource ...")
-    ds = AutoDataSource()
+    log(f"fetching SW L1 for {len(all_syms)} symbols via DataSourceContext ...")
+    ds = DataSourceContext.get_data_source()
     raw = ds.get_industry_classification(symbols=all_syms, level="sw_l1")
     if raw is None or raw.empty:
         raise RuntimeError("industry classification empty")

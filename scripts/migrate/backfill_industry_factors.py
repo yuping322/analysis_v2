@@ -36,8 +36,6 @@ sys.stdout.reconfigure(line_buffering=True)
 sys.stderr.reconfigure(line_buffering=True)
 
 from analysis_v2.core.config import CACHE_DIR
-from analysis_v2.data.abstract_data_source import DataSourceContext
-from analysis_v2.data.storage import StorageDataSource
 from analysis_v2.factors import FactorRegistry
 from analysis_v2.factors.industry import SHENWAN_L1_INDUSTRIES
 
@@ -191,8 +189,8 @@ def main() -> int:
         print("\n[dry-run] 不写文件")
         return 0
 
-    # 设置 DataSourceContext
-    DataSourceContext.set_data_source(StorageDataSource())
+    # DataSourceContext 默认已是本地 View 读（P6-B1，2026-08-07），
+    # 无需再显式指定 storage 源。
 
     t0 = time.time()
     n_ok = 0

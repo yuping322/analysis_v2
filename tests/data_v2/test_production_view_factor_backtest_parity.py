@@ -5,23 +5,17 @@
 结果 checksum 与切换前一致")第一次被真正执行，用当前本地已有数据（不需要
 额外真实网络数据），不是离线 mock。
 
-两条测试对应两种可行的对拍：
+用 `stock_daily`（本地是 synthetic_fixture，但两条读路径读的是同一份
+数据，不影响"路径一致性"这个验证目的）构建 close_panel + 动量因子，
+跑一次完整的 factor → weights → `run_strategy_backtest` 流水线，验证 View
+自己的两条子路径（`get_stock_daily` 的领域覆盖 vs `manager.read()` 直读）
+在喂给同一个执行核心（`run_strategy_backtest`）后产出逐 bit 一致的
+回测结果——这是"读路径不改变下游数值"这条不变量的直接验证。
 
-1. `daily_basic` 是目前唯一确认没被 `_auto_generate_storage_readers` 的
-   `_manual_methods` 保护名单坑掉的、有真实本地数据的表（见 P5 执行记录
-   "发现的旧栈问题"）——用它构建一个真实的价值因子面板（pe_ttm 截面排名），
-   legacy `StorageDataSource` 和 `View` 两条独立读路径对拍。
-
-2. 用 `stock_daily`（本地是 synthetic_fixture，但两条读路径读的是同一份
-   数据，不影响"路径一致性"这个验证目的）构建 close_panel + 动量因子，
-   跑一次完整的 factor → weights → `run_strategy_backtest` 流水线。
-   **这里没有做 legacy StorageDataSource 对拍**：P5 执行记录已经证实
-   `StorageDataSource.get_stock_daily` 被那个 pre-existing bug 坑成恒返回
-   空——拿它当对拍基线只会得到"legacy 是空、View 有数据"这种因为 legacy
-   自身故障导致的伪·不一致，不是这个测试要验证的东西。改成验证 View 自己
-   的两条子路径（`get_stock_daily` 的领域覆盖 vs `manager.read()` 直读）
-   在喂给同一个执行核心（`run_strategy_backtest`）后产出逐 bit 一致的
-   回测结果——这是"读路径不改变下游数值"这条不变量的直接验证。
+P6-B1（2026-08-07）：原本跟旧 `StorageDataSource`（已物理删除）做 pe_ttm
+排名因子面板对拍的
+`test_daily_basic_value_factor_panel_matches_between_view_and_legacy` 已随
+storage.py 删除而移除——对拍基线不存在之后不再可测。
 """
 
 from __future__ import annotations
@@ -29,50 +23,6 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
-
-
-def test_daily_basic_value_factor_panel_matches_between_view_and_legacy():
-    """pe_ttm 截面排名因子：legacy StorageDataSource 和 View 各自独立构建
-    面板，逐 cell 数值一致。"""
-    from analysis_v2.data.storage import StorageDataSource
-    from analysis_v2.data_v2 import build_production_view
-
-    view = build_production_view()
-    real = view.manager.read("daily_basic")
-    real = real[real.get("_source", "") != "synthetic_fixture"] if not real.empty else real
-    if real.empty:
-        pytest.skip("data_cache/market_data 里没有真实（非 synthetic_fixture）daily_basic 数据")
-
-    symbols = sorted(real["symbol"].unique())
-    if len(symbols) < 2:
-        pytest.skip("真实 daily_basic 数据只有一个 symbol，做不了截面排名")
-    start, end = real["date"].astype(str).min(), real["date"].astype(str).max()
-
-    legacy = StorageDataSource()
-
-    def _build_pe_panel(ds) -> pd.DataFrame:
-        cols = {}
-        for sym in symbols:
-            df = ds.get_daily_basic(sym, start_date=start, end_date=end)
-            if df.empty:
-                continue
-            cols[sym] = df["pe_ttm"]
-        panel = pd.DataFrame(cols)
-        # 截面排名：pe_ttm 越低排名越靠前（越"便宜"），标准的价值因子构造方式。
-        return panel.rank(axis=1, pct=True, ascending=True)
-
-    legacy_panel = _build_pe_panel(legacy).sort_index()
-    view_panel = _build_pe_panel(view).sort_index()
-
-    assert legacy_panel.shape == view_panel.shape, (
-        f"legacy {legacy_panel.shape} vs view {view_panel.shape}"
-    )
-    assert list(legacy_panel.columns) == list(view_panel.columns)
-    diff = (legacy_panel.to_numpy() - view_panel.to_numpy())
-    diff = np.abs(np.nan_to_num(diff, nan=0.0))
-    assert diff.max() < 1e-9, (
-        f"legacy 和 view 构建的 pe_ttm 排名因子面板不一致，最大差异 {diff.max()}"
-    )
 
 
 def test_view_backtest_pipeline_deterministic_across_read_paths():

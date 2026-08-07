@@ -15,6 +15,13 @@ Fix:
      re-fetch with A-share-only symbols.
 
 These tests guard against regression of both fixes.
+
+P6-B1 (2026-08-07): fetcher.py was physically deleted (legacy data stack
+retirement); the static source-check test for its A-share filter
+(test_fetcher_filters_to_a_share_symbols) is removed since the file no
+longer exists. The on-disk data-integrity regression guards below remain
+valid — they inspect already-written parquet partitions, independent of
+which stack wrote them.
 """
 from __future__ import annotations
 
@@ -85,24 +92,6 @@ def test_no_known_bad_dates_reappear(north_partitions):
         if hk_count / len(syms) >= 0.5:
             bad.append(p.name)
     assert not bad, f"Known-bad dates reappeared contaminated: {bad}"
-
-
-def test_fetcher_filters_to_a_share_symbols():
-    """Static check: fetcher._fetch_north_holdings must filter ctx.symbols to A-shares."""
-    fp = pathlib.Path("analysis_v2/data_download/fetcher.py")
-    text = fp.read_text()
-    # Should contain the A-share-only filter
-    assert 's.upper().endswith(".SH")' in text
-    assert 's.upper().endswith(".SZ")' in text
-    assert 's.upper().endswith(".BJ")' in text
-    # Should have a comment explaining the rationale
-    assert "ctx.symbols" in text
-    # Should not iterate ctx.symbols directly anymore (use a_share_symbols)
-    handler_block = text.split('@register_handler("north_holdings")', 1)[1]
-    handler_block = handler_block.split("@register_handler", 1)[0]
-    # The old pattern "for sym in ctx.symbols:" should not appear in this handler
-    assert "for sym in ctx.symbols:" not in handler_block, \
-        "north_holdings handler should iterate a_share_symbols, not ctx.symbols"
 
 
 def test_no_partition_uses_large_string_for_schema_cols(north_partitions):

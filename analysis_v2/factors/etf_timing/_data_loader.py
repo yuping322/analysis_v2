@@ -2,9 +2,9 @@
 
 设计目标:
 - 替换 18 个 module 中直读 parquet 分区的反模式 (``.../date=*/data.parquet``)
-- 走 :class:`AutoDataSource` / :class:`StoreManager` 统一路径,享受:
+- 走 :class:`DataSourceContext` / :class:`StoreManager` 统一路径,享受:
   * schema 对齐 (PR #20 _align_read_schema)
-  * AutoDataSource 多源路由 (storage → akshare/efinance/tushare fallback)
+  * DataSourceContext 默认数据源路由 (View → akshare/efinance/tushare fallback)
   * EventLive 按需实时拉 (dragon_tiger / limit_up_pool / limit_down_pool)
 - 暴露 13 个 ``load_xxx(start, end)`` 函数,被 18 个 module 的 ``_load_*`` 复用
 - 事件型表 fallback 到 :class:`EventLive` (AGENTS.md "11 类按需实时拉")
@@ -61,7 +61,7 @@ def _module_cache_root() -> Any:
 
 
 def _data_source() -> Any:
-    """获取 AutoDataSource 单例 (延迟 import)."""
+    """获取当前线程默认数据源 (延迟 import)."""
     from analysis_v2.core.data_context import DataSourceContext
 
     return DataSourceContext.get_data_source()

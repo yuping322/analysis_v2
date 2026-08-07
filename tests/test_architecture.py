@@ -458,7 +458,6 @@ ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES: frozenset[str] = frozenset(
         "analysis_v2/cli_commands/factor/_meta_cmds.py",
         "analysis_v2/cli_commands/factor/api_audit.py",
         "analysis_v2/cli_commands/news.py",
-        "analysis_v2/cli_commands/signal.py",
         "analysis_v2/cli_commands/signal_routine.py",
         "analysis_v2/cli_commands/theme.py",
         "analysis_v2/data_quality/sources.py",
@@ -1224,23 +1223,24 @@ def test_no_abstractmethod_in_data_source_mixins():
 
 
 def test_router_abstractmethods_erasure_hack_not_reintroduced():
-    """router.py / storage.py 不应再出现擦除 __abstractmethods__ 的 hack。
+    """`AbstractDataSource`（及其 15 个 Mixin）不应再出现擦除
+    `__abstractmethods__` 的 hack。
 
-    这个 hack（AutoDataSource.__abstractmethods__ = frozenset(...)）曾是
-    绕过 ABC 强制契约的证据本身；Phase 1 移除 @abstractmethod 后，
-    __abstractmethods__ 天然为空，不再需要手工擦除。若它重新出现，
-    说明有人在别处又加回了 @abstractmethod。
+    这个 hack（`AutoDataSource.__abstractmethods__ = frozenset(...)`）曾是
+    绕过 ABC 强制契约的证据本身；Phase 1 移除 `@abstractmethod` 后，
+    `__abstractmethods__` 天然为空，不再需要手工擦除。若它重新出现，
+    说明有人在别处又加回了 `@abstractmethod`。P6-B1（2026-08-07）
+    `router.py`/`storage.py`（这个 hack 原来所在的两个文件）已删除，
+    改查 `abstract_data_source.py`——`AbstractDataSource` 真正定义的地方，
+    这个 hack 如果要复活也只可能出现在这里。
     """
-    for rel_path in (
-        pathlib.Path("analysis_v2/data/router.py"),
-        pathlib.Path("analysis_v2/data/storage.py"),
-    ):
-        full_path = _REPO_ROOT / rel_path
-        text = full_path.read_text(encoding="utf-8")
-        assert "__abstractmethods__" not in text, (
-            f"{rel_path} 出现 __abstractmethods__ 操作 —— 说明数据源层又需要"
-            f"手工绕过 ABC 强制契约了，检查是否有 @abstractmethod 被重新引入。"
-        )
+    full_path = _REPO_ROOT / "analysis_v2/data/abstract_data_source.py"
+    text = full_path.read_text(encoding="utf-8")
+    assert "__abstractmethods__" not in text, (
+        "analysis_v2/data/abstract_data_source.py 出现 __abstractmethods__ "
+        "操作 —— 说明数据源层又需要手工绕过 ABC 强制契约了，检查是否有 "
+        "@abstractmethod 被重新引入。"
+    )
 
 
 # ─────────────────────────────────────────────────────────────────────────

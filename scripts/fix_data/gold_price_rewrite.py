@@ -4,13 +4,13 @@ import pyarrow.parquet as pq
 import pandas as pd
 from pathlib import Path
 from analysis_v2.schemas import get_table_schema
-from analysis_v2.data.router import AutoDataSource
+from analysis_v2.core.data_context import DataSourceContext
 
 MARKET_DATA_DIR = Path("data_cache/market_data")
 GOLD_DIR = MARKET_DATA_DIR / "daily" / "gold_price"
 
 def main():
-    ds = AutoDataSource()
+    ds = DataSourceContext.get_data_source()
     schema = get_table_schema("gold_price")
 
     df = ds.get_gold_price(start_date="2016-01-01", end_date="2026-07-07")

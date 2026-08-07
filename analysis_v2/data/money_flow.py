@@ -19,12 +19,12 @@ from __future__ import annotations
 
 import pandas as pd
 
-from analysis_v2.data.router import AutoDataSource
+from analysis_v2.core.data_context import DataSourceContext
 
 
 class MoneyFlowLoader:
     def __init__(self, data_source=None):
-        self._ds = data_source or AutoDataSource()
+        self._ds = data_source or DataSourceContext.get_data_source()
 
     def stock_flow(
         self, symbol: str, start: str | None = None, end: str | None = None

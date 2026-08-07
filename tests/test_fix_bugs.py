@@ -11,8 +11,6 @@
 """
 
 import logging
-from datetime import datetime
-from unittest.mock import MagicMock
 
 import numpy as np
 import pandas as pd
@@ -174,23 +172,9 @@ def test_base_combine_multi_output_consistent_case():
     assert float(results["col2"]["S3"].iloc[0]) == 6.0
 
 
-def test_fetcher_institutional_research_end_date_type():
-    """Bug 1: fetcher.py institutional_research handler 使用正确的 end_date 类型"""
-    from analysis_v2.data_download.fetcher import DataFetcher
-
-    fetcher = DataFetcher.__new__(DataFetcher)
-    fetcher._ds = MagicMock()
-    fetcher._cache = MagicMock()
-    fetcher._normalizer = MagicMock()
-    fetcher._fetch_and_store = MagicMock(return_value=5)
-
-    ctx = MagicMock()
-    ctx.start_date = datetime(2026, 1, 1)
-    ctx.end_date = datetime(2026, 7, 1)
-    ctx.end_date_str = "2026-07-01"
-
-    result = fetcher._fetch_institutional_research(ctx)
-    assert result == 5
+# P6-B1（2026-08-07）：test_fetcher_institutional_research_end_date_type
+# （Bug 1: fetcher.py institutional_research handler 的 end_date 类型）已随
+# data_download/fetcher.py 物理删除而移除。
 
 
 def test_parser_isfinite_guard():

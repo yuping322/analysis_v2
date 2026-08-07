@@ -47,9 +47,9 @@ CASH_SYMBOL = "511880.SH"
 
 def load_etf_ohlcv(pool: list[str], start: str, end: str) -> dict[str, pd.DataFrame]:
     """Load OHLCV for each ETF via AutoDataSource."""
-    from analysis_v2.data.router import AutoDataSource
+    from analysis_v2.core.data_context import DataSourceContext
     import time
-    src = AutoDataSource()
+    src = DataSourceContext.get_data_source()
     result = {}
     for sym in pool:
         try:

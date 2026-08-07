@@ -21,7 +21,7 @@ import analysis_v2.factors.jk2bt  # noqa
 import analysis_v2.factors.cpv  # noqa
 import analysis_v2.factors.capital_gain_overhang  # noqa
 from analysis_v2.factors import FactorRegistry
-from analysis_v2.data.router import AutoDataSource
+from analysis_v2.core.data_context import DataSourceContext
 from analysis_v2.core import FactorCache
 
 START = "2018-01-01"
@@ -46,7 +46,7 @@ def get_universe(close: pd.DataFrame, amount: pd.DataFrame) -> list[str]:
 
 
 def compute_novel(symbols: list[str], start: str, end: str) -> dict[str, pd.DataFrame]:
-    ds = AutoDataSource()
+    ds = DataSourceContext.get_data_source()
     panels = {}
     # team_coin and cpv use vectorized compute_batch
     for name in ["team_coin_cond_mom", "cpv_pv_corr"]:

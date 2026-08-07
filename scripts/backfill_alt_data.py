@@ -25,7 +25,7 @@ import pandas as pd
 from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.core.store import StoreManager
 from analysis_v2.schemas import TABLES
-from analysis_v2.data.router import AutoDataSource
+from analysis_v2.core.data_context import DataSourceContext
 from analysis_v2.data_download.normalizers import DataNormalizer
 
 logging.basicConfig(
@@ -107,7 +107,7 @@ HS300_POOL = [
 
 def backfill_interactive_qa(symbols: list[str], limit: int = 500) -> dict:
     """拉取互动易数据并写入缓存"""
-    ds = AutoDataSource()
+    ds = DataSourceContext.get_data_source()
     store = StoreManager(CACHE_DIR / "market_data", table_registry=TABLES)
     normalizer = DataNormalizer()
 
@@ -143,56 +143,28 @@ def backfill_interactive_qa(symbols: list[str], limit: int = 500) -> dict:
     return {"total_rows": total, "errors": errors, "skipped": skipped, "cost_seconds": round(cost, 1)}
 
 
-def backfill_announcement(start_year: int = 2023):
-    """回填公告 — 用 fetcher 的 backfill 机制"""
-    from analysis_v2.data_download.fetcher import DataFetcher
-
-    fetcher = DataFetcher()
-    symbols = fetcher._load_full_symbols()[:1500]
-
-    today = datetime.today().strftime("%Y-%m-%d")
-    start = f"{start_year}-01-01"
-
-    logger.info("公告回填: %s ~ %s, %d 只股票", start, today, len(symbols))
-    t0 = time.time()
-
-    fetcher.backfill(
-        symbols=symbols,
-        start_date=start,
-        end_date=today,
-        tables=["stock_announcement"],
-    )
-
-    cost = time.time() - t0
-    logger.info("公告回填完成, 耗时 %.1f 秒", cost)
-    return {"cost_seconds": round(cost, 1)}
+# P6-B1（2026-08-07）：backfill_announcement()（用 data_download/fetcher.py::
+# DataFetcher.backfill() 回填 stock_announcement）已随 fetcher.py 物理删除
+# 而移除，连同 CLI 的 "announcement"/"all" 模式一并去掉——公告表回填现走
+# `analysis-v2 data sync`。
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="补齐互动易/公告离线数据")
-    parser.add_argument("--mode", choices=["all", "interactive", "announcement"], default="interactive")
+    parser = argparse.ArgumentParser(description="补齐互动易离线数据")
+    parser.add_argument("--mode", choices=["interactive"], default="interactive")
     parser.add_argument("--full-market", action="store_true", help="互动易全市场(默认仅沪深300)")
-    parser.add_argument("--announcement-years", type=int, default=3, help="公告回填年数")
     args = parser.parse_args()
 
-    if args.mode in ("all", "interactive"):
-        pool = HS300_POOL if not args.full_market else None
-        label = "沪深300" if not args.full_market else "全市场"
-        logger.info("开始拉取互动易(%s, %d 只)...", label, len(pool or []))
-        # 先检查数据源是否可用
-        ds = AutoDataSource()
-        test = ds.get_interactive_qa(symbol="000001.SZ", limit=1)
-        if test is None or test.empty:
-            logger.warning("互动易数据源暂时不可用, 跳过")
-        else:
-            result = backfill_interactive_qa(pool or [])
-            logger.info("互动易完成: %s", result)
-
-    if args.mode in ("all", "announcement"):
-        logger.info("公告回填(近 %d 年)...", args.announcement_years)
-        result = backfill_announcement(
-            start_year=datetime.today().year - args.announcement_years
-        )
-        logger.info("公告完成: %s", result)
+    pool = HS300_POOL if not args.full_market else None
+    label = "沪深300" if not args.full_market else "全市场"
+    logger.info("开始拉取互动易(%s, %d 只)...", label, len(pool or []))
+    # 先检查数据源是否可用
+    ds = DataSourceContext.get_data_source()
+    test = ds.get_interactive_qa(symbol="000001.SZ", limit=1)
+    if test is None or test.empty:
+        logger.warning("互动易数据源暂时不可用, 跳过")
+    else:
+        result = backfill_interactive_qa(pool or [])
+        logger.info("互动易完成: %s", result)
 
     logger.info("全部完成")

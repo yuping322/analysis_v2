@@ -42,11 +42,14 @@ from ..core.utils import normalize_chinese_date
 from ._error import (
     _MUST_RERAISE,
     RETRYABLE_EXCEPTIONS,
+    ErrorType,
     call_akshare_in_subprocess,
     call_with_timeout,
+    classify_error,
     log_api_error,
 )
 from ._registry import SourceBinding, SourceSpec
+from ._sentiment_reader import _read_sentiment_table
 from .abstract_data_source import (
     AbstractDataSource,
     AdjustType,
@@ -56,7 +59,6 @@ from .abstract_data_source import (
     MinuteFreq,
     ReportPeriod,
 )
-from .router import ErrorType, classify_error
 from .utils import bypass_proxy
 
 logger = logging.getLogger(__name__)
@@ -5203,11 +5205,12 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        from analysis_v2.data.storage import StorageDataSource
-
-        ds = StorageDataSource()
-        return ds.get_news_sentiment_daily(
-            symbol=symbol, start_date=start_date, end_date=end_date
+        # P6-B1（2026-08-07）：storage.py 删除，改成跟它内部实现完全一样的
+        # 直接 StoreManager 读（这几张表本来就是"读本地已落盘缓存再转手
+        # 返回"，不是真实远程调用，storage.py 只是个不必要的中间层）。
+        return _read_sentiment_table(
+            "news_sentiment_daily", symbol_col_value=symbol,
+            start_date=start_date, end_date=end_date,
         )
 
     def get_industry_news_sentiment(
@@ -5216,11 +5219,9 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        from analysis_v2.data.storage import StorageDataSource
-
-        ds = StorageDataSource()
-        return ds.get_industry_news_sentiment(
-            industry=industry, start_date=start_date, end_date=end_date
+        return _read_sentiment_table(
+            "industry_news_sentiment", industry=industry,
+            start_date=start_date, end_date=end_date,
         )
 
     def get_concept_sentiment(
@@ -5229,11 +5230,9 @@ class AKShareDataSource(AbstractDataSource, ESGMixin):
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> pd.DataFrame:
-        from analysis_v2.data.storage import StorageDataSource
-
-        ds = StorageDataSource()
-        return ds.get_concept_sentiment(
-            concept=concept, start_date=start_date, end_date=end_date
+        return _read_sentiment_table(
+            "concept_sentiment", concept=concept,
+            start_date=start_date, end_date=end_date
         )
 
     def get_realtime_news(

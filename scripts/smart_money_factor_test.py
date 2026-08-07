@@ -2,7 +2,7 @@
 """
 scripts/smart_money_factor_test.py — 聪明钱因子在 A 股市场的有效性验证
 
-复用现有基础设施: AutoDataSource → 分钟数据, FactorEval → IC 评估
+复用现有基础设施: DataSourceContext → 分钟数据, FactorEval → IC 评估
 计算文档中所有可行的聪明钱因子变体，输出截面 IC 报告 (多周期)。
 
 用法:
@@ -14,7 +14,7 @@ import pandas as pd
 import time
 import logging
 
-from analysis_v2.data.router import AutoDataSource
+from analysis_v2.core.data_context import DataSourceContext
 from analysis_v2.evaluation.unified import FactorEval
 from analysis_v2.core import FactorCache
 from analysis_v2.core.cli_output import header
@@ -156,7 +156,7 @@ def main():
     header("聪明钱因子验证", f"30只大市值股 15min数据 窗口{WINDOW} 周期{HORIZONS}")
 
     info("Step 1: 下载分钟数据...")
-    source = AutoDataSource()
+    source = DataSourceContext.get_data_source()
     raw = download_all(source)
     info(f"成功: {len(raw)}/{len(STOCKS)}")
 

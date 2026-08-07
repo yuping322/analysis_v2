@@ -3,7 +3,7 @@
 覆盖:
   - D1_adx V2 dual-MA 算法 (close>MA60 AND MA20>MA60)
   - D5/D7/D8 V2 升级版门控 (strict threshold + falling PE)
-  - AutoDataSource.get_fund_share 新注册 (router 走通)
+  - TushareDataSource.get_fund_share 新注册
   - event_live.fetch('dragon_tiger') 走规范路径, 无需直调 tushare
   - 升级后 ETFD4NorthCompositeStrategy (生产候选) 配置一致性
   - GATE 1 V2 升级产物 (gate1_decision.md, v0_v2_diff.csv)
@@ -115,26 +115,9 @@ class TestAuxGateV2Upgrades:
 class TestDataPathsD6D10:
     """D6 (dragon_tiger) / D10 (fund_nav / fund_share) 的规范路径。
 
-    全部通过 `event_live.fetch()` 或 `AutoDataSource` 走框架抽象层,
+    全部通过 `event_live.fetch()` 或 `DataSourceContext.get_data_source()` 走框架抽象层,
     验证 token / 重试 / fallback 由框架管理。
     """
-
-    def test_auto_data_source_has_d6_d10_methods(self):
-        """AutoDataSource 暴露全部 D6/D10 方法 (router 注册成功)。"""
-        from analysis_v2.data.router import AutoDataSource
-        src = AutoDataSource()
-        for m in ["get_dragon_tiger_list", "get_fund_nav", "get_fund_share"]:
-            assert hasattr(src, m), f"AutoDataSource.{m} missing"
-            assert callable(getattr(src, m))
-
-    def test_get_fund_share_returns_data(self):
-        """get_fund_share 走 router 后能拉到真实数据 (无需直传 token)。"""
-        from analysis_v2.data.router import AutoDataSource
-        src = AutoDataSource()
-        df = src.get_fund_share("510300.SH", "2024-01-01", "2024-12-31")
-        assert isinstance(df, pd.DataFrame)
-        # 实际有数据返回 (244 rows 实测); 离线环境允许为空 DataFrame
-        assert df is not None
 
     def test_event_live_dragon_tiger_in_supported(self):
         """dragon_tiger 在 event_live 支持列表 (无需重写 ETL)。"""
@@ -153,27 +136,6 @@ class TestDataPathsD6D10:
         assert "table" in params
         assert "date" in params
         assert "write_cache" in params
-
-    def test_get_fund_share_router_registration(self):
-        """router.py 把 get_fund_share 注册到 funds 类别 (与 fund_nav 同类)。"""
-        from analysis_v2.data.router import _ROUTER_CATEGORY
-        assert "get_fund_share" in _ROUTER_CATEGORY
-        category, _ = _ROUTER_CATEGORY["get_fund_share"]
-        assert category == "funds", f"category={category}, 应为 funds"
-
-    def test_get_fund_share_retry_config(self):
-        """get_fund_share 在 RETRY_CONFIG 里有重试配置 (与 fund_nav 一致)。"""
-        from analysis_v2.data.router import _RETRY_CONFIG
-        assert "get_fund_share" in _RETRY_CONFIG
-        cfg = _RETRY_CONFIG["get_fund_share"]
-        assert "max_retries" in cfg and cfg["max_retries"] >= 1
-
-    def test_get_fund_share_provider_aliases(self):
-        """get_fund_share 的 provider priority 注册 (含 tushare 主源)。"""
-        from analysis_v2.data.router import _METHOD_PRIORITY
-        assert "get_fund_share" in _METHOD_PRIORITY
-        aliases = _METHOD_PRIORITY["get_fund_share"]
-        assert "tushare" in aliases, f"priority={aliases}, 必须含 tushare"
 
 
 # ── TushareAdapter.get_fund_share 新增方法 ────────────────────────────
@@ -257,5 +219,5 @@ class TestUpgradeArtifacts:
         assert md.exists(), "data_paths_d6_d10.md 必须存在 (规范路径文档)"
         text = md.read_text()
         assert "event_live" in text
-        assert "AutoDataSource" in text
+        assert "DataSourceContext" in text
         assert "get_fund_share" in text

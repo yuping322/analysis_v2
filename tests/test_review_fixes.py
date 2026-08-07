@@ -321,30 +321,9 @@ class TestIssue7HardcodedPath:
         )
 
 
-# ================================================================
-# Issue 8: datetime 传给 str 参数
-# ================================================================
-
-
-class TestIssue8DatetimeStr:
-    """Issue 8: 应使用 ctx.start_date_str (str) 而非 ctx.start_date (datetime)"""
-
-    def test_start_date_str_in_valuation(self):
-        """_fetch_stock_valuation 应使用 ctx.start_date_str"""
-        from analysis_v2.data_download.fetcher import DataFetcher
-
-        source = inspect.getsource(DataFetcher._fetch_stock_valuation)
-        assert "start_date_str" in source, (
-            "未使用 ctx.start_date_str — 仍在使用 ctx.start_date (datetime)"
-        )
-        # 确认 start_date= 参数传的是 start_date_str
-        lines = source.split("\n")
-        found = False
-        for line in lines:
-            if "start_date=" in line:
-                found = True
-        assert found, "未找到 start_date= 参数"
-
+# P6-B1（2026-08-07）：Issue 8（TestIssue8DatetimeStr，检查
+# DataFetcher._fetch_stock_valuation 源码是否用 start_date_str）已随
+# data_download/fetcher.py 物理删除而移除。
 
 # ================================================================
 # Issue 9: O(n×m) 热点
@@ -477,7 +456,7 @@ class TestAllFilesParse:
         "analysis_v2/factors/portfolio_dividend.py",
         "analysis_v2/ml/platform/components/synthesis/residual_overlay.py",
         "analysis_v2/scoring/portfolio/evaluate.py",
-        "analysis_v2/data_download/fetcher.py",
+        # data_download/fetcher.py 已于 P6-B1（2026-08-07）物理删除。
         "analysis_v2/ml/platform/ml/preprocessing/factor_preprocessor.py",
     ]
 

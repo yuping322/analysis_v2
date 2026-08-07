@@ -129,10 +129,6 @@ def _cmd_cache(args: argparse.Namespace) -> int:
 
 
 def _cmd_series(args: argparse.Namespace) -> int:
-    from analysis_v2.data.router import set_default_timeout
-
-    if hasattr(args, "timeout") and args.timeout:
-        set_default_timeout(float(args.timeout))
     result = read_single_factor(args.name, args.symbol, args.end, args.count)
     if args.json:
         print(_to_json(result))

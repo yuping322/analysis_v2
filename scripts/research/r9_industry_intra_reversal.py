@@ -3,7 +3,7 @@
 Does reversal work *within* high-dispersion industries?
 
 Steps:
-1. Industry classification (SW L1) per stock via AutoDataSource.get_industry_classification.
+1. Industry classification (SW L1) per stock via DataSourceContext.get_industry_classification.
 2. For each industry (>=50 stocks): within-industry cross-sectional Spearman IC of
    `reversal = -close.pct_change(20)` vs forward 5d returns. Report IC5d, IR5d, t-stat.
 3. Top-3 / Bottom-3 industries by |IC5d|.
@@ -39,7 +39,7 @@ if PROJ_ROOT not in sys.path:
     sys.path.insert(0, PROJ_ROOT)
 
 from analysis_v2.core import FactorCache
-from analysis_v2.data.router import AutoDataSource
+from analysis_v2.core.data_context import DataSourceContext
 
 START = "2020-01-01"
 END = "2026-06-30"
@@ -76,8 +76,8 @@ def load_close_panel() -> pd.DataFrame:
 def load_industry_l1(close: pd.DataFrame) -> pd.Series:
     """Return Series indexed by symbol (lowercase) -> SW L1 industry name."""
     all_syms = list(close.columns)
-    log(f"fetching SW L1 for {len(all_syms)} symbols via AutoDataSource ...")
-    ds = AutoDataSource()
+    log(f"fetching SW L1 for {len(all_syms)} symbols via DataSourceContext ...")
+    ds = DataSourceContext.get_data_source()
     raw = ds.get_industry_classification(symbols=all_syms, level="sw_l1")
     if raw is None or raw.empty:
         raise RuntimeError("industry classification empty")

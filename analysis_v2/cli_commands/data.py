@@ -14,7 +14,10 @@ import uuid
 from datetime import date
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from analysis_v2.schemas.base import SyncSpec
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
@@ -162,182 +165,14 @@ def _parse_value(v: str):
     return v
 
 
-def _cmd_fetch_internal(args: argparse.Namespace) -> int:
-    """Fetch data - 支持两种模式:
-    1. 手动模式: fetch <method> [args...] [key=value ...]
-    2. 自动模式: fetch --type <table>
-    """
-    try:
-        from analysis_v2.data import _ensure_initialized
-        from analysis_v2.core.data_context import DataSourceContext
-
-        _ensure_initialized()
-
-        if hasattr(args, "timeout") and args.timeout:
-            from analysis_v2.data.router import set_default_timeout
-
-            set_default_timeout(float(args.timeout))
-            logger.info("Data source timeout set to %.1fs", args.timeout)
-
-        # 设置数据源
-        if getattr(args, "source", None) and args.source != "auto":
-            adapters = _get_all_adapter_classes()
-            matched = [
-                cls
-                for name, cls in sorted(adapters.items())
-                if name.lower().startswith(args.source.lower())
-            ]
-            if matched:
-                instance = matched[0]()
-                DataSourceContext.set_data_source(instance)
-                logger.info("Set data source to %s", type(instance).__name__)
-
-        # 模式一：自动补全 (--type)
-        if getattr(args, "type", None):
-            return _cmd_fetch_auto(args)
-
-        # 模式二：手动调用 - 通过 DataFetcher 获取归一化数据
-        raw_args = getattr(args, "args", None) or []
-
-        # 提取 kwargs (key=value 格式)
-        kwargs = {}
-        method_args = []
-        for arg in raw_args:
-            if "=" in arg:
-                k, v = arg.split("=", 1)
-                kwargs[k] = _parse_value(v)
-            else:
-                method_args.append(arg)
-
-        if not method_args:
-            print("Error: 必须指定方法名 (如 get_stock_daily)")
-            print("用法: analysis-v2 data fetch <method> [symbol] [key=value ...]")
-            print("或使用: analysis-v2 data fetch --type <table> (自动补全)")
-            return 2
-
-        method_name = method_args[0]
-        rest_args = method_args[1:]
-
-        # 从 TABLES 找到 method 对应的表名
-        from analysis_v2.schemas import TABLES
-
-        table_name = None
-        for name, table in TABLES.list_all().items():
-            if table.provider_method == method_name:
-                table_name = name
-                break
-
-        if table_name is None:
-            # 检查参数是否直接是表名
-            table_names = sorted(TABLES.list_all().keys())
-            if method_name in table_names:
-                # 用户输入的是表名而非方法名 → 自动切换到自动补全模式
-                args.type = method_name
-                return _cmd_fetch_auto(args)
-            print(f"Error: 方法或表名 '{method_name}' 不存在")
-            print(f"提示: 使用 'analysis-v2 data fetch --type {method_name}' 指定表名")
-            print("     或使用 'analysis-v2 data fetch --list-tables' 查看所有可用表")
-            return 1
-
-        # 第一个非 key=value 的参数作为 symbol
-        symbol = None
-        for arg in rest_args:
-            if "=" not in arg:
-                symbol = arg
-                break
-
-        # 解析 DataFetcher 参数
-        symbols = [symbol] if symbol else None
-        start_date = kwargs.get("start_date") or getattr(args, "start", None)
-        end_date = kwargs.get("end_date") or getattr(args, "end", None)
-
-        print(f"Fetching {table_name} via DataFetcher (symbols={symbols})...")
-
-        from analysis_v2.data_download import DataFetcher
-
-        fetcher = DataFetcher()
-        success = fetcher.fetch(
-            symbols=symbols,
-            start_date=start_date,
-            end_date=end_date,
-            tables=[table_name],
-            force=False,
-        )
-
-        return 0 if success else 1
-
-    except ImportError as e:
-        logger.error("Data fetch failed - import error: %s", e)
-        print(f"Error: required module not available: {e}")
-        return 1
-    except Exception as e:
-        logger.error("Data fetch failed: %s", e, exc_info=True)
-        print(f"Error: {e}")
-        return 1
-
-
-def _cmd_fetch_auto(args: argparse.Namespace) -> int:
-    """自动补全模式：只写表名，自动查找并补充最近 N 年缺失数据"""
-    try:
-        from analysis_v2.schemas import TABLES
-        from analysis_v2.data_download import DataFetcher
-
-        table_name = args.type
-        if not TABLES.has(table_name):
-            print(f"Error: 未知表名 '{table_name}'")
-            print(f"可用表: {', '.join(sorted(TABLES.list_all().keys()))}")
-            return 1
-
-        fetcher = DataFetcher()
-
-        # 默认补充最近 3 年
-        years = getattr(args, "years", None) or 3
-
-        # 调用 DataFetcher 的批量下载
-        # 利用已有的 find_missing + fetch 逻辑
-        from datetime import datetime, timedelta
-
-        end_date = datetime.now().strftime("%Y-%m-%d")
-        start_date = (datetime.now() - timedelta(days=years * 365)).strftime("%Y-%m-%d")
-
-        print(f"自动补全模式: {table_name} ({start_date} ~ {end_date})")
-
-        from analysis_v2.core.config import ALL_SYMBOLS_FILE
-        all_symbols = []
-        if ALL_SYMBOLS_FILE.exists():
-            all_symbols = [s.strip() for s in ALL_SYMBOLS_FILE.read_text().splitlines() if s.strip() and not s.startswith("#")]
-        if not all_symbols:
-            all_symbols = ["000001.SZ", "000002.SZ", "000858.SZ", "002594.SZ", "600519.SH", "000300.SH"]
-        success = fetcher.fetch(
-            symbols=all_symbols,
-            start_date=start_date,
-            end_date=end_date,
-            tables=[table_name],
-            force=True,
-        )
-
-        return 0 if success else 1
-
-    except ImportError as e:
-        logger.error("Auto fetch failed: %s", e)
-        print(f"Error: {e}")
-        return 1
-    except Exception as e:
-        logger.error("Auto fetch failed: %s", e, exc_info=True)
-        print(f"Error: {e}")
-        return 1
-
-
-def _run_fetch_impl(**kwargs) -> int:
-    """Run data fetch from kwargs (for --background support)."""
-    import argparse
-
-    ns = argparse.Namespace(**kwargs)
-    return _cmd_fetch_internal(ns)
-
-
 def _cmd_fetch(args: argparse.Namespace) -> int:
-    # --list-tables 优先
+    """P6-B1（2026-08-07）：单表/单方法手动 ad-hoc 拉取（旧 DataFetcher 手动
+    模式/自动补全模式）已删除——跟 `data sync --tables <table> --symbols
+    <symbols> --start <start> --end <end>` 完全重复（`data sync` 现在
+    v2 是唯一实现，支持任意子集的 --tables），不需要两套入口。保留
+    `--list-tables`（查表名）和 `--test`（测已配置 adapter 的连通性）这
+    两个 fetch 本身特有、`sync` 没有覆盖的功能。
+    """
     if getattr(args, "list_tables", False):
         from analysis_v2.schemas import TABLES
 
@@ -350,53 +185,18 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
     if getattr(args, "test", False):
         return _cmd_test_common(args)
 
-    if getattr(args, "background", False):
-        from analysis_v2.core.field_mapping import normalize_symbol
-
-        from .pipeline import submit_callable
-
-        _sym = (
-            ",".join(
-                normalize_symbol(s.strip())
-                for s in (args.symbols or "").split(",")
-                if s.strip()
-            )
-            if args.symbols
-            else None
-        )
-        task_id = submit_callable(
-            name="data:fetch",
-            fn=_run_fetch_impl,
-            kwargs={
-                "type": args.type,
-                "auto": getattr(args, "auto", False),
-                "years": getattr(args, "years", 3),
-                "symbols": _sym,
-                "method": args.method,
-                "positional": args.positional,
-                "kwargs": args.kwargs,
-                "source": getattr(args, "source", "auto"),
-                "start": args.start,
-                "end": args.end,
-                "timeout": getattr(args, "timeout", None),
-                "json": getattr(args, "json", False),
-            },
-            timeout=getattr(args, "timeout", 7200) or 7200,
-        )
-        print(f"Task submitted: {task_id}")
-        return 0
-    return _cmd_fetch_internal(args)
+    print(
+        "Error: data fetch 的单表拉取功能已迁移到 data sync，用法："
+        "analysis-v2 data sync --tables <table> --symbols <symbols> "
+        "--start <start> --end <end>（--tables 支持逗号分隔多表）"
+    )
+    print("data fetch 现在只支持 --list-tables / --test 两个查询类选项")
+    return 2
 
 
 def _cmd_test_common(args: argparse.Namespace) -> int:
     """Run connectivity test for all data adapters."""
     try:
-        if hasattr(args, "timeout") and args.timeout:
-            from analysis_v2.data.router import set_default_timeout
-
-            set_default_timeout(float(args.timeout))
-            logger.info("Data source timeout set to %.1fs", args.timeout)
-
         all_adapters = _get_all_adapter_classes()
         results = []
 
@@ -925,348 +725,262 @@ def _v2_supported_tables() -> dict[str, str]:
     return result
 
 
-def _cmd_sync_v2_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911, PLR0912, PLR0915
-    """`--engine v2` 分支：走 data_v2/data_download_v2 新链路真实下载并落盘。
+def _resolve_plan_symbols(universe: str | None) -> list[str] | None:
+    """把 `SyncSpec.symbols` 的字符串取值解析成真实代码列表。跟 legacy
+    `DataDownloader._get_symbols` 的分类完全一致（all/indices/etf_only/
+    fund_only/commodity_futures），只是改用 `core/symbols.py::
+    get_symbols_for_universe`（零 legacy 依赖，`core` 层既有工具，`data
+    sync` 本来就在用它读 stocks/etf/fund universe）。`None` 表示这张表不
+    需要按 symbol 迭代（静态/宏观表），原样返回 `None`。
+    """
+    if universe is None:
+        return None
+    from analysis_v2.core.symbols import get_symbols_for_universe  # noqa: PLC0415
 
-    P6-A1（2026-08-07）从"硬编码只支持 stock_daily 一张表"扩展到
-    `data_v2/sources/` 实际覆盖的全部 93 张表（tushare 76 + akshare 42，
-    并集 93，跟 P4 记录的"14 张表两个源都没实现"互补，见迁移计划文档）。
-    `--tables` 传 `"all"` 显式选择全部支持的表（不是默认行为，避免不小心
-    跑一次几十张表的全量下载）；`--symbols` 不传时默认全市场（走
-    `View.get_stock_list()`，跟 legacy 引擎"不传 symbols 就是全市场"的
-    习惯一致）。
+    key = {
+        "all": "stocks",
+        "indices": "indices",
+        "etf_only": "etf",
+        "fund_only": "fund",
+        "commodity_futures": "futures",
+    }.get(universe, "stocks")
+    return get_symbols_for_universe(key)
 
-    **P6-B1 深化（2026-08-07）：产物目录从隔离的 `data_cache/
-    market_data_v2/` 改成正式的 `data_cache/market_data/`**（跟 legacy
-    引擎、`View`/`build_production_view()` 读的是同一个目录，同一套
-    `StoreManager` parquet 格式，落盘后两边可以互相读到对方写的数据）。
-    `--engine v2` 仍然只在显式传参时触发，`data sync` 不带 `--engine` 的
-    默认行为不变（仍是 `_cmd_sync_internal` 的 legacy `DataDownloader`
-    路径，见该函数）——只是"用户主动选 v2 引擎"这件事现在是真的在写生产
-    数据，不再是写一个没人读的隔离沙盒。切换默认引擎本身需要针对全部
-    93 张表的真实多日连续运行验证（网络稳定性、Tushare/AKShare 配额、
-    跟 legacy 产物的逐表逐列对拍），这些验证在当前开发环境的网络/配额
-    限制下做不完整，不属于本次改动范围，留给有真实多日运行条件时再决定。
+
+def _tables_for_plan(plan_name: str, supported: dict[str, str]) -> dict[str, SyncSpec]:
+    """从 `TableDef.sync`（`schemas/base.py::SyncSpec`，零依赖契约层，不
+    经过 `_registry.py::AutoRegistry`）按 plan 名筛出表名 → SyncSpec，只保留
+    `data_v2/sources/` 实际支持的表。`"all"` 是 daily ∪ bulk（不含
+    event），跟 legacy `ALL_PLAN` 语义一致；`"ondemand"` 是 `"event"` 的
+    别名（legacy 遗留叫法）。
+    """
+    from analysis_v2.schemas import _load_all_table_defs  # noqa: PLC0415
+
+    plan_name = "event" if plan_name == "ondemand" else plan_name
+    target_plans = {"daily", "bulk"} if plan_name == "all" else {plan_name}
+
+    result: dict[str, SyncSpec] = {}
+    for td in _load_all_table_defs():
+        if td.name not in supported:
+            continue
+        for spec in td.sync:
+            if spec.plan in target_plans:
+                result[td.name] = spec
+                break
+    return result
+
+
+def _any_sync_spec_for_tables(tables: list[str]) -> dict[str, SyncSpec]:
+    """`--tables` 显式模式用：不按 plan 过滤，每张表直接取它自己声明的第
+    一个 `SyncSpec`（不论属于哪个 plan）作为 symbols/start/workers/force
+    默认值来源——用户既然显式点名了这张表，没理由不用它自己的默认配置，
+    跟走 plan 选择这张表时应该拿到同一份默认值。没有声明任何 SyncSpec 的
+    表（没有下载计划，只能靠显式 --tables 单独点名）留空，退化成"必须
+    显式传 --start"。
+    """
+    from analysis_v2.schemas import _load_all_table_defs  # noqa: PLC0415
+
+    wanted = set(tables)
+    result: dict[str, SyncSpec] = {}
+    for td in _load_all_table_defs():
+        if td.name in wanted and td.sync:
+            result[td.name] = td.sync[0]
+    return result
+
+
+def _cmd_sync_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911, PLR0912, PLR0915
+    """同步数据——`data_v2`/`data_download_v2` 唯一实现（P6-B1 深化，
+    2026-08-07：legacy `DataDownloader`/`data_download/fetcher.py` 路径
+    已删除，见迁移计划文档"CLI 默认引擎"章节）。产物写到正式的
+    `data_cache/market_data/`。
+
+    两种选表方式：
+    1. `--tables`（逗号分隔，或 `"all"` 选 `data_v2/sources/` 已覆盖的
+       全部表）——显式指定时忽略 `plan`。
+    2. `plan` 位置参数（daily/bulk/event/funds/news/static/concepts/all/
+       ondemand，默认 all）——从每张表的 `TableDef.sync` 按 plan 名筛选，
+       跟 legacy `PLANS` 的表分类完全一致（同一份 `SyncSpec` 声明），只是
+       派生方式换成直接读 schemas 契约层，不经过 `AutoRegistry`。每张表
+       的 symbols/start/end/workers/force 默认值取自己的 `SyncSpec`，可被
+       `--symbols`/`--start`/`--end`/`--workers`/`--force` 整体覆盖。
+
+    `--dry-run` 只打印计划（表/symbols 数/日期范围），不下载。
     """
     supported = _v2_supported_tables()
 
     tables_arg = getattr(args, "tables", None)
-    if not tables_arg:
-        print(
-            'Error: --engine v2 需要显式传 --tables（逗号分隔的表名，或传 '
-            '"all" 选择全部已支持的表）'
-        )
-        return 1
-    if tables_arg.strip().lower() == "all":
-        tables = sorted(supported)
+    plan_name = getattr(args, "plan", "all") or "all"
+    table_specs: dict[str, Any] = {}
+    if tables_arg:
+        if tables_arg.strip().lower() == "all":
+            tables = sorted(supported)
+        else:
+            tables = [t.strip() for t in tables_arg.split(",") if t.strip()]
+        unsupported = [t for t in tables if t not in supported]
+        if unsupported:
+            print(
+                f"Error: 不支持以下表（data_v2/sources/ 未覆盖，"
+                f"见迁移计划文档 P4 尾巴）：{unsupported}"
+            )
+            return 1
+        table_specs = _any_sync_spec_for_tables(tables)
     else:
-        tables = [t.strip() for t in tables_arg.split(",") if t.strip()]
+        table_specs = _tables_for_plan(plan_name, supported)
+        tables = sorted(table_specs)
+        if not tables:
+            print(f"Error: plan '{plan_name}' 没有匹配到任何 data_v2 已支持的表")
+            return 1
 
-    unsupported = [t for t in tables if t not in supported]
-    if unsupported:
-        print(
-            f"Error: --engine v2 不支持以下表（data_v2/sources/ 未覆盖，"
-            f"见迁移计划文档 P4 尾巴）：{unsupported}"
-        )
-        return 1
+    cli_start = getattr(args, "start", None)
+    cli_end = getattr(args, "end", None)
+    cli_symbols_arg = getattr(args, "symbols", None)
+    cli_symbols = (
+        [s.strip() for s in cli_symbols_arg.split(",") if s.strip()]
+        if cli_symbols_arg
+        else None
+    )
+    cli_workers = getattr(args, "workers", None)
+    cli_force = bool(getattr(args, "force", False))
+    dry_run = bool(getattr(args, "dry_run", False))
 
-    compare_legacy = getattr(args, "compare_legacy", False)
-    if compare_legacy and tables != ["stock_daily"]:
-        print(
-            "Error: --compare-legacy 目前只支持单独对拍 stock_daily "
-            "（--tables stock_daily），跟 legacy 的逐列对拍逻辑是 "
-            "stock_daily 专用实现，没有推广到其它表"
-        )
-        return 1
-
-    start = getattr(args, "start", None)
-    end = getattr(args, "end", None)
-    if not start and not end:
-        print("Error: --engine v2 需要 --start 和/或 --end")
-        return 1
-    start = str(start or end)
-    end = str(end or start)
-
-    from analysis_v2.core.config import MARKET_DATA_DIR
-    from analysis_v2.data_download_v2 import FetchContext
-    from analysis_v2.data_download_v2.production import download_and_write_managed
-    from analysis_v2.data_v2 import build_production_view, build_view
-    from analysis_v2.data_v2.domains.market import (
+    from analysis_v2.core.config import MARKET_DATA_DIR  # noqa: PLC0415
+    from analysis_v2.core.sync_lock import SyncSingleInstance  # noqa: PLC0415
+    from analysis_v2.data_download_v2 import FetchContext  # noqa: PLC0415
+    from analysis_v2.data_download_v2.production import (  # noqa: PLC0415
+        download_and_write_managed,
+    )
+    from analysis_v2.data_v2 import build_production_view, build_view  # noqa: PLC0415
+    from analysis_v2.data_v2.domains.market import (  # noqa: PLC0415
         MarketDataMixin,
         stock_daily_partition_complete,
     )
-    from analysis_v2.data_v2.sources.akshare import AKShareSinaSource
-    from analysis_v2.data_v2.sources.tushare import TushareSource
-    from analysis_v2.schemas import _load_all_table_defs
-
-    symbols_arg = getattr(args, "symbols", None)
-    if symbols_arg:
-        symbols = [s.strip() for s in symbols_arg.split(",") if s.strip()]
-    else:
-        print("[engine=v2] 未传 --symbols，取全市场股票列表（get_stock_list）...")
-        symbols = build_production_view().get_stock_list()
-        print(f"[engine=v2] 全市场 symbols 数: {len(symbols)}")
+    from analysis_v2.data_v2.sources.akshare import AKShareSinaSource  # noqa: PLC0415
+    from analysis_v2.data_v2.sources.tushare import TushareSource  # noqa: PLC0415
+    from analysis_v2.schemas import _load_all_table_defs  # noqa: PLC0415
 
     all_table_defs = {td.name: td for td in _load_all_table_defs()}
-    v2_base_dir = MARKET_DATA_DIR
-    print(f"[engine=v2] tables={tables} symbols={len(symbols)} 只 start={start} end={end}")
-    print(f"[engine=v2] 写入目录: {v2_base_dir}（正式生产目录）")
 
-    tushare_source = TushareSource()
-    akshare_source = AKShareSinaSource()
-    view = build_view([all_table_defs[t] for t in tables], base_dir=v2_base_dir)
-    max_workers = getattr(args, "workers", None) or 1
-    force = getattr(args, "force", False)
+    # 逐表解析 symbols/start/end/workers/force：plan 模式下取该表 SyncSpec
+    # 的默认值，--tables 显式模式或没有匹配 SyncSpec 时退化成"全市场 +
+    # 必须显式传 --start/--end"（跟 P6-A1 阶段的既有行为一致）。
+    per_table_symbols: dict[str, list[str] | None] = {}
+    per_table_start: dict[str, str] = {}
+    per_table_end: dict[str, str] = {}
+    per_table_workers: dict[str, int] = {}
+    per_table_force: dict[str, bool] = {}
 
-    failed_tables: list[str] = []
-    for table_name in tables:
-        td = all_table_defs[table_name]
-        source = tushare_source if supported[table_name] == "tushare" else akshare_source
-        # stock_daily 是唯一有 domain 覆盖（三种复权分别写同一分区）+ 专用
-        # 完整性判断的表，见 data_v2/domains/market.py::fetch_stock_daily/
-        # stock_daily_partition_complete。其余表走默认单次 fetch+write 编排
-        # （domains=[]，is_complete=None 时 should_skip 退化为"任意文件即
-        # 完整"，对只有一次 fetch+write 的表是正确的）。
-        is_stock_daily = table_name == "stock_daily"
-        domains = [MarketDataMixin] if is_stock_daily else []
-        is_complete = stock_daily_partition_complete if is_stock_daily else None
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    full_market: list[str] | None = None
 
-        ctx = FetchContext(start=start, end=end, symbols=symbols)
-        try:
-            n = download_and_write_managed(
-                td,
-                source,
-                view.manager,
-                ctx,
-                domains=domains,
-                force=force,
-                max_workers=max_workers,
-                is_complete=is_complete,
-            )
-            print(f"[engine=v2] table={table_name} source={source.name} 写入行数: {n}")
-        except Exception as e:
-            failed_tables.append(table_name)
-            print(f"[engine=v2] table={table_name} 下载失败: {type(e).__name__}: {e}")
-
-    if failed_tables and not compare_legacy:
-        print(f"[engine=v2] 以下表下载失败: {failed_tables}")
-        return 1
-    if failed_tables:
-        print(
-            f"[engine=v2] 以下表下载失败: {failed_tables}——"
-            "--compare-legacy 已指定，继续用已经落盘的部分数据（如果有）"
-            "做对拍，不是完整跑通，只是配额/网络失败时不浪费已经拿到的"
-            "真实数据"
-        )
-
-    if compare_legacy:
-        return _compare_v2_vs_legacy_stock_daily(symbols, start, end, v2_base_dir)
-    return 0
-
-
-def _compare_v2_vs_legacy_stock_daily(
-    symbols: list[str], start: str, end: str, v2_base_dir: Path
-) -> int:
-    """同样的 symbols/start/end 跑一次 legacy 引擎（写到独立临时目录），
-    读回两边结果逐列 diff，打印一致性报告。legacy 侧一次性把 3 种复权都
-    下载（旧 handler 的固定行为，不是这里选的），diff 时按 symbol+date+
-    adjust 对齐后逐列比较共同字段。"""
-    import shutil
-
-    from analysis_v2.core.config import CACHE_DIR
-    from analysis_v2.data_download.fetcher import DataFetcher
-    from analysis_v2.data_download.fetcher import FetchContext as LegacyFetchContext
-
-    legacy_base_dir = CACHE_DIR / "temp" / "v2_engine_verify" / f"legacy_{uuid.uuid4().hex[:8]}"
-    print(f"[compare-legacy] legacy 写入目录: {legacy_base_dir}")
-
-    fetcher = DataFetcher(base_dir=str(legacy_base_dir))
-    start_dt = datetime.strptime(start, "%Y-%m-%d")  # noqa: DTZ007
-    end_dt = datetime.strptime(end, "%Y-%m-%d")  # noqa: DTZ007
-    ctx = LegacyFetchContext(symbols=symbols, start_date=start_dt, end_date=end_dt, force=True)
-    try:
-        legacy_n = fetcher._fetch_stock_daily(ctx)
-        print(f"[compare-legacy] legacy 写入行数: {legacy_n}")
-    except Exception as e:
-        print(f"[compare-legacy] legacy 下载失败: {type(e).__name__}: {e}")
-        print("[compare-legacy] 继续用两边已经落盘的部分数据做对拍")
-
-    try:
-        from analysis_v2.data_v2 import build_view
-        from analysis_v2.schemas.contracts.market_data import TABLES as MARKET_TABLES
-
-        td = next(t for t in MARKET_TABLES if t.name == "stock_daily")
-        v2_view = build_view([td], base_dir=v2_base_dir)
-        v2_df = v2_view.manager.read(
-            "stock_daily", where={"date": (start, end)}
-        )
-        legacy_df = fetcher._manager.read("stock_daily", where={"date": (start, end)})
-    except Exception as e:
-        print(f"[compare-legacy] 读取失败: {type(e).__name__}: {e}")
-        shutil.rmtree(legacy_base_dir, ignore_errors=True)
-        return 1
-
-    ok = _print_diff_report(v2_df, legacy_df, key_cols=["symbol", "date", "adjust"])
-    shutil.rmtree(legacy_base_dir, ignore_errors=True)
-    return 0 if ok else 1
-
-
-def _print_diff_report(v2_df, legacy_df, key_cols: list[str]) -> bool:  # noqa: C901, PLR0912
-    """逐列比较两个 DataFrame（按 key_cols 对齐），打印差异，返回是否一致。"""
-    import pandas as pd
-
-    print(f"[diff] v2: {len(v2_df)} 行, legacy: {len(legacy_df)} 行")
-    v2_cols = set(v2_df.columns)
-    legacy_cols = set(legacy_df.columns)
-    only_v2 = v2_cols - legacy_cols
-    only_legacy = legacy_cols - v2_cols
-    if only_v2:
-        print(f"[diff] 只有 v2 有的列: {sorted(only_v2)}")
-    if only_legacy:
-        print(f"[diff] 只有 legacy 有的列: {sorted(only_legacy)}")
-
-    for col in key_cols:
-        if col not in v2_df.columns or col not in legacy_df.columns:
-            print(f"[diff] FAIL: key 列 {col!r} 缺失，无法对齐比较")
-            return False
-
-    # _source 记的是"哪条链路写的"，两边天然不同（这是它存在的目的，不是
-    # 该消除的差异），不拿来比较；真正要验证的是行情数值本身一致。
-    common_cols = sorted((v2_cols & legacy_cols) - set(key_cols) - {"_source"})
-    v2_idx = v2_df.set_index(key_cols)
-    legacy_idx = legacy_df.set_index(key_cols)
-
-    missing_in_v2 = legacy_idx.index.difference(v2_idx.index)
-    missing_in_legacy = v2_idx.index.difference(legacy_idx.index)
-    if len(missing_in_v2) > 0:
-        print(f"[diff] v2 缺少的 key: {list(missing_in_v2)[:10]}")
-    if len(missing_in_legacy) > 0:
-        print(f"[diff] legacy 缺少的 key: {list(missing_in_legacy)[:10]}")
-
-    shared_keys = v2_idx.index.intersection(legacy_idx.index)
-    all_match = len(missing_in_v2) == 0 and len(missing_in_legacy) == 0
-    mismatch_count = 0
-    for col in common_cols:
-        v2_vals = v2_idx.loc[shared_keys, col]
-        legacy_vals = legacy_idx.loc[shared_keys, col]
-        if pd.api.types.is_numeric_dtype(v2_vals) and pd.api.types.is_numeric_dtype(legacy_vals):
-            diff_mask = ~(
-                ((v2_vals - legacy_vals).abs() < 1e-6)
-                | (v2_vals.isna() & legacy_vals.isna())
-            )
+    for t in tables:
+        spec = table_specs.get(t)
+        if cli_symbols is not None:
+            per_table_symbols[t] = cli_symbols
+        elif spec is not None:
+            per_table_symbols[t] = _resolve_plan_symbols(spec.symbols)
         else:
-            diff_mask = ~(
-                (v2_vals.astype(str) == legacy_vals.astype(str))
-                | (v2_vals.isna() & legacy_vals.isna())
+            if full_market is None:
+                print("未传 --symbols/plan 无 SyncSpec，取全市场股票列表（get_stock_list）...")
+                full_market = build_production_view().get_stock_list()
+                print(f"全市场 symbols 数: {len(full_market)}")
+            per_table_symbols[t] = full_market
+
+        start = cli_start or (spec.start if spec is not None else None)
+        if not start:
+            print(f"Error: 表 {t!r} 没有 plan 默认起始日期，需要显式传 --start")
+            return 1
+        per_table_start[t] = start
+        per_table_end[t] = cli_end or (spec.end if spec is not None else None) or today
+        per_table_workers[t] = cli_workers or (spec.workers if spec is not None else 1)
+        per_table_force[t] = cli_force or (spec.force if spec is not None else False)
+
+    if dry_run:
+        print(f"=== Sync plan preview: {plan_name if not tables_arg else 'tables=' + tables_arg} ===")
+        for t in tables:
+            syms = per_table_symbols[t]
+            syms_desc = f"{len(syms)} symbols" if syms is not None else "N/A"
+            print(
+                f"  {t}: symbols={syms_desc} dates={per_table_start[t]}~"
+                f"{per_table_end[t]} workers={per_table_workers[t]} "
+                f"force={per_table_force[t]}"
             )
-        n_diff = int(diff_mask.sum())
-        if n_diff > 0:
-            mismatch_count += 1
-            all_match = False
-            sample = shared_keys[diff_mask][:3]
-            print(f"[diff] 列 {col!r} 有 {n_diff} 处不一致，样例 key: {list(sample)}")
-            for k in sample:
-                print(f"    {k}: v2={v2_idx.loc[k, col]!r} legacy={legacy_idx.loc[k, col]!r}")
+        print(f"Total: {len(tables)} tables")
+        return 0
 
-    if all_match:
-        print(f"[diff] PASS: {len(shared_keys)} 行 x {len(common_cols)} 列全部一致")
-    else:
-        print(f"[diff] FAIL: {mismatch_count} 列存在不一致")
-    return all_match
-
-
-def _cmd_sync_internal(args: argparse.Namespace) -> int:
-    """同步数据（shared impl for sync and background paths）"""
-    if getattr(args, "engine", "legacy") == "v2":
-        return _cmd_sync_v2_internal(args)
-
-    try:
-        from analysis_v2.data_download import PLANS, DataDownloader
-    except ImportError:
-        print("Error: data_download module not available")
-        return 1
-
-    plan_name = args.plan
-    if plan_name not in PLANS:
-        print(f"Error: unknown plan '{plan_name}'")
-        print(f"Available plans: {', '.join(PLANS.keys())}")
-        return 1
-
-    dry_run = bool(getattr(args, "dry_run", False))
-
-    # 单例锁：防止两个 data sync 同时跑（tushare 限流 + parquet 写入冲突 + _should_skip 误判）
-    cmd_repr = f"data sync {plan_name}" + (" --dry-run" if dry_run else "")
-    from analysis_v2.core.sync_lock import SyncSingleInstance
-
+    cmd_repr = f"data sync {plan_name if not tables_arg else tables_arg}"
     guard = SyncSingleInstance(cmd_repr)
     if not guard.acquire():
         return 1
+
     try:
         started_at = datetime.now(timezone.utc).isoformat()
         t0 = time.time()
 
-        downloader = DataDownloader()
-        tables_arg = getattr(args, 'tables', None)
-        tables_list = [t.strip() for t in tables_arg.split(",") if t.strip()] if tables_arg else None
-        result = downloader.download(
-            plan_name=plan_name,
-            dry_run=dry_run,
-            symbols=getattr(args, 'symbols', None),
-            start_date=getattr(args, 'start', None),
-            end_date=getattr(args, 'end', None),
-            workers=args.workers,
-            force=getattr(args, 'force', None),
-            tables=tables_list,
-        )
+        view = build_view([all_table_defs[t] for t in tables], base_dir=MARKET_DATA_DIR)
+        tushare_source = TushareSource()
+        akshare_source = AKShareSinaSource()
 
-        if dry_run:
-            print("\n(dry-run mode: no data was downloaded)")
-            # dry-run 也写 manifest，便于审计历史 dry-run 记录
-            duration = time.time() - t0
-            manifest_path = _write_sync_manifest(
-                plan_name=plan_name,
-                started_at=started_at,
-                finished_at=datetime.now(timezone.utc).isoformat(),
-                duration_sec=duration,
-                exit_code=0,
-                params={
-                    "symbols": getattr(args, 'symbols', None),
-                    "start": getattr(args, 'start', None),
-                    "end": getattr(args, 'end', None),
-                    "workers": getattr(args, 'workers', None),
-                    "dry_run": True,
-                    "background": bool(getattr(args, 'background', False)),
-                    "force": bool(getattr(args, 'force', False)),
-                    "tables": tables_list,
-                },
-                result=result,
+        ok_tables: list[str] = []
+        failed_tables: list[str] = []
+        for table_name in tables:
+            td = all_table_defs[table_name]
+            source = (
+                tushare_source if supported[table_name] == "tushare" else akshare_source
             )
-            print(f"Manifest: {manifest_path}")
-            return 0
+            # stock_daily 是唯一有 domain 覆盖（三种复权分别写同一分区）+
+            # 专用完整性判断的表，见 data_v2/domains/market.py::
+            # fetch_stock_daily/stock_daily_partition_complete。其余表走
+            # 默认单次 fetch+write 编排。
+            is_stock_daily = table_name == "stock_daily"
+            domains = [MarketDataMixin] if is_stock_daily else []
+            is_complete = stock_daily_partition_complete if is_stock_daily else None
 
-        ok = result.get("ok", 0)
-        fail = result.get("fail", 0)
-        print(f"\nSync complete: {ok} ok, {fail} fail")
+            ctx = FetchContext(
+                start=per_table_start[table_name],
+                end=per_table_end[table_name],
+                symbols=per_table_symbols[table_name],
+            )
+            try:
+                n = download_and_write_managed(
+                    td,
+                    source,
+                    view.manager,
+                    ctx,
+                    domains=domains,
+                    force=per_table_force[table_name],
+                    max_workers=per_table_workers[table_name],
+                    is_complete=is_complete,
+                )
+                print(f"table={table_name} source={source.name} 写入行数: {n}")
+                ok_tables.append(table_name)
+            except Exception as e:
+                failed_tables.append(table_name)
+                print(f"table={table_name} 下载失败: {type(e).__name__}: {e}")
+
+        result = {"ok": len(ok_tables), "fail": len(failed_tables), "details": {
+            "ok_tables": ok_tables, "failed_tables": failed_tables,
+        }}
+        print(f"\nSync complete: {result['ok']} ok, {result['fail']} fail")
 
         duration = time.time() - t0
         finished_at = datetime.now(timezone.utc).isoformat()
-        exit_code = 0 if fail == 0 else 1
+        exit_code = 0 if not failed_tables else 1
 
         manifest_path = _write_sync_manifest(
-            plan_name=plan_name,
+            plan_name=plan_name if not tables_arg else "tables:" + tables_arg,
             started_at=started_at,
             finished_at=finished_at,
             duration_sec=duration,
             exit_code=exit_code,
             params={
-                "symbols": getattr(args, 'symbols', None),
-                "start": getattr(args, 'start', None),
-                "end": getattr(args, 'end', None),
-                "workers": getattr(args, 'workers', None),
+                "symbols": cli_symbols_arg,
+                "start": cli_start,
+                "end": cli_end,
+                "workers": cli_workers,
                 "dry_run": dry_run,
-                "background": bool(getattr(args, 'background', False)),
-                "force": bool(getattr(args, 'force', False)),
-                "tables": tables_list,
+                "background": bool(getattr(args, "background", False)),
+                "force": cli_force,
+                "tables": tables,
             },
             result=result,
         )
@@ -1386,341 +1100,6 @@ def _cmd_sync(args: argparse.Namespace) -> int:
         print(f"Task submitted: {task_id}")
         return 0
     return _cmd_sync_internal(args)
-
-
-def _cmd_staged_internal(args: argparse.Namespace) -> int:
-    """分阶段下载数据（shared impl for sync and background paths）"""
-    try:
-        from analysis_v2.data_download import DataFetcher, default_staged_plan
-    except ImportError:
-        print("Error: data_download module not available")
-        return 1
-
-    from datetime import datetime as _dt
-
-    today = _dt.now().strftime("%Y-%m-%d")
-    fetcher = DataFetcher()
-    plan = default_staged_plan(today)
-
-    if args.dry_run:
-        print("=== Staged Download Plan (dry run) ===")
-        for si, stage in enumerate(plan):
-            syms = stage.get("symbols", "all")
-            if isinstance(syms, int):
-                syms_display = "all" if syms == -1 else f"first {syms}"
-            else:
-                syms_display = "all"
-            end_date = stage.get("end_date", today)
-            print(f"\nStage {si + 1}/{len(plan)}:")
-            print(f"  Tables: {stage['tables']}")
-            print(f"  Symbols: {syms_display}")
-            print(f"  Dates: {stage.get('start_date', 'N/A')} ~ {end_date}")
-            print(f"  Workers: {stage.get('workers', 2)}")
-        print(
-            f"\nTotal stages: {len(plan)}, total tables: {sum(len(s['tables']) for s in plan)}"
-        )
-        return 0
-
-    result = fetcher.fetch_staged(plan)
-    ok = sum(len(r["ok"]) for r in result.values())
-    fail = sum(len(r["fail"]) for r in result.values())
-    print(f"\nStaged download complete: {ok} ok, {fail} fail")
-    return 0 if fail == 0 else 1
-
-
-def _run_staged_impl(**kwargs) -> int:
-    """Run staged download from kwargs (for --background support)."""
-    import argparse
-
-    ns = argparse.Namespace(**kwargs)
-    return _cmd_staged_internal(ns)
-
-
-def _cmd_staged(args: argparse.Namespace) -> int:
-    """分阶段下载数据：每阶段独立配置 table/symbols/workers/日期范围"""
-    if getattr(args, "background", False):
-        from .pipeline import submit_callable
-
-        task_id = submit_callable(
-            name="data:staged",
-            fn=_run_staged_impl,
-            kwargs={
-                "dry_run": args.dry_run,
-            },
-            timeout=getattr(args, "timeout", 7200),
-        )
-        print(f"Task submitted: {task_id}")
-        return 0
-    return _cmd_staged_internal(args)
-
-
-def _cmd_phase1_internal(args: argparse.Namespace) -> int:
-    """Phase 1: Tushare 分批下载（shared impl for sync and background paths）"""
-    from datetime import datetime as _dt
-
-    today = _dt.now().strftime("%Y-%m-%d")
-
-    os.environ["ANALYSIS_DEFAULT_DATA_SOURCE"] = "tushare"
-    os.environ["ANALYSIS_TRUST_ENV"] = "false"
-    from analysis_v2.core import config as _cfg
-
-    _cfg.DEFAULT_DATA_SOURCE = "tushare"
-    _cfg.TRUST_ENV = False
-
-    from analysis_v2.data import _ensure_initialized
-
-    _ensure_initialized()
-    from analysis_v2.core.config import ALL_SYMBOLS_FILE, INDICES
-    from analysis_v2.data_download import DataFetcher
-
-    fetcher = DataFetcher()
-    stocks = [s.strip() for s in ALL_SYMBOLS_FILE.read_text().splitlines() if s.strip()]
-    indices = INDICES
-    logger.info("Stocks: %d, Indices: %d", len(stocks), len(indices))
-
-    start = args.start
-    end = args.end or today
-    B = args.batch_size
-    block_start = args.block_start or "2026-04-01"
-    selected_batch = args.batch
-
-    def _fetch(table, syms, st, ed, w=1):
-        logger.info(">>> %s [%s~%s] syms=%d", table, st, ed, len(syms))
-        try:
-            fetcher.fetch(
-                symbols=syms,
-                start_date=st,
-                end_date=ed,
-                tables=[table],
-                force=True,
-                max_workers=w,
-            )
-        except Exception as e:
-            logger.error("!!! %s: %s", table, e)
-
-    def _batch0():
-        logger.info("=" * 60)
-        logger.info("Batch 0: Index tables (9 indices only)")
-        logger.info("=" * 60)
-        _fetch("index_spot", indices, end, end, 1)
-        time.sleep(2)
-        _fetch("index_weight", indices, "2026-01-01", end, 1)
-        time.sleep(2)
-        _fetch("index_weekly", indices, start, end, 1)
-        time.sleep(2)
-        _fetch("index_monthly", indices, start, end, 1)
-        time.sleep(2)
-        _fetch("block_deal_summary", stocks, block_start, end, 1)
-        time.sleep(5)
-
-    def _batch1():
-        logger.info("=" * 60)
-        logger.info("Batch 1: stock_monthly")
-        logger.info("=" * 60)
-        for i in range(0, len(stocks), B):
-            logger.info("--- stock_monthly [%d-%d] ---", i, i + B)
-            _fetch("stock_monthly", stocks[i : i + B], start, end, 1)
-            time.sleep(60)
-
-    def _batch2():
-        logger.info("=" * 60)
-        logger.info("Batch 2: Per-symbol tables")
-        logger.info("=" * 60)
-        per_sym = [
-            "disclosure_date",
-            "share_structure",
-            "management_holdings",
-            "revenue_composition",
-        ]
-        for i in range(0, len(stocks), B):
-            batch = stocks[i : i + B]
-            logger.info("=== Event batch [%d-%d] ===", i, i + len(batch))
-            for t in per_sym:
-                _fetch(t, batch, "2024-01-01", end, 1)
-                time.sleep(5)
-            time.sleep(60)
-
-    def _batch3():
-        logger.info("=" * 60)
-        logger.info("Batch 3: ETF/Fund histories")
-        logger.info("=" * 60)
-        fund_tables = ["etf_hist", "fund_nav", "fund_portfolio", "convert_bond_hist"]
-        for i in range(0, len(stocks), B):
-            batch = stocks[i : i + B]
-            logger.info("=== Fund batch [%d-%d] ===", i, i + len(batch))
-            for t in fund_tables:
-                _fetch(t, batch, "2024-01-01", end, 1)
-                time.sleep(5)
-            time.sleep(60)
-
-    def _batch4():
-        logger.info("=" * 60)
-        logger.info("Batch 4: call_auction")
-        logger.info("=" * 60)
-        for i in range(0, len(stocks), 50):
-            _fetch("call_auction", stocks[i : i + 50], block_start, end, 1)
-            time.sleep(60)
-
-    if selected_batch in ("all", "0"):
-        _batch0()
-    if selected_batch in ("all", "1"):
-        _batch1()
-    if selected_batch in ("all", "2"):
-        _batch2()
-    if selected_batch in ("all", "3"):
-        _batch3()
-    if selected_batch in ("all", "4"):
-        _batch4()
-
-    logger.info("=== PHASE 1 ALL DONE ===")
-    return 0
-
-
-def _run_phase1_impl(**kwargs) -> int:
-    """Run phase1 from kwargs (for --background support)."""
-    import argparse
-
-    ns = argparse.Namespace(**kwargs)
-    return _cmd_phase1_internal(ns)
-
-
-def _cmd_phase1(args: argparse.Namespace) -> int:
-    """Phase 1: Tushare 分批下载（指数/月K线/事件/ETF/集合竞价）"""
-    if getattr(args, "background", False):
-        from .pipeline import submit_callable
-
-        task_id = submit_callable(
-            name="data:phase1",
-            fn=_run_phase1_impl,
-            kwargs={
-                "batch": args.batch,
-                "start": args.start,
-                "end": args.end,
-                "block_start": args.block_start,
-                "workers": getattr(args, "workers", 1),
-                "batch_size": args.batch_size,
-            },
-            timeout=getattr(args, "timeout", 7200),
-        )
-        print(f"Task submitted: {task_id}")
-        return 0
-    return _cmd_phase1_internal(args)
-
-
-def _cmd_phase2_internal(args: argparse.Namespace) -> int:
-    """Phase 2: Lixinger 分批下载（shared impl for sync and background paths）"""
-    from datetime import datetime as _dt
-
-    today = _dt.now().strftime("%Y-%m-%d")
-
-    os.environ["ANALYSIS_DEFAULT_DATA_SOURCE"] = "lixinger"
-    from analysis_v2.core import config as _cfg
-
-    _cfg.DEFAULT_DATA_SOURCE = "lixinger"
-
-    from analysis_v2.data import _ensure_initialized
-
-    _ensure_initialized()
-    from analysis_v2.core.config import ALL_SYMBOLS_FILE
-    from analysis_v2.data_download import DataFetcher
-
-    fetcher = DataFetcher()
-    symbols = [
-        s.strip() for s in ALL_SYMBOLS_FILE.read_text().splitlines() if s.strip()
-    ]
-    logger.info("Symbols: %d, source=lixinger", len(symbols))
-
-    start = args.start
-    end = args.end or today
-    selected_batch = args.batch
-
-    def _fetch(table, syms, st, ed, w=1):
-        logger.info(">>> %s [%s~%s]", table, st, ed)
-        try:
-            fetcher.fetch(
-                symbols=syms,
-                start_date=st,
-                end_date=ed,
-                tables=[table],
-                force=True,
-                max_workers=w,
-            )
-        except Exception as e:
-            logger.error("!!! %s: %s", table, e)
-
-    def _batch1():
-        logger.info("=" * 60)
-        logger.info("Batch 1: Macro tables")
-        logger.info("=" * 60)
-        macro_tables = [
-            "cpi_data",
-            "ppi_data",
-            "pmi_index",
-            "gdp_data",
-            "m2_supply",
-            "foreign_trade",
-            "social_financing",
-            "gold_price",
-            "crude_oil",
-            "currency_exchange_rate",
-            "macro_series",
-        ]
-        for t in macro_tables:
-            _fetch(t, symbols, start, end, 1)
-
-    def _batch2():
-        logger.info("=" * 60)
-        logger.info("Batch 2: top10_float_shareholders")
-        logger.info("=" * 60)
-        _fetch("top10_float_shareholders", symbols[:500], "2024-01-01", end, 2)
-        time.sleep(5)
-        _fetch("top10_float_shareholders", symbols[500:], "2024-01-01", end, 2)
-
-    def _batch3():
-        logger.info("=" * 60)
-        logger.info("Batch 3: Backup tables (if tushare Phase 1 missed)")
-        logger.info("=" * 60)
-        for t in ("block_deal_summary", "etf_hist", "fund_nav", "fund_portfolio"):
-            _fetch(t, symbols, "2024-01-01", end, 2)
-
-    if selected_batch in ("all", "1"):
-        _batch1()
-    if selected_batch in ("all", "2"):
-        _batch2()
-    if selected_batch in ("all", "3"):
-        _batch3()
-
-    logger.info("=== PHASE 2 ALL DONE ===")
-    return 0
-
-
-def _run_phase2_impl(**kwargs) -> int:
-    """Run phase2 from kwargs (for --background support)."""
-    import argparse
-
-    ns = argparse.Namespace(**kwargs)
-    return _cmd_phase2_internal(ns)
-
-
-def _cmd_phase2(args: argparse.Namespace) -> int:
-    """Phase 2: Lixinger 分批下载（宏观/股东/备份表）"""
-    if getattr(args, "background", False):
-        from .pipeline import submit_callable
-
-        task_id = submit_callable(
-            name="data:phase2",
-            fn=_run_phase2_impl,
-            kwargs={
-                "batch": args.batch,
-                "start": args.start,
-                "end": args.end,
-                "workers": getattr(args, "workers", 1),
-            },
-            timeout=getattr(args, "timeout", 7200),
-        )
-        print(f"Task submitted: {task_id}")
-        return 0
-    return _cmd_phase2_internal(args)
 
 
 def _cmd_backfill_internal(args: argparse.Namespace) -> int:
@@ -1873,49 +1252,18 @@ def _run_backfill_impl(**kwargs) -> int:
 
 
 def _cmd_backfill(args: argparse.Namespace) -> int:
-    """Backfill missing columns across factor parquet files or data tables."""
-    # ── Data mode: backfill data tables ─────────────────────────
+    """Backfill missing columns across factor parquet files."""
+    # P6-B1（2026-08-07）：--data 模式（旧 DataFetcher.backfill，强制重拉
+    # 某张表 N 年历史）已删除——跟 `data sync --tables <table> --symbols
+    # <universe symbols> --start <N years ago> --force` 完全重复，不需要
+    # 单独一套实现。
     if getattr(args, "data", False):
-        from analysis_v2.schemas import TABLES
-
-        table = getattr(args, "table", None) or "stock_daily"
-        years = getattr(args, "years", 8)
-        dry_run = getattr(args, "dry_run", False)
-
-        if not TABLES.has(table):
-            print(f"Error: 未知表名 '{table}'")
-            print(f"可用表: {', '.join(sorted(TABLES.list_all().keys()))}")
-            return 1
-
-        if dry_run:
-            print(f"[DRY RUN] Would backfill data table: {table} ({years} years)")
-            print("  Pass without --dry-run to execute")
-            return 0
-
-        from analysis_v2.core.symbols import get_symbols_for_universe
-        from analysis_v2.data_download import DataFetcher
-
-        universe = TABLES.get(table).universe
-        symbols = get_symbols_for_universe(universe)
-        if not symbols:
-            print(
-                f"Error: universe '{universe}' 无可用代码列表"
-                "（先同步 fund_list/etf_list/convert_bond_list 等 meta 表）"
-            )
-            return 1
-
-        fetcher = DataFetcher()
-        success = fetcher.backfill(
-            symbols=symbols,
-            years=years,
-            tables=[table],
-            force=True,
+        print(
+            "Error: data backfill --data 已删除，用 data sync 替代，例如："
+            "analysis-v2 data sync --tables <table> --start <N 年前日期> "
+            "--force"
         )
-        if success:
-            print(f"Backfill {table}: success ({len(symbols)} symbols, {years}y)")
-            return 0
-        print(f"Backfill {table}: FAILED")
-        return 1
+        return 2
 
     # ── Factor mode: backfill factor parquet columns ────────────
     if getattr(args, "background", False):
@@ -1934,62 +1282,6 @@ def _cmd_backfill(args: argparse.Namespace) -> int:
         print(f"Task submitted: {task_id}")
         return 0
     return _cmd_backfill_internal(args)
-
-
-def _cmd_auto_update_internal(args: argparse.Namespace) -> int:
-    """Smart incremental update: only fill missing dates per table."""
-    try:
-        from analysis_v2.data_download import DataFetcher
-    except ImportError as e:
-        print(f"Error: data_download module not available: {e}")
-        return 1
-
-    dry_run = getattr(args, "dry_run", False)
-    if dry_run:
-        print("Dry-run mode: would scan and fetch pending updates")
-        print("  (pass without --dry-run to actually update)")
-        return 0
-
-    fetcher = DataFetcher()
-    daily_only = getattr(args, "daily_only", False)
-    repair_gaps = getattr(args, "repair_gaps", False)
-    ok = fetcher.auto_update(
-        symbols=None,
-        force=False,
-        max_workers=getattr(args, "workers", 4),
-        daily_only=daily_only,
-        repair_gaps=repair_gaps,
-    )
-    return 0 if ok else 1
-
-
-def _run_auto_update_impl(**kwargs) -> int:
-    import argparse
-
-    ns = argparse.Namespace(**kwargs)
-    return _cmd_auto_update_internal(ns)
-
-
-def _cmd_auto_update(args: argparse.Namespace) -> int:
-    """Smart incremental update: detect missing dates per table and only fetch those."""
-    if getattr(args, "background", False):
-        from .pipeline import submit_callable
-
-        task_id = submit_callable(
-            name="data:auto_update",
-            fn=_run_auto_update_impl,
-            kwargs={
-                "workers": getattr(args, "workers", 4),
-                "daily_only": getattr(args, "daily_only", False),
-                "dry_run": getattr(args, "dry_run", False),
-                "repair_gaps": getattr(args, "repair_gaps", False),
-            },
-            timeout=getattr(args, "timeout", 7200),
-        )
-        print(f"Task submitted: {task_id}")
-        return 0
-    return _cmd_auto_update_internal(args)
-
 
 
 def _run_pit_sample_check(
@@ -2498,42 +1790,15 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     pma.set_defaults(handler=_cmd_method_audit)
 
     # ── fetch ────────────────────────────────────────────────────
-    pf = sub.add_parser("fetch", help="获取数据")
-    pf.add_argument("--json", action="store_true", help="输出 JSON 格式")
-    pf.add_argument(
-        "--type",
-        type=str,
-        help="数据类型 (表名: stock_daily, north_money, concept_list, ...)",
-    )
-    pf.add_argument(
-        "--auto", action="store_true", help="自动补全模式 (配合 --type 使用)"
-    )
-    pf.add_argument("--years", type=int, default=3, help="自动补全年数 (默认 3 年)")
-    pf.add_argument("--symbols", type=str, help="股票代码，逗号分隔")
-    pf.add_argument("--source", type=str, default="auto", help="数据源名称")
-    pf.add_argument("--start", type=str, help="起始日期")
-    pf.add_argument("--end", type=str, help="截止日期")
-    pf.add_argument("--timeout", type=float, help="数据源调用超时(秒)，默认10")
+    # P6-B1（2026-08-07）：单表手动拉取/自动补全/后台提交已删除，见
+    # _cmd_fetch docstring——功能并入 data sync --tables。只保留
+    # --list-tables/--test 两个查询类选项。
+    pf = sub.add_parser("fetch", help="查表名 / 测试数据源连通性（拉取数据请用 data sync）")
+    pf.add_argument("--json", action="store_true", help="输出 JSON 格式（配合 --test）")
     pf.add_argument(
         "--test", action="store_true", help="测试所有适配器连通性（无需其他参数）"
     )
-    pf.add_argument(
-        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
-    )
-    pf.add_argument(
-        "--background-timeout",
-        type=int,
-        default=7200,
-        help="后台任务超时秒数（默认 7200）",
-    )
     pf.add_argument("--list-tables", action="store_true", help="列出所有可用表并退出")
-    # 手动模式参数
-    pf.add_argument(
-        "args",
-        type=str,
-        nargs="*",
-        help="手动模式: 方法名 [key=value ...]",
-    )
     pf.set_defaults(handler=_cmd_fetch)
 
     # ── event ─────────────────────────────────────────────────────
@@ -2598,28 +1863,10 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         "--tables",
         type=str,
         default=None,
-        help="逗号分隔的表名，仅下载指定表（如 stock_daily,daily_basic）",
-    )
-    ps.add_argument(
-        "--engine",
-        choices=["legacy", "v2"],
-        default="legacy",
         help=(
-            "下载引擎（默认 legacy）。v2 走 data_v2/data_download_v2 新链路，"
-            '支持 data_v2/sources/ 已覆盖的全部表（--tables 传具体表名或 '
-            '"all"），不传 --symbols 时默认全市场；产物写到正式的 '
-            "market_data/ 目录（跟 legacy 引擎、View 读同一批数据）——仍需"
-            "显式传 --engine v2 才会触发，还没经过全表多日连续运行验证，"
-            "不是 data sync 的默认引擎"
-        ),
-    )
-    ps.add_argument(
-        "--compare-legacy",
-        action="store_true",
-        help=(
-            "仅 --engine v2 时有效：用同样的 symbols/start/end 额外跑一次 "
-            "legacy 引擎（写到独立的临时目录，不碰 --engine v2 或默认的正式"
-            "产物），逐列 diff 两边结果，打印一致性报告"
+            '逗号分隔的表名，仅下载指定表（如 stock_daily,daily_basic），'
+            '或 "all" 选 data_v2/sources/ 已支持的全部表；不传时按 plan '
+            "位置参数（daily/bulk/...）从各表的 TableDef.sync 派生表清单"
         ),
     )
     ps.set_defaults(handler=_cmd_sync)
@@ -3052,34 +2299,10 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     pb.set_defaults(handler=_cmd_backfill)
 
-    # ── auto-update (smart incremental) ───────────────────────────
-    pa = sub.add_parser(
-        "auto-update",
-        help="智能增量更新：只补缺失日期（比 sync 快很多）",
-    )
-    pa.add_argument(
-        "--workers", type=int, default=4, help="并发数（默认 4）"
-    )
-    pa.add_argument(
-        "--daily-only",
-        action="store_true",
-        help="只处理日频表（跳过 event/news 表，更快完成）",
-    )
-    pa.add_argument(
-        "--dry-run", action="store_true", help="仅预览更新计划，不实际下载"
-    )
-    pa.add_argument(
-        "--background", action="store_true", help="作为后台任务提交（返回 task_id）"
-    )
-    pa.add_argument(
-        "--timeout", type=int, default=7200, help="后台任务超时秒数（默认 7200）"
-    )
-    pa.add_argument(
-        "--repair-gaps",
-        action="store_true",
-        help="额外扫描并修复历史缺口（earliest→latest 间的缺失日）",
-    )
-    pa.set_defaults(handler=_cmd_auto_update)
+    # P6-B1（2026-08-07）：auto-update（旧 DataFetcher.auto_update）已删除
+    # ——data sync 本身默认就是"只补缺失日期"（should_skip/incremental_range
+    # 增量判断，见 data_download_v2/incremental.py），不加 --force 时行为
+    # 等价，不需要单独一个子命令。
 
     # ── pool (reparented from standalone pool domain) ──────────────
     pp = sub.add_parser("pool", help="查看股票池：按名称列出成分股代码")

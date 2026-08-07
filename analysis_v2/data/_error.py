@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
+from enum import Enum
 
 logger = logging.getLogger(__name__)
 
@@ -13,6 +14,54 @@ RETRYABLE_EXCEPTIONS = (
     TimeoutError,
     OSError,
 )
+
+
+class ErrorType(Enum):
+    """P6-B1（2026-08-07）从 `router.py` 搬来——`classify_error` 判断异常是
+    否可重试，跟 router.py 本身的路由/分发逻辑无关，是被路由决策和多个
+    adapter 共用的独立小工具，router.py 删除后继续留在 `_error.py`（跟
+    `RETRYABLE_EXCEPTIONS`/`log_api_error` 等既有工具同类）。
+    """
+
+    RETRYABLE = "retryable"
+    API_ERROR = "api_error"
+    FATAL = "fatal"
+
+
+# router.py::API_ERROR_EXCEPTIONS——跟本文件已有的 API_EXCEPTIONS 是两个
+# 不同用途的元组（API_EXCEPTIONS 给 CLI 顶层 try/except 兜底用，覆盖面更
+# 宽；这个只给 classify_error 判断"参数/数据错误"用，原样保留 router.py
+# 的窄集合，不合并，避免改变 classify_error 的既有分类行为）。
+_API_ERROR_EXCEPTIONS = (KeyError, ValueError, TypeError, IndexError)
+
+# 消息级瞬态错误特征：部分数据源抛通用 Exception 但携带可重试的错误信息
+_RETRYABLE_MSG_SIGNALS = (
+    "rate limit",
+    "timeout",
+    "timed out",
+    "connection",
+    "temporarily",
+    "too many requests",
+    "429",
+    "502",
+    "503",
+    "504",
+    "频率超限",
+    "超时",
+    "连接",
+    "重试",
+)
+
+
+def classify_error(e: Exception) -> ErrorType:
+    if isinstance(e, RETRYABLE_EXCEPTIONS):
+        return ErrorType.RETRYABLE
+    msg = str(e).lower()
+    if any(sig in msg for sig in _RETRYABLE_MSG_SIGNALS):
+        return ErrorType.RETRYABLE
+    if isinstance(e, _API_ERROR_EXCEPTIONS):
+        return ErrorType.API_ERROR
+    return ErrorType.FATAL
 
 API_EXCEPTIONS = (
     ArithmeticError,  # ZeroDivisionError, FloatingPointError, OverflowError

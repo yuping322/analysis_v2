@@ -44,8 +44,6 @@ def test_akshare_hk_normalize():
     assert _normalize_hk_symbol("AAPL") is None
 
 
-def test_plans_contains_concepts():
-    from analysis_v2.data_download.plans import PLANS
-    assert "concepts" in PLANS
-    assert PLANS["concepts"].name == "concepts"
-    assert len(PLANS["concepts"].stages) >= 1
+# P6-B1（2026-08-07）：test_plans_contains_concepts（data_download/plans.py::
+# PLANS 里 concepts 计划存在）已随 plans.py 物理删除而移除。数据同步计划
+# 现由 cli_commands/data.py 直接从 schemas 层的 SyncSpec 派生。

@@ -17,7 +17,6 @@ import pytest
 def get_all_data_source_adapters():
     """Get all classes inheriting from AbstractDataSource."""
     from analysis_v2.data.abstract_data_source import AbstractDataSource
-    from analysis_v2.data.router import AutoDataSource
 
     adapters = []
     modules_to_check = [
@@ -53,7 +52,8 @@ def get_all_data_source_adapters():
         except (ImportError, AttributeError):
             continue
 
-    adapters.append(AutoDataSource)
+    # P6-B1（2026-08-07）：router.py::AutoDataSource 已删除，不再作为一个
+    # "adapter" 加入契约检查列表——它本来就只是路由壳，不是真正实现。
     return adapters
 
 

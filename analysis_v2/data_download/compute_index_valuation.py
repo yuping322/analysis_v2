@@ -22,7 +22,7 @@ import pandas as pd
 from analysis_v2.core.config import MARKET_DATA_DIR
 from analysis_v2.schemas import TABLES
 from analysis_v2.core.store.manager import StoreManager
-from analysis_v2.data.router import AutoDataSource
+from analysis_v2.data.akshare_adapter import AKShareDataSource
 from analysis_v2.data.tushare_adapter import TushareDataSource
 from analysis_v2.data_download.config import INDEX_VALUATION_CODES
 
@@ -237,16 +237,19 @@ def compute_aggregation(
 
 
 def validate(
-    ds: AutoDataSource | None = None, manager: StoreManager | None = None
+    ds: AKShareDataSource | None = None, manager: StoreManager | None = None
 ) -> dict:
     """验证计算结果 vs AKShare 直接 PE/PB（仅 000300.SH, 000016.SH, 000905.SH）。
 
     P5 读取切换（2026-08-06）故意不切到 `data_v2.View`：这是拿本地计算结果
     去跟"重新从数据源拉取的 AKShare 参考值"做交叉验证，验证的意义就在于
     第二份数据是独立的实时拉取——换成只读本地缓存的 View 会让对拍失去意义
-    （本质是自己跟自己比），故意排除。
+    （本质是自己跟自己比），故意排除。P6-B1（2026-08-07）把
+    `AutoDataSource()`（经 `router.py` 路由，router.py 已删除）换成直接
+    构造 `AKShareDataSource()`——本来就只用它的 `get_index_valuation`，
+    路由本身没有实际意义，直接调用同一个真实网络实现，行为不变。
     """
-    ds = ds or AutoDataSource()
+    ds = ds or AKShareDataSource()
     manager = manager or StoreManager(str(MARKET_DATA_DIR), table_registry=TABLES)
 
     computed = manager.read("index_valuation")

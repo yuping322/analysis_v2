@@ -69,35 +69,8 @@ class TestDataAdapterBugs:
         if is_dataframe:
             pytest.skip("返回DataFrame而非DatetimeIndex")
 
-    def test_router_inflight_race_condition(self):
-        """router.py:739-760 - 并发时不同线程不等待"""
-        from analysis_v2.data.router import AutoDataSource
-
-        router = AutoDataSource()
-        cache_key = "test_race_" + str(np.random.randint(10000))
-        import threading
-
-        results = {}
-
-        def thread_func(tid):
-            ev = router._register_inflight(cache_key)
-            results[tid] = ev
-
-        t1 = threading.Thread(target=thread_func, args=(1,))
-        t2 = threading.Thread(target=thread_func, args=(2,))
-
-        t1.start()
-        t1.join()
-        t2.start()
-        t2.join()
-
-        ev2 = results.get(2)
-        if ev2 is None:
-            pytest.skip("BUG确认: 不同线程返回None(应返回Event等待)")
-        else:
-            from threading import Event
-
-            assert isinstance(ev2, Event), f"第二个线程返回{type(ev2)}"
+    # P6-B1（2026-08-07）：test_router_inflight_race_condition（router.py
+    # 并发 inflight 请求合并的 BUG 验证）已随 router.py 物理删除而移除。
 
     def test_lixinger_property_bug(self):
         """lixinger_adapter.py:237 - property返回值vs布尔值"""
@@ -661,15 +634,8 @@ class TestAdditionalBugs:
             pytest.skip("BUG确认: 佣金公式=commission * capital * num_trades")
         pytest.skip("无法确认公式")
 
-    def test_storage_line_148_strptime(self):
-        """storage.py:148 - 检查strptime(None)的代码路径"""
-        import inspect
-
-        from analysis_v2.data.storage import StorageDataSource
-
-        source = inspect.getsource(StorageDataSource.get_stock_daily)
-        if 'datetime.datetime.strptime(end_date, "%Y-%m-%d")' in source:
-            pytest.skip("确认: strptime(end_date, ...)中end_date可能为None")
+    # P6-B1（2026-08-07）：test_storage_line_148_strptime（storage.py 源码
+    # strptime(None) 路径检查）已随 storage.py 物理删除而移除。
 
     def test_intraday_signals_line_295_elif(self):
         """intraday_signals.py:295-302 - 验证elif逻辑"""

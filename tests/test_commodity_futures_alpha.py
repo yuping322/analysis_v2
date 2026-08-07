@@ -53,8 +53,8 @@ class TestSafePctChange:
 
 class TestLoadAll:
     def test_returns_multiindex_dataframe(self):
-        with patch("scripts.commodity_futures_alpha.AutoDataSource") as MockDS:
-            mock_ds = MockDS.return_value
+        with patch("scripts.commodity_futures_alpha.DataSourceContext") as MockDSC:
+            mock_ds = MockDSC.get_data_source.return_value
             dates = pd.date_range("2024-01-01", periods=10, freq="B")
             df1 = pd.DataFrame({"open": 100, "high": 110, "low": 90, "close": 105, "volume": 1000, "open_interest": 500}, index=dates)
             df2 = df1.copy()
@@ -68,8 +68,8 @@ class TestLoadAll:
                 assert len(result) == 20
 
     def test_returns_empty_for_no_data(self):
-        with patch("scripts.commodity_futures_alpha.AutoDataSource") as MockDS:
-            mock_ds = MockDS.return_value
+        with patch("scripts.commodity_futures_alpha.DataSourceContext") as MockDSC:
+            mock_ds = MockDSC.get_data_source.return_value
             mock_ds.get_commodity_futures_daily.return_value = pd.DataFrame()
             result = load_all(start="2024-01-01", end="2024-01-31")
             assert isinstance(result, pd.DataFrame)

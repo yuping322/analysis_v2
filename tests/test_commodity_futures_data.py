@@ -1,7 +1,13 @@
 """Tests for Chinese commodity futures data pipeline
 
-Covers: config, schema, abstract interface, router, proxy,
-AKShare adapter, Tushare adapter, downloader, and fetcher integration.
+Covers: config, schema, abstract interface, proxy, AKShare adapter,
+Tushare adapter.
+
+P6-B1（2026-08-07）：原覆盖范围里的 router/downloader/fetcher 相关测试类
+（TestFuturesRouter/TestFuturesDownloadPlan/TestAutoDataSourceFutures/
+TestFetcherFuturesIntegration/TestDownloaderSymbols）随
+router.py/data_download/{downloader,fetcher,plans}.py 一起删除，见
+docs/plans/data_v2_migration_plan_20260803.md P6-B1 执行记录。
 """
 
 from __future__ import annotations
@@ -23,7 +29,6 @@ from analysis_v2.core.config import (
 from analysis_v2.schemas import get_table_schema
 from analysis_v2.data import _API_METHODS
 from analysis_v2.data.abstract_data_source import AbstractDataSource
-from analysis_v2.data.router import AutoDataSource, _ROUTER_CATEGORY
 
 
 # =========================================================================
@@ -153,23 +158,6 @@ class TestFuturesInterface:
 
 
 # =========================================================================
-# 4. Router Registration Tests
-# =========================================================================
-
-
-class TestFuturesRouter:
-    def test_method_in_router_category(self):
-        assert "get_commodity_futures_daily" in _ROUTER_CATEGORY
-
-    def test_router_category_is_macro(self):
-        cat, _ = _ROUTER_CATEGORY["get_commodity_futures_daily"]
-        assert cat == "macro"
-
-    def test_auto_data_source_has_method(self):
-        assert hasattr(AutoDataSource, "get_commodity_futures_daily")
-
-
-# =========================================================================
 # 5. API Proxy Tests
 # =========================================================================
 
@@ -177,49 +165,6 @@ class TestFuturesRouter:
 class TestFuturesProxy:
     def test_method_in_api_list(self):
         assert "get_commodity_futures_daily" in _API_METHODS
-
-
-# =========================================================================
-# 6. Download Plan Tests
-# =========================================================================
-
-
-class TestFuturesDownloadPlan:
-    def test_bulk_plan_includes_table(self):
-        from analysis_v2.data_download.plans import get_plan
-
-        plan = get_plan("bulk")
-        tables = [t for stage in plan.stages for t in stage.tables]
-        assert "commodity_futures_daily" in tables
-
-    def test_plan_stage_uses_commodity_futures_symbols(self):
-        from analysis_v2.data_download.plans import get_plan
-
-        plan = get_plan("bulk")
-        futures_stage = None
-        for stage in plan.stages:
-            if "commodity_futures_daily" in stage.tables:
-                futures_stage = stage
-                break
-        assert futures_stage is not None
-        assert futures_stage.symbols == "commodity_futures"
-
-    def test_plan_start_date_is_reasonable(self):
-        from analysis_v2.data_download.plans import get_plan
-
-        plan = get_plan("bulk")
-        futures_stage = next(
-            s for s in plan.stages if "commodity_futures_daily" in s.tables
-        )
-        assert futures_stage.start_date <= "2020-01-01"
-
-    def test_downloader_resolves_commodity_futures_symbols(self):
-        from analysis_v2.data_download.downloader import DataDownloader
-
-        dl = DataDownloader()
-        syms = dl._get_symbols("commodity_futures")
-        assert len(syms) == len(COMMODITY_FUTURES_SYMBOLS)
-        assert all(s.endswith("主连") for s in syms)
 
 
 # =========================================================================
@@ -536,138 +481,3 @@ class TestTushareFuturesAdapter:
             adapter._pro.futures_daily.assert_called_once()
 
 
-# =========================================================================
-# 9. AutoDataSource Delegation Test
-# =========================================================================
-
-
-class TestAutoDataSourceFutures:
-    def test_dispatch_to_source(self):
-        ds = AutoDataSource()
-        assert hasattr(ds, "get_commodity_futures_daily")
-
-    def test_router_has_method_in_category(self):
-        assert "get_commodity_futures_daily" in _ROUTER_CATEGORY
-
-
-# =========================================================================
-# 10. Fetcher Integration Test (mocked)
-# =========================================================================
-
-
-class TestFetcherFuturesIntegration:
-    @pytest.fixture
-    def temp_store(self, tmp_path):
-        store_dir = tmp_path / "market_data"
-        store_dir.mkdir(parents=True)
-        return str(store_dir)
-
-    def test_auto_handler_detected(self, temp_store):
-        from analysis_v2.data_download.fetcher import DataFetcher
-
-        fetcher = DataFetcher(base_dir=temp_store)
-        handler = fetcher._get_handler("commodity_futures_daily")
-        assert handler is not None
-
-    def test_auto_handler_call_with_mock_source(self, temp_store):
-        from analysis_v2.data_download.fetcher import DataFetcher
-        from analysis_v2.data_download.fetcher import FetchContext
-        from datetime import datetime
-
-        mock_df = _make_akshare_mock_df(start="2025-06-01", days=5)
-        with patch("akshare.futures_hist_em", return_value=mock_df):
-            fetcher = DataFetcher(base_dir=temp_store)
-            handler = fetcher._get_handler("commodity_futures_daily")
-            assert handler is not None
-            ctx = FetchContext(
-                symbols=["螺纹钢主连"],
-                start_date=datetime(2025, 6, 1),
-                end_date=datetime(2025, 6, 10),
-                force=True,
-            )
-            count = handler(fetcher, ctx)
-            assert count > 0
-
-    def test_auto_handler_skips_when_empty(self, temp_store):
-        from analysis_v2.data_download.fetcher import DataFetcher
-        from analysis_v2.data_download.fetcher import FetchContext
-        from datetime import datetime
-
-        with patch("akshare.futures_hist_em", return_value=pd.DataFrame()):
-            fetcher = DataFetcher(base_dir=temp_store)
-            handler = fetcher._get_handler("commodity_futures_daily")
-            assert handler is not None
-            ctx = FetchContext(
-                symbols=["螺纹钢主连"],
-                start_date=datetime(2025, 1, 1),
-                end_date=datetime(2025, 1, 5),
-                force=True,
-            )
-            count = handler(fetcher, ctx)
-            assert count == 0
-
-    def test_auto_handler_skips_when_have_data(self, temp_store):
-        from analysis_v2.data_download.fetcher import DataFetcher
-        from analysis_v2.data_download.fetcher import FetchContext
-        from datetime import datetime
-
-        fetcher = DataFetcher(base_dir=temp_store)
-        handler = fetcher._get_handler("commodity_futures_daily")
-        assert handler is not None
-        ctx = FetchContext(
-            symbols=["螺纹钢主连"],
-            start_date=datetime(2025, 1, 1),
-            end_date=datetime(2025, 1, 5),
-            force=True,
-        )
-        assert handler is not None
-
-
-# =========================================================================
-# 11. Downloader Symbol Resolution
-# =========================================================================
-
-
-class TestDownloaderSymbols:
-    def test_downloader_commodity_futures_symbols_match_config(self):
-        from analysis_v2.data_download.downloader import DataDownloader
-
-        dl = DataDownloader()
-        syms = dl._get_symbols("commodity_futures")
-        assert syms == COMMODITY_FUTURES_AKS_CODES
-
-    def test_downloader_commodity_futures_len(self):
-        from analysis_v2.data_download.downloader import DataDownloader
-
-        dl = DataDownloader()
-        syms = dl._get_symbols("commodity_futures")
-        assert len(syms) == len(COMMODITY_FUTURES_SYMBOLS)
-
-    def test_plan_stage_resolves_correctly(self):
-        from analysis_v2.data_download.downloader import DataDownloader
-        from analysis_v2.data_download.plans import get_plan
-
-        plan = get_plan("bulk")
-        dl = DataDownloader()
-        today = "2026-06-15"
-        all_syms = dl._get_symbols("all")
-        symbols_map = {
-            "all": all_syms,
-            "indices": [],
-            "etf_only": all_syms,
-            "fund_only": [],
-            "commodity_futures": COMMODITY_FUTURES_AKS_CODES,
-        }
-        for stage in plan.stages:
-            if "commodity_futures_daily" in stage.tables:
-                kwargs = dl._stage_to_fetch_kwargs(stage, today, symbols_map)
-                assert kwargs["symbols"] == COMMODITY_FUTURES_AKS_CODES
-                assert "commodity_futures_daily" in kwargs["tables"]
-
-    def test_downloader_handles_list_symbols_directly(self):
-        from analysis_v2.data_download.downloader import DataDownloader
-
-        dl = DataDownloader()
-        custom = ["test1", "test2"]
-        result = dl._get_symbols(custom)
-        assert result == custom

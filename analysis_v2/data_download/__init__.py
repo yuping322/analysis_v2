@@ -1,30 +1,18 @@
-"""数据下载模块 — 从数据源下载原始数据并存储到 Parquet 缓存
+"""数据下载模块 — 派生数据计算/写入辅助（compute_derived_columns/
+compute_index_valuation/consensus_snapshot/data_writer/normalizers）。
 
-Usage:
-    from analysis_v2.data_download import sync, list_plans, preview_plan
-
-    result = sync("daily")                  # 同步每日数据
-    result = sync("all", dry_run=True)      # 预览完整同步计划
-
-CLI 入口统一在 ``analysis-v2 data sync/fetch/backfill`` 下
-（见 analysis_v2/cli_commands/data.py），本包不再自带 cli.py。
+P6-B1（2026-08-07）：`downloader.py`（`DataDownloader`/`sync`）、
+`fetcher.py`（`DataFetcher`）、`plans.py`（`PLANS`/`get_plan`/`list_plans`/
+`preview_plan`）、`cli.py` 已删除——CLI 下载入口统一到
+``analysis-v2 data sync``（见 `analysis_v2/cli_commands/data.py`），走
+`data_v2`/`data_download_v2` 新链路，不再有第二套下载编排实现。见
+docs/plans/data_v2_migration_plan_20260803.md P6-B1 执行记录。
 """
 
 from __future__ import annotations
 
-from .downloader import DataDownloader, sync
-from .fetcher import DataFetcher, default_staged_plan
 from .normalizers import DataNormalizer
-from .plans import PLANS, get_plan, list_plans, preview_plan
 
 __all__ = [
-    "PLANS",
-    "DataDownloader",
-    "DataFetcher",
     "DataNormalizer",
-    "default_staged_plan",
-    "get_plan",
-    "list_plans",
-    "preview_plan",
-    "sync",
 ]

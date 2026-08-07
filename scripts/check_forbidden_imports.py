@@ -2,7 +2,7 @@
 """Pre-commit hook: check for direct data source imports.
 
 Prevents scripts from importing akshare/tushare/baostock directly
-instead of using the framework's data layer (AutoDataSource, StoreManager).
+instead of using the framework's data layer (DataSourceContext, StoreManager).
 """
 import re
 import sys
@@ -56,13 +56,13 @@ def main() -> int:
         errors.extend(check_file(pyfile))
 
     if errors:
-        print("ERROR: Forbidden direct imports found. Use AutoDataSource/StoreManager instead.")
+        print("ERROR: Forbidden direct imports found. Use DataSourceContext/StoreManager instead.")
         print("See analysis_v2/data/ directory for available data sources.")
         print()
         for err in sorted(errors):
             print(f"  {err}")
         print()
-        print("Fix: replace with `from analysis_v2.data import AutoDataSource`")
+        print("Fix: replace with `from analysis_v2.core.data_context import DataSourceContext`")
         return 1
 
     return 0

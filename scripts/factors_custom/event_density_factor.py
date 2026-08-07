@@ -44,15 +44,13 @@ warnings.filterwarnings("ignore")
 
 
 # ============================================================================
-# 1. 数据层 — 复用 StorageDataSource / validate 的 detect_w_pattern
+# 1. 数据层 — 复用 DataSourceContext 默认本地 View / validate 的 detect_w_pattern
 # ============================================================================
 
 def init_data():
     """初始化本地 parquet 数据源。"""
-    from analysis_v2.data import DataSourceContext
-    from analysis_v2.data.storage import StorageDataSource
+    from analysis_v2.core.data_context import DataSourceContext
 
-    DataSourceContext.set_data_source(StorageDataSource())
     return DataSourceContext.get_data_source()
 
 

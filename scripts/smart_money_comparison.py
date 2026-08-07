@@ -20,7 +20,7 @@ import pandas as pd
 import time
 import logging
 
-from analysis_v2.data.router import AutoDataSource
+from analysis_v2.core.data_context import DataSourceContext
 from analysis_v2.evaluation.unified import FactorEval
 from analysis_v2.core import FactorCache
 from analysis_v2.core.cli_output import header
@@ -148,7 +148,7 @@ def main():
 
     # --- Step 1: S1 ---
     info("Step 1: Computing S1 (minute data)...")
-    source = AutoDataSource()
+    source = DataSourceContext.get_data_source()
     t0 = time.time()
     s1_panel = compute_s1(source)
     if s1_panel is None or s1_panel.shape[1] < 3:

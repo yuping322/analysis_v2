@@ -19,10 +19,10 @@ import pandas as pd
 import requests
 
 from analysis_v2.core.config import ALL_SYMBOLS_FILE, MARKET_DATA_DIR
+from analysis_v2.core.data_context import DataSourceContext
 from analysis_v2.data.akshare_adapter import get_market_spot_em
 from analysis_v2.data.baostock_adapter import BaoStockDataSource
 from analysis_v2.data.eastmoney_adapter import EastMoneyDataSource
-from analysis_v2.data.router import AutoDataSource
 from analysis_v2.data.tushare_adapter import TushareDataSource
 
 if TYPE_CHECKING:
@@ -200,7 +200,7 @@ def summarize_probe(result: dict[str, Any]) -> dict[str, Any]:
 
 def collect_snapshot(  # noqa: PLR0913
     trade_date: str, *, capture_label: str,
-    source: AutoDataSource | None = None,
+    source: object | None = None,
     fetch: Callable[..., pd.DataFrame] | None = None,
     max_attempts: int = 2,
     retry_delay_seconds: float = 5.0,
@@ -208,7 +208,7 @@ def collect_snapshot(  # noqa: PLR0913
 ) -> dict[str, Any]:
     """采集一次全市场快照并返回可审计摘要。"""
     captured_at = datetime.now(SH_TZ).isoformat()
-    fetcher = fetch or (source or AutoDataSource()).get_market_spot
+    fetcher = fetch or (source or DataSourceContext.get_data_source()).get_market_spot
     raw: pd.DataFrame | None = None
     last_error: Exception | None = None
     for attempt in range(1, max_attempts + 1):

@@ -1,82 +1,21 @@
 """Regression tests for stock_daily pipeline bugs found on 2026-07-15.
 
 Covers:
-  Bug A: _get_default_symbols_for_backfill() must return None / empty for
-         non-backfill CLI invocations (currently returns 900 commercial).
-  Bug B: _fetch_stock_daily must NOT call _should_skip() upfront, otherwise
-         existing partitions mask missing adjust types / missing symbols.
   Bug C: _process_batch_daily qfq at single-day endpoint must equal raw OHLC
          (not the broken cross-sectional adj_factor.max() scaling).
   Bug D: factor_batch._resolve_trading_days_batch must drop weekend dates
          when the trading calendar is unavailable.
+
+P6-B1（2026-08-07）：原 Bug A（`data_download/cli.py::
+_get_default_symbols_for_backfill`）/ Bug B（`DataFetcher._fetch_stock_daily`）
+两组测试随 `data_download/cli.py`/`fetcher.py` 一起删除，见
+docs/plans/data_v2_migration_plan_20260803.md P6-B1 执行记录。
 """
 from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
 import pandas as pd
-import pytest
-
-
-# ─────────────────────────────────────────────────────────────────── Bug A ──
-
-
-class TestCliSymbolsBug:
-    """Bug A: --symbols 缺省时非 backfill 模式不应被裁到 900。"""
-
-    def test_backfill_returns_commercial_900(self):
-        from analysis_v2.data_download.cli import _get_default_symbols_for_backfill
-
-        with patch(
-            "analysis_v2.core.symbols.get_commercial_symbols",
-            return_value=[f"{i:06d}.SZ" for i in range(1500)],
-        ):
-            syms = _get_default_symbols_for_backfill()
-            assert syms is not None
-            assert len(syms) == 900
-
-    def test_returns_list_with_possible_none_type(self):
-        """Non-backfill 调用方必须能传入 None 触发 fetcher 全市场加载。"""
-        from analysis_v2.data_download.cli import _get_default_symbols_for_backfill
-
-        # 直接返回类型契约允许 None（CLI 调用方按 args.backfill 决定）
-        # 这里只断言函数可以独立调用而不抛异常
-        _get_default_symbols_for_backfill()
-
-
-# ─────────────────────────────────────────────────────────────────── Bug B ──
-
-
-class TestFetchStockDailyDoesNotShortCircuit:
-    """Bug B: _fetch_stock_daily 不应在 _should_skip 早退。"""
-
-    def test_partition_exists_but_missing_adjust_triggers_fetch(self):
-        from analysis_v2.data_download.fetcher import DataFetcher
-
-        fetcher = DataFetcher.__new__(DataFetcher)
-        # partition 存在（_should_skip 会返回 True），但内部 adjust 不全
-        fetcher._manager = MagicMock()
-        fetcher._manager.has_partition = MagicMock(return_value=True)
-        fetcher._ds = MagicMock()
-
-        # adjust only has 'qfq' — missing 'none' and 'hfq'
-        fetcher._existing_stock_daily_adjusts = MagicMock(return_value={"qfq"})
-        fetcher._needed_stock_daily_adjusts = MagicMock(return_value=["none", "hfq"])
-        fetcher._upsert_write = MagicMock()
-
-        ctx = MagicMock()
-        ctx.symbols = ["000001.SZ", "600519.SH"]
-        ctx.is_single_day = True
-        ctx.end_date = pd.Timestamp("2026-07-08")
-        ctx.end_date_str = "2026-07-08"
-
-        # 让 _fetch_and_store 不被调用（我们只验证 needed 已被计算）
-        fetcher._ds.get_stock_daily = MagicMock(return_value=None)
-
-        fetcher._fetch_stock_daily(ctx)
-
-        # 关键：必须基于 needed 决定 fetch，不能因为 partition 存在就退出
-        fetcher._needed_stock_daily_adjusts.assert_called_once_with(ctx)
 
 
 # ─────────────────────────────────────────────────────────────────── Bug C ──

@@ -1989,6 +1989,100 @@ CLI 默认引擎本身（`data sync` 不带 `--engine` 时走 legacy）保持不
 没解决的真实生产依赖——需要全表多日连续运行验证后才能评估要不要切换
 默认值，明确留给后续单独排期，不在本轮范围。
 
+### P6-B1 物理删除执行记录（2026-08-07）
+
+深化执行完成后，剩下的问题是"`data_download/fetcher.py`/`router.py`
+是 10 个未迁移 adapter（lixinger/eastmoney/joinquant/ricequant/
+thsquant/bigquant/jk2bt/efinance/tickflow/baostock）唯一的下载入口"。
+用户明确指示：lixinger 账户已无预算、可用性本就有限，不需要为它专门
+保留下载路径；直接物理删除 `fetcher.py`/`router.py`，接受这 10 个源
+暂时失去 CLI 下载能力（它们仍可作为 `AbstractDataSource` 子类被程序化
+直接调用，只是不再挂在 `data sync` 之下）。
+
+**物理删除文件**：`analysis_v2/data/router.py`、`storage.py`、
+`adapter_discovery.py`；`analysis_v2/data_download/fetcher.py`、
+`downloader.py`、`plans.py`、`cli.py`。
+
+**`_registry.py` 收缩**（522 → ~125 行）：保留 `RegistryMeta`/
+`SourceSpec`/`SourceBinding`/`AutoRegistry.register_mixin()`/`get()`/
+`reset_for_test()`——这是 15 个旧栈 Mixin（`abstract_data_source.py`）
+和 10 个未迁移 adapter 仍在用的注册基础设施。删除 `AutoRegistry.build()`/
+`RegistrySnapshot`/全部 `_validate_*`/`_build_*`/`register_source()`/
+`register_legacy_operations()`——这部分纯粹是给 `router.py` 路由表和
+`data_download/plans.py` 下载计划做派生的，两个调用方都已删除，全仓库
+grep 确认 `.build()` 无其他调用点。
+
+**生产代码修复**（每处均验证不引入新回归）：
+- `akshare_adapter.py`/`tushare_adapter.py`：`ErrorType`/`classify_error`
+  从 router.py 挪到新增的 `_error.py`；`get_news_sentiment_daily`/
+  `get_industry_news_sentiment`/`get_concept_sentiment` 从构造
+  `StorageDataSource()` 改为新增的 `_sentiment_reader.py::
+  _read_sentiment_table()`（直接 `StoreManager` 读，symbol 变体匹配/
+  后处理逻辑从 storage.py 原样搬来，行为不变）。
+- `money_flow.py`：`AutoDataSource()` → `DataSourceContext.get_data_source()`。
+- `data_download/compute_index_valuation.py`：`AutoDataSource` →
+  `AKShareDataSource`（这里要的是"独立联网重新拉取做交叉验证"，不是路由，
+  换成具体 adapter 类保留同样的语义）。
+- `cli_commands/data.py`：`data sync` 重写为单一 v2 原生实现，删除
+  `--engine`/`--compare-legacy`；新增 `_tables_for_plan`/
+  `_any_sync_spec_for_tables`/`_resolve_plan_symbols` 直接从 `schemas`
+  层的 `SyncSpec` 派生每表默认 symbols/日期/workers/force，不再依赖
+  `AutoRegistry`/`plans.py`。`data fetch` 收窄为 `--list-tables`/`--test`，
+  实际拉取重定向到 `data sync`。删除不可达的 `_cmd_staged`/`_cmd_phase1`/
+  `_cmd_phase2`（argparse 从未注册，早已死代码）和 `auto-update` 子命令
+  （`data sync` 默认即增量）。`_cmd_backfill` 的 `--data` 模式（依赖
+  `DataFetcher.backfill()`）删除并重定向到 `data sync`，因子列 backfill
+  模式不受影响。
+
+**测试清理**：约 20 个整文件删除（测试内容完全是 router.py/storage.py/
+fetcher.py/downloader.py/plans.py/adapter_discovery.py 派生逻辑本身，
+对拍基线不存在后不可测）；约 25 个文件做外科手术式修剪（只删掉引用了
+已删除模块的具体测试类/方法，保留同文件里其余无关覆盖，如
+`TestWriteAtomicParquet`/`TestAKShareFuturesAdapter`/`event_live` 相关
+测试均原样保留）。`tests/data/conftest.py` 的
+`_ensure_router_imported`（`autouse=True, scope="session"`）fixture 删除
+——它 `import analysis_v2.data.router` 已不存在，曾导致 `tests/data/`
+下全部测试级联报错（138 个 `ModuleNotFoundError`，非各测试自身的真实
+失败）。
+
+**`scripts/`/`examples/` 清理**：`AutoDataSource()`/`StorageDataSource()`
+通用实例化场景（约 20 个文件）统一换成
+`DataSourceContext.get_data_source()`（语义等价：当前线程默认数据源，
+默认回退到本地 View 读）；纯依赖已删除下载编排（`DataFetcher`/
+`FetchContext`/`ALL_PLAN`/`fetcher_mod`）且无替代路径的一次性/调试脚本
+（`scripts/debug/*` 两个、`scripts/diag/fix_stock_daily.py`、
+`scripts/data/{backfill_pledge_detail,fetch_missing_data}.py`、
+`scripts/backfill_runner.py`、`scripts/audit_orphan_tables.py`、
+`scripts/debug/eval_cash_wait_crash.py`、
+`scripts/fix_data/refill_7_22_missing.py`，共 9 个）物理删除——均为已
+完成的一次性数据操作，基础设施依赖已不存在，无法修复为可运行状态。
+
+**真实验证**：
+- `tests/data_download/ tests/data/ tests/data_v2/`（排除 tushare/akshare
+  live 用例）：138 个级联错误（conftest fixture）修复后剩 10 个失败，
+  逐一用 `git stash` 对比 baseline 确认全部 pre-existing、与本次改动无关
+  （`test_concept_industry_mapping.py` 系列缺本地 industry 数据、
+  `test_adj_factor_schema_fix.py`/`test_daily_basic_date_fix.py` 缺本地
+  分区数据、`TestRegistryConcurrentRegister` 是 `core/registry.py`
+  `__contains__` 未实现的无关 pre-existing bug）。
+- `tests/`（排除 `tests/data/`、两个已知 pre-existing collection-error
+  文件 `test_factor_gauntlet.py`/`test_stock_pool_pit.py`/
+  `test_strategy_compose.py`、live/slow 用例）：collect-only 阶段确认
+  9380 个测试全部可正常收集（无 `ModuleNotFoundError`）——过程中额外
+  发现并修复了两个遗漏（`scripts/auction_minute_data/pipeline.py`、
+  `scripts/commodity_futures_alpha.py` 通过 `from scripts.xxx import`
+  间接导致 `tests/test_auction_minute_pipeline.py`/
+  `tests/test_commodity_futures_alpha.py` 收集失败，早期 repo-wide grep
+  因只匹配行首无缩进 `^from` 而漏掉了这两处函数体内的局部 import）。
+- `analysis-v2 data sync` 端到端真实网络验证（`ANALYSIS_TUSHARE_TOKEN`）：
+  `--dry-run --tables trading_calendar`、`static/daily/all --dry-run`
+  表清单/symbol 数/日期区间均正确；`funds --tables fund_list` 真实写入
+  15000 行；发现并确认一个 pre-existing、与本次改动无关的 dtype-merge
+  bug（`static --tables trading_calendar --force` 遇到已缓存数据时
+  `datetime64[us]` vs `str` 合并冲突，出现在 `core/store/manager.py`/
+  `data_download_v2/production.py` 的写入合并逻辑里，本次改动未触碰
+  这两个文件，留给后续单独排期）。
+
 ---
 
 ## 各阶段产出与体量估计

@@ -776,18 +776,6 @@ class TestRegressionContract:
         assert "start_date" in sig.parameters
         assert "end_date" in sig.parameters
 
-    def test_router_routes_get_policy_news(self):
-        """router 仍把 get_policy_news 路由到 ['tushare']。"""
-        from analysis_v2.data.router import _METHOD_PRIORITY
-
-        assert _METHOD_PRIORITY.get("get_policy_news") == ["tushare"]
-
-    def test_router_routes_get_stock_hot_rank(self):
-        """router 仍把 get_stock_hot_rank 路由到 ['akshare', 'tushare']。"""
-        from analysis_v2.data.router import _METHOD_PRIORITY
-
-        assert _METHOD_PRIORITY.get("get_stock_hot_rank") == ["akshare", "tushare"]
-
     def test_no_staticmethod_decorator_on_fallback(self):
         """回归 _fetch_policy_news_fallback 不应再是 staticmethod。"""
         attr = AKShareDataSource.__dict__.get("_fetch_policy_news_fallback")
@@ -795,47 +783,6 @@ class TestRegressionContract:
         assert not isinstance(attr, staticmethod)
 
 
-# ═══════════════════════════════════════════════════════════════
-# 集成角度: 多源 fallback 路径走通
-# ═══════════════════════════════════════════════════════════════
-class TestIntegrationRouterFallback:
-    """从 AutoDataSource 路由层的角度看，修复后的方法能被正确路由。"""
-
-    def test_router_calls_akshare_for_stock_hot_rank(self):
-        """AutoDataSource.get_stock_hot_rank 应能调到 AKShare。"""
-        from analysis_v2.data.router import AutoDataSource
-
-        ds = AutoDataSource()
-        # mock 让它走 AKShare 而不查网
-        with patch.object(AKShareDataSource, "get_stock_hot_rank") as m:
-            m.return_value = pd.DataFrame(
-                [{"symbol": "600519.SH", "hot_rank": 1, "date": "2026-07-15"}]
-            )
-            result = ds.get_stock_hot_rank()
-        assert isinstance(result, pd.DataFrame)
-
-    def test_router_calls_tushare_for_policy_news(self):
-        """AutoDataSource.get_policy_news 应能调用且不抛 AttributeError。"""
-        from analysis_v2.data.router import AutoDataSource, _METHOD_PRIORITY
-
-        assert _METHOD_PRIORITY["get_policy_news"] == ["tushare"]
-        ds = AutoDataSource()
-        # 直接 patch tushare_adapter 的实现，让路由器调到它
-        from analysis_v2.data.tushare_adapter import TushareDataSource
-
-        with patch.object(
-            TushareDataSource,
-            "get_policy_news",
-            return_value=pd.DataFrame([{"pub_date": "2026-07-15", "title": "x"}]),
-        ):
-            try:
-                result = ds.get_policy_news(
-                    start_date="2026-07-01", end_date="2026-07-31"
-                )
-            except Exception as e:
-                # Tushare token 不可用或路由 fallback 失败，但要确保不是 AttributeError
-                if "AttributeError" in type(e).__name__:
-                    pytest.fail(f"router 调度异常: {e}")
-            # 如果拿到结果，确认是 DataFrame
-            if "result" in locals():
-                assert isinstance(result, pd.DataFrame)
+# P6-B1（2026-08-07）：router.py 已物理删除，原 TestIntegrationRouterFallback
+# （AutoDataSource 路由多源 fallback 集成测试）与 TestRegressionContract 里
+# 两个 _METHOD_PRIORITY 断言一并移除——路由表已不存在，无法再测。

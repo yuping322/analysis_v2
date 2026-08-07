@@ -105,11 +105,8 @@ from .provider_registry import discover_methods
 # 数据源适配器 - 懒加载（避免 akshare/py_mini_racer 在 ARM macOS 崩溃）
 # 实际 import 由 __getattr__ 或 _ensure_initialized 按需触发
 #
-# StorageDataSource 原来是"唯一非懒加载的"（纯 parquet 读取，无 akshare
-# 依赖，之前没有理由懒加载）。P6（2026-08-07）改成跟其它 adapter 一样走
-# _ADAPTER_CLASSES 懒加载——storage.py 是 P6 计划删除的 4 个旧栈文件之一
-# （功能已被 data_v2.View 取代），不能再让它在每次 `import analysis_v2.data`
-# 时被 eager import，否则 storage.py 删除前必须先解决这一处。
+# StorageDataSource（storage.py）已在 P6-B1（2026-08-07）删除——功能已被
+# data_v2.View 取代，`_ADAPTER_CLASSES` 不再有它的懒加载条目。
 
 # JoinQuant 适配器（如果 jqdatasdk/jqdata 可用）
 try:
@@ -149,7 +146,6 @@ _ADAPTER_CLASSES = {
     "TushareDataSource": "tushare_adapter",
     "EFinanceDataSource": "efinance_adapter",
     "NewsNowDataSource": "newsnow_adapter",
-    "StorageDataSource": "storage",
 }
 
 # 自动初始化数据源（延迟到首次调用 API 时执行）
@@ -346,7 +342,6 @@ __all__ = [
     # Provider 方法发现
     "discover_methods",
     # 适配器（懒加载）
-    "StorageDataSource",
     "AKShareDataSource",
     "EastMoneyDataSource",
     "BaoStockDataSource",

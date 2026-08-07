@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from analysis_v2.core.config import CACHE_DIR
-from analysis_v2.data.storage import StorageDataSource
+from analysis_v2.core.data_context import DataSourceContext
 from analysis_v2.data.news.sentiment_scorer import score_sentiment
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 OUTPUT_DIR = CACHE_DIR / "temp" / "evaluation" / "llm_vs_rule"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 RUN_ID = f"focused_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-ds = StorageDataSource()
+ds = DataSourceContext.get_data_source()
 
 
 def score_announcements_batch(symbols: list[str], limit_per: int = 15) -> pd.DataFrame:

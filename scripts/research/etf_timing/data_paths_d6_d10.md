@@ -6,6 +6,11 @@
 > 的精神, 也复用了已存在的接口。
 >
 > 本文档列出**规范路径**, 直接使用既有管道, 无需任何 ETL 脚本。
+>
+> **P6-B1 更新 (2026-08-07)**: `analysis_v2/data/router.py`（`AutoDataSource`）
+> 已物理删除，下文示例中的 `AutoDataSource` 统一替换为
+> `DataSourceContext.get_data_source()`（`analysis_v2.core.data_context`），
+> 语义等价（均返回当前生效的默认数据源）。
 
 ---
 
@@ -38,9 +43,9 @@ df = fetch("dragon_tiger", date="2026-07-08")
 # 单日落本地 cache (标准 Parquet 路径: market_data/daily/dragon_tiger/date=YYYY-MM-DD/)
 df = fetch("dragon_tiger", date="2026-07-08", write_cache=True)
 
-# 通过 AutoDataSource 也可调用 (无需 token)
-from analysis_v2.data.router import AutoDataSource
-src = AutoDataSource()
+# 通过 DataSourceContext 默认数据源也可调用 (无需 token)
+from analysis_v2.core.data_context import DataSourceContext
+src = DataSourceContext.get_data_source()
 df = src.get_dragon_tiger_list(trade_date="2026-07-15")
 ```
 
@@ -100,9 +105,9 @@ analysis-v2 data sync event --start 2020-01-01 --end 2026-07-22
 ### 规范路径 3: 程序化 (Python)
 
 ```python
-from analysis_v2.data.router import AutoDataSource
+from analysis_v2.core.data_context import DataSourceContext
 
-src = AutoDataSource()
+src = DataSourceContext.get_data_source()
 df = src.get_fund_nav("510300.SH", "2020-01-01", "2026-07-22")
 print(df.shape)  # (1587, 9)
 ```
@@ -113,14 +118,15 @@ print(df.shape)  # (1587, 9)
 
 > **新增 (2026-07-23)**: `fund_share` 之前未在 AutoDataSource 暴露, 本轮在
 > `analysis_v2/data/router.py` 注册 `get_fund_share` (复用 `TushareDataSource.get_fund_share`,
-> 见 `tushare_adapter.py:1954`).
+> 见 `tushare_adapter.py:1954`)。router.py 已于 2026-08-07 删除, 现直接调用
+> `DataSourceContext.get_data_source()` 或 `TushareDataSource()`。
 
 ### 规范路径: 程序化 (Python)
 
 ```python
-from analysis_v2.data.router import AutoDataSource
+from analysis_v2.core.data_context import DataSourceContext
 
-src = AutoDataSource()
+src = DataSourceContext.get_data_source()
 df = src.get_fund_share("510300.SH", "2024-01-01", "2024-12-31")
 print(df.shape)  # (244, 4): ts_code / fd_share / fund_type / market
 print(df.columns.tolist())  # ['ts_code', 'fd_share', 'fund_type', 'market']
@@ -136,9 +142,9 @@ print(df.columns.tolist())  # ['ts_code', 'fd_share', 'fund_type', 'market']
 ```bash
 # 1. 框架方法均已暴露
 python3 -c "
-from analysis_v2.data.router import AutoDataSource
+from analysis_v2.core.data_context import DataSourceContext
 from analysis_v2.data.event_live import fetch
-src = AutoDataSource()
+src = DataSourceContext.get_data_source()
 print('get_dragon_tiger_list:', hasattr(src, 'get_dragon_tiger_list'))
 print('get_fund_nav:', hasattr(src, 'get_fund_nav'))
 print('get_fund_share:', hasattr(src, 'get_fund_share'))
@@ -147,8 +153,8 @@ print('fetch(\"dragon_tiger\"):', 'dragon_tiger' in __import__('analysis_v2.data
 
 # 2. 拉测试 (返回真实数据, 不需要 token)
 python3 -c "
-from analysis_v2.data.router import AutoDataSource
-src = AutoDataSource()
+from analysis_v2.core.data_context import DataSourceContext
+src = DataSourceContext.get_data_source()
 print(src.get_fund_share('510300.SH', '2024-01-01', '2024-12-31').shape)
 print(src.get_fund_nav('510300.SH', '2024-01-01', '2024-12-31').shape)
 "

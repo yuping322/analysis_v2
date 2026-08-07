@@ -25,7 +25,7 @@ warnings.filterwarnings("ignore")
 PROJ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJ))
 
-from analysis_v2.data.router import AutoDataSource
+from analysis_v2.core.data_context import DataSourceContext
 from analysis_v2.core.config import COMMODITY_FUTURES_SYMBOLS, COMMODITY_FUTURES_AKS_CODES
 
 START = "2020-01-01"
@@ -37,7 +37,7 @@ def _safe(s, period=1):
 
 
 def load_all(start=START, end=END):
-    ds = AutoDataSource()
+    ds = DataSourceContext.get_data_source()
     parts = []
     for sym in COMMODITY_FUTURES_AKS_CODES:
         df = ds.get_commodity_futures_daily(sym, start_date=start, end_date=end)

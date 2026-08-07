@@ -11,35 +11,14 @@ if not hasattr(_io, "IO"):
     _io.IO = type("IO", (), {})  # type: ignore[attr-defined]
 
 import tempfile
-from datetime import datetime
-from unittest.mock import MagicMock
 
 import numpy as np
 import pandas as pd
 import pytest
 
 
-# ── Bug 1: fetcher.py end_date 类型一致 ──────────────────────
-
-class TestFetcherEndDate:
-    def test_handler_returns_expected(self):
-        import io as _io
-
-        if not hasattr(_io, "IO"):
-            _io.IO = type("IO", (), {})  # type: ignore[attr-defined]
-        from analysis_v2.data_download.fetcher import DataFetcher
-        f = DataFetcher.__new__(DataFetcher)
-        f._ds = MagicMock()
-        f._cache = MagicMock()
-        f._normalizer = MagicMock()
-        f._fetch_and_store = MagicMock(return_value=5)
-        ctx = MagicMock()
-        ctx.start_date = datetime(2026, 1, 1)
-        ctx.end_date = datetime(2026, 7, 1)
-        ctx.end_date_str = "2026-07-01"
-        result = f._fetch_institutional_research(ctx)
-        assert result == 5
-
+# P6-B1（2026-08-07）：Bug 1（fetcher.py end_date 类型一致）的回归测试
+# TestFetcherEndDate 已随 data_download/fetcher.py 物理删除而移除。
 
 # ── Bug 2: lock.py None guard ─────────────────────────────────
 
@@ -80,17 +59,9 @@ class TestRegistryListStrategies:
         assert isinstance(reg.list_strategies(), list)
 
 
-# ── Bug 6: plans.py symbols=None ───────────────────────────────
-
-class TestPlansSymbolsNone:
-    def test_download_stage_symbols_none(self):
-        from analysis_v2.data_download.plans import DownloadStage, DAILY_PLAN, preview_plan
-        stage = DownloadStage(tables=["test"], symbols=None)
-        assert stage.symbols is None
-        preview = preview_plan(DAILY_PLAN)
-        assert isinstance(preview, str)
-        assert "Stage" in preview
-
+# P6-B1（2026-08-07）：Bug 6（plans.py DownloadStage.symbols=None）的回归
+# 测试 TestPlansSymbolsNone 已随 data_download/plans.py 物理删除而移除
+# （两处重复定义均移除，见文件末尾另一处同名类）。
 
 # ── Bug 7: ic_decay shift 修复 ────────────────────────────────
 
@@ -206,13 +177,5 @@ class TestIcDecay:
         assert not decay["ic_mean"].isna().all()
 
 
-# ── Bug 6: plans.py DownloadStage.symbols str → str | None ────
-
-class TestPlansSymbolsNone:
-    def test_download_stage_symbols_none(self):
-        from analysis_v2.data_download.plans import DownloadStage, DAILY_PLAN, preview_plan
-        stage = DownloadStage(tables=["test"], symbols=None)
-        assert stage.symbols is None
-        preview = preview_plan(DAILY_PLAN)
-        assert isinstance(preview, str)
-        assert "Stage" in preview
+# P6-B1（2026-08-07）：第二处重复定义的 TestPlansSymbolsNone（同上，已随
+# data_download/plans.py 物理删除而移除）。
