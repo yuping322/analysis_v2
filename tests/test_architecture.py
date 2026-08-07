@@ -347,6 +347,163 @@ def test_legacy_data_reference_confined_to_production_bridge():
         "在 _LegacyRouterLiveSource 桥接类里:\n" + "\n".join(offenders)
     )
 
+_REPO_WIDE_LEGACY_DATA_IMPORT_RE = _re.compile(
+    r"^\s*(?:from|import)\s+(?:\.\.?)?(?:analysis_v2\.)?(data|data_download)\b"
+)
+
+# 排除在扫描范围之外的目录：旧栈自身（analysis_v2/data*、
+# analysis_v2/data_download*）、data_v2/data_download_v2（有专门的
+# test_legacy_data_reference_confined_to_production_bridge 锁定）、
+# tests/scripts/examples/research_old_backup（P6 用户决定：这些不做迁移，
+# 只在最终删除阶段直接删掉引用旧栈的部分，见
+# docs/plans/data_v2_migration_plan_20260803.md P6 执行记录）。
+_REPO_WIDE_SCAN_EXCLUDE_DIRS: tuple[str, ...] = (
+    "analysis_v2/data",
+    "analysis_v2/data_v2",
+    "analysis_v2/data_download",
+    "analysis_v2/data_download_v2",
+    "tests",
+    "scripts",
+    "examples",
+    "research_old_backup",
+)
+
+# P6 步骤 B0：门禁的起点，不是终点。初始值 = 2026-08-07 用脚本精确扫描出的
+# 真实引用集（88 个文件），不是估计值。P6-A1~A5 每完成一项迁移，就应该能
+# 从这里划掉对应文件——allowlist 清空时，四个旧栈文件
+# （storage.py/router.py/_registry.py/data_download/fetcher.py）才真正进入
+# "可以删除"的状态。CI 意义：新代码不能再悄悄新增对旧栈的依赖，把依赖面
+# 锁定在当前水位，只许减不许增。
+ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES: frozenset[str] = frozenset(
+    {
+        "analysis_v2/api/__init__.py",
+        "analysis_v2/backtesting/risk_drawdown.py",
+        "analysis_v2/backtesting/risk_position.py",
+        "analysis_v2/backtesting/risk_volatility.py",
+        "analysis_v2/cli_commands/_shared.py",
+        "analysis_v2/cli_commands/backtest.py",
+        "analysis_v2/cli_commands/data.py",
+        "analysis_v2/cli_commands/factor/_compute_cmds.py",
+        "analysis_v2/cli_commands/factor/_meta_cmds.py",
+        "analysis_v2/cli_commands/factor/_report_cmds.py",
+        "analysis_v2/cli_commands/factor/api_audit.py",
+        "analysis_v2/cli_commands/factor/eval_by_index.py",
+        "analysis_v2/cli_commands/factor/stock_cluster.py",
+        "analysis_v2/cli_commands/news.py",
+        "analysis_v2/cli_commands/signal.py",
+        "analysis_v2/cli_commands/signal_routine.py",
+        "analysis_v2/cli_commands/theme.py",
+        "analysis_v2/cli_commands/timing.py",
+        "analysis_v2/data_quality/scoring_core.py",
+        "analysis_v2/data_quality/scoring_rules.py",
+        "analysis_v2/data_quality/sources.py",
+        "analysis_v2/data_quality/spot_check.py",
+        "analysis_v2/data_quality/symbols.py",
+        "analysis_v2/data_quality/validation.py",
+        "analysis_v2/data_quality/verify.py",
+        "analysis_v2/evaluation/gates/cross_pool_gate.py",
+        "analysis_v2/evaluation/statistics/cap_stratification.py",
+        "analysis_v2/evaluation/statistics/enhanced_metrics.py",
+        "analysis_v2/evaluation/statistics/ic/ic_stability.py",
+        "analysis_v2/factor_batch/__init__.py",
+        "analysis_v2/factor_batch/_phase_compute.py",
+        "analysis_v2/factor_batch/_pipeline_helpers.py",
+        "analysis_v2/factor_batch/cli.py",
+        "analysis_v2/factor_batch/data.py",
+        "analysis_v2/factor_batch/data_normalize.py",
+        "analysis_v2/factor_batch/duckdb_parquet.py",
+        "analysis_v2/factor_batch/pipeline.py",
+        "analysis_v2/factors/_data_loaders.py",
+        "analysis_v2/factors/base.py",
+        "analysis_v2/factors/batch_compute/panel_compute.py",
+        "analysis_v2/factors/batch_compute/raw_formatter.py",
+        "analysis_v2/factors/chip_distribution.py",
+        "analysis_v2/factors/defense_event.py",
+        "analysis_v2/factors/defense_fund_flow.py",
+        "analysis_v2/factors/defense_panel_base.py",
+        "analysis_v2/factors/defense_sentiment.py",
+        "analysis_v2/factors/etf_timing/_data_loader.py",
+        "analysis_v2/factors/external/panel_factor.py",
+        "analysis_v2/factors/graduation.py",
+        "analysis_v2/factors/industry.py",
+        "analysis_v2/factors/investor_attention.py",
+        "analysis_v2/factors/llm_factors.py",
+        "analysis_v2/factors/news_factors.py",
+        "analysis_v2/factors/news_sentiment_factor.py",
+        "analysis_v2/factors/pipeline.py",
+        "analysis_v2/factors/portfolio_composite.py",
+        "analysis_v2/factors/portfolio_industry_momentum.py",
+        "analysis_v2/factors/portfolio_info_asymmetry.py",
+        "analysis_v2/factors/portfolio_theme.py",
+        "analysis_v2/factors/risk.py",
+        "analysis_v2/factors/run_validation.py",
+        "analysis_v2/factors/sector_news_factors.py",
+        "analysis_v2/factors/strategy_a.py",
+        "analysis_v2/factors/synergy_factor.py",
+        "analysis_v2/ml/platform/data/ohlcv_loader.py",
+        "analysis_v2/ml/platform/data/universe.py",
+        "analysis_v2/scoring/etf/_achievement_io.py",
+        "analysis_v2/scoring/etf/scorer.py",
+        "analysis_v2/signals/base.py",
+        "analysis_v2/signals/batch.py",
+        "analysis_v2/signals/decision_rules.py",
+        "analysis_v2/signals/llm_signals.py",
+        "analysis_v2/signals/market_event_density.py",
+        "analysis_v2/signals/realtime_news_signals.py",
+        "analysis_v2/signals/smart_money.py",
+        "analysis_v2/timing_engine/accumulating_data_source.py",
+        "analysis_v2/timing_engine/calibrate_pipeline.py",
+        "analysis_v2/timing_engine/cli.py",
+        "analysis_v2/timing_engine/demo.py",
+        "analysis_v2/timing_engine/market_drawback.py",
+        "analysis_v2/timing_engine/multi_day_verifier.py",
+        "analysis_v2/timing_engine/out_of_sample.py",
+        "analysis_v2/timing_engine/parameter_calibrator.py",
+        "analysis_v2/timing_engine/replay_verifier.py",
+        "analysis_v2/timing_engine/runner.py",
+        "analysis_v2/timing_engine/sentiment_gate.py",
+        "analysis_v2/timing_engine/signal_runner.py",
+        "analysis_v2/timing_engine/stock_filter.py",
+    }
+)
+
+
+def test_no_new_repo_wide_legacy_data_references():
+    """除 `ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES` 白名单外，仓库其余
+    生产代码（不含旧栈自身/data_v2/data_download_v2/tests/scripts/examples）
+    不得新增对旧栈 `analysis_v2.data`/`analysis_v2.data_download` 的引用。
+
+    这不是"现在就要求全部迁移完"——白名单本身就是当前真实依赖面的快照，
+    这条测试只保证依赖面不再悄悄变大，同时给 P6 的每一步迁移提供一个
+    机械可验证的"完成信号"（从白名单里划掉对应文件）。见
+    docs/plans/data_v2_migration_plan_20260803.md P6 执行记录。
+    """
+    offenders = []
+    for path in sorted(_REPO_ROOT.glob("analysis_v2/**/*.py")):
+        rel = path.relative_to(_REPO_ROOT).as_posix()
+        if "__pycache__" in rel:
+            continue
+        if any(
+            rel == d or rel.startswith(d + "/")
+            for d in _REPO_WIDE_SCAN_EXCLUDE_DIRS
+        ):
+            continue
+        has_ref = False
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if _REPO_WIDE_LEGACY_DATA_IMPORT_RE.match(line):
+                has_ref = True
+                break
+        if has_ref and rel not in ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES:
+            offenders.append(rel)
+        elif not has_ref and rel in ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES:
+            offenders.append(f"{rel} (白名单里但已经没有引用了，应该从白名单移除)")
+    assert not offenders, (
+        "以下文件对旧栈 analysis_v2.data/analysis_v2.data_download 的引用状态"
+        "跟 ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES 白名单不一致:\n"
+        + "\n".join(offenders)
+    )
+
+
 
 def test_strategies_has_no_ml_score_channel():
     """strategies/ has zero ML coupling (ADR-0009): no ml_score_panel field,
