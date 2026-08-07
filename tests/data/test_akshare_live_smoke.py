@@ -2,7 +2,7 @@
 
 AKShare 不需要 token，但这个沙箱的出口代理不放行东方财富的
 `push2his.eastmoney.com`（`ProxyError`，见
-data_v2/sources/akshare.py 头部注释），只实现并验证了新浪上游。腾讯上游可
+data/sources/akshare.py 头部注释），只实现并验证了新浪上游。腾讯上游可
 访问但 `amount` 字段是估算值（volume×close），未实现——见 P3 执行记录里
 新旧两条路径的真实数值对比：旧 adapter 的 fallback 链默认先打腾讯，估算
 amount 与新浪真实值有约 0.27% 偏差，恰好印证了"拆源"要解决的问题。

@@ -2,7 +2,7 @@
 
 只验证字段重命名/单位换算逻辑本身：构造一个模拟 tushare/akshare SDK 原始
 返回列名的假 DataFrame（真实列名来自本轮真实 API 调用记录，见
-data_v2/sources/_tushare_trading_event.py / _akshare_trading_event.py 头部
+data/sources/_tushare_trading_event.py / _akshare_trading_event.py 头部
 注释），喂给 FETCHERS 里的函数，检查输出列名/值是否符合
 schemas/contracts/trading_event.py 里对应 TableDef 的 schema。
 

@@ -2,7 +2,7 @@
 
 institutional_research/performance_express/performance_forecast/repurchase 四
 张表的 Tushare 端点未做真实验证（IP 配额耗尽，见
-`analysis_v2/data_v2/sources/_tushare_corporate_event.py` 头部注释），这里仍
+`analysis_v2/data/sources/_tushare_corporate_event.py` 头部注释），这里仍
 然测试字段映射逻辑本身（给定假设的原始列名，映射结果是否符合预期）——测试
 在验证"代码逻辑正确"，不代表"字段名跟 Tushare 真实返回一致"。
 

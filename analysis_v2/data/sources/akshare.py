@@ -1,4 +1,4 @@
-"""AKShareSinaSource：实现 data_download_v2.DownloadSource 协议。
+"""AKShareSinaSource：实现 data_download.DownloadSource 协议。
 
 AKShare 本身是"腾讯/新浪/东方财富"等多个上游的聚合库，不是一个数据源。
 旧 `akshare_adapter.py::get_stock_daily` 内部在三者之间静默 fallback、
@@ -96,7 +96,7 @@ def _split_symbol(symbol: str) -> tuple[str, str]:
 
 
 class AKShareSinaSource:
-    """`data_download_v2.DownloadSource` 协议的 AKShare-新浪实现。"""
+    """`data_download.DownloadSource` 协议的 AKShare-新浪实现。"""
 
     name = "akshare_sina"
 

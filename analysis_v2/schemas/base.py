@@ -134,7 +134,7 @@ class TableDef:
     aliases: tuple[str, ...] = ()  # 额外映射到同一张表的方法名
     api_expose: bool = True  # 是否进入 data/__init__.py 的 _API_METHODS
 
-    # data_v2/data_download_v2 专用（见 docs/design/data_v2_and_data_download_v2_20260803.md
+    # data/data_download_v2 专用（见 docs/design/data_v2_and_data_download_v2_20260803.md
     # §5）；旧 AutoRegistry/CacheTable 路径不读取这两个字段。
     source: str = "remote"  # "remote" = 走 DownloadSource；否则是上游表名（本地计算/转换）
     transform: Callable[[pd.DataFrame], pd.DataFrame] | None = None

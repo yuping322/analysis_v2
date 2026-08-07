@@ -3,9 +3,17 @@
 覆盖：
 1. field_mapping: 920xxx 北交所代码可解析
 2. tushare_adapter: rate-limit retry 行为
-3. downloader: compute_index_valuation 使用 user_end_date 而非 today
+3. （已移除，见下）
 4. cli_commands/data: --tables 参数解析 + split
 5. fetcher: stock_valuation 70% 阈值
+
+P6-B1（2026-08-07）：第 3 项 `TestIndexValuationPostProcessDates`（3 个
+测试）测的是 `data_download/downloader.py::DataDownloader.
+_post_process_daily` 的日期取值（`--end` 优先于 today），随 downloader.py
+物理删除而移除——`analysis-v2 data sync` 走 `data_download/production.py::
+download_and_write_managed`，没有这个"下载后跑一遍派生计算"的后处理钩子，
+`compute_index_valuation` 现在由调用方显式触发，不再有"用 today 还是用
+user_end_date"这个歧义。
 """
 from __future__ import annotations
 
@@ -87,64 +95,8 @@ class TestRateLimitRetry:
         assert api.call_count == 2
 
 
-# ── Fix 3: index_valuation post-processing uses user_end_date ────────────
-class TestIndexValuationPostProcessDates:
-    def test_sync_with_end_date_uses_that_for_postprocess(self, tmp_path, monkeypatch):
-        """sync --end 2026-07-24 后处理应跑 07-24，而非 today"""
-        from analysis_v2.data_download import downloader as dl_mod
-
-        captured: dict[str, str] = {}
-
-        def fake_compute(start, end):
-            captured["start"] = start
-            captured["end"] = end
-            return 0
-
-        def fake_derived():
-            pass
-
-        monkeypatch.setattr(dl_mod, "compute_index_valuation", fake_compute)
-        monkeypatch.setattr(dl_mod, "compute_derived_columns", fake_derived)
-
-        d = dl_mod.DataDownloader.__new__(dl_mod.DataDownloader)
-        d._user_start_date = "2026-07-24"
-        d._user_end_date = "2026-07-24"
-        d._fetcher = MagicMock()
-
-        d._post_process_daily(today="2026-07-26")
-
-        assert captured["end"] == "2026-07-24"
-        assert captured["start"] == "2026-07-24"
-
-    def test_postprocess_falls_back_to_today(self, monkeypatch):
-        """没有 --start/--end 时后处理跑 today。"""
-        from analysis_v2.data_download import downloader as dl_mod
-
-        captured: dict[str, str] = {}
-
-        monkeypatch.setattr(
-            dl_mod,
-            "compute_index_valuation",
-            lambda start, end: captured.update(start=start, end=end),
-        )
-        monkeypatch.setattr(dl_mod, "compute_derived_columns", lambda: None)
-
-        d = dl_mod.DataDownloader.__new__(dl_mod.DataDownloader)
-        d._user_start_date = None
-        d._user_end_date = None
-        d._fetcher = MagicMock()
-
-        d._post_process_daily(today="2026-07-26")
-
-        assert captured == {"start": "2026-07-26", "end": "2026-07-26"}
-
-    def test_index_valuation_entrypoint_writes(self):
-        """downloader 绑定的入口必须是会落盘的 run()，而非只返回 DataFrame 的
-        compute_aggregation（后者的结果会被直接丢弃）。"""
-        from analysis_v2.data_download import compute_index_valuation as civ
-        from analysis_v2.data_download import downloader as dl_mod
-
-        assert dl_mod.compute_index_valuation is civ.run
+# ── Fix 3: index_valuation post-processing——见模块 docstring，已随
+# downloader.py 删除而移除 ────────────────────────────────────────────────
 
 
 # ── Fix 4: --tables CLI argument ─────────────────────────────────────────

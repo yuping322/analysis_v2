@@ -1,6 +1,6 @@
 """valuation 域 Source FETCHERS 的离线测试——不需要真实凭证/网络。
 
-adj_factor 已经在 data_v2/sources/tushare.py 主文件里实现并有自己的测试
+adj_factor 已经在 data/sources/tushare.py 主文件里实现并有自己的测试
 覆盖（属于 market_data 域迁移范围），这里不重复。index_daily_basic 没有
 任何 adapter 实现（table_inventory.csv: sources_implementing="(none)"），
 FETCHERS 里没有它，也不为它写测试。

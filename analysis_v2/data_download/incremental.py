@@ -7,8 +7,8 @@
 分区扫描。
 
 交易日历：旧代码里有一个专门读日历数据源的私有方法，直接调用对应 adapter
-拿到交易日集合。这里不能那么做——`data_download_v2` 不认识任何具体表名
-（见 `tests/data_download_v2/test_engine_invariants.py`），"日历数据来自
+拿到交易日集合。这里不能那么做——`data_download` 不认识任何具体表名
+（见 `tests/data_download/test_engine_invariants.py`），"日历数据来自
 哪张表"是调用方（domain/CLI）的知识，不是引擎的。改成调用方可选传入
 `trading_days`（一个 YYYY-MM-DD 字符串集合，通常是调用方自己读了日历表
 之后传进来的），不传时退化为 `pd.bdate_range`（跟旧代码"日历不可用时退化
@@ -18,7 +18,7 @@
 标注的"已知限制"——默认的完整性判断是`manager.has_partition`，只看"这个
 分区值下有没有任意文件"，对"一个分区由多次调用分别写入多个维度"的表
 （如某张行情表的多种复权维度分别取数分别写进同一个 date
-分区，见 data_v2/domains/ 具体表的 fetch_* 覆盖实现）会在只有一个
+分区，见 data/domains/ 具体表的 fetch_* 覆盖实现）会在只有一个
 维度到位时就误判成"已完整"而跳过，永久漏掉另外两个维度。
 
 `should_skip`/`incremental_range` 都新增可选的 `is_complete: Callable[

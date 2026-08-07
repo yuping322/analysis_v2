@@ -38,7 +38,7 @@ def test_engine_contains_no_table_names():
     src = _engine_source()
     offenders = [name for name in schemas.list_tables() if name in src]
     assert not offenders, (
-        f"data_download_v2/ 引擎源码里出现了表名（应改用 TableDef 驱动）：{offenders}"
+        f"data_download/ 引擎源码里出现了表名（应改用 TableDef 驱动）：{offenders}"
     )
 
 

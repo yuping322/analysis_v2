@@ -1,7 +1,7 @@
 """index_industry 域的 AKShare 取数——一个源一个文件的补充（见
 docs/design/data_v2_and_data_download_v2_20260803.md §4）。
 
-主入口 data_v2/sources/akshare.py::AKShareSinaSource.fetch() 按表名分发到
+主入口 data/sources/akshare.py::AKShareSinaSource.fetch() 按表名分发到
 这里的 FETCHERS 字典。
 
 沙箱网络约束（2026-08-04 真实验证）：出口代理不放行东方财富的实时行情推送
@@ -70,7 +70,7 @@ def _split_index_symbol(symbol: str) -> str:
 
 def _guess_exchange_suffix(code: str) -> str:
     """6 位裸代码猜交易所后缀：6 开头沪市，其余深市（与
-    data_v2/sources/akshare.py::_split_symbol 的反向逻辑一致，A 股场景下
+    data/sources/akshare.py::_split_symbol 的反向逻辑一致，A 股场景下
     足够，不含北交所——index_stock_cons 的沪深指数成分股不含北交所股票）。
     """
     return "SH" if code.startswith("6") else "SZ"

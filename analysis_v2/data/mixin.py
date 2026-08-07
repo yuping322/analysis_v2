@@ -41,8 +41,8 @@ class LiveSource(Protocol):
     目标。`View` 本身不决定这些方法具体怎么联网——具体实现由调用方注入
     （见 `build_view`/`build_production_view` 的 `live_source` 参数），
     保持 `mixin.py` 对 `analysis_v2.data` 零依赖，哪怕是懒加载也不引入。
-    生产环境的默认实现在 `data_v2/production.py::_NewStackLiveSource`，
-    转发给 `data_v2/sources/live_operations.py::NewStackLiveOperations`，
+    生产环境的默认实现在 `data/production.py::_NewStackLiveSource`，
+    转发给 `data/sources/live_operations.py::NewStackLiveOperations`，
     不在这里——收敛在唯一一个文件里，将来实现变化不用动 `View`/`mixin.py`。
     """
 
@@ -141,7 +141,9 @@ def _warn_if_never_downloaded(manager: StoreManager, td: TableDef) -> None:
     if not has_any:
         logger.warning(
             "本地没有表 %s 的任何数据，请先运行 `analysis-v2 data sync` "
-            "下载该表（或确认 data_download_v2 是否已实现该表的下载）。",
+            "下载该表（或用 `analysis-v2 data sync --dry-run --tables %s` "
+            "确认该表是否在可下载清单里）。",
+            td.name,
             td.name,
         )
 
@@ -226,7 +228,7 @@ def _fetch_live_raw(
     end: str | None,
     symbols: Sequence[str] | None,
 ) -> pd.DataFrame:
-    """尝试用 `data_v2/sources/` 里的真实 Source 发起一次实时请求（供应商
+    """尝试用 `data/sources/` 里的真实 Source 发起一次实时请求（供应商
     原样字段，未 transform）。目前只有 `TushareSource` 实现了 `fetch()`，
     覆盖 `stock_minute` 等少数表；`TushareSource.fetch()` 对不认识的表名
     同步抛 `ValueError`（不产生任何网络请求），这里用它来判断"这张表还没
@@ -245,7 +247,7 @@ def _fetch_live_raw(
     except ValueError:
         logger.warning(
             "表 %s 声明了实时访问（access=live/live_cached），但 "
-            "data_v2/sources/ 目前没有实现它的 fetch()，无法取到真实数据，"
+            "data/sources/ 目前没有实现它的 fetch()，无法取到真实数据，"
             "返回空结果。",
             table_name,
         )
@@ -277,7 +279,7 @@ def _live_reader(td: TableDef) -> Callable[..., pd.DataFrame]:
 def _live_cached_reader(td: TableDef) -> Callable[..., pd.DataFrame]:
     """`access="live_cached"` 的默认实现：本地有就直接读本地（跟
     `access="local"` 完全一样的读法）；miss 时发起一次真实请求，用
-    `data_download_v2.writer.write_table` 写穿回本地存储再读一遍——这样
+    `data_download.writer.write_table` 写穿回本地存储再读一遍——这样
     同一个 (symbol, date) 只会真正打一次上游，后续查询走本地。
 
     只对"标准三参形状"（symbol/start_date/end_date）负责——`stock_minute`

@@ -1,7 +1,7 @@
 """macro 域的 Tushare 取数——一个源一个文件的补充（见
 docs/design/data_v2_and_data_download_v2_20260803.md §4）。
 
-主入口 data_v2/sources/tushare.py::TushareSource.fetch() 按表名分发到这里的
+主入口 data/sources/tushare.py::TushareSource.fetch() 按表名分发到这里的
 FETCHERS 字典。
 
 **重要背景，读代码前先看**：`data/tushare_adapter.py` 里 cpi_data/ppi_data/

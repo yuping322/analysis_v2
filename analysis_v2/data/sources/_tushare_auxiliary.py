@@ -1,7 +1,7 @@
 """auxiliary 域的 Tushare 取数——一个源一个文件的补充（见
 docs/design/data_v2_and_data_download_v2_20260803.md §4）。
 
-主入口 data_v2/sources/tushare.py::TushareSource.fetch() 按表名分发到这里的
+主入口 data/sources/tushare.py::TushareSource.fetch() 按表名分发到这里的
 FETCHERS 字典。字段映射/单位换算来自 data/tushare_adapter.py 里对应方法的真实
 实现（已在生产验证过），本文件不重新猜测；有出入的地方在各函数 docstring
 里单独说明。

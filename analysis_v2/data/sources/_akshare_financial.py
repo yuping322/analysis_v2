@@ -1,11 +1,11 @@
 """financial 域的 AKShare 取数——一个源一个文件的补充（见
 docs/design/data_v2_and_data_download_v2_20260803.md §4）。
 
-主入口 data_v2/sources/akshare.py::AKShareSinaSource.fetch() 按表名分发到
+主入口 data/sources/akshare.py::AKShareSinaSource.fetch() 按表名分发到
 这里的 FETCHERS 字典。
 
 沙箱网络约束（2026-08-04 真实验证，与 market_data 域 P3 阶段一致，见
-data_v2/sources/akshare.py 头部注释）：出口代理不放行东方财富
+data/sources/akshare.py 头部注释）：出口代理不放行东方财富
 （push2his.eastmoney.com，ProxyError）。本 financial 域大部分 akshare 实现
 走的正是东方财富端点（get_valuation → stock_value_em；get_finance_indicators
 → stock_financial_analysis_indicator_em；get_financial 三张报表 →

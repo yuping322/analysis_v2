@@ -1,7 +1,7 @@
 """shareholder 域的 Tushare 取数——一个源一个文件的补充（见
 docs/design/data_v2_and_data_download_v2_20260803.md §4）。
 
-主入口 data_v2/sources/tushare.py::TushareSource.fetch() 按表名分发到这里的
+主入口 data/sources/tushare.py::TushareSource.fetch() 按表名分发到这里的
 FETCHERS 字典。
 
 本域 5 张表里，institution_holdings 和 shareholder_changes 两张**未实现**，

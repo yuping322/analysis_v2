@@ -128,7 +128,7 @@ class MarketDataMixin(DomainMixin):
     ) -> pd.DataFrame:
         """5 分钟线——`stock_minute` 声明 `access="live_cached"`（见
         `schemas/contracts/market_data.py`）：本地有这个 (symbol, date, freq)
-        分区就直接读；miss 就用 `data_v2/sources/tushare.py::TushareSource`
+        分区就直接读；miss 就用 `data/sources/tushare.py::TushareSource`
         发起一次真实请求、写穿回本地存储、再读一遍。
 
         这里没有直接用通用的 `mixin.py::_live_cached_reader`（那个是标准
@@ -245,7 +245,7 @@ class MarketDataMixin(DomainMixin):
         """三种复权都要——默认编排（单次 fetch + write）不够用。
 
         每种复权对 Source 发一次请求（qfq/hfq 走 pro_bar，见
-        data_v2/sources/tushare.py），分别写入同一张表（主键含 adjust，
+        data/sources/tushare.py），分别写入同一张表（主键含 adjust，
         互不覆盖）。真实凭证验证：none/qfq 通过；hfq 与 qfq 走同一段代码、
         只有 adjust 字面量不同，未独立发起真实请求验证（当次会话撞上
         Tushare 账号 IP 配额），见
@@ -265,7 +265,7 @@ class MarketDataMixin(DomainMixin):
 
 def stock_daily_partition_complete(manager: StoreManager, td: TableDef, date: str) -> bool:
     """`stock_daily` 专用的分区完整性判断，供
-    `data_download_v2.production.download_and_write_managed(...,
+    `data_download.production.download_and_write_managed(...,
     is_complete=...)` 用。
 
     `fetch_stock_daily` 把三种复权分别写进同一个 date 分区（主键含

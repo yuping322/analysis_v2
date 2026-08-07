@@ -14,7 +14,7 @@ TABLES = [
     # 网络数据，两条路都不对。这属于现有 TableDef.source（"remote" /
     # "<table>+transform"）两种模式都表达不了的第三种情况（本地文件输入），
     # 是否扩展设计需要架构层决定，不是单张表能决定的。见
-    # tests/data_v2/test_theme_sources.py、
+    # tests/data/test_theme_sources.py、
     # docs/plans/data_v2_migration_plan_20260803.md P4 执行记录。
     TableDef(
         name="theme_meta",

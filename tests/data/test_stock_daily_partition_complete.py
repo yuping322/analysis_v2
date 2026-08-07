@@ -1,6 +1,6 @@
-"""`data_v2/domains/market.py::stock_daily_partition_complete` —
+"""`data/domains/market.py::stock_daily_partition_complete` —
 `stock_daily` 专用分区完整性判断（P6-A1，2026-08-07 新增，配合
-`data_download_v2.incremental.py::should_skip` 的 `is_complete` 参数）。
+`data_download.incremental.py::should_skip` 的 `is_complete` 参数）。
 
 见 `docs/plans/data_v2_migration_plan_20260803.md` P6-A1 执行记录：
 `fetch_stock_daily` 把 none/qfq/hfq 三种复权分别写进同一个 date 分区，

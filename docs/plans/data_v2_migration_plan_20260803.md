@@ -2189,6 +2189,84 @@ download_v2`）。这个日志已经作废，不采信；教训是大范围文�
 应该避免跟其它长跑的验证进程同时进行，或者移动完成、状态稳定后再起
 新的全量验证。
 
+### P6-B1/B3 事后全面复查（2026-08-07）
+
+B1、B3 两次提交后做的独立复查，**不依赖 grep**（前两轮的漏网都是 grep
+盲区造成的），改用三种机械可验证的手段：(1) AST 提取全仓库所有
+`from analysis_v2.X import Y`，逐个 `getattr` 真实验证符号可解析；
+(2) 真实 `importlib.import_module` 遍历 `analysis_v2/` 下全部 1207 个模块；
+(3) 用 `git worktree` 拉 B1 之前的 commit（68d3af8）做同口径 baseline 对比，
+把"我造成的"和"pre-existing"彻底分开。
+
+**发现并修复的 3 个真实回归**：
+
+1. **`scripts/data/backfill_index_valuation_dividend_yield.py` 直接坏掉**
+   ——`from analysis_v2.data_download import DataFetcher` 是**从包导入**，
+   前两轮的 grep 模式只匹配 `from ...data_download.fetcher import`（从子
+   模块导入），匹配不到这种写法。该脚本的三个前提（`DataFetcher`、
+   `router.py` 里 lixinger 的 `get_index_valuation` 优先级、lixinger 账号
+   权限）在本轮之后全部不存在，且用户已明确说明 lixinger 无预算不需保留，
+   按 B1 处理同类一次性脚本的既定方式删除。
+
+2. **`tests/test_bulk_corruption_fixes_20260725.py` 3 个测试坏掉**——同样
+   是"从包导入"写法（`from analysis_v2.data_download import downloader`），
+   测的是已删除的 `downloader.py::DataDownloader._post_process_daily`，
+   按既定方式移除该测试类（同文件其余 15 个测试与 downloader 无关，全部
+   保留且通过）。
+
+3. **`analysis-v2 data sync news` 变成空操作——B1 的判断失误，功能回退**。
+   `concept_sentiment`/`industry_news_sentiment` 两张表原本由
+   `data_download/fetcher.py` 的两个**自定义 handler** 负责，内部调
+   `data/news/sector_aggregator.py::aggregate_industry_sentiment`（要跑
+   sw_l1/sw_l2 两个层级）和 `data/news/concept_extractor.py::
+   compute_concept_heat` 做真实的二次聚合再落盘。B1 删除 fetcher.py 时把
+   这两个 handler 一并删了——当时误把 **adapter 层**的
+   `get_concept_sentiment()`（确实只是读本地缓存转发，不是真实数据源，
+   `_tushare_news_event.py` 头部注释说的就是这个）跟 **fetcher 的
+   handler**（真实聚合计算）当成了同一回事，`_v2_supported_tables()` 里
+   自然也没有这两张表（它们本来就不来自 tushare/akshare adapter），于是
+   `data sync news` 从"跑两张表的聚合"退化成直接报错 "plan 'news' 没有
+   匹配到任何已支持的表"。两个聚合函数一直健在，只是没人调了。
+   修复：在 `cli_commands/data.py` 新增 `_LOCAL_AGGREGATE_TABLES` 登记表
+   + `_run_local_aggregate()` 执行函数 + `_local_aggregate_for_plan()`
+   选表函数，跟 legacy 一样**在编排层（CLI）做特例**，不污染
+   `data_download/` 引擎的"加表/加源不改引擎"不变量；本地聚合表的
+   `TableDef` 也要一并传进 `build_view()`，否则 `view.manager` 的
+   `table_registry`（`build_view` 只登记传入的 TableDef）不认识它们、
+   `upsert_write` 会失败。真实执行验证：`data sync news` 恢复成
+   `2 ok, 0 fail`（沙箱无上游 `news_sentiment_daily` 数据，写 0 行，
+   聚合逻辑正确处理空上游）。
+
+**同时修掉的 2 类表述问题**：
+- `mixin.py::_warn_if_never_downloaded` 的用户可见警告里还在说"确认
+  data_download_v2 是否已实现该表的下载"，指向一个已不存在的包名，改成
+  可执行的自查命令（`data sync --dry-run --tables <表名>`）。
+- 批量把注释/docstring 里指向已不存在目录的路径（`data_v2/sources/` →
+  `data/sources/` 等，58 个文件）刷新时，正则过度替换，把几处**必须保留
+  旧名的历史叙述**也改了（`data_download/__init__.py` 一度写成"原
+  `data_download`并入本包"这种自相矛盾的话，`test_architecture.py` 写成
+  "`data_download`→`data_download` 改名"）。已逐条 review `git diff` 全部
+  改动行并恢复 5 处。教训：批量替换要区分"当前路径引用"（该改）和"历史
+  叙述"（必须保留旧名），不能一把梭。
+
+**复查确认无问题的部分**（baseline 同口径对比，逐字符一致）：
+- 全模块导入：当前 1207 模块 / 9 失败 vs baseline 1216 模块 / 9 失败，
+  失败列表**逐字符一致**（全是 `evaluation.unified` 缺失、`oss2` 未安装、
+  硬编码 macOS 路径等 pre-existing 历史债，无一跟 data/data_download 有关）；
+  模块数差 9 = 净删 10 个文件 − 新增 1 个（`_sentiment_reader.py`），
+  精确吻合，无意外丢失。
+- CLI 子命令：baseline 15 个 vs 当前 14 个，**只少 `auto-update`**（B1 有
+  意删除，`data sync` 默认增量已取代），其余 14 个全部保留。
+- `data sync` 各 plan 的表清单跟 legacy `PLANS` 逐表对比：`all`(48)/
+  `bulk`(34)/`concepts`(1)/`daily`(14)/`funds`(3)/`static`(4) 完全一致；
+  `event`/`ondemand` 少的 2 张（`call_auction`/`stk_limit_price`）与
+  `news` 少的 2 张，经查全部落在 P4 已记录的"14 张两个源都没有实现"名单
+  内——其中 `stk_limit_price` 连 legacy 都没有 handler，`call_auction` 的
+  legacy handler 因 token 权限不足实际也拉不到；只有 `news` 的那 2 张是
+  真回归（见上面第 3 条，已修）。
+- `tests/` 全量收集：9629 个测试正常收集，仅 3 个 pre-existing collection
+  error（`evaluation.unified`/`get_stock_pool` 缺失，与本次改动无关）。
+
 ---
 
 ## 各阶段产出与体量估计

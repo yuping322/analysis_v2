@@ -11,7 +11,7 @@ test_domain_dispatch.py 等测试锁定的最小契约，这里只是在它外�
 **曾经的已知限制，P6-A1（2026-08-07）已解决**：`should_skip` 默认只按
 "这个分区值是否存在任何数据"判断，对"一个分区由多次调用分别写入多个
 维度"的表（如某张行情表的多种复权维度分别取数分别写进
-同一个 date 分区，见 data_v2/domains/ 具体表的 fetch_* 覆盖实现）
+同一个 date 分区，见 data/domains/ 具体表的 fetch_* 覆盖实现）
 会在只有一个维度到位时就误判为"已完整"而跳过，永久漏掉另外两个维度。
 `incremental.py::should_skip`/`incremental_range` 新增了 `is_complete`
 可插拔完整性判断参数（不传时保持原来的默认行为，不影响其余 92 张只有

@@ -119,7 +119,7 @@ from .provider_registry import discover_methods
 # 实际 import 由 __getattr__ 或 _ensure_initialized 按需触发
 #
 # StorageDataSource（storage.py）已在 P6-B1（2026-08-07）删除——功能已被
-# data_v2.View 取代，`_ADAPTER_CLASSES` 不再有它的懒加载条目。
+# data.View 取代，`_ADAPTER_CLASSES` 不再有它的懒加载条目。
 
 # JoinQuant 适配器（如果 jqdatasdk/jqdata 可用）
 try:

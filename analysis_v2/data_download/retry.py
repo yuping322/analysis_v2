@@ -1,5 +1,5 @@
 """可重试异常判定——从 `analysis_v2.data._error` 精简搬来，不 import 那个
-模块本身（`data_download_v2` 不依赖旧 `data/` 包，见包头部注释）。只保留
+模块本身（`data_download` 不依赖旧 `data/` 包，见包头部注释）。只保留
 "这个异常该不该重试"这一个判断，不带旧模块里 CircuitBreaker/子进程隔离等
 跟这里无关的东西。
 """

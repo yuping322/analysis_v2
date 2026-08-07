@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 @runtime_checkable
 class DownloadSource(Protocol):
-    """`data_v2/sources/<source>.py` 里的具体源实现这个协议。"""
+    """`data/sources/<source>.py` 里的具体源实现这个协议。"""
 
     name: str
 

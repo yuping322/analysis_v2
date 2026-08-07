@@ -2,7 +2,7 @@
 （P6-Mootdx，2026-08-07，用户明确要求真正迁移，不是原地修补）。
 
 基于 mootdx（pytdx 封装）直连通达信行情服务器，无 API 频率限制。这是
-`data_v2/sources/` 里唯一的"实时行情"源——`tushare.py`/`akshare.py` 覆盖
+`data/sources/` 里唯一的"实时行情"源——`tushare.py`/`akshare.py` 覆盖
 的是日频/静态数据，mootdx 的价值在于逐笔成交/实时快照的低延迟直连，跟
 `tushare_date`/`akshare` 两个主力源不是竞争关系。
 
@@ -11,7 +11,7 @@
 "可以被 `AutoDataSource` 路由到"的契约，所以有约 60 个
 `raise NotImplementedError` 的桩方法（`get_valuation`/`get_financial`
 等，mootdx 根本不支持的表，只是为了不让 `AutoDataSource` 的 fallback
-链在 `hasattr` 检查时出错）。`data_v2` 没有这种路由机制——`View` 从
+链在 `hasattr` 检查时出错）。`data` 没有这种路由机制——`View` 从
 tushare/akshare 覆盖这些表，mootdx 的角色收窄成"仅供实时场景显式使用"
 （`DataSourceContext.create_realtime_source("mootdx")`），不需要伪装成
 万能数据源。真正会被调用的方法（核实自 `cli_commands/timing.py`/

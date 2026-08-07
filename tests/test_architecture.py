@@ -360,7 +360,7 @@ _REPO_WIDE_SCAN_EXCLUDE_DIRS: tuple[str, ...] = (
 #    `data.mock_adapter` 直接引用（`cli_commands/signal_routine.py`/
 #    `data_quality/{sources,verify}.py`/`scoring/etf/{_achievement_io,
 #    scorer}.py`/`factors/run_validation.py`）——直接使用具体 adapter 类
-#    （而非通过 router 分发），需要逐个核实新栈 `data_v2/sources/
+#    （而非通过 router 分发），需要逐个核实新栈 `data/sources/
 #    {tushare,akshare}.py` 是否已覆盖对应方法才能安全切换，未逐一核实前
 #    不改，留给后续单独处理。
 ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES: frozenset[str] = frozenset(
@@ -1306,7 +1306,7 @@ def test_intraday_scale_tables_are_not_local_only_access():
     """`KNOWN_NOT_LOCAL_ONLY_TABLES` 里的表必须声明 `access != "local"`。
 
     这条锁定的是一个真实犯过的错误：`stock_minute`/`index_minute` 数据量
-    太大不能整表预下载，`TableDef.access` 字段引入之前，`data_v2.View` 一
+    太大不能整表预下载，`TableDef.access` 字段引入之前，`data.View` 一
     度把它们当成普通本地表接了一个读本地 parquet 分区的 reader——那个分区
     目录从来没有任何管道写过，调用方（日内因子）因此静默拿到空结果、算出
     全 NaN，不报错也不警告。见

@@ -32,7 +32,7 @@ def _fill_missing_daily_derived_fields(df: pd.DataFrame) -> pd.DataFrame:
 TABLES = [
     # call_auction 两个源都没有可用实现，但原因不一样：tushare 侧真实调用
     # `pro.stk_auction()` 返回"抱歉，您没有接口(stk_auction)访问权限"（P2
-    # 阶段用真实凭证验证过，见 data_v2/sources/tushare.py 头部注释）——是
+    # 阶段用真实凭证验证过，见 data/sources/tushare.py 头部注释）——是
     # 当前 token 的套餐/权限等级不含这个端点，换一个权限更高的 token 才能
     # 解决，不会随时间/配额窗口恢复；akshare 侧
     # akshare_adapter.py::get_call_auction 是打印警告后返回空表的桩函数

@@ -708,7 +708,7 @@ def _write_sync_manifest(
 
 
 def _v2_supported_tables() -> dict[str, str]:
-    """`data_v2` 新栈能处理的表名 → 优先使用的 Source 名字（"tushare"/
+    """`data` 新栈能处理的表名 → 优先使用的 Source 名字（"tushare"/
     "akshare"）。两个源都支持时优先 tushare（跟 P2/P5 已验证过的
     `stock_daily` 保持一致的选源顺序，不是新决策）。不发起任何网络请求。
     """
@@ -750,7 +750,7 @@ def _resolve_plan_symbols(universe: str | None) -> list[str] | None:
 def _tables_for_plan(plan_name: str, supported: dict[str, str]) -> dict[str, SyncSpec]:
     """从 `TableDef.sync`（`schemas/base.py::SyncSpec`，零依赖契约层，不
     经过 `_registry.py::AutoRegistry`）按 plan 名筛出表名 → SyncSpec，只保留
-    `data_v2/sources/` 实际支持的表。`"all"` 是 daily ∪ bulk（不含
+    `data/sources/` 实际支持的表。`"all"` 是 daily ∪ bulk（不含
     event），跟 legacy `ALL_PLAN` 语义一致；`"ondemand"` 是 `"event"` 的
     别名（legacy 遗留叫法）。
     """
@@ -768,6 +768,77 @@ def _tables_for_plan(plan_name: str, supported: dict[str, str]) -> dict[str, Syn
                 result[td.name] = spec
                 break
     return result
+
+
+# 本地聚合表：数据不来自 tushare/akshare adapter，而是由本地新闻流水线
+# （`data/news/`）在已落盘的 news_raw/news_sentiment_daily 之上做二次聚合
+# 算出来的，所以 `_v2_supported_tables()`（按 data/sources/ 的 fetcher 覆盖
+# 面统计）里没有它们，走不了 `download_and_write_managed` 那条通用下载路径。
+#
+# P6-B1 复盘（2026-08-07）：这两张表原本由 `data_download/fetcher.py` 的
+# `@register_handler("industry_news_sentiment")`/`("concept_sentiment")` 两个
+# **自定义 handler** 负责，删除 fetcher.py 时漏了它们——当时误把 adapter 层
+# 的 `get_concept_sentiment()`（确实只是读缓存转发，不是真实数据源）跟
+# fetcher 的 handler（真实的聚合计算 + 落盘）当成同一回事。实际上聚合函数
+# `aggregate_industry_sentiment`/`compute_concept_heat` 一直健在，只是没人
+# 调了，`data sync news` 因此变成空操作。这里按 legacy 的等价语义补回来：
+# 跟 legacy 一样在编排层（CLI）做特例，不污染 `data_download/` 引擎的
+# "加表/加源不改引擎"不变量。
+_LOCAL_AGGREGATE_TABLES: dict[str, str] = {
+    "industry_news_sentiment": "news",
+    "concept_sentiment": "news",
+}
+
+
+def _run_local_aggregate(table_name: str, date: str, manager: Any) -> int:
+    """跑一张本地聚合表并落盘，返回写入行数。
+
+    实现跟 legacy `fetcher.py` 的两个 handler 逐行等价（包括
+    industry 要跑 sw_l1/sw_l2 两个层级、异常只 warn 不中断整个 sync）。
+    """
+    if table_name == "industry_news_sentiment":
+        from analysis_v2.data.news.sector_aggregator import (  # noqa: PLC0415
+            aggregate_industry_sentiment,
+        )
+
+        total = 0
+        for level in ("sw_l1", "sw_l2"):
+            df = aggregate_industry_sentiment(date=date, level=level)
+            if df is not None and not df.empty:
+                df = df.copy()
+                df["level"] = level
+                manager.upsert_write(table_name, df, partition_value=date)
+                total += len(df)
+        return total
+
+    if table_name == "concept_sentiment":
+        from analysis_v2.data.news.concept_extractor import (  # noqa: PLC0415
+            compute_concept_heat,
+        )
+
+        df = compute_concept_heat(date=date)
+        if df is not None and not df.empty:
+            manager.upsert_write(table_name, df, partition_value=date)
+            return len(df)
+        return 0
+
+    msg = f"未登记的本地聚合表: {table_name}"
+    raise ValueError(msg)
+
+
+def _local_aggregate_for_plan(plan_name: str, tables_arg: str | None) -> list[str]:
+    """选出本次 sync 要跑的本地聚合表。`--tables` 显式模式按名字点选，
+    plan 模式按 `_LOCAL_AGGREGATE_TABLES` 的 plan 归属选。"""
+    if tables_arg:
+        if tables_arg.strip().lower() == "all":
+            return sorted(_LOCAL_AGGREGATE_TABLES)
+        wanted = {t.strip() for t in tables_arg.split(",") if t.strip()}
+        return sorted(wanted & set(_LOCAL_AGGREGATE_TABLES))
+    plan_name = "event" if plan_name == "ondemand" else plan_name
+    return sorted(
+        t for t, p in _LOCAL_AGGREGATE_TABLES.items()
+        if p == plan_name or plan_name == "all"
+    )
 
 
 def _any_sync_spec_for_tables(tables: list[str]) -> dict[str, SyncSpec]:
@@ -789,13 +860,13 @@ def _any_sync_spec_for_tables(tables: list[str]) -> dict[str, SyncSpec]:
 
 
 def _cmd_sync_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911, PLR0912, PLR0915
-    """同步数据——`data_v2`/`data_download_v2` 唯一实现（P6-B1 深化，
+    """同步数据——`data`/`data_download` 唯一实现（P6-B1 深化，
     2026-08-07：legacy `DataDownloader`/`data_download/fetcher.py` 路径
     已删除，见迁移计划文档"CLI 默认引擎"章节）。产物写到正式的
     `data_cache/market_data/`。
 
     两种选表方式：
-    1. `--tables`（逗号分隔，或 `"all"` 选 `data_v2/sources/` 已覆盖的
+    1. `--tables`（逗号分隔，或 `"all"` 选 `data/sources/` 已覆盖的
        全部表）——显式指定时忽略 `plan`。
     2. `plan` 位置参数（daily/bulk/event/funds/news/static/concepts/all/
        ondemand，默认 all）——从每张表的 `TableDef.sync` 按 plan 名筛选，
@@ -810,16 +881,22 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911,
 
     tables_arg = getattr(args, "tables", None)
     plan_name = getattr(args, "plan", "all") or "all"
+    # 本地聚合表（news 系）单独一条路径，见 _LOCAL_AGGREGATE_TABLES 注释
+    local_agg_tables = _local_aggregate_for_plan(plan_name, tables_arg)
     table_specs: dict[str, Any] = {}
     if tables_arg:
         if tables_arg.strip().lower() == "all":
             tables = sorted(supported)
         else:
-            tables = [t.strip() for t in tables_arg.split(",") if t.strip()]
+            tables = [
+                t.strip()
+                for t in tables_arg.split(",")
+                if t.strip() and t.strip() not in _LOCAL_AGGREGATE_TABLES
+            ]
         unsupported = [t for t in tables if t not in supported]
         if unsupported:
             print(
-                f"Error: 不支持以下表（data_v2/sources/ 未覆盖，"
+                f"Error: 不支持以下表（data/sources/ 未覆盖，"
                 f"见迁移计划文档 P4 尾巴）：{unsupported}"
             )
             return 1
@@ -827,8 +904,8 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911,
     else:
         table_specs = _tables_for_plan(plan_name, supported)
         tables = sorted(table_specs)
-        if not tables:
-            print(f"Error: plan '{plan_name}' 没有匹配到任何 data_v2 已支持的表")
+        if not tables and not local_agg_tables:
+            print(f"Error: plan '{plan_name}' 没有匹配到任何已支持的表")
             return 1
 
     cli_start = getattr(args, "start", None)
@@ -904,7 +981,9 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911,
                 f"{per_table_end[t]} workers={per_table_workers[t]} "
                 f"force={per_table_force[t]}"
             )
-        print(f"Total: {len(tables)} tables")
+        for t in local_agg_tables:
+            print(f"  {t}: 本地聚合（不联网）dates={cli_end or today}")
+        print(f"Total: {len(tables) + len(local_agg_tables)} tables")
         return 0
 
     cmd_repr = f"data sync {plan_name if not tables_arg else tables_arg}"
@@ -916,7 +995,12 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911,
         started_at = datetime.now(timezone.utc).isoformat()
         t0 = time.time()
 
-        view = build_view([all_table_defs[t] for t in tables], base_dir=MARKET_DATA_DIR)
+        # 本地聚合表也要进 view，否则 `view.manager` 的 table_registry
+        # （`build_view` 只登记传入的 TableDef）不认识它们，upsert_write 会失败。
+        view = build_view(
+            [all_table_defs[t] for t in tables + local_agg_tables],
+            base_dir=MARKET_DATA_DIR,
+        )
         tushare_source = TushareSource()
         akshare_source = AKShareSinaSource()
 
@@ -928,7 +1012,7 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911,
                 tushare_source if supported[table_name] == "tushare" else akshare_source
             )
             # stock_daily 是唯一有 domain 覆盖（三种复权分别写同一分区）+
-            # 专用完整性判断的表，见 data_v2/domains/market.py::
+            # 专用完整性判断的表，见 data/domains/market.py::
             # fetch_stock_daily/stock_daily_partition_complete。其余表走
             # 默认单次 fetch+write 编排。
             is_stock_daily = table_name == "stock_daily"
@@ -956,6 +1040,17 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911,
             except Exception as e:
                 failed_tables.append(table_name)
                 print(f"table={table_name} 下载失败: {type(e).__name__}: {e}")
+
+        # 本地聚合表（不联网，在已落盘的 news 数据之上二次计算）
+        for table_name in local_agg_tables:
+            agg_date = cli_end or today
+            try:
+                n = _run_local_aggregate(table_name, agg_date, view.manager)
+                print(f"table={table_name} source=local_aggregate 写入行数: {n}")
+                ok_tables.append(table_name)
+            except Exception as e:
+                failed_tables.append(table_name)
+                print(f"table={table_name} 本地聚合失败: {type(e).__name__}: {e}")
 
         result = {"ok": len(ok_tables), "fail": len(failed_tables), "details": {
             "ok_tables": ok_tables, "failed_tables": failed_tables,
@@ -1491,10 +1586,10 @@ def _cmd_refresh_symbols(args: argparse.Namespace) -> int:
 
     P6 硬骨头替代方案（2026-08-06）：`get_stock_list` 是声明成
     `OperationDef` 的没有本地表意义的方法——`View` 对这类方法走真正的实时
-    拉取（`data_v2/sources/live_operations.py::NewStackLiveOperations.
+    拉取（`data/sources/live_operations.py::NewStackLiveOperations.
     _get_stock_list` → `TushareSource.fetch_stock_list`），因此可以安全
     切到 `build_production_view()`。（P5 期间这里保留 `AutoDataSource` 是
-    因为 `data_v2/domains/unimplemented.py` 当时把 `get_stock_list` 错误
+    因为 `data/domains/unimplemented.py` 当时把 `get_stock_list` 错误
     分类成"从未实现过"、给了个 `NotImplementedError` 占位，切了会导致
     这条刷新命令永远失败——该分类错误已在 P6 修复，见 `unimplemented.py`
     的更新说明。）
@@ -1865,7 +1960,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         default=None,
         help=(
             '逗号分隔的表名，仅下载指定表（如 stock_daily,daily_basic），'
-            '或 "all" 选 data_v2/sources/ 已支持的全部表；不传时按 plan '
+            '或 "all" 选 data/sources/ 已支持的全部表；不传时按 plan '
             "位置参数（daily/bulk/...）从各表的 TableDef.sync 派生表清单"
         ),
     )
@@ -2301,7 +2396,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
     # P6-B1（2026-08-07）：auto-update（旧 DataFetcher.auto_update）已删除
     # ——data sync 本身默认就是"只补缺失日期"（should_skip/incremental_range
-    # 增量判断，见 data_download_v2/incremental.py），不加 --force 时行为
+    # 增量判断，见 data_download/incremental.py），不加 --force 时行为
     # 等价，不需要单独一个子命令。
 
     # ── pool (reparented from standalone pool domain) ──────────────

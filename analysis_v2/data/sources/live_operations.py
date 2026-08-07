@@ -14,7 +14,7 @@ fallback/依赖其它旧栈子系统）：`get_market_anomalies`/
 带交易所后缀代码的处理逻辑等价，行为不变。
 
 `get_esg_rating` 是 P6 硬骨头之一（`factors/esg.py`）的真正替代方案，也是
-一处顺带修复的 bug：`data_v2/domains/unimplemented.py` 此前把它错误分类
+一处顺带修复的 bug：`data/domains/unimplemented.py` 此前把它错误分类
 成"旧栈从没实现过"而给了个恒空壳（`UnimplementedDataMixin.get_esg_rating
 = _empty`），因为 mixin 查找先于 `OperationDef` 分发，这个壳子会抢先命中、
 让 `View().get_esg_rating(...)` 永远返回空——但 `AutoDataSource().
@@ -50,7 +50,7 @@ warn+返回 `[]`，`ThemeLocalProvider` 从未接进 `AutoDataSource` 路由，
 `core/config.py`，零 legacy 依赖。所以这里直接 import 它们，不经过
 `router.py::AutoDataSource`，不会重新引入对四个目标文件的依赖——已加进
 `tests/test_architecture.py::ALLOWED_LEGACY_DATA_REFERENCE_FILES`（跟
-`production.py` 一样，允许在 `data_v2` 包内桥接这两个确认零依赖的旧栈
+`production.py` 一样，允许在 `data` 包内桥接这两个确认零依赖的旧栈
 子系统，不是放开口子）。
 
 至此 10 个真正会走到 `LiveSource.call()` 的 `OperationDef` 方法

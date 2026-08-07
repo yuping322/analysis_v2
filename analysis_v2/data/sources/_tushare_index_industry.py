@@ -1,7 +1,7 @@
 """index_industry 域的 Tushare 取数——一个源一个文件的补充（见
 docs/design/data_v2_and_data_download_v2_20260803.md §4）。
 
-主入口 data_v2/sources/tushare.py::TushareSource.fetch() 按表名分发到这里的
+主入口 data/sources/tushare.py::TushareSource.fetch() 按表名分发到这里的
 FETCHERS 字典。字段映射研究依据是 data/tushare_adapter.py 里对应方法的真实
 实现，本文件按需在明确验证到 bug 的地方做了修正（下面逐表说明），不是照抄。
 
@@ -189,7 +189,7 @@ def _fetch_index_minute(  # noqa: PLR0913
     """**未验证**。旧 adapter get_index_minute()（tushare_adapter.py:3527）
     把指数代码当 ts_code 传给 pro.stk_mins()（股票分钟线端点）——这是旧
     adapter 自己的写法，不是本文件新造的假设，照搬。频率固定 5min（与
-    data_v2/sources/tushare.py::_fetch_stock_minute 保持一致，主 fetch()
+    data/sources/tushare.py::_fetch_stock_minute 保持一致，主 fetch()
     签名不传 freq 参数）。stk_mins 不提供 avg_price，留空（已知缺口）。
     """
     import pandas as pd  # noqa: PLC0415

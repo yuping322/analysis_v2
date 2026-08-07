@@ -5,11 +5,11 @@
 迁移理由：`DataSourceContext` 被 77 处非旧栈生产代码引用（`factors/`、
 `signals/`、`timing_engine/`、`cli_commands/` 等），但它本身跟旧栈
 `AbstractDataSource` 的耦合很浅——无默认数据源时的兜底已经是
-`data_v2.build_production_view()`（P5 读取切换），不是旧栈
+`data.build_production_view()`（P5 读取切换），不是旧栈
 `AutoDataSource`。继续让它住在 98KB 的 `abstract_data_source.py` 里，会
 让"删除旧栈"这件事被这一个类的 77 处引用永久卡住。`core/` 是 Layer 0，
-`data`/`data_v2` 都在它之上，搬到这里是唯一不违反 CLAUDE.md 单向依赖
-规则（Layer N → Layer N-1）的位置。
+`data`/`data_download` 都在它之上，搬到这里是唯一不违反 CLAUDE.md 单向
+依赖规则（Layer N → Layer N-1）的位置。
 
 `AbstractDataSource`/`View` 的引用只在 `TYPE_CHECKING` 下（配合模块顶部
 `from __future__ import annotations`），不产生运行时循环依赖——运行时

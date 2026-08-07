@@ -3,7 +3,7 @@
 不变量（见 docs/plans/data_v2_migration_plan_20260803.md P1.2 的
 test_engine_contains_no_table_names）：本文件不得出现任何具体表名或源名。
 新增表只改 `schemas/contracts/<domain>.py`（加 TableDef）+ 可选
-`data_v2/domains/<domain>.py`（例外覆盖），本文件零改动。
+`data/domains/<domain>.py`（例外覆盖），本文件零改动。
 
 刻意精简：`download_and_write` 只是最小编排（fetch → write），不含增量
 跳过/并发/重试——这些是生产环境必需的能力，但会让这个最小契约变复杂，

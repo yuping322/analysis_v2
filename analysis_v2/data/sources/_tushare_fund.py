@@ -1,7 +1,7 @@
 """fund 域的 Tushare 取数——一个源一个文件的补充（见
 docs/design/data_v2_and_data_download_v2_20260803.md §4）。
 
-主入口 data_v2/sources/tushare.py::TushareSource.fetch() 按表名分发到这里的
+主入口 data/sources/tushare.py::TushareSource.fetch() 按表名分发到这里的
 FETCHERS 字典。字段映射优先取自 data/tushare_adapter.py 里对应方法的真实
 实现；fund_portfolio 的映射旧 adapter 已经写得很完整（含真实字段注释），
 直接复用。其余表的映射按 Tushare 官方文档字段名补全（旧 adapter 大多只做了
@@ -97,7 +97,7 @@ def _fetch_etf_hist(  # noqa: PLR0913
     """pro.fund_daily(ts_code=...)。未经真实验证——字段名基于 Tushare 官方
     文档（ts_code/trade_date/open/high/low/close/vol/amount/pct_chg），
     结构与 pro.daily() 同属"日线"家族。vol/amount 的手->股、千元->元换算
-    沿用 stock_daily 已验证过的同家族端点惯例（见 data_v2/sources/tushare.py
+    沿用 stock_daily 已验证过的同家族端点惯例（见 data/sources/tushare.py
     头部注释），本表未独立用真实数据核对过，如果 fund_daily 实际单位口径
     不同，这里会算错，需要之后补真实验证。
     """

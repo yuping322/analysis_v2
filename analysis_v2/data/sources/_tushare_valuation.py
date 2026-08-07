@@ -1,7 +1,7 @@
 """valuation 域的 Tushare 取数——一个源一个文件的补充（见
 docs/design/data_v2_and_data_download_v2_20260803.md §4）。
 
-主入口 data_v2/sources/tushare.py::TushareSource.fetch() 按表名分发到这里的
+主入口 data/sources/tushare.py::TushareSource.fetch() 按表名分发到这里的
 FETCHERS 字典。adj_factor 已经在主文件里实现，本文件不重复。
 index_daily_basic 的 sources_implementing 是 "(none)"（table_inventory.csv），
 旧 tushare/akshare adapter 都没有实现，不在这里编造。

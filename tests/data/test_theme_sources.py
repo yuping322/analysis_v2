@@ -16,7 +16,7 @@
 读取，从未发起任何网络请求——挂在 "tushare adapter" 的类体下面，但跟 Tushare
 API 没有任何关系。
 
-这与 `data_v2` 的 Source 契约直接冲突（见
+这与 `data` 的 Source 契约直接冲突（见
 docs/design/data_v2_and_data_download_v2_20260803.md §4）：
 
     Source 禁止：读写 data_cache/、跨源 fallback、增量判断、派生列计算。

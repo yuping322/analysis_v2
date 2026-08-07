@@ -1,13 +1,13 @@
 """macro 域的 AKShare 取数——一个源一个文件的补充（见
 docs/design/data_v2_and_data_download_v2_20260803.md §4）。
 
-主入口 data_v2/sources/akshare.py 按表名分发到这里的 FETCHERS 字典。
+主入口 data/sources/akshare.py 按表名分发到这里的 FETCHERS 字典。
 
 沙箱网络约束（2026-08-04 真实验证）：AKShare 的宏观数据接口
 （`macro_china_*`）底层走的是 `datacenter-web.eastmoney.com`，`bond_zh_us_rate`
 走 `data.eastmoney.com` / `datacenter.eastmoney.com`——这些域名**没有**被出口
 代理拦截（真实调用全部成功）。被拦截的只有 `push2his.eastmoney.com` 这一个
-子域名（K 线/资金流明细接口）。这与 `data_v2/sources/akshare.py` 头部注释
+子域名（K 线/资金流明细接口）。这与 `data/sources/akshare.py` 头部注释
 "这个沙箱的出口代理不放行东方财富" 的表述范围不一致——准确说法是只拦
 push2his，东财的其它数据接口（含本文件全部用到的这些）是通的。**这是本次
 macro + money_flow 域研究中的一个重要发现，供后续集成参考。**

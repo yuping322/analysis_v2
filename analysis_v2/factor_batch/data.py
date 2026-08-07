@@ -19,7 +19,7 @@ DEFAULT_DATA_DIR = str(CACHE_DIR / "market_data")
 def init_data_source(data_dir: str = DEFAULT_DATA_DIR) -> View:
     """Initialize read-only data source for factor computation.
 
-    Creates a `View`（`data_v2`）that reads ONLY from cached Parquet files
+    Creates a `View`（`data`）that reads ONLY from cached Parquet files
     on disk. This function MUST NOT trigger any data download or import
     any data_download module. P5 读取切换（2026-08-06）：原来是
     `StorageDataSource`，现在切到 `View`——两者语义一致（只读本地缓存，

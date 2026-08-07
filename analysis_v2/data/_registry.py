@@ -12,7 +12,7 @@ P6-B1（2026-08-07）：原文件的另一半——`AutoRegistry.build()`/
 `register_legacy_operations`——已删除。那部分是"从 TableDef/OperationDef/
 SourceSpec 派生 router.py 的路由表/plans.py 的下载计划/data/__init__.py 的
 API 方法集合"，只被 `router.py`/`data_download/plans.py` 消费，两者已随
-`data_download/fetcher.py` 一起删除（CLI 默认引擎切到 data_v2/
+`data_download/fetcher.py` 一起删除（CLI 默认引擎切到 data/
 data_download_v2，见 docs/plans/data_v2_migration_plan_20260803.md P6-B1
 执行记录）。保留的这一半——`RegistryMeta`（15 个 Mixin 的 metaclass，捕获
 `__tables__`/`__operations__`）、`SourceSpec`/`SourceBinding`（10 个未迁移

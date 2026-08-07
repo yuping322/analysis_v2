@@ -4,18 +4,18 @@
 时全部 skip（与 tests/test_batch_write.py 的既有约定一致）。有 token 时才真正
 发起远程调用，验证：
 
-1. data_v2/sources/tushare.py 的 fetch() 能拿到真实数据；
+1. data/sources/tushare.py 的 fetch() 能拿到真实数据；
 2. 与旧 analysis_v2/data/tushare_adapter.py（真实 API，独立代码路径）逐字段
    比对完全一致——这是 stock_daily 唯一的权威对拍基线：
    data_cache/market_data/ 里的现有数据 _source="synthetic_fixture"，是测试
    合成数据，不能作为对拍基线（见 docs/plans/data_v2_migration_plan_20260803.md
    P2 执行记录）；
-3. 下载→写→读的完整 data_v2/data_download_v2 链路对真实数据同样成立，
+3. 下载→写→读的完整 data/data_download_v2 链路对真实数据同样成立，
    包括 market 域 fetch_stock_daily 的三种复权自定义编排。
 
 覆盖范围：stock_daily（三种复权）、adj_factor、market_spot、stock_weekly、
 stock_monthly。不含 call_auction（本 token 无 stk_auction 接口权限，见
-data_v2/sources/tushare.py 头部注释）、stock_minute（stk_mins 限频 1 次/小时，
+data/sources/tushare.py 头部注释）、stock_minute（stk_mins 限频 1 次/小时，
 放进常跑的测试会持续失败，字段映射已通过一次性真实调用人工验证，见
 docs/plans/data_v2_migration_plan_20260803.md P2 执行记录）。
 

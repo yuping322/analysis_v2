@@ -1,4 +1,4 @@
-"""`data_v2/sources/live_operations.py::NewStackLiveOperations` 的 live
+"""`data/sources/live_operations.py::NewStackLiveOperations` 的 live
 smoke——从旧栈 `AutoDataSource` 路由搬到新栈直连 SDK/本地文件的
 `OperationDef` 方法（见 P5 "C：真正删除 router.py 的隐式联网 fallback"
 执行记录，`get_interactive_qa` 是 P6 步骤2补齐时新增的，`get_policy_news`/

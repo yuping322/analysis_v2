@@ -32,8 +32,8 @@ def _load_all_table_defs() -> list[TableDef]:
 def _load_all_operation_defs() -> list[OperationDef]:
     """遍历 contracts/ 下全部 domain 模块，收集所有 `OperationDef`（不落表
     的方法契约，如实时新闻/热度榜）。跟 `_load_all_table_defs` 对称，
-    供 `data_v2.View` 生成"没有本地表、只能转发"的方法（见
-    `data_v2/domains/live.py`）。
+    供 `data.View` 生成"没有本地表、只能转发"的方法（见
+    `data/domains/live.py`）。
     """
     op_defs: list[OperationDef] = []
     for _, module_name, _ in pkgutil.iter_modules(contracts.__path__):

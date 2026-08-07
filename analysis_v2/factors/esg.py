@@ -48,10 +48,10 @@ def _fetch_esg_snapshot(source: str = "sina") -> pd.DataFrame:
     P6 硬骨头替代方案（2026-08-06）：ESG 评级没有对应的本地 TableDef/
     缓存表（107 张表里没有 esg_rating），`get_esg_rating` 是声明成
     `OperationDef` 的没有本地表意义的方法——`View` 对这类方法走真正的
-    实时拉取（`data_v2/sources/live_operations.py::
+    实时拉取（`data/sources/live_operations.py::
     NewStackLiveOperations._get_esg_rating`），不是"旧栈的联网兜底"，
     因此可以安全切到 `build_production_view()`。（P5 期间这里保留
-    `AutoDataSource` 是因为 `data_v2/domains/unimplemented.py` 当时错误
+    `AutoDataSource` 是因为 `data/domains/unimplemented.py` 当时错误
     地把 `get_esg_rating` 分类成"恒空壳"，切了会导致因子永远拿到空数据
     ——该分类错误已在 P6 修复，见 `unimplemented.py` 的更新说明。）
     """

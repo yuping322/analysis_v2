@@ -1,4 +1,4 @@
-"""TushareSource：实现 data_download_v2.DownloadSource 协议。
+"""TushareSource：实现 data_download.DownloadSource 协议。
 
 只做远程调用：调 SDK、字段重命名、单位换算。不读写 data_cache/，不做跨源
 fallback，不做增量判断，不做派生列计算（那是 writer.py 的 transform 或
@@ -114,7 +114,7 @@ _STOCK_PERIOD_COLUMNS = [
 ]
 
 class TushareSource:
-    """`data_download_v2.DownloadSource` 协议的 Tushare 实现。"""
+    """`data_download.DownloadSource` 协议的 Tushare 实现。"""
 
     name = "tushare"
 
@@ -280,7 +280,7 @@ class TushareSource:
         """大宗交易明细（按日期，每条交易一行）——供 `OperationDef`
         `get_block_trade` 用（不是 `TableDef` 表，走 `fetch()` 的 table
         分发形状对不上，单独给一个公开方法）。见
-        `data_v2/sources/live_operations.py::NewStackLiveOperations`。
+        `data/sources/live_operations.py::NewStackLiveOperations`。
         """
         import pandas as pd  # noqa: PLC0415
 

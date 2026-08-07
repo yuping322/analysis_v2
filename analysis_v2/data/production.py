@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 
 class _NewStackLiveSource:
     """`mixin.py::LiveSource` 协议唯一的生产实现——纯转发给
-    `data_v2/sources/live_operations.py::NewStackLiveOperations`。
+    `data/sources/live_operations.py::NewStackLiveOperations`。
 
     历史注记（P6-B1 深化，2026-08-07）：这个类曾经叫
     `_LegacyRouterLiveSource`，`call()` 里有一条 `from ..data.router import

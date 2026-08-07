@@ -1,7 +1,7 @@
 """trading_event 域的 AKShare 取数——一个源一个文件的补充（见
 docs/design/data_v2_and_data_download_v2_20260803.md §4）。
 
-主入口 data_v2/sources/akshare.py::AKShareSinaSource.fetch() 按表名分发到
+主入口 data/sources/akshare.py::AKShareSinaSource.fetch() 按表名分发到
 这里的 FETCHERS 字典。
 
 沙箱网络约束（2026-08-04 真实验证）：本域四张表全部走东方财富"数据中心"
@@ -155,7 +155,7 @@ def _fetch_dragon_tiger_detail(
 
     单次请求预算：只对第一段返回的上榜代码逐个发第二段请求，无内置数量
     上限（旧 adapter 为避免超时截断到前 20 只，本文件不做这个截断——
-    编排层的超时/限流是 data_download_v2/engine.py 的职责，不是 Source
+    编排层的超时/限流是 data_download/engine.py 的职责，不是 Source
     该管的，见 docs/design/data_v2_and_data_download_v2_20260803.md §4）。
     """
     import akshare as ak  # noqa: PLC0415

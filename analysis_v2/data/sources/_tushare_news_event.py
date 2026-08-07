@@ -1,7 +1,7 @@
 """news_event 域的 Tushare 取数——一个源一个文件的补充（见
 docs/design/data_v2_and_data_download_v2_20260803.md §4）。
 
-主入口 data_v2/sources/tushare.py::TushareSource.fetch() 按表名分发到这里的
+主入口 data/sources/tushare.py::TushareSource.fetch() 按表名分发到这里的
 FETCHERS 字典。字段映射全部来自 `data/tushare_adapter.py` 对应方法的真实实现，
 不重新猜测；每个函数的 docstring 里单独标出旧代码本身就有的缺口（不是这里
 新引入的）。

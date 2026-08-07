@@ -1,7 +1,7 @@
 """news_event 域的 AKShare 取数——一个源一个文件的补充（见
 docs/design/data_v2_and_data_download_v2_20260803.md §4）。
 
-主入口 data_v2/sources/akshare.py 按表名分发到这里的 FETCHERS 字典。签名比
+主入口 data/sources/akshare.py 按表名分发到这里的 FETCHERS 字典。签名比
 `_tushare_*.py` 少一个 `pro`：`(source, start, end, symbols, adjust)`，与
 `akshare.py::AKShareSinaSource` 的写法一致。
 

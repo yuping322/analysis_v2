@@ -1,7 +1,7 @@
 """financial 域的 Tushare 取数——一个源一个文件的补充（见
 docs/design/data_v2_and_data_download_v2_20260803.md §4）。
 
-主入口 data_v2/sources/tushare.py::TushareSource.fetch() 按表名分发到这里的
+主入口 data/sources/tushare.py::TushareSource.fetch() 按表名分发到这里的
 FETCHERS 字典。字段映射/单位换算的研究依据是 data/tushare_adapter.py 里对应
 方法的真实实现，但那份代码本身对多张表有明确的、可验证的 bug（下面逐表说明），
 本文件在福 bug 处做了修正而不是照抄，修正依据是 2026-08-04 用真实 token 对
