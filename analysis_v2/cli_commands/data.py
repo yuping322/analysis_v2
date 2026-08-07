@@ -907,34 +907,74 @@ def _write_sync_manifest(
     return out_path
 
 
-_V2_ENGINE_SUPPORTED_TABLES = {"stock_daily"}
+def _v2_supported_tables() -> dict[str, str]:
+    """`data_v2` 新栈能处理的表名 → 优先使用的 Source 名字（"tushare"/
+    "akshare"）。两个源都支持时优先 tushare（跟 P2/P5 已验证过的
+    `stock_daily` 保持一致的选源顺序，不是新决策）。不发起任何网络请求。
+    """
+    from analysis_v2.data_v2.sources.akshare import supported_tables as ak_supported
+    from analysis_v2.data_v2.sources.tushare import supported_tables as ts_supported
+
+    ts = ts_supported()
+    ak = ak_supported()
+    result: dict[str, str] = {}
+    for name in sorted(ak):
+        result[name] = "akshare"
+    for name in sorted(ts):
+        result[name] = "tushare"  # tushare 覆盖同名 akshare 条目，优先级更高
+    return result
 
 
-def _cmd_sync_v2_internal(args: argparse.Namespace) -> int:
+def _cmd_sync_v2_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911, PLR0912, PLR0915
     """`--engine v2` 分支：走 data_v2/data_download_v2 新链路真实下载并落盘。
 
-    目前只支持 stock_daily 一张表（唯一在 P2 用真实凭证双跑对拍验证过的
-    表）——这是"证明新链路在真实环境下能跑通"的最小可交付单元，不是完整
-    替代 legacy 引擎，别的表故意不接。
+    P6-A1（2026-08-07）从"硬编码只支持 stock_daily 一张表"扩展到
+    `data_v2/sources/` 实际覆盖的全部 93 张表（tushare 76 + akshare 42，
+    并集 93，跟 P4 记录的"14 张表两个源都没实现"互补，见迁移计划文档）。
+    `--tables` 传 `"all"` 显式选择全部支持的表（不是默认行为，避免不小心
+    跑一次几十张表的全量下载）；`--symbols` 不传时默认全市场（走
+    `View.get_stock_list()`，跟 legacy 引擎"不传 symbols 就是全市场"的
+    习惯一致）。
 
-    产物写到 `data_cache/market_data_v2/`（design 文档 §"端到端"小节指定
-    的位置，P6 收尾阶段会删除这个目录、统一回 market_data），不碰正式的
-    `data_cache/market_data/`。
+    **产物仍然写到 `data_cache/market_data_v2/`，不是正式的
+    `data_cache/market_data/`。** 这是刻意保留的安全边界，不是遗漏——
+    把这条路径变成 `data sync daily/bulk/all` 的默认引擎，需要针对全部
+    93 张表的真实多日连续运行验证（网络稳定性、Tushare/AKShare 配额、
+    跟 legacy 产物的逐表逐列对拍），这些验证在当前开发环境的网络/配额
+    限制下做不完整，不能因为"结构上已经支持全部表"就当作已经验证过
+    生产可用性——这两件事不是同一回事，如实标注，留给有真实多日运行
+    条件时再决定要不要切换默认引擎。
     """
+    supported = _v2_supported_tables()
+
     tables_arg = getattr(args, "tables", None)
-    tables = [t.strip() for t in tables_arg.split(",") if t.strip()] if tables_arg else []
-    if tables != ["stock_daily"]:
+    if not tables_arg:
         print(
-            "Error: --engine v2 目前只支持 --tables stock_daily 一张表"
-            f"（收到 {tables_arg!r}）。这是验证新链路的最小单元，不是完整替代。"
+            'Error: --engine v2 需要显式传 --tables（逗号分隔的表名，或传 '
+            '"all" 选择全部已支持的表）'
+        )
+        return 1
+    if tables_arg.strip().lower() == "all":
+        tables = sorted(supported)
+    else:
+        tables = [t.strip() for t in tables_arg.split(",") if t.strip()]
+
+    unsupported = [t for t in tables if t not in supported]
+    if unsupported:
+        print(
+            f"Error: --engine v2 不支持以下表（data_v2/sources/ 未覆盖，"
+            f"见迁移计划文档 P4 尾巴）：{unsupported}"
         )
         return 1
 
-    symbols_arg = getattr(args, "symbols", None)
-    if not symbols_arg:
-        print("Error: --engine v2 需要显式传 --symbols（逗号分隔），不支持全市场下载")
+    compare_legacy = getattr(args, "compare_legacy", False)
+    if compare_legacy and tables != ["stock_daily"]:
+        print(
+            "Error: --compare-legacy 目前只支持单独对拍 stock_daily "
+            "（--tables stock_daily），跟 legacy 的逐列对拍逻辑是 "
+            "stock_daily 专用实现，没有推广到其它表"
+        )
         return 1
-    symbols = [s.strip() for s in symbols_arg.split(",") if s.strip()]
 
     start = getattr(args, "start", None)
     end = getattr(args, "end", None)
@@ -945,36 +985,78 @@ def _cmd_sync_v2_internal(args: argparse.Namespace) -> int:
     end = str(end or start)
 
     from analysis_v2.core.config import CACHE_DIR
-    from analysis_v2.data_download_v2 import FetchContext, download_and_write
-    from analysis_v2.data_v2 import build_view
-    from analysis_v2.data_v2.domains.market import MarketDataMixin
+    from analysis_v2.data_download_v2 import FetchContext
+    from analysis_v2.data_download_v2.production import download_and_write_managed
+    from analysis_v2.data_v2 import build_production_view, build_view
+    from analysis_v2.data_v2.domains.market import (
+        MarketDataMixin,
+        stock_daily_partition_complete,
+    )
+    from analysis_v2.data_v2.sources.akshare import AKShareSinaSource
     from analysis_v2.data_v2.sources.tushare import TushareSource
-    from analysis_v2.schemas.contracts.market_data import TABLES as MARKET_TABLES
+    from analysis_v2.schemas import _load_all_table_defs
 
-    td = next(t for t in MARKET_TABLES if t.name == "stock_daily")
+    symbols_arg = getattr(args, "symbols", None)
+    if symbols_arg:
+        symbols = [s.strip() for s in symbols_arg.split(",") if s.strip()]
+    else:
+        print("[engine=v2] 未传 --symbols，取全市场股票列表（get_stock_list）...")
+        symbols = build_production_view().get_stock_list()
+        print(f"[engine=v2] 全市场 symbols 数: {len(symbols)}")
+
+    all_table_defs = {td.name: td for td in _load_all_table_defs()}
     v2_base_dir = CACHE_DIR / "market_data_v2"
-    print(f"[engine=v2] stock_daily symbols={symbols} start={start} end={end}")
+    print(f"[engine=v2] tables={tables} symbols={len(symbols)} 只 start={start} end={end}")
     print(f"[engine=v2] 写入目录: {v2_base_dir}")
 
-    view = build_view([td], base_dir=v2_base_dir)
-    source = TushareSource()
-    ctx = FetchContext(start=start, end=end, symbols=symbols)
-    download_failed = False
-    try:
-        n = download_and_write(td, source, view.manager, ctx, domains=[MarketDataMixin])
-        print(f"[engine=v2] 写入行数: {n}")
-    except Exception as e:
-        download_failed = True
-        print(f"[engine=v2] 下载失败: {type(e).__name__}: {e}")
-        if not getattr(args, "compare_legacy", False):
-            return 1
+    tushare_source = TushareSource()
+    akshare_source = AKShareSinaSource()
+    view = build_view([all_table_defs[t] for t in tables], base_dir=v2_base_dir)
+    max_workers = getattr(args, "workers", None) or 1
+    force = getattr(args, "force", False)
+
+    failed_tables: list[str] = []
+    for table_name in tables:
+        td = all_table_defs[table_name]
+        source = tushare_source if supported[table_name] == "tushare" else akshare_source
+        # stock_daily 是唯一有 domain 覆盖（三种复权分别写同一分区）+ 专用
+        # 完整性判断的表，见 data_v2/domains/market.py::fetch_stock_daily/
+        # stock_daily_partition_complete。其余表走默认单次 fetch+write 编排
+        # （domains=[]，is_complete=None 时 should_skip 退化为"任意文件即
+        # 完整"，对只有一次 fetch+write 的表是正确的）。
+        is_stock_daily = table_name == "stock_daily"
+        domains = [MarketDataMixin] if is_stock_daily else []
+        is_complete = stock_daily_partition_complete if is_stock_daily else None
+
+        ctx = FetchContext(start=start, end=end, symbols=symbols)
+        try:
+            n = download_and_write_managed(
+                td,
+                source,
+                view.manager,
+                ctx,
+                domains=domains,
+                force=force,
+                max_workers=max_workers,
+                is_complete=is_complete,
+            )
+            print(f"[engine=v2] table={table_name} source={source.name} 写入行数: {n}")
+        except Exception as e:
+            failed_tables.append(table_name)
+            print(f"[engine=v2] table={table_name} 下载失败: {type(e).__name__}: {e}")
+
+    if failed_tables and not compare_legacy:
+        print(f"[engine=v2] 以下表下载失败: {failed_tables}")
+        return 1
+    if failed_tables:
         print(
-            "[engine=v2] --compare-legacy 已指定，继续用已经落盘的部分数据"
-            "（如果有）做对拍，不是完整跑通，只是配额/网络失败时不浪费"
-            "已经拿到的真实数据"
+            f"[engine=v2] 以下表下载失败: {failed_tables}——"
+            "--compare-legacy 已指定，继续用已经落盘的部分数据（如果有）"
+            "做对拍，不是完整跑通，只是配额/网络失败时不浪费已经拿到的"
+            "真实数据"
         )
 
-    if getattr(args, "compare_legacy", False):
+    if compare_legacy:
         return _compare_v2_vs_legacy_stock_daily(symbols, start, end, v2_base_dir)
     return 0
 
@@ -2521,8 +2603,10 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         default="legacy",
         help=(
             "下载引擎（默认 legacy）。v2 走 data_v2/data_download_v2 新链路，"
-            "目前只支持 --tables stock_daily 一张表，用于验证新链路在真实"
-            "环境下能跑通、产物格式与 legacy 一致，不是默认可用的完整替代"
+            '支持 data_v2/sources/ 已覆盖的全部表（--tables 传具体表名或 '
+            '"all"），不传 --symbols 时默认全市场；产物写到独立的 '
+            "market_data_v2/ 目录，不碰正式的 market_data/——还没经过全表"
+            "多日连续运行验证，不是默认可用的生产替代"
         ),
     )
     ps.add_argument(
