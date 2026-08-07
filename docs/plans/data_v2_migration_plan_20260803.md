@@ -1776,6 +1776,107 @@ P6 期间没有新增或减少（除了 P4 本身通过 A2/A4/Mootdx 的顺带�
 P6 前置条件小节"不要把 P4 的 14 张表尾巴混进 P6"的决定保持一致），如实
 标注，不是遗漏也不是本次范围。
 
+**P6-B1 执行记录（2026-08-07，第一轮：机械收敛引用路径）**：B0 建立的
+89 文件仓库级白名单是"当前真实依赖面快照"，不是"接下来要做的清单"——
+逐个核实后发现，89 个里有 41 个只是**引用路径没跟着 P6-A3/A4 的搬迁走**：
+`DataSourceContext`/`RealTimeMixin` 早已搬到 `core/data_context.py`，
+`get_stock_pool` 早已搬到 `core/stock_pools.py`，`data/
+abstract_data_source.py`/`data/stock_pools.py` 只剩 re-export 兼容壳；
+这 41 个文件把 `from ..data.abstract_data_source import
+DataSourceContext` 这类旧路径改成直接指向新位置即可，零依赖收窄之外的
+副作用。另有一类调用点用的是 `from ..data import get_stock_daily` 等
+模块级函数（经 `analysis_v2.data.__getattr__` 动态分发到
+`DataSourceContext.get_data_source()`），改成等价的
+`DataSourceContext.get_data_source().get_stock_daily(...)`，和
+`__getattr__` 内部实际执行的代码完全一致，不是行为变更（`factors/
+base.py`/`factors/graduation.py` 各有一处命中落在 docstring/代码生成
+模板文本里而非真正 import，顺手一并改成新路径保持一致，不影响模板生成
+的代码行为）。
+
+**明确排除的情况**：`cli_commands/factor/_compute_cmds.py`/
+`cli_commands/_shared.py`/`cli_commands/factor/api_audit.py`/
+`cli_commands/data.py` 里也有 `get_stock_daily`/`_ensure_initialized`
+的组合调用，**没有**同样机械替换——`_ensure_initialized()`
+（`data/__init__.py`）真的会读 `DEFAULT_DATA_SOURCE` 环境变量（默认值
+就是 `"storage"`，见 `core/config.py:614`）并按配置显式构造对应的旧栈
+adapter（含 `storage.py::StorageDataSource`/`router.py::
+AutoDataSource`），是一个真实存在、目前生产在用的"可配置默认数据源"
+功能，不是可以绕过的死代码；这几个调用点如果跳过 `_ensure_initialized()`
+直接换成 `DataSourceContext.get_data_source()`，会让这些 CLI 命令丢失
+"用户可以通过 `DEFAULT_DATA_SOURCE=akshare` 等环境变量强制指定数据源"
+的能力，是真实的行为变更，不是纯粹的路径搬家，留给后续单独评估。
+
+验证：`git diff --name-only | xargs python3 -m py_compile` 全量通过；
+改动文件逐一跑 `ruff check --select F401,F821,F821,F811` 并用
+`git stash` 前后对比，无新增问题（命中的都是改动前就存在的 dead
+import/重复函数定义）；安全测试基线
+（`tests/data_v2/ tests/data_download_v2/ tests/test_architecture.py
+tests/test_schemas_contract_layer.py`）195 passed / 6 failed，跟改动前
+逐字节一致（6 个失败都是已知预先存在的）；另外按目录跑了
+`tests/backtesting/`（63 passed，25 个预先存在失败经 stash 对比确认
+不受影响）、`tests/data_quality/`（`test_data_quality_fixes.py` 36
+passed）、`tests/factor_batch/`（17 passed）、`tests/ml/`（194 passed）、
+`tests/signals/`（94 passed，1 个预先存在失败 hardcode 了
+`/Users/fengzhi/...` 路径，经 stash 对比确认改动前就失败）、
+`tests/timing_engine/`（49 passed）、`tests/factors/`（431 passed，15
+个预先存在失败因为沙箱没装 `talib`，经 stash 对比确认）、
+`tests/evaluation/test_verdict_vocabulary.py`（`cross_pool_gate.py`
+唯一命中的测试，16 passed）。
+
+同步更新 `tests/test_architecture.py::
+ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES`：41 个已解决文件划掉，
+`test_no_new_repo_wide_legacy_data_references` 重新转绿；剩余 48 个
+按依赖类型分类加了注释（4 类，见该文件白名单上方注释），说明"这轮不做"
+和"漏做"的区别：
+
+1. **`AbstractDataSource` 类型标注**——`factors/{_data_loaders,risk}.py`/
+   `signals/{base,market_event_density}.py`/`timing_engine/
+   {accumulating_data_source,runner,signal_runner}.py`/
+   `core/data_context.py`。`AbstractDataSource` 本身是旧栈 15 个 Mixin +
+   `RegistryMeta` 组成的 1234 行巨类，不是能单独搬走的符号；这些文件的
+   `AbstractDataSource | View` 联合类型只有在 10 个未迁移 adapter
+   （lixinger/eastmoney/joinquant/ricequant/thsquant/bigquant/jk2bt/
+   efinance/tickflow/baostock，用户明确要求本轮不迁移）全部退役后才能
+   收窄成纯 `View`。永久性依赖，不是本轮能解的。
+2. **P6-A2/A4 已确认"零依赖、原地保留"的小模块**——
+   `session_cache.py`（`SessionDataSource`）、`event_live.py`
+   （`fetch`/`supported_tables`/`EventLive`）、`data/news/*`
+   （14 个文件的 NLP 流水线）、`_error.py`/`panel_loader.py`/
+   `provider_registry.py`/`theme_provider.py`。这些模块对
+   storage.py/router.py/_registry.py/fetcher.py **零依赖**，物理搬家
+   成本（改一堆跨文件 import 路径）换不回删除四个目标文件的进度，按
+   P6-A2/A4 的既有决定继续留在 `data/` 下，调用方的引用路径也不改。
+3. **真正的生产依赖（删除四个目标文件前必须先解决）**——
+   `router.py::set_default_timeout`（`cli_commands/{data,signal,
+   factor/_meta_cmds}.py`）、`data_download.fetcher`/`DataFetcher`/
+   `PLANS`/`DataDownloader`（`cli_commands/data.py` 的 legacy
+   `data download`/`data sync` 默认引擎实现，用户明确要求"CLI 能兼容
+   旧接口就兼容"）、`_ensure_initialized`（见上文"明确排除的情况"）。
+   这三类是本节新发现的、此前文档没有精确定位到具体机制的**真实阻塞
+   点**，不是能靠改 import 路径绕开的技术债，是架构/产品决策。
+4. **具体 adapter 直连，需要逐个核实新栈覆盖度**——
+   `data.tushare_adapter`/`data.akshare_adapter`/
+   `data.eastmoney_adapter`/`data.mock_adapter`
+   （`cli_commands/signal_routine.py`/`data_quality/{sources,verify}.py`/
+   `scoring/etf/{_achievement_io,scorer}.py`/`factors/run_validation.py`）
+   ——直接用具体 adapter 类而非通过 router 分发，需要先核实
+   `data_v2/sources/{tushare,akshare}.py` 是否已覆盖对应方法才能安全
+   切换，未逐一核实前不动。
+
+**P6-B1 的真实结论——四个旧栈文件目前不能删**：`production.py::
+_LegacyRouterLiveSource` 仍然是 `get_policy_news`/`get_realtime_news`/
+`resolve_symbol_themes` 三个 `OperationDef` 方法唯一的实现来源（见
+`data_v2/sources/live_operations.py` 模块 docstring），会在方法体内
+`from ..data.router import AutoDataSource`；`_ensure_initialized()`
+默认配置下真的会构造 `StorageDataSource`；`cli_commands/data.py` 的
+legacy 引擎分支真的会用 `data_download/fetcher.py::DataFetcher`。这三处
+都是删除 `storage.py`/`router.py`/`data_download/fetcher.py`/收缩
+`_registry.py` 前必须先处理的**真实生产依赖**，不是可以靠本轮这种
+"改 import 路径"的机械手法顺带解决的——要么接受这几处方法/行为的功能
+收窄（news bridge 三个方法报错、`DEFAULT_DATA_SOURCE` 默认值换成 view
+系、CLI 默认引擎切到 v2），要么先把这几处依赖真正迁完。这是一个需要
+用户拍板的架构/产品决策，留给后续单独排期，不在本次会话内单方面决定。
+
 ---
 
 ## 各阶段产出与体量估计
