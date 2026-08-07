@@ -1630,6 +1630,48 @@ not akshare_live"` → 189 passed / 6 failed（4 个既有 test_architecture.py
 `data/news/` 子系统的独立评估（并入 A2 或单独处理）和 `mootdx_adapter.py`
 的真正迁移（用户明确要求，见下）。
 
+**P6-Mootdx 执行记录**：用户明确要求真正迁移 mootdx（"用来做实时数据"，
+区别于 lixinger/eastmoney/joinquant/ricequant/thsquant/bigquant/jk2bt/
+efinance/tickflow/baostock 十个保持不动的 adapter）。新建
+`data_v2/sources/mootdx.py::MootdxLiveSource`，**不再继承
+`AbstractDataSource`**——旧栈 `MootdxDataSource` 要满足"可以被
+`AutoDataSource` 路由到"的契约，有约 60 个 `raise NotImplementedError`
+桩方法（mootdx 根本不支持的表）；`data_v2` 没有这种路由机制，`View` 从
+tushare/akshare 覆盖那些表，mootdx 的角色收窄成"仅供实时场景显式使用"，
+不需要伪装成万能数据源。真正会被调用的方法（核实自
+`cli_commands/timing.py`/`timing_engine/{replay_verifier,cli,
+signal_runner}.py` 的真实调用点）全部保留：`is_available`/`connect`/
+`disconnect`/`is_connected`/`subscribe_ticks`/`subscribe_quotes`/
+`unsubscribe`（`RealTimeMixin` 接口，改用 P6-A3 搬到 `core.data_context`
+的版本）、`_get_client`、`get_stock_daily`/`get_stock_minute`、
+`get_quotes`/`get_realtime_ticks`/`poll_transactions`。
+
+`core/data_context.py::create_realtime_source("mootdx")` 改成构造
+`MootdxLiveSource`，不再引用旧栈 `mootdx_adapter.py`。
+
+**迁移过程中发现并修复第二个真实 bug**：旧栈 `MootdxDataSource.
+_reconnect_if_needed()` 引用 `self._multithread`，但 `__init__` 从未
+把这个参数存成实例属性（只存进了内部的 `MootdxClient`）——只要真的触发
+重连就会 `AttributeError`，是潜伏 bug（正常运行时 `_client_mgr.available`
+一直为 True，这条路径很少被踩到）。迁移时顺手修：`__init__` 里补上
+`self._multithread = multithread`，不照抄这处旧栈缺陷。
+
+验证：`isinstance(MootdxLiveSource(), RealTimeMixin)` 为 True；
+`is_available()`/`is_connected()`/`disconnect()` 在沙箱环境（未装
+`mootdx` 包）里正确降级返回 False/不崩溃；`create_realtime_source()`
+端到端验证返回 `MootdxLiveSource` 实例。沙箱没有 `mootdx` 包，无法做
+真实连接测试，结构性验证已覆盖。190 passed（跟 A3/A4 一致，无新增
+失败）；ruff 逐文件对比新文件复用旧文件同一套既存 convention（
+TID252/FBT001-2/TRY300/TRY400/DTZ005/PERF203/S110/TC003），无新增问题
+类型。
+
+旧栈 `data/mootdx_adapter.py` 本身暂不删除/不改动——`data/__init__.py`
+里 `DEFAULT_DATA_SOURCE == "mootdx"` 这条配置分支仍然引用它，这是一个
+不同的使用场景（把 mootdx 当全局默认数据源，需要完整
+`AbstractDataSource` 鸭子类型契约，`MootdxLiveSource` 故意没有实现），
+留给 B1 删除阶段跟 `mootdx_adapter.py` 文件本身一起处理，不在这次改动
+范围内单独打补丁。
+
 ---
 
 ## 各阶段产出与体量估计

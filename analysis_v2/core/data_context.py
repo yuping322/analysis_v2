@@ -22,13 +22,13 @@ re-export（`from ..core.data_context import ...`），77 处引用点
 `from analysis_v2.data import DataSourceContext` 不需要跟着改。
 
 **过渡期技术债（如实标记，不是本次要解决的范围）**：`get_data_source()`
-的懒加载兜底和 `create_realtime_source()` 仍然函数体内部 lazy import
-`analysis_v2.data.session_cache.SessionDataSource`/
-`analysis_v2.data.mootdx_adapter.MootdxDataSource`——这两个模块本身还没
-迁出旧栈（`session_cache` 是 P6-A4 剩余范围，`mootdx_adapter` 是
-P6-Mootdx 的范围），迁完后这里要跟着把 import 路径改到新位置。
-`get_commercial_symbols` 已经在 P6-A4 期间跟着 `stock_pools` 一起搬进
-`core/stock_pools.py`，不再是待迁移项。见
+的懒加载兜底仍然函数体内部 lazy import
+`analysis_v2.data.session_cache.SessionDataSource`——`session_cache.py`
+本身对旧栈四个计划删除的文件零依赖（P6-A4 已核实），这处引用不阻塞
+删除计划，属于可选整理。`create_realtime_source()` 的 mootdx 分支已经
+在 P6-Mootdx 期间改成 `data_v2.sources.mootdx.MootdxLiveSource`，不再
+引用旧栈 `mootdx_adapter.py`。`get_commercial_symbols` 也已经在 P6-A4
+期间跟着 `stock_pools` 一起搬进 `core/stock_pools.py`。见
 `tests/test_architecture.py::ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES`
 里这个文件的条目。
 """
@@ -213,9 +213,9 @@ class DataSourceContext:
             DataSourceUnavailableError: 数据源不存在或不支持实时行情
         """
         if source == "mootdx":
-            from ..data.mootdx_adapter import MootdxDataSource  # noqa: PLC0415
+            from ..data_v2.sources.mootdx import MootdxLiveSource  # noqa: PLC0415
 
-            ds = MootdxDataSource(**kwargs)
+            ds = MootdxLiveSource(**kwargs)
         else:
             from .exceptions import DataSourceUnavailableError  # noqa: PLC0415
 
