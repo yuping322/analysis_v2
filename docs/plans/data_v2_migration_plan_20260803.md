@@ -1598,6 +1598,38 @@ not akshare_live"` → 189 passed / 6 failed（4 个既有 test_architecture.py
 是否需要物理搬家还要单独评估——它现在的引用面（31 处）本身不依赖
 `storage.py`/`router.py`，原地保留可能同样可行，留到实际处理时判断。
 
+**P6-A4 执行记录**：六个小模块逐一核实：
+
+- `event_live.py`：真正耦合 `router.py::AutoDataSource`，已原地修复（默认
+  数据源换成 `build_production_view()`，`fetch()`/`EventLive.__init__`
+  仍接受注入的 `source` 便于测试 mock）。5 个既有测试全过。
+- `stock_pools.py`：自身文档就说明了它当初搬进 `data/` 是为了避开
+  `core → data` 反向依赖，`DataSourceContext` 搬进 `core/` 后这个理由
+  不再成立，顺势搬回 `core/stock_pools.py`（`data/stock_pools.py` 留
+  re-export，11 处调用点不需要跟着改）。**搬迁过程中发现并修复一个真实
+  bug**：`_default_session_factory_impl` 直接调用 `get_commercial_symbols()`
+  会在 `DataSourceContext.get_data_source()` 还没缓存数据源时重新触发
+  同一个懒加载工厂，死循环（`RecursionError`）——原代码走
+  `analysis_v2.data.__getattr__` 时被 `_GETTING_ATTR` 重入保护挡住，
+  退化成一个不会无限递归的 `AttributeError`，这次直接用
+  `DataSourceContext` 后不再经过那层保护，必须给 `get_stock_pool`/
+  `get_commercial_symbols` 加显式 `source` 参数断开循环。已用真实冷启动
+  场景（无缓存数据源）验证不再递归，返回 5848 个股票代码。
+- `theme_provider.py`/`panel_loader.py`/`_error.py`/`provider_registry.py`：
+  核实确认对 `storage.py`/`router.py`/`data_download/fetcher.py` **零
+  依赖**（`theme_provider.py` 的两处懒加载分别指向 `concept_loader.py`
+  和已经修好的 `abstract_data_source.DataSourceContext` re-export），
+  不需要任何改动。
+- `session_cache.py`（2083 行）：核实同样对三个目标文件零依赖（只依赖
+  `core`/`schemas`），`core/data_context.py` 里那处 `from ..data.
+  session_cache import SessionDataSource` 懒加载引用不阻塞任何删除
+  计划，属于"可选整理"而非"必须迁移"，暂不动。
+
+**P6-A4 结论**：六个模块里，2 个需要真实修复（已完成），4 个确认不需要
+搬家。原计划"A4: 六个小工具模块迁移"至此完成，剩下真正需要做的是
+`data/news/` 子系统的独立评估（并入 A2 或单独处理）和 `mootdx_adapter.py`
+的真正迁移（用户明确要求，见下）。
+
 ---
 
 ## 各阶段产出与体量估计
