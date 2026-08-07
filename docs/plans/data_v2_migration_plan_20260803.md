@@ -1749,6 +1749,33 @@ legacy 产物的逐表逐列对拍）——这些验证在当前开发环境的�
 类型（`cli_commands/data.py` 唯一的差异是 +4 `PLC0415`，函数体内 import，
 仓库既有 convention）。
 
+**P6-A5 执行记录（剩余表标记决策）**：用
+`_v2_supported_tables()`/`supported_tables()` 实测确认当前未覆盖的表
+仍然精确是这 14 张：`balance_detailed`/`call_auction`/
+`cashflow_detailed`/`concept_sentiment`/`income_detailed`/
+`index_daily_basic`/`industry_news_sentiment`/`news_raw`/
+`news_sentiment_daily`/`news_sources`/`stk_limit_price`/
+`stock_suspend`/`theme_meta`/`theme_stock`——跟 P4 阶段的统计完全一致，
+P6 期间没有新增或减少（除了 P4 本身通过 A2/A4/Mootdx 的顺带发现，比如
+`news_raw` 现在确认走独立流水线写入，行为符合"6 张需要架构决策"分类，
+不属于遗漏）。
+
+逐一核对确认全部 14 张表在各自 `schemas/contracts/*.py` 的 `TableDef`
+声明旁边**已经有**详实的原因注释（P4 阶段写的，不是本次新增）：
+- 1 张缺 token 权限：`call_auction`
+- 6 张需要架构层决定是否扩展 `TableDef.source`（数据来自独立流水线，不是
+  tushare/akshare 远程调用）：`theme_meta`/`theme_stock`/
+  `news_sentiment_daily`/`industry_news_sentiment`/`concept_sentiment`/
+  `news_raw`
+- 7 张两个源都没有任何实现：`stk_limit_price`/`stock_suspend`/
+  `balance_detailed`/`cashflow_detailed`/`income_detailed`/
+  `index_daily_basic`/`news_sources`
+
+这些注释已经准确、没有需要补充的地方，A5 不需要新增代码改动——真正的
+交付物是这条确认记录本身：明确 P6 range 内不实现这 14 张表（跟本文档
+P6 前置条件小节"不要把 P4 的 14 张表尾巴混进 P6"的决定保持一致），如实
+标注，不是遗漏也不是本次范围。
+
 ---
 
 ## 各阶段产出与体量估计
