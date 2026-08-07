@@ -376,6 +376,12 @@ _REPO_WIDE_SCAN_EXCLUDE_DIRS: tuple[str, ...] = (
 # 锁定在当前水位，只许减不许增。
 ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES: frozenset[str] = frozenset(
     {
+        # P6-A3（2026-08-07）：DataSourceContext 从 abstract_data_source.py
+        # 迁到这里之后带过来的 3 处待迁移懒加载引用（session_cache/
+        # mootdx_adapter/stock_pools 本身还没迁出旧栈）——见
+        # core/data_context.py 模块 docstring。P6-A4/P6-Mootdx 完成后
+        # 应该能从这里划掉。
+        "analysis_v2/core/data_context.py",
         "analysis_v2/api/__init__.py",
         "analysis_v2/backtesting/risk_drawdown.py",
         "analysis_v2/backtesting/risk_position.py",
