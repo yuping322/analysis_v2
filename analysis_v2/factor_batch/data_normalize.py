@@ -329,7 +329,7 @@ def resolve_trading_dates(
     list[str]
         排序后的工作日列表。
     """
-    from ..data.abstract_data_source import DataSourceContext
+    from ..core.data_context import DataSourceContext
 
     ds = DataSourceContext.get_data_source()
     if ds is not None:

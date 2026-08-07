@@ -91,7 +91,7 @@ class ReplayVerifier:
 
     def run_baseline(self):
         """基线：用全量分钟 + 日线数据一次性扫描，经过 TimingEngine。"""
-        from ..data.abstract_data_source import DataSourceContext
+        from ..core.data_context import DataSourceContext
 
         original = self._get_current_ds()
         DataSourceContext.set_data_source(self._base_ds)
@@ -121,7 +121,7 @@ class ReplayVerifier:
 
         AccumulatingDataSource 保证信号检测看到渐进增长的数据窗口。
         """
-        from ..data.abstract_data_source import DataSourceContext
+        from ..core.data_context import DataSourceContext
 
         original = self._get_current_ds()
         DataSourceContext.set_data_source(self._accumulating_ds)
@@ -373,7 +373,7 @@ class ReplayVerifier:
 
     def _create_tick_client(self):
         """仅用于获取逐笔成交数据。"""
-        from ..data.abstract_data_source import DataSourceContext
+        from ..core.data_context import DataSourceContext
 
         return DataSourceContext.create_realtime_source(
             bestip=False,
@@ -391,7 +391,7 @@ class ReplayVerifier:
 
     @staticmethod
     def _get_current_ds():
-        from ..data.abstract_data_source import DataSourceContext
+        from ..core.data_context import DataSourceContext
 
         try:
             return DataSourceContext.get_data_source()

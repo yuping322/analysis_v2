@@ -32,7 +32,7 @@ def generate_quality_report(
     no_cache: bool = False,
 ) -> str:
     """五维数据质量评分卡，返回 Markdown 格式报告"""
-    from analysis_v2.data import DataSourceContext
+    from analysis_v2.core.data_context import DataSourceContext
 
     if no_cache:
         ds = DataSourceContext.get_data_source()

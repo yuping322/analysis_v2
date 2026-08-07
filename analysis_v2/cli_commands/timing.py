@@ -220,7 +220,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
 
 
 def _cmd_live(args: argparse.Namespace) -> int:
-    from analysis_v2.data.abstract_data_source import DataSourceContext
+    from analysis_v2.core.data_context import DataSourceContext
     from analysis_v2.timing_engine.config import LiveConfig, ScheduleConfig
     from analysis_v2.timing_engine.engine import TimingEngine
     from analysis_v2.timing_engine.runner import BarTrigger, EngineRunner, TimerTrigger

@@ -77,7 +77,7 @@ def _load_symbols_from_source(
 
     # Named pool (e.g. HS300, ZZ500, A, small_25) — resolved dynamically
     elif source.upper() in _get_pool_names():
-        from analysis_v2.data.stock_pools import get_stock_pool
+        from analysis_v2.core.stock_pools import get_stock_pool
 
         symbols = [
             normalize_symbol(s) for s in get_stock_pool(source.upper(), date=date)
@@ -87,9 +87,9 @@ def _load_symbols_from_source(
     # Index code (e.g. 000300.SH, 000905.SH) — try to fetch constituents
     elif _INDEX_CODE_RE.match(source):
         try:
-            from analysis_v2.data import get_index_components
+            from analysis_v2.core.data_context import DataSourceContext
 
-            raw = get_index_components(source, date or "")  # type: ignore[name-defined]
+            raw = DataSourceContext.get_data_source().get_index_components(source, date or "")  # type: ignore[name-defined]
             if raw:
                 symbols = [normalize_symbol(sym) for sym in raw]
                 reason = f"index {source} constituents ({len(symbols)} symbols)"
@@ -145,7 +145,7 @@ def _run_backtest_single_impl(
 ) -> int:
     """Run single-factor backtest (extracted for --background support)."""
     from analysis_v2.backtesting import single_factor_backtest
-    from analysis_v2.data import get_index_daily, get_stock_daily
+    from analysis_v2.core.data_context import DataSourceContext
     from analysis_v2.factors import FactorAPI
 
     t_start = time.time()
@@ -227,7 +227,7 @@ def _run_backtest_single_impl(
         t0 = time.time()
         close_dfs = []
         for sym in syms:
-            df = get_stock_daily(sym, start_date=start_dt, end_date=end_dt)
+            df = DataSourceContext.get_data_source().get_stock_daily(sym, start_date=start_dt, end_date=end_dt)
             if df is not None and not df.empty and "close" in df.columns:
                 close_dfs.append(df[["close"]].rename(columns={"close": sym}))
         ohlcv = (
@@ -245,7 +245,7 @@ def _run_backtest_single_impl(
         bench = None
         if benchmark and benchmark.lower() != "none":
             t0 = time.time()
-            bm = get_index_daily(benchmark, start_dt, end_dt)
+            bm = DataSourceContext.get_data_source().get_index_daily(benchmark, start_dt, end_dt)
             if bm is not None and not bm.empty and "close" in bm.columns:
                 bench = bm["close"].pct_change().dropna()
                 logger.info(
@@ -573,7 +573,7 @@ def _run_backtest_batch_impl(
     Comparison charts for all factors are saved under ``{out_dir}/charts/``.
     """
     from analysis_v2.backtesting import single_factor_backtest
-    from analysis_v2.data import get_stock_daily
+    from analysis_v2.core.data_context import DataSourceContext
     from analysis_v2.factors import FactorAPI
 
     t_start = time.time()
@@ -640,7 +640,7 @@ def _run_backtest_batch_impl(
         t0 = time.time()
         close_dfs = []
         for sym in syms:
-            df = get_stock_daily(sym, start_date=start_dt, end_date=end_dt)
+            df = DataSourceContext.get_data_source().get_stock_daily(sym, start_date=start_dt, end_date=end_dt)
             if df is not None and not df.empty and "close" in df.columns:
                 close_dfs.append(df[["close"]].rename(columns={"close": sym}))
         ohlcv = (
@@ -823,7 +823,7 @@ def _run_backtest_compare_impl(**kwargs) -> int:
     ``kwargs["output_dir"]``.
     """
     from analysis_v2.backtesting import compare_strategies, strategies_to_dataframe
-    from analysis_v2.data import get_stock_daily
+    from analysis_v2.core.data_context import DataSourceContext
     from analysis_v2.factors import FactorAPI
 
     t_start = time.time()
@@ -894,7 +894,7 @@ def _run_backtest_compare_impl(**kwargs) -> int:
         t0 = time.time()
         close_dfs = []
         for sym in symbols or []:
-            df = get_stock_daily(
+            df = DataSourceContext.get_data_source().get_stock_daily(
                 sym, start_date=kwargs.get("start"), end_date=kwargs.get("end")
             )
             if df is not None and not df.empty and "close" in df.columns:
@@ -1041,7 +1041,7 @@ def _cmd_backtest_compare(args: argparse.Namespace) -> int:
 
     from analysis_v2.backtesting import compare_strategies, strategies_to_dataframe
     from analysis_v2.core.field_mapping import normalize_symbol
-    from analysis_v2.data import get_stock_daily
+    from analysis_v2.core.data_context import DataSourceContext
     from analysis_v2.factors import FactorAPI
 
     today = datetime.now()
@@ -1081,7 +1081,7 @@ def _cmd_backtest_compare(args: argparse.Namespace) -> int:
         )
         close_dfs = []
         for sym in symbols or []:
-            df = get_stock_daily(sym, start_date=start, end_date=end)
+            df = DataSourceContext.get_data_source().get_stock_daily(sym, start_date=start, end_date=end)
             if df is not None and not df.empty and "close" in df.columns:
                 close_dfs.append(df[["close"]].rename(columns={"close": sym}))
         ohlcv = (
@@ -1205,7 +1205,7 @@ def _run_backtest_walk_forward_impl(
         WalkForwardConfig,
         walk_forward_backtest,
     )
-    from analysis_v2.data import get_stock_daily
+    from analysis_v2.core.data_context import DataSourceContext
     from analysis_v2.factors import FactorAPI
 
     t_start = time.time()
@@ -1247,7 +1247,7 @@ def _run_backtest_walk_forward_impl(
         t0 = time.time()
         close_dfs = []
         for sym in syms or []:
-            df = get_stock_daily(sym, start_date=start_dt, end_date=end_dt)
+            df = DataSourceContext.get_data_source().get_stock_daily(sym, start_date=start_dt, end_date=end_dt)
             if df is not None and not df.empty and "close" in df.columns:
                 close_dfs.append(df[["close"]].rename(columns={"close": sym}))
         ohlcv = (

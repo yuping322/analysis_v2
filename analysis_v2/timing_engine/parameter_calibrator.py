@@ -160,7 +160,7 @@ class ParameterCalibrator:
         self, df: pd.DataFrame, symbol: str, end_date: str | None
     ) -> tuple:
         """Convert signal DataFrame to SignalEvents and extract bars."""
-        from ..data.abstract_data_source import DataSourceContext
+        from ..core.data_context import DataSourceContext
 
         try:
             ds = DataSourceContext.get_data_source()

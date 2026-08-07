@@ -378,8 +378,8 @@ class ChipCostDepthFactor(FactorBase):
     min_history = 60
 
     def compute(self, symbol, end_date=None, **kwargs):
-        from ..data import get_stock_daily
-        df = get_stock_daily(symbol, end_date=end_date,
+        from ..core.data_context import DataSourceContext
+        df = DataSourceContext.get_data_source().get_stock_daily(symbol, end_date=end_date,
                              count=kwargs.get("count", 252))
         if df is None or df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
@@ -399,8 +399,8 @@ class ChipVwapGap20dFactor(FactorBase):
     min_history = 60
 
     def compute(self, symbol, end_date=None, **kwargs):
-        from ..data import get_stock_daily
-        df = get_stock_daily(symbol, end_date=end_date,
+        from ..core.data_context import DataSourceContext
+        df = DataSourceContext.get_data_source().get_stock_daily(symbol, end_date=end_date,
                              count=kwargs.get("count", 252))
         if df is None or df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
@@ -420,8 +420,8 @@ class ChipVwapGap60dFactor(FactorBase):
     min_history = 120
 
     def compute(self, symbol, end_date=None, **kwargs):
-        from ..data import get_stock_daily
-        df = get_stock_daily(symbol, end_date=end_date,
+        from ..core.data_context import DataSourceContext
+        df = DataSourceContext.get_data_source().get_stock_daily(symbol, end_date=end_date,
                              count=kwargs.get("count", 252))
         if df is None or df.empty or "close" not in df.columns:
             return pd.Series(dtype=float)
@@ -441,8 +441,8 @@ class ChipTurnoverZFactor(FactorBase):
     min_history = 60
 
     def compute(self, symbol, end_date=None, **kwargs):
-        from ..data import get_stock_daily
-        df = get_stock_daily(symbol, end_date=end_date,
+        from ..core.data_context import DataSourceContext
+        df = DataSourceContext.get_data_source().get_stock_daily(symbol, end_date=end_date,
                              count=kwargs.get("count", 252))
         if df is None or df.empty:
             return pd.Series(dtype=float)

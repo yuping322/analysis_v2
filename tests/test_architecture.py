@@ -374,43 +374,83 @@ _REPO_WIDE_SCAN_EXCLUDE_DIRS: tuple[str, ...] = (
 # （storage.py/router.py/_registry.py/data_download/fetcher.py）才真正进入
 # "可以删除"的状态。CI 意义：新代码不能再悄悄新增对旧栈的依赖，把依赖面
 # 锁定在当前水位，只许减不许增。
+#
+# P6-B1（2026-08-07）第一轮机械修复：88 个文件里 41 个只是"引用路径不对"
+# ——真正的实现早已搬到别处（`DataSourceContext`/`RealTimeMixin` 在
+# `core/data_context.py`，`get_stock_pool` 在 `core/stock_pools.py`），
+# 这些文件只需要把 `from ..data.abstract_data_source import
+# DataSourceContext`/`from ..data import get_stock_daily` 等换成指向新位置
+# 的等价调用（`DataSourceContext.get_data_source().get_stock_daily(...)`，
+# 和 `analysis_v2.data.__getattr__` 分发逻辑完全等价，非行为变更），已逐个
+# 验证（py_compile + ruff F401/F821/F811 对比 + pytest 安全基线 + 相关
+# 领域测试子集，如 `tests/backtesting/`、`tests/factors/`）后划掉。
+# `factors/base.py`/`factors/graduation.py` 里各有一处命中是 docstring/
+# 代码生成模板里的文字，不是真正的 import，顺手一并改成新路径（不影响
+# 生成的代码行为，只是让模板产出也遵循新路径）。
+#
+# 剩下 48 个文件（含本列表新增的 `factor_batch/__init__.py`——只匹配到
+# `from .data import ...`，这个 `.data` 指 `factor_batch/data.py` 这个同级
+# 模块，不是旧栈 `analysis_v2/data/`，纯正则误判，之前漏标了）分成几类
+# 真正的剩余依赖，不是"没做完"，是"这轮明确不做"：
+#
+# 1. `AbstractDataSource` 类型标注（`factors/_data_loaders.py`/
+#    `factors/risk.py`/`signals/base.py`/`signals/market_event_density.py`/
+#    `timing_engine/{accumulating_data_source,runner,signal_runner}.py`/
+#    `core/data_context.py`）——`AbstractDataSource` 本身是旧栈 15 个
+#    Mixin + `RegistryMeta` 组成的巨类（`data/abstract_data_source.py`
+#    1234 行起），不是能搬走的独立符号；这些文件的 `AbstractDataSource |
+#    View` 联合类型标注只有在 10 个未迁移 adapter（lixinger/eastmoney/
+#    joinquant/ricequant/thsquant/bigquant/jk2bt/efinance/tickflow/
+#    baostock）全部退役后才能收窄成纯 `View`。用户明确要求这 10 个adapter
+#    本轮不迁移，这类引用永久保留到那之后。
+# 2. `SessionDataSource`（`data.session_cache`，`factor_batch/*`/
+#    `factors/{_data_loaders,base,batch_compute/raw_formatter}.py`）、
+#    `event_live.py`（`api/__init__.py`/`factors/{defense_event,
+#    defense_panel_base,etf_timing/_data_loader}.py`/`signals/smart_money.py`/
+#    `timing_engine/{market_drawback,sentiment_gate}.py`）、`data.news.*`
+#    （`cli_commands/news.py`/`factors/{llm_factors,news_factors,
+#    news_sentiment_factor,sector_news_factors}.py`/`signals/{decision_rules,
+#    llm_signals,realtime_news_signals}.py`）、以及 `_error.py`/
+#    `panel_loader.py`/`provider_registry.py`/`theme_provider.py`——P6-A2/
+#    A4 已核实这些小模块对 storage.py/router.py/_registry.py/fetcher.py
+#    **零依赖**，物理搬家成本（改一堆跨文件 import 路径）换不回删除四个
+#    目标文件的进度，按 P6-A2/A4 的决定原地保留在 `data/` 下。
+# 3. `router.py::set_default_timeout`（`cli_commands/{data,signal,
+#    factor/_meta_cmds}.py`）、`data_download`/`data_download.fetcher`
+#    （`cli_commands/data.py` 的 legacy `data download`/`data sync`
+#    默认引擎实现）、`_ensure_initialized`（`cli_commands/{_shared,data,
+#    factor/_compute_cmds,factor/api_audit}.py`）——`_ensure_initialized`
+#    真正读取 `DEFAULT_DATA_SOURCE` 环境变量（默认值就是
+#    `"storage"`，见 `core/config.py`），按配置显式构造对应旧栈 adapter
+#    （含 `StorageDataSource`/`AutoDataSource`），是真实生产行为、不是死
+#    代码；`data_download.DataFetcher`/`PLANS`/`DataDownloader` 是 CLI
+#    `--engine`（默认非 v2）分支的实现主体，用户要求"CLI 能兼容旧接口就
+#    兼容"。这三类都是删除 storage.py/router.py/data_download/fetcher.py
+#    前必须先解决（要么把 `DEFAULT_DATA_SOURCE` 默认值和 CLI 默认引擎切到
+#    v2、要么接受功能收窄）的真正阻塞点，是架构/产品决策，不是本轮机械
+#    修复能顺带做的，留给后续单独排期。
+# 4. `data.tushare_adapter`/`data.akshare_adapter`/`data.eastmoney_adapter`/
+#    `data.mock_adapter` 直接引用（`cli_commands/signal_routine.py`/
+#    `data_quality/{sources,verify}.py`/`scoring/etf/{_achievement_io,
+#    scorer}.py`/`factors/run_validation.py`）——直接使用具体 adapter 类
+#    （而非通过 router 分发），需要逐个核实新栈 `data_v2/sources/
+#    {tushare,akshare}.py` 是否已覆盖对应方法才能安全切换，未逐一核实前
+#    不改，留给后续单独处理。
 ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES: frozenset[str] = frozenset(
     {
-        # P6-A3（2026-08-07）：DataSourceContext 从 abstract_data_source.py
-        # 迁到这里之后带过来的懒加载引用，原本 3 处（session_cache/
-        # mootdx_adapter/stock_pools）。stock_pools 已在 P6-A4 期间迁出
-        # 旧栈解决，mootdx_adapter 已在 P6-Mootdx 期间改用
-        # data_v2.sources.mootdx.MootdxLiveSource 解决。剩
-        # session_cache——对旧栈计划删除的四个文件零依赖（P6-A4 已核实），
-        # 不阻塞删除计划，属于可选整理，暂不搬——见 core/data_context.py
-        # 模块 docstring。
         "analysis_v2/core/data_context.py",
         "analysis_v2/api/__init__.py",
-        "analysis_v2/backtesting/risk_drawdown.py",
-        "analysis_v2/backtesting/risk_position.py",
-        "analysis_v2/backtesting/risk_volatility.py",
         "analysis_v2/cli_commands/_shared.py",
-        "analysis_v2/cli_commands/backtest.py",
         "analysis_v2/cli_commands/data.py",
         "analysis_v2/cli_commands/factor/_compute_cmds.py",
         "analysis_v2/cli_commands/factor/_meta_cmds.py",
-        "analysis_v2/cli_commands/factor/_report_cmds.py",
         "analysis_v2/cli_commands/factor/api_audit.py",
-        "analysis_v2/cli_commands/factor/eval_by_index.py",
-        "analysis_v2/cli_commands/factor/stock_cluster.py",
         "analysis_v2/cli_commands/news.py",
         "analysis_v2/cli_commands/signal.py",
         "analysis_v2/cli_commands/signal_routine.py",
         "analysis_v2/cli_commands/theme.py",
-        "analysis_v2/cli_commands/timing.py",
-        "analysis_v2/data_quality/scoring_core.py",
-        "analysis_v2/data_quality/scoring_rules.py",
         "analysis_v2/data_quality/sources.py",
-        "analysis_v2/data_quality/spot_check.py",
-        "analysis_v2/data_quality/symbols.py",
-        "analysis_v2/data_quality/validation.py",
         "analysis_v2/data_quality/verify.py",
-        "analysis_v2/evaluation/gates/cross_pool_gate.py",
         "analysis_v2/evaluation/statistics/cap_stratification.py",
         "analysis_v2/evaluation/statistics/enhanced_metrics.py",
         "analysis_v2/evaluation/statistics/ic/ic_stability.py",
@@ -418,61 +458,34 @@ ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES: frozenset[str] = frozenset(
         "analysis_v2/factor_batch/_phase_compute.py",
         "analysis_v2/factor_batch/_pipeline_helpers.py",
         "analysis_v2/factor_batch/cli.py",
-        "analysis_v2/factor_batch/data.py",
-        "analysis_v2/factor_batch/data_normalize.py",
         "analysis_v2/factor_batch/duckdb_parquet.py",
         "analysis_v2/factor_batch/pipeline.py",
         "analysis_v2/factors/_data_loaders.py",
         "analysis_v2/factors/base.py",
         "analysis_v2/factors/batch_compute/panel_compute.py",
         "analysis_v2/factors/batch_compute/raw_formatter.py",
-        "analysis_v2/factors/chip_distribution.py",
         "analysis_v2/factors/defense_event.py",
-        "analysis_v2/factors/defense_fund_flow.py",
         "analysis_v2/factors/defense_panel_base.py",
-        "analysis_v2/factors/defense_sentiment.py",
         "analysis_v2/factors/etf_timing/_data_loader.py",
-        "analysis_v2/factors/external/panel_factor.py",
-        "analysis_v2/factors/graduation.py",
-        "analysis_v2/factors/industry.py",
-        "analysis_v2/factors/investor_attention.py",
         "analysis_v2/factors/llm_factors.py",
         "analysis_v2/factors/news_factors.py",
         "analysis_v2/factors/news_sentiment_factor.py",
-        "analysis_v2/factors/pipeline.py",
-        "analysis_v2/factors/portfolio_composite.py",
-        "analysis_v2/factors/portfolio_industry_momentum.py",
-        "analysis_v2/factors/portfolio_info_asymmetry.py",
-        "analysis_v2/factors/portfolio_theme.py",
         "analysis_v2/factors/risk.py",
         "analysis_v2/factors/run_validation.py",
         "analysis_v2/factors/sector_news_factors.py",
-        "analysis_v2/factors/strategy_a.py",
-        "analysis_v2/factors/synergy_factor.py",
-        "analysis_v2/ml/platform/data/ohlcv_loader.py",
-        "analysis_v2/ml/platform/data/universe.py",
         "analysis_v2/scoring/etf/_achievement_io.py",
         "analysis_v2/scoring/etf/scorer.py",
         "analysis_v2/signals/base.py",
-        "analysis_v2/signals/batch.py",
         "analysis_v2/signals/decision_rules.py",
         "analysis_v2/signals/llm_signals.py",
         "analysis_v2/signals/market_event_density.py",
         "analysis_v2/signals/realtime_news_signals.py",
         "analysis_v2/signals/smart_money.py",
         "analysis_v2/timing_engine/accumulating_data_source.py",
-        "analysis_v2/timing_engine/calibrate_pipeline.py",
-        "analysis_v2/timing_engine/cli.py",
-        "analysis_v2/timing_engine/demo.py",
         "analysis_v2/timing_engine/market_drawback.py",
-        "analysis_v2/timing_engine/multi_day_verifier.py",
-        "analysis_v2/timing_engine/out_of_sample.py",
-        "analysis_v2/timing_engine/parameter_calibrator.py",
-        "analysis_v2/timing_engine/replay_verifier.py",
         "analysis_v2/timing_engine/runner.py",
         "analysis_v2/timing_engine/sentiment_gate.py",
         "analysis_v2/timing_engine/signal_runner.py",
-        "analysis_v2/timing_engine/stock_filter.py",
     }
 )
 

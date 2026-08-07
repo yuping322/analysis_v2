@@ -169,7 +169,7 @@ def _cmd_fetch_internal(args: argparse.Namespace) -> int:
     """
     try:
         from analysis_v2.data import _ensure_initialized
-        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.core.data_context import DataSourceContext
 
         _ensure_initialized()
 
@@ -2262,7 +2262,7 @@ def _cmd_refresh_symbols(args: argparse.Namespace) -> int:
 
 def _cmd_pool(args: argparse.Namespace) -> int:
     from analysis_v2.core.symbols import get_known_pools
-    from analysis_v2.data.stock_pools import get_stock_pool
+    from analysis_v2.core.stock_pools import get_stock_pool
 
     pool = args.pool_name.upper()
     if pool not in get_known_pools():

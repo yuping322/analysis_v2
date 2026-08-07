@@ -348,14 +348,14 @@ def _get_symbol_industry_map(ctx, symbols=None) -> dict[str, str]:
     except Exception:
         pass
     try:
-        from analysis_v2.data import get_industry_classification
+        from analysis_v2.core.data_context import DataSourceContext
         if ctx is not None and hasattr(ctx, "daily") and ctx.daily is not None:
             syms = ctx.daily["symbol"].unique().tolist()
         elif symbols:
             syms = symbols
         else:
             return {}
-        result = get_industry_classification(symbols=syms, level="sw_l1")
+        result = DataSourceContext.get_data_source().get_industry_classification(symbols=syms, level="sw_l1")
         if result is not None and not result.empty:
             return {s.upper(): ind for s, ind in zip(result["symbol"], result["industry_l1"])}
     except Exception:

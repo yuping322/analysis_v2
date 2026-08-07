@@ -414,7 +414,7 @@ class StrategyACompositeFactor(FactorBase):
     def compute(
         self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
-        from ..data.abstract_data_source import DataSourceContext
+        from ..core.data_context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
         syms = (

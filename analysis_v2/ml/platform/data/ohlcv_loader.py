@@ -23,7 +23,7 @@ def load_ohlcv_panel(start="2021-01-01", end="2026-07-01", *, pool=None, include
     if not include_turnover:
         panels.pop("turnover_rate", None)
     if pool is not None and pool.upper() not in ("ALL", "NONE", ""):
-        from analysis_v2.data.stock_pools import get_stock_pool
+        from analysis_v2.core.stock_pools import get_stock_pool
         pm = {"HS300":"HS300","CSI300":"HS300","ZZ500":"ZZ500","CSI500":"ZZ500","ZZ800":"ZZ800","ZZ1000":"ZZ1000","CSI1000":"ZZ1000","SZ50":"SZ50"}
         code = pm.get(pool.upper(), pool.upper())
         syms = {s.lower() for s in get_stock_pool(code, date=None)}

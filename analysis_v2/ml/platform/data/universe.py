@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from analysis_v2.data.stock_pools import get_stock_pool as _get_real_pool
+from analysis_v2.core.stock_pools import get_stock_pool as _get_real_pool
 
 logger = logging.getLogger(__name__)
 

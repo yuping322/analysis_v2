@@ -53,7 +53,7 @@ def validate_config(config: BatchConfig) -> None:
 
 
 def filter_valid_symbols(symbols: list[str], data_dir: str) -> list[str]:
-    from ..data.abstract_data_source import DataSourceContext
+    from ..core.data_context import DataSourceContext
     from ..data.session_cache import SessionDataSource
 
     ds = DataSourceContext.get_data_source()
@@ -101,7 +101,7 @@ def filter_valid_symbols(symbols: list[str], data_dir: str) -> list[str]:
 
 def resolve_trading_day(date: str) -> str:
     try:
-        from ..data.abstract_data_source import DataSourceContext
+        from ..core.data_context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
         if ds is None:

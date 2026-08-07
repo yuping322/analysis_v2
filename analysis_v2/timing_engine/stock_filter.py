@@ -9,7 +9,7 @@ import logging
 
 import pandas as pd
 
-from ..data.abstract_data_source import DataSourceContext
+from ..core.data_context import DataSourceContext
 
 logger = logging.getLogger(__name__)
 

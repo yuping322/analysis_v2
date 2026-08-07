@@ -19,7 +19,7 @@ import pandas as pd
 
 from analysis_v2.core.config import TEMP_REPORTS_DIR
 from analysis_v2.core.run_context import get_run_context
-from analysis_v2.data.stock_pools import get_stock_pool
+from analysis_v2.core.stock_pools import get_stock_pool
 from analysis_v2.signals.base import SignalRegistry
 from analysis_v2.signals.batch import (
     BatchSignalScanner,

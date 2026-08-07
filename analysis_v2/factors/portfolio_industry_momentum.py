@@ -43,7 +43,7 @@ __all__ = [
 @lru_cache(maxsize=4)
 def _industry_classification_map(level: str = "sw_l1") -> dict[str, str]:
     """所有 A 股的 symbol -> 申万一级行业中文名（带 LRU 缓存）。"""
-    from analysis_v2.data.abstract_data_source import DataSourceContext
+    from analysis_v2.core.data_context import DataSourceContext
 
     ds = DataSourceContext.get_data_source()
     if ds is None or not hasattr(ds, "get_industry_classification"):
@@ -79,7 +79,7 @@ def _get_industry_for_symbol(symbol: str) -> str:
     cached = _industry_classification_map().get(str(symbol))
     if cached:
         return cached
-    from analysis_v2.data.abstract_data_source import DataSourceContext
+    from analysis_v2.core.data_context import DataSourceContext
 
     ds = DataSourceContext.get_data_source()
     if ds is None or not hasattr(ds, "get_industry_classification"):
@@ -98,7 +98,7 @@ def _industry_return(
     industry: str, lookback: int, end_date: str | None
 ) -> pd.Series | None:
     """取行业 N 日收益（按 close pct_change(N)），返回日级序列。"""
-    from analysis_v2.data.abstract_data_source import DataSourceContext
+    from analysis_v2.core.data_context import DataSourceContext
 
     ds = DataSourceContext.get_data_source()
     if ds is None or not hasattr(ds, "get_industry_daily"):
@@ -176,7 +176,7 @@ class IndustryRelativeMomentum20Factor(FactorBase):
     def _compute_relative(
         symbol: str, lookback: int, end_date: str | None, **kwargs: object
     ) -> pd.Series:
-        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.core.data_context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
         if ds is None:
@@ -335,7 +335,7 @@ class IndustryRotationScoreFactor(FactorBase):
         lookback: int, end_date: str | None
     ) -> pd.DataFrame | None:
         """所有申万一级行业的 N 日收益矩阵（行业 × 日期 → 转置为日期 × 行业）。"""
-        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.core.data_context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
         if ds is None or not hasattr(ds, "get_industry_daily"):

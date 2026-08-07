@@ -149,7 +149,7 @@ def run_baseline_for_date(
         timeout_seconds: 单个检测超时（秒），默认 90s
     """
 
-    from ..data.abstract_data_source import DataSourceContext
+    from ..core.data_context import DataSourceContext
     from .config import MINUTE_SIGNALS, PRE_MARKET_SIGNALS
 
     try:

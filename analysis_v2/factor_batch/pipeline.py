@@ -100,7 +100,7 @@ def _try_release_session_caches() -> None:
     Uses public API (release_daily_caches + close) instead of private attrs.
     """
     try:
-        from ..data.abstract_data_source import DataSourceContext
+        from ..core.data_context import DataSourceContext
         from ..data.session_cache import SessionDataSource
 
         ds = DataSourceContext.get_data_source()
@@ -122,7 +122,7 @@ def _try_release_session_caches() -> None:
 def _release_daily_caches() -> None:
     """Release daily/valuation caches from SessionDataSource."""
     try:
-        from ..data.abstract_data_source import DataSourceContext
+        from ..core.data_context import DataSourceContext
         from ..data.session_cache import SessionDataSource
 
         ds = DataSourceContext.get_data_source()
@@ -487,7 +487,7 @@ def _validate_config(config: BatchConfig) -> None:
 def _resolve_trading_day(date: str) -> str:
     """非交易日退避到前一交易日。"""
     try:
-        from ..data.abstract_data_source import DataSourceContext
+        from ..core.data_context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
         if ds is None:
@@ -510,7 +510,7 @@ def _resolve_trading_days_batch(dates: list[str]) -> list[str]:
     （如 SessionDataSource 缓存）会混入周六/周日。
     """
     try:
-        from ..data.abstract_data_source import DataSourceContext
+        from ..core.data_context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
         if ds is None:

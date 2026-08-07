@@ -22,7 +22,7 @@ from typing import Any
 import pandas as pd
 
 from analysis_v2.core.types import SignalResult
-from analysis_v2.data.abstract_data_source import DataSourceContext
+from analysis_v2.core.data_context import DataSourceContext
 
 from .base import SignalBase, SignalRegistry
 

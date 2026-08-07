@@ -38,9 +38,9 @@ class FactorBase(ABC):
             description = "5日移动平均线"
 
             def compute(self, symbol, end_date=None, **kwargs):
-                from ..data import get_stock_daily
+                from ..core.data_context import DataSourceContext
                 from ..indicators import ma
-                df = get_stock_daily(symbol, end_date=end_date, count=DEFAULT_COUNT)
+                df = DataSourceContext.get_data_source().get_stock_daily(symbol, end_date=end_date, count=DEFAULT_COUNT)
                 return ma(df['close'], 5)
     """
 
@@ -158,7 +158,7 @@ class FactorBase(ABC):
         computed = {}
         errors = []
         error_lock = threading.Lock()
-        from ..data.abstract_data_source import DataSourceContext
+        from ..core.data_context import DataSourceContext
 
         _main_ds = DataSourceContext.get_data_source()
         from ..data.session_cache import SessionDataSource as _SDS
@@ -529,7 +529,7 @@ class FactorBase(ABC):
     @property
     def data_source(self):
         """获取数据源"""
-        from ..data.abstract_data_source import DataSourceContext
+        from ..core.data_context import DataSourceContext
 
         return DataSourceContext.get_data_source()
 
@@ -1282,7 +1282,7 @@ class FactorRegistry:
         一次性加载全量 OHLCV 面板数据（按 symbol/date 排序），
         所有因子通过 _ctx 参数共享，避免重复 I/O 和中间量重复计算。
         """
-        from ..data.abstract_data_source import DataSourceContext
+        from ..core.data_context import DataSourceContext
         from ._panel_ctx import PanelContext
 
         ds = DataSourceContext.get_data_source()
@@ -1467,7 +1467,7 @@ class FactorRegistry:
         errors = []
         _timings: list[tuple[str, float]] = []
         _lock = threading.Lock()
-        from ..data.abstract_data_source import DataSourceContext
+        from ..core.data_context import DataSourceContext
 
         _main_ds = DataSourceContext.get_data_source()
         factor_workers = kwargs.pop("factor_workers", None)

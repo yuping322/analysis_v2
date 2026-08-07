@@ -50,7 +50,7 @@ class PanelExpressionFactor(FactorBase):
         start_date: str | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.core.data_context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
 

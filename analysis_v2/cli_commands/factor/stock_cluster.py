@@ -24,7 +24,7 @@ from sklearn.preprocessing import StandardScaler
 
 from analysis_v2.core.config import TEMP_EVALUATION_DIR
 from analysis_v2.core.console import err, out
-from analysis_v2.data.stock_pools import get_stock_pool
+from analysis_v2.core.stock_pools import get_stock_pool
 
 logger = logging.getLogger(__name__)
 
