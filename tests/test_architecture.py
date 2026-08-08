@@ -621,10 +621,24 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     # cli 报告命令共用；core.sync_lock: 跨进程同步锁工具。均为 core 公共小工具。
     "core.md2html", "core.sync_lock",
     "data._error", "data.abstract_data_source", "data.event_live",
-    "data.provider_registry", "data.router", "data.theme_provider",
+    "data.provider_registry", "data.theme_provider",
+    # data.router 已随 router.py 物理删除移出本清单（P6-B1，2026-08-07）。
     # data_download.* fully migrated to root imports 2026-07-16 (§3.3) — do
     # not re-add; cli_commands/data.py uses `from analysis_v2.data_download
     # import X` now.
+    # P6-B3（2026-08-07）：data_v2→data 改名后，cli_commands/data.py 原本
+    # 对 `analysis_v2.data_v2.{domains.market,sources.{akshare,tushare}}`
+    # 的深层引用字面上变成了 `analysis_v2.data.*`——不是新增依赖，是改名的
+    # 字面结果，同 ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES 的处理
+    # 思路一致（见该清单里同一批文件的注释）。data.tushare_adapter 是
+    # `_v2_supported_tables()` 判断 lixinger 未迁移时的存在性检查
+    # （已有，非新增）。data_download.production、data.news.{concept_
+    # extractor,sector_aggregator} 三个是本轮真正新增——`_run_local_
+    # aggregate()` 补回 P6-B1 误删的 concept_sentiment/industry_news_
+    # sentiment 本地聚合表下载路径，见迁移计划文档"事后全面复查"章节。
+    "data.domains.market", "data.sources.akshare", "data.sources.tushare",
+    "data.tushare_adapter", "data_download.production",
+    "data.news.concept_extractor", "data.news.sector_aggregator",
     "evaluation.pipeline.cmd_evaluate", "evaluation.pipeline.config",
     "evaluation.pipeline.discovery", "evaluation.pipeline.loader",
     "evaluation.pipeline.market_assessment",
