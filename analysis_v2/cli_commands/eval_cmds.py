@@ -72,7 +72,7 @@ def _cmd_eval_facade(args: argparse.Namespace) -> int:
             elif method == "neutralized-ic":
                 value = compute_neutralized_ic(factor, returns).to_dict()
             elif method == "capacity":
-                from analysis_v2.evaluation.statistics.capacity_analysis import (
+                from analysis_v2.evaluation.statistics import (
                     estimate_trade_capacity_from_factor,
                 )
 

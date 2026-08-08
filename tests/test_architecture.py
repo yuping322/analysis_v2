@@ -620,6 +620,16 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     # core.md2html: 通用 Markdown→HTML 报告工具（write_md_and_html），被多个
     # cli 报告命令共用；core.sync_lock: 跨进程同步锁工具。均为 core 公共小工具。
     "core.md2html", "core.sync_lock",
+    # core.data_context: DataSourceContext 定义处（P6-A3 从 data/abstract_
+    # data_source.py 迁入，2026-08-06）。core/__init__.py 故意不在包级 eager
+    # re-export（模块顶部注释："避免 core/__init__.py 导入时触发循环导入"），
+    # deep import 是唯一正确用法，不是待修复的债务。
+    "core.data_context",
+    # core.stock_pools: get_stock_pool 等 6 个函数，P6（2026-08-07）从
+    # data/ 搬回 core/（内部改走 core.data_context.DataSourceContext 取指数
+    # 成份股，不再需要绕道 data 包）。core/__init__.py 尚未把它纳入包级
+    # re-export 清单，deep import 是当前状态下的正确用法。
+    "core.stock_pools",
     "data._error", "data.abstract_data_source", "data.event_live",
     "data.provider_registry", "data.theme_provider",
     # data.router 已随 router.py 物理删除移出本清单（P6-B1，2026-08-07）。
@@ -685,9 +695,18 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     "evaluation.statistics.fast_batch_evaluator",
     "evaluation.statistics.ic_stability", "evaluation.statistics.ledger",
     "evaluation.statistics.quality_gate",
+    # evaluation.statistics.temporal_scoring: compute_temporal_score 单函数
+    # 工具，未纳入 evaluation/statistics/__init__.py 的 re-export 清单，
+    # deep import 是当前状态下的正确用法。
+    "evaluation.statistics.temporal_scoring",
     "evaluation.statistics.regime.market_state",
     "evaluation.statistics.scoring", "evaluation.unified_types",
     "factor_batch.cli", "factor_batch.config",
+    # factor_batch.publisher: publish_ml_score 单函数，写 ADR-0009 文件契约
+    # 产物（ml_data/predictions/），唯一调用方 cli_commands/ml_cmds.py 目前
+    # 是 _KNOWN_DEAD_PENDING_TRIAGE 里待裁决的未接线模块，deep import 随该
+    # 文件的裁决结果一起处理，不是独立债务。
+    "factor_batch.publisher",
     # factors.api.core/api.result/champion_factors/compound/
     # expression.evaluator/expression.safe_eval/external.panel_factor/
     # external.stored_factor fully migrated to root imports 2026-07-16
@@ -701,6 +720,10 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     "factors.base", "factors.expression", "factors.expression.compiler",
     "factors.external", "factors.graduation",
     "factors.base", "factors.expression", "factors.external",
+    # factors.orthogonalize: 因子正交化工具（pca/gram_schmidt/cholesky），
+    # 独立单函数模块，不在 factors/__init__.py 精选的公开面里，deep import
+    # 是当前正确用法（2026-08-08 复查确认，非新增违规）。
+    "factors.orthogonalize",
     # mining.* / ml.platform alpha-lab entries removed 2026-07-18 —
     # those modules were retired (see ADR-0006 / pre-mining-retirement tag)
     # and no CLI import reaches them anymore; baseline shrinks accordingly.
@@ -709,11 +732,26 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     # (heavy module: pulls fast_batch_evaluator + composite at import time,
     # so it is deliberately NOT eagerly re-exported from reporting's root).
     "evaluation.reporting.weekly_pipeline",
+    # evaluation.link_health: 三层链路健康度诊断（data_health/factor_health/
+    # strategy_health/diagnose_pipeline），只在 eval_cmds.py::register() 内部
+    # 惰性 import（P0#5），跟 weekly_pipeline 同样的"重模块不做包级 eager
+    # re-export"考量，deep import 是当前状态下的正确用法。
+    "evaluation.link_health",
     "ml.build_weights", "ml.contract",
     "ml.platform.data",
     "ml.platform.ml.train_lightgbm",
     "ml.platform.protocols.context",
+    # ml.promotion: PromotionSpec/validate_promotion，唯一调用方
+    # cli_commands/ml_cmds.py 目前是 _KNOWN_DEAD_PENDING_TRIAGE 里待裁决的
+    # 未接线模块（跟已注册的 cli_commands/ml.py 域名字冲突，见该清单注释），
+    # deep import 随该文件的裁决结果一起处理，不是独立债务。
+    "ml.promotion",
     "signals.base", "signals.entry_overlay", "signals.regime",
+    # signals.batch: BatchSignalScanner 等批量信号扫描服务，跟
+    # signals/__init__.py 精选导出的 SignalBase 子类清单概念不同层
+    # （编排服务 vs. 信号检测器），未纳入包级 re-export，deep import 是当前
+    # 状态下的正确用法。
+    "signals.batch",
     "strategies.comparison",
     "strategies.etf_alpha_two_layer", "strategies.legacy.loader",
     "strategies.registry",
@@ -1017,7 +1055,16 @@ _KNOWN_SUBWIRED_CLI_MODULES: frozenset[str] = frozenset({
 _KNOWN_DEAD_PENDING_TRIAGE: frozenset[str] = frozenset({
     "_weekly_cmds",  # 因子维度深度周报；与 research_cmds.py 的 `eval weekly` 撞名
     "market_report",  # 每日市场报告；与 `market state`/`market assess` 疑似重叠
-    "report_commands",  # report market/weekly/compare；与前两者又三方撞名
+    # report_commands 已于 2026-07-30 接进 _DOMAIN_SPECS（见
+    # cli_commands/__init__.py "report" 域），此处旧条目已移除。
+    # ml_cmds（2026-08-08 复查新发现）：train/predict/promote/list/inspect，
+    # 跟已注册的 cli_commands/ml.py（build-weights/list-scores/list-weights）
+    # 在 register() 里注册的是**同一个顶层子命令名 "ml"**——直接接进
+    # _DOMAIN_SPECS 会造成 argparse 子命令冲突，需要先决定是合并成一个 ml
+    # 域（train/predict/promote + build-weights/list-scores/list-weights）
+    # 还是改名/取舍其中一个，不是排期问题，是需要人工拍板的产品决策，见
+    # docs/research/code_config_doc_boundary_20260728.md §6/§7。
+    "ml_cmds",
 })
 
 
@@ -1224,6 +1271,16 @@ ALLOWED_WRITE_PARQUET_FILES: frozenset[str] = frozenset({
     "cli_commands/etf.py",
     "cli_commands/factor/_cache_cmds.py",
     "cli_commands/factor/_eval_cmds.py",
+    # cli_commands/factor/_compute_cmds.py: `factor orthogonalize` 子命令把
+    # 正交化结果写到 TEMP_FACTOR_DIR/orthogonalize/ 一次性诊断输出目录，
+    # 不是 schemas/contracts 里登记的 107 张表之一，不适用 StoreManager 的
+    # schema 校验（2026-08-08 复查新纳入）。
+    "cli_commands/factor/_compute_cmds.py",
+    # cli_commands/ml_cmds.py: `ml predict --output` 写用户指定的任意路径
+    # （诊断/一次性导出用途）。该文件本身目前是 _KNOWN_DEAD_PENDING_TRIAGE
+    # 里待裁决的未接线模块（跟 cli_commands/ml.py 的 "ml" 命名冲突），随其
+    # 裁决结果一起处理（2026-08-08 复查新纳入）。
+    "cli_commands/ml_cmds.py",
     "cli_commands/fusion.py",
     "cli_commands/market/sentiment.py",
     "cli_commands/market_state.py",
@@ -1234,7 +1291,13 @@ ALLOWED_WRITE_PARQUET_FILES: frozenset[str] = frozenset({
     "factor_batch/_phase_write.py",
     "factor_batch/backfill.py",
     "factor_batch/consolidation/merge.py",
+    # factor_batch/publisher.py: publish_ml_score() 写 ADR-0009 文件契约
+    # 产物到 ml_data/predictions/<name>/<version>/scores.parquet——ML
+    # ScorePanel 不在 107 张表 schema 注册表里，按设计就应该是文件落盘，
+    # 不走 StoreManager（2026-08-08 复查新纳入）。
+    "factor_batch/publisher.py",
     "factors/champions/ingest.py",
+    "ml/artifacts.py",  # 训练产物（oof_predictions.parquet），非登记表，同上（2026-08-08 复查新纳入）
     "ml/contract.py",
     "ml/platform/data/panel_loader.py",
     "ml/platform/ml/train_lightgbm.py",

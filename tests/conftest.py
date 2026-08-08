@@ -30,6 +30,40 @@ def _table_has_data(cache_root: Path, rel_dir: str) -> bool:
     return any(table_dir.rglob("*.parquet"))
 
 
+@pytest.fixture(scope="session")
+def _factor_registry_baseline():
+    """全量加载一次 FactorRegistry，把结果固定成本次 session 的规范基线。
+
+    只在第一个用到本 fixture 的测试的 setup 阶段跑一次。
+    """
+    from analysis_v2.factors.base import FactorRegistry
+
+    FactorRegistry._ensure_loaded()
+    return FactorRegistry.snapshot()
+
+
+@pytest.fixture(autouse=True)
+def _isolate_factor_registry(_factor_registry_baseline):
+    """防止 FactorRegistry 全局状态跨测试污染。
+
+    FactorRegistry.clear() 是不可逆的（见 factors/base.py::snapshot()
+    docstring）：调用过 clear() 的测试会让本进程余生的 FactorRegistry
+    永久残缺（全量套件里从 2723 掉到 1389 张就是这么来的）。
+
+    这里不是"记录本测试开始前的状态再还原"（那样会把 session 内第一次
+    完整加载之前跑的测试所看到的"未加载"状态也当成基线，反而把后面
+    测试的完整注册表冲掉）——而是不管哪个测试先跑，都统一还原到
+    _factor_registry_baseline 那份全量加载好的规范快照。测试前后都还原，
+    防止某个测试中途改了注册表却让同一个测试后半段跑在脏状态上，也防止
+    上一个测试因为异常没跑完 teardown 而漏还原。
+    """
+    from analysis_v2.factors.base import FactorRegistry
+
+    FactorRegistry.restore(_factor_registry_baseline)
+    yield
+    FactorRegistry.restore(_factor_registry_baseline)
+
+
 @pytest.fixture(scope="session", autouse=True)
 def ensure_minimal_data_cache():
     """确保 data_cache/ 下有测试所需的最小行情样本。

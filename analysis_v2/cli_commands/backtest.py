@@ -1844,7 +1844,7 @@ def _cmd_backtest_extension(args: argparse.Namespace) -> int:
     if action == "sizing":
         return _cmd_risk_size(args)
     if action == "impact":
-        from analysis_v2.backtesting.market_impact import estimate_market_impact
+        from analysis_v2.backtesting import estimate_market_impact
 
         if args.daily_volume is None or args.order_value is None:
             print("Error: --daily-volume and --order-value are required")
