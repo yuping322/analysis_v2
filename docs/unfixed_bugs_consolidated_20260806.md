@@ -100,7 +100,7 @@
 ### 6-3. `evaluation_dead_code_cleanup_20260729.md` — 仅分析、未删任何文件
 - `_constants.py` / `factor_pool_routing.py` / `dim_report.py` / `evaluation_backtest_bridge.py` / `strategy_comparator.py` / `regime_conditional.py` 全部仍在。
 
-### 6-4. `backtesting_dead_code_audit_20260729.md` — 未执行
+### 6-4. `backtesting` 审计（已并入 `docs/backtesting_audit_consolidated_20260807.md`）— 未执行
 - `backtesting/export.py` 仍在；`walk_forward_v2.py` + `framework.py`（deprecated）未删；**risk_position/risk_volatility stub 遮蔽未修（见 §五）**。
 
 ### 6-5. `ml_deadcode_audit_20260729.md` — 分析完成、清理待执行
