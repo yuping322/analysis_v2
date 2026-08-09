@@ -41,7 +41,7 @@ from analysis_v2.backtesting.weights import (
     equal_weights,
     normalize_weight_scores,
 )
-from analysis_v2.evaluation.unified import FactorEval
+from analysis_v2.evaluation.statistics import FactorEval
 
 try:
     from analysis_v2.factors import FactorAPI  # noqa: F401
