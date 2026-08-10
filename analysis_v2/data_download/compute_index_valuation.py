@@ -22,22 +22,9 @@ import pandas as pd
 from analysis_v2.core.config import MARKET_DATA_DIR
 from analysis_v2.schemas import TABLES
 from analysis_v2.core.store.manager import StoreManager
-from analysis_v2.data.akshare_adapter import AKShareDataSource
-from analysis_v2.data.tushare_adapter import TushareDataSource
 from analysis_v2.data_download.config import INDEX_VALUATION_CODES
 
 logger = logging.getLogger(__name__)
-
-# Tushare index_dailybasic 支持的指数（直接估值，最准确）
-TUSHARE_INDICES = {
-    "000001.SH",  # 上证指数
-    "000016.SH",  # 上证50
-    "000300.SH",  # 沪深300
-    "000905.SH",  # 中证500
-    "399001.SZ",  # 深证成指
-    "399005.SZ",  # 中小板指
-    "399006.SZ",  # 创业板指
-}
 
 # ── helpers ──────────────────────────────────────────────────────────────
 
@@ -50,53 +37,14 @@ def _norm_symbol(sym: str) -> str:
 
 
 # ── Tushare 直接估值 ─────────────────────────────────────────────────────
-
-
-def fetch_tushare_valuation(
-    indices: list[str],
-    start_date: str,
-    end_date: str,
-) -> pd.DataFrame:
-    """从 Tushare index_dailybasic 获取指数直接估值。
-
-    Returns: DataFrame with columns [index_code, date, pe, pb, dividend_yield]
-    """
-    ts = TushareDataSource()
-    all_dfs: list[pd.DataFrame] = []
-
-    for idx in indices:
-        if idx not in TUSHARE_INDICES:
-            continue
-        try:
-            df = ts.get_index_valuation(idx, start_date=start_date, end_date=end_date)
-        except Exception as e:
-            logger.warning("Tushare %s: %s", idx, e)
-            continue
-        if df is None or df.empty:
-            logger.info("Tushare %s: no data [%s ~ %s]", idx, start_date, end_date)
-            continue
-
-        result = pd.DataFrame({
-            "index_code": idx,
-            "date": df.index if isinstance(df.index, pd.DatetimeIndex) else pd.to_datetime(df["date"]),
-            "pe": df.get("pe", np.nan).astype(float),
-            "pb": df.get("pb", np.nan).astype(float),
-            # Tushare index_dailybasic 只返回 pe/pe_ttm/pb/市值/换手率等，不含股息率
-            # （dv_ratio/dv_ttm 仅在个股 daily_basic 中）。此处保留列以对齐下游 schema，
-            # 值置 NaN；需要指数股息率时应走成分股聚合，而非本直连路径。
-            "dividend_yield": np.nan,
-        })
-        result = result.dropna(subset=["pe", "pb"], how="all").reset_index(drop=True)
-        if not result.empty:
-            all_dfs.append(result)
-            logger.info("Tushare %s: %d rows [%s ~ %s]", idx, len(result), start_date, end_date)
-
-    if not all_dfs:
-        return pd.DataFrame()
-
-    combined = pd.concat(all_dfs, ignore_index=True)
-    combined["date"] = pd.to_datetime(combined["date"])
-    return combined
+#
+# 2026-08-10：`fetch_tushare_valuation`（曾用 `data.tushare_adapter.
+# TushareDataSource().get_index_valuation()` 直连 Tushare index_dailybasic
+# 拿 7 个主要指数的估值）随 tushare_adapter.py 一并按用户指示直接删除，
+# 不迁移——新栈 `data/sources/` 目前没有 index_dailybasic 的等价实现。
+# 原来那 7 个指数（曾经的 TUSHARE_INDICES 常量，一并删除）现在全部走下面
+# 的成分股聚合路径（`compute_aggregation`），不再有直连估值这条更准确的
+# 路径，需要时再补。
 
 
 # ── 聚合计算（成分股估值 → 指数估值） ──────────────────────────────────
@@ -234,82 +182,13 @@ def compute_aggregation(
 
 
 # ── validate ─────────────────────────────────────────────────────────────
-
-
-def validate(
-    ds: AKShareDataSource | None = None, manager: StoreManager | None = None
-) -> dict:
-    """验证计算结果 vs AKShare 直接 PE/PB（仅 000300.SH, 000016.SH, 000905.SH）。
-
-    P5 读取切换（2026-08-06）故意不切到 `data.View`：这是拿本地计算结果
-    去跟"重新从数据源拉取的 AKShare 参考值"做交叉验证，验证的意义就在于
-    第二份数据是独立的实时拉取——换成只读本地缓存的 View 会让对拍失去意义
-    （本质是自己跟自己比），故意排除。P6-B1（2026-08-07）把
-    `AutoDataSource()`（经 `router.py` 路由，router.py 已删除）换成直接
-    构造 `AKShareDataSource()`——本来就只用它的 `get_index_valuation`，
-    路由本身没有实际意义，直接调用同一个真实网络实现，行为不变。
-    """
-    ds = ds or AKShareDataSource()
-    manager = manager or StoreManager(str(MARKET_DATA_DIR), table_registry=TABLES)
-
-    computed = manager.read("index_valuation")
-    if computed is None or computed.empty:
-        return {"error": "No computed data in index_valuation"}
-
-    # 重新从数据源拉取 AKShare 参考值
-    refs = []
-    for idx in ["000300.SH", "000016.SH", "000905.SH"]:
-        try:
-            ref = ds.get_index_valuation(idx, start_date="2020-01-01", end_date="2026-05-25")
-            if ref is not None and not ref.empty:
-                ref["index_code"] = idx
-                refs.append(ref)
-        except Exception as e:
-            logger.debug("AKShare index_valuation ref failed for %s: %s", idx, e)
-
-    if not refs:
-        return {"error": "No AKShare reference data"}
-
-    ref_df = pd.concat(refs, ignore_index=True)
-    ref_df["date"] = pd.to_datetime(ref_df["date"])
-
-    comp = computed[["index_code", "date", "pe", "pb"]].copy()
-    comp["date"] = pd.to_datetime(comp["date"])
-    ref = ref_df[["index_code", "date", "pe", "pb"]].copy()
-
-    merged = comp.merge(ref, on=["index_code", "date"], suffixes=("_comp", "_ref"))
-    if merged.empty:
-        return {"error": "No overlapping data for validation"}
-
-    merged = merged.dropna(subset=["pe_comp", "pe_ref", "pb_comp", "pb_ref"])
-    merged = merged[(merged["pe_ref"] > 0) & (merged["pe_comp"] > 0)]
-
-    if merged.empty:
-        return {"error": "No valid comparison points"}
-
-    pe_diff = (merged["pe_comp"] - merged["pe_ref"]).abs()
-    pb_diff = (merged["pb_comp"] - merged["pb_ref"]).abs()
-
-    result = {
-        "points": len(merged),
-        "mae_pe": round(pe_diff.mean(), 4),
-        "mape_pe": round((pe_diff / merged["pe_ref"] * 100).mean(), 2),
-        "mae_pb": round(pb_diff.mean(), 4),
-        "mape_pb": round((pb_diff / merged["pb_ref"].replace(0, np.nan) * 100).mean(), 2),
-        "details": [],
-    }
-
-    for _, row in merged.head(10).iterrows():
-        result["details"].append({
-            "index": row["index_code"],
-            "date": str(row["date"].date()),
-            "pe_comp": round(row["pe_comp"], 2),
-            "pe_ref": round(row["pe_ref"], 2),
-            "pb_comp": round(row["pb_comp"], 2),
-            "pb_ref": round(row["pb_ref"], 2),
-        })
-
-    return result
+#
+# 2026-08-10：`validate()`（曾用 `data.akshare_adapter.AKShareDataSource()`
+# 重新从网络拉 AKShare 参考值，与本地计算结果交叉校验）随
+# akshare_adapter.py 一并按用户指示直接删除，不迁移——新栈
+# `data/sources/akshare.py` 目前只实现新浪股票行情，没有指数估值端点，
+# 换成本地 View 会让交叉校验失去意义（自己跟自己比）。`--validate`
+# CLI 选项一并移除，需要时再补。
 
 
 # ── CLI ──────────────────────────────────────────────────────────────────
@@ -320,7 +199,6 @@ def main():
     parser.add_argument("--start", default="2018-01-01", help="起始日期")
     parser.add_argument("--end", default=datetime.now(timezone.utc).strftime("%Y-%m-%d"), help="截止日期")
     parser.add_argument("--date", help="单日模式（覆盖 --start/--end）")
-    parser.add_argument("--validate", action="store_true", help="验证 vs AKShare")
     parser.add_argument("--indices", nargs="*", default=None, help="指定指数代码")
     args = parser.parse_args()
 
@@ -328,24 +206,6 @@ def main():
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(message)s",
     )
-
-    if args.validate:
-        logger.info("=== Validation ===")
-        result = validate()
-        if "error" in result:
-            logger.error("Validation failed: %s", result["error"])
-            return 1
-        logger.info("Comparison points: %d", result["points"])
-        logger.info("PE  MAE=%.4f  MAPE=%.2f%%", result["mae_pe"], result["mape_pe"])
-        logger.info("PB  MAE=%.4f  MAPE=%.2f%%", result["mae_pb"], result["mape_pb"])
-        logger.info("Sample:")
-        for d in result["details"]:
-            logger.info(
-                "  %s %s  PE(calc=%.2f ref=%.2f)  PB(calc=%.2f ref=%.2f)",
-                d["index"], d["date"],
-                d["pe_comp"], d["pe_ref"], d["pb_comp"], d["pb_ref"],
-            )
-        return 0
 
     return _run(start=args.date or args.start, end=args.date or args.end, indices=args.indices)
 
@@ -370,17 +230,11 @@ def _run(start: str, end: str, indices: list[str] | None) -> int:
     indices = indices or INDEX_VALUATION_CODES
     manager = StoreManager(str(MARKET_DATA_DIR), table_registry=TABLES)
 
+    # 2026-08-10：tushare 直连估值路径已删除（见上方模块注释），
+    # 原来单独分流的那 7 个指数现在也走成分股聚合路径。
     combined: list[pd.DataFrame] = []
-    tushare_indices = [i for i in indices if i in TUSHARE_INDICES]
-    if tushare_indices:
-        tushare_df = fetch_tushare_valuation(tushare_indices, start, end)
-        if not tushare_df.empty:
-            combined.append(tushare_df)
-            logger.info("Tushare: %d rows", len(tushare_df))
-
-    agg_indices = [i for i in indices if i not in TUSHARE_INDICES]
-    if agg_indices:
-        agg_df = compute_aggregation(agg_indices, start, end, manager)
+    if indices:
+        agg_df = compute_aggregation(indices, start, end, manager)
         if not agg_df.empty:
             combined.append(agg_df)
             logger.info("Aggregation: %d rows", len(agg_df))

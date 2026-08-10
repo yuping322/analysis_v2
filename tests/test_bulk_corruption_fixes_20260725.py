@@ -2,7 +2,7 @@
 
 覆盖：
 1. field_mapping: 920xxx 北交所代码可解析
-2. tushare_adapter: rate-limit retry 行为
+2. （已移除，见下）
 3. （已移除，见下）
 4. cli_commands/data: --tables 参数解析 + split
 5. fetcher: stock_valuation 70% 阈值
@@ -14,11 +14,13 @@ _post_process_daily` 的日期取值（`--end` 优先于 today），随 download
 download_and_write_managed`，没有这个"下载后跑一遍派生计算"的后处理钩子，
 `compute_index_valuation` 现在由调用方显式触发，不再有"用 today 还是用
 user_end_date"这个歧义。
+
+2026-08-10：第 2 项 `TestRateLimitRetry`（TushareDataSource.
+_call_pro_with_retry）随 tushare_adapter.py 按用户指示直接删除，不迁移。
 """
 from __future__ import annotations
 
 import argparse
-from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -45,54 +47,8 @@ class TestNormalizeSymbol920BJ:
 
 
 # ── Fix 2: rate-limit retry ───────────────────────────────────────────────
-class TestRateLimitRetry:
-    def _make_adapter(self):
-        from analysis_v2.data.tushare_adapter import TushareDataSource
-        adapter = TushareDataSource.__new__(TushareDataSource)
-        adapter._pro = MagicMock()
-        adapter._token = "fake"
-        adapter._RATE_LIMIT_SLEEP_SEC = 0.01  # 测试时缩短
-        adapter._RATE_LIMIT_MAX_RETRIES = 1
-        return adapter
-
-    def test_rate_limit_triggers_one_retry_then_succeeds(self):
-        adapter = self._make_adapter()
-        success_value = MagicMock(empty=False)
-        # 通过闭包共享索引，side_effect 函数选择抛异常或返回成功值
-        call_state = {"count": 0}
-        def fake_call(**kwargs):
-            call_state["count"] += 1
-            if call_state["count"] == 1:
-                raise RuntimeError("抱歉，您访问接口(daily_basic)频率超限(500次/分钟)")
-            return success_value
-        api = MagicMock(side_effect=fake_call)
-        adapter._pro.daily_basic = api
-        with patch("analysis_v2.data.tushare_adapter.time.sleep") as sleep_mock:
-            result = adapter._call_pro_with_retry("daily_basic", ts_code="000001.SZ")
-        assert api.call_count == 2
-        assert sleep_mock.call_count == 1
-        assert result is success_value
-
-    def test_non_rate_limit_error_raised_immediately(self):
-        adapter = self._make_adapter()
-        api = MagicMock(side_effect=RuntimeError("network timeout"))
-        adapter._pro.daily_basic = api
-        with patch("analysis_v2.data.tushare_adapter.time.sleep") as sleep_mock:
-            with pytest.raises(RuntimeError, match="network timeout"):
-                adapter._call_pro_with_retry("daily_basic", ts_code="000001.SZ")
-        assert api.call_count == 1
-        assert sleep_mock.call_count == 0
-
-    def test_persistent_rate_limit_raises_after_max_retries(self):
-        adapter = self._make_adapter()
-        err = RuntimeError("频率超限")
-        api = MagicMock(side_effect=err)
-        adapter._pro.daily_basic = api
-        with patch("analysis_v2.data.tushare_adapter.time.sleep"):
-            with pytest.raises(RuntimeError, match="频率超限"):
-                adapter._call_pro_with_retry("daily_basic", ts_code="000001.SZ")
-        # 1 原始 + 1 重试 = 2 次
-        assert api.call_count == 2
+# 2026-08-10：TestRateLimitRetry（TushareDataSource._call_pro_with_retry）
+# 随 tushare_adapter.py 按用户指示直接删除，不迁移。
 
 
 # ── Fix 3: index_valuation post-processing——见模块 docstring，已随

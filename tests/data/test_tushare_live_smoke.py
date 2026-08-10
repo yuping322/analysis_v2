@@ -1,17 +1,16 @@
-"""TushareSource 的 live smoke + 与旧 adapter 的真实双跑对拍。
+"""TushareSource 的 live smoke。
 
 不依赖网络的默认 pytest 不运行本文件的实质断言——无 ANALYSIS_TUSHARE_TOKEN
-时全部 skip（与 tests/test_batch_write.py 的既有约定一致）。有 token 时才真正
-发起远程调用，验证：
+时全部 skip。有 token 时才真正发起远程调用，验证：
 
 1. data/sources/tushare.py 的 fetch() 能拿到真实数据；
-2. 与旧 analysis_v2/data/tushare_adapter.py（真实 API，独立代码路径）逐字段
-   比对完全一致——这是 stock_daily 唯一的权威对拍基线：
-   data_cache/market_data/ 里的现有数据 _source="synthetic_fixture"，是测试
-   合成数据，不能作为对拍基线（见 docs/plans/data_v2_migration_plan_20260803.md
-   P2 执行记录）；
-3. 下载→写→读的完整 data/data_download_v2 链路对真实数据同样成立，
+2. 下载→写→读的完整 data/data_download_v2 链路对真实数据同样成立，
    包括 market 域 fetch_stock_daily 的三种复权自定义编排。
+
+2026-08-10：原第 2 项"与旧 analysis_v2/data/tushare_adapter.py 逐字段双跑
+对拍"（stock_daily 唯一的权威对拍基线）随 tushare_adapter.py 按用户指示
+直接删除，不迁移——旧 adapter 这条独立参照系不存在了，见文件末尾对应
+测试函数删除处的注释。
 
 覆盖范围：stock_daily（三种复权）、adj_factor、market_spot、stock_weekly、
 stock_monthly。不含 call_auction（本 token 无 stk_auction 接口权限，见
@@ -57,59 +56,11 @@ def test_source_fetch_returns_real_stock_daily():
     assert (df["amount"] > 100_000).all()
 
 
-def test_source_matches_legacy_adapter_field_by_field():
-    """真正的双跑：新旧两条独立代码路径打同一个真实 API，逐字段必须完全一致。"""
-    _require_token()
-    import pandas as pd
-
-    from analysis_v2.data.tushare_adapter import TushareDataSource
-    from analysis_v2.data.sources.tushare import TushareSource
-
-    old = TushareDataSource()
-    old_result = old.get_stock_daily(
-        TEST_SYMBOLS, start_date=TEST_DATE, end_date=TEST_DATE, adjust="none"
-    )
-    if isinstance(old_result, dict):
-        old_df = pd.concat(
-            [df.reset_index().assign(symbol=s) for s, df in old_result.items()],
-            ignore_index=True,
-        )
-    else:
-        old_df = old_result.reset_index()
-    old_df = old_df.sort_values("symbol").reset_index(drop=True)
-
-    new_src = TushareSource()
-    new_df = new_src.fetch("stock_daily", TEST_DATE, TEST_DATE, TEST_SYMBOLS)
-    new_df = new_df.sort_values("symbol").reset_index(drop=True)
-
-    common_cols = [
-        c for c in old_df.columns if c in new_df.columns and c != "date"
-    ]
-    assert "amount" in common_cols
-    assert "volume" in common_cols
-    for col in common_cols:
-        old_v = old_df[col].astype(str).tolist()
-        new_v = new_df[col].astype(str).tolist()
-        assert old_v == new_v, f"字段 {col!r} 与旧 adapter 不一致：{old_v} vs {new_v}"
-
-
-def test_adj_factor_matches_direct_pro_api_call():
-    _require_token()
-    from analysis_v2.data.tushare_adapter import TushareDataSource
-    from analysis_v2.data.sources.tushare import TushareSource
-
-    old = TushareDataSource()
-    old._ensure_pro()
-    raw = old._pro.adj_factor(
-        ts_code=",".join(TEST_SYMBOLS), trade_date=TEST_DATE.replace("-", "")
-    )
-    raw = raw.sort_values("ts_code").reset_index(drop=True)
-
-    new_src = TushareSource()
-    new_df = new_src.fetch("adj_factor", TEST_DATE, TEST_DATE, TEST_SYMBOLS)
-    new_df = new_df.sort_values("symbol").reset_index(drop=True)
-
-    assert raw["adj_factor"].tolist() == new_df["adj_factor"].tolist()
+# 2026-08-10：test_source_matches_legacy_adapter_field_by_field /
+# test_adj_factor_matches_direct_pro_api_call（新旧两条独立代码路径打同一
+# 个真实 API 逐字段对拍）随 tushare_adapter.py 按用户指示直接删除，
+# 不迁移——"旧 adapter" 这条独立参照系已不存在，stock_daily 唯一的权威
+# 对拍基线自此没有了；本文件其余测试仍只验证新栈自身行为，不受影响。
 
 
 def test_full_pipeline_download_write_read_real_data(tmp_path):

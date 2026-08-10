@@ -100,29 +100,8 @@ def test_all_partitions_have_required_schema_columns(margin_partitions, expected
     assert not bad, f"{len(bad)} partition(s) missing required cols: {bad[:5]}"
 
 
-def test_adapter_get_margin_trading_uses_schema_columns():
-    """Static check: get_margin_trading must rename tushare raw columns to schema names."""
-    fp = pathlib.Path("analysis_v2/data/tushare_adapter.py")
-    text = fp.read_text()
-    # The rename map should include all the tushare→schema mappings
-    assert '"rzye": "margin_balance"' in text
-    assert '"rzmre": "margin_buy"' in text
-    assert '"rzche": "margin_repay"' in text
-    assert '"rqyl": "short_balance"' in text
-    assert '"rqmc": "short_sell"' in text
-    # exchange_id must be renamed to symbol
-    assert '"exchange_id": "symbol"' in text
-    # short_repay was a phantom rename — rqmcl was renamed to short_repay but
-    # schema has no short_repay column, so it gets dropped as extras. Verify
-    # the rename map does NOT include short_repay (would create phantom data).
-    assert '"rqmcl": "short_repay"' not in text
-    # Tushare extras (rqye 融券余量 / rzrqye 融资融券余额 / rqmcl 融券偿还量)
-    # must not leak through as rename targets — they should be dropped as extras.
-    # No active assertions here (the renamed `short_repay` check above covers
-    # the same ground), but the comment block documents the rationale.
-    # Drop set must include schema cols so extras get filtered
-    assert '"symbol", "date", "margin_balance", "margin_buy"' in text
-    assert '"short_sell", "_source"' in text
+# 2026-08-10：test_adapter_get_margin_trading_uses_schema_columns（读
+# tushare_adapter.py 源码校验 col_map）随该文件按用户指示直接删除，不迁移。
 
 
 def test_no_partition_uses_large_string_for_schema_cols(margin_partitions):

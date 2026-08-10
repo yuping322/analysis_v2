@@ -13,42 +13,13 @@ from analysis_v2.data.abstract_data_source import (
     DataSourceContext,
     FinancialMixin,
 )
-from analysis_v2.data.akshare_adapter import AKShareDataSource
-from analysis_v2.data.eastmoney_adapter import EastMoneyDataSource
 from analysis_v2.data.mock_adapter import MockDataSource
 from analysis_v2.factors.base import compute_factor, compute_factors
 
-
-# ============================================================
-# Fix 1: get_stock_hot_rank 重复定义 — akshare_adapter.py
-# ============================================================
-class TestFix1GetStockHotRankDuplicate:
-    """验证 AKShareDataSource 只有一个 get_stock_hot_rank 定义，且包含 date 参数。"""
-
-    def test_only_one_definition(self):
-        """AKShareDataSource 的 MRO 中只应有一个 get_stock_hot_rank 方法。"""
-        methods = [m for m in AKShareDataSource.__dict__ if m == "get_stock_hot_rank"]
-        assert len(methods) <= 1, (
-            f"Expected 0 or 1 direct definition, got {len(methods)}: {methods}"
-        )
-
-    def test_signature_has_date_param(self):
-        """get_stock_hot_rank 应包含 date: str | None = None 参数。"""
-        sig = inspect.signature(AKShareDataSource.get_stock_hot_rank)
-        assert "date" in sig.parameters, f"Missing 'date' parameter in signature: {sig}"
-        param = sig.parameters["date"]
-        assert param.default is None, (
-            f"'date' parameter default should be None, got {param.default}"
-        )
-
-    def test_returns_dataframe(self):
-        """get_stock_hot_rank 应声明返回 pd.DataFrame。"""
-        hints = get_type_hints(AKShareDataSource.get_stock_hot_rank)
-        assert hints.get("return") is pd.DataFrame or pd.DataFrame in (
-            hints.get("return", set())
-            if hasattr(hints.get("return", ""), "__args__")
-            else {hints.get("return")}
-        ), f"Return type should be pd.DataFrame, got {hints.get('return')}"
+# 2026-08-10：Fix 1（akshare_adapter.py::get_stock_hot_rank 重复定义）与
+# Fix 3（akshare/eastmoney 的 _set_datetime_index 委托基类）两个测试类
+# 按用户指示随 akshare_adapter.py/eastmoney_adapter.py 一并直接删除——
+# 两者测的都是这两个文件的内部实现细节，文件本身已不存在，无法验证。
 
 
 # ============================================================
@@ -75,63 +46,6 @@ class TestFix2GetDividendPlanDedup:
         assert "year" in sig.parameters
         assert sig.parameters["symbol"].default is None
         assert sig.parameters["year"].default is None
-
-
-# ============================================================
-# Fix 3: _set_datetime_index 行为统一 — akshare/eastmoney
-# ============================================================
-class TestFix3SetDatetimeIndex:
-    """验证 AKShare/EastMoney 的 _set_datetime_index 委托基类获得 UTC 安全处理。"""
-
-    DATES = ["2025-01-01", "2025-01-02", "2025-01-03"]
-
-    @pytest.mark.parametrize("cls", [AKShareDataSource, EastMoneyDataSource])
-    def test_delegates_to_super(self, cls):
-        """子类的实现应调用 super()._set_datetime_index()。"""
-        source = inspect.getsource(cls._set_datetime_index)
-        assert "super()._set_datetime_index" in source, (
-            f"{cls.__name__}._set_datetime_index should delegate to super"
-        )
-
-    @pytest.mark.parametrize("cls", [AKShareDataSource, EastMoneyDataSource])
-    def test_returns_sorted_datetimeindex(self, cls):
-        """结果索引应为排序后的 DatetimeIndex。"""
-        ds = cls()
-        df = pd.DataFrame(
-            {"date": ["2025-01-03", "2025-01-01", "2025-01-02"], "value": [1, 2, 3]}
-        )
-        result = ds._set_datetime_index(df)
-        assert isinstance(result.index, pd.DatetimeIndex)
-        assert (
-            result.index == pd.to_datetime(["2025-01-01", "2025-01-02", "2025-01-03"])
-        ).all()
-
-    @pytest.mark.parametrize("cls", [AKShareDataSource, EastMoneyDataSource])
-    def test_base_class_compatible_output(self, cls):
-        """子类输出应与基类输出的索引类型一致。"""
-        ds = cls()
-        mock = MockDataSource(seed=42)
-        df = pd.DataFrame({"date": self.DATES, "value": [1, 2, 3]})
-        child_result = ds._set_datetime_index(df.copy())
-        base_result = mock._set_datetime_index(df.copy())
-        assert isinstance(child_result.index, type(base_result.index))
-        assert child_result.index.dtype == base_result.index.dtype
-
-    @pytest.mark.parametrize("cls", [AKShareDataSource, EastMoneyDataSource])
-    def test_empty_df(self, cls):
-        """空 DataFrame 应返回空 DataFrame。"""
-        ds = cls()
-        result = ds._set_datetime_index(pd.DataFrame())
-        assert isinstance(result, pd.DataFrame)
-        assert result.empty
-
-    @pytest.mark.parametrize("cls", [AKShareDataSource, EastMoneyDataSource])
-    def test_none_df(self, cls):
-        """None 输入应返回空 DataFrame。"""
-        ds = cls()
-        result = ds._set_datetime_index(None)
-        assert isinstance(result, pd.DataFrame)
-        assert result.empty
 
 
 # ============================================================
@@ -306,19 +220,9 @@ class TestImportsClean:
         """abstract_data_source.py 无导入错误。"""
         import analysis_v2.data.abstract_data_source
 
-    def test_akshare_adapter_imports(self):
-        """akshare_adapter.py 无导入错误（仅验证语法不会报错）。"""
-        try:
-            import analysis_v2.data.akshare_adapter
-        except Exception as e:
-            # May fail if akshare not installed; that's OK
-            if "No module named" in str(e) and "akshare" in str(e):
-                pytest.skip("akshare not installed")
-            raise
-
-    def test_eastmoney_adapter_imports(self):
-        """eastmoney_adapter.py 无导入错误。"""
-        import analysis_v2.data.eastmoney_adapter
+    # 2026-08-10：test_akshare_adapter_imports/test_eastmoney_adapter_imports
+    # 按用户指示随 akshare_adapter.py/eastmoney_adapter.py 一并直接删除
+    # ——文件已不存在，无法验证"能否正常导入"。
 
     def test_factors_base_imports(self):
         """factors/base.py 无导入错误。"""

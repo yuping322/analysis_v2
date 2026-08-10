@@ -32,13 +32,12 @@ class TestAbstractMethodSignatureLSP:
     （这会破坏调用方对参数位置的隐含假设）。
     """
 
+    # 2026-08-10：akshare/eastmoney/tushare 三个 adapter 按用户指示直接
+    # 删除，不迁移，从检查列表移除。
     REQUIRED_ADAPTERS = [
-        ("analysis_v2.data.akshare_adapter", "AKShareDataSource"),
         ("analysis_v2.data.baostock_adapter", "BaoStockDataSource"),
         ("analysis_v2.data.bigquant_data_adapter", "BigQuantDataSource"),
-        ("analysis_v2.data.eastmoney_adapter", "EastMoneyDataSource"),
         ("analysis_v2.data.efinance_adapter", "EFinanceDataSource"),
-        ("analysis_v2.data.tushare_adapter", "TushareDataSource"),
     ]
 
     @pytest.fixture(scope="class")

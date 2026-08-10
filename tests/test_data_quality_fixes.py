@@ -1,42 +1,23 @@
 """测试数据质量修复方案中已实施的 6 项修复。
 
 Fix 1: _align_read_schema — 读侧 schema 对齐 (core/store/manager.py)
-Fix 2: fund_portfolio 列映射修正 (data/tushare_adapter.py)
+Fix 2: fund_portfolio 列映射修正 (data/tushare_adapter.py，2026-08-10 随该
+       文件按用户指示直接删除，不迁移)
 Fix 3: ANALYST_REPORT schema 清理 (schemas/news_event.py)
 Fix 4: consolidate_partitions 合并脚本 (scripts/migrate/consolidate_partitions.py)
 Fix 5: AtomicWriter 旧文件清理 (core/store/parquet.py)
-Fix 6: normalize_symbol bug 修复 (data/tushare_adapter.py)
+Fix 6: normalize_symbol bug 修复 (data/tushare_adapter.py，同上一并删除)
 """
 
 from __future__ import annotations
 
-import ast
-from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
-
-
-# --- Helper for creating mock TushareDataSource instances ---
-
-
-def _make_mock_adapter():
-    """Create a TushareDataSource with mocked _pro and key methods.
-
-    Uses real functions (not MagicMock) for _normalize_symbol and
-    _normalize_date to avoid pandas apply/concat issues with MagicMock objects.
-    """
-    from analysis_v2.data.tushare_adapter import TushareDataSource
-
-    adapter = TushareDataSource.__new__(TushareDataSource)
-    adapter._pro = MagicMock()
-    adapter._normalize_symbol = lambda x: x
-    adapter._normalize_date = lambda x: x
-    return adapter
 
 
 # --- Fix 1: _align_read_schema tests ---
@@ -152,46 +133,9 @@ class TestAlignReadSchema:
         assert "new_field" in result.columns
 
 
-# --- Fix 2: fund_portfolio column mapping ---
-
-
-class TestFundPortfolioMapping:
-    """fund_portfolio 列映射修正 —— Fix 2."""
-
-    def test_column_mapping(self):
-        """验证 get_fund_portfolio 将 tushare 原始列映射到注册 schema。"""
-        adapter = _make_mock_adapter()
-
-        raw_df = pd.DataFrame({
-            "ts_code": ["000001.SZ.OF"],
-            "ann_date": ["2025-03-31"],
-            "end_date": ["2025-03-31"],
-            "symbol": ["000001.SZ"],
-            "mkv": [12345678.0],
-            "amount": [500000.0],
-            "stk_mkv_ratio": [0.0523],
-        })
-        adapter._pro.fund_portfolio.return_value = raw_df
-
-        result = adapter.get_fund_portfolio("000001.SZ.OF")
-
-        assert len(result) == 1
-        assert "weight" in result.columns
-        assert "market_value" in result.columns
-        assert "shares" in result.columns
-        assert result.index.name == "date"
-
-        assert result["weight"].iloc[0] == 0.0523
-        assert result["market_value"].iloc[0] == 12345678.0
-        assert result["shares"].iloc[0] == 500000.0
-
-    def test_empty_result(self):
-        """空 DataFrame 直接返回。"""
-        adapter = _make_mock_adapter()
-        adapter._pro.fund_portfolio.return_value = None
-
-        result = adapter.get_fund_portfolio("000001.SZ.OF")
-        assert result.empty
+# 2026-08-10：Fix 2（TestFundPortfolioMapping，
+# TushareDataSource.get_fund_portfolio 列映射）随 tushare_adapter.py
+# 按用户指示直接删除，不迁移。
 
 
 # --- Fix 3: ANALYST_REPORT schema cleanup ---
@@ -443,100 +387,9 @@ class TestAtomicWriterCleanup:
         assert len(list(part_b.glob("*.parquet"))) == 1
 
 
-# --- Fix 6: normalize_symbol bug fix ---
-
-
-class TestDividendDetailNormalizeSymbol:
-    """get_dividend_detail 中 normalize_symbol 修复 —— Fix 6."""
-
-    def test_uses_method_not_bare_function(self):
-        """验证 get_dividend_detail 中 ts_code 列使用 self._normalize_symbol。"""
-        tushare_path = (
-            Path(__file__).parent.parent
-            / "analysis_v2" / "data" / "tushare_adapter.py"
-        )
-        source = tushare_path.read_text()
-        tree = ast.parse(source)
-
-        found_method = False
-        for node in ast.walk(tree):
-            if isinstance(node, ast.FunctionDef) and node.name == "get_dividend_detail":
-                found_method = True
-                found_self_normalize = False
-                found_bare_normalize = False
-
-                for child in ast.walk(node):
-                    if isinstance(child, ast.Call):
-                        if (
-                            isinstance(child.func, ast.Attribute)
-                            and child.func.attr == "apply"
-                        ):
-                            for arg in child.args:
-                                if isinstance(arg, ast.Attribute):
-                                    if arg.attr == "_normalize_symbol":
-                                        if (
-                                            isinstance(arg.value, ast.Name)
-                                            and arg.value.id == "self"
-                                        ):
-                                            found_self_normalize = True
-                                        else:
-                                            found_bare_normalize = True
-                                elif (
-                                    isinstance(arg, ast.Name)
-                                    and arg.id == "normalize_symbol"
-                                ):
-                                    found_bare_normalize = True
-
-                assert found_self_normalize, (
-                    "get_dividend_detail should use self._normalize_symbol"
-                )
-                assert not found_bare_normalize, (
-                    "get_dividend_detail uses bare normalize_symbol "
-                    "(should use self._normalize_symbol)"
-                )
-                return
-
-        pytest.fail("get_dividend_detail method not found in tushare_adapter.py")
-
-    def test_column_mapping(self):
-        """验证 get_dividend_detail 的列映射。"""
-        adapter = _make_mock_adapter()
-
-        raw_df = pd.DataFrame({
-            "ts_code": ["000001.SZ"],
-            "ann_date": ["2025-06-01"],
-            "ex_date": ["2025-06-05"],
-            "stk_div": [0.5],
-            "stk_bo_rate": [0.2],
-            "stk_co_rate": [0.1],
-            "div_proc": ["实施"],
-            "cash_div": [0.3],
-        })
-        adapter._pro.dividend.return_value = raw_df
-
-        result = adapter.get_dividend_detail("000001.SZ", "2025-01-01", "2025-06-01")
-
-        assert len(result) == 1
-        assert "ex_date" in result.columns, f"ex_date should be from API (not ann_date): {result.columns.tolist()}"
-        assert "ann_date" in result.columns, f"ann_date should be preserved: {result.columns.tolist()}"
-        assert result["ex_date"].iloc[0] == "2025-06-05", "ex_date must match API value, not ann_date"
-        assert "stock_div" in result.columns
-        assert "transfer_div" in result.columns
-        assert "bonus_distribution" in result.columns
-        assert "div_describe" in result.columns
-        assert "symbol" in result.columns
-
-        assert result["stock_div"].iloc[0] == 0.5
-        assert result["transfer_div"].iloc[0] == 0.2
-        assert result["div_describe"].iloc[0] == "实施"
-
-    def test_empty_result(self):
-        """空 DataFrame 直接返回。"""
-        adapter = _make_mock_adapter()
-        adapter._pro.dividend.return_value = None
-
-        result = adapter.get_dividend_detail("000001.SZ")
-        assert result.empty
+# 2026-08-10：Fix 6（TestDividendDetailNormalizeSymbol，
+# TushareDataSource.get_dividend_detail）随 tushare_adapter.py 按用户
+# 指示直接删除，不迁移。
 
 
 # --- Fix 1 补充：_cast_column 单元测试 ---

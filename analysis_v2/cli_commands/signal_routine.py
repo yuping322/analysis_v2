@@ -15,8 +15,6 @@ import time
 from pathlib import Path  # noqa: TC003
 from typing import Any
 
-import pandas as pd
-
 from analysis_v2.core.config import TEMP_REPORTS_DIR
 from analysis_v2.core.run_context import get_run_context
 from analysis_v2.core.stock_pools import get_stock_pool
@@ -24,7 +22,6 @@ from analysis_v2.signals.base import SignalRegistry
 from analysis_v2.signals.batch import (
     BatchSignalScanner,
     SymbolScan,
-    TushareBatchDataSource,
 )
 
 logger = logging.getLogger(__name__)
@@ -102,34 +99,16 @@ def _load_star_symbols() -> list[str]:
 def _load_tushare_index_pool(
     index_code: str, pool_date: str | None
 ) -> tuple[list[str], str | None]:
-    """在路由没有成分快照时，按最新 index_weight 解析一次。"""
-    try:
-        from analysis_v2.data.tushare_adapter import TushareDataSource  # noqa: PLC0415
+    """在路由没有成分快照时，按最新 index_weight 解析一次。
 
-        source = TushareDataSource()
-        frame = source.get_index_weight(index_code, date=pool_date)
-    except Exception as exc:
-        logger.warning("Tushare pool fallback failed for %s: %s", index_code, exc)
-        return [], None
-    if frame is None or frame.empty or "con_code" not in frame.columns:
-        return [], None
-
-    frame = frame.copy()
-    if not isinstance(frame.index, pd.DatetimeIndex):
-        frame.index = pd.to_datetime(frame.index, errors="coerce")
-    frame = frame.loc[frame.index.notna()]
-    if frame.empty:
-        return [], None
-    latest = pd.Timestamp(pool_date) if pool_date else frame.index.max()
-    # Exact-date queries return an exact index; historical queries use the latest
-    # available constituent snapshot not later than the requested date.
-    frame = frame.loc[frame.index <= latest]
-    if frame.empty:
-        return [], None
-    effective_date = frame.index.max()
-    current = frame.loc[frame.index == effective_date, "con_code"]
-    symbols = sorted({str(v).upper() for v in current.dropna().tolist()})
-    return symbols, effective_date.strftime("%Y-%m-%d")
+    2026-08-10：曾用 `data.tushare_adapter.TushareDataSource()` 直连
+    Tushare index_weight 端点，按用户指示直接删除，不迁移——本地无成分
+    快照时直接返回空，与下面 `except` 分支已有的降级行为一致。需要时再补
+    一条真正的实时兜底（例如新栈 `data/sources/` 的等价实现）。
+    """
+    del pool_date
+    logger.warning("Tushare pool fallback 已删除, %s 本地无快照时返回空", index_code)
+    return [], None
 
 
 def resolve_pools(
@@ -204,17 +183,11 @@ def _data_source(
         from analysis_v2.data import build_production_view  # noqa: PLC0415
 
         return build_production_view()
-    if name == "tushare":
-        from analysis_v2.data.tushare_adapter import TushareDataSource  # noqa: PLC0415
-
-        # Fetch the whole market once per trade day, then serve all signal
-        # calls from memory.  This avoids one upstream request per symbol.
-        return TushareBatchDataSource(
-            TushareDataSource(),
-            symbols,
-            end_date=end_date,
-            history_bars=history_bars,
-        )
+    # "tushare"（曾用 tushare_adapter.TushareDataSource 批量预取）已在
+    # 2026-08-10 随 tushare_adapter.py 一并按用户指示直接删除，不迁移——
+    # 落到跟 "auto" 一样未显式处理、返回 None 的降级路径（BatchSignalScanner
+    # 自带默认数据源）。需要时再补。
+    del symbols, end_date, history_bars
     return None
 
 
@@ -494,13 +467,17 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         "--source",
         choices=["storage", "auto", "tushare"],
         default="storage",
-        help="行情来源：storage 默认只读本地缓存，auto 使用路由，tushare 按交易日批量预取",
+        help=(
+            "行情来源：storage 默认只读本地缓存；auto/tushare 均未显式实现"
+            "（tushare 批量预取已随旧 adapter 删除，2026-08-10），落到"
+            " BatchSignalScanner 自带默认数据源"
+        ),
     )
     routine.add_argument(
         "--history-bars",
         type=int,
         default=320,
-        help="tushare 批量预取的历史交易日数量（默认 320）",
+        help="历史交易日数量（默认 320；tushare 批量预取路径已删除，当前未使用）",
     )
     routine.add_argument(
         "--recent-days",

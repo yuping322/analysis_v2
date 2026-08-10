@@ -147,88 +147,15 @@ class CacheSource:
 def cross_validate_api(
     symbols: list[str], tables: list[str], tolerance: float = 0.05
 ) -> dict[str, Any]:
-    from analysis_v2.data.akshare_adapter import AKShareDataSource
-    from analysis_v2.data.eastmoney_adapter import EastMoneyDataSource
-
-    sources = {}
-    for name, cls in [
-        ("AKShare", AKShareDataSource),
-        ("EastMoney", EastMoneyDataSource),
-    ]:
-        try:
-            sources[name] = cls()
-        except Exception as e:
-            logger.warning("初始化 %s 失败: %s", name, e)
-
-    if len(sources) < 2:
-        logger.warning("可用 API 数据源不足, 跳过交叉验证")
-        return {}
-
-    field_agreement: dict[str, list[float]] = {}
-    source_pairs: dict[str, list[float]] = {}
-
-    for symbol in symbols:
-        for table in tables:
-            valid = {}
-            for src_name, ds in sources.items():
-                try:
-                    df = ds.get_financial(symbol, table, "quarterly")
-                    if df is not None and not df.empty:
-                        std_fields = [
-                            c for c in ALL_FIELDS.get(table, []) if c in df.columns
-                        ]
-                        valid[src_name] = (df, std_fields)
-                except Exception:
-                    pass
-            if len(valid) < 2:
-                continue
-            common = set.intersection(*[set(f) for _, f in valid.values()])
-            key_fields = [f for f in common if f in ALL_FIELDS.get(table, [])]
-            for field in key_fields:
-                values = {}
-                for src_name, (df, _) in valid.items():
-                    s = df[field].dropna()
-                    if not s.empty:
-                        v = float(s.iloc[-1])
-                        if v != 0:
-                            values[src_name] = v
-                if len(values) < 2:
-                    continue
-                src_list = list(values.keys())
-                agree = 0
-                total = 0
-                for i in range(len(src_list)):
-                    for j in range(i + 1, len(src_list)):
-                        total += 1
-                        v1, v2 = values[src_list[i]], values[src_list[j]]
-                        if max(abs(v1), abs(v2)) == 0:
-                            continue
-                        if abs(v1 - v2) / max(abs(v1), abs(v2)) <= tolerance:
-                            agree += 1
-                if field not in field_agreement:
-                    field_agreement[field] = []
-                field_agreement[field].append(agree / total if total > 0 else 0)
-                for i, s1 in enumerate(src_list):
-                    for s2 in src_list[i + 1 :]:
-                        pk = f"{s1}|{s2}"
-                        if pk not in source_pairs:
-                            source_pairs[pk] = []
-                        v1, v2 = values[s1], values[s2]
-                        if max(abs(v1), abs(v2)) != 0:
-                            source_pairs[pk].append(
-                                1.0
-                                if abs(v1 - v2) / max(abs(v1), abs(v2)) <= tolerance
-                                else 0.0
-                            )
-
-    return {
-        "field_agreement": {
-            f: round(sum(r) / len(r) * 100, 1) for f, r in field_agreement.items()
-        },
-        "source_pairs": {
-            p: round(sum(r) / len(r) * 100, 1) for p, r in source_pairs.items()
-        },
-    }
+    """2026-08-10：曾用的 AKShare/EastMoney 交叉验证源
+    （akshare_adapter.py/eastmoney_adapter.py）按用户指示直接删除，
+    不迁移——新栈 `data/sources/` 目前没有对应的 get_financial 实时抓取
+    实现。跟原来"可用 API 数据源不足"分支复用同一个空结果返回值，
+    上游 `run_verify_data_quality` 不需要改动。需要交叉验证时再补。
+    """
+    del symbols, tables, tolerance
+    logger.warning("AKShare/EastMoney 交叉验证源已删除, 跳过交叉验证")
+    return {}
 
 
 def run_verify_data_quality(

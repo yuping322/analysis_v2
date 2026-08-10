@@ -16,13 +16,13 @@ import pytest
 class TestDataSourceRequiredMethods:
     """Verify all required abstract methods exist in adapters."""
 
+    # 2026-08-10：akshare/eastmoney/tushare 三个 adapter 按用户指示直接
+    # 删除，不迁移，从参数化列表移除。
     @pytest.mark.parametrize(
         "module_name,class_name",
         [
-            ("akshare_adapter", "AKShareDataSource"),
             ("baostock_adapter", "BaoStockDataSource"),
             ("bigquant_data_adapter", "BigQuantDataSource"),
-            ("eastmoney_adapter", "EastMoneyDataSource"),
             ("efinance_adapter", "EFinanceDataSource"),
             ("jk2bt_data_adapter", "Jk2btDataAdapter"),
             ("joinquant_adapter", "JoinQuantDataSource"),
@@ -33,7 +33,6 @@ class TestDataSourceRequiredMethods:
             ("ricequant_adapter", "RiceQuantDataSource"),
             ("thsquant_adapter", "THSQuantDataSource"),
             ("tickflow_adapter", "TickFlowDataSource"),
-            ("tushare_adapter", "TushareDataSource"),
         ],
     )
     def test_adapter_has_required_methods(self, module_name, class_name):
@@ -82,13 +81,13 @@ class TestDataSourceRequiredMethods:
 class TestDataSourceGetIndexComponentsContract:
     """get_index_components contract: date parameter must be required (no default)."""
 
+    # 2026-08-10：akshare/eastmoney/tushare 三个 adapter 按用户指示直接
+    # 删除，不迁移，从参数化列表移除。
     @pytest.mark.parametrize(
         "module_name,class_name",
         [
-            ("akshare_adapter", "AKShareDataSource"),
             ("baostock_adapter", "BaoStockDataSource"),
             ("bigquant_data_adapter", "BigQuantDataSource"),
-            ("eastmoney_adapter", "EastMoneyDataSource"),
             ("efinance_adapter", "EFinanceDataSource"),
             ("jk2bt_data_adapter", "Jk2btDataAdapter"),
             ("joinquant_adapter", "JoinQuantDataSource"),
@@ -99,7 +98,6 @@ class TestDataSourceGetIndexComponentsContract:
             ("ricequant_adapter", "RiceQuantDataSource"),
             ("thsquant_adapter", "THSQuantDataSource"),
             ("tickflow_adapter", "TickFlowDataSource"),
-            ("tushare_adapter", "TushareDataSource"),
         ],
     )
     def test_get_index_components_date_is_required(self, module_name, class_name):

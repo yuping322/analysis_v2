@@ -88,13 +88,19 @@ def _warm_tushare_cache(ds, symbol: str, dates: list[str]):
 
 
 def _ensure_ds():
-    """Ensure DataSourceContext is initialized with EastMoney (avoids slow router/storage)."""
-    import importlib
+    """Ensure DataSourceContext is initialized with a fast local-cache data source.
 
+    2026-08-10：曾用 `data.eastmoney_adapter.EastMoneyDataSource()`
+    显式绕开当年"慢 router/storage"，按用户指示随 eastmoney_adapter.py
+    一并直接删除，不迁移——router.py/storage.py 早在 P6-B1
+    （2026-08-07）就已删除，这条注释描述的场景本身已经过时。换成新栈
+    `build_production_view()`（只读本地 parquet 缓存），比当年绕开的
+    路径更快，不是退化。
+    """
     from ..core.data_context import DataSourceContext
+    from ..data import build_production_view
 
-    mod = importlib.import_module("analysis_v2.data.eastmoney_adapter")
-    ds = mod.EastMoneyDataSource()
+    ds = build_production_view()
     DataSourceContext.set_data_source(ds)
     return ds
 

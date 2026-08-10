@@ -6,42 +6,23 @@ universe 路由时假设所有 schema 已标注 universe，但 commodity_futures
 §5.3 的四项断言固化为 CI 常驻检查：
 
 1. 每张表的 universe 在 get_symbols_for_universe 支持集合内（不触发静默 fallback）
-2. 每张表的 provider_method 至少在 5 个主 adapter 之一上实现
-3. partition_by 列在 schema 中
-4. 无 provider_method 的表必须有 custom handler / custom_storage / 显式豁免
+2. partition_by 列在 schema 中
+3. 无 provider_method 的表必须有 custom handler / custom_storage / 显式豁免
+
+（原第 2 项"provider_method 至少在 5 个主 adapter 之一上实现"已于
+2026-08-10 退役，见下方 TestProviderMethodIntegrity 处注释。）
 """
 
 from __future__ import annotations
-
-import importlib
-import inspect
 
 import pytest
 
 from analysis_v2.schemas import TABLES
 from analysis_v2.core.symbols import SUPPORTED_UNIVERSES
 
-MAIN_ADAPTERS = [
-    ("analysis_v2.data.tushare_adapter", "TushareDataSource"),
-    ("analysis_v2.data.akshare_adapter", "AKShareDataSource"),
-    ("analysis_v2.data.baostock_adapter", "BaoStockDataSource"),
-    ("analysis_v2.data.eastmoney_adapter", "EastMoneyDataSource"),
-    ("analysis_v2.data.efinance_adapter", "EFinanceDataSource"),
-]
-
 # 无 provider_method 但有合法带外写入路径的表（显式台账，新增需附理由）
 # - news_raw: 由 analysis_v2/data/news/raw_collector.py 独立采集写入
 NO_PROVIDER_ALLOWLIST = {"news_raw"}
-
-
-@pytest.fixture(scope="module")
-def adapter_method_names() -> set[str]:
-    names: set[str] = set()
-    for mod_name, cls_name in MAIN_ADAPTERS:
-        mod = importlib.import_module(mod_name)
-        cls = getattr(mod, cls_name)
-        names |= {n for n, _ in inspect.getmembers(cls, inspect.isfunction)}
-    return names
 
 
 class TestUniverseIntegrity:
@@ -64,22 +45,20 @@ class TestUniverseIntegrity:
             assert isinstance(result, list), f"{universe} -> {type(result)}"
 
 
-class TestProviderMethodIntegrity:
-    def test_provider_method_implemented_somewhere(
-        self, adapter_method_names: set[str]
-    ) -> None:
-        missing = [
-            (name, t.provider_method)
-            for name, t in TABLES.list_all().items()
-            if t.provider_method and t.provider_method not in adapter_method_names
-        ]
-        assert not missing, f"provider_method not implemented in any adapter: {missing}"
-
-    # P6-B1（2026-08-07）：test_no_provider_tables_have_write_path 删除——
-    # 依赖 `data_download/fetcher.py::_table_handlers`（已删除）判断"无
-    # provider_method 的表是否有带外写入路径"，legacy fetcher 的 handler
-    # 登记表不再存在，这条检查失去了数据来源。新栈侧的等价覆盖度
-    # 追踪见 cli_commands/data.py::_v2_supported_tables()。
+# P6-B1（2026-08-07）：test_no_provider_tables_have_write_path 删除——
+# 依赖 `data_download/fetcher.py::_table_handlers`（已删除）判断"无
+# provider_method 的表是否有带外写入路径"，legacy fetcher 的 handler
+# 登记表不再存在，这条检查失去了数据来源。新栈侧的等价覆盖度
+# 追踪见 cli_commands/data.py::_v2_supported_tables()。
+#
+# 2026-08-10：TestProviderMethodIntegrity::
+# test_provider_method_implemented_somewhere 同样删除——检查的是
+# "provider_method 是否在 5 个主 adapter（tushare/akshare/baostock/
+# eastmoney/efinance）之一上实现"，其中 tushare/akshare/eastmoney 三个
+# 按用户指示直接删除，不迁移；只留 baostock/efinance 两个会让检查名不
+# 副实（大部分 provider_method 现在实际由新栈 data/sources/ 提供，不在
+# 这两个仅剩的旧 adapter 上），同样"失去了数据来源"，与上面 P6-B1 的
+# 理由一致，一并退役。
 
 
 class TestSchemaShape:

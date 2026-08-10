@@ -144,57 +144,11 @@ class TestSentimentScorerInterface:
 # Data Source Fixes
 # ═══════════════════════════════════════════════════════════════
 
-class TestStockHotRankFix:
-    def test_get_stock_hot_rank_returns_symbol(self):
-        from analysis_v2.data.akshare_adapter import AKShareDataSource
-
-        ds = AKShareDataSource()
-        df = ds.get_stock_hot_rank()
-        if df.empty:
-            pytest.skip("AKShare API not available")
-        assert "symbol" in df.columns, "symbol column missing"
-        assert "hot_rank" in df.columns, "hot_rank column missing"
-        assert df["symbol"].iloc[0] is not None
-        assert not all(df["symbol"] == "000665"), "hardcoded bug still present"
-
-    def test_stock_hot_rank_not_hardcoded(self):
-        from analysis_v2.data.akshare_adapter import AKShareDataSource
-
-        ds = AKShareDataSource()
-        df = ds.get_stock_hot_rank()
-        if df.empty:
-            pytest.skip("AKShare API not available")
-        symbols = df["symbol"].unique().tolist()
-        assert "000665" not in symbols, "hardcoded 000665 still present"
-        assert len(symbols) > 1, "only one symbol, likely hardcoded"
-
-
-class TestPolicyNewsFallback:
-    def test_policy_news_akshare_returns_dataframe(self):
-        from analysis_v2.data.akshare_adapter import AKShareDataSource
-
-        ds = AKShareDataSource()
-        result = ds._fetch_policy_news_fallback()
-        assert isinstance(result, pd.DataFrame)
-        if not result.empty:
-            expected = {"pub_date", "title", "org", "ptype", "url"}
-            assert expected.issubset(set(result.columns)), (
-                f"missing columns: {expected - set(result.columns)}"
-            )
-
-
-class TestPerformanceForecastDateFilter:
-    def test_performance_forecast_filters_by_date(self):
-        from analysis_v2.data.akshare_adapter import AKShareDataSource
-
-        ds = AKShareDataSource()
-        df = ds.get_performance_forecast("600519", start_date="2026-01-01", end_date="2026-06-30")
-        if df.empty:
-            pytest.skip("AKShare API not available")
-        if "announce_date" in df.columns:
-            dates = pd.to_datetime(df["announce_date"])
-            assert (dates >= "2026-01-01").all()
-            assert (dates <= "2026-06-30").all()
+# 2026-08-10：TestStockHotRankFix/TestPolicyNewsFallback/
+# TestPerformanceForecastDateFilter（均直连 akshare_adapter.
+# AKShareDataSource 的 get_stock_hot_rank/_fetch_policy_news_fallback/
+# get_performance_forecast）随 akshare_adapter.py 按用户指示直接删除，
+# 不迁移。
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -239,23 +193,6 @@ class TestSentimentScorerIntegration:
         assert "sentiment_zscore" in result.columns
 
 
-@pytest.mark.slow
-class TestRealDataSourceSmoke:
-    def test_stock_hot_rank_has_valid_data(self):
-        from analysis_v2.data.akshare_adapter import AKShareDataSource
-
-        ds = AKShareDataSource()
-        df = ds.get_stock_hot_rank()
-        if df.empty:
-            pytest.skip("AKShare API not available")
-        assert len(df) > 0
-        assert df["hot_rank"].min() >= 1
-
-    def test_policy_news_has_titles(self):
-        from analysis_v2.data.akshare_adapter import AKShareDataSource
-
-        ds = AKShareDataSource()
-        df = ds._fetch_policy_news_fallback()
-        if df.empty:
-            pytest.skip("Caixin API not available")
-        assert df["title"].notna().all()
+# 2026-08-10：TestRealDataSourceSmoke（AKShareDataSource 的
+# get_stock_hot_rank/_fetch_policy_news_fallback 真实数据冒烟）随
+# akshare_adapter.py 按用户指示直接删除，不迁移。

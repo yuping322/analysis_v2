@@ -18,94 +18,9 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 
 
-# ─────────────────────────────────────────────────────────────────── Bug C ──
-
-
-class TestProcessBatchDailyQfqIdentity:
-    """Bug C: 单日批次 qfq OHLC 必须等于 raw OHLC。"""
-
-    def test_qfq_single_day_returns_raw_prices(self):
-        from analysis_v2.data.tushare_adapter import TushareDataSource
-
-        adapter = TushareDataSource.__new__(TushareDataSource)
-        adapter._pro = MagicMock()
-        # adj_factor 必须不缺失，否则走 NaN 分支
-        adj_df = pd.DataFrame(
-            {
-                "ts_code": ["000001.SZ", "600519.SH"],
-                "adj_factor": [139.0, 835.0],
-            }
-        )
-        adapter._pro.adj_factor = MagicMock(return_value=adj_df)
-        adapter._normalize_date = MagicMock(return_value="20260708")
-
-        raw = pd.DataFrame(
-            {
-                "ts_code": ["000001.SZ", "600519.SH"],
-                "trade_date": ["20260708", "20260708"],
-                "open": [10.44, 1188.77],
-                "high": [10.63, 1199.30],
-                "low": [10.34, 1180.10],
-                "close": [10.60, 1199.30],
-                "vol": [950760.0, 25776.0],
-                "amount": [1007805.6, 3091315.7],
-                "pct_chg": [0.0, 0.0],
-            }
-        )
-
-        result = adapter._process_batch_daily(
-            batch_df=raw,
-            symbols=["000001.SZ", "600519.SH"],
-            date="2026-07-08",
-            adjust="qfq",
-        )
-
-        for sym, expected_close in [("000001.SZ", 10.60), ("600519.SH", 1199.30)]:
-            df = result[sym]
-            assert abs(df["close"].iloc[0] - expected_close) < 1e-6, (
-                f"{sym} qfq close should equal raw close {expected_close}, "
-                f"got {df['close'].iloc[0]}"
-            )
-
-    def test_hfq_multiplies_by_adj_factor(self):
-        from analysis_v2.data.tushare_adapter import TushareDataSource
-
-        adapter = TushareDataSource.__new__(TushareDataSource)
-        adapter._pro = MagicMock()
-        adj_df = pd.DataFrame(
-            {
-                "ts_code": ["000001.SZ"],
-                "adj_factor": [200.0],
-            }
-        )
-        adapter._pro.adj_factor = MagicMock(return_value=adj_df)
-        adapter._normalize_date = MagicMock(return_value="20260708")
-
-        raw = pd.DataFrame(
-            {
-                "ts_code": ["000001.SZ"],
-                "trade_date": ["20260708"],
-                "open": [10.0],
-                "high": [11.0],
-                "low": [9.0],
-                "close": [10.5],
-                "vol": [1000.0],
-                "amount": [1000.0],
-                "pct_chg": [0.0],
-            }
-        )
-
-        result = adapter._process_batch_daily(
-            batch_df=raw,
-            symbols=["000001.SZ"],
-            date="2026-07-08",
-            adjust="hfq",
-        )
-
-        df = result["000001.SZ"]
-        # hfq = raw * adj_factor
-        assert abs(df["close"].iloc[0] - 10.5 * 200.0) < 1e-6
-        assert abs(df["open"].iloc[0] - 10.0 * 200.0) < 1e-6
+# 2026-08-10：Bug C（TestProcessBatchDailyQfqIdentity，
+# TushareDataSource._process_batch_daily）随 tushare_adapter.py 按用户
+# 指示直接删除，不迁移。
 
 
 # ─────────────────────────────────────────────────────────────────── Bug D ──

@@ -152,11 +152,12 @@ except ImportError:
     MootdxDataSource = None  # type: ignore
 
 # 数据源适配器（懒加载 - 避免导入 akshare 触发 py_mini_racer dlsym 崩溃）
+#
+# 2026-08-10：akshare_adapter.py/tushare_adapter.py/eastmoney_adapter.py
+# 三个文件按用户指示直接删除（不迁移剩余的 6 个实时/交叉校验调用点，
+# 需要时再单独处理），懒加载条目一并移除。
 _ADAPTER_CLASSES = {
-    "AKShareDataSource": "akshare_adapter",
-    "EastMoneyDataSource": "eastmoney_adapter",
     "BaoStockDataSource": "baostock_adapter",
-    "TushareDataSource": "tushare_adapter",
     "EFinanceDataSource": "efinance_adapter",
     "NewsNowDataSource": "newsnow_adapter",
 }
@@ -180,22 +181,10 @@ def _ensure_initialized() -> None:
         def _init_and_register(name: str, ds_instance) -> None:
             DataSourceContext.set_data_source(ds_instance)
 
-        if DEFAULT_DATA_SOURCE == "akshare":
-            from .akshare_adapter import AKShareDataSource
-
-            _init_and_register("akshare", AKShareDataSource())
-        elif DEFAULT_DATA_SOURCE == "eastmoney":
-            from .eastmoney_adapter import EastMoneyDataSource
-
-            _init_and_register("eastmoney", EastMoneyDataSource())
-        elif DEFAULT_DATA_SOURCE == "baostock":
+        if DEFAULT_DATA_SOURCE == "baostock":
             from .baostock_adapter import BaoStockDataSource
 
             _init_and_register("baostock", BaoStockDataSource())
-        elif DEFAULT_DATA_SOURCE == "tushare":
-            from .tushare_adapter import TushareDataSource
-
-            _init_and_register("tushare", TushareDataSource())
         elif DEFAULT_DATA_SOURCE == "efinance":
             from .efinance_adapter import EFinanceDataSource
 

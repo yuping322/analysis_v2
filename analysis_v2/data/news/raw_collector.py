@@ -1,9 +1,16 @@
 """原始新闻事件采集器 — akshare/tushare 快讯与政策新闻按到达时间落盘
 
-数据源（按优先级）:
+数据源（按优先级，2026-08-10 起全部失效）:
     akshare get_news_flash()   五源快讯: cls/em/sina/futu/ths（无需 token）
     tushare get_news_flash()   pro.news（需高积分 token，无权限时静默跳过）
     tushare get_policy_news()  pro.npr 政策新闻（同上）
+
+2026-08-10：akshare_adapter.py/tushare_adapter.py 按用户指示直接删除，
+不迁移——新栈 `data/sources/` 目前没有 news_flash 的等价实现。以下三个
+`_fetch_*` 方法的 import 都在各自的 try/except 内，删除后自然走
+except 分支返回空 DataFrame（`ModuleNotFoundError` 是 `Exception` 子类），
+`poll_once()` 因此优雅降级为"每轮都拉不到新数据"，不会抛异常，需要真正
+恢复采集时再补新栈实现。
 
 NewsNow 不在采集范围内（实测非股票相关内容占比高）。
 

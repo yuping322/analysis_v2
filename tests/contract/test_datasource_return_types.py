@@ -40,26 +40,19 @@ class TestGetIndexComponentsReturnType:
 
         assert isinstance(result, list), f"Expected list, got {type(result).__name__}"
 
-    def test_eastmoney_return_type_consistency(self):
-        """EastMoney get_index_components returns list consistently."""
-        from analysis_v2.data.eastmoney_adapter import EastMoneyDataSource
-
-        ds = EastMoneyDataSource()
-        result = ds.get_index_components("000300.XSHG", "2026-01-01")
-
-        assert isinstance(result, list), f"Expected list, got {type(result).__name__}"
+    # 2026-08-10：test_eastmoney_return_type_consistency 随
+    # eastmoney_adapter.py 按用户指示直接删除，不迁移。
 
 
 class TestGetIndexComponentsDateValidation:
     """get_index_components date parameter validation."""
 
+    # 2026-08-10：akshare/eastmoney/tushare 三个 adapter 按用户指示直接
+    # 删除，不迁移，从参数化列表移除。
     @pytest.mark.parametrize(
         "adapter_class,module_name",
         [
-            ("AKShareDataSource", "akshare_adapter"),
             ("BaoStockDataSource", "baostock_adapter"),
-            ("EastMoneyDataSource", "eastmoney_adapter"),
-            ("TushareDataSource", "tushare_adapter"),
         ],
     )
     def test_empty_date_does_not_crash(self, adapter_class, module_name):
@@ -87,35 +80,9 @@ class TestGetIndexComponentsDateValidation:
             )
 
 
-class TestAdapterAbstractMethodCompleteness:
-    """Verify adapters properly implement abstract methods."""
-
-    def test_akshare_all_required_methods_present(self):
-        """AKShare must implement all required abstract methods."""
-        import inspect
-
-        from analysis_v2.data.abstract_data_source import AbstractDataSource
-        from analysis_v2.data.akshare_adapter import AKShareDataSource
-
-        required_abstracts = []
-        for name, member in inspect.getmembers(AbstractDataSource, inspect.isfunction):
-            if getattr(member, "__isabstractmethod__", False):
-                required_abstracts.append(name)
-
-        missing = []
-        for method in required_abstracts:
-            impl = getattr(AKShareDataSource, method, None)
-            if impl is None:
-                missing.append(method)
-                continue
-            # Check if it's just NotImplementedError from abstract
-            impl_sig = inspect.signature(impl)
-            abstract_sig = inspect.signature(getattr(AbstractDataSource, method))
-            impl_file = inspect.getfile(impl)
-            if "abstract_data_source" in impl_file and impl_sig == abstract_sig:
-                missing.append(method)
-
-        assert len(missing) == 0, f"AKShare missing: {missing}"
+# 2026-08-10：TestAdapterAbstractMethodCompleteness
+# （test_akshare_all_required_methods_present）随 akshare_adapter.py
+# 按用户指示直接删除，不迁移。
 
 
 class TestDataSourceIsAvailableContract:
@@ -123,12 +90,11 @@ class TestDataSourceIsAvailableContract:
 
     def test_all_adapters_have_is_available(self):
         """Every adapter must implement is_available()."""
+        # 2026-08-10：akshare/eastmoney/tushare 三个 adapter 按用户指示
+        # 直接删除，不迁移，从列表移除。
         adapter_classes = [
-            ("AKShareDataSource", "akshare_adapter"),
             ("BaoStockDataSource", "baostock_adapter"),
-            ("EastMoneyDataSource", "eastmoney_adapter"),
             ("JoinQuantDataSource", "joinquant_adapter"),
-            ("TushareDataSource", "tushare_adapter"),
             ("EFinanceDataSource", "efinance_adapter"),
             ("MockDataSource", "mock_adapter"),
             ("MootdxDataSource", "mootdx_adapter"),

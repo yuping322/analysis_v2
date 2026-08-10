@@ -138,24 +138,8 @@ class TestDataPathsD6D10:
         assert "write_cache" in params
 
 
-# ── TushareAdapter.get_fund_share 新增方法 ────────────────────────────
-
-
-class TestGetFundShareAdapter:
-    def test_method_exists(self):
-        from analysis_v2.data.tushare_adapter import TushareDataSource
-        assert hasattr(TushareDataSource, "get_fund_share")
-        assert callable(getattr(TushareDataSource, "get_fund_share"))
-
-    def test_method_signature(self):
-        """get_fund_share 签名: (self, symbol, start_date=None, end_date=None) -> DataFrame。"""
-        import inspect
-        from analysis_v2.data.tushare_adapter import TushareDataSource
-        sig = inspect.signature(TushareDataSource.get_fund_share)
-        params = list(sig.parameters.keys())
-        assert "symbol" in params
-        assert "start_date" in params
-        assert "end_date" in params
+# 2026-08-10：TestGetFundShareAdapter（TushareDataSource.get_fund_share）
+# 随 tushare_adapter.py 按用户指示直接删除，不迁移。
 
 
 # ── 升级后 ETFD4NorthCompositeStrategy 配置一致性 ──────────────────────

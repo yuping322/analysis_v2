@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import time
 from datetime import datetime
@@ -28,6 +29,8 @@ from .dimensions import (
 from .filters import hard_filters
 from .report import generate_markdown_report
 from .tags import assign_tags
+
+logger = logging.getLogger(__name__)
 
 
 class ETFEvaluator:
@@ -59,9 +62,12 @@ class ETFEvaluator:
                 "data_cache/market_data/meta/etf_list/fetch_date=2026-05-10/data.parquet"
             )
         except Exception:
-            from analysis_v2.data.akshare_adapter import get_fund_name_em
-
-            el = get_fund_name_em()
+            # 2026-08-10：曾用的 akshare_adapter.get_fund_name_em() 兜底
+            # 按用户指示随 akshare_adapter.py 一并直接删除，不迁移——新栈
+            # `data/sources/akshare.py` 目前只实现新浪股票行情，没有基金
+            # 名录端点。本地 parquet 快照缺失时直接返回空表，需要时再补。
+            logger.warning("ETF 列表 parquet 快照缺失, akshare 兜底已删除, 返回空表")
+            el = pd.DataFrame(columns=["code", "name"])
 
         # 分类
         el["category"] = el["name"].apply(classify_etf)
@@ -138,6 +144,9 @@ class ETFEvaluator:
             return df
 
         try:
+            # 2026-08-10：akshare_adapter.py 按用户指示直接删除，不迁移——
+            # import 已在 try 内，缺失时自然走下面的 except 返回 None，
+            # 新栈暂无基金成就数据端点，需要时再补。
             from analysis_v2.data.akshare_adapter import (
                 get_fund_individual_achievement_xq,
             )

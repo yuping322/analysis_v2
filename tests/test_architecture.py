@@ -376,7 +376,6 @@ ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES: frozenset[str] = frozenset(
         "analysis_v2/cli_commands/signal_routine.py",
         "analysis_v2/cli_commands/theme.py",
         "analysis_v2/data_quality/sources.py",
-        "analysis_v2/data_quality/verify.py",
         "analysis_v2/evaluation/statistics/cap_stratification.py",
         "analysis_v2/evaluation/statistics/enhanced_metrics.py",
         "analysis_v2/evaluation/statistics/ic/ic_stability.py",
@@ -428,6 +427,13 @@ ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES: frozenset[str] = frozenset(
         "analysis_v2/timing_engine/multi_day_verifier.py",
         "analysis_v2/timing_engine/parameter_calibrator.py",
         "analysis_v2/timing_engine/replay_verifier.py",
+        # 2026-08-10：calibrate_pipeline.py::_ensure_ds() 原来构造
+        # `data.eastmoney_adapter.EastMoneyDataSource()`（旧 adapter，按
+        # 用户指示直接删除），改用 `from ..data import
+        # build_production_view`——跟上面 P6-B3 那批文件同一种情况：字面
+        # 匹配上了"引用 analysis_v2.data"，但引用的是新栈内容，不是新增
+        # 了对旧栈的真实依赖。
+        "analysis_v2/timing_engine/calibrate_pipeline.py",
     }
 )
 

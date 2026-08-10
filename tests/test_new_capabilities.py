@@ -35,13 +35,8 @@ def test_ml_models_importable():
 
 
 
-def test_akshare_hk_normalize():
-    from analysis_v2.data.akshare_adapter import _normalize_hk_symbol
-    assert _normalize_hk_symbol("00700") == "00700.HK"
-    assert _normalize_hk_symbol("0700.HK") == "00700.HK"
-    assert _normalize_hk_symbol("00700.HK") == "00700.HK"
-    assert _normalize_hk_symbol("700.HK") == "00700.HK"
-    assert _normalize_hk_symbol("AAPL") is None
+# 2026-08-10：test_akshare_hk_normalize（_normalize_hk_symbol）随
+# akshare_adapter.py 按用户指示直接删除，不迁移。
 
 
 # P6-B1（2026-08-07）：test_plans_contains_concepts（data_download/plans.py::
