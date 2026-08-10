@@ -106,7 +106,7 @@ class PEGFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
@@ -126,7 +126,7 @@ class PEGFactor(FactorBase):
 
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        np_lag4 = group_shift_n(np_ttm, gl, ng, 4).to_numpy(dtype=float)
+        np_lag4 = group_shift_n_periods(np_ttm, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
 
         with np.errstate(divide="ignore", invalid="ignore"):
             growth = np.where(np.abs(np_lag4) > 1e-12, np_ttm / np_lag4 - 1, np.nan)

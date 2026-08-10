@@ -247,12 +247,24 @@ def load_financial_columns(
         rm_series: pd.Series | None = None
         for tbl in sym_data.values():
             framed = _financial_frame_with_pub(tbl)
-            if framed is not None and "report_date" in framed.columns:
-                pub = pd.to_datetime(framed["pub_date"], errors="coerce")
+            if framed is None:
+                continue
+            pub = pd.to_datetime(framed["pub_date"], errors="coerce")
+            if "report_date" in framed.columns:
+                # 有独立的报告期字段（公告日 pub_date 跟报告期 report_date
+                # 不是同一天）——用它算 report_month（3/6/9/12），这才是真实的
+                # 报告期，不是公告日期。
                 rd = pd.to_datetime(framed["report_date"], errors="coerce")
-                rm = pd.Series(rd.dt.month.astype(float).values, index=pub).sort_index()
-                rm_series = rm
-                break
+            else:
+                # 没有独立 report_date 列的数据源（如 MockDataSource，报告期
+                # 直接就是原始索引，_financial_frame_with_pub 已经把它当
+                # pub_date 用了）——退化成用 pub_date 本身推 report_month，
+                # 好过整个 _report_months 数组全 NaN（会让下游所有
+                # TTM/YoY/QoQ 向量化计算直接失效）。
+                rd = pub
+            rm = pd.Series(rd.dt.month.astype(float).values, index=pub).sort_index()
+            rm_series = rm
+            break
 
         if normalize_tables and traders is not None:
             for lbl in ("income", "balance", "cashflow"):

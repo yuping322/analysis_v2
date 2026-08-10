@@ -197,7 +197,7 @@ class RFScore7Factor(FactorBase):
 
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
         with np.errstate(divide="ignore", invalid="ignore"):
             roa = safe_divide(np_ttm, ta)
@@ -206,10 +206,10 @@ class RFScore7Factor(FactorBase):
             gm = safe_divide(rev_ttm - cost_ttm, rev_ttm)
             turn = safe_divide(rev_ttm, ta)
 
-            roa_lag4 = group_shift_n(roa, gl, ng, 4).to_numpy(dtype=float)
-            lever_lag4 = group_shift_n(lever, gl, ng, 4).to_numpy(dtype=float)
-            gm_lag4 = group_shift_n(gm, gl, ng, 4).to_numpy(dtype=float)
-            turn_lag4 = group_shift_n(turn, gl, ng, 4).to_numpy(dtype=float)
+            roa_lag4 = group_shift_n_periods(roa, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
+            lever_lag4 = group_shift_n_periods(lever, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
+            gm_lag4 = group_shift_n_periods(gm, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
+            turn_lag4 = group_shift_n_periods(turn, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
 
             score = np.zeros_like(roa)
             score = np.where(roa > 0, score + 1, score)

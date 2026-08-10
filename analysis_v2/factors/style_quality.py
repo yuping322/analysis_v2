@@ -430,13 +430,23 @@ class DEGMFactor(FactorBase):
         )
         revenue_ttm = ctx.fin_ttm("total_revenue")
         cost_ttm = ctx.fin_ttm("operating_cost")
+        gl = ctx.gl
+        ng = int(gl.max()) + 1 if len(gl) > 0 else 0
+        from analysis_v2.indicators.kernels.group_rolling import (
+            group_shift_n_periods,
+        )
+
         with np.errstate(divide="ignore", invalid="ignore"):
             gm = np.where(
                 revenue_ttm != 0, (revenue_ttm - cost_ttm) / revenue_ttm, np.nan
             )
-            gm_lag = np.roll(gm, 4, axis=0)
-            gm_lag = np.where(
-                np.roll(np.ones_like(gm, dtype=bool), 4, axis=0), gm_lag, np.nan
+            # gm 是按 daily_ref 广播过的日频数组（同一份 TTM 报告在多个交易日
+            # 重复出现），np.roll(gm, 4) 只是把整个数组滚动 4 行/4 个交易日，
+            # 不是"4 个报告期前"——跟 group_shift_n 直接用在日频广播数组上
+            # 是同一类 bug（shift n 行 != shift n 个报告期），改用按报告期
+            # 边界 shift 的 group_shift_n_periods。
+            gm_lag = group_shift_n_periods(gm, gl, ng, ctx.report_months, 4).to_numpy(
+                dtype=float
             )
             gm_ratio = np.where(gm_lag != 0, gm / gm_lag, np.nan)
             result = np.clip(gm_ratio - 1, -10, 10)
@@ -684,11 +694,13 @@ class GMIFactor(FactorBase):
         cost = ctx.fin("operating_cost")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import (
+            group_shift_n_periods,
+        )
 
         with np.errstate(divide="ignore", invalid="ignore"):
             gm = np.where(revenue != 0, (revenue - cost) / revenue, np.nan)
-            gm_prev = group_shift_n(gm, gl, ng, 4)
+            gm_prev = group_shift_n_periods(gm, gl, ng, ctx.report_months, 4)
             result = np.where(gm != 0, gm_prev / gm, np.nan)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 

@@ -16,6 +16,11 @@ from analysis_v2.factors import FactorRegistry
 
 SYMBOLS = ["000001.SZ", "600000.SH"]
 END_DATE = "2026-05-15"
+# compute_batch() 默认只回看约 250 个交易日（没传 start_date 时）——
+# 涉及"N 个报告期前"（YoY/QoQ/shift 4 期）的因子在窗口靠前的日期
+# 会因为看不到 4 个季度前的数据而正确地给 NaN，这不是 bug，是窗口不够
+# 深；给够 6 年回看让 compute()/compute_batch() 站在同一条起跑线上再比。
+START_DATE = "2020-01-01"
 
 
 def _test_factor_equivalence(factor_name: str):
@@ -39,7 +44,7 @@ def _test_factor_equivalence(factor_name: str):
         pytest.skip(f"No compute() results for {factor_name}")
 
     try:
-        new_df = factor.compute_batch(SYMBOLS, end_date=END_DATE)
+        new_df = factor.compute_batch(SYMBOLS, end_date=END_DATE, start_date=START_DATE)
     except Exception as e:
         pytest.fail(f"compute_batch failed for {factor_name}: {e}")
 

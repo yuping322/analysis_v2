@@ -617,7 +617,7 @@ class InventoryTurnoverRateQFactor(FactorBase):
     ) -> pd.DataFrame:
         from analysis_v2.indicators.kernels.group_rolling import (
             _decumulate_quarterly,
-            group_shift_n,
+            group_shift_n_periods,
         )
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
@@ -638,7 +638,7 @@ class InventoryTurnoverRateQFactor(FactorBase):
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
         decum_cost = _decumulate_quarterly(cost, gl, ng, ctx.report_months, np.nan)
         inv_arr = inv if isinstance(inv, np.ndarray) else np.array(inv)
-        inv_lag1 = group_shift_n(inv_arr, gl, ng, 1).to_numpy(dtype=float)
+        inv_lag1 = group_shift_n_periods(inv_arr, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
         avg_inv = (inv_arr + inv_lag1) / 2
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(avg_inv != 0, decum_cost / avg_inv, np.nan)
@@ -701,7 +701,7 @@ class AssetTurnoverTTMFactor(FactorBase):
     ) -> pd.DataFrame:
         from analysis_v2.indicators.kernels.group_rolling import (
             _decumulate_quarterly,
-            group_shift_n,
+            group_shift_n_periods,
         )
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
@@ -722,7 +722,7 @@ class AssetTurnoverTTMFactor(FactorBase):
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
         decum_rev = _decumulate_quarterly(revenue, gl, ng, ctx.report_months, np.nan)
         ta_arr = ta if isinstance(ta, np.ndarray) else np.array(ta)
-        ta_lag1 = group_shift_n(ta_arr, gl, ng, 1).to_numpy(dtype=float)
+        ta_lag1 = group_shift_n_periods(ta_arr, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
         avg_ta = (ta_arr + ta_lag1) / 2
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(avg_ta != 0, decum_rev / avg_ta, np.nan)
@@ -806,7 +806,7 @@ class RoeTTMFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
@@ -825,7 +825,7 @@ class RoeTTMFactor(FactorBase):
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
         te_arr = te if isinstance(te, np.ndarray) else np.array(te)
-        te_lag1 = group_shift_n(te_arr, gl, ng, 1).to_numpy(dtype=float)
+        te_lag1 = group_shift_n_periods(te_arr, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
         avg_te = (te_arr + te_lag1) / 2
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(np.abs(avg_te) > 1e-12, np_ttm / avg_te, np.nan)
@@ -888,7 +888,7 @@ class RoaParentTTMFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         ctx = get_or_create_ctx(
@@ -907,7 +907,7 @@ class RoaParentTTMFactor(FactorBase):
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
         ta_arr = ta if isinstance(ta, np.ndarray) else np.array(ta)
-        ta_lag1 = group_shift_n(ta_arr, gl, ng, 1).to_numpy(dtype=float)
+        ta_lag1 = group_shift_n_periods(ta_arr, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
         avg_ta = (ta_arr + ta_lag1) / 2
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(np.abs(avg_ta) > 1e-12, np_ttm / avg_ta, np.nan)

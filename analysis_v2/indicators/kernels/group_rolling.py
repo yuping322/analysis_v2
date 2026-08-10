@@ -1424,6 +1424,16 @@ if _NUMBA_AVAILABLE:
 
     @njit(cache=True)
     def _decumulate_quarterly(values, gids, ng, report_months, fill_na=np.nan):
+        """去累计：把季报累计值（YTD）转成单季度值。
+
+        values/report_months 是已经按 daily_ref 广播过的日频数组（同一份
+        报告在公告日到下一份报告公告日之间的每个交易日都重复出现），不是
+        一行一期的原始报表。所以判定"新的一期"必须看 report_months 是否
+        相对上一行发生变化，不能假设每一行都是新的一期——否则对同一期内
+        forward-fill 出来的重复行会逐行错误地做 "本行 - 上一行"（几乎总是
+        0，因为两行数值相同），只有真正跨越公告边界的那一行才会算出正确的
+        单季度增量，其余广播出来的行全部错误。
+        """
         n = len(values)
         if n == 0 or values.ndim > 1:
             return np.empty(0, dtype=np.float64)
@@ -1433,14 +1443,113 @@ if _NUMBA_AVAILABLE:
             g_end = n if g == ng - 1 else g_start + 1
             while g_end < n and gids[g_end] == g:
                 g_end += 1
-            prev = np.nan
+            prev_period_raw = np.nan  # 上一个已结束报告期的原始（累计）值
+            prev_rm = np.nan  # 上一个已见过的 report_months，用于探测期边界
+            cur_decum = fill_na  # 当前报告期的去累计值，广播给该期内所有行
             for i in range(g_start, g_end):
-                if not np.isnan(values[i]):
-                    if report_months[i] == 3:
-                        result[i] = values[i]
-                    elif not np.isnan(prev):
-                        result[i] = values[i] - prev
-                    prev = values[i]
+                rm = report_months[i]
+                if np.isnan(values[i]) or np.isnan(rm):
+                    continue
+                if rm != prev_rm:
+                    # 跨入新的报告期（第一次在这一期出现的行）
+                    if rm == 3:
+                        cur_decum = values[i]
+                    elif not np.isnan(prev_period_raw):
+                        cur_decum = values[i] - prev_period_raw
+                    else:
+                        cur_decum = fill_na
+                    prev_period_raw = values[i]
+                    prev_rm = rm
+                result[i] = cur_decum
+            g_start = g_end
+        return result
+
+    @njit(cache=True)
+    def _shift_n_periods_kernel(values, gids, ng, report_months, n):
+        """按报告期（而非按行/按天）shift n 期。
+
+        values 是已经按报告期 forward-fill 广播到日频的数组（同一期内所有行
+        取值相同）。跟 _shift_n_kernel 的区别：那个按行数 shift，对日频广播
+        数组来说等于 shift 几个交易日，不是 shift 几个报告期——这里先在每个
+        symbol 组内收集每期第一次出现的行号和取值，再按"当前行属于第几期"
+        回填第 (当前期 - n) 期的值。
+        """
+        n_vals = len(values)
+        result = np.full(n_vals, np.nan)
+        g_start = 0
+        for g in range(ng):
+            g_end = n_vals if g == ng - 1 else g_start + 1
+            while g_end < n_vals and gids[g_end] == g:
+                g_end += 1
+            span = g_end - g_start
+            period_val = np.empty(span, dtype=np.float64)
+            n_periods = 0
+            prev_rm = np.nan
+            for i in range(g_start, g_end):
+                rm = report_months[i]
+                if np.isnan(values[i]) or np.isnan(rm):
+                    continue
+                if rm != prev_rm:
+                    period_val[n_periods] = values[i]
+                    n_periods += 1
+                    prev_rm = rm
+            cur_period = -1
+            seen_rm = np.nan
+            for i in range(g_start, g_end):
+                rm = report_months[i]
+                if np.isnan(values[i]) or np.isnan(rm):
+                    continue
+                if rm != seen_rm:
+                    cur_period += 1
+                    seen_rm = rm
+                j = cur_period - n
+                if j >= 0:
+                    result[i] = period_val[j]
+            g_start = g_end
+        return result
+
+    @njit(cache=True)
+    def _rolling_sum_n_periods_kernel(values, gids, ng, report_months, n, minp):
+        """按报告期（而非按行/按天）滚动求和最近 n 期，用于 TTM。"""
+        n_vals = len(values)
+        result = np.full(n_vals, np.nan)
+        g_start = 0
+        for g in range(ng):
+            g_end = n_vals if g == ng - 1 else g_start + 1
+            while g_end < n_vals and gids[g_end] == g:
+                g_end += 1
+            span = g_end - g_start
+            period_val = np.empty(span, dtype=np.float64)
+            n_periods = 0
+            prev_rm = np.nan
+            for i in range(g_start, g_end):
+                rm = report_months[i]
+                if np.isnan(values[i]) or np.isnan(rm):
+                    continue
+                if rm != prev_rm:
+                    period_val[n_periods] = values[i]
+                    n_periods += 1
+                    prev_rm = rm
+            cur_period = -1
+            seen_rm = np.nan
+            for i in range(g_start, g_end):
+                rm = report_months[i]
+                if np.isnan(values[i]) or np.isnan(rm):
+                    continue
+                if rm != seen_rm:
+                    cur_period += 1
+                    seen_rm = rm
+                left = cur_period - n + 1
+                if left < 0:
+                    continue
+                s = 0.0
+                cnt = 0
+                for k in range(left, cur_period + 1):
+                    if not np.isnan(period_val[k]):
+                        s += period_val[k]
+                        cnt += 1
+                if cnt >= minp:
+                    result[i] = s
             g_start = g_end
         return result
 
@@ -1513,6 +1622,30 @@ if _NUMBA_AVAILABLE:
             index=values.index if isinstance(values, pd.Series) else None,
         )
 
+    def group_shift_n_periods(values, gids, ng, report_months, n) -> pd.Series:
+        """按报告期 shift n 期（不是按行/按天）。见 _shift_n_periods_kernel。"""
+        v = _to_float64(values)
+        if v.ndim == 2 and v.shape[1] == 1:
+            v = v.ravel()
+        v = np.ascontiguousarray(v)
+        rm = np.ascontiguousarray(_to_float64(report_months))
+        return pd.Series(
+            _shift_n_periods_kernel(v, gids, ng, rm, n),
+            index=values.index if isinstance(values, pd.Series) else None,
+        )
+
+    def group_rolling_sum_n_periods(values, gids, ng, report_months, n_periods, minp) -> pd.Series:
+        """按报告期滚动求和最近 n_periods 期（不是按行/按天）。用于 TTM。"""
+        v = _to_float64(values)
+        if v.ndim == 2 and v.shape[1] == 1:
+            v = v.ravel()
+        v = np.ascontiguousarray(v)
+        rm = np.ascontiguousarray(_to_float64(report_months))
+        return pd.Series(
+            _rolling_sum_n_periods_kernel(v, gids, ng, rm, n_periods, minp),
+            index=values.index if isinstance(values, pd.Series) else None,
+        )
+
     def group_ratio_change(v1, v2) -> pd.Series:
         a1 = _to_float64(v1)
         a2 = _to_float64(v2)
@@ -1523,26 +1656,51 @@ if _NUMBA_AVAILABLE:
 
 else:
 
+    def _period_id_within_group(rm: np.ndarray, g: np.ndarray) -> np.ndarray:
+        """每行分配一个报告期序号（0-based，同组内单调递增）。
+
+        values/report_months 是按 daily_ref 广播到日频的数组，同一份报告
+        在公告日到下一份报告公告日之间会重复出现在每个交易日——所以"新的
+        一期"要看 report_months 相对上一行是否变化，不能假设每一行都是
+        新的一期。缺 report_months（NaN，还没有任何报告可用）的行标 -1。
+        """
+        df = pd.DataFrame({"g": g, "rm": rm})
+        valid = ~pd.isna(df["rm"])
+        changed = (df["rm"] != df["rm"].shift(1)) | (df["g"] != df["g"].shift(1))
+        new_period = changed & valid
+        pid = new_period.groupby(df["g"]).cumsum() - 1
+        pid = pid.where(valid, -1).astype(int)
+        return pid.to_numpy()
+
     def _decumulate_quarterly_pandas(values, gids, _ng, report_months, fill_na=np.nan):
-        """Pandas fallback for quarterly decumulation."""
+        """Pandas fallback for quarterly decumulation（按报告期边界，不是按行）。"""
         arr = np.asarray(values)
         if len(arr) == 0 or arr.ndim > 1:
             return np.empty(0, dtype=np.float64)
         rm = np.asarray(report_months)
-        df = pd.DataFrame({"_v": arr, "_g": gids, "_rm": rm})
+        g = np.asarray(gids)
+        df = pd.DataFrame({"_v": arr, "_g": g, "_rm": rm})
 
         def _decum_group(grp):
             v = grp["_v"].values
             m = grp["_rm"].values
             result = np.full_like(v, fill_na, dtype=np.float64)
-            prev = np.nan
+            prev_period_raw = np.nan
+            prev_rm = np.nan
+            cur_decum = fill_na
             for i in range(len(v)):
-                if not np.isnan(v[i]):
+                if np.isnan(v[i]) or np.isnan(m[i]):
+                    continue
+                if m[i] != prev_rm:
                     if m[i] == 3:
-                        result[i] = v[i]
-                    elif not np.isnan(prev):
-                        result[i] = v[i] - prev
-                    prev = v[i]
+                        cur_decum = v[i]
+                    elif not np.isnan(prev_period_raw):
+                        cur_decum = v[i] - prev_period_raw
+                    else:
+                        cur_decum = fill_na
+                    prev_period_raw = v[i]
+                    prev_rm = m[i]
+                result[i] = cur_decum
             return pd.Series(result, index=grp.index)
 
         result = df.groupby("_g", sort=False).apply(_decum_group)
@@ -1560,6 +1718,42 @@ else:
         )
         return pd.Series(
             result.values,
+            index=values.index if isinstance(values, pd.Series) else None,
+        )
+
+    def group_shift_n_periods(values, gids, ng, report_months, n) -> pd.Series:
+        """按报告期 shift n 期（不是按行/按天）。见 _period_id_within_group。"""
+        v = _to_float64(values).ravel()
+        g = np.asarray(gids).ravel()
+        rm = np.asarray(report_months).ravel()
+        pid = _period_id_within_group(rm, g)
+        df = pd.DataFrame({"_v": v, "_g": g, "_pid": pid}).reset_index(drop=True)
+        valid = df["_pid"] >= 0
+        period_first = df[valid].groupby(["_g", "_pid"], sort=False)["_v"].first()
+        shifted = period_first.groupby(level="_g").shift(n)
+        shifted_df = shifted.reset_index().rename(columns={"_v": "_shifted_v"})
+        merged = df.merge(shifted_df, on=["_g", "_pid"], how="left")
+        return pd.Series(
+            merged["_shifted_v"].to_numpy(),
+            index=values.index if isinstance(values, pd.Series) else None,
+        )
+
+    def group_rolling_sum_n_periods(values, gids, ng, report_months, n_periods, minp) -> pd.Series:
+        """按报告期滚动求和最近 n_periods 期（不是按行/按天）。用于 TTM。"""
+        v = _to_float64(values).ravel()
+        g = np.asarray(gids).ravel()
+        rm = np.asarray(report_months).ravel()
+        pid = _period_id_within_group(rm, g)
+        df = pd.DataFrame({"_v": v, "_g": g, "_pid": pid}).reset_index(drop=True)
+        valid = df["_pid"] >= 0
+        period_first = df[valid].groupby(["_g", "_pid"], sort=False)["_v"].first()
+        rolled = period_first.groupby(level="_g").transform(
+            lambda x: x.rolling(window=n_periods, min_periods=minp).sum()
+        )
+        rolled_df = rolled.reset_index().rename(columns={"_v": "_rolled_v"})
+        merged = df.merge(rolled_df, on=["_g", "_pid"], how="left")
+        return pd.Series(
+            merged["_rolled_v"].to_numpy(),
             index=values.index if isinstance(values, pd.Series) else None,
         )
 
