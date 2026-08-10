@@ -44,17 +44,22 @@ class TestCommercialAliases:
     """验证 commercial_aliases.py 中的别名映射能正确解析到已有因子。"""
 
     # 用户指定的 15 个关键映射
+    #
+    # inc_net_profit_yoy/inc_revenue_yoy/gross_profit_margin_pct/
+    # total_asset_turnover 后来各自有了独立注册的真实因子实现（同名），
+    # COMMERCIAL_ALIASES 里指向旧目标的条目已移除（2026-08-10）——
+    # 这里改成验证它们解析到"自己"，不再解析到旧的别名目标。
     KEY_ALIASES = {
         "debt_to_assets": "debt_to_asset_ratio",
         "book_to_price_ratio": "book_to_price",
         "earnings_to_price_ratio": "earnings_yield",
-        "inc_net_profit_yoy": "earnings_growth",
-        "inc_revenue_yoy": "revenue_growth",
-        "gross_profit_margin_pct": "gross_income_ratio",
+        "inc_net_profit_yoy": "inc_net_profit_yoy",
+        "inc_revenue_yoy": "inc_revenue_yoy",
+        "gross_profit_margin_pct": "gross_profit_margin_pct",
         "natural_log_market_cap": "natural_log_of_market_cap",
         "residual_vol": "residual_volatility",
         "NCFP": "ocfp",
-        "total_asset_turnover": "total_asset_turnover_rate",
+        "total_asset_turnover": "total_asset_turnover",
     }
 
     def test_key_aliases_resolve_to_target(self, loaded_registry):
@@ -84,17 +89,20 @@ class TestCommercialAliases:
         assert factor is not None
         assert factor.name == "earnings_yield"
 
-    def test_inc_revenue_yoy_maps_to_revenue_growth(self, loaded_registry):
-        """inc_revenue_yoy → revenue_growth"""
+    def test_inc_revenue_yoy_is_its_own_factor(self, loaded_registry):
+        """inc_revenue_yoy 现在是独立注册的真实因子（不再是 revenue_growth 的别名，
+        见 financials/growth.py::IncRevenueYOYFactor，2026-08-10 复查确认）。"""
         factor = loaded_registry.get("inc_revenue_yoy")
         assert factor is not None
-        assert factor.name == "revenue_growth"
+        assert factor.name == "inc_revenue_yoy"
 
-    def test_gross_profit_margin_pct_maps_to_gross_income_ratio(self, loaded_registry):
-        """gross_profit_margin_pct → gross_income_ratio"""
+    def test_gross_profit_margin_pct_is_its_own_factor(self, loaded_registry):
+        """gross_profit_margin_pct 现在是独立注册的真实因子（不再是
+        gross_income_ratio 的别名，见 financials/profitability.py，
+        2026-08-10 复查确认）。"""
         factor = loaded_registry.get("gross_profit_margin_pct")
         assert factor is not None
-        assert factor.name == "gross_income_ratio"
+        assert factor.name == "gross_profit_margin_pct"
 
     def test_ncfp_maps_to_ocfp(self, loaded_registry):
         """NCFP → ocfp"""
@@ -114,11 +122,13 @@ class TestCommercialAliases:
         assert factor is not None
         assert factor.name == "natural_log_of_market_cap"
 
-    def test_total_asset_turnover_maps(self, loaded_registry):
-        """total_asset_turnover → total_asset_turnover_rate"""
+    def test_total_asset_turnover_is_its_own_factor(self, loaded_registry):
+        """total_asset_turnover 现在是独立注册的真实因子（不再是
+        total_asset_turnover_rate 的别名，见 financials/liquidity.py，
+        2026-08-10 复查确认）。"""
         factor = loaded_registry.get("total_asset_turnover")
         assert factor is not None
-        assert factor.name == "total_asset_turnover_rate"
+        assert factor.name == "total_asset_turnover"
 
     def test_alias_roundtrip_via_get_aliases(self, loaded_registry):
         """验证通过 get_aliases 能查看到已注册的别名映射。"""
