@@ -2908,8 +2908,13 @@ class ROAPctFactor(FactorBase):
         avg_assets = (
             total_assets.loc[common_idx] + total_assets.loc[common_idx].shift(1)
         ) / 2
+        # net_profit 是累计 YTD 值，annualize 前需去累计化（同 roe_pct 的修复，
+        # 见 ROEPctFactor.compute 的注释；2026-08-10 修复）。
+        is_q1 = net_profit.loc[common_idx].index.month == 3
+        single_q_np = net_profit.loc[common_idx].diff()
+        single_q_np[is_q1] = net_profit.loc[common_idx][is_q1]
         # Annualize quarterly ROA to match indicator path
-        series = safe_divide(net_profit.loc[common_idx], avg_assets) * 4 * 100
+        series = safe_divide(single_q_np, avg_assets) * 4 * 100
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]
@@ -2944,8 +2949,13 @@ class ROAPctFactor(FactorBase):
         total_assets = ctx.fin("total_assets")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
+        from analysis_v2.indicators.kernels.group_rolling import (
+            _decumulate_quarterly,
+            group_shift_n_periods,
+        )
 
+        # 同上：net_profit 累计 YTD 值需先去累计化再 annualize。
+        decum_np = _decumulate_quarterly(net_profit, gl, ng, ctx.report_months, np.nan)
         assets_lag1 = group_shift_n_periods(total_assets, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
         avg_assets = np.where(
             np.isnan(assets_lag1), total_assets, (total_assets + assets_lag1) / 2
@@ -2953,7 +2963,7 @@ class ROAPctFactor(FactorBase):
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(
                 np.abs(avg_assets) > 1e-12,
-                net_profit / avg_assets * 4 * 100,
+                decum_np / avg_assets * 4 * 100,
                 np.nan,
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -3196,8 +3206,17 @@ class ROEPctFactor(FactorBase):
         avg_equity = (
             total_equity.loc[common_idx] + total_equity.loc[common_idx].shift(1)
         ) / 2
+        # net_profit 是 tushare 累计 YTD 值（Q2/Q3/Q4 都是当年至今累计，不是
+        # 单季度）；2026-08-10 修复：之前直接拿累计值 ×4 annualize，Q4 会把
+        # 全年利润再乘 4，roe_pct 严重失真（真实数据验证：000001.SZ
+        # 2025-12-31 算出 29.8%，而 tushare 官方 roe 指标是 8.15%）。
+        # 去累计化：Q1 直接取值，Q2/Q3/Q4 = 当期累计 - 上期累计——与同文件
+        # roe_q（ROEQFactor.compute）已有的正确做法一致。
+        is_q1 = net_profit.loc[common_idx].index.month == 3
+        single_q_np = net_profit.loc[common_idx].diff()
+        single_q_np[is_q1] = net_profit.loc[common_idx][is_q1]
         # Annualize quarterly ROE to match indicator path
-        series = safe_divide(net_profit.loc[common_idx], avg_equity) * 4 * 100
+        series = safe_divide(single_q_np, avg_equity) * 4 * 100
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]
@@ -3232,14 +3251,20 @@ class ROEPctFactor(FactorBase):
         equity = ctx.fin("total_equity")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
+        from analysis_v2.indicators.kernels.group_rolling import (
+            _decumulate_quarterly,
+            group_shift_n_periods,
+        )
 
+        # 同上：net_profit 是累计 YTD 值，annualize 前必须先去累计化
+        # （与 roe_q 的 compute_batch 做法一致）。
+        decum_np = _decumulate_quarterly(net_profit, gl, ng, ctx.report_months, np.nan)
         equity_lag1 = group_shift_n_periods(equity, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
         avg_equity = np.where(np.isnan(equity_lag1), equity, (equity + equity_lag1) / 2)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(
                 np.abs(avg_equity) > 1e-12,
-                net_profit / avg_equity * 4 * 100,
+                decum_np / avg_equity * 4 * 100,
                 np.nan,
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)

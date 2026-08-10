@@ -326,8 +326,18 @@ def _fetch_fina_indicator(source: Any, pro: Any, start: str | None, end: str | N
 # ==================== finance_indicators ====================
 
 _INDICATOR_COL_MAP = {
+    # 2026-08-10 修复：真实 fina_indicator() 返回同时含 roe 和 roe_waa 两列
+    # （前者官方"净资产收益率"，后者"加权平均净资产收益率"，都是真实字段，
+    # 不是互斥的历史版本），"roe_waa"→"roe" 与 "roe"→"roe" 撞了同一个目标名，
+    # rename 后 df["roe"] 变成两列的 DataFrame 而非 Series，
+    # pd.to_numeric(df["roe"]) 直接 TypeError 崩溃下载（旧 adapter
+    # tushare_adapter.py 的同款映射有一模一样的撞车，只是外层裹了
+    # broad except 把异常吞掉、静默返回空表——get_finance_indicators()
+    # 在真实生产里大概率从未真正吐出过 roe 数据，一直在悄悄退化到
+    # compute() 的手动计算兜底路径，这也是 roe_pct 等财务因子
+    # compute() vs compute_batch() 等价性测试用 MockDataSource 对不上的
+    # 根因之一）。只保留官方 "roe" 字段，不再引入撞车的 roe_waa。
     "roe": "roe",
-    "roe_waa": "roe",
     "roa": "roa",
     "grossprofit_margin": "gross_profit_margin",
     "netprofit_margin": "net_profit_margin",
