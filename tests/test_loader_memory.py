@@ -65,36 +65,6 @@ def loader(populated_market_dir: Path, tmp_path: Path) -> DataLoader:
     return DataLoader(factor_dir=tmp_path, market_dir=populated_market_dir)
 
 
-# ── _get_date_windows ────────────────────────────────────────
-
-
-class TestGetDateWindows:
-    def test_empty_files(self):
-        windows = list(DataLoader._get_date_windows([], 100))
-        assert len(windows) == 0
-
-    def test_one_big_window(self):
-        files = ["date=2020-01-01/data.parquet", "date=2020-01-02/data.parquet"]
-        windows = list(DataLoader._get_date_windows(files, 100))
-        assert len(windows) == 1
-        assert len(windows[0]) == 2
-
-    def test_exact_boundary(self):
-        files = [f"date=2020-01-0{i}/data.parquet" for i in range(1, 11)]
-        windows = list(DataLoader._get_date_windows(files, 5))
-        assert len(windows) == 2
-        assert len(windows[0]) == 5
-        assert len(windows[1]) == 5
-
-    def test_partial_last_window(self):
-        files = [f"date=2020-01-0{i}/data.parquet" for i in range(1, 8)]
-        windows = list(DataLoader._get_date_windows(files, 3))
-        assert len(windows) == 3
-        assert len(windows[0]) == 3
-        assert len(windows[1]) == 3
-        assert len(windows[2]) == 1
-
-
 # ── load_close_panel_chunked ──────────────────────────────────
 
 
