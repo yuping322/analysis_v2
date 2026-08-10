@@ -14,7 +14,7 @@
   <key>ProgramArguments</key>
   <array>
     <string>/bin/zsh</string>
-    <string>/Users/fengzhi/Downloads/git2/analysis_v2/scripts/announcement_pit/run_announcement_pit_collect.sh</string>
+    <string>/home/user/analysis_v2/scripts/announcement_pit/run_announcement_pit_collect.sh</string>
     <string>0830</string>
   </array>
 
@@ -35,9 +35,9 @@
   </array>
 
   <key>StandardOutPath</key>
-  <string>/Users/fengzhi/Downloads/git2/analysis_v2/logs/announcement_pit_collect.out</string>
+  <string>/home/user/analysis_v2/logs/announcement_pit_collect.out</string>
   <key>StandardErrorPath</key>
-  <string>/Users/fengzhi/Downloads/git2/analysis_v2/logs/announcement_pit_collect.err</string>
+  <string>/home/user/analysis_v2/logs/announcement_pit_collect.err</string>
   <key>RunAtLoad</key>
   <false/>
   <key>KeepAlive</key>

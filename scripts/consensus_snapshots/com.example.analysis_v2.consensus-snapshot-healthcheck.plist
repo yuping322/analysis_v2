@@ -15,7 +15,7 @@
   <key>ProgramArguments</key>
   <array>
     <string>/bin/zsh</string>
-    <string>/Users/fengzhi/Downloads/git2/analysis_v2/scripts/consensus_snapshots/run_consensus_snapshot_healthcheck.sh</string>
+    <string>/home/user/analysis_v2/scripts/consensus_snapshots/run_consensus_snapshot_healthcheck.sh</string>
   </array>
 
   <key>EnvironmentVariables</key>
@@ -35,9 +35,9 @@
   </array>
 
   <key>StandardOutPath</key>
-  <string>/Users/fengzhi/Downloads/git2/analysis_v2/logs/consensus_snapshot_healthcheck.out</string>
+  <string>/home/user/analysis_v2/logs/consensus_snapshot_healthcheck.out</string>
   <key>StandardErrorPath</key>
-  <string>/Users/fengzhi/Downloads/git2/analysis_v2/logs/consensus_snapshot_healthcheck.err</string>
+  <string>/home/user/analysis_v2/logs/consensus_snapshot_healthcheck.err</string>
   <key>RunAtLoad</key>
   <false/>
   <key>KeepAlive</key>
