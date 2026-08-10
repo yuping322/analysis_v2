@@ -87,6 +87,22 @@ all = [
     "analysis_v2[akshare,tushare,efinance,oss,talib,prod,pyqlib,ml,backtesting,viz,dev]",
 ]
 
+[tool.uv]
+# akshare 在 Linux 上声明依赖 py-mini-racer>=0.6.0（PyPI 上这个包名已经
+# 停止维护，最新版本就是 0.6.0），而不是维护中的 mini-racer fork（akshare
+# 只在非 Linux 平台才要 mini-racer）。py-mini-racer 0.6.0 有个已知的 GC
+# 崩溃 bug（MiniRacer.__del__ 段错误，见
+# https://github.com/rubyjs/mini_racer/issues/216），会在拉真实 akshare
+# 数据成功后段错误杀掉整个解释器进程。两个包提供的是同一个 py_mini_racer
+# 导入命名空间（API 兼容），这里强制在所有平台上都用维护中的 mini-racer：
+# 第一条 override 让 py-mini-racer 的约束条件变成"仅当平台是一个不存在的
+# 值时才需要"，等于让它退出解析结果；第二条去掉 mini-racer 原本"仅非
+# Linux"的 marker，让它在 Linux 上也能装。
+override-dependencies = [
+    "py-mini-racer ; sys_platform == 'never_matches_any_platform'",
+    "mini-racer>=0.14.1",
+]
+
 [tool.setuptools.packages.find]
 include = ["analysis_v2*"]
 
