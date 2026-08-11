@@ -1417,3 +1417,46 @@ def test_intraday_scale_tables_are_not_local_only_access():
         "schemas/contracts/*.py 里显式声明 access=\"live\" 或 "
         "\"live_cached\"：\n  " + "\n  ".join(sorted(offenders))
     )
+
+
+# 2026-08-11：akshare_adapter.py/tushare_adapter.py/eastmoney_adapter.py
+# 直接删除（按用户指示，不迁移）时，`_REPO_WIDE_SCAN_EXCLUDE_DIRS` 里
+# `scripts/` 本来就是有意排除项（见该常量上方注释：P6 阶段用户已决定
+# scripts/ 不做迁移，只在最终删除阶段直接删引用），所以那条门禁没报警是
+# 设计使然。但 `scripts/` 下有 964 个 .py 文件（历代研究脚本堆积，多数
+# 无测试覆盖、状态不明），把"新旧栈引用"门禁整个扩到这里会立刻炸出大量
+# 与本次改动无关的历史债务，不是这次要解决的问题——那是单独一项治理工作。
+#
+# 这里只锁定这次真正修复过的 3 个"仍在用、仍有测试覆盖"的 scripts/
+# 文件（auction_minute_data/pipeline.py 有 tests/test_auction_minute_
+# pipeline.py 覆盖；announcement_pit/collector.py、d0_probe.py 是 D0/D1
+# 研究管线组件），确保它们的 import 不会因为 analysis_v2/data/ 下的
+# 文件被后续改动悄悄删除而崩溃——这正是这次删三个 adapter 时真实发生过
+# 的问题（19 个 scripts/ 文件里 11 个顶层 import 直接崩，事后才发现，
+# 因为没有任何测试覆盖 scripts/ 的可导入性）。
+_MAINTAINED_SCRIPTS_MUST_IMPORT: tuple[str, ...] = (
+    "scripts.auction_minute_data.pipeline",
+    "scripts.research.announcement_pit.collector",
+    "scripts.research.announcement_pit.d0_probe",
+)
+
+
+def test_maintained_scripts_stay_importable():
+    """有测试覆盖/仍在用的 scripts/ 模块必须能正常 import。
+
+    不是"scripts/ 全量健康检查"（964 个文件里大量是无人维护的历史研究
+    脚本，那是另一个量级的治理问题）——只覆盖已知仍在用、且这次 adapter
+    删除事故里真实崩过的那几个模块，防止同类回归。
+    """
+    import importlib
+
+    failures: list[str] = []
+    for mod_name in _MAINTAINED_SCRIPTS_MUST_IMPORT:
+        try:
+            importlib.import_module(mod_name)
+        except Exception as exc:
+            failures.append(f"{mod_name}: {type(exc).__name__}: {exc}")
+    assert not failures, (
+        "以下 scripts/ 模块 import 失败（可能是 analysis_v2/ 下某个模块被"
+        "删除/改名，但没有同步更新这个调用点）：\n  " + "\n  ".join(failures)
+    )

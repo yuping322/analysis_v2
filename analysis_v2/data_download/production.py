@@ -142,14 +142,24 @@ def download_and_write_managed(  # noqa: PLR0913
         for future in as_completed(futures):
             batch = futures[future]
             try:
-                future.result()
+                written = future.result()
                 # 不能直接累加 download_and_write 的返回值：那是"这次写完后
                 # 该分区的总行数"（write_table -> manager.upsert_write 的既有
                 # 语义），多批并发写同一个分区值时会重复计入已经在里面的行。
                 # 用批大小近似"成功处理的 symbol 数"——大部分表一个 symbol
                 # 一天一行，分钟级等高频表这个数字会低估，是已知的近似
                 # （只影响这里打印的统计，不影响实际写入的数据本身）。
-                total += len(batch)
+                #
+                # 2026-08-11 修复：上面这条近似原来无条件执行——一批全部
+                # 拉到空数据（write_table 对空 DataFrame 返回 0，不抛异常，
+                # 走的是这条 try 分支而不是下面的 except）时，也会把整批
+                # symbol 数计入 total，造成"这批 symbol 全部没数据"被上报成
+                # "成功写入 N 行"，而磁盘上实际什么都没写（真实事故：某张
+                # 表一个 17 symbol 的批次全部返回空 DataFrame，日志却打印
+                # "写入行数: 17"）。只有这批确实写出过至少一行时才计入批
+                # 大小，真正的 0 行批次不再虚报为成功。
+                if written > 0:
+                    total += len(batch)
             except Exception as e:
                 failures.append(e)
                 logger.warning(

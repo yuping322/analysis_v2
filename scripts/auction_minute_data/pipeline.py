@@ -20,10 +20,15 @@ import requests
 
 from analysis_v2.core.config import ALL_SYMBOLS_FILE, MARKET_DATA_DIR
 from analysis_v2.core.data_context import DataSourceContext
-from analysis_v2.data.akshare_adapter import get_market_spot_em
 from analysis_v2.data.baostock_adapter import BaoStockDataSource
-from analysis_v2.data.eastmoney_adapter import EastMoneyDataSource
-from analysis_v2.data.tushare_adapter import TushareDataSource
+
+# 2026-08-11：akshare_adapter.get_market_spot_em / eastmoney_adapter.
+# EastMoneyDataSource / tushare_adapter.TushareDataSource 随这三个文件
+# 按用户指示直接删除，不迁移——本文件里三者只用于诊断性的 probe/
+# history-probe 子命令和 --provider eastmoney_em 选项，不在每日实际采集
+# 的主链路（collect --provider tencent/eastmoney_fast，走下面独立的
+# fetch_tencent_batch/fetch_eastmoney_fast，不依赖这三个 adapter）上。
+# 见下方 probe_sources/main() 的对应改动。
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -432,10 +437,10 @@ def probe_sources(trade_date: str, *, symbols: tuple[str, ...] = PROBE_SYMBOLS) 
     results: dict[str, Any] = {"generated_at": datetime.now(SH_TZ).isoformat(),
                                "trade_date": trade_date, "symbols": list(symbols),
                                "sources": {}}
+    # eastmoney/tushare 两个 adapter 已随对应文件删除（见模块头注释），
+    # 只留 baostock。
     source_specs: list[tuple[str, Any]] = [
-        ("eastmoney", EastMoneyDataSource()),
         ("baostock", BaoStockDataSource()),
-        ("tushare", TushareDataSource()),
     ]
     for name, provider in source_specs:
         source_result: dict[str, Any] = {"available": bool(provider.is_available())}
@@ -496,15 +501,15 @@ def main() -> int:
                                   help="落盘目录（同时写 result.json / report.md / manifest.json）")
     probe = sub.add_parser("probe", help="小样本实测数据源，不写缓存")
     probe.add_argument("--date", required=True, help="交易日 YYYY-MM-DD")
-    history = sub.add_parser("history-probe", help="探测分钟接口实际历史日期范围，不写缓存")
-    history.add_argument("--source", choices=("eastmoney", "tushare"), default="eastmoney")
-    history.add_argument("--dates", nargs="+", default=("2024-01-02", "2025-01-02", "2026-07-23"))
+    # 2026-08-11：history-probe 子命令的两个 --source 选项
+    # （eastmoney/tushare）都靠已删除的 adapter 构造 provider，且没有
+    # 替代实现，子命令本身按用户指示直接删除，不迁移。
     collect = sub.add_parser("collect", help="采集一次全市场快照")
     collect.add_argument("--date", required=True, help="交易日 YYYY-MM-DD")
     collect.add_argument("--label", choices=("auction_0925", "open_0930"), required=True)
     collect.add_argument(
         "--provider",
-        choices=("router", "tencent", "eastmoney_fast", "eastmoney_em"),
+        choices=("router", "tencent", "eastmoney_fast"),
         default="tencent",
     )
     collect.add_argument("--retry-delay", type=float, default=5.0, help="失败重试间隔秒数")
@@ -520,14 +525,11 @@ def main() -> int:
             _write_daily_check_run(result, args.output)
     elif args.command == "probe":
         result = probe_sources(args.date)
-    elif args.command == "history-probe":
-        provider = EastMoneyDataSource() if args.source == "eastmoney" else TushareDataSource()
-        result = probe_minute_history(provider, requested_dates=tuple(args.dates))
     else:
         fetch = (
             fetch_tencent_batch if args.provider == "tencent"
             else fetch_eastmoney_fast if args.provider == "eastmoney_fast"
-            else get_market_spot_em if args.provider == "eastmoney_em" else None
+            else None
         )
         result = collect_snapshot(args.date, capture_label=args.label,
                                   fetch=fetch,

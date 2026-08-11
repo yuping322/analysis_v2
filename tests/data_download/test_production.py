@@ -132,6 +132,55 @@ def test_batches_symbols_across_threads(tmp_path):
     assert all_symbols == set(symbols)
 
 
+def test_empty_batch_not_counted_as_success(tmp_path):
+    """2026-08-11 回归：并发分批时，某一批 fetch 到空 DataFrame（不抛异常，
+    write_table 对空输入返回 0）不应该被计入 total——之前的实现在
+    `future.result()` 之后无条件 `total += len(batch)`，会把"这批全部没
+    数据"误报成"成功写入 len(batch) 行"。真实事故：index_components 一个
+    17 symbol 的批次全部返回空 DataFrame，日志却打印"写入行数: 17"。"""
+    view = build_view([TABLE], base_dir=tmp_path)
+    source = _CountingSource(empty=True)
+    symbols = [f"{i:06d}.SZ" for i in range(6)]
+    ctx = FetchContext(start="2026-08-03", end="2026-08-03", symbols=symbols)
+
+    n = download_and_write_managed(
+        TABLE, source, view.manager, ctx, max_workers=3, batch_size=2
+    )
+    assert n == 0, "所有批次都拉到空数据，total 不应该被虚报成非零"
+    assert len(source.calls) == 3, "6 个 symbol / batch_size=2 应该拆成 3 批"
+
+
+def test_mixed_empty_and_nonempty_batches_only_count_nonempty(tmp_path):
+    """混合场景：部分批次有数据、部分批次拉空——只有真正写出数据的批次
+    才计入 total，空批次不应该虚报。"""
+    view = build_view([TABLE], base_dir=tmp_path)
+
+    class _MixedSource:
+        name = "fake"
+
+        def __init__(self):
+            self.calls = []
+
+        def fetch(self, table, start, end, symbols, adjust=None):
+            self.calls.append(tuple(symbols))
+            if "999999.SZ" in symbols:
+                return pd.DataFrame(columns=["symbol", "date", "close"])
+            return pd.DataFrame(
+                {"symbol": list(symbols), "date": [start] * len(symbols), "close": [1.0] * len(symbols)}
+            )
+
+    source = _MixedSource()
+    symbols = ["000001.SZ", "999999.SZ"]
+    ctx = FetchContext(start="2026-08-03", end="2026-08-03", symbols=symbols)
+
+    n = download_and_write_managed(
+        TABLE, source, view.manager, ctx, max_workers=2, batch_size=1
+    )
+    assert n == 1, "只有非空的那一批应该计入 total，空批次不该虚报"
+    got = view.get_dummy_managed_target(start_date="2026-08-03", end_date="2026-08-03")
+    assert list(got["symbol"]) == ["000001.SZ"]
+
+
 def test_partial_batch_failure_does_not_lose_successful_batches(tmp_path):
     view = build_view([TABLE], base_dir=tmp_path)
 
