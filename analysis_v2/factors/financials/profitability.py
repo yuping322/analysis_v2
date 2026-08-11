@@ -2866,25 +2866,18 @@ class ROAPctFactor(FactorBase):
     category = "financial"
     description = "总资产收益率%（净利润 / 总资产 * 100）"
     detail = (
-        "数据来源：财务指标表 (roa)，回退到利润表+资产负债表手动计算\n"
-        "构造/计算方法：\n1. 平均总资产 = (本期总资产 + 上期总资产) / 2\n2. 单季ROA = 净利润 / 平均总资产\n3. 年化ROA% = 单季ROA × 4 × 100\n4. 优先取财务指标表roa字段，回退手动计算\n"
+        "数据来源：利润表 (income: net_profit) + 资产负债表 (balance: total_assets)\n"
+        "构造/计算方法：\n1. 单季净利润 = 去累计化处理（Q1直接取值，Q2/Q3/Q4 = 当期累计值 - 上期累计值）\n2. 平均总资产 = (本期总资产 + 上期总资产) / 2\n3. 单季ROA = 单季净利润 / 平均总资产\n4. 年化ROA% = 单季ROA × 4 × 100\n"
         "经济含义：总资产收益率（百分比年化）\n"
         "符号处理/解读：值越高总资产回报率越高\n"
-        "缺失处理：优先取财务指标，不可用时回退手动计算\n"
+        "缺失处理：数据不足时返回空序列\n"
         "使用场景/局限：衡量企业整体资产利用效率"
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        indicators = self.data_source.get_finance_indicators(symbol, end_date=end_date)
-        if not indicators.empty and "roa" in indicators.columns:
-            series = pd.to_numeric(indicators["roa"], errors="coerce") * 100
-            if end_date:
-                series = series[series.index <= pd.Timestamp(end_date)]
-            count = kwargs.get("count")
-            if count is not None and count > 0:
-                series = series.tail(count)
-            return series
-
+        # 2026-08-11：不再优先取财务指标表 roa 字段，理由同 ROEPctFactor.
+        # compute 的同日注释——统一走手动计算，与 compute_batch() 及同文件
+        # roa_q（ROAQFactor.compute）保持一致。
         income = self.data_source.get_financial(
             symbol, table="income", period="quarterly"
         )
@@ -2913,7 +2906,6 @@ class ROAPctFactor(FactorBase):
         is_q1 = net_profit.loc[common_idx].index.month == 3
         single_q_np = net_profit.loc[common_idx].diff()
         single_q_np[is_q1] = net_profit.loc[common_idx][is_q1]
-        # Annualize quarterly ROA to match indicator path
         series = safe_divide(single_q_np, avg_assets) * 4 * 100
 
         if end_date:
@@ -3164,25 +3156,22 @@ class ROEPctFactor(FactorBase):
     category = "financial"
     description = "净资产收益率%（净利润 / 净资产 * 100）"
     detail = (
-        "数据来源：财务指标表 (roe)，回退到利润表+资产负债表手动计算\n"
-        "构造/计算方法：\n1. 平均净资产 = (本期净资产 + 上期净资产) / 2\n2. 单季ROE = 净利润 / 平均净资产\n3. 年化ROE% = 单季ROE × 4 × 100\n4. 优先取财务指标表roe字段，回退手动计算\n"
+        "数据来源：利润表 (income: net_profit) + 资产负债表 (balance: total_equity)\n"
+        "构造/计算方法：\n1. 单季净利润 = 去累计化处理（Q1直接取值，Q2/Q3/Q4 = 当期累计值 - 上期累计值）\n2. 平均净资产 = (本期净资产 + 上期净资产) / 2\n3. 单季ROE = 单季净利润 / 平均净资产\n4. 年化ROE% = 单季ROE × 4 × 100\n"
         "经济含义：净资产收益率（百分比年化）\n"
         "符号处理/解读：值越高股东回报率越高\n"
-        "缺失处理：优先取财务指标，不可用时回退手动计算\n"
+        "缺失处理：数据不足时返回空序列\n"
         "使用场景/局限：核心盈利指标，杜邦分析的核心"
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        indicators = self.data_source.get_finance_indicators(symbol, end_date=end_date)
-        if not indicators.empty and "roe" in indicators.columns:
-            series = pd.to_numeric(indicators["roe"], errors="coerce") * 100
-            if end_date:
-                series = series[series.index <= pd.Timestamp(end_date)]
-            count = kwargs.get("count")
-            if count is not None and count > 0:
-                series = series.tail(count)
-            return series
-
+        # 2026-08-11：不再优先取财务指标表 roe 字段——那条分支只在 compute()
+        # 里存在，compute_batch()（下面）从来没有对应的指标面板读取路径，
+        # 两者对同一因子会算出不同结果，破坏 compute/compute_batch 等价性
+        # 不变量（见 tests/test_compute_batch_equivalence.py）。2026-08-10
+        # 的去累计化修复已经用真实数据验证过：手动计算结果（000001.SZ
+        # 2025-12-31）与 tushare 官方 roe 指标基本一致，指标分支不再必要——
+        # 统一走手动计算，与同文件 roe_q（ROEQFactor.compute）做法一致。
         income = self.data_source.get_financial(
             symbol, table="income", period="quarterly"
         )
@@ -3215,7 +3204,6 @@ class ROEPctFactor(FactorBase):
         is_q1 = net_profit.loc[common_idx].index.month == 3
         single_q_np = net_profit.loc[common_idx].diff()
         single_q_np[is_q1] = net_profit.loc[common_idx][is_q1]
-        # Annualize quarterly ROE to match indicator path
         series = safe_divide(single_q_np, avg_equity) * 4 * 100
 
         if end_date:

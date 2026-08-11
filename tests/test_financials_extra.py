@@ -344,6 +344,153 @@ class TestROAQFactor:
 
 
 # ====================================================================
+# roe_pct / roa_pct tests
+#
+# 2026-08-11: compute() 曾经优先取财务指标表 roe/roa 字段（有数据就直接
+# 返回，跳过手动计算），但 compute_batch() 从来没有这条分支——同一个因子
+# 两条入口能算出不同结果，破坏 compute/compute_batch 等价性不变量（见
+# tests/test_compute_batch_equivalence.py 的框架文档）。已移除该分支，
+# 统一走手动计算（与同文件 roe_q/roa_q 做法一致）。下面的
+# test_ignores_finance_indicators_* 直接锁定这个修复：即使财务指标表有
+# 数据，compute() 也必须忽略它，只用手动计算结果。
+# ====================================================================
+
+class TestROEPctFactor:
+    """roe_pct（年化，百分比）= 单季净利润 * 4 / 平均净资产 * 100。"""
+
+    @pytest.fixture
+    def factor(self):
+        try:
+            return FactorRegistry.get("roe_pct")
+        except ValueError:
+            pytest.skip("roe_pct factor not registered")
+
+    def test_basic_compute(self, factor):
+        dates = _make_quarterly_index(2)
+        np_values = [100, 250, 450, 700, 120, 310, 560, 860]
+        equity = [2000, 2100, 2150, 2200, 2300, 2350, 2400, 2500]
+        income = _make_income_df(dates, net_profit=np_values)
+        balance = _make_balance_df(dates, total_equity=equity)
+
+        ds = _mock_financial_getter(income, balance)
+        with patch.object(DataSourceContext, "get_data_source", return_value=ds):
+            result = factor.compute("TEST.SZ")
+
+        assert not result.empty
+        assert np.isnan(result.iloc[0])
+        # Q2: decum_np=150, avg_equity=(2100+2000)/2=2050 -> 150*4/2050*100
+        np.testing.assert_allclose(result.iloc[1], 150 * 4 / 2050 * 100, atol=1e-6)
+
+    def test_ignores_finance_indicators_even_when_present(self, factor):
+        dates = _make_quarterly_index(2)
+        np_values = [100, 250, 450, 700, 120, 310, 560, 860]
+        equity = [2000, 2100, 2150, 2200, 2300, 2350, 2400, 2500]
+        income = _make_income_df(dates, net_profit=np_values)
+        balance = _make_balance_df(dates, total_equity=equity)
+
+        ds = _mock_financial_getter(income, balance)
+        # 财务指标表本该被忽略——如果 compute() 还在优先读它，就会直接
+        # 返回这批假值（999），而不是下面手动计算出的真实值。
+        ds.get_finance_indicators = MagicMock(
+            return_value=pd.DataFrame({"roe": [9.99] * len(dates)}, index=dates)
+        )
+        with patch.object(DataSourceContext, "get_data_source", return_value=ds):
+            result = factor.compute("TEST.SZ")
+
+        assert not result.empty
+        assert not (result.dropna() == 999.0).any(), (
+            "compute() 不应该再优先使用财务指标表的 roe 字段"
+        )
+        np.testing.assert_allclose(result.iloc[1], 150 * 4 / 2050 * 100, atol=1e-6)
+
+    def test_missing_equity_column_returns_empty(self, factor):
+        dates = _make_quarterly_index(1)
+        income = _make_income_df(dates, net_profit=[100, 250, 450, 700])
+        balance = pd.DataFrame({"irrelevant_col": [1, 2, 3, 4]}, index=dates)
+
+        ds = _mock_financial_getter(income, balance)
+        with patch.object(DataSourceContext, "get_data_source", return_value=ds):
+            result = factor.compute("TEST.SZ")
+        assert result.empty
+
+    def test_count_param(self, factor):
+        dates = _make_quarterly_index(2)
+        income = _make_income_df(dates, net_profit=list(range(100, 900, 100)))
+        balance = _make_balance_df(dates, total_equity=[2000] * 8)
+
+        ds = _mock_financial_getter(income, balance)
+        with patch.object(DataSourceContext, "get_data_source", return_value=ds):
+            result = factor.compute("TEST.SZ", count=3)
+        assert len(result) <= 3
+
+
+class TestROAPctFactor:
+    """roa_pct（年化，百分比）= 单季净利润 * 4 / 平均总资产 * 100。"""
+
+    @pytest.fixture
+    def factor(self):
+        try:
+            return FactorRegistry.get("roa_pct")
+        except ValueError:
+            pytest.skip("roa_pct factor not registered")
+
+    def test_basic_compute(self, factor):
+        dates = _make_quarterly_index(2)
+        np_values = [100, 250, 450, 700, 120, 310, 560, 860]
+        assets = [10000, 10200, 10400, 10600, 10800, 11000, 11200, 11400]
+        income = _make_income_df(dates, net_profit=np_values)
+        balance = _make_balance_df(dates, total_assets=assets)
+
+        ds = _mock_financial_getter(income, balance)
+        with patch.object(DataSourceContext, "get_data_source", return_value=ds):
+            result = factor.compute("TEST.SZ")
+
+        assert not result.empty
+        assert np.isnan(result.iloc[0])
+        np.testing.assert_allclose(result.iloc[1], 150 * 4 / 10100 * 100, atol=1e-6)
+
+    def test_ignores_finance_indicators_even_when_present(self, factor):
+        dates = _make_quarterly_index(2)
+        np_values = [100, 250, 450, 700, 120, 310, 560, 860]
+        assets = [10000, 10200, 10400, 10600, 10800, 11000, 11200, 11400]
+        income = _make_income_df(dates, net_profit=np_values)
+        balance = _make_balance_df(dates, total_assets=assets)
+
+        ds = _mock_financial_getter(income, balance)
+        ds.get_finance_indicators = MagicMock(
+            return_value=pd.DataFrame({"roa": [9.99] * len(dates)}, index=dates)
+        )
+        with patch.object(DataSourceContext, "get_data_source", return_value=ds):
+            result = factor.compute("TEST.SZ")
+
+        assert not result.empty
+        assert not (result.dropna() == 999.0).any(), (
+            "compute() 不应该再优先使用财务指标表的 roa 字段"
+        )
+        np.testing.assert_allclose(result.iloc[1], 150 * 4 / 10100 * 100, atol=1e-6)
+
+    def test_missing_total_assets_returns_empty(self, factor):
+        dates = _make_quarterly_index(1)
+        income = _make_income_df(dates, net_profit=[100, 250, 450, 700])
+        balance = pd.DataFrame({"irrelevant_col": [1, 2, 3, 4]}, index=dates)
+
+        ds = _mock_financial_getter(income, balance)
+        with patch.object(DataSourceContext, "get_data_source", return_value=ds):
+            result = factor.compute("TEST.SZ")
+        assert result.empty
+
+    def test_count_param(self, factor):
+        dates = _make_quarterly_index(2)
+        income = _make_income_df(dates, net_profit=list(range(100, 900, 100)))
+        balance = _make_balance_df(dates, total_assets=[10000] * 8)
+
+        ds = _mock_financial_getter(income, balance)
+        with patch.object(DataSourceContext, "get_data_source", return_value=ds):
+            result = factor.compute("TEST.SZ", count=3)
+        assert len(result) <= 3
+
+
+# ====================================================================
 # development_expenditure tests
 # ====================================================================
 
