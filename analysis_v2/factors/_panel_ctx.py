@@ -161,15 +161,35 @@ class PanelContext:
         n = len(self.daily) if self.daily is not None else 0
         return np.full(n, np.nan)
 
+    # TTM(4 期)/YoY(shift 4 期)甚至链式的"TTM 再 shift 4 期"（如
+    # total_profit_growth_rate）等财务因子，需要窗口起点（start_dt）之前
+    # 额外若干个报告期的历史数据才能在窗口起点算出非 NaN 结果——
+    # load_financial_columns 会把财务数据严格裁到 >= start_dt（见其内部
+    # `combined.loc[combined.index >= start_dt]`），这个裁剪比
+    # group_rolling_sum_n_periods/group_shift_n_periods 的回看窗口更早
+    # 发生，会直接砍掉回看窗口需要的历史，即使 daily_ref（自身可能覆盖
+    # 更早日期）本身没有这个限制。已知最深回看链需要 8 个季度——留约
+    # 13 个季度（1200 天）安全边际。2026-08-12 修复：compute()（不受这个
+    # 窗口限制，直接读全量财报）跟 compute_batch() 因此在窗口起点附近的
+    # 头几个报告期系统性不一致（真实回归：
+    # tests/test_equivalence_financials_3.py 等文件里约 20 个 TTM/N 期
+    # 回看类因子在窗口头 3~4 个季度全部 NaN，compute() 却有真实值）。
+    _FINANCIAL_WARMUP_DAYS = 1200
+
     def _load_financial(self, symbols, start_dt, end_dt, data_source):
         if self.daily is None or self.daily.empty:
             self._fin_cache = {}
             return
         from ._data_loaders import load_financial_columns  # noqa: PLC0415
 
+        financial_start_dt = (
+            start_dt - pd.Timedelta(days=self._FINANCIAL_WARMUP_DAYS)
+            if start_dt is not None
+            else None
+        )
         result = load_financial_columns(
             symbols,
-            start_dt,
+            financial_start_dt,
             end_dt,
             data_source,
             daily_ref=self.daily,
