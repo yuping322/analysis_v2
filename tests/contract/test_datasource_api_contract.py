@@ -24,15 +24,9 @@ class TestDataSourceRequiredMethods:
             ("baostock_adapter", "BaoStockDataSource"),
             ("bigquant_data_adapter", "BigQuantDataSource"),
             ("efinance_adapter", "EFinanceDataSource"),
-            ("jk2bt_data_adapter", "Jk2btDataAdapter"),
             ("joinquant_adapter", "JoinQuantDataSource"),
-            ("joinquant_cli_adapter", "JoinQuantCLIAdapter"),
             ("lixinger_adapter", "LixingerDataSource"),
             ("mock_adapter", "MockDataSource"),
-            ("mootdx_adapter", "MootdxDataSource"),
-            ("ricequant_adapter", "RiceQuantDataSource"),
-            ("thsquant_adapter", "THSQuantDataSource"),
-            ("tickflow_adapter", "TickFlowDataSource"),
         ],
     )
     def test_adapter_has_required_methods(self, module_name, class_name):
@@ -89,15 +83,9 @@ class TestDataSourceGetIndexComponentsContract:
             ("baostock_adapter", "BaoStockDataSource"),
             ("bigquant_data_adapter", "BigQuantDataSource"),
             ("efinance_adapter", "EFinanceDataSource"),
-            ("jk2bt_data_adapter", "Jk2btDataAdapter"),
             ("joinquant_adapter", "JoinQuantDataSource"),
-            ("joinquant_cli_adapter", "JoinQuantCLIAdapter"),
             ("lixinger_adapter", "LixingerDataSource"),
             ("mock_adapter", "MockDataSource"),
-            ("mootdx_adapter", "MootdxDataSource"),
-            ("ricequant_adapter", "RiceQuantDataSource"),
-            ("thsquant_adapter", "THSQuantDataSource"),
-            ("tickflow_adapter", "TickFlowDataSource"),
         ],
     )
     def test_get_index_components_date_is_required(self, module_name, class_name):

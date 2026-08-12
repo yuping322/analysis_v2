@@ -25,15 +25,9 @@ def get_all_data_source_adapters():
         ("bigquant_data_adapter", "BigQuantDataSource"),
         ("eastmoney_adapter", "EastMoneyDataSource"),
         ("efinance_adapter", "EFinanceDataSource"),
-        ("jk2bt_data_adapter", "Jk2btDataAdapter"),
         ("joinquant_adapter", "JoinQuantDataSource"),
-        ("joinquant_cli_adapter", "JoinQuantCLIAdapter"),
         ("lixinger_adapter", "LixingerDataSource"),
         ("mock_adapter", "MockDataSource"),
-        ("mootdx_adapter", "MootdxDataSource"),
-        ("ricequant_adapter", "RiceQuantDataSource"),
-        ("thsquant_adapter", "THSQuantDataSource"),
-        ("tickflow_adapter", "TickFlowDataSource"),
         ("tushare_adapter", "TushareDataSource"),
     ]
 

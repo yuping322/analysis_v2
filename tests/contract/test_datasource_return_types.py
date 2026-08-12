@@ -97,12 +97,8 @@ class TestDataSourceIsAvailableContract:
             ("JoinQuantDataSource", "joinquant_adapter"),
             ("EFinanceDataSource", "efinance_adapter"),
             ("MockDataSource", "mock_adapter"),
-            ("MootdxDataSource", "mootdx_adapter"),
-            ("RiceQuantDataSource", "ricequant_adapter"),
-            ("THSQuantDataSource", "thsquant_adapter"),
             ("BigQuantDataSource", "bigquant_data_adapter"),
             ("LixingerDataSource", "lixinger_adapter"),
-            ("TickFlowDataSource", "tickflow_adapter"),
         ]
 
         for class_name, module_name in adapter_classes:

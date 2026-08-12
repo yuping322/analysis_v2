@@ -127,10 +127,9 @@ try:
 except ImportError:
     JoinQuantDataSource = None  # type: ignore
 
-# Lixinger / BigQuant / Mootdx — 懒加载
+# Lixinger / BigQuant — 懒加载
 LixingerDataSource = None
 BigQuantDataSource = None
-MootdxDataSource = None
 NewsNowDataSource = None
 
 # BigQuant 适配器（通过 CLI）
@@ -144,12 +143,6 @@ try:
     from .lixinger_adapter import LixingerDataSource
 except ImportError:
     LixingerDataSource = None  # type: ignore
-
-# Mootdx 通达信实时数据源适配器
-try:
-    from .mootdx_adapter import MootdxDataSource
-except ImportError:
-    MootdxDataSource = None  # type: ignore
 
 # 数据源适配器（懒加载 - 避免导入 akshare 触发 py_mini_racer dlsym 崩溃）
 #
@@ -191,20 +184,10 @@ def _ensure_initialized() -> None:
             _init_and_register("efinance", EFinanceDataSource())
         elif DEFAULT_DATA_SOURCE == "lixinger" and LixingerDataSource is not None:
             _init_and_register("lixinger", LixingerDataSource())
-        elif DEFAULT_DATA_SOURCE == "jk2bt":
-            from .jk2bt_data_adapter import Jk2btDataAdapter
-
-            _init_and_register("jk2bt", Jk2btDataAdapter())
         elif DEFAULT_DATA_SOURCE == "joinquant" and JoinQuantDataSource is not None:
             _init_and_register("joinquant", JoinQuantDataSource())
         elif DEFAULT_DATA_SOURCE == "bigquant" and BigQuantDataSource is not None:
             _init_and_register("bigquant", BigQuantDataSource())
-        elif DEFAULT_DATA_SOURCE == "mootdx" and MootdxDataSource is not None:
-            from ..core.config import MOOTDX_BESTIP, MOOTDX_TIMEOUT
-
-            _init_and_register(
-                "mootdx", MootdxDataSource(bestip=MOOTDX_BESTIP, timeout=MOOTDX_TIMEOUT)
-            )
         elif DEFAULT_DATA_SOURCE == "newsnow":
             _init_and_register("newsnow", NewsNowDataSource())
         # "storage"/"session"/"auto" 三个分支已在 P6-B1 深化（2026-08-07）
@@ -357,7 +340,6 @@ __all__ = [
     "EFinanceDataSource",
     "JoinQuantDataSource",
     "BigQuantDataSource",
-    "MootdxDataSource",
     "NewsNowDataSource",
     "LixingerDataSource",
     "get_news_data",

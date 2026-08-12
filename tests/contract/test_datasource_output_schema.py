@@ -687,15 +687,9 @@ class TestAdapterRegistryCompleteness:
         "bigquant_data_adapter:BigQuantDataSource",
         "eastmoney_adapter:EastMoneyDataSource",
         "efinance_adapter:EFinanceDataSource",
-        "jk2bt_data_adapter:Jk2btDataAdapter",
         "joinquant_adapter:JoinQuantDataSource",
-        "joinquant_cli_adapter:JoinQuantCLIAdapter",
         "lixinger_adapter:LixingerDataSource",
         "mock_adapter:MockDataSource",
-        "mootdx_adapter:MootdxDataSource",
-        "ricequant_adapter:RiceQuantDataSource",
-        "thsquant_adapter:THSQuantDataSource",
-        "tickflow_adapter:TickFlowDataSource",
         "tushare_adapter:TushareDataSource",
     }
 
@@ -721,13 +715,7 @@ class TestAdapterRegistryCompleteness:
         # 不在 normalize 测试里的 adapter 子集，用 mock base 实现（OK）
         # 但应有显式记录
         explicitly_ok = {
-            "mootdx_adapter:MootdxDataSource",  # 用 base _normalize_symbol
             "bigquant_data_adapter:BigQuantDataSource",  # 待补
-            "ricequant_adapter:RiceQuantDataSource",  # 待补
-            "thsquant_adapter:THSQuantDataSource",  # 待补
-            "tickflow_adapter:TickFlowDataSource",  # 待补
-            "jk2bt_data_adapter:Jk2btDataAdapter",  # 待补
-            "joinquant_cli_adapter:JoinQuantCLIAdapter",  # 待补
             "joinquant_adapter:JoinQuantDataSource",  # 待补
         }
         really_missing = missing - explicitly_ok
