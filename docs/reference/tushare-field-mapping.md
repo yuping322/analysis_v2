@@ -2,6 +2,13 @@
 
 > **定位**：Tushare Pro API 原始字段 → 项目标准字段的统一映射表。
 > 所有 `tushare_adapter.py` 中的方法必须引用此文档定义的标准字段名。
+>
+> **2026-08-12 迁移说明**：本文档描述的 `tushare_adapter.py`（旧栈）已随
+> akshare/eastmoney adapter 一并删除，不再存在。新栈实现见
+> `analysis_v2/data/sources/tushare.py` + `_tushare_*.py`。字段映射关系
+> 本身仍有参考价值，故从 `analysis_v2/data/` 移到这里保留；不再参与
+> `data_quality/adapter_audit.py` 的自动契约漂移检查（该工具只扫
+> `analysis_v2/data/*_adapter.py`）。
 
 ## 命名规范
 

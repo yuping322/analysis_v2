@@ -7,8 +7,8 @@
 
 用法:
     python -m analysis_v2.data_quality.adapter_audit
-    python -m analysis_v2.data_quality.adapter_audit --sources tushare,akshare,eastmoney
-    python -m analysis_v2.data_quality.adapter_audit --sources tushare,akshare,eastmoney --json
+    python -m analysis_v2.data_quality.adapter_audit --sources baostock,efinance,newsnow
+    python -m analysis_v2.data_quality.adapter_audit --sources baostock,efinance,newsnow --json
 """
 
 from __future__ import annotations
