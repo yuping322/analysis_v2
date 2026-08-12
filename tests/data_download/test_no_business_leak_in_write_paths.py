@@ -130,7 +130,7 @@ class TestNoNewBusinessModuleUnderDataDownload:
     """data_download/ 不应新增整文件业务模块（参考 audit §2）。"""
 
     def test_no_new_compute_module(self) -> None:
-        known_existing = {"compute_derived_columns.py", "compute_index_valuation.py"}
+        known_existing = {"compute_derived_columns.py"}
         new_business: list[str] = []
         for py in sorted(_DATA_DOWNLOAD.glob("*.py")):
             if py.name in known_existing:

@@ -13,8 +13,8 @@ from analysis_v2 import schemas
 
 _ENGINE_DIR = Path(__file__).resolve().parents[2] / "analysis_v2" / "data_download"
 # 只扫引擎本体（原 data_download_v2/ 的 8 个文件）——data_download/ 下
-# compute_derived_columns.py/compute_index_valuation.py 等派生计算文件
-# 本来就会合法出现字段/表名，不受这条不变量约束。
+# compute_derived_columns.py 等派生计算文件本来就会合法出现字段/表名，
+# 不受这条不变量约束。
 _ENGINE_FILES = (
     "context.py",
     "engine.py",

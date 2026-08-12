@@ -1,6 +1,6 @@
 """数据下载模块 — 下载引擎（P6-B3 并入，原 `data_download_v2`）+ 派生数据
-计算/写入辅助（compute_derived_columns/compute_index_valuation/
-consensus_snapshot/data_writer/normalizers）。
+计算/写入辅助（compute_derived_columns/consensus_snapshot/data_writer/
+normalizers）。
 
 P6-B1（2026-08-07）：`downloader.py`（`DataDownloader`/`sync`）、
 `fetcher.py`（`DataFetcher`）、`plans.py`（`PLANS`/`get_plan`/`list_plans`/

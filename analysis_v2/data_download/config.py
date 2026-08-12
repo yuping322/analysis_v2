@@ -5,7 +5,6 @@ from __future__ import annotations
 from ..core.config import (
     CACHE_DIR,
     DEFAULT_ADJUST_TYPE,
-    INDICES,
 )
 
 # 默认存储路径
@@ -35,9 +34,6 @@ FETCH_TRADING_DAYS_PER_YEAR = 250
 
 # 行业级别
 INDUSTRY_LEVEL = "sw_l1"
-
-# 指数估值额外指数代码
-INDEX_VALUATION_CODES = INDICES + ["000688.SH", "000852.SH"]
 
 # 核心数据源表（失败时视为整体失败）
 CORE_TABLES = frozenset({"stock_daily", "stock_valuation", "index_daily"})
