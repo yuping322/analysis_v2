@@ -1,5 +1,10 @@
 """共识快照下载器 — 每日分析师一致预期历史快照
 
+只做下载 + 原样落盘：按 symbol 并发拉取 `get_analyst_forecast`，原始结果
+（可能每个 symbol 多个年份）直接堆叠写入，不做"取最新年份"这类业务筛选
+——那是 `factors/analyst_consensus.py::select_latest_forecast` 的职责，
+由使用方在读取时按需调用。
+
 存储为 Hive 风格分区 Parquet：
     data_cache/consensus_snapshots/date=YYYY-MM-DD/analyst_forecast.parquet
 
@@ -14,7 +19,6 @@ from __future__ import annotations
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Any
 
 import pandas as pd
 
@@ -26,25 +30,6 @@ logger = logging.getLogger(__name__)
 
 # 默认并行度
 _MAX_WORKERS = 8
-
-
-def _as_int(value: Any) -> int | None:
-    """NaN / 非数值 → None。直接 int(NaN) 会抛 ValueError，整条记录被丢弃。"""
-    try:
-        if value is None or pd.isna(value):
-            return None
-        return int(value)
-    except (TypeError, ValueError):
-        return None
-
-
-def _as_float(value: Any) -> float:
-    try:
-        if value is None or pd.isna(value):
-            return float("nan")
-        return float(value)
-    except (TypeError, ValueError):
-        return float("nan")
 
 
 class ConsensusSnapshotDownloader:
@@ -69,18 +54,20 @@ class ConsensusSnapshotDownloader:
         date: str,
         symbols: list[str] | None = None,
     ) -> int:
-        """下载指定日期的分析师一致预期快照。
+        """下载指定日期的分析师一致预期快照，原始多年份数据原样落盘。
 
         Args:
             date: 日期 YYYY-MM-DD
             symbols: 股票列表；None 时从全量股票列表读取
 
         Returns:
-            下载成功的 symbol 数量
+            写入的记录行数（一个 symbol 可能有多个年份，不等于 symbol 数）
 
         Notes:
             - 幂等：当日快照已存在则跳过
             - 容错：单 symbol 失败仅记日志，不影响其他
+            - 只做下载 + 落盘，"取最新年份"见
+              `factors/analyst_consensus.py::select_latest_forecast`
         """
         # 检查是否已存在
         date_partition = f"date={date}"
@@ -97,26 +84,18 @@ class ConsensusSnapshotDownloader:
             date, len(symbols),
         )
 
-        records: list[dict[str, Any]] = []
+        frames: list[pd.DataFrame] = []
         ds = DataSourceContext.get_data_source()
 
-        def _fetch_one(sym: str) -> dict[str, Any] | None:
+        def _fetch_one(sym: str) -> pd.DataFrame | None:
             try:
                 forecast = ds.get_analyst_forecast(sym)
                 if forecast is None or forecast.empty:
                     return None
-                # 取最新年份
-                forecast = forecast.sort_values("year", ascending=False)
-                row = forecast.iloc[0]
-                return {
-                    "symbol": sym,
-                    "year": _as_int(row.get("year")),
-                    "eps_mean": _as_float(row.get("eps_mean")),
-                    "eps_min": _as_float(row.get("eps_min")),
-                    "eps_max": _as_float(row.get("eps_max")),
-                    "num_analysts": _as_int(row.get("num_analysts")),
-                    "date": date,
-                }
+                forecast = forecast.copy()
+                forecast["symbol"] = sym
+                forecast["date"] = date
+                return forecast
             except Exception as e:
                 logger.debug("Failed to fetch forecast for %s: %s", sym, e)
                 return None
@@ -127,15 +106,15 @@ class ConsensusSnapshotDownloader:
                 try:
                     result = future.result()
                     if result is not None:
-                        records.append(result)
+                        frames.append(result)
                 except Exception as e:
                     logger.debug("Unexpected error fetching %s: %s", futures[future], e)
 
-        if not records:
+        if not frames:
             logger.warning("No consensus data collected for %s", date)
             return 0
 
-        df = pd.DataFrame(records)
+        df = pd.concat(frames, ignore_index=True)
         # 写入 Hive 风格分区 Parquet
         (self.snapshot_dir / date_partition).mkdir(parents=True, exist_ok=True)
         normalize_for_storage(df).to_parquet(
