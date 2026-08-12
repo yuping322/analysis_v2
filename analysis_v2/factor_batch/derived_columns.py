@@ -16,10 +16,10 @@ Bug 23 修复：tushare daily_basic 在新股、亏损股、未股息股票上 d
   dv_ttm ≈ dv_ratio（tushare 的 dv_ttm 同样基于过去 4 季度滚动 ≈ 365d）
 
 用法（CLI 独立跑）:
-  uv run python -m analysis_v2.data_download.compute_derived_columns
+  uv run python -m analysis_v2.factor_batch.derived_columns
 
 用法（管道内）:
-  from analysis_v2.data_download.compute_derived_columns import run
+  from analysis_v2.factor_batch.derived_columns import run
 """
 
 from __future__ import annotations

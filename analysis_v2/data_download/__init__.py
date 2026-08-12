@@ -1,6 +1,9 @@
 """数据下载模块 — 下载引擎（P6-B3 并入，原 `data_download_v2`）+ 派生数据
-计算/写入辅助（compute_derived_columns/consensus_snapshot/data_writer/
-normalizers）。
+写入辅助（consensus_snapshot/data_writer/normalizers）。
+
+2026-08-12：`compute_derived_columns.py`（DuckDB 批量计算 stock_valuation/
+stock_daily 衍生列，是业务计算而非下载）迁到
+`analysis_v2/factor_batch/derived_columns.py`，不再属于 Layer 0。
 
 P6-B1（2026-08-07）：`downloader.py`（`DataDownloader`/`sync`）、
 `fetcher.py`（`DataFetcher`）、`plans.py`（`PLANS`/`get_plan`/`list_plans`/
