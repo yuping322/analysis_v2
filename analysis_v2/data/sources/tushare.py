@@ -139,6 +139,22 @@ class TushareSource:
         self._ts = ts
         return self._pro
 
+    def validate_token(self) -> None:
+        """启动期探针：token 为空已经在 `_ensure_pro` 里 fail fast，但 token
+        非空却失效/权限不足时，Tushare SDK 常见行为是不抛异常，静默返回
+        0 行（实测确认）——`data sync` 会因此把一整批表都跑成"写入行数: 0"
+        而不报错。这里用一次已知有交易日的历史日期范围探测 `trade_cal`，
+        非空即视为 token 可用；调用方应在真正下载一堆表之前先跑这一步。
+        """
+        pro = self._ensure_pro()
+        df = pro.trade_cal(exchange="SSE", start_date="20240102", end_date="20240105")
+        if df is None or df.empty:
+            raise RuntimeError(
+                "Tushare token 探针返回空结果（trade_cal 20240102~20240105 "
+                "应该有交易日）——token 可能已失效或权限不足，请检查 "
+                "ANALYSIS_TUSHARE_TOKEN"
+            )
+
     def fetch(  # noqa: PLR0911
         self,
         table: str,

@@ -1004,6 +1004,13 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911,
         tushare_source = TushareSource()
         akshare_source = AKShareSinaSource()
 
+        if any(supported[t] == "tushare" for t in tables):
+            try:
+                tushare_source.validate_token()
+            except Exception as e:
+                print(f"Error: Tushare token 校验失败，取消本次同步: {e}")
+                return 1
+
         ok_tables: list[str] = []
         failed_tables: list[str] = []
         for table_name in tables:
