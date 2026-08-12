@@ -24,15 +24,33 @@ _RETRYABLE_MSG_SIGNALS = (
     "503",
     "504",
     "频率超限",
+    "每分钟最多访问",
     "超时",
     "连接",
     "重试",
 )
 
+# 环境/配额类错误：重试无意义（换多少次都是同一个结果），需要人工介入
+# （换固定出口 IP 的环境 / 升级 token 权限档位），必须优先于
+# _RETRYABLE_MSG_SIGNALS 判断——"IP数量超限"这类文案会被误当成瞬态限频。
+_ENVIRONMENT_MSG_SIGNALS = (
+    "ip数量超限",
+    "没有接口访问权限",
+    "每日调取次数超过限制",
+)
+
+
+def is_environment_error(e: Exception) -> bool:
+    """环境/配额类错误（IP 超限、无权限、日配额耗尽）——重试没有意义。"""
+    msg = str(e).lower()
+    return any(sig in msg for sig in _ENVIRONMENT_MSG_SIGNALS)
+
 
 def is_retryable(e: Exception) -> bool:
     """瞬态错误（网络/限频）值得重试；解析类错误（KeyError/ValueError 等）
-    重试没有意义，直接放弃。"""
+    和环境/配额类错误（见 is_environment_error）重试没有意义，直接放弃。"""
+    if is_environment_error(e):
+        return False
     if isinstance(e, RETRYABLE_EXCEPTIONS):
         return True
     msg = str(e).lower()

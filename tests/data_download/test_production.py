@@ -117,6 +117,26 @@ def test_non_retryable_error_gives_up_immediately(tmp_path):
     assert source.calls == 1, "KeyError 不是瞬态错误，不该重试"
 
 
+def test_environment_error_gives_up_immediately(tmp_path):
+    view = build_view([TABLE], base_dir=tmp_path)
+
+    class _IpBlockedSource:
+        name = "fake"
+        calls = 0
+
+        def fetch(self, table, start, end, symbols, adjust=None):
+            self.calls += 1
+            msg = "您的IP数量超限，最大数量为5个！"
+            raise RuntimeError(msg)
+
+    source = _IpBlockedSource()
+    ctx = FetchContext(start="2026-08-03", end="2026-08-03", symbols=["000001.SZ"])
+
+    with pytest.raises(RuntimeError):
+        download_and_write_managed(TABLE, source, view.manager, ctx, max_retries=3)
+    assert source.calls == 1, "IP 超限是环境错误，重试没有意义，不该重试"
+
+
 def test_batches_symbols_across_threads(tmp_path):
     view = build_view([TABLE], base_dir=tmp_path)
     source = _CountingSource()
@@ -166,7 +186,11 @@ def test_mixed_empty_and_nonempty_batches_only_count_nonempty(tmp_path):
             if "999999.SZ" in symbols:
                 return pd.DataFrame(columns=["symbol", "date", "close"])
             return pd.DataFrame(
-                {"symbol": list(symbols), "date": [start] * len(symbols), "close": [1.0] * len(symbols)}
+                {
+                    "symbol": list(symbols),
+                    "date": [start] * len(symbols),
+                    "close": [1.0] * len(symbols),
+                }
             )
 
     source = _MixedSource()
@@ -196,7 +220,11 @@ def test_partial_batch_failure_does_not_lose_successful_batches(tmp_path):
                 msg = "connection reset"
                 raise ConnectionError(msg)
             return pd.DataFrame(
-                {"symbol": list(symbols), "date": [start] * len(symbols), "close": [1.0] * len(symbols)}
+                {
+                    "symbol": list(symbols),
+                    "date": [start] * len(symbols),
+                    "close": [1.0] * len(symbols),
+                }
             )
 
     source = _FlakySource()
@@ -270,7 +298,11 @@ def test_default_should_skip_is_blind_to_multi_variant_domain_overrides(tmp_path
             total = 0
             for variant in ("a", "b"):
                 raw = source.fetch(
-                    "dummy_managed_target", ctx.start, ctx.end, ctx.symbols, adjust=variant
+                    "dummy_managed_target",
+                    ctx.start,
+                    ctx.end,
+                    ctx.symbols,
+                    adjust=variant,
                 )
                 total += write_table(manager, TABLE, raw)
                 if variant == "a" and _MultiVariantDomain.call_count == 1:
@@ -286,7 +318,12 @@ def test_default_should_skip_is_blind_to_multi_variant_domain_overrides(tmp_path
 
     with pytest.raises(ConnectionError):
         download_and_write_managed(
-            TABLE, source, view.manager, ctx, domains=[_MultiVariantDomain], max_retries=0
+            TABLE,
+            source,
+            view.manager,
+            ctx,
+            domains=[_MultiVariantDomain],
+            max_retries=0,
         )
 
     # 第一次调用后分区已经"存在"（"a" 那份数据已经落盘），should_skip 因此
@@ -324,7 +361,11 @@ def test_is_complete_fixes_multi_variant_blind_spot(tmp_path):
                 if variant in written_variants.get(ctx.end, set()):
                     continue  # 这个日期这个维度已经写过了，不重复写
                 raw = source.fetch(
-                    "dummy_managed_target", ctx.start, ctx.end, ctx.symbols, adjust=variant
+                    "dummy_managed_target",
+                    ctx.start,
+                    ctx.end,
+                    ctx.symbols,
+                    adjust=variant,
                 )
                 total += write_table(manager, TABLE, raw)
                 written_variants.setdefault(ctx.end, set()).add(variant)
@@ -355,7 +396,12 @@ def test_is_complete_fixes_multi_variant_blind_spot(tmp_path):
     # 分区物理上已经有 "a" 那份数据，但 is_complete 知道 "b" 还没写——
     # should_skip 不应该在这里判定为完整而跳过。
     n2 = download_and_write_managed(
-        TABLE, source, view.manager, ctx, domains=[_MultiVariantDomain], is_complete=_is_complete
+        TABLE,
+        source,
+        view.manager,
+        ctx,
+        domains=[_MultiVariantDomain],
+        is_complete=_is_complete,
     )
     assert n2 > 0, "is_complete 应该让第二次调用真正补上缺的 'b' 维度，不是跳过"
     assert _MultiVariantDomain.call_count == 2, (

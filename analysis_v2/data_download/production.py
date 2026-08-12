@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, TypeVar
 
 from .engine import download_and_write
 from .incremental import incremental_range, should_skip
-from .retry import is_retryable
+from .retry import is_environment_error, is_retryable
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -55,11 +55,22 @@ def _call_with_retry(fn: Callable[[], _T], max_retries: int, label: str) -> _T:
             return fn()
         except Exception as e:  # noqa: PERF203
             last_exc = e
+            if is_environment_error(e):
+                logger.exception(
+                    "%s failed with an environment/quota error, not retrying "
+                    "(需要人工介入：换固定出口 IP 的环境，或检查 token 权限档位/日配额)",
+                    label,
+                )
+                break
             if is_retryable(e) and attempt < max_retries:
                 delay = 1.0 + attempt
                 logger.debug(
                     "%s failed (attempt %d/%d), retrying in %.1fs: %s",
-                    label, attempt + 1, max_retries + 1, delay, e,
+                    label,
+                    attempt + 1,
+                    max_retries + 1,
+                    delay,
+                    e,
                 )
                 time.sleep(delay)
                 continue
@@ -103,13 +114,23 @@ def download_and_write_managed(  # noqa: PLR0913
     全部批次都失败时才向上抛最后一个异常。
     """
     if should_skip(
-        manager, td, ctx, force=force, trading_days=trading_days, is_complete=is_complete
+        manager,
+        td,
+        ctx,
+        force=force,
+        trading_days=trading_days,
+        is_complete=is_complete,
     ):
         logger.info("table=%s: 范围内数据已完整，跳过", td.name)
         return 0
 
     start, end = incremental_range(
-        manager, td, ctx, force=force, trading_days=trading_days, is_complete=is_complete
+        manager,
+        td,
+        ctx,
+        force=force,
+        trading_days=trading_days,
+        is_complete=is_complete,
     )
     if start is None and end is None:
         logger.info("table=%s: 已是最新，无需增量补数", td.name)
@@ -164,7 +185,9 @@ def download_and_write_managed(  # noqa: PLR0913
                 failures.append(e)
                 logger.warning(
                     "table=%s: 一批（%d 个 symbol）重试耗尽后仍失败: %s",
-                    td.name, len(batch), e,
+                    td.name,
+                    len(batch),
+                    e,
                 )
     if failures and len(failures) == len(batches):
         raise failures[0]
