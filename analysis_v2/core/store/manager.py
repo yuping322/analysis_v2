@@ -534,11 +534,28 @@ class StoreManager:
                 f"is corrupt/unreadable: {e}"
             ) from e
 
+        # staged 文件是 hive 分区布局：分区列的值编码在目录名里，文件内这一列
+        # 读回来是全空的。分区列同时又几乎总是主键的一部分（如 stock_daily 的
+        # ['symbol', 'date', 'adjust']），直接拿完整主键去查空值会把"结构性缺列"
+        # 误判成"主键为空"——每次分区写入都误报一条 CRITICAL pk_null
+        # （"这些行会被丢弃"），而实际一行都没丢；`ANALYSIS_DATA_QUALITY_STRICT=1`
+        # 下这条 CRITICAL 会直接拒绝掉全部分区写入，严格模式因此完全不可用。
+        # 这里把分区列从主键检查里排除：它的值由目录名保证，不需要也无法在
+        # 文件内校验。上面 upsert_write 入口处那次 enforce_quality_gate 拿到的
+        # 是分区列完好的原始数据，真正的主键空值仍然会在那里被抓到。
+        staged_pk = schema_def.primary_key
+        if staged_pk is not None and schema_def.partition_by:
+            _pk_cols = (
+                [staged_pk] if isinstance(staged_pk, str) else list(staged_pk)
+            )
+            _kept = [c for c in _pk_cols if c != schema_def.partition_by]
+            staged_pk = _kept or None
+
         enforce_quality_gate(
             staged_df,
             table,
             schema=schema_def.schema,
-            primary_key=schema_def.primary_key,
+            primary_key=staged_pk,
             partition=partition_value,
         )
 

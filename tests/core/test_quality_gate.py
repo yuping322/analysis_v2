@@ -315,3 +315,66 @@ class TestEnforceRowCountGuard:
             5480, "t", partition="x", baseline_path=baseline
         )
         assert report.passed
+
+
+class TestPartitionColumnNotFalselyFlaggedAsNullPK:
+    """回归：分区列同时是主键成员时，staged 文件读回校验不得误报 pk_null。
+
+    hive 分区布局把分区列的值编码在目录名里，文件内该列读回来是全空的。
+    `_staging_commit` 原来直接拿完整主键（如 stock_daily 的
+    ['symbol','date','adjust']）去查空值，把这个结构性缺列误判成"主键为空、
+    这些行会被丢弃"——宽松模式每次分区写入刷一条假 CRITICAL，
+    ANALYSIS_DATA_QUALITY_STRICT=1 下更是直接拒绝掉全部分区写入
+    （实测严格模式完全不可用），而实际落盘数据一行都没少。
+    """
+
+    @staticmethod
+    def _table_def():
+        from analysis_v2.schemas import _load_all_table_defs
+
+        return {td.name: td for td in _load_all_table_defs()}["stock_daily"]
+
+    @staticmethod
+    def _rows() -> pd.DataFrame:
+        return pd.DataFrame(
+            {
+                "symbol": ["000001.SZ", "600000.SH"],
+                "date": pd.to_datetime(["2026-07-10", "2026-07-10"]),
+                "open": [10.0, 20.0],
+                "high": [11.0, 21.0],
+                "low": [9.0, 19.0],
+                "close": [10.5, 20.5],
+                "volume": [1_000_000.0, 2_000_000.0],
+                "amount": [1.05e7, 4.1e7],
+                "adjust": ["none", "none"],
+            }
+        )
+
+    def test_lenient_write_reports_no_pk_null(self, tmp_path, monkeypatch, caplog):
+        monkeypatch.delenv("ANALYSIS_DATA_QUALITY_STRICT", raising=False)
+        from analysis_v2.data import build_view
+
+        td = self._table_def()
+        view = build_view([td], base_dir=tmp_path)
+        with caplog.at_level("WARNING"):
+            view.manager.upsert_write(
+                "stock_daily", self._rows(), partition_value="2026-07-10"
+            )
+        assert "pk_null" not in caplog.text, (
+            f"分区列被误判为主键空值：\n{caplog.text}"
+        )
+
+    def test_strict_mode_accepts_clean_partitioned_write(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("ANALYSIS_DATA_QUALITY_STRICT", "1")
+        from analysis_v2.data import build_view
+
+        td = self._table_def()
+        view = build_view([td], base_dir=tmp_path)
+        # 修复前这里会抛 DataQualityError（pk_null），严格模式下无法写入任何分区表
+        view.manager.upsert_write(
+            "stock_daily", self._rows(), partition_value="2026-07-10"
+        )
+        back = view.manager.read("stock_daily")
+        assert len(back) == 2
+        assert back["date"].notna().all()
+        assert set(back["symbol"]) == {"000001.SZ", "600000.SH"}
