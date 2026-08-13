@@ -20,7 +20,6 @@ import requests
 
 from analysis_v2.core.config import ALL_SYMBOLS_FILE, MARKET_DATA_DIR
 from analysis_v2.core.data_context import DataSourceContext
-from analysis_v2.data.baostock_adapter import BaoStockDataSource
 
 # 2026-08-11：akshare_adapter.get_market_spot_em / eastmoney_adapter.
 # EastMoneyDataSource / tushare_adapter.TushareDataSource 随这三个文件
@@ -437,11 +436,11 @@ def probe_sources(trade_date: str, *, symbols: tuple[str, ...] = PROBE_SYMBOLS) 
     results: dict[str, Any] = {"generated_at": datetime.now(SH_TZ).isoformat(),
                                "trade_date": trade_date, "symbols": list(symbols),
                                "sources": {}}
-    # eastmoney/tushare 两个 adapter 已随对应文件删除（见模块头注释），
-    # 只留 baostock。
-    source_specs: list[tuple[str, Any]] = [
-        ("baostock", BaoStockDataSource()),
-    ]
+    # 2026-08-12：baostock 也随旧栈 adapter 全部退役删除，这里已经没有
+    # 任何可 probe 的源（eastmoney/tushare 早于 2026-08-10 删除，见模块头
+    # 注释）。probe 子命令因此退化为空结果——每日实际采集主链路走
+    # collect --provider tencent/eastmoney_fast 的独立 fetcher，不受影响。
+    source_specs: list[tuple[str, Any]] = []
     for name, provider in source_specs:
         source_result: dict[str, Any] = {"available": bool(provider.is_available())}
         if source_result["available"]:

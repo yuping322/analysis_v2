@@ -37,16 +37,17 @@ class SourceRegistry:
 
     # ==================== 客观元数据 ====================
 
+    # 2026-08-12：旧栈 adapter 全部退役，只保留仍有代码实现的厂商。
+    # 删除的条目（eastmoney/baostock/lixinger/tickflow/joinquant/bigquant/
+    # efinance）对应的 adapter 已不存在，留在这里只会让
+    # `sources_requiring_token()` 提示用户去配一个没人用的环境变量。
+    # 注意 akshare/tushare/mootdx 的实现现在在新栈 `data/sources/`，
+    # 而 `sources.py::_discover_adapters()` 只扫旧栈 `data/*_adapter.py`
+    # ——所以这三个当前不会被 `available_sources()` 发现，多源交叉对拍
+    # （compare/trust/validation）处于失效状态，等新栈接线后恢复。
     SOURCES: ClassVar[dict[str, SourceMeta]] = {
         "akshare": SourceMeta("akshare", default_timeout=25),
-        "eastmoney": SourceMeta("eastmoney", default_timeout=15),
         "tushare": SourceMeta("tushare", token_env="ANALYSIS_TUSHARE_TOKEN"),
-        "baostock": SourceMeta("baostock", is_hanging=True, default_timeout=30),
-        "lixinger": SourceMeta("lixinger", token_env="ANALYSIS_LIXINGER_TOKEN"),
-        "tickflow": SourceMeta("tickflow", token_env="ANALYSIS_TICKFLOW_TOKEN"),
-        "joinquant": SourceMeta("joinquant", token_env="ANALYSIS_JOINQUANT_TOKEN"),
-        "bigquant": SourceMeta("bigquant", token_env="ANALYSIS_BIGQUANT_TOKEN"),
-        "efinance": SourceMeta("efinance", default_timeout=20),
         "mootdx": SourceMeta("mootdx", default_timeout=15),
         "newsnow": SourceMeta("newsnow", default_timeout=15),
     }
@@ -66,7 +67,7 @@ class SourceRegistry:
         # 日线行情：eastmoney(稳定免token) > akshare(数据全) > tushare(需token)
         "stock_daily": ["eastmoney", "akshare", "tushare"],
         # 估值
-        "valuation": ["eastmoney", "akshare", "lixinger"],
+        "valuation": ["eastmoney", "akshare"],
         # 财务指标
         "finance_indicators": ["eastmoney", "akshare"],
         # 北向资金

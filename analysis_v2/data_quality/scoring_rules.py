@@ -178,12 +178,11 @@ def score_completeness() -> dict[str, Any]:
     def _check_token(env_var: str) -> bool:
         return bool(os.environ.get(env_var))
 
+    # lixinger/baostock 已随旧栈 adapter 退役（2026-08-12），从清单移除。
     _SOURCE_PARAMS = {
         "tushare": (registry.get_token_env("tushare") or "", "环境变量"),
         "eastmoney": (None, "无需 Token，公开 API"),
-        "lixinger": (registry.get_token_env("lixinger") or "", "环境变量"),
         "akshare": (None, "无需 Token，公开 API"),
-        "baostock": (None, "无需 Token，公开 API"),
         "NBS": (None, "国家统计局，公开数据"),
     }
 

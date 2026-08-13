@@ -9,10 +9,12 @@ Data 模块 - 数据适配层与便捷获取函数
 
 P6-B3（2026-08-07）：`data_v2`（`domains/`/`sources/`/`mixin.py`/
 `production.py`，唯一导出冻结公共 API：`DomainMixin`/`LiveSource`/`View`/
-`build_production_view`/`build_view`）并入本包，`_v2` 后缀退役——迁移期间
-用后缀区分新旧两条读路径，旧路径（`abstract_data_source.py` 的 15 个
-Mixin + 10 个未迁移 adapter）仍在，跟新栈 `View` 共存于同一个
-`analysis_v2.data` 命名空间下，不冲突（不同子模块，`__all__` 无重名）。
+`build_production_view`/`build_view`）并入本包，`_v2` 后缀退役。
+
+2026-08-12：旧栈业务 adapter 全部退役，"两套机制并存"结束——取数只剩
+新栈一条路径（`sources/` + `domains/` + `View`）。`abstract_data_source.py`
+的 15 个 Mixin 仅剩 `mock_adapter`（测试夹具）/`newsnow_adapter`（新闻聚合，
+非行情源）两个使用者。
 见 docs/design/data_v2_and_data_download_v2_20260803.md、
 docs/plans/data_v2_migration_plan_20260803.md P6-B3 执行记录。
 """
@@ -115,43 +117,21 @@ get_data_source = DataSourceContext.get_data_source
 # Provider 方法发现（用于 CLI 命令展示）
 from .provider_registry import discover_methods
 
-# 数据源适配器 - 懒加载（避免 akshare/py_mini_racer 在 ARM macOS 崩溃）
-# 实际 import 由 __getattr__ 或 _ensure_initialized 按需触发
+# 数据源适配器 - 懒加载（实际 import 由 __getattr__ 按需触发）
 #
 # StorageDataSource（storage.py）已在 P6-B1（2026-08-07）删除——功能已被
-# data.View 取代，`_ADAPTER_CLASSES` 不再有它的懒加载条目。
-
-# JoinQuant 适配器（如果 jqdatasdk/jqdata 可用）
-try:
-    from .joinquant_adapter import JoinQuantDataSource
-except ImportError:
-    JoinQuantDataSource = None  # type: ignore
-
-# Lixinger / BigQuant — 懒加载
-LixingerDataSource = None
-BigQuantDataSource = None
+# data.View 取代。
+#
+# 2026-08-12：旧栈业务 adapter 全部退役。akshare/tushare/eastmoney 已于
+# 2026-08-10 删除；本轮删掉最后 11 个（mootdx/jk2bt/tickflow/thsquant/
+# joinquant_cli/ricequant + lixinger/joinquant/baostock/bigquant/efinance）。
+# 取数统一走新栈 `data/sources/` + `domains/` + `View`
+# （`build_production_view()`），`DEFAULT_DATA_SOURCE` 默认值 "view" 就是
+# 这条路径的记号。剩下的 newsnow 不是行情源（新闻聚合，被
+# `news/news_sentiment_pipeline.py` 真实调用），mock 是测试夹具。
 NewsNowDataSource = None
 
-# BigQuant 适配器（通过 CLI）
-try:
-    from .bigquant_data_adapter import BigQuantDataSource
-except ImportError:
-    BigQuantDataSource = None  # type: ignore
-
-# 理杏仁适配器（如果存在）
-try:
-    from .lixinger_adapter import LixingerDataSource
-except ImportError:
-    LixingerDataSource = None  # type: ignore
-
-# 数据源适配器（懒加载 - 避免导入 akshare 触发 py_mini_racer dlsym 崩溃）
-#
-# 2026-08-10：akshare_adapter.py/tushare_adapter.py/eastmoney_adapter.py
-# 三个文件按用户指示直接删除（不迁移剩余的 6 个实时/交叉校验调用点，
-# 需要时再单独处理），懒加载条目一并移除。
 _ADAPTER_CLASSES = {
-    "BaoStockDataSource": "baostock_adapter",
-    "EFinanceDataSource": "efinance_adapter",
     "NewsNowDataSource": "newsnow_adapter",
 }
 
@@ -174,21 +154,7 @@ def _ensure_initialized() -> None:
         def _init_and_register(name: str, ds_instance) -> None:
             DataSourceContext.set_data_source(ds_instance)
 
-        if DEFAULT_DATA_SOURCE == "baostock":
-            from .baostock_adapter import BaoStockDataSource
-
-            _init_and_register("baostock", BaoStockDataSource())
-        elif DEFAULT_DATA_SOURCE == "efinance":
-            from .efinance_adapter import EFinanceDataSource
-
-            _init_and_register("efinance", EFinanceDataSource())
-        elif DEFAULT_DATA_SOURCE == "lixinger" and LixingerDataSource is not None:
-            _init_and_register("lixinger", LixingerDataSource())
-        elif DEFAULT_DATA_SOURCE == "joinquant" and JoinQuantDataSource is not None:
-            _init_and_register("joinquant", JoinQuantDataSource())
-        elif DEFAULT_DATA_SOURCE == "bigquant" and BigQuantDataSource is not None:
-            _init_and_register("bigquant", BigQuantDataSource())
-        elif DEFAULT_DATA_SOURCE == "newsnow":
+        if DEFAULT_DATA_SOURCE == "newsnow":
             _init_and_register("newsnow", NewsNowDataSource())
         # "storage"/"session"/"auto" 三个分支已在 P6-B1 深化（2026-08-07）
         # 删除——分别构造 storage.py::StorageDataSource（P6 计划删除的
@@ -332,16 +298,8 @@ __all__ = [
     "NewsMixin",
     # Provider 方法发现
     "discover_methods",
-    # 适配器（懒加载）
-    "AKShareDataSource",
-    "EastMoneyDataSource",
-    "BaoStockDataSource",
-    "TushareDataSource",
-    "EFinanceDataSource",
-    "JoinQuantDataSource",
-    "BigQuantDataSource",
+    # 适配器（懒加载）—— 行情源已全部退役，见上方 _ADAPTER_CLASSES 注释
     "NewsNowDataSource",
-    "LixingerDataSource",
     "get_news_data",
     "get_news_sources",
 ] + _API_METHODS

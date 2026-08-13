@@ -125,12 +125,11 @@ def sources_requiring_token() -> set[str]:
     这些数据源只有在配置了对应环境变量时才可用。
     """
     # 约定: 需要 token 的数据源，其环境变量名为 ANALYSIS_<NAME>_TOKEN
+    # 2026-08-12：lixinger/tickflow/joinquant/bigquant 的 adapter 已随旧栈
+    # 退役，从需要 token 的源清单里移除（否则会提示用户配置一个没有任何
+    # 代码消费的环境变量）。
     _KNOWN_TOKEN_SOURCES = {
         "tushare",
-        "lixinger",
-        "tickflow",
-        "joinquant",
-        "bigquant",
     }
     # 返回那些需要 token 但尚未配置的数据源
     missing_token = set()

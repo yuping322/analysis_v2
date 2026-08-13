@@ -700,19 +700,6 @@ QLIB_ENABLED = (
     sys.version_info < (3, 13) and get_env("QLIB_ENABLED", "true").lower() == "true"
 )
 
-# =====================================================================
-# 11b. JoinQuant (聚宽) 数据源配置
-# =====================================================================
-
-JOINQUANT_USERNAME = get_env("JOINQUANT_USERNAME", "")
-JOINQUANT_PASSWORD = get_env("JOINQUANT_PASSWORD", "")
-
-# =====================================================================
-# 11c. 理杏仁数据源配置 (lixinger)
-# =====================================================================
-
-LIXINGER_TOKEN = get_env("LIXINGER_TOKEN", "")
-
 # AI-Gen 插件因子输出目录
 # 环境变量: ANALYSIS_AI_GEN_DIR
 # 默认: (回退: 空字符串)
@@ -1245,8 +1232,6 @@ __all__ = [
     # Feature Flags
     "WINSORIZE_FIRST",
     "QLIB_ENABLED",
-    # 商业数据源
-    "LIXINGER_TOKEN",
     "AI_GEN_OUTPUT_DIR",
     # Daily Job
     "LOOKBACK_DAYS",

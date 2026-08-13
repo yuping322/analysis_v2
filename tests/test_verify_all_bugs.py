@@ -57,20 +57,12 @@ class TestDataAdapterBugs:
             f"np.nan正确产生dtype={df2['pb'].dtype}"
         )
 
-    def test_baostock_trading_calendar_return_type(self):
-        """baostock_adapter.py:639 - 连接失败返回DataFrame而非DatetimeIndex"""
-        from analysis_v2.data.baostock_adapter import BaoStockDataSource
-
-        bs = BaoStockDataSource()
-        result = bs.get_trading_calendar()
-        is_dataframe = isinstance(result, pd.DataFrame)
-        is_datetimeindex = isinstance(result, pd.DatetimeIndex)
-        assert is_datetimeindex, "Bug已修复: 应返回DatetimeIndex"
-        if is_dataframe:
-            pytest.skip("返回DataFrame而非DatetimeIndex")
-
     # P6-B1（2026-08-07）：test_router_inflight_race_condition（router.py
     # 并发 inflight 请求合并的 BUG 验证）已随 router.py 物理删除而移除。
+    #
+    # 2026-08-12：test_baostock_trading_calendar_return_type（baostock_adapter
+    # 连接失败返回 DataFrame 而非 DatetimeIndex）同样随 baostock_adapter.py
+    # 物理删除而移除——旧栈业务 adapter 已全部退役。
 
     def test_lixinger_property_bug(self):
         """lixinger_adapter.py:237 - property返回值vs布尔值"""

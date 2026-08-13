@@ -96,9 +96,6 @@ def _suppress_noise() -> None:
     logging.getLogger("matplotlib").setLevel(logging.WARNING)
     logging.getLogger("PIL").setLevel(logging.WARNING)
 
-    # 3. 数据适配器初始化噪音（CLI 模式下不显示 "JoinQuant" 等）
-    logging.getLogger("analysis_v2.data.joinquant_adapter").setLevel(logging.ERROR)
-
     logging.getLogger("botocore").setLevel(logging.WARNING)
 
     # 4. raw_formatter "no data" 是预期行为 → DEBUG（非 ERROR 场景不进文件）
