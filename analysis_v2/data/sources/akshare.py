@@ -37,6 +37,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from ...core.date_utils import tushare_date
+from . import _accepts_manager
 from . import (
     _akshare_auxiliary,
     _akshare_concept,
@@ -107,11 +108,16 @@ class AKShareSinaSource:
         end: str | None,
         symbols: Sequence[str] | None,
         adjust: str | None = None,
+        manager: Any = None,
     ) -> pd.DataFrame:
         if table == "stock_daily":
             return self._fetch_stock_daily(start, end, symbols, adjust)
         fetcher = _DOMAIN_FETCHERS.get(table)
         if fetcher is not None:
+            # 少数 fetcher 需要读已落盘的上游表才知道该请求什么，按签名决定
+            # 传不传 manager（见 sources/__init__.py::_accepts_manager）。
+            if _accepts_manager(fetcher):
+                return fetcher(self, start, end, symbols, adjust, manager=manager)
             return fetcher(self, start, end, symbols, adjust)
         raise ValueError(f"AKShareSinaSource 不支持表 {table!r}")
 

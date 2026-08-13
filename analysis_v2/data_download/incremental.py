@@ -45,6 +45,51 @@ if TYPE_CHECKING:
     _IsComplete = Callable[[StoreManager, TableDef, str], bool]
 
 
+def _default_is_complete(ctx: FetchContext) -> _IsComplete:
+    """默认完整性判断。
+
+    没有指定 symbols 时：沿用"该分区有任意文件即完整"（`has_partition`）。
+
+    **指定了 symbols 时必须看这些 symbol 在不在**（2026-08-12 修）：
+    按 symbol 分批跑是常规做法（全市场几千只分批下载、断点续传、补历史
+    缺口）。原来无条件用"分区有没有文件"判断，第 1 批写完分区就非空了，
+    第 2 批往后全部被整个跳过——每批都打印"写入 0 行"、退出码还是 0，
+    实际数据从没拉过。这是静默丢数据，比多拉一次严重得多。
+
+    代价是每个分区多读一列（只投影主键里的 symbol 列），换来的是分批
+    下载不再丢数据；判断不出来时一律返回 False（宁可重拉，不可漏拉）。
+    """
+    wanted = {s for s in (ctx.symbols or []) if s}
+    if not wanted:
+        return lambda m, t, d: m.has_partition(t.name, d)
+
+    def _check(manager: StoreManager, td: TableDef, day: str) -> bool:
+        if not manager.has_partition(td.name, day):
+            return False
+        pk = td.primary_key or []
+        pk_cols = [pk] if isinstance(pk, str) else list(pk)
+        # 主键里除分区列之外的那一列就是"实体"维度（symbol / index_code /
+        # concept_code / ts_code ...）。不写死列名，避免本文件沾上表知识。
+        sym_col = next((c for c in pk_cols if c != td.partition_by), None)
+        if sym_col is None:
+            # 没有 symbol 维度的表，退化回原判据。
+            return True
+        try:
+            got = manager.read(
+                td.name,
+                columns=[sym_col],
+                where={td.partition_by: day},
+                partition_value=day,
+            )
+        except Exception:
+            return False
+        if got is None or got.empty or sym_col not in got.columns:
+            return False
+        return wanted.issubset(set(got[sym_col].dropna().astype(str)))
+
+    return _check
+
+
 def expected_partition_set(
     ctx: FetchContext, trading_days: set[str] | None = None
 ) -> set[str]:
@@ -79,7 +124,7 @@ def should_skip(  # noqa: PLR0913
         return False
     if not td.partition_by:
         return manager.exists(td.name)
-    check: _IsComplete = is_complete or (lambda m, t, d: m.has_partition(t.name, d))
+    check: _IsComplete = is_complete or _default_is_complete(ctx)
     if ctx.start is not None and ctx.start == ctx.end:
         return check(manager, td, ctx.end) if ctx.end else False
     if ctx.start is None:
@@ -114,12 +159,13 @@ def incremental_range(  # noqa: PLR0913
     raw_existing = set(manager.list_partitions(td.name))
     if not raw_existing:
         return ctx.start, ctx.end
-    if is_complete is None:
-        complete_existing = raw_existing
-    else:
-        complete_existing = {d for d in raw_existing if is_complete(manager, td, d)}
-        if not complete_existing:
-            return ctx.start, ctx.end
+    # 与 should_skip 用同一套判据：指定了 symbols 时，"分区存在"不等于
+    # "这些 symbol 已经在里面"，否则分批下载时增量起点会被算到已写入的
+    # 第一批那里，后面的批次整段被裁掉。
+    check = is_complete or _default_is_complete(ctx)
+    complete_existing = {d for d in raw_existing if check(manager, td, d)}
+    if not complete_existing:
+        return ctx.start, ctx.end
     latest_existing = max(complete_existing)
     expected_hist = {d for d in expected_partition_set(ctx, trading_days) if d <= latest_existing}
     if expected_hist and not expected_hist.issubset(complete_existing):

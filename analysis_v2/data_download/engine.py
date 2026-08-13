@@ -14,9 +14,24 @@ docs/plans/data_v2_migration_plan_20260803.md P4 "补齐生产能力" 执行记�
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import inspect
+from functools import cache
+from typing import TYPE_CHECKING, Any
 
 from .writer import write_table
+
+
+@cache
+def _fetch_accepts_manager(fetch_fn: Any) -> bool:
+    try:
+        return "manager" in inspect.signature(fetch_fn).parameters
+    except (TypeError, ValueError):
+        return False
+
+
+def _source_accepts_manager(source: Any) -> bool:
+    """这个 Source 的 `fetch()` 认不认 `manager` 参数（可选协议扩展）。"""
+    return _fetch_accepts_manager(type(source).fetch)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -40,6 +55,18 @@ def fetch_table(
     if td.source == "remote":
         if source is None:
             raise ValueError(f"table {td.name!r} 的 source='remote' 但未提供 DownloadSource")
+        # manager 透传给 Source：少数表需要先读已落盘的上游表才知道该请求
+        # 什么（哪些表属于这类由 Source 侧的 fetcher 自己决定，本文件不认识
+        # 任何表名），见 DownloadSource.fetch 的 manager 说明。
+        #
+        # `manager` 是 2026-08-12 才加进协议的可选参数，此前实现的 Source
+        # （包括测试里的假 Source）签名里没有它。无条件传会把它们全部打成
+        # TypeError，所以按签名决定传不传——老实现照旧工作，只是拿不到
+        # manager（与加这个参数之前的行为完全一致）。
+        if _source_accepts_manager(source):
+            return source.fetch(
+                td.name, ctx.start, ctx.end, ctx.symbols, manager=manager
+            )
         return source.fetch(td.name, ctx.start, ctx.end, ctx.symbols)
     return manager.read(td.source)
 

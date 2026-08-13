@@ -32,10 +32,11 @@ market 域以外的表（P4，2026-08-05）：按表名分发到 `_tushare_<doma
 里的 `FETCHERS` 字典（每个域一个文件，见各文件头注释里的验证范围/未验证
 标注）。这里只做合并查找，不认识任何具体表名——新增表只改对应
 `_tushare_<domain>.py`，本文件的 `_DOMAIN_FETCHERS` 合并逻辑零改动。
-`manager`（部分表如 concept_member 需要读已落盘的上游表做跨表依赖）当前
-`DownloadSource.fetch()` 协议没有这个参数，传 `None`——manager 为 None 时
-这些函数会退化为"没有 symbols 就返回空表"，不是崩溃，是已知限制（见
-docs/design/data_v2_and_data_download_v2_20260803.md）。
+`manager`（部分表如 concept_member 需要读已落盘的上游表做跨表依赖）：
+2026-08-12 起 `DownloadSource.fetch()` 协议已带上这个参数，由 engine.py
+透传进来，按 fetcher 签名决定传不传（见 `sources/__init__.py::
+_accepts_manager`）。此前它一直是 None，导致 concept_member 每次同步
+静默写 0 行。
 """
 
 from __future__ import annotations
@@ -46,6 +47,7 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from ...core.date_utils import tushare_date
+from . import _accepts_manager
 from . import (
     _tushare_auxiliary,
     _tushare_concept,
@@ -220,6 +222,7 @@ class TushareSource:
         end: str | None,
         symbols: Sequence[str] | None,
         adjust: str | None = None,
+        manager: Any = None,
     ) -> pd.DataFrame:
         pro = self._ensure_pro()
         if table == "stock_daily":
@@ -238,6 +241,8 @@ class TushareSource:
             return self._fetch_stock_period(pro, "monthly", start, end, symbols)
         fetcher = _DOMAIN_FETCHERS.get(table)
         if fetcher is not None:
+            if _accepts_manager(fetcher):
+                return fetcher(self, pro, start, end, symbols, adjust, manager=manager)
             return fetcher(self, pro, start, end, symbols, adjust)
         raise ValueError(f"TushareSource 不支持表 {table!r}")
 
