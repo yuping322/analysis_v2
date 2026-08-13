@@ -17,6 +17,7 @@ from typing import Any, Literal
 
 import pandas as pd
 
+from ..core.date_utils import tushare_date
 from ..core.types import (  # noqa: F401 - 子类签名里会用到
     AdjustType,
     FinancialTable,
@@ -24,6 +25,7 @@ from ..core.types import (  # noqa: F401 - 子类签名里会用到
     MinuteFreq,
     ReportPeriod,
 )
+from ._error import log_api_error
 
 
 class MockSourceBase:
@@ -79,8 +81,14 @@ class MockSourceBase:
         return canonical.split(".", maxsplit=1)[0]
 
     def _require_available(self):
-        """检查数据源是否可用，不可用则抛出异常"""
-        if not self.is_available():
+        """检查数据源是否可用，不可用则抛出异常
+
+        `is_available` / `get_financial`（见 `get_financial_batch`）由子类
+        `MockDataSource` 提供。原 `AbstractDataSource` 是从 Mixin 继承到这些
+        签名的，Mixin 体系退役后本基类不再声明它们——保持"只放子类没覆写的
+        成员"这一原则，不为了让 mypy 闭嘴而把子类已实现的方法再抄一份 stub。
+        """
+        if not self.is_available():  # type: ignore[attr-defined]
             msg = f"{type(self).__name__} 数据源未初始化。"
             from analysis_v2.core.exceptions import DataSourceUnavailableError
 
@@ -134,7 +142,12 @@ class MockSourceBase:
                 df[col] = pd.to_numeric(df[col], errors="coerce")
         return df
 
-    def describe_series(self, series_id: str) -> DataSeriesMeta:
+    # `DataSeriesMeta` 原是 `abstract_data_source.py` 内部定义的 frozen
+    # dataclass，随该文件一起删除。全仓库零消费者，且下面两个方法都是
+    # `raise NotImplementedError` 的空壳（MockDataSource 没有覆写），把它
+    # 单独搬过来只是换个地方放死代码。标注退化成 `Any`，如实反映"这两个
+    # 方法没有实现，也没有可校验的返回契约"。
+    def describe_series(self, series_id: str) -> Any:
         """查询单条数据序列的元信息
 
         Args:
@@ -320,7 +333,7 @@ class MockSourceBase:
         """
         result = {}
         for sym in symbols:
-            df = self.get_financial(sym, table=table, period=period)
+            df = self.get_financial(sym, table=table, period=period)  # type: ignore[attr-defined]
             if not df.empty:
                 result[sym] = df
         return result
@@ -774,7 +787,7 @@ class MockSourceBase:
         self,
         symbol: str,
         category: str | None = None,
-    ) -> list[DataSeriesMeta]:
+    ) -> list[Any]:
         """列出指定品种可用的数据序列
 
         Args:
