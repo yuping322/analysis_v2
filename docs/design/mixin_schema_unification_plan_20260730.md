@@ -1,7 +1,26 @@
 # Mixin + Schema 统一注册方案
 
 日期：2026-07-30
-状态：草稿（评审修订 + 代码核对补充）
+状态：**已作废**（2026-08-13）—— 本方案的前提整体消失，保留作历史记录
+
+> **2026-08-13 作废说明**
+>
+> 本方案要统一的是"Mixin 与 schema 两套注册元数据重复维护"。这个前提已经
+> 不存在了：
+>
+> - 17 个 Mixin 所在的 `data/abstract_data_source.py`（2822 行）已删除，
+>   取数统一走新栈 `data/sources/`（`FETCHERS` 字典分发，不靠继承登记能力）
+> - 承载 Mixin 注册的 `data/_registry.py`（`RegistryMeta`/`AutoRegistry`/
+>   `SourceSpec`）已删除——实测导入全部模块后注册表恒为空，无任何注册来源
+> - 文中多次提到的 `merge_configs.py`（`trust_order`/`available_sources`/
+>   `preferred_source` 重复声明，计划"后续从 binding 派生"）连同
+>   `field_merge.py` 一并删除：它们只服务于 `router.py::AutoDataSource`，
+>   而后者在 P6-B1 已退役，此后全仓库零消费者
+>
+> 现在唯一的注册元数据来源是 `schemas/contracts/*.py` 的
+> `TableDef`/`OperationDef`——也就是本方案想达到的终点，只是路径不同：
+> 不是"把 Mixin 合并进 schema"，而是 Mixin 那一侧整体退役。
+> 后续要读的是 ADR-0006 与 `docs/reference/data_sync_runbook.md`。
 
 ## 评审结论
 

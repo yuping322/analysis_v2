@@ -22,8 +22,6 @@ from typing import Any
 import pandas as pd
 import requests
 
-from ._registry import SourceBinding, SourceSpec
-
 logger = logging.getLogger(__name__)
 
 _SOURCES_JSON_PATH = os.path.join(os.path.dirname(__file__), "news", "sources.json")
@@ -218,14 +216,10 @@ def create_newsnow_data_source(
     return NewsNowDataSource(base_url)
 
 
-SOURCE_SPEC = SourceSpec(
-    name="newsnow",
-    adapter_type=NewsNowDataSource,
-    bindings=(
-        SourceBinding(contract="get_news_data", priority=0),
-        SourceBinding(contract="news_sources", priority=0, method="get_news_sources"),
-    ),
-)
+# 2026-08-13：`SOURCE_SPEC = SourceSpec(...)` 声明随 `_registry.py` 一并删除。
+# 它的唯一读者是 `AutoRegistry.register_source()`，而那个方法早在 P6-B1
+# （2026-08-07）就跟 router.py 的路由表派生逻辑一起删掉了——此后这个声明
+# 只写不读，核实过全仓库没有任何静态或动态（getattr）访问点。
 
 
 def create_source() -> NewsNowDataSource:

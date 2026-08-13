@@ -85,11 +85,16 @@ class OperationDef:
 
 @dataclass(frozen=True)
 class TableDef:
-    """嵌入在 Mixin 中的公共表契约，是 CacheTable 的超集。
+    """公共表契约，是 CacheTable 的超集。
 
-    table_def_to_cache_table() 把其中与 CacheTable 重叠的字段原样搬过去；
-    route_category/result_type/skip_cache/timeout/retry/provider_method/aliases
-    这些字段专供 data/_registry.py 的 AutoRegistry 派生 router.py 的等价 dict。
+    table_def_to_cache_table() 把其中与 CacheTable 重叠的字段原样搬过去。
+
+    2026-08-13：`route_category`/`result_type`/`skip_cache`/`timeout`/`retry`
+    这几个字段原本"专供 data/_registry.py 的 AutoRegistry 派生 router.py 的
+    等价 dict"，router.py 与 _registry.py 均已删除，它们现在没有消费者
+    （`provider_method`/`aliases` 仍在用，见 `resolve_provider_method` 与
+    `data/__init__.py::_build_api_methods`）。契约层是纯声明、零依赖，留着
+    不产生行为，清理与否属于独立决策。
     """
 
     name: str

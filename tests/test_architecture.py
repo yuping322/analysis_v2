@@ -320,7 +320,8 @@ _REPO_WIDE_SCAN_EXCLUDE_DIRS: tuple[str, ...] = (
 #    全部退役后，`abstract_data_source.py`（2822 行）随之删除，这 9 个文件
 #    （`factors/{_data_loaders,risk}.py`/`signals/{base,
 #    market_event_density}.py`/`timing_engine/{accumulating_data_source,
-#    runner,signal_runner}.py`/`data/_registry.py`/`core/data_context.py`）
+#    runner,signal_runner}.py`/`core/data_context.py`；`data/_registry.py`
+#    当天稍后整个文件也删掉了）
 #    的标注改指 `core/types.py::DataSourceLike`。当时预期的"收窄成纯
 #    `View`"没有采用：这些位置实际接受的是 View / MockDataSource /
 #    timing_engine 的包装类等多种鸭子类型，写成 `View` 是假契约，

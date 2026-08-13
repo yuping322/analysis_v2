@@ -43,11 +43,11 @@ warn+返回 `[]`，`ThemeLocalProvider` 从未接进 `AutoDataSource` 路由，
 `storage.py`/`router.py`/`_registry.py` 的 `AutoRegistry` 派生逻辑/
 `data_download/fetcher.py`（四个真正要删除的目标）**零依赖**——
 `NewsSentimentPipeline` 只依赖同包内 `entity_linking`/`sentiment_scorer`
-和 `data/newsnow_adapter.py`（后者依赖 `_registry.py::SourceSpec`/
-`SourceBinding`；对 `abstract_data_source.py::NewsMixin` 的继承已于
-2026-08-13 随该文件删除而去掉，这是"注册基础
-设施"永久保留部分，不是待删除部分，跟 10 个保留 adapter 依赖
-`AbstractDataSource` 是同一类）；`ThemeLocalProvider` 只依赖
+和 `data/newsnow_adapter.py`（2026-08-13 起该文件对旧栈零依赖：对
+`abstract_data_source.py::NewsMixin` 的继承随该文件删除而去掉，模块级
+`SOURCE_SPEC = SourceSpec(...)` 声明也随 `_registry.py` 删除——那个声明
+的唯一读者 `AutoRegistry.register_source()` 早在 P6-B1 就没了，此后只写
+不读）；`ThemeLocalProvider` 只依赖
 `core/config.py`，零 legacy 依赖。所以这里直接 import 它们，不经过
 `router.py::AutoDataSource`，不会重新引入对四个目标文件的依赖——已加进
 `tests/test_architecture.py::ALLOWED_LEGACY_DATA_REFERENCE_FILES`（跟
