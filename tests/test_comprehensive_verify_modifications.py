@@ -41,7 +41,7 @@ class TestCoreLazyLoading:
 
     def test_import_data_source_context(self):
         """DataSourceContext should be importable via analysis_v2.core."""
-        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.core.data_context import DataSourceContext
         assert DataSourceContext is not None
         assert DataSourceContext.__name__ == "DataSourceContext"
 
@@ -685,7 +685,7 @@ class TestCircularImportProtection:
     def test_circular_import_data_to_core_to_eval(self):
         """Import chain: data → core → evaluation should not cause circular imports."""
         from analysis_v2.data.abstract_data_source import AbstractDataSource
-        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.core.data_context import DataSourceContext
         from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer
         assert AbstractDataSource is not None
         assert DataSourceContext is not None

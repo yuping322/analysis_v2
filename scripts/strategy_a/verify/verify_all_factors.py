@@ -287,7 +287,7 @@ def main():
         test_ds = LocalDataSource()
     except Exception:
         print("  WARN: Cannot create LocalDataSource, using default DataSourceContext")
-        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.core.data_context import DataSourceContext
         try:
             test_ds = DataSourceContext.get_data_source()
         except Exception:

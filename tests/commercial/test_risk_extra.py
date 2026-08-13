@@ -15,7 +15,7 @@ from analysis_v2.factors.commercial.risk_extra import (
     RelativeStrengthFactor,
 )
 
-from analysis_v2.data.abstract_data_source import DataSourceContext
+from analysis_v2.core.data_context import DataSourceContext
 
 
 class MockDailyDataSource:

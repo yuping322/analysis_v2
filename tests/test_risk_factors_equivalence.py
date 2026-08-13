@@ -168,7 +168,7 @@ class TestRiskFactorsEquivalence:
         count: int = 60,
     ) -> pd.Series:
         """Call compute() for a single symbol using DataSourceContext."""
-        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.core.data_context import DataSourceContext
 
         factor = factor_cls()
         with patch.object(DataSourceContext, "get_data_source", return_value=mock_ds):
@@ -188,7 +188,7 @@ class TestRiskFactorsEquivalence:
         count: int = 60,
     ) -> pd.DataFrame:
         """Call compute_batch() for multiple symbols."""
-        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.core.data_context import DataSourceContext
 
         factor = factor_cls()
         with patch.object(DataSourceContext, "get_data_source", return_value=mock_ds):
@@ -332,7 +332,7 @@ class TestRiskFactorsEdgeCases:
         count: int = 60,
     ):
         """Helper to run equivalence test on edge case data."""
-        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.core.data_context import DataSourceContext
 
         ds = make_mock_data_source(synthetic_data)
         panel = panel_to_daily_list(synthetic_data)
@@ -418,7 +418,7 @@ class TestRiskFactorsNumericalAccuracy:
             }
         ).set_index("date")
 
-        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.core.data_context import DataSourceContext
 
         ds = make_mock_data_source({"TEST.SZ": df})
         panel = panel_to_daily_list({"TEST.SZ": df})
@@ -463,7 +463,7 @@ class TestRiskFactorsNumericalAccuracy:
             }
         ).set_index("date")
 
-        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.core.data_context import DataSourceContext
 
         ds = make_mock_data_source({"TEST.SZ": df})
         panel = panel_to_daily_list({"TEST.SZ": df})
@@ -508,7 +508,7 @@ class TestRiskFactorsNumericalAccuracy:
             }
         ).set_index("date")
 
-        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.core.data_context import DataSourceContext
 
         ds = make_mock_data_source({"TEST.SZ": df})
         panel = panel_to_daily_list({"TEST.SZ": df})
@@ -626,7 +626,7 @@ class TestRiskFactorsWithDifferentWindows:
         test_symbols: list[str],
     ):
         """Test Variance60 equivalence."""
-        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.core.data_context import DataSourceContext
 
         factor = Variance60RiskFactor()
 
@@ -664,7 +664,7 @@ class TestRiskFactorsWithDifferentWindows:
         test_symbols: list[str],
     ):
         """Test Skewness60 equivalence."""
-        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.core.data_context import DataSourceContext
 
         factor = Skewness60RiskFactor()
 
@@ -702,7 +702,7 @@ class TestRiskFactorsWithDifferentWindows:
         test_symbols: list[str],
     ):
         """Test Kurtosis60 equivalence."""
-        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.core.data_context import DataSourceContext
 
         factor = Kurtosis60RiskFactor()
 

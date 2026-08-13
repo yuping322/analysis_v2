@@ -1409,7 +1409,7 @@ class TestComputeBatchStartDate:
 
     def test_start_date_returns_multi_date_panel(self):
         """传入 start_date 后返回多日 panel，只包含 [start_date, end_date] 区间的日期。"""
-        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.core.data_context import DataSourceContext
 
         factor = self._make_simple_factor(window=5)
 
@@ -1435,7 +1435,7 @@ class TestComputeBatchStartDate:
 
     def test_no_start_date_backward_compat(self):
         """不传 start_date：行为和旧版一致，返回全部历史数据。"""
-        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.core.data_context import DataSourceContext
 
         factor = self._make_simple_factor(window=5)
 
@@ -1502,7 +1502,7 @@ class TestComputeBatchStartDate:
 
     def test_start_date_in_kwargs_still_works(self):
         """旧式 start_date 放在 kwargs 中仍可工作（向后兼容）。"""
-        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.core.data_context import DataSourceContext
 
         factor = self._make_simple_factor(window=5)
 

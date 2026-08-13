@@ -32,7 +32,7 @@ from analysis_v2.factors import FactorRegistry
 @pytest.fixture
 def mock_ds():
     """Create MockDataSource for tests."""
-    from analysis_v2.data.abstract_data_source import DataSourceContext
+    from analysis_v2.core.data_context import DataSourceContext
 
     ds = MockDataSource(seed=42)
     DataSourceContext.set_data_source(ds)

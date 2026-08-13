@@ -16,7 +16,7 @@ import pandas as pd
 import pytest
 
 from analysis_v2.factor_batch import BatchConfig, BatchResult
-from analysis_v2.data.abstract_data_source import DataSourceContext
+from analysis_v2.core.data_context import DataSourceContext
 
 
 def _hanging_worker(*_a, **_kw):
@@ -314,7 +314,7 @@ class TestPerSymbolTimeout:
     @pytest.mark.timeout(30)
     def test_symbol_timeout_breaks_loop(self):
         from analysis_v2.factors.base import FactorBase
-        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.core.data_context import DataSourceContext
 
         class _FastFactor(FactorBase):
             category = "test_tpe"

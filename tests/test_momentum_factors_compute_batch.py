@@ -17,7 +17,7 @@ import pandas as pd
 import pytest
 
 import analysis_v2.factors.momentum as _mom
-from analysis_v2.data.abstract_data_source import DataSourceContext
+from analysis_v2.core.data_context import DataSourceContext
 from analysis_v2.data.mock_adapter import MockDataSource
 from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 from analysis_v2.factors.base import FactorRegistry

@@ -27,7 +27,7 @@ from analysis_v2.factors.commercial.financial_ratios import (
     TotalProfitToCostRatioFactor,
 )
 
-from analysis_v2.data.abstract_data_source import DataSourceContext
+from analysis_v2.core.data_context import DataSourceContext
 
 
 class MockFactorDataSource:

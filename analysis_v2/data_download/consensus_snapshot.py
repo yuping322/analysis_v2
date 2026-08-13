@@ -23,7 +23,7 @@ from pathlib import Path
 import pandas as pd
 
 from ..core.config import CONSENSUS_SNAPSHOT_DIR
-from ..data.abstract_data_source import DataSourceContext
+from analysis_v2.core.data_context import DataSourceContext
 from analysis_v2.core.store.normalize import normalize_for_storage
 
 logger = logging.getLogger(__name__)

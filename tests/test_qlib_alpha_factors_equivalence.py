@@ -240,7 +240,7 @@ class MixedNaNDataSource:
 
 def _set_data_source(factor, data_source):
     """Set the data source for a factor instance."""
-    from analysis_v2.data.abstract_data_source import DataSourceContext
+    from analysis_v2.core.data_context import DataSourceContext
 
     DataSourceContext.set_data_source(data_source)
 
