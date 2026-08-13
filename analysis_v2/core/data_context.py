@@ -11,15 +11,15 @@
 `data`/`data_download` 都在它之上，搬到这里是唯一不违反 CLAUDE.md 单向
 依赖规则（Layer N → Layer N-1）的位置。
 
-`AbstractDataSource`/`View` 的引用只在 `TYPE_CHECKING` 下（配合模块顶部
+数据源句柄的类型引用只在 `TYPE_CHECKING` 下（配合模块顶部
 `from __future__ import annotations`），不产生运行时循环依赖——运行时
-`DataSourceContext` 从不直接 import `AbstractDataSource` 类本身，只接受
-鸭子类型的实例。
+`DataSourceContext` 从不检查类型，只接受鸭子类型的实例。2026-08-13 起标注
+写作 `core/types.py::DataSourceLike`（原为旧栈 `AbstractDataSource`）。
 
-`abstract_data_source.py` 保留 `DataSourceContext`/`RealTimeMixin` 的
-re-export（`from ..core.data_context import ...`），77 处引用点
-`from analysis_v2.data.abstract_data_source import DataSourceContext`/
-`from analysis_v2.data import DataSourceContext` 不需要跟着改。
+迁出后 `abstract_data_source.py` 一度保留 re-export 以免 77 处引用点跟着改；
+该文件已于 2026-08-13 物理删除，引用点统一改指
+`from analysis_v2.core.data_context import DataSourceContext`（或
+`from analysis_v2.data import DataSourceContext`，后者仍在转手本模块）。
 
 **过渡期技术债（如实标记，不是本次要解决的范围）**：`get_data_source()`
 的懒加载兜底仍然函数体内部 lazy import
@@ -44,7 +44,7 @@ import pandas as pd
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from ..data.abstract_data_source import AbstractDataSource
+    from .types import DataSourceLike as AbstractDataSource
     from ..data import View
 
 

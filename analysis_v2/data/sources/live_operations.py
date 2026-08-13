@@ -44,7 +44,8 @@ warn+返回 `[]`，`ThemeLocalProvider` 从未接进 `AutoDataSource` 路由，
 `data_download/fetcher.py`（四个真正要删除的目标）**零依赖**——
 `NewsSentimentPipeline` 只依赖同包内 `entity_linking`/`sentiment_scorer`
 和 `data/newsnow_adapter.py`（后者依赖 `_registry.py::SourceSpec`/
-`SourceBinding`/`abstract_data_source.py::NewsMixin`，这两个是"注册基础
+`SourceBinding`；对 `abstract_data_source.py::NewsMixin` 的继承已于
+2026-08-13 随该文件删除而去掉，这是"注册基础
 设施"永久保留部分，不是待删除部分，跟 10 个保留 adapter 依赖
 `AbstractDataSource` 是同一类）；`ThemeLocalProvider` 只依赖
 `core/config.py`，零 legacy 依赖。所以这里直接 import 它们，不经过

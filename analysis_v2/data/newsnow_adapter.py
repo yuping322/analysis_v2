@@ -23,7 +23,6 @@ import pandas as pd
 import requests
 
 from ._registry import SourceBinding, SourceSpec
-from .abstract_data_source import NewsMixin
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +35,7 @@ _BROWSER_UA = (
 )
 
 
-class NewsNowDataSource(NewsMixin):
+class NewsNowDataSource:
     """NewsNow 新闻数据源适配器
 
     封装 newsnow 项目的三个有用端点，返回 pandas DataFrame。

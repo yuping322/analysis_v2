@@ -1325,9 +1325,9 @@ class TestResolveTradingDay:
     def test_valid_trading_day_passthrough(self):
         from analysis_v2.factor_batch.pipeline import _resolve_trading_day
 
-        # DataSourceContext imported inside function from ..data.abstract_data_source
+        # DataSourceContext imported inside function from ..core.data_context
         with patch(
-            "analysis_v2.data.abstract_data_source.DataSourceContext"
+            "analysis_v2.core.data_context.DataSourceContext"
         ) as mock_ctx:
             mock_ctx.get_data_source.return_value = None
             result = _resolve_trading_day("2024-01-02")

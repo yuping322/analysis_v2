@@ -18,7 +18,8 @@ if TYPE_CHECKING:
     from .signal_runner import RealtimeSignalRunner
 
 from ..core.types import BarEvent
-from ..data.abstract_data_source import AbstractDataSource, DataSourceContext
+from ..core.data_context import DataSourceContext
+from ..core.types import DataSourceLike as AbstractDataSource
 from ._tick_utils import fetch_ticks as _fetch_ticks
 from ._tick_utils import row_to_tick as _row_to_tick
 from .config import LiveConfig, ScheduleConfig

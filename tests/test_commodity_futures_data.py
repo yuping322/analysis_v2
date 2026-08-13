@@ -27,7 +27,7 @@ from analysis_v2.core.config import (
 )
 from analysis_v2.schemas import get_table_schema
 from analysis_v2.data import _API_METHODS
-from analysis_v2.data.abstract_data_source import AbstractDataSource
+from analysis_v2.data._mock_base import MockSourceBase
 
 
 # =========================================================================
@@ -134,26 +134,25 @@ class TestFuturesSchema:
 
 
 class TestFuturesInterface:
-    def test_method_exists_on_abstract(self):
-        assert hasattr(AbstractDataSource, "get_commodity_futures_daily")
+    """商品期货取数方法的签名契约。
 
-    def test_method_is_not_abstract(self):
-        method = AbstractDataSource.get_commodity_futures_daily
-        assert not getattr(method, "__isabstractmethod__", False)
+    2026-08-13：断言对象从已退役的 `AbstractDataSource` 换成
+    `data/_mock_base.py::MockSourceBase`——`get_commodity_futures_daily`
+    的签名是从前者逐字搬到后者的，契约内容不变。
+    """
+
+    def test_method_exists_on_base(self):
+        assert hasattr(MockSourceBase, "get_commodity_futures_daily")
 
     def test_method_signature(self):
-        sig = inspect.signature(AbstractDataSource.get_commodity_futures_daily)
+        sig = inspect.signature(MockSourceBase.get_commodity_futures_daily)
         params = list(sig.parameters.keys())
         assert params == ["self", "symbol", "start_date", "end_date"]
 
     def test_symbol_param_type(self):
-        sig = inspect.signature(AbstractDataSource.get_commodity_futures_daily)
+        sig = inspect.signature(MockSourceBase.get_commodity_futures_daily)
         annot = sig.parameters["symbol"].annotation
         assert annot in (str, "str", inspect.Parameter.empty)
-
-    def test_default_raises_not_implemented(self):
-        base = AbstractDataSource
-        assert base.get_commodity_futures_daily is not None
 
 
 # =========================================================================

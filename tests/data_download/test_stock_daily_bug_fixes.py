@@ -33,7 +33,7 @@ class TestResolveTradingDaysBatchFiltersWeekends:
         from analysis_v2.factor_batch.pipeline import _resolve_trading_days_batch
 
         with patch(
-            "analysis_v2.data.abstract_data_source.DataSourceContext.get_data_source"
+            "analysis_v2.core.data_context.DataSourceContext.get_data_source"
         ) as mock_get:
             mock_ds = MagicMock()
             mock_ds.get_trading_calendar.return_value = []  # calendar unavailable
@@ -50,7 +50,7 @@ class TestResolveTradingDaysBatchFiltersWeekends:
         cal_dates = [pd.Timestamp(d) for d in ["2026-07-06", "2026-07-07", "2026-07-08"]]
 
         with patch(
-            "analysis_v2.data.abstract_data_source.DataSourceContext.get_data_source"
+            "analysis_v2.core.data_context.DataSourceContext.get_data_source"
         ) as mock_get:
             mock_ds = MagicMock()
             mock_ds.get_trading_calendar.return_value = cal_dates
@@ -66,7 +66,7 @@ class TestResolveTradingDaysBatchFiltersWeekends:
         from analysis_v2.factor_batch.pipeline import _resolve_trading_days_batch
 
         with patch(
-            "analysis_v2.data.abstract_data_source.DataSourceContext.get_data_source"
+            "analysis_v2.core.data_context.DataSourceContext.get_data_source"
         ) as mock_get:
             mock_get.return_value = None
 

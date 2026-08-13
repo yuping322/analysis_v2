@@ -133,7 +133,7 @@ def _coalesce_duplicate_pub_dates(framed):
 
 
 if TYPE_CHECKING:
-    from analysis_v2.data.abstract_data_source import AbstractDataSource
+    from analysis_v2.core.types import DataSourceLike as AbstractDataSource
 
 logger = logging.getLogger(__name__)
 

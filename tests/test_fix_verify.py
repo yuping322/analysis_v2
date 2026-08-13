@@ -8,11 +8,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.data.abstract_data_source import (
-    AbstractDataSource,
-    DataSourceContext,
-    FinancialMixin,
-)
+from analysis_v2.core.data_context import DataSourceContext
+from analysis_v2.data._mock_base import MockSourceBase
 from analysis_v2.data.mock_adapter import MockDataSource
 from analysis_v2.factors.base import compute_factor, compute_factors
 
@@ -22,30 +19,9 @@ from analysis_v2.factors.base import compute_factor, compute_factors
 # 两者测的都是这两个文件的内部实现细节，文件本身已不存在，无法验证。
 
 
-# ============================================================
-# Fix 2: get_dividend_plan Mixin 重复 — abstract_data_source.py
-# ============================================================
-class TestFix2GetDividendPlanDedup:
-    """验证 FinancialMixin 中不再定义 get_dividend_plan。"""
-
-    def test_financial_mixin_no_dividend_plan(self):
-        """FinancialMixin 不应有自己的 get_dividend_plan。"""
-        assert "get_dividend_plan" not in FinancialMixin.__dict__, (
-            "FinancialMixin should not define get_dividend_plan"
-        )
-
-    def test_abstract_datasource_still_has_it(self):
-        """AbstractDataSource 仍可通过 AuxiliaryMixin 继承 get_dividend_plan。"""
-        assert hasattr(AbstractDataSource, "get_dividend_plan")
-        assert callable(AbstractDataSource.get_dividend_plan)
-
-    def test_signature_matches_base(self):
-        """AbstractDataSource.get_dividend_plan 应包含 symbol 和 year 参数。"""
-        sig = inspect.signature(AbstractDataSource.get_dividend_plan)
-        assert "symbol" in sig.parameters
-        assert "year" in sig.parameters
-        assert sig.parameters["symbol"].default is None
-        assert sig.parameters["year"].default is None
+# 2026-08-13：Fix 2（get_dividend_plan 在 FinancialMixin/AuxiliaryMixin 重复定义）
+# 的测试类随 abstract_data_source.py 一并删除——它断言的是那 17 个 Mixin 之间的
+# 方法归属，而 Mixin 体系已整体退役，没有可继续验证的对象。
 
 
 # ============================================================
@@ -81,14 +57,19 @@ class TestFix4ComputeFactorReturnType:
 
 
 # ============================================================
-# Fix 5: _safe_call level 参数类型 — abstract_data_source.py
+# Fix 5: _safe_call level 参数类型 — data/_mock_base.py
 # ============================================================
 class TestFix5SafeCallLiteralType:
-    """验证 _safe_call 的 level 参数类型为 Literal。"""
+    """验证 _safe_call 的 level 参数类型为 Literal。
+
+    2026-08-13：`_safe_call` 随 abstract_data_source.py 退役搬到
+    `data/_mock_base.py::MockSourceBase`（MockDataSource 的独立基类）。
+    实现和签名逐字保留，这里只改断言对象。
+    """
 
     def test_level_is_literal(self):
         """level 参数注解应为 Literal["error", "warning"]。"""
-        hints = get_type_hints(AbstractDataSource._safe_call)
+        hints = get_type_hints(MockSourceBase._safe_call)
         level_hint = hints.get("level")
         assert level_hint is not None, "_safe_call missing level annotation"
         # Check it's a Literal type
@@ -100,7 +81,7 @@ class TestFix5SafeCallLiteralType:
 
     def test_level_default_is_error(self):
         """level 参数默认值应为 "error"。"""
-        sig = inspect.signature(AbstractDataSource._safe_call)
+        sig = inspect.signature(MockSourceBase._safe_call)
         level_param = sig.parameters.get("level")
         assert level_param is not None, "_safe_call missing level parameter"
         assert level_param.default == "error"
@@ -158,7 +139,7 @@ class TestFix6ComputeFactorsErrorPolicy:
 
 
 # ============================================================
-# Fix 7: DataSourceContext.is_initialized — abstract_data_source.py
+# Fix 7: DataSourceContext.is_initialized — core/data_context.py
 # ============================================================
 class TestFix7DataSourceIsInitialized:
     """验证 DataSourceContext.is_initialized() 方法。"""
@@ -216,9 +197,9 @@ class TestFix7DataSourceIsInitialized:
 class TestImportsClean:
     """验证修改后的文件可正常导入。"""
 
-    def test_abstract_data_source_imports(self):
-        """abstract_data_source.py 无导入错误。"""
-        import analysis_v2.data.abstract_data_source
+    def test_mock_base_imports(self):
+        """data/_mock_base.py 无导入错误。"""
+        import analysis_v2.data._mock_base
 
     # 2026-08-10：test_akshare_adapter_imports/test_eastmoney_adapter_imports
     # 按用户指示随 akshare_adapter.py/eastmoney_adapter.py 一并直接删除

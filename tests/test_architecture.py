@@ -316,16 +316,15 @@ _REPO_WIDE_SCAN_EXCLUDE_DIRS: tuple[str, ...] = (
 # 模块，不是旧栈 `analysis_v2/data/`，纯正则误判，之前漏标了）分成几类
 # 真正的剩余依赖，不是"没做完"，是"这轮明确不做"：
 #
-# 1. `AbstractDataSource` 类型标注（`factors/_data_loaders.py`/
-#    `factors/risk.py`/`signals/base.py`/`signals/market_event_density.py`/
-#    `timing_engine/{accumulating_data_source,runner,signal_runner}.py`/
-#    `core/data_context.py`）——`AbstractDataSource` 本身是旧栈 15 个
-#    Mixin + `RegistryMeta` 组成的巨类（`data/abstract_data_source.py`
-#    1234 行起），不是能搬走的独立符号；这些文件的 `AbstractDataSource |
-#    View` 联合类型标注只有在 10 个未迁移 adapter（lixinger/eastmoney/
-#    joinquant/ricequant/thsquant/bigquant/jk2bt/efinance/tickflow/
-#    baostock）全部退役后才能收窄成纯 `View`。用户明确要求这 10 个adapter
-#    本轮不迁移，这类引用永久保留到那之后。
+# 1. ~~`AbstractDataSource` 类型标注~~ —— 2026-08-13 已清零。旧栈 adapter
+#    全部退役后，`abstract_data_source.py`（2822 行）随之删除，这 9 个文件
+#    （`factors/{_data_loaders,risk}.py`/`signals/{base,
+#    market_event_density}.py`/`timing_engine/{accumulating_data_source,
+#    runner,signal_runner}.py`/`data/_registry.py`/`core/data_context.py`）
+#    的标注改指 `core/types.py::DataSourceLike`。当时预期的"收窄成纯
+#    `View`"没有采用：这些位置实际接受的是 View / MockDataSource /
+#    timing_engine 的包装类等多种鸭子类型，写成 `View` 是假契约，
+#    `DataSourceLike` 如实标记为"数据源句柄"（详见 types.py 处的说明）。
 # 2. `SessionDataSource`（`data.session_cache`，`factor_batch/*`/
 #    `factors/{_data_loaders,base,batch_compute/raw_formatter}.py`）、
 #    `event_live.py`（`api/__init__.py`/`factors/{defense_event,
@@ -395,22 +394,22 @@ ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES: frozenset[str] = frozenset(
         "analysis_v2/factors/llm_factors.py",
         "analysis_v2/factors/news_factors.py",
         "analysis_v2/factors/news_sentiment_factor.py",
-        "analysis_v2/factors/risk.py",
         "analysis_v2/factors/run_validation.py",
         "analysis_v2/factors/sector_news_factors.py",
         "analysis_v2/scoring/etf/_achievement_io.py",
         "analysis_v2/scoring/etf/scorer.py",
-        "analysis_v2/signals/base.py",
         "analysis_v2/signals/decision_rules.py",
         "analysis_v2/signals/llm_signals.py",
-        "analysis_v2/signals/market_event_density.py",
         "analysis_v2/signals/realtime_news_signals.py",
         "analysis_v2/signals/smart_money.py",
-        "analysis_v2/timing_engine/accumulating_data_source.py",
         "analysis_v2/timing_engine/market_drawback.py",
-        "analysis_v2/timing_engine/runner.py",
         "analysis_v2/timing_engine/sentiment_gate.py",
-        "analysis_v2/timing_engine/signal_runner.py",
+        # 2026-08-13：`factors/risk.py`/`signals/{base,market_event_density}.py`/
+        # `timing_engine/{accumulating_data_source,runner,signal_runner}.py`
+        # 六个文件从本清单划掉——它们对旧栈的唯一引用是
+        # `from ..data.abstract_data_source import AbstractDataSource[,
+        # DataSourceContext]`，随该文件删除已改指 `core.types::DataSourceLike`
+        # 和 `core.data_context::DataSourceContext`，不再触碰 `analysis_v2.data`。
         # P6-B3（2026-08-07）：以下 8 个文件在 data_v2 改名合并前只引用
         # `analysis_v2.data_v2`（`build_production_view`/`View` 等，不匹配
         # 旧栈引用正则），改名后同样的 import 变成 `from ..data import
@@ -636,7 +635,8 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     # 成份股，不再需要绕道 data 包）。core/__init__.py 尚未把它纳入包级
     # re-export 清单，deep import 是当前状态下的正确用法。
     "core.stock_pools",
-    "data._error", "data.abstract_data_source", "data.event_live",
+    # data.abstract_data_source 已随 2026-08-13 旧栈退役物理删除，移出本清单。
+    "data._error", "data.event_live",
     "data.provider_registry", "data.theme_provider",
     # data.router 已随 router.py 物理删除移出本清单（P6-B1，2026-08-07）。
     # data_download.* fully migrated to root imports 2026-07-16 (§3.3) — do
@@ -1172,74 +1172,16 @@ def test_known_dead_pending_triage_entries_still_exist_and_unwired():
     assert not stale, "\n".join(stale)
 
 # ═══════════════════════════════════════════════════════════════════════════
-# 数据层 Mixin 升级 — 禁止 @abstractmethod 复活（见
-# docs/plans/data_layer_workplan_20260729.md Phase 1）
+# 2026-08-13：test_no_abstractmethod_in_data_source_mixins /
+# test_router_abstractmethods_erasure_hack_not_reintroduced 两条门禁随
+# `analysis_v2/data/abstract_data_source.py` 物理删除而移除。
+#
+# 它们守护的失效模式是："给数据源基类加 @abstractmethod → 全部 16 个 adapter
+# 被迫补 stub → router/storage 只能手工擦除 __abstractmethods__ 才能实例化"。
+# 旧栈 adapter 已全部退役（`data/sources/` 用 FETCHERS 字典分发，不存在需要
+# 满足 ABC 契约的子类），这条失效链没有可复活的载体，门禁失去对象。
+# 历史实现见 git tag 之前的版本 / docs/plans/data_layer_workplan_20260729.md。
 # ═══════════════════════════════════════════════════════════════════════════
-
-# analysis_v2/data/_js_cli_mixin.py 是独立关注点（JS CLI 子进程适配器的
-# 配置属性契约，与 get_* 数据方法无关），不在本守护范围内。
-_ABSTRACTMETHOD_GUARDED_FILES: tuple[pathlib.Path, ...] = (
-    pathlib.Path("analysis_v2/data/abstract_data_source.py"),
-)
-
-
-def test_no_abstractmethod_in_data_source_mixins():
-    """AbstractDataSource 及其 Mixin 禁止使用 @abstractmethod。
-
-    历史上这里有 134 个 @abstractmethod（覆盖 13 个 Mixin），导致每新增一个
-    数据源方法就要在全部 16 个 adapter 里补 stub（否则 ABC 无法实例化）——
-    router.py 甚至要手工擦除 __abstractmethods__ 才能实例化 AutoDataSource，
-    说明 ABC 强制契约早已没有约束价值，只在收"加方法"的税。
-
-    Phase 1 已把全部 @abstractmethod 降级为「基类默认 raise
-    NotImplementedError」，router 的 except NotImplementedError: continue
-    对两者语义完全等价，fallback 链行为不变。新增数据源方法只需：
-      1. 在 abstract_data_source.py 加签名（body: raise NotImplementedError）
-      2. 在真正支持的 adapter 里实现
-      3. 在 router.py 的 _METHOD_PRIORITY / _ROUTER_CATEGORY 登记
-    不要为了「强制子类实现」重新加回 @abstractmethod。
-    """
-    offenders: list[str] = []
-    for rel_path in _ABSTRACTMETHOD_GUARDED_FILES:
-        full_path = _REPO_ROOT / rel_path
-        if not full_path.exists():
-            continue
-        tree = ast.parse(full_path.read_text(encoding="utf-8"), filename=str(rel_path))
-        for node in ast.walk(tree):
-            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                continue
-            for dec in node.decorator_list:
-                is_abstract = (isinstance(dec, ast.Name) and dec.id == "abstractmethod") or (
-                    isinstance(dec, ast.Attribute) and dec.attr == "abstractmethod"
-                )
-                if is_abstract:
-                    offenders.append(f"{rel_path}:{node.lineno} {node.name}")
-
-    assert not offenders, (
-        "发现新的 @abstractmethod（数据源 Mixin 禁止使用，见 test 文档字符串）：\n"
-        + "\n".join(offenders)
-    )
-
-
-def test_router_abstractmethods_erasure_hack_not_reintroduced():
-    """`AbstractDataSource`（及其 15 个 Mixin）不应再出现擦除
-    `__abstractmethods__` 的 hack。
-
-    这个 hack（`AutoDataSource.__abstractmethods__ = frozenset(...)`）曾是
-    绕过 ABC 强制契约的证据本身；Phase 1 移除 `@abstractmethod` 后，
-    `__abstractmethods__` 天然为空，不再需要手工擦除。若它重新出现，
-    说明有人在别处又加回了 `@abstractmethod`。P6-B1（2026-08-07）
-    `router.py`/`storage.py`（这个 hack 原来所在的两个文件）已删除，
-    改查 `abstract_data_source.py`——`AbstractDataSource` 真正定义的地方，
-    这个 hack 如果要复活也只可能出现在这里。
-    """
-    full_path = _REPO_ROOT / "analysis_v2/data/abstract_data_source.py"
-    text = full_path.read_text(encoding="utf-8")
-    assert "__abstractmethods__" not in text, (
-        "analysis_v2/data/abstract_data_source.py 出现 __abstractmethods__ "
-        "操作 —— 说明数据源层又需要手工绕过 ABC 强制契约了，检查是否有 "
-        "@abstractmethod 被重新引入。"
-    )
 
 
 # ─────────────────────────────────────────────────────────────────────────

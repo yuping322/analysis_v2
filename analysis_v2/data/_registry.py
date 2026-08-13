@@ -2,10 +2,8 @@
 
 设计文档：docs/design/mixin_schema_unification_plan_20260730.md
 
-依赖方向：schemas/base.py（零依赖）← 本文件 ← abstract_data_source.py（Mixin 用
-RegistryMeta 作为 metaclass）← 各 adapter（用 SourceSpec 声明自身能力）。
-本文件不 import abstract_data_source，避免循环依赖；SourceSpec.adapter_type
-只在 TYPE_CHECKING 下引用具体类型。
+依赖方向：schemas/base.py（零依赖）← 本文件 ← 各 adapter（用 SourceSpec
+声明自身能力）。SourceSpec.adapter_type 只在 TYPE_CHECKING 下引用具体类型。
 
 P6-B1（2026-08-07）：原文件的另一半——`AutoRegistry.build()`/
 `RegistrySnapshot`/全部 `_build_*`/`_validate_*` 派生逻辑、`register_source`/
@@ -14,11 +12,12 @@ SourceSpec 派生 router.py 的路由表/plans.py 的下载计划/data/__init__.
 API 方法集合"，只被 `router.py`/`data_download/plans.py` 消费，两者已随
 `data_download/fetcher.py` 一起删除（CLI 默认引擎切到 data/
 data_download_v2，见 docs/plans/data_v2_migration_plan_20260803.md P6-B1
-执行记录）。保留的这一半——`RegistryMeta`（15 个 Mixin 的 metaclass，捕获
-`__tables__`/`__operations__`）、`SourceSpec`/`SourceBinding`（10 个未迁移
-adapter 模块级 `SOURCE_SPEC` 声明用的类型）、`AutoRegistry.register_mixin`
-——是"表/方法登记"这一层基础设施，`abstract_data_source.py` 的全部 15 个
-Mixin 和保留的 10 个旧栈 adapter 仍然依赖它，不是待删除的部分。
+2026-08-13：`abstract_data_source.py` 及其 17 个 Mixin、以及全部旧栈业务
+adapter 均已删除，本文件的消费面随之收缩到只剩 `newsnow_adapter.py`
+（模块级 `SOURCE_SPEC = SourceSpec(...)` 声明用到 `SourceSpec`/
+`SourceBinding`）。`RegistryMeta`/`AutoRegistry.register_mixin` 目前只有
+`tests/data/test_auto_registry.py` 在跑——是否连同 newsnow 的 SOURCE_SPEC
+声明一起退役，属于独立决策，未在本轮处理。
 """
 
 from __future__ import annotations
@@ -32,7 +31,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal
 from ..schemas.base import OperationDef, RetrySpec, TableDef
 
 if TYPE_CHECKING:
-    from .abstract_data_source import AbstractDataSource
+    from ..core.types import DataSourceLike as AbstractDataSource
 
 
 class RegistryError(Exception):

@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from analysis_v2.data.abstract_data_source import AbstractDataSource, DataSourceContext
+from analysis_v2.core.data_context import DataSourceContext
 from analysis_v2.data.mock_adapter import MockDataSource
 from analysis_v2.factors.base import FactorBase, FactorRegistry
 from analysis_v2.factors.gs_quant_factors import (
@@ -16,15 +16,9 @@ from analysis_v2.factors.gs_quant_factors import (
 class TestAPIFixes:
     """Test API contract fixes."""
 
-    def test_abstract_data_source_has_ah_premium(self):
-        """AbstractDataSource should have get_ah_premium method."""
-        assert hasattr(AbstractDataSource, "get_ah_premium")
-        assert callable(AbstractDataSource.get_ah_premium)
-
-    def test_abstract_data_source_has_limit_list(self):
-        """AbstractDataSource should have get_limit_list method."""
-        assert hasattr(AbstractDataSource, "get_limit_list")
-        assert callable(AbstractDataSource.get_limit_list)
+    # 2026-08-13：两个 `hasattr(AbstractDataSource, ...)` 用例随 ABC 退役删除。
+    # 它们与下面这条重复——真正要保证的是"数据源实例上有这两个方法且返回
+    # DataFrame"，基类上挂不挂签名并不构成契约。
 
     def test_mock_datasource_implements_new_methods(self):
         """MockDataSource should implement the new abstract methods."""

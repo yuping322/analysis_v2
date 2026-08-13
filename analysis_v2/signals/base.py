@@ -13,7 +13,7 @@ import pandas as pd
 from analysis_v2.core.registry import Registry
 
 if TYPE_CHECKING:
-    from analysis_v2.data.abstract_data_source import AbstractDataSource
+    from analysis_v2.core.types import DataSourceLike as AbstractDataSource
 
 logger = logging.getLogger(__name__)
 

@@ -12,9 +12,11 @@ P6-B3（2026-08-07）：`data_v2`（`domains/`/`sources/`/`mixin.py`/
 `build_production_view`/`build_view`）并入本包，`_v2` 后缀退役。
 
 2026-08-12：旧栈业务 adapter 全部退役，"两套机制并存"结束——取数只剩
-新栈一条路径（`sources/` + `domains/` + `View`）。`abstract_data_source.py`
-的 15 个 Mixin 仅剩 `mock_adapter`（测试夹具）/`newsnow_adapter`（新闻聚合，
-非行情源）两个使用者。
+新栈一条路径（`sources/` + `domains/` + `View`）。
+2026-08-13：`abstract_data_source.py`（2822 行 / 17 个 Mixin）物理删除，
+最后两个使用者已解耦——`mock_adapter`（测试夹具）改继承独立基类
+`_mock_base.py::MockSourceBase`，`newsnow_adapter`（新闻聚合，非行情源）
+原本就没用到 `NewsMixin` 的任何未覆写成员，直接去掉了基类。
 见 docs/design/data_v2_and_data_download_v2_20260803.md、
 docs/plans/data_v2_migration_plan_20260803.md P6-B3 执行记录。
 """
@@ -80,31 +82,22 @@ try:
 except ImportError:
     pass
 
-# 抽象数据源接口
-# DataSourceContext 已从 abstract_data_source 导入
-from .abstract_data_source import (
-    AbstractDataSource,
+# 数据源上下文与类型别名。
+#
+# 2026-08-13：这里原先是 `from .abstract_data_source import (...)`——旧栈
+# 那个 2822 行巨类连同它的 17 个 Mixin 一起再导出。`abstract_data_source.py`
+# 已物理删除，Mixin 类（MarketDataMixin/ValuationMixin/... 等 14 个）随之
+# 消失：核实过它们在本文件的 `__all__` 之外**零消费者**——同名的
+# `MarketDataMixin` 是新栈 `domains/market.py` 里的另一个类，`RealTimeMixin`
+# 早在 P6-A3 就搬到了 `core/data_context.py`。
+# 类型别名本来就只是从 `core/types.py` 转手，这里直接指向源头。
+from ..core.data_context import DataSourceContext
+from ..core.types import (
     AdjustType,
-    AuxiliaryMixin,
-    ConceptMixin,
-    CorporateEventMixin,
-    DataSourceContext,
-    FinancialMixin,
     FinancialTable,
-    FundMixin,
-    IndexIndustryMixin,
     IndustryLevel,
-    MacroMixin,
-    # 类别 Mixin - 部分实现用
-    MarketDataMixin,
     MinuteFreq,
-    MoneyFlowMixin,
-    NewsMixin,
-    RealTimeMixin,
     ReportPeriod,
-    ShareholderMixin,
-    TradingEventMixin,
-    ValuationMixin,
 )
 
 # data_v2 唯一导出冻结公共 API（P6-B3 并入，见上方模块 docstring）
@@ -267,8 +260,7 @@ def __getattr__(name: str):
 
 
 __all__ = [
-    # 抽象接口
-    "AbstractDataSource",
+    # 上下文 + 类型别名
     "DataSourceContext",
     "FinancialTable",
     "ReportPeriod",
@@ -281,21 +273,6 @@ __all__ = [
     "View",
     "build_production_view",
     "build_view",
-    # 类别 Mixin
-    "MarketDataMixin",
-    "RealTimeMixin",
-    "ValuationMixin",
-    "FinancialMixin",
-    "IndexIndustryMixin",
-    "MacroMixin",
-    "MoneyFlowMixin",
-    "TradingEventMixin",
-    "CorporateEventMixin",
-    "ConceptMixin",
-    "FundMixin",
-    "ShareholderMixin",
-    "AuxiliaryMixin",
-    "NewsMixin",
     # Provider 方法发现
     "discover_methods",
     # 适配器（懒加载）—— 行情源已全部退役，见上方 _ADAPTER_CLASSES 注释

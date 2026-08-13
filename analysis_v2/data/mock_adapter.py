@@ -22,14 +22,14 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-from .abstract_data_source import (
-    AbstractDataSource,
+from ..core.types import (
     AdjustType,
     FinancialTable,
     IndustryLevel,
     MinuteFreq,
     ReportPeriod,
 )
+from ._mock_base import MockSourceBase
 
 # 中国A股交易日历（简化版，仅排除周末，实际应排除节假日）
 CHINA_TRADING_HOURS = {
@@ -620,7 +620,7 @@ INDUSTRY_VALUATION = {
 }
 
 
-class MockDataSource(AbstractDataSource):
+class MockDataSource(MockSourceBase):
     """Mock 数据源，生成随机但合理的数据用于测试
 
     核心设计原则:

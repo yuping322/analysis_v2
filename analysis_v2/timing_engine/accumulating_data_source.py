@@ -16,11 +16,8 @@ from typing import Any
 import pandas as pd
 
 from ..core.types import BarEvent
-from ..data.abstract_data_source import (
-    AbstractDataSource,
-    AdjustType,
-    MinuteFreq,
-)
+from ..core.types import AdjustType, MinuteFreq
+from ..core.types import DataSourceLike as AbstractDataSource
 from ._tick_utils import bar_to_dataframe
 
 _MISSING = object()

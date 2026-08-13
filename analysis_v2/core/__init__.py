@@ -8,9 +8,11 @@ Core 模块 - 工具函数、类型定义、配置
 - 缓存管理 (cache)
 - IC计算 (ic_core) — 统一的截面IC计算及统计函数（懒加载）
 
-AbstractDataSource / DataSourceContext 是 data 层类型，调用方请直接
-`from analysis_v2.data.abstract_data_source import AbstractDataSource`。
+`DataSourceContext` 住在 `core/data_context.py`（P6-A3 从 data 层迁入），
+调用方请直接 `from analysis_v2.core.data_context import DataSourceContext`。
 之前的 core 惰性重导出已在 2026-07-31 移除以消除 core → data 的反向依赖。
+旧栈 `AbstractDataSource` 已于 2026-08-13 随 abstract_data_source.py 删除，
+数据源句柄的类型标注位见 `core/types.py::DataSourceLike`。
 """
 
 from __future__ import annotations
