@@ -433,6 +433,14 @@ ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES: frozenset[str] = frozenset(
         # 匹配上了"引用 analysis_v2.data"，但引用的是新栈内容，不是新增
         # 了对旧栈的真实依赖。
         "analysis_v2/timing_engine/calibrate_pipeline.py",
+        # 2026-08-13：`data_quality/_new_stack_shim.py` 引用
+        # `analysis_v2.data.sources.{akshare,tushare}`——同样是"字面匹配上
+        # analysis_v2.data、实际引用的是新栈"。这个文件存在的全部目的就是把
+        # 新栈 `sources/` 的 `fetch(table, ...)` 接到 data_quality 的多源交叉
+        # 对拍上（旧栈 adapter 退役后该功能一度只剩 1 个源、整体失效）。
+        # 正则 `(?:analysis_v2\.)?(data|data_download)\b` 区分不了
+        # `data/sources/`（新栈）和已删除的 `data/*_adapter.py`（旧栈）。
+        "analysis_v2/data_quality/_new_stack_shim.py",
     }
 )
 
