@@ -38,6 +38,67 @@ def _ts_date(d: str | None) -> str | None:
     return tushare_date(d)
 
 
+# 超过这个 symbol 数就改走"按交易日整市场拉"的 bulk 路径（见 _daily_basic_frames）。
+_BULK_SYMBOL_THRESHOLD = 2
+
+
+def _daily_basic_frames(
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    fields: str,
+) -> list[Any]:
+    """按 `pro.daily_basic()` 取数，返回原始 DataFrame 列表。
+
+    `stock_valuation` 和 `daily_basic` 两张表走的是同一个端点，只是取的
+    字段子集不同，取数策略应当一致，所以抽在这里共用。
+
+    **为什么要有 bulk 路径**：`daily_basic` 支持 `trade_date=` 单参数一次
+    返回全市场（实测单请求 ~5500 行 / 0.2s）。原实现无条件逐 symbol 循环，
+    全市场同步一天要发 ~5850 次请求——请求数放大近 6000 倍，必然撞
+    Tushare 的"每分钟最多访问该接口 500 次"，而且极慢。旧栈
+    `data_download/fetcher.py`（P6-B1 已删）本来就有这条 bulk 路径，注释
+    写着"11047 symbols × 1 天 = 1 次 API（vs. per-symbol 11047 次）"，
+    新引擎迁移时把它丢了，这里补回。
+
+    选择策略（与旧栈同口径）：
+    - symbols 少（<= _BULK_SYMBOL_THRESHOLD）：逐 symbol 拉，请求数已经很小，
+      且能用 start/end 一次覆盖整个区间，比按日循环更省。
+    - symbols 多：按交易日循环 bulk，请求数 = 天数（与 symbol 数无关）。
+      日期区间未知（start/end 为空）时退化回逐 symbol，不猜日历。
+    """
+    import pandas as pd  # noqa: PLC0415
+
+    syms = list(symbols or [])
+    ts_start, ts_end = _ts_date(start), _ts_date(end)
+
+    use_bulk = len(syms) > _BULK_SYMBOL_THRESHOLD and bool(ts_start) and bool(ts_end)
+    frames: list[Any] = []
+
+    if use_bulk:
+        wanted = set(syms)
+        for day in pd.date_range(pd.Timestamp(start), pd.Timestamp(end)):
+            raw = pro.daily_basic(trade_date=day.strftime("%Y%m%d"), fields=fields)
+            if raw is None or raw.empty:
+                continue
+            # bulk 返回全市场，按调用方请求的 symbols 过滤回去，保证与
+            # per-symbol 路径的结果集完全一致（非交易日自然返回空，跳过）。
+            if "ts_code" in raw.columns:
+                raw = raw[raw["ts_code"].isin(wanted)]
+            if not raw.empty:
+                frames.append(raw)
+        return frames
+
+    for symbol in syms:
+        raw = pro.daily_basic(
+            ts_code=symbol, start_date=ts_start, end_date=ts_end, fields=fields
+        )
+        if raw is not None and not raw.empty:
+            frames.append(raw)
+    return frames
+
+
 # ==================== stock_valuation ====================
 
 _STOCK_VALUATION_COLUMNS = [
@@ -68,16 +129,7 @@ def _fetch_stock_valuation(source: Any, pro: Any, start: str | None, end: str | 
 
     if not symbols:
         return pd.DataFrame(columns=_STOCK_VALUATION_COLUMNS)
-    frames = []
-    for symbol in symbols:
-        raw = pro.daily_basic(
-            ts_code=symbol,
-            start_date=_ts_date(start),
-            end_date=_ts_date(end),
-            fields=_VALUATION_FIELDS,
-        )
-        if raw is not None and not raw.empty:
-            frames.append(raw)
+    frames = _daily_basic_frames(pro, start, end, symbols, _VALUATION_FIELDS)
     if not frames:
         return pd.DataFrame(columns=_STOCK_VALUATION_COLUMNS)
     df = pd.concat(frames, ignore_index=True)
@@ -134,16 +186,7 @@ def _fetch_daily_basic(source: Any, pro: Any, start: str | None, end: str | None
 
     if not symbols:
         return pd.DataFrame(columns=_DAILY_BASIC_COLUMNS)
-    frames = []
-    for symbol in symbols:
-        raw = pro.daily_basic(
-            ts_code=symbol,
-            start_date=_ts_date(start),
-            end_date=_ts_date(end),
-            fields=_DAILY_BASIC_FIELDS,
-        )
-        if raw is not None and not raw.empty:
-            frames.append(raw)
+    frames = _daily_basic_frames(pro, start, end, symbols, _DAILY_BASIC_FIELDS)
     if not frames:
         return pd.DataFrame(columns=_DAILY_BASIC_COLUMNS)
     df = pd.concat(frames, ignore_index=True)

@@ -39,3 +39,11 @@ def test_parsing_errors_not_retryable() -> None:
     e = ValueError("invalid literal for int()")
     assert not is_retryable(e)
     assert not is_environment_error(e)
+
+
+def test_tushare_bad_token_is_environment_error() -> None:
+    """实测：token 失效、以及出口 IP 漂移到未授权地址，都返回这条措辞。
+    两者都不是重试能解决的，必须走 environment 分支给出可操作提示。"""
+    e = Exception("您的token不对，请确认。")
+    assert is_environment_error(e)
+    assert not is_retryable(e)

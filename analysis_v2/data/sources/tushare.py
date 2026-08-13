@@ -41,6 +41,8 @@ docs/design/data_v2_and_data_download_v2_20260803.md）。
 from __future__ import annotations
 
 import os
+import threading
+import time
 from typing import TYPE_CHECKING, Any
 
 from ...core.date_utils import tushare_date
@@ -113,6 +115,61 @@ _STOCK_PERIOD_COLUMNS = [
     "adjust", "_source",
 ]
 
+# ==================== 请求节流 ====================
+#
+# Tushare 对单 token 限"每分钟最多访问该接口 N 次"（常见档位 500）。旧栈
+# `data_download/fetcher.py`（P6-B1 已删）有一个进程级、跨线程的最小请求
+# 间隔控制（`_RATE_INTERVAL = 0.25` + `threading.Lock`），新引擎迁移时丢了
+# ——`data_download/production.py` 只剩"失败之后退避重试"，没有任何主动
+# 节流，而它默认按 `SyncSpec.workers`（多张表是 4）并发跑，撞限频只是时间
+# 问题。这里把主动节流补回来，挂在 `pro` 代理上，所有端点调用统一过闸，
+# 不需要每个 fetcher 自己记得调。
+#
+# 间隔可用 ANALYSIS_TUSHARE_MIN_INTERVAL 调整（秒）；设 0 关闭。
+_RATE_INTERVAL = float(os.environ.get("ANALYSIS_TUSHARE_MIN_INTERVAL", "0.25"))
+_rate_lock = threading.Lock()
+_rate_last = 0.0
+
+
+def _rate_limit() -> None:
+    """跨线程请求频率限制，保证相邻两次 API 调用间隔不小于 _RATE_INTERVAL 秒。"""
+    global _rate_last  # noqa: PLW0603 - 模块级节流状态，与旧栈 fetcher.py 同写法
+    if _RATE_INTERVAL <= 0:
+        return
+    with _rate_lock:
+        now = time.monotonic()
+        wait = _RATE_INTERVAL - (now - _rate_last)
+        if wait > 0:
+            time.sleep(wait)
+            _rate_last = time.monotonic()
+        else:
+            _rate_last = now
+
+
+class _ThrottledPro:
+    """`pro_api()` 的透明代理：每个端点方法调用前先过一次 `_rate_limit()`。
+
+    fetcher 侧写法完全不变（还是 `pro.daily_basic(...)`），节流对它们透明。
+    """
+
+    def __init__(self, pro: Any) -> None:
+        object.__setattr__(self, "_pro", pro)
+
+    def __getattr__(self, name: str) -> Any:
+        attr = getattr(object.__getattribute__(self, "_pro"), name)
+        if not callable(attr):
+            return attr
+
+        def _throttled(*args: Any, **kwargs: Any) -> Any:
+            _rate_limit()
+            return attr(*args, **kwargs)
+
+        return _throttled
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        setattr(object.__getattribute__(self, "_pro"), name, value)
+
+
 class TushareSource:
     """`data_download.DownloadSource` 协议的 Tushare 实现。"""
 
@@ -135,7 +192,8 @@ class TushareSource:
         # SDK 硬编码走 http://api.waditu.com/dataapi；部分网络出口只放行 https，
         # 会被 403 静默吞成空 DataFrame。强制 https 是 http 的严格超集。
         raw_pro._DataApi__http_url = "https://api.waditu.com/dataapi"
-        self._pro = raw_pro
+        # 包一层节流代理：所有端点调用统一限速，见 _ThrottledPro 上方注释。
+        self._pro = _ThrottledPro(raw_pro)
         self._ts = ts
         return self._pro
 

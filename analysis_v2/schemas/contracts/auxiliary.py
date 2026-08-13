@@ -75,9 +75,16 @@ TABLES = [
         },
         primary_key=["symbol", "fetch_date"],
         partition_by="fetch_date",
+        # symbols 必须是 "all"：stock_info 是逐 symbol 取数的表（akshare 走
+        # cninfo 的 stock_profile_cninfo(symbol=...)，tushare 走 stock_basic），
+        # fetcher 拿不到 symbols 就直接返回空表。此前写的是 None——SyncSpec 里
+        # None 的语义是"这张表不按 symbol 迭代（静态/宏观表）"，`data sync`
+        # 会原样把 None 传给 fetcher，于是每次同步都静默写 0 行、退出码还是 0。
+        # plan 仍是 static（这张表变化很慢，不进每日计划），跟"要不要 symbols"
+        # 是两件事，别再混为一谈。
         sync=(
             SyncSpec(
-                plan="static", stage=1, symbols=None, start="2020-01-01", workers=1
+                plan="static", stage=1, symbols="all", start="2020-01-01", workers=1
             ),
         ),
         route_category="auxiliary",
