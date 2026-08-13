@@ -74,3 +74,39 @@ def test_stock_info_declares_symbols_all():
     assert td.sync[0].symbols == "all", (
         "stock_info 是逐 symbol 取数的表，SyncSpec.symbols 必须是 'all'"
     )
+
+
+class TestSourcePreferenceFlag:
+    """`data sync --source` 的选源覆盖（Tushare 撞 IP 限制时的退路）。
+
+    此前选源写死"两个源都支持时优先 tushare"，Tushare 一旦返回
+    "IP数量超限"（单 token 最多 5 个 IP，出口 IP 会漂的环境必然撞）整个
+    data sync 就卡死，即使有 25 张表 akshare 也能拉。
+    """
+
+    @staticmethod
+    def _mapping(prefer=None):
+        from analysis_v2.cli_commands.data import _v2_supported_tables
+
+        return _v2_supported_tables(prefer)
+
+    def test_default_prefers_tushare(self):
+        m = self._mapping()
+        assert m["stock_daily"] == "tushare", "默认应保持 tushare 优先（既有行为）"
+
+    def test_prefer_akshare_switches_dual_source_tables(self):
+        m = self._mapping("akshare")
+        assert m["stock_daily"] == "akshare"
+        assert m["index_daily"] == "akshare"
+
+    def test_prefer_akshare_keeps_tushare_only_tables(self):
+        """akshare 不支持的表必须回落到 tushare，不能静默少同步。"""
+        m = self._mapping("akshare")
+        assert m["daily_basic"] == "tushare"
+        assert m["stock_valuation"] == "tushare"
+
+    def test_explicit_tushare_matches_default(self):
+        assert self._mapping("tushare") == self._mapping()
+
+    def test_unknown_value_falls_back_to_default(self):
+        assert self._mapping("nonexistent") == self._mapping()

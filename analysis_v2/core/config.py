@@ -75,13 +75,24 @@ def _resolve_project_root(
 
 PROJECT_ROOT = _resolve_project_root()
 
+# `override=False`：真实进程环境里已经设好的变量优先，`.env` 只补没设过的。
+#
+# 2026-08-13 修：原来是 `override=True`，`.env` 会反过来盖掉调用方显式导出的
+# 值——`ANALYSIS_TUSHARE_TOKEN=xxx uv run analysis-v2 data sync ...` 这种
+# "临时换个 token 试一下"的写法**静默无效**，跑的还是 `.env` 里的旧值，
+# 而且报错是"您的token不对"，很容易误判成新 token 有问题（实测踩过：
+# 用原始 HTTP 直连 API 同一个 token 返回 code=0，走本项目却报 token 不对）。
+# 环境变量优先于配置文件是通行约定（12-factor），也是 python-dotenv 的默认。
+#
+# 需要让 .env 强制覆盖已有环境变量时，显式指定 ANALYSIS_ENV_FILE 走上面
+# 那条分支——那是"我明确要用这个文件"的意思，覆盖是预期行为。
 _env_file_override = os.getenv(f"{ENV_PREFIX}ENV_FILE", "")
 if _env_file_override:
     load_dotenv(_env_file_override, override=True)
 else:
     _found_env_file = find_dotenv(usecwd=True)
     if _found_env_file:
-        load_dotenv(_found_env_file, override=True)
+        load_dotenv(_found_env_file, override=False)
 
 # =====================================================================
 # 0. 环境配置

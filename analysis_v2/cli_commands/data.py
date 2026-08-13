@@ -707,21 +707,31 @@ def _write_sync_manifest(
     return out_path
 
 
-def _v2_supported_tables() -> dict[str, str]:
-    """`data` 新栈能处理的表名 → 优先使用的 Source 名字（"tushare"/
-    "akshare"）。两个源都支持时优先 tushare（跟 P2/P5 已验证过的
-    `stock_daily` 保持一致的选源顺序，不是新决策）。不发起任何网络请求。
+def _v2_supported_tables(prefer: str | None = None) -> dict[str, str]:
+    """`data` 新栈能处理的表名 → 使用的 Source 名字（"tushare"/"akshare"）。
+
+    默认两个源都支持时优先 tushare（跟 P2/P5 已验证过的 `stock_daily`
+    保持一致的选源顺序，不是新决策）。不发起任何网络请求。
+
+    `prefer`（2026-08-13 新增，对应 `data sync --source`）：把优先级倒过来，
+    让指定的源在两边都支持时胜出。动机是 Tushare 按"单 token 最多 5 个 IP"
+    限制，出口 IP 会漂的环境下会对**所有**端点返回"IP数量超限"——此前
+    选源写死优先 tushare，这种情况下整个 `data sync` 直接卡死，即使有几张表
+    akshare 也能拉。`--source akshare` 就是这条退路。
+    指定源不支持的表仍然回落到另一个源（否则会静默少同步一批表）。
     """
     from analysis_v2.data.sources.akshare import supported_tables as ak_supported
     from analysis_v2.data.sources.tushare import supported_tables as ts_supported
 
-    ts = ts_supported()
-    ak = ak_supported()
+    pairs = {"tushare": ts_supported(), "akshare": ak_supported()}
+    # 后写入的一方在"两个源都支持"时胜出，所以把偏好的源放最后写。
+    winner = prefer if prefer in pairs else "tushare"
+    loser = "akshare" if winner == "tushare" else "tushare"
+
     result: dict[str, str] = {}
-    for name in sorted(ak):
-        result[name] = "akshare"
-    for name in sorted(ts):
-        result[name] = "tushare"  # tushare 覆盖同名 akshare 条目，优先级更高
+    for source_name in (loser, winner):
+        for name in sorted(pairs[source_name]):
+            result[name] = source_name
     return result
 
 
@@ -877,7 +887,7 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911,
 
     `--dry-run` 只打印计划（表/symbols 数/日期范围），不下载。
     """
-    supported = _v2_supported_tables()
+    supported = _v2_supported_tables(getattr(args, "source", None))
 
     tables_arg = getattr(args, "tables", None)
     plan_name = getattr(args, "plan", "all") or "all"
@@ -1960,6 +1970,18 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         "--force",
         action="store_true",
         help="强制重拉历史（跳过增量判断；默认走增量跳过，已存在分区不重写）",
+    )
+    ps.add_argument(
+        "--source",
+        type=str,
+        choices=["tushare", "akshare"],
+        default=None,
+        help=(
+            "两个源都支持某张表时优先用哪个（默认 tushare）。"
+            "Tushare 按单 token 最多 5 个 IP 限制，出口 IP 会漂的环境下会对"
+            "所有端点返回“IP数量超限”——此时用 --source akshare 走退路。"
+            "指定源不支持的表仍回落到另一个源。"
+        ),
     )
     ps.add_argument(
         "--tables",

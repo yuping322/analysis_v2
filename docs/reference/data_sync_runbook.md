@@ -18,6 +18,18 @@ cp .env.example .env          # 首次
 uv sync
 ```
 
+临时换 token 试一下，两种写法都可以（2026-08-13 起环境变量优先于 `.env`）：
+
+```bash
+ANALYSIS_TUSHARE_TOKEN=<新token> uv run analysis-v2 data sync ...   # 环境变量胜出
+# 或直接改 .env
+```
+
+> 此前 `.env` 是用 `override=True` 加载的，会**反过来盖掉**显式导出的环境
+> 变量——上面第一种写法静默无效，跑的还是 `.env` 里的旧值，报错却是
+> "您的token不对"，极易误判成新 token 有问题。已修（`core/config.py`），
+> 回归测试见 `tests/core/test_env_precedence.py`。
+
 先确认 token 可用（不下载任何数据，只发一次探针请求）：
 
 ```bash
@@ -47,6 +59,17 @@ uv run analysis-v2 data sync daily
 # 指定 symbols（分批下载见 §3）
 uv run analysis-v2 data sync --tables stock_daily --symbols 000001.SZ,600000.SH --start ... --end ...
 ```
+
+### 换源：`--source akshare`
+
+Tushare 撞 IP 限制时的退路。25 张表两个源都支持，默认优先 tushare：
+
+```bash
+uv run analysis-v2 data sync daily --source akshare --start ... --end ...
+```
+
+akshare 不支持的表（`daily_basic`/`stock_valuation` 等）仍会回落到 tushare，
+不会静默少同步。
 
 ### ⚠️ `--force` 的脚枪
 
