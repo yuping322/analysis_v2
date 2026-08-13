@@ -186,6 +186,21 @@ def compare_sources_cli(
         if not src_list:
             src_list = all_sources[:3]
 
+    # 交叉对拍的前提是至少两个独立源；只剩一个（或零个）时结果没有意义。
+    # 2026-08-12 之前这里不检查，旧栈 adapter 退役后 available_sources()
+    # 只剩 1 个，会拿单源跑"交叉比对"并静默产出一份看起来正常、实际什么
+    # 都没比的报告。宁可明确拒绝。
+    if len(src_list) < 2:
+        print(
+            f"多源交叉对拍需要至少 2 个可用数据源，当前只发现 {len(src_list)} 个"
+            f"（{src_list or '无'}）。\n"
+            "  原因：data_quality 的源发现扫的是旧栈 analysis_v2/data/*_adapter.py，"
+            "而旧栈 adapter 已于 2026-08-12 全部退役；\n"
+            "  新栈实现在 analysis_v2/data/sources/ 下，接口形状不同，尚未接线。\n"
+            "  见 docs/reference/data_sync_runbook.md §7 已知限制。"
+        )
+        return []
+
     symbols = [s.strip() for s in symbol.split(",") if s.strip()]
 
     start = start_date or None
