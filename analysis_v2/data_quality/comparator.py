@@ -64,9 +64,26 @@ class ComparisonSummary:
     passed_checks: int = 0
     failed_checks: int = 0
     missing_data_count: int = 0
+    #: 实际出数的源少于 2 个，一次比对都没跑成。见 `comparable`。
+    not_comparable_reason: str | None = None
+
+    @property
+    def comparable(self) -> bool:
+        """这次比对是否真的比了东西。
+
+        2026-08-13 修：此前只剩 1 个源出数时，`compare_sources` 直接返回一个
+        `total_checks == 0` 的空 summary，而 `pass_rate` 把 0 检查项当成
+        `1.0`、`failed_checks` 也是 0——CLI 于是打印"通过率 100.00% (0/0)"
+        和"✓ 所有数据完全一致"。**一次比对都没做，却报告全部一致**，这正是
+        交叉对拍最不该有的失效方式（另一个源挂了反而看起来更"健康"）。
+        调用方必须先看这个字段再解读 `pass_rate`。
+        """
+        return self.not_comparable_reason is None
 
     @property
     def pass_rate(self) -> float:
+        if not self.comparable:
+            return float("nan")
         if self.total_checks == 0:
             return 1.0
         if self.total_checks == self.missing_data_count:
@@ -330,6 +347,13 @@ def compare_sources(
     aligned = align_dataframes(results)
     source_names = list(aligned.keys())
     if len(source_names) < 2:
+        ok = sorted(source_names)
+        failed = sorted(n for n in results if n not in aligned)
+        summary.not_comparable_reason = (
+            f"只有 {len(ok)} 个源出数（{', '.join(ok) or '无'}）"
+            f"，交叉对拍至少需要 2 个"
+            + (f"；未出数: {', '.join(failed)}" if failed else "")
+        )
         return summary
 
     for i in range(len(source_names)):

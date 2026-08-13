@@ -192,6 +192,51 @@ uv run analysis-v2 data sync --tables stock_info --dry-run   # symbols 应显示
   权限不含 `stk_auction` 端点）。会被显式过滤掉，不会静默写空。
 - **`concept_sentiment` / `industry_news_sentiment`**：不走远程源，是在已
   落盘的 news 数据之上二次计算的本地聚合表。
-- **`data_quality` 的多源交叉对拍**（`compare`/`trust`/`validation`）：旧栈
-  adapter 全部退役后，它的源发现扫的还是旧 `data/*_adapter.py`，目前发现
-  不到新栈 `sources/` 的实现，功能处于失效状态。需要接线后恢复。
+- **`data_quality` 的多源交叉对拍**（`compare`/`trust`/`validation`）：
+  2026-08-13 已接回新栈（`data_quality/_new_stack_shim.py` 把
+  `sources/` 的 `fetch(table, ...)` 包成旧 adapter 的 `get_xxx(symbol, ...)`
+  形状），`available_sources()` 重新能看到 akshare/tushare。
+
+  ```bash
+  uv run python -c "
+  from analysis_v2.data_quality.compare import compare_sources_cli
+  compare_sources_cli(method='stock_daily', symbol='000001.SZ',
+                      start_date='2026-08-03', end_date='2026-08-08')
+  "
+  ```
+
+  注意方法名到表名的映射来自 `schemas` 契约层的 `provider_method` 声明，
+  不是手写映射表——新增表不需要改这一层。
+
+  akshare 侧没有实现的表（如 `valuation`）实际只有 tushare 一个源，此时
+  会明确打印"无法比对 — 只有 1 个源出数"，**不会**再报"通过率 100%"
+  （这个静默成功的 bug 同批修掉了，见下）。
+
+---
+
+## 8. 2026-08-13 批次修的两个静默成功
+
+两个都属于"程序说一切正常，实际什么都没做"，比报错更难发现：
+
+### 8.1 交叉对拍：只剩 1 个源时报"100% 一致"
+
+`compare_sources()` 在可用源不足 2 个时直接返回空 summary，而
+`pass_rate` 把"0 个检查项"当成 `1.0`、`failed_checks` 也是 0，于是 CLI
+打印"通过率 100.00% (0/0)"和"✓ 所有数据完全一致"——**另一个源挂掉反而
+让报告更好看**。
+
+现在 `ComparisonSummary` 多了 `comparable` / `not_comparable_reason`，
+无法比对时 `pass_rate` 是 `NaN`，CLI 打印"无法比对 — 只有 N 个源出数"。
+解读报告时先看这一行。
+回归测试：`tests/data_quality/test_new_stack_shim.py`
+
+### 8.2 QA 报告写进了包目录
+
+`data_quality/` 下 6 个模块各自算
+`PROJECT_ROOT = Path(__file__).resolve().parent.parent`——对包内模块而言
+那是 `analysis_v2/` 而不是仓库根，报告一直落在
+`analysis_v2/data_cache/temp/validation/`（包目录里凭空多一个
+`data_cache/`，且被 .gitignore 覆盖所以一直没人注意）。
+
+已统一改用 `core/config.py::TEMP_VALIDATION_DIR`。如果你本地有
+`analysis_v2/data_cache/` 这个目录，那是旧行为留下的，可以直接删。

@@ -41,10 +41,11 @@ class SourceRegistry:
     # 删除的条目（eastmoney/baostock/lixinger/tickflow/joinquant/bigquant/
     # efinance）对应的 adapter 已不存在，留在这里只会让
     # `sources_requiring_token()` 提示用户去配一个没人用的环境变量。
-    # 注意 akshare/tushare/mootdx 的实现现在在新栈 `data/sources/`，
-    # 而 `sources.py::_discover_adapters()` 只扫旧栈 `data/*_adapter.py`
-    # ——所以这三个当前不会被 `available_sources()` 发现，多源交叉对拍
-    # （compare/trust/validation）处于失效状态，等新栈接线后恢复。
+    # 2026-08-13：akshare/tushare 已通过 `_new_stack_shim.py` 接回
+    # `available_sources()`（新栈 `data/sources/` 的 `fetch(table, ...)` 包成
+    # 旧 adapter 的 `get_xxx(symbol, ...)` 形状），多源交叉对拍恢复可用。
+    # mootdx 是实时行情源（分钟/tick），没有 QA 对拍要用的日频历史接口，
+    # 留在注册表里只作元数据，不会被 `_new_stack_shim` 构造出来。
     SOURCES: ClassVar[dict[str, SourceMeta]] = {
         "akshare": SourceMeta("akshare", default_timeout=25),
         "tushare": SourceMeta("tushare", token_env="ANALYSIS_TUSHARE_TOKEN"),
@@ -63,31 +64,36 @@ class SourceRegistry:
     # 方法名约定：使用 comparator.py 中 ComparisonConfig 的命名
     # （即 "stock_daily"、"valuation" 等短名称）。
 
+    # 2026-08-13：清掉全部 eastmoney 条目——`eastmoney_adapter.py` 已于
+    # 2026-08-10 删除，新栈也没有东财实现（沙箱出口代理不放行
+    # push2his.eastmoney.com，见 data/sources/akshare.py 模块 docstring）。
+    # 留着会让 `get_qa_sources()` 每次都先算出一个必然被
+    # `available_only` 过滤掉的名字，掩盖"这张表其实只有一个源"的事实。
     _METHOD_QA_PREFERRED: ClassVar[dict[str, list[str]]] = {
-        # 日线行情：eastmoney(稳定免token) > akshare(数据全) > tushare(需token)
-        "stock_daily": ["eastmoney", "akshare", "tushare"],
-        # 估值
-        "valuation": ["eastmoney", "akshare"],
+        # 日线行情：两个独立源，交叉对拍的主力
+        "stock_daily": ["akshare", "tushare"],
+        # 估值：akshare 侧无实现，实际单源
+        "valuation": ["tushare"],
         # 财务指标
-        "finance_indicators": ["eastmoney", "akshare"],
+        "finance_indicators": ["akshare", "tushare"],
         # 北向资金
-        "north_money": ["eastmoney", "tushare"],
+        "north_money": ["tushare"],
         # 指数日线
-        "index_daily": ["eastmoney", "akshare"],
+        "index_daily": ["akshare", "tushare"],
         # 资金流向
-        "money_flow": ["eastmoney"],
+        "money_flow": ["akshare", "tushare"],
         # 融资融券
-        "margin_trading": ["eastmoney", "akshare"],
+        "margin_trading": ["akshare", "tushare"],
         # 行业日线
-        "industry_daily": ["eastmoney", "akshare"],
+        "industry_daily": ["akshare", "tushare"],
         # 龙虎榜
-        "dragon_tiger": ["eastmoney", "akshare"],
+        "dragon_tiger": ["akshare", "tushare"],
         # 基金净值
-        "fund_nav": ["eastmoney", "akshare"],
+        "fund_nav": ["akshare", "tushare"],
     }
 
     # 通用抽查源（不区分方法）
-    QA_SPOT_CHECK_SOURCES: ClassVar[list[str]] = ["eastmoney", "akshare"]
+    QA_SPOT_CHECK_SOURCES: ClassVar[list[str]] = ["akshare", "tushare"]
 
     # ==================== 查询方法 ====================
 
