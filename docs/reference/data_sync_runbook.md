@@ -450,3 +450,101 @@ if not cached_empty_guard:
 3. 排除本节这个负缓存 bug 之后，剩下的常见成因是**真的没数据**：
    先用 `analysis-v2 data sync --tables stock_daily --symbols ...` 确认
    标的在请求区间内确实有行情。
+
+---
+
+## 11. 清缓存 + 用真实行情重算：一次性挖出六个缺陷（2026-08-14）
+
+把 `data_cache/factors/` 清空、用真实行情从头重算，过程中连续暴露出六个
+问题。**这些都不是重算引入的，是重算把长期存在的问题照出来了**——共同点是
+它们都被降级成一行日志或一个"看起来正常"的返回值，跑测试发现不了。
+
+### 11.1 被清掉的那份缓存有多坏
+
+| 指标 | 清掉的旧缓存 | 重算后 |
+|---|---|---|
+| 日期数 | 120（含 `2025-01-01` 元旦） | 243（`2025-01-02` 起，= 2025 真实交易日数）|
+| symbol 覆盖 | **4 / 1992（0.2%）** | 31 / 31（100%）|
+| 相邻交易日取值不变 | 88% ~ **100%** | **0%** |
+
+首日从元旦变成 01-02，是 §11.4 那个交易日历修复的直接体现。
+
+### 11.2 健康检查自己是坏的
+
+拿现成的 `factor monitor` 去验那份坏缓存，它说 **`All 25 cached factors look
+healthy`**。
+
+分母取错了：`FactorCache.get()` 返回的是 date × symbol 透视面板，全 NaN 的
+symbol 根本进不了面板，`panel.isna()/panel.size` 恒等于 0——这个检查在结构上
+就不可能看见"1988 只没数据"。而且完全没有"值随时间变不变"这一项。
+
+修法：`FactorCache.symbol_universe()` 当诚实分母 + 覆盖率/NaN/冻结比三项检查
++ 有问题退出码 1。
+
+**另一半**：缓存里一个正式文件都没有时，它会说 `All 0 cached factors look
+healthy` 并返回 0——空集上的全称命题恒真。现在空集单独成一条路径并返回 1。
+
+### 11.3 `_partial_*` 会让下游误判成"上游缺数据"
+
+小样本批算（行数 < 阈值）被 small-universe guard 重定向成
+`_partial_factors_*.parquet`（刻意保护，见 §9.3），而 `FactorCache` 只认正式的
+`factors_*.parquet`。后果是刚算完 243 个交易日 × 66 个因子，
+`eval diagnose` 报 `root_cause: data` + 建议"跑 data sync backfill"——方向全错。
+
+`partial_cache_hint()` 现在会在这种情形下明确说明原因，`factor monitor` 和
+`eval diagnose` 共用。
+
+### 11.4 `get_trading_calendar` 返回周末和节假日
+
+```
+>>> ds.get_trading_calendar("2026-01-01", "2026-01-31")
+31 个日期，含 9 个周末 + 元旦
+```
+
+它把表里每一行的 `date` 都返回，**完全不看 `is_trading_day` 这一列**——而两个源
+都老老实实写了它（tushare `is_open == 1`，akshare 按新浪开市日列表补齐）。
+写的人写对了，读的人没读。
+
+这是 Layer 0 原语，十几个调用点直接把返回值当交易日用。修完同一区间返回
+20 个交易日、零周末。
+
+### 11.5 同一天重复同步同一张表会炸
+
+```
+$ analysis-v2 data sync --tables trading_calendar --force   # 当天第二次
+ValueError: You are trying to merge on datetime64[us] and str columns
+for key 'fetch_date'
+```
+
+fetcher 把日期列写成 `.strftime()` 字符串，落盘读回来是 datetime64。
+`manager.py` 里本来有一行修复，但**只对齐了名字恰好叫 `date` 的那一列**，
+而这张表主键是 `["date", "fetch_date"]`。凡是拿 date 型列做主键的表，
+当天重跑第二次都会踩。已抽成 `_align_pk_dtypes()` 按 schema 逐列对齐。
+
+### 11.6 两个因子从来没产出过值
+
+- **15 个因子**调用 `ctx.daily_sorted("close")`，而 `daily_sorted`
+  **全仓库没有定义过**。正确写法同仓库里就有（`equity_issuance.py` 用
+  `ctx.close`）。
+- **`atr_6_norm`** 调 `require_columns(df, ["high","low","close"])`，而签名是
+  `*required: str`——传列表让 `col.lower()` 作用在 list 上直接抛。
+  其余 100+ 处调用都是对的，只有这一处。
+
+两者都被 batch 降级成一行 `ERROR ... FAILED` + 计入 bad_factors 继续跑，
+所以长期没人发现。各加了一条 AST 门禁（`tests/factors/
+test_panel_ctx_attrs_exist.py`、`test_require_columns_varargs.py`）。
+
+### 11.7 批算空转仍返回 0
+
+日志里明明白白 `ERROR 行情里有 261 个日期…但都不在交易日历里`，
+`factor factor-batch` 的退出码却是 0——汇总只把"内存不足被跳过"算作失败，
+跑完但 `status == "error"` 的窗口照样计入成功。已修。
+
+### 这一节的通用教训
+
+六个里有五个的表现形式是**"成功"**：`look healthy`、`rc=0`、
+`root_cause: data`、一行 ERROR 日志然后继续跑。跑测试全绿，跑 CLI 退出码 0。
+只有真的拿真实数据从头跑一遍、并且**逐个核对产出的数值**，才会露出来。
+
+清缓存重算之所以值得做，不是因为缓存占地方，是因为它是唯一能同时检验
+「取数 → 算因子 → 落盘 → 读回 → 回测」整条链路的手段。
