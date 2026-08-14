@@ -98,11 +98,46 @@ def _get_cache(start: str | None, end: str | None):
     return cache, s, e
 
 
+def _unknown_factor_error(name: str) -> str | None:
+    """名字压根没注册过 → 返回可打印的报错；名字是对的 → None。
+
+    这两种情况原本共用一句 `No data for '<name>' in <s> → <e>` 且都 return 0：
+    **打错因子名和"这个因子在该区间没缓存"完全无法区分**。前者是用户错误，
+    后者是数据状态，处置方式和退出码都不该一样。
+    """
+    from analysis_v2.factors import FactorRegistry  # noqa: PLC0415
+
+    try:
+        FactorRegistry.get(name)
+    except ValueError:
+        pass  # 确实不认识，往下走报错分支
+    else:
+        return None
+    # 用 get() 而不是 `name in list_factors()`：前者认别名、也会触发 lazy loader
+    known = FactorRegistry.list_factors()
+    near = [k for k in known if name.lower() in k.lower() or k.lower() in name.lower()]
+    hint = f"；是不是想要：{', '.join(sorted(near)[:5])}" if near else ""
+    return (
+        f"未知因子 '{name}'（{len(known)} 个已注册因子里没有这个名字）{hint}\n"
+        f"用 `analysis-v2 factor list` 看全部注册因子，"
+        f"`analysis-v2 factor list-cached` 看哪些有缓存数据。"
+    )
+
+
 def _cmd_get(args) -> int:
     cache, s, e = _get_cache(args.start, args.end)
+    err = _unknown_factor_error(args.name)
+    if err:
+        print(err)
+        return 1
     panel = cache.get(args.name, s, e)
     if panel.empty:
         print(f"No data for '{args.name}' in {s} → {e}")
+        print(
+            f"（'{args.name}' 是已注册因子，只是这个区间没有缓存数据——"
+            f"用 `analysis-v2 factor list-cached --start {s} --end {e}` "
+            f"看该区间有哪些因子，或先跑 `analysis-v2 factor pool` 算出来）"
+        )
         return 0
     if args.out == "table":
         print(f"{args.name}: {panel.shape[0]} days × {panel.shape[1]} symbols")
@@ -119,6 +154,10 @@ def _cmd_get(args) -> int:
 def _cmd_get_many(args) -> int:
     cache, s, e = _get_cache(args.start, args.end)
     names = [n.strip() for n in args.names.split(",")]
+    errs = [msg for n in names if (msg := _unknown_factor_error(n))]
+    if errs:
+        print("\n".join(errs))
+        return 1
     panels = cache.get_many(names, s, e)
     if not panels:
         print(f"No data for any factor in {s} → {e}")
@@ -131,6 +170,10 @@ def _cmd_get_many(args) -> int:
 def _cmd_with_returns(args) -> int:
     cache, s, e = _get_cache(args.start, args.end)
     names = [n.strip() for n in args.names.split(",")]
+    errs = [msg for n in names if (msg := _unknown_factor_error(n))]
+    if errs:
+        print("\n".join(errs))
+        return 1
     factors, returns = cache.with_returns(names, s, e)
     if not factors:
         print(f"No factor data in {s} → {e}")
