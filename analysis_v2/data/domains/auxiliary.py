@@ -8,9 +8,12 @@
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Any
 
 from ..mixin import DomainMixin, _symbol_variants, _warn_if_never_downloaded
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -34,6 +37,29 @@ class AuxiliaryDataMixin(DomainMixin):
         if df.empty:
             _warn_if_never_downloaded(self.manager, td)
             return pd.DatetimeIndex([])
+
+        # 只保留开市日。2026-08-14 修：这里原来把每一行的 date 都返回，**完全
+        # 不看 `is_trading_day` 这一列**——而两个源都老老实实写了它
+        # （tushare `is_open == 1`，akshare 按新浪开市日列表补齐 True/False）。
+        # 于是这个叫 `get_trading_calendar` 的函数会把周末和节假日一起返回：
+        # 实测 `get_trading_calendar("2026-01-01", "2026-01-31")` 返回 **31 天**，
+        # 含 9 个周末和元旦。
+        #
+        # 十几个调用点（signals/calendar.py、market_breadth.py、factor_batch
+        # 的日期门控等）都把返回值当交易日用。旧因子缓存里存在 `2025-01-01`
+        # （元旦）这个日期目录，就是这条路径喂出来的。
+        #
+        # 老数据可能没有这一列，那种情况维持原样（返回全部）并留一条日志，
+        # 不静默降级。
+        if "is_trading_day" in df.columns:
+            open_flag = df["is_trading_day"].astype("boolean").fillna(value=False)
+            df = df[open_flag]
+        else:
+            logger.warning(
+                "trading_calendar 没有 is_trading_day 列，无法区分开市/休市，"
+                "返回的是区间内全部日期（含周末）；重新同步该表可修复："
+                "analysis-v2 data sync --tables trading_calendar"
+            )
         if start_date:
             df = df[df["date"] >= pd.Timestamp(start_date)]
         if end_date:
