@@ -307,6 +307,34 @@ only 10 rows (< 1000). Redirecting write to _partial_factors_alpha_*.parquet
 根因不在回测引擎，而在 `SessionDataSource` 的负缓存把价格读空了——
 **已于 2026-08-14 修复**，完整分析见 §10。
 
+### 9.5 一只票网络抖动，整批 8 只全丢（已修）
+
+回补 40 只 HS300 成分股，拆 5 批 × 8 只顺序跑，**3 批直接是 0 ok**：
+
+```
+WARNING table=stock_daily: 一批（8 个 symbol）重试耗尽后仍失败:
+    ('Connection aborted.', ConnectionResetError(104, 'Connection reset by peer'))
+Sync complete: 0 ok, 1 fail
+```
+
+不是 8 只全都拉不到。`data/sources/` 里的逐 symbol 循环原本没有任何
+per-symbol 兜底，而 `engine.py::download_and_write` 的编排是
+**先整批 fetch 完再一次性 write**——循环里任意一次抛异常，前面已经成功
+取到的 symbol 全部作废；`production.py::_call_with_retry` 的重试还是
+**整批重来**，把成功过的重新拉一遍，再撞一次就全丢。
+
+按本环境实测 4.9s/symbol、默认 `batch_size=500` 算，**倒数第二只报错等于丢掉
+40 分钟的成功请求**。这也让 `production.py` 那句「部分 symbol 失败不影响整体」
+在 symbol 粒度上并不成立——它只在**批**粒度成立。
+
+修复：`data/_error.py::collect_per_symbol()` 把粒度补齐到 symbol，
+`data/sources/` 下 25 处循环全部改用它。部分失败保留成功的部分并打 WARNING
+列出失败的 symbol；全部失败才抛第一个异常（保住上层 `is_retryable()` 分类）。
+
+**看日志时注意**：出现
+`table=X: N/M 个 symbol 取数失败，本批数据不完整` 说明这批**落盘了但不全**，
+需要对失败的 symbol 补跑——不要因为 `Sync complete: 1 ok` 就当成完整。
+
 ---
 
 ## 10. 回测「全 0 成功」的根因：SessionDataSource 负缓存（已修）
