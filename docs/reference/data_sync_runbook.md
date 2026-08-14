@@ -291,7 +291,7 @@ only 10 rows (< 1000). Redirecting write to _partial_factors_alpha_*.parquet
 代价是 `FactorCache.list_available()` 只认正式文件，小样本跑完它返回 0；
 要验证结果直接读 `data_cache/factors/<年>/<日期>/_partial_*.parquet`。
 
-### 9.4 ⚠️ 未解决：回测在零成交时报告"成功"
+### 9.4 回测在零成交时报告"成功"（已修，根因见 §10）
 
 `backtest run --mode single` 在小universe 上会产出 `trades: 0`、
 `total_return/sharpe/max_drawdown` 全 0 的 `summary.json`，**退出码 0**，
@@ -302,30 +302,32 @@ only 10 rows (< 1000). Redirecting write to _partial_factors_alpha_*.parquet
 换成 10 只 + 连续覆盖的 2025 全年区间，结果依旧全 0。
 
 也就是说：**回测一笔没成交，报告长得跟"跑完了，收益恰好为零"一模一样。**
-这与本仓库其他几处已修的静默失败是同一类问题（见 §8），但根因在回测引擎
-内部，属于独立议题，未在本轮处理。
+这与本仓库其他几处已修的静默失败是同一类问题（见 §8）。
 
-在结果里看到全 0 时，**先查 `summary.json` 的 `trades` 字段**：
-`trades: 0` 表示这次回测没有发生任何交易，那些 0 不是收益率。
+根因不在回测引擎，而在 `SessionDataSource` 的负缓存把价格读空了——
+**已于 2026-08-14 修复**，完整分析见 §10。
 
 ---
 
-## 10. 回测「全 0 成功」的根因：SessionDataSource 负缓存
+## 10. 回测「全 0 成功」的根因：SessionDataSource 负缓存（已修）
 
-§9.4 记的未解决项已定位（2026-08-14）。
+§9.4 记的未解决项已定位并修复（2026-08-14）。
 
 ### 复现
 
-同一个 `SessionDataSource` 实例（`id` 相同），只隔了一次 `get_factors`：
+最初以为要先调 `get_factors` 才能触发，其实**不需要**——最小复现是
+**两次完全相同的连续调用**，中间什么都不做：
 
 ```
-前: SessionDataSource id=7f8135790b00 行数= 261
-后: SessionDataSource id=7f8135790b00 行数= 0   | 同对象: True
+第 1 次 get_stock_daily('000001.SZ', 2025-01-01 ~ 2025-12-31) -> 261 行
+第 2 次 完全相同的调用                                        -> 0 行
 ```
 
-而 `backtest run` 的顺序正是「先 `get_factors` 拿因子，再循环 `get_stock_daily`
-拿收盘价」。于是**因子有值、价格全空** → 无量可交易 → `trades: 0` →
-所有指标 0.00%。
+同一个 `SessionDataSource` 实例（`id` 相同），此后永远是 0。`get_factors`
+只是碰巧在中间也调了一次取数，把它误当成了触发条件。
+
+`backtest run` 的顺序正是「先取一轮数据，再循环 `get_stock_daily` 拿收盘价」。
+于是**因子有值、价格全空** → 无量可交易 → `trades: 0` → 所有指标 0.00%。
 
 ### 机制
 
@@ -351,46 +353,72 @@ if cached is not None:
 实测 `000001.sz` 的 `qfq` 条目就是一张 0 行空表，而库里该标的 2025 年
 有 261 行 qfq 数据。也就是说这条负缓存**记错了**。
 
-### 追到的更深一层（2026-08-14 二次排查）
+### 真正的机制（2026-08-14 二次排查查清）
 
-加桩跟踪同一个实例的缓存状态，三个事实：
+关键在于 `get_stock_daily` **底下还有第三层**：DuckDB 缓存查不到时，会落到
+`self._ds.get_stock_daily(...)`（底层 `View`，直接读 parquet）兜底。
+第一次调用出的 261 行**正是这一层给的**，不是 DuckDB 给的。
 
+一次调用的完整时序：
+
+| 步骤 | 发生了什么 |
+|---|---|
+| 1 | `_find_daily_in_cache` 返回 `None`（缓存里没条目） |
+| 2 | `_reload_daily_for_symbol` → `_preload_daily` 的 seed 循环执行 `self._daily.setdefault(sym, {"qfq": pd.DataFrame()})`，**先写一条空 qfq 占位** |
+| 3 | DuckDB 那一路没查到东西，占位的空表原样留着 |
+| 4 | 控制流落到底层 `View` 兜底 → 读 parquet → **261 行**，正常返回 |
+| 5 | 但第 2 步那条**空 qfq 还在缓存里** |
+
+第二次调用在第 1 步就命中了那条空表，原来的 `return cached` 直接返回，
+**把第 4 步的底层兜底整个跳过了**。此后这个 session 里该 symbol 永远是 0 行。
+
+之前一轮排查方向错了：试过"命中空表就重试一次重载"和"先 `_pop_daily_variants()`
+逐出再重载"，都没用——因为重载（DuckDB 那一路）本来就查不到东西，
+**能出数的从来是底层 View**。那两处尝试性改动已回退，不留不起作用的代码。
+
+### 修复
+
+`session_cache.py::get_stock_daily`，只保留负缓存该做的那一半：
+
+```python
+cached_empty_guard = cached is not None and cached.empty
+
+if cached is not None and not cached.empty:
+    ...  # 有数据，切片后返回
+# 空表守卫命中时跳过重载（防 DuckDB 重载风暴），但**不 return**——
+# 继续往下走到底层 View 兜底
+reloaded = None
+if not cached_empty_guard:
+    self._reload_daily_for_symbol(symbol)
+    reloaded = self._find_daily_in_cache(sym_str, adj_key)
 ```
---- 初始 ---            缓存 {}            find -> None   get_stock_daily -> 261 行
---- get_factors 后 ---  缓存 {'qfq': 0}    find -> 0 行   get_stock_daily -> 0 行
-```
 
-1. **第一次能出数是因为缓存里根本没有条目**（`{}`）。`_find_daily_in_cache`
-   返回 `None`，于是走底部的 `_reload_daily_for_symbol` 路径，拿到 261 行。
-2. `get_factors` 跑完后，缓存里多了一条 **0 行的 qfq**。此后
-   `_find_daily_in_cache` 命中这条空表，直接返回。
-3. **光加重试没用**。试过在空表分支加"每个 (symbol, adjust) 重试一次重载"，
-   并且按 `_preload_daily` 的 seed 逻辑先 `_pop_daily_variants()` 逐出再重载
-   ——重载回来**仍然是空表**。也就是说问题不只是"命中空表不重试"，而是
-   **在那个时点重载本身就产出空**，最可能是 `_daily_exhausted`
-   （symbol → 已加载到的最早日期）被 `get_factors` 写成了会让后续重载短路的值。
+负缓存原本要防的是"查不到就反复重载"的 DuckDB 风暴，不该顺带把已经证明
+走得通的底层读取也堵死。
 
-这两处尝试性改动已回退——不留下不起作用的代码。
+**影响面不止回测**：任何"先取一次、后面再取"的调用序列都会在第二次拿到空数据。
+`backtest run` 的全 0 报告只是最显眼的那个受害者。
 
 ### 现状
 
-- ✅ **已修「不静默」**：五个回测模式（single/batch/compare/walkforward/
+- ✅ **根因已修**。回归测试 `tests/data/test_session_cache_empty_guard.py`，
+  锁住"连续三次相同调用行数一致"。实测 261 / 261 / 261。
+- ✅ **端到端验证**：同一条命令，修复前 `trades: 0`、全部指标 0.00%；
+  修复后 `trades=73, total_return=+1.54%, sharpe=-1.43, win_rate=54.8%`，
+  并正常产出 5 张图表。
+- ✅ **「不静默」护栏保留**：五个回测模式（single/batch/compare/walkforward/
   compare-cmd）统一加了 `_ohlcv_is_unusable()` 护栏。取不到价格时打印
   可操作报错并 **退出码 1**，不再产出全 0 报告。
   回归测试 `tests/test_backtest_no_silent_zero.py`，含一条 AST 门禁：
   `ohlcv` 赋值点数必须等于护栏调用点数（防止以后新增模式又漏一处）。
-- ✅ **已证明回测引擎本身没问题**：绕开 session 缓存直接喂价格
-  （新进程、不先调 `get_factors`、用 `ohlcv.pct_change(20)` 自造因子），
-  6 只 × 2025 全年跑出真实非零结果：
-  `total_return=-0.23% sharpe=-3.54 max_dd=-1.50% win_rate=47%`。
-- ❌ **未修根因**：`get_factors` 之后为什么重载也产出空，需要继续往
-  `_daily_exhausted` / `_preload_daily` 的 seed 逻辑里查，属于
-  `session_cache.py`（1500+ 行）的独立议题。
+  根因修掉之后这层护栏依然要留着——它挡的是"取不到价格"这个大类，
+  负缓存只是其中一种成因。
 
 ### 看到全 0 时怎么办
 
 1. 先看 `summary.json` 的 `trades` 字段。`trades: 0` 表示没有任何交易发生，
    那些 0 **不是收益率**。
 2. 现在这种情况会直接报错退出，不会再走到写 summary 这一步。
-3. 想绕过负缓存，最简单的办法是**新起一个进程**跑回测（缓存是 session 级的），
-   并且**不要在同一进程里先调 `get_factors`**。
+3. 排除本节这个负缓存 bug 之后，剩下的常见成因是**真的没数据**：
+   先用 `analysis-v2 data sync --tables stock_daily --symbols ...` 确认
+   标的在请求区间内确实有行情。
