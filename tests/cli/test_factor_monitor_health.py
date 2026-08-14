@@ -121,3 +121,49 @@ def test_symbol_universe_counts_all_nan_symbols(tmp_path):
     assert universe == {"000001.SZ", "000002.SZ", "000003.SZ"}, (
         f"全 NaN 的 symbol 被漏掉了，分母又会偏小：{universe}"
     )
+
+
+def test_no_cached_factors_is_not_reported_as_healthy(tmp_path, monkeypatch, capsys):
+    """一个因子都没检查过 ≠ 健康。
+
+    原来空集会打印 `All 0 cached factors look healthy` 并 return 0——空集上的
+    全称命题恒真，输出和退出码跟"检查过了都没问题"完全一样。
+
+    真实触发路径（2026-08-14）：小样本批算被 small-universe guard 重定向成
+    `_partial_*.parquet`，而 `list_available()` 只认正式的 `factors_*.parquet`，
+    于是刚算完 243 个交易日 × 66 个因子，monitor 说 "All 0 ... healthy"。
+    """
+    import argparse
+
+    from analysis_v2.cli_commands.factor import _cache_cmds
+
+    cache_root = tmp_path / "factors"
+    (cache_root / "2025" / "2025-06-16").mkdir(parents=True)
+    # 只有 _partial_，没有正式文件——正是 guard 重定向后的样子
+    (cache_root / "2025" / "2025-06-16" / "_partial_factors_technical_1.parquet").write_bytes(b"")
+
+    monkeypatch.setattr(_cache_cmds, "FACTOR_CACHE_DIR", str(cache_root), raising=False)
+    monkeypatch.setattr(
+        "analysis_v2.core.config.FACTOR_CACHE_DIR", str(cache_root), raising=False
+    )
+
+    class _EmptyCache:
+        def list_available(self, *_a, **_kw):
+            return []
+
+        def symbol_universe(self, *_a, **_kw):
+            return set()
+
+    monkeypatch.setattr(
+        _cache_cmds, "_get_cache", lambda s, e: (_EmptyCache(), s or "x", e or "y")
+    )
+
+    rc = _cache_cmds._cmd_monitor(
+        argparse.Namespace(start="2025-01-01", end="2025-12-31")
+    )
+
+    out = capsys.readouterr().out
+    assert rc == 1, "什么都没检查却返回了成功"
+    assert "healthy" not in out.lower(), f"空集仍被说成健康：{out}"
+    assert "无可检查" in out
+    assert "_partial_" in out, "没提示 partial 文件的存在，用户会以为真的没数据"

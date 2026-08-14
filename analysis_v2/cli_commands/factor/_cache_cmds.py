@@ -315,6 +315,30 @@ def _cmd_monitor(args) -> int:
     universe = cache.symbol_universe(s, e)
     n_universe = len(universe)
 
+    # 一个因子都没检查过 ≠ 健康。原来这里会打印
+    # `All 0 cached factors look healthy` 然后 return 0——空集上的全称命题恒真，
+    # 跟"检查过了，都没问题"在输出和退出码上完全一样。
+    #
+    # 2026-08-14 实测触发路径：小样本批算（31 只 < 1000 行阈值）被
+    # small-universe guard 重定向成 `_partial_*.parquet`，而 `list_available`
+    # 只认正式的 `factors_*.parquet`，于是明明刚算出 243 个交易日 × 66 个因子，
+    # monitor 说 "All 0 ... healthy"。
+    if not available:
+        n_partial = sum(
+            1 for _ in Path(FACTOR_CACHE_DIR).rglob("_partial_factors_*.parquet")
+        )
+        print(f"{s} ~ {e} 区间内没有任何正式因子缓存可检查——**没有检查通过，是无可检查**。")
+        if n_partial:
+            print(
+                f"但发现 {n_partial} 个 `_partial_*.parquet`：小样本批算会被 "
+                f"small-universe guard 重定向到这里，不会覆盖全市场正式文件"
+                f"（见 docs/reference/data_sync_runbook.md §9.3）。"
+                f"这些文件 `list_available()` 不认，要验数据请直接读它们。"
+            )
+        else:
+            print("先跑 `analysis-v2 factor factor-batch` 生成因子缓存。")
+        return 1
+
     issues = []
     for name in available:
         issues.extend(panel_health_issues(name, cache.get(name, s, e), n_universe))
