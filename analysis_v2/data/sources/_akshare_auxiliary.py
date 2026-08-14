@@ -45,6 +45,7 @@ if TYPE_CHECKING:
 
     import pandas as pd
 
+_TRADING_CALENDAR_COLUMNS = ["date", "is_trading_day", "fetch_date", "_source"]
 _STOCK_INFO_COLUMNS = [
     "symbol", "name", "industry", "list_date", "delist_date",
     "special_name", "fetch_date", "_source",
@@ -304,9 +305,51 @@ def _fetch_ah_premium(
     return df[_AH_PREMIUM_COLUMNS]
 
 
+def _fetch_trading_calendar(
+    source: Any,  # noqa: ARG001 - 固定签名占位，交易日历不需要 source
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,  # noqa: ARG001 - 全市场表，不按 symbol 过滤
+    adjust: str | None,  # noqa: ARG001 - 固定签名占位，日历没有复权概念
+) -> pd.DataFrame:
+    """全市场交易日历——`ak.tool_trade_date_hist_sina()`（新浪）。
+
+    2026-08-14 补。此前 `trading_calendar` 只有 Tushare 实现，而它是全链路的
+    门控表：`factor_batch` 会拿它过滤日期，日历落后于行情时整批因子计算会被
+    滤成空。Tushare 在出口 IP 会漂的环境下不可用，等于让一张基础表把整条链路
+    卡死——所以补上不依赖 token 的 akshare 路径。
+
+    **与 Tushare 版的语义差异（重要）**：`pro.trade_cal()` 返回开市日**和**
+    休市日（带 `is_open` 0/1），新浪这个接口**只返回开市日**（实测 8797 行，
+    全部是交易日）。schema 声明了 `is_trading_day` 布尔列，所以这里按请求的
+    日期区间补齐休市日：区间内出现在新浪列表里的记 True，其余记 False。
+    不传区间时只写新浪给出的开市日（无法凭空知道边界外该补到哪）。
+    """
+    import akshare as ak  # noqa: PLC0415
+    import pandas as pd  # noqa: PLC0415
+
+    raw = ak.tool_trade_date_hist_sina()
+    if raw is None or raw.empty:
+        return pd.DataFrame(columns=_TRADING_CALENDAR_COLUMNS)
+
+    open_days = set(pd.to_datetime(raw["trade_date"]).dt.strftime("%Y-%m-%d"))
+
+    if start and end:
+        all_days = pd.date_range(start, end, freq="D").strftime("%Y-%m-%d")
+    else:
+        all_days = pd.Index(sorted(open_days))
+
+    df = pd.DataFrame({"date": list(all_days)})
+    df["is_trading_day"] = df["date"].isin(open_days)
+    df["fetch_date"] = pd.Timestamp.today().strftime("%Y-%m-%d")
+    df["_source"] = "akshare"
+    return df[_TRADING_CALENDAR_COLUMNS]
+
+
 FETCHERS = {
     "stock_info": _fetch_stock_info,
     "share_structure": _fetch_share_structure,
     "margin_trading": _fetch_margin_trading,
     "ah_premium": _fetch_ah_premium,
+    "trading_calendar": _fetch_trading_calendar,
 }

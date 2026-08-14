@@ -1014,15 +1014,37 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911,
         tushare_source = TushareSource()
         akshare_source = AKShareSinaSource()
 
-        if any(supported[t] == "tushare" for t in tables):
+        ok_tables: list[str] = []
+        failed_tables: list[str] = []
+
+        # Tushare token 探针：只在真的有表要走 Tushare 时跑。
+        #
+        # 2026-08-14 修：原实现探针失败就 `return 1` 取消整次同步——但
+        # `--source akshare` 正是"Tushare 挂了走退路"的逃生口，一次
+        # `--tables A,B,...` 里只要有一张表回落到 Tushare（akshare 没实现），
+        # 整批（包括十几张 akshare 能跑的表）就全被取消了。实测触发：
+        # `--source akshare` 拉 12 张表，只因 money_flow 回落 Tushare 而
+        # 全军覆没。
+        #
+        # 现在只把走 Tushare 的表标记为失败并跳过，其余照跑。fail-fast 的
+        # 原意（不要跑出一堆"写入行数: 0"）保留了，代价从"全放弃"降到
+        # "放弃真的依赖它的那几张"。全部表都走 Tushare 时行为不变。
+        tushare_tables = [t for t in tables if supported[t] == "tushare"]
+        if tushare_tables:
             try:
                 tushare_source.validate_token()
             except Exception as e:
-                print(f"Error: Tushare token 校验失败，取消本次同步: {e}")
-                return 1
-
-        ok_tables: list[str] = []
-        failed_tables: list[str] = []
+                print(f"Error: Tushare token 校验失败: {e}")
+                print(
+                    f"  跳过依赖 Tushare 的 {len(tushare_tables)} 张表: "
+                    f"{', '.join(tushare_tables)}"
+                )
+                failed_tables.extend(tushare_tables)
+                tables = [t for t in tables if supported[t] != "tushare"]
+                if not tables and not local_agg_tables:
+                    print("没有可用的表，取消本次同步。")
+                    return 1
+                print(f"  继续同步其余 {len(tables)} 张表（akshare）。\n")
         for table_name in tables:
             td = all_table_defs[table_name]
             source = (

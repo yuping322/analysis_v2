@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import gc
 import logging
 import threading
@@ -21,37 +22,61 @@ import time
 import pandas as pd
 
 from . import config as _cfg
-from .data import DEFAULT_DATA_DIR as _DEFAULT_DATA_DIR
 from ._audit import (
     _detect_nan_columns as _detect_nan_columns,
+)
+from ._audit import (
     _get_peak_memory_mb,
     _log_memory,
+)
+from ._audit import (
     _write_audit_log as _write_audit_log,
 )
 from ._phase_compute import (
     _check_memory_available as _check_memory_available,
+)
+from ._phase_compute import (
     _estimate_budget_mb as _estimate_budget_mb,
+)
+from ._phase_compute import (
     _extract_date_from_panels as _extract_date_from_panels,
+)
+from ._phase_compute import (
     _is_backfill_category as _is_backfill_category,
+)
+from ._phase_compute import (
     _merge_results as _merge_results,
+)
+from ._phase_compute import (
+    _phase2_individual,
     _phase_cross_sectional,
     _phase_cross_sectional_barra,
-    _phase2_individual,
-    _phase2_multi_date as _phase2_multi_date,
     _phase_raw,
+)
+from ._phase_compute import (
+    _phase2_multi_date as _phase2_multi_date,
+)
+from ._phase_compute import (
     _write_multi_date_slices as _write_multi_date_slices,
 )
 from ._phase_write import (
     _apply_postprocess,
-    _filter_existing_factors as _filter_existing_factors,
     _get_existing_cols,
     _phase4_normalize_write,
     _phase6_backfill,
+)
+from ._phase_write import (
+    _filter_existing_factors as _filter_existing_factors,
+)
+from ._phase_write import (
     _write_factor_result as _write_factor_result,
+)
+from ._phase_write import (
     _write_factors_merge as _write_factors_merge,
 )
 from ._pipeline_helpers import filter_valid_symbols
 from .config import classify_factors
+from .data import DEFAULT_DATA_DIR as _DEFAULT_DATA_DIR
 from .data_normalize import resolve_trading_dates
 from .types import BatchConfig, BatchResult
 
@@ -216,8 +241,39 @@ def _prepare_data(config: BatchConfig, result: BatchResult) -> _PipelineCtx | No
         result.dates_total = 0
         return None
 
+    before_calendar = list(dates)
     unresolved_dates = _resolve_trading_days_batch(dates)
     dates = sorted(set(unresolved_dates))
+
+    # 日历过滤之后必须再查一次空。
+    #
+    # 2026-08-14 修：上面 `resolve_trading_dates`（扫已落盘行情推日期）有空
+    # 检查，但 `_resolve_trading_days_batch`（拿 trading_calendar 表再过滤一遍）
+    # 之后没有——日历表落后于行情表时，这里会把全部日期滤成空，然后一路带到
+    # `_phase_compute._phase2_multi_date` 的 `dates[0]` 抛 IndexError。
+    # 实测：行情有 2026-08-10~12，而 trading_calendar 只到 2026-08-07，
+    # 报出来的是 `IndexError: list index out of range`，完全看不出是数据缺口。
+    if not dates:
+        cal_hint = ""
+        with contextlib.suppress(Exception):  # 只为补一句提示，取不到就算了
+            from ..core.data_context import DataSourceContext  # noqa: PLC0415
+
+            ds = DataSourceContext.get_data_source()
+            cal = ds.get_trading_calendar() if ds is not None else None
+            if cal is not None and len(cal):
+                cal_hint = f"，本地 trading_calendar 最新只到 {max(cal).date()}"
+        logger.error(
+            "行情里有 %d 个日期（%s ~ %s），但都不在交易日历里%s。"
+            "请先同步 trading_calendar：analysis-v2 data sync --tables trading_calendar",
+            len(before_calendar),
+            before_calendar[0],
+            before_calendar[-1],
+            cal_hint,
+        )
+        result.status = "error"
+        result.dates_total = 0
+        return None
+
     result.dates_total = len(dates)
     result.phase_timings["stage1_prepare/resolve_dates"] = time.time() - t
 
