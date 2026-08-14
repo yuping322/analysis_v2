@@ -78,7 +78,8 @@ def export_factors_to_csv(
         clip_quantiles=None,
     )
     labels, _, _ = build_forward_labels(close, label_spec)
-    label_long = labels.stack(dropna=False).rename("future_return_1d")
+    # pandas 3.0 移除 stack(dropna=)；新实现默认保留 NaN，语义等价
+    label_long = labels.stack().rename("future_return_1d")
     label_long.index.names = ["trade_date", "instrument"]
     output = output.merge(
         label_long.reset_index(), on=["trade_date", "instrument"], how="left"

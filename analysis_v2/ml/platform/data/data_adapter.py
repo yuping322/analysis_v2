@@ -203,8 +203,11 @@ def load_raw_market_data(
             common = sorted(set(close.columns) & csi1000)
             logger.info("CSI1000 ∩ universe: %d stocks", len(common))
             for name in panels:
-                if isinstance(panels[name], pd.DataFrame) and not panels[name].empty:
-                    panels[name] = panels[name].reindex(columns=common)
+                # 绑成局部变量：isinstance 的类型收窄在重复下标访问上不生效，
+                # mypy 会把 panels[name] 重新当成联合类型
+                panel = panels[name]
+                if isinstance(panel, pd.DataFrame) and not panel.empty:
+                    panels[name] = panel.reindex(columns=common)
         else:
             logger.warning("CSI1000 snapshot not found at %s", snap_path)
 

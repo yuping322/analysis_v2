@@ -23,6 +23,8 @@ import time
 from collections import OrderedDict
 from pathlib import Path
 
+from typing import Literal, overload
+
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
@@ -144,6 +146,44 @@ class FactorCache:
             panel = self._forward_fill(panel, start, end, max_gap=ffill_days)
 
         return panel
+
+    # `return_format` 决定返回的是 dict 还是单个 MultiIndex DataFrame。写成
+    # `dict[...] | pd.DataFrame` 的联合返回时，调用方每一次 `panels[name]` 都会
+    # 被 mypy 当成"可能是 DataFrame 取列"，于是 `panels[name].reindex(columns=)`
+    # 报 "Series 没有 columns 参数"——约 80 个调用点全是这种假阳性。
+    # 用 Literal 重载把运行时的字符串分支表达成类型分支：默认/显式 "dict" 得到
+    # dict，"multipanel" 得到 DataFrame。运行时行为不变，只补类型信息。
+    @overload
+    def get_many(
+        self,
+        names: list[str],
+        start: str,
+        end: str,
+        ffill_days: int = ...,
+        ohlcv_fallback: bool = ...,
+        return_format: Literal["dict"] = ...,
+    ) -> dict[str, pd.DataFrame]: ...
+
+    @overload
+    def get_many(
+        self,
+        names: list[str],
+        start: str,
+        end: str,
+        ffill_days: int,
+        ohlcv_fallback: bool,
+        return_format: Literal["multipanel"],
+    ) -> pd.DataFrame: ...
+
+    @overload
+    def get_many(
+        self,
+        names: list[str],
+        start: str,
+        end: str,
+        *,
+        return_format: Literal["multipanel"],
+    ) -> pd.DataFrame: ...
 
     def get_many(
         self,

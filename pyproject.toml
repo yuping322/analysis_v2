@@ -79,6 +79,16 @@ dev = [
     "pytest-cov>=4.0.0",
     "ruff>=0.1.0",
     "mypy>=1.0.0",
+    # 没有它，仓库里所有 pd.Series / pd.DataFrame 标注对 mypy 都等于 Any——
+    # 而数据/因子链路几乎每个函数都收发 DataFrame，等于类型检查在最需要的
+    # 地方全程关闭。装上后当场查出 pandas 3.0 移除的 API（stack(dropna=)
+    # 必崩、Series.reindex(columns=) 必崩），见
+    # tests/test_pandas3_api_regressions.py。
+    #
+    # 带 python_version 标记：pandas-stubs 3.x 只支持 >=3.11，而本项目
+    # requires-python 是 >=3.10。不为一个类型检查用的包收紧整个项目的支持
+    # 面——3.10 环境下装不上就是没有 stub，行为退回装它之前，不影响运行。
+    "pandas-stubs>=3.0.0; python_version >= '3.11'",
     "pre-commit>=3.0.0",
 ]
 

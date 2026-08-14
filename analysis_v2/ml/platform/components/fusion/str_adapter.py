@@ -79,7 +79,8 @@ class STRFactorComponent(ComponentBase):
 
         # Convert to MultiIndex(date, symbol) if needed
         if isinstance(panel.index, pd.DatetimeIndex):
-            long = panel.stack(dropna=False).to_frame(self.output_name)
+            # pandas 3.0 移除 stack(dropna=)；新实现默认保留 NaN，语义等价
+            long = panel.stack().to_frame(self.output_name)
             long.index.set_names(["date", "symbol"], inplace=True)
             long["symbol"] = long.index.get_level_values("symbol")
             long["date"] = long.index.get_level_values("date")
