@@ -70,17 +70,21 @@ def test_no_source_file_passes_a_list_to_require_columns():
             if not isinstance(node, ast.Call):
                 continue
             fn = node.func
-            fname = fn.attr if isinstance(fn, ast.Attribute) else getattr(fn, "id", None)
+            fname = (
+                fn.attr if isinstance(fn, ast.Attribute) else getattr(fn, "id", None)
+            )
             if fname != "require_columns":
                 continue
             # 第 0 个位置参数是 df，从第 1 个起都该是字符串
-            for arg in node.args[1:]:
-                if isinstance(arg, ast.List | ast.Tuple):
-                    offenders.append(f"{rel}:{node.lineno}")
+            offenders.extend(
+                f"{rel}:{node.lineno}"
+                for arg in node.args[1:]
+                if isinstance(arg, ast.List | ast.Tuple)
+            )
 
     assert not offenders, (
         "以下位置给 require_columns 传了列表/元组，它收的是 varargs，"
         "会抛 'list' object has no attribute 'lower'：\n  "
         + "\n  ".join(offenders)
-        + "\n改成 require_columns(df, \"a\", \"b\") 或 require_columns(df, *cols)。"
+        + '\n改成 require_columns(df, "a", "b") 或 require_columns(df, *cols)。'
     )
