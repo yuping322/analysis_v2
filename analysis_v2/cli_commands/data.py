@@ -920,6 +920,16 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911,
 
     cli_start = getattr(args, "start", None)
     cli_end = getattr(args, "end", None)
+
+    # 2026-08-14：`--start 2026-08-12 --end 2026-08-10` 此前会一路跑完并报
+    # "Sync complete: 1 ok, 0 fail"、退出码 0——非法区间被静默接受，用户以为
+    # 同步成功了，实际一行都不会写。区间顺序是纯输入校验，在这里拦掉最省事。
+    if cli_start and cli_end and cli_start > cli_end:
+        print(
+            f"Error: --start ({cli_start}) 晚于 --end ({cli_end})，"
+            "这个区间是空的，不会同步任何数据。"
+        )
+        return 1
     cli_symbols_arg = getattr(args, "symbols", None)
     cli_symbols = (
         [s.strip() for s in cli_symbols_arg.split(",") if s.strip()]

@@ -351,13 +351,41 @@ if cached is not None:
 实测 `000001.sz` 的 `qfq` 条目就是一张 0 行空表，而库里该标的 2025 年
 有 261 行 qfq 数据。也就是说这条负缓存**记错了**。
 
+### 追到的更深一层（2026-08-14 二次排查）
+
+加桩跟踪同一个实例的缓存状态，三个事实：
+
+```
+--- 初始 ---            缓存 {}            find -> None   get_stock_daily -> 261 行
+--- get_factors 后 ---  缓存 {'qfq': 0}    find -> 0 行   get_stock_daily -> 0 行
+```
+
+1. **第一次能出数是因为缓存里根本没有条目**（`{}`）。`_find_daily_in_cache`
+   返回 `None`，于是走底部的 `_reload_daily_for_symbol` 路径，拿到 261 行。
+2. `get_factors` 跑完后，缓存里多了一条 **0 行的 qfq**。此后
+   `_find_daily_in_cache` 命中这条空表，直接返回。
+3. **光加重试没用**。试过在空表分支加"每个 (symbol, adjust) 重试一次重载"，
+   并且按 `_preload_daily` 的 seed 逻辑先 `_pop_daily_variants()` 逐出再重载
+   ——重载回来**仍然是空表**。也就是说问题不只是"命中空表不重试"，而是
+   **在那个时点重载本身就产出空**，最可能是 `_daily_exhausted`
+   （symbol → 已加载到的最早日期）被 `get_factors` 写成了会让后续重载短路的值。
+
+这两处尝试性改动已回退——不留下不起作用的代码。
+
 ### 现状
 
 - ✅ **已修「不静默」**：五个回测模式（single/batch/compare/walkforward/
   compare-cmd）统一加了 `_ohlcv_is_unusable()` 护栏。取不到价格时打印
   可操作报错并 **退出码 1**，不再产出全 0 报告。
-- ❌ **未修负缓存本身**：为什么会写进一条错误的空表、以及该不该给负缓存
-  加失效时间，属于 `session_cache.py`（1500+ 行）的独立议题。
+  回归测试 `tests/test_backtest_no_silent_zero.py`，含一条 AST 门禁：
+  `ohlcv` 赋值点数必须等于护栏调用点数（防止以后新增模式又漏一处）。
+- ✅ **已证明回测引擎本身没问题**：绕开 session 缓存直接喂价格
+  （新进程、不先调 `get_factors`、用 `ohlcv.pct_change(20)` 自造因子），
+  6 只 × 2025 全年跑出真实非零结果：
+  `total_return=-0.23% sharpe=-3.54 max_dd=-1.50% win_rate=47%`。
+- ❌ **未修根因**：`get_factors` 之后为什么重载也产出空，需要继续往
+  `_daily_exhausted` / `_preload_daily` 的 seed 逻辑里查，属于
+  `session_cache.py`（1500+ 行）的独立议题。
 
 ### 看到全 0 时怎么办
 
