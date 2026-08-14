@@ -16,6 +16,12 @@ from __future__ import annotations
 
 import pandas as pd
 
+# `factor monitor` 的判定阈值。取值依据见 _cmd_monitor 里的注释：坏缓存实测
+# 覆盖率 0.2%、诚实 NaN 99.8%、冻结比 88%~100%，正常批算应当远离这些数字。
+_MIN_SYMBOL_COVERAGE = 0.5
+_MAX_NAN_RATIO = 0.9
+_MAX_FROZEN_RATIO = 0.5
+
 
 def register_cache(subparsers) -> None:
     """Register all cache-related subcommands under the factor domain."""
@@ -254,6 +260,40 @@ def _cmd_rank(args) -> int:
     return 0
 
 
+def panel_health_issues(name: str, panel: pd.DataFrame, n_universe: int) -> list[str]:
+    """一个因子面板的健康问题清单（空 = 健康）。
+
+    `n_universe` 是**缓存文件里的 symbol 总数**，不是面板自己的列数——这是
+    整个检查的关键。见 `_cmd_monitor` 里的说明。
+    """
+    if panel.empty:
+        return [f"  {name}: empty panel"]
+
+    if n_universe:
+        coverage = panel.shape[1] / n_universe
+        if coverage < _MIN_SYMBOL_COVERAGE:
+            return [
+                f"  {name}: 只覆盖 {panel.shape[1]}/{n_universe} 只 "
+                f"({coverage:.1%})——缓存里其余 symbol 全是 NaN"
+            ]
+
+    denom = panel.shape[0] * (n_universe or panel.shape[1])
+    nan_ratio = 1 - panel.notna().sum().sum() / denom
+    if nan_ratio > _MAX_NAN_RATIO:
+        return [f"  {name}: {nan_ratio:.0%} NaN（按全 universe 算）"]
+
+    # 值在日期间不动 = 算错了或者写进去的是陈旧快照。坏缓存里 ema_* 系列的
+    # 冻结比是 100%，纯 NaN 比例检查一条都发现不了。
+    if panel.shape[0] > 1:
+        unchanged = float((panel.diff().iloc[1:].abs().sum(axis=1) == 0).mean())
+        if unchanged > _MAX_FROZEN_RATIO:
+            return [
+                f"  {name}: {unchanged:.0%} 的相邻交易日取值完全不变——"
+                f"疑似陈旧缓存或计算未真正执行"
+            ]
+    return []
+
+
 def _cmd_monitor(args) -> int:
     from pathlib import Path
 
@@ -267,22 +307,24 @@ def _cmd_monitor(args) -> int:
     cache, s, e = _get_cache(args.start, args.end)
     available = cache.list_available(s, e)
 
+    # 分母必须是缓存文件里的 symbol universe，不能是透视面板自己的列数。
+    # 2026-08-14 实测：整个 factors/ 缓存每个因子只有 4/1992 只有值、且取值
+    # 在 120 个日期里基本冻结，而这里原来报的是 "All 25 cached factors look
+    # healthy"——因为 `cache.get()` 返回的面板早就把全 NaN 的 symbol 丢掉了，
+    # `panel.isna()` 算出来是 0%。分母错了，检查就成了摆设。
+    universe = cache.symbol_universe(s, e)
+    n_universe = len(universe)
+
     issues = []
     for name in available:
-        panel = cache.get(name, s, e)
-        if panel.empty:
-            issues.append(f"  {name}: empty panel")
-            continue
-        nan_ratio = panel.isna().sum().sum() / (panel.shape[0] * panel.shape[1])
-        if nan_ratio > 0.9:
-            issues.append(f"  {name}: {nan_ratio:.0%} NaN")
+        issues.extend(panel_health_issues(name, cache.get(name, s, e), n_universe))
 
     if issues:
-        print(f"Issues ({len(issues)}):")
+        print(f"Issues ({len(issues)}/{len(available)}), universe={n_universe}:")
         for i in issues:
             print(i)
-    else:
-        print(f"All {len(available)} cached factors look healthy")
+        return 1
+    print(f"All {len(available)} cached factors look healthy (universe={n_universe})")
     return 0
 
 

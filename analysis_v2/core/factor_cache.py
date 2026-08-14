@@ -488,6 +488,30 @@ class FactorCache:
                     continue
         return records
 
+    def symbol_universe(self, start: str, end: str) -> set[str]:
+        """日期范围内缓存文件里出现过的全部 symbol。
+
+        2026-08-14 加，给健康检查当**诚实的分母**用。`get()` 返回的是
+        date × symbol 透视面板，里面只有**真的有值**的 symbol——全 NaN 的那些
+        根本进不来。于是拿面板自己算 NaN 比例永远接近 0，哪怕这个因子只覆盖了
+        1992 只里的 4 只（实测：`nan_ratio=0.0` 而真实覆盖率 0.2%，
+        `factor monitor` 因此报"All 25 cached factors look healthy"）。
+
+        只读 parquet 的 symbol 一列，不加载因子数据本身。
+        """
+        s_dt, e_dt = pd.to_datetime(start), pd.to_datetime(end)
+        universe: set[str] = set()
+        for d in self._scan_date_dirs(s_dt, e_dt):
+            for fp in sorted(d.glob("factors_*.parquet")):
+                try:
+                    col = pq.read_table(fp, columns=["symbol"])["symbol"]
+                except Exception as exc:
+                    # 单个坏文件不该拖垮整份统计，但也不能一声不吭
+                    logger.warning("symbol_universe: 读不了 %s: %s", fp, exc)
+                    continue
+                universe.update(col.to_pylist())
+        return universe
+
     def availability(
         self,
         names: list[str],
