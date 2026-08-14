@@ -30,9 +30,11 @@ from analysis_v2.data._error import collect_per_symbol
 def test_partial_failure_keeps_successful_symbols():
     """中间一只抛异常，前后成功的都要留下——这正是事故里丢掉的东西。"""
 
+    reset = ConnectionError("Connection reset by peer")
+
     def fetch_one(symbol: str) -> str:
         if symbol == "BAD":
-            raise ConnectionError("Connection reset by peer")
+            raise reset
         return f"data:{symbol}"
 
     got = collect_per_symbol(["A", "BAD", "B"], fetch_one, table="stock_daily")
@@ -43,9 +45,11 @@ def test_partial_failure_keeps_successful_symbols():
 def test_partial_failure_is_logged(caplog):
     """不静默：日志要写清失败了几只、是哪几只、什么错。"""
 
+    reset = ConnectionError("Connection reset by peer")
+
     def fetch_one(symbol: str) -> str:
         if symbol == "BAD":
-            raise ConnectionError("Connection reset by peer")
+            raise reset
         return symbol
 
     with caplog.at_level(logging.WARNING):
@@ -63,8 +67,10 @@ def test_all_failed_raises_first_exception():
 
     first = ConnectionError("first")
 
+    second = ConnectionError("second")
+
     def fetch_one(symbol: str) -> str:
-        raise first if symbol == "A" else ConnectionError("second")
+        raise first if symbol == "A" else second
 
     with pytest.raises(ConnectionError) as exc:
         collect_per_symbol(["A", "B"], fetch_one, table="stock_daily")
@@ -77,7 +83,7 @@ def test_none_means_no_data_not_failure(caplog):
 
     with caplog.at_level(logging.WARNING):
         got = collect_per_symbol(
-            ["A", "B"], lambda s: None if s == "A" else s, table="t"
+            ["A", "B"], lambda sym: None if sym == "A" else sym, table="t"
         )
 
     assert got == ["B"]
@@ -86,12 +92,12 @@ def test_none_means_no_data_not_failure(caplog):
 
 def test_all_none_returns_empty_without_raising():
     """整批都没数据 ≠ 整批失败：返回空列表，不抛。"""
-    assert collect_per_symbol(["A", "B"], lambda s: None, table="t") == []
+    assert collect_per_symbol(["A", "B"], lambda _sym: None, table="t") == []
 
 
 def test_empty_symbols_is_noop():
-    assert collect_per_symbol(None, lambda s: s, table="t") == []
-    assert collect_per_symbol([], lambda s: s, table="t") == []
+    assert collect_per_symbol(None, lambda sym: sym, table="t") == []
+    assert collect_per_symbol([], lambda sym: sym, table="t") == []
 
 
 def test_no_akshare_per_symbol_loop_lacks_isolation():
@@ -156,11 +162,12 @@ def test_akshare_stock_daily_keeps_survivors_when_one_symbol_fails(monkeypatch):
     import pandas as pd
 
     calls: list[str] = []
+    reset_msg = "Connection reset by peer"
 
     def fake_daily(symbol, start_date, end_date, adjust):
         calls.append(symbol)
         if symbol.endswith("000003"):
-            raise ConnectionError("Connection reset by peer")
+            raise ConnectionError(reset_msg)
         return pd.DataFrame(
             {
                 "date": ["2025-01-02", "2025-01-03"],
