@@ -43,6 +43,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from analysis_v2.data._error import collect_per_symbol
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -91,14 +93,16 @@ def _fetch_index_daily(
 
     if not symbols:
         return pd.DataFrame(columns=_INDEX_DAILY_COLUMNS)
-    frames = []
-    for symbol in symbols:
+
+    def _fetch_one(symbol: str) -> Any | None:
         raw = ak.stock_zh_index_daily(symbol=_split_index_symbol(symbol))
         if raw is None or raw.empty:
-            continue
+            return None
         raw = raw.copy()
         raw["index_code"] = symbol
-        frames.append(raw)
+        return raw
+
+    frames = collect_per_symbol(symbols, _fetch_one, table="index_daily")
     if not frames:
         return pd.DataFrame(columns=_INDEX_DAILY_COLUMNS)
     df = pd.concat(frames, ignore_index=True)
@@ -130,23 +134,23 @@ def _fetch_index_components(
     if not symbols:
         return pd.DataFrame(columns=_INDEX_COMPONENTS_COLUMNS)
     as_of = end or start
-    frames = []
-    for symbol in symbols:
+
+    def _fetch_one(symbol: str) -> Any | None:
         code = symbol.partition(".")[0]
         raw = ak.index_stock_cons(symbol=code)
         if raw is None or raw.empty:
-            continue
+            return None
         codes = raw["品种代码"].astype(str).tolist()
         cons_symbols = [f"{c}.{_guess_exchange_suffix(c)}" for c in codes]
-        frames.append(
-            pd.DataFrame(
-                {
-                    "index_code": symbol,
-                    "date": as_of,
-                    "symbol": cons_symbols,
-                }
-            )
+        return pd.DataFrame(
+            {
+                "index_code": symbol,
+                "date": as_of,
+                "symbol": cons_symbols,
+            }
         )
+
+    frames = collect_per_symbol(symbols, _fetch_one, table="index_components")
     if not frames:
         return pd.DataFrame(columns=_INDEX_COMPONENTS_COLUMNS)
     df = pd.concat(frames, ignore_index=True)

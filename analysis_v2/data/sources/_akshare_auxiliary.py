@@ -40,6 +40,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from analysis_v2.data._error import collect_per_symbol
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -120,12 +122,16 @@ def _fetch_stock_info(
     if not symbols:
         return pd.DataFrame(columns=_STOCK_INFO_COLUMNS)
     today = pd.Timestamp.today().strftime("%Y-%m-%d")
-    rows: list[dict[str, Any]] = []
-    for symbol in symbols:
+
+    def _fetch_one(symbol: str) -> dict[str, Any] | None:
         raw = ak.stock_profile_cninfo(symbol=_bare_code(symbol))
         if raw is None or raw.empty:
-            continue
-        rows.append(_parse_profile_row(symbol, raw, today))
+            return None
+        return _parse_profile_row(symbol, raw, today)
+
+    rows: list[dict[str, Any]] = collect_per_symbol(
+        symbols, _fetch_one, table="stock_info"
+    )
     if not rows:
         return pd.DataFrame(columns=_STOCK_INFO_COLUMNS)
     return pd.DataFrame(rows)[_STOCK_INFO_COLUMNS]
@@ -149,21 +155,21 @@ def _fetch_share_structure(
 
     if not symbols:
         return pd.DataFrame(columns=_SHARE_STRUCTURE_COLUMNS)
-    frames = []
-    for symbol in symbols:
+
+    def _fetch_one(symbol: str) -> list[Any] | None:
         raw = ak.stock_share_change_cninfo(
             symbol=_bare_code(symbol), start_date="19900101", end_date="20991231"
         )
         if raw is None or raw.empty:
-            continue
+            return None
         total = pd.to_numeric(raw["总股本"], errors="coerce")
         parts = {
             "total": total,
             "circulating": pd.to_numeric(raw["已流通股份"], errors="coerce"),
             "restricted": pd.to_numeric(raw["流通受限股份"], errors="coerce"),
         }
-        for share_type, count in parts.items():
-            part = pd.DataFrame(
+        return [
+            pd.DataFrame(
                 {
                     "symbol": symbol,
                     "fetch_date": pd.to_datetime(raw["变动日期"], errors="coerce"),
@@ -172,7 +178,14 @@ def _fetch_share_structure(
                     "share_ratio": count / total,
                 }
             )
-            frames.append(part)
+            for share_type, count in parts.items()
+        ]
+
+    frames = [
+        part
+        for parts in collect_per_symbol(symbols, _fetch_one, table="share_structure")
+        for part in parts
+    ]
     if not frames:
         return pd.DataFrame(columns=_SHARE_STRUCTURE_COLUMNS)
     result = pd.concat(frames, ignore_index=True)

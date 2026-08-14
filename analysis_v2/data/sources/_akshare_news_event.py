@@ -42,6 +42,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from analysis_v2.data._error import collect_per_symbol
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -284,13 +286,13 @@ def _fetch_stock_news(
 
     if not symbols:
         return pd.DataFrame(columns=_STOCK_NEWS_COLUMNS)
-    frames = []
-    for symbol in symbols:
+
+    def _fetch_one(symbol: str) -> Any | None:
         code = symbol.split(".", maxsplit=1)[0]
         with pd.option_context("future.infer_string", False):  # noqa: FBT003
             raw = ak.stock_news_em(symbol=code)
         if raw is None or raw.empty:
-            continue
+            return None
         df = raw.rename(
             columns={
                 "新闻标题": "title", "新闻内容": "content", "发布时间": "pub_date",
@@ -305,10 +307,12 @@ def _fetch_stock_news(
         if end:
             df = df[df["pub_date"] <= pd.Timestamp(end)]
         if df.empty:
-            continue
+            return None
         df["pub_date"] = df["pub_date"].dt.strftime("%Y-%m-%d")
         df["source_id"] = "eastmoney"
-        frames.append(df)
+        return df
+
+    frames = collect_per_symbol(symbols, _fetch_one, table="stock_news")
     if not frames:
         return pd.DataFrame(columns=_STOCK_NEWS_COLUMNS)
     out = pd.concat(frames, ignore_index=True)

@@ -35,6 +35,8 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any
 
+from analysis_v2.data._error import collect_per_symbol
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -88,15 +90,17 @@ def _fetch_institution_holdings(  # noqa: PLR0913
 
     if not symbols:
         return pd.DataFrame()
-    frames = []
-    for symbol in symbols:
+
+    def _fetch_one(symbol: str) -> Any | None:
         code = symbol.split(".", maxsplit=1)[0]
         raw = ak.stock_fund_stock_holder(symbol=code)
         if raw is None or raw.empty:
-            continue
+            return None
         raw = raw.copy()
         raw["symbol"] = symbol
-        frames.append(raw)
+        return raw
+
+    frames = collect_per_symbol(symbols, _fetch_one, table="institution_holding")
     if not frames:
         return pd.DataFrame()
     df = pd.concat(frames, ignore_index=True)
@@ -133,15 +137,17 @@ def _fetch_shareholder_changes(  # noqa: PLR0913
 
     if not symbols:
         return pd.DataFrame()
-    frames = []
-    for symbol in symbols:
+
+    def _fetch_one(symbol: str) -> Any | None:
         code = symbol.split(".", maxsplit=1)[0]
         raw = ak.stock_shareholder_change_ths(symbol=code)
         if raw is None or raw.empty:
-            continue
+            return None
         raw = raw.copy()
         raw["symbol"] = symbol
-        frames.append(raw)
+        return raw
+
+    frames = collect_per_symbol(symbols, _fetch_one, table="shareholder_change")
     if not frames:
         return pd.DataFrame()
     df = pd.concat(frames, ignore_index=True)

@@ -31,6 +31,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from analysis_v2.data._error import collect_per_symbol
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -61,14 +63,16 @@ def _fetch_restricted_release(  # noqa: PLR0913
 
     if not symbols:
         return pd.DataFrame()
-    frames = []
-    for symbol in symbols:
+
+    def _fetch_one(symbol: str) -> Any | None:
         raw = ak.stock_restricted_release_queue_sina(symbol=_sina_symbol(symbol))
         if raw is None or raw.empty:
-            continue
+            return None
         raw = raw.copy()
         raw["symbol"] = symbol
-        frames.append(raw)
+        return raw
+
+    frames = collect_per_symbol(symbols, _fetch_one, table="restricted_release")
     if not frames:
         return pd.DataFrame()
     df = pd.concat(frames, ignore_index=True)

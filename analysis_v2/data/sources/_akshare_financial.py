@@ -32,6 +32,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from analysis_v2.data._error import collect_per_symbol
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -77,19 +79,20 @@ def _fetch_dividend(source: Any, start: str | None, end: str | None, symbols: Se
         "转增比例": "stock_split",
     }
 
-    frames: list[Any] = []
-    for symbol in symbols or []:
+    def _fetch_one(symbol: str) -> Any | None:
         code = _split_code(symbol)
         raw = ak.stock_history_dividend_detail(symbol=code, indicator="分红")
         if raw is None or raw.empty:
-            continue
+            return None
         raw = raw.rename(columns={k: v for k, v in col_map.items() if k in raw.columns})
         keep_cols = [c for c in ("date", "cash_dividend", "stock_dividend", "stock_split") if c in raw.columns]
         if "date" not in keep_cols:
-            continue
+            return None
         raw = raw[keep_cols].copy()
         raw["symbol"] = symbol
-        frames.append(raw)
+        return raw
+
+    frames: list[Any] = collect_per_symbol(symbols, _fetch_one, table="dividend")
     if not frames:
         return pd.DataFrame(columns=_DIVIDEND_COLUMNS)
 

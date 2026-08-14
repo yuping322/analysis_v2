@@ -47,6 +47,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from analysis_v2.data._error import collect_per_symbol
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -97,13 +99,16 @@ def _fetch_money_flow(source: Any, pro: Any, start: str | None, end: str | None,
         return pd.DataFrame(columns=_MONEY_FLOW_COLUMNS)
     ts_start = _ts_date(start)
     ts_end = _ts_date(end)
-    frames = []
-    for symbol in symbols:
+
+    def _fetch_one(symbol: str) -> Any | None:
         raw = pro.moneyflow(ts_code=symbol, start_date=ts_start, end_date=ts_end)
-        if raw is not None and not raw.empty:
-            raw = raw.copy()
-            raw["symbol"] = symbol
-            frames.append(raw)
+        if raw is None or raw.empty:
+            return None
+        raw = raw.copy()
+        raw["symbol"] = symbol
+        return raw
+
+    frames = collect_per_symbol(symbols, _fetch_one, table="money_flow")
     if not frames:
         return pd.DataFrame(columns=_MONEY_FLOW_COLUMNS)
 
@@ -168,11 +173,12 @@ def _fetch_north_holdings(source: Any, pro: Any, start: str | None, end: str | N
         return pd.DataFrame(columns=_NORTH_HOLDINGS_COLUMNS)
     ts_start = _ts_date(start)
     ts_end = _ts_date(end)
-    frames = []
-    for symbol in symbols:
+
+    def _fetch_one(symbol: str) -> Any | None:
         raw = pro.hk_hold(ts_code=symbol, start_date=ts_start, end_date=ts_end)
-        if raw is not None and not raw.empty:
-            frames.append(raw)
+        return raw if raw is not None and not raw.empty else None
+
+    frames = collect_per_symbol(symbols, _fetch_one, table="north_holdings")
     if not frames:
         return pd.DataFrame(columns=_NORTH_HOLDINGS_COLUMNS)
 

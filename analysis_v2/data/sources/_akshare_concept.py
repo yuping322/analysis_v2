@@ -36,6 +36,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from analysis_v2.data._error import collect_per_symbol
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -81,13 +83,13 @@ def _fetch_name_history(  # noqa: PLR0913
 
     if not symbols:
         return pd.DataFrame()
-    rows: list[dict[str, Any]] = []
-    for symbol in symbols:
+
+    def _fetch_one(symbol: str) -> list[dict[str, Any]] | None:
         code = symbol.split(".", maxsplit=1)[0]
         raw = ak.stock_info_change_name(symbol=code)
         if raw is None or raw.empty or len(raw) < 2 or "name" not in raw.columns:
-            continue
-        rows.extend(
+            return None
+        return [
             {
                 "symbol": symbol,
                 "effective_date": None,
@@ -97,7 +99,13 @@ def _fetch_name_history(  # noqa: PLR0913
                 "_source": "akshare_sina",
             }
             for i in range(len(raw) - 1)
-        )
+        ]
+
+    rows: list[dict[str, Any]] = [
+        row
+        for group in collect_per_symbol(symbols, _fetch_one, table="name_change")
+        for row in group
+    ]
     if not rows:
         return pd.DataFrame()
     return pd.DataFrame(rows)

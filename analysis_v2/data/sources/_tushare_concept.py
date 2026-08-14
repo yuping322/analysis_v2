@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from analysis_v2.data._error import collect_per_symbol
+
 from ...core.date_utils import shanghai_today
 
 if TYPE_CHECKING:
@@ -145,11 +147,12 @@ def _fetch_name_history(  # noqa: PLR0913
 
     if not symbols:
         return pd.DataFrame()
-    frames = []
-    for symbol in symbols:
+
+    def _fetch_one(symbol: str) -> Any | None:
         raw = pro.namechange(ts_code=symbol)
-        if raw is not None and not raw.empty:
-            frames.append(raw)
+        return raw if raw is not None and not raw.empty else None
+
+    frames = collect_per_symbol(symbols, _fetch_one, table="name_change")
     if not frames:
         return pd.DataFrame()
     df = pd.concat(frames, ignore_index=True)

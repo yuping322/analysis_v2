@@ -32,6 +32,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from analysis_v2.data._error import collect_per_symbol
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -118,19 +120,20 @@ def _fetch_north_holdings(source: Any, start: str | None, end: str | None, symbo
         "持股市值": "hold_amount",
     }
 
-    frames: list[Any] = []
-    for symbol in symbols or []:
+    def _fetch_one(symbol: str) -> Any | None:
         code = _split_code(symbol)
         raw = ak.stock_hsgt_individual_em(symbol=code)
         if raw is None or raw.empty:
-            continue
+            return None
         raw = raw.rename(columns={k: v for k, v in col_map.items() if k in raw.columns})
         keep_cols = [c for c in col_map.values() if c in raw.columns]
         if "date" not in keep_cols:
-            continue
+            return None
         raw = raw[keep_cols].copy()
         raw["symbol"] = symbol
-        frames.append(raw)
+        return raw
+
+    frames: list[Any] = collect_per_symbol(symbols, _fetch_one, table="north_holdings")
     if not frames:
         return pd.DataFrame(columns=_NORTH_HOLDINGS_COLUMNS)
 

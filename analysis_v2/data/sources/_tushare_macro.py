@@ -72,6 +72,8 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any
 
+from analysis_v2.data._error import collect_per_symbol
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -374,13 +376,16 @@ def _fetch_commodity_futures_daily(source: Any, pro: Any, start: str | None, end
         return pd.DataFrame(columns=_COMMODITY_FUTURES_COLUMNS)
     ts_start = _ts_date(start)
     ts_end = _ts_date(end)
-    frames = []
-    for symbol in symbols:
+
+    def _fetch_one(symbol: str) -> Any | None:
         raw = pro.fut_daily(ts_code=symbol, start_date=ts_start, end_date=ts_end)
-        if raw is not None and not raw.empty:
-            raw = raw.copy()
-            raw["symbol"] = symbol
-            frames.append(raw)
+        if raw is None or raw.empty:
+            return None
+        raw = raw.copy()
+        raw["symbol"] = symbol
+        return raw
+
+    frames = collect_per_symbol(symbols, _fetch_one, table="commodity_futures")
     if not frames:
         return pd.DataFrame(columns=_COMMODITY_FUTURES_COLUMNS)
 

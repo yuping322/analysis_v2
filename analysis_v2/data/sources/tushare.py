@@ -46,9 +46,11 @@ import threading
 import time
 from typing import TYPE_CHECKING, Any
 
+from analysis_v2.data._error import collect_per_symbol
+
 from ...core.date_utils import tushare_date
-from . import _accepts_manager
 from . import (
+    _accepts_manager,
     _tushare_auxiliary,
     _tushare_concept,
     _tushare_corporate_event,
@@ -311,14 +313,15 @@ class TushareSource:
         ts: Any = self._ts
         ts_start = tushare_date(start) if start else None
         ts_end = tushare_date(end) if end else None
-        frames = []
-        for symbol in symbols or []:
+
+        def _fetch_one(symbol: str) -> Any | None:
             raw = ts.pro_bar(
                 ts_code=symbol, api=pro, adj=adjust,
                 start_date=ts_start, end_date=ts_end,
             )
-            if raw is not None and not raw.empty:
-                frames.append(raw)
+            return raw if raw is not None and not raw.empty else None
+
+        frames = collect_per_symbol(symbols, _fetch_one, table="stock_daily")
         if not frames:
             return pd.DataFrame(columns=_STOCK_DAILY_COLUMNS)
         df = pd.concat(frames, ignore_index=True).rename(
@@ -449,16 +452,17 @@ class TushareSource:
             return pd.DataFrame(columns=_STOCK_MINUTE_COLUMNS)
         ts_start = tushare_date(start) if start else None
         ts_end = tushare_date(end) if end else None
-        frames = []
-        for symbol in symbols:
+
+        def _fetch_one(symbol: str) -> Any | None:
             raw = pro.stk_mins(
                 ts_code=symbol,
                 start_date=f"{ts_start} 00:00:00" if ts_start else None,
                 end_date=f"{ts_end} 23:59:59" if ts_end else None,
                 freq="5min",
             )
-            if raw is not None and not raw.empty:
-                frames.append(raw)
+            return raw if raw is not None and not raw.empty else None
+
+        frames = collect_per_symbol(symbols, _fetch_one, table="stock_minute")
         if not frames:
             return pd.DataFrame(columns=_STOCK_MINUTE_COLUMNS)
         df = pd.concat(frames, ignore_index=True).rename(
@@ -490,11 +494,12 @@ class TushareSource:
         api = pro.weekly if period == "weekly" else pro.monthly
         ts_start = tushare_date(start) if start else None
         ts_end = tushare_date(end) if end else None
-        frames = []
-        for symbol in symbols:
+
+        def _fetch_one(symbol: str) -> Any | None:
             raw = api(ts_code=symbol, start_date=ts_start, end_date=ts_end)
-            if raw is not None and not raw.empty:
-                frames.append(raw)
+            return raw if raw is not None and not raw.empty else None
+
+        frames = collect_per_symbol(symbols, _fetch_one, table=f"stock_{period}")
         if not frames:
             return pd.DataFrame(columns=_STOCK_PERIOD_COLUMNS)
         df = pd.concat(frames, ignore_index=True).rename(

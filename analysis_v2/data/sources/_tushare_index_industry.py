@@ -30,6 +30,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from analysis_v2.data._error import collect_per_symbol
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -76,11 +78,12 @@ def _fetch_index_daily(  # noqa: PLR0913
     if not symbols:
         return pd.DataFrame(columns=_INDEX_DAILY_COLUMNS)
     ts_start, ts_end = _ts_date(start), _ts_date(end)
-    frames = []
-    for symbol in symbols:
+
+    def _fetch_one(symbol: str) -> Any | None:
         raw = pro.index_daily(ts_code=symbol, start_date=ts_start, end_date=ts_end)
-        if raw is not None and not raw.empty:
-            frames.append(raw)
+        return raw if raw is not None and not raw.empty else None
+
+    frames = collect_per_symbol(symbols, _fetch_one, table="index_daily")
     if not frames:
         return pd.DataFrame(columns=_INDEX_DAILY_COLUMNS)
     df = pd.concat(frames, ignore_index=True).rename(
@@ -110,11 +113,12 @@ def _fetch_index_weight_raw(
     if not symbols:
         return pd.DataFrame()
     ts_start, ts_end = _ts_date(start), _ts_date(end)
-    frames = []
-    for symbol in symbols:
+
+    def _fetch_one(symbol: str) -> Any | None:
         raw = pro.index_weight(index_code=symbol, start_date=ts_start, end_date=ts_end)
-        if raw is not None and not raw.empty:
-            frames.append(raw)
+        return raw if raw is not None and not raw.empty else None
+
+    frames = collect_per_symbol(symbols, _fetch_one, table="index_weight")
     if not frames:
         return pd.DataFrame()
     df = pd.concat(frames, ignore_index=True).rename(
@@ -197,16 +201,17 @@ def _fetch_index_minute(  # noqa: PLR0913
     if not symbols:
         return pd.DataFrame(columns=_INDEX_MINUTE_COLUMNS)
     ts_start, ts_end = _ts_date(start), _ts_date(end)
-    frames = []
-    for symbol in symbols:
+
+    def _fetch_one(symbol: str) -> Any | None:
         raw = pro.stk_mins(
             ts_code=symbol,
             start_date=f"{ts_start} 00:00:00" if ts_start else None,
             end_date=f"{ts_end} 23:59:59" if ts_end else None,
             freq="5min",
         )
-        if raw is not None and not raw.empty:
-            frames.append(raw)
+        return raw if raw is not None and not raw.empty else None
+
+    frames = collect_per_symbol(symbols, _fetch_one, table="index_minute")
     if not frames:
         return pd.DataFrame(columns=_INDEX_MINUTE_COLUMNS)
     df = pd.concat(frames, ignore_index=True).rename(
@@ -253,11 +258,12 @@ def _fetch_index_period(
         return pd.DataFrame(columns=_INDEX_PERIOD_COLUMNS)
     api = pro.index_weekly if period == "weekly" else pro.index_monthly
     ts_start, ts_end = _ts_date(start), _ts_date(end)
-    frames = []
-    for symbol in symbols:
+
+    def _fetch_one(symbol: str) -> Any | None:
         raw = api(ts_code=symbol, start_date=ts_start, end_date=ts_end)
-        if raw is not None and not raw.empty:
-            frames.append(raw)
+        return raw if raw is not None and not raw.empty else None
+
+    frames = collect_per_symbol(symbols, _fetch_one, table="index_period")
     if not frames:
         return pd.DataFrame(columns=_INDEX_PERIOD_COLUMNS)
     df = pd.concat(frames, ignore_index=True).rename(
@@ -329,11 +335,12 @@ def _fetch_index_spot(  # noqa: PLR0913
 
     if not symbols:
         return pd.DataFrame(columns=_INDEX_SPOT_COLUMNS)
-    frames = []
-    for symbol in symbols:
+
+    def _fetch_one(symbol: str) -> Any | None:
         raw = pro.index_daily(ts_code=symbol)
-        if raw is not None and not raw.empty:
-            frames.append(raw)
+        return raw if raw is not None and not raw.empty else None
+
+    frames = collect_per_symbol(symbols, _fetch_one, table="index_spot")
     if not frames:
         return pd.DataFrame(columns=_INDEX_SPOT_COLUMNS)
     df = pd.concat(frames, ignore_index=True).rename(
@@ -382,7 +389,7 @@ _LEVEL_NAME = {
 }
 
 
-def _fetch_industry(  # noqa: PLR0913, PLR0912, C901
+def _fetch_industry(  # noqa: PLR0913, C901
     source: Any,  # noqa: ARG001
     pro: Any,
     start: str | None,  # noqa: ARG001
@@ -408,8 +415,8 @@ def _fetch_industry(  # noqa: PLR0913, PLR0912, C901
     if not symbols:
         return pd.DataFrame(columns=_INDUSTRY_COLUMNS)
     member_fn = getattr(pro, "index_member_all", None)
-    rows: list[dict] = []
-    for symbol in symbols:
+
+    def _fetch_one(symbol: str) -> dict | None:  # noqa: C901 - 原地提取，分支数同外层
         row = {
             "symbol": symbol,
             "industry": None,
@@ -460,7 +467,9 @@ def _fetch_industry(  # noqa: PLR0913, PLR0912, C901
                     row["industry_l1"] = ind
                     row["industry"] = ind
                     row["source"] = "tushare_stock_basic"
-        rows.append(row)
+        return row
+
+    rows: list[dict] = collect_per_symbol(symbols, _fetch_one, table="industry_class")
     df = pd.DataFrame(rows)
     df["_source"] = "tushare"
     return df[_INDUSTRY_COLUMNS]

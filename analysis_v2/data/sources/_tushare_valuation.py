@@ -24,6 +24,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from analysis_v2.data._error import collect_per_symbol
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -226,13 +228,14 @@ def _fetch_index_valuation(source: Any, pro: Any, start: str | None, end: str | 
 
     if not symbols:
         return pd.DataFrame(columns=_INDEX_VALUATION_COLUMNS)
-    frames = []
-    for symbol in symbols:
+
+    def _fetch_one(symbol: str) -> Any | None:
         raw = pro.index_dailybasic(
             ts_code=symbol, start_date=_ts_date(start), end_date=_ts_date(end),
         )
-        if raw is not None and not raw.empty:
-            frames.append(raw)
+        return raw if raw is not None and not raw.empty else None
+
+    frames = collect_per_symbol(symbols, _fetch_one, table="index_valuation")
     if not frames:
         return pd.DataFrame(columns=_INDEX_VALUATION_COLUMNS)
     df = pd.concat(frames, ignore_index=True)

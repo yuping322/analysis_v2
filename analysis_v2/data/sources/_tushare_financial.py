@@ -48,6 +48,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from analysis_v2.data._error import collect_per_symbol
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -73,11 +75,12 @@ def _concat_per_symbol(
 
     if not symbols:
         return pd.DataFrame()
-    frames = []
-    for symbol in symbols:
+
+    def _fetch_one(symbol: str) -> Any | None:
         raw = getattr(pro, api_name)(ts_code=symbol, **extra_kwargs)
-        if raw is not None and not raw.empty:
-            frames.append(raw)
+        return raw if raw is not None and not raw.empty else None
+
+    frames = collect_per_symbol(symbols, _fetch_one, table=api_name)
     if not frames:
         return pd.DataFrame()
     return pd.concat(frames, ignore_index=True)
@@ -474,16 +477,16 @@ def _fetch_financial(
     import pandas as pd  # noqa: PLC0415
 
     api_name, col_map = _FINANCIAL_TABLE_MAP[table]
-    frames = []
-    for symbol in symbols or []:
+
+    def _fetch_one(symbol: str) -> Any | None:
         raw = getattr(pro, api_name)(ts_code=symbol)
         if raw is None or raw.empty:
-            continue
+            return None
         if "report_type" in raw.columns:
             raw = raw[raw["report_type"].astype(str) == "1"]
-        if raw.empty:
-            continue
-        frames.append(raw)
+        return None if raw.empty else raw
+
+    frames = collect_per_symbol(symbols, _fetch_one, table=table)
     if not frames:
         return pd.DataFrame()
     df = pd.concat(frames, ignore_index=True)
@@ -540,8 +543,9 @@ def _fetch_revenue_composition(source: Any, pro: Any, start: str | None, end: st
 
     if not symbols:
         return pd.DataFrame(columns=_REVENUE_COMPOSITION_COLUMNS)
-    frames = []
-    for symbol in symbols:
+
+    def _fetch_one(symbol: str) -> list[Any] | None:
+        parts = []
         for type_code, segment_type in _MAINBZ_TYPE_MAP.items():
             raw = pro.fina_mainbz(
                 ts_code=symbol, type=type_code,
@@ -551,7 +555,16 @@ def _fetch_revenue_composition(source: Any, pro: Any, start: str | None, end: st
                 continue
             raw = raw.copy()
             raw["segment_type"] = segment_type
-            frames.append(raw)
+            parts.append(raw)
+        return parts or None
+
+    frames = [
+        part
+        for parts in collect_per_symbol(
+            symbols, _fetch_one, table="revenue_composition"
+        )
+        for part in parts
+    ]
     if not frames:
         return pd.DataFrame(columns=_REVENUE_COMPOSITION_COLUMNS)
     df = pd.concat(frames, ignore_index=True)

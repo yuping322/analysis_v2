@@ -36,9 +36,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from analysis_v2.data._error import collect_per_symbol
+
 from ...core.date_utils import tushare_date
-from . import _accepts_manager
 from . import (
+    _accepts_manager,
     _akshare_auxiliary,
     _akshare_concept,
     _akshare_corporate_event,
@@ -136,8 +138,7 @@ class AKShareSinaSource:
         ts_start = tushare_date(start) if start else "19900101"
         ts_end = tushare_date(end) if end else "20500101"
 
-        frames: list[Any] = []
-        for symbol in symbols or []:
+        def _fetch_one(symbol: str) -> Any | None:
             exchange, code = _split_symbol(symbol)
             raw = ak.stock_zh_a_daily(
                 symbol=f"{exchange}{code}",
@@ -146,10 +147,12 @@ class AKShareSinaSource:
                 adjust=ak_adjust,
             )
             if raw is None or raw.empty:
-                continue
+                return None
             raw = raw.copy()
             raw["symbol"] = symbol
-            frames.append(raw)
+            return raw
+
+        frames: list[Any] = collect_per_symbol(symbols, _fetch_one, table="stock_daily")
         if not frames:
             return pd.DataFrame(columns=_STOCK_DAILY_COLUMNS)
 
