@@ -307,3 +307,62 @@ only 10 rows (< 1000). Redirecting write to _partial_factors_alpha_*.parquet
 
 在结果里看到全 0 时，**先查 `summary.json` 的 `trades` 字段**：
 `trades: 0` 表示这次回测没有发生任何交易，那些 0 不是收益率。
+
+---
+
+## 10. 回测「全 0 成功」的根因：SessionDataSource 负缓存
+
+§9.4 记的未解决项已定位（2026-08-14）。
+
+### 复现
+
+同一个 `SessionDataSource` 实例（`id` 相同），只隔了一次 `get_factors`：
+
+```
+前: SessionDataSource id=7f8135790b00 行数= 261
+后: SessionDataSource id=7f8135790b00 行数= 0   | 同对象: True
+```
+
+而 `backtest run` 的顺序正是「先 `get_factors` 拿因子，再循环 `get_stock_daily`
+拿收盘价」。于是**因子有值、价格全空** → 无量可交易 → `trades: 0` →
+所有指标 0.00%。
+
+### 机制
+
+`session_cache.py::_find_daily_in_cache` 的 docstring 写明：
+
+> Returns empty DataFrame for symbols known to have no data
+> (prevents repeated reload loops).
+
+这是**刻意的负缓存**，防止"查不到 → 重载 → 还是查不到 → 再重载"的死循环。
+配合 `get_stock_daily` 里这段：
+
+```python
+cached = self._find_daily_in_cache(sym_str, adj_key)
+if cached is not None:
+    if cached.empty:
+        return cached          # ← 命中空表直接返回，不重载
+```
+
+注意**不对称**：缓存**未命中**会走 `_reload_daily_for_symbol` 自愈；
+缓存**命中一张空表**反而不会——一旦某个 symbol 被错误地记成"无数据"，
+这个 session 里它就永远是空的。
+
+实测 `000001.sz` 的 `qfq` 条目就是一张 0 行空表，而库里该标的 2025 年
+有 261 行 qfq 数据。也就是说这条负缓存**记错了**。
+
+### 现状
+
+- ✅ **已修「不静默」**：五个回测模式（single/batch/compare/walkforward/
+  compare-cmd）统一加了 `_ohlcv_is_unusable()` 护栏。取不到价格时打印
+  可操作报错并 **退出码 1**，不再产出全 0 报告。
+- ❌ **未修负缓存本身**：为什么会写进一条错误的空表、以及该不该给负缓存
+  加失效时间，属于 `session_cache.py`（1500+ 行）的独立议题。
+
+### 看到全 0 时怎么办
+
+1. 先看 `summary.json` 的 `trades` 字段。`trades: 0` 表示没有任何交易发生，
+   那些 0 **不是收益率**。
+2. 现在这种情况会直接报错退出，不会再走到写 summary 这一步。
+3. 想绕过负缓存，最简单的办法是**新起一个进程**跑回测（缓存是 session 级的），
+   并且**不要在同一进程里先调 `get_factors`**。

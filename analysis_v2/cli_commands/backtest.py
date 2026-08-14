@@ -27,6 +27,36 @@ logger = logging.getLogger(__name__)
 _INDEX_CODE_RE = re.compile(r"^(000\d{3}\.SH|399\d{3}\.SZ)$")
 
 
+def _ohlcv_is_unusable(ohlcv, syms, start_dt: str, end_dt: str) -> bool:
+    """价格面板为空时打印可操作的报错，返回 True 让调用方退出。
+
+    2026-08-14 加。此前五个回测模式都是"拿不到价格也照跑"，产出
+    `trades: 0`、全部指标 0.00%、退出码 0 的 summary.json——跟"跑完了，
+    收益恰好为零"完全无法区分，是本仓库反复出现的静默成功。
+
+    实测根因：`get_factors` 之前 `get_stock_daily` 返回 261 行，之后返回
+    0 行。`SessionDataSource` 的日线缓存里存着一张 0 行空表，而
+    `get_stock_daily` 命中空表就直接返回、不重新加载
+    （`session_cache.py` 的 `if cached.empty: return cached` 分支——
+    未命中会 `_reload_daily_for_symbol` 自愈，命中空表反而不会）。
+    因子仍算得出来是因为它走另一条读取路径，于是形成"因子有值、价格全空"，
+    回测无量可交易。缓存本身的修复是独立议题，这里先保证不静默。
+    """
+    if ohlcv is not None and not ohlcv.empty:
+        return False
+    print(
+        f"Error: {len(syms)} 个标的一个都没取到收盘价（{start_dt} ~ {end_dt}），"
+        "无法回测。\n"
+        "  这不是「收益为零」，是根本没有价格数据。常见原因：\n"
+        "  1) 本地没有这批标的在该区间的 stock_daily —— 先跑 "
+        "`analysis-v2 data sync --tables stock_daily --symbols ... "
+        "--start ... --end ...`\n"
+        "  2) SessionDataSource 日线缓存里存了空表（已知问题，见 "
+        "docs/reference/data_sync_runbook.md §10）"
+    )
+    return True
+
+
 def _get_pool_names() -> frozenset[str]:
     """Lazily load known stock pool names (cached after first call)."""
     try:
@@ -235,6 +265,8 @@ def _run_backtest_single_impl(
             if close_dfs
             else pd.DataFrame()
         )
+        if _ohlcv_is_unusable(ohlcv, syms, start_dt, end_dt):
+            return 1
         logger.info(
             "ohlcv loaded | symbols_with_data=%d shape=%s elapsed=%.1fs",
             len(close_dfs),
@@ -648,6 +680,8 @@ def _run_backtest_batch_impl(
             if close_dfs
             else pd.DataFrame()
         )
+        if _ohlcv_is_unusable(ohlcv, syms, start_dt, end_dt):
+            return 1
         logger.info(
             "ohlcv loaded | symbols_with_data=%d shape=%s elapsed=%.1fs",
             len(close_dfs),
@@ -904,6 +938,8 @@ def _run_backtest_compare_impl(**kwargs) -> int:
             if close_dfs
             else pd.DataFrame()
         )
+        if _ohlcv_is_unusable(ohlcv, symbols or [], kwargs.get("start") or "", end_dt):
+            return 1
         logger.info(
             "ohlcv loaded | symbols_with_data=%d shape=%s elapsed=%.1fs",
             len(close_dfs),
@@ -1089,6 +1125,8 @@ def _cmd_backtest_compare(args: argparse.Namespace) -> int:
             if close_dfs
             else pd.DataFrame()
         )
+        if _ohlcv_is_unusable(ohlcv, symbols or [], start, end):
+            return 1
         factors_dict = {
             name: result.data[name] for name in factor_names if name in result.data
         }
@@ -1255,6 +1293,8 @@ def _run_backtest_walk_forward_impl(
             if close_dfs
             else pd.DataFrame()
         )
+        if _ohlcv_is_unusable(ohlcv, syms, start_dt, end_dt):
+            return 1
         logger.info(
             "ohlcv loaded | symbols_with_data=%d shape=%s elapsed=%.1fs",
             len(close_dfs),
