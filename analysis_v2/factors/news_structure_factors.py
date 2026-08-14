@@ -259,7 +259,7 @@ class AnalystTargetUpside(VectorizedFactorBase):
             **kwargs,
         )
         tp = ctx.analyst("target_price").astype(float)
-        close = ctx.daily_sorted("close").to_numpy(dtype=float)
+        close = ctx.close.astype(float)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where((tp > 0) & (close > 0), tp / close - 1.0, 0.0)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
