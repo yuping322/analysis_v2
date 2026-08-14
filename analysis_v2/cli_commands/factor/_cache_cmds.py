@@ -13,7 +13,6 @@ Usage:
 
 from __future__ import annotations
 
-
 import pandas as pd
 
 # `factor monitor` 的判定阈值。取值依据见 _cmd_monitor 里的注释：坏缓存实测
@@ -260,6 +259,35 @@ def _cmd_rank(args) -> int:
     return 0
 
 
+def partial_cache_hint() -> str | None:
+    """缓存里只有 `_partial_*` 时的提示语；没有就返回 None。
+
+    小样本批算（行数 < 阈值）会被 small-universe guard 重定向成
+    `_partial_factors_*.parquet`，**不覆盖全市场正式文件**——这是刻意保护
+    （见 docs/reference/data_sync_runbook.md §9.3）。但 `FactorCache` 的
+    `list_available()`/`get()` 只认正式的 `factors_*.parquet`，于是刚算完的
+    因子在它们眼里等于不存在，报出来是"空面板 / 没数据"，很容易被误判成
+    上游缺数据（`eval diagnose` 就会建议"跑 data sync backfill"，方向全错）。
+    """
+    from pathlib import Path  # noqa: PLC0415
+
+    from analysis_v2.core.config import FACTOR_CACHE_DIR  # noqa: PLC0415
+
+    root = Path(FACTOR_CACHE_DIR)
+    if not root.exists():
+        return None
+    n = sum(1 for _ in root.rglob("_partial_factors_*.parquet"))
+    if not n:
+        return None
+    return (
+        f"注意：因子缓存里有 {n} 个 `_partial_*.parquet`，但没有对应的正式文件。"
+        f"小样本批算会被 small-universe guard 重定向到这里以免覆盖全市场文件"
+        f"（见 docs/reference/data_sync_runbook.md §9.3），而 FactorCache 只认"
+        f"正式的 `factors_*.parquet`——所以这里报的「没数据」可能是这个原因，"
+        f"不一定是上游缺数。"
+    )
+
+
 def panel_health_issues(name: str, panel: pd.DataFrame, n_universe: int) -> list[str]:
     """一个因子面板的健康问题清单（空 = 健康）。
 
@@ -324,19 +352,11 @@ def _cmd_monitor(args) -> int:
     # 只认正式的 `factors_*.parquet`，于是明明刚算出 243 个交易日 × 66 个因子，
     # monitor 说 "All 0 ... healthy"。
     if not available:
-        n_partial = sum(
-            1 for _ in Path(FACTOR_CACHE_DIR).rglob("_partial_factors_*.parquet")
+        print(
+            f"{s} ~ {e} 区间内没有任何正式因子缓存可检查——**没有检查通过，是无可检查**。"
         )
-        print(f"{s} ~ {e} 区间内没有任何正式因子缓存可检查——**没有检查通过，是无可检查**。")
-        if n_partial:
-            print(
-                f"但发现 {n_partial} 个 `_partial_*.parquet`：小样本批算会被 "
-                f"small-universe guard 重定向到这里，不会覆盖全市场正式文件"
-                f"（见 docs/reference/data_sync_runbook.md §9.3）。"
-                f"这些文件 `list_available()` 不认，要验数据请直接读它们。"
-            )
-        else:
-            print("先跑 `analysis-v2 factor factor-batch` 生成因子缓存。")
+        hint = partial_cache_hint()
+        print(hint or "先跑 `analysis-v2 factor factor-batch` 生成因子缓存。")
         return 1
 
     issues = []

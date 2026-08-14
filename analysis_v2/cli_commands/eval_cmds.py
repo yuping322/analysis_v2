@@ -371,6 +371,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:  # noqa: C901 - �
         # ——建议完全跑偏（实测 `--factors momentum_20d`，真名是 `MOM20`）。
         from analysis_v2.cli_commands.factor._cache_cmds import (  # noqa: PLC0415
             _unknown_factor_error,
+            partial_cache_hint,
         )
 
         name_errs = [msg for n in factor_names if (msg := _unknown_factor_error(n))]
@@ -418,10 +419,19 @@ def register(subparsers: argparse._SubParsersAction) -> None:  # noqa: C901 - �
                 print(f"strategy 层检查跳过: {e}", file=sys.stderr)
 
         diag = diagnose_pipeline(data_h, factor_hs, strat_h)
+
+        # 面板空 + 缓存里全是 `_partial_*` 时，`root_cause: data` +
+        # "跑 data sync backfill" 的建议方向是错的——数据算出来了，只是被
+        # small-universe guard 重定向到了 FactorCache 不认的文件名。实测过
+        # 一次：31 只 × 243 个交易日刚算完，这里照样报 "panel is empty"。
+        recommendation = diag["recommendation"]
+        if diag["data"].score == 0.0 and (_hint := partial_cache_hint()):
+            recommendation = f"{recommendation}\n{_hint}"
+
         payload = {
             "summary_score": diag["summary_score"],
             "root_cause": diag["root_cause"],
-            "recommendation": diag["recommendation"],
+            "recommendation": recommendation,
             "data": {
                 "score": diag["data"].score,
                 "issues": diag["data"].issues,
