@@ -240,3 +240,70 @@ uv run analysis-v2 data sync --tables stock_info --dry-run   # symbols 应显示
 
 已统一改用 `core/config.py::TEMP_VALIDATION_DIR`。如果你本地有
 `analysis_v2/data_cache/` 这个目录，那是旧行为留下的，可以直接删。
+
+---
+
+## 9. akshare 全流程实跑记录（2026-08-14）
+
+用 akshare 从零跑「下载 → 落盘 → 因子计算 → 回测」，记录**实测**的约束与结果。
+
+### 9.1 这个环境的真实约束是 symbol 数，不是日期跨度
+
+实测 akshare 逐 symbol 取数 **4.93 秒/只**（沙箱代理延迟）。推论：
+
+| 范围 | 耗时（4 并发） |
+|---|---|
+| 单表全市场（5848 只） | ≈ 2 小时 |
+| `daily` 计划 14 张表全市场 | ≥ 28 小时 |
+
+所以「全量」要分两层看：
+
+- **可真·全量**：`symbols=N/A` 或十几个的市场级/指数级表（宏观序列、
+  `north_money`、`index_*`、`etf_list`、`concept_list`、`bond_yield` …）。
+  实测 18 张表全量跑完只用了几分钟。
+- **必须采样**：`symbols=5848` 的逐 symbol 表（`stock_daily`/`money_flow`/
+  `dragon_tiger`/`stock_info` …）。
+
+⚠️ `stock_info` 看着像"全市场快照"，实际 akshare 走
+`ak.stock_profile_cninfo(symbol=...)`，**cninfo 接口必须逐 symbol**，
+全市场同样是 8 小时量级。别把它当便宜表。
+
+### 9.2 三个卡链路的问题（已修，见对应 commit）
+
+1. `--source akshare` 曾被 Tushare token 探针**整批取消**——一次
+   `--tables` 里只要有一张表回落 Tushare，其余全不跑。现在只跳过真正
+   依赖 Tushare 的那几张。
+2. 交易日历落后于行情时，因子管线抛 `IndexError: list index out of range`，
+   完全看不出是数据缺口。现在明确报"日历最新只到 X，请先同步"。
+3. `trading_calendar` 此前**只有 Tushare 实现**——一张门控表硬依赖 token。
+   已补 akshare 实现（`ak.tool_trade_date_hist_sina()`）。
+
+### 9.3 Small-universe guard：小样本不会污染正式因子缓存
+
+10 只跑因子批算时，日志会刷：
+
+```
+Small-universe guard: factors_alpha.parquet does not exist and new df has
+only 10 rows (< 1000). Redirecting write to _partial_factors_alpha_*.parquet
+```
+
+**这是刻意保护，不是错误**：小样本试跑不会覆盖全市场的正式因子文件。
+代价是 `FactorCache.list_available()` 只认正式文件，小样本跑完它返回 0；
+要验证结果直接读 `data_cache/factors/<年>/<日期>/_partial_*.parquet`。
+
+### 9.4 ⚠️ 未解决：回测在零成交时报告"成功"
+
+`backtest run --mode single` 在小universe 上会产出 `trades: 0`、
+`total_return/sharpe/max_drawdown` 全 0 的 `summary.json`，**退出码 0**，
+`data/` 目录为空，终端只显示 `Return: 0.00% Sharpe: 0.000`。
+
+已核实**不是上游缺数**：同一批 symbol/日期，
+`FactorAPI().get_factors(...)` 拿到 264 日 × 3 只、792 个非空因子值。
+换成 10 只 + 连续覆盖的 2025 全年区间，结果依旧全 0。
+
+也就是说：**回测一笔没成交，报告长得跟"跑完了，收益恰好为零"一模一样。**
+这与本仓库其他几处已修的静默失败是同一类问题（见 §8），但根因在回测引擎
+内部，属于独立议题，未在本轮处理。
+
+在结果里看到全 0 时，**先查 `summary.json` 的 `trades` 字段**：
+`trades: 0` 表示这次回测没有发生任何交易，那些 0 不是收益率。
