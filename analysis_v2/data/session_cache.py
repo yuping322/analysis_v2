@@ -335,24 +335,42 @@ class SessionDataSource:
         self._ttm_cache.clear()
         self._daily_exhausted.clear()
 
+    def _load_index_daily_any_code_col(self, lookback_start, end_date) -> pd.DataFrame:
+        """按实际落盘的代码列名读 index_daily（`index_code` 优先，兼容 `ts_code`）。"""
+        errors: list[str] = []
+        for code_col in ("index_code", "ts_code"):
+            try:
+                return self._engine.batch_load(
+                    table="daily/index_daily",
+                    symbols=[],
+                    date_col="date",
+                    date_start=lookback_start,
+                    date_end=end_date,
+                    columns=[code_col, "date", "close"],
+                    symbol_col=code_col,
+                    skip_recent_seconds=30.0,
+                )
+            except Exception as e:  # noqa: PERF203 - 两个候选列名，探测代价可忽略
+                errors.append(f"{code_col}: {e}")
+        logger.warning(
+            "Failed to preload index daily（两种代码列名都不行）: %s", "; ".join(errors)
+        )
+        return pd.DataFrame()
+
     def _preload_index_daily(self, lookback_start, end_date):
-        try:
-            df = self._engine.batch_load(
-                table="daily/index_daily",
-                symbols=[],
-                date_col="date",
-                date_start=lookback_start,
-                date_end=end_date,
-                # New schema has ts_code (was index_code in old). Filter
-                # by ts_code in the loader; we'll rename ts_code→symbol
-                # downstream so the cache key matches expected.
-                columns=["ts_code", "date", "close"],
-                symbol_col="ts_code",
-                skip_recent_seconds=30.0,
-            )
-        except Exception as e:
-            logger.warning("Failed to preload index daily: %s", e)
-            df = pd.DataFrame()
+        # 代码列在不同年代的落盘里叫过 `ts_code` 也叫过 `index_code`。原来这里
+        # 写死 `ts_code`，而 schema 契约（schemas/contracts 里 index_daily 的
+        # 列定义、`_akshare_index_industry.py`/`_tushare_index_industry.py` 的
+        # `_INDEX_DAILY_COLUMNS`）用的是 `index_code`——本地 7 个分区文件里
+        # **一个 ts_code 都没有**，于是每次都是
+        #   Binder Error: Referenced column "ts_code" not found in FROM clause!
+        # 被下面的 except 吞成一条 WARNING，预载静默失效、每次退化到逐指数
+        # fallback。这个坑 2026-07-29 就记在 docs/bug_factor_batch_h2_die_
+        # 20260729.md 里，一直没修。
+        #
+        # 按实际 schema 选列，两种命名都能走通；下游的 rename 本来就同时认
+        # `ts_code` 和 `index_code`，不用改。
+        df = self._load_index_daily_any_code_col(lookback_start, end_date)
         if df.empty:
             logger.info(
                 "Index daily empty from DuckDB for %s~%s, trying fallback",

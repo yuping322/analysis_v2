@@ -339,11 +339,26 @@ def _run_cli(args: argparse.Namespace) -> int:
         all_results.append(result)
 
     # ── 完成汇总 ──
-    n_ok = sum(1 for r in all_results if r is not None)
+    #
+    # `r is not None` 只排除了"内存不足被跳过"的窗口。跑完但 `status == "error"`
+    # 的窗口（例如日期全被交易日历滤空、行情缺口）原来也算进 n_ok，于是
+    # **一个因子都没算出来照样 return 0**。
+    #
+    # 实测（2026-08-14）：trading_calendar 只有 2026 年，跑 2025 全年 →
+    # 日志里明明白白 `ERROR 行情里有 261 个日期…但都不在交易日历里`，
+    # 退出码却是 0，脚本/CI 完全看不出这次批算是空转。
+    n_ok = sum(1 for r in all_results if r is not None and r.status != "error")
+    n_err = sum(1 for r in all_results if r is not None and r.status == "error")
+    n_skipped = sum(1 for r in all_results if r is None)
     n_total = len(all_results)
     logger.info("═══ All windows done: %d/%d completed ═══", n_ok, n_total)
     if n_ok == 0:
-        logger.error("All windows skipped due to insufficient memory")
+        logger.error(
+            "没有任何窗口算出因子（%d 个内存不足跳过，%d 个执行出错）——"
+            "上面的 ERROR 行是真实原因",
+            n_skipped,
+            n_err,
+        )
         return 1
 
     # ── Wall-clock summary ──
