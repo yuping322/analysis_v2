@@ -138,3 +138,59 @@ def test_no_akshare_per_symbol_loop_lacks_isolation():
         + "\n  ".join(offenders)
         + "\n改成 analysis_v2.data._error.collect_per_symbol(symbols, _fetch_one, table=...)"
     )
+
+
+def test_akshare_stock_daily_keeps_survivors_when_one_symbol_fails(monkeypatch):
+    """端到端：走真实的 `AKShareSinaSource.fetch()`，只把 akshare 换成假的。
+
+    上面几条测的是 `collect_per_symbol` 本身；这条测的是它**真的接在**
+    事故现场那条取数路径上——`_fetch_stock_daily` 的循环。第 3 只抛
+    `ConnectionResetError`（事故里的真实异常），其余 4 只必须照常落盘。
+
+    修复前这里的表现是：异常直接穿透 `fetch()` 抛出去，`download_and_write`
+    的 `write_table` 根本没机会执行，5 只一只不剩。
+    """
+    import sys
+    import types
+
+    import pandas as pd
+
+    calls: list[str] = []
+
+    def fake_daily(symbol, start_date, end_date, adjust):
+        calls.append(symbol)
+        if symbol.endswith("000003"):
+            raise ConnectionError("Connection reset by peer")
+        return pd.DataFrame(
+            {
+                "date": ["2025-01-02", "2025-01-03"],
+                "open": [1.0, 1.1],
+                "high": [1.2, 1.3],
+                "low": [0.9, 1.0],
+                "close": [1.1, 1.2],
+                "volume": [100, 200],
+                "amount": [110.0, 240.0],
+                "outstanding_share": [1e8, 1e8],
+                "turnover": [0.01, 0.02],
+            }
+        )
+
+    fake_ak = types.ModuleType("akshare")
+    fake_ak.stock_zh_a_daily = fake_daily
+    monkeypatch.setitem(sys.modules, "akshare", fake_ak)
+
+    from analysis_v2.data.sources.akshare import AKShareSinaSource
+
+    syms = [f"00000{i}.SZ" for i in range(1, 6)]
+    df = AKShareSinaSource().fetch(
+        "stock_daily", "2025-01-01", "2025-01-31", syms, adjust="qfq"
+    )
+
+    assert len(calls) == 5, "失败那只之后的 symbol 根本没被请求——循环断了"
+    assert len(df) == 8, f"期望存活 4 只 × 2 行，实际 {len(df)} 行"
+    assert sorted(df["symbol"].unique()) == [
+        "000001.SZ",
+        "000002.SZ",
+        "000004.SZ",
+        "000005.SZ",
+    ]
