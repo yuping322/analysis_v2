@@ -55,3 +55,12 @@
 
 > 共同回归：`tests/core/test_schema_consistency.py` 18 测试全过；
 > `tests/core/` + `tests/data_download/` + `tests/factor_batch/` 437 测试全过，0 回归。
+
+- **`UnifiedEvaluator._load_close` 未处理三复权行（Bug 34）**：🚧 已记录，未修复
+  与 2026-07-25 在 `core/factor_cache.py:634-646` 修过的 P0 数据腐败同源复现：
+  `evaluation/reporting/unified.py:484-557` 绕过 FactorCache 直接手扫 `stock_daily`
+  parquet，只用 `keep="last"` 去重、不读 `adjust` 列 → 2026-05-28 ~ 07-20 约 40 个
+  三复权 partition 下 `evaluate()`/`evaluate_batch()` 的 close 面板可能选中 hfq 变体
+  （实测 2026-07-08 median close 8.20 vs 正确 13.90），污染 returns → spread/score/backtest。
+  同源附带问题：`universe` 参数实际未过滤、只读 `data*.parquet` 首文件、绕过 data 层。
+  详见 `docs/bug_summary_20260806.md` BUG-34。

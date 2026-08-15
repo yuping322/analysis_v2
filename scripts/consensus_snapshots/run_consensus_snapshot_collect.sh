@@ -4,6 +4,8 @@
 # 由 com.example.analysis_v2.consensus-snapshot-collect.plist 加载本文件
 set -euo pipefail
 
+export PATH="${HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin:${PATH}"
+
 PROJECT_ROOT="/Users/fengzhi/Downloads/git2/analysis_v2"
 cd "${PROJECT_ROOT}"
 mkdir -p logs
