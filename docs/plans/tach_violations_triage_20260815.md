@@ -181,6 +181,49 @@ CLI 编排层）在读到空之后显式触发下载。这与本仓库已经做�
 启动时注入具体 View。这是本轮已经铺好一半的路——`build_production_view()` 已经是
 独立装配入口，只差把 `data_context` 的默认构造挪出去。
 
+#### 2026-08-15 执行结果：`core → factors` 4 条已清零，`core → data` 4 条不能这么修
+
+**`core → factors`（4 条）已修**，切法是"清单留下、行为搬走"：
+
+- `core/oscillator_set.py`：`OSCILLATOR_FACTOR_NAMES` / `is_oscillator()` 是零依赖
+  数据，留在 core；`mark_oscillators_deprecated()` /
+  `assert_all_oscillators_deprecated()` 要读写 FactorRegistry 里的因子实例，
+  搬到 `factors/oscillator_sweep.py`。顺带消掉一个真实的环——
+  `factors/base.py::_ensure_loaded()` 本来就在调 core 里的那个 sweep，
+  两边各用延迟 import 错开，依赖图上是 `core ⇄ factors`。
+- `core/champion_set.py`：25 代表清单和家族标签留下；`registered_factors()` /
+  `missing_from_registry()` 搬到 `factors/champion_set_filter.py`。唯一的 core 侧
+  消费者 `FactorCache.load_champion_panel` 改成注入
+  （`only_registered: bool` → `registered: set[str] | None`）。
+
+**`core → data`（4 条）实测走不通**，原因是那 4 处延迟 import **本身就是装配动作**，
+不是"顺手够一下上层"：
+
+    core/data_context.py:161  → data.session_cache.SessionDataSource
+    core/data_context.py:171  → data.build_production_view      （无默认源时兜底）
+    core/data_context.py:216  → data.sources.mootdx.MootdxLiveSource
+    core/data_context.py:270  → data.build_production_view      （session factory 兜底）
+
+`DataSourceContext.get_data_source()` 的语义是"没有已设置的数据源就**按需把数据层
+拉起来**"，那个延迟 import 就是拉起动作。实测：
+
+```
+$ python -c "import analysis_v2.factors.base; print('analysis_v2.data' in sys.modules)"
+False
+$ python -c "from analysis_v2.core.data_context import DataSourceContext
+             DataSourceContext.get_data_source(); print('analysis_v2.data' in sys.modules)"
+True        # ← 正是这一句延迟 import 把 data 拉起来的
+```
+
+也就是说改成注册制（`data/__init__.py` 被 import 时注册工厂）会有真实的功能退化：
+只 import factors 的场景下 `get_data_source()` 拿不到默认源，而这是**所有因子的
+取数路径**。用一个"隐式的、依赖 import 顺序的"注册表换掉一个"可见的、有注释的、
+工作正常的"依赖，不是改进。
+
+真正的修法是把 `DataSourceContext` 整体移出 core、放到一个 L3 装配模块，
+再把全部消费方改指新位置——那是跨 88+ 文件的迁移，正是 `tach.toml:26-35` 注释里
+说的"属于独立工作项"。这 4 条继续留着可见。
+
 **改动面中等，风险中等**（碰的是全局 DataSourceContext 的初始化路径）。建议单独排期，
 配全量回归。
 
@@ -333,7 +376,23 @@ pytest tests/ -q --no-cov -n 4 \
 | 2 | `quant_lab_factors.py` → `indicators/` | 36 | 30 | ✅ `3b0f97e` |
 | 3 | C-1 (b) 反转控制 | 1 | 29 | ✅ `3456f0d` |
 | 4 | `graduation.py` → `champions/` | 2 | 27 | ✅ `6294bb1` |
-| 5 | 下沉 `PurgedWalkForwardConfig` + `check_price_limit` | 4 | 23 | ✅ |
-| — | C-4 `reporting/*` 5 条 | — | 23 | ⛔ 见上，需单独排期 |
+| 5 | 下沉 `PurgedWalkForwardConfig` + `check_price_limit` | 4 | 23 | ✅ `2f51bd0` |
+| 6 | `cli_commands` 补声明 `factors.champions` + 突破检测器注入 | 3 | 20 | ✅ `7f00297` |
+| 7 | 市场状态分类器 → `indicators/regime.py` | 3 | 17 | ✅ `4df4c36` |
+| 8 | `core → factors`：清单留下、查注册表的搬到 factors | 4 | 13 | ✅ `c422933` |
+| 9 | `write_table` → `core/store/` | 2 | 11 | ✅ `badac67` |
+| 10 | 删 `FactorSpec.strategy_config` 死分支 | 1 | 10 | ✅ |
 
-**99 → 23**，其中 69 条（步骤 1+2）零业务逻辑改动。
+**99 → 10。**
+
+### 剩余 10 条：三组，都需要结构性迁移
+
+| 组 | 条数 | 为什么不是搬家/配置能解决 |
+|---|---|---|
+| `evaluation.reporting → backtesting` | 5 | `evaluation ⇄ reporting ⇄ backtesting` 真实成环（见 C-4）。需把 `reporting/` 提到 L3 独立成 `reports` 包，并把 `evaluation/__init__.py` 的 `UnifiedEvaluator` 出口一起搬走——公开 API 迁移 |
+| `core → data` | 4 | 那 4 处延迟 import **就是装配动作本身**（见 C-3 实测）。改注册制会让"只 import factors"的取数路径拿不到默认源。需把 `DataSourceContext` 整体移出 core，跨 88+ 文件 |
+| `factors → signals` | 1 | `factors/signal_factors.py` 是向后兼容存根，`factors/__init__.py` 的懒加载表靠它把 signals 的 signal_* 桥接因子拉进 FactorRegistry。删掉这批因子直接从注册表消失（实测 34 个测试报 ModuleNotFoundError）。需要把信号桥接因子的注册责任上移到装配点 |
+
+三组的共同点：都是**把某个东西放在了错误的层**，而那个东西有真实的公开 API 或
+装配职责。剩下的每一条都已逐条实测过，不是"没做完"，是"这轮明确不做"——
+与 `tach.toml:26-35` 对存量倒置的处理原则一致：留着可见，不用配置掩盖。
