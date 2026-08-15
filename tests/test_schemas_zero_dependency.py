@@ -16,7 +16,7 @@ compute_missing_derived_fields`。当时用**延迟 import** 绕开了运行时�
 
 修法是反转控制：`schemas` 改成只声明 `fill_missing_ohlc_derived=True`
 （「这张表需要补 OHLC 派生列」这个**契约事实**），实际计算由写入方
-`data_download/writer.py` 负责。
+`core/store/writer.py` 负责（2026-08-15 从 data_download 下沉）。
 
 本文件用 AST 静态检查，**不受延迟 import 影响**——这正是上次漏掉的原因。
 """
@@ -85,7 +85,7 @@ def test_writer_actually_applies_the_declaration():
     """声明得有人执行，否则就是把一个 bug 换成另一个（声明了但没人算）。"""
     import inspect
 
-    from analysis_v2.data_download import writer
+    from analysis_v2.core.store import writer
 
     src = inspect.getsource(writer.write_table)
     assert "fill_missing_ohlc_derived" in src, (

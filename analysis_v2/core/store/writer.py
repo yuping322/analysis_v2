@@ -1,7 +1,19 @@
 """统一写入：transform → 按 TableDef.schema 落分区。
 
 下载来的数据和本地计算的数据走同一条链——引擎不区分两者，只看
-TableDef.source 决定输入从哪来（见 engine.py），落盘逻辑完全一样。
+TableDef.source 决定输入从哪来（见 `data_download/engine.py`），
+落盘逻辑完全一样。
+
+2026-08-15 从 `data_download/writer.py` 下沉到 `core/store/`。这段代码
+只碰 `StoreManager` 和 `TableDef`，跟"下载"没有任何关系，却因为住在
+data_download 里，逼着 `data/` 侧的 live_cached 写穿路径
+（`data/domains/market.py`、`data/mixin.py`）反向 import Layer 0 里
+更靠后的 data_download——tach 判违规。搬到 core/store 后，data 与
+data_download 都是正向依赖。
+
+`analysis_v2.data_download.write_table` 这个公开名保持可用
+（`data_download/__init__.py` 继续导出）。注意别和
+`core/utils.py::write_table(df, path)` 搞混，那是另一个函数。
 """
 
 from __future__ import annotations
@@ -11,8 +23,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import pandas as pd
 
-    from ..core.store.manager import StoreManager
-    from ..schemas.base import TableDef
+    from ...schemas.base import TableDef
+    from .manager import StoreManager
 
 
 def write_table(manager: StoreManager, td: TableDef, raw: pd.DataFrame) -> int:

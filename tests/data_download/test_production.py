@@ -292,7 +292,7 @@ def test_default_should_skip_is_blind_to_multi_variant_domain_overrides(tmp_path
 
         @staticmethod
         def fetch_dummy_managed_target(source, manager, ctx) -> int:
-            from analysis_v2.data_download.writer import write_table
+            from analysis_v2.core.store.writer import write_table
 
             _MultiVariantDomain.call_count += 1
             total = 0
@@ -353,7 +353,7 @@ def test_is_complete_fixes_multi_variant_blind_spot(tmp_path):
 
         @staticmethod
         def fetch_dummy_managed_target(source, manager, ctx) -> int:
-            from analysis_v2.data_download.writer import write_table
+            from analysis_v2.core.store.writer import write_table
 
             _MultiVariantDomain.call_count += 1
             total = 0
