@@ -77,11 +77,11 @@ depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = 
 
 [[modules]]
 path = "analysis_v2.signals"
-depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}]
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}]
 
 [[modules]]
 path = "analysis_v2.timing_engine"
-depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.signals"}, {path = "analysis_v2.evaluation"}]
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.signals"}, {path = "analysis_v2.evaluation"}, {path = "analysis_v2.attribution"}]
 
 # Layer 3: 应用层
 [[modules]]
@@ -94,12 +94,19 @@ depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = 
 
 [[modules]]
 path = "analysis_v2.ml"
-depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}]
+# `backtesting` 这一条**不是可以顺手清理的**：CLAUDE.md 硬规则第 4 条与 ADR-0005
+# 明令 ml 不得自带执行核心，收益/turnover/成本/指标必须委托给
+# `backtesting/strategy_runner.py::execute_weights`，并由
+# `tests/test_architecture.py::test_ml_backtest_components_delegate_execution_core`
+# 强制执行。此前本行漏声明，导致「一条测试强制要求的依赖被 tach 判为违规」。
+# 其余三条（visualization 同为 L3、signals L2、attribution L0）都是合法的
+# 同层/下行依赖，一并补齐。
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}, {path = "analysis_v2.backtesting"}, {path = "analysis_v2.signals"}, {path = "analysis_v2.visualization"}, {path = "analysis_v2.attribution"}]
 
 [[modules]]
 path = "analysis_v2.scoring"
-depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}]
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}, {path = "analysis_v2.indicators"}]
 
 [[modules]]
 path = "analysis_v2.visualization"
-depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}]
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.evaluation"}]

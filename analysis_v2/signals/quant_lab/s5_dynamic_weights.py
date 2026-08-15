@@ -8,7 +8,7 @@ from analysis_v2.signals.base import SignalBase
 
 def _get_factors():
     from scipy.stats import spearmanr
-    from analysis_v2.ml.platform.primitives.quant_lab_factors import (
+    from analysis_v2.indicators.quant_lab_factors import (
         baker_wurgler_proxy,
         ma_signal,
         momentum,
@@ -18,7 +18,7 @@ def _get_factors():
         reversal,
         volatility_inv,
     )
-    from analysis_v2.ml.platform.primitives.quant_lab_factors import turnover as turn_func
+    from analysis_v2.indicators.quant_lab_factors import turnover as turn_func
     return {
         "spearmanr": spearmanr,
         "baker_wurgler_proxy": baker_wurgler_proxy,

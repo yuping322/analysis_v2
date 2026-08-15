@@ -6,7 +6,7 @@ from analysis_v2.signals.base import SignalBase
 
 
 def _get_factors():
-    from analysis_v2.ml.platform.primitives.quant_lab_factors import (
+    from analysis_v2.indicators.quant_lab_factors import (
         long_term_reversal,
         ma_signal,
         process_factor,
