@@ -29,6 +29,19 @@ def write_table(manager: StoreManager, td: TableDef, raw: pd.DataFrame) -> int:
     df = td.transform(raw) if td.transform is not None else raw
     if df is None or df.empty:
         return 0
+    # `fill_missing_ohlc_derived` 是 schemas 侧的**声明**，计算在这里做。
+    # 2026-08-15 从 schemas 搬过来：原先它是一个写在
+    # `schemas/contracts/market_data.py` 里的 transform 回调，内部 import
+    # `core.store.normalize`，把 schemas 这个「零依赖契约层」拽成了依赖 core
+    # （tach.toml 对该层的约束是 depends_on 必须永远为空）。
+    if getattr(td, "fill_missing_ohlc_derived", False):
+        from analysis_v2.core.store.normalize import (  # noqa: PLC0415
+            compute_missing_derived_fields,
+        )
+
+        df = compute_missing_derived_fields(df)
+        if df is None or df.empty:
+            return 0
     if td.partition_by and td.partition_by in df.columns:
         total = 0
         for value, group in df.groupby(td.partition_by):
