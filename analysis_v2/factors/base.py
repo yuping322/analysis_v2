@@ -1790,7 +1790,7 @@ class FactorRegistry:
             # 加载完后 sweep oscillator 因子到 deprecated
             # (兜底机制: class 属性 + dynamic register 都能覆盖)
             try:
-                from analysis_v2.core.oscillator_set import (
+                from analysis_v2.factors.oscillator_sweep import (
                     mark_oscillators_deprecated,
                 )
 

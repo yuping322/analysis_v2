@@ -12,11 +12,13 @@ from __future__ import annotations
 
 from analysis_v2.core.oscillator_set import (
     OSCILLATOR_FACTOR_NAMES,
-    assert_all_oscillators_deprecated,
     is_oscillator,
-    mark_oscillators_deprecated,
 )
 from analysis_v2.factors.base import FactorRegistry
+from analysis_v2.factors.oscillator_sweep import (
+    assert_all_oscillators_deprecated,
+    mark_oscillators_deprecated,
+)
 
 
 def test_oscillator_names_count_at_least_28():

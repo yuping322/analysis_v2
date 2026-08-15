@@ -570,26 +570,27 @@ class FactorCache:
         start: str,
         end: str,
         min_pct: float = 0.1,
-        only_registered: bool = True,
+        registered: set[str] | None = None,
     ) -> dict[str, pd.DataFrame]:
         """批量加载 25 champion 因子面板.
 
         Args:
             start, end: 日期范围 YYYY-MM-DD
             min_pct: 至少多少比例日期有数据 (默认 10%)
-            only_registered: True=只保留在 FactorRegistry 已注册的因子 (推荐),
-                            False=硬返回 25 个 (部分可能无数据)
+            registered: 已注册因子名集合，传入则只保留交集（推荐）；
+                        None=不按注册状态过滤，硬返回 25 个（部分可能无数据）。
+                        名单从 `factors.champion_set_filter.registered_factors()`
+                        取——本模块在 Layer 0，不能自己去 import factors
+                        （2026-08-15 由 only_registered: bool 改成注入）。
 
         Returns:
             {factor_name: DataFrame(date×symbol)}, 只包含通过可用性过滤的因子
         """
-        # 延迟 import 避免循环依赖
-        from analysis_v2.core.champion_set import CHAMPION_25, registered_factors
+        from analysis_v2.core.champion_set import CHAMPION_25  # noqa: PLC0415
 
         names = [c["name"] for c in CHAMPION_25]
-        if only_registered:
-            reg = set(registered_factors())
-            names = [n for n in names if n in reg]
+        if registered is not None:
+            names = [n for n in names if n in registered]
         # list_available 内置了 min_pct 过滤; 直接复用
         available = set(self.list_available(start, end, min_pct=min_pct))
         names = [n for n in names if n in available]

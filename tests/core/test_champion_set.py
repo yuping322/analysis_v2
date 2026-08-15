@@ -131,7 +131,7 @@ def test_by_family_unknown_returns_empty():
 
 def test_registered_factors_returns_subset_of_25():
     """registered_factors() 不抛异常, 返回值是 25 名的子集。"""
-    from analysis_v2.core.champion_set import registered_factors
+    from analysis_v2.factors.champion_set_filter import registered_factors
 
     result = registered_factors()
     assert isinstance(result, list)
@@ -140,7 +140,7 @@ def test_registered_factors_returns_subset_of_25():
 
 def test_missing_from_registry_partition_25():
     """missing_from_registry + registered_factors = names() (完备性)。"""
-    from analysis_v2.core.champion_set import (
+    from analysis_v2.factors.champion_set_filter import (
         missing_from_registry,
         registered_factors,
     )

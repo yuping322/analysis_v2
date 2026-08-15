@@ -329,24 +329,10 @@ def by_family(family: str) -> list[str]:
     return list(CHAMPION_25_FAMILIES.get(family, []))
 
 
-def registered_factors() -> list[str]:
-    """返回当前已注册到 FactorRegistry 的 25 代表子集。
-
-    用于 QC: 验证 25 个名字在 FactorRegistry.list_factors(status="active") 中
-    全部可达。下游 ML/backtest 应在加载前先调一次, 缺失的 25 名走 fallback。
-    """
-    from analysis_v2.factors.base import FactorRegistry  # noqa: PLC0415
-
-    active = set(FactorRegistry.list_factors(status="active"))
-    return [n for n in names() if n in active]
-
-
-def missing_from_registry() -> list[str]:
-    """返回 25 清单中**未**在 FactorRegistry 找到的因子名。"""
-    from analysis_v2.factors.base import FactorRegistry  # noqa: PLC0415
-
-    active = set(FactorRegistry.list_factors(status="active"))
-    return [n for n in names() if n not in active]
+# `registered_factors()` / `missing_from_registry()` 2026-08-15 搬到
+# `factors/champion_set_filter.py`：它们查的是 FactorRegistry，而本模块在
+# Layer 0，原先只能用函数体内的延迟 import 去够上层（tach 判违规）。
+# 本模块因此回到"纯 25 代表清单 + 家族标签"的零依赖状态。
 
 
 def load_25_champions(
