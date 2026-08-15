@@ -213,6 +213,49 @@ evaluation/reporting/unified.py:157-158      ← backtesting.runner / types
   （成为独立的 `reports` 包），要么承认它是 evaluation 的应用子层、比照
   `factors.champions` 的做法给一个显式的 tach 子模块豁免。
 
+#### 2026-08-15 实测：子模块豁免这条路**走不通**，原因是真实的环
+
+选了"比照 champions 给子模块豁免"之后实际改 `tach.toml` 验证，`tach check`
+直接拒绝，报的不是违规而是环：
+
+```
+❌ Circular dependency detected for module 'analysis_v2.evaluation'
+❌ Circular dependency detected for module 'analysis_v2.evaluation.reporting'
+❌ Circular dependency detected for module 'analysis_v2.backtesting'
+```
+
+`champions` 之所以能豁免，是因为它是**叶子**——`factors` 不 import 它（本轮把
+`factors/graduation.py` 搬进 `champions/` 之后更是彻底不 import）。`reporting`
+不是叶子，两个方向的边都真实存在：
+
+- `evaluation/__init__.py:31-32` 直接 `from .reporting.oos_certificate import ...`
+  / `from .reporting.unified import UnifiedEvaluator`（`UnifiedEvaluator` 是
+  文档里写明的"对外统一入口"），`pipeline/engine.py:23` 同理；
+- `reporting/*` 反过来 import `..protocol` / `..unified_types` /
+  `..panel_utils` / `..pool_filters` / `..gates`。
+
+于是 `evaluation ⇄ evaluation.reporting`；再叠加 `backtesting → evaluation`
+（`factor_gauntlet.py:50` 等 4 处）就形成三元环。
+
+顺带验证了两个候选补救，都不划算：
+
+1. **把 `backtesting → evaluation` 收窄成 `→ evaluation.statistics`**（那 4 处
+   确实全指向 statistics，且 `statistics/__init__.py:5` 自己就写着"不能 import
+   backtesting / evaluation.reporting"）。三元环确实断了，只剩
+   `evaluation ⇄ reporting` 这个二元环。但把 `statistics` 声明成独立 tach 模块的
+   代价是**违规数 27 → 76**：所有 `depends_on = evaluation` 的消费方（cli_commands
+   / ml / scoring / ...）都得再补一条 `evaluation.statistics`。净亏。
+2. **拆得更细**（把 `protocol`/`unified_types`/`panel_utils` 各自声明成模块，
+   让 `evaluation` 根只出不进）理论上能消环，但那是为 5 条违规重写整个
+   evaluation 的 tach 拓扑，收益比不成立。
+
+**结论**：这 5 条不是配置能解决的，配置层面唯一诚实的表达就是**留着可见**——
+与 `tach.toml:26-35` 对 `core → data`/`core → evaluation` 的处理同一原则
+（"此处刻意保留其可见性而不是退回『不声明』来掩盖"）。真要清零只剩原方案的
+另一半：把 `evaluation/reporting/` 提到 L3 独立成 `reports` 包，
+同时把 `evaluation/__init__.py` 的 `UnifiedEvaluator` 出口一起搬走——
+那是一次公开 API 迁移，应当单独排期，不该混在门禁清理里。
+
 ### C-5 `factors → evaluation`(3) + `factors → factors.champions`(4)（7 条）——豁免正在泄漏
 
 `tach.toml:57-63` 刻意把 `factors.champions` 拆成独立子模块，让它单独持有
@@ -272,3 +315,25 @@ pytest tests/ -q --no-cov -n 4 \
    给子模块豁免。这决定 C-4 那 5 条是"修"还是"承认"。
 
 在这两点定下来之前，步骤 1、2、4、5 可以先做，它们互不依赖、也不受这两个决策影响。
+
+### 决策结果（2026-08-15）
+
+1. **选 (b) 反转控制** —— 已落地（commit `3456f0d`）：`schemas` 只声明
+   `fill_missing_ohlc_derived=True`，计算搬到 `data_download/writer.py`。
+   附带写了 `tests/test_schemas_zero_dependency.py`，用 AST 静态检查，
+   **延迟 import 也躲不过**（上一次就是被延迟 import 蒙混过去的）。
+2. **选"给子模块豁免"** —— **实测走不通**，见上文 C-4 小节的环。已把 5 条留在
+   违规列表里保持可见，并把"提到 L3"作为唯一剩余方案单独排期。
+
+### 执行结果
+
+| 步骤 | 动作 | 预期消除 | 实际剩余 | 状态 |
+|---|---|---|---|---|
+| 1 | 配置补声明（含 `ml → backtesting` 这条被测试强制、却被 tach 判违规的） | 33 | 66 | ✅ `3b0f97e` |
+| 2 | `quant_lab_factors.py` → `indicators/` | 36 | 30 | ✅ `3b0f97e` |
+| 3 | C-1 (b) 反转控制 | 1 | 29 | ✅ `3456f0d` |
+| 4 | `graduation.py` → `champions/` | 2 | 27 | ✅ `6294bb1` |
+| 5 | 下沉 `PurgedWalkForwardConfig` + `check_price_limit` | 4 | 23 | ✅ |
+| — | C-4 `reporting/*` 5 条 | — | 23 | ⛔ 见上，需单独排期 |
+
+**99 → 23**，其中 69 条（步骤 1+2）零业务逻辑改动。

@@ -31,7 +31,6 @@ from analysis_v2.backtesting.data_prep import (
     prepare_close,
     prepare_factor_wide,
 )
-from analysis_v2.backtesting.execution import identify_stock_type
 from analysis_v2.backtesting.market_impact import estimate_market_impact
 from analysis_v2.backtesting.metrics import (
     calculate_period_breakdown,
@@ -47,6 +46,7 @@ from analysis_v2.backtesting.types import (
 )
 from analysis_v2.backtesting.validation import BacktestValidator
 from analysis_v2.core.types import BacktestResult
+from analysis_v2.indicators.price_limit import identify_stock_type
 
 
 def _resolve_execution_price(
@@ -361,7 +361,7 @@ def single_factor_backtest(  # noqa: C901, PLR0912, PLR0913, PLR0915
 
     # ── Phase 2.10: industry exposure hard cap ──
     if industry_limit_pct > 0:
-        effective_map = industry_map if industry_map else _load_industry_map()
+        effective_map = industry_map or _load_industry_map()
         if effective_map and long_entries is not None:
             long_entries = _apply_industry_limit_to_entries(
                 long_entries, effective_map, industry_limit_pct,

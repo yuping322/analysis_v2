@@ -6,14 +6,12 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from analysis_v2.core.ic_core import cross_sectional_ic
+from analysis_v2.core.types import PurgedWalkForwardConfig
 from analysis_v2.evaluation.panel_utils import build_returns_panel
 
 if TYPE_CHECKING:
     import pandas as pd
-    from analysis_v2.backtesting.walk_forward import (
-        PurgedWalkForwardConfig,
-        PurgedWalkForwardResult,
-    )
+
 
 
 @dataclass
@@ -27,12 +25,11 @@ class OOSGateConfig:
 @dataclass
 class OOSValidationConfig:
     horizon: int = 1
-    walk_forward_config: Any = None  # PurgedWalkForwardConfig, lazily imported
+    walk_forward_config: PurgedWalkForwardConfig | None = None
     gate_config: OOSGateConfig = field(default_factory=OOSGateConfig)
 
     def __post_init__(self):
         if self.walk_forward_config is None:
-            from analysis_v2.backtesting.walk_forward import PurgedWalkForwardConfig
             self.walk_forward_config = PurgedWalkForwardConfig(purge=5)
 
 
@@ -73,10 +70,7 @@ def generate_oos_certificate(
     backtest_fn: Any | None = None,
     **backtest_kwargs: Any,
 ) -> OOSCertificate:
-    from analysis_v2.backtesting.walk_forward import (
-        PurgedWalkForwardConfig,
-        purged_walk_forward_backtest,
-    )
+    from analysis_v2.backtesting.walk_forward import purged_walk_forward_backtest
 
     validation = config or OOSValidationConfig()
     horizon = validation.horizon

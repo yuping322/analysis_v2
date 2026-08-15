@@ -73,8 +73,10 @@ from analysis_v2.backtesting.factor_strategy import (
 )
 from analysis_v2.backtesting.execution import (
     ExecutionConfig,
-    check_price_limit,
     check_volume_feasibility,
+)
+from analysis_v2.indicators.price_limit import (
+    check_price_limit,
     identify_stock_type,
 )
 from analysis_v2.backtesting.runner import BacktestRunner

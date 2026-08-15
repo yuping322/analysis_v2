@@ -17,9 +17,7 @@ from analysis_v2.backtesting.data_prep import (
 from analysis_v2.backtesting.engine import single_factor_backtest
 from analysis_v2.backtesting.execution import (
     ExecutionConfig,
-    check_price_limit,
     check_volume_feasibility,
-    identify_stock_type,
 )
 from analysis_v2.backtesting.market_impact import estimate_market_impact
 from analysis_v2.backtesting.risk_benchmark import calculate_benchmark_comparison
@@ -28,6 +26,10 @@ from analysis_v2.backtesting.signal_loader import (
     convert_stock_code,
 )
 from analysis_v2.core.types import BacktestResult
+from analysis_v2.indicators.price_limit import (
+    check_price_limit,
+    identify_stock_type,
+)
 
 try:
     import vectorbt as vbt
