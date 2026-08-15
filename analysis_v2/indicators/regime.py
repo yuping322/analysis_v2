@@ -6,6 +6,15 @@ RegimeClassifier — 市场状态分类器
 - 熊市 (BEAR): 年化跌幅 < 负阈值
 - 震荡 (SIDEWAYS): 在正负阈值之间波动
 - 高波动 (HIGH_VOL): 波动率 > 历史分位阈值
+
+2026-08-15 从 `evaluation/statistics/regime/classifier.py` 下沉到 Layer 1。
+这段代码零内部依赖（只用 numpy/pandas/dataclasses/enum），却横跨三层被消费：
+`factors/composite/regime_alpha.py`（L1）、`strategies/regime/common.py`（L2.5）、
+`evaluation.statistics.regime`（L1）。放在 evaluation 里，factors 要用就得
+反向 import 同层的 evaluation——tach 判违规。放 indicators 三边都能直接依赖。
+
+`evaluation.statistics.regime` 的公开 API 保持不变（那个包的 __init__
+改成从这里 re-export），外部调用方无需改动。
 """
 
 from __future__ import annotations

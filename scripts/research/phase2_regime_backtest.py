@@ -39,7 +39,7 @@ sys.path.insert(0, str(PROJECT))
 from analysis_v2.backtesting.factor_strategy import FactorStrategyConfig, run_factor_strategy_backtest
 from analysis_v2.backtesting.factor_timing import combine_with_timing
 from analysis_v2.core.ic_core import cross_sectional_ic
-from analysis_v2.evaluation.statistics.regime.classifier import Regime, RegimeConfig, classify_regime
+from analysis_v2.indicators.regime import Regime, RegimeConfig, classify_regime
 
 OUTPUT_BASE = PROJECT / "data_cache" / "temp" / "backtest"
 FACTOR_DIR = PROJECT / "data_cache" / "factors"

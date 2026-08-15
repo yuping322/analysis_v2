@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from analysis_v2.evaluation.statistics.regime.classifier import (
+from analysis_v2.indicators.regime import (
     Regime,
     RegimeConfig,
     classify_regime,
