@@ -375,41 +375,13 @@ class TestF4CompositeRegimeZeroWeightReturnsNaN:
 
 # ─────────────────────────────────────────────────────────────────────────────
 # F5: tests/data_download/test_plans_refactor.py — tuple 替代 set
+#
+# P6-B1（2026-08-07）：TestF5ExpectedPlansTupleStable 整个类移除——它反向
+# introspect 的目标 `tests/data_download/test_plans_refactor.py` 测的是
+# `data_download/plans.py::PLANS`（legacy 下载计划注册表），plans.py 已随
+# fetcher.py/router.py/storage.py 一起物理删除，对应测试文件也已删除，
+# 这里的"验证 F5 修复"因此失去了被验证对象，不是遗漏的坏引用清理。
 # ─────────────────────────────────────────────────────────────────────────────
-
-
-class TestF5ExpectedPlansTupleStable:
-    """F5: EXPECTED_PLANS 必须是 tuple，避免 xdist 多 worker 顺序漂移。"""
-
-    def test_expected_plans_is_tuple_not_set(self) -> None:
-        from tests.data_download import test_plans_refactor as mod
-
-        ep = mod.TestPlansRegistry.EXPECTED_PLANS
-        # 必须是 tuple，不能是 set
-        assert isinstance(ep, tuple), f"EXPECTED_PLANS 必须是 tuple, 实为 {type(ep)}"
-        assert not isinstance(ep, set)
-        # 内容仍是 6 个 canonical plan
-        assert set(ep) == {"daily", "bulk", "all", "event", "concepts", "ondemand"}
-
-    def test_expected_plans_idempotent_ordering(self) -> None:
-        """多次访问 EXPECTED_PLANS 应得到完全相同的顺序（tuple 不随机）。"""
-        from tests.data_download import test_plans_refactor as mod
-
-        ep1 = mod.TestPlansRegistry.EXPECTED_PLANS
-        ep2 = mod.TestPlansRegistry.EXPECTED_PLANS
-        assert list(ep1) == list(ep2), "tuple 顺序应稳定"
-
-    def test_parametrize_uses_tuple_directly(self) -> None:
-        """@pytest.mark.parametrize 不应再包 list(set)——直接用 tuple。"""
-        import inspect
-
-        from tests.data_download import test_plans_refactor as mod
-
-        src = inspect.getsource(mod.TestPlansRegistry)
-        # 反向证伪:不能再有 list(EXPECTED_PLANS) 包装
-        assert "list(EXPECTED_PLANS)" not in src, (
-            "F5 修复后不应再用 list(EXPECTED_PLANS)，parametrize 直接吃 tuple"
-        )
 
 
 # ─────────────────────────────────────────────────────────────────────────────

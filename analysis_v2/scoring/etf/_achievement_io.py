@@ -46,9 +46,16 @@ def parse_rank(rank_str: Any) -> float | None:
 
 def fetch_one(code: str) -> pd.DataFrame | None:
     """获取一只基金的雪球多周期业绩"""
-    from analysis_v2.data.akshare_adapter import (
-        get_fund_individual_achievement_xq,
-    )
+    try:
+        # 2026-08-10：akshare_adapter.py 按用户指示直接删除，不迁移——
+        # 新栈 `data/sources/akshare.py` 目前只实现新浪股票行情，没有
+        # 雪球业绩端点。缺失时按下面已有的 "df is None" 分支返回 None，
+        # 需要时再补新栈实现。
+        from analysis_v2.data.akshare_adapter import (
+            get_fund_individual_achievement_xq,
+        )
+    except ImportError:
+        return None
 
     _rate_sleep()
     df = get_fund_individual_achievement_xq(code)

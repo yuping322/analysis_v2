@@ -10,8 +10,14 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
-DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
+from analysis_v2.core.config import TEMP_VALIDATION_DIR
+
+# 2026-08-13：原为 `PROJECT_ROOT = Path(__file__).resolve().parent.parent` +
+# 手工拼 "data_cache/temp/validation"。对 `analysis_v2/data_quality/*.py` 而言
+# `parent.parent` 是 `analysis_v2/` 而不是仓库根，报告实际落在
+# `analysis_v2/data_cache/temp/validation/`（包目录里多出一个 data_cache），
+# 与 CLAUDE.md「使用 core/config.py 常量、禁止硬编码路径」相悖。
+DEFAULT_OUTPUT_DIR = str(TEMP_VALIDATION_DIR)
 
 
 from .comparator import ALL_CONFIGS, compare_sources
@@ -178,12 +184,11 @@ def score_completeness() -> dict[str, Any]:
     def _check_token(env_var: str) -> bool:
         return bool(os.environ.get(env_var))
 
+    # lixinger/baostock 已随旧栈 adapter 退役（2026-08-12），从清单移除。
     _SOURCE_PARAMS = {
         "tushare": (registry.get_token_env("tushare") or "", "环境变量"),
         "eastmoney": (None, "无需 Token，公开 API"),
-        "lixinger": (registry.get_token_env("lixinger") or "", "环境变量"),
         "akshare": (None, "无需 Token，公开 API"),
-        "baostock": (None, "无需 Token，公开 API"),
         "NBS": (None, "国家统计局，公开数据"),
     }
 
@@ -642,7 +647,7 @@ def score_consistency(n_symbols: int = 30) -> dict[str, Any]:
     数据来源: 本地缓存 (通过 DataSourceContext.get_data_source().get_stock_daily())
     原理: 读取本地日线数据，检查相邻交易日涨跌幅是否超过 20%（异常跳变）
     """
-    from analysis_v2.data import DataSourceContext
+    from analysis_v2.core.data_context import DataSourceContext
 
     symbols = get_random_symbols(n_symbols, seed=47)
     if not symbols:

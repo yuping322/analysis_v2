@@ -273,10 +273,12 @@ def estimate_trailing_ic(
     r_fwd = r_fwd.iloc[:valid]
 
     # Lazy import scipy once
+    # 函数对象上挂属性当缓存：有 hasattr 守卫，运行时正确，但 mypy 无法表达
+    # "Callable 上有自定义属性"（需要 Protocol），两处都是确定的假阳性。
     if not hasattr(estimate_trailing_ic, '_spearmanr'):
         from scipy.stats import spearmanr
-        estimate_trailing_ic._spearmanr = spearmanr
-    _spearmanr = estimate_trailing_ic._spearmanr
+        estimate_trailing_ic._spearmanr = spearmanr  # type: ignore[attr-defined]
+    _spearmanr = estimate_trailing_ic._spearmanr  # type: ignore[attr-defined]
 
     ic_values = []
     for dt in f.index:

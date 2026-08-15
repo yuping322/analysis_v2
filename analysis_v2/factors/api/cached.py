@@ -174,7 +174,7 @@ class CachedFactorAPI:
     ) -> FactorResult:
         """对缓存结果应用 forward-fill"""
         from ...core.utils import forward_fill_to_calendar
-        from ...data.abstract_data_source import DataSourceContext
+        from analysis_v2.core.data_context import DataSourceContext
 
         try:
             ds = DataSourceContext.get_data_source()

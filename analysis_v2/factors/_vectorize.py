@@ -14,6 +14,35 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
+# 财务面板（TTM/YoY/N 期回看类因子）的额外历史边际（交易日）——见
+# get_or_create_ctx 里的使用处注释，需要跟 _panel_ctx.py::PanelContext.
+# _FINANCIAL_WARMUP_DAYS（日历天）配合：这里负责让 daily_ref 本身有足够
+# 早的行，那边负责让财务原始数据的取数范围覆盖到这些行。
+_FINANCIAL_WARMUP_TRADING_DAYS = 850
+
+
+def coerce_symbol_panel_to_dict(raw: Any) -> dict[str, pd.DataFrame] | None:
+    """把按 symbol 批量取数（如 get_stock_daily/get_valuation）的两种合法
+    返回形状统一成 dict[symbol, DataFrame]。
+
+    旧 AutoDataSource 对多 symbol 输入返回 dict[symbol, DataFrame]；新
+    data_v2 View（见 docs/design/data_v2_and_data_download_v2_20260803.md）
+    没有 dict 语义，一律返回按 symbol 列拼好的单张扁平面板。二者都是合法
+    输入，按 symbol 列切回 dict 就能复用调用方已有的按 symbol 取用逻辑，
+    不用给每个调用点分叉两套代码。两种形状都不是时返回 None（调用方按
+    "取数失败"处理）——不能默认返回空 dict，那样会把"取数本身失败"悄悄
+    混同成"每个 symbol 都没数据"。
+    """
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, pd.DataFrame):
+        if raw.empty:
+            return {}
+        if "symbol" not in raw.columns:
+            return None
+        return {str(sym): g for sym, g in raw.groupby("symbol", sort=False)}
+    return None
+
 
 def get_or_create_ctx(
     ctx: object | None,
@@ -38,10 +67,12 @@ def get_or_create_ctx(
     if data_source is None:
         logger.warning("get_or_create_ctx: no data_source, returning empty context")
         return PanelContext(
-            pd.DataFrame({
-                "date": pd.Series(dtype="datetime64[ns]"),
-                "symbol": pd.Series(dtype=str),
-            }),
+            pd.DataFrame(
+                {
+                    "date": pd.Series(dtype="datetime64[ns]"),
+                    "symbol": pd.Series(dtype=str),
+                }
+            ),
             count=0,
             symbols=symbols,
         )
@@ -55,6 +86,22 @@ def get_or_create_ctx(
         start = pd.Timestamp(start_date)
         end = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
         count = max(int((end - start).days * 0.7), 252) + min_history
+        if kwargs.get("include_financial"):
+            # 财务面板（TTM/YoY/N 期回看类因子）需要 daily_ref（下面的日频
+            # 参考网格）本身往 start_date 之前多延伸一段——group_rolling_
+            # sum_n_periods/group_shift_n_periods 统计"第几个报告期"是按
+            # daily_ref 里实际可见的 report_months 变化次数计的，不是按
+            # 日历天数；即使 _panel_ctx.py::_load_financial 已经把原始
+            # 财务取数范围往前扩（financial_start_dt），如果 daily_ref
+            # 自己没有对应那几个季度的行，report_months 里根本看不到那些
+            # 期次的变化点，一样数不出足够的历史期数。2026-08-12 修复：
+            # 之前只有下面的 WARMUP_MARGIN=50 个交易日（不到一个季度），
+            # compute()（不受这个窗口限制，直接读全量财报）跟
+            # compute_batch() 因此在窗口起点附近的头几个报告期系统性
+            # 不一致（真实回归：test_equivalence_financials_3.py 等文件
+            # 里约 20 个 TTM/N 期回看类因子在窗口头 3~4 个季度全部 NaN，
+            # compute() 却有真实值）。
+            count += _FINANCIAL_WARMUP_TRADING_DAYS
     from ..core.config import WARMUP_MARGIN
 
     fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
@@ -62,15 +109,17 @@ def get_or_create_ctx(
     raw = data_source.get_stock_daily(
         symbols, end_date=end_date, count=fetch_count, adjust="qfq"
     )
-    if not isinstance(raw, dict):
+    raw_dict = coerce_symbol_panel_to_dict(raw)
+    if raw_dict is None:
         logger.warning(
-            "get_stock_daily returned %s, expected dict — returning empty context",
+            "get_stock_daily returned %s, expected dict or symbol-keyed "
+            "DataFrame — returning empty context",
             type(raw).__name__,
         )
         return PanelContext(pd.DataFrame(), count=count, start_date=start_date)
     parts: list[pd.DataFrame] = []
     for sym in symbols:
-        df = raw.get(sym)
+        df = raw_dict.get(sym)
         if df is None or df.empty:
             continue
         from .base import FactorBase
@@ -135,7 +184,9 @@ def vec_to_wide(
 
     arr = np.asarray(result_vec, dtype=float)
     if arr.size == 0:
-        return pd.DataFrame(columns=["date", "symbol", name]) if name else pd.DataFrame()
+        return (
+            pd.DataFrame(columns=["date", "symbol", name]) if name else pd.DataFrame()
+        )
 
     dates_arr = pd.to_datetime(daily["date"].values)
     syms = daily["symbol"].to_numpy()

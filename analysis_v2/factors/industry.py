@@ -12,7 +12,7 @@ from __future__ import annotations
 from functools import lru_cache
 import pandas as pd
 
-from analysis_v2.data.abstract_data_source import DataSourceContext
+from analysis_v2.core.data_context import DataSourceContext
 
 from .base import FactorBase, FactorRegistry
 

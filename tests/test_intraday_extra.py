@@ -15,7 +15,7 @@ import pytest
 # Enable intraday factor loading (default is skipped for performance)
 os.environ.setdefault("ANALYSIS_SKIP_INTRADAY", "0")
 
-from analysis_v2.data.abstract_data_source import DataSourceContext
+from analysis_v2.core.data_context import DataSourceContext
 from analysis_v2.factors import FactorRegistry
 
 

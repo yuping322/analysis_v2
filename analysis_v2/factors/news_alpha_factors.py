@@ -319,7 +319,7 @@ class NewsPriceSentimentDivergence(VectorizedFactorBase):
             **kwargs,
         )
         z = ctx.bcast("news_sentiment_zscore").astype(float)
-        close = ctx.daily_sorted("close").to_numpy(dtype=float)
+        close = ctx.close.astype(float)
         close_5 = _rshift(close, ctx.gl, 5).to_numpy(dtype=float)
         ret_5d = np.where(close_5 > 0, close / close_5 - 1.0, 0.0)
         # 情感高但股价不涨 = divergence
@@ -354,7 +354,7 @@ class NewsPriceVolumeMismatch(VectorizedFactorBase):
             **kwargs,
         )
         vol = ctx.bcast("news_volume").astype(float)
-        close = ctx.daily_sorted("close").to_numpy(dtype=float)
+        close = ctx.close.astype(float)
         close_3 = _rshift(close, ctx.gl, 3).to_numpy(dtype=float)
         ret_3d = np.where(close_3 > 0, close / close_3 - 1.0, 0.0)
         from analysis_v2.indicators.kernels.group_rolling import rolling_mean as _rm
@@ -395,7 +395,7 @@ class NewsPriceHeatMismatch(VectorizedFactorBase):
             **kwargs,
         )
         vol = ctx.bcast("news_volume").astype(float)
-        close = ctx.daily_sorted("close").to_numpy(dtype=float)
+        close = ctx.close.astype(float)
         vol_ma5 = _rm(vol, ctx.gl, 5, 2).to_numpy(dtype=float)
         vol_ma20 = _rm(vol, ctx.gl, 20, 5).to_numpy(dtype=float)
         close_5 = _rshift(close, ctx.gl, 5).to_numpy(dtype=float)
@@ -432,7 +432,7 @@ class NewsAnalystUpgradeLag(VectorizedFactorBase):
             **kwargs,
         )
         rat = ctx.analyst("rating_score").astype(float)
-        close = ctx.daily_sorted("close").to_numpy(dtype=float)
+        close = ctx.close.astype(float)
         rat_prev = _rshift(rat, ctx.gl, 5).to_numpy(dtype=float)
         close_5 = _rshift(close, ctx.gl, 5).to_numpy(dtype=float)
         ret_5d = np.where(close_5 > 0, close / close_5 - 1.0, 0.0)
@@ -471,7 +471,7 @@ class NewsGoodNewsPriced(VectorizedFactorBase):
             **kwargs,
         )
         pr = ctx.bcast("news_positive_ratio").astype(float)
-        close = ctx.daily_sorted("close").to_numpy(dtype=float)
+        close = ctx.close.astype(float)
         pr_ma30 = _rm(pr, ctx.gl, 30, 5).to_numpy(dtype=float)
         close_5 = _rshift(close, ctx.gl, 5).to_numpy(dtype=float)
         ret_5d = np.where(close_5 > 0, close / close_5 - 1.0, 1.0)
@@ -509,7 +509,7 @@ class NewsBadNewsPriced(VectorizedFactorBase):
             **kwargs,
         )
         pr = ctx.bcast("news_positive_ratio").astype(float)
-        close = ctx.daily_sorted("close").to_numpy(dtype=float)
+        close = ctx.close.astype(float)
         pr_ma30 = _rm(pr, ctx.gl, 30, 5).to_numpy(dtype=float)
         close_5 = _rshift(close, ctx.gl, 5).to_numpy(dtype=float)
         ret_5d = np.where(close_5 > 0, close / close_5 - 1.0, -1.0)
@@ -548,7 +548,7 @@ class EventDrift5d(VectorizedFactorBase):
             **kwargs,
         )
         sm = ctx.bcast("news_sentiment_mean").astype(float)
-        close = ctx.daily_sorted("close").to_numpy(dtype=float)
+        close = ctx.close.astype(float)
         close_5 = _rshift(close, ctx.gl, 5).to_numpy(dtype=float)
         ret_5d = np.where(close_5 > 0, close / close_5 - 1.0, 0.0)
         sm_5 = _rshift(sm, ctx.gl, 5).to_numpy(dtype=float)
@@ -588,7 +588,7 @@ class EventDrift20d(VectorizedFactorBase):
             **kwargs,
         )
         sm = ctx.bcast("news_sentiment_mean").astype(float)
-        close = ctx.daily_sorted("close").to_numpy(dtype=float)
+        close = ctx.close.astype(float)
         close_20 = _rshift(close, ctx.gl, 20).to_numpy(dtype=float)
         sm_20 = _rshift(sm, ctx.gl, 20).to_numpy(dtype=float)
         ret_20d = np.where(close_20 > 0, close / close_20 - 1.0, 0.0)
@@ -725,7 +725,7 @@ class EventFreshness(VectorizedFactorBase):
         raw = sm * np.log1p(vol)
         from analysis_v2.indicators.kernels.group_rolling import rolling_mean as _rm
 
-        close = ctx.daily_sorted("close").to_numpy(dtype=float)
+        close = ctx.close.astype(float)
         result = _rm(raw, ctx.gl, 50, 10).to_numpy(dtype=float)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 

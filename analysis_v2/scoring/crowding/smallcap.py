@@ -69,7 +69,9 @@ def analyze_smallcap_crowding(
     n_factors = len(factor_list)
     n_pairs = n_factors * (n_factors - 1) // 2
 
-    avg_corr_series = {}
+    # 用两个名字：dict 累积、Series 消费。原来同一个名字先绑 dict 再绑 Series，
+    # mypy 按首次赋值定型，后面的 .dropna() 就成了"dict 没有 dropna"。
+    avg_corr_by_date: dict[object, float] = {}
     for idx in rolling_corrs.index.levels[0]:
         corr_mat = rolling_corrs.loc[idx].values
         triu = []
@@ -78,9 +80,9 @@ def analyze_smallcap_crowding(
                 v = corr_mat[i, j]
                 if np.isfinite(v):
                     triu.append(abs(v))
-        avg_corr_series[idx] = float(np.mean(triu)) if triu else 0.0
+        avg_corr_by_date[idx] = float(np.mean(triu)) if triu else 0.0
 
-    avg_corr_series = pd.Series(avg_corr_series).sort_index()
+    avg_corr_series = pd.Series(avg_corr_by_date).sort_index()
     all_corrs = avg_corr_series.dropna()
 
     if len(all_corrs) == 0:

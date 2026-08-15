@@ -56,10 +56,9 @@ logger = logging.getLogger("example.factor_reader")
 def _init() -> None:
     """初始化数据源"""
     try:
-        from analysis_v2.data.abstract_data_source import DataSourceContext
-        from analysis_v2.data.router import AutoDataSource
+        from analysis_v2.core.data_context import DataSourceContext
 
-        DataSourceContext.set_data_source(AutoDataSource())
+        DataSourceContext.get_data_source()
         logger.info("Data source initialized")
     except Exception as e:
         logger.warning("Failed to init data source: %s", e)

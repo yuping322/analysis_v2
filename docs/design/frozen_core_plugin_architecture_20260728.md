@@ -201,6 +201,12 @@ Loader 将其注册进 `router.py::_METHOD_SOURCE_STRATEGY`（:314）的对应�
 字段级多源合并（`data/merge_configs.py::TableMergeConfig`）同理：插件可以在表
 yaml 里声明 `trust_order` 和 `field_configs`，语义由内核解释。
 
+> **2026-08-13 更新**：`merge_configs.py` / `field_merge.py` 已删除。这套字段级
+> 合并只服务于 `router.py::AutoDataSource`（多源 fallback 时按 trust_order 拼
+> 字段），而 AutoDataSource 已在 P6-B1 随 router.py 退役——此后两个文件全仓库
+> 零消费者。上面这段描述的是设计意图，不是现存实现；若将来要恢复字段级合并，
+> 应在新栈 `data/sources/` 的调度层重做，而不是复活这两个文件。
+
 ## 5. 因子插件
 
 三种形态，**90% 的新因子应落在第一种**：

@@ -79,12 +79,38 @@ dev = [
     "pytest-cov>=4.0.0",
     "ruff>=0.1.0",
     "mypy>=1.0.0",
+    # 没有它，仓库里所有 pd.Series / pd.DataFrame 标注对 mypy 都等于 Any——
+    # 而数据/因子链路几乎每个函数都收发 DataFrame，等于类型检查在最需要的
+    # 地方全程关闭。装上后当场查出 pandas 3.0 移除的 API（stack(dropna=)
+    # 必崩、Series.reindex(columns=) 必崩），见
+    # tests/test_pandas3_api_regressions.py。
+    #
+    # 带 python_version 标记：pandas-stubs 3.x 只支持 >=3.11，而本项目
+    # requires-python 是 >=3.10。不为一个类型检查用的包收紧整个项目的支持
+    # 面——3.10 环境下装不上就是没有 stub，行为退回装它之前，不影响运行。
+    "pandas-stubs>=3.0.0; python_version >= '3.11'",
     "pre-commit>=3.0.0",
 ]
 
 # --- Composite: install everything ---
 all = [
     "analysis_v2[akshare,tushare,efinance,oss,talib,prod,pyqlib,ml,backtesting,viz,dev]",
+]
+
+[tool.uv]
+# akshare 在 Linux 上声明依赖 py-mini-racer>=0.6.0（PyPI 上这个包名已经
+# 停止维护，最新版本就是 0.6.0），而不是维护中的 mini-racer fork（akshare
+# 只在非 Linux 平台才要 mini-racer）。py-mini-racer 0.6.0 有个已知的 GC
+# 崩溃 bug（MiniRacer.__del__ 段错误，见
+# https://github.com/rubyjs/mini_racer/issues/216），会在拉真实 akshare
+# 数据成功后段错误杀掉整个解释器进程。两个包提供的是同一个 py_mini_racer
+# 导入命名空间（API 兼容），这里强制在所有平台上都用维护中的 mini-racer：
+# 第一条 override 让 py-mini-racer 的约束条件变成"仅当平台是一个不存在的
+# 值时才需要"，等于让它退出解析结果；第二条去掉 mini-racer 原本"仅非
+# Linux"的 marker，让它在 Linux 上也能装。
+override-dependencies = [
+    "py-mini-racer ; sys_platform == 'never_matches_any_platform'",
+    "mini-racer>=0.14.1",
 ]
 
 [tool.setuptools.packages.find]

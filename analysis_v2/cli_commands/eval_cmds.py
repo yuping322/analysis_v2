@@ -72,7 +72,7 @@ def _cmd_eval_facade(args: argparse.Namespace) -> int:
             elif method == "neutralized-ic":
                 value = compute_neutralized_ic(factor, returns).to_dict()
             elif method == "capacity":
-                from analysis_v2.evaluation.statistics.capacity_analysis import (
+                from analysis_v2.evaluation.statistics import (
                     estimate_trade_capacity_from_factor,
                 )
 
@@ -152,7 +152,7 @@ def _register_eval_aliases(sub: argparse._SubParsersAction) -> None:
         pe.set_defaults(handler=_cmd_event_study_alias, event_action=action)
 
 
-def register(subparsers: argparse._SubParsersAction) -> None:
+def register(subparsers: argparse._SubParsersAction) -> None:  # noqa: C901 - 本来就卡在阈值上（10），_cmd_diagnose 加一条名字校验就超了
     from .research import _cmd_html_report, _cmd_report_tear_sheet, _cmd_dedup
     from .factor._eval_cmds import _cmd_eval, register_eval_by_index
     from .factor._report_cmds import register as _register_report
@@ -366,6 +366,19 @@ def register(subparsers: argparse._SubParsersAction) -> None:
             if args.factors
             else []
         )
+        # 名字先过一遍注册表：打错名字和"这个因子确实没数据"原本都会走到
+        # 下面的空面板分支，被报成 `root_cause: data` + "跑 data sync backfill"
+        # ——建议完全跑偏（实测 `--factors momentum_20d`，真名是 `MOM20`）。
+        from analysis_v2.cli_commands.factor._cache_cmds import (  # noqa: PLC0415
+            _unknown_factor_error,
+            partial_cache_hint,
+        )
+
+        name_errs = [msg for n in factor_names if (msg := _unknown_factor_error(n))]
+        if name_errs:
+            print("\n".join(name_errs))
+            return 1
+
         data_h = LayerHealth("data", 1.0)
         if factor_names:
             sample = cache.get(factor_names[0], args.start, end)
@@ -406,10 +419,19 @@ def register(subparsers: argparse._SubParsersAction) -> None:
                 print(f"strategy 层检查跳过: {e}", file=sys.stderr)
 
         diag = diagnose_pipeline(data_h, factor_hs, strat_h)
+
+        # 面板空 + 缓存里全是 `_partial_*` 时，`root_cause: data` +
+        # "跑 data sync backfill" 的建议方向是错的——数据算出来了，只是被
+        # small-universe guard 重定向到了 FactorCache 不认的文件名。实测过
+        # 一次：31 只 × 243 个交易日刚算完，这里照样报 "panel is empty"。
+        recommendation = diag["recommendation"]
+        if diag["data"].score == 0.0 and (_hint := partial_cache_hint()):
+            recommendation = f"{recommendation}\n{_hint}"
+
         payload = {
             "summary_score": diag["summary_score"],
             "root_cause": diag["root_cause"],
-            "recommendation": diag["recommendation"],
+            "recommendation": recommendation,
             "data": {
                 "score": diag["data"].score,
                 "issues": diag["data"].issues,

@@ -17,7 +17,7 @@ _ANTI_PATTERNS: list[tuple[str, str, str, str]] = [
     (
         "import akshare / import tushare / import baostock",
         r"^\s*import\s+(akshare|tushare|baostock)",
-        "Use `from analysis_v2.data import AutoDataSource` or `analysis-v2 data sync`",
+        "Use `from analysis_v2.core.data_context import DataSourceContext` or `analysis-v2 data sync`",
         "high",
     ),
     (

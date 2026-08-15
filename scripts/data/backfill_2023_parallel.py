@@ -44,9 +44,8 @@ OUTPUT_DIR = "data_cache/factors"
 def _run_segment(args):
     """Worker function for multiprocessing.Pool."""
     ws, we, categories, output_dir = args
-    from analysis_v2.data.abstract_data_source import DataSourceContext
+    from analysis_v2.core.data_context import DataSourceContext
     from analysis_v2.data.session_cache import SessionDataSource
-    from analysis_v2.data.storage import StorageDataSource
     from analysis_v2.factor_batch.pipeline import run
     from analysis_v2.factor_batch.types import BatchConfig
 
@@ -55,7 +54,7 @@ def _run_segment(args):
         datetime.strptime(ws, "%Y-%m-%d") - timedelta(days=lookback_days * 2)
     ).strftime("%Y-%m-%d")
 
-    base_ds = StorageDataSource()
+    base_ds = DataSourceContext.get_data_source()
     total_days = (
         datetime.strptime(we, "%Y-%m-%d") - datetime.strptime(lb_start, "%Y-%m-%d")
     ).days

@@ -348,7 +348,7 @@ def run_heavy(output_dir: str | None = None) -> tuple[str, list]:
     random.seed(RANDOM_SEED)
     import pandas as pd
 
-    from analysis_v2.data.abstract_data_source import DataSourceContext
+    from analysis_v2.core.data_context import DataSourceContext
     from analysis_v2.data.mock_adapter import MockDataSource
     from analysis_v2.factors.base import FactorRegistry
 

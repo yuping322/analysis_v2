@@ -15,8 +15,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from ..core.data_context import DataSourceContext
 from ..core.types import DrawdownResult
-from ..data import get_stock_daily
 
 try:
     from dataclasses import dataclass
@@ -218,7 +218,7 @@ def portfolio_stop_loss_overlay(returns: pd.Series, threshold: float = -0.20, mi
 
 def monitor_drawdown(symbol: str, threshold: float = 0.1, end_date: str | None = None) -> dict:
     """Monitor drawdown for a single symbol using stored daily data."""
-    df = get_stock_daily(symbol, end_date=end_date, count=250)
+    df = DataSourceContext.get_data_source().get_stock_daily(symbol, end_date=end_date, count=250)
     if df.empty:
         return {"symbol": symbol, "current_drawdown": np.nan, "max_drawdown": np.nan, "exceeds_threshold": False, "alert": False}
     result = monitor_drawdown_from_prices(df["close"], threshold=threshold)

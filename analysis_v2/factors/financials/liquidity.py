@@ -121,9 +121,9 @@ class AccountReceivableTurnoverFactor(_SerialComputeBatchMixin, FactorBase):
         ar = ctx.fin("accounts_receivable")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
-        ar_lag1 = group_shift_n(ar, gl, ng, 1).to_numpy(dtype=float)
+        ar_lag1 = group_shift_n_periods(ar, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
         avg_ar = np.where(np.isnan(ar_lag1), ar, (ar + ar_lag1) / 2)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(np.abs(avg_ar) > 1e-12, revenue / avg_ar, np.nan)
@@ -214,9 +214,9 @@ class AccountsPayableTurnoverDaysFactor(_SerialComputeBatchMixin, FactorBase):
         ap = ctx.fin("accounts_payable")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
-        ap_lag1 = group_shift_n(ap, gl, ng, 1).to_numpy(dtype=float)
+        ap_lag1 = group_shift_n_periods(ap, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
         avg_ap = np.where(np.isnan(ap_lag1), ap, (ap + ap_lag1) / 2)
         with np.errstate(divide="ignore", invalid="ignore"):
             turnover = np.where(np.abs(avg_ap) > 1e-12, cost / avg_ap, np.nan)
@@ -705,9 +705,9 @@ class InventoryTurnoverFactor(FactorBase):
         inventory = ctx.fin("inventory")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
-        inv_lag1 = group_shift_n(inventory, gl, ng, 1).to_numpy(dtype=float)
+        inv_lag1 = group_shift_n_periods(inventory, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
         avg_inv = np.where(np.isnan(inv_lag1), inventory, (inventory + inv_lag1) / 2)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(np.abs(avg_inv) > 1e-12, cost / avg_inv, np.nan)
@@ -795,9 +795,9 @@ class InventoryTurnoverDaysFactor(FactorBase):
         inventory = ctx.fin("inventory")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
-        inv_lag1 = group_shift_n(inventory, gl, ng, 1).to_numpy(dtype=float)
+        inv_lag1 = group_shift_n_periods(inventory, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
         avg_inv = np.where(np.isnan(inv_lag1), inventory, (inventory + inv_lag1) / 2)
         with np.errstate(divide="ignore", invalid="ignore"):
             turnover = np.where(np.abs(avg_inv) > 1e-12, cost / avg_inv, np.nan)
@@ -1160,10 +1160,10 @@ class OperatingCycleFactor(FactorBase):
         ar = ctx.fin("accounts_receivable")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
-        inv_lag1 = group_shift_n(inventory, gl, ng, 1).to_numpy(dtype=float)
-        ar_lag1 = group_shift_n(ar, gl, ng, 1).to_numpy(dtype=float)
+        inv_lag1 = group_shift_n_periods(inventory, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
+        ar_lag1 = group_shift_n_periods(ar, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
         avg_inv = np.where(np.isnan(inv_lag1), inventory, (inventory + inv_lag1) / 2)
         avg_ar = np.where(np.isnan(ar_lag1), ar, (ar + ar_lag1) / 2)
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -1664,9 +1664,9 @@ class TotalAssetTurnoverFactor(FactorBase):
         total_assets = ctx.fin("total_assets")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
-        assets_lag1 = group_shift_n(total_assets, gl, ng, 1).to_numpy(dtype=float)
+        assets_lag1 = group_shift_n_periods(total_assets, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
         avg_assets = np.where(
             np.isnan(assets_lag1), total_assets, (total_assets + assets_lag1) / 2
         )

@@ -9,11 +9,12 @@
 
 from __future__ import annotations
 
-import os
 import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+from analysis_v2.core.config import TEMP_VALIDATION_DIR
 
 from .comparator import ALL_CONFIGS, compare_sources
 from .consistency import (
@@ -27,8 +28,12 @@ from .sources import available_sources, fetch_from_sources
 from .symbols import get_random_symbols
 from .trust import check_source_warnings, format_trust_matrix, generate_trust_matrix
 
-PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
-DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
+# 2026-08-13：原为 `PROJECT_ROOT = Path(__file__).resolve().parent.parent` +
+# 手工拼 "data_cache/temp/validation"。对 `analysis_v2/data_quality/*.py` 而言
+# `parent.parent` 是 `analysis_v2/` 而不是仓库根，报告实际落在
+# `analysis_v2/data_cache/temp/validation/`（包目录里多出一个 data_cache），
+# 与 CLAUDE.md「使用 core/config.py 常量、禁止硬编码路径」相悖。
+DEFAULT_OUTPUT_DIR = str(TEMP_VALIDATION_DIR)
 
 
 def _guess_recent_date() -> str:
@@ -265,7 +270,7 @@ def run_validation(
 
     if no_cache:
         try:
-            from analysis_v2.data import DataSourceContext
+            from analysis_v2.core.data_context import DataSourceContext
 
             ds = DataSourceContext.get_data_source()
             if hasattr(ds, "invalidate_cache"):

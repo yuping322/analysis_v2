@@ -168,11 +168,11 @@ class IncTotalRevenueYOYFactor(FactorBase):
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
         from analysis_v2.indicators.kernels.group_rolling import (
             _decumulate_quarterly,
-            group_shift_n,
+            group_shift_n_periods,
         )
 
         decum = _decumulate_quarterly(revenue, gl, ng, ctx.report_months, np.nan)
-        lagged = group_shift_n(decum, gl, ng, 4).to_numpy(dtype=float)
+        lagged = group_shift_n_periods(decum, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(
                 np.abs(lagged) > 1e-12,

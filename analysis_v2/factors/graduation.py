@@ -122,7 +122,7 @@ from __future__ import annotations
 import pandas as pd
 
 from analysis_v2.core.config import DEFAULT_COUNT
-from analysis_v2.data import get_stock_daily
+from analysis_v2.core.data_context import DataSourceContext
 from analysis_v2.factors.base import FactorBase, FactorRegistry
 
 
@@ -152,7 +152,7 @@ class {class_name}(FactorBase):
         from analysis_v2.factors.expression.compiler import compile_formula
 
         formula = compile_formula({expression!r})
-        df = get_stock_daily(symbol, end_date=end_date, count=DEFAULT_COUNT)
+        df = DataSourceContext.get_data_source().get_stock_daily(symbol, end_date=end_date, count=DEFAULT_COUNT)
         return formula(df)
 '''
 

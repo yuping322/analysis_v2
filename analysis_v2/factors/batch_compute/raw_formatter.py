@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.schemas import build_flatten_config as _build_flatten_config
-from analysis_v2.data.abstract_data_source import DataSourceContext
+from analysis_v2.core.data_context import DataSourceContext
 
 logger = logging.getLogger(__name__)
 

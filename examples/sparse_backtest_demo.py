@@ -23,8 +23,7 @@ from analysis_v2.backtesting.sparse_signal import (
     read_strategy_csvs,
 )
 from analysis_v2.core.config import TEMP_DIR
-from analysis_v2.schemas import TABLES
-from analysis_v2.data.storage import StorageDataSource
+from analysis_v2.core.data_context import DataSourceContext
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
@@ -48,13 +47,13 @@ for f in files:
 stocks = sorted(all_stocks)
 print(f"  {len(files)} signal files, {len(stocks)} unique stocks")
 
-# ── 2. 通过 StorageDataSource 读取本地 OHLCV 缓存 ──
+# ── 2. 通过 DataSourceContext 默认数据源读取本地 OHLCV 缓存 ──
 print()
 print("=" * 60)
 print("  Step 2: Loading OHLCV from local cache")
 print("=" * 60)
 
-ds = StorageDataSource(table_registry=TABLES)
+ds = DataSourceContext.get_data_source()
 all_ohlcv = []
 failed = 0
 for i, sym in enumerate(stocks):
@@ -63,7 +62,7 @@ for i, sym in enumerate(stocks):
             symbol=sym, start_date="2024-01-01", end_date="2026-12-31"
         )
         if df is not None and not df.empty:
-            # StorageDataSource returns DataFrame with date as index and date column
+            # 数据源返回 DataFrame with date as index and date column
             if "symbol" not in df.columns:
                 df["symbol"] = sym
             all_ohlcv.append(df)

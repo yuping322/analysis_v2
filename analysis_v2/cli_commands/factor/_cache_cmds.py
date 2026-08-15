@@ -13,8 +13,13 @@ Usage:
 
 from __future__ import annotations
 
-
 import pandas as pd
+
+# `factor monitor` 的判定阈值。取值依据见 _cmd_monitor 里的注释：坏缓存实测
+# 覆盖率 0.2%、诚实 NaN 99.8%、冻结比 88%~100%，正常批算应当远离这些数字。
+_MIN_SYMBOL_COVERAGE = 0.5
+_MAX_NAN_RATIO = 0.9
+_MAX_FROZEN_RATIO = 0.5
 
 
 def register_cache(subparsers) -> None:
@@ -98,11 +103,46 @@ def _get_cache(start: str | None, end: str | None):
     return cache, s, e
 
 
+def _unknown_factor_error(name: str) -> str | None:
+    """名字压根没注册过 → 返回可打印的报错；名字是对的 → None。
+
+    这两种情况原本共用一句 `No data for '<name>' in <s> → <e>` 且都 return 0：
+    **打错因子名和"这个因子在该区间没缓存"完全无法区分**。前者是用户错误，
+    后者是数据状态，处置方式和退出码都不该一样。
+    """
+    from analysis_v2.factors import FactorRegistry  # noqa: PLC0415
+
+    try:
+        FactorRegistry.get(name)
+    except ValueError:
+        pass  # 确实不认识，往下走报错分支
+    else:
+        return None
+    # 用 get() 而不是 `name in list_factors()`：前者认别名、也会触发 lazy loader
+    known = FactorRegistry.list_factors()
+    near = [k for k in known if name.lower() in k.lower() or k.lower() in name.lower()]
+    hint = f"；是不是想要：{', '.join(sorted(near)[:5])}" if near else ""
+    return (
+        f"未知因子 '{name}'（{len(known)} 个已注册因子里没有这个名字）{hint}\n"
+        f"用 `analysis-v2 factor list` 看全部注册因子，"
+        f"`analysis-v2 factor list-cached` 看哪些有缓存数据。"
+    )
+
+
 def _cmd_get(args) -> int:
     cache, s, e = _get_cache(args.start, args.end)
+    err = _unknown_factor_error(args.name)
+    if err:
+        print(err)
+        return 1
     panel = cache.get(args.name, s, e)
     if panel.empty:
         print(f"No data for '{args.name}' in {s} → {e}")
+        print(
+            f"（'{args.name}' 是已注册因子，只是这个区间没有缓存数据——"
+            f"用 `analysis-v2 factor list-cached --start {s} --end {e}` "
+            f"看该区间有哪些因子，或先跑 `analysis-v2 factor pool` 算出来）"
+        )
         return 0
     if args.out == "table":
         print(f"{args.name}: {panel.shape[0]} days × {panel.shape[1]} symbols")
@@ -119,6 +159,10 @@ def _cmd_get(args) -> int:
 def _cmd_get_many(args) -> int:
     cache, s, e = _get_cache(args.start, args.end)
     names = [n.strip() for n in args.names.split(",")]
+    errs = [msg for n in names if (msg := _unknown_factor_error(n))]
+    if errs:
+        print("\n".join(errs))
+        return 1
     panels = cache.get_many(names, s, e)
     if not panels:
         print(f"No data for any factor in {s} → {e}")
@@ -131,6 +175,10 @@ def _cmd_get_many(args) -> int:
 def _cmd_with_returns(args) -> int:
     cache, s, e = _get_cache(args.start, args.end)
     names = [n.strip() for n in args.names.split(",")]
+    errs = [msg for n in names if (msg := _unknown_factor_error(n))]
+    if errs:
+        print("\n".join(errs))
+        return 1
     factors, returns = cache.with_returns(names, s, e)
     if not factors:
         print(f"No factor data in {s} → {e}")
@@ -211,6 +259,69 @@ def _cmd_rank(args) -> int:
     return 0
 
 
+def partial_cache_hint() -> str | None:
+    """缓存里只有 `_partial_*` 时的提示语；没有就返回 None。
+
+    小样本批算（行数 < 阈值）会被 small-universe guard 重定向成
+    `_partial_factors_*.parquet`，**不覆盖全市场正式文件**——这是刻意保护
+    （见 docs/reference/data_sync_runbook.md §9.3）。但 `FactorCache` 的
+    `list_available()`/`get()` 只认正式的 `factors_*.parquet`，于是刚算完的
+    因子在它们眼里等于不存在，报出来是"空面板 / 没数据"，很容易被误判成
+    上游缺数据（`eval diagnose` 就会建议"跑 data sync backfill"，方向全错）。
+    """
+    from pathlib import Path  # noqa: PLC0415
+
+    from analysis_v2.core.config import FACTOR_CACHE_DIR  # noqa: PLC0415
+
+    root = Path(FACTOR_CACHE_DIR)
+    if not root.exists():
+        return None
+    n = sum(1 for _ in root.rglob("_partial_factors_*.parquet"))
+    if not n:
+        return None
+    return (
+        f"注意：因子缓存里有 {n} 个 `_partial_*.parquet`，但没有对应的正式文件。"
+        f"小样本批算会被 small-universe guard 重定向到这里以免覆盖全市场文件"
+        f"（见 docs/reference/data_sync_runbook.md §9.3），而 FactorCache 只认"
+        f"正式的 `factors_*.parquet`——所以这里报的「没数据」可能是这个原因，"
+        f"不一定是上游缺数。"
+    )
+
+
+def panel_health_issues(name: str, panel: pd.DataFrame, n_universe: int) -> list[str]:
+    """一个因子面板的健康问题清单（空 = 健康）。
+
+    `n_universe` 是**缓存文件里的 symbol 总数**，不是面板自己的列数——这是
+    整个检查的关键。见 `_cmd_monitor` 里的说明。
+    """
+    if panel.empty:
+        return [f"  {name}: empty panel"]
+
+    if n_universe:
+        coverage = panel.shape[1] / n_universe
+        if coverage < _MIN_SYMBOL_COVERAGE:
+            return [
+                f"  {name}: 只覆盖 {panel.shape[1]}/{n_universe} 只 "
+                f"({coverage:.1%})——缓存里其余 symbol 全是 NaN"
+            ]
+
+    denom = panel.shape[0] * (n_universe or panel.shape[1])
+    nan_ratio = 1 - panel.notna().sum().sum() / denom
+    if nan_ratio > _MAX_NAN_RATIO:
+        return [f"  {name}: {nan_ratio:.0%} NaN（按全 universe 算）"]
+
+    # 值在日期间不动 = 算错了或者写进去的是陈旧快照。坏缓存里 ema_* 系列的
+    # 冻结比是 100%，纯 NaN 比例检查一条都发现不了。
+    if panel.shape[0] > 1:
+        unchanged = float((panel.diff().iloc[1:].abs().sum(axis=1) == 0).mean())
+        if unchanged > _MAX_FROZEN_RATIO:
+            return [
+                f"  {name}: {unchanged:.0%} 的相邻交易日取值完全不变——"
+                f"疑似陈旧缓存或计算未真正执行"
+            ]
+    return []
+
+
 def _cmd_monitor(args) -> int:
     from pathlib import Path
 
@@ -224,22 +335,40 @@ def _cmd_monitor(args) -> int:
     cache, s, e = _get_cache(args.start, args.end)
     available = cache.list_available(s, e)
 
+    # 分母必须是缓存文件里的 symbol universe，不能是透视面板自己的列数。
+    # 2026-08-14 实测：整个 factors/ 缓存每个因子只有 4/1992 只有值、且取值
+    # 在 120 个日期里基本冻结，而这里原来报的是 "All 25 cached factors look
+    # healthy"——因为 `cache.get()` 返回的面板早就把全 NaN 的 symbol 丢掉了，
+    # `panel.isna()` 算出来是 0%。分母错了，检查就成了摆设。
+    universe = cache.symbol_universe(s, e)
+    n_universe = len(universe)
+
+    # 一个因子都没检查过 ≠ 健康。原来这里会打印
+    # `All 0 cached factors look healthy` 然后 return 0——空集上的全称命题恒真，
+    # 跟"检查过了，都没问题"在输出和退出码上完全一样。
+    #
+    # 2026-08-14 实测触发路径：小样本批算（31 只 < 1000 行阈值）被
+    # small-universe guard 重定向成 `_partial_*.parquet`，而 `list_available`
+    # 只认正式的 `factors_*.parquet`，于是明明刚算出 243 个交易日 × 66 个因子，
+    # monitor 说 "All 0 ... healthy"。
+    if not available:
+        print(
+            f"{s} ~ {e} 区间内没有任何正式因子缓存可检查——**没有检查通过，是无可检查**。"
+        )
+        hint = partial_cache_hint()
+        print(hint or "先跑 `analysis-v2 factor factor-batch` 生成因子缓存。")
+        return 1
+
     issues = []
     for name in available:
-        panel = cache.get(name, s, e)
-        if panel.empty:
-            issues.append(f"  {name}: empty panel")
-            continue
-        nan_ratio = panel.isna().sum().sum() / (panel.shape[0] * panel.shape[1])
-        if nan_ratio > 0.9:
-            issues.append(f"  {name}: {nan_ratio:.0%} NaN")
+        issues.extend(panel_health_issues(name, cache.get(name, s, e), n_universe))
 
     if issues:
-        print(f"Issues ({len(issues)}):")
+        print(f"Issues ({len(issues)}/{len(available)}), universe={n_universe}:")
         for i in issues:
             print(i)
-    else:
-        print(f"All {len(available)} cached factors look healthy")
+        return 1
+    print(f"All {len(available)} cached factors look healthy (universe={n_universe})")
     return 0
 
 

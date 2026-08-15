@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.data.abstract_data_source import DataSourceContext
+from analysis_v2.core.data_context import DataSourceContext
 from analysis_v2.factors.base import FactorRegistry
 from analysis_v2.factors.barra import BABFactor
 from analysis_v2.factors.events import SUEFactor

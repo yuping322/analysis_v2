@@ -844,16 +844,16 @@ def _phase_raw(
         return
 
     # ── 初始化 SessionDataSource 加速 raw_ 数据读取 ──
-    from ..data.abstract_data_source import DataSourceContext
+    from ..core.data_context import DataSourceContext
     from ..data.session_cache import SessionDataSource
-    from ..data.storage import StorageDataSource
+    from ..data import build_production_view
 
     current_ds = DataSourceContext.get_data_source()
     restore = False
     t = time.time()
     if not isinstance(current_ds, SessionDataSource):
         session_ds = SessionDataSource(
-            StorageDataSource(),
+            build_production_view(),
             config.symbols,
             end_date=dates[-1],
         )
@@ -933,7 +933,7 @@ def _phase_cross_sectional(
         ", ".join(f.name for f in cross_factors),
     )
 
-    from ..data.abstract_data_source import DataSourceContext
+    from ..core.data_context import DataSourceContext
 
     data_source = DataSourceContext.get_data_source()
     min_stocks = 30

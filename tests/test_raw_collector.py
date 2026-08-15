@@ -81,17 +81,10 @@ class TestPollOnceIdempotent:
             lambda _self: _fake_ak_flash_df(),
         )
 
-        # _load_recent_hashes() does `from analysis_v2.data.storage import
-        # StorageDataSource` as a *local* import, so patch it at the source
-        # module — the local import re-resolves the name at call time and
-        # picks up this patched subclass pointed at the same tmp base_dir.
-        import analysis_v2.data.storage as storage_mod
-
-        class _PatchedStorageDataSource(storage_mod.StorageDataSource):
-            def __init__(self):
-                super().__init__(base_dir=str(tmp_path / "market_data"))
-
-        monkeypatch.setattr(storage_mod, "StorageDataSource", _PatchedStorageDataSource)
+        # _load_recent_hashes() 现在直接用 self._manager.read(...)（P6-B1，
+        # 2026-08-07，见 raw_collector.py 同名方法 docstring），跟上面覆盖的
+        # collector._manager 指向同一个 tmp base_dir，不需要再额外 patch
+        # StorageDataSource（该类已随 storage.py 物理删除）。
 
         n1 = collector.poll_once()
         assert n1 == 2
@@ -124,28 +117,10 @@ class TestPollOnceIdempotent:
         assert collector.poll_once() == 0
 
 
-class TestFetchAkFlashPubTsFallback:
-    def test_sina_like_shape_no_pub_date_column(self, monkeypatch):
-        """sina 形态: title==content, 只有 pub_time 无 pub_date, 不应报错。"""
-        from analysis_v2.data.akshare_adapter import AKShareDataSource
-
-        df = pd.DataFrame(
-            {
-                "source_id": ["sina"],
-                "source": ["新浪财经"],
-                "title": ["市场传闻某公司获得重大订单"],
-                "content": ["市场传闻某公司获得重大订单"],
-                "pub_time": pd.to_datetime(["2024-01-15 20:00:00"]),
-            }
-        )
-
-        def _fake_get_news_flash(self, sources=None, start_date=None, end_date=None):
-            return df
-
-        monkeypatch.setattr(AKShareDataSource, "get_news_flash", _fake_get_news_flash)
-
-        c = RawNewsCollector(ak_sources=["sina"], use_tushare=False)
-        out = c._fetch_ak_flash()
-        assert not out.empty
-        assert "pub_ts" in out.columns
-        assert out["pub_ts"].notna().all()
+# 2026-08-10：TestFetchAkFlashPubTsFallback（靠 monkeypatch
+# AKShareDataSource.get_news_flash 注入假数据来测 _fetch_ak_flash 的
+# pub_ts 兜底逻辑）随 akshare_adapter.py 按用户指示直接删除，不迁移——
+# akshare_adapter.py 已不存在，_fetch_ak_flash 里的 import 现在总是
+# ModuleNotFoundError（被 raw_collector.py 自己的 except 吞掉），这个
+# monkeypatch 技巧再也无法注入数据，测的代码路径本身在生产里也已失效
+# （见 raw_collector.py 模块 docstring）。

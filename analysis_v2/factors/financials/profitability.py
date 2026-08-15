@@ -1377,17 +1377,17 @@ class IncReturnFactor(FactorBase):
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
         from analysis_v2.indicators.kernels.group_rolling import (
             _decumulate_quarterly,
-            group_shift_n,
+            group_shift_n_periods,
         )
 
         decum_np = _decumulate_quarterly(np_profit, gl, ng, ctx.report_months, np.nan)
-        te_lag1 = group_shift_n(te, gl, ng, 1).to_numpy(dtype=float)
+        te_lag1 = group_shift_n_periods(te, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
         avg_eq = np.where(np.isnan(te_lag1), te, (te + te_lag1) / 2)
         with np.errstate(divide="ignore", invalid="ignore"):
             roe_q = np.where(
                 np.abs(avg_eq) > 1e-12, decum_np / avg_eq * 4 * 100, np.nan
             )
-        roe_lag4 = group_shift_n(roe_q, gl, ng, 4).to_numpy(dtype=float)
+        roe_lag4 = group_shift_n_periods(roe_q, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
         result = roe_q - roe_lag4
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -1805,9 +1805,9 @@ class NetOperateCashflowGrowthRateFactor(FactorBase):
         ocf_ttm = ctx.fin_ttm("operating_cash_flow")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
-        ocf_lag4 = group_shift_n(ocf_ttm, gl, ng, 4).to_numpy(dtype=float)
+        ocf_lag4 = group_shift_n_periods(ocf_ttm, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(
                 np.abs(ocf_lag4) > 1e-12,
@@ -2127,15 +2127,15 @@ class NonOperatingNetProfitTTMFactor(FactorBase):
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
         from analysis_v2.indicators.kernels.group_rolling import (
             _decumulate_quarterly,
-        )
-        from analysis_v2.indicators.kernels.group_rolling import (
-            rolling_sum as _rsum,
+            group_rolling_sum_n_periods,
         )
 
         decum = _decumulate_quarterly(
             non_op_combined, gl, ng, ctx.report_months, np.nan
         )
-        result = _rsum(decum, gl, 4, 4)
+        result = group_rolling_sum_n_periods(
+            decum, gl, ng, ctx.report_months, 4, 4
+        ).to_numpy(dtype=float)
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
 @FactorRegistry.register(
@@ -2752,11 +2752,11 @@ class RNOATTMFactor(FactorBase):
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
         from analysis_v2.indicators.kernels.group_rolling import (
-            group_shift_n,
+            group_shift_n_periods,
         )
 
         ttm_op_profit = ctx.fin_ttm("total_profit")
-        noa_lag4 = group_shift_n(net_operating_assets, gl, ng, 4).to_numpy(dtype=float)
+        noa_lag4 = group_shift_n_periods(net_operating_assets, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
         avg_noa = np.where(
             np.isnan(noa_lag4),
             net_operating_assets,
@@ -2849,10 +2849,10 @@ class ROAEBITTTMFactor(FactorBase):
         total_assets = ctx.fin("total_assets")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
         ttm_ebit = ctx.fin_ttm("total_profit")
-        assets_lag4 = group_shift_n(total_assets, gl, ng, 4).to_numpy(dtype=float)
+        assets_lag4 = group_shift_n_periods(total_assets, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
         avg_assets = np.where(
             np.isnan(assets_lag4), total_assets, (total_assets + assets_lag4) / 2
         )
@@ -2866,25 +2866,18 @@ class ROAPctFactor(FactorBase):
     category = "financial"
     description = "总资产收益率%（净利润 / 总资产 * 100）"
     detail = (
-        "数据来源：财务指标表 (roa)，回退到利润表+资产负债表手动计算\n"
-        "构造/计算方法：\n1. 平均总资产 = (本期总资产 + 上期总资产) / 2\n2. 单季ROA = 净利润 / 平均总资产\n3. 年化ROA% = 单季ROA × 4 × 100\n4. 优先取财务指标表roa字段，回退手动计算\n"
+        "数据来源：利润表 (income: net_profit) + 资产负债表 (balance: total_assets)\n"
+        "构造/计算方法：\n1. 单季净利润 = 去累计化处理（Q1直接取值，Q2/Q3/Q4 = 当期累计值 - 上期累计值）\n2. 平均总资产 = (本期总资产 + 上期总资产) / 2\n3. 单季ROA = 单季净利润 / 平均总资产\n4. 年化ROA% = 单季ROA × 4 × 100\n"
         "经济含义：总资产收益率（百分比年化）\n"
         "符号处理/解读：值越高总资产回报率越高\n"
-        "缺失处理：优先取财务指标，不可用时回退手动计算\n"
+        "缺失处理：数据不足时返回空序列\n"
         "使用场景/局限：衡量企业整体资产利用效率"
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        indicators = self.data_source.get_finance_indicators(symbol, end_date=end_date)
-        if not indicators.empty and "roa" in indicators.columns:
-            series = pd.to_numeric(indicators["roa"], errors="coerce") * 100
-            if end_date:
-                series = series[series.index <= pd.Timestamp(end_date)]
-            count = kwargs.get("count")
-            if count is not None and count > 0:
-                series = series.tail(count)
-            return series
-
+        # 2026-08-11：不再优先取财务指标表 roa 字段，理由同 ROEPctFactor.
+        # compute 的同日注释——统一走手动计算，与 compute_batch() 及同文件
+        # roa_q（ROAQFactor.compute）保持一致。
         income = self.data_source.get_financial(
             symbol, table="income", period="quarterly"
         )
@@ -2908,8 +2901,12 @@ class ROAPctFactor(FactorBase):
         avg_assets = (
             total_assets.loc[common_idx] + total_assets.loc[common_idx].shift(1)
         ) / 2
-        # Annualize quarterly ROA to match indicator path
-        series = safe_divide(net_profit.loc[common_idx], avg_assets) * 4 * 100
+        # net_profit 是累计 YTD 值，annualize 前需去累计化（同 roe_pct 的修复，
+        # 见 ROEPctFactor.compute 的注释；2026-08-10 修复）。
+        is_q1 = net_profit.loc[common_idx].index.month == 3
+        single_q_np = net_profit.loc[common_idx].diff()
+        single_q_np[is_q1] = net_profit.loc[common_idx][is_q1]
+        series = safe_divide(single_q_np, avg_assets) * 4 * 100
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]
@@ -2944,16 +2941,21 @@ class ROAPctFactor(FactorBase):
         total_assets = ctx.fin("total_assets")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import (
+            _decumulate_quarterly,
+            group_shift_n_periods,
+        )
 
-        assets_lag1 = group_shift_n(total_assets, gl, ng, 1).to_numpy(dtype=float)
+        # 同上：net_profit 累计 YTD 值需先去累计化再 annualize。
+        decum_np = _decumulate_quarterly(net_profit, gl, ng, ctx.report_months, np.nan)
+        assets_lag1 = group_shift_n_periods(total_assets, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
         avg_assets = np.where(
             np.isnan(assets_lag1), total_assets, (total_assets + assets_lag1) / 2
         )
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(
                 np.abs(avg_assets) > 1e-12,
-                net_profit / avg_assets * 4 * 100,
+                decum_np / avg_assets * 4 * 100,
                 np.nan,
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -3040,10 +3042,10 @@ class ROATTMFactor(FactorBase):
         total_assets = ctx.fin("total_assets")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
         ttm_profit = ctx.fin_ttm("net_profit")
-        assets_lag4 = group_shift_n(total_assets, gl, ng, 4).to_numpy(dtype=float)
+        assets_lag4 = group_shift_n_periods(total_assets, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
         avg_assets = np.where(
             np.isnan(assets_lag4), total_assets, (total_assets + assets_lag4) / 2
         )
@@ -3138,9 +3140,9 @@ class ROEFactor(FactorBase):
         equity = ctx.fin("total_equity")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
-        equity_lag1 = group_shift_n(equity, gl, ng, 1).to_numpy(dtype=float)
+        equity_lag1 = group_shift_n_periods(equity, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
         avg_equity = np.where(np.isnan(equity_lag1), equity, (equity + equity_lag1) / 2)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(
@@ -3154,25 +3156,22 @@ class ROEPctFactor(FactorBase):
     category = "financial"
     description = "净资产收益率%（净利润 / 净资产 * 100）"
     detail = (
-        "数据来源：财务指标表 (roe)，回退到利润表+资产负债表手动计算\n"
-        "构造/计算方法：\n1. 平均净资产 = (本期净资产 + 上期净资产) / 2\n2. 单季ROE = 净利润 / 平均净资产\n3. 年化ROE% = 单季ROE × 4 × 100\n4. 优先取财务指标表roe字段，回退手动计算\n"
+        "数据来源：利润表 (income: net_profit) + 资产负债表 (balance: total_equity)\n"
+        "构造/计算方法：\n1. 单季净利润 = 去累计化处理（Q1直接取值，Q2/Q3/Q4 = 当期累计值 - 上期累计值）\n2. 平均净资产 = (本期净资产 + 上期净资产) / 2\n3. 单季ROE = 单季净利润 / 平均净资产\n4. 年化ROE% = 单季ROE × 4 × 100\n"
         "经济含义：净资产收益率（百分比年化）\n"
         "符号处理/解读：值越高股东回报率越高\n"
-        "缺失处理：优先取财务指标，不可用时回退手动计算\n"
+        "缺失处理：数据不足时返回空序列\n"
         "使用场景/局限：核心盈利指标，杜邦分析的核心"
     )
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
-        indicators = self.data_source.get_finance_indicators(symbol, end_date=end_date)
-        if not indicators.empty and "roe" in indicators.columns:
-            series = pd.to_numeric(indicators["roe"], errors="coerce") * 100
-            if end_date:
-                series = series[series.index <= pd.Timestamp(end_date)]
-            count = kwargs.get("count")
-            if count is not None and count > 0:
-                series = series.tail(count)
-            return series
-
+        # 2026-08-11：不再优先取财务指标表 roe 字段——那条分支只在 compute()
+        # 里存在，compute_batch()（下面）从来没有对应的指标面板读取路径，
+        # 两者对同一因子会算出不同结果，破坏 compute/compute_batch 等价性
+        # 不变量（见 tests/test_compute_batch_equivalence.py）。2026-08-10
+        # 的去累计化修复已经用真实数据验证过：手动计算结果（000001.SZ
+        # 2025-12-31）与 tushare 官方 roe 指标基本一致，指标分支不再必要——
+        # 统一走手动计算，与同文件 roe_q（ROEQFactor.compute）做法一致。
         income = self.data_source.get_financial(
             symbol, table="income", period="quarterly"
         )
@@ -3196,8 +3195,16 @@ class ROEPctFactor(FactorBase):
         avg_equity = (
             total_equity.loc[common_idx] + total_equity.loc[common_idx].shift(1)
         ) / 2
-        # Annualize quarterly ROE to match indicator path
-        series = safe_divide(net_profit.loc[common_idx], avg_equity) * 4 * 100
+        # net_profit 是 tushare 累计 YTD 值（Q2/Q3/Q4 都是当年至今累计，不是
+        # 单季度）；2026-08-10 修复：之前直接拿累计值 ×4 annualize，Q4 会把
+        # 全年利润再乘 4，roe_pct 严重失真（真实数据验证：000001.SZ
+        # 2025-12-31 算出 29.8%，而 tushare 官方 roe 指标是 8.15%）。
+        # 去累计化：Q1 直接取值，Q2/Q3/Q4 = 当期累计 - 上期累计——与同文件
+        # roe_q（ROEQFactor.compute）已有的正确做法一致。
+        is_q1 = net_profit.loc[common_idx].index.month == 3
+        single_q_np = net_profit.loc[common_idx].diff()
+        single_q_np[is_q1] = net_profit.loc[common_idx][is_q1]
+        series = safe_divide(single_q_np, avg_equity) * 4 * 100
 
         if end_date:
             series = series[series.index <= pd.Timestamp(end_date)]
@@ -3232,14 +3239,20 @@ class ROEPctFactor(FactorBase):
         equity = ctx.fin("total_equity")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import (
+            _decumulate_quarterly,
+            group_shift_n_periods,
+        )
 
-        equity_lag1 = group_shift_n(equity, gl, ng, 1).to_numpy(dtype=float)
+        # 同上：net_profit 是累计 YTD 值，annualize 前必须先去累计化
+        # （与 roe_q 的 compute_batch 做法一致）。
+        decum_np = _decumulate_quarterly(net_profit, gl, ng, ctx.report_months, np.nan)
+        equity_lag1 = group_shift_n_periods(equity, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
         avg_equity = np.where(np.isnan(equity_lag1), equity, (equity + equity_lag1) / 2)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(
                 np.abs(avg_equity) > 1e-12,
-                net_profit / avg_equity * 4 * 100,
+                decum_np / avg_equity * 4 * 100,
                 np.nan,
             )
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
@@ -3343,11 +3356,11 @@ class ROEQFactor(FactorBase):
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
         from analysis_v2.indicators.kernels.group_rolling import (
             _decumulate_quarterly,
-            group_shift_n,
+            group_shift_n_periods,
         )
 
         decum_np = _decumulate_quarterly(np_profit, gl, ng, ctx.report_months, np.nan)
-        te_lag1 = group_shift_n(te, gl, ng, 1).to_numpy(dtype=float)
+        te_lag1 = group_shift_n_periods(te, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
         avg_eq = np.where(np.isnan(te_lag1), te, (te + te_lag1) / 2)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(np.abs(avg_eq) > 1e-12, decum_np / avg_eq * 4, np.nan)
@@ -3444,11 +3457,11 @@ class ROAQFactor(FactorBase):
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
         from analysis_v2.indicators.kernels.group_rolling import (
             _decumulate_quarterly,
-            group_shift_n,
+            group_shift_n_periods,
         )
 
         decum_np = _decumulate_quarterly(np_profit, gl, ng, ctx.report_months, np.nan)
-        ta_lag1 = group_shift_n(ta, gl, ng, 1).to_numpy(dtype=float)
+        ta_lag1 = group_shift_n_periods(ta, gl, ng, ctx.report_months, 1).to_numpy(dtype=float)
         avg_ta = np.where(np.isnan(ta_lag1), ta, (ta + ta_lag1) / 2)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(np.abs(avg_ta) > 1e-12, decum_np / avg_ta * 4, np.nan)
@@ -3553,10 +3566,10 @@ class ROICTTMFactor(FactorBase):
         invested_capital = equity + liabilities - accounts_payable
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
         ttm_ebit = ctx.fin_ttm("total_profit")
-        ic_lag4 = group_shift_n(invested_capital, gl, ng, 4).to_numpy(dtype=float)
+        ic_lag4 = group_shift_n_periods(invested_capital, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
         avg_ic = np.where(
             np.isnan(ic_lag4), invested_capital, (invested_capital + ic_lag4) / 2
         )
@@ -3812,9 +3825,9 @@ class TotalProfitGrowthRateFactor(FactorBase):
         tp_ttm = ctx.fin_ttm("total_profit")
         gl = ctx.gl
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
-        from analysis_v2.indicators.kernels.group_rolling import group_shift_n
+        from analysis_v2.indicators.kernels.group_rolling import group_shift_n_periods
 
-        tp_ttm_lag4 = group_shift_n(tp_ttm, gl, ng, 4).to_numpy(dtype=float)
+        tp_ttm_lag4 = group_shift_n_periods(tp_ttm, gl, ng, ctx.report_months, 4).to_numpy(dtype=float)
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.where(
                 np.abs(tp_ttm_lag4) > 1e-12,

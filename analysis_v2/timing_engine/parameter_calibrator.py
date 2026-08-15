@@ -160,14 +160,14 @@ class ParameterCalibrator:
         self, df: pd.DataFrame, symbol: str, end_date: str | None
     ) -> tuple:
         """Convert signal DataFrame to SignalEvents and extract bars."""
-        from ..data.abstract_data_source import DataSourceContext
+        from ..core.data_context import DataSourceContext
 
         try:
             ds = DataSourceContext.get_data_source()
         except RuntimeError:
-            from ..data.router import AutoDataSource
+            from ..data import build_production_view
 
-            ds = AutoDataSource()
+            ds = build_production_view()
             DataSourceContext.set_data_source(ds)
 
         ddf = ds.get_stock_daily(symbol, end_date=end_date, count=120)

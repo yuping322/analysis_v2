@@ -17,7 +17,7 @@ import pandas as pd
 import pytest
 
 import analysis_v2.factors.momentum as _mom
-from analysis_v2.data.abstract_data_source import DataSourceContext
+from analysis_v2.core.data_context import DataSourceContext
 from analysis_v2.data.mock_adapter import MockDataSource
 from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 from analysis_v2.factors.base import FactorRegistry
@@ -355,7 +355,7 @@ class TestRank1mFactor:
     def test_multi_date_panel_with_start_date(self) -> None:
         """传入 start_date 应返回区间内每个交易日一行，而不是只有 end_date 一行。"""
         f = FactorRegistry.get("rank_1m")
-        import analysis_v2.data.abstract_data_source as ds_mod
+        import analysis_v2.core.data_context as ds_mod
 
         ds_mod.DataSourceContext.set_data_source(_make_rank_1m_fixture())
         try:
@@ -376,7 +376,7 @@ class TestRank1mFactor:
     def test_lower_value_means_stronger_momentum(self) -> None:
         """数值越低动量越强：A(涨幅最大) 的 rank_1m 应小于 C(跌幅最大)。"""
         f = FactorRegistry.get("rank_1m")
-        import analysis_v2.data.abstract_data_source as ds_mod
+        import analysis_v2.core.data_context as ds_mod
 
         ds_mod.DataSourceContext.set_data_source(_make_rank_1m_fixture())
         try:

@@ -73,7 +73,7 @@ def phase2_derived_columns():
     logger.info("Phase 2: 计算衍生列")
 
     result = subprocess.run(
-        [sys.executable, "-m", "analysis_v2.data_download.compute_derived_columns"],
+        [sys.executable, "-m", "analysis_v2.factor_batch.derived_columns"],
         capture_output=True, text=True, timeout=600,
         cwd=str(PROJECT_ROOT),
     )

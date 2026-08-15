@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import pandas as pd
 import pytest
 
-from analysis_v2.data.abstract_data_source import DataSourceContext
+from analysis_v2.core.data_context import DataSourceContext
 from analysis_v2.data.mock_adapter import MockDataSource
 from analysis_v2.signals.base import SignalBase, SignalDetector
 

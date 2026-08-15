@@ -5,10 +5,13 @@ Verifies:
 2. RSIDivergenceSignal produces valid signals
 3. No regression on basic function contracts
 """
+import inspect
+
 import numpy as np
 import pandas as pd
 import pytest
 
+from analysis_v2.signals import divergence
 from analysis_v2.signals.divergence import _find_local_extrema, detect_divergence
 
 
@@ -24,7 +27,7 @@ class TestNoLookAhead:
 
     def test_no_shift_minus_one(self):
         """The fix replaced shift(-1) with shift(2); verify shift(-1) is absent."""
-        source = open("/Users/fengzhi/Downloads/git2/analysis_v2/analysis_v2/signals/divergence.py").read()
+        source = open(inspect.getsourcefile(divergence)).read()
         # The function body should NOT contain shift(-1) inside _find_local_extrema
         # shift(-1) may appear elsewhere (e.g. in indicator calls) which is fine
         import ast

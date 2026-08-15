@@ -1,6 +1,6 @@
 """
 API Contract Tests
-Tests that verify AbstractDataSource implementations follow the interface contract,
+Tests that verify data-source implementations follow the interface contract,
 and that key API methods have consistent return types and behaviors.
 """
 
@@ -10,21 +10,6 @@ from abc import ABC
 import pandas as pd
 import pytest
 
-from analysis_v2.data.abstract_data_source import (
-    AbstractDataSource,
-    AuxiliaryMixin,
-    ConceptMixin,
-    CorporateEventMixin,
-    FinancialMixin,
-    FundMixin,
-    IndexIndustryMixin,
-    MacroMixin,
-    MarketDataMixin,
-    MoneyFlowMixin,
-    ShareholderMixin,
-    TradingEventMixin,
-    ValuationMixin,
-)
 from analysis_v2.data.mock_adapter import MockDataSource
 
 
@@ -37,83 +22,15 @@ def get_all_subclasses(cls):
     return subclasses
 
 
-class TestAbstractDataSourceContract:
-    """Test suite for AbstractDataSource interface contract."""
+class TestDataSourceBehaviorContract:
+    """数据源实现的行为契约（基于 MockDataSource）。
 
-    def test_all_required_methods_implemented(self):
-        """Verify that all abstract methods from AbstractDataSource are implemented
-        in concrete subclasses (excluding NewsMixin and RealTimeMixin which are optional).
-        """
-        # Get all abstract methods from AbstractDataSource and its inherited mixins
-        abstract_methods = set()
-        # Iterate through all base classes of AbstractDataSource except ABC
-        for base in AbstractDataSource.__bases__:
-            if base is ABC:
-                continue
-            for name, member in inspect.getmembers(base):
-                if (inspect.isfunction(member) or inspect.ismethod(member)) and getattr(
-                    member, "__isabstractmethod__", False
-                ):
-                    abstract_methods.add(name)
-        # Also check AbstractDataSource's own abstract methods
-        for name, member in inspect.getmembers(AbstractDataSource):
-            if (inspect.isfunction(member) or inspect.ismethod(member)) and getattr(
-                member, "__isabstractmethod__", False
-            ):
-                abstract_methods.add(name)
-
-        print(f"Found {len(abstract_methods)} abstract methods in AbstractDataSource:")
-        print("\n".join(sorted(abstract_methods)))
-
-        # Get all concrete subclasses of AbstractDataSource
-        concrete_subclasses = [
-            cls
-            for cls in get_all_subclasses(AbstractDataSource)
-            if not inspect.isabstract(cls)
-        ]
-
-        print(f"\nFound {len(concrete_subclasses)} concrete subclasses:")
-        for cls in concrete_subclasses:
-            print(f"  - {cls.__name__}")
-
-        # Check each subclass implements all required methods
-        for cls in concrete_subclasses:
-            print(f"\nChecking {cls.__name__}...")
-            for method_name in abstract_methods:
-                assert hasattr(cls, method_name), (
-                    f"{cls.__name__} is missing required method: {method_name}"
-                )
-                method = getattr(cls, method_name)
-                assert callable(method), f"{cls.__name__}.{method_name} is not callable"
-
-    def test_method_signatures_match(self):
-        """Verify that method signatures (parameter names and types) match between
-        abstract base class and concrete implementations (using MockDataSource as example).
-        """
-        concrete_cls = MockDataSource
-        # Get abstract methods from AbstractDataSource
-        abstract_methods = {}
-        for name, member in inspect.getmembers(AbstractDataSource):
-            if (inspect.isfunction(member) or inspect.ismethod(member)) and getattr(
-                member, "__isabstractmethod__", False
-            ):
-                abstract_methods[name] = member
-
-        print(f"Checking {len(abstract_methods)} method signatures...")
-
-        for method_name, abstract_method in abstract_methods.items():
-            print(f"\nChecking {method_name}...")
-            # Get signatures
-            abstract_sig = inspect.signature(abstract_method)
-            concrete_method = getattr(concrete_cls, method_name)
-            concrete_sig = inspect.signature(concrete_method)
-            # Compare parameter names
-            abstract_params = list(abstract_sig.parameters.keys())
-            concrete_params = list(concrete_sig.parameters.keys())
-            assert abstract_params == concrete_params, (
-                f"Parameter names mismatch for {method_name}: "
-                f"abstract={abstract_params}, concrete={concrete_params}"
-            )
+    2026-08-13：`test_all_required_methods_implemented` /
+    `test_method_signatures_match` 两个用例随 `abstract_data_source.py`
+    退役删除。它们遍历的是 `__isabstractmethod__ 为真` 的成员，而
+    data_layer_workplan Phase 1 早已移除全部 @abstractmethod——这两个用例
+    实测遍历的是空集合，删除前就已经什么都没断言。
+    """
 
     def test_return_types_consistency(self):
         """Test that key methods return expected types (using MockDataSource)."""
@@ -157,32 +74,8 @@ class TestAbstractDataSourceContract:
         )
 
 
-class TestMixinInheritance:
-    """Test which mixins are included in AbstractDataSource."""
-
-    def test_abstract_data_source_inheritance(self):
-        """Verify AbstractDataSource inherits from expected mixins."""
-        expected_mixins = [
-            MarketDataMixin,
-            ValuationMixin,
-            FinancialMixin,
-            IndexIndustryMixin,
-            MacroMixin,
-            MoneyFlowMixin,
-            TradingEventMixin,
-            CorporateEventMixin,
-            ConceptMixin,
-            FundMixin,
-            ShareholderMixin,
-            AuxiliaryMixin,
-        ]
-        print("Checking AbstractDataSource mixin inheritance...")
-        for mixin in expected_mixins:
-            assert issubclass(AbstractDataSource, mixin), (
-                f"AbstractDataSource should inherit from {mixin.__name__}"
-            )
-        # NewsMixin and RealTimeMixin are optional, so they are not in the main inheritance
-        print("✓ AbstractDataSource inherits from all required mixins")
+# 2026-08-13：TestMixinInheritance（断言 AbstractDataSource 继承了 12 个
+# 类别 Mixin）随 abstract_data_source.py 退役删除——Mixin 体系已整体不存在。
 
 
 class TestFactorReturnTypeConsistency:
@@ -259,90 +152,10 @@ class TestFactorReturnTypeConsistency:
             FactorRegistry.clear()
 
 
-class TestAbstractDataSourceSignatureConflicts:
-    """Test for known signature conflicts between Mixins and AbstractDataSource."""
-
-    def test_get_stock_hot_rank_signature_consistent(self):
-        """P0: Verify get_stock_hot_rank has consistent signature between
-        NewsEventMixin and AbstractDataSource."""
-        from analysis_v2.data.abstract_data_source import (
-            AbstractDataSource,
-            NewsEventMixin,
-        )
-
-        # Both should have the date parameter
-        ds_sig = inspect.signature(AbstractDataSource.get_stock_hot_rank)
-        mixin_sig = inspect.signature(NewsEventMixin.get_stock_hot_rank)
-
-        ds_params = list(ds_sig.parameters.keys())
-        mixin_params = list(mixin_sig.parameters.keys())
-
-        # The mixin has 'date' parameter, the AbstractDataSource override should too
-        assert "date" in mixin_params, (
-            f"NewsEventMixin.get_stock_hot_rank should have 'date' param, got {mixin_params}"
-        )
-        assert "date" in ds_params, (
-            f"P0 BUG: AbstractDataSource.get_stock_hot_rank override is missing 'date' "
-            f"parameter from NewsEventMixin. Mixin params: {mixin_params}, "
-            f"AbstractDataSource params: {ds_params}"
-        )
-
-    def test_router_category_covers_all_abstract_methods(self):
-        """Verify _ROUTER_CATEGORY covers all abstract methods of AbstractDataSource."""
-        from analysis_v2.data.abstract_data_source import AbstractDataSource
-        from analysis_v2.data.router import _ROUTER_CATEGORY
-
-        # Collect all abstract method names (including from mixins)
-        abstract_methods = set()
-        for cls in AbstractDataSource.__mro__:
-            if cls is object:
-                continue
-            for name, member in inspect.getmembers(cls):
-                if (inspect.isfunction(member) or inspect.ismethod(member)) and getattr(
-                    member, "__isabstractmethod__", False
-                ):
-                    abstract_methods.add(name)
-
-        router_methods = set(_ROUTER_CATEGORY.keys())
-
-        missing = abstract_methods - router_methods
-        assert not missing, (
-            f"_ROUTER_CATEGORY is missing {len(missing)} abstract methods: {sorted(missing)}"
-        )
-
-    def test_no_abstract_method_signature_conflicts(self):
-        """Verify no method in AbstractDataSource changes a Mixin's signature."""
-        from analysis_v2.data.abstract_data_source import (
-            AbstractDataSource,
-            NewsEventMixin,
-        )
-
-        # Check methods that exist in both Mixin and AbstractDataSource
-        mixin_methods = {}
-        for name, member in inspect.getmembers(NewsEventMixin):
-            if inspect.isfunction(member):
-                mixin_methods[name] = inspect.signature(member)
-
-        ds_methods = {}
-        for name, member in inspect.getmembers(AbstractDataSource):
-            if inspect.isfunction(member):
-                ds_methods[name] = inspect.signature(member)
-
-        conflicts = []
-        for name in set(mixin_methods.keys()) & set(ds_methods.keys()):
-            mixin_sig = mixin_methods[name]
-            ds_sig = ds_methods[name]
-            mixin_params = list(mixin_sig.parameters.keys())
-            ds_params = list(ds_sig.parameters.keys())
-            if mixin_params != ds_params:
-                conflicts.append(
-                    f"  {name}: Mixin({mixin_params}) vs AbstractDataSource({ds_params})"
-                )
-
-        assert not conflicts, (
-            f"Signature conflicts found between Mixins and AbstractDataSource:\n"
-            + "\n".join(conflicts)
-        )
+# 2026-08-13：TestAbstractDataSourceSignatureConflicts（校验 NewsEventMixin 与
+# AbstractDataSource 之间 get_stock_hot_rank 等方法的签名不冲突）随
+# abstract_data_source.py 退役删除——Mixin 与巨类之间的签名冲突这一失效模式
+# 已随继承链一起消失。
 
 
 @pytest.mark.skip(reason="API contract tests - skip until source code is fixed")
@@ -437,37 +250,20 @@ if __name__ == "__main__":
     print("Running API Contract Tests")
     print("=" * 80)
 
-    # Test 1: All required methods implemented
-    test1 = TestAbstractDataSourceContract()
-    test1.test_all_required_methods_implemented()
-
-    # Test 2: Method signatures match
-    test1.test_method_signatures_match()
-
-    # Test 3: Return types consistency
+    # Test 1: Return types consistency
+    test1 = TestDataSourceBehaviorContract()
     mock_ds = MockDataSource()
     test1.test_return_types_consistency(mock_ds)
     test1.test_is_available_implemented(mock_ds)
 
-    # Test 4: Mixin inheritance
-    test2 = TestMixinInheritance()
-    test2.test_abstract_data_source_inheritance()
-
-    # Test 5: Factor return types
+    # Test 2: Factor return types
     print("\n--- Factor Return Type Consistency ---")
     test3 = TestFactorReturnTypeConsistency()
     test3.test_abstract_compute_return_type()
     test3.test_expression_factor_compute_return_type()
     test3.test_compute_factor_returns_series_or_dataframe()
 
-    # Test 6: Signature conflicts
-    print("\n--- Signature Conflicts ---")
-    test4 = TestAbstractDataSourceSignatureConflicts()
-    test4.test_get_stock_hot_rank_signature_consistent()
-    test4.test_router_category_covers_all_abstract_methods()
-    test4.test_no_abstract_method_signature_conflicts()
-
-    # Test 7: Error handling
+    # Test 3: Error handling
     print("\n--- Error Handling Contract ---")
     test5 = TestErrorHandlingContract()
     test5.test_unknown_factor_raises_value_error()
@@ -481,49 +277,8 @@ if __name__ == "__main__":
     print("=" * 80)
 
 
-class TestSessionCacheAPIChanges:
-    """Test API changes from recent commits (b93aee9 -> 8f496bd)."""
-
-    def test_storage_data_source_get_etf_list_raises_not_implemented(self):
-        """StorageDataSource.get_etf_list should raise NotImplementedError."""
-        from analysis_v2.data.storage import StorageDataSource
-
-        ds = StorageDataSource()
-        try:
-            result = ds.get_etf_list()
-            # If it returns instead of raising, that's a contract violation
-            assert False, (
-                "StorageDataSource.get_etf_list should raise NotImplementedError, "
-                f"but returned {type(result)}"
-            )
-        except NotImplementedError:
-            pass  # Expected
-
-    def test_storage_data_source_supported_methods(self):
-        """StorageDataSource should only support a limited set of methods."""
-        from analysis_v2.data.storage import StorageDataSource
-
-        # Core methods that should work (from Parquet storage)
-        required_methods = [
-            "get_stock_daily",
-            "get_index_daily",
-            "get_market_spot",
-            "get_trading_calendar",
-        ]
-        for method in required_methods:
-            assert hasattr(StorageDataSource, method), (
-                f"StorageDataSource missing required method: {method}"
-            )
-
-        # Optional methods that raise NotImplementedError
-        unimplemented_methods = [
-            "get_etf_list",  # raises NotImplementedError at line 893
-            "get_fund_list",
-        ]
-        for method in unimplemented_methods:
-            assert hasattr(StorageDataSource, method), (
-                f"StorageDataSource missing method: {method}"
-            )
+# P6-B1（2026-08-07）：TestSessionCacheAPIChanges（StorageDataSource 方法
+# 表面/NotImplementedError 契约测试）已随 storage.py 物理删除而移除。
 
 
 class TestFactorBatchAPIContract:
@@ -612,14 +367,14 @@ class TestDataSourceContextThreadSafety:
 
     def test_data_source_context_has_reset_method(self):
         """DataSourceContext should have reset classmethod."""
-        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.core.data_context import DataSourceContext
 
         assert hasattr(DataSourceContext, "reset")
         assert callable(DataSourceContext.reset)
 
     def test_data_source_context_has_temporary_method(self):
         """DataSourceContext should have temporary_data_source context manager."""
-        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.core.data_context import DataSourceContext
 
         assert hasattr(DataSourceContext, "temporary_data_source")
         assert callable(DataSourceContext.temporary_data_source)

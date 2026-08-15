@@ -34,6 +34,37 @@ _DTYPE_MAP: dict[str, type | str] = {
 }
 
 
+def _align_pk_dtypes(
+    existing: pd.DataFrame,
+    data: pd.DataFrame,
+    pk: str | list[str] | None,
+    schema: dict[str, str],
+) -> None:
+    """就地对齐主键列在 existing / data 两侧的 dtype。
+
+    merge 要求连接键两侧类型一致。fetcher 普遍把日期列写成
+    `.strftime("%Y-%m-%d")` 字符串，而从 parquet 读回来是 datetime64——
+    第二次往同一分区写就会
+    ``ValueError: You are trying to merge on datetime64[us] and str columns``。
+
+    schema 里声明为 date 的列统一转 datetime，其余统一转 str。
+    """
+    if pk is None:
+        return
+    pk_cols = [pk] if isinstance(pk, str) else list(pk)
+    for col in pk_cols:
+        if col not in existing.columns or col not in data.columns:
+            continue
+        if existing[col].dtype == data[col].dtype:
+            continue
+        if _DTYPE_MAP.get(schema.get(col, "")) == "datetime64[ns]":
+            existing[col] = pd.to_datetime(existing[col], errors="coerce")
+            data[col] = pd.to_datetime(data[col], errors="coerce")
+        else:
+            existing[col] = existing[col].astype(str)
+            data[col] = data[col].astype(str)
+
+
 def _coalesce_merge(
     existing: pd.DataFrame, data: pd.DataFrame, pk_cols: list[str]
 ) -> pd.DataFrame:
@@ -254,13 +285,20 @@ class StoreManager:
                 )
             # 不裁剪到 schema 列，保留所有列进行 merge，由 normalize_for_storage(preserve_extra=True) 处理
 
-            # Fix: align date column type before concat to prevent parquet schema corruption
-            if "date" in existing.columns and "date" in data.columns:
-                if existing["date"].dtype != data["date"].dtype:
-                    if pd.api.types.is_string_dtype(data["date"].dtype):
-                        data["date"] = pd.to_datetime(data["date"])
-                    elif pd.api.types.is_string_dtype(existing["date"].dtype):
-                        existing["date"] = pd.to_datetime(existing["date"])
+            # 对齐**每一个主键列**的 dtype，不只是名叫 "date" 的那一列。
+            #
+            # 这里原来只特判了 `date`（注释写的是 "prevent parquet schema
+            # corruption"），但同一类问题对任何 date 型主键列都成立：fetcher
+            # 普遍用 `.strftime("%Y-%m-%d")` 写字符串，落盘之后读回来是
+            # datetime64，第二次往同一分区写就炸在 merge 上。
+            #
+            # 实测（2026-08-14）：`trading_calendar` 主键是
+            # ["date", "fetch_date"]，同一天重跑一次 sync ——
+            #   ValueError: You are trying to merge on datetime64[us] and str
+            #   columns for key 'fetch_date'
+            # `date` 被上面那行救了，`fetch_date` 没人管。**同一天重复同步任何
+            # 以 date 型列做分区键的表都会踩到**，不是日历独有。
+            _align_pk_dtypes(existing, data, pk, schema_def.schema)
 
             use_coalesce = (
                 merge_policy == "column_coalesce" and pk is not None and not existing.empty
@@ -534,11 +572,28 @@ class StoreManager:
                 f"is corrupt/unreadable: {e}"
             ) from e
 
+        # staged 文件是 hive 分区布局：分区列的值编码在目录名里，文件内这一列
+        # 读回来是全空的。分区列同时又几乎总是主键的一部分（如 stock_daily 的
+        # ['symbol', 'date', 'adjust']），直接拿完整主键去查空值会把"结构性缺列"
+        # 误判成"主键为空"——每次分区写入都误报一条 CRITICAL pk_null
+        # （"这些行会被丢弃"），而实际一行都没丢；`ANALYSIS_DATA_QUALITY_STRICT=1`
+        # 下这条 CRITICAL 会直接拒绝掉全部分区写入，严格模式因此完全不可用。
+        # 这里把分区列从主键检查里排除：它的值由目录名保证，不需要也无法在
+        # 文件内校验。上面 upsert_write 入口处那次 enforce_quality_gate 拿到的
+        # 是分区列完好的原始数据，真正的主键空值仍然会在那里被抓到。
+        staged_pk = schema_def.primary_key
+        if staged_pk is not None and schema_def.partition_by:
+            _pk_cols = (
+                [staged_pk] if isinstance(staged_pk, str) else list(staged_pk)
+            )
+            _kept = [c for c in _pk_cols if c != schema_def.partition_by]
+            staged_pk = _kept or None
+
         enforce_quality_gate(
             staged_df,
             table,
             schema=schema_def.schema,
-            primary_key=schema_def.primary_key,
+            primary_key=staged_pk,
             partition=partition_value,
         )
 

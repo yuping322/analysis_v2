@@ -80,11 +80,6 @@ def _cmd_detect(args: argparse.Namespace) -> int:
         logger.error("Signal not found: %s", e)
         return 1
 
-    if hasattr(args, "timeout") and args.timeout:
-        from analysis_v2.data.router import set_default_timeout
-
-        set_default_timeout(float(args.timeout))
-
     import time
 
     start = time.time()
@@ -124,11 +119,6 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     if not symbols:
         print("Error: --symbol or --symbols required")
         return 1
-
-    if hasattr(args, "timeout") and args.timeout:
-        from analysis_v2.data.router import set_default_timeout
-
-        set_default_timeout(float(args.timeout))
 
     if args.category:
         try:

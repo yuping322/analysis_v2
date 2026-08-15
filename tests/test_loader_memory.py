@@ -62,37 +62,9 @@ def populated_market_dir(
 
 @pytest.fixture
 def loader(populated_market_dir: Path, tmp_path: Path) -> DataLoader:
-    return DataLoader(factor_dir=tmp_path, market_dir=populated_market_dir)
-
-
-# ── _get_date_windows ────────────────────────────────────────
-
-
-class TestGetDateWindows:
-    def test_empty_files(self):
-        windows = list(DataLoader._get_date_windows([], 100))
-        assert len(windows) == 0
-
-    def test_one_big_window(self):
-        files = ["date=2020-01-01/data.parquet", "date=2020-01-02/data.parquet"]
-        windows = list(DataLoader._get_date_windows(files, 100))
-        assert len(windows) == 1
-        assert len(windows[0]) == 2
-
-    def test_exact_boundary(self):
-        files = [f"date=2020-01-0{i}/data.parquet" for i in range(1, 11)]
-        windows = list(DataLoader._get_date_windows(files, 5))
-        assert len(windows) == 2
-        assert len(windows[0]) == 5
-        assert len(windows[1]) == 5
-
-    def test_partial_last_window(self):
-        files = [f"date=2020-01-0{i}/data.parquet" for i in range(1, 8)]
-        windows = list(DataLoader._get_date_windows(files, 3))
-        assert len(windows) == 3
-        assert len(windows[0]) == 3
-        assert len(windows[1]) == 3
-        assert len(windows[2]) == 1
+    # min_symbols=1：合成数据只有 50 只股票，远低于生产默认的 500 质量门槛
+    # （load_market_panel 会把股票数不足 min_symbols 的日期整天丢弃）。
+    return DataLoader(factor_dir=tmp_path, market_dir=populated_market_dir, min_symbols=1)
 
 
 # ── load_close_panel_chunked ──────────────────────────────────
@@ -125,7 +97,7 @@ class TestClosePanelChunked:
     def test_respects_start_end(
         self, populated_market_dir, symbols, dates_300, tmp_path
     ):
-        loader = DataLoader(factor_dir=tmp_path, market_dir=populated_market_dir)
+        loader = DataLoader(factor_dir=tmp_path, market_dir=populated_market_dir, min_symbols=1)
         half = len(dates_300) // 2
         start, end = dates_300[0], dates_300[half]
         chunks = list(

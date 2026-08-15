@@ -1,4 +1,10 @@
-"""D0 source capability probe and 100-row manual verification worksheet."""
+"""D0 source capability probe and 100-row manual verification worksheet.
+
+2026-08-11: akshare_adapter.py/tushare_adapter.py deleted per user
+instruction, not migrated. _fetch() already wraps _provider() in
+try/except and reports status="import_error", so both providers now
+always probe as unavailable rather than crashing.
+"""
 
 from __future__ import annotations
 

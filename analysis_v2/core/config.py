@@ -75,13 +75,24 @@ def _resolve_project_root(
 
 PROJECT_ROOT = _resolve_project_root()
 
+# `override=False`：真实进程环境里已经设好的变量优先，`.env` 只补没设过的。
+#
+# 2026-08-13 修：原来是 `override=True`，`.env` 会反过来盖掉调用方显式导出的
+# 值——`ANALYSIS_TUSHARE_TOKEN=xxx uv run analysis-v2 data sync ...` 这种
+# "临时换个 token 试一下"的写法**静默无效**，跑的还是 `.env` 里的旧值，
+# 而且报错是"您的token不对"，很容易误判成新 token 有问题（实测踩过：
+# 用原始 HTTP 直连 API 同一个 token 返回 code=0，走本项目却报 token 不对）。
+# 环境变量优先于配置文件是通行约定（12-factor），也是 python-dotenv 的默认。
+#
+# 需要让 .env 强制覆盖已有环境变量时，显式指定 ANALYSIS_ENV_FILE 走上面
+# 那条分支——那是"我明确要用这个文件"的意思，覆盖是预期行为。
 _env_file_override = os.getenv(f"{ENV_PREFIX}ENV_FILE", "")
 if _env_file_override:
     load_dotenv(_env_file_override, override=True)
 else:
     _found_env_file = find_dotenv(usecwd=True)
     if _found_env_file:
-        load_dotenv(_found_env_file, override=True)
+        load_dotenv(_found_env_file, override=False)
 
 # =====================================================================
 # 0. 环境配置
@@ -610,8 +621,19 @@ COMMODITY_FUTURES_TS_CODES: list[str] = [
 # 4. 数据源
 # =====================================================================
 
-# 默认数据源: "akshare" | "eastmoney" | "baostock" | "tushare" | "efinance" | "jk2bt" | "lixinger" | "joinquant" | "storage" | "session" | "auto"
-DEFAULT_DATA_SOURCE = get_env("DEFAULT_DATA_SOURCE", "storage")
+# 默认数据源: "baostock" | "efinance" | "jk2bt" | "lixinger" | "joinquant" | "view"
+# "view"（默认）不匹配 data/__init__.py::_ensure_initialized 任何显式分支
+# ——不注册数据源，让 DataSourceContext.get_data_source() 走自带的懒加载
+# View fallback（data.build_production_view()，只读本地 parquet
+# 缓存）。"storage"/"session"/"auto" 三个值已在 P6-B1 深化（2026-08-07）
+# 删除：分别构造的 StorageDataSource/以 StorageDataSource 为 base 的
+# SessionDataSource/router.py::AutoDataSource 现在都被上面这条内建 View
+# fallback 等价替代（同一批 parquet 缓存，同一个 data_cache/market_data
+# 目录）。"akshare"/"eastmoney"/"tushare" 三个值已在 2026-08-10 随
+# akshare_adapter.py/eastmoney_adapter.py/tushare_adapter.py 一并删除
+# （用户指示直接删旧 adapter 层，不迁移剩余调用点），同样不再匹配任何分支。
+# 其余具名源用于显式强制走某个特定 adapter 的联网场景，不受影响。
+DEFAULT_DATA_SOURCE = get_env("DEFAULT_DATA_SOURCE", "view")
 
 # 默认复权类型
 DEFAULT_ADJUST_TYPE = "qfq"
@@ -689,26 +711,6 @@ QLIB_ENABLED = (
     sys.version_info < (3, 13) and get_env("QLIB_ENABLED", "true").lower() == "true"
 )
 
-# =====================================================================
-# 11. 商业数据源配置 (jk2bt)
-# =====================================================================
-
-JK2BT_API_KEY = get_env("JK2BT_API_KEY", "")
-JK2BT_DATA_LICENSE = get_env("JK2BT_DATA_LICENSE", "")
-
-# =====================================================================
-# 11b. JoinQuant (聚宽) 数据源配置
-# =====================================================================
-
-JOINQUANT_USERNAME = get_env("JOINQUANT_USERNAME", "")
-JOINQUANT_PASSWORD = get_env("JOINQUANT_PASSWORD", "")
-
-# =====================================================================
-# 11c. 理杏仁数据源配置 (lixinger)
-# =====================================================================
-
-LIXINGER_TOKEN = get_env("LIXINGER_TOKEN", "")
-
 # AI-Gen 插件因子输出目录
 # 环境变量: ANALYSIS_AI_GEN_DIR
 # 默认: (回退: 空字符串)
@@ -717,21 +719,6 @@ AI_GEN_OUTPUT_DIR = get_env("AI_GEN_DIR", "")
 # =====================================================================
 # 11c. Tushare 数据源配置
 # =====================================================================
-
-# =====================================================================
-# 11d. TickFlow 数据源配置
-# =====================================================================
-
-TICKFLOW_API_KEY = get_env("TICKFLOW_API_KEY", "")
-
-# =====================================================================
-# 11e. Mootdx (通达信) 数据源配置
-# =====================================================================
-
-# 是否启用自动最优服务器探测
-MOOTDX_BESTIP = get_env("MOOTDX_BESTIP", "true").lower() == "true"
-# 连接超时（秒）
-MOOTDX_TIMEOUT = int(get_env("MOOTDX_TIMEOUT", "15"))
 
 # =====================================================================
 # 12. Daily Job 配置
@@ -1256,15 +1243,7 @@ __all__ = [
     # Feature Flags
     "WINSORIZE_FIRST",
     "QLIB_ENABLED",
-    # 商业数据源
-    "JK2BT_API_KEY",
-    "JK2BT_DATA_LICENSE",
-    "LIXINGER_TOKEN",
     "AI_GEN_OUTPUT_DIR",
-    "TICKFLOW_API_KEY",
-    # Mootdx
-    "MOOTDX_BESTIP",
-    "MOOTDX_TIMEOUT",
     # Daily Job
     "LOOKBACK_DAYS",
     "DEFAULT_COUNT",

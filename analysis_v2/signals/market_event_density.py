@@ -21,7 +21,7 @@ from typing import Any, ClassVar
 import numpy as np
 import pandas as pd
 
-from ..data.abstract_data_source import AbstractDataSource
+from ..core.types import DataSourceLike as AbstractDataSource
 from ..indicators.pattern_detection import WPatternParams, detect_w_pattern
 from analysis_v2.core import FactorCache
 from .base import SignalBase

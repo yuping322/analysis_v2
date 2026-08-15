@@ -11,11 +11,14 @@
 
 from __future__ import annotations
 
-import os
-from pathlib import Path
+from analysis_v2.core.config import TEMP_VALIDATION_DIR
 
-PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
-DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
+# 2026-08-13：原为 `PROJECT_ROOT = Path(__file__).resolve().parent.parent` +
+# 手工拼 "data_cache/temp/validation"。对 `analysis_v2/data_quality/*.py` 而言
+# `parent.parent` 是 `analysis_v2/` 而不是仓库根，报告实际落在
+# `analysis_v2/data_cache/temp/validation/`（包目录里多出一个 data_cache），
+# 与 CLAUDE.md「使用 core/config.py 常量、禁止硬编码路径」相悖。
+DEFAULT_OUTPUT_DIR = str(TEMP_VALIDATION_DIR)
 
 from analysis_v2.schemas import get_table_schema
 

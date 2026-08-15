@@ -13,6 +13,16 @@ logger = logging.getLogger(__name__)
 # 商业名 → 我方因子名映射
 # 用于 FactorRegistry 别名（individual 路径）
 # 注意: batch 路径的别名在 computer.py 的 _ALIAS_MAP 中定义
+#
+# 2026-08-10 移除 13 个失效条目（asset_turnover_ttm/
+# net_profit_to_total_operate_revenue_ttm/
+# net_operate_cash_flow_to_operate_income/cash_rate_of_sales/liquidity/
+# inc_net_profit_yoy/inc_revenue_yoy/inc_total_revenue_yoy/
+# gross_profit_margin_pct/net_profit_margin_pct/net_assets_per_share/
+# total_asset_turnover/share_turnover_monthly）：这些商业名后来都各自有了
+# 独立注册的真实因子实现（同名，非本文件注册），register_commercial_aliases()
+# 里 _register_alias_locked() 的 shadow 检测本来就会跳过给已注册名字建别名，
+# 所以留着这些条目从不生效，只是文档层面误导（好像还在映射到旧目标）。
 COMMERCIAL_ALIASES = {
     # ── Barra / Style 因子 ──
     "book_to_price_ratio": "book_to_price",
@@ -25,7 +35,6 @@ COMMERCIAL_ALIASES = {
     "sales_growth": "revenue_growth",
     "np_parent_company_owners_growth_rate": "np_parent_growth",
     # ── 财务因子 ──
-    "asset_turnover_ttm": "total_asset_turnover_rate",
     "operating_profit_to_operating_revenue": "operating_profit_to_operating_revenue",
     "operating_profit_to_total_profit": "operating_profit_to_total_profit",
     "sale_expense_to_operating_revenue": "sale_expense_to_operating_revenue",
@@ -53,16 +62,13 @@ COMMERCIAL_ALIASES = {
     "current_asset_turnover_rate": "current_asset_turnover_rate",
     "goods_service_cash_to_operating_revenue_ttm": "goods_service_cash_to_operating_revenue_ttm",
     "goods_sale_and_service_render_cash_ttm": "goods_sale_and_service_render_cash_ttm",
-    "net_profit_to_total_operate_revenue_ttm": "profit_margin_ttm",
     # ── 非对称映射 (commercial名 ≠ our名) ──
-    "net_operate_cash_flow_to_operate_income": "ocf_to_op_profit",
     # ── 对称映射 (同一名称, 确保查找可用) ──
     "ACCA": "ACCA",
     "EBIT": "ebit",
     "EBITDA": "ebitda",
     "accounts_payable_turnover_days": "accounts_payable_turnover_days",
     "accounts_payable_turnover_rate": "accounts_payable_turnover_rate",
-    "cash_rate_of_sales": "goods_service_cash_to_operating_revenue_ttm",
     "cashflow_per_share_ttm": "cashflow_per_share_ttm",
     "cfo_to_ev": "cfo_to_ev",
     "financing_cash_growth_rate": "financing_cash_growth_rate",
@@ -90,7 +96,6 @@ COMMERCIAL_ALIASES = {
     # ── 新增: 之前缺失的别名 ──
     "PEG": "PEG",
     "MLEV": "MLEV",
-    "liquidity": "liquidity_barra",
     "growth": "growth",
     "book_leverage": "debt_to_asset_ratio",
     "leverage": "leverage",  # Barra CNE6 公式: total_liabilities / total_assets
@@ -160,21 +165,13 @@ COMMERCIAL_ALIASES = {
     "total_operating_revenue_per_share_ttm": "total_operating_revenue_per_share_ttm",
     "operating_cost_to_operating_revenue_ratio": "operating_cost_to_operating_revenue_ratio",
     # ── 补充：策略集命名差异映射 ──
-    "inc_net_profit_yoy": "earnings_growth",
-    "inc_revenue_yoy": "revenue_growth",
-    "inc_total_revenue_yoy": "revenue_growth",
     "inc_operation_profit_yoy": "inc_op_profit_yoy",
-    "gross_profit_margin_pct": "gross_income_ratio",
-    "net_profit_margin_pct": "profit_margin_ttm",
-    "net_assets_per_share": "net_asset_per_share",
     "moneycap_assets": "cash_to_current_liability",
     "fina_exp_ratio": "financial_expense_rate",
     "networkcap_assets": "non_current_asset_ratio",
-    "total_asset_turnover": "total_asset_turnover_rate",
     "peg_ratio": "PEG",
     "natural_log_market_cap": "natural_log_of_market_cap",
     "residual_vol": "residual_volatility",
-    "share_turnover_monthly": "average_share_turnover_annual",
 }
 
 

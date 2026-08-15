@@ -42,9 +42,7 @@ def compute_w_factors(df: pd.DataFrame) -> pd.DataFrame:
 
 def main():
     t0 = time.time()
-    from analysis_v2.data import DataSourceContext
-    from analysis_v2.data.storage import StorageDataSource
-    DataSourceContext.set_data_source(StorageDataSource())
+    from analysis_v2.core.data_context import DataSourceContext
     ds = DataSourceContext.get_data_source()
 
     # Get pool

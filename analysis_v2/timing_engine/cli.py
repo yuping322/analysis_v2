@@ -365,7 +365,7 @@ def run_scan(args):
         for pos in _parse_positions(args.positions):
             engine.add_position(pos)
 
-    from ..data.abstract_data_source import DataSourceContext
+    from ..core.data_context import DataSourceContext
     from .runner import BarTrigger, EngineRunner, TimerTrigger
 
     schedule_config = ScheduleConfig(
@@ -502,14 +502,14 @@ def run_calibrate(args):
 
     # ── 通过引擎在线扫描 ──────────────────────────────
     else:
-        from ..data.abstract_data_source import DataSourceContext
+        from ..core.data_context import DataSourceContext
 
         try:
             ds = DataSourceContext.get_data_source()
         except RuntimeError:
-            from ..data.router import AutoDataSource
+            from ..data import build_production_view
 
-            ds = AutoDataSource()
+            ds = build_production_view()
             DataSourceContext.set_data_source(ds)
 
         from .engine import TimingEngine

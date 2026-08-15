@@ -63,12 +63,8 @@ def test_known_broken_dates_are_fixed(industry_partitions):
     assert not bad, f"Known-bad dates re-appeared with tushare raw cols: {bad}"
 
 
-def test_adapter_get_industry_daily_uses_full_col_map():
-    fp = pathlib.Path("analysis_v2/data/tushare_adapter.py")
-    text = fp.read_text()
-    assert '"ts_code": "industry_code"' in text
-    assert '"pct_change": "change_pct"' in text
-    assert '"vol": "volume"' in text
+# 2026-08-10：test_adapter_get_industry_daily_uses_full_col_map（读
+# tushare_adapter.py 源码校验 col_map）随该文件按用户指示直接删除，不迁移。
 
 
 def test_fix_script_exists():

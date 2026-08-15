@@ -44,7 +44,7 @@ from analysis_v2.schemas import TABLES
 
 # For persistent caching
 from analysis_v2.core.store import StoreManager
-from analysis_v2.data.router import AutoDataSource
+from analysis_v2.core.data_context import DataSourceContext
 from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator, FactorSpec, UnifiedConfig
 from analysis_v2.factors import FactorAPI
 from analysis_v2.visualization import MarkdownReportGenerator, plot_equity_curve
@@ -94,8 +94,8 @@ def stage_1_data_preparation(symbols: list[str], start_date: str, end_date: str)
         return [sym, norm] if sym != norm else [norm]
 
     def _fetch_stock_daily_akshare(sym: str, start: str, end: str) -> pd.DataFrame:
-        """使用 AutoDataSource 获取股票日线数据"""
-        ds = AutoDataSource()
+        """使用 DataSourceContext 获取股票日线数据"""
+        ds = DataSourceContext.get_data_source()
         code = _norm_symbol(sym)
         try:
             df = ds.get_stock_daily(code, start_date=start, end_date=end, adjust="qfq")
@@ -111,7 +111,7 @@ def stage_1_data_preparation(symbols: list[str], start_date: str, end_date: str)
                     return df
             return df
         except Exception as e:
-            logger.warning(f"AutoDataSource 获取 {sym} 失败: {e}")
+            logger.warning(f"DataSourceContext 获取 {sym} 失败: {e}")
             return pd.DataFrame()
 
     def _read_stock_daily(sym: str, start: str, end: str) -> pd.DataFrame:
@@ -130,11 +130,11 @@ def stage_1_data_preparation(symbols: list[str], start_date: str, end_date: str)
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             return df
-        # fallback: 通过AutoDataSource获取
-        logger.info(f"  缓存中无 {sym} 数据，通过AutoDataSource获取...")
+        # fallback: 通过 DataSourceContext 获取
+        logger.info(f"  缓存中无 {sym} 数据，通过 DataSourceContext 获取...")
         return _fetch_stock_daily_akshare(sym, start, end)
 
-    # 直接从持久化存储或AutoDataSource读取股票数据（跳过慢速fetcher）
+    # 直接从持久化存储或 DataSourceContext 读取股票数据
     logger.info(f"获取 {len(symbols)} 只股票数据...")
     stock_data = {}
     for symbol in symbols:
@@ -160,7 +160,7 @@ def stage_1_data_preparation(symbols: list[str], start_date: str, end_date: str)
 
     # 获取基准指数数据（跳过慢速fetcher）
     def _fetch_index_daily_akshare(start: str, end: str) -> pd.DataFrame:
-        ds = AutoDataSource()
+        ds = DataSourceContext.get_data_source()
         try:
             df = ds.get_index_daily("000300", start_date=start, end_date=end)
             if df is None or df.empty:
@@ -171,7 +171,7 @@ def stage_1_data_preparation(symbols: list[str], start_date: str, end_date: str)
                     df = df.set_index("date")
             return df
         except Exception as e:
-            logger.warning(f"AutoDataSource 获取基准指数失败: {e}")
+            logger.warning(f"DataSourceContext 获取基准指数失败: {e}")
             return None
 
     def _read_index_daily(index_code: str, start: str, end: str) -> pd.DataFrame:
@@ -187,8 +187,8 @@ def stage_1_data_preparation(symbols: list[str], start_date: str, end_date: str)
                 df["date"] = pd.to_datetime(df["date"])
                 df = df.set_index("date")
             return df
-        # fallback: 通过AutoDataSource获取
-        logger.info("  缓存中无基准数据，通过AutoDataSource获取...")
+        # fallback: 通过 DataSourceContext 获取
+        logger.info("  缓存中无基准数据，通过 DataSourceContext 获取...")
         return _fetch_index_daily_akshare(start, end)
 
     benchmark_raw = _read_index_daily("000300.SH", start_date, end_date)
@@ -212,9 +212,7 @@ def stage_2_factor_computation(symbols: list[str], start_date: str, end_date: st
     logger.info("阶段 2: 因子计算 — FactorAPI")
     logger.info("=" * 60)
 
-    from analysis_v2.data.abstract_data_source import DataSourceContext
-
-    DataSourceContext.set_data_source(AutoDataSource())
+    DataSourceContext.get_data_source()
 
     api = FactorAPI()
     logger.info("可用因子类别: %s", api.list_categories())

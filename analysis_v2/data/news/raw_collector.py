@@ -1,9 +1,16 @@
 """原始新闻事件采集器 — akshare/tushare 快讯与政策新闻按到达时间落盘
 
-数据源（按优先级）:
+数据源（按优先级，2026-08-10 起全部失效）:
     akshare get_news_flash()   五源快讯: cls/em/sina/futu/ths（无需 token）
     tushare get_news_flash()   pro.news（需高积分 token，无权限时静默跳过）
     tushare get_policy_news()  pro.npr 政策新闻（同上）
+
+2026-08-10：akshare_adapter.py/tushare_adapter.py 按用户指示直接删除，
+不迁移——新栈 `data/sources/` 目前没有 news_flash 的等价实现。以下三个
+`_fetch_*` 方法的 import 都在各自的 try/except 内，删除后自然走
+except 分支返回空 DataFrame（`ModuleNotFoundError` 是 `Exception` 子类），
+`poll_once()` 因此优雅降级为"每轮都拉不到新数据"，不会抛异常，需要真正
+恢复采集时再补新栈实现。
 
 NewsNow 不在采集范围内（实测非股票相关内容占比高）。
 
@@ -182,14 +189,20 @@ class RawNewsCollector:
         return len(fresh)
 
     def _load_recent_hashes(self, now: datetime, days: int = 2) -> set[str]:
-        """读近 N 日已存 content_hash，用于本轮去重预过滤（真正的唯一性由存储层主键保证）"""
-        from analysis_v2.data.storage import StorageDataSource
+        """读近 N 日已存 content_hash，用于本轮去重预过滤（真正的唯一性由存储层主键保证）
 
-        ds = StorageDataSource()
+        P6（2026-08-07）：改用 `self._manager.read(...)` 直接读，不再构造
+        `StorageDataSource`/`View`——本方法只是读回本类自己刚写的数据，
+        `self._manager` 已经是指向正确 `base_dir` 的 `StoreManager`（构造
+        `View`/`StorageDataSource` 时若不显式传同一个 `base_dir` 会读到
+        生产目录，测试用临时目录隔离时会读空，dedup 直接失效——这是
+        `self._manager` 已经解决过的问题，没必要在这里重新构造一个可能
+        指向别处的对象）。
+        """
         start = (now.date() - timedelta(days=days - 1)).isoformat()
         end = now.date().isoformat()
         try:
-            existing = ds.get_news_raw(start_date=start, end_date=end)
+            existing = self._manager.read("news_raw", where={"date": (start, end)})
         except Exception as e:
             logger.warning("load_recent_hashes failed: %s", e)
             return set()

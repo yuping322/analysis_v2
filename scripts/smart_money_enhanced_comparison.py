@@ -14,7 +14,7 @@ import pandas as pd
 import time
 import logging
 
-from analysis_v2.data.router import AutoDataSource
+from analysis_v2.core.data_context import DataSourceContext
 from analysis_v2.evaluation.unified import FactorEval
 from analysis_v2.core import FactorCache
 from analysis_v2.core.cli_output import header
@@ -50,7 +50,7 @@ INDEX_POOLS = {
 
 def get_stratified_pools() -> dict[str, list[str]]:
     """Fetch index constituents, sample N_PER_POOL from each, return pool dict."""
-    source = AutoDataSource()
+    source = DataSourceContext.get_data_source()
     pools = {}
     for key, (idx_code, idx_name) in INDEX_POOLS.items():
         try:
@@ -74,7 +74,7 @@ def compute_s1_for_stock(symbol: str, verbose: bool = False) -> dict | None:
         import time as _time
         _time.sleep(0.3)  # rate limit for akshare
 
-        # Direct akshare call — skip AutoDataSource to avoid baostock timeout
+        # Direct akshare call — skip DataSourceContext to avoid baostock timeout
         import akshare as ak
         code = symbol.replace(".SH", "").replace(".SZ", "").replace(".BJ", "")
         prefix = "sh" if code.startswith("6") else "sz"

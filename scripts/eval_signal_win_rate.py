@@ -89,10 +89,9 @@ def evaluate_signal(
         fwd_days = [5, 20]
 
     from analysis_v2.signals.base import SignalRegistry
-    from analysis_v2.data.abstract_data_source import DataSourceContext
-    from analysis_v2.data.storage import StorageDataSource
+    from analysis_v2.core.data_context import DataSourceContext
 
-    ds = StorageDataSource()
+    ds = DataSourceContext.get_data_source()
     DataSourceContext.set_data_source(ds)
 
     cls = SignalRegistry.get(signal_name)

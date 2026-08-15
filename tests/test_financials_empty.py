@@ -74,7 +74,7 @@ def test_empty_financial_panel_no_crash(factor_name: str) -> None:
     mock_ds = _make_mock_ds()
 
     with patch(
-        "analysis_v2.data.abstract_data_source.DataSourceContext.get_data_source",
+        "analysis_v2.core.data_context.DataSourceContext.get_data_source",
         return_value=mock_ds,
     ):
         result = factor.compute_batch(
@@ -115,7 +115,7 @@ def test_empty_panel_get_or_create_ctx() -> None:
     mock_ds = _make_mock_ds(n_dates=3)
 
     with patch(
-        "analysis_v2.data.abstract_data_source.DataSourceContext.get_data_source",
+        "analysis_v2.core.data_context.DataSourceContext.get_data_source",
         return_value=mock_ds,
     ):
         ctx = get_or_create_ctx(

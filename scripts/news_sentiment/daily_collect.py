@@ -50,9 +50,9 @@ def _today_str() -> str:
 
 def _load_raw_for_date(day_str: str) -> pd.DataFrame:
     """从 news_raw 表读取指定日期的数据"""
-    from analysis_v2.data.storage import StorageDataSource
+    from analysis_v2.core.data_context import DataSourceContext
 
-    ds = StorageDataSource()
+    ds = DataSourceContext.get_data_source()
     try:
         df = ds.get_news_raw(start_date=day_str, end_date=day_str)
         if df is None or (hasattr(df, "empty") and df.empty):

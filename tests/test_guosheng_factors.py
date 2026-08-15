@@ -22,7 +22,7 @@ import importlib
 import analysis_v2.factors.guosheng as _gs
 import analysis_v2.factors.cross_sectional as _cs  # noqa: F401 - ensure CS factors registered
 
-from analysis_v2.data.abstract_data_source import DataSourceContext
+from analysis_v2.core.data_context import DataSourceContext
 from analysis_v2.data.mock_adapter import MockDataSource
 from analysis_v2.factors.base import FactorRegistry
 from analysis_v2.factors.guosheng import _ProxyFactor

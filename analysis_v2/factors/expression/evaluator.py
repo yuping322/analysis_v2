@@ -629,12 +629,34 @@ def evaluate_panel_expression(
         }
     )
 
-    def _panel_group_mean(x: pd.DataFrame, g: pd.DataFrame) -> pd.DataFrame:
-        g = g.reindex(index=x.index, columns=x.columns)
-        xs = x.stack(dropna=False)
-        gs = g.stack(dropna=False)
-        result = xs.groupby([gs.index.get_level_values(0), gs]).transform("mean")
-        return result.unstack()
+    def _panel_group_mean(
+        x: pd.Series | pd.DataFrame, g: pd.Series | pd.DataFrame
+    ) -> pd.Series | pd.DataFrame:
+        """组内均值（按日期分组内）——同时支持 MultiIndex Series 与宽表。
+
+        2026-08-13 修：原实现只写了宽表分支（`g.reindex(index=..., columns=...)`
+        + `x.stack()`），但本函数在 `evaluate_panel_expression` 里实际收到的是
+        `safe_dict` 里的 **MultiIndex Series**（`{c: panel[c] for c in
+        panel.columns}`）。`Series.reindex(columns=)` 在 pandas 上是 TypeError，
+        于是每次调用都抛异常，又被下面 `except Exception` 吞成全 NaN——
+        `group_mean` 这个**文档化算子**（docs/design/expression_grammar.md）
+        长期静默返回 NaN，没有任何日志。
+
+        注意语义是"每个日期截面内、按 group 求均值"，与
+        `phase2_ops.group_mean`（跨全部日期按 group 求均值）不同，不能直接替换。
+        """
+        if isinstance(x, pd.DataFrame):
+            # 宽表（date×symbol）分支：保持原行为
+            g_wide = g.reindex(index=x.index, columns=x.columns)
+            # pandas 3.0 移除 stack(dropna=)；新实现默认保留 NaN，语义等价
+            xs = x.stack()
+            gs = g_wide.stack()
+            return xs.groupby([gs.index.get_level_values(0), gs]).transform("mean").unstack()
+
+        # MultiIndex (date, symbol) Series 分支——实际走的就是这条
+        xs = x
+        gs = g.reindex(xs.index) if isinstance(g, pd.Series) else g
+        return xs.groupby([xs.index.get_level_values(0), gs]).transform("mean")
 
     safe_dict["group_mean"] = _panel_group_mean
     def _panel_cs_std(x: pd.DataFrame) -> pd.Series:
@@ -665,4 +687,10 @@ def evaluate_panel_expression(
             result = pd.Series(result, index=panel.index)
         return result.replace([np.inf, -np.inf], np.nan)
     except Exception:
+        # 不要静默：这个兜底曾经把 `group_mean` 的 TypeError 变成"全 NaN 的正常
+        # 结果"，让一个文档化算子长期坏着没人发现。返回值保持不变（调用方依赖
+        # NaN 语义），但至少留下痕迹。
+        logger.warning(
+            "面板表达式求值失败，返回全 NaN: %s", expression, exc_info=True
+        )
         return pd.Series(np.nan, index=panel.index)

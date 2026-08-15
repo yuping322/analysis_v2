@@ -15,7 +15,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from analysis_v2.core.config import CACHE_DIR
-from analysis_v2.data.storage import StorageDataSource
+from analysis_v2.core.data_context import DataSourceContext
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
@@ -26,7 +26,7 @@ OUTPUT_DIR = CACHE_DIR / "temp" / "evaluation" / "llm_vs_rule"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 RUN_ID = f"llm_vs_rule_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
 
-ds = StorageDataSource()
+ds = DataSourceContext.get_data_source()
 
 
 def pick_stocks(n: int = 10) -> list[str]:

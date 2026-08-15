@@ -270,9 +270,9 @@ class TestRealDataIntegration:
 
     def test_all_signals_on_real_contracts(self):
         from analysis_v2.core.config import COMMODITY_FUTURES_AKS_CODES
-        from analysis_v2.data.router import AutoDataSource
+        from analysis_v2.core.data_context import DataSourceContext
 
-        ds = AutoDataSource()
+        ds = DataSourceContext.get_data_source()
         detector = SignalDetector.from_registry(SIGNAL_NAMES, data_source=ds)
 
         for sym in list(COMMODITY_FUTURES_AKS_CODES)[:3]:
@@ -282,9 +282,9 @@ class TestRealDataIntegration:
                 assert "signal_name" in result.columns
 
     def test_trend_signal_on_top_symbol(self):
-        from analysis_v2.data.router import AutoDataSource
+        from analysis_v2.core.data_context import DataSourceContext
 
-        ds = AutoDataSource()
+        ds = DataSourceContext.get_data_source()
         inst = CommodityTrendSignal(data_source=ds)
         # 螺纹钢 - high liquidity
         result = inst.detect("螺纹钢主连")
@@ -294,9 +294,9 @@ class TestRealDataIntegration:
             assert {"date", "type", "direction"}.issubset(result.columns)
 
     def test_capital_flow_signal_on_copper(self):
-        from analysis_v2.data.router import AutoDataSource
+        from analysis_v2.core.data_context import DataSourceContext
 
-        ds = AutoDataSource()
+        ds = DataSourceContext.get_data_source()
         inst = CommodityCapitalFlowSignal(data_source=ds)
         result = inst.detect("沪铜主连")
         assert isinstance(result, pd.DataFrame)

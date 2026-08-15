@@ -657,7 +657,7 @@ class TestFactorRegistryExpression:
     def test_register_and_compute_decay_linear(
         self, single_stock_ohlcv: pd.DataFrame, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from analysis_v2.data.abstract_data_source import DataSourceContext
+        from analysis_v2.core.data_context import DataSourceContext
         from analysis_v2.factors.base import FactorRegistry
 
         name = "_pytest_decay_linear_tmp"

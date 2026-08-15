@@ -367,18 +367,21 @@ agent 每次按当天实际情况组装。块本身（`data sync`、`factor fact
 
 ### 待裁决（不是"先放着"——需要先调研才能下判断）
 
-以下 3 个模块**确认未接线**，但与已注册命令有实质性概念重叠，贸然接线只会
-制造更多重复，贸然删除可能丢失有价值的实现。裁决前提是先跑通三者的实际
-输出、逐字段对比差异：
+以下模块**确认未接线**，但与已注册命令有实质性概念重叠（或直接命名冲突），
+贸然接线只会制造更多重复/冲突，贸然删除可能丢失有价值的实现：
 
-| 模块 | 行数 | 与谁概念重叠 |
+| 模块 | 行数 | 问题 |
 |---|---|---|
-| `_weekly_cmds.py` | 605 | 因子维度深度周报（分布/稳定性/异常/相关性）—— 与 `research_cmds.py` 提供的 `eval weekly`（周度因子研究管道）**同名不同实现** |
-| `report_commands.py` | 257 | `report market/weekly/compare` —— 其 `weekly` 又与上面两者三方撞名；`market` 与 `market state`/`market assess` 疑似重叠 |
+| `_weekly_cmds.py` | 605 | 因子维度深度周报（分布/稳定性/异常/相关性）—— 与 `research_cmds.py` 提供的 `eval weekly`（周度因子研究管道）**同名不同实现**，裁决前提是先跑通两者的实际输出、逐字段对比差异 |
 | `market_report.py` | 401 | 每日市场报告（多窗口对比 + 4 类指标 + regime + 建议）—— 与 `market state`/`market assess` 疑似重叠，也可能正好是 `docs/tasks/report.md` 场景 G 里"没有现成命令，需要人工拼"的那个缺失环节 |
+| `ml_cmds.py`（2026-08-08 复查新发现） | 121 | `train`/`predict`/`promote`/`list`/`inspect` —— `register()` 里注册的顶层子命令名是 `"ml"`，跟已接线的 `cli_commands/ml.py`（`build-weights`/`list-scores`/`list-weights`，同样注册 `"ml"`）**直接冲突**，接进 `_DOMAIN_SPECS` 会导致 argparse 重复子命令名报错，需要先决定合并成一个 `ml` 域还是改名/取舍其中一个 |
 
-已用 `tests/test_architecture.py::test_no_new_dead_cli_modules` 冻结这 3 个
-为已知债务（白名单），并配一个反向测试防止白名单本身腐化——条目一旦被
+`report_commands.py`（`report market/weekly/compare`）已于 2026-07-30 接进
+`_DOMAIN_SPECS`（见 `cli_commands/__init__.py` "report" 域注释），原先记录
+的"与前两者三方撞名"疑虑未构成阻塞，已从本表移除。
+
+已用 `tests/test_architecture.py::test_no_new_dead_cli_modules` 冻结上表
+模块为已知债务（白名单），并配一个反向测试防止白名单本身腐化——条目一旦被
 接线或删除，必须同步从白名单移除，否则测试失败。
 
 ### 机械看守（已实现）
@@ -397,9 +400,10 @@ agent 每次按当天实际情况组装。块本身（`data sync`、`factor fact
 1. **§3.3 配置层的修正结论**是否接受：先用 `get_env()` 承载②类真策略，
    不建 YAML（上一版推荐的 pydantic 方案判定为过度设计）？
 2. **§5 砍掉 `daily` 编排器 / `triage` 判定引擎 / 缩小 `recovery`** 是否接受？
-3. **§6 剩下的 3 个"待裁决"模块**（`_weekly_cmds.py`/`report_commands.py`/
-   `market_report.py`）——是否现在就排期做输出对比调研，还是先放着（由
-   `test_no_new_dead_cli_modules` 白名单托底，不会腐化成没人管的状态）？
+3. **§6 剩下的待裁决模块**（`_weekly_cmds.py`/`market_report.py`/
+   `ml_cmds.py`）——是否现在就排期做输出对比调研 / 解决 `ml` 命名冲突，
+   还是先放着（由 `test_no_new_dead_cli_modules` 白名单托底，不会腐化成
+   没人管的状态）？
 
 ### 已撤回的待拍板项（本轮已验证/已执行，不再需要拍板）
 

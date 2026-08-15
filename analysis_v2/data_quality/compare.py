@@ -1,17 +1,22 @@
 from __future__ import annotations
 
 import csv
-import os
 import time
 from datetime import datetime
 from pathlib import Path
+
+from analysis_v2.core.config import TEMP_VALIDATION_DIR
 
 from .comparator import ALL_CONFIGS, ComparisonSummary, compare_sources
 from .report import write_report_to_md
 from .sources import available_sources, fetch_from_sources
 
-PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
-DEFAULT_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "validation")
+# 2026-08-13：原为 `PROJECT_ROOT = Path(__file__).resolve().parent.parent` +
+# 手工拼 "data_cache/temp/validation"。对 `analysis_v2/data_quality/*.py` 而言
+# `parent.parent` 是 `analysis_v2/` 而不是仓库根，报告实际落在
+# `analysis_v2/data_cache/temp/validation/`（包目录里多出一个 data_cache），
+# 与 CLAUDE.md「使用 core/config.py 常量、禁止硬编码路径」相悖。
+DEFAULT_OUTPUT_DIR = str(TEMP_VALIDATION_DIR)
 
 
 def _color(val: str, color: str) -> str:
@@ -36,9 +41,12 @@ def print_summary(summaries: list[ComparisonSummary]):
         passed = s.passed_checks
         failed = s.failed_checks
 
-        color = "green" if rate >= 0.99 else ("yellow" if rate >= 0.95 else "red")
         print(f"\n  {_color('▸', 'cyan')} {label}: {_color(symbol, 'bold')}")
-        print(f"    通过率: {_color(f'{rate:.2%}', color)}  ({passed}/{total})")
+        if not s.comparable:
+            print(f"    {_color('无法比对', 'red')}: {s.not_comparable_reason}")
+        else:
+            color = "green" if rate >= 0.99 else ("yellow" if rate >= 0.95 else "red")
+            print(f"    通过率: {_color(f'{rate:.2%}', color)}  ({passed}/{total})")
 
         for src, res in s.source_results.items():
             status = (
@@ -51,7 +59,9 @@ def print_summary(summaries: list[ComparisonSummary]):
             print(f"    {status} {src} ({elapsed}){err}")
 
         bad = [d for d in s.discrepancies if not d.within_tolerance]
-        if bad:
+        if not s.comparable:
+            pass  # 上面已经打了"无法比对"，不要再落到"全部通过 ✓"
+        elif bad:
             print(f"    {_color(f'差异项: {len(bad)}', 'yellow')}")
             for d in bad[:10]:
                 print(
@@ -146,11 +156,14 @@ def run_compare(
         results = fetch_from_sources(sources, config.method, sym, **kwargs)
         summary = compare_sources(results, config, symbol=sym)
         summaries.append(summary)
-        rate = summary.pass_rate
-        color = "green" if rate >= 0.99 else ("yellow" if rate >= 0.95 else "red")
-        print(
-            f"通过率: {_color(f'{rate:.2%}', color)} ({summary.passed_checks}/{summary.total_checks})"
-        )
+        if not summary.comparable:
+            print(_color(f"无法比对 — {summary.not_comparable_reason}", "red"))
+        else:
+            rate = summary.pass_rate
+            color = "green" if rate >= 0.99 else ("yellow" if rate >= 0.95 else "red")
+            print(
+                f"通过率: {_color(f'{rate:.2%}', color)} ({summary.passed_checks}/{summary.total_checks})"
+            )
 
     return summaries
 
@@ -185,6 +198,21 @@ def compare_sources_cli(
         ]
         if not src_list:
             src_list = all_sources[:3]
+
+    # 交叉对拍的前提是至少两个独立源；只剩一个（或零个）时结果没有意义。
+    # 2026-08-12 之前这里不检查，旧栈 adapter 退役后 available_sources()
+    # 只剩 1 个，会拿单源跑"交叉比对"并静默产出一份看起来正常、实际什么
+    # 都没比的报告。宁可明确拒绝。
+    if len(src_list) < 2:
+        print(
+            f"多源交叉对拍需要至少 2 个可用数据源，当前只发现 {len(src_list)} 个"
+            f"（{src_list or '无'}）。\n"
+            "  原因：data_quality 的源发现扫的是旧栈 analysis_v2/data/*_adapter.py，"
+            "而旧栈 adapter 已于 2026-08-12 全部退役；\n"
+            "  新栈实现在 analysis_v2/data/sources/ 下，接口形状不同，尚未接线。\n"
+            "  见 docs/reference/data_sync_runbook.md §7 已知限制。"
+        )
+        return []
 
     symbols = [s.strip() for s in symbol.split(",") if s.strip()]
 
@@ -230,9 +258,17 @@ def compare_sources_cli(
     print(f"明细已保存: {csv_path}")
 
     total_failed = sum(s.failed_checks for s in summaries)
-    if total_failed == 0:
-        print(f"\n{_color('✓ 所有数据完全一致', 'green')}")
-    else:
+    skipped = [s for s in summaries if not s.comparable]
+    if skipped:
+        # "没比成"必须盖过"没发现差异"——否则源挂掉时报告反而更好看。
+        print(
+            f"\n{_color(f'⚠ {len(skipped)}/{len(summaries)} 项无法比对（出数的源不足 2 个），未做任何交叉校验', 'red')}"
+        )
+        for s in skipped:
+            print(f"    {s.config.label} {s.symbol}: {s.not_comparable_reason}")
+    if total_failed:
         print(f"\n{_color(f'⚠ 发现 {total_failed} 项差异，请检查报告', 'yellow')}")
+    elif not skipped:
+        print(f"\n{_color('✓ 所有数据完全一致', 'green')}")
 
     return summaries

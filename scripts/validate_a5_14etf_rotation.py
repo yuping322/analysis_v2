@@ -51,9 +51,9 @@ ETF_POOL_B = [
 
 
 def load_etf_close(pool: list[str], start: str, end: str) -> pd.DataFrame:
-    from analysis_v2.data.router import AutoDataSource
+    from analysis_v2.core.data_context import DataSourceContext
     import time
-    src = AutoDataSource()
+    src = DataSourceContext.get_data_source()
     all_data = []
     for sym in pool:
         try:

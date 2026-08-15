@@ -11,7 +11,7 @@ Tables with column mismatches:
 6. top10_float_shareholders - completely different column names
 7. lof_list       - extra columns fund_type, management
 
-Strategy: Re-download via AutoDataSource, re-normalize, re-write.
+Strategy: Re-download via DataSourceContext, re-normalize, re-write.
 """
 
 import sys, logging, shutil, time
@@ -22,14 +22,14 @@ import pandas as pd
 
 from analysis_v2.core.config import MARKET_DATA_DIR
 from analysis_v2.schemas import TABLES, get_table_schema
-from analysis_v2.data.router import AutoDataSource
+from analysis_v2.core.data_context import DataSourceContext
 from analysis_v2.data_download.normalizers import DataNormalizer, _to_storage_symbol
 from analysis_v2.core.store import StoreManager
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
-ds = AutoDataSource()
+ds = DataSourceContext.get_data_source()
 normalizer = DataNormalizer()
 manager = StoreManager(str(MARKET_DATA_DIR), table_registry=TABLES)
 

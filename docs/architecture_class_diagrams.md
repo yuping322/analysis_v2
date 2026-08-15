@@ -91,7 +91,6 @@ flowchart TD
     THSQuant["thsquant_adapter.py<br/>THSQuantDataSource"]
     NewsNow["newsnow_adapter.py<br/>NewsNowDataSource"]
 
-    FieldMerge["field_merge.py<br/>FieldMergeEngine"]
     ProviderReg["provider_registry.py<br/>discover_methods()"]
     SessionCache["session_cache.py<br/>SessionDataSource"]
   end
@@ -138,7 +137,6 @@ flowchart TD
   Router --> Storage
   Router --> BaoStock
   Router --> EastMoney
-  FieldMerge -.-> Storage
 
   Abstract -.-> CoreConfig
   Abstract -.-> CoreTypes

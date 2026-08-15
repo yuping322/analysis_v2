@@ -554,7 +554,9 @@ class ATR6NormFactor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        require_columns(df, ["high", "low", "close"])
+        # `require_columns(df, *required)` 收的是 varargs，不是列表——传列表会让
+        # `col.lower()` 作用在 list 上，抛 'list' object has no attribute 'lower'。
+        require_columns(df, "high", "low", "close")
         high = df["high"].values.astype(float)
         low = df["low"].values.astype(float)
         close = df["close"].values.astype(float)

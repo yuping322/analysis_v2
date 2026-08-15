@@ -258,6 +258,232 @@ def test_strategies_does_not_import_ml():
     assert not offenders, "strategies/ must not import ml:\n" + "\n".join(offenders)
 
 
+# P6-B3（2026-08-07）：test_data_v2_does_not_eagerly_import_legacy_data_
+# packages / test_legacy_data_reference_confined_to_production_bridge（及其
+# 专用的 _LEGACY_DATA_IMPORT_RE / _LEGACY_DATA_IMPORT_ANY_INDENT_RE /
+# ALLOWED_LEGACY_DATA_REFERENCE_FILES）已随 `data_v2`→`data`、
+# `data_download_v2`→`data_download` 改名合并而移除——这两条测试的前提是
+# "新栈 data_v2/ 是跟旧栈 analysis_v2/data/ 分离的独立目录，要检查前者不
+# 悄悄依赖后者"，改名后两者是同一个包（`analysis_v2.data` 下 domains/
+# sources/mixin.py/production.py 跟 abstract_data_source.py/15 个 Mixin/
+# 10 个未迁移 adapter 平级共存），不再有"新栈目录 import 旧栈目录"这件事
+# 可测——`domains/`/`sources/`/`mixin.py`/`production.py` 本身模块顶层
+# 的导入清单（无 tushare/akshare SDK）在合并时已核实未变化，原测试关心的
+# "避免 eager import 拖累启动"这条约束的真实来源（`data/__init__.py` 的
+# `_ADAPTER_CLASSES` 懒加载机制）完全不受这次合并影响。见
+# docs/plans/data_v2_migration_plan_20260803.md P6-B3 执行记录。
+
+_REPO_WIDE_LEGACY_DATA_IMPORT_RE = _re.compile(
+    r"^\s*(?:from|import)\s+(?:\.\.?)?(?:analysis_v2\.)?(data|data_download)\b"
+)
+
+# 排除在扫描范围之外的目录：analysis_v2/data、analysis_v2/data_download
+# （P6-B3 后是同一个包，新旧两条链路平级共存，不再有独立的 data_v2/
+# data_download_v2 目录）、tests/scripts/examples/research_old_backup
+# （P6 用户决定：这些不做迁移，只在最终删除阶段直接删掉引用旧栈的部分，见
+# docs/plans/data_v2_migration_plan_20260803.md P6 执行记录）。
+_REPO_WIDE_SCAN_EXCLUDE_DIRS: tuple[str, ...] = (
+    "analysis_v2/data",
+    "analysis_v2/data_download",
+    "tests",
+    "scripts",
+    "examples",
+    "research_old_backup",
+)
+
+# P6 步骤 B0：门禁的起点，不是终点。初始值 = 2026-08-07 用脚本精确扫描出的
+# 真实引用集（88 个文件），不是估计值。P6-A1~A5 每完成一项迁移，就应该能
+# 从这里划掉对应文件——allowlist 清空时，四个旧栈文件
+# （storage.py/router.py/_registry.py/data_download/fetcher.py）才真正进入
+# "可以删除"的状态。CI 意义：新代码不能再悄悄新增对旧栈的依赖，把依赖面
+# 锁定在当前水位，只许减不许增。
+#
+# P6-B1（2026-08-07）第一轮机械修复：88 个文件里 41 个只是"引用路径不对"
+# ——真正的实现早已搬到别处（`DataSourceContext`/`RealTimeMixin` 在
+# `core/data_context.py`，`get_stock_pool` 在 `core/stock_pools.py`），
+# 这些文件只需要把 `from ..data.abstract_data_source import
+# DataSourceContext`/`from ..data import get_stock_daily` 等换成指向新位置
+# 的等价调用（`DataSourceContext.get_data_source().get_stock_daily(...)`，
+# 和 `analysis_v2.data.__getattr__` 分发逻辑完全等价，非行为变更），已逐个
+# 验证（py_compile + ruff F401/F821/F811 对比 + pytest 安全基线 + 相关
+# 领域测试子集，如 `tests/backtesting/`、`tests/factors/`）后划掉。
+# `factors/base.py`/`factors/graduation.py` 里各有一处命中是 docstring/
+# 代码生成模板里的文字，不是真正的 import，顺手一并改成新路径（不影响
+# 生成的代码行为，只是让模板产出也遵循新路径）。
+#
+# 剩下 48 个文件（含本列表新增的 `factor_batch/__init__.py`——只匹配到
+# `from .data import ...`，这个 `.data` 指 `factor_batch/data.py` 这个同级
+# 模块，不是旧栈 `analysis_v2/data/`，纯正则误判，之前漏标了）分成几类
+# 真正的剩余依赖，不是"没做完"，是"这轮明确不做"：
+#
+# 1. ~~`AbstractDataSource` 类型标注~~ —— 2026-08-13 已清零。旧栈 adapter
+#    全部退役后，`abstract_data_source.py`（2822 行）随之删除，这 9 个文件
+#    （`factors/{_data_loaders,risk}.py`/`signals/{base,
+#    market_event_density}.py`/`timing_engine/{accumulating_data_source,
+#    runner,signal_runner}.py`/`core/data_context.py`；`data/_registry.py`
+#    当天稍后整个文件也删掉了）
+#    的标注改指 `core/types.py::DataSourceLike`。当时预期的"收窄成纯
+#    `View`"没有采用：这些位置实际接受的是 View / MockDataSource /
+#    timing_engine 的包装类等多种鸭子类型，写成 `View` 是假契约，
+#    `DataSourceLike` 如实标记为"数据源句柄"（详见 types.py 处的说明）。
+# 2. `SessionDataSource`（`data.session_cache`，`factor_batch/*`/
+#    `factors/{_data_loaders,base,batch_compute/raw_formatter}.py`）、
+#    `event_live.py`（`api/__init__.py`/`factors/{defense_event,
+#    defense_panel_base,etf_timing/_data_loader}.py`/`signals/smart_money.py`/
+#    `timing_engine/{market_drawback,sentiment_gate}.py`）、`data.news.*`
+#    （`cli_commands/news.py`/`factors/{llm_factors,news_factors,
+#    news_sentiment_factor,sector_news_factors}.py`/`signals/{decision_rules,
+#    llm_signals,realtime_news_signals}.py`）、以及 `_error.py`/
+#    `panel_loader.py`/`provider_registry.py`/`theme_provider.py`——P6-A2/
+#    A4 已核实这些小模块对 storage.py/router.py/_registry.py/fetcher.py
+#    **零依赖**，物理搬家成本（改一堆跨文件 import 路径）换不回删除四个
+#    目标文件的进度，按 P6-A2/A4 的决定原地保留在 `data/` 下。
+# 3. `router.py::set_default_timeout`（`cli_commands/{data,signal,
+#    factor/_meta_cmds}.py`）、`data_download`/`data_download.fetcher`
+#    （`cli_commands/data.py` 的 legacy `data download`/`data sync`
+#    **默认**引擎实现——`--engine v2` 已经在 P6-B1 深化（2026-08-07）改成
+#    写正式 `market_data/` 目录，但 `data sync` 不带 `--engine` 时仍然默认
+#    走这条 legacy 路径，用户明确要求"CLI 能兼容旧接口就兼容"，全表多日
+#    连续运行验证之前不改默认值）、`_ensure_initialized`
+#    （`cli_commands/{_shared,data,factor/_compute_cmds,factor/
+#    api_audit}.py`）——`_ensure_initialized` 里构造 `StorageDataSource`/
+#    `SessionDataSource`（以 `StorageDataSource` 为 base）/`AutoDataSource`
+#    的 "storage"/"session"/"auto" 三个分支已在 P6-B1 深化删除，
+#    `DEFAULT_DATA_SOURCE` 默认值同步从 `"storage"` 改成 `"view"`（见
+#    `core/config.py`）——`_ensure_initialized` 现在默认情况下不再构造任何
+#    旧栈 adapter，只有显式设置 `DEFAULT_DATA_SOURCE=akshare` 等具名值时
+#    才会（这是保留的合法配置能力，不是待清理的依赖）。剩下真正没解决的
+#    只有 `data_download.fetcher`——CLI 默认引擎本身没有切换（见上），
+#    是唯一还需要"架构/产品决策 vs 本轮不做"的阻塞点，留给全表多日验证
+#    完成后单独排期。
+# 4. `data.tushare_adapter`/`data.akshare_adapter`/`data.eastmoney_adapter`/
+#    `data.mock_adapter` 直接引用（`cli_commands/signal_routine.py`/
+#    `data_quality/{sources,verify}.py`/`scoring/etf/{_achievement_io,
+#    scorer}.py`/`factors/run_validation.py`）——直接使用具体 adapter 类
+#    （而非通过 router 分发），需要逐个核实新栈 `data/sources/
+#    {tushare,akshare}.py` 是否已覆盖对应方法才能安全切换，未逐一核实前
+#    不改，留给后续单独处理。
+ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES: frozenset[str] = frozenset(
+    {
+        "analysis_v2/core/data_context.py",
+        "analysis_v2/api/__init__.py",
+        "analysis_v2/cli_commands/_shared.py",
+        "analysis_v2/cli_commands/data.py",
+        "analysis_v2/cli_commands/factor/_compute_cmds.py",
+        "analysis_v2/cli_commands/factor/_meta_cmds.py",
+        "analysis_v2/cli_commands/factor/api_audit.py",
+        "analysis_v2/cli_commands/news.py",
+        "analysis_v2/cli_commands/signal_routine.py",
+        "analysis_v2/cli_commands/theme.py",
+        "analysis_v2/data_quality/sources.py",
+        "analysis_v2/evaluation/statistics/cap_stratification.py",
+        "analysis_v2/evaluation/statistics/enhanced_metrics.py",
+        "analysis_v2/evaluation/statistics/ic/ic_stability.py",
+        "analysis_v2/factor_batch/__init__.py",
+        "analysis_v2/factor_batch/_phase_compute.py",
+        "analysis_v2/factor_batch/_pipeline_helpers.py",
+        "analysis_v2/factor_batch/cli.py",
+        "analysis_v2/factor_batch/duckdb_parquet.py",
+        "analysis_v2/factor_batch/pipeline.py",
+        "analysis_v2/factors/_data_loaders.py",
+        "analysis_v2/factors/base.py",
+        "analysis_v2/factors/batch_compute/panel_compute.py",
+        "analysis_v2/factors/batch_compute/raw_formatter.py",
+        "analysis_v2/factors/defense_event.py",
+        "analysis_v2/factors/defense_panel_base.py",
+        "analysis_v2/factors/etf_timing/_data_loader.py",
+        "analysis_v2/factors/llm_factors.py",
+        "analysis_v2/factors/news_factors.py",
+        "analysis_v2/factors/news_sentiment_factor.py",
+        "analysis_v2/factors/run_validation.py",
+        "analysis_v2/factors/sector_news_factors.py",
+        "analysis_v2/scoring/etf/_achievement_io.py",
+        "analysis_v2/scoring/etf/scorer.py",
+        "analysis_v2/signals/decision_rules.py",
+        "analysis_v2/signals/llm_signals.py",
+        "analysis_v2/signals/realtime_news_signals.py",
+        "analysis_v2/signals/smart_money.py",
+        "analysis_v2/timing_engine/market_drawback.py",
+        "analysis_v2/timing_engine/sentiment_gate.py",
+        # 2026-08-13：`factors/risk.py`/`signals/{base,market_event_density}.py`/
+        # `timing_engine/{accumulating_data_source,runner,signal_runner}.py`
+        # 六个文件从本清单划掉——它们对旧栈的唯一引用是
+        # `from ..data.abstract_data_source import AbstractDataSource[,
+        # DataSourceContext]`，随该文件删除已改指 `core.types::DataSourceLike`
+        # 和 `core.data_context::DataSourceContext`，不再触碰 `analysis_v2.data`。
+        # P6-B3（2026-08-07）：以下 8 个文件在 data_v2 改名合并前只引用
+        # `analysis_v2.data_v2`（`build_production_view`/`View` 等，不匹配
+        # 旧栈引用正则），改名后同样的 import 变成 `from ..data import
+        # build_production_view`，字面匹配上了"引用 analysis_v2.data"——但
+        # 引用的符号本身还是原 data_v2 的新栈内容（`domains/`/`sources/`/
+        # `mixin.py`/`production.py`），不是旧栈 15 个 Mixin/10 个未迁移
+        # adapter，这条白名单收录的是"改名前后 import 语句的字面变化"，不是
+        # 新增了对旧栈的真实依赖。
+        "analysis_v2/attribution/signal_ledger.py",
+        "analysis_v2/factor_batch/data.py",
+        "analysis_v2/factors/esg.py",
+        "analysis_v2/factors/smallcap_value.py",
+        "analysis_v2/timing_engine/cli.py",
+        "analysis_v2/timing_engine/multi_day_verifier.py",
+        "analysis_v2/timing_engine/parameter_calibrator.py",
+        "analysis_v2/timing_engine/replay_verifier.py",
+        # 2026-08-10：calibrate_pipeline.py::_ensure_ds() 原来构造
+        # `data.eastmoney_adapter.EastMoneyDataSource()`（旧 adapter，按
+        # 用户指示直接删除），改用 `from ..data import
+        # build_production_view`——跟上面 P6-B3 那批文件同一种情况：字面
+        # 匹配上了"引用 analysis_v2.data"，但引用的是新栈内容，不是新增
+        # 了对旧栈的真实依赖。
+        "analysis_v2/timing_engine/calibrate_pipeline.py",
+        # 2026-08-13：`data_quality/_new_stack_shim.py` 引用
+        # `analysis_v2.data.sources.{akshare,tushare}`——同样是"字面匹配上
+        # analysis_v2.data、实际引用的是新栈"。这个文件存在的全部目的就是把
+        # 新栈 `sources/` 的 `fetch(table, ...)` 接到 data_quality 的多源交叉
+        # 对拍上（旧栈 adapter 退役后该功能一度只剩 1 个源、整体失效）。
+        # 正则 `(?:analysis_v2\.)?(data|data_download)\b` 区分不了
+        # `data/sources/`（新栈）和已删除的 `data/*_adapter.py`（旧栈）。
+        "analysis_v2/data_quality/_new_stack_shim.py",
+    }
+)
+
+
+def test_no_new_repo_wide_legacy_data_references():
+    """除 `ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES` 白名单外，仓库其余
+    生产代码（不含 analysis_v2/data、analysis_v2/data_download 自身/
+    tests/scripts/examples，见 `_REPO_WIDE_SCAN_EXCLUDE_DIRS`）不得新增对
+    `analysis_v2.data`/`analysis_v2.data_download` 的引用。
+
+    这不是"现在就要求全部迁移完"——白名单本身就是当前真实依赖面的快照，
+    这条测试只保证依赖面不再悄悄变大，同时给 P6 的每一步迁移提供一个
+    机械可验证的"完成信号"（从白名单里划掉对应文件）。见
+    docs/plans/data_v2_migration_plan_20260803.md P6 执行记录。
+    """
+    offenders = []
+    for path in sorted(_REPO_ROOT.glob("analysis_v2/**/*.py")):
+        rel = path.relative_to(_REPO_ROOT).as_posix()
+        if "__pycache__" in rel:
+            continue
+        if any(
+            rel == d or rel.startswith(d + "/")
+            for d in _REPO_WIDE_SCAN_EXCLUDE_DIRS
+        ):
+            continue
+        has_ref = False
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if _REPO_WIDE_LEGACY_DATA_IMPORT_RE.match(line):
+                has_ref = True
+                break
+        if has_ref and rel not in ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES:
+            offenders.append(rel)
+        elif not has_ref and rel in ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES:
+            offenders.append(f"{rel} (白名单里但已经没有引用了，应该从白名单移除)")
+    assert not offenders, (
+        "以下文件对旧栈 analysis_v2.data/analysis_v2.data_download 的引用状态"
+        "跟 ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES 白名单不一致:\n"
+        + "\n".join(offenders)
+    )
+
+
+
 def test_strategies_has_no_ml_score_channel():
     """strategies/ has zero ML coupling (ADR-0009): no ml_score_panel field,
     parameter, or reference anywhere in the layer. ML weights reach the main
@@ -401,18 +627,43 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     "core.console", "core.dim_score_cache", "core.eval_config",
     "core.factor_cache", "core.field_mapping", "core.ic_core",
     "core.logging_config", "core.panel", "core.run_context", "schemas",
-    "schemas.base", "schemas.daily", "schemas.factor_schemas",
+    "schemas.base", "schemas.factor_schemas",
     "core.store.manager", "core.store.normalize", "core.store.parquet",
     "core.symbols", "core.theme_cache", "core.theme_config", "core.transform",
     "core.types",
     # core.md2html: 通用 Markdown→HTML 报告工具（write_md_and_html），被多个
     # cli 报告命令共用；core.sync_lock: 跨进程同步锁工具。均为 core 公共小工具。
     "core.md2html", "core.sync_lock",
-    "data._error", "data.abstract_data_source", "data.event_live",
-    "data.provider_registry", "data.router", "data.theme_provider",
+    # core.data_context: DataSourceContext 定义处（P6-A3 从 data/abstract_
+    # data_source.py 迁入，2026-08-06）。core/__init__.py 故意不在包级 eager
+    # re-export（模块顶部注释："避免 core/__init__.py 导入时触发循环导入"），
+    # deep import 是唯一正确用法，不是待修复的债务。
+    "core.data_context",
+    # core.stock_pools: get_stock_pool 等 6 个函数，P6（2026-08-07）从
+    # data/ 搬回 core/（内部改走 core.data_context.DataSourceContext 取指数
+    # 成份股，不再需要绕道 data 包）。core/__init__.py 尚未把它纳入包级
+    # re-export 清单，deep import 是当前状态下的正确用法。
+    "core.stock_pools",
+    # data.abstract_data_source 已随 2026-08-13 旧栈退役物理删除，移出本清单。
+    "data._error", "data.event_live",
+    "data.provider_registry", "data.theme_provider",
+    # data.router 已随 router.py 物理删除移出本清单（P6-B1，2026-08-07）。
     # data_download.* fully migrated to root imports 2026-07-16 (§3.3) — do
     # not re-add; cli_commands/data.py uses `from analysis_v2.data_download
     # import X` now.
+    # P6-B3（2026-08-07）：data_v2→data 改名后，cli_commands/data.py 原本
+    # 对 `analysis_v2.data_v2.{domains.market,sources.{akshare,tushare}}`
+    # 的深层引用字面上变成了 `analysis_v2.data.*`——不是新增依赖，是改名的
+    # 字面结果，同 ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES 的处理
+    # 思路一致（见该清单里同一批文件的注释）。data.tushare_adapter 是
+    # `_v2_supported_tables()` 判断 lixinger 未迁移时的存在性检查
+    # （已有，非新增）。data_download.production、data.news.{concept_
+    # extractor,sector_aggregator} 三个是本轮真正新增——`_run_local_
+    # aggregate()` 补回 P6-B1 误删的 concept_sentiment/industry_news_
+    # sentiment 本地聚合表下载路径，见迁移计划文档"事后全面复查"章节。
+    "data.domains.market", "data.sources.akshare", "data.sources.tushare",
+    "data.tushare_adapter", "data_download.production",
+    "data.news.concept_extractor", "data.news.sector_aggregator",
     "evaluation.pipeline.cmd_evaluate", "evaluation.pipeline.config",
     "evaluation.pipeline.discovery", "evaluation.pipeline.loader",
     "evaluation.pipeline.market_assessment",
@@ -459,9 +710,18 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     "evaluation.statistics.fast_batch_evaluator",
     "evaluation.statistics.ic_stability", "evaluation.statistics.ledger",
     "evaluation.statistics.quality_gate",
+    # evaluation.statistics.temporal_scoring: compute_temporal_score 单函数
+    # 工具，未纳入 evaluation/statistics/__init__.py 的 re-export 清单，
+    # deep import 是当前状态下的正确用法。
+    "evaluation.statistics.temporal_scoring",
     "evaluation.statistics.regime.market_state",
     "evaluation.statistics.scoring", "evaluation.unified_types",
     "factor_batch.cli", "factor_batch.config",
+    # factor_batch.publisher: publish_ml_score 单函数，写 ADR-0009 文件契约
+    # 产物（ml_data/predictions/），唯一调用方 cli_commands/ml_cmds.py 目前
+    # 是 _KNOWN_DEAD_PENDING_TRIAGE 里待裁决的未接线模块，deep import 随该
+    # 文件的裁决结果一起处理，不是独立债务。
+    "factor_batch.publisher",
     # factors.api.core/api.result/champion_factors/compound/
     # expression.evaluator/expression.safe_eval/external.panel_factor/
     # external.stored_factor fully migrated to root imports 2026-07-16
@@ -475,6 +735,10 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     "factors.base", "factors.expression", "factors.expression.compiler",
     "factors.external", "factors.graduation",
     "factors.base", "factors.expression", "factors.external",
+    # factors.orthogonalize: 因子正交化工具（pca/gram_schmidt/cholesky），
+    # 独立单函数模块，不在 factors/__init__.py 精选的公开面里，deep import
+    # 是当前正确用法（2026-08-08 复查确认，非新增违规）。
+    "factors.orthogonalize",
     # mining.* / ml.platform alpha-lab entries removed 2026-07-18 —
     # those modules were retired (see ADR-0006 / pre-mining-retirement tag)
     # and no CLI import reaches them anymore; baseline shrinks accordingly.
@@ -483,11 +747,26 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     # (heavy module: pulls fast_batch_evaluator + composite at import time,
     # so it is deliberately NOT eagerly re-exported from reporting's root).
     "evaluation.reporting.weekly_pipeline",
+    # evaluation.link_health: 三层链路健康度诊断（data_health/factor_health/
+    # strategy_health/diagnose_pipeline），只在 eval_cmds.py::register() 内部
+    # 惰性 import（P0#5），跟 weekly_pipeline 同样的"重模块不做包级 eager
+    # re-export"考量，deep import 是当前状态下的正确用法。
+    "evaluation.link_health",
     "ml.build_weights", "ml.contract",
     "ml.platform.data",
     "ml.platform.ml.train_lightgbm",
     "ml.platform.protocols.context",
+    # ml.promotion: PromotionSpec/validate_promotion，唯一调用方
+    # cli_commands/ml_cmds.py 目前是 _KNOWN_DEAD_PENDING_TRIAGE 里待裁决的
+    # 未接线模块（跟已注册的 cli_commands/ml.py 域名字冲突，见该清单注释），
+    # deep import 随该文件的裁决结果一起处理，不是独立债务。
+    "ml.promotion",
     "signals.base", "signals.entry_overlay", "signals.regime",
+    # signals.batch: BatchSignalScanner 等批量信号扫描服务，跟
+    # signals/__init__.py 精选导出的 SignalBase 子类清单概念不同层
+    # （编排服务 vs. 信号检测器），未纳入包级 re-export，deep import 是当前
+    # 状态下的正确用法。
+    "signals.batch",
     "strategies.comparison",
     "strategies.etf_alpha_two_layer", "strategies.legacy.loader",
     "strategies.registry",
@@ -791,7 +1070,16 @@ _KNOWN_SUBWIRED_CLI_MODULES: frozenset[str] = frozenset({
 _KNOWN_DEAD_PENDING_TRIAGE: frozenset[str] = frozenset({
     "_weekly_cmds",  # 因子维度深度周报；与 research_cmds.py 的 `eval weekly` 撞名
     "market_report",  # 每日市场报告；与 `market state`/`market assess` 疑似重叠
-    "report_commands",  # report market/weekly/compare；与前两者又三方撞名
+    # report_commands 已于 2026-07-30 接进 _DOMAIN_SPECS（见
+    # cli_commands/__init__.py "report" 域），此处旧条目已移除。
+    # ml_cmds（2026-08-08 复查新发现）：train/predict/promote/list/inspect，
+    # 跟已注册的 cli_commands/ml.py（build-weights/list-scores/list-weights）
+    # 在 register() 里注册的是**同一个顶层子命令名 "ml"**——直接接进
+    # _DOMAIN_SPECS 会造成 argparse 子命令冲突，需要先决定是合并成一个 ml
+    # 域（train/predict/promote + build-weights/list-scores/list-weights）
+    # 还是改名/取舍其中一个，不是排期问题，是需要人工拍板的产品决策，见
+    # docs/research/code_config_doc_boundary_20260728.md §6/§7。
+    "ml_cmds",
 })
 
 
@@ -893,73 +1181,16 @@ def test_known_dead_pending_triage_entries_still_exist_and_unwired():
     assert not stale, "\n".join(stale)
 
 # ═══════════════════════════════════════════════════════════════════════════
-# 数据层 Mixin 升级 — 禁止 @abstractmethod 复活（见
-# docs/plans/data_layer_workplan_20260729.md Phase 1）
+# 2026-08-13：test_no_abstractmethod_in_data_source_mixins /
+# test_router_abstractmethods_erasure_hack_not_reintroduced 两条门禁随
+# `analysis_v2/data/abstract_data_source.py` 物理删除而移除。
+#
+# 它们守护的失效模式是："给数据源基类加 @abstractmethod → 全部 16 个 adapter
+# 被迫补 stub → router/storage 只能手工擦除 __abstractmethods__ 才能实例化"。
+# 旧栈 adapter 已全部退役（`data/sources/` 用 FETCHERS 字典分发，不存在需要
+# 满足 ABC 契约的子类），这条失效链没有可复活的载体，门禁失去对象。
+# 历史实现见 git tag 之前的版本 / docs/plans/data_layer_workplan_20260729.md。
 # ═══════════════════════════════════════════════════════════════════════════
-
-# analysis_v2/data/_js_cli_mixin.py 是独立关注点（JS CLI 子进程适配器的
-# 配置属性契约，与 get_* 数据方法无关），不在本守护范围内。
-_ABSTRACTMETHOD_GUARDED_FILES: tuple[pathlib.Path, ...] = (
-    pathlib.Path("analysis_v2/data/abstract_data_source.py"),
-)
-
-
-def test_no_abstractmethod_in_data_source_mixins():
-    """AbstractDataSource 及其 Mixin 禁止使用 @abstractmethod。
-
-    历史上这里有 134 个 @abstractmethod（覆盖 13 个 Mixin），导致每新增一个
-    数据源方法就要在全部 16 个 adapter 里补 stub（否则 ABC 无法实例化）——
-    router.py 甚至要手工擦除 __abstractmethods__ 才能实例化 AutoDataSource，
-    说明 ABC 强制契约早已没有约束价值，只在收"加方法"的税。
-
-    Phase 1 已把全部 @abstractmethod 降级为「基类默认 raise
-    NotImplementedError」，router 的 except NotImplementedError: continue
-    对两者语义完全等价，fallback 链行为不变。新增数据源方法只需：
-      1. 在 abstract_data_source.py 加签名（body: raise NotImplementedError）
-      2. 在真正支持的 adapter 里实现
-      3. 在 router.py 的 _METHOD_PRIORITY / _ROUTER_CATEGORY 登记
-    不要为了「强制子类实现」重新加回 @abstractmethod。
-    """
-    offenders: list[str] = []
-    for rel_path in _ABSTRACTMETHOD_GUARDED_FILES:
-        full_path = _REPO_ROOT / rel_path
-        if not full_path.exists():
-            continue
-        tree = ast.parse(full_path.read_text(encoding="utf-8"), filename=str(rel_path))
-        for node in ast.walk(tree):
-            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                continue
-            for dec in node.decorator_list:
-                is_abstract = (isinstance(dec, ast.Name) and dec.id == "abstractmethod") or (
-                    isinstance(dec, ast.Attribute) and dec.attr == "abstractmethod"
-                )
-                if is_abstract:
-                    offenders.append(f"{rel_path}:{node.lineno} {node.name}")
-
-    assert not offenders, (
-        "发现新的 @abstractmethod（数据源 Mixin 禁止使用，见 test 文档字符串）：\n"
-        + "\n".join(offenders)
-    )
-
-
-def test_router_abstractmethods_erasure_hack_not_reintroduced():
-    """router.py / storage.py 不应再出现擦除 __abstractmethods__ 的 hack。
-
-    这个 hack（AutoDataSource.__abstractmethods__ = frozenset(...)）曾是
-    绕过 ABC 强制契约的证据本身；Phase 1 移除 @abstractmethod 后，
-    __abstractmethods__ 天然为空，不再需要手工擦除。若它重新出现，
-    说明有人在别处又加回了 @abstractmethod。
-    """
-    for rel_path in (
-        pathlib.Path("analysis_v2/data/router.py"),
-        pathlib.Path("analysis_v2/data/storage.py"),
-    ):
-        full_path = _REPO_ROOT / rel_path
-        text = full_path.read_text(encoding="utf-8")
-        assert "__abstractmethods__" not in text, (
-            f"{rel_path} 出现 __abstractmethods__ 操作 —— 说明数据源层又需要"
-            f"手工绕过 ABC 强制契约了，检查是否有 @abstractmethod 被重新引入。"
-        )
 
 
 # ─────────────────────────────────────────────────────────────────────────
@@ -997,6 +1228,16 @@ ALLOWED_WRITE_PARQUET_FILES: frozenset[str] = frozenset({
     "cli_commands/etf.py",
     "cli_commands/factor/_cache_cmds.py",
     "cli_commands/factor/_eval_cmds.py",
+    # cli_commands/factor/_compute_cmds.py: `factor orthogonalize` 子命令把
+    # 正交化结果写到 TEMP_FACTOR_DIR/orthogonalize/ 一次性诊断输出目录，
+    # 不是 schemas/contracts 里登记的 107 张表之一，不适用 StoreManager 的
+    # schema 校验（2026-08-08 复查新纳入）。
+    "cli_commands/factor/_compute_cmds.py",
+    # cli_commands/ml_cmds.py: `ml predict --output` 写用户指定的任意路径
+    # （诊断/一次性导出用途）。该文件本身目前是 _KNOWN_DEAD_PENDING_TRIAGE
+    # 里待裁决的未接线模块（跟 cli_commands/ml.py 的 "ml" 命名冲突），随其
+    # 裁决结果一起处理（2026-08-08 复查新纳入）。
+    "cli_commands/ml_cmds.py",
     "cli_commands/fusion.py",
     "cli_commands/market/sentiment.py",
     "cli_commands/market_state.py",
@@ -1007,7 +1248,13 @@ ALLOWED_WRITE_PARQUET_FILES: frozenset[str] = frozenset({
     "factor_batch/_phase_write.py",
     "factor_batch/backfill.py",
     "factor_batch/consolidation/merge.py",
+    # factor_batch/publisher.py: publish_ml_score() 写 ADR-0009 文件契约
+    # 产物到 ml_data/predictions/<name>/<version>/scores.parquet——ML
+    # ScorePanel 不在 107 张表 schema 注册表里，按设计就应该是文件落盘，
+    # 不走 StoreManager（2026-08-08 复查新纳入）。
+    "factor_batch/publisher.py",
     "factors/champions/ingest.py",
+    "ml/artifacts.py",  # 训练产物（oof_predictions.parquet），非登记表，同上（2026-08-08 复查新纳入）
     "ml/contract.py",
     "ml/platform/data/panel_loader.py",
     "ml/platform/ml/train_lightgbm.py",
@@ -1071,4 +1318,96 @@ def test_no_new_write_parquet_bypass():
         f"To allowlist a file (only for genuinely low-level storage/adapter "
         f"code that can't reasonably use StoreManager), add it to "
         f"ALLOWED_WRITE_PARQUET_FILES with a comment explaining why."
+    )
+
+
+# 数据量太大、故意不进全市场批量下载计划的表——`TableDef.access` 必须是
+# "live"/"live_cached"，不能是默认的 "local"。这是个显式白名单而不是从
+# `sync=()` 反推：`sync=()` 目前大多数情况下只是表示"还没接 data_v2 的新
+# 下载引擎、仍在走 legacy data_download/fetcher.py"，不代表"不该有本地
+# 数据"——用 `sync=()` 反推 access 会把几十张正常表也误判进来。真正的
+# 判据只有"这张表的数据量级/接口限频决定了不能整表预下载"这一条，人工
+# 判断，跟着 access 的字段注释一起维护。
+KNOWN_NOT_LOCAL_ONLY_TABLES: frozenset[str] = frozenset(
+    {
+        "stock_minute",  # 全市场分钟线，量太大不能预下载；Tushare stk_mins 还有 1 次/小时限频
+        "index_minute",  # 同上，指数分钟线
+    }
+)
+
+
+def test_intraday_scale_tables_are_not_local_only_access():
+    """`KNOWN_NOT_LOCAL_ONLY_TABLES` 里的表必须声明 `access != "local"`。
+
+    这条锁定的是一个真实犯过的错误：`stock_minute`/`index_minute` 数据量
+    太大不能整表预下载，`TableDef.access` 字段引入之前，`data.View` 一
+    度把它们当成普通本地表接了一个读本地 parquet 分区的 reader——那个分区
+    目录从来没有任何管道写过，调用方（日内因子）因此静默拿到空结果、算出
+    全 NaN，不报错也不警告。见
+    docs/plans/data_v2_migration_plan_20260803.md P5 "日内数据" 讨论。
+
+    双向校验：清单里的表 access 不能是默认的 "local"；反过来，不在清单里
+    的表如果被人改成非 "local" access，这条测试不管——那是应该发生的事，
+    只是提醒改动的人把表名加进清单，保持这份"为什么"的记录跟代码同步。
+    """
+    from analysis_v2.schemas import _load_all_table_defs
+
+    tds = {td.name: td for td in _load_all_table_defs()}
+    missing = sorted(KNOWN_NOT_LOCAL_ONLY_TABLES - tds.keys())
+    assert not missing, (
+        f"KNOWN_NOT_LOCAL_ONLY_TABLES 里的表在 schemas/contracts/ 里已经不存在，"
+        f"清理一下这份清单：{missing}"
+    )
+    offenders = [
+        name for name in KNOWN_NOT_LOCAL_ONLY_TABLES if tds[name].access == "local"
+    ]
+    assert not offenders, (
+        "以下表在 KNOWN_NOT_LOCAL_ONLY_TABLES 里（数据量太大不能整表预下载），"
+        "但 TableDef.access 仍是默认的 \"local\"——本地 parquet 分区大概率从未"
+        "被任何管道写过，读到的会是永远的空结果而不报错。请在对应 "
+        "schemas/contracts/*.py 里显式声明 access=\"live\" 或 "
+        "\"live_cached\"：\n  " + "\n  ".join(sorted(offenders))
+    )
+
+
+# 2026-08-11：akshare_adapter.py/tushare_adapter.py/eastmoney_adapter.py
+# 直接删除（按用户指示，不迁移）时，`_REPO_WIDE_SCAN_EXCLUDE_DIRS` 里
+# `scripts/` 本来就是有意排除项（见该常量上方注释：P6 阶段用户已决定
+# scripts/ 不做迁移，只在最终删除阶段直接删引用），所以那条门禁没报警是
+# 设计使然。但 `scripts/` 下有 964 个 .py 文件（历代研究脚本堆积，多数
+# 无测试覆盖、状态不明），把"新旧栈引用"门禁整个扩到这里会立刻炸出大量
+# 与本次改动无关的历史债务，不是这次要解决的问题——那是单独一项治理工作。
+#
+# 这里只锁定这次真正修复过的 3 个"仍在用、仍有测试覆盖"的 scripts/
+# 文件（auction_minute_data/pipeline.py 有 tests/test_auction_minute_
+# pipeline.py 覆盖；announcement_pit/collector.py、d0_probe.py 是 D0/D1
+# 研究管线组件），确保它们的 import 不会因为 analysis_v2/data/ 下的
+# 文件被后续改动悄悄删除而崩溃——这正是这次删三个 adapter 时真实发生过
+# 的问题（19 个 scripts/ 文件里 11 个顶层 import 直接崩，事后才发现，
+# 因为没有任何测试覆盖 scripts/ 的可导入性）。
+_MAINTAINED_SCRIPTS_MUST_IMPORT: tuple[str, ...] = (
+    "scripts.auction_minute_data.pipeline",
+    "scripts.research.announcement_pit.collector",
+    "scripts.research.announcement_pit.d0_probe",
+)
+
+
+def test_maintained_scripts_stay_importable():
+    """有测试覆盖/仍在用的 scripts/ 模块必须能正常 import。
+
+    不是"scripts/ 全量健康检查"（964 个文件里大量是无人维护的历史研究
+    脚本，那是另一个量级的治理问题）——只覆盖已知仍在用、且这次 adapter
+    删除事故里真实崩过的那几个模块，防止同类回归。
+    """
+    import importlib
+
+    failures: list[str] = []
+    for mod_name in _MAINTAINED_SCRIPTS_MUST_IMPORT:
+        try:
+            importlib.import_module(mod_name)
+        except Exception as exc:
+            failures.append(f"{mod_name}: {type(exc).__name__}: {exc}")
+    assert not failures, (
+        "以下 scripts/ 模块 import 失败（可能是 analysis_v2/ 下某个模块被"
+        "删除/改名，但没有同步更新这个调用点）：\n  " + "\n  ".join(failures)
     )

@@ -61,9 +61,6 @@ def _discover_adapters() -> list[tuple[str, str]]:
                 ):
                     cls = getattr(module, attr_name)
                     if isinstance(cls, type) and not attr_name.startswith("_"):
-                        # 跳过 AbstractDataSource
-                        if attr_name == "AbstractDataSource":
-                            continue
                         # 从类名推导 source_name
                         # 例如: AKShareDataSource -> akshare
                         #      JoinQuantDataSource -> joinquant
@@ -84,8 +81,24 @@ def _discover_adapters() -> list[tuple[str, str]]:
 
 
 def _list_available_adapters() -> dict[str, Callable[[], Any]]:
-    """动态发现并注册所有数据源适配器."""
+    """动态发现并注册所有数据源适配器。
+
+    两条来源合并：
+    - 新栈 `data/sources/`（akshare/tushare）——经 `_new_stack_shim` 包成旧
+      adapter 的方法形状。这是 2026-08-13 接线补回来的：旧栈 adapter 全部
+      退役后本函数只能发现 newsnow 一个源，多源交叉对拍（至少要 2 个独立源）
+      整体失效。
+    - 旧栈 `data/*_adapter.py`——只剩 `newsnow_adapter`（新闻聚合）。扫描逻辑
+      保留是因为它还真的发现得到东西；等 newsnow 也迁到新栈就可以整段删掉。
+    """
     registry: dict[str, Callable[[], Any]] = {}
+
+    try:
+        from ._new_stack_shim import build_new_stack_sources  # noqa: PLC0415
+
+        registry.update(build_new_stack_sources())
+    except Exception as e:  # 新栈不可用不该拖垮旧栈发现
+        logger.debug("new-stack sources unavailable: %s", e)
 
     for source_name, class_name in _discover_adapters():
         try:
@@ -125,12 +138,11 @@ def sources_requiring_token() -> set[str]:
     这些数据源只有在配置了对应环境变量时才可用。
     """
     # 约定: 需要 token 的数据源，其环境变量名为 ANALYSIS_<NAME>_TOKEN
+    # 2026-08-12：lixinger/tickflow/joinquant/bigquant 的 adapter 已随旧栈
+    # 退役，从需要 token 的源清单里移除（否则会提示用户配置一个没有任何
+    # 代码消费的环境变量）。
     _KNOWN_TOKEN_SOURCES = {
         "tushare",
-        "lixinger",
-        "tickflow",
-        "joinquant",
-        "bigquant",
     }
     # 返回那些需要 token 但尚未配置的数据源
     missing_token = set()

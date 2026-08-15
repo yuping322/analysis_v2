@@ -196,7 +196,7 @@ class SessionDataSource:
         # batch_load IN-clause matches the parquet symbol column.
         symbols = [s.upper() if isinstance(s, str) else s for s in symbols]
 
-        mgr = getattr(base_ds, "_manager", None)
+        mgr = getattr(base_ds, "_manager", None) or getattr(base_ds, "manager", None)
         if mgr is not None and hasattr(mgr, "base_dir"):
             self._base_dir = str(mgr.base_dir)
         else:
@@ -335,24 +335,42 @@ class SessionDataSource:
         self._ttm_cache.clear()
         self._daily_exhausted.clear()
 
+    def _load_index_daily_any_code_col(self, lookback_start, end_date) -> pd.DataFrame:
+        """按实际落盘的代码列名读 index_daily（`index_code` 优先，兼容 `ts_code`）。"""
+        errors: list[str] = []
+        for code_col in ("index_code", "ts_code"):
+            try:
+                return self._engine.batch_load(
+                    table="daily/index_daily",
+                    symbols=[],
+                    date_col="date",
+                    date_start=lookback_start,
+                    date_end=end_date,
+                    columns=[code_col, "date", "close"],
+                    symbol_col=code_col,
+                    skip_recent_seconds=30.0,
+                )
+            except Exception as e:  # noqa: PERF203 - 两个候选列名，探测代价可忽略
+                errors.append(f"{code_col}: {e}")
+        logger.warning(
+            "Failed to preload index daily（两种代码列名都不行）: %s", "; ".join(errors)
+        )
+        return pd.DataFrame()
+
     def _preload_index_daily(self, lookback_start, end_date):
-        try:
-            df = self._engine.batch_load(
-                table="daily/index_daily",
-                symbols=[],
-                date_col="date",
-                date_start=lookback_start,
-                date_end=end_date,
-                # New schema has ts_code (was index_code in old). Filter
-                # by ts_code in the loader; we'll rename ts_code→symbol
-                # downstream so the cache key matches expected.
-                columns=["ts_code", "date", "close"],
-                symbol_col="ts_code",
-                skip_recent_seconds=30.0,
-            )
-        except Exception as e:
-            logger.warning("Failed to preload index daily: %s", e)
-            df = pd.DataFrame()
+        # 代码列在不同年代的落盘里叫过 `ts_code` 也叫过 `index_code`。原来这里
+        # 写死 `ts_code`，而 schema 契约（schemas/contracts 里 index_daily 的
+        # 列定义、`_akshare_index_industry.py`/`_tushare_index_industry.py` 的
+        # `_INDEX_DAILY_COLUMNS`）用的是 `index_code`——本地 7 个分区文件里
+        # **一个 ts_code 都没有**，于是每次都是
+        #   Binder Error: Referenced column "ts_code" not found in FROM clause!
+        # 被下面的 except 吞成一条 WARNING，预载静默失效、每次退化到逐指数
+        # fallback。这个坑 2026-07-29 就记在 docs/bug_factor_batch_h2_die_
+        # 20260729.md 里，一直没修。
+        #
+        # 按实际 schema 选列，两种命名都能走通；下游的 rename 本来就同时认
+        # `ts_code` 和 `index_code`，不用改。
+        df = self._load_index_daily_any_code_col(lookback_start, end_date)
         if df.empty:
             logger.info(
                 "Index daily empty from DuckDB for %s~%s, trying fallback",
@@ -1465,9 +1483,33 @@ class SessionDataSource:
         adj_key, _fb_reason = self._resolve_effective_adjust(sym_str, adj_key)
 
         cached = self._find_daily_in_cache(sym_str, adj_key)
-        if cached is not None:
-            if cached.empty:
-                return cached
+
+        # 缓存里是空表（`_find_daily_in_cache` 的"已知无数据"负缓存）时，**不要
+        # 直接 return**——底下还有一层 `self._ds.get_stock_daily(...)` 兜底，
+        # 而第一次调用正是靠它出的数。
+        #
+        # 2026-08-14 修。最小复现是两次完全相同的连续调用：
+        #
+        #     第 1 次 get_stock_daily('000001.SZ', 2025 全年) -> 261 行
+        #     第 2 次 同样的调用                              -> 0 行
+        #
+        # 第 1 次：缓存无条目 → `_reload_daily_for_symbol` 按
+        # `_preload_daily` 的 seed 逻辑先写一条空 qfq、DuckDB 那一路没查到 →
+        # 落到底层 View 兜底，读 parquet 拿到 261 行。**但那条空 qfq 留在了
+        # 缓存里。** 第 2 次：命中空表 → 原来的 `return cached` 把底层兜底
+        # 整个跳过 → 0 行，且此后永远是 0。
+        #
+        # 负缓存本来要防的是"查不到就反复重载"的 DuckDB 风暴，不该顺带把
+        # 已经证明走得通的底层读取也堵死。所以这里只保留"跳过重载"这一半：
+        # 空表守卫仍然阻止再次 `_reload_daily_for_symbol`，但控制流继续往下
+        # 走到底层兜底。
+        #
+        # 后果不只是回测：任何"先取一次、后面再取"的调用序列都会在第二次拿到
+        # 空数据。`backtest run` 的全 0 报告只是最显眼的那个受害者，见
+        # docs/reference/data_sync_runbook.md §10。
+        cached_empty_guard = cached is not None and cached.empty
+
+        if cached is not None and not cached.empty:
             df = cached
             effective_end = (
                 pd.Timestamp(end_date) if end_date else pd.Timestamp(self._end_date)
@@ -1489,8 +1531,13 @@ class SessionDataSource:
             elif start_date:
                 df = df[df.index >= pd.Timestamp(start_date)]
             return df
-        self._reload_daily_for_symbol(symbol)
-        reloaded = self._find_daily_in_cache(sym_str, adj_key)
+
+        # 空表守卫命中时跳过重载（这是负缓存唯一该做的事），但不 return——
+        # 继续往下走到底层 View 兜底。
+        reloaded = None
+        if not cached_empty_guard:
+            self._reload_daily_for_symbol(symbol)
+            reloaded = self._find_daily_in_cache(sym_str, adj_key)
         if reloaded is not None and not reloaded.empty:
             effective_end = (
                 pd.Timestamp(end_date) if end_date else pd.Timestamp(self._end_date)

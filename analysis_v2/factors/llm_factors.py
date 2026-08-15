@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.core.config import CACHE_DIR
-from analysis_v2.data.storage import StorageDataSource
+from analysis_v2.data import build_production_view
 
 from .base import FactorBase, FactorRegistry
 
@@ -67,7 +67,7 @@ def _save_llm_cache(domain: str, date: str, data: dict, prompt_version: str = "v
 
 
 def _get_data_source():
-    return StorageDataSource()
+    return build_production_view()
 
 
 # ═══════════════════════════════════════════════════════════════

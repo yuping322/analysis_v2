@@ -2,11 +2,7 @@
 
 背景：docs/data_download_business_leak_audit_20260730.md 审计出 1,260 行业务计算/聚合/
 运维代码混在 Layer 0 下载层。本次**只修增量、不搬迁存量**——通过"函数清单 + 大小快照"
-把以下写入路径锁住，防止任何后续 PR 往里新增业务逻辑：
-
-  1. ``data_writer.py`` — 写入网关
-  2. ``downloader.py`` — 调度下载
-  3. ``fetcher._upsert_write`` / ``_upsert_write_meta`` — 写存储入口
+把 ``data_writer.py``（写入网关）锁住，防止任何后续 PR 往里新增业务逻辑。
 
 策略：
   - 已存在的业务函数显式登记在 ``_KNOWN_EXISTING_BUSINESS_FUNCS``，并锁定它们
@@ -16,6 +12,10 @@
 
 若新增业务逻辑不可避免（典型场景：fix 已有代码 bug），请在 PR 描述中说明
 原因，并同步更新 audit 文档的"剩余迁移工作量"行。
+
+P6-B1（2026-08-07）：``downloader.py``/``fetcher.py`` 已随 legacy 数据栈物理
+删除（不再是写入路径），原本针对它们的 ``TestFetcherUpsertWriteIsPureIO`` 类
+与 ``_WRITE_PATH_FILES`` 里的 downloader.py 检查一并移除。
 """
 from __future__ import annotations
 
@@ -27,12 +27,7 @@ import pytest
 
 _DATA_DOWNLOAD = pathlib.Path("analysis_v2/data_download")
 
-_WRITE_PATH_FILES = (
-    _DATA_DOWNLOAD / "data_writer.py",
-    _DATA_DOWNLOAD / "downloader.py",
-)
-
-_FETCHER_FILE = _DATA_DOWNLOAD / "fetcher.py"
+_WRITE_PATH_FILES = (_DATA_DOWNLOAD / "data_writer.py",)
 
 # 审计报告 §2 已识别的存量业务符号（限 data_writer.py）。
 # 任何**不在这个清单里**的业务函数/方法一旦出现在写入路径文件，会被立刻报错。
@@ -131,58 +126,12 @@ class TestWritePathsHaveNoNewBusinessLogic:
         )
 
 
-class TestFetcherUpsertWriteIsPureIO:
-    """fetcher._upsert_write / _upsert_write_meta 函数体只能调用存储接口。"""
-
-    def test_fetcher_upsert_write_does_not_compute_business_logic(self) -> None:
-        assert _FETCHER_FILE.exists()
-        tree = ast.parse(_load_text(_FETCHER_FILE))
-
-        target_funcs: dict[str, ast.FunctionDef | ast.AsyncFunctionDef] = {}
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                if node.name in {"_upsert_write", "_upsert_write_meta"}:
-                    target_funcs[node.name] = node
-
-        assert set(target_funcs) == {"_upsert_write", "_upsert_write_meta"}, (
-            "_upsert_write / _upsert_write_meta must remain in fetcher.py"
-        )
-
-        forbidden_call_names = (
-            "compute_derived",
-            "compute_index_valuation",
-            "detect_schema_drift",
-            "fix_partition_schema",
-            "fix_all_schema_drift",
-            "repair_partition_date_types",
-        )
-
-        for fname, fnode in target_funcs.items():
-            for sub in ast.walk(fnode):
-                if isinstance(sub, ast.Call):
-                    func = sub.func
-                    if isinstance(func, ast.Attribute):
-                        callee = func.attr
-                    elif isinstance(func, ast.Name):
-                        callee = func.id
-                    else:
-                        continue
-                    if callee.startswith(forbidden_call_names):
-                        raise AssertionError(
-                            f"fetcher.{fname} 调用了业务函数 {callee!r}——"
-                            "写入路径不能混入业务计算。请把派生挪到 factors 层。"
-                        )
-
-
 class TestNoNewBusinessModuleUnderDataDownload:
     """data_download/ 不应新增整文件业务模块（参考 audit §2）。"""
 
     def test_no_new_compute_module(self) -> None:
-        known_existing = {"compute_derived_columns.py", "compute_index_valuation.py"}
         new_business: list[str] = []
         for py in sorted(_DATA_DOWNLOAD.glob("*.py")):
-            if py.name in known_existing:
-                continue
             if py.name.startswith(("compute_", "derive_", "aggregate_")):
                 new_business.append(py.name)
         assert not new_business, (

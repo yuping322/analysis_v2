@@ -14,7 +14,7 @@ import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Literal
+from typing import Any, Literal, TypedDict
 
 import pandas as pd
 
@@ -38,9 +38,9 @@ class FactorBase(ABC):
             description = "5日移动平均线"
 
             def compute(self, symbol, end_date=None, **kwargs):
-                from ..data import get_stock_daily
+                from ..core.data_context import DataSourceContext
                 from ..indicators import ma
-                df = get_stock_daily(symbol, end_date=end_date, count=DEFAULT_COUNT)
+                df = DataSourceContext.get_data_source().get_stock_daily(symbol, end_date=end_date, count=DEFAULT_COUNT)
                 return ma(df['close'], 5)
     """
 
@@ -158,7 +158,7 @@ class FactorBase(ABC):
         computed = {}
         errors = []
         error_lock = threading.Lock()
-        from ..data.abstract_data_source import DataSourceContext
+        from ..core.data_context import DataSourceContext
 
         _main_ds = DataSourceContext.get_data_source()
         from ..data.session_cache import SessionDataSource as _SDS
@@ -437,11 +437,7 @@ class FactorBase(ABC):
             # internal _apply_filter handle end_date slicing.
             # quarterly-report factors (e.g. yoy_eps) have report_date index
             # that would otherwise all be < start_date='2026-07-22'.
-            if (
-                start_date
-                and end_date
-                and start_date == end_date
-            ):
+            if start_date and end_date and start_date == end_date:
                 return df
             if start_date and not df.empty:
                 try:
@@ -533,7 +529,7 @@ class FactorBase(ABC):
     @property
     def data_source(self):
         """获取数据源"""
-        from ..data.abstract_data_source import DataSourceContext
+        from ..core.data_context import DataSourceContext
 
         return DataSourceContext.get_data_source()
 
@@ -774,6 +770,12 @@ class AliasConflictError(ValueError):
         super().__init__(msg)
 
 
+class _RegistrySnapshot(TypedDict):
+    factors: dict[str, FactorBase]
+    aliases: dict[str, str]
+    fully_loaded: bool
+
+
 class FactorRegistry:
     """
     因子注册表（线程安全）
@@ -897,7 +899,9 @@ class FactorRegistry:
                 raise AliasConflictError(alias_lower, existing, canonical, "remap")
             logger.debug(
                 "Alias remap skipped: '%s' -> '%s' (existing: '%s')",
-                alias_lower, canonical, existing,
+                alias_lower,
+                canonical,
+                existing,
             )
             return  # 跳过，保留首次映射
         if alias_lower in cls.__factors:
@@ -914,7 +918,8 @@ class FactorRegistry:
                 raise AliasConflictError(alias_lower, alias_lower, canonical, "shadow")
             logger.debug(
                 "Alias shadow skipped: '%s' is a registered factor, ignoring alias -> '%s'",
-                alias_lower, canonical,
+                alias_lower,
+                canonical,
             )
             return  # 跳过，不遮蔽已注册因子
         cls.__aliases[alias_lower] = canonical
@@ -1283,7 +1288,7 @@ class FactorRegistry:
         一次性加载全量 OHLCV 面板数据（按 symbol/date 排序），
         所有因子通过 _ctx 参数共享，避免重复 I/O 和中间量重复计算。
         """
-        from ..data.abstract_data_source import DataSourceContext
+        from ..core.data_context import DataSourceContext
         from ._panel_ctx import PanelContext
 
         ds = DataSourceContext.get_data_source()
@@ -1297,7 +1302,10 @@ class FactorRegistry:
         raw = ds.get_stock_daily(
             symbols, end_date=end_date, count=fetch_count, adjust="qfq"
         )
-        if not isinstance(raw, dict):
+        from ._vectorize import coerce_symbol_panel_to_dict  # noqa: PLC0415
+
+        raw_dict = coerce_symbol_panel_to_dict(raw)
+        if raw_dict is None:
             return PanelContext(
                 pd.DataFrame(
                     {
@@ -1318,7 +1326,7 @@ class FactorRegistry:
             )
 
         # P1: parallelize standardize_daily (mostly I/O-bound, good for threads)
-        _std_inputs = [(sym, raw.get(sym)) for sym in symbols]
+        _std_inputs = [(sym, raw_dict.get(sym)) for sym in symbols]
         _std_inputs = [
             (s, df) for s, df in _std_inputs if df is not None and not df.empty
         ]
@@ -1465,7 +1473,7 @@ class FactorRegistry:
         errors = []
         _timings: list[tuple[str, float]] = []
         _lock = threading.Lock()
-        from ..data.abstract_data_source import DataSourceContext
+        from ..core.data_context import DataSourceContext
 
         _main_ds = DataSourceContext.get_data_source()
         factor_workers = kwargs.pop("factor_workers", None)
@@ -1785,6 +1793,7 @@ class FactorRegistry:
                 from analysis_v2.core.oscillator_set import (
                     mark_oscillators_deprecated,
                 )
+
                 mark_oscillators_deprecated()
             except Exception:  # noqa: BLE001
                 # sweep 失败不应阻断因子加载, 但要让人看到
@@ -1857,6 +1866,33 @@ class FactorRegistry:
         with cls._lock:
             cls.__factors.clear()
             cls.__aliases.clear()
+
+    @classmethod
+    def snapshot(cls) -> _RegistrySnapshot:
+        """保存当前注册表状态，供 restore() 还原（用于测试隔离）。
+
+        clear() 之后 _fully_loaded 仍是 True，惰性加载器不会重新触发（已
+        导入的因子模块也不会因为再次 import_module() 而重新执行装饰器），
+        所以 clear() 是不可逆的——调用过 clear() 的测试会让本进程余生的
+        FactorRegistry 永久残缺。snapshot()/restore() 绕开这个问题：直接
+        保存/还原内部字典和 _fully_loaded 标记，不依赖重新加载。
+        """
+        with cls._lock:
+            return {
+                "factors": dict(cls.__factors),
+                "aliases": dict(cls.__aliases),
+                "fully_loaded": cls._fully_loaded,
+            }
+
+    @classmethod
+    def restore(cls, snapshot: _RegistrySnapshot) -> None:
+        """从 snapshot() 的结果还原注册表状态（用于测试隔离）。"""
+        with cls._lock:
+            cls.__factors.clear()
+            cls.__factors.update(snapshot["factors"])
+            cls.__aliases.clear()
+            cls.__aliases.update(snapshot["aliases"])
+            cls._fully_loaded = snapshot["fully_loaded"]
 
     @classmethod
     def unregister(cls, name: str) -> bool:

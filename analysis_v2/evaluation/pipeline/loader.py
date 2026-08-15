@@ -25,9 +25,18 @@ class DataLoader:
     统一输出为 date×symbol 格式的 DataFrame。
     """
 
-    def __init__(self, factor_dir: str | Path, market_dir: str | Path):
+    def __init__(
+        self,
+        factor_dir: str | Path,
+        market_dir: str | Path,
+        min_symbols: int = 500,
+    ):
         self.factor_dir = Path(factor_dir)
         self.market_dir = Path(market_dir)
+        # FactorCache.load_market_panel 按 min_symbols 丢弃股票数不足的日期
+        # （质量门槛，防止早期/稀疏数据污染面板）。生产用真实全市场数据默认
+        # 500 足够；小规模测试/合成数据需要调低，否则任何一天都过不了门槛。
+        self.min_symbols = min_symbols
         self._schema_cache: dict[str, set[str]] = {}
         self._raw_columns: dict[str, pd.DataFrame] = {}
         self._fc: FactorCache | None = None
@@ -35,7 +44,17 @@ class DataLoader:
     @property
     def _factor_cache(self) -> FactorCache:
         if self._fc is None:
-            self._fc = FactorCache()
+            # factor_dir 约定为 <cache_dir>/factors（所有生产调用点都这么传，
+            # 见 cli_commands/），FactorCache 自己内部拼 "factors"/"market_data"
+            # 子路径，所以这里要剥掉 "factors" 才是它要的 cache_dir 根。
+            # 测试用 tmp_path 直接当 factor_dir 传（即 tmp_path 本身就是
+            # cache_dir 根，不带 "factors" 后缀）时原样使用。
+            cache_dir = (
+                self.factor_dir.parent
+                if self.factor_dir.name == "factors"
+                else self.factor_dir
+            )
+            self._fc = FactorCache(cache_dir=str(cache_dir))
         return self._fc
 
     # ── 收盘价面板 ─────────────────────────────────────────────
@@ -52,6 +71,7 @@ class DataLoader:
         ohlcv = self._factor_cache.load_market_panel(
             start_date or "2000-01-01",
             end_date or "2030-12-31",
+            min_symbols=self.min_symbols,
         )
         close = ohlcv.get("close")
         if close is None or close.empty:
@@ -88,6 +108,7 @@ class DataLoader:
         ohlcv = self._factor_cache.load_market_panel(
             start_date or "2000-01-01",
             end_date or "2030-12-31",
+            min_symbols=self.min_symbols,
         )
         if "close" not in ohlcv:
             logger.warning("FactorCache returned no close column")

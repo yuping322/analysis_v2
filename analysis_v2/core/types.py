@@ -940,6 +940,20 @@ class MonitorProtocol(Protocol):
 # ── Data Source Type Aliases ───────────────────────────────────────────
 # 原定义在 data.abstract_data_source，用到 core 中时上移以避免 core→data 反向依赖
 
+# 数据源句柄的类型标注位。
+#
+# 历史上这里写的是 `AbstractDataSource`——旧栈那个 2822 行、17 个 Mixin 的巨类。
+# 但它从来不是一个真正被依赖的接口：绝大多数方法体是 `raise NotImplementedError`，
+# 各实现（旧 adapter / MockDataSource / 新栈 `View` / timing_engine 的包装类）
+# 覆盖的子集互不相同，调用侧一直是鸭子类型。`DataSourceContext` 的签名写成
+# `AbstractDataSource | View` 就是这个事实的直接证据。
+#
+# 因此退役旧栈时不做"提炼成 Protocol"——那会凭空造出一个谁都不完整满足的契约，
+# 只会把 mypy 变成噪声源。这里如实写成 `Any`：标注仍然表达"这是个数据源句柄"
+# 的意图，但不假装存在静态可校验的契约。真正的契约在
+# `data/sources/`（FETCHERS 分发）与 `schemas/contracts/` 里。
+DataSourceLike = Any
+
 FinancialTable = Literal["income", "balance", "cashflow"]
 ReportPeriod = Literal["quarterly", "annual", "ttm"]
 AdjustType = Literal["qfq", "hfq", "none"]

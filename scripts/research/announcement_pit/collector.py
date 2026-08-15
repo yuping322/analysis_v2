@@ -4,6 +4,16 @@ The collector uses existing provider adapters for the broad announcement feed
 and ``EventLive`` for the daily LHB feed.  It records the provider's timestamp
 only when one is actually present and always records our polling timestamp in
 ``first_seen_at``.
+
+2026-08-11: akshare_adapter.py/tushare_adapter.py (the only two
+``--source`` providers for the broad announcement feed) were deleted per
+user instruction, not migrated. ``_provider()``/``_fetch_broad()`` now
+always raise ``ModuleNotFoundError`` for both; ``collect_once()``'s
+per-source loop already wraps that in ``try/except Exception`` and just
+logs a warning + records an "error" diagnostic, so the broad-announcement
+half of this collector is permanently a no-op until a replacement source
+is wired in. The LHB half (``EventLive().dragon_tiger``) is independent
+and keeps working.
 """
 
 from __future__ import annotations
