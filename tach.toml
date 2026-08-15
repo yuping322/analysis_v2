@@ -90,7 +90,7 @@ path = "analysis_v2.cli_commands"
 # （DataFetcher/PLANS/DataDownloader）本就是 Layer 3 → Layer 0 的合法跨层使用，
 # 之前未在 depends_on 列出，导致 `tach check` 把"配置漏声明"和"真实反向依赖"
 # 混报。本声明让 26+10 条合规引用从错误中剥离，只剩真问题。
-depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.data_download"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}, {path = "analysis_v2.backtesting"}, {path = "analysis_v2.attribution"}, {path = "analysis_v2.signals"}, {path = "analysis_v2.timing_engine"}, {path = "analysis_v2.factor_batch"}, {path = "analysis_v2.ml"}, {path = "analysis_v2.scoring"}, {path = "analysis_v2.visualization"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.schemas"}]
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.data_download"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.factors.champions"}, {path = "analysis_v2.evaluation"}, {path = "analysis_v2.backtesting"}, {path = "analysis_v2.attribution"}, {path = "analysis_v2.signals"}, {path = "analysis_v2.timing_engine"}, {path = "analysis_v2.factor_batch"}, {path = "analysis_v2.ml"}, {path = "analysis_v2.scoring"}, {path = "analysis_v2.visualization"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.schemas"}]
 
 [[modules]]
 path = "analysis_v2.ml"
