@@ -733,7 +733,7 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     # public sub-APIs (design doc §3.5) — importing from them directly is
     # fine and expected, not a violation.
     "factors.base", "factors.expression", "factors.expression.compiler",
-    "factors.external", "factors.graduation",
+    "factors.external", "factors.champions.graduation",
     "factors.base", "factors.expression", "factors.external",
     # factors.orthogonalize: 因子正交化工具（pca/gram_schmidt/cholesky），
     # 独立单函数模块，不在 factors/__init__.py 精选的公开面里，deep import

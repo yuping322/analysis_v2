@@ -20,7 +20,7 @@ from analysis_v2.factors.champions.champion_registry import (
     ChampionFactor,
     ChampionRegistry,
 )
-from analysis_v2.factors.graduation import (
+from analysis_v2.factors.champions.graduation import (
     IneligibleForGraduation,
     graduate_champion,
     graduation_eligible,

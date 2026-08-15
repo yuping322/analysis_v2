@@ -30,7 +30,7 @@ from analysis_v2.factors.champions.champion_registry import (
     ChampionRegistry,
 )
 from analysis_v2.factors.champions.ingest import enrich_champion_certificate
-from analysis_v2.factors.graduation import graduate_champion
+from analysis_v2.factors.champions.graduation import graduate_champion
 
 
 # ─── Helpers ─────────────────────────────────────────────────────────────

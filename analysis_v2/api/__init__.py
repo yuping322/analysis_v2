@@ -719,7 +719,7 @@ def _api_factor_graduate(
 ):
     """Graduate a certified champion."""
     from pathlib import Path
-    from analysis_v2.factors.graduation import graduate_champion
+    from analysis_v2.factors.champions.graduation import graduate_champion
     from analysis_v2.factors import DEFAULT_CHAMPIONS_DIR, ChampionRegistry
 
     storage = champions_dir or DEFAULT_CHAMPIONS_DIR

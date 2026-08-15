@@ -37,7 +37,7 @@ def test_expression_equivalence_both_paths(tmp_path, monkeypatch):
     test_graduate_champion.py; this test verifies the underlying mathematical
     equivalence of evaluate_expression for the 'rank(close)' expression.
     """
-    from analysis_v2.factors.graduation import graduate_champion
+    from analysis_v2.factors.champions.graduation import graduate_champion
     from analysis_v2.factors.champions.champion_certificate import (
         REQUIRED_GRADUATION_GATES,
         ChampionCertificate,
