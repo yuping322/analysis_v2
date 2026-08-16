@@ -170,3 +170,31 @@ evaluation/
 - 验收：`tests/evaluation/test_architecture_rules.py` 3/3 通过；`tests/test_architecture.py`
   27/27 通过；4 个迁移文件 ruff 错误数迁移前后一致（79 个，均为迁移前已存在的债务，非本次
   引入）。
+
+### 顺带修：断 import（范围比任务提示词描述的更小，也发现了一个新的独立 bug）
+
+- **范围修正**：提示词说断在 `analysis_v2/backtesting/strategy_compose.py:44`
+  （`from analysis_v2.evaluation.unified import FactorEval`）。实测该行已是
+  `from analysis_v2.evaluation.statistics import FactorEval`，早已修好（提示词基于旧
+  commit `cf2d6f6`，仓库已往前走了）。**这一处不需要改**。
+- 真正还断着的是符号链接 `docs/research/industry_rotation_research/industry_multi_factor_ic.py`
+  指向的 `02_industry_multi_factor_ic.py:38`，被生产 API `analysis_v2/api/industry_signal.py:51`
+  懒加载引用。已改为 `from analysis_v2.evaluation.statistics import FactorEval` 并验证整条
+  import 链可以跑通。
+- 全仓另有 100+ 处 `scripts/research/`、`docs/archive/` 下的一次性研究脚本有同样的旧路径
+  写法，但没有一条被生产代码或 `analysis_v2/` 包 import——不可达代码，不在本次"顺带修"范围
+  内，未动。
+- **新发现的独立 bug（未修，超出本次范围）**：`analysis_v2/api/industry_signal.py::_load_data_and_compute()`
+  和 `scripts/monitor/industry_rotation_monitor.py` 都用 `importlib.util.spec_from_file_location`
+  动态加载 `docs/research/industry_rotation_research/01_industry_rotation_v2.py`，这个文件在
+  仓库里不存在（`git log` 全历史查无此路径），运行到这一步会 `FileNotFoundError`。这和
+  `FactorEval` 路径 bug 是两个不相关的问题。`tests/api/test_hybrid_framework.py` 里改成了
+  只在实际触发这条懒加载路径的 4 个 `TestIndustrySignal` 测试方法上单独挂
+  `@pytest.mark.xfail`（说明改为准确描述这个新问题），不再影响该文件里其余 11 个测试（含
+  `TestHumanPicks` 全部 9 个）——之前整个文件用 `pytestmark` 模块级 xfail，会掩盖这些本该
+  通过的测试。`tests/monitor/test_industry_rotation_monitor.py` 保留模块级 xfail（该文件内
+  全部测试都经过这条懒加载路径），更新了 reason 文案。`tests/scripts/test_full_eval_v3_bugfix.py`
+  核实后发现它是一个真实的回归测试（断言新路径可 import、旧路径不再导出 `FactorEval`），本来
+  就没有"broken import can't modify"这类注释，不需要清理。
+- 验收：三个测试文件合计 43 passed / 14 xfailed（无 XPASS），ruff 错误数从 62 降到 59（少了
+  被删掉的未用 `import pytest`），`tests/test_architecture.py` 27/27 保持通过。

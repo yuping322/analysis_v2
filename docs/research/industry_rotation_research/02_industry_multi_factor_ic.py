@@ -35,7 +35,7 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from analysis_v2.evaluation.unified import FactorEval
+from analysis_v2.evaluation.statistics import FactorEval
 
 warnings.filterwarnings("ignore")
 

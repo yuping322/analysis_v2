@@ -7,14 +7,6 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-# Import chain: analysis_v2.api.industry_signal → docs.research...industry_multi_factor_ic →
-#   from analysis_v2.evaluation.unified import FactorEval (broken import path, source code can't be modified)
-pytestmark = pytest.mark.xfail(
-    reason="analysis_v2.api.industry_signal imports from docs/research/... which has broken "
-           "`from analysis_v2.evaluation.unified import FactorEval`",
-    strict=False,
-)
-
 from analysis_v2.api.human_picks import (
     HumanPick, HybridPortfolio, PickValidation,
     build_hybrid_portfolio, load_human_picks, validate_picks,
@@ -41,12 +33,29 @@ class TestIndustrySignal:
     def test_export_signals_csv_alias(self):
         assert export_signals_csv is export_industry_signals
 
+    # 2026-08-16: 下面 4 个测试都经 SignalExporter.generate() 走到
+    # analysis_v2/api/industry_signal.py::_load_data_and_compute()，那里用
+    # importlib 动态加载 docs/research/industry_rotation_research/01_industry_rotation_v2.py。
+    # 该文件在仓库里不存在（FileNotFoundError）——这是和 FactorEval import 路径
+    # 无关的另一个既有 bug，不在本次任务范围内，未修。
+    @pytest.mark.xfail(
+        reason="_load_data_and_compute() dynamically loads "
+               "docs/research/industry_rotation_research/01_industry_rotation_v2.py via "
+               "importlib, which does not exist in the repo (FileNotFoundError)",
+        strict=False,
+    )
     def test_generate_industry_signals_returns_signal_export(self):
         result = generate_industry_signals(start="2026-06-01", end="2026-07-13")
         assert isinstance(result, SignalExport)
         assert len(result.signals) > 0
         assert result.params["n_industries"] == 4
 
+    @pytest.mark.xfail(
+        reason="_load_data_and_compute() dynamically loads "
+               "docs/research/industry_rotation_research/01_industry_rotation_v2.py via "
+               "importlib, which does not exist in the repo (FileNotFoundError)",
+        strict=False,
+    )
     def test_exporter_to_dataframe(self):
         exporter = SignalExporter(n_industries=4)
         export = exporter.generate(start="2026-06-01", end="2026-07-13")
@@ -56,6 +65,12 @@ class TestIndustrySignal:
         assert "top_industries" in df.columns
         assert len(df) == len(export.signals)
 
+    @pytest.mark.xfail(
+        reason="_load_data_and_compute() dynamically loads "
+               "docs/research/industry_rotation_research/01_industry_rotation_v2.py via "
+               "importlib, which does not exist in the repo (FileNotFoundError)",
+        strict=False,
+    )
     def test_signals_have_regime_info(self):
         exporter = SignalExporter()
         export = exporter.generate(start="2026-06-01", end="2026-07-13")
@@ -63,6 +78,12 @@ class TestIndustrySignal:
             assert isinstance(sig.regime_safe, bool)
             assert isinstance(sig.regime_breadth, float)
 
+    @pytest.mark.xfail(
+        reason="_load_data_and_compute() dynamically loads "
+               "docs/research/industry_rotation_research/01_industry_rotation_v2.py via "
+               "importlib, which does not exist in the repo (FileNotFoundError)",
+        strict=False,
+    )
     def test_csv_export_writes_file(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             p = export_industry_signals(
