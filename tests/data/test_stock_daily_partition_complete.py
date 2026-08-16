@@ -19,7 +19,7 @@ STOCK_DAILY = next(t for t in TABLES if t.name == "stock_daily")
 
 
 def _write_variants(manager, date: str, variants: list[str]) -> None:
-    from analysis_v2.data_download.writer import write_table
+    from analysis_v2.core.store.writer import write_table
 
     for adjust in variants:
         raw = pd.DataFrame(

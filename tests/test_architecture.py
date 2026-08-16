@@ -300,7 +300,7 @@ _REPO_WIDE_SCAN_EXCLUDE_DIRS: tuple[str, ...] = (
 #
 # P6-B1（2026-08-07）第一轮机械修复：88 个文件里 41 个只是"引用路径不对"
 # ——真正的实现早已搬到别处（`DataSourceContext`/`RealTimeMixin` 在
-# `core/data_context.py`，`get_stock_pool` 在 `core/stock_pools.py`），
+# `data/context.py`，`get_stock_pool` 在 `data/stock_pools.py`），
 # 这些文件只需要把 `from ..data.abstract_data_source import
 # DataSourceContext`/`from ..data import get_stock_daily` 等换成指向新位置
 # 的等价调用（`DataSourceContext.get_data_source().get_stock_daily(...)`，
@@ -320,7 +320,7 @@ _REPO_WIDE_SCAN_EXCLUDE_DIRS: tuple[str, ...] = (
 #    全部退役后，`abstract_data_source.py`（2822 行）随之删除，这 9 个文件
 #    （`factors/{_data_loaders,risk}.py`/`signals/{base,
 #    market_event_density}.py`/`timing_engine/{accumulating_data_source,
-#    runner,signal_runner}.py`/`core/data_context.py`；`data/_registry.py`
+#    runner,signal_runner}.py`/`data/context.py`；`data/_registry.py`
 #    当天稍后整个文件也删掉了）
 #    的标注改指 `core/types.py::DataSourceLike`。当时预期的"收窄成纯
 #    `View`"没有采用：这些位置实际接受的是 View / MockDataSource /
@@ -365,7 +365,55 @@ _REPO_WIDE_SCAN_EXCLUDE_DIRS: tuple[str, ...] = (
 #    不改，留给后续单独处理。
 ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES: frozenset[str] = frozenset(
     {
-        "analysis_v2/core/data_context.py",
+        # ── 2026-08-15：`DataSourceContext` 从 `core/data_context.py` 搬回
+        # `data/context.py`（P6-A3 把它迁进 core 才是 core → data 那 4 条
+        # tach 违规的源头，本次是有据可依的回退，见 tach 分诊文档 C-3）。
+        #
+        # 下列文件**不是新增了对 data 的依赖**——它们一直在用同一个
+        # DataSourceContext，只是 import 路径从 `analysis_v2.core.data_context`
+        # 变成了 `analysis_v2.data.context`，于是开始命中本测试的正则。
+        # 依赖面没有变大，变的是这条门禁能看见它了。
+        "analysis_v2/backtesting/risk_drawdown.py",
+        "analysis_v2/backtesting/risk_position.py",
+        "analysis_v2/backtesting/risk_volatility.py",
+        "analysis_v2/cli_commands/backtest.py",
+        "analysis_v2/cli_commands/factor/_report_cmds.py",
+        "analysis_v2/cli_commands/factor/eval_by_index.py",
+        "analysis_v2/cli_commands/factor/stock_cluster.py",
+        "analysis_v2/cli_commands/timing.py",
+        "analysis_v2/data_quality/scoring_core.py",
+        "analysis_v2/data_quality/scoring_rules.py",
+        "analysis_v2/data_quality/spot_check.py",
+        "analysis_v2/data_quality/symbols.py",
+        "analysis_v2/data_quality/validation.py",
+        "analysis_v2/evaluation/gates/cross_pool_gate.py",
+        "analysis_v2/factor_batch/data_normalize.py",
+        "analysis_v2/factors/api/cached.py",
+        "analysis_v2/factors/api/core.py",
+        "analysis_v2/factors/champions/graduation.py",
+        "analysis_v2/factors/chip_distribution.py",
+        "analysis_v2/factors/defense_fund_flow.py",
+        "analysis_v2/factors/defense_sentiment.py",
+        "analysis_v2/factors/external/panel_factor.py",
+        "analysis_v2/factors/industry.py",
+        "analysis_v2/factors/investor_attention.py",
+        "analysis_v2/factors/pipeline.py",
+        "analysis_v2/factors/portfolio_composite.py",
+        "analysis_v2/factors/portfolio_industry_momentum.py",
+        "analysis_v2/factors/portfolio_info_asymmetry.py",
+        "analysis_v2/factors/portfolio_theme.py",
+        "analysis_v2/factors/risk.py",
+        "analysis_v2/factors/strategy_a.py",
+        "analysis_v2/factors/synergy_factor.py",
+        "analysis_v2/ml/platform/data/ohlcv_loader.py",
+        "analysis_v2/ml/platform/data/universe.py",
+        "analysis_v2/signals/base.py",
+        "analysis_v2/signals/batch.py",
+        "analysis_v2/timing_engine/demo.py",
+        "analysis_v2/timing_engine/out_of_sample.py",
+        "analysis_v2/timing_engine/runner.py",
+        "analysis_v2/timing_engine/signal_runner.py",
+        "analysis_v2/timing_engine/stock_filter.py",
         "analysis_v2/api/__init__.py",
         "analysis_v2/cli_commands/_shared.py",
         "analysis_v2/cli_commands/data.py",
@@ -410,7 +458,7 @@ ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES: frozenset[str] = frozenset(
         # 六个文件从本清单划掉——它们对旧栈的唯一引用是
         # `from ..data.abstract_data_source import AbstractDataSource[,
         # DataSourceContext]`，随该文件删除已改指 `core.types::DataSourceLike`
-        # 和 `core.data_context::DataSourceContext`，不再触碰 `analysis_v2.data`。
+        # 和 `data.context::DataSourceContext`，不再触碰 `analysis_v2.data`。
         # P6-B3（2026-08-07）：以下 8 个文件在 data_v2 改名合并前只引用
         # `analysis_v2.data_v2`（`build_production_view`/`View` 等，不匹配
         # 旧栈引用正则），改名后同样的 import 变成 `from ..data import
@@ -634,16 +682,16 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     # core.md2html: 通用 Markdown→HTML 报告工具（write_md_and_html），被多个
     # cli 报告命令共用；core.sync_lock: 跨进程同步锁工具。均为 core 公共小工具。
     "core.md2html", "core.sync_lock",
-    # core.data_context: DataSourceContext 定义处（P6-A3 从 data/abstract_
+    # data.context: DataSourceContext 定义处（P6-A3 从 data/abstract_
     # data_source.py 迁入，2026-08-06）。core/__init__.py 故意不在包级 eager
     # re-export（模块顶部注释："避免 core/__init__.py 导入时触发循环导入"），
     # deep import 是唯一正确用法，不是待修复的债务。
-    "core.data_context",
-    # core.stock_pools: get_stock_pool 等 6 个函数，P6（2026-08-07）从
-    # data/ 搬回 core/（内部改走 core.data_context.DataSourceContext 取指数
+    "data.context",
+    # data.stock_pools: get_stock_pool 等 6 个函数，P6（2026-08-07）从
+    # data/ 搬回 core/（内部改走 data.context.DataSourceContext 取指数
     # 成份股，不再需要绕道 data 包）。core/__init__.py 尚未把它纳入包级
     # re-export 清单，deep import 是当前状态下的正确用法。
-    "core.stock_pools",
+    "data.stock_pools",
     # data.abstract_data_source 已随 2026-08-13 旧栈退役物理删除，移出本清单。
     "data._error", "data.event_live",
     "data.provider_registry", "data.theme_provider",
@@ -699,8 +747,15 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     "data_quality.doctor", "data_quality.inventory", "data_quality.scan",
     "data_quality.scoring_core", "data_quality.source_check",
     "data_quality.spot_check", "data_quality.validation",
-    "evaluation.statistics.dimension_mapping",
-    "evaluation.statistics.eval_directory", "evaluation.statistics.facade",
+    # evaluation.statistics.scoring.dimension_mapping: canonical home after
+    # the evaluation.statistics.dimension_mapping SHIM was removed
+    # 2026-08-16（evaluation 分层重构第 3 步）。
+    "evaluation.statistics.scoring.dimension_mapping",
+    "evaluation.statistics.facade",
+    # evaluation.statistics.audit.eval_directory: canonical home after the
+    # evaluation.statistics.eval_directory SHIM was removed 2026-08-16
+    # (evaluation 分层重构第 3 步)。
+    "evaluation.statistics.audit.eval_directory",
     "evaluation.statistics.factor_comparison.full_compare",
     "evaluation.statistics.factor_quality",
     # evaluation.statistics.ic.factor_correlation / .factor_returns: canonical
@@ -712,12 +767,21 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     # 与上面 factor_correlation/factor_returns 同属 ic 子包公共入口。
     "evaluation.statistics.ic.conditional_ic",
     "evaluation.statistics.fast_batch_evaluator",
-    "evaluation.statistics.ic_stability", "evaluation.statistics.ledger",
+    # evaluation.statistics.ic.ic_stability: canonical home after the
+    # evaluation.statistics.ic_stability SHIM was removed 2026-08-16
+    # (evaluation 分层重构第 3 步)。
+    "evaluation.statistics.ic.ic_stability",
+    # evaluation.statistics.audit.ledger: canonical home after the
+    # evaluation.statistics.ledger SHIM was removed 2026-08-16
+    # (evaluation 分层重构第 3 步)。
+    "evaluation.statistics.audit.ledger",
     "evaluation.statistics.quality_gate",
-    # evaluation.statistics.temporal_scoring: compute_temporal_score 单函数
-    # 工具，未纳入 evaluation/statistics/__init__.py 的 re-export 清单，
-    # deep import 是当前状态下的正确用法。
-    "evaluation.statistics.temporal_scoring",
+    # evaluation.statistics.scoring.temporal_scoring: compute_temporal_score
+    # 单函数工具，未纳入 evaluation/statistics/__init__.py 的 re-export 清单，
+    # deep import 是当前状态下的正确用法。canonical home 更新于 2026-08-16
+    # （evaluation.statistics.temporal_scoring SHIM 删除，见 evaluation
+    # 分层重构第 3 步）。
+    "evaluation.statistics.scoring.temporal_scoring",
     "evaluation.statistics.regime.market_state",
     "evaluation.statistics.scoring", "evaluation.unified_types",
     "factor_batch.cli", "factor_batch.config",
@@ -737,7 +801,7 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     # public sub-APIs (design doc §3.5) — importing from them directly is
     # fine and expected, not a violation.
     "factors.base", "factors.expression", "factors.expression.compiler",
-    "factors.external", "factors.graduation",
+    "factors.external", "factors.champions.graduation",
     "factors.base", "factors.expression", "factors.external",
     # factors.orthogonalize: 因子正交化工具（pca/gram_schmidt/cholesky），
     # 独立单函数模块，不在 factors/__init__.py 精选的公开面里，deep import
@@ -940,17 +1004,11 @@ ALLOWED_READ_PARQUET_FILES: frozenset[str] = frozenset({
     "cli_commands/ml.py",
     "cli_commands/research.py",
     "cli_commands/viz.py",
-    "evaluation/consensus_revision_real_eval.py",
-    "evaluation/etf_beta_real_eval.py",
-    # 排查结论（非待收口债务）：两个监控脚本读的是 data/stocks/、data/industry/ —
-    # 一个不在 core/config.py 路径常量体系内、也不在 FactorCache.load_market_panel()
-    # 索引的 data_cache/market_data/daily/stock_daily/ 布局下的独立数据根。没有把握
-    # 验证两者数据等价（本沙箱内 data/ 目录本就不存在）前，强行改用 FactorCache 属于
-    # 对生产监控脚本（含自动清零 PRP 权重的决策路径）的盲改，风险不可控，故保留直连。
-    # monitor_prp_sign.py 的 read_parquet 实际位于死代码 _load_stock_wide()（未被调用；
-    # run() 引用的是根本不存在的 _load_stock_daily/_to_wide，另一个待跟进的独立 bug）。
-    "evaluation/monitor_industry_reversal.py",
-    "evaluation/monitor_prp_sign.py",
+    # 2026-08-16: consensus_revision_real_eval.py / etf_beta_real_eval.py /
+    # monitor_industry_reversal.py / monitor_prp_sign.py 迁到 scripts/research_eval/
+    # 后不再落在 READ_PARQUET_SCAN_ROOTS 扫描范围内，四条记录随迁移一起移除
+    # （evaluation 分层重构第 1 步，见
+    # docs/design/evaluation_layering_design_20260807.md）。
     "evaluation/gates/cross_pool_gate.py",
     "evaluation/protocol/package.py",
     "evaluation/reporting/market_assessment/factor_loader.py",

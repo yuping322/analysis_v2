@@ -37,16 +37,21 @@ from analysis_v2.core.eval_config import QualityGateConfig
 class FactorSpec:
     """因子的统一输入描述。
 
-    三种形态（三选一）:
+    两种形态（二选一）:
     1. expression: 因子表达式字符串, 如 "rank(ts_corr(close, volume, 20))"
     2. panel: 预计算好的因子值 (date × symbol)
-    3. strategy_config: 策略模板参数字典
+
+    2026-08-15 去掉了第三种 `strategy_config`（策略模板参数字典）：
+    它的 resolve 分支要调 `factor_batch.batch_engine.compute_factor`，
+    而 factor_batch 在 Layer 2、evaluation 在 Layer 1——契约对象自己
+    向上够计算，tach 判违规。核实后确认这条路是死的：全仓没有任何一处
+    用 `strategy_config=` 构造 FactorSpec，protocol 的 yaml 里也没有这个键，
+    没有测试覆盖。与其为一条没人走的路搭注入脚手架，不如删掉。
     """
 
     name: str
     expression: str | None = None
     panel: Any | None = None  # pd.DataFrame, lazy import
-    strategy_config: dict[str, Any] | None = None
     universe: str = "csi500"
     direction: int = 1
     horizon: int = 1
@@ -130,35 +135,13 @@ class FactorSpec:
                 )
                 result = result.unstack("symbol")
             return result
-        if self.strategy_config is not None:
-            from analysis_v2.core import FactorCache
-            from analysis_v2.factor_batch.batch_engine import compute_factor
-
-            cache = FactorCache()
-            ohlcv = cache.load_market_panel(_start, _end)
-            if not ohlcv:
-                raise ValueError(
-                    f"FactorCache.load_market_panel() returned empty data. "
-                    f"Run `analysis-v2 data sync daily` to populate."
-                )
-            df = ohlcv["close"].copy()
-            df = df.stack().reset_index()
-            df.columns = ["trade_date", "stock_code", "close"]
-            for _col in ["open", "high", "low", "volume", "amount", "vwap"]:
-                if _col in ohlcv:
-                    _extra = ohlcv[_col].stack().reset_index()
-                    _extra.columns = ["trade_date", "stock_code", _col]
-                    df = df.merge(_extra, on=["trade_date", "stock_code"], how="left")
-            return compute_factor(self.strategy_config, df)
-        msg = "FactorSpec must have one of: expression, panel, strategy_config"
+        msg = "FactorSpec must have one of: expression, panel"
         raise ValueError(msg)
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"name": self.name}
         if self.expression:
             d["expression"] = self.expression
-        if self.strategy_config:
-            d["strategy_config"] = self.strategy_config
         d["universe"] = self.universe
         d["direction"] = self.direction
         d["horizon"] = self.horizon

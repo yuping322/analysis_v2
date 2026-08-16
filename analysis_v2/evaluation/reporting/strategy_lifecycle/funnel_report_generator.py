@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from analysis_v2.evaluation.statistics.ledger import Ledger
+from analysis_v2.evaluation.statistics.audit.ledger import Ledger
 from analysis_v2.evaluation.reporting.strategy_lifecycle.config import Stage
 from analysis_v2.evaluation.reporting.strategy_lifecycle.funnel import compute_funnel
 

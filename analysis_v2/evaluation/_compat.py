@@ -114,8 +114,8 @@ _COMPAT: dict[str, tuple[str, str]] = {
     "OOSGateConfig": (".reporting.oos_certificate", "OOSGateConfig"),
     "OOSValidationConfig": (".reporting.oos_certificate", "OOSValidationConfig"),
     # ── 原 _LAZY 字典的全部条目 ──
-    "TraceResult": (".statistics.trace", "TraceResult"),
-    "trace_snapshot": (".statistics.trace", "trace_snapshot"),
+    "TraceResult": (".statistics.audit.trace", "TraceResult"),
+    "trace_snapshot": (".statistics.audit.trace", "trace_snapshot"),
     "fast_ic_eval": (".statistics.fast_batch_evaluator", "fast_ic_eval"),
     "run_factor_pool": (".statistics.fast_batch_evaluator", "run_factor_pool"),
     "CandidatePackage": (".protocol", "CandidatePackage"),

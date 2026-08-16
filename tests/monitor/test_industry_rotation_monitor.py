@@ -12,11 +12,16 @@ import numpy as np
 import pandas as pd
 import pytest
 
-# Import chain: scripts.monitor.industry_rotation_monitor → industry_multi_factor_ic →
-#   from analysis_v2.evaluation.unified import FactorEval (broken import in source code, can't modify)
+# Import chain: scripts.monitor.industry_rotation_monitor → industry_multi_factor_ic.
+# 2026-08-16: `from analysis_v2.evaluation.unified import FactorEval` 那一段已修好
+# （见 docs/research/industry_rotation_research/02_industry_multi_factor_ic.py），
+# 但该链路还有一个不相关的既有 bug 挡着：industry_rotation_monitor.py 用 importlib
+# 动态加载 docs/research/industry_rotation_research/01_industry_rotation_v2.py，
+# 这个文件在仓库里不存在（FileNotFoundError），源码不在本次任务范围内，未修。
 pytestmark = pytest.mark.xfail(
-    reason="scripts.monitor.industry_rotation_monitor imports from industry_multi_factor_ic which has "
-           "broken `from analysis_v2.evaluation.unified import FactorEval`",
+    reason="scripts.monitor.industry_rotation_monitor dynamically loads "
+           "docs/research/industry_rotation_research/01_industry_rotation_v2.py via "
+           "importlib, which does not exist in the repo (FileNotFoundError)",
     strict=False,
 )
 

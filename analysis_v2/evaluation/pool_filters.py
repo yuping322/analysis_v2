@@ -8,7 +8,7 @@ min_trading_days），但升级前这套过滤条件在代码里没有任何实�
 
 本模块只做"过滤"这一层：输入 date×symbol 的收盘价面板（以及可选的
 ST/停牌标记面板），输出把被排除的格子置为 NaN 的同形状面板。涨跌停判定
-复用 backtesting/execution.check_price_limit（协议 A1.1 指定的同一实现，
+复用 indicators/price_limit.check_price_limit（协议 A1.1 指定的同一实现，
 不重新发明涨跌幅规则）。
 
 ST/停牌目前没有统一的数据接入点，st_flags/suspended_flags 缺失时那两项
@@ -20,6 +20,8 @@ from __future__ import annotations
 from typing import Any
 
 import pandas as pd
+
+from analysis_v2.indicators.price_limit import check_price_limit
 
 DEFAULT_MIN_TRADING_DAYS = 120
 
@@ -47,9 +49,7 @@ def filter_by_limit(
     close: pd.DataFrame,
     limit_pcts: dict[str, float] | None = None,
 ) -> pd.DataFrame:
-    """剔除涨跌停当日的观测（复用 backtesting.execution.check_price_limit）。"""
-    from analysis_v2.backtesting.execution import check_price_limit
-
+    """剔除涨跌停当日的观测（复用 indicators.price_limit.check_price_limit）。"""
     if close.empty or len(close) < 2:
         return close
 

@@ -13,7 +13,7 @@ import pandas as pd
 
 ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
 sys.path.insert(0, str(ROOT))
-from analysis_v2.evaluation.statistics.dimension_mapping import get_all_dims
+from analysis_v2.evaluation.statistics.scoring.dimension_mapping import get_all_dims
 from scripts.research.dim_precise_map import precise_map_factor
 
 FACTORS_DIR = ROOT / "data_cache/ml_data/factors_all"

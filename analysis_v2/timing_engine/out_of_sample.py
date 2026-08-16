@@ -300,7 +300,7 @@ def print_report(
 if __name__ == "__main__":
     import sys
 
-    from ..core.data_context import DataSourceContext
+    from ..data.context import DataSourceContext
     from ..timing_engine import TimingEngine
 
     # Default parameters

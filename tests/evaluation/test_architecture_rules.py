@@ -66,12 +66,11 @@ ALLOWED_ROOT_MODULES = {
     "cost_adjustment",
     "curated_factors",
     "quarterly_reeval",
-    # 新增顶层模块 (2026-07)
-    "monitor_prp_sign",
-    "etf_beta_real_eval",
     "pool_filters",
-    "consensus_revision_real_eval",
-    "monitor_industry_reversal",
+    # L2 业务组件，暂留根目录：归位到 statistics/ 或新 L2 子包待排期
+    # （见 docs/design/evaluation_layering_design_20260807.md 第 4/6 步）。
+    "link_health",  # 三层链路健康度诊断，跨 data/factor/strategy，非纯计算
+    "neutralization",  # 级联中性化 Pipeline，内含 L1 计算，拆分待排期
 }
 
 

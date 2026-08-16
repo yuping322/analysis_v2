@@ -9,7 +9,9 @@
 
 依赖:
     - ThemeRegistry (core/theme_config.py)
-    - BreakoutSignal (signals/breakthrough.py)
+    - 突破检测器：经 `core/detectors.py::SignalDetectorRegistry` 注入，
+      实现由 `signals/breakthrough.py::BreakoutSignal` 在 import 时注册
+      （factors 在 L1、signals 在 L2，不能直接 import）
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ import numpy as np
 import pandas as pd
 
 from ..core.config import DEFAULT_COUNT
+from ..core.detectors import BREAKOUT, SignalDetectorRegistry
 from ..core.theme_config import ThemeRegistry
 from .base import FactorBase, FactorRegistry
 
@@ -47,10 +50,14 @@ def _count_breakouts_in_basket(
     """检测主题篮子中触发突破信号的股票数量"""
     if len(basket) < 3:
         return 0
+    factory = SignalDetectorRegistry.get(BREAKOUT)
+    if factory is None:
+        # 没有人 import analysis_v2.signals，注册表为空。与改造前
+        # `except ImportError: return 0` 同语义，不是新增的失败模式。
+        logger.debug("BreakoutSignal not available for resonance detection")
+        return 0
     try:
-        from ..signals.breakthrough import BreakoutSignal
-
-        signal = BreakoutSignal(lookback_days=20, volume_mult=1.5)
+        signal = factory(window=lookback_days)
         count = 0
         for sym in basket:
             try:
@@ -74,7 +81,7 @@ def _compute_coherence(
     if len(basket) < 3:
         return np.nan
     try:
-        from ..core.data_context import DataSourceContext
+        from ..data.context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
         # 获取所有篮子股票的行情数据
@@ -176,7 +183,7 @@ class ThemeResonanceFactor(FactorBase):
         3. 返回 -1~1 的分数
         """
         try:
-            from ..core.data_context import DataSourceContext
+            from ..data.context import DataSourceContext
 
             ds = DataSourceContext.get_data_source()
             returns_list = []

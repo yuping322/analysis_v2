@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from analysis_v2.evaluation.statistics.fdr import FDRController
+from analysis_v2.evaluation.statistics.significance.fdr import FDRController
 from analysis_v2.evaluation.gates.base import Gate
 
 if TYPE_CHECKING:

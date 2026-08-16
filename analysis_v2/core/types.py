@@ -406,6 +406,27 @@ class SharedAnalysisConfig:
     slippage: float = 0.0
 
 
+@dataclass
+class PurgedWalkForwardConfig:
+    """purged/embargo walk-forward 的切分参数（纯 int/bool，无行为）。
+
+    2026-08-15 从 `backtesting/walk_forward.py` 下沉，理由与上面的
+    `SharedAnalysisConfig` 是同一条：evaluation 和 backtesting 都要用它，
+    而 evaluation 在 Layer 1、backtesting 在 Layer 2。留在 backtesting 里，
+    `evaluation/gates/oos_gate.py` 和 `evaluation/reporting/oos_certificate.py`
+    就只能反向 import 上层——代码里当时是靠函数体内延迟 import 遮掩的，
+    静态依赖照样成立。真正跑回测的 `purged_walk_forward_backtest` 留在
+    Layer 2 不动，下沉的只有这个参数容器。
+    """
+
+    n_splits: int = 5
+    n_test: int = 63
+    n_train: int = 252
+    embargo: int = 5
+    purge: int = 0
+    expanding: bool = True
+
+
 # ── Result Dataclasses ─────────────────────────────────────────────────
 
 

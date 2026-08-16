@@ -40,7 +40,7 @@ __all__ = [
 @lru_cache(maxsize=4)
 def _industry_amount_panel(end_date: str | None) -> pd.DataFrame | None:
     """所有申万一级行业的日级成交额面板 (date × industry)。"""
-    from analysis_v2.core.data_context import DataSourceContext
+    from analysis_v2.data.context import DataSourceContext
 
     ds = DataSourceContext.get_data_source()
     if ds is None or not hasattr(ds, "get_industry_daily"):
@@ -64,7 +64,7 @@ def _industry_amount_panel(end_date: str | None) -> pd.DataFrame | None:
 @lru_cache(maxsize=4)
 def _industry_classification_map(level: str = "sw_l1") -> dict[str, str]:
     """symbol -> 申万一级行业中文名（LRU 缓存）。"""
-    from analysis_v2.core.data_context import DataSourceContext
+    from analysis_v2.data.context import DataSourceContext
 
     ds = DataSourceContext.get_data_source()
     if ds is None or not hasattr(ds, "get_industry_classification"):
@@ -95,7 +95,7 @@ def _get_industry(symbol: str) -> str:
     cached = _industry_classification_map().get(str(symbol))
     if cached:
         return cached
-    from analysis_v2.core.data_context import DataSourceContext
+    from analysis_v2.data.context import DataSourceContext
 
     ds = DataSourceContext.get_data_source()
     if ds is None or not hasattr(ds, "get_industry_classification"):
@@ -259,7 +259,7 @@ class SectorRelativeStrength20Factor(FactorBase):
     def _industry_return_matrix(
         lookback: int, end_date: str | None
     ) -> pd.DataFrame | None:
-        from analysis_v2.core.data_context import DataSourceContext
+        from analysis_v2.data.context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
         if ds is None or not hasattr(ds, "get_industry_daily"):
@@ -339,7 +339,7 @@ class BakerWurglerSentimentFactor(FactorBase):
         start_date: str | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.core.data_context import DataSourceContext
+        from analysis_v2.data.context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
         if ds is None:
@@ -415,7 +415,7 @@ class BakerWurglerSentimentFactor(FactorBase):
         symbol: str, industry: str, end_date: str | None, **kwargs: object
     ) -> pd.Series:
         # 单 symbol 路径：复用 batch 的 4 个分项拼接
-        from analysis_v2.core.data_context import DataSourceContext
+        from analysis_v2.data.context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
         if ds is None:
@@ -467,7 +467,7 @@ class BakerWurglerSentimentFactor(FactorBase):
     @staticmethod
     def _industry_nh_nl(end_date: str | None, count: int) -> pd.DataFrame:
         """行业内 20 日新高家数占比 - 新低家数占比（按行业聚合）。"""
-        from analysis_v2.core.data_context import DataSourceContext
+        from analysis_v2.data.context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
         if ds is None:
@@ -508,7 +508,7 @@ class BakerWurglerSentimentFactor(FactorBase):
     @staticmethod
     def _limit_up_ratio(end_date: str | None, count: int) -> pd.DataFrame:
         """行业近 5 日涨停次数 / 行业家数（占位：用 get_limit_list 扫一遍）。"""
-        from analysis_v2.core.data_context import DataSourceContext
+        from analysis_v2.data.context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
         if ds is None or not hasattr(ds, "get_limit_list"):

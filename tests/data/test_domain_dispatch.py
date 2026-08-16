@@ -17,7 +17,7 @@ from __future__ import annotations
 import pandas as pd
 
 from analysis_v2.data_download import FetchContext, download_and_write
-from analysis_v2.data_download.writer import write_table
+from analysis_v2.core.store.writer import write_table
 from analysis_v2.data import DomainMixin, build_view
 from analysis_v2.schemas.base import SyncSpec, TableDef
 

@@ -21,8 +21,8 @@ logger = logging.getLogger("satellites")
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_DIR))
 
-from analysis_v2.evaluation.statistics.ledger import Ledger
-from analysis_v2.evaluation.statistics.dsr import compute_dsr, dsr_pass
+from analysis_v2.evaluation.statistics.audit.ledger import Ledger
+from analysis_v2.evaluation.statistics.significance.dsr import compute_dsr, dsr_pass
 
 # 卫星策略因子注册名
 SATELLITES = [

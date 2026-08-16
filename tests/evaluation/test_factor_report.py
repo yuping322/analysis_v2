@@ -57,7 +57,7 @@ class TestFactorReport:
         report = FactorReport(factor_data=factor, price_data=price, factor_name="test_factor")
         report.run(run_backtest=False)
         trace_result = report.trace(date=factor.index[len(factor) // 2], n_quantiles=3)
-        from analysis_v2.evaluation.statistics.trace import TraceResult
+        from analysis_v2.evaluation.statistics.audit.trace import TraceResult
         assert isinstance(trace_result, TraceResult)
 
     def test_to_html(self, sample_data, tmp_path):

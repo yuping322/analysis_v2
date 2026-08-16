@@ -285,7 +285,7 @@ class TestDataSourceContextGlobalState:
 
     def test_concurrent_set_get_data_source(self):
         """Verify that concurrent set/get causes race conditions."""
-        from analysis_v2.core.data_context import DataSourceContext
+        from analysis_v2.data.context import DataSourceContext
 
         # 2026-08-13：原来继承 `AbstractDataSource`（已退役）。`DataSourceContext`
         # 运行时从不检查类型，只存实例，所以改成普通类不影响本用例要测的

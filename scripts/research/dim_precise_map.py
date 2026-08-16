@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
 sys.path.insert(0, str(ROOT))
 
-from analysis_v2.evaluation.statistics.dimension_mapping import get_all_dims
+from analysis_v2.evaluation.statistics.scoring.dimension_mapping import get_all_dims
 
 # 精确因子→维度映射 (白名单)
 # 只有在这里列出的因子才会被计入对应维度

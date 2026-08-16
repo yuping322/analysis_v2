@@ -38,7 +38,7 @@ class FactorBase(ABC):
             description = "5日移动平均线"
 
             def compute(self, symbol, end_date=None, **kwargs):
-                from ..core.data_context import DataSourceContext
+                from ..data.context import DataSourceContext
                 from ..indicators import ma
                 df = DataSourceContext.get_data_source().get_stock_daily(symbol, end_date=end_date, count=DEFAULT_COUNT)
                 return ma(df['close'], 5)
@@ -158,7 +158,7 @@ class FactorBase(ABC):
         computed = {}
         errors = []
         error_lock = threading.Lock()
-        from ..core.data_context import DataSourceContext
+        from ..data.context import DataSourceContext
 
         _main_ds = DataSourceContext.get_data_source()
         from ..data.session_cache import SessionDataSource as _SDS
@@ -529,7 +529,7 @@ class FactorBase(ABC):
     @property
     def data_source(self):
         """获取数据源"""
-        from ..core.data_context import DataSourceContext
+        from ..data.context import DataSourceContext
 
         return DataSourceContext.get_data_source()
 
@@ -1215,6 +1215,20 @@ class FactorRegistry:
             if cls._lazy_loader is not None and cls._lazy_loader(name_lower):
                 continue
             break
+        if name_lower.startswith("signal_"):
+            # 2026-08-15：signal_* 桥接因子的注册责任从 factors 移到了 signals。
+            # 以前 `factors/__init__.py` 的懒加载表里有一条指向
+            # `factors/signal_factors.py` 存根的映射，由存根 `import *` 把
+            # `signals/signal_factors.py` 拉起来——那让 L1 的 factors 静态依赖
+            # 了 L2 的 signals。现在改由 `signals/__init__.py` 自己触发注册。
+            # 代价是只 import factors 时这批因子不在表里，给个能直接照做的提示，
+            # 而不是让人对着 "Unknown factor" 猜。
+            msg = (
+                f"Unknown factor: {name}。signal_* 因子由 analysis_v2.signals "
+                f"在被 import 时注册，请先 `import analysis_v2.signals`（或直接 "
+                f"`from analysis_v2.signals.signal_factors import ...`）后重试。"
+            )
+            raise ValueError(msg)
         raise ValueError(f"Unknown factor: {name}")
 
     @classmethod
@@ -1288,7 +1302,7 @@ class FactorRegistry:
         一次性加载全量 OHLCV 面板数据（按 symbol/date 排序），
         所有因子通过 _ctx 参数共享，避免重复 I/O 和中间量重复计算。
         """
-        from ..core.data_context import DataSourceContext
+        from ..data.context import DataSourceContext
         from ._panel_ctx import PanelContext
 
         ds = DataSourceContext.get_data_source()
@@ -1473,7 +1487,7 @@ class FactorRegistry:
         errors = []
         _timings: list[tuple[str, float]] = []
         _lock = threading.Lock()
-        from ..core.data_context import DataSourceContext
+        from ..data.context import DataSourceContext
 
         _main_ds = DataSourceContext.get_data_source()
         factor_workers = kwargs.pop("factor_workers", None)
@@ -1790,7 +1804,7 @@ class FactorRegistry:
             # 加载完后 sweep oscillator 因子到 deprecated
             # (兜底机制: class 属性 + dynamic register 都能覆盖)
             try:
-                from analysis_v2.core.oscillator_set import (
+                from analysis_v2.factors.oscillator_sweep import (
                     mark_oscillators_deprecated,
                 )
 

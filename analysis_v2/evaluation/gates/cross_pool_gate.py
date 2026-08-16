@@ -48,7 +48,7 @@ class CrossPoolGate(Gate):
         except Exception:
             pass
         # Try data source router second
-        from analysis_v2.core.data_context import DataSourceContext as DataSourceRouter
+        from analysis_v2.data.context import DataSourceContext as DataSourceRouter
         router = DataSourceRouter()
         try:
             return router.get_close(universe=universe)

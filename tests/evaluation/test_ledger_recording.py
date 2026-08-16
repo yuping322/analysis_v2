@@ -44,7 +44,7 @@ class TestEvaluateRecordFlag:
     def test_record_false_does_not_write_ledger(self, tmp_path, synthetic_panels):
         from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
         from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
-        from analysis_v2.evaluation.statistics.ledger import Ledger
+        from analysis_v2.evaluation.statistics.audit.ledger import Ledger
 
         factor, close = synthetic_panels
         ledger_path = str(tmp_path / "ledger.jsonl")
@@ -60,7 +60,7 @@ class TestEvaluateRecordFlag:
     def test_record_true_writes_ledger_regardless_of_verdict(self, tmp_path, synthetic_panels):
         from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
         from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
-        from analysis_v2.evaluation.statistics.ledger import Ledger
+        from analysis_v2.evaluation.statistics.audit.ledger import Ledger
 
         factor, close = synthetic_panels
         ledger_path = str(tmp_path / "ledger.jsonl")
@@ -81,7 +81,7 @@ class TestEvaluateRecordFlag:
     def test_evaluate_batch_record_true_writes_one_entry_per_factor(self, tmp_path, synthetic_panels):
         from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
         from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
-        from analysis_v2.evaluation.statistics.ledger import Ledger
+        from analysis_v2.evaluation.statistics.audit.ledger import Ledger
 
         factor, close = synthetic_panels
         ledger_path = str(tmp_path / "ledger.jsonl")
@@ -101,7 +101,7 @@ class TestEvaluateRecordFlag:
         assert ledger.verify_chain(), "sequential evaluate writes must not corrupt the hash chain"
 
     def test_dsr_gate_n_reflects_ledger_count(self, tmp_path, synthetic_panels):
-        from analysis_v2.evaluation.statistics.ledger import Ledger
+        from analysis_v2.evaluation.statistics.audit.ledger import Ledger
         from analysis_v2.evaluation.gates.dsr_gate import DSRGate
 
         ledger_path = str(tmp_path / "ledger.jsonl")

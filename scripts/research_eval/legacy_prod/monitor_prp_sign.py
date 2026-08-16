@@ -6,7 +6,7 @@ Triggered when PRP's OOS IC direction flips again after the initial IS→OOS fli
 the IS sign (negative), weight is set to 0.
 
 Usage:
-    python -m analysis_v2.evaluation.monitor_prp_sign [--days 40]
+    python scripts/research_eval/legacy_prod/monitor_prp_sign.py [--days 40]
 """
 from __future__ import annotations
 
@@ -19,8 +19,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-_ANALYSIS_V2 = Path(__file__).resolve().parents[2]  # repo root (analysis_v2/)
-_PROJECT = _ANALYSIS_V2  # production repo root (analysis_v2/)
+_ANALYSIS_V2 = Path(__file__).resolve().parents[3]  # repo root
+_PROJECT = _ANALYSIS_V2  # production repo root
 
 sys.path.insert(0, str(_ANALYSIS_V2))
 sys.path.insert(0, str(_PROJECT))
@@ -31,7 +31,7 @@ from analysis_v2.factors import FactorRegistry
 # ---- Local helpers ----
 def _load_stock_wide(start: str | None = None, end: str | None = None):
     """Load stock daily close as wide panel (date x symbol) from data/stocks/."""
-    stocks_dir = Path(__file__).resolve().parents[2] / "data" / "stocks"
+    stocks_dir = Path(__file__).resolve().parents[3] / "data" / "stocks"
     if not stocks_dir.exists():
         logger.warning("Stock data dir not found: %s", stocks_dir)
         return None

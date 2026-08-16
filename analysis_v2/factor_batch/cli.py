@@ -304,7 +304,7 @@ def _run_cli(args: argparse.Namespace) -> int:
             continue
 
         # ── 数据源（每窗口独立 SessionDataSource，数据量被窗口范围限定） ──
-        from ..core.data_context import DataSourceContext
+        from ..data.context import DataSourceContext
         from ..data.session_cache import SessionDataSource
         from ..data import build_production_view
 
@@ -381,7 +381,7 @@ def _resolve_symbols(args: argparse.Namespace, date: str) -> list[str]:
         return [s.strip() for s in args.symbols.split(",") if s.strip()]
 
     if args.pool:
-        from ..core.stock_pools import get_stock_pool
+        from ..data.stock_pools import get_stock_pool
 
         return get_stock_pool(args.pool, date=date)
 

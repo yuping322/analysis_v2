@@ -178,7 +178,7 @@ class CalibrationGate(Gate):
         calibrator_found=False honestly instead of pretending one was found.
         """
         try:
-            from analysis_v2.evaluation.statistics.calibration_drift import (
+            from analysis_v2.evaluation.statistics.calibration.drift import (
                 load_latest_snapshot,
             )
 
@@ -205,7 +205,9 @@ class CalibrationGate(Gate):
 
     def _check_drift(self, calibrator: dict) -> dict:
         try:
-            from analysis_v2.evaluation.statistics.calibration_drift import check_calibration_health
+            from analysis_v2.evaluation.statistics.calibration.drift import (
+                check_calibration_health,
+            )
 
             result = check_calibration_health(calibrator)
             # check_calibration_health() returns healthy/stale/slope_drift/

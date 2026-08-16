@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from analysis_v2.evaluation.statistics.temporal_scoring import (
+from analysis_v2.evaluation.statistics.scoring.temporal_scoring import (
     CompositeScoreResult,
     FactorScore,
     TemporalScoreConfig,

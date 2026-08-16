@@ -144,6 +144,22 @@ class TableDef:
     source: str = "remote"  # "remote" = 走 DownloadSource；否则是上游表名（本地计算/转换）
     transform: Callable[[pd.DataFrame], pd.DataFrame] | None = None
 
+    # 声明「这张表要补算缺失的 OHLC 派生列」（pre_close/change/change_pct/
+    # amplitude），**只声明、不实现**——实际计算由写入方
+    # （`data_download/writer.py`）调 `core.store.normalize.
+    # compute_missing_derived_fields` 完成。
+    #
+    # 2026-08-15 改。原来是把一个 `transform=` 回调写在
+    # `schemas/contracts/market_data.py` 里，那个回调内部 import 了
+    # `analysis_v2.core.store.normalize`——于是 schemas 这一层有了对 core 的
+    # 依赖。而 tach.toml 对本层的约束是「depends_on 必须**永远**为空，一旦它
+    # 开始依赖别的模块，'零依赖契约'这个性质就没了，core 也就无法再依赖它」。
+    # 当时用延迟 import 绕开了运行时的环，但静态依赖仍然成立。
+    #
+    # 改成布尔声明后，schemas 只表达「需要补哪类派生列」这个**契约事实**，
+    # 计算责任落回调用方，零依赖性质恢复。
+    fill_missing_ohlc_derived: bool = False
+
     # data_v2 View 读路径专用（P5 补充，2026-08-06）：声明这张表"真相在哪"，
     # 跟 sync（"有没有批量下载计划"）是两个独立的轴，不要用 sync=() 反推
     # access——历史上 stock_minute/index_minute 就是靠 sync=() 隐式表达

@@ -167,7 +167,7 @@ def spot_check_timeseries_completeness(
     """Check that symbols have continuous data for the last N days."""
     anomalies: list[str] = []
     try:
-        from analysis_v2.core.data_context import DataSourceContext
+        from analysis_v2.data.context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
 
@@ -209,7 +209,7 @@ def spot_check_extreme_symbols(
         }
 
     try:
-        from analysis_v2.core.data_context import DataSourceContext
+        from analysis_v2.data.context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
         st_symbols = []

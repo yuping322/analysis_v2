@@ -515,3 +515,13 @@ __all__ = [
     "ALL_RULE_SIGNAL_NAMES",
 ]
 
+
+
+# 信号 → 截面因子的桥接注册。`signal_factors` 模块在 import 时把 signal_* 因子
+# 注册进 FactorRegistry（signals L2 → factors L1，合法下行）。
+#
+# 2026-08-15 之前这条链是反过来触发的：`factors/__init__.py` 的懒加载表里有一条
+# `"signal_factors": ".signal_factors"`，指向 `factors/signal_factors.py` 这个
+# `import *` 存根，由存根把本模块拉起来——那让 factors 静态依赖了 signals。
+# 现在改由本包自己触发，谁 import signals 谁就拿到这批因子。
+from . import signal_factors as _signal_factors  # noqa: E402,F401

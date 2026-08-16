@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import pandas as pd
 
+from analysis_v2.core.detectors import BREAKOUT, SignalDetectorRegistry
+
 from ..indicators import hhv, llv
 from .base import SignalBase
 
@@ -379,3 +381,9 @@ class BollingerBreakoutSignal(SignalBase):
                 )
 
         return pd.DataFrame(signals)
+
+
+# 把价格突破检测器注册到 Layer 0 的注入点，供 `factors/synergy_factor.py`
+# 的主题共振因子使用——factors 在 L1、signals 在 L2，只能由这边往下注册，
+# 不能由那边往上 import（见 core/detectors.py）。
+SignalDetectorRegistry.register(BREAKOUT, BreakoutSignal)

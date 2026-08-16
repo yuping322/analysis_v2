@@ -23,7 +23,7 @@ import glob as _glob
 import os
 from typing import TYPE_CHECKING, Any
 
-from ...data_download.writer import write_table
+from ...core.store.writer import write_table
 from ..mixin import (
     DomainMixin,
     _default_reader,

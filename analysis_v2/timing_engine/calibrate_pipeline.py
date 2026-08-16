@@ -39,7 +39,7 @@ _pipeline_orig_get_stock_daily = None
 
 def _warm_tushare_cache(ds, symbol: str, dates: list[str]):
     """Warm the daily data cache by pre-fetching. Waits for Tushare rate limit if needed."""
-    from ..core.data_context import DataSourceContext
+    from ..data.context import DataSourceContext
 
     global _pipeline_orig_get_stock_daily, _pipeline_daily_cache
     _pipeline_orig_get_stock_daily = ds.get_stock_daily
@@ -97,7 +97,7 @@ def _ensure_ds():
     `build_production_view()`（只读本地 parquet 缓存），比当年绕开的
     路径更快，不是退化。
     """
-    from ..core.data_context import DataSourceContext
+    from ..data.context import DataSourceContext
     from ..data import build_production_view
 
     ds = build_production_view()

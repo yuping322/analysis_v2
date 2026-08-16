@@ -13,7 +13,7 @@ import pyarrow.parquet as pq
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from analysis_v2.core.config import FAMILY_MAP_PATH, FACTOR_CACHE_DIR
-from analysis_v2.evaluation.statistics.family_map import (
+from analysis_v2.evaluation.statistics.scoring.family_map import (
     FAMILY_MAP,
     classify_column,
     ALL_FACTORS as FM_FACTORS,

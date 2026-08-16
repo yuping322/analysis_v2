@@ -26,7 +26,7 @@ from .normalizers import DataNormalizer
 from .plan import PlanConflictError, build_sync_plan_stages
 from .production import download_and_write_managed
 from .source import DownloadSource
-from .writer import write_table
+from ..core.store.writer import write_table
 
 __all__ = [
     "DataNormalizer",

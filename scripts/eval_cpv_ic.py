@@ -33,7 +33,7 @@ def get_csi500_symbols() -> list[str]:
 
 def load_daily_data(symbols: list[str], start: str, end: str) -> dict:
     sys.path.insert(0, str(PROJECT_ROOT / "analysis_v2"))
-    from analysis_v2.core.data_context import DataSourceContext
+    from analysis_v2.data.context import DataSourceContext
     ds = DataSourceContext.get_data_source()
     data = {}
     for sym in tqdm(symbols, desc="Loading daily data", unit="stock"):

@@ -91,7 +91,7 @@ def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
         run_factor_strategy_backtest,
     )
     from analysis_v2.evaluation.statistics.candidate import FactorCandidate
-    from analysis_v2.evaluation.statistics.eval_directory import EvalDirectory
+    from analysis_v2.evaluation.statistics.audit.eval_directory import EvalDirectory
     from analysis_v2.evaluation.reporting.oos_certificate import (
         OOSGateConfig,
         OOSValidationConfig,
@@ -282,7 +282,7 @@ def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
 
 
 def _cmd_preview(args: argparse.Namespace) -> int:
-    from analysis_v2.evaluation.statistics.eval_directory import EvalDirectory
+    from analysis_v2.evaluation.statistics.audit.eval_directory import EvalDirectory
 
     eval_dir = EvalDirectory(args.eval_root)
     batches = eval_dir.list_batches()
@@ -560,7 +560,7 @@ def _cmd_submit(args: argparse.Namespace) -> int:
 
 def _cmd_ledger(args: argparse.Namespace) -> int:
     """查看评估账本。"""
-    from analysis_v2.evaluation.statistics.ledger import Ledger
+    from analysis_v2.evaluation.statistics.audit.ledger import Ledger
     ledger = Ledger()
 
     if getattr(args, 'verify', None):

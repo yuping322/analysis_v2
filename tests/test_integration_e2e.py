@@ -7,14 +7,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.evaluation.statistics.batch_audit import run_batch_audit
+from analysis_v2.evaluation.statistics.audit.batch_audit import run_batch_audit
 from analysis_v2.cli_commands.evaluation import FactorEvaluationCertificate
-from analysis_v2.evaluation.statistics.eval_directory import EvalDirectory
-from analysis_v2.evaluation.statistics.neutralized_ic import compute_neutralized_ic
-from analysis_v2.evaluation.statistics.orthogonality import compute_orthogonality
+from analysis_v2.evaluation.statistics.audit.eval_directory import EvalDirectory
+from analysis_v2.evaluation.statistics.ic.neutralized_ic import compute_neutralized_ic
+from analysis_v2.evaluation.statistics.ic.orthogonality import compute_orthogonality
 from analysis_v2.evaluation.protocol.package import CandidatePackage, CandidatePackageManifest, CertificatePackage, PackageIO
 from analysis_v2.evaluation.panel_utils import build_factor_panel, build_returns_panel
-from analysis_v2.evaluation.statistics.pit_audit import run_pit_audit
+from analysis_v2.evaluation.statistics.audit.pit_audit import run_pit_audit
 from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
 from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
  

@@ -9,7 +9,7 @@
 >
 > **P6-B1 更新 (2026-08-07)**: `analysis_v2/data/router.py`（`AutoDataSource`）
 > 已物理删除，下文示例中的 `AutoDataSource` 统一替换为
-> `DataSourceContext.get_data_source()`（`analysis_v2.core.data_context`），
+> `DataSourceContext.get_data_source()`（`analysis_v2.data.context`），
 > 语义等价（均返回当前生效的默认数据源）。
 
 ---
@@ -44,7 +44,7 @@ df = fetch("dragon_tiger", date="2026-07-08")
 df = fetch("dragon_tiger", date="2026-07-08", write_cache=True)
 
 # 通过 DataSourceContext 默认数据源也可调用 (无需 token)
-from analysis_v2.core.data_context import DataSourceContext
+from analysis_v2.data.context import DataSourceContext
 src = DataSourceContext.get_data_source()
 df = src.get_dragon_tiger_list(trade_date="2026-07-15")
 ```
@@ -105,7 +105,7 @@ analysis-v2 data sync event --start 2020-01-01 --end 2026-07-22
 ### 规范路径 3: 程序化 (Python)
 
 ```python
-from analysis_v2.core.data_context import DataSourceContext
+from analysis_v2.data.context import DataSourceContext
 
 src = DataSourceContext.get_data_source()
 df = src.get_fund_nav("510300.SH", "2020-01-01", "2026-07-22")
@@ -124,7 +124,7 @@ print(df.shape)  # (1587, 9)
 ### 规范路径: 程序化 (Python)
 
 ```python
-from analysis_v2.core.data_context import DataSourceContext
+from analysis_v2.data.context import DataSourceContext
 
 src = DataSourceContext.get_data_source()
 df = src.get_fund_share("510300.SH", "2024-01-01", "2024-12-31")
@@ -142,7 +142,7 @@ print(df.columns.tolist())  # ['ts_code', 'fd_share', 'fund_type', 'market']
 ```bash
 # 1. 框架方法均已暴露
 python3 -c "
-from analysis_v2.core.data_context import DataSourceContext
+from analysis_v2.data.context import DataSourceContext
 from analysis_v2.data.event_live import fetch
 src = DataSourceContext.get_data_source()
 print('get_dragon_tiger_list:', hasattr(src, 'get_dragon_tiger_list'))
@@ -153,7 +153,7 @@ print('fetch(\"dragon_tiger\"):', 'dragon_tiger' in __import__('analysis_v2.data
 
 # 2. 拉测试 (返回真实数据, 不需要 token)
 python3 -c "
-from analysis_v2.core.data_context import DataSourceContext
+from analysis_v2.data.context import DataSourceContext
 src = DataSourceContext.get_data_source()
 print(src.get_fund_share('510300.SH', '2024-01-01', '2024-12-31').shape)
 print(src.get_fund_nav('510300.SH', '2024-01-01', '2024-12-31').shape)

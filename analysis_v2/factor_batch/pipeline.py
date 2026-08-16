@@ -125,7 +125,7 @@ def _try_release_session_caches() -> None:
     Uses public API (release_daily_caches + close) instead of private attrs.
     """
     try:
-        from ..core.data_context import DataSourceContext
+        from ..data.context import DataSourceContext
         from ..data.session_cache import SessionDataSource
 
         ds = DataSourceContext.get_data_source()
@@ -147,7 +147,7 @@ def _try_release_session_caches() -> None:
 def _release_daily_caches() -> None:
     """Release daily/valuation caches from SessionDataSource."""
     try:
-        from ..core.data_context import DataSourceContext
+        from ..data.context import DataSourceContext
         from ..data.session_cache import SessionDataSource
 
         ds = DataSourceContext.get_data_source()
@@ -256,7 +256,7 @@ def _prepare_data(config: BatchConfig, result: BatchResult) -> _PipelineCtx | No
     if not dates:
         cal_hint = ""
         with contextlib.suppress(Exception):  # 只为补一句提示，取不到就算了
-            from ..core.data_context import DataSourceContext  # noqa: PLC0415
+            from ..data.context import DataSourceContext  # noqa: PLC0415
 
             ds = DataSourceContext.get_data_source()
             cal = ds.get_trading_calendar() if ds is not None else None
@@ -543,7 +543,7 @@ def _validate_config(config: BatchConfig) -> None:
 def _resolve_trading_day(date: str) -> str:
     """非交易日退避到前一交易日。"""
     try:
-        from ..core.data_context import DataSourceContext
+        from ..data.context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
         if ds is None:
@@ -566,7 +566,7 @@ def _resolve_trading_days_batch(dates: list[str]) -> list[str]:
     （如 SessionDataSource 缓存）会混入周六/周日。
     """
     try:
-        from ..core.data_context import DataSourceContext
+        from ..data.context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
         if ds is None:

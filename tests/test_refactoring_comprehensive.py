@@ -343,10 +343,9 @@ class TestLayerBoundaries:
                 pytest.fail(f"{pyfile} imports from reporting")
 
     def test_statistics_independent_core_modules(self):
-        from analysis_v2.evaluation.statistics import (
-            ic_stability, fdr, dsr, orthogonality,
-            candidate, quality_gate,
-        )
+        from analysis_v2.evaluation.statistics.ic import ic_stability, orthogonality
+        from analysis_v2.evaluation.statistics.significance import fdr, dsr
+        from analysis_v2.evaluation.statistics import candidate, quality_gate
         for mod in (ic_stability, fdr, dsr, orthogonality, candidate,
                      quality_gate):
             assert mod is not None
@@ -1056,7 +1055,7 @@ class TestEvaluationSignalChain:
 
     def test_fdr_pvalue_correction(self):
         """FDRController 对已知 p-value 序列做校正不崩溃。"""
-        from analysis_v2.evaluation.statistics.fdr import FDRController
+        from analysis_v2.evaluation.statistics.significance.fdr import FDRController
         rng = np.random.default_rng(123)
         pvals = sorted(rng.random(20))
         controller = FDRController()

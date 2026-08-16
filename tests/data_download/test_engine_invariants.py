@@ -11,26 +11,30 @@ from pathlib import Path
 
 from analysis_v2 import schemas
 
-_ENGINE_DIR = Path(__file__).resolve().parents[2] / "analysis_v2" / "data_download"
+_ROOT = Path(__file__).resolve().parents[2] / "analysis_v2"
+_ENGINE_DIR = _ROOT / "data_download"
 # 只扫引擎本体（原 data_download_v2/ 的 8 个文件）——data_download/ 下
 # consensus_snapshot.py 等派生计算文件本来就会合法出现字段/表名，
 # 不受这条不变量约束。
+#
+# writer.py 2026-08-15 下沉到 core/store/（它只碰 StoreManager+TableDef，
+# 留在 data_download 会逼 data/ 的 live_cached 写穿路径反向依赖）。
+# 它仍是同一条写入链的一部分，这条不变量继续覆盖它，所以按**路径**列而
+# 不是按目录+文件名列。
 _ENGINE_FILES = (
-    "context.py",
-    "engine.py",
-    "incremental.py",
-    "plan.py",
-    "production.py",
-    "retry.py",
-    "source.py",
-    "writer.py",
+    _ENGINE_DIR / "context.py",
+    _ENGINE_DIR / "engine.py",
+    _ENGINE_DIR / "incremental.py",
+    _ENGINE_DIR / "plan.py",
+    _ENGINE_DIR / "production.py",
+    _ENGINE_DIR / "retry.py",
+    _ENGINE_DIR / "source.py",
+    _ROOT / "core" / "store" / "writer.py",
 )
 
 
 def _engine_source() -> str:
-    return "\n".join(
-        (_ENGINE_DIR / name).read_text(encoding="utf-8") for name in _ENGINE_FILES
-    )
+    return "\n".join(p.read_text(encoding="utf-8") for p in _ENGINE_FILES)
 
 
 def test_engine_contains_no_table_names():

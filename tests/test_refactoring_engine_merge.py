@@ -822,10 +822,10 @@ class TestEvaluationPipelineFullPath:
         assert FactorReport is not None
 
     def test_statistics_submodule_import_paths(self):
-        from analysis_v2.evaluation.statistics.ic_stability import run_stability_audit
-        from analysis_v2.evaluation.statistics.fdr import FDRController
-        from analysis_v2.evaluation.statistics.dsr import compute_dsr
-        from analysis_v2.evaluation.statistics.orthogonality import compute_orthogonality
+        from analysis_v2.evaluation.statistics.ic.ic_stability import run_stability_audit
+        from analysis_v2.evaluation.statistics.significance.fdr import FDRController
+        from analysis_v2.evaluation.statistics.significance.dsr import compute_dsr
+        from analysis_v2.evaluation.statistics.ic.orthogonality import compute_orthogonality
         from analysis_v2.evaluation.statistics.quality_gate import QualityGate
         assert callable(run_stability_audit)
         assert callable(compute_dsr)

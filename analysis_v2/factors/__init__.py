@@ -117,7 +117,6 @@ _LAZY_FACTOR_MODULES: dict[str, str] = {
     "sector_news_factors": ".sector_news_factors",
     "qlib_factors": ".qlib_factors",
     "return_derived": ".return_derived",
-    "signal_factors": ".signal_factors",  # 向后兼容存根，实际实现在 signals/signal_factors.py
     # Block 3 - 有顺序依赖的因子（guosheng 必须在 commercial.register_all() 之后）
     "guosheng": ".guosheng",
     "size_derived": ".size_derived",

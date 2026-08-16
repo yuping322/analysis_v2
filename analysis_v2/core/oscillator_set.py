@@ -72,57 +72,7 @@ def is_oscillator(name: str) -> bool:
     return name in OSCILLATOR_FACTOR_NAMES
 
 
-def mark_oscillators_deprecated() -> dict[str, int]:
-    """Sweep FactorRegistry, 把 OSCILLATOR_FACTOR_NAMES 全部标 deprecated。
-
-    这是兜底机制 — 解决 3 类无法用 class 属性覆盖的情况:
-      1. technical_talib.py 里 TA-Lib 包装函数动态注册 (MFI14 / WILLR14 / CCI5 / rsi_6 / rsi_14)
-      2. kdj_kdj_k/d/j 等通过 alias 机制注册的子指标
-      3. docstring 干扰类属性正则匹配的 (e.g. McClellanOscillatorFactor)
-
-    Returns: dict {"marked": N, "missing": N, "already_deprecated": N}
-    """
-    # 延迟 import 避免循环依赖
-    from analysis_v2.factors.base import FactorRegistry  # noqa: PLC0415 (避免循环依赖)
-
-    FactorRegistry._ensure_loaded()
-    # __factors 在类体里是 __factors, Python 自动 mangle 成 _FactorRegistry__factors
-    factors_dict = FactorRegistry._FactorRegistry__factors
-
-    marked = 0
-    already = 0
-    missing = 0
-    for name in OSCILLATOR_FACTOR_NAMES:
-        if name not in factors_dict:
-            missing += 1
-            continue
-        inst = factors_dict[name]
-        if getattr(inst, "status", None) == "deprecated":
-            already += 1
-            continue
-        inst.status = "deprecated"
-        marked += 1
-
-    return {"marked": marked, "already_deprecated": already, "missing": missing}
-
-
-def assert_all_oscillators_deprecated() -> tuple[list[str], list[str]]:
-    """Watch test 用: 返回 (未被标 deprecated 的 oscillator, OSCILLATOR 里不在 registry 的)。
-
-    默认行为是 fail-fast (有遗漏就抛 AssertionError)。
-    """
-    from analysis_v2.factors.base import FactorRegistry  # noqa: PLC0415 (避免循环依赖)
-
-    FactorRegistry._ensure_loaded()
-    factors_dict = FactorRegistry._FactorRegistry__factors
-
-    not_deprecated: list[str] = []
-    not_in_registry: list[str] = []
-    for name in OSCILLATOR_FACTOR_NAMES:
-        if name not in factors_dict:
-            not_in_registry.append(name)
-            continue
-        if getattr(factors_dict[name], "status", None) != "deprecated":
-            not_deprecated.append(name)
-
-    return not_deprecated, not_in_registry
+# `mark_oscillators_deprecated()` / `assert_all_oscillators_deprecated()`
+# 2026-08-15 搬到 `factors/oscillator_sweep.py`。它们要读写 FactorRegistry 里的
+# 因子实例，而本模块位于 Layer 0——原先两边各用延迟 import 错开，运行时不炸，
+# 依赖图上却是实打实的 `core ⇄ factors` 环。搬走后本模块回到零依赖数据清单。

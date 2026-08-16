@@ -80,7 +80,7 @@ def _cmd_eval_facade(args: argparse.Namespace) -> int:
             elif method == "orthogonality":
                 value = compute_orthogonality_single(factor, {factor_name: factor})
             elif method == "temporal-score":
-                from analysis_v2.evaluation.statistics.temporal_scoring import (
+                from analysis_v2.evaluation.statistics.scoring.temporal_scoring import (
                     compute_temporal_score,
                 )
 

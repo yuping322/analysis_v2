@@ -257,7 +257,7 @@ def main() -> int:
     print(f"[INFO] run dir: {run_dir}", file=sys.stderr)
 
     # 数据源
-    from analysis_v2.core.data_context import DataSourceContext
+    from analysis_v2.data.context import DataSourceContext
     ds = DataSourceContext.get_data_source()
 
     symbols = ETF_POOL_27 if args.pool == "etf27" else ETF_POOL_27

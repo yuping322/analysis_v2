@@ -15,7 +15,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
 from analysis_v2.core.config import FACTOR_CACHE_DIR
-from analysis_v2.evaluation.statistics.family_map import FAMILY_MAP
+from analysis_v2.evaluation.statistics.scoring.family_map import FAMILY_MAP
 
 # 复用 family map 的列名 -> 家族映射
 COL_FAMILY = {col: fam for fam, cols in FAMILY_MAP.items() for col in cols}

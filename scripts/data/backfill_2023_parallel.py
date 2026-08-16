@@ -44,7 +44,7 @@ OUTPUT_DIR = "data_cache/factors"
 def _run_segment(args):
     """Worker function for multiprocessing.Pool."""
     ws, we, categories, output_dir = args
-    from analysis_v2.core.data_context import DataSourceContext
+    from analysis_v2.data.context import DataSourceContext
     from analysis_v2.data.session_cache import SessionDataSource
     from analysis_v2.factor_batch.pipeline import run
     from analysis_v2.factor_batch.types import BatchConfig

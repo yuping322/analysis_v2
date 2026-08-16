@@ -12,7 +12,7 @@ import argparse
 import sys
 
 from analysis_v2.core.dim_score_cache import DimScoreCache, cli_build, cli_export
-from analysis_v2.evaluation.statistics.dimension_mapping import get_all_dims
+from analysis_v2.evaluation.statistics.scoring.dimension_mapping import get_all_dims
 
 
 def register(subparsers) -> None:

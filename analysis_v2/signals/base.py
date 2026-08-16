@@ -124,7 +124,7 @@ class SignalBase(ABC):
     def data_source(self) -> AbstractDataSource:
         if self._data_source is None:
             # Lazy import to avoid circular dependency
-            from ..core.data_context import DataSourceContext
+            from ..data.context import DataSourceContext
 
             self._data_source = DataSourceContext.get_data_source()
         return self._data_source

@@ -285,7 +285,9 @@ def _cmd_evaluate_expr(
 
 def _run_stability_impl(start: str | None = None, end: str | None = None) -> int:
     try:
-        from analysis_v2.evaluation.statistics.ic_stability import run_ic_stability_analysis
+        from analysis_v2.evaluation.statistics.ic.ic_stability import (
+            run_ic_stability_analysis,
+        )
     except ImportError:
         return 1
 

@@ -16,14 +16,14 @@ tushare/akshare 覆盖这些表，mootdx 的角色收窄成"仅供实时场景�
 （`DataSourceContext.create_realtime_source("mootdx")`），不需要伪装成
 万能数据源。真正会被调用的方法（核实自 `cli_commands/timing.py`/
 `timing_engine/{replay_verifier,cli,signal_runner}.py`/
-`core/data_context.py::create_realtime_source` 的真实调用点）：
+`data/context.py::create_realtime_source` 的真实调用点）：
 `is_available`/`connect`/`disconnect`/`is_connected`/`subscribe_ticks`/
 `subscribe_quotes`/`unsubscribe`（`RealTimeMixin` 接口）、`_get_client`
 （`replay_verifier.py` 直接用）、`get_stock_daily`/`get_stock_minute`
 （`HybridDataSource` 用于给历史数据拼接最新实时 bar）、`get_quotes`/
 `get_realtime_ticks`/`poll_transactions`（实时行情扩展方法）。
 
-`RealTimeMixin` 从 `core.data_context` 引入（P6-A3 已经把它从
+`RealTimeMixin` 从 `data.context` 引入（P6-A3 已经把它从
 `abstract_data_source.py` 搬到那里，零 legacy 依赖），不是旧栈版本
 ——`DataSourceContext.create_realtime_source` 的 `isinstance(ds,
 RealTimeMixin)` 检查用的就是这一份。
@@ -39,7 +39,7 @@ from typing import Any
 
 import pandas as pd
 
-from ...core.data_context import RealTimeMixin
+from ...data.context import RealTimeMixin
 
 logger = logging.getLogger(__name__)
 

@@ -230,7 +230,7 @@ class FlowRetailDominanceFactor(FactorBase):
         self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
         # Cross-sectional factor: fallback to compute_batch
-        from ..core.data_context import DataSourceContext
+        from ..data.context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
         syms = (
@@ -282,7 +282,7 @@ class FlowSuperRatioFactor(FactorBase):
     def compute(
         self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
-        from ..core.data_context import DataSourceContext
+        from ..data.context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
         syms = (
@@ -333,7 +333,7 @@ class FlowCompositeFactor(FactorBase):
     def compute(
         self, symbol: str, end_date: str | None = None, **kwargs
     ) -> pd.Series:
-        from ..core.data_context import DataSourceContext
+        from ..data.context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
         syms = (
