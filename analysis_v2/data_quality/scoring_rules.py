@@ -22,10 +22,9 @@ DEFAULT_OUTPUT_DIR = str(TEMP_VALIDATION_DIR)
 from analysis_v2.schemas import get_table_schema
 
 from .availability import check_sources
-from .comparator import ALL_CONFIGS, compare_sources
+from .comparison_runner import run_comparison
 from .freshness import get_freshness, score_for_days_since
 from .source_registry import registry
-from .sources import fetch_from_sources
 from .symbols import get_random_symbols
 
 # ---------------------------------------------------------------------------
@@ -570,18 +569,16 @@ def score_accuracy(
     total_checks = 0
     total_passed = 0
     all_discrepancies: list[dict] = []
-    config = ALL_CONFIGS["stock_daily"]()
 
-    for sym in symbols[:n_samples]:
-        results = fetch_from_sources(
-            sources,
-            config.method,
-            sym,
-            end_date=datetime.now().strftime("%Y-%m-%d"),
-            count=5,
-            per_source_timeout=20,
-        )
-        summary = compare_sources(results, config, symbol=sym)
+    summaries = run_comparison(
+        "stock_daily",
+        symbols[:n_samples],
+        sources,
+        end_date=datetime.now().strftime("%Y-%m-%d"),
+        count=5,
+        per_source_timeout=20,
+    )
+    for summary in summaries:
         total_checks += summary.total_checks - summary.missing_data_count
         total_passed += summary.passed_checks
         # Collect field-level discrepancies
