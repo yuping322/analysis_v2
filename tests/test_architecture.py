@@ -365,7 +365,55 @@ _REPO_WIDE_SCAN_EXCLUDE_DIRS: tuple[str, ...] = (
 #    不改，留给后续单独处理。
 ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES: frozenset[str] = frozenset(
     {
-        "analysis_v2/data/context.py",
+        # ── 2026-08-15：`DataSourceContext` 从 `core/data_context.py` 搬回
+        # `data/context.py`（P6-A3 把它迁进 core 才是 core → data 那 4 条
+        # tach 违规的源头，本次是有据可依的回退，见 tach 分诊文档 C-3）。
+        #
+        # 下列文件**不是新增了对 data 的依赖**——它们一直在用同一个
+        # DataSourceContext，只是 import 路径从 `analysis_v2.core.data_context`
+        # 变成了 `analysis_v2.data.context`，于是开始命中本测试的正则。
+        # 依赖面没有变大，变的是这条门禁能看见它了。
+        "analysis_v2/backtesting/risk_drawdown.py",
+        "analysis_v2/backtesting/risk_position.py",
+        "analysis_v2/backtesting/risk_volatility.py",
+        "analysis_v2/cli_commands/backtest.py",
+        "analysis_v2/cli_commands/factor/_report_cmds.py",
+        "analysis_v2/cli_commands/factor/eval_by_index.py",
+        "analysis_v2/cli_commands/factor/stock_cluster.py",
+        "analysis_v2/cli_commands/timing.py",
+        "analysis_v2/data_quality/scoring_core.py",
+        "analysis_v2/data_quality/scoring_rules.py",
+        "analysis_v2/data_quality/spot_check.py",
+        "analysis_v2/data_quality/symbols.py",
+        "analysis_v2/data_quality/validation.py",
+        "analysis_v2/evaluation/gates/cross_pool_gate.py",
+        "analysis_v2/factor_batch/data_normalize.py",
+        "analysis_v2/factors/api/cached.py",
+        "analysis_v2/factors/api/core.py",
+        "analysis_v2/factors/champions/graduation.py",
+        "analysis_v2/factors/chip_distribution.py",
+        "analysis_v2/factors/defense_fund_flow.py",
+        "analysis_v2/factors/defense_sentiment.py",
+        "analysis_v2/factors/external/panel_factor.py",
+        "analysis_v2/factors/industry.py",
+        "analysis_v2/factors/investor_attention.py",
+        "analysis_v2/factors/pipeline.py",
+        "analysis_v2/factors/portfolio_composite.py",
+        "analysis_v2/factors/portfolio_industry_momentum.py",
+        "analysis_v2/factors/portfolio_info_asymmetry.py",
+        "analysis_v2/factors/portfolio_theme.py",
+        "analysis_v2/factors/risk.py",
+        "analysis_v2/factors/strategy_a.py",
+        "analysis_v2/factors/synergy_factor.py",
+        "analysis_v2/ml/platform/data/ohlcv_loader.py",
+        "analysis_v2/ml/platform/data/universe.py",
+        "analysis_v2/signals/base.py",
+        "analysis_v2/signals/batch.py",
+        "analysis_v2/timing_engine/demo.py",
+        "analysis_v2/timing_engine/out_of_sample.py",
+        "analysis_v2/timing_engine/runner.py",
+        "analysis_v2/timing_engine/signal_runner.py",
+        "analysis_v2/timing_engine/stock_filter.py",
         "analysis_v2/api/__init__.py",
         "analysis_v2/cli_commands/_shared.py",
         "analysis_v2/cli_commands/data.py",
