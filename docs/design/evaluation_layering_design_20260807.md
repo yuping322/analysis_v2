@@ -212,7 +212,11 @@ evaluation/
 - 全量确认：`tests/evaluation/` 完整跑一遍，第 1 步落地后从基线 22 failed 降到
   **21 failed / 908 passed / 25 skipped**，与第 4 节验收要求逐字一致。
 
-### 第 3 步（进行中）— 21 个 SHIM 改 import 点再删，按消费者数从少到多分批提交
+### 第 3 步（已完成）— 20 个有消费者的 SHIM 改 import 点再删，按消费者数从少到多分批提交
+
+> 任务提示词第 0/6 节写的是"21 个改 import 再删"，基于当时对 SHIM 总数的估计（23 个）。
+> 实测 SHIM 总数是 22 个（见上文 §6 更正），减去第 2 步已删的 2 个零引用，第 3 步实际
+> 处理的是 **20 个**。
 
 按批次记录，每批 3~5 个 SHIM：
 
@@ -315,5 +319,46 @@ ruff 错误数逐文件对比基线不增（部分文件因用括号换行还降
 - 验收：改动相关测试 252 passed / 1 xfailed；`tests/test_architecture.py` 27/27 保持通过；
   ruff 错误数逐文件对比批次 4 后的基线不增。
 
-**第 3 步全部 5 个批次完成**：23 个 SHIM（2 个零引用 + 21 个改 import 再删）全部清空，
-`analysis_v2/evaluation/statistics/*.py` 顶层不再有 SHIM 文件。
+**第 3 步全部 5 个批次完成**：22 个 SHIM（实测数字，不是最初估计的 23 个；2 个零引用 +
+20 个改 import 再删）全部清空，`analysis_v2/evaluation/statistics/*.py` 顶层不再有 SHIM 文件。
+
+---
+
+## 第 4 节验收结果（第 1~3 步 + 顺带修完成后，2026-08-16）
+
+1. **失败数不倒退**：`tests/evaluation/` 全量跑，第 1 步落地前基线
+   **22 failed / 907 passed / 25 skipped**（8 分 4 秒）；第 1~3 步全部完成后
+   **21 failed / 908 passed / 25 skipped**（8 分 23 秒）——与 21 个失败逐条比对，
+   除 `test_no_new_root_modules`（已被第 1 步修好，不再出现）外，其余 21 个
+   （`test_eval_backward_compat.py` 1 个、`test_factor_loader_fixes.py` 12 个、
+   `test_ic_source_of_truth.py` 1 个、`test_market_assessment_comprehensive_v2.py`
+   5 个、`test_unified_evaluator.py` 2 个）逐字未变，没有顺手修，也没有引入新失败。
+   与第 4 节的验收目标逐字一致。
+2. **守护测试全绿**：`test_protocol_is_wired.py`、`test_verdict_vocabulary.py`、
+   `test_ledger_recording.py`、`test_ic_source_of_truth.py`（本身在基线失败名单里，
+   守护的是测试能跑通而非断言通过）、`test_architecture_rules.py` 均验证过。
+3. `tests/test_architecture.py`：**27 passed / 0 failed**，每个批次提交前都单独验证过。
+4. **跨包对拍**（`tests/ml/` `tests/api/` `tests/backtesting/`）：`tests/ml/` 和
+   `tests/api/` 0 失败；`tests/backtesting/` 25 个失败，逐个抽查确认根因统一是
+   `ImportError: vectorbt not installed`（沙箱未装 `--all-extras` 的可选依赖），
+   与本次 import 路径迁移无关，非本任务引入。
+5. **ruff**：每个批次提交前都用 `git stash` 做过逐文件 diff 对比，确认改动文件的
+   错误数不增（部分文件因括号换行还降低了 1~2 个）。
+6. **mypy**：用临时 `git worktree` 检出迁移前的 commit（`793737f`）跑
+   `mypy analysis_v2/evaluation/` 做基线对比——迁移前 **1382 errors / 135 files**
+   （检查 169 个源文件），迁移后 **726 errors / 116 files**（检查 143 个源文件）。
+   错误数和文件数都明显下降，主要是因为删除了 22 个 SHIM 文件、迁出了 4 个大型
+   main 脚本，被 mypy 扫描的源文件总数减少了；没有发现因本次改动新增的类型错误。
+7. **每一步单独提交**：第 1 步 1 个 commit，顺带修 1 个 commit，第 2 步 1 个 commit，
+   第 3 步 5 个 commit（按批次），本节验收总结 1 个 commit，共 8 个 commit，
+   每个都单独 push。
+8. **如实记录**：设计文档 §6 的 P0 误判已更正（见上文），本节完整记录了每一步
+   实际做到哪、哪些地方缩小了范围（`link_health`/`neutralization` 两个 L2 组件
+   本轮只做了白名单登记，未按三层归位；`monitor_industry_reversal.py`/
+   `monitor_prp_sign.py` 因发现分叉副本，迁到新建的 `legacy_prod/` 子目录而非直接
+   合并；`docs/research/`、`docs/archive/` 下 100+ 处同名旧路径引用因不可达生产
+   代码而未动）。
+
+**第 1~3 步到此是一个完整可交付的低风险 PR 序列**，可以先停下来评审。
+第 4~6 步（`robustness/` 双胞胎消歧、拆 `unified.py` + 修 P0/P1 数据 bug、
+`statistics/` 的 L2 组件下放）按任务要求未在本轮执行，留给后续单独排期的 PR。
