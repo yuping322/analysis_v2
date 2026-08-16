@@ -313,7 +313,7 @@ def compute_significance(
         DataFrame with columns: dim, n, mean, t, p, fdr_q, fdr_sig, ...
     """
     from .dim_significance import t_test_1samp, rolling_significance
-    from analysis_v2.evaluation.statistics.fdr import FDRController
+    from analysis_v2.evaluation.statistics.significance.fdr import FDRController
 
     rows = []
     for d in dim_alpha.columns:

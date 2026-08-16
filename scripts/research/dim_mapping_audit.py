@@ -17,7 +17,10 @@ import pandas as pd
 ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
 sys.path.insert(0, str(ROOT))
 
-from analysis_v2.evaluation.statistics.dimension_mapping import batch_map, get_all_dims
+from analysis_v2.evaluation.statistics.scoring.dimension_mapping import (
+    batch_map,
+    get_all_dims,
+)
 
 FACTORS_DIR = ROOT / "data_cache/ml_data/factors_all"
 OUT_DIR = ROOT / "data_cache/temp/research"

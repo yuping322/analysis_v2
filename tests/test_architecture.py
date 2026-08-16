@@ -695,7 +695,10 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     "data_quality.doctor", "data_quality.inventory", "data_quality.scan",
     "data_quality.scoring_core", "data_quality.source_check",
     "data_quality.spot_check", "data_quality.validation",
-    "evaluation.statistics.dimension_mapping",
+    # evaluation.statistics.scoring.dimension_mapping: canonical home after
+    # the evaluation.statistics.dimension_mapping SHIM was removed
+    # 2026-08-16（evaluation 分层重构第 3 步）。
+    "evaluation.statistics.scoring.dimension_mapping",
     "evaluation.statistics.facade",
     # evaluation.statistics.audit.eval_directory: canonical home after the
     # evaluation.statistics.eval_directory SHIM was removed 2026-08-16
@@ -715,7 +718,11 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     # evaluation.statistics.ic.ic_stability: canonical home after the
     # evaluation.statistics.ic_stability SHIM was removed 2026-08-16
     # (evaluation 分层重构第 3 步)。
-    "evaluation.statistics.ic.ic_stability", "evaluation.statistics.ledger",
+    "evaluation.statistics.ic.ic_stability",
+    # evaluation.statistics.audit.ledger: canonical home after the
+    # evaluation.statistics.ledger SHIM was removed 2026-08-16
+    # (evaluation 分层重构第 3 步)。
+    "evaluation.statistics.audit.ledger",
     "evaluation.statistics.quality_gate",
     # evaluation.statistics.scoring.temporal_scoring: compute_temporal_score
     # 单函数工具，未纳入 evaluation/statistics/__init__.py 的 re-export 清单，

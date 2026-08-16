@@ -35,7 +35,7 @@ from analysis_v2.evaluation.statistics.capacity_analysis import (
     estimate_trade_capacity_from_factor,
     strategy_concentration_risk,
 )
-from analysis_v2.evaluation.statistics.fdr import FDRController
+from analysis_v2.evaluation.statistics.significance.fdr import FDRController
 from analysis_v2.evaluation.neutralization import (
     NeutralizationMethod,
     NeutralizationPipeline,

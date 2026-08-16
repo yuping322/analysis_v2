@@ -416,7 +416,7 @@ class FactorEval:
     @staticmethod
     def _apply_fdr(df: pd.DataFrame) -> pd.DataFrame:
         """Benjamini-Hochberg FDR 校正（委托 FDRController）。"""
-        from analysis_v2.evaluation.statistics.fdr import FDRController
+        from analysis_v2.evaluation.statistics.significance.fdr import FDRController
 
         df = df.copy()
         df["nom_sig"] = df["p"] < 0.05

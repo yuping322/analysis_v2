@@ -560,7 +560,7 @@ def _cmd_submit(args: argparse.Namespace) -> int:
 
 def _cmd_ledger(args: argparse.Namespace) -> int:
     """查看评估账本。"""
-    from analysis_v2.evaluation.statistics.ledger import Ledger
+    from analysis_v2.evaluation.statistics.audit.ledger import Ledger
     ledger = Ledger()
 
     if getattr(args, 'verify', None):

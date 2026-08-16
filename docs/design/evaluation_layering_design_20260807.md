@@ -282,3 +282,38 @@ ruff 错误数逐文件对比基线不增（部分文件因用括号换行还降
 - 验收：改动相关测试 120 passed / 18 xfailed（含既有的、与本批次无关的 2 个基线 xfail）；
   `tests/test_architecture.py` 27/27 保持通过；ruff 错误数逐文件对比批次 3 后的基线不增
   （`_eval_cmds.py`、`run_satellites_real.py` 因换行修正还各降 1 个）。
+
+**批次 5（最后一批）**（`fdr` / `dimension_mapping` / `ledger`，7~10 消费者级别）：真实消费者
+包括 `evaluation/reporting/market_assessment/dim_significance.py` + `dim_metrics.py`、
+`evaluation/statistics/facade.py`、`evaluation/gates/fdr_gate.py`、
+`integrations/short_alpha.py`（`fdr`）；`cli_commands/dim_cmds.py`、
+`scripts/research/dim13_final_backtest.py` / `dim_mapping_audit.py` /
+`dim13_precise_backtest.py` / `dim_precise_map.py` / `dim13_real_backtest.py`
+（`dimension_mapping`，5 个真实研究脚本）；`evaluation/reporting/unified.py`、
+`evaluation/reporting/strategy_lifecycle/funnel_report_generator.py`、
+`evaluation/gates/dsr_gate.py`（第二处，第一处已在批次 4 改）、`cli_commands/evaluation.py`、
+`tests/evaluation/test_ledger_recording.py`（4 处）+ `test_eval_protocol_gates.py`、
+`scripts/data/run_satellites.py` + `run_satellites_real.py`（`ledger`）。
+- 同步修正 `_CLI_DEEP_IMPORT_BASELINE`：`dim_cmds.py` 触发 `dimension_mapping` 改名，
+  `cli_commands/evaluation.py` 触发 `ledger` 改名（`fdr` 没有 cli_commands/ 消费者，不需要改）。
+- **额外发现**：`tests/test_refactoring_comprehensive.py::TestLayerBoundaries::
+  test_statistics_independent_core_modules` 用 `from analysis_v2.evaluation.statistics import
+  (ic_stability, fdr, dsr, orthogonality, candidate, quality_gate)` 把 4 个已删除的 SHIM
+  当**子模块对象**导入（不是导入某个符号，是把子模块本身当值判断 `is not None`）——这个模式
+  批次 3/4/5 删 SHIM 时都没被前面的 grep 扫到（grep 找的是 `statistics\.$b\b` 或
+  `import $b\b` 形式的符号引用，没覆盖"把子模块当对象 import"这种写法），直到本批次删完
+  `fdr` 后才在测试中炸出来（`ImportError: cannot import name 'ic_stability' from
+  'analysis_v2.evaluation.statistics'`）。修正为按新位置分别 import：
+  `from analysis_v2.evaluation.statistics.ic import ic_stability, orthogonality` +
+  `from analysis_v2.evaluation.statistics.significance import fdr, dsr` +
+  `from analysis_v2.evaluation.statistics import candidate, quality_gate`（后两个是仍在原地
+  的真实模块，不受影响）。这提醒了一件事：**grep 找消费者不能保证 100% 覆盖**，"删了再跑
+  全套测试"这一步不可省。
+- 1 处新路径导入行超过 88 字符触发的 import 格式问题（`dim_mapping_audit.py`，ruff `I001`
+  规则触发，不是 E501——本仓库 ruff 配置全局忽略 E501），按 ruff 建议括号换行修正。
+- 删除 SHIM 前重新确认 0 消费者（含 `_compat.py`/`__init__.py` 直接引用检查）。
+- 验收：改动相关测试 252 passed / 1 xfailed；`tests/test_architecture.py` 27/27 保持通过；
+  ruff 错误数逐文件对比批次 4 后的基线不增。
+
+**第 3 步全部 5 个批次完成**：23 个 SHIM（2 个零引用 + 21 个改 import 再删）全部清空，
+`analysis_v2/evaluation/statistics/*.py` 顶层不再有 SHIM 文件。

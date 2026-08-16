@@ -31,7 +31,7 @@ import pandas as pd
 
 ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
 sys.path.insert(0, str(ROOT))
-from analysis_v2.evaluation.statistics.dimension_mapping import batch_map, get_all_dims  # noqa: E402
+from analysis_v2.evaluation.statistics.scoring.dimension_mapping import batch_map, get_all_dims  # noqa: E402
 
 MA_DIR = ROOT / "data_cache/temp/evaluation/market_analysis"
 FINAL_DIR = MA_DIR / "final_report"

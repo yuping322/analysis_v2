@@ -16,7 +16,7 @@ ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
 sys.path.insert(0, str(ROOT))
 
 from analysis_v2.core import FactorCache
-from analysis_v2.evaluation.statistics.dimension_mapping import (
+from analysis_v2.evaluation.statistics.scoring.dimension_mapping import (
     get_all_dims,
     batch_map_precise,
 )
