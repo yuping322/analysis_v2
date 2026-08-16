@@ -1,18 +1,9 @@
-"""Contract tests for the *real* implementations in risk_position.py.
+"""Contract tests for the real implementations in risk_position.py.
 
-risk_position.py currently has a "Stubs for __init__.py compatibility"
-section near the bottom that redefines kelly_criterion, risk_parity_position,
-inverse_vol_weights and rolling_risk_parity_weights with different (narrower
-or outright different-algorithm) signatures. Because Python's
-last-definition-wins, importing these names today resolves to the *stub*,
-not the real, first-defined implementation above it.
-
-These tests are written against the real implementation's contract (see
-docs/backtesting_audit_consolidated_20260807.md) and are expected to fail
-against the current stub-shadowed names — hence `xfail(strict=True)`. Once
-the stub block is deleted (backtesting refactor PR#4), these markers must be
-removed; if they aren't, the tests will unexpectedly pass (XPASS) and fail
-the suite under strict=True, which is the intended trip wire.
+Pins down kelly_criterion / risk_parity_position / inverse_vol_weights /
+rolling_risk_parity_weights, which until the backtesting refactor PR#4 were
+shadowed by a "Stubs for __init__.py compatibility" block further down the
+same module (Python's last-definition-wins). That stub block is now gone.
 """
 
 import numpy as np
@@ -24,14 +15,6 @@ from analysis_v2.backtesting.risk_position import (
     kelly_criterion,
     risk_parity_position,
     rolling_risk_parity_weights,
-)
-
-pytestmark = pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "risk_position.py 的 stub 段（'Stubs for __init__.py compatibility'）"
-        "遮蔽了真实现；PR#4 删除 stub 后应移除本文件的 xfail 标记"
-    ),
 )
 
 

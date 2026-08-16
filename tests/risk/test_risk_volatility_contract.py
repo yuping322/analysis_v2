@@ -1,19 +1,10 @@
-"""Contract tests for the *real* implementations in risk_volatility.py.
+"""Contract tests for the real implementations in risk_volatility.py.
 
-risk_volatility.py has a "Stubs for __init__.py compatibility" section near
-the bottom that redefines calculate_downside_deviation, calculate_tail_ratio,
-compute_volatility_adjusted_position, compute_volatility_from_prices and
-compute_volatility_summary with different (narrower or outright
-different-algorithm/different-function) signatures. Because Python's
-last-definition-wins, importing these names today resolves to the *stub*,
-not the real, first-defined implementation above it.
-
-These tests are written against the real implementation's contract (see
-docs/backtesting_audit_consolidated_20260807.md) and are expected to fail
-against the current stub-shadowed names — hence `xfail(strict=True)`. Once
-the stub block is deleted (backtesting refactor PR#4), these markers must be
-removed; if they aren't, the tests will unexpectedly pass (XPASS) and fail
-the suite under strict=True, which is the intended trip wire.
+Pins down calculate_downside_deviation / calculate_tail_ratio /
+compute_volatility_adjusted_position / compute_volatility_from_prices /
+compute_volatility_summary, which until the backtesting refactor PR#4 were
+shadowed by a "Stubs for __init__.py compatibility" block further down the
+same module (Python's last-definition-wins). That stub block is now gone.
 """
 
 from unittest.mock import MagicMock, patch
@@ -31,14 +22,6 @@ from analysis_v2.backtesting.risk_volatility import (
 )
 from analysis_v2.core.types import VolatilityResult
 from analysis_v2.data.context import DataSourceContext
-
-pytestmark = pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "risk_volatility.py 的 stub 段（'Stubs for __init__.py compatibility'）"
-        "遮蔽了真实现；PR#4 删除 stub 后应移除本文件的 xfail 标记"
-    ),
-)
 
 
 def _mock_data_source(df: pd.DataFrame) -> MagicMock:
@@ -186,17 +169,19 @@ class TestComputeVolatilityAdjustedPosition:
 
 class TestComputeVolatilitySummary:
     def test_real_signature_takes_symbol_and_returns_dict(self):
-        # Real impl: (symbol, window=20, end_date=None) -> dict with
-        # volatility/atr/atr_ratio (delegates to compute_volatility). The
-        # stub takes a `returns` Series and window=60, returning a DataFrame
-        # with realized_vol/tail_ratio_5 columns.
+        # Real impl: (symbol, window=20, end_date=None) -> item-indexable
+        # volatility/atr/atr_ratio result (delegates to compute_volatility,
+        # which returns a VolatilityResult). The stub takes a `returns`
+        # Series and window=60, returning a DataFrame with
+        # realized_vol/tail_ratio_5 columns instead.
         df = _synthetic_ohlcv(n=40)
         with patch.object(
             DataSourceContext, "get_data_source", return_value=_mock_data_source(df)
         ):
             result = compute_volatility_summary(symbol="TEST.SZ", window=20)
-        assert set(result.keys()) >= {"volatility", "atr", "atr_ratio"}
         assert result["volatility"] > 0
+        assert not np.isnan(result["atr"])
+        assert not np.isnan(result["atr_ratio"])
 
     def test_delegates_to_compute_volatility_with_annualize_true(self):
         df = _synthetic_ohlcv(n=40)

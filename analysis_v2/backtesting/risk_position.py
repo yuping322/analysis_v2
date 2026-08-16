@@ -210,27 +210,3 @@ def rolling_risk_parity_weights(
 
     return _rolling_weights(_rp_weight, zpanels, returns, lookback, rebalance)
 
-
-# ── Stubs for __init__.py compatibility ──
-
-def kelly_criterion(win_prob: float, win_loss_ratio: float) -> float:
-    """Kelly fraction = win_prob - (1-win_prob)/win_loss_ratio."""
-    return max(0.0, win_prob - (1.0 - win_prob) / max(win_loss_ratio, 1e-8))
-
-def risk_parity_position(vol_matrix, budget=None):
-    """Risk parity position sizing (equal risk contribution)."""
-    import numpy as np
-    n = vol_matrix.shape[0] if hasattr(vol_matrix, 'shape') else len(vol_matrix)
-    return np.ones(n) / n
-
-def inverse_vol_weights(vol_series):
-    """Inverse volatility weighting."""
-    import numpy as np
-    v = np.asarray(vol_series)
-    w = 1.0 / (v + 1e-8)
-    return w / w.sum()
-
-def rolling_risk_parity_weights(returns, window=60):
-    """Rolling risk parity weights over window."""
-    return None
-
