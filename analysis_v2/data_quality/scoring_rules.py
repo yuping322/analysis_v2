@@ -1,9 +1,8 @@
 from __future__ import annotations
 
 import os
-import time
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +21,9 @@ DEFAULT_OUTPUT_DIR = str(TEMP_VALIDATION_DIR)
 
 from analysis_v2.schemas import get_table_schema
 
+from .availability import check_sources
 from .comparator import ALL_CONFIGS, compare_sources
+from .freshness import get_freshness, score_for_days_since
 from .source_registry import registry
 from .sources import fetch_from_sources
 from .symbols import get_random_symbols
@@ -624,63 +625,30 @@ def score_freshness() -> dict[str, Any]:
     from analysis_v2.core.config import MARKET_DATA_DIR
 
     base = Path(MARKET_DATA_DIR)
-    daily_dir = base / "daily"
 
-    today = datetime.now().date()
-    latest_dates: dict[str, date] = {}
+    latest_dates: dict[str, str] = {}
+    days_ago: dict[str, int] = {}
+    scores: dict[str, float] = {}
 
-    if daily_dir.exists():
-        for table_dir in sorted(daily_dir.iterdir()):
+    for layer, layer_dir in (("daily", base / "daily"), ("quarterly", base / "quarterly")):
+        if not layer_dir.exists():
+            continue
+        for table_dir in sorted(layer_dir.iterdir()):
             if not table_dir.is_dir():
                 continue
-            date_dirs = table_dir.glob("date=*")
-            dates = []
-            for dd in date_dirs:
-                try:
-                    d_str = dd.name.replace("date=", "")
-                    dates.append(datetime.strptime(d_str, "%Y-%m-%d").date())
-                except ValueError:
-                    pass
-            if dates:
-                latest_dates[table_dir.name] = max(dates)
-
-    # Quarterly tables (partitioned by report_date=YYYY-MM-DD)
-    q_dir = base / "quarterly"
-    if q_dir.exists():
-        for table_dir in sorted(q_dir.iterdir()):
-            if not table_dir.is_dir():
+            info = get_freshness(table_dir, layer=layer)
+            if info.latest_date is None or info.days_since is None:
                 continue
-            table_name = table_dir.name
-            dates = []
-            for dd in table_dir.glob("report_date=*"):
-                try:
-                    d_str = dd.name.replace("report_date=", "")
-                    dates.append(datetime.strptime(d_str, "%Y-%m-%d").date())
-                except ValueError:
-                    pass
-            if dates:
-                latest_dates[table_name] = max(dates)
+            table = table_dir.name
+            latest_dates[table] = info.latest_date
+            days_ago[table] = info.days_since
+            # Known data source limitation: don't penalize, mark as neutral.
+            scores[table] = (
+                0.5 if table in _KNOWN_STALE else score_for_days_since(info.days_since)
+            )
 
     if not latest_dates:
         return {"score": 0.0, "weight": 0.20, "error": "无日期数据"}
-
-    # Score based on days since latest date
-    scores = {}
-    for table, ld in latest_dates.items():
-        days_ago = (today - ld).days
-        if table in _KNOWN_STALE:
-            # Known data source limitation: don't penalize, mark as neutral
-            scores[table] = 0.5
-        elif days_ago <= 2:
-            scores[table] = 1.0
-        elif days_ago <= 7:
-            scores[table] = 0.8
-        elif days_ago <= 30:
-            scores[table] = 0.5
-        elif days_ago <= 90:
-            scores[table] = 0.2
-        else:
-            scores[table] = 0.0
 
     # Weight stock_daily more heavily
     weights = defaultdict(lambda: 0.1)
@@ -698,8 +666,8 @@ def score_freshness() -> dict[str, Any]:
     return {
         "score": round(weighted_score, 4),
         "weight": 0.20,
-        "latest_dates": {k: str(v) for k, v in latest_dates.items()},
-        "days_ago": {k: (today - v).days for k, v in latest_dates.items()},
+        "latest_dates": latest_dates,
+        "days_ago": days_ago,
     }
 
 
@@ -765,42 +733,13 @@ def score_availability() -> dict[str, Any]:
     if not sources:
         return {"score": 0.0, "weight": 0.10, "error": "无可用数据源"}
 
-    success = 0
-    timing = []
-    config = ALL_CONFIGS["stock_daily"]()
-    test_symbol = "000001.SZ"
-    end = datetime.now().strftime("%Y-%m-%d")
-
-    from concurrent.futures import ThreadPoolExecutor, TimeoutError, as_completed
-
-    def _test(src_name: str) -> tuple:
-        t0 = time.monotonic()
-        try:
-            results = fetch_from_sources(
-                [src_name], config.method, test_symbol, end_date=end, count=1
-            )
-            elapsed = time.monotonic() - t0
-            fr = results.get(src_name)
-            if fr and fr.data is not None and not fr.data.empty:
-                return src_name, elapsed, True
-            return src_name, elapsed, False
-        except Exception:
-            elapsed = time.monotonic() - t0
-            return src_name, elapsed, False
-
-    with ThreadPoolExecutor(max_workers=len(sources)) as pool:
-        fut_map = {pool.submit(_test, s): s for s in sources}
-        try:
-            for fut in as_completed(fut_map, timeout=25):
-                src_name, elapsed, ok = fut.result()
-                timing.append((src_name, elapsed if ok else None))
-                if ok:
-                    success += 1
-        except TimeoutError:
-            # Mark remaining as timeout
-            for s in sources:
-                if not any(t[0] == s for t in timing):
-                    timing.append((s, None))
+    statuses = check_sources(
+        sources, max_workers=len(sources), timeout=25, fetch_test=True
+    )
+    success = sum(1 for s in statuses.values() if s.fetch_pass)
+    timing = [
+        (name, s.elapsed if s.fetch_pass else None) for name, s in statuses.items()
+    ]
 
     total = len(sources)
     score = success / total if total else 0.0

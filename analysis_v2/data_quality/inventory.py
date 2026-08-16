@@ -23,6 +23,8 @@ import pandas as pd
 from analysis_v2.core.config import CACHE_DIR as DATA_CACHE_DIR
 from analysis_v2.core.config import MARKET_DATA_DIR
 
+from .freshness import CUTOFF_DAYS as _DAYS_SINCE_CUTOFFS
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -32,11 +34,10 @@ AI_GEN_DIR = DATA_CACHE_DIR / "ai_gen_plugin_data"
 
 _KNOWN_DIRS = {MARKET_DATA_DIR, FACTORS_DIR, REPURCHASE_DIR, AI_GEN_DIR}
 
-_DAYS_SINCE_CUTOFFS = {
-    "daily": 7,
-    "event": 30,
-    "quarterly": 90,
-}
+# _DAYS_SINCE_CUTOFFS 原是本文件独立定义的 {daily:7, event:30, quarterly:90}
+# 常量表，跟 scoring_rules.score_freshness 的评分分档是两处独立维护的
+# "过期天数"配置。PR-2 统一定义在 freshness.py::CUTOFF_DAYS，这里只是重新
+# 导出（别名不变），逻辑照旧只是不再自己定义这张表。
 
 
 # ---------------------------------------------------------------------------
