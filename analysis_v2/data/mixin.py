@@ -279,7 +279,7 @@ def _live_reader(td: TableDef) -> Callable[..., pd.DataFrame]:
 def _live_cached_reader(td: TableDef) -> Callable[..., pd.DataFrame]:
     """`access="live_cached"` 的默认实现：本地有就直接读本地（跟
     `access="local"` 完全一样的读法）；miss 时发起一次真实请求，用
-    `data_download.writer.write_table` 写穿回本地存储再读一遍——这样
+    `core.store.writer.write_table` 写穿回本地存储再读一遍——这样
     同一个 (symbol, date) 只会真正打一次上游，后续查询走本地。
 
     只对"标准三参形状"（symbol/start_date/end_date）负责——`stock_minute`
@@ -303,7 +303,7 @@ def _live_cached_reader(td: TableDef) -> Callable[..., pd.DataFrame]:
         if not df.empty:
             return _finish_default_read(df, td, date_col, entity_col, count)
 
-        from ..data_download.writer import write_table  # noqa: PLC0415
+        from ..core.store.writer import write_table  # noqa: PLC0415
 
         symbols = [symbol] if isinstance(symbol, str) else symbol
         raw = _fetch_live_raw(td.name, start_date, end_date, symbols)

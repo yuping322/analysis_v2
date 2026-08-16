@@ -35,7 +35,7 @@ __all__ = [
 def _money_flow_df(
     symbol: str, end_date: str | None, count: int
 ) -> pd.DataFrame | None:
-    from analysis_v2.core.data_context import DataSourceContext
+    from analysis_v2.data.context import DataSourceContext
 
     ds = DataSourceContext.get_data_source()
     if ds is None or not hasattr(ds, "get_money_flow"):
@@ -174,7 +174,7 @@ class Vpin20Factor(FactorBase):
     ) -> pd.Series:
         count = kwargs.get("count") or 252
         fetch_count = max(count + 30, 300)
-        from analysis_v2.core.data_context import DataSourceContext
+        from analysis_v2.data.context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
         if ds is None:

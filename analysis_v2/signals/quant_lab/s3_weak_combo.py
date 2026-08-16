@@ -7,7 +7,7 @@ from analysis_v2.signals.base import SignalBase
 
 
 def _get_factors():
-    from analysis_v2.ml.platform.primitives.quant_lab_factors import (
+    from analysis_v2.indicators.quant_lab_factors import (
         amihud_illiquidity,
         baker_wurgler_proxy,
         long_term_reversal,
@@ -22,7 +22,7 @@ def _get_factors():
         volatility_inv,
         volume_amplitude,
     )
-    from analysis_v2.ml.platform.primitives.quant_lab_factors import turnover as turn_func
+    from analysis_v2.indicators.quant_lab_factors import turnover as turn_func
     return {
         "amihud_illiquidity": amihud_illiquidity,
         "baker_wurgler_proxy": baker_wurgler_proxy,

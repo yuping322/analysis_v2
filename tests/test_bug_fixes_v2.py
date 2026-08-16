@@ -138,7 +138,7 @@ class TestFactorRegistryLazyLoading:
 
     def test_signal_class_import_via_signal_factors(self):
         """信号类可以通过直接导入 signal_factors 访问（不经过 FactorRegistry）"""
-        from analysis_v2.factors.signal_factors import (
+        from analysis_v2.signals.signal_factors import (
             ADXTrendSignal, BollingerBreakoutSignal,
             MACrossSignal, RSISignal,
         )
@@ -154,7 +154,7 @@ class TestFactorRegistryLazyLoading:
 
     def test_signal_factors_import(self):
         """验证 signal_factors.py 自身导入完整性"""
-        from analysis_v2.factors.signal_factors import SignalStrengthFactor
+        from analysis_v2.signals.signal_factors import SignalStrengthFactor
         assert SignalStrengthFactor is not None
 
 
@@ -300,7 +300,7 @@ print(f'OK: {factor_name}')
         code = f"""
 import sys
 sys.path.insert(0, '.')
-from analysis_v2.factors.signal_factors import {klass_attr}
+from analysis_v2.signals.signal_factors import {klass_attr}
 print(f'OK: {signal_name}')
 """
         proc = self._run_subprocess_check(code)

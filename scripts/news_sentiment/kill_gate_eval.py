@@ -148,7 +148,7 @@ def _build_news_factors_from_raw(start: str, end: str) -> dict[str, pd.DataFrame
               positive_ratio, sentiment_zscore, source_count
     """
     try:
-        from analysis_v2.core.data_context import DataSourceContext
+        from analysis_v2.data.context import DataSourceContext
         ds = DataSourceContext.get_data_source()
         df = ds.get_news_sentiment_daily(start_date=start, end_date=end)
     except Exception as e:

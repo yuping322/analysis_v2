@@ -18,7 +18,7 @@
 
 迁出后 `abstract_data_source.py` 一度保留 re-export 以免 77 处引用点跟着改；
 该文件已于 2026-08-13 物理删除，引用点统一改指
-`from analysis_v2.core.data_context import DataSourceContext`（或
+`from analysis_v2.data.context import DataSourceContext`（或
 `from analysis_v2.data import DataSourceContext`，后者仍在转手本模块）。
 
 **过渡期技术债（如实标记，不是本次要解决的范围）**：`get_data_source()`
@@ -28,7 +28,7 @@
 删除计划，属于可选整理。`create_realtime_source()` 的 mootdx 分支已经
 在 P6-Mootdx 期间改成 `data_v2.sources.mootdx.MootdxLiveSource`，不再
 引用旧栈 `mootdx_adapter.py`。`get_commercial_symbols` 也已经在 P6-A4
-期间跟着 `stock_pools` 一起搬进 `core/stock_pools.py`。见
+期间跟着 `stock_pools` 一起搬进 `data/stock_pools.py`。见
 `tests/test_architecture.py::ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES`
 里这个文件的条目。
 """
@@ -44,8 +44,8 @@ import pandas as pd
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from .types import DataSourceLike as AbstractDataSource
-    from ..data import View
+    from analysis_v2.core.types import DataSourceLike as AbstractDataSource
+    from . import View
 
 
 class RealTimeMixin:
@@ -158,7 +158,7 @@ class DataSourceContext:
             return cls._local._data_source
         # 懒加载 SessionDataSource（通过工厂自动创建）
         if cls._default_session_factory is not None:
-            from ..data.session_cache import SessionDataSource  # noqa: PLC0415
+            from .session_cache import SessionDataSource  # noqa: PLC0415
 
             base_ds, symbols, end_date = cls._default_session_factory()
             cls._local._data_source = SessionDataSource(
@@ -168,7 +168,7 @@ class DataSourceContext:
                 cls._global_default = cls._local._data_source
             return cls._local._data_source
         # 无默认源时自动创建 View（P5：只读本地缓存，不联网）
-        from ..data import build_production_view  # noqa: PLC0415
+        from . import build_production_view  # noqa: PLC0415
 
         cls._local._data_source = build_production_view()
         with cls._global_lock:
@@ -213,17 +213,17 @@ class DataSourceContext:
             DataSourceUnavailableError: 数据源不存在或不支持实时行情
         """
         if source == "mootdx":
-            from ..data.sources.mootdx import MootdxLiveSource  # noqa: PLC0415
+            from .sources.mootdx import MootdxLiveSource  # noqa: PLC0415
 
             ds = MootdxLiveSource(**kwargs)
         else:
-            from .exceptions import DataSourceUnavailableError  # noqa: PLC0415
+            from analysis_v2.core.exceptions import DataSourceUnavailableError  # noqa: PLC0415
 
             msg = f"数据源 '{source}' 不存在或不支持实时行情。当前仅 'mootdx' 可用"
             raise DataSourceUnavailableError(msg)
 
         if not isinstance(ds, RealTimeMixin):
-            from .exceptions import DataSourceUnavailableError  # noqa: PLC0415
+            from analysis_v2.core.exceptions import DataSourceUnavailableError  # noqa: PLC0415
 
             msg = f"数据源 '{source}' 未实现 RealTimeMixin，无法提供实时行情"
             raise DataSourceUnavailableError(msg)
@@ -267,7 +267,7 @@ def _default_session_factory_impl() -> tuple[AbstractDataSource | View, list[str
     保护挡住、退化成一个不会无限递归的 AttributeError；直接用
     `DataSourceContext` 之后不再经过那层保护，必须显式断开）。
     """
-    from ..data import build_production_view  # noqa: PLC0415
+    from . import build_production_view  # noqa: PLC0415
     from .stock_pools import get_commercial_symbols  # noqa: PLC0415
 
     base_ds = build_production_view()

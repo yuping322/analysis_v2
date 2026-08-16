@@ -73,8 +73,10 @@ from analysis_v2.backtesting.factor_strategy import (
 )
 from analysis_v2.backtesting.execution import (
     ExecutionConfig,
-    check_price_limit,
     check_volume_feasibility,
+)
+from analysis_v2.indicators.price_limit import (
+    check_price_limit,
     identify_stock_type,
 )
 from analysis_v2.backtesting.runner import BacktestRunner
@@ -420,3 +422,29 @@ __all__ = [
     "walk_forward_backtest",
     "walk_forward_validation_report",
 ]
+
+
+# ── 跨层注入点：把回测能力注册给 Layer 1 的评估报告 ──────────────────
+#
+# `evaluation/reporting/` 的 factor_report / unified / oos_certificate 要跑回测
+# 拿曲线，但 evaluation 在 L1、backtesting 在 L2，那边不能 import 这边
+# （原先是靠函数体内延迟 import 遮掩的，静态依赖照样成立）。
+#
+# 注册的是类/函数本身而不是实例——Runner 要按调用方的 config 现场构造。
+# 执行核心留在本包，符合 CLAUDE.md 硬规则第 4 条与 ADR-0005：回测数学只有一处实现。
+from analysis_v2.core.backtest_hooks import (  # noqa: E402
+    CONFIG as _HOOK_CONFIG,
+)
+from analysis_v2.core.backtest_hooks import (  # noqa: E402
+    PURGED_WALK_FORWARD as _HOOK_PWF,
+)
+from analysis_v2.core.backtest_hooks import (  # noqa: E402
+    RUNNER as _HOOK_RUNNER,
+)
+from analysis_v2.core.backtest_hooks import (  # noqa: E402
+    BacktestHookRegistry as _HookRegistry,
+)
+
+_HookRegistry.register(_HOOK_RUNNER, BacktestRunner)
+_HookRegistry.register(_HOOK_CONFIG, BacktestConfig)
+_HookRegistry.register(_HOOK_PWF, purged_walk_forward_backtest)

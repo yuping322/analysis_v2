@@ -18,7 +18,7 @@ import inspect
 from functools import cache
 from typing import TYPE_CHECKING, Any
 
-from .writer import write_table
+from ..core.store.writer import write_table
 
 
 @cache

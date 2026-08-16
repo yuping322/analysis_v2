@@ -237,7 +237,7 @@ def cross_sectional_neutralize(
 
 def load_hs300_returns() -> pd.Series:
     """加载 HS300 日收益率."""
-    from analysis_v2.core.data_context import DataSourceContext
+    from analysis_v2.data.context import DataSourceContext
 
     ds = DataSourceContext.get_data_source()
     df = ds.get_index_daily(HS300_CODE, START, END)

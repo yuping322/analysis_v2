@@ -6,8 +6,8 @@ from analysis_v2.signals.base import SignalBase
 
 
 def _get_factors():
-    from analysis_v2.ml.platform.primitives.quant_lab_factors import bbic, process_factor
-    from analysis_v2.ml.platform.primitives.quant_lab_factors import turnover as turn_func
+    from analysis_v2.indicators.quant_lab_factors import bbic, process_factor
+    from analysis_v2.indicators.quant_lab_factors import turnover as turn_func
     return {
         "bbic": bbic,
         "process_factor": process_factor,

@@ -21,7 +21,7 @@ import analysis_v2.factors.jk2bt  # noqa
 import analysis_v2.factors.cpv  # noqa
 import analysis_v2.factors.capital_gain_overhang  # noqa
 from analysis_v2.factors import FactorRegistry
-from analysis_v2.core.data_context import DataSourceContext
+from analysis_v2.data.context import DataSourceContext
 from analysis_v2.core import FactorCache
 
 START = "2018-01-01"

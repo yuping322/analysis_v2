@@ -136,7 +136,7 @@ def compute_liquidity_full() -> pd.Series:
 
 def classify_market_regime_full() -> pd.Series:
     """Reuse evaluation/regime/classifier.py:classify_regime (start from 2018)."""
-    from analysis_v2.evaluation.statistics.regime.classifier import RegimeConfig, Regime
+    from analysis_v2.indicators.regime import RegimeConfig, Regime
     idir = ROOT / "data_cache" / "market_data" / "daily" / "index_daily"
     if not idir.exists():
         return pd.Series(dtype=object)

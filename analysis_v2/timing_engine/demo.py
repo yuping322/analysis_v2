@@ -38,7 +38,7 @@ def run_demo(mode: str = "auto", duration: int = 30):
         mode: "auto" = try real, fallback to sim. "sim" = simulated only.
         duration: How many seconds to run (real mode only).
     """
-    from ..core.data_context import DataSourceContext
+    from ..data.context import DataSourceContext
     from .bar_builder import BarBuilder
     from .signal_runner import HybridDataSource, RealtimeSignalRunner
     from .tick_buffer import TickBuffer
@@ -188,7 +188,7 @@ def replay_history(
     """
     from analysis_v2.core.types import TickEvent
 
-    from ..core.data_context import DataSourceContext
+    from ..data.context import DataSourceContext
     from .bar_builder import BarBuilder
     from .tick_buffer import TickBuffer
 
@@ -312,7 +312,7 @@ def _patch_trading_calendar():
     """Pre-warm: 阻止慢速的 get_trading_calendar 调用。"""
     import pandas as pd
 
-    from ..core.data_context import DataSourceContext
+    from ..data.context import DataSourceContext
 
     try:
         ds = DataSourceContext.get_data_source()

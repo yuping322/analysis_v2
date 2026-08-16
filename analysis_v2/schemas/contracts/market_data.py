@@ -3,31 +3,11 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING
 
 from analysis_v2.schemas.base import OperationDef, RetrySpec, SyncSpec, TableDef
 
-if TYPE_CHECKING:
-    import pandas as pd
-
 _TODAY_UTC = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
-
-def _fill_missing_daily_derived_fields(df: pd.DataFrame) -> pd.DataFrame:
-    """补算缺失的 pre_close/change/change_pct/amplitude（不覆盖已有值）。
-
-    data_v2 专用（`TableDef.transform`，旧 AutoRegistry/CacheTable 路径不读取）。
-    延迟 import：`core.store.normalize` 依赖 pandas，本文件属于零依赖的
-    schemas 包（见 schemas/base.py 头部注释），只有真正调用这个函数时才
-    需要 pandas——不同数据源对 stock_daily 提供的字段完整度不同（Tushare
-    的 pro.daily() 直接给 pre_close/change/change_pct；AKShare 新浪端点
-    不给），统一在这里补，Source 本身不做派生列计算。见
-    docs/design/data_v2_and_data_download_v2_20260803.md §4、§7.1，
-    docs/plans/data_v2_migration_plan_20260803.md P3 执行记录。
-    """
-    from analysis_v2.core.store.normalize import compute_missing_derived_fields  # noqa: PLC0415
-
-    return compute_missing_derived_fields(df)
 
 TABLES = [
     # call_auction 两个源都没有可用实现，但原因不一样：tushare 侧真实调用
@@ -150,7 +130,12 @@ TABLES = [
         flatten_key="daily",
         timeout=10.0,
         retry=RetrySpec(max_retries=0, backoff=0.5, backoff_factor=1.0),
-        transform=_fill_missing_daily_derived_fields,
+        # 只声明「要补 OHLC 派生列」，计算由 data_download/writer.py 执行。
+        # 不同数据源对 stock_daily 的字段完整度不同（Tushare 的 pro.daily()
+        # 直接给 pre_close/change/change_pct；AKShare 新浪端点不给），统一在
+        # 写入时补齐，Source 本身不做派生列计算。见
+        # docs/design/data_v2_and_data_download_v2_20260803.md §4、§7.1。
+        fill_missing_ohlc_derived=True,
     ),
     TableDef(
         name="stock_minute",

@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.core.data_context import DataSourceContext
+from analysis_v2.data.context import DataSourceContext
 from analysis_v2.data._mock_base import MockSourceBase
 from analysis_v2.data.mock_adapter import MockDataSource
 from analysis_v2.factors.base import compute_factor, compute_factors
@@ -139,7 +139,7 @@ class TestFix6ComputeFactorsErrorPolicy:
 
 
 # ============================================================
-# Fix 7: DataSourceContext.is_initialized — core/data_context.py
+# Fix 7: DataSourceContext.is_initialized — data/context.py
 # ============================================================
 class TestFix7DataSourceIsInitialized:
     """验证 DataSourceContext.is_initialized() 方法。"""

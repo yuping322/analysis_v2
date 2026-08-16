@@ -22,7 +22,7 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-from analysis_v2.core.data_context import DataSourceContext
+from analysis_v2.data.context import DataSourceContext
 from analysis_v2.core.types import DataSourceLike as AbstractDataSource
 
 from ..core.config import WARMUP_MARGIN

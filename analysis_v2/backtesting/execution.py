@@ -8,55 +8,11 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_PRICE_LIMIT_PCT = 0.10
-GEM_PRICE_LIMIT_PCT = 0.20
-STAR_PRICE_LIMIT_PCT = 0.20
-ST_PRICE_LIMIT_PCT = 0.05
-
-
-def identify_stock_type(codes: list[str]) -> dict[str, float]:
-    result = {}
-    for c in codes:
-        c_str = str(c)
-        if c_str.startswith(("300", "301")):
-            result[c] = GEM_PRICE_LIMIT_PCT
-        elif c_str.startswith(("688", "689")):
-            result[c] = STAR_PRICE_LIMIT_PCT
-        else:
-            result[c] = DEFAULT_PRICE_LIMIT_PCT
-    return result
-
-
-def check_price_limit(
-    date_close: pd.Series,
-    prev_close: pd.Series,
-    limit_pcts: dict[str, float],
-) -> tuple[pd.Series, pd.Series]:
-    if prev_close.empty:
-        return pd.Series(index=date_close.index, dtype=bool), pd.Series(
-            index=date_close.index, dtype=bool
-        )
-
-    limit_up = pd.Series(index=date_close.index, dtype=bool)
-    limit_up[:] = False
-    limit_down = pd.Series(index=date_close.index, dtype=bool)
-    limit_down[:] = False
-
-    for code in date_close.index:
-        code_str = str(code)
-        pct = limit_pcts.get(code_str, DEFAULT_PRICE_LIMIT_PCT)
-        prev = prev_close.get(code, np.nan)
-        if pd.isna(prev) or prev == 0:
-            continue
-        cur = date_close[code]
-        change = (cur - prev) / prev
-        if change >= pct - 0.001:
-            limit_up[code] = True
-        if change <= -pct + 0.001:
-            limit_down[code] = True
-
-    return limit_up, limit_down
-
+# 涨跌停判定（4 个板块阈值常量 + identify_stock_type + check_price_limit）
+# 2026-08-15 下沉到 `indicators/price_limit.py`。评估侧 `evaluation/pool_filters.py`
+# 按协议 A1.1 要复用同一实现，留在 Layer 2 就逼着评估层反向 import 回测层
+# （tach 判违规，代码里当时是靠函数体内延迟 import 遮掩的）。那段代码只依赖
+# numpy/pandas、没有任何回测语义，放 Layer 1 两边都能正大光明地依赖。
 
 def check_volume_feasibility(
     trade_value: pd.Series,

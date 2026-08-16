@@ -32,7 +32,7 @@ class TestCoreLazyLoading:
 
     def test_import_data_source_context(self):
         """DataSourceContext should be importable via analysis_v2.core."""
-        from analysis_v2.core.data_context import DataSourceContext
+        from analysis_v2.data.context import DataSourceContext
         assert DataSourceContext is not None
         assert DataSourceContext.__name__ == "DataSourceContext"
 
@@ -661,7 +661,7 @@ class TestCircularImportProtection:
 
     def test_circular_import_core_to_data_to_eval(self):
         """Import chain: core → data → evaluation should not cause circular imports."""
-        from analysis_v2.core.data_context import DataSourceContext
+        from analysis_v2.data.context import DataSourceContext
         from analysis_v2.data import build_production_view
         from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer, EventStudyConfig
         assert DataSourceContext is not None
@@ -671,7 +671,7 @@ class TestCircularImportProtection:
     def test_circular_import_data_to_core_to_eval(self):
         """Import chain: data → core → evaluation should not cause circular imports."""
         from analysis_v2.data import View
-        from analysis_v2.core.data_context import DataSourceContext
+        from analysis_v2.data.context import DataSourceContext
         from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer
         assert View is not None
         assert DataSourceContext is not None
@@ -681,7 +681,7 @@ class TestCircularImportProtection:
         """Import chain: evaluation → core → data should not cause circular imports."""
         from analysis_v2.evaluation.statistics.event_study import EventStudyAnalyzer
         from analysis_v2.data import View
-        from analysis_v2.core.data_context import DataSourceContext
+        from analysis_v2.data.context import DataSourceContext
         assert View is not None
         assert DataSourceContext is not None
         assert EventStudyAnalyzer is not None

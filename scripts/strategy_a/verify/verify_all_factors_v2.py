@@ -242,7 +242,7 @@ def main():
     print("  3. Per-Stock compute() validation")
     print(f"{'─'*76}")
 
-    from analysis_v2.core.data_context import DataSourceContext
+    from analysis_v2.data.context import DataSourceContext
     ds = DataSourceContext.get_data_source()
 
     test_symbol = "000300.sz"

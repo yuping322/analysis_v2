@@ -142,7 +142,7 @@ def load_daily_returns(symbols: list[str],
     """Load daily returns from the project's market data cache."""
     sys.path.insert(0, str(PROJECT_ROOT / "analysis_v2"))
     try:
-        from analysis_v2.core.data_context import DataSourceContext
+        from analysis_v2.data.context import DataSourceContext
         ds = DataSourceContext.get_data_source()
         logger.info("Loading daily returns via project data source ...")
 

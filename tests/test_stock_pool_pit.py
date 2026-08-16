@@ -17,7 +17,7 @@ import duckdb
 import pandas as pd
 import pytest
 
-from analysis_v2.core.stock_pools import get_stock_pool
+from analysis_v2.data.stock_pools import get_stock_pool
 from analysis_v2.core.symbols import STOCK_POOL_CONFIG
 
 # 已知有数据的快照日期

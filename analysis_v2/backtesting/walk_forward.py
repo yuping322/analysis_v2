@@ -10,7 +10,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from analysis_v2.core.types import BacktestResult
+from analysis_v2.core.types import BacktestResult, PurgedWalkForwardConfig
 
 logger = logging.getLogger(__name__)
 
@@ -34,14 +34,9 @@ class WalkForwardResult:
     stability_score: float = 0.0
 
 
-@dataclass
-class PurgedWalkForwardConfig:
-    n_splits: int = 5
-    n_test: int = 63
-    n_train: int = 252
-    embargo: int = 5
-    purge: int = 0
-    expanding: bool = True
+# PurgedWalkForwardConfig 2026-08-15 下沉到 `core/types.py`（挨着
+# SharedAnalysisConfig，同一条理由：evaluation 与 backtesting 共用的纯参数
+# 容器不该住在其中一层里）。此处 import 回来，本模块的既有用法不变。
 
 
 @dataclass

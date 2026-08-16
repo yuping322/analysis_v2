@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
+from analysis_v2.core import backtest_hooks
 from analysis_v2.evaluation.statistics.data_validation import (
     print_validation_report,
     validate_factor_data,
@@ -117,9 +118,7 @@ class FactorReport:
         self.factor_id = factor_id or factor_name
         self.config = config or UnifiedConfig()
         if backtest_config is None:
-            from analysis_v2.backtesting.types import BacktestConfig
-
-            backtest_config = BacktestConfig()
+            backtest_config = backtest_hooks.require(backtest_hooks.CONFIG)()
         self.backtest_config = backtest_config
         self._result: FactorReportResult | None = None
         self._cache_dir: Path | None = None
@@ -296,7 +295,7 @@ class FactorReport:
     def _backtest_phase(self, **kwargs: Any) -> "UnifiedBacktestResult":
         """Phase 2: 回测。"""
         logger.info("Starting backtest phase for '%s'", self.factor_name)
-        from analysis_v2.backtesting.runner import BacktestRunner as _BacktestRunner
+        _BacktestRunner = backtest_hooks.require(backtest_hooks.RUNNER)
 
         runner = _BacktestRunner(config=self.backtest_config)
         return runner.run(

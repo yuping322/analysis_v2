@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from analysis_v2.core.types import PurgedWalkForwardConfig
 from analysis_v2.evaluation.gates.base import Gate
 
 if TYPE_CHECKING:
@@ -41,7 +42,6 @@ class OOSGateWrapper(Gate):
     def _build_walk_forward_config(self, horizon: int) -> Any:
         if self._train_days is None and self._test_days is None and self._embargo_days is None:
             return None
-        from analysis_v2.backtesting.walk_forward import PurgedWalkForwardConfig
 
         kwargs: dict[str, Any] = {"purge": horizon}
         if self._train_days is not None:

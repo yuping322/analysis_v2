@@ -3412,7 +3412,7 @@ def init_mock_data_source(seed: int = 42) -> None:
         from analysis_v2.data.mock_adapter import init_mock_data_source
         init_mock_data_source()
     """
-    from analysis_v2.core.data_context import DataSourceContext
+    from analysis_v2.data.context import DataSourceContext
 
     adapter = MockDataSource(seed=seed)
     DataSourceContext.set_data_source(adapter)

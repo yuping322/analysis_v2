@@ -62,7 +62,7 @@ def main() -> int:
         for err in sorted(errors):
             print(f"  {err}")
         print()
-        print("Fix: replace with `from analysis_v2.core.data_context import DataSourceContext`")
+        print("Fix: replace with `from analysis_v2.data.context import DataSourceContext`")
         return 1
 
     return 0

@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 def get_index_constituents(index_symbol: str, date: str) -> list[str]:
     try:
-        from analysis_v2.core.data_context import DataSourceContext
+        from analysis_v2.data.context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
         comps = ds.get_index_components(index_symbol, date)

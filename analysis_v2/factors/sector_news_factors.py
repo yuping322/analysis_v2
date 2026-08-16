@@ -348,7 +348,7 @@ def _get_symbol_industry_map(ctx, symbols=None) -> dict[str, str]:
     except Exception:
         pass
     try:
-        from analysis_v2.core.data_context import DataSourceContext
+        from analysis_v2.data.context import DataSourceContext
         if ctx is not None and hasattr(ctx, "daily") and ctx.daily is not None:
             syms = ctx.daily["symbol"].unique().tolist()
         elif symbols:

@@ -12,8 +12,10 @@ from dataclasses import dataclass
 from analysis_v2 import __version__ as package_version
 from analysis_v2.backtesting.execution import (
     ExecutionConfig,
-    check_price_limit,
     check_volume_feasibility,
+)
+from analysis_v2.indicators.price_limit import (
+    check_price_limit,
     identify_stock_type,
 )
 from analysis_v2.backtesting.market_impact import (

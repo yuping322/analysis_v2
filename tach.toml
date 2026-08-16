@@ -31,8 +31,15 @@ depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}]
 #     core/theme_config.py:55,136,161 -> data.theme_provider / abstract_data_source
 #     core/dim_score_cache.py:34,35 -> evaluation.statistics.dimension_mapping
 # 这些是真实的层级倒置（最底层反过来依赖 Layer 0/Layer 2），不是本次迁移
-# 引入的。此处刻意保留其可见性而不是退回"不声明"来掩盖：修掉它们需要把
-# 被依赖的能力下沉或改成依赖注入，属于独立工作项。
+# 引入的。
+#
+# 2026-08-15 全部清零，core 现在只依赖 schemas：
+#   - core → data：`DataSourceContext` + `stock_pools` 搬回 `data/`
+#     （P6-A3 把它们迁进 core 才是问题源头，本次是有据可依的回退）
+#   - core → factors：清单留在 core，读写 FactorRegistry 的行为搬到
+#     `factors/oscillator_sweep.py` 与 `factors/champion_set_filter.py`
+#   - core → evaluation：dim_score_cache 早前已处理
+# 这条 depends_on 现在是**收紧**的约束，不要为了图方便再往里加。
 [[modules]]
 path = "analysis_v2.core"
 depends_on = [{path = "analysis_v2.schemas"}]
@@ -62,6 +69,12 @@ depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = 
 path = "analysis_v2.factors.champions"
 depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.evaluation"}]
 
+# `backtesting` 刻意不在列：`evaluation/reporting/` 的三个模块要跑回测拿曲线，
+# 但那是 L1 → L2 的反向依赖。2026-08-15 改成经 `core/backtest_hooks.py` 注入
+# ——backtesting 在被 import 时把 BacktestRunner / BacktestConfig /
+# purged_walk_forward_backtest 注册进去，evaluation 这边只 require()。
+# 执行核心留在 backtesting，符合 CLAUDE.md 硬规则第 4 条与 ADR-0005。
+# 不要因为"看着方便"往这里加 backtesting，那会让 L1 重新依赖 L2。
 [[modules]]
 path = "analysis_v2.evaluation"
 depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.schemas"}]
@@ -77,11 +90,11 @@ depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = 
 
 [[modules]]
 path = "analysis_v2.signals"
-depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}]
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}]
 
 [[modules]]
 path = "analysis_v2.timing_engine"
-depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.signals"}, {path = "analysis_v2.evaluation"}]
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.signals"}, {path = "analysis_v2.evaluation"}, {path = "analysis_v2.attribution"}]
 
 # Layer 3: 应用层
 [[modules]]
@@ -90,16 +103,23 @@ path = "analysis_v2.cli_commands"
 # （DataFetcher/PLANS/DataDownloader）本就是 Layer 3 → Layer 0 的合法跨层使用，
 # 之前未在 depends_on 列出，导致 `tach check` 把"配置漏声明"和"真实反向依赖"
 # 混报。本声明让 26+10 条合规引用从错误中剥离，只剩真问题。
-depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.data_download"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}, {path = "analysis_v2.backtesting"}, {path = "analysis_v2.attribution"}, {path = "analysis_v2.signals"}, {path = "analysis_v2.timing_engine"}, {path = "analysis_v2.factor_batch"}, {path = "analysis_v2.ml"}, {path = "analysis_v2.scoring"}, {path = "analysis_v2.visualization"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.schemas"}]
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.data_download"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.factors.champions"}, {path = "analysis_v2.evaluation"}, {path = "analysis_v2.backtesting"}, {path = "analysis_v2.attribution"}, {path = "analysis_v2.signals"}, {path = "analysis_v2.timing_engine"}, {path = "analysis_v2.factor_batch"}, {path = "analysis_v2.ml"}, {path = "analysis_v2.scoring"}, {path = "analysis_v2.visualization"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.schemas"}]
 
 [[modules]]
 path = "analysis_v2.ml"
-depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}]
+# `backtesting` 这一条**不是可以顺手清理的**：CLAUDE.md 硬规则第 4 条与 ADR-0005
+# 明令 ml 不得自带执行核心，收益/turnover/成本/指标必须委托给
+# `backtesting/strategy_runner.py::execute_weights`，并由
+# `tests/test_architecture.py::test_ml_backtest_components_delegate_execution_core`
+# 强制执行。此前本行漏声明，导致「一条测试强制要求的依赖被 tach 判为违规」。
+# 其余三条（visualization 同为 L3、signals L2、attribution L0）都是合法的
+# 同层/下行依赖，一并补齐。
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.indicators"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}, {path = "analysis_v2.backtesting"}, {path = "analysis_v2.signals"}, {path = "analysis_v2.visualization"}, {path = "analysis_v2.attribution"}]
 
 [[modules]]
 path = "analysis_v2.scoring"
-depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}]
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.factors"}, {path = "analysis_v2.evaluation"}, {path = "analysis_v2.indicators"}]
 
 [[modules]]
 path = "analysis_v2.visualization"
-depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}]
+depends_on = [{path = "analysis_v2.core"}, {path = "analysis_v2.data"}, {path = "analysis_v2.evaluation"}]

@@ -51,7 +51,7 @@ ETF_POOL_B = [
 
 
 def load_etf_close(pool: list[str], start: str, end: str) -> pd.DataFrame:
-    from analysis_v2.core.data_context import DataSourceContext
+    from analysis_v2.data.context import DataSourceContext
     import time
     src = DataSourceContext.get_data_source()
     all_data = []

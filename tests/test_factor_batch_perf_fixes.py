@@ -60,7 +60,7 @@ def test_compute_batch_skip_precheck_flag():
     factor = _FakeFactor()
     ds = MagicMock(name="ds")
 
-    with patch("analysis_v2.core.data_context.DataSourceContext.get_data_source",
+    with patch("analysis_v2.data.context.DataSourceContext.get_data_source",
                return_value=ds):
         result = factor.compute_batch(
             ["a", "b", "c", "d", "e", "f", "g", "h", "i"],
@@ -77,7 +77,7 @@ def test_compute_batch_no_skip_does_precheck():
     factor = _FakeFactor()
     ds = MagicMock(name="ds")
 
-    with patch("analysis_v2.core.data_context.DataSourceContext.get_data_source",
+    with patch("analysis_v2.data.context.DataSourceContext.get_data_source",
                return_value=ds):
         result = factor.compute_batch(
             ["a", "b", "c", "d", "e", "f", "g", "h", "i"],
@@ -112,7 +112,7 @@ def test_min_data_count_cache_read_fast_path():
         index=pd.DatetimeIndex(["2025-01-01", "2025-01-02"]),
     )}
 
-    with patch("analysis_v2.core.data_context.DataSourceContext.get_data_source",
+    with patch("analysis_v2.data.context.DataSourceContext.get_data_source",
                return_value=ds):
         result = factor.compute_batch(
             ["a", "b", "c"],
@@ -134,7 +134,7 @@ def test_min_data_count_empty_df():
     ds = _MockSessionDS()
     ds._daily["a"] = {"qfq": pd.DataFrame()}
 
-    with patch("analysis_v2.core.data_context.DataSourceContext.get_data_source",
+    with patch("analysis_v2.data.context.DataSourceContext.get_data_source",
                return_value=ds):
         result = factor.compute_batch(
             ["a", "b"],
@@ -159,7 +159,7 @@ def test_min_data_count_fallback_no_session():
         ]),
     )
 
-    with patch("analysis_v2.core.data_context.DataSourceContext.get_data_source",
+    with patch("analysis_v2.data.context.DataSourceContext.get_data_source",
                return_value=ds):
         result = factor.compute_batch(
             ["a"],
@@ -218,7 +218,7 @@ def test_compute_batch_basic_flow_unchanged():
     factor = _FakeFactor()
     ds = MagicMock(name="ds")
 
-    with patch("analysis_v2.core.data_context.DataSourceContext.get_data_source",
+    with patch("analysis_v2.data.context.DataSourceContext.get_data_source",
                return_value=ds):
         result = factor.compute_batch(
             ["a", "b", "c"],

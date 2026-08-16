@@ -25,7 +25,7 @@ warnings.filterwarnings("ignore")
 PROJ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJ))
 
-from analysis_v2.core.data_context import DataSourceContext
+from analysis_v2.data.context import DataSourceContext
 from analysis_v2.core.config import COMMODITY_FUTURES_SYMBOLS, COMMODITY_FUTURES_AKS_CODES
 
 START = "2020-01-01"
