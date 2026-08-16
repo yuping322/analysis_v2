@@ -1,124 +1,58 @@
 """Data quality validation utilities.
 
+公开 API 只保留各子模块的入口函数/核心数据类型；`cli_commands/data.py` 已经
+全部改成直接 `from analysis_v2.data_quality.<submodule> import ...`（PR-6
+之前就是这样，`__init__` 的 re-export 从未被它消费过），子模块内部实现细节
+不再从包顶层暴露。需要内部件时请直接 `from analysis_v2.data_quality.xxx
+import yyy`。
+
 Submodules:
-    sources     — Source registry and parallel data fetcher
-    comparator  — Cross-source comparison logic and configs
-    consistency — Historical consistency checks
-    trust       — Source reliability and trust matrix
-    report      — Markdown report writers
-    symbols     — Symbol utilities
-    scoring     — Five-dimension quality scoring
-    spot_check  — Random spot check functions
-    scan        — DuckDB null-rate scanning
-    compare     — Multi-source cross comparison CLI
-    validation  — Scheduled validation (daily/weekly/trust-matrix)
-    coverage    — Per-table column coverage checking
-    inventory   — Cache inventory & health (table-level catalog, storage audit)
+    sources          — Source registry and parallel data fetcher
+    comparator       — Cross-source comparison logic and configs
+    comparison_runner— 唯一 fetch→compare→汇总流水线（PR-1）
+    consistency      — Historical consistency checks
+    trust            — Source reliability and trust matrix
+    report           — Markdown report writers
+    symbols          — Symbol utilities
+    scoring_core/scoring_rules — Five-dimension quality scoring
+    spot_check       — Random spot check functions
+    scan             — DuckDB null-rate scanning
+    compare          — Multi-source cross comparison CLI
+    validation       — Scheduled validation (daily/weekly/trust-matrix)
+    coverage         — Per-table column coverage checking
+    inventory        — Cache inventory & health (table-level catalog, storage audit)
+    adapter_audit    — Adapter 方法实现质量审计
+    audit            — Schema / 完整性 / 新鲜度审计 + 自愈
+    doctor           — 聚合裁决
+    source_check     — 数据源可用性探活
 """
 
 from __future__ import annotations
 
-from .comparator import (
-    ALL_CONFIGS,
-    ComparisonConfig,
-    ComparisonSummary,
-    Discrepancy,
-    FieldRule,
-    compare_sources,
-)
-from .compare import compare_sources_cli, print_summary, run_compare
-from .consistency import (
-    ANCHOR_DATES,
-    check_historical_consistency,
-    check_timeseries_correlation,
-)
-from .coverage import ALL_TABLES, TABLES, TABLES_EXTRA, check_table
-from .inventory import build_inventory, run_inventory, to_markdown
-from .report import write_report_to_md, write_spot_check_report
+from .comparator import ALL_CONFIGS, ComparisonSummary, compare_sources
+from .compare import compare_sources_cli
+from .comparison_runner import run_comparison
+from .consistency import check_historical_consistency
+from .coverage import check_table
+from .inventory import run_inventory
 from .scan import scan_table
 from .scoring_core import generate_quality_report
-from .scoring_rules import (
-    score_accuracy,
-    score_availability,
-    score_completeness,
-    score_consistency,
-    score_freshness,
-)
-from .source_registry import SourceMeta, SourceRegistry, registry
-from .sources import FetchResult, available_sources, create_source, fetch_from_sources
-from .spot_check import (
-    run_spot_check,
-    spot_check_daily,
-    spot_check_extreme_symbols,
-    spot_check_finance,
-    spot_check_index_coverage,
-    spot_check_timeseries_completeness,
-    spot_check_valuation,
-)
-from .symbols import get_all_stock_symbols, get_index_constituents, get_random_symbols
-from .trust import (
-    TRUST_DATA_TYPES,
-    TRUST_GRADE_MAP,
-    check_source_warnings,
-    format_trust_matrix,
-    generate_trust_matrix,
-    get_source_reliability,
-    grade_from_score,
-)
+from .spot_check import run_spot_check
+from .trust import generate_trust_matrix
 from .validation import run_validation
 
 __all__ = [
     "ALL_CONFIGS",
-    "ALL_TABLES",
-    "ANCHOR_DATES",
-    "TABLES",
-    "TABLES_EXTRA",
-    "TRUST_DATA_TYPES",
-    "TRUST_GRADE_MAP",
-    "ComparisonConfig",
     "ComparisonSummary",
-    "Discrepancy",
-    "FetchResult",
-    "FieldRule",
-    "SourceMeta",
-    "SourceRegistry",
-    "available_sources",
-    "build_inventory",
     "check_historical_consistency",
-    "check_source_warnings",
     "check_table",
-    "check_timeseries_correlation",
     "compare_sources",
     "compare_sources_cli",
-    "create_source",
-    "fetch_from_sources",
-    "format_trust_matrix",
     "generate_quality_report",
     "generate_trust_matrix",
-    "get_all_stock_symbols",
-    "get_index_constituents",
-    "get_random_symbols",
-    "get_source_reliability",
-    "grade_from_score",
-    "print_summary",
-    "registry",
-    "run_compare",
+    "run_comparison",
     "run_inventory",
     "run_spot_check",
     "run_validation",
     "scan_table",
-    "score_accuracy",
-    "score_availability",
-    "score_completeness",
-    "score_consistency",
-    "score_freshness",
-    "spot_check_daily",
-    "spot_check_extreme_symbols",
-    "spot_check_finance",
-    "spot_check_index_coverage",
-    "spot_check_timeseries_completeness",
-    "spot_check_valuation",
-    "to_markdown",
-    "write_report_to_md",
-    "write_spot_check_report",
 ]
