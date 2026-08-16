@@ -374,7 +374,6 @@ ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES: frozenset[str] = frozenset(
         # 变成了 `analysis_v2.data.context`，于是开始命中本测试的正则。
         # 依赖面没有变大，变的是这条门禁能看见它了。
         "analysis_v2/backtesting/risk_drawdown.py",
-        "analysis_v2/backtesting/risk_position.py",
         "analysis_v2/backtesting/risk_volatility.py",
         "analysis_v2/cli_commands/backtest.py",
         "analysis_v2/cli_commands/factor/_report_cmds.py",
@@ -1280,7 +1279,6 @@ WRITE_PARQUET_SCAN_ROOTS: list[pathlib.Path] = [
 
 # Paths relative to analysis_v2/.
 ALLOWED_WRITE_PARQUET_FILES: frozenset[str] = frozenset({
-    "backtesting/export.py",
     "backtesting/walk_forward_v2.py",
     "cli_commands/data.py",
     "cli_commands/etf.py",

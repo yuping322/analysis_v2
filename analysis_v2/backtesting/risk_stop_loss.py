@@ -15,15 +15,6 @@ class StopLossConfig:
     max_holding_days: int = 10
 
 
-@dataclass
-class PositionStopInfo:
-    symbol: str
-    buy_price: float
-    high_since_buy: float
-    current_price: float
-    holding_days: int
-
-
 class StopLossManager:
     """Manages stop-loss rules for backtesting.
 

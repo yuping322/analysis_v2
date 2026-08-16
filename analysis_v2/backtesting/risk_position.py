@@ -5,8 +5,6 @@ from typing import Any, Callable
 import numpy as np
 import pandas as pd
 
-from .risk_volatility import compute_volatility_summary
-
 from ..factors import zscore_cross_section
 
 
@@ -49,64 +47,6 @@ def risk_parity_position(
             weights[k] = 0.0
 
     return weights
-
-
-def volatility_target_position(
-    symbol: str,
-    target_volatility: float = 0.15,
-    window: int = 20,
-    end_date: str | None = None,
-) -> float:
-    vol_data = compute_volatility_summary(symbol, window=window, end_date=end_date)
-    current_vol = vol_data["volatility"]
-
-    if np.isnan(current_vol) or current_vol == 0:
-        return 0.0
-
-    position = target_volatility / current_vol
-    return min(max(position, 0.0), 1.0)
-
-
-def atr_position_size(
-    symbol: str,
-    total_capital: float,
-    risk_per_trade: float = 0.02,
-    atr_multiplier: float = 2.0,
-    end_date: str | None = None,
-) -> dict:
-    from ..data.context import DataSourceContext
-    from .risk_volatility import compute_atr_stop_loss
-
-    df = DataSourceContext.get_data_source().get_stock_daily(symbol, end_date=end_date, count=30)
-
-    if df.empty:
-        return {
-            "position_size": 0,
-            "shares": 0,
-            "stop_loss": np.nan,
-        }
-
-    current_price = df["close"].iloc[-1]
-    stop_loss_data = compute_atr_stop_loss(
-        symbol, multiplier=atr_multiplier, end_date=end_date
-    )
-    stop_loss = stop_loss_data["stop_loss_price"]
-
-    max_loss = total_capital * risk_per_trade
-
-    risk_per_share = current_price - stop_loss
-    if risk_per_share <= 0:
-        risk_per_share = current_price * 0.1
-
-    shares = int(max_loss / risk_per_share)
-    position_size = shares * current_price
-
-    return {
-        "position_size": position_size,
-        "shares": shares,
-        "stop_loss": stop_loss,
-            "risk_per_share": risk_per_share,
-        }
 
 
 def _get_rebalance_dates(dates: pd.Index, rebalance: str) -> set:
