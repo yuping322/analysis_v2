@@ -112,11 +112,61 @@ evaluation/
 | 顺序 | 动作 | 风险 |
 |---|---|---|
 | P0 | 4 个 main 脚本迁 `scripts/`（无 import 依赖，零风险） | 低 |
-| P0 | 删 13 个 statistics/ SHIM（grep 全仓无外部引用旧路径） | 低 |
+| ~~P0~~ | ~~删 13 个 statistics/ SHIM（grep 全仓无外部引用旧路径）~~ | ~~低~~ |
 | P1 | `robustness/` 双胞胎消歧（顶层并入 compute 或改名） | 中 |
 | P1 | 拆分 `reporting/market_assessment/factor_loader.py`（1849 行）数据加载归 L1 | 中 |
 | P2 | 落地 "QualityGate" 改名，外部 import 改 `QualityAnalyzer` | 中 |
 | P2 | 拆 `evaluation/reporting/unified.py` 为 L2+L3 两块 | 中 |
 | P3 | `statistics/_types.py` + `unified_types.py` 类型契约收敛到单点 | 低 |
 
+> **2026-08-16 更正**：上面第二行的 P0（"删 13 个 statistics/ SHIM，grep 全仓无外部引用旧路径"）
+> 是**误判**，已划掉。实测 22 个 SHIM（`statistics/*.py` 中带 `[SHIM]` 头的文件；此前估计为 13/23，
+> 实际逐个 grep 后为 22）里 **20 个仍有真实消费者**，其中包括生产代码路径：
+> `gates/dsr_gate.py:20`（`from ...statistics.dsr import compute_dsr`）、
+> `gates/pbo_gate.py:13`（`from ...statistics.pbo import compute_pbo`）、
+> `reporting/factor_report.py:32`（`from ...statistics.trace import ...`）、
+> 以及 `scripts/data/run_satellites*.py` 等。消费者数量从多到少：
+> `ledger` 10、`dimension_mapping` 9、`fdr` 7、`trace`/`pit_audit`/`ic_stability`/
+> `family_map`/`dsr` 各 5、`temporal_scoring`/`orthogonality` 各 4、`eval_directory` 4、
+> `neutralized_ic` 3、`calibration_drift`/`batch_audit` 各 2、
+> `rolling_ic`/`pool_selection`/`pbo`/`conditional_ic`/`anti_overfit`/`adversarial` 各 1。
+> **真正零引用、可以直接删的只有 2 个**：`thresholds.py`、`decay_detection.py`。
+> 正确顺序是：先把消费者的 import 从旧路径改到真实路径，grep 确认 0 消费者后再删 SHIM 文件，
+> 不能直接删（会打断生产代码）。详见文末"实际执行记录"。
+>
 > 未执行任何改动，仅记录设计意图。下一步动作需确认后开始。
+
+---
+
+## 附：实际执行记录（2026-08-16 起）
+
+> 本节随分层重构任务的实际执行进度更新，如实记录每一步做到哪、哪些缩了范围。
+> 不把"没做"写成"已完成"。
+
+### 第 1 步（已完成）— 4 个 main 脚本迁出 evaluation/ 顶层
+
+- 迁移：`consensus_revision_real_eval.py`、`etf_beta_real_eval.py` → `scripts/research_eval/`；
+  `monitor_industry_reversal.py`、`monitor_prp_sign.py` → `scripts/research_eval/legacy_prod/`。
+- **范围调整**：`monitor_industry_reversal.py` / `monitor_prp_sign.py` 原计划直接迁到
+  `scripts/research_eval/`，但发现该目录下已有同名但内容分叉的副本（不同的 IC 计算实现、
+  不同的数据根路径假设），且 `evaluation/` 版本被生产 launchd 监控任务按路径调用（含自动
+  清零 PRP 权重的决策路径，见 `tests/test_architecture.py` 里的既有说明）。为避免用旧版本
+  覆盖已分叉的新版本、或静默破坏生产监控路径，改迁到新建的 `scripts/research_eval/legacy_prod/`
+  子目录，不覆盖既有副本。两个副本各自是谁在维护、哪个该退役，本任务不做判定，留给后续
+  单独排期。
+- 已同步调整文件内部的路径深度计算（`.parents[N]`）和 docstring 里的 usage 示例；输出路径
+  的语义（含"写到仓库根目录 evaluation/logs、evaluation/reports"这个既有行为）原样保留，
+  未顺手修——不在本任务范围内。
+- `tests/evaluation/test_architecture_rules.py::ALLOWED_ROOT_MODULES`：删除 4 个脚本名；
+  `link_health`、`neutralization` 两个 L2 组件采用"登记进白名单 + 注释理由"而非"按三层归位"
+  （归位需要拆分 `neutralization.py` 的 L1/L2 部分、追踪 `link_health` 的跨层调用，工作量和
+  风险超出"第 1 步零风险"的预期，留给第 4/6 步一起做）。
+- 顺带修复：`test_no_new_root_modules` 从红变绿。
+- `tests/test_architecture.py::ALLOWED_READ_PARQUET_FILES`：4 个脚本对应的 4 条白名单记录
+  随迁移一起删除（迁出后不再落在 `READ_PARQUET_SCAN_ROOTS` 扫描范围内）。
+- **未动**：`docs/research/INDEX.md`、`docs/research/comprehensive_research_status.md`、
+  `docs/research/B6_status_audit.md` 里对旧路径的历史记录性引用——这些是带日期的历史状态
+  快照文档，不是当前路径的权威参考，逐条改写超出"迁移 4 个脚本"这一步的范围，未改动。
+- 验收：`tests/evaluation/test_architecture_rules.py` 3/3 通过；`tests/test_architecture.py`
+  27/27 通过；4 个迁移文件 ruff 错误数迁移前后一致（79 个，均为迁移前已存在的债务，非本次
+  引入）。

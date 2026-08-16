@@ -8,7 +8,7 @@ Triggers alert when:
   - Rolling mean OOS IC sign flips (positive→negative or negative→positive).
 
 Usage:
-    python analysis_v2/evaluation/monitor_industry_reversal.py [--window 60] [--alert-window 10]
+    python scripts/research_eval/legacy_prod/monitor_industry_reversal.py [--window 60] [--alert-window 10]
 
 Output:
     logs/industry_reversal_monitor.json — alert log with timestamps
@@ -28,8 +28,8 @@ import pandas as pd
 from analysis_v2.core.ic_core import cross_sectional_ic
 
 _THIS = Path(__file__).resolve()
-_ANALYSIS_V2 = _THIS.parents[2]  # repo root (analysis_v2/)
-_PROJECT = _ANALYSIS_V2  # production repo root (analysis_v2/)
+_ANALYSIS_V2 = _THIS.parents[3]  # repo root
+_PROJECT = _ANALYSIS_V2  # production repo root
 
 sys.path.insert(0, str(_ANALYSIS_V2))
 sys.path.insert(0, str(_PROJECT))

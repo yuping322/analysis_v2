@@ -937,17 +937,11 @@ ALLOWED_READ_PARQUET_FILES: frozenset[str] = frozenset({
     "cli_commands/ml.py",
     "cli_commands/research.py",
     "cli_commands/viz.py",
-    "evaluation/consensus_revision_real_eval.py",
-    "evaluation/etf_beta_real_eval.py",
-    # 排查结论（非待收口债务）：两个监控脚本读的是 data/stocks/、data/industry/ —
-    # 一个不在 core/config.py 路径常量体系内、也不在 FactorCache.load_market_panel()
-    # 索引的 data_cache/market_data/daily/stock_daily/ 布局下的独立数据根。没有把握
-    # 验证两者数据等价（本沙箱内 data/ 目录本就不存在）前，强行改用 FactorCache 属于
-    # 对生产监控脚本（含自动清零 PRP 权重的决策路径）的盲改，风险不可控，故保留直连。
-    # monitor_prp_sign.py 的 read_parquet 实际位于死代码 _load_stock_wide()（未被调用；
-    # run() 引用的是根本不存在的 _load_stock_daily/_to_wide，另一个待跟进的独立 bug）。
-    "evaluation/monitor_industry_reversal.py",
-    "evaluation/monitor_prp_sign.py",
+    # 2026-08-16: consensus_revision_real_eval.py / etf_beta_real_eval.py /
+    # monitor_industry_reversal.py / monitor_prp_sign.py 迁到 scripts/research_eval/
+    # 后不再落在 READ_PARQUET_SCAN_ROOTS 扫描范围内，四条记录随迁移一起移除
+    # （evaluation 分层重构第 1 步，见
+    # docs/design/evaluation_layering_design_20260807.md）。
     "evaluation/gates/cross_pool_gate.py",
     "evaluation/protocol/package.py",
     "evaluation/reporting/market_assessment/factor_loader.py",
