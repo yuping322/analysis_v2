@@ -98,7 +98,7 @@ def _with_primitives(mapping: dict[str, MockSubFactor | None]):
         yield
 
 
-_DS_PATCH_PATH = "analysis_v2.core.data_context.DataSourceContext.get_data_source"
+_DS_PATCH_PATH = "analysis_v2.data.context.DataSourceContext.get_data_source"
 
 
 def _mock_ds_from_financial(

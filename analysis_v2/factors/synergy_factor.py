@@ -81,7 +81,7 @@ def _compute_coherence(
     if len(basket) < 3:
         return np.nan
     try:
-        from ..core.data_context import DataSourceContext
+        from ..data.context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
         # 获取所有篮子股票的行情数据
@@ -183,7 +183,7 @@ class ThemeResonanceFactor(FactorBase):
         3. 返回 -1~1 的分数
         """
         try:
-            from ..core.data_context import DataSourceContext
+            from ..data.context import DataSourceContext
 
             ds = DataSourceContext.get_data_source()
             returns_list = []

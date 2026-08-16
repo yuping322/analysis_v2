@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.core.data_context import DataSourceContext
+from analysis_v2.data.context import DataSourceContext
 from analysis_v2.factors import FactorRegistry
 import analysis_v2.factors.style_value
 import analysis_v2.factors.style_quality

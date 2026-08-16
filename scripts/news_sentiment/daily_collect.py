@@ -50,7 +50,7 @@ def _today_str() -> str:
 
 def _load_raw_for_date(day_str: str) -> pd.DataFrame:
     """从 news_raw 表读取指定日期的数据"""
-    from analysis_v2.core.data_context import DataSourceContext
+    from analysis_v2.data.context import DataSourceContext
 
     ds = DataSourceContext.get_data_source()
     try:

@@ -49,7 +49,7 @@ OUTPUT_DIR = "data_cache/factors"
 
 def run_one_window(ws: str, we: str) -> dict:
     """调 pipeline.run() 跑一个窗口。"""
-    from analysis_v2.core.data_context import DataSourceContext
+    from analysis_v2.data.context import DataSourceContext
     from analysis_v2.data.session_cache import SessionDataSource
     from analysis_v2.factor_batch.pipeline import run
     from analysis_v2.factor_batch.types import BatchConfig

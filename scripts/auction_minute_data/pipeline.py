@@ -19,7 +19,7 @@ import pandas as pd
 import requests
 
 from analysis_v2.core.config import ALL_SYMBOLS_FILE, MARKET_DATA_DIR
-from analysis_v2.core.data_context import DataSourceContext
+from analysis_v2.data.context import DataSourceContext
 
 # 2026-08-11：akshare_adapter.get_market_spot_em / eastmoney_adapter.
 # EastMoneyDataSource / tushare_adapter.TushareDataSource 随这三个文件

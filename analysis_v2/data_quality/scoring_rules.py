@@ -647,7 +647,7 @@ def score_consistency(n_symbols: int = 30) -> dict[str, Any]:
     数据来源: 本地缓存 (通过 DataSourceContext.get_data_source().get_stock_daily())
     原理: 读取本地日线数据，检查相邻交易日涨跌幅是否超过 20%（异常跳变）
     """
-    from analysis_v2.core.data_context import DataSourceContext
+    from analysis_v2.data.context import DataSourceContext
 
     symbols = get_random_symbols(n_symbols, seed=47)
     if not symbols:

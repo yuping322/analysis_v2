@@ -145,7 +145,7 @@ def _load_symbols_from_source(
 
     # Named pool (e.g. HS300, ZZ500, A, small_25) — resolved dynamically
     elif source.upper() in _get_pool_names():
-        from analysis_v2.core.stock_pools import get_stock_pool
+        from analysis_v2.data.stock_pools import get_stock_pool
 
         symbols = [
             normalize_symbol(s) for s in get_stock_pool(source.upper(), date=date)
@@ -155,7 +155,7 @@ def _load_symbols_from_source(
     # Index code (e.g. 000300.SH, 000905.SH) — try to fetch constituents
     elif _INDEX_CODE_RE.match(source):
         try:
-            from analysis_v2.core.data_context import DataSourceContext
+            from analysis_v2.data.context import DataSourceContext
 
             raw = DataSourceContext.get_data_source().get_index_components(source, date or "")  # type: ignore[name-defined]
             if raw:
@@ -209,7 +209,7 @@ def _run_backtest_single_impl(
 ) -> int:
     """Run single-factor backtest (extracted for --background support)."""
     from analysis_v2.backtesting import single_factor_backtest
-    from analysis_v2.core.data_context import DataSourceContext
+    from analysis_v2.data.context import DataSourceContext
     from analysis_v2.factors import FactorAPI
 
     t_start = time.time()
@@ -639,7 +639,7 @@ def _run_backtest_batch_impl(
     Comparison charts for all factors are saved under ``{out_dir}/charts/``.
     """
     from analysis_v2.backtesting import single_factor_backtest
-    from analysis_v2.core.data_context import DataSourceContext
+    from analysis_v2.data.context import DataSourceContext
     from analysis_v2.factors import FactorAPI
 
     t_start = time.time()
@@ -891,7 +891,7 @@ def _run_backtest_compare_impl(**kwargs) -> int:
     ``kwargs["output_dir"]``.
     """
     from analysis_v2.backtesting import compare_strategies, strategies_to_dataframe
-    from analysis_v2.core.data_context import DataSourceContext
+    from analysis_v2.data.context import DataSourceContext
     from analysis_v2.factors import FactorAPI
 
     t_start = time.time()
@@ -1111,7 +1111,7 @@ def _cmd_backtest_compare(args: argparse.Namespace) -> int:
 
     from analysis_v2.backtesting import compare_strategies, strategies_to_dataframe
     from analysis_v2.core.field_mapping import normalize_symbol
-    from analysis_v2.core.data_context import DataSourceContext
+    from analysis_v2.data.context import DataSourceContext
     from analysis_v2.factors import FactorAPI
 
     today = datetime.now()
@@ -1277,7 +1277,7 @@ def _run_backtest_walk_forward_impl(
         WalkForwardConfig,
         walk_forward_backtest,
     )
-    from analysis_v2.core.data_context import DataSourceContext
+    from analysis_v2.data.context import DataSourceContext
     from analysis_v2.factors import FactorAPI
 
     t_start = time.time()

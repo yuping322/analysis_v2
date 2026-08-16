@@ -1605,7 +1605,7 @@ not akshare_live"` → 189 passed / 6 failed（4 个既有 test_architecture.py
   仍接受注入的 `source` 便于测试 mock）。5 个既有测试全过。
 - `stock_pools.py`：自身文档就说明了它当初搬进 `data/` 是为了避开
   `core → data` 反向依赖，`DataSourceContext` 搬进 `core/` 后这个理由
-  不再成立，顺势搬回 `core/stock_pools.py`（`data/stock_pools.py` 留
+  不再成立，顺势搬回 `data/stock_pools.py`（`data/stock_pools.py` 留
   re-export，11 处调用点不需要跟着改）。**搬迁过程中发现并修复一个真实
   bug**：`_default_session_factory_impl` 直接调用 `get_commercial_symbols()`
   会在 `DataSourceContext.get_data_source()` 还没缓存数据源时重新触发
@@ -1621,7 +1621,7 @@ not akshare_live"` → 189 passed / 6 failed（4 个既有 test_architecture.py
   和已经修好的 `abstract_data_source.DataSourceContext` re-export），
   不需要任何改动。
 - `session_cache.py`（2083 行）：核实同样对三个目标文件零依赖（只依赖
-  `core`/`schemas`），`core/data_context.py` 里那处 `from ..data.
+  `core`/`schemas`），`data/context.py` 里那处 `from ..data.
   session_cache import SessionDataSource` 懒加载引用不阻塞任何删除
   计划，属于"可选整理"而非"必须迁移"，暂不动。
 
@@ -1642,11 +1642,11 @@ tushare/akshare 覆盖那些表，mootdx 的角色收窄成"仅供实时场景�
 `cli_commands/timing.py`/`timing_engine/{replay_verifier,cli,
 signal_runner}.py` 的真实调用点）全部保留：`is_available`/`connect`/
 `disconnect`/`is_connected`/`subscribe_ticks`/`subscribe_quotes`/
-`unsubscribe`（`RealTimeMixin` 接口，改用 P6-A3 搬到 `core.data_context`
+`unsubscribe`（`RealTimeMixin` 接口，改用 P6-A3 搬到 `data.context`
 的版本）、`_get_client`、`get_stock_daily`/`get_stock_minute`、
 `get_quotes`/`get_realtime_ticks`/`poll_transactions`。
 
-`core/data_context.py::create_realtime_source("mootdx")` 改成构造
+`data/context.py::create_realtime_source("mootdx")` 改成构造
 `MootdxLiveSource`，不再引用旧栈 `mootdx_adapter.py`。
 
 **迁移过程中发现并修复第二个真实 bug**：旧栈 `MootdxDataSource.
@@ -1779,8 +1779,8 @@ P6 前置条件小节"不要把 P4 的 14 张表尾巴混进 P6"的决定保持�
 **P6-B1 执行记录（2026-08-07，第一轮：机械收敛引用路径）**：B0 建立的
 89 文件仓库级白名单是"当前真实依赖面快照"，不是"接下来要做的清单"——
 逐个核实后发现，89 个里有 41 个只是**引用路径没跟着 P6-A3/A4 的搬迁走**：
-`DataSourceContext`/`RealTimeMixin` 早已搬到 `core/data_context.py`，
-`get_stock_pool` 早已搬到 `core/stock_pools.py`，`data/
+`DataSourceContext`/`RealTimeMixin` 早已搬到 `data/context.py`，
+`get_stock_pool` 早已搬到 `data/stock_pools.py`，`data/
 abstract_data_source.py`/`data/stock_pools.py` 只剩 re-export 兼容壳；
 这 41 个文件把 `from ..data.abstract_data_source import
 DataSourceContext` 这类旧路径改成直接指向新位置即可，零依赖收窄之外的
@@ -1832,7 +1832,7 @@ ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES`：41 个已解决文件划掉，
 1. **`AbstractDataSource` 类型标注**——`factors/{_data_loaders,risk}.py`/
    `signals/{base,market_event_density}.py`/`timing_engine/
    {accumulating_data_source,runner,signal_runner}.py`/
-   `core/data_context.py`。`AbstractDataSource` 本身是旧栈 15 个 Mixin +
+   `data/context.py`。`AbstractDataSource` 本身是旧栈 15 个 Mixin +
    `RegistryMeta` 组成的 1234 行巨类，不是能单独搬走的符号；这些文件的
    `AbstractDataSource | View` 联合类型只有在 10 个未迁移 adapter
    （lixinger/eastmoney/joinquant/ricequant/thsquant/bigquant/jk2bt/
@@ -1945,7 +1945,7 @@ legacy 引擎分支真的会用 `data_download/fetcher.py::DataFetcher`。这三
 
 真正解决方案：三个分支删除，`DEFAULT_DATA_SOURCE` 默认值改成 `"view"`
 （不匹配任何分支，走 `DataSourceContext.get_data_source()` 自带的懒加载
-`View` fallback——`core/data_context.py::_default_session_factory_impl`
+`View` fallback——`data/context.py::_default_session_factory_impl`
 用 `build_production_view()` 构造 `base_ds`，`SessionDataSource` 包一层，
 读同一批 `data_cache/market_data` parquet 文件，跟被删的 "session" 分支
 做的事完全等价，只是数据源从 `StorageDataSource` 换成 `View`）。其余
@@ -2158,7 +2158,7 @@ No module named 'analysis_v2.data_download_v2'`），不是靠 grep 静态
 - 真实 Python import：`analysis_v2.data`（`DomainMixin`/`LiveSource`/
   `View`/`build_production_view`/`build_view` 全部可从新路径导入）、
   `analysis_v2.data_download`、`analysis_v2.cli_commands.data`、
-  `analysis_v2.core.data_context`、`analysis_v2.factors.{esg,
+  `analysis_v2.data.context`、`analysis_v2.factors.{esg,
   smallcap_value,llm_factors}`、`analysis_v2.factor_batch.{cli,
   _phase_compute,data}`、`analysis_v2.timing_engine.{cli,
   replay_verifier,multi_day_verifier,parameter_calibrator}` 等全部

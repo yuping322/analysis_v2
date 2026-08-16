@@ -49,7 +49,7 @@ warnings.filterwarnings("ignore")
 
 def init_data():
     """初始化本地 parquet 数据源。"""
-    from analysis_v2.core.data_context import DataSourceContext
+    from analysis_v2.data.context import DataSourceContext
 
     return DataSourceContext.get_data_source()
 

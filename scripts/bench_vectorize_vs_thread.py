@@ -209,7 +209,7 @@ def _detailed_profile() -> None:
     compute_factors_batch calls, and separately time the shared panel build.
     """
     from analysis_v2.factors._panel_ctx import clear_batch_ctx
-    from analysis_v2.core.data_context import DataSourceContext
+    from analysis_v2.data.context import DataSourceContext
 
     n_stocks, n_days, n_factors = 10, 10, 5
     syms = SYMBOLS[:n_stocks]

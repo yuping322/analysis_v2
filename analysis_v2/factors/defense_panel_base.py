@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.core import FactorCache
-from analysis_v2.core.data_context import DataSourceContext
+from analysis_v2.data.context import DataSourceContext
 from analysis_v2.data.event_live import fetch as _fetch_event
 
 from .base import FactorBase

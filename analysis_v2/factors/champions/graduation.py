@@ -122,7 +122,7 @@ from __future__ import annotations
 import pandas as pd
 
 from analysis_v2.core.config import DEFAULT_COUNT
-from analysis_v2.core.data_context import DataSourceContext
+from analysis_v2.data.context import DataSourceContext
 from analysis_v2.factors.base import FactorBase, FactorRegistry
 
 

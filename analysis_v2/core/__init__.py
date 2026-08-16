@@ -8,9 +8,17 @@ Core 模块 - 工具函数、类型定义、配置
 - 缓存管理 (cache)
 - IC计算 (ic_core) — 统一的截面IC计算及统计函数（懒加载）
 
-`DataSourceContext` 住在 `core/data_context.py`（P6-A3 从 data 层迁入），
-调用方请直接 `from analysis_v2.core.data_context import DataSourceContext`。
-之前的 core 惰性重导出已在 2026-07-31 移除以消除 core → data 的反向依赖。
+`DataSourceContext` 住在 `data/context.py`，调用方请直接
+`from analysis_v2.data.context import DataSourceContext`（或包级
+`from analysis_v2.data import DataSourceContext`）。
+
+2026-08-15 从 `core/data_context.py` 搬回 data 层：P6-A3 当时把它迁进 core，
+是为了让 `core/stock_pools.py` 不必绕道 `analysis_v2.data` 拉指数成份股，
+代价是 core 多了 4 条对 data 的反向依赖（`build_production_view` /
+`SessionDataSource` / `MootdxLiveSource`）。那 4 处延迟 import 是
+`get_data_source()` 的**装配动作本身**，注册制换不掉；但把 DataSourceContext
+连同 stock_pools 一起搬回 data 之后，装配动作原地不动就变成了包内调用，
+core 彻底不再依赖 data。
 旧栈 `AbstractDataSource` 已于 2026-08-13 随 abstract_data_source.py 删除，
 数据源句柄的类型标注位见 `core/types.py::DataSourceLike`。
 """

@@ -367,14 +367,14 @@ class TestDataSourceContextThreadSafety:
 
     def test_data_source_context_has_reset_method(self):
         """DataSourceContext should have reset classmethod."""
-        from analysis_v2.core.data_context import DataSourceContext
+        from analysis_v2.data.context import DataSourceContext
 
         assert hasattr(DataSourceContext, "reset")
         assert callable(DataSourceContext.reset)
 
     def test_data_source_context_has_temporary_method(self):
         """DataSourceContext should have temporary_data_source context manager."""
-        from analysis_v2.core.data_context import DataSourceContext
+        from analysis_v2.data.context import DataSourceContext
 
         assert hasattr(DataSourceContext, "temporary_data_source")
         assert callable(DataSourceContext.temporary_data_source)

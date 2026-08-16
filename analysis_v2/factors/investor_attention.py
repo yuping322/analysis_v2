@@ -30,7 +30,7 @@ from .esg import _broadcast_snapshot
 
 def _fetch_comment_snapshot() -> pd.DataFrame:
     """拉取千股千评全市场快照（不做本地缓存，单次调用成本低）。"""
-    from ..core.data_context import DataSourceContext
+    from ..data.context import DataSourceContext
 
     try:
         ds = DataSourceContext.get_data_source()

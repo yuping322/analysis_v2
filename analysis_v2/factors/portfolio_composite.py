@@ -86,7 +86,7 @@ def _composite_batch(
 def _make_compute(cls_instance, sub_factors: list[tuple[str, bool]]):
     """Factory for the compute method — captures sub_factors in closure."""
     def compute(self, symbol, end_date=None, **kwargs):
-        from ..core.data_context import DataSourceContext
+        from ..data.context import DataSourceContext
         ds = DataSourceContext.get_data_source()
         syms = ds.list_symbols() if ds and hasattr(ds, "list_symbols") else [symbol]
         df = self.compute_batch(syms, end_date=end_date, start_date=end_date, **kwargs)
@@ -123,7 +123,7 @@ class DefenseScoreFactor(FactorBase):
     ]
 
     def compute(self, symbol, end_date=None, **kwargs):
-        from ..core.data_context import DataSourceContext
+        from ..data.context import DataSourceContext
         ds = DataSourceContext.get_data_source()
         syms = ds.list_symbols() if ds and hasattr(ds, "list_symbols") else [symbol]
         df = self.compute_batch(syms, end_date=end_date, start_date=end_date, **kwargs)
@@ -161,7 +161,7 @@ class AlphaCompositeFactor(FactorBase):
     ]
 
     def compute(self, symbol, end_date=None, **kwargs):
-        from ..core.data_context import DataSourceContext
+        from ..data.context import DataSourceContext
         ds = DataSourceContext.get_data_source()
         syms = ds.list_symbols() if ds and hasattr(ds, "list_symbols") else [symbol]
         df = self.compute_batch(syms, end_date=end_date, start_date=end_date, **kwargs)
@@ -200,7 +200,7 @@ class ThemeTempCompositeFactor(FactorBase):
     ]
 
     def compute(self, symbol, end_date=None, **kwargs):
-        from ..core.data_context import DataSourceContext
+        from ..data.context import DataSourceContext
         ds = DataSourceContext.get_data_source()
         syms = ds.list_symbols() if ds and hasattr(ds, "list_symbols") else [symbol]
         df = self.compute_batch(syms, end_date=end_date, start_date=end_date, **kwargs)
@@ -231,7 +231,7 @@ class SmbCompositeScoreFactor(FactorBase):
     SUB_FACTORS = [("raw_valuation_market_cap_lag0", True)]
 
     def compute(self, symbol, end_date=None, **kwargs):
-        from ..core.data_context import DataSourceContext
+        from ..data.context import DataSourceContext
         ds = DataSourceContext.get_data_source()
         syms = ds.list_symbols() if ds and hasattr(ds, "list_symbols") else [symbol]
         df = self.compute_batch(syms, end_date=end_date, start_date=end_date, **kwargs)
@@ -269,7 +269,7 @@ class GrowthCompositeScoreFactor(FactorBase):
     ]
 
     def compute(self, symbol, end_date=None, **kwargs):
-        from ..core.data_context import DataSourceContext
+        from ..data.context import DataSourceContext
         ds = DataSourceContext.get_data_source()
         syms = ds.list_symbols() if ds and hasattr(ds, "list_symbols") else [symbol]
         df = self.compute_batch(syms, end_date=end_date, start_date=end_date, **kwargs)

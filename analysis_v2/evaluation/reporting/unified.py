@@ -29,6 +29,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from analysis_v2.core import backtest_hooks
 from analysis_v2.core.config import MARKET_DATA_DIR
 
 from analysis_v2.evaluation.panel_utils import build_returns_panel
@@ -154,8 +155,8 @@ class UnifiedEvaluator:
 
     def _get_backtest_runner(self) -> Any:
         if self._backtest_runner is None:
-            from analysis_v2.backtesting.runner import BacktestRunner
-            from analysis_v2.backtesting.types import BacktestConfig
+            BacktestRunner = backtest_hooks.require(backtest_hooks.RUNNER)
+            BacktestConfig = backtest_hooks.require(backtest_hooks.CONFIG)
             cfg = BacktestConfig(**(self.config.backtest_cfg or {}))
             self._backtest_runner = BacktestRunner(config=cfg)
         return self._backtest_runner

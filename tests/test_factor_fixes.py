@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from analysis_v2.core.data_context import DataSourceContext
+from analysis_v2.data.context import DataSourceContext
 from analysis_v2.data.mock_adapter import MockDataSource
 from analysis_v2.factors.base import FactorBase, FactorRegistry
 from analysis_v2.factors.gs_quant_factors import (

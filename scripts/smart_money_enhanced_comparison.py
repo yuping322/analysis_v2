@@ -14,7 +14,7 @@ import pandas as pd
 import time
 import logging
 
-from analysis_v2.core.data_context import DataSourceContext
+from analysis_v2.data.context import DataSourceContext
 from analysis_v2.evaluation.unified import FactorEval
 from analysis_v2.core import FactorCache
 from analysis_v2.core.cli_output import header

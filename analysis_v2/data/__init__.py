@@ -89,9 +89,9 @@ except ImportError:
 # 已物理删除，Mixin 类（MarketDataMixin/ValuationMixin/... 等 14 个）随之
 # 消失：核实过它们在本文件的 `__all__` 之外**零消费者**——同名的
 # `MarketDataMixin` 是新栈 `domains/market.py` 里的另一个类，`RealTimeMixin`
-# 早在 P6-A3 就搬到了 `core/data_context.py`。
+# 早在 P6-A3 就搬到了 `data/context.py`。
 # 类型别名本来就只是从 `core/types.py` 转手，这里直接指向源头。
-from ..core.data_context import DataSourceContext
+from ..data.context import DataSourceContext
 from ..core.types import (
     AdjustType,
     FinancialTable,
@@ -154,7 +154,7 @@ def _ensure_initialized() -> None:
         # 四个旧栈文件之一）、以 StorageDataSource 为 base_ds 的
         # session_cache.py::SessionDataSource、router.py::AutoDataSource
         # （同样计划删除）。三者都不再需要显式分支：`DataSourceContext.
-        # get_data_source()`（`core/data_context.py`）本身已经内建等价的
+        # get_data_source()`（`data/context.py`）本身已经内建等价的
         # View 版懒加载默认值——`_default_session_factory_impl` 用
         # `data_v2.build_production_view()` 当 `base_ds` 构造
         # `SessionDataSource`，跟这里删掉的 "session" 分支做的事完全一样，

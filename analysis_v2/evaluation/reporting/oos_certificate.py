@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from analysis_v2.core import backtest_hooks
 from analysis_v2.core.ic_core import cross_sectional_ic
 from analysis_v2.core.types import PurgedWalkForwardConfig
 from analysis_v2.evaluation.panel_utils import build_returns_panel
@@ -70,7 +71,9 @@ def generate_oos_certificate(
     backtest_fn: Any | None = None,
     **backtest_kwargs: Any,
 ) -> OOSCertificate:
-    from analysis_v2.backtesting.walk_forward import purged_walk_forward_backtest
+    purged_walk_forward_backtest = backtest_hooks.require(
+        backtest_hooks.PURGED_WALK_FORWARD
+    )
 
     validation = config or OOSValidationConfig()
     horizon = validation.horizon

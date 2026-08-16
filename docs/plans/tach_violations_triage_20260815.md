@@ -8,6 +8,11 @@ run 都是 `failure`）。本文把当前 99 条违规逐条分诊，给出可�
 口径：`uv run tach check` 原始输出 99 行（同一文件同一目标的不同 import 行分开计），
 按「文件:目标模块」去重后 93 条。下文统一用 **99 条原始计数**。
 
+> **2026-08-15 结项：99 → 0，`tach check` 全绿。**
+> 执行过程与逐条结论见文末「执行结果」。有两处当初判为"这轮不做"的，实际做下来
+> 发现判断错了（`core → data`、`reporting → backtesting`），弯路一并记在那里。
+> 唯一的行为变更是 signal_* 因子的注册时机，见文末。
+
 ## 一句话结论
 
 **99 条里有 33 条根本不是代码问题，是 `tach.toml` 漏声明了合法的下行/同层依赖**；
@@ -172,11 +177,11 @@ CLI 编排层）在读到空之后显式触发下载。这与本仓库已经做�
 > 此处刻意保留其可见性而不是退回"不声明"来掩盖：**修掉它们需要把被依赖的能力
 > 下沉或改成依赖注入，属于独立工作项。**
 
-涉及 `core/data_context.py`（→ `data.build_production_view` /
+涉及 `data/context.py`（→ `data.build_production_view` /
 `data.session_cache.SessionDataSource` / `data.sources.mootdx.MootdxLiveSource`）
 和 2 处 `core → factors.base`。
 
-**动作**：依赖注入。`core/data_context.py` 不应自己 import 具体实现，而应只持有
+**动作**：依赖注入。`data/context.py` 不应自己 import 具体实现，而应只持有
 一个协议类型（`core/types.py::DataSourceLike` 已经存在），由 `data` 侧或应用层在
 启动时注入具体 View。这是本轮已经铺好一半的路——`build_production_view()` 已经是
 独立装配入口，只差把 `data_context` 的默认构造挪出去。
@@ -196,33 +201,42 @@ CLI 编排层）在读到空之后显式触发下载。这与本仓库已经做�
   消费者 `FactorCache.load_champion_panel` 改成注入
   （`only_registered: bool` → `registered: set[str] | None`）。
 
-**`core → data`（4 条）实测走不通**，原因是那 4 处延迟 import **本身就是装配动作**，
-不是"顺手够一下上层"：
+**`core → data`（4 条）也已修**，但**不是**用"依赖注入"修的——我先按上面写的
+思路试了一遍，走不通，然后才找到对的解法。记录这个弯路，因为结论正相反。
 
-    core/data_context.py:161  → data.session_cache.SessionDataSource
-    core/data_context.py:171  → data.build_production_view      （无默认源时兜底）
-    core/data_context.py:216  → data.sources.mootdx.MootdxLiveSource
-    core/data_context.py:270  → data.build_production_view      （session factory 兜底）
-
-`DataSourceContext.get_data_source()` 的语义是"没有已设置的数据源就**按需把数据层
-拉起来**"，那个延迟 import 就是拉起动作。实测：
+第一版思路是把 4 处延迟 import 换成注册制（`data/__init__.py` 被 import 时注册
+工厂）。实测证明不行：
 
 ```
 $ python -c "import analysis_v2.factors.base; print('analysis_v2.data' in sys.modules)"
 False
-$ python -c "from analysis_v2.core.data_context import DataSourceContext
-             DataSourceContext.get_data_source(); print('analysis_v2.data' in sys.modules)"
-True        # ← 正是这一句延迟 import 把 data 拉起来的
 ```
 
-也就是说改成注册制（`data/__init__.py` 被 import 时注册工厂）会有真实的功能退化：
-只 import factors 的场景下 `get_data_source()` 拿不到默认源，而这是**所有因子的
-取数路径**。用一个"隐式的、依赖 import 顺序的"注册表换掉一个"可见的、有注释的、
-工作正常的"依赖，不是改进。
+`DataSourceContext.get_data_source()` 的语义是"没有已设置的数据源就**按需把数据层
+拉起来**"，那 4 处延迟 import 就是拉起动作本身。改注册制后，只 import factors 的
+场景（也就是**所有因子的取数路径**）会拿不到默认源。
 
-真正的修法是把 `DataSourceContext` 整体移出 core、放到一个 L3 装配模块，
-再把全部消费方改指新位置——那是跨 88+ 文件的迁移，正是 `tach.toml:26-35` 注释里
-说的"属于独立工作项"。这 4 条继续留着可见。
+**对的解法是把 `DataSourceContext` 搬回 data 层**——因为它本来就属于那里。
+线索写在 `data/stock_pools.py` 自己的 docstring 里：
+
+> 原来放在 `data/` 是为了避开 `core → data` 的反向依赖（`get_stock_pool()` 当时
+> 要靠 `analysis_v2.data` 的便捷 API 拉指数成份股）。P6 把 `DataSourceContext`
+> 搬进 `core/data_context.py` 后，这个理由已经不成立
+
+也就是说：**这 4 条违规正是 P6-A3 那一步引入的**，`stock_pools` 跟着搬进 core 是
+连锁反应。本次是有据可依的回退：
+
+- `core/data_context.py` → `data/context.py`
+- `core/stock_pools.py` → `data/stock_pools.py`（覆盖那个 20 行的 re-export shim）
+- 149 个文件的 import 路径机械替换
+
+装配动作**一行没改**，只是整体挪进了 data 包内——原来的 `from ..data import
+build_production_view` 变成同包的 `from . import build_production_view`，
+跨层问题自然消失。实测 `get_data_source()` 照旧自动拉起 `SessionDataSource`，
+`analysis_v2.data` 的公开 API（`DataSourceContext` / `get_data_source`）不变。
+
+教训：**当一个底层模块"必须"依赖上层时，先问它是不是本来就该住在上层**，
+而不是急着搭注入脚手架。
 
 **改动面中等，风险中等**（碰的是全局 DataSourceContext 的初始化路径）。建议单独排期，
 配全量回归。
@@ -383,16 +397,45 @@ pytest tests/ -q --no-cov -n 4 \
 | 9 | `write_table` → `core/store/` | 2 | 11 | ✅ `badac67` |
 | 10 | 删 `FactorSpec.strategy_config` 死分支 | 1 | 10 | ✅ |
 
-**99 → 10。**
+| 11 | `DataSourceContext` + `stock_pools` 搬回 data | 4 | 6 | ✅ |
+| 12 | signal_* 桥接因子注册责任移到 signals | 1 | 5 | ✅ |
+| 13 | 回测能力经 `core/backtest_hooks.py` 注入 | 5 | **0** | ✅ |
 
-### 剩余 10 条：三组，都需要结构性迁移
+## 99 → 0，清零
 
-| 组 | 条数 | 为什么不是搬家/配置能解决 |
-|---|---|---|
-| `evaluation.reporting → backtesting` | 5 | `evaluation ⇄ reporting ⇄ backtesting` 真实成环（见 C-4）。需把 `reporting/` 提到 L3 独立成 `reports` 包，并把 `evaluation/__init__.py` 的 `UnifiedEvaluator` 出口一起搬走——公开 API 迁移 |
-| `core → data` | 4 | 那 4 处延迟 import **就是装配动作本身**（见 C-3 实测）。改注册制会让"只 import factors"的取数路径拿不到默认源。需把 `DataSourceContext` 整体移出 core，跨 88+ 文件 |
-| `factors → signals` | 1 | `factors/signal_factors.py` 是向后兼容存根，`factors/__init__.py` 的懒加载表靠它把 signals 的 signal_* 桥接因子拉进 FactorRegistry。删掉这批因子直接从注册表消失（实测 34 个测试报 ModuleNotFoundError）。需要把信号桥接因子的注册责任上移到装配点 |
+最后三组当初都被判为"需要结构性迁移、这轮不做"，实际做下来有两组的判断是**错的**，
+值得记下来：
 
-三组的共同点：都是**把某个东西放在了错误的层**，而那个东西有真实的公开 API 或
-装配职责。剩下的每一条都已逐条实测过，不是"没做完"，是"这轮明确不做"——
-与 `tach.toml:26-35` 对存量倒置的处理原则一致：留着可见，不用配置掩盖。
+**`core → data`（4 条）**——我先按计划里写的"依赖注入"试，走不通（那 4 处延迟
+import 就是 `get_data_source()` 的装配动作本身）。正确解法是**把
+`DataSourceContext` 搬回 data 层**，因为它本来就属于那里：`data/stock_pools.py`
+的 docstring 白纸黑字记着这 4 条是 P6-A3 把它迁进 core 时引入的。装配动作一行
+没改，只是整体挪进 data 包内，`from ..data import ...` 变成同包的
+`from . import ...`，跨层问题自然消失。
+**教训：当底层"必须"依赖上层时，先问它是不是本来就该住在上层。**
+
+**`evaluation.reporting → backtesting`（5 条）**——"提到 L3 独立成包"这条路确实
+走不通（`evaluation/__init__.py`、`pipeline/*`、`gates/oos_gate.py`、
+`statistics/fast_batch_evaluator.py` 五处反向依赖 reporting，加上
+`factors/champions`（L1）与 `strategies/risk`（L2.5）都在用
+`reporting.oos_certificate`，整体上移会把这些全变成反向）。但**不需要**搬包：
+越界的只有 3 个符号（`BacktestRunner` / `BacktestConfig` /
+`purged_walk_forward_backtest`），它们是执行核心、按 ADR-0005 必须留在
+backtesting，所以改由 `core/backtest_hooks.py` 注入。零 API 变更，5 条全消。
+
+**`factors → signals`（1 条）**——这条的判断是对的，确实有行为变更，见下。
+
+### 唯一的行为变更：signal_* 因子的注册时机
+
+`factors/signal_factors.py` 存根已删，`signals/__init__.py` 改为自己触发注册。
+代价是**只 import factors 时那 25 个 signal_* 因子不在 FactorRegistry 里**
+（实测 0 vs 25）。为了让这个退化可诊断，`FactorRegistry.get()` 对
+`signal_` 前缀的 miss 给了专门的提示：
+
+```
+Unknown factor: signal_ma_cross。signal_* 因子由 analysis_v2.signals 在被 import
+时注册，请先 `import analysis_v2.signals` ... 后重试。
+```
+
+正常链路（CLI / api / 回测）都在 signals 之上，不受影响。
+

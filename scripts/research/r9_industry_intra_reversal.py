@@ -39,7 +39,7 @@ if PROJ_ROOT not in sys.path:
     sys.path.insert(0, PROJ_ROOT)
 
 from analysis_v2.core import FactorCache
-from analysis_v2.core.data_context import DataSourceContext
+from analysis_v2.data.context import DataSourceContext
 
 START = "2020-01-01"
 END = "2026-06-30"

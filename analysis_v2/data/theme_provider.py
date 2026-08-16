@@ -269,7 +269,7 @@ class ThemeLocalProvider:
         则返回 False（core 层应放弃关键字匹配规则）。
         """
         try:
-            from ..core.data_context import DataSourceContext
+            from ..data.context import DataSourceContext
             ds = DataSourceContext.get_data_source()
             return hasattr(ds, "get_industry_classification")
         except Exception:
@@ -290,7 +290,7 @@ class ThemeLocalProvider:
             缺少 get_industry_classification 时返回空列表，调用方据此跳过规则匹配。
         """
         try:
-            from ..core.data_context import DataSourceContext
+            from ..data.context import DataSourceContext
             ds = DataSourceContext.get_data_source()
             industry = ds.get_industry_classification(symbol)
             industry_name = (industry or "").lower() if industry else ""

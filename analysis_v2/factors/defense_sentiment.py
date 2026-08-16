@@ -26,7 +26,7 @@ _STREAK_WINDOWS = (3, 5, 10)
 def _fetch_ohlcv(symbol: str, end_date: str | None, count: int) -> pd.DataFrame:
     """获取个股OHLCV数据（含turn=换手率）"""
     from ..core.config import WARMUP_MARGIN
-    from ..core.data_context import DataSourceContext
+    from ..data.context import DataSourceContext
 
     ds = DataSourceContext.get_data_source()
     fetch_count = max(count + WARMUP_MARGIN, 250) if count else 250
