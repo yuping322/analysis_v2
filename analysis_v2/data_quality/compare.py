@@ -7,9 +7,10 @@ from pathlib import Path
 
 from analysis_v2.core.config import TEMP_VALIDATION_DIR
 
-from .comparator import ALL_CONFIGS, ComparisonSummary, compare_sources
+from .comparator import ALL_CONFIGS, ComparisonSummary
+from .comparison_runner import run_comparison
 from .report import write_report_to_md
-from .sources import available_sources, fetch_from_sources
+from .sources import available_sources
 
 # 2026-08-13：原为 `PROJECT_ROOT = Path(__file__).resolve().parent.parent` +
 # 手工拼 "data_cache/temp/validation"。对 `analysis_v2/data_quality/*.py` 而言
@@ -137,24 +138,15 @@ def run_compare(
     for i, sym in enumerate(symbols):
         print(f"\n[{i + 1}/{len(symbols)}] 正在比对 {sym} ...", end=" ", flush=True)
 
-        kwargs = {}
-        if config.method == "get_stock_daily":
-            kwargs = {
-                "start_date": start_date,
-                "end_date": end_date,
-                "count": count,
-                "adjust": adjust,
-            }
-        elif config.method in (
-            "get_valuation",
-            "get_finance_indicators",
-            "get_money_flow",
-            "get_index_daily",
-        ):
-            kwargs = {"start_date": start_date, "end_date": end_date}
-
-        results = fetch_from_sources(sources, config.method, sym, **kwargs)
-        summary = compare_sources(results, config, symbol=sym)
+        summary = run_comparison(
+            method,
+            [sym],
+            sources,
+            start_date=start_date,
+            end_date=end_date,
+            count=count,
+            adjust=adjust,
+        )[0]
         summaries.append(summary)
         if not summary.comparable:
             print(_color(f"无法比对 — {summary.not_comparable_reason}", "red"))

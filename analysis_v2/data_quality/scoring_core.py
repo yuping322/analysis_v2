@@ -18,13 +18,15 @@ DEFAULT_OUTPUT_DIR = str(TEMP_VALIDATION_DIR)
 
 
 from .scoring_rules import (
+    _KNOWN_STALE,
+    _color,
+    _score_bar,
     score_accuracy,
     score_availability,
     score_completeness,
     score_consistency,
     score_freshness,
 )
-from .scoring_utils import _KNOWN_STALE, _color, _score_bar
 
 # ---------------------------------------------------------------------------
 # Public API

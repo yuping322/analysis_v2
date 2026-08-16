@@ -530,7 +530,9 @@ def _cmd_inventory(args: argparse.Namespace) -> int:
     from analysis_v2.data_quality.inventory import run_inventory
 
     timeout = getattr(args, "timeout", 300) or 300
-    fmt = "json" if getattr(args, "json", False) else "md"
+    fmt = getattr(args, "format", None) or (
+        "json" if getattr(args, "json", False) else "md"
+    )
 
     _timed_out = False
 
@@ -587,6 +589,43 @@ def _cmd_availability(args: argparse.Namespace) -> int:
     else:
         print(to_table(result))
     return 0  # 检查本身成功，部分源不可用不是错误
+
+
+def _cmd_coverage(args: argparse.Namespace) -> int:
+    """字段覆盖率检查：对比各表关键字段覆盖率与阈值（原 python -m data_quality.coverage）。"""
+    from analysis_v2.data_quality.coverage import ALL_TABLES, check_table
+
+    table_arg = getattr(args, "table", None) or "all"
+    if table_arg != "all" and table_arg not in ALL_TABLES:
+        print(f"未知表 '{table_arg}'. 可选: {[*ALL_TABLES.keys(), 'all']}")
+        return 1
+    tables = list(ALL_TABLES.keys()) if table_arg == "all" else [table_arg]
+
+    min_coverage_override = getattr(args, "min_coverage", None)
+    json_output = getattr(args, "json", False)
+    quiet = getattr(args, "quiet", False)
+
+    results = []
+    all_pass = True
+    for name in tables:
+        path, key_cols, min_cov = ALL_TABLES[name]
+        if min_coverage_override is not None:
+            min_cov = min_coverage_override
+        result = check_table(
+            name, path, key_cols, min_cov, verbose=not json_output and not quiet
+        )
+        results.append(result)
+        if result["status"] != "PASS":
+            all_pass = False
+
+    if json_output:
+        print(json.dumps(results, indent=2, ensure_ascii=False))
+    else:
+        print(f"\n{'=' * 60}")
+        print(f"  OVERALL: {'ALL PASS' if all_pass else 'SOME FAILURES'}")
+        print(f"{'=' * 60}")
+
+    return 0 if all_pass else 1
 
 
 def _git_sha() -> str:
@@ -2385,6 +2424,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     p_inventory = pq_sub.add_parser("inventory", help="缓存清单与健康检查：表目录/存储审计/异常检测")
     p_inventory.add_argument("--json", action="store_true", help="输出 JSON 格式")
     p_inventory.add_argument(
+        "--format",
+        choices=["md", "json", "df"],
+        default=None,
+        help="输出格式，优先于 --json（df = 表格摊平后的 JSON records）",
+    )
+    p_inventory.add_argument(
         "--timeout",
         type=int,
         default=300,
@@ -2416,6 +2461,22 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help="每个 QA 步骤的超时秒数（默认 600），超时后强制终止该步骤",
     )
     p_avail.set_defaults(handler=_cmd_availability)
+    p_coverage = pq_sub.add_parser(
+        "coverage", help="字段覆盖率检查：对比各表关键字段覆盖率与阈值"
+    )
+    p_coverage.add_argument(
+        "--table", type=str, default="all", help="指定表名（默认 all）"
+    )
+    p_coverage.add_argument(
+        "--min-coverage",
+        type=float,
+        default=None,
+        dest="min_coverage",
+        help="覆盖阈值覆盖默认值",
+    )
+    p_coverage.add_argument("--quiet", action="store_true", help="只输出汇总")
+    p_coverage.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    p_coverage.set_defaults(handler=_cmd_coverage)
     pb = sub.add_parser("backfill", help="回填因子 parquet 的缺失列")
     pb.add_argument(
         "--dry-run",

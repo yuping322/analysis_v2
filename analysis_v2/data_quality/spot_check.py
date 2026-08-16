@@ -10,10 +10,9 @@ import pandas as pd
 
 from analysis_v2.core.config import TEMP_VALIDATION_DIR
 
-from .comparator import ALL_CONFIGS, ComparisonSummary, compare_sources
+from .comparison_runner import run_comparison
 from .report import write_spot_check_report
 from .source_registry import registry
-from .sources import fetch_from_sources
 from .symbols import get_all_stock_symbols, get_index_constituents, get_random_symbols
 
 # 2026-08-13：原为 `PROJECT_ROOT = Path(__file__).resolve().parent.parent` +
@@ -54,17 +53,11 @@ def spot_check_daily(
     count: int = 5,
 ) -> dict[str, Any]:
     """Spot check: compare stock daily data across sources."""
-    results: list[ComparisonSummary] = []
+    results = run_comparison(
+        "stock_daily", symbols, sources, end_date=end_date, count=count
+    )
     anomalies: list[str] = []
-    config = ALL_CONFIGS["stock_daily"]()
-
-    for sym in symbols:
-        fr = fetch_from_sources(
-            sources, config.method, sym, end_date=end_date, count=count
-        )
-        summary = compare_sources(fr, config, symbol=sym)
-        results.append(summary)
-
+    for sym, summary in zip(symbols, results, strict=True):
         bad = [d for d in summary.discrepancies if not d.within_tolerance]
         if bad:
             anomalies.append(
@@ -88,21 +81,15 @@ def spot_check_valuation(
     Uses a 5-day range to ensure at least one trading day is covered,
     avoiding empty results when the anchor date is a non-trading day.
     """
-    results: list[ComparisonSummary] = []
-    anomalies: list[str] = []
-    config = ALL_CONFIGS["valuation"]()
-
     date_dt = pd.Timestamp(date)
     start = (date_dt - pd.Timedelta(days=5)).strftime("%Y-%m-%d")
     end = date
 
-    for sym in symbols:
-        fr = fetch_from_sources(
-            sources, config.method, sym, start_date=start, end_date=end
-        )
-        summary = compare_sources(fr, config, symbol=sym)
-        results.append(summary)
-
+    results = run_comparison(
+        "valuation", symbols, sources, start_date=start, end_date=end
+    )
+    anomalies: list[str] = []
+    for sym, summary in zip(symbols, results, strict=True):
         bad = [d for d in summary.discrepancies if not d.within_tolerance]
         if bad:
             anomalies.append(
@@ -121,15 +108,9 @@ def spot_check_finance(
     sources: list[str],
 ) -> dict[str, Any]:
     """Spot check: compare financial indicators across sources."""
-    results: list[ComparisonSummary] = []
+    results = run_comparison("finance_indicators", symbols, sources)
     anomalies: list[str] = []
-    config = ALL_CONFIGS["finance_indicators"]()
-
-    for sym in symbols:
-        fr = fetch_from_sources(sources, config.method, sym)
-        summary = compare_sources(fr, config, symbol=sym)
-        results.append(summary)
-
+    for sym, summary in zip(symbols, results, strict=True):
         bad = [d for d in summary.discrepancies if not d.within_tolerance]
         if bad:
             anomalies.append(
@@ -244,10 +225,10 @@ def spot_check_extreme_symbols(
         test_symbols = st_symbols or random.sample(
             all_symbols, min(5, len(all_symbols))
         )
-        config = ALL_CONFIGS["stock_daily"]()
-        for sym in test_symbols:
-            fr = fetch_from_sources(sources, config.method, sym, end_date=date, count=3)
-            summary = compare_sources(fr, config, symbol=sym)
+        results = run_comparison(
+            "stock_daily", test_symbols, sources, end_date=date, count=3
+        )
+        for sym, summary in zip(test_symbols, results, strict=True):
             bad = [d for d in summary.discrepancies if not d.within_tolerance]
             if bad:
                 anomalies.append(

@@ -739,6 +739,10 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     # analysis_v2.data_quality package (data QA has zero coupling to the
     # evaluation protocol/ledger; see data quality location discussion).
     "data_quality.adapter_audit", "data_quality.audit", "data_quality.compare",
+    # data_quality.coverage: PR-7（data_quality_refactor_plan_20260805.md）
+    # 新增 `analysis-v2 data qa coverage` 子命令，接的是 check_table/
+    # ALL_TABLES，同一批 data_quality.* deep import 里的新成员。
+    "data_quality.coverage",
     "data_quality.doctor", "data_quality.inventory", "data_quality.scan",
     "data_quality.scoring_core", "data_quality.source_check",
     "data_quality.spot_check", "data_quality.validation",
@@ -987,7 +991,6 @@ ALLOWED_READ_PARQUET_FILES: frozenset[str] = frozenset({
     "data_quality/scoring_rules.py",
     "data_quality/spot_check.py",
     "data_quality/symbols.py",
-    "data_quality/verify.py",
     # CLI 直读 concept_member 板块成分元数据（meta/concept_member/），
     # 属 FactorCache.load_market_panel()（仅索引 stock_daily）不覆盖的数据，
     # 与 cb_factors/cta_factors 同类合理例外。

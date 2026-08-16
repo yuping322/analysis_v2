@@ -23,6 +23,8 @@ import pandas as pd
 from analysis_v2.core.config import CACHE_DIR as DATA_CACHE_DIR
 from analysis_v2.core.config import MARKET_DATA_DIR
 
+from .freshness import is_stale
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -32,11 +34,10 @@ AI_GEN_DIR = DATA_CACHE_DIR / "ai_gen_plugin_data"
 
 _KNOWN_DIRS = {MARKET_DATA_DIR, FACTORS_DIR, REPURCHASE_DIR, AI_GEN_DIR}
 
-_DAYS_SINCE_CUTOFFS = {
-    "daily": 7,
-    "event": 30,
-    "quarterly": 90,
-}
+# 过期判定（per-layer cutoff：daily=7/event=30/quarterly=90 天）原是本文件
+# 独立维护的 _DAYS_SINCE_CUTOFFS 表 + 内联的 "dates>=cutoff and ds>cutoff"
+# 判断，跟 freshness.py::is_stale() 是同一段逻辑的两份拷贝。PR-2 统一改成
+# 直接调 is_stale()，不再自己存一份 cutoff 表。
 
 
 # ---------------------------------------------------------------------------
@@ -296,8 +297,7 @@ def build_inventory() -> dict[str, Any]:
     # Staleness
     for tname, info in all_market.items():
         ds = _days_since(info.get("last_date"))
-        cutoff = _DAYS_SINCE_CUTOFFS.get(info.get("layer", "daily"), 7)
-        if ds is not None and info.get("dates", 0) >= cutoff and ds > cutoff:
+        if is_stale(ds, info.get("layer", "daily"), n_partitions=info.get("dates", 0)):
             anomalies.append({"table": tname, "layer": info["layer"], "issue": f"stale ({ds}d since {info['last_date']})", "severity": "low"})
 
     # Factor gaps
@@ -455,6 +455,8 @@ def run_inventory(output_format: str = "md") -> str:
     inv = build_inventory()
     if output_format == "json":
         return json.dumps(inv, indent=2, ensure_ascii=False, default=str)
+    if output_format == "df":
+        return to_dataframe(inv).to_json(orient="records", indent=2, force_ascii=False)
     return to_markdown(inv)
 
 
