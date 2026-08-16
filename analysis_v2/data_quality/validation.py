@@ -16,7 +16,8 @@ from typing import Any
 
 from analysis_v2.core.config import TEMP_VALIDATION_DIR
 
-from .comparator import ALL_CONFIGS, compare_sources
+from .comparator import ALL_CONFIGS
+from .comparison_runner import run_comparison
 from .consistency import (
     ANCHOR_DATES,
     check_historical_consistency,
@@ -24,7 +25,7 @@ from .consistency import (
 )
 from .report import write_spot_check_report
 from .source_registry import registry
-from .sources import available_sources, fetch_from_sources
+from .sources import available_sources
 from .symbols import get_random_symbols
 from .trust import check_source_warnings, format_trust_matrix, generate_trust_matrix
 
@@ -95,13 +96,9 @@ def run_daily_validation(out_dir: Path) -> int:
     syms = get_random_symbols(n_samples)
     sections = []
     if syms:
-        config = ALL_CONFIGS[method]()
-        results: list[Any] = []
+        results: list[Any] = run_comparison(method, syms, src, end_date=date, count=5)
         anomalies = []
-        for sym in syms:
-            fr = fetch_from_sources(src, config.method, sym, end_date=date, count=5)
-            summary = compare_sources(fr, config, symbol=sym)
-            results.append(summary)
+        for sym, summary in zip(syms, results, strict=True):
             bad = [d for d in summary.discrepancies if not d.within_tolerance]
             if bad:
                 anomalies.append(
@@ -120,16 +117,12 @@ def run_daily_validation(out_dir: Path) -> int:
     # 3. Spot check: valuation (if multiple sources available)
     val_src = _pick_sources("valuation")
     if len(val_src) >= 2:
-        config = ALL_CONFIGS["valuation"]()
         syms_v = get_random_symbols(min(n_samples, 5), seed=43)
-        results_v = []
+        results_v = run_comparison(
+            "valuation", syms_v, val_src, start_date=date, end_date=date
+        )
         anomalies_v = []
-        for sym in syms_v:
-            fr = fetch_from_sources(
-                val_src, config.method, sym, start_date=date, end_date=date
-            )
-            summary = compare_sources(fr, config, symbol=sym)
-            results_v.append(summary)
+        for sym, summary in zip(syms_v, results_v, strict=True):
             bad = [d for d in summary.discrepancies if not d.within_tolerance]
             if bad:
                 anomalies_v.append(
