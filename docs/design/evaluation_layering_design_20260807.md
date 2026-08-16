@@ -198,3 +198,14 @@ evaluation/
   就没有"broken import can't modify"这类注释，不需要清理。
 - 验收：三个测试文件合计 43 passed / 14 xfailed（无 XPASS），ruff 错误数从 62 降到 59（少了
   被删掉的未用 `import pytest`），`tests/test_architecture.py` 27/27 保持通过。
+
+### 第 2 步（已完成）— 删除 2 个真正零引用的 SHIM
+
+- 删前重新 grep 确认 `analysis_v2/evaluation/statistics/thresholds.py`、
+  `analysis_v2/evaluation/statistics/decay_detection.py` 仍是 0 消费者（`analysis_v2/`、
+  `tests/`、`scripts/` 全仓，含 `evaluation/__init__.py` 和 `_compat.py` 的转发表），结论
+  和 2026-08-16 的普查一致，直接删除两个文件。
+- 验收：`tests/evaluation/test_architecture_rules.py` / `test_protocol_is_wired.py` /
+  `test_verdict_vocabulary.py` / `test_ledger_recording.py` 全绿；
+  `test_ic_source_of_truth.py::test_ic_source_of_truth` 依旧失败——这是基线 22 个失败之一，
+  与本次删除无关，未顺手修；`tests/test_architecture.py` 27/27 保持通过。
