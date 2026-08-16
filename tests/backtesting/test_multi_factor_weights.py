@@ -13,6 +13,8 @@ import pytest
 from analysis_v2.backtesting.multi_factor import multi_factor_backtest, _ic_ir_weights_v2
 from analysis_v2.backtesting.weights import equal_weights
 
+from conftest import requires_vectorbt
+
 
 def _make_synthetic_factors(
     n_dates: int = 252,
@@ -43,6 +45,7 @@ def _make_synthetic_factors(
     return ohlcv, factors
 
 
+@requires_vectorbt
 class TestMultiFactorICIRWeights:
     """Verify the ic_ir weight fix: uses daily cross-sectional IC, not time-series mean."""
 
@@ -96,6 +99,7 @@ class TestMultiFactorICIRWeights:
             assert w > 0, f"Weight {w} should be positive"
 
 
+@requires_vectorbt
 class TestMultiFactorEdgeCases:
     """Edge case tests for multi_factor_backtest."""
 

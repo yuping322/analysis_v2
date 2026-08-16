@@ -5,13 +5,20 @@ import pandas as pd
 import numpy as np
 from pathlib import Path
 from scipy import stats
-import json, warnings, sys, time
+import json, os, warnings, sys, time
 
 warnings.filterwarnings("ignore")
-sys.path.insert(0, "/Users/yuping/Downloads/git/analysis_v2")
 
-Q = Path("/Users/yuping/Downloads/git/qsearch/output/research/factor_data")
-OUTPUT = Path("/Users/yuping/Downloads/git/qsearch/output/research/signal_backtest")
+# 仓库根从 __file__ 推导（scripts/research_eval/ → 上两级），不要写死本机路径。
+REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT))
+
+# qsearch 是独立仓库（ADR-0006：只通过因子文件契约通信），默认假设与本仓库
+# 平级，可用 QSEARCH_ROOT 覆盖。
+QSEARCH_ROOT = Path(os.environ.get("QSEARCH_ROOT", REPO_ROOT.parent / "qsearch"))
+
+Q = QSEARCH_ROOT / "output/research/factor_data"
+OUTPUT = QSEARCH_ROOT / "output/research/signal_backtest"
 OUTPUT.mkdir(parents=True, exist_ok=True)
 
 T0 = time.time()

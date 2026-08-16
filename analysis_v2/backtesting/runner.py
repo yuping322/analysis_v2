@@ -144,19 +144,36 @@ class BacktestRunner:
         msg = "Must provide one of: factor, signals, signal_list"
         raise ValueError(msg)
 
-    def _run_quantile_backtest(
-        self,
-        ohlcv: pd.DataFrame,
-        factor: pd.DataFrame,
-        config: BacktestConfig,
-        benchmark: pd.Series | None = None,
-        n_quantiles: int = 5,
-        **kwargs: Any,
-    ) -> UnifiedBacktestResult:
-        """分档回测，适配 single_factor_backtest 的输出。
+    @staticmethod
+    def _cost_kwargs(config: BacktestConfig) -> dict[str, Any]:
+        """``single_factor_backtest`` 的统一成本/执行假设。
 
-        Applies VaR cap on ``size`` when ``config.var_confidence`` is set and
-        the ohlcv panel has enough history to compute a returns matrix.
+        分档路径和稀疏路径都必须经由这里取值，否则同一个 ``BacktestConfig``
+        会因为 ``engine`` 不同而落到不同的成本假设上（稀疏路径此前完全没有
+        转发 ``stamp_tax`` / ``t_plus_1``，静默退回引擎默认值）。
+        ``rebalance_freq`` **不**在此列：它会在信号生成前重采样 factor 面板，
+        与稀疏引擎自带的 ``signal_mask`` / ``holding_days`` 择时语义冲突，
+        因此仍由各路径自行决定。
+        """
+        return {
+            "initial_capital": config.initial_capital,
+            "commission": config.commission,
+            "slippage": config.slippage,
+            "stamp_tax": config.stamp_tax,
+            "stamp_tax_direction": config.stamp_tax_direction,
+            "enforce_t_plus_1": config.t_plus_1,
+            "risk_free_rate": config.risk_free_rate,
+        }
+
+    @staticmethod
+    def _apply_risk_overlays(
+        ohlcv: pd.DataFrame,
+        config: BacktestConfig,
+        kwargs: dict[str, Any],
+    ) -> None:
+        """就地把 VaR 仓位上限和行业敞口上限写进 ``kwargs``。
+
+        两者都是与引擎无关的风控开关，分档/稀疏两条路径必须一致地应用。
         """
         # ── VaR-driven position cap (Phase 2.11) ──
         if "size" not in kwargs:
@@ -186,19 +203,30 @@ class BacktestRunner:
         if config.industry_limit_pct > 0 and "industry_limit_pct" not in kwargs:
             kwargs["industry_limit_pct"] = config.industry_limit_pct
 
+    def _run_quantile_backtest(
+        self,
+        ohlcv: pd.DataFrame,
+        factor: pd.DataFrame,
+        config: BacktestConfig,
+        benchmark: pd.Series | None = None,
+        n_quantiles: int = 5,
+        **kwargs: Any,
+    ) -> UnifiedBacktestResult:
+        """分档回测，适配 single_factor_backtest 的输出。
+
+        Applies VaR cap on ``size`` when ``config.var_confidence`` is set and
+        the ohlcv panel has enough history to compute a returns matrix.
+        """
+        self._apply_risk_overlays(ohlcv, config, kwargs)
+
         result = _quantile_backtest(
             ohlcv=ohlcv,
             factor=factor,
             factor_name=kwargs.pop("factor_name", "factor"),
-            initial_capital=config.initial_capital,
-            commission=config.commission,
-            slippage=config.slippage,
             n_quantiles=n_quantiles,
-            stamp_tax=config.stamp_tax,
-            enforce_t_plus_1=config.t_plus_1,
             rebalance_freq=config.rebalance_freq,
             benchmark=benchmark,
-            risk_free_rate=config.risk_free_rate,
+            **self._cost_kwargs(config),
             **kwargs,
         )
 
@@ -219,6 +247,10 @@ class BacktestRunner:
         因此需要一个 factor（不只是 signals 掩码）。``signals is not None``
         直接调用路径（BacktestRunner.run(signals=...)）目前没有可用的
         factor 语义，还未接入——明确报错而不是静默返回空结果。
+
+        vectorbt 缺失时直接抛 ImportError（与分档路径一致），不再返回空结果：
+        用 try/except 包住整个引擎调用会连引擎内部任何一处懒加载失败一起
+        吞掉，把"少装了一个依赖"变成"回测跑出了空曲线"。
         """
         if factor is None:
             msg = (
@@ -230,32 +262,33 @@ class BacktestRunner:
             raise NotImplementedError(msg)
 
         from analysis_v2.backtesting.sparse_signal import (  # noqa: PLC0415
+            VECTORBT_AVAILABLE,
+        )
+        from analysis_v2.backtesting.sparse_signal import (  # noqa: PLC0415
             run_sparse_backtest as _sparse_backtest,
         )
 
-        try:
-            result = _sparse_backtest(
-                ohlcv=ohlcv,
-                factor=factor,
-                factor_name=kwargs.pop("factor_name", "factor"),
-                signal_mask=signals,
-                n_quantiles=kwargs.pop("n_quantiles", 5),
-                direction=kwargs.pop("direction", "long"),
-                initial_capital=config.initial_capital,
-                commission=config.commission,
-                slippage=config.slippage,
-                risk_free_rate=config.risk_free_rate,
-                benchmark=benchmark,
-                **kwargs,
+        if not VECTORBT_AVAILABLE:
+            msg = (
+                "engine='sparse' requires vectorbt (run_sparse_backtest "
+                "delegates to single_factor_backtest). "
+                "Run: pip install analysis_v2[backtesting]"
             )
-        except ImportError:
-            # vectorbt is an optional dependency; single_factor_backtest
-            # requires it even for the "sparse" engine.
-            return UnifiedBacktestResult(
-                equity_curve=pd.Series(dtype=float),
-                daily_returns=pd.Series(dtype=float),
-                config=config,
-            )
+            raise ImportError(msg)
+
+        self._apply_risk_overlays(ohlcv, config, kwargs)
+
+        result = _sparse_backtest(
+            ohlcv=ohlcv,
+            factor=factor,
+            factor_name=kwargs.pop("factor_name", "factor"),
+            signal_mask=signals,
+            n_quantiles=kwargs.pop("n_quantiles", 5),
+            direction=kwargs.pop("direction", "long"),
+            benchmark=benchmark,
+            **self._cost_kwargs(config),
+            **kwargs,
+        )
         return self._to_unified_result(result, config)
 
     def _run_daily_hold_backtest(
@@ -308,11 +341,8 @@ class BacktestRunner:
             returns = equity.pct_change().fillna(0)
         else:
             returns = raw.get("daily_returns", pd.Series(dtype=float))
-        # raw_result: Any — mypy narrows `returns` from this call's actual
-        # inputs and flags this defensive branch unreachable; keep it since
-        # a future engine's dict payload could still put a list here.
-        if isinstance(returns, list):  # type: ignore[unreachable]
-            returns = pd.Series(returns)  # type: ignore[unreachable]
+        if isinstance(returns, list):
+            returns = pd.Series(returns)
 
         metrics = calculate_metrics(
             returns=returns,

@@ -5,6 +5,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from conftest import requires_vectorbt
+
 from analysis_v2.backtesting.engine import single_factor_backtest, _build_per_direction_fees
 from analysis_v2.backtesting.runner import BacktestRunner, BacktestConfig
 
@@ -23,6 +25,7 @@ def _make_ohlcv(n_dates=80, n_symbols=10, seed=42):
 
 
 class TestStampTaxReal:
+    @requires_vectorbt
     def test_stamp_tax_deducted_from_returns(self):
         ohlcv, close = _make_ohlcv()
         r0 = single_factor_backtest(ohlcv=ohlcv, factor=close.mean(axis=1),
@@ -72,6 +75,7 @@ class TestStampTaxReal:
 
 
 class TestLimitFilter:
+    @requires_vectorbt
     def test_limit_filter_does_not_crash(self):
         ohlcv, close = _make_ohlcv()
         # Should complete without error
@@ -80,6 +84,7 @@ class TestLimitFilter:
                                    enable_limit_filter=True)
         assert r is not None
 
+    @requires_vectorbt
     def test_limit_filter_disabled(self):
         ohlcv, close = _make_ohlcv()
         r = single_factor_backtest(ohlcv=ohlcv, factor=close.mean(axis=1),
@@ -89,6 +94,7 @@ class TestLimitFilter:
 
 
 class TestTPlus1:
+    @requires_vectorbt
     def test_t_plus_1_default(self):
         ohlcv, close = _make_ohlcv()
         r = single_factor_backtest(ohlcv=ohlcv, factor=close.mean(axis=1),
@@ -96,6 +102,7 @@ class TestTPlus1:
                                    enforce_t_plus_1=True)
         assert r is not None
 
+    @requires_vectorbt
     def test_t_plus_1_disabled(self):
         ohlcv, close = _make_ohlcv()
         r = single_factor_backtest(ohlcv=ohlcv, factor=close.mean(axis=1),
@@ -105,6 +112,7 @@ class TestTPlus1:
 
 
 class TestEngineSwitch:
+    @requires_vectorbt
     def test_engine_vectorbt(self):
         ohlcv, close = _make_ohlcv()
         r = BacktestRunner(BacktestConfig(engine="vectorbt")).run(
@@ -112,6 +120,7 @@ class TestEngineSwitch:
         )
         assert r.config.engine == "vectorbt"
 
+    @requires_vectorbt
     def test_engine_sparse(self):
         ohlcv, close = _make_ohlcv()
         r = BacktestRunner(BacktestConfig(engine="sparse")).run(

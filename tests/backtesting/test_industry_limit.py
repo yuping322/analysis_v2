@@ -1,5 +1,6 @@
 """Industry exposure cap enforces ±5% per industry on the target portfolio."""
 import pandas as pd
+from conftest import requires_vectorbt
 
 from analysis_v2.backtesting.runner import apply_industry_limit
 
@@ -79,6 +80,7 @@ def _make_industry_concentrated_ohlcv(n_dates=20, n_syms=10, seed=42):
     return ohlcv, factor, industry_map
 
 
+@requires_vectorbt
 def test_industry_limit_wired_into_single_factor_backtest():
     """industry_limit_pct>0 must actually change the equity curve / trades."""
     from analysis_v2.backtesting.engine import single_factor_backtest
@@ -109,6 +111,7 @@ def test_industry_limit_wired_into_single_factor_backtest():
     assert diff > 1.0, f"industry_limit_pct had no effect (eq diff={diff})"
 
 
+@requires_vectorbt
 def test_industry_limit_lazy_loads_industry_map_when_omitted():
     """industry_map=None → engine tries to lazy-load from FactorCache.
     If no cache hit, it should silently skip without crashing.

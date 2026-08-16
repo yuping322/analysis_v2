@@ -5,7 +5,7 @@
   2. DSR 的 N：账本真实提交次数作为多重检验参数
   3. 审计：完整复现链（参数 + git SHA + 时间）
 
-存储：data_cache/evaluation/ledger.jsonl
+存储：core.config.TEMP_EVALUATION_DIR / ledger.jsonl
 每行一个 JSON 对象，由 SHA256 内容哈希链接到上一行。
 
 用法：
@@ -23,16 +23,37 @@ import logging
 import os
 import subprocess
 import sys
+import threading
+from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from analysis_v2.core.config import PROJECT_ROOT, TEMP_EVALUATION_DIR
+
 logger = logging.getLogger(__name__)
 
-# 账本路径
-DATA_CACHE = Path(__file__).resolve().parent.parent.parent / "data_cache"
-LEDGER_DIR = DATA_CACHE / "evaluation"
+# 账本路径（禁止硬编码 Path(__file__).parent...：那样会随模块在包内的层级
+# 漂移，此前解析到的是包目录里的 analysis_v2/evaluation/data_cache/）
+LEDGER_DIR = TEMP_EVALUATION_DIR
 LEDGER_PATH = LEDGER_DIR / "ledger.jsonl"
+
+# 按路径加锁：UnifiedEvaluator.evaluate_batch() 用线程池并发调用
+# evaluate(record=True)，每次都新建一个 Ledger(path=...) 实例——锁必须按路径
+# 共享，不能挂在实例上，否则并发 append() 会在 "读取上一行 hash → 写入新行"
+# 之间发生竞态，破坏哈希链（verify_chain() 会失败）。
+_LOCKS: dict[str, threading.Lock] = defaultdict(threading.Lock)
+_LOCKS_GUARD = threading.Lock()
+
+
+def _lock_for(path: Path) -> threading.Lock:
+    """取得该路径的进程内共享锁。
+
+    按 resolve() 后的绝对路径取键，避免同一个文件的相对/绝对写法拿到两把锁；
+    defaultdict 自身不是线程安全的，故外面再套一把 guard。
+    """
+    with _LOCKS_GUARD:
+        return _LOCKS[str(path.resolve())]
 
 
 def _git_sha() -> str:
@@ -41,7 +62,7 @@ def _git_sha() -> str:
             subprocess.check_output(
                 ["git", "rev-parse", "--short", "HEAD"],
                 stderr=subprocess.DEVNULL,
-                cwd=Path(__file__).resolve().parent.parent.parent,
+                cwd=PROJECT_ROOT,
             )
             .decode()
             .strip()
@@ -81,27 +102,32 @@ class Ledger:
         score: float | None = None,
         extra: dict[str, Any] | None = None,
     ) -> str:
-        """向账本追加一条提交记录。返回 content_hash。"""
-        prev_hash = self._last_hash()
-        entry: dict[str, Any] = {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "factor": factor,
-            "cert": cert,
-            "pool": pool,
-            "git_sha": _git_sha(),
-            "prev_hash": prev_hash or "",
-        }
-        if score is not None:
-            entry["score"] = score
-        if extra:
-            entry["extra"] = extra
+        """向账本追加一条提交记录（进程内按路径加锁）。返回 content_hash。
 
-        content_hash = _sha256(entry)
-        entry["content_hash"] = content_hash
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self._path, "a") as f:
-            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-        return content_hash
+        锁必须覆盖 "读上一行 hash → 写新行" 整段，否则并发写会让多行共用同一个
+        prev_hash，哈希链断裂。
+        """
+        with _lock_for(self._path):
+            prev_hash = self._last_hash()
+            entry: dict[str, Any] = {
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "factor": factor,
+                "cert": cert,
+                "pool": pool,
+                "git_sha": _git_sha(),
+                "prev_hash": prev_hash or "",
+            }
+            if score is not None:
+                entry["score"] = score
+            if extra:
+                entry["extra"] = extra
+
+            content_hash = _sha256(entry)
+            entry["content_hash"] = content_hash
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            with open(self._path, "a") as f:
+                f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+            return content_hash
 
     def tail(self, n: int = 10) -> list[dict[str, Any]]:
         """返回最后 n 条记录。"""

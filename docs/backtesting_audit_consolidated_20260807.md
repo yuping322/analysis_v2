@@ -669,6 +669,7 @@ unified_bt.py        17   risk_drawdown.py 11
   于是改为在 `tests/test_backtest_runner.py` 用正确形状的 fixture
   单独验证（§11.5 上一条），`test_engine_realistic.py` 保持原样未改动。
   该缺陷记录在此供后续排期，不在本次改动范围内处理。
+  → **已于 §12.4 修复。**
 - mypy 对 `runner.py` 的检查净减少 3 条 `call-arg` 错误（都是本次修的），
   无新增错误。
 - 验证：`tests/backtesting/ + tests/risk/ + tests/test_architecture.py`
@@ -693,7 +694,14 @@ unified_bt.py        17   risk_drawdown.py 11
 `walk_forward_v2`/`risk_position`/`risk_volatility`/`BacktestRunner`，
 本次 5 个 PR 未触碰任何它们依赖的代码路径。
 
-### 11.8 文档本身的偏差
+### 11.8 复盘发现的问题（已在 §12 修复）
+
+对 §11 这批提交做的事后代码复查，发现 5 处遗留问题，逐条修复记录见 §12：
+§11.5 的 `except ImportError` 仍然过宽、稀疏路径丢弃成本配置、新增测试对
+可选依赖 vectorbt 的处理、两条无效的 `type: ignore`，以及 §11.5 自己记下
+但未处理的 `prepare_close` 形状缺陷。
+
+### 11.9 文档本身的偏差
 
 - 提示词引用的 `docs/refactor_backlog_review_20260816.md` 在仓库里不存在
   （截至本次执行），未能核对其中的 "R1/R2" 内容；已实测的审计结论以
@@ -701,7 +709,7 @@ unified_bt.py        17   risk_drawdown.py 11
 - `framework.py` 实测 461 行，本文档 §8.2 写的是 447 行；已在 §11.2
   更正。
 
-### 11.9 rebase 到最新 `origin/main`（合并另一支并行的分层重构）
+### 11.10 rebase 到最新 `origin/main`（合并另一支并行的分层重构）
 
 5 个 PR 完成并推送后，发现 `origin/main` 已并行推进了一批 tach 分层违规
 清零重构（`f5e926d`/`13f86d1` 等 11 个提交），与本次改动在
@@ -763,6 +771,97 @@ unified_bt.py        17   risk_drawdown.py 11
   刚完成的分层清零）；ruff/mypy 对本次触碰的全部文件逐个跟
   `origin/main` 基线对比，只有预期内的（stub/吞异常相关）错误消失，
   无新增。
+
+---
+
+## 12. 复盘修复记录（2026-08-16，对 §11 这批提交的事后代码复查）
+
+对 §11 的 5 个 PR 做完整代码复查后修掉的 5 个问题。全部改动都带回归测试。
+
+### 12.1 新增测试依赖可选依赖 vectorbt，CI 必红
+
+`tests/test_backtest_runner.py::test_engine_sparse_produces_non_empty_result`
+（§11.5 新增）走 `single_factor_backtest`，硬依赖 vectorbt；vectorbt 在
+`pyproject.toml` 的 `backtesting` extra 里，而 `.github/workflows/ci.yml`
+只装 `pip install -e .[dev]`。§11.5 记的 "235 passed / 2 failed" 是在装了
+vectorbt 的环境下测的，不适用于 CI。
+
+修复：`tests/conftest.py` 新增共用的 `requires_vectorbt` skip 标记，套到
+所有真正驱动 vectorbt 引擎的测试上。这同时清掉了 6 个文件里 18 个同根因
+的既有失败（`test_engine_realistic` / `test_engine_fixes` /
+`test_industry_limit` / `test_long_short_backtest` /
+`test_multi_factor_weights`）——含 §11.6 表里那条 `test_engine_vectorbt`，
+它的 pandas `'M'` offset 问题只在真跑 vectorbt 时才触发。
+
+`tests/backtesting/ + tests/risk/ + tests/test_backtest_runner.py +
+tests/evaluation/test_ledger_recording.py`：26 failed → 1 failed
+（剩的是 §11.6 表里第二条 `test_capture_ratios_negative_correlation`，
+真实断言错误，仍按原样保留）。
+
+### 12.2 稀疏路径丢弃 `BacktestConfig` 的成本假设
+
+`_run_sparse_backtest` 只转发 `commission`/`slippage`，静默丢掉
+`stamp_tax`/`stamp_tax_direction`/`t_plus_1`，且不应用 VaR 仓位上限
+（Phase 2.11）和行业敞口上限（Phase 2.10）——同一份 config 换个 `engine`
+就换一套成本假设，与 `cost_model.py::DEFAULT_COSTS` 的统一成本约定冲突。
+§11.4/§11.5 之前这条路径根本跑不通，所以分歧一直不可达。
+
+修复：抽出 `BacktestRunner._cost_kwargs()` 和 `_apply_risk_overlays()`，
+两条路径共用。`rebalance_freq` 刻意不进统一成本——它在信号生成前重采样
+factor 面板，与稀疏引擎自带的 `signal_mask`/`holding_days` 择时语义冲突。
+
+### 12.3 `except ImportError` 仍然过宽
+
+§11.5 把 `except (ImportError, TypeError)` 收窄成 `except ImportError`，但
+它仍然包住整个引擎调用：引擎内部任何一处懒加载失败都会被吞成一条空
+equity 曲线，正是这批 PR 要消灭的行为。
+
+修复：改成调用前显式检查 `sparse_signal.VECTORBT_AVAILABLE`，缺失就抛
+`ImportError`（与分档路径一致），不再有 try/except。
+
+### 12.4 `data_prep.py::prepare_close` 的形状缺陷（§11.5 记录未处理的那条）
+
+平铺长表（`date`/`symbol`/`close` 都是列 + RangeIndex）会走到
+`ohlcv[["close"]]`，返回一个按行号索引的单列 frame——形状合法、不报错，
+但语义全错。§11.4 让 `_run_daily_hold_backtest` 变成无保护地调
+`prepare_close`，这条缺陷因此落到了活路径上。
+
+修复：该分支先按 `symbol` 透视成 date × symbol；用 `pivot` 而非
+`pivot_table`，让重复的 `(date, symbol)` 直接报错而不是被静默取均值。
+新增 `tests/backtesting/test_data_prep.py`（5 个测试）锁定三种输入形状。
+
+### 12.5 两条无效的 `type: ignore`
+
+§11.5 在 `runner.py::_to_unified_result` 加的
+`# type: ignore[unreachable]` 被 mypy 判为 `Unused "type: ignore"`——注释
+描述的现象与工具实际输出相反，净增 2 条错误。修复：删掉两条 ignore 和
+那段注释，分支本身保留。仓库整体 mypy 547 → 545。
+
+### 12.6 顺带修的两处（复查时发现，非 §11 引入）
+
+- `evaluation/statistics/audit/ledger.py`：`append()` 无锁，而
+  `UnifiedEvaluator.evaluate_batch()` 用 `ThreadPoolExecutor(<=8)` 并发调
+  `evaluate(record=True)`，"读上一行 hash → 写新行" 之间竞态，哈希链会断
+  （64 线程并发实测 `verify_chain()` 返回 `False`）。删掉的
+  `statistics/ledger.py` SHIM 里带过这个修复和解释注释，但它被文件末尾的
+  `from ...audit.ledger import Ledger` 覆盖掉、从未生效，删除时连同这条
+  线索一起消失。现补上按路径共享的进程内锁 + 回归测试。
+- 同文件的 `LEDGER_PATH` 用 `Path(__file__).parent.parent.parent` 硬编码，
+  实际解析到包目录里的 `analysis_v2/evaluation/data_cache/`。改用
+  `core.config.TEMP_EVALUATION_DIR`（仓库根 `data_cache/temp/evaluation/`）。
+  改动前没有任何 `ledger.jsonl` 落盘，无数据迁移。
+
+### 12.7 验证
+
+- `tests/backtesting/ + tests/risk/ + tests/test_backtest_runner.py +
+  tests/evaluation/test_ledger_recording.py`：196 passed / 30 skipped /
+  1 failed（§11.6 的既有断言错误）。
+- `tests/evaluation/ + tests/strategies/`：改动前后失败集合逐条对拍完全
+  一致（21 = 21，无新增、无消失）。
+- `uv run tach check` 通过；`scripts/dependency_check.sh` 通过；
+  `tests/test_architecture.py + tests/evaluation/test_architecture_rules.py`
+  30 passed。
+- ruff：改动过的文件逐个跟基线对比，无新增错误。
 
 ---
 

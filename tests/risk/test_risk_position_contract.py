@@ -122,6 +122,8 @@ class TestRollingRiskParityWeights:
             panels=panels, returns=returns, lookback=30, rebalance="daily"
         )
         assert isinstance(result, pd.DataFrame)
-        if not result.empty:
-            row_sums = result.sum(axis=1)
-            assert (row_sums.round(4) == 1.0).all()
+        # 不要把断言包在 `if not result.empty` 里：那样实现退化成"永远返回空
+        # DataFrame"时测试照样绿，正好放过这个契约要挡的那类回归。
+        assert not result.empty
+        row_sums = result.sum(axis=1)
+        assert (row_sums.round(4) == 1.0).all()

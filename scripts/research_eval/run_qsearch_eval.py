@@ -3,16 +3,18 @@
 import sys, os, json, time, warnings
 from pathlib import Path
 
-ANALYSIS_V2 = Path("/Users/yuping/Downloads/git/analysis_v2")
-QSEARCH = Path("/Users/yuping/Downloads/git/qsearch")
+# 仓库根从 __file__ 推导（scripts/research_eval/ → 上两级），不要写死本机路径。
+ANALYSIS_V2 = Path(__file__).resolve().parents[2]
+# qsearch 是独立仓库（ADR-0006：只通过因子文件契约通信），默认假设与本仓库
+# 平级，可用 QSEARCH_ROOT 覆盖。
+QSEARCH = Path(os.environ.get("QSEARCH_ROOT", ANALYSIS_V2.parent / "qsearch"))
 sys.path.insert(0, str(ANALYSIS_V2))
 
 warnings.filterwarnings("ignore")
 os.environ["PYTHONUNBUFFERED"] = "1"
 
 T0 = time.time()
-from analysis_v2.evaluation.quality_gate import QualityGate
-from analysis_v2.evaluation.scoring import FactorScorer
+from analysis_v2.evaluation.statistics import FactorScorer, QualityGate
 import numpy as np
 import pandas as pd
 

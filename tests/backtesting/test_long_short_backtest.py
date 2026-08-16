@@ -12,6 +12,8 @@ import pytest
 
 from analysis_v2.backtesting.engine import single_factor_backtest
 
+from conftest import requires_vectorbt
+
 
 def _make_multi_symbol_ohlcv(
     n_symbols: int = 5,
@@ -60,6 +62,7 @@ def _make_multi_symbol_factor(
     return pd.DataFrame(data, index=dates, columns=symbols)
 
 
+@requires_vectorbt
 class TestLongShortBacktest:
     """Verify direction="both" backtest does not raise SizeType.Percent reversal error."""
 

@@ -9,7 +9,7 @@ docs/design/eval-pipeline-coherence-design.md D3）。
 （submit / evaluate-batch / baseline）显式传 True，scan 显式传 False。
 
 这里用 tmp_path 隔离账本文件，不触碰真实的
-data_cache/evaluation/ledger.jsonl。
+data_cache/temp/evaluation/ledger.jsonl。
 """
 
 from __future__ import annotations
@@ -160,3 +160,38 @@ class TestCliRecordContract:
         calls = self._calls("_cmd_baseline")
         assert calls, "expected an evaluate() call in _cmd_baseline"
         assert self._record_kwarg(calls[0]) is True
+
+
+class TestLedgerConcurrency:
+    """append() 必须能扛住 evaluate_batch() 的线程池并发。
+
+    UnifiedEvaluator.evaluate_batch() 用 ThreadPoolExecutor(max_workers<=8)
+    并发调 evaluate(record=True)，每次都新建一个 Ledger(path=...) 实例。
+    append() 若不加锁，多个线程会读到同一个 prev_hash 再各自追加，哈希链断裂。
+    """
+
+    def test_concurrent_appends_keep_chain_intact(self, tmp_path):
+        import concurrent.futures
+
+        from analysis_v2.evaluation.statistics.audit.ledger import Ledger
+
+        path = tmp_path / "ledger.jsonl"
+        n = 64
+
+        def _append(i: int) -> str:
+            return Ledger(path=path).append(factor=f"f{i}", cert="PASS", pool="all")
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            hashes = list(pool.map(_append, range(n)))
+
+        ledger = Ledger(path=path)
+        assert ledger.count() == n
+        assert len(set(hashes)) == n, "content_hash 出现重复 → 并发写覆盖"
+        assert ledger.verify_chain(), "哈希链断裂 → append() 没有正确加锁"
+
+    def test_lock_is_shared_across_instances_for_same_path(self, tmp_path):
+        from analysis_v2.evaluation.statistics.audit.ledger import _lock_for
+
+        path = tmp_path / "ledger.jsonl"
+        # 相对/绝对写法必须落到同一把锁，否则并发保护形同虚设
+        assert _lock_for(path) is _lock_for(pathlib.Path(str(path)))

@@ -16,6 +16,25 @@ def prepare_close(ohlcv: pd.DataFrame) -> pd.DataFrame:
             return result
         return pd.DataFrame()
     if "close" in ohlcv.columns:
+        # 平铺长表（date/symbol/close 都是列，索引通常是 RangeIndex）：必须先
+        # 透视成 date × symbol，否则会返回一个按行号索引的单列 frame——形状
+        # 合法但语义全错，下游回测拿到的是"一只股票、日期是 0..N"的价格序列。
+        if "symbol" in ohlcv.columns:
+            date_col = "date" if "date" in ohlcv.columns else None
+            index = (
+                pd.to_datetime(ohlcv[date_col])
+                if date_col is not None
+                else ohlcv.index
+            )
+            # 用 pivot 而不是 pivot_table：重复的 (date, symbol) 应当直接报错，
+            # 而不是被 pivot_table 静默取均值。
+            result = ohlcv.assign(_date=index).pivot(  # noqa: PD010
+                index="_date", columns="symbol", values="close"
+            )
+            result.index.name = date_col or ohlcv.index.name
+            result.columns.name = None
+            result = result.ffill()
+            return result.dropna(axis=1, how="all")
         result = ohlcv[["close"]]
         result = result.ffill()
         if isinstance(result, pd.DataFrame):

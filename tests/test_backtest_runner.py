@@ -1,6 +1,8 @@
 import numpy as np
 import pandas as pd
 import pytest
+from conftest import requires_vectorbt
+
 from analysis_v2.backtesting import BacktestRunner
 from analysis_v2.backtesting.types import (
     BacktestConfig,
@@ -68,6 +70,7 @@ class TestSparseAndDailyHoldDispatch:
     backtest. These pin down that both paths now produce a real result.
     """
 
+    @requires_vectorbt
     def test_engine_sparse_produces_non_empty_result(self):
         ohlcv, close = _make_multiindex_ohlcv()
         result = BacktestRunner(BacktestConfig(engine="sparse")).run(
@@ -95,3 +98,72 @@ class TestSparseAndDailyHoldDispatch:
         }
         result = BacktestRunner().run(ohlcv=ohlcv, signal_list=signal_list)
         assert not result.equity_curve.empty
+
+
+class TestSparseEngineHonoursConfig:
+    """engine='sparse' 曾经只转发 commission/slippage，静默丢掉
+    BacktestConfig 的 stamp_tax / t_plus_1，以及 VaR、行业敞口两个风控开关——
+    同一份 config 换个 engine 就换了一套成本假设（违反 cost_model 的统一成本
+    约定）。这里用桩函数拦下引擎调用，直接检查转发出去的 kwargs。
+    """
+
+    @staticmethod
+    def _capture(monkeypatch):
+        from analysis_v2.backtesting import sparse_signal
+
+        captured: dict = {}
+
+        def _fake(**kwargs):
+            captured.update(kwargs)
+            return {"equity_curve": pd.Series([1.0, 1.01, 1.02])}
+
+        monkeypatch.setattr(sparse_signal, "VECTORBT_AVAILABLE", True)
+        monkeypatch.setattr(sparse_signal, "run_sparse_backtest", _fake)
+        return captured
+
+    def test_cost_assumptions_are_forwarded(self, monkeypatch):
+        captured = self._capture(monkeypatch)
+        ohlcv, close = _make_multiindex_ohlcv()
+        config = BacktestConfig(
+            engine="sparse",
+            commission=0.001,
+            slippage=0.002,
+            stamp_tax=0.003,
+            t_plus_1=False,
+        )
+        BacktestRunner(config).run(ohlcv=ohlcv, factor=close, n_quantiles=3)
+
+        assert captured["commission"] == 0.001
+        assert captured["slippage"] == 0.002
+        assert captured["stamp_tax"] == 0.003
+        assert captured["stamp_tax_direction"] == config.stamp_tax_direction
+        assert captured["enforce_t_plus_1"] is False
+        assert captured["initial_capital"] == config.initial_capital
+        assert captured["risk_free_rate"] == config.risk_free_rate
+
+    def test_quantile_and_sparse_agree_on_cost_kwargs(self):
+        """两条路径的成本假设必须来自同一个来源。"""
+        config = BacktestConfig(commission=0.001, stamp_tax=0.003, t_plus_1=False)
+        costs = BacktestRunner._cost_kwargs(config)
+        assert costs["commission"] == 0.001
+        assert costs["stamp_tax"] == 0.003
+        assert costs["enforce_t_plus_1"] is False
+        # rebalance_freq 刻意不在统一成本里：它会在信号生成前重采样 factor
+        # 面板，跟稀疏引擎自带的 signal_mask/holding_days 择时语义冲突。
+        assert "rebalance_freq" not in costs
+
+    def test_industry_limit_reaches_sparse_engine(self, monkeypatch):
+        captured = self._capture(monkeypatch)
+        ohlcv, close = _make_multiindex_ohlcv()
+        config = BacktestConfig(engine="sparse", industry_limit_pct=0.25)
+        BacktestRunner(config).run(ohlcv=ohlcv, factor=close, n_quantiles=3)
+        assert captured["industry_limit_pct"] == 0.25
+
+    def test_missing_vectorbt_raises_instead_of_empty_result(self, monkeypatch):
+        from analysis_v2.backtesting import sparse_signal
+
+        monkeypatch.setattr(sparse_signal, "VECTORBT_AVAILABLE", False)
+        ohlcv, close = _make_multiindex_ohlcv()
+        runner = BacktestRunner(BacktestConfig(engine="sparse"))
+        with pytest.raises(ImportError, match="vectorbt"):
+            runner.run(ohlcv=ohlcv, factor=close, n_quantiles=3)

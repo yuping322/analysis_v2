@@ -18,6 +18,8 @@ from analysis_v2.backtesting.engine import (
 )
 from analysis_v2.backtesting.risk_stop_loss import StopLossConfig
 
+from conftest import requires_vectorbt
+
 
 def _make_synthetic_backtest_data(
     n_dates: int = 252,
@@ -79,6 +81,7 @@ class TestEngineDefaults:
         )
 
 
+@requires_vectorbt
 class TestEngineStampTax:
     """Verify stamp_tax is applied."""
 
@@ -136,6 +139,7 @@ class TestEngineStampTax:
         assert result is not None
 
 
+@requires_vectorbt
 class TestEngineStopLoss:
     """Verify stop_loss_config is accepted."""
 
@@ -166,6 +170,7 @@ class TestEngineStopLoss:
         assert result is not None
 
 
+@requires_vectorbt
 class TestRebalanceFrequency:
     def test_weekly_frequency_keeps_observed_trading_day_signals(self):
         dates = pd.bdate_range("2024-01-01", periods=15)
