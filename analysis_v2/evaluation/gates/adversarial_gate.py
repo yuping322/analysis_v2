@@ -29,7 +29,9 @@ class AdversarialGate(Gate):
         return "adversarial"
 
     def evaluate(self, ctx: GateContext) -> GateResult:
-        from analysis_v2.evaluation.statistics.adversarial import AdversarialValidator
+        from analysis_v2.evaluation.statistics.robustness.adversarial import (
+            AdversarialValidator,
+        )
         from analysis_v2.evaluation.unified_types import GateResult as GR
 
         try:

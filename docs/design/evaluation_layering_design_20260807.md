@@ -209,3 +209,28 @@ evaluation/
   `test_verdict_vocabulary.py` / `test_ledger_recording.py` 全绿；
   `test_ic_source_of_truth.py::test_ic_source_of_truth` 依旧失败——这是基线 22 个失败之一，
   与本次删除无关，未顺手修；`tests/test_architecture.py` 27/27 保持通过。
+- 全量确认：`tests/evaluation/` 完整跑一遍，第 1 步落地后从基线 22 failed 降到
+  **21 failed / 908 passed / 25 skipped**，与第 4 节验收要求逐字一致。
+
+### 第 3 步（进行中）— 21 个 SHIM 改 import 点再删，按消费者数从少到多分批提交
+
+按批次记录，每批 3~5 个 SHIM：
+
+**批次 1**（`rolling_ic` / `pool_selection` / `pbo` / `conditional_ic` / `anti_overfit`，1 消费者
+级别）：`pbo_gate.py`、`anti_overfit_gate.py` 是真实生产消费者，改到新路径；另外 3 个 SHIM 的
+唯一"消费者"是 `scripts/debug/smoke_import_evaluation.py`——这是本次迁移专用的临时冒烟测试脚本
+（自带 docstring："用完可删"，故意同时检查新旧路径），不算真实消费者，同步清理了它里面对应的
+旧路径条目。删除 5 个 SHIM 后 grep 确认 0 消费者。
+
+**批次 2**（`adversarial` / `calibration_drift` / `batch_audit` / `neutralized_ic` /
+`temporal_scoring`，1~4 消费者级别）：真实消费者分别是 `adversarial_gate.py`、
+`calibration_gate.py`（2 处）、`tests/test_integration_e2e.py`、`neutralized_ic_gate.py` +
+`tests/test_integration_e2e.py`、`cli_commands/eval_cmds.py` + `tests/evaluation/test_temporal_scoring.py`。
+额外发现并同步修正 `tests/test_architecture.py` 的 `_CLI_DEEP_IMPORT_BASELINE` 冻结名单——
+`eval_cmds.py` 改用新路径后，`"evaluation.statistics.temporal_scoring"` 这条基线记录要跟着改成
+`"evaluation.statistics.scoring.temporal_scoring"`，否则 `test_cli_deep_imports_frozen` 会因为
+"新增未登记深路径"而失败（这条基线只能缩小、不能新增，重命名等价于先删后加，需要显式改名）。
+改 import 时 3 处新路径导入行超过 88 字符换行限制（`adversarial_gate.py:32`、
+`calibration_gate.py:208`、`neutralized_ic_gate.py:45`），按 ruff 建议的括号换行格式修正，
+ruff 错误数逐文件对比基线不增（部分文件因用括号换行还降低了 1 个）。
+- 验收：改动相关测试 42 passed；`tests/test_architecture.py` 27/27 保持通过。

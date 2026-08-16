@@ -710,10 +710,12 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     "evaluation.statistics.fast_batch_evaluator",
     "evaluation.statistics.ic_stability", "evaluation.statistics.ledger",
     "evaluation.statistics.quality_gate",
-    # evaluation.statistics.temporal_scoring: compute_temporal_score 单函数
-    # 工具，未纳入 evaluation/statistics/__init__.py 的 re-export 清单，
-    # deep import 是当前状态下的正确用法。
-    "evaluation.statistics.temporal_scoring",
+    # evaluation.statistics.scoring.temporal_scoring: compute_temporal_score
+    # 单函数工具，未纳入 evaluation/statistics/__init__.py 的 re-export 清单，
+    # deep import 是当前状态下的正确用法。canonical home 更新于 2026-08-16
+    # （evaluation.statistics.temporal_scoring SHIM 删除，见 evaluation
+    # 分层重构第 3 步）。
+    "evaluation.statistics.scoring.temporal_scoring",
     "evaluation.statistics.regime.market_state",
     "evaluation.statistics.scoring", "evaluation.unified_types",
     "factor_batch.cli", "factor_batch.config",

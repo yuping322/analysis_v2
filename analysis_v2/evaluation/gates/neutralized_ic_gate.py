@@ -42,7 +42,9 @@ class NeutralizedICGate(Gate):
         from analysis_v2.evaluation.unified_types import GateResult as GR
 
         try:
-            from analysis_v2.evaluation.statistics.neutralized_ic import compute_neutralized_ic
+            from analysis_v2.evaluation.statistics.ic.neutralized_ic import (
+                compute_neutralized_ic,
+            )
 
             horizon = ctx.config.get("horizon", 1)
             returns = ctx.returns_panel.get(horizon)
