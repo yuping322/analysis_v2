@@ -135,7 +135,6 @@ _ATTR_MAP: dict[str, tuple[str, bool]] = {
     "SignalLoaderWithFilter": (".backtesting", True),
     "daily_hold_backtest": (".backtesting", True),
     "EqualWeightAllocator": (".backtesting", True),
-    "BacktestFramework": (".backtesting", True),
     # ── portfolio/risk (via backtesting) ──
     "compute_volatility_summary": (".backtesting", True),
     "compute_drawdown": (".backtesting", True),

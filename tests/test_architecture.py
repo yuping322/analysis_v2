@@ -1279,7 +1279,6 @@ WRITE_PARQUET_SCAN_ROOTS: list[pathlib.Path] = [
 
 # Paths relative to analysis_v2/.
 ALLOWED_WRITE_PARQUET_FILES: frozenset[str] = frozenset({
-    "backtesting/walk_forward_v2.py",
     "cli_commands/data.py",
     "cli_commands/etf.py",
     "cli_commands/factor/_cache_cmds.py",
