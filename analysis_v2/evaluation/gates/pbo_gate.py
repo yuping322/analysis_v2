@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from analysis_v2.evaluation.gates.base import Gate
-from analysis_v2.evaluation.statistics.pbo import compute_pbo
+from analysis_v2.evaluation.statistics.robustness.pbo import compute_pbo
 
 if TYPE_CHECKING:
     from analysis_v2.evaluation.unified_types import GateContext, GateResult

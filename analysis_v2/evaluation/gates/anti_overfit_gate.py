@@ -29,7 +29,7 @@ class AntiOverfitGate(Gate):
         return "anti_overfit"
 
     def evaluate(self, ctx: GateContext) -> GateResult:
-        from analysis_v2.evaluation.statistics.anti_overfit import AntiOverfitDetector
+        from analysis_v2.evaluation.statistics.robustness.anti_overfit import AntiOverfitDetector
         from analysis_v2.evaluation.unified_types import GateResult as GR
 
         try:
