@@ -29,11 +29,13 @@ Submodules:
 
 from __future__ import annotations
 
+from .availability import check_sources
 from .comparator import ALL_CONFIGS, ComparisonSummary, compare_sources
 from .compare import compare_sources_cli
 from .comparison_runner import run_comparison
 from .consistency import check_historical_consistency
 from .coverage import check_table
+from .freshness import get_freshness
 from .inventory import run_inventory
 from .scan import scan_table
 from .scoring_core import generate_quality_report
@@ -45,11 +47,13 @@ __all__ = [
     "ALL_CONFIGS",
     "ComparisonSummary",
     "check_historical_consistency",
+    "check_sources",
     "check_table",
     "compare_sources",
     "compare_sources_cli",
     "generate_quality_report",
     "generate_trust_matrix",
+    "get_freshness",
     "run_comparison",
     "run_inventory",
     "run_spot_check",
