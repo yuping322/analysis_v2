@@ -23,7 +23,7 @@ import pandas as pd
 from analysis_v2.core.config import CACHE_DIR as DATA_CACHE_DIR
 from analysis_v2.core.config import MARKET_DATA_DIR
 
-from .freshness import CUTOFF_DAYS as _DAYS_SINCE_CUTOFFS
+from .freshness import is_stale
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -34,10 +34,10 @@ AI_GEN_DIR = DATA_CACHE_DIR / "ai_gen_plugin_data"
 
 _KNOWN_DIRS = {MARKET_DATA_DIR, FACTORS_DIR, REPURCHASE_DIR, AI_GEN_DIR}
 
-# _DAYS_SINCE_CUTOFFS 原是本文件独立定义的 {daily:7, event:30, quarterly:90}
-# 常量表，跟 scoring_rules.score_freshness 的评分分档是两处独立维护的
-# "过期天数"配置。PR-2 统一定义在 freshness.py::CUTOFF_DAYS，这里只是重新
-# 导出（别名不变），逻辑照旧只是不再自己定义这张表。
+# 过期判定（per-layer cutoff：daily=7/event=30/quarterly=90 天）原是本文件
+# 独立维护的 _DAYS_SINCE_CUTOFFS 表 + 内联的 "dates>=cutoff and ds>cutoff"
+# 判断，跟 freshness.py::is_stale() 是同一段逻辑的两份拷贝。PR-2 统一改成
+# 直接调 is_stale()，不再自己存一份 cutoff 表。
 
 
 # ---------------------------------------------------------------------------
@@ -297,8 +297,7 @@ def build_inventory() -> dict[str, Any]:
     # Staleness
     for tname, info in all_market.items():
         ds = _days_since(info.get("last_date"))
-        cutoff = _DAYS_SINCE_CUTOFFS.get(info.get("layer", "daily"), 7)
-        if ds is not None and info.get("dates", 0) >= cutoff and ds > cutoff:
+        if is_stale(ds, info.get("layer", "daily"), n_partitions=info.get("dates", 0)):
             anomalies.append({"table": tname, "layer": info["layer"], "issue": f"stale ({ds}d since {info['last_date']})", "severity": "low"})
 
     # Factor gaps

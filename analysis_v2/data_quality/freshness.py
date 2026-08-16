@@ -17,7 +17,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -113,7 +113,11 @@ def get_freshness(table_dir: Path, layer: str = "daily") -> FreshnessInfo:
         return FreshnessInfo(None, None, 0, 0.0, "empty")
 
     latest = max(dates)
-    today = datetime.now(timezone.utc).date()
+    # 用 naive 本地时间，跟原 scoring_rules.score_freshness 的
+    # datetime.now().date() 基准一致——这是纯粹的行为搬迁，不在这次改动里
+    # 顺带把评分口径换成 UTC（inventory.py 自己那套 _days_since 用的是
+    # UTC，两边基准不同是重构前就有的既有分歧，不在本次改动范围内）。
+    today = datetime.now().date()
     days_since = (today - latest).days
     return FreshnessInfo(
         latest_date=str(latest),
