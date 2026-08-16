@@ -12,7 +12,6 @@ Submodules:
     scan        — DuckDB null-rate scanning
     compare     — Multi-source cross comparison CLI
     validation  — Scheduled validation (daily/weekly/trust-matrix)
-    verify      — Cache coverage analysis + API cross validation
     coverage    — Per-table column coverage checking
     inventory   — Cache inventory & health (table-level catalog, storage audit)
 """
@@ -34,10 +33,9 @@ from .consistency import (
     check_timeseries_correlation,
 )
 from .coverage import ALL_TABLES, TABLES, TABLES_EXTRA, check_table
-from .coverage import report as coverage_report
 from .inventory import build_inventory, run_inventory, to_markdown
 from .report import write_report_to_md, write_spot_check_report
-from .scan import print_report, scan_table
+from .scan import scan_table
 from .scoring_core import generate_quality_report
 from .scoring_rules import (
     score_accuracy,
@@ -68,27 +66,15 @@ from .trust import (
     grade_from_score,
 )
 from .validation import run_validation
-from .verify import (
-    ALL_FIELDS,
-    TABLE_DIRS,
-    TABLE_LABELS,
-    CacheSource,
-    cross_validate_api,
-    run_verify_data_quality,
-)
 
 __all__ = [
     "ALL_CONFIGS",
-    "ALL_FIELDS",
     "ALL_TABLES",
     "ANCHOR_DATES",
     "TABLES",
     "TABLES_EXTRA",
-    "TABLE_DIRS",
-    "TABLE_LABELS",
     "TRUST_DATA_TYPES",
     "TRUST_GRADE_MAP",
-    "CacheSource",
     "ComparisonConfig",
     "ComparisonSummary",
     "Discrepancy",
@@ -104,9 +90,7 @@ __all__ = [
     "check_timeseries_correlation",
     "compare_sources",
     "compare_sources_cli",
-    "coverage_report",
     "create_source",
-    "cross_validate_api",
     "fetch_from_sources",
     "format_trust_matrix",
     "generate_quality_report",
@@ -116,14 +100,12 @@ __all__ = [
     "get_random_symbols",
     "get_source_reliability",
     "grade_from_score",
-    "print_report",
     "print_summary",
     "registry",
     "run_compare",
     "run_inventory",
     "run_spot_check",
     "run_validation",
-    "run_verify_data_quality",
     "scan_table",
     "score_accuracy",
     "score_availability",

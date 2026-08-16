@@ -455,6 +455,8 @@ def run_inventory(output_format: str = "md") -> str:
     inv = build_inventory()
     if output_format == "json":
         return json.dumps(inv, indent=2, ensure_ascii=False, default=str)
+    if output_format == "df":
+        return to_dataframe(inv).to_json(orient="records", indent=2, force_ascii=False)
     return to_markdown(inv)
 
 

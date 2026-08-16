@@ -530,7 +530,9 @@ def _cmd_inventory(args: argparse.Namespace) -> int:
     from analysis_v2.data_quality.inventory import run_inventory
 
     timeout = getattr(args, "timeout", 300) or 300
-    fmt = "json" if getattr(args, "json", False) else "md"
+    fmt = getattr(args, "format", None) or (
+        "json" if getattr(args, "json", False) else "md"
+    )
 
     _timed_out = False
 
@@ -2384,6 +2386,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     p_scan.set_defaults(handler=_cmd_scan)
     p_inventory = pq_sub.add_parser("inventory", help="缓存清单与健康检查：表目录/存储审计/异常检测")
     p_inventory.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    p_inventory.add_argument(
+        "--format",
+        choices=["md", "json", "df"],
+        default=None,
+        help="输出格式，优先于 --json（df = 表格摊平后的 JSON records）",
+    )
     p_inventory.add_argument(
         "--timeout",
         type=int,

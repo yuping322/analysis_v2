@@ -20,11 +20,73 @@ from analysis_v2.core.config import TEMP_VALIDATION_DIR
 DEFAULT_OUTPUT_DIR = str(TEMP_VALIDATION_DIR)
 
 
+from analysis_v2.schemas import get_table_schema
+
 from .comparator import ALL_CONFIGS, compare_sources
-from .scoring_utils import _KNOWN_STALE, _get_field_categories
 from .source_registry import registry
 from .sources import fetch_from_sources
 from .symbols import get_random_symbols
+
+# ---------------------------------------------------------------------------
+# 评分辅助件（原 scoring_utils.py，随 data_quality 重构合并于此——PR-5）
+#
+# 按方案 §5 本应合入 scoring_core.py，但 scoring_core 反过来 import 这个文件
+# 的 score_* 函数（generate_quality_report 调 score_accuracy 等），合入
+# scoring_core 会形成 scoring_core → scoring_rules → scoring_core 循环
+# 导入。这四个符号只有 _color/_score_bar 是 scoring_core 专用，改成
+# scoring_core 从这里导入即可，方向仍是单向的 scoring_core → scoring_rules。
+# ---------------------------------------------------------------------------
+
+
+def _color(val: str, color: str) -> str:
+    codes = {
+        "red": "31",
+        "green": "32",
+        "yellow": "33",
+        "blue": "34",
+        "cyan": "36",
+        "bold": "1",
+        "magenta": "35",
+    }
+    c = codes.get(color, "0")
+    return f"\033[{c}m{val}\033[m"
+
+
+_KNOWN_STALE: dict[str, str] = {
+    "north_holdings": "East Money free API stopped updating individual stock holdings after 2024-08-16",
+}
+
+
+def _get_field_categories(
+    table_name: str, parquet_columns: list[str]
+) -> tuple[set[str], set[str], set[str]]:
+    """Return (required_fields, optional_fields, missing_fields) based on schema definition.
+
+    - required: fields in both schema and parquet (should have values)
+    - optional: fields in parquet but not in schema (data source extension)
+    - missing: fields in schema but not in parquet (not fetched)
+    """
+    table_schema = get_table_schema(table_name)
+    if table_schema is None:
+        # No schema definition - all fields are optional
+        return set(), set(parquet_columns), set()
+
+    schema_fields = set(table_schema.schema.keys())
+    parquet_cols = set(parquet_columns)
+
+    required = schema_fields & parquet_cols  # 必填：schema中有且parquet中也有
+    optional = parquet_cols - schema_fields  # 可选：parquet中有但schema中没有
+    missing = schema_fields - parquet_cols  # 缺失：schema中有但parquet中没有
+
+    return required, optional, missing
+
+
+def _score_bar(score: float, width: int = 20) -> str:
+    filled = int(round(score * width))
+    bar = "█" * filled + "░" * (width - filled)
+    color = "green" if score >= 0.9 else ("yellow" if score >= 0.7 else "red")
+    return _color(bar, color)
+
 
 # ---------------------------------------------------------------------------
 # Dimension scorers

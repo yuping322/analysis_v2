@@ -93,8 +93,21 @@ def scan_table(
     table_name: str,
     layer: str,
     latest_only: bool = False,
+    verbose: bool = False,
 ) -> dict[str, Any]:
-    """Return null-rate report for a single table."""
+    """Return null-rate report for a single table. verbose=True 额外打印文本报告。"""
+    result = _scan_table_impl(con, table_name, layer, latest_only)
+    if verbose:
+        _print_scan_result(result)
+    return result
+
+
+def _scan_table_impl(
+    con: duckdb.DuckDBPyConnection,
+    table_name: str,
+    layer: str,
+    latest_only: bool = False,
+) -> dict[str, Any]:
     base_path = (QUARTERLY_DIR if layer == "quarterly" else DAILY_DIR) / table_name
 
     if not base_path.exists():
@@ -231,65 +244,61 @@ def _detect_schema_drift(
     }
 
 
-def print_report(results: list[dict[str, Any]], json_output: bool = False) -> None:
-    if json_output:
-        print(json.dumps(results, indent=2, ensure_ascii=False))
+def _print_scan_result(r: dict[str, Any]) -> None:
+    """打印单个表的文本报告（scan_table(verbose=True) 用）。"""
+    layer = r.get("layer", "")
+    table = r.get("table", "")
+    partition = r.get("partition", "all")
+    rows = r.get("rows", 0)
+    err = r.get("error")
+
+    header = f"{'─' * 70}"
+    if err:
+        print(f"\n{header}")
+        print(f"  {table} [{layer}] — ❌ {err}")
+        print(header)
         return
 
-    for r in results:
-        layer = r.get("layer", "")
-        table = r.get("table", "")
-        partition = r.get("partition", "all")
-        rows = r.get("rows", 0)
-        err = r.get("error")
+    cols = r.get("columns", {})
+    summary = r.get("summary", {})
+    total = rows
+    drift = r.get("schema_drift")
 
-        header = f"{'─' * 70}"
-        if err:
-            print(f"\n{header}")
-            print(f"  {table} [{layer}] — ❌ {err}")
-            print(header)
-            continue
-
-        cols = r.get("columns", {})
-        summary = r.get("summary", {})
-        total = rows
-        drift = r.get("schema_drift")
-
-        print(f"\n{header}")
-        print(f"  📊 {table} [{layer}]  partition={partition}  rows={total:,}")
+    print(f"\n{header}")
+    print(f"  📊 {table} [{layer}]  partition={partition}  rows={total:,}")
+    print(
+        f"  ✅ {summary.get('clean_cols', 0)}/{summary.get('total_cols', 0)} cols 0% null"
+    )
+    if drift:
         print(
-            f"  ✅ {summary.get('clean_cols', 0)}/{summary.get('total_cols', 0)} cols 0% null"
+            f"  ⚠️  Schema drift detected across {drift['partitions_compared']} partitions"
         )
-        if drift:
+        for part, info in drift.get("drift", {}).items():
+            extra = info.get("extra_cols", [])
+            if extra:
+                print(f"      partition {part}: +{extra}")
+        if drift.get("cols_missing_from_some_partitions"):
             print(
-                f"  ⚠️  Schema drift detected across {drift['partitions_compared']} partitions"
+                f"      columns missing from some partitions: {drift['cols_missing_from_some_partitions']}"
             )
-            for part, info in drift.get("drift", {}).items():
-                extra = info.get("extra_cols", [])
-                if extra:
-                    print(f"      partition {part}: +{extra}")
-            if drift.get("cols_missing_from_some_partitions"):
-                print(
-                    f"      columns missing from some partitions: {drift['cols_missing_from_some_partitions']}"
-                )
-        print(header)
+    print(header)
 
-        if not cols:
-            print("  (no columns)")
-            continue
+    if not cols:
+        print("  (no columns)")
+        return
 
-        sorted_cols = sorted(cols.items(), key=lambda x: x[1]["null_pct"], reverse=True)
-        print(f"  {'Column':<35} {'Nulls':>10} {'Null%':>8}  Bar")
-        print(f"  {'-' * 35} {'-' * 10} {'-' * 8}  {'-' * 20}")
+    sorted_cols = sorted(cols.items(), key=lambda x: x[1]["null_pct"], reverse=True)
+    print(f"  {'Column':<35} {'Nulls':>10} {'Null%':>8}  Bar")
+    print(f"  {'-' * 35} {'-' * 10} {'-' * 8}  {'-' * 20}")
 
-        for col_name, info in sorted_cols:
-            n = info["null_count"]
-            pct = info["null_pct"]
-            bar = "█" * int(pct / 5) + "░" * (20 - int(pct / 5))
-            if n == 0:
-                print(f"  {col_name:<35} {'-':>10} {'0.00%':>8}  {'░' * 20}")
-            else:
-                print(f"  {col_name:<35} {n:>10,} {pct:>7.2f}%  {bar}")
+    for col_name, info in sorted_cols:
+        n = info["null_count"]
+        pct = info["null_pct"]
+        bar = "█" * int(pct / 5) + "░" * (20 - int(pct / 5))
+        if n == 0:
+            print(f"  {col_name:<35} {'-':>10} {'0.00%':>8}  {'░' * 20}")
+        else:
+            print(f"  {col_name:<35} {n:>10,} {pct:>7.2f}%  {bar}")
 
 
 def main() -> int:
@@ -339,10 +348,17 @@ def main() -> int:
 
         results = []
         for layer, table_name in tables:
-            r = scan_table(con, table_name, layer, latest_only=args.latest_only)
+            r = scan_table(
+                con,
+                table_name,
+                layer,
+                latest_only=args.latest_only,
+                verbose=not args.json,
+            )
             results.append(r)
 
-        print_report(results, json_output=args.json)
+        if args.json:
+            print(json.dumps(results, indent=2, ensure_ascii=False))
 
     finally:
         con.close()

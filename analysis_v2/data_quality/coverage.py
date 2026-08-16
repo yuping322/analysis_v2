@@ -77,12 +77,31 @@ TABLES_EXTRA: dict[str, tuple[str, list, float]] = {
 ALL_TABLES = {**TABLES, **TABLES_EXTRA}
 
 
+def _print_table_report(result: dict) -> None:
+    print(f"\n{'=' * 60}")
+    print(f"  {result['table']}  ({result['status']})")
+    print(
+        f"  Rows: {result['rows']}, Symbols: {result['symbols']}, Min coverage: {result['min_coverage']}%"
+    )
+    print(f"{'=' * 60}")
+    for col, info in result["cols"].items():
+        bar = "#" * int(info["coverage"] / 5) + "." * (20 - int(info["coverage"] / 5))
+        print(
+            f"  {col:30s} [{bar}] {info['coverage']:5.1f}%  ({info['nonnull']:>6d}/{info['total']:>6d})  {info['status']}"
+        )
+    print()
+
+
 def check_table(
-    table_name: str, path: str, key_cols: list, min_coverage: float
+    table_name: str,
+    path: str,
+    key_cols: list,
+    min_coverage: float,
+    verbose: bool = False,
 ) -> dict:
     fp = DATA_DIR / path
     if not fp.exists():
-        return {
+        result = {
             "table": table_name,
             "status": "NOT_FOUND",
             "rows": 0,
@@ -90,11 +109,14 @@ def check_table(
             "cols": {},
             "min_coverage": min_coverage,
         }
+        if verbose:
+            _print_table_report(result)
+        return result
 
     try:
         df = pd.read_parquet(fp)
     except Exception as e:
-        return {
+        result = {
             "table": table_name,
             "status": f"ERROR: {e}",
             "rows": 0,
@@ -102,6 +124,9 @@ def check_table(
             "cols": {},
             "min_coverage": min_coverage,
         }
+        if verbose:
+            _print_table_report(result)
+        return result
 
     total = len(df)
     n_syms = df["symbol"].nunique() if "symbol" in df.columns else 0
@@ -135,7 +160,7 @@ def check_table(
             all_pass = False
 
     overall = "PASS" if all_pass else "FAIL"
-    return {
+    result = {
         "table": table_name,
         "status": overall,
         "rows": total,
@@ -143,24 +168,9 @@ def check_table(
         "cols": results,
         "min_coverage": min_coverage,
     }
-
-
-def report(result: dict, verbose: bool = True):
-    def _clr(s):
-        return s
-
-    print(f"\n{'=' * 60}")
-    print(f"  {result['table']}  ({result['status']})")
-    print(
-        f"  Rows: {result['rows']}, Symbols: {result['symbols']}, Min coverage: {result['min_coverage']}%"
-    )
-    print(f"{'=' * 60}")
-    for col, info in result["cols"].items():
-        bar = "#" * int(info["coverage"] / 5) + "." * (20 - int(info["coverage"] / 5))
-        print(
-            f"  {col:30s} [{bar}] {info['coverage']:5.1f}%  ({info['nonnull']:>6d}/{info['total']:>6d})  {info['status']}"
-        )
-    print()
+    if verbose:
+        _print_table_report(result)
+    return result
 
 
 def main():
@@ -181,8 +191,7 @@ def main():
         path, key_cols, min_cov = ALL_TABLES[name]
         if args.min_coverage is not None:
             min_cov = args.min_coverage
-        result = check_table(name, path, key_cols, min_cov)
-        report(result, verbose=not args.quiet)
+        result = check_table(name, path, key_cols, min_cov, verbose=not args.quiet)
         if result["status"] != "PASS":
             all_pass = False
 

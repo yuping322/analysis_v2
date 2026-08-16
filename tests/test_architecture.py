@@ -924,7 +924,6 @@ ALLOWED_READ_PARQUET_FILES: frozenset[str] = frozenset({
     "data_quality/scoring_rules.py",
     "data_quality/spot_check.py",
     "data_quality/symbols.py",
-    "data_quality/verify.py",
     # CLI 直读 concept_member 板块成分元数据（meta/concept_member/），
     # 属 FactorCache.load_market_panel()（仅索引 stock_daily）不覆盖的数据，
     # 与 cb_factors/cta_factors 同类合理例外。

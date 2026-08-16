@@ -1,7 +1,6 @@
 """Data source availability check — test each source's is_available().
 
 Usage:
-    from analysis_v2.data_quality.source_check import check_availability, to_table
     result = check_availability()
     print(to_table(result))
 """
