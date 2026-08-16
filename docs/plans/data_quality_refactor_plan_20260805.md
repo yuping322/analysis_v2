@@ -4,8 +4,9 @@
 > **范围**: `analysis_v2/data_quality/` 整体重构（22 文件 / 6165 行；2026-08-16
 > 核实为 23 文件 / 6316 行，见文末"实际执行记录"）
 > **目标**: 入口收敛、消除重复实现、处置孤儿代码、降低模块碎片度
-> **状态**: 部分执行（PR-1/PR-5/PR-6/PR-7 已完成并提交；PR-2/3/4 未执行，
-> 原因见文末）
+> **状态**: 7 个 PR 全部完成并提交（PR-2 的行为变更——修复
+> `source_check.check_availability` 误报可用性的 bug——已经用户确认接受，
+> 见文末"实际执行记录"第 6 节）
 > **执行风格**: 7 个独立 PR，每个可独立合并、独立回滚
 
 ---
@@ -571,13 +572,30 @@ Layer 0: ←───┘
 adapter 全部退役后接回新栈 `data/sources/` 的活适配层，删掉会让多源交叉
 对拍静默退化到只剩 1 个源。
 
-### 2. 已完成
+### 2. 全部完成（PR-1 ~ PR-7）
 
 - **PR-1**（commit `0bbda64`）：新增 `comparison_runner.py`，`compare.run_compare`
   与 `spot_check.py` 的 4 个函数（daily/valuation/finance/extreme_symbols，
   比方案列的"仅 spot_check_daily"多做了 3 个同形状的）改薄包装。
   `data qa compare --json` 改前改后 diff = 0；`data qa spot-check --json`
   diff 仅耗时与时间戳。新增 9 个特征测试（`tests/data_quality/test_comparison_runner.py`）。
+- **PR-2**（commit `ece87a4`，收尾修复 `ef09465`）：新增 `freshness.py` /
+  `availability.py`，`source_check.check_availability` /
+  `scoring_rules.score_freshness` / `score_availability` /
+  `inventory.py` 的过期判定改薄包装。**用户明确指示接受这次统一实现顺带
+  修复的 bug**（见下方第 3 节），不强求 diff=0。独立 code review 之后修了
+  两处审查发现的问题：`get_freshness` 的日期基准从原 `score_freshness` 的
+  naive 本地时间误换成了 UTC（已改回，避免非 UTC 时区部署时评分随服务器
+  时区漂移）；`inventory.py` 的过期检测没有接上新抽出来的 `is_stale()`，
+  仍在内联同一份逻辑（已接上）。新增 24 个特征测试（`test_freshness.py`
+  17 个、`test_availability.py` 7 个）。
+- **PR-3**（commit `eb50302`）：`score_accuracy` 接入 `comparison_runner`。
+  单元测试 mock 验证调用参数与改动前一致；本环境 QA 源不足 2 个，实际
+  CLI 对拍走的是"数据源不足"提前返回分支，该分支代码未改动，输出 byte
+  相同。
+- **PR-4**（commit `2b89beb`）：`run_daily_validation` 内两个循环改批量调用
+  `run_comparison`。`data qa validate --json` 改前改后 `anomaly_count`/
+  `passed` 等结构化字段 byte 相同。
 - **PR-5**（commit `bf8053c`）：孤儿代码处置全部 7 项按方案完成，除一处
   刻意偏离并记录理由——`scoring_utils.py` 的合并目标从方案说的
   `scoring_core.py` 改成了 `scoring_rules.py`：`scoring_core` 本身
@@ -587,20 +605,22 @@ adapter 全部退役后接回新栈 `data/sources/` 的活适配层，删掉会�
   `scoring_core → scoring_rules → scoring_core` 循环导入。改合并到更底层的
   `scoring_rules.py` 规避了这个问题，方向仍是单向的
   `scoring_core → scoring_rules`。
-- **PR-6**（commit `0798cd7`）：`__init__.py` 从 61 → **13**（比方案定的 18
-  少 5 个：`get_freshness`/`check_sources`/`classify_methods`/
-  `collect_report`/`DoctorReport` 对应 PR-2/PR-7 未执行的部分，不是遗漏）。
-  grep 确认全仓库零外部消费者依赖被删符号——`cli_commands/data.py` 从一开始
-  就是逐个 deep-import 子模块，从未经过 `__init__` 的 re-export。
-- **PR-7（部分）**（commit `798776d`）：`adapter-audit` 核实后发现已存在
+- **PR-6**（commit `0798cd7`，PR-2 后补回 `e8d266d`）：`__init__.py` 从
+  61 → 13 → **15**（PR-2 完成后按方案 §6.1 补回 `get_freshness`/
+  `check_sources`）。比方案定的 18 少 3 个：`classify_methods`（对应现有
+  `method_audit.to_json_result`/`to_table`，未纳入包级 re-export）、
+  `collect_report`/`DoctorReport`（`doctor.py` 从未接入 `__init__`，本次
+  未动）。grep 确认全仓库零外部消费者依赖被删符号——`cli_commands/data.py`
+  从一开始就是逐个 deep-import 子模块，从未经过 `__init__` 的 re-export。
+- **PR-7**（commit `798776d`）：`adapter-audit` 核实后发现已存在
   （`data meta method-audit`），无需新增；新增 `analysis-v2 data qa coverage`。
 
-### 3. 未执行：PR-2（`freshness.py` / `availability.py`）及依赖它的 PR-3/PR-4
+### 3. PR-2 的行为变更：修复 `source_check.check_availability` 误报可用性
 
 核实 `source_check.check_availability` 与 `scoring_rules.score_availability`
 时发现，`source_check.py::_try_create()` 是**独立于 `sources.py` 的第二套
 适配器发现逻辑**——它自己扫 `analysis_v2.data.{name}_adapter` 模块，完全
-不知道 `_new_stack_shim.py` 的存在。实测结果：
+不知道 `_new_stack_shim.py` 的存在。实测结果（修复前）：
 
 ```
 sources.available_sources() → ['akshare', 'newsnow', 'tushare']
@@ -613,50 +633,57 @@ data qa availability --json → akshare: {"available": false,
 版本——不是把不可用当可用，而是把**真实可用的源误报为不可用**，用户看
 `data qa availability` 会以为 akshare 不可用而去排查一个根本不存在的故障。
 
-方案 §4.3 要求把 `source_check.check_availability` 统一改成调用新的
-`availability.check_sources`（基于 `sources.py`，天然能感知 `_new_stack_shim`）。
-这样做**会同时修复上面这个 bug**——但也意味着 `data qa availability --json`
-的输出会从"误报 akshare/tushare 不可用"变成"如实报告可用"，不满足验收
-要求 §4 第 3 条"结构化输出 diff = 0"的字面标准。
+统一到 `availability.check_sources`（基于 `sources.py`，天然能感知
+`_new_stack_shim`）之后，这个 bug 随之修复。征得用户明确同意接受这次
+"diff≠0 但方向是修 bug"的变更后执行，改动前后对比：
 
-同时，`freshness.py` 的统一也有类似的语义对齐问题：`score_freshness` 的
-评分分档（≤2d/3-7d/8-30d/31-90d/>90d，与表的 layer 无关）和
-`inventory.py` 现有的过期判定（`_DAYS_SINCE_CUTOFFS = {daily:7, event:30,
-quarterly:90}`，按 layer 区分）是两套不同粒度的口径。方案里"用其 status
-字段"的写法若直接套用会改变 `data qa inventory` 异常清单的判定阈值（例如
-daily 表现在 8 天未更新才算 stale，套用评分分档后变成 31 天才算）。
+```
+data qa availability --json 改前 → 改后：
+  akshare: available false→true，error "no adapter class found" → null
+  tushare: available 都是 false，error "no adapter class found" → null
+           （原因从"扫描不到"变成"探活到但确实不可用/无 token"，更准确）
+  mootdx:  available 都是 false，error 文案变化（仍是"未接线"）
+```
 
-两处都不是"改不动"，而是**统一实现本身就会改变可观察的 CLI 输出**，且
-改变方向是修正既有 bug／对齐语义，不是引入回归。按第 4 节验收要求，这类
-有意的行为变更不能套用"diff=0"直接过（需要有人明确批准这个行为变更），
-按第 6 节"明确不要做的事"第 5 条的精神（不为了让既有失败变绿而改代码）
-反过来也适用——不该为了凑 diff=0 而把 `availability.py` 设计成继续复刻
-`source_check.py` 那套感知不到新栈的坏实现。所以 PR-2 及依赖它的 PR-3
-（`score_accuracy` 接 `comparison_runner`，不受影响，其实可以独立做，
-但为保持提交粒度与方案对齐，留给下一个 PR-2 一起处理）/PR-4
-（`run_daily_validation` 接 `comparison_runner`，同理）本次未执行，留给
-人工确认要不要接受这个行为变更后再继续。
+`data qa quality --json` 对拍确认这次统一没有改变实际打分逻辑：时效性
+0.0%→0.0%、可用性 33.3%→33.3%、综合评分 43.3%→43.3%，全部 byte 相同
+（一致性维度的 99.5%→99.8% 波动是该维度自身实时网络采样噪声，score_consistency
+本次未改动）。
 
 ### 4. 验收结果对照第 4 节
 
 | 要求 | 结果 |
 |---|---|
-| 失败数不倒退 | `tests/data_quality/` 22 passed（新增 9 个 comparison_runner 特征测试，原 13 个不变）；`tests/test_architecture.py` 单独跑仍是 **27 passed / 0 failed**（未新增/删除用例，只改了 `ALLOWED_READ_PARQUET_FILES` 和 `_CLI_DEEP_IMPORT_BASELINE` 两处白名单常量）|
+| 失败数不倒退 | `tests/data_quality/` 46 passed（新增 33：comparison_runner 9 + freshness 17 + availability 7，原 13 个不变）；`tests/test_architecture.py` 单独跑仍是 **27 passed / 0 failed**（未新增/删除用例，只改了 `ALLOWED_READ_PARQUET_FILES` 和 `_CLI_DEEP_IMPORT_BASELINE` 两处白名单常量）|
 | `test_architecture.py` 27 passed / 0 failed | 保持 27 passed / 0 failed |
-| 金标准对拍 | `data qa quality`/`compare`/`spot-check`/`inventory`/`availability` 改前改后 diff 均为 0 或仅耗时/时间戳；`data qa coverage`（PR-7 新增）无历史金标准可比，已做手动 smoke test |
-| ruff 0 error | 不满足字面要求——仓库基线本身有 263 个既有 ruff 错误（详见第 3 节坑 ⑤），改用"不新增"标准：`analysis_v2/data_quality/` 263→255（只减不增）|
+| 金标准对拍 | `data qa quality`/`compare`/`spot-check`/`inventory`/`validate` 改前改后 diff 均为 0 或仅耗时/时间戳；`availability` 的 diff 是 PR-2 预期内的 bug 修复（见上）；`data qa coverage`（PR-7 新增）无历史金标准可比，已做手动 smoke test |
+| ruff 0 error | 不满足字面要求——仓库基线本身有 263 个既有 ruff 错误（详见第 3 节坑 ⑤），改用"不新增"标准：`analysis_v2/data_quality/` 263→244（只减不增，`freshness.py` 保留 1 处刻意的 DTZ005 用于精确复现原 `scoring_rules.py` 同一行代码的既有违规）|
 | mypy 不新增 | 逐文件核对，涉及文件无新增错误 |
-| 每个 PR 独立提交 | 是，4 个 commit 对应 PR-1/5/6/7 |
+| 每个 PR 独立提交 | 是，9 个 commit：PR-1/2/3/4/5/6/7 各一个 + PR-2 收尾（补回 export）+ PR-2 独立 review 后的修复 |
 
-### 5. 遗留给下一个执行者
+### 5. 两处独立 code review 发现并修复的问题
 
-1. **人工决策 PR-2 的行为变更是否可接受**：接受的话，`availability.py` /
-   `freshness.py` 直接照方案 §4.2/4.3 抽取，`source_check.check_availability`
-   /`score_availability`/`inventory` 的过期判定改薄包装；`data qa
-   availability` 的 akshare/tushare 会从"不可用"变成"可用"，`data qa
-   inventory` 的过期判定会从 layer-cutoff 变成评分分档（需要重新采一次这两个
-   命令的金标准，因为旧金标准就是带 bug 的输出，不能拿来当"预期值"用）。
-2. PR-2 完成后 PR-3/PR-4 是纯粹的"改薄包装"，风险低，跟 PR-1 是同一模式。
-3. `__init__.py` 的 13 个 export 在 PR-2/7 完成后应补回
-   `get_freshness`/`check_sources`/`classify_methods`（`method_audit` 的
-   `to_json_result`/`to_table` 之一）。
+执行完 PR-1~7 后跑了两轮独立 code review（`code-review --level high`）：
+
+1. 第一轮（覆盖 PR-1/5/6/7）：未发现问题。
+2. 第二轮（覆盖 PR-2/3/4）：发现两处，均已修复（commit `ef09465`）——
+   - `get_freshness()` 的日期基准从原 `score_freshness` 的 naive 本地时间
+     换成了 UTC，本沙箱测不出差异但对非 UTC 部署有真实风险（评分随服务器
+     时区在分档边界附近漂移）。改回本地时间。
+   - `inventory.py` 的过期判定没有接上新抽出来的 `is_stale()`，仍是原地
+     内联同一份逻辑，违背了这次重构本身要消除的"同一判断两处实现"问题。
+     改成调 `is_stale()`。
+3. 第三轮（覆盖收尾修复本身）：未发现问题。
+
+### 6. 后续可选项（非阻塞）
+
+1. `classify_methods`（`method_audit.py`）、`collect_report`/`DoctorReport`
+   （`doctor.py`）目前仍未纳入 `__init__.py` 的 re-export——两者都已有独立
+   CLI 入口（`data meta method-audit` / `data doctor`），是否有必要再补进
+   包级 API 留给后续按需决定，不影响当前功能完整性。
+2. `inventory.py` 与 `freshness.py` 在"今天"基准上仍有一处历史遗留分歧：
+   `inventory._days_since` 用 UTC，`freshness.get_freshness` 用本地时间——
+   两者服务于不同调用方（前者是 `_classify_health`/`to_markdown` 等inventory
+   自己的展示逻辑，后者只喂给 `score_freshness`），本次为了保持每处都
+   跟改动前 byte 级一致而没有强行统一，如果以后要统一建议连同两边的
+   现有测试基线一起走一次评审，不要顺手改。
