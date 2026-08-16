@@ -712,7 +712,10 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     # 与上面 factor_correlation/factor_returns 同属 ic 子包公共入口。
     "evaluation.statistics.ic.conditional_ic",
     "evaluation.statistics.fast_batch_evaluator",
-    "evaluation.statistics.ic_stability", "evaluation.statistics.ledger",
+    # evaluation.statistics.ic.ic_stability: canonical home after the
+    # evaluation.statistics.ic_stability SHIM was removed 2026-08-16
+    # (evaluation 分层重构第 3 步)。
+    "evaluation.statistics.ic.ic_stability", "evaluation.statistics.ledger",
     "evaluation.statistics.quality_gate",
     # evaluation.statistics.scoring.temporal_scoring: compute_temporal_score
     # 单函数工具，未纳入 evaluation/statistics/__init__.py 的 re-export 清单，

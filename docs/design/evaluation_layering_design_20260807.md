@@ -267,3 +267,18 @@ ruff 错误数逐文件对比基线不增（部分文件因用括号换行还降
 - 1 处新路径导入行超过 88 字符（`bridge_official.py:217`），按 ruff 建议括号换行修正。
 - 验收：改动相关测试 121 passed / 1 xfailed（xfail 是既有的、与本批次无关的基线用例）；
   `tests/test_architecture.py` 27/27 保持通过；ruff 错误数逐文件对比批次 2 后的基线不增。
+
+**批次 4**（`ic_stability` / `family_map` / `dsr`，5 消费者级别）：真实消费者包括
+`cli_commands/factor/_eval_cmds.py`（`ic_stability`）、
+`tests/test_refactoring_engine_merge.py`（`ic_stability`+`dsr`，`test_statistics_submodule_import_paths`
+里剩下两行，兑现批次 3 留的承诺）、`tests/test_regression_adjust_universe_pit.py`（`ic_stability`，
+3 处 `compute_transform` 调用；同文件里另外 2 个 xfail 用例引用一个早就被删除的根级
+`evaluation/ic_stability.py`，与 SHIM 迁移无关，未动）、`evaluation/gates/dsr_gate.py`、
+`tests/evaluation/test_eval_protocol_gates.py`、`scripts/data/run_satellites.py` +
+`run_satellites_real.py`（`dsr`）、`scripts/eval_factors_all.py` / `family_quality_check.py` /
+`audit_factor_family_quality.py` / `cross_year_ic_eval.py`（`family_map`，4 个真实生产/研究脚本）。
+- 同步修正 `_CLI_DEEP_IMPORT_BASELINE` 的 `ic_stability` 记录改名（`_eval_cmds.py` 触发，
+  `dsr`/`family_map` 没有 cli_commands/ 消费者，不需要改这个基线）。
+- 验收：改动相关测试 120 passed / 18 xfailed（含既有的、与本批次无关的 2 个基线 xfail）；
+  `tests/test_architecture.py` 27/27 保持通过；ruff 错误数逐文件对比批次 3 后的基线不增
+  （`_eval_cmds.py`、`run_satellites_real.py` 因换行修正还各降 1 个）。

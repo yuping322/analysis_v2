@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from scipy.stats import spearmanr
 
 from analysis_v2.core.config import FACTOR_CACHE_DIR
-from analysis_v2.evaluation.statistics.family_map import FAMILY_MAP
+from analysis_v2.evaluation.statistics.scoring.family_map import FAMILY_MAP
 
 
 FAMILY_ORDER = ["basics", "emotion", "growth", "momentum", "pershare", "quality", "risk", "style", "technical"]

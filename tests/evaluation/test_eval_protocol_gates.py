@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.evaluation.statistics.dsr import compute_dsr, dsr_pass
+from analysis_v2.evaluation.statistics.significance.dsr import compute_dsr, dsr_pass
 from analysis_v2.evaluation.statistics.ledger import Ledger
 
 

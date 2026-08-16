@@ -361,7 +361,9 @@ def generate_report(
     lines.append("\n---")
     lines.append("\n## 6. 因子分类统计")
     try:
-        from analysis_v2.evaluation.statistics.family_map import build_auto_family_map
+        from analysis_v2.evaluation.statistics.scoring.family_map import (
+            build_auto_family_map,
+        )
         all_factors = scan_df["factor"].tolist() if not scan_df.empty else []
         family_map = build_auto_family_map(all_factors)
         for fam, count in sorted(
