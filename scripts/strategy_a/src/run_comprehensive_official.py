@@ -153,7 +153,7 @@ def run_ic_evaluation(factors: dict[str, pd.DataFrame], rets: pd.DataFrame) -> d
 
 def run_pit_audit_all(factors: dict[str, pd.DataFrame], close: pd.DataFrame):
     try:
-        from analysis_v2.evaluation.statistics.pit_audit import audit_factor_panel
+        from analysis_v2.evaluation.statistics.audit.pit_audit import audit_factor_panel
         for fname, fp in factors.items():
             audit = audit_factor_panel(fp, close)
             passed = audit.get("passed", False)

@@ -300,7 +300,7 @@ def eval_orthogonality(factors):
 def eval_pit_audit(factors, close):
     """2c. Point-in-time look-ahead audit."""
     try:
-        from analysis_v2.evaluation.statistics.pit_audit import audit_factor_panel
+        from analysis_v2.evaluation.statistics.audit.pit_audit import audit_factor_panel
         results = {}
         for fname, fp in factors.items():
             try:

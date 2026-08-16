@@ -19,7 +19,7 @@ try:
     from analysis_v2.evaluation.reporting.factor_report import FactorReport, FactorReportResult
     from analysis_v2.evaluation.unified_types import UnifiedConfig
     from analysis_v2.core.eval_config import QualityGateConfig
-    from analysis_v2.evaluation.statistics.trace import TraceResult
+    from analysis_v2.evaluation.statistics.audit.trace import TraceResult
     from analysis_v2.evaluation.statistics.data_validation import validate_factor_data
 
     _HAVE_DEPS = True

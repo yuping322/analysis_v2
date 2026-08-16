@@ -234,3 +234,36 @@ evaluation/
 `calibration_gate.py:208`、`neutralized_ic_gate.py:45`），按 ruff 建议的括号换行格式修正，
 ruff 错误数逐文件对比基线不增（部分文件因用括号换行还降低了 1 个）。
 - 验收：改动相关测试 42 passed；`tests/test_architecture.py` 27/27 保持通过。
+
+**批次 3**（`orthogonality` / `eval_directory` / `trace` / `pit_audit`，4~5 消费者级别）：
+真实消费者包括 `tests/test_integration_e2e.py`（3 个符号都用到）、
+`cli_commands/evaluation.py`（`eval_directory`，2 处）、`reporting/factor_report.py`
+（`trace`）、`tests/evaluation/test_integration_full_pipeline.py` + `test_factor_report.py`
+（`trace`）、`scripts/strategy_a/`（3 个真实生产脚本：`verify/bridge_official.py`、
+`src/run_comprehensive_official.py`、`verify/comprehensive_metrics.py`，用到
+`pit_audit`/`orthogonality`，与 `scripts/debug/` 不同，这是长期维护脚本，按真实消费者对待）。
+- **额外发现 1**：`analysis_v2/evaluation/_compat.py:117-118` 的 `TraceResult`/`trace_snapshot`
+  两条转发表记录直接指向 SHIM 路径 `.statistics.trace`（大多数其他符号走 `.statistics`
+  包根转发，但这两个没有在 `statistics/__init__.py` 里重新导出，只能深路径直连）。删除
+  SHIM 前先把这两行目标改成 `.statistics.audit.trace`——这是我自己删除 SHIM 直接导致的
+  必要修复，不是对 `_compat.py` 80+ 转发表的整体清理（任务要求这部分本轮不动，此处严格
+  限定为两行目标路径重写）。
+  验证：`from analysis_v2.evaluation import TraceResult` 仍能通过 `_compat.py` 惰性解析成功
+  （带预期的 DeprecationWarning）。
+- **额外发现 2**：`scripts/strategy_a/verify/bridge_official.py`、
+  `src/run_comprehensive_official.py`、`verify/comprehensive_metrics.py` 里对
+  `audit_factor_panel`（来自 pit_audit）、`orthogonality_report`（来自 orthogonality）的
+  import 全部包在 `try/except ImportError` 里——这两个函数名在全仓（含 SHIM 迁移前的旧文件）
+  从未真正定义过，是迁移前就已经存在的死代码/预期外失败路径，触发时静默走 fallback 分支。
+  这和本次 SHIM 路径迁移无关，只做了路径前缀的机械替换（若未来这两个函数被补全，import
+  路径也是对的），未展开修复这个预置了很久的死代码问题。
+- **额外发现 3**：`tests/test_refactoring_engine_merge.py::test_statistics_submodule_import_paths`
+  是一个断言"旧 SHIM 深路径仍可 import"的测试，随着本任务逐批删 SHIM 会逐个失效——这次把其中
+  `orthogonality` 那一行改成新路径；`ic_stability`/`fdr`/`dsr` 三行留到批次 4/5 删对应 SHIM 时
+  再改，目前仍指向仍然存在的旧路径，未提前改坏。
+- `tests/test_architecture.py::_CLI_DEEP_IMPORT_BASELINE` 同批次 2 的模式，把
+  `"evaluation.statistics.eval_directory"` 改名为 `"evaluation.statistics.audit.eval_directory"`
+  （`cli_commands/evaluation.py` 改用新路径后触发）。
+- 1 处新路径导入行超过 88 字符（`bridge_official.py:217`），按 ruff 建议括号换行修正。
+- 验收：改动相关测试 121 passed / 1 xfailed（xfail 是既有的、与本批次无关的基线用例）；
+  `tests/test_architecture.py` 27/27 保持通过；ruff 错误数逐文件对比批次 2 后的基线不增。

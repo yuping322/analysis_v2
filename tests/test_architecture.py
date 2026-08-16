@@ -696,7 +696,11 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     "data_quality.scoring_core", "data_quality.source_check",
     "data_quality.spot_check", "data_quality.validation",
     "evaluation.statistics.dimension_mapping",
-    "evaluation.statistics.eval_directory", "evaluation.statistics.facade",
+    "evaluation.statistics.facade",
+    # evaluation.statistics.audit.eval_directory: canonical home after the
+    # evaluation.statistics.eval_directory SHIM was removed 2026-08-16
+    # (evaluation 分层重构第 3 步)。
+    "evaluation.statistics.audit.eval_directory",
     "evaluation.statistics.factor_comparison.full_compare",
     "evaluation.statistics.factor_quality",
     # evaluation.statistics.ic.factor_correlation / .factor_returns: canonical

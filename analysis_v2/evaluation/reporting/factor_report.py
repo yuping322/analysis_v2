@@ -29,7 +29,7 @@ from analysis_v2.evaluation.statistics.data_validation import (
     print_validation_report,
     validate_factor_data,
 )
-from analysis_v2.evaluation.statistics.trace import TraceResult, trace_snapshot
+from analysis_v2.evaluation.statistics.audit.trace import TraceResult, trace_snapshot
 from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
 from analysis_v2.evaluation.statistics import (
     EvaluationResult,

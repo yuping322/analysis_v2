@@ -7,9 +7,9 @@ Uses:
   - analysis_v2.backtesting.comparison       (compare_strategies)
   - analysis_v2.backtesting.statistical_tests (bootstrap CI)
   - analysis_v2.backtesting.walk_forward      (walk-forward OOS)
-  - analysis_v2.evaluation.statistics.pit_audit (look-ahead audit)
+  - analysis_v2.evaluation.statistics.audit.pit_audit (look-ahead audit)
   - analysis_v2.evaluation.statistics.fast_batch_evaluator (IC evaluation)
-  - analysis_v2.evaluation.statistics.orthogonality (factor redundancy)
+  - analysis_v2.evaluation.statistics.ic.orthogonality (factor redundancy)
 
 Purpose: provide an independent cross-check against the self-contained
 backtest engine in verify/self_contained.py, using the project's
@@ -183,7 +183,7 @@ def run_pit_audit(
         {factor_name: {passed, ...}}
     """
     try:
-        from analysis_v2.evaluation.statistics.pit_audit import audit_factor_panel
+        from analysis_v2.evaluation.statistics.audit.pit_audit import audit_factor_panel
     except ImportError:
         print("  [WARN] pit_audit not available, skipping")
         return {}
@@ -214,7 +214,9 @@ def run_orthogonality(
 ) -> dict[str, dict]:
     """Factor correlation / redundancy analysis."""
     try:
-        from analysis_v2.evaluation.statistics.orthogonality import orthogonality_report
+        from analysis_v2.evaluation.statistics.ic.orthogonality import (
+            orthogonality_report,
+        )
     except ImportError:
         # Fallback: simple cross-sectional correlation
         print("  [WARN] orthogonality module not available, using fallback")
