@@ -562,6 +562,210 @@ unified_bt.py        17   risk_drawdown.py 11
 
 ---
 
+## 11. 执行结果记录（2026-08-16 实施，5 个 PR 全部完成）
+
+本节记录 `docs/reference/backtesting_refactor_prompt_20260816.md` 提示词
+按 §2 顺序实际执行后的结果，与本文档 §5/§8 的估算数字逐项对拍。
+
+### 11.1 PR#1 — 删 18 死名字 + `export.py`
+
+- 实际净删 **744 行**（`git diff --stat`: `7 files changed, 3 insertions(+), 747 deletions(-)`），
+  比 §5.1/§8.6 估的 -720 多约 24 行。差异来源：
+  - `risk_stress_test.py` 里 `ScenarioResult`（dataclass，本文档未列为死代码）在
+    `StressTestEngine` 删除后变成纯孤儿（只被 `StressTestEngine` 自身引用），
+    按 CLAUDE.md「清理因你的改动而未被使用的代码」一并删除，但保留仍被
+    `tests/risk/test_stress_scenarios.py` 使用的 `STRESS_SCENARIOS`。
+  - 随删除清理了 2 处编译期就能确定的孤儿 import（`attribution.py` 的
+    `scipy.stats as sp_stats`、`risk_position.py` 的
+    `compute_volatility_summary`）。
+  - 一次 `head -N` 截断操作误删了 `compute_sector_weights_from_holdings`
+    末尾的 `return` 语句（mypy 当场报 `Missing return statement`），已发现
+    并修复；这是本次唯一一次引入又自查修复的错误，记录以便复核。
+- `tests/test_architecture.py::ALLOWED_WRITE_PARQUET_FILES` 同步删除
+  `"backtesting/export.py"` 一行。
+- 验证：`tests/backtesting/ + tests/risk/ + tests/test_architecture.py`
+  199 passed / 2 failed（与改动前基线一致，两个失败是既有缺陷，见 §11.6）。
+
+### 11.2 PR#2 — 删 `walk_forward_v2.py` + `framework.py`
+
+- 实际净删 **622 行**（`5 files changed, 622 deletions(-)`），比 §8.6 估的
+  -600 略多（`framework.py` 实测 461 行，非本文档 §8.2 写的 447 行）。
+- 三个改动点均确认完成：`backtesting/__init__.py` 的 import + `__all__`
+  条目、`analysis_v2/__init__.py:138` 字符串懒导入表条目。
+  `rg '\bBacktestFramework\b' --type py` 复核 0 命中。
+- 验证：同 §11.1 范围，199 passed / 2 failed，无变化。
+
+### 11.3 PR#3 — 9 个 stub 的契约测试
+
+- 按真实现（非 stub）签名新增
+  `tests/risk/test_risk_position_contract.py`、
+  `tests/risk/test_risk_volatility_contract.py`，共 357 行、25 个测试用例。
+- **与 §8.3 的执行方式不同**：本文档原设想是先写测试固定语义、PR#4
+  再删 stub。实施时发现直接对当前（仍被 stub 遮蔽的）名字按真实签名调用
+  会在 PR#3 单独跑测试时产生 25 个真实失败（stub 与真实现的关键字参数
+  名几乎全不同，调用即 `TypeError`），违反"新增测试可以，失败数增加不行"
+  的验收要求。改用 `pytest.mark.xfail(strict=True)` 标记整个测试文件：
+  PR#3 提交时 25 个测试全部 xfailed（不计入 failed），PR#4 删除 stub 后
+  同一提交里移除 xfail 标记，25 个测试转为真正的 passed——`strict=True`
+  确保如果 PR#4 忘记移除标记，测试会以 XPASS 判定失败，起到强制勾稽的
+  作用。
+- 验证：199 passed / 2 failed / 25 xfailed。
+
+### 11.4 PR#4 — 删 stub 段，恢复真实现
+
+- `risk_position.py` 删 24 行（L214-236 stub 段），`risk_volatility.py`
+  删 39 行（L222-259 stub 段）。`kelly_criterion` 验证 `co_firstlineno`
+  回到 3 参版本（`win_rate, win_loss_ratio, fraction=1.0`）。
+- 连带修复按 §8.4 预期发生：
+  - `risk_volatility.compute_volatility` 内部调用
+    `compute_volatility_from_prices(prices=..., high=..., low=..., ...)`
+    此前因 stub 签名只有 `(prices, window)` 而 `TypeError`，现在正确解析。
+  - `cli_commands/backtest.py` 两处 `kelly_criterion(win_rate=...,
+    fraction=...)` 调用此前 `TypeError`；实跑
+    `analysis-v2 backtest risk size --win-rate 0.55 --avg-win 0.03
+    --avg-loss 0.02` 确认不再崩，输出 `Kelly Fraction: 0.2500`
+    （手算 (0.55×1.5-0.45)/1.5=0.25 一致）。
+  - `risk_position.py::volatility_target_position` 的连带修复条目在
+    PR#1 已随死代码一起删除，PR#4 无需重复处理（§2 提示词已预警此交集）。
+- PR#3 的 25 个 xfail 标记同步移除，全部转为真实 passed；其中
+  `compute_volatility_summary` 一处测试断言按真实返回类型
+  （`VolatilityResult`，非 plain dict）做了修正（无 `.keys()`，改用
+  `result["volatility"]` 式取值）。
+- 验证：224 passed / 2 failed（199 + 25 xfailed→passed，failed 数不变）。
+
+### 11.5 PR#5 — `runner.py` 两个吞异常分支（本文档 §8.4 归入"附带修复"，
+提示词单列为可选 PR#5，已完成，非可选跳过）
+
+- 复现确认 §6.3 描述的失效模式：`tests/backtesting/test_engine_realistic.py
+  ::test_engine_sparse` 此前只断言 `r.config.engine == "sparse"`，实际
+  `equity_curve`/`daily_returns` 恒为空——`_run_sparse_backtest` 调用
+  `run_sparse_backtest` 时漏传必填的 `factor` 且多传一个该函数不接受的
+  `config=`；`_run_daily_hold_backtest` 调用 `daily_hold_backtest` 时三个
+  参数名全错（`ohlcv`→应为 `close`，`signal_list`→应为 `signals`，且多传
+  `config=`，该函数无 `**kwargs` 兜底）。两处 `TypeError` 均被
+  `except (ImportError, TypeError)` 静默吞掉。mypy 在这两处本来就能静态
+  检出（3 条 `call-arg` 错误），改动前 baseline 里已经存在，只是没人处理。
+- 选择"修好参数让分支真正工作"（§2 给的两个选项之一）：
+  - `_run_sparse_backtest` 新增 `factor` 形参并正确透传；`BacktestRunner.
+    run()` 的 `engine="sparse"` 分派同步把 `factor` 带下去；`except` 收窄
+    为只捕获 `ImportError`（`single_factor_backtest` 硬依赖 vectorbt，
+    这是合理的可选依赖降级，`TypeError` 不再被吞）。
+  - `_run_daily_hold_backtest` 改用正确参数名并从 `config` 正确映射字段，
+    去掉整个 try/except（该函数是纯 Python 实现，不依赖 vectorbt）。
+  - `BacktestRunner.run(signals=...)` 直接传掩码、不带 `factor` 的路径
+    确认目前无可用语义（`run_sparse_backtest` 内部委托
+    `single_factor_backtest` 排序，需要真实 factor 值），明确抛
+    `NotImplementedError` 说明原因，不再静默返回空。
+- 新增 `tests/test_backtest_runner.py::TestSparseAndDailyHoldDispatch`
+  三个测试，用正确形状（date×symbol MultiIndex）的 ohlcv 锁定：sparse
+  引擎产出非空 equity、daily_hold 产出非空 equity、`signals=`（无
+  factor）路径抛 `NotImplementedError`。
+- **未按原计划强化 `test_engine_realistic.py::test_engine_sparse` 的弱
+  断言**：该测试用的 `ohlcv` fixture 是 date/symbol 作为普通列 +
+  RangeIndex（非 MultiIndex）的形状，`data_prep.py::prepare_close` 对
+  这种形状会产出错位的单列结果（`ohlcv[["close"]]`，未按 symbol
+  展开）——这是一个独立于本次 stub/异常清理的、`data_prep.py` 里更早
+  就存在的形状处理缺陷。强化该测试的断言会因为这个无关缺陷而失败，
+  于是改为在 `tests/test_backtest_runner.py` 用正确形状的 fixture
+  单独验证（§11.5 上一条），`test_engine_realistic.py` 保持原样未改动。
+  该缺陷记录在此供后续排期，不在本次改动范围内处理。
+- mypy 对 `runner.py` 的检查净减少 3 条 `call-arg` 错误（都是本次修的），
+  无新增错误。
+- 验证：`tests/backtesting/ + tests/risk/ + tests/test_architecture.py`
+  单独仍是 224 passed / 2 failed（不变，本 PR 未动这三个目录下的既有
+  测试）；加上 `tests/test_backtest_runner.py`（5 个既有 + 3 个新增）和
+  `tests/test_backtest_runner_types.py`（3 个既有）合计 235 passed /
+  2 failed——本 PR 净新增的是那 3 个新测试，其余数字变化只是把
+  `test_backtest_runner*.py` 也纳入了这次的运行范围。
+
+### 11.6 两个既有失败（全程不变，未处理，按 §0/§5 要求原样保留）
+
+| 测试 | 失败原因 | 处理 |
+|---|---|---|
+| `test_engine_realistic.py::TestEngineSwitch::test_engine_vectorbt` | `pandas` 新版本废弃 `'M'` offset 别名（需改 `'ME'`），跑 `vectorbt` 引擎时触发 | 与本次 stub/死代码清理无关，未处理 |
+| `test_risk_benchmark.py::test_capture_ratios_negative_correlation` | `assert down > 0` 实际拿到 `-0.7999...`，提示词 §0 明确点名的既有断言错误 | 按提示词 §5.3 要求不处理 |
+
+### 11.7 `tests/strategies/` + `tests/evaluation/` 对拍
+
+跑 `pytest tests/strategies/ tests/evaluation/`：22 failed / 1430 passed /
+39 skipped。核对后与本次改动无关——`grep` 确认这两个目录下的测试均不
+引用 `BacktestFramework`/`backtesting.framework`/`backtesting.export`/
+`walk_forward_v2`/`risk_position`/`risk_volatility`/`BacktestRunner`，
+本次 5 个 PR 未触碰任何它们依赖的代码路径。
+
+### 11.8 文档本身的偏差
+
+- 提示词引用的 `docs/refactor_backlog_review_20260816.md` 在仓库里不存在
+  （截至本次执行），未能核对其中的 "R1/R2" 内容；已实测的审计结论以
+  本文档 + 提示词 §0 的实测命令为准。
+- `framework.py` 实测 461 行，本文档 §8.2 写的是 447 行；已在 §11.2
+  更正。
+
+### 11.9 rebase 到最新 `origin/main`（合并另一支并行的分层重构）
+
+5 个 PR 完成并推送后，发现 `origin/main` 已并行推进了一批 tach 分层违规
+清零重构（`f5e926d`/`13f86d1` 等 11 个提交），与本次改动在
+`execution.py`/`risk_position.py`/`backtesting/__init__.py` 上有真实的
+文件重叠。执行 `git rebase origin/main`，逐个冲突手动核对，而非无脑
+"选一边"：
+
+- **`execution.py` 死代码判断需要撤回**：本文档 §5.1 把
+  `ST_PRICE_LIMIT_PCT` 判为死代码，删除时顺带保留了同文件里
+  `identify_stock_type`/`check_price_limit`（这两个当时判断不属于死代码，
+  未处理）。`origin/main` 的重构证明了这两个函数**确实有生产消费者**
+  （`evaluation/pool_filters.py` 按协议 A1.1 复用涨跌停判定），并已把
+  它们连同 `ST_PRICE_LIMIT_PCT`、板块阈值常量整体下沉到新建的
+  `analysis_v2/indicators/price_limit.py`（Layer 1），解决的正是
+  "评估层要复用回测层代码导致 tach 反向依赖违规、此前靠函数体内延迟
+  import 遮掩"的问题。冲突解决：采纳 `origin/main` 版本，本次改动对
+  `execution.py` 净贡献归零（`ST_PRICE_LIMIT_PCT` 也已随整体搬迁，新
+  位置里同样零引用，但那是下一个任务的范围，不在本次清理）。
+- **`risk_position.py`**：`atr_position_size`（本文档判定的死代码，
+  PR#1 删除）内部有一行 `from ..core.data_context import
+  DataSourceContext`，`origin/main` 把它改成了
+  `from ..data.context import DataSourceContext`（`DataSourceContext`
+  从 `core/data_context.py` 搬回 `data/context.py`，见 tach 分诊文档
+  C-3）。冲突解决：采纳"函数整体删除"（PR#1 的判断在最新 `origin/main`
+  上复核依然成立——`atr_position_size`/`volatility_target_position`
+  全仓库零引用），这行 import 路径改动随函数删除一并消失。
+- **`backtesting/__init__.py`**：两边改动的是不相交的区域（我方删
+  `BacktestFramework` 相关行，对方新增跨层注入点代码），Git 自动合并
+  成功，无需手动处理。
+- **rebase 揭示的 3 处连带问题**（均已修复，squash 回对应 PR 的提交，
+  未产生额外的独立提交）：
+  1. PR#3 新增的 `tests/risk/test_risk_volatility_contract.py` 里
+     `from analysis_v2.core.data_context import DataSourceContext`
+     随 `DataSourceContext` 搬迁需要同步改成
+     `from analysis_v2.data.context import DataSourceContext`
+     （`ModuleNotFoundError`，rebase 后第一次跑测试即发现）。
+  2. `tests/test_architecture.py::
+     ALLOWED_REPO_WIDE_LEGACY_DATA_REFERENCE_FILES` 白名单里的
+     `"analysis_v2/backtesting/risk_position.py"` 一条，在 PR#1 删除
+     `atr_position_size`（内含对 `analysis_v2.data` 的引用）后失效——
+     该文件已不再引用 `analysis_v2.data`，白名单条目变得"名不副实"，
+     被 `test_no_new_repo_wide_legacy_data_references` 门禁检测到并
+     要求同步收紧，遂移除。
+  3. `runner.py::_to_unified_result` 里 `if isinstance(returns, list):`
+     防御性分支，PR#5 修好 `_run_daily_hold_backtest` 的调用 bug 后
+     mypy 新报了 `unreachable`（此前该函数体内的 `call-arg` 类型错误
+     级联掩盖了 mypy 对这条分支的可达性分析，属于跟本次任务同一性质的
+     "一个 bug 掩盖了另一个"）。核实这条分支在当前所有调用点下确实不
+     可达（`BacktestResult.equity_curve` 是 `list[float]`、无
+     `daily_returns` 字段），但保留它是为了防御未来其他调用方以
+     `dict` 形式传入 `daily_returns` 为 `list` 的 `raw_result`——不是
+     真正的死代码，加 `# type: ignore[unreachable]` 并注明原因，而非
+     删除。
+- 验证：rebase + 3 处修复后，`tests/backtesting/ + tests/risk/ +
+  tests/test_architecture.py + tests/test_backtest_runner*.py`
+  235 passed / 2 failed（与 rebase 前一致）；`tests/strategies/ +
+  tests/evaluation/` 22 failed / 1430 passed / 39 skipped（与 rebase
+  前完全一致）；`uv run tach check` 全部通过（未破坏 `origin/main`
+  刚完成的分层清零）；ruff/mypy 对本次触碰的全部文件逐个跟
+  `origin/main` 基线对比，只有预期内的（stub/吞异常相关）错误消失，
+  无新增。
+
+---
+
 ## 附录 A：每模块状态总表
 
 | 模块 | ib-int | ob | 死 | 仅内部 | 被外用 | 状态 |

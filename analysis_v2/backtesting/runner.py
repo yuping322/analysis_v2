@@ -130,7 +130,10 @@ class BacktestRunner:
         if cfg.engine == "sparse" and factor is not None:
             direction = kwargs.pop("direction", "long")
             mask = _factor_to_signal_mask(factor, n_quantiles, direction)
-            return self._run_sparse_backtest(ohlcv, mask, cfg, benchmark, **kwargs)
+            return self._run_sparse_backtest(
+                ohlcv, mask, cfg, benchmark,
+                factor=factor, n_quantiles=n_quantiles, direction=direction, **kwargs,
+            )
 
         if factor is not None:
             return self._run_quantile_backtest(ohlcv, factor, cfg, benchmark, n_quantiles, **kwargs)
@@ -207,28 +210,53 @@ class BacktestRunner:
         signals: pd.DataFrame,
         config: BacktestConfig,
         benchmark: pd.Series | None = None,
+        factor: pd.DataFrame | pd.Series | None = None,
         **kwargs: Any,
     ) -> UnifiedBacktestResult:
-        """稀疏信号回测（stub - 实际包装现有实现）。"""
-        try:
-            from analysis_v2.backtesting.sparse_signal import (  # noqa: PLC0415
-                run_sparse_backtest as _sparse_backtest,
-            )
+        """稀疏信号回测：包装 sparse_signal.py::run_sparse_backtest。
 
+        run_sparse_backtest 内部委托给 single_factor_backtest 做排序/分档，
+        因此需要一个 factor（不只是 signals 掩码）。``signals is not None``
+        直接调用路径（BacktestRunner.run(signals=...)）目前没有可用的
+        factor 语义，还未接入——明确报错而不是静默返回空结果。
+        """
+        if factor is None:
+            msg = (
+                "_run_sparse_backtest requires `factor` to drive quantile "
+                "ranking (run_sparse_backtest delegates to "
+                "single_factor_backtest). BacktestRunner.run(signals=...) "
+                "without a factor is not wired up yet."
+            )
+            raise NotImplementedError(msg)
+
+        from analysis_v2.backtesting.sparse_signal import (  # noqa: PLC0415
+            run_sparse_backtest as _sparse_backtest,
+        )
+
+        try:
             result = _sparse_backtest(
                 ohlcv=ohlcv,
+                factor=factor,
+                factor_name=kwargs.pop("factor_name", "factor"),
                 signal_mask=signals,
-                config=config,
+                n_quantiles=kwargs.pop("n_quantiles", 5),
+                direction=kwargs.pop("direction", "long"),
+                initial_capital=config.initial_capital,
+                commission=config.commission,
+                slippage=config.slippage,
+                risk_free_rate=config.risk_free_rate,
                 benchmark=benchmark,
                 **kwargs,
             )
-            return self._to_unified_result(result, config)
-        except (ImportError, TypeError):
+        except ImportError:
+            # vectorbt is an optional dependency; single_factor_backtest
+            # requires it even for the "sparse" engine.
             return UnifiedBacktestResult(
                 equity_curve=pd.Series(dtype=float),
                 daily_returns=pd.Series(dtype=float),
                 config=config,
             )
+        return self._to_unified_result(result, config)
 
     def _run_daily_hold_backtest(
         self,
@@ -238,25 +266,25 @@ class BacktestRunner:
         benchmark: pd.Series | None = None,
         **kwargs: Any,
     ) -> UnifiedBacktestResult:
-        """Daily holding 回测（stub）。"""
-        try:
-            from analysis_v2.backtesting.sparse_signal import (  # noqa: PLC0415
-                daily_hold_backtest as _hold_backtest,
-            )
+        """Daily holding 回测：包装 sparse_signal.py::daily_hold_backtest（纯 Python，不需要 vectorbt）。"""
+        from analysis_v2.backtesting.data_prep import prepare_close  # noqa: PLC0415
+        from analysis_v2.backtesting.sparse_signal import (  # noqa: PLC0415
+            daily_hold_backtest as _hold_backtest,
+        )
 
-            result = _hold_backtest(
-                ohlcv=ohlcv,
-                signal_list=signal_list,
-                config=config,
-                **kwargs,
-            )
-            return self._to_unified_result(result, config)
-        except (ImportError, TypeError):
-            return UnifiedBacktestResult(
-                equity_curve=pd.Series(dtype=float),
-                daily_returns=pd.Series(dtype=float),
-                config=config,
-            )
+        close = prepare_close(ohlcv)
+        result = _hold_backtest(
+            close=close,
+            signals=signal_list,
+            initial_capital=config.initial_capital,
+            commission_rate=config.commission,
+            stamp_tax_rate=config.stamp_tax,
+            benchmark=benchmark,
+            risk_free_rate=config.risk_free_rate,
+            enforce_t_plus_1=config.t_plus_1,
+            **kwargs,
+        )
+        return self._to_unified_result(result, config)
 
     def _to_unified_result(
         self,
@@ -280,8 +308,11 @@ class BacktestRunner:
             returns = equity.pct_change().fillna(0)
         else:
             returns = raw.get("daily_returns", pd.Series(dtype=float))
-        if isinstance(returns, list):
-            returns = pd.Series(returns)
+        # raw_result: Any — mypy narrows `returns` from this call's actual
+        # inputs and flags this defensive branch unreachable; keep it since
+        # a future engine's dict payload could still put a list here.
+        if isinstance(returns, list):  # type: ignore[unreachable]
+            returns = pd.Series(returns)  # type: ignore[unreachable]
 
         metrics = calculate_metrics(
             returns=returns,

@@ -80,7 +80,6 @@ from analysis_v2.indicators.price_limit import (
     identify_stock_type,
 )
 from analysis_v2.backtesting.runner import BacktestRunner
-from analysis_v2.backtesting.framework import BacktestFramework
 from analysis_v2.backtesting.market_impact import (
     estimate_market_impact,
     estimate_market_impact_series,
@@ -266,8 +265,6 @@ __all__ = [
     "rolling_ic_weights",
     "BacktestConfig",
     "BacktestRunner",
-    # High-level framework
-    "BacktestFramework",
     "BacktestMetrics",
     "BacktestResult",
     # Validation
