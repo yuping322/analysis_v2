@@ -108,8 +108,11 @@ class TestIssue3DividendShift:
         from analysis_v2.factors.portfolio_dividend import DividendGrowth3yFactor
 
         source = inspect.getsource(DividendGrowth3yFactor.compute)
-        assert "int(252 * 3)" in source, (
-            "未使用 int(252 * 3) — buggy 版本是 int(365 * 5 / 7)"
+        # 断言 252 * 3 而不是 int(252 * 3)：ruff 去掉了对整数字面量多余的
+        # int() 包裹，值不变（756）。真正的数值契约由 test_shift_value_is_756
+        # 覆盖，这里只守住"不是 365 * 5 / 7 那个 buggy 版本"。
+        assert "252 * 3" in source, (
+            "未使用 252 * 3 — buggy 版本是 int(365 * 5 / 7)"
         )
         # 确保 365 不是出现在旧位置
         body = source.split("def compute")[1]
