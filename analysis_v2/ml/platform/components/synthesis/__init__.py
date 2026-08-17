@@ -21,18 +21,18 @@ if TYPE_CHECKING:
 
 # ── Vendored module functions ──────────────────────────────────────────
 
-from analysis_v2.ml.platform.components.synthesis.intra_family import (
-    equal_rank_score,
-    pc1_score_with_sign_anchor,
-    ridge_family_score,
-    stack_family_scores_oof,
-)
 from analysis_v2.ml.platform.components.synthesis.cross_family import (
     CrossFamilyModel,
     predict_alpha_linear,
 )
 from analysis_v2.ml.platform.components.synthesis.horizon_calibration import (
     HorizonCalibrationModule,
+)
+from analysis_v2.ml.platform.components.synthesis.intra_family import (
+    equal_rank_score,
+    pc1_score_with_sign_anchor,
+    ridge_family_score,
+    stack_family_scores_oof,
 )
 from analysis_v2.ml.platform.components.synthesis.regime_overlay import (
     DiscreteRegimeOverlay,

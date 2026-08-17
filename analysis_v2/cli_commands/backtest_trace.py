@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
 
 from analysis_v2.core.config import TEMP_BACKTEST_DIR
 

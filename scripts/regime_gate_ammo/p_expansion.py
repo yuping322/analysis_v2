@@ -19,25 +19,30 @@ Outputs to data_cache/temp/evaluation/regime_gate_ammo/exp_<run_id>/:
 from __future__ import annotations
 
 import argparse
-import json
 import logging
 import sys
 from datetime import datetime
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import (  # noqa: E402
-    DEFAULT_END, DEFAULT_START,
-    Manifest, ensure_run_dir, git_sha, make_run_id,
-    load_market_panel, write_json, write_text,
+from common import (
+    DEFAULT_END,
+    DEFAULT_START,
+    Manifest,
+    ensure_run_dir,
+    git_sha,
+    load_market_panel,
+    make_run_id,
+    write_json,
+    write_text,
 )
-from expansion_signals import (  # noqa: E402
-    EXPANSION_CANDIDATES, EXPANSION_FREEZE_RULES,
+from expansion_signals import (
+    EXPANSION_CANDIDATES,
+    EXPANSION_FREEZE_RULES,
 )
-from p0_health_scan import assess_series  # noqa: E402
+from p0_health_scan import assess_series
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +59,7 @@ def run_p0(start: str, end: str, run_dir: Path) -> dict:
         logger.info("[P0-exp] building %s ...", name)
         try:
             s = builder(start, end)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             logger.warning("[P0-exp] %s build error: %s", name, e)
             s = pd.Series(dtype=float)
         verdict = assess_series(name, s, lag)
@@ -65,7 +70,7 @@ def run_p0(start: str, end: str, run_dir: Path) -> dict:
             try:
                 s.to_frame(name).to_parquet(sp)
                 results["series_cache"][name] = str(sp)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 logger.warning("[P0-exp] save %s failed: %s", name, e)
         if verdict["verdict"] == "PASS":
             survivors.append(name)
@@ -259,7 +264,7 @@ def _compute_gate_metrics(
     off_days = int(off.sum())
     if on_days == 0 or off_days == 0:
         return {
-            "n_total": int(len(common)), "n_on": on_days, "n_off": off_days,
+            "n_total": len(common), "n_on": on_days, "n_off": off_days,
             "on_minus_off": None, "hit_rate": None,
             "fpr": None, "fnr": None, "yearly": {},
         }
@@ -291,7 +296,7 @@ def _compute_gate_metrics(
             "n_off": int(mask_off.sum()),
         }
     return {
-        "n_total": int(len(common)), "n_on": on_days, "n_off": off_days,
+        "n_total": len(common), "n_on": on_days, "n_off": off_days,
         "on_ret_ann": round(on_ret, 4),
         "off_ret_ann": round(off_ret, 4),
         "on_minus_off": round(on_minus_off, 4),
@@ -372,7 +377,7 @@ def run_p2(
                     }, axis=1).dropna()
                     df["year"] = df.index.year
                     df.to_csv(csv_path)
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:
                     logger.warning("[P2-exp] csv save %s failed: %s", p, e)
 
         # Aggregate: per plan §6 P2, '三代理方向打架 → 淘汰'

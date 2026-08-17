@@ -70,18 +70,18 @@ def main():
     has_some = {f: d for f, d in results.items() if d["n_dates"] < 30}
     truly_none = fail_factors - set(results.keys())
 
-    print(f"\n=== RESULTS ===")
+    print("\n=== RESULTS ===")
     print(f"  >= 30 dates (can evaluate): {len(has_enough)}")
     print(f"  < 30 dates (too few):       {len(has_some)}")
     print(f"  0 dates (truly no data):    {len(truly_none)}")
 
     # Show samples
     if has_enough:
-        print(f"\n  Sample >= 30 dates:")
+        print("\n  Sample >= 30 dates:")
         for f, d in sorted(has_enough.items(), key=lambda x: -x[1]["n_dates"])[:10]:
             print(f"    {f}: {d['first_date']} ~ {d['last_date']} ({d['n_dates']} dates)")
     if has_some:
-        print(f"\n  Sample < 30 dates:")
+        print("\n  Sample < 30 dates:")
         for f, d in sorted(has_some.items(), key=lambda x: -x[1]["n_dates"])[:10]:
             print(f"    {f}: {d['first_date']} ~ {d['last_date']} ({d['n_dates']} dates)")
 

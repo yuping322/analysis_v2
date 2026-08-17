@@ -13,16 +13,16 @@ from __future__ import annotations
 
 import json
 import time
-import sys
+
 import numpy as np
 import pandas as pd
 
+import analysis_v2.factors.capital_gain_overhang
+import analysis_v2.factors.cpv
 import analysis_v2.factors.jk2bt  # noqa
-import analysis_v2.factors.cpv  # noqa
-import analysis_v2.factors.capital_gain_overhang  # noqa
-from analysis_v2.factors import FactorRegistry
-from analysis_v2.data.context import DataSourceContext
 from analysis_v2.core import FactorCache
+from analysis_v2.data.context import DataSourceContext
+from analysis_v2.factors import FactorRegistry
 
 START = "2018-01-01"
 END = "2025-12-31"
@@ -159,7 +159,7 @@ def backtest(
         else:
             ic = np.nan
         ic_list.append(ic)
-        trades.append({"date": str(d.date()), "n": int(len(picks)), "ic": round(float(ic) if not np.isnan(ic) else 0, 4)})
+        trades.append({"date": str(d.date()), "n": len(picks), "ic": round(float(ic) if not np.isnan(ic) else 0, 4)})
 
     daily_ret = daily_ret.dropna()
     if len(daily_ret) < 20:
@@ -265,7 +265,6 @@ def main():
     print(f"\n  Total: {elapsed:.0f}s")
 
     # Save
-    import json
     out = {"elapsed_seconds": elapsed, "config": {"start": START, "end": END,
            "max_symbols": MAX_SYMBOLS, "proxy_factors": PROXY_FACTORS},
            "results": results}

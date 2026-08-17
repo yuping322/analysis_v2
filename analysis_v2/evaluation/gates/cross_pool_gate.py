@@ -55,6 +55,7 @@ class CrossPoolGate(Gate):
         except Exception:
             pass
         from pathlib import Path
+
         from analysis_v2.core.config import MARKET_DATA_DIR
         p = Path(MARKET_DATA_DIR) / universe / "close.parquet"
         if p.exists():
@@ -248,7 +249,7 @@ class CrossPoolGate(Gate):
             evidence={
                 "pool_matrix": pool_matrix,
                 "rank_correlation": rank_correlation,
-                "cross_pool_corr": cross_pool_corr if cross_pool_corr else {},
+                "cross_pool_corr": cross_pool_corr or {},
                 "pool_n_stocks": pool_n_stocks,
                 "n_valid_pools": n_valid,
                 "sign_consistent": sign_consistent,

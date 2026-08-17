@@ -11,10 +11,18 @@ Hold-Out Validation: Vectorized version.
 Speed: vectorized panel computations, ~5min total.
 """
 
-import pandas as pd, numpy as np, warnings, os, time, json, sys
+import json
+import os
+import time
+import warnings
 from pathlib import Path
+
+import numpy as np
+import pandas as pd
 from sklearn.linear_model import LogisticRegression
+
 from analysis_v2.core import FactorCache
+
 warnings.filterwarnings("ignore")
 np.random.seed(42)
 
@@ -49,24 +57,24 @@ def build_factor_panel(start="2018-01-01", end="2026-06-30"):
     print(f"[{time.time()-T0:.1f}s] Loading market panel {start} to {end}...")
     cache = FactorCache()
     mp = cache.load_market_panel(start, end)
-    
+
     close = mp["close"]
     volume = mp["volume"]
     amount = mp["amount"]
     high = mp["high"]
     low = mp["low"]
-    
+
     print(f"[{time.time()-T0:.1f}s] Panel: {close.shape[0]} dates, {close.shape[1]} symbols")
-    
+
     # Per-stock returns
     ret = close.pct_change()
-    
+
     print(f"[{time.time()-T0:.1f}s] Computing returns...")
     ret_5d = close.pct_change(5)
     ret_10d = close.pct_change(10)
     ret_20d = close.pct_change(20)
     ret_60d = close.pct_change(60)
-    
+
     print(f"[{time.time()-T0:.1f}s] Computing vol/skew/kurt...")
     vol_5d = ret.rolling(5).std()
     vol_10d = ret.rolling(10).std()
@@ -74,7 +82,7 @@ def build_factor_panel(start="2018-01-01", end="2026-06-30"):
     vol_60d = ret.rolling(60).std()
     skew_20d = ret.rolling(20).skew()
     kurt_20d = ret.rolling(20).kurt()
-    
+
     print(f"[{time.time()-T0:.1f}s] Computing volume-based factors...")
     tvma6 = volume / volume.rolling(6).mean()
     vstd10 = volume.rolling(10).std()
@@ -82,29 +90,29 @@ def build_factor_panel(start="2018-01-01", end="2026-06-30"):
     davol5 = amount.rolling(5).mean()
     davol10 = amount.rolling(10).mean()
     davol20 = amount.rolling(20).mean()
-    
+
     print(f"[{time.time()-T0:.1f}s] Computing price-level factors...")
     ma10 = close.rolling(10).mean()
     ma20 = close.rolling(20).mean()
     ma60 = close.rolling(60).mean()
     bias10 = close / (ma10 + EPS) - 1.0
     bias60 = close / (ma60 + EPS) - 1.0
-    
+
     price_1m = ret_20d.copy()
     price_1y = close.pct_change(250)
-    
+
     roc6 = close.pct_change(6)
     roc12 = close.pct_change(12)
     roc60 = close.pct_change(60)
     roc120 = close.pct_change(120)
-    
+
     high_250 = close.rolling(250).max()
     fifty_two_week_close_rank = close / (high_250 + EPS)
-    
+
     mac10 = ma10 / ma10.shift(1) - 1.0
     mac20 = ma20 / ma20.shift(1) - 1.0
     mac60 = ma60 / ma60.shift(1) - 1.0
-    
+
     # ATR
     print(f"[{time.time()-T0:.1f}s] Computing ATR...")
     tr = pd.DataFrame(
@@ -116,19 +124,19 @@ def build_factor_panel(start="2018-01-01", end="2026-06-30"):
     atr6 = tr.rolling(6).mean()
     atr14 = tr.rolling(14).mean()
     atr_ratio = atr14 / (close + EPS)
-    
+
     # money_flow_20 (simplified — single-day MFI proxy)
     mf = (close - low) / (high - low + EPS) * volume
     money_flow_20 = mf.rolling(20).mean()
-    
+
     # MFI14 (simplified)
     pos_flow = mf.where(ret > 0, 0).rolling(14).sum()
     neg_flow = mf.where(ret < 0, 0).rolling(14).sum()
     mfi14 = 100 - 100 / (1 + pos_flow / (neg_flow + EPS))
-    
+
     # Stack to long format (date, instrument, factor_value)
     print(f"[{time.time()-T0:.1f}s] Stacking to long format...")
-    
+
     factor_names = [
         "VOL5","VOL10","VOL20","TVMA6","VSTD10","VSTD20",
         "BIAS10","BIAS60","money_flow_20","Price1M","Price1Y",
@@ -137,7 +145,7 @@ def build_factor_panel(start="2018-01-01", end="2026-06-30"):
         "MAC10","MAC20","MAC60","MFI14","atr_ratio",
         "ret_5d","ret_10d","ret_20d","ret_60d","vol_5d","vol_10d","vol_20d","vol_60d","skew_20d","kurt_20d"
     ]
-    
+
     factor_dfs = [
         vol_5d, vol_10d, vol_20d, tvma6, vstd10, vstd20,
         bias10, bias60, money_flow_20, price_1m, price_1y,
@@ -146,27 +154,27 @@ def build_factor_panel(start="2018-01-01", end="2026-06-30"):
         mac10, mac20, mac60, mfi14, atr_ratio,
         ret_5d, ret_10d, ret_20d, ret_60d, vol_5d, vol_10d, vol_20d, vol_60d, skew_20d, kurt_20d
     ]
-    
+
     stacked = []
     for name, df in zip(factor_names, factor_dfs):
         s = df.stack().rename(name)
         s.index.names = ["trade_date", "instrument"]
         stacked.append(s)
-    
+
     factors_long = pd.concat(stacked, axis=1).reset_index()
     factors_long["date_str"] = pd.to_datetime(factors_long["trade_date"]).dt.strftime("%Y-%m-%d")
-    
+
     # Add close
     close_long = close.stack().rename("close")
     close_long.index.names = ["trade_date", "instrument"]
     close_long = close_long.reset_index()
     close_long["date_str"] = pd.to_datetime(close_long["trade_date"]).dt.strftime("%Y-%m-%d")
     close_long = close_long[["instrument","date_str","close"]]
-    
+
     fp = factors_long.merge(close_long, on=["instrument","date_str"], how="left")
     fp = fp.dropna(subset=["close"])
     print(f"[{time.time()-T0:.1f}s] Final panel: {len(fp):,} rows, {fp['date_str'].nunique()} dates, {fp['instrument'].nunique()} symbols")
-    
+
     return fp
 
 # ============================================================
@@ -237,7 +245,7 @@ def run_bt(dates, fp, close_lk, date_grps, reg_lk, factor_cols,
         sr = sent_lk.get(date, "normal") if sent_lk else "normal"
         q = qlk.get(date, 3) if qlk else 3
         ir = (i % freq == 0)
-        
+
         t = 1.0
         if exp_type == "sent_only":
             t = SENT_EXP.get(sr, 1.0)
@@ -273,7 +281,7 @@ def run_bt(dates, fp, close_lk, date_grps, reg_lk, factor_cols,
                 t = min(t, 0.5)
         elif exp_type == "passive":
             t = 1.0
-        
+
         ret = 0.0
         if hd:
             rs = []
@@ -286,9 +294,9 @@ def run_bt(dates, fp, close_lk, date_grps, reg_lk, factor_cols,
                     hd.pop(inst, None)
             if rs:
                 ret = float(np.mean(rs)) * ce
-        
+
         pv *= 1.0 + ret
-        
+
         if ir:
             if t <= 0 or date not in date_grps or len(date_grps[date]) < 50:
                 hd.clear()
@@ -315,9 +323,9 @@ def run_bt(dates, fp, close_lk, date_grps, reg_lk, factor_cols,
                 else:
                     hd.clear()
                     ce = 0.0
-        
+
         rows.append({"date": date, "port_val": round(pv, 2), "target_exp": ce})
-    
+
     eq_arr = np.array([r["port_val"] for r in rows])
     rets = np.diff(eq_arr) / eq_arr[:-1]
     ar = float(np.mean(rets) * 252)
@@ -327,7 +335,7 @@ def run_bt(dates, fp, close_lk, date_grps, reg_lk, factor_cols,
     dd_arr = cum / np.maximum.accumulate(cum) - 1
     md = float(np.min(dd_arr))
     low_exp = (pd.DataFrame(rows)["target_exp"] < 0.99).sum() / len(rows)
-    
+
     return {"sharpe": sp, "ann_ret": ar, "max_dd": md, "calmar": ar/abs(md) if md < 0 else 99,
             "total_ret": float(cum[-1] - 1), "n_days": len(dates), "intervention_pct": low_exp}
 
@@ -385,14 +393,14 @@ def run_pa_crash(dates, close_lk, breadth, base_exposure_series=None):
     ce = 0.0
     rows = []
     crash_exp = pa_crash_exposure(breadth)
-    
+
     for i, date in enumerate(dates):
         # Base exposure from Layer 2 (if provided), else 1.0
         base_exp = float(base_exposure_series.get(date, 1.0)) if base_exposure_series is not None else 1.0
         # Crash overlay: minimum of crash_exp and base_exp
         crash_e = float(crash_exp.get(date, 1.0) if hasattr(crash_exp, 'get') else crash_exp.iloc[i] if i < len(crash_exp) else 1.0)
         target_exp = min(base_exp, crash_e)
-        
+
         ret = 0.0
         if hd:
             rs = []
@@ -405,9 +413,9 @@ def run_pa_crash(dates, close_lk, breadth, base_exposure_series=None):
                     hd.pop(inst, None)
             if rs:
                 ret = float(np.mean(rs)) * ce
-        
+
         pv *= 1.0 + ret
-        
+
         # Rebalance daily (Layer 1 = daily)
         if target_exp <= 0 or date not in date_grps_global or len(date_grps_global[date]) < 50:
             hd.clear()
@@ -433,9 +441,9 @@ def run_pa_crash(dates, close_lk, breadth, base_exposure_series=None):
             else:
                 hd.clear()
                 ce = 0.0
-        
+
         rows.append({"date": date, "port_val": round(pv, 2), "target_exp": ce})
-    
+
     eq_arr = np.array([r["port_val"] for r in rows])
     rets = np.diff(eq_arr) / eq_arr[:-1]
     ar = float(np.mean(rets) * 252)
@@ -490,7 +498,7 @@ def main():
     fp["prem_quintile"] = fp["prem_quintile"].fillna(3).astype(int)
     print(f"  Regime states: {fp['regime'].value_counts().to_dict()}")
     print(f"  Sentiment available: {fp['sent_regime'].notna().sum():,} rows ({fp['sent_regime'].notna().mean()*100:.1f}%)")
-    
+
     close_lk_global = {}
     for _, r in fp.iterrows():
         close_lk_global[(r["instrument"], r["date_str"])] = float(r["close"])
@@ -499,23 +507,23 @@ def main():
     sent_lk = {k: (v if pd.notna(v) else "normal") for k, v in zip(fp["date_str"], fp["sent_regime"])}
     qlk = {k: int(v) if pd.notna(v) else 3 for k, v in zip(fp["date_str"], fp["prem_quintile"])}
     factor_cols = [c for c in fp.columns if c not in ("instrument","trade_date","close","date_str","regime","sent_regime","prem_quintile")]
-    
+
     dates_sorted = sorted(fp["date_str"].unique())
     is_dates = [d for d in dates_sorted if d < IS_CUT]
     oos_dates = [d for d in dates_sorted if d >= IS_CUT]
     print(f"[{time.time()-T0:.1f}s] IS: {len(is_dates)} dates, OOS: {len(oos_dates)} dates")
-    
+
     # Build predictions
     print(f"[{time.time()-T0:.1f}s] Building LogReg predictions...")
     reg_df = reg[reg["date_str"].isin(dates_sorted)].copy()
     preds = build_preds(reg_df)
     print(f"[{time.time()-T0:.1f}s] {len(preds)} prediction dates")
-    
+
     # Run all 14 configs on OOS
     print(f"\n[{time.time()-T0:.1f}s] Running 14 configs on OOS...")
     E = ["sent_only","qr_fear","prc_binary","prc_cont","prc_x_qr","prc_x_sent","qr+prc_exit"]
     F = [10, 5]
-    
+
     all_res = []
     for freq in F:
         for et in E:
@@ -526,25 +534,25 @@ def main():
             m["scenario"] = f"{et}_{freq}d_OOS"
             all_res.append(m)
             print(f"  {m['scenario']:30s} Sharpe={m['sharpe']:.4f}  Ret={m['ann_ret']*100:.1f}%  DD={m['max_dd']*100:.1f}%")
-    
+
     df = pd.DataFrame(all_res)
     df.to_csv(OUTPUT / "results_all_configs.csv", index=False)
-    
+
     print(f"\n[{time.time()-T0:.1f}s] Computing market breadth...")
     cache = FactorCache()
     full_close = cache.load_market_panel(OOS_END, OOS_END)["close"]  # placeholder
     full_close = cache.load_market_panel("2018-01-01", OOS_END)["close"]
     breadth = compute_market_breadth(full_close)
-    
+
     # PA+Crash layer on OOS
     print(f"[{time.time()-T0:.1f}s] Running PA+Crash on OOS...")
     pa_crash_res = run_pa_crash(oos_dates, close_lk_global, breadth)
     print(f"  PA+Crash OOS:            Sharpe={pa_crash_res['sharpe']:.4f}  Ret={pa_crash_res['ann_ret']*100:.1f}%  DD={pa_crash_res['max_dd']*100:.1f}%")
-    
+
     # Save the daily crash exposure series for combined run
     crash_exp_daily = pa_crash_exposure(breadth)
     crash_exp_by_date = {d.strftime("%Y-%m-%d"): float(v) for d, v in crash_exp_daily.items() if not pd.isna(v)}
-    
+
     # Layer 1 + Layer 2 combined: take prc_x_qr_10d as base, crash overlay
     print(f"\n[{time.time()-T0:.1f}s] Running Layer 1+2 combined (prc_x_qr_10d + PA+Crash overlay)...")
     # Re-run prc_x_qr_10d but with min(exp, crash_overlay) each day
@@ -558,37 +566,37 @@ def main():
                                      crash_overlay=crash_exp_by_date)
     print(f"  Layer 2 prc_x_qr_10d:       Sharpe={layer2_res['sharpe']:.4f}  Ret={layer2_res['ann_ret']*100:.1f}%  DD={layer2_res['max_dd']*100:.1f}%")
     print(f"  Layer 1+2 combined:          Sharpe={combined_res['sharpe']:.4f}  Ret={combined_res['ann_ret']*100:.1f}%  DD={combined_res['max_dd']*100:.1f}%")
-    
+
     # Equal-weight benchmark (no timing, no selection, no crash)
     print(f"\n[{time.time()-T0:.1f}s] Equal-weight benchmark (no signals)...")
     eq_res = run_bt(oos_dates, fp, close_lk_global, date_grps_global, reg_lk, factor_cols,
                     freq=10, exp_type="passive", sent_lk=None, qlk=None, predictions=None)
     print(f"  Passive benchmark:           Sharpe={eq_res['sharpe']:.4f}  Ret={eq_res['ann_ret']*100:.1f}%  DD={eq_res['max_dd']*100:.1f}%")
-    
+
     # Summary
     print(f"\n{'='*60}\nSUMMARY (OOS {IS_CUT} to {OOS_END}, {len(oos_dates)} days)\n{'='*60}")
     sharpes = df["sharpe"].values
-    print(f"\nAll 14 configs:")
+    print("\nAll 14 configs:")
     print(f"  Mean:   {np.mean(sharpes):.4f}")
     print(f"  Median: {np.median(sharpes):.4f}")
     print(f"  Max:    {np.max(sharpes):.4f}")
     print(f"  Min:    {np.min(sharpes):.4f}")
     print(f"  Std:    {np.std(sharpes, ddof=1):.4f}")
-    
+
     # Comparison
     print(f"\n{'='*60}\nCOMPARISON: Original Claim vs Hold-Out Reality\n{'='*60}")
-    print(f"\n  Original (OOS=1yr, max-of-14):        prc_x_qr_10d Sharpe = 2.296")
+    print("\n  Original (OOS=1yr, max-of-14):        prc_x_qr_10d Sharpe = 2.296")
     print(f"  Hold-out (OOS=3.5yr, median-of-14):   {np.median(sharpes):.4f}")
     print(f"  Hold-out (OOS=3.5yr, mean-of-14):     {np.mean(sharpes):.4f}")
     print(f"  Hold-out (OOS=3.5yr, max-of-14):      {np.max(sharpes):.4f}")
-    
+
     print(f"\n  PA+Crash hold-out (OOS=3.5yr):        {pa_crash_res['sharpe']:.4f} (orig: 1.564 avg)")
     print(f"  Layer 1+2 hold-out (OOS=3.5yr):      {combined_res['sharpe']:.4f}")
     print(f"  Passive benchmark (OOS=3.5yr):        {eq_res['sharpe']:.4f}")
-    
+
     elapsed = time.time() - T0
     print(f"\nDone. {elapsed:.0f}s → {OUTPUT}/")
-    
+
     save_report(df, eq_res, pa_crash_res, layer2_res, combined_res, elapsed)
 
 def run_bt_combined(dates, fp, close_lk, date_grps, reg_lk, factor_cols,
@@ -604,18 +612,18 @@ def run_bt_combined(dates, fp, close_lk, date_grps, reg_lk, factor_cols,
         sr = sent_lk.get(date, "normal") if sent_lk else "normal"
         q = qlk.get(date, 3) if qlk else 3
         ir = (i % freq == 0)
-        
+
         # Layer 2 exposure
         t = 1.0
         if exp_type == "prc_x_qr":
             p = predictions.get(date, {"P_TD":0, "P_HV":0})
             prc_t = max(0, min(1, 1.0 - p["P_TD"] - 0.5*p["P_HV"]))
             t = prc_t * QR_EXP_REV.get(q, 1.0)
-        
+
         # Layer 1 daily crash overlay
         if crash_overlay and date in crash_overlay:
             t = min(t, crash_overlay[date])
-        
+
         # Apply exposure
         ret = 0.0
         if hd:
@@ -630,7 +638,7 @@ def run_bt_combined(dates, fp, close_lk, date_grps, reg_lk, factor_cols,
             if rs:
                 ret = float(np.mean(rs)) * ce
         pv *= 1.0 + ret
-        
+
         if ir:
             if t <= 0 or date not in date_grps or len(date_grps[date]) < 50:
                 hd.clear()
@@ -657,16 +665,15 @@ def run_bt_combined(dates, fp, close_lk, date_grps, reg_lk, factor_cols,
                 else:
                     hd.clear()
                     ce = 0.0
-        else:
-            # Even on non-rebalance days, if crash overlay reduces exposure below current, force reduce
-            if crash_overlay and date in crash_overlay and ce > crash_overlay[date]:
-                t_crash = crash_overlay[date]
-                pv -= pv * t_crash * TC_STOCK * 2  # cost for forced rebalance
-                ce = t_crash
+        # Even on non-rebalance days, if crash overlay reduces exposure below current, force reduce
+        elif crash_overlay and date in crash_overlay and ce > crash_overlay[date]:
+            t_crash = crash_overlay[date]
+            pv -= pv * t_crash * TC_STOCK * 2  # cost for forced rebalance
+            ce = t_crash
                 # Trim positions proportionally: easiest is clear and reset
                 # But for simplicity just update ce; positions stay
         rows.append({"date": date, "port_val": round(pv, 2), "target_exp": ce})
-    
+
     eq_arr = np.array([r["port_val"] for r in rows])
     rets = np.diff(eq_arr) / eq_arr[:-1]
     ar = float(np.mean(rets) * 252)
@@ -678,44 +685,44 @@ def run_bt_combined(dates, fp, close_lk, date_grps, reg_lk, factor_cols,
     return {"sharpe": sp, "ann_ret": ar, "max_dd": md, "calmar": ar/abs(md) if md < 0 else 99}
 
 def save_report(df, eq_res, pa_crash_res, layer2_res, combined_res, elapsed):
-    lines = [f"# Hold-Out Validation Report\n\n"]
+    lines = ["# Hold-Out Validation Report\n\n"]
     lines.append(f"**{pd.Timestamp.now().strftime('%Y-%m-%d %H:%M')}** | {elapsed:.0f}s\n\n")
-    lines.append(f"## Design Changes vs Original\n\n")
+    lines.append("## Design Changes vs Original\n\n")
     lines.append(f"- IS/OOS cut: **{IS_CUT}** (original: 2025-07-01)\n")
-    lines.append(f"- OOS length: **3.5 years** (original: ~1 year)\n")
-    lines.append(f"- Reports: **all 14 configs** with mean/median/max (original: cherry-picked max)\n")
-    lines.append(f"- Factor panel: **rebuilt from FactorCache 2018-2026** (original: stale 2024-2026 parquet)\n")
-    lines.append(f"- No grid search on OOS\n\n")
-    
+    lines.append("- OOS length: **3.5 years** (original: ~1 year)\n")
+    lines.append("- Reports: **all 14 configs** with mean/median/max (original: cherry-picked max)\n")
+    lines.append("- Factor panel: **rebuilt from FactorCache 2018-2026** (original: stale 2024-2026 parquet)\n")
+    lines.append("- No grid search on OOS\n\n")
+
     lines.append(f"## All 14 Configs (OOS {IS_CUT} to {OOS_END})\n\n")
     lines.append("| Scenario | Sharpe | AnnRet% | MaxDD% | Calmar | Int% |\n")
     lines.append("|---|---:|---:|---:|---:|---:|\n")
     for _, r in df.sort_values("sharpe", ascending=False).iterrows():
         lines.append(f"| {r['scenario']} | {r['sharpe']:.4f} | {r['ann_ret']*100:.1f}% | {r['max_dd']*100:.1f}% | {r['calmar']:.2f} | {r['intervention_pct']*100:.0f}% |\n")
-    
+
     sharpes = df["sharpe"].values
     prc_configs = df[df["exp_type"].str.startswith("prc_")]
-    
-    lines.append(f"\n## Summary Statistics\n\n")
-    lines.append(f"| Metric | All 14 | PRC-only |\n|---|---:|---:|\n")
+
+    lines.append("\n## Summary Statistics\n\n")
+    lines.append("| Metric | All 14 | PRC-only |\n|---|---:|---:|\n")
     lines.append(f"| Mean Sharpe | {np.mean(sharpes):.4f} | {prc_configs['sharpe'].mean():.4f} |\n")
     lines.append(f"| Median Sharpe | {np.median(sharpes):.4f} | {prc_configs['sharpe'].median():.4f} |\n")
     lines.append(f"| Max Sharpe | {np.max(sharpes):.4f} | {prc_configs['sharpe'].max():.4f} |\n")
     lines.append(f"| Min Sharpe | {np.min(sharpes):.4f} | {prc_configs['sharpe'].min():.4f} |\n\n")
-    
-    lines.append(f"## Comparison: Original Claim vs Hold-Out\n\n")
-    lines.append(f"| Test | Original | Hold-Out |\n|---|---|---|\n")
+
+    lines.append("## Comparison: Original Claim vs Hold-Out\n\n")
+    lines.append("| Test | Original | Hold-Out |\n|---|---|---|\n")
     lines.append(f"| prc_x_qr_10d (max of 14) | 2.296 (1yr OOS) | {np.max(sharpes):.4f} (3.5yr OOS) |\n")
     lines.append(f"| prc_x_qr_10d (median of 14) | — | {np.median(sharpes):.4f} |\n")
     lines.append(f"| prc_x_qr_10d (mean of 14) | — | {np.mean(sharpes):.4f} |\n")
     lines.append(f"| PA+Crash avg Sharpe | 1.564 (8 windows) | {pa_crash_res['sharpe']:.4f} (single OOS) |\n")
     lines.append(f"| Layer 1+2 combined | — (never run) | {combined_res['sharpe']:.4f} |\n")
     lines.append(f"| Equal-weight benchmark | — | {eq_res['sharpe']:.4f} |\n\n")
-    
-    lines.append(f"## Key Findings\n\n")
-    
+
+    lines.append("## Key Findings\n\n")
+
     (OUTPUT / "report.md").write_text("".join(lines))
-    
+
     summary = {
         "run_id": RUN_ID,
         "elapsed_sec": round(elapsed, 1),
@@ -745,7 +752,7 @@ def save_report(df, eq_res, pa_crash_res, layer2_res, combined_res, elapsed):
         "best_single_config": df.iloc[np.argmax(df["sharpe"])].to_dict(),
     }
     (OUTPUT / "result.json").write_text(json.dumps(summary, indent=2, default=str))
-    
+
     manifest = {
         "command": f"python3 scripts/{os.path.basename(__file__)}",
         "exit_code": 0,

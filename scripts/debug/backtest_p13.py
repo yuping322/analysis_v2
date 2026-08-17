@@ -1,10 +1,10 @@
 """P13_GrowthQualityLowVol 回测 + 与 P4/P6/H2/S1/S16 对比"""
-import pandas as pd
 import sys
+
 sys.path.insert(0, ".")
 
-from analysis_v2.core import FactorCache
 from analysis_v2.backtesting.unified_bt import run_backtest
+from analysis_v2.core import FactorCache
 from analysis_v2.factors.cross_section_ops import build_composite
 
 # 策略配置 — 只跑 P13 + 可直接对比的
@@ -123,7 +123,7 @@ for name, cfg in STRATEGIES.items():
 
 
 print("\n" + "=" * 90)
-print(f"排名 | 策略 | Sharpe | 年化收益 | 最大回撤 | Calmar | 换手率 | 换仓次数")
+print("排名 | 策略 | Sharpe | 年化收益 | 最大回撤 | Calmar | 换手率 | 换仓次数")
 print("=" * 90)
 sorted_res = sorted(results, key=lambda x: x[2].sharpe, reverse=True)
 for rank, (display, name, r) in enumerate(sorted_res, 1):

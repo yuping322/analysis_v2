@@ -12,11 +12,10 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _shared import RunContext, setup_logging, ROOT
+from _shared import ROOT, RunContext, setup_logging
 
 CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
 
@@ -73,7 +72,7 @@ def diagnose_data_quality(daily: pd.DataFrame) -> dict:
     abnormal_change = daily[(daily["daily_change"].notna()) & (daily["daily_change"] > 0.20)].shape[0]
 
     return {
-        "total_rows": int(len(daily)),
+        "total_rows": len(daily),
         "n_unique_bonds": int(daily["ts_code"].nunique()),
         "date_range": {
             "start": str(daily["trade_date"].min().date()),

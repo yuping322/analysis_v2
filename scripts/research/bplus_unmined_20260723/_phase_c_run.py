@@ -7,14 +7,11 @@ from __future__ import annotations
 
 import dataclasses
 import sys
+from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable
 
 import numpy as np
 import pandas as pd
-
-if TYPE_CHECKING:
-    pass
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _compute_helpers import load_market_subset
@@ -51,7 +48,7 @@ def ls_portfolio_metrics(
     from scipy.stats import ttest_1samp
     t_stat, p_val = ttest_1samp(s_net, 0.0)
     return {
-        "n": int(len(s)),
+        "n": len(s),
         "cost_bp": cost_bp_per_side,
         "ann_ret": round(ann_ret, 6),
         "ann_vol": round(ann_vol, 6),

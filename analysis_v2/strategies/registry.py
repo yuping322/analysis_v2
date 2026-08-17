@@ -21,18 +21,16 @@ from __future__ import annotations
 
 import importlib
 import threading
-from typing import Dict, List, Tuple
 
-from analysis_v2.strategies.config import StrategyMeta, WeightComposeSpec
-from analysis_v2.strategies.production import PRODUCTION_STRATEGIES
-from analysis_v2.strategies.strategy_a_configs import STRATEGY_A_CONFIGS
+from analysis_v2.strategies.config import StrategyMeta
 from analysis_v2.strategies.legacy import LEGACY_STRATEGIES
+from analysis_v2.strategies.production import PRODUCTION_STRATEGIES
 from analysis_v2.strategies.regime import REGIME_STRATEGIES
-
+from analysis_v2.strategies.strategy_a_configs import STRATEGY_A_CONFIGS
 
 # ── Baseline Strategies ────────────────────────────────────────────────
 
-_BASELINE_DISPLAY_NAMES: Dict[str, str] = {
+_BASELINE_DISPLAY_NAMES: dict[str, str] = {
     "S8_GrowthDefense": "增长防御",
     "S16_QualityGrowth": "品质增长",
     "S1_YoyOnly": "纯成长",
@@ -44,7 +42,7 @@ _BASELINE_DISPLAY_NAMES: Dict[str, str] = {
     "S12_StrategyA": "原策略A",
 }
 
-_BASELINE_EXTRA_DESCRIPTIONS: Dict[str, str] = {
+_BASELINE_EXTRA_DESCRIPTIONS: dict[str, str] = {
     "S8_GrowthDefense": "YOY(60%) + DEF(40%) — 质量多因子推荐策略",
     "S16_QualityGrowth": "DimQuality(60%) + YOY(40%) — 备选策略",
     "S1_YoyOnly": "纯 yoy_eps_q (成长) — 单因子 baseline",
@@ -57,8 +55,8 @@ _BASELINE_EXTRA_DESCRIPTIONS: Dict[str, str] = {
 }
 
 
-def _build_baseline_strategies() -> Dict[str, StrategyMeta]:
-    result: Dict[str, StrategyMeta] = {}
+def _build_baseline_strategies() -> dict[str, StrategyMeta]:
+    result: dict[str, StrategyMeta] = {}
     for name, cfg in STRATEGY_A_CONFIGS.items():
         result[name] = StrategyMeta(
             name=name,
@@ -71,11 +69,11 @@ def _build_baseline_strategies() -> Dict[str, StrategyMeta]:
     return result
 
 
-BASELINE_STRATEGIES: Dict[str, StrategyMeta] = _build_baseline_strategies()
+BASELINE_STRATEGIES: dict[str, StrategyMeta] = _build_baseline_strategies()
 
 # ── New Factor Strategies ──────────────────────────────────────────────
 
-NEW_FACTOR_STRATEGIES: Dict[str, StrategyMeta] = {
+NEW_FACTOR_STRATEGIES: dict[str, StrategyMeta] = {
     "S1_CorrCore": StrategyMeta(
         name="S1_CorrCore", display="价量稳定核心", group="new_factor",
         weights={},
@@ -141,7 +139,7 @@ NEW_FACTOR_STRATEGIES: Dict[str, StrategyMeta] = {
 
 # ── Single-Factor Strategies ───────────────────────────────────────────
 
-SINGLE_FACTOR_STRATEGIES: Dict[str, StrategyMeta] = {
+SINGLE_FACTOR_STRATEGIES: dict[str, StrategyMeta] = {
     "F1_CorrOnly": StrategyMeta(
         name="F1_CorrOnly", display="价量稳定 (纯corr)", group="single",
         weights={},
@@ -191,7 +189,7 @@ SINGLE_FACTOR_STRATEGIES: Dict[str, StrategyMeta] = {
 
 # ── Combined Strategies ────────────────────────────────────────────────
 
-COMBINED_STRATEGIES: Dict[str, StrategyMeta] = {
+COMBINED_STRATEGIES: dict[str, StrategyMeta] = {
     "S7_Combo_S8_S3": StrategyMeta(
         name="S7_Combo_S8_S3", display="旧新正交组合", group="baseline",
         weights={
@@ -204,21 +202,24 @@ COMBINED_STRATEGIES: Dict[str, StrategyMeta] = {
 
 # ── Merged Registry ────────────────────────────────────────────────────
 
-ALL_STRATEGIES: Dict[str, StrategyMeta] = {}
+ALL_STRATEGIES: dict[str, StrategyMeta] = {}
 ALL_STRATEGIES.update(BASELINE_STRATEGIES)
 ALL_STRATEGIES.update(NEW_FACTOR_STRATEGIES)
 ALL_STRATEGIES.update(SINGLE_FACTOR_STRATEGIES)
 ALL_STRATEGIES.update(COMBINED_STRATEGIES)
 ALL_STRATEGIES.update(PRODUCTION_STRATEGIES)
 from analysis_v2.strategies.jq.original import JQ_STRATEGIES
+
 ALL_STRATEGIES.update(JQ_STRATEGIES)
-from analysis_v2.strategies.jq.migrated import MIGRATED_JQ_STRATEGIES
 from analysis_v2.strategies.composite.quantgpt_peak_v19 import QUANTGPT_PEAK_V19
+from analysis_v2.strategies.jq.migrated import MIGRATED_JQ_STRATEGIES
+
 ALL_STRATEGIES["QuantGPT_Peak_V19"] = QUANTGPT_PEAK_V19
 ALL_STRATEGIES.update(MIGRATED_JQ_STRATEGIES)
 ALL_STRATEGIES.update(LEGACY_STRATEGIES)
-from analysis_v2.strategies.production import get_fusion_strategies
 from analysis_v2.strategies.etf_rotation import ETF_ROTATION_STRATEGIES
+from analysis_v2.strategies.production import get_fusion_strategies
+
 ALL_STRATEGIES.update(ETF_ROTATION_STRATEGIES)
 FUSION_STRATEGIES = get_fusion_strategies()
 ALL_STRATEGIES.update(FUSION_STRATEGIES)
@@ -242,7 +243,7 @@ def _resolve_strategy_class(fq_name: str) -> type:
 
 # ── Helpers ────────────────────────────────────────────────────────────
 
-def get_weights(name: str) -> Dict[str, float]:
+def get_weights(name: str) -> dict[str, float]:
     meta = ALL_STRATEGIES.get(name)
     if meta is None:
         raise KeyError(f"Unknown strategy: {name}")
@@ -256,18 +257,18 @@ def get_strategy_group(name: str) -> str:
     return meta.group
 
 
-def get_strategies_by_group(group: str) -> Dict[str, StrategyMeta]:
+def get_strategies_by_group(group: str) -> dict[str, StrategyMeta]:
     return {k: v for k, v in ALL_STRATEGIES.items() if v.group == group}
 
 
-def get_factor_names() -> List[str]:
+def get_factor_names() -> list[str]:
     factors: set[str] = set()
     for meta in ALL_STRATEGIES.values():
         factors.update(meta.factors_needed)
     return sorted(factors)
 
 
-def get_strategy_names() -> List[str]:
+def get_strategy_names() -> list[str]:
     return sorted(ALL_STRATEGIES.keys())
 
 
@@ -493,9 +494,9 @@ class StrategyRegistry:
     def build(
         self,
         name: str,
-        providers: "RuntimeProviders",
+        providers: RuntimeProviders,
         version: str | None = None,
-    ) -> "Strategy":
+    ) -> Strategy:
         """Compile a registered strategy through the single compiler seam."""
         from analysis_v2.strategies.compiler import build_strategy
 
@@ -580,7 +581,7 @@ def _bridge_all_strategies() -> None:
 
 # ── BT_PERIODS ─────────────────────────────────────────────────────────
 
-BT_PERIODS: List[Tuple[str, str, str]] = [
+BT_PERIODS: list[tuple[str, str, str]] = [
     ("2024全年", "2024-01-01", "2024-12-31"),
     ("2025H1", "2025-01-01", "2025-06-30"),
     ("2025H2", "2025-07-01", "2025-12-31"),
@@ -589,19 +590,32 @@ BT_PERIODS: List[Tuple[str, str, str]] = [
 
 
 __all__ = [
-    "ALL_STRATEGIES", "BASELINE_STRATEGIES", "BT_PERIODS", "COMBINED_STRATEGIES",
-    "FUSION_STRATEGIES", "INDUSTRY_ROTATION_STRATEGIES", "JQ_STRATEGIES",
-    "LEGACY_STRATEGIES", "MIGRATED_JQ_STRATEGIES", "NEW_FACTOR_STRATEGIES",
-    "PRODUCTION_STRATEGIES", "REGIME_STRATEGIES",
-    "SINGLE_FACTOR_STRATEGIES", "StrategyRegistry",
+    "ALL_STRATEGIES",
+    "BASELINE_STRATEGIES",
+    "BT_PERIODS",
+    "COMBINED_STRATEGIES",
+    "FUSION_STRATEGIES",
+    "INDUSTRY_ROTATION_STRATEGIES",
+    "JQ_STRATEGIES",
+    "LEGACY_STRATEGIES",
+    "MIGRATED_JQ_STRATEGIES",
+    "NEW_FACTOR_STRATEGIES",
+    "PRODUCTION_STRATEGIES",
+    "REGIME_STRATEGIES",
+    "SINGLE_FACTOR_STRATEGIES",
+    "StrategyRegistry",
+    "get_factor_names",
+    "get_strategies_by_group",
+    "get_strategy_display",
+    "get_strategy_group",
+    "get_strategy_names",
+    "get_weights",
     "strategy_registry",
-    "get_factor_names", "get_strategies_by_group", "get_strategy_display",
-    "get_strategy_group", "get_strategy_names", "get_weights",
 ]
 
 # ── Industry Rotation Strategies ───────────────────────────────────────
 
-INDUSTRY_ROTATION_STRATEGIES: Dict[str, StrategyMeta] = {
+INDUSTRY_ROTATION_STRATEGIES: dict[str, StrategyMeta] = {
     "IR1_IndustryRotation": StrategyMeta(
         name="IR1_IndustryRotation",
         display="行业轮动 V1",

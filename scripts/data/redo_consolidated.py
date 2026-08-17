@@ -90,7 +90,7 @@ def main() -> None:
             log.write(f"  rc={e}\n")
             log.flush()
             rc_total += int(getattr(e, "code", 0) or 0)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             log.write(f"  ERR: {type(e).__name__}: {e}\n")
             log.flush()
             rc_total += 1

@@ -29,7 +29,7 @@ if "analysis_v2.backtesting" not in sys.modules:
     sys.path.insert(0, str(_AV2.parent))
     try:
         importlib.import_module("analysis_v2.backtesting")
-    except Exception:  # noqa: BLE001 - fall back to stub
+    except Exception:
         pkg = types.ModuleType("analysis_v2.backtesting")
         pkg.__path__ = [str(_BT_DIR)]
         sys.modules["analysis_v2.backtesting"] = pkg

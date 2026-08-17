@@ -18,7 +18,6 @@ from pathlib import Path
 
 import pandas as pd
 
-from analysis_v2.backtesting.comparison import run_batch_backtest
 from analysis_v2.backtesting.engine import single_factor_backtest
 from analysis_v2.core import FactorCache
 

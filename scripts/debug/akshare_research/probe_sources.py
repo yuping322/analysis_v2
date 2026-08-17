@@ -7,11 +7,10 @@ Independent research script. No imports from analysis_v2. Run as:
 from __future__ import annotations
 
 import json
-import time
+import urllib.error
+import urllib.request
 from dataclasses import dataclass, field
 from typing import Any
-import urllib.request
-import urllib.error
 
 
 @dataclass

@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import numpy as np
 import pandas as pd
 
 if TYPE_CHECKING:
@@ -121,5 +120,7 @@ class RSRSSignal(ComponentBase):
                          description="RSRS slope × R² (18-day)")
 
     def __call__(self, ctx: Context) -> pd.DataFrame:  # type: ignore[override]
-        from analysis_v2.ml.platform.components.signal_wrappers import RSRSSignal as _RSRSSignal
+        from analysis_v2.ml.platform.components.signal_wrappers import (
+            RSRSSignal as _RSRSSignal,
+        )
         return _RSRSSignal().__call__(ctx)

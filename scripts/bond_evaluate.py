@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """债券/固收 ETF 专项评估 — Z-score 标准化 + 品类内真实质量排名.
 
 方法:
@@ -22,7 +21,6 @@ from __future__ import annotations
 import os
 import sys
 from datetime import datetime
-from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -39,7 +37,7 @@ DEFAULT_INPUT = os.path.join(OUTPUT_DIR, "framework_eval_v6_20260702_1539.csv")
 # 1. 债券品类合并规则
 # =============================================================================
 
-BOND_GROUP_MAP: Dict[str, str] = {
+BOND_GROUP_MAP: dict[str, str] = {
     "国债ETF": "利率债ETF",
     "国开债ETF": "利率债ETF",
     "政金债ETF": "利率债ETF",
@@ -60,7 +58,7 @@ GROUP_DESC = {
 }
 
 # ── 每组权重: [Sharpe, Calmar, Fee(inv), Vol(inv), Excess_ret, Liq] ──
-GROUP_WEIGHTS: Dict[str, List[float]] = {
+GROUP_WEIGHTS: dict[str, list[float]] = {
     "利率债ETF":    [0.40, 0.10, 0.25, 0.10, 0.05, 0.10],
     "信用债ETF":    [0.35, 0.25, 0.20, 0.05, 0.10, 0.05],
     "科创债ETF":    [0.45, 0.25, 0.15, 0.05, 0.05, 0.05],
@@ -182,8 +180,8 @@ def generate_bond_report(df: pd.DataFrame) -> str:
     lines = [
         "# 债券/固收 ETF 专项评估报告",
         "",
-        f"> 方法: Z-score 标准化 + 债券专属权重分配",
-        f"> 数据来源: V6 框架输出 + 雪球多周期业绩 + 日频收盘",
+        "> 方法: Z-score 标准化 + 债券专属权重分配",
+        "> 数据来源: V6 框架输出 + 雪球多周期业绩 + 日频收盘",
         f"> 生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M')}",
         "",
         "---",

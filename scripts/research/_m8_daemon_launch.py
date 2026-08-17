@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """M8 full grid 后台启动器 — 双 fork 完全脱离 PTY, 解决 macOS sandbox 杀子进程问题."""
 from __future__ import annotations
-import os, sys, time
+
+import os
+import sys
+import time
 from datetime import datetime
 from pathlib import Path
 

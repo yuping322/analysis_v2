@@ -5,9 +5,11 @@
 不依赖analysis_v2模块，直接测试核心数值操作。
 """
 
+from datetime import datetime
+
 import numpy as np
 import pandas as pd
-from datetime import datetime
+
 
 def safe_divide_standalone(a, b, fill_value=np.nan, near_zero_threshold=1e-12):
     """standalone safe_divide implementation"""
@@ -62,7 +64,7 @@ def test_safe_divide():
     print("\n" + "=" * 60)
     print("测试: safe_divide 函数")
     print("=" * 60)
-    
+
     issues = []
 
     # 测试场景1: 正常除法
@@ -106,7 +108,7 @@ def test_safe_divide():
     result = safe_divide_standalone(a, b)
     is_inf = np.isinf(result.iloc[0])
     print(f"  [{'WARN' if is_inf else 'PASS'}] 溢出场景: {'产生inf (正常)' if is_inf else '未产生inf'}")
-    
+
     return issues
 
 def test_volatility_indicator():
@@ -114,7 +116,7 @@ def test_volatility_indicator():
     print("\n" + "=" * 60)
     print("测试: volatility 指标")
     print("=" * 60)
-    
+
     issues = []
 
     # 正常数据
@@ -153,7 +155,7 @@ def test_log_return():
     print("\n" + "=" * 60)
     print("测试: log_return 计算")
     print("=" * 60)
-    
+
     issues = []
 
     # 正常数据
@@ -183,7 +185,7 @@ def test_log_return():
         log_ret = np.log(ratio)
     has_result = not log_ret.isna().all()
     print(f"  [{'PASS' if has_result else 'WARN'}] 极端价格变化: {'有输出' if has_result else '无输出'}")
-    
+
     return issues
 
 def test_parkinson_volatility():
@@ -191,7 +193,7 @@ def test_parkinson_volatility():
     print("\n" + "=" * 60)
     print("测试: Parkinson 波动率")
     print("=" * 60)
-    
+
     issues = []
 
     # 正常数据
@@ -212,7 +214,7 @@ def test_parkinson_volatility():
 
     is_zero = result.dropna().mean() == 0 if not result.dropna().empty else True
     print(f"  [{'PASS' if is_zero else 'WARN'}] High=Low: {'正确返回0' if is_zero else '返回非0值'}")
-    
+
     return issues
 
 def test_garman_klass():
@@ -220,7 +222,7 @@ def test_garman_klass():
     print("\n" + "=" * 60)
     print("测试: Garman-Klass 波动率")
     print("=" * 60)
-    
+
     issues = []
 
     # 正常数据
@@ -246,7 +248,7 @@ def test_garman_klass():
 
     expected_zero = np.isclose(log_co.mean(), 0.0, atol=1e-10)
     print(f"  [{'PASS' if expected_zero else 'WARN'}] Open=Close: {'log_co=0' if expected_zero else 'log_co!=0'}")
-    
+
     return issues
 
 def test_sharpe_ratio():
@@ -254,7 +256,7 @@ def test_sharpe_ratio():
     print("\n" + "=" * 60)
     print("测试: 夏普比率")
     print("=" * 60)
-    
+
     issues = []
 
     # 正常数据
@@ -281,7 +283,7 @@ def test_sharpe_ratio():
 
     all_nan = result.dropna().empty
     print(f"  [{'PASS' if all_nan else 'WARN'}] std=0: {'正确返回NaN' if all_nan else '返回了非NaN值'}")
-    
+
     return issues
 
 def test_rolling_skew_kurt():
@@ -289,7 +291,7 @@ def test_rolling_skew_kurt():
     print("\n" + "=" * 60)
     print("测试: 滚动偏度和峰度")
     print("=" * 60)
-    
+
     issues = []
 
     # 正常数据
@@ -314,7 +316,7 @@ def test_rolling_skew_kurt():
     result_kurt = returns.rolling(window=20).kurt()
     is_nan = result_skew.isna().all() and result_kurt.isna().all()
     print(f"  [{'PASS' if is_nan else 'WARN'}] 全相同值: {'正确返回NaN' if is_nan else '可能返回异常值'}")
-    
+
     return issues
 
 def test_covariance_estimation():
@@ -322,7 +324,7 @@ def test_covariance_estimation():
     print("\n" + "=" * 60)
     print("测试: 协方差估计")
     print("=" * 60)
-    
+
     issues = []
 
     # 正常数据
@@ -355,7 +357,7 @@ def test_eigenvalue_decomposition():
     print("\n" + "=" * 60)
     print("测试: 特征值分解")
     print("=" * 60)
-    
+
     issues = []
 
     def eigenvalue_decomposition(cov_matrix):
@@ -386,7 +388,7 @@ def test_eigenvalue_decomposition():
 
     has_zero = np.any(np.abs(eigenvalues) < 1e-10)
     print(f"  [{'PASS' if has_zero else 'WARN'}] 奇异矩阵: {'检测到零特征值' if has_zero else '未检测到零特征值'}")
-    
+
     return issues
 
 def test_precision():
@@ -394,7 +396,7 @@ def test_precision():
     print("\n" + "=" * 60)
     print("测试: 精度场景")
     print("=" * 60)
-    
+
     issues = []
 
     # 微小差异精度
@@ -406,7 +408,7 @@ def test_precision():
     rel_error = abs(log_diff - expected) / abs(expected) if expected != 0 else abs(log_diff)
     passed = rel_error < 1e-10
     print(f"  [{'PASS' if passed else 'WARN'}] 微小差异精度: 相对误差={rel_error:.2e} {'<' if passed else '>'}1e-10")
-    
+
     return issues
 
 def test_special_math():
@@ -414,7 +416,7 @@ def test_special_math():
     print("\n" + "=" * 60)
     print("测试: 特殊数学运算")
     print("=" * 60)
-    
+
     issues = []
 
     # log(0)
@@ -434,7 +436,7 @@ def test_special_math():
         sqrt_neg = np.sqrt(-1)
     is_nan = np.isnan(sqrt_neg)
     print(f"  [{'PASS' if is_nan else 'WARN'}] sqrt(负数): {'返回NaN' if is_nan else '其他结果'}")
-    
+
     return issues
 
 def main():
@@ -445,7 +447,7 @@ def main():
     print()
 
     all_issues = []
-    
+
     all_issues.extend(test_safe_divide())
     all_issues.extend(test_volatility_indicator())
     all_issues.extend(test_log_return())
@@ -461,7 +463,7 @@ def main():
     print("\n" + "=" * 70)
     print("测试总结")
     print("=" * 70)
-    
+
     if all_issues:
         print(f"\n发现问题 {len(all_issues)} 个:")
         for issue in all_issues:
@@ -469,11 +471,11 @@ def main():
             print(f"    触发条件: {issue['trigger']}")
     else:
         print("\n未发现数值问题")
-    
+
     print("\n" + "=" * 70)
     print("审计完成")
     print("=" * 70)
-    
+
     return all_issues
 
 if __name__ == "__main__":

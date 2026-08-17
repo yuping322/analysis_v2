@@ -14,9 +14,9 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-import pyarrow.parquet as pq
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 
 logging.basicConfig(level=logging.WARNING, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
 
@@ -61,7 +61,7 @@ def coverage_per_year(name: str) -> dict[int, float]:
     result: dict[int, float] = {}
     fname = FILE_MAP.get(name)
     if fname is None:
-        return {y: 0.0 for y in FILTER_YEARS}
+        return dict.fromkeys(FILTER_YEARS, 0.0)
     for yr in FILTER_YEARS:
         yr_dir = cache._cache_dir / "factors" / str(yr)
         if not yr_dir.is_dir():

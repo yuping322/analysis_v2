@@ -17,8 +17,6 @@ import logging
 import random
 from typing import TYPE_CHECKING
 
-import numpy as np
-
 from analysis_v2.core.ic_core import cross_sectional_ic
 from analysis_v2.evaluation.gates.base import Gate
 

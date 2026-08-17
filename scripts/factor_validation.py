@@ -7,7 +7,7 @@
 import random
 import sys
 import traceback
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
@@ -211,9 +211,9 @@ def validate_factor(factor_info: dict, test_dates: list[str]) -> dict:
                     date_results["value_range"] = "multi-column"
 
         except Exception as e:
-            results["p0_errors"].append(f"[{date}] {type(e).__name__}: {str(e)}")
+            results["p0_errors"].append(f"[{date}] {type(e).__name__}: {e!s}")
             results["status"] = "P0"
-            date_results["error"] = f"{type(e).__name__}: {str(e)}"
+            date_results["error"] = f"{type(e).__name__}: {e!s}"
             date_results["traceback"] = traceback.format_exc()
 
         results["details"][date] = date_results
@@ -328,7 +328,7 @@ def generate_report(
                 vr_str = str(vr) if vr else "N/A"
             report += f"| {r['name']} | {r['category']} | {first_date} | {nan_str} | {vr_str} |\n"
 
-    report += f"""
+    report += """
 
 ## 4. 详细验证结果
 

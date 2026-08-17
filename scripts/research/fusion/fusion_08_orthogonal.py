@@ -33,12 +33,12 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 from sklearn.decomposition import PCA
 
 from analysis_v2.core.cli_output import header, print_table, summary
-from analysis_v2.core.factor_cache import FactorCache
 from analysis_v2.core.config import CACHE_DIR
-from analysis_v2.evaluation.unified import FactorEval
+from analysis_v2.core.factor_cache import FactorCache
 
 logging.basicConfig(
     level=logging.WARNING,
@@ -472,10 +472,10 @@ def write_outputs(
     if not np.isnan(fused_sharpe) and not np.isnan(baseline_sharpe):
         if fused_sharpe > baseline_sharpe:
             md_lines.append(f"- ✅ PCA 正交融合 Sharpe 高于 baseline ({fused_sharpe:.3f} > {baseline_sharpe:.3f})")
-            md_lines.append(f"- 去冗余有效,推荐采用 PCA 融合")
+            md_lines.append("- 去冗余有效,推荐采用 PCA 融合")
         else:
             md_lines.append(f"- ⚠️ PCA 融合 Sharpe 未优于 baseline ({fused_sharpe:.3f} <= {baseline_sharpe:.3f})")
-            md_lines.append(f"- 可能因子间相关性本就不高,PCA 收益不大")
+            md_lines.append("- 可能因子间相关性本就不高,PCA 收益不大")
     md_lines.append("")
     md_lines.append(f"输出目录: `{run_dir}`")
 

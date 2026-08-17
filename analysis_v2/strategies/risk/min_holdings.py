@@ -16,13 +16,10 @@ Behaviour by ``fill_strategy``:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Literal
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
-
-if TYPE_CHECKING:
-    from analysis_v2.strategies.protocol import Strategy
 
 
 class MinHoldingsViolation(RuntimeError):

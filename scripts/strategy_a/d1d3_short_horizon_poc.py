@@ -17,13 +17,12 @@ import argparse
 import json
 import math
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
 
 import numpy as np
 import pandas as pd
-
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
@@ -84,7 +83,7 @@ def summarize_source(name: str, path: Path, df: pd.DataFrame | None, date_col: s
     if df is None or df.empty:
         rec.update({"rows": 0, "stocks": 0, "start": None, "end": None, "missing_rate": None})
         return rec
-    rec["rows"] = int(len(df))
+    rec["rows"] = len(df)
     stock_col = "stock_code" if "stock_code" in df.columns else "ts_code" if "ts_code" in df.columns else None
     rec["stocks"] = int(df[stock_col].nunique()) if stock_col else 0
     if date_col in df.columns:
@@ -461,7 +460,7 @@ def top_group_stats(panel: pd.DataFrame, factor: str, ret_col: str, top_n: int, 
     nav = (1 + r).cumprod()
     dd = nav / nav.cummax() - 1
     return {
-        "n_days": int(len(df)),
+        "n_days": len(df),
         "mean_ret": float(df["ret"].mean()),
         "mean_excess": float(df["excess"].mean()),
         "win_rate": float((df["excess"] > 0).mean()),
@@ -630,7 +629,7 @@ def event_strategy_report(panel: pd.DataFrame, cost: float) -> tuple[pd.DataFram
             rec = {
                 "strategy": name,
                 "horizon": horizon,
-                "n_trades": int(len(sub_h)),
+                "n_trades": len(sub_h),
                 "n_event_days": int(event_daily.count()),
                 "avg_names_per_event_day": float(sub_h.groupby("trade_date")["stock_code"].nunique().mean()),
                 **_strategy_metrics(daily, event_daily),
@@ -644,7 +643,7 @@ def event_strategy_report(panel: pd.DataFrame, cost: float) -> tuple[pd.DataFram
                         "strategy": name,
                         "horizon": horizon,
                         "year": int(year),
-                        "n_trades": int(len(g)),
+                        "n_trades": len(g),
                         "n_event_days": int(yd.count()),
                         "event_day_mean": float(yd.mean()),
                         "event_day_win_rate": float((yd > 0).mean()),
@@ -742,7 +741,7 @@ def _selection_metrics(rows: list[dict]) -> dict:
     nav = (1 + r).cumprod()
     dd = nav / nav.cummax() - 1
     return {
-        "n_days": int(len(df)),
+        "n_days": len(df),
         "n_trades": int(df["n_names"].sum()),
         "avg_names": float(df["n_names"].mean()),
         "avg_industries": float(df["n_industries"].mean()),
@@ -1279,7 +1278,7 @@ def focused_overlap_report(daily: pd.DataFrame, signals: pd.DataFrame) -> tuple[
         summary_rows.append(
             {
                 "period": label,
-                "n_signal_days": int(len(sub)),
+                "n_signal_days": len(sub),
                 "avg_selected_names": float(sub["selected_names"].mean()),
                 "avg_active_tranche_positions": float(sub["active_tranche_positions"].mean()),
                 "avg_active_unique_names": float(sub["active_unique_names"].mean()),
@@ -1300,7 +1299,7 @@ def focused_capacity_report(daily: pd.DataFrame, signals: pd.DataFrame) -> pd.Da
         rows.append(
             {
                 "period": label,
-                "n_signal_days": int(len(sub)),
+                "n_signal_days": len(sub),
                 "n_trades": int(sub["n_names"].sum()),
                 "avg_names": float(sub["n_names"].mean()),
                 "median_amount_cny_m": float(sig_sub["amount_cny_m"].median()) if not sig_sub.empty else None,
@@ -1325,7 +1324,7 @@ def focused_weak_period_review(daily: pd.DataFrame) -> tuple[pd.DataFrame, pd.Da
         monthly_rows.append(
             {
                 "month": month,
-                "n_signal_days": int(len(g)),
+                "n_signal_days": len(g),
                 "n_trades": int(g["n_names"].sum()),
                 "mean_ret": float(g["ret"].mean()),
                 "mean_excess": float(g["excess"].mean()),
@@ -1630,7 +1629,7 @@ def focused_iteration_report(event_panel: pd.DataFrame, cfg: Config) -> dict[str
         for _, row in yearly.iterrows():
             yearly_rows.append({"config_id": params["config_id"], "portfolio": portfolio, **params, **row.to_dict()})
 
-        total_year_offsets = int(len(yearly)) if not yearly.empty else 0
+        total_year_offsets = len(yearly) if not yearly.empty else 0
         pos_year_offsets = int((yearly["mean_excess"] > 0).sum()) if not yearly.empty else 0
         weak = yearly[yearly["year"].isin([2024, 2025])] if not yearly.empty else pd.DataFrame()
         cap = daily["basket_capacity_2pct_cny_m"]
@@ -1649,7 +1648,7 @@ def focused_iteration_report(event_panel: pd.DataFrame, cfg: Config) -> dict[str
         median_cap = float(cap.median())
         p10_cap = float(cap.quantile(0.1))
         n_trades = int(daily["n_names"].sum())
-        n_days = int(len(daily))
+        n_days = len(daily)
         date_idxs = np.sort(daily["date_index"].dropna().astype(int).unique())
         gaps = np.diff(date_idxs) if len(date_idxs) > 1 else np.array([])
         avg_gap = float(gaps.mean()) if len(gaps) else np.nan
@@ -1843,7 +1842,7 @@ def expanded_alpha_report(event_panel: pd.DataFrame, cfg: Config) -> dict[str, p
         for _, row in yearly.iterrows():
             yearly_rows.append({"config_id": params["config_id"], "portfolio": portfolio, **params, **row.to_dict()})
 
-        total_year_offsets = int(len(yearly)) if not yearly.empty else 0
+        total_year_offsets = len(yearly) if not yearly.empty else 0
         pos_year_offsets = int((yearly["mean_excess"] > 0).sum()) if not yearly.empty else 0
         weak = yearly[yearly["year"].isin([2024, 2025])] if not yearly.empty else pd.DataFrame()
         cap = daily["basket_capacity_2pct_cny_m"]
@@ -1862,7 +1861,7 @@ def expanded_alpha_report(event_panel: pd.DataFrame, cfg: Config) -> dict[str, p
         median_cap = float(cap.median())
         p10_cap = float(cap.quantile(0.1))
         n_trades = int(daily["n_names"].sum())
-        n_days = int(len(daily))
+        n_days = len(daily)
         date_idxs = np.sort(daily["date_index"].dropna().astype(int).unique())
         gaps = np.diff(date_idxs) if len(date_idxs) > 1 else np.array([])
         avg_gap = float(gaps.mean()) if len(gaps) else np.nan
@@ -2320,7 +2319,7 @@ def _capacity_metric_frame(rows: list[dict], value_col: str, excess_col: str) ->
     dd = nav / nav.cummax() - 1.0
     std = r.std(ddof=0)
     return {
-        "n_days": int(len(df)),
+        "n_days": len(df),
         "mean_ret": float(df[value_col].mean()),
         "mean_excess": float(df[excess_col].mean()),
         "win_rate": float((df[excess_col] > 0).mean()),
@@ -2676,7 +2675,7 @@ def combined_strategy_report(
                         "benchmark": benchmark,
                         "main_names": int(fm["stock_code"].nunique()) if not fm.empty else 0,
                         "supp_names": int(fs["stock_code"].nunique()) if not fs.empty else 0,
-                        "overlap_names": int(len(set(fm["stock_code"]).intersection(set(fs["stock_code"])))) if (not fm.empty and not fs.empty) else 0,
+                        "overlap_names": len(set(fm["stock_code"]).intersection(set(fs["stock_code"]))) if (not fm.empty and not fs.empty) else 0,
                     }
                 )
 
@@ -2704,7 +2703,7 @@ def combined_strategy_report(
                 "supp_share": 1.0 - main_share,
                 "target_capital_m": target_capital_m,
                 "participation_rate": participation_rate,
-                "n_days": int(len(sub)),
+                "n_days": len(sub),
                 "avg_names": float(sub["n_names"].mean()),
                 "mean_target_excess": float(sub["target_excess"].mean()),
                 "min_target_excess": float(sub["target_excess"].min()),
@@ -2730,7 +2729,7 @@ def combined_strategy_report(
                     "target_capital_m": target_capital_m,
                     "participation_rate": participation_rate,
                     "year": int(year),
-                    "n_days": int(len(gy)),
+                    "n_days": len(gy),
                     "avg_names": float(gy["n_names"].mean()),
                     "mean_target_excess": float(gy["target_excess"].mean()),
                     "min_target_excess": float(gy["target_excess"].min()),
@@ -3157,7 +3156,7 @@ def run(cfg: Config) -> None:
     )
 
     summary = {
-        "rows": int(len(research_panel)),
+        "rows": len(research_panel),
         "stocks": int(research_panel["stock_code"].nunique()),
         "dates": [str(research_panel["trade_date"].min().date()), str(research_panel["trade_date"].max().date())],
         "outputs": sorted(p.name for p in OUT.iterdir()),

@@ -294,7 +294,7 @@ def verify():
 
     print(f"Total cached files: {len(files)}")
     print(f"\nDate range: {dates_info[0][0]} -> {dates_info[-1][0]}")
-    print(f"Last 3 dates:")
+    print("Last 3 dates:")
     for dt, rows, nsym, ncols in dates_info[-3:]:
         print(f"  {dt}: {rows} rows, {nsym} stocks, {ncols} factors")
 

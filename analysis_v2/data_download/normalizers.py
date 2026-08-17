@@ -12,13 +12,13 @@ import logging
 import pandas as pd
 
 from analysis_v2.schemas import get_table_schema
+
+from ..core.field_mapping import normalize_symbol
 from ..core.store.normalize import (
     CHINESE_TO_ENGLISH,
     FIELD_ALIASES,
     normalize_for_storage,
 )
-from ..core.field_mapping import normalize_symbol
-
 
 
 def _to_storage_symbol(s: str) -> str:

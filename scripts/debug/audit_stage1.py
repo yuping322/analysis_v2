@@ -10,7 +10,6 @@ import json
 import os
 import sys
 import time
-import traceback
 from pathlib import Path
 
 import pyarrow.parquet as pq
@@ -262,9 +261,8 @@ def check_table(name: str, table) -> dict:
         if cols_set == reference_set:
             consistent_count += 1
             last_good_partition = part_name
-        else:
-            if first_bad_partition is None:
-                first_bad_partition = part_name
+        elif first_bad_partition is None:
+            first_bad_partition = part_name
 
         # 计算与 schema 的差异（基于该分区样本）
         missing_here = schema_expected_cols - cols_set
@@ -525,7 +523,7 @@ def write_report(records: list[dict]) -> None:
     lines.append("# 数据质量盘点报告 — 阶段 1")
     lines.append("")
     lines.append(f"**生成时间**: {time.strftime('%Y-%m-%d %H:%M:%S')}")
-    lines.append(f"**扫描范围**: `data_cache/market_data/`")
+    lines.append("**扫描范围**: `data_cache/market_data/`")
     lines.append(f"**注册表数**: {total}")
     lines.append("")
     lines.append("## 1. 顶层摘要")
@@ -631,8 +629,8 @@ def write_report(records: list[dict]) -> None:
     lines.append("")
     lines.append("---")
     lines.append("")
-    lines.append(f"完整 CSV: `data_cache/temp/research/audit_20260708/data_quality_report.csv`")
-    lines.append(f"明细 JSONL: `data_cache/temp/research/audit_20260708/drifts_detail.jsonl`")
+    lines.append("完整 CSV: `data_cache/temp/research/audit_20260708/data_quality_report.csv`")
+    lines.append("明细 JSONL: `data_cache/temp/research/audit_20260708/drifts_detail.jsonl`")
 
     REPORT_PATH.write_text("\n".join(lines), encoding="utf-8")
 

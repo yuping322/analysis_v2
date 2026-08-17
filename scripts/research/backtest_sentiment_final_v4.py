@@ -408,7 +408,7 @@ def main() -> None:
         d2["config"] = r.config
         j[r.label] = d2
     j["meta"] = {
-        "n_stocks": int(len(df)),
+        "n_stocks": len(df),
         "n_days": int(df["d"].nunique()),
         "range": [str(df["d"].min().date()), str(df["d"].max().date())],
         "cost%": COST * 100,
@@ -423,7 +423,7 @@ def main() -> None:
 
     # report.md
     md = [
-        f"# S2+S1 最终可信回测 v4",
+        "# S2+S1 最终可信回测 v4",
         f"生成: {ts}",
         "",
         "## 修正清单",

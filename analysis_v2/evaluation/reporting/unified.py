@@ -31,7 +31,6 @@ import pandas as pd
 
 from analysis_v2.core import backtest_hooks
 from analysis_v2.core.config import MARKET_DATA_DIR
-
 from analysis_v2.evaluation.panel_utils import build_returns_panel
 from analysis_v2.evaluation.unified_types import (
     FactorCertificate,
@@ -473,8 +472,8 @@ class UnifiedEvaluator:
         缺失时会原样跳过那两项——这里只是接上入口，不在此处伪造数据。
         """
         try:
-            from analysis_v2.evaluation.protocol import load_protocol
             from analysis_v2.evaluation.pool_filters import apply_pool_filters
+            from analysis_v2.evaluation.protocol import load_protocol
 
             proto = load_protocol(self.config.protocol_version or "v1")
             return apply_pool_filters(close_wide, proto)
@@ -504,7 +503,7 @@ class UnifiedEvaluator:
                     d for d in date_dirs
                     if d.name.replace("date=", "") >= total_start
                 ]
-                date_dirs = filtered if filtered else date_dirs[-500:]
+                date_dirs = filtered or date_dirs[-500:]
             else:
                 date_dirs = date_dirs[-500:]
             close_series = {}
@@ -528,7 +527,7 @@ class UnifiedEvaluator:
                     df["symbol"] = df["symbol"].str.upper()  # Normalize symbol case
                 except Exception:
                     continue
-                
+
                 # Deduplicate and store
                 try:
                     s = df.set_index("symbol")["close"]
@@ -540,11 +539,11 @@ class UnifiedEvaluator:
                     close_series[date_str] = s.astype(float)
                 except Exception:
                     continue
-            
+
             if not close_series:
                 logger.warning("No close data found for universe=%s", universe)
                 return pd.DataFrame()
-            
+
             close_wide = pd.DataFrame(close_series).T.sort_index()
             close_wide.index = pd.DatetimeIndex(close_wide.index)
             close_wide.index.name = "date"
@@ -556,7 +555,7 @@ class UnifiedEvaluator:
             logger.warning("Cannot load close data for universe=%s: %s", universe, e)
             return pd.DataFrame()
 
-    
+
     def _load_neutralize_panels(
         self, factor_panel: Any, close_data: Any
     ) -> tuple[Any, Any]:

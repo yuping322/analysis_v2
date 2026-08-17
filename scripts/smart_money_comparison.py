@@ -15,15 +15,16 @@ Usage:
   uv run python3 scripts/smart_money_comparison.py
 """
 
+import logging
+import time
+
 import numpy as np
 import pandas as pd
-import time
-import logging
-
-from analysis_v2.data.context import DataSourceContext
 from analysis_v2.evaluation.unified import FactorEval
+
 from analysis_v2.core import FactorCache
 from analysis_v2.core.cli_output import header
+from analysis_v2.data.context import DataSourceContext
 
 logging.basicConfig(level=logging.WARNING)
 logger = logging.getLogger(__name__)
@@ -230,7 +231,7 @@ def main():
 
     # --- Print comparison ---
     print(f"\n{'='*80}")
-    print(f"  Smart Money S1 vs Daily Volume Factors — Comparison")
+    print("  Smart Money S1 vs Daily Volume Factors — Comparison")
     print(f"{'='*80}")
 
     for h in HORIZONS:
@@ -244,7 +245,7 @@ def main():
             print(f"  {name:>12}  {r['ic_mean']:>+8.4f} {r['ic_ir']:>+8.2f} {r['ic_pos']:>6.0%} {r['n_dates']:>6} {r['n_stocks']:>6}")
 
     if corr_df is not None:
-        print(f"\n  Cross-sectional rank corr(S1, daily_factor)")
+        print("\n  Cross-sectional rank corr(S1, daily_factor)")
         print(f"  {'Factor':>12}  {'Mean':>7} {'Std':>7}  {'Interpretation'}")
         print(f"  {'-'*55}")
         for name in daily_panels:
@@ -255,7 +256,7 @@ def main():
                 print(f"  {name:>12}  {mn:>+7.3f} {r.std():>7.3f}  {interp}")
 
     # --- Verdict ---
-    print(f"\n  -- Bottom Line --")
+    print("\n  -- Bottom Line --")
     best_s1_abs = max((abs(v["ic_mean"]) for hv in ics.get("S1", {}).values() for v in [hv]), default=0)
     best_daily_abs = 0
     best_daily_name = ""
@@ -269,16 +270,16 @@ def main():
     if best_s1_abs > 0.05 and corr_df is not None:
         max_corr = corr_df.mean().abs().max() if len(corr_df.columns) > 0 else 1.0
         if max_corr < 0.3 and best_s1_abs > best_daily_abs * 1.2:
-            print(f"  Smart Money S1 adds unique alpha. Consider expanding to full universe.")
+            print("  Smart Money S1 adds unique alpha. Consider expanding to full universe.")
         elif max_corr > 0.7:
             print(f"  Smart Money S1 is largely redundant with {best_daily_name}. Minute-level computation not justified.")
         elif best_s1_abs < best_daily_abs * 0.8:
             print(f"  Daily {best_daily_name} outperforms S1. No reason to use minute data.")
         else:
-            print(f"  Mixed — S1 offers marginal increment. Cost-benefit ratio debatable.")
+            print("  Mixed — S1 offers marginal increment. Cost-benefit ratio debatable.")
     else:
-        print(f"  Smart Money factor underperforms simple daily volume MA on this sample.")
-        print(f"  Recommendation: use daily vol_10/vol_20 directly (IC~-0.11 at h=20, IR=-1.37, 3500+ stocks).")
+        print("  Smart Money factor underperforms simple daily volume MA on this sample.")
+        print("  Recommendation: use daily vol_10/vol_20 directly (IC~-0.11 at h=20, IR=-1.37, 3500+ stocks).")
 
     print()
 

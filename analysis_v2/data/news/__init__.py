@@ -14,6 +14,7 @@ News 新闻数据模块
 
 from __future__ import annotations
 
+from . import scorers
 from .classifier import NEWS_CATEGORIES, classify_news, extract_event_info
 from .concept_extractor import compute_concept_heat, discover_concepts, load_concepts
 from .entity_linking import (
@@ -26,12 +27,11 @@ from .llm_scorer import LLMDetailedScore, LLMScorer
 from .news_sentiment_pipeline import NewsSentimentPipeline, get_daily_news_sentiment
 from .sector_aggregator import aggregate_industry_sentiment
 from .sentiment_scorer import aggregate_daily_sentiment, batch_score, score_sentiment
-from . import scorers
 
 __all__ = [
+    "NEWS_CATEGORIES",
     "LLMDetailedScore",
     "LLMScorer",
-    "NEWS_CATEGORIES",
     "NewsSentimentPipeline",
     "aggregate_daily_sentiment",
     "aggregate_industry_sentiment",

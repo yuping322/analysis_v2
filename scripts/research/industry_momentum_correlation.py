@@ -191,7 +191,7 @@ def main():
             print(f"  SW L1 '{ind_name}': {len(constituents)} stocks")
 
         if len(constituents) == 0:
-            print(f"  WARNING: no constituents found, skipping")
+            print("  WARNING: no constituents found, skipping")
             continue
 
         # 4b. Load ETF close price
@@ -214,7 +214,7 @@ def main():
         stock_df = _read_partitioned(STOCK_DIR, "symbol", START, END, const_sample)
 
         if len(stock_df) == 0:
-            print(f"  WARNING: no stock data, skipping")
+            print("  WARNING: no stock data, skipping")
             continue
 
         # 4d. Compute rolling momentum for each stock → panel
@@ -239,7 +239,7 @@ def main():
         print(f"  Aligned dates: {len(common_dates)}")
 
         if len(common_dates) < 20:
-            print(f"  WARNING: too few aligned dates, skipping")
+            print("  WARNING: too few aligned dates, skipping")
             continue
 
         # 4f. Time-series correlation: ETF momentum vs stats of stock momenta
@@ -314,12 +314,12 @@ def main():
 
     # 5. Generate report
     report_lines = [
-        f"# Industry ETF ↔ Constituent Momentum Correlation",
-        f"",
+        "# Industry ETF ↔ Constituent Momentum Correlation",
+        "",
         f"- Period: {START} to {END}",
         f"- Momentum window: {MOM_WINDOW} days (年化收益 × R²)",
         f"- Generated: {time.strftime('%Y-%m-%d %H:%M:%S')}",
-        f"",
+        "",
     ]
 
     # Summary table
@@ -362,7 +362,7 @@ def main():
 
     report_lines.append("### Linkage Strength Summary")
     report_lines.append("")
-    report_lines.append(f"**Strong linkage (|ρ| > 0.5):** ETF momentum closely tracks constituent momentum")
+    report_lines.append("**Strong linkage (|ρ| > 0.5):** ETF momentum closely tracks constituent momentum")
     if strong_linkage:
         for name, corr in strong_linkage:
             report_lines.append(f"- **{name}** (ρ = {corr:.4f})")
@@ -370,7 +370,7 @@ def main():
         report_lines.append("- *None*")
 
     report_lines.append("")
-    report_lines.append(f"**Moderate linkage (0.3 < |ρ| ≤ 0.5):** ETF and constituents share meaningful momentum")
+    report_lines.append("**Moderate linkage (0.3 < |ρ| ≤ 0.5):** ETF and constituents share meaningful momentum")
     if moderate_linkage:
         for name, corr in moderate_linkage:
             report_lines.append(f"- **{name}** (ρ = {corr:.4f})")
@@ -378,7 +378,7 @@ def main():
         report_lines.append("- *None*")
 
     report_lines.append("")
-    report_lines.append(f"**Weak linkage (|ρ| ≤ 0.3):** ETF momentum diverges from constituents — potential alpha source")
+    report_lines.append("**Weak linkage (|ρ| ≤ 0.3):** ETF momentum diverges from constituents — potential alpha source")
     if weak_linkage:
         for name, corr in weak_linkage:
             report_lines.append(f"- **{name}** (ρ = {corr:.4f})")

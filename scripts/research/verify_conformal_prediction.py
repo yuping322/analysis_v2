@@ -112,7 +112,7 @@ def main():
     y_calib_pred = model.predict(X_calib)
     calib_residuals = np.abs(y_calib - y_calib_pred)
     q_alpha = np.quantile(calib_residuals, 1 - ALPHA)
-    print(f"\nCalibration")
+    print("\nCalibration")
     print(f"  Residual mean:   {calib_residuals.mean():.6f}")
     print(f"  Residual median: {np.median(calib_residuals):.6f}")
     print(f"  Quantile ({1 - ALPHA:.0%}):        {q_alpha:.6f}")
@@ -139,7 +139,7 @@ def main():
     )
     coverage = covered.mean()
     avg_width = (test_results["y_upper"] - test_results["y_lower"]).mean()
-    print(f"\nTest set results")
+    print("\nTest set results")
     print(f"  Coverage:           {coverage:.3f}  (target {1 - ALPHA:.3f})")
     print(f"  Avg interval width: {avg_width:.6f}")
 
@@ -152,7 +152,7 @@ def main():
     filtered = test_results[test_results["y_lower"] > 0]
     n_filtered = len(filtered)
     pct_filtered = n_filtered / len(test_results) * 100
-    print(f"\nConformal filter (y_lower > 0)")
+    print("\nConformal filter (y_lower > 0)")
     print(f"  Stocks retained: {n_filtered:,} / {len(test_results):,}  ({pct_filtered:.1f}%)")
 
     if n_filtered >= MIN_STOCKS_FOR_IC:

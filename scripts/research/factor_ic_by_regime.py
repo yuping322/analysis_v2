@@ -236,7 +236,7 @@ def main():
     print(f"  CSI300: {len(csi300)} trading days ({csi300.index[0].date()} to {csi300.index[-1].date()})")
 
     regimes = compute_market_regimes(csi300)
-    print(f"  Regime distribution:")
+    print("  Regime distribution:")
     for label, cnt in regimes.value_counts().sort_values(ascending=False).items():
         pct = cnt / len(regimes) * 100
         print(f"    {label:15s}: {cnt:5d} days ({pct:5.1f}%)")
@@ -442,7 +442,7 @@ def main():
 
         summary[regime_name] = {
             "n_days": int(regime_series.value_counts().get(regime_name, 0)),
-            "n_factors_with_data": int(len(sub)),
+            "n_factors_with_data": len(sub),
             "top5_by_ic": list(
                 sub.sort_values(ic_col, ascending=False).head(5)
                 .apply(lambda r: {"factor": r["factor"], "ic": r[ic_col], "ir": r.get(ir_col, None)}, axis=1)
@@ -478,7 +478,7 @@ def main():
 
     # Print regime distribution
     print(f"\n  {'='*60}")
-    print(f"  Regime Distribution:")
+    print("  Regime Distribution:")
     for label, cnt in regimes.value_counts().sort_values(ascending=False).items():
         pct = cnt / len(regimes) * 100
         print(f"    {label:15s}: {cnt:5d} days ({pct:5.1f}%)")

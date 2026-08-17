@@ -14,10 +14,10 @@ from typing import Any
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _shared import RunContext, setup_logging, ROOT
 from _lib_cb_pit import verify_pit
 from _lib_cb_retired import audit_retired_coverage
 from _lib_cb_universe import universe_summary
+from _shared import ROOT, RunContext, setup_logging
 
 CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
 CB_CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -214,7 +214,7 @@ def main() -> int:
 
     # ── Kill 0 ─────────────────────────────────────────────────
     kill_0_pass = retired_audit.get("retired_coverage_pass", False) and pit_result.get("pit_pass", True)
-    n_total = int(len(universe_df)) if universe_df is not None else 0
+    n_total = len(universe_df) if universe_df is not None else 0
     n_active = int(universe_df["delist_date"].isna().sum()) if universe_df is not None and "delist_date" in universe_df.columns else 0
     n_retired = int(universe_df["delist_date"].notna().sum()) if universe_df is not None and "delist_date" in universe_df.columns else 0
 
@@ -240,7 +240,7 @@ def main() -> int:
     lines = "\n".join([
         "# Phase 0 — 可转债数据下载 + 退市券审计 + PIT 校验",
         "",
-        f"- 方向: 可转债 (Convertible Bond Alpha)",
+        "- 方向: 可转债 (Convertible Bond Alpha)",
         f"- 数据源: tushare ({'可用' if _get_env_token() else '未配置'})",
         f"- 日期范围: 2018-01-01 ~ {datetime.now().strftime('%Y-%m-%d')}",
         f"- cb_cache_dir: `{CB_CACHE_DIR}`",

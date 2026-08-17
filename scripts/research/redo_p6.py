@@ -29,8 +29,9 @@ logging.basicConfig(level=logging.WARNING, format="%(asctime)s [%(name)s] %(leve
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from analysis_v2.core import FactorCache
 from analysis_v2.evaluation.unified import FactorEval
+
+from analysis_v2.core import FactorCache
 from analysis_v2.factors.expression.evaluator import evaluate_panel_expression
 
 START = "2018-01-01"
@@ -259,8 +260,8 @@ def main():
     lines.append("")
     lines.append(f"P6 权重: dict(zip({all_factors}, {P6_WEIGHTS}))")
     lines.append("")
-    lines.append(f"ML_S1_YoyOnly: yoy_eps_q（单因子等权）")
-    lines.append(f"基准: 全市场等权")
+    lines.append("ML_S1_YoyOnly: yoy_eps_q（单因子等权）")
+    lines.append("基准: 全市场等权")
     lines.append("")
 
     # 8-year annual + summary table

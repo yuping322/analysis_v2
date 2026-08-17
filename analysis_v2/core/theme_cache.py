@@ -49,12 +49,13 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
-from .config import THEME_CACHE_DIR as _BASE_CACHE
 from .config import TEMP_DIR
+from .config import THEME_CACHE_DIR as _BASE_CACHE
 
 logger = logging.getLogger(__name__)
 
@@ -92,7 +93,6 @@ def get_dataframe(stage: str) -> Any:
 
 def set_dataframe(stage: str, df: Any) -> None:
     """写入 stage 的 parquet 缓存（写入新旧两个位置）。"""
-    import pandas as pd
     _ensure_dirs()
 
     # Primary location
@@ -190,14 +190,13 @@ def invalidate(stage: str | None = None) -> None:
                 fp = base_dir / f"{stage}{ext}"
                 if fp.exists():
                     fp.unlink()
-        else:
-            # Clear contents but keep directory
-            if base_dir.exists():
-                for item in base_dir.iterdir():
-                    if item.is_file():
-                        item.unlink()
-                    elif item.is_dir():
-                        shutil.rmtree(item)
+        # Clear contents but keep directory
+        elif base_dir.exists():
+            for item in base_dir.iterdir():
+                if item.is_file():
+                    item.unlink()
+                elif item.is_dir():
+                    shutil.rmtree(item)
     if stage:
         logger.info("theme_cache: invalidated stage '%s'", stage)
     else:

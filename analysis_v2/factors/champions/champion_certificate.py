@@ -22,7 +22,6 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any, ClassVar
 
-
 REQUIRED_GRADUATION_GATES: frozenset[str] = frozenset(
     {"oos", "dsr", "pbo", "neutralized_ic"}
 )
@@ -65,7 +64,7 @@ class ChampionCertificate:
         return d
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "ChampionCertificate":
+    def from_dict(cls, data: dict[str, Any]) -> ChampionCertificate:
         valid_fields = {
             "name", "generated_at", "oos", "dsr", "pbo",
             "neutralized_ic", "cost_adjusted", "regime_cross",

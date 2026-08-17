@@ -9,7 +9,6 @@
 """
 from __future__ import annotations
 
-import json
 import sys
 import time
 from pathlib import Path
@@ -164,8 +163,11 @@ def main() -> int:
     # ── D1 trend (cross-sectional per-ETF) ──
     print("\n[eval] D1 trend...", flush=True)
     from analysis_v2.factors.etf_timing.trend import (
-        compute_ma_alignment, compute_adx, compute_donchian_breakout,
-        compute_trend_r2_score, compute_macd_cross_signal,
+        compute_adx,
+        compute_donchian_breakout,
+        compute_ma_alignment,
+        compute_macd_cross_signal,
+        compute_trend_r2_score,
     )
     d1_factors = {
         "D1_ma_align": compute_ma_alignment(etf["close"]),
@@ -183,7 +185,8 @@ def main() -> int:
     # ── D2 vol (cross-sectional) ──
     print("[eval] D2 vol...", flush=True)
     from analysis_v2.factors.etf_timing.volatility import (
-        compute_realized_vol_percentile, compute_vol_target_weight,
+        compute_realized_vol_percentile,
+        compute_vol_target_weight,
     )
     d2_factors = {
         "D2_realized_vol_pct": compute_realized_vol_percentile(etf["close"]),
@@ -206,8 +209,10 @@ def main() -> int:
     # ── D3 breadth (market-level) ──
     print("[eval] D3 breadth...", flush=True)
     from analysis_v2.factors.etf_timing.breadth import (
-        compute_advance_ratio, compute_new_high_low_diff, compute_ad_line,
+        compute_ad_line,
+        compute_advance_ratio,
         compute_industry_breadth,
+        compute_new_high_low_diff,
     )
     breadth = {
         "D3_advance_ratio": compute_advance_ratio(START, END, ma_window=5),
@@ -224,8 +229,9 @@ def main() -> int:
     # ── D4 money flow (market-level) ──
     print("[eval] D4 money flow...", flush=True)
     from analysis_v2.factors.etf_timing.money_flow import (
-        compute_north_money_signal, compute_super_large_inflow_ratio,
         compute_margin_balance_change,
+        compute_north_money_signal,
+        compute_super_large_inflow_ratio,
     )
     money = {
         "D4_north_z": compute_north_money_signal(START, END),
@@ -241,8 +247,10 @@ def main() -> int:
     # ── D5 industry rotation (market-level) ──
     print("[eval] D5 industry rotation...", flush=True)
     from analysis_v2.factors.etf_timing.industry_rotation import (
-        compute_industry_mom_12m1m, compute_industry_mansfield_rs,
-        compute_industry_crowding, compute_large_small_rotation,
+        compute_industry_crowding,
+        compute_industry_mansfield_rs,
+        compute_industry_mom_12m1m,
+        compute_large_small_rotation,
     )
     ind_rot = {
         "D5_ind_mom_12m1m": compute_industry_mom_12m1m(START, END),
@@ -259,7 +267,8 @@ def main() -> int:
     # ── D6 sentiment (market-level) ──
     print("[eval] D6 sentiment...", flush=True)
     from analysis_v2.factors.etf_timing.sentiment import (
-        compute_limit_up_ratio, compute_dragon_tiger_activity,
+        compute_dragon_tiger_activity,
+        compute_limit_up_ratio,
     )
     sent = {
         "D6_limit_up_ratio": compute_limit_up_ratio(START, END),
@@ -274,7 +283,9 @@ def main() -> int:
     # ── D7 valuation (market-level) ──
     print("[eval] D7 valuation...", flush=True)
     from analysis_v2.factors.etf_timing.valuation import (
-        compute_index_pe_percentile, compute_eyby, compute_div_yield_premium,
+        compute_div_yield_premium,
+        compute_eyby,
+        compute_index_pe_percentile,
     )
     val = {
         "D7_pe_pct": compute_index_pe_percentile(START, END),
@@ -290,8 +301,10 @@ def main() -> int:
     # ── D8 macro (market-level) ──
     print("[eval] D8 macro...", flush=True)
     from analysis_v2.factors.etf_timing.macro import (
-        compute_yield_term_spread, compute_usd_index_trend,
-        compute_m2_social_financing_gap, compute_pmi_signal,
+        compute_m2_social_financing_gap,
+        compute_pmi_signal,
+        compute_usd_index_trend,
+        compute_yield_term_spread,
     )
     macro = {
         "D8_term_spread": compute_yield_term_spread(START, END),
@@ -308,7 +321,8 @@ def main() -> int:
     # ── D10 ETF specific ──
     print("[eval] D10 ETF specific...", flush=True)
     from analysis_v2.factors.etf_timing.etf_specific import (
-        compute_ah_premium_signal, compute_etf_dispersion,
+        compute_ah_premium_signal,
+        compute_etf_dispersion,
     )
     etf_spec = {
         "D10_ah_premium": compute_ah_premium_signal(START, END),

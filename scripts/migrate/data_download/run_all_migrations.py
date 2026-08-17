@@ -206,7 +206,7 @@ def _handle_rollback(migrations: dict, args: argparse.Namespace) -> None:
 
 def _find_start_index(from_step: str) -> int:
     """Find index in MIGRATION_ORDER for a step identifier (num or partial name)."""
-    candidates = _match_step(from_step, {mid: None for mid in MIGRATION_ORDER})
+    candidates = _match_step(from_step, dict.fromkeys(MIGRATION_ORDER))
     if len(candidates) == 0:
         logger.error("No migration matches '%s'", from_step)
         sys.exit(2)

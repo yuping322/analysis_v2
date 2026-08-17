@@ -44,7 +44,7 @@ def audit_retired_coverage(
         }
 
     retired = universe[universe.get("delist_date", pd.Series(dtype=object)).notna()]
-    n_retired = int(len(retired))
+    n_retired = len(retired)
     if n_retired == 0:
         return {
             "retired_coverage_pass": False,
@@ -96,7 +96,7 @@ def audit_retired_coverage(
                         "last_daily_date": str(max_date.date())
                         if hasattr(max_date, "date")
                         else str(max_date),
-                        "n_rows": int(len(bond_daily)),
+                        "n_rows": len(bond_daily),
                     }
                 )
         elif delist_date is None:

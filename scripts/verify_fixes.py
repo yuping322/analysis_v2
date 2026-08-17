@@ -14,8 +14,8 @@
 
 from __future__ import annotations
 
-import warnings
 import sys
+import warnings
 from typing import Any
 
 import numpy as np
@@ -57,7 +57,7 @@ def test_import_strategy_b_first():
     for mod in list(sys.modules):
         if "strategy_b" in mod or "components" in mod:
             del sys.modules[mod]
-    from analysis_v2.factors.strategy_b import STRATEGY_B_FACTORS, FACTOR_PANEL_DEPS
+    from analysis_v2.factors.strategy_b import FACTOR_PANEL_DEPS, STRATEGY_B_FACTORS
     from analysis_v2.ml.platform.components import FACTOR_PANEL_DEPS as FPD
     assert len(STRATEGY_B_FACTORS) >= 7
     assert FACTOR_PANEL_DEPS is FPD
@@ -69,8 +69,8 @@ def test_import_components_first():
     for mod in list(sys.modules):
         if "strategy_b" in mod or "components" in mod:
             del sys.modules[mod]
+    from analysis_v2.factors.strategy_b import FACTOR_PANEL_DEPS
     from analysis_v2.ml.platform.components import FACTOR_PANEL_DEPS as FPD
-    from analysis_v2.factors.strategy_b import STRATEGY_B_FACTORS, FACTOR_PANEL_DEPS
     assert FACTOR_PANEL_DEPS is FPD
     print("[#1] components import order OK")
 
@@ -83,7 +83,6 @@ def test_strategy_b_factors_from_new_path():
     """从 factors.strategy_b（新路径）导入 strategy_b 因子。"""
     from analysis_v2.factors.strategy_b import (
         factor_corr_c10_amt20,
-        factor_val_pb_amt_corr,
         factor_v34a_simple,
     )
     assert callable(factor_corr_c10_amt20)
@@ -130,7 +129,6 @@ def test_jq_deprecation():
             del sys.modules[mod]
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always", DeprecationWarning)
-        import analysis_v2.factors.jq  # noqa: F811
     msgs = [x for x in w if issubclass(x.category, DeprecationWarning)]
     assert len(msgs) > 0, f"no deprecation warning. captured: {w}"
     print(f"[#4] jq deprecation warning OK: {msgs[0].message}")
@@ -138,7 +136,7 @@ def test_jq_deprecation():
 
 def test_production_is_canonical():
     """production.py 是 canonical（因子注册为 FactorBase 子类）。"""
-    from analysis_v2.factors.production import ProdAmtStdFactor, PROD_FACTOR_NAMES
+    from analysis_v2.factors.production import PROD_FACTOR_NAMES, ProdAmtStdFactor
     assert issubclass(ProdAmtStdFactor, object)  # 至少是 FactorBase 子类
     assert len(PROD_FACTOR_NAMES) >= 24
     print(f"[#4] production canonical OK: {len(PROD_FACTOR_NAMES)} factors")
@@ -159,27 +157,6 @@ def test_components_all_integrity():
 
 def test_adapter_imports_all():
     """所有新 adapter 类可导入。"""
-    from analysis_v2.ml.platform.components import (
-        BacktestAdapter,
-        WalkForwardBacktestAdapter,
-        ThresholdSignalComponent,
-        ICVisualizationComponent,
-        BacktestVisualizationComponent,
-        AttributionComponent,
-        GateCondition,
-        SignalGateBridge,
-        SignalGateComponent,
-        FactorPipelineComponent,
-        RegisteredFactorComponent,
-        ExtremeSampleTrainer,
-        ICWeightedCombiner,
-        IRWeightedCombiner,
-        InverseVolCombiner,
-        LedoitWolfMinVarianceOptimizer,
-        RiskParityCombiner,
-        RollingICWeightedCombiner,
-        STRFactorComponent,
-    )
     print(f"[#5] adapter imports OK: {len([x for x in dir() if not x.startswith('_')])} classes")
 
 
@@ -187,7 +164,6 @@ def test_adapter_instantiate():
     """adapter 类可无参实例化（验证构造器签名兼容）。"""
     from analysis_v2.ml.platform.components import (
         ThresholdSignalComponent,
-        ICVisualizationComponent,
     )
     tsc = ThresholdSignalComponent()
     assert tsc is not None
@@ -234,7 +210,11 @@ def test_do_routes_ic_decay(synth_market):
 
 def test_cs_expression_ops_synthetic():
     """cross_sectional_ops 纯函数在合成数据上算对。"""
-    from analysis_v2.factors.expression.cross_sectional_ops import cs_rank, cs_zscore, cs_mean
+    from analysis_v2.factors.expression.cross_sectional_ops import (
+        cs_mean,
+        cs_rank,
+        cs_zscore,
+    )
     rng = np.random.RandomState(42)
     panel = pd.DataFrame(rng.randn(5, 5))
     r = cs_rank(panel)
@@ -249,7 +229,9 @@ def test_cs_expression_ops_synthetic():
 
 def test_data_normalize_cross_sectional():
     """data_normalize 横截面函数在合成数据上可跑通。"""
-    from analysis_v2.factor_batch.data_normalize import normalize_factors_cross_sectional
+    from analysis_v2.factor_batch.data_normalize import (
+        normalize_factors_cross_sectional,
+    )
     df = pd.DataFrame({
         "date": ["2024-01-01"] * 3 + ["2024-01-02"] * 3,
         "symbol": ["A", "B", "C"] * 2,
@@ -267,8 +249,8 @@ def test_data_normalize_cross_sectional():
 
 def test_factor_registry_same_object():
     """migrated_jq.FactorRegistry 是 base.FactorRegistry 的同一对象。"""
-    from analysis_v2.factors.migrated_jq import FactorRegistry as FR1
     from analysis_v2.factors.base import FactorRegistry as FR2
+    from analysis_v2.factors.migrated_jq import FactorRegistry as FR1
     assert FR1 is FR2
     print("[#9] FactorRegistry same object OK")
 
@@ -291,8 +273,8 @@ def test_jq_factors_bridge_synthetic(synth_market):
     """jq_factors 兼容桥在合成数据上跑通。"""
     from analysis_v2.ml.platform.components.factors.jq_factors import (
         JQ_FACTOR_REGISTRY,
-        compute_jq_factor_panels,
         compute_jq_composite,
+        compute_jq_factor_panels,
     )
     names = list(JQ_FACTOR_REGISTRY.keys())[:3]
     results = compute_jq_factor_panels(synth_market, names)

@@ -14,8 +14,10 @@
 """
 
 from __future__ import annotations
+
 import warnings
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
@@ -39,8 +41,8 @@ OUT_DIR = Path("data_cache/temp/evaluation/market_analysis")
 def setup_plt():
     import matplotlib
     matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
     import matplotlib.font_manager as fm
+    import matplotlib.pyplot as plt
     _FONT_CANDIDATES = [
         "PingFang SC", "PingFang HK", "Heiti TC", "STHeiti",
         "Kaiti SC", "Arial Unicode MS", "SimHei", "Noto Sans CJK SC",
@@ -233,9 +235,9 @@ def main():
 
     print(f"\n  {'='*70}")
     print(f"  3 张图已生成到 {OUT_DIR}/")
-    print(f"  - dim_alpha_heatmap.png    (维度×月份 热力图)")
-    print(f"  - dim_alpha_cumulative.png (累计alpha曲线, 按梯队分色)")
-    print(f"  - dim_alpha_windows.png    (5d/20d/60d 滚动alpha)")
+    print("  - dim_alpha_heatmap.png    (维度×月份 热力图)")
+    print("  - dim_alpha_cumulative.png (累计alpha曲线, 按梯队分色)")
+    print("  - dim_alpha_windows.png    (5d/20d/60d 滚动alpha)")
     print(f"  {'='*70}")
 
 

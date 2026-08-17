@@ -23,7 +23,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts/cond_commercial"))
 
-from commercial_loader import get as c_get, load_market_panel
+from commercial_loader import get as c_get
+from commercial_loader import load_market_panel
 
 OUT = Path(__file__).resolve().parent / "output"
 CATALOG = OUT / "catalog.csv"
@@ -87,7 +88,7 @@ def ics_summary(ics):
     p_val = 2 * (1 - scipy_stats.t.cdf(abs(t_stat), df=len(valid) - 1)) if len(valid) > 2 else 1.0
     return {
         "ic_mean": ic_mean, "ic_ir": ic_ir, "ic_p_value": float(p_val),
-        "pos_frac": float(np.mean(valid > 0)), "n_dates": int(len(valid)),
+        "pos_frac": float(np.mean(valid > 0)), "n_dates": len(valid),
         "ic_std": ic_std,
     }
 

@@ -13,7 +13,9 @@ Workflow:
 
 from __future__ import annotations
 
-import logging, sys, warnings
+import logging
+import sys
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -278,7 +280,7 @@ def generate_report(result: dict, cpv_panel: pd.DataFrame, n_stocks: int) -> str
     rec = ""
     if abs(mean_ic) > 0.03:
         rec = (
-            "**Recommendation**: |IC| = {:.4f} > 0.03 threshold. "
+            f"**Recommendation**: |IC| = {mean_ic:.4f} > 0.03 threshold. "
             "Recommend registering minute data cache as CacheTable for persistent use.\n\n"
             "```python\n"
             "# To register:\n"
@@ -289,13 +291,13 @@ def generate_report(result: dict, cpv_panel: pd.DataFrame, n_stocks: int) -> str
             '    description="CSI 500 1-min bar data for CPV factor",\n'
             ")\n"
             "```"
-        ).format(mean_ic)
+        )
     else:
         rec = (
-            "**Recommendation**: |IC| = {:.4f} <= 0.03 threshold. "
+            f"**Recommendation**: |IC| = {mean_ic:.4f} <= 0.03 threshold. "
             "CacheTable registration not recommended at this time. "
             "Consider refining the factor or testing alternative parameterizations."
-        ).format(mean_ic)
+        )
 
     n_symbols = cpv_panel.shape[1]
     date_range = f"{cpv_panel.index[0].date()} ~ {cpv_panel.index[-1].date()}" if not cpv_panel.empty else "N/A"

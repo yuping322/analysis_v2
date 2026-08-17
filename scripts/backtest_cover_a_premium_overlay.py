@@ -11,7 +11,10 @@ Key question: does premium extreme timing add value on top of a passive investme
 
 from __future__ import annotations
 
-import json, logging, os, time, warnings
+import json
+import logging
+import os
+import warnings
 from datetime import datetime
 from pathlib import Path
 
@@ -188,7 +191,7 @@ def run():
     lines = [
         "# Cover A: Premium Extreme Overlay Backtest",
         f"> Run: {rid}", f"> Period: {df['date'].min().date()} → {df['date'].max().date()}",
-        f"> Base: 100% CSI 500 (0.000905.SH)", "", "## Strategy Comparison", "",
+        "> Base: 100% CSI 500 (0.000905.SH)", "", "## Strategy Comparison", "",
         "| Strategy | Total Ret | Ann Ret | Vol | Sharpe | Max DD | Calmar | Win Rate | Cost(bps) | ↑Triggers | ↓Triggers |",
         "|---|---|---|---|---|---|---|---|---|---|---|",
     ]

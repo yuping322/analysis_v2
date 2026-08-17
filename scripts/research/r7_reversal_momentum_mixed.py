@@ -486,7 +486,7 @@ def run():
     lines.append("| **ETF scoring** | 20d slope×R² momentum rank + 20d vol rank (VPW=0.30) |")
     lines.append(f"| **ETF selection** | Top-{BN} by composite score |")
     lines.append("| **Stock universe** | HS300 PIT proxy (~300 stocks), filtered by ETF industry mapping |")
-    lines.append(f"| **Stock score** | Mixed factor (see above); fallback to v3_final momentum for ETF-only variant |")
+    lines.append("| **Stock score** | Mixed factor (see above); fallback to v3_final momentum for ETF-only variant |")
     lines.append(f"| **Stock selection** | Top-{AN} per industry; top-{BRD} for broad ETFs |")
     lines.append("| **Cash gate** | Top ETF composite ≤ 30th percentile → 100% cash |")
     lines.append(f"| **Rebalance** | Monthly ({FREQ}) |")
@@ -599,7 +599,7 @@ def run():
     if best_mix["full"]["sp"] > f["full"]["sp"]:
         lines.append(f"- ✅ **Stock layer ({best_stock}) beats pure-ETF (F) by Sharpe**")
     else:
-        lines.append(f"- ⚠ **Pure ETF (F) Sharpe ≥ mixed stock strategy** — stock pick layer not adding alpha.")
+        lines.append("- ⚠ **Pure ETF (F) Sharpe ≥ mixed stock strategy** — stock pick layer not adding alpha.")
     lines.append("")
 
     # OOS verdict

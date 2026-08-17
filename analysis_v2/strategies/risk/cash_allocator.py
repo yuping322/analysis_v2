@@ -12,8 +12,7 @@ difference is treated as a cash position (no turnover, no return).
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
-from typing import Hashable
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd

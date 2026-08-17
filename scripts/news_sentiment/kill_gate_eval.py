@@ -41,7 +41,8 @@ import json
 import pathlib
 import sys
 import time as _time
-from datetime import datetime, timezone as _tz
+from datetime import datetime
+from datetime import timezone as _tz
 from typing import Any
 
 import numpy as np
@@ -298,23 +299,22 @@ def _xs_rank_corr(
             rho, _ = spearmanr(x, y)
             rhos[dt] = float(rho) if not np.isnan(rho) else float("nan")
         return pd.Series(rhos, name="rho")
-    else:
-        # Fallback: rank correlation via pandas
-        rank_a = a.rank(axis=1)
-        rank_b = b.rank(axis=1)
-        rhos: dict[Any, float] = {}
-        for dt in common_dates:
-            a_row = rank_a.loc[dt]
-            b_row = rank_b.loc[dt]
-            common = a_row.index.intersection(b_row.index)
-            mask = a_row.loc[common].notna() & b_row.loc[common].notna()
-            if mask.sum() < min_stocks:
-                rhos[dt] = float("nan")
-                continue
-            x = a_row.loc[common][mask].astype(float)
-            y = b_row.loc[common][mask].astype(float)
-            rhos[dt] = float(x.corr(y))
-        return pd.Series(rhos, name="rho")
+    # Fallback: rank correlation via pandas
+    rank_a = a.rank(axis=1)
+    rank_b = b.rank(axis=1)
+    rhos: dict[Any, float] = {}
+    for dt in common_dates:
+        a_row = rank_a.loc[dt]
+        b_row = rank_b.loc[dt]
+        common = a_row.index.intersection(b_row.index)
+        mask = a_row.loc[common].notna() & b_row.loc[common].notna()
+        if mask.sum() < min_stocks:
+            rhos[dt] = float("nan")
+            continue
+        x = a_row.loc[common][mask].astype(float)
+        y = b_row.loc[common][mask].astype(float)
+        rhos[dt] = float(x.corr(y))
+    return pd.Series(rhos, name="rho")
 
 
 def _ic_summary_safe(ic: pd.Series) -> dict[str, float]:
@@ -527,7 +527,7 @@ def main() -> int:
 
 def _write_report(path, result, args, news_panels, ref_panels) -> None:
     lines: list[str] = []
-    lines.append(f"# 新闻情绪因子 Kill-Gate 评估报告")
+    lines.append("# 新闻情绪因子 Kill-Gate 评估报告")
     lines.append("")
     lines.append(f"- **Run ID**: {result['run_id']}")
     lines.append(f"- **评估窗口**: {args.start} → {args.end}")
@@ -610,7 +610,7 @@ def _write_report(path, result, args, news_panels, ref_panels) -> None:
         lines.append("")
         lines.append("依据 `docs/research/news_sentiment_alpha_design_20260727.md` §4.2：")
         lines.append("> 若普遍 |ρ| ≥ 0.6 → 新闻相对已有因子无增量，")
-        lines.append("> 结论\"短线量价已隐含情绪信息\"，写负结论文档。")
+        lines.append('> 结论"短线量价已隐含情绪信息"，写负结论文档。')
         lines.append("")
         lines.append("**下一步动作**:")
         lines.append("1. 写负结论文档到 `docs/research/news_sentiment_kill_negative_<date>.md`")
@@ -630,11 +630,11 @@ def _write_report(path, result, args, news_panels, ref_panels) -> None:
     lines.append("")
     lines.append("## 6. 复跑命令")
     lines.append("")
-    lines.append(f"```bash")
-    lines.append(f"uv run python scripts/news_sentiment/kill_gate_eval.py \\")
+    lines.append("```bash")
+    lines.append("uv run python scripts/news_sentiment/kill_gate_eval.py \\")
     lines.append(f"  --start {args.start} --end {args.end} \\")
     lines.append(f"  --horizons {args.horizons}")
-    lines.append(f"```")
+    lines.append("```")
     lines.append("")
     path.write_text("\n".join(lines), encoding="utf-8")
 

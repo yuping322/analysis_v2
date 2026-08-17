@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 import sys
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -24,7 +24,7 @@ import pandas as pd
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s", stream=sys.stderr)
 logger = logging.getLogger("compare_c7_v3_vs_v4")
 
-from analysis_v2.factors.cross_section_ops import build_composite, safe_rank
+from analysis_v2.factors.cross_section_ops import safe_rank
 
 # ═════════════════════════════════════════════════════════════════════════
 #  Self-contained backtester (avoids broken import chain)
@@ -163,9 +163,9 @@ def detect_regime_v1(index_close: pd.Series) -> str:
         trend = "NORMAL"
     if is_high_vol:
         return "HIGH_VOL"
-    elif trend == "DOWN":
+    if trend == "DOWN":
         return "BEAR"
-    elif trend == "UP":
+    if trend == "UP":
         return "QUIET_UP"
     return "QUIET_NORMAL"
 
@@ -202,9 +202,9 @@ def detect_regime_v2(index_close: pd.Series) -> str:
 
     if is_high_vol:
         return "HIGH_VOL_BULL" if is_bull else "HIGH_VOL_BEAR"
-    elif is_bear:
+    if is_bear:
         return "BEAR"
-    elif is_bull:
+    if is_bull:
         return "QUIET_UP"
     return "QUIET_NORMAL"
 

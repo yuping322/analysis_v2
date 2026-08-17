@@ -7,6 +7,7 @@ CLI/printing helpers.
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -19,7 +20,6 @@ from analysis_v2.core.factor_correlation import (
     partial_ic,
 )
 from analysis_v2.core.ic_core import cross_sectional_ic
-from typing import Any
 
 logger = logging.getLogger(__name__)
 

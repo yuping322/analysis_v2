@@ -33,9 +33,7 @@ from __future__ import annotations
 
 import json
 import logging
-import sys
 import time
-from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -48,6 +46,7 @@ logging.basicConfig(level=logging.WARNING, format="%(asctime)s [%(name)s] %(leve
 
 from analysis_v2.core import FactorCache
 from analysis_v2.core.config import MARKET_DATA_DIR
+
 # Inline definition of production strategies to bypass the pre-existing import bug
 # in analysis_v2.ml.platform.components.strategy.__init__ (BT_PERIODS missing).
 # Re-implements just the parts we need (weights + display name). Source:
@@ -588,7 +587,7 @@ def main():
         # 行业分布
         sector_df = sector_breakdown_at_trough(bt0, industry_data)
         if sector_df is not None and not sector_df.empty:
-            print(f"\n  MDD trough 时持仓行业分布 (Top-10):")
+            print("\n  MDD trough 时持仓行业分布 (Top-10):")
             for _, row in sector_df.head(10).iterrows():
                 print(f"    {row.iloc[0]}: {row.iloc[1]}")
 
@@ -608,7 +607,7 @@ def main():
     report.append(f"**生成时间**: {datetime.now().isoformat(timespec='seconds')}\n")
     report.append(f"**时间段**: {START} → {END}\n")
     report.append(f"**回测参数**: Top-{TOP_K}, {REBALANCE_DAYS}d 调仓, 无交易成本\n")
-    report.append(f"**场景**:\n")
+    report.append("**场景**:\n")
     report.append("- S0 baseline: 当前实际行为 (无过滤 + 无风控)\n")
     report.append("- S1 no_st: 剔除 ST 股票\n")
     report.append("- S2 no_bse: 剔除北交所股票\n")
@@ -639,14 +638,14 @@ def main():
         attr = scenes.get("attribution", {})
         draggers = attr.get("top_draggers", [])
         if draggers:
-            report.append(f"### Top-20 拖累股 (MDD 窗口内单股加权贡献)\n\n")
+            report.append("### Top-20 拖累股 (MDD 窗口内单股加权贡献)\n\n")
             report.append("| 股票 | 贡献 (累计日收益贡献) |\n|:---|---:|\n")
             for d in draggers:
                 report.append(f"| {d['symbol']} | {float(d['contribution']):+.4f} |\n")
             report.append("\n")
         sec = attr.get("sector_breakdown", [])
         if sec:
-            report.append(f"### MDD 谷底行业分布\n\n")
+            report.append("### MDD 谷底行业分布\n\n")
             report.append("| 行业 | 持仓数 |\n|:---|---:|\n")
             for row in sec:
                 report.append(f"| {list(row.values())[0]} | {list(row.values())[1]} |\n")

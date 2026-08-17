@@ -15,7 +15,6 @@ import time
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import pandas as pd
 
 logger = logging.getLogger(__name__)
@@ -27,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 def get_resolved_preset(preset_name: str) -> list[str]:
     """解析预设名称为维度列表（含 active 动态检测）。"""
-    from ._presets import get_preset, get_active_dims
+    from ._presets import get_active_dims, get_preset
 
     if preset_name == "active":
         return get_active_dims()
@@ -64,17 +63,16 @@ def run_assessment(
         create_output_dir,
         verify_run_output,
     )
-    from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
-        load_dimensions,
-        summarize_availability,
-        DIMENSION_FACTOR_MAP,
-        get_data_quality_report,
-        load_daily_returns,
-        forward_fill_factor_panels,
-    )
     from analysis_v2.evaluation.reporting.market_assessment.dim_metrics import (
         compute_dim_daily_alpha,
         compute_significance,
+    )
+    from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
+        forward_fill_factor_panels,
+        get_data_quality_report,
+        load_daily_returns,
+        load_dimensions,
+        summarize_availability,
     )
 
     if out_dir is None:

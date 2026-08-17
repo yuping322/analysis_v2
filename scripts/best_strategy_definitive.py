@@ -127,7 +127,7 @@ REGIME_WEIGHTS: dict[str, dict[str, float]] = {
         "volatility_20": 0.04, "downside_risk": 0.03, "max_drawdown_20": 0.02,
         "liquidity_amihud": 0.01, "defense_accrual_proxy": 0.01, "gross_margin": 0.02,
     },
-    "NORMAL": {n: 1.0 / N_FACTORS for n in FACTOR_NAMES},
+    "NORMAL": dict.fromkeys(FACTOR_NAMES, 1.0 / N_FACTORS),
     "CAUTIOUS": {
         "dim_quality": 0.16, "yoy_eps": 0.12, "ocfp": 0.10, "pb_ratio": 0.08,
         "yoy_roe": 0.06, "gross_margin": 0.05, "cfp": 0.05,
@@ -1086,7 +1086,7 @@ def main() -> int:
 
     # Print summary
     print(f"\n{'=' * 62}")
-    print(f"  BEST STRATEGY DEFINITIVE — Complete")
+    print("  BEST STRATEGY DEFINITIVE — Complete")
     print(f"{'=' * 62}")
     m = result["metrics"]
     print(f"  Period:  {cfg.start} → {cfg.end}")
@@ -1101,7 +1101,7 @@ def main() -> int:
         key=lambda x: abs(x[1]["mean_ic"]), reverse=True,
     )
     if sorted_ic:
-        print(f"\n  Top Factors by |Mean IC|:")
+        print("\n  Top Factors by |Mean IC|:")
         for fname, ic in sorted_ic[:8]:
             print(f"    {fname:25s}  IC={ic['mean_ic']*100:+.3f}%  "
                   f"IR={ic['ir']:.3f}  T={ic['t_stat']:+.2f}  {ic['n_dates']}d")

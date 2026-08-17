@@ -27,14 +27,9 @@ v3 改进:
 """
 
 import argparse
-import json
 import os
-import sys
 import time
-import math
-from datetime import datetime, timedelta
-from pathlib import Path
-from typing import Optional
+from datetime import datetime
 
 import numpy as np
 import pandas as pd
@@ -202,7 +197,7 @@ class ETFEvaluatorV3:
             code = str(code).zfill(6)
             if code.startswith(("51", "55", "56", "58")):
                 return code + ".SH"
-            elif code.startswith(("15", "16")):
+            if code.startswith(("15", "16")):
                 return code + ".SZ"
             return code
 
@@ -811,8 +806,8 @@ def generate_v3_report(all_category_results, output_path="output/etf_v3_ranked.m
     # 统计概览
     total_etf = sum(len(r) for r in all_category_results.values())
     lines.append("## 报告摘要\n")
-    lines.append(f"| 指标 | 值 |")
-    lines.append(f"|------|-----|")
+    lines.append("| 指标 | 值 |")
+    lines.append("|------|-----|")
     lines.append(f"| 覆盖ETF | {total_etf} |")
     lines.append(f"| 覆盖品类 | {len(all_category_results)} |")
     lines.append("")
@@ -990,7 +985,7 @@ def main():
 
     etf_df = ev.get_etf_list()
     print(f"ETF 总数: {len(etf_df)}")
-    print(f"品类分布:")
+    print("品类分布:")
     for cat, cnt in etf_df["分类"].value_counts().items():
         print(f"  {cat}: {cnt}")
 

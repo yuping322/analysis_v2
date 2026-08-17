@@ -1,5 +1,4 @@
 """Patch theme.py to add momentum signal support."""
-import re
 
 with open("analysis_v2/cli_commands/theme.py") as f:
     content = f.read()

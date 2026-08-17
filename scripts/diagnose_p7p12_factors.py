@@ -13,11 +13,10 @@ Usage:
 from __future__ import annotations
 
 import logging
-import time
 import sys
+import time
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s", stream=sys.stderr)

@@ -16,14 +16,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent.parent))
 
-import numpy as np
 import pandas as pd
 
 from scripts.research.factor_discovery.eval_lib import (
-    CACHE,
-    DEFAULT_START, DEFAULT_END,
+    DEFAULT_END,
+    DEFAULT_START,
     EVAL,
-    factor_correlation_vs_baselines,
     load_factor_panel,
 )
 
@@ -342,13 +340,13 @@ def main() -> None:
         max_corr = max((abs(v) for v in cvb.values()), default=0.0) if cvb else None
         lines.append(f"**{r['name']}** — {meta['title']}\n")
         lines.append(f"- Economic logic: see rationale above ({meta['thematic']}).")
-        lines.append(f"- Data dependency & PIT risk: cached in factors_* parquet; PIT-aligned for event factors.")
-        lines.append(f"- Best horizon: see IC@1/5/20 in per-group table.")
+        lines.append("- Data dependency & PIT risk: cached in factors_* parquet; PIT-aligned for event factors.")
+        lines.append("- Best horizon: see IC@1/5/20 in per-group table.")
         lines.append(f"- OOS mean IC = {wf.get('oos_ic_mean', 0):+.4f} "
                      f"(cost-adj = {wf.get('oos_ic_cost_adj', wf.get('oos_ic_mean', 0)):+.4f}).")
         lines.append(f"- Correlation: max |ρ| vs reps = {max_corr:.2f} "
                      if max_corr is not None else "- Correlation: n/a")
-        lines.append(f"- Capacity / cost: assumed 15 bps per leg (mid cap daily liquidity).")
+        lines.append("- Capacity / cost: assumed 15 bps per leg (mid cap daily liquidity).")
         lines.append(f"- Advance verdict: {_verdict(r)}.\n")
 
     (run_dir / "report.md").write_text("\n".join(lines))

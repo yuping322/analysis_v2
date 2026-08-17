@@ -10,14 +10,14 @@ from __future__ import annotations
 import os
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _shared import RunContext, setup_logging, ROOT
+from _shared import ROOT, RunContext, setup_logging
 
 CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
 CB_CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -188,8 +188,7 @@ def ingest_share(logger) -> dict[str, Any]:
             n = _write_parquet("convert_bond_share", df)
             logger.info("convert_bond_share: %d rows", n)
             return {"n_written": n, "cols": list(df.columns)}
-        else:
-            return {"n_written": 0, "note": "cb_share empty"}
+        return {"n_written": 0, "note": "cb_share empty"}
     except Exception as e:
         return {"n_written": 0, "error": str(e)}
 

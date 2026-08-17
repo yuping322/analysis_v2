@@ -7,17 +7,14 @@
 
 from __future__ import annotations
 
-import json
 import logging
-from dataclasses import dataclass, field
-from datetime import datetime
+from dataclasses import dataclass
 from typing import Any
 
 import duckdb
 import pandas as pd
 
-from analysis_v2.core.config import JUDGMENT_LOG_PATH
-from analysis_v2.core.config import INDEX_DATA_DIR
+from analysis_v2.core.config import INDEX_DATA_DIR, JUDGMENT_LOG_PATH
 
 logger = logging.getLogger(__name__)
 
@@ -210,7 +207,7 @@ class JudgmentLog:
         def _convert_sym_impl(s: str) -> str:
             if s.endswith(".XSHE"):
                 return s[:-5] + ".sz"
-            elif s.endswith(".XSHG"):
+            if s.endswith(".XSHG"):
                 return s[:-5] + ".sh"
             return s.lower()
 
@@ -419,5 +416,5 @@ class JudgmentLog:
     def __enter__(self):
         return self
 
-    def __exit__(self, *args: Any) -> None:
+    def __exit__(self, *args: object) -> None:
         self.close()

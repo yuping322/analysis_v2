@@ -56,8 +56,8 @@ def parse_args() -> argparse.Namespace:
 
 
 def run_cluster_mode(args: argparse.Namespace) -> int:
-    from analysis_v2.cli_commands.factor.stock_cluster import run_clustering
     from analysis_v2.cli_commands.factor.eval_by_index import evaluate_index
+    from analysis_v2.cli_commands.factor.stock_cluster import run_clustering
 
     tag = f"K{args.k}"
     out_dir = Path(args.output_root) / tag

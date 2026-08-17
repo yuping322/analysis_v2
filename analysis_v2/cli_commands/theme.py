@@ -20,12 +20,13 @@ logger = logging.getLogger(__name__)
 
 # ── 数据路径常量 ──────────────────────────────────────────────────
 from analysis_v2.core.config import TEMP_THEME_DIR
+
 CACHE_DIR = TEMP_THEME_DIR
 STOCK_DAILY_GLOB = "data_cache/market_data/daily/stock_daily/*/*.parquet"
 INDEX_DAILY_GLOB = "data_cache/market_data/daily/index_daily/*/*.parquet"
 
 # ── 统一缓存模块（也写入 data_cache/theme/） ────────────────────────
-from analysis_v2.core.theme_cache import get_dict, set_dict, cached_or_compute
+from analysis_v2.core.theme_cache import get_dict, set_dict
 
 # ── 基准收益率加载 ────────────────────────────────────────────────
 BENCHMARK_INDEX = "000300.SH"  # 沪深300
@@ -36,8 +37,9 @@ def load_benchmark_returns(start=None, end=None, index_code="000300.SH"):
     import duckdb
     import numpy as np
     import pandas as pd
+
     from analysis_v2.core.config import MARKET_DATA_DIR
-    
+
     glob_path = str(MARKET_DATA_DIR / "daily" / "index_daily" / "*" / "*.parquet")
     query = f"""SELECT index_code, date, close,
         LAG(close) OVER (PARTITION BY index_code ORDER BY date) as prev_close
@@ -104,7 +106,7 @@ def _box_footer(width: int = 60) -> str:
 def to_xshe(sym: str) -> str:
     if sym.endswith(".SZ"):
         return sym[:-3] + ".XSHE"
-    elif sym.endswith(".SH"):
+    if sym.endswith(".SH"):
         return sym[:-3] + ".XSHG"
     return sym
 
@@ -112,7 +114,7 @@ def to_xshe(sym: str) -> str:
 def from_xshe(sym: str) -> str:
     if sym.endswith(".XSHE"):
         return sym[:-5] + ".sz"
-    elif sym.endswith(".XSHG"):
+    if sym.endswith(".XSHG"):
         return sym[:-5] + ".sh"
     return sym.lower()
 
@@ -149,7 +151,6 @@ def _stage_theme_config() -> dict:
 # ══════════════════════════════════════════════════════════════════
 def _stage_market_data() -> dict:
     import duckdb
-    import pandas as pd
 
     print("  ├─ Market Data 行情概览 ─────────────────────────────────────┤")
 
@@ -201,7 +202,7 @@ def _stage_market_data() -> dict:
 def _stage_synergy(judgment_date: str = "2025-01-01", limit: int = 200) -> dict:
     import duckdb
     import numpy as np
-    import pandas as pd
+
     from analysis_v2.core.theme_config import ThemeRegistry
 
     r = ThemeRegistry()
@@ -280,7 +281,7 @@ def _stage_synergy(judgment_date: str = "2025-01-01", limit: int = 200) -> dict:
 # ══════════════════════════════════════════════════════════════════
 def _stage_event_study(judgment_date: str = "2025-01-01") -> dict:
     import duckdb
-    import pandas as pd
+
     from analysis_v2.core.theme_config import ThemeRegistry
 
     r = ThemeRegistry()
@@ -380,14 +381,14 @@ def _stage_attribution(judgment_date: str = "2025-12-31", limit: int = 200,
                        output_dir: str | None = None,
                        momentum_signal: bool = True) -> dict:
     import duckdb
-    import pandas as pd
-    from analysis_v2.core.theme_config import ThemeRegistry
+
     from analysis_v2.attribution import (
         AttributionMatrix,
         JudgmentLog,
         JudgmentRecord,
         generate_attribution_report,
     )
+    from analysis_v2.core.theme_config import ThemeRegistry
 
     r = ThemeRegistry()
 
@@ -401,8 +402,9 @@ def _stage_attribution(judgment_date: str = "2025-12-31", limit: int = 200,
 
     if momentum_signal:
         # ── 动量突破信号 ──
-        import numpy as np
         import re as _re
+
+        import numpy as np
         year = judgment_date[:4]
         raw_path = f"data_cache/factors/{year}/{judgment_date}/factors_raw_daily.parquet"
         try:
@@ -523,18 +525,17 @@ def _stage_attribution(judgment_date: str = "2025-12-31", limit: int = 200,
         except Exception as e:
             print(f"  （收益分解跳过: {e}）")
         return {"n_judgments": len(judgments), "inserted": len(inserted), "outcomes": len(outcomes_df), "precision": precision, "recall": recall}
-    else:
-        # ── yoy_eps 财务因子信号 ──
-        try:
-            factor_df = duckdb.sql(f"""
+    # ── yoy_eps 财务因子信号 ──
+    try:
+        factor_df = duckdb.sql(f"""
                 SELECT date, symbol, yoy_eps, yoy_or_q, yoy_np_q, ROA1, ROA2,
                        market_leverage, ocfp, net_asset_growth_rate, yoy_roe
                 FROM read_parquet('data_cache/factors/' || substr('{judgment_date}', 1, 4) || '/{judgment_date}/factors_financial.parquet')
                 LIMIT {limit}
             """).fetchdf()
-        except Exception as e:
-            print(f"  （因子数据不可用: factors_financial.parquet 尚未预计算）")
-            return {"n_judgments": 0}
+    except Exception as e:
+        print("  （因子数据不可用: factors_financial.parquet 尚未预计算）")
+        return {"n_judgments": 0}
 
     if factor_df.empty:
         print("  （因子数据为空，跳过归因分析）")
@@ -809,7 +810,7 @@ def _print_list_from_cache(args: argparse.Namespace) -> dict | None:
     by_size = [(t, theme_sizes.get(t, 0)) for t in themes]
     by_size.sort(key=lambda x: -x[1])
 
-    concept_themes = [(t, theme_sizes.get(t, 0)) for t in themes 
+    concept_themes = [(t, theme_sizes.get(t, 0)) for t in themes
                       if theme_sources.get(t, "") in ("hardcoded_concept", "json_file")]
 
     # Compact single-box output
@@ -890,7 +891,8 @@ def _cmd_verify(args: argparse.Namespace) -> int:
 
     # ── json mode — redirect stdout to buffer ──────────────────
     _need_json = hasattr(args, 'json') and args.json
-    import contextlib, io
+    import contextlib
+    import io
     _buf = io.StringIO() if _need_json else None
     _ctx = contextlib.redirect_stdout(_buf) if _need_json else contextlib.nullcontext()
 
@@ -923,7 +925,7 @@ def _cmd_verify(args: argparse.Namespace) -> int:
         results["synergy"] = _stage_synergy(judgment_date=args.judgment_date, limit=args.limit)
         results["event_study"] = _stage_event_study(judgment_date=args.judgment_date)
         ms = getattr(args, "momentum_signal", False)
-        ms = getattr(args, "momentum_signal", False);
+        ms = getattr(args, "momentum_signal", False)
         momentum_signal = getattr(args, "momentum_signal", False)
         results["attribution"] = _stage_attribution(
             judgment_date=args.judgment_date, limit=args.limit,
@@ -1081,14 +1083,14 @@ def _cmd_list(args: argparse.Namespace) -> int:
             all_symbols.update(r.get_basket(name))
         total_symbols = len(all_symbols)
         sizes = [theme_sizes[n] for n in sorted_themes if n in theme_sizes]
-    
+
     by_size = [(name, theme_sizes[name]) for name in sorted_themes]
-    
+
     # ── Compact single-box output ──────────────────────────────
     top = min(args.top, len(by_size))
-    
+
     # Separate concept themes
-    concept_themes = [(name, size) for name, size in by_size 
+    concept_themes = [(name, size) for name, size in by_size
                       if theme_sources.get(name, "") in ("hardcoded_concept", "json_file")]
 
     # Print header with more stats
@@ -1134,9 +1136,11 @@ def _cmd_list(args: argparse.Namespace) -> int:
 
 def _cmd_info(args: argparse.Namespace) -> int:
     """主题详情：精确/模糊匹配 + 篮子股票 + 跨主题重叠 + 数据可用性"""
-    from analysis_v2.core.theme_config import ThemeRegistry
-    from analysis_v2.core.theme_cache import get_dict as _get_cache, set_dict as _set_cache
     import difflib
+
+    from analysis_v2.core.theme_cache import get_dict as _get_cache
+    from analysis_v2.core.theme_cache import set_dict as _set_cache
+    from analysis_v2.core.theme_config import ThemeRegistry
 
     r = ThemeRegistry()
     themes = r.list_themes()
@@ -1211,13 +1215,13 @@ def _build_theme_info(r, theme_name: str) -> dict:
     try:
         db_symbols = [from_xshe(s) for s in basket[:100]]
         sym_list = ", ".join(f"'{s}'" for s in db_symbols)
-        avail = _duckdb.sql(f'''
+        avail = _duckdb.sql(f"""
             SELECT COUNT(DISTINCT symbol) as n_available,
                    MIN(date) as min_date,
                    MAX(date) as max_date
             FROM read_parquet('{STOCK_DAILY_GLOB}')
             WHERE symbol IN ({sym_list}) AND close > 0
-        ''').fetchdf()
+        """).fetchdf()
         result["data_availability"] = {
             "n_available": int(avail["n_available"].iloc[0]) if not avail.empty else 0,
             "min_date": str(avail["min_date"].iloc[0])[:10] if not avail.empty and avail["min_date"].iloc[0] else "",
@@ -1302,8 +1306,8 @@ def _write_info_cache_summary(result: dict, name: str):
 
 def _cmd_cache(args: argparse.Namespace) -> int:
     """重建 themes.parquet 缓存 + 失效所有主题缓存"""
-    from analysis_v2.core.theme_cache import invalidate as _invalidate
     from analysis_v2.core.config import THEME_DATA_DIR
+    from analysis_v2.core.theme_cache import invalidate as _invalidate
     from analysis_v2.data.theme_provider import ThemeLocalProvider
 
     print()
@@ -1330,7 +1334,7 @@ def _cmd_cache(args: argparse.Namespace) -> int:
     parquet_path = THEME_DATA_DIR / "themes.parquet"
     exists = "✓" if parquet_path.exists() else "✗"
     print(f"  │  Reloaded {n_themes:3d} themes, {n_symbols:5d} unique symbols    {exists}    │")
-    print(f"  │  File: {str(parquet_path):54s}│")
+    print(f"  │  File: {parquet_path!s:54s}│")
 
     for cache_key in ["theme_list", "latest_verify_result",
                        "theme_config", "market_data",
@@ -1355,9 +1359,10 @@ def _cmd_backtest(args: argparse.Namespace) -> int:
 
     结果写入 data_cache/theme/theme_backtest.duckdb
     """
-    from analysis_v2.attribution import ThemeBacktestRunner
-    from pathlib import Path
     import json as _json
+    from pathlib import Path
+
+    from analysis_v2.attribution import ThemeBacktestRunner
 
     # ── 检查已有缓存（默认优先） ────────────────────────────────
     if not args.refresh:

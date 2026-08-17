@@ -372,7 +372,8 @@ def main():
     logger.info("")
     logger.info("=== 2) backtesting: 滚动 Alpha 回测 ===")
     from analysis_v2.backtesting.rolling_alpha import (
-        RollingAlphaConfig, RollingAlphaTest,
+        RollingAlphaConfig,
+        RollingAlphaTest,
     )
     bt_config = RollingAlphaConfig(
         train_window=args.train_window,

@@ -77,7 +77,7 @@ STATIC_REPORT_WEIGHTS = {
 }
 
 # 等权基准
-EQUAL_WEIGHT = {d: 1 / 13 for d in TIER1_MAIN + TIER2_ROTATE + TIER3_AVOID}
+EQUAL_WEIGHT = dict.fromkeys(TIER1_MAIN + TIER2_ROTATE + TIER3_AVOID, 1 / 13)
 
 
 def load_alpha_daily() -> pd.DataFrame:
@@ -107,7 +107,7 @@ def dynamic_weights(
     高弹性梯队: 2 维合计最大 5%, 但仅当 α > 0.001 (显著正) 时给 2.5%/维,
               否则 0
     """
-    weights = {d: 0.0 for d in TIER1_MAIN + TIER2_ROTATE + TIER3_AVOID}
+    weights = dict.fromkeys(TIER1_MAIN + TIER2_ROTATE + TIER3_AVOID, 0.0)
 
     # 主力梯队: 基础 12%, α < 0 减半
     tier1_unit = tier1_w_base / len(TIER1_MAIN)  # 0.12
@@ -262,7 +262,7 @@ def metrics(daily_ret: pd.Series, label: str, n_years: float) -> dict:
         "calmar": calmar,
         "win_rate": win,
         "profit_factor": pf,
-        "n_days": int(len(daily_ret)),
+        "n_days": len(daily_ret),
     }
 
 
@@ -360,7 +360,7 @@ def main():
     (OUT_DIR / "report.md").write_text(md)
 
     print(f"\n输出: {OUT_DIR}/")
-    print(f"  result.json, equity_curve.csv, monthly_returns.csv, weights_history.csv, report.md")
+    print("  result.json, equity_curve.csv, monthly_returns.csv, weights_history.csv, report.md")
 
 
 def generate_md(out, m_eq, m_static, m_dyn, monthly_df, dyn_res) -> str:

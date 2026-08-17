@@ -52,19 +52,13 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.backtesting.etf_backtest import (
-    BROAD_TOP_N,
     ALPHA_TOP_N,
-    COMM,
-    SLIP,
-    STAMP_DUTY,
+    BROAD_TOP_N,
     _compute_metrics,
     run_beta_alpha,
 )
 from analysis_v2.cli_commands.etf import (
     ETF_CODES,
-    BROAD_ETFS,
-    ETF2IND,
-    CASH_ETF,
     _load_hs300_pit,
     _load_index_pit,
     _load_industry_map,
@@ -72,7 +66,6 @@ from analysis_v2.cli_commands.etf import (
 )
 from analysis_v2.core.config import TEMP_DIR
 from analysis_v2.core.run_context import init_run_context
-
 
 # ── PIT 重建 ───────────────────────────────────────────────────────────
 
@@ -181,7 +174,6 @@ def run_beta_alpha_with_alpha(
     alpha_top_n=ALPHA_TOP_N, broad_top_n=BROAD_TOP_N,
 ):
     """与 run_beta_alpha 同样, 但接受外部 alpha_scores (date × symbol DataFrame)."""
-    import types
     import analysis_v2.backtesting.etf_backtest as eb
     orig_compute_vpt20 = eb._compute_vpt20
     def fake_compute_vpt20(stock_close, stock_volume):
@@ -328,7 +320,7 @@ def main(start="2020-01-01", end="2026-06-30"):
     print(f"[jincang] stock_close={stock_close.shape}, stock_volume={stock_volume.shape}")
 
     # Pre-compute alpha scores once
-    print(f"[jincang] computing 5 alpha signals ...")
+    print("[jincang] computing 5 alpha signals ...")
     alpha_scores_d: dict[str, pd.DataFrame] = {}
     for aname, fn in ALPHA_FUNCS.items():
         t1 = time.time()
@@ -354,7 +346,7 @@ def main(start="2020-01-01", end="2026-06-30"):
         u_cols = [s for s in stock_close.columns if s in all_u_syms]
         print(f"\n[jincang] universe={uname} (PIT dates={len(u_pit)}, symbols={len(all_u_syms)}, cols_in_panel={len(u_cols)})")
         if not u_cols:
-            print(f"  SKIP: no overlapping columns")
+            print("  SKIP: no overlapping columns")
             continue
 
         for aname, asc in alpha_scores_d.items():
@@ -521,7 +513,7 @@ def write_report(df: pd.DataFrame, out_dir: Path):
         "oos_period": "2024-01-01 ~ 2026-06-30",
         "n_universes": df.universe.nunique(),
         "n_alphas": df.alpha.nunique(),
-        "n_cells": int(len(df)),
+        "n_cells": len(df),
     }, indent=2), encoding="utf-8")
 
 

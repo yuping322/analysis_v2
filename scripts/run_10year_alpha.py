@@ -313,7 +313,7 @@ def process_year(year: int, fr_df: pd.DataFrame | None, factor_catalog: pd.DataF
 def compute_monthly_summary(all_daily: pd.DataFrame):
     """Compute monthly aggregation + significance + rolling + correlation."""
     print(f"\n{'='*70}")
-    print(f"  Computing monthly summary + stats")
+    print("  Computing monthly summary + stats")
     print(f"{'='*70}")
 
     daily_df = all_daily.sort_values("date").reset_index(drop=True)

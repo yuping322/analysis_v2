@@ -19,9 +19,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.core import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 logger = logging.getLogger(__name__)

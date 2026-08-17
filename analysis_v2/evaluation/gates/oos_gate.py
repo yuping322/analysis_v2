@@ -54,11 +54,11 @@ class OOSGateWrapper(Gate):
 
     def evaluate(self, ctx: GateContext) -> GateResult:
         try:
-            from analysis_v2.evaluation.unified_types import GateResult as GR
             from analysis_v2.evaluation.reporting.oos_certificate import (
                 OOSValidationConfig,
                 generate_oos_certificate,
             )
+            from analysis_v2.evaluation.unified_types import GateResult as GR
 
             horizon = ctx.config.get("horizon", 1)
             oos_config = OOSValidationConfig(

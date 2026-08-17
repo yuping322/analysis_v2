@@ -24,7 +24,6 @@ import numpy as np
 import pandas as pd
 
 from ..core import FactorCache
-from ..core.config import FACTOR_CACHE_DIR
 from ..core.utils import trim_result as _trim_result
 from .base import FactorBase, FactorRegistry
 
@@ -233,7 +232,11 @@ class DefenseCompositeFactor(FactorBase):
         """单只股票近似: 时间序列 rank 后平均。"""
         count = kwargs.get("count") or 500
         # Try to get a time series from sub-factors
-        from .strategy_a import DefenseProfitabilityFactor, DefensePriceStabilityFactor, DefenseQualityRawFactor
+        from .strategy_a import (
+            DefensePriceStabilityFactor,
+            DefenseProfitabilityFactor,
+            DefenseQualityRawFactor,
+        )
         sub_series = []
         for f_cls in [DefenseProfitabilityFactor, DefensePriceStabilityFactor, DefenseQualityRawFactor]:
             try:
@@ -300,13 +303,13 @@ class GrowthCompositeFactor(FactorBase):
         """加载所有 yoy_* 因子并等权平均 (使用 FactorCache 替代目录扫描)."""
         count = kwargs.get("count") or 500
         end = end_date or pd.Timestamp.today().strftime("%Y-%m-%d")
-        
+
         cache = FactorCache()
         yoy_factors = ["yoy_eps_q", "yoy_roe", "yoy_np_q", "yoy_orps", "yoy_ocfps"]
         panels = cache.get_many(yoy_factors, "2000-01-01", end, ffill_days=0, ohlcv_fallback=False, return_format="dict")
         if not panels:
             return pd.Series(dtype=float)
-        
+
         sym = symbol.lower().strip()
         series_list = []
         for name, panel in panels.items():
@@ -316,10 +319,10 @@ class GrowthCompositeFactor(FactorBase):
             s = panel[sym_cols[0]].dropna()
             if not s.empty:
                 series_list.append(s)
-        
+
         if not series_list:
             return pd.Series(dtype=float)
-        
+
         result = pd.concat(series_list, axis=1).mean(axis=1)
         result = result.sort_index()
         if end_date is not None:

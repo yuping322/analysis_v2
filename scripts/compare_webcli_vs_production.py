@@ -11,22 +11,23 @@ import json
 import logging
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import numpy as np
 import pandas as pd
-
-from analysis_v2.core import FactorCache
-from analysis_v2.factors.cross_section_ops import safe_rank, build_composite
-from analysis_v2.ml.platform.components.backtest.long_only import run_bt
-from analysis_v2.ml.platform.components.strategy.jq_strategies import JQ_WEIGHT_STRATEGIES
+from analysis_v2.ml.platform.components.strategy.jq_strategies import (
+    JQ_WEIGHT_STRATEGIES,
+)
 from analysis_v2.ml.platform.components.strategy.strategy_registry import (
-    ALL_STRATEGIES,
     BASELINE_STRATEGIES,
+    COMBINED_STRATEGIES,
     NEW_FACTOR_STRATEGIES,
     SINGLE_FACTOR_STRATEGIES,
-    COMBINED_STRATEGIES,
 )
+
+from analysis_v2.core import FactorCache
+from analysis_v2.factors.cross_section_ops import build_composite, safe_rank
+from analysis_v2.ml.platform.components.backtest.long_only import run_bt
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
@@ -44,7 +45,7 @@ BT_CONFIG = dict(top_k=30, rebalance="20d", cost_bp=0.8, min_stocks=200)
 # 'meta_*': compute from valuation meta panel
 # other: direct FactorCache factor name
 
-JQ_FACTOR_MAP: Dict[str, str] = {
+JQ_FACTOR_MAP: dict[str, str] = {
     # OHLCV-derived (from close pct_change)
     "mom5": "computed_mom5",
     "mom10": "computed_mom10",
@@ -125,7 +126,7 @@ PROD_FACTORS = [
 
 def load_all_data(
     start: str, end: str
-) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, Dict[str, pd.DataFrame]]:
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict[str, pd.DataFrame]]:
     """Load all data: OHLCV, cache factors, meta panel."""
     cache = FactorCache()
 
@@ -137,7 +138,7 @@ def load_all_data(
     logger.info(f"OHLCV loaded: close={close.shape}")
 
     # 2. Cache factors
-    cache_factors: Dict[str, pd.DataFrame] = {}
+    cache_factors: dict[str, pd.DataFrame] = {}
     for fn in PROD_FACTORS:
         try:
             fp = cache.get(fn, start, end)
@@ -176,13 +177,13 @@ def compute_all_factors(
     close: pd.DataFrame,
     volume: pd.DataFrame,
     amount: pd.DataFrame,
-    cache_factors: Dict[str, pd.DataFrame],
+    cache_factors: dict[str, pd.DataFrame],
     pe_wide: pd.DataFrame,
     pb_wide: pd.DataFrame,
     mc_wide: pd.DataFrame,
-) -> Dict[str, pd.DataFrame]:
+) -> dict[str, pd.DataFrame]:
     """Compute all factors needed by JQ and production strategies."""
-    pool: Dict[str, pd.DataFrame] = {}
+    pool: dict[str, pd.DataFrame] = {}
 
     # 1. Add cache factors as-is
     for name, fp in cache_factors.items():
@@ -230,7 +231,7 @@ def compute_all_factors(
 
 
 def is_jq_strategy_mappable(
-    meta: Any, factor_pool: Dict[str, pd.DataFrame]
+    meta: Any, factor_pool: dict[str, pd.DataFrame]
 ) -> bool:
     """Check if all factors for a JQ strategy are available."""
     for abstract in meta.factors_needed:
@@ -246,7 +247,7 @@ def is_jq_strategy_mappable(
 
 def find_common_universe(
     meta: Any,
-    factor_pool: Dict[str, pd.DataFrame],
+    factor_pool: dict[str, pd.DataFrame],
     close: pd.DataFrame,
 ) -> pd.Index:
     """Find common stock universe for a strategy's factors."""
@@ -261,11 +262,11 @@ def find_common_universe(
 def run_strategy(
     sname: str,
     meta: Any,
-    factor_pool: Dict[str, pd.DataFrame],
+    factor_pool: dict[str, pd.DataFrame],
     close: pd.DataFrame,
     common_cols: pd.Index,
     bt_config: dict,
-) -> Optional[dict]:
+) -> dict | None:
     """Run a single strategy backtest."""
     factors_dict = {}
     weights_dict = {}
@@ -317,10 +318,10 @@ def run_strategy(
 def run_production_strategy(
     sname: str,
     meta: Any,
-    factor_pool: Dict[str, pd.DataFrame],
+    factor_pool: dict[str, pd.DataFrame],
     close: pd.DataFrame,
     bt_config: dict,
-) -> Optional[dict]:
+) -> dict | None:
     """Run a production strategy using the registered weights and factors."""
     # Get common universe for its factor names
     available_cols = set(close.columns)
@@ -378,7 +379,7 @@ def format_float(v: float) -> str:
     return f"{v:.4f}"
 
 
-def print_comparison_table(results: List[dict]) -> str:
+def print_comparison_table(results: list[dict]) -> str:
     """Print and return a comparison table."""
     if not results:
         print("No results!")
@@ -455,7 +456,7 @@ def main():
     logger.info(f"Factor pool: {len(factor_pool)} factors ({time.time()-t0:.1f}s)")
 
     # ── Run production strategies ──
-    results: List[dict] = []
+    results: list[dict] = []
     prod_groups = {
         "baseline": BASELINE_STRATEGIES,
         "new_factor": NEW_FACTOR_STRATEGIES,
@@ -528,9 +529,9 @@ def main():
     )
 
     print(f"\nResults saved to {OUTPUT_DIR}/")
-    print(f"  - results.json")
-    print(f"  - comparison_report.md")
-    print(f"  - skipped_strategies.txt")
+    print("  - results.json")
+    print("  - comparison_report.md")
+    print("  - skipped_strategies.txt")
 
 
 if __name__ == "__main__":

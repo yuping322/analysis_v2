@@ -1,7 +1,11 @@
 """Full IC scan v2: Load all 1764 factors via FactorCache, run fast_ic_eval in batches, save Top-N for Gate evaluation."""
-import os, gc, glob, time, logging
+import gc
+import glob
+import logging
+import os
+import time
+
 import pandas as pd
-import pyarrow.parquet as pq
 
 logging.basicConfig(
     level=logging.INFO,
@@ -90,7 +94,7 @@ top50.to_csv(f"{OUT_DIR}/top50.csv", index=False)
 print("\n=== Top 20 factors by score ===")
 print(top50.head(20)[["factor","n_dates","n_stocks","ic_mean","ic_ir","score"]].to_string())
 
-print(f"\n=== Summary ===")
+print("\n=== Summary ===")
 print(f"Total factors available: {len(avail)}")
 print(f"Factors successfully loaded: {loaded}")
 print(f"Factors with valid IC: {len(all_results)}")

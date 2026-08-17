@@ -11,10 +11,10 @@ Q2 组合有效性验证：单个弱指标组合起来是否仍有 alpha？
   - 如果组合有效 → "弱组合"框架成立 → 因子系统有价值
 """
 from pathlib import Path
-import pandas as pd
+
 import numpy as np
+import pandas as pd
 from scipy import stats
-from statsmodels.stats.multitest import multipletests
 from sklearn.decomposition import PCA
 
 ROOT = Path("data_cache/temp/evaluation/market_analysis")
@@ -179,7 +179,7 @@ else:
 
 # 随机基准对比
 print()
-print(f"随机基准: 如果所有维度都是噪声, 组合 12 个独立噪声后:")
-print(f"  理论 t 值约 = 12 * t_single / sqrt(12) = sqrt(12) 倍 t_single")
+print("随机基准: 如果所有维度都是噪声, 组合 12 个独立噪声后:")
+print("  理论 t 值约 = 12 * t_single / sqrt(12) = sqrt(12) 倍 t_single")
 print(f"  实测: 等权12的 t = {res_df[res_df.combo=='equal_all'].iloc[0]['t_full']:.2f}")
 

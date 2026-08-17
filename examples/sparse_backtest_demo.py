@@ -13,6 +13,8 @@ ROOT = Path(__file__).parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from analysis_v2.core.data_context import DataSourceContext
+
 from analysis_v2.backtesting.sparse_analysis import (
     analyze_signal_frequency,
     decompose_signal_timing,
@@ -23,7 +25,6 @@ from analysis_v2.backtesting.sparse_signal import (
     read_strategy_csvs,
 )
 from analysis_v2.core.config import TEMP_DIR
-from analysis_v2.core.data_context import DataSourceContext
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"

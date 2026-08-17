@@ -365,10 +365,10 @@ def build_md_report(df_is_oos: pd.DataFrame,
         "# Convertible Bond Factors — IC Evaluation Report",
         "",
         f"**Generated**: {report_date}",
-        f"**Data**: `data/cb/cb_daily.parquet`",
+        "**Data**: `data/cb/cb_daily.parquet`",
         f"**IS**: {IS_START} → {IS_END} | **OOS**: {OOS_START} → {OOS_END}",
-        f"**Horizons**: 5d / 10d / 20d forward CB log returns",
-        f"**IC method**: Cross-sectional Spearman rank IC per date",
+        "**Horizons**: 5d / 10d / 20d forward CB log returns",
+        "**IC method**: Cross-sectional Spearman rank IC per date",
         "",
         "## Factor Definitions",
         "",
@@ -479,7 +479,7 @@ def main():
     print(f"  Data: {CB_DAILY_PATH}")
     print(f"  IS: {IS_START} → {IS_END}  |  OOS: {OOS_START} → {OOS_END}")
     print(f"  Horizons: {FORWARD_HORIZONS}-day forward CB returns")
-    print(f"  Method: Cross-sectional Spearman rank IC")
+    print("  Method: Cross-sectional Spearman rank IC")
     print("=" * 100)
 
     # Load data

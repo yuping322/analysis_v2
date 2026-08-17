@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
 """P14/R5: Top-50 大盘股动量 (slope×R²) — 5变体 + 敏感性"""
-import json, time, warnings
+import json
+import time
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
-import numpy as np, pandas as pd
+
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 
 DD = Path("data_cache/market_data/daily")

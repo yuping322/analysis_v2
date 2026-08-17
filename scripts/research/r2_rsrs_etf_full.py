@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 import time
 from pathlib import Path
 
@@ -221,8 +220,8 @@ def evaluate_etf(df: pd.DataFrame) -> dict | None:
     sell_hit = (fwd_v[sell_mask] < 0).mean() if n_sell else np.nan
 
     return {
-        "n_bars": int(len(close)),
-        "n_signal_bars": int(len(z_v)),
+        "n_bars": len(close),
+        "n_signal_bars": len(z_v),
         "z_mean": float(np.nanmean(z_v)),
         "z_std": float(np.nanstd(z_v)),
         "pct_gt_0_7": float((z_v > 0.7).mean()),
@@ -244,7 +243,7 @@ def evaluate_etf(df: pd.DataFrame) -> dict | None:
 
 def classify_etf(code: str) -> str:
     """Coarse classification by ticker prefix."""
-    n = code.split(".")[0]
+    n = code.split(".", maxsplit=1)[0]
     if n.startswith("51"):
         return "broad_index"     # 510050/510300/510500, 511xxx (bond), 512xxx (sector), 513xxx (intl)
     if n.startswith("512"):
@@ -461,7 +460,7 @@ def backtest_hs300_gated(etf_long: pd.DataFrame):
     n_full = int((df["regime"] == "FULL_ROTATION").sum())
     n_half = int((df["regime"] == "HALF").sum())
     n_cash = int((df["regime"] == "CASH").sum())
-    months = [(getattr(__import__('datetime'), 'datetime')(__import__('datetime').date.fromisoformat(m).year, __import__('datetime').date.fromisoformat(m).month, 1)).date().isoformat() for m in None] if False else []  # placeholder, never used
+    months = [(__import__('datetime').datetime(__import__('datetime').date.fromisoformat(m).year, __import__('datetime').date.fromisoformat(m).month, 1)).date().isoformat() for m in None] if False else []  # placeholder, never used
 
     return {
         "n_months": len(df),
@@ -601,7 +600,7 @@ def write_report(results: dict, agg: dict, bt: dict, t0: float):
         lines.append("- At each month-end, compute HS300 RSRS modified standard score")
         lines.append(f"- If z < {SELL_THRESH}: 100% cash that month")
         lines.append(f"- If z > {BUY_THRESH}: 100% in top-3 ETFs by 21-day momentum (full rotation)")
-        lines.append(f"- Otherwise: 50% cash, 50% top-3 momentum")
+        lines.append("- Otherwise: 50% cash, 50% top-3 momentum")
         lines.append("")
         lines.append("### Strategy vs Benchmark")
         lines.append("")
@@ -800,7 +799,7 @@ def write_report_v2(results, agg, bt, t0):
         ap("- At each month-end, compute HS300 RSRS modified standard score")
         ap(f"- If z < {SELL_THRESH}: 100% cash that month")
         ap(f"- If z > {BUY_THRESH}: 100% in top-3 ETFs by 21-day momentum (full rotation)")
-        ap(f"- Otherwise: 50% cash, 50% top-3 momentum")
+        ap("- Otherwise: 50% cash, 50% top-3 momentum")
         ap("")
         ap("### Strategy vs Benchmark")
         ap("")

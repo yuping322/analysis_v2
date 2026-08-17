@@ -34,11 +34,10 @@ V6 改进 (相对 V4):
 
 from __future__ import annotations
 
+import argparse
 import os
 import sys
-import argparse
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -46,23 +45,20 @@ import pandas as pd
 # ── 导入 V4 基础模块 ──────────────────────────────────────────────
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from scripts.framework_evaluate_v4 import (  # noqa: E402
-    normalize_code,
-    safe_float,
-    load_data,
-    classify_fund_v4,
-    get_broad_category,
-    compute_weighted_return_v4,
-    build_daily_stats,
-    evaluate_category_v4,
-    generate_reason_str,
-    assign_tags_v4,
-    HOMOGENEOUS_FIXED,
-    DIM_NAMES,
     BENCHMARK_MAP,
-    THEME_DEFAULT_BENCHMARK,
-    ROOT,
-    OUTPUT_DIR,
     DAILY_DIR,
+    DIM_NAMES,
+    HOMOGENEOUS_FIXED,
+    OUTPUT_DIR,
+    THEME_DEFAULT_BENCHMARK,
+    assign_tags_v4,
+    build_daily_stats,
+    classify_fund_v4,
+    compute_weighted_return_v4,
+    evaluate_category_v4,
+    get_broad_category,
+    load_data,
+    normalize_code,
 )
 
 # =============================================================================
@@ -70,7 +66,7 @@ from scripts.framework_evaluate_v4 import (  # noqa: E402
 # 维度: return, risk, liquidity, cost, stability, tracking
 # 排名聚合后每个维度 std ≈ 30, 权重 = 实际影响力
 # =============================================================================
-V6_WEIGHTS: Dict[str, Tuple[float, float, float, float, float, float]] = {
+V6_WEIGHTS: dict[str, tuple[float, float, float, float, float, float]] = {
     # ── 同质化利率债: 成本+流动性主导 ──
     "国债ETF": (0.05, 0.10, 0.20, 0.50, 0.10, 0.05),
     "政金债ETF": (0.05, 0.10, 0.20, 0.50, 0.10, 0.05),
@@ -135,7 +131,7 @@ V6_WEIGHTS: Dict[str, Tuple[float, float, float, float, float, float]] = {
 # =============================================================================
 
 
-def compute_sharpe_ratio(daily_stats: Optional[Dict[str, float]]) -> Optional[float]:
+def compute_sharpe_ratio(daily_stats: dict[str, float] | None) -> float | None:
     """从 daily_stats 计算 Sharpe Ratio (年化收益/年化波动, 忽略无风险利率)."""
     if not daily_stats:
         return None
@@ -190,7 +186,7 @@ def _rank_to_score(ranks: np.ndarray) -> np.ndarray:
     return (max_rank - ranks) / (max_rank - 1) * 100
 
 
-def get_v6_weights(category: str) -> List[float]:
+def get_v6_weights(category: str) -> list[float]:
     w = V6_WEIGHTS.get(category)
     if w is not None:
         return list(w)
@@ -205,18 +201,18 @@ def get_v6_weights(category: str) -> List[float]:
 
 
 def evaluate_category_v6(
-    items: List[dict],
+    items: list[dict],
     category: str,
-    fee_map: Dict[str, float],
-    spot_map: Dict[str, Dict[str, float]],
-) -> List[dict]:
+    fee_map: dict[str, float],
+    spot_map: dict[str, dict[str, float]],
+) -> list[dict]:
     """V6 品类评分: Sharpe/Calmar + 排名聚合 + 成本放大."""
     n = len(items)
     if n == 0:
         return []
 
     # ── 1. 提取原始数据 ──
-    info_list: List[dict] = []
+    info_list: list[dict] = []
     for item in items:
         wr, trend, pv = compute_weighted_return_v4(item["ach_df"], {})
         ds = item.get("daily_stats") or {}
@@ -401,11 +397,11 @@ def evaluate_category_v6(
 
 
 def generate_v6_report(
-    v6_results: List[dict],
-    v4_results: Optional[List[dict]] = None,
+    v6_results: list[dict],
+    v4_results: list[dict] | None = None,
 ) -> str:
     """生成 V6 评估报告 (含 V4 vs V6 对比)."""
-    lines: List[str] = []
+    lines: list[str] = []
     lines.append("# ETF/基金 综合评估报告 V6")
     ts = datetime.now().strftime("%Y-%m-%d %H:%M")
     lines.append(f"\n> **评估日期**: {ts}")
@@ -552,7 +548,7 @@ def main() -> int:
     print(">> 预计算 daily hist 风险指标...")
     import glob
 
-    daily_cache: Dict[str, dict] = {}
+    daily_cache: dict[str, dict] = {}
     daily_files = sorted(glob.glob(os.path.join(DAILY_DIR, "date=*")))
     all_daily_codes: set = set()
     for f in daily_files:
@@ -575,7 +571,7 @@ def main() -> int:
     print(f"   daily hist 命中: {len(daily_cache)} / {len(target_codes)}")
 
     print(">> 分类 (V4 规则)...")
-    groups: Dict[str, List[dict]] = {}
+    groups: dict[str, list[dict]] = {}
     for code in ach_data["fund_code"].unique():
         fund_ach = ach_data[ach_data["fund_code"] == code]
         c = normalize_code(code)
@@ -599,7 +595,7 @@ def main() -> int:
         print(f"   {bc:>12s} > {cat}: {len(items)}只")
 
     print(">> 评估 (V6 Sharpe/Calmar + 排名聚合)...")
-    v6_results: List[dict] = []
+    v6_results: list[dict] = []
     for cat, items in groups.items():
         results = evaluate_category_v6(items, cat, fee_map, spot_map)
         for r in results:
@@ -607,7 +603,7 @@ def main() -> int:
         v6_results.extend(results)
     print(f"   V6 完成: {len(v6_results)} 只")
 
-    v4_results: List[dict] = []
+    v4_results: list[dict] = []
     if not args.quick:
         print(">> 评估 (V4 对比)...")
         for cat, items in groups.items():
@@ -657,7 +653,7 @@ def main() -> int:
     df_v6.to_csv(csv_path, index=False)
     print(f"   CSV -> {csv_path}")
 
-    report = generate_v6_report(v6_results, v4_results if v4_results else None)
+    report = generate_v6_report(v6_results, v4_results or None)
     report_path = os.path.join(OUTPUT_DIR, f"framework_eval_v6_report_{ts}.md")
     with open(report_path, "w") as f:
         f.write(report)

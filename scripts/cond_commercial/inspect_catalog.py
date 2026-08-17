@@ -89,7 +89,7 @@ def main():
 
     n_total_files = len(all_files)
     print(f"\n总文件数: {n_total_files}")
-    print(f"开始扫描 (流式, 每文件只读 date + 因子列):")
+    print("开始扫描 (流式, 每文件只读 date + 因子列):")
 
     # === 2. 流式扫描 ===
     # 累积每个因子的全局统计
@@ -131,10 +131,8 @@ def main():
             s["n_files"] += 1
             s["total_cells"] += n_rows
             s["nan_cells"] += int(row["nan_count"].get(col, n_rows))
-            if date_val < s["first_date"]:
-                s["first_date"] = date_val
-            if date_val > s["last_date"]:
-                s["last_date"] = date_val
+            s["first_date"] = min(s["first_date"], date_val)
+            s["last_date"] = max(s["last_date"], date_val)
             vmin = row["min"].get(col)
             vmax = row["max"].get(col)
             try:
@@ -346,7 +344,7 @@ def main():
     summary_lines.append("")
 
     (OUT / "CATALOG_SUMMARY.md").write_text("\n".join(summary_lines))
-    print(f"[OK] CATALOG_SUMMARY.md")
+    print("[OK] CATALOG_SUMMARY.md")
 
     print(f"\n总耗时: {time.time()-t0:.0f}s")
 

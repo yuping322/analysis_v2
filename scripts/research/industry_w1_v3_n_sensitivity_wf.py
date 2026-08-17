@@ -33,7 +33,6 @@ import json
 import sys
 import time
 import warnings
-from collections import Counter
 from datetime import datetime, timezone
 from itertools import product
 from pathlib import Path
@@ -315,7 +314,7 @@ def main():
         use_market_gate=USE_MARKET_GATE,
     )
 
-    print(f"\n[5/5] Analyzing...")
+    print("\n[5/5] Analyzing...")
     summary = _analyze_rolling(wf_results)
 
     result = {
@@ -454,7 +453,7 @@ def _build_report(r: dict, wf_results: list[dict]) -> str:
         "- M8 locked OOS 与本脚本结果独立, 不混合",
         "- 不允许把 rolling 结果写回 v3 M1 expanding 报告 (防新一轮窥探)",
         "",
-        f"**Wall time**: 见 manifest.json",
+        "**Wall time**: 见 manifest.json",
     ]
     return "\n".join(lines)
 

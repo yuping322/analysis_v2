@@ -6,7 +6,7 @@ New code should import from ``analysis_v2.strategies.comparison`` directly.
 
 from __future__ import annotations
 
-from analysis_v2.strategies.comparison import (  # noqa: F401
+from analysis_v2.strategies.comparison import (
     StrategyComparisonComponent,
     compare_all,
     compute_ic,

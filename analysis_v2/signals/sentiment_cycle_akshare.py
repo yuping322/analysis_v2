@@ -14,7 +14,6 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 from analysis_v2.core import FactorCache
@@ -369,6 +368,6 @@ class PremiumTimingRealSignal(SignalBase):
 
 
 __all__ = [
-    "SealQualityRealSignal",
     "PremiumTimingRealSignal",
+    "SealQualityRealSignal",
 ]

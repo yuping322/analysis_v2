@@ -55,8 +55,9 @@ def discover_factor_categories() -> dict[str, list[str]]:
     with the actual parquet cache (via FactorDiscovery) to filter out
     categories that have negligible data (e.g. alpha191 with only 30 dates × 1 stock).
     """
-    from analysis_v2.cli_commands._shared import list_available_factors
     from analysis_v2.evaluation.cli.discovery import FactorDiscovery
+
+    from analysis_v2.cli_commands._shared import list_available_factors
 
     # 1. Registry: all 1254 factors with their named categories
     reg_df = list_available_factors()

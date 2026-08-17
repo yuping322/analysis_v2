@@ -17,8 +17,10 @@
 
 from __future__ import annotations
 
-import json, os, sys, time
-from datetime import datetime, timedelta
+import json
+import os
+import sys
+from datetime import datetime
 from pathlib import Path
 
 import duckdb
@@ -27,7 +29,7 @@ import pandas as pd
 from scipy import stats
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
-from analysis_v2.timing_engine.limit_regime import LimitRegimeDetector, LimitRegime
+from analysis_v2.timing_engine.limit_regime import LimitRegime, LimitRegimeDetector
 
 PROJECT = Path(__file__).resolve().parent.parent.parent
 DATA = PROJECT / "data_cache/market_data/daily"
@@ -445,21 +447,21 @@ result = {
 
 # Build markdown report
 md = [
-    f"# 情绪周期全策略优化结果",
+    "# 情绪周期全策略优化结果",
     f"> Run ID: {RUN_ID}",
-    f"",
-    f"## 实验设计",
-    f"",
+    "",
+    "## 实验设计",
+    "",
     f"测试 {len(all_results)} 个策略变体:",
-    f"- S1 溢价率动量(截面) — 多持有期 1/5/10/20/60天",
-    f"- Regime 市场择时 — CSI300 regime条件做多",
-    f"- DT 龙虎榜篮子 — 正净买入/全部",
-    f"- S1 卖出信号 — 溢价转负止盈",
-    f"",
-    f"## Top 20 策略 (按Sharpe排序)",
-    f"",
-    f"| 排名 | 策略 | Sharpe | n | 日均收益(%) | boot_p | 胜率 |",
-    f"|---|---|---|---|---|---|---|",
+    "- S1 溢价率动量(截面) — 多持有期 1/5/10/20/60天",
+    "- Regime 市场择时 — CSI300 regime条件做多",
+    "- DT 龙虎榜篮子 — 正净买入/全部",
+    "- S1 卖出信号 — 溢价转负止盈",
+    "",
+    "## Top 20 策略 (按Sharpe排序)",
+    "",
+    "| 排名 | 策略 | Sharpe | n | 日均收益(%) | boot_p | 胜率 |",
+    "|---|---|---|---|---|---|---|",
 ]
 for i, k in enumerate(top20):
     v = scoreboard[k]
@@ -511,6 +513,6 @@ md.extend([
 (OUT / "report.md").write_text("\n".join(md))
 
 print(f"\nDone! Results in {OUT}/")
-print(f"Top 5 by Sharpe:")
+print("Top 5 by Sharpe:")
 for i, k in enumerate(top20[:5]):
     print(f"  {i+1}. {k}: Sharpe={scoreboard[k]['sharpe']}, n={scoreboard[k]['n']}, boot_p={scoreboard[k].get('boot_p','?')}")

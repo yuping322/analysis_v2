@@ -11,11 +11,11 @@ strategy layer does not instantiate or run ML models.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable, Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 import pandas as pd
-
 
 # ═══════════════════════════════════════════════════════════════════════════
 # As-of meta (PIT)

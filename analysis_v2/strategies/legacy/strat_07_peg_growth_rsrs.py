@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-from scipy import stats
-
 import numpy as np
 import pandas as pd
+from scipy import stats
 
 from analysis_v2.strategies.base import BaseStrategy
 

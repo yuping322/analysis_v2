@@ -33,7 +33,7 @@ import logging
 import sys
 import time
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -98,12 +98,7 @@ REGIME_WEIGHTS: dict[str, dict[str, float]] = {
         # Liquidity (-10%): defensive position sizing
         "liquidity_amihud": 0.08,
     },
-    "NORMAL": {n: 1.0 / 10 for n in [
-        "dim_quality", "defense_accrual_proxy",
-        "flow_net_mom_20", "cmf_20", "wvad", "money_flow_20", "amount_ratio",
-        "liquidity_amihud",
-        "bbic", "log_return_1",
-    ]},
+    "NORMAL": dict.fromkeys(["dim_quality", "defense_accrual_proxy", "flow_net_mom_20", "cmf_20", "wvad", "money_flow_20", "amount_ratio", "liquidity_amihud", "bbic", "log_return_1"], 1.0 / 10),
     "CAUTIOUS": {
         # Quality + Liquidity dominate (~55%): hide in quality
         "dim_quality": 0.22, "defense_accrual_proxy": 0.16,
@@ -346,7 +341,7 @@ def _load_market_panel_dated(start: str, end: str) -> dict[str, pd.DataFrame]:
         return {}
 
     combined = pd.concat(all_records, ignore_index=True)
-    logger.info("Loaded %d stock-day records (%s to %s)", len(combined), 
+    logger.info("Loaded %d stock-day records (%s to %s)", len(combined),
                 combined["date"].min(), combined["date"].max())
 
     # Pivot each column to date×symbol panel
@@ -398,7 +393,7 @@ def load_factor_panels(start: str, end: str) -> dict[str, pd.DataFrame]:
             continue
         # Deduplicate symbols (outer merge could create dups)
         fac_df = fac_df[~fac_df["symbol"].duplicated(keep="first")]
-        
+
         if fac_df.empty:
             continue
         fac_df = fac_df.set_index("symbol")
@@ -490,14 +485,13 @@ def detect_regime(
                 regimes.append((dt, "CAUTIOUS"))     # Quiet bear
             else:
                 regimes.append((dt, "NORMAL"))       # Quiet normal
+        # Medium volatility
+        elif b >= breadth_hi:
+            regimes.append((dt, "RISK_ON"))
+        elif b <= breadth_lo:
+            regimes.append((dt, "CAUTIOUS"))
         else:
-            # Medium volatility
-            if b >= breadth_hi:
-                regimes.append((dt, "RISK_ON"))
-            elif b <= breadth_lo:
-                regimes.append((dt, "CAUTIOUS"))
-            else:
-                regimes.append((dt, "NORMAL"))
+            regimes.append((dt, "NORMAL"))
 
     result = pd.Series({dt: r for dt, r in regimes}, name="regime")
     # Log regime distribution
@@ -1089,9 +1083,9 @@ def generate_report(
     report_lines.append("")
     report_lines.append(f"- {len(FACTOR_NAMES)} factors from {len(families)} families")
     report_lines.append(f"- Top-N filter ({cfg.top_n}) reduces tail risk")
-    report_lines.append(f"- Regime-conditional cash overlay (0-100%) protects downside")
+    report_lines.append("- Regime-conditional cash overlay (0-100%) protects downside")
     report_lines.append(f"- Transaction costs: {cfg.commission*100:.2f}% commission + {cfg.stamp_tax*100:.1f}% stamp + {cfg.slippage*100:.1f}% slippage")
-    report_lines.append(f"- T+1 execution (simulated)")
+    report_lines.append("- T+1 execution (simulated)")
     report_lines.append("")
 
     # Strategy description
@@ -1205,7 +1199,7 @@ def main():
     logger.info("Step 4/5 — Computing regime-conditional composite...")
     t0 = time.time()
     composite = compute_composite_score(factor_panels, regime_series, cfg)
-    logger.info("  Composite: %.1fs (%d dates, %d stocks)", time.time() - t0, 
+    logger.info("  Composite: %.1fs (%d dates, %d stocks)", time.time() - t0,
                 composite.shape[0] if hasattr(composite, 'shape') else 0,
                 composite.shape[1] if hasattr(composite, 'shape') else 0)
 
@@ -1238,7 +1232,7 @@ def main():
     print(f"  Win Rate:           {bt.get('win_rate', 0)*100:>6.1f}%")
     print(f"  Trades:             {bt.get('total_trades', 0):>6d}")
     print(f"  Annual Turnover:    {bt.get('avg_turnover', 0):>6.1f}x")
-    print(f"  Regime distribution:")
+    print("  Regime distribution:")
     for regime in ["RISK_ON", "NORMAL", "CAUTIOUS", "DEFENSIVE", "EMPTY"]:
         days = int((regime_series == regime).sum())
         if days > 0:

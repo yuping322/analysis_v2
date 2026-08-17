@@ -7,9 +7,6 @@ leaves NaN-heavy slices. v2 uses the densest contiguous window that has
 
 from __future__ import annotations
 
-import json
-import re
-import sys
 import time
 import traceback
 from pathlib import Path
@@ -197,7 +194,7 @@ def main():
 
     ok_count = sum(1 for r in results if r[0] == "OK")
     fail_count = sum(1 for r in results if r[0] == "FAIL")
-    print(f"\n=== Track 1 v2 DONE ===")
+    print("\n=== Track 1 v2 DONE ===")
     print(f"OK: {ok_count}, FAIL: {fail_count}")
 
 

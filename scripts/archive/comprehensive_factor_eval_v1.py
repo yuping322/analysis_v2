@@ -11,9 +11,16 @@ DEPRECATED: 使用 `analysis-v2 eval comprehensive --factor X --mode all` 代替
 - 综合评估: analysis-v2 eval comprehensive
 - API 详见 docs/api_reference.md
 """
-import pandas as pd, numpy as np, os, warnings, sys, time
-from pathlib import Path
+import os
+import sys
+import time
+import warnings
 from collections import defaultdict
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -430,13 +437,13 @@ print()
 for cat in ["1_防御底仓", "2_进攻Alpha", "3_小盘暴露", "4_短线题材"]:
     sub = results_df[results_df["category"] == cat].sort_values("ic_5d", ascending=False, na_position="last")
     if len(sub) == 0: continue
-    
+
     print(f"{'='*75}")
     print(f"  {cat} ({len(sub)} factors)")
     print(f"{'='*75}")
     print(f"  {'Factor':<30} {'IC1d':>7} {'IR1d':>7} {'IC5d':>7} {'IR5d':>7} {'IC10d':>7} {'IC20d':>7} {'Nstk':>5}")
     print(f"  {'-'*30} {'-'*7} {'-'*7} {'-'*7} {'-'*7} {'-'*7} {'-'*7} {'-'*5}")
-    
+
     for _, r in sub.iterrows():
         def fmt(k):
             v = r.get(k)
@@ -445,7 +452,7 @@ for cat in ["1_防御底仓", "2_进攻Alpha", "3_小盘暴露", "4_短线题材
             return f"{v:+.4f}" if isinstance(v, float) else f"{v}"
         nstk = r.get("n_stocks", 0)
         print(f"  {r['factor']:<30} {fmt('ic_1d'):>7} {fmt('ir_1d'):>7} {fmt('ic_5d'):>7} {fmt('ir_5d'):>7} {fmt('ic_10d'):>7} {fmt('ic_20d'):>7} {nstk:>5}")
-    
+
     # Best and worst
     best5 = sub.dropna(subset=["ic_5d"]).nlargest(5, "ic_5d")
     worst5 = sub.dropna(subset=["ic_5d"]).nsmallest(5, "ic_5d")

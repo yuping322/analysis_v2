@@ -10,13 +10,14 @@ import sys
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from sklearn.cluster import KMeans
-from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import silhouette_score
+from sklearn.preprocessing import StandardScaler
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO_ROOT))
@@ -172,7 +173,7 @@ def run(panel_dir: Path, out_dir: Path) -> None:
     # write markdown report
     with open(out_dir / "report.md", "w") as f:
         f.write("# Direction A — Cross-Sectional Clustering\n\n")
-        f.write(f"## Methodology\n\nKMeans on 12 standardized behavior metrics (log1p on count metrics), ")
+        f.write("## Methodology\n\nKMeans on 12 standardized behavior metrics (log1p on count metrics), ")
         f.write("k=4..12 swept on latest snapshot, selected by max silhouette.\n\n")
         f.write(f"## Result\n\n- Chosen k: **{rec_k}**\n")
         f.write(f"- # snapshots: {len(snapshots)}\n")

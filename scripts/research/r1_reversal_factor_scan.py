@@ -188,19 +188,19 @@ def main() -> None:
     json_path = OUT_DIR / "result.json"
 
     lines: list[str] = []
-    lines.append(f"# R1 — Reversal Factor IC Scan")
+    lines.append("# R1 — Reversal Factor IC Scan")
     lines.append("")
     lines.append(f"- **Period**: {START} → {END}")
     lines.append(f"- **Universe**: All A-shares with ≥50% non-NaN coverage; min {MIN_STOCKS} stocks per cross-section")
     lines.append(f"- **Lookback windows**: {LOOKBACKS}")
     lines.append(f"- **Forward horizons**: {HORIZONS}")
-    lines.append(f"- **Factor families**:")
+    lines.append("- **Factor families**:")
     lines.append("  - **A** = `-close.pct_change(w)`  (negated ROC, **reversal**)")
     lines.append("  - **B** = `+close.pct_change(w)`  (momentum, baseline)")
     lines.append("  - **C** = `-(slope × R²)` of `log(close)~time` (annualized × 252, negated; 聚宽 style)")
-    lines.append(f"- **IC**: cross-sectional Spearman, per-trading-day; mean IC, IR (mean/std), t-stat, p-value, hit-rate")
+    lines.append("- **IC**: cross-sectional Spearman, per-trading-day; mean IC, IR (mean/std), t-stat, p-value, hit-rate")
     lines.append("")
-    lines.append(f"## Methodology notes")
+    lines.append("## Methodology notes")
     lines.append("")
     lines.append("- **A vs C**: Factor A uses simple arithmetic ROC over the window. Factor C regresses `log(close)` on `[0..w-1]` per stock-day, then takes `slope × R²` (annualized ×252), negated. R² weighting penalizes noisy trends; A-shares commonly have low-R² noisy segments where C dampens signal — so A may not strictly dominate C.")
     lines.append("- **Negation**: A and C are negated so that **positive factor → lower future return** (reversal reading). B is the same magnitude with opposite sign, serving as a sanity check (B IC should be ≈ −A IC).")

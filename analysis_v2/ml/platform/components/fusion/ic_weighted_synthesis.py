@@ -22,15 +22,15 @@ import pandas as pd
 if TYPE_CHECKING:
     from analysis_v2.ml.platform.protocols.context import Context
 
-from analysis_v2.ml.platform.components.fusion.weighted_combiners import (
-    ICWeightedCombiner,
-    IRWeightedCombiner,
-    RollingICWeightedCombiner,
-)
 from analysis_v2.core.component import (
     ComponentBase,
     ComponentMeta,
     Lifecycle,
+)
+from analysis_v2.ml.platform.components.fusion.weighted_combiners import (
+    ICWeightedCombiner,
+    IRWeightedCombiner,
+    RollingICWeightedCombiner,
 )
 
 

@@ -1,6 +1,7 @@
-import pandas as pd
-import numpy as np
 import os
+
+import numpy as np
+import pandas as pd
 
 # ── Config ──────────────────────────────────────────────────
 ANALYSIS_DATE = "2026-06-29"
@@ -86,7 +87,7 @@ month_ago = DATES[2] if len(DATES) > 2 else None
 
 # Better approach: load all dates between 2026-05-29 and 2026-06-26
 print("\n\n--- Loading all dates for cumulative returns ---")
-all_dates = sorted([d.replace("date=", "") for d in os.listdir(DAILY_DIR) 
+all_dates = sorted([d.replace("date=", "") for d in os.listdir(DAILY_DIR)
                     if d.startswith("date=2026-06") or d >= "date=2026-05-20"])
 print(f"Dates to load: {len(all_dates)}")
 
@@ -251,7 +252,7 @@ lines.append("3. 弱势行业可能拖累指数")
 
 lines.append("")
 lines.append("---")
-lines.append(f"*报告生成时间：2026-06-30，数据处理基于 Parquet 数据库*")
+lines.append("*报告生成时间：2026-06-30，数据处理基于 Parquet 数据库*")
 
 # Write output
 with open(OUTPUT, "w") as f:

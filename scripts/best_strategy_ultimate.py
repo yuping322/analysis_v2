@@ -15,7 +15,12 @@ KEY FIXES (v2):
 """
 from __future__ import annotations
 
-import argparse, json, logging, os, sys, time, warnings
+import argparse
+import json
+import logging
+import sys
+import time
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -633,7 +638,7 @@ def print_report(metrics: dict[str, Any], elapsed: float, cfg: Config, label: st
 
     rb = metrics.get("regime_breakdown", {})
     if rb:
-        print(f"\n  Regime Breakdown:")
+        print("\n  Regime Breakdown:")
         for r in sorted(rb.keys()):
             rd = rb[r]
             print(f"    {r:12s} → {rd['n_days']:3d}d  ret={rd['total_return_pct']:+.2f}%  sharpe={rd['sharpe']:6.2f}")
@@ -641,7 +646,7 @@ def print_report(metrics: dict[str, Any], elapsed: float, cfg: Config, label: st
 
 def compare_reports(sw: dict, ew: dict, cfg: Config) -> None:
     print(f"\n{'='*62}")
-    print(f"  STRATEGY COMPARISON — Signal-Weight vs Equal-Weight")
+    print("  STRATEGY COMPARISON — Signal-Weight vs Equal-Weight")
     print(f"{'='*62}")
     print(f"  Period: {cfg.start} → {cfg.end}")
     print(f"  {'─'*58}")
@@ -658,7 +663,7 @@ def compare_reports(sw: dict, ew: dict, cfg: Config) -> None:
     if sw.get("sharpe_ratio", 0) > ew.get("sharpe_ratio", 0):
         print(f"  ✓ Signal-weighting adds alpha (Sharpe delta = {sw['sharpe_ratio']-ew['sharpe_ratio']:+.2f})")
     else:
-        print(f"  ✗ Signal-weighting underperforms equal-weight (not worth the complexity)")
+        print("  ✗ Signal-weighting underperforms equal-weight (not worth the complexity)")
 
 
 # ═════════════════════════════════════════════════════════════════
@@ -742,14 +747,14 @@ def save_output(metrics: dict, bt: BacktestResult, cfg: Config, elapsed: float,
         for r in sorted(rb.keys()):
             rd = rb[r]
             lines.append(f"| {r} | {rd['n_days']} | {rd['total_return_pct']:+.2f}% | {rd['sharpe']:.2f} |")
-    
+
     # EW comparison
     if ew_metrics:
         lines += [
             "",
             "## Equal-Weight Baseline",
-            f"| Metric | Signal-Wt | Equal-Wt | Delta |",
-            f"|--------|-----------|----------|-------|",
+            "| Metric | Signal-Wt | Equal-Wt | Delta |",
+            "|--------|-----------|----------|-------|",
             f"| Total Return | {m.get('total_return_pct', 0):+.2f}% | {ew_metrics.get('total_return_pct', 0):+.2f}% | {m.get('total_return_pct', 0) - ew_metrics.get('total_return_pct', 0):+.2f}% |",
             f"| Sharpe | {m.get('sharpe_ratio', 0):.2f} | {ew_metrics.get('sharpe_ratio', 0):.2f} | {m.get('sharpe_ratio', 0) - ew_metrics.get('sharpe_ratio', 0):+.2f} |",
         ]

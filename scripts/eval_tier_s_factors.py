@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import json
 import logging
-import sys
 from datetime import datetime
 from pathlib import Path
 
@@ -34,8 +33,9 @@ logging.basicConfig(
 )
 logger = logging.getLogger("eval_tier_s")
 
-from analysis_v2.core import FactorCache
 from analysis_v2.evaluation.unified import FactorEval
+
+from analysis_v2.core import FactorCache
 
 eval = FactorEval()
 
@@ -142,7 +142,7 @@ def compute_momentum_decomp(data: dict, window: int = 20) -> dict[str, pd.DataFr
     stability_ratio = pos_intraday.rolling(window, min_periods=window // 2).mean()
 
     # 8. 球队硬币因子: 经过波动率调节的动量
-    #   net_mom × mask(条件) 
+    #   net_mom × mask(条件)
     team_coin = pd.DataFrame(
         np.where(
             high_vol & (intraday_20d > 0),
@@ -459,9 +459,9 @@ def main():
     logger.info("=" * 60)
     report_lines = []
     report_lines.append(f"# Tier S/A 因子评估报告 — {datetime.now().strftime('%Y-%m-%d %H:%M')}")
-    report_lines.append(f"")
-    report_lines.append(f"| # | 因子名称 | 类别 | IC均值 | IR | 正IC占比 | 天数 |")
-    report_lines.append(f"|---|----------|------|-------|----|---------|------|")
+    report_lines.append("")
+    report_lines.append("| # | 因子名称 | 类别 | IC均值 | IR | 正IC占比 | 天数 |")
+    report_lines.append("|---|----------|------|-------|----|---------|------|")
 
     # Sort by IC mean descending
     sorted_results = sorted(

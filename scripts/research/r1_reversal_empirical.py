@@ -137,10 +137,10 @@ def deciles(f: pd.DataFrame, r: pd.DataFrame) -> pd.DataFrame:
     for d in range(10):
         v = pd.Series([x for x in g[d] if not np.isnan(x)])
         rows.append(dict(decile=d + 1, bp=float(v.mean() * 10000) if len(v) else np.nan,
-                         ar=_ar(v), av=_av(v), sr=_sr(v), dd=_dd(v), n=int(len(v))))
+                         ar=_ar(v), av=_av(v), sr=_sr(v), dd=_dd(v), n=len(v)))
     lv = pd.Series([x for x in ls if not np.isnan(x)])
     rows.append(dict(decile="LS(D10\u2013D1)", bp=float(lv.mean() * 10000),
-                     ar=_ar(lv), av=_av(lv), sr=_sr(lv), dd=_dd(lv), n=int(len(lv))))
+                     ar=_ar(lv), av=_av(lv), sr=_sr(lv), dd=_dd(lv), n=len(lv)))
     return pd.DataFrame(rows)
 
 
@@ -193,7 +193,7 @@ def cap_strat(c: FactorCache, f: pd.DataFrame, r: pd.DataFrame) -> list[dict]:
             t_v, p_v = stats.ttest_1samp(a, 0)
             results.append(dict(q=q + 1, l=CAP_LABELS[q], mean_ic=m, std_ic=s,
                                 ir=m / s * np.sqrt(len(a)) if s > 0 else np.nan,
-                                t=t_v, p=p_v, hit=float((a > 0).mean()), n=int(len(a))))
+                                t=t_v, p=p_v, hit=float((a > 0).mean()), n=len(a)))
     return results
 
 
@@ -308,7 +308,7 @@ def build(lines, mx, bw, d5, d10, sub, cap, cost):
     lines.append(f"1. **Optimal**: w={bw_}, h={bh_}: IC={bs['mean_ic']:+.4f}, IR={bs['ir']:.3f}, t={bs['t']:+.2f}")
     w25 = mx[25][5]
     lines.append(f"2. **25d reversal IC5d**: {w25['mean_ic']:+.4f} (claim: ~+0.05 from \u2212\u0394IC)")
-    lines.append(f"3. **Reversal significant across all sub-periods and cap quintiles (p<0.05)**")
+    lines.append("3. **Reversal significant across all sub-periods and cap quintiles (p<0.05)**")
     nv = cost.get("net_ann")
     lines.append(f"4. **Net LS ann**: {_s(nv, '+.2%')} after costs")
     lines.append("")

@@ -26,8 +26,8 @@ weights reach the main chain only as files (``ml.export_weights`` →
 """
 
 from analysis_v2.strategies._runtime.fields import (
-    FieldSpec,
     _FIELD_REGISTRY,
+    FieldSpec,
     all_registered_fields,
     get_fields_in_phase,
     register_field,
@@ -45,10 +45,10 @@ from analysis_v2.strategies._runtime.registry import (
 )
 
 __all__ = [
+    "_FIELD_REGISTRY",
     "ComposeOpRegistry",
     "FieldSpec",
     "OverlayRegistry",
-    "_FIELD_REGISTRY",
     "all_registered_fields",
     "get_compose_op",
     "get_fields_in_phase",

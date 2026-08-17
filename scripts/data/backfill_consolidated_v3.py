@@ -11,12 +11,10 @@ from __future__ import annotations
 
 import gc
 import glob
-import json
 import logging
 import os
 import sys
 import time
-from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
@@ -75,8 +73,8 @@ def main():
 
     # 4. 全量 IC 评估
     logger.info("Starting full IC scan...")
-    from analysis_v2.core.fast_ic import fast_ic_eval
     from analysis_v2.core import FactorCache
+    from analysis_v2.core.fast_ic import fast_ic_eval
 
     cache = FactorCache()
     ohlcv = cache.load_market_panel(START, END)

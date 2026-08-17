@@ -278,7 +278,7 @@ def main():
         f"**Date**: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M')}",
         f"**Periods**: IS={IS_START}→{IS_END}, OOS={OOS_START}→{OOS_END}",
         f"**Horizons**: {FORWARD_HORIZONS}-day forward returns",
-        f"**Note**: Consensus snapshots empty — all factors use close/volume price proxies.",
+        "**Note**: Consensus snapshots empty — all factors use close/volume price proxies.",
         "",
         "## Summary",
         "",

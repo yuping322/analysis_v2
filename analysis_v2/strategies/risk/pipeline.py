@@ -14,10 +14,9 @@ import pandas as pd
 
 from .cash_allocator import (
     CashAllocator,
-    ContinuousCashAllocator,
     apply_cash_to_weights,
 )
-from .decay_monitor import DecayConfig, DecayMonitor
+from .decay_monitor import DecayMonitor
 from .min_holdings import MinHoldingsConfig, MinHoldingsWrapper
 from .oos_deploy_gate import OOSDeployGate, OOSDeployGateResult
 
@@ -72,6 +71,6 @@ class RiskPipeline:
             return weights
         return apply_cash_to_weights(weights, self.cash_allocator, regime_signal)
 
-    def check_deployment(self, meta: "StrategyMeta") -> OOSDeployGateResult:
+    def check_deployment(self, meta: StrategyMeta) -> OOSDeployGateResult:
         """Run the OOS hard gate against a single strategy metadata."""
         return self.oos_gate.check(meta)

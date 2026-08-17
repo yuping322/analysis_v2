@@ -1,10 +1,15 @@
 """快速因子组合枚举 — 用 QuantGPT A+ 标准挖强因子"""
-import sys, time, numpy as np, pandas as pd
-from pathlib import Path
+import sys
+import time
 from itertools import combinations
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
 
 sys.path.insert(0, '/Users/fengzhi/Downloads/git2/QuantGPT')
 from quantgpt.strategy._grading import grade_aplus
+
 from analysis_v2.core.ic_core import cross_sectional_ic
 
 DATA = Path('/Users/fengzhi/Downloads/git2/analysis_v2/data_cache/ml_data/factors_all')
@@ -81,7 +86,7 @@ for k in [2, 3, 4, 5, 6]:
 
 best.sort(key=lambda x: -x[0])
 
-print(f'\nTop 20:')
+print('\nTop 20:')
 for score, ic, ir, k, combo in best[:20]:
     gi = {'rank_ic': abs(ic), 'sharpe': abs(ir)*3, 'turnover': 0.3, 'metric_path': 'full'}
     g = grade_aplus(gi)

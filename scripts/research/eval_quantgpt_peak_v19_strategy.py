@@ -98,7 +98,7 @@ print(f"  Close: {close.shape}", flush=True)
 common = sorted(set(close.columns) & set(members))
 print(f"  Common symbols (pool ∩ market): {len(common)} / {len(members)}", flush=True)
 if len(common) < 900:
-    print(f"  WARN: pool coverage < 900", flush=True)
+    print("  WARN: pool coverage < 900", flush=True)
 close = close[common]
 high = high[common] if high is not None else close
 low = low[common] if low is not None else close
@@ -695,7 +695,7 @@ lines = [
     f"| 最小持有 | {MIN_HOLDING_DAYS} 日 |",
     f"| 价格过滤 | {MIN_PRICE} ~ {MAX_PRICE} |",
     f"| 52 周过滤 | <52w_high * {H52W_KEEP_RATIO:.2f} 剔除 |",
-    f"| 剔除 | 688 / ST / 涨跌停封板 |",
+    "| 剔除 | 688 / ST / 涨跌停封板 |",
     "",
     "## 2. 风控影响对比",
     "",
@@ -768,7 +768,7 @@ lines += [
     "| residual_vol | `residual_volatility` cache | cache;覆盖 293 cols proxy fallback |",
     "| vroc12_rev | `vroc` | -rank(vol.pct(12)) |",
     "",
-    f"**本脚本的 6 个因子公式全部按 v19 原始 strategy.py 复现**（residual_volatility 用 cache；缺则 20d return std proxy）。",
+    "**本脚本的 6 个因子公式全部按 v19 原始 strategy.py 复现**（residual_volatility 用 cache；缺则 20d return std proxy）。",
     "",
     "## 6. 已知局限",
     "",
@@ -776,7 +776,7 @@ lines += [
     "- 52 周过滤需要 252 日历史，IS 起点 2023-01 在前 60 个交易日内会自动放宽",
     "- ST 识别按符号前缀粗筛（仅名字含 ST/*ST），未用 stock_valuation 表中 paused 字段",
     f"- residual_volatility cache 覆盖 ~{rv_cols/max(len(common),1)*100:.0f}%；权重归一化按原 strategy.py 的 total_weight >= 0.65 卡控",
-    f"- 单 split (IS/OOS)，非多窗口滚动 walkforward",
+    "- 单 split (IS/OOS)，非多窗口滚动 walkforward",
     "",
     "---",
    "*result.json 含完整指标，manifest.json 含审计元数据*",

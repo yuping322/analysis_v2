@@ -22,7 +22,6 @@ import argparse
 import sys
 import time
 from pathlib import Path
-from typing import Iterable
 
 import numpy as np
 import pandas as pd
@@ -31,7 +30,6 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from analysis_v2.core import FactorCache
-
 
 # ---------------- Rolling IC engine ----------------
 
@@ -251,7 +249,7 @@ def main():
     # 抽样
     champions = ["cr_20", "bear_power", "emac_60", "volume_1m", "mass",
                  "mom20", "cci_88", "price_3m", "talib_cci_20", "talib_mfi_14", "talib_ad"]
-    
+
     # 预筛：基于既有 full_eval 取显著因子
     if args.prefilter:
         pre_path = ROOT / args.prefilter
@@ -277,7 +275,7 @@ def main():
                             factors = list(set(factors + champions))
                     print(f"sample: {len(factors)} factors")
             else:
-                print(f"prefilter file missing 'ic_p_value' col, fallback to all")
+                print("prefilter file missing 'ic_p_value' col, fallback to all")
                 factors = list_all_factors(args.start, args.end) if args.full else \
                           sample_factors(args.sample, include=champions, start=args.start, end=args.end)
         else:
@@ -313,14 +311,14 @@ def main():
         rows = prev.to_dict("records")
         factors = [f for f in factors if f not in done]
         print(f"resume: skip {len(done)} done, {len(factors)} remaining")
-    
+
     # 增量保存：每完成一个因子就 flush
     def save_incremental(rows_so_far):
         df = pd.DataFrame(rows_so_far)
         if not df.empty:
             df = df.sort_values("robust_score", ascending=False, na_position="last").reset_index(drop=True)
         df.to_csv(out_path, index=False)
-    
+
     for i, f in enumerate(factors, 1):
         try:
             t_factor = time.time()
@@ -379,7 +377,7 @@ def main():
                   f"R={score['robust_score']:.3f} frac={score['signal_frac']:.2f} "
                   f"ic={score['mean_ic']:+.4f}  ({el_factor:.1f}s factor / {el_total:.1f}s total)",
                   flush=True)
-            
+
             # 每 5 个因子保存一次
             if i % 5 == 0:
                 save_incremental(rows)

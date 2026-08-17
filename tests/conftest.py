@@ -13,21 +13,6 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
-# vectorbt 是 `backtesting` extra 里的可选依赖（pyproject.toml），CI 只装
-# `.[dev]`，所以任何真正驱动 vectorbt 引擎的测试都必须挂这个标记，否则在
-# 默认安装下必红。
-try:  # pragma: no cover - 取决于安装的 extra
-    import vectorbt
-
-    VECTORBT_AVAILABLE = True
-except ImportError:  # pragma: no cover
-    VECTORBT_AVAILABLE = False
-
-requires_vectorbt = pytest.mark.skipif(
-    not VECTORBT_AVAILABLE,
-    reason="需要可选依赖 vectorbt（pip install analysis_v2[backtesting]）",
-)
-
 # 需要最小样本数据的表 -> 其 parquet 目录（相对 data_cache/）。
 # 与 scripts/make_test_data_cache.py 的 _TARGET_TABLES 保持一致。
 _FIXTURE_TABLES = {

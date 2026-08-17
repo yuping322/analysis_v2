@@ -393,8 +393,7 @@ def compute_alphaforge_weights(
 
     # Apply minimum weight floor
     for i in range(len(blended)):
-        if blended[i] < min_weight:
-            blended[i] = min_weight
+        blended[i] = max(blended[i], min_weight)
     blended = blended / blended.sum()
 
     return {fam: float(w) for fam, w in zip(ALPHA_FAMILY_NAMES, blended)}
@@ -735,7 +734,7 @@ def compute_index_regime_series(
     if end is not None:
         end = pd.Timestamp(end)
         index_close = index_close[index_close.index <= end]
-    
+
     records = []
     for dt in sorted(index_close.index):
         hist = index_close[index_close.index < dt].dropna()
@@ -770,12 +769,12 @@ def detect_regime_transitions(
 
 
 __all__ = [
+    'ALPHA_FACTORS',
     'ALPHA_FAMILIES',
     'ALPHA_FAMILY_NAMES',
-    'ALPHA_FACTORS',
-    'C7_RegimeAdaptiveAlpha',
     'C7_CONFIGS',
     'REGIME_WEIGHT_PRIORS',
+    'C7_RegimeAdaptiveAlpha',
     'build_adaptive_composite',
     'build_adaptive_composite_alphaforge',
     'build_adaptive_composite_from_panels',

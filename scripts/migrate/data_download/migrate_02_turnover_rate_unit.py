@@ -17,9 +17,7 @@ from __future__ import annotations
 
 import logging
 
-import numpy as np
 import pandas as pd
-
 from migrate_base import BaseMigration
 
 logger = logging.getLogger("migrate.02")
@@ -47,7 +45,7 @@ class TurnoverRateUnit(BaseMigration):
         median = vals.median()
         if median > 1.0:
             return [f"{self.FIELD} (permillage median={median:.4f})"]
-        elif median > 0.1:
+        if median > 0.1:
             return [f"{self.FIELD} (percent median={median:.4f})"]
         return []
 

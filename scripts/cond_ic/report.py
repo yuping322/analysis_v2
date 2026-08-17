@@ -54,10 +54,10 @@ def make_report(robust_path: Path,
     robust_df = pd.read_csv(robust_path)
     cond_df = pd.read_csv(cond_path) if cond_path and cond_path.exists() else None
     val_df = pd.read_csv(validators_path) if validators_path and validators_path.exists() else None
-    
+
     if cond_df is not None:
         cond_df = cond_df[cond_df["slicer"] != "_GLOBAL_"].copy()
-    
+
     # 对每个因子分类
     rows = []
     for _, r in robust_df.iterrows():
@@ -75,7 +75,7 @@ def make_report(robust_path: Path,
             "w40_ic": r.get("w40_mean_ic", np.nan),
         })
     cls_df = pd.DataFrame(rows)
-    
+
     # 附加 cond_ic top：每个因子在最多 N 个切片上最强的 lift_ir
     if cond_df is not None and not cond_df.empty:
         top_conds = (cond_df.dropna(subset=["lift_ir"])
@@ -91,7 +91,7 @@ def make_report(robust_path: Path,
         )
         best_per_factor = top_conds.groupby("factor")["best_slice_desc"].apply(lambda s: " | ".join(s)).reset_index()
         cls_df = cls_df.merge(best_per_factor, on="factor", how="left")
-    
+
     # 附加 validator (如果有)
     if val_df is not None and not val_df.empty:
         agg = (val_df.groupby("factor")
@@ -100,14 +100,14 @@ def make_report(robust_path: Path,
                     n_fdr_significant=("fdr_significant", "sum"))
                .reset_index())
         cls_df = cls_df.merge(agg, on="factor", how="left")
-    
+
     cls_df = cls_df.sort_values(["final_class", "robust_score"], ascending=[True, False])
-    
+
     # 生成 Markdown 报告
     md = []
     md.append("# Comprehensive Factor Analysis Report v1\n")
     md.append(f"\nGenerated for {len(cls_df)} factors.\n")
-    
+
     # Class distribution
     md.append("\n## Class Distribution\n")
     md.append("\n| Class | Count | Description |\n|---|---|---|\n")
@@ -121,7 +121,7 @@ def make_report(robust_path: Path,
     for cls in ["A", "B", "C", "D", "E"]:
         n = int((cls_df["final_class"] == cls).sum())
         md.append(f"| {cls} | {n} | {desc_map[cls]} |\n")
-    
+
     # 每个 class 的 top 表
     for cls in ["C", "B", "A", "D", "E"]:
         sub = cls_df[cls_df["final_class"] == cls]
@@ -139,7 +139,7 @@ def make_report(robust_path: Path,
             frac = f"{r['compute_signal_frac']:.2f}" if not pd.isna(r["compute_signal_frac"]) else "-"
             ic_m = f"{r['global_ic_mean']:+.4f}" if not pd.isna(r["global_ic_mean"]) else "-"
             md.append(f"| {r['factor']} | {r_score} | {frac} | {ic_m} | {best_slice} | {bs} | {oos} | {fdr_n} |\n")
-    
+
     # 策略簇聚类提示
     md.append("\n## Strategy Cluster Hints\n")
     md.append("\n取每个 class 的 top 5 因子，按 IC 符号和切片模式形成初始策略簇（人工分析）：\n")
@@ -150,14 +150,14 @@ def make_report(robust_path: Path,
         md.append(f"\n### Class {cls} top 5\n")
         for _, r in sub.iterrows():
             md.append(f"- **{r['factor']}**: IC={r.get('global_ic_mean', np.nan):+.4f}; 切片特征：{r.get('best_slice_desc', '-')}\n")
-    
+
     report_text = "".join(md)
-    
+
     if out_path:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(report_text)
         print(f"[OK] saved {out_path}")
-    
+
     return report_text
 
 
@@ -168,7 +168,7 @@ def main():
     ap.add_argument("--validators", default="scripts/cond_ic/output/validators_v1.csv")
     ap.add_argument("--out", default="scripts/cond_ic/output/comprehensive_v1.md")
     args = ap.parse_args()
-    
+
     robust_path = ROOT / args.robust
     cond_path = ROOT / args.cond if args.cond else None
     val_path = ROOT / args.validators if args.validators else None

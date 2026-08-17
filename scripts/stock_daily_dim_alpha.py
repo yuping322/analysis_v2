@@ -368,7 +368,7 @@ def compute_dim_alpha_for_years(years: list[int]) -> pd.DataFrame:
         t0 = time.time()
         panel = load_stock_daily_for_year(year)
         if panel.empty:
-            print(f"skip (no data)")
+            print("skip (no data)")
             continue
         print(f"{len(panel):,} rows, {panel['symbol'].nunique()} symbols, {panel['date'].nunique()} days, "
               f"loading={time.time()-t0:.0f}s", flush=True)
@@ -441,7 +441,7 @@ def print_summary(daily_df: pd.DataFrame, monthly_df: pd.DataFrame, dim_names: l
         })
         cc = "✅" if cont_rate >= 0.4 else "⚠️" if cont_rate >= 0.2 else "❌"
         print(f"  {dim:<24s} {len(m):>6d} {positive_months:>10d} {cont_rate:>7.1%} {cc} "
-              f"{cum_alpha:>+11.4f} {str(best_month):>14s} {best_alpha:>+9.4f}")
+              f"{cum_alpha:>+11.4f} {best_month!s:>14s} {best_alpha:>+9.4f}")
 
     # Heatmap
     print(f"\n{'='*95}")
@@ -478,11 +478,11 @@ def main():
                         help="Years to analyze (default: 2014-2023)")
     args = parser.parse_args()
 
-    years = args.years if args.years else list(range(2014, 2024))
+    years = args.years or list(range(2014, 2024))
     print(f"{'='*95}")
     print(f"  10-Year Stock Daily Dim Alpha Analysis ({years[0]}-{years[-1]})")
-    print(f"  Proxies: technical only (6/13 dimensions from OHLCV)")
-    print(f"  Financial/Analyst dims: NaN (no financial statement data)")
+    print("  Proxies: technical only (6/13 dimensions from OHLCV)")
+    print("  Financial/Analyst dims: NaN (no financial statement data)")
     print(f"{'='*95}")
 
     dim_names = list(DIMENSION_PROXIES.keys())
@@ -506,7 +506,7 @@ def main():
     elapsed = time.time() - t0
     print(f"\n{'-'*95}")
     print(f"  完成! 耗时: {elapsed:.0f}s ({elapsed/60:.1f}min)")
-    print(f"  输出:")
+    print("  输出:")
     print(f"    {OUTPUT_DIR}/stock_daily_daily_alpha.csv")
     print(f"    {OUTPUT_DIR}/stock_daily_alpha_monthly.csv")
     print(f"    {OUTPUT_DIR}/stock_daily_alpha_summary.csv")

@@ -9,8 +9,12 @@ Three-way factor verification:
 Usage: uv run python scripts/verify_factors_aligned.py
 """
 from __future__ import annotations
-import sys, time, warnings, traceback
+
+import sys
+import time
+import warnings
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
@@ -31,6 +35,7 @@ FACTOR_NAMES = [
 
 # ── Helper: robust_zscore — imported from canonical source ──
 from analysis_v2.factors.strategy_a import _simple_robust_zscore as robust_zscore_series
+
 
 # ── Load cached factor values for a symbol ──
 def load_cached_factor(symbol: str, target_dates: set[str], factor_name: str) -> dict:
@@ -148,7 +153,7 @@ def compute_caching_script(df: pd.DataFrame) -> pd.DataFrame:
 def compute_factorbase(df: pd.DataFrame) -> pd.DataFrame:
     """Compute all factors using the exact formulas from strategy_a.py."""
     from analysis_v2.factors.strategy_a import (
-        _simple_robust_zscore, _trim_result, _robust_zscore
+        _simple_robust_zscore,
     )
 
     close = df["close"]
@@ -219,7 +224,7 @@ def main():
         print(f"{'='*60}")
 
         # Load data like caching script
-        print(f"  Loading data via DuckDB...")
+        print("  Loading data via DuckDB...")
         df = load_panel_symbol(symbol, "2023-10-01", "2026-07-01")
         if df.empty or len(df) < 100:
             print(f"  SKIP: insufficient data ({len(df)} rows)")
@@ -268,12 +273,12 @@ def main():
 
     # ── Summary ──
     print(f"\n{'='*60}")
-    print(f"  VERIFICATION SUMMARY")
+    print("  VERIFICATION SUMMARY")
     print(f"{'='*60}")
 
     if not results:
         print("  No results! Check data availability.")
-        return
+        return None
 
     df_r = pd.DataFrame(results)
 
@@ -301,7 +306,7 @@ def main():
     # Show details for mismatches
     bad = df_r[df_r["fb_vs_cs"] > 1e-10].dropna(subset=["fb_vs_cs"])
     if len(bad) > 0:
-        print(f"\n  MISMATCHES (FactorBase vs Caching Script, > 1e-10):")
+        print("\n  MISMATCHES (FactorBase vs Caching Script, > 1e-10):")
         for _, row in bad.iterrows():
             print(f"    {row['symbol']:>12} @ {row['date']}  {row['factor']:<25} "
                   f"FB={row['factorbase']:.8e}  CS={row['caching_script']:.8e}  "
@@ -309,14 +314,14 @@ def main():
 
     bad2 = df_r[df_r["cs_vs_cache"] > 1e-10].dropna(subset=["cs_vs_cache"])
     if len(bad2) > 0:
-        print(f"\n  CACHE STALE (Caching Script vs Cached, > 1e-10):")
+        print("\n  CACHE STALE (Caching Script vs Cached, > 1e-10):")
         for _, row in bad2.iterrows():
             print(f"    {row['symbol']:>12} @ {row['date']}  {row['factor']:<25} "
                   f"CS={row['caching_script']:.8e}  Cache={row['cached']:.8e}  "
                   f"diff={row['cs_vs_cache']:.2e}")
 
     # By-factor summary
-    print(f"\n  By Factor (FactorBase vs Caching Script):")
+    print("\n  By Factor (FactorBase vs Caching Script):")
     for fname in FACTOR_NAMES:
         sub = df_r[df_r["factor"] == fname]["fb_vs_cs"].dropna()
         if len(sub) > 0:
@@ -334,9 +339,9 @@ def main():
         if len(vals) > 0 and (vals > 1e-10).any():
             all_ok = False
     if all_ok:
-        print(f"\n  ✅ ALL GOOD — FactorBase matches caching script exactly.")
+        print("\n  ✅ ALL GOOD — FactorBase matches caching script exactly.")
     else:
-        print(f"\n  ⚠️  Some mismatches found (see above).")
+        print("\n  ⚠️  Some mismatches found (see above).")
 
     return df_r
 

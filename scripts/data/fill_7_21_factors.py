@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+
 import pandas as pd
 
 ROOT = Path("data_cache/factors/2026")

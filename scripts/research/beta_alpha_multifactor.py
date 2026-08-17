@@ -14,7 +14,10 @@ Output: data_cache/temp/research/beta_alpha_multifactor_{ts}/
 """
 from __future__ import annotations
 
-import json, time, warnings, sys
+import json
+import sys
+import time
+import warnings
 from pathlib import Path
 
 import duckdb
@@ -572,7 +575,7 @@ try:
     ax.grid(True, alpha=0.3)
     fig.savefig(OUT / "nav_comparison.png", dpi=150)
     plt.close()
-    print(f"\nChart saved")
+    print("\nChart saved")
 except ImportError:
     pass
 

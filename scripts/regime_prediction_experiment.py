@@ -18,16 +18,14 @@ from __future__ import annotations
 import json
 import logging
 import os
-import sys
-import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+import lightgbm as lgb
 import numpy as np
 import pandas as pd
-import lightgbm as lgb
-from sklearn.metrics import accuracy_score, f1_score, confusion_matrix
+from sklearn.metrics import accuracy_score, confusion_matrix, f1_score
 from sklearn.preprocessing import StandardScaler
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -229,8 +227,8 @@ def regime_timing(
 
     def pos(regime_id):
         if regime_id == 2: return 1.0
-        elif regime_id == 3: return 0.0
-        else: return 0.5
+        if regime_id == 3: return 0.0
+        return 0.5
 
     scaler = StandardScaler()
     train_buffer = []
@@ -348,7 +346,7 @@ def run():
     result_path = output_dir / "result.json"
     with open(result_path, "w") as f:
         json.dump(compiled, f, default=str, indent=2)
-    logger.info(f"Saved result.json")
+    logger.info("Saved result.json")
 
     # Save predictions
     # 5. Report
@@ -381,7 +379,7 @@ def run():
     for name, m in p.get("per_regime", {}).items():
         report += f"| {name} | {m['accuracy']:.4f} | {m['precision']:.4f} | {m['recall']:.4f} | {m['f1']:.4f} | {m['n_true']} |\n"
 
-    report += f"""
+    report += """
 ### Conditional Prediction (given current regime)
 | Current Regime | Accuracy | N |
 |---------------|---------|---|
@@ -426,12 +424,12 @@ def run():
         for i, (name, row) in enumerate(zip(REGIME_ORDER, cm)):
             report += f"{name[:8]:>6} " + " ".join(f"{v:>8}" for v in row) + "\n"
 
-    report += f"```\n"
+    report += "```\n"
 
     report_path = output_dir / "report.md"
     with open(report_path, "w") as f:
         f.write(report)
-    logger.info(f"Saved report.md")
+    logger.info("Saved report.md")
 
     # Final stdout
     print("\n" + "=" * 65)
@@ -442,12 +440,12 @@ def run():
     print(f"  Improvement:    {imp_p:+.4f}")
     print(f"  Transition Acc: {p['transition_accuracy']:.4f}")
     print(f"  F1 (weighted):  {p['overall_f1']:.4f}")
-    print(f"  ─────────────────────────────────────")
+    print("  ─────────────────────────────────────")
     print(f"  Reactive Sharpe:  {t['reactive_sharpe']:.4f}")
     print(f"  Predictive Sharpe: {t['predictive_sharpe']:.4f}")
     print(f"  Buy-Hold Sharpe:  {t['bh_sharpe']:.4f}")
     print(f"  Sharpe Delta:     {sharpe_improvement:+.4f}")
-    print(f"  ─────────────────────────────────────")
+    print("  ─────────────────────────────────────")
     print(f"  Output: {output_dir}")
     print("=" * 65)
 

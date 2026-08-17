@@ -89,7 +89,7 @@ class RunContext:
         domain: str,
         cmd: str,
         prefix: str | None = None,
-    ) -> "RunContext":
+    ) -> RunContext:
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
         suffix = hex(int(time.time() * 1000))[-6:]
         prefix = prefix or f"{domain}_{cmd}_{ts}_{suffix}"
@@ -195,7 +195,7 @@ def panel_rank_corr(
         "mean": float(arr.mean()),
         "median": float(np.median(arr)),
         "std": float(arr.std()),
-        "n_dates": int(len(arr)),
+        "n_dates": len(arr),
         "median_abs": float(np.median(np.abs(arr))),
     }
 

@@ -12,10 +12,8 @@ date-like columns to datetime64[ns] tz-naive.
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 
 import pandas as pd
-
 from migrate_base import BaseMigration
 
 logger = logging.getLogger("migrate.11")

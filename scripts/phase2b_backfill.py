@@ -11,7 +11,6 @@ import logging
 import os
 import sys
 import time
-from datetime import datetime
 
 import pandas as pd
 
@@ -57,8 +56,7 @@ def run_backfill(start_date: str, end_date: str, window_months: int = 6, workers
         cur = start
         while cur < end:
             wn = cur + pd.DateOffset(months=window_months) - pd.Timedelta(days=1)
-            if wn > end:
-                wn = end
+            wn = min(wn, end)
             windows.append((cur.strftime("%Y-%m-%d"), wn.strftime("%Y-%m-%d")))
             cur = wn + pd.Timedelta(days=1)
     else:

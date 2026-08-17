@@ -14,9 +14,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import json
 import sys
-import time
 import warnings
 
 warnings.warn(
@@ -27,16 +25,14 @@ warnings.warn(
 )
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 warnings.filterwarnings("ignore")
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_SCRIPT_DIR.parent))
-from lib.common import FACTOR_DIR, load_factors_baseline, safe_rank, build_composite
+from lib.common import build_composite, load_factors_baseline
 from src.strategy_definitions import ALL_STRATEGIES
-
 
 TRACKER_DIR = _SCRIPT_DIR.parent / "tracker_data"
 
@@ -98,7 +94,7 @@ def main() -> int:
     current_symbols = set(picks["symbol"].tolist())
     new_entries = current_symbols - prev_symbols if prev_symbols else current_symbols
     removed = prev_symbols - current_symbols if prev_symbols else set()
-    turnover = (len(new_entries) + len(removed)) / (2 * len(current_symbols)) if len(current_symbols) else 0.0
+    turnover = (len(new_entries) + len(removed)) / (2 * len(current_symbols)) if current_symbols else 0.0
 
     print(f"\n=== {args.strategy} Tracker — {target_date} ===")
     print(f"  Top-{k} picks: {len(current_symbols)} stocks")
@@ -107,7 +103,7 @@ def main() -> int:
         print(f"  New entries: {len(new_entries)}")
         print(f"  Removed: {len(removed)}")
     else:
-        print(f"  (No previous picks — first run)")
+        print("  (No previous picks — first run)")
     print(f"\nPicks (top {k}):")
     print(picks.to_string(index=False))
 

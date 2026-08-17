@@ -12,7 +12,6 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-
 CACHE_DIR = Path("data_cache/market_data/daily/dragon_tiger")
 START = date(2013, 1, 4)
 END = date(2021, 7, 20)

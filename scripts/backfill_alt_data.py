@@ -18,15 +18,12 @@ from __future__ import annotations
 import argparse
 import logging
 import time
-from datetime import datetime
-
-import pandas as pd
 
 from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.core.store import StoreManager
-from analysis_v2.schemas import TABLES
 from analysis_v2.data.context import DataSourceContext
 from analysis_v2.data_download.normalizers import DataNormalizer
+from analysis_v2.schemas import TABLES
 
 logging.basicConfig(
     level=logging.INFO,

@@ -31,10 +31,10 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 from sklearn.linear_model import LassoCV
 from sklearn.preprocessing import StandardScaler
 
-from analysis_v2.evaluation.unified import FactorEval
 from analysis_v2.core.factor_cache import FactorCache
 
 logging.basicConfig(
@@ -419,7 +419,7 @@ def main() -> None:
 
     report_lines.append("\n## 系数统计\n\n")
     report_lines.append(f"**平均非零系数**: {coef_df[coef_df > 1e-4].count(axis=1).mean():.1f} / {len(factor_names)}\n")
-    report_lines.append(f"**被剔除(系数=0)次数**:\n\n")
+    report_lines.append("**被剔除(系数=0)次数**:\n\n")
     report_lines.append("| 因子 | 剔除次数/总窗口 | 平均系数 |\n")
     report_lines.append("|---|---:|---:|\n")
     for name in factor_names:

@@ -16,6 +16,7 @@ def get_registered_tables():
     import analysis_v2.schemas.news_event
     import analysis_v2.schemas.quarterly
     import analysis_v2.schemas.snapshot  # noqa: F401
+
     from analysis_v2.schemas.base import TABLES
 
     return TABLES.list_all()

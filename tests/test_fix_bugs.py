@@ -129,7 +129,7 @@ def test_base_combine_multi_output_warning_behavior():
     # 不应抛异常
     try:
         result = factor.compute_batch(["S1", "S2", "S3"], serial=True)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         pytest.fail(f"Bug 10: 多列 mismatch 仍抛异常: {exc!r}")
 
     # 多列输出情况下, compute_batch 返回 DataFrame
@@ -211,7 +211,6 @@ def test_parser_isfinite_guard():
 
 def test_ic_decay_no_extra_shift():
     """Bug 7: ic_decay forward return 公式正确，无多余 shift"""
-    import numpy as np
     import pandas as pd
     from analysis_v2.evaluation.statistics.facade import FactorEval
 

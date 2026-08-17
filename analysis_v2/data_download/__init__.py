@@ -20,13 +20,13 @@ docs/plans/data_v2_migration_plan_20260803.md P6-B3 执行记录。
 
 from __future__ import annotations
 
+from ..core.store.writer import write_table
 from .context import FetchContext
 from .engine import download_and_write, fetch_table
 from .normalizers import DataNormalizer
 from .plan import PlanConflictError, build_sync_plan_stages
 from .production import download_and_write_managed
 from .source import DownloadSource
-from ..core.store.writer import write_table
 
 __all__ = [
     "DataNormalizer",

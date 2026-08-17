@@ -10,13 +10,10 @@ from __future__ import annotations
 import logging
 import sys
 import time
-from pathlib import Path
-
-import pandas as pd
 
 from analysis_v2.core import FactorCache
-from analysis_v2.core.eval_config import ICConfig, QualityGateConfig
 from analysis_v2.core.config import TEMP_REPORTS_DIR as REPORTS_DIR
+from analysis_v2.core.eval_config import ICConfig, QualityGateConfig
 from analysis_v2.evaluation.reporting.factor_report import FactorReport
 from analysis_v2.evaluation.unified_types import UnifiedConfig
 

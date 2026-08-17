@@ -9,9 +9,15 @@ v4 uses regime detection from CSI300 to condition signal directions:
 """
 
 from __future__ import annotations
-import json, warnings, time
+
+import json
+import time
+import warnings
 from pathlib import Path
-import duckdb, numpy as np, pandas as pd
+
+import duckdb
+import numpy as np
+import pandas as pd
 from scipy.stats import spearmanr
 
 warnings.filterwarnings("ignore")
@@ -74,7 +80,7 @@ def detect_regime(row):
 def load_period(start, end):
     """Load stock data + pre-compute OHLCV signals + index data for regime detection."""
     con = duckdb.connect()
-    
+
     # Stock daily
     con.execute(f"""
         CREATE VIEW daily AS
@@ -82,7 +88,7 @@ def load_period(start, end):
         FROM read_parquet('{DATA}/market_data/daily/stock_daily/**/*.parquet', union_by_name=True)
         WHERE date::DATE >= '{start}' AND date::DATE <= '{end}' AND close>0 AND volume>0
     """)
-    
+
     # Market cap
     con.execute(f"""
         CREATE VIEW val AS
@@ -90,9 +96,9 @@ def load_period(start, end):
         FROM read_parquet('{DATA}/market_data/daily/stock_valuation/**/*.parquet', union_by_name=True)
         WHERE date::DATE >= '{start}' AND date::DATE <= '{end}'
     """)
-    
+
     # Merge + compute window signals
-    df = con.execute(f"""
+    df = con.execute("""
         SELECT d.symbol, d.d, d.volume, d.close, d.amount,
                v.market_cap,
                AVG(d.volume) OVER (PARTITION BY d.symbol ORDER BY d.d ROWS BETWEEN 19 PRECEDING AND CURRENT ROW) AS vol_ma20,
@@ -104,57 +110,57 @@ def load_period(start, end):
         WHERE d.volume > 0 AND d.close > 0
     """).fetchdf()
     con.close()
-    
+
     # Load index data for regime detection
     idx = load_index_data(start, end)
-    
+
     return df, idx
 
 
 def compute_signals(df, idx):
     """Compute z-scores per date, conditioned on market regime."""
     print("  Computing regime-conditioned signals...", flush=True)
-    
+
     # Build regime lookup per date
     regime_map = {}
     for _, row in idx.iterrows():
         regime_map[row["d"]] = detect_regime(row)
-    
+
     # Regime signal multipliers
     REGIME_MULT = {
         "NORMAL": {"volume": +1.0, "cap": +1.0, "mom": -1.0},
         "STRESS": {"volume": +0.5, "cap": -0.5, "mom": +0.5},
         "CRASH":  {"volume": +0.8, "cap": -1.0, "mom": +1.0},
     }
-    
+
     sig_dfs = []
     reg_counts = {"NORMAL": 0, "STRESS": 0, "CRASH": 0}
-    
+
     for date, grp in df.groupby("d", sort=True):
         if len(grp) < 80:
             continue
-        
+
         regime = regime_map.get(date, "NORMAL")
         reg_counts[regime] += 1
         mult = REGIME_MULT[regime]
-        
+
         g = grp.copy()
-        
+
         # Raw z-scores (no direction flip yet)
         z_volume = -cross_z(np.log(np.maximum(g["vol_ma20"], 1e-10) / np.maximum(g["vol_ma120"], 1e-10)))
         z_cap    = -cross_z(np.log(np.maximum(g["market_cap"].values, 1e-6)))
         z_mom    = cross_z(g["ret_20d"].values)
-        
+
         # Apply regime-conditioned multipliers
         g["z_volume"] = z_volume * mult["volume"]
         g["z_cap"]    = z_cap    * mult["cap"]
         g["z_mom"]    = z_mom    * mult["mom"]
-        
+
         # Equal-weight composite
         g["composite"] = (g["z_volume"] + g["z_cap"] + g["z_mom"]) / 3.0
-        
+
         sig_dfs.append(g[["d", "symbol", "composite", "ret_fwd"]])
-    
+
     result = pd.concat(sig_dfs, ignore_index=True)
     print(f"    Regime mix: NORMAL={reg_counts['NORMAL']} STRESS={reg_counts['STRESS']} CRASH={reg_counts['CRASH']}", flush=True)
     print(f"    {result.d.nunique()} dates, {len(result):,} rows", flush=True)
@@ -164,7 +170,7 @@ def compute_signals(df, idx):
 def evaluate(signals, label=""):
     """IC + quintile long-short with vol scaling."""
     ics, ls_rets = [], []
-    
+
     for date, grp in signals.groupby("d", sort=True):
         if len(grp) < 80:
             continue
@@ -178,17 +184,17 @@ def evaluate(signals, label=""):
         ics.append(ic)
         q = pd.qcut(pd.Series(c).rank(method="first"), 5, labels=False)
         ls_rets.append(r[q == 4].mean() - r[q == 0].mean())
-    
+
     ic_a, ic_s = np.mean(ics), np.std(ics)
     ir_v = ic_a / ic_s if ic_s > 0 else 0.0
     ls_arr = np.array(ls_rets)
-    
+
     # Vol scaling
     vol = pd.Series(ls_arr).rolling(20, min_periods=5).std().values
     vol_target = 0.01 / np.sqrt(252)
     scale = np.clip(vol_target / np.maximum(vol, 1e-10), 0.0, 3.0)
     ls_scaled = ls_arr * scale
-    
+
     ls_m = np.nanmean(ls_scaled) * 252
     ls_s = np.nanstd(ls_scaled) * np.sqrt(252)
     sr = ls_m / ls_s if ls_s > 0 else 0.0
@@ -196,7 +202,7 @@ def evaluate(signals, label=""):
     sr_raw = ls_ann_raw / (np.nanstd(ls_arr) * np.sqrt(252)) if np.nanstd(ls_arr) > 0 else 0.0
     cum = np.nancumsum(ls_scaled)
     dd = float(np.max(np.maximum.accumulate(cum) - cum))
-    
+
     # Q1/Q5 returns (raw)
     q1_ls, q5_ls = [], []
     for date, grp in signals.groupby("d", sort=True):
@@ -209,7 +215,7 @@ def evaluate(signals, label=""):
         q = pd.qcut(pd.Series(c).rank(method="first"), 5, labels=False)
         q1_ls.append(r[q == 0].mean())
         q5_ls.append(r[q == 4].mean())
-    
+
     dates_str = f"{signals.d.min().strftime('%Y-%m-%d')} → {signals.d.max().strftime('%Y-%m-%d')}"
     print(f"\n{'='*55}")
     print(f"  {label}")
@@ -221,7 +227,7 @@ def evaluate(signals, label=""):
     print(f"  LS Raw Ann:    {ls_ann_raw:.2%}  Raw Sharpe={sr_raw:.3f}")
     print(f"  LS WinRate: {(np.array(ls_rets)>0).mean():.1%}  MaxDD={dd:.2%}")
     print(f"  Q1(short): {np.nanmean(q1_ls)*252:.2%}  Q5(long): {np.nanmean(q5_ls)*252:.2%}")
-    
+
     return dict(
         strategy=label, period=dates_str, n_dates=len(ics),
         mean_ic=round(float(ic_a), 4), ic_ir=round(float(ir_v), 3),
@@ -243,27 +249,27 @@ def main():
     print("════════════════════════════════════════════════════\n")
 
     t0 = time.time()
-    
+
     # Load all data
     print("Loading data (stocks + CSI300)...", flush=True)
     df_all, idx_all = load_period(IS_START, OOS_END)
-    
+
     # Split IS/OOS signals (compute signals per period to isolate regime detection)
     df_is = df_all[df_all["d"] <= IS_END].copy()
     idx_is = idx_all[idx_all["d"] <= IS_END].copy()
     df_oos = df_all[df_all["d"] >= OOS_START].copy()
     idx_oos = idx_all[idx_all["d"] >= OOS_START].copy()
     del df_all, idx_all
-    
+
     # Compute signals per period
     sig_is = compute_signals(df_is, idx_is)
     del df_is, idx_is
     r_is = evaluate(sig_is, "IS (2020-2025)")
-    
+
     sig_oos = compute_signals(df_oos, idx_oos)
     del df_oos, idx_oos
     r_oos = evaluate(sig_oos, "OOS (2026-H1)")
-    
+
     result = dict(in_sample=r_is, out_of_sample=r_oos)
     out_file = out_dir / "strategy_5factor_v4_result.json"
     with open(out_file, "w") as f:

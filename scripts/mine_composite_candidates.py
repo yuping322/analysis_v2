@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
 from analysis_v2.core.ic_core import cross_sectional_ic
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -150,11 +151,11 @@ def evaluate_composite(composite: pd.DataFrame, fwd_ret: pd.DataFrame) -> dict:
     f = composite.loc[cd, cs]
     r = fwd_ret.loc[cd, cs]
     if f.size == 0 or r.size == 0:
-        return {k: 0.0 for k in ["ic_mean","ic_ir","ic_pos_ratio","monotonicity","coverage","score","n_dates","n_stocks"]}
+        return dict.fromkeys(["ic_mean", "ic_ir", "ic_pos_ratio", "monotonicity", "coverage", "score", "n_dates", "n_stocks"], 0.0)
 
     ic_series = cross_sectional_ic(f, r, method="rank", min_stocks=10).dropna()
     if len(ic_series) < 5:
-        return {k: 0.0 for k in ["ic_mean","ic_ir","ic_pos_ratio","monotonicity","coverage","score","n_dates","n_stocks"]}
+        return dict.fromkeys(["ic_mean", "ic_ir", "ic_pos_ratio", "monotonicity", "coverage", "score", "n_dates", "n_stocks"], 0.0)
 
     ic_mean = float(ic_series.mean())
     ic_std = float(ic_series.std())
@@ -249,7 +250,7 @@ def main():
         t0 = time.time()
         panels = load_panels(required_factors=factors_needed + ["close"])
         if len(panels) < 2:
-            print(f"  SKIP: no data loaded")
+            print("  SKIP: no data loaded")
             continue
 
         zs = {f: zscore_cs(panels[f]) for f in panels if f != "close"}

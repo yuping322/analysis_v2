@@ -601,7 +601,7 @@ def main():
             panel[c] = vals
 
     # Cross-sectional winsorize + standardize
-    from analysis_v2.factors.preprocess import winsorize_panel, standardize_panel
+    from analysis_v2.factors.preprocess import standardize_panel, winsorize_panel
 
     winsorize_panel(panel, tech_cols)
     standardize_panel(panel, tech_cols)

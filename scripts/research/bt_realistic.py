@@ -14,9 +14,17 @@ S2+S1 隔日打板 — 真实回测 v5 (修所有已知问题).
 
 输出: data_cache/temp/research/s2_v5_<ts>/
 """
-import json, os, sys, time, warnings
+import json
+import os
+import sys
+import time
+import warnings
 from pathlib import Path
-import duckdb, numpy as np, pandas as pd
+
+import duckdb
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 os.chdir(str(p:=Path('/Users/fengzhi/Downloads/git2/analysis_v2')))
 sys.path.insert(0,str(p))
@@ -111,7 +119,7 @@ def bt(df, s1, lb, *, buyable=True, ftm=1330, srt='fd_amount', k=3, ir=0.30, sf=
         per_stock = cap * ir / kk
         if per_stock < MP: dr.append(0); hld.append(0); sr.append(0); continue
         # 单只上限: 不能超过总资金20%
-        if per_stock > cap * MAX_SINGLE_PCT: per_stock = cap * MAX_SINGLE_PCT
+        per_stock = min(per_stock, cap * MAX_SINGLE_PCT)
         # 计算真实成交收益
         rets = []
         for _, row in top.iterrows():
@@ -174,14 +182,14 @@ def main():
     res.sort(key=lambda x: -x['sh'])
 
     print(f"\n{'='*130}")
-    print(f"  S2+S1 真实回测 v5 (Sharpe严格, 成本1.83%, 一字板过滤, 资金约束)")
+    print("  S2+S1 真实回测 v5 (Sharpe严格, 成本1.83%, 一字板过滤, 资金约束)")
     print(f"{'='*130}")
     print(f"  {'Label':<28} {'总收益%':>7} {'年化%':>7} {'Sharpe':>7} {'MDD%':>5} {'Win%':>4} {'仓%':>3} {'日收益%':>8} {'单只%':>6} {'100万→':>9} {'连跌':>4}")
     print(f"  {'-'*110}")
     for r in res:
         ir = r['cfg']['ir']
         print(f"  {r['lb']:<28} {r['tr']*100:>6.1f}% {r['art']*100:>6.1f}% {r['sh']:>7.2f} {r['mdd']*100:>4.1f}% {r['wr']*100:>3.0f}% {ir*100:>2.0f}% {r['adr']*100:>7.3f}% {r['asr']*100:>5.2f}% {r['fc']/1e4:>7.0f}万 {r['ll']:>3}")
-    print(f"\n  Top 3 详细:")
+    print("\n  Top 3 详细:")
     for r in res[:3]:
         print(f"  [{r['lb']}] TR={r['tr']*100:.1f}% AR={r['art']*100:.1f}% SH={r['sh']:.2f} MDD={r['mdd']*100:.1f}% "
               f"Calmar={r['cm']:.2f} Win={r['wr']*100:.0f}% LL={r['ll']}d T5={r['t5']*100:.0f}% Max={r['mg']*100:.2f}% Min={r['ml']*100:.2f}%")
@@ -191,7 +199,7 @@ def main():
     out = OB/f"s2_v5_{ts}_{uid}"; out.mkdir(parents=True)
     j = {
         'meta': dict(
-            n=int(len(df)), nd=int(df['d'].nunique()),
+            n=len(df), nd=int(df['d'].nunique()),
             range=[str(df['d'].min().date()), str(df['d'].max().date())],
             cost_buy=BUY_COST, cost_sell=SELL_COST, cost_total=TOTAL_COST,
             ic=IC, mp=MP, max_single=MAX_SINGLE_PCT,
@@ -207,12 +215,12 @@ def main():
         f"生成: {ts}",
         "",
         "## 修正清单",
-        f"1. **Sharpe严格**: mean/std*np.sqrt(252) (而非复利年化/年化波动)",
+        "1. **Sharpe严格**: mean/std*np.sqrt(252) (而非复利年化/年化波动)",
         f"2. **成本真实**: 买入{BUY_COST*100:.2f}%+卖出{SELL_COST*100:.2f}%={TOTAL_COST*100:.2f}%",
-        f"3. **一字板过滤**: T+1开盘≥+7%视为不可买 → 跳过",
-        f"4. **跌停卖出**: T+1开盘≤-7%按close_next卖出(等盘中)",
-        f"5. **资金体量**: 100w起始, 单只最低5w, 单只最高20%总资金",
-        f"6. **可买度**: B线ft>=1330(午后1:30后封板) C线ft>=1400(14:00后)",
+        "3. **一字板过滤**: T+1开盘≥+7%视为不可买 → 跳过",
+        "4. **跌停卖出**: T+1开盘≤-7%按close_next卖出(等盘中)",
+        "5. **资金体量**: 100w起始, 单只最低5w, 单只最高20%总资金",
+        "6. **可买度**: B线ft>=1330(午后1:30后封板) C线ft>=1400(14:00后)",
         "",
         "## 数据",
         f"- 行数: {len(df):,}, 交易日: {df['d'].nunique(),}",

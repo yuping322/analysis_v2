@@ -80,8 +80,11 @@ RESEARCH_DIR = (
 sys.path.insert(0, str(RESEARCH_DIR))
 
 from industry_multi_factor_ic import (  # noqa: E402
-    compute_davol, compute_momentum_sharpe,
-    load_industry_daily_l1, load_prosperity_l1, zscore_cross_section,
+    compute_davol,
+    compute_momentum_sharpe,
+    load_industry_daily_l1,
+    load_prosperity_l1,
+    zscore_cross_section,
 )
 
 _v2_path = RESEARCH_DIR / "01_industry_rotation_v2.py"
@@ -379,7 +382,7 @@ def main():
         elif decay < -0.50:
             verdict = "FAIL (Overfitting: decay > 50%)"
         elif decay < -0.30:
-            verdict = "WARN (Decay {}%)".format(round(abs(decay) * 100))
+            verdict = f"WARN (Decay {round(abs(decay) * 100)}%)"
 
         print(f"    Train: Sh={train_sh:+.3f}  AR={train_result['ann_ret']:+.2%}  "
               f"MDD={train_result['mdd']:+.2%}  wr={train_result['win_rate']:.1%}  "
@@ -433,7 +436,7 @@ def main():
         )
     lines.append("")
     lines.append(f"**Winner**: `{best}` ({VARIANTS[best]['description']})")
-    lines.append(f"**Lock recommendation**: Set `IndustryRotationV1.STOCK_VARIANT = \"{best}\"`")
+    lines.append(f'**Lock recommendation**: Set `IndustryRotationV1.STOCK_VARIANT = "{best}"`')
     lines.append("")
 
     # Add decay judgment

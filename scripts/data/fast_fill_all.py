@@ -20,11 +20,13 @@ Usage:
   python3 scripts/data/fast_fill_all.py --all --jobs 2
 """
 
-import os, re, sys, time, logging, json, subprocess, threading
+import argparse
+import logging
+import subprocess
+import sys
+import time
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
-import argparse
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 DATA_DIR = PROJECT_ROOT / "data_cache" / "market_data" / "daily"
@@ -54,7 +56,7 @@ def preview_gaps():
     stock_days = get_local_trading_days()
     if not stock_days:
         logger.warning("No stock_daily data found!")
-        return
+        return None
 
     tables = [
         ("stock_valuation", 2013, "⭐ Critical"),

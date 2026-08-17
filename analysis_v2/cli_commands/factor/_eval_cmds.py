@@ -12,9 +12,6 @@ from typing import TYPE_CHECKING, NamedTuple
 import pandas as pd
 
 # ═══ cluster subcommand lives in stock_cluster.py ═══════════
-from analysis_v2.cli_commands.factor.stock_cluster import (
-    register_cli as register_eval_cluster,
-)
 from analysis_v2.core.config import TEMP_EVALUATION_DIR
 from analysis_v2.core.run_context import get_run_context, has_run_context
 
@@ -364,9 +361,9 @@ def _load_panels(
     Discovers all available factor names, loads factor panels via DataLoader,
     and builds a 1-period forward returns panel from close prices.
     """
+    from analysis_v2.core.panel import build_returns_panel
     from analysis_v2.evaluation.pipeline.discovery import FactorDiscovery
     from analysis_v2.evaluation.pipeline.loader import DataLoader
-    from analysis_v2.core.panel import build_returns_panel
 
     fdir = factor_dir or str(
         Path(__file__).resolve().parents[3] / "data_cache" / "factors"
@@ -578,7 +575,9 @@ def _run_eval_impl(
 
         # Phase 1: Validate
         try:
-            from analysis_v2.evaluation.statistics.factor_quality import run_basic_validation
+            from analysis_v2.evaluation.statistics.factor_quality import (
+                run_basic_validation,
+            )
 
             run_basic_validation(random_count=20, date_count=3, date=eval_date)
         except ImportError:

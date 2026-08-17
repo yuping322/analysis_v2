@@ -56,7 +56,7 @@ def _resolve_table_schema(table: str) -> dict[str, str] | None:
     return reg.schema if reg is not None else None
 
 
-def _infer_schema_from_path(path: "Path") -> dict[str, str] | None:
+def _infer_schema_from_path(path: Path) -> dict[str, str] | None:
     """从 parquet 文件路径推断所属表并查找 schema。
 
     路径约定：``<base>/<table>/date=YYYY-MM-DD/data.parquet``，表名是

@@ -10,8 +10,8 @@ import logging
 
 import pandas as pd
 
-from .cross_sectional_transforms import CROSS_SECTIONAL_REGISTRY
 from .base import CrossSectionalFactor, FactorRegistry
+from .cross_sectional_transforms import CROSS_SECTIONAL_REGISTRY
 
 logger = logging.getLogger(__name__)
 

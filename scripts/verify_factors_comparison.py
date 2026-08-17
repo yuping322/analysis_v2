@@ -8,13 +8,13 @@ compares against cached parquet values.
 
 from __future__ import annotations
 
+import glob
 import sys
 import time
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import glob
 
 ANALYSIS_DIR = Path(__file__).resolve().parent.parent
 CACHE_DIR = ANALYSIS_DIR / "scripts" / "strategy_a" / "factors_cache"
@@ -413,7 +413,7 @@ def main():
             continue
 
         if computed.empty:
-            print(f"❌ empty result")
+            print("❌ empty result")
             all_results[name] = {"match": False, "reason": "empty_result"}
             continue
 

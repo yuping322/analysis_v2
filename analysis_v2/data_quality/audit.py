@@ -27,9 +27,9 @@ from typing import Any
 import pandas as pd
 import pyarrow.parquet as pq
 
+from analysis_v2.core.config import MARKET_DATA_DIR, TEMP_AUDIT_DIR
 from analysis_v2.core.field_mapping import normalize_symbol as _norm_symbol
 from analysis_v2.schemas import TABLES
-from analysis_v2.core.config import MARKET_DATA_DIR, TEMP_AUDIT_DIR
 
 _RENAME_HINTS: dict[str, str] = {
     "pe": "pe_ratio", "pe_ttm": "pe_ratio", "pb": "pb_ratio",
@@ -354,14 +354,14 @@ def write_audit_log(audits: list[TableAudit], audit_log: list[dict[str, Any]],
                                 timestamp=datetime.now().isoformat()))
     entries.extend(audit_log)
     with open(log_path, "w", encoding="utf-8") as f:
-        for e in entries: f.write(json.dumps(e, ensure_ascii=False, default=str) + "\n")
+        f.writelines(json.dumps(e, ensure_ascii=False, default=str) + "\n" for e in entries)
 
 
 # ======================================================================
 # Weekly gap report
 # ======================================================================
 
-def _parse_iso(ts: str) -> "datetime | None":
+def _parse_iso(ts: str) -> datetime | None:
     """解析 ISO 字符串为 aware datetime；失败或空时返回 None。"""
     if not ts:
         return None
@@ -374,7 +374,7 @@ def _parse_iso(ts: str) -> "datetime | None":
     return d
 
 
-def _collect_sync_manifests(week_ago: "datetime") -> list[dict[str, Any]]:
+def _collect_sync_manifests(week_ago: datetime) -> list[dict[str, Any]]:
     """扫描 TEMP_AUDIT_DIR 下 sync_*.json，返回过去 7 天内的 manifest。"""
     manifests: list[dict[str, Any]] = []
     if not TEMP_AUDIT_DIR.exists():
@@ -393,7 +393,7 @@ def _collect_sync_manifests(week_ago: "datetime") -> list[dict[str, Any]]:
     return manifests
 
 
-def _collect_audit_entries(week_ago: "datetime") -> list[dict[str, Any]]:
+def _collect_audit_entries(week_ago: datetime) -> list[dict[str, Any]]:
     """读 audit_log.jsonl，返回过去 7 天内的条目。"""
     entries: list[dict[str, Any]] = []
     log_path = TEMP_AUDIT_DIR / "audit_log.jsonl"
@@ -415,8 +415,8 @@ def _collect_audit_entries(week_ago: "datetime") -> list[dict[str, Any]]:
 
 def _compute_missing_sync_dates(
     manifests: list[dict[str, Any]],
-    week_ago: "datetime",
-    today: "datetime",
+    week_ago: datetime,
+    today: datetime,
 ) -> tuple[list[str], list[str]]:
     """返回 (missing_daily, missing_event)：最近 7 个 weekday 中应有但缺 manifest 的日期。"""
     expected_plans: dict[str, set[str]] = {"daily": set(), "event": set()}

@@ -4,13 +4,14 @@
 """
 import sys
 from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.core.factor_cache import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
 
 START = "2024-01-01"
 END = "2026-07-01"
@@ -45,7 +46,6 @@ for name, label in precalc.items():
 
 # 3. 在线计算 TeamCoin + CGO + CPV — 用 panel 数据直接计算
 #    (不用 compute_batch 避免 get_or_create_ctx 瓶颈)
-from analysis_v2.factors.jk2bt import TeamCoinCondMomFactor, CPVPVCorrFactor
 sym_sub = symbols_pool[:N_SYMBOLS]
 
 # TeamCoin — 手动构造
@@ -94,7 +94,7 @@ except Exception as e:
     print(f"ERR: {e}")
 
 # 4. IC 评估
-print(f"\n===== IC 评估 (20d 预测期) =====")
+print("\n===== IC 评估 (20d 预测期) =====")
 results = []
 for name, (label, panel) in panels.items():
     common = panel.index.intersection(ret_20d.index)

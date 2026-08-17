@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import json
 import logging
-import time
 from pathlib import Path
 
 import numpy as np
@@ -33,15 +32,15 @@ def compute_factor(name: str, panels: dict) -> pd.DataFrame | None:
 
     if name == "computed_rev5":
         return None if close is None else -close.pct_change(5)
-    elif name == "computed_davol":
+    if name == "computed_davol":
         return None if volume is None else volume / volume.rolling(20).mean()
-    elif name == "meta_value":
+    if name == "meta_value":
         return None if pb is None else -pb.rank(axis=1, pct=True, ascending=True)
-    elif name == "neg_amount_ratio":
+    if name == "neg_amount_ratio":
         if amount is None:
             return None
         return -amount / amount.rolling(5).mean()
-    elif name == "raw_money_flow_large_net_inflow_lag0":
+    if name == "raw_money_flow_large_net_inflow_lag0":
         return None if lni is None else lni.shift(1)
     return None
 

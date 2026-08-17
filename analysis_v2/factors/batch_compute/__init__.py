@@ -17,7 +17,8 @@
 from __future__ import annotations
 
 from .panel_compute import (
-    _GROUP_SPEC,  # noqa: F401 — external_meta 仍需
+    _GROUP_SPEC,
+    compute_arb_psy_vr_factors,
     compute_aroon_rsrs_factors,
     compute_atr_factors,
     compute_batch_factors,
@@ -25,8 +26,8 @@ from .panel_compute import (
     compute_candlestick_factors,
     compute_gs_quant_factors,
     compute_ma_ema_factors,
-    compute_money_flow_factors,
     compute_momentum_quality_factors,
+    compute_money_flow_factors,
     compute_oscillator_factors,
     compute_price_position_factors,
     compute_risk_metrics,
@@ -36,13 +37,13 @@ from .panel_compute import (
     compute_trix_mass_factors,
     compute_volume_price_factors,
     compute_wvad_vdiff_cr_factors,
-    compute_arb_psy_vr_factors,
 )
 from .raw_formatter import batch_format_raw_data, format_raw_data
 
 __all__ = [
     "_GROUP_SPEC",
     "batch_format_raw_data",
+    "compute_arb_psy_vr_factors",
     "compute_aroon_rsrs_factors",
     "compute_atr_factors",
     "compute_batch_factors",
@@ -50,8 +51,8 @@ __all__ = [
     "compute_candlestick_factors",
     "compute_gs_quant_factors",
     "compute_ma_ema_factors",
-    "compute_money_flow_factors",
     "compute_momentum_quality_factors",
+    "compute_money_flow_factors",
     "compute_oscillator_factors",
     "compute_price_position_factors",
     "compute_risk_metrics",
@@ -61,6 +62,5 @@ __all__ = [
     "compute_trix_mass_factors",
     "compute_volume_price_factors",
     "compute_wvad_vdiff_cr_factors",
-    "compute_arb_psy_vr_factors",
     "format_raw_data",
 ]

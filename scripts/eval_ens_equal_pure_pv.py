@@ -9,7 +9,9 @@
 
 from __future__ import annotations
 
-import json, sys, time
+import json
+import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -195,11 +197,11 @@ def run_ic(start: str, end: str) -> dict:
     print(f"{'='*65}")
 
     if abs(ic_mean) >= 0.05 and ic_ir >= 0.4:
-        print(f"  ✅ 有信号 (IC≥0.05, IR≥0.4) — 可以继续")
+        print("  ✅ 有信号 (IC≥0.05, IR≥0.4) — 可以继续")
     elif abs(ic_mean) >= 0.02:
-        print(f"  ⚠️ 弱信号 (0.02≤IC<0.05) — 需验证")
+        print("  ⚠️ 弱信号 (0.02≤IC<0.05) — 需验证")
     else:
-        print(f"  ❌ 无信号 (IC<0.02) — 纯量价版不可用")
+        print("  ❌ 无信号 (IC<0.02) — 纯量价版不可用")
     print(f"{'='*65}")
 
     result = {

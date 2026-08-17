@@ -3,9 +3,14 @@
 P0: DT Open→Close 可交易性验证 (v3 — symbol fix)
 """
 from __future__ import annotations
-import os, sys, time, json, math, re
-from pathlib import Path
+
+import json
+import math
+import re
+import time
 from datetime import datetime, timedelta
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
@@ -195,7 +200,7 @@ def main():
             else:
                 yr_sr, yr_tr = 0.0, 0.0
             yearly[yr] = {
-                "n_days": int(len(yr_rets)),
+                "n_days": len(yr_rets),
                 "annual_ret_pct": round(float(yr_tr * 100), 2),
                 "sharpe": round(float(yr_sr), 4),
             }
@@ -203,7 +208,7 @@ def main():
         results[f"top_{top_n}"] = {
             "status": "ok",
             "n_days": int(n_days),
-            "n_trades": int(len(sub)),
+            "n_trades": len(sub),
             "total_return_pct": round(float(total_ret * 100), 2),
             "annual_return_pct": round(float(ann_ret * 100), 2),
             "annual_vol_pct": round(float(ann_vol * 100), 2),
@@ -258,7 +263,7 @@ def main():
     with open(OUT_DIR / "report.md", "w", encoding="utf-8") as f:
         f.write(f"# P0: DT Open→Close 可交易性验证\n\n{datetime.now().strftime('%Y-%m-%d %H:%M')} | {elapsed:.1f}s\n\n")
         f.write(f"成本 {COST_RATE*100:.2f}%（双边），持仓 {TOP_N_LIST}\n\n")
-        f.write(f"| Top N | Sharpe | 年化% | 年化波动% | 最大回撤% | 胜率% | Calmar | 开盘涨停% |\n|---|---|---|---|---|---|---|---|\n")
+        f.write("| Top N | Sharpe | 年化% | 年化波动% | 最大回撤% | 胜率% | Calmar | 开盘涨停% |\n|---|---|---|---|---|---|---|---|\n")
         for tn in TOP_N_LIST:
             r = results[f"top_{tn}"]
             if r["status"] == "ok":

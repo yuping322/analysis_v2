@@ -1,12 +1,11 @@
 """并行计算 11 个新增因子（最近 3 个月）"""
 
-import time
 import logging
-from concurrent.futures import ThreadPoolExecutor, as_completed
+import time
 
 import duckdb
-import pandas as pd
 import numpy as np
+import pandas as pd
 
 from analysis_v2.factors import FactorRegistry
 

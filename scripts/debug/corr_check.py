@@ -1,5 +1,6 @@
-from analysis_v2.core import FactorCache
 from analysis_v2.evaluation.unified import FactorEval
+
+from analysis_v2.core import FactorCache
 
 cache = FactorCache()
 
@@ -33,9 +34,8 @@ extras = cache.get_many(extra_names, start, end)
 all_factors = {"yoy_eps_q": yoy, **prods, **extras}
 
 # 1) 因子间截面相关性（取时间均值）
-from analysis_v2.evaluation.unified import FactorEval
-import pandas as pd
 import numpy as np
+import pandas as pd
 
 eval = FactorEval()
 

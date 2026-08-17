@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """后台启动 fix_empty_factors.py 任务。"""
-import subprocess, sys
-from pathlib import Path
+import subprocess
+import sys
 from datetime import datetime
+from pathlib import Path
 
 ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
 args = sys.argv[1:]

@@ -7,13 +7,16 @@ If the state file is missing or corrupted, create a clean one.
 
 from __future__ import annotations
 
-from pathlib import Path
-
-import pandas as pd
-
 import datetime
 
-from migrate_base import BaseMigration, MigrationRecord, MigrationState, STATE_FILE, _save_state
+import pandas as pd
+from migrate_base import (
+    STATE_FILE,
+    BaseMigration,
+    MigrationRecord,
+    MigrationState,
+    _save_state,
+)
 
 
 class VerifyState(BaseMigration):

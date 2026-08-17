@@ -24,24 +24,24 @@
 
 from __future__ import annotations
 
+from .adversarial_gate import AdversarialGate as _ADV
+from .anti_overfit_gate import AntiOverfitGate as _ANTIOF
 from .base import Gate, GateRegistry, register_gate
+from .calendar_gate import CalendarGate as _CAL
+from .calibration_gate import CalibrationGate as _CALIB
+from .cost_gate import CostGate as _COST
+from .cross_asset_gate import CrossAssetGate as _CASSET
+from .cross_pool_gate import CrossPoolGate as _CPOOL
+from .dsr_gate import DSRGate as _DSR
+from .fdr_gate import FDRGate as _FDR
+from .neutralized_ic_gate import NeutralizedICGate as _NEUTIC
+from .oos_gate import OOSGateWrapper as _OOSW
+from .pbo_gate import PBOGate as _PBO
 
 # ── 内置 wrapper ──
 from .quality_gate import QualityGateWrapper as _QGW
-from .oos_gate import OOSGateWrapper as _OOSW
-from .fdr_gate import FDRGate as _FDR
-from .adversarial_gate import AdversarialGate as _ADV
-from .anti_overfit_gate import AntiOverfitGate as _ANTIOF
 from .regime_gate import RegimeGate as _REGIME
-from .calendar_gate import CalendarGate as _CAL
-from .cross_pool_gate import CrossPoolGate as _CPOOL
-from .cross_asset_gate import CrossAssetGate as _CASSET
 from .wq_gate import WQGate as _WQ
-from .calibration_gate import CalibrationGate as _CALIB
-from .dsr_gate import DSRGate as _DSR
-from .pbo_gate import PBOGate as _PBO
-from .neutralized_ic_gate import NeutralizedICGate as _NEUTIC
-from .cost_gate import CostGate as _COST
 
 # 全部注册
 register_gate(_QGW)
@@ -61,24 +61,24 @@ register_gate(_NEUTIC)
 register_gate(_COST)
 
 __all__ = [
-    "Gate",
-    "GateRegistry",
-    "register_gate",
-    "OOSGateWrapper",
-    "QualityGateWrapper",
-    "FDRGate",
     "AdversarialGate",
     "AntiOverfitGate",
-    "RegimeGate",
     "CalendarGate",
-    "CrossPoolGate",
-    "CrossAssetGate",
-    "WQGate",
     "CalibrationGate",
-    "DSRGate",
-    "PBOGate",
-    "NeutralizedICGate",
     "CostGate",
+    "CrossAssetGate",
+    "CrossPoolGate",
+    "DSRGate",
+    "FDRGate",
+    "Gate",
+    "GateRegistry",
+    "NeutralizedICGate",
+    "OOSGateWrapper",
+    "PBOGate",
+    "QualityGateWrapper",
+    "RegimeGate",
+    "WQGate",
+    "register_gate",
 ]
 
 # ── 公开别名（可通过 gates 子包直接导入） ──

@@ -35,14 +35,13 @@ V4 改进 (相对 V3):
 
 from __future__ import annotations
 
+import argparse
+import glob
 import math
 import os
-import re
 import sys
-import glob
-import argparse
-from datetime import datetime, date
-from typing import Any, Dict, List, Optional, Tuple
+from datetime import date, datetime
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -66,7 +65,7 @@ PERF_TYPES = {"阶段业绩", "年度业绩"}
 def normalize_code(code: Any) -> str:
     return str(code).zfill(6)[:6]
 
-def safe_float(v, default=None) -> Optional[float]:
+def safe_float(v, default=None) -> float | None:
     try:
         return float(v)
     except (TypeError, ValueError):
@@ -77,7 +76,7 @@ def safe_float(v, default=None) -> Optional[float]:
 # =============================================================================
 # 格式: (子类名, [关键词列表], [排除关键词列表])
 # 规则顺序: 更具体的先匹配
-CATEGORY_RULES_V4: List[Tuple[str, List[str], List[str]]] = [
+CATEGORY_RULES_V4: list[tuple[str, list[str], list[str]]] = [
     # ── 另类 ──
     ("REITs",           ["REIT", "reit"],  []),
     ("货币ETF",         ["货币ETF", "保证金", "理财ETF"], []),
@@ -229,7 +228,7 @@ CATEGORY_RULES_V4: List[Tuple[str, List[str], List[str]]] = [
 ]
 
 # 主动基金分类规则
-ACTIVE_FUND_RULES: List[Tuple[str, List[str]]] = [
+ACTIVE_FUND_RULES: list[tuple[str, list[str]]] = [
     ("主动纯债基金",     ["纯债", "债券发起式", "中长期纯债", "短债", "中短债"]),
     ("主动混合债券基金", ["二级债", "一级债", "可转债基金"]),
     ("灵活配置基金",     ["灵活配置", "灵活"]),
@@ -247,7 +246,7 @@ ACTIVE_DEFAULT = "主动股混基金"
 # =============================================================================
 # 用户 13 大类 → V4 子类映射
 # =============================================================================
-BROAD_CATEGORY: Dict[str, str] = {
+BROAD_CATEGORY: dict[str, str] = {
     # 宽基A股
     "A500ETF": "宽基A股", "A50ETF": "宽基A股",
     "沪深300ETF": "宽基A股", "中证500ETF": "宽基A股",
@@ -346,7 +345,7 @@ BROAD_CATEGORY: Dict[str, str] = {
 # 基准指数映射 (每品类绑定对应指数代码)
 # =============================================================================
 # 格式: {子类: (指数代码, 指数名称)}
-BENCHMARK_MAP: Dict[str, Tuple[str, str]] = {
+BENCHMARK_MAP: dict[str, tuple[str, str]] = {
     "债券": ("000012.SH", "国债指数"),
     "国债ETF": ("000012.SH", "国债指数"),
     "政金债ETF": ("000012.SH", "国债指数"),
@@ -403,7 +402,7 @@ THEME_DEFAULT_BENCHMARK = ("000300.SH", "沪深300")
 # =============================================================================
 # 权重矩阵 V4 (return, risk, liquidity, cost, stability, tracking)
 # =============================================================================
-WEIGHT_MATRIX_V4: Dict[str, Tuple[float, float, float, float, float, float]] = {
+WEIGHT_MATRIX_V4: dict[str, tuple[float, float, float, float, float, float]] = {
     # 债券 (同质化, 成本+风险为主)
     "国债ETF":      (0.20, 0.30, 0.15, 0.20, 0.10, 0.05),
     "政金债ETF":    (0.20, 0.30, 0.15, 0.20, 0.10, 0.05),
@@ -479,14 +478,14 @@ WEIGHT_MATRIX_V4: Dict[str, Tuple[float, float, float, float, float, float]] = {
 
 DIM_NAMES = ["return", "risk", "liquidity", "cost", "stability", "tracking"]
 
-def get_weights_v4(category: str) -> List[float]:
+def get_weights_v4(category: str) -> list[float]:
     w = WEIGHT_MATRIX_V4.get(category, (0.30, 0.25, 0.15, 0.10, 0.10, 0.10))
     return list(w)
 
 # =============================================================================
 # 流动性硬过滤阈值 (万元)
 # =============================================================================
-LIQUIDITY_THRESHOLD: Dict[str, float] = {
+LIQUIDITY_THRESHOLD: dict[str, float] = {
     "REITs": 10.0, "货币ETF": 5.0, "短融ETF": 50.0,
     "商品黄金ETF": 50.0, "商品白银ETF": 50.0, "商品豆粕ETF": 50.0,
     "30年国债ETF": 50.0, "科创债ETF": 50.0,
@@ -516,7 +515,7 @@ def load_data():
 
     # ETF 费率
     fee_df = pd.read_parquet(FEE_DATA)
-    fee_map: Dict[str, float] = {}
+    fee_map: dict[str, float] = {}
     for _, r in fee_df.iterrows():
         c = normalize_code(r["fund_code"])
         fee_map[c] = (safe_float(r.get("management_fee"), 0.5) +
@@ -524,8 +523,8 @@ def load_data():
 
     # ETF 列表 (用于确定是否 ETF + 上市日期)
     etf_df = pd.read_parquet(ETF_LIST)
-    name_map: Dict[str, str] = {}
-    date_map: Dict[str, Optional[date]] = {}
+    name_map: dict[str, str] = {}
+    date_map: dict[str, date | None] = {}
     etf_codes: set = set()
     for _, r in etf_df.iterrows():
         c = normalize_code(r["etf_code"])
@@ -547,7 +546,7 @@ def load_data():
 
     # Spot (流动性)
     spot_df = pd.read_parquet(SPOT_DATA)
-    spot_map: Dict[str, Dict[str, float]] = {}
+    spot_map: dict[str, dict[str, float]] = {}
     for _, r in spot_df.iterrows():
         c = normalize_code(r["代码"])
         adv = safe_float(r.get("成交额"), 0)  # 成交额（元）
@@ -592,13 +591,13 @@ def get_broad_category(cat: str) -> str:
 #   近1月 → 0.25, 近3月 → 0.25, 近6月 → 0.20,
 #   今年以来 → 0.15, 近1年 → 0.10, 年度2025 → 0.05
 # 这不像 V3 那么依赖历史年度 (2024/2023).
-def compute_weighted_return_v4(ach_df: pd.DataFrame, periods_available: Dict[str, float]) -> Tuple[float, float, Dict[str, float]]:
+def compute_weighted_return_v4(ach_df: pd.DataFrame, periods_available: dict[str, float]) -> tuple[float, float, dict[str, float]]:
     """预测倾斜的加权收益 + 趋势强度.
 
     Returns:
         (weighted_return, trend_strength, period_values)
     """
-    period_values: Dict[str, float] = {}
+    period_values: dict[str, float] = {}
 
     for _, r in ach_df.iterrows():
         period = str(r.get("周期", ""))
@@ -657,9 +656,9 @@ def compute_weighted_return_v4(ach_df: pd.DataFrame, periods_available: Dict[str
 # =============================================================================
 # Daily hist 风险指标
 # =============================================================================
-def build_daily_stats(code: str, daily_dir: str) -> Optional[Dict[str, float]]:
+def build_daily_stats(code: str, daily_dir: str) -> dict[str, float] | None:
     """用 close 日间差分计算收益率 (etf_hist 没有 pre_close 列)."""
-    rows: List[Tuple[str, float]] = []
+    rows: list[tuple[str, float]] = []
     for date_dir in sorted(glob.glob(os.path.join(daily_dir, "date=*"))):
         try:
             df = pd.read_parquet(date_dir)
@@ -705,18 +704,18 @@ def build_daily_stats(code: str, daily_dir: str) -> Optional[Dict[str, float]]:
 # =============================================================================
 # 品类内评分 (V4 预测倾斜版)
 # =============================================================================
-def evaluate_category_v4(items: List[dict], category: str,
-                         fee_map: Dict[str, float],
-                         spot_map: Dict[str, Dict[str, float]]) -> List[dict]:
+def evaluate_category_v4(items: list[dict], category: str,
+                         fee_map: dict[str, float],
+                         spot_map: dict[str, dict[str, float]]) -> list[dict]:
     """对品类内基金进行评分."""
     n = len(items)
     if n == 0:
         return []
 
     # 1. 提取收益数据
-    ret_list: List[float] = []
-    trend_list: List[float] = []
-    period_data_list: List[Dict[str, float]] = []
+    ret_list: list[float] = []
+    trend_list: list[float] = []
+    period_data_list: list[dict[str, float]] = []
     for item in items:
         wr, trend, pv = compute_weighted_return_v4(item["ach_df"], {})
         ret_list.append(wr)
@@ -731,7 +730,7 @@ def evaluate_category_v4(items: List[dict], category: str,
     is_homo = category in HOMOGENEOUS_FIXED or ret_cv < 0.3
 
     # 3. 费率数据
-    fee_list: List[float] = []
+    fee_list: list[float] = []
     for item in items:
         f = fee_map.get(item["code"])
         if f is None:
@@ -740,17 +739,17 @@ def evaluate_category_v4(items: List[dict], category: str,
     fee_arr = np.array(fee_list)
 
     # 4. 流动性 (成交额)
-    adv_list: List[float] = []
+    adv_list: list[float] = []
     for item in items:
         s = spot_map.get(item["code"], {})
         adv_list.append(s.get("adv_wan", 0))
     adv_arr = np.array(adv_list)
 
     # 5. Daily hist 风险
-    vol_list: List[float] = []
-    mdd_list: List[float] = []
-    calmar_list: List[float] = []
-    n_daily_list: List[int] = []
+    vol_list: list[float] = []
+    mdd_list: list[float] = []
+    calmar_list: list[float] = []
+    n_daily_list: list[int] = []
     for item in items:
         ds = item.get("daily_stats")
         if ds:
@@ -768,7 +767,7 @@ def evaluate_category_v4(items: List[dict], category: str,
     calmar_arr = np.array(calmar_list)
 
     # 6. 稳定性 (雪球周期完整性)
-    stability_list: List[float] = []
+    stability_list: list[float] = []
     for pv in period_data_list:
         n_periods = len(pv)
         # 可用周期越多越稳定
@@ -977,8 +976,8 @@ def evaluate_category_v4(items: List[dict], category: str,
 # =============================================================================
 # 标签 + 可解释原因 (V4 核心: 告诉用户为什么排在前)
 # =============================================================================
-def assign_tags_v4(r: dict) -> List[str]:
-    tags: List[str] = []
+def assign_tags_v4(r: dict) -> list[str]:
+    tags: list[str] = []
     if r.get("category_rank") == 1 and all(v > 50 for v in r["dim_scores"].values()):
         tags.append("品类标杆")
     if r.get("total_fee", 1) < 0.25 and r.get("is_etf"):
@@ -1018,7 +1017,7 @@ EXPLANATION_TEMPLATES = {
 
 def generate_reason_str(r: dict) -> str:
     """生成用户可读的 '排在前原因' 字符串."""
-    reasons: List[str] = []
+    reasons: list[str] = []
     ds = r["dim_scores"]
     wr = r.get("weighted_return", 0)
     adv = r.get("adv_wan", 0)
@@ -1034,7 +1033,7 @@ def generate_reason_str(r: dict) -> str:
         if trend > 1.0:
             reasons.append("📈收益领先+动量上升")
         elif excess > 2:
-            reasons.append("📈收益领先(品类超额+{:.1f}%)".format(excess))
+            reasons.append(f"📈收益领先(品类超额+{excess:.1f}%)")
         else:
             reasons.append("📈收益领先(品类前{:.0f}%)".format(100 - ds["return"]))
     elif ds["return"] < 30:
@@ -1043,24 +1042,24 @@ def generate_reason_str(r: dict) -> str:
     # 风险
     if vol is not None and not np.isnan(vol):
         if vol < 15:
-            reasons.append("🛡️低波动({:.0f}%)".format(vol))
+            reasons.append(f"🛡️低波动({vol:.0f}%)")
     if mdd is not None and not np.isnan(mdd):
         if abs(mdd) < 5:
-            reasons.append("🛡️回撤小({:.1f}%)".format(mdd))
+            reasons.append(f"🛡️回撤小({mdd:.1f}%)")
 
     # 成本
     if ds["cost"] > 70:
-        reasons.append("💰费率低({:.2f}%)".format(fee))
+        reasons.append(f"💰费率低({fee:.2f}%)")
     elif ds["cost"] < 30:
-        reasons.append("💸费率高({:.2f}%)".format(fee))
+        reasons.append(f"💸费率高({fee:.2f}%)")
 
     # 流动性
     if adv > 3000:
-        reasons.append("⚡极高流动性(日均{:.0f}万)".format(adv))
+        reasons.append(f"⚡极高流动性(日均{adv:.0f}万)")
     elif adv > 500:
-        reasons.append("💧流动性好({:.0f}万)".format(adv))
+        reasons.append(f"💧流动性好({adv:.0f}万)")
     elif adv < 50 and r["is_etf"]:
-        reasons.append("⚠️流动性差({:.0f}万)".format(adv))
+        reasons.append(f"⚠️流动性差({adv:.0f}万)")
 
     # 稳定性
     if ds["stability"] > 60:
@@ -1070,7 +1069,7 @@ def generate_reason_str(r: dict) -> str:
 
     # 数据充分性
     if nd < 20 and r["is_etf"]:
-        reasons.append("🔄日行情仅{}天".format(nd))
+        reasons.append(f"🔄日行情仅{nd}天")
 
     if not reasons:
         reasons.append("⚖️综合评分品类中等")
@@ -1080,8 +1079,8 @@ def generate_reason_str(r: dict) -> str:
 # =============================================================================
 # 报告生成
 # =============================================================================
-def generate_report_v4(all_results: List[dict]) -> str:
-    by_cat: Dict[str, List[dict]] = {}
+def generate_report_v4(all_results: list[dict]) -> str:
+    by_cat: dict[str, list[dict]] = {}
     for r in all_results:
         by_cat.setdefault(r["category"], []).append(r)
 
@@ -1099,7 +1098,7 @@ def generate_report_v4(all_results: List[dict]) -> str:
         "|------|--------|--------|--------|-----------|-------|-------|-----------|",
     ]
     # 大类聚合
-    broad: Dict[str, List[dict]] = {}
+    broad: dict[str, list[dict]] = {}
     for r in all_results:
         b = r["broad_category"]
         broad.setdefault(b, []).append(r)
@@ -1179,7 +1178,7 @@ def main() -> int:
     print(f"   雪球基金: {ach_data['fund_code'].nunique()}, ETF 列表: {len(etf_codes)}")
 
     print(">> 预计算 daily hist 风险指标...")
-    daily_cache: Dict[str, dict] = {}
+    daily_cache: dict[str, dict] = {}
     daily_files = sorted(glob.glob(os.path.join(DAILY_DIR, "date=*")))
     all_daily_codes: set = set()
     for f in daily_files:
@@ -1201,7 +1200,7 @@ def main() -> int:
 
     # 分组
     print(">> 分类 (V4 精细规则)...")
-    groups: Dict[str, List[dict]] = {}
+    groups: dict[str, list[dict]] = {}
     all_codes = ach_data["fund_code"].unique()
     if args.sample:
         all_codes = all_codes[:200]
@@ -1228,7 +1227,7 @@ def main() -> int:
 
     # 评估
     print(">> 评估 (V4 预测倾斜评分)...")
-    all_results: List[dict] = []
+    all_results: list[dict] = []
     for cat, items in groups.items():
         if args.category and cat != args.category:
             continue

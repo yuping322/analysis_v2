@@ -21,14 +21,17 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from analysis_v2.core.config import TEMP_BACKTEST_DIR
-from analysis_v2.core.run_context import init_run_context
 from analysis_v2.backtesting.etf_backtest import (
-    run_beta_alpha, _compute_metrics,
+    _compute_metrics,
+    run_beta_alpha,
 )
 from analysis_v2.cli_commands.etf import (
-    ETF_CODES, _load_hs300_pit, _load_industry_map,
+    ETF_CODES,
+    _load_hs300_pit,
+    _load_industry_map,
 )
+from analysis_v2.core.config import TEMP_BACKTEST_DIR
+from analysis_v2.core.run_context import init_run_context
 
 
 def _get_zz500_pit(conn) -> dict[str, set[str]]:

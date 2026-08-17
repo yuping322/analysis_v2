@@ -5,10 +5,7 @@ import pandas as pd
 
 from ..indicators import cross_down, cross_up, ema, mfi, obv
 from .base import SignalBase
-
-
 from .divergence import _find_local_extrema
-
 
 
 class OBVDivergenceSignal(SignalBase):

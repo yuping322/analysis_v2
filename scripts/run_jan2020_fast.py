@@ -7,8 +7,8 @@ import os
 import time
 from datetime import datetime
 
-from analysis_v2.core.logging_config import setup_logging
 from analysis_v2.core.config import ALL_SYMBOLS_FILE
+from analysis_v2.core.logging_config import setup_logging
 from analysis_v2.data import _ensure_initialized, get_trading_calendar
 from analysis_v2.factor_batch.pipeline import run
 from analysis_v2.factor_batch.types import BatchConfig

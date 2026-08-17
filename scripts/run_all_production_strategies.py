@@ -21,16 +21,16 @@ logger = logging.getLogger("run_prod")
 # ── Load weights directly, avoiding import cycles ─────────────────────
 # weights.py is a standalone file with no dependency on the strategy package
 import importlib
+
 weights_mod = importlib.import_module("analysis_v2.strategies.production.weights")
 ALL_PRODUCTION = weights_mod.ALL_PRODUCTION
 
 # Pre-load factor modules so FactorRegistry can find prod_*/cpv_*/team_* factors
-import analysis_v2.factors.production  # noqa: F401
-import analysis_v2.factors.jk2bt       # noqa: F401
-
-from analysis_v2.core import FactorCache
 from analysis_v2.evaluation.unified import FactorEval
-from analysis_v2.strategies.config import StrategyMeta
+
+import analysis_v2.factors.jk2bt
+import analysis_v2.factors.production  # noqa: F401
+from analysis_v2.core import FactorCache
 
 NAME_FIX = {"f_score": "F_SCORE", "tata": "TATA", "etf_r2_momentum_20d": "etf_r2_momentum"}
 META_FIELDS = {"__volume_filter__", "__regime_filter__"}

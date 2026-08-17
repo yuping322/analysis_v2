@@ -16,8 +16,7 @@ import re
 from pathlib import Path
 
 import pandas as pd
-
-from migrate_base import BaseMigration, MARKET_DATA_DIR
+from migrate_base import MARKET_DATA_DIR, BaseMigration
 
 logger = logging.getLogger("migrate.03")
 
@@ -131,21 +130,22 @@ class DateBackfill(BaseMigration):
         logger.info("Done: %d processed, %d changed, %d failed", processed, changed, failed)
 
     @property
-    def _cache_dir(self):  # noqa
+    def _cache_dir(self):
         from migrate_base import CACHE_DIR
         return CACHE_DIR
 
     @property
-    def _backup_root(self):  # noqa
+    def _backup_root(self):
         from migrate_base import BACKUP_ROOT
         return BACKUP_ROOT
 
-    def _load_state_wrapped(self):  # noqa
+    def _load_state_wrapped(self):
         from migrate_base import _load_state
         return _load_state()
 
-    def _save_completed(self, state, processed: int):  # noqa
+    def _save_completed(self, state, processed: int):
         import datetime
+
         from migrate_base import MigrationRecord, _save_state
         state.migrations[self.MIGRATION_ID] = MigrationRecord(
             status="completed",

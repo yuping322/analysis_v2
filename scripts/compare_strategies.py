@@ -27,11 +27,8 @@ import argparse
 import gc
 import json
 import logging
-import sys
-import time
 from collections import defaultdict
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -213,35 +210,35 @@ def compute_long_short_returns(
 
     fp = factor_panel.loc[common_dates]
     rp = returns_panel.loc[common_dates]
-    
+
     # Winsorize returns at ±20% to avoid data errors
     rp = rp.clip(-0.20, 0.20)
-    
+
     daily_returns = []
     for dt in fp.index:
         f_row = fp.loc[dt].dropna()
         r_row = rp.loc[dt]
-        
+
         common = f_row.index.intersection(r_row.index)
         if len(common) < min_stocks:
             continue
-        
+
         f_sorted = f_row[common].sort_values()
         n = len(f_sorted)
         n_long = max(1, int(n * top_pct))
         n_short = max(1, int(n * top_pct))
-        
+
         long_syms = f_sorted.tail(n_long).index
         short_syms = f_sorted.head(n_short).index
-        
+
         long_ret = r_row[long_syms].mean()
         short_ret = r_row[short_syms].mean()
-        
+
         daily_returns.append({"date": dt, "long_short": long_ret - short_ret})
-    
+
     if not daily_returns:
         return pd.Series(dtype=float)
-    
+
     result = pd.DataFrame(daily_returns).set_index("date")["long_short"]
     return result
 
@@ -260,13 +257,13 @@ def compute_multi_factor_ls(
             common_dates = set(panel.index)
         else:
             common_dates &= set(panel.index)
-    
+
     if not common_dates:
         return pd.Series(dtype=float)
-    
+
     common_dates = sorted(common_dates)
     common_dates_set = set(common_dates)
-    
+
     # Build combined score
     combined = None
     for name, panel in panels.items():
@@ -276,16 +273,16 @@ def compute_multi_factor_ls(
         dates_in = [d for d in common_dates if d in norm.index]
         if not dates_in:
             continue
-        
+
         w = weights[name]
         if combined is None:
             combined = norm.loc[dates_in] * w
         else:
             combined = combined.add(norm.loc[dates_in] * w, fill_value=0)
-    
+
     if combined is None:
         return pd.Series(dtype=float)
-    
+
     # Compute long-short on combined score
     return compute_long_short_returns(combined, returns_panel, top_pct)
 
@@ -293,9 +290,9 @@ def compute_multi_factor_ls(
 def compute_performance(returns: pd.Series) -> dict[str, float]:
     """Compute performance metrics for a return series."""
     if len(returns) < 5:
-        return {"total_return": 0, "annual_return": 0, "sharpe": 0, 
+        return {"total_return": 0, "annual_return": 0, "sharpe": 0,
                 "max_dd": 0, "win_rate": 0, "n_days": len(returns)}
-    
+
     total_ret = (1 + returns).prod() - 1
     n_days = len(returns)
     annual_factor = 252 / n_days
@@ -306,15 +303,15 @@ def compute_performance(returns: pd.Series) -> dict[str, float]:
     daily_std = returns.std()
     sharpe = returns.mean() / daily_std * np.sqrt(252) if daily_std > 0 and not np.isnan(daily_std) else 0.0
     sharpe = max(min(sharpe, 10.0), -10.0)  # clip absurd values
-    
+
     # Max drawdown
     cum_ret = (1 + returns).cumprod()
     running_max = cum_ret.cummax()
     drawdown = (cum_ret - running_max) / running_max
     max_dd = drawdown.min()
-    
+
     win_rate = (returns > 0).mean()
-    
+
     return {
         "total_return": float(total_ret),
         "annual_return": float(annual_ret),
@@ -340,20 +337,20 @@ def intra_family_ridge(
     for fname in panels:
         cat = cat_map.get(fname, "unknown")
         cat_factors[cat].append(fname)
-    
+
     logger.info("  Intra-family categories: %d", len(cat_factors))
-    
+
     # Precompute forward 1-day returns
     cumprod = (1 + returns_panel).cumprod()
     fwd_1 = cumprod.shift(-1) / cumprod - 1
     fwd_1 = fwd_1.iloc[:-1]
-    
+
     family_scores: dict[str, pd.Series] = {}
-    
+
     for cat, factors in cat_factors.items():
         if len(factors) < 2:
             continue
-        
+
         # Align all panels
         common_dates = None
         for fname in factors:
@@ -361,19 +358,19 @@ def intra_family_ridge(
                 common_dates = set(panels[fname].index)
             else:
                 common_dates &= set(panels[fname].index)
-        
+
         if not common_dates:
             continue
-        
+
         common_dates = sorted(common_dates)
-        
+
         # Build multi-factor matrix and forward returns, split into train/test
         # Use first 80% as train, last 20% as test
         n_total = len(common_dates)
         n_train = int(n_total * 0.8)
         train_dates = common_dates[:n_train]
         test_dates = common_dates[n_train:]
-        
+
         # Train: for each stock, build X (factor values) and y (forward returns)
         X_train_list = []
         y_train_list = []
@@ -390,9 +387,9 @@ def intra_family_ridge(
                         if sym not in stock_factors:
                             stock_factors[sym] = {}
                         stock_factors[sym][fname] = val
-            
+
             fwd_row = fwd_1.loc[dt] if dt in fwd_1.index else pd.Series(dtype=float)
-            
+
             for sym, f_vals in stock_factors.items():
                 if sym not in fwd_row.index:
                     continue
@@ -404,29 +401,33 @@ def intra_family_ridge(
                     continue
                 X_train_list.append(x_vec)
                 y_train_list.append(y_val)
-        
+
         if len(X_train_list) < 100:
             logger.debug("  Skip cat=%s: too few train samples (%d)", cat, len(X_train_list))
             continue
-        
+
         X_train = np.array(X_train_list)
         y_train = np.array(y_train_list)
-        
+
         # PCA preprocess (if many factors)
         if X_train.shape[1] > 50:
-            from analysis_v2.ml.platform.components.synthesis.intra_family import _pca_preprocess
+            from analysis_v2.ml.platform.components.synthesis.intra_family import (
+                _pca_preprocess,
+            )
             X_train = _pca_preprocess(X_train, n_components=50)
-        
+
         # Ridge regression
-        from analysis_v2.ml.platform.components.synthesis.intra_family import _ridge_predict
-        
+        from analysis_v2.ml.platform.components.synthesis.intra_family import (
+            _ridge_predict,
+        )
+
         # Use half as validation to find alpha
         val_split = len(X_train) // 2
         X_tr, y_tr = X_train[:val_split], y_train[:val_split]
         X_val, y_val = X_train[val_split:], y_train[val_split:]
-        
+
         from sklearn.metrics import mean_squared_error
-        
+
         best_alpha = RIDGE_ALPHA
         best_loss = float("inf")
         for alpha in [0.1, 0.5, 1.0, 5.0, 10.0]:
@@ -438,12 +439,12 @@ def intra_family_ridge(
                     best_alpha = alpha
             except Exception:
                 continue
-        
+
         # Train on full train set
         full_pred = _ridge_predict(X_train, y_train, X_train, alpha=best_alpha)
         logger.info("    cat=%s: %d factors, %d samples, alpha=%.1f, train_loss=%.6f",
                      cat, len(factors), len(X_train), best_alpha, mean_squared_error(y_train, full_pred))
-        
+
         # Predict on test dates
         cat_score_data = {}
         for dt in test_dates:
@@ -458,7 +459,7 @@ def intra_family_ridge(
                         if sym not in stock_factors:
                             stock_factors[sym] = {}
                         stock_factors[sym][fname] = val
-            
+
             X_test_list = []
             test_syms = []
             for sym, f_vals in stock_factors.items():
@@ -467,25 +468,27 @@ def intra_family_ridge(
                     continue
                 X_test_list.append(x_vec)
                 test_syms.append(sym)
-            
+
             if not X_test_list:
                 continue
-            
+
             X_test = np.array(X_test_list)
             if X_train.shape[1] > 50:
-                from analysis_v2.ml.platform.components.synthesis.intra_family import _pca_preprocess
+                from analysis_v2.ml.platform.components.synthesis.intra_family import (
+                    _pca_preprocess,
+                )
                 X_test = _pca_preprocess(X_test, n_components=50)
-            
+
             try:
                 pred = _ridge_predict(X_train, y_train, X_test, alpha=best_alpha)
                 for sym, p in zip(test_syms, pred):
                     cat_score_data[(dt.strftime("%Y-%m-%d"), sym)] = p
             except Exception:
                 continue
-        
+
         if cat_score_data:
             family_scores[cat] = pd.Series(cat_score_data, name=cat)
-    
+
     return family_scores
 
 
@@ -497,7 +500,7 @@ def cross_family_ridge(
     if not family_scores:
         logger.warning("  Cross-family: empty family_scores")
         return pd.Series(dtype=float)
-    
+
     # Build S matrix (family scores)
     S = pd.DataFrame(family_scores)
     logger.info("  Cross-family: %d families, S shape=%s, index_type=%s",
@@ -509,17 +512,17 @@ def cross_family_ridge(
         logger.info("  Cross-family: index levels=%d, n_dates=%d",
                     S.index.nlevels,
                     len(S.index.get_level_values(0).unique()))
-    
+
     # Get forward returns
     cumprod = (1 + returns_panel).cumprod()
     fwd_1 = cumprod.shift(-1) / cumprod - 1
     fwd_1 = fwd_1.iloc[:-1]
-    
+
     # Reshape S to match returns
-    
+
     # Get all unique dates with family scores
     if not hasattr(S.index, 'nlevels') or S.index.nlevels < 2:
-        logger.warning("  Cross-family: S.index is not a MultiIndex (nlevels=%s)", 
+        logger.warning("  Cross-family: S.index is not a MultiIndex (nlevels=%s)",
                        getattr(S.index, 'nlevels', 'N/A'))
         # Try to work with simple index
         try:
@@ -535,17 +538,17 @@ def cross_family_ridge(
                 len(score_dates),
                 int(len(score_dates) * 0.8),
                 len(score_dates) - int(len(score_dates) * 0.8))
-    
+
     # Split train/test (last 20% as test)
     n_total = len(score_dates)
     n_train = int(n_total * 0.8)
     train_dates = set(score_dates[:n_train])
     test_dates = score_dates[n_train:]
-    
+
     # Build training data
     X_train_list = []
     y_train_list = []
-    
+
     for dt in score_dates[:n_train]:
         dt_scores = S.loc[dt] if dt in S.index else pd.DataFrame()
         if dt_scores.empty:
@@ -561,20 +564,20 @@ def cross_family_ridge(
                 continue
             X_train_list.append(x_vec)
             y_train_list.append(y_val)
-    
+
     if len(X_train_list) < 100:
         return pd.Series(dtype=float)
-    
+
     X_train = np.array(X_train_list)
     y_train = np.array(y_train_list)
-    
+
     from analysis_v2.ml.platform.components.synthesis.cross_family import _ridge_fit
-    
+
     # Find best alpha
     n_features = X_train.shape[1]
     best_alpha = 1.0
     best_loss = float("inf")
-    
+
     val_split = len(X_train) // 2
     for alpha in [0.1, 0.5, 1.0, 5.0, 10.0]:
         try:
@@ -589,13 +592,13 @@ def cross_family_ridge(
                 best_alpha = alpha
         except Exception:
             continue
-    
+
     # Fit on full train
     beta = _ridge_fit(X_train, y_train, alpha=best_alpha)
     family_names = list(family_scores.keys())
     logger.info("  Cross-family: %d families, %d train samples, alpha=%.1f",
                  len(family_names), len(X_train), best_alpha)
-    
+
     # Predict on test dates
     alpha_values = {}
     for dt in test_dates:
@@ -605,10 +608,10 @@ def cross_family_ridge(
         pred = dt_scores.values @ beta
         for sym, p in zip(dt_scores.index, pred):
             alpha_values[(dt.strftime("%Y-%m-%d") if hasattr(dt, 'strftime') else str(dt), sym)] = p
-    
+
     if not alpha_values:
         return pd.Series(dtype=float)
-    
+
     alpha_series = pd.Series(alpha_values)
     return alpha_series
 
@@ -780,7 +783,7 @@ def save_results(all_results: dict):
     print("\n" + "=" * 80)
     print("STRATEGY COMPARISON")
     print("=" * 80)
-    
+
     rows = []
     for key, data in all_results.items():
         perf = data["performance"]
@@ -794,17 +797,17 @@ def save_results(all_results: dict):
             "max_dd": f"{perf['max_dd']*100:.2f}%",
             "win_rate": f"{perf['win_rate']*100:.1f}%",
         })
-    
+
     if rows:
         df = pd.DataFrame(rows)
         print(df.to_string(index=False))
         print()
-        
+
         # Save CSV
         csv_path = OUTPUT_DIR / "strategy_comparison.csv"
         df.to_csv(csv_path, index=False)
         logger.info("Saved: %s", csv_path)
-        
+
         # Save detailed JSON with return series
         json_data = {}
         for key, data in all_results.items():

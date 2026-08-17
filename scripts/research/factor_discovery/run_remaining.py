@@ -16,8 +16,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 from scripts.research.factor_discovery.discover import (
-    BASELINE_FACTORS,
-    GROUP1, GROUP2, GROUP3,
+    GROUP2,
+    GROUP3,
     evaluate_group,
 )
 

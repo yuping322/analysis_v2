@@ -14,15 +14,13 @@ Usage::
 """
 from __future__ import annotations
 
-from typing import Dict, Optional
-
 # ── Computed factor helper ──────────────────────────────────────────────────
 # These are calculated on-the-fly from close/volume panels.
 # The actual computation is in compute_computed_factors() below.
 
 # ── The Map ─────────────────────────────────────────────────────────────────
 
-JQ_FACTOR_MAP: Dict[str, Optional[str]] = {
+JQ_FACTOR_MAP: dict[str, str | None] = {
     # ── Momentum / Return ──────────────────────────────────────────────
     "mom": "_computed_mom20",
     "mom5": "_computed_mom5",
@@ -153,7 +151,7 @@ def is_meta_derived(abstract_name: str) -> bool:
     return isinstance(mapped, str) and mapped.startswith(META_PREFIX)
 
 
-def resolve_factor_name(abstract_name: str) -> Optional[str]:
+def resolve_factor_name(abstract_name: str) -> str | None:
     """Resolve abstract JQ factor name to FactorCache column name or computed key."""
     return JQ_FACTOR_MAP.get(abstract_name)
 
@@ -164,8 +162,8 @@ def compute_computed_factors(
     close,
     volume=None,
     amount=None,
-    pool: Optional[Dict[str, object]] = None,
-) -> Dict[str, object]:
+    pool: dict[str, object] | None = None,
+) -> dict[str, object]:
     """Compute all ``_computed_`` factors from OHLCV panels.
 
     Parameters
@@ -259,8 +257,8 @@ def compute_computed_factors(
 def compute_meta_factors(
     meta_panel,
     close_index,
-    pool: Optional[Dict[str, object]] = None,
-) -> Dict[str, object]:
+    pool: dict[str, object] | None = None,
+) -> dict[str, object]:
     """Compute ``_meta_`` factors from stock_valuation meta panel.
 
     Parameters
@@ -327,8 +325,8 @@ def compute_meta_factors(
 
 
 __all__ = [
-    "JQ_FACTOR_MAP",
     "COMPUTED_PREFIX",
+    "JQ_FACTOR_MAP",
     "META_PREFIX",
     "compute_computed_factors",
     "is_computed",

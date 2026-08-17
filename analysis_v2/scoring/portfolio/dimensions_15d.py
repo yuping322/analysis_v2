@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from typing import Final, NamedTuple
 
-
 # ---------------------------------------------------------------------------
 # 15 维度元数据
 # ---------------------------------------------------------------------------
@@ -224,7 +223,7 @@ def get_factors_by_dim(dim_name: str) -> tuple:
 
     延迟导入 dimensions 以避免循环依赖。
     """
-    from .dimensions import ALL_DIMENSIONS  # noqa: WPS433
+    from .dimensions import ALL_DIMENSIONS
 
     dim = ALL_DIMENSIONS.get(dim_name)
     if dim is None:
@@ -233,11 +232,11 @@ def get_factors_by_dim(dim_name: str) -> tuple:
 
 
 __all__ = [
+    "DIMENSION_BY_NAME",
     "DIMENSION_DEFS",
     "DIMENSION_NAMES",
-    "DIMENSION_BY_NAME",
-    "PREFIX_RULES",
     "DIM_ALIAS_PREFIX",
+    "PREFIX_RULES",
     "build_dim_alias",
     "categorize_factor",
     "get_factors_by_dim",

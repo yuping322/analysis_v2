@@ -104,8 +104,9 @@ def compute_rule_ic_impact(
     except ImportError:
         return {"error": "scipy not installed"}
 
-    import numpy as np
     import warnings
+
+    import numpy as np
 
     merged = df.merge(rules, on=["trade_date", "instrument"], how="left").merge(
         score_df, on=["trade_date", "instrument"], how="left"

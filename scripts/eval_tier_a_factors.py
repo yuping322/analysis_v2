@@ -11,13 +11,13 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import pyarrow.parquet as pq
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
 logger = logging.getLogger("eval_tier_a")
 
-from analysis_v2.core import FactorCache
 from analysis_v2.evaluation.unified import FactorEval
+
+from analysis_v2.core import FactorCache
 
 eval_ = FactorEval()
 MARKET_DATA_DIR = Path("data_cache/market_data")
@@ -27,13 +27,13 @@ QUARTERLY_DIR = MARKET_DATA_DIR / "quarterly"
 def load_latest_quarterly(data_type, report_dates, columns):
     base = QUARTERLY_DIR / data_type
     for rd in report_dates:
-        rd_dir = base / "report_date={}".format(rd)
+        rd_dir = base / f"report_date={rd}"
         files = list(rd_dir.glob("*.parquet"))
         if files:
             df = pd.read_parquet(files[0], columns=columns)
             df = df.drop_duplicates(subset=["symbol"]).set_index("symbol")
             df.index = df.index.str.lower()  # match market panel format (000001.sz)
-            logger.info("  Loaded {} ({}): {} symbols, {} cols".format(data_type, rd, len(df), len(columns)))
+            logger.info(f"  Loaded {data_type} ({rd}): {len(df)} symbols, {len(columns)} cols")
             return df
     return pd.DataFrame()
 
@@ -102,7 +102,7 @@ def compute_gpa(fin_data, market_data):
                 ebit_mc = (ebit / mc.replace(0, np.nan)).clip(-5, 5)
                 factors["tier_a_ebit_mc"] = _to_panel(ebit_mc, dates, symbols)
     except Exception as e:
-        logger.warning("EBIT/EV computation failed: {}".format(e))
+        logger.warning(f"EBIT/EV computation failed: {e}")
 
     return factors
 
@@ -130,7 +130,7 @@ def compute_sector_reversal(market_data):
                 industry = ind_map.get(sym, "unknown")
                 groups.setdefault(industry, []).append(sym)
 
-            logger.info("Sector reversal: {} groups, {} symbols".format(len(groups), len(symbols)))
+            logger.info(f"Sector reversal: {len(groups)} groups, {len(symbols)} symbols")
             ind_mean_ret = pd.DataFrame(index=ret.index, columns=symbols, dtype=float)
 
             for industry, group_syms in groups.items():
@@ -150,7 +150,7 @@ def compute_sector_reversal(market_data):
                 "tier_a_sector_momentum": sector_mom,
             }
     except Exception as e:
-        logger.warning("Sector reversal failed: {}".format(e))
+        logger.warning(f"Sector reversal failed: {e}")
 
     return {}
 
@@ -197,7 +197,7 @@ def main():
     market = cache.load_market_panel("2025-01-01", "2026-07-01")
     close = market["close"]
     fwd_ret = close.pct_change(-1).iloc[:-1]
-    logger.info("Market: {} dates x {} stocks".format(len(close), close.shape[1]))
+    logger.info(f"Market: {len(close)} dates x {close.shape[1]} stocks")
 
     mkt_data = {"close": close, "open": market["open"], "volume": market["volume"], "amount": market["amount"]}
     fin_data = load_financial_data()
@@ -258,15 +258,15 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
 
-    report_path = out_dir / "tier_a_eval_{}.md".format(ts)
+    report_path = out_dir / f"tier_a_eval_{ts}.md"
     with open(report_path, "w") as f:
         f.write(report)
-    logger.info("Report -> {}".format(report_path))
+    logger.info(f"Report -> {report_path}")
 
-    json_path = out_dir / "tier_a_eval_{}.json".format(ts)
+    json_path = out_dir / f"tier_a_eval_{ts}.json"
     with open(json_path, "w") as f:
         json.dump(all_results, f, indent=2, default=str)
-    logger.info("JSON -> {}".format(json_path))
+    logger.info(f"JSON -> {json_path}")
 
 
 if __name__ == "__main__":

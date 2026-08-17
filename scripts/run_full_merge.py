@@ -7,7 +7,6 @@ Usage:
 """
 
 import subprocess
-import sys
 import time
 from pathlib import Path
 
@@ -62,7 +61,7 @@ def main():
         if rc != 0:
             with open(log) as f:
                 lines = f.readlines()
-            print(f"  Last 5 lines of log:")
+            print("  Last 5 lines of log:")
             for line in lines[-5:]:
                 print(f"    {line.rstrip()}")
             print(f"  Group {i + 1} failed!")

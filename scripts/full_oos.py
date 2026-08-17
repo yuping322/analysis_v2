@@ -22,6 +22,7 @@ PROJECT_ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
 sys.path.insert(0, str(PROJECT_ROOT))
 
 import importlib.util
+
 spec = importlib.util.spec_from_file_location("v3", PROJECT_ROOT / "scripts/agent10_integrate_v3.py")
 v3 = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(v3)
@@ -124,7 +125,7 @@ for name, path in AGENT_FILES:
 
 # 按 |IC IR| 排序
 factor_ir = pd.Series(agent_ic_ir).sort_values(ascending=False)
-print(f"  因子按 |IC IR| 排序 (top 20):")
+print("  因子按 |IC IR| 排序 (top 20):")
 print(factor_ir.head(20).to_string())
 
 # 过滤: 取 |IC IR| > 阈值 且 在 consensus 里
@@ -399,7 +400,7 @@ for s in BARRA_STYLES:
         print(f"    {s:25s}: {m:+.3f}")
 
 # 对比: 同期 universe 暴露 (随机样本)
-print(f"\n  对照: 中盘 universe 自身暴露 (z=0 基准)")
+print("\n  对照: 中盘 universe 自身暴露 (z=0 基准)")
 
 # ========== Step 7: 汇总输出 ==========
 print("\n" + "=" * 70)
@@ -518,4 +519,4 @@ if sw_pnl is not None and len(sw_pnl) > 0:
             print(f"  Switch / Oracle: {cum_sw_v/cum_best*100:+.1f}%")
 
 print(f"\n 全部结果保存到: {OUT_DIR}/")
-print(f" 完成")
+print(" 完成")

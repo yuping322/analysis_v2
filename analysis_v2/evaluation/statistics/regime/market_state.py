@@ -31,6 +31,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from scipy import stats as scipy_stats
+
 from analysis_v2.core.store.normalize import normalize_for_storage
 
 log = logging.getLogger("market_state")

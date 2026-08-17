@@ -19,8 +19,8 @@ _SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_SCRIPT_DIR))
 
 # Patch before importing the main module
-from lib.d1d3_data_adapter import patch_d1d3_module
 import d1d3_short_horizon_poc
+from lib.d1d3_data_adapter import patch_d1d3_module
 
 patch_d1d3_module(d1d3_short_horizon_poc)
 

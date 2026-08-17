@@ -228,7 +228,7 @@ def main() -> None:
 
         report["v19_real_nav_calibration"] = {
             "nav_path": str(nav_path),
-            "n_obs": int(len(nav_real)),
+            "n_obs": len(nav_real),
             "period": f"{nav_real.index[0]:%Y-%m-%d} → {nav_real.index[-1]:%Y-%m-%d}",
             "dsr_at_n_trials=alpha_layer": dsr_on_nav(nav_real, N_TRIALS_ALPHA_LAYER),
             "dsr_at_n_trials=full_lineage": dsr_on_nav(nav_real, N_TRIALS_FULL_LINEAGE),

@@ -9,9 +9,12 @@ Usage:
 Designed to run as a daily cron job. Idempotent — skips existing dates.
 """
 from __future__ import annotations
-import argparse, logging, sys
+
+import argparse
+import logging
 from datetime import date, datetime, timedelta
 from pathlib import Path
+
 import akshare as ak
 import pandas as pd
 

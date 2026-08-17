@@ -1,6 +1,5 @@
 """Diagnose the root causes of the 5 issues in full_eval trend/splitting."""
 import pandas as pd
-import numpy as np
 
 # Paths
 EVAL_DIR = (

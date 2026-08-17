@@ -21,8 +21,8 @@ import argparse
 import subprocess
 import sys
 import time
-from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
 
 import akshare as ak
 import numpy as np
@@ -290,7 +290,7 @@ def main():
     if not any([args.download, args.factors, args.export, args.all, args.status]):
         symbols = load_symbols()
         print(f"\n{'='*60}")
-        print(f"  10-Year Stock Data Pipeline Plan")
+        print("  10-Year Stock Data Pipeline Plan")
         print(f"{'='*60}")
         print(f"  Symbols: {len(symbols)} stocks")
         print(f"  Years: {YEARS}")

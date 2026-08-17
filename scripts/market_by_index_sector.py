@@ -1,6 +1,5 @@
 """按市值分组 + 行业板块的市场分析"""
 import pandas as pd
-import numpy as np
 from scipy import stats
 
 df = pd.read_csv('data_cache/ml_data/factors_all/2026/factors_20260626.csv', low_memory=False)
@@ -101,7 +100,7 @@ for gname, idx_set in groups:
         if f in gdf.columns:
             merged[f] = gdf[f].values
     merged = merged.dropna()
-    
+
     ic_list = []
     for f in key_factors:
         if f in merged.columns:
@@ -111,11 +110,11 @@ for gname, idx_set in groups:
                 ic, pv = stats.spearmanr(x, y)
                 ic_list.append((f, ic, abs(ic)))
     ic_list.sort(key=lambda t: -t[2])
-    
+
     def ic_meaning(f):
         if 'bias' in f or 'ema' in f or ('mac' in f and f != 'macdc'): return '趋势↑' if ic > 0 else '反转↓'
         if 'roc' in f or 'plrc' in f: return '动量↑' if ic > 0 else '反转↓'
-        if f in ('ar','arbr','br','vr'): return '情绪' 
+        if f in ('ar','arbr','br','vr'): return '情绪'
         if 'bull' in f: return '多头力'
         if 'bear' in f: return '空头力'
         if 'macdc' in f: return '趋势'
@@ -124,7 +123,7 @@ for gname, idx_set in groups:
         if 'money' in f or 'davol' in f: return '资金流'
         if 'boll' in f: return '布林带'
         return ''
-    
+
     print(f"\n── {gname} IC排名前6 ──")
     print(f"  {'因子':<18} {'IC':>8} {'|IC|':>8} {'p值':>8} {'意义'}")
     # Only use unique factors
@@ -140,7 +139,7 @@ for gname, idx_set in groups:
 print(f"\n\n{'='*90}")
 print("  行业板块分析（注：行业数据暂不可用，无法精细分类）")
 print("=" * 90)
-print(f"""
+print("""
 建议：如需行业级分析，可通过以下方式补充数据：
   1. `analysis-v2 data sync all` 同步行业分类数据
   2. 或使用 `analysis-v2 news sector-rank` 查看板块新闻排名

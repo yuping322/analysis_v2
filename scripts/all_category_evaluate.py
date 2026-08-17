@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """全品类综合评估 — 对所有 17+ 大类生成 Z-score + 排名分析.
 
 数据来源: V6 框架输出 CSV
@@ -21,7 +20,6 @@ from __future__ import annotations
 import os
 import sys
 from datetime import datetime
-from typing import Dict, List
 
 import numpy as np
 import pandas as pd
@@ -31,7 +29,7 @@ sys.path.insert(0, ROOT)
 OUTPUT_DIR = os.path.join(ROOT, "output")
 
 
-BROAD_CATEGORY_LABELS: Dict[str, str] = {
+BROAD_CATEGORY_LABELS: dict[str, str] = {
     "宽基A股": "Beta工具-宽基A股",
     "宽基-科创板": "Beta工具-宽基科创板",
     "宽基-创业板": "Beta工具-宽基科创板",
@@ -71,7 +69,7 @@ CAT_ORDER = [
     ("其他", "其他"),
 ]
 
-CAT_WEIGHTS: Dict[str, List[float]] = {
+CAT_WEIGHTS: dict[str, list[float]] = {
     "宽基A股": [0.25, 0.20, 0.25, 0.10, 0.10, 0.10],
     "宽基-科创板": [0.30, 0.20, 0.20, 0.10, 0.10, 0.10],
     "宽基-创业板": [0.30, 0.20, 0.20, 0.10, 0.10, 0.10],
@@ -133,11 +131,11 @@ def fmt_code(code) -> str:
     return str(code).zfill(6)
 
 
-def generate_all_report(results: Dict[str, pd.DataFrame], v6_df: pd.DataFrame) -> str:
+def generate_all_report(results: dict[str, pd.DataFrame], v6_df: pd.DataFrame) -> str:
     lines = [
         "# 全品类 ETF/基金 综合评估报告",
         "",
-        f"> 方法: 品类内 Z-score 标准化 + 专属权重汇总",
+        "> 方法: 品类内 Z-score 标准化 + 专属权重汇总",
         f"> 数据源: V6 框架输出 ({len(v6_df)} 只基金)",
         f"> 生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M')}",
         "",
@@ -245,7 +243,7 @@ def main() -> int:
     print(f"   共 {len(df)} 只基金, {df['broad_category'].nunique()} 大类")
 
     print(">> 逐品类 Z-score 评估...")
-    results: Dict[str, pd.DataFrame] = {}
+    results: dict[str, pd.DataFrame] = {}
     for bc in sorted(df["broad_category"].unique()):
         r = evaluate_one_broad_category(df, bc)
         if len(r) > 0:

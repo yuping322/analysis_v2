@@ -324,6 +324,6 @@ class TusharePremiumTimingSignal(SignalBase):
 
 
 __all__ = [
-    "TushareSealQualitySignal",
     "TusharePremiumTimingSignal",
+    "TushareSealQualitySignal",
 ]

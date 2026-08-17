@@ -18,8 +18,6 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import numpy as np
-
 # Ensure we can import from strategy_a/
 _SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_SCRIPT_DIR))
@@ -56,12 +54,12 @@ def main() -> None:
     poc.load_lhb = ds.load_lhb
 
     print(f"[d1d3_unified] OUT      -> {out_dir}")
-    print(f"[d1d3_unified] Universe -> StorageDataSource.read_universe")
-    print(f"[d1d3_unified] OHLCV    -> StorageDataSource (stock_daily, DuckDB)")
-    print(f"[d1d3_unified] VWAP     -> amount/volume (computed)")
-    print(f"[d1d3_unified] Moneyflow-> StorageDataSource (money_flow, DuckDB)")
-    print(f"[d1d3_unified] LHB      -> StorageDataSource (dragon_tiger + circ_mv join)")
-    print(f"[d1d3_unified] Industry -> StorageDataSource (meta/industry)")
+    print("[d1d3_unified] Universe -> StorageDataSource.read_universe")
+    print("[d1d3_unified] OHLCV    -> StorageDataSource (stock_daily, DuckDB)")
+    print("[d1d3_unified] VWAP     -> amount/volume (computed)")
+    print("[d1d3_unified] Moneyflow-> StorageDataSource (money_flow, DuckDB)")
+    print("[d1d3_unified] LHB      -> StorageDataSource (dragon_tiger + circ_mv join)")
+    print("[d1d3_unified] Industry -> StorageDataSource (meta/industry)")
 
     # ── Parse args & run ─────────────────────────────────────────────────
     cfg = poc.parse_args()

@@ -14,9 +14,9 @@ DEPRECATED: 使用 `analysis-v2 eval comprehensive --factor X --mode all` 代替
 from __future__ import annotations
 
 import os
+import pathlib
 import sys
 import time
-import pathlib
 import warnings
 from collections import defaultdict
 
@@ -28,21 +28,19 @@ warnings.filterwarnings("ignore")
 # 让 v4 的 helper 函数可被复用
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 from scripts.comprehensive_factor_eval_v4 import (
-    load_ohlcv,
-    load_valuation_snapshot,
-    load_industry_mapping,
-    load_industry_daily,
-    load_limit_data,
-    build_dividend_event_ttm,
-    make_eval_panel,
-    make_compute_iciles,
     CACHE,
-    META,
+    END_DATE,
     OUTPUT_DIR,
     START_DATE,
-    END_DATE,
+    build_dividend_event_ttm,
+    load_industry_daily,
+    load_industry_mapping,
+    load_limit_data,
+    load_ohlcv,
+    load_valuation_snapshot,
+    make_compute_iciles,
+    make_eval_panel,
 )
-
 
 # -----------------------------------------------------------------------------
 # v5 新增因子构造
@@ -909,7 +907,7 @@ def main() -> pd.DataFrame:
 
     # ---- 总结 ----
     print(f"\n{'='*90}")
-    print(f"  v5 评估完成")
+    print("  v5 评估完成")
     print(f"{'='*90}")
     print(f"  Total: {len(results_df)} factors, {S} stocks, {len(c)} days")
     for cat in ["1_防御底仓", "2_进攻Alpha", "3_小盘暴露", "4_短线题材"]:

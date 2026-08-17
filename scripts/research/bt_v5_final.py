@@ -1,8 +1,16 @@
 #!/usr/bin/env python3
 """S2+S1 v5 final — all fixes combined."""
-import json,os,sys,time,warnings
+import json
+import os
+import sys
+import time
+import warnings
 from pathlib import Path
-import duckdb,numpy as np,pandas as pd
+
+import duckdb
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 os.chdir(str(Path('/Users/fengzhi/Downloads/git2/analysis_v2')))
 
@@ -93,7 +101,7 @@ def main():
         md.append(f"| {r['lb']} | {r['art']*100:.1f}% | {r['sh']:.2f} | {r['mdd']*100:.1f}% | {r['wr']*100:.0f}% | {i2*100:.0f}% | {r['adr']*100:.3f}% | {r['tr']*100:.1f}% | {r['nd']} | {r['ll']} |")
     md.append(f"\n{len(res)}配置, {time.time()-t0:.1f}s")
     (out/'report.md').write_text('\n'.join(md))
-    (out/'result.json').write_text(json.dumps(dict(meta=dict(n=int(len(d)),nd=nd,cst=CST,ic=IC,mp=MP,
+    (out/'result.json').write_text(json.dumps(dict(meta=dict(n=len(d),nd=nd,cst=CST,ic=IC,mp=MP,
         s1=dict(b=int((s=='b').sum()),n=int((s=='n').sum()),be=int((s=='b_').sum()))),results=res),indent=2,default=str))
     print(f"→ {out}",file=sys.stderr)
 

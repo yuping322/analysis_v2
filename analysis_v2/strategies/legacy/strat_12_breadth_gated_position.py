@@ -18,9 +18,11 @@ Two threshold modes:
 """
 
 from __future__ import annotations
+
 import logging
-from typing import Any
+
 import pandas as pd
+
 from analysis_v2.strategies.base import BaseStrategy
 
 logger = logging.getLogger(__name__)
@@ -45,11 +47,11 @@ DEFAULT_MIN_WINDOW = 60
 
 __all__ = [
     "Strat12_BreadthGatedPosition",
-    "get_target_hold_num",
+    "calc_hs300_breadth",
     "get_rolling_thresholds",
+    "get_target_hold_num",
     "small_cap_value_universe",
     "value_score",
-    "calc_hs300_breadth",
 ]
 
 
@@ -74,7 +76,7 @@ def get_target_hold_num(
 
 
 def get_rolling_thresholds(
-    breadth_history: "pd.Series | None",
+    breadth_history: pd.Series | None,
     pct_full: float = DEFAULT_ROLLING_PCT_FULL,
     pct_mid: float = DEFAULT_ROLLING_PCT_MID,
     pct_weak: float = DEFAULT_ROLLING_PCT_WEAK,

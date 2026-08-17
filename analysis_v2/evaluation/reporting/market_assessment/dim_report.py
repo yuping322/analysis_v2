@@ -19,7 +19,6 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import pandas as pd
 
 logger = logging.getLogger(__name__)
@@ -46,11 +45,12 @@ def report_one_shot(
       - dim_framework.validate（PCA、正交性）
       - regime.market_state.run_full_validation（市场状态分类）
     """
-    from . import INPUT_DIR, create_output_dir, verify_run_output
-    from .dim_significance import t_test_1samp, rolling_significance
-    from .dim_framework import validate as fw_validate
-    from ..regime.market_state import run_full_validation, StateConfig
     from statsmodels.stats.multitest import multipletests
+
+    from ..regime.market_state import StateConfig, run_full_validation
+    from . import INPUT_DIR, create_output_dir, verify_run_output
+    from .dim_framework import validate as fw_validate
+    from .dim_significance import rolling_significance, t_test_1samp
 
     if out_dir is None:
         out_dir = create_output_dir("market_analysis")
@@ -133,7 +133,7 @@ def report_one_shot(
     # ── 4. 滚动维度监控 ──
     t0 = time.time()
     logger.info("\n[4/4] Rolling Dim Metrics...")
-    from .dim_metrics import rolling_dim_scores, dim_daily_view
+    from .dim_metrics import dim_daily_view, rolling_dim_scores
     roll = rolling_dim_scores(dim_alpha)
     daily = dim_daily_view(dim_alpha)
     results["rolling_metrics"] = {
@@ -251,7 +251,8 @@ def _build_markdown(
 
 
 if __name__ == "__main__":
-    import sys, tempfile
+    import sys
+    import tempfile
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s", stream=sys.stdout)
 
     from . import INPUT_DIR

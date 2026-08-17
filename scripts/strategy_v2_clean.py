@@ -10,9 +10,11 @@ Fixes applied:
 Usage:
     uv run python scripts/strategy_v2_clean.py
 """
-import duckdb, numpy as np, pandas as pd, json
+import json
 from pathlib import Path
-from datetime import datetime
+
+import duckdb
+import pandas as pd
 
 START, END = "2026-01-05", "2026-07-01"
 RETURNS  = "data_cache/market_data/daily/stock_daily/**/date=2026*/*.parquet"

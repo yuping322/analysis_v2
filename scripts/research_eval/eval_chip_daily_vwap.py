@@ -189,7 +189,7 @@ def _fmt(v, style="ic"):
 def main():
     print("=" * 95)
     print("  B+1: Chip Distribution — Daily VWAP Cost IC Evaluation")
-    print(f"  Note: tick-level blocked; using daily VWAP+turnover as practical alternative")
+    print("  Note: tick-level blocked; using daily VWAP+turnover as practical alternative")
     print(f"  IS: {IS_START} -> {IS_END}  |  OOS: {OOS_START} -> {OOS_END}")
     print("=" * 95)
 

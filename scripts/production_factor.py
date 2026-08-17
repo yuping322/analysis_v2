@@ -1,7 +1,11 @@
 """Production factor: cross-period validation + weight optimization + IS/OOS + stock selection"""
-import sys, time, json, numpy as np, pandas as pd
-from pathlib import Path
+import json
+import time
 from itertools import combinations
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
 
 DATA = Path('data_cache/ml_data/factors_all')
 OUT = Path('output/production_factor')
@@ -164,7 +168,7 @@ for idx in range(min(50, len(results))):
 results.sort(key=lambda x: -x[0])
 print(f'[{time.time()-t_start:.0f}s] Full eval done')
 
-print(f'\n=== Top 15 Combos ===')
+print('\n=== Top 15 Combos ===')
 print(f'{"Score":>6s} {"IC":>8s} {"IR":>6s} {"LSShp":>7s} {"Mono":>5s} {"Turn":>6s} {"Method":>7s} k  Factors')
 print('-' * 95)
 for s, ic, ir, sh, mono, turn, method, k, combo in results[:15]:

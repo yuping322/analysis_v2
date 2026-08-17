@@ -16,9 +16,9 @@
 
 from __future__ import annotations
 
-import numpy as np
 import logging
 
+import numpy as np
 import pandas as pd
 
 from ..core import FactorCache

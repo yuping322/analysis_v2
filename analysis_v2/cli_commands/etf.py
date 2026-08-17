@@ -25,10 +25,9 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from analysis_v2.core.config import TEMP_DIR, MARKET_DATA_DIR
+from analysis_v2.core.config import TEMP_DIR
+from analysis_v2.core.console import out
 from analysis_v2.core.run_context import get_run_context
-
-from analysis_v2.core.console import err, out
 
 logger = logging.getLogger(__name__)
 
@@ -109,16 +108,16 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
       Cost:  comm=0.0005, slip=0.001, stamp_duty=0.0005
     """
     import time as _time
+
     from analysis_v2.backtesting.etf_backtest import (
         COMM,
         SLIP,
         STAMP_DUTY,
-        run_beta_only,
-        run_beta_alpha,
-        run_alpha_only,
         _compute_metrics,
+        run_alpha_only,
+        run_beta_alpha,
+        run_beta_only,
     )
-    from analysis_v2.core.config import TEMP_DIR
     from analysis_v2.core.run_context import get_run_context
 
     start = args.start or "2020-01-01"
@@ -136,7 +135,7 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
     out(f"  Period: {start} -> {end}")
     out(f"  Cost: comm={COMM} slip={SLIP} stamp={STAMP_DUTY}")
     out(f"  Output: {out_dir}/")
-    out(f"  Loading data...")
+    out("  Loading data...")
 
     # ── Load data ──
     # allowlisted: ETF 历史行情读取（FactorCache 未覆盖 ETF 域，按 etf_code 过滤）
@@ -448,9 +447,9 @@ def register(subparsers) -> None:
 def _dispatch(args) -> dict[str, Any]:
     if args.etf_cmd == "run":
         return _cmd_run(args)
-    elif args.etf_cmd == "score":
+    if args.etf_cmd == "score":
         return _cmd_score(args)
-    elif args.etf_cmd == "backtest":
+    if args.etf_cmd == "backtest":
         return _cmd_backtest(args)
     return {"exit_code": 1, "error": f"Unknown etf subcommand: {args.etf_cmd}"}
 

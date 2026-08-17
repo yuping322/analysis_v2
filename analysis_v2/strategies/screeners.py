@@ -13,8 +13,8 @@ plus stock_valuation panels (pe_ratio, pb_ratio, market_cap).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional
 
 import pandas as pd
 
@@ -26,18 +26,18 @@ class ScreenerDef:
     name: str
     display: str
     description: str
-    required_factors: List[str]
-    required_valuation: List[str] = field(default_factory=list)
+    required_factors: list[str]
+    required_valuation: list[str] = field(default_factory=list)
     default_top_k: int = 30
     default_rebalance: str = "weekly"
-    fn: Optional[Callable] = None  # set at module init
+    fn: Callable | None = None  # set at module init
 
     @property
-    def all_dependencies(self) -> List[str]:
+    def all_dependencies(self) -> list[str]:
         return list(set(self.required_factors + self.required_valuation))
 
 
-SCREENERS: Dict[str, ScreenerDef] = {}
+SCREENERS: dict[str, ScreenerDef] = {}
 
 
 def _register(sd: ScreenerDef) -> None:
@@ -47,7 +47,7 @@ def _register(sd: ScreenerDef) -> None:
 # ── S4: F-Score top 20% ──────────────────────────────────────────────────────
 
 
-def screen_f_score(pool: Dict[str, pd.DataFrame], top_k: int = 500) -> pd.DataFrame:
+def screen_f_score(pool: dict[str, pd.DataFrame], top_k: int = 500) -> pd.DataFrame:
     """F-Score top 20%: rank f_score cross-sectionally, pick top percent.
 
     Returns
@@ -63,7 +63,7 @@ def screen_f_score(pool: Dict[str, pd.DataFrame], top_k: int = 500) -> pd.DataFr
 # ── S5: 微盘 ──────────────────────────────────────────────────────────────────
 
 
-def screen_micro_cap(pool: Dict[str, pd.DataFrame], top_k: int = 10) -> pd.DataFrame:
+def screen_micro_cap(pool: dict[str, pd.DataFrame], top_k: int = 10) -> pd.DataFrame:
     """微盘: bottom N by circulating market cap."""
     cmc = pool.get("circulating_market_cap", pool.get("market_cap"))
     return -cmc.rank(axis=1, pct=True).fillna(0)
@@ -73,7 +73,7 @@ def screen_micro_cap(pool: Dict[str, pd.DataFrame], top_k: int = 10) -> pd.DataF
 
 
 def screen_multi_factor_quantile(
-    pool: Dict[str, pd.DataFrame],
+    pool: dict[str, pd.DataFrame],
     top_k: int = 15,
 ) -> pd.DataFrame:
     """roa1≥median → pb<median → 最小市值"""
@@ -106,7 +106,7 @@ def screen_multi_factor_quantile(
 
 
 def screen_peg_growth(
-    pool: Dict[str, pd.DataFrame],
+    pool: dict[str, pd.DataFrame],
     top_k: int = 4,
 ) -> pd.DataFrame:
     """growth≥p70%tile → yoy_eps≥median → 最小市值"""
@@ -139,7 +139,7 @@ def screen_peg_growth(
 
 
 def screen_high_growth_peg(
-    pool: Dict[str, pd.DataFrame],
+    pool: dict[str, pd.DataFrame],
     top_k: int = 15,
 ) -> pd.DataFrame:
     """yoy_or_q≥15% → yoy_np_q>0 → PEG≤1 → 最小市值"""
@@ -185,7 +185,7 @@ def screen_high_growth_peg(
 
 
 def screen_three_round(
-    pool: Dict[str, pd.DataFrame],
+    pool: dict[str, pd.DataFrame],
     top_k: int = 50,
 ) -> pd.DataFrame:
     """PE∈(0,25) → PB top100 → growth top50"""
@@ -288,7 +288,7 @@ for name, fn in FN_MAP.items():
         SCREENERS[name].fn = fn
 
 
-def list_screeners() -> Dict[str, dict]:
+def list_screeners() -> dict[str, dict]:
     return {
         k: {
             "display": v.display,

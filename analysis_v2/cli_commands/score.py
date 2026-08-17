@@ -45,15 +45,16 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
 def _cmd_score_etf(args: argparse.Namespace) -> int:
     try:
-        from analysis_v2.scoring import ETFEvaluator
         import pandas as pd
+
+        from analysis_v2.scoring import ETFEvaluator
 
         evaluator = ETFEvaluator(use_cached=True)
         category = getattr(args, "category", None)
         top = getattr(args, "top", 10)
         as_json = bool(getattr(args, "json", False))
 
-        print(f"Loading ETF panel (~260 trading days)...", file=sys.stderr)
+        print("Loading ETF panel (~260 trading days)...", file=sys.stderr)
         etfs = evaluator.load_all_etfs()
         if category:
             etfs = etfs[etfs["category"] == category]

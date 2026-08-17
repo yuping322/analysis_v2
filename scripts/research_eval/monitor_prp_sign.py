@@ -13,7 +13,6 @@ from __future__ import annotations
 import json
 import logging
 import sys
-from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -26,7 +25,10 @@ sys.path.insert(0, str(_ANALYSIS_V2))
 sys.path.insert(0, str(_PROJECT))
 
 from analysis_v2.analysis_v2.factors import FactorRegistry
-from analysis_v2.analysis_v2.factors.chip_distribution import _load_stock_daily, _to_wide
+from analysis_v2.analysis_v2.factors.chip_distribution import (
+    _load_stock_daily,
+    _to_wide,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("prp_monitor")
@@ -134,7 +136,7 @@ def run(days: int = DEFAULT_ROLLING_DAYS, dry_run: bool = False) -> None:
         dry_run: if True, print result but do not modify config
     """
     print("=" * 70)
-    print(f"  PRP Sign-Flip Monitor")
+    print("  PRP Sign-Flip Monitor")
     print(f"  Rolling window: {days} trading days")
     print(f"  IS IC(h=5) = {IS_IC_H5:+.4f}")
     print("=" * 70)

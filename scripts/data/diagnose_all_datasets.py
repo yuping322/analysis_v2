@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """全量数据诊断 — 检查所有数据集的 timestamp 类型、字段完整度、日期覆盖、符号完整性"""
 
-import os, sys
+import os
+import sys
 from collections import defaultdict
 from pathlib import Path
+
 import pyarrow.parquet as pq
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../..'))

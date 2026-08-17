@@ -20,7 +20,9 @@
   - cond_ic_v2_4dim.csv (2160 行 + 时间维度)
 """
 from __future__ import annotations
+
 import warnings
+
 warnings.filterwarnings('ignore', category=RuntimeWarning)
 
 import gc
@@ -34,9 +36,11 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from analysis_v2.core import FactorCache
 from _common import compute_ic_series, ic_summary  # noqa: E402
-from slicers import build_all_slicers, CategoricalSlicer  # noqa: E402
+from slicers import CategoricalSlicer, build_all_slicers  # noqa: E402
+
+from analysis_v2.core import FactorCache
+
 
 def main():
     import argparse
@@ -111,7 +115,7 @@ def main():
         dim_list = [d.strip() for d in args.dims.split(",")]
         slicers = {k: v for k, v in all_slicers.items() if k in dim_list}
     print(f"\nbuilding {len(slicers)} slicers: {list(slicers.keys())}", flush=True)
-    
+
     slicer_masks: dict[str, dict[str, pd.DataFrame]] = {}
     for sname, slicer in slicers.items():
         if slicer is None:
@@ -130,7 +134,7 @@ def main():
             print(f"  {sname}: {len(masks)} slices")
         except Exception as e:
             print(f"  {sname} ERR: {type(e).__name__}: {e}")
-    
+
     # 主循环（无 resume：每次全跑）
     rows = []
     t0 = time.time()
@@ -143,23 +147,23 @@ def main():
             common_syms = fdf.columns.intersection(returns.columns)
             fdf = fdf.loc[common_dates, common_syms]
             rdt = returns.loc[common_dates, common_syms]
-            
+
             # 全局 IC
             ics_global = compute_ic_series(fdf, rdt)
             stat_global = ic_summary(ics_global)
-            
+
             # 每个切片
             for sname, masks in slicer_masks.items():
                 for lname, mask_df in masks.items():
                     if mask_df.empty: continue
                     mask_df = mask_df.loc[common_dates, common_syms]
-                    
+
                     # 全期 IC 在该切片
                     ics_full = compute_ic_series(fdf, rdt, mask_df)
                     stat_full = ic_summary(ics_full)
-                    
+
                     if stat_full["n"] < 30: continue
-                    
+
                     # 前 60% / 后 40%（按有效 IC 序列切分，避免 slicer 早期覆盖不足
                     # 导致的前置 NaN 把 first_60pct 整段冲成 NaN）
                     ics_valid = [x for x in ics_full if not np.isnan(x)]
@@ -179,7 +183,7 @@ def main():
                     else:
                         stat_first = {"mean": np.nan}; stat_last = {"mean": np.nan}
                         decay_ratio = np.nan
-                    
+
                     # 每年 IC
                     ics_arr = pd.Series(ics_full, index=common_dates[: len(ics_full)])
                     yearly_ics = {}
@@ -189,7 +193,7 @@ def main():
                             yearly_ics[str(year)] = float(ys.mean())
                         else:
                             yearly_ics[str(year)] = np.nan
-                    
+
                     # 年度一致性：6 个年度方向相同比例（仅在 >=3 年有数据时计算）
                     yearly_vals = [v for v in yearly_ics.values() if not np.isnan(v)]
                     if len(yearly_vals) >= 3:
@@ -203,7 +207,7 @@ def main():
                             consistency = np.nan
                     else:
                         consistency = np.nan
-                    
+
                     # 月度 IC 趋势（OLS 斜率）
                     if n_valid >= 20:
                         try:
@@ -217,7 +221,7 @@ def main():
                             slope = np.nan
                     else:
                         slope = np.nan
-                    
+
                     # 显著性：用全期 stat_full
                     # FDR 后处理在汇总阶段做
                     row = {
@@ -244,12 +248,12 @@ def main():
                         "ic_2026": yearly_ics.get("2026", np.nan),
                     }
                     rows.append(row)
-            
+
             el = time.time() - t0
             done_icts = sum(1 for r in rows if r["factor"] == factor_name)
             if (i % 5) == 0 or i <= 5:
                 print(f"  [{i}/{len(all_factors)}] {factor_name[:22]:<22} full_ic={stat_global.get('mean', np.nan):+.4f}  out_rows={done_icts:>2}  ({el:.0f}s)", flush=True)
-            
+
             # --- periodic save: 每 save_interval 个因子 flush 到 CSV ---
             if i % save_interval == 0 and rows:
                 _pdf = pd.DataFrame(rows)
@@ -266,19 +270,19 @@ def main():
             gc.collect()
         except Exception as e:
             print(f"  [ERR] {factor_name}: {type(e).__name__}: {e}", flush=True)
-    
+
     # --- flush 剩余 rows ---
     if rows:
         _pdf = pd.DataFrame(rows)
         _base_cols = [c for c in _pdf.columns if not c.startswith('fdr_')]
         _pdf = _pdf[_base_cols]
-        _part_path = out_path.with_stem(out_path.stem + f'_part_remainder')
+        _part_path = out_path.with_stem(out_path.stem + '_part_remainder')
         _pdf.to_csv(_part_path, index=False)
         partial_files.append(str(_part_path))
         rows.clear()
         print(f'  >>> saved remainder {_part_path.name}  rows={len(_pdf)}  ({time.time()-t0:.0f}s)', flush=True)
     sys.stdout.flush()
-    
+
     # --- 合并所有 partial CSV ---
     if partial_files:
         print(f'merging {len(partial_files)} partial files...', flush=True)
@@ -289,11 +293,10 @@ def main():
         print(f'merged: {len(out_df)} rows', flush=True)
     else:
         out_df = pd.DataFrame(rows)
-    
+
     # BH FDR 在每个切片器内做（避免 28 行 × 1 slice）
-    from scipy import stats as sp_stats
     out_df["abs_ic_ir_full"] = out_df["ic_ir_full"].abs()
-    
+
     # 全局 FDR
     valid_mask = out_df["ic_p_full"].notna()
     p_vals = out_df.loc[valid_mask, "ic_p_full"].values
@@ -307,18 +310,18 @@ def main():
         q = np.minimum(1, q)
         out_df.loc[valid_mask, "fdr_q_value"] = q[np.argsort(np.argsort(p_vals))]
     out_df["fdr_significant"] = (out_df["fdr_q_value"] < 0.05) if "fdr_q_value" in out_df.columns else False
-    
+
     out_df = out_df.sort_values("abs_ic_ir_full", ascending=False)
-    
+
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_df.to_csv(out_path, index=False)
     print(f"\n[OK] saved {out_path} rows={len(out_df)}  in {time.time()-t0:.0f}s")
-    
+
     # --- 清理临时 partial 文件 ---
     for pf in partial_files:
         Path(pf).unlink(missing_ok=True)
     print(f'  cleaned {len(partial_files)} partial files')
-    
+
     print("\n=== Preview ===")
     if not out_df.empty:
         prev = out_df[["factor","slicer","slice","direction","ic_mean_full","ic_ir_full",
@@ -329,6 +332,6 @@ def main():
 
     if '_log_f' in dir():
         _log_f.close()
-    
+
 if __name__ == "__main__":
     main()

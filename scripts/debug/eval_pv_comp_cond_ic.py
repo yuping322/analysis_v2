@@ -59,7 +59,11 @@ from eval_jincang_strict import (  # type: ignore  # noqa: E402
     panel_to_close_volume,
 )
 
-from analysis_v2.cli_commands.etf import _load_hs300_pit, _load_index_pit, _merge_pit  # noqa: E402
+from analysis_v2.cli_commands.etf import (  # noqa: E402
+    _load_hs300_pit,
+    _load_index_pit,
+    _merge_pit,
+)
 from analysis_v2.core.config import TEMP_DIR  # noqa: E402
 from analysis_v2.core.run_context import init_run_context  # noqa: E402
 from analysis_v2.evaluation.statistics.facade import FactorEval  # noqa: E402
@@ -198,7 +202,7 @@ def quarter_aggregate(ic_series: pd.Series, label: str) -> pd.DataFrame:
         rows.append({
             "alpha": label,
             "quarter": f"{y}-Q{q}",
-            "n_days": int(len(ics)),
+            "n_days": len(ics),
             "mean_ic": mean_ic,
             "std_ic": std_ic,
             "ir": ir,
@@ -264,7 +268,7 @@ def main(start="2020-01-01", end="2026-06-30", horizon: int = 10):
         s = ic.dropna()
         rows_q1.append({
             "alpha": label,
-            "n_days": int(len(s)),
+            "n_days": len(s),
             "mean_ic": float(s.mean()) if not s.empty else float("nan"),
             "std_ic": float(s.std()) if not s.empty else float("nan"),
             "ir": float(s.mean() / s.std() * np.sqrt(len(s))) if (not s.empty and s.std() > 0) else 0.0,
@@ -305,7 +309,7 @@ def main(start="2020-01-01", end="2026-06-30", horizon: int = 10):
         s = ic.dropna()
         rows_q3.append({
             "alpha": label,
-            "n_days": int(len(s)),
+            "n_days": len(s),
             "mean_ic": float(s.mean()) if not s.empty else float("nan"),
             "std_ic": float(s.std()) if not s.empty else float("nan"),
             "ir": float(s.mean() / s.std() * np.sqrt(len(s))) if (not s.empty and s.std() > 0) else 0.0,
@@ -326,7 +330,7 @@ def main(start="2020-01-01", end="2026-06-30", horizon: int = 10):
     (out_dir / "manifest.json").write_text(json.dumps({
         "universe": "hs300_zz500_pit",
         "horizon_days": horizon,
-        "n_industries_l2": int(len(set(ind_map.values()))),
+        "n_industries_l2": len(set(ind_map.values())),
     }, indent=2), encoding="utf-8")
     print(f"\n[n1.3] DONE, out_dir={out_dir}, total time={time.time()-t0:.0f}s")
 
@@ -340,7 +344,7 @@ def write_report(
     md = []
     md.append("# N1.3: pv_comp 条件 IC — 行业 demean + vpt20 增量正交信息\n")
     md.append("## 1. 实验设计\n")
-    md.append(f"- Universe: hs300_zz500 PIT")
+    md.append("- Universe: hs300_zz500 PIT")
     md.append(f"- IC horizon: {horizon}d forward return")
     md.append("- Industry map: 申万 L2 (latest snapshot, 无 PIT 但变化慢)")
     md.append("- 用 FactorEval.ic (rank IC, min_stocks=30)")
@@ -406,7 +410,7 @@ def write_report(
     q3_resid_v20 = df_q3[df_q3.alpha == "resid_vpt20|pv_comp"].iloc[0]
     mean_corr = float(cclean.mean()) if not cclean.empty else float("nan")
 
-    md.append(f"### Q1 判定 (行业 demean 后 IC)\n")
+    md.append("### Q1 判定 (行业 demean 后 IC)\n")
     md.append(f"- pv_comp_raw mean IC = {q1_pv_raw['mean_ic']:.4f} (p={q1_pv_raw['p_value']:.4f})")
     md.append(f"- pv_comp_demean mean IC = {q1_pv_dem['mean_ic']:.4f} (p={q1_pv_dem['p_value']:.4f})")
     md.append(f"- vpt20_demean mean IC = {q1_v20_dem['mean_ic']:.4f} (p={q1_v20_dem['p_value']:.4f})")
@@ -414,20 +418,20 @@ def write_report(
     md.append(f"- → **{'PASS' if q1_pass else 'FAIL'}**: 行业 demean 后 pv_comp IC "
               f"{'仍' if q1_pass else '不'}显著 (公司层独立 alpha {'存在' if q1_pass else '不存在'})")
 
-    md.append(f"\n### Q2 判定 (截面相关)\n")
+    md.append("\n### Q2 判定 (截面相关)\n")
     md.append(f"- mean spearman = {mean_corr:.4f}")
     q2_pass = mean_corr < 0.85
     md.append(f"- → **{'PASS' if q2_pass else 'FAIL'}**: pv_comp 与 vpt20 "
               f"{'低相关' if q2_pass else '近似线性变换 (redundant)'}")
 
-    md.append(f"\n### Q3 判定 (残差 IC)\n")
+    md.append("\n### Q3 判定 (残差 IC)\n")
     md.append(f"- resid(pv_comp|vpt20) mean IC = {q3_resid_pv['mean_ic']:.4f} (p={q3_resid_pv['p_value']:.4f})")
     md.append(f"- resid(vpt20|pv_comp) mean IC = {q3_resid_v20['mean_ic']:.4f} (p={q3_resid_v20['p_value']:.4f})")
     q3_pass = q3_resid_pv["p_value"] < 0.05
     md.append(f"- → **{'PASS' if q3_pass else 'FAIL'}**: pv_comp 对 vpt20 的残差 IC "
               f"{'显著' if q3_pass else '不显著'}, 独立信息 {'存在' if q3_pass else '不存在'}")
 
-    md.append(f"\n### 总判定\n")
+    md.append("\n### 总判定\n")
     n_pass = sum([q1_pass, q2_pass, q3_pass])
     if n_pass == 3:
         verdict = "N1.3 PASS — pv_comp 是独立 alpha 升级, 可继续 N1.4 DSR 校正"

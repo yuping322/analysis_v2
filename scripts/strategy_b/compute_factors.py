@@ -5,6 +5,7 @@ Strategy B — 从 raw market_data 计算 8 个新因子
 from __future__ import annotations
 
 import warnings
+
 warnings.warn(
     "scripts/strategy_b/compute_factors.py is deprecated. Use analysis_v2.ml.platform.components.factors.strategy_b_factors instead.",
     DeprecationWarning,
@@ -77,31 +78,31 @@ def _negate(p: pd.DataFrame) -> pd.DataFrame:
 
 def load_all_raw(csi1000_only: bool = False) -> dict:
     t0 = time.time()
-    print(f"[data] Loading stock_daily ...", end=" ", flush=True)
+    print("[data] Loading stock_daily ...", end=" ", flush=True)
     sdf = _load_daily("stock_daily")
     sdf = _ensure_lower(sdf)
     print(f"{sdf.shape} ({time.time()-t0:.1f}s)")
 
     t0 = time.time()
-    print(f"[data] Loading daily_basic ...", end=" ", flush=True)
+    print("[data] Loading daily_basic ...", end=" ", flush=True)
     bdf = _load_daily("daily_basic")
     bdf = _ensure_lower(bdf)
     print(f"{bdf.shape} ({time.time()-t0:.1f}s)")
 
     t0 = time.time()
-    print(f"[data] Loading money_flow ...", end=" ", flush=True)
+    print("[data] Loading money_flow ...", end=" ", flush=True)
     mdf = _load_daily("money_flow")
     mdf = _ensure_lower(mdf)
     print(f"{mdf.shape} ({time.time()-t0:.1f}s)")
 
     t0 = time.time()
-    print(f"[data] Loading index_daily ...", end=" ", flush=True)
+    print("[data] Loading index_daily ...", end=" ", flush=True)
     idf = _load_daily("index_daily")
     idf = _ensure_lower(idf)
     print(f"{idf.shape} ({time.time()-t0:.1f}s)")
 
     t0 = time.time()
-    print(f"[data] Loading industry meta ...", end=" ", flush=True)
+    print("[data] Loading industry meta ...", end=" ", flush=True)
     ind_df = pd.read_parquet(CACHE / "market_data" / "meta" / "industry" / "data.parquet")
     ind_df = _ensure_lower(ind_df)
     print(f"{ind_df.shape} ({time.time()-t0:.1f}s)")

@@ -38,7 +38,7 @@ sys.path.insert(0, str(REPO))
 from analysis_v2.core.config import MARKET_DATA_DIR
 from analysis_v2.data.etf_pool import load_etf_close_panel, load_etf_ohlcv_panel
 from analysis_v2.evaluation.statistics.facade import FactorEval
-from analysis_v2.factors.etf_alpha_layer import _etf_r2_momentum, _etf_alpha_score
+from analysis_v2.factors.etf_alpha_layer import _etf_alpha_score, _etf_r2_momentum
 from analysis_v2.indicators.indicators import (
     boll,
     close_location_value,
@@ -653,7 +653,7 @@ summ = signal_df.groupby("category").agg(
 W("| Category | Count | Avg Score | Trend | Buy | Avoid | 1m Ret% |")
 W("|----------|-------|-----------|-------|-----|-------|---------|")
 for _, r in summ.iterrows():
-    W(f"| {str(r.name):15s} | {int(r['n']):4d} | {r['avg_score']:.3f} | {r['avg_trend']:+.2f} | "
+    W(f"| {r.name!s:15s} | {int(r['n']):4d} | {r['avg_score']:.3f} | {r['avg_trend']:+.2f} | "
       f"{int(r['n_buy']):3d} | {int(r['n_avoid']):3d} | {r['avg_1m']:+.1f} |")
 
 H("3. Top 20 Ranking")
@@ -691,10 +691,10 @@ H("5. Trend & Signal Distribution")
 
 for label, col in [("Trend Direction", "trend_direction"), ("MACD Signal", "macd_signal")]:
     dist = signal_df[col].value_counts()
-    W(f"")
+    W("")
     W(f"**{label}:**")
-    W(f"| Signal | Count | % |")
-    W(f"|--------|-------|---|")
+    W("| Signal | Count | % |")
+    W("|--------|-------|---|")
     for s, c in dist.items():
         W(f"| {s:>12s} | {c:4d} | {c/len(signal_df)*100:.1f}% |")
 
@@ -782,8 +782,8 @@ report = "\n".join(lines)
 
 print(f"\n{'='*64}")
 print(f"  Output: {OUT}")
-print(f"  Report: report.md")
-print(f"  Data:   etf_signals.csv, etf_signals.parquet")
-print(f"  Factors: factor_effectiveness.csv")
+print("  Report: report.md")
+print("  Data:   etf_signals.csv, etf_signals.parquet")
+print("  Factors: factor_effectiveness.csv")
 print(f"  Total: {t_elapsed:.1f}s")
 print(f"{'='*64}")

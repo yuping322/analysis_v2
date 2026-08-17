@@ -10,8 +10,6 @@ v3 simplification:
 
 from __future__ import annotations
 
-import json
-import sys
 import time
 import traceback
 from pathlib import Path
@@ -169,7 +167,7 @@ def main():
         # Update incrementally after each factor
         update_one_in_tsv(factor, status, size_kb, elapsed, error)
 
-    print(f"\n=== Track 1 v3 DONE ===")
+    print("\n=== Track 1 v3 DONE ===")
     print(f"OK: {ok}, FAIL: {fail}")
 
 

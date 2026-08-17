@@ -16,15 +16,14 @@ import json
 import logging
 import time
 from datetime import datetime
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.core import FactorCache
 from analysis_v2.core.cli_output import header, print_table, subheader
 from analysis_v2.core.config import CACHE_DIR
-from analysis_v2.evaluation.unified import FactorEval
 
 logger = logging.getLogger(__name__)
 
@@ -172,7 +171,7 @@ def rolling_portfolio(
             )
         else:
             n = len(factor_panels)
-            weights = {name: 1.0 / n for name in factor_panels}
+            weights = dict.fromkeys(factor_panels, 1.0 / n)
 
         for i in range(rb_idx, hold_end):
             dt = all_dates[i]

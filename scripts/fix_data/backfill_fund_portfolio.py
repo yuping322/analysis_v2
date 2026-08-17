@@ -1,10 +1,11 @@
 """重写 fund_portfolio 表：用 period API 按季度重下所有基金持仓。
 自动备份旧分区，写完后验证。
 """
-import time
-import signal
-from pathlib import Path
 import shutil
+import signal
+import time
+from pathlib import Path
+
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -96,12 +97,12 @@ def main():
     # Verify
     import duckdb
     con = duckdb.connect()
-    r = con.execute(f'''
+    r = con.execute(f"""
         SELECT count(*) total,
                count(CASE WHEN hold_ratio IS NULL THEN 1 END) null_ratio,
                count(CASE WHEN hold_shares IS NULL THEN 1 END) null_shares
         FROM read_parquet('{TARGET}/**/*.parquet', hive_partitioning=true)
-    ''').fetchone()
+    """).fetchone()
     print(f"verify: total={r[0]:,}, null_ratio={r[1]:,}, null_shares={r[2]:,}")
 
 _t0 = time.time()

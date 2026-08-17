@@ -44,7 +44,7 @@ from analysis_v2.backtesting.weights import (
 from analysis_v2.evaluation.statistics import FactorEval
 
 try:
-    from analysis_v2.factors import FactorAPI  # noqa: F401
+    from analysis_v2.factors import FactorAPI
 except ImportError:
     FactorAPI = None  # type: ignore[assignment]
 
@@ -530,7 +530,7 @@ def _backtest_default(
         "turnover": 0.0,
         "regime_breakdown": {},
         "final_nav": float(eq[-1]) if eq else 1.0,
-        "n_dates": int(len(eq)),
+        "n_dates": len(eq),
         "strategy_name": strategy.name,
         "composite_method": strategy.composite_method,
     }
@@ -676,7 +676,7 @@ def _simulate_long_short(
         "turnover": avg_turnover,
         "regime_breakdown": {},
         "final_nav": float(nav_series.iloc[-1]),
-        "n_dates": int(len(nav_series)),
+        "n_dates": len(nav_series),
         "strategy_name": strategy.name,
         "composite_method": strategy.composite_method,
     }
@@ -747,7 +747,7 @@ def compare_strategies(
                     "n_dates": r["n_dates"],
                 }
             )
-        except Exception as e:  # noqa: BLE001 - keep going on per-strategy failures
+        except Exception as e:
             rows.append(
                 {
                     "strategy": s.name,
@@ -768,7 +768,7 @@ def compare_strategies(
 
 __all__ = [
     "Strategy",
-    "compose_factors",
     "backtest_strategy",
     "compare_strategies",
+    "compose_factors",
 ]

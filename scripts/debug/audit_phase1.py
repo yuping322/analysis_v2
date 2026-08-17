@@ -9,8 +9,8 @@ import sys
 import time
 from pathlib import Path
 
-import pyarrow.parquet as pq
 import pandas as pd
+import pyarrow.parquet as pq
 
 # ── paths ──────────────────────────────────────────────────────────────
 PROJECT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
@@ -347,8 +347,7 @@ def run():
 
     # ── write JSONL drifts ──
     with open(JSONL_PATH, "w") as f:
-        for rec in drift_records:
-            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        f.writelines(json.dumps(rec, ensure_ascii=False) + "\n" for rec in drift_records)
 
     # ── write report.md ──
     _write_report(rows, drift_records, total, time.time() - t0)
@@ -381,8 +380,8 @@ def _write_report(rows: list[dict], drift_records: list[dict], total: int, elaps
     lines.append(f"- **Total drift events**: {len(drift_records)}\n")
 
     lines.append("## Health Distribution\n")
-    lines.append(f"| Status | Count | % |")
-    lines.append(f"|--------|------:|---:|")
+    lines.append("| Status | Count | % |")
+    lines.append("|--------|------:|---:|")
     lines.append(f"| 🟢 healthy (≥80) | {len(healthy)} | {len(healthy)/total*100:.1f}% |")
     lines.append(f"| 🟡 warn (50-79)  | {len(warns)} | {len(warns)/total*100:.1f}% |")
     lines.append(f"| 🔴 bad (<50)    | {len(bads)} | {len(bads)/total*100:.1f}% |\n")

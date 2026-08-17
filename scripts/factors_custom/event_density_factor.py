@@ -227,7 +227,7 @@ def load_index(ds, code: str = "000905.SH", start: str = "2018-01-01", end: str 
     if "date" in idx.columns:
         idx = idx.set_index("date") if idx.index.name != "date" else idx
     idx.index = pd.to_datetime(idx.index)
-    
+
     # Filter range
     idx = idx.loc[(idx.index >= start) & (idx.index <= end)].copy()
     if idx.empty:
@@ -237,13 +237,13 @@ def load_index(ds, code: str = "000905.SH", start: str = "2018-01-01", end: str 
     for p in [5, 10, 20, 60]:
         idx[f"fwd_{p}d"] = close.pct_change(p).shift(-p)
         idx[f"ret_{p}d"] = close.pct_change(p)
-    
+
     # Volatility ratio for index itself
     ret = close.pct_change()
     idx["idx_vol_5"] = ret.rolling(5).std()
     idx["idx_vol_20"] = ret.rolling(20).std()
     idx["idx_vol_ratio"] = idx["idx_vol_5"] / idx["idx_vol_20"].replace(0, np.nan)
-    
+
     return idx
 
 
@@ -507,7 +507,7 @@ def load_index_parquet(code: str = "000905.SH", start: str = "2018-01-01", end: 
     base = Path("data_cache/market_data/daily/index_daily")
     if not base.exists():
         return pd.DataFrame()
-    
+
     parts = sorted(base.iterdir())
     dfs = []
     for p in parts:
@@ -517,7 +517,7 @@ def load_index_parquet(code: str = "000905.SH", start: str = "2018-01-01", end: 
                 dfs.append(df)
         except Exception:
             continue
-    
+
     if not dfs:
         return pd.DataFrame()
     idx = pd.concat(dfs, ignore_index=True)
@@ -561,22 +561,22 @@ def compute_factor_for_date(
     """
     ds = init_data()
     params = get_best_params()
-    
+
     # Resolve pool
     syms = resolve_pool(ds, pool_name, date)
     if not syms:
         return {"error": f"pool {pool_name} empty"}
-    
+
     # Get data
     from datetime import timedelta
     dt = pd.Timestamp(date)
     start = (dt - timedelta(days=lookback_days + 60)).strftime("%Y-%m-%d")
     end = date
-    
+
     df_dict = ds.get_stock_daily(syms, start_date=start, end_date=end)
     if not isinstance(df_dict, dict):
         return {"error": "no data"}
-    
+
     # Detect W-pattern per stock
     from analysis_v2.indicators.pattern_detection import detect_w_pattern
     all_sigs = []
@@ -588,7 +588,7 @@ def compute_factor_for_date(
         sigs = detect_w_pattern(df2, params)
         if sigs is not None and not sigs.empty:
             all_sigs.append(sigs)
-    
+
     if not all_sigs:
         return {
             "date": date, "pool": pool_name,
@@ -597,22 +597,22 @@ def compute_factor_for_date(
             "hi_density_16": False, "hi_surge_50": False,
             "n_stocks_with_signal": 0,
         }
-    
+
     sigs_all = pd.concat(all_sigs, ignore_index=True)
     sigs_all["date"] = pd.to_datetime(sigs_all["date"])
-    
+
     # Daily counts for last 60 days
     daily = sigs_all.groupby(sigs_all["date"].dt.date).size()
     daily = daily.reindex(pd.date_range(end=dt.date(), periods=60, freq="B"), fill_value=0)
     daily.name = "n_signals"
-    
+
     density_5d_val = daily.rolling(5).sum().iloc[-1]
     density_10d_val = daily.rolling(10).sum().iloc[-1]
     density_5d_prev = daily.rolling(5).sum().iloc[-6] if len(daily) >= 6 else 0
     surge = (density_5d_val / density_5d_prev - 1) if density_5d_prev > 0 else 0.0
-    
+
     today_count = int(sigs_all["date"].dt.date.value_counts().loc[dt.date()]) if dt.date() in sigs_all["date"].dt.date.values else 0
-    
+
     return {
         "date": date,
         "pool": pool_name,
@@ -643,10 +643,10 @@ def cmd_factor(args):
 if __name__ == "__main__":
     import argparse
     import sys
-    
+
     parser = argparse.ArgumentParser(description="事件密度因子")
     sub = parser.add_subparsers(dest="command")
-    
+
     # validate command (original main)
     p_validate = sub.add_parser("validate", help="验证事件密度与 CSI500 forward 收益的关系")
     p_validate.add_argument("--pool", default="csi500", choices=["hs300", "csi500", "csi1000", "union"])
@@ -656,16 +656,16 @@ if __name__ == "__main__":
     p_validate.add_argument("--max-stocks", type=int, default=None)
     p_validate.add_argument("--bootstrap-iter", type=int, default=1000)
     p_validate.add_argument("--no-save", action="store_true")
-    
+
     # factor command
     p_factor = sub.add_parser("factor", help="计算单日事件密度因子值")
     p_factor.add_argument("--pool", default="csi500", choices=["hs300", "csi500", "csi1000", "union"])
     p_factor.add_argument("--date", default=None, help="计算哪天的因子 (默认用 --end)")
     p_factor.add_argument("--end", default="2026-06-30")
     p_factor.add_argument("--lookback", type=int, default=120, help="回溯天数")
-    
+
     args = parser.parse_args()
-    
+
     if args.command == "validate":
         # Original validate flow
         ds = init_data()
@@ -676,22 +676,22 @@ if __name__ == "__main__":
             print(f"[!] Pool {args.pool} empty, falling back to csi500", file=sys.stderr)
             pool = resolve_pool(ds, "csi500", args.end)
         print(f"  Pool size: {len(pool)} stocks", file=sys.stderr)
-        
+
         result = compute_event_density(ds, pool, args.start, args.end, params, max_stocks=args.max_stocks)
         if "error" in result:
             print(f"[!] {result['error']}", file=sys.stderr)
             sys.exit(1)
-        
+
         daily = result["daily"]
         all_signals = result["all_signals"]
         print(f"\n[*] Density stats: total={int(daily['n_signals'].sum())}, "
               f"mean={daily['n_signals'].mean():.1f}/d, max={int(daily['n_signals'].max())}", file=sys.stderr)
-        
+
         idx = load_index_parquet("000905.SH", args.start, args.end)
         if idx.empty:
             print("[!] Index empty", file=sys.stderr)
             sys.exit(1)
-        
+
         df_all = daily.join(idx[["fwd_5d", "fwd_10d", "fwd_20d", "fwd_60d", "ret_10d", "idx_vol_ratio"]], how="inner")
         correlations = {}
         for dens_col in ["n_signals", "density_5d", "density_10d", "density_20d", "weighted_density"]:
@@ -699,18 +699,18 @@ if __name__ == "__main__":
                 if dens_col not in daily.columns or fwd_period not in idx.columns:
                     continue
                 correlations[f"{dens_col}__{fwd_period}"] = cross_correlation(daily[dens_col], idx[fwd_period], dens_col)
-        
+
         regime_df = regime_analysis(df_all, density_col="density_5d", fwd_col="fwd_20d")
         bs = bootstrap_significance(df_all, density_col="density_5d", fwd_col="fwd_20d", n_iter=args.bootstrap_iter)
         top = top_events_analysis(all_signals, daily, top_n=15)
-        
+
         analysis = {
             "n_signals": result["n_signals"], "n_stocks": result["n_stocks"],
             "n_days": result["n_days"], "correlations": correlations,
             "regime": regime_df, "bootstrap": bs, "top_events": top,
         }
         report = format_report(daily, idx, all_signals, analysis, args.pool, args.start, args.end, params)
-        
+
         if not args.no_save:
             out_dir = Path(args.output)
             out_dir.mkdir(parents=True, exist_ok=True)
@@ -722,9 +722,9 @@ if __name__ == "__main__":
             print(f"\n[✓] Results saved to {out_dir.resolve()}", file=sys.stderr)
         else:
             print(report)
-    
+
     elif args.command == "factor":
         cmd_factor(args)
-    
+
     else:
         parser.print_help()

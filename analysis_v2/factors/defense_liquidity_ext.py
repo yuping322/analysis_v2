@@ -24,10 +24,9 @@ import numpy as np
 import pandas as pd
 
 from ..core import FactorCache
-from ..core.config import FACTOR_CACHE_DIR
 from ..core.utils import trim_result as _trim_result
 from .base import FactorBase, FactorRegistry
-from .defense_panel_base import DefenseBatchFactor, safe_div
+from .defense_panel_base import DefenseBatchFactor
 
 WARMUP_MARGIN = 60
 
@@ -39,7 +38,7 @@ def _load_val_series(symbol, col, end_date=None, count=500):
     """从 valuation parquet 加载序列。"""
     cache = FactorCache()
     if end_date and count:
-        from datetime import datetime, timedelta
+        from datetime import timedelta
         end_dt = pd.to_datetime(end_date)
         start_dt = end_dt - timedelta(days=int(count * 1.5))
         start = start_dt.strftime("%Y-%m-%d")
@@ -97,7 +96,7 @@ def _load_daily_turnover(symbol, end_date=None, count=500):
     """从 stock_daily 加载 turnover_rate。"""
     cache = FactorCache()
     if end_date and count:
-        from datetime import datetime, timedelta
+        from datetime import timedelta
         end_dt = pd.to_datetime(end_date)
         start_dt = end_dt - timedelta(days=int(count * 1.5))
         start = start_dt.strftime("%Y-%m-%d")

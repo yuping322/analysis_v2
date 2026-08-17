@@ -27,16 +27,26 @@ import numpy as np
 import pandas as pd
 
 import analysis_v2.factors.etf_timing  # noqa: F401
+from analysis_v2.factors.etf_timing.money_flow.margin_change import (
+    compute_margin_balance_change,
+)
+from analysis_v2.factors.etf_timing.money_flow.north_money import (
+    compute_north_money_signal,
+)
+from analysis_v2.factors.etf_timing.trend.adx import compute_adx
+from analysis_v2.factors.etf_timing.trend.donchian_breakout import (
+    compute_donchian_breakout,
+)
 from analysis_v2.factors.etf_timing.trend.ma_alignment import compute_ma_alignment
 from analysis_v2.factors.etf_timing.trend.macd_cross import compute_macd_cross_signal
-from analysis_v2.factors.etf_timing.trend.adx import compute_adx
-from analysis_v2.factors.etf_timing.trend.donchian_breakout import compute_donchian_breakout
 from analysis_v2.factors.etf_timing.trend.trend_r2 import compute_trend_r2_score
-from analysis_v2.factors.etf_timing.volatility.realized_vol import compute_realized_vol_percentile
-from analysis_v2.factors.etf_timing.volatility.vol_target import compute_vol_target_weight
+from analysis_v2.factors.etf_timing.volatility.realized_vol import (
+    compute_realized_vol_percentile,
+)
 from analysis_v2.factors.etf_timing.volatility.rsrs_zscore import compute_rsrs_zscore
-from analysis_v2.factors.etf_timing.money_flow.north_money import compute_north_money_signal
-from analysis_v2.factors.etf_timing.money_flow.margin_change import compute_margin_balance_change
+from analysis_v2.factors.etf_timing.volatility.vol_target import (
+    compute_vol_target_weight,
+)
 
 
 def _broadcast_to_close(close: pd.DataFrame, sig: pd.Series) -> pd.DataFrame:
@@ -236,7 +246,7 @@ def _backtest_nav(positions: pd.DataFrame, close: pd.DataFrame, freq: str = "W")
         "ann_vol": ann_vol,
         "sharpe": sharpe,
         "max_drawdown": max_dd,
-        "n_days": int(len(nav_clean)),
+        "n_days": len(nav_clean),
         "final_nav": float(nav_clean.iloc[-1]),
     }
     return nav, stats
@@ -394,7 +404,7 @@ def _compute_stats(nav: pd.Series) -> dict:
         "ann_vol": ann_vol,
         "sharpe": sharpe,
         "max_drawdown": max_dd,
-        "n_days": int(len(nav_clean)),
+        "n_days": len(nav_clean),
         "final_nav": float(nav_clean.iloc[-1]),
     }
 
@@ -431,7 +441,7 @@ def _write_outputs(run_dir, results, navs, eq_nav, args, exit_code, elapsed):
     md.append(f"- 时间范围: {args.start} → {args.end}\n")
     md.append(f"- IS/OOS 切分: {args.is_split}\n")
     md.append(f"- Top-K: {args.top_k}\n")
-    md.append(f"- 调仓频率: 周频\n")
+    md.append("- 调仓频率: 周频\n")
     md.append(f"- 耗时: {elapsed:.1f}s\n\n")
     md.append("## 策略绩效对比\n\n")
     md.append("| 策略 | IS Sharpe | IS AnnRet | IS MaxDD | OOS Sharpe | OOS AnnRet | OOS MaxDD | All Sharpe | All AnnRet | All MaxDD |\n")

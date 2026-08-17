@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime
 import json
 import logging
+from datetime import datetime
 
 logger = logging.getLogger(__name__)
 
@@ -239,7 +239,7 @@ def _cmd_info(args: argparse.Namespace) -> int:
         "名称": fac.name,
         "Category": fac.category,
         "Description": fac.description,
-        "别名": aliases if aliases else [],
+        "别名": aliases or [],
     }
 
     try:

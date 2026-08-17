@@ -14,10 +14,19 @@
 输出: data_cache/temp/research/s2_real_<ts>/
 """
 from __future__ import annotations
-import json, os, sys, time, warnings
+
+import json
+import os
+import sys
+import time
+import warnings
+from dataclasses import dataclass
 from pathlib import Path
-from dataclasses import dataclass, field
-import duckdb, numpy as np, pandas as pd
+
+import duckdb
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 PROJ = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
 os.chdir(str(PROJ)); sys.path.insert(0, str(PROJ))
@@ -283,7 +292,7 @@ def main():
                         sort_by="fd_amount", top_k=k, invest_ratio=ir, s1_filter="none",
                         filter_yizi=True))
     # 100%仓位版 (跑满仓)
-    CFG.append(dict(label=f"B_t3_ir100_full", buyable=True, ft_min=1330, sort_by="fd_amount",
+    CFG.append(dict(label="B_t3_ir100_full", buyable=True, ft_min=1330, sort_by="fd_amount",
                     top_k=3, invest_ratio=1.0, s1_filter="none", filter_yizi=True))
 
     res = []
@@ -326,7 +335,7 @@ def main():
         d["config"] = r.config
         j[r.label] = d
     j["meta"] = {
-        "n_stocks": int(len(df)),
+        "n_stocks": len(df),
         "n_days": int(df["d"].nunique()),
         "range": [str(df["d"].min().date()), str(df["d"].max().date())],
         "cost": COST, "initial": INITIAL, "min_pos": MIN_POS, "gap_barrier": GAP_BARRIER,
@@ -349,13 +358,13 @@ def main():
         "5. **真实成本**: 0.13%买 + 0.13%卖 = 0.26%往返",
         "6. **A_S2控制组**: 不过滤一字板 (作为对照)",
         "",
-        f"## 数据",
+        "## 数据",
         f"- 涨停池: {len(df):,} 行, {df['d'].nunique()} 交易日",
         f"- 范围: {df['d'].min().date()} ~ {df['d'].max().date()}",
         f"- 成本: {COST:.2%}  起始: {INITIAL/1e4:.0f}万  单只最低: {MIN_POS/1e4:.0f}万",
         f"- 一字板阈值: T+1开盘>={GAP_BARRIER:.0%}",
         "",
-        f"## S1 信号分布",
+        "## S1 信号分布",
         f"- bullish: {(s1=='bullish').sum()}天 | neutral: {(s1=='neutral').sum()}天 | bearish: {(s1=='bearish').sum()}天",
         "",
         "## 全部策略对比 (按 Sharpe 排序)",

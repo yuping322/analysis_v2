@@ -620,7 +620,7 @@ def compute_metrics(
     if n < 2:
         return {"error": "Insufficient data"}
 
-    total_ret = float((eq.iloc[-1] / initial_capital - 1))
+    total_ret = float(eq.iloc[-1] / initial_capital - 1)
     ann_scale = 252.0 / max(n, 1)
     ann_ret = (1 + total_ret) ** ann_scale - 1 if total_ret > -1 else -1.0
     mean_dr, std_dr = float(dr.mean()), float(dr.std())
@@ -905,7 +905,7 @@ def main() -> int:
     n_pq = sum(1 for n in result.get("available_names", []) if not n.startswith("ohlcv"))
 
     print(f"\n{'='*62}")
-    print(f"  REGIME-CONDITIONAL FACTOR STRATEGY v2")
+    print("  REGIME-CONDITIONAL FACTOR STRATEGY v2")
     print(f"{'='*62}")
     print(f"  Period:       {args.start} → {args.end}")
     print(f"  Days:         {metrics.get('n_trading_days', '?')}  Time: {elapsed:.1f}s")

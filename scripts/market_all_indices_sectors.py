@@ -1,10 +1,9 @@
 """全指数 + 行业板块分析（直接读取缓存数据）"""
 import pandas as pd
-import numpy as np
-from scipy import stats
 import pyarrow.dataset as ds
-from analysis_v2.core.symbols import STOCK_POOL_CONFIG
+
 from analysis_v2.core.field_mapping import normalize_symbol
+from analysis_v2.core.symbols import STOCK_POOL_CONFIG
 
 # ── 1. Load index components from cache ──
 # Use latest available data per index
@@ -24,7 +23,7 @@ for cd in cache_dates:
             all_idx[idx] = set()
         all_idx[idx].add(sym)
 
-# Define pool → index code mapping  
+# Define pool → index code mapping
 POOL_TO_INDEX = {
     'HS300':      ['000300.SH'],      # 沪深300
     'ZZ500':      ['000905.SH'],      # 中证500
@@ -181,7 +180,7 @@ for pname, pm in available_pools:
     os_pct = 100 * (gdf['cci20'] < -100).sum() / gdf['cci20'].notna().sum()
     idx_summary.append((desc, len(gdf), roc, macd_pct, os_pct))
 
-print(f"\n📊 指数概览:")
+print("\n📊 指数概览:")
 print(f"{'指数':<12} {'数量':>6} {'ROC20中位':>10} {'MACD多%':>8} {'超卖%':>7}")
 for desc, n, roc, macd, os_pct in idx_summary:
     arrow = "🟢" if roc > 0 else ("🟡" if roc > -5 else "🔴")
@@ -195,7 +194,7 @@ print(f"\n🏭 行业最强3: {top3_str}")
 print(f"🏭 行业最弱3: {bot3_str}")
 
 # Cross-index pattern analysis
-print(f"\n📌 跨指数模式:")
+print("\n📌 跨指数模式:")
 large_pools = ['SZ50', 'HS300', 'ZZ800', 'ZZ500']
 small_pools = ['GZ2000', 'CYBZ_ALL', 'ZZ1000']
 print("  大盘指数 (SZ50/HS300/ZZ800/ZZ500):")
@@ -210,4 +209,4 @@ for pname in small_pools:
         gdf = df[df['instrument_norm'].isin(pool_members[pname])]
         desc = POOL_NAMES.get(pname, pname)
         print(f"    {desc:<10} ROC20={gdf['roc20'].median():>7.2f}  MACD多头={100*(gdf['macdc']>0).sum()/gdf['macdc'].notna().sum():>5.1f}%  超卖={100*(gdf['cci20']<-100).sum()/gdf['cci20'].notna().sum():>5.1f}%")
-print(f"  科创50:  0 members in factor data (科创板688开头股票未包含)")
+print("  科创50:  0 members in factor data (科创板688开头股票未包含)")

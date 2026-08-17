@@ -6,9 +6,13 @@
 """
 from __future__ import annotations
 
-import json, sys, time, warnings
+import json
+import sys
+import time
+import warnings
 from pathlib import Path
 from typing import Any
+
 import numpy as np
 import pandas as pd
 from scipy import stats
@@ -299,8 +303,7 @@ STRATEGIES: dict[str, dict[str, Any]] = {
     "P1_集中V1": {
         "factors": ["prod_amt_std", "prod_pv_anomaly_std", "prod_vol_mean_decline",
                      "prod_close_rank_std", "prod_amp_vol_std", "prod_indneut_ret_amt_std"],
-        "weights": {f: 1/6 for f in ["prod_amt_std", "prod_pv_anomaly_std", "prod_vol_mean_decline",
-                                      "prod_close_rank_std", "prod_amp_vol_std", "prod_indneut_ret_amt_std"]},
+        "weights": dict.fromkeys(["prod_amt_std", "prod_pv_anomaly_std", "prod_vol_mean_decline", "prod_close_rank_std", "prod_amp_vol_std", "prod_indneut_ret_amt_std"], 1 / 6),
         "group": "生产策略",
     },
     "P3_集中V3": {
@@ -341,12 +344,13 @@ STRATEGIES: dict[str, dict[str, Any]] = {
     },
     "等权5因子": {
         "factors": ["volume_1m", "cap_signal", "lq_amihud", "price_1m", "sue"],
-        "weights": {f: 1/5 for f in ["volume_1m", "cap_signal", "lq_amihud", "price_1m", "sue"]},
+        "weights": dict.fromkeys(["volume_1m", "cap_signal", "lq_amihud", "price_1m", "sue"], 1 / 5),
         "group": "5因子",
     },
 }
 
 from analysis_v2.factors.cross_section_ops import build_composite as _build_composite
+
 
 def build_composite_score(factor_panels: dict, weights: dict) -> pd.DataFrame:
     """等权/固定加权 复合信号."""

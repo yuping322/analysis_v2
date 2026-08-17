@@ -10,11 +10,21 @@
   - NO-GO: 所有 horizon |IC| <= 0.05, 行业反转假设弱化
 """
 from __future__ import annotations
-import argparse, importlib.util, json, sys, time, warnings
+
+import argparse
+import importlib.util
+import json
+import time
+import warnings
 from datetime import datetime, timezone
 from pathlib import Path
-import duckdb, numpy as np, pandas as pd
-from scipy.stats import spearmanr, t as t_dist
+
+import duckdb
+import numpy as np
+import pandas as pd
+from scipy.stats import spearmanr
+from scipy.stats import t as t_dist
+
 warnings.filterwarnings("ignore")
 
 OUT_ROOT = Path("data_cache/temp/research")
@@ -183,7 +193,7 @@ def main():
         res["wall_sec"] = round(time.time() - t1, 1)
         horizon_results.append(res)
         if res["mean_ic"] is None:
-            print(f" n=0, skipped")
+            print(" n=0, skipped")
         else:
             print(f" n={res['n_obs']}, IC={res['mean_ic']:+.4f}, IR={res['ir']:+.3f}, t={res['t_stat']:+.2f}, {res['wall_sec']}s")
 

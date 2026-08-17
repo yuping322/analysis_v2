@@ -11,7 +11,7 @@ import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from analysis_v2.factors.champions.champion_certificate import (
     REQUIRED_GRADUATION_GATES,
@@ -296,7 +296,7 @@ def graduate_champion(
             importlib.reload(importlib.import_module(module_path))
         else:
             importlib.import_module(module_path)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.warning("could not auto-import new module %s: %r", module_path, exc)
         return GraduationResult(
             champion_name=name,

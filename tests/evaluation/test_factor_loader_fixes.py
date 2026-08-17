@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (  # noqa: E501
+from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
     _clear_cache,
     _compute_factors_from_ohlcv,
     _compute_median_dates_count,
@@ -56,15 +56,15 @@ def _make_factor_dirs(root, year, date_strs, seed=42):
     year_dir.mkdir(exist_ok=True)
     rng = np.random.default_rng(seed)
     dirs = []
-    
+
     for ds in date_strs:
         d = year_dir / ds
         d.mkdir(exist_ok=True)
         dirs.append(d)
-        
+
         n_symbols = 100
         symbols = [f"S{i:04d}" for i in range(n_symbols)]
-        
+
         # factors_financial.parquet
         pd.DataFrame({
             "symbol": symbols,
@@ -76,7 +76,7 @@ def _make_factor_dirs(root, year, date_strs, seed=42):
             "dividend_yield_ratio": rng.uniform(0, 5, n_symbols).tolist(),
             "natural_log_of_market_cap": rng.uniform(20, 28, n_symbols).tolist(),
         }).to_parquet(d / "factors_financial.parquet")
-        
+
         # factors_risk_factors.parquet
         pd.DataFrame({
             "symbol": symbols,
@@ -88,7 +88,7 @@ def _make_factor_dirs(root, year, date_strs, seed=42):
             "max_drawdown_20": rng.uniform(-5, -0.5, n_symbols).tolist(),
             "close_max_div_min_1m": rng.uniform(1.0, 1.5, n_symbols).tolist(),
         }).to_parquet(d / "factors_risk_factors.parquet")
-        
+
         # factors_sentiment.parquet
         pd.DataFrame({
             "symbol": symbols,
@@ -99,7 +99,7 @@ def _make_factor_dirs(root, year, date_strs, seed=42):
             "vr": rng.uniform(0.5, 3, n_symbols).tolist(),
             "force_index": rng.normal(0, 1e6, n_symbols).tolist(),
         }).to_parquet(d / "factors_sentiment.parquet")
-        
+
         # factors_volume.parquet
         pd.DataFrame({
             "symbol": symbols,
@@ -110,7 +110,7 @@ def _make_factor_dirs(root, year, date_strs, seed=42):
             "volume_ratio_20": rng.uniform(0.2, 5, n_symbols).tolist(),
             "wvad": rng.normal(0, 1e9, n_symbols).tolist(),
         }).to_parquet(d / "factors_volume.parquet")
-        
+
         # factors_technical.parquet
         pd.DataFrame({
             "symbol": symbols,
@@ -122,7 +122,7 @@ def _make_factor_dirs(root, year, date_strs, seed=42):
             "close_open_ratio": rng.uniform(0.95, 1.05, n_symbols).tolist(),
             "high_low_ratio": rng.uniform(0.01, 0.05, n_symbols).tolist(),
         }).to_parquet(d / "factors_technical.parquet")
-    
+
     return dirs
 
 
@@ -137,12 +137,12 @@ def _make_flat_factor_dirs(root, year, date_strs):
     dirs = []
     n_symbols = 100
     symbols = [f"S{i:04d}" for i in range(n_symbols)]
-    
+
     for ds in date_strs:
         d = year_dir / ds
         d.mkdir(exist_ok=True)
         dirs.append(d)
-        
+
         # Financial - same seed every time = identical values
         rng = np.random.default_rng(42)
         pd.DataFrame({
@@ -153,7 +153,7 @@ def _make_flat_factor_dirs(root, year, date_strs):
             "pe_ratio": rng.uniform(5, 50, n_symbols).tolist(),
             "dividend_yield_ratio": rng.uniform(0, 5, n_symbols).tolist(),
         }).to_parquet(d / "factors_financial.parquet")
-        
+
         # Sentiment - same seed = identical values
         rng = np.random.default_rng(42)
         pd.DataFrame({
@@ -162,7 +162,7 @@ def _make_flat_factor_dirs(root, year, date_strs):
             "br": rng.uniform(50, 200, n_symbols).tolist(),
             "psy": rng.uniform(20, 80, n_symbols).tolist(),
         }).to_parquet(d / "factors_sentiment.parquet")
-        
+
         # Volume - same seed = identical values
         rng = np.random.default_rng(42)
         pd.DataFrame({
@@ -170,7 +170,7 @@ def _make_flat_factor_dirs(root, year, date_strs):
             "cmf_20": rng.uniform(-1, 1, n_symbols).tolist(),
             "mawvad": rng.normal(0, 1e8, n_symbols).tolist(),
         }).to_parquet(d / "factors_volume.parquet")
-        
+
         # Risk factors - different seed = NOT flat
         rng = np.random.default_rng(99)
         pd.DataFrame({
@@ -179,7 +179,7 @@ def _make_flat_factor_dirs(root, year, date_strs):
             "volatility_60": rng.uniform(0.5, 2.5, n_symbols).tolist(),
             "downside_risk": rng.uniform(0.3, 2, n_symbols).tolist(),
         }).to_parquet(d / "factors_risk_factors.parquet")
-        
+
         # Technical - different seed = NOT flat
         rng = np.random.default_rng(123)
         pd.DataFrame({
@@ -187,7 +187,7 @@ def _make_flat_factor_dirs(root, year, date_strs):
             "body_ratio": rng.uniform(0, 1, n_symbols).tolist(),
             "close_location_value": rng.uniform(0, 1, n_symbols).tolist(),
         }).to_parquet(d / "factors_technical.parquet")
-    
+
     return dirs
 
 
@@ -195,18 +195,18 @@ def _make_market_data_root(root, date_strs, n_symbols=50):
     """Create synthetic market_data/daily/stock_daily/date=YYYY-MM-DD/*.parquet."""
     daily = root / "market_data" / "daily" / "stock_daily"
     daily.mkdir(parents=True, exist_ok=True)
-    
+
     rng = np.random.default_rng(42)
     symbols = [f"S{i:04d}" for i in range(n_symbols)]
-    
+
     for ds in date_strs:
         pdir = daily / f"date={ds}"
         pdir.mkdir(exist_ok=True)
-        
+
         close = 10.0 * np.cumprod(1 + rng.normal(0, 0.02, n_symbols))
         prev_close = close * 0.99
         change_pct = (close / prev_close - 1) * 100
-        
+
         pd.DataFrame({
             "symbol": symbols,
             "open": close * rng.uniform(0.98, 1.02, n_symbols),
@@ -929,9 +929,8 @@ class TestFactorPanelsCached:
 
     def test_cache_miss_and_hit(self, tmp_path):
         """First call populates cache, second returns cached data."""
-        from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (  # noqa: E501
-    _clear_cache,
-            _clear_cache, _load_factor_panels_cached,
+        from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
+    _load_factor_panels_cached,
         )
         _clear_cache()
         factor_root = tmp_path / "factors"
@@ -957,9 +956,8 @@ class TestFactorPanelsCached:
 
     def test_cache_key_distinct_per_date_range(self, tmp_path):
         """Different date ranges -> different cache entries."""
-        from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (  # noqa: E501
-    _clear_cache,
-            _clear_cache, _load_factor_panels_cached,
+        from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
+    _load_factor_panels_cached,
         )
         _clear_cache()
         factor_root = tmp_path / "factors"
@@ -1710,9 +1708,8 @@ class TestGetDataQualityReport:
 
     def test_returns_dict(self):
         """Should always return a dict (possibly empty)."""
-        from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (  # noqa: E501
-    _clear_cache,
-            get_data_quality_report,
+        from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
+    get_data_quality_report,
             load_daily_returns,
         )
         report = get_data_quality_report()
@@ -1846,9 +1843,8 @@ class TestLoadFactorPanelsCached:
 
     def test_cache_clear(self):
         """_clear_cache resets the cache."""
-        from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (  # noqa: E501
-    _clear_cache,
-            _FACTOR_PANELS_CACHE,
+        from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
+    _FACTOR_PANELS_CACHE,
         )
         # Simulate some cached data
         _FACTOR_PANELS_CACHE["test"] = {"fake": pd.DataFrame()}
@@ -1857,9 +1853,8 @@ class TestLoadFactorPanelsCached:
 
     def test_cache_key_varies_by_date(self):
         """Cache keys differ for different date ranges."""
-        from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (  # noqa: E501
-    _clear_cache,
-            _load_factor_panels_cached,
+        from analysis_v2.evaluation.reporting.market_assessment.factor_loader import (
+    _load_factor_panels_cached,
         )
         key1 = "2026-06-15_to_2026-06-20"
         key2 = "2026-06-16_to_2026-06-20"
@@ -2575,14 +2570,12 @@ class TestGetDataQualityReportEdgeCases:
 
     def test_report_is_always_dict(self):
         """Always returns a dict, even after cache clear."""
-        from analysis_v2.evaluation.reporting.market_assessment.factor_loader import _clear_cache
         _clear_cache()
         report = get_data_quality_report()
         assert isinstance(report, dict)
 
     def test_report_empty_after_clear(self):
         """Report is a dict after cache is cleared."""
-        from analysis_v2.evaluation.reporting.market_assessment.factor_loader import _clear_cache
         _clear_cache()
         report = get_data_quality_report()
         assert isinstance(report, dict)

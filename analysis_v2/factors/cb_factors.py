@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -29,11 +28,11 @@ logger = logging.getLogger(__name__)
 _CATEGORY = "convertible_bond"
 _CB_DATA_PATH = Path.cwd() / "data" / "cb" / "cb_daily.parquet"
 
-_cb_cache: Optional[pd.DataFrame] = None
-_cb_cache_key: Optional[str] = None
+_cb_cache: pd.DataFrame | None = None
+_cb_cache_key: str | None = None
 
 
-def _load_cb_raw() -> Optional[pd.DataFrame]:
+def _load_cb_raw() -> pd.DataFrame | None:
     global _cb_cache, _cb_cache_key
     ck = str(_CB_DATA_PATH)
     if _cb_cache is not None and _cb_cache_key == ck:

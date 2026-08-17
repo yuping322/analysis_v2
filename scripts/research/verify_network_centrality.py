@@ -17,11 +17,11 @@ import warnings
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified.evaluator import FactorEval
 
 from analysis_v2.core.cli_output import done, header, print_table, subheader, summary
 from analysis_v2.core.factor_cache import FactorCache
 from analysis_v2.core.symbols import get_stock_pool
-from analysis_v2.evaluation.unified.evaluator import FactorEval
 
 warnings.filterwarnings("ignore")
 logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")

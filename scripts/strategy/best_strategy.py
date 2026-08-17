@@ -560,8 +560,8 @@ def make_report(all_results: dict[str, dict], wf_results: dict | None,
             continue
         lines += [f"### {label}", ""]
         lines += [
-            f"| Metric | Value | EW Bench | CSI300 |",
-            f"|---|---|---|---|",
+            "| Metric | Value | EW Bench | CSI300 |",
+            "|---|---|---|---|",
             f"| Return | {m['total_return_pct']:+.2f}% | {m['ew_ret_pct']:+.2f}% | {m['cs_ret_pct']:+.2f}% |",
             f"| Sharpe | {m['sharpe']:.3f} | {m['ew_sharpe']:.3f} | {m['cs_sharpe']:.3f} |",
             f"| Sortino | {m['sortino']:.3f} | — | — |",
@@ -631,8 +631,8 @@ def make_report(all_results: dict[str, dict], wf_results: dict | None,
 
         lines += ["", "**Walk-Forward Summary**:", ""]
         lines += [
-            f"| Metric | VF20 (exclude 20%) | VF40 (exclude 40%) |",
-            f"|---|---|---|",
+            "| Metric | VF20 (exclude 20%) | VF40 (exclude 40%) |",
+            "|---|---|---|",
             f"| Mean excess vs EW | {exc_vf20:+.2f}% | {exc_vf40:+.2f}% |",
             f"| % windows positive | {pct_pos_vf20:.0f}% | {pct_pos_vf40:.0f}% |",
             f"| Total windows | {len(windows)} | {len(windows)} |",

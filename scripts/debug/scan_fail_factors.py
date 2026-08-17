@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import json
-import sys
 import time
 from pathlib import Path
 
-import pandas as pd
-
 from analysis_v2.core import FactorCache
+
 
 def main():
     results_tsv = Path(__file__).resolve().parent.parent.parent / "data_cache" / "temp" / "research" / "html_reports" / "summary" / "results.tsv"

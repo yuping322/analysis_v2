@@ -462,5 +462,5 @@ def compute_sentiment_panels(
     return panels
 
 
-class SentimentBatch(DefenseBatchFactor):  # noqa: F811
+class SentimentBatch(DefenseBatchFactor):
     _compute_panels = staticmethod(compute_sentiment_panels)

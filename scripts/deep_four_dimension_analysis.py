@@ -5,9 +5,15 @@
 3. 小盘暴露: 方向检验(统计显著性)
 4. 短线题材: 成交量/情绪因子的正反规律
 """
-import pandas as pd, numpy as np, os, warnings, sys, time
+import os
+import sys
+import time
+import warnings
 from pathlib import Path
-from collections import defaultdict
+
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -83,7 +89,7 @@ ind_rets_df = pd.DataFrame(industry_rets).sort_index().dropna(how="all", axis=1)
 ind_rets_full = ind_rets_df.reindex(c.index, method="ffill").fillna(0)
 
 # Define tech sectors
-tech_sectors = ["半导体", "软件开发", "IT服务", "计算机设备", "通信设备", "军工电子", 
+tech_sectors = ["半导体", "软件开发", "IT服务", "计算机设备", "通信设备", "军工电子",
                 "军工装备", "消费电子", "光学光电子", "元件", "电池", "光伏设备", "自动化设备",
                 "其他电子", "电子化学品", "电机", "电网设备"]
 tech_sectors_avail = [s for s in tech_sectors if s in ind_rets_full.columns]
@@ -167,7 +173,7 @@ for fname, fp in defense_factors.items():
         if len(ic_s) < 15: continue
         s = ic_summary(ic_s)
         ic_results[period] = (s["ic_mean"], s["ic_ir"], s["ic_positive_ratio"])
-    
+
     if ic_results:
         print(f"  {fname:<30s}  ", end="")
         for p in [1, 5, 10, 20]:
@@ -176,7 +182,7 @@ for fname, fp in defense_factors.items():
             else:
                 print(f"IC{p:2d}d= N/A         ", end="  ")
         print()
-        
+
         # Quintile spread
         for period in [5]:
             if period not in ic_results: continue
@@ -185,7 +191,7 @@ for fname, fp in defense_factors.items():
             fp_a = fp.loc[common_d]; fr_a = fr.loc[common_d]
             valid = fp_a.notna().any(axis=1)
             fp_a = fp_a[valid]; fr_a = fr_a[valid]
-            
+
             q1_rets, q5_rets = [], []
             for dt in fp_a.index[:60]:  # last 60 days
                 fv = fp_a.loc[dt].dropna()
@@ -253,7 +259,7 @@ for fname, fp in factor_candidates.items():
     valid = fp_a.notna().any(axis=1) & tb_a.notna().any(axis=1)
     fp_a = fp_a[valid]; tb_a = tb_a[valid]
     if len(fp_a) < 20: continue
-    
+
     try:
         ic_s = cross_sectional_ic(fp_a, tb_a, method="rank", min_stocks=30).dropna()
     except: continue
@@ -278,7 +284,7 @@ for fname, fp in factor_candidates.items():
     tech_fp = fp_last.iloc[tech_mask].dropna()
     non_tech_fp = fp_last.iloc[~tech_mask].dropna()
     if len(tech_fp) < 10 or len(non_tech_fp) < 10: continue
-    
+
     t_mean, n_mean = tech_fp.mean(), non_tech_fp.mean()
     diff = t_mean - n_mean
     from scipy.stats import mannwhitneyu
@@ -371,7 +377,7 @@ for fname, fp in vol_factors_to_test.items():
         fr_seg = fwd_rets[5].iloc[start:end]
         if len(fr_seg) > len(fp_seg):
             fr_seg = fr_seg.iloc[:len(fp_seg)]
-        
+
         common_d = fp_seg.index.intersection(fr_seg.index)
         if len(common_d) < 15: continue
         fp_a = fp_seg.loc[common_d]; fr_a = fr_seg.loc[common_d]
@@ -386,7 +392,7 @@ for fname, fp in vol_factors_to_test.items():
         print(f"    {label:8s}: IC5d={s['ic_mean']:+.4f}  IR={s['ic_ir']:+.4f}  PosRatio={s['ic_positive_ratio']:.3f}")
 
 # 2. Check if the pattern is: high vol = drawdown = buy the dip
-print("\n  ▶ 检验\"高换手=顶部\"假说:")
+print('\n  ▶ 检验"高换手=顶部"假说:')
 # Compute: today's vol abnormality vs next week's return
 for fname, fp in vol_factors_to_test.items():
     fr = fwd_rets[5]
@@ -394,18 +400,18 @@ for fname, fp in vol_factors_to_test.items():
     fp_a = fp.loc[common_d]; fr_a = fr.loc[common_d]
     valid = fp_a.notna().any(axis=1)
     fp_a = fp_a[valid]; fr_a = fr_a[valid]
-    
+
     # Use latest months
     fp_recent = fp_a.tail(60)
     fr_recent = fr_a.tail(60)
-    
+
     if len(fp_recent) < 20: continue
-    
+
     # Cross-sectional IC for recent period
     ic_s = cross_sectional_ic(fp_recent, fr_recent, method="rank", min_stocks=30).dropna()
     if len(ic_s) < 15: continue
     s = ic_summary(ic_s)
-    
+
     # Quantile analysis
     q1_q5 = []
     for dt in fp_recent.index[:min(40, len(fp_recent))]:

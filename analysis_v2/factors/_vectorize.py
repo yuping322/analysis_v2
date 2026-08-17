@@ -162,7 +162,7 @@ def vec_to_wide(
     ctx: Any,
     symbols: list[str],
     start_date: str | None,
-    name: str,  # noqa: ARG001  kept for API compat
+    name: str,
     **kwargs: Any,
 ) -> pd.DataFrame:
     """将向量化结果转为 wide DataFrame（index=date, columns=symbols）。

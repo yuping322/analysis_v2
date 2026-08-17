@@ -8,26 +8,13 @@ import resolution).
 
 from __future__ import annotations
 
-from analysis_v2.visualization.charts.strategy import (
-    plot_correlation_bar,
-    plot_market_sentiment,
-    plot_strategy_comparison,
-    plot_strategy_matrix,
-    plot_strategy_metrics,
-    plot_strategy_nav,
-    plot_summary_heatmap,
-)
-from analysis_v2.visualization.charts.factor_ic import (
-    plot_ic_autocorrelation,
-    plot_ic_cumulative,
-    plot_ic_decay,
-    plot_ic_distribution,
-    plot_ic_heatmap,
-    plot_ic_qq,
-    plot_ic_stats_heatmap,
-    plot_ic_timeseries,
-    plot_rolling_ic_stability,
-)
+# ------------------------------------------------------------------
+# Legacy matplotlib functions — loaded from the renamed _mpl_backend.py
+# (originally charts.py, but the charts/ package shadows that name).
+# ------------------------------------------------------------------
+import importlib.util
+import os
+
 from analysis_v2.visualization.charts.backtest import (
     plot_rolling_returns,
 )
@@ -44,6 +31,17 @@ from analysis_v2.visualization.charts.comparison import (
     plot_seasonal_box,
     plot_turnover_comparison,
 )
+from analysis_v2.visualization.charts.factor_ic import (
+    plot_ic_autocorrelation,
+    plot_ic_cumulative,
+    plot_ic_decay,
+    plot_ic_distribution,
+    plot_ic_heatmap,
+    plot_ic_qq,
+    plot_ic_stats_heatmap,
+    plot_ic_timeseries,
+    plot_rolling_ic_stability,
+)
 from analysis_v2.visualization.charts.research import (
     plot_category_cards,
     plot_category_pie,
@@ -53,6 +51,15 @@ from analysis_v2.visualization.charts.research import (
     plot_score_bar,
     plot_sharpe_comparison,
     plot_strategy_status,
+)
+from analysis_v2.visualization.charts.strategy import (
+    plot_correlation_bar,
+    plot_market_sentiment,
+    plot_strategy_comparison,
+    plot_strategy_matrix,
+    plot_strategy_metrics,
+    plot_strategy_nav,
+    plot_summary_heatmap,
 )
 from analysis_v2.visualization.charts.trade import (
     plot_duration_vs_pnl,
@@ -66,13 +73,6 @@ from analysis_v2.visualization.charts.utils import (
     setup_cjk_font,
     style_chart_axis,
 )
-
-# ------------------------------------------------------------------
-# Legacy matplotlib functions — loaded from the renamed _mpl_backend.py
-# (originally charts.py, but the charts/ package shadows that name).
-# ------------------------------------------------------------------
-import importlib.util
-import os
 
 _legacy_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "_mpl_backend.py")
 if os.path.isfile(_legacy_path):

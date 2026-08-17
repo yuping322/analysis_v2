@@ -30,7 +30,7 @@ import logging
 import sys
 import time
 import warnings
-from dataclasses import dataclass, asdict
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -195,8 +195,9 @@ def load_index_data(
     为 RSRS 计算加载从历史早期开始的完整数据，
     以避免标准化窗口数据不足的问题。
     """
-    import duckdb
     from datetime import datetime, timedelta
+
+    import duckdb
 
     s_dt = datetime.strptime(start, "%Y-%m-%d")
     # RSRS norm_window 需要足够的历史数据
@@ -517,7 +518,7 @@ def format_report(panel: pd.DataFrame, stats: dict[str, Any], threshold: Thresho
             f"- 最新钝化 RSRS: {rs['latest_passivation']:.4f}",
         ])
 
-    lines.append(f"\n## 配置参数\n")
+    lines.append("\n## 配置参数\n")
     for k, v in asdict(threshold).items():
         lines.append(f"- {k}: {v}")
 

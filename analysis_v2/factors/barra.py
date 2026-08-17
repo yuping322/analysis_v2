@@ -334,8 +334,8 @@ class MomentumFactor(FactorBase):
         halflife: int = 126,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.indicators.kernels.group_rolling import shift as _rshift
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+        from analysis_v2.indicators.kernels.group_rolling import shift as _rshift
 
         _provided = {}
         if start_date is None and kwargs.get("count") is None:
@@ -620,13 +620,13 @@ class CumulativeRangeFactor(FactorBase):
         window: int = 252,
         **kwargs,
     ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.indicators.kernels.group_rolling import (
             rolling_mean as _rm,
         )
         from analysis_v2.indicators.kernels.group_rolling import (
             shift as _rshift,
         )
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         _provided = {}
         if start_date is None and kwargs.get("count") is None:
@@ -716,13 +716,13 @@ class HistoricalSigmaFactor(FactorBase):
         window: int = 252,
         **kwargs,
     ) -> pd.DataFrame:
+        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
         from analysis_v2.indicators.kernels.group_rolling import (
             pct_change as _rpct,
         )
         from analysis_v2.indicators.kernels.group_rolling import (
             rolling_std as _rstd,
         )
-        from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
 
         _provided = {}
         if start_date is None and kwargs.get("count") is None:
@@ -1621,7 +1621,6 @@ __all__ = [
 # 年化版本在原版输出上 × sqrt(252)，将日波动率映射为年化波动率。
 # =====================================================================
 
-import numpy as np
 
 SQRT_252 = np.sqrt(252)
 

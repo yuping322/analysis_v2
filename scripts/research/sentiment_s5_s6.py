@@ -15,7 +15,8 @@ sentiment_s5_s6.py — 情绪周期 S5/S6 信号分析与组合
 
 from __future__ import annotations
 
-import json, os
+import json
+import os
 from datetime import datetime
 from pathlib import Path
 

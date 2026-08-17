@@ -1,9 +1,6 @@
 """为 phase_a_chip / phase_a_cpv 等无缓存目标因子提供现场算 helper。"""
 from __future__ import annotations
 
-from pathlib import Path
-
-import numpy as np
 import pandas as pd
 
 from analysis_v2.core import FactorCache

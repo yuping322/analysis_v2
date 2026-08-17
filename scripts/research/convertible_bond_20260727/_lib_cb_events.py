@@ -93,8 +93,8 @@ def compute_down_revision_returns(
                     "window": w,
                     "pre_ret": pre_ret,
                     "post_ret": post_ret,
-                    "n_pre": int(len(pre_arr)),
-                    "n_post": int(len(post_arr)),
+                    "n_pre": len(pre_arr),
+                    "n_post": len(post_arr),
                 }
             )
 
@@ -173,8 +173,8 @@ def compute_call_returns(
                     "window": w,
                     "pre_ret": pre_ret,
                     "post_ret": post_ret,
-                    "n_pre": int(len(pre_arr)),
-                    "n_post": int(len(post_arr)),
+                    "n_pre": len(pre_arr),
+                    "n_post": len(post_arr),
                 }
             )
 

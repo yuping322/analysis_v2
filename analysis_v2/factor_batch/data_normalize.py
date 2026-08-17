@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import warnings
+
 """输入/输出数据归一化
 
 提供三个核心函数：

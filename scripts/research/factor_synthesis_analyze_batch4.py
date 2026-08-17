@@ -3,14 +3,21 @@ Reads the new_batch4 scan CSV, filters to batch4 templates only,
 computes max_corr_existing for every passing candidate.
 """
 from __future__ import annotations
-import glob, logging, sys, time, warnings
+
+import glob
+import logging
+import sys
+import time
+import warnings
 from pathlib import Path
-import numpy as np, pandas as pd
+
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
-from analysis_v2.evaluation.statistics.composite.evaluation import fast_ic_eval_single
 from analysis_v2.factors.expression.evaluator import evaluate_panel_expression
 
 logger = logging.getLogger("batch4_analysis")
@@ -49,7 +56,7 @@ def load_panel(start,end,n_stocks=300,min_coverage=0.5):
     raw = pd.concat(parts,ignore_index=True).drop_duplicates(["date","symbol"])
     raw = raw.sort_values(["symbol","date"])
     raw["returns"] = raw.groupby("symbol")["close"].pct_change()
-    
+
     non_nan = raw.groupby("symbol")[RAW_FACTORS[0]].apply(lambda s:s.notna().sum())
     cov = raw.groupby("symbol")[RAW_FACTORS[0]].apply(lambda s:s.notna().mean())
     eligible = non_nan[(non_nan>=30)&(cov>=min_coverage)]
@@ -57,12 +64,12 @@ def load_panel(start,end,n_stocks=300,min_coverage=0.5):
     if n_stocks and len(good)>n_stocks: good = good[:n_stocks]
     raw = raw[raw["symbol"].isin(good)]
     raw = raw[(raw["date"]>=start)&(raw["date"]<=end)]
-    
+
     dates = sorted(raw["date"].unique())
     syms = sorted(raw["symbol"].unique())
-    panel = pd.DataFrame(0.0,index=dates,columns=syms,)
+    panel = pd.DataFrame(0.0,index=dates,columns=syms)
     panel.index.name="date"
-    
+
     raw_columns = {}
     for col in RAW_FACTORS+["returns"]:
         if col not in raw.columns:
@@ -100,14 +107,14 @@ def main():
     df = pd.read_csv(SCAN_CSV)
     sub = df[df["template"].isin(BATCH4_TPL)].copy()
     logger.info("Loaded %d/%d batch4 candidates",len(sub),len(df))
-    
+
     panel,raw_columns,returns = load_panel("2025-08-01","2025-12-31",n_stocks=300)
     existing = {c:raw_columns[c] for c in RAW_FACTORS if c in raw_columns and raw_columns[c] is not None}
     logger.info("Built %d existing factor panels",len(existing))
-    
+
     pass_ic = sub[(sub["ic_mean"].abs()>0.02)&(sub["ic_ir"].abs()>0.3)].copy()
     logger.info("Pass IC/ICIR: %d/%d",len(pass_ic),len(sub))
-    
+
     results = []
     t0 = time.time()
     for i,(_,row) in enumerate(pass_ic.iterrows()):
@@ -128,12 +135,12 @@ def main():
         })
         if (i+1)%20==0:
             logger.info("  [%d/%d] %.1f/s",i+1,len(pass_ic),(i+1)/(time.time()-t0+1e-6))
-    
+
     rdf = pd.DataFrame(results)
     logger.info("Done: %d candidates, %d novel",len(rdf),rdf["novel"].sum())
-    
+
     print(f"\n{'='*70}")
-    print(f"BATCH4 NOVELTY ANALYSIS RESULTS")
+    print("BATCH4 NOVELTY ANALYSIS RESULTS")
     print(f"{'='*70}")
     for tpl in BATCH4_TPL:
         tdf = rdf[rdf["template"]==tpl]
@@ -144,7 +151,7 @@ def main():
         print(f"\n{tpl:20s}: {n_novel}/{len(tdf)} novel (mean max_corr={tdf['max_corr_existing'].mean():.3f})")
         for _,r2 in tdf.iterrows():
             print(f"  {r2['seed_factor']:20s} IC={r2['ic_mean']:+.4f} ICIR={r2['ic_ir']:+.2f} max_corr={r2['max_corr_existing']:.3f} novel={r2['novel']}")
-    
+
     out_path = OUT_DIR / "factor_synthesis_new_batch4_analysis_full.csv"
     rdf.to_csv(out_path,index=False)
     logger.info("Saved to %s",out_path)

@@ -15,25 +15,25 @@ from .funnel import (
     find_bottleneck,
     render_funnel_ascii,
 )
+from .reporter import LifecycleReport, generate_lifecycle_report, render_report_ascii
 from .tracker import (
     StrategyLifecycleEntry,
     StrategyLifecycleTracker,
     StrategyStatus,
 )
-from .reporter import LifecycleReport, generate_lifecycle_report, render_report_ascii
 
 __all__ = [
-    "LifecycleConfig",
-    "Stage",
     "FunnelReport",
+    "LifecycleConfig",
+    "LifecycleReport",
+    "Stage",
     "StageBreakdown",
     "StrategyLifecycleEntry",
     "StrategyLifecycleTracker",
     "StrategyStatus",
-    "LifecycleReport",
     "compute_funnel",
     "find_bottleneck",
-    "render_funnel_ascii",
     "generate_lifecycle_report",
+    "render_funnel_ascii",
     "render_report_ascii",
 ]

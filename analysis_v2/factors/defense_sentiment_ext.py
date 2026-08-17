@@ -14,9 +14,7 @@
 from __future__ import annotations
 
 import logging
-import warnings
 
-import numpy as np
 import pandas as pd
 
 from ..core.config import WARMUP_MARGIN

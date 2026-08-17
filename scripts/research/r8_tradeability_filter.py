@@ -9,11 +9,13 @@ Questions:
 Output: data_cache/temp/reports/r8_tradeability/report.md
 """
 
-import pandas as pd
-import numpy as np
-import os
 import json
+import os
 import warnings
+
+import numpy as np
+import pandas as pd
+
 from analysis_v2.core import FactorCache
 
 warnings.filterwarnings("ignore")

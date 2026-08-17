@@ -28,7 +28,7 @@ if str(_ROOT) not in sys.path:
 
 from analysis_v2.core import FactorCache
 from analysis_v2.core.config import TEMP_EVALUATION_DIR
-from analysis_v2.core.run_context import init_run_context, get_run_context
+from analysis_v2.core.run_context import get_run_context, init_run_context
 from analysis_v2.evaluation.statistics.facade import FactorEval
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")

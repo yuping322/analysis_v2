@@ -73,7 +73,10 @@ def load_valuation_panels():
 
 # ── Backtest helper ──
 def run_bt(close_panel, factor, top_k=30, rebalance="weekly", direction="long", min_names=5):
-    from analysis_v2.backtesting.factor_strategy import FactorStrategyConfig, run_factor_strategy_backtest
+    from analysis_v2.backtesting.factor_strategy import (
+        FactorStrategyConfig,
+        run_factor_strategy_backtest,
+    )
     cfg = FactorStrategyConfig(top_k=top_k, rebalance=rebalance, direction=direction, min_names=max(1, min_names))
     bt = run_factor_strategy_backtest(close_panel, factor, config=cfg)
     r = bt.result

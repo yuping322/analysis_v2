@@ -265,6 +265,7 @@ def needs_recompute(date: str, factor_names: list[str], output_dir: str) -> list
 
 from .data import DEFAULT_DATA_DIR
 
+
 def _load_default_symbols() -> list[str]:
     """Load symbols from all_symbols.txt."""
     try:

@@ -1,6 +1,5 @@
 """品类分类规则 — 精确匹配 + 品类权重矩阵"""
 from __future__ import annotations
-from typing import Optional
 
 # ── 分类规则 (优先级从高到低) ──
 CATEGORY_RULES = [

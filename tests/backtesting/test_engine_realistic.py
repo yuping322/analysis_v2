@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from conftest import requires_vectorbt
+from tests.vectorbt_support import requires_vectorbt
 
 from analysis_v2.backtesting.engine import single_factor_backtest, _build_per_direction_fees
 from analysis_v2.backtesting.runner import BacktestRunner, BacktestConfig

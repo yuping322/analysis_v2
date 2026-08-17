@@ -22,11 +22,10 @@ from typing import Any
 import pandas as pd
 
 from .champion_certificate import (
-    ChampionCertificate,
     REQUIRED_GRADUATION_GATES,
+    ChampionCertificate,
 )
 from .champion_registry import (
-    DEFAULT_CHAMPIONS_DIR,
     ChampionRegistry,
 )
 

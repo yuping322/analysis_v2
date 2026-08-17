@@ -24,10 +24,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy import stats as sp_stats
+from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.core.factor_cache import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
 
 # ── Config ────────────────────────────────────────────────────────────────
 WARMUP = "2019-11-01"          # need 25 trading days before START for pct_change(25)
@@ -271,7 +270,7 @@ def _build_report(
     lines.append("")
     lines.append(f"- **Generated**: {datetime.now().strftime('%Y-%m-%d %H:%M')}")
     lines.append(f"- **Period**: {START} → {END} (warmup {WARMUP})")
-    lines.append(f"- **Universe**: All A-shares (liquid filter ≥ 50% coverage)")
+    lines.append("- **Universe**: All A-shares (liquid filter ≥ 50% coverage)")
     lines.append(f"- **Stocks in panel**: {universe_size}")
     lines.append(f"- **Trading days**: {n_dates}")
     lines.append("")
@@ -282,12 +281,12 @@ def _build_report(
     lines.append("- **Momentum factor**: `+close.pct_change(25)` (the original, for comparison)")
     lines.append("- **IC method**: Spearman rank IC (`FactorEval.ic(method='rank')`)")
     lines.append(f"- **Min stocks per cross-section**: {MIN_STOCKS}")
-    lines.append(f"- **Horizons**: IC over [5, 10, 20] days; IR over rolling [5, 10, 20] days")
+    lines.append("- **Horizons**: IC over [5, 10, 20] days; IR over rolling [5, 10, 20] days")
     lines.append("- **Decile portfolios**: rebalanced monthly, equal-weight, 10 deciles")
     lines.append("  - D1 = worst reversal (strongest momentum, lowest reversal factor value)")
     lines.append("  - D10 = best reversal (strongest reversal, highest reversal factor value)")
     lines.append("  - Long-short = D10 − D1")
-    lines.append(f"- **Transaction cost**: 0.1% per side = 0.2% round-trip (commission 5bp + stamp 5bp)")
+    lines.append("- **Transaction cost**: 0.1% per side = 0.2% round-trip (commission 5bp + stamp 5bp)")
     lines.append(f"- **Computation time**: {elapsed:.0f}s")
     lines.append("")
 
@@ -630,7 +629,7 @@ def main():
         encoding="utf-8",
     )
     print(f"  JSON: {OUT / 'result.json'}", file=sys.stderr)
-    print("", file=sys.stderr)
+    print(file=sys.stderr)
     print("=" * 78, file=sys.stderr)
     print(report, file=sys.stderr)
     print("=" * 78, file=sys.stderr)

@@ -33,6 +33,8 @@ logging.basicConfig(
 logger = logging.getLogger("complete_workflow")
 
 # ── 系统 API ──────────────────────────────────────────────────────────
+from analysis_v2.core.data_context import DataSourceContext
+
 from analysis_v2.backtesting import (
     compute_drawdown,
     mean_variance_optimization,
@@ -40,13 +42,16 @@ from analysis_v2.backtesting import (
     single_factor_backtest,
 )
 from analysis_v2.core.config import CACHE_DIR
-from analysis_v2.schemas import TABLES
 
 # For persistent caching
 from analysis_v2.core.store import StoreManager
-from analysis_v2.core.data_context import DataSourceContext
-from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator, FactorSpec, UnifiedConfig
+from analysis_v2.evaluation.reporting.unified import (
+    FactorSpec,
+    UnifiedConfig,
+    UnifiedEvaluator,
+)
 from analysis_v2.factors import FactorAPI
+from analysis_v2.schemas import TABLES
 from analysis_v2.visualization import MarkdownReportGenerator, plot_equity_curve
 
 

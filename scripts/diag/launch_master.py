@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """后台启动 master_fix_runner.sh 串行执行多个 category 修复。"""
-import os, subprocess, sys
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
@@ -20,6 +22,7 @@ log_dir = ROOT / "logs" / "factor_batch"
 log_dir.mkdir(parents=True, exist_ok=True)
 
 from datetime import datetime
+
 ts = datetime.now().strftime("%Y%m%d_%H%M%S")
 log_path = log_dir / f"master_{start}_{end}_{ts}.log"
 log_f = open(log_path, "w")

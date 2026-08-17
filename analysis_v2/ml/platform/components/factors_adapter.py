@@ -6,7 +6,7 @@ thin adapters that delegate to the canonical FactorRegistry / FactorPipeline.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pandas as pd
 

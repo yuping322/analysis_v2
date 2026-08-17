@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -32,7 +31,7 @@ def _discover_commodities() -> list[str]:
         return []
     return sorted([p.stem for p in _FUTURES_DIR.glob("*.parquet")])
 
-_panel_cache: Optional[dict] = None
+_panel_cache: dict | None = None
 
 
 def _load_futures_panels():

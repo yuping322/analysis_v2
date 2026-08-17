@@ -22,6 +22,7 @@ logger = logging.getLogger("factor_pool")
 
 
 from analysis_v2.core.fast_ic import fast_ic_eval
+
 # (ic_core imports removed — IC functions now live in core.fast_ic)
 
 
@@ -393,8 +394,8 @@ def candidates_to_unified(
         top_n: Number of top candidates to route.
         **ue_kwargs: Passed to UnifiedEvaluator.evaluate().
     """
-    from analysis_v2.evaluation.unified_types import FactorCertificate, FactorSpec
     from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
+    from analysis_v2.evaluation.unified_types import FactorCertificate, FactorSpec
 
     candidates = result.head(top_n)
     ue = UnifiedEvaluator()

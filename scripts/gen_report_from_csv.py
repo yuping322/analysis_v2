@@ -1,6 +1,6 @@
 """Generate final report from existing CSV results."""
+
 import pandas as pd
-from pathlib import Path
 
 df = pd.read_csv("data_cache/temp/research/unified_backtest_v2_20260706.csv")
 print(f"Total strategies: {len(df)}")
@@ -47,6 +47,7 @@ for g, grp in df.groupby("group"):
 # ── Market baseline ──
 # Use close panel from FactorCache
 from analysis_v2.core import FactorCache
+
 cache = FactorCache()
 close = cache.load_market_panel("2018-01-01","2025-12-31")["close"]
 cs = close.loc["2018-01-02":"2025-12-31"]

@@ -16,7 +16,6 @@ This will:
 """
 
 import logging
-import os
 import sys
 from pathlib import Path
 
@@ -30,13 +29,10 @@ logging.basicConfig(
     stream=sys.stdout,
 )
 
-from analysis_v2.evaluation.reporting.evaluate_defense_alpha_theme import evaluate_new_factors
-from analysis_v2.evaluation.statistics.eight_dimensions import (
-    add_eight_dim_composites,
-    evaluate_eight_dimensions,
-    EIGHT_DIMENSIONS,
+
+from analysis_v2.evaluation.reporting.evaluate_defense_alpha_theme import (
+    evaluate_new_factors,
 )
-from analysis_v2.evaluation.statistics.fast_batch_evaluator import load_raw_data
 
 
 def main():

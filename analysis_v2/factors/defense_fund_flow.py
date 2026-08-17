@@ -22,13 +22,11 @@ Defense 底仓 — 资金流因子
 from __future__ import annotations
 
 import logging
-import pathlib
 
 import numpy as np
 import pandas as pd
 
 from ..core.config import FACTOR_CACHE_DIR, WARMUP_MARGIN
-from .defense_panel_base import load_cached_factor_panel
 from .base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)

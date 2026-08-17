@@ -173,8 +173,9 @@ class CachedFactorAPI:
         end_date: str | None = None,
     ) -> FactorResult:
         """对缓存结果应用 forward-fill"""
-        from ...core.utils import forward_fill_to_calendar
         from analysis_v2.data.context import DataSourceContext
+
+        from ...core.utils import forward_fill_to_calendar
 
         try:
             ds = DataSourceContext.get_data_source()

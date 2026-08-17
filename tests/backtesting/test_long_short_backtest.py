@@ -12,7 +12,7 @@ import pytest
 
 from analysis_v2.backtesting.engine import single_factor_backtest
 
-from conftest import requires_vectorbt
+from tests.vectorbt_support import requires_vectorbt
 
 
 def _make_multi_symbol_ohlcv(

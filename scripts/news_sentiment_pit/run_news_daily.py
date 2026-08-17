@@ -29,7 +29,6 @@ import argparse
 import hashlib
 import json
 import logging
-import os
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -42,9 +41,11 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 from analysis_v2.core.config import CACHE_DIR, TEMP_DIR
 from analysis_v2.core.store import StoreManager
-from analysis_v2.data.news.raw_collector import RawNewsCollector, _norm_title, _md5
-from analysis_v2.data.news.entity_linking import link_news_to_stocks, stock_name_to_code
-from analysis_v2.data.news.sentiment_scorer import batch_score, aggregate_daily_sentiment
+from analysis_v2.data.news.entity_linking import link_news_to_stocks
+from analysis_v2.data.news.raw_collector import RawNewsCollector
+from analysis_v2.data.news.sentiment_scorer import (
+    batch_score,
+)
 from analysis_v2.schemas import TABLES
 
 _SH_TZ = timezone(timedelta(hours=8), name="Asia/Shanghai")

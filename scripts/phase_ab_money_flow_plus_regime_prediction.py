@@ -20,9 +20,9 @@ import warnings
 from datetime import datetime
 from pathlib import Path
 
+import lightgbm as lgb
 import numpy as np
 import pandas as pd
-import lightgbm as lgb
 from sklearn.metrics import accuracy_score
 
 warnings.filterwarnings("ignore")

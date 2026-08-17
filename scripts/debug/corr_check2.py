@@ -1,6 +1,7 @@
-from analysis_v2.core import FactorCache
-import pandas as pd
 import numpy as np
+import pandas as pd
+
+from analysis_v2.core import FactorCache
 
 cache = FactorCache()
 start, end = "2024-01-01", "2025-12-31"

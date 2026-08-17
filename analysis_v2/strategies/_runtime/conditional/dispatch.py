@@ -157,7 +157,10 @@ def generate_conditional(
             active_dates, common_cols
         ].values
 
-    from analysis_v2.strategies._runtime.selection import topk_equal_weights, apply_rebalance_mask
+    from analysis_v2.strategies._runtime.selection import (
+        apply_rebalance_mask,
+        topk_equal_weights,
+    )
 
     weights = topk_equal_weights(out_composite, top_k)
     # Apply cash_pct scaling post top-K (per-branch — simple approach: take

@@ -22,20 +22,11 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 # Ensure we can import from analysis_v2
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from analysis_v2.core import FactorCache
-from analysis_v2.core.config import TEMP_REPORTS_DIR
-from analysis_v2.ml.platform.components.factors.jq_factors import (
-    compute_jq_factor_panels,
-    JQ_FACTOR_REGISTRY,
-    FACTOR_PANEL_DEPS,
-    JQ_FACTOR_CATEGORIES,
-)
 from analysis_v2.ml.platform.components.strategy.jq_strategies import JQ_STRATEGIES
 from analysis_v2.ml.platform.components.strategy.strategy_registry import (
     ALL_STRATEGIES,
@@ -44,10 +35,20 @@ from analysis_v2.ml.platform.components.strategy.strategy_registry import (
     SINGLE_FACTOR_STRATEGIES,
     StrategyMeta,
 )
+
+from analysis_v2.core import FactorCache
+from analysis_v2.core.config import TEMP_REPORTS_DIR
+from analysis_v2.ml.platform.components.factors.jq_factors import (
+    JQ_FACTOR_CATEGORIES,
+    JQ_FACTOR_REGISTRY,
+    compute_jq_factor_panels,
+)
 from analysis_v2.ml.platform.components.strategy.comparison import (
     compare_all,
-    print_summary as comparison_print_summary,
     results_to_dataframe,
+)
+from analysis_v2.ml.platform.components.strategy.comparison import (
+    print_summary as comparison_print_summary,
 )
 
 logger = logging.getLogger(__name__)
@@ -179,7 +180,7 @@ def generate_markdown_report(
     lines.append("")
     lines.append(f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     lines.append("")
-    lines.append(f"## Configuration")
+    lines.append("## Configuration")
     lines.append("")
     lines.append(f"- Periods: {', '.join(p[0] for p in PERIODS)}")
     lines.append(f"- Rebalances: {', '.join(REBALANCES)}")
@@ -237,7 +238,7 @@ def generate_markdown_report(
         lines.append("")
 
     # IC Summary
-    lines.append(f"## IC Summary")
+    lines.append("## IC Summary")
     lines.append("")
     ic_data = {}
     for group_key in all_results:

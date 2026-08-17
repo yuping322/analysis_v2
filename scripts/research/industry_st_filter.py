@@ -7,10 +7,20 @@
   - 历史区间无 PIT 数据, STFilter 返回空集
 """
 from __future__ import annotations
-import argparse, importlib.util, json, sys, time, warnings
+
+import argparse
+import importlib.util
+import json
+import sys
+import time
+import warnings
 from datetime import datetime, timezone
 from pathlib import Path
-import duckdb, numpy as np, pandas as pd
+
+import duckdb
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 OUT_ROOT = Path("data_cache/temp/research")
 BASELINE_PARAMS = {"n_industries": 4, "top_k_per_industry": 5, "rebal_days": 10, "w_eps": 0.5}
@@ -105,7 +115,7 @@ def _split_windows(daily_ret):
     cur = start; wi = 0
     while cur < end:
         nxt = cur + pd.DateOffset(months=6)
-        if nxt > end: nxt = end
+        nxt = min(nxt, end)
         seg = dr.loc[cur:nxt]
         if len(seg) > 30:
             wi += 1
@@ -138,7 +148,7 @@ def _decide(baseline_w, with_st_w):
     if w05_w >= 0.0 and avg_delta >= -0.1:
         decision = f"KEEP (w05 {w05_b:.3f} -> {w05_w:.3f}, others Δ {avg_delta:+.3f})"
     elif w05_w > w05_b and avg_delta < -0.1:
-        decision = f"NO-OP (w05 + but others -)"
+        decision = "NO-OP (w05 + but others -)"
     else:
         decision = f"NO-GO (w05 {w05_b:.3f} -> {w05_w:.3f}, no improvement)"
     return decision, target

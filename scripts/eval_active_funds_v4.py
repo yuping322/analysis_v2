@@ -7,14 +7,12 @@ v4 主动基金评价器
 输出: output/active_fund_v4_scores.csv (中间数据)
       output/active_fund_v4_report.md (格式化报告章节)
 """
-import akshare as ak
-import pandas as pd
-import numpy as np
+import os
 import time
-import os, sys
-import re
-from datetime import datetime
-from typing import Optional, Dict, Any
+
+import akshare as ak
+import numpy as np
+import pandas as pd
 
 # ── 配置 ──
 OUTPUT_CSV = "output/active_fund_v4_scores.csv"
@@ -164,7 +162,7 @@ CURATED_FUNDS = [
 class FundEvaluatorV4:
     """v4 多维度打分"""
 
-    def fetch(self, fund_code: str) -> Optional[pd.DataFrame]:
+    def fetch(self, fund_code: str) -> pd.DataFrame | None:
         """获取雪球业绩数据"""
         try:
             df = ak.fund_individual_achievement_xq(fund_code)
@@ -424,7 +422,7 @@ def format_report(results):
 
     # 统计
     scores = [r['score'] for r in valid]
-    lines.append(f"\n**统计摘要**")
+    lines.append("\n**统计摘要**")
     lines.append(f"- 有效样本: {len(valid)}/{len(results)} 只")
     lines.append(f"- v4评分: 最高 {max(scores):.1f} | 最低 {min(scores):.1f} | 中位数 {np.median(scores):.1f}")
 
@@ -475,7 +473,6 @@ def format_report(results):
 # Main
 # ═══════════════════════════════════════════════
 if __name__ == '__main__':
-    import sys
 
     # 先取管理人信息
     print("加载基金列表...")

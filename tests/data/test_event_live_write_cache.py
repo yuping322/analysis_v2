@@ -82,7 +82,7 @@ class TestDefensePanelBaseDoesNotWriteCache:
 class TestEventLiveWriteToCacheIsAtomic:
     def test_write_uses_atomic_parquet(self, tmp_path, monkeypatch):
         """_write_to_cache 必须经过 write_atomic_parquet，而不是裸 to_parquet。"""
-        import analysis_v2.data.event_live as event_live
+        from analysis_v2.data import event_live
 
         monkeypatch.setattr(event_live, "CACHE_DIR", tmp_path)
 
@@ -118,7 +118,7 @@ class TestEventLiveWriteToCacheIsAtomic:
         （只检查函数体语句，不检查 docstring 里提及旧写法的说明文字）。"""
         import ast
 
-        import analysis_v2.data.event_live as event_live
+        from analysis_v2.data import event_live
 
         src = inspect.getsource(event_live._write_to_cache)
         tree = ast.parse(src)

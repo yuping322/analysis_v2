@@ -31,10 +31,10 @@ from datetime import datetime
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.core import FactorCache
 from analysis_v2.core.config import CACHE_DIR
-from analysis_v2.evaluation.unified import FactorEval
 
 # 9 个在 2024-01-01 ~ 2026-06-01 全部有完整覆盖率的因子
 FACTORS: list[str] = [
@@ -292,7 +292,7 @@ def build_strategies(cache: FactorCache, eval_engine: FactorEval):
     # ── 各状态平均权重 ──
     sw: dict[str, dict[str, float]] = {"high_vol": {}, "low_vol": {}}
     for state in ("high_vol", "low_vol"):
-        sums = {k: 0.0 for k in FACTORS}
+        sums = dict.fromkeys(FACTORS, 0.0)
         cnt = 0
         for d, w in fuzzy_w.items():
             st = regime_aligned.loc[d]

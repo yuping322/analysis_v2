@@ -120,7 +120,7 @@ print(f"  HS300 constituents found: {len(hs300)}, available in data: {len(common
 close = close_all[common].dropna(how="all", axis=1)
 
 # ── 2. Compute BBI ratios ──────────────────────────────────
-print(f"\n[2] Computing BBI ratios...")
+print("\n[2] Computing BBI ratios...")
 bbi_std = compute_bbi_ratio(close, BBI_STD_WINDOWS)
 bbi_fib = compute_bbi_ratio(close, BBI_FIB_WINDOWS)
 
@@ -132,7 +132,7 @@ print(f"  Standard BBI:   {bbi_std.shape}")
 print(f"  Fibonacci BBI:  {bbi_fib.shape}")
 
 # ── Analysis 1: IC of BBI ratio ────────────────────────────
-print(f"\n[3] Analysis 1: IC of BBI ratio vs forward returns...")
+print("\n[3] Analysis 1: IC of BBI ratio vs forward returns...")
 
 
 def compute_bbic_ic(bbi: pd.DataFrame, close_p: pd.DataFrame, fwd_periods: list[int]) -> dict:
@@ -173,7 +173,7 @@ ic_std = compute_bbic_ic(bbi_std, close, [5, 10, 20])
 ic_fib = compute_bbic_ic(bbi_fib, close, [5, 10, 20])
 
 # ── Analysis 2: BBI as timing filter on momentum ──────────
-print(f"\n[4] Analysis 2: BBI as timing filter...")
+print("\n[4] Analysis 2: BBI as timing filter...")
 
 
 def backtest_bbi_timing(
@@ -251,7 +251,7 @@ bt_results["HS300_BH"] = {
 }
 
 # ── Analysis 3: BBI for ETF selection ──────────────────────
-print(f"\n[5] Analysis 3: BBI for ETF selection...")
+print("\n[5] Analysis 3: BBI for ETF selection...")
 
 # Load ETF data
 from pathlib import Path as PPath
@@ -354,7 +354,7 @@ else:
     etf_results = {}
 
 # ── Analysis 4: Signal overlap ─────────────────────────────
-print(f"\n[6] Analysis 4: BBI signal overlap analysis...")
+print("\n[6] Analysis 4: BBI signal overlap analysis...")
 
 fwd_5d = close.pct_change(5).shift(-5)
 sig_records = []
@@ -386,7 +386,7 @@ for dt in bbi_std.index:
 sig_df = pd.DataFrame(sig_records)
 
 # ── Generate Report ────────────────────────────────────────
-print(f"\n[7] Generating report...")
+print("\n[7] Generating report...")
 
 # --- IC table ---
 def ic_table(ic_data: dict, label: str) -> str:
@@ -517,7 +517,7 @@ for label, ic_data in [("标准 BBI", ic_std), ("Fibonacci BBI", ic_fib)]:
         report += "选股能力较弱."
     report += "\n"
 
-report += f"""
+report += """
 ### 择时滤网结论
 """
 
@@ -538,7 +538,7 @@ else:
     report += "- ❌ Fibonacci BBI 多头滤网对动量选股无明显提升\n"
 
 if etf_results:
-    report += f"""
+    report += """
 ### ETF 选择结论
 """
     etf_std = etf_results["ETF_Std_BBI"]["ann_ret"]
@@ -556,7 +556,7 @@ report += f"""
 - BBI 与未来收益的一致性: {fmt_pct(sig_df['agree_pct'].mean())}
 """
 
-report += f"""
+report += """
 ---
 *报告由 scripts/research/r5_bbi_applicability.py 自动生成*
 *数据来源: FactorCache (行情), ETF hist 数据*
@@ -572,13 +572,13 @@ print("\n")
 print("=" * 65)
 print("KEY FINDINGS SUMMARY")
 print("=" * 65)
-print(f"\n[Analysis 1: IC]")
+print("\n[Analysis 1: IC]")
 print(f"  {'BBI Type':<20} {'5d IC':<10} {'10d IC':<10} {'20d IC':<10} {'5d IR':<10}")
 print(f"  {'-'*55}")
 for name, ic in [("Standard", ic_std), ("Fibonacci", ic_fib)]:
     print(f"  {name:<20} {fmt_num(ic[5]['mean_ic']):<10} {fmt_num(ic[10]['mean_ic']):<10} {fmt_num(ic[20]['mean_ic']):<10} {fmt_num(ic[5]['ir']):<10}")
 
-print(f"\n[Analysis 2: Timing Filter]")
+print("\n[Analysis 2: Timing Filter]")
 print(f"  {'Strategy':<25} {'Ann Ret':<12} {'Sharpe':<10} {'Max DD':<12}")
 print(f"  {'-'*59}")
 for k in ["HS300_BH", "Standard_none", "Standard_bull", "Fibonacci_none", "Fibonacci_bull"]:
@@ -586,14 +586,14 @@ for k in ["HS300_BH", "Standard_none", "Standard_bull", "Fibonacci_none", "Fibon
     print(f"  {k:<25} {fmt_pct(d['ann_ret']):<12} {fmt_num(d['sharpe']):<10} {fmt_pct(d['max_dd']):<12}")
 
 if etf_results:
-    print(f"\n[Analysis 3: ETF Selection]")
+    print("\n[Analysis 3: ETF Selection]")
     print(f"  {'Strategy':<25} {'Ann Ret':<12} {'Sharpe':<10} {'Max DD':<12}")
     print(f"  {'-'*59}")
     for k in ["ETF_EW_Benchmark", "ETF_Std_BBI", "ETF_Fib_BBI", "ETF_Momentum"]:
         d = etf_results[k]
         print(f"  {k:<25} {fmt_pct(d['ann_ret']):<12} {fmt_num(d['sharpe']):<10} {fmt_pct(d['max_dd']):<12}")
 
-print(f"\n[Analysis 4: Signal Overlap]")
+print("\n[Analysis 4: Signal Overlap]")
 print(f"  Avg daily BBI bullish ratio: {fmt_pct(sig_df['bullish_pct'].mean())}")
 print(f"  BBI vs fwd ret agreement:    {fmt_pct(sig_df['agree_pct'].mean())}")
 print(f"  BBI bullish → fwd positive:  {fmt_pct((sig_df['bb'] / (sig_df['bb'] + sig_df['bm'] + 1e-10)).mean())}")

@@ -194,7 +194,7 @@ def compute_industry_ic(
                 ic5d=float(ic.mean()),
                 ir5d=ir,
                 tstat5d=t,
-                n_dates=int(len(ic)),
+                n_dates=len(ic),
             )
         )
     return results
@@ -240,7 +240,7 @@ def compute_overall_ic(
             "mean_ic": float(ic.mean()),
             "ir": float(ic.mean() / ic.std(ddof=1)) if ic.std(ddof=1) > 0 else np.nan,
             "t_stat": float(stats.ttest_1samp(ic, 0).statistic) if len(ic) >= 5 else np.nan,
-            "n_dates": int(len(ic)),
+            "n_dates": len(ic),
         }
     return out
 
@@ -571,14 +571,14 @@ def main() -> None:
     w("# R9 - Within-Industry Reversal (20d, monthly rebalance)")
     w("")
     w(f"- Period: **{START} ~ {END}**")
-    w(f"- Universe: all A-shares with SW L1 classification")
-    w(f"- Reversal factor: `reversal_20 = -close.pct_change(20)`  (positive = recent loser)")
-    w(f"- Forward horizon: **5d**")
+    w("- Universe: all A-shares with SW L1 classification")
+    w("- Reversal factor: `reversal_20 = -close.pct_change(20)`  (positive = recent loser)")
+    w("- Forward horizon: **5d**")
     w(f"- Industry min stock count: {MIN_INDUSTRY_STOCKS}")
     w(f"- Within-industry L/S: long top {LS_TOP_PCT:.0%} / short bottom {LS_BOT_PCT:.0%}, "
       f"**monthly** rebalance")
-    w(f"- Cross-industry composite: top-3 industries by L/S Sharpe × top-3 reversal stocks each,"
-      f" equal-weight 9 positions, monthly rebalance")
+    w("- Cross-industry composite: top-3 industries by L/S Sharpe × top-3 reversal stocks each,"
+      " equal-weight 9 positions, monthly rebalance")
     w("")
     w("## 1. Data Coverage")
     w("")

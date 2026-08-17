@@ -1,6 +1,10 @@
 """Test individual factors on 2024 data via QuantGPT backtest"""
-import sys, time, numpy as np, pandas as pd
+import sys
+import time
 from pathlib import Path
+
+import pandas as pd
+
 sys.path.insert(0, '/Users/fengzhi/Downloads/git2/QuantGPT')
 from quantgpt.infra.task_executor import _run_backtest_precomputed_in_process
 from quantgpt.strategy._grading import grade_aplus

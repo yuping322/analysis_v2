@@ -5,7 +5,8 @@ N=2000 / N=5000 同口径对比 2018-2025 | 20d调仓 | 等权Top-100
 
 from __future__ import annotations
 
-import json, time, sys
+import json
+import time
 from pathlib import Path
 
 import numpy as np
@@ -18,14 +19,8 @@ REBAL = 20
 
 P1_W = {"prod_amt_std": 1/6, "prod_pv_anomaly_std": 1/6, "prod_vol_mean_decline": 1/6,
         "prod_close_rank_std": 1/6, "prod_amp_vol_std": 1/6, "prod_indneut_ret_amt_std": 1/6}
-P3_W = {**{k:0.14167 for k in P1_W}, "prod_reversal_5d":0.075, "prod_low_turnover_20d":0.075}
-P4_W = {k:0.04 for k in ["prod_amt_std","prod_pv_anomaly_std","prod_vol_mean_decline",
-    "prod_close_rank_std","prod_vwap_price_std","prod_pv_neg_corr_10d","prod_amp_vol_std",
-    "prod_delta_pv_neg_corr","prod_indneut_ret_amt_std","prod_close_std","prod_ret_amt_std",
-    "prod_intraday_ret_std","prod_rel_volume_momentum","prod_vwap_deviation_decay",
-    "prod_low_close_var","prod_low_volume_var","prod_volume_amplitude","prod_ret_vol_combo",
-    "prod_vwap_vol_combo","prod_indneut_pv_neg_corr","prod_indneut_price_momentum",
-    "prod_indneut_ret_vol"]}
+P3_W = {**dict.fromkeys(P1_W, 0.14167), "prod_reversal_5d":0.075, "prod_low_turnover_20d":0.075}
+P4_W = dict.fromkeys(["prod_amt_std", "prod_pv_anomaly_std", "prod_vol_mean_decline", "prod_close_rank_std", "prod_vwap_price_std", "prod_pv_neg_corr_10d", "prod_amp_vol_std", "prod_delta_pv_neg_corr", "prod_indneut_ret_amt_std", "prod_close_std", "prod_ret_amt_std", "prod_intraday_ret_std", "prod_rel_volume_momentum", "prod_vwap_deviation_decay", "prod_low_close_var", "prod_low_volume_var", "prod_volume_amplitude", "prod_ret_vol_combo", "prod_vwap_vol_combo", "prod_indneut_pv_neg_corr", "prod_indneut_price_momentum", "prod_indneut_ret_vol"], 0.04)
 P4_W["prod_vol_exchange_ratio"]=0.06; P4_W["prod_fund_flow_corr"]=0.06
 P5_F = ["prod_amt_std","prod_ret_vol_combo","prod_pv_neg_corr_10d","prod_close_rank_std",
         "prod_indneut_ret_vol","prod_low_volume_var","prod_vol_mean_decline",

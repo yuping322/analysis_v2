@@ -70,7 +70,7 @@ W_D5 = 10
 def classify_factor(name: str, meta: dict | None) -> tuple[str, str]:
     """根据因子名字和 registry meta 归 class / subclass。"""
     if name in LABEL_NAMES or name.startswith("label_") or name.startswith("target_"):
-        return "label", name.split("_")[0] if "_" in name else "label"
+        return "label", name.split("_", maxsplit=1)[0] if "_" in name else "label"
     if name in META_NAMES:
         return "meta_data", name
     if name.startswith("dt_") or name.startswith("block_deal_") or name.startswith("dragon_tiger_"):
@@ -96,7 +96,7 @@ def classify_factor(name: str, meta: dict | None) -> tuple[str, str]:
         return "derived_alpha", "emac"
     if name.startswith("cr_") or name in {"cr10", "cr20", "cr60"}:
         return "derived_alpha", "cr"
-    if name in {"rsi", "mfi14", "mfi", "mfi14", "obv_slope"} or name.startswith("rsi"):
+    if name in {"rsi", "mfi14", "mfi", "obv_slope"} or name.startswith("rsi"):
         return "derived_alpha", "classic_ta"
     if name in {"gold_vol", "gold_ts_momentum", "fx_vol", "oil_vol",
                  "agriculture_forestry_fishery", "cpi_yoy", "pmi"} or \
@@ -251,7 +251,9 @@ _GLOBAL: dict = {}
 
 def _init_worker(start: str, end: str, fe_lookup_slim: dict | None = None) -> None:
     from analysis_v2.core import FactorCache
-    from analysis_v2.evaluation.statistics.audit import run_lookahead_audit  # noqa: F401  (提前 import 触发模块加载)
+    from analysis_v2.evaluation.statistics.audit import (
+        run_lookahead_audit,
+    )
     _GLOBAL["lookahead_audit"] = run_lookahead_audit
     cache = FactorCache()
     ohlcv = cache.load_market_panel(start, end)
@@ -271,8 +273,8 @@ def _process_one(factor_name: str) -> dict:
     rets_t1 = _GLOBAL["rets_t1"]
     rets_t0 = _GLOBAL["rets_t0"]
     close = _GLOBAL["close"]
-    from analysis_v2.factors.base import FactorRegistry
     from analysis_v2.evaluation.statistics.audit import classify_factor
+    from analysis_v2.factors.base import FactorRegistry
     rec: dict = {"factor": factor_name}
 
     # 拉注册信息
@@ -313,7 +315,7 @@ def _process_one(factor_name: str) -> dict:
     # 拉面板
     try:
         f = cache.get(factor_name, START, END)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         rec["error"] = f"load_fail: {type(e).__name__}: {e}"
         rec["d2_score"] = 2
         return rec
@@ -468,7 +470,7 @@ def render_html(df: pd.DataFrame, out_path: Path) -> None:
             elif c == "lookahead_score":
                 cell = f'<td style="background:{color};color:#fff;font-weight:bold">{v}</td>'
             elif c == "sign_flip" and bool(v):
-                cell = f'<td style="color:#dc3545;font-weight:bold">Y</td>'
+                cell = '<td style="color:#dc3545;font-weight:bold">Y</td>'
             elif c == "d1_score" and int(v) >= 2:
                 cell = f'<td style="color:#dc3545;font-weight:bold">{v}</td>'
             elif c == "d2_score" and int(v) >= 2:
@@ -480,11 +482,10 @@ def render_html(df: pd.DataFrame, out_path: Path) -> None:
             elif c == "expr_str" and v:
                 s = str(v)[:80]
                 cell = f"<td title='{str(v).replace(chr(39), '')}'>{s}</td>"
+            elif pd.isna(v):
+                cell = "<td></td>"
             else:
-                if pd.isna(v):
-                    cell = "<td></td>"
-                else:
-                    cell = f"<td>{v}</td>"
+                cell = f"<td>{v}</td>"
             row.append(cell)
         rows_html.append("<tr>" + "".join(row) + "</tr>")
 
@@ -661,8 +662,8 @@ def render_report(
     lines.append(f"- **event_flow 类 critical**: {len(crit_event)} 个 — 需逐因子 PIT audit，检查事件聚合窗口是否含未来信息")
     lines.append(f"- **derived_alpha 类 critical**: {len(crit_alpha)} 个 — 需复核表达式与面板对齐方向")
     lines.append(f"- **derived_alpha 类 high**: {len(high_alpha)} 个 — 抽样 IC shift 验证")
-    lines.append(f"- **macro_factor + n_dates<30**: 直接设 min_dates_ic>=30 门槛即可")
-    lines.append(f"- **lag 家族反号**: 已在 §5 表中标识，需独立 audit 面板构建路径")
+    lines.append("- **macro_factor + n_dates<30**: 直接设 min_dates_ic>=30 门槛即可")
+    lines.append("- **lag 家族反号**: 已在 §5 表中标识，需独立 audit 面板构建路径")
     lines.append("")
 
     out_path.write_text("\n".join(lines), encoding="utf-8")
@@ -726,7 +727,7 @@ def main() -> int:
         for i, n in enumerate(factor_names):
             try:
                 rec = _process_one(n)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 rec = {"factor": n, "error": f"top_level: {type(e).__name__}: {e}"}
             rows.append(rec)
             if (i + 1) % 25 == 0:
@@ -747,7 +748,7 @@ def main() -> int:
                 i, n = futures[f], factor_names[futures[f]]
                 try:
                     rec = f.result()
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:
                     rec = {"factor": n, "error": f"top_level: {type(e).__name__}: {e}"}
                 rows.append(rec)
                 done += 1

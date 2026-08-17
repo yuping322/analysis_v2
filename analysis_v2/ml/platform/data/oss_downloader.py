@@ -13,8 +13,6 @@ from pathlib import Path
 import oss2
 from dotenv import load_dotenv
 
-from analysis_v2.core.config import PROJECT_ROOT
-
 # 配置日志
 LOGGER = logging.getLogger(__name__)
 

@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-import sys
 import numpy as np
 import pandas as pd
 
@@ -149,7 +148,7 @@ def part3_dimension_coverage(df: pd.DataFrame, alpha_res: pd.DataFrame, tf_res: 
         "BEAR": df[df["regime_roc20_trend"].isin(["STRONG_BEAR", "BEAR"])],
         "SIDEWAYS": df[df["regime_roc20_trend"] == "SIDEWAYS"],
     }
-    print(f"\n  各市况下维度表现 (近 20 日 mean excess %):")
+    print("\n  各市况下维度表现 (近 20 日 mean excess %):")
     print(f"  {'维度':<24s} {'BULL':>10s} {'BEAR':>10s} {'SIDEWAYS':>10s} {'差异':>10s}")
     print("  " + "-" * 70)
     for dim in ALL_13:
@@ -166,7 +165,7 @@ def part3_dimension_coverage(df: pd.DataFrame, alpha_res: pd.DataFrame, tf_res: 
     print("         🟡 差异 0.2-0.5 = 中度差异, 单独使用风险可控")
     print("         🟢 差异 < 0.2 = 跨市况稳定, 维度本身已具备防御性")
 
-    print(f"\n\n  缺失的 6 个潜在维度及优先级:")
+    print("\n\n  缺失的 6 个潜在维度及优先级:")
     print(f"  {'优先级':<6s} {'维度':<28s} {'价值':<30s} {'现状':<25s}")
     print("  " + "-" * 95)
     for name, prio, value, status in missing_dims:

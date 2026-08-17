@@ -29,21 +29,21 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-
 from analysis_v2.ml.platform.components.strategy.strategy_registry import (
     ALL_STRATEGIES,
     BT_PERIODS,
 )
-from analysis_v2.ml.platform.components.strategy.comparison import (
-    compare_all,
-    results_to_dataframe,
+
+from analysis_v2.ml.platform.components.factors.baseline_factors import (
+    compute_baseline_factor_panels,
 )
 from analysis_v2.ml.platform.components.factors.jq_factors import (
     JQ_FACTOR_CATEGORIES,
     compute_jq_factor_panels,
 )
-from analysis_v2.ml.platform.components.factors.baseline_factors import (
-    compute_baseline_factor_panels,
+from analysis_v2.ml.platform.components.strategy.comparison import (
+    compare_all,
+    results_to_dataframe,
 )
 from analysis_v2.ml.platform.data.data_adapter import (
     compute_all_factors_b,
@@ -263,7 +263,7 @@ def build_comparison_report(
             top10_pretty["annual_return"] = top10_pretty["annual_return"].map("{:+.2%}".format)
         if "max_drawdown" in present:
             top10_pretty["max_drawdown"] = top10_pretty["max_drawdown"].map("{:.2%}".format)
-        lines.append(f"**Top 10**:\n")
+        lines.append("**Top 10**:\n")
         lines.append(top10_pretty.to_markdown(index=False))
         lines.append("")
 
@@ -275,7 +275,7 @@ def build_comparison_report(
             bottom5_pretty["annual_return"] = bottom5_pretty["annual_return"].map("{:+.2%}".format)
         if "max_drawdown" in present:
             bottom5_pretty["max_drawdown"] = bottom5_pretty["max_drawdown"].map("{:.2%}".format)
-        lines.append(f"**Bottom 5**:\n")
+        lines.append("**Bottom 5**:\n")
         lines.append(bottom5_pretty.to_markdown(index=False))
         lines.append("")
 
@@ -324,7 +324,7 @@ def build_comparison_report(
             lines.append("")
 
     # IC summary if available
-    if "_ic_meta" in results and results["_ic_meta"]:
+    if results.get("_ic_meta"):
         lines.append("## 因子IC分析\n")
         ic_rows = []
         for fname, metrics in sorted(results["_ic_meta"].items()):
@@ -493,7 +493,7 @@ def main():
     (latest_dir / "path.txt").write_text(str(output_dir.resolve()))
     (latest_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False))
     # latest index md
-    idx = f"# Compare-All Latest\n\n"
+    idx = "# Compare-All Latest\n\n"
     idx += f"- run_id: `{output_dir.name}`\n"
     idx += f"- timestamp: {manifest.get('timestamp', '?')}\n"
     idx += f"- group: {args.group}\n"
@@ -505,7 +505,7 @@ def main():
     # ── Summary ──────────────────────────────────────────────────────
     sep = "=" * 72
     print(f"\n{sep}")
-    print(f"  策略对比完成")
+    print("  策略对比完成")
     print(f"  • {n_strats} 个策略 × {len(args.rebalances)} 种调仓频率 × {len(BT_PERIODS)} 个周期")
     print(f"  • 总用时: {total_time:.1f}s")
     if not df.empty:

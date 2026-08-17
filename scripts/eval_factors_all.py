@@ -25,14 +25,19 @@ import sys
 import time
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from analysis_v2.evaluation.statistics.factor_correlation import (
+    compute_factor_correlation,
+)
+from analysis_v2.evaluation.statistics.factor_returns import (
+    compute_factor_returns,
+    print_returns_report,
+)
+
 from analysis_v2.evaluation.statistics.enhanced_metrics import compute_enhanced_metrics
-from analysis_v2.evaluation.statistics.factor_returns import compute_factor_returns, print_returns_report
-from analysis_v2.evaluation.statistics.factor_correlation import compute_factor_correlation
 
 logger = logging.getLogger(__name__)
 

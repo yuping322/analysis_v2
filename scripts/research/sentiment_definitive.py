@@ -15,7 +15,8 @@ sentiment_definitive.py — 情绪周期全信号最终分析（修复所有已�
 
 from __future__ import annotations
 
-import json, os, time
+import json
+import os
 from datetime import datetime
 from pathlib import Path
 
@@ -106,7 +107,7 @@ con.execute(f"""
     )
     SELECT * FROM with_lead
 """)
-print(f"  Base view created.")
+print("  Base view created.")
 
 # ═══════════════════════════════════════════════════════════════════
 # 1. S1 — PREMIUM MOMENTUM (forward-looking)

@@ -13,16 +13,16 @@
 from __future__ import annotations
 
 import glob
+import hashlib
 import logging
 import time
 from pathlib import Path
 
-import numpy as np
-import pandas as pd
-
 # ── Factor fallback from market_data ──
 from typing import Any
-import hashlib
+
+import numpy as np
+import pandas as pd
 
 logger = logging.getLogger(__name__)
 
@@ -743,7 +743,7 @@ def _load_factor_panels(
         valid = panels[f].notna().mean().mean()
         nan_ratios[f] = float(1.0 - valid)
     _DATA_QUALITY_CACHE["nan_ratios"] = nan_ratios
-    
+
     # Number of factors with NaN > 50%
     high_nan = [k for k, v in nan_ratios.items() if v > 0.5]
     _DATA_QUALITY_CACHE["high_nan_factors"] = high_nan
@@ -1160,7 +1160,7 @@ def _load_ohlcv_for_dates(
     base = Path(cache_dir) / "market_data" / "daily" / "stock_daily"
     if not base.exists():
         return pd.DataFrame()
-    
+
     # 走 FactorCache.load_market_panel（统一入口，避免遍历 date= 分区）
     from analysis_v2.core import FactorCache
     cache = FactorCache()
@@ -1185,7 +1185,7 @@ def _load_ohlcv_for_dates(
         records.append(row)
     if not records:
         return pd.DataFrame()
-    
+
     raw = pd.concat(records, ignore_index=True)
     raw["date"] = pd.to_datetime(raw["date"])
     return raw.set_index(["date", "symbol"])
@@ -1213,37 +1213,37 @@ def _compute_factors_from_ohlcv(
     """
     if ohlcv.empty:
         return pd.DataFrame()
-    
+
     symbols = ohlcv.index.get_level_values("symbol").unique()
     result = {}
-    
+
     for sym in symbols:
         try:
             sdf = ohlcv.xs(sym, level="symbol").sort_index()
         except (KeyError, ValueError):
             continue
-        
+
         if len(sdf) < 5:
             continue
-        
+
         # Provide last available price
         close = sdf["close"].iloc[-1]
         vol = sdf["volume"].iloc[-1] if "volume" in sdf.columns else 0
-        
+
         # Daily returns from change_pct (already in %)
         daily_ret = sdf["change_pct"].dropna().values
-        
+
         # — Risk Factors —
         vol20 = float(np.nanstd(daily_ret[-20:])) if len(daily_ret) >= 20 else np.nan
         vol60 = float(np.nanstd(daily_ret[-60:])) if len(daily_ret) >= 60 else np.nan
-        
+
         # downside_risk: semi-deviation
         neg_rets = daily_ret[daily_ret < 0]
         dr = float(np.nanstd(neg_rets[-20:])) if len(neg_rets) >= 5 and len(daily_ret) >= 20 else np.nan
-        
+
         # VaR 95% over 20d
         var95 = float(np.percentile(daily_ret[-20:], 5)) if len(daily_ret) >= 20 else np.nan
-        
+
         # Max drawdown over 20d
         if len(daily_ret) >= 20:
             cum_ret = np.cumprod(1 + daily_ret[-20:] / 100)
@@ -1252,12 +1252,12 @@ def _compute_factors_from_ohlcv(
             mdd = float(np.min(dd))
         else:
             mdd = np.nan
-        
+
         # — Price Momentum —
         closes = sdf["close"].values
         price_1m = float((closes[-1] / closes[max(0, len(closes)-22)] - 1) * 100) if len(closes) >= 22 else np.nan
         price_3m = float((closes[-1] / closes[max(0, len(closes)-63)] - 1) * 100) if len(closes) >= 63 else np.nan
-        
+
         # plrc: simple linear regression slope over windows
         def _slope(vals, w):
             if len(vals) < w:
@@ -1265,15 +1265,15 @@ def _compute_factors_from_ohlcv(
             x = np.arange(w)
             y = vals[-w:]
             return float(np.polyfit(x, y, 1)[0])
-        
+
         plrc_6 = _slope(closes, min(125, len(closes)))  # ~6 months
         plrc_12 = _slope(closes, min(250, len(closes)))  # ~12 months
         plrc_24 = _slope(closes, min(500, len(closes)))  # ~24 months
-        
+
         # bull_power = high - EMA(close, 13)
         ema13 = float(np.mean(closes[-13:])) if len(closes) >= 13 else close
         bp = float(sdf["high"].iloc[-1] - ema13) if "high" in sdf.columns else np.nan
-        
+
         # — Candlestick / Technical —
         o = sdf["open"].iloc[-1]
         h = sdf["high"].iloc[-1]
@@ -1296,11 +1296,11 @@ def _compute_factors_from_ohlcv(
             close_open = float(c / o - 1) * 100 if o > 0 else 0.0
             high_low = float(h / l - 1) * 100 if l > 0 else 0.0
             close_loc = float((c - l) / (h - l)) if (h - l) > 0 else 0.5
-        
+
         # — Volume factors —
         volumes = sdf["volume"].values if "volume" in sdf.columns else np.array([0])
         amounts = sdf["amount"].values if "amount" in sdf.columns else np.array([0])
-        
+
         # cmf_20
         if len(sdf) >= 20 and "high" in sdf.columns:
             if any(pd.isna(x) for x in (c, h, l, vol)):
@@ -1312,23 +1312,23 @@ def _compute_factors_from_ohlcv(
                 cmf = float(mf_volume / vol_20) if vol_20 > 0 else 0
         else:
             cmf = np.nan
-        
+
         # volume_ratio_20
         vol_ratio = float(vol / np.mean(volumes[-20:])) if len(volumes) >= 20 and np.mean(volumes[-20:]) > 0 else np.nan
-        
+
         # force_index = (close - prev_close) * volume
         fi = float((c - sdf["close"].iloc[-2]) * vol) if len(sdf) >= 2 else np.nan
-        
+
         # — Sentiment (simplified) —
         psy_val = float(np.mean(daily_ret[-12:] > 0) * 100) if len(daily_ret) >= 12 else np.nan
-        
+
         # AR = (sum(high - open) / sum(open - low)) * 100 over N days
         if len(sdf) >= 26 and "high" in sdf.columns and "open" in sdf.columns and "low" in sdf.columns:
-            ar_val = float(np.sum(sdf["high"].values[-26:] - sdf["open"].values[-26:]) / 
+            ar_val = float(np.sum(sdf["high"].values[-26:] - sdf["open"].values[-26:]) /
                           max(np.sum(sdf["open"].values[-26:] - sdf["low"].values[-26:]), 1) * 100)
         else:
             ar_val = np.nan
-        
+
         # BR = (sum(high - prev_close) / sum(prev_close - low)) * 100
         if len(sdf) >= 26 and "high" in sdf.columns and "low" in sdf.columns:
             prev_close = np.roll(sdf["close"].values, 1)
@@ -1337,7 +1337,7 @@ def _compute_factors_from_ohlcv(
                           max(np.sum(prev_close[-26:] - sdf["low"].values[-26:]), 1) * 100)
         else:
             br_val = np.nan
-        
+
         result[sym] = {
             "volatility_20": vol20,
             "volatility_60": vol60,
@@ -1364,7 +1364,7 @@ def _compute_factors_from_ohlcv(
             "ar": ar_val,
             "br": br_val,
         }
-    
+
     return pd.DataFrame.from_dict(result, orient="index")
 
 
@@ -1381,18 +1381,18 @@ def _compute_missing_factor_panels(
     """
     if not missing_dates:
         return {}
-    
+
     # Load OHLCV for missing dates + lookback
     earliest = pd.to_datetime(min(missing_dates)) - pd.Timedelta(days=ohlcv_lookback_days)
     base = Path(cache_dir) / "market_data" / "daily" / "stock_daily"
-    
+
     # Collect all needed dates
     all_date_strs = set(missing_dates)
     current = earliest
     while current <= pd.to_datetime(max(missing_dates)):
         all_date_strs.add(current.strftime("%Y-%m-%d"))
         current += pd.Timedelta(days=1)
-    
+
     # Load OHLCV for all needed dates
     # 走 FactorCache.load_market_panel
     from analysis_v2.core import FactorCache
@@ -1421,26 +1421,26 @@ def _compute_missing_factor_panels(
     if not all_ohlcv_records:
         logger.warning("No OHLCV data found for missing factor dates: %s", missing_dates)
         return {}
-    
+
     ohlcv_raw = pd.concat(all_ohlcv_records, ignore_index=True)
     ohlcv_raw["date"] = pd.to_datetime(ohlcv_raw["date"])
-    
+
     # Compute factors for each missing date using all available history up to that date
     panels: dict[str, pd.DataFrame] = {}
-    
+
     for ds in sorted(missing_dates):
         dt = pd.to_datetime(ds)
         # Lookback history
         hist = ohlcv_raw[ohlcv_raw["date"] <= dt].copy()
         if hist.empty:
             continue
-        
+
         hist = hist.set_index(["date", "symbol"])
         factor_df = _compute_factors_from_ohlcv(hist)
-        
+
         if factor_df.empty:
             continue
-        
+
         # Convert to panel format
         for col in factor_df.columns:
             if col not in panels:
@@ -1450,7 +1450,7 @@ def _compute_missing_factor_panels(
                 row_df = pd.DataFrame({dt: row}).T
                 row_df.index = [dt]
                 panels[col] = pd.concat([panels[col], row_df])
-    
+
     n_panels = len(panels)
     n_filled_dates = len(missing_dates)
     if n_panels > 0:
@@ -1458,7 +1458,7 @@ def _compute_missing_factor_panels(
             "Fallback: computed %d factor panels for %d dates from market_data OHLCV",
             n_panels, n_filled_dates,
         )
-    
+
     return panels
 
 
@@ -1520,7 +1520,7 @@ def _load_factor_panels_cached(
     if key in _FACTOR_PANELS_CACHE:
         logger.debug("Using cached factor panels (%d factors)", len(_FACTOR_PANELS_CACHE[key]))
         return _FACTOR_PANELS_CACHE[key]
-    
+
     panels = _load_factor_panels(cache_dir, start_date, end_date, skip_quality_checks=skip_quality_checks)
     _FACTOR_PANELS_CACHE[key] = panels
     return panels
@@ -1540,7 +1540,7 @@ def _build_factor_panels(raw: pd.DataFrame, factor_cols: list[str] | None = None
     else:
         available = set(raw.columns)
         factor_cols = [c for c in factor_cols if c in available and c not in ("date", "symbol")]
- 
+
     panels: dict[str, pd.DataFrame] = {}
 
     # Try fast path: single set_index + per-column unstack
@@ -1678,8 +1678,8 @@ def forward_fill_factor_panels(
     Returns:
         filled dim_factors dict with over-limit gaps set to NaN
     """
-    import pandas as pd
     import numpy as np
+    import pandas as pd
 
     target = pd.DatetimeIndex(sorted(target_dates))
     _ = sum(len(p) for dim in dim_factors.values() for p in dim.values())

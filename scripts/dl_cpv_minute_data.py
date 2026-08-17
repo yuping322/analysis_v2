@@ -7,7 +7,10 @@ Range: 2024-01-01 ~ 2025-12-31  Output: data_cache/cpv_minute/{symbol}.parquet
 
 from __future__ import annotations
 
-import argparse, logging, sys, time
+import argparse
+import logging
+import sys
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -41,8 +44,7 @@ def download_one_stock(code: str, period: str = "1", start: str = "20240101",
     for m in months:
         ms = m.strftime("%Y%m%d")
         me = (m + pd.DateOffset(months=1) - pd.DateOffset(days=1)).strftime("%Y%m%d")
-        if me > end:
-            me = end
+        me = min(me, end)
 
         for attempt in range(max_retries):
             try:

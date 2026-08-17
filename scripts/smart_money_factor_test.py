@@ -9,15 +9,16 @@ scripts/smart_money_factor_test.py — 聪明钱因子在 A 股市场的有效�
   uv run python3 scripts/smart_money_factor_test.py
 """
 
+import logging
+import time
+
 import numpy as np
 import pandas as pd
-import time
-import logging
-
-from analysis_v2.data.context import DataSourceContext
 from analysis_v2.evaluation.unified import FactorEval
+
 from analysis_v2.core import FactorCache
 from analysis_v2.core.cli_output import header
+from analysis_v2.data.context import DataSourceContext
 
 logging.basicConfig(level=logging.WARNING)
 logger = logging.getLogger(__name__)
@@ -219,7 +220,7 @@ def main():
 
     # output
     print(f"\n{'='*80}")
-    print(f"  聪明钱因子截面 IC 评估结果 (多周期)")
+    print("  聪明钱因子截面 IC 评估结果 (多周期)")
     print(f"{'='*80}")
     for h in HORIZONS:
         subs = [(v, r.get(h)) for v, r in results.items() if r.get(h)]
@@ -233,11 +234,11 @@ def main():
             print(f"  {v:>6}  {r['ic_mean']:>8.4f} {r['ic_ir']:>7.2f} "
                   f"{r['ic_pos_ratio']:>7.0%} {r['dates']:>6} {r['stocks']:>6}  {desc}")
 
-    print(f"\n  -- 多周期摘要 --")
+    print("\n  -- 多周期摘要 --")
     print(f"  {'变体':>6}  ", end="")
     for h in HORIZONS:
         print(f"{'IC_h'+str(h):>8}  ", end="")
-    print(f"  说明")
+    print("  说明")
     print(f"  {'-'*70}")
     for v in sorted(results.keys()):
         desc = VARIANTS.get(v, "")
@@ -251,7 +252,7 @@ def main():
         print(f"  {desc}")
 
     # conclusion
-    print(f"\n  -- 结论 --")
+    print("\n  -- 结论 --")
     max_abs_ic = max(
         (abs(r["ic_mean"]) for v_r in results.values() for r in v_r.values()),
         default=0

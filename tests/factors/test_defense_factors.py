@@ -272,7 +272,8 @@ class TestNoLookaheadBias:
 
     def _check_shift_in_code(self, module_path: str) -> list[str]:
         """检查模块中所有 compute 方法是否有 shift(-1)。"""
-        import inspect, importlib as il
+        import inspect
+        import importlib as il
         mod = il.import_module(module_path)
         violations = []
         for name, obj in inspect.getmembers(mod, inspect.isclass):

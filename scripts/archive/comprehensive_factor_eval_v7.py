@@ -13,7 +13,12 @@ DEPRECATED: 使用 `analysis-v2 eval comprehensive --factor X --mode all` 代替
 """
 from __future__ import annotations
 
-import os, sys, time, pathlib, warnings, glob
+import glob
+import os
+import pathlib
+import sys
+import time
+import warnings
 from collections import defaultdict
 
 import numpy as np
@@ -259,7 +264,7 @@ def make_eval(fwd_rets_dict):
                 result[f"ic_{period}d"] = ic_mean
                 result[f"ir_{period}d"] = ic_mean / ic_std if ic_std > 0 else 0.0
                 result[f"pos_{period}d"] = (ic > 0).mean()
-                result[f"n_dates_{period}d"] = int(len(ic.dropna()))
+                result[f"n_dates_{period}d"] = len(ic.dropna())
                 q = fp_a.rank(axis=1, pct=True)
                 q1, q5 = q <= 0.2, q > 0.8
                 result[f"q1_q5_spread_{period}d"] = float((fr_a[q5].mean(axis=1) - fr_a[q1].mean(axis=1)).mean())
@@ -805,7 +810,7 @@ def main() -> pd.DataFrame:
         if ev_rows:
             ev_df = pd.DataFrame(ev_rows).sort_values("total_score", ascending=False)
             ev_df.to_csv(OUTPUT_DIR / "evaluator_v7_top.csv", index=False)
-        print(f"\n  Top factors by Evaluator score:")
+        print("\n  Top factors by Evaluator score:")
         print(ev_df[["factor", "ic_ir", "total_score", "grade"]].to_string(index=False))
 
     # Coverage report
@@ -881,7 +886,7 @@ def main() -> pd.DataFrame:
 
     # Summary
     print(f"\n{'=' * 90}")
-    print(f"  v7 评估完成")
+    print("  v7 评估完成")
     print(f"{'=' * 90}")
     print(f"  Total: {len(results_df)} factors, {S} stocks, {len(c)} days")
     for cat in ["1_防御底仓", "2_进攻Alpha", "3_小盘暴露", "4_短线题材"]:

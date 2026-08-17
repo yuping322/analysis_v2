@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Strategy B — 综合对比报告生成"""
 from __future__ import annotations
+
 import json
 import warnings
 from pathlib import Path
@@ -38,8 +39,8 @@ def main():
 
     w("# Strategy B — 新因子策略 vs 现有 Baseline 综合对比报告")
     w()
-    w(f"**日期**: 2026-07-03")
-    w(f"**股票池**: CSI1000 (800 只) | **选股**: Top-30 等权 | **成本**: 0.8bp/side | **引擎**: 简化回测 (T+1, ffill)")
+    w("**日期**: 2026-07-03")
+    w("**股票池**: CSI1000 (800 只) | **选股**: Top-30 等权 | **成本**: 0.8bp/side | **引擎**: 简化回测 (T+1, ffill)")
     w()
     w("## 策略定义")
     w()
@@ -95,7 +96,7 @@ def main():
             all_pos = all(s > 0 for s in sharps)
             typ = "新" if sn.startswith("S") and sn in {"S1_CorrCore","S2_ValStable","S3_XaRisk","S4_Composite","S5_Quick","S6_Full"} else "基"
             rows.append((avg_s, all_pos, sn, typ, rets_str))
-        
+
         rows.sort(key=lambda x: -x[0])
         for avg_s, all_pos, sn, typ, rets_str in rows:
             entry = f"| {sn} | {typ}"

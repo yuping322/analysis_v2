@@ -27,9 +27,9 @@ warnings.filterwarnings("ignore")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+
 from analysis_v2.core import FactorCache
 from analysis_v2.core.cli_output import done, header
-from analysis_v2.evaluation.unified import FactorEval
 
 START = "2018-01-01"
 END = "2025-12-31"
@@ -273,7 +273,7 @@ def backtest(composite, fwd_ret, rebalance_days=20, stop_loss=None,
             if pos is not None:
                 turn_sum += len(new_pos.symmetric_difference(pos)) / 2 / max(TOP_K, 1)
             pos = new_pos
-            entry_prices = {s: 1.0 for s in pos}  # 归一化价格
+            entry_prices = dict.fromkeys(pos, 1.0)  # 归一化价格
             reb_cnt += 1
 
         if pos is None or len(pos) == 0:
@@ -413,7 +413,7 @@ def main():
     rows.sort(key=lambda x: -x[1])
 
     md = [
-        f"# 集成策略迭代对比\n\n",
+        "# 集成策略迭代对比\n\n",
         f"**时间段**: {START} ~ {END}  |  Top{TOP_K}  |  {COST_BP}bp成本  |  等权持仓\n\n",
         "|Rank|变种|Sharpe|AnnRet|MDD|WinRate|Days|Turnover|\n",
         "|---|---:|---:|---:|---:|---:|---:|\n",

@@ -30,7 +30,6 @@ import logging
 import pickle
 import time
 import warnings
-from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
@@ -182,12 +181,12 @@ def evaluate_factor(
     """Evaluate one factor: IC, long-short return."""
     if factor_data.empty or returns_data.empty:
         return {"factor": factor_name, "error": "no data"}
-    
+
     # Merge factor values with forward returns
     merged = factor_data.merge(returns_data, on=["dt", "symbol"], how="inner")
     if merged.empty:
         return {"factor": factor_name, "error": "no overlap"}
-    
+
     # RankIC: Spearman rank correlation each date
     ic_by_date = []
     for dt, grp in merged.groupby("dt"):
@@ -196,16 +195,16 @@ def evaluate_factor(
         # RankIC
         rank_corr = grp["val"].rank().corr(grp["fwd_ret_21d"].rank(), method="spearman")
         ic_by_date.append({"dt": dt, "ic": rank_corr})
-    
+
     ic_df = pd.DataFrame(ic_by_date)
     if ic_df.empty:
         return {"factor": factor_name, "error": "no ic data"}
-    
+
     mean_ic = ic_df["ic"].mean()
     std_ic = ic_df["ic"].std()
     ir = mean_ic / std_ic if std_ic > 0 else 0.0
     t_stat = mean_ic / (std_ic / np.sqrt(len(ic_df))) if std_ic > 0 else 0.0
-    
+
     # Long-short: top quintile minus bottom quintile
     ls_returns = []
     for dt, grp in merged.groupby("dt"):
@@ -216,10 +215,10 @@ def evaluate_factor(
         top = grp.head(max(1, n // 5))["fwd_ret_21d"].mean()
         bot = grp.tail(max(1, n // 5))["fwd_ret_21d"].mean()
         ls_returns.append({"dt": dt, "ls_ret": top - bot})
-    
+
     ls_df = pd.DataFrame(ls_returns)
     ls_mean = ls_df["ls_ret"].mean() if not ls_df.empty else 0.0
-    
+
     result = {
         "factor": factor_name,
         "descr": descr,
@@ -239,22 +238,22 @@ def evaluate_factor(
 def main():
     t0 = time.time()
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    log.info(f"Alpha multi-factor stock analysis")
+    log.info("Alpha multi-factor stock analysis")
     log.info(f"{'='*60}")
-    
+
     con = duckdb.connect()
-    
+
     # 1. Load PIT HS300
     hs300_history = load_pit_hs300()
-    
+
     # All unique symbols across all periods
     all_symbols = set()
     for syms in hs300_history.values():
         all_symbols.update(syms)
     log.info(f"\nTotal unique HS300 symbols: {len(all_symbols)}")
-    
+
     # 2. Load daily_basic factor data for HS300 symbols
-    log.info(f"\nLoading daily_basic factors...")
+    log.info("\nLoading daily_basic factors...")
     factor_data = {}
     for fname, finfo in FACTORS.items():
         field = finfo["field"]
@@ -266,21 +265,21 @@ def main():
             df["val"] = finfo["transform"](df["val"])
         factor_data[fname] = df
         log.info(f"  {fname} ({field}): {len(df)} rows, from {df['dt'].min().date() if not df.empty else 'N/A'}")
-    
+
     # 3. Load market returns for the same symbols
-    log.info(f"\nLoading market prices...")
+    log.info("\nLoading market prices...")
     close = load_market_prices(con, all_symbols, "2018-01-01", "2026-06-30")
     log.info(f"  stock_daily close: {len(close)} rows, {close['dt'].nunique()} dates")
-    
+
     # Compute forward returns
     returns = compute_returns(close)
     log.info(f"  forward 21d returns: {len(returns)} rows")
-    
+
     # 4. Evaluate each factor individually
     log.info(f"\n{'='*60}")
-    log.info(f"Individual factor evaluation (RankIC + Long-Short)")
+    log.info("Individual factor evaluation (RankIC + Long-Short)")
     log.info(f"{'='*60}")
-    
+
     results = []
     for fname, finfo in FACTORS.items():
         res = evaluate_factor(factor_data[fname], returns, fname, finfo["descr"])
@@ -289,12 +288,12 @@ def main():
             log.info(f"  {fname:30s} ❌ {res['error']}")
         else:
             log.info(f"  {fname:30s} IC={res['mean_ic']:.4f}  IR={res['ir']:.4f}  LS(ann)={res['ann_ls_ret']:.2f}%  t={res['t_stat']:.2f}")
-    
+
     # 5. Multi-factor composite: simple equal-weight z-score sum
     log.info(f"\n{'='*60}")
-    log.info(f"Multi-factor composite (equal-weight z-score)")
+    log.info("Multi-factor composite (equal-weight z-score)")
     log.info(f"{'='*60}")
-    
+
     # Build composite score for each date
     composite_results = []
     for fname in FACTORS:
@@ -309,7 +308,7 @@ def main():
                 fd.loc[grp.index, "zscore"] = (grp["val"] - mean_v) / std_v
             else:
                 fd.loc[grp.index, "zscore"] = 0.0
-    
+
     # Merge all z-scores
     all_dates = sorted(set().union(*[set(fd["dt"]) for fd in factor_data.values() if not fd.empty]))
     composite_list = []
@@ -331,20 +330,20 @@ def main():
                 scores[sym] /= n_factors  # Equal weight
             for sym, score in scores.items():
                 composite_list.append({"dt": dt, "symbol": sym, "val": score})
-    
+
     composite_df = pd.DataFrame(composite_list)
     log.info(f"  Composite score: {len(composite_df)} rows, {composite_df['dt'].nunique()} dates")
-    
+
     # Evaluate composite
     composite_res = evaluate_factor(composite_df, returns, "multifactor_composite", "Equal-weight z-score composite")
     results.append(composite_res)
     if "error" not in composite_res:
         log.info(f"  multi_composite   IC={composite_res['mean_ic']:.4f}  IR={composite_res['ir']:.4f}  LS(ann)={composite_res['ann_ls_ret']:.2f}%  t={composite_res['t_stat']:.2f}")
-    
+
     # 6. Save results
     log.info(f"\n{'='*60}")
-    log.info(f"Saving results...")
-    
+    log.info("Saving results...")
+
     # Save result.json
     result_data = {
         "config": {
@@ -356,17 +355,17 @@ def main():
         },
         "individual": {r["factor"]: r for r in results if "error" not in r},
     }
-    
+
     (OUTPUT / "result.json").write_text(json.dumps(result_data, indent=2, default=str))
     log.info(f"  result.json -> {OUTPUT}")
-    
+
     # Save factor data as Parquet for reuse
     if not composite_df.empty:
         composite_df.to_parquet(OUTPUT / "composite_scores.parquet")
     for fname, fd in factor_data.items():
         if not fd.empty:
             fd.to_parquet(OUTPUT / f"factor_{fname}.parquet")
-    
+
     # Save manifest
     manifest = {
         "command": "alpha_multifactor_stock.py",
@@ -374,7 +373,7 @@ def main():
         "exit_code": 0,
     }
     (OUTPUT / "manifest.json").write_text(json.dumps(manifest, indent=2))
-    
+
     elapsed = time.time() - t0
     log.info(f"\nDone in {elapsed:.1f}s -> {OUTPUT}")
     return result_data

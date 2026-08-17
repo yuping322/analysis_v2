@@ -3,7 +3,7 @@
 同时对比 DingTalk trade_score，评估方法差异
 """
 import csv
-import os
+
 import numpy as np
 
 CSV_PATH = "output/active_fund_scores.csv"
@@ -65,10 +65,10 @@ def format_section():
         rank_pct = float(r.get("rank_pct", 0))
         max_dd = float(r.get("max_dd", 0))
         avg_ret = float(r.get("avg_ret", 0))
-        
+
         # 计算 DingTalk trade_score
         dingtalk_score = trade_score_from_row(avg_ret, max_dd, rank_pct)
-        
+
         lines.append(
             f"| {rank} | {code} | {name} | {mgmt} | {ftype} "
             f"| {score:.1f} | {star} | {dingtalk_score} "
@@ -82,7 +82,7 @@ def format_section():
     lines.append(f"- 样本数: {len(rows)} 只")
     lines.append(f"- v3评分: 最高 {max(scores):.1f} | 最低 {min(scores):.1f} | 中位数 {np.median(scores):.1f}")
     lines.append(f"- DingTalk分: 最高 {max(dt_scores):.1f} | 最低 {min(dt_scores):.1f} | 中位数 {np.median(dt_scores):.1f}")
-    
+
     # v3 vs DingTalk 差异分析
     diffs = [abs(s - d) for s, d in zip(scores, dt_scores)]
     lines.append(f"- 两方法平均差异: {np.mean(diffs):.1f} 分")

@@ -2,9 +2,12 @@
 """Tier S/A 真因子挖掘 v2 — 修复 GP/A、Industry Reversal、CPV 代理 + 交叉相关性矩阵."""
 from __future__ import annotations
 
-import json, logging, time, subprocess as sp
-from pathlib import Path
+import json
+import logging
+import subprocess as sp
+import time
 from datetime import datetime
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -519,7 +522,7 @@ def collect_ic_panels(
         # broadcast to all dates
         gp_series = pd.Series(gp_a) if not gp_a.empty else None
         if gp_series is not None and len(gp_series) > 100:
-            gp_broadcast = pd.DataFrame({dt: gp_series for dt in close.index}).T
+            gp_broadcast = pd.DataFrame(dict.fromkeys(close.index, gp_series)).T
             result_panels["gp_a_cs"] = gp_broadcast
 
         if "ebit" in indics.columns:
@@ -534,7 +537,7 @@ def collect_ic_panels(
                 m2["ebit_ev"] = m2["ebit"] / (m2["market_cap"] + m2["total_liabilities"].fillna(0) - m2["cash_equivalents"].fillna(0)).replace(0, np.nan)
                 ebit_ev_s = m2.dropna(subset=["ebit_ev"]).set_index("symbol")["ebit_ev"]
                 if len(ebit_ev_s) > 100:
-                    ev_broadcast = pd.DataFrame({dt: ebit_ev_s for dt in close.index}).T
+                    ev_broadcast = pd.DataFrame(dict.fromkeys(close.index, ebit_ev_s)).T
                     result_panels["ebit_ev_cs"] = ev_broadcast
 
     return result_panels
@@ -652,22 +655,22 @@ def _serializable(obj):
     """Recursively convert non-serializable objects."""
     if isinstance(obj, dict):
         return {k: _serializable(v) for k, v in obj.items()}
-    elif isinstance(obj, (list, tuple)):
+    if isinstance(obj, (list, tuple)):
         return [_serializable(v) for v in obj]
-    elif isinstance(obj, (np.integer,)):
+    if isinstance(obj, (np.integer,)):
         return int(obj)
-    elif isinstance(obj, (np.floating,)):
+    if isinstance(obj, (np.floating,)):
         return float(obj)
-    elif isinstance(obj, pd.DataFrame):
+    if isinstance(obj, pd.DataFrame):
         return obj.to_dict()
-    elif isinstance(obj, pd.Series):
+    if isinstance(obj, pd.Series):
         return obj.to_list()
     return obj
 
 
 def _generate_report(all_results: dict, cross_corr: pd.DataFrame) -> str:
     lines = [
-        f"# Tier S/A 真因子挖掘报告 v2",
+        "# Tier S/A 真因子挖掘报告 v2",
         "",
         f"**Run ID**: {RUN_ID}",
         f"**Eval**: {EVAL_START} → {EVAL_END}",

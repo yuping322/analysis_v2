@@ -25,6 +25,7 @@ CHAMP = {"champion_gen_1", "champion_gen_7", "champion_gen_8", "champion_gen_10"
 
 print("Loading factor panels...")
 import pyarrow.parquet as pq
+
 base = Path("data_cache/factors")
 all_f = sorted({f for fw in FACTORS.values() for f, w in fw if f not in ("_gate", "_gate2")} | {"close"})
 cols = ["symbol"] + all_f
@@ -117,9 +118,8 @@ fr.index = pd.DatetimeIndex(fr.index)
 port_rets = {"Ensemble(等权)": ens_returns.dropna()}
 port_rets = {k: pd.Series(v.values, index=pd.DatetimeIndex(v.index)) for k, v in port_rets.items()}
 
-from analyzer.pipeline import AnalysisPipeline, AnalyzerInput
 from analyzer.config import AnalyzerConfig
-from analyzer.metrics import calc_metrics
+from analyzer.pipeline import AnalysisPipeline, AnalyzerInput
 
 cfg = AnalyzerConfig()
 inp = AnalyzerInput(factor_returns=fr, portfolio_returns=port_rets, factor_labels=list(FACTORS.keys()), config=cfg)
@@ -147,9 +147,12 @@ report = pipe.report
 print("\nGenerating charts...")
 out_dir = "output/composite_mining/charts"
 from analyzer.plotting import (
-    plot_equity_curves, plot_dsr_random_distribution,
-    plot_factor_attribution, plot_interaction_heatmap,
-    plot_markowitz_weights, plot_dashboard,
+    plot_dashboard,
+    plot_dsr_random_distribution,
+    plot_equity_curves,
+    plot_factor_attribution,
+    plot_interaction_heatmap,
+    plot_markowitz_weights,
 )
 
 charts = {}
@@ -168,7 +171,7 @@ for name, path in charts.items():
 report.to_json("output/composite_mining/analyzer_report.json")
 
 # Print key metrics
-print(f"\n=== Portfolio Metrics ===")
+print("\n=== Portfolio Metrics ===")
 for label, m in report.portfolio_metrics.items():
     print(f"  {label}: Sharpe={m['sharpe']} AnnRet={m['ann_ret_pct']:.1f}% "
           f"Vol={m['ann_vol_pct']:.1f}% MDD={m['mdd_pct']:.1f}% "

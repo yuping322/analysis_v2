@@ -84,14 +84,14 @@ def verify_1_theme_activity_same_source(merged: pd.DataFrame):
     pnl_activity_only = merged["Activity"].mean() * 10000
     pnl_theme_indep = merged2["Theme_indep"].mean() * 10000
 
-    print(f"\n  [组合收益对比]")
+    print("\n  [组合收益对比]")
     print(f"    Theme + Activity (加仓)     : {pnl_combined:+.2f} bp/天")
     print(f"    Theme 单独                 : {pnl_theme_only:+.2f} bp/天")
     print(f"    Activity 单独              : {pnl_activity_only:+.2f} bp/天")
     print(f"    Theme 正交化后 (独立部分)  : {pnl_theme_indep:+.2f} bp/天")
 
     if abs(pnl_combined - (pnl_theme_only + pnl_activity_only)) < 1:
-        print(f"  ⚠️  验证通过：两者加起来≈简单相加，没多元化效果")
+        print("  ⚠️  验证通过：两者加起来≈简单相加，没多元化效果")
 
     return {"r": r, "r2": r2, "slope": slope}
 
@@ -135,7 +135,7 @@ def verify_2_analyst_sparsity(merged: pd.DataFrame):
 
     seg_df = pd.DataFrame(segments)
     print(f"\n  独立区间数量: {len(segments)}")
-    print(f"\n  区间明细:")
+    print("\n  区间明细:")
     for _, row in seg_df.iterrows():
         print(f"    {row['start']} ~ {row['end']} ({row['days']:>3d}天)  "
               f"t={row['t']:+.2f}  p={row['p']:.4f}  均值={row['mean_bp']:+.2f}bp  "
@@ -143,10 +143,10 @@ def verify_2_analyst_sparsity(merged: pd.DataFrame):
 
     # 独立样本数 = 区间数（不是有效日总数）
     n_independent = len(segments)
-    print(f"\n  [统计警告]")
+    print("\n  [统计警告]")
     print(f"    N_effective_days = {valid_days}  (日度样本)")
     print(f"    N_independent_samples = {n_independent}  (独立区间数)")
-    print(f"    真正自由度应该用 N_independent，不是 N_effective_days")
+    print("    真正自由度应该用 N_independent，不是 N_effective_days")
 
     if n_independent <= 3:
         print(f"  ⚠️  验证通过：Analyst 仅有 {n_independent} 个独立区间，统计推断无效")
@@ -165,7 +165,7 @@ def verify_3_smb_concentration(merged: pd.DataFrame):
     merged["year"] = merged["date"].dt.year
     yearly = merged.groupby("year")["SMB"].sum() * 10000  # bp/year
 
-    print(f"\n  各年 SMB 累计 alpha (bp):")
+    print("\n  各年 SMB 累计 alpha (bp):")
     total = yearly.sum()
     sorted_years = yearly.sort_values(ascending=False)
     cumulative = 0
@@ -185,7 +185,7 @@ def verify_3_smb_concentration(merged: pd.DataFrame):
         print(f"\n  前 {n} 年贡献了 {covered:.1f}% 的累计 alpha")
 
     # Bootstrap: 剔除贡献最大的年份后重新计算
-    print(f"\n  [剔除测试]")
+    print("\n  [剔除测试]")
     sorted_by_abs = yearly.abs().sort_values(ascending=False)
     for n_drop in [1, 2, 4]:
         drop_years = sorted_by_abs.head(n_drop).index.tolist()
@@ -212,10 +212,10 @@ def verify_4_winrate_frequency(merged: pd.DataFrame):
 
     print(f"\n  SMB 日度胜率: {daily_winrate:.1%}")
     print(f"  SMB 月度胜率: {monthly_winrate:.1%}")
-    print(f"  → 表面看月度胜率显著高于日度，但实际是聚合效应")
+    print("  → 表面看月度胜率显著高于日度，但实际是聚合效应")
 
     # 月度胜率高的原因：日内亏/盈的波动相互抵消
-    print(f"\n  日度收益分布:")
+    print("\n  日度收益分布:")
     daily = merged["SMB"].dropna() * 10000
     print(f"    均值:  {daily.mean():+.2f} bp")
     print(f"    中位数: {daily.median():+.2f} bp  (注意: 中位数可能为负)")
@@ -223,7 +223,7 @@ def verify_4_winrate_frequency(merged: pd.DataFrame):
     print(f"    75分位: {daily.quantile(0.75):+.2f} bp")
     print(f"    IQR:    {daily.quantile(0.75) - daily.quantile(0.25):.2f} bp")
 
-    print(f"\n  月度收益分布 (bp/月):")
+    print("\n  月度收益分布 (bp/月):")
     print(f"    均值:  {monthly.mean()*10000:+.2f}")
     print(f"    中位数: {monthly.median()*10000:+.2f}")
     print(f"    25分位: {monthly.quantile(0.25)*10000:+.2f}")
@@ -237,7 +237,7 @@ def verify_4_winrate_frequency(merged: pd.DataFrame):
     print(f"  → 月度夏普是日度夏普的 {monthly_sharpe/daily_sharpe:.2f}x")
 
     if abs(daily_sharpe - monthly_sharpe/np.sqrt(20)) < 0.05:
-        print(f"  📊 数学验证: 月度夏普 ≈ 日度夏普 × √20 (独立日收益假设下成立)")
+        print("  📊 数学验证: 月度夏普 ≈ 日度夏普 × √20 (独立日收益假设下成立)")
 
     return {"daily_winrate": daily_winrate, "monthly_winrate": monthly_winrate}
 
@@ -249,7 +249,7 @@ def verify_4_winrate_frequency(merged: pd.DataFrame):
 def verify_5_significant_but_losing(merged: pd.DataFrame):
     banner("怀疑 #5: Theme/Activity 统计显著但累计亏大钱")
 
-    print(f"\n  [T检验 vs 累计收益对比]")
+    print("\n  [T检验 vs 累计收益对比]")
     print(f"  {'维度':<14} {'t':>8} {'p值':>14} {'正日比例':>8} {'12年累计':>14} {'判定'}")
     for d in ["Theme", "Activity", "Oscillator", "Defense", "SMB"]:
         x = merged[d].dropna() * 10000
@@ -260,12 +260,12 @@ def verify_5_significant_but_losing(merged: pd.DataFrame):
                   "赚钱且显著" if (cum > 0 and p < 0.05) else "不显著"
         print(f"  {d:<14} {t:+8.2f} {p:>14.2e} {winrate:>8.1%} {cum:>+14.0f}bp  {verdict}")
 
-    print(f"\n  [关键警告]")
-    print(f"  t检验 p<0.05 只能告诉你 '均值 ≠ 0'，不能告诉你 '均值 > 0'")
-    print(f"  一个'稳定亏钱'的策略，t 检验也会极其显著")
-    print(f"  → 用单边检验 p(t<0) 才能判断是否赚钱")
+    print("\n  [关键警告]")
+    print("  t检验 p<0.05 只能告诉你 '均值 ≠ 0'，不能告诉你 '均值 > 0'")
+    print("  一个'稳定亏钱'的策略，t 检验也会极其显著")
+    print("  → 用单边检验 p(t<0) 才能判断是否赚钱")
 
-    print(f"\n  [单边检验 — 检验 '均值>0 即赚钱']")
+    print("\n  [单边检验 — 检验 '均值>0 即赚钱']")
     print(f"  {'维度':<14} {'单边p':>14} {'判定'}")
     for d in ["Theme", "Activity", "Oscillator", "Defense", "SMB"]:
         x = merged[d].dropna() * 10000
@@ -302,7 +302,7 @@ def verify_6_data_seam(merged: pd.DataFrame, sd: pd.DataFrame, fd: pd.DataFrame)
     overlap = overlap.dropna()
     r = overlap["SMB_sd"].corr(overlap["SMB_fd"])
     diff = overlap["SMB_sd"] - overlap["SMB_fd"]
-    print(f"\n  [重叠区 SMB 对比]")
+    print("\n  [重叠区 SMB 对比]")
     print(f"    stock_daily SMB 均值:  {overlap['SMB_sd'].mean()*10000:+.2f} bp")
     print(f"    factor_daily SMB 均值: {overlap['SMB_fd'].mean()*10000:+.2f} bp")
     print(f"    两者相关系数 r = {r:+.4f}")
@@ -313,7 +313,7 @@ def verify_6_data_seam(merged: pd.DataFrame, sd: pd.DataFrame, fd: pd.DataFrame)
     merged2 = merged.copy()
     merged2["year_month"] = merged2["date"].dt.to_period("M").astype(str)
     monthly = merged2.groupby("year_month")["SMB"].mean() * 10000
-    print(f"\n  [月度 SMB 均值 2019-12 ~ 2020-06]")
+    print("\n  [月度 SMB 均值 2019-12 ~ 2020-06]")
     for ym in ["2019-10", "2019-11", "2019-12", "2020-01", "2020-02",
                "2020-03", "2020-04", "2020-05", "2020-06"]:
         if ym in monthly.index:
@@ -322,7 +322,7 @@ def verify_6_data_seam(merged: pd.DataFrame, sd: pd.DataFrame, fd: pd.DataFrame)
             print(f"    {ym}: {v:+8.2f} bp{marker}")
 
     # 比较2019年（只有stock_daily）和2020年（合并）月度波动率
-    print(f"\n  [月度波动率对比]")
+    print("\n  [月度波动率对比]")
     pre = monthly[monthly.index < "2020-01"]
     post = monthly[(monthly.index >= "2020-01") & (monthly.index < "2020-07")]
     print(f"    2019年 SMB 月度 std: {pre.std():.2f} bp")
@@ -356,7 +356,7 @@ def verify_7_autocorr_frequency(merged: pd.DataFrame):
     monthly = merged_m.groupby("year_month")["SMB"].sum()
     monthly_lag1 = monthly.autocorr(lag=1)
 
-    print(f"\n  SMB 自相关 (Lag1) vs 频率:")
+    print("\n  SMB 自相关 (Lag1) vs 频率:")
     print(f"    日度:  {daily_lag1:+.4f}")
     print(f"    周度:  {weekly_lag1:+.4f}")
     print(f"    月度:  {monthly_lag1:+.4f}")
@@ -373,7 +373,7 @@ def verify_7_autocorr_frequency(merged: pd.DataFrame):
         print(f"     日度 Lag1={daily_lag1:.3f} 主要是市场摩擦，月度 Lag1={monthly_lag1:.3f} 才是真趋势")
 
     # 对所有维度都做
-    print(f"\n  全部维度 Lag1 vs 频率:")
+    print("\n  全部维度 Lag1 vs 频率:")
     print(f"  {'维度':<14} {'日度':>8} {'周度':>8} {'月度':>8} {'季度':>8}")
     for d in ["Defense", "Alpha", "SMB", "Theme", "Activity", "Oscillator"]:
         daily_d = merged[d].dropna()
@@ -413,7 +413,7 @@ def verify_8_smb_risk_reward(merged: pd.DataFrame):
     avg_lose = lose.mean()
     rr_ratio = abs(avg_win / avg_lose)
 
-    print(f"\n  全局统计:")
+    print("\n  全局统计:")
     print(f"    胜率: {winrate:.1%} ({len(win)}/{len(daily)})")
     print(f"    平均赢: {avg_win:+.2f} bp")
     print(f"    平均亏: {avg_lose:+.2f} bp")
@@ -422,7 +422,7 @@ def verify_8_smb_risk_reward(merged: pd.DataFrame):
 
     # 分年度盈亏比
     merged["year"] = merged["date"].dt.year
-    print(f"\n  分年度盈亏比:")
+    print("\n  分年度盈亏比:")
     print(f"  {'年份':<6} {'天数':>5} {'胜率':>7} {'平均赢':>9} {'平均亏':>9} {'盈亏比':>7} {'年累计':>10}")
     for yr, grp in merged.groupby("year"):
         grp_smb = grp["SMB"].dropna()
@@ -440,7 +440,7 @@ def verify_8_smb_risk_reward(merged: pd.DataFrame):
         print(f"  {yr:<6} {len(grp_smb):>5} {wr:>7.1%} {aw:>+9.2f} {al:>+9.2f} {rr:>7.3f} {cum:>+10.0f}bp")
 
     # 交易成本敏感性
-    print(f"\n  交易成本敏感性 (假设每月换仓一次, 每次成本 X bp):")
+    print("\n  交易成本敏感性 (假设每月换仓一次, 每次成本 X bp):")
     for cost in [0, 1, 2, 5, 10, 20]:
         monthly_cost = cost * 12  # 假设每月交易
         annual_alpha_bp = daily.sum() * 10000  # 12年总
@@ -469,7 +469,7 @@ def verify_9_pre_post_2020(merged: pd.DataFrame):
     print(f"\n  2014-2019: {len(pre)} 天")
     print(f"  2020-2026: {len(post)} 天")
 
-    print(f"\n  [Chow-Test 简化版: Welch t-test 检验两段均值差异]")
+    print("\n  [Chow-Test 简化版: Welch t-test 检验两段均值差异]")
     print(f"  {'维度':<14} {'前期均值':>10} {'后期均值':>10} {'差异':>10} {'t':>8} {'p':>10} {'结论'}")
     for d in ["Defense", "Alpha", "SMB", "Theme", "Activity", "Oscillator",
               "Growth", "CashFlow", "Leverage"]:
@@ -483,8 +483,8 @@ def verify_9_pre_post_2020(merged: pd.DataFrame):
         print(f"  {d:<14} {a.mean():>+10.2f} {b.mean():>+10.2f} {diff:>+10.2f} {t:>+8.2f} {p:>10.2e} {sig}")
 
     # 同样维度在重叠期(stock_daily & factor_daily)的对比 — 看数据源差异
-    print(f"\n  [另一个视角] 同一维度在不同样本期内的最大变化维度:")
-    print(f"  差异最大的几个维度（按 |差异| 排序）:")
+    print("\n  [另一个视角] 同一维度在不同样本期内的最大变化维度:")
+    print("  差异最大的几个维度（按 |差异| 排序）:")
     diffs = {}
     for d in DIMS:
         a = pre[d].dropna() * 10000
@@ -518,7 +518,7 @@ def verify_10_crash_pseudo_alpha(merged: pd.DataFrame):
         return {}
 
     # 崩盘日的维度 alpha（验证是否有"反转效应"）
-    print(f"\n  崩盘日的维度 alpha (vs 平时):")
+    print("\n  崩盘日的维度 alpha (vs 平时):")
     print(f"  {'维度':<14} {'崩盘日均值':>10} {'平时均值':>10} {'差异':>10}")
     for d in ["Defense", "Alpha", "SMB", "Theme", "Activity", "Oscillator",
               "CashFlow", "Growth"]:
@@ -540,7 +540,7 @@ def verify_10_crash_pseudo_alpha(merged: pd.DataFrame):
         corr = np.corrcoef(pre, cur)[0, 1]
         print(f"  崩盘日前后 SMB 相关: r={corr:+.3f} (负相关=反转，正相关=持续)")
         if corr < 0:
-            print(f"  ⚠️  验证通过：崩盘日 SMB 是 mean reversion (前期跌幅大的反弹)")
+            print("  ⚠️  验证通过：崩盘日 SMB 是 mean reversion (前期跌幅大的反弹)")
 
     return {"n_crash": len(crash_days)}
 
@@ -556,9 +556,9 @@ def verify_11_beta_mirror(merged: pd.DataFrame):
     merged_clean = merged.dropna(subset=["Defense", "Theme", "SMB"])
     market_proxy = merged_clean["SMB"]  # SMB 作为大盘反向代理
 
-    print(f"\n  [市场 beta 分解]")
-    print(f"  用 SMB 作为市场代理（小盘 vs 大盘的相对走势）")
-    print(f"  检查 Defense/Theme 是否只是 '低 beta' 和 '高 beta' 的镜像")
+    print("\n  [市场 beta 分解]")
+    print("  用 SMB 作为市场代理（小盘 vs 大盘的相对走势）")
+    print("  检查 Defense/Theme 是否只是 '低 beta' 和 '高 beta' 的镜像")
 
     for d in ["Defense", "Alpha", "SMB", "Theme", "Activity", "Oscillator"]:
         y = merged_clean[d].values * 10000
@@ -584,11 +584,11 @@ def verify_11_beta_mirror(merged: pd.DataFrame):
 
     print(f"\n  Defense ↔ Theme 原始相关: {raw_corr:+.4f}")
     print(f"  Defense ↔ Theme 残差相关（剔除SMB后）: {partial_corr:+.4f}")
-    print(f"  → 残差相关如果接近 0，说明 Defense↔Theme 负相关主要是 SMB 驱动的镜像")
+    print("  → 残差相关如果接近 0，说明 Defense↔Theme 负相关主要是 SMB 驱动的镜像")
 
     if abs(partial_corr) < abs(raw_corr) * 0.5:
         print(f"  ⚠️  验证通过：剔除 SMB 后，Defense↔Theme 相关性大幅下降 ({raw_corr:.3f} → {partial_corr:.3f})")
-        print(f"     它们确实是 SMB 这个市场因子的镜像，不是独立的反转信号")
+        print("     它们确实是 SMB 这个市场因子的镜像，不是独立的反转信号")
 
 
 # ═══════════════════════════════════════════════════════════════

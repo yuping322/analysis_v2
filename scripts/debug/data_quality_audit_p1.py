@@ -1,7 +1,13 @@
 from __future__ import annotations
-import pathlib, json, sys, datetime, traceback
-import pyarrow.parquet as pq
+
+import datetime
+import json
+import pathlib
+import sys
+import traceback
+
 import pandas as pd
+import pyarrow.parquet as pq
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from analysis_v2.schemas import TABLES
@@ -181,9 +187,8 @@ def audit_table(name: str, table) -> dict:
                 if not first_bad:
                     first_bad = part_key
                 last_good = ""
-            else:
-                if not last_good:
-                    last_good = part_key
+            elif not last_good:
+                last_good = part_key
 
             for di in dtype_issues:
                 dtype_issues_set.add(di)
@@ -299,8 +304,7 @@ def main():
     print(f"[done] CSV: {len(df)} rows -> {OUT / 'data_quality_report.csv'}", file=sys.stderr)
 
     with open(OUT / "drifts_detail.jsonl", "w") as f:
-        for d in drifts:
-            f.write(json.dumps(d, ensure_ascii=False) + "\n")
+        f.writelines(json.dumps(d, ensure_ascii=False) + "\n" for d in drifts)
     print(f"[done] drifts: {len(drifts)} lines -> {OUT / 'drifts_detail.jsonl'}", file=sys.stderr)
 
     # Generate report.md

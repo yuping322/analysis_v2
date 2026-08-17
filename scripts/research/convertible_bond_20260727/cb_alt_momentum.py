@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _shared import RunContext, setup_logging, ROOT
+from _shared import ROOT, RunContext, setup_logging
 
 CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
 
@@ -81,7 +81,7 @@ def momentum_backtest(daily: pd.DataFrame, start: str, end: str, lookback: int =
         "annual_return": ann_ret,
         "sharpe_gross": sharpe,
         "max_drawdown": max_dd,
-        "n_dates": int(len(port_rets)),
+        "n_dates": len(port_rets),
         "n_tradable": int(liq_ok.sum()),
     }
 
@@ -140,7 +140,7 @@ def premium_backtest(daily: pd.DataFrame, share: pd.DataFrame | None, start: str
         "annual_return": ann_ret,
         "sharpe_gross": sharpe,
         "max_drawdown": max_dd,
-        "n_dates": int(len(port_rets)),
+        "n_dates": len(port_rets),
     }
 
 

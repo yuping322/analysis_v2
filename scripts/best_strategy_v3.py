@@ -19,10 +19,13 @@ Multi-Factor Ranking Strategy with Regime Detection
   - 0.15% 交易成本 (双边)
 """
 
-import os, sys, json, time
+import json
+import os
+import time
+from datetime import datetime
+
 import numpy as np
 import pandas as pd
-from datetime import datetime
 import pyarrow.parquet as pq
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -458,7 +461,7 @@ def print_report(strat, bench, metrics, regime_series, label, actual_rb):
                   f"{exc:+.{2 if 'win' not in key else 0}f}" + "%"))
 
     # Yearly
-    print(f"\n  Yearly:")
+    print("\n  Yearly:")
     print(f"  {'Year':>6} {'Strat':>9} {'Sharpe':>7} {'Bench':>9} {'Excess':>9}")
     for yr in range(strat.index[0].year, strat.index[-1].year + 1):
         sy = strat[strat.index.year == yr]
@@ -472,7 +475,7 @@ def print_report(strat, bench, metrics, regime_series, label, actual_rb):
 
     if regime_series is not None:
         regimes_map = regime_series.to_dict()
-        print(f"\n  Regime breakdown:")
+        print("\n  Regime breakdown:")
         for regime in ["LOW_VOL", "NORMAL", "HIGH_VOL"]:
             mask = pd.Series(strat.index).apply(
                 lambda d: regimes_map.get(d.strftime("%Y-%m-%d"), "") == regime
@@ -495,8 +498,8 @@ def print_report(strat, bench, metrics, regime_series, label, actual_rb):
         f.write(f"# Best Strategy Performance {label}\n\n")
         f.write(f"**Period:** {strat.index[0].strftime('%Y-%m-%d')} → "
                 f"{strat.index[-1].strftime('%Y-%m-%d')}\n\n")
-        f.write(f"| Metric | Strategy | Benchmark | Excess |\n")
-        f.write(f"|---|---|---|---|\n")
+        f.write("| Metric | Strategy | Benchmark | Excess |\n")
+        f.write("|---|---|---|---|\n")
         f.write(f"| Total Return | {metrics['total_return']:+.2%} | "
                 f"{metrics['bench_total_return']:+.2%} | "
                 f"{metrics['total_return']-metrics['bench_total_return']:+.2%} |\n")
@@ -571,7 +574,7 @@ def main():
     factor_df = load_factors_for(rb_dates_all)
 
     # 因子覆盖率
-    print(f"  Coverage:", flush=True)
+    print("  Coverage:", flush=True)
     for col in COL_NAMES:
         lc = col.lower()
         if lc in factor_df.columns:
@@ -590,7 +593,7 @@ def main():
     dyn_w = compute_dynamic_weights(factor_df, ret_pivot, DYNAMIC_WIN)
     if dyn_w:
         sample_dates = list(dyn_w.keys())[:3]
-        print(f"  Sample weights:", flush=True)
+        print("  Sample weights:", flush=True)
         for sd in sample_dates:
             w = dyn_w[sd]
             top3 = sorted(w.items(), key=lambda x: -x[1])[:3]

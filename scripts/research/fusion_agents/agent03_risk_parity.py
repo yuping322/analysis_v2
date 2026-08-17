@@ -22,12 +22,12 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 from scipy.optimize import minimize
 from sklearn.covariance import LedoitWolf
 
 from analysis_v2.core import FactorCache
 from analysis_v2.core.config import CACHE_DIR
-from analysis_v2.evaluation.unified import FactorEval
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

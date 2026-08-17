@@ -4,7 +4,6 @@
 """
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 
@@ -53,7 +52,7 @@ SCHEME_B: dict[str, float] = {
     "交易活跃(Activity)": 0.0,
     "短线题材(Theme)": 0.0,
 }
-SCHEME_EQ = {d: 1/13 for d in DIMS_ORDER}
+SCHEME_EQ = dict.fromkeys(DIMS_ORDER, 1 / 13)
 
 SCHEMES = {
     "A_precise_三梯队固定": SCHEME_A,
@@ -179,7 +178,7 @@ def calc_metrics(equity: pd.Series, rets: pd.Series, label: str) -> dict:
         "label": label, "total_return": float(total), "annual_return": float(ann),
         "annual_volatility": float(vol), "sharpe": float(sharpe),
         "max_drawdown": float(dd), "calmar": float(calmar), "win_rate": float(win),
-        "profit_factor": float(pf), "n_days": int(len(rets)), "n_years": float(n_years),
+        "profit_factor": float(pf), "n_days": len(rets), "n_years": float(n_years),
     }
 
 

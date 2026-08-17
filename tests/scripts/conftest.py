@@ -4,7 +4,7 @@ import os
 import shutil
 import tempfile
 from pathlib import Path
-from typing import Generator
+from collections.abc import Generator
 import numpy as np
 import pandas as pd
 import pytest

@@ -6,45 +6,48 @@
 """
 
 from __future__ import annotations
+
 import logging
+
 import numpy as np
 import pandas as pd
+
 from ..core.utils import trim_result as _trim_result
 from .base import FactorBase, FactorRegistry
 
 logger = logging.getLogger(__name__)
 
 __all__ = [
-    "ProdAmtStdFactor",
-    "ProdPvAnomalyStdFactor",
-    "ProdVolMeanDeclineFactor",
-    "ProdCloseRankStdFactor",
+    "PROD_FACTOR_NAMES",
     "ProdAmpVolStdFactor",
-    "ProdIndneutRetAmtStdFactor",
-    "ProdIntradayRetStdFactor",
+    "ProdAmtStdFactor",
+    "ProdCloseRankStdFactor",
     "ProdCloseStdFactor",
-    "ProdRetAmtStdFactor",
-    "ProdVwapPriceStdFactor",
-    "ProdVwapVolComboFactor",
-    "ProdPvNegCorr10dFactor",
     "ProdDeltaPvNegCorrFactor",
-    "ProdIndneutPvNegCorrFactor",
-    "ProdIndneutPriceMomentumFactor",
-    "ProdIndneutRetVolFactor",
-    "ProdRetVolComboFactor",
-    "ProdRelVolumeMomentumFactor",
-    "ProdVwapDeviationDecayFactor",
-    "ProdLowCloseVarFactor",
-    "ProdLowVolumeVarFactor",
-    "ProdVolumeAmplitudeFactor",
-    "ProdVolExchangeRatioFactor",
     "ProdFundFlowCorrFactor",
-    "ProdReversal5dFactor",
+    "ProdIndneutPriceMomentumFactor",
+    "ProdIndneutPvNegCorrFactor",
+    "ProdIndneutRetAmtStdFactor",
+    "ProdIndneutRetVolFactor",
+    "ProdIntradayRetStdFactor",
+    "ProdLowCloseVarFactor",
     "ProdLowTurnover20dFactor",
+    "ProdLowVolumeVarFactor",
     "ProdMarketCapInvFactor",
     "ProdPbInvFactor",
+    "ProdPvAnomalyStdFactor",
+    "ProdPvNegCorr10dFactor",
+    "ProdRelVolumeMomentumFactor",
+    "ProdRetAmtStdFactor",
+    "ProdRetVolComboFactor",
+    "ProdReversal5dFactor",
+    "ProdVolExchangeRatioFactor",
+    "ProdVolMeanDeclineFactor",
+    "ProdVolumeAmplitudeFactor",
+    "ProdVwapDeviationDecayFactor",
+    "ProdVwapPriceStdFactor",
+    "ProdVwapVolComboFactor",
     "compute_production_factors",
-    "PROD_FACTOR_NAMES",
 ]
 
 # ── Cross-sectional helpers ──
@@ -734,9 +737,9 @@ class ProdPbInvFactor(FactorBase):
 
 # ── 便捷函数：从 panels dict 计算 production 因子 ──
 def compute_production_factors(
-    panels: dict[str, "pd.DataFrame"],
+    panels: dict[str, pd.DataFrame],
     factor_names: list[str] | None = None,
-) -> dict[str, "pd.DataFrame"]:
+) -> dict[str, pd.DataFrame]:
     """Compute production factor panels from raw market data dict.
 
     Uses the FactorBase subclasses registered in this module to compute

@@ -23,13 +23,12 @@ from __future__ import annotations
 
 import logging
 import warnings
-from datetime import datetime
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.core.factor_cache import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
 
 logging.basicConfig(level=logging.WARNING, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s")
 warnings.filterwarnings("ignore")
@@ -70,7 +69,7 @@ def compute_rolling_opt_weights(
         set(fwd_ret.index),
     ))
     if len(common_dates) < window:
-        return pd.Series({name: 1.0 / n for name in names})
+        return pd.Series(dict.fromkeys(names, 1.0 / n))
 
     eval_ = FactorEval()
     ic_series: dict[str, pd.Series] = {}
@@ -98,7 +97,7 @@ def compute_rolling_opt_weights(
 
     total = sum(last_weights.values())
     if total <= 0:
-        return pd.Series({name: 1.0 / n for name in names})
+        return pd.Series(dict.fromkeys(names, 1.0 / n))
     return pd.Series({name: w / total for name, w in last_weights.items()})
 
 
@@ -165,7 +164,7 @@ def main():
     }
 
     print("=" * 78)
-    print(f"Composite Reversal × Volatility Factor Research")
+    print("Composite Reversal × Volatility Factor Research")
     print(f"Period: {START} → {END}")
     print(f"Forward returns: {EVAL_PERIODS}d")
     print("=" * 78)
@@ -238,7 +237,7 @@ def main():
 
     # E: rolling optimized weights
     weights_e = compute_rolling_opt_weights(panels, cache.daily_returns(START, END), window=60, periods=5)
-    print(f"  Composite E optimized weights:")
+    print("  Composite E optimized weights:")
     for name, w in weights_e.items():
         sig = "(-)" if name in ("reverse_1m", "factor_momentum") else "(-)" if name in ("residual_volatility", "turnover_mean_1m", "gs_ret_std_20") else "(+)"
         print(f"    {labels.get(name, name)} {sig}: {w:.4f}")
@@ -355,7 +354,7 @@ def main():
     best_comp_ic5 = composites_rows["ic_5d"].max() if not composites_rows.empty else 0
     best_comp_name = composites_rows.loc[composites_rows["ic_5d"].idxmax(), "factor"] if not composites_rows.empty else "?"
 
-    print(f"\n--- Best Configurations ---")
+    print("\n--- Best Configurations ---")
     print(f"  Best single factor: {best_baseline_name:20s}  IC5d={best_baseline_ic5:+.5f}")
     print(f"  Best composite:     {best_comp_name:20s}  IC5d={best_comp_ic5:+.5f}")
     improvement = best_comp_ic5 - best_baseline_ic5
@@ -372,7 +371,7 @@ def main():
     print(f"  Avg IC5d: baselines={baselines_5d_mean:.5f}, composites={composites_5d_mean:.5f}")
 
     # Stability comparison for top factors
-    print(f"\n--- Rolling 60d IC Stability (top factors only) ---")
+    print("\n--- Rolling 60d IC Stability (top factors only) ---")
     top_factors = [best_baseline_name, best_comp_name, "D", "F"]
     top_factors = [f for f in top_factors if f in stability_df["factor"].values]
     stab_view = stability_df[stability_df["factor"].isin(top_factors)]
@@ -383,11 +382,10 @@ def main():
               f"roll_IR_last={row['roll_ir_last']:.3f}")
 
     # Full summary table
-    print(f"\n--- Complete IC Summary Table ---")
+    print("\n--- Complete IC Summary Table ---")
     print(result_df[["factor", "type", "ic_5d", "ir_5d", "ic_10d", "ir_10d", "pos_pct_5d"]].to_string(index=False))
 
     # ── Save ───────────────────────────────────────────────────────
-    import json
     output = result_df.to_dict(orient="records")
     summary = {
         "best_baseline": best_baseline_name,

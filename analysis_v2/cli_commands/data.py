@@ -11,8 +11,7 @@ import os
 import signal
 import time
 import uuid
-from datetime import date
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -25,8 +24,8 @@ DEFAULT_VALIDATION_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp",
 DEFAULT_QA_OUTPUT_DIR = os.path.join(PROJECT_ROOT, "data_cache", "temp", "qa")
 
 from analysis_v2.core.run_context import get_run_context, has_run_context
-from analysis_v2.schemas.factor_schemas import FACTOR_BASE_SCHEMA
 from analysis_v2.core.store.normalize import normalize_for_storage
+from analysis_v2.schemas.factor_schemas import FACTOR_BASE_SCHEMA
 
 logger = logging.getLogger(__name__)
 
@@ -981,10 +980,6 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911,
 
     from analysis_v2.core.config import MARKET_DATA_DIR  # noqa: PLC0415
     from analysis_v2.core.sync_lock import SyncSingleInstance  # noqa: PLC0415
-    from analysis_v2.data_download import FetchContext  # noqa: PLC0415
-    from analysis_v2.data_download.production import (  # noqa: PLC0415
-        download_and_write_managed,
-    )
     from analysis_v2.data import build_production_view, build_view  # noqa: PLC0415
     from analysis_v2.data.domains.market import (  # noqa: PLC0415
         MarketDataMixin,
@@ -992,6 +987,10 @@ def _cmd_sync_internal(args: argparse.Namespace) -> int:  # noqa: C901, PLR0911,
     )
     from analysis_v2.data.sources.akshare import AKShareSinaSource  # noqa: PLC0415
     from analysis_v2.data.sources.tushare import TushareSource  # noqa: PLC0415
+    from analysis_v2.data_download import FetchContext  # noqa: PLC0415
+    from analysis_v2.data_download.production import (  # noqa: PLC0415
+        download_and_write_managed,
+    )
     from analysis_v2.schemas import _load_all_table_defs  # noqa: PLC0415
 
     all_table_defs = {td.name: td for td in _load_all_table_defs()}
@@ -1683,8 +1682,7 @@ def _cmd_refresh_symbols(args: argparse.Namespace) -> int:
     的更新说明。）
     """
     from analysis_v2.core.config import ALL_SYMBOLS_FILE
-    from analysis_v2.data import _ensure_initialized
-    from analysis_v2.data import build_production_view
+    from analysis_v2.data import _ensure_initialized, build_production_view
 
     _ensure_initialized()
     ds = build_production_view()
@@ -1813,8 +1811,8 @@ def _cmd_fix(args: argparse.Namespace) -> int:
     import pyarrow.parquet as pq
 
     from analysis_v2.core.config import CACHE_DIR as _CACHE_DIR
-    from analysis_v2.schemas import TABLES as _TABLES
     from analysis_v2.core.store.manager import StoreManager as _StoreManager
+    from analysis_v2.schemas import TABLES as _TABLES
 
     store = _StoreManager(_CACHE_DIR / "market_data", table_registry=_TABLES)
 

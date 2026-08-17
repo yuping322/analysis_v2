@@ -16,7 +16,6 @@ import json
 import logging
 import time
 from pathlib import Path
-from typing import Any, Dict, List
 
 import numpy as np
 import pandas as pd
@@ -40,12 +39,12 @@ P11_WEIGHTS = {"f_score": 1/6, "bps": 1/6, "tata": 1/6,
 
 # ── 设施 ────────────────────────────────────────────────────────────────
 
-def load_panels(cache, names: List[str], start: str, end: str) -> Dict[str, pd.DataFrame]:
+def load_panels(cache, names: list[str], start: str, end: str) -> dict[str, pd.DataFrame]:
     raw = cache.get_many(names, start, end)
     return {k: v for k, v in (raw.items() if isinstance(raw, dict) else [])
             if isinstance(v, pd.DataFrame) and not v.empty}
 
-def build_rank_score(panels: Dict[str, pd.DataFrame], weights: Dict[str, float]) -> pd.DataFrame:
+def build_rank_score(panels: dict[str, pd.DataFrame], weights: dict[str, float]) -> pd.DataFrame:
     first = next((v for v in panels.values()), None)
     if first is None: return pd.DataFrame()
     score = pd.DataFrame(0.0, index=first.index, columns=first.columns, dtype=float)
@@ -95,8 +94,9 @@ def metrics(ret: pd.Series, name: str) -> dict:
 def run_r1(pool: str, period: str) -> dict:
     """R1: P6+C7+P7 + BreadthFilter + 止损."""
     start, end = PERIODS[period]
-    from analysis_v2.core import FactorCache
     from analysis_v2.ml.platform.components.strategy.c7 import compute_regime_series
+
+    from analysis_v2.core import FactorCache
 
     cache = FactorCache()
     ohlcv = cache.load_market_panel(start, end)
@@ -147,8 +147,8 @@ def run_r1(pool: str, period: str) -> dict:
     # ===== Backtest with stop-loss and breadth filter =====
     dates = sorted(ret.index.intersection(f2_score.index))
     reb = set(dates[::5])  # 5d rebalance
-    holdings: Dict[str, float] = {}
-    daily_rets: Dict[pd.Timestamp, float] = {}
+    holdings: dict[str, float] = {}
+    daily_rets: dict[pd.Timestamp, float] = {}
     cost_bp = 0.20  # 0.2% 单边
     stop_loss = -0.08
     breadth_factor = 1.0
@@ -251,10 +251,12 @@ def compute_trailing_ic(
 def run_r2(pool: str, period: str) -> dict:
     """R2: C7_Adaptive + IC gating — 每个因子做 trailing IC 检查, 低于阈值降权."""
     start, end = PERIODS[period]
-    from analysis_v2.core import FactorCache
     from analysis_v2.ml.platform.components.strategy.c7 import (
-        compute_regime_series, build_adaptive_composite_from_panels,
+        build_adaptive_composite_from_panels,
+        compute_regime_series,
     )
+
+    from analysis_v2.core import FactorCache
 
     cache = FactorCache()
     ohlcv = cache.load_market_panel(start, end)
@@ -425,7 +427,6 @@ def run_r3(pool: str, period: str) -> dict:
     dates_sorted = sorted(common_dates)
     fold_size = len(dates_sorted) // 5
     import lightgbm as lgb
-    from scipy.stats import spearmanr
 
     oof_preds = pd.DataFrame()
     oof_labels = pd.DataFrame()

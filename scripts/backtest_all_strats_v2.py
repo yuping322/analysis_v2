@@ -9,16 +9,24 @@ Fixes:
 - S10: uses consolidated growth factor
 - fund_nav still short (only 2026) → S1 skipped
 """
-import json, warnings, math
+import json
+import math
+import warnings
 from pathlib import Path
+
 warnings.filterwarnings('ignore')
-import numpy as np, pandas as pd
-
-from analysis_v2.core import FactorCache
-from analysis_v2.backtesting.factor_strategy import FactorStrategyConfig, run_factor_strategy_backtest
-
 # Import consolidated reader
 import sys
+
+import numpy as np
+import pandas as pd
+
+from analysis_v2.backtesting.factor_strategy import (
+    FactorStrategyConfig,
+    run_factor_strategy_backtest,
+)
+from analysis_v2.core import FactorCache
+
 sys.path.insert(0, str(Path.cwd()))
 from scripts.backfill_factor_cache import get_consolidated_factor
 
@@ -33,6 +41,8 @@ print(f'  A-share close: {close.shape}')
 
 # Stock valuation panels
 import pyarrow.parquet as pq
+
+
 def load_val_panel(key):
     rows = []
     base = Path('data_cache/market_data/daily/stock_valuation')
@@ -51,7 +61,7 @@ pe_p = load_val_panel('pe_ratio')
 pb_p = load_val_panel('pb_ratio')
 mc_p = load_val_panel('market_cap')
 cmc_p = load_val_panel('circulating_market_cap')
-print(f'  val panels ready')
+print('  val panels ready')
 
 # ETF close
 etf_rows = []

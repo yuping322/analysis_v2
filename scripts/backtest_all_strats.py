@@ -2,13 +2,21 @@
 """Drive real backtests for all 10 migration strategies.
 Each strategy receives real market data via run_factor_strategy_backtest.
 """
-import json, math, warnings
+import json
+import math
+import warnings
 from pathlib import Path
-warnings.filterwarnings('ignore')
-import numpy as np, pandas as pd, pyarrow.parquet as pq
 
+warnings.filterwarnings('ignore')
+import numpy as np
+import pandas as pd
+import pyarrow.parquet as pq
+
+from analysis_v2.backtesting.factor_strategy import (
+    FactorStrategyConfig,
+    run_factor_strategy_backtest,
+)
 from analysis_v2.core import FactorCache
-from analysis_v2.backtesting.factor_strategy import FactorStrategyConfig, run_factor_strategy_backtest
 
 pd.set_option('display.width', 160)
 START, END = '2020-01-02', '2025-12-31'

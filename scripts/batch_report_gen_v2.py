@@ -107,7 +107,7 @@ def main() -> None:
         # in the report match the factor's first/last date. Keep at
         # least the [START, END] window so quality filter still applies.
         f_start = (
-            fp.index[0] if fp.index[0] > pd.Timestamp(START) else pd.Timestamp(START)
+            max(pd.Timestamp(START), fp.index[0])
         )
         price = close.loc[f_start:]
 

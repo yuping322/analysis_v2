@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from analysis_v2.factors.batch_compute.raw_formatter import (  # noqa: F401
+from analysis_v2.factors.batch_compute.raw_formatter import (
     batch_format_raw_data,
     format_raw_data,
 )

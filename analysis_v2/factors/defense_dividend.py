@@ -41,17 +41,17 @@ def _load_val_series(
     from ..core import FactorCache
     cache = FactorCache()
     if end_date and count:
-        from datetime import datetime, timedelta
+        from datetime import timedelta
         end_dt = pd.to_datetime(end_date)
         start_dt = end_dt - timedelta(days=int(count * 1.5))
         start = start_dt.strftime("%Y-%m-%d")
     else:
         start = "2000-01-01"
-    
+
     panel = cache.load_meta_panel("stock_valuation", start, end_date)
     if not isinstance(panel, dict) or not panel:
         return None
-    
+
     sym = symbol.lower().strip()
     items = []
     for date_str, df in panel.items():
@@ -60,10 +60,10 @@ def _load_val_series(
         sub = df[df["symbol"].str.lower().str.strip() == sym]
         if not sub.empty:
             items.append((pd.Timestamp(date_str), sub.iloc[0][col]))
-    
+
     if not items:
         return None
-    
+
     result = pd.Series(dict(items)).sort_index()
     if count and len(result) > count:
         result = result.iloc[-count:]

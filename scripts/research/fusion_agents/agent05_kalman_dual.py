@@ -28,11 +28,11 @@ from datetime import datetime, timezone
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.core import FactorCache
 from analysis_v2.core.cli_output import header, print_table, subheader
 from analysis_v2.core.config import CACHE_DIR
-from analysis_v2.evaluation.unified import FactorEval
 from analysis_v2.ml.platform.ml.preprocessing import kalman_filter_factors
 
 warnings.filterwarnings("ignore")
@@ -264,7 +264,7 @@ def run() -> dict:
 
     c = metrics_dict["C_Kalman双轨"]
     b = metrics_dict["A_baseline"]
-    print(f"\n  Kalman双轨 vs Baseline:")
+    print("\n  Kalman双轨 vs Baseline:")
     print(f"  年化收益: {c['ann_ret']*100:+6.2f}% vs {b['ann_ret']*100:+6.2f}% (Δ{c['ann_ret']-b['ann_ret']*100:+.2f}%)")
     print(f"  夏普比:   {c['sharpe']:.3f} vs {b['sharpe']:.3f} (Δ{c['sharpe']-b['sharpe']:+.4f})")
     print(f"  最大回撤: {c['mdd']*100:.2f}% vs {b['mdd']*100:.2f}%")

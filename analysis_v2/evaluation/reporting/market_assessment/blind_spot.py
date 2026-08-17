@@ -11,16 +11,11 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 
 import pandas as pd
-import numpy as np
-from scipy import stats
 from statsmodels.stats.multitest import multipletests
-from sklearn.decomposition import PCA
-from sklearn.preprocessing import StandardScaler
 
-from . import DIMENSION_8, DIMENSION_13, INPUT_DIR
+from . import INPUT_DIR
 
 logger = logging.getLogger(__name__)
 

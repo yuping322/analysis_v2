@@ -28,15 +28,14 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy import stats
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from analysis_v2.core import FactorCache
 from _common import bh_fdr_qvalues  # noqa: E402
-from slicers import build_all_slicers, CategoricalSlicer  # noqa: E402
+from slicers import CategoricalSlicer, build_all_slicers  # noqa: E402
 
+from analysis_v2.core import FactorCache
 
 # ---------------- FDR (BH) ----------------
 
@@ -64,25 +63,25 @@ def bootstrap_ic_mean(
                 "frac_positive": np.nan, "n_iter": 0}
     n_iter = min(n_iter, 100)
     sample_size = max(20, int(n_dates * sample_frac))
-    
+
     # Step 1: Pre-compute daily IC series (一次 O(n_dates) 计算)
     if precomputed_ics is not None:
         daily_ics = precomputed_ics
     else:
         daily_ics = _compute_daily_ic_series(factor_df, returns_df, mask_df)
-    
+
     valid_ics = daily_ics[~np.isnan(daily_ics)]
     if len(valid_ics) < 5:
         return {"mean": np.nan, "ci_low": np.nan, "ci_high": np.nan,
                 "frac_positive": np.nan, "n_iter": 0}
-    
+
     # Step 2: Bootstrap from pre-computed IC series (O(n_iter * sample_size), 无 IC 重算)
     indices = np.arange(len(valid_ics))
     means = []
     for _ in range(n_iter):
         idx = rng.choice(indices, size=sample_size, replace=True)
         means.append(float(np.mean(valid_ics[idx])))
-    
+
     if not means:
         return {"mean": np.nan, "ci_low": np.nan, "ci_high": np.nan,
                 "frac_positive": np.nan, "n_iter": 0}
@@ -113,7 +112,7 @@ def split_stability(
     if n < 2 * min_dates:
         return {"first_ic": np.nan, "second_ic": np.nan, "diff": np.nan}
     n_split = int(n * split)
-    
+
     if precomputed_ics is not None:
         n_pre = len(precomputed_ics)
         n_pre_split = int(n_pre * split)
@@ -123,7 +122,7 @@ def split_stability(
         second_ic = float(np.nanmean(second_ics)) if len(second_ics) > 0 else np.nan
         diff = second_ic - first_ic if not (np.isnan(first_ic) or np.isnan(second_ic)) else np.nan
         return {"first_ic": first_ic, "second_ic": second_ic, "diff": diff}
-    
+
     def compute_ic_panel(f_df, r_df, m_df):
         ics = []
         for i in range(len(f_df)):
@@ -139,7 +138,7 @@ def split_stability(
                 continue
             ics.append(f.corr(r))
         return float(np.mean(ics)) if len(ics) >= 5 else np.nan
-    
+
     first_ic = compute_ic_panel(factor_df.iloc[:n_split], returns_df.iloc[:n_split], mask_df.iloc[:n_split] if not mask_df.empty else mask_df)
     second_ic = compute_ic_panel(factor_df.iloc[n_split:], returns_df.iloc[n_split:], mask_df.iloc[n_split:] if not mask_df.empty else mask_df)
     diff = second_ic - first_ic if not (np.isnan(first_ic) or np.isnan(second_ic)) else np.nan
@@ -220,32 +219,32 @@ def main():
     ap.add_argument("--limit", type=int, default=0,
                     help="只跑 Top N (by |ic_ir_in|)，0 = 跑全部")
     args = ap.parse_args()
-    
+
     cond_path = ROOT / args.inp
     if not cond_path.exists():
         print(f"ERROR: cond_ic csv not found: {cond_path}")
         return
-    
+
     cond_df = pd.read_csv(cond_path)
     cond_df = cond_df[cond_df["slicer"] != "_GLOBAL_"].copy()
     print(f"loaded {len(cond_df)} (factor, slicer, slice) rows")
-    
+
     # 限制：只对 top N by |ic_ir_in| 跑 validator (bootstrap)
     if args.limit > 0 and "ic_ir_in" in cond_df.columns:
         cond_df = cond_df.dropna(subset=["ic_ir_in"]).copy()
         cond_df["abs_ir"] = cond_df["ic_ir_in"].abs()
         cond_df = cond_df.sort_values("abs_ir", ascending=False).head(args.limit).reset_index(drop=True)
         print(f"limited to top {len(cond_df)} by |ic_ir_in|")
-    
+
     cache = FactorCache()
     print("loading returns panel...", flush=True)
     ohlcv = cache.load_market_panel(start=args.start, end=args.end)
     close = ohlcv["close"]
     returns_panel = np.log(close / close.shift(1)).iloc[1:]
-    
+
     print("building slicers...", flush=True)
     slicers = build_all_slicers(args.start, args.end)
-    
+
     # 预计算所有 slicer 的 masks（与 explorer 同样逻辑）
     slicer_masks: dict[str, dict[str, pd.DataFrame]] = {}
     for sname, slicer in slicers.items():
@@ -265,7 +264,7 @@ def main():
             print(f"  {sname}: {len(masks)} slices")
         except Exception as e:
             print(f"  {sname} ERR: {type(e).__name__}: {e}")
-    
+
     # 全部 p_value 取出做 BH FDR
     ps = cond_df["ic_p_value_in"].dropna().values
     qs = bh_fdr_qvalues(ps)
@@ -273,17 +272,17 @@ def main():
     valid_idx = cond_df["ic_p_value_in"].notna()
     cond_df.loc[valid_idx, "fdr_q_value"] = qs
     cond_df["fdr_significant"] = cond_df["fdr_q_value"] < 0.05
-    
+
     # 每个 (factor, slicer, slice) 跑 bootstrap + stability + oos
     out_rows = []
     factor_cache_get_cache: dict[str, pd.DataFrame] = {}
-    
+
     t0 = time.time()
     for i, row in cond_df.iterrows():
         fname = row["factor"]
         sname = row["slicer"]
         lname = row["slice"]
-        
+
         try:
             if fname not in factor_cache_get_cache:
                 fdf = cache.get(fname, start=args.start, end=args.end)
@@ -291,30 +290,30 @@ def main():
                     continue
                 factor_cache_get_cache[fname] = fdf
             fdf = factor_cache_get_cache[fname].copy()
-            
+
             common_dates = fdf.index.intersection(returns_panel.index)
             common_syms = fdf.columns.intersection(returns_panel.columns)
             fdf = fdf.loc[common_dates, common_syms]
             rdt = returns_panel.loc[common_dates, common_syms]
-            
+
             mask_df = slicer_masks.get(sname, {}).get(lname, pd.DataFrame())
             if mask_df.empty:
                 continue
             mask_df = mask_df.loc[common_dates, common_syms]
-            
+
             # Pre-compute daily IC series once, share across all three validations
             daily_ics = _compute_daily_ic_series(fdf, rdt, mask_df)
-            
+
             # Bootstrap
             bs = bootstrap_ic_mean(fdf, rdt, mask_df, n_iter=args.bootstrap_iter,
                                    precomputed_ics=daily_ics)
-            
+
             # Stability
             st = split_stability(fdf, rdt, mask_df, precomputed_ics=daily_ics)
-            
+
             # OOS
             oos = oos_split(fdf, rdt, mask_df, precomputed_ics=daily_ics)
-            
+
             new_row = {
                 "factor": fname,
                 "slicer": sname,
@@ -342,13 +341,13 @@ def main():
                 print(f"  [{len(out_rows)}/{len(cond_df)}] {fname[:18]:<18} {sname[:15]:<15} {lname[:10]::<10}  bs={bs['mean']:+.4f} oos={oos['test_ic']:+.4f}  ({el:.1f}s)", flush=True)
         except Exception as e:
             print(f"  [ERR] {fname} {sname} {lname}: {type(e).__name__}: {e}", flush=True)
-    
+
     out_df = pd.DataFrame(out_rows)
     out_path = ROOT / args.out
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_df.to_csv(out_path, index=False)
     print(f"\n[OK] saved {out_path} rows={len(out_df)}")
-    
+
     if not out_df.empty:
         print("\n=== Top 10 by bootstrap mean IC (stable) ===")
         top = out_df.dropna(subset=["bootstrap_mean"]).copy()

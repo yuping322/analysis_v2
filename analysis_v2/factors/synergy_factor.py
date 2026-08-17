@@ -22,7 +22,6 @@ from typing import ClassVar
 import numpy as np
 import pandas as pd
 
-from ..core.config import DEFAULT_COUNT
 from ..core.detectors import BREAKOUT, SignalDetectorRegistry
 from ..core.theme_config import ThemeRegistry
 from .base import FactorBase, FactorRegistry

@@ -243,7 +243,7 @@ def _render_markdown(report: dict[str, Any]) -> str:
     lines.append("")
     lines.append("## Dependency Chain")
     dep_lines = _render_dep_chain(dep)
-    lines.extend(dep_lines if dep_lines else ["- None"])
+    lines.extend(dep_lines or ["- None"])
     lines.append("")
     lines.append("## Schema Location")
     if schema.get("source"):

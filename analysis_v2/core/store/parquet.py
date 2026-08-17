@@ -467,4 +467,4 @@ class AtomicWriter:
         )
 
 
-__all__ = ["write_atomic_parquet", "AtomicWriter", "PartitionManager"]
+__all__ = ["AtomicWriter", "PartitionManager", "write_atomic_parquet"]

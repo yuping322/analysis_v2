@@ -85,8 +85,8 @@ def _setup_plt():
     """配置 matplotlib 中文字体"""
     import matplotlib
     matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
     import matplotlib.font_manager as fm
+    import matplotlib.pyplot as plt
 
     candidates = ["PingFang SC", "PingFang HK", "Heiti TC", "STHeiti",
                   "Kaiti SC", "Arial Unicode MS", "SimHei", "Noto Sans CJK SC"]

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """A股主要指数综合投资分析：收益/风险/估值/资金/宏观/行业"""
 
-import pandas as pd
-import numpy as np
 import warnings
-from pathlib import Path
 from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
 
 warnings.filterwarnings("ignore")
 pd.set_option("display.max_columns", 20)
@@ -146,7 +147,7 @@ if pmi_list:
     pmi_all = pd.concat(pmi_list).sort_values("date")
     pmi_all["date"] = pd.to_datetime(pmi_all["date"])
     print(f"PMI 数据范围: {pmi_all['date'].min().date()} → {pmi_all['date'].max().date()}")
-    print(f"最近6期 PMI:")
+    print("最近6期 PMI:")
     recent = pmi_all.tail(6)[["date", "pmi_manufacturing", "pmi_non_manufacturing"]]
     for _, r in recent.iterrows():
         mfg = r["pmi_manufacturing"]

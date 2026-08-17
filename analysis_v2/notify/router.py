@@ -40,7 +40,7 @@ class Router:
             try:
                 ok = n.send(message, level, **meta)
                 results[n.name] = bool(ok)
-            except Exception as e:  # noqa: BLE001 — 单通道失败不应阻断其它
+            except Exception as e:
                 logger.error(
                     "notifier %s failed: %s",
                     getattr(n, "name", n.__class__.__name__),

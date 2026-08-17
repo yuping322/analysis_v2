@@ -700,7 +700,7 @@ class TestMigrationImportFixes:
     def test_fix_3_factor_family_map_not_in_config(self):
         """Fix #3: 确认 config.py 没有 FACTOR_FAMILY_MAP（脚本回退方案）。"""
         try:
-            from analysis_v2.core.config import FACTOR_FAMILY_MAP  # noqa
+            from analysis_v2.core.config import FACTOR_FAMILY_MAP
             # 如果能导入，说明 config 里恢复了；不算 bug
         except ImportError:
             pass  # 预期：脚本使用本地回退

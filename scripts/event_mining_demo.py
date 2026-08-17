@@ -23,9 +23,9 @@ from typing import Any
 # 让 scripts/ 能 import analysis_v2
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from analysis_v2.signals import ALL_RULE_SIGNAL_NAMES  # noqa: E402
-from analysis_v2.signals.base import SignalRegistry  # noqa: E402
-from analysis_v2.core.types import SignalResult  # noqa: E402
+from analysis_v2.core.types import SignalResult
+from analysis_v2.signals import ALL_RULE_SIGNAL_NAMES
+from analysis_v2.signals.base import SignalRegistry
 
 logger = logging.getLogger(__name__)
 

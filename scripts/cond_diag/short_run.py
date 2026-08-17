@@ -1,19 +1,23 @@
 """Short-run test: 抽样 16 因子做全局IC扫描 + 前3条件切片验证通道完整性"""
 from __future__ import annotations
-import sys, time
+
+import sys
+import time
 from pathlib import Path
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts/cond_ic"))
 
-import numpy as np
 import pandas as pd
+
 pd.set_option('display.max_columns', None)
 pd.set_option('display.width', 200)
 
-from analysis_v2.core import FactorCache
-from slicers import build_all_slicers, CategoricalSlicer
 from explorer import compute_ic_series_on_mask, summarize_ic
+from slicers import CategoricalSlicer, build_all_slicers
+
+from analysis_v2.core import FactorCache
 
 cache = FactorCache()
 start, end = "2024-01-01", "2026-07-01"
@@ -87,7 +91,7 @@ for i, fname in enumerate(test_factors):
         row["global_ic"] = tot["mean"]
         row["global_ir"] = tot["ir"]
         row["n_dates"] = tot["n"]
-        
+
         # 前3个条件切片
         slice_info = []
         for sname, masks in sorted(slicer_masks.items())[:3]:
@@ -98,7 +102,7 @@ for i, fname in enumerate(test_factors):
                     s = summarize_ic(ic_arr_s)
                     slice_info.append(f"{sname}/{slice_name}: ic={s['mean']:.4f} ir={s['ir']:.2f}")
         row["slices"] = "; ".join(slice_info[:5])
-        
+
         elapsed = time.time() - t0
         row["time_s"] = elapsed
         row["status"] = "OK"

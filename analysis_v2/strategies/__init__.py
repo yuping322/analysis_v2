@@ -13,17 +13,6 @@ from analysis_v2.strategies.profiles import (
     profile_to_strategy,
 )
 from analysis_v2.strategies.protocol import Strategy, WeightedCompositeStrategy
-from analysis_v2.strategies.templates import (
-    EqualWeightStrategy,
-    MarketCapWeightStrategy,
-    MeanReversionStrategy,
-    MomentumStrategy,
-    MultiFactorLayeredStrategy,
-    RegimeAwareStrategy,
-    RegimeTimingStrategy,
-    SignalTimingStrategy,
-    TopKRankStrategy,
-)
 from analysis_v2.strategies.registry import (
     ALL_STRATEGIES,
     StrategyRegistry,
@@ -34,6 +23,17 @@ from analysis_v2.strategies.registry import (
     get_strategy_names,
     get_weights,
     strategy_registry,
+)
+from analysis_v2.strategies.templates import (
+    EqualWeightStrategy,
+    MarketCapWeightStrategy,
+    MeanReversionStrategy,
+    MomentumStrategy,
+    MultiFactorLayeredStrategy,
+    RegimeAwareStrategy,
+    RegimeTimingStrategy,
+    SignalTimingStrategy,
+    TopKRankStrategy,
 )
 
 
@@ -74,11 +74,11 @@ def __getattr__(name):
 __all__ = [
     "ALL_STRATEGIES",
     "BT_PERIODS",
+    "DEFAULT_V4_CONFIG",
     "BaseStrategy",
     "BaseStrategyAdapter",
     "C7Adapter",
     "CombinedStrategyAdapter",
-    "DEFAULT_V4_CONFIG",
     "DecayConfig",
     "DecayMonitor",
     "EqualWeightStrategy",

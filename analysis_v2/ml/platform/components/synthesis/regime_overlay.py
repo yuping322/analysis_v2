@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-
-
 """DiscreteRegimeOverlay — 透明二维状态机（替代 SoftRegimeOverlay）。
 
 维度1 波动: 中证800 60d 已实现波动率 vs 5 年分位

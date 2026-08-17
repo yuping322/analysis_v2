@@ -40,7 +40,7 @@ def compute_advanced_analytics(
             "cvar_95": float(returns[returns <= returns.quantile(0.05)].mean())
             if len(returns)
             else 0.0,
-            "n_days": int(len(returns)),
+            "n_days": len(returns),
         },
     }
     if benchmark_returns is not None:
@@ -57,11 +57,11 @@ def compute_advanced_analytics(
             }
     if weights is not None and not weights.empty:
         result["weights"] = {
-            "rows": int(len(weights)),
+            "rows": len(weights),
             "columns": list(weights.columns),
         }
     if trade_log is not None:
-        result["trade_log_rows"] = int(len(trade_log))
+        result["trade_log_rows"] = len(trade_log)
     if verbose:
         print(f"total_return={metrics.total_return:.4f} sharpe={metrics.sharpe_ratio:.3f}")
     return result

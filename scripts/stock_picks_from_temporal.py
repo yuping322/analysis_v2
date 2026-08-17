@@ -88,7 +88,7 @@ def main():
     print("=" * 60)
     report = load_report()
     wdf = get_factor_weights(report)
-    print(f"\n因子权重 (前10):")
+    print("\n因子权重 (前10):")
     for _, r in wdf.head(10).iterrows():
         fam = factor_family(r["factor"])
         print(f"  {r['factor']:35s}  w={r['weight']:.3f}  [{fam}]")
@@ -169,7 +169,7 @@ def main():
     # 6. 因子族权重分布
     wdf["family"] = wdf["factor"].map(factor_family)
     fam_w = wdf.groupby("family")["weight"].sum().sort_values(ascending=False)
-    print(f"\n因子族权重分布:")
+    print("\n因子族权重分布:")
     for fam, w in fam_w.items():
         bar = "█" * int(w * 20 / fam_w.max())
         print(f"  {fam:12s} {bar} {w:.2f}")

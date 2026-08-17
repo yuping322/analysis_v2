@@ -4,15 +4,21 @@
 """
 
 import sys
+
 sys.path.insert(0, '.')
 
-import pandas as pd
-import numpy as np
 from pathlib import Path
-from datetime import datetime, timedelta
+
+import numpy as np
+import pandas as pd
 
 from analysis_v2.indicators import (
-    ma, ema, macd, rsi, boll, cross_up, cross_down, hhv, llv, atr
+    boll,
+    cross_down,
+    cross_up,
+    ma,
+    macd,
+    rsi,
 )
 
 TARGET_DATE = '2026-06-22'
@@ -144,7 +150,7 @@ def detect_signals(symbol, name, df):
     if len(low_idx) >= 2:
         if common[0].loc[low_idx[-1]] < common[0].loc[low_idx[-2]] and common[1].loc[low_idx[-1]] > common[1].loc[low_idx[-2]]:
             macd_div = '底背离' if macd_div == '' else macd_div + ' + 底背离'
-    signals['macd_divergence'] = macd_div if macd_div else '无'
+    signals['macd_divergence'] = macd_div or '无'
 
     # ── RSI信号 ──
     rsi_val = rsi(close_s, 14)
@@ -172,7 +178,7 @@ def detect_signals(symbol, name, df):
     if len(r_low_idx) >= 2:
         if close_s.loc[r_low_idx[-1]] < close_s.loc[r_low_idx[-2]] and rsi_val.loc[r_low_idx[-1]] > rsi_val.loc[r_low_idx[-2]]:
             rsi_div = '底背离' if rsi_div == '' else rsi_div + ' + 底背离'
-    signals['rsi_divergence'] = rsi_div if rsi_div else '无'
+    signals['rsi_divergence'] = rsi_div or '无'
 
     # ── 布林带信号 ──
     upper, mid, lower = boll(close_s, 20, 2)
@@ -447,15 +453,16 @@ else:
 
 # 保存到 output
 from pathlib import Path as P
+
 output = P('output')
 output.mkdir(exist_ok=True)
 
 with open(output / 'signal_detection_20260629.md', 'w') as f:
     f.write('# 2026-06-29 信号检测分析报告\n\n')
-    f.write(f'> 注：最新可用数据截至 2026-06-22（2026-06-29 数据尚未同步）\n\n')
+    f.write('> 注：最新可用数据截至 2026-06-22（2026-06-29 数据尚未同步）\n\n')
     f.write('## 1. 各指数信号汇总表\n\n')
     f.write(report_df[['指数', '收盘', '涨跌幅', '评分', '结论']].to_string(index=False) + '\n\n')
-    
+
     f.write('## 2. 金叉/死叉信号清单\n\n')
     for _, row in df_results.iterrows():
         crosses = []
@@ -464,25 +471,25 @@ with open(output / 'signal_detection_20260629.md', 'w') as f:
         if row['ma20_60']: crosses.append(f"MA20/60:{row['ma20_60']}")
         if row['macd'] and '叉' in str(row['macd']): crosses.append(f"MACD:{row['macd']}")
         f.write(f"- {row['name']}: {' | '.join(crosses) if crosses else '无'}\n")
-    
+
     f.write('\n## 3. 背离信号\n\n')
     for _, row in df_results.iterrows():
         divs = []
         if row['macd_div'] != '无': divs.append(f"MACD:{row['macd_div']}")
         if row['rsi_div'] != '无': divs.append(f"RSI:{row['rsi_div']}")
         f.write(f"- {row['name']}: {' | '.join(divs) if divs else '无'}\n")
-    
+
     f.write('\n## 4. 综合信号评分\n\n')
     f.write('| 指数 | 评分 | 结论 | 详细 |\n')
     f.write('|------|------|------|------|\n')
     for _, r in report_df.iterrows():
         f.write(f"| {r['指数']} | {r['评分']:+3.1f} | {r['结论']} | {r['详情']} |\n")
-    
+
     f.write('\n## 5. 交易建议\n\n')
     f.write(f'- 看多/偏多: {len(bullish)} 个 — {", ".join(bullish) if bullish else "无"}\n')
     f.write(f'- 中性: {len(neutral)} 个 — {", ".join(neutral) if neutral else "无"}\n')
     f.write(f'- 看空/偏空: {len(bearish)} 个 — {", ".join(bearish) if bearish else "无"}\n\n')
-    
+
     if bull_count > bear_count:
         f.write('**整体判断：偏多** — 多数指数信号积极，可适当增加仓位。\n')
     elif bear_count > bull_count:
@@ -490,4 +497,4 @@ with open(output / 'signal_detection_20260629.md', 'w') as f:
     else:
         f.write('**整体判断：中性** — 多空信号均衡，建议观望或精选个股。\n')
 
-print(f'\n报告已保存到 output/signal_detection_20260629.md')
+print('\n报告已保存到 output/signal_detection_20260629.md')

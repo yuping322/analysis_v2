@@ -12,9 +12,17 @@
 
 输出: data_cache/temp/research/s2_real_<ts>/
 """
-import json, os, sys, time, warnings
+import json
+import os
+import sys
+import time
+import warnings
 from pathlib import Path
-import duckdb, numpy as np, pandas as pd
+
+import duckdb
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 os.chdir(str(p:=Path('/Users/fengzhi/Downloads/git2/analysis_v2')))
 sys.path.insert(0,str(p))
@@ -115,14 +123,14 @@ def bt(df,s1,lb,*,buyable=True,ftm=1330,srt='fd_amount',k=3,ir=0.30,sf='none',fi
 def main():
     t0=time.time();df=load();s1=s1s(df)
     print(f"L:{len(df)} D:{df['d'].nunique()} S1:{(s1=='bullish').sum()}b {(s1=='neutral').sum()}n {(s1=='bearish').sum()}b",file=sys.stderr)
-    
+
     # 数据特征: T+1开盘溢价的分布
-    print(f"\\nT+1 gap分布 (全数据):",file=sys.stderr)
+    print("\\nT+1 gap分布 (全数据):",file=sys.stderr)
     print(f"  >=7% (一字板/秒板): {(df['gap_t1']>=0.07).mean()*100:.1f}%",file=sys.stderr)
     print(f"  3-7%: {((df['gap_t1']>=0.03)&(df['gap_t1']<0.07)).mean()*100:.1f}%",file=sys.stderr)
     print(f"  -3%~3%: {(df['gap_t1'].abs()<0.03).mean()*100:.1f}%",file=sys.stderr)
     print(f"  <=-3%: {(df['gap_t1']<=-0.03).mean()*100:.1f}%",file=sys.stderr)
-    
+
     CFG=[]
     # A: 原始S2(Q5) - 资金体量约束下大概率不可执行
     for sf in ['none','bullish','bullish_neutral']:
@@ -139,16 +147,16 @@ def main():
 
     res=[r for r in (bt(df,s1,**c) for c in CFG) if r]
     res.sort(key=lambda x:-x['sh'])
-    
+
     print(f"\n{'='*135}\n  S2+S1 真实回测 v5 (按Sharpe排序)\n{'='*135}",file=sys.stderr)
     print(f"  成本: 买入滑点0.3%+佣金0.03%+卖出佣金0.03%+印花税0.1% = {CST*100:.2f}% 往返",file=sys.stderr)
-    print(f"  资金: 100w起, 每只最低5w  | 可买度: ft>=1330 且 T+1 gap<7%",file=sys.stderr)
+    print("  资金: 100w起, 每只最低5w  | 可买度: ft>=1330 且 T+1 gap<7%",file=sys.stderr)
     print(f"  {'Label':<28} {'年化%':>7} {'Sharpe':>7} {'MDD%':>5} {'Win%':>4} {'仓%':>3} {'日收益%':>8} {'单只%':>7} {'100万→':>8} {'连跌':>4} {'样本天数':>4}",file=sys.stderr)
     print(f"  {'-'*120}",file=sys.stderr)
     for r in res:
         ir2=r['cfg']['ir']
         print(f"  {r['lb']:<28} {r['art']*100:>6.1f}% {r['sh']:>7.2f} {r['mdd']*100:>4.1f}% {r['wr']*100:>3.0f}% {ir2*100:>2.0f}% {r['adr']*100:>7.3f}% {r['asr']*100:>6.2f}% {r['fc']/1e4:>7.0f}万 {r['ll']:>3}  {r['nd']:>5}",file=sys.stderr)
-    
+
     ts=time.strftime('%Y%m%d_%H%M%S');uid=f"{int(time.time())%1000000:06x}"[-6:]
     out=OB/f"s2_real_{ts}_{uid}";out.mkdir(parents=True)
     md=[f"# S2+S1 真实可信回测 v5 ({ts})","",
@@ -159,7 +167,7 @@ def main():
         f"5. 成本: 滑点0.3%+佣金0.06%+印花税0.1%={CST*100:.2f}% 往返 (滑点0.3%是真实打板成本)",
         "6. S1过拟合警告: bullish过滤后样本<200天, 不再光环化",
         "",
-        f"## 数据",
+        "## 数据",
         f"- 涨停池: {len(df)} 行 × {df['d'].nunique()} 天",
         f"- 日期: {df['d'].min().date()} ~ {df['d'].max().date()}",
         f"- T+1 gap >=7%: {(df['gap_t1']>=0.07).mean()*100:.1f}% (一字板, 买不到)",
@@ -172,17 +180,17 @@ def main():
     for r in res:
         ir2=r['cfg']['ir']
         md.append(f"| {r['lb']} | {r['nd']} | {r['art']*100:.1f}% | {r['sh']:.2f} | {r['mdd']*100:.1f}% | {r['wr']*100:.0f}% | {ir2*100:.0f}% | {r['adr']*100:.3f}% | {r['asr']*100:.2f}% | {r['fc']/1e4:.0f}万 | {r['ll']} |")
-    
+
     md.append("")
     md.append("## 关键发现")
-    md.append(f"- 极少数S1 bullish日子下样本仅有~200天, 高Sharpe有选择性偏差")
-    md.append(f"- 全样本(599天)下, 最佳Sharpe配置是真正可信的")
+    md.append("- 极少数S1 bullish日子下样本仅有~200天, 高Sharpe有选择性偏差")
+    md.append("- 全样本(599天)下, 最佳Sharpe配置是真正可信的")
     md.append(f"- T+1一板率仅{(df['gap_t1']>=0.07).mean()*100:.1f}%, 一字板过滤影响小")
-    md.append(f"- 滑点从0.1%提到0.3%后, 单只净收益显著下降")
-    
+    md.append("- 滑点从0.1%提到0.3%后, 单只净收益显著下降")
+
     (out/'report.md').write_text('\n'.join(md))
     (out/'result.json').write_text(json.dumps(dict(meta=dict(
-        n=int(len(df)),nd=int(df['d'].nunique()),
+        n=len(df),nd=int(df['d'].nunique()),
         range=[str(df['d'].min().date()),str(df['d'].max().date())],
         cost=CST,ic=IC,mp=MP,owg=ONE_WORD_GAP,
         t1_ge_7pct=float((df['gap_t1']>=0.07).mean()),

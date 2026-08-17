@@ -11,7 +11,6 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 
 import pandas as pd
 
@@ -43,7 +42,7 @@ def status() -> dict:
     if panel_file.exists():
         df = pd.read_csv(panel_file, nrows=1)
         total_lines = sum(1 for _ in open(panel_file)) - 1
-        logger.info("Analyst panel: %d symbols x %d days (%d 行)", 
+        logger.info("Analyst panel: %d symbols x %d days (%d 行)",
                     df["symbol"].nunique() if "symbol" in df.columns else 0,
                     df["date"].nunique() if "date" in df.columns else 0,
                     total_lines)

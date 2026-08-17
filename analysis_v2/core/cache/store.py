@@ -20,10 +20,11 @@ from pathlib import Path
 import duckdb
 import pandas as pd
 
+from analysis_v2.schemas.factor_schemas import FACTOR_BASE_SCHEMA
+
 from ..config import FILE_LOCK_TIMEOUT, MERGE_LOCK_TIMEOUT
 from ..field_mapping import normalize_symbols
 from ..lock import FileLock, LockTimeoutError
-from analysis_v2.schemas.factor_schemas import FACTOR_BASE_SCHEMA
 from ..store.normalize import compat_after_read, normalize_for_storage
 
 logger = logging.getLogger(__name__)
@@ -527,7 +528,7 @@ class FactorStore:
             data.to_parquet(tmp, index=False, compression="snappy")
             os.replace(tmp, target)
 
-    
+
 
         if meta is None:
             meta = {}

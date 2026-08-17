@@ -13,10 +13,14 @@ Output: data_cache/temp/reports/r2_north_gate_definitive/report.md
 """
 from __future__ import annotations
 
-import json, time, warnings
+import json
+import time
+import warnings
 from pathlib import Path
 
-import duckdb, numpy as np, pandas as pd
+import duckdb
+import numpy as np
+import pandas as pd
 
 warnings.filterwarnings("ignore")
 
@@ -388,20 +392,20 @@ def main():
     else:
         answer = f"北向资金 gates do not meaningfully improve pure ETF rotation. No gate (Sharpe {no_gate_sp:.2f}) outperforms all gates on risk-adjusted return."
 
-    lines.append(f"# R2: 北向资金 Gate — Definitive Answer\n")
-    lines.append(f"## Bottom Line\n")
+    lines.append("# R2: 北向资金 Gate — Definitive Answer\n")
+    lines.append("## Bottom Line\n")
     lines.append(f"> {answer}\n")
     lines.append(f"**Period**: {START} → {END}  |  **Commission+Slippage**: 0.08%/trade\n")
 
     # === Method ===
-    lines.append(f"## Method\n")
+    lines.append("## Method\n")
     lines.append(f"- **Strategy**: 27-ETF pool, 20d momentum (slope × R², 聚宽), monthly rebalance, top-{TOP_N} equal-weight, hold {HOLD} trading days")
     lines.append(f"- **Cash**: {CASH_CODE} (货币基金, ~2% annual return via 0.008%/day)")
-    lines.append(f"- **Cost**: 0.05% commission + 0.03% slippage = 0.08%/trade")
-    lines.append(f"- **Benchmark**: 510300.SH (沪深300 ETF)\n")
+    lines.append("- **Cost**: 0.05% commission + 0.03% slippage = 0.08%/trade")
+    lines.append("- **Benchmark**: 510300.SH (沪深300 ETF)\n")
 
     # === Results table ===
-    lines.append(f"## Results Summary\n")
+    lines.append("## Results Summary\n")
     hdr = "| Variant | AR | Sharpe | MDD | Calmar | InMarket | Gates | vs B&H"
     sep = "|:---|---:|---:|---:|---:|---:|---:|---:|"
     lines.append(hdr)
@@ -427,7 +431,7 @@ def main():
     lines.append(f"\n**Benchmark (510300.SH B&H)**: AR={bench_ar:.2%}\n")
 
     # === Year-by-year ===
-    lines.append(f"## Year-by-Year Returns\n")
+    lines.append("## Year-by-Year Returns\n")
     yhdr = "| Variant |"
     ysep = "|:---|"
     yrs_set: set[str] = set()
@@ -456,7 +460,7 @@ def main():
         lines.append(row)
 
     # === Gate activations ===
-    lines.append(f"\n## Gate Activations\n")
+    lines.append("\n## Gate Activations\n")
     lines.append("| Variant | Total |")
     lines.append("|:---|---:|")
     for vname in ["B: 3d North < 0", "C: 5d North < 0", "D: 10d North < 0",
@@ -467,7 +471,7 @@ def main():
         m = r["m"]
         lines.append(f"| {vname} | {m.get('gates', 0)} |")
 
-    lines.append(f"\n### Gate Activations by Year\n")
+    lines.append("\n### Gate Activations by Year\n")
     lines.append("| Year |")
     for vname in ["B: 3d North < 0", "C: 5d North < 0", "D: 10d North < 0",
                    "E: RSRS Z < -1.5", "F: 3d + RSRS"]:
@@ -490,7 +494,7 @@ def main():
             lines.append(row)
 
     # === Detailed metrics ===
-    lines.append(f"\n## Detailed Metrics\n")
+    lines.append("\n## Detailed Metrics\n")
     for vname in ["A: No Gate", "B: 3d North < 0", "C: 5d North < 0", "D: 10d North < 0",
                    "E: RSRS Z < -1.5", "F: 3d + RSRS"]:
         r = results.get(vname)
@@ -507,7 +511,7 @@ def main():
         lines.append("")
 
     # === Comparison summary ===
-    lines.append(f"\n## Comparison: Gate vs No Gate\n")
+    lines.append("\n## Comparison: Gate vs No Gate\n")
     no_gate = results.get("A: No Gate")
     if no_gate:
         ng = no_gate["m"]
@@ -529,19 +533,19 @@ def main():
                          f"InMarket {dpt:+.0%}")
 
     # === Conclusion ===
-    lines.append(f"\n## Conclusion\n")
+    lines.append("\n## Conclusion\n")
     lines.append(f"{answer}\n")
 
-    lines.append(f"### Key Observations\n")
-    lines.append(f"1. **3d north gate is the only variant that marginally improves Sharpe** (+0.04, +17%) — but at the cost of -1.2pp annual return (6.87% → 5.65%)")
-    lines.append(f"2. **3d gate biggest win**: 2022 went from -21.7% to +11.6% (avoided most of the bear market)")
-    lines.append(f"3. **3d gate biggest cost**: 2020 went from +48.9% to +11.4% (missed the post-COVID bull run)")
-    lines.append(f"4. **3d gate MDD reduction**: -41.9% → -24.8% (cut max drawdown by 17pp, Calmar doubled)")
-    lines.append(f"5. **5d and 10d north gates hurt** — they fire too often (28%/24% of days), miss both rallies and crashes")
-    lines.append(f"6. **RSRS Z < -1.5 is the worst gate** — fires mostly in 2020 bull market (24 activations) but only 3 in 2022 bear market. Backwards timing for ETF rotation")
-    lines.append(f"7. **Hybrid (3d+RSRS)** fires 47% of the time — over-trades, destroys returns (-0.32% AR)")
-    lines.append(f"8. **Pure momentum rotation alone (No Gate)** beats B&H by ~2.7x in annual return (6.87% vs 2.51%), Sharpe ~3.4x (0.24 vs 0.07)")
-    lines.append(f"9. **2025-2026 convergence**: North money signals never go negative in 2025-2026 (continuous positive inflow policies), so gates A-D all have identical returns in this period")
+    lines.append("### Key Observations\n")
+    lines.append("1. **3d north gate is the only variant that marginally improves Sharpe** (+0.04, +17%) — but at the cost of -1.2pp annual return (6.87% → 5.65%)")
+    lines.append("2. **3d gate biggest win**: 2022 went from -21.7% to +11.6% (avoided most of the bear market)")
+    lines.append("3. **3d gate biggest cost**: 2020 went from +48.9% to +11.4% (missed the post-COVID bull run)")
+    lines.append("4. **3d gate MDD reduction**: -41.9% → -24.8% (cut max drawdown by 17pp, Calmar doubled)")
+    lines.append("5. **5d and 10d north gates hurt** — they fire too often (28%/24% of days), miss both rallies and crashes")
+    lines.append("6. **RSRS Z < -1.5 is the worst gate** — fires mostly in 2020 bull market (24 activations) but only 3 in 2022 bear market. Backwards timing for ETF rotation")
+    lines.append("7. **Hybrid (3d+RSRS)** fires 47% of the time — over-trades, destroys returns (-0.32% AR)")
+    lines.append("8. **Pure momentum rotation alone (No Gate)** beats B&H by ~2.7x in annual return (6.87% vs 2.51%), Sharpe ~3.4x (0.24 vs 0.07)")
+    lines.append("9. **2025-2026 convergence**: North money signals never go negative in 2025-2026 (continuous positive inflow policies), so gates A-D all have identical returns in this period")
 
     report = "\n".join(lines)
 

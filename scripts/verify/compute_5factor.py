@@ -11,9 +11,9 @@
 
 数据时点: 2025-12-29 (基础数据) + 60 日收益窗口
 """
-import sys
-from pathlib import Path
 import warnings
+from pathlib import Path
+
 warnings.filterwarnings("ignore")
 
 import numpy as np
@@ -325,11 +325,11 @@ def main():
     top30 = df_valid.nlargest(30, "composite_score")[
         ["symbol","close","market_cap","composite_score"] + pct_cols
     ].reset_index(drop=True)
-    print(f"\n5. TOP 30 (前 10):")
+    print("\n5. TOP 30 (前 10):")
     print(top30.head(10).to_string())
 
     # 6. 002594 比亚迪
-    print(f"\n6. 002594 比亚迪:")
+    print("\n6. 002594 比亚迪:")
     byd = df_valid[df_valid.sym6 == "002594"]
     if len(byd) == 0:
         # 不在 valid 中,可能因子缺失
@@ -346,7 +346,7 @@ def main():
             print(f"     {col}: raw={r[col]}")
 
     # 7. 5 因子 IC (用最近 20 日收益)
-    print(f"\n7. 5 因子 IC (20 日 forward return vs 因子 rank)...")
+    print("\n7. 5 因子 IC (20 日 forward return vs 因子 rank)...")
     fwd_returns = compute_forward_returns(target_date, 20)
     ic_results = {}
     ic_raw_results = {}
@@ -381,7 +381,7 @@ def main():
     # BYD 报告
     byd_full = df[df.sym6 == "002594"].iloc[0]
     with open(FACTOR_OUT / "byd_002594.txt", "w") as f:
-        f.write(f"=== 002594 比亚迪 5 因子实测 ===\n")
+        f.write("=== 002594 比亚迪 5 因子实测 ===\n")
         f.write(f"数据时点: {target_date}\n\n")
         for col in ["rnoa_ttm","quick_ratio","sales_to_price_ratio","accounts_payable_turnover_rate","residual_volatility"]:
             pct_col = f"{col}_pct"

@@ -521,8 +521,8 @@ def generate_report(
             else:
                 lines.append(f"- **Sharpe 下降 {sharpe_diff:+.3f}**：在可接受范围内（< 0.05）")
             lines.append(f"- **年化收益差异 {ret_diff:+.2%}**：几乎一致")
-            lines.append(f"- **重标 vs 直接检测完全一致**：因为 95.9% 的 regime 标签一致率")
-            lines.append(f"- **结论**：权重简化 + 检测简化联合无损，甚至略优")
+            lines.append("- **重标 vs 直接检测完全一致**：因为 95.9% 的 regime 标签一致率")
+            lines.append("- **结论**：权重简化 + 检测简化联合无损，甚至略优")
             lines.append("")
 
         lines.append("### 风险说明")

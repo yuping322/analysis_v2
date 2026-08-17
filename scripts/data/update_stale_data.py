@@ -20,8 +20,8 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-import pandas as pd
 import dotenv
+import pandas as pd
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 dotenv.load_dotenv(PROJECT_ROOT / ".env", override=True)
@@ -154,10 +154,10 @@ def update_index_weight():
     logger.info("\n" + "=" * 60)
     logger.info("Update: index_weight via Tushare")
     logger.info("=" * 60)
-    
+
     pro = get_tushare()
     existing = existing_dates("index_weight")
-    
+
     # Find missing dates from 2026-05-29 to today
     start_dt = datetime(2026, 5, 29)
     missing = []
@@ -165,14 +165,14 @@ def update_index_weight():
         d = (start_dt + timedelta(days=i)).strftime("%Y-%m-%d")
         if d not in existing:
             missing.append(d)
-    
-    logger.info("  Missing dates: %d (from %s to %s)", len(missing), 
+
+    logger.info("  Missing dates: %d (from %s to %s)", len(missing),
                 missing[0] if missing else "none", missing[-1] if missing else "none")
-    
+
     if not missing:
         logger.info("  Already up-to-date!")
         return
-    
+
     total = 0
     for d in sorted(missing):
         try:
@@ -184,7 +184,7 @@ def update_index_weight():
             time.sleep(0.15)  # ~400 calls/min
         except Exception as e:
             logger.debug("  index_weight %s: %s", d, e)
-    
+
     logger.info("  index_weight: +%d rows", total)
 
 
@@ -195,9 +195,9 @@ def update_stock_minute():
     logger.info("\n" + "=" * 60)
     logger.info("Update: stock_minute (try stk_mins)")
     logger.info("=" * 60)
-    
+
     pro = get_tushare()
-    
+
     # Try with freq parameter
     for freq in ["1min", "5min", "15min", "30min", "60min"]:
         try:
@@ -210,7 +210,7 @@ def update_stock_minute():
                 break
         except Exception as e:
             logger.debug("  stk_mins freq=%s: %s", freq, e)
-    
+
     logger.info("  stock_minute update attempted")
 
 
@@ -221,10 +221,10 @@ def try_akshare_bond_yield():
     logger.info("\n" + "=" * 60)
     logger.info("AKShare: bond_yield")
     logger.info("=" * 60)
-    
+
     try:
         import akshare as ak
-        
+
         # bond_china_yield returns daily yield curve data
         # Check what it returns
         df = ak.bond_china_yield()
@@ -246,10 +246,10 @@ def try_akshare_currency():
     logger.info("\n" + "=" * 60)
     logger.info("AKShare: currency_exchange_rate")
     logger.info("=" * 60)
-    
+
     try:
         import akshare as ak
-        
+
         df = ak.currency_boc_safe()
         if df is not None and not df.empty:
             logger.info("  currency_boc_safe: %d rows, cols: %s", len(df), list(df.columns))
@@ -264,10 +264,10 @@ def try_akshare_crude_oil():
     logger.info("\n" + "=" * 60)
     logger.info("AKShare: crude_oil")
     logger.info("=" * 60)
-    
+
     try:
         import akshare as ak
-        
+
         df = ak.energy_oil_hist()
         if df is not None and not df.empty:
             logger.info("  energy_oil_hist: %d rows, cols: %s", len(df), list(df.columns))
@@ -283,31 +283,31 @@ def try_akshare_macro():
     logger.info("\n" + "=" * 60)
     logger.info("AKShare: macro_indicator / social_financing / foreign_trade")
     logger.info("=" * 60)
-    
+
     try:
         import akshare as ak
-        
+
         # Test macro_china_money_supply for social_financing
         logger.info("--- macro_china_money_supply ---")
         df = ak.macro_china_money_supply()
         if df is not None and not df.empty:
             logger.info("  %d rows, cols: %s", len(df), list(df.columns))
             logger.info("  date range: %s ~ %s", df.index[0], df.index[-1])
-        
+
         # Test macro_china_trade_balance for foreign_trade
         logger.info("--- macro_china_trade_balance ---")
         df = ak.macro_china_trade_balance()
         if df is not None and not df.empty:
             logger.info("  %d rows, cols: %s", len(df), list(df.columns))
             logger.info("  date range: %s ~ %s", df.index[0], df.index[-1])
-        
+
         # Test macro_china_gdp for macro_indicator
         logger.info("--- macro_china_gdp ---")
         df = ak.macro_china_gdp()
         if df is not None and not df.empty:
             logger.info("  %d rows, cols: %s", len(df), list(df.columns))
             logger.info("  date range: %s ~ %s", df.index[0], df.index[-1])
-            
+
     except Exception as e:
         logger.warning("  AKShare macro: %s", e)
 
@@ -316,17 +316,17 @@ def try_akshare_macro():
 
 def main():
     logger.info("=== Update Stale Data started at %s ===", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
-    
+
     # Tier 1: Quick wins
     update_index_weight()
     update_stock_minute()
-    
+
     # Tier 2: AKShare exploration
     try_akshare_bond_yield()
     try_akshare_currency()
     try_akshare_crude_oil()
     try_akshare_macro()
-    
+
     logger.info("\n=== All phase B tasks completed ===")
 
 

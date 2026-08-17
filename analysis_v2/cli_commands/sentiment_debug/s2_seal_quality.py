@@ -63,8 +63,7 @@ def _seal_quality(row) -> float:
             hh = int(ft_str[:2])
             mm = int(ft_str[2:4])
             first_minutes = (hh - 9) * 60 + mm - 30  # 9:30开盘
-            if first_minutes < 0:
-                first_minutes = 0
+            first_minutes = max(first_minutes, 0)
             time_score = max(0, 1 - first_minutes / 240)
         except (ValueError, IndexError):
             time_score = 0.5

@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 
 import numpy as np
 import pandas as pd
-import unittest.mock as mock
+from unittest import mock
 
 import pytest
 

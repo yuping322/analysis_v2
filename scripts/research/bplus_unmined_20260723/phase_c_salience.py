@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _phase_c_run import run_phase_c
 
 
-def compute(market: dict) -> dict[str, "pd.DataFrame"]:
+def compute(market: dict) -> dict[str, pd.DataFrame]:
     from analysis_v2.factors.salience_str import compute_str_panel
     pct = market["close"].pct_change(fill_method=None)
     return {

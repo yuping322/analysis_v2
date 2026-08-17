@@ -229,7 +229,7 @@ def run_validation() -> tuple[str, list]:
     p2_issues = [r for r in results if r["severity"] == "P2"]
 
     print(f"\n{'=' * 60}")
-    print(f"验证完成:")
+    print("验证完成:")
     print(f"  总测试: {total}")
     print(f"  通过: {passed} ({passed / total * 100:.1f}%)" if total else "")
     print(f"  失败: {failed} ({failed / total * 100:.1f}%)" if total else "")
@@ -256,7 +256,7 @@ def run_validation() -> tuple[str, list]:
         f.write("## 1. 执行环境\n\n")
         f.write(f"- **工作目录:** {ROOT}\n")
         f.write(f"- **因子总数:** {len(all_factors)}\n")
-        f.write(f"- **运行模式:** scheduled (简化验证)\n\n")
+        f.write("- **运行模式:** scheduled (简化验证)\n\n")
 
         f.write("### 1.1 类别分布\n\n")
         f.write("| 类别 | 因子数量 |\n|------|----------|\n")
@@ -316,8 +316,7 @@ def run_validation() -> tuple[str, list]:
                 f.write(f"### 3.{i} {r['factor']}\n\n")
                 f.write(f"- **日期:** {r['date']}\n")
                 f.write("- **问题:**\n")
-                for issue in r["issues"]:
-                    f.write(f"  - `{issue}`\n")
+                f.writelines(f"  - `{issue}`\n" for issue in r["issues"])
                 f.write("\n")
 
         if p1_issues:
@@ -328,8 +327,7 @@ def run_validation() -> tuple[str, list]:
                 f.write(f"### 4.{i} {r['factor']}\n\n")
                 f.write(f"- **日期:** {r['date']}\n")
                 f.write("- **问题:**\n")
-                for issue in r["issues"]:
-                    f.write(f"  - `{issue}`\n")
+                f.writelines(f"  - `{issue}`\n" for issue in r["issues"])
                 f.write("\n")
 
         if p2_issues:
@@ -341,8 +339,7 @@ def run_validation() -> tuple[str, list]:
                 f.write(f"- **日期:** {r['date']}\n")
                 f.write(f"- **NaN比例:** {r['details'].get('nan_ratio', 'N/A')}\n")
                 f.write("- **问题:**\n")
-                for issue in r["issues"]:
-                    f.write(f"  - `{issue}`\n")
+                f.writelines(f"  - `{issue}`\n" for issue in r["issues"])
                 f.write("\n")
 
         f.write("---\n\n")

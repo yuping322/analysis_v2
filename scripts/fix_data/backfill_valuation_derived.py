@@ -4,10 +4,11 @@
 2. 替换原 partition 目录
 3. 跑 ~3分钟（1200万行×3表的瓶颈）
 """
-import duckdb
-import time
 import shutil
+import time
 from pathlib import Path
+
+import duckdb
 
 MARKET = "data_cache/market_data/daily"
 TMP = "data_cache/_data_legacy/derived_tmp"
@@ -16,7 +17,7 @@ Path(TMP).mkdir(parents=True, exist_ok=True)
 con = duckdb.connect()
 MARKET_ABS = str(Path(MARKET).resolve())
 con.execute(f"SET file_search_path = '{MARKET}'")
-ABSPATH = str(Path(".").resolve()) + "/"
+ABSPATH = str(Path().resolve()) + "/"
 
 def elapsed(t0): return f"{time.time()-t0:.1f}s"
 
@@ -35,7 +36,7 @@ def main():
     # ════════════════════════════════════════════════════════
     # STAGE 1: stock_valuation (total_shares, circulating_shares, turnover_ratio)
     # ════════════════════════════════════════════════════════
-    print(f"[1/3] Computing new stock_valuation table...")
+    print("[1/3] Computing new stock_valuation table...")
     staging_v = _staging("stock_valuation")
 
     # Use COALESCE: existing value if present, else compute from market_cap/close (total_shares)
@@ -90,7 +91,7 @@ def main():
     # ════════════════════════════════════════════════════════
     # STAGE 2: stock_daily.turnover_rate (using new stock_valuation.total_shares)
     # ════════════════════════════════════════════════════════
-    print(f"\n[2/3] Computing new stock_daily.turnover_rate...")
+    print("\n[2/3] Computing new stock_daily.turnover_rate...")
     staging_d = _staging("stock_daily")
     staging_d_data = f"{staging_d}/data"
 
@@ -124,7 +125,7 @@ def main():
     # ════════════════════════════════════════════════════════
     # STAGE 3: Swap staging → production
     # ════════════════════════════════════════════════════════
-    print(f"\n[3/3] Swapping staging → production...")
+    print("\n[3/3] Swapping staging → production...")
     backup_v = Path(f"{MARKET}/stock_valuation_bak")
     backup_d = Path(f"{MARKET}/stock_daily_bak")
     if backup_v.exists(): shutil.rmtree(backup_v)
@@ -141,7 +142,7 @@ def main():
     print(f"    done ({elapsed(t0)})")
 
     # Final verify
-    print(f"\n[final verify]")
+    print("\n[final verify]")
     for tbl in ["stock_valuation", "stock_daily"]:
         r = con.execute(f"""
             SELECT count(*) total

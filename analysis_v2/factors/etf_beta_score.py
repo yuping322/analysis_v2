@@ -24,7 +24,6 @@ import pandas as pd
 
 from .base import DEFAULT_COUNT, FactorBase, FactorRegistry
 
-
 # ── 纯函数：宽表 → 因子值宽表 ──────────────────────────────────
 
 

@@ -12,7 +12,7 @@ Each adapter is ``isinstance(Strategy) == True`` thanks to the
 
 from __future__ import annotations
 
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
@@ -43,7 +43,7 @@ class BaseStrategyAdapter:
 
     def __init__(
         self,
-        strategy: "BaseStrategy",
+        strategy: BaseStrategy,
         name: str | None = None,
         factor_name: str | None = None,
     ):
@@ -83,7 +83,7 @@ class BaseStrategyAdapter:
             try:
                 signals = self._strategy.generate_signals(row, **kwargs)
                 weights = self._strategy.get_weights(signals, **kwargs)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 # let missing-date or buggy strategy return empty/flat
                 continue
             if isinstance(weights, pd.Series):
@@ -111,7 +111,7 @@ class CombinedStrategyAdapter:
     date x symbol weight matrix. Each row weight sums to ~1.
     """
 
-    def __init__(self, strategy: "CombinedStrategy", name: str | None = None):
+    def __init__(self, strategy: CombinedStrategy, name: str | None = None):
         self._strategy = strategy
         self._name = name or strategy.__class__.__name__
 
@@ -151,7 +151,7 @@ class CombinedStrategyAdapter:
                 close_panel.index if not close_panel.empty else pd.Index([pd.Timestamp.utcnow()])
             )
             pivot = pd.DataFrame(
-                {d: row for d in target_dates},
+                dict.fromkeys(target_dates, row),
                 index=target_dates,
             )
             # Reindex columns explicitly
@@ -195,7 +195,7 @@ class C7Adapter:
 
     def __init__(
         self,
-        strategy: "C7_RegimeAdaptiveAlpha",
+        strategy: C7_RegimeAdaptiveAlpha,
         name: str = "C7_RegimeAdaptiveAlpha",
     ):
         self._strategy = strategy
@@ -249,6 +249,6 @@ class C7Adapter:
 
 __all__ = [
     "BaseStrategyAdapter",
-    "CombinedStrategyAdapter",
     "C7Adapter",
+    "CombinedStrategyAdapter",
 ]

@@ -7,8 +7,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from ..data.context import DataSourceContext
 from ..core.types import VolatilityResult
+from ..data.context import DataSourceContext
 from ..indicators import atr
 
 

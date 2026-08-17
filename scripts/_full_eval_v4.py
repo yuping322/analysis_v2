@@ -31,10 +31,8 @@ import html
 import json
 import logging
 import multiprocessing as mp
-import os
 import sys
 import time
-import traceback
 import warnings
 from collections import Counter
 from pathlib import Path
@@ -53,9 +51,9 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 from analysis_v2.core import FactorCache
+from analysis_v2.core.config import TEMP_EVALUATION_DIR
 from analysis_v2.core.fast_ic import fast_ic_eval
 from analysis_v2.core.run_context import run_scope
-from analysis_v2.core.config import TEMP_EVALUATION_DIR
 
 logger = logging.getLogger("full_eval_v4")
 logger.setLevel(logging.INFO)
@@ -110,7 +108,7 @@ def _worker_eval_chunk(task: dict[str, Any]) -> dict[str, Any]:
             if f is not None and not f.empty and f.notna().sum().sum() > 0:
                 pan[name] = f
                 chunk_factor_names.append(name)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             logger.warning(f"  chunk={chunk_id} load fail name={name!r} err={e!r}")
 
     if not pan:
@@ -137,7 +135,7 @@ def _worker_eval_chunk(task: dict[str, Any]) -> dict[str, Any]:
             "error": None,
             "elapsed_s": time.time() - t_chunk,
         }
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         return {
             "chunk_id": chunk_id,
             "n_factors": len(pan),
@@ -222,7 +220,7 @@ def _build_category_lookup() -> dict[str, str]:
             for f in reg.list_factors(category=c):
                 f2c[f] = c
         return f2c
-    except Exception:  # noqa: BLE001
+    except Exception:
         return {}
 
 
@@ -441,7 +439,7 @@ def _render_html_report(
     if per_cat_top3:
         for cat, picks in sorted(per_cat_top3.items()):
             top_pick = picks[0]
-            parts.append(f"<div class='cat-section'>")
+            parts.append("<div class='cat-section'>")
             parts.append(
                 f"<div class='cat-title'>{html.escape(cat)} "
                 f"<span class='pill {('ok' if top_pick['gate_pass'] else 'no')}'>"
@@ -686,7 +684,7 @@ def main() -> int:
                         p_value = float(row.get("ic_pvalue", 0) or 0)
                     if coverage is None or (isinstance(coverage, float) and np.isnan(coverage)):
                         coverage = 1.0 - float(f_aligned.isna().mean().mean())
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:
                     error_msg = str(e)[:80]
                     mean_ic = float(row.get("ic_mean", 0) or 0)
                     ic_ir = float(row.get("ic_ir", 0) or 0)
@@ -713,7 +711,7 @@ def main() -> int:
                 if error_msg is not None:
                     rec["error"] = error_msg
                 gate_rows.append(rec)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 gate_rows.append({"factor": name, "gate_pass": False, "error": str(e)[:80]})
 
         gate_df = pd.DataFrame(gate_rows)
@@ -810,13 +808,13 @@ def main() -> int:
                 v3_pass = set(v3[v3.get("gate_pass") == True]["factor"])  # noqa: E712
                 v4_pass = {c["name"] for c in champions}
                 overlap = v3_pass & v4_pass
-                md.append(f"\n## v3 vs v4 Champion Overlap\n\n")
+                md.append("\n## v3 vs v4 Champion Overlap\n\n")
                 md.append(f"- v3 passed: {len(v3_pass)}\n")
                 md.append(f"- v4 passed: {len(v4_pass)}\n")
                 md.append(f"- overlap: {len(overlap)}\n")
                 md.append(f"- v3-only dropped: {sorted(v3_pass - v4_pass)}\n")
                 md.append(f"- v4-only new:    {sorted(v4_pass - v3_pass)}\n")
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 md.append(f"\nv3 comparison failed: {e}\n")
 
         report_text = "".join(md)
@@ -830,7 +828,7 @@ def main() -> int:
             try:
                 v3_df = pd.read_csv(v3_report)
                 v3_pass_set = set(v3_df.loc[v3_df.get("gate_pass", False) == True, "factor"])  # noqa: E712
-            except Exception:  # noqa: BLE001
+            except Exception:
                 v3_pass_set = None
 
         f2c = _build_category_lookup()
@@ -859,7 +857,7 @@ def main() -> int:
         logger.info(f"HTML report → {out_dir / 'report.html'}")
 
         ctx.set_exit_code(0)
-        logger.info(f"=== DONE v4 ===")
+        logger.info("=== DONE v4 ===")
         logger.info(f"  out_dir = {out_dir}")
         logger.info(f"  P1 valid: {n_p1}, P2 pass: {n_pass}, champions: {len(champions)}")
         logger.info(f"  Total {time.time()-started_at:.0f}s")

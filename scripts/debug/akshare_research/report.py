@@ -5,9 +5,8 @@ from __future__ import annotations
 import json
 import urllib.request
 import warnings
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
-import time
 
 _SH_TZ = timezone(timedelta(hours=8))
 
@@ -37,8 +36,8 @@ def main():
     import akshare as ak
     v = ak.__version__
     report.append(f"- 已安装: `{v}`")
-    report.append(f"- 最新版: `1.18.75` (2026-07-23)")
-    report.append(f"- 落后: 11 个小版本")
+    report.append("- 最新版: `1.18.75` (2026-07-23)")
+    report.append("- 落后: 11 个小版本")
     report.append("- 查看 changelog 未发现与公告时间戳相关的接口变更")
     report.append("- 核心公告接口 `stock_zh_a_disclosure_report_cninfo` 上次修复在 1.18.67 (2026-07-21)")
     report.append("")
@@ -59,7 +58,7 @@ def main():
     report.append("#### eitime 实验抽样 (7 条全部命中):")
     report.append("| 股票 | 标题 | eitime | announce_date | 时段 |")
     report.append("|---|---|---|---|---|")
-    
+
     test_anns = {
         "000709": "AN202607231827291234",
         "833580": "AN202607231827289879",
@@ -69,7 +68,7 @@ def main():
         "002731": "AN202607221827260871",
         "002867": "AN202607231827297561",
     }
-    
+
     for stock, art_code in test_anns.items():
         url = f"https://np-cnotice-stock.eastmoney.com/api/content/ann?cb=jq&art_code={art_code}&client_source=web"
         status, data = _url(url, headers={
@@ -91,7 +90,7 @@ def main():
             report.append(f"| {stock} | {title} | {eitime} | {ann_date} | {bucket} |")
         else:
             report.append(f"| {stock} | {title} | 缺失 | {ann_date} | N/A |")
-    
+
     report.append("")
     report.append("#### 关键发现:")
     report.append("- eitime 覆盖: **100% (7/7)** — 所有公告都返回时刻")
@@ -140,13 +139,13 @@ D1 采集 (已有) → 产出 art_code → 并行调用东财详情 API → 提�
 2. 在现有 `scripts/research/announcement_pit/collector.py` 中增加 eitime 回填步骤
    (不改核心代码, 只改 collector.py)
 """)
-    
+
     # Write report
     out = "/Users/fengzhi/Downloads/git2/analysis_v2/data_cache/temp/research/announcement_pit_research_report.md"
     with open(out, "w", encoding="utf-8") as f:
         f.write("\n".join(report))
     print(f"报告已写入: {out}")
-    
+
     # Quick summary
     print("\n=== 核心结论 ===")
     print("东方财富详情 API (np-cnotice-stock) 返回的 eitime 字段 100% 含分钟级时间戳")

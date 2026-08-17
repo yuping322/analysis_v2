@@ -1,10 +1,15 @@
 """快速验证：用 2024 年数据 + 长格式操作枚举组合"""
-import sys, time, numpy as np, pandas as pd
-from pathlib import Path
+import sys
+import time
 from itertools import combinations
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
 
 sys.path.insert(0, '/Users/fengzhi/Downloads/git2/QuantGPT')
 from quantgpt.strategy._grading import grade_aplus
+
 from analysis_v2.core.ic_core import cross_sectional_ic
 
 DATA = Path('/Users/fengzhi/Downloads/git2/analysis_v2/data_cache/ml_data/factors_all')

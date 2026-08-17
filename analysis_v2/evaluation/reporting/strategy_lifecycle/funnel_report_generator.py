@@ -9,15 +9,13 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import sys
 from pathlib import Path
 from typing import Any
 
-from analysis_v2.evaluation.statistics.audit.ledger import Ledger
 from analysis_v2.evaluation.reporting.strategy_lifecycle.config import Stage
-from analysis_v2.evaluation.reporting.strategy_lifecycle.funnel import compute_funnel
+from analysis_v2.evaluation.statistics.audit.ledger import Ledger
 
 logger = logging.getLogger(__name__)
 

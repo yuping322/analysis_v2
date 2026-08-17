@@ -300,18 +300,18 @@ def compute_baseline_factor_panels(
 
 
 __all__ = [
-    "BASELINE_FACTORS",
     "BASELINE_CACHED_FACTORS",
+    "BASELINE_FACTORS",
     "BASELINE_PANEL_DEPS",
     "compute_baseline_factor_panels",
-    "factor_yoy_eps_q",
     "factor_defense_profitability",
-    "factor_dim_quality",
-    "factor_flow_net_mom_20",
-    "factor_liquidity_amihud",
-    "factor_yoy_eps_q_cached",
     "factor_defense_profitability_cached",
+    "factor_dim_quality",
     "factor_dim_quality_cached",
+    "factor_flow_net_mom_20",
     "factor_flow_net_mom_20_cached",
+    "factor_liquidity_amihud",
     "factor_liquidity_amihud_cached",
+    "factor_yoy_eps_q",
+    "factor_yoy_eps_q_cached",
 ]

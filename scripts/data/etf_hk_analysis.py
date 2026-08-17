@@ -428,7 +428,7 @@ if len(missing) > 25:
     lines.append(f"| ... | 还有 {len(missing)-25} 只 | ... |")
 
 lines.append("")
-lines.append(f"---")
+lines.append("---")
 lines.append(f"*生成: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | 分析工具: analysis_v2/scoring/etf/dimensions + indicators/indicators*")
 
 report = "\n".join(lines)

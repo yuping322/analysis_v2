@@ -78,7 +78,7 @@ def compute_metrics(nav):
         "sharpe": round(float(sharpe), 4),
         "ann_ret": round(float(ann_ret), 4),
         "max_dd": round(float(max_dd), 4),
-        "n_days": int(len(nav)),
+        "n_days": len(nav),
     }
 
 

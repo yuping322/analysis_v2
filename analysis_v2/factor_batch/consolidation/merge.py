@@ -22,8 +22,8 @@ import pandas as pd
 from analysis_v2.core.store.normalize import normalize_for_storage
 
 logger = logging.getLogger(__name__)
-from analysis_v2.schemas.factor_schemas import FACTOR_BASE_SCHEMA
 from analysis_v2.core.store.parquet import write_atomic_parquet
+from analysis_v2.schemas.factor_schemas import FACTOR_BASE_SCHEMA
 
 
 def parse_date_from_dir(date_dir: str) -> str:

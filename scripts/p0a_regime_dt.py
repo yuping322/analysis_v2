@@ -10,9 +10,12 @@ P0a: Regime × DT Open→Close 交互验证
 """
 
 from __future__ import annotations
-import json, sys, time
+
+import json
+import time
 from datetime import datetime
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
@@ -25,16 +28,15 @@ def to_native(obj):
     """Convert numpy types to native Python types for JSON serialization."""
     if isinstance(obj, dict):
         return {k: to_native(v) for k, v in obj.items()}
-    elif isinstance(obj, list):
+    if isinstance(obj, list):
         return [to_native(item) for item in obj]
-    elif isinstance(obj, np.integer):
+    if isinstance(obj, np.integer):
         return int(obj)
-    elif isinstance(obj, np.floating):
+    if isinstance(obj, np.floating):
         return float(obj)
-    elif isinstance(obj, np.ndarray):
+    if isinstance(obj, np.ndarray):
         return obj.tolist()
-    else:
-        return obj
+    return obj
 
 def compute_sharpe(returns: np.ndarray, ann_factor: int = 242) -> float:
     if len(returns) < 5:
@@ -70,7 +72,7 @@ def main():
     trades['t1_regime'] = trades['t1_date'].map(regime_map)
     trades = trades[trades['t1_regime'].notna()].copy()
     print(f"  {len(trades)} trades after merge")
-    print(f"  Regime distribution on T+1:")
+    print("  Regime distribution on T+1:")
     for reg, cnt in trades['t1_regime'].value_counts().items():
         print(f"    {reg}: {cnt}")
 
@@ -138,7 +140,7 @@ def main():
     print("\n" + "=" * 60)
     print("RESULTS")
     print("=" * 60)
-    
+
     for reg in ["ALL"] + regimes_t1:
         print(f"\n--- {reg} ---")
         for tn in [5, 10, 20, 30]:
@@ -151,7 +153,7 @@ def main():
                   f"n={r['n_trades']}")
 
     print(f"\n{'='*60}")
-    print(f"KEY INSIGHT: Sharpe comparison by regime")
+    print("KEY INSIGHT: Sharpe comparison by regime")
     print(f"{'='*60}")
     for tn in [5, 10, 20, 30]:
         parts = []
@@ -163,7 +165,7 @@ def main():
 
     # ── 6. Save ──
     elapsed = round(time.time() - t0, 1)
-    
+
     # JSON output
     output = {
         "run_id": OUT_DIR.name,
@@ -180,10 +182,10 @@ def main():
     output = to_native(output)
     with open(OUT_DIR / "result.json", "w") as f:
         json.dump(output, f, indent=2, ensure_ascii=False)
-    
+
     # Report
     with open(OUT_DIR / "report.md", "w", encoding="utf-8") as f:
-        f.write(f"# P0a: Regime × DT Open→Close 交互验证\n\n")
+        f.write("# P0a: Regime × DT Open→Close 交互验证\n\n")
         f.write(f"时间: {datetime.now().strftime('%Y-%m-%d %H:%M')} | {elapsed}s\n\n")
         f.write("### 全量结果\n\n")
         f.write("| TopN | Regime | Sharpe | WinRate% | MeanRet% | CumRet% | nTrades |\n")
@@ -194,7 +196,7 @@ def main():
                 if len(r) > 0:
                     r = r.iloc[0]
                     f.write(f"| {r['top_n']} | {r['regime']} | {r['sharpe']:.2f} | {r['win_rate_pct']:.1f} | {r['mean_ret_pct']:.3f} | {r['cum_ret_pct']:.1f} | {r['n_trades']} |\n")
-        f.write(f"\n### Sharpe 对比表\n\n")
+        f.write("\n### Sharpe 对比表\n\n")
         f.write(f"| TopN | {' | '.join(regimes_t1)} | ALL |\n")
         f.write(f"|---|---{''.join(['---|' for _ in range(len(regimes_t1))])}\n")
         for tn in sorted(trades['top_n'].unique()):

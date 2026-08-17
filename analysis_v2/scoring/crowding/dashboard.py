@@ -113,27 +113,27 @@ def _bar(value: float, width: int = 30) -> str:
 def render_dashboard_ascii(score: CrowdingScore, metrics: CrowdingMetrics) -> str:
     clr = _COLOR_MAP.get(score.level, "⚪")
     lines = []
-    lines.append(f"┌─────────────────────────────────────────────────────────────┐")
+    lines.append("┌─────────────────────────────────────────────────────────────┐")
     lines.append(f"│  策略拥挤度仪表盘                     {score.report_date}         {clr} {score.total:.0f}/100 │")
     lines.append(f"│  整体拥挤度评分: {score.total:.0f}  ── {_level_label(score.level)} ── 警报级别: [{_alert_label(score.level)}] │")
-    lines.append(f"├─────────────────────────────────────────────────────────────┤")
+    lines.append("├─────────────────────────────────────────────────────────────┤")
 
     comp = score.components
-    lines.append(f"│ ┌──────────────────────┐ ┌──────────────────────┐ ┌──────────────────────┐ │")
-    lines.append(f"│ │ 权重集中度           │ │ 风格暴露集中度       │ │ 相关性膨胀           │ │")
+    lines.append("│ ┌──────────────────────┐ ┌──────────────────────┐ ┌──────────────────────┐ │")
+    lines.append("│ │ 权重集中度           │ │ 风格暴露集中度       │ │ 相关性膨胀           │ │")
     lines.append(f"│ │ {_color_dot(comp['weight_concentration'])} HHI = {metrics.hhi:.3f}         │ │ {_color_dot(comp['style_exposure'])} 最高暴露 = {metrics.max_style_exposure:.2f}      │ │ {_color_dot(comp['correlation_inflation'])} R_avg = {metrics.r_avg:.2f}       │ │")
     lines.append(f"│ │     前3: {metrics.cr3:.0%}               │ │     风格: {_top_style(metrics.style_exposures)} │ │     R_inflate = {metrics.r_inflate:.1f}x  │ │")
     lines.append(f"│ │     前5: {metrics.cr5:.0%}               │ │     得分: {comp['style_exposure']:.0f}/100       │ │     得分: {comp['correlation_inflation']:.0f}/100 │ │")
-    lines.append(f"│ └──────────────────────┘ └──────────────────────┘ └──────────────────────┘ │")
+    lines.append("│ └──────────────────────┘ └──────────────────────┘ └──────────────────────┘ │")
 
-    lines.append(f"│ ┌──────────────────────┐ ┌──────────────────────┐                          │")
-    lines.append(f"│ │ 波动率膨胀           │ │ 流动性拥挤           │                          │")
+    lines.append("│ ┌──────────────────────┐ ┌──────────────────────┐                          │")
+    lines.append("│ │ 波动率膨胀           │ │ 流动性拥挤           │                          │")
     lines.append(f"│ │ {_color_dot(comp['volatility_expansion'])} VE = {metrics.ve:.2f}           │ │ {_color_dot(comp['liquidity_crowding'])} 重叠度 = {metrics.overlap_ratio:.2f}      │                          │")
     lines.append(f"│ │     得分: {comp['volatility_expansion']:.0f}/100       │ │     得分: {comp['liquidity_crowding']:.0f}/100       │                          │")
-    lines.append(f"│ └──────────────────────┘ └──────────────────────┘                          │")
+    lines.append("│ └──────────────────────┘ └──────────────────────┘                          │")
 
-    lines.append(f"├─────────────────────────────────────────────────────────────┤")
-    lines.append(f"│ ┌─── 高风险区域监控 ─────────────────────────────────────┐ │")
+    lines.append("├─────────────────────────────────────────────────────────────┤")
+    lines.append("│ ┌─── 高风险区域监控 ─────────────────────────────────────┐ │")
     if score.region_scores:
         for region_name, region_val in sorted(score.region_scores.items(), key=lambda x: -x[1]):
             rclr = "🔴" if region_val > 70 else ("🟠" if region_val > 50 else ("🟡" if region_val > 30 else "🟢"))
@@ -141,20 +141,20 @@ def render_dashboard_ascii(score: CrowdingScore, metrics: CrowdingMetrics) -> st
             level_word = "行动" if region_val > 70 else ("关注" if region_val > 50 else ("注意" if region_val > 30 else "正常"))
             lines.append(f"│  {region_name:<20s}  {region_val:>3.0f}/100  {trend}  {rclr} {level_word}         │")
     else:
-        lines.append(f"│  无区域评分数据                                              │")
-    lines.append(f"│ └─────────────────────────────────────────────────────────┘ │")
+        lines.append("│  无区域评分数据                                              │")
+    lines.append("│ └─────────────────────────────────────────────────────────┘ │")
 
-    lines.append(f"├─────────────────────────────────────────────────────────────┤")
-    lines.append(f"│ ┌─── 拥挤度历史趋势 ─────────────────────────────────────┐ │")
-    lines.append(f"│ │                                                        │ │")
+    lines.append("├─────────────────────────────────────────────────────────────┤")
+    lines.append("│ ┌─── 拥挤度历史趋势 ─────────────────────────────────────┐ │")
+    lines.append("│ │                                                        │ │")
     lines.append(f"│ │ 整体评分 {_bar(score.total)} {score.total:.0f}           │ │")
     for dim_name, dim_score in sorted(comp.items(), key=lambda x: -x[1]):
         short = dim_name.replace("_", " ")[:12]
         trend = "↑" if dim_score > 50 else ("→" if dim_score > 20 else "↓")
         lines.append(f"│ │ {short:<12s} {_bar(dim_score)} {dim_score:.0f}  {trend}     │ │")
-    lines.append(f"│ └─────────────────────────────────────────────────────────┘ │")
+    lines.append("│ └─────────────────────────────────────────────────────────┘ │")
 
-    lines.append(f"├─────────────────────────────────────────────────────────────┤")
+    lines.append("├─────────────────────────────────────────────────────────────┤")
     lines.append(f"│ 警报: {len(score.alerts)}条活跃 ")
     for i, alert in enumerate(score.alerts[:3]):
         icon = "🔴" if alert["severity"] == "critical" else ("🟠" if alert["severity"] == "high" else "🟡")
@@ -162,11 +162,11 @@ def render_dashboard_ascii(score: CrowdingScore, metrics: CrowdingMetrics) -> st
     if len(score.alerts) > 3:
         lines.append(f"│   ... 另有 {len(score.alerts) - 3} 条警报                               │")
 
-    lines.append(f"├─────────────────────────────────────────────────────────────┤")
-    lines.append(f"│ 建议: ")
+    lines.append("├─────────────────────────────────────────────────────────────┤")
+    lines.append("│ 建议: ")
     for rec in score.recommendations[:3]:
         lines.append(f"│   · {rec}")
-    lines.append(f"└─────────────────────────────────────────────────────────────┘")
+    lines.append("└─────────────────────────────────────────────────────────────┘")
 
     return "\n".join(lines)
 

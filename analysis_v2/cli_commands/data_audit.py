@@ -18,7 +18,6 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from analysis_v2.schemas import TABLES
 from analysis_v2.core.config import TEMP_AUDIT_DIR
 from analysis_v2.data_quality.audit import (
     DEFAULT_SAMPLE_LIMIT,
@@ -27,6 +26,7 @@ from analysis_v2.data_quality.audit import (
     write_audit_log,
     write_report,
 )
+from analysis_v2.schemas import TABLES
 
 
 def _cmd_data_audit(args: argparse.Namespace) -> int:

@@ -16,10 +16,9 @@ Optionally (if a variant wins):
 from __future__ import annotations
 
 import argparse
-import json
 import logging
 import sys
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -29,7 +28,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import roc_auc_score
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import (  # noqa: E402
+from common import (
     CALIBRATION_DIR,
     DEFAULT_END,
     DEFAULT_START,
@@ -40,7 +39,7 @@ from common import (  # noqa: E402
     write_json,
     write_text,
 )
-from p3_cascade_lr import build_features  # noqa: E402
+from p3_cascade_lr import build_features
 
 logger = logging.getLogger(__name__)
 
@@ -184,8 +183,8 @@ def main(
         r = VariantResult(
             name=name, penalty=penalty, C=C, target_horizon=horizon,
             train_end=train_end, solver=solver, lever=lever,
-            n_features_active=n_active, n_train=int(len(X_train)),
-            n_test=int(len(X_test)),
+            n_features_active=n_active, n_train=len(X_train),
+            n_test=len(X_test),
             train_auc=round(train_auc, 4), test_auc=round(test_auc, 4),
             train_test_gap=round(gap, 4),
             passed_primary=passed_primary, passed_secondary=passed_secondary,
@@ -327,7 +326,7 @@ def _render_report(p: dict) -> str:
     lines.append("")
     if p["winner"]:
         lines.append(f"- **Winner**: `{p['winner']}` (frozen as v1.1)")
-        lines.append(f"- Calibration artifact: `data_cache/calibration/cascade_lr_v1.1.json`")
+        lines.append("- Calibration artifact: `data_cache/calibration/cascade_lr_v1.1.json`")
     else:
         lines.append(
             "- **No variant passes all 3 rules** → v1.1 NOT frozen."

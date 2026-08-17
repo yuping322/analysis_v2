@@ -20,13 +20,13 @@ v5 改进:
 输出: output/active_fund_v5_report.md
 """
 
-import akshare as ak
-import pandas as pd
-import numpy as np
+import os
 import time
-import os, sys
 from datetime import datetime
-from typing import Optional, Dict, Any
+
+import akshare as ak
+import numpy as np
+import pandas as pd
 
 OUTPUT_CSV = "output/active_fund_v5_scores.csv"
 OUTPUT_REPORT = "output/active_fund_v5_report.md"

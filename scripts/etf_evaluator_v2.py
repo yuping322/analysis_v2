@@ -21,14 +21,9 @@ ETF v2 多维度评价器
   行业/主题: 收益(25%) + 风险(25%)
 """
 import argparse
-import json
 import os
-import re
-import sys
 import time
-from datetime import datetime, timedelta
-from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from datetime import datetime
 
 import numpy as np
 import pandas as pd
@@ -180,7 +175,7 @@ class ETFEvaluatorV2:
             code = str(code).zfill(6)
             if code.startswith(("51", "55", "56", "58")):
                 return code + ".SH"
-            elif code.startswith(("15", "16")):
+            if code.startswith(("15", "16")):
                 return code + ".SZ"
             return code
         etf["基金代码"] = etf["基金代码"].apply(add_suffix)
@@ -403,8 +398,7 @@ class ETFEvaluatorV2:
             if keyword in name:
                 mgmt_fee = fee
                 break
-            else:
-                mgmt_fee = 0.50
+            mgmt_fee = 0.50
 
         mgmt_score = linear_score(mgmt_fee, 0.15, 100, 1.0, 0)
         cust_score = linear_score(CUSTODIAN_FEE_DEFAULT, 0.05, 100, 0.25, 0)

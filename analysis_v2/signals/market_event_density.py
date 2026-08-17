@@ -21,9 +21,10 @@ from typing import Any, ClassVar
 import numpy as np
 import pandas as pd
 
+from analysis_v2.core import FactorCache
+
 from ..core.types import DataSourceLike as AbstractDataSource
 from ..indicators.pattern_detection import WPatternParams, detect_w_pattern
-from analysis_v2.core import FactorCache
 from .base import SignalBase
 
 
@@ -134,7 +135,7 @@ class MarketEventDensitySignal(SignalBase):
             return self._empty_result()
 
         # --- Fetch data ---
-        from datetime import datetime, timedelta
+        from datetime import timedelta
 
         dt_end = pd.Timestamp(end_date) if end_date else pd.Timestamp.now()
         start = (dt_end - timedelta(days=self.max_lookback + 120)).strftime("%Y-%m-%d")

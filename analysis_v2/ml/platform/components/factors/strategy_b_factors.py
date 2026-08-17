@@ -308,17 +308,11 @@ STRATEGY_B_FACTOR_NAMES: list[str] = list(STRATEGY_B_FACTORS.keys())
 """Convenience list of all strategy B factor names."""
 
 __all__ = [
-    "STRATEGY_B_FACTORS",
     "CACHED_VARIANT_FACTORS",
     "FACTOR_PANEL_DEPS",
+    "STRATEGY_B_FACTORS",
     "factor_corr_c10_amt20",
     "factor_corr_c10_amt20_cached",
-    "factor_val_pb_amt_corr",
-    "factor_val_pb_amt_corr_cached",
-    "factor_xa_qvix500_mom10_amt_corr",
-    "factor_xa_qvix500_mom10_amt_corr_cached",
-    "factor_val_pb_corr_only",
-    "factor_val_pb_corr_only_cached",
     "factor_corr_c10_only",
     "factor_corr_c10_only_cached",
     "factor_corr_c10_vol60",
@@ -327,4 +321,10 @@ __all__ = [
     "factor_llr_low_corr_amt_cached",
     "factor_v34a_simple",
     "factor_v34a_simple_cached",
+    "factor_val_pb_amt_corr",
+    "factor_val_pb_amt_corr_cached",
+    "factor_val_pb_corr_only",
+    "factor_val_pb_corr_only_cached",
+    "factor_xa_qvix500_mom10_amt_corr",
+    "factor_xa_qvix500_mom10_amt_corr_cached",
 ]

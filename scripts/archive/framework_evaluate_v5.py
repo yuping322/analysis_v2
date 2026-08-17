@@ -34,13 +34,12 @@ V5 改进 (相对 V4):
 
 from __future__ import annotations
 
+import argparse
+import glob
 import math
 import os
 import sys
-import glob
-import argparse
-from datetime import datetime, date
-from typing import Any, Dict, List, Optional, Tuple
+from datetime import date, datetime
 
 import numpy as np
 import pandas as pd
@@ -55,7 +54,7 @@ OUTPUT_DIR = v4.OUTPUT_DIR
 # =============================================================================
 # V5 改进 #1: 修正基准映射 (针对债券品类)
 # =============================================================================
-V5_BENCHMARK_OVERRIDES: Dict[str, Tuple[str, str]] = {
+V5_BENCHMARK_OVERRIDES: dict[str, tuple[str, str]] = {
     # 可转债应该用可转债指数
     "可转债ETF": ("000832.SH", "中证可转债指数"),
     # 主动纯债基金用国债指数 (V4 错误用了沪深300)
@@ -75,7 +74,7 @@ V5_BENCHMARK_OVERRIDES: Dict[str, Tuple[str, str]] = {
 # =============================================================================
 # V5 改进 #2: 债券专属权重矩阵 (同质化债券: 成本+风险权重更高, 收益更低)
 # =============================================================================
-V5_BOND_WEIGHTS: Dict[str, Tuple[float, float, float, float, float, float]] = {
+V5_BOND_WEIGHTS: dict[str, tuple[float, float, float, float, float, float]] = {
     # 利率债 (高度同质化: 成本决定一切)
     "国债ETF":      (0.10, 0.20, 0.10, 0.45, 0.10, 0.05),
     "政金债ETF":    (0.10, 0.20, 0.10, 0.45, 0.10, 0.05),
@@ -100,7 +99,7 @@ V5_BOND_WEIGHTS: Dict[str, Tuple[float, float, float, float, float, float]] = {
 # =============================================================================
 # V5 改进 #3: rank% 惩罚 + 新基金调整 + 风险惩罚
 # =============================================================================
-def parse_rank_pct(rank_str: str) -> Optional[float]:
+def parse_rank_pct(rank_str: str) -> float | None:
     """解析 '周期收益同类排名' 字符串如 '244/558' → 百分位 43.7%"""
     if not isinstance(rank_str, str) or '/' not in rank_str:
         return None
@@ -111,7 +110,7 @@ def parse_rank_pct(rank_str: str) -> Optional[float]:
         return None
 
 
-def compute_rank_penalty(ach_df: pd.DataFrame) -> Tuple[float, float]:
+def compute_rank_penalty(ach_df: pd.DataFrame) -> tuple[float, float]:
     """计算 rank% 惩罚.
 
     逻辑: 取近1月/近3月/近6月/今年以来/近1年的平均 rank%
@@ -154,7 +153,7 @@ def compute_rank_penalty(ach_df: pd.DataFrame) -> Tuple[float, float]:
     return penalty, avg_rank_pct
 
 
-def compute_new_fund_adjustment(listing_date: Optional[date], n_daily: int) -> float:
+def compute_new_fund_adjustment(listing_date: date | None, n_daily: int) -> float:
     """新基金调整: 上市不足 2 年的基金下调评分.
 
     逻辑:
@@ -172,7 +171,7 @@ def compute_new_fund_adjustment(listing_date: Optional[date], n_daily: int) -> f
     elif n_daily < 20:
         ratio = n_daily / 60
         return max(math.sqrt(ratio), 0.2)
-    
+
     return 1.0
 
 
@@ -187,21 +186,21 @@ def compute_risk_penalty(ach_df: pd.DataFrame) -> float:
     dd_col = "本产品最大回撤"
     if dd_col not in ach_df.columns:
         dd_col = "本产品最大回撒"
-    
+
     dd_vals = []
     for _, r in ach_df.iterrows():
         dd = v4.safe_float(r.get(dd_col), None)
         if dd is not None and not (isinstance(dd, float) and math.isnan(dd)):
             dd_vals.append(abs(dd))
-    
+
     if not dd_vals:
         return 0.0
-    
+
     avg_dd = float(np.mean(dd_vals))
     return -0.3 * avg_dd
 
 
-def compute_v5_weighted_return(ach_df: pd.DataFrame) -> Tuple[float, float, Dict[str, float], float, float]:
+def compute_v5_weighted_return(ach_df: pd.DataFrame) -> tuple[float, float, dict[str, float], float, float]:
     """综合收益评分: V4 加权收益 + rank% 惩罚 + 风险惩罚 + 新基金调整.
 
     Returns:
@@ -211,37 +210,37 @@ def compute_v5_weighted_return(ach_df: pd.DataFrame) -> Tuple[float, float, Dict
     """
     # V4 基础: 加权收益
     wr, trend, period_values = v4.compute_weighted_return_v4(ach_df, {})
-    
+
     # V5 改进: rank% 惩罚
     rank_penalty, avg_rank_pct = compute_rank_penalty(ach_df)
-    
+
     # V5 改进: 风险惩罚
     risk_penalty = compute_risk_penalty(ach_df)
-    
+
     # 总分修正量 (这些在 V5 的评价等式层叠加, 不是修改加权收益)
     fund_score_delta = rank_penalty + risk_penalty  # risk_penalty 已经是负值
-    
+
     return wr, trend, period_values, avg_rank_pct, fund_score_delta
 
 
 # =============================================================================
 # V5 品类内评分 (override V4 evaluate_category_v4)
 # =============================================================================
-def evaluate_bond_category_v5(items: List[dict], category: str,
-                               fee_map: Dict[str, float],
-                               spot_map: Dict[str, Dict[str, float]]) -> List[dict]:
+def evaluate_bond_category_v5(items: list[dict], category: str,
+                               fee_map: dict[str, float],
+                               spot_map: dict[str, dict[str, float]]) -> list[dict]:
     """债券品类内评分 — V5 改进版."""
     n = len(items)
     if n == 0:
         return []
 
     # ── 1. 提取 V5 综合数据 ──
-    ret_list: List[float] = []
-    trend_list: List[float] = []
-    period_data_list: List[Dict[str, float]] = []
-    rank_pct_list: List[float] = []
-    score_delta_list: List[float] = []
-    new_fund_adj_list: List[float] = []
+    ret_list: list[float] = []
+    trend_list: list[float] = []
+    period_data_list: list[dict[str, float]] = []
+    rank_pct_list: list[float] = []
+    score_delta_list: list[float] = []
+    new_fund_adj_list: list[float] = []
 
     for item in items:
         wr, trend, pv, avg_rp, score_delta = compute_v5_weighted_return(item["ach_df"])
@@ -266,7 +265,7 @@ def evaluate_bond_category_v5(items: List[dict], category: str,
     is_homo = category in v4.HOMOGENEOUS_FIXED or ret_cv < 0.3
 
     # ── 3. 费率 ──
-    fee_list: List[float] = []
+    fee_list: list[float] = []
     for item in items:
         f = fee_map.get(item["code"])
         if f is None:
@@ -275,17 +274,17 @@ def evaluate_bond_category_v5(items: List[dict], category: str,
     fee_arr = np.array(fee_list)
 
     # ── 4. 流动性 (成交额) ──
-    adv_list: List[float] = []
+    adv_list: list[float] = []
     for item in items:
         s = spot_map.get(item["code"], {})
         adv_list.append(s.get("adv_wan", 0))
     adv_arr = np.array(adv_list)
 
     # ── 5. Daily hist 风险 ──
-    vol_list: List[float] = []
-    mdd_list: List[float] = []
-    calmar_list: List[float] = []
-    n_daily_list: List[int] = []
+    vol_list: list[float] = []
+    mdd_list: list[float] = []
+    calmar_list: list[float] = []
+    n_daily_list: list[int] = []
     for item in items:
         ds = item.get("daily_stats")
         if ds:
@@ -304,7 +303,7 @@ def evaluate_bond_category_v5(items: List[dict], category: str,
     n_daily_arr = np.array(n_daily_list)
 
     # ── 6. 稳定性 (雪球周期完整性) ──
-    stability_list: List[float] = []
+    stability_list: list[float] = []
     for pv in period_data_list:
         n_periods = len(pv)
         s = min(100, n_periods * 10)
@@ -398,7 +397,7 @@ def evaluate_bond_category_v5(items: List[dict], category: str,
     weights = V5_BOND_WEIGHTS.get(category, v4.get_weights_v4(category))
 
     total_scores = np.zeros(n)
-    v5_score_details: List[dict] = []
+    v5_score_details: list[dict] = []
     for i in range(n):
         ds = {
             "return": round(return_scores[i], 1),
@@ -410,19 +409,19 @@ def evaluate_bond_category_v5(items: List[dict], category: str,
         }
         # V4 基础分
         base_score = sum(ds[d] * w for d, w in zip(v4.DIM_NAMES, weights))
-        
+
         # V5 改进: rank% 惩罚 + 风险惩罚
         delta = score_delta_arr[i]  # rank_penalty + risk_penalty
-        
+
         # V5 改进: 新基金调整
         adj = new_fund_adj_arr[i]
-        
+
         # V5 综合评分 = (基础分 + 惩罚) * 新基金调整
         v5_score = (base_score + delta) * adj
         v5_score = max(0, v5_score)  # 不低于 0
-        
+
         total_scores[i] = v5_score
-        
+
         v5_score_details.append({
             "base_score": round(base_score, 1),
             "rank_penalty": round(score_delta_list[i] - compute_risk_penalty(items[i]["ach_df"]), 1),
@@ -455,7 +454,7 @@ def evaluate_bond_category_v5(items: List[dict], category: str,
             "tracking": round(tracking_scores[idx], 1),
         }
         daily_s = item.get("daily_stats") or {}
-        
+
         # 置信度
         nd = daily_s.get("n_daily", 0) if daily_s else 0
         if nd > 20:
@@ -512,7 +511,7 @@ def evaluate_bond_category_v5(items: List[dict], category: str,
 # =============================================================================
 # V5 V4-to-V5 对比报告
 # =============================================================================
-def generate_v5_comparison_report(v5_results: List[dict], v4_results: List[dict] = None) -> str:
+def generate_v5_comparison_report(v5_results: list[dict], v4_results: list[dict] = None) -> str:
     """生成 V5 债券评估报告 + V4/V5 对比."""
     lines = []
     lines.append("# 债券基金/ETF 综合评估报告 V5")
@@ -530,7 +529,7 @@ def generate_v5_comparison_report(v5_results: List[dict], v4_results: List[dict]
     lines.append("")
 
     # 按品类分组
-    by_cat: Dict[str, List[dict]] = {}
+    by_cat: dict[str, list[dict]] = {}
     for r in v5_results:
         by_cat.setdefault(r["category"], []).append(r)
 
@@ -609,7 +608,7 @@ def main() -> int:
     print("\n>> 加载数据 (V4 + 后补)...")
     merged_ach_path = os.path.join(os.path.dirname(os.path.dirname(v4.ACH_DATA)), "data_merged.parquet")
     if os.path.exists(merged_ach_path):
-        print(f"   使用后补数据 (含 10 只补录债券 ETF)")
+        print("   使用后补数据 (含 10 只补录债券 ETF)")
         ach_data = pd.read_parquet(merged_ach_path)
         v4.ACH_DATA = merged_ach_path  # Monkeypatch!
     else:
@@ -653,7 +652,7 @@ def main() -> int:
         bond_codes = [c for c in spot_map if str(c).startswith('511')]
         bond_advs = [(c, spot_map[c]['adv_wan']) for c in bond_codes if spot_map[c]['adv_wan'] > 0]
         bond_advs.sort(key=lambda x: -x[1])
-        print(f"   债券 ETF 流动性 (修复后):")
+        print("   债券 ETF 流动性 (修复后):")
         for c, adv in bond_advs[:5]:
             print(f"     {c}: {adv:.0f}万")
     else:
@@ -661,7 +660,7 @@ def main() -> int:
 
     # ── 预计算 daily hist ──
     print("\n>> 预计算 daily hist 风险指标...")
-    daily_cache: Dict[str, dict] = {}
+    daily_cache: dict[str, dict] = {}
     daily_files = sorted(glob.glob(os.path.join(v4.DAILY_DIR, "date=*")))
     all_daily_codes: set = set()
     for f in daily_files:
@@ -683,7 +682,7 @@ def main() -> int:
 
     # ── 分类 (V4 规则) ──
     print("\n>> 分类 (V4 精细规则)...")
-    groups: Dict[str, List[dict]] = {}
+    groups: dict[str, list[dict]] = {}
     all_codes = ach_data["fund_code"].unique()
     for code in all_codes:
         fund_ach = ach_data[ach_data["fund_code"] == code]
@@ -708,7 +707,7 @@ def main() -> int:
 
     # ── 只评估债券品类 ──
     print("\n>> 评估债券品类 (V5)...")
-    v5_results: List[dict] = []
+    v5_results: list[dict] = []
     for cat, items in groups.items():
         bc = v4.get_broad_category(cat)
         if bc != "债券":

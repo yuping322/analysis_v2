@@ -291,7 +291,9 @@ class FactorVisualizer:
         return plot_drawdown_comparison(df1, df2, engine=self._engine, **kwargs)
 
     def plot_method_metrics_comparison(self, df1, df2, **kwargs):
-        from analysis_v2.visualization.charts.comparison import plot_method_metrics_comparison
+        from analysis_v2.visualization.charts.comparison import (
+            plot_method_metrics_comparison,
+        )
         return plot_method_metrics_comparison(df1, df2, engine=self._engine, **kwargs)
 
     # ------------------------------------------------------------------

@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import numpy as np
 import pandas as pd
 
 
 def _empty_figure(
     engine: str = "plotly", message: str = "No data available"
-) -> "go.Figure | plt.Figure":
+) -> go.Figure | plt.Figure:
     if engine == "plotly":
         import plotly.graph_objects as go
 
@@ -25,15 +23,14 @@ def _empty_figure(
         )
         fig.update_layout(template="plotly_white")
         return fig
-    else:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
 
-        fig, ax = plt.subplots(figsize=(6, 4))
-        ax.text(0.5, 0.5, message, ha="center", va="center", transform=ax.transAxes)
-        ax.set_title("No Data")
-        return fig
+    fig, ax = plt.subplots(figsize=(6, 4))
+    ax.text(0.5, 0.5, message, ha="center", va="center", transform=ax.transAxes)
+    ax.set_title("No Data")
+    return fig
 
 
 def plot_ic_timeseries(
@@ -42,7 +39,7 @@ def plot_ic_timeseries(
     engine: str = "plotly",
     title: str = "IC Time Series",
     figsize: tuple = (12, 5),
-) -> "go.Figure | plt.Figure":
+) -> go.Figure | plt.Figure:
     if ic_series is None or ic_series.empty or ic_series.dropna().empty:
         return _empty_figure(engine, "No IC data")
 
@@ -57,15 +54,16 @@ def plot_ic_timeseries(
 
     if engine == "plotly":
         import plotly.graph_objects as go
+
         from analysis_v2.visualization.theme import (
-            COLOR_PROFIT,
             COLOR_MEAN_LINE,
             COLOR_NEUTRAL,
-            FONT_FAMILY,
-            FONT_TITLE_SIZE,
-            FONT_LEGEND_SIZE,
+            COLOR_PROFIT,
             FONT_AXIS_TITLE_SIZE,
+            FONT_FAMILY,
+            FONT_LEGEND_SIZE,
             FONT_TICK_SIZE,
+            FONT_TITLE_SIZE,
             MARGIN,
             TEMPLATE,
         )
@@ -134,48 +132,47 @@ def plot_ic_timeseries(
             tickfont={"size": FONT_TICK_SIZE},
         )
         return fig
-    else:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
 
-        fig, ax = plt.subplots(figsize=figsize)
-        ax.plot(
-            valid.index,
-            valid.values,
-            label="Daily IC",
-            color="steelblue",
-            linewidth=0.8,
-        )
-        ax.plot(
-            rolling_mean.index,
-            rolling_mean.values,
-            label=f"{rolling_window}d Rolling Mean",
-            color="coral",
-            linestyle="--",
-            linewidth=1.2,
-        )
-        ax.fill_between(
-            valid.index,
-            rolling_mean - rolling_std,
-            rolling_mean + rolling_std,
-            alpha=0.15,
-            color="coral",
-            label="±1 Std",
-        )
-        ax.axhline(y=0, color="gray", linestyle="-", linewidth=0.7)
+    fig, ax = plt.subplots(figsize=figsize)
+    ax.plot(
+        valid.index,
+        valid.values,
+        label="Daily IC",
+        color="steelblue",
+        linewidth=0.8,
+    )
+    ax.plot(
+        rolling_mean.index,
+        rolling_mean.values,
+        label=f"{rolling_window}d Rolling Mean",
+        color="coral",
+        linestyle="--",
+        linewidth=1.2,
+    )
+    ax.fill_between(
+        valid.index,
+        rolling_mean - rolling_std,
+        rolling_mean + rolling_std,
+        alpha=0.15,
+        color="coral",
+        label="±1 Std",
+    )
+    ax.axhline(y=0, color="gray", linestyle="-", linewidth=0.7)
 
-        ax.set_title(
-            f"{title}\nIC Mean: {ic_mean:.4f} | IC IR: {ic_ir:.4f} | "
-            f"IC Positive: {ic_pos_ratio:.2%}",
-            fontsize=11,
-        )
-        ax.set_xlabel("Date")
-        ax.set_ylabel("IC")
-        ax.legend(loc="best", fontsize=9)
-        ax.grid(True, alpha=0.3)
-        fig.tight_layout()
-        return fig
+    ax.set_title(
+        f"{title}\nIC Mean: {ic_mean:.4f} | IC IR: {ic_ir:.4f} | "
+        f"IC Positive: {ic_pos_ratio:.2%}",
+        fontsize=11,
+    )
+    ax.set_xlabel("Date")
+    ax.set_ylabel("IC")
+    ax.legend(loc="best", fontsize=9)
+    ax.grid(True, alpha=0.3)
+    fig.tight_layout()
+    return fig
 
 
 def plot_ic_decay(
@@ -183,7 +180,7 @@ def plot_ic_decay(
     engine: str = "plotly",
     title: str = "IC Decay Curve",
     figsize: tuple = (8, 5),
-) -> "go.Figure | plt.Figure":
+) -> go.Figure | plt.Figure:
     if ic_decay is None or not ic_decay:
         return _empty_figure(engine, "No IC decay data")
 
@@ -192,15 +189,16 @@ def plot_ic_decay(
 
     if engine == "plotly":
         import plotly.graph_objects as go
+
         from analysis_v2.visualization.theme import (
-            COLOR_PROFIT_LIGHT,
             COLOR_LOSS,
             COLOR_NEUTRAL,
-            FONT_FAMILY,
-            FONT_TITLE_SIZE,
-            FONT_LEGEND_SIZE,
+            COLOR_PROFIT_LIGHT,
             FONT_AXIS_TITLE_SIZE,
+            FONT_FAMILY,
+            FONT_LEGEND_SIZE,
             FONT_TICK_SIZE,
+            FONT_TITLE_SIZE,
             MARGIN,
             TEMPLATE,
         )
@@ -233,34 +231,33 @@ def plot_ic_decay(
             tickfont={"size": FONT_TICK_SIZE},
         )
         return fig
-    else:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
 
-        fig, ax = plt.subplots(figsize=figsize)
-        colors = ["#2ecc71" if v >= 0 else "#e74c3c" for v in values]
+    fig, ax = plt.subplots(figsize=figsize)
+    colors = ["#2ecc71" if v >= 0 else "#e74c3c" for v in values]
 
-        bars = ax.bar(periods, values, color=colors, width=0.6, edgecolor="gray", linewidth=0.5)
-        ax.axhline(y=0, color="gray", linestyle="-", linewidth=0.7)
+    bars = ax.bar(periods, values, color=colors, width=0.6, edgecolor="gray", linewidth=0.5)
+    ax.axhline(y=0, color="gray", linestyle="-", linewidth=0.7)
 
-        for bar, val in zip(bars, values):
-            ax.text(
-                bar.get_x() + bar.get_width() / 2,
-                bar.get_height() + (0.002 if val >= 0 else -0.008),
-                f"{val:.4f}",
-                ha="center",
-                va="bottom" if val >= 0 else "top",
-                fontsize=9,
-            )
+    for bar, val in zip(bars, values):
+        ax.text(
+            bar.get_x() + bar.get_width() / 2,
+            bar.get_height() + (0.002 if val >= 0 else -0.008),
+            f"{val:.4f}",
+            ha="center",
+            va="bottom" if val >= 0 else "top",
+            fontsize=9,
+        )
 
-        ax.set_title(title, fontsize=12)
-        ax.set_xlabel("Holding Period (Days)")
-        ax.set_ylabel("IC")
-        ax.set_xticks(periods)
-        ax.grid(True, axis="y", alpha=0.3)
-        fig.tight_layout()
-        return fig
+    ax.set_title(title, fontsize=12)
+    ax.set_xlabel("Holding Period (Days)")
+    ax.set_ylabel("IC")
+    ax.set_xticks(periods)
+    ax.grid(True, axis="y", alpha=0.3)
+    fig.tight_layout()
+    return fig
 
 
 def plot_ic_distribution(
@@ -268,7 +265,7 @@ def plot_ic_distribution(
     engine: str = "plotly",
     title: str = "IC Distribution",
     figsize: tuple = (8, 5),
-) -> "go.Figure | plt.Figure":
+) -> go.Figure | plt.Figure:
     if ic_series is None or ic_series.empty or ic_series.dropna().empty:
         return _empty_figure(engine, "No IC data")
 
@@ -280,19 +277,20 @@ def plot_ic_distribution(
 
     if engine == "plotly":
         import plotly.graph_objects as go
+        from scipy import stats
+
         from analysis_v2.visualization.theme import (
-            COLOR_PROFIT_LIGHT,
             COLOR_MEAN_LINE,
             COLOR_NEUTRAL,
-            FONT_FAMILY,
-            FONT_TITLE_SIZE,
-            FONT_LEGEND_SIZE,
+            COLOR_PROFIT_LIGHT,
             FONT_AXIS_TITLE_SIZE,
+            FONT_FAMILY,
+            FONT_LEGEND_SIZE,
             FONT_TICK_SIZE,
+            FONT_TITLE_SIZE,
             MARGIN,
             TEMPLATE,
         )
-        from scipy import stats
 
         fig = go.Figure()
         fig.add_trace(
@@ -350,47 +348,46 @@ def plot_ic_distribution(
             tickfont={"size": FONT_TICK_SIZE},
         )
         return fig
-    else:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-        from scipy import stats
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from scipy import stats
 
-        fig, ax = plt.subplots(figsize=figsize)
+    fig, ax = plt.subplots(figsize=figsize)
 
-        ax.hist(
-            valid,
-            bins=50,
-            density=True,
-            alpha=0.6,
-            color="#3498db",
-            edgecolor="white",
-            linewidth=0.5,
-        )
+    ax.hist(
+        valid,
+        bins=50,
+        density=True,
+        alpha=0.6,
+        color="#3498db",
+        edgecolor="white",
+        linewidth=0.5,
+    )
 
-        mu, sigma = mean_val, std_val
-        x = np.linspace(valid.min(), valid.max(), 200)
-        ax.plot(
-            x,
-            stats.norm.pdf(x, mu, sigma),
-            color="#e74c3c",
-            linewidth=2,
-            label="Fitted Normal",
-        )
+    mu, sigma = mean_val, std_val
+    x = np.linspace(valid.min(), valid.max(), 200)
+    ax.plot(
+        x,
+        stats.norm.pdf(x, mu, sigma),
+        color="#e74c3c",
+        linewidth=2,
+        label="Fitted Normal",
+    )
 
-        ax.axvline(mu, color="#e74c3c", linestyle="--", linewidth=1.2, label=f"Mean: {mu:.4f}")
-        ax.axvline(0, color="gray", linestyle="-", linewidth=0.8, label="Zero")
+    ax.axvline(mu, color="#e74c3c", linestyle="--", linewidth=1.2, label=f"Mean: {mu:.4f}")
+    ax.axvline(0, color="gray", linestyle="-", linewidth=0.8, label="Zero")
 
-        ax.set_title(
-            f"{title}\nSkewness: {skewness:.4f} | Kurtosis: {kurtosis_val:.4f}",
-            fontsize=11,
-        )
-        ax.set_xlabel("IC")
-        ax.set_ylabel("Density")
-        ax.legend(loc="best", fontsize=9)
-        ax.grid(True, alpha=0.3)
-        fig.tight_layout()
-        return fig
+    ax.set_title(
+        f"{title}\nSkewness: {skewness:.4f} | Kurtosis: {kurtosis_val:.4f}",
+        fontsize=11,
+    )
+    ax.set_xlabel("IC")
+    ax.set_ylabel("Density")
+    ax.legend(loc="best", fontsize=9)
+    ax.grid(True, alpha=0.3)
+    fig.tight_layout()
+    return fig
 
 
 def plot_ic_heatmap(
@@ -398,19 +395,20 @@ def plot_ic_heatmap(
     engine: str = "plotly",
     title: str = "Monthly IC Heatmap",
     figsize: tuple = (10, 6),
-) -> "go.Figure | plt.Figure":
+) -> go.Figure | plt.Figure:
     if monthly_ic is None or monthly_ic.empty:
         return _empty_figure(engine, "No monthly IC data")
 
     if engine == "plotly":
         import plotly.graph_objects as go
+
         from analysis_v2.visualization.theme import (
-            HEATMAP_COLORSCALE,
-            FONT_FAMILY,
-            FONT_TITLE_SIZE,
-            FONT_LEGEND_SIZE,
             FONT_AXIS_TITLE_SIZE,
+            FONT_FAMILY,
+            FONT_LEGEND_SIZE,
             FONT_TICK_SIZE,
+            FONT_TITLE_SIZE,
+            HEATMAP_COLORSCALE,
             MARGIN,
             TEMPLATE,
         )
@@ -444,33 +442,32 @@ def plot_ic_heatmap(
             tickfont={"size": FONT_TICK_SIZE},
         )
         return fig
-    else:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
 
-        fig, ax = plt.subplots(figsize=figsize)
-        data = monthly_ic.values
-        im = ax.imshow(data, cmap="RdYlGn", vmin=-max(abs(data.min()), abs(data.max())), vmax=max(abs(data.min()), abs(data.max())), aspect="equal")
+    fig, ax = plt.subplots(figsize=figsize)
+    data = monthly_ic.values
+    im = ax.imshow(data, cmap="RdYlGn", vmin=-max(abs(data.min()), abs(data.max())), vmax=max(abs(data.min()), abs(data.max())), aspect="equal")
 
-        cbar = fig.colorbar(im, ax=ax, shrink=0.8)
-        cbar.set_label("IC", fontsize=10)
+    cbar = fig.colorbar(im, ax=ax, shrink=0.8)
+    cbar.set_label("IC", fontsize=10)
 
-        for i in range(data.shape[0]):
-            for j in range(data.shape[1]):
-                val = data[i, j]
-                color = "white" if abs(val) > abs(data).max() * 0.6 else "black"
-                ax.text(j, i, f"{val:.4f}", ha="center", va="center", fontsize=8, color=color)
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            val = data[i, j]
+            color = "white" if abs(val) > abs(data).max() * 0.6 else "black"
+            ax.text(j, i, f"{val:.4f}", ha="center", va="center", fontsize=8, color=color)
 
-        ax.set_xticks(range(len(monthly_ic.columns)))
-        ax.set_yticks(range(len(monthly_ic.index)))
-        ax.set_xticklabels(monthly_ic.columns.astype(str), fontsize=9)
-        ax.set_yticklabels(monthly_ic.index.astype(str), fontsize=9)
-        ax.set_title(title, fontsize=12)
-        ax.set_xlabel("Month")
-        ax.set_ylabel("Year")
-        fig.tight_layout()
-        return fig
+    ax.set_xticks(range(len(monthly_ic.columns)))
+    ax.set_yticks(range(len(monthly_ic.index)))
+    ax.set_xticklabels(monthly_ic.columns.astype(str), fontsize=9)
+    ax.set_yticklabels(monthly_ic.index.astype(str), fontsize=9)
+    ax.set_title(title, fontsize=12)
+    ax.set_xlabel("Month")
+    ax.set_ylabel("Year")
+    fig.tight_layout()
+    return fig
 
 
 def plot_ic_qq(
@@ -478,7 +475,7 @@ def plot_ic_qq(
     engine: str = "plotly",
     title: str = "IC Q-Q Plot",
     figsize: tuple = (8, 6),
-) -> "go.Figure | plt.Figure":
+) -> go.Figure | plt.Figure:
     if ic_values is None:
         return _empty_figure(engine, "No IC data")
 
@@ -491,18 +488,19 @@ def plot_ic_qq(
 
     if engine == "plotly":
         import plotly.graph_objects as go
+        from scipy import stats
+
         from analysis_v2.visualization.theme import (
-            COLOR_PROFIT,
             COLOR_MEAN_LINE,
-            FONT_FAMILY,
-            FONT_TITLE_SIZE,
-            FONT_LEGEND_SIZE,
+            COLOR_PROFIT,
             FONT_AXIS_TITLE_SIZE,
+            FONT_FAMILY,
+            FONT_LEGEND_SIZE,
             FONT_TICK_SIZE,
+            FONT_TITLE_SIZE,
             MARGIN,
             TEMPLATE,
         )
-        from scipy import stats
 
         theoretical = np.sort(np.random.normal(mu, sigma, len(values)))
         sample = np.sort(values)
@@ -551,27 +549,26 @@ def plot_ic_qq(
             tickfont={"size": FONT_TICK_SIZE},
         )
         return fig
-    else:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-        from scipy import stats
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from scipy import stats
 
-        fig, ax = plt.subplots(figsize=figsize)
-        slope, intercept, r_value, _, _ = stats.probplot(values, dist="norm", plot=ax)
-        ax.get_lines()[0].set_markerfacecolor("#3498db")
-        ax.get_lines()[0].set_markeredgecolor("#3498db")
-        ax.get_lines()[0].set_alpha(0.6)
-        if len(ax.get_lines()) > 1:
-            ax.get_lines()[1].set_color("#e74c3c")
-            ax.get_lines()[1].set_linewidth(1.5)
+    fig, ax = plt.subplots(figsize=figsize)
+    slope, intercept, r_value, _, _ = stats.probplot(values, dist="norm", plot=ax)
+    ax.get_lines()[0].set_markerfacecolor("#3498db")
+    ax.get_lines()[0].set_markeredgecolor("#3498db")
+    ax.get_lines()[0].set_alpha(0.6)
+    if len(ax.get_lines()) > 1:
+        ax.get_lines()[1].set_color("#e74c3c")
+        ax.get_lines()[1].set_linewidth(1.5)
 
-        ax.set_title(f"{title}\nR\u00b2={r_value**2:.4f} | \u03bc={mu:.4f}, \u03c3={sigma:.4f}", fontsize=11)
-        ax.set_xlabel("Theoretical Quantiles")
-        ax.set_ylabel("Sample Quantiles")
-        ax.grid(True, alpha=0.3)
-        fig.tight_layout()
-        return fig
+    ax.set_title(f"{title}\nR\u00b2={r_value**2:.4f} | \u03bc={mu:.4f}, \u03c3={sigma:.4f}", fontsize=11)
+    ax.set_xlabel("Theoretical Quantiles")
+    ax.set_ylabel("Sample Quantiles")
+    ax.grid(True, alpha=0.3)
+    fig.tight_layout()
+    return fig
 
 
 def plot_ic_autocorrelation(
@@ -580,7 +577,7 @@ def plot_ic_autocorrelation(
     engine: str = "plotly",
     title: str = "Factor Rank Autocorrelation",
     figsize: tuple = (10, 5),
-) -> "go.Figure | plt.Figure":
+) -> go.Figure | plt.Figure:
     if factor_ranks is None or factor_ranks.empty:
         return _empty_figure(engine, "No factor rank data")
 
@@ -610,15 +607,16 @@ def plot_ic_autocorrelation(
 
     if engine == "plotly":
         import plotly.graph_objects as go
+
         from analysis_v2.visualization.theme import (
+            COLOR_NEUTRAL,
             COLOR_PROFIT,
             COLOR_PROFIT_LIGHT,
-            COLOR_NEUTRAL,
-            FONT_FAMILY,
-            FONT_TITLE_SIZE,
-            FONT_LEGEND_SIZE,
             FONT_AXIS_TITLE_SIZE,
+            FONT_FAMILY,
+            FONT_LEGEND_SIZE,
             FONT_TICK_SIZE,
+            FONT_TITLE_SIZE,
             MARGIN,
             TEMPLATE,
         )
@@ -662,28 +660,27 @@ def plot_ic_autocorrelation(
             tickfont={"size": FONT_TICK_SIZE},
         )
         return fig
-    else:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
 
-        fig, ax = plt.subplots(figsize=figsize)
-        ax.bar(lags, acf_mean, width=0.6, color="#3498db", edgecolor="gray", linewidth=0.5)
-        ax.errorbar(
-            lags, acf_mean, yerr=acf_std, fmt="none", ecolor="#2ecc71", capsize=2, alpha=0.6
-        )
-        ax.axhline(y=ci, color="gray", linestyle="--", linewidth=0.8, label="95% CI")
-        ax.axhline(y=-ci, color="gray", linestyle="--", linewidth=0.8)
-        ax.axhline(y=0, color="black", linestyle="-", linewidth=0.5)
+    fig, ax = plt.subplots(figsize=figsize)
+    ax.bar(lags, acf_mean, width=0.6, color="#3498db", edgecolor="gray", linewidth=0.5)
+    ax.errorbar(
+        lags, acf_mean, yerr=acf_std, fmt="none", ecolor="#2ecc71", capsize=2, alpha=0.6
+    )
+    ax.axhline(y=ci, color="gray", linestyle="--", linewidth=0.8, label="95% CI")
+    ax.axhline(y=-ci, color="gray", linestyle="--", linewidth=0.8)
+    ax.axhline(y=0, color="black", linestyle="-", linewidth=0.5)
 
-        ax.set_title(title, fontsize=12)
-        ax.set_xlabel("Lag")
-        ax.set_ylabel("Autocorrelation")
-        ax.set_xticks(lags)
-        ax.legend(loc="best", fontsize=9)
-        ax.grid(True, axis="y", alpha=0.3)
-        fig.tight_layout()
-        return fig
+    ax.set_title(title, fontsize=12)
+    ax.set_xlabel("Lag")
+    ax.set_ylabel("Autocorrelation")
+    ax.set_xticks(lags)
+    ax.legend(loc="best", fontsize=9)
+    ax.grid(True, axis="y", alpha=0.3)
+    fig.tight_layout()
+    return fig
 
 
 def plot_rolling_ic_stability(
@@ -691,7 +688,7 @@ def plot_rolling_ic_stability(
     engine: str = "plotly",
     title: str = "Rolling IC Stability",
     figsize: tuple = (12, 5),
-) -> "go.Figure | plt.Figure":
+) -> go.Figure | plt.Figure:
     if rolling_ic is None or rolling_ic.empty or rolling_ic.dropna().empty:
         return _empty_figure(engine, "No rolling IC data")
 
@@ -700,15 +697,16 @@ def plot_rolling_ic_stability(
 
     if engine == "plotly":
         import plotly.graph_objects as go
+
         from analysis_v2.visualization.theme import (
-            COLOR_PROFIT,
             COLOR_MEAN_LINE,
             COLOR_NEUTRAL,
-            FONT_FAMILY,
-            FONT_TITLE_SIZE,
-            FONT_LEGEND_SIZE,
+            COLOR_PROFIT,
             FONT_AXIS_TITLE_SIZE,
+            FONT_FAMILY,
+            FONT_LEGEND_SIZE,
             FONT_TICK_SIZE,
+            FONT_TITLE_SIZE,
             MARGIN,
             TEMPLATE,
         )
@@ -754,29 +752,28 @@ def plot_rolling_ic_stability(
             tickfont={"size": FONT_TICK_SIZE},
         )
         return fig
-    else:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
 
-        fig, ax = plt.subplots(figsize=figsize)
-        ax.plot(valid.index, valid.values, label="Rolling IC", color="steelblue", linewidth=1.2)
+    fig, ax = plt.subplots(figsize=figsize)
+    ax.plot(valid.index, valid.values, label="Rolling IC", color="steelblue", linewidth=1.2)
 
-        pos = valid.where(valid >= 0, 0)
-        neg = valid.where(valid < 0, 0)
-        ax.fill_between(valid.index, 0, pos, alpha=0.2, color="#2ecc71", label="Positive")
-        ax.fill_between(valid.index, 0, neg, alpha=0.2, color="#e74c3c", label="Negative")
+    pos = valid.where(valid >= 0, 0)
+    neg = valid.where(valid < 0, 0)
+    ax.fill_between(valid.index, 0, pos, alpha=0.2, color="#2ecc71", label="Positive")
+    ax.fill_between(valid.index, 0, neg, alpha=0.2, color="#e74c3c", label="Negative")
 
-        ax.axhline(y=mean_val, color="coral", linestyle="--", linewidth=1.2, label=f"Mean: {mean_val:.4f}")
-        ax.axhline(y=0, color="gray", linestyle="-", linewidth=0.7)
+    ax.axhline(y=mean_val, color="coral", linestyle="--", linewidth=1.2, label=f"Mean: {mean_val:.4f}")
+    ax.axhline(y=0, color="gray", linestyle="-", linewidth=0.7)
 
-        ax.set_title(title, fontsize=12)
-        ax.set_xlabel("Date")
-        ax.set_ylabel("Rolling IC")
-        ax.legend(loc="best", fontsize=9)
-        ax.grid(True, alpha=0.3)
-        fig.tight_layout()
-        return fig
+    ax.set_title(title, fontsize=12)
+    ax.set_xlabel("Date")
+    ax.set_ylabel("Rolling IC")
+    ax.legend(loc="best", fontsize=9)
+    ax.grid(True, alpha=0.3)
+    fig.tight_layout()
+    return fig
 
 
 def plot_ic_cumulative(
@@ -784,18 +781,19 @@ def plot_ic_cumulative(
     engine: str = "plotly",
     title: str = "Cumulative IC",
     figsize: tuple = (12, 5),
-) -> "go.Figure | plt.Figure":
+) -> go.Figure | plt.Figure:
     if ic_df is None or ic_df.empty:
         return _empty_figure(engine, "No IC data")
 
     if engine == "plotly":
         import plotly.graph_objects as go
+
         from analysis_v2.visualization.theme import (
-            FONT_FAMILY,
-            FONT_TITLE_SIZE,
-            FONT_LEGEND_SIZE,
             FONT_AXIS_TITLE_SIZE,
+            FONT_FAMILY,
+            FONT_LEGEND_SIZE,
             FONT_TICK_SIZE,
+            FONT_TITLE_SIZE,
             MARGIN,
             TEMPLATE,
         )
@@ -831,27 +829,26 @@ def plot_ic_cumulative(
             tickfont={"size": FONT_TICK_SIZE},
         )
         return fig
-    else:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
 
-        fig, ax = plt.subplots(figsize=figsize)
-        colors = plt.cm.tab10(np.linspace(0, 1, len(ic_df.columns)))
+    fig, ax = plt.subplots(figsize=figsize)
+    colors = plt.cm.tab10(np.linspace(0, 1, len(ic_df.columns)))
 
-        for col, color in zip(ic_df.columns, colors):
-            cum = ic_df[col].cumsum()
-            horizon = int(col) if isinstance(col, (int, float)) else str(col)
-            ax.plot(cum.index, cum.values, label=f"T={horizon}", color=color, linewidth=1.5)
+    for col, color in zip(ic_df.columns, colors):
+        cum = ic_df[col].cumsum()
+        horizon = int(col) if isinstance(col, (int, float)) else str(col)
+        ax.plot(cum.index, cum.values, label=f"T={horizon}", color=color, linewidth=1.5)
 
-        ax.axhline(y=0, color="gray", linestyle="-", linewidth=0.7)
-        ax.set_title(title, fontsize=12)
-        ax.set_xlabel("Date")
-        ax.set_ylabel("Cumulative IC")
-        ax.legend(loc="best", fontsize=9)
-        ax.grid(True, alpha=0.3)
-        fig.tight_layout()
-        return fig
+    ax.axhline(y=0, color="gray", linestyle="-", linewidth=0.7)
+    ax.set_title(title, fontsize=12)
+    ax.set_xlabel("Date")
+    ax.set_ylabel("Cumulative IC")
+    ax.legend(loc="best", fontsize=9)
+    ax.grid(True, alpha=0.3)
+    fig.tight_layout()
+    return fig
 
 
 def plot_ic_stats_heatmap(
@@ -859,19 +856,20 @@ def plot_ic_stats_heatmap(
     engine: str = "plotly",
     title: str = "IC Statistics by Horizon",
     figsize: tuple = (10, 6),
-) -> "go.Figure | plt.Figure":
+) -> go.Figure | plt.Figure:
     if ic_stats is None or ic_stats.empty:
         return _empty_figure(engine, "No IC statistics data")
 
     if engine == "plotly":
         import plotly.graph_objects as go
+
         from analysis_v2.visualization.theme import (
-            HEATMAP_COLORSCALE,
-            FONT_FAMILY,
-            FONT_TITLE_SIZE,
-            FONT_LEGEND_SIZE,
             FONT_AXIS_TITLE_SIZE,
+            FONT_FAMILY,
+            FONT_LEGEND_SIZE,
             FONT_TICK_SIZE,
+            FONT_TITLE_SIZE,
+            HEATMAP_COLORSCALE,
             MARGIN,
             TEMPLATE,
         )
@@ -905,29 +903,28 @@ def plot_ic_stats_heatmap(
             tickfont={"size": FONT_TICK_SIZE},
         )
         return fig
-    else:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
 
-        fig, ax = plt.subplots(figsize=figsize)
-        data = ic_stats.values
-        v_abs_max = max(abs(data.min()), abs(data.max()))
-        im = ax.imshow(data, cmap="RdYlGn", vmin=-v_abs_max, vmax=v_abs_max, aspect="equal")
+    fig, ax = plt.subplots(figsize=figsize)
+    data = ic_stats.values
+    v_abs_max = max(abs(data.min()), abs(data.max()))
+    im = ax.imshow(data, cmap="RdYlGn", vmin=-v_abs_max, vmax=v_abs_max, aspect="equal")
 
-        cbar = fig.colorbar(im, ax=ax, shrink=0.8)
-        cbar.set_label("Value", fontsize=10)
+    cbar = fig.colorbar(im, ax=ax, shrink=0.8)
+    cbar.set_label("Value", fontsize=10)
 
-        for i in range(data.shape[0]):
-            for j in range(data.shape[1]):
-                val = data[i, j]
-                color = "white" if abs(val) > v_abs_max * 0.6 else "black"
-                ax.text(j, i, f"{val:.4f}", ha="center", va="center", fontsize=8, color=color)
+    for i in range(data.shape[0]):
+        for j in range(data.shape[1]):
+            val = data[i, j]
+            color = "white" if abs(val) > v_abs_max * 0.6 else "black"
+            ax.text(j, i, f"{val:.4f}", ha="center", va="center", fontsize=8, color=color)
 
-        ax.set_xticks(range(len(ic_stats.columns)))
-        ax.set_yticks(range(len(ic_stats.index)))
-        ax.set_xticklabels(ic_stats.columns.astype(str), rotation=45, ha="right", fontsize=9)
-        ax.set_yticklabels(ic_stats.index.astype(str), fontsize=9)
-        ax.set_title(title, fontsize=12)
-        fig.tight_layout()
-        return fig
+    ax.set_xticks(range(len(ic_stats.columns)))
+    ax.set_yticks(range(len(ic_stats.index)))
+    ax.set_xticklabels(ic_stats.columns.astype(str), rotation=45, ha="right", fontsize=9)
+    ax.set_yticklabels(ic_stats.index.astype(str), fontsize=9)
+    ax.set_title(title, fontsize=12)
+    fig.tight_layout()
+    return fig

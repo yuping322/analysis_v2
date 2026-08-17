@@ -14,10 +14,9 @@ import pathlib
 import sys
 import time
 import traceback
-from collections.abc import Iterator
 
-import pyarrow.parquet as pq
 import pandas as pd
+import pyarrow.parquet as pq
 
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -227,11 +226,10 @@ def check_single_table(table_name: str) -> dict:
     n = len(parts)
     if is_financial:
         sample_indices = list(range(n))
+    elif n <= 40:
+        sample_indices = list(range(n))
     else:
-        if n <= 40:
-            sample_indices = list(range(n))
-        else:
-            sample_indices = list(range(20)) + list(range(n - 20, n))
+        sample_indices = list(range(20)) + list(range(n - 20, n))
 
     # Read schemas across sampled partitions
     partition_col_sets: dict[str, set[str]] = {}
@@ -434,9 +432,9 @@ def _calc_health_score(exists: bool, missing_cols: set, extra_cols: set,
 def _health_label(score: int) -> str:
     if score >= 80:
         return "OK"
-    elif score >= 50:
+    if score >= 50:
         return "WARN"
-    elif score > 0:
+    if score > 0:
         return "BAD"
     return "MISSING"
 
@@ -545,8 +543,8 @@ def main():
     lines.append("")
 
     lines.append("## 顶层统计")
-    lines.append(f"| 指标 | 值 |")
-    lines.append(f"|---|---|")
+    lines.append("| 指标 | 值 |")
+    lines.append("|---|---|")
     lines.append(f"| 总注册表数 | {total} |")
     lines.append(f"| 存在数据 | {exists_count} |")
     lines.append(f"| 无数据 | {not_exists_count} |")
@@ -557,8 +555,8 @@ def main():
     lines.append("")
 
     lines.append("## 按存储层分组统计")
-    lines.append(f"| 存储层 | 总数 | OK | WARN | BAD | MISSING |")
-    lines.append(f"|---|---|---|---|---|---|")
+    lines.append("| 存储层 | 总数 | OK | WARN | BAD | MISSING |")
+    lines.append("|---|---|---|---|---|---|")
     for layer in sorted(layer_status.keys()):
         c = layer_status[layer]
         total_layer = sum(c.values())
@@ -566,8 +564,8 @@ def main():
     lines.append("")
 
     lines.append("## 评分最差的 15 张表")
-    lines.append(f"| 排名 | 表名 | 存储层 | 评分 | 状态 | 问题摘要 |")
-    lines.append(f"|---|---|---|---|---|---|")
+    lines.append("| 排名 | 表名 | 存储层 | 评分 | 状态 | 问题摘要 |")
+    lines.append("|---|---|---|---|---|---|")
     for rank, r in enumerate(worst_15, 1):
         issues = []
         mc = r.get("missing_cols", "")
@@ -593,8 +591,8 @@ def main():
 
     if missing_tables:
         lines.append("## 不存在数据的表")
-        lines.append(f"| 表名 | 存储层 | 错误 |")
-        lines.append(f"|---|---|---|")
+        lines.append("| 表名 | 存储层 | 错误 |")
+        lines.append("|---|---|---|")
         for r in missing_tables:
             err = r.get("error", "no_data")
             lines.append(f"| {r['table']} | {r.get('storage_layer','')} | {err} |")
@@ -608,8 +606,8 @@ def main():
 
     if dtype_counter:
         lines.append("## dtype 不一致汇总")
-        lines.append(f"| 期望→实际 | 出现次数 |")
-        lines.append(f"|---|---|")
+        lines.append("| 期望→实际 | 出现次数 |")
+        lines.append("|---|---|")
         for pattern, cnt in dtype_counter.most_common():
             lines.append(f"| {pattern} | {cnt} |")
         lines.append("")

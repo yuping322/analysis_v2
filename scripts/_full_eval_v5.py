@@ -37,7 +37,6 @@ Output → data_cache/temp/evaluation/evaluation_full-scan_<ts>_<uid>/
 """
 from __future__ import annotations
 
-
 # ── 非因子列过滤（Bug B）：行业哑变量 + ETF 专属因子 ──────────────
 _INDUSTRY_COLUMNS: set[str] = {
     "agriculture_forestry_fishery", "automobile", "banking",
@@ -79,13 +78,12 @@ import gc
 import glob
 import json
 import logging
-import signal
 import multiprocessing as mp
 import os
 import resource
+import signal
 import sys
 import time
-import traceback
 import warnings
 from collections import Counter
 from pathlib import Path
@@ -104,9 +102,9 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 from analysis_v2.core import FactorCache
+from analysis_v2.core.config import CHAMPIONS_REGISTRY_PATH, TEMP_EVALUATION_DIR
 from analysis_v2.core.fast_ic import fast_ic_eval
 from analysis_v2.core.run_context import run_scope
-from analysis_v2.core.config import CHAMPIONS_REGISTRY_PATH, TEMP_EVALUATION_DIR
 
 logger = logging.getLogger("full_eval_v4")
 logger.setLevel(logging.INFO)
@@ -199,7 +197,7 @@ def _worker_eval_chunk(task: dict[str, Any]) -> dict[str, Any]:
             ohlcv = _WORKER_CACHE.load_market_panel(start, end)
             c = ohlcv["close"]
             _WORKER_RETS = c.shift(-1) / c - 1  # Bug 1 (v3): forward return
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         return {
             "chunk_id": chunk_id,
             "n_factors": 0,
@@ -220,7 +218,7 @@ def _worker_eval_chunk(task: dict[str, Any]) -> dict[str, Any]:
             if f is not None and not f.empty and f.notna().sum().sum() > 0:
                 pan[name] = f
                 chunk_factor_names.append(name)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             logger.warning(f"  chunk={chunk_id} load fail name={name!r} err={e!r}")
 
     if not pan:
@@ -251,7 +249,7 @@ def _worker_eval_chunk(task: dict[str, Any]) -> dict[str, Any]:
             "error": None,
             "elapsed_s": time.time() - t_chunk,
         }
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         return {
             "chunk_id": chunk_id,
             "n_factors": len(pan),
@@ -463,7 +461,7 @@ def main() -> int:
                         f = cache_main.get(name, START, END)
                         if f is not None and not f.empty and f.notna().sum().sum() > 0:
                             pan[name] = f
-                    except Exception as e:  # noqa: BLE001
+                    except Exception as e:
                         logger.warning(f"  chunk={cid} load fail name={name!r} err={e!r}")
                 if not pan:
                     n_chunks_done += 1
@@ -482,7 +480,7 @@ def main() -> int:
                         f"  P1 [{n_chunks_done+1}/{len(chunks)}] chunk={cid} rows={len(rows)}, "
                         f"{time.time()-t_chunk_start:.0f}s/chunk"
                     )
-                except Exception as e:  # noqa: BLE001
+                except Exception as e:
                     chunk_errors.append({
                         "chunk_id": cid,
                         "factor_first": chunk[0] if chunk else None,
@@ -629,7 +627,7 @@ def main() -> int:
         top_names = top["factor"].tolist()
         try:
             top_panels = cache.get_many(top_names, START, END, ohlcv_fallback=False)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             logger.warning(f"P2 get_many fail: {e!r}")
             top_panels = {}
 
@@ -736,7 +734,7 @@ def main() -> int:
                 if error_msg is not None:
                     rec["error"] = error_msg
                 gate_rows.append(rec)
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 gate_rows.append({"factor": name, "gate_pass": False, "fdr_alpha": fdr_alpha, "error": str(e)[:80]})
 
 
@@ -781,7 +779,7 @@ def main() -> int:
                 name = champ["name"]
                 try:
                     f = cache.get(name, START, END)
-                except Exception:  # noqa: BLE001
+                except Exception:
                     f = None
                 if f is None or f.empty:
                     logger.warning(f"  dedup: factor {name!r} no data — keep anyway")
@@ -983,7 +981,7 @@ def main() -> int:
                         md.append(f"| {r['factor']} | {r['ic_ir_p1']:.3f} | {r['ic_ir_gate']:.3f} | {r['delta_ir']:+.3f} | {'✓' if r.get('gate_pass') else '✗'} |\n")
                 else:
                     md.append("No factors show significant IC-IR change between P1 and Gate.\n")
-        
+
         # v3 comparison block
         v3_report = Path("data_cache/temp/evaluation/full_scan_20260708/gate_results.csv")
         if v3_report.exists():
@@ -992,13 +990,13 @@ def main() -> int:
                 v3_pass = set(v3[v3.get("gate_pass") == True]["factor"])  # noqa: E712
                 v4_pass = {c["name"] for c in champions}
                 overlap = v3_pass & v4_pass
-                md.append(f"\n## v3 vs v4 Champion Overlap\n\n")
+                md.append("\n## v3 vs v4 Champion Overlap\n\n")
                 md.append(f"- v3 passed: {len(v3_pass)}\n")
                 md.append(f"- v4 passed: {len(v4_pass)}\n")
                 md.append(f"- overlap: {len(overlap)}\n")
                 md.append(f"- v3-only dropped: {sorted(v3_pass - v4_pass)}\n")
                 md.append(f"- v4-only new:    {sorted(v4_pass - v3_pass)}\n")
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 md.append(f"\nv3 comparison failed: {e}\n")
 
         report_text = "".join(md)
@@ -1056,7 +1054,7 @@ def main() -> int:
                         )
                 else:
                     logger.warning(f"P5 SKIP: {trend_script} not found")
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 logger.warning(f"P5 exception (non-fatal): {type(e).__name__}: {e}")
 
         # ── P6: 渲染 full_eval.html (合并所有 CSV + trend) ──
@@ -1087,7 +1085,7 @@ def main() -> int:
                         )
                 else:
                     logger.warning(f"P6 SKIP: {render_script} not found")
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 logger.warning(f"P6 exception (non-fatal): {type(e).__name__}: {e}")
 
         # 最终 result.json：覆盖 P1 阶段的初始结果，记录全流程产出
@@ -1120,7 +1118,7 @@ def main() -> int:
             "outputs": outputs,
         })
         ctx.set_exit_code(0)
-        logger.info(f"=== DONE v5 ===")
+        logger.info("=== DONE v5 ===")
         logger.info(f"  out_dir = {out_dir}")
         logger.info(f"  P1 valid: {n_p1}, P2 pass: {n_pass}, champions: {len(champions)}")
         logger.info(f"  Total {time.time()-started_at:.0f}s")

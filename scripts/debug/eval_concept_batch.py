@@ -26,7 +26,6 @@ from __future__ import annotations
 import argparse
 import json
 import time
-from pathlib import Path
 
 import duckdb
 import numpy as np
@@ -38,14 +37,13 @@ from analysis_v2.backtesting.etf_backtest import (
 )
 from analysis_v2.cli_commands.etf import (
     ETF_CODES,
+    _load_hs300_pit,
     _load_index_pit,
     _load_industry_map,
-    _load_hs300_pit,
     _merge_pit,
 )
 from analysis_v2.core.config import TEMP_DIR
 from analysis_v2.core.run_context import init_run_context
-
 
 CONCEPT_MEMBER_PATH = (
     "data_cache/market_data/meta/concept_member/fetch_date=2026-07-08/data.parquet"
@@ -267,8 +265,8 @@ def main(start: str = "2020-01-01", end: str = "2026-06-30"):
           f"- Concepts ran (with valid NAV): {int(df['sharpe_ratio'].notna().sum())}",
           f"- Total time: {time.time()-t0:.0f}s", "",
           "## Baselines", "",
-          f"| Universe | Sharpe | AnnRet | MaxDD |",
-          f"|---|---:|---:|---:|",
+          "| Universe | Sharpe | AnnRet | MaxDD |",
+          "|---|---:|---:|---:|",
           f"| HS300 only (v19)      | {m_hs300['sharpe_ratio']:.4f} | {m_hs300['annual_return']:.4f} | {m_hs300['max_drawdown']:.4f} |",
           f"| HS300+ZZ500 (wide W3.1) | {m_wide['sharpe_ratio']:.4f} | {m_wide['annual_return']:.4f} | {m_wide['max_drawdown']:.4f} |",
           "",
@@ -297,7 +295,7 @@ def main(start: str = "2020-01-01", end: str = "2026-06-30"):
             md.append(f"| {r['concept_code']} | {r['concept_name']} | {r['n_members']} | {r['sharpe_ratio']:.4f} | +{r['sharpe_ratio']-m_wide['sharpe_ratio']:.4f} |")
 
     (out_dir / "report.md").write_text("\n".join(md), encoding="utf-8")
-    print(f"[concept-batch] report.md written")
+    print("[concept-batch] report.md written")
     print(f"[concept-batch] out_dir={out_dir}")
 
 

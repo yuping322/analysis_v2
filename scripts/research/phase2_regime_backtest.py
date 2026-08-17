@@ -36,7 +36,10 @@ warnings.filterwarnings("ignore", category=FutureWarning)
 PROJECT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT))
 
-from analysis_v2.backtesting.factor_strategy import FactorStrategyConfig, run_factor_strategy_backtest
+from analysis_v2.backtesting.factor_strategy import (
+    FactorStrategyConfig,
+    run_factor_strategy_backtest,
+)
 from analysis_v2.backtesting.factor_timing import combine_with_timing
 from analysis_v2.core.ic_core import cross_sectional_ic
 from analysis_v2.indicators.regime import Regime, RegimeConfig, classify_regime
@@ -88,7 +91,7 @@ def load_data(start: str, end: str):
     # Normalize symbols: 000001.SZ → 000001.sz
     if 'symbol' in fact_raw.columns:
         fact_raw['symbol'] = fact_raw['symbol'].str.lower()
-    
+
     # Build factor panels
     panels: dict[str, pd.DataFrame] = {}
     for col in ALL_FACTORS:
@@ -207,7 +210,7 @@ def static_backtest(factors_z: dict[str, pd.DataFrame],
                     returns: pd.DataFrame,
                     cfg: FactorStrategyConfig) -> dict[str, Any]:
     """Equal-weighted all-factor backtest baseline."""
-    combo = combine_zscore(factors_z, {n: 1.0 for n in factors_z})
+    combo = combine_zscore(factors_z, dict.fromkeys(factors_z, 1.0))
     common_dates = sorted(combo.index.intersection(returns.index))
     close = (1 + returns).cumprod().reindex(common_dates).ffill().fillna(1)
     bt = run_factor_strategy_backtest(close, combo.reindex(common_dates), config=cfg)
@@ -232,12 +235,12 @@ def dynamic_backtest(factors_z: dict[str, pd.DataFrame],
     zs_daily = {}
     for name, panel in factors_z.items():
         zs_daily[name] = panel.reindex(rr).ffill().fillna(0.0)
-    
+
     # Trade only on actual factor dates that are also trading days
     factor_dates = sorted(set.intersection(*[set(p.index) for p in factors_z.values()], set(rr)))
     if len(factor_dates) < 20:
         return {"error": f"too few factor dates ({len(factor_dates)})", "sharpe_ratio": 0.0}
-    
+
     try:
         # Use forward-filled daily data for IC computation
         combined = combine_with_timing(zs_daily, returns, method="rolling_ic", window=window)
@@ -248,8 +251,8 @@ def dynamic_backtest(factors_z: dict[str, pd.DataFrame],
         import traceback
         traceback.print_exc()
         print(f"  combine_with_timing failed: {exc}, using equal-weight fallback")
-        scores = combine_zscore(factors_z, {n: 1.0 for n in factors_z})
-    
+        scores = combine_zscore(factors_z, dict.fromkeys(factors_z, 1.0))
+
     scores = scores.clip(-5, 5)
     close = (1 + returns).cumprod().reindex(factor_dates).ffill().fillna(1)
     bt = run_factor_strategy_backtest(close, scores, config=cfg)
@@ -381,19 +384,19 @@ def main():
 
     # Report
     report = [
-        f"# Regime Phase 2 回测报告",
+        "# Regime Phase 2 回测报告",
         f"**Run**: {rid}",
         f"**时间**: {datetime.now().strftime('%Y-%m-%d %H:%M')}",
         f"**耗时**: {elapsed:.0f}s",
         "",
         "## 配置",
-        f"| 参数 | 值 |",
+        "| 参数 | 值 |",
         "|------|-----|",
         f"| 时间 | {args.start} → {args.end} |",
         f"| Top K | {args.top_k} |",
         f"| 调仓 | {args.rebalance} |",
-        f"| 方向 | long-only |",
-        f"| 交易成本 | 3bp comm + 5bp slippage + 10bp tax |",
+        "| 方向 | long-only |",
+        "| 交易成本 | 3bp comm + 5bp slippage + 10bp tax |",
         f"| 因子数 | {len(panels)} |",
         f"| 股票池 | {returns.shape[1]} |",
         f"| 交易日 | {len(returns)} |",

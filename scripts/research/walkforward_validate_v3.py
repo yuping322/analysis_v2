@@ -16,9 +16,10 @@ Output: data_cache/temp/research/walkforward_v3_{timestamp}/
 """
 from __future__ import annotations
 
-import json, time, warnings, sys
+import json
+import time
+import warnings
 from pathlib import Path
-from collections import OrderedDict
 
 import duckdb
 import numpy as np
@@ -526,14 +527,14 @@ def optimize_beta_weights(
     best_sharpe = -999
     best_weights = {}
     best_nav = None
-    
+
     factors = list(factor_grid.keys())
     ranges = [factor_grid[f] for f in factors]
-    
+
     from itertools import product
     total = np.prod([len(r) for r in ranges])
     count = 0
-    
+
     for combo in product(*ranges):
         config = dict(zip(factors, combo))
         # Normalize to sum to 1.0
@@ -541,20 +542,20 @@ def optimize_beta_weights(
         if total_w <= 0:
             continue
         config = {k: v / total_w for k, v in config.items()}
-        
+
         nav = run_pure_beta_backtest(etf_close, etf_volume, config, hs300_close)
         metrics = compute_metrics(nav, hs300_close)
         sharpe = metrics.get("sharpe", -999)
-        
+
         count += 1
         if count % 10 == 0 or count == 1 or count == total:
             print(f"    [opt] {config} → Sharpe={sharpe:.4f}", flush=True)
-        
+
         if sharpe > best_sharpe:
             best_sharpe = sharpe
             best_weights = config.copy()
             best_nav = nav
-    
+
     return best_weights, best_sharpe, best_nav
 
 
@@ -744,11 +745,11 @@ for cfg_name, cfg in beta_configs_to_test.items():
     nav_is = run_pure_beta_backtest(etf_close_train, etf_volume_train, cfg, hs300_close_train)
     m_is = compute_metrics(nav_is, hs300_close_train)
     print(f"    IS:  AnnRet={m_is.get('ann_ret',0)*100:+5.1f}% Sharpe={m_is.get('sharpe',0):+.3f} MaxDD={m_is.get('max_dd',0)*100:.1f}%")
-    
+
     nav_oos = run_pure_beta_backtest(etf_close_test, etf_volume_test, cfg, hs300_close_test)
     m_oos = compute_metrics(nav_oos, hs300_close_test)
     print(f"    OOS: AnnRet={m_oos.get('ann_ret',0)*100:+5.1f}% Sharpe={m_oos.get('sharpe',0):+.3f} MaxDD={m_oos.get('max_dd',0)*100:.1f}%")
-    
+
     results_summary[f"{cfg_name}_IS"] = m_is
     results_summary[f"{cfg_name}_OOS"] = m_oos
 
@@ -778,11 +779,11 @@ for cfg_name, cfg in alpha_configs_to_test.items():
         nav_is = run_pure_alpha_backtest(stock_close_train, stock_volume_train, stock_val_train, pit_lookup, cfg, top_n=20)
         m_is = compute_metrics(nav_is, hs300_close_train)
         print(f"    IS:  AnnRet={m_is.get('ann_ret',0)*100:+5.1f}% Sharpe={m_is.get('sharpe',0):+.3f} MaxDD={m_is.get('max_dd',0)*100:.1f}% Calmar={m_is.get('calmar',0):+.3f}")
-        
+
         nav_oos = run_pure_alpha_backtest(stock_close_test, stock_volume_test, stock_val_test, pit_lookup, cfg, top_n=20)
         m_oos = compute_metrics(nav_oos, hs300_close_test)
         print(f"    OOS: AnnRet={m_oos.get('ann_ret',0)*100:+5.1f}% Sharpe={m_oos.get('sharpe',0):+.3f} MaxDD={m_oos.get('max_dd',0)*100:.1f}% Calmar={m_oos.get('calmar',0):+.3f}")
-        
+
         results_summary[f"PureAlpha_{cfg_name}_IS"] = m_is
         results_summary[f"PureAlpha_{cfg_name}_OOS"] = m_oos
     except Exception as e:
@@ -807,7 +808,7 @@ for s_name, beta_name, alpha_name in ba_configs:
     bcfg = beta_cfgs.get(beta_name, beta_simple)
     acfg = alpha_cfgs.get(alpha_name, alpha_configs_to_test["enhanced_v1"])
     print(f"\n  {s_name} (β:{beta_name} + α:{alpha_name}):")
-    
+
     # IS
     nav_is = run_backtest(
         etf_close_train, etf_volume_train, stock_close_train, stock_volume_train, stock_val_train,
@@ -815,7 +816,7 @@ for s_name, beta_name, alpha_name in ba_configs:
     )
     m_is = compute_metrics(nav_is, hs300_close_train)
     print(f"    IS:  AnnRet={m_is.get('ann_ret',0)*100:+5.1f}% Sharpe={m_is.get('sharpe',0):+.3f} MaxDD={m_is.get('max_dd',0)*100:.1f}% Calmar={m_is.get('calmar',0):+.3f}")
-    
+
     try:
         # OOS
         nav_oos = run_backtest(
@@ -827,7 +828,7 @@ for s_name, beta_name, alpha_name in ba_configs:
     except Exception as e:
         print(f"    OOS ERROR: {e}")
         m_oos = {"error": str(e)}
-    
+
     results_summary[f"{s_name}_IS"] = m_is
     results_summary[f"{s_name}_OOS"] = m_oos
 
@@ -853,7 +854,7 @@ for label, is_key, oos_key in scenario_order:
     if is_key in results_summary and oos_key in results_summary:
         m_is = results_summary[is_key]
         m_oos = results_summary[oos_key]
-        
+
         if isinstance(m_is, dict) and isinstance(m_oos, dict):
             is_ann = m_is.get('ann_ret', 0)
             is_sharpe = m_is.get('sharpe', 0)
@@ -909,7 +910,7 @@ try:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     fig, axes = plt.subplots(2, 2, figsize=(18, 10))
-    
+
     # Top-left: PB_v6_simple IS vs OOS vs Full
     ax = axes[0, 0]
     ax.set_title("PB_v6_simple — IS(2020-2023) vs OOS(2024-2026) vs Full")
@@ -920,14 +921,14 @@ try:
     ax.plot(hs300_norm.index, hs300_norm.values, label="HS300", alpha=0.4, color="green", ls=":")
     ax.legend(fontsize=8)
     ax.grid(True, alpha=0.3)
-    
+
     # Top-right: HS300 benchmark
     ax = axes[0, 1]
     ax.set_title("HS300 Benchmark")
     ax.plot(hs300_norm.index, hs300_norm.values, label="HS300", color="green", lw=1.5)
     ax.legend(fontsize=8)
     ax.grid(True, alpha=0.3)
-    
+
     # Bottom-left: Pure Alpha top performers
     ax = axes[1, 0]
     ax.set_title("Pure Alpha — Direct HS300 Stock Selection")
@@ -945,7 +946,7 @@ try:
                 pass
     ax.legend(fontsize=8)
     ax.grid(True, alpha=0.3)
-    
+
     # Bottom-right: Decay bar chart
     ax = axes[1, 1]
     ax.set_title("IS → OOS Sharpe Decay")
@@ -968,11 +969,11 @@ try:
     ax.set_xticklabels(labels_bar, rotation=45, ha="right", fontsize=8)
     ax.legend(fontsize=8)
     ax.grid(True, alpha=0.3, axis="y")
-    
+
     fig.tight_layout()
     fig.savefig(OUT / "walkforward_comparison.png", dpi=150)
     plt.close()
-    print(f"\n  Chart saved")
+    print("\n  Chart saved")
 except ImportError as e:
     print(f"\n  Chart skipped: {e}")
 
@@ -1019,7 +1020,7 @@ for cfg_name in alpha_configs_to_test:
             has_alpha_signal = True
             print(f"✅ Pure Alpha +{cfg_name}: OOS Sharpe={m_oos.get('sharpe',0):.3f} — stock-level signal detected!")
 if not has_alpha_signal:
-    print(f"❌ Pure Alpha: All configurations show weak/no stock-level signal on OOS.")
+    print("❌ Pure Alpha: All configurations show weak/no stock-level signal on OOS.")
 
 print(f"\nSaved: {OUT}")
 print(f"Total time: {time.time()-t0:.0f}s")

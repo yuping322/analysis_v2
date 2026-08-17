@@ -69,8 +69,9 @@ def test_make_factors_no_shift_minus_one():
     today's factor value -- a textbook look-ahead violation.
     This test greps the source; it does NOT recompute factors.
     """
-    from analysis_v2.evaluation.statistics.fast_batch_evaluator import make_factors
     import inspect
+
+    from analysis_v2.evaluation.statistics.fast_batch_evaluator import make_factors
 
     src = inspect.getsource(make_factors)
     assert "shift(-1)" not in src, (
@@ -80,8 +81,9 @@ def test_make_factors_no_shift_minus_one():
 
 def test_load_raw_data_returns_concurrent_rets():
     """Static analysis: load_raw_data must contain concurrent_rets in source."""
-    from analysis_v2.evaluation.statistics.fast_batch_evaluator import load_raw_data
     import inspect
+
+    from analysis_v2.evaluation.statistics.fast_batch_evaluator import load_raw_data
 
     src = inspect.getsource(load_raw_data)
     assert "concurrent_rets" in src, "load_raw_data must return concurrent_rets"
@@ -89,8 +91,9 @@ def test_load_raw_data_returns_concurrent_rets():
 
 def test_research_ffill_loop_writes_back():
     """Static analysis: ffill loop must write back to original variables."""
-    from analysis_v2.cli_commands import research
     import inspect
+
+    from analysis_v2.cli_commands import research
 
     src = inspect.getsource(research._cmd_strategy_a)
     assert "pb = _var" in src or "dv_ratio = _var" in src, (

@@ -9,9 +9,15 @@ Key innovations over v2:
 """
 
 from __future__ import annotations
-import json, warnings, time
+
+import json
+import time
+import warnings
 from pathlib import Path
-import duckdb, numpy as np, pandas as pd
+
+import duckdb
+import numpy as np
+import pandas as pd
 from scipy.stats import spearmanr
 
 warnings.filterwarnings("ignore")
@@ -52,7 +58,7 @@ def load_period(start, end):
         FROM read_parquet('{DATA}/market_data/daily/stock_valuation/**/*.parquet', union_by_name=True)
         WHERE date::DATE >= '{start}' AND date::DATE <= '{end}'
     """)
-    con.execute(f"""
+    con.execute("""
         CREATE VIEW merged AS
         SELECT d.symbol, d.d, d.volume, d.close, d.amount,
                v.market_cap, v.circ_market_cap,
@@ -98,16 +104,16 @@ def rolling_ic_weighted_composite(sig, window=ROLL_WINDOW):
     dates = sorted(sig["d"].unique())
     print(f"  Building rolling IC weights ({window}d window)...", flush=True)
     signal_cols = ["z_volume", "z_cap", "z_mom"]
-    
+
     # Pre-compute per-date IC contributions
     ic_history = {s: [] for s in signal_cols}
     date_history = []
     composites = []
-    
+
     for i, date in enumerate(dates):
         grp = sig[sig["d"] == date]
         ret = grp["ret_fwd"].values
-        
+
         # Current-day IC (used for history, not for current weight)
         day_ics = {}
         for s in signal_cols:
@@ -117,16 +123,16 @@ def rolling_ic_weighted_composite(sig, window=ROLL_WINDOW):
                 day_ics[s] = ic if np.isfinite(ic) else 0.0
             else:
                 day_ics[s] = 0.0
-        
+
         ic_history["z_volume"].append(day_ics["z_volume"])
         ic_history["z_cap"].append(day_ics["z_cap"])
         ic_history["z_mom"].append(day_ics["z_mom"])
         date_history.append(date)
-        
+
         # Use rolling window IC to weight (need at least window/2 days of history)
         if i < max(window // 2, 20):
             # Not enough history yet: equal weight
-            w = {s: 1.0 for s in signal_cols}
+            w = dict.fromkeys(signal_cols, 1.0)
         else:
             roll_start = max(0, i - window)
             w = {}
@@ -135,31 +141,31 @@ def rolling_ic_weighted_composite(sig, window=ROLL_WINDOW):
                 mean_ic = np.mean(recent_ics) if recent_ics else 0.0
                 # Use IC magnitude as weight, clamp to [0.2, 3.0]
                 w[s] = float(np.clip(abs(mean_ic) * 100, 0.2, 3.0))
-        
+
         # Build composite
         weighted_sum = sum(w[s] * grp[s].values for s in signal_cols)
         total_w = sum(w.values())
         composite = weighted_sum / total_w if total_w > 0 else grp["z_volume"].values * 0
-        
+
         assert len(composite) == len(grp)
         grp_out = grp[["d", "symbol", "ret_fwd"]].copy()
         grp_out["composite"] = composite
         composites.append(grp_out)
-    
+
     result = pd.concat(composites, ignore_index=True)
-    
+
     # Print final IC weights
     for s in signal_cols:
         final_ic = np.mean(ic_history[s][-60:]) if len(ic_history[s]) >= 60 else 0
         print(f"    {s:15s}  last-60d IC={final_ic:+.4f}  last weight={w.get(s, 0):.2f}")
-    
+
     return result
 
 
 def evaluate(signals, label=""):
     """IC/IR + quintile long-short with vol scaling."""
     ics, ls_rets, q1_rets, q5_rets = [], [], [], []
-    
+
     for date, grp in signals.groupby("d", sort=True):
         if len(grp) < 80:
             continue
@@ -175,23 +181,23 @@ def evaluate(signals, label=""):
         ls_rets.append(r[q == 4].mean() - r[q == 0].mean())
         q1_rets.append(r[q == 0].mean())
         q5_rets.append(r[q == 4].mean())
-    
+
     ic_a, ic_s = np.mean(ics), np.std(ics)
     ir_v = ic_a / ic_s if ic_s > 0 else 0.0
-    
+
     # Vol scaling: scale daily LS returns by trailing 20d vol
     ls_arr = np.array(ls_rets)
     vol = pd.Series(ls_arr).rolling(20, min_periods=5).std().values
     vol_target = 0.01 / np.sqrt(252)  # target daily vol ~0.063%
     scale = np.clip(vol_target / np.maximum(vol, 1e-10), 0.0, 3.0)
     ls_scaled = ls_arr * scale
-    
+
     ls_m = np.nanmean(ls_scaled) * 252
     ls_s = np.nanstd(ls_scaled) * np.sqrt(252)
     sr = ls_m / ls_s if ls_s > 0 else 0.0
     cum = np.nancumsum(ls_scaled)
     dd = float(np.max(np.maximum.accumulate(cum) - cum))
-    
+
     print(f"\n{'='*55}")
     print(f"  {label}")
     print(f"{'='*55}")
@@ -202,7 +208,7 @@ def evaluate(signals, label=""):
     print(f"  LS WinRate: {(np.array(ls_rets)>0).mean():.1%}  Raw Sharpe={np.mean(ls_rets)/np.std(ls_rets)*np.sqrt(252) if np.std(ls_rets)>0 else 0:.3f}")
     print(f"  MaxDD={dd:.2%}")
     print(f"  Q1(short): {np.nanmean(q1_rets)*252:.2%}  Q5(long): {np.nanmean(q5_rets)*252:.2%}")
-    
+
     return dict(
         strategy=label,
         period=f"{signals.d.min().strftime('%Y-%m-%d')} → {signals.d.max().strftime('%Y-%m-%d')}",
@@ -229,26 +235,26 @@ def main():
     print("═══════════════════════════════════════════════\n")
 
     t0 = time.time()
-    
+
     # Load once, split
     df_all = load_period(IS_START, OOS_END)
     sig_all = compute_signals(df_all)
     del df_all
-    
+
     # IS
     sig_is = sig_all[sig_all["d"] <= IS_END]
     comp_is = rolling_ic_weighted_composite(sig_is)
     r_is = evaluate(comp_is, "IS (2020-2025)")
-    
+
     # OOS
     sig_oos = sig_all[sig_all["d"] >= OOS_START]
     comp_oos = rolling_ic_weighted_composite(sig_oos)
     r_oos = evaluate(comp_oos, "OOS (2026-H1)")
-    
+
     # Full
     comp_full = rolling_ic_weighted_composite(sig_all)
     r_full = evaluate(comp_full, "Full (2020-2026H1)")
-    
+
     result = dict(in_sample=r_is, out_of_sample=r_oos, full=r_full)
     out_file = out_dir / "strategy_5factor_v3_result.json"
     with open(out_file, "w") as f:

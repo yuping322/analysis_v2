@@ -209,7 +209,7 @@ def _north_trading_calendar() -> list[str]:
 
 
 def _north_holdings_side_effect(symbol: str, start_date: str, end_date: str) -> pd.DataFrame:
-    day = int(start_date.split("-")[-1])
+    day = int(start_date.rsplit("-", maxsplit=1)[-1])
     if day <= 5:
         ratio = 0.02
     elif day <= 15:

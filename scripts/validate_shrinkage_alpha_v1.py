@@ -13,12 +13,11 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 from scipy import stats as sp_stats
 
 from analysis_v2.core import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
 
 CACHE_DIR = Path("data_cache")
 OUTPUT_DIR = CACHE_DIR / "temp" / "research" / "factor_groups"

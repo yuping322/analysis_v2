@@ -57,7 +57,7 @@ class _FakeDetector:
 
 def test_real_breakout_signal_satisfies_the_protocol():
     """真实实现必须满足契约——否则注入点是摆设。"""
-    import analysis_v2.signals  # noqa: F401 — import 即注册
+    import analysis_v2.signals
 
     factory = SignalDetectorRegistry.get(BREAKOUT)
     assert factory is not None, "import analysis_v2.signals 后应完成注册"

@@ -12,6 +12,7 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 # ── 1. Check availability first (fast) ──
 print("Checking factor availability...")
 from analysis_v2.core import FactorCache
+
 cache = FactorCache()
 avail = set(cache.list_available("2018-01-01", "2025-12-31"))
 print(f"  Available: {len(avail)} factors")
@@ -64,7 +65,10 @@ close = cache.load_market_panel("2018-01-01", "2025-12-31")["close"]
 print(f"  Close: {close.shape}")
 
 # ── 6. Run comparison ──
-from analysis_v2.ml.platform.components.strategy.comparison import compare_all, results_to_dataframe
+from analysis_v2.ml.platform.components.strategy.comparison import (
+    compare_all,
+    results_to_dataframe,
+)
 
 print("\n=== compare_all ===")
 t0 = time.time()

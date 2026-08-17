@@ -186,7 +186,7 @@ def evaluate_factor(factor, panel):
     ic_mean = float(ic_series.mean())
     ic_std = float(ic_series.std())
     icir = ic_mean / ic_std if ic_std > 0 else 0.0
-    return {"ic_mean": ic_mean, "ic_std": ic_std, "icir": icir, "n_dates": int(len(ic_series))}
+    return {"ic_mean": ic_mean, "ic_std": ic_std, "icir": icir, "n_dates": len(ic_series)}
 
 
 TEMPLATES = [

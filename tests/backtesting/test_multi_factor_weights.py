@@ -13,7 +13,7 @@ import pytest
 from analysis_v2.backtesting.multi_factor import multi_factor_backtest, _ic_ir_weights_v2
 from analysis_v2.backtesting.weights import equal_weights
 
-from conftest import requires_vectorbt
+from tests.vectorbt_support import requires_vectorbt
 
 
 def _make_synthetic_factors(
@@ -76,7 +76,7 @@ class TestMultiFactorICIRWeights:
     def test_ic_ir_produces_valid_scores(self):
         """Internal check: weights should be > 0 and sum to 1."""
         ohlcv, factors = _make_synthetic_factors(n_dates=252, n_symbols=50)
-        from analysis_v2.backtesting.weights import normalize_weight_scores, equal_weights
+        from analysis_v2.backtesting.weights import normalize_weight_scores
         normalized = {}
         for name, f in factors.items():
             mean = f.mean()

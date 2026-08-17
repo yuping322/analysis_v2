@@ -1,10 +1,12 @@
 """重写 gold_price 表：从 akshare 拉 COMEX USD+SGE CNY 黄金数据。用 DuckDB 或 parquet 批量写。"""
+from pathlib import Path
+
+import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
-import pandas as pd
-from pathlib import Path
-from analysis_v2.schemas import get_table_schema
+
 from analysis_v2.data.context import DataSourceContext
+from analysis_v2.schemas import get_table_schema
 
 MARKET_DATA_DIR = Path("data_cache/market_data")
 GOLD_DIR = MARKET_DATA_DIR / "daily" / "gold_price"

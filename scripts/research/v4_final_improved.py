@@ -10,9 +10,15 @@ Improvements over v3_final:
 """
 from __future__ import annotations
 
-import json, time, warnings, glob
+import json
+import time
+import warnings
 from pathlib import Path
-import duckdb, numpy as np, pandas as pd
+
+import duckdb
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 
 START, END = "2020-01-01", "2026-06-30"
@@ -130,6 +136,7 @@ def met(nav, bench=None):
 
 def build_hs300_pit(con):
     from pathlib import Path as P
+
     import pyarrow.parquet as pq
     base = P("data_cache/market_data/snapshot/index_components")
     if not base.exists(): print("  ERROR: index_components dir not found!"); return {}
@@ -298,14 +305,14 @@ def bt(etf_c, st_c, i2s, hs_p, name, use_a=True, rsrs_series=None, north_df=None
             m=EM.get(e,"__e__")
             if isinstance(m,list):
                 for ind in m:
-                    si=[s for s in i2s.get(ind,[]) if s in eligible_hs and s in sc and (not use_a or use_a and s in act_a.columns and act_a.loc[y,s])]
+                    si=[s for s in i2s.get(ind,[]) if s in eligible_hs and s in sc and (not use_a or (use_a and s in act_a.columns and act_a.loc[y,s]))]
                     if len(si)<MIN_I: continue
                     if not use_a: np_.append((e,ew/len(m))); break
                     sc_=sorted([(s,ss.loc[y,s]) for s in si],key=lambda x:x[1] if pd.notna(x[1]) else -1e9,reverse=True)
                     iw=ew/len(m); sw_=iw/len(sc_[:AN])
                     for s,_ in sc_[:AN]: np_.append((s,sw_))
             elif m=="__b__":
-                ca=[s for s in eligible_hs if s in sc and (not use_a or use_a and s in act_a.columns and act_a.loc[y,s])]
+                ca=[s for s in eligible_hs if s in sc and (not use_a or (use_a and s in act_a.columns and act_a.loc[y,s]))]
                 if not ca: np_.append((e,ew)); continue
                 if not use_a: np_.append((e,ew)); continue
                 sc_=sorted([(s,ss.loc[y,s]) for s in ca],key=lambda x:x[1] if pd.notna(x[1]) else -1e9,reverse=True)
@@ -313,7 +320,7 @@ def bt(etf_c, st_c, i2s, hs_p, name, use_a=True, rsrs_series=None, north_df=None
                 for s,_ in sc_[:BRD]: np_.append((s,sw_))
             elif m in ("__e__","__c__"): np_.append((e,ew))
             else:
-                si=[s for s in i2s.get(m,[]) if s in eligible_hs and s in sc and (not use_a or use_a and s in act_a.columns and act_a.loc[y,s])]
+                si=[s for s in i2s.get(m,[]) if s in eligible_hs and s in sc and (not use_a or (use_a and s in act_a.columns and act_a.loc[y,s]))]
                 if len(si)<MIN_I or not use_a: np_.append((e,ew)); continue
                 sc_=sorted([(s,ss.loc[y,s]) for s in si],key=lambda x:x[1] if pd.notna(x[1]) else -1e9,reverse=True)
                 sw_=ew/len(sc_[:AN])
@@ -510,7 +517,7 @@ if __name__=="__main__":
 
     # ── Print report ──
     print(f"\n{'='*60}")
-    print(f"  v4 IMPROVED STRATEGY COMPARISON")
+    print("  v4 IMPROVED STRATEGY COMPARISON")
     print(f"{'='*60}")
     summary_table(results)
     print_year_by_year(results)
@@ -561,7 +568,7 @@ if __name__=="__main__":
     lines.append(f"- Bullish (RSRS > {RSRS_TH}): {bull_pct:.1%}")
     lines.append(f"- Neutral: {neutral_pct:.1%}\n")
 
-    lines.append(f"## 北向资金 3d Flow Statistics\n")
+    lines.append("## 北向资金 3d Flow Statistics\n")
     if _north_df is not None and outflow_3d:
         lines.append(f"- 3d outflow frequency: {sum(outflow_3d)/len(outflow_3d):.1%}")
     lines.append("\n")

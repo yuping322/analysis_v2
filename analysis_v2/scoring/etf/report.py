@@ -3,7 +3,6 @@
 """
 import os
 from datetime import datetime
-from typing import Dict, List
 
 
 def make_star_str(score: float) -> str:
@@ -19,12 +18,12 @@ def make_star_str(score: float) -> str:
     return "一星"
 
 
-def generate_category_report(results: List[Dict], category: str) -> str:
+def generate_category_report(results: list[dict], category: str) -> str:
     """生成单个品类的推荐报告"""
     lines = []
     lines.append(f"### {category}\n")
-    lines.append(f"| 排名 | 代码 | 名称 | 总分 | 收益 | 风险 | 流动 | 成本 | 稳定 | 跟踪 | 星级 | 标签 |")
-    lines.append(f"|------|------|------|------|------|------|------|------|------|------|------|------|")
+    lines.append("| 排名 | 代码 | 名称 | 总分 | 收益 | 风险 | 流动 | 成本 | 稳定 | 跟踪 | 星级 | 标签 |")
+    lines.append("|------|------|------|------|------|------|------|------|------|------|------|------|")
 
     for i, r in enumerate(results[:10], 1):
         dims = r.get("dim_scores", {})
@@ -44,7 +43,7 @@ def generate_category_report(results: List[Dict], category: str) -> str:
     return "\n".join(lines)
 
 
-def generate_markdown_report(all_results: Dict[str, List[Dict]], date_str: str = "") -> str:
+def generate_markdown_report(all_results: dict[str, list[dict]], date_str: str = "") -> str:
     """生成综合 Markdown 报告 — 参考docs/etf_fund_evaluation_framework.md 第7章"""
     if not date_str:
         date_str = datetime.now().strftime("%Y-%m-%d")

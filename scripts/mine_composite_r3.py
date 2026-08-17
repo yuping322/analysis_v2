@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
 from analysis_v2.core.ic_core import cross_sectional_ic
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -31,7 +32,7 @@ COMPOSITES = {
 
 # Ensemble candidates: weighted combinations of the above
 ENSEMBLES = {
-    "ens_equal":       {k: 1.0 for k in COMPOSITES},
+    "ens_equal":       dict.fromkeys(COMPOSITES, 1.0),
     "ens_mf_plus":     {"mf_rev": 1.0, "aplus_emac_gate": 0.5},
     "ens_mf_trend":    {"mf_rev": 1.0, "champ_trend": 0.7},
     "ens_mf_ap_gate":  {"mf_rev": 1.0, "aplus_emac_gate": 0.7},

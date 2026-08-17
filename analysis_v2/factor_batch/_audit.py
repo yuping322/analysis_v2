@@ -10,7 +10,6 @@ import logging
 import os
 import platform
 import resource
-import time
 from datetime import datetime
 
 import pyarrow.parquet as pq

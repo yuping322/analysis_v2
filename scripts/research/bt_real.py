@@ -11,9 +11,17 @@ S2+S1 隔日打板 — 真实可信回测 v_final (修复版).
   6. 资金体量: 100w 起始, 每只最低 5w, 不够跳过
   7. 正确复利: capital *= (1 + invest_ratio * realized_ret)
 """
-import json, os, sys, time, warnings
+import json
+import os
+import sys
+import time
+import warnings
 from pathlib import Path
-import duckdb, numpy as np, pandas as pd
+
+import duckdb
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 os.chdir(str(p := Path('/Users/fengzhi/Downloads/git2/analysis_v2')))
 sys.path.insert(0, str(p))
@@ -176,7 +184,7 @@ def main():
     res.sort(key=lambda x: -x['sh'])
 
     print(f"\n{'='*140}")
-    print(f"  S2+S1 真实可信回测 (修正版)")
+    print("  S2+S1 真实可信回测 (修正版)")
     print(f"  成本={COST:.2%}(买0.23%+卖0.13%) | 100w起始 | 最低仓位5w | S1滚动60日")
     print(f"{'='*140}")
     print(f"  {'Label':<26} {'年化%':>7} {'Sharpe':>7} {'MDD%':>6} {'Win%':>5} {'仓%':>4} {'日收益%':>9} {'单只%':>7} {'100万→':>9} {'连跌':>4} {'天数':>5}")
@@ -188,7 +196,7 @@ def main():
               f"{r['adr']*100:>8.3f}% {r['asr']*100:>6.2f}% {r['fc']/1e4:>8.0f}万 "
               f"{r['ll']:>3}d {r['nd']:>4}d")
 
-    print(f"\n=== Top 3 详细 ===")
+    print("\n=== Top 3 详细 ===")
     for r in res[:3]:
         print(f"\n[{r['lb']}]")
         print(f"  总收益 {r['tr']*100:.1f}% | 年化 {r['art']*100:.1f}% | Sharpe {r['sh']:.2f}")
@@ -202,7 +210,7 @@ def main():
     uid = f"{int(time.time())%1000000:06x}"[-6:]
     out = OB/f"s2_real_{ts}_{uid}"; out.mkdir(parents=True)
     j = {
-        'meta': dict(n=int(len(df)), nd=int(df['d'].nunique()),
+        'meta': dict(n=len(df), nd=int(df['d'].nunique()),
                      dr=[str(df['d'].min().date()), str(df['d'].max().date())],
                      cost=COST, ic=IC/1e4, mp=MIN_POS/1e4,
                      s1=dict(bullish=int((s1=='bullish').sum()),
@@ -216,15 +224,15 @@ def main():
         f"# S2+S1 真实可信回测 ({ts})",
         "",
         "## 核心修正",
-        f"1. **正确年化**: 按实际交易日 nd 年化, 而不是 252",
-        f"2. **严格 Sharpe**: mean(daily_ret)/std(daily_ret)*sqrt(252)",
-        f"3. **S1 滚动 60 日分位**: 避免未来信息",
-        f"4. **可买度模型**: T+1 开盘 >= 7% 视为买不到 (B2 系列)",
-        f"5. **真实成本**: 买 0.23%+卖 0.13% = 0.36% 往返",
-        f"6. **资金体量**: 100w 起始, 单只最低 5w, 不够跳过",
-        f"7. **正确复利**: capital *= (1 + ir * realized_ret)",
+        "1. **正确年化**: 按实际交易日 nd 年化, 而不是 252",
+        "2. **严格 Sharpe**: mean(daily_ret)/std(daily_ret)*sqrt(252)",
+        "3. **S1 滚动 60 日分位**: 避免未来信息",
+        "4. **可买度模型**: T+1 开盘 >= 7% 视为买不到 (B2 系列)",
+        "5. **真实成本**: 买 0.23%+卖 0.13% = 0.36% 往返",
+        "6. **资金体量**: 100w 起始, 单只最低 5w, 不够跳过",
+        "7. **正确复利**: capital *= (1 + ir * realized_ret)",
         "",
-        f"## 数据",
+        "## 数据",
         f"- {len(df):,} 行 × {df['d'].nunique()} 天",
         f"- {df['d'].min().date()} ~ {df['d'].max().date()}",
         f"- 成本 {COST:.2%}",

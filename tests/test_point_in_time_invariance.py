@@ -323,7 +323,7 @@ class TestPITInvariance:
         print(f"\n[{col}] {len(results)} checks, {len(failures)} failures")
 
         if failures:
-            print(f"  Sample failures:")
+            print("  Sample failures:")
             for f in failures[:5]:
                 print(f"    {f['symbol']}@{f['date']}: full={f['full']:.6f} masked={f['masked']:.6f}")
 

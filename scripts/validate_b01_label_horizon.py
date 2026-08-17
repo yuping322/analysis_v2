@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """B0-1: Validate label horizon impact on factor IC (1d vs 5d vs 10d)"""
 from __future__ import annotations
-import logging, numpy as np, pandas as pd
+
+import logging
+
+import numpy as np
+import pandas as pd
 
 logging.basicConfig(level=logging.WARNING)
 
-from analysis_v2.core import FactorCache
 from analysis_v2.evaluation.unified import FactorEval
 
+from analysis_v2.core import FactorCache
 
 PROD_FACTORS = [
     "prod_amt_std", "prod_indneut_ret_amt_std", "prod_ret_amt_std",

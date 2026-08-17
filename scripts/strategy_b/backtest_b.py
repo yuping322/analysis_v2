@@ -11,6 +11,7 @@ Strategy B — 独立回测脚本
 """
 
 import warnings
+
 warnings.warn(
     "scripts/strategy_b/backtest_b.py is deprecated. "
     "Use analysis_v2.ml.platform.components.backtest.long_only.LongOnlyBacktest instead.",

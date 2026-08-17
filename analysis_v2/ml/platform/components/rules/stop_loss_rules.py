@@ -10,7 +10,7 @@ Both are CORE lifecycle components that publish stop signals to context.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pandas as pd
 
@@ -95,7 +95,7 @@ class IndividualStopLossComponent(ComponentBase):
         self.threshold = threshold
         self._entry_prices: dict[str, float] = {}
 
-    def __call__(self, ctx: "Context") -> pd.DataFrame:
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         close = ctx.panel("close")
         if close is None or close.empty:
             return pd.DataFrame()
@@ -129,7 +129,7 @@ class PortfolioStopLossComponent(ComponentBase):
         if self._peak_value is None or nav > self._peak_value:
             self._peak_value = nav
 
-    def __call__(self, ctx: "Context") -> pd.DataFrame:
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         nav = ctx.scalar("nav")
         if nav is None:
             return pd.DataFrame()

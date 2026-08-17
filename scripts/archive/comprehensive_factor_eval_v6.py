@@ -13,7 +13,12 @@ DEPRECATED: 使用 `analysis-v2 eval comprehensive --factor X --mode all` 代替
 """
 from __future__ import annotations
 
-import os, sys, time, pathlib, warnings, glob
+import glob
+import os
+import pathlib
+import sys
+import time
+import warnings
 from collections import defaultdict
 
 import numpy as np
@@ -388,7 +393,7 @@ def main() -> pd.DataFrame:
     for col in ["dv_ttm", "dv_ratio"]:
         vp = val_p(col)
         if vp is not None:
-            D[f"dividend_yield" if col == "dv_ttm" else "dividend_payout_ratio"] = vp
+            D["dividend_yield" if col == "dv_ttm" else "dividend_payout_ratio"] = vp
     if "dividend_yield" in D:
         D["dividend_yield_rank"] = D["dividend_yield"].rank(axis=1, pct=True)
 
@@ -702,7 +707,6 @@ def main() -> pd.DataFrame:
     try:
         from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
         from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
-        from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
         ev = UnifiedEvaluator(config=UnifiedConfig(
             report_dir=str(OUTPUT_DIR/"evaluator_v6"),
             do_backtest=False, export_json=False, export_html=False,
@@ -758,7 +762,7 @@ def main() -> pd.DataFrame:
 
     # ===== 总结 =====
     print(f"\n{'='*90}")
-    print(f"  v6 评估完成")
+    print("  v6 评估完成")
     print(f"{'='*90}")
     print(f"  Total: {len(results_df)} factors, {S} stocks, {len(c)} days (120d window)")
     for cat in ["1_防御底仓","2_进攻Alpha","3_小盘暴露","4_短线题材"]:
@@ -778,7 +782,7 @@ def main() -> pd.DataFrame:
 
     # v6 修复统计
     print(f"\n{'='*90}")
-    print(f"  v6 修复统计")
+    print("  v6 修复统计")
     print(f"{'='*90}")
     print(f"  Window: {START_DATE} -> {END_DATE} = {len(c)} trading days")
     has_pcf = any("pcf_inv" in k for k in D)

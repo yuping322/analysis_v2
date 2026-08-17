@@ -3,11 +3,8 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from typing import Optional
 
-from .config import RISK_PARAMS, LIQUIDITY_PARAMS, COST_PARAMS, STABILITY_PARAMS
-from .categories import get_weights, classify_etf
-
+from .config import COST_PARAMS, LIQUIDITY_PARAMS, RISK_PARAMS
 
 # ════════════════════════════════════════════════════════════════
 # 1. 收益维度 Return
@@ -17,7 +14,7 @@ def _safe_pct(a, b):
     if b is None or b == 0 or np.isnan(b): return None
     return (a / b - 1) * 100
 
-def score_return_from_hist(hist_df: pd.DataFrame, weights: Optional[dict] = None) -> float:
+def score_return_from_hist(hist_df: pd.DataFrame, weights: dict | None = None) -> float:
     """
     从日行情数据计算收益分（百分位法，由调用方做品类内归一化）。
     返回 (raw_score, metrics_dict)
@@ -293,8 +290,8 @@ def score_stability_from_achievement(ach_df: pd.DataFrame) -> tuple[float, dict]
 # 6. 跟踪质量维度 Tracking Quality
 # ════════════════════════════════════════════════════════════════
 
-def compute_tracking_quality(hist_df: pd.DataFrame, index_hist: Optional[pd.DataFrame] = None,
-                              premium_data: Optional[list] = None) -> tuple[float, dict]:
+def compute_tracking_quality(hist_df: pd.DataFrame, index_hist: pd.DataFrame | None = None,
+                              premium_data: list | None = None) -> tuple[float, dict]:
     """
     简化的跟踪质量评分（无指数数据时报NA）。
     """

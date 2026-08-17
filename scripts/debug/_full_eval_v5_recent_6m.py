@@ -53,7 +53,7 @@ def main() -> int:
         try:
             # 只读最近 6 个月因子面板，跳过 2.5y 历史
             f = cache.get(name, args.recent_start, args.recent_end)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             rows.append({"factor": name, "recent_ic_mean": np.nan, "recent_ic_ir": np.nan,
                           "recent_n_dates": 0, "error": f"load: {type(e).__name__}"})
             continue
@@ -81,7 +81,7 @@ def main() -> int:
                 "recent_ic_p_value": float(summary.get("p_value", np.nan) or np.nan),
                 "recent_n_dates": int(ic_series.notna().sum()),
             })
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             rows.append({"factor": name, "recent_ic_mean": np.nan, "recent_ic_ir": np.nan,
                           "recent_n_dates": 0, "error": f"ic: {type(e).__name__}"})
 

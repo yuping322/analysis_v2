@@ -22,7 +22,6 @@ from pydantic import BaseModel, Field
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 from analysis_v2.core.eval_config import QualityGateConfig
 
-
 # ---------------------------------------------------------------------------
 # Sub-configs
 # ---------------------------------------------------------------------------
@@ -189,7 +188,7 @@ class EvaluationConfig(BaseModel):
             else:
                 base[k] = v
 
-    def to_unified_config(self) -> 'UnifiedConfig':
+    def to_unified_config(self) -> UnifiedConfig:
         """从 EvaluationConfig 构建 UnifiedConfig（用于 UnifiedEvaluator）。
 
         UnifiedConfig 是 UnifiedEvaluator 的运行时配置，EvaluationConfig 是 CLI 层配置。

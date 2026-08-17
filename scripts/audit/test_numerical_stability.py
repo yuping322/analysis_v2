@@ -4,9 +4,11 @@
 目标：发现因子计算中的数值不稳定、精度丢失、除零、溢出等问题。
 """
 
+from datetime import datetime
+
 import numpy as np
 import pandas as pd
-from datetime import datetime
+
 
 def test_safe_divide():
     """测试 safe_divide 函数的数值稳定性"""
@@ -22,7 +24,7 @@ def test_safe_divide():
     result = safe_divide(a, b)
     expected = pd.Series([5.0, 5.0, 6.0])
     passed = np.allclose(result.values, expected.values, rtol=1e-10)
-    print(f"  [{'PASS' if passed else 'FAIL'}] 正常除法: {passed if passed else 'FAILED - got ' + str(result.values)}")
+    print(f"  [{'PASS' if passed else 'FAIL'}] 正常除法: {passed or 'FAILED - got ' + str(result.values)}")
 
     # 测试场景2: 除零保护
     a = pd.Series([10.0, 20.0, 30.0])
@@ -302,7 +304,7 @@ def test_covariance_estimation():
     print("测试: 协方差估计")
     print("=" * 60)
 
-    from analysis_v2.factors.risk import get_factor_cov, _ledoit_wolf_shrinkage
+    from analysis_v2.factors.risk import _ledoit_wolf_shrinkage, get_factor_cov
 
     # 正常数据
     np.random.seed(42)

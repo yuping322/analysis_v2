@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """因子信号回测 + 最新选股分析"""
 
-import pandas as pd
-import numpy as np
+import os
+import sys
+import time
+import warnings
 from pathlib import Path
+
+import numpy as np
+import pandas as pd
 from scipy import stats
-import json, os, warnings, sys, time
 
 warnings.filterwarnings("ignore")
 
@@ -73,7 +77,7 @@ all_fn = list(set(list(STRAT_A["factors"].keys()) + list(STRAT_B["factors"].keys
 print(f"  需要加载 {len(all_fn)} 个因子: {', '.join(all_fn)}", flush=True)
 
 # ─── 3. Load factor data ──────────────────────────────────────────────
-print(f"\n[3] 加载因子数据...", flush=True)
+print("\n[3] 加载因子数据...", flush=True)
 t0 = time.time()
 
 cols = ["trade_date", "stock_code"] + all_fn
@@ -89,7 +93,7 @@ df_long = df_long[(df_long["trade_date"] >= START) & (df_long["trade_date"] <= E
 print(f"  分析区间: {START.date()} ~ {END.date()} ({df_long['trade_date'].nunique()} 交易日)", flush=True)
 
 # ─── 4. Cross-sectional ranking ──────────────────────────────────────
-print(f"\n[4] 计算截面排序...", flush=True)
+print("\n[4] 计算截面排序...", flush=True)
 t0 = time.time()
 
 factor_scores = {}
@@ -158,7 +162,7 @@ def metrics(r, ann=252):
     }
 
 # ─── 6. Individual factor backtests ──────────────────────────────────
-print(f"\n[5] 单因子回测...", flush=True)
+print("\n[5] 单因子回测...", flush=True)
 
 factor_results = {}
 for fname in TOP_FACTORS:
@@ -173,7 +177,7 @@ for fname in TOP_FACTORS:
           f"MaxDD={m_5d['max_drawdown']:.2%} WR={m_5d['win_rate']:.1%}", flush=True)
 
 # ─── 7. Multi-factor strategies ──────────────────────────────────────
-print(f"\n[6] 多因子策略回测...", flush=True)
+print("\n[6] 多因子策略回测...", flush=True)
 
 strat_results = {}
 for sk, sd in [("A", STRAT_A), ("B", STRAT_B)]:
@@ -219,12 +223,12 @@ for sk, sd in [("A", STRAT_A), ("B", STRAT_B)]:
     bot5 = picks.tail(5)
 
     print(f"\n  [{sk}] {sd['name']}", flush=True)
-    print(f"  Top 10 选股:", flush=True)
+    print("  Top 10 选股:", flush=True)
     for i, (s, sc) in enumerate(top10.items()):
         det = " | ".join(f"{fn}:{details[fn][s]:.3f}" for fn in list(fw.keys())[:4])
         print(f"    {i+1:2d}. {s:<8} score={sc:.4f}  [{det}]", flush=True)
 
-    print(f"  Bottom 5:", flush=True)
+    print("  Bottom 5:", flush=True)
     for i, (s, sc) in enumerate(bot5.items()):
         det = " | ".join(f"{fn}:{details[fn][s]:.3f}" for fn in list(fw.keys())[:4])
         print(f"    {i+1:2d}. {s:<8} score={sc:.4f}  [{det}]", flush=True)

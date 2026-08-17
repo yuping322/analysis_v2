@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+
 from .base import FactorBase, FactorRegistry
 
 
@@ -130,6 +131,8 @@ class EvtContractSignal(_NewsFactorBase):
     ):
         from analysis_v2.indicators.kernels.group_rolling import (
             rolling_mean as _rm,
+        )
+        from analysis_v2.indicators.kernels.group_rolling import (
             shift as _rshift,
         )
 
@@ -180,6 +183,8 @@ class EvtInsiderSignal(_NewsFactorBase):
     ):
         from analysis_v2.indicators.kernels.group_rolling import (
             rolling_mean as _rm,
+        )
+        from analysis_v2.indicators.kernels.group_rolling import (
             shift as _rshift,
         )
 
@@ -278,6 +283,8 @@ class EvtNegativeComposite(_NewsFactorBase):
     ):
         from analysis_v2.indicators.kernels.group_rolling import (
             rolling_mean as _rm,
+        )
+        from analysis_v2.indicators.kernels.group_rolling import (
             shift as _rshift,
         )
 
@@ -337,6 +344,8 @@ class AnnounceNegBurst(_NewsFactorBase):
     ):
         from analysis_v2.indicators.kernels.group_rolling import (
             rolling_mean as _rm,
+        )
+        from analysis_v2.indicators.kernels.group_rolling import (
             rolling_std as _rs,
         )
 
@@ -403,6 +412,8 @@ class AnalystTargetDisp(_NewsFactorBase):
     ):
         from analysis_v2.indicators.kernels.group_rolling import (
             rolling_mean as _rm,
+        )
+        from analysis_v2.indicators.kernels.group_rolling import (
             rolling_std as _rs,
         )
 
@@ -475,6 +486,8 @@ class PolicyIndMomentum(_NewsFactorBase):
     ):
         from analysis_v2.indicators.kernels.group_rolling import (
             rolling_mean as _rm,
+        )
+        from analysis_v2.indicators.kernels.group_rolling import (
             shift as _rshift,
         )
 
@@ -723,6 +736,8 @@ class NewsVolAccel(_NewsFactorBase):
     ):
         from analysis_v2.indicators.kernels.group_rolling import (
             rolling_mean as _rm,
+        )
+        from analysis_v2.indicators.kernels.group_rolling import (
             shift as _rshift,
         )
 
@@ -821,6 +836,8 @@ class NPVolMismatch(_NewsFactorBase):
     ):
         from analysis_v2.indicators.kernels.group_rolling import (
             rolling_mean as _rm,
+        )
+        from analysis_v2.indicators.kernels.group_rolling import (
             shift as _rshift,
         )
 
@@ -849,6 +866,8 @@ class NPHeatMismatch(_NewsFactorBase):
     ):
         from analysis_v2.indicators.kernels.group_rolling import (
             rolling_mean as _rm,
+        )
+        from analysis_v2.indicators.kernels.group_rolling import (
             shift as _rshift,
         )
 
@@ -877,6 +896,8 @@ class NPGPriced(_NewsFactorBase):
     ):
         from analysis_v2.indicators.kernels.group_rolling import (
             rolling_mean as _rm,
+        )
+        from analysis_v2.indicators.kernels.group_rolling import (
             shift as _rshift,
         )
 
@@ -904,6 +925,8 @@ class NPBadPriced(_NewsFactorBase):
     ):
         from analysis_v2.indicators.kernels.group_rolling import (
             rolling_mean as _rm,
+        )
+        from analysis_v2.indicators.kernels.group_rolling import (
             shift as _rshift,
         )
 
@@ -1065,6 +1088,8 @@ class MCompositeScore(_NewsFactorBase):
     ):
         from analysis_v2.indicators.kernels.group_rolling import (
             rolling_mean as _rm,
+        )
+        from analysis_v2.indicators.kernels.group_rolling import (
             rolling_std as _rs,
         )
 

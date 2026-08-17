@@ -19,9 +19,8 @@ import os
 import sys
 import time
 from collections import defaultdict
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any
 
 import pandas as pd
 
@@ -253,11 +252,10 @@ def parse_raw_field_name(col: str) -> tuple[str | None, str | None]:
                 if len(parts) >= 2:
                     return source, f"{parts[0]}_{parts[1]}"
                 return source, rest
-            else:
-                # raw_{source}_{field}(_lag{N})?
-                # 去掉可能的 _lag 后缀
-                field = rest.split("_lag")[0] if "_lag" in rest else rest
-                return source, field
+            # raw_{source}_{field}(_lag{N})?
+            # 去掉可能的 _lag 后缀
+            field = rest.split("_lag")[0] if "_lag" in rest else rest
+            return source, field
     return None, None
 
 
@@ -558,7 +556,7 @@ def print_terminal_report(report: Report):
     print("  因子数据全面扫描检查报告")
     print("=" * 70)
 
-    print(f"\n📊 概览")
+    print("\n📊 概览")
     print(f"  总文件数:         {s['total_files']}")
     print(f"  可读文件:         {s['readable']}")
     print(f"  不可读文件:       {s['unreadable']}")
@@ -567,15 +565,15 @@ def print_terminal_report(report: Report):
     print(f"  跨日期检查组:     {s['cross_date_groups']}")
     print(f"  列不稳定的分组:   {s['cross_date_unstable']}")
 
-    print(f"\n🔄 Pipeline Era 分布")
+    print("\n🔄 Pipeline Era 分布")
     for era, info in sorted(s['era_summary'].items()):
         print(f"  {era:15s}: {info['files']:4d} 文件, {info['dates']:3d} 日期, years={info['years']}")
 
-    print(f"\n⚠️  问题类型统计")
+    print("\n⚠️  问题类型统计")
     for issue_type, count in sorted(s['issue_counts'].items()):
         print(f"  {issue_type:35s}: {count:4d}")
 
-    print(f"\n📐 归一化统计 (非 raw 列)")
+    print("\n📐 归一化统计 (非 raw 列)")
     nc = s['norm_counts']
     print(f"  raw 列:           {nc.get('raw_cols', 0):6d}")
     print(f"  已归一化:         {nc.get('normalized_ok', 0):6d}")

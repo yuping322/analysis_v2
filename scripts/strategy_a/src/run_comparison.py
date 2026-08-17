@@ -14,6 +14,7 @@ Comparison Runner — 新因子策略 vs Baseline 的全面对比。
 from __future__ import annotations
 
 import warnings
+
 warnings.warn(
     "scripts/strategy_a/src/run_comparison.py is deprecated. Use analysis_v2.ml.platform components instead.",
     DeprecationWarning,
@@ -26,7 +27,6 @@ import sys
 import time
 import warnings
 from pathlib import Path
-from typing import Dict, List, Optional
 
 import numpy as np
 import pandas as pd
@@ -35,12 +35,12 @@ warnings.filterwarnings("ignore")
 
 _SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_SCRIPT_DIR.parent))
-from lib.common import FACTOR_DIR, safe_rank, build_composite, BT_PERIODS, load_factors_extended as load_factors
+from lib.common import BT_PERIODS, build_composite
+from lib.common import load_factors_extended as load_factors
 from src.strategy_definitions import (
     ALL_STRATEGIES,
-    get_strategies_by_group,
-    get_factor_names,
     StrategyMeta,
+    get_strategies_by_group,
 )
 
 OUTPUT_DIR = _SCRIPT_DIR.parent / "results"
@@ -126,23 +126,23 @@ def compute_ic(factor: pd.DataFrame, rets: pd.DataFrame, method: str = "spearman
 # ── Full Comparison ───────────────────────────────────────────────────────────
 
 def run_full_comparison(
-    freqs: List[str],
+    freqs: list[str],
     close: pd.DataFrame,
-    factor_cache: Dict[str, pd.DataFrame],
-    strategies: Dict[str, StrategyMeta],
+    factor_cache: dict[str, pd.DataFrame],
+    strategies: dict[str, StrategyMeta],
     top_k: int = 30,
-) -> Dict[str, dict]:
-    all_results: Dict[str, dict] = {}
+) -> dict[str, dict]:
+    all_results: dict[str, dict] = {}
     for sname, smeta in strategies.items():
         comp = build_composite(factor_cache, dict(smeta.weights), close)
-        pl_results: Dict[str, dict] = {}
+        pl_results: dict[str, dict] = {}
         for plabel, pstart, pend in BT_PERIODS:
             pl_results[plabel] = run_bt(
                 close.loc[pstart:pend], comp.loc[pstart:pend],
                 top_k=top_k, rebalance="weekly",
             )
         # IC per factor
-        ic_per_factor: Dict[str, dict] = {}
+        ic_per_factor: dict[str, dict] = {}
         rets = close.pct_change(fill_method=None).fillna(0.0)
         for fname in smeta.factors_needed:
             fp = factor_cache.get(fname)
@@ -152,7 +152,7 @@ def run_full_comparison(
     return all_results
 
 
-def generate_report(all_results: Dict[str, dict], output_path: Path):
+def generate_report(all_results: dict[str, dict], output_path: Path):
     """Generate a Markdown report."""
     lines = ["# Strategy Comparison Report\n"]
     for sname, sdata in sorted(all_results.items()):
@@ -213,7 +213,7 @@ def main() -> int:
     print(f"\nSaved → {out_json}")
 
     # Generate report
-    flat_results: Dict[str, dict] = {}
+    flat_results: dict[str, dict] = {}
     for ggroup in all_results.values():
         flat_results.update(ggroup)
     generate_report(flat_results, OUTPUT_DIR / "master_comparison.md")

@@ -14,8 +14,8 @@ from __future__ import annotations
 
 import argparse
 import logging
-import time
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -46,7 +46,7 @@ def process_year(year: int, lookback: int = LOOKBACK) -> int:
     try:
         ohlcv = cache.load_market_panel(lookback_start, end)
     except Exception as e:
-        logging.error("Failed to load market panel: %s", e)
+        logging.exception("Failed to load market panel: %s", e)
         return 0
     logging.info("Loaded %d dates × %d symbols in %.1fs",
                  len(ohlcv["close"]), len(ohlcv["close"].columns), time.time() - t0)

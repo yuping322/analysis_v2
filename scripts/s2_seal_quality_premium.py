@@ -318,7 +318,7 @@ def quintile_analysis(
         ranks = group[score_col].rank(method="first")
         n = len(ranks)
         if n < n_quantiles:
-            return pd.Series([f"Q1"] * n, index=ranks.index)
+            return pd.Series(["Q1"] * n, index=ranks.index)
         bin_size = n / n_quantiles
         bins = np.floor((ranks - 1) / bin_size).astype(int).clip(0, n_quantiles - 1)
         return bins.map({i: f"Q{i+1}" for i in range(n_quantiles)})
@@ -543,8 +543,8 @@ def write_report(
         lines.append(f"- 日均样本: {len(full_df) / full_df['date'].nunique():.0f}")
         lines.append("")
         lines.append("质量得分分布:")
-        lines.append(f"| 指标 | 均值 | 标准差 | 最小值 | 25% | 50% | 75% | 最大值 |")
-        lines.append(f"|------|------|--------|--------|-----|-----|-----|--------|")
+        lines.append("| 指标 | 均值 | 标准差 | 最小值 | 25% | 50% | 75% | 最大值 |")
+        lines.append("|------|------|--------|--------|-----|-----|-----|--------|")
         for col, label in [
             ("composite_quality", "复合质量得分"),
             ("first_time_score", "  ├ 封板时间分"),
@@ -569,8 +569,8 @@ def write_report(
     )
     if "error" not in h1:
         qp = h1.get("quantile_premiums", {})
-        lines.append(f"| 分档 | 溢价率均值(%) | 溢价率中位(%) | 标准差 | 样本数 |")
-        lines.append(f"|------|--------------|--------------|--------|--------|")
+        lines.append("| 分档 | 溢价率均值(%) | 溢价率中位(%) | 标准差 | 样本数 |")
+        lines.append("|------|--------------|--------------|--------|--------|")
         for q in [f"Q{i+1}" for i in range(5)]:
             if q in qp:
                 v = qp[q]
@@ -587,8 +587,8 @@ def write_report(
         d = q5q1.get("cohens_d", 0)
         sig = "**显著**" if (p is not None and p < 0.05) else "不显著"
         lines.append("**Q5 (高质量) − Q1 (低质量) 差异检验**")
-        lines.append(f"| 指标 | 值 |")
-        lines.append(f"|------|-----|")
+        lines.append("| 指标 | 值 |")
+        lines.append("|------|-----|")
         lines.append(f"| 溢价率差 | {diff:+.4f}% |")
         lines.append(f"| t-statistic | {q5q1.get('t_stat', 'N/A')} |")
         lines.append(f"| p-value | {p} |")
@@ -664,8 +664,8 @@ def write_report(
     lines.append("假设：市场整体炸板率高 → 情绪脆弱 → 次日整体溢价率低\n")
     if "error" not in h3:
         corr = h3.get("break_rate_premium_corr", {})
-        lines.append(f"| 指标 | 值 | p值 |")
-        lines.append(f"|------|-----|-----|")
+        lines.append("| 指标 | 值 | p值 |")
+        lines.append("|------|-----|-----|")
         lines.append(
             f"| Pearson r | {corr.get('pearson_r', 'N/A'):.4f} | {corr.get('pearson_p', 'N/A'):.4f} |"
         )

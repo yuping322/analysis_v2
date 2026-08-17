@@ -1199,8 +1199,8 @@ class AverageShareTurnoverQuarterlyFactor(FactorBase):
         _ctx: object | None = None,
         **kwargs,
     ) -> pd.DataFrame:
-        from analysis_v2.indicators.kernels.group_rolling import rolling_mean as _rm
         from analysis_v2.factors._vectorize import get_or_create_ctx, vec_to_wide
+        from analysis_v2.indicators.kernels.group_rolling import rolling_mean as _rm
 
         ctx = get_or_create_ctx(
             _ctx,

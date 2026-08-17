@@ -240,7 +240,7 @@ def compute_and_cache(symbols: list[str], *, verify: bool = False, limit_symbols
 
     elapsed = time.time() - t0
     print(f"\n{'='*50}")
-    print(f"  Summary")
+    print("  Summary")
     print(f"{'='*50}")
     print(f"  Symbols with data: {symbol_count}")
     print(f"  Date directories cached: {cached_count}")
@@ -255,7 +255,7 @@ def compute_and_cache(symbols: list[str], *, verify: bool = False, limit_symbols
 def verify_cache(symbols: list[str], factor_cols: list[str]):
     """Verify cached data can be read back correctly."""
     print(f"\n{'='*50}")
-    print(f"  Verifying cache")
+    print("  Verifying cache")
     print(f"{'='*50}")
 
     # Find most recent strategy_a cache files

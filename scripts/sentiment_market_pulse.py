@@ -155,8 +155,7 @@ def compute_regime_zscore(daily: pd.DataFrame) -> pd.DataFrame:
 
 def analyze_recent(daily: pd.DataFrame, recent_days: int = 60) -> dict[str, Any]:
     """分析最近 N 天的详细状态。"""
-    if len(daily) < recent_days:
-        recent_days = len(daily)
+    recent_days = min(recent_days, len(daily))
     recent = daily.tail(recent_days).copy()
 
     current_regime = daily["regime"].iloc[-1]
@@ -243,7 +242,7 @@ def run_pulse() -> dict[str, Any]:
         if len(x[mask]) > 10:
             r, p = stats.pearsonr(x[mask], y[mask])
             chain[f"prem_to_nup_lag{lag}"] = {
-                "r": round(r, 4), "p": round(p, 6), "n": int(len(x[mask])),
+                "r": round(r, 4), "p": round(p, 6), "n": len(x[mask]),
                 "sig": p < 0.05,
             }
 

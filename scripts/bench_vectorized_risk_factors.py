@@ -297,7 +297,7 @@ def main():
     print("-" * 60)
     for cls_name, (method, window) in sorted(BARRA_MAP.items()):
         print(f"  {cls_name:<20} → ctx.{method}(window={window})")
-    print(f"  LiquidityBarraFactor  → _group_rolling.rolling_mean (手动组合)")
+    print("  LiquidityBarraFactor  → _group_rolling.rolling_mean (手动组合)")
 
 
 if __name__ == "__main__":

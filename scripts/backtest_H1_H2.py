@@ -258,7 +258,8 @@ for k, v in m_ew.items():
         print(f"  {k:>12}: {v}")
 
 # ── Save results ─────────────────────────────────────────────────────────
-import json, datetime
+import datetime
+import json
 
 results = {"h1": res[0], "h2": res[1], "benchmark": m_ew}
 out = {
@@ -267,5 +268,5 @@ out = {
     "params": {"top_k": TOP_K, "holding": HOLDING, "cost": COST, "start": START, "end": END},
 }
 
-print(f"\nResults saved.")
+print("\nResults saved.")
 print(json.dumps(results, indent=2, default=str))

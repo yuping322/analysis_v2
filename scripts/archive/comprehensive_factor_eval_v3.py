@@ -11,8 +11,16 @@ DEPRECATED: 使用 `analysis-v2 eval comprehensive --factor X --mode all` 代替
 - 综合评估: analysis-v2 eval comprehensive
 - API 详见 docs/api_reference.md
 """
-import pandas as pd, numpy as np, os, warnings, sys, time, pathlib
+import os
+import pathlib
+import sys
+import time
+import warnings
 from collections import defaultdict
+
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
@@ -100,7 +108,7 @@ if all_mf:
     mf_full = pd.concat(all_mf, ignore_index=True)
     mf_full["symbol"] = mf_full["symbol"].str.upper()
     print(f"  资金流向: {len(mf_full)} rows, {mf_full['date'].nunique()} days")
-    
+
     mf_super_large = mf_full.pivot_table(index="date", columns="symbol", values="super_large_net_inflow")
     mf_large = mf_full.pivot_table(index="date", columns="symbol", values="large_net_inflow")
     mf_medium = mf_full.pivot_table(index="date", columns="symbol", values="medium_net_inflow")
@@ -165,7 +173,7 @@ if all_nh:
     price_up = (c.pct_change(5) > 0).astype(float)
     north_up = (nh_change > 0).astype(float)
     north_factors["north_price_confirm"] = (price_up * north_up).fillna(0).replace(0, np.nan)
-    
+
     add_factors("2_进攻Alpha", north_factors)
     print(f"  北向: {len(north_factors)} panels, {len(all_factors['2_进攻Alpha'])-0} OK", flush=True)
 
@@ -185,7 +193,7 @@ if all_mf:
     money_flow_factors["mf_retail_vs_main"] = (mf_small + mf_medium) - (mf_super_large + mf_large)
     # Super large flow cumulative
     money_flow_factors["mf_super_large_cum_5d"] = mf_super_large.rolling(5).sum()
-    
+
     add_factors("4_短线题材", money_flow_factors)
     print(f"  资金流向: {len(money_flow_factors)} panels, OK", flush=True)
 
@@ -198,7 +206,7 @@ if v2_path.exists():
     print(f"  加载v2: {len(v2_df)} factors", flush=True)
 
 # ═══════ 6. 输出 ═══════
-print(f"\n[4/4] 输出结果...", flush=True)
+print("\n[4/4] 输出结果...", flush=True)
 total = sum(len(v) for v in all_factors.values())
 print(f"  总计: {total} 个因子面板", flush=True)
 
@@ -224,7 +232,7 @@ results_df.to_csv(OUTPUT_DIR / "comprehensive_eval_v3.csv", index=False)
 results_df.to_parquet(OUTPUT_DIR / "comprehensive_eval_v3.parquet")
 
 print(f"\n  结果保存: {OUTPUT_DIR}/comprehensive_eval_v3.csv")
-print(f"  因子分布:")
+print("  因子分布:")
 for cat in ["1_防御底仓", "2_进攻Alpha", "3_小盘暴露", "4_短线题材"]:
     cnt = len([x for x in all_rows if x["category"] == cat])
     print(f"    {cat}: {cnt}")

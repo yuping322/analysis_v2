@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:
-    from .research import _cmd_ml, _cmd_champions_sync
+    from .research import _cmd_champions_sync, _cmd_ml
 
     p = subparsers.add_parser("mine", help="ML 因子组合训练 / 冠军因子同步")
     p.add_argument("--json", action="store_true", help="输出 JSON 格式")

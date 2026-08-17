@@ -14,9 +14,16 @@ Bugs fixed (vs previous evaluations):
 Usage:  uv run python scripts/strategy_v2.py
 """
 from __future__ import annotations
-import json, warnings, sys
+
+import json
+import sys
+import warnings
 from pathlib import Path
-import duckdb, numpy as np, pandas as pd
+
+import duckdb
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 
 PROJECT = Path(__file__).resolve().parent.parent
@@ -93,12 +100,12 @@ def compute() -> dict:
     }
 
     print(f"\n{'='*52}")
-    print(f"  Strategy V2 — 2-Factor Composite")
+    print("  Strategy V2 — 2-Factor Composite")
     print(f"{'='*52}")
     print(f"  Period:        {START} → {END}")
-    print(f"  Factors:       volume_1m (低量) + price_1m (短期动量)")
-    print(f"  Method:        Equal-weight cross-sectional rank")
-    print(f"  Returns:       Forward (T → T+1)")
+    print("  Factors:       volume_1m (低量) + price_1m (短期动量)")
+    print("  Method:        Equal-weight cross-sectional rank")
+    print("  Returns:       Forward (T → T+1)")
     print(f"  Dates:         {results['n_dates']}")
     print(f"\n  {'Metric':<20s} {'Value':>10s}")
     print(f"  {'─'*20} {'─'*10}")

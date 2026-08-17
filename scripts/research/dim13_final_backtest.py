@@ -17,8 +17,8 @@ sys.path.insert(0, str(ROOT))
 
 from analysis_v2.core import FactorCache
 from analysis_v2.evaluation.statistics.scoring.dimension_mapping import (
-    get_all_dims,
     batch_map_precise,
+    get_all_dims,
 )
 
 FACTORS_DIR = ROOT / "data_cache/ml_data/factors_all"
@@ -28,7 +28,7 @@ OUT_DIR.mkdir(parents=True, exist_ok=True)
 DIMS = get_all_dims()
 
 # 等权13维权重
-EQ_WEIGHTS = {d: 1/13 for d in DIMS}
+EQ_WEIGHTS = dict.fromkeys(DIMS, 1 / 13)
 
 # P6 参考: 年化 28.21%, Sharpe 1.30, 回撤 -38.57% (2018-2025)
 P6_REF = {"annual_return": 0.2821, "sharpe": 1.30, "max_drawdown": -0.3857}
@@ -177,7 +177,7 @@ def metrics(equity: pd.Series, rets: pd.Series) -> dict:
         "calmar": float(calmar),
         "win_rate": float(win_rate),
         "profit_factor": float(pf),
-        "n_days": int(len(rets)),
+        "n_days": len(rets),
         "n_years": float(n_years),
     }
 
@@ -224,7 +224,7 @@ def main():
         "成长性(Growth)": 0.0, "杠杆风险(Leverage)": 0.0,
         "流动性偿债(Liquidity)": 0.0, "短线题材(Theme)": 0.0,
     }
-    print(f"\n=== 三梯队固定 (top-30) ===")
+    print("\n=== 三梯队固定 (top-30) ===")
     res = backtest(close, rebal, scheme_a, top_k=30, cost=cost_bps)
     m = metrics(res["equity"], res["daily_ret"])
     results["tier3_top30"] = m
@@ -255,7 +255,7 @@ def main():
         bench_eq = (1 + bench).cumprod()
         m_bench = metrics(bench_eq, bench)
         results["bench_equal_weight"] = m_bench
-        print(f"\n--- 基准: 等权全市场 ---")
+        print("\n--- 基准: 等权全市场 ---")
         print(f"  年化={m_bench['annual_return']:.2%} 夏普={m_bench['sharpe']:.2f} 回撤={m_bench['max_drawdown']:.2%}")
 
     # 输出汇总

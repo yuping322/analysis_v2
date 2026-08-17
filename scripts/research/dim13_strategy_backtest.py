@@ -435,7 +435,7 @@ def generate_report(results: dict, best: dict, best_key: str, dim_alpha, res) ->
         "# 13 维 Alpha 维度动量轮动策略 — 回测报告",
         "",
         f"**回测区间**: {dim_alpha.index[0].date()} ~ {dim_alpha.index[-1].date()} ({len(dim_alpha)} 个交易日)",
-        f"**策略**: 根据过去 N 日累计 α 给 13 维度排序, 做多 top-N, 做空 bottom-N, 每 5 日调仓, 单边成本 10bp",
+        "**策略**: 根据过去 N 日累计 α 给 13 维度排序, 做多 top-N, 做空 bottom-N, 每 5 日调仓, 单边成本 10bp",
         f"**最优配置**: {best_key} (lookback={best['lookback']}, top/bottom={best['top_n']})",
         "",
         "## 1. 最优配置绩效",

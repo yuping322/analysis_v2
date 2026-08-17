@@ -238,7 +238,7 @@ def _compute_ic(
     return {
         "factor": factor_name, "horizon": horizon,
         "mean_ic": mean_ic, "ic_ir": ic_ir, "win_rate": win_rate,
-        "n_dates": int(len(ics_arr)),
+        "n_dates": len(ics_arr),
     }
 
 
@@ -308,7 +308,7 @@ def main():
     print("  Smart Money Factor IC Evaluation")
     print(f"  IS: {IS_START} -> {IS_END}   |   OOS: {OOS_START} -> {OOS_END}")
     print(f"  Factors: Q_5d, Q_10d, Q_20d  |  Horizons: {FORWARD_HORIZONS}d")
-    print(f"  Pools: all (hs300/csi500 — pending component lists)")
+    print("  Pools: all (hs300/csi500 — pending component lists)")
     print("=" * 90)
 
     # 1. Load data
@@ -353,7 +353,7 @@ def main():
         "# Smart Money Factor — IC Evaluation Report",
         "",
         f"**Date**: {pd.Timestamp.now().strftime('%Y-%m-%d %H:%M')}",
-        f"**Method**: S = |pct_change| / ln(volume+1); Q = VWAP_smart/VWAP_all − 1 (top 20% S within window)",
+        "**Method**: S = |pct_change| / ln(volume+1); Q = VWAP_smart/VWAP_all − 1 (top 20% S within window)",
         f"**IS**: {IS_START} -> {IS_END}",
         f"**OOS**: {OOS_START} -> {OOS_END}",
         f"**Horizons**: {FORWARD_HORIZONS}-day log forward returns",

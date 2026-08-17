@@ -57,7 +57,7 @@ class TestShutdownWaitFalse:
         try:
             ex.submit(_hanging_worker)
             time.sleep(0.05)
-            raise KeyboardInterrupt()
+            raise KeyboardInterrupt
         except KeyboardInterrupt:
             ex.shutdown(wait=False, cancel_futures=True)
 
@@ -262,7 +262,7 @@ class TestPhase2IndividualTimeout:
         try:
             fut = ex.submit(_hanging_worker)
             fut_map[fut] = "test_group"
-            raise KeyboardInterrupt()
+            raise KeyboardInterrupt
         except KeyboardInterrupt:
             for f in list(fut_map):
                 f.cancel()
@@ -277,7 +277,7 @@ class TestPhase2IndividualTimeout:
         )
 
         def _raise_keyboard(*_a, **_kw):
-            raise KeyboardInterrupt()
+            raise KeyboardInterrupt
 
         shutdown_kwargs_list: list[dict] = []
         original_shutdown = ThreadPoolExecutor.shutdown

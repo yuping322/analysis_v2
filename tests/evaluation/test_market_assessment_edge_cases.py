@@ -1255,7 +1255,6 @@ class TestMarketAssessmentIntegration:
     def test_result_json_serializable(self):
         """result.json 可以反序列化。"""
         from analysis_v2.evaluation.pipeline.market_assessment import assess
-        import json
         result = assess(
             preset="4d",
             start_date="2026-06-01",
@@ -1457,7 +1456,7 @@ class TestPipelineBuildMarkdownReport:
                     d: {"current": 0.2, "percentile_60d": 0.7, "trend_5d": 0.05, "state": "中性"}
                     for d in dim_alpha.columns
                 },
-                "trend_5d": {d: 0.02 for d in dim_alpha.columns},
+                "trend_5d": dict.fromkeys(dim_alpha.columns, 0.02),
             },
         }
         report = _build_markdown_report(results, dim_alpha, sig_df,
@@ -1853,7 +1852,7 @@ class TestForwardFillNonOverlapping:
         filled = result["Defense"]["pe_ratio"]
         target_val = filled.loc[target_dates[0]]
         # 4天gap <= 7天max_gap，应被填充
-        assert target_val.notna().all(), f"gap=4天 <= max_gap=7天，应有值"
+        assert target_val.notna().all(), "gap=4天 <= max_gap=7天，应有值"
 
     def test_empty_panel_skipped(self):
         """空面板应被跳过，不崩溃。"""
@@ -2340,7 +2339,7 @@ class TestForwardFillNonOverlapping:
         filled = result["Defense"]["pe_ratio"]
         target_val = filled.loc[target_dates[0]]
         # 4天gap <= 7天max_gap，应被填充
-        assert target_val.notna().all(), f"gap=4天 <= max_gap=7天，应有值"
+        assert target_val.notna().all(), "gap=4天 <= max_gap=7天，应有值"
 
     def test_empty_panel_skipped(self):
         """空面板应被跳过，不崩溃。"""

@@ -50,14 +50,16 @@ sys.path.insert(0, str(PROJECT_ROOT))
 # Path setup
 _SCRIPT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_SCRIPT_DIR))
-from lib.common import FACTOR_DIR, load_factors_baseline as load_factors, get_rets, build_composite, BT_PERIODS
+from lib.common import BT_PERIODS, build_composite, get_rets
+from lib.common import load_factors_baseline as load_factors
 
 OUTPUT_DIR = PROJECT_ROOT / "data_cache" / "temp" / "backtest" / "strategy_a_comprehensive"
 CHART_DIR = OUTPUT_DIR / "charts"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 CHART_DIR.mkdir(parents=True, exist_ok=True)
 
-from lib.cjk_font import setup_cjk, savefig
+from lib.cjk_font import savefig, setup_cjk
+
 CJK_FONT = setup_cjk()
 
 STRATEGIES = {
@@ -83,7 +85,8 @@ STRATEGIES = {
 def bt_factor_strategy(close, factors):
     """1a. Official factor_strategy backtest (T+1, cost model)."""
     from analysis_v2.backtesting.factor_strategy import (
-        FactorStrategyConfig, run_factor_strategy_backtest,
+        FactorStrategyConfig,
+        run_factor_strategy_backtest,
     )
     results = {}
     for sname, sweights in STRATEGIES.items():
@@ -118,8 +121,8 @@ def bt_factor_strategy(close, factors):
 
 def bt_multi_factor(close, factors):
     """1b. multi_factor backtest (supports weight schemes)."""
-    from analysis_v2.backtesting.multi_factor import multi_factor_backtest
     from analysis_v2.backtesting.factor_strategy import FactorStrategyConfig
+    from analysis_v2.backtesting.multi_factor import multi_factor_backtest
     results = {}
     for sname, sweights in STRATEGIES.items():
         fnames = list(sweights.keys())
@@ -160,7 +163,8 @@ def bt_comparison(close, factors):
 def bt_walk_forward(close, factors):
     """1d. Walk-forward OOS validation."""
     from analysis_v2.backtesting.factor_strategy import (
-        FactorStrategyConfig, run_factor_strategy_backtest,
+        FactorStrategyConfig,
+        run_factor_strategy_backtest,
     )
     windows = [
         ("2024H1→2024H2", "2024-01-01", "2024-06-30", "2024-07-01", "2024-12-31"),
@@ -193,7 +197,8 @@ def bt_walk_forward(close, factors):
 def bt_bootstrap_ci(close, factors):
     """1e. Bootstrap confidence intervals."""
     from analysis_v2.backtesting.factor_strategy import (
-        FactorStrategyConfig, run_factor_strategy_backtest,
+        FactorStrategyConfig,
+        run_factor_strategy_backtest,
     )
     rng = np.random.default_rng(42)
     n_bootstrap = 200
@@ -552,7 +557,7 @@ def main() -> int:
     print("=" * 80)
 
     # Load data
-    print(f"\n[Data] Loading factors from cache ...", flush=True)
+    print("\n[Data] Loading factors from cache ...", flush=True)
     t0 = time.time()
     close, factors = load_factors()
     rets = get_rets(close)

@@ -911,7 +911,7 @@ def _run_backtest_compare_impl(**kwargs) -> int:
     if not factor1 or not factor2:
         print("Error: --factor1 and --factor2 are required for compare mode")
         return 1
-    
+
     factor_names = [factor1, factor2]
     run_id = f"compare_{factor_names[0]}_vs_{factor_names[1]}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
     log_dir = proj_root / "logs" / "backtest" / run_id
@@ -1528,7 +1528,7 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
 def _cmd_strategy(args: argparse.Namespace) -> int:
     try:
         from analysis_v2.strategies import strategy_registry
-        from analysis_v2.strategies.strategy_a import StrategyA_Base, STRATEGY_A_CONFIGS
+        from analysis_v2.strategies.strategy_a import STRATEGY_A_CONFIGS, StrategyA_Base
 
         if args.list:
             strategies = strategy_registry.list()

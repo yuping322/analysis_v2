@@ -4,8 +4,8 @@ P0 验收：用清洗后的干净数据重跑 5/6 维度的 24 月滚动显著�
 关注: Accounting (basic+fund 维度) 清洗后是否真的有显著窗口。
 """
 from pathlib import Path
+
 import pandas as pd
-import numpy as np
 from scipy import stats
 from statsmodels.stats.multitest import multipletests
 

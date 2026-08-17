@@ -52,7 +52,7 @@ class MLDataLoader:
         """
         panels = self._cache.get_many(factor_names, start, end, return_format="dict")
         if symbols:
-            common = list(set(symbols) & set(next(iter(panels.values()), pd.DataFrame()).columns))  # fmt: skip  # noqa: E501
+            common = list(set(symbols) & set(next(iter(panels.values()), pd.DataFrame()).columns))  # fmt: skip
             if common:
                 panels = {k: v[common] if not v.empty else v for k, v in panels.items()}
         return panels
@@ -113,10 +113,10 @@ class MLDataLoader:
         if label_method == "rank":
             return labels.rank(axis=1, pct=True)
         if label_method == "zscore":
-            return labels.sub(labels.mean(axis=1), axis=0).div(labels.std(axis=1).replace(0, np.nan), axis=0)  # fmt: skip  # noqa: E501
+            return labels.sub(labels.mean(axis=1), axis=0).div(labels.std(axis=1).replace(0, np.nan), axis=0)  # fmt: skip
         if label_method == "extreme":
-            clipped = labels.clip(lower=labels.quantile(0.01, axis=1), upper=labels.quantile(0.99, axis=1), axis=0)  # fmt: skip  # noqa: E501
-            return (clipped - clipped.mean(axis=1)) / clipped.std(axis=1).replace(0, np.nan)  # fmt: skip  # noqa: E501
+            clipped = labels.clip(lower=labels.quantile(0.01, axis=1), upper=labels.quantile(0.99, axis=1), axis=0)  # fmt: skip
+            return (clipped - clipped.mean(axis=1)) / clipped.std(axis=1).replace(0, np.nan)  # fmt: skip
 
     def load_features_and_labels(
         self,

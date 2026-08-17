@@ -18,7 +18,6 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
-import os
 import subprocess
 import sys
 import time
@@ -34,9 +33,12 @@ import pandas as pd
 from analysis_v2.core import FactorCache
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "docs" / "research" / "industry_rotation_research"))
-from industry_multi_factor_ic import (  # noqa: E402
-    compute_davol, compute_momentum_sharpe,
-    load_industry_daily_l1, load_prosperity_l1, zscore_cross_section,
+from industry_multi_factor_ic import (
+    compute_davol,
+    compute_momentum_sharpe,
+    load_industry_daily_l1,
+    load_prosperity_l1,
+    zscore_cross_section,
 )
 
 warnings.filterwarnings("ignore")
@@ -218,7 +220,7 @@ def run_walkforward(
         train_time = time.time() - t0
 
         if best is None:
-            print(f"    SKIP: all combos returned empty")
+            print("    SKIP: all combos returned empty")
             wf_results.append({
                 **w, "best_params": None, "train_sharpe": None,
                 "test_sharpe": None, "test_ar": None, "test_mdd": None,

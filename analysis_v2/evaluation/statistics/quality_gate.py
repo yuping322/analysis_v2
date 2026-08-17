@@ -16,10 +16,12 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from analysis_v2.core.eval_config import QualityGateConfig
-
 from analysis_v2.core import ic_core
-from analysis_v2.evaluation.statistics.facade import FactorEval  # Bug fix: IC=0 in QualityGate pipeline
+from analysis_v2.core.eval_config import QualityGateConfig
+from analysis_v2.evaluation.statistics.facade import (
+    FactorEval,  # Bug fix: IC=0 in QualityGate pipeline
+)
+
 from ..statistics import (
     CapacityResult,
     GroupReturnResult,

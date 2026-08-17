@@ -165,7 +165,7 @@ class TestAssignDimensions:
         """VMA (2 级嵌套) 应优先匹配, 而非 MA. VMA→交易活跃, MA→技术摆动."""
         got = assign_mod.assign_dimensions("qlib_alpha158_VMA", "qlib")
         assert "交易活跃(Activity)" in got, f"VMA 应为交易活跃, 实际 {got}"
-        assert "技术摆动(Oscillator)" not in got, f"VMA 不应为技术摆动"
+        assert "技术摆动(Oscillator)" not in got, "VMA 不应为技术摆动"
 
     @pytest.mark.parametrize("factor_name, expected_dims", [
         ("qlib_alpha158_MA", ["技术摆动(Oscillator)"]),

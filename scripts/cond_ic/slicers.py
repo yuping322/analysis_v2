@@ -35,7 +35,6 @@ sys.path.insert(0, str(ROOT))
 
 from analysis_v2.core import FactorCache
 
-
 # ---------------- Slicer ABC ----------------
 
 class Slicer(ABC):
@@ -440,7 +439,7 @@ def build_listing_age_slicer(
     info_df["list_date"] = pd.to_datetime(info_df["list_date"])
     ref_date = pd.to_datetime(end)
     info_df["years"] = (ref_date - info_df["list_date"]).dt.days / 365.25
-    
+
     ohlcv = cache.load_market_panel(start=start, end=end)
     close = ohlcv["close"]
     ymap = info_df.set_index("symbol")["years"]
@@ -500,19 +499,19 @@ class MarketStateSlicer(Slicer):
     def slice_panel(self) -> dict[str, pd.DataFrame]:
         mkt = self.close.mean(axis=1)
         ret = mkt.pct_change()
-        
+
         states: dict[str, list[pd.Timestamp]] = {
             "trending_up": [], "trending_down": [],
             "ranging": [], "high_vol": [], "low_vol": [],
         }
-        
+
         vol = ret.rolling(20).std()
         vol_median = vol.median() if not vol.empty else 0
-        
+
         for dt in self.close.index:
             ffill_close = mkt.ffill()
             ffill_ret = ffill_close.pct_change()
-            
+
             try:
                 s = ffill_ret.loc[:dt]
                 recent = s.iloc[-self.lookback:].dropna()
@@ -526,7 +525,7 @@ class MarketStateSlicer(Slicer):
                     states["ranging"].append(dt)
             except (IndexError, KeyError):
                 states["ranging"].append(dt)
-            
+
             # 波动率状态
             try:
                 v = vol.loc[dt]
@@ -537,7 +536,7 @@ class MarketStateSlicer(Slicer):
                         states["low_vol"].append(dt)
             except (KeyError, IndexError):
                 continue
-        
+
         # Build masks
         out: dict[str, pd.DataFrame] = {}
         all_symbols = self.close.columns
@@ -574,12 +573,12 @@ class CalendarSlicer(Slicer):
         dates = self.close.index
         out: dict[str, pd.DataFrame] = {}
         all_symbols = self.close.columns
-        
+
         month_starts = []
         month_ends = []
         quarter_ends = []
         earnings = []
-        
+
         for i, dt in enumerate(dates):
             # 月初（前 5 个交易日）
             if i < 5 or dates[i - 5].month != dt.month:
@@ -588,19 +587,19 @@ class CalendarSlicer(Slicer):
             if i >= len(dates) - 5 or (i + 5 < len(dates) and dates[i + 5].month != dt.month):
                 month_ends.append(dt)
             # 季末（3/6/9/12 月最后一周）
-            if dt.month in (3, 6, 9, 12) and i >= len(dates) - 7 or                (i + 7 < len(dates) and dates[min(i + 7, len(dates)-1)].month != dt.month and dt.month in (3, 6, 9, 12)):
+            if (dt.month in (3, 6, 9, 12) and i >= len(dates) - 7) or                (i + 7 < len(dates) and dates[min(i + 7, len(dates)-1)].month != dt.month and dt.month in (3, 6, 9, 12)):
                 quarter_ends.append(dt)
             # 财报季：4月（年报）、8月（中报）、10月（三季报）
             if dt.month in (4, 8, 10):
                 earnings.append(dt)
-        
+
         labels = {
             "month_start": month_starts,
             "month_end": month_ends,
             "quarter_end": quarter_ends,
             "earnings_season": earnings,
         }
-        
+
         for label, dates_list in labels.items():
             if not dates_list:
                 continue
@@ -632,12 +631,12 @@ class MacroStateSlicer(Slicer):
         mkt = self.close.mean(axis=1)
         ret_60d = mkt.pct_change(60)
         vol_20d = mkt.pct_change().rolling(20).std()
-        
+
         out: dict[str, pd.DataFrame] = {}
         all_symbols = self.close.columns
-        
+
         states = {"bull": [], "bear": [], "easy": [], "tight": []}
-        
+
         for dt in self.close.index:
             try:
                 r60 = ret_60d.loc[dt]
@@ -645,7 +644,7 @@ class MacroStateSlicer(Slicer):
                 vol_median = vol_20d.median()
             except (KeyError, IndexError):
                 continue
-            
+
             if pd.notna(r60) and r60 > 0.10:
                 states["bull"].append(dt)
             if pd.notna(r60) and r60 < -0.10:
@@ -654,7 +653,7 @@ class MacroStateSlicer(Slicer):
                 states["easy"].append(dt)
             if pd.notna(r60) and pd.notna(v20) and vol_median > 0 and r60 < 0 and v20 > vol_median * 1.5:
                 states["tight"].append(dt)
-        
+
         for label, dates_list in states.items():
             if not dates_list:
                 continue
@@ -698,27 +697,27 @@ def build_all_slicers(start: str, end: str, n_q: int = 5, keep: list[str] | None
     def _k(name): return _keep_set is None or name in _keep_set
 
     print(f"building slicers for {start} ~ {end}...")
-    
+
     # 1. 市值桶
     print("  - market_cap_q5")
     if _k("market_cap_q5"):
         slicers["market_cap_q5"] = build_market_cap_slicer(cache, start, end, n_q=n_q)
-    
+
     # 2. 行业（需要 reference panel，延迟评估）
     print("  - industry_l1")
     if _k("industry_l1"):
         slicers["industry_l1"] = build_industry_slicer(cache)
-    
+
     # 3. 波动率桶
     print("  - vol_60d_q5")
     if _k("vol_60d_q5"):
         slicers["vol_60d_q5"] = build_volatility_slicer(cache, start, end, window=60, n_q=n_q)
-    
+
     # 4. 换手率桶
     print("  - turn_30d_q5")
     if _k("turn_30d_q5"):
         slicers["turn_30d_q5"] = build_turnover_slicer(cache, start, end, window=30, n_q=n_q)
-    
+
     # 5. 估值桩
     print("  - pb_q5")
     if _k("pb_q5"):
@@ -748,12 +747,12 @@ def build_all_slicers(start: str, end: str, n_q: int = 5, keep: list[str] | None
     print("  - price_band")
     if _k("price_band"):
         slicers["price_band"] = build_price_slicer(cache, start, end)
-    
+
     # 7. 上市时长
     print("  - listing_age")
     if _k("listing_age"):
         slicers["listing_age"] = build_listing_age_slicer(cache, start, end)
-    
+
     # 8. 指数代理（用市值 4 分位）
     print("  - cap_q4 (index proxy)")
     if _k("cap_q4"):
@@ -761,28 +760,28 @@ def build_all_slicers(start: str, end: str, n_q: int = 5, keep: list[str] | None
     if _k("market_state"):
         print("  - market_state (bull/bear)")
         slicers["market_state"] = build_market_state_slicer(cache, start, end)
-    
+
     # P1c: 2D Cross Slicers (key combinations)
     print("  - 2D_cross (market_cap x vol_60d)")
     if _k("cross_mcap_vol"):
         cap_slicer = build_market_cap_slicer(cache, start, end, n_q=n_q)
         vol_slicer = build_volatility_slicer(cache, start, end, window=60, n_q=n_q)
         slicers["cross_mcap_vol"] = CrossSlicer(cap_slicer, vol_slicer, name="cross_mcap_vol")
-    
+
     # P1d-P1f: Load ohlcv once for all market-proxy slicers
     _needs_market = any(_k(x) for x in ["market_state", "calendar", "macro_proxy"])
     if _needs_market:
         _ohlcv_mkt = cache.load_market_panel(start=start, end=end)
         _close_mkt = _ohlcv_mkt["close"]
-    
+
     print("  - market_state")
     if _k("market_state"):
         slicers["market_state"] = MarketStateSlicer(_close_mkt, name="market_state")
-    
+
     print("  - calendar")
     if _k("calendar"):
         slicers["calendar"] = CalendarSlicer(_close_mkt, name="calendar")
-    
+
     print("  - macro_proxy")
     if _k("macro_proxy"):
         slicers["macro_proxy"] = MacroStateSlicer(_close_mkt, name="macro_proxy")
@@ -796,12 +795,12 @@ def build_all_slicers(start: str, end: str, n_q: int = 5, keep: list[str] | None
 def main():
     start, end = "2026-01-01", "2026-07-31"
     slicers = build_all_slicers(start, end)
-    
+
     print("\n=== Self-test ===")
     cache = FactorCache()
     ohlcv = cache.load_market_panel(start=start, end=end)
     close = ohlcv["close"]
-    
+
     for name, s in slicers.items():
         if s is None:
             print(f"  {name}: None")

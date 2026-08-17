@@ -24,6 +24,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 # Load all factor modules
 import importlib
+
 MODULES = [
     "analysis_v2.factors.strategy_a",
     "analysis_v2.factors.strategy_a_novel",
@@ -329,7 +330,7 @@ def main():
                 a = panel_val.loc[common]
                 b = fb_val.loc[common]
                 diff = (a - b).abs()
-                print(f"\n  defense_profitability:")
+                print("\n  defense_profitability:")
                 print(f"    Common dates: {len(common)}")
                 print(f"    Panel mean:  {a.mean():+.6f}")
                 print(f"    FB mean:     {b.mean():+.6f}")
@@ -354,7 +355,7 @@ def main():
                 a = panel_val.loc[common]
                 b = fb_val.loc[common]
                 diff = (a - b).abs()
-                print(f"\n  defense_vol_abnormality:")
+                print("\n  defense_vol_abnormality:")
                 print(f"    Common dates: {len(common)}")
                 print(f"    Panel mean:  {a.mean():+.6f}")
                 print(f"    FB mean:     {b.mean():+.6f}")
@@ -381,7 +382,7 @@ def main():
                 a = panel_val.loc[common]
                 b = fb_val.loc[common]
                 diff = (a - b).abs()
-                print(f"\n  defense_vpin_5:")
+                print("\n  defense_vpin_5:")
                 print(f"    Common dates: {len(common)}")
                 print(f"    Panel mean:  {a.mean():+.6f}")
                 print(f"    FB mean:     {b.mean():+.6f}")
@@ -405,7 +406,7 @@ def main():
                 a = panel_val.loc[common]
                 b = fb_val.loc[common]
                 diff = (a - b).abs()
-                print(f"\n  defense_amount_abnormality:")
+                print("\n  defense_amount_abnormality:")
                 print(f"    Common dates: {len(common)}")
                 print(f"    Panel mean:  {a.mean():+.6f}")
                 print(f"    FB mean:     {b.mean():+.6f}")
@@ -420,7 +421,7 @@ def main():
 
     # ── Summary ──
     print(f"\n{'='*76}")
-    print(f"  总结")
+    print("  总结")
     print(f"{'='*76}")
     print(f"  Factor name mapping: {mapped}/{len(NAME_MAP)} ({100*mapped/len(NAME_MAP):.1f}%)")
     print(f"  Per-stock compute:   {ok}/{ok+fail} OK")

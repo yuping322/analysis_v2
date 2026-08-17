@@ -18,11 +18,11 @@ from __future__ import annotations
 
 import logging
 import time
+import warnings
 from typing import Any
 
 import numpy as np
 import pandas as pd
-import warnings
 
 logger = logging.getLogger("eight_dim")
 
@@ -559,7 +559,7 @@ def evaluate_eight_dimensions(
     # Print summary
     if ic_summary is not None and len(ic_summary) > 0:
         print(f"\n{'='*70}")
-        print(f"  8-DIMENSION ALPHA EVALUATION SUMMARY")
+        print("  8-DIMENSION ALPHA EVALUATION SUMMARY")
         print(f"{'='*70}")
         for _, row in ic_summary.iterrows():
             ic_val = row["ic_mean"] if not pd.isna(row["ic_mean"]) else 0.0

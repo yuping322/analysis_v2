@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 from .cost_model import DEFAULT_COSTS, TradingCosts
-from .risk_stop_loss import StopLossConfig, StopLossManager
+from .risk_stop_loss import StopLossConfig
 from .strategy_runner import execute_weights, to_backtest_result
 
 

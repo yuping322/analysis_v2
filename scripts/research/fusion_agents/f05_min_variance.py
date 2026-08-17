@@ -32,17 +32,16 @@ import logging
 import subprocess
 import time
 from datetime import datetime
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 from scipy.optimize import minimize
 from sklearn.covariance import LedoitWolf
 
 from analysis_v2.core.cli_output import header, print_table
 from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.core.factor_cache import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
 
 logging.basicConfig(
     level=logging.WARNING, format="%(levelname)s | %(name)s | %(message)s"
@@ -158,7 +157,7 @@ def _min_variance_weights(ls_train: pd.DataFrame,
     df = df.fillna(col_means)
     X = df.values
     if X.shape[0] < 5:
-        return {k: 1.0 / n for k in factors}
+        return dict.fromkeys(factors, 1.0 / n)
 
     try:
         lw = LedoitWolf()
@@ -166,7 +165,7 @@ def _min_variance_weights(ls_train: pd.DataFrame,
         cov = lw.covariance_
     except Exception as e:
         logger.warning("Ledoit-Wolf fail: %s — fallback equal", e)
-        return {k: 1.0 / n for k in factors}
+        return dict.fromkeys(factors, 1.0 / n)
 
     cov = (cov + cov.T) / 2  # 强制对称
 
@@ -304,7 +303,7 @@ def _metrics(daily_ret: pd.Series) -> dict[str, float]:
     return {
         "ann_ret": ann_ret, "ann_vol": ann_vol, "sharpe": sharpe,
         "max_dd": max_dd, "calmar": calmar, "monthly_win": win,
-        "n_days": int(n), "n_months": int(len(monthly)),
+        "n_days": int(n), "n_months": len(monthly),
     }
 
 
@@ -407,7 +406,7 @@ def run() -> dict:
 
         per_reb_stats.append({
             "date": pd.Timestamp(d).strftime("%Y-%m-%d"),
-            "n_train": int(len(train_data)),
+            "n_train": len(train_data),
             "w_equal": {k: round(bw[k], 4) for k in factors},
             "w_min_var": {k: round(mw[k], 4) for k in factors},
         })

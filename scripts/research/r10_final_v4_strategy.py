@@ -10,9 +10,15 @@ Output: data_cache/temp/reports/r10_final_v4/report.md
 """
 from __future__ import annotations
 
-import json, time, warnings
+import json
+import time
+import warnings
 from pathlib import Path
-import duckdb, numpy as np, pandas as pd
+
+import duckdb
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 
 START, END = "2020-01-01", "2026-06-30"
@@ -186,14 +192,14 @@ def bt(etf_c, st_c, i2s, hs_p, name, use_a=True, use_reversal=False, north_gate=
             m=EM.get(e,"__e__")
             if isinstance(m,list):
                 for ind in m:
-                    si=[s for s in i2s.get(ind,[]) if s in hs and s in sc and (not use_a or use_a and s in act_a.columns and act_a.loc[y,s])]
+                    si=[s for s in i2s.get(ind,[]) if s in hs and s in sc and (not use_a or (use_a and s in act_a.columns and act_a.loc[y,s]))]
                     if len(si)<MIN_I: continue
                     if not use_a: np_.append((e,ew/len(m))); break
                     sc_=sorted([(s,ss.loc[y,s]) for s in si],key=lambda x:x[1] if pd.notna(x[1]) else -1e9,reverse=True)
                     iw=ew/len(m); sw_=iw/len(sc_[:AN])
                     for s,_ in sc_[:AN]: np_.append((s,sw_))
             elif m=="__b__":
-                ca=[s for s in cur if s in sc and (not use_a or use_a and s in act_a.columns and act_a.loc[y,s])]
+                ca=[s for s in cur if s in sc and (not use_a or (use_a and s in act_a.columns and act_a.loc[y,s]))]
                 if not ca: np_.append((e,ew)); continue
                 if not use_a: np_.append((e,ew)); continue
                 sc_=sorted([(s,ss.loc[y,s]) for s in ca],key=lambda x:x[1] if pd.notna(x[1]) else -1e9,reverse=True)
@@ -201,7 +207,7 @@ def bt(etf_c, st_c, i2s, hs_p, name, use_a=True, use_reversal=False, north_gate=
                 for s,_ in sc_[:BRD]: np_.append((s,sw_))
             elif m in ("__e__","__c__"): np_.append((e,ew))
             else:
-                si=[s for s in i2s.get(m,[]) if s in hs and s in sc and (not use_a or use_a and s in act_a.columns and act_a.loc[y,s])]
+                si=[s for s in i2s.get(m,[]) if s in hs and s in sc and (not use_a or (use_a and s in act_a.columns and act_a.loc[y,s]))]
                 if len(si)<MIN_I or not use_a: np_.append((e,ew)); continue
                 sc_=sorted([(s,ss.loc[y,s]) for s in si],key=lambda x:x[1] if pd.notna(x[1]) else -1e9,reverse=True)
                 sw_=ew/len(sc_[:AN])
@@ -343,7 +349,7 @@ if __name__=="__main__":
     report_lines.append("- **ETF scoring:** `cs()` = momentum × R² of log-price regression (20d) + vol penalty (30% weight)")
     report_lines.append("- **Stock scoring (Alpha layer):** momentum `cs()` OR reversal `-close.pct_change(20)` by variant")
     report_lines.append("- **Rebalance:** Monthly end-of-month, equal-weight top-3 ETFs; stock alpha allocated per industry")
-    report_lines.append("- **北向 gate:** 3d cumulative north net inflow ≥ 0 = gate open; < 0 = all to 511880.SH (money market)")  
+    report_lines.append("- **北向 gate:** 3d cumulative north net inflow ≥ 0 = gate open; < 0 = all to 511880.SH (money market)")
     report_lines.append(f"- **Costs:** commission {COMM:.1%} + stock slippage {SLIP_S:.1%} / ETF slippage {SLIP_E:.1%} + stamp {STAMP:.1%} (stocks only)")
     report_lines.append("- **HS300 proxy:** Rolling PIT composition via `circulating_market_cap` at semi-annual reconstitution dates")
     report_lines.append("")
@@ -448,7 +454,7 @@ if __name__=="__main__":
         for period, pname in [("f","Full"),("is","IS"),("oos","OOS")]:
             delta_sp = has_gate[period]["sp"] - no_gate[period]["sp"]
             delta_ar = has_gate[period]["ar"] - no_gate[period]["ar"]
-            report_lines.append(f"- **{configs[keys.index(k)][0]}** vs {configs[keys.index(ck)][0]} ({pname}): " + \
+            report_lines.append(f"- **{configs[keys.index(k)][0]}** vs {configs[keys.index(ck)][0]} ({pname}): " \
                                f"ΔSharpe={delta_sp:+.2f}, ΔAR={delta_ar:+.2%}")
 
     report_lines.append("\n## Reversal Effect\n")
@@ -460,11 +466,11 @@ if __name__=="__main__":
         for period, pname in [("f","Full"),("is","IS"),("oos","OOS")]:
             delta_sp = rev[period]["sp"] - mom[period]["sp"]
             delta_ar = rev[period]["ar"] - mom[period]["ar"]
-            report_lines.append(f"- **{configs[keys.index(k)][0]}** vs {configs[keys.index(ck)][0]} ({pname}): " + \
+            report_lines.append(f"- **{configs[keys.index(k)][0]}** vs {configs[keys.index(ck)][0]} ({pname}): " \
                                f"ΔSharpe={delta_sp:+.2f}, ΔAR={delta_ar:+.2%}")
 
     # Conclusion
-    report_lines.append(f"\n## Recommendation\n")
+    report_lines.append("\n## Recommendation\n")
 
     # Use IS and OOS jointly
     oos_sp_rank = sorted(keys, key=lambda k: results[k]["oos"]["sp"], reverse=True)
@@ -478,9 +484,9 @@ if __name__=="__main__":
     report_lines.append(f"**Combined score (IS + 0.5×OOS):** {combined_str}")
     winner = combined[0]
     winner_label = configs[keys.index(winner)][0]
-    report_lines.append(f"")
+    report_lines.append("")
     report_lines.append(f"### **Winner: {winner_label} (variant {winner})**")
-    report_lines.append(f"")
+    report_lines.append("")
     w_results = results[winner]
     report_lines.append(f"- Full: AR={w_results['f']['ar']:.2%}, Sharpe={w_results['f']['sp']:.2f}, MDD={w_results['f']['mdd']:.2%}, Calmar={w_results['f']['cl']:.2f}")
     report_lines.append(f"- IS (2020-2024): AR={w_results['is']['ar']:.2%}, Sharpe={w_results['is']['sp']:.2f}")
@@ -492,12 +498,12 @@ if __name__=="__main__":
     ar_improvement = winner_ar / base_ar_best - 1 if base_ar_best != 0 else float("inf")
     sp_improvement = winner_sp / sp_base - 1 if sp_base != 0 else float("inf")
     is_sig = "YES" if winner_sp > sp_base * 1.1 else "NO"
-    report_lines.append(f"")
+    report_lines.append("")
     report_lines.append(f"**vs Baseline (A):** AR {ar_improvement:+.1%}, Sharpe {sp_improvement:+.1%}")
     report_lines.append(f"**Significantly better than baseline?** {is_sig} (threshold: +10% Sharpe)")
 
     # Gate stats
-    report_lines.append(f"\n## Gate Statistics\n")
+    report_lines.append("\n## Gate Statistics\n")
     report_lines.append(f"- Window: {NORTH_DAYS}d cumulative north net inflow")
     gate_closed_pct = (~north_gate).mean()
     report_lines.append(f"- Gate closed {gate_closed_pct:.1%} of trading days")

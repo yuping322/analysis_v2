@@ -5,16 +5,15 @@ import json
 import logging
 import pathlib
 import tempfile
-from datetime import datetime
-from typing import Any
-
-import numpy as np
-import pandas as pd
 
 # Lazy imports (domain modules loaded on demand, not at module level)
 # See individual _cmd_* functions for import
 from dataclasses import asdict, dataclass, field
-from typing import Literal
+from datetime import datetime
+from typing import Any, Literal
+
+import numpy as np
+import pandas as pd
 
 # ── 评估输出证书类型 ─────────────────────────────────────
 CertificateStatus = Literal["pass", "weak", "fail"]
@@ -62,7 +61,7 @@ class BatchEvaluationReport:
         cls,
         certificates: list[FactorEvaluationCertificate],
         metadata: dict[str, Any] | None = None,
-    ) -> "BatchEvaluationReport":
+    ) -> BatchEvaluationReport:
         return cls(
             certificates=certificates,
             n_candidates=len(certificates),
@@ -90,19 +89,19 @@ def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
         FactorStrategyConfig,
         run_factor_strategy_backtest,
     )
-    from analysis_v2.evaluation.statistics.candidate import FactorCandidate
-    from analysis_v2.evaluation.statistics.audit.eval_directory import EvalDirectory
+    from analysis_v2.core.panel import build_factor_panel
+    from analysis_v2.evaluation.protocol.package import (
+        CertificatePackage,
+        PackageIO,
+    )
     from analysis_v2.evaluation.reporting.oos_certificate import (
         OOSGateConfig,
         OOSValidationConfig,
         generate_oos_certificate,
     )
-    from analysis_v2.evaluation.protocol.package import (
-        CertificatePackage,
-        PackageIO,
-    )
-    from analysis_v2.core.panel import build_factor_panel
     from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
+    from analysis_v2.evaluation.statistics.audit.eval_directory import EvalDirectory
+    from analysis_v2.evaluation.statistics.candidate import FactorCandidate
     from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
 
     eval_dir = EvalDirectory(args.eval_root) if args.eval_root else None
@@ -598,7 +597,7 @@ def _cmd_baseline(args: argparse.Namespace) -> int:
     print("Universe: ZZ800 (PIT) | Neutralize: [log_market_cap, sw_industry_l1]")
     print("Rebalance: monthly | Portfolio: Top 50 equal-weight long-only")
     print("Benchmark: 中证800全收益 | Cost: v1 protocol")
-    print("")
+    print()
 
     # 构建三个因子规格
     baseline_spec = FactorSpec(
@@ -611,7 +610,7 @@ def _cmd_baseline(args: argparse.Namespace) -> int:
     cert = evaluator.evaluate(baseline_spec, record=True)
 
     # 展示 BASELINE-1 四数
-    print("")
+    print()
     print(f"BASELINE-1 Certificate: {getattr(cert, 'status', '?')}")
     print(f"  Annualized Excess: {getattr(cert, 'annualized_excess', 'N/A'):>8s}")
     print(f"  IR:                {getattr(cert, 'ir', 'N/A'):>8s}")
@@ -628,6 +627,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     """快速粗筛因子——从缓存加载面板评估，不写账本，结果不具证据效力。"""
     import logging
     from pathlib import Path
+
     from analysis_v2.core.config import CACHE_DIR as _CACHE_DIR
     from analysis_v2.evaluation.pipeline.loader import DataLoader
     from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
@@ -772,7 +772,11 @@ def _cmd_comprehensive(args: argparse.Namespace) -> int:
     from datetime import timezone as _tz
 
     from analysis_v2.core.config import TEMP_EVALUATION_DIR as _EVAL_DIR
-    from analysis_v2.core.run_context import has_run_context, init_run_context, get_run_context
+    from analysis_v2.core.run_context import (
+        get_run_context,
+        has_run_context,
+        init_run_context,
+    )
 
     if not has_run_context():
         init_run_context(domain="eval", command="comprehensive")

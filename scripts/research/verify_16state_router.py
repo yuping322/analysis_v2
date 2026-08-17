@@ -90,8 +90,9 @@ def detect_regime(
 # ── Data loading ──
 
 def load_index_close() -> pd.Series:
-    import pyarrow.parquet as pq
     from pathlib import Path
+
+    import pyarrow.parquet as pq
 
     base = Path("data_cache/market_data/daily/index_daily")
     s_dt, e_dt = pd.to_datetime(START), pd.to_datetime(END)

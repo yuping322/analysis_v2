@@ -65,6 +65,6 @@ def test_all_strategies_pass_p0_validation() -> None:
             from analysis_v2.strategies.config import StrategyMeta
 
             replace(meta)  # triggers __post_init__
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             bad.append((name, str(e)))
     assert not bad, f"Strategies failing P0 validation: {bad}"

@@ -13,7 +13,9 @@ scripts/compute_all_defense_factors.py exactly.
 Exits with code 0 only if all comparisons pass within tolerance.
 """
 
-import sys, time, math
+import math
+import sys
+import time
 from pathlib import Path
 
 import numpy as np

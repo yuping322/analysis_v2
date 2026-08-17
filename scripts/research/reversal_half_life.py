@@ -14,23 +14,23 @@ Output: data_cache/temp/reports/reversal_half_life/report.md
 
 from __future__ import annotations
 
-import json
 import logging
 import time
 import warnings
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 from scipy.optimize import curve_fit
 
-from analysis_v2.core.factor_cache import FactorCache
 from analysis_v2.core.config import TEMP_REPORTS_DIR
-from analysis_v2.core.ic_core import cross_sectional_ic, ic_summary
-from analysis_v2.evaluation.unified import FactorEval
+from analysis_v2.core.factor_cache import FactorCache
+from analysis_v2.core.ic_core import cross_sectional_ic
 
 warnings.filterwarnings("ignore")
 logger = logging.getLogger(__name__)

@@ -12,9 +12,17 @@ S2+S1 隔日打板策略 — 真实可信回测 v5.
 
 输出: data_cache/temp/research/s2_bt_v5_<ts>/
 """
-import json, os, sys, time, warnings
+import json
+import os
+import sys
+import time
+import warnings
 from pathlib import Path
-import duckdb, numpy as np, pandas as pd
+
+import duckdb
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 os.chdir(str(p:=Path('/Users/fengzhi/Downloads/git2/analysis_v2')))
 sys.path.insert(0,str(p))
@@ -153,12 +161,11 @@ def bt(df, s1, lb, *, buyable_filter=False, ft_min=0, sort_by='fd_amount',
             g_buyable = g_buyable.sort_values(sort_by, ascending=False).head(top_k)
             skipped_buyable += before - len(g_buyable)
             top = g_buyable
+        elif sort_by == 'sq':
+            g['sq'] = g.apply(sq_val, axis=1)
+            top = g.sort_values('sq', ascending=False).head(max(1, len(g)//5))
         else:
-            if sort_by == 'sq':
-                g['sq'] = g.apply(sq_val, axis=1)
-                top = g.sort_values('sq', ascending=False).head(max(1, len(g)//5))
-            else:
-                top = g.sort_values(sort_by, ascending=False).head(max(1, len(g)//5))
+            top = g.sort_values(sort_by, ascending=False).head(max(1, len(g)//5))
 
         k = len(top)
         if k == 0:
@@ -255,7 +262,7 @@ def main():
     res.sort(key=lambda x: -x['sh'])
 
     print(f"\n{'='*140}")
-    print(f"  S2+S1 真实可信回测 v5 (修复6大问题, Sharpe=mean/std*sqrt(252))")
+    print("  S2+S1 真实可信回测 v5 (修复6大问题, Sharpe=mean/std*sqrt(252))")
     print(f"  成本: 买0.005+0.0003 + 卖0.001+0.0003 = {CST:.4f} ({CST*100:.2f}%)")
     print(f"  起始: {IC:,} 单只最低: {MP:,} T+1开盘>={ONE_WORD_MAX_GAP*100:.0f}%视为买不到")
     print(f"{'='*140}")
@@ -267,7 +274,7 @@ def main():
               f"{r['wr']*100:>3.0f}% {ir*100:>2.0f}% {r['adr']*100:>7.3f}% "
               f"{r['fc']/1e4:>7.0f}万 {r['ll']:>3} {r['skipped_s1']:>5} {r['skipped_buyable']:>5}")
 
-    print(f"\n  Top 3 详细:")
+    print("\n  Top 3 详细:")
     for r in res[:3]:
         print(f"\n  [{r['lb']}]")
         print(f"    总收益 {r['tr']*100:.1f}% | 年化 {r['ar']*100:.1f}% | Sharpe {r['sh']:.2f}")
@@ -327,7 +334,7 @@ def main():
 
     jobj = dict(
         meta=dict(
-            n=int(len(df)), nd=int(df['d'].nunique()),
+            n=len(df), nd=int(df['d'].nunique()),
             range=[str(df['d'].min().date()), str(df['d'].max().date())],
             cost=CST, initial=IC, min_pos=MP,
             s1=dict(

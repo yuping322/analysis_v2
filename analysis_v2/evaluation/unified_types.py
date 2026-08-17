@@ -27,7 +27,6 @@ from pydantic import BaseModel, Field, model_validator
 
 from analysis_v2.core.eval_config import QualityGateConfig
 
-
 # ═══════════════════════════════════════════════════════════════
 # 统一输入
 # ═══════════════════════════════════════════════════════════════
@@ -61,8 +60,9 @@ class FactorSpec:
 
     def resolve(self) -> Any:
         """将 spec 解析为 factor_data (pd.DataFrame, date×symbol)。"""
-        import pandas as pd
         from datetime import date, timedelta
+
+        import pandas as pd
 
         # 默认日期范围：近 3 个月
         _end = self.end or date.today().isoformat()
@@ -94,9 +94,9 @@ class FactorSpec:
             ohlcv = cache.load_market_panel(_start, _end)
             if not ohlcv:
                 raise ValueError(
-                    f"FactorCache.load_market_panel() returned empty data. "
-                    f"This usually means cache is not available. "
-                    f"Run `analysis-v2 data sync daily` to populate."
+                    "FactorCache.load_market_panel() returned empty data. "
+                    "This usually means cache is not available. "
+                    "Run `analysis-v2 data sync daily` to populate."
                 )
             df = ohlcv["close"].copy()  # placeholder; expression engine reads from multi-col df
             # Build a flat (long) frame compatible with the expression evaluator
@@ -328,7 +328,7 @@ class UnifiedConfig(BaseModel):
     protocol_version: str | None = None
 
     @classmethod
-    def from_protocol(cls, version: str = "v1", **overrides: Any) -> "UnifiedConfig":
+    def from_protocol(cls, version: str = "v1", **overrides: Any) -> UnifiedConfig:
         """从冻结的 EvalProtocol（protocol/<version>.yaml）构造运行时配置。
 
         这是 Gate 阈值的唯一来源：train/test/embargo 窗口、DSR 阈值、FDR alpha/method、
@@ -365,7 +365,7 @@ class UnifiedConfig(BaseModel):
         return cls(gate_configs=merged, protocol_version=version, **overrides)
 
     @model_validator(mode='after')
-    def _sync_periods(self) -> 'UnifiedConfig':
+    def _sync_periods(self) -> UnifiedConfig:
         """同步 periods 与 quality_gate.ic.return_horizons。
 
         - 若调用方显式传了 periods 但没传 quality_gate，把 periods 同步到 quality_gate。

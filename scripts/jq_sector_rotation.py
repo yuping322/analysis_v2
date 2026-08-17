@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 行业动量轮动策略 — 基于申万一级行业
 聚宽（JoinQuant）平台可运行版本
@@ -20,7 +19,6 @@
 回测区间建议：2018-01-01 ~ 2026-06-01
 """
 
-import numpy as np
 import pandas as pd
 from jqdata import *
 
@@ -58,7 +56,7 @@ def rebalance(context):
     # 1. 获取申万一级行业列表
     industries = get_industries(name="sw_l1", date=today)
     if industries is None or industries.empty:
-        log.warn("无法获取行业列表")
+        log.warning("无法获取行业列表")
         return
     log.info("申万一级行业数：%s", len(industries))
 
@@ -88,7 +86,7 @@ def rebalance(context):
                 panel=False,
             )
         except Exception as e:
-            log.warn("获取 %s 行情失败: %s", ind_code, e)
+            log.warning("获取 %s 行情失败: %s", ind_code, e)
             continue
 
         if price_df is None or price_df.empty:
@@ -112,7 +110,7 @@ def rebalance(context):
         ind_stock_scores[ind_code] = stock_mom
 
     if len(ind_scores) == 0:
-        log.warn("所有行业数据均不可用")
+        log.warning("所有行业数据均不可用")
         return
 
     # 3. 选择 top N 行业
@@ -131,7 +129,7 @@ def rebalance(context):
         selected_stocks.extend(top_stocks)
 
     if len(selected_stocks) == 0:
-        log.warn("未选中任何股票")
+        log.warning("未选中任何股票")
         return
 
     # 5. 执行调仓

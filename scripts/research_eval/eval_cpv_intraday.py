@@ -251,7 +251,7 @@ def main():
         # Phase 2: Compute CPV and IC
         print(f"\n[Phase 2] Computing 1-min CPV from {len(df_intra)} intraday rows...")
         cpv_wide = _compute_cpv_intraday(df_intra, window=5)
-        logger.info("Intraday CPV: %d dates x %d symbols", 
+        logger.info("Intraday CPV: %d dates x %d symbols",
                     len(cpv_wide) if cpv_wide is not None else 0,
                     cpv_wide.shape[1] if cpv_wide is not None else 0)
 

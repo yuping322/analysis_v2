@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """快速打印 unified comparison 结果 — 避开超时."""
-from pathlib import Path
 import json
+from pathlib import Path
 
 path = Path("data_cache/temp/research/unified_strategy_comparison/result.json")
 if not path.exists():

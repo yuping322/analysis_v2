@@ -22,8 +22,7 @@ from __future__ import annotations
 
 import json
 import logging
-import os
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -299,7 +298,7 @@ tr:hover {{ background: #1e293b; }}
         return path
 
     @classmethod
-    def load_state(cls, path: str) -> "FactorMomentumMonitor":
+    def load_state(cls, path: str) -> FactorMomentumMonitor:
         """Load monitor state from JSON."""
         with open(path) as f:
             data = json.load(f)

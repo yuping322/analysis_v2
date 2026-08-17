@@ -22,9 +22,15 @@ Output: data_cache/temp/reports/r10_final_strategy/report.md
 """
 from __future__ import annotations
 
-import json, time, warnings
+import json
+import time
+import warnings
 from pathlib import Path
-import duckdb, numpy as np, pandas as pd
+
+import duckdb
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 
 START, END = "2020-01-01", "2026-06-30"
@@ -249,14 +255,14 @@ def bt(etf_c, st_c, i2s, hs_p, name,
             m=EM.get(e,"__e__")
             if isinstance(m,list):
                 for ind in m:
-                    si=[s for s in i2s.get(ind,[]) if s in hs and s in sc and (not use_alpha or use_alpha and s in act_a.columns and act_a.loc[y,s])]
+                    si=[s for s in i2s.get(ind,[]) if s in hs and s in sc and (not use_alpha or (use_alpha and s in act_a.columns and act_a.loc[y,s]))]
                     if len(si)<MIN_I: continue
                     if not use_alpha: np_.append((e,ew/len(m))); break
                     sc_=sorted([(s,ss.loc[y,s]) for s in si],key=lambda x:x[1] if pd.notna(x[1]) else -1e9,reverse=True)
                     iw=ew/len(m); sw_=iw/len(sc_[:AN])
                     for s,_ in sc_[:AN]: np_.append((s,sw_))
             elif m=="__b__":
-                ca=[s for s in cur if s in sc and (not use_alpha or use_alpha and s in act_a.columns and act_a.loc[y,s])]
+                ca=[s for s in cur if s in sc and (not use_alpha or (use_alpha and s in act_a.columns and act_a.loc[y,s]))]
                 if not ca: np_.append((e,ew)); continue
                 if not use_alpha: np_.append((e,ew)); continue
                 sc_=sorted([(s,ss.loc[y,s]) for s in ca],key=lambda x:x[1] if pd.notna(x[1]) else -1e9,reverse=True)
@@ -264,7 +270,7 @@ def bt(etf_c, st_c, i2s, hs_p, name,
                 for s,_ in sc_[:BRD]: np_.append((s,sw_))
             elif m in ("__e__","__c__"): np_.append((e,ew))
             else:
-                si=[s for s in i2s.get(m,[]) if s in hs and s in sc and (not use_alpha or use_alpha and s in act_a.columns and act_a.loc[y,s])]
+                si=[s for s in i2s.get(m,[]) if s in hs and s in sc and (not use_alpha or (use_alpha and s in act_a.columns and act_a.loc[y,s]))]
                 if len(si)<MIN_I or not use_alpha: np_.append((e,ew)); continue
                 sc_=sorted([(s,ss.loc[y,s]) for s in si],key=lambda x:x[1] if pd.notna(x[1]) else -1e9,reverse=True)
                 sw_=ew/len(sc_[:AN])
@@ -540,8 +546,8 @@ if __name__=="__main__":
     best_ar_var=max(keys,key=lambda k: results[k]["f"]["ar"])
     best_sp_var=max(keys,key=lambda k: results[k]["f"]["sp"])
     best_cal_var=max(keys,key=lambda k: results[k]["f"]["cl"])
-    L.append(f"| Metric | Winner | Value | vs Baseline (A) |")
-    L.append(f"|--------|--------|------:|----------------:|")
+    L.append("| Metric | Winner | Value | vs Baseline (A) |")
+    L.append("|--------|--------|------:|----------------:|")
     b_ar=results["A"]["f"]["ar"]; b_sp=results["A"]["f"]["sp"]; b_mdd=results["A"]["f"]["mdd"]; b_cl=results["A"]["f"]["cl"]
     for metric,wd,var in [("AR",results[best_ar_var]["f"]["ar"],best_ar_var),("Sharpe",results[best_sp_var]["f"]["sp"],best_sp_var),("Calmar",results[best_cal_var]["f"]["cl"],best_cal_var)]:
         ref={"AR":b_ar,"Sharpe":b_sp,"Calmar":b_cl}[metric]
@@ -557,7 +563,7 @@ if __name__=="__main__":
     L.append("|---------|--------|--------|")
     L.append("| ETF momentum works | ✅ Confirmed | `cs()` 20d slope×R² on 27-ETF pool gives consistent positive IC, positive Sharpe |")
     L.append("| 个股 reversal > momentum | ✅ Confirmed | Variant C (reversal) beats B (momentum stock scoring) in most periods |")
-    L.append(f"| RSRS gate partial | ⚠️ Replicated | D vs C: D maxDD vs C maxDD. Confirms RSRS reduces DD but costs AR |")
+    L.append("| RSRS gate partial | ⚠️ Replicated | D vs C: D maxDD vs C maxDD. Confirms RSRS reduces DD but costs AR |")
     L.append("| 北向 gate mixed | ⚠️ Replicated | E (north gate) vs B (no gate): Sharpe impact depends on period |")
     L.append("| Pure Beta > Beta+Alpha | ⚠️ Replicated | A vs B: stock alpha layer often degrades Sharpe |")
     L.append("| Industry rotation works | ✅ Confirmed | ETF→industry→stock pipeline provides diversification |")

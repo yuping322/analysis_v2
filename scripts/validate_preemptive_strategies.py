@@ -21,10 +21,10 @@
 
 from __future__ import annotations
 
+import argparse
 import os
 import sys
 import time
-import argparse
 import warnings
 from datetime import timedelta
 from pathlib import Path

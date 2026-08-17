@@ -13,7 +13,6 @@ from __future__ import annotations
 import json
 import logging
 import sys
-from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -27,6 +26,7 @@ sys.path.insert(0, str(_PROJECT))
 
 from analysis_v2.core.ic_core import cross_sectional_ic
 from analysis_v2.factors import FactorRegistry
+
 
 # ---- Local helpers ----
 def _load_stock_wide(start: str | None = None, end: str | None = None):
@@ -145,7 +145,7 @@ def run(days: int = DEFAULT_ROLLING_DAYS, dry_run: bool = False) -> None:
         dry_run: if True, print result but do not modify config
     """
     print("=" * 70)
-    print(f"  PRP Sign-Flip Monitor")
+    print("  PRP Sign-Flip Monitor")
     print(f"  Rolling window: {days} trading days")
     print(f"  IS IC(h=5) = {IS_IC_H5:+.4f}")
     print("=" * 70)

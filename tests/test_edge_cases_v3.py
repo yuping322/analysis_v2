@@ -114,12 +114,15 @@ class TestDefenseMacroEdgeCases:
                 d = base / sub / "date=20260601"
                 d.mkdir(parents=True)
                 pd.DataFrame({"val": [1.0]}).to_parquet(d / "data.parquet")
-            with patch("analysis_v2.factors.defense_macro.FACTOR_CACHE_DIR",
-                       Path(tmp) / "market_data"):
-                a1 = _load_macro_panel("bond_yield", cols=["val"])
-                b1 = _load_macro_panel("shibor_rate", cols=["val"])
-                if a1 is None or b1 is None:
-                    pytest.skip("macro cache returned None (path format mismatch)")
+            # 不再 patch FACTOR_CACHE_DIR：defense_macro 已改走
+            # FactorCache().load_meta_panel()，模块里没有这个名字了（patch
+            # 它本来也影响不到加载路径）。
+            a1 = _load_macro_panel("bond_yield", cols=["val"])
+            b1 = _load_macro_panel("shibor_rate", cols=["val"])
+            if a1 is None or b1 is None:
+                pytest.skip("macro cache returned None (path format mismatch)")
+            assert a1 is not b1
+            assert set(_MACRO_CACHE) == {"bond_yield:val", "shibor_rate:val"}
 
 
 # ══════════════════════════════════════════════════════════════════

@@ -249,9 +249,9 @@ def _to_theme_format(sym: str) -> str:
     """Convert market data format (600900.sh) to theme format (600900.XSHG)"""
     if sym.endswith('.sh'):
         return sym[:-3] + '.XSHG'
-    elif sym.endswith('.sz'):
+    if sym.endswith('.sz'):
         return sym[:-3] + '.XSHE'
-    elif sym.endswith('.bj'):
+    if sym.endswith('.bj'):
         return sym[:-3] + '.BJ'
     return sym
 
@@ -262,7 +262,7 @@ def validate_stocks(stocks_map: dict[str, list[str]]) -> dict[str, list[str]]:
     chunk_size = 500
     for sym in stocks_map.values():
         all_symbols_raw.update(sym)
-    
+
     # Convert to market format for lookup
     to_market = {}
     for sym in all_symbols_raw:
@@ -274,11 +274,11 @@ def validate_stocks(stocks_map: dict[str, list[str]]) -> dict[str, list[str]]:
         elif sym.endswith('.BJ'):
             m = sym[:-3] + '.bj'
         to_market[sym] = m
-    
+
     # Batch query
     market_syms_list = list(to_market.values())
     logger.info(f"验证 {len(market_syms_list)} 只股票...")
-    
+
     try:
         placeholders = ", ".join(f"'{s}'" for s in market_syms_list)
         existing = set()
@@ -290,10 +290,10 @@ def validate_stocks(stocks_map: dict[str, list[str]]) -> dict[str, list[str]]:
     except Exception as e:
         logger.warning(f"验证查询失败: {e}")
         existing = set(market_syms_list)  # be lenient
-    
+
     # Build reverse lookup: market symbol → theme symbol
     market_to_theme = {v: k for k, v in to_market.items()}
-    
+
     validated = {}
     for concept, syms in stocks_map.items():
         valid = []
@@ -307,14 +307,14 @@ def validate_stocks(stocks_map: dict[str, list[str]]) -> dict[str, list[str]]:
             logger.info(f"  {concept}: {len(valid)}/{len(syms)} 通过验证 ({len(syms)-len(valid)} 只不在市场数据中)")
         else:
             logger.info(f"  {concept}: {len(valid)}/{len(syms)} 全部通过")
-    
+
     return validated
 
 def populate_json(validated: dict[str, list[str]], json_path: Path):
     """将验证后的概念股写入 JSON 文件"""
     with open(json_path) as f:
         data = json.load(f)
-    
+
     updated = 0
     for item in data:
         name = item["name"]
@@ -323,7 +323,7 @@ def populate_json(validated: dict[str, list[str]], json_path: Path):
             item["source"] = "hardcoded_concept"
             updated += 1
             logger.info(f"  ✅ {name}: 填充 {len(validated[name])} 只")
-    
+
     # Also check for themes that are in validated but not in JSON
     json_names = {d["name"] for d in data}
     for name in validated:
@@ -337,26 +337,26 @@ def populate_json(validated: dict[str, list[str]], json_path: Path):
             })
             updated += 1
             logger.info(f"  ➕ {name}: 新增 {len(validated[name])} 只")
-    
+
     with open(json_path, "w") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
-    
+
     logger.info(f"写入 {json_path} (更新 {updated} 个主题)")
     return updated
 
 def main():
     logger.info("=== 概念主题填充器 ===")
-    
+
     # Step 1: Validate stocks
     validated = validate_stocks(_CONCEPT_STOCKS)
-    
+
     found = sum(1 for v in validated.values() if len(v) > 0)
     total = sum(len(v) for v in validated.values())
     logger.info(f"验证结果: {found}/{len(validated)} 主题有有效股票, 共 {total} 只")
-    
+
     # Step 2: Write to JSON
     n = populate_json(validated, THEME_JSON)
-    
+
     # Step 3: Verify
     with open(THEME_JSON) as f:
         data = json.load(f)
@@ -365,7 +365,7 @@ def main():
         logger.warning(f"仍有 {len(still_empty)} 个空主题: {still_empty}")
     else:
         logger.info("🎉 全部主题已填充!")
-    
+
     print(f"\n更新统计: {n} 个主题, {total} 只股票")
     print(f"JSON 文件: {THEME_JSON}")
 

@@ -9,9 +9,14 @@
 
 输出: output/etf_alpha_final/
 """
-import json, time, warnings
+import json
+import time
+import warnings
 from pathlib import Path
-import numpy as np, pandas as pd, duckdb
+
+import duckdb
+import numpy as np
+import pandas as pd
 
 warnings.filterwarnings("ignore")
 START, END = "2020-06-01", "2026-06-30"
@@ -135,6 +140,7 @@ with open(OUT/"result.json","w") as f:
 
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+
 fig,ax=plt.subplots(figsize=(12,6))
 ax.plot(n.index,n.values,label="ETF+Alpha (止损10%)",lw=1.5)
 ax.plot(bn.index,bn.values/bn.iloc[0],label="HS300 ETF",alpha=0.7,color="gray")

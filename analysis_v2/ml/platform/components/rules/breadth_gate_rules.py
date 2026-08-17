@@ -11,9 +11,8 @@ Used by Strat12_BreadthGatedPosition and any component that needs market-width g
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-import numpy as np
 import pandas as pd
 
 from analysis_v2.core.component import ComponentBase, ComponentMeta, Lifecycle
@@ -91,8 +90,7 @@ _HS300_SYMBOLS = {
     "600029.sh", "600030.sh", "600031.sh", "600036.sh", "600038.sh",
     "600039.sh", "600048.sh", "600050.sh", "600061.sh", "600062.sh",
     "600063.sh", "600064.sh", "600066.sh", "600068.sh", "600072.sh",
-    "600073.sh", "600074.sh", "600079.sh", "600085.sh", "600085.sh",
-    "600086.sh", "600089.sh", "600093.sh", "600094.sh", "600096.sh",
+    "600073.sh", "600074.sh", "600079.sh", "600085.sh", "600086.sh", "600089.sh", "600093.sh", "600094.sh", "600096.sh",
     "600104.sh", "600105.sh", "600109.sh", "600110.sh", "600111.sh",
     "600115.sh", "600118.sh", "600123.sh", "600125.sh", "600126.sh",
     "600127.sh", "600129.sh", "600132.sh", "600136.sh", "600138.sh",
@@ -219,8 +217,7 @@ _HS300_SYMBOLS = {
     "601025.sh", "601026.sh", "601028.sh", "601029.sh", "601030.sh",
     "601031.sh", "601033.sh", "601035.sh", "601036.sh", "601038.sh",
     "601039.sh", "601058.sh", "601066.sh", "601077.sh", "601088.sh",
-    "601089.sh", "601088.sh", "601089.sh", "601088.sh", "601089.sh",
-    "601088.sh", "601088.sh", "601089.sh", "601088.sh",
+    "601089.sh",
 }
 
 _HS300_KNOWN = {s.lower() for s in _HS300_SYMBOLS}
@@ -351,7 +348,7 @@ class HS300BreadthComponent(ComponentBase):
         if self.rolling_window > 0 and len(self._breadth_history) > self.rolling_window:
             self._breadth_history = self._breadth_history[-self.rolling_window:]
 
-    def __call__(self, ctx: "Context") -> pd.DataFrame:
+    def __call__(self, ctx: Context) -> pd.DataFrame:
         close = ctx.panel("close")
         if close is None or close.empty:
             return pd.DataFrame()
@@ -396,6 +393,6 @@ class HS300BreadthComponent(ComponentBase):
 __all__ = [
     "HS300BreadthComponent",
     "calc_hs300_breadth",
-    "get_target_hold_num",
     "get_rolling_thresholds",
+    "get_target_hold_num",
 ]

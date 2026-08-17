@@ -581,7 +581,6 @@ def main() -> None:
         )
 
     # 基准绩效 — 已由前面的 bench 逻辑写入 ms
-    pass
 
     # 月均换手 / 月均持仓
     mst_turn: dict[str, float] = {}

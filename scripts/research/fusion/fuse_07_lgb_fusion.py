@@ -12,7 +12,7 @@
 命令: uv run python3 scripts/research/fusion/fuse_07_lgb_fusion.py
 """
 
-from __future__ import annotations  # noqa: I001
+from __future__ import annotations
 
 import json
 import logging

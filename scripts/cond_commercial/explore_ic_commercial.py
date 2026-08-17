@@ -21,8 +21,9 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts/cond_ic"))
 sys.path.insert(0, str(ROOT / "scripts/cond_commercial"))
 
-from commercial_loader import get as c_get, load_market_panel
-from slicers import build_all_slicers, CategoricalSlicer
+from commercial_loader import get as c_get
+from commercial_loader import load_market_panel
+from slicers import CategoricalSlicer, build_all_slicers
 
 CATALOG = Path(__file__).resolve().parent / "output" / "catalog.csv"
 OUT = Path(__file__).resolve().parent / "output"

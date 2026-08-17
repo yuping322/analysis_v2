@@ -283,7 +283,7 @@ def main():
     comp_labels: dict[str, str] = {}
 
     if low_corr:
-        composites["equal"] = build_comp({n: 1.0 for n in low_corr})
+        composites["equal"] = build_comp(dict.fromkeys(low_corr, 1.0))
         comp_labels["equal"] = f"等权({','.join(low_corr)})"
 
         ic_w = {}

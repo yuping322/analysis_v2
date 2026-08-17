@@ -2,11 +2,12 @@
 下载缺失的各类数据，使用 tushare 作为主要数据源。
 覆盖：stock_valuation, north_money, dragon_tiger, limit_data, money_flow
 """
-import pandas as pd
-import numpy as np
 import logging
 import os
 from pathlib import Path
+
+import numpy as np
+import pandas as pd
 import tushare as ts
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(message)s')
@@ -20,7 +21,6 @@ pro = ts.pro_api()
 
 def get_trading_dates_since(start_date, end_date=None):
     """Get trading dates from stock_daily directory"""
-    import datetime
     dates = sorted(os.listdir(DATA_DIR / 'stock_daily'))
     dates = [d.replace('date=', '') for d in dates if d.startswith('date=')]
     if start_date:
@@ -71,13 +71,13 @@ def download_stock_valuation(missing_dates):
             for col in ['pcf_ratio', 'peg_ratio']:
                 if col not in df.columns:
                     df[col] = np.nan
-            
+
             # Keep only needed columns
-            keep_cols = ['symbol', 'date', 'pe_ratio', 'pb_ratio', 'ps_ratio', 'pcf_ratio', 
+            keep_cols = ['symbol', 'date', 'pe_ratio', 'pb_ratio', 'ps_ratio', 'pcf_ratio',
                          'peg_ratio', 'market_cap', 'circulating_market_cap', 'total_shares',
                          'circulating_shares', 'dv_ratio', 'dv_ttm', 'turnover_ratio', '_source']
             df = df[[c for c in keep_cols if c in df.columns]]
-            
+
             # Save
             save_path = DATA_DIR / f'stock_valuation/date={date_str}'
             save_path.mkdir(parents=True, exist_ok=True)
@@ -99,7 +99,7 @@ def download_north_money(missing_dates):
             if df is None or len(df) == 0:
                 continue
             df['date'] = pd.to_datetime(date_str)
-            
+
             save_path = DATA_DIR / f'north_money/date={date_str}'
             save_path.mkdir(parents=True, exist_ok=True)
             df.to_parquet(f'{save_path}/data.parquet', index=False)
@@ -119,7 +119,7 @@ def download_money_flow(missing_dates):
             df = pro.moneyflow(trade_date=ts_date)
             if df is None or len(df) == 0:
                 continue
-            
+
             # Map tushare columns to our schema
             col_map = {
                 'ts_code': 'symbol',
@@ -133,48 +133,48 @@ def download_money_flow(missing_dates):
             mapped_df = pd.DataFrame()
             mapped_df['symbol'] = df['ts_code'].apply(normalize_ts_code)
             mapped_df['date'] = pd.to_datetime(date_str)
-            
+
             # Net inflows
             mapped_df['net_inflow'] = df.get('net_mf_amount', np.nan)
-            
+
             # Super large: buy_elg_amount - sell_elg_amount
             if 'buy_elg_amount' in df.columns and 'sell_elg_amount' in df.columns:
                 mapped_df['super_large_net_inflow'] = df['buy_elg_amount'] - df['sell_elg_amount']
             else:
                 mapped_df['super_large_net_inflow'] = np.nan
-            
+
             # Large: buy_lg_amount - sell_lg_amount
             if 'buy_lg_amount' in df.columns and 'sell_lg_amount' in df.columns:
                 mapped_df['large_net_inflow'] = df['buy_lg_amount'] - df['sell_lg_amount']
             else:
                 mapped_df['large_net_inflow'] = np.nan
-            
+
             # Medium
             if 'buy_md_amount' in df.columns and 'sell_md_amount' in df.columns:
                 mapped_df['medium_net_inflow'] = df['buy_md_amount'] - df['sell_md_amount']
             else:
                 mapped_df['medium_net_inflow'] = np.nan
-            
+
             # Small
             if 'buy_sm_amount' in df.columns and 'sell_sm_amount' in df.columns:
                 mapped_df['small_net_inflow'] = df['buy_sm_amount'] - df['sell_sm_amount']
             else:
                 mapped_df['small_net_inflow'] = np.nan
-            
+
             # Inflow percentage
-            total_buy = (df.get('buy_sm_amount', 0) + df.get('buy_md_amount', 0) + 
+            total_buy = (df.get('buy_sm_amount', 0) + df.get('buy_md_amount', 0) +
                         df.get('buy_lg_amount', 0) + df.get('buy_elg_amount', 0))
-            total_sell = (df.get('sell_sm_amount', 0) + df.get('sell_md_amount', 0) + 
+            total_sell = (df.get('sell_sm_amount', 0) + df.get('sell_md_amount', 0) +
                          df.get('sell_lg_amount', 0) + df.get('sell_elg_amount', 0))
             total = total_buy + total_sell
-            
+
             mapped_df['net_inflow_pct'] = np.where(total != 0, (total_buy - total_sell) / total * 100, np.nan)
             mapped_df['super_large_net_inflow_pct'] = np.nan  # Cannot compute without total
             mapped_df['large_net_inflow_pct'] = np.nan
             mapped_df['medium_net_inflow_pct'] = np.nan
             mapped_df['small_net_inflow_pct'] = np.nan
             mapped_df['_source'] = 'tushare'
-            
+
             save_path = DATA_DIR / f'money_flow/date={date_str}'
             save_path.mkdir(parents=True, exist_ok=True)
             mapped_df.to_parquet(f'{save_path}/data.parquet', index=False)
@@ -194,7 +194,7 @@ def download_limit_data(missing_dates):
             df = pro.stk_limit(trade_date=ts_date)
             if df is None or len(df) == 0:
                 continue
-            
+
             # Map: ts_code -> symbol, get up_limit and down_limit
             records = []
             for _, row in df.iterrows():
@@ -209,16 +209,16 @@ def download_limit_data(missing_dates):
                     'up_limit': row.get('up_limit', np.nan),
                     'down_limit': row.get('down_limit', np.nan),
                 })
-            
+
             result = pd.DataFrame(records)
             result['date'] = pd.to_datetime(date_str)
             result['_source'] = 'tushare'
-            
+
             # Add missing columns
             for col in ['first_time', 'last_time', 'turnover_rate', 'float_mkt_cap']:
                 if col not in result.columns:
                     result[col] = np.nan
-            
+
             save_path = DATA_DIR / f'limit_data/date={date_str}'
             save_path.mkdir(parents=True, exist_ok=True)
             result.to_parquet(f'{save_path}/data.parquet', index=False)
@@ -247,7 +247,7 @@ def verify_downloads():
 if __name__ == '__main__':
     # Get all trading dates up to 7/1
     all_dates = get_trading_dates_since('2026-05-01', '2026-07-01')
-    
+
     # For each data type, find missing dates
     for data_type, download_func in [
         ('stock_valuation', download_stock_valuation),
@@ -261,11 +261,11 @@ if __name__ == '__main__':
             for d in os.listdir(path):
                 if d.startswith('date='):
                     existing.add(d.replace('date=', ''))
-        
+
         missing = [d for d in all_dates if d not in existing]
         if missing:
             download_func(missing)
         else:
             log.info(f"{data_type}: all dates present ({len(all_dates)})")
-    
+
     verify_downloads()

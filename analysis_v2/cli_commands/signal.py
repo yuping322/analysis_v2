@@ -204,11 +204,7 @@ def _cmd_entry_overlay(args: argparse.Namespace) -> int:
     )
     from analysis_v2.signals.entry_overlay import (
         PROFILES,
-        EntryOverlayConfig,
-        EntryOverlayEngine,
         analyze_symbol,
-        build_profile_weights,
-        load_stock_bars,
         run_grid_search,
     )
 

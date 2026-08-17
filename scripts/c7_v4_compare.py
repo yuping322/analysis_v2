@@ -10,8 +10,9 @@
 
 Output: data_cache/temp/research/C7_v4_5f_vs_7f_comparison.md
 """
-import sys, time, json
+import sys
 from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import numpy as np
@@ -52,6 +53,7 @@ print(f"  OK ({team.shape})")
 
 print("Computing CGO panel...")
 from analysis_v2.factors.capital_gain_overhang import CapitalGainOverhangFactor
+
 f_cgo = CapitalGainOverhangFactor()
 sym_sub = SYMBOLS[:100]
 cgo_panel = f_cgo.compute_batch(sym_sub, end_date=END, start_date=START)
@@ -84,7 +86,7 @@ def composite(panels, weights):
         result /= total_w
     return result
 
-F5_W = {n: 1/5 for n in F5_NAMES}  # + reversal 隐含
+F5_W = dict.fromkeys(F5_NAMES, 1 / 5)  # + reversal 隐含
 F5_W["c7_reversal"] = 1/5
 F7_W = {**F5_W, "team_coin_cond_mom": 1/7, "cgo_capital_gain_overhang": 1/7, "c7_reversal": 1/7}
 # 无 reversal: 因为 c7_reversal 不存在面板
@@ -92,7 +94,7 @@ del F5_W["c7_reversal"]
 del F7_W["c7_reversal"]
 
 # 实际计算时已有 F5 等权
-F5_equal = {n: 1/4 for n in F5_NAMES}  # 无 reversal
+F5_equal = dict.fromkeys(F5_NAMES, 1 / 4)  # 无 reversal
 print("Skipping CGO panel (insufficient data for batch)")
 # 7F 只用 TeamCoin (不含 CGO)
 F7_equal_no_cgo = {**F5_equal, "team_coin_cond_mom": 1/5}
@@ -122,7 +124,7 @@ def backtest(scores, close_prices, top_k=10, period=20):
         if len(row) < top_k:
             continue
         top = row.nlargest(top_k)
-        positions = {s: 1/top_k for s in top.index}
+        positions = dict.fromkeys(top.index, 1 / top_k)
         # first investment
         if i == 0:
             continue
@@ -206,7 +208,7 @@ for name, label in [("corr_c10_amt20","Low-Vol"),("dim_quality","Quality"),("val
     else:
         report += f"| {label} | N/A | N/A |\n"
 
-report += f"""
+report += """
 ## 正交性 (新增 vs 既有)
 (跳过: panel 列数不同，无法直接拼接)
 """

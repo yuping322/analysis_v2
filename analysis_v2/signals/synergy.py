@@ -11,9 +11,8 @@ import logging
 
 import pandas as pd
 
-from ..core.config import DEFAULT_COUNT
 from ..core.theme_config import ThemeRegistry
-from .base import SignalBase, SignalRegistry
+from .base import SignalBase
 
 logger = logging.getLogger(__name__)
 

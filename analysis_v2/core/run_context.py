@@ -20,14 +20,11 @@ from __future__ import annotations
 import json
 import logging
 import re
-import shutil
-import tempfile
 import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any
 
 from .config import LOG_DIR
 
@@ -155,7 +152,7 @@ class RunContext:
                 return json.loads(p.read_text(encoding="utf-8"))
         return None
 
-    def __enter__(self) -> "RunContext":
+    def __enter__(self) -> RunContext:
         return self
 
     def __exit__(self, exc_type, exc, tb) -> bool:

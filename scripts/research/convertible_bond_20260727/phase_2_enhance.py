@@ -10,14 +10,13 @@ from __future__ import annotations
 import logging
 import sys
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _shared import RunContext, setup_logging, ROOT
 from _lib_census import write_census, write_census_md
+from _shared import ROOT, RunContext, setup_logging
 
 CB_CACHE_DIR = ROOT / "data_cache" / "temp" / "research" / "convertible_bond_20260727" / "cb_cache"
 
@@ -250,7 +249,6 @@ def main() -> int:
     }
     run.write_result_json(payload)
 
-    from _lib_census import write_census, write_census_md
     write_census(run.out_dir, "phase_2", all_records)
     write_census_md(
         run.out_dir, "phase_2", all_records,

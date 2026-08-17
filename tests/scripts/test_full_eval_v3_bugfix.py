@@ -80,7 +80,6 @@ class TestFactorEvalImportPath:
 
     def test_old_unified_path_does_not_export_factoreval(self):
         """老的 evaluation.unified 路径是空目录，不应能 import FactorEval."""
-        import importlib
         try:
             m = importlib.import_module("analysis_v2.evaluation.unified")
         except ImportError:

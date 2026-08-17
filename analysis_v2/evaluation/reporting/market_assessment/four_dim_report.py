@@ -29,7 +29,6 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import pandas as pd
 
 logger = logging.getLogger(__name__)
@@ -55,8 +54,12 @@ def assess_market(
         dict with keys: dim_alpha, significance, availability, report_md, etc.
     """
     from . import create_output_dir, verify_run_output
-    from .factor_loader import load_dimensions, summarize_availability, DIMENSION_FACTOR_MAP, get_data_quality_report
     from .dim_metrics import compute_dim_daily_alpha, compute_significance
+    from .factor_loader import (
+        get_data_quality_report,
+        load_dimensions,
+        summarize_availability,
+    )
 
     if isinstance(preset, str):
         from .factor_loader import get_preset
@@ -146,7 +149,7 @@ def assess_market(
 
 
     # ── Step 2.5: 加载每日收益率 + 前向填充缺失日期 ──
-    from .factor_loader import load_daily_returns, forward_fill_factor_panels
+    from .factor_loader import forward_fill_factor_panels, load_daily_returns
     ret_panel_raw = load_daily_returns(
         start_date=start_date, end_date=end_date,
     )
@@ -321,7 +324,7 @@ def _build_markdown_report(
 
     # 2b. 因子覆盖质量
     n_dates = len(dim_alpha)
-    
+
     # Populate data quality section
     dq = results.get("data_quality", {})
     dq_n_dates = dq.get("n_total_dates", "?")
@@ -332,7 +335,7 @@ def _build_markdown_report(
     dq_high_nan_str = ", ".join(dq_high_nan_list[:8])
     if len(dq_high_nan_list) > 8:
         dq_high_nan_str += f" ... (共{len(dq_high_nan_list)}个)"
-    
+
     lines.extend([
         "",
         "## 2a. 数据质量",
@@ -460,7 +463,7 @@ def _build_markdown_report(
     elif all(dims_pct.get(d, 0.5) < 0.4 for d in dim_alpha.columns):
         lines.append("- **全面承压**: 所有维度均走弱 (<40% percentile)")
     elif def_val > 1.0 and alpha_val < 0.5:
-        lines.append("- **防御切换**: 资金从进攻转向防御 (Defense>{:.2f}, Alpha<{:.2f})".format(def_val, alpha_val))
+        lines.append(f"- **防御切换**: 资金从进攻转向防御 (Defense>{def_val:.2f}, Alpha<{alpha_val:.2f})")
     elif def_val > 0.5 and smb_val < 0.5:
         lines.append("- **大盘防御**: 大盘低波占优，小盘承压")
     elif theme_val > 1.5:
@@ -471,7 +474,7 @@ def _build_markdown_report(
     lines.extend([
         "",
         "---",
-        f"> 报告版本: v1 | 流水线: factor_loader → dim_metrics → four_dim_report",
+        "> 报告版本: v1 | 流水线: factor_loader → dim_metrics → four_dim_report",
     ])
 
     return "\n".join(lines)

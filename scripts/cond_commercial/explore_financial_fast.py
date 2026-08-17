@@ -25,7 +25,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts/cond_commercial"))
 
-from commercial_loader import get as c_get, load_market_panel, clear_cache
+from commercial_loader import get as c_get
+from commercial_loader import load_market_panel
 
 OUT = Path(__file__).resolve().parent / "output"
 
@@ -177,7 +178,7 @@ def main():
             te = ic_all[n_train:]
             rows.append({
                 "factor": fname, "slicer": "_GLOBAL_", "slice": "_ALL_",
-                "n_dates": int(len(valid)), "ic_mean": ic_mean, "ic_ir": ic_ir,
+                "n_dates": len(valid), "ic_mean": ic_mean, "ic_ir": ic_ir,
                 "ic_p_value": float(p_val), "pos_frac": float(np.nanmean(ic_all > 0)),
                 "train_ic": float(np.nanmean(tr)) if not np.isnan(np.nanmean(tr)) else np.nan,
                 "test_ic": float(np.nanmean(te)) if not np.isnan(np.nanmean(te)) else np.nan,
@@ -215,7 +216,7 @@ def main():
             tr = ds[:n_train]; te = ds[n_train:]
             rows.append({
                 "factor": fname, "slicer": "self_q5", "slice": f"Q{qi+1}",
-                "n_dates": int(len(ds)), "ic_mean": ic_mean, "ic_ir": ic_ir,
+                "n_dates": len(ds), "ic_mean": ic_mean, "ic_ir": ic_ir,
                 "ic_p_value": float(p_val), "pos_frac": float(np.mean(ds > 0)),
                 "train_ic": float(np.mean(tr)), "test_ic": float(np.mean(te)),
                 "n_stocks": int(m5.sum() / max(T, 1)),
@@ -249,7 +250,7 @@ def main():
             tr = ds[:n_train]; te = ds[n_train:]
             rows.append({
                 "factor": fname, "slicer": "log_cap_q5", "slice": f"Q{qi+1}",
-                "n_dates": int(len(ds)), "ic_mean": ic_mean, "ic_ir": ic_ir,
+                "n_dates": len(ds), "ic_mean": ic_mean, "ic_ir": ic_ir,
                 "ic_p_value": float(p_val), "pos_frac": float(np.mean(ds > 0)),
                 "train_ic": float(np.mean(tr)), "test_ic": float(np.mean(te)),
                 "n_stocks": int(m5.sum() / max(T, 1)),

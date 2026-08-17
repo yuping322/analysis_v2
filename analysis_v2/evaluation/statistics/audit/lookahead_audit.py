@@ -122,7 +122,7 @@ def classify_factor(  # noqa: C901, PLR0911
     """根据因子名字与 registry meta 归 class / subclass。"""
     # 1. label
     if name in LABEL_NAMES or name.startswith(("label_", "target_")):
-        return "label", name.split("_")[0] if "_" in name else "label"
+        return "label", name.split("_", maxsplit=1)[0] if "_" in name else "label"
     # 2. meta_data
     if name in META_NAMES:
         return "meta_data", name

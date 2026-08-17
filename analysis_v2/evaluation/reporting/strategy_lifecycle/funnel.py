@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .config import Stage, stage_label
-from .tracker import Bottleneck, StrategyLifecycleEntry
+from .tracker import StrategyLifecycleEntry
 
 
 @dataclass

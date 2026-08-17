@@ -34,7 +34,6 @@ warnings.filterwarnings("ignore")
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from analysis_v2.evaluation.statistics.composite.evaluation import fast_ic_eval_single
 from analysis_v2.factors.expression.evaluator import evaluate_panel_expression
 
 logger = logging.getLogger("factor_synthesis_analysis")
@@ -268,7 +267,7 @@ def main():
 
     # 8. Print summary
     print(f"\n{'='*80}")
-    print(f"FACTOR SYNTHESIS ANALYSIS RESULTS")
+    print("FACTOR SYNTHESIS ANALYSIS RESULTS")
     print(f"{'='*80}")
     print(f"Period: {args.start} ~ {args.end}, {args.n_stocks} stocks")
     print(f"IC/ICIR gate: |IC|>{args.ic_threshold}, |ICIR|>{args.icir_threshold}")

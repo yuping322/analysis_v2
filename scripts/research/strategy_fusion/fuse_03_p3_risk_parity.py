@@ -17,11 +17,18 @@ import warnings
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 from scipy.optimize import minimize
 
 from analysis_v2.core import FactorCache
-from analysis_v2.core.cli_output import header, subheader, print_table, summary, done, kv
-from analysis_v2.evaluation.unified import FactorEval
+from analysis_v2.core.cli_output import (
+    done,
+    header,
+    kv,
+    print_table,
+    subheader,
+    summary,
+)
 from analysis_v2.factors.production import compute_production_factors
 
 warnings.filterwarnings("ignore")
@@ -214,7 +221,7 @@ def main():
     mom_factor = compute_momentum_decomposition_simplified(close, open_)
 
     behavioral = {"STR_w5_d1": str_factor, "CGO": cgo_factor, "momentum_decomposition": mom_factor}
-    print(f"    行为因子: STR_w5_d1, CGO, momentum_decomposition")
+    print("    行为因子: STR_w5_d1, CGO, momentum_decomposition")
 
     # 6. 计算每个因子的多空收益
     subheader("单因子多空收益 (全区间)")

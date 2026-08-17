@@ -801,7 +801,7 @@ _CLI_DEEP_IMPORT_BASELINE: frozenset[str] = frozenset({
     # fine and expected, not a violation.
     "factors.base", "factors.expression", "factors.expression.compiler",
     "factors.external", "factors.champions.graduation",
-    "factors.base", "factors.expression", "factors.external",
+    "factors.external",
     # factors.orthogonalize: 因子正交化工具（pca/gram_schmidt/cholesky），
     # 独立单函数模块，不在 factors/__init__.py 精选的公开面里，deep import
     # 是当前正确用法（2026-08-08 复查确认，非新增违规）。
@@ -1421,10 +1421,10 @@ def test_intraday_scale_tables_are_not_local_only_access():
     ]
     assert not offenders, (
         "以下表在 KNOWN_NOT_LOCAL_ONLY_TABLES 里（数据量太大不能整表预下载），"
-        "但 TableDef.access 仍是默认的 \"local\"——本地 parquet 分区大概率从未"
+        '但 TableDef.access 仍是默认的 "local"——本地 parquet 分区大概率从未'
         "被任何管道写过，读到的会是永远的空结果而不报错。请在对应 "
-        "schemas/contracts/*.py 里显式声明 access=\"live\" 或 "
-        "\"live_cached\"：\n  " + "\n  ".join(sorted(offenders))
+        'schemas/contracts/*.py 里显式声明 access="live" 或 '
+        '"live_cached"：\n  ' + "\n  ".join(sorted(offenders))
     )
 
 

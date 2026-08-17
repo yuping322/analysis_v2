@@ -104,7 +104,7 @@ def main():
     # ── 2. Baseline P6 returns (no vol targeting) ─────────────────────────
     raw = topk_backtest(composite, close, TOP_K, REBALANCE)
     base = metrics(raw)
-    print(f"\n  Baseline P6 (no vol target):")
+    print("\n  Baseline P6 (no vol target):")
     print(f"    AnnRet={base['ann_ret']:+.2%}  Sharpe={base['sharpe']:.3f}  MDD={base['mdd']:.2%}  n={base['n']}")
 
     # ── 3-4. Apply vol targeting ──────────────────────────────────────────
@@ -149,7 +149,7 @@ def main():
     sharpe_kept = abs(r15["sharpe_delta"]) <= 0.10
 
     print(f"\n  {'='*68}")
-    print(f"  ANSWER: target_vol=0.15")
+    print("  ANSWER: target_vol=0.15")
     print(f"    MDD change: {r15['mdd_delta%']:+.2%}")
     print(f"    Sharpe change: {r15['sharpe_delta']:+.3f}")
     if mdd_reduced and sharpe_kept:

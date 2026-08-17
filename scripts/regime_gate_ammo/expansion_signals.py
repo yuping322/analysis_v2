@@ -16,9 +16,7 @@ Outputs a `expansion_signals.json` consumed by p_expansion.py.
 
 from __future__ import annotations
 
-import glob
 import logging
-import os
 from pathlib import Path
 
 import numpy as np
@@ -60,7 +58,7 @@ def _read_macro_table(table_dir: str, value_col: str) -> pd.Series:
             try:
                 pf = pq.ParquetFile(str(f))
                 tbl = pf.read()
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 logger.debug("skip %s: %s", f, e)
                 continue
             df = tbl.to_pandas()
@@ -248,9 +246,9 @@ def _read_duckdb_table(
     Returns:
         pd.Series indexed by date
     """
+
     import duckdb
     import pandas as pd
-    from pathlib import Path
 
     root = MACRO_BASE / table_dir
     if not root.is_dir():

@@ -21,8 +21,8 @@ from pathlib import Path
 import pandas as pd
 
 from analysis_v2.core.config import MARKET_DATA_DIR
-from analysis_v2.schemas import TABLES, get_table_schema
 from analysis_v2.core.store import StoreManager
+from analysis_v2.schemas import TABLES, get_table_schema
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)

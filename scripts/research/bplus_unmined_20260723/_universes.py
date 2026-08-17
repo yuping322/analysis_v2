@@ -1,8 +1,9 @@
 
 def _hs300_symbols() -> list[str]:
     """HS300 成分股 (latest snapshot, 上层化 symbol)."""
-    import pandas as pd
     from pathlib import Path
+
+    import pandas as pd
     base = Path("data_cache/market_data/snapshot/index_components")
     if not base.exists():
         raise FileNotFoundError(f"index_components snapshot missing: {base}")
@@ -22,8 +23,9 @@ def _hs300_symbols() -> list[str]:
 
 def _wide_symbols() -> list[str]:
     """HS300 + ZZ500 合并 (latest snapshot)."""
-    import pandas as pd
     from pathlib import Path
+
+    import pandas as pd
     base = Path("data_cache/market_data/snapshot/index_components")
     if not base.exists():
         raise FileNotFoundError(f"index_components snapshot missing: {base}")
@@ -39,8 +41,9 @@ def _wide_symbols() -> list[str]:
 
 def _csi1000_symbols() -> list[str]:
     """CSI1000 成分股 (latest snapshot, 000852.SH)."""
-    import pandas as pd
     from pathlib import Path
+
+    import pandas as pd
     base = Path("data_cache/market_data/snapshot/index_components")
     if not base.exists():
         raise FileNotFoundError(f"index_components snapshot missing: {base}")

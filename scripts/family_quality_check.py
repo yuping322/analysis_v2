@@ -8,8 +8,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-import pandas as pd
 import numpy as np
+import pandas as pd
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
@@ -126,7 +126,7 @@ def main():
     # ===== 打印报告 =====
     sep = "=" * 90
     print(sep)
-    print(f"  因子家族质量检查报告")
+    print("  因子家族质量检查报告")
     print(f"  日期范围: {date_range_str}")
     print(f"  Family map: {len(wanted)} 因子，实际在 parquet 中存在: {len(all_present)}")
     print(sep)
@@ -157,11 +157,11 @@ def main():
             cols = sorted(c for c in still_missing if mis_fam[c] == fam)
             print(f"  {fam}: {', '.join(cols)}")
     else:
-        print(f"\n✅  无完全缺失因子")
+        print("\n✅  无完全缺失因子")
 
     # 高空值
     high_null = present_factors[present_factors["null_pct"] > 30].sort_values("null_pct", ascending=False)
-    print(f"\n⚠️  高空值因子 (>30%)\n")
+    print("\n⚠️  高空值因子 (>30%)\n")
     if high_null.empty:
         print("  (无)")
     else:
@@ -170,7 +170,7 @@ def main():
 
     # INF
     has_inf = present_factors[present_factors["inf_rows"] > 0].sort_values("inf_rows", ascending=False)
-    print(f"\n∞  INF 值因子\n")
+    print("\n∞  INF 值因子\n")
     if has_inf.empty:
         print("  (无)")
     else:
@@ -180,7 +180,7 @@ def main():
     # 整体
     total_rows = present_factors["total_rows"].sum()
     total_null = present_factors["null_rows"].sum()
-    print(f"\n📊 整体统计\n")
+    print("\n📊 整体统计\n")
     print(f"  Total rows scanned: {total_rows:>14,}")
     print(f"  Total nulls       : {total_null:>14,}")
     print(f"  Overall null rate : {total_null/max(1,total_rows)*100:>11.2f}%")

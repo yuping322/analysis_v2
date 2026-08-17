@@ -18,14 +18,13 @@ import logging
 import re
 import subprocess
 import sys
-import time
+import urllib.error
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timezone, timedelta
+from datetime import timedelta, timezone
 from typing import TYPE_CHECKING, Any, cast
 
 import pandas as pd
-import urllib.request
-import urllib.error
 
 from analysis_v2.core.config import TEMP_DIR
 
@@ -34,19 +33,18 @@ if TYPE_CHECKING:
 
 try:
     from .contract import (
+        empty_events,
+        merge_events,
+        now_shanghai,
         read_events,
         write_events,
-        merge_events,
-        empty_events,
-        now_shanghai,
     )
 except ImportError:
     from contract import (
-        read_events,
-        write_events,
-        merge_events,
         empty_events,
         now_shanghai,
+        read_events,
+        write_events,
     )
 
 LOGGER = logging.getLogger("announcement_pit.enrich")

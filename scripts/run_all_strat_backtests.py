@@ -10,18 +10,16 @@
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
-from datetime import datetime
 
 import numpy as np
 import pandas as pd
 
-from analysis_v2.core import FactorCache
 from analysis_v2.backtesting.factor_strategy import (
     FactorStrategyConfig,
     run_factor_strategy_backtest,
 )
+from analysis_v2.core import FactorCache
 
 OUT = Path("data_cache/temp/backtest/strat_comparison_all")
 OUT.mkdir(parents=True, exist_ok=True)
@@ -112,8 +110,6 @@ def backtest_s1():
 def backtest_s2():
     """S2: ETF momentum + EPO optimization."""
     from analysis_v2.strategies.legacy.strat_02_etf_momentum_epo import (
-        momentum_score,
-        epo,
         DEFAULT_ETF_POOL,
     )
 
@@ -123,6 +119,7 @@ def backtest_s2():
 
     # Get close for ETF pool — load from market panel or raw parquet
     import pyarrow.parquet as pq
+
     from analysis_v2.core.config import MARKET_DATA_DIR
 
     etf_dir = Path(MARKET_DATA_DIR) / "daily" / "etf_hist"
@@ -175,11 +172,6 @@ def backtest_s2():
 # ── 3. RSRS + 止损 (S3) ──────────────────────────────────────────
 def backtest_s3():
     """S3: RSRS timing + stop-loss for broad-based indices."""
-    from analysis_v2.strategies.legacy.strat_03_rsrs_timing import (
-        rsrs_timing_signal,
-        momentum_rank,
-        dynamic_stop_loss,
-    )
 
     # Use index daily data instead of per-stock (indices = 000300.SH, 000905.SH, 399006.SZ)
     import pyarrow.parquet as pq

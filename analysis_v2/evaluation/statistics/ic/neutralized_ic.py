@@ -6,6 +6,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 from scipy import stats
+
 from analysis_v2.core import ic_core
 
 
@@ -92,12 +93,12 @@ def compute_neutralized_ic(
     )
 
 
-def _normalize_symbol_columns(cols: "pd.Index") -> "pd.Index":
+def _normalize_symbol_columns(cols: pd.Index) -> pd.Index:
     """Strip exchange suffix (.SZ/.SH/.BJ) for cross-panel matching."""
     return cols.str.replace(r"\.[a-z]+$", "", regex=True)
 
 
-def _align_columns(left: "pd.Index", right: "pd.Index") -> "pd.Index":
+def _align_columns(left: pd.Index, right: pd.Index) -> pd.Index:
     """Return left columns that match right columns, with suffix-stripping fallback."""
     import pandas as pd
 

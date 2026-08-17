@@ -1,9 +1,18 @@
 #!/usr/bin/env python3
 """S2+S1 真实打板回测 v5 — 全修复."""
 from __future__ import annotations
-import json, os, sys, time, warnings
+
+import json
+import os
+import sys
+import time
+import warnings
 from pathlib import Path
-import duckdb, numpy as np, pandas as pd
+
+import duckdb
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 os.chdir(str(p := Path('/Users/fengzhi/Downloads/git2/analysis_v2')))
 sys.path.insert(0, str(p))
@@ -216,8 +225,8 @@ def main() -> None:
               f"{r['mdd']*100:>4.1f}% {r['wr']*100:>3.0f}% {ir*100:>2.0f}% "
               f"{r['adr']*100:>6.3f}% {r['tr']*100:>6.1f}% {r['nd']:>4} {r['ll']:>3}")
 
-    print(f"\n✅ = 可信 (<2.5)  ⚠️ = 偏高 (2.5-6)  ❌ = 不现实 (>6)")
-    
+    print("\n✅ = 可信 (<2.5)  ⚠️ = 偏高 (2.5-6)  ❌ = 不现实 (>6)")
+
     # 诊断: 过滤太多日子
     for r in res[:3]:
         print(f"\n  [{r['lb']}] TR={r['tr']*100:.1f}% AR={r['art']*100:.1f}% "
@@ -243,7 +252,7 @@ def main() -> None:
     (out / 'report.md').write_text('\n'.join(rows))
 
     j = dict(
-        meta=dict(n=int(len(df)), nd=int(ndf),
+        meta=dict(n=len(df), nd=int(ndf),
                   cost_buy=COST_BUY, cost_sell=COST_SELL,
                   ic=INITIAL_CAPITAL, mp=MIN_POSITION,
                   s1=dict(b=int((s1=='b').sum()), n=int((s1=='n').sum()),

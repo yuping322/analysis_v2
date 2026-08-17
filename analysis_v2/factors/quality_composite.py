@@ -195,7 +195,7 @@ class QmjQualityMinusJunkFactor(FactorBase):
         serial: bool = False,
         start_date: str | None = None,
         _ctx=None,
-        **kwargs,  # noqa: ARG002  截面复合因子不支持 count 截断，仅接口对齐
+        **kwargs,
     ) -> pd.DataFrame:
         gp_df = FactorRegistry.get("gross_profitability").compute_batch(
             symbols, end_date=end_date, start_date=start_date, serial=serial, _ctx=_ctx,

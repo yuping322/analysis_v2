@@ -16,8 +16,9 @@ sentiment_verdict.py — 情绪周期状态机的可验证实验
 
 from __future__ import annotations
 
-import json, os, sys, time
-from datetime import datetime, timedelta
+import json
+import os
+from datetime import datetime
 from pathlib import Path
 
 import duckdb
@@ -106,32 +107,29 @@ def build_regime_state_machine(sd: pd.DataFrame) -> pd.DataFrame:
 
     # Compute premium acceleration (rate of change from t-2 to t-1)
     daily['prem_accel'] = daily['prem_rate'].diff()
-    
+
     # Regime classification
     def classify(row):
         lc = row['limit_up_count']
         pr = row['prem_rate']
         if lc <= 10:
             return 'ICE'
-        elif lc > 30:
+        if lc > 30:
             if pr > 0:
                 return 'HEAT'
-            else:
-                return 'COOLING'  # high count but negative premium = distribution
-        else:  # 11-30
-            if pr > 0.5:
-                return 'WARMING'
-            elif pr > 0:
-                return 'WARMING'
-            else:
-                return 'COOLING'
+            return 'COOLING'  # high count but negative premium = distribution
+        if pr > 0.5:
+            return 'WARMING'
+        if pr > 0:
+            return 'WARMING'
+        return 'COOLING'
 
     daily['regime'] = daily.apply(classify, axis=1)
-    
+
     # Also add next-day regime (for conditional analysis)
     daily['regime_next'] = daily['regime'].shift(-1)
     daily['prem_rate_next'] = daily['prem_rate'].shift(-1)
-    
+
     # Rolling volatility of premium rate
     daily['prem_vol_5d'] = daily['prem_rate'].rolling(5).std()
 
@@ -153,18 +151,18 @@ def compute_s1_factor(sd: pd.DataFrame, daily_regime: pd.DataFrame) -> pd.DataFr
     # Mark yesterday's limit-up
     sd = sd.sort_values(['symbol', 'date'])
     sd['prev_limit_up'] = sd.groupby('symbol')['is_limit_up'].shift(1)
-    
+
     # Only stocks that were limit-up yesterday
     s1 = sd[sd['prev_limit_up'] == True][['date', 'symbol', 'change_pct', 'volume']].copy()
     s1 = s1.rename(columns={'change_pct': 's1_premium'})
-    
+
     # Merge regime
     s1 = s1.merge(daily_regime[['date', 'regime', 'limit_up_count']], on='date', how='left')
-    
+
     # Rank within-date (cross-sectional)
     s1['s1_rank'] = s1.groupby('date')['s1_premium'].rank(pct=True)
-    s1['s1_quintile'] = pd.qcut(s1['s1_rank'], 5, labels=['Q1', 'Q2', 'Q3', 'Q4', 'Q5']) 
-    
+    s1['s1_quintile'] = pd.qcut(s1['s1_rank'], 5, labels=['Q1', 'Q2', 'Q3', 'Q4', 'Q5'])
+
     return s1
 
 
@@ -185,10 +183,10 @@ def compute_dt_factor(dt: pd.DataFrame, daily_regime: pd.DataFrame) -> pd.DataFr
     dt['dt_rank'] = dt.groupby('date')['net_amount'].rank(pct=True)
     dt['dt_quintile'] = pd.qcut(dt['dt_rank'], 5, labels=['DQ1', 'DQ2', 'DQ3', 'DQ4', 'DQ5'],
                                  duplicates='drop')
-    
+
     # Merge regime
     dt = dt.merge(daily_regime[['date', 'regime']], on='date', how='left')
-    
+
     return dt
 
 
@@ -203,8 +201,8 @@ class WalkForwardTest:
       - Only trade in WARMING/HEAT regimes (long S1_Q5 + DT_pos)
       - Roll quarter by quarter
     """
-    
-    def __init__(self, start_date: str = '2017-01-01', 
+
+    def __init__(self, start_date: str = '2017-01-01',
                  train_years: int = 2, test_months: int = 6,
                  commission: float = 0.001, stamp: float = 0.001,
                  gap_cost_bps: float = 0.0):
@@ -214,8 +212,8 @@ class WalkForwardTest:
         self.commission = commission
         self.stamp = stamp
         self.gap_cost_bps = gap_cost_bps
-        
-    def run(self, s1: pd.DataFrame, dt: pd.DataFrame, 
+
+    def run(self, s1: pd.DataFrame, dt: pd.DataFrame,
             sd: pd.DataFrame, daily_regime: pd.DataFrame) -> dict:
         """
         Run walk-forward test.
@@ -227,16 +225,16 @@ class WalkForwardTest:
         4. With and without cost model
         """
         dates = sorted(daily_regime['date'].unique())
-        
+
         # Build trading days index
         all_dates = dates
         results = []
-        
+
         for i in range(0, len(all_dates) - self.train_days - self.test_days, self.test_days):
             train_end = all_dates[i + self.train_days - 1]
             test_start = all_dates[i + self.train_days]
             test_end = all_dates[min(i + self.train_days + self.test_days - 1, len(all_dates) - 1)]
-            
+
             window = {
                 'train_start': all_dates[i],
                 'train_end': train_end,
@@ -244,30 +242,30 @@ class WalkForwardTest:
                 'test_end': test_end,
                 'window': i // self.test_days
             }
-            
+
             # For each test day, compute signals
             test_dates = [d for d in all_dates if test_start <= d <= test_end]
-            
+
             for t_date in test_dates:
                 # Get this day's regime
                 regime_row = daily_regime[daily_regime['date'] == t_date]
                 if len(regime_row) == 0:
                     continue
                 regime = regime_row['regime'].iloc[0]
-                
+
                 # Get S1 signals for this day
                 s1_day = s1[s1['date'] == t_date]
-                
-                # Get DT signals for this day  
+
+                # Get DT signals for this day
                 dt_day = dt[dt['date'] == t_date]
-                
+
                 # Strategy decisions:
                 # S1 Q5 long when regime is not ICE
                 if regime != 'ICE' and len(s1_day) > 0:
                     s1_q5 = s1_day[s1_day['s1_quintile'] == 'Q5']['symbol'].tolist()
                 else:
                     s1_q5 = []
-                
+
                 # DT_pos when regime is WARMING/HEAT
                 if regime in ('WARMING', 'HEAT') and len(dt_day) > 0:
                     dt_pos = dt_day[dt_day['net_amount'] > 0]['symbol'].tolist()
@@ -275,19 +273,19 @@ class WalkForwardTest:
                 else:
                     dt_pos = []
                     dt_neg = []
-                
+
                 # Combined: S1_Q5 OR DT_pos
                 combined = list(set(s1_q5 + dt_pos))
-                
+
                 # Compute next-day returns for each basket
                 next_date = self._get_next_date(t_date, all_dates)
                 if next_date is None:
                     continue
-                
+
                 sd_next = sd[sd['date'] == next_date]
                 if len(sd_next) == 0:
                     continue
-                
+
                 # Close-to-close return (raw)
                 def basket_return(symbols):
                     if len(symbols) == 0:
@@ -296,7 +294,7 @@ class WalkForwardTest:
                     if len(sub) == 0:
                         return None
                     return sub['change_pct'].mean()
-                
+
                 # Close-to-open return (for gap cost)
                 def basket_gap(symbols):
                     if len(symbols) == 0:
@@ -307,15 +305,15 @@ class WalkForwardTest:
                     # Gap = (open - pre_close) / pre_close
                     gap = ((sub['open'] - sub['pre_close']) / sub['pre_close'] * 100).mean()
                     return gap
-                
+
                 ret_raw = basket_return(combined) if len(combined) > 0 else None
                 gap = basket_gap(combined) if len(combined) > 0 else None
-                
+
                 # Also compute component returns
                 s1_ret = basket_return(s1_q5) if len(s1_q5) > 0 else None
                 dt_ret = basket_return(dt_pos) if len(dt_pos) > 0 else None
                 dt_neg_ret = basket_return(dt_neg) if len(dt_neg) > 0 else None
-                
+
                 # Cost model: if we buy at open and sell at close next day
                 if ret_raw is not None and gap is not None:
                     # We can buy at open (gap captures overnight move)
@@ -331,7 +329,7 @@ class WalkForwardTest:
                     intraday = None
                     ret_cost = None
                     buyable = None
-                
+
                 results.append({
                     'date': t_date,
                     'next_date': next_date,
@@ -348,9 +346,9 @@ class WalkForwardTest:
                     'dt_ret': dt_ret,
                     'dt_neg_ret': dt_neg_ret,
                 })
-        
+
         return pd.DataFrame(results)
-    
+
     def _get_next_date(self, date: pd.Timestamp, all_dates: list) -> pd.Timestamp | None:
         """Get next trading day."""
         idx = all_dates.index(date) if date in all_dates else -1
@@ -365,13 +363,13 @@ def compute_metrics(series, name='', periods=250):
     series = series.dropna()
     if len(series) < 10:
         return {'name': name, 'n': len(series), 'error': 'insufficient data'}
-    
+
     mean = float(np.mean(series))
     std = float(np.std(series, ddof=1))
     sharpe = float(np.sqrt(periods) * mean / std) if std > 1e-10 else 0.0
     t_stat = float(np.sqrt(len(series)) * mean / std) if std > 1e-10 else 0.0
     p_value = float(2 * (1 - stats.t.cdf(abs(t_stat), len(series) - 1)))
-    
+
     # Bootstrap p-value for H0: mean = 0
     n_boot = 1000
     boot_means = np.zeros(n_boot)
@@ -379,10 +377,10 @@ def compute_metrics(series, name='', periods=250):
         boot_means[b] = np.mean(np.random.choice(series.values, len(series), replace=True))
     boot_p = float(np.mean(boot_means <= 0) * 2)  # two-sided
     boot_p = min(boot_p, 1.0)
-    
+
     # Win rate
     win_rate = float(np.mean(series > 0))
-    
+
     return {
         'name': name,
         'n': len(series),
@@ -400,37 +398,37 @@ def compute_metrics(series, name='', periods=250):
 def regime_metrics(combined: pd.DataFrame, daily_regime: pd.DataFrame) -> dict:
     """Compute regime-conditional performance."""
     results = {}
-    
+
     for regime in ['ICE', 'WARMING', 'HEAT', 'COOLING']:
         sub = combined[combined['regime'] == regime]
-        
+
         if len(sub) < 10:
             results[f'regime_{regime}'] = {'n': len(sub), 'error': 'insufficient data'}
             continue
-        
+
         # Raw returns
         ret = sub['ret_raw'].dropna()
         results[f'{regime}_raw'] = compute_metrics(ret, f'{regime}_raw')
-        
+
         # Cost-adjusted
         cost = sub['ret_cost'].dropna()
         results[f'{regime}_cost'] = compute_metrics(cost, f'{regime}_cost')
-        
+
         # Component returns
         s1_ret = sub['s1_ret'].dropna()
         results[f'{regime}_S1_Q5'] = compute_metrics(s1_ret, f'{regime}_S1_Q5') if len(s1_ret) > 10 else {'n': len(s1_ret), 'error': 'insufficient data'}
-        
+
         dt_ret = sub['dt_ret'].dropna()
         results[f'{regime}_DT_pos'] = compute_metrics(dt_ret, f'{regime}_DT_pos') if len(dt_ret) > 10 else {'n': len(dt_ret), 'error': 'insufficient data'}
-        
+
         # Gap analysis
         gap = sub['gap'].dropna()
         results[f'{regime}_gap_mean'] = round(float(gap.mean()), 4) if len(gap) > 0 else None
-        
+
         # Buyable ratio
         buyable = sub['buyable_ratio'].dropna()
         results[f'{regime}_buyable_ratio'] = round(float(buyable.mean()), 4) if len(buyable) > 0 else None
-    
+
     # Full-sample metrics
     for col, label in [('ret_raw', 'combined_raw'), ('ret_cost', 'combined_cost'),
                        ('s1_ret', 'S1_Q5'), ('dt_ret', 'DT_pos'),
@@ -438,7 +436,7 @@ def regime_metrics(combined: pd.DataFrame, daily_regime: pd.DataFrame) -> dict:
         series = combined[col].dropna()
         if len(series) > 10:
             results[f'all_{label}'] = compute_metrics(series, f'all_{label}')
-    
+
     return results
 
 
@@ -446,7 +444,7 @@ def regime_transition_matrix(daily_regime: pd.DataFrame) -> dict:
     """Build regime transition probability matrix."""
     daily_regime = daily_regime.sort_values('date').copy()
     daily_regime['regime_prev'] = daily_regime['regime'].shift(1)
-    
+
     states = ['ICE', 'WARMING', 'HEAT', 'COOLING']
     matrix = {}
     for s_from in states:
@@ -457,7 +455,7 @@ def regime_transition_matrix(daily_regime: pd.DataFrame) -> dict:
             cnt = len(sub[sub['regime'] == s_to])
             matrix[s_from][s_to] = round(cnt / total, 3) if total > 0 else 0
         matrix[s_from]['n'] = total
-    
+
     return matrix
 
 
@@ -476,29 +474,29 @@ def risk_decomposition(combined: pd.DataFrame, sd: pd.DataFrame) -> dict:
     # Build market factor: equal-weight daily return of ALL stocks
     mkt = sd.groupby('date')['change_pct'].mean().reset_index()
     mkt.columns = ['date', 'mkt_ret']
-    
+
     # Build size factor: small-cap - large-cap daily
     sd_temp = sd.copy()
     sd_temp['mcap_rank'] = sd_temp.groupby('date')['amount'].rank(pct=True)
     sd_temp['is_small'] = sd_temp['mcap_rank'] <= 0.3
     sd_temp['is_large'] = sd_temp['mcap_rank'] >= 0.7
-    
+
     small = sd_temp[sd_temp['is_small']].groupby('date')['change_pct'].mean()
     large = sd_temp[sd_temp['is_large']].groupby('date')['change_pct'].mean()
     size = (small - large).reset_index()
     size.columns = ['date', 'size_factor']
-    
+
     # Build momentum factor: past 20d winners - losers
     # (simplified: use decile spread of past 20d return)
-    
+
     # Merge
     merged = combined[['date', 'ret_raw']].merge(mkt, on='date', how='left')
     merged = merged.merge(size, on='date', how='left')
     merged = merged.dropna()
-    
+
     if len(merged) < 30:
         return {'error': 'insufficient data for risk decomposition', 'n': len(merged)}
-    
+
     # Simple regression
     y = merged['ret_raw'].values
     X = np.column_stack([
@@ -506,7 +504,7 @@ def risk_decomposition(combined: pd.DataFrame, sd: pd.DataFrame) -> dict:
         merged['mkt_ret'].values,
         merged['size_factor'].values,
     ])
-    
+
     # OLS
     beta = np.linalg.lstsq(X, y, rcond=None)[0]
     residuals = y - X @ beta
@@ -514,18 +512,18 @@ def risk_decomposition(combined: pd.DataFrame, sd: pd.DataFrame) -> dict:
     rss = np.sum(residuals ** 2)
     tss = np.sum((y - np.mean(y)) ** 2)
     r2 = 1 - rss / tss if tss > 1e-10 else 0
-    
+
     # Standard errors
     mse = rss / (n - k)
     var_beta = mse * np.linalg.inv(X.T @ X)
     se = np.sqrt(np.diag(var_beta))
     t_values = beta / se
     p_values = 2 * (1 - stats.t.cdf(abs(t_values), n - k))
-    
+
     return {
         'n': n,
         'r2': round(r2, 4),
-        'alpha': {'coef': round(beta[0], 4), 'se': round(se[0], 4), 
+        'alpha': {'coef': round(beta[0], 4), 'se': round(se[0], 4),
                   't': round(t_values[0], 3), 'p': round(p_values[0], 4)},
         'market_beta': {'coef': round(beta[1], 4), 'se': round(se[1], 4),
                         't': round(t_values[1], 3), 'p': round(p_values[1], 4)},
@@ -540,43 +538,43 @@ def main():
     sd, dt = load_data()
     print(f"  stock_daily: {len(sd):,} rows, {sd['date'].nunique()} dates, {sd['symbol'].nunique()} stocks")
     print(f"  dragon_tiger: {len(dt):,} rows, {dt['date'].nunique()} dates")
-    
+
     print("[2/6] Building regime state machine...")
     daily_regime = build_regime_state_machine(sd)
-    print(f"  Regime distribution:")
+    print("  Regime distribution:")
     for r in ['ICE', 'WARMING', 'HEAT', 'COOLING']:
         cnt = len(daily_regime[daily_regime['regime'] == r])
         print(f"    {r}: {cnt} days ({cnt/len(daily_regime)*100:.1f}%)")
-    
+
     # Regime transition matrix
     trans = regime_transition_matrix(daily_regime)
-    print(f"  Regime persistence (self-transition):")
+    print("  Regime persistence (self-transition):")
     for s in ['ICE', 'WARMING', 'HEAT', 'COOLING']:
         if s in trans:
             print(f"    {s}→{s}: {trans[s].get(s, 'N/A')} (n={trans[s].get('n',0)})")
-    
+
     print("[3/6] Computing S1 premium momentum factor...")
     s1_factor = compute_s1_factor(sd, daily_regime)
     print(f"  S1 factor: {len(s1_factor):,} rows, {s1_factor['date'].nunique()} dates")
-    
+
     print("[4/6] Computing DT cross-sectional factor...")
     dt_factor = compute_dt_factor(dt, daily_regime)
     print(f"  DT factor: {len(dt_factor):,} rows, {dt_factor['date'].nunique()} dates")
-    
+
     print("[5/6] Running walk-forward portfolio test...")
     wf = WalkForwardTest(start_date='2017-01-01', train_years=2, test_months=6)
     combined = wf.run(s1_factor, dt_factor, sd, daily_regime)
     print(f"  Walk-forward trading days: {len(combined)}")
-    
+
     if len(combined) > 0:
         combined.to_parquet(OUTDIR / f"{RUN_ID}_trades.parquet")
-    
+
     print("[6/6] Computing final metrics...")
     metrics = regime_metrics(combined, daily_regime)
     risk = risk_decomposition(combined, sd)
     metrics['regime_transition'] = trans
     metrics['risk_decomposition'] = risk
-    
+
     # Summary scoreboard
     scoreboard = {}
     for key, val in metrics.items():
@@ -589,14 +587,14 @@ def main():
                 'bootstrap_p': val.get('bootstrap_p'),
                 'win_rate': val.get('win_rate'),
             }
-    
+
     result = {
         'metrics': metrics,
         'scoreboard': scoreboard,
         'experiment_info': {
             'run_id': RUN_ID,
             'date_range': f"{sd['date'].min().date()} to {sd['date'].max().date()}",
-            'regime_days': {r: int(len(daily_regime[daily_regime['regime'] == r])) 
+            'regime_days': {r: len(daily_regime[daily_regime['regime'] == r])
                           for r in ['ICE', 'WARMING', 'HEAT', 'COOLING']},
             'walk_forward_config': {
                 'train_years': 2,
@@ -606,7 +604,7 @@ def main():
             }
         }
     }
-    
+
     _save(result)
     return result
 
@@ -619,20 +617,20 @@ def _save(result: dict):
         "run_id": RUN_ID, "command": "sentiment_verdict",
         "exit_code": 0, "timestamp": datetime.now().isoformat()
     }))
-    
+
     # Build report
-    md = [f"# 情绪周期状态机 Walk-Forward 验证报告",
+    md = ["# 情绪周期状态机 Walk-Forward 验证报告",
           f"> Run ID: {RUN_ID}",
-          f"",
-          f"## 实验设计",
-          f"",
-          f"测试策略: Regime-Conditional S1 Premium Momentum + DT Overlay",
-          f"Walk-Forward: 2年训练 / 6个月测试, 每季度滚动",
-          f"交易成本: 佣金0.1% + 印花税0.1% + 开盘跳空成本",
-          f"",
-          f"## 核心指标",
-          f""]
-    
+          "",
+          "## 实验设计",
+          "",
+          "测试策略: Regime-Conditional S1 Premium Momentum + DT Overlay",
+          "Walk-Forward: 2年训练 / 6个月测试, 每季度滚动",
+          "交易成本: 佣金0.1% + 印花税0.1% + 开盘跳空成本",
+          "",
+          "## 核心指标",
+          ""]
+
     sb = result.get('scoreboard', {})
     if sb:
         md.append("| 策略 | Sharpe | n | 日均收益(%) | p值 | bootstrap p | 胜率 |")
@@ -642,22 +640,22 @@ def _save(result: dict):
             md.append(f"| {key} | {v.get('sharpe','?')} | {v.get('n','?')} | "
                       f"{v.get('mean_pct','?')} | {v.get('p_value','?')} | "
                       f"{v.get('bootstrap_p','?')} | {v.get('win_rate','?')} |")
-    
+
     risk = result.get('metrics', {}).get('risk_decomposition', {})
     if risk and 'alpha' in risk:
         md.extend([
             "",
             "## 风险因子分解",
-            f"",
-            f"| 因子 | 系数 | t值 | p值 |",
-            f"|---|---|---|---|",
+            "",
+            "| 因子 | 系数 | t值 | p值 |",
+            "|---|---|---|---|",
             f"| Alpha (截距) | {risk['alpha']['coef']} | {risk['alpha']['t']} | {risk['alpha']['p']} |",
             f"| 市场 (等权) | {risk['market_beta']['coef']} | {risk['market_beta']['t']} | {risk['market_beta']['p']} |",
             f"| 规模 (小-大) | {risk['size_beta']['coef']} | {risk['size_beta']['t']} | {risk['size_beta']['p']} |",
             f"| R² | {risk.get('r2','?')} | | |",
             f"| N | {risk.get('n','?')} | | |",
         ])
-    
+
     trans = result.get('metrics', {}).get('regime_transition', {})
     if trans:
         md.extend([
@@ -672,7 +670,7 @@ def _save(result: dict):
                 t = trans[s]
                 md.append(f"| {s} | {t.get('ICE',0)} | {t.get('WARMING',0)} | "
                          f"{t.get('HEAT',0)} | {t.get('COOLING',0)} | {t.get('n',0)} |")
-    
+
     # Regime counts
     rc = result.get('experiment_info', {}).get('regime_days', {})
     if rc:
@@ -686,11 +684,11 @@ def _save(result: dict):
         total = sum(rc.values())
         for r in ['ICE', 'WARMING', 'HEAT', 'COOLING']:
             md.append(f"| {r} | {rc.get(r,0)} | {rc.get(r,0)/total*100:.1f}% |" if total > 0 else f"| {r} | {rc.get(r,0)} | N/A |")
-    
+
     (OUT / "report.md").write_text("\n".join(md))
-    
+
     print(f"\nResults saved to {OUT}/")
-    print(f"  result.json | report.md | manifest.json")
+    print("  result.json | report.md | manifest.json")
 
 
 if __name__ == '__main__':

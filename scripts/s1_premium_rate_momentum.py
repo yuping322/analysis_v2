@@ -31,7 +31,7 @@ import logging
 import os
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -409,8 +409,8 @@ def write_report(results: dict[str, Any], output_dir: Path) -> str:
     lines.append("## H1: 溢价率动量自相关检验\n")
     lines.append("假设：premium(t) → premium(t+1) 存在正自相关（动量延续）\n")
     if "error" not in h1:
-        lines.append(f"| 指标 | 值 | p值 | 显著性 |")
-        lines.append(f"|------|-----|-----|--------|")
+        lines.append("| 指标 | 值 | p值 | 显著性 |")
+        lines.append("|------|-----|-----|--------|")
         sig = "**显著**" if h1.get("pearson_p", 1) < 0.05 else "不显著"
         lines.append(
             f"| Pearson r | {h1['pearson_r']:.4f} | {h1['pearson_p']:.4f} | {sig} |"
@@ -438,8 +438,8 @@ def write_report(results: dict[str, Any], output_dir: Path) -> str:
     lines.append("## H2: 溢价率 → 次日涨停家数\n")
     lines.append("假设：今日溢价率越高，明日打板热情越高（涨停家数增多）\n")
     if "error" not in h2:
-        lines.append(f"| 指标 | 值 | p值 | 显著性 |")
-        lines.append(f"|------|-----|-----|--------|")
+        lines.append("| 指标 | 值 | p值 | 显著性 |")
+        lines.append("|------|-----|-----|--------|")
         sig = "**显著**" if h2.get("pearson_p", 1) < 0.05 else "不显著"
         lines.append(
             f"| Pearson r | {h2['pearson_r']:.4f} | {h2['pearson_p']:.4f} | {sig} |"
@@ -457,11 +457,11 @@ def write_report(results: dict[str, Any], output_dir: Path) -> str:
     lines.append("## H3: 情绪状态转移持续性\n")
     lines.append("假设：溢价率高/低状态具有持续性（动量在 regime 级别存在）\n")
     if "error" not in h3:
-        lines.append(f"- 状态持续概率:")
+        lines.append("- 状态持续概率:")
         for r, prob in h3.get("sustain_prob", {}).items():
             lines.append(f"  - {r}: {prob:.1%}")
         lines.append(f"- 整体自相关系数: {h3.get('autocorrelation', 0):.4f}")
-        lines.append(f"- 状态转移矩阵:")
+        lines.append("- 状态转移矩阵:")
         for k, v in sorted(h3.get("transition_counts", {}).items()):
             lines.append(f"  - {k}: {v}次")
         lines.append("")

@@ -18,8 +18,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from analysis_v2.evaluation.statistics.significance.fdr import FDRController
 from analysis_v2.evaluation.gates.base import Gate
+from analysis_v2.evaluation.statistics.significance.fdr import FDRController
 
 if TYPE_CHECKING:
     from analysis_v2.evaluation.unified_types import GateContext, GateResult

@@ -17,20 +17,17 @@ Usage:
   uv run python3 scripts/expand_smart_money_study.py
 """
 
-import numpy as np
-import pandas as pd
-import time
 import logging
-import json
-from datetime import datetime
+import time
 from pathlib import Path
 
-from analysis_v2.core import FactorCache
-from analysis_v2.core.factor_cache import FactorCache
+import numpy as np
+import pandas as pd
 from analysis_v2.evaluation.unified import FactorEval
+
+from analysis_v2.core import FactorCache
 from analysis_v2.core.cli_output import header
-from pathlib import Path
-import random
+from analysis_v2.core.factor_cache import FactorCache
 
 logging.basicConfig(level=logging.WARNING, format="%(levelname)s:%(name)s:%(message)s")
 logger = logging.getLogger(__name__)
@@ -102,7 +99,7 @@ def analyze_full_universe_daily(cache: FactorCache):
                 "ic_std": float(ic_s.std()),
                 "ic_ir": float(ic_s.mean() / ic_s.std()) if ic_s.std() > 1e-8 else 0.0,
                 "ic_pos": float((ic_s > 0).mean()),
-                "n_dates": int(len(ic_s)),
+                "n_dates": len(ic_s),
                 "n_stocks": int(fp.shape[1]),
                 "ic_series": ic_s,
             }
@@ -362,7 +359,7 @@ def main():
                 s1_daily_ics[fname][h] = ic
 
     # ── Print sensitivity table ──
-    print(f"\n  S1 IC(h=20) sensitivity table:")
+    print("\n  S1 IC(h=20) sensitivity table:")
     print(f"  {'THRESH':>8}", end="")
     for w in WINDOW_VALUES:
         print(f"  {'W='+str(w):>13}", end="")

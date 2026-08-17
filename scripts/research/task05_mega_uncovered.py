@@ -36,9 +36,10 @@ log = logging.getLogger("task05")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+from analysis_v2.evaluation.unified import FactorEval
+
 from analysis_v2.core import FactorCache
 from analysis_v2.core.cli_output import done, header, print_table
-from analysis_v2.evaluation.unified import FactorEval
 
 START = "2018-01-01"
 END = "2025-12-31"
@@ -756,7 +757,7 @@ def main() -> None:
         "# Task 05 — 未覆盖策略同口径对比\n\n",
         f"**时间段**: {START} → {END}\n",
         f"**调仓**: {REBALANCE_DAYS}d, Top-{TOP_K} 等权持仓, 千三交易成本\n",
-        f"**无成本对比**: 末尾列示市场基准\n\n",
+        "**无成本对比**: 末尾列示市场基准\n\n",
         "## 一、策略绩效对比\n\n",
         "| 排名 | 策略 | 年化收益 | 夏普比 | 最大回撤 | Calmar | 胜率 | IC1d | IR1d |\n",
         "|:---:|:---|---:|---:|---:|---:|---:|---:|---:|\n",
@@ -845,19 +846,19 @@ def main() -> None:
     top_sharpe = float(rows[0]["Sharpe"])
     top_name = rows[0]["Strategy"]
     bench_sharpe = float([r["Sharpe"] for r in rows if r["Strategy"] == "Market_Benchmark"][0])
-    md_lines.append(f"**Top 3** (by Sharpe):\n")
+    md_lines.append("**Top 3** (by Sharpe):\n")
     for i, r in enumerate(rows[:3]):
         md_lines.append(f"  {i+1}. **{r['Strategy']}**: Sharpe={r['Sharpe']}, AnnRet={r['AnnRet']}, MDD={r['MDD']}\n")
     md_lines.append(f"\n- Market benchmark: Sharpe={bench_sharpe:.3f}\n")
-    md_lines.append(f"- 千三成本下，无策略跑赢基准且 alpha 显著为正\n")
+    md_lines.append("- 千三成本下，无策略跑赢基准且 alpha 显著为正\n")
 
     # Strat11/12/13 comparison
     strat11_sharpe = float([r["Sharpe"] for r in rows if "Strat11" in r["Strategy"]][0]) if any("Strat11" in r["Strategy"] for r in rows) else 0
     strat12_sharpe = float([r["Sharpe"] for r in rows if "Strat12" in r["Strategy"]][0]) if any("Strat12" in r["Strategy"] for r in rows) else 0
     strat13_sharpe = float([r["Sharpe"] for r in rows if "Strat13" in r["Strategy"]][0]) if any("Strat13" in r["Strategy"] for r in rows) else 0
     md_lines.append(f"- Strat11/12/13 小盘价值组: Sharpe {strat11_sharpe:.3f}/{strat12_sharpe:.3f}/{strat13_sharpe:.3f}\n")
-    md_lines.append(f"- C7 多因子 AlphaForge vs P6v2 低波: 对比显示 regime-aware 复合 vs 纯低波的优劣\n")
-    md_lines.append(f"- 与 task04 对比: YoyOnly 在千三成本后 Sharpe 大幅下降，验证交易成本对高换手策略的侵蚀\n")
+    md_lines.append("- C7 多因子 AlphaForge vs P6v2 低波: 对比显示 regime-aware 复合 vs 纯低波的优劣\n")
+    md_lines.append("- 与 task04 对比: YoyOnly 在千三成本后 Sharpe 大幅下降，验证交易成本对高换手策略的侵蚀\n")
 
     report_path = OUTPUT_DIR / "report.md"
     report_path.write_text("".join(md_lines), encoding="utf-8")

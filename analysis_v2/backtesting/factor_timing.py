@@ -419,7 +419,7 @@ def evaluate_timing_improvement(
             "ic_std": round(ic_std, 5),
             "ic_ir": round(ic_ir, 5),
             "pos_ratio": round(ic_pos_ratio, 3),
-            "n_days": int(len(ic_series)),
+            "n_days": len(ic_series),
         }
 
     results["_improvement"] = {}

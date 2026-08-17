@@ -15,8 +15,8 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from analysis_v2.core.ic_core import cross_sectional_ic, ic_summary
 from analysis_v2.core.config import TEMP_EVALUATION_DIR
+from analysis_v2.core.ic_core import cross_sectional_ic, ic_summary
 
 logger = logging.getLogger(__name__)
 

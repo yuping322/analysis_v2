@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -29,7 +28,7 @@ _SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_SCRIPT_DIR))
 
 import d1d3_short_horizon_poc as poc
-from lib.d1d3_data import D1D3DataSource, INDEX_CODE_MAP
+from lib.d1d3_data import D1D3DataSource
 
 PROJECT_ROOT = _SCRIPT_DIR.parent.parent
 CACHE_DIR = PROJECT_ROOT / "data_cache"
@@ -55,7 +54,7 @@ def run_comparison(args: argparse.Namespace) -> dict:
     poc.load_lhb = ds.load_lhb
 
     pool_name = args.pools.replace(",", "_")
-    print(f"[d1d3_comparison] Loading data...")
+    print("[d1d3_comparison] Loading data...")
 
     pool_codes = {pool: ds.read_universe(pool) for pool in args.pools.split(",")}
     codes = sorted(set().union(*pool_codes.values()))
@@ -151,7 +150,7 @@ def run_comparison(args: argparse.Namespace) -> dict:
         "# D1/D3 vs Strategy A/B — 因子与策略比较报告",
         "",
         f"> 日期: 2026-07-03 | 池: {args.pools} | 期间: {args.start} → {args.end}",
-        f"> D1D3DataSource (project data_cache) | 轻量分析 (跳过 1380 次重迭代)",
+        "> D1D3DataSource (project data_cache) | 轻量分析 (跳过 1380 次重迭代)",
         "",
         "---",
         "## 一、D1/D3 因子 IC 分析",
@@ -183,19 +182,19 @@ def run_comparison(args: argparse.Namespace) -> dict:
         "",
         "| 维度 | D1/D3 (事件驱动) | Strategy A (S8 基本面) | Strategy B (S3 价量稳定) |",
         "|---|---|---|---|",
-        f"| 持有期 | 1-3天 | 5-20天 | 5-20天 |",
-        f"| Alpha 来源 | 资金流反转、龙虎榜、涨停生态 | EPS增长、防御盈利能力 | 价量相关、跨资产波动率 |",
-        f"| 调仓频率 | 每日 | 每周/双周 | 每周/双周 |",
+        "| 持有期 | 1-3天 | 5-20天 | 5-20天 |",
+        "| Alpha 来源 | 资金流反转、龙虎榜、涨停生态 | EPS增长、防御盈利能力 | 价量相关、跨资产波动率 |",
+        "| 调仓频率 | 每日 | 每周/双周 | 每周/双周 |",
         f"| 因子数量 | {len(factors)} | 5 (旧系统) | 8 (新因子) |",
-        f"| 换手率 | 极高 | 低 (~0.18) | 低 (~0.24) |",
-        f"| 交易成本 | 致命 | 可忽略 | 可忽略 |",
+        "| 换手率 | 极高 | 低 (~0.18) | 低 (~0.24) |",
+        "| 交易成本 | 致命 | 可忽略 | 可忽略 |",
         "",
     ]
 
     # Add D1/D3 IC summary
     d3_best = ic_d3[ic_d3["ic_mean"].notna()].head(5)
     report_sections += [
-        f"### D1/D3 Top-5 因子 (D3 IC)",
+        "### D1/D3 Top-5 因子 (D3 IC)",
         "",
     ]
     for _, row in d3_best.iterrows():
@@ -258,22 +257,22 @@ def run_comparison(args: argparse.Namespace) -> dict:
         "",
         "### 与 Strategy A/B 的互补性",
         "",
-        f"1. **正交性 (Orthogonality)**: D1/D3 事件驱动因子 (资金流、龙虎榜、涨停) "
-        f"与 S8 基本面因子 (yoy_eps_q) 几乎正交。S8 vs S3 相关系数 r≈-0.005，"
-        f"D1/D3 事件因子与 S8 的相关系数预计也在 r<0.1 水平。",
+        "1. **正交性 (Orthogonality)**: D1/D3 事件驱动因子 (资金流、龙虎榜、涨停) "
+        "与 S8 基本面因子 (yoy_eps_q) 几乎正交。S8 vs S3 相关系数 r≈-0.005，"
+        "D1/D3 事件因子与 S8 的相关系数预计也在 r<0.1 水平。",
         "",
-        f"2. **Alpha 稀缺性**: D1/D3 的事件 alpha (跌停反转 +15.4%, 极端资金流反转 +7.0%) "
-        f"在量级上远超现有因子。但事件频率极低 (月均 <10 只股票)，无法作为主策略。",
+        "2. **Alpha 稀缺性**: D1/D3 的事件 alpha (跌停反转 +15.4%, 极端资金流反转 +7.0%) "
+        "在量级上远超现有因子。但事件频率极低 (月均 <10 只股票)，无法作为主策略。",
         "",
-        f"3. **成本约束**: D1/D3 纯因子择时无法覆盖 A 股交易成本 (15-30bp 单边)。"
-        f"其价值在于事件 alpha 的卫星仓位配置。",
+        "3. **成本约束**: D1/D3 纯因子择时无法覆盖 A 股交易成本 (15-30bp 单边)。"
+        "其价值在于事件 alpha 的卫星仓位配置。",
         "",
-        f"4. **推荐定位**: 作为 S8_GrowthDefense (60%) + S3_XaRisk (20%) 组合的 "
-        f"事件驱动卫星仓位 (20%)。仅使用跌停反转 + 极端资金流事件，"
-        f"不运行每日全量因子择时。",
+        "4. **推荐定位**: 作为 S8_GrowthDefense (60%) + S3_XaRisk (20%) 组合的 "
+        "事件驱动卫星仓位 (20%)。仅使用跌停反转 + 极端资金流事件，"
+        "不运行每日全量因子择时。",
         "",
-        f"5. **下一步**: 减少配置搜索 (300→30), 增加 Walk-Forward 验证, "
-        f"在实际数据上验证容量约束。",
+        "5. **下一步**: 减少配置搜索 (300→30), 增加 Walk-Forward 验证, "
+        "在实际数据上验证容量约束。",
         "",
     ]
 
@@ -291,7 +290,7 @@ def run_comparison(args: argparse.Namespace) -> dict:
         },
         "data": {
             "n_stocks": int(panel["stock_code"].nunique()),
-            "n_rows": int(len(research_panel)),
+            "n_rows": len(research_panel),
             "date_range": [str(panel["trade_date"].min().date()), str(panel["trade_date"].max().date())],
         },
         "ic_d3": ic_d3[["factor", "ic_mean", "ic_ir", "pos_rate"]].fillna(0).to_dict(orient="records"),

@@ -6,7 +6,7 @@ re-export layer and will be removed in v2.0.
 """
 from __future__ import annotations
 
-from analysis_v2.core.panel import (  # noqa: F401
+from analysis_v2.core.panel import (
     align_panels,
     build_factor_panel,
     build_returns_panel,

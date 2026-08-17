@@ -237,7 +237,7 @@ def monthly_topk_weights(mom_panel: pd.DataFrame, reb_dates: pd.DatetimeIndex,
         if len(row) < topk:
             continue
         selected = row.nlargest(topk).index.tolist()
-        w = {s: 1.0 / topk for s in selected}
+        w = dict.fromkeys(selected, 1.0 / topk)
         weight_rows[d] = w
     if not weight_rows:
         return pd.DataFrame()
@@ -334,7 +334,7 @@ def calc_metrics(equity: pd.Series, periods_per_year: int = 252) -> dict:
         "annual_vol_pct": float(vol * 100),
         "sharpe": float(sharpe),
         "max_drawdown_pct": float(max_dd * 100),
-        "n_days": int(len(equity)),
+        "n_days": len(equity),
     }
 
 

@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import warnings
 from pathlib import Path
 
@@ -37,6 +36,7 @@ _fmt = logging.Formatter("%(asctime)s [%(levelname)s] %(message)s")
 _fh = logging.FileHandler("logs/deep_dive.log")
 _fh.setFormatter(_fmt)
 import sys
+
 _sh = logging.StreamHandler(sys.stdout)
 _sh.setFormatter(_fmt)
 logger.addHandler(_fh)
@@ -209,7 +209,7 @@ def evaluate_one(cache: FactorCache, evaluator: FactorEval,
           f"**周期**: {START} ~ {END}\n",
           f"**覆盖**: {len(common_d)} 交易日 × {len(common_s)} 标的\n\n",
           "## 1. IC 指标\n\n",
-          f"| 指标 | 值 |\n|---|---|\n",
+          "| 指标 | 值 |\n|---|---|\n",
           f"| IC mean | {metrics['ic_mean']:.4f} |\n",
           f"| IC std | {metrics['ic_std']:.4f} |\n",
           f"| IC IR | {metrics['ic_ir']:.3f} |\n",
@@ -218,11 +218,11 @@ def evaluate_one(cache: FactorCache, evaluator: FactorEval,
           f"| IC positive ratio | {metrics['ic_pos_ratio']:.2%} |\n",
           f"| 60d 滚动 IR 均值 | {metrics['rolling_ir_60d']:.3f} |\n\n",
           "## 2. 数据质量\n\n",
-          f"| 指标 | 值 |\n|---|---|\n",
+          "| 指标 | 值 |\n|---|---|\n",
           f"| coverage | {metrics['coverage']:.2%} |\n",
           f"| NaN ratio | {metrics['nan_ratio']:.2%} |\n\n",
           "## 3. 多空收益\n\n",
-          f"| 指标 | 值 |\n|---|---|\n",
+          "| 指标 | 值 |\n|---|---|\n",
           f"| 年化收益 | {metrics['long_short_annual_return']:.2%} |\n",
           f"| 夏普比 | {metrics['long_short_sharpe']:.3f} |\n",
           f"| 最大回撤 | {metrics['long_short_max_dd']:.2%} |\n\n",
@@ -232,7 +232,7 @@ def evaluate_one(cache: FactorCache, evaluator: FactorEval,
     for lag, val in metrics["ic_decay"].items():
         md.append(f"| {lag} | {val:.4f} |\n")
     md.append("\n## 5. 与市场因子相关性\n\n")
-    md.append(f"| 因子 | Spearman 相关 |\n|---|---|\n")
+    md.append("| 因子 | Spearman 相关 |\n|---|---|\n")
     md.append(f"| close | {metrics['corr_with_close']:.4f} |\n")
     md.append(f"| volume | {metrics['corr_with_volume']:.4f} |\n\n")
     md.append("\n## 6. 分组收益\n\n")

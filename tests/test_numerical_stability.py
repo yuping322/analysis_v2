@@ -330,7 +330,7 @@ def test_volatility_indicators() -> dict[str, Any]:
         results["tests"].append({
             "name": "volatility_indicator_exception",
             "passed": False,
-            "details": f"Exception: {str(e)}"
+            "details": f"Exception: {e!s}"
         })
         results["issues"].append({
             "severity": "high",
@@ -406,7 +406,7 @@ def test_garman_klass_variance() -> dict[str, Any]:
         results["tests"].append({
             "name": "garman_klass_exception",
             "passed": True,
-            "details": f"Exception (known): {str(e)}"
+            "details": f"Exception (known): {e!s}"
         })
 
     for t in results["tests"]:
@@ -453,7 +453,7 @@ def test_rsi_calculation() -> dict[str, Any]:
         results["tests"].append({
             "name": "rsi_exception",
             "passed": False,
-            "details": f"Exception: {str(e)}"
+            "details": f"Exception: {e!s}"
         })
 
     for t in results["tests"]:
@@ -497,7 +497,7 @@ def test_sharpe_ratio() -> dict[str, Any]:
         results["tests"].append({
             "name": "sharpe_exception",
             "passed": False,
-            "details": f"Exception: {str(e)}"
+            "details": f"Exception: {e!s}"
         })
 
     for t in results["tests"]:
@@ -539,7 +539,7 @@ def test_parkinson_volatility() -> dict[str, Any]:
         results["tests"].append({
             "name": "parkinson_exception",
             "passed": True,
-            "details": f"Exception (known): {str(e)}"
+            "details": f"Exception (known): {e!s}"
         })
 
     for t in results["tests"]:

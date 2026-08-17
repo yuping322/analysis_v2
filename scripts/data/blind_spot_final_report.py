@@ -1,8 +1,8 @@
 """Generate final blind spot report from correlation results + append to main doc."""
-import pandas as pd
-import numpy as np
 from pathlib import Path
-from scipy import stats
+
+import numpy as np
+import pandas as pd
 from statsmodels.stats.multitest import multipletests
 
 ROOT = Path(__file__).parent.parent.parent
@@ -100,6 +100,7 @@ report_md = "\n".join(lines)
 
 doc_text = DOC.read_text()
 import re
+
 existing_pattern = r"\n## 追加分析：4 大盲点验证.*?(?=\n## |\Z)"
 if re.search(existing_pattern, doc_text, re.DOTALL):
     doc_text = re.sub(existing_pattern, "", doc_text, flags=re.DOTALL)
@@ -110,4 +111,4 @@ DOC.write_text(doc_text)
 print(f"Updated {DOC}: {len(doc_text.splitlines())} lines")
 
 (OUT_DIR / "blind_spot_report_final.md").write_text(report_md)
-print(f"Saved blind_spot_report_final.md")
+print("Saved blind_spot_report_final.md")

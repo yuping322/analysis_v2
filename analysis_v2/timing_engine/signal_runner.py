@@ -12,8 +12,8 @@ from typing import Any
 import pandas as pd
 
 from ..core.types import BarEvent
-from ..data.context import DataSourceContext
 from ..core.types import DataSourceLike as AbstractDataSource
+from ..data.context import DataSourceContext
 from ._tick_utils import bar_to_dataframe
 
 logger = logging.getLogger(__name__)

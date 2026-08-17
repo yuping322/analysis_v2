@@ -1,7 +1,11 @@
 #!uv run python3
 """Run all 10 migrated strategy backtests in parallel sub-processes."""
-import sys, json, math, datetime, warnings, importlib, subprocess, os
+import json
+import math
+import sys
+import warnings
 from pathlib import Path
+
 warnings.filterwarnings("ignore")
 sys.path.insert(0, str(Path.cwd()))
 
@@ -9,12 +13,17 @@ START, END = "2018-01-01", "2025-12-31"
 OUT = Path("data_cache/temp/backtest/strat_comparison_all")
 OUT.mkdir(parents=True, exist_ok=True)
 
+import glob as g
+
 import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
-import glob as g
 
-from analysis_v2.backtesting.factor_strategy import FactorStrategyConfig, run_factor_strategy_backtest
+from analysis_v2.backtesting.factor_strategy import (
+    FactorStrategyConfig,
+    run_factor_strategy_backtest,
+)
+
 
 def read_panel(base, col_vals=["close"]):
     """Read date x code panel from parquet partitions, handling schema mismatch."""
@@ -60,6 +69,7 @@ print(f"  val panels: { {k:(v.shape if hasattr(v,'shape') else None) for k,v in 
 
 # Also load close from FactorCache market panel
 from analysis_v2.core import FactorCache
+
 cache = FactorCache()
 oclv = cache.load_market_panel(START, END)
 close_all = oclv["close"]

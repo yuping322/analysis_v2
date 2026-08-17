@@ -349,7 +349,7 @@ def main():
 
     # ── 2. Validation ──
     unclassified = computed[computed["维度"].isna()]
-    print(f"\n=== 分类结果 ===")
+    print("\n=== 分类结果 ===")
     print(f"总计算因子: {len(computed)}")
     print(f"已分类: {computed['维度'].notna().sum()}")
     print(f"未分类: {len(unclassified)}")
@@ -360,7 +360,7 @@ def main():
             print(f"  {row['因子']:50s} cat={row['分类']}")
 
     # ── 3. Per-dimension stats ──
-    print(f"\n=== 各维度因子分布 ===")
+    print("\n=== 各维度因子分布 ===")
     dim_order = [
         "Defense", "Alpha", "SMB", "Theme", "Growth", "Leverage",
         "Accounting", "Activity", "Oscillator", "Liquidity",
@@ -400,7 +400,7 @@ def main():
         })
 
     expansion_report = pd.DataFrame(new_rows)
-    print(f"\n=== 维度扩展概览 ===")
+    print("\n=== 维度扩展概览 ===")
     for _, row in expansion_report.iterrows():
         print(f"  {row['维度']:15s}: {row['旧因子数']}→{row['旧因子数']+row['推荐扩展数']:2d} (+{row['推荐扩展数']})")
 
@@ -408,7 +408,7 @@ def main():
     classified_out = classified[["因子", "分类", "维度", "IC均值", "ICIR", "t统计量", "正IC天数占比"]].copy()
     classified_out = classified_out.sort_values(["维度", "t统计量"], ascending=[True, False])
     classified_out.to_csv(OUT_DIR / "factor_full_classification.csv", index=False)
-    print(f"\n完整分类表: factor_full_classification.csv")
+    print("\n完整分类表: factor_full_classification.csv")
 
     # Dimension coverage R3
     old_counts = old_map["维度"].value_counts()
@@ -441,11 +441,11 @@ def main():
             })
     mapping_full = pd.DataFrame(mapping_rows)
     mapping_full.to_csv(OUT_DIR / "factor_dimension_mapping_full.csv", index=False)
-    print(f"完整映射表: factor_dimension_mapping_full.csv")
+    print("完整映射表: factor_dimension_mapping_full.csv")
 
     # ── 6. Summary ──
     print(f"\n{'='*60}")
-    print(f"维度覆盖提升汇总")
+    print("维度覆盖提升汇总")
     print(f"{'='*60}")
     total_old = sum(row["旧因子数"] for row in new_rows)
     total_new = sum(row["旧因子数"] + row["推荐扩展数"] for row in new_rows)
@@ -455,24 +455,24 @@ def main():
     # ── 7. Alpha101 report ──
     alpha101_status = status[status["分类"] == "alpha101"]
     print(f"\n{'='*60}")
-    print(f"Alpha101 可计算性分析")
+    print("Alpha101 可计算性分析")
     print(f"{'='*60}")
     print(f"注册: {len(alpha101_status)} 因子")
-    print(f"已计算: 0 (全部未计算)")
-    print(f"阻碍: 单个因子 compute() 通过 DataSource 逐只股票获取数据 (10s+ / 因子)")
-    print(f"建议: 编写独立脚本，从 factors_all CSV 直接读 OHLCV 数据，避免 DataSource 开销")
+    print("已计算: 0 (全部未计算)")
+    print("阻碍: 单个因子 compute() 通过 DataSource 逐只股票获取数据 (10s+ / 因子)")
+    print("建议: 编写独立脚本，从 factors_all CSV 直接读 OHLCV 数据，避免 DataSource 开销")
 
     # System issues found
     print(f"\n{'='*60}")
-    print(f"系统问题清单")
+    print("系统问题清单")
     print(f"{'='*60}")
-    print(f"1. 数据源连接: factor_batch pipeline 的 DataSource 报 TProtocolException")
-    print(f"   → 外部数据源（可能是 tushare/akshare）不可用")
-    print(f"   → 影响: alpha101/alpha191 等 batch pipeline 依赖的因子无法计算")
-    print(f"2. 历史数据缺失: merged_daily_alpha.csv 中 7/13 维度有 47% NaN (1338/2837 天)")
-    print(f"   → 影响: 历史回测只能覆盖 2022 年后的数据")
-    print(f"3. Git log 显示近期大量 'dr' 提交 (删除冗余) — 可能修复了旧 bug")
-    print(f"4. 6 维 α 系统已有多年的连续日度数据，但 13 维需要统一数据源")
+    print("1. 数据源连接: factor_batch pipeline 的 DataSource 报 TProtocolException")
+    print("   → 外部数据源（可能是 tushare/akshare）不可用")
+    print("   → 影响: alpha101/alpha191 等 batch pipeline 依赖的因子无法计算")
+    print("2. 历史数据缺失: merged_daily_alpha.csv 中 7/13 维度有 47% NaN (1338/2837 天)")
+    print("   → 影响: 历史回测只能覆盖 2022 年后的数据")
+    print("3. Git log 显示近期大量 'dr' 提交 (删除冗余) — 可能修复了旧 bug")
+    print("4. 6 维 α 系统已有多年的连续日度数据，但 13 维需要统一数据源")
 
 
 if __name__ == "__main__":

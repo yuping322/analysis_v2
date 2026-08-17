@@ -9,7 +9,6 @@ Fusion 能力验证脚本
 from __future__ import annotations
 
 import logging
-import sys
 import time
 
 import numpy as np
@@ -67,11 +66,11 @@ def run_demo():
     """用模拟数据验证所有 fusion 组件"""
     from analysis_v2.ml.platform.components.fusion import (
         ICWeightedCombiner,
-        IRWeightedCombiner,
-        RollingICWeightedCombiner,
         InverseVolCombiner,
-        RiskParityCombiner,
+        IRWeightedCombiner,
         LedoitWolfMinVarianceOptimizer,
+        RiskParityCombiner,
+        RollingICWeightedCombiner,
         STRFactorComponent,
     )
 
@@ -104,7 +103,7 @@ def run_demo():
             elapsed = time.perf_counter() - t0
             ok = not result.empty and result.isna().sum().iloc[0] < len(result) * 0.5
             icon = "✅" if ok else "⚠️"
-            print(f"  {icon} {name:35s} shape={str(result.shape):10s} {elapsed:.3f}s")
+            print(f"  {icon} {name:35s} shape={result.shape!s:10s} {elapsed:.3f}s")
         except Exception as e:
             print(f"  ❌ {name:35s} failed: {e}")
             all_ok = False
@@ -115,7 +114,7 @@ def run_demo():
         str_comp = STRFactorComponent()
         str_result = str_comp(ctx)
         elapsed = time.perf_counter() - t0
-        print(f"  ✅ STRFactorComponent{'':31s} shape={str(str_result.shape):10s} {elapsed:.3f}s")
+        print(f"  ✅ STRFactorComponent{'':31s} shape={str_result.shape!s:10s} {elapsed:.3f}s")
     except Exception as e:
         print(f"  ❌ STRFactorComponent failed: {e}")
         all_ok = False
@@ -157,7 +156,7 @@ def run_demo():
             )
         )
         elapsed = time.perf_counter() - t0
-        print(f"  ✅ KalmanFilterComponent{'':27s} shape={str(kf_result.shape):10s} {elapsed:.3f}s")
+        print(f"  ✅ KalmanFilterComponent{'':27s} shape={kf_result.shape!s:10s} {elapsed:.3f}s")
     except Exception as e:
         print(f"  ⚠️ KalmanFilterComponent (skip dep check): {e}")
 
@@ -177,7 +176,6 @@ def run_demo():
 
 def run_backtest_comparison():
     """用 CLI 跑 5 个策略回测对比"""
-    import subprocess
 
     print("=" * 60)
     print("Part 2: Fusion 策略回测对比 (F1-F4 vs Baseline)")

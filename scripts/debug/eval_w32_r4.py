@@ -25,15 +25,27 @@ import pandas as pd
 
 # ── 复用 v19 核心模块 ──
 from analysis_v2.backtesting.etf_backtest import (
-    run_beta_alpha, _compute_vpt20, _compute_beta_score,
-    BROAD_ETFS, ETF2IND as ETF2IND_BACKTEST,
-    FIXED_INCOME_ETFS, CASH_ETF,
-    ALPHA_TOP_N, BROAD_TOP_N, COMM, SLIP, STAMP_DUTY,
+    ALPHA_TOP_N,
+    BROAD_ETFS,
+    BROAD_TOP_N,
+    CASH_ETF,
+    COMM,
+    FIXED_INCOME_ETFS,
+    SLIP,
+    STAMP_DUTY,
+    _compute_beta_score,
+    _compute_vpt20,
+    run_beta_alpha,
+)
+from analysis_v2.cli_commands.etf import (
+    ETF2IND,  # 从 cli 来, 跟 backtesting 模块的 ETF2IND 应一致
+    _load_hs300_pit,
+    _load_index_pit,
+    _load_industry_map,
+    _merge_pit,
 )
 from analysis_v2.cli_commands.etf import (
     ETF_CODES as ETF_CODES_DICT,  # dict[str, str] with 24 ETFs
-    ETF2IND,  # 从 cli 来, 跟 backtesting 模块的 ETF2IND 应一致
-    _load_hs300_pit, _load_industry_map, _load_index_pit, _merge_pit,
 )
 
 # 用 cli 的 ETF list (dict 的 keys), 确保与 cli baseline 完全一致
@@ -638,7 +650,7 @@ def main():
         "# W3.2 R4 — v19 + Sector Signal 混合结果",
         "",
         f"- Period: {START} ~ {END}",
-        f"- Universe: HS300+ZZ500 PIT (~800-1300 symbols, 同 W3.1)",
+        "- Universe: HS300+ZZ500 PIT (~800-1300 symbols, 同 W3.1)",
         "- Beta 层用板块信号推 ETF 候选 → 经 ETF2IND/ind_map → VPT20 选股",
         "",
         "## Baseline", "| 配置 | Sharpe | AnnRet | MaxDD |", "|---|---|---|---|",
@@ -700,7 +712,7 @@ def main():
     print(f"  Output: {out_dir}")
     print(f"  beat_v19: {len(beat_v19)}/{len(ranking)}")
     print(f"  beat_w31_wide: {len(beat_w31)}/{len(ranking)}")
-    print(f"  Top 10:")
+    print("  Top 10:")
     for k, v in ranking[:10]:
         print(f"    {k}: S={v['sharpe_ratio']:.3f} R={v['annual_return']*100:.1f}% DD={v['max_drawdown']*100:.1f}%")
     conn.close()

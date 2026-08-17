@@ -20,16 +20,13 @@ from __future__ import annotations
 
 import json
 import logging
-import sys
 import time
-from pathlib import Path
 from datetime import datetime
 
-import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.core import FactorCache
-from analysis_v2.evaluation.unified import FactorEval
 from analysis_v2.core.config import CACHE_DIR
 
 logging.basicConfig(
@@ -337,13 +334,13 @@ def main():
     # Report
     elapsed = time.time() - t0
     report = [
-        f"# 多因子组合探索报告",
-        f"",
+        "# 多因子组合探索报告",
+        "",
         f"**生成时间**: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
         f"**耗时**: {elapsed:.0f}s",
         f"**期间**: {START} ~ {END}",
         f"**候选**: {len(all_candidates)} -> 缓存{len(present)} -> 评估{len(ic_results)}",
-        f"",
+        "",
         "## 因子 IC 排名 (Top-30)",
         "| 因子 | 类别 | IC | IC_IR | 正率 | 样本 | 覆盖 |",
         "|---|---:|---:|---:|---:|---:|---:|",

@@ -10,18 +10,16 @@ import logging
 import sys
 from pathlib import Path
 
-import yaml
-
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("satellites")
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_DIR))
 
-from analysis_v2.evaluation.statistics.audit.ledger import Ledger
-from analysis_v2.evaluation.statistics.significance.dsr import compute_dsr, dsr_pass
 import numpy as np
 
+from analysis_v2.evaluation.statistics.audit.ledger import Ledger
+from analysis_v2.evaluation.statistics.significance.dsr import compute_dsr, dsr_pass
 
 # 卫星策略定义：因子名（在 FactorRegistry 中已注册）
 SATELLITES = [

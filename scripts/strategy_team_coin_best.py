@@ -6,7 +6,8 @@ CGO+CPV 50/10d 年化 35.7%
 
 from __future__ import annotations
 
-import json, time
+import json
+import time
 from pathlib import Path
 
 import numpy as np
@@ -162,7 +163,7 @@ def main():
               f"回撤: {r['max_dd']:>6.2%}  Calmar: {r['calmar']:.3f}")
         print(f"    最大回撤 {r['max_dd_from']} ~ {r['max_dd_to']}")
         print(f"    年胜率: {r['win_rate']:.1%}  IC Mean: {r['avg_ic']:+.3f}  IC IR: {r['ic_ir']:.2f}")
-        print(f"    分年收益: ", end="")
+        print("    分年收益: ", end="")
         yby_items = sorted(r["year_by_year"].items())
         for yr, ret in yby_items:
             print(f"{yr}={ret:+.1%} ", end="")

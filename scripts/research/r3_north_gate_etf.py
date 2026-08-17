@@ -299,8 +299,8 @@ def main():
     best_m = results.get(best_name, {}).get("m", {})
     best_improves_sharpe = best_m.get("sp", 0) > ng_m.get("sp", 0)
 
-    lines.append(f"# R3: ETF动量轮动 + 北向资金Gate\n")
-    lines.append(f"## 关键结论\n")
+    lines.append("# R3: ETF动量轮动 + 北向资金Gate\n")
+    lines.append("## 关键结论\n")
     if best_improves_sharpe:
         lines.append(f"> 北向资金gate可提升Sharpe：纯动量Sharpe {ng_m.get('sp',0):.2f} → {best_name} Sharpe {best_m.get('sp',0):.2f}。但以降低收益为代价。\n")
     else:
@@ -311,7 +311,7 @@ def main():
     lines.append(f"**现金**: {CASH_CODE} (货币基金, ~2%/年)  |  **Gate半仓**: 50%现金 + 50% Top-1 ETF\n")
 
     # --- Results table ---
-    lines.append(f"## 绩效总览\n")
+    lines.append("## 绩效总览\n")
     bench_ar = (close["510300.SH"].iloc[-1] / close["510300.SH"].iloc[0]) ** (250 / len(close)) - 1 if len(close) > 0 else 0
     hdr = "| Variant | AR | Sharpe | MDD | Calmar | Vol | IR | InMarket | Gates |"
     sep = "|:---|---:|---:|---:|---:|---:|---:|---:|---:|"
@@ -333,7 +333,7 @@ def main():
     lines.append(f"\n**基准 (510300.SH 持有)**: AR={bench_ar:.2%}\n")
 
     # --- Year-by-year ---
-    lines.append(f"## 年度收益\n")
+    lines.append("## 年度收益\n")
     yrs_set = set()
     for r in results.values():
         yrs_set.update(r["m"].get("yr", {}).keys())
@@ -354,7 +354,7 @@ def main():
         lines.append(row)
 
     # --- Gate activations by year ---
-    lines.append(f"\n## Gate激活次数（按年）\n")
+    lines.append("\n## Gate激活次数（按年）\n")
     gate_variants = [v for v in ["B: 3d North < 0", "C: 5d North < 0", "D: 10d North < 0",
                                   "E: 3d North < 0 Half", "F: 5d North < 0 Half", "G: 10d North < 0 Half"]
                       if v in results]
@@ -372,7 +372,7 @@ def main():
         lines.append(row)
 
     # --- Detailed metrics ---
-    lines.append(f"\n## 详细指标\n")
+    lines.append("\n## 详细指标\n")
     for vname in results:
         m = results[vname]["m"]
         lines.append(f"### {vname}")
@@ -385,7 +385,7 @@ def main():
         lines.append("")
 
     # --- Gate vs No Gate comparison ---
-    lines.append(f"\n## Gate vs 纯动量对比\n")
+    lines.append("\n## Gate vs 纯动量对比\n")
     for vname in gate_variants:
         m = results[vname]["m"]
         dar = m["ar"] - ng_m["ar"]
@@ -400,18 +400,18 @@ def main():
                      f"InMarket {dpt:+.0%}")
 
     # --- Key question answer ---
-    lines.append(f"\n## 核心问题：北向gate能否提升Sharpe和降低MDD？\n")
+    lines.append("\n## 核心问题：北向gate能否提升Sharpe和降低MDD？\n")
 
     if best_improves_sharpe:
-        lines.append(f"### ✅ 部分改善\n")
+        lines.append("### ✅ 部分改善\n")
         lines.append(f"**{best_name}** Sharpe {best_m.get('sp',0):.2f} vs 纯动量 {ng_m.get('sp',0):.2f}")
         lines.append(f"MDD: {best_m.get('mdd',0):.2%} vs 纯动量 {ng_m.get('mdd',0):.2%}")
     else:
-        lines.append(f"### ❌ 不能\n")
+        lines.append("### ❌ 不能\n")
 
-    lines.append(f"\n**量化对比**:\n")
+    lines.append("\n**量化对比**:\n")
     lines.append(f"| 指标 | 纯动量 | 最佳Gate ({best_name}) | 变化 |")
-    lines.append(f"|:---|---:|---:|---:|")
+    lines.append("|:---|---:|---:|---:|")
     lines.append(f"| 年化收益 | {ng_m.get('ar',0):.2%} | {best_m.get('ar',0):.2%} | {best_m.get('ar',0)-ng_m.get('ar',0):+.2%} |")
     lines.append(f"| Sharpe | {ng_m.get('sp',0):.2f} | {best_m.get('sp',0):.2f} | {best_m.get('sp',0)-ng_m.get('sp',0):+.3f} |")
     lines.append(f"| MDD | {ng_m.get('mdd',0):.2%} | {best_m.get('mdd',0):.2%} | {best_m.get('mdd',0)-ng_m.get('mdd',0):+.2%} |")
@@ -420,7 +420,7 @@ def main():
     lines.append(f"| IR vs 基准 | {ng_m.get('ir',0):.2f} | {best_m.get('ir',0):.2f} | {best_m.get('ir',0)-ng_m.get('ir',0):+.2f} |")
 
     # Key observations
-    lines.append(f"\n## 关键观察\n")
+    lines.append("\n## 关键观察\n")
 
     # Gather stats for each gate
     for vname in ["B: 3d North < 0", "C: 5d North < 0", "D: 10d North < 0"]:

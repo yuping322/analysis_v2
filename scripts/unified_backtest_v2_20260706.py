@@ -3,7 +3,6 @@
 - Corrected run_bt shift bug (only shift once)
 - 2018-2025, 20d rebalance, 0.8bp cost
 """
-import time
 from pathlib import Path
 
 import numpy as np
@@ -18,7 +17,7 @@ cache = FactorCache()
 avail = set(cache.list_available("2018-01-01", "2025-12-31"))
 print(f"Available factors: {len(avail)}")
 
-from analysis_v2.ml.platform.components.strategy.strategy_registry import ALL_STRATEGIES, get_factor_names
+from analysis_v2.ml.platform.components.strategy.strategy_registry import ALL_STRATEGIES
 
 runnable = {}
 for name, meta in ALL_STRATEGIES.items():

@@ -12,12 +12,13 @@ W 底形态因子的截面 IC 评估
   - ICIR = mean(IC) / std(IC)
 """
 from __future__ import annotations
+
+import time
 import warnings
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
-from pathlib import Path
-from datetime import datetime
-import time
 
 warnings.filterwarnings("ignore")
 
@@ -191,7 +192,7 @@ def main():
         print(f"\n  {fac}:")
         print(f"    IC mean = {ic_mean:+.4f}, std = {ic_std:.4f}, ICIR = {icir:+.3f}")
         print(f"    Positive days: {pos_pct:.1%}, total days: {len(ic_df)}")
-        print(f"    By year:")
+        print("    By year:")
         for yr, row in yearly.iterrows():
             print(f"      {yr}: ic={row['mean']:+.4f} ({int(row['count'])} days)")
 

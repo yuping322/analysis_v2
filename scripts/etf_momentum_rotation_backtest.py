@@ -139,7 +139,7 @@ def load_index_constituents(index_code: str, at_date: str) -> list[str]:
     try:
         df = pd.read_parquet(best[1], columns=["index_code", "symbol"])
         return df[df["index_code"] == index_code]["symbol"].tolist()
-    except Exception:  # noqa: S112
+    except Exception:
         return []
 
 
@@ -559,7 +559,7 @@ def write_output(results: dict) -> Path:
             f"- 市场宽度: CSI500 成分股收盘价 > MA({strat['momentum_window']}) 占比\n"
         )
     if strat["timing_mode"] in ("rsrs", "combined"):
-        timing_detail += f"- RSRS 择时: ETF 级别钝化 RSRS，窗口 60 日\n"
+        timing_detail += "- RSRS 择时: ETF 级别钝化 RSRS，窗口 60 日\n"
 
     report = f"""# ETF 动量轮动回测报告
 

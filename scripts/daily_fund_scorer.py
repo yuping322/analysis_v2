@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """增强版每日基金打分器 — DingTalk 推送评分引擎升级版.
 
 改进 (相比原 trade_score):
@@ -19,17 +18,15 @@ from __future__ import annotations
 
 import math
 from datetime import datetime
-from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
-
 
 # =============================================================================
 # 品类参数表
 # =============================================================================
 
-CATEGORY_PARAMS: Dict[str, dict] = {
+CATEGORY_PARAMS: dict[str, dict] = {
     "_default_": {
         "risk_aversion": 0.5,
         "rank_penalty_weight": 1.5,
@@ -148,8 +145,8 @@ def _get_params(category: str) -> dict:
 
 def trade_score_v2(
     df: pd.DataFrame,
-    fund_name: Optional[str] = None,
-    category_override: Optional[str] = None,
+    fund_name: str | None = None,
+    category_override: str | None = None,
 ) -> float:
     """增强版基金打分.
 
@@ -176,7 +173,7 @@ def trade_score_v2(
     scale = params["scale"]
 
     # ── 提取各周期数据 ──
-    period_data: Dict[str, dict] = {}
+    period_data: dict[str, dict] = {}
     for p in PERIODS_ORDERED:
         row = df[df["周期"] == p]
         if row.empty:
@@ -195,12 +192,11 @@ def trade_score_v2(
     # ── 选择路径 ──
     if cat in ("bond", "money_market"):
         return _score_bond_path(period_data, params)
-    else:
-        return _score_equity_path(period_data, params)
+    return _score_equity_path(period_data, params)
 
 
 def _score_bond_path(
-    period_data: Dict[str, dict],
+    period_data: dict[str, dict],
     params: dict,
 ) -> float:
     """债券路径 V3: rank% 做主信号, 去激进化.
@@ -215,7 +211,7 @@ def _score_bond_path(
     实测: 科创债ETF工银=81.6, 信用债ETF海富通=82.2, 信用债ETF广发=77.3
     """
     # ── 1. 加权 rank% 计算 ──
-    rank_vals: List[Tuple[float, float]] = []
+    rank_vals: list[tuple[float, float]] = []
     for period, pd_ in period_data.items():
         if pd_["rank%"] is not None:
             w = _PERIOD_WEIGHTS.get(period, 0.5)
@@ -254,7 +250,7 @@ def _score_bond_path(
 
 
 def _score_equity_path(
-    period_data: Dict[str, dict],
+    period_data: dict[str, dict],
     params: dict,
 ) -> float:
     """权益路径: 收益+风险+排名+趋势."""
@@ -268,8 +264,8 @@ def _score_equity_path(
     # ── 加权收益 ──
     weighted_sum = 0.0
     total_w = 0.0
-    raw_scores: List[float] = []
-    rank_vals: List[Tuple[float, float]] = []
+    raw_scores: list[float] = []
+    rank_vals: list[tuple[float, float]] = []
     max_dd_all = 0.0
 
     for period in PERIODS_ORDERED:

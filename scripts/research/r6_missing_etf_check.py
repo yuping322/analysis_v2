@@ -12,10 +12,11 @@ Output: data_cache/temp/reports/r6_missing_etf/report.md
 
 from __future__ import annotations
 
-import json, os, warnings
+import json
+import os
+import warnings
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
@@ -161,12 +162,12 @@ def build_report() -> str:
         "---",
         "## 1. Data Availability Snapshot",
         "",
-        f"Our ETF hist cache contains **1,163 unique ETF codes** across the full history ",
-        f"(2020-01 to 2026-06). The latest dates (2026-06-29 onward) only have the",
-        f"actively-tracked subset (~52-117 codes).",
+        "Our ETF hist cache contains **1,163 unique ETF codes** across the full history ",
+        "(2020-01 to 2026-06). The latest dates (2026-06-29 onward) only have the",
+        "actively-tracked subset (~52-117 codes).",
         "",
-        f"Our v3_final 27-ETF pool uses the **17 codes** that are consistently available",
-        f"(preserved across all dates).",
+        "Our v3_final 27-ETF pool uses the **17 codes** that are consistently available",
+        "(preserved across all dates).",
         "",
         "---",
         "## 2. Missing ETF → Substitute Mapping",
@@ -404,7 +405,7 @@ def build_report() -> str:
         if sub_code is None
     )
 
-    lines.append(f"- **10 missing ETFs** need replacement.")
+    lines.append("- **10 missing ETFs** need replacement.")
     lines.append(f"- **{already_covered}** are already covered by existing pool members:")
     lines.append("  - `161725` → `512690.SH` (酒ETF, already in pool)")
     lines.append("  - `515880` → `515050.SH` (通信ETF, already in pool)")
@@ -465,8 +466,8 @@ def build_report() -> str:
         lines.append(f"| {i} | {code} | {name} | {etype} |")
 
     # Add index proxy notes
-    lines.append(f"| — | 881105.BJ | 煤炭开采加工 (行业指数) | Industry index proxy |")
-    lines.append(f"| — | 881279.BJ | 光伏设备 (行业指数) | Industry index proxy |")
+    lines.append("| — | 881105.BJ | 煤炭开采加工 (行业指数) | Industry index proxy |")
+    lines.append("| — | 881279.BJ | 光伏设备 (行业指数) | Industry index proxy |")
 
     lines.append("")
     lines.append(f"**Total**: {len(final_pool)} ETFs + 2 industry indices = functionally 27 positions.")

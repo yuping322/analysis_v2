@@ -443,7 +443,7 @@ BINARY_REFERENCE_FACTORS = [
 ]
 
 BINARY_TEMPLATES: list[tuple[str, str, str    ("interaction", "cross_rank_mean",    "vec_avg(rank({F1}), rank({F2}))"),
-    ("ts_regression", "cross_cov_60",       "ts_cov({F1}, {F2}, 60)"),
+    (ts_regression, cross_cov_60,       ts_cov({F1}, {F2}, 60)),
 ]] = [
     # A1: residualize F1 by F2 (remove F2's information from F1)
     ("orthogonalize", "cross_resid",       "vector_neut({F1}, {F2})"),
@@ -635,11 +635,11 @@ def main():
             sub = pass_threshold[pass_threshold["category"] == cat]
             print(f"  [{cat:16s}] {len(sub):3d} candidates — best ICIR: {sub['ic_ir'].abs().max():.2f}")
 
-    print(f"\n--- Category 6 (composite/weighted combination) ---")
-    print(f"  Not covered by this script. Use the CLI instead:")
-    print(f"    analysis-v2 factor compute composite --icir 0.1 --corr 0.5 --max-k 4")
-    print(f"  This will auto-cluster → select low-correlation factors →")
-    print(f"  enumerate EW/ICIR/IR weighted combinations → sort by score.")
+    print("\n--- Category 6 (composite/weighted combination) ---")
+    print("  Not covered by this script. Use the CLI instead:")
+    print("    analysis-v2 factor compute composite --icir 0.1 --corr 0.5 --max-k 4")
+    print("  This will auto-cluster → select low-correlation factors →")
+    print("  enumerate EW/ICIR/IR weighted combinations → sort by score.")
 
 if __name__ == "__main__":
     main()

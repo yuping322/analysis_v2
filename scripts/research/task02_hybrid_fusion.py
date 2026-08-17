@@ -16,14 +16,13 @@ from __future__ import annotations
 import json
 import time
 from datetime import datetime, timezone
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from analysis_v2.evaluation.unified import FactorEval
 
 from analysis_v2.core import FactorCache
 from analysis_v2.core.config import CACHE_DIR
-from analysis_v2.evaluation.unified import FactorEval
 
 START = "2018-01-01"
 END = "2025-12-31"
@@ -85,7 +84,7 @@ def cross_sectional_returns(factor: pd.DataFrame, returns: pd.DataFrame) -> pd.S
     common_symbols = factor.columns.intersection(returns.columns)
     f = factor.loc[common_dates, common_symbols]
     r = returns.loc[common_dates, common_symbols]
-    
+
     out = pd.Series(index=common_dates, dtype=float)
     f_vals = f.values
     r_vals = r.values
@@ -675,7 +674,7 @@ def main():
     json_path = OUTPUT_DIR / "result.json"
     json_path.write_text(json.dumps(result, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
 
-    print(f"\n[6] 结果已写入:")
+    print("\n[6] 结果已写入:")
     print(f"    report: {report_path}")
     print(f"    json:   {json_path}")
     print(report)

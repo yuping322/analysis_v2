@@ -13,8 +13,9 @@
   (c) 模拟 full data 修复的写入流程（dry-run）
 """
 
-import os, sys, shutil, tempfile, json, datetime
-from pathlib import Path
+import datetime
+import os
+import shutil
 
 # 验证用的样本数据 - stock_valuation 07-22 (5508 rows, OK) vs 07-23 (14 rows, damaged)
 WORKSPACE = "/Users/fengzhi/Downloads/git2/analysis_v2"
@@ -43,17 +44,17 @@ def main():
     src_ok = f"{WORKSPACE}/data_cache/market_data/daily/stock_valuation/date=2026-07-22"
     src_bad = f"{WORKSPACE}/data_cache/market_data/daily/stock_valuation/date=2026-07-23"
     src_full = f"{WORKSPACE}/data_cache/market_data/daily/stock_valuation/date=2026-07-15"  # good data
-    
+
     dst_ok = f"{TMP_DIR}/date=2026-07-22"
     dst_bad = f"{TMP_DIR}/date=2026-07-23"
     dst_full = f"{TMP_DIR}/date=2026-07-15"
-    
+
     for src, dst in [(src_ok, dst_ok), (src_bad, dst_bad), (src_full, dst_full)]:
         if os.path.exists(src):
             shutil.copytree(src, dst)
         else:
             print(f"  Warning: {src} not found")
-    
+
     print("  ✓ Copied 3 partition samples")
 
     # Step 2: 验证当前状态
@@ -79,19 +80,19 @@ def main():
     EXPECTED = rows_full
     THRESHOLD = 0.7
     MIN_EXPECTED = int(EXPECTED * THRESHOLD)
-    
+
     print(f"  期望行数: {EXPECTED}")
     print(f"  70% 阈值: {MIN_EXPECTED}")
     print(f"  当前行数: {rows_repaired}")
-    
+
     # 模拟 bulk 路径返回 14 行的情况
     partial_14 = 14
     partial_1645 = 1645
     partial_2048 = 2048
-    
+
     print()
     print("  Bulk path guard 测试:")
-    for size, label in [(14, "14 rows (07-23/24)"), (306, "306 rows (daily_basic)"), 
+    for size, label in [(14, "14 rows (07-23/24)"), (306, "306 rows (daily_basic)"),
                         (1645, "1645 rows (07-16/20/21)"), (2048, "2048 rows (07-17)"),
                         (rows_full, f"{rows_full} rows (normal)")]:
         blocked = size < MIN_EXPECTED
@@ -99,13 +100,13 @@ def main():
         print(f"    {size:5d}  {label:27s} → {emoji} (threshold={MIN_EXPECTED})")
         if blocked:
             assert size < MIN_EXPECTED, f"{size} should be < {MIN_EXPECTED}"
-    
+
     # Step 5: 清理临时目录
     print()
     print("[5/5] 清理临时目录...")
     shutil.rmtree(TMP_DIR)
     print(f"  ✓ 已删除 {TMP_DIR}")
-    
+
     print()
     print("=" * 50)
     print("修复验证结论:")
@@ -115,7 +116,7 @@ def main():
     print("  4. index_valuation 调用签名已修复（编译验证）")
     print("  5. north_holdings TypeError 降级为 debug，不再刷日志")
     print()
-    
+
     exit(0)
 
 if __name__ == "__main__":

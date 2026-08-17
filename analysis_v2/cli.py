@@ -12,10 +12,10 @@ import argparse
 import logging
 import sys
 
-from .cli_commands import DOMAINS
+import analysis_v2.core.logging_config as _log_cfg
+
 from .core.logging_config import setup_logging
 from .core.run_context import get_run_context, init_run_context
-import analysis_v2.core.logging_config as _log_cfg
 
 # CLI 模式下控制台只显示 WARNING+，INFO/DEBUG 只写文件
 _log_cfg._CLI_MODE = True
@@ -45,7 +45,9 @@ def main() -> int:
     sub = parser.add_subparsers(dest="domain", required=True)
 
     # Eagerly load lazy domains (factor_batch, factor, alpha_lab, evaluation, external, cli_test)
-    from .cli_commands import DOMAINS as _domains  # lazy domains loaded on demand via __getattr__
+    from .cli_commands import (
+        DOMAINS as _domains,  # lazy domains loaded on demand via __getattr__
+    )
     for mod in _domains:
         mod.register(sub)
 
@@ -64,7 +66,7 @@ def main() -> int:
 
     # Setup logging: console always, file logs to logs/<run_id>/ by default
     level = "DEBUG" if args.verbose else "INFO"
-    log_dir_arg = args.log_dir if args.log_dir else None
+    log_dir_arg = args.log_dir or None
     if log_dir_arg:
         setup_logging(log_dir=log_dir_arg, level=level)
     else:

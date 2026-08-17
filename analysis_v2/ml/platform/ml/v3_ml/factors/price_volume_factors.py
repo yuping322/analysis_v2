@@ -9,7 +9,6 @@ import numpy as np
 import pandas as pd
 
 
-
 def _rolling_return(df: pd.DataFrame, window: int) -> pd.Series:
     """N 日累计收益率（按 instrument 分组）。"""
     return (

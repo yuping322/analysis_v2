@@ -99,10 +99,10 @@ def old_strategies():
         pytest.skip(f"Snapshot not found at {_OLD_SNAPSHOT}")
     strategies = _extract_strategies_from_file(_OLD_SNAPSHOT)
     if not strategies:
-        pytest.skip(f"Snapshot at {_OLD_SNAPSHOT} contains no strategy definitions. " 
+        pytest.skip(f"Snapshot at {_OLD_SNAPSHOT} contains no strategy definitions. "
                      "Old-vs-new parity tests not applicable.")
     if len(strategies) < 10:
-        pytest.skip(f"Snapshot at {_OLD_SNAPSHOT} only has {len(strategies)} strategies " 
+        pytest.skip(f"Snapshot at {_OLD_SNAPSHOT} only has {len(strategies)} strategies "
                      "(expected >=10). Already migrated.")
     return strategies
 

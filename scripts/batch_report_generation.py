@@ -16,7 +16,6 @@ from __future__ import annotations
 import gc
 import json
 import logging
-import sys
 import time
 from collections import OrderedDict
 from datetime import timedelta

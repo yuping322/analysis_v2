@@ -11,9 +11,15 @@ Extends the PRC cascade by adding explicit secondary signals:
 每叠加一个信号做一次 OOS 验证。
 """
 
-import pandas as pd, numpy as np, warnings, os, time, json
+import json
+import time
+import warnings
 from pathlib import Path
+
+import numpy as np
+import pandas as pd
 from sklearn.linear_model import LogisticRegression
+
 warnings.filterwarnings("ignore")
 
 # ── Paths ──
@@ -73,7 +79,7 @@ SIGNAL_DEFS = {
 # ═══════════════════════════════════════════════
 def load_data():
     print("[1/5] Loading data...", flush=True)
-    
+
     fp = pd.read_parquet(PATHS["panel"])
     fp["date_str"] = fp["trade_date"].dt.strftime("%Y-%m-%d")
     print(f"  Factor panel: {len(fp):,} rows, {fp['date_str'].nunique()} dates", flush=True)
@@ -112,7 +118,7 @@ def load_data():
     )
     fp = fp.dropna(subset=["regime","sent_regime"])
     print(f"  Merged: {len(fp):,} rows, {fp['date_str'].nunique()} dates", flush=True)
-    
+
     return fp, reg, sent_ff
 
 # ═══════════════════════════════════════════════
@@ -123,24 +129,24 @@ def build_p1_predictions(reg_df, train_buffer=120, train_every=20):
     print(f"\n[2/5] P1: Regime prediction (buf={train_buffer}, step={train_every})...", flush=True)
     df = reg_df.sort_values("date").dropna(subset=["regime"]).reset_index(drop=True)
     n = len(df)
-    
+
     pred_map = {}
     for train_end in range(train_buffer, n, train_every):
         batch_end = min(train_end + train_every, n)
         train = df.iloc[:train_end].dropna(subset=FEATURE_COLS + ["regime"])
         if len(train) < 100:
             continue
-        
+
         X_tr = train[FEATURE_COLS].values
         y_td = (train["regime"].values == "TRENDING_DOWN").astype(int)
         y_hv = (train["regime"].values == "HIGH_VOL").astype(int)
-        
+
         try:
             td_m = LogisticRegression(max_iter=2000, class_weight="balanced").fit(X_tr, y_td)
             hv_m = LogisticRegression(max_iter=2000, class_weight="balanced").fit(X_tr, y_hv)
         except Exception:
             continue
-        
+
         for j in range(train_end, batch_end):
             if j == 0: continue
             row = df.iloc[j]
@@ -150,7 +156,7 @@ def build_p1_predictions(reg_df, train_buffer=120, train_every=20):
             p_td = float(td_m.predict_proba(X_pred)[0,1])
             p_hv = float(hv_m.predict_proba(X_pred)[0,1])
             pred_map[str(row["date_str"])] = {"P_TD": p_td, "P_HV": p_hv}
-    
+
     print(f"  P1 predictions for {len(pred_map)} dates", flush=True)
     return pred_map
 
@@ -192,7 +198,7 @@ def compute_ensemble_signal(date, p1_preds, p5_sig, p2_sig, signal_weights):
        Returns: ensemble_value (higher = more bearish)
     """
     val = 0.0
-    
+
     if "P1" in signal_weights:
         p = p1_preds.get(date, {"P_TD":0.0, "P_HV":0.0})
         val += signal_weights["P1"] * p.get("P_TD", 0.0)
@@ -206,7 +212,7 @@ def compute_ensemble_signal(date, p1_preds, p5_sig, p2_sig, signal_weights):
     if "P2_Q4" in signal_weights:
         # P2_Q4 has negative coefficient (bullish signal)
         val += signal_weights["P2_Q4"] * (1.0 if p2_sig.get(date, 0.0) == -0.3 else 0.0)
-    
+
     return val
 
 def score_stocks(day_data, regime, factor_cols):
@@ -243,30 +249,30 @@ def run_bt(dates, fp, close_lk, date_grps, factor_cols,
     holdings = {}
     cur_exp = 0.0
     rows, total_tc = [], 0.0
-    
+
     for i, date in enumerate(dates):
         regime = regime_lk.get(date, "QUIET")
         sent_r = sent_lk.get(date, "normal")
         is_rebal = (i % freq == 0)
-        
+
         # ── Ensemble override ──
         ensemble_val = compute_ensemble_signal(
             date, p1_preds, p5_sig, p2_sig, signal_weights
         )
         cash_th, hv_th = ensemble_thresholds
-        
+
         if ensemble_val > cash_th:
             target = 0.0
         elif ensemble_val > hv_th:
             target = 0.5
         else:
             target = 1.0
-        
+
         # Sentiment modulation (always on)
         sent_mult = {"euphoria": 1.0, "normal": 1.0, "freezing": 0.0}
         target *= sent_mult.get(sent_r, 1.0)
         target = max(0.0, min(1.0, target))
-        
+
         # ── Daily PnL ──
         ret = 0.0
         if holdings:
@@ -281,7 +287,7 @@ def run_bt(dates, fp, close_lk, date_grps, factor_cols,
             if rs:
                 ret = float(np.mean(rs)) * cur_exp
         port_val *= 1.0 + ret
-        
+
         # ── Rebalance ──
         if is_rebal:
             if target <= 0 or date not in date_grps or len(date_grps[date]) < 50:
@@ -307,14 +313,14 @@ def run_bt(dates, fp, close_lk, date_grps, factor_cols,
                         holdings.clear(); cur_exp = 0.0
                 else:
                     holdings.clear(); cur_exp = 0.0
-        
+
         rows.append({
             "date": date, "regime": regime, "sent_regime": sent_r,
             "port_val": round(port_val, 2), "daily_ret": round(ret, 6),
             "n_held": len(holdings), "target_exp": cur_exp,
             "ensemble_val": round(ensemble_val, 4),
         })
-    
+
     return pd.DataFrame(rows), total_tc
 
 def calc_metrics(df):
@@ -343,11 +349,11 @@ def calc_metrics(df):
 def main():
     t0 = time.time()
     print("=" * 60); print(f" PRC Multi-Signal Ensemble — {RUN_ID}"); print("=" * 60)
-    
+
     fp, reg_df, sent_df = load_data()
     available = {c for c in fp.columns} & ALL_FACTORS
     print(f"  Factors available: {len(available)}/{len(ALL_FACTORS)}", flush=True)
-    
+
     # Lookup structures
     close_lk = {}
     for _, r in fp.iterrows():
@@ -359,18 +365,18 @@ def main():
         "instrument","trade_date","close","date_str",
         "regime","ret_20d","price_position","sent_regime","prem_quintile",
     )]
-    
+
     dates_sorted = sorted(fp["date_str"].unique())
     split_pt = "2025-07-01"
     is_dates = [d for d in dates_sorted if d < split_pt]
     oos_dates = [d for d in dates_sorted if d >= split_pt]
     print(f"\n  Dates: {len(dates_sorted)} (IS={len(is_dates)}, OOS={len(oos_dates)})", flush=True)
-    
+
     # ── 2. Build P1 predictions ──
     p1_preds = build_p1_predictions(reg_df)
     pred_avail = sum(1 for d in dates_sorted if d in p1_preds)
     print(f"  P1 avail for BT: {pred_avail}/{len(dates_sorted)}", flush=True)
-    
+
     # ── 3. Build P5 + P2 signals ──
     p5_sig = compute_p5_signal(reg_df, sent_df)
     p2_sig = compute_p2_signal(sent_df)
@@ -378,7 +384,7 @@ def main():
     p2_avail = sum(1 for d in dates_sorted if d in p2_sig)
     print(f"  P5 avail: {p5_avail}/{len(dates_sorted)}", flush=True)
     print(f"  P2 avail: {p2_avail}/{len(dates_sorted)}", flush=True)
-    
+
     # ── 4. Define experiments ──
     EXPERIMENTS = [
         # (name, signal_weights, ensemble_thresholds, use_sentiment)
@@ -399,10 +405,10 @@ def main():
         # G: Optimized ensemble (search thresholds)
         ("G_ensemble_opt", {"P1": 1.0, "P5": 0.3, "P2": 0.3}, (0.70, 0.45), False),
     ]
-    
+
     print("\n[3/5] Running backtests...", flush=True)
     all_results, all_eqs = [], {}
-    
+
     for exp_name, sig_weights, (ct, ht), use_sent in EXPERIMENTS:
         for period_label, period_dates in [("IS", is_dates), ("OOS", oos_dates)]:
             if len(period_dates) < 30:
@@ -420,13 +426,13 @@ def main():
                 all_results.append(m)
                 if period_label == "OOS":
                     all_eqs[f"{exp_name}_OOS"] = df
-    
+
     # ── 5. Results ──
     print("\n[4/5] Results — OOS Comparison", flush=True)
     results_df = pd.DataFrame(all_results)
     oos_only = results_df[results_df["scenario"].str.contains("_OOS$")].copy()
     oos_only = oos_only.sort_values("sharpe", ascending=False)
-    
+
     print(f"\n{'Scenario':45s} {'Sharpe':>8} {'AnnRet%':>8} {'MaxDD%':>8} {'WinRate':>8} {'Calmar':>8}", flush=True)
     print("-" * 85, flush=True)
     for _, r in oos_only.iterrows():
@@ -434,13 +440,13 @@ def main():
         dd = r['max_dd']*100 if not np.isnan(r['max_dd']) else 0
         print(f"{r['scenario']:45s} {r['sharpe']:>8.2f} {ann:>7.1f}% {dd:>7.1f}% "
               f"{r['win_rate']:>7.1%} {r['calmar']:>8.2f}", flush=True)
-    
+
     # ── 6. Grid search for optimal ensemble weights ──
     print("\n[5/5] Ensemble weight grid search...", flush=True)
     td_thresholds = [0.55, 0.60, 0.65, 0.70, 0.75, 0.80]
     p5_coeffs = [0.0, 0.2, 0.3, 0.4, 0.5]
     p2_coeffs = [0.0, 0.2, 0.3, 0.4]
-    
+
     grid_results = []
     for td_th in td_thresholds:
         for p5_c in p5_coeffs:
@@ -448,7 +454,7 @@ def main():
                 weights = {"P1": 1.0}
                 if p5_c > 0: weights["P5"] = p5_c
                 if p2_c > 0: weights["P2"] = p2_c
-                
+
                 df_gs, _ = run_bt(
                     oos_dates, fp, close_lk, date_grps, factor_cols,
                     reg_lk, sent_lk, p1_preds, p5_sig, p2_sig,
@@ -458,13 +464,13 @@ def main():
                 if m:
                     m["td_th"] = td_th; m["p5_c"] = p5_c; m["p2_c"] = p2_c
                     grid_results.append(m)
-    
+
     if grid_results:
         grid_df = pd.DataFrame(grid_results)
         best_grid = grid_df.sort_values("sharpe", ascending=False).iloc[0]
         print(f"\n  ★ Grid Best: td_th={best_grid['td_th']:.2f}, P5={best_grid['p5_c']:.1f}, "
               f"P2={best_grid['p2_c']:.1f} → Sharpe={best_grid['sharpe']:.4f}", flush=True)
-        
+
         # Show top 5
         top5 = grid_df.sort_values("sharpe", ascending=False).head(5)
         print(f"\n  {'TD_th':>6} {'P5':>4} {'P2':>4} | {'Sharpe':>8} {'AnnRet%':>8} {'MaxDD%':>8} {'WinRate':>8}", flush=True)
@@ -473,36 +479,35 @@ def main():
             print(f"  {r['td_th']:>6.2f} {r['p5_c']:>4.1f} {r['p2_c']:>4.1f} | "
                   f"{r['sharpe']:>8.2f} {r['ann_ret']*100:>7.1f}% "
                   f"{r['max_dd']*100:>7.1f}% {r['win_rate']:>7.1%}", flush=True)
-    
+
     # ── 7. Save ──
     results_df.to_csv(OUTPUT / "results.csv", index=False)
-    
+
     # Report
     lines = [
-        f"# PRC Multi-Signal Ensemble — PoC\n",
+        "# PRC Multi-Signal Ensemble — PoC\n",
         f"**{pd.Timestamp.now().strftime('%Y-%m-%d %H:%M')}** | {time.time()-t0:.0f}s\n",
-        f"\n## 信号配置\n\n| 信号 | 权重 | 说明 |\n|---|---|---|\n",
+        "\n## 信号配置\n\n| 信号 | 权重 | 说明 |\n|---|---|---|\n",
     ]
     sig_used = set()
     for _, r in oos_only.iterrows():
         scen = r['scenario']
         # Extract which signals this experiment uses
-        pass
-    lines += [f"| P1 | 1.0 | Regime LogReg P(TD) |\n"]
-    lines += [f"| P1_HV | 0.5 | Regime LogReg P(HV) |\n"]
-    lines += [f"| P5 | 0.3 | price_pos < 0.262 |\n"]
-    lines += [f"| P2 | 0.3 | prem_quintile==5 (too hot) |\n"]
-    lines += [f"| P2_Q4 | -0.2 | prem_quintile==4 (sweet spot) |\n"]
-    
-    lines.append(f"\n## OOS 结果\n\n| Scenario | Sharpe | AnnRet% | MaxDD% | WinRate | Calmar |\n")
+    lines += ["| P1 | 1.0 | Regime LogReg P(TD) |\n"]
+    lines += ["| P1_HV | 0.5 | Regime LogReg P(HV) |\n"]
+    lines += ["| P5 | 0.3 | price_pos < 0.262 |\n"]
+    lines += ["| P2 | 0.3 | prem_quintile==5 (too hot) |\n"]
+    lines += ["| P2_Q4 | -0.2 | prem_quintile==4 (sweet spot) |\n"]
+
+    lines.append("\n## OOS 结果\n\n| Scenario | Sharpe | AnnRet% | MaxDD% | WinRate | Calmar |\n")
     lines.append("|---|---:|---:|---:|---:|---:|\n")
     for _, r in oos_only.iterrows():
         lines.append(f"| {r['scenario']} | {r['sharpe']:.4f} | "
                      f"{r['ann_ret']*100:.1f}% | {r['max_dd']*100:.1f}% | "
                      f"{r['win_rate']:.1%} | {r['calmar']:.2f} |\n")
-    
+
     if grid_results:
-        lines.append(f"\n## Grid Search Best\n\n")
+        lines.append("\n## Grid Search Best\n\n")
         lines.append(f"**Best**: td_th={best_grid['td_th']:.2f}, P5={best_grid['p5_c']:.1f}, "
                      f"P2={best_grid['p2_c']:.1f} → Sharpe={best_grid['sharpe']:.4f}\n\n")
         lines.append("| TD_th | P5 | P2 | Sharpe | AnnRet% | MaxDD% | WinRate |\n")
@@ -511,12 +516,12 @@ def main():
             lines.append(f"| {r['td_th']:.2f} | {r['p5_c']:.1f} | {r['p2_c']:.1f} | "
                         f"{r['sharpe']:.4f} | {r['ann_ret']*100:.1f}% | "
                         f"{r['max_dd']*100:.1f}% | {r['win_rate']:.1%} |\n")
-    
+
     # Per-experiment analysis
-    lines.append(f"\n## 增量验证（每叠加一个信号）\n\n")
-    lines.append(f"| 配置 | Δ from Baseline | 信号组合 |\n")
-    lines.append(f"|---|---|---|\n")
-    
+    lines.append("\n## 增量验证（每叠加一个信号）\n\n")
+    lines.append("| 配置 | Δ from Baseline | 信号组合 |\n")
+    lines.append("|---|---|---|\n")
+
     base_oos = oos_only[oos_only["scenario"] == "A_baseline_reactive_OOS"]
     if len(base_oos) > 0:
         base_sp = base_oos.iloc[0]["sharpe"]
@@ -524,13 +529,13 @@ def main():
             delta = r["sharpe"] - base_sp
             if delta > -0.01:
                 lines.append(f"| {r['scenario']} | {delta:+.2f} | {r['sharpe']:.4f} |\n")
-    
+
     (OUTPUT / "report.md").write_text("".join(lines))
-    
+
     # Save equity curves
     for name, eqdf in all_eqs.items():
         eqdf.to_parquet(OUTPUT / f"eq_{name}.parquet")
-    
+
     # JSON summary
     summary = {
         "run_id": RUN_ID,
@@ -540,7 +545,7 @@ def main():
         "grid_best": best_grid.to_dict() if grid_results else None,
     }
     (OUTPUT / "result.json").write_text(json.dumps(summary, indent=2, default=str))
-    
+
     print(f"\nDone. {time.time()-t0:.0f}s → {OUTPUT}/", flush=True)
 
 if __name__ == "__main__":

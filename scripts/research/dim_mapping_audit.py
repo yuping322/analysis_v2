@@ -7,11 +7,9 @@
 """
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
@@ -60,7 +58,7 @@ def audit_mapping():
         for d in ds:
             dim_to_factors[d].append(f)
 
-    print(f"\n当前映射分布:")
+    print("\n当前映射分布:")
     for d in dim_order:
         print(f"  {d:<24} {len(dim_to_factors[d]):>4} 因子")
 
@@ -102,7 +100,7 @@ def audit_mapping():
     audit_df = audit_df.sort_values(["dimension", "correlation_with_dim"], ascending=[True, False])
 
     # 总结
-    print(f"\n--- 因子-维度相关分布 ---")
+    print("\n--- 因子-维度相关分布 ---")
     for d in dim_order:
         sub = audit_df[audit_df["dimension"] == d]
         if sub.empty:
@@ -116,7 +114,7 @@ def audit_mapping():
     print(f"\n保存审计报告: {audit_path}")
 
     # 打印低相关因子
-    print(f"\n--- 低相关因子 (r<0.2) 详情 ---")
+    print("\n--- 低相关因子 (r<0.2) 详情 ---")
     low_corr = audit_df[audit_df["correlation_with_dim"] < 0.2]
     for _, row in low_corr.iterrows():
         print(f"  {row['factor']:<38} → {row['dimension']:<24} r={row['correlation_with_dim']:.3f}")

@@ -52,13 +52,14 @@ from eval_jincang_strict import (  # type: ignore  # noqa: E402
 
 from analysis_v2.backtesting.etf_backtest import _compute_metrics  # noqa: E402
 from analysis_v2.cli_commands.etf import (  # noqa: E402
+    _load_hs300_pit,
+    _load_index_pit,
     _load_industry_map,
-    _load_hs300_pit, _load_index_pit, _merge_pit,
+    _merge_pit,
 )
 from analysis_v2.core import FactorCache  # noqa: E402
 from analysis_v2.core.config import TEMP_DIR  # noqa: E402
 from analysis_v2.core.run_context import init_run_context  # noqa: E402
-
 
 EMAC_FACTORS = ["emac_10", "emac_20", "emac_60", "emac_120"]
 WEIGHTS = [0.5, 1.0, 2.0]

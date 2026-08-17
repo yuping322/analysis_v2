@@ -244,7 +244,7 @@ def main():
     print("\n" + "─" * 76)
     print("  Part 1: 原始因子 → FactorBase 映射检查")
     print("─" * 76)
-    
+
     seen = set()
     by_category = {}
     for name, meta in ORIGINAL_FACTORS.items():
@@ -269,16 +269,15 @@ def main():
     print(f"\n  {'='*40}")
     print(f"  总计: {found}/{total} factors mapped ({100*found/total:.1f}%)")
     if found == total:
-        print(f"  Result: PASS [所有原始因子都有对应的 FactorBase 注册]")
+        print("  Result: PASS [所有原始因子都有对应的 FactorBase 注册]")
     else:
         print(f"  Result: PARTIAL [{total-found} factors missing]")
 
     # ── Step 2: 单只股票 compute() 验证 ──
     print(f"\n{'─'*76}")
-    print(f"  Part 2: 单只股票 compute() 可用性")
+    print("  Part 2: 单只股票 compute() 可用性")
     print(f"{'─'*76}")
 
-    from analysis_v2.factors.base import FactorRegistry as FR
     from analysis_v2.data.local_data_source import LocalDataSource
 
     TEST_SYMBOL = "000300.sz"
@@ -353,7 +352,7 @@ def main():
 
     # ── Step 3: 关键因子数值交叉验证 ──
     print(f"\n{'─'*76}")
-    print(f"  Part 3: 关键因子数值交叉验证（面板 vs FactorBase）")
+    print("  Part 3: 关键因子数值交叉验证（面板 vs FactorBase）")
     print(f"{'─'*76}")
 
     # Load panel data and compute original formula
@@ -391,7 +390,7 @@ def main():
                 a = profit_orig.loc[common]
                 b = profit_fb.loc[common]
                 diff = (a - b).abs()
-                print(f"\n  defense_profitability cross-validation:")
+                print("\n  defense_profitability cross-validation:")
                 print(f"    Common dates: {len(common)}")
                 print(f"    Original mean: {a.mean():+.6f}")
                 print(f"    FactorBase mean: {b.mean():+.6f}")
@@ -401,13 +400,13 @@ def main():
                 within_tol = (diff < tolerance).mean()
                 print(f"    Within {tolerance}: {within_tol*100:.1f}%")
                 if within_tol > 0.99:
-                    print(f"    → MATCH [OK]")
+                    print("    → MATCH [OK]")
                 elif within_tol > 0.8:
-                    print(f"    → CLOSE [WARN: small numerical differences]")
+                    print("    → CLOSE [WARN: small numerical differences]")
                 else:
-                    print(f"    → MISMATCH [NG]")
+                    print("    → MISMATCH [NG]")
         else:
-            print(f"  defense_profitability: insufficient data for comparison")
+            print("  defense_profitability: insufficient data for comparison")
 
         # ---- vpin_vpin_5 (original formula, panel-based) ----
         log_ret = np.log(orig_close / orig_close.shift(1))
@@ -426,7 +425,7 @@ def main():
                 a = vpin_orig.loc[common]
                 b = vpin_fb.loc[common]
                 diff = (a - b).abs()
-                print(f"\n  vpin_vpin_5 cross-validation:")
+                print("\n  vpin_vpin_5 cross-validation:")
                 print(f"    Common dates: {len(common)}")
                 print(f"    Original mean: {a.mean():+.6f}")
                 print(f"    FactorBase mean: {b.mean():+.6f}")
@@ -434,7 +433,7 @@ def main():
                 print(f"    Mean diff: {diff.mean():.6f}")
                 within_tol = (diff < 1e-6).mean()
                 if within_tol > 0.99:
-                    print(f"    → MATCH [OK]")
+                    print("    → MATCH [OK]")
                 else:
                     print(f"    → {within_tol*100:.1f}% within 1e-6 [WARN]")
 
@@ -453,7 +452,7 @@ def main():
                 a = vol_abn_orig.loc[common]
                 b = volabn_fb.loc[common]
                 diff = (a - b).abs()
-                print(f"\n  sent_vol_abnormality cross-validation:")
+                print("\n  sent_vol_abnormality cross-validation:")
                 print(f"    Common dates: {len(common)}")
                 print(f"    Original mean: {a.mean():+.6f}")
                 print(f"    FactorBase mean: {b.mean():+.6f}")
@@ -461,7 +460,7 @@ def main():
                 print(f"    Mean diff: {diff.mean():.6f}")
                 within_tol = (diff < 1e-6).mean()
                 if within_tol > 0.99:
-                    print(f"    → MATCH [OK]")
+                    print("    → MATCH [OK]")
                 else:
                     print(f"    → {within_tol*100:.1f}% within 1e-6 [WARN]")
 
@@ -472,13 +471,13 @@ def main():
 
     # ── Summary ──
     print(f"\n{'='*76}")
-    print(f"  验证总结")
+    print("  验证总结")
     print(f"{'='*76}")
     print(f"  原始因子总数: {total}")
     print(f"  FactorBase映射: {found}/{total}")
     print(f"  compute() 可算: {compute_ok}/{compute_ok+compute_fail}")
     if found == total and compute_fail == 0:
-        print(f"\n  结论: PASS — 所有因子已实现且可计算")
+        print("\n  结论: PASS — 所有因子已实现且可计算")
     else:
         print(f"\n  结论: PARTIAL — 需要修复 {total-found} 个缺失映射和 {compute_fail} 个计算错误")
     print()

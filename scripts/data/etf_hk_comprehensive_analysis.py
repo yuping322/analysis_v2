@@ -25,22 +25,36 @@ import pandas as pd
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
+from analysis_v2.core.config import MARKET_DATA_DIR
 from analysis_v2.data.etf_pool import load_etf_close_panel, load_etf_ohlcv_panel
 from analysis_v2.evaluation.statistics.facade import FactorEval
-from analysis_v2.factors.etf_alpha_layer import _etf_r2_momentum, _etf_alpha_score
+from analysis_v2.factors.etf_alpha_layer import _etf_alpha_score, _etf_r2_momentum
 from analysis_v2.indicators.indicators import (
-    boll, boll_width, cci, close_location_value, efficiency_ratio,
-    kdj, macd, momentum_acceleration, parkinson_volatility,
-    price_momentum_strength, roc, rsi, sortino_ratio, volatility, wr,
+    boll,
+    boll_width,
+    cci,
+    close_location_value,
+    efficiency_ratio,
+    kdj,
+    macd,
+    momentum_acceleration,
+    parkinson_volatility,
+    price_momentum_strength,
+    roc,
+    rsi,
+    volatility,
+    wr,
 )
 from analysis_v2.scoring.etf.categories import classify_etf, get_weights
 from analysis_v2.scoring.etf.dimensions import (
-    compute_liquidity_metrics, compute_risk_metrics_from_daily,
-    liquidity_grade, score_cost, score_liquidity, score_return_from_hist, score_risk,
+    compute_liquidity_metrics,
+    compute_risk_metrics_from_daily,
+    liquidity_grade,
+    score_cost,
+    score_liquidity,
+    score_return_from_hist,
+    score_risk,
 )
-from analysis_v2.scoring.etf.filters import hard_filters, liquidity_filter
-from analysis_v2.scoring.etf.tags import assign_tags
-from analysis_v2.core.config import MARKET_DATA_DIR, TEMP_EVALUATION_DIR
 
 # ── 参数 ──
 START = "2018-01-01"

@@ -11,9 +11,11 @@ BBI ratio = close / BBI (>1 = bullish)
 """
 
 import warnings
+
 warnings.filterwarnings("ignore")
 
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
 from scipy import stats
@@ -366,7 +368,7 @@ df_std = pd.concat([bullish_pct_std.rename("bull"), hs300_ret_5d.rename("ret")],
 df_fib = pd.concat([bullish_pct_fib.rename("bull"), hs300_ret_5d.rename("ret")], axis=1).dropna()
 corr_std = df_std["bull"].corr(df_std["ret"])
 corr_fib = df_fib["bull"].corr(df_fib["ret"])
-report.append(f"### BBI 多头占比 vs HS300 5d 收益相关性")
+report.append("### BBI 多头占比 vs HS300 5d 收益相关性")
 report.append(f"- 标准 BBI vs 收益: {corr_std:.4f}")
 report.append(f"- Fib BBI vs 收益:   {corr_fib:.4f}")
 report.append("")

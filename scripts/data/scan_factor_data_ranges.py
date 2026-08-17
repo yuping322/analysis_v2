@@ -9,12 +9,13 @@
   --all-factors    也输出 <10 日期的因子 (默认 False)
 """
 from __future__ import annotations
+
 import argparse
-import json
 from collections import defaultdict
 from pathlib import Path
-import pyarrow.parquet as pq
+
 import duckdb
+import pyarrow.parquet as pq
 
 REPO = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
 FACTOR_CACHE = REPO / "data_cache" / "factors"

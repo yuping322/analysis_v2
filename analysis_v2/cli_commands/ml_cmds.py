@@ -6,8 +6,8 @@ import argparse
 import json
 from pathlib import Path
 
-from analysis_v2.ml import MLInference, MLService, ModelRegistry, TrainingSpec
 from analysis_v2.factor_batch.publisher import publish_ml_score
+from analysis_v2.ml import MLInference, MLService, ModelRegistry, TrainingSpec
 from analysis_v2.ml.promotion import PromotionSpec, validate_promotion
 
 

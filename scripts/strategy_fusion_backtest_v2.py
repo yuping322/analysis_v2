@@ -20,7 +20,6 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -76,10 +75,9 @@ C7_WEIGHTS = {
 # ── 辅助函数 ────────────────────────────────────────────────────────────
 
 
-def load_panels(cache: "FactorCache", factor_names: list[str],
+def load_panels(cache: FactorCache, factor_names: list[str],
                 start: str, end: str) -> dict[str, pd.DataFrame]:
     """加载因子面板，过滤空面板."""
-    from analysis_v2.core import FactorCache
     raw = cache.get_many(factor_names, start, end)
     if isinstance(raw, dict):
         return {k: v for k, v in raw.items()
@@ -243,10 +241,12 @@ def run_f1(pool: str, period: str) -> dict[str, Any]:
 def run_f2(pool: str, period: str) -> dict[str, Any]:
     """F2: P6 + C7_Adaptive + P7 三层 regime 切换组合."""
     start, end = PERIODS[period]
-    from analysis_v2.core import FactorCache
     from analysis_v2.ml.platform.components.strategy.c7 import (
-        compute_regime_series, build_adaptive_composite_from_panels,
+        build_adaptive_composite_from_panels,
+        compute_regime_series,
     )
+
+    from analysis_v2.core import FactorCache
 
     cache = FactorCache()
     ohlcv = cache.load_market_panel(start, end)

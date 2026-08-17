@@ -640,9 +640,9 @@ def save_output(
         f"| Final | ¥{metrics.get('final_capital', 0):,.0f} | — | — |",
         "",
         "## Strategy Configuration",
-        f"- Transaction cost: 0.13% per side",
-        f"- Price floor: ¥1.0",
-        f"- T+1 settlement",
+        "- Transaction cost: 0.13% per side",
+        "- Price floor: ¥1.0",
+        "- T+1 settlement",
         f"- Cash overlay: active ({', '.join(f'{k}={v*100:.0f}%' for k,v in CASH_RATIO.items())})",
         "",
     ]
@@ -712,11 +712,11 @@ def main() -> int:
 
     elapsed = time.time() - t0
     print(f"\n{'='*58}")
-    print(f"  BEST STRATEGY FINAL")
+    print("  BEST STRATEGY FINAL")
     print(f"{'='*58}")
     print(f"  Period:   {args.start} → {args.end}")
     print(f"  Days:     {metrics.get('n_trading_days', '?')}  Time: {elapsed:.1f}s")
-    print(f"")
+    print()
     print(f"  {'':20s} {'Strategy':>10s} {'Benchmark':>10s} {'Excess':>10s}")
     print(f"  {'─'*50}")
     print(f"  {'Total Return':20s}  {metrics.get('total_return_pct', 0):>+8.2f}%  "

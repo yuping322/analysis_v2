@@ -17,19 +17,20 @@ from __future__ import annotations
 
 import argparse
 import logging
-import sys
 from datetime import date, datetime
-from pathlib import Path
 
 import pandas as pd
 
 from analysis_v2.core.config import CACHE_DIR
 from analysis_v2.core.field_mapping import normalize_symbol
-from analysis_v2.schemas import TABLES
 from analysis_v2.core.store import StoreManager
-from analysis_v2.data.news.raw_collector import RawNewsCollector
 from analysis_v2.data.news.entity_linking import link_news_to_stocks
-from analysis_v2.data.news.sentiment_scorer import batch_score, aggregate_daily_sentiment
+from analysis_v2.data.news.raw_collector import RawNewsCollector
+from analysis_v2.data.news.sentiment_scorer import (
+    aggregate_daily_sentiment,
+    batch_score,
+)
+from analysis_v2.schemas import TABLES
 
 logger = logging.getLogger(__name__)
 

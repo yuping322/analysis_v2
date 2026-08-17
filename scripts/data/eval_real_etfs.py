@@ -2,13 +2,18 @@
 """
 真实 ETF 评价 v2 — 先分类，再按品类精选ETF获取日行情
 """
-import sys, os, time, math, json
+import math
+import os
+import sys
+import time
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from datetime import datetime, timedelta
+
+import akshare as ak
 import numpy as np
 import pandas as pd
-import akshare as ak
-from datetime import datetime, timedelta
 
 API_DELAY = 0.15
 

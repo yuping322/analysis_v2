@@ -6,7 +6,6 @@ Phase 2 module (disabled in Phase 1).
 
 from __future__ import annotations
 
-
 import logging
 
 import numpy as np

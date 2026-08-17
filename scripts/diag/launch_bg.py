@@ -2,7 +2,8 @@
 """启动后台修复任务，用 Python subprocess 脱离当前会话。
 用法: python3 scripts/diag/launch_bg.py <category> <start> <end> [workers]
 """
-import os, subprocess, sys
+import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
@@ -15,6 +16,7 @@ log_dir = ROOT / "logs" / "factor_batch"
 log_dir.mkdir(parents=True, exist_ok=True)
 
 from datetime import datetime
+
 ts = datetime.now().strftime("%Y%m%d_%H%M%S")
 log_path = log_dir / f"fix_{category}_{start}_{end}_{ts}.log"
 log_f = open(log_path, "w")

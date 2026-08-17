@@ -246,7 +246,7 @@ def verify_single_symbol():
     sym = "000001.sz"
     if sym not in raw.index.get_level_values("symbol"):
         print(f"  ❌ Symbol {sym} not found in data")
-        return
+        return None
 
     grp = raw.loc[sym].reset_index().set_index("date")
     recomputed = compute_factors_from_raw(grp)
@@ -284,7 +284,7 @@ def verify_single_symbol():
 
     if not results:
         print("  ⚠️  No matching dates found for comparison")
-        return
+        return None
 
     df = pd.DataFrame(results)
     print(f"  Comparing {len(df)} dates\n")
@@ -325,7 +325,7 @@ def verify_cross_section(date_str: str = "2026-06-30"):
         print(f"  ❌ No cached data for {date_str}")
         return None
 
-    # Use same data range as compute_all_defense_factors.py for consistent robust_zscore  
+    # Use same data range as compute_all_defense_factors.py for consistent robust_zscore
     raw = load_stock_panel("2024-01-01", date_str)
     mf = load_money_flow("2024-01-01", date_str)
     if not mf.empty:
@@ -524,7 +524,7 @@ def verify_edge_cases():
         assert abs(liq_c) < 1e-10
         dps_c = f_c["defense_price_stability"].dropna().iloc[-1]
         assert abs(dps_c - 1.0) < 1e-10
-        print(f"  5a. Constant prices       ✅")
+        print("  5a. Constant prices       ✅")
         passed += 1
     except AssertionError as e:
         print(f"  5a. Constant prices       ❌ {e}")
@@ -535,7 +535,7 @@ def verify_edge_cases():
     try:
         dp_u = f_u["defense_profitability"].dropna().iloc[-1]
         assert abs(dp_u - 1.0) < 0.01
-        print(f"  5b. Monotonic up          ✅")
+        print("  5b. Monotonic up          ✅")
         passed += 1
     except AssertionError as e:
         print(f"  5b. Monotonic up          ❌ {e}")
@@ -546,7 +546,7 @@ def verify_edge_cases():
     try:
         dp_d = f_d["defense_profitability"].dropna().iloc[-1]
         assert abs(dp_d - 0.0) < 0.01
-        print(f"  5c. Monotonic down        ✅")
+        print("  5c. Monotonic down        ✅")
         passed += 1
     except AssertionError as e:
         print(f"  5c. Monotonic down        ❌ {e}")
@@ -559,7 +559,7 @@ def verify_edge_cases():
     try:
         n_valid = f_z["liquidity_amihud"].notna().sum()
         assert n_valid == 1, f"zero amount → only 1 valid (last entry), got {n_valid}"
-        print(f"  5d. Zero amount           ✅")
+        print("  5d. Zero amount           ✅")
         passed += 1
     except AssertionError as e:
         print(f"  5d. Zero amount           ❌ {e}")
@@ -577,7 +577,7 @@ def verify_edge_cases():
         # quality_raw = -0 = 0 → always valid
         n_dqr = f_s["defense_quality_raw"].notna().sum()
         assert n_dqr == 30, f"short data → quality_raw all valid (const 0s), expected 30, got {n_dqr}"
-        print(f"  5e. Short data (<60d)     ✅")
+        print("  5e. Short data (<60d)     ✅")
         passed += 1
     except AssertionError as e:
         print(f"  5e. Short data (<60d)     ❌ {e}")
@@ -591,7 +591,7 @@ def verify_edge_cases():
     volume_e = pd.Series(np.ones(200) * 1e7, name="volume")
     try:
         f_e = compute_factors_from_raw(pd.DataFrame({"close": close_e, "amount": amount_e, "volume": volume_e}))
-        print(f"  5f. Extreme values (inf)  ✅ No crash")
+        print("  5f. Extreme values (inf)  ✅ No crash")
         passed += 1
     except Exception as e:
         print(f"  5f. Extreme values (inf)  ❌ {e}")
@@ -695,13 +695,13 @@ def main():
         else:
             print(f"  ✅ {test_name}")
 
-    print(f"\n  Key Insight: data_cache/factors/ (cached) == recomputed from raw market data")
-    print(f"  architecture: analysis_v2/factors/ (code) → data_cache/factors/ (data)")
+    print("\n  Key Insight: data_cache/factors/ (cached) == recomputed from raw market data")
+    print("  architecture: analysis_v2/factors/ (code) → data_cache/factors/ (data)")
     print(f"\n  Report: {out_dir / timestamp}/")
 
     with open(out_dir / timestamp / "result.json", "w") as f:
         json.dump({"timestamp": timestamp, "elapsed_s": elapsed, "results": results}, f, indent=2, default=str)
-    print(f"\n📝 Saved ✓")
+    print("\n📝 Saved ✓")
     return results
 
 

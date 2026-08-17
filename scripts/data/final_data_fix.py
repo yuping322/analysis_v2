@@ -15,9 +15,13 @@ Usage: python3 scripts/data/final_data_fix.py [--dry-run] [--verbose]
 """
 
 from __future__ import annotations
-import os, sys, shutil
+
+import os
+import shutil
+import sys
 from datetime import datetime
 from pathlib import Path
+
 import pyarrow as pa
 import pyarrow.parquet as pq
 

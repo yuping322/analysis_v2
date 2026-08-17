@@ -359,9 +359,8 @@ def _evaluate_groups(
     mdir: str,
     min_stocks: int,
 ) -> dict[str, dict]:
-    from analysis_v2.evaluation.statistics import FactorEval
-
     from analysis_v2.evaluation.pipeline.loader import DataLoader
+    from analysis_v2.evaluation.statistics import FactorEval
 
     loader = DataLoader(factor_dir=fdir, market_dir=mdir)
     close = loader.load_close_panel(start_date=start, end_date=end)
@@ -507,7 +506,7 @@ def _backtest_groups(
 
         out[str(thresh)] = {
             "n_categories": len(valid),
-            "n_trading_days": int(len(ls_series)),
+            "n_trading_days": len(ls_series),
             "total_return_ls": round(total_ret, 4),
             "annual_return": round(ann_ret, 4),
             "volatility": round(vol, 4),

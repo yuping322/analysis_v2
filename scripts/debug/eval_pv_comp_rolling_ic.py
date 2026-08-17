@@ -124,7 +124,7 @@ def compute_quarterly_rolling_ic(
         p_val = float(sp_stats.ttest_1samp(ics, 0)[1]) if len(ics) > 1 else 1.0
         rows.append({
             "quarter": quarter_str,
-            "n_days": int(len(ics)),
+            "n_days": len(ics),
             "mean_ic": mean_ic,
             "std_ic": std_ic,
             "ir": ir,
@@ -282,7 +282,7 @@ def main(start="2020-01-01", end="2026-06-30", horizon: int = 10, max_lag: int =
         "horizon_ic_days": horizon,
         "max_lag_decay": max_lag,
         "alphas": list(alpha_panels.keys()),
-        "n_quarters_total": int(len(quarterly_df)) if not quarterly_df.empty else 0,
+        "n_quarters_total": len(quarterly_df) if not quarterly_df.empty else 0,
         "is_period": "2020-01-01 ~ 2023-12-31",
         "oos_period": "2024-01-01 ~ 2026-06-30",
     }, indent=2), encoding="utf-8")
@@ -300,11 +300,11 @@ def write_report(
     md = []
     md.append("# N1.1 + N1.2: pv_comp 季度 rolling IC/IR + alpha 衰减\n")
     md.append("## 1. 实验设计\n")
-    md.append(f"- Universe: hs300_zz500 PIT (wide baseline)")
+    md.append("- Universe: hs300_zz500 PIT (wide baseline)")
     md.append(f"- IC horizon: {horizon}d forward return")
     md.append(f"- Decay max_lag: {max_lag}d")
     md.append(f"- Alphas: {', '.join(alpha_names)}")
-    md.append(f"- IS: 2020-01-01 ~ 2023-12-31, OOS: 2024-01-01 ~ 2026-06-30\n")
+    md.append("- IS: 2020-01-01 ~ 2023-12-31, OOS: 2024-01-01 ~ 2026-06-30\n")
 
     # ── Quarterly pivot ──
     md.append(f"## 2. 季度 rolling mean IC (horizon={horizon}d)\n")
@@ -316,7 +316,7 @@ def write_report(
             vals = " | ".join(f"{v:.4f}" if pd.notna(v) else "n/a" for v in row)
             md.append(f"| {q} | {vals} |")
 
-        md.append(f"\n## 3. 季度 rolling IR (annualized-ish)\n")
+        md.append("\n## 3. 季度 rolling IR (annualized-ish)\n")
         piv_ir = quarterly_df.pivot(index="quarter", columns="alpha", values="ir")
         md.append("| quarter | " + " | ".join(piv_ir.columns) + " |")
         md.append("|---|" + "|".join(["---:"] * len(piv_ir.columns)) + "|")
@@ -324,7 +324,7 @@ def write_report(
             vals = " | ".join(f"{v:+.2f}" if pd.notna(v) else "n/a" for v in row)
             md.append(f"| {q} | {vals} |")
 
-        md.append(f"\n## 4. 季度 IC > 0 比例 & 显著性\n")
+        md.append("\n## 4. 季度 IC > 0 比例 & 显著性\n")
         agg = quarterly_df.groupby("alpha").agg(
             n_quarters=("quarter", "count"),
             mean_ic=("mean_ic", "mean"),
@@ -350,7 +350,7 @@ def write_report(
             vals = " | ".join(f"{v:.4f}" if pd.notna(v) else "n/a" for v in row)
             md.append(f"| {lag} | {vals} |")
 
-        md.append(f"\n## 6. 半衰期估计 (|IC| 衰减到 lag1 的一半所需的 lag 天数)\n")
+        md.append("\n## 6. 半衰期估计 (|IC| 衰减到 lag1 的一半所需的 lag 天数)\n")
         md.append("| alpha | lag1 IC | lag5 IC | lag10 IC | lag20 IC | 半衰期 (lag) |")
         md.append("|---|---:|---:|---:|---:|---:|")
         for a in alpha_names:
@@ -366,7 +366,7 @@ def write_report(
             md.append(f"| {a} | {ic1:.4f} | {ic5:.4f} | {ic10:.4f} | {ic20:.4f} | {hl_str} |")
 
     # ── 关键结论 ──
-    md.append(f"\n## 7. 关键判定 (vs vpt20 baseline)\n")
+    md.append("\n## 7. 关键判定 (vs vpt20 baseline)\n")
     if not quarterly_df.empty and "vpt20" in quarterly_df.alpha.unique() and "pv_comp" in quarterly_df.alpha.unique():
         v20 = quarterly_df[quarterly_df.alpha == "vpt20"].sort_values("quarter")
         pv = quarterly_df[quarterly_df.alpha == "pv_comp"].sort_values("quarter")

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 主动基金综合评价器
 
@@ -13,30 +12,33 @@ from __future__ import annotations
 import glob
 import os
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from analysis_v2.scoring.etf.achievement import (
-    load_cached as load_ach_cached,
     build_achievement_map,
     fetch_batch,
 )
+from analysis_v2.scoring.etf.achievement import (
+    load_cached as load_ach_cached,
+)
+
 from .categories import (
     classify_active_fund,
     get_weights,
 )
-from .dimensions import score_return, score_risk, score_cost, score_stability
+from .dimensions import score_cost, score_return, score_risk, score_stability
 
 
 class FundScorer:
     """主动基金综合评价器"""
 
     def __init__(self):
-        self._fund_df: Optional[pd.DataFrame] = None
+        self._fund_df: pd.DataFrame | None = None
         self._achievement_map: dict = {}
-        self._active_funds: Optional[pd.DataFrame] = None
+        self._active_funds: pd.DataFrame | None = None
 
     # ── 数据加载 ──
 
@@ -96,7 +98,7 @@ class FundScorer:
         return result
 
     def load_achievement_data(
-        self, force_fetch: bool = False, max_codes: Optional[int] = None
+        self, force_fetch: bool = False, max_codes: int | None = None
     ) -> dict:
         """加载/抓取雪球业绩数据"""
         ach_df = load_ach_cached()
@@ -136,9 +138,9 @@ class FundScorer:
         code: str,
         name: str,
         category: str,
-        fund_type: Optional[str] = None,
-        fund_info: Optional[pd.Series] = None,
-    ) -> Optional[Dict[str, Any]]:
+        fund_type: str | None = None,
+        fund_info: pd.Series | None = None,
+    ) -> dict[str, Any] | None:
         """
         单只主动基金评价 (完整流水线)
 
@@ -218,7 +220,7 @@ class FundScorer:
 
     # ── 品类内批量评分 ──
 
-    def batch_evaluate(self, category: str, sample: Optional[int] = None) -> List[Dict]:
+    def batch_evaluate(self, category: str, sample: int | None = None) -> list[dict]:
         """品类内批量评分 + 归一化"""
         if self._active_funds is None:
             self.extract_active_funds()
@@ -259,7 +261,7 @@ class FundScorer:
         results.sort(key=lambda r: r.get("total", 0), reverse=True)
         return results
 
-    def _normalize_returns(self, results: List[Dict]):
+    def _normalize_returns(self, results: list[dict]):
         """收益分百分位归一化 (框架 5.1 方法A)"""
         raw_scores = np.array([r["return_score"] for r in results])
         n = len(raw_scores)
@@ -289,7 +291,7 @@ class FundScorer:
                 1,
             )
 
-    def _normalize_stability(self, results: List[Dict]):
+    def _normalize_stability(self, results: list[dict]):
         """稳定分归一化 (有雪球 vs 无雪球分开)"""
         has_ach = [r for r in results if r.get("has_ach_data")]
         no_ach = [r for r in results if not r.get("has_ach_data")]
@@ -311,13 +313,13 @@ class FundScorer:
 
     # ── 全品类运行 ──
 
-    def run_all(self, sample: Optional[int] = None) -> Dict[str, List[Dict]]:
+    def run_all(self, sample: int | None = None) -> dict[str, list[dict]]:
         """运行全部主动基金品类评估"""
         if self._active_funds is None:
             self.extract_active_funds()
 
         categories = self._active_funds["category"].value_counts()
-        all_results: Dict[str, List[Dict]] = {}
+        all_results: dict[str, list[dict]] = {}
 
         for cat, cnt in categories.items():
             subset = self._active_funds[self._active_funds["category"] == cat]
@@ -333,7 +335,7 @@ class FundScorer:
     # ── 报告打印 ──
 
     @staticmethod
-    def print_results(results: List[Dict], category: str, top_n: int = 10):
+    def print_results(results: list[dict], category: str, top_n: int = 10):
         """打印品类排名"""
         if not results:
             return

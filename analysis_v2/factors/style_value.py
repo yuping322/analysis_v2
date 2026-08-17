@@ -29,7 +29,13 @@ import pandas as pd
 from ..core.config import FACTOR_FALLBACK_COUNT
 from ..core.utils import safe_divide
 from .base import FactorBase, FactorRegistry
-from .style_quality import _apply_filter, _calc_ttm, _get_col, _normalize_balance, _normalize_income
+from .style_quality import (
+    _apply_filter,
+    _calc_ttm,
+    _get_col,
+    _normalize_balance,
+    _normalize_income,
+)
 
 
 def _validate_valuation_data(df: pd.DataFrame, symbol: str) -> dict:
@@ -1069,6 +1075,7 @@ __all__ = [
     "CirculatingCapFactor",
     "CirculatingMarketCapFactor",
     "CubeOfSizeFactor",
+    "EbitToEvFactor",
     "MarketCapFactor",
     "NaturalLogOfMarketCapFactor",
     "PBRatioFactor",
@@ -1076,5 +1083,4 @@ __all__ = [
     "PERatioFactor",
     "PSRatioFactor",
     "TurnoverRatioFactor",
-    "EbitToEvFactor",
 ]

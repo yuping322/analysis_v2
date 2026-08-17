@@ -648,7 +648,7 @@ class TestPipelineEarlyReturnOutputDir:
         from analysis_v2.evaluation.pipeline.market_assessment._pipeline import (
             run_assessment,
         )
-        import analysis_v2.evaluation.reporting.market_assessment.dim_metrics as dim_metrics
+        from analysis_v2.evaluation.reporting.market_assessment import dim_metrics
 
         original = dim_metrics.compute_dim_daily_alpha
 

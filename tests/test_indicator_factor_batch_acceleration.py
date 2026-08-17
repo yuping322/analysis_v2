@@ -528,7 +528,7 @@ class TestAmountInput:
         refs: dict[str, pd.Series] = {}
         for sym, group in amount_panel.groupby("symbol"):
             arrs = [group[c].values for c in ("high", "low", "close")]
-            gr = raw_fn(*arrs, **{"timeperiod": 10})
+            gr = raw_fn(*arrs, timeperiod=10)
             refs[sym] = pd.Series(gr, index=pd.DatetimeIndex(group["date"]), name=sym)
         ref = pd.concat(list(refs.values()), axis=1).sort_index()
         present = [s for s in amount_symbols if s in ref.columns]
@@ -582,7 +582,7 @@ class TestKwargsFilter:
         refs: dict[str, pd.Series] = {}
         for sym, group in panel.groupby("symbol"):
             arrs = [group["close"].values]
-            gr = raw_fn(*arrs, **{"timeperiod": 10})
+            gr = raw_fn(*arrs, timeperiod=10)
             refs[sym] = pd.Series(gr, index=pd.DatetimeIndex(group["date"]), name=sym)
         ref = pd.concat(list(refs.values()), axis=1).sort_index()
         present = [s for s in symbols if s in ref.columns]

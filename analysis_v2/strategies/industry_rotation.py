@@ -26,7 +26,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import numpy as np
 import pandas as pd
 
 from analysis_v2.strategies._market_gate import check_market_gate
@@ -253,7 +252,8 @@ class IndustryRotationV1:
             # 3. Apply risk overlay (optional)
             if use_risk and any(risk_layers) and stock_to_l1:
                 from analysis_v2.backtesting.risk_drawdown import (
-                    RiskParams, risk_overlay,
+                    RiskParams,
+                    risk_overlay,
                 )
                 rp = RiskParams(
                     max_drawdown_exit=self.MAX_DRAWDOWN_EXIT,

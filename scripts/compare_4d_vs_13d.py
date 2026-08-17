@@ -1,9 +1,7 @@
-import sys
 #!/usr/bin/env python3
 """4维 vs 13维 市场分析比较脚本 — 方案验证阶段，不改核心代码"""
 
 import pandas as pd
-import numpy as np
 
 df = pd.read_csv('data_cache/temp/evaluation/market_analysis/market_analysis_summary.csv')
 last = df.iloc[-1]
@@ -60,7 +58,7 @@ for _, row in df.iterrows():
     # Find strongest in 13d
     best_13 = max(all_cols, key=lambda c: row[c])
     best_13_name = best_13.replace('cat_', '').replace('_median', '')
-    print(f"{str(row['date']):<12s} {row['range_4d']:>+10.4f} {row['range_13d']:>+10.4f} "
+    print(f"{row['date']!s:<12s} {row['range_4d']:>+10.4f} {row['range_13d']:>+10.4f} "
           f"{row['range_gain']:>+8.4f} {best_4_name:>28s} {best_13_name:>28s}")
 
 # ── Part 3: New insights that 4d cannot provide ──
@@ -73,36 +71,36 @@ z13 = {c.replace('cat_', '').replace('_median', ''): last[c] for c in all_cols}
 # 1. Leverage vs Alpha
 lvg_z = z13['杠杆风险(Leverage)']
 alp_z = z13['进攻Alpha(Alpha)']
-print(f"\n🔑 发现1: 杠杆风险(Leverage) vs 进攻Alpha(Alpha)")
+print("\n🔑 发现1: 杠杆风险(Leverage) vs 进攻Alpha(Alpha)")
 print(f"   Leverage z={lvg_z:+.4f} vs Alpha z={alp_z:+.4f}")
-print(f"   解释: 市场不是简单的'动量驱动'，而是'高杠杆驱动'")
+print("   解释: 市场不是简单的'动量驱动'，而是'高杠杆驱动'")
 if lvg_z > alp_z + 0.2:
-    print(f"   → 杠杆因子占主导! 4维将杠杆信号平均分散到Defense(-)和Alpha(+)")
-    print(f"   → 这是纯动量因子无法区分的结构")
+    print("   → 杠杆因子占主导! 4维将杠杆信号平均分散到Defense(-)和Alpha(+)")
+    print("   → 这是纯动量因子无法区分的结构")
 
 # 2. Liquidity is the bottom
 liq_z = z13['流动性偿债(Liquidity)']
 print(f"\n🔑 发现2: 流动性偿债(Liquidity) 是最弱类别 (z={liq_z:+.4f})")
-print(f"   解释: 偿债能力最好的公司反而跌得最多")
-print(f"   → 这不是基本面驱动的熊市，而是资金驱动的结构性行情")
-print(f"   → 4维的Defense包含Quality+Value+LowVol, 流动性信号被稀释")
+print("   解释: 偿债能力最好的公司反而跌得最多")
+print("   → 这不是基本面驱动的熊市，而是资金驱动的结构性行情")
+print("   → 4维的Defense包含Quality+Value+LowVol, 流动性信号被稀释")
 
 # 3. CashFlow vs Efficiency vs Quality
 cf_z = z13['现金流质量(CashFlow)']
 eff_z = z13['运营效率(Efficiency)']
 acc_z = z13['会计质量(Accounting)']
-print(f"\n🔑 发现3: Quality三维度分化")
+print("\n🔑 发现3: Quality三维度分化")
 print(f"   现金流质量 z={cf_z:+.4f} | 运营效率 z={eff_z:+.4f} | 会计质量 z={acc_z:+.4f}")
-print(f"   解释: 同属质量因子, 但三个维度表现完全不同")
-print(f"   → 4维的Quality是一个笼统的类别, 掩盖了内部差异")
+print("   解释: 同属质量因子, 但三个维度表现完全不同")
+print("   → 4维的Quality是一个笼统的类别, 掩盖了内部差异")
 
 # 4. Analyst vs Theme
 ana_z = z13['分析师预期(Analyst)']
 thm_z = z13['短线题材(Theme)']
 print(f"\n🔑 发现4: 分析师预期(Analyst) z={ana_z:+.4f} vs 短线题材(Theme) z={thm_z:+.4f}")
-print(f"   解释: 分析师覆盖股和题材股都在跌, 但原因不同")
-print(f"   → 4维没有分析师维度, 完全无法区分")
-print(f"   → 13维可以辨别是'理性分析预期差'还是'情绪博弈'")
+print("   解释: 分析师覆盖股和题材股都在跌, 但原因不同")
+print("   → 4维没有分析师维度, 完全无法区分")
+print("   → 13维可以辨别是'理性分析预期差'还是'情绪博弈'")
 
 # ── Part 4: Correlation analysis ──
 print(f"\n{'─'*88}")
@@ -113,7 +111,7 @@ corr_data = {c.replace('cat_', '').replace('_median', ''): df[c] for c in all_co
 corr_df = pd.DataFrame(corr_data)
 cross = corr_df[four_core + nine_more].corr().loc[four_core, nine_more]
 
-print(f"\n4维(行) vs 9新维(列) 相关性:")
+print("\n4维(行) vs 9新维(列) 相关性:")
 print(f"{'':>22s}", end='')
 for c in nine_more:
     print(f"{c:>20s}", end='')
@@ -124,7 +122,7 @@ for r in four_core:
         print(f"{cross.loc[r,c]:>20.3f}", end='')
     print()
 
-print(f"\n新增维度的正交性评估:")
+print("\n新增维度的正交性评估:")
 for c in nine_more:
     max_corr = max([abs(cross.loc[r, c]) for r in four_core])
     status = '🟢 高度正交' if max_corr < 0.2 else '🟡 中度相关' if max_corr < 0.4 else '🔴 高相关'

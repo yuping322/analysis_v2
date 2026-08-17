@@ -22,7 +22,7 @@ import os
 import sys
 import time
 import warnings
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -387,7 +387,7 @@ if __name__ == "__main__":
     print("=" * 60)
     print("Consensus Revision Factors — Real IC Evaluation")
     print(f"  Pool: {args.pool}  Horizon: {args.horizon}d  Mode: {mode}")
-    print(f"  IS: 2023-2025  OOS: 2026 H1")
+    print("  IS: 2023-2025  OOS: 2026 H1")
     print("=" * 60)
 
     # Load data

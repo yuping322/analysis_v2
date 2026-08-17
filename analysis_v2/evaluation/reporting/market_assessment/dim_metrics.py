@@ -312,8 +312,9 @@ def compute_significance(
     Returns:
         DataFrame with columns: dim, n, mean, t, p, fdr_q, fdr_sig, ...
     """
-    from .dim_significance import t_test_1samp, rolling_significance
     from analysis_v2.evaluation.statistics.significance.fdr import FDRController
+
+    from .dim_significance import rolling_significance, t_test_1samp
 
     rows = []
     for d in dim_alpha.columns:
@@ -456,11 +457,11 @@ def _regime_label(val_sigma: float, pct: float, trend: float) -> str:
     """单维度状态标签。"""
     if val_sigma > 3 and pct > 0.8:
         return "强势"
-    elif val_sigma > 1.5 and trend > 0.1:
+    if val_sigma > 1.5 and trend > 0.1:
         return "偏强+"
-    elif val_sigma < -3 and pct < 0.2:
+    if val_sigma < -3 and pct < 0.2:
         return "弱势"
-    elif val_sigma < -1.5 and trend < -0.1:
+    if val_sigma < -1.5 and trend < -0.1:
         return "偏弱-"
     return "中性"
 

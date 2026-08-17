@@ -16,10 +16,18 @@ S2+S1 隔日打板 — 修正回测 v_final.
 
 输出: data_cache/temp/research/s2_final_<ts>/
 """
-import json, os, sys, time, warnings
+import json
+import os
+import sys
+import time
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
-import duckdb, numpy as np, pandas as pd
+
+import duckdb
+import numpy as np
+import pandas as pd
+
 warnings.filterwarnings("ignore")
 
 PROJ = Path("/Users/fengzhi/Downloads/git2/analysis_v2")
@@ -169,7 +177,7 @@ def main():
     j={r.label:{k:v for k,v in r.__dict__.items() if k!='config'} for r in res}
     for r in res: j[r.label]['config']=r.config
     j['meta']={
-        'n_stocks':int(len(df)),'n_days':int(df['d'].nunique()),
+        'n_stocks':len(df),'n_days':int(df['d'].nunique()),
         'range':[str(df['d'].min().date()),str(df['d'].max().date())],
         'cost%':COST*100,'initial':INIT,'min_pos':MIN_POS,
         's1':{'bullish':int((s1=='bullish').sum()),'neutral':int((s1=='neutral').sum()),'bearish':int((s1=='bearish').sum())},

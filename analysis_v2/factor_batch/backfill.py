@@ -16,10 +16,13 @@ import os
 import pandas as pd
 
 from analysis_v2.schemas.factor_schemas import FACTOR_BASE_SCHEMA
+
 from ..core.store.normalize import normalize_for_storage
 from ..core.store.parquet import write_atomic_parquet
 from .config import (
     BACKFILL_CATEGORIES as _BACKFILL_CATEGORIES,
+)
+from .config import (
     get_file_group_for_category,
 )
 
