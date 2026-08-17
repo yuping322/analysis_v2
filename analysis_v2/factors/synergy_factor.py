@@ -52,9 +52,21 @@ def _count_breakouts_in_basket(
         return 0
     factory = SignalDetectorRegistry.get(BREAKOUT)
     if factory is None:
-        # 没有人 import analysis_v2.signals，注册表为空。与改造前
-        # `except ImportError: return 0` 同语义，不是新增的失败模式。
-        logger.debug("BreakoutSignal not available for resonance detection")
+        # 没有人 import analysis_v2.signals，注册表为空 → 因子恒为 0。
+        #
+        # 2026-08-17 从 debug 提到 warning。这两个因子（theme_resonance_5d/20d）
+        # 刚刚才因为"构造探测器时传错参数 → TypeError 被 except 吞掉 → 长期恒为
+        # 0"被修过一次（7f00297）。改成注册表注入后，"注册表为空"会让它们**回到
+        # 完全一样的症状**，而 debug 级别在默认日志配置下不可见——等于把刚修好的
+        # 静默失败换了个方式又装回去。这里返回的 0 会直接进因子面板、进 IC、进
+        # 回测，是一个看起来合法的值，必须让它在日志里留下痕迹。
+        logger.warning(
+            "主题共振因子拿不到突破探测器（SignalDetectorRegistry 里没有 %r），"
+            "本次计数按 0 处理——这会让 theme_resonance_* 恒为 0。"
+            "探测器由 analysis_v2.signals 在被 import 时注册，"
+            "请确认调用链里 import 过它（analysis_v2.api 已代为装配）。",
+            BREAKOUT,
+        )
         return 0
     try:
         signal = factory(window=lookback_days)
@@ -68,7 +80,9 @@ def _count_breakouts_in_basket(
                 continue
         return count
     except Exception:
-        logger.debug("BreakoutSignal not available for resonance detection")
+        logger.exception(
+            "主题共振因子构造/调用突破探测器失败，本次计数按 0 处理"
+        )
         return 0
 
 

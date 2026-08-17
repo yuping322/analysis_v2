@@ -13,11 +13,14 @@ kwargs 里，与旧代码里各别省略这些参数时的效果一致（下游�
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from .comparator import ALL_CONFIGS, ComparisonSummary, compare_sources
 from .source_registry import registry
 from .sources import fetch_from_sources
+
+logger = logging.getLogger(__name__)
 
 _STOCK_DAILY_METHOD = "get_stock_daily"
 _DATE_RANGE_METHODS = frozenset(
@@ -52,6 +55,27 @@ def _build_kwargs(
             kwargs["start_date"] = start_date
         if end_date is not None:
             kwargs["end_date"] = end_date
+    elif start_date is not None or end_date is not None or count is not None:
+        # `ALL_CONFIGS` 有 10 个 key，上面两个分支只覆盖了 5 个
+        # （stock_daily + 4 个 date-range）。剩下的 north_money / margin_trading
+        # / industry_daily / dragon_tiger / fund_nav 走到这里——原来直接
+        # `return {}`，调用方传的 start_date/end_date **被静默丢掉**，取回来的
+        # 是全量或默认区间的数据，然后照常比对、照常出报告，没有任何迹象表明
+        # 时间范围没生效。
+        #
+        # 这条 else 是从 `compare.run_compare` 原样搬过来的（老代码同样是
+        # if/elif 没有 else），重构把一个分散的坑固化成了共享的坑。宁可吵。
+        logger.warning(
+            "run_comparison: 方法 %r 不在已知的参数形状表里（stock_daily / %s），"
+            "传入的 start_date=%r end_date=%r count=%r 不会传给数据源——"
+            "比对结果的时间范围不是你指定的那个。"
+            "要支持它请把方法名加进 comparison_runner 的形状表。",
+            provider_method,
+            sorted(_DATE_RANGE_METHODS),
+            start_date,
+            end_date,
+            count,
+        )
     return kwargs
 
 

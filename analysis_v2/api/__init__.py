@@ -52,6 +52,29 @@ from typing import Any
 import pandas as pd
 import pyarrow.parquet as pq
 
+# ── 装配点（2026-08-17）─────────────────────────────────────────────────
+# 这两个 import 的目的不是取名字，是**触发注册**，所以带 noqa: F401。
+#
+# 2026-08-15 的分层重构把两处注册责任改成了"被 import 时才发生"：
+#   - `signals/__init__.py`  → 把 25 个 signal_* 桥接因子注册进 FactorRegistry
+#     （原先由 factors/signal_factors.py 存根拉起，那让 L1 静态依赖 L2）
+#   - `backtesting/__init__.py` → 把 BacktestRunner / BacktestConfig /
+#     purged_walk_forward_backtest 注册进 core/backtest_hooks
+#     （evaluation/reporting 在 L1，不能直接 import L2 的回测核心）
+#
+# 两处的 commit message 都写了"正常链路（CLI / api / 回测）都在它们之上，
+# 不受影响"。实测不成立：`import analysis_v2.api` 之后
+# `analysis_v2.signals` 与 `analysis_v2.backtesting` 都不在 sys.modules 里，
+# 于是通过门面拿 signal_* 因子会 ValueError、跑带回测的因子报告会 RuntimeError。
+#
+# 而 api 恰恰是 ADR-0006 规定的**唯一**对外稳定面：外部消费方（qsearch）
+# 只允许 import 这里。让它们自己去 import analysis_v2.signals 才能拿到因子，
+# 等于要求外部消费方违反 ADR-0006。装配动作属于 L3 入口，就放在这里。
+#
+# api 不是 tach 模块（tach.toml 里没有 analysis_v2.api 这一条），这两个
+# import 不产生分层违规；tach check 保持 0。
+import analysis_v2.backtesting  # 注册 core/backtest_hooks
+import analysis_v2.signals  # 注册 signal_* 因子
 from analysis_v2.core import FactorCache
 from analysis_v2.data.event_live import fetch as _event_fetch
 from analysis_v2.data.event_live import supported_tables as _event_tables

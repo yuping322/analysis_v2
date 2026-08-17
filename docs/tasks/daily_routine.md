@@ -46,7 +46,6 @@
 ```bash
 analysis-v2 data sync --dry-run                      # 先看要下什么，别直接开跑
 analysis-v2 data sync daily --background --timeout 7200
-analysis-v2 data auto-update                         # 智能增量：只补缺失日期，比 sync 快很多
 analysis-v2 news collect-raw                         # 快讯/政策新闻原始流落盘
 analysis-v2 market sentiment collect                 # 当日涨停/跌停池
 ```
@@ -54,8 +53,13 @@ analysis-v2 market sentiment collect                 # 当日涨停/跌停池
 `data sync` 的档位：`daily` / `bulk` / `event` / `funds` / `news` / `static` /
 `concepts` / `ondemand` / `all`。日常只跑 `daily`；财务、宏观走 `bulk`（周块）。
 
-**日常优先 `data auto-update`**：它只补缺失日期，不重下已有分区。全量 `sync` 留给
-"数据被修正过"或"发现历史有洞"的场景。
+**`data sync` 本身就是增量的**：不加 `--force` 时只补缺失日期，不重下已有分区
+（`should_skip` / `incremental_range` 增量判断，见 `data_download/incremental.py`）。
+需要重下时才加 `--force`——"数据被修正过"或"发现历史有洞"的场景。
+
+> 2026-08-07（P6-B1）起没有 `data auto-update` 了：旧 `DataFetcher.auto_update`
+> 随旧栈 adapter 一起退役，而 `data sync` 不加 `--force` 的行为与它等价，
+> 不需要单独一个子命令。
 
 ### B2 体检（闸门）
 

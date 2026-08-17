@@ -77,6 +77,11 @@ viz = ["matplotlib>=3.6.0", "plotly>=5.0.0"]
 dev = [
     "pytest>=7.0.0",
     "pytest-cov>=4.0.0",
+    # 2026-08-17：此前 markers 里注册了 `timeout` marker、tests/test_tpe_shutdown.py
+    # 也在用 @pytest.mark.timeout(30)，但这个插件从来没被声明为依赖——marker 被注册
+    # 过所以 pytest 连 unknown-marker 警告都不发，那条超时保护是彻底的 no-op。实测
+    # `pytest tests/test_tpe_shutdown.py -p no:timeout` 150 秒不结束，必须外部 kill。
+    "pytest-timeout>=2.1.0",
     "ruff>=0.1.0",
     "mypy>=1.0.0",
     # 没有它，仓库里所有 pd.Series / pd.DataFrame 标注对 mypy 都等于 Any——
@@ -124,7 +129,11 @@ include = ["analysis_v2*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-v --tb=short --cov=analysis_v2 --cov-report=term-missing"
+# --timeout：见 dev extra 里 pytest-timeout 的注释。全局 300s 兜底，单条测试可以
+# 用 @pytest.mark.timeout(N) 收紧。timeout_method=thread 是必需的——signal 方式挡不住
+# 阻塞在 C 层 join/锁上的测试（test_tpe_shutdown 实测 signal 方式打不断）。
+addopts = "-v --tb=short --cov=analysis_v2 --cov-report=term-missing --timeout=300"
+timeout_method = "thread"
 markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
     "integration: marks tests as integration tests",
@@ -360,6 +369,10 @@ warn_return_any = false
 [dependency-groups]
 dev = [
     "hypothesis>=6.152.6",
+    # addopts 里的 --timeout 对 uv 路径也必须可用，否则 `uv run pytest` 直接报
+    # "unrecognized arguments: --timeout"。CI 走的是 pip install -e .[dev]，
+    # 所以 optional-dependencies.dev 里也有一份。
+    "pytest-timeout>=2.1.0",
     "pytest-xdist>=3.8.0",
     "tach",
 ]

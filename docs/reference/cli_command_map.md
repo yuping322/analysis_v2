@@ -59,6 +59,7 @@ argparse 的命令都有归属——要么落在某个场景的某一步里，�
 | `analysis-v2 data meta list-sources` | 列出所有可用数据适配器 |  |
 | `analysis-v2 data pool` | 查看股票池：按名称列出成分股代码 |  |
 | `analysis-v2 data qa availability` | 检查所有数据源可用性（is_available） |  |
+| `analysis-v2 data qa coverage` | 字段覆盖率检查：对比各表关键字段覆盖率与阈值 | 2026-08-16 由 `python -m data_quality.coverage` 提升为子命令 |
 | `analysis-v2 data qa inventory` | 缓存清单与健康检查：表目录/存储审计/异常检测 | 同时是 S2.2 闸门判据 |
 | `analysis-v2 data qa scan` | 数据存储扫描 |  |
 | `analysis-v2 schema report` | 动态生成 schema 质量分析报告 |  |
@@ -117,12 +118,11 @@ argparse 的命令都有归属——要么落在某个场景的某一步里，�
 | `analysis-v2 pipeline status` | 查看任务状态 |  |
 | `analysis-v2 pipeline wait` | 等待任务完成 |  |
 
-### S2.1 — 场景2 · B1 取数（4 条）
+### S2.1 — 场景2 · B1 取数（3 条）
 
 | 命令 | 作用 | 备注 |
 |---|---|---|
-| `analysis-v2 data auto-update` | 智能增量更新：只补缺失日期（比 sync 快很多） | 增量优先，比 sync 快 |
-| `analysis-v2 data sync` | 同步数据：daily/bulk/event/funds/news/static/concepts/all |  |
+| `analysis-v2 data sync` | 同步数据：daily/bulk/event/funds/news/static/concepts/all | 默认就是增量：只补缺失日期 |
 | `analysis-v2 market sentiment collect` | 采集涨停池数据：从 akshare 获取今日实际涨停/跌停池，缓存至本地 | 涨停池当日采集 |
 | `analysis-v2 news collect-raw` | 采集快讯/政策新闻原始流(akshare+tushare)落盘 news_raw |  |
 

@@ -70,7 +70,7 @@ def signal_mask():
 class TestSparseSignalGenerator:
     def test_basic(self, factor_wide, signal_mask):
         gen = SparseSignalGenerator(signal_mask, holding_days=5)
-        entries, exits = gen.generate(factor_wide, n_quantiles=5, direction="long")
+        entries, exits, _short_e, _short_x = gen.generate(factor_wide, n_quantiles=5, direction="long")
 
         assert isinstance(entries, pd.DataFrame)
         assert isinstance(exits, pd.DataFrame)
@@ -95,7 +95,7 @@ class TestSparseSignalGenerator:
         factor_subset = factor_wide.reindex(dates)
 
         gen = SparseSignalGenerator(sm, holding_days=5, exit_on_new_signal=False)
-        entries, exits = gen.generate(factor_subset, n_quantiles=5, direction="long")
+        entries, exits, _short_e, _short_x = gen.generate(factor_subset, n_quantiles=5, direction="long")
 
         assert entries.values.sum() > 0
         entry_dates = entries.index[entries.values.any(axis=1)]
@@ -119,7 +119,7 @@ class TestSparseSignalGenerator:
 
         holding = 15
         gen = SparseSignalGenerator(sm, holding_days=holding, exit_on_new_signal=True)
-        entries, exits = gen.generate(factor_subset, n_quantiles=5, direction="long")
+        entries, exits, _short_e, _short_x = gen.generate(factor_subset, n_quantiles=5, direction="long")
 
         assert entries.values.sum() > 0
         exit_dates = exits.index[exits.values.any(axis=1)]

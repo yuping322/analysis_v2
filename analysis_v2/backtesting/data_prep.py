@@ -7,6 +7,45 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 
+# pandas 3.0 移除了这批单字母周期别名，只认带 E（period-End）的写法。
+# 仓库里 `BacktestConfig.rebalance_freq` 默认就是 "M"，多个 strategies 的
+# 默认值也是 "M"/"W"，而 `engine.py` 把它原样交给 `pd.Grouper(freq=...)`，
+# 在 pandas 3.x 上会直接抛
+#   ValueError: 'M' is no longer supported for offsets. Please use 'ME' instead.
+# 之所以一直没炸，是因为那条路要 vectorbt（可选 extra），默认环境跑不到。
+# 与其把默认值改掉、逼所有调用方和配置文件跟着改，不如在入口处归一化。
+_LEGACY_FREQ_ALIASES = {
+    "M": "ME",
+    "Q": "QE",
+    "Y": "YE",
+    "A": "YE",
+    "SM": "SME",
+}
+
+
+def normalize_rebalance_freq(freq: str) -> str:
+    """把 pandas 3.0 已移除的周期别名换成等价的新写法。
+
+    只动纯别名（"M" → "ME"）和带倍数的写法（"2M" → "2ME"）；已经合法的
+    （"W"、"ME"、"5D"）原样返回。
+    """
+    if not freq:
+        return freq
+    text = freq.strip()
+    upper = text.upper()
+    if upper in _LEGACY_FREQ_ALIASES:
+        return _LEGACY_FREQ_ALIASES[upper]
+    prefix = ""
+    idx = 0
+    while idx < len(upper) and (upper[idx].isdigit() or upper[idx] == "-"):
+        prefix += upper[idx]
+        idx += 1
+    rest = upper[idx:]
+    if prefix and rest in _LEGACY_FREQ_ALIASES:
+        return prefix + _LEGACY_FREQ_ALIASES[rest]
+    return text
+
+
 def prepare_close(ohlcv: pd.DataFrame) -> pd.DataFrame:
     if isinstance(ohlcv.index, pd.MultiIndex):
         if "close" in ohlcv.columns:

@@ -23,7 +23,7 @@ import pandas as pd
 from analysis_v2.core.config import CACHE_DIR as DATA_CACHE_DIR
 from analysis_v2.core.config import MARKET_DATA_DIR
 
-from .freshness import is_stale
+from .freshness import is_stale, today_local
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -105,10 +105,17 @@ def _sample_parquet(table_dir: Path, max_samples: int = 5) -> tuple[int, set[str
 
 
 def _days_since(d: str | None) -> int | None:
+    """距今天数。2026-08-17 基准从 UTC 改成 `freshness.today_local()`。
+
+    原来这里用 `datetime.now(timezone.utc).date()`，而 `freshness.get_freshness`
+    用本地日期——同一张表在 UTC+8 的 00:00~08:00 之间，`data qa inventory` 的
+    stale 判定和 `score_freshness` 的分数会差一天。分区目录名存的是交易日
+    （本地日历），基准统一到本地。
+    """
     if d is None:
         return None
     try:
-        return (datetime.now(timezone.utc).date() - date.fromisoformat(d)).days
+        return (today_local() - date.fromisoformat(d)).days
     except (ValueError, TypeError):
         return None
 

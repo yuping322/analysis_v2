@@ -18,6 +18,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from analysis_v2.backtesting.data_prep import normalize_rebalance_freq
 from analysis_v2.backtesting.engine import single_factor_backtest as _quantile_backtest
 from analysis_v2.backtesting.types import (
     BacktestConfig,
@@ -64,7 +65,7 @@ def apply_industry_limit(weights, industry_map, limit_pct: float = 0.05):
     if not weights or not industry_map:
         return weights
     out = dict(weights)
-    by_industry = defaultdict(float)
+    by_industry: defaultdict[str, float] = defaultdict(float)
     for sym, w in out.items():
         by_industry[industry_map.get(sym, "Other")] += float(w)
     for ind, exp in by_industry.items():
@@ -76,18 +77,57 @@ def apply_industry_limit(weights, industry_map, limit_pct: float = 0.05):
     return out
 
 
-def _factor_to_signal_mask(factor, n_quantiles: int = 5, direction: str = "long"):
-    """Convert a (date × symbol) factor panel to a boolean signal mask for sparse engine."""
+def _rebalance_dates(index: pd.Index, rebalance_freq: str | None) -> pd.Index | None:
+    """取每个调仓周期的最后一个交易日；``None`` / ``"D"`` 表示逐日。"""
+    if not rebalance_freq or rebalance_freq.upper() == "D":
+        return None
+    idx = pd.DatetimeIndex(index)
+    freq = normalize_rebalance_freq(rebalance_freq)
+    picked = idx.to_series().groupby(pd.Grouper(freq=freq)).max().dropna()
+    return pd.DatetimeIndex(picked.to_numpy())
+
+
+def _factor_to_signal_mask(
+    factor,
+    n_quantiles: int = 5,
+    direction: str = "long",
+    rebalance_freq: str | None = None,
+):
+    """把 (date × symbol) 因子面板转成稀疏引擎用的布尔信号掩码。
+
+    ``rebalance_freq`` 决定**哪些日期**允许出信号（周期内最后一个交易日），
+    ``None`` / ``"D"`` 表示逐日。
+
+    2026-08-17 加上 rebalance_freq 这一层。此前这个函数对**每一行**都取
+    top 分位，于是掩码在时间上是满的——实测 20 个交易日出 20 天信号。而
+    `SparseSignalGenerator.generate()` 只用掩码判断"这一天有没有信号"
+    （`signal_mask.any(axis=1)`，逐 symbol 的信息直接丢掉），配上默认的
+    `exit_on_new_signal=True`，等于每个交易日都建仓平仓——"稀疏信号引擎"
+    实际跑的是日频调仓，与它的名字和用途都不符。
+
+    **这会改变 engine="sparse" 的回测数值**（默认 config.rebalance_freq="M"，
+    从每日调仓变成月末调仓）。是修复不是回归：分档路径一直是按
+    rebalance_freq 调仓的，两条路径现在口径一致。
+    """
     if factor is None or factor.empty:
         return pd.DataFrame()
     if not isinstance(factor, pd.DataFrame):
         factor = factor.unstack("symbol") if isinstance(factor.index, pd.MultiIndex) else factor.to_frame()  # noqa: PD010
     ranked = factor.rank(axis=1, pct=True)
     if direction == "both":
-        return ((ranked >= (n_quantiles - 1) / n_quantiles) | (ranked <= 1.0 / n_quantiles)).fillna(False)  # noqa: FBT003
-    if direction == "short":
-        return (ranked <= 1.0 / n_quantiles).fillna(False)  # noqa: FBT003
-    return (ranked >= (n_quantiles - 1) / n_quantiles).fillna(False)  # noqa: FBT003
+        mask = ((ranked >= (n_quantiles - 1) / n_quantiles) | (ranked <= 1.0 / n_quantiles)).fillna(False)  # noqa: FBT003
+    elif direction == "short":
+        mask = (ranked <= 1.0 / n_quantiles).fillna(False)  # noqa: FBT003
+    else:
+        mask = (ranked >= (n_quantiles - 1) / n_quantiles).fillna(False)  # noqa: FBT003
+
+    keep = _rebalance_dates(mask.index, rebalance_freq)
+    if keep is not None:
+        blanked = pd.DataFrame(False, index=mask.index, columns=mask.columns)  # noqa: FBT003
+        hit = mask.index.intersection(keep)
+        blanked.loc[hit] = mask.loc[hit]
+        mask = blanked
+    return mask
 
 
 logger = logging.getLogger(__name__)
@@ -97,9 +137,14 @@ class BacktestRunner:
     """统一回测入口。
 
     内部路由逻辑:
-    - factor is not None   → 分档回测 (原 engine.py)
-    - signals is not None  → 稀疏信号回测 (原 sparse_signal.py)
+    - factor is not None   → 分档回测 (原 engine.py)；
+      ``config.engine == "sparse"`` 时改走稀疏信号回测
     - signal_list not None → daily_hold 回测
+
+    ``signals=`` 参数目前**没有接线**：稀疏引擎底层是
+    ``sparse_signal.run_sparse_backtest``，它要靠一个 factor 做排序分档，
+    单给一张掩码没有可用语义。传 signals 而不传 factor 会抛
+    ``NotImplementedError``（2026-08-16 之前是静默返回空结果）。
 
     所有路径输出统一为 UnifiedBacktestResult。
     """
@@ -129,7 +174,9 @@ class BacktestRunner:
         # convert factor → signal mask and use sparse backtest.
         if cfg.engine == "sparse" and factor is not None:
             direction = kwargs.pop("direction", "long")
-            mask = _factor_to_signal_mask(factor, n_quantiles, direction)
+            mask = _factor_to_signal_mask(
+                factor, n_quantiles, direction, rebalance_freq=cfg.rebalance_freq
+            )
             return self._run_sparse_backtest(
                 ohlcv, mask, cfg, benchmark,
                 factor=factor, n_quantiles=n_quantiles, direction=direction, **kwargs,
@@ -143,6 +190,40 @@ class BacktestRunner:
             return self._run_daily_hold_backtest(ohlcv, signal_list, cfg, benchmark, **kwargs)
         msg = "Must provide one of: factor, signals, signal_list"
         raise ValueError(msg)
+
+    def _var_capped_size(
+        self,
+        ohlcv: pd.DataFrame,
+        config: BacktestConfig,
+        size: float | None,
+    ) -> float:
+        """按 config 的 VaR 预算给仓位上限打个盖（Phase 2.11）。
+
+        2026-08-17 从 `_run_quantile_backtest` 里提出来共用：sparse 路径原先
+        完全没有这一步，同一份 config 换个 engine= 就少了一层风控。算不出来
+        （数据不够 / 没有 close 列 / VaR 非负）时按原样返回，不是致命错误。
+        """
+        base = 0.1 if size is None else float(size)
+        if config.var_confidence <= 0:
+            return base
+        try:
+            if isinstance(ohlcv.index, pd.MultiIndex) and "close" in ohlcv.columns:
+                rets = ohlcv["close"].unstack(level="symbol").pct_change()  # noqa: PD010
+            elif "close" in getattr(ohlcv, "columns", []):
+                rets = ohlcv[["close"]].pct_change()
+            else:
+                return base
+            cap = compute_var_capped_size(
+                rets,
+                var_horizon_days=config.var_horizon_days,
+                var_confidence=config.var_confidence,
+                max_position_pct=config.var_max_position_pct,
+                budget_pct=config.var_budget_pct,
+            )
+        except Exception as exc:
+            logger.debug("VaR cap compute failed (non-fatal): %s", exc)
+            return base
+        return base if cap is None else min(base, float(cap))
 
     def _run_quantile_backtest(
         self,
@@ -159,28 +240,7 @@ class BacktestRunner:
         the ohlcv panel has enough history to compute a returns matrix.
         """
         # ── VaR-driven position cap (Phase 2.11) ──
-        if "size" not in kwargs:
-            kwargs["size"] = 0.1
-        if config.var_confidence > 0:
-            try:
-                if isinstance(ohlcv.index, pd.MultiIndex) and "close" in ohlcv.columns:
-                    rets = ohlcv["close"].unstack(level="symbol").pct_change()  # noqa: PD010
-                elif "close" in getattr(ohlcv, "columns", []):
-                    rets = ohlcv[["close"]].pct_change()
-                else:
-                    rets = None
-                if rets is not None:
-                    cap = compute_var_capped_size(
-                        rets,
-                        var_horizon_days=config.var_horizon_days,
-                        var_confidence=config.var_confidence,
-                        max_position_pct=config.var_max_position_pct,
-                        budget_pct=config.var_budget_pct,
-                    )
-                    if cap is not None:
-                        kwargs["size"] = min(float(kwargs["size"]), float(cap))
-            except Exception as exc:
-                logger.debug("VaR cap compute failed (non-fatal): %s", exc)
+        kwargs["size"] = self._var_capped_size(ohlcv, config, kwargs.get("size"))
 
         # ── Phase 2.10: thread industry limit into engine ──
         if config.industry_limit_pct > 0 and "industry_limit_pct" not in kwargs:
@@ -233,6 +293,35 @@ class BacktestRunner:
             run_sparse_backtest as _sparse_backtest,
         )
 
+        direction = kwargs.pop("direction", "long")
+        if direction != "long":
+            # SparseSignalGenerator.generate() 在 direction != "long" 时直接
+            # `return entries, None`，entries 全 False——回测照常跑完、照常
+            # 返回一个"成功"的结果，只是一笔交易都没有。空仓的净值曲线和
+            # "策略不赚钱"长得一模一样，静默下去没人能发现。
+            msg = (
+                f"engine='sparse' 只实现了 direction='long'，收到 {direction!r}。"
+                "SparseSignalGenerator 对非 long 方向返回全 False 的 entries，"
+                "回测会静默产出零交易的结果。请改用 engine='vectorbt'（分档路径"
+                "支持 long/short/both），或先补上 sparse 侧的空头分支。"
+            )
+            raise NotImplementedError(msg)
+
+        # 与 _run_quantile_backtest 对齐：这些 config 字段以前一条都没往下传，
+        # 于是同一个 BacktestConfig 换个 engine= 就是两套成本口径和两套风控
+        # （stamp_tax / t_plus_1 / rebalance_freq / industry_limit_pct 全部退回
+        # single_factor_backtest 的默认值，rebalance_freq 更是从配置的 "M"
+        # 变成默认的 "D"）。CLAUDE.md 要求成本假设统一到 DEFAULT_COSTS，
+        # 两条路径必须吃同一份配置。run_sparse_backtest 把 **kwargs 原样透传
+        # 给 single_factor_backtest，所以这里放进 kwargs 即可。
+        kwargs.setdefault("stamp_tax", config.stamp_tax)
+        kwargs.setdefault("stamp_tax_direction", config.stamp_tax_direction)
+        kwargs.setdefault("enforce_t_plus_1", config.t_plus_1)
+        kwargs.setdefault("rebalance_freq", config.rebalance_freq)
+        if config.industry_limit_pct > 0:
+            kwargs.setdefault("industry_limit_pct", config.industry_limit_pct)
+        kwargs["size"] = self._var_capped_size(ohlcv, config, kwargs.get("size"))
+
         try:
             result = _sparse_backtest(
                 ohlcv=ohlcv,
@@ -240,7 +329,7 @@ class BacktestRunner:
                 factor_name=kwargs.pop("factor_name", "factor"),
                 signal_mask=signals,
                 n_quantiles=kwargs.pop("n_quantiles", 5),
-                direction=kwargs.pop("direction", "long"),
+                direction=direction,
                 initial_capital=config.initial_capital,
                 commission=config.commission,
                 slippage=config.slippage,
@@ -249,8 +338,14 @@ class BacktestRunner:
                 **kwargs,
             )
         except ImportError:
-            # vectorbt is an optional dependency; single_factor_backtest
-            # requires it even for the "sparse" engine.
+            # vectorbt 是可选依赖（extra: backtesting），single_factor_backtest
+            # 即使走 "sparse" 引擎也要它。这里返回空结果是有意的降级，但**必须
+            # 留痕**——空的 equity_curve 与"策略全程空仓"无法区分，静默返回会让
+            # 调用方把"没装依赖"读成"策略没信号"。
+            logger.warning(
+                "engine='sparse' 需要可选依赖 vectorbt（extra: backtesting），"
+                "当前环境没有安装，返回空回测结果。安装：uv sync --extra backtesting"
+            )
             return UnifiedBacktestResult(
                 equity_curve=pd.Series(dtype=float),
                 daily_returns=pd.Series(dtype=float),
@@ -279,6 +374,10 @@ class BacktestRunner:
             initial_capital=config.initial_capital,
             commission_rate=config.commission,
             stamp_tax_rate=config.stamp_tax,
+            # 2026-08-17：以前这条路不传 slippage，而 daily_hold_backtest 也没有
+            # 这个参数——分档/稀疏两条路都按 DEFAULT_COSTS.slippage（5bp/边）算，
+            # 只有 daily-hold 按 0 算，收益被系统性高估。
+            slippage=config.slippage,
             benchmark=benchmark,
             risk_free_rate=config.risk_free_rate,
             enforce_t_plus_1=config.t_plus_1,
@@ -308,11 +407,15 @@ class BacktestRunner:
             returns = equity.pct_change().fillna(0)
         else:
             returns = raw.get("daily_returns", pd.Series(dtype=float))
-        # raw_result: Any — mypy narrows `returns` from this call's actual
-        # inputs and flags this defensive branch unreachable; keep it since
-        # a future engine's dict payload could still put a list here.
-        if isinstance(returns, list):  # type: ignore[unreachable]
-            returns = pd.Series(returns)  # type: ignore[unreachable]
+            # `raw` 是 dict[str, Any]，未来引擎可能塞一个 list 进来。
+            # 2026-08-17：这两行原先带 `# type: ignore[unreachable]`，而
+            # pyproject 开了 warn_unused_ignores——mypy 判定分支可达之后，
+            # 那两个 ignore 自己变成了两条新的 mypy 错误。把判断挪进 else
+            # 分支（只有走 dict 取值这一路才可能拿到 list），既不需要 ignore，
+            # 也保住了防御。上面 if 分支里 returns 一定是 Series，本来就没有
+            # 判断的必要。
+            if isinstance(returns, list):
+                returns = pd.Series(returns)
 
         metrics = calculate_metrics(
             returns=returns,

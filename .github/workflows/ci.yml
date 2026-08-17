@@ -35,14 +35,29 @@ jobs:
     - name: Check dependency boundaries (tach)
       run: tach check
 
-    - name: Run ruff linting
-      run: ruff check .
-
-    - name: Run mypy type checking
-      run: mypy analysis_v2
-
+    # 2026-08-17：这三步的顺序和 continue-on-error 是刻意的，别改回去。
+    #
+    # 原来的顺序是 ruff → mypy → pytest，三步都 fail-fast。`ruff check .` 当前有
+    # 38410 条违规（select 里开了几乎全部规则集，ignore 里只压了十来条），所以它
+    # **每次都失败**，后面的 mypy 和 pytest 一次都没执行过——`gh run list` 回溯到
+    # 2026-07-29 的 90+ 次运行里没有一次跑到过 "Run tests"。PR #45~#48 就是在
+    # 「测试从未运行」的状态下合进 main 的，代价是 6 条本该拦住问题的门禁被打红
+    # 而无人知晓（schemas 零依赖 ×2、evaluation 分层 ×1、CLI 文档 ×2、vectorbt ×1）。
+    #
+    # 所以：pytest 提到最前面并且是**阻塞**的（它是唯一能发现行为回归的一步），
+    # ruff/mypy 降级为**咨询性**（continue-on-error）——它们的存量分别是 38410 和
+    # 557 条，在存量清干净之前让它们挡住测试，等于用样式问题换掉了正确性信号。
+    # 清干净后把 continue-on-error 去掉，顺序可以不动。
     - name: Run tests
       run: pytest --cov=analysis_v2 --cov-report=xml
+
+    - name: Run ruff linting (advisory — 存量 38410，见上方注释)
+      continue-on-error: true
+      run: ruff check .
+
+    - name: Run mypy type checking (advisory — 存量 557，见上方注释)
+      continue-on-error: true
+      run: mypy analysis_v2
 
     - name: Upload coverage to Codecov
       uses: codecov/codecov-action@v3

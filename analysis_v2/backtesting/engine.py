@@ -28,6 +28,7 @@ from analysis_v2.backtesting.cost_model import DEFAULT_COSTS
 from analysis_v2.backtesting.data_prep import (
     _safe_stat,
     align_data,
+    normalize_rebalance_freq,
     prepare_close,
     prepare_factor_wide,
 )
@@ -273,7 +274,7 @@ def single_factor_backtest(  # noqa: C901, PLR0912, PLR0913, PLR0915
         # BacktestConfig.rebalance_freq effective without a second engine.
         rebalance_dates = (
             factor_wide.index.to_series()
-            .groupby(pd.Grouper(freq=rebalance_freq))
+            .groupby(pd.Grouper(freq=normalize_rebalance_freq(rebalance_freq)))
             .max()
             .dropna()
         )

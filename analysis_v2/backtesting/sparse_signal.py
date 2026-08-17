@@ -88,13 +88,22 @@ class DirectSignalGenerator:
         factor_wide: pd.DataFrame,
         n_quantiles: int,
         direction: str,
-    ) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+    ) -> tuple[
+        pd.DataFrame, pd.DataFrame | None, pd.DataFrame | None, pd.DataFrame | None
+    ]:
+        """按 `types.SignalGenerator` 协议返回 4 元组（本类只做多头）。
+
+        2026-08-17：原先返回 2 元组。`engine.single_factor_backtest` 有
+        `len(sig)==4 / ==2` 的兼容分支，所以运行时不炸，但 mypy 一直在报
+        `Argument "signal_generator" ... incompatible type`——协议声明 4 元组、
+        实现给 2 元组，等于这条协议没在约束任何东西。空头两位补 None。
+        """
         ents = self._entries.reindex_like(factor_wide).fillna(False)
         if self._exits is not None:
             exts = self._exits.reindex_like(factor_wide).fillna(False)
         else:
             exts = None
-        return ents, exts
+        return ents, exts, None, None
 
 
 class SparseSignalGenerator:  # implements SignalGenerator protocol
@@ -113,7 +122,17 @@ class SparseSignalGenerator:  # implements SignalGenerator protocol
         factor_wide: pd.DataFrame,
         n_quantiles: int,
         direction: str,
-    ) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+    ) -> tuple[
+        pd.DataFrame, pd.DataFrame | None, pd.DataFrame | None, pd.DataFrame | None
+    ]:
+        """按 `types.SignalGenerator` 协议返回 4 元组（本类只做多头）。
+
+        2026-08-17：原先返回 2 元组，与协议声明的 4 元组不符，mypy 一直在报
+        `Argument "signal_generator" ... incompatible type`。运行时靠
+        `engine.single_factor_backtest` 里 `len(sig)==4 / ==2` 的兼容分支撑着，
+        等于这条协议没在约束任何东西。空头两位补 None——非多头方向本类直接
+        返回全 False 的 entries（见下面 direction 分支）。
+        """
         entries = pd.DataFrame(
             False, index=factor_wide.index, columns=factor_wide.columns
         )
@@ -122,7 +141,7 @@ class SparseSignalGenerator:  # implements SignalGenerator protocol
         )
 
         if direction != "long":
-            return entries, None
+            return entries, None, None, None
 
         if self.signal_mask.shape[1] == 1:
             signal_series = self.signal_mask.iloc[:, 0]
@@ -132,12 +151,12 @@ class SparseSignalGenerator:  # implements SignalGenerator protocol
         else:
             common_cols = self.signal_mask.columns.intersection(factor_wide.columns)
             if not len(common_cols):
-                return entries, None
+                return entries, None, None, None
             signal_any = self.signal_mask[common_cols].any(axis=1)
             signal_dates = signal_any.index[signal_any].intersection(factor_wide.index)
 
         if not len(signal_dates):
-            return entries, exits
+            return entries, exits, None, None
 
         date_index = factor_wide.index
         idx_map = {d: i for i, d in enumerate(date_index)}
@@ -187,7 +206,7 @@ class SparseSignalGenerator:  # implements SignalGenerator protocol
 
             exits.loc[exit_date, selected_stocks] = True
 
-        return entries, exits
+        return entries, exits, None, None
 
 
 def run_sparse_backtest(
@@ -444,6 +463,10 @@ class EqualWeightAllocator:
         Buy-side commission rate (e.g. 0.0003).
     stamp_tax_rate : float
         Sell-side stamp duty (e.g. 0.001).
+    slippage_rate : float
+        Per-side slippage (e.g. 0.0005). 2026-08-17 新增：这条路以前完全不算
+        滑点，而 `DEFAULT_COSTS.slippage` 是 5bp 且分档/稀疏两条路都在算——
+        同一个 `BacktestConfig` 走 daily-hold 就少一层成本，收益被系统性高估。
     min_cash_per_trade : float
         Minimum cash required to participate in a trade.
     """
@@ -454,14 +477,18 @@ class EqualWeightAllocator:
         commission_rate: float = 0.0003,
         stamp_tax_rate: float = 0.0005,
         min_cash_per_trade: float = 1000,
+        slippage_rate: float = 0.0,
     ):
         self.initial_capital = initial_capital
         self.commission_rate = commission_rate
         self.stamp_tax_rate = stamp_tax_rate
+        self.slippage_rate = slippage_rate
         self.min_cash_per_trade = min_cash_per_trade
 
     def calculate_shares(self, cash_per_stock: float, price: float) -> float:
-        effective_cash = cash_per_stock / (1 + self.commission_rate)
+        effective_cash = cash_per_stock / (
+            1 + self.commission_rate + self.slippage_rate
+        )
         return effective_cash / price
 
     def calculate_sell_proceeds(
@@ -469,7 +496,11 @@ class EqualWeightAllocator:
     ) -> float:
         gross = shares * price
         return gross * (
-            1 - self.commission_rate - self.stamp_tax_rate - market_impact_rate
+            1
+            - self.commission_rate
+            - self.stamp_tax_rate
+            - self.slippage_rate
+            - market_impact_rate
         )
 
     def allocate(
@@ -540,6 +571,7 @@ def daily_hold_backtest(
     initial_capital: float = 1_000_000,
     commission_rate: float = 0.0003,
     stamp_tax_rate: float = 0.0005,
+    slippage: float = 0.0,
     min_cash_per_trade: float = 1000,
     benchmark: pd.Series | None = None,
     risk_free_rate: float = 0.03,
@@ -589,6 +621,7 @@ def daily_hold_backtest(
         commission_rate=commission_rate,
         stamp_tax_rate=stamp_tax_rate,
         min_cash_per_trade=min_cash_per_trade,
+        slippage_rate=slippage,
     )
     portfolio = PortfolioState(cash=initial_capital)
     signal_items = sorted(signals.items())

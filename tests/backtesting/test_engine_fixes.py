@@ -18,6 +18,14 @@ from analysis_v2.backtesting.engine import (
 )
 from analysis_v2.backtesting.risk_stop_loss import StopLossConfig
 
+# `single_factor_backtest` 需要可选依赖 vectorbt（pyproject extra: backtesting）。
+# CI 装的是 `pip install -e .[dev]`，默认 `uv sync` 也不装它——没有这道守卫时
+# 本文件的用例在这两种环境下全部 ImportError 失败，把"环境没装可选依赖"伪装
+# 成"回测坏了"，淹没真正的失败信号。
+pytest.importorskip(
+    "vectorbt", reason="回测引擎需要可选依赖 vectorbt（extra: backtesting）"
+)
+
 
 def _make_synthetic_backtest_data(
     n_dates: int = 252,

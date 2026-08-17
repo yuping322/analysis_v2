@@ -267,22 +267,43 @@ class TestLayerBoundary:
             f"  {p.relative_to(REPO_ROOT)}:{n}: {line}" for p, n, line in violations
         )
 
-    def test_evaluation_unified_types_back_reference_isolated(self):
-        """唯一剩下的 Layer-1→Layer-2 反向依赖是 batch_engine.compute_factor。
+    def test_evaluation_does_not_import_factor_batch(self):
+        """Layer 1 (evaluation) 不应反向依赖 Layer 2 (factor_batch)。
 
-        那是策略信号计算,不是因子实现,有意保留并隔离。
+        2026-08-17：这条断言反过来了。原来它断言 `unified_types.py` **必须包含**
+        `from analysis_v2.factor_batch.batch_engine import compute_factor`——当时
+        那是「唯一剩下的、有意保留并隔离的」一条反向依赖，门禁守的是"别再多出
+        第二条"。
+
+        `114ba6e` 删掉 `FactorSpec.strategy_config` 死分支时把那条 import 一起
+        删了（全仓 12 处 FactorSpec 构造点没有一处用它，protocol yaml 里也没有
+        这个键），反向依赖归零——但门禁没跟着改，于是它开始断言一个已经不存在
+        的东西，从那时起一直是红的（CI 当时跑不到 pytest，没人看见）。
+
+        既然唯一的例外没了，正确的守法就是"一条都不许有"，与上面
+        `test_factors_dir_does_not_import_factor_batch` 同一形状。
         """
-        text = (
-            REPO_ROOT / "analysis_v2" / "evaluation" / "unified_types.py"
-        ).read_text(encoding="utf-8")
-        assert (
-            "from analysis_v2.factor_batch.batch_engine import compute_factor" in text
+        eval_dir = REPO_ROOT / "analysis_v2" / "evaluation"
+        violations: list[tuple[Path, int, str]] = []
+        pattern = re.compile(
+            r"^\s*from\s+analysis_v2\.factor_batch(?:\s|\.)|"
+            r"^\s*import\s+analysis_v2\.factor_batch(?:\s|$)"
         )
-        lines = text.splitlines()
-        for i, line in enumerate(lines):
-            if "from analysis_v2.factor_batch.batch_engine" in line:
-                indent = len(line) - len(line.lstrip())
-                assert indent > 0, f"unified_types.py:{i + 1} 不应是模块顶层 import"
+        for py in eval_dir.rglob("*.py"):
+            try:
+                src = py.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+            for n, line in enumerate(src.splitlines(), 1):
+                if pattern.match(line):
+                    violations.append((py, n, line.strip()))
+        assert violations == [], (
+            "evaluation/ 下出现了反向依赖 factor_batch（Layer 1 → Layer 2）:\n"
+            + "\n".join(
+                f"  {p.relative_to(REPO_ROOT)}:{n}: {line}"
+                for p, n, line in violations
+            )
+        )
 
 
 class TestNoCircularImport:

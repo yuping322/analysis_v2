@@ -12,6 +12,12 @@ import pandas as pd
 import pytest
 from unittest.mock import patch
 
+# 本文件的用例逐条 `import talib` 对拍 TA-Lib 的多输出指标（MACD/BBANDS/STOCH），
+# 没有 TA-Lib 就没有对拍基准。TA-Lib 是可选 extra（pyproject: talib），CI 装的是
+# `pip install -e .[dev]`，默认 `uv sync` 也不装——没有守卫时这 15 条全部
+# ModuleNotFoundError 失败，把"环境没装可选依赖"伪装成"指标算错了"。
+pytest.importorskip("talib", reason="多输出指标对拍需要可选依赖 TA-Lib（extra: talib）")
+
 
 @pytest.fixture
 def ohlcv_panel() -> pd.DataFrame:

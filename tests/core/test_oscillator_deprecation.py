@@ -10,6 +10,10 @@
 
 from __future__ import annotations
 
+import importlib.util
+
+import pytest
+
 from analysis_v2.core.oscillator_set import (
     OSCILLATOR_FACTOR_NAMES,
     is_oscillator,
@@ -18,6 +22,18 @@ from analysis_v2.factors.base import FactorRegistry
 from analysis_v2.factors.oscillator_sweep import (
     assert_all_oscillators_deprecated,
     mark_oscillators_deprecated,
+)
+
+
+
+# OSCILLATOR_FACTOR_NAMES 里的 MFI14 / WILLR14 / CCI5 由 `factors/technical_talib.py`
+# 在 TA-Lib 可用时**动态注册**。TA-Lib 是可选 extra（pyproject: talib），CI 装的是
+# `pip install -e .[dev]`、默认 `uv sync` 也不装，这三个名字就不在 registry 里，
+# 下面四条"清单必须与 registry 对齐"的断言必然失败——那是环境缺可选依赖，不是
+# sweep 钩子坏了。同文件另外三条不碰 registry 的用例不受影响，照常运行。
+requires_talib = pytest.mark.skipif(
+    importlib.util.find_spec("talib") is None,
+    reason="MFI14/WILLR14/CCI5 由 TA-Lib 动态注册（extra: talib）",
 )
 
 
@@ -35,6 +51,7 @@ def test_is_oscillator_helper():
     assert is_oscillator("champion_set_factor") is False
 
 
+@requires_talib
 def test_all_oscillators_in_registry():
     """OSCILLATOR_FACTOR_NAMES 里每个名字必须在 FactorRegistry 里 (否则下游 batch 找不到)。"""
     FactorRegistry._ensure_loaded()
@@ -43,6 +60,7 @@ def test_all_oscillators_in_registry():
     assert not missing, f"OSCILLATOR_FACTOR_NAMES 中 {missing} 不在 registry"
 
 
+@requires_talib
 def test_all_oscillators_deprecated_via_sweep():
     """关键 invariant: sweep 后所有 oscillator 必须 status="deprecated"。"""
     not_deprecated, not_in_registry = assert_all_oscillators_deprecated()
@@ -54,6 +72,7 @@ def test_all_oscillators_deprecated_via_sweep():
     )
 
 
+@requires_talib
 def test_mark_oscillators_deprecated_is_idempotent():
     """二次调用应返回 marked=0, already_deprecated=总数。"""
     mark_oscillators_deprecated()
@@ -63,6 +82,7 @@ def test_mark_oscillators_deprecated_is_idempotent():
     assert result["missing"] == 0
 
 
+@requires_talib
 def test_list_factors_default_excludes_oscillators():
     """B5 修复后默认 list 不应包含 oscillator (status default 仍是 None 但 deprecated 仍返回).
     注: 当前 default 仍是 None (B5 还没改), 显式 status='deprecated' 才过滤。

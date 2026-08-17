@@ -63,12 +63,16 @@ def status_for_days_since(days_since: int | None) -> str:
     return "stale"
 
 
-def is_stale(days_since: int | None, layer: str, *, n_partitions: int = 0) -> bool:
+def is_stale(days_since: int | None, layer: str, *, n_partitions: int) -> bool:
     """按 layer 的 cutoff 判定是否过期（inventory.py 异常检测用的口径）。
 
     `n_partitions` 达不到 cutoff 天数时不判过期——分区本来就没攒够那么久，
     跟 inventory.py 原逻辑 `dates >= cutoff` 的用意一致（新建的表不该刚
     建好就被标记"过期"）。
+
+    2026-08-17：`n_partitions` 去掉了默认值 0，改成必填。默认 0 时
+    `0 >= cutoff` 恒假，`is_stale(3650, "daily")` 会返回 False——一个默认参数
+    下永远给错答案的 API，漏传就是静默失效。宁可 TypeError。
     """
     if days_since is None:
         return False
@@ -96,13 +100,37 @@ def _partition_dates(table_dir: Path, partition_key: str) -> list[date]:
     return dates
 
 
-def get_freshness(table_dir: Path, layer: str = "daily") -> FreshnessInfo:
+def today_local() -> date:
+    """"今天"的唯一定义：本地时区的日期。
+
+    2026-08-17：这个函数是为了消掉一处双口径。重构后 `get_freshness` 用
+    `datetime.now().date()`（本地），`inventory._days_since` 用 UTC，两边算出
+    的 days_since 在 UTC+8 的凌晨会差一天——`data qa inventory` 说"过期"和
+    `score_freshness` 的分数可以互相打架。既然这次重构的卖点就是"扫分区目录
+    拿最新日期这一步只写一次"，那"今天是哪天"也该只写一次。
+
+    选本地而不是 UTC：这是 A 股数据，分区目录名 `date=YYYY-MM-DD` 存的就是
+    交易日（本地日历），拿 UTC 的日期去减本地日历日，在 UTC+8 的 00:00~08:00
+    之间会平白多算一天。
+    """
+    return datetime.now().date()  # noqa: DTZ005 — 见 docstring：交易日按本地日历
+
+
+def get_freshness(
+    table_dir: Path,
+    layer: str = "daily",
+    *,
+    today: date | None = None,
+) -> FreshnessInfo:
     """扫描 `table_dir` 下的分区目录，返回该表的新鲜度信息。
 
     Args:
         table_dir: 表目录，如 `MARKET_DATA_DIR/daily/stock_daily`。
         layer: "daily"/"event" 用 `date=` 分区键；"quarterly" 用
             `report_date=`。
+        today: 基准日期，默认 `today_local()`。**测试请显式传**——依赖进程时钟
+            的断言会随运行时区/时刻漂移（`tests/data_quality/test_freshness.py`
+            原先用 UTC 造分区、拿本地时间断言，在 UTC+8 的凌晨必挂）。
     """
     if not table_dir.exists() or not table_dir.is_dir():
         return FreshnessInfo(None, None, 0, 0.0, "empty")
@@ -113,12 +141,7 @@ def get_freshness(table_dir: Path, layer: str = "daily") -> FreshnessInfo:
         return FreshnessInfo(None, None, 0, 0.0, "empty")
 
     latest = max(dates)
-    # 用 naive 本地时间，跟原 scoring_rules.score_freshness 的
-    # datetime.now().date() 基准一致——这是纯粹的行为搬迁，不在这次改动里
-    # 顺带把评分口径换成 UTC（inventory.py 自己那套 _days_since 用的是
-    # UTC，两边基准不同是重构前就有的既有分歧，不在本次改动范围内）。
-    today = datetime.now().date()
-    days_since = (today - latest).days
+    days_since = ((today or today_local()) - latest).days
     return FreshnessInfo(
         latest_date=str(latest),
         days_since=days_since,

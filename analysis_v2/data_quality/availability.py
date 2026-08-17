@@ -52,7 +52,10 @@ def _check_one_is_available(name: str, timeout: float) -> tuple[str, SourceStatu
         try:
             ds_holder[0] = create_source(name)
         except Exception as e:
-            err_holder[0] = str(e)
+            # 用 repr 而不是 str：异常消息可能是空串（`raise ValueError()`），
+            # 那样下面 `err_holder[0] is not None` 判到了、报告里却是空的，
+            # 排查时看到"不可用，无错误信息"。repr 至少给出异常类型。
+            err_holder[0] = str(e) or repr(e)
         create_done.set()
 
     t = threading.Thread(target=_create, daemon=True)
@@ -65,7 +68,10 @@ def _check_one_is_available(name: str, timeout: float) -> tuple[str, SourceStatu
             error=f"timeout ({timeout}s)",
             elapsed=round(time.monotonic() - t0, 2),
         )
-    if err_holder[0]:
+    # `is not None` 而不是真值判断：见 _create 里的注释，空错误消息会让真值
+    # 判断走空，接着拿 None 当 data source 去调 is_available()，报成
+    # "不可用且无错误"。
+    if err_holder[0] is not None:
         return name, SourceStatus(
             available=False,
             error=err_holder[0],
@@ -73,6 +79,12 @@ def _check_one_is_available(name: str, timeout: float) -> tuple[str, SourceStatu
         )
 
     ds = ds_holder[0]
+    if ds is None:
+        return name, SourceStatus(
+            available=False,
+            error=f"create_source({name!r}) 返回 None",
+            elapsed=round(time.monotonic() - t0, 2),
+        )
     ok_holder: list[bool] = [False]
     call_done = threading.Event()
 
@@ -97,8 +109,14 @@ def _check_one_is_available(name: str, timeout: float) -> tuple[str, SourceStatu
     )
 
 
-def _check_one_fetch_test(name: str, _timeout: float) -> tuple[str, SourceStatus]:
-    """真实取数测试——对 stock_daily 拉 1 条记录，拉到才算真可用。"""
+def _check_one_fetch_test(name: str, timeout: float) -> tuple[str, SourceStatus]:
+    """真实取数测试——对 stock_daily 拉 1 条记录，拉到才算真可用。
+
+    2026-08-17：`timeout` 以前叫 `_timeout` 且**从头到尾没用过**。
+    `check_sources(per_source_timeout=5, fetch_test=True)` 里那个 5 完全不起
+    作用，`fetch_from_sources` 用的是它自己的默认值（25s）——一个写在签名和
+    文档里、就是不生效的参数。现在透传下去。
+    """
     from .comparator import ALL_CONFIGS  # noqa: PLC0415
     from .sources import fetch_from_sources  # noqa: PLC0415
 
@@ -107,7 +125,12 @@ def _check_one_fetch_test(name: str, _timeout: float) -> tuple[str, SourceStatus
     end = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     try:
         results = fetch_from_sources(
-            [name], config.method, "000001.SZ", end_date=end, count=1
+            [name],
+            config.method,
+            "000001.SZ",
+            end_date=end,
+            count=1,
+            per_source_timeout=int(timeout),
         )
         elapsed = time.monotonic() - t0
         fr = results.get(name)
@@ -144,8 +167,8 @@ def check_sources(
             （经 `_new_stack_shim` 能看到 akshare/tushare）。
         per_source_timeout: 单源超时秒数。
         max_workers: 并发数。
-        timeout: 整批的 `as_completed` 超时；None 表示不设整体超时，逐个
-            等到 `per_source_timeout`（匹配 source_check 原行为）。
+        timeout: 整批墙钟超时（秒）；None 表示不设整体上限，逐个等到
+            `per_source_timeout`（匹配 source_check 原行为）。
         fetch_test: False（默认）= 只探活 `is_available()`；True = 真实
             取数测试（匹配 scoring_rules.score_availability 原行为）。
     """
@@ -157,15 +180,17 @@ def check_sources(
     )
 
     results: dict[str, SourceStatus] = {}
-    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+    # 2026-08-17：这里原来是 `with ThreadPoolExecutor(...) as pool:`。
+    # `as_completed(timeout=...)` 超时后只是停止收结果，而 `with` 退出时会调
+    # `shutdown(wait=True)`，仍然阻塞到所有线程跑完——那个 `timeout` 参数
+    # 实际上限不住任何墙钟时间（`score_availability` 传的 timeout=25 形同虚设）。
+    # 改成手动 shutdown(wait=False, cancel_futures=True)：超时就真的不等了。
+    # 探活线程本身是 daemon，进程退出时不会被它们吊住。
+    pool = ThreadPoolExecutor(max_workers=max_workers)
+    try:
         fut_map = {pool.submit(check_fn, s, per_source_timeout): s for s in resolved}
         try:
-            iterator = (
-                as_completed(fut_map, timeout=timeout)
-                if timeout is not None
-                else as_completed(fut_map)
-            )
-            for fut in iterator:
+            for fut in as_completed(fut_map, timeout=timeout):
                 name = fut_map[fut]
                 try:
                     _, status = fut.result()
@@ -176,6 +201,8 @@ def check_sources(
                     )
         except TimeoutError:
             pass
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
     for s in resolved:
         if s not in results:
